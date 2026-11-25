@@ -23,7 +23,7 @@ Turing College AI Engineering capstone, deadline 16 Dec 2026. Sketch a shooter m
 ## Secrets and personal data
 
 - Keys live only in `.env` (gitignored). Never print, log, commit or paste a key, also not in issues, PRs or screenshots.
-- Enable the hooks once per clone: `git config core.hooksPath .githooks` (gitleaks + file checks). CI scans the whole history again.
+- Enable the hooks once per clone: `git config core.hooksPath .githooks` (gitleaks + file checks on commit; `pre-push` runs `scripts/check.sh`, the full secret scan and tests).
 - Photos can carry GPS metadata: uploads are stripped before anything reads them; sample sketches are committed only via `scripts/strip_metadata.py` as `.png`. Never commit `.heic`/`.jpg`.
 - Treat the repo as public from day one (it may be made public later): history, issues and `pr-assets` go with it.
 
@@ -39,5 +39,5 @@ Turing College AI Engineering capstone, deadline 16 Dec 2026. Sketch a shooter m
 - **Prompts live in Markdown files** under `prompts/` (one file per prompt, front matter with `name` and `version`), loaded by the prompt loader. No prompt text in Python or TypeScript code; a test enforces it. See `docs/decisions/prompts.md`.
 - Code does everything checkable; models only where code can't (see `docs/decisions/models.md`).
 - The user's drawing is never changed without their approval.
-- Keep CI lean: no Blender, no long bot runs in CI (private repo, metered minutes).
+- **CI is paused** to save Actions minutes (`docs/decisions/ci.md`): checks run locally via the `pre-push` hook and `scripts/check.sh`; never re-enable the workflow before #88. Keep the jobs in `ci.yml` lean anyway: no Blender, no long bot runs.
 - Plain English in docs and UI; short form first, details linked.

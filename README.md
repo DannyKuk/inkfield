@@ -14,7 +14,7 @@ It's for people who aren't level designers: the tool catches the traps they don'
 
 ```bash
 cp .env.example .env              # add your OpenRouter key
-git config core.hooksPath .githooks   # secret scan + file checks before every commit
+git config core.hooksPath .githooks   # checks before every commit, tests before every push
 brew install gitleaks blender     # macOS
 ```
 

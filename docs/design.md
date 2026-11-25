@@ -1,6 +1,6 @@
 # Design
 
-Short form. The *why* behind each choice is in [`decisions/`](decisions/), the evidence in [`spikes/`](spikes/), the order of work in [`plan.md`](plan.md).
+Short form. The *why* behind each choice is in [`decisions/`](decisions/), the evidence in [`spikes/`](spikes/), the order of work in [`plan.md`](plan.md), the screens and wireframes in [`ui.md`](ui.md).
 
 ## 1. Problem and users
 

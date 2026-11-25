@@ -58,6 +58,8 @@ Deadline **16 Dec 2026**: hand-in (merge into the course submission repo) and th
 | 29 | Memory of past fixes (ChromaDB): look up what fixed similar problems before proposing | Agent | M | could | 15 | M3 |
 | 30 | One-command local run (Docker with Blender) | Infra | M | could | 12 | M5 |
 | 31 | Hand-in: showcase entry, merge `main` into the submission repo, book the review (very last) | Showcase and docs | S | must | all musts | M5 |
+| 81 | UI design prototype (low-fi): wireframes of the main flow (#82), approval cards and editor (#83); works first, pretty later | Editor and UI | M | must | – | M0 |
+| 84 | Branding and visual pass: name, logo, colours, type as theme tokens; repo rename if the name changes | Showcase and docs | M | should | 13 | M3 |
 
 ## Parallel lanes
 
@@ -69,7 +71,7 @@ Deadline **16 Dec 2026**: hand-in (merge into the course submission repo) and th
 
 1. #29 memory of past fixes, #30 Docker
 2. #20 bot realism (keep the claims relative)
-3. #19 scene polish (two plain themes are enough)
+3. #19 scene polish (two plain themes are enough), #84 branding (keep shadcn defaults)
 4. #26 sandbox shrinks to "recorded stages + 3D viewer"
 5. Never cut: #21–#25, #27, #31.
 

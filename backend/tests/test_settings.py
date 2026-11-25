@@ -1,5 +1,7 @@
 import logging
+import os
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Annotated, Any
 
 import pytest
@@ -27,7 +29,8 @@ ENV_NAMES = [
 def clean_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     # No test may read a real .env: get_settings() builds Settings with this model_config.
     monkeypatch.setitem(Settings.model_config, "env_file", None)
-    for name in ENV_NAMES:
+    # DATA_DIR is a commented key in .env.example, so it is not in ENV_NAMES but must be cleared.
+    for name in [*ENV_NAMES, "DATA_DIR"]:
         monkeypatch.delenv(name, raising=False)
     get_settings.cache_clear()
     yield
@@ -134,3 +137,84 @@ def test_returning_settings_from_a_route_masks_keys() -> None:
         assert FAKE_OPENROUTER not in response.text
         assert FAKE_ANTHROPIC not in response.text
         assert response.json()["openrouter_api_key"] == "**********"
+
+
+def test_data_dir_defaults_outside_the_repo() -> None:
+    from app.settings import REPO_ROOT
+
+    s = Settings(_env_file=None)
+    assert s.data_dir.is_absolute()
+    assert not s.data_dir.is_relative_to(REPO_ROOT)
+
+
+def test_data_dir_is_read_from_environment_and_must_be_outside_the_repo(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    from pydantic import ValidationError
+
+    from app.settings import REPO_ROOT
+
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    assert Settings(_env_file=None).data_dir == tmp_path.resolve()
+    monkeypatch.setenv("DATA_DIR", str(REPO_ROOT / "data"))
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
+def test_data_dir_check_uses_file_identity_not_path_spelling(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """On a case-insensitive disk (macOS) an upper-cased repo path is still the repo."""
+    from pydantic import ValidationError
+
+    from app.settings import REPO_ROOT
+
+    shouting = Path(str(REPO_ROOT).upper())
+    if not shouting.exists() or not shouting.samefile(REPO_ROOT):
+        pytest.skip("case-sensitive file system")
+    monkeypatch.setenv("DATA_DIR", str(shouting / "data"))
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
+def test_data_dir_check_follows_a_symlink_into_the_repo(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from pydantic import ValidationError
+
+    from app.settings import REPO_ROOT
+
+    link = tmp_path / "link"
+    link.symlink_to(REPO_ROOT, target_is_directory=True)
+    monkeypatch.setenv("DATA_DIR", str(link / "data"))
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
+@pytest.mark.parametrize("relative", [False, True], ids=["absolute pointer", "relative pointer"])
+def test_data_dir_inside_the_main_checkout_is_refused_from_a_worktree(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, relative: bool
+) -> None:
+    """In a git worktree the main checkout is a repo too; its `.git` file points back to it."""
+    from pydantic import ValidationError
+
+    from app import settings as settings_module
+
+    main = tmp_path / "main"
+    gitdir = main / ".git" / "worktrees" / "wt"
+    gitdir.mkdir(parents=True)
+    (gitdir / "commondir").write_text("../..\n")
+    worktree = tmp_path / "wt"
+    worktree.mkdir()
+    pointer = os.path.relpath(gitdir, worktree) if relative else gitdir
+    (worktree / ".git").write_text(f"gitdir: {pointer}\n")
+    monkeypatch.chdir(tmp_path.parent)  # a relative pointer must not depend on the current dir
+    monkeypatch.setattr(settings_module, "REPO_ROOT", worktree)
+
+    assert settings_module.repo_roots() == [worktree, (main / ".git").resolve().parent]
+    for inside in (main / "data", main, worktree / "data"):
+        monkeypatch.setenv("DATA_DIR", str(inside))
+        with pytest.raises(ValidationError):
+            Settings(_env_file=None)
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "elsewhere"))
+    assert Settings(_env_file=None).data_dir == (tmp_path / "elsewhere").resolve()

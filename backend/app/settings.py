@@ -4,14 +4,57 @@ Keys are SecretStr: they print as '**********' in reprs, logs and model_dump(); 
 leaves through get_secret_value(), called at the one place that sends the request.
 """
 
+import sys
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ENV_FILE = REPO_ROOT / ".env"
+
+
+def repo_roots() -> list[Path]:
+    """This checkout and, when it is a git worktree, the main checkout it belongs to.
+
+    Read from the `.git` file's pointer (`gitdir: <main>/.git/worktrees/<name>`) without running
+    git: the worktree's `commondir` file names the main `.git` folder.
+    """
+    roots = [REPO_ROOT]
+    git_file = REPO_ROOT / ".git"
+    try:
+        if git_file.is_file():
+            # The pointer may be relative (`git worktree add --relative-paths`): to the .git file.
+            gitdir = REPO_ROOT / git_file.read_text().split("gitdir:", 1)[1].strip()
+            common = (gitdir / (gitdir / "commondir").read_text().strip()).resolve()
+            roots.append(common.parent)
+    except OSError, IndexError:
+        pass  # not a worktree, or an unreadable pointer: the checkout itself is still checked
+    return roots
+
+
+def is_inside_repo(path: Path) -> bool:
+    """True when `path` is, or is under, a repo checkout (also via other spellings of the path).
+
+    Compares file identity (samefile) up the existing ancestors, not path strings, so a different
+    letter case on macOS or a symlink does not slip through.
+    """
+    roots = [r for r in repo_roots() if r.exists()]
+    for candidate in (path, *path.parents):
+        if not candidate.exists():
+            continue
+        if any(candidate.samefile(root) for root in roots):
+            return True
+    return False
+
+
+def default_data_dir() -> Path:
+    """Per-user app data folder, outside the repo (uploads and other runtime files live here)."""
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "map-prototyper"
+    return Path.home() / ".local" / "share" / "map-prototyper"
 
 
 class Settings(BaseSettings):
@@ -29,6 +72,15 @@ class Settings(BaseSettings):
     lmstudio_base_url: str = "http://localhost:1234/v1"
     blender_path: Path | None = None  # None: use `blender` from PATH
     app_env: Literal["development", "test", "production"] = "development"
+    data_dir: Path = Field(default_factory=default_data_dir)  # uploads etc.; never inside the repo
+
+    @field_validator("data_dir")
+    @classmethod
+    def _data_dir_outside_repo(cls, value: Path) -> Path:
+        resolved = value.expanduser().resolve()
+        if is_inside_repo(resolved):
+            raise ValueError("DATA_DIR must be outside the repository")
+        return resolved
 
 
 @lru_cache

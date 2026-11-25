@@ -1,6 +1,6 @@
 # Spikes (23–25 Nov 2026)
 
-Throwaway experiments that proved the risky parts before the build. The scripts are kept as evidence in [`2026-11-sketch3d/`](2026-11-sketch3d/) (they expect a local `sketches/` folder and write to `out/`; not part of the app). Sample sketches, metadata stripped: [`../samples/`](../samples/). Total model spend for everything below: about **$0.06** (#3: $0.0059).
+Throwaway experiments that proved the risky parts before the build. The scripts are kept as evidence in [`2026-11-sketch3d/`](2026-11-sketch3d/) (they expect a local `sketches/` folder and write to `out/`; not part of the app). Sample sketches, metadata stripped: [`../samples/`](../samples/). Total model spend for everything below: about **$0.07** (#3: $0.0059, #4: $0.011849).
 
 ## 1. Reading the sketch with code
 
@@ -70,6 +70,10 @@ Equal distance is not fair: cover and sightlines decide. Hence a minimum spawn d
 ## 7. Agent runtime: approval pause over HTTP (#3)
 
 Stub LangGraph graph with two approval rounds (`interrupt()`) and a SQLite checkpointer behind FastAPI and SSE. The run pauses for each answer, resumes from `POST /runs/{id}/answer`, and survives a SIGKILL of the server in each pause; one SSE stream shows progress, the question and the resumed run. 24/24 checks pass. Luna through LangChain (5 calls, $0.0059): both strict structured answers valid; in the tool turn Luna checked 9 candidates but gave no final answer within 3 calls, so tool loops need a cap. Details, traces and the per-call table: [`2026-11-agent-runtime/`](2026-11-agent-runtime/README.md); pattern and pitfalls: [decision](../decisions/agent-runtime.md).
+
+## 8. Jev client: langchain-typesafe vs our HTTP adapter (#4)
+
+Same 28 cutouts through both clients, 9 scored calls each: same accuracy (one off call each; Jev varies from run to run), same speed (0.2–0.5 s), same errors. langchain-typesafe only reaches OpenRouter through a workaround and drops the cost, so we keep our adapter. [Decision](../decisions/decision-model-client.md), [script and results](2026-11-jev-client/README.md). Spend $0.011849 (19 calls).
 
 ## Earlier (23–24 Nov)
 

@@ -1,0 +1,840 @@
+{
+ "about": "Recorded Jev answer (plain HTTP adapter) for the letter cutouts of one sample sketch, issue #4. Images are not inlined: each is cutouts/<name>.png next to this file (cut from the sample at box_px = [x, y, w, h] by docs/spikes/2026-11-sketch3d/jev_crops.py), fitted and padded to a 512x512 PNG before sending; image_sha256 is the hash of the PNG bytes sent. The response's OpenRouter generation id is left out.",
+ "recorded": "2026-11-25",
+ "endpoint": "POST https://openrouter.ai/api/alpha/decisions",
+ "client": "plain HTTP adapter",
+ "seconds": 0.417,
+ "sample": "docs/samples/paper-sketch.png",
+ "cutouts": [
+  {
+   "name": "tua_00",
+   "box_px": [
+    41,
+    66,
+    35,
+    18
+   ],
+   "truth": "other"
+  },
+  {
+   "name": "tua_01",
+   "box_px": [
+    1393,
+    118,
+    4,
+    6
+   ],
+   "truth": "other"
+  },
+  {
+   "name": "tua_02",
+   "box_px": [
+    189,
+    203,
+    36,
+    4
+   ],
+   "truth": "other"
+  },
+  {
+   "name": "tua_03",
+   "box_px": [
+    304,
+    212,
+    27,
+    4
+   ],
+   "truth": "other"
+  },
+  {
+   "name": "tua_04",
+   "box_px": [
+    341,
+    215,
+    48,
+    4
+   ],
+   "truth": "other"
+  },
+  {
+   "name": "tua_05",
+   "box_px": [
+    401,
+    219,
+    26,
+    2
+   ],
+   "truth": "other"
+  },
+  {
+   "name": "tua_06",
+   "box_px": [
+    292,
+    270,
+    114,
+    108
+   ],
+   "truth": "other"
+  },
+  {
+   "name": "tua_07",
+   "box_px": [
+    837,
+    303,
+    80,
+    98
+   ],
+   "truth": "B"
+  },
+  {
+   "name": "tua_08",
+   "box_px": [
+    1029,
+    316,
+    106,
+    78
+   ],
+   "truth": "other"
+  },
+  {
+   "name": "tua_09",
+   "box_px": [
+    296,
+    444,
+    86,
+    84
+   ],
+   "truth": "A"
+  },
+  {
+   "name": "tua_10",
+   "box_px": [
+    663,
+    486,
+    133,
+    108
+   ],
+   "truth": "other"
+  },
+  {
+   "name": "tua_11",
+   "box_px": [
+    810,
+    539,
+    39,
+    32
+   ],
+   "truth": "X"
+  },
+  {
+   "name": "tua_12",
+   "box_px": [
+    1456,
+    627,
+    7,
+    22
+   ],
+   "truth": "other"
+  },
+  {
+   "name": "tua_13",
+   "box_px": [
+    287,
+    644,
+    127,
+    121
+   ],
+   "truth": "other"
+  },
+  {
+   "name": "tua_14",
+   "box_px": [
+    1459,
+    662,
+    4,
+    6
+   ],
+   "truth": "other"
+  },
+  {
+   "name": "tua_15",
+   "box_px": [
+    1459,
+    676,
+    8,
+    5
+   ],
+   "truth": "other"
+  },
+  {
+   "name": "tua_16",
+   "box_px": [
+    1479,
+    679,
+    7,
+    5
+   ],
+   "truth": "other"
+  },
+  {
+   "name": "tua_17",
+   "box_px": [
+    1461,
+    700,
+    7,
+    4
+   ],
+   "truth": "other"
+  },
+  {
+   "name": "tua_18",
+   "box_px": [
+    1458,
+    709,
+    29,
+    88
+   ],
+   "truth": "other"
+  },
+  {
+   "name": "tua_19",
+   "box_px": [
+    213,
+    1081,
+    21,
+    17
+   ],
+   "truth": "other"
+  },
+  {
+   "name": "tua_20",
+   "box_px": [
+    274,
+    1082,
+    16,
+    17
+   ],
+   "truth": "other"
+  },
+  {
+   "name": "tua_21",
+   "box_px": [
+    328,
+    1084,
+    5,
+    15
+   ],
+   "truth": "other"
+  },
+  {
+   "name": "tua_22",
+   "box_px": [
+    1450,
+    1094,
+    13,
+    9
+   ],
+   "truth": "other"
+  }
+ ],
+ "request": {
+  "model": "typesafe/jev-1.14",
+  "state": [
+   "Small cutouts from a hand-drawn game map. Each cutout is labelled before its image.",
+   "Cutout tua_00:",
+   {
+    "image_sha256": "c3d5e944e9d397e3ba6d868a200f73e687f5f892c50bef12b422460a256d43f0"
+   },
+   "Cutout tua_01:",
+   {
+    "image_sha256": "5a12ce348da21548848e90e53bc113e95f0033be0792a5f384a6722c47794d99"
+   },
+   "Cutout tua_02:",
+   {
+    "image_sha256": "b6d10cc6e31c34332938088fd5048ae4ebca214dd0503b11463729f6cec2bc5c"
+   },
+   "Cutout tua_03:",
+   {
+    "image_sha256": "ed54cfa89e98e57ea0fd761c6d8a0eda797225d8a7245896079ba921c045c534"
+   },
+   "Cutout tua_04:",
+   {
+    "image_sha256": "bedc179bd7d0b29a3d1085d8b2083b42831ce6580afae29dd55419cb8de75f4e"
+   },
+   "Cutout tua_05:",
+   {
+    "image_sha256": "2b64314bd03752fa73d2cadf265443163eaa240adb2d4009e20a4ba1454f907e"
+   },
+   "Cutout tua_06:",
+   {
+    "image_sha256": "33737927cb165a163d14d001507655cc99166c949a7691175607d677b907f985"
+   },
+   "Cutout tua_07:",
+   {
+    "image_sha256": "1845a9fa901d4413c93e72c94580bccae38fd78ed326164a081b6631a53e9cb0"
+   },
+   "Cutout tua_08:",
+   {
+    "image_sha256": "8933a60a1d7a2948e486305dd6c5408742ad8e135d0600519e879d7c365dd0be"
+   },
+   "Cutout tua_09:",
+   {
+    "image_sha256": "c296e83398c0c074fb3c2814c8ddceca0da0119024355fd90ac4c0bb5180afe0"
+   },
+   "Cutout tua_10:",
+   {
+    "image_sha256": "a026bbe679738443cc2d572d0dcfe133ab2e88f520fb759cbaaf6ac2451c5352"
+   },
+   "Cutout tua_11:",
+   {
+    "image_sha256": "5782368d58bd17fe6abcf2d4e00f5ce8085cddee497f305e24012da1a6521ddd"
+   },
+   "Cutout tua_12:",
+   {
+    "image_sha256": "afb10f0fcb68312063a37f1f601f6dcb935eee7a42b08baab32f103bf85d9198"
+   },
+   "Cutout tua_13:",
+   {
+    "image_sha256": "e3eef674cd73a90490b43001310a6f19a2b3a61ce70ab0b7c5163ba16b9711c8"
+   },
+   "Cutout tua_14:",
+   {
+    "image_sha256": "bc8fb30a4a8e37ffa67c47d7af7d8c771b9c83b99522d66faae775f1bcd3c0d5"
+   },
+   "Cutout tua_15:",
+   {
+    "image_sha256": "7ecce246735d657f8cbf687ceb520a032b97ed0507d1b88c2b601b56e6ba695b"
+   },
+   "Cutout tua_16:",
+   {
+    "image_sha256": "a7148785dd70646e55f0f174c7b481368d6ebe0b304b09aa28d78c305cfbf09a"
+   },
+   "Cutout tua_17:",
+   {
+    "image_sha256": "ea47fe6230ab03fcc449f56d5b0e25fd6504eb56bb631d0d31d86125d4b37cb2"
+   },
+   "Cutout tua_18:",
+   {
+    "image_sha256": "29f1792341b455f7f9fc86dd25693f72a0b8c1ea76e8a3fc8a777ff291146e59"
+   },
+   "Cutout tua_19:",
+   {
+    "image_sha256": "e7c768efdd27d0e0d392d7f9fa200dc0a9c9b45b7cca95df233962cb18a84d2e"
+   },
+   "Cutout tua_20:",
+   {
+    "image_sha256": "22e27190b60414b000142c854a5e96cc895d6b4c7785d0cd0adaad34db1ae3ed"
+   },
+   "Cutout tua_21:",
+   {
+    "image_sha256": "fb030b2ac99ab6fa3c1722bfe3bd23366648928b27c56a0bc746ddf5631d3091"
+   },
+   "Cutout tua_22:",
+   {
+    "image_sha256": "1805f053849a2ed3147287b3406d8d18035ae98e136b13c75187098d069fc00b"
+   }
+  ],
+  "questions": {
+   "tua_00": {
+    "type": "choice",
+    "instructions": "What does cutout tua_00 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_01": {
+    "type": "choice",
+    "instructions": "What does cutout tua_01 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_02": {
+    "type": "choice",
+    "instructions": "What does cutout tua_02 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_03": {
+    "type": "choice",
+    "instructions": "What does cutout tua_03 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_04": {
+    "type": "choice",
+    "instructions": "What does cutout tua_04 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_05": {
+    "type": "choice",
+    "instructions": "What does cutout tua_05 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_06": {
+    "type": "choice",
+    "instructions": "What does cutout tua_06 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_07": {
+    "type": "choice",
+    "instructions": "What does cutout tua_07 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_08": {
+    "type": "choice",
+    "instructions": "What does cutout tua_08 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_09": {
+    "type": "choice",
+    "instructions": "What does cutout tua_09 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_10": {
+    "type": "choice",
+    "instructions": "What does cutout tua_10 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_11": {
+    "type": "choice",
+    "instructions": "What does cutout tua_11 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_12": {
+    "type": "choice",
+    "instructions": "What does cutout tua_12 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_13": {
+    "type": "choice",
+    "instructions": "What does cutout tua_13 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_14": {
+    "type": "choice",
+    "instructions": "What does cutout tua_14 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_15": {
+    "type": "choice",
+    "instructions": "What does cutout tua_15 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_16": {
+    "type": "choice",
+    "instructions": "What does cutout tua_16 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_17": {
+    "type": "choice",
+    "instructions": "What does cutout tua_17 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_18": {
+    "type": "choice",
+    "instructions": "What does cutout tua_18 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_19": {
+    "type": "choice",
+    "instructions": "What does cutout tua_19 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_20": {
+    "type": "choice",
+    "instructions": "What does cutout tua_20 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_21": {
+    "type": "choice",
+    "instructions": "What does cutout tua_21 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "tua_22": {
+    "type": "choice",
+    "instructions": "What does cutout tua_22 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   }
+  }
+ },
+ "response": {
+  "model": "typesafe/jev-1.14-20261014",
+  "answers": {
+   "tua_00": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0,
+     "B": 0,
+     "X": 0,
+     "other": 1
+    },
+    "confidence": 1
+   },
+   "tua_01": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0.04,
+     "B": 0.04,
+     "X": 0.06,
+     "other": 0.86
+    },
+    "confidence": 0.81
+   },
+   "tua_02": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0,
+     "B": 0,
+     "X": 0,
+     "other": 1
+    },
+    "confidence": 1
+   },
+   "tua_03": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0,
+     "B": 0,
+     "X": 0,
+     "other": 1
+    },
+    "confidence": 1
+   },
+   "tua_04": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0,
+     "B": 0,
+     "X": 0,
+     "other": 1
+    },
+    "confidence": 1
+   },
+   "tua_05": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0,
+     "B": 0,
+     "X": 0,
+     "other": 1
+    },
+    "confidence": 1
+   },
+   "tua_06": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0,
+     "B": 0,
+     "X": 0,
+     "other": 1
+    },
+    "confidence": 1
+   },
+   "tua_07": {
+    "type": "choice",
+    "choice": "B",
+    "probabilities": {
+     "A": 0,
+     "B": 0.98,
+     "X": 0,
+     "other": 0.02
+    },
+    "confidence": 0.97
+   },
+   "tua_08": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0,
+     "B": 0,
+     "X": 0,
+     "other": 1
+    },
+    "confidence": 1
+   },
+   "tua_09": {
+    "type": "choice",
+    "choice": "A",
+    "probabilities": {
+     "A": 1,
+     "B": 0,
+     "X": 0,
+     "other": 0
+    },
+    "confidence": 1
+   },
+   "tua_10": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0,
+     "B": 0,
+     "X": 0.42,
+     "other": 0.58
+    },
+    "confidence": 0.44
+   },
+   "tua_11": {
+    "type": "choice",
+    "choice": "X",
+    "probabilities": {
+     "A": 0,
+     "B": 0,
+     "X": 1,
+     "other": 0
+    },
+    "confidence": 1
+   },
+   "tua_12": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0,
+     "B": 0,
+     "X": 0,
+     "other": 1
+    },
+    "confidence": 1
+   },
+   "tua_13": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0,
+     "B": 0,
+     "X": 0,
+     "other": 1
+    },
+    "confidence": 1
+   },
+   "tua_14": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0,
+     "B": 0,
+     "X": 0,
+     "other": 1
+    },
+    "confidence": 1
+   },
+   "tua_15": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0,
+     "B": 0,
+     "X": 0,
+     "other": 1
+    },
+    "confidence": 1
+   },
+   "tua_16": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0,
+     "B": 0,
+     "X": 0,
+     "other": 1
+    },
+    "confidence": 1
+   },
+   "tua_17": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0,
+     "B": 0,
+     "X": 0,
+     "other": 1
+    },
+    "confidence": 1
+   },
+   "tua_18": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0,
+     "B": 0.01,
+     "X": 0,
+     "other": 0.99
+    },
+    "confidence": 0.99
+   },
+   "tua_19": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0,
+     "B": 0,
+     "X": 0,
+     "other": 1
+    },
+    "confidence": 1
+   },
+   "tua_20": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0,
+     "B": 0,
+     "X": 0,
+     "other": 1
+    },
+    "confidence": 1
+   },
+   "tua_21": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0,
+     "B": 0,
+     "X": 0,
+     "other": 1
+    },
+    "confidence": 1
+   },
+   "tua_22": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0,
+     "B": 0,
+     "X": 0,
+     "other": 1
+    },
+    "confidence": 1
+   }
+  },
+  "usage": {
+   "input_tokens": 21033,
+   "output_tokens": 1061,
+   "cost": 0.000883386,
+   "is_byok": false,
+   "cost_details": {
+    "upstream_inference_cost": 0.000883386,
+    "upstream_inference_prompt_cost": 0.000883386,
+    "upstream_inference_completions_cost": 0
+   }
+  },
+  "provider": "TypeSafe"
+ }
+}

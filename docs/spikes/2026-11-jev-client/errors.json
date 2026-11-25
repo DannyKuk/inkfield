@@ -1,0 +1,50 @@
+{
+ "cases": [
+  {
+   "case": "bad key",
+   "client": "http",
+   "outcome": "JevError: Jev HTTP 401 | body: {\"error\":{\"message\":\"User not found.\",\"code\":401}}"
+  },
+  {
+   "case": "bad key",
+   "client": "langchain",
+   "outcome": "TypeSafeAuthenticationError: POST https://openrouter.ai/api/alpha/decisions: 401 Unauthorized | body: {'error': {'message': 'User not found.', 'code': 401}}"
+  },
+  {
+   "case": "unknown model",
+   "client": "http",
+   "outcome": "JevError: Jev HTTP 400 | body: {\"error\":{\"message\":\"Model typesafe/jev-0.0-nope does not exist\",\"code\":400}}"
+  },
+  {
+   "case": "unknown model",
+   "client": "langchain",
+   "outcome": "TypeSafeBadRequestError: POST https://openrouter.ai/api/alpha/decisions: 400 Bad Request | body: {'error': {'message': 'Model typesafe/jev-0.0-nope does not exist', 'code': 400}}"
+  },
+  {
+   "case": "small image 160 px",
+   "client": "http",
+   "outcome": "JevError: Jev HTTP 400 | body: {\"error\":{\"message\":\"HTTP 400: {\\\"detail\\\":{\\\"error_type\\\":\\\"api_usage_error\\\",\\\"message\\\":\\\"Invalid image dimensions.\\\"}}\",\"code\":400}}"
+  },
+  {
+   "case": "small image 160 px",
+   "client": "langchain",
+   "outcome": "TypeSafeBadRequestError: POST https://openrouter.ai/api/alpha/decisions: 400 Bad Request | body: {'error': {'message': 'HTTP 400: {\"detail\":{\"error_type\":\"api_usage_error\",\"message\":\"Invalid image dimensions.\"}}', 'code': 400}}"
+  },
+  {
+   "case": "timeout 1 ms",
+   "client": "http",
+   "outcome": "URLError: <urlopen error timed out>"
+  },
+  {
+   "case": "timeout 1 ms",
+   "client": "langchain",
+   "outcome": "TypeSafeAPITimeoutError: Request timed out (timeout=Timeout(timeout=0.001))."
+  },
+  {
+   "case": "malformed question",
+   "client": "langchain",
+   "outcome": "local ValidationError"
+  }
+ ],
+ "spent_usd": 0.0
+}

@@ -1,0 +1,909 @@
+{
+ "rows": [
+  {
+   "round": 0,
+   "sketch": "map.png",
+   "client": "http",
+   "right": 5,
+   "n": 5,
+   "seconds": 0.439,
+   "cost": 0.00020097,
+   "model": "typesafe/jev-1.14-20261014",
+   "answers": {
+    "map_00": [
+     "B",
+     1
+    ],
+    "map_01": [
+     "other",
+     0.96
+    ],
+    "map_02": [
+     "X",
+     1
+    ],
+    "map_03": [
+     "other",
+     1
+    ],
+    "map_04": [
+     "A",
+     0.99
+    ]
+   }
+  },
+  {
+   "round": 0,
+   "sketch": "map.png",
+   "client": "langchain",
+   "right": 5,
+   "n": 5,
+   "seconds": 0.268,
+   "cost": 0.000201264,
+   "model": "typesafe/jev-1.14-20261014",
+   "answers": {
+    "map_00": [
+     "B",
+     0.99
+    ],
+    "map_01": [
+     "other",
+     0.95
+    ],
+    "map_02": [
+     "X",
+     1.0
+    ],
+    "map_03": [
+     "other",
+     1.0
+    ],
+    "map_04": [
+     "A",
+     1.0
+    ]
+   }
+  },
+  {
+   "round": 0,
+   "sketch": "tua.HEIC",
+   "client": "http",
+   "right": 23,
+   "n": 23,
+   "seconds": 0.417,
+   "cost": 0.000883386,
+   "model": "typesafe/jev-1.14-20261014",
+   "answers": {
+    "tua_00": [
+     "other",
+     1
+    ],
+    "tua_01": [
+     "other",
+     0.86
+    ],
+    "tua_02": [
+     "other",
+     1
+    ],
+    "tua_03": [
+     "other",
+     1
+    ],
+    "tua_04": [
+     "other",
+     1
+    ],
+    "tua_05": [
+     "other",
+     1
+    ],
+    "tua_06": [
+     "other",
+     1
+    ],
+    "tua_07": [
+     "B",
+     0.98
+    ],
+    "tua_08": [
+     "other",
+     1
+    ],
+    "tua_09": [
+     "A",
+     1
+    ],
+    "tua_10": [
+     "other",
+     0.58
+    ],
+    "tua_11": [
+     "X",
+     1
+    ],
+    "tua_12": [
+     "other",
+     1
+    ],
+    "tua_13": [
+     "other",
+     1
+    ],
+    "tua_14": [
+     "other",
+     1
+    ],
+    "tua_15": [
+     "other",
+     1
+    ],
+    "tua_16": [
+     "other",
+     1
+    ],
+    "tua_17": [
+     "other",
+     1
+    ],
+    "tua_18": [
+     "other",
+     0.99
+    ],
+    "tua_19": [
+     "other",
+     1
+    ],
+    "tua_20": [
+     "other",
+     1
+    ],
+    "tua_21": [
+     "other",
+     1
+    ],
+    "tua_22": [
+     "other",
+     1
+    ]
+   }
+  },
+  {
+   "round": 0,
+   "sketch": "tua.HEIC",
+   "client": "langchain",
+   "right": 23,
+   "n": 23,
+   "seconds": 0.45,
+   "cost": 0.00088263,
+   "model": "typesafe/jev-1.14-20261014",
+   "answers": {
+    "tua_00": [
+     "other",
+     1.0
+    ],
+    "tua_01": [
+     "other",
+     0.87
+    ],
+    "tua_02": [
+     "other",
+     1.0
+    ],
+    "tua_03": [
+     "other",
+     1.0
+    ],
+    "tua_04": [
+     "other",
+     1.0
+    ],
+    "tua_05": [
+     "other",
+     1.0
+    ],
+    "tua_06": [
+     "other",
+     1.0
+    ],
+    "tua_07": [
+     "B",
+     0.99
+    ],
+    "tua_08": [
+     "other",
+     1.0
+    ],
+    "tua_09": [
+     "A",
+     1.0
+    ],
+    "tua_10": [
+     "other",
+     0.64
+    ],
+    "tua_11": [
+     "X",
+     1.0
+    ],
+    "tua_12": [
+     "other",
+     1.0
+    ],
+    "tua_13": [
+     "other",
+     1.0
+    ],
+    "tua_14": [
+     "other",
+     1.0
+    ],
+    "tua_15": [
+     "other",
+     1.0
+    ],
+    "tua_16": [
+     "other",
+     1.0
+    ],
+    "tua_17": [
+     "other",
+     1.0
+    ],
+    "tua_18": [
+     "other",
+     1.0
+    ],
+    "tua_19": [
+     "other",
+     1.0
+    ],
+    "tua_20": [
+     "other",
+     1.0
+    ],
+    "tua_21": [
+     "other",
+     1.0
+    ],
+    "tua_22": [
+     "other",
+     1.0
+    ]
+   }
+  },
+  {
+   "round": 1,
+   "sketch": "map.png",
+   "client": "langchain",
+   "right": 5,
+   "n": 5,
+   "seconds": 0.226,
+   "cost": 0.000201432,
+   "model": "typesafe/jev-1.14-20261014",
+   "answers": {
+    "map_00": [
+     "B",
+     1.0
+    ],
+    "map_01": [
+     "other",
+     0.97
+    ],
+    "map_02": [
+     "X",
+     1.0
+    ],
+    "map_03": [
+     "other",
+     1.0
+    ],
+    "map_04": [
+     "A",
+     0.99
+    ]
+   }
+  },
+  {
+   "round": 1,
+   "sketch": "map.png",
+   "client": "http",
+   "right": 5,
+   "n": 5,
+   "seconds": 0.24,
+   "cost": 0.000201138,
+   "model": "typesafe/jev-1.14-20261014",
+   "answers": {
+    "map_00": [
+     "B",
+     0.99
+    ],
+    "map_01": [
+     "other",
+     0.96
+    ],
+    "map_02": [
+     "X",
+     1
+    ],
+    "map_03": [
+     "other",
+     1
+    ],
+    "map_04": [
+     "A",
+     1
+    ]
+   }
+  },
+  {
+   "round": 1,
+   "sketch": "tua.HEIC",
+   "client": "langchain",
+   "right": 23,
+   "n": 23,
+   "seconds": 0.366,
+   "cost": 0.000883596,
+   "model": "typesafe/jev-1.14-20261014",
+   "answers": {
+    "tua_00": [
+     "other",
+     1.0
+    ],
+    "tua_01": [
+     "other",
+     0.86
+    ],
+    "tua_02": [
+     "other",
+     1.0
+    ],
+    "tua_03": [
+     "other",
+     1.0
+    ],
+    "tua_04": [
+     "other",
+     1.0
+    ],
+    "tua_05": [
+     "other",
+     1.0
+    ],
+    "tua_06": [
+     "other",
+     1.0
+    ],
+    "tua_07": [
+     "B",
+     0.99
+    ],
+    "tua_08": [
+     "other",
+     1.0
+    ],
+    "tua_09": [
+     "A",
+     1.0
+    ],
+    "tua_10": [
+     "other",
+     0.69
+    ],
+    "tua_11": [
+     "X",
+     1.0
+    ],
+    "tua_12": [
+     "other",
+     1.0
+    ],
+    "tua_13": [
+     "other",
+     1.0
+    ],
+    "tua_14": [
+     "other",
+     1.0
+    ],
+    "tua_15": [
+     "other",
+     1.0
+    ],
+    "tua_16": [
+     "other",
+     1.0
+    ],
+    "tua_17": [
+     "other",
+     1.0
+    ],
+    "tua_18": [
+     "other",
+     0.99
+    ],
+    "tua_19": [
+     "other",
+     1.0
+    ],
+    "tua_20": [
+     "other",
+     1.0
+    ],
+    "tua_21": [
+     "other",
+     1.0
+    ],
+    "tua_22": [
+     "other",
+     1.0
+    ]
+   }
+  },
+  {
+   "round": 1,
+   "sketch": "tua.HEIC",
+   "client": "http",
+   "right": 23,
+   "n": 23,
+   "seconds": 0.361,
+   "cost": 0.000883134,
+   "model": "typesafe/jev-1.14-20261014",
+   "answers": {
+    "tua_00": [
+     "other",
+     1
+    ],
+    "tua_01": [
+     "other",
+     0.86
+    ],
+    "tua_02": [
+     "other",
+     1
+    ],
+    "tua_03": [
+     "other",
+     1
+    ],
+    "tua_04": [
+     "other",
+     1
+    ],
+    "tua_05": [
+     "other",
+     1
+    ],
+    "tua_06": [
+     "other",
+     1
+    ],
+    "tua_07": [
+     "B",
+     0.98
+    ],
+    "tua_08": [
+     "other",
+     1
+    ],
+    "tua_09": [
+     "A",
+     1
+    ],
+    "tua_10": [
+     "other",
+     0.68
+    ],
+    "tua_11": [
+     "X",
+     1
+    ],
+    "tua_12": [
+     "other",
+     1
+    ],
+    "tua_13": [
+     "other",
+     1
+    ],
+    "tua_14": [
+     "other",
+     1
+    ],
+    "tua_15": [
+     "other",
+     1
+    ],
+    "tua_16": [
+     "other",
+     1
+    ],
+    "tua_17": [
+     "other",
+     1
+    ],
+    "tua_18": [
+     "other",
+     0.99
+    ],
+    "tua_19": [
+     "other",
+     1
+    ],
+    "tua_20": [
+     "other",
+     1
+    ],
+    "tua_21": [
+     "other",
+     1
+    ],
+    "tua_22": [
+     "other",
+     1
+    ]
+   }
+  },
+  {
+   "round": 2,
+   "sketch": "map.png",
+   "client": "http",
+   "right": 5,
+   "n": 5,
+   "seconds": 0.236,
+   "cost": 0.000201474,
+   "model": "typesafe/jev-1.14-20261014",
+   "answers": {
+    "map_00": [
+     "B",
+     0.99
+    ],
+    "map_01": [
+     "other",
+     0.96
+    ],
+    "map_02": [
+     "X",
+     1
+    ],
+    "map_03": [
+     "other",
+     1
+    ],
+    "map_04": [
+     "A",
+     1
+    ]
+   }
+  },
+  {
+   "round": 2,
+   "sketch": "map.png",
+   "client": "langchain",
+   "right": 5,
+   "n": 5,
+   "seconds": 0.222,
+   "cost": 0.000200718,
+   "model": "typesafe/jev-1.14-20261014",
+   "answers": {
+    "map_00": [
+     "B",
+     1.0
+    ],
+    "map_01": [
+     "other",
+     0.96
+    ],
+    "map_02": [
+     "X",
+     1.0
+    ],
+    "map_03": [
+     "other",
+     1.0
+    ],
+    "map_04": [
+     "A",
+     1.0
+    ]
+   }
+  },
+  {
+   "round": 2,
+   "sketch": "tua.HEIC",
+   "client": "http",
+   "right": 23,
+   "n": 23,
+   "seconds": 0.4,
+   "cost": 0.000882966,
+   "model": "typesafe/jev-1.14-20261014",
+   "answers": {
+    "tua_00": [
+     "other",
+     1
+    ],
+    "tua_01": [
+     "other",
+     0.85
+    ],
+    "tua_02": [
+     "other",
+     1
+    ],
+    "tua_03": [
+     "other",
+     1
+    ],
+    "tua_04": [
+     "other",
+     1
+    ],
+    "tua_05": [
+     "other",
+     1
+    ],
+    "tua_06": [
+     "other",
+     1
+    ],
+    "tua_07": [
+     "B",
+     0.98
+    ],
+    "tua_08": [
+     "other",
+     1
+    ],
+    "tua_09": [
+     "A",
+     1
+    ],
+    "tua_10": [
+     "other",
+     0.68
+    ],
+    "tua_11": [
+     "X",
+     1
+    ],
+    "tua_12": [
+     "other",
+     1
+    ],
+    "tua_13": [
+     "other",
+     1
+    ],
+    "tua_14": [
+     "other",
+     1
+    ],
+    "tua_15": [
+     "other",
+     1
+    ],
+    "tua_16": [
+     "other",
+     1
+    ],
+    "tua_17": [
+     "other",
+     1
+    ],
+    "tua_18": [
+     "other",
+     0.99
+    ],
+    "tua_19": [
+     "other",
+     1
+    ],
+    "tua_20": [
+     "other",
+     1
+    ],
+    "tua_21": [
+     "other",
+     1
+    ],
+    "tua_22": [
+     "other",
+     1
+    ]
+   }
+  },
+  {
+   "round": 2,
+   "sketch": "tua.HEIC",
+   "client": "langchain",
+   "right": 21,
+   "n": 23,
+   "seconds": 0.449,
+   "cost": 0.000883218,
+   "model": "typesafe/jev-1.14-20261014",
+   "answers": {
+    "tua_00": [
+     "other",
+     0.96
+    ],
+    "tua_01": [
+     "other",
+     0.33
+    ],
+    "tua_02": [
+     "other",
+     0.99
+    ],
+    "tua_03": [
+     "other",
+     0.98
+    ],
+    "tua_04": [
+     "other",
+     0.97
+    ],
+    "tua_05": [
+     "other",
+     0.99
+    ],
+    "tua_06": [
+     "other",
+     0.94
+    ],
+    "tua_07": [
+     "B",
+     0.98
+    ],
+    "tua_08": [
+     "other",
+     1.0
+    ],
+    "tua_09": [
+     "other",
+     0.94
+    ],
+    "tua_10": [
+     "other",
+     0.98
+    ],
+    "tua_11": [
+     "other",
+     0.99
+    ],
+    "tua_12": [
+     "other",
+     0.98
+    ],
+    "tua_13": [
+     "other",
+     0.99
+    ],
+    "tua_14": [
+     "other",
+     0.99
+    ],
+    "tua_15": [
+     "other",
+     0.99
+    ],
+    "tua_16": [
+     "other",
+     0.95
+    ],
+    "tua_17": [
+     "other",
+     0.97
+    ],
+    "tua_18": [
+     "other",
+     0.97
+    ],
+    "tua_19": [
+     "other",
+     0.99
+    ],
+    "tua_20": [
+     "other",
+     0.98
+    ],
+    "tua_21": [
+     "other",
+     0.98
+    ],
+    "tua_22": [
+     "other",
+     0.99
+    ]
+   }
+  }
+ ],
+ "calls": [
+  {
+   "label": "map.png",
+   "client": "http",
+   "seconds": 0.439,
+   "cost": 0.00020097,
+   "input_tokens": 4785
+  },
+  {
+   "label": "map.png",
+   "client": "langchain",
+   "seconds": 0.268,
+   "cost": 0.000201264,
+   "input_tokens": 4792
+  },
+  {
+   "label": "tua.HEIC",
+   "client": "http",
+   "seconds": 0.417,
+   "cost": 0.000883386,
+   "input_tokens": 21033
+  },
+  {
+   "label": "tua.HEIC",
+   "client": "langchain",
+   "seconds": 0.45,
+   "cost": 0.00088263,
+   "input_tokens": 21015
+  },
+  {
+   "label": "map.png",
+   "client": "langchain",
+   "seconds": 0.226,
+   "cost": 0.000201432,
+   "input_tokens": 4796
+  },
+  {
+   "label": "map.png",
+   "client": "http",
+   "seconds": 0.24,
+   "cost": 0.000201138,
+   "input_tokens": 4789
+  },
+  {
+   "label": "tua.HEIC",
+   "client": "langchain",
+   "seconds": 0.366,
+   "cost": 0.000883596,
+   "input_tokens": 21038
+  },
+  {
+   "label": "tua.HEIC",
+   "client": "http",
+   "seconds": 0.361,
+   "cost": 0.000883134,
+   "input_tokens": 21027
+  },
+  {
+   "label": "map.png",
+   "client": "http",
+   "seconds": 0.236,
+   "cost": 0.000201474,
+   "input_tokens": 4797
+  },
+  {
+   "label": "map.png",
+   "client": "langchain",
+   "seconds": 0.222,
+   "cost": 0.000200718,
+   "input_tokens": 4779
+  },
+  {
+   "label": "tua.HEIC",
+   "client": "http",
+   "seconds": 0.4,
+   "cost": 0.000882966,
+   "input_tokens": 21023
+  },
+  {
+   "label": "tua.HEIC",
+   "client": "langchain",
+   "seconds": 0.449,
+   "cost": 0.000883218,
+   "input_tokens": 21029
+  }
+ ],
+ "spent_usd": 0.006506,
+ "identical_probabilities": false,
+ "identical_choices": false
+}

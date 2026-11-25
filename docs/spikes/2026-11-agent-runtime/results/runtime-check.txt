@@ -1,0 +1,35 @@
+1. start a run, stream until the question
+   SSE: snapshot(running) -> progress(playtest 0.33) -> progress(playtest 0.67) -> progress(playtest 1.00) -> stage_finished(playtest) -> question(waiting)
+  [ok] 3 progress events streamed live
+  [ok] stream ends with the question
+   question: {"interrupt_id": "6946f0b4adfaf734973a24149039bcf7", "question": "Which fix do you approve?", "options": ["move spawn B 4 m", "move X 3 m", "skip"]}
+2. a client that hangs up early does not stop the run
+   SSE (closed after 2): snapshot(running) -> progress(playtest 0.33)
+  [ok] run 2 reached the question anyway (waiting)
+3. SIGKILL the server while run 1 waits; start a new process on the same file
+   GET after restart: {"status": "waiting", "next": ["approve"]}
+  [ok] status after restart is waiting
+  [ok] same question (and interrupt id) after restart
+4. one SSE stream open across the answer: snapshot, then the resumed run's events
+  [ok] POST /answer accepted (202)
+   SSE: snapshot(waiting) -> stage_finished(approve) -> stage_finished(apply) -> finished(done)
+  [ok] SSE after restart starts with the waiting snapshot
+  [ok] the same stream ends with finished
+   final values: {"layout": "paper-sketch", "options": ["move spawn B 4 m", "move X 3 m", "skip"], "approved": "move spawn B 4 m", "result": "paper-sketch + move spawn B 4 m"}
+  [ok] run 1 is done
+  [ok] the answer reached the graph
+5. answers that must be refused
+   second answer: 409 run is done, not waiting for an answer
+  [ok] a second answer gets 409
+   stale interrupt id: 409 answer is for a question that is no longer pending
+  [ok] an answer with a stale interrupt id gets 409
+   two answers at once: [202, 409]
+  [ok] a double click resumes once
+  [ok] unknown run gets 404
+6. how often each node really ran (run 1 + run 2)
+   {'playtest': 2, 'approve': 4, 'apply': 2}
+  [ok] playtest once per run, never repeated by the resume
+  [ok] approve twice per run: it re-runs from the top on resume
+  [ok] apply once per run (the double click did not resume twice)
+
+RESULT: all checks passed

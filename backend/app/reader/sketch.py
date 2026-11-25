@@ -5,7 +5,7 @@ X are known (`Reading.to_layout`).
 
 Pipeline (each step is its own function so the later tickets slot in where marked):
 
-    ink mask  ->  [#50 join dashed lines]  ->  close pen gaps  ->  connected parts
+    ink mask  ->  join dashed lines (#50)  ->  close pen gaps  ->  connected parts
               ->  [#51 close nearly-closed shapes] [#52 drop ink outside the outline]
               ->  [#53 cut out marker blobs]  ->  classify each part  ->  skeleton -> segments
               ->  pixels to metres
@@ -19,7 +19,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from app.layout import Cover, Layout, Markers, Wall
-from app.reader.ink import ink_mask
+from app.reader.ink import ink_layers
+from app.reader.join import join_dashed_lines
 from app.reader.parts import (
     Marker,
     Shape,
@@ -45,6 +46,7 @@ class PixelReading:
     walls: list[Segment] = field(default_factory=list)
     covers: list[Shape] = field(default_factory=list)
     markers: list[Marker] = field(default_factory=list)  # unlabelled: letter or symbol blobs
+    bridges: list[Segment] = field(default_factory=list)  # dashed-line breaks joined (#50)
     dropped_parts: int = 0
     seconds: float = 0.0
 
@@ -81,11 +83,11 @@ def read_pixels(image: np.ndarray) -> PixelReading:
     """Find walls, closed shapes and marker blobs in an RGB or grey uint8 image, in pixels."""
     t0 = time.perf_counter()
     height, width = image.shape[:2]
-    ink = ink_mask(image)
-    # seam #50: join dashed lines in `ink` here, before the gap closing below
-    closed = close_pen_gaps(ink)
+    ink, faint = ink_layers(image)
+    joined, bridges = join_dashed_lines(ink, faint)  # #50: faint dashes become one line
+    closed = close_pen_gaps(joined)
     # seams #51 (close nearly-closed shapes) and #52 (drop ink outside the outline): act on `closed`
-    result = PixelReading(size_px=(width, height), ink=ink)
+    result = PixelReading(size_px=(width, height), ink=ink, bridges=bridges)
     gap, eps = gap_px(width), tolerance_px(width)
     for part in connected_parts(closed):
         if touches_edge(part, width, height):

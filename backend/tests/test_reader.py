@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw
 from app.layout import Layout, Markers
 from app.reader import DEFAULT_WIDTH_M, load_image, read_sketch
 from app.reader.ink import dilate
+from app.reader.join import DOOR_GAP
 from app.reader.sketch import Reading
 
 SAMPLES = Path(__file__).resolve().parents[2] / "docs" / "samples"
@@ -22,6 +23,16 @@ def digital() -> np.ndarray:
 @pytest.fixture(scope="module")
 def digital_reading(digital: np.ndarray) -> Reading:
     return read_sketch(digital)
+
+
+@pytest.fixture(scope="module")
+def paper() -> np.ndarray:
+    return load_image(SAMPLES / "paper-sketch.png")
+
+
+@pytest.fixture(scope="module")
+def paper_reading(paper: np.ndarray) -> Reading:
+    return read_sketch(paper)
 
 
 def _rasterise(reading: Reading, line_px: int = 3) -> np.ndarray:
@@ -164,3 +175,81 @@ def test_transparent_background_counts_as_white_paper(tmp_path: Path) -> None:
         assert reading.walls, "line on a transparent background was not read"
         xs = [p[0] for w in reading.walls for p in (w.a, w.b)]
         assert max(xs) - min(xs) == pytest.approx(34.0, abs=0.5)
+
+
+# --- #50: join dashed pencil lines ---------------------------------------------------------------
+
+
+def _two_strokes(gap_px: int, faint: int | None = None) -> np.ndarray:
+    """A 1500 x 600 px page (18.75 px per metre) with two collinear strokes `gap_px` apart.
+
+    `faint` is the grey level of a faint pencil trace drawn across the gap, if any."""
+    page = np.full((600, 1500), 255, np.uint8)
+    page[300:303, 200:600] = 0
+    page[300:303, 600 + gap_px : 1000] = 0
+    if faint is not None:
+        page[300:303, 600 : 600 + gap_px] = faint
+    return page
+
+
+def _metres_to_px(metres: float, width_px: int = 1500) -> int:
+    return round(metres * width_px / DEFAULT_WIDTH_M)
+
+
+def test_the_top_wall_of_the_paper_sample_is_one_wall(paper_reading: Reading) -> None:
+    """Faint dashes (4 of them, 0.4 to 0.6 m apart, and one 4 m stretch of very faint pencil)
+    used to leave bits of the top wall as markers and start it at x = 23 m."""
+    top = sorted(
+        (w for w in paper_reading.walls if max(w.a[1], w.b[1]) < 15.0 and min(w.a[0], w.b[0]) > 5),
+        key=lambda w: min(w.a[0], w.b[0]),
+    )
+    assert top, "no top wall found"
+    for before, after in zip(
+        top, top[1:], strict=False
+    ):  # one chain: each ends where the next starts
+        assert before.b == after.a
+    assert top[0].a[0] == pytest.approx(10.1, abs=0.5)  # from the left end of the pencil line ...
+    assert top[-1].b[0] == pytest.approx(62.3, abs=0.5)  # ... to the corner on the right
+    assert len(paper_reading.pixels.bridges) >= 4
+
+
+def test_dashes_of_the_top_wall_are_no_longer_marker_blobs(paper_reading: Reading) -> None:
+    assert not any(y < 15.0 and 5 < x < 55 for x, y, _ in paper_reading.marker_candidates)
+
+
+@pytest.mark.parametrize("gap_m", [0.3, 0.6, 0.8])
+def test_a_small_gap_in_a_straight_line_is_joined(gap_m: float) -> None:
+    reading = read_sketch(_two_strokes(_metres_to_px(gap_m)))
+    assert len(reading.walls) == 1
+    xs = [p[0] for p in (reading.walls[0].a, reading.walls[0].b)]
+    assert max(xs) - min(xs) == pytest.approx(DEFAULT_WIDTH_M * 800 / 1500, abs=0.5)
+
+
+@pytest.mark.parametrize("gap_m", [DOOR_GAP * DEFAULT_WIDTH_M, 2.5, 4.0])
+def test_a_real_door_gap_stays_open(gap_m: float) -> None:
+    """Blank paper between the strokes: that is a door, not a dash."""
+    reading = read_sketch(_two_strokes(_metres_to_px(gap_m)))
+    assert len(reading.walls) == 2
+    assert reading.pixels.bridges == []
+
+
+def test_a_wide_gap_is_joined_only_when_faint_pencil_carries_across_it() -> None:
+    gap = _metres_to_px(4.0)
+    assert len(read_sketch(_two_strokes(gap, faint=215)).walls) == 1
+    assert len(read_sketch(_two_strokes(gap, faint=None)).walls) == 2
+
+
+def test_strokes_that_do_not_face_each_other_are_not_joined() -> None:
+    """The end of one wall beside the side of another (a T or an offset line) is no dash."""
+    page = np.full((600, 1500), 255, np.uint8)
+    page[300:303, 200:600] = 0  # horizontal wall
+    page[250:253, 610:1000] = 0  # next to its end but 50 px up: parallel, not collinear
+    reading = read_sketch(page)
+    assert reading.pixels.bridges == []
+    assert len(reading.walls) == 2
+
+
+def test_the_digital_sample_has_no_bridges_and_keeps_its_doors(
+    digital_reading: Reading,
+) -> None:
+    assert digital_reading.pixels.bridges == []

@@ -6,7 +6,7 @@ X are known (`Reading.to_layout`).
 Pipeline (each step is its own function so the later tickets slot in where marked):
 
     ink mask  ->  join dashed lines  ->  close pen gaps  ->  connected parts
-              ->  [#52 drop ink outside the outline]
+              ->  drop ink outside the outline
               ->  [#53 cut out marker blobs]  ->  classify each part
               ->  close nearly-closed boxes  ->  skeleton -> segments  ->  pixels to metres
 
@@ -22,6 +22,7 @@ from app.layout import Cover, Layout, Markers, Wall
 from app.reader.close import close_open_shape
 from app.reader.ink import ink_layers
 from app.reader.join import DIRECTION_REACH, MIN_DIRECTION_PX, End, join_dashed_lines, stroke_ends
+from app.reader.outline import contains, keeps, outline_box
 from app.reader.parts import (
     Marker,
     Shape,
@@ -49,7 +50,8 @@ class PixelReading:
     markers: list[Marker] = field(default_factory=list)  # unlabelled: letter or symbol blobs
     bridges: list[Segment] = field(default_factory=list)  # breaks in dashed lines that were joined
     closures: list[Segment] = field(default_factory=list)  # gaps closed to make a cover
-    dropped_parts: int = 0
+    dropped_parts: int = 0  # touching the photo edge
+    outside_parts: int = 0  # outside the outer outline
     seconds: float = 0.0
 
 
@@ -88,13 +90,23 @@ def read_pixels(image: np.ndarray) -> PixelReading:
     ink, faint = ink_layers(image)
     joined, bridges = join_dashed_lines(ink, faint)
     closed = close_pen_gaps(joined)
-    # seam #52 (drop ink outside the outline): acts on `closed`
     result = PixelReading(size_px=(width, height), ink=ink, bridges=bridges)
     gap, eps = gap_px(width), tolerance_px(width)
     ends: list[End] | None = None  # stroke ends of `closed`, found when a part first needs them
+    parts = []
     for part in connected_parts(closed):
         if touches_edge(part, width, height):
             result.dropped_parts += 1
+        else:
+            parts.append(part)
+    region = outline_box(parts, width, height)
+    if region is not None:
+        result.bridges = [
+            b for b in bridges if contains(region, (b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2)
+        ]
+    for part in parts:
+        if region is not None and not keeps(part, region):
+            result.outside_parts += 1
             continue
         # seam #53: cut marker blobs out of the part here, before classifying it
         found = classify(part, width, eps)

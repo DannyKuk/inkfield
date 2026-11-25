@@ -392,3 +392,146 @@ def test_an_open_letter_is_not_closed_into_a_cover(draw) -> None:
     assert reading.covers == []
     assert reading.pixels.closures == []
     assert len(reading.marker_candidates) == 1
+
+
+# --- dropping ink outside the outer outline ---
+
+
+def test_the_paper_edge_and_the_desk_are_not_walls(paper_reading: Reading) -> None:
+    """The paper's left edge (a dark band at x about 1 to 2 m) used to be a wall, and dust on the
+    desk to the right and below the paper used to be marker blobs."""
+    points = [p for w in paper_reading.walls for p in (w.a, w.b)]
+    points += [(x, y) for x, y, _ in paper_reading.marker_candidates]
+    points += [p for c in paper_reading.covers for p in c.points]
+    assert min(x for x, _ in points) > 7.0  # the left wall of the map is at about 8.4 m
+    assert max(x for x, _ in points) < 63.0  # the right wall is at 62.3 m
+    assert min(y for _, y in points) > 9.0  # the top wall is at about 11 m
+    assert max(y for _, y in points) < 49.5  # the bottom wall is at about 48.4 m
+    assert paper_reading.pixels.outside_parts >= 1
+
+
+def test_the_paper_sample_keeps_the_left_wall(paper_reading: Reading) -> None:
+    """The left wall is a separate stroke a little off the other three sides: still the map."""
+    xs = [p[0] for w in paper_reading.walls for p in (w.a, w.b)]
+    assert min(xs) == pytest.approx(8.4, abs=0.5)
+
+
+def _box(page: np.ndarray, x: int, y: int, w: int, h: int) -> None:
+    page[y : y + 3, x : x + w] = 0
+    page[y + h : y + h + 3, x : x + w] = 0
+    page[y : y + h + 3, x : x + 3] = 0
+    page[y : y + h + 3, x + w - 3 : x + w] = 0
+
+
+def _stroke(page: np.ndarray, x0: int, y0: int, x1: int, y1: int) -> None:
+    """A 3 px wide horizontal or vertical stroke."""
+    page[y0 : max(y1, y0 + 3), x0 : max(x1, x0 + 3)] = 0
+
+
+def _framed_page(*extras, contents: bool = True) -> np.ndarray:
+    """A 1500 x 900 px page: a frame (x 300-1100, y 150-700), with two boxes and a wall inside
+    unless `contents` is off, and whatever else `extras` draws."""
+    page = np.full((900, 1500), 255, np.uint8)
+    _box(page, 300, 150, 800, 550)
+    if contents:
+        _box(page, 450, 250, 100, 100)
+        _box(page, 800, 450, 100, 100)
+        _stroke(page, 600, 600, 900, 603)
+    for draw in extras:
+        draw(page)
+    return page
+
+
+def _walls_x(reading: Reading) -> list[float]:
+    return [p[0] for w in reading.walls for p in (w.a, w.b)]
+
+
+def test_the_frame_alone_with_its_contents_drops_nothing() -> None:
+    reading = read_sketch(_framed_page())
+    assert reading.pixels.outside_parts == 0
+    assert len(reading.covers) == 2  # the two boxes; the frame is walls
+
+
+def test_a_stroke_far_outside_the_frame_is_ignored() -> None:
+    reading = read_sketch(_framed_page(lambda p: _stroke(p, 100, 400, 200, 403)))
+    assert reading.pixels.outside_parts == 1
+    assert min(_walls_x(reading)) > 15.0  # the frame starts at 16 m; the stroke is at 5 to 11 m
+
+
+def test_a_stroke_inside_the_frame_is_kept() -> None:
+    reading = read_sketch(_framed_page(lambda p: _stroke(p, 600, 300, 700, 303)))
+    assert reading.pixels.outside_parts == 0
+    assert len(reading.walls) == len(read_sketch(_framed_page()).walls) + 1
+
+
+def test_a_side_drawn_a_little_off_the_frame_is_kept() -> None:
+    """15 px (0.8 m) outside the left side: the hand wobbled, it is still the map's wall."""
+    reading = read_sketch(_framed_page(lambda p: _stroke(p, 285, 200, 288, 650)))
+    assert reading.pixels.outside_parts == 0
+
+
+@pytest.mark.parametrize("contents", [True, False])
+def test_a_rectangle_outside_the_frame_is_not_the_outline(contents: bool) -> None:
+    """A paper edge drawn as a full rectangle 120 px (6 m) round the frame is dropped."""
+    reading = read_sketch(_framed_page(lambda p: _box(p, 180, 30, 1040, 790), contents=contents))
+    assert reading.pixels.outside_parts == 1
+    assert min(_walls_x(reading)) > 15.0 and max(_walls_x(reading)) < 59.0
+
+
+@pytest.mark.parametrize("contents", [True, False])
+def test_an_l_shaped_edge_outside_the_frame_is_dropped(contents: bool) -> None:
+    def edge(page: np.ndarray) -> None:
+        _stroke(page, 180, 60, 183, 840)  # left edge
+        _stroke(page, 180, 837, 1250, 840)  # bottom edge
+
+    reading = read_sketch(_framed_page(edge, contents=contents))
+    assert reading.pixels.outside_parts >= 1
+    assert min(_walls_x(reading)) > 15.0 and max(_walls_x(reading)) < 59.0
+
+
+@pytest.mark.parametrize("contents", [True, False])
+def test_a_line_just_outside_the_frame_is_dropped(contents: bool) -> None:
+    """A full-height line 50 px (2.7 m) left of the frame is beyond the wobble room."""
+    reading = read_sketch(_framed_page(lambda p: _stroke(p, 250, 50, 253, 850), contents=contents))
+    assert reading.pixels.outside_parts == 1
+    assert min(_walls_x(reading)) > 15.0
+
+
+def test_a_room_inside_the_frame_does_not_make_the_frame_outside() -> None:
+    """A big building (a third of the page wide) inside the frame, with the boxes inside it."""
+    page = np.full((900, 1500), 255, np.uint8)
+    _box(page, 300, 150, 800, 550)
+    _box(page, 400, 200, 500, 400)  # the building
+    _box(page, 500, 300, 100, 100)
+    _box(page, 700, 450, 100, 100)
+    reading = read_sketch(page)
+    assert reading.pixels.outside_parts == 0
+
+
+def test_a_big_building_on_a_map_without_a_frame_is_not_the_outline() -> None:
+    """A U-shaped building (32 x 21 m) with a small building in each corner of the page:
+    the walls outside it are map, not paper."""
+    page = np.full((900, 1500), 255, np.uint8)
+    _stroke(page, 400, 300, 403, 694)  # the U: left, bottom and right sides
+    _stroke(page, 400, 691, 1000, 694)
+    _stroke(page, 997, 300, 1000, 694)
+    _box(page, 60, 60, 140, 140)
+    _box(page, 1250, 700, 140, 140)
+    _stroke(page, 1100, 100, 1400, 103)
+    reading = read_sketch(page)
+    assert reading.pixels.outside_parts == 0
+    assert len(reading.covers) == 2
+
+
+def test_a_page_without_an_outline_drops_nothing() -> None:
+    """Two short loose walls, no frame: there is no outline to be outside of."""
+    page = np.full((900, 1500), 255, np.uint8)
+    page[200:203, 100:300] = 0
+    page[600:603, 1100:1300] = 0
+    reading = read_sketch(page)
+    assert reading.pixels.outside_parts == 0
+    assert len(reading.walls) == 2
+
+
+def test_the_digital_sample_drops_nothing_outside(digital_reading: Reading) -> None:
+    assert digital_reading.pixels.outside_parts == 0

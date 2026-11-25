@@ -10,33 +10,42 @@ import { cn } from "@/lib/utils";
 
 type PanelName = "2d" | "3d";
 
+// One map panel, wired to its tab by hand (id, aria-controls, aria-labelledby): Base UI's own
+// tab panel is inert when inactive, which would also disable it on wide screens where both show.
+// Below md only the chosen panel is shown; from md up both are.
 function Panel({
+  value,
   title,
   empty,
-  visibleOnNarrow,
+  selected,
   children,
 }: {
+  value: PanelName;
   title: string;
   empty: string;
-  visibleOnNarrow: boolean;
+  selected: boolean;
   children?: React.ReactNode;
 }) {
   return (
-    <Card
-      aria-label={title}
-      className={cn("min-h-80 md:flex md:min-h-0", visibleOnNarrow ? "flex" : "hidden")}
+    <div
+      id={`panel-${value}`}
+      role="tabpanel"
+      aria-labelledby={`tab-${value}`}
+      className={cn("min-h-80 flex-col md:flex md:min-h-0", selected ? "flex" : "hidden")}
     >
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-1 flex-col">
-        {children ?? (
-          <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed p-6 text-center">
-            <CardDescription>{empty}</CardDescription>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+      <Card className="flex-1">
+        <CardHeader>
+          <CardTitle>{title}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-1 flex-col">
+          {children ?? (
+            <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed p-6 text-center">
+              <CardDescription>{empty}</CardDescription>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
   );
 }
 
@@ -63,28 +72,30 @@ export function AppShell() {
         </section>
 
         <Tabs
-          className="md:hidden"
+          className="flex-1 gap-4"
           value={narrowPanel}
           onValueChange={(value) => setNarrowPanel(value as PanelName)}
         >
-          <TabsList className="w-full">
-            <TabsTrigger value="2d">2D map</TabsTrigger>
-            <TabsTrigger value="3d">3D map</TabsTrigger>
+          <TabsList className="w-full md:hidden">
+            <TabsTrigger value="2d" id="tab-2d" aria-controls="panel-2d">2D map</TabsTrigger>
+            <TabsTrigger value="3d" id="tab-3d" aria-controls="panel-3d">3D map</TabsTrigger>
           </TabsList>
-        </Tabs>
 
-        <section className="grid flex-1 gap-4 md:grid-cols-2" aria-label="Map views">
-          <Panel
-            title="2D map"
-            empty="The map appears here once the sketch is read."
-            visibleOnNarrow={narrowPanel === "2d"}
-          />
-          <Panel
-            title="3D map"
-            empty="The 3D map appears when the scene is built."
-            visibleOnNarrow={narrowPanel === "3d"}
-          />
-        </section>
+          <div className="grid flex-1 gap-4 md:grid-cols-2">
+            <Panel
+              value="2d"
+              title="2D map"
+              empty="The map appears here once the sketch is read."
+              selected={narrowPanel === "2d"}
+            />
+            <Panel
+              value="3d"
+              title="3D map"
+              empty="The 3D map appears when the scene is built."
+              selected={narrowPanel === "3d"}
+            />
+          </div>
+        </Tabs>
 
         <section aria-label="Fix rounds">
           <Card size="sm">

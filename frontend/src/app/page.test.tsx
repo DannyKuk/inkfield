@@ -7,6 +7,15 @@ beforeEach(() => {
   localStorage.clear();
 });
 
+// The panel a tab controls, found through aria-controls like a screen reader would.
+function panelOf(tabName: string) {
+  const tab = screen.getByRole("tab", { name: tabName });
+  const panel = document.getElementById(tab.getAttribute("aria-controls") ?? "");
+  expect(panel).toHaveAttribute("role", "tabpanel");
+  expect(panel).toHaveAttribute("aria-labelledby", tab.id);
+  return panel as HTMLElement;
+}
+
 test("shell shows the header, the five stages and both map panels", () => {
   render(<Home />);
   expect(screen.getByRole("heading", { name: "Map prototyper" })).toBeInTheDocument();
@@ -14,18 +23,18 @@ test("shell shows the header, the five stages and both map panels", () => {
   for (const stage of ["Read", "Check", "Playtest", "Fix rounds", "Scene"]) {
     expect(screen.getByText(stage)).toBeInTheDocument();
   }
-  expect(screen.getByLabelText("2D map")).toBeInTheDocument();
-  expect(screen.getByLabelText("3D map")).toBeInTheDocument();
+  expect(panelOf("2D map")).toHaveTextContent("The map appears here once the sketch is read.");
+  expect(panelOf("3D map")).toHaveTextContent("The 3D map appears when the scene is built.");
 });
 
 test("below md the tabs switch which panel is shown", () => {
   render(<Home />);
-  const panel2d = screen.getByLabelText("2D map");
-  const panel3d = screen.getByLabelText("3D map");
-  expect(panel2d).toHaveClass("flex");
+  const panel2d = panelOf("2D map");
+  const panel3d = panelOf("3D map");
+  expect(panel2d).not.toHaveClass("hidden");
   expect(panel3d).toHaveClass("hidden");
   fireEvent.click(screen.getByRole("tab", { name: "3D map" }));
-  expect(panel3d).toHaveClass("flex");
+  expect(panel3d).not.toHaveClass("hidden");
   expect(panel2d).toHaveClass("hidden");
 });
 

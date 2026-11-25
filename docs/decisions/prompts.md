@@ -13,7 +13,8 @@
 - Every PR that changes a prompt re-runs the evals that cover it (PR template, "Risk").
 
 **Loader details (#39)**
-- Code: `backend/app/prompts.py`; files: `prompts/<name>.md`, front matter `name` (equals the file name), `version`, `model` (the model it was tuned for).
-- A placeholder is a lowercase identifier in single braces, `{map}`. Other braces (JSON examples) are left alone. A missing value raises, and so does a value with no placeholder (catches typos).
+- Code: `backend/app/prompts.py`; files: `prompts/<name>.md`. The name must match `[a-z][a-z0-9_]*` (checked before the file is read, so no path traversal) and equal the `name` in the front matter.
+- Front matter: `name`, `version`, `model` (the model it was tuned for), all non-empty strings. Quote the version (`version: "1.10"`): YAML would turn an unquoted `1.10` into the number 1.1.
+- A placeholder is a lowercase identifier in single braces, `{map}`. JSON-like braces (`{"k": 1}`) are left alone. `\{` writes a literal `{`. A token that only has word characters, spaces or hyphens but is not a valid placeholder (`{mapName}`, `{ map }`, `{map-name}`) raises when the prompt is loaded. A missing value raises, and so does a value with no placeholder (catches typos).
 - `Prompt.content_hash` (name, version, model and text) is the key for recorded answers.
-- The enforcing test (`tests/test_prompts.py`) parses `backend/app/**/*.py` and flags string literals (docstrings excluded) of more than 25 words, or 4+ lines with more than 10 words. Exceptions go in its `ALLOWLIST` (file paths), with a reason.
+- The enforcing test (`tests/test_prompts.py`) parses `backend/app/**/*.py`. A string expression is flagged when it has more than 25 words, or 4+ lines with more than 10 words; an f-string, a `+` concatenation and a `"\n".join([...])` of literals each count as one string. Skipped: docstrings, arguments of calls named `*Error`, `*Exception`, `*Warning` and `Field`, and any string with a `# not-a-prompt` comment on one of its lines (say why).

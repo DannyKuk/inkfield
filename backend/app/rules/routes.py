@@ -1,8 +1,4 @@
-"""The main routes: how each team walks to X. Defined once here; rules 6, 7 and 8 read them.
-
-A main route is the shortest walk from a spawn to the objective on the map grid (see `grid.py` for
-the moves). Its points are cell centres, so its length is the same octile walk the other rules use.
-"""
+"""The main routes: the shortest walk from each spawn to X, defined once for rules 6, 7 and 8."""
 
 from dataclasses import dataclass
 from functools import cached_property
@@ -42,36 +38,32 @@ def main_routes(grid: Grid, markers: Markers) -> dict[str, Route | None]:
     return routes
 
 
-AVOID_COST = 4.0  # walking on the first route costs this many times more when looking for another
-
-
-def corridor(grid: Grid, route: Route, width_m: float) -> np.ndarray:
-    """(rows, cols) bool: cells within `width_m` of the route."""
+def shared_ground(grid: Grid, route: Route, corridor_m: float, meet_m: float) -> np.ndarray:
+    """Cells within `corridor_m` of the route, except those within `meet_m` of either end."""
     on_route = np.zeros(grid.shape, bool)
     for p in route.points:
         on_route[grid.cell_of((p[0], p[1]))] = True
-    return distance_transform_edt(~on_route, sampling=grid.cell_m) <= width_m
+    near = distance_transform_edt(~on_route, sampling=grid.cell_m) <= corridor_m
+    centres = grid.centres
+    for end in (route.points[0], route.points[-1]):
+        near &= np.hypot(centres[..., 0] - end[0], centres[..., 1] - end[1]) > meet_m
+    return near
 
 
-def alternative_route(grid: Grid, route: Route, avoid: np.ndarray) -> Route | None:
-    """The shortest walk between the same ends when cells in the `avoid` mask cost extra, so it
-    leaves the first route wherever a detour is cheap enough; None if the end can't be reached."""
+def alternative_route(grid: Grid, route: Route, avoid: np.ndarray, cost: float) -> Route | None:
+    """The shortest walk between the same ends when cells in `avoid` cost `cost` times more."""
     graph = grid.walk_graph.copy()
-    graph.data = graph.data * np.where(avoid.ravel()[graph.indices], AVOID_COST, 1.0)
+    graph.data = graph.data * np.where(avoid.ravel()[graph.indices], cost, 1.0)
     path = shortest_path(grid, tuple(route.points[0]), tuple(route.points[-1]), graph)
     return None if path is None else Route(route.spawn, path)
 
 
-def shared_share(grid: Grid, route: Route, mask: np.ndarray, end_zone_m: float) -> float:
-    """Share (0 to 1) of the route's length that runs inside `mask` (a corridor around another
-    route). Ground within `end_zone_m` of the start or X (straight line) is left out: every route
-    shares the spawn and X. No ground left means nothing shared."""
-    pts = route.points[:-1]
-    step = np.diff(route.cumulative)
-    zone = min(end_zone_m, np.hypot(*(route.points[-1] - route.points[0])) / 4)
-    middle = (np.hypot(*(pts - route.points[0]).T) > zone) & (
-        np.hypot(*(pts - route.points[-1]).T) > zone
-    )
-    inside = np.array([mask[grid.cell_of((p[0], p[1]))] for p in pts], bool)
-    total = step[middle].sum()
-    return float(step[middle & inside].sum() / total) if total > 0 else 0.0
+def length_inside(grid: Grid, route: Route, mask: np.ndarray) -> tuple[float, int, int]:
+    """(metres, first, last point index) of the route's walk inside `mask`."""
+    inside = np.array([mask[grid.cell_of((p[0], p[1]))] for p in route.points])
+    steps = np.diff(route.cumulative)
+    walked = inside[:-1] & inside[1:]
+    if not walked.any():
+        return 0.0, 0, 0
+    idx = np.nonzero(walked)[0]
+    return float(steps[walked].sum()), int(idx[0]), int(idx[-1] + 1)

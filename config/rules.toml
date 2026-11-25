@@ -13,7 +13,7 @@ type = "must"
 
 [objective_cover]  # rule 4: X has cover
 type = "suggest"
-# A low or full cover must be this close to X (distance from X to the cover's edge).
+# A low or full cover must be this close to X, measured as the walk from X to a spot beside it (walls count).
 max_distance_m = 8.0
 # Both spawns must be able to walk to a free spot this close to the cover's edge (so it can be used from both sides).
 reach_m = 1.0
@@ -26,13 +26,15 @@ type = "must"
 
 [objective_routes]  # rule 6: at least two routes to X
 type = "suggest"
-# Each spawn needs a second walk to X: the shortest one that avoids the first where a detour is cheap.
-# At most this share of the second walk may run along the first (the ground near the spawn and X is left out).
-max_overlap = 0.5
-# Ground within this distance of the first route counts as shared with it.
+# Each spawn needs a second walk to X: the one that uses as little of the first walk's ground as it can.
+# The part of it that still has to run along the first walk must not be longer than this (a doorway or tunnel everyone must use shows up here).
+max_shared_m = 1.0
+# Ground within this distance of the first route counts as shared with it (also how wide an opening must be to not be a chokepoint).
 corridor_m = 2.0
-# Near the spawn and near X every route meets; ignore this much (straight-line distance, at most a quarter of the route).
-end_zone_m = 6.0
+# Walking a metre on the first route's ground counts as this many metres when looking for the second (higher: longer detours to avoid sharing).
+avoid_cost = 10.0
+# Every route starts at the spawn and ends at X; ground within this distance of either end is not counted as shared.
+meet_m = 3.0
 # The second walk may be at most this many times as long as the first, or it doesn't count as a route.
 max_detour = 2.0
 
@@ -47,3 +49,5 @@ cover_radius_m = 3.0
 type = "suggest"
 # From spots along the shortest walks to X, no straight clear line (low cover doesn't block it) may be longer than this.
 max_line_m = 40.0
+# Look from a spot this often (metres) along each walk; a longer step can miss a line that opens up between two spots.
+sample_every_m = 2.0

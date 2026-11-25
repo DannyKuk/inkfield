@@ -59,8 +59,7 @@ def shortest_path(
     grid: Grid, a: Point, b: Point, graph: csr_matrix | None = None
 ) -> np.ndarray | None:
     """The shortest route from a to b as an (n, 2) float64 array of cell centres (x, y in metres),
-    first cell = where a stands, last = where b stands; None when b can't be reached. `graph`
-    replaces the grid's move graph (same cells, other costs, for example to avoid a route)."""
+    first cell = where a stands, last = where b stands; None when b can't be reached."""
     start, goal = grid.nearest_walkable(a), grid.nearest_walkable(b)
     if start is None or goal is None:
         return None

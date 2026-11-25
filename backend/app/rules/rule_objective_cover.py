@@ -1,11 +1,12 @@
-"""Rule 4: X has cover that both spawns can walk to."""
+"""Rule 4: X has cover within a short walk that both spawns can reach."""
 
 import numpy as np
 
 from app.layout import Cover
-from app.rules.base import RuleContext, RuleResult, buried_text, rule
+from app.rules.base import RuleContext, RuleResult, rule
 from app.rules.grid import point_in_polygon
 from app.rules.paths import distance_field
+from app.rules.route_guard import route_problem
 
 NAME = "X has cover"
 UNIT = "covers near X"
@@ -24,46 +25,40 @@ def distance_to_cover(cover: Cover, xs: np.ndarray, ys: np.ndarray) -> np.ndarra
     return np.where(point_in_polygon(xs, ys, pts), 0.0, best)
 
 
+def _centre(cover: Cover) -> tuple[float, float]:
+    xs, ys = zip(*cover.points, strict=True)
+    return sum(xs) / len(xs), sum(ys) / len(ys)
+
+
 @rule(4)
 def objective_cover(ctx: RuleContext) -> RuleResult:
     cfg = ctx.section("objective_cover")
     near, reach, wanted = cfg["max_distance_m"], cfg["reach_m"], cfg["min_count"]
     m = ctx.layout.markers
-    buried = ctx.unplaced(**{"spawn A": m.spawn_a, "spawn B": m.spawn_b, "X": m.objective})
-    if buried:
-        text = buried_text(buried, "cover can't be checked")
+    problem = route_problem(ctx)
+    if problem:
         return RuleResult(
-            4, NAME, cfg["type"], False, None, float(wanted), UNIT, text, [m.objective]
+            4, NAME, cfg["type"], False, None, float(wanted), UNIT, problem, [m.objective]
         )
     grid = ctx.map_grid
-    from_a, from_b = distance_field(grid, m.spawn_a), distance_field(grid, m.spawn_b)
-    both = np.isfinite(from_a) & np.isfinite(from_b)  # cells both teams can walk to
+    from_x = distance_field(grid, m.objective)  # walking distance, so walls count
+    both = np.isfinite(distance_field(grid, m.spawn_a)) & np.isfinite(
+        distance_field(grid, m.spawn_b)
+    )
+    reachable_close = grid.walkable & both & (from_x <= near)
     centres = grid.centres
-    close, usable = [], []
-    for cover in ctx.layout.covers:
-        if distance_to_cover(cover, *map(np.array, m.objective)) > near:
-            continue
-        close.append(cover)
-        # a free cell beside the cover, within reach_m of its edge, that both teams can walk to
-        beside = (
-            grid.walkable
-            & both
-            & (distance_to_cover(cover, centres[..., 0], centres[..., 1]) <= reach)
-        )
-        if beside.any():
-            usable.append(cover)
+    usable = [
+        cover
+        for cover in ctx.layout.covers
+        if (
+            reachable_close & (distance_to_cover(cover, centres[..., 0], centres[..., 1]) <= reach)
+        ).any()
+    ]
     count = len(usable)
     passed = count >= wanted
     if passed:
-        text = f"X has cover within {near:g} m that both spawns can walk to ({count})."
-    elif close:
-        text = f"Cover within {near:g} m of X can't be walked to from both spawns."
+        text = f"X has cover within {near:g} m on foot that both spawns can reach ({count})."
     else:
-        text = f"There is no cover within {near:g} m of X."
+        text = f"No cover is within {near:g} m of X on foot that both spawns can reach."
     where = [m.objective] + [_centre(c) for c in usable]
     return RuleResult(4, NAME, cfg["type"], passed, float(count), float(wanted), UNIT, text, where)
-
-
-def _centre(cover: Cover) -> tuple[float, float]:
-    xs, ys = zip(*cover.points, strict=True)
-    return sum(xs) / len(xs), sum(ys) / len(ys)

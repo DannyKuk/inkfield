@@ -1,0 +1,136 @@
+import logging
+from collections.abc import Iterator
+from typing import Annotated, Any
+
+import pytest
+from fastapi import Depends, FastAPI
+from fastapi.testclient import TestClient
+
+from app import main
+from app.settings import Settings, get_settings
+
+FAKE_OPENROUTER = "sk-test-FAKE-openrouter-0123"
+FAKE_ANTHROPIC = "sk-test-FAKE-anthropic-4567"
+ENV_NAMES = [
+    "OPENROUTER_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "MODEL",
+    "DECISION_MODEL",
+    "LLM_PROVIDER",
+    "LMSTUDIO_BASE_URL",
+    "BLENDER_PATH",
+    "APP_ENV",
+]
+
+
+@pytest.fixture(autouse=True)
+def clean_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    # No test may read a real .env: get_settings() builds Settings with this model_config.
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    for name in ENV_NAMES:
+        monkeypatch.delenv(name, raising=False)
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def fake_settings() -> Settings:
+    return Settings(
+        _env_file=None,
+        openrouter_api_key=FAKE_OPENROUTER,
+        anthropic_api_key=FAKE_ANTHROPIC,
+    )
+
+
+def test_defaults_without_env() -> None:
+    s = Settings(_env_file=None)
+    assert s.model == "openai/gpt-6-luna"
+    assert s.decision_model == "typesafe/jev-1.14"
+    assert s.llm_provider == "openrouter"
+    assert s.lmstudio_base_url == "http://localhost:1234/v1"
+    assert s.blender_path is None
+    assert s.app_env == "development"
+    assert s.openrouter_api_key is None
+    assert s.anthropic_api_key is None
+
+
+def test_reads_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", FAKE_OPENROUTER)
+    monkeypatch.setenv("LLM_PROVIDER", "lmstudio")
+    monkeypatch.setenv("APP_ENV", "test")
+    s = Settings(_env_file=None)
+    assert s.openrouter_api_key is not None
+    assert s.openrouter_api_key.get_secret_value() == FAKE_OPENROUTER
+    assert s.llm_provider == "lmstudio"
+    assert s.app_env == "test"
+
+
+def test_empty_values_use_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`.env.example` ships `KEY=` lines; they must mean "not set"."""
+    for name in ("OPENROUTER_API_KEY", "BLENDER_PATH", "MODEL"):
+        monkeypatch.setenv(name, "")
+    s = Settings(_env_file=None)
+    assert s.openrouter_api_key is None
+    assert s.blender_path is None
+    assert s.model == "openai/gpt-6-luna"
+
+
+def test_env_example_matches_settings() -> None:
+    from app.settings import ENV_FILE
+
+    lines = (ENV_FILE.parent / ".env.example").read_text().splitlines()
+    names = {line.split("=")[0] for line in lines if "=" in line and not line.startswith("#")}
+    assert names == set(ENV_NAMES)
+    s = Settings(_env_file=ENV_FILE.parent / ".env.example")
+    assert s == Settings(_env_file=None)
+
+
+def test_keys_never_in_repr_str_dump_or_logs(caplog: pytest.LogCaptureFixture) -> None:
+    s = fake_settings()
+    secrets = (FAKE_OPENROUTER, FAKE_ANTHROPIC)
+    with caplog.at_level(logging.DEBUG):
+        logging.getLogger("test").info("settings: %s %r %s", s, s, s.model_dump())
+        logging.getLogger("test").info("keys: %s", s.openrouter_api_key)
+    texts = [
+        repr(s),
+        str(s),
+        str(s.model_dump()),
+        s.model_dump_json(),
+        repr(s.openrouter_api_key),
+        caplog.text,
+    ]
+    for text in texts:
+        for secret in secrets:
+            assert secret not in text
+
+
+def test_keys_never_in_api_responses(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", FAKE_OPENROUTER)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", FAKE_ANTHROPIC)
+    client = TestClient(main.app)
+    for path in ("/health", "/openapi.json"):
+        body = client.get(path).text
+        assert FAKE_OPENROUTER not in body
+        assert FAKE_ANTHROPIC not in body
+
+
+def test_returning_settings_from_a_route_masks_keys() -> None:
+    """Even a route that returns the whole settings object (by model or by dict) masks keys."""
+    app = FastAPI()
+    app.dependency_overrides[get_settings] = fake_settings
+
+    @app.get("/as-model")
+    def as_model(s: Annotated[Settings, Depends(get_settings)]) -> Settings:
+        return s
+
+    @app.get("/as-dict")
+    def as_dict(s: Annotated[Settings, Depends(get_settings)]) -> dict[str, Any]:
+        return s.model_dump()
+
+    client = TestClient(app)
+    for path in ("/as-model", "/as-dict"):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert FAKE_OPENROUTER not in response.text
+        assert FAKE_ANTHROPIC not in response.text
+        assert response.json()["openrouter_api_key"] == "**********"

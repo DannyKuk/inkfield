@@ -2,13 +2,13 @@
 
 import asyncio
 import os
-import shutil
 import time
 from pathlib import Path
 
 import pytest
 
 from app.scene.runner import (
+    BlenderError,
     BlenderFailed,
     BlenderNotFound,
     BlenderTimeout,
@@ -16,7 +16,7 @@ from app.scene.runner import (
     run_blender,
     run_blender_async,
 )
-from app.settings import get_settings
+from app.settings import Settings, get_settings
 
 
 def _fake(tmp_path: Path, body: str) -> Path:
@@ -28,6 +28,8 @@ def _fake(tmp_path: Path, body: str) -> Path:
 
 @pytest.fixture
 def use_blender(monkeypatch):
+    monkeypatch.setitem(Settings.model_config, "env_file", None)  # never read a real .env
+
     def _use(path: Path | None):
         if path:
             monkeypatch.setenv("BLENDER_PATH", str(path))
@@ -97,9 +99,11 @@ def test_async_variant(use_blender, tmp_path):
 
 @pytest.mark.blender
 def test_real_blender_runs_a_script(use_blender, tmp_path):
-    use_blender(get_settings().blender_path)  # keep configured path, if any
-    if not (get_settings().blender_path or shutil.which("blender")):
-        pytest.skip("Blender not found (set BLENDER_PATH or put `blender` on PATH)")
+    use_blender(os.environ.get("BLENDER_PATH") and Path(os.environ["BLENDER_PATH"]))
+    try:
+        find_blender()
+    except BlenderNotFound as e:
+        pytest.skip(f"Blender not found: {e}")
     out = tmp_path / "out.txt"
     script = tmp_path / "s.py"
     script.write_text(
@@ -114,3 +118,48 @@ def test_real_blender_runs_a_script(use_blender, tmp_path):
     bad.write_text("raise RuntimeError('script error')\n")
     with pytest.raises(BlenderFailed, match="script error"):
         run_blender(bad, timeout_s=120)
+
+
+def test_non_program_blender_path(use_blender, tmp_path):
+    bad = tmp_path / "blender"
+    bad.write_bytes(b"\x00\x01 not a program")
+    bad.chmod(0o755)
+    use_blender(bad)
+    with pytest.raises(BlenderNotFound, match="Could not start"):
+        run_blender(tmp_path / "s.py")
+
+
+def test_missing_cwd_is_its_own_error(use_blender, tmp_path):
+    use_blender(_fake(tmp_path, "echo hi"))
+    with pytest.raises(BlenderError, match="Working directory") as e:
+        run_blender(tmp_path / "s.py", cwd=tmp_path / "nope")
+    assert not isinstance(e.value, BlenderNotFound)
+
+
+def test_app_bundle_directory_resolves_to_inner_executable(use_blender, tmp_path):
+    macos = tmp_path / "Blender.app" / "Contents" / "MacOS"
+    macos.mkdir(parents=True)
+    exe = macos / "Blender"
+    exe.write_text("#!/bin/sh\necho bundle\n")
+    exe.chmod(0o755)
+    use_blender(tmp_path / "Blender.app")
+    assert "bundle" in run_blender(tmp_path / "s.py").stdout
+
+
+def test_cancel_kills_blender_and_child(use_blender, tmp_path):
+    pidfile = tmp_path / "child.pid"
+    use_blender(_fake(tmp_path, f"sleep 30 &\necho $! > {pidfile}\nwait"))
+
+    async def go():
+        task = asyncio.ensure_future(run_blender_async(tmp_path / "s.py", timeout_s=60))
+        await asyncio.sleep(0.5)
+        start = time.monotonic()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        return time.monotonic() - start
+
+    assert asyncio.run(go()) < 3
+    time.sleep(0.2)
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pidfile.read_text()), 0)

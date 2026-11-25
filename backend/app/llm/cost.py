@@ -1,5 +1,6 @@
 """Cost of model calls: a row per call on the run, and a per-run budget cap."""
 
+import asyncio
 import sqlite3
 import threading
 import time
@@ -17,8 +18,6 @@ from langchain_core.outputs import LLMResult
 from app.settings import REPO_ROOT, Settings, get_settings
 
 PRICES_FILE = REPO_ROOT / "config" / "model_prices.toml"
-# What a call is assumed to cost while it runs, unless the run has had a dearer one.
-CALL_RESERVE_USD = 0.005
 SCHEMA = """
 -- # not-a-prompt: SQL
 CREATE TABLE IF NOT EXISTS calls (
@@ -66,6 +65,11 @@ class Call:
 def load_prices(path: Path = PRICES_FILE) -> dict[str, Price]:
     data = tomllib.loads(path.read_text())
     return {model: Price(**fields) for model, fields in data.get("models", {}).items()}
+
+
+def load_reserve(path: Path = PRICES_FILE) -> float:
+    """What a running call is assumed to cost (`call_reserve_usd` in the price file)."""
+    return float(tomllib.loads(path.read_text())["call_reserve_usd"])
 
 
 def price_of(model: str, prompt: int, completion: int, prices: Mapping[str, Price]) -> float:
@@ -186,8 +190,10 @@ class RunLedger:
         run_id: str,
         budget_usd: float,
         prices: Mapping[str, Price] | None = None,
+        reserve_usd: float | None = None,
     ) -> None:
         self.store, self.run_id, self.budget_usd = store, run_id, budget_usd
+        self.reserve_usd = load_reserve() if reserve_usd is None else reserve_usd
         self.prices = load_prices() if prices is None else prices
         self.key = (str(store.path), run_id)
 
@@ -196,13 +202,7 @@ class RunLedger:
         return self.store.total(self.run_id)  # from the table, so a restart keeps the count
 
     def start(self, model: str, free: bool = False) -> Ticket:
-        """Before a call: refuses an unpriced model or a spent budget, else reserves for the call.
-
-        A call starts only while spent plus the reserve of every running call is under the budget,
-        so concurrent calls cannot all pass the cap. A run passes it by at most one call, as long
-        as no call costs more than its reserve (the run's dearest call so far, at least
-        `CALL_RESERVE_USD`); a dearer one passes it by the difference.
-        """
+        """Before a call: refuses an unpriced model or a spent budget, else reserves for it."""
         priced = model in self.prices
         if not priced and not free:
             raise UnknownPrice(_no_price(model))
@@ -211,7 +211,7 @@ class RunLedger:
             spent, reserved = self.store.total(self.run_id), sum(running.values())
             if spent + reserved >= self.budget_usd:
                 raise BudgetExceeded(self._message(spent, reserved))
-            reserve = max(CALL_RESERVE_USD, self.store.dearest(self.run_id)) if priced else 0.0
+            reserve = max(self.reserve_usd, self.store.dearest(self.run_id)) if priced else 0.0
             ticket = Ticket(self, model, free, reserve)
             running[ticket.id] = reserve
         return ticket
@@ -237,6 +237,18 @@ def usage_from_body(body: Mapping[str, Any]) -> tuple[int, int, float | None]:
         int(usage.get("completion_tokens") or 0),
         usage.get("cost"),
     )
+
+
+class CancelSafe:
+    """Mixin for chat models: a cancelled async call reports an error, so its ticket settles."""
+
+    async def _agenerate(self, messages, stop=None, run_manager=None, **kwargs):
+        try:
+            return await super()._agenerate(messages, stop, run_manager, **kwargs)  # type: ignore[misc]
+        except asyncio.CancelledError as error:
+            if run_manager is not None:
+                await run_manager.on_llm_error(error)
+            raise
 
 
 class CostCallback(BaseCallbackHandler):

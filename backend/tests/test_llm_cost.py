@@ -23,6 +23,7 @@ from app.llm.cost import (
     UnknownPrice,
     ledger_for,
     load_prices,
+    load_reserve,
     price_of,
     usage_from_body,
 )
@@ -303,6 +304,32 @@ def test_concurrent_calls_pass_the_cap_by_at_most_one_call(tmp_path):
     assert sum(isinstance(r, BudgetExceeded) for r in results) == 2
     assert led.spent == pytest.approx(0.015)
     assert led.spent < budget + cost
+
+
+def test_a_cancelled_call_gets_a_row_and_releases_its_reserve(tmp_path):
+    led = ledger(tmp_path, budget=COST / 2)
+    llm = live(led, asynchronous=slow_async_provider(COST, delay=5))
+
+    async def go():
+        task = asyncio.create_task(llm.ainvoke([HumanMessage("q")]))
+        await asyncio.sleep(0.05)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(go())
+    (call,) = led.store.calls("r1")
+    assert (call.error, call.cost_usd) == ("CancelledError", 0)
+    led.start(LUNA).fail(RuntimeError())  # the reserve is free again: a new call may start
+
+
+def test_the_reserve_comes_from_the_price_file(tmp_path):
+    assert ledger(tmp_path).reserve_usd == load_reserve() == 0.005
+    tiny = RunLedger(CallStore(tmp_path / "t.sqlite"), "r", 1.0, load_prices(), reserve_usd=0.5)
+    tiny.start(LUNA)
+    tiny.start(LUNA)
+    with pytest.raises(BudgetExceeded):
+        tiny.start(LUNA)  # two running calls reserve 1.0 of 1.0
 
 
 def test_plain_http_client_can_use_a_ticket(tmp_path):

@@ -12,6 +12,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import Runnable, RunnableLambda
 from pydantic import BaseModel
 
+from app.llm.cost import CancelSafe
 from app.settings import Settings
 
 # Keys that would make `claude -p` bill an API account instead of the user's subscription.
@@ -38,7 +39,7 @@ def _split(messages: Sequence[BaseMessage]) -> tuple[str, str]:
     return system, rest
 
 
-class ClaudeCliChat(BaseChatModel):
+class ClaudeCliChat(CancelSafe, BaseChatModel):
     model: str | None = None
     runner: Runner = run_claude
     json_schema: dict[str, Any] | None = None

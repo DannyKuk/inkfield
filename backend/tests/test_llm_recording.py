@@ -9,6 +9,7 @@ import httpx
 import httpx2
 import pytest
 from langchain_core.messages import HumanMessage
+from pydantic import BaseModel
 
 from app.llm import ProviderRefused, make_llm, structured
 from app.llm.claude_cli import ClaudeCliChat
@@ -201,6 +202,23 @@ def test_claude_cli_record_and_replay_with_ids_scrubbed(tmp_path):
         ClaudeCliChat(runner=replay).invoke([HumanMessage("other")])
     with pytest.raises(RecordingError):
         recording_runner(cassette, "record", lambda argv, stdin: "not json")([], "x")
+
+
+class Cover(BaseModel):
+    id: int
+    note: str
+
+
+def test_claude_cli_structured_answer_with_an_id_field_survives(tmp_path):
+    cassette = Cassette(tmp_path)
+    answer = {"structured_output": {"id": 3, "note": "x"}, "session_id": "sess-1", "uuid": "u-1"}
+    live = recording_runner(cassette, "record", lambda argv, stdin: json.dumps(answer))
+    recorded = structured(ClaudeCliChat(runner=live), Cover).invoke([HumanMessage("q")])
+    replay = recording_runner(cassette, "replay", lambda argv, stdin: pytest.fail("called the CLI"))
+    replayed = structured(ClaudeCliChat(runner=replay), Cover).invoke([HumanMessage("q")])
+    assert recorded["parsed"] == replayed["parsed"] == Cover(id=3, note="x")
+    (file,) = tmp_path.rglob("*.json")
+    assert "sess-1" not in file.read_text() and "u-1" not in file.read_text()
 
 
 def test_record_refuses_a_streamed_answer(tmp_path):

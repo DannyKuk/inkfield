@@ -10,7 +10,7 @@ from langchain_openai import ChatOpenAI
 from pydantic import BaseModel
 
 from app.llm.claude_cli import ClaudeCliChat, run_claude
-from app.llm.cost import CostCallback, RunLedger
+from app.llm.cost import CancelSafe, CostCallback, RunLedger
 from app.llm.recording import (
     Cassette,
     async_record_transport,
@@ -55,7 +55,7 @@ def _http_clients(s: Settings) -> dict[str, Any]:
     }
 
 
-class MeteredChatOpenAI(ChatOpenAI):
+class MeteredChatOpenAI(CancelSafe, ChatOpenAI):
     """ChatOpenAI that keeps the provider's reported cost from a streamed answer."""
 
     def _convert_chunk_to_generation_chunk(self, chunk, default_chunk_class, base_generation_info):
@@ -66,6 +66,10 @@ class MeteredChatOpenAI(ChatOpenAI):
         if generation is not None and cost is not None:
             generation.generation_info = {**(generation.generation_info or {}), "cost": cost}
         return generation
+
+
+class MeteredChatAnthropic(CancelSafe, ChatAnthropic):
+    """ChatAnthropic whose cancelled calls settle their cost ticket."""
 
 
 def make_llm(
@@ -102,7 +106,7 @@ def make_llm(
                 )
             )
         case "anthropic":
-            return ChatAnthropic(
+            return MeteredChatAnthropic(
                 **args(
                     model=s.model,  # `model_name` is an alias that would beat a `model=` override
                     api_key=_key(s.anthropic_api_key, "ANTHROPIC_API_KEY"),
@@ -118,7 +122,7 @@ def make_llm(
                 )
             return ClaudeCliChat(**kwargs)
         case "lmstudio":
-            return ChatOpenAI(
+            return MeteredChatOpenAI(
                 **args(
                     model=s.model,
                     base_url=s.lmstudio_base_url,

@@ -1,6 +1,10 @@
 # USD per million tokens (input, output) or per call (per_call). The cost a provider reports in
 # its response wins; these prices are used only when it reports none.
 
+# What a running call is assumed to cost: the cap counts it until the call ends (or the run's
+# dearest call so far, if higher).
+call_reserve_usd = 0.005
+
 [models."openai/gpt-6-luna"]
 input = 0.10
 output = 0.50

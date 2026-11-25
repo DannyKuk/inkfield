@@ -6,7 +6,7 @@ X are known (`Reading.to_layout`).
 Pipeline (each step is its own function so the later tickets slot in where marked):
 
     ink mask  ->  join dashed lines  ->  close pen gaps  ->  connected parts
-              ->  drop ink outside the outline
+              ->  drop ink off the sheet of paper
               ->  [#53 cut out marker blobs]  ->  classify each part
               ->  close nearly-closed boxes  ->  skeleton -> segments  ->  pixels to metres
 
@@ -22,7 +22,6 @@ from app.layout import Cover, Layout, Markers, Wall
 from app.reader.close import close_open_shape
 from app.reader.ink import ink_layers
 from app.reader.join import DIRECTION_REACH, MIN_DIRECTION_PX, End, join_dashed_lines, stroke_ends
-from app.reader.outline import contains, keeps, outline_box
 from app.reader.parts import (
     Marker,
     Shape,
@@ -34,6 +33,7 @@ from app.reader.parts import (
     touches_edge,
     without_outline,
 )
+from app.reader.sheet import Box, bounds, find_sheet
 from app.reader.trace import Segment, trace_segments
 
 DEFAULT_WIDTH_M = 80.0  # the map is this wide in metres unless the caller says otherwise
@@ -51,8 +51,14 @@ class PixelReading:
     bridges: list[Segment] = field(default_factory=list)  # breaks in dashed lines that were joined
     closures: list[Segment] = field(default_factory=list)  # gaps closed to make a cover
     dropped_parts: int = 0  # touching the photo edge
-    outside_parts: int = 0  # outside the outer outline
+    sheet: list[tuple[int, int]] | None = None  # corners of the paper; None if none was found
+    outside: list[Box] = field(default_factory=list)  # boxes of parts off the paper or on its edge
+    outside_ink: np.ndarray | None = None  # those parts' ink, image-sized, for the editor to draw
     seconds: float = 0.0
+
+    @property
+    def outside_parts(self) -> int:
+        return len(self.outside)
 
 
 @dataclass
@@ -91,6 +97,7 @@ def read_pixels(image: np.ndarray) -> PixelReading:
     joined, bridges = join_dashed_lines(ink, faint)
     closed = close_pen_gaps(joined)
     result = PixelReading(size_px=(width, height), ink=ink, bridges=bridges)
+    result.outside_ink = np.zeros_like(closed)
     gap, eps = gap_px(width), tolerance_px(width)
     ends: list[End] | None = None  # stroke ends of `closed`, found when a part first needs them
     parts = []
@@ -99,14 +106,16 @@ def read_pixels(image: np.ndarray) -> PixelReading:
             result.dropped_parts += 1
         else:
             parts.append(part)
-    region = outline_box(parts, width, height)
-    if region is not None:
+    sheet = find_sheet(image)
+    if sheet is not None:
+        result.sheet = sheet.outline
         result.bridges = [
-            b for b in bridges if contains(region, (b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2)
+            b for b in bridges if sheet.contains((b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2)
         ]
     for part in parts:
-        if region is not None and not keeps(part, region):
-            result.outside_parts += 1
+        if sheet is not None and not sheet.keeps(part):
+            result.outside.append(bounds(part))
+            result.outside_ink |= part.mask
             continue
         # seam #53: cut marker blobs out of the part here, before classifying it
         found = classify(part, width, eps)

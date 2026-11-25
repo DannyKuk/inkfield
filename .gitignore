@@ -1,0 +1,44 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Node
+node_modules/
+.next/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+
+# Generated output (runs, scenes, renders). Results worth keeping go to docs/ on purpose.
+out/
+runs/
+data/runs/
+*.blend1
+
+# Uploaded sketches and photos stay local: they can carry GPS/location metadata.
+# Sample sketches are committed only after their metadata is stripped (scripts/strip_metadata.py).
+uploads/
+*.heic
+*.HEIC
+
+# Secrets and local state
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+.parallel-work/
+.claude/settings.local.json

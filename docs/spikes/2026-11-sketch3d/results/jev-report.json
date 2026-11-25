@@ -1,0 +1,494 @@
+{
+ "letters": {
+  "right": 26,
+  "n": 28,
+  "rows": [
+   {
+    "k": 0,
+    "name": "map_00",
+    "truth": "B",
+    "jev": "B",
+    "p": 1
+   },
+   {
+    "k": 1,
+    "name": "map_01",
+    "truth": "other",
+    "jev": "other",
+    "p": 0.96
+   },
+   {
+    "k": 2,
+    "name": "map_02",
+    "truth": "X",
+    "jev": "X",
+    "p": 1
+   },
+   {
+    "k": 3,
+    "name": "map_03",
+    "truth": "other",
+    "jev": "other",
+    "p": 1
+   },
+   {
+    "k": 4,
+    "name": "map_04",
+    "truth": "A",
+    "jev": "A",
+    "p": 1
+   },
+   {
+    "k": 5,
+    "name": "tua_00",
+    "truth": "other",
+    "jev": "other",
+    "p": 0.98
+   },
+   {
+    "k": 6,
+    "name": "tua_01",
+    "truth": "other",
+    "jev": "other",
+    "p": 0.65
+   },
+   {
+    "k": 7,
+    "name": "tua_02",
+    "truth": "other",
+    "jev": "other",
+    "p": 0.99
+   },
+   {
+    "k": 8,
+    "name": "tua_03",
+    "truth": "other",
+    "jev": "X",
+    "p": 1
+   },
+   {
+    "k": 9,
+    "name": "tua_04",
+    "truth": "other",
+    "jev": "other",
+    "p": 0.99
+   },
+   {
+    "k": 10,
+    "name": "tua_05",
+    "truth": "other",
+    "jev": "other",
+    "p": 0.98
+   },
+   {
+    "k": 11,
+    "name": "tua_06",
+    "truth": "other",
+    "jev": "other",
+    "p": 0.99
+   },
+   {
+    "k": 12,
+    "name": "tua_07",
+    "truth": "B",
+    "jev": "B",
+    "p": 0.99
+   },
+   {
+    "k": 13,
+    "name": "tua_08",
+    "truth": "other",
+    "jev": "other",
+    "p": 1
+   },
+   {
+    "k": 14,
+    "name": "tua_09",
+    "truth": "A",
+    "jev": "other",
+    "p": 0.99
+   },
+   {
+    "k": 15,
+    "name": "tua_10",
+    "truth": "other",
+    "jev": "other",
+    "p": 0.77
+   },
+   {
+    "k": 16,
+    "name": "tua_11",
+    "truth": "X",
+    "jev": "X",
+    "p": 1
+   },
+   {
+    "k": 17,
+    "name": "tua_12",
+    "truth": "other",
+    "jev": "other",
+    "p": 1
+   },
+   {
+    "k": 18,
+    "name": "tua_13",
+    "truth": "other",
+    "jev": "other",
+    "p": 1
+   },
+   {
+    "k": 19,
+    "name": "tua_14",
+    "truth": "other",
+    "jev": "other",
+    "p": 1
+   },
+   {
+    "k": 20,
+    "name": "tua_15",
+    "truth": "other",
+    "jev": "other",
+    "p": 1
+   },
+   {
+    "k": 21,
+    "name": "tua_16",
+    "truth": "other",
+    "jev": "other",
+    "p": 1
+   },
+   {
+    "k": 22,
+    "name": "tua_17",
+    "truth": "other",
+    "jev": "other",
+    "p": 1
+   },
+   {
+    "k": 23,
+    "name": "tua_18",
+    "truth": "other",
+    "jev": "other",
+    "p": 0.98
+   },
+   {
+    "k": 24,
+    "name": "tua_19",
+    "truth": "other",
+    "jev": "other",
+    "p": 0.99
+   },
+   {
+    "k": 25,
+    "name": "tua_20",
+    "truth": "other",
+    "jev": "other",
+    "p": 1
+   },
+   {
+    "k": 26,
+    "name": "tua_21",
+    "truth": "other",
+    "jev": "other",
+    "p": 1
+   },
+   {
+    "k": 27,
+    "name": "tua_22",
+    "truth": "other",
+    "jev": "other",
+    "p": 1
+   }
+  ]
+ },
+ "block_or_room": {
+  "right": 8,
+  "n": 8,
+  "rows": [
+   {
+    "shape": "crop_1",
+    "truth": "solid_block",
+    "jev": "solid_block",
+    "p": 0.98
+   },
+   {
+    "shape": "crop_3",
+    "truth": "solid_block",
+    "jev": "solid_block",
+    "p": 0.99
+   },
+   {
+    "shape": "crop_11",
+    "truth": "solid_block",
+    "jev": "solid_block",
+    "p": 0.99
+   },
+   {
+    "shape": "crop_13",
+    "truth": "solid_block",
+    "jev": "solid_block",
+    "p": 0.96
+   },
+   {
+    "shape": "crop_15",
+    "truth": "solid_block",
+    "jev": "solid_block",
+    "p": 0.98
+   },
+   {
+    "shape": "crop_18",
+    "truth": "solid_block",
+    "jev": "solid_block",
+    "p": 0.99
+   },
+   {
+    "shape": "room_no_door",
+    "truth": "room",
+    "jev": "room",
+    "p": 1
+   },
+   {
+    "shape": "room_with_door",
+    "truth": "room",
+    "jev": "room",
+    "p": 1
+   }
+  ]
+ },
+ "obstacles": {
+  "base": {
+   "A": 46.5,
+   "A_sw": 54.5,
+   "near_x": 8.3,
+   "los": false,
+   "score": 20.7
+  },
+  "spearman": 0.34,
+  "best": "remove_1",
+  "candidates": [
+   {
+    "id": "shrink_0",
+    "text": "Shrink cover 0 (low, at (19.3, 17.8)) to 60% of its size",
+    "cost": 3,
+    "A": 46.5,
+    "A_sw": 54.5,
+    "near_x": 8.3,
+    "los": false,
+    "score": 20.7,
+    "gain": 0.0,
+    "jev": 1.31
+   },
+   {
+    "id": "height_0",
+    "text": "Change cover 0 (at (19.3, 17.8)) from low to full",
+    "cost": 3,
+    "A": 46.5,
+    "A_sw": 54.5,
+    "near_x": 8.3,
+    "los": false,
+    "score": 20.7,
+    "gain": 0.0,
+    "jev": 1.17
+   },
+   {
+    "id": "remove_0",
+    "text": "Remove cover 0 (low, at (19.3, 17.8))",
+    "cost": 5,
+    "A": 46.5,
+    "A_sw": 54.5,
+    "near_x": 8.3,
+    "los": false,
+    "score": 20.7,
+    "gain": 0.0,
+    "jev": 1.28
+   },
+   {
+    "id": "shrink_1",
+    "text": "Shrink cover 1 (full, at (18.5, 37.3)) to 60% of its size",
+    "cost": 3,
+    "A": 46.5,
+    "A_sw": 54.5,
+    "near_x": 8.3,
+    "los": false,
+    "score": 20.7,
+    "gain": 0.0,
+    "jev": 1.55
+   },
+   {
+    "id": "height_1",
+    "text": "Change cover 1 (at (18.5, 37.3)) from full to low",
+    "cost": 3,
+    "A": 46.5,
+    "A_sw": 54.5,
+    "near_x": 8.3,
+    "los": false,
+    "score": 20.7,
+    "gain": 0.0,
+    "jev": 1.58
+   },
+   {
+    "id": "remove_1",
+    "text": "Remove cover 1 (full, at (18.5, 37.3))",
+    "cost": 5,
+    "A": 46.5,
+    "A_sw": 54.5,
+    "near_x": 8.3,
+    "los": false,
+    "score": 20.7,
+    "gain": 0.0,
+    "jev": 1.54
+   },
+   {
+    "id": "shrink_2",
+    "text": "Shrink cover 2 (full, at (39.0, 28.7)) to 60% of its size",
+    "cost": 3,
+    "A": 53.7,
+    "A_sw": 49.9,
+    "near_x": 6.5,
+    "los": false,
+    "score": 20.4,
+    "gain": 0.3,
+    "jev": 1.61
+   },
+   {
+    "id": "height_2",
+    "text": "Change cover 2 (at (39.0, 28.7)) from full to low",
+    "cost": 3,
+    "A": 49.0,
+    "A_sw": 54.0,
+    "near_x": 2.2,
+    "los": false,
+    "score": 25.3,
+    "gain": -4.6,
+    "jev": 1.62
+   },
+   {
+    "id": "remove_2",
+    "text": "Remove cover 2 (full, at (39.0, 28.7))",
+    "cost": 5,
+    "A": 46.9,
+    "A_sw": 48.6,
+    "near_x": 5.1,
+    "los": false,
+    "score": 20.8,
+    "gain": -0.1,
+    "jev": 1.57
+   },
+   {
+    "id": "shrink_3",
+    "text": "Shrink cover 3 (low, at (57.5, 19.0)) to 60% of its size",
+    "cost": 3,
+    "A": 44.0,
+    "A_sw": 53.8,
+    "near_x": 9.0,
+    "los": false,
+    "score": 20.9,
+    "gain": -0.2,
+    "jev": 1.33
+   },
+   {
+    "id": "height_3",
+    "text": "Change cover 3 (at (57.5, 19.0)) from low to full",
+    "cost": 3,
+    "A": 46.5,
+    "A_sw": 54.5,
+    "near_x": 8.3,
+    "los": false,
+    "score": 20.7,
+    "gain": 0.0,
+    "jev": 1.05
+   },
+   {
+    "id": "remove_3",
+    "text": "Remove cover 3 (low, at (57.5, 19.0))",
+    "cost": 5,
+    "A": 47.8,
+    "A_sw": 52.7,
+    "near_x": 8.7,
+    "los": false,
+    "score": 18.8,
+    "gain": 1.9,
+    "jev": 1.32
+   },
+   {
+    "id": "add_low_west",
+    "text": "Add low cover 5 m west of X at (32, 34)",
+    "cost": 3,
+    "A": 46.8,
+    "A_sw": 54.2,
+    "near_x": 8.6,
+    "los": false,
+    "score": 20.1,
+    "gain": 0.6,
+    "jev": 1.79
+   },
+   {
+    "id": "add_low_east",
+    "text": "Add low cover 5 m east of X at (42, 34)",
+    "cost": 3,
+    "A": 48.8,
+    "A_sw": 54.1,
+    "near_x": 8.1,
+    "los": false,
+    "score": 19.6,
+    "gain": 1.1,
+    "jev": 1.72
+   },
+   {
+    "id": "add_low_north",
+    "text": "Add low cover 5 m north of X at (38, 30)",
+    "cost": 3,
+    "A": 46.5,
+    "A_sw": 54.5,
+    "near_x": 8.3,
+    "los": false,
+    "score": 20.7,
+    "gain": 0.0,
+    "jev": 1.72
+   },
+   {
+    "id": "add_low_south",
+    "text": "Add low cover 5 m south of X at (38, 40)",
+    "cost": 3,
+    "A": 46.6,
+    "A_sw": 54.7,
+    "near_x": 8.5,
+    "los": false,
+    "score": 20.5,
+    "gain": 0.2,
+    "jev": 1.61
+   }
+  ]
+ },
+ "calls": [
+  {
+   "label": "letters map.png",
+   "model": "typesafe/jev-1.14-20261014",
+   "seconds": 0.25,
+   "input_tokens": 4795,
+   "cost": 0.00020139
+  },
+  {
+   "label": "letters tua.HEIC",
+   "model": "typesafe/jev-1.14-20261014",
+   "seconds": 0.36,
+   "input_tokens": 21015,
+   "cost": 0.00088263
+  },
+  {
+   "label": "block or room",
+   "model": "typesafe/jev-1.14-20261014",
+   "seconds": 0.3,
+   "input_tokens": 7072,
+   "cost": 0.000297024
+  },
+  {
+   "label": "obstacle ranking",
+   "model": "typesafe/jev-1.14-20261014",
+   "seconds": 0.41,
+   "input_tokens": 4122,
+   "cost": 0.000173124
+  }
+ ],
+ "spent_usd": 0.001554
+}

@@ -1,0 +1,140 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Bot playtest replay (spike)</title>
+<style>
+  :root { --bg:#14161a; --panel:#1f232a; --fg:#e8e8e8; --mut:#9aa0a8; --a:#2f6bff; --b:#ff3b3b; --x:#ffc400; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px system-ui, sans-serif; }
+  header { padding:12px 16px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; background:var(--panel); }
+  header h1 { font-size:15px; margin:0 12px 0 0; }
+  select, button, input { background:#2a2f38; color:var(--fg); border:1px solid #3a404b; border-radius:6px; padding:5px 8px; font:inherit; }
+  button { cursor:pointer; }
+  label { color:var(--mut); display:flex; gap:6px; align-items:center; }
+  main { display:flex; flex-wrap:wrap; gap:16px; padding:16px; }
+  canvas { background:#fff; border-radius:8px; max-width:100%; image-rendering:pixelated; }
+  #side { flex:1; min-width:280px; max-width:420px; }
+  .card { background:var(--panel); border-radius:8px; padding:12px; margin-bottom:12px; line-height:1.55; }
+  .card h3 { margin:0 0 6px; font-size:13px; color:var(--mut); text-transform:uppercase; letter-spacing:.04em; }
+  .A { color:var(--a); font-weight:600; } .B { color:var(--b); font-weight:600; }
+  #feed div { color:var(--mut); } #clock { font-variant-numeric:tabular-nums; font-size:20px; }
+  .legend span { display:inline-block; margin-right:10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Bot playtest replay · spike</h1>
+  <select id="map"></select>
+  <select id="round"></select>
+  <button id="play">⏸ Pause</button>
+  <button id="restart">⟲ Restart</button>
+  <label>Speed <input id="speed" type="range" min="0.1" max="3" step="0.1" value="0.6"><span id="speedv">0.6×</span></label>
+  <label><input id="heat" type="checkbox"> Kill heatmap (600 rounds)</label>
+  <label><input id="lanes" type="checkbox" checked> Routes</label>
+</header>
+<main>
+  <canvas id="c"></canvas>
+  <div id="side">
+    <div class="card"><h3>This round</h3><div id="clock">0.0 s</div><div id="plans"></div><div id="result"></div></div>
+    <div class="card"><h3>Kill feed</h3><div id="feed"></div></div>
+    <div class="card"><h3>600 simulated rounds</h3><div id="stats"></div></div>
+    <div class="card legend"><h3>Legend</h3>
+      <span class="A">● team A</span><span class="B">● team B</span><span style="color:var(--x)">◯ X (4 m)</span><br>
+      Letters: <b>R</b>usher · <b>S</b>upport · <b>F</b>lanker · <b>A</b>nchor · ✕ dead<br>
+      Dark = walls / full blocks · brown = low cover (blocks walking, not sight) · beige = in cover
+    </div>
+  </div>
+</main>
+<script>
+const MAPS = __DATA__;
+const $ = id => document.getElementById(id);
+const cv = $('c'), g = cv.getContext('2d');
+let M, R, frame = 0, acc = 0, playing = true, last = performance.now(), img = new Image();
+
+MAPS.forEach((m, i) => $('map').add(new Option(m.name, i)));
+function loadMap(i) {
+  M = MAPS[i];
+  img = new Image(); img.src = M.base;
+  $('round').innerHTML = '';
+  M.rounds.forEach((r, j) => $('round').add(new Option(`Round ${j + 1} · ${r.winner ? r.winner + ' wins' : 'draw'} (${r.how}, ${r.t}s)`, j)));
+  const s = M.stats;
+  $('stats').innerHTML = `A wins <b>${s.A_win_pct}%</b> (95% CI ${s.ci95[0]}–${s.ci95[1]})<br>
+    Path check: A ${s.static_A_m} m · B ${s.static_B_m} m → ${s.static_imbalance_pct}% imbalance<br>
+    Avg round ${s.avg_round_s}s · first contact ${s.first_contact_s}s<br>Kills within 8 m of X: ${s.kills_near_X_pct}%`;
+  img.onload = () => { cv.width = img.width; cv.height = img.height; loadRound(0); };
+}
+function loadRound(j) {
+  R = M.rounds[j]; frame = 0; acc = 0;
+  $('plans').innerHTML = `Plans: <span class="A">A ${R.plans.A}</span> · <span class="B">B ${R.plans.B}</span>`;
+  $('result').innerHTML = ''; $('feed').innerHTML = '';
+}
+$('map').onchange = e => loadMap(+e.target.value);
+$('round').onchange = e => loadRound(+e.target.value);
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? '⏸ Pause' : '▶ Play'; };
+$('restart').onclick = () => loadRound(+$('round').value);
+$('speed').oninput = e => $('speedv').textContent = (+e.target.value).toFixed(1) + '×';
+
+function draw() {
+  const sc = cv.width / M.cols;
+  g.imageSmoothingEnabled = false;
+  g.drawImage(img, 0, 0);
+  if ($('heat').checked) {
+    let mx = 1; M.heat.forEach(r => r.forEach(v => mx = Math.max(mx, v)));
+    for (let y = 0; y < M.rows; y++) for (let x = 0; x < M.cols; x++) {
+      const v = M.heat[y][x]; if (!v) continue;
+      g.fillStyle = `rgba(230,40,40,${Math.min(0.9, 0.15 + Math.pow(v / mx, 0.5))})`;
+      g.beginPath(); g.arc((x + .5) * sc, (y + .5) * sc, sc * 1.6, 0, 7); g.fill();
+    }
+  }
+  if ($('lanes').checked) {
+    for (const [t, col] of [['A', '47,107,255'], ['B', '255,59,59']]) {
+      for (const [k, dash] of [['0', []], ['1', [6, 4]], ['2', [2, 4]], ['hold', [10, 3, 2, 3]]]) {
+        const p = M.lanes[t][k]; if (!p) continue;
+        g.setLineDash(dash); g.strokeStyle = `rgba(${col},.35)`; g.lineWidth = 2; g.beginPath();
+        p.forEach(([y, x], i) => i ? g.lineTo((x + .5) * sc, (y + .5) * sc) : g.moveTo((x + .5) * sc, (y + .5) * sc));
+        g.stroke();
+      }
+    }
+    g.setLineDash([]);
+  }
+  // objective + spawns
+  const [xy, xx] = M.x;
+  g.strokeStyle = '#ffc400'; g.lineWidth = 3; g.beginPath(); g.arc((xx + .5) * sc, (xy + .5) * sc, 4 / M.cell_m * sc, 0, 7); g.stroke();
+  g.font = `bold ${Math.max(12, sc * 3)}px system-ui`; g.fillStyle = '#c99a00'; g.fillText('X', (xx + .5) * sc - 5, (xy + .5) * sc + 5);
+  for (const [t, col] of [['A', '#2f6bff'], ['B', '#ff3b3b']]) {
+    const [y, x] = M.spawn[t]; g.fillStyle = col; g.globalAlpha = .25;
+    g.fillRect((x - 3) * sc, (y - 3) * sc, 7 * sc, 7 * sc); g.globalAlpha = 1;
+  }
+  // bots
+  const fr = R.frames[Math.min(frame, R.frames.length - 1)];
+  for (const [t, y, x, alive, role] of fr) {
+    const cx = (x + .5) * sc, cy = (y + .5) * sc, col = t === 'A' ? '#2f6bff' : '#ff3b3b', r = Math.max(5, sc * 1.1);
+    if (alive) {
+      g.fillStyle = col; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill();
+      g.fillStyle = '#fff'; g.font = `bold ${Math.round(r * 1.2)}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(role, cx, cy + 1); g.textAlign = 'start'; g.textBaseline = 'alphabetic';
+    } else {
+      g.strokeStyle = col; g.lineWidth = 2.5; g.beginPath();
+      g.moveTo(cx - r, cy - r); g.lineTo(cx + r, cy + r); g.moveTo(cx - r, cy + r); g.lineTo(cx + r, cy - r); g.stroke();
+    }
+  }
+  const t = Math.min(frame, R.frames.length - 1) * M.dt;
+  $('clock').textContent = t.toFixed(2) + ' s';
+  $('feed').innerHTML = R.kills.filter(k => k.t <= t).map(k =>
+    `<div>${k.t.toFixed(2)}s · <span class="${k.victim}">${k.victim}</span> ${k.role} down</div>`).join('');
+  if (frame >= R.frames.length - 1)
+    $('result').innerHTML = R.winner ? `<span class="${R.winner}">Team ${R.winner} wins</span> by ${R.how}` : 'Draw (time)';
+}
+function tick(now) {
+  const dt = (now - last) / 1000; last = now;
+  if (playing && R) {
+    acc += dt * +$('speed').value;
+    while (acc >= M.dt) { acc -= M.dt; if (frame < R.frames.length - 1) frame++; else { acc = 0; break; } }
+  }
+  if (M && img.complete && cv.width) draw();
+  requestAnimationFrame(tick);
+}
+loadMap(0); requestAnimationFrame(tick);
+</script>
+</body>
+</html>

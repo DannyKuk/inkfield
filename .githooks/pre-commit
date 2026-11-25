@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Fast checks before every commit. Enable once per clone:  git config core.hooksPath .githooks
+# 1. No secrets (gitleaks on the staged changes), 2. no .env / photo files with metadata / huge files,
+# 3. code checks once the code exists (added by the tickets that create backend/ and frontend/).
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+[[ -z $staged ]] && exit 0
+
+# 1. Secrets. Only rule, file and line are printed, never the matched text.
+if command -v gitleaks >/dev/null; then
+  report=$(mktemp)
+  if ! gitleaks git --staged --config .gitleaks.toml --no-banner --redact=100 --log-level error \
+      --report-format json --report-path "$report" >/dev/null 2>&1; then
+    echo "pre-commit: gitleaks found a possible secret in the staged changes:" >&2
+    python3 -c 'import json,sys; [print("  %s: %s:%s" % (f["RuleID"], f["File"], f["StartLine"])) for f in json.load(open(sys.argv[1]))]' "$report" >&2 || true
+    rm -f "$report"
+    exit 1
+  fi
+  rm -f "$report"
+else
+  echo "pre-commit: gitleaks not installed (brew install gitleaks); CI will still scan" >&2
+fi
+
+# 2. Files that must never be committed
+if grep -qE '(^|/)\.env($|\.)' <<<"$staged" && ! grep -qxE '(.*/)?\.env\.example' <<<"$staged"; then
+  echo "pre-commit: a .env file is staged. Unstage it: git restore --staged <file>" >&2; exit 1
+fi
+if grep -qiE '\.(heic|jpe?g)$' <<<"$staged"; then
+  echo "pre-commit: photos can carry GPS metadata. Strip it first (scripts/strip_metadata.py) and commit the .png." >&2; exit 1
+fi
+while IFS= read -r f; do
+  [[ -f $f ]] || continue
+  size=$(wc -c <"$f")
+  if (( size > 5000000 )); then
+    echo "pre-commit: $f is $((size / 1000000)) MB. Large outputs belong in out/ (ignored) or pr-assets." >&2; exit 1
+  fi
+done <<<"$staged"
+
+# 3. Code checks (only when the commit touches them)
+if grep -q '^backend/' <<<"$staged" && [[ -f backend/pyproject.toml ]]; then
+  (cd backend && uv run ruff format --check . && uv run ruff check .)
+fi
+if grep -q '^frontend/' <<<"$staged" && [[ -f frontend/package.json ]]; then
+  (cd frontend && npm run lint && npm run typecheck)
+fi

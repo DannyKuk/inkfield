@@ -1,0 +1,29 @@
+name: Spike
+description: A question to answer with evidence before building on it.
+labels: ["spike"]
+projects: ["DannyKuk/5"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What we need to know, and what depends on the answer.
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How to check
+      description: The experiment, the sketches or maps it runs on, the numbers that settle it, and the model budget (Luna calls need an OK first).
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: Usually a decision doc in `docs/decisions/` with the answer, and the scripts kept in `docs/spikes/`.
+      placeholder: |
+        - [ ]
+        - [ ]
+    validations:
+      required: true

@@ -1,0 +1,34 @@
+# Runs on every push to main and every pull request, and by hand. The repo is private, so Actions minutes
+# are metered: CI stays lean (secret scan, lint, unit tests with recorded model answers). No Blender,
+# no long bot runs, no model calls, no secrets.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks (whole history)
+        run: |
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz | tar -xz gitleaks
+          # No -v: the log shows only the count. Findings (rule, file, line; never the match) go to the summary.
+          ./gitleaks git --config .gitleaks.toml --no-banner --redact=100 --report-format json --report-path gl.json \
+            || { python3 -c 'import json; [print("%s: %s:%s" % (f["RuleID"], f["File"], f["StartLine"])) for f in json.load(open("gl.json"))]'; exit 1; }
+
+  # backend and frontend jobs are added by the tickets that create backend/ and frontend/.

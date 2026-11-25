@@ -1,0 +1,209 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Sketch3D spike</title>
+<style>
+  body { margin: 0; overflow: hidden; font-family: system-ui, sans-serif; background: #111; color: #eee; }
+  #hud { position: fixed; top: 10px; left: 10px; background: rgba(0,0,0,.65); padding: 10px 12px; border-radius: 8px;
+         font-size: 13px; line-height: 1.5; max-width: 400px; }
+  #hud h3 { margin: 0 0 4px; font-size: 14px; }
+  kbd { background: #333; border-radius: 3px; padding: 0 4px; }
+  #cross { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #fff8; display: none; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="hud"></div><div id="cross"></div>
+<script type="module">
+import * as THREE from 'three';
+import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const D = __DATA__;
+const FLOOR = "__FLOOR__";
+const WALL_H = 3.0, WALL_T = 0.4, EYE = 1.7, RADIUS = 0.35;
+const COLORS = { spawn_a: 0x2f6bff, spawn_b: 0xff3030, objective: 0xffc400, room_label: 0xb060ff, other: 0x999999 };
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(devicePixelRatio);
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9cc7ff);
+scene.fog = new THREE.Fog(0x9cc7ff, 40, 200);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x556070, 1.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(D.width_m * 0.3, 60, D.depth_m * 0.1);
+sun.target.position.set(D.width_m / 2, 0, D.depth_m / 2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+const S = Math.max(D.width_m, D.depth_m);
+Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, far: 200 });
+scene.add(sun, sun.target);
+
+// floor with the sketch on it
+const tex = new THREE.TextureLoader().load(FLOOR);
+tex.colorSpace = THREE.SRGBColorSpace;
+const floorMatSketch = new THREE.MeshStandardMaterial({ map: tex, roughness: 1 });
+const floorMatPlain = new THREE.MeshStandardMaterial({ color: 0x8a8f86, roughness: 1 });
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(D.width_m, D.depth_m), floorMatSketch);
+floor.rotation.x = -Math.PI / 2;
+floor.position.set(D.width_m / 2, 0, D.depth_m / 2);
+floor.receiveShadow = true;
+scene.add(floor);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000), new THREE.MeshStandardMaterial({ color: 0x5d6b52 }));
+ground.rotation.x = -Math.PI / 2; ground.position.set(D.width_m / 2, -0.02, D.depth_m / 2);
+scene.add(ground);
+
+// walls
+const wallMat = new THREE.MeshStandardMaterial({ color: 0xd9d4c7, roughness: 0.9 });
+for (const [x1, z1, x2, z2] of D.walls) {
+  const len = Math.hypot(x2 - x1, z2 - z1);
+  if (len < 0.05) continue;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(len + WALL_T, WALL_H, WALL_T), wallMat);
+  m.position.set((x1 + x2) / 2, WALL_H / 2, (z1 + z2) / 2);
+  m.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+  m.castShadow = m.receiveShadow = true;
+  scene.add(m);
+}
+// blocks (cover / solids)
+const blockMat = new THREE.MeshStandardMaterial({ color: 0x8f6b4a, roughness: 0.8 });
+for (const b of D.blocks) {
+  const shape = new THREE.Shape(b.pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const g = new THREE.ExtrudeGeometry(shape, { depth: b.h, bevelEnabled: false });
+  g.rotateX(-Math.PI / 2);
+  const m = new THREE.Mesh(g, blockMat);
+  m.castShadow = m.receiveShadow = true;
+  scene.add(m);
+}
+// markers
+function label(text, color) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, 0, 512, 128);
+  g.fillStyle = '#' + color.toString(16).padStart(6, '0'); g.font = 'bold 64px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 256, 64);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+  s.scale.set(4, 1, 1);
+  return s;
+}
+for (const mk of D.markers) {
+  const col = COLORS[mk.kind] ?? 0x999999;
+  const name = { spawn_a: 'Spawn A', spawn_b: 'Spawn B', objective: 'Objective ' + (mk.text || 'X') }[mk.kind] ?? mk.text;
+  if (mk.kind !== 'room_label') {
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.08, 32),
+      new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.6, transparent: true, opacity: 0.8 }));
+    ring.position.set(mk.x, 0.05, mk.z); scene.add(ring);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 6, 8), new THREE.MeshBasicMaterial({ color: col }));
+    beam.position.set(mk.x, 3, mk.z); scene.add(beam);
+  }
+  const l = label(name, col); l.position.set(mk.x, mk.kind === 'room_label' ? 2.2 : 6.6, mk.z); scene.add(l);
+}
+
+// collision
+function segDist(px, pz, x1, z1, x2, z2) {
+  const dx = x2 - x1, dz = z2 - z1, L = dx * dx + dz * dz;
+  let t = L ? ((px - x1) * dx + (pz - z1) * dz) / L : 0; t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (x1 + t * dx), pz - (z1 + t * dz));
+}
+function inPoly(px, pz, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, zi] = pts[i], [xj, zj] = pts[j];
+    if ((zi > pz) !== (zj > pz) && px < (xj - xi) * (pz - zi) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function blocked(x, z) {
+  for (const [x1, z1, x2, z2] of D.walls) if (segDist(x, z, x1, z1, x2, z2) < WALL_T / 2 + RADIUS) return true;
+  for (const b of D.blocks) {
+    if (b.h < 1.5) continue; // low cover: you could vault it; keep walkable for the spike
+    if (inPoly(x, z, b.pts)) return true;
+    for (let i = 0; i < b.pts.length; i++) {
+      const [a1, b1] = b.pts[i], [a2, b2] = b.pts[(i + 1) % b.pts.length];
+      if (segDist(x, z, a1, b1, a2, b2) < RADIUS) return true;
+    }
+  }
+  return false;
+}
+
+// cameras / controls
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 1000);
+const start = D.markers.find(m => m.kind === 'spawn_a') ?? { x: D.width_m / 2, z: D.depth_m / 2 };
+const walk = new PointerLockControls(camera, document.body);
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.target.set(D.width_m / 2, 0, D.depth_m / 2);
+let mode = 'overview';
+function setMode(m) {
+  mode = m;
+  orbit.enabled = m === 'overview';
+  document.getElementById('cross').style.display = m === 'walk' ? 'block' : 'none';
+  if (m === 'walk') {
+    camera.position.set(start.x, EYE, start.z);
+    const obj = D.markers.find(k => k.kind === 'objective');
+    camera.lookAt(obj ? obj.x : D.width_m / 2, EYE, obj ? obj.z : D.depth_m / 2);
+  } else {
+    walk.unlock();
+    camera.position.set(D.width_m / 2, S * 0.5, D.depth_m / 2 + S * 0.55);
+    orbit.update();
+  }
+  hud();
+}
+renderer.domElement.addEventListener('click', () => { if (mode === 'walk') walk.lock(); });
+const keys = {};
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyV') setMode(mode === 'walk' ? 'overview' : 'walk');
+  if (e.code === 'KeyF') { floor.material = floor.material === floorMatSketch ? floorMatPlain : floorMatSketch; }
+});
+addEventListener('keyup', e => keys[e.code] = false);
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+function hud() {
+  const r = D.report, c = r.checks, best = r.rounds[r.best_round];
+  const paths = (c.paths || []).map(p => `${p.objective}: A ${p.spawn_a ?? '—'} m · B ${p.spawn_b ?? '—'} m` +
+    (p.imbalance_pct != null ? ` · <b>${p.imbalance_pct}% imbalance</b>` : '')).join('<br>');
+  document.getElementById('hud').innerHTML = `
+    <h3>Sketch3D spike · ${mode === 'walk' ? 'walking' : 'overview'}</h3>
+    <kbd>V</kbd> walk / overview · <kbd>WASD</kbd> move · click to look · <kbd>Shift</kbd> run · <kbd>F</kbd> sketch on floor<br>
+    Map ${D.width_m.toFixed(0)} × ${D.depth_m.toFixed(0)} m · trace F1 ${best.f1} (round ${r.best_round} of ${r.rounds.length - 1})<br>
+    ${paths}${c.spawns_see_each_other != null ? `<br>Spawns see each other: <b>${c.spawns_see_each_other ? 'YES' : 'no'}</b>` : ''}
+    ${c.spawn_to_spawn_m != null ? ` · spawn→spawn ${c.spawn_to_spawn_m} m` : ''}`;
+}
+
+const clock = new THREE.Clock();
+const fwd = new THREE.Vector3(), right = new THREE.Vector3();
+function tick() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (mode === 'walk') {
+    const speed = (keys.ShiftLeft || keys.ShiftRight ? 9 : 5) * dt;
+    camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
+    right.crossVectors(fwd, camera.up).normalize();
+    let mx = 0, mz = 0;
+    if (keys.KeyW) { mx += fwd.x; mz += fwd.z; }
+    if (keys.KeyS) { mx -= fwd.x; mz -= fwd.z; }
+    if (keys.KeyD) { mx += right.x; mz += right.z; }
+    if (keys.KeyA) { mx -= right.x; mz -= right.z; }
+    const n = Math.hypot(mx, mz);
+    if (n) {
+      mx = mx / n * speed; mz = mz / n * speed;
+      const p = camera.position;
+      if (!blocked(p.x + mx, p.z + mz)) { p.x += mx; p.z += mz; }
+      else if (!blocked(p.x + mx, p.z)) p.x += mx;
+      else if (!blocked(p.x, p.z + mz)) p.z += mz;
+    }
+  } else orbit.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+setMode('overview');
+tick();
+</script>
+</body>
+</html>

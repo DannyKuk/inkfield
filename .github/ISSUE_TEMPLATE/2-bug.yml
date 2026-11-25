@@ -1,0 +1,64 @@
+name: Bug
+description: Something doesn't work the way it should.
+labels: ["bug"]
+projects: ["DannyKuk/5"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw. Include the exact error text, the run id or a screenshot.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Which sketch (a sample from docs/samples or a description), which stage, which button.
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Sketch reading
+        - Rules
+        - Bots
+        - Agent (fix rounds)
+        - Scene (Blender)
+        - Editor and UI
+        - Evals
+        - Showcase and docs
+        - Infra
+    validations:
+      required: true
+  - type: dropdown
+    id: model
+    attributes:
+      label: Model involved
+      options:
+        - LLM (GPT-6 Luna or another provider)
+        - Decision model (Jev)
+        - Not model-related
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The relevant log lines. Remove keys first.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Commit

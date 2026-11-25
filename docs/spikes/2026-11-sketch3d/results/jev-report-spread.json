@@ -1,0 +1,183 @@
+{
+ "obstacles_spread": {
+  "spearman": -0.53,
+  "best": "x_cover_south",
+  "candidates": [
+   {
+    "id": "wall_30",
+    "text": "Add a 4 m wall (blocks sight) at (27, 24), 30% of the way from spawn A to spawn B",
+    "A": 31.0,
+    "A_sw": 69.9,
+    "near_x": 13.2,
+    "los": false,
+    "score": 31.3,
+    "gain": 20.0,
+    "jev": 0.73
+   },
+   {
+    "id": "low_30",
+    "text": "Add a 2.5 m low cover box at (27, 24), 30% of the way from spawn A to spawn B",
+    "A": 48.3,
+    "A_sw": 46.3,
+    "near_x": 0.0,
+    "los": true,
+    "score": 51.0,
+    "gain": 0.3,
+    "jev": 1.31
+   },
+   {
+    "id": "wall_40",
+    "text": "Add a 4 m wall (blocks sight) at (30, 23), 40% of the way from spawn A to spawn B",
+    "A": 13.9,
+    "A_sw": 87.3,
+    "near_x": 18.9,
+    "los": false,
+    "score": 42.8,
+    "gain": 8.5,
+    "jev": 1.28
+   },
+   {
+    "id": "low_40",
+    "text": "Add a 2.5 m low cover box at (30, 23), 40% of the way from spawn A to spawn B",
+    "A": 48.6,
+    "A_sw": 46.0,
+    "near_x": 0.0,
+    "los": true,
+    "score": 51.3,
+    "gain": 0.0,
+    "jev": 1.38
+   },
+   {
+    "id": "wall_50",
+    "text": "Add a 4 m wall (blocks sight) at (33, 22), 50% of the way from spawn A to spawn B",
+    "A": 8.6,
+    "A_sw": 89.4,
+    "near_x": 32.1,
+    "los": false,
+    "score": 40.4,
+    "gain": 10.9,
+    "jev": 1.49
+   },
+   {
+    "id": "low_50",
+    "text": "Add a 2.5 m low cover box at (33, 22), 50% of the way from spawn A to spawn B",
+    "A": 48.6,
+    "A_sw": 46.0,
+    "near_x": 0.0,
+    "los": true,
+    "score": 51.3,
+    "gain": 0.0,
+    "jev": 1.45
+   },
+   {
+    "id": "wall_60",
+    "text": "Add a 4 m wall (blocks sight) at (35, 22), 60% of the way from spawn A to spawn B",
+    "A": 11.6,
+    "A_sw": 89.0,
+    "near_x": 33.6,
+    "los": false,
+    "score": 38.7,
+    "gain": 12.6,
+    "jev": 1.2
+   },
+   {
+    "id": "low_60",
+    "text": "Add a 2.5 m low cover box at (35, 22), 60% of the way from spawn A to spawn B",
+    "A": 48.6,
+    "A_sw": 46.0,
+    "near_x": 0.0,
+    "los": true,
+    "score": 51.3,
+    "gain": 0.0,
+    "jev": 1.38
+   },
+   {
+    "id": "wall_70",
+    "text": "Add a 4 m wall (blocks sight) at (38, 21), 70% of the way from spawn A to spawn B",
+    "A": 8.0,
+    "A_sw": 93.3,
+    "near_x": 34.1,
+    "los": false,
+    "score": 42.6,
+    "gain": 8.7,
+    "jev": 1.31
+   },
+   {
+    "id": "low_70",
+    "text": "Add a 2.5 m low cover box at (38, 21), 70% of the way from spawn A to spawn B",
+    "A": 48.6,
+    "A_sw": 46.0,
+    "near_x": 0.0,
+    "los": true,
+    "score": 51.3,
+    "gain": 0.0,
+    "jev": 1.35
+   },
+   {
+    "id": "x_cover_south",
+    "text": "Add low cover 5 m south of X at (44, 34)",
+    "A": 48.6,
+    "A_sw": 46.0,
+    "near_x": 0.0,
+    "los": true,
+    "score": 51.3,
+    "gain": 0.0,
+    "jev": 1.52
+   },
+   {
+    "id": "height_0",
+    "text": "Change cover 0 from low to full",
+    "A": 48.6,
+    "A_sw": 46.0,
+    "near_x": 0.0,
+    "los": true,
+    "score": 51.3,
+    "gain": 0.0,
+    "jev": 1.19
+   },
+   {
+    "id": "height_1",
+    "text": "Change cover 1 from full to low",
+    "A": 48.6,
+    "A_sw": 46.0,
+    "near_x": 0.0,
+    "los": true,
+    "score": 51.3,
+    "gain": 0.0,
+    "jev": 1.24
+   },
+   {
+    "id": "height_2",
+    "text": "Change cover 2 from full to low",
+    "A": 49.2,
+    "A_sw": 45.5,
+    "near_x": 0.0,
+    "los": true,
+    "score": 51.9,
+    "gain": -0.6,
+    "jev": 1.48
+   },
+   {
+    "id": "height_3",
+    "text": "Change cover 3 from low to full",
+    "A": 48.6,
+    "A_sw": 46.0,
+    "near_x": 0.0,
+    "los": true,
+    "score": 51.3,
+    "gain": 0.0,
+    "jev": 1.04
+   }
+  ]
+ },
+ "calls": [
+  {
+   "label": "obstacle ranking (spread)",
+   "model": "typesafe/jev-1.14-20261014",
+   "seconds": 0.44,
+   "input_tokens": 4020,
+   "cost": 0.00016884
+  }
+ ],
+ "spent_usd": 0.000169
+}

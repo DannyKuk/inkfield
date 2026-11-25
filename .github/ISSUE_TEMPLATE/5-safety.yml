@@ -1,0 +1,45 @@
+name: Safety or ethics finding
+description: Privacy, prompt injection, a leaked secret, an unapproved change or a misleading claim.
+labels: ["safety"]
+projects: ["DannyKuk/5"]
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - Text in a sketch was treated as an instruction
+        - Photo metadata (GPS, device) kept or shown
+        - A secret reached a log, a commit, an issue or a screenshot
+        - The map was changed without the user's approval
+        - A balance claim stated more than the bots measured
+        - Model spend above budget
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: input
+    attributes:
+      label: Input
+      description: The sketch, text or setup that caused it. Remove keys and personal data.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+      description: Ignore, ask the user, strip, refuse, ...
+    validations:
+      required: true
+  - type: checkboxes
+    id: eval
+    attributes:
+      label: Follow-up
+      options:
+        - label: Add this input to the safety eval set

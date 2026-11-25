@@ -1,0 +1,139 @@
+# Design
+
+Short form. The *why* behind each choice is in [`decisions/`](decisions/), the evidence in [`spikes/`](spikes/), the order of work in [`plan.md`](plan.md).
+
+## 1. Problem and users
+
+**Situation:** people who are *not* level designers (hobbyists, modders, game-design students) sketch shooter-map ideas on paper.
+**Complication:** turning a sketch into something playable takes hours in an editor, and the traps only show up when people play: spawns that see each other, an objective closer to one team, "equal distance" that still isn't fair.
+**Resolution:** photograph or draw the map → it is readable 3D a minute later → bots playtest it → an agent proposes the *smallest* changes that make it fair, in rounds, and the user approves each one → themed 3D scene, exported as `.glb`.
+
+Non-gamer version of the pitch: *an architect's sketch turned into a 3D model plus a stress test.*
+
+## 2. Flow
+
+```mermaid
+flowchart LR
+  A[Photo or<br/>browser drawing] --> B[Read<br/>code + Jev]
+  B --> C[Rule checks<br/>code, ms]
+  C --> D[Playtest<br/>bots, 600+ rounds]
+  D --> E{Fair and<br/>rules met?}
+  E -- no --> F[Fix rounds<br/>spawns → X → obstacles → structure]
+  F -->|user approves| C
+  E -- yes --> G[Scene<br/>Blender generators, theme]
+  G --> H[3D view, walk, export .glb]
+```
+
+| Stage | Who does it | Output |
+|---|---|---|
+| Read | Code: ink mask, contours, straight segments, closed shapes. Jev: is this cutout A, B, X or other; solid block or room. Count check: exactly one A, B, X, else ask the user | Layout (section 5) |
+| Check | Code: the map rules (section 6) | Rule results with ids |
+| Playtest | Code: bot simulation, sides swapped, fixed seeds | Win rates with CI, kills near X, kill zones, first contact |
+| Fix rounds | Luna proposes, code validates and makes variants, bots test, the user approves (section 4) | A changed layout with its change cost |
+| Scene | Generator functions in headless Blender (the tools); theme chosen by the user | `.glb`, preview render |
+
+## 3. Architecture
+
+```mermaid
+flowchart TB
+  UI[Next.js app<br/>upload, editor, stage timeline, approval cards, 3D viewer] <-->|REST + SSE progress| API[FastAPI]
+  API --> G[LangGraph workflow<br/>checkpointed, pauses for approval]
+  G --> R[sketch reader<br/>OpenCV]
+  G --> RU[rules engine]
+  G --> S[bot simulation<br/>numpy, multiprocessing]
+  G --> BL[Blender runner<br/>generator tools → .glb]
+  G --> L[LLM: GPT-6 Luna<br/>LangChain → OpenRouter]
+  G --> J[Decision model: Jev 1.14<br/>OpenRouter Decisions API]
+  API --> DB[(SQLite runs + files)]
+```
+
+- **Backend:** Python, FastAPI, LangGraph/LangChain, OpenCV, numpy, Blender 5.x headless as a subprocess.
+- **Frontend:** Next.js + TypeScript + three.js (same stack as earlier projects).
+- **Providers** are config, not code: OpenRouter (default), Anthropic API, `claude -p` (local development only, the user's own subscription), LM Studio.
+- **Recorded mode:** every model call can be recorded and replayed. Tests, CI and the showcase use recordings; nothing there calls a model.
+
+## 4. Agent design
+
+Not one free agent but a **workflow with agentic loops inside**, because every result must be checkable and the user's drawing must stay theirs.
+
+| Pattern | Where | Why |
+|---|---|---|
+| Workflow (LangGraph `StateGraph`, fixed stages, checkpoints) | the whole pipeline | predictable, resumable, every stage visible in the UI |
+| Evaluator–optimizer loop | each fix round: Luna proposes → bots measure → Luna sees the numbers → proposes again | the feedback loop is what made the cheap model work (both spike successes came in round 2) |
+| Human in the loop (graph interrupt) | end of every fix round, block-vs-room and letter questions | nothing the user drew changes without approval |
+| Tool use | Blender generators, bot simulation, rule checks | the model chooses, code builds and measures |
+| Routing by task | LLM for reasoning, decision model for perception and gating, code for everything checkable | measured: Jev is good at perception (letters 26/28 + count check, block vs room 8/8) and bad at spatial cause and effect (ranking fixes: Spearman −0.53) |
+
+**Fix rounds**, cheapest kind of change first; the agent only escalates when the goal is still missed and says why:
+
+| Round | Allowed changes | Change cost |
+|---|---|---|
+| 1 Spawns | move a spawn (minimum spawn distance holds) | 1 + distance cost |
+| 2 Objective | move X | 2 + distance cost |
+| 3 Obstacles | shrink, move, resize, change height or add cover | 3–4 |
+| 4 Structure | add, shorten or remove walls, open a gap | 5–6 |
+
+Each round: Luna proposes 3 fixes → code validates them (bounds, clearances, reachability) and makes small variants → bots test → the best are re-tested on fresh seeds with sides swapped → the user sees 2–3 options with numbers, change cost and a one-line reason, and approves one or skips. The distance part of the cost is tuned so moves stay small (the spike moved B 18 m on an 80 m map: too cheap).
+
+## 5. Layout contract
+
+Every module reads and writes the same layout. Units are **metres**, origin top-left, x right, y down (the spike's 0–1000 per-axis units caused aspect-ratio bugs).
+
+```json
+{
+  "version": 1,
+  "size_m": [80.0, 60.0],
+  "walls": [{"a": [12.0, 14.5], "b": [61.0, 18.0]}],
+  "covers": [{"points": [[20.0, 15.0], [24.0, 15.0], [24.0, 19.0], [20.0, 19.0]], "height": "low"}],
+  "markers": {"spawn_a": [18.1, 25.9], "spawn_b": [46.7, 18.9], "objective": [44.3, 29.3]},
+  "theme": null
+}
+```
+
+`height` is `low` (~1 m, blocks movement, not sight) or `full` (~3 m, blocks both). Walls are 0.4 m thick, 3.5 m high.
+
+## 6. Map rules
+
+Thresholds live in one config file and are tuned with the bots. **Must** = the map isn't finished until it holds (the agent must fix it); **suggest** = the agent points it out and offers a fix.
+
+| # | Rule | Check | Type |
+|---|---|---|---|
+| 1 | Spawns far apart | distance ≥ ~60% of the map's longest walkable distance | must |
+| 2 | Spawns can't see each other | line of sight | must |
+| 3 | No spawn camping | enemy walk time to any spot that sees a spawn > ~5 s | must |
+| 4 | X has cover | low or full cover within ~8 m of X, reachable from both sides | suggest |
+| 5 | X not visible from a spawn | line of sight | must |
+| 6 | At least 2 routes to X | routes that share little ground | suggest |
+| 7 | No long open crossings | no stretch > ~15 m on a main route without cover nearby | suggest |
+| 8 | No extreme sightlines | no open line > ~40 m along main routes | suggest |
+| 9 | Passages wide enough | every gap ≥ ~2 m or closed | must |
+| 10 | No sealed areas | a closed shape is a solid block; only a large wall-enclosed area nobody can reach is flagged, and the user is asked "room with a missing door, or solid block?" | must |
+| 11 | Similar timing to X | walk times within ~10% | suggest |
+| 12 | Bots say fair | team A wins 45–55%, also with sides swapped | goal |
+
+## 7. Models and cost
+
+| Role | Model | Cost (measured in the spikes) |
+|---|---|---|
+| LLM: diagnosis, fix proposals, explanations | `openai/gpt-6-luna` via OpenRouter | ~$0.0015–0.005 per call, 12–70 s |
+| Decision model: letters, block vs room, input safety | `typesafe/jev-1.14`, Decisions API | ~$0.0002–0.0009 per call, ~0.3 s |
+| Everything checkable | code | free |
+
+A full run with 3–4 fix rounds: about **1–2 cents**. Budget rules for development are in [`../CLAUDE.md`](../CLAUDE.md).
+
+## 8. Ethics and safety
+
+- **Photo metadata** (GPS, device, time) is stripped on upload, before anything else sees the image.
+- **The sketch is only a map:** text on it is never an instruction. Only the legend marks (A, B, X) are read; models answer through fixed schemas or typed decisions; the agent can only use the fixed action set; Jev checks free text the user types for instructions.
+- **Honest claims:** bot results are relative comparisons with confidence intervals, never predictions about real players.
+- **The user stays in control:** every change is shown with its change cost and approved or skipped.
+- **Own assets only:** all geometry comes from our generator scripts.
+- **Secrets:** keys only in `.env`; gitleaks in the pre-commit hook and CI.
+
+## 9. Evals (summary; details in the eval issues)
+
+Sketch reading (accuracy vs hand-checked and generated sketches) · letters + count check · rules unit cases · bot sanity (mirrored ≈ 50%, planted imbalance caught) · fix agent vs random fixes on planted-imbalance maps (success rate, change cost, cost, time) · Luna vs a stronger model · safety (planted instructions, metadata).
+
+## 10. Showcase
+
+A product video plus a small static sandbox (in the style of molecula.dkwebsite.de): preset sketches, step through recorded stages, walk the real 3D map, switch themes, drag spawns/X with live rule checks. Recorded parts are labelled as recorded; the live app runs locally.

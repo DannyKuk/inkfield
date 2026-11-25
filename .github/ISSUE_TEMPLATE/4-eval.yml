@@ -1,0 +1,43 @@
+name: Eval
+description: A measured run with a dated report in docs/evals.
+labels: ["eval"]
+projects: ["DannyKuk/5"]
+body:
+  - type: textarea
+    id: claim
+    attributes:
+      label: Claim to test
+      description: "The sentence the eval proves or disproves, e.g. 'the fix rounds bring planted-imbalance maps to 45-55% more often than random fixes'."
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Data and ground truth
+      description: Which sketches/maps, how the correct answer is known (drawn by hand, generated, planted imbalance, mirrored map).
+    validations:
+      required: true
+  - type: textarea
+    id: metric
+    attributes:
+      label: Metric and pass bar
+      description: The number, the baseline it is compared with (random, code only, another model) and what counts as a pass.
+    validations:
+      required: true
+  - type: input
+    id: budget
+    attributes:
+      label: Model budget
+      description: Expected model calls and cost. Luna runs above $0.10 need an OK first.
+      placeholder: "e.g. 20 Luna calls ≈ $0.05, 40 Jev calls ≈ $0.02"
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      placeholder: |
+        - [ ] Report in docs/evals/YYYY-MM-DD-<name>.md with numbers, cost and the commit
+        - [ ] The script re-runs it with one command
+    validations:
+      required: true

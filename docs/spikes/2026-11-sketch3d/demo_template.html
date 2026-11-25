@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From paper to playable</title>
+<style>
+  :root { --bg:#f5f3ee; --card:#fff; --fg:#1d1f23; --mut:#6b7078; --line:#e3dfd6; --fair:#1f8a4c; --warn:#b86e00; --unfair:#c8372d; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.5 system-ui, -apple-system, sans-serif; }
+  header { max-width:1200px; margin:0 auto; padding:28px 16px 8px; }
+  header h1 { margin:0; font-size:28px; letter-spacing:-.01em; }
+  header p { margin:4px 0 0; color:var(--mut); }
+  .steps { max-width:1200px; margin:0 auto; padding:16px; display:grid; gap:16px; grid-template-columns: 1fr 2fr; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; min-width:0; }
+  .num { display:inline-flex; width:26px; height:26px; border-radius:50%; background:var(--fg); color:#fff; font-size:14px;
+         align-items:center; justify-content:center; margin-right:8px; font-weight:600; }
+  h2 { margin:0 0 12px; font-size:18px; display:flex; align-items:center; }
+  .sketch img { width:100%; border-radius:8px; display:block; }
+  iframe { width:100%; border:0; border-radius:8px; background:#111; display:block; }
+  .walk iframe { height:520px; }
+  .hint { color:var(--mut); font-size:14px; margin:8px 0 0; }
+  .hint a { color:inherit; }
+  .verdict { grid-column:1 / -1; }
+  .big { font-size:34px; font-weight:700; letter-spacing:-.01em; margin:0; }
+  .big.fair { color:var(--fair); } .big.warn { color:var(--warn); } .big.unfair { color:var(--unfair); }
+  .why { margin:10px 0 14px; padding-left:20px; }
+  .verdict iframe { height:640px; }
+  .meta { color:var(--mut); font-size:13px; max-width:1200px; margin:0 auto; padding:0 16px 28px; }
+  @media (max-width: 800px) { .steps { grid-template-columns:1fr; } .walk iframe { height:380px; } .big { font-size:26px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>From a paper sketch to a playable map, in about a minute</h1>
+  <p>Draw a map, take a photo. The AI traces it, builds it in 3D, then 600 simulated matches check whether it is fair.</p>
+</header>
+<section class="steps">
+  <div class="card sketch">
+    <h2><span class="num">1</span>Your drawing</h2>
+    <img src="__SKETCH__" alt="The hand-drawn map">
+    <p class="hint">A = team A starts here, B = team B, X = the goal both teams fight over. Small shapes are cover.</p>
+  </div>
+  <div class="card walk">
+    <h2><span class="num">2</span>Walk through it</h2>
+    <iframe src="map.html" allow="pointer-lock; fullscreen"></iframe>
+    <p class="hint">Drag to look around. Press <b>V</b> to stand inside the map, then click and walk with W A S D. <a href="map.html" target="_blank">Open full screen ↗</a></p>
+  </div>
+  <div class="card verdict">
+    <h2><span class="num">3</span>Is it fair?</h2>
+    <p class="big __TONE__">__HEAD__</p>
+    <p>__LINE__</p>
+    <ul class="why">__WHY__</ul>
+    <iframe src="replay.html"></iframe>
+    <p class="hint">Blue = team A, red = team B. Pick a round at the top to watch it, or tick "Kill heatmap" to see where the fights happen. <a href="replay.html" target="_blank">Open full screen ↗</a></p>
+  </div>
+</section>
+<p class="meta">__META__ Throwaway prototype.</p>
+</body>
+</html>

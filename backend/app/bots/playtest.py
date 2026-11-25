@@ -87,6 +87,7 @@ def round_seeds(seed: int, rounds: int) -> tuple[list[int], list[int]]:
     return normal, swapped
 
 
+# set only inside pool worker processes
 _arena: Arena | None = None
 _arena_swapped: Arena | None = None
 
@@ -97,9 +98,15 @@ def _init_worker(layout_json: str) -> None:
     _arena_swapped = _arena.swapped()
 
 
+def _play_jobs(
+    arena: Arena, swapped_arena: Arena, jobs: list[tuple[bool, int]]
+) -> list[RoundResult]:
+    return [play_round(swapped_arena if swapped else arena, s) for swapped, s in jobs]
+
+
 def _play_chunk(jobs: list[tuple[bool, int]]) -> list[RoundResult]:
     assert _arena is not None and _arena_swapped is not None
-    return [play_round(_arena_swapped if swapped else _arena, s) for swapped, s in jobs]
+    return _play_jobs(_arena, _arena_swapped, jobs)
 
 
 def run(
@@ -120,8 +127,8 @@ def run(
 def _play(layout: Layout, jobs: list[tuple[bool, int]], workers: int | None) -> list[RoundResult]:
     n = workers if workers is not None else min(os.cpu_count() or 1, 8)
     if len(jobs) < PARALLEL_MIN_ROUNDS or n <= 1:
-        _init_worker(layout.model_dump_json())
-        return _play_chunk(jobs)
+        arena = Arena(layout)  # local, so concurrent runs in threads never share state
+        return _play_jobs(arena, arena.swapped(), jobs)
     size = max(1, math.ceil(len(jobs) / (n * CHUNKS_PER_WORKER)))
     chunks = [jobs[i : i + size] for i in range(0, len(jobs), size)]
     with ProcessPoolExecutor(

@@ -4,6 +4,7 @@ import json
 import math
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -76,6 +77,45 @@ def test_kills_are_binned_by_position(paper):
             for k in play_round(a, s).kills:
                 expect[int(k.pos[1] // KILL_ZONE_CELL_M)][int(k.pos[0] // KILL_ZONE_CELL_M)] += 1
     assert r.kill_zones.counts == expect
+
+
+def test_near_x_and_first_contact_are_recomputed_from_rounds():
+    layout = load("digital")
+    r = run(layout, rounds=40, seed=2)
+    arena = Arena(layout)
+    normal, swapped = round_seeds(2, 40)
+    rounds = [
+        play_round(a, s)
+        for a, seeds in ((arena, normal), (arena.swapped(), swapped))
+        for s in seeds
+    ]
+    kills = [k for x in rounds for k in x.kills]
+    near = sum(math.dist(k.pos, layout.markers.objective) <= NEAR_X_M for k in kills)
+    contacts = [x.first_contact for x in rounds if x.first_contact is not None]
+    assert 0 < near < len(kills)
+    assert r.kills_near_x == pytest.approx(near / len(kills))
+    assert r.first_contact_s == pytest.approx(sum(contacts) / len(contacts))
+    assert r.first_contact_s > 0
+    assert r.round_s == pytest.approx(sum(x.t for x in rounds) / len(rounds))
+    assert r.normal.kills_near_x == pytest.approx(
+        sum(
+            math.dist(k.pos, layout.markers.objective) <= NEAR_X_M
+            for x in rounds[:40]
+            for k in x.kills
+        )
+        / sum(len(x.kills) for x in rounds[:40])
+    )
+
+
+def test_concurrent_runs_on_different_layouts_do_not_mix():
+    layouts = [load("paper"), load("digital")] * 2
+    expected = [run(lay, rounds=20, seed=i, workers=1) for i, lay in enumerate(layouts)]
+    for _ in range(3):
+        with ThreadPoolExecutor(len(layouts)) as ex:
+            got = list(
+                ex.map(lambda a: run(a[1], rounds=20, seed=a[0], workers=1), enumerate(layouts))
+            )
+        assert got == expected
 
 
 def test_result_is_json(result):

@@ -95,6 +95,19 @@ def test_rule3_fails_when_a_spawn_is_buried_in_a_wall():
     assert not r.passed and r.value is None and "inside a wall" in r.explanation
 
 
+def test_rule3_edge_of_the_threshold():
+    layout = make(walls=SHORT)
+    seconds = run_rule(3, layout).value
+
+    def with_minimum(minimum):
+        cfg = load_config()
+        cfg["spawn_camping"]["min_seconds"] = minimum
+        return run_rule(3, layout, cfg)
+
+    assert with_minimum(seconds).passed  # exactly at the limit
+    assert not with_minimum(round(seconds + 0.1, 1)).passed
+
+
 def test_rule3_values_match_the_verdict():
     r = run_rule(3, make(walls=SHORT))
     assert r.value == round(r.value, 1)
@@ -127,10 +140,13 @@ def test_rule11_counts_the_walk_not_the_straight_line():
 
 
 def test_rule11_edge_of_the_threshold():
-    # A walks 9 m, B walks 10 m: 10% of the slower walk, so it still passes.
-    assert run_rule(11, make(a=(1.0, 5.0), b=(20.0, 5.0), x=(10.0, 5.0))).passed
-    # A walks 9 m, B walks 11 m: 18%, fails.
-    assert not run_rule(11, make(a=(1.0, 5.0), b=(21.0, 5.0), x=(10.0, 5.0), size=(22, 10))).passed
+    # Cell centres: A walks 9.0 m, B walks 10.0 m, exactly 10% of the slower walk: still passes.
+    at_limit = run_rule(11, make(a=(1.0, 5.0), b=(20.0, 5.0), x=(10.0, 5.0), size=(21, 10)))
+    assert at_limit.value == at_limit.threshold == 10.0
+    assert at_limit.passed
+    # A walks 9.0 m, B walks 11.0 m: 18.2%, fails.
+    over = run_rule(11, make(a=(1.0, 5.0), b=(21.0, 5.0), x=(10.0, 5.0), size=(22, 10)))
+    assert over.value == 18.2 and not over.passed
 
 
 def test_rule11_fails_when_x_is_sealed_off():

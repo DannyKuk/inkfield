@@ -107,6 +107,16 @@ class Grid:
             return None
         return r0 + int(rr[best]), c0 + int(cc[best])
 
+    def standing_point(
+        self, point: tuple[float, float], max_dist_m: float = 1.5
+    ) -> tuple[float, float] | None:
+        """Where something at `point` stands: the point itself if its cell is free, else the centre
+        of `nearest_walkable`, else None. Sight and walking both use this for markers."""
+        if not self.blocked[self.cell_of(point)]:
+            return point
+        cell = self.nearest_walkable(point, max_dist_m)
+        return None if cell is None else self.centre_of(cell)
+
     @cached_property
     def walk_graph(self) -> csr_matrix:
         """Move graph over the flattened cells (index = row * cols + col), weights in metres."""

@@ -8,6 +8,11 @@ cover's corner is blocked), so nothing hides in a rounding error; a line that cl
 any real margin is free. The edge of the map blocks nothing: sight lines may leave `size_m`.
 
 Eye height is ignored: low is ~1 m and full ~3 m, so one flat test per height class is enough.
+
+Markers: `Sight.from_layout` snaps a start or end point that stands in a blocked cell (a marker
+drawn on a wall edge or inside a cover) to the same free cell centre the walking code uses
+(`Grid.standing_point`), so "sees" and "walks to" talk about the same spot; a point with no free
+cell near it sees nothing and is seen by nothing. `Sight.exact` skips this and tests the raw points.
 """
 
 import numpy as np
@@ -26,26 +31,51 @@ class Sight:
         walls: list[tuple[Point, Point]],
         full_covers: list[list[Point]],
         wall_radius: float = WALL_THICKNESS_M / 2,
+        grid: Grid | None = None,
     ):
         self.full_covers = full_covers
+        self.grid = grid  # when set, points in blocked cells are snapped (see the docstring)
         # every blocking segment with its radius: walls are thick, cover borders are lines
         self._segments = [(a, b, wall_radius) for a, b in walls]
         for poly in full_covers:
             self._segments += [(a, poly[i - 1], 0.0) for i, a in enumerate(poly)]
 
     @classmethod
-    def from_layout(cls, layout: Layout) -> Sight:
+    def from_layout(cls, layout: Layout, grid: Grid | None = None) -> Sight:
+        """Sight with markers snapped like the walking code does (builds the grid if not given)."""
+        return cls._build(layout, grid or Grid.from_layout(layout))
+
+    @classmethod
+    def exact(cls, layout: Layout) -> Sight:
+        """Sight on the raw points, no snapping."""
+        return cls._build(layout, None)
+
+    @classmethod
+    def _build(cls, layout: Layout, grid: Grid | None) -> Sight:
         return cls(
             [(w.a, w.b) for w in layout.walls],
             [c.points for c in layout.covers if c.height == "full"],
+            grid=grid,
         )
+
+    def _stand(self, point: Point) -> Point | None:
+        return point if self.grid is None else self.grid.standing_point(point)
 
     def visible(self, a: Point, b: Point) -> bool:
         """Can a and b see each other?"""
-        return bool(self.visible_from(a, np.array([b]))[0])
+        a, b = self._stand(a), self._stand(b)
+        if a is None or b is None:
+            return False
+        return bool(self._visible_from(a, np.array([b]))[0])
 
     def visible_from(self, origin: Point, targets: np.ndarray) -> np.ndarray:
-        """(n,) bool: which of the (n, 2) target points the origin can see."""
+        """(n,) bool: which of the (n, 2) target points the origin can see (targets as given)."""
+        origin = self._stand(origin)
+        if origin is None:
+            return np.zeros(len(np.asarray(targets).reshape(-1, 2)), bool)
+        return self._visible_from(origin, targets)
+
+    def _visible_from(self, origin: Point, targets: np.ndarray) -> np.ndarray:
         targets = np.asarray(targets, dtype=np.float64).reshape(-1, 2)
         tx, ty = targets[:, 0], targets[:, 1]
         blocked = np.zeros(len(targets), bool)
@@ -60,8 +90,11 @@ class Sight:
             blocked[todo] |= _sight_hits(origin, tx[todo], ty[todo], c, d, radius)
         return ~blocked
 
-    def visible_cells(self, origin: Point, grid: Grid) -> np.ndarray:
+    def visible_cells(self, origin: Point, grid: Grid | None = None) -> np.ndarray:
         """(rows, cols) bool: grid cells whose centre the origin can see."""
+        grid = grid or self.grid
+        if grid is None:
+            raise ValueError("visible_cells needs a grid")
         return self.visible_from(origin, grid.centres.reshape(-1, 2)).reshape(grid.shape)
 
 

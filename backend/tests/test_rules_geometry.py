@@ -239,6 +239,12 @@ def test_marker_walled_into_a_block_reaches_nothing():
     assert shortest_path(grid, (1, 1), (5, 5)) is None
 
 
+def test_no_sources_reach_nothing():
+    grid = grid_of(make())
+    field = distance_field(grid, [])
+    assert field.shape == grid.shape and np.isinf(field).all()
+
+
 def test_several_sources_give_the_nearest():
     grid = grid_of(corridor())
     field = distance_field(grid, [(1.25, 2.25), (19.25, 2.25)])
@@ -270,7 +276,7 @@ def test_shortest_path_runs_through_the_door():
 
 
 def sight_of(**kwargs) -> Sight:
-    return Sight.from_layout(make(**kwargs))
+    return Sight.exact(make(**kwargs))  # raw points: the geometry tests aim at exact edges
 
 
 def test_open_ground_sees_everything():
@@ -338,6 +344,81 @@ def test_a_point_inside_a_full_cover_is_walled_in():
     assert low.visible((5, 5), (9, 9))
 
 
+def test_a_marker_on_a_wall_edge_sees_like_it_walks():
+    layout = make(walls=[((0, 5), (10, 5))])
+    # raw points: the marker sits inside the wall, so it sees nothing
+    assert not Sight.exact(layout).visible((5, 4.85), (5, 1))
+    # snapped like the walking code: it stands in the nearest free cell and sees its side
+    sight = Sight.from_layout(layout)
+    assert sight.visible((5, 4.85), (5, 1))
+    assert sight.visible((5, 1), (5, 4.85))
+    assert not sight.visible((5, 4.85), (5, 9))  # the wall still blocks the far side
+    grid = grid_of(layout)
+    assert grid.standing_point((5, 4.85)) is not None
+    assert walk_distance(grid, (5, 4.85), (5, 1)) < math.inf
+    assert sight.visible_cells((5, 4.85))[grid.cell_of((5, 1))]
+
+
+def test_a_marker_inside_a_full_cover_stands_outside_it():
+    layout = make(covers=[(rect(4, 4, 6, 6), "full")])
+    # drawn 0.2 m inside the edge: it stands in the nearest free cell, outside the cover
+    assert Sight.from_layout(layout).visible((5.8, 5), (9, 9))
+    assert not Sight.exact(layout).visible((5.8, 5), (9, 9))
+
+
+def test_a_marker_with_no_free_cell_near_sees_nothing():
+    layout = make(covers=[(rect(0, 0, 10, 10), "full")])
+    sight = Sight.from_layout(layout)
+    assert not sight.visible((5, 5), (6, 6))
+    assert not sight.visible_from((5, 5), np.array([[6.0, 6.0]])).any()
+
+
+# U-shaped full cover, open at the top: arms x 2..4 and 6..8, base y 6..8, notch x 4..6 y 2..6
+U_COVER = [[2, 2], [4, 2], [4, 6], [6, 6], [6, 2], [8, 2], [8, 8], [2, 8]]
+
+
+def test_u_cover_sight_down_the_notch_is_clear_across_the_arms_is_blocked():
+    sight = sight_of(covers=[(U_COVER, "full")])
+    assert sight.visible((5, 0.5), (5, 5.5))  # straight down the notch
+    assert sight.visible((4.2, 4), (5.8, 4))  # across the notch, between the arms
+    assert sight.visible((4.5, 0.5), (5.5, 5.5))
+    assert not sight.visible((1, 3), (9, 3))  # across both arms
+    assert not sight.visible((1, 3), (5, 3))  # through the left arm into the notch
+    assert not sight.visible((5, 5), (5, 9))  # out through the base
+    assert not sight.visible((5, 5), (3, 3))  # into the left arm
+
+
+def test_u_cover_notch_cells_stay_walkable():
+    layout = make(covers=[(U_COVER, "full")], a=(1, 1), x=(5, 4))
+    grid = grid_of(layout)
+    assert not grid.blocked[4:12, 8:12].any()  # notch cells (x 4..6, y 2..6)
+    assert grid.blocked[4:16, 4:8].all() and grid.blocked[4:16, 12:16].all()  # the arms
+    assert grid.blocked[12:16, 4:16].all()  # the base
+    assert walk_distance(grid, (1.25, 1.25), (5.25, 5.25)) < math.inf  # in through the top
+    labels, count = components(grid)
+    assert count == 1
+
+
+DIAMOND = [[5, 3], [7, 5], [5, 7], [3, 5]]  # a full cover turned 45 degrees (bounding box 3..7)
+
+
+def test_rotated_cover_blocks_its_shape_not_its_bounding_box():
+    sight = sight_of(covers=[(DIAMOND, "full")])
+    # lines x + y = c run parallel to the lower-left edge, which is x + y = 8
+    assert sight.visible((2, 4.5), (4.5, 2))  # c = 6.5: crosses the bounding box corner, clear
+    assert sight.visible((2, 5.8), (5.8, 2))  # c = 7.8: 0.14 m clear of the edge
+    assert not sight.visible((2, 6.2), (6.2, 2))  # c = 8.2: cuts the edge
+    assert not sight.visible((1, 5), (9, 5))  # through the middle
+    assert sight.visible((1, 2.9), (9, 2.9))  # above the top corner
+
+
+def test_rotated_cover_grid_follows_the_shape():
+    grid = grid_of(make(covers=[(DIAMOND, "full")]))
+    assert grid.blocked[10, 10] and grid.blocked[6, 9]  # middle, top corner
+    assert not grid.blocked[6, 6] and not grid.blocked[13, 13]  # bounding box corners
+    assert not grid.blocked[6, 13] and not grid.blocked[13, 6]
+
+
 def test_sight_is_symmetric_and_vectorised():
     rng = np.random.default_rng(7)
     layout = make(
@@ -372,7 +453,7 @@ def test_grid_fields_and_sight_are_fast_on_the_samples(name):
     grid = Grid.from_layout(layout)
     marks = layout.markers
     fields = [distance_field(grid, p) for p in (marks.spawn_a, marks.spawn_b, marks.objective)]
-    seen = Sight.from_layout(layout).visible_cells(marks.spawn_a, grid)
+    seen = Sight.from_layout(layout, grid).visible_cells(marks.spawn_a)
     elapsed = time.perf_counter() - start
     print(
         f"\n{name}: grid + 3 distance fields + 1 sight map on {grid.shape}: {elapsed * 1000:.0f} ms"

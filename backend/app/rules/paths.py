@@ -22,7 +22,8 @@ def _source_indices(grid: Grid, points: list[Point]) -> list[int]:
 
 def distance_field(grid: Grid, sources: Point | list[Point], limit_m: float = np.inf) -> np.ndarray:
     """Walking distance in metres from the nearest source to every cell (inf = unreachable)."""
-    points = [sources] if isinstance(sources[0], int | float) else list(sources)
+    single = len(sources) == 2 and isinstance(sources[0], int | float)
+    points = [sources] if single else list(sources)
     rows, cols = grid.shape
     indices = _source_indices(grid, points)
     if not indices:

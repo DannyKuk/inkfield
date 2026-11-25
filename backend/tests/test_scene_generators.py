@@ -71,18 +71,9 @@ def test_heights_come_from_the_theme_and_can_be_overridden():
     )
     tall = GENERATORS["wall"].run(INDUSTRIAL, {**EXAMPLES["wall"], "height": 5})
     assert max(s.center[2] for s in tall) > 5
-    low = GENERATORS["low_cover"].run(INDUSTRIAL, EXAMPLES["low_cover"])
-    assert all(s.center[2] - s.size[2] / 2 >= 0 for s in low)
     block = GENERATORS["full_cover"].run(INDUSTRIAL, EXAMPLES["full_cover"])
     assert isinstance(block[0], Prism)
     assert block[0].height == INDUSTRIAL.full_cover_height_m
-
-
-def test_low_cover_stays_inside_the_footprint():
-    poly = [[0, 0], [10, 0], [0, 10]]  # triangle
-    for s in GENERATORS["low_cover"].run(INDUSTRIAL, {"points": poly}):
-        x, y = s.center[0], -s.center[1]
-        assert x + y < 10
 
 
 def test_scene_spec_from_a_layout():
@@ -100,7 +91,7 @@ def test_scene_spec_from_a_layout():
     )
     spec = scene_spec(layout)
     kinds = {s.name for s in spec.primitives}
-    assert {"floor", "wall", "crate", "container", "spawn_a", "spawn_b", "objective"} <= kinds
+    assert {"floor", "wall", "low_cover", "container", "spawn_a", "spawn_b", "objective"} <= kinds
     assert scene_spec(layout) == spec  # deterministic
 
 

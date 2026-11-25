@@ -31,9 +31,7 @@ class Theme(BaseModel):
     wall_trim: Material  # base strip
     wall_trim_height_m: float
     wall_rail: Material  # strip on top
-    low_cover_items: tuple[Material, ...]  # crates
-    low_cover_step_m: float
-    low_cover_size_m: tuple[float, float]  # crate edge, min and max (max <= low_cover_height_m)
+    low_cover_items: tuple[Material, ...]  # one is picked per block
     low_cover_height_m: float  # total height of low cover: ~1 m, blocks movement, not sight
     full_cover_items: tuple[Material, ...]  # containers
     full_cover_height_m: float
@@ -63,8 +61,6 @@ INDUSTRIAL = Theme(
         Material(rgb=(0.48, 0.33, 0.18), rough=0.85),
         Material(rgb=(0.60, 0.43, 0.24), rough=0.85),
     ),
-    low_cover_step_m=1.1,
-    low_cover_size_m=(0.8, 1.0),
     low_cover_height_m=1.0,
     full_cover_items=(
         Material(rgb=(0.12, 0.35, 0.55), rough=0.5, metal=0.4),

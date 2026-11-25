@@ -10,9 +10,9 @@ import math
 import random
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, Strict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, Strict
 
 from app.scene.primitives import Box, Disc, Primitive, Prism
 from app.scene.themes import Material, Theme
@@ -25,7 +25,6 @@ class _Params(BaseModel):
 # Bounds: these params come from a model's tool call, so they are checked here.
 MAX_MAP_M = 500.0  # largest map edge and largest coordinate accepted
 MAX_POINTS = 64  # polygon corners
-MAX_LOW_COVER_BBOX_M2 = 2500.0  # ~2000 crates; a bigger footprint is almost certainly a mistake
 WALL_HEIGHT_M = (2.5, 6.0)
 FULL_COVER_HEIGHT_M = (2.5, 4.0)  # full cover blocks sight; ~3 m by contract
 
@@ -44,13 +43,6 @@ class WallParams(_Params):
 
 class LowCoverParams(_Params):
     points: Footprint = Field(description="Footprint polygon, metres. At most 64 corners.")
-
-    @model_validator(mode="after")
-    def _not_huge(self) -> Self:
-        xs, ys = [q[0] for q in self.points], [q[1] for q in self.points]
-        if (max(xs) - min(xs)) * (max(ys) - min(ys)) > MAX_LOW_COVER_BBOX_M2:
-            raise ValueError(f"low cover footprint is larger than {MAX_LOW_COVER_BBOX_M2:g} m2")
-        return self
 
 
 class FullCoverParams(_Params):
@@ -83,14 +75,6 @@ def to_blender(p: tuple[float, float]) -> tuple[float, float]:
 
 def _centroid(pts: list[tuple[float, float]]) -> tuple[float, float]:
     return (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
-
-
-def _inside(x: float, y: float, poly: list[tuple[float, float]]) -> bool:
-    c = False
-    for (x1, y1), (x2, y2) in zip(poly, poly[1:] + poly[:1], strict=True):
-        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1 + 1e-12) + x1:
-            c = not c
-    return c
 
 
 def wall(theme: Theme, p: WallParams, rng: random.Random) -> list[Primitive]:
@@ -146,43 +130,16 @@ def wall(theme: Theme, p: WallParams, rng: random.Random) -> list[Primitive]:
 
 
 def low_cover(theme: Theme, p: LowCoverParams, rng: random.Random) -> list[Primitive]:
-    """Fill the footprint with single crates, 1 m high at most: blocks movement, not sight."""
-    poly = list(p.points)  # layout coordinates
-    xs, ys = [q[0] for q in poly], [q[1] for q in poly]
-    step = theme.low_cover_step_m
-    lo, hi = theme.low_cover_size_m
-    out: list[Primitive] = []
-    x = min(xs) + step / 2
-    while x < max(xs):
-        y = min(ys) + step / 2
-        while y < max(ys):
-            s = rng.uniform(lo, hi)
-            h = s / 2
-            corners = ((x - h, y - h), (x + h, y - h), (x + h, y + h), (x - h, y + h))
-            if all(_inside(cx, cy, poly) for cx, cy in corners):  # whole crate in the footprint
-                bx, by = to_blender((x, y))
-                out.append(
-                    Box(
-                        name="crate",
-                        material=rng.choice(theme.low_cover_items),
-                        center=(bx, by, s / 2),
-                        size=(s, s, s),
-                        bevel=0.03,
-                    )
-                )
-            y += step
-        x += step
-    if not out:  # thin or small footprint: one low block of exactly the drawn shape
-        out.append(
-            Prism(
-                name="crate",
-                material=rng.choice(theme.low_cover_items),
-                points=[to_blender(q) for q in poly],
-                z0=0,
-                height=theme.low_cover_height_m,
-            )
+    """Low cover, 1 m high: one block of exactly the drawn footprint. Blocks movement, not sight."""
+    return [
+        Prism(
+            name="low_cover",
+            material=rng.choice(theme.low_cover_items),
+            points=[to_blender(q) for q in p.points],
+            z0=0,
+            height=theme.low_cover_height_m,
         )
-    return out
+    ]
 
 
 def full_cover(theme: Theme, p: FullCoverParams, rng: random.Random) -> list[Primitive]:
@@ -259,6 +216,14 @@ class Generator:
         """Validate `params` (a dict from a tool call, or a model) and build the shapes."""
         parsed = params if isinstance(params, self.params) else self.params.model_validate(params)
         return self.fn(theme, parsed, random.Random(seed))
+
+    def build_trusted(self, theme: Theme, params: dict, seed: int = 1) -> list[Primitive]:
+        """Build from params that are already valid, skipping the tool-call limits.
+
+        For data that `Layout` has validated: it has its own contract, which has no 500 m or
+        64-corner limit, so every valid layout must build.
+        """
+        return self.fn(theme, self.params.model_construct(**params), random.Random(seed))
 
 
 GENERATORS: dict[str, Generator] = {

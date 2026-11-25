@@ -16,13 +16,13 @@ BLENDER_SCRIPT = Path(__file__).with_name("blender_build.py")
 
 
 def scene_spec(layout: Layout, theme: str = "industrial", seed: int = 1) -> SceneSpec:
-    """Run the generators over every part of the layout."""
+    """Run the generators over every part of the layout (already validated by `Layout`)."""
     th = THEMES[theme]
     width, depth = layout.size_m
     shapes: list[Primitive] = []
 
     def run(name: str, params: dict) -> None:
-        shapes.extend(GENERATORS[name].run(th, params, seed=seed + len(shapes)))
+        shapes.extend(GENERATORS[name].build_trusted(th, params, seed=seed + len(shapes)))
 
     run("floor", {"width": width, "depth": depth})
     for w in layout.walls:

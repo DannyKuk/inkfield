@@ -69,11 +69,18 @@ class Sight:
         return bool(self._visible_from(a, np.array([b]))[0])
 
     def visible_from(self, origin: Point, targets: np.ndarray) -> np.ndarray:
-        """(n,) bool: which of the (n, 2) target points the origin can see (targets as given)."""
+        """(n,) bool: which of the (n, 2) target points the origin can see. Origin and targets are
+        snapped exactly like `visible` does (only points in blocked cells move)."""
+        targets = np.asarray(targets, dtype=np.float64).reshape(-1, 2)
         origin = self._stand(origin)
         if origin is None:
-            return np.zeros(len(np.asarray(targets).reshape(-1, 2)), bool)
-        return self._visible_from(origin, targets)
+            return np.zeros(len(targets), bool)
+        if self.grid is None:
+            return self._visible_from(origin, targets)
+        targets, placed = self.grid.standing_points(targets)
+        seen = np.zeros(len(targets), bool)
+        seen[placed] = self._visible_from(origin, targets[placed])
+        return seen
 
     def _visible_from(self, origin: Point, targets: np.ndarray) -> np.ndarray:
         targets = np.asarray(targets, dtype=np.float64).reshape(-1, 2)
@@ -91,11 +98,15 @@ class Sight:
         return ~blocked
 
     def visible_cells(self, origin: Point, grid: Grid | None = None) -> np.ndarray:
-        """(rows, cols) bool: grid cells whose centre the origin can see."""
+        """(rows, cols) bool: grid cells whose centre the origin can see. The origin is snapped; the
+        cell centres are used as they are (a centre inside a wall or full cover is never seen)."""
         grid = grid or self.grid
         if grid is None:
             raise ValueError("visible_cells needs a grid")
-        return self.visible_from(origin, grid.centres.reshape(-1, 2)).reshape(grid.shape)
+        origin = self._stand(origin)
+        if origin is None:
+            return np.zeros(grid.shape, bool)
+        return self._visible_from(origin, grid.centres.reshape(-1, 2)).reshape(grid.shape)
 
 
 def _sight_hits(a: Point, tx, ty, c: Point, d: Point, radius: float) -> np.ndarray:

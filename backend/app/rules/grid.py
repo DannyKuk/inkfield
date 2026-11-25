@@ -117,6 +117,24 @@ class Grid:
         cell = self.nearest_walkable(point, max_dist_m)
         return None if cell is None else self.centre_of(cell)
 
+    def standing_points(
+        self, points: np.ndarray, max_dist_m: float = 1.5
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """`standing_point` for an (n, 2) array: (points, placed). Points in free cells come back
+        unchanged; `placed` is False where no free cell is near enough (that row stays as given)."""
+        points = np.array(points, dtype=np.float64).reshape(-1, 2)
+        rows, cols = self.shape
+        row = np.clip(np.floor(points[:, 1] / self.cell_m).astype(int), 0, rows - 1)
+        col = np.clip(np.floor(points[:, 0] / self.cell_m).astype(int), 0, cols - 1)
+        placed = np.ones(len(points), bool)
+        for i in np.nonzero(self.blocked[row, col])[0]:
+            stand = self.standing_point((points[i, 0], points[i, 1]), max_dist_m)
+            if stand is None:
+                placed[i] = False
+            else:
+                points[i] = stand
+        return points, placed
+
     @cached_property
     def walk_graph(self) -> csr_matrix:
         """Move graph over the flattened cells (index = row * cols + col), weights in metres."""

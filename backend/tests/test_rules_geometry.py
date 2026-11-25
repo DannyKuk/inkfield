@@ -426,13 +426,32 @@ def test_sight_is_symmetric_and_vectorised():
         covers=[(rect(2, 2, 3, 4), "full"), (rect(6, 6, 7, 7), "low")],
     )
     sight = Sight.from_layout(layout)
-    points = rng.uniform(0, 10, size=(60, 2))
+    grid = sight.grid
+    points = rng.uniform(0, 10, size=(2000, 2))
+    in_blocked = [bool(grid.blocked[grid.cell_of((p[0], p[1]))]) for p in points]
+    on_purpose = points[in_blocked]
+    assert len(on_purpose) > 100  # plenty of targets drawn on walls and covers
+    points = points[:150]
+    points = np.vstack([points, on_purpose[:150]])
     origin = (1.0, 5.0)
     many = sight.visible_from(origin, points)
     for p, seen in zip(points, many, strict=True):
         assert sight.visible(origin, tuple(p)) == seen
         assert sight.visible(tuple(p), origin) == seen
     assert many.any() and not many.all()
+
+
+def test_visible_from_snaps_targets_on_a_wall_face():
+    layout = make(walls=[((0, 5), (10, 5))])
+    sight = Sight.from_layout(layout)
+    assert sight.visible((5, 1), (5, 4.85))
+    assert sight.visible_from((5, 1), np.array([[5.0, 4.85], [5.0, 5.15]])).tolist() == [
+        True,
+        False,
+    ]
+    assert not Sight.exact(layout).visible_from((5, 1), np.array([[5.0, 4.85]])).any()
+    sealed = Sight.from_layout(make(covers=[(rect(0, 0, 10, 10), "full")]))
+    assert not sealed.visible_from((1, 1), np.array([[5.0, 5.0]])).any()
 
 
 def test_visible_cells_matches_the_wall():

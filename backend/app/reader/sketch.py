@@ -6,9 +6,9 @@ X are known (`Reading.to_layout`).
 Pipeline (each step is its own function so the later tickets slot in where marked):
 
     ink mask  ->  join dashed lines  ->  close pen gaps  ->  connected parts
-              ->  [#51 close nearly-closed shapes] [#52 drop ink outside the outline]
-              ->  [#53 cut out marker blobs]  ->  classify each part  ->  skeleton -> segments
-              ->  pixels to metres
+              ->  [#52 drop ink outside the outline]
+              ->  [#53 cut out marker blobs]  ->  classify each part
+              ->  close nearly-closed boxes  ->  skeleton -> segments  ->  pixels to metres
 
 Spike: docs/spikes/2026-11-sketch3d/codetrace.py. Decision: docs/decisions/sketch-reading.md.
 """
@@ -48,6 +48,7 @@ class PixelReading:
     covers: list[Shape] = field(default_factory=list)
     markers: list[Marker] = field(default_factory=list)  # unlabelled: letter or symbol blobs
     bridges: list[Segment] = field(default_factory=list)  # breaks in dashed lines that were joined
+    closures: list[Segment] = field(default_factory=list)  # gaps closed to make a cover
     dropped_parts: int = 0
     seconds: float = 0.0
 
@@ -97,12 +98,13 @@ def read_pixels(image: np.ndarray) -> PixelReading:
             continue
         # seam #53: cut marker blobs out of the part here, before classifying it
         found = classify(part, width, eps)
-        if found is None:  # lines: maybe a box whose ends nearly meet (#51)
+        if not isinstance(found, Shape):  # lines or a small blob: maybe a box that nearly closes
             if ends is None:
                 ends = stroke_ends(closed, max(MIN_DIRECTION_PX, round(DIRECTION_REACH * width)))
             own = [e for e in ends if part.mask[e.y, e.x]]
             if (box := close_open_shape(part, own, width, eps)) is not None:
-                part, found = box
+                part, found, bridge = box
+                result.closures.append(bridge)
         lines = part.mask
         if isinstance(found, Marker):
             result.markers.append(found)

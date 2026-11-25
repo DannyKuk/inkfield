@@ -51,6 +51,11 @@ The app shell from #36, filled in.
   (3) Question dialog opens on top when the graph asks.
 ```
 
+**How the shell is built (#36)**
+- `AppShell` (`frontend/src/components/app-shell.tsx`) holds header, `StageTimeline` placeholder, the 2D and 3D panels and the fix-rounds strip. Later tickets fill the panels; the page route stays `/` until #76 adds the run route.
+- Each panel exists once. From `md` up they sit side by side; below `md` Tabs choose which one is shown (the other is hidden with CSS, so a 3D canvas is never mounted twice).
+- **Dark mode:** a `dark` class on `<html>`, the shadcn convention. A tiny script in `<head>` (`src/lib/theme.ts`) sets it before first paint from the saved choice, else the system setting; the header button toggles it and saves the choice in `localStorage`. No theme library: it is about 20 lines and avoids React 19 script warnings.
+
 ## 1. Upload and sample picker (#76)
 
 Purpose: start a run from a photo of a sketch or one of the two samples.

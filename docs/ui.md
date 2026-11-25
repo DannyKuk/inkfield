@@ -77,7 +77,7 @@ Purpose: start a run from a photo of a sketch or one of the two samples.
 |  | [ Use this sample ]       |   | [ Use this sample ]       |     |
 |  +---------------------------+   +---------------------------+     |
 |                                                                    |
-|  Or draw in the browser: [ Draw a map ] (opens the editor).        |
+|  Or draw in the browser: [ Draw a map ]  (later, #17: the editor)  |
 +--------------------------------------------------------------------+
 ```
 
@@ -158,7 +158,7 @@ Purpose: see the map as it was read and what the rules (and bots) found.
 
 ```
 +---------------------------------+----------------------------------+
-| [ Edit map ]  Later: [Sketch]   | Rules               4 need work  |
+| Later: [Sketch] [Kill zones]    | Rules               4 need work  |
 | +-----------------------------+ | +------------------------------+ |
 | | ##########   ##########     | | | (!) 2 Spawns can't see       | |
 | | # A . . . (2) . . . B #     | | |     each other      [must]   | |
@@ -272,7 +272,7 @@ Purpose: after each fix round, pick one of 2-3 bot-checked options, skip, or sto
 
 Purpose: draw or fix walls, cover and the A, B, X markers over the photo, with the rules checked live. Edits go back into the pipeline as a new layout.
 
-**Way in:** [ Edit map ] on the 2D map panel (screen 4) of a run, or [ Draw a map ] on the start page (screen 1), which creates a run with an empty layout and opens the editor.
+**Way in (later, #17):** an [ Edit map ] button is added to the 2D map panel (screen 4; #79 does not build it), and [ Draw a map ] to the start page (screen 1), which creates a run with an empty layout and opens the editor.
 
 ```
 +--------------------------------------------------------------------+

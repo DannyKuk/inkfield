@@ -11,3 +11,9 @@
 - The loader fills placeholders (`{map}`, `{metrics}`, …) and fails loudly on a missing one.
 - A test fails when a long string literal that looks like a prompt appears in code.
 - Every PR that changes a prompt re-runs the evals that cover it (PR template, "Risk").
+
+**Loader details (#39)**
+- Code: `backend/app/prompts.py`; files: `prompts/<name>.md`, front matter `name` (equals the file name), `version`, `model` (the model it was tuned for).
+- A placeholder is a lowercase identifier in single braces, `{map}`. Other braces (JSON examples) are left alone. A missing value raises, and so does a value with no placeholder (catches typos).
+- `Prompt.content_hash` (name, version, model and text) is the key for recorded answers.
+- The enforcing test (`tests/test_prompts.py`) parses `backend/app/**/*.py` and flags string literals (docstrings excluded) of more than 25 words, or 4+ lines with more than 10 words. Exceptions go in its `ALLOWLIST` (file paths), with a reason.

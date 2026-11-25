@@ -21,6 +21,9 @@ type = "must"
 min_width_m = 2.0
 # ... or shut: a gap narrower than this counts as closed (nobody fits; the walk grid is shut there too).
 closed_below_m = 0.5
+# A narrow gap counts only if it is a way you must go through: shutting it would cut ground off or make the
+# walk around it this many metres longer. Covers in open ground, or beside a wall with room to walk round, don't.
+detour_m = 20.0
 
 [sealed_areas]  # rule 10: no sealed areas
 type = "must"

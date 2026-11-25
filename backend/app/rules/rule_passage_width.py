@@ -1,22 +1,30 @@
-"""Rule 9: passages wide enough (every gap between obstacles is at least the minimum, or closed)."""
+"""Rule 9: passages wide enough (a way you must pass through is wide enough or closed)."""
 
 from dataclasses import dataclass
+from math import floor, hypot
 
 import numpy as np
 
 from app.rules.base import RuleContext, RuleResult, rule
-from app.rules.grid import WALL_THICKNESS_M, point_in_polygon
+from app.rules.grid import WALL_THICKNESS_M, Grid, _mark_capsule, point_in_polygon
+from app.rules.paths import distance_field
 
 NAME = "Passages wide enough"
 UNIT = "narrow gaps"
 Point = tuple[float, float]
+Edge = tuple[float, float, float, float]
+
+PROBE_M = 1.5  # how far from the gap the walk test starts on each side
+BUCKET_M = 4.0  # size of the lookup squares
+TOUCH_M = 0.05  # float slack when asking "is this point on that obstacle"
+SAME_PASSAGE_M = 12.0  # gaps further apart than this are not one corridor
 
 
 @dataclass(frozen=True)
 class Obstacle:
-    """Edges (n, 4) of a wall's centre line or a cover's outline, thickened by `radius`."""
+    """Edges of a wall's centre line or of a cover's outline, thickened by `radius`."""
 
-    edges: np.ndarray
+    edges: list[Edge]
     radius: float
     polygon: list[Point] | None
     box: tuple[float, float, float, float]  # x0, y0, x1, y1 of the edges
@@ -25,12 +33,12 @@ class Obstacle:
 @dataclass(frozen=True)
 class Gap:
     width: float
-    a: Point
-    b: Point
+    a: Point  # on one obstacle's face
+    b: Point  # on the other's
 
     @property
     def middle(self) -> Point:
-        return round((self.a[0] + self.b[0]) / 2, 1), round((self.a[1] + self.b[1]) / 2, 1)
+        return (self.a[0] + self.b[0]) / 2, (self.a[1] + self.b[1]) / 2
 
 
 @rule(9)
@@ -38,149 +46,241 @@ def passage_width(ctx: RuleContext) -> RuleResult:
     cfg = ctx.section("passage_width")
     min_m, shut_m = cfg["min_width_m"], cfg["closed_below_m"]
     # Widths are rounded to 0.1 m first so the shown numbers always match the verdict.
+    narrow = [g for g in find_gaps(ctx, min_m) if shut_m <= round(g.width, 1) < min_m]
     narrow = sorted(
-        (g for g in find_gaps(ctx, min_m) if shut_m <= round(g.width, 1) < min_m),
+        (g for g in narrow if is_way_through(ctx, g, narrow, cfg["detour_m"])),
         key=lambda g: g.width,
     )
-    where = [g.middle for g in narrow]
-    if not narrow:
+    passages = _one_per_passage(narrow, build_index(obstacles(ctx)))
+    where = [(round(g.middle[0], 1), round(g.middle[1], 1)) for g in passages]
+    if not passages:
         text = f"Every passage is at least {min_m:.1f} m wide, or closed."
         return RuleResult(9, NAME, cfg["type"], True, 0.0, 0.0, UNIT, text, where)
-    first = narrow[0]
-    if len(narrow) == 1:
+    first = passages[0]
+    if len(passages) == 1:
         text = f"A passage near ({where[0][0]}, {where[0][1]}) is only {first.width:.1f} m wide; "
     else:
         text = (
-            f"{len(narrow)} passages are narrower than {min_m:.1f} m; the narrowest, "
+            f"{len(passages)} passages are narrower than {min_m:.1f} m; the narrowest, "
             f"near ({where[0][0]}, {where[0][1]}), is only {first.width:.1f} m wide; "
         )
     text += f"widen it to at least {min_m:.1f} m or close it with a wall."
-    return RuleResult(9, NAME, cfg["type"], False, float(len(narrow)), 0.0, UNIT, text, where)
+    return RuleResult(9, NAME, cfg["type"], False, float(len(passages)), 0.0, UNIT, text, where)
+
+
+# --- finding narrow places -------------------------------------------------------------------
 
 
 def find_gaps(ctx: RuleContext, within_m: float) -> list[Gap]:
-    """Open gaps under `within_m` between pairs of obstacles, measured on the exact geometry."""
+    """The narrowest open gap under `within_m` for every pair of obstacles that are close."""
     items = obstacles(ctx)
+    index = build_index(items)
     gaps = []
     for i, first in enumerate(items):
-        for j in range(i + 1, len(items)):
+        pad = within_m + first.radius
+        box = (first.box[0] - pad, first.box[1] - pad, first.box[2] + pad, first.box[3] + pad)
+        for j in sorted(index.near_box(box)):
+            if j <= i:
+                continue
             second = items[j]
-            reach = within_m + first.radius + second.radius
-            if _box_gap(first.box, second.box) >= reach:
+            if _box_gap(first.box, second.box) >= within_m + first.radius + second.radius:
                 continue
-            gap = _gap_between(first, second)
-            if gap is None or gap.width >= within_m:
-                continue
-            others = [o for k, o in enumerate(items) if k not in (i, j)]
-            if not _filled(gap, others) and not any(_same(gap, seen) for seen in gaps):
+            gap = _narrowest_open(first, second, within_m, index, (i, j))
+            if gap is not None:
                 gaps.append(gap)
     return gaps
-
-
-def _same(a: Gap, b: Gap) -> bool:
-    """One door can sit between several wall pieces: count it once."""
-    return abs(a.width - b.width) < 0.1 and np.hypot(a.a[0] - b.a[0], a.a[1] - b.a[1]) < 0.3
 
 
 def obstacles(ctx: RuleContext) -> list[Obstacle]:
     items = []
     for wall in ctx.layout.walls:
-        edges = np.array([[*wall.a, *wall.b]], dtype=np.float64)
+        edges = [(*wall.a, *wall.b)]
         items.append(_obstacle(edges, WALL_THICKNESS_M / 2, None))
     for cover in ctx.layout.covers:
-        pts = cover.points
-        edges = np.array([[*pts[k - 1], *p] for k, p in enumerate(pts)], dtype=np.float64)
-        items.append(_obstacle(edges, 0.0, list(pts)))
+        pts = list(cover.points)
+        edges = [(*pts[k - 1], *p) for k, p in enumerate(pts)]
+        items.append(_obstacle(edges, 0.0, pts))
     return items
 
 
-def _obstacle(edges: np.ndarray, radius: float, polygon: list[Point] | None) -> Obstacle:
-    xs, ys = edges[:, [0, 2]], edges[:, [1, 3]]
-    box = (float(xs.min()), float(ys.min()), float(xs.max()), float(ys.max()))
-    return Obstacle(edges, radius, polygon, box)
+def _obstacle(edges: list[Edge], radius: float, polygon: list[Point] | None) -> Obstacle:
+    xs = [e[k] for e in edges for k in (0, 2)]
+    ys = [e[k] for e in edges for k in (1, 3)]
+    return Obstacle(edges, radius, polygon, (min(xs), min(ys), max(xs), max(ys)))
+
+
+class Index:
+    """Obstacles filed in 4 m squares, so a lookup only sees what is nearby."""
+
+    def __init__(self, items: list[Obstacle]):
+        self.items = items
+        self.squares: dict[tuple[int, int], list[int]] = {}
+        for n, item in enumerate(items):
+            x0, y0, x1, y1 = item.box
+            pad = item.radius
+            for key in self._keys(x0 - pad, y0 - pad, x1 + pad, y1 + pad):
+                self.squares.setdefault(key, []).append(n)
+
+    @staticmethod
+    def _keys(x0: float, y0: float, x1: float, y1: float):
+        for ix in range(floor(x0 / BUCKET_M), floor(x1 / BUCKET_M) + 1):
+            for iy in range(floor(y0 / BUCKET_M), floor(y1 / BUCKET_M) + 1):
+                yield ix, iy
+
+    def near_box(self, box: tuple[float, float, float, float]) -> set[int]:
+        found: set[int] = set()
+        for key in self._keys(*box):
+            found.update(self.squares.get(key, ()))
+        return found
+
+    def covers_point(self, point: Point, skip: tuple[int, ...] = ()) -> bool:
+        """Is the point on (or within float slack of) an obstacle?"""
+        x, y = point
+        for n in self.near_box((x - TOUCH_M, y - TOUCH_M, x + TOUCH_M, y + TOUCH_M)):
+            if n not in skip and _on_obstacle(self.items[n], x, y):
+                return True
+        return False
+
+
+def build_index(items: list[Obstacle]) -> Index:
+    return Index(items)
+
+
+def _on_obstacle(item: Obstacle, x: float, y: float) -> bool:
+    if item.polygon is not None and bool(
+        point_in_polygon(np.float64(x), np.float64(y), item.polygon)
+    ):
+        return True
+    return any(_to_edge(x, y, e)[0] <= item.radius + TOUCH_M for e in item.edges)
 
 
 def _box_gap(a: tuple, b: tuple) -> float:
-    dx = max(a[0] - b[2], b[0] - a[2], 0.0)
-    dy = max(a[1] - b[3], b[1] - a[3], 0.0)
-    return float(np.hypot(dx, dy))
+    return hypot(max(a[0] - b[2], b[0] - a[2], 0.0), max(a[1] - b[3], b[1] - a[3], 0.0))
 
 
-def _gap_between(first: Obstacle, second: Obstacle) -> Gap | None:
-    """The narrowest open gap between two obstacles; None when they touch or overlap."""
+def _narrowest_open(
+    first: Obstacle, second: Obstacle, within_m: float, index: Index, ids: tuple[int, int]
+) -> Gap | None:
+    """The narrowest gap between two obstacles that is not plugged; None if they touch."""
     if _overlap(first, second):
         return None
-    dist, p, q = _closest(first.edges, second.edges)
-    width = dist - first.radius - second.radius
-    if width <= 0:
-        return None
-    unit = (q - p) / dist
-    a, b = p + unit * first.radius, q - unit * second.radius
-    return Gap(width, (float(a[0]), float(a[1])), (float(b[0]), float(b[1])))
+    options = _endpoint_distances(first, second)
+    reach = first.radius + second.radius
+    if options[0][0] - reach <= 0:
+        return None  # they touch: closed
+    for dist, p, q in options:
+        width = dist - reach
+        if width >= within_m:
+            return None
+        unit = ((q[0] - p[0]) / dist, (q[1] - p[1]) / dist)
+        a = (p[0] + unit[0] * first.radius, p[1] + unit[1] * first.radius)
+        b = (q[0] - unit[0] * second.radius, q[1] - unit[1] * second.radius)
+        gap = Gap(width, a, b)
+        if not index.covers_point(gap.middle, skip=ids):  # plugged by a third wall or cover
+            return gap
+    return None
+
+
+def _endpoint_distances(first: Obstacle, second: Obstacle) -> list[tuple[float, Point, Point]]:
+    """Every (distance, point on first, point on second) from an edge end to the other's edges,
+    narrowest first. The narrowest place between two straight pieces is always at an end."""
+    found = []
+    for one, other, flip in ((first, second, False), (second, first, True)):
+        for e in one.edges:
+            for x, y in ((e[0], e[1]), (e[2], e[3])):
+                for edge in other.edges:
+                    d, fx, fy = _to_edge(x, y, edge)
+                    found.append((d, (fx, fy), (x, y)) if flip else (d, (x, y), (fx, fy)))
+    return sorted(found, key=lambda item: item[0])
+
+
+def _to_edge(px: float, py: float, e: Edge) -> tuple[float, float, float]:
+    """Distance from a point to an edge and the nearest point on it."""
+    dx, dy = e[2] - e[0], e[3] - e[1]
+    length2 = dx * dx + dy * dy
+    t = 0.0 if length2 == 0 else min(max(((px - e[0]) * dx + (py - e[1]) * dy) / length2, 0.0), 1.0)
+    fx, fy = e[0] + t * dx, e[1] + t * dy
+    return hypot(px - fx, py - fy), fx, fy
 
 
 def _overlap(first: Obstacle, second: Obstacle) -> bool:
-    if _crossing(first.edges, second.edges):
+    if any(_crossing(a, b) for a in first.edges for b in second.edges):
         return True
     for one, other in ((first, second), (second, first)):
         if other.polygon is not None:
-            for x, y in one.edges[:, :2]:
-                if bool(point_in_polygon(np.float64(x), np.float64(y), other.polygon)):
-                    return True
+            x, y = one.edges[0][:2]
+            if bool(point_in_polygon(np.float64(x), np.float64(y), other.polygon)):
+                return True
     return False
 
 
-def _crossing(a: np.ndarray, b: np.ndarray) -> bool:
-    """Do any edge of `a` and any edge of `b` cross each other?"""
-    a0, a1, b0, b1 = a[:, None, :2], a[:, None, 2:], b[None, :, :2], b[None, :, 2:]
+def _crossing(a: Edge, b: Edge) -> bool:
+    def side(e: Edge, x: float, y: float) -> float:
+        return (e[2] - e[0]) * (y - e[1]) - (e[3] - e[1]) * (x - e[0])
 
-    def side(p, q, r):
-        return (q[..., 0] - p[..., 0]) * (r[..., 1] - p[..., 1]) - (q[..., 1] - p[..., 1]) * (
-            r[..., 0] - p[..., 0]
-        )
-
-    d1, d2 = side(b0, b1, a0), side(b0, b1, a1)
-    d3, d4 = side(a0, a1, b0), side(a0, a1, b1)
-    return bool(np.any((d1 * d2 < 0) & (d3 * d4 < 0)))
+    return (
+        side(b, a[0], a[1]) * side(b, a[2], a[3]) < 0
+        and side(a, b[0], b[1]) * side(a, b[2], b[3]) < 0
+    )
 
 
-def _to_edges(points: np.ndarray, edges: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Distance and nearest point from each of k points to each of m edges: (k, m), (k, m, 2)."""
-    start, step = edges[:, :2], edges[:, 2:] - edges[:, :2]
-    length2 = (step**2).sum(axis=1)
-    rel = points[:, None, :] - start[None]
-    t = np.clip((rel * step[None]).sum(axis=2) / np.where(length2 == 0, 1.0, length2), 0.0, 1.0)
-    foot = start[None] + t[..., None] * step[None]
-    return np.hypot(*(points[:, None, :] - foot).transpose(2, 0, 1)), foot
+# --- is it a way you must go through ---------------------------------------------------------
 
 
-def _closest(a: np.ndarray, b: np.ndarray) -> tuple[float, np.ndarray, np.ndarray]:
-    """Shortest distance between two edge sets that don't cross, and the nearest point on each."""
-    ends_a, ends_b = np.concatenate([a[:, :2], a[:, 2:]]), np.concatenate([b[:, :2], b[:, 2:]])
-    d_ab, foot_b = _to_edges(ends_a, b)
-    d_ba, foot_a = _to_edges(ends_b, a)
-    i = np.unravel_index(int(np.argmin(d_ab)), d_ab.shape)
-    j = np.unravel_index(int(np.argmin(d_ba)), d_ba.shape)
-    if d_ab[i] <= d_ba[j]:
-        return float(d_ab[i]), ends_a[i[0]], foot_b[i]
-    return float(d_ba[j]), foot_a[j], ends_b[j[0]]
+def is_way_through(ctx: RuleContext, gap: Gap, narrow: list[Gap], detour_m: float) -> bool:
+    """Would shutting every narrow gap cut ground off, or force a walk of more than `detour_m`
+    extra around the gap? All are shut together so two narrow doors don't vouch for each other."""
+    grid = ctx.map_grid
+    cell = grid.cell_m
+    (ax, ay), (bx, by) = gap.a, gap.b
+    length = hypot(bx - ax, by - ay)
+    mx, my = gap.middle
+    nx, ny = -(by - ay) / length, (bx - ax) / length  # the way people walk through the gap
+    reach = (2 * PROBE_M + detour_m) / 2 + 1.0
+    rows, cols = grid.shape
+    r0, r1 = max(floor((my - reach) / cell), 0), min(floor((my + reach) / cell) + 1, rows)
+    c0, c1 = max(floor((mx - reach) / cell), 0), min(floor((mx + reach) / cell) + 1, cols)
+    if r0 >= r1 or c0 >= c1:
+        return False
+    blocked = grid.blocked[r0:r1, c0:c1].copy()
+    ox, oy = c0 * cell, r0 * cell  # local coordinates start at the window's corner
+    probes = [(mx + s * PROBE_M * nx - ox, my + s * PROBE_M * ny - oy) for s in (1, -1)]
+    local = Grid((blocked.shape[1] * cell, blocked.shape[0] * cell), cell, blocked)
+    if any(blocked[local.cell_of(p)] or not _inside(p, blocked.shape, cell) for p in probes):
+        return False  # a nook or a thick cover: nothing is passed through
+    shut = blocked.copy()
+    for other in narrow:
+        (x0, y0), (x1, y1) = other.a, other.b
+        _mark_capsule(shut, cell, (x0 - ox, y0 - oy), (x1 - ox, y1 - oy), 0.05)
+    sealed = Grid(local.size_m, cell, shut)
+    straight = 2 * PROBE_M
+    field = distance_field(sealed, probes[0], limit_m=straight + detour_m + 1.0)
+    walk = float(field[sealed.cell_of(probes[1])])
+    return not np.isfinite(walk) or walk - straight > detour_m
 
 
-def _filled(gap: Gap, others: list[Obstacle]) -> bool:
-    """Is the line across the gap cut by a third obstacle (a jog in a wall, a cover in the way)?"""
-    line = np.array([[*gap.a, *gap.b]])
-    mid = ((gap.a[0] + gap.b[0]) / 2, (gap.a[1] + gap.b[1]) / 2)
-    lo = (min(gap.a[0], gap.b[0]), min(gap.a[1], gap.b[1]))
-    hi = (max(gap.a[0], gap.b[0]), max(gap.a[1], gap.b[1]))
-    for other in others:
-        if _box_gap((*lo, *hi), other.box) > other.radius:
-            continue
-        if other.polygon is not None and bool(
-            point_in_polygon(np.float64(mid[0]), np.float64(mid[1]), other.polygon)
-        ):
-            return True
-        if _crossing(line, other.edges):
-            return True
-        if _closest(line, other.edges)[0] <= other.radius:
-            return True
-    return False
+def _inside(p: Point, shape: tuple[int, int], cell: float) -> bool:
+    return 0 <= p[0] < shape[1] * cell and 0 <= p[1] < shape[0] * cell
+
+
+def _one_per_passage(gaps: list[Gap], index: Index) -> list[Gap]:
+    """Gaps along one open stretch (a door seen from both jambs, the two ends of a corridor) are
+    one passage: keep the narrowest. Input is sorted narrowest first."""
+    kept: list[Gap] = []
+    for gap in gaps:
+        if not any(_joined(gap, other, index) for other in kept):
+            kept.append(gap)
+    return kept
+
+
+def _joined(a: Gap, b: Gap, index: Index) -> bool:
+    """Is open ground all the way from one gap's middle to the other's?"""
+    (x0, y0), (x1, y1) = a.middle, b.middle
+    length = hypot(x1 - x0, y1 - y0)
+    if length > SAME_PASSAGE_M:
+        return False
+    steps = max(1, int(length / 0.25))
+    return not any(
+        index.covers_point((x0 + (x1 - x0) * k / steps, y0 + (y1 - y0) * k / steps))
+        for k in range(steps + 1)
+    )

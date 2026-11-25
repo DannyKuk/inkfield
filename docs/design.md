@@ -92,7 +92,7 @@ Every module reads and writes the same layout. Units are **metres**, origin top-
 }
 ```
 
-`height` is `low` (~1 m, blocks movement, not sight) or `full` (~3 m, blocks both). Walls are 0.4 m thick, 3.5 m high.
+`height` is `low` (~1 m, blocks movement, not sight) or `full` (~3 m, blocks both). Walls are 0.4 m thick, 3.5 m high. All points lie inside `size_m` (edges allowed); there is exactly one `spawn_a`, `spawn_b` and `objective`. Code: `backend/app/layout.py`; JSON Schema for the frontend: [`layout.schema.json`](layout.schema.json); details and the sample fixtures: [decision](decisions/layout.md).
 
 ## 6. Map rules
 

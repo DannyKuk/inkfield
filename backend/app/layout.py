@@ -1,0 +1,92 @@
+"""The layout every module reads and writes (docs/design.md section 5).
+
+Units are metres, origin top-left, x right, y down. `Layout.model_validate_json` is the one
+entry point for reading a layout; `layout_schema()` is what the frontend gets as
+`docs/layout.schema.json`.
+"""
+
+import json
+from typing import Annotated, Literal, Self
+
+from pydantic import BaseModel, ConfigDict, Field, Strict, field_validator, model_validator
+
+# Strict: a JSON number only (12 and 12.0 are fine; "12" and true are not), finite.
+Metres = Annotated[float, Strict(), Field(allow_inf_nan=False)]
+PositiveMetres = Annotated[float, Strict(), Field(gt=0, allow_inf_nan=False)]
+Point = tuple[Metres, Metres]  # (x, y) in metres
+Size = tuple[PositiveMetres, PositiveMetres]  # (width, depth) in metres
+Height = Literal["low", "full"]  # low ~1 m: blocks movement, not sight; full ~3 m: blocks both
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Wall(_Strict):
+    """A straight wall segment from a to b (0.4 m thick, 3.5 m high when built)."""
+
+    a: Point
+    b: Point
+
+
+class Cover(_Strict):
+    """A closed cover shape (polygon), low or full height."""
+
+    points: list[Point] = Field(min_length=3)
+    height: Height
+
+
+class Markers(_Strict):
+    """Exactly one of each: the keys are required and each holds a single point."""
+
+    spawn_a: Point
+    spawn_b: Point
+    objective: Point
+
+
+class Layout(_Strict):
+    version: Literal[1]
+    size_m: Size
+    walls: list[Wall]
+    covers: list[Cover]
+    markers: Markers
+    theme: str | None = None
+
+    @field_validator("version", mode="before")
+    @classmethod
+    def _version_is_the_integer_one(cls, value: object) -> object:
+        # Literal[1] would also accept true and 1.0; the schema says the integer 1.
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError("version must be the integer 1")
+        return value
+
+    @model_validator(mode="after")
+    def _points_inside_size(self) -> Self:
+        width, depth = self.size_m
+        named = [
+            (f"walls[{i}].{end}", getattr(w, end)) for i, w in enumerate(self.walls) for end in "ab"
+        ]
+        named += [
+            (f"covers[{i}].points[{j}]", p)
+            for i, c in enumerate(self.covers)
+            for j, p in enumerate(c.points)
+        ]
+        named += [(f"markers.{k}", getattr(self.markers, k)) for k in Markers.model_fields]
+        bad = [
+            f"{where} {p} is outside the map ({width} x {depth} m)"
+            for where, p in named
+            if not (0 <= p[0] <= width and 0 <= p[1] <= depth)
+        ]
+        if bad:
+            raise ValueError("; ".join(bad))
+        return self
+
+
+def layout_schema() -> dict:
+    """JSON Schema of the layout, for the frontend. The 'points inside size_m' rule is code-only."""
+    return Layout.model_json_schema()
+
+
+def layout_schema_text() -> str:
+    """The exact text of docs/layout.schema.json."""
+    return json.dumps(layout_schema(), indent=2) + "\n"

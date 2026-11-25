@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Runs the CI checks locally before every push, because CI is paused (docs/decisions/ci.md).
+# Secret scan always; backend or frontend checks only when the pushed commits touch them.
+# Checks the pushed commit: in the worktree that has it checked out, else in a temporary worktree.
+# Skip once: git push --no-verify
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+check="$root/scripts/check.sh"
+[[ -x $check ]] || exit 0 # e.g. a pr-assets worktree has no scripts
+
+zero=0000000000000000000000000000000000000000
+tmp=""
+trap '[[ -n $tmp ]] && git -C "$root" worktree remove --force "$tmp" >/dev/null 2>&1; true' EXIT
+
+# The worktree whose HEAD is this commit, if any.
+worktree_at() {
+  git -C "$root" worktree list --porcelain | awk -v sha="$1" '/^worktree /{w=substr($0,10)} /^HEAD /{if ($2==sha) {print w; exit}}'
+}
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [[ $local_sha == "$zero" ]] && continue               # deleting a remote branch
+  [[ $remote_ref == refs/heads/pr-assets ]] && continue # screenshots only (scripts/pr-image.sh)
+
+  base=""
+  if [[ $remote_sha != "$zero" ]] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+    base=$remote_sha
+  else
+    base=$(git merge-base "$local_sha" origin/main 2>/dev/null || true)
+  fi
+  if [[ -n $base ]]; then changed=$(git diff --name-only "$base" "$local_sha")
+  else changed=$'backend/\nfrontend/' # unknown base: check everything
+  fi
+  parts=(secrets)
+  grep -q '^backend/' <<<"$changed" && parts+=(backend)
+  grep -q '^frontend/' <<<"$changed" && parts+=(frontend)
+
+  dir=$(worktree_at "$local_sha")
+  if [[ -z $dir ]]; then
+    tmp=$(mktemp -d)
+    git -C "$root" worktree add -q --detach "$tmp" "$local_sha"
+    dir=$tmp
+  elif [[ -n $(git -C "$dir" status --porcelain --untracked-files=no) ]]; then
+    echo "pre-push: $dir has uncommitted changes; the checks see them too" >&2
+  fi
+
+  echo "pre-push: ${local_ref#refs/heads/}: scripts/check.sh ${parts[*]}" >&2
+  (cd "$dir" && "$check" "${parts[@]}")
+
+  if [[ -n $tmp ]]; then git -C "$root" worktree remove --force "$tmp"; tmp=""; fi
+done

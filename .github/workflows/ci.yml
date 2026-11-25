@@ -1,6 +1,8 @@
 # Runs on every push to main and every pull request, and by hand. The repo is private, so Actions minutes
 # are metered: CI stays lean (secret scan, lint, unit tests with recorded model answers). No Blender,
 # no long bot runs, no model calls, no secrets.
+# Paused for now (gh workflow disable CI) to save minutes; the same checks run locally in .githooks/pre-push
+# via scripts/check.sh. Re-enabled before the hand-in (#88). See docs/decisions/ci.md.
 name: CI
 
 on:

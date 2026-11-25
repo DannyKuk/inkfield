@@ -14,9 +14,11 @@ It's for people who aren't level designers: the tool catches the traps they don'
 
 ```bash
 cp .env.example .env              # add your OpenRouter key
-git config core.hooksPath .githooks   # secret scan + file checks before every commit
-brew install gitleaks blender     # macOS
+git config core.hooksPath .githooks   # checks before every commit, tests before every push
+brew install gitleaks blender uv node   # macOS (Node 26, Python 3.14 via uv)
 ```
+
+All checks (what CI would run; CI is paused, see [docs/decisions/ci.md](docs/decisions/ci.md)): `scripts/check.sh`
 
 ### Backend
 
@@ -30,4 +32,10 @@ Checks: `uv run ruff format --check . && uv run ruff check . && uv run pytest`
 
 ### Frontend
 
-Setup follows with #2.
+```bash
+cd frontend
+npm ci
+npm run dev                            # http://localhost:3000
+```
+
+Checks: `npm run lint && npm run typecheck && npm test && npm run build`

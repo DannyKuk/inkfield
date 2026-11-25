@@ -1,6 +1,6 @@
 # UI wireframes (low-fi)
 
-Low-fi wireframes of the main flow that the app tickets (#76–#80) build against. shadcn/ui defaults, no branding yet (#84). Fix-round approval cards and the editor come in #83.
+Low-fi wireframes of the main flow that the app tickets (#76–#80) build against. shadcn/ui defaults, no branding yet (#84). Fix-round approval cards (#16) and the editor (#17) are screens 6 and 7 below.
 
 ## Flow
 
@@ -24,6 +24,8 @@ flowchart LR
 | 3 | Question dialog | `/runs/[id]`, modal | #78 |
 | 4 | 2D map with rule results | `/runs/[id]`, left panel | #79 |
 | 5 | 3D viewer | `/runs/[id]`, right panel | #80 |
+| 6 | Fix-round approval cards | `/runs/[id]`, bottom strip | #16 |
+| 7 | Map editor | `/runs/[id]`, replaces the 2D map panel | #17 |
 
 **Decisions**
 - Two routes only: a start page and one run view per run. The run view fills in as stages finish (no page per stage); the run id in the URL makes it safe to reload.
@@ -46,7 +48,7 @@ The app shell from #36, filled in.
 | (4) 2D map + rule results       | (5) 3D viewer                    |
 |                                 |                                  |
 +---------------------------------+----------------------------------+
-| [ Fix rounds: approval cards go here, #83 ]                        |
+| (6) Fix rounds: approval cards go here (screen 6)                  |
 +--------------------------------------------------------------------+
   (3) Question dialog opens on top when the graph asks.
 ```
@@ -206,10 +208,118 @@ Purpose: look around and walk through the built map.
 - **Loading:** Skeleton with "Building the 3D scene…" while Scene runs; then "Loading model…" with Progress while the `.glb` downloads.
 - **Error:** Alert: "The 3D scene couldn't be built" (Scene stage failed) or "The model didn't load" with [ Try again ]; the 2D map still works.
 
-## Fix-round approval cards
+## 6. Fix-round approval cards (#16)
 
-Placeholder: wireframes come in #83.
+Purpose: after each fix round, pick one of 2-3 bot-checked options, skip, or stop. Nothing changes without the user's click.
 
-## Editor
+```
++--------------------------------------------------------------------+
+| Fix round 1 of 4: Spawns         Not fair yet: A wins 71% (rule 12)|
+| Rules 2 and 5 still fail.                                          |
++--------------------------------------------------------------------+
+| +--------------------+ +--------------------+ +--------------------+|
+| | Option 1           | | Option 2           | | Option 3           ||
+| | Move spawn B       | | Move spawn B       | | Move X             ||
+| | [before] [after]   | | [before] [after]   | | [before] [after]   ||
+| | mini maps, the     | |                    | |                    ||
+| | change outlined    | |                    | |                    ||
+| | Win rate           | |                    | |                    ||
+| |  A side: 52% +-4   | |  A side: 55% +-4   | |  A side: 49% +-4   ||
+| |  swapped: 49% +-4  | |  swapped: 52% +-4  | |  swapped: 44% +-4  ||
+| | Kills near X: 38%  | | Kills near X: 31%  | | Kills near X: 45%  ||
+| | Change cost: 4     | | Change cost: 3     | | Change cost: 5     ||
+| | Fixes: rule 2, 5   | | Fixes: rule 5      | | Fixes: rule 12     ||
+| | "B moved behind    | | "B turned away     | | "X moved nearer    ||
+| |  the wall, out of  | |  from the middle." | |  to B."            ||
+| |  A's view."        | |                    | |                    ||
+| | [ Approve ]        | | [ Approve ]        | | [ Approve ]        ||
+| +--------------------+ +--------------------+ +--------------------+|
+|                       [ Skip this round ]   [ Stop fixing ]        |
++--------------------------------------------------------------------+
+```
 
-Placeholder: wireframes come in #83.
+- **Components:** Card per option (Badge for cost, Tooltip on each rule id and on "change cost"), Button (Approve, Skip, Stop), Dialog (confirm Stop), Alert, Progress, Skeleton. Cards sit side by side and stack below `md`.
+- **Numbers:** win rate for both sides always with its interval (design §8), then kills near X, then the change cost (design §4 table: move spawn 1 + distance cost, move X 2 + distance cost, cover 3-4, walls 5-6). "Fixes" lists the real rule ids; hover shows the rule name ("Rule 5: X not visible from a spawn").
+- **Mini maps:** same SVG as screen 4, small; the changed spawn, X or cover is outlined and the old position is drawn faded. Click a card to enlarge it in a Dialog.
+- **Approve:** the layout changes, the rules and the playtest re-run, and the next round starts if the goal (rules met, rule 12) is still missed. **Skip:** the round ends with no change; the agent moves on to the next round. **Stop:** Dialog "Keep the map as it is now?" ends fix rounds.
+- **Escalation message** (when the cheaper rounds could not reach the goal), an Alert above the cards:
+
+```
++--------------------------------------------------------------------+
+| (i) Moving spawns and X wasn't enough: rule 5 still fails (X is    |
+|     seen from spawn A). Round 3 may change cover: add, shrink or   |
+|     move it. Cost is 3-4 per change.                               |
++--------------------------------------------------------------------+
+```
+
+- **Live progress while bots run:** the strip shows the round while Luna and the bots work (a model call takes 12-70 s):
+
+```
++--------------------------------------------------------------------+
+| Fix round 2 of 4: Objective                                        |
+| (v) Ideas from the agent   (*) Testing with bots   ( ) Re-test     |
+|     3 ideas, 14 s              option 2 of 3 [====>  ] 400/600     |
+|                                                    [ Stop fixing ] |
++--------------------------------------------------------------------+
+```
+
+- **Empty:** no round yet: "Fix rounds start when the rules or the bots find a problem." If the map is fair and all must rules hold: "No fixes needed." (no cards).
+- **Loading:** the progress strip above; the cards appear together once the best options are re-tested on fresh seeds with sides swapped (no half-filled cards).
+- **Error:** Alert "This round couldn't finish" with [ Try again ] and [ Skip this round ]; if no valid option exists: "No safe change found in this round" with [ Skip this round ]. The map stays as it was.
+- A pending approval comes back after a reload (the graph is paused, same as the questions).
+
+## 7. Map editor (#17)
+
+Purpose: draw or fix walls, cover and the A, B, X markers over the photo, with the rules checked live. Edits go back into the pipeline as a new layout.
+
+```
++--------------------------------------------------------------------+
+| [Select][Wall][Low][Full][A][B][X][Erase] | [Undo][Redo] | Photo:[v]|
+|                                           | Zoom [-][100%][+]      |
++-----------------------------------------------+--------------------+
+| +-------------------------------------------+ | Rules   3 need work|
+| | (faded photo underneath)                  | | (!) 2 Spawns can't |
+| | ##########   ##########                   | |     see each other |
+| | # A . . . . . . . . B #                   | |     [must]         |
+| | #      [::]        X                      | | (!) 5 X not visible|
+| | ##########   ##########                   | |     from a spawn   |
+| +-------------------------------------------+ | (v) 1 Spawns far.. |
+| 12.4 m, 8.0 m   snap 0.5 m   80 x 60 m        | Bots: not run yet  |
++-----------------------------------------------+--------------------+
+| [ Cancel ]   [ Keyboard shortcuts ? ]      [ Save and re-check ]   |
++--------------------------------------------------------------------+
+```
+
+- **Components:** ToggleGroup (tools, single choice), Button, Toggle (photo underlay on/off), Tooltip (tool name + key), Dialog (shortcuts, discard changes), Badge, ScrollArea (rule list), Alert. Canvas is SVG from the layout (design §5), same as screen 4.
+- **Tools:** Select (move or resize a wall end, cover or marker), Wall (click, click), Low cover and Full cover (click corners), A / B / X (click to place; only one of each), Erase. Positions snap to 0.5 m and are shown in metres.
+- **Photo underlay:** the stored photo, faded, lined up with the map. Not shown for samples without a photo or a map drawn from scratch.
+- **Live rule results:** same list as screen 4 (rule ids, must / suggest), re-checked a moment after each edit (rules are code and take milliseconds). Bots are not re-run while editing; the bots line says "Not run yet" until [ Save and re-check ].
+- **Undo:** [ Undo ] and [ Redo ] step through edits one at a time (a drag is one step).
+- **Keyboard shortcuts** (listed in a Dialog, also shown in Tooltips):
+
+| Key | Action |
+|---|---|
+| V / W / L / F | Select / Wall / Low cover / Full cover |
+| A / B / X | Place spawn A / spawn B / objective X |
+| E | Erase |
+| Delete | Delete the selected item |
+| Ctrl or Cmd + Z / Shift + Z | Undo / Redo |
+| Space + drag, scroll | Pan, zoom |
+| Esc | Cancel the current shape; with nothing in progress, deselect |
+| Ctrl or Cmd + S | Save and re-check |
+| ? | Show this list |
+
+- **Empty:** a map with no walls: "Pick a tool and click on the map to start." A map from a sketch always has a layout from Read.
+- **Loading:** Skeleton while the layout and photo load; while saving, the buttons are disabled with a spinner until the re-check starts.
+- **Error:** Alert "Couldn't save the map. Your edits are kept, try again." A shape that breaks the layout (wall outside the map, a second A) is refused with a Tooltip at the cursor and not added. Cancel with unsaved edits asks "Discard your changes?".
+- Saving creates a new layout version; the original reading of the sketch stays available.
+
+## Open questions (for the user)
+
+1. **Where does the editor live?** Shown as replacing the 2D map panel in the run view (route unchanged). The alternative is a separate page `/runs/[id]/edit`.
+2. **Approval placement:** a bottom strip in the run view (as in the shell). The alternative is a Dialog, but the user would not see the map while choosing.
+3. **Kills near X** is shown as the share of kills within a radius of X; the radius is not decided.
+4. **Skip** is shown as "end this round and go on to the next". The docs do not say whether the agent may retry the same round.
+5. **Editing during fix rounds:** shown only outside a pending approval; allowing both at once is not decided.
+6. **Shortcut keys** are proposals; the design docs do not set them.
+7. **Option count:** 2-3 cards per round (design §4); with only one valid option the strip shows one card.

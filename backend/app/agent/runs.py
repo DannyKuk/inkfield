@@ -60,6 +60,18 @@ class RunConflict(Exception):
     """The call does not fit the run's state (not waiting, stale interrupt id, already running)."""
 
 
+class InvalidAnswer(ValueError):
+    """The answer is not one of the question's options (or "skip"); the run is unchanged."""
+
+
+def _check_answer(question: dict[str, Any], interrupt_id: str, answer: Any) -> None:
+    if question["interrupt_id"] != interrupt_id:
+        raise RunConflict("answer is for a question that is no longer pending")
+    allowed = [option["id"] for option in question["options"]] + [question["skip"]]
+    if answer not in allowed:
+        raise InvalidAnswer(f"answer must be one of {allowed}")
+
+
 @dataclass(frozen=True)
 class Run:
     id: str
@@ -159,11 +171,15 @@ class PipelineRunner:
 
     async def view(self, run_id: str) -> Run:
         """The run with its true status (from the checkpoint); the row is brought in line."""
+        return (await self._truth(run_id, running=run_id in self._active))[0]
+
+    async def _truth(self, run_id: str, running: bool) -> tuple[Run, Any]:
+        """The run rebuilt from its checkpoint, and the snapshot it was built from."""
         row = self.store.get(run_id)
         snap = await self.graph.aget_state(_config(run_id))
         values = snap.values
         question = None
-        if run_id in self._active:
+        if running:
             status = RunStatus.RUNNING
         elif snap.interrupts:
             status = RunStatus.WAITING
@@ -196,7 +212,7 @@ class PipelineRunner:
                 cost_usd=cost,
                 error=error,
             )
-        return Run(
+        run = Run(
             id=run_id,
             created=row.created,
             updated=row.updated,
@@ -207,6 +223,7 @@ class PipelineRunner:
             error=error,
             question=question,
         )
+        return run, snap
 
     async def reconcile(self) -> None:
         """At startup: rows left `running` by a crash become `stalled` (or `waiting`/`done`)."""
@@ -226,15 +243,20 @@ class PipelineRunner:
 
         Events: `progress` (a node's own data), `stage_finished`, then `question` (the run
         waits) or `finished`. A node that raises marks the run `failed` and re-raises.
-        `graph_input` is `create()`'s input, a `Command(resume=...)`, or None (continue a
-        stalled run from its last checkpoint).
+
+        `graph_input` must fit the run, checked here under the single-driver guard (so a late or
+        double request cannot slip through between a check and the run): `create()`'s input
+        only for a run that has not started, `resume_input()`'s Command only while the run waits
+        on that very question, None only to continue a stalled or failed run. `RunConflict` or
+        `InvalidAnswer` otherwise; nothing runs and the state is untouched.
         """
         if run_id in self._active:
             raise RunConflict("run is already running")
-        self.store.get(run_id)
-        self._active.add(run_id)
-        self.store.update(run_id, status=RunStatus.RUNNING, error=None)
+        self._active.add(run_id)  # no await since the check above: a double call cannot pass
         try:
+            run, snap = await self._truth(run_id, running=False)
+            self._fits(run, snap, graph_input)
+            self.store.update(run_id, status=RunStatus.RUNNING, error=None)
             async for part in self.graph.astream(
                 graph_input,
                 _config(run_id),
@@ -250,6 +272,8 @@ class PipelineRunner:
                         continue
                     self.store.update(run_id, stage=node)
                     yield "stage_finished", {"stage": node}
+        except RunConflict, InvalidAnswer, RunNotFound:
+            raise  # refused before anything ran
         except Exception as error:
             self.store.update(
                 run_id, status=RunStatus.FAILED, error=f"{type(error).__name__}: {error}"
@@ -260,6 +284,22 @@ class PipelineRunner:
         run = await self.view(run_id)
         yield ("question" if run.status is RunStatus.WAITING else "finished"), run
 
+    @staticmethod
+    def _fits(run: Run, snap: Any, graph_input: dict[str, Any] | Command | None) -> None:
+        if isinstance(graph_input, Command):
+            if run.status is not RunStatus.WAITING or run.question is None:
+                raise RunConflict(f"run is {run.status}, not waiting for an answer")
+            resume = graph_input.resume
+            if not isinstance(resume, dict) or len(resume) != 1:
+                raise RunConflict("an answer must name the question it answers")
+            ((interrupt_id, answer),) = resume.items()
+            _check_answer(run.question, interrupt_id, answer)
+        elif graph_input is None:
+            if run.status not in (RunStatus.STALLED, RunStatus.FAILED) or not snap.next:
+                raise RunConflict(f"run is {run.status}, there is nothing to continue")
+        elif snap.values:  # a start input would overwrite the run's layout versions
+            raise RunConflict(f"run is {run.status}, it has already started")
+
     async def run(self, run_id: str, graph_input: dict[str, Any] | Command | None) -> Run:
         """`events()` consumed to the end; returns the run (waiting or done)."""
         async for _ in self.events(run_id, graph_input):
@@ -267,12 +307,12 @@ class PipelineRunner:
         return await self.view(run_id)
 
     def resume_input(self, run: Run, interrupt_id: str, answer: Any) -> Command:
-        """The `Command` that answers a question, or `RunConflict` if it can't be answered."""
+        """The `Command` that answers one question. It carries the question's id, so it only
+        works while the run still waits on that question (`events()` checks again)."""
         if run.status is not RunStatus.WAITING or run.question is None:
             raise RunConflict(f"run is {run.status}, not waiting for an answer")
-        if run.question["interrupt_id"] != interrupt_id:
-            raise RunConflict("answer is for a question that is no longer pending")
-        return Command(resume=answer)
+        _check_answer(run.question, interrupt_id, answer)
+        return Command(resume={interrupt_id: answer})
 
     async def answer(self, run_id: str, interrupt_id: str, answer: Any) -> Run:
         """Answers the pending question and runs on to the next pause or the end."""

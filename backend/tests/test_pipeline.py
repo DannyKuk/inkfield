@@ -6,6 +6,7 @@ the way a restarted server does.
 """
 
 import asyncio
+import json
 import sqlite3
 from collections import Counter
 from collections.abc import Awaitable, Callable
@@ -13,10 +14,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from langgraph.types import Command
 
 from app.agent import stubs
 from app.agent.graph import SKIP
 from app.agent.runs import (
+    InvalidAnswer,
     PipelineRunner,
     RunConflict,
     RunNotFound,
@@ -199,7 +202,7 @@ def test_runs_table_has_the_agreed_columns(settings: Settings) -> None:
     ]
 
 
-def test_a_killed_run_is_stalled_not_running_forever(settings: Settings) -> None:
+def test_reconcile_repairs_a_row_left_running(settings: Settings) -> None:
     """The row says `running` after a hard kill; the checkpoint decides what it really is."""
     run = start_run(settings)
     store = RunStore(settings.runs_dir / "runs.sqlite")
@@ -278,3 +281,124 @@ def test_run_files_live_under_the_data_dir(settings: Settings, tmp_path: Path) -
         "runs.sqlite",
     ]
     assert tmp_path in settings.runs_dir.parents
+
+
+class Kill(BaseException):
+    """Stands in for a hard kill: not an Exception, so the driver cannot record a failure."""
+
+
+def test_a_crash_inside_a_node_is_stalled_and_continues_from_its_checkpoint(
+    settings: Settings,
+) -> None:
+    def crash(node: str, run_id: str, round_no: int) -> None:
+        if node == "playtest":
+            raise Kill
+
+    ids: list[str] = []
+
+    async def die(runner: PipelineRunner) -> None:
+        run_id, graph_input = runner.create()
+        ids.append(run_id)
+        with pytest.raises(Kill):
+            await runner.run(run_id, graph_input)
+
+    with_runner(settings, die, crash)
+    run_id = ids[0]
+    store = RunStore(settings.runs_dir / "runs.sqlite")
+    assert store.get(run_id).status is RunStatus.RUNNING  # the row never heard about it
+
+    stalled = with_runner(settings, lambda r: r.view(run_id))  # new process
+    assert stalled.status is RunStatus.STALLED
+    assert store.get(run_id).status is RunStatus.STALLED
+    assert stalled.error is None
+
+    calls = Calls()
+    resumed = with_runner(settings, lambda r: r.run(run_id, None), calls)
+    assert resumed.status is RunStatus.WAITING
+    assert calls.order[0] == "playtest"  # the node that crashed runs again
+    assert calls.nodes["read"] == calls.nodes["check"] == 0
+
+
+def state_of(settings: Settings, run_id: str) -> dict[str, Any]:
+    return with_runner(settings, lambda runner: runner.state(run_id))
+
+
+def test_a_start_input_never_restarts_a_run_that_has_started(settings: Settings) -> None:
+    run = start_run(settings)
+    run = answer(settings, run.id, run.question["interrupt_id"], "move_spawn_b")  # round 2
+    before = state_of(settings, run.id)
+    assert len(before["layout_versions"]) == 2
+
+    with pytest.raises(RunConflict, match="already started"):
+        with_runner(settings, lambda r: r.run(run.id, {"sketch": "paper-sketch"}))
+    assert state_of(settings, run.id) == before  # nothing was reset
+    assert with_runner(settings, lambda r: r.view(run.id)).question == run.question
+
+    done = answer(settings, run.id, run.question["interrupt_id"], "move_x")
+    assert done.status is RunStatus.DONE
+    final = state_of(settings, run.id)
+    with pytest.raises(RunConflict, match="already started"):
+        with_runner(settings, lambda r: r.run(done.id, {"sketch": "digital-sketch"}))
+    assert state_of(settings, run.id) == final
+
+
+def test_nothing_to_continue_on_a_waiting_run(settings: Settings) -> None:
+    run = start_run(settings)
+    with pytest.raises(RunConflict, match="nothing to continue"):
+        with_runner(settings, lambda r: r.run(run.id, None))
+    assert with_runner(settings, lambda r: r.view(run.id)).status is RunStatus.WAITING
+
+
+def test_a_stale_command_is_refused_not_taken_as_the_next_answer(settings: Settings) -> None:
+    """#45 checks and runs in two steps: a late or double POST must not answer round 2."""
+    run = start_run(settings)
+    old = with_runner(
+        settings, lambda r: _resume(r, run.id, run.question["interrupt_id"], "move_spawn_b")
+    )
+    round2 = with_runner(settings, lambda r: r.run(run.id, old))  # the real answer, once
+    assert round2.question["round"] == 2
+
+    with pytest.raises(RunConflict, match="no longer pending"):
+        with_runner(settings, lambda r: r.run(run.id, old))  # the same Command again
+    state = state_of(settings, run.id)
+    assert [a["answer"] for a in state["approved"]] == ["move_spawn_b"]
+    assert len(state["layout_versions"]) == 2
+    assert with_runner(settings, lambda r: r.view(run.id)).question == round2.question
+
+
+async def _resume(runner: PipelineRunner, run_id: str, interrupt_id: str, value: str) -> Command:
+    return runner.resume_input(await runner.view(run_id), interrupt_id, value)
+
+
+def test_a_command_without_a_question_id_is_refused(settings: Settings) -> None:
+    run = start_run(settings)
+    with pytest.raises(RunConflict, match="name the question"):
+        with_runner(settings, lambda r: r.run(run.id, Command(resume="move_x")))
+    assert with_runner(settings, lambda r: r.view(run.id)).status is RunStatus.WAITING
+
+
+def test_an_answer_must_be_an_option_or_skip(settings: Settings) -> None:
+    calls = Calls()
+    run = start_run(settings, calls)
+    with pytest.raises(InvalidAnswer, match="move_spawn_b"):
+        answer(settings, run.id, run.question["interrupt_id"], "nope", calls)
+    handbuilt = Command(resume={run.question["interrupt_id"]: "nope"})
+    with pytest.raises(InvalidAnswer):
+        with_runner(settings, lambda r: r.run(run.id, handbuilt), calls)
+    again = with_runner(settings, lambda r: r.view(run.id), calls)
+    assert again.question == run.question  # still round 1, no round used up
+    assert state_of(settings, run.id)["approved"] == []
+    assert calls.nodes["apply"] == 0
+    assert answer(settings, run.id, run.question["interrupt_id"], SKIP).question["round"] == 2
+
+
+def test_stub_data_comes_from_the_fixture_files() -> None:
+    fixtures = stubs.FIXTURES / "pipeline"
+    for name, got in [
+        ("check", stubs.check_layout({})),
+        ("scene", {k: v for k, v in stubs.build_scene({}).items() if k != "theme"}),
+        ("fix-options", stubs.fix_options(1)),
+    ]:
+        assert got == json.loads((fixtures / f"{name}.json").read_text())
+    reports = json.loads((fixtures / "playtest.json").read_text())
+    assert [stubs.playtest(n) for n in (1, 2, 3, 9)] == [*reports, reports[-1]]

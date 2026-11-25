@@ -1,10 +1,12 @@
 """Stub stage results: sample data from the test fixtures, no model, no bots, no Blender.
 
 Each function stands in for a real stage (read, check, playtest, fixes, scene) and returns the
-shape that stage will return, so the graph, the run store and the UI can be built first. They are
-replaced one by one; the graph does not change.
+shape that stage will return, so the graph, the run store and the UI can be built first. Every
+value comes from a file under `backend/tests/fixtures/` (the layouts, and `pipeline/*.json` for
+the other stages). The stubs are replaced one by one; the graph does not change.
 """
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -12,9 +14,10 @@ from app.layout import Layout
 
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 SAMPLES = ("paper-sketch", "digital-sketch")
-# Stub playtest: side A's win share per round. Round 3 is fair, so two fixes get offered.
-WIN_RATE_A = (0.74, 0.58, 0.52)
-FAIR_BAND = 0.05
+
+
+def _fixture(name: str) -> Any:
+    return json.loads((FIXTURES / "pipeline" / f"{name}.json").read_text())
 
 
 def sample_layout(name: str) -> dict[str, Any]:
@@ -25,25 +28,22 @@ def sample_layout(name: str) -> dict[str, Any]:
 
 
 def check_layout(layout: dict[str, Any]) -> dict[str, Any]:
-    rules = ("bounds", "reachable", "equal_walks")
-    return {"passed": True, "rules": [{"id": rule, "passed": True} for rule in rules]}
+    return _fixture("check")
 
 
 def playtest(round_no: int) -> dict[str, Any]:
-    rate = WIN_RATE_A[min(round_no, len(WIN_RATE_A)) - 1]
-    return {"rounds": 600, "win_rate_a": rate, "fair": abs(rate - 0.5) <= FAIR_BAND}
+    """The sample playtest of that round; rounds past the last sample repeat the last one."""
+    reports = _fixture("playtest")
+    return reports[min(round_no, len(reports)) - 1]
 
 
 def fix_options(round_no: int) -> list[dict[str, Any]]:
-    return [
-        {"id": "move_spawn_b", "label": "Move spawn B 4 m up", "cost": 1, "delta": [0.0, -4.0]},
-        {"id": "move_x", "label": "Move X 3 m right", "cost": 2, "delta": [3.0, 0.0]},
-    ]
+    return _fixture("fix-options")
 
 
 def apply_option(layout: dict[str, Any], option: dict[str, Any]) -> dict[str, Any]:
     """A copy of `layout` with the option's marker moved, kept inside the map."""
-    marker = "spawn_b" if option["id"] == "move_spawn_b" else "objective"
+    marker = option["marker"]
     width, depth = layout["size_m"]
     x, y = layout["markers"][marker]
     dx, dy = option["delta"]
@@ -53,4 +53,4 @@ def apply_option(layout: dict[str, Any], option: dict[str, Any]) -> dict[str, An
 
 
 def build_scene(layout: dict[str, Any]) -> dict[str, Any]:
-    return {"glb": None, "preview": None, "theme": layout.get("theme"), "stub": True}
+    return {**_fixture("scene"), "theme": layout.get("theme")}

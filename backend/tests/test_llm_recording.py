@@ -14,6 +14,7 @@ from app.llm import ProviderRefused, make_llm, structured
 from app.llm.claude_cli import ClaudeCliChat
 from app.llm.recording import (
     Cassette,
+    RecordingError,
     RecordingLeak,
     ReplayMiss,
     async_record_transport,
@@ -187,14 +188,56 @@ async def _async_round_trip(tmp_path):
             await client.post("https://example.invalid/x", json={"model": "m", "q": 2})
 
 
-def test_claude_cli_record_and_replay(tmp_path):
+def test_claude_cli_record_and_replay_with_ids_scrubbed(tmp_path):
     cassette = Cassette(tmp_path)
-    live = recording_runner(cassette, "record", lambda argv, stdin: '{"result": "hi"}')
+    stdout = json.dumps({"result": "hi", "session_id": "sess-123", "uuid": "u-9", "usage": {}})
+    live = recording_runner(cassette, "record", lambda argv, stdin: stdout)
     out = ClaudeCliChat(runner=live).invoke([HumanMessage("q")])
+    (file,) = tmp_path.rglob("*.json")
+    assert "sess-123" not in file.read_text() and "u-9" not in file.read_text()
     replay = recording_runner(cassette, "replay", lambda argv, stdin: pytest.fail("called the CLI"))
     assert ClaudeCliChat(runner=replay).invoke([HumanMessage("q")]).content == out.content == "hi"
     with pytest.raises(ReplayMiss):
         ClaudeCliChat(runner=replay).invoke([HumanMessage("other")])
+    with pytest.raises(RecordingError):
+        recording_runner(cassette, "record", lambda argv, stdin: "not json")([], "x")
+
+
+def test_record_refuses_a_streamed_answer(tmp_path):
+    headers = {"content-type": "text/event-stream"}
+    streaming = httpx.MockTransport(
+        lambda r: httpx.Response(200, headers=headers, content=b'data: {"id": "gen-1"}\n\n')
+    )
+    client = httpx.Client(transport=record_transport(Cassette(tmp_path), streaming))
+    llm = make_llm(
+        settings(model_mode="record", recordings_dir=tmp_path), http_client=client, ledger=None
+    )
+    with pytest.raises(RecordingError, match="not JSON"):
+        list(llm.stream([HumanMessage("q")]))
+    assert not list(tmp_path.rglob("*.json"))
+
+
+def test_record_through_make_llm_keeps_the_configured_key_out_of_the_file(tmp_path, monkeypatch):
+    seen = []
+
+    def echo_key(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers["authorization"])
+        return httpx.Response(200, json=completion(f"you sent {request.headers['authorization']}"))
+
+    monkeypatch.setattr(httpx, "HTTPTransport", lambda: httpx.MockTransport(echo_key))
+    cfg = settings(model_mode="record", recordings_dir=tmp_path)  # real clients, secrets list
+    with pytest.raises(RecordingLeak):
+        make_llm(cfg, ledger=None).invoke([HumanMessage("q")])
+    assert seen == [f"Bearer {SECRET}"]  # the key did go to the (mock) provider, not to a file
+    assert not list(tmp_path.rglob("*.json"))
+    monkeypatch.setattr(
+        httpx,
+        "HTTPTransport",
+        lambda: httpx.MockTransport(lambda r: httpx.Response(200, json=completion("ok"))),
+    )
+    make_llm(cfg, ledger=None).invoke([HumanMessage("q")])
+    (file,) = tmp_path.rglob("*.json")
+    assert SECRET not in file.read_text()
 
 
 def test_replay_needs_no_key_and_anthropic_is_refused(tmp_path):

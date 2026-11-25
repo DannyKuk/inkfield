@@ -71,12 +71,7 @@ class MeteredChatOpenAI(ChatOpenAI):
 def make_llm(
     settings: Settings | None = None, *, ledger: RunLedger | None, **kwargs: Any
 ) -> BaseChatModel:
-    """Chat model for `settings.llm_provider`; kwargs override defaults (`extra_body` merges).
-
-    `MODEL_MODE=replay` answers from recordings (no key needed), `record` also calls the model.
-    `ledger` is required: pass `ledger_for(run_id)` so every call is recorded on its run and capped,
-    or `None` on purpose (a dev tool outside any run).
-    """
+    """Chat model for the configured provider; `ledger` is `ledger_for(run_id)` or None."""
     s = settings or get_settings()
     if ledger is not None:
         free = s.llm_provider in ("lmstudio", "claude-cli")

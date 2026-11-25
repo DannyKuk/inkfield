@@ -1,0 +1,245 @@
+"""POST /runs, GET /runs/{id}, POST /runs/{id}/answer with the stub graph (no model calls)."""
+
+import io
+import json
+import sqlite3
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.main import create_app
+from app.settings import Settings
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    return Settings(_env_file=None, data_dir=tmp_path / "data")
+
+
+@pytest.fixture
+def client(settings: Settings) -> Iterator[TestClient]:
+    with TestClient(create_app(settings)) as client:  # the with block runs the lifespan
+        yield client
+
+
+def png_bytes() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (40, 30), "white").save(out, "PNG")
+    return out.getvalue()
+
+
+def sample_layout() -> dict[str, Any]:
+    return json.loads((FIXTURES / "digital-sketch.layout.json").read_text())
+
+
+def settle(client: TestClient, run_id: str) -> dict[str, Any]:
+    """Polls until the background driver is done (the run waits, finished or failed)."""
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        body = client.get(f"/runs/{run_id}").json()
+        if body["status"] not in ("queued", "running"):
+            return body
+        time.sleep(0.02)
+    raise AssertionError("run did not settle")
+
+
+def assert_error(response: Any, status: int, code: str) -> dict[str, Any]:
+    assert response.status_code == status, response.text
+    error = response.json()["error"]
+    assert error["code"] == code
+    assert error["message"]
+    return error
+
+
+def test_create_from_layout_runs_to_the_first_question(client: TestClient) -> None:
+    layout = sample_layout()
+    response = client.post("/runs", json={"layout": layout})
+    assert response.status_code == 202
+    run_id = response.json()["id"]
+    assert response.json()["status"] == "running"  # the driver was claimed before returning
+
+    run = settle(client, run_id)
+    assert (run["status"], run["stage"]) == ("waiting", "approve")
+    assert run["question"]["round"] == 1
+    assert run["question"]["interrupt_id"]
+    assert run["layout"]["size_m"] == layout["size_m"]  # the supplied layout is version 1
+    assert run["layout"]["markers"] == layout["markers"]
+    assert [v["version"] for v in run["versions"]] == [1]
+
+
+def test_create_from_image_stores_it_without_metadata(
+    client: TestClient, settings: Settings
+) -> None:
+    exif = Image.Exif()
+    exif[0x8825] = {1: "N", 2: (52.0, 31.0, 0.0)}  # GPS block
+    image = Image.new("RGB", (40, 30), "white")
+    raw = io.BytesIO()
+    image.save(raw, "JPEG", exif=exif)
+
+    response = client.post("/runs", files={"image": ("photo.jpg", raw.getvalue(), "image/jpeg")})
+    assert response.status_code == 202
+    assert settle(client, response.json()["id"])["status"] == "waiting"
+
+    (stored,) = (settings.data_dir / "uploads").glob("*.png")
+    with Image.open(stored) as opened:
+        assert not opened.getexif()
+        assert opened.size == (40, 30)
+
+
+def test_answer_flow_to_done(client: TestClient) -> None:
+    run_id = client.post("/runs", files={"image": ("s.png", png_bytes(), "image/png")}).json()["id"]
+    run = settle(client, run_id)
+    asked = []
+    while run["status"] == "waiting":
+        asked.append(run["question"]["round"])
+        option = run["question"]["options"][0]["id"]
+        response = client.post(
+            f"/runs/{run_id}/answer",
+            json={"interrupt_id": run["question"]["interrupt_id"], "answer": option},
+        )
+        assert response.status_code == 202
+        assert response.json()["status"] == "running"
+        run = settle(client, run_id)
+    assert asked == [1, 2]  # the stub playtest is fair in round 3
+    assert run["status"] == "done"
+    assert run["question"] is None
+    assert len(run["versions"]) == 3
+
+
+def test_answer_errors(client: TestClient) -> None:
+    run_id = client.post("/runs", json={"layout": sample_layout()}).json()["id"]
+    run = settle(client, run_id)
+    interrupt_id = run["question"]["interrupt_id"]
+    url = f"/runs/{run_id}/answer"
+
+    error = assert_error(
+        client.post(url, json={"interrupt_id": interrupt_id, "answer": "nonsense"}),
+        422,
+        "invalid_answer",
+    )
+    assert "skip" in error["message"]
+    assert_error(client.post(url, json={"interrupt_id": "old", "answer": "skip"}), 409, "conflict")
+    assert_error(client.post(url, json={"answer": "skip"}), 422, "validation_error")
+    assert_error(client.post(url, json={"interrupt_id": "x", "answer": 3}), 422, "validation_error")
+    assert settle(client, run_id)["question"]["interrupt_id"] == interrupt_id  # nothing changed
+
+    ok = client.post(url, json={"interrupt_id": interrupt_id, "answer": "skip"})
+    assert ok.status_code == 202
+    settle(client, run_id)
+    # the same answer again is for a question that is gone
+    assert_error(
+        client.post(url, json={"interrupt_id": interrupt_id, "answer": "skip"}), 409, "conflict"
+    )
+
+
+def test_answering_a_run_that_is_not_waiting(client: TestClient) -> None:
+    run_id = client.post("/runs", json={"layout": sample_layout()}).json()["id"]
+    run = settle(client, run_id)
+    body = {"interrupt_id": run["question"]["interrupt_id"], "answer": "skip"}
+    first = client.post(f"/runs/{run_id}/answer", json=body)
+    assert first.status_code == 202
+    second = client.post(f"/runs/{run_id}/answer", json=body)  # before the run has settled
+    assert_error(second, 409, "conflict")
+
+
+def test_unknown_run(client: TestClient) -> None:
+    assert_error(client.get("/runs/nope"), 404, "run_not_found")
+    body = {"interrupt_id": "x", "answer": "skip"}
+    assert_error(client.post("/runs/nope/answer", json=body), 404, "run_not_found")
+    assert_error(client.get("/nothing-here"), 404, "not_found")
+
+
+def test_invalid_layout_says_where(client: TestClient) -> None:
+    layout = sample_layout()
+    layout["markers"]["spawn_a"] = [9999.0, 1.0]  # outside the map
+    error = assert_error(client.post("/runs", json={"layout": layout}), 422, "validation_error")
+    assert "outside the map" in json.dumps(error["details"])
+    assert "9999" not in error["message"]
+
+    del layout["walls"]
+    error = assert_error(client.post("/runs", json={"layout": layout}), 422, "validation_error")
+    assert error["details"][0]["loc"] == ["layout", "walls"]
+
+
+def test_bad_json_bodies(client: TestClient) -> None:
+    assert_error(client.post("/runs", json={}), 422, "validation_error")
+    assert_error(
+        client.post("/runs", json={"layout": sample_layout(), "x": 1}), 422, "validation_error"
+    )
+    broken = client.post(
+        "/runs", content=b"{not json", headers={"content-type": "application/json"}
+    )
+    assert_error(broken, 422, "validation_error")
+
+
+def test_bad_uploads(client: TestClient) -> None:
+    assert_error(
+        client.post("/runs", files={"image": ("a.txt", b"hello", "text/plain")}),
+        415,
+        "unsupported_type",
+    )
+    assert_error(
+        client.post("/runs", files={"image": ("a.png", png_bytes()[:30], "image/png")}),
+        422,
+        "corrupt_image",
+    )
+    assert_error(
+        client.post("/runs", files={"other": ("a.png", png_bytes(), "image/png")}),
+        422,
+        "missing_image",
+    )
+    assert_error(
+        client.post("/runs", data={"image": "text, not a file"}, files={"x": ("x", b"x")}),
+        422,
+        "missing_image",
+    )
+
+
+def test_oversized_upload_is_refused(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.uploads.MAX_UPLOAD_BYTES", 100)
+    monkeypatch.setattr("app.api.runs.MAX_UPLOAD_BYTES", 100)
+    big = png_bytes() + b"0" * 200
+    assert_error(
+        client.post("/runs", files={"image": ("a.png", big, "image/png")}), 413, "too_large"
+    )
+
+
+def test_other_content_type(client: TestClient) -> None:
+    assert_error(
+        client.post("/runs", content=b"x", headers={"content-type": "text/plain"}),
+        415,
+        "unsupported_media_type",
+    )
+    assert_error(client.post("/runs"), 415, "unsupported_media_type")
+
+
+def test_nothing_is_created_for_a_refused_request(client: TestClient, settings: Settings) -> None:
+    client.post("/runs", json={})
+    client.post("/runs", files={"image": ("a.txt", b"hello", "text/plain")})
+    runs = settings.runs_dir / "runs.sqlite"
+    with sqlite3.connect(runs) as db:
+        assert db.execute("SELECT count(*) FROM runs").fetchone() == (0,)
+    assert not (settings.data_dir / "uploads").exists()
+
+
+def test_run_survives_a_restart(settings: Settings) -> None:
+    with TestClient(create_app(settings)) as first:
+        run_id = first.post("/runs", json={"layout": sample_layout()}).json()["id"]
+        before = settle(first, run_id)
+    with TestClient(create_app(settings)) as second:
+        after = second.get(f"/runs/{run_id}").json()
+        assert after["status"] == "waiting"
+        assert after["question"] == before["question"]
+        ok = second.post(
+            f"/runs/{run_id}/answer",
+            json={"interrupt_id": after["question"]["interrupt_id"], "answer": "skip"},
+        )
+        assert ok.status_code == 202
+        assert settle(second, run_id)["status"] == "waiting"  # round 2's question

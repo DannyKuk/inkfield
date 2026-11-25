@@ -227,9 +227,19 @@ class PipelineRunner:
                 await self.view(run.id)
 
     # -- driving ---------------------------------------------------------------------------
-    def create(self, sketch: str = "paper-sketch") -> tuple[str, dict[str, Any]]:
+    def create(
+        self,
+        sketch: str = "paper-sketch",
+        layout: dict[str, Any] | None = None,
+        upload: str | None = None,
+    ) -> tuple[str, dict[str, Any]]:
         """A new run: its row and the graph input. Nothing runs until `events(run_id, input)`."""
-        return self.store.create().id, {"sketch": sketch}
+        graph_input: dict[str, Any] = {"sketch": sketch}
+        if layout is not None:
+            graph_input["layout"] = layout
+        if upload is not None:
+            graph_input["upload"] = upload
+        return self.store.create().id, graph_input
 
     async def events(
         self, run_id: str, graph_input: dict[str, Any] | Command | None

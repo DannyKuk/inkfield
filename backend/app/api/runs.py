@@ -1,0 +1,126 @@
+"""POST /runs (image or layout), GET /runs/{id}, POST /runs/{id}/answer."""
+
+import asyncio
+from dataclasses import replace
+from typing import Any
+
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, ConfigDict
+
+from app.agent.runs import PipelineRunner, Run, RunStatus
+from app.api.drivers import RunDrivers
+from app.api.errors import ApiError
+from app.layout import Layout
+from app.uploads import MAX_UPLOAD_BYTES, store_upload
+
+router = APIRouter()
+
+MAX_JSON_BYTES = 1024 * 1024
+MULTIPART_SLACK = 1024 * 1024  # form framing around the file
+
+
+class CreateRunJson(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    layout: Layout
+
+
+class AnswerIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    interrupt_id: str
+    answer: str
+
+
+class VersionOut(BaseModel):
+    version: int
+    stage: str
+    note: str
+
+
+class RunOut(BaseModel):
+    id: str
+    created: str
+    updated: str
+    status: RunStatus
+    stage: str | None
+    cost_usd: float
+    error: str | None
+    question: dict[str, Any] | None  # while waiting: interrupt_id, round, question, options, skip
+    layout: dict[str, Any] | None  # the newest layout version (metres, see the layout contract)
+    versions: list[VersionOut]  # one per layout change; the first is what was read
+
+
+def _runner(request: Request) -> PipelineRunner:
+    return request.app.state.runner
+
+
+def _drivers(request: Request) -> RunDrivers:
+    return request.app.state.drivers
+
+
+async def run_out(request: Request, run_id: str) -> RunOut:
+    run: Run = await _runner(request).view(run_id)
+    if _drivers(request).busy(run_id) and run.status is not RunStatus.RUNNING:
+        run = replace(run, status=RunStatus.RUNNING, question=None)  # driver not started yet
+    state = await _runner(request).state(run_id)
+    versions = state.get("layout_versions", [])
+    return RunOut(
+        **{k: getattr(run, k) for k in RunOut.model_fields if hasattr(run, k)},
+        layout=versions[-1]["layout"] if versions else None,
+        versions=[VersionOut(**{k: v[k] for k in VersionOut.model_fields}) for v in versions],
+    )
+
+
+async def _layout_from_json(request: Request) -> dict[str, Any]:
+    body = await request.body()
+    if len(body) > MAX_JSON_BYTES:
+        raise ApiError(413, "too_large", "the layout is larger than 1 MB")
+    return CreateRunJson.model_validate_json(body).layout.model_dump(mode="json")
+
+
+async def _store_image(request: Request) -> str:
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > MAX_UPLOAD_BYTES + MULTIPART_SLACK:
+        raise ApiError(413, "too_large", "file is larger than 15 MB")
+    form = await request.form()
+    try:
+        image = form.get("image")
+        if image is None or isinstance(image, str):
+            raise ApiError(422, "missing_image", "send the picture as a file in the field 'image'")
+        data = await image.read(MAX_UPLOAD_BYTES + 1)  # one byte over is enough to refuse it
+    finally:
+        await form.close()
+    stored = await asyncio.to_thread(store_upload, data, request.app.state.settings)
+    return str(stored.path)
+
+
+@router.post("/runs", status_code=202, response_model=RunOut)
+async def create_run(request: Request) -> RunOut:
+    """Starts a run from a sketch image (multipart, field `image`) or a layout (JSON)."""
+    kind = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if kind == "application/json":
+        layout, upload = await _layout_from_json(request), None
+    elif kind == "multipart/form-data":
+        layout, upload = None, await _store_image(request)
+    else:
+        raise ApiError(
+            415,
+            "unsupported_media_type",
+            "send multipart/form-data with an 'image' file, or application/json with a 'layout'",
+        )
+    run_id, graph_input = _runner(request).create(layout=layout, upload=upload)
+    _drivers(request).start(run_id, graph_input)
+    return await run_out(request, run_id)
+
+
+@router.get("/runs/{run_id}", response_model=RunOut)
+async def get_run(run_id: str, request: Request) -> RunOut:
+    return await run_out(request, run_id)
+
+
+@router.post("/runs/{run_id}/answer", status_code=202, response_model=RunOut)
+async def answer_run(run_id: str, body: AnswerIn, request: Request) -> RunOut:
+    """Answers the question the run waits on; the run continues in the background."""
+    runner = _runner(request)
+    command = runner.resume_input(await runner.view(run_id), body.interrupt_id, body.answer)
+    _drivers(request).start(run_id, command)
+    return await run_out(request, run_id)

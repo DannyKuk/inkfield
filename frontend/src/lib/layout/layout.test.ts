@@ -29,6 +29,17 @@ describe.each(["digital-sketch", "paper-sketch"])("%s fixture", (name) => {
   });
 });
 
+test("a property named title (or prefixItems) survives generation", async () => {
+  const out = await generate({
+    type: "object",
+    title: "Thing",
+    properties: { title: { type: "string" }, prefixItems: { type: "number" } },
+    required: ["title", "prefixItems"],
+  });
+  expect(out).toMatch(/title: string;/);
+  expect(out).toMatch(/prefixItems: number;/);
+});
+
 test("the schema rejects a bad layout", () => {
   expect(validate({ version: 2 })).toBe(false);
 });

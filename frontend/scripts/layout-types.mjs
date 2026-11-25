@@ -12,16 +12,17 @@ export const OUTPUT_PATH = new URL("../src/lib/layout/types.ts", import.meta.url
 function simplify(node) {
   if (Array.isArray(node)) return node.forEach(simplify);
   if (node === null || typeof node !== "object") return;
-  if (node.prefixItems) {
+  if (Array.isArray(node.prefixItems)) {
     node.items = node.prefixItems;
     delete node.prefixItems;
   }
-  delete node.title;
+  // Only the string annotation: a property named "title" holds an object.
+  if (typeof node.title === "string") delete node.title;
   Object.values(node).forEach(simplify);
 }
 
-export async function generate() {
-  const schema = JSON.parse(await readFile(SCHEMA_PATH, "utf8"));
+export async function generate(schema) {
+  schema ??= JSON.parse(await readFile(SCHEMA_PATH, "utf8"));
   simplify(schema);
   return compile(schema, "Layout", {
     additionalProperties: false,

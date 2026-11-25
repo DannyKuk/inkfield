@@ -33,10 +33,21 @@ nodes run: playtest 1 per run, approve 2 per run, apply 1 per run
 
 ## Luna through LangChain
 
-*Pending the user's OK for the live run* (`luna_check.py --live`, at most 5 calls). The script already passes against a local fake OpenRouter (`--stub`): chat completions API, strict `json_schema` response format, strict tool schema, OpenRouter usage with cost, recordings written; also when the API rejects tools plus schema together (it falls back to tools only) and when the model skips the tool. The model is checked to be `openai/gpt-6-luna` before any live call.
+`ChatOpenAI(base_url=OpenRouter, max_retries=0, use_responses_api=False, extra_body={"usage": {"include": True}})` with `openai/gpt-6-luna`. Live run on 25 Nov, **5 calls, $0.0059 in total** ([output](../spikes/2026-11-agent-runtime/results/luna-live-run.txt)). Small sample: 2 structured calls, 1 tool turn.
+
+| Call | What | Result | Time | Tokens in / out (reasoning) | Cost |
+|---|---|---|---|---|---|
+| 1 | Fix proposal, paper sample (`with_structured_output(FixProposal, method="json_schema", strict=True)`) | valid, 3 fixes, rule ids on each, only allowed changes (move A, move X) | 49.9 s | 1710 / 6522 (6153) | $0.0035 |
+| 2–4 | Tool turn: `bind_tools([check_rules], strict=True, response_format=FixProposal)` | accepted together (no 400); 3 parallel tool calls per call, 9 in all, sensible candidates; **no final answer within the 3-call limit** | 7.4 / 4.6 / 5.1 s | 1831–2755 / 588–887 | $0.0014 |
+| 5 | Fix proposal, digital sample | valid, 3 fixes (small X moves toward A, rule 11) | 15.5 s | 1602 / 1680 (1388) | $0.0010 |
+
+- **Structured output works:** both answers parsed on the first try against the strict schema (enums, nullable fields, exactly 3 fixes). Together with the earlier spike's strict-schema runs through raw HTTP, that is enough to build on; #15's evals give the real rate.
+- **Tool calling works, the loop needs an exit.** Luna tested candidates before answering, as asked. It kept testing because the prompt said "only propose fixes the tool says pass rules 1, 2 and 5", and the simplified rule 5 (X not visible from a spawn, straight lines) never passed. For #15: cap the tool rounds and make the last allowed call answer-only (`tool_choice="none"`, schema kept); ask for the best passing fix, never "only passing" ones; tell the model how many checks it has.
+- Reasoning tokens are most of the output and vary a lot (6153 vs 1388 for similar requests): budget by cost per call, not by a fixed token count. Calls take 5–50 s, so the UI needs the live progress the runtime above gives.
+- OpenRouter returns the dollar cost in `usage.cost` when asked (`usage: {include: true}`); the response also carries `reasoning_details` with encrypted reasoning (up to 100 KB per call), which the recordings drop.
 
 ## Recorded answers for replay (#5, #41)
 
-`backend/tests/fixtures/recorded/luna/NN-<label>.json`, one file per call: `model`, `prompts` (name, version, `content_hash` of each prompt file used), `key` (`<hash>+<hash>@<model>`), `seconds`, `usage` (tokens, cost), `parsed` (the validated answer) and `http` (request body and response body, no headers, so no key). #41 can replay at the HTTP layer from `http` or at the model layer from `parsed`.
+`backend/tests/fixtures/recorded/luna/NN-<label>.json`, one file per call: `model`, `prompts` (name, version, `content_hash` of each prompt file used), `key` (`<hash>+<hash>@<model>`), `seconds`, `usage` (tokens, cost), `parsed` (the validated answer) and `http` (request body and response body, no headers, so no key). The repo is public, so the recorder strips account-linked ids (`scrub_ids` in `luna_check.py`): OpenRouter's generation id (`gen-…`), reasoning ids and encrypted reasoning are dropped, tool call ids become `call_1`, `call_2`, … (one map per run, so requests still point at the earlier tool calls). #41 should do the same in the real recorder. #41 can replay at the HTTP layer from `http` or at the model layer from `parsed`.
 
 Versions: langgraph 1.2.24, langgraph-checkpoint-sqlite 3.1.3, langchain-openai 1.8.5, langchain-core 1.8.4, fastapi 0.165.0.

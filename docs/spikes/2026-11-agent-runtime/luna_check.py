@@ -14,6 +14,7 @@ fix proposal, and call a read-only check tool before answering?
   uv run luna_check.py --stub     no network: a local fake OpenRouter checks the whole flow
                                   (--stub-variant tools-400 / no-tool: the failure paths)
   uv run luna_check.py --live     real calls (ask the user first): at most 5, cost printed
+                                  (run once on 25 Nov: results/luna-live-run.txt, $0.0059)
 
 Calls, in order, with a hard cap of 5 (max_retries=0, so LangChain never retries on its own):
   1. structured: paper sample, round "spawns and X", schema FixProposal (strict json_schema)
@@ -197,13 +198,37 @@ def request_values(case: str) -> tuple[dict, dict]:
 
 
 # --------------------------------------------------- recording + budget ----
+DROP_KEYS = {"id", "user", "request_id", "generation_id", "response_id", "session_id"}
+
+
+def scrub_ids(obj, tool_ids: dict[str, str]):
+    """The repo is public: no account-linked ids in recordings. Drops the generation id (gen-...),
+    reasoning ids and encrypted reasoning blobs; renames tool call ids to call_1, call_2, ...
+    (same map for the whole run, so a request still points at the earlier answer's tool call)."""
+    if isinstance(obj, list):
+        return [scrub_ids(v, tool_ids) for v in obj]
+    if not isinstance(obj, dict):
+        return obj
+    out = {}
+    for k, v in obj.items():
+        tool_call = k == "tool_call_id" or (k == "id" and obj.get("type") == "function")
+        if tool_call and isinstance(v, str):
+            out[k] = tool_ids.setdefault(v, f"call_{len(tool_ids) + 1}")
+        elif k in DROP_KEYS or (k == "data" and obj.get("type") == "reasoning.encrypted"):
+            continue
+        else:
+            out[k] = scrub_ids(v, tool_ids)
+    return out
+
+
 class Recorder:
-    """Records the HTTP body of every call (never headers) and enforces the call cap."""
+    """Records the HTTP body of every call (never headers, no ids) and enforces the call cap."""
 
     def __init__(self, out_dir: Path, model: str) -> None:
         self.out_dir, self.model = out_dir, model
         self.calls: list[dict] = []
         self.pending: dict = {}
+        self.tool_ids: dict[str, str] = {}
 
     def on_request(self, request: httpx.Request) -> None:
         if len(self.calls) >= MAX_CALLS:
@@ -243,7 +268,9 @@ class Recorder:
             "usage": usage,
             "parsed": parsed,
             "note": note,
-            "http": {k: call[k] for k in ("status", "request", "response")},
+            "http": scrub_ids(
+                {k: call[k] for k in ("status", "request", "response")}, self.tool_ids
+            ),
         }
         self.out_dir.mkdir(parents=True, exist_ok=True)
         path = self.out_dir / f"{seq:02d}-{label}.json"
@@ -331,8 +358,17 @@ def main() -> None:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--stub", action="store_true")
     mode.add_argument("--live", action="store_true")
+    mode.add_argument("--scrub-recordings", action="store_true", help="re-scrub saved files")
     parser.add_argument("--stub-variant", choices=["ok", "tools-400", "no-tool"], default="ok")
     args = parser.parse_args()
+    if args.scrub_recordings:  # no network: applies scrub_ids to recordings made before it existed
+        tool_ids: dict[str, str] = {}
+        for path in sorted(LIVE_DIR.glob("*.json")):
+            record = json.loads(path.read_text())
+            record["http"] = scrub_ids(record["http"], tool_ids)
+            path.write_text(json.dumps(record, indent=2) + "\n")
+            print(f"scrubbed {path.name}")
+        return
 
     settings = get_settings()
     model = settings.model

@@ -9,8 +9,9 @@
 # ///
 """SPIKE (#3): a LangGraph run that pauses for approval, served by FastAPI with SSE progress.
 
-Graph: playtest (stub, streams progress) -> approve (interrupt, waits for the user) -> apply.
-State lives in a SQLite checkpointer, so a paused run survives a server restart.
+Graph: playtest (stub, streams progress) -> approve (interrupt, waits for the user) -> apply,
+two rounds. State lives in a SQLite checkpointer, so a paused run survives a server restart.
+Single process only: "running", the event list and the double-answer guard are in memory.
 
   uv run server.py --port 8765 --db out/runs.sqlite
 
@@ -20,8 +21,8 @@ State lives in a SQLite checkpointer, so a paused run survives a server restart.
                                 waits, so the resumed run's events arrive on the same stream
   POST /runs/{id}/answer        {"interrupt_id": ..., "answer": ...} resumes a waiting run
 
-No model is called. Side effects of each node are appended to `<db>.effects` so the check script
-can count how often a node really ran.
+No model is called. Each node appends "<run> <node> <round>" to `<db>.effects` so the check
+script can count how often a node really ran.
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ from typing import Any, TypedDict
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.sse import EventSourceResponse, ServerSentEvent
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
@@ -48,38 +50,53 @@ END_OF_STREAM = {"finished", "error"}
 
 
 # ----------------------------------------------------------------- graph ----
+ROUNDS = 2  # like the fix rounds: every round ends with an approval
+
+
 class State(TypedDict, total=False):
     layout: str
+    round: int
     options: list[str]
-    approved: str
-    result: str
+    approved: list[str]
 
 
-def effect(name: str) -> None:
+def effect(name: str, state: State, config: RunnableConfig) -> None:
+    run_id = config["configurable"]["thread_id"]
     with open(f"{DB}.effects", "a") as f:
-        f.write(name + "\n")
+        f.write(f"{run_id} {name} {state.get('round', 1)}\n")
 
 
-async def playtest(state: State) -> State:
+async def playtest(state: State, config: RunnableConfig) -> State:
     """The expensive stage (bots). Its own node, so a resume never repeats it."""
-    effect("playtest")
+    effect("playtest", state, config)
     write = get_stream_writer()
     for i in range(1, 4):
         await asyncio.sleep(0.3)
         write({"stage": "playtest", "progress": i / 3})
-    return {"options": ["move spawn B 4 m", "move X 3 m", "skip"]}
+    r = state.get("round", 1)
+    return {"round": r, "options": [f"round {r}: move spawn B 4 m", f"round {r}: move X", "skip"]}
 
 
-def approve(state: State) -> State:
+def approve(state: State, config: RunnableConfig) -> State:
     """Pauses for the user. Everything above `interrupt()` runs again on resume."""
-    effect("approve")
-    answer = interrupt({"question": "Which fix do you approve?", "options": state["options"]})
-    return {"approved": answer}
+    effect("approve", state, config)
+    answer = interrupt(
+        {
+            "round": state["round"],
+            "question": "Which fix do you approve?",
+            "options": state["options"],
+        }
+    )
+    return {"approved": [*state.get("approved", []), answer]}
 
 
-def apply(state: State) -> State:
-    effect("apply")
-    return {"result": f"{state['layout']} + {state['approved']}"}
+def apply(state: State, config: RunnableConfig) -> State:
+    effect("apply", state, config)
+    return {"round": state["round"] + 1}
+
+
+def next_round(state: State) -> str:
+    return "playtest" if state["round"] <= ROUNDS else END
 
 
 def build(checkpointer: AsyncSqliteSaver):
@@ -90,7 +107,7 @@ def build(checkpointer: AsyncSqliteSaver):
     g.add_edge(START, "playtest")
     g.add_edge("playtest", "approve")
     g.add_edge("approve", "apply")
-    g.add_edge("apply", END)
+    g.add_conditional_edges("apply", next_round, ["playtest", END])
     return g.compile(checkpointer=checkpointer)
 
 

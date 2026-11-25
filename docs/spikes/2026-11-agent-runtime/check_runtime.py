@@ -6,12 +6,13 @@
 
   uv run check_runtime.py            (writes out/, prints the evidence; exit 1 on a failed check)
 
-1. Start the server, POST /runs, read SSE until the question.
+1. Start the server, POST /runs, read SSE until the round 1 question.
 2. A second run whose SSE client hangs up early still reaches the question (background task).
 3. SIGKILL the server while run 1 waits. Start a new process on the same SQLite file.
-4. GET /runs/{id} and SSE still show the question; POST the answer; SSE streams to "finished".
-5. A second answer, a stale interrupt id and a double click get 409; an unknown run 404.
-6. Side effects per run: playtest once, approve twice (re-run from the top on resume), apply once.
+4. GET and SSE still show the question; answer; the same stream shows round 2 up to its question.
+5. SIGKILL between the rounds; the round 1 id gets 409; answer round 2; SSE to "finished".
+6. An answer to a finished run and a double click get 409; an unknown run 404.
+7. Side effects per round: playtest once, approve twice (re-run on resume), apply once.
 """
 
 from __future__ import annotations
@@ -110,97 +111,120 @@ async def main() -> None:
     port = free_port()
     base = f"http://127.0.0.1:{port}"
     server = start_server(port)
-    pid1 = httpx.get(f"{base}/health").json()["pid"]
+    pids = [httpx.get(f"{base}/health").json()["pid"]]
+
+    def restart() -> None:
+        nonlocal server
+        kill(server)
+        server = start_server(port)
+        pids.append(httpx.get(f"{base}/health").json()["pid"])
+        print(f"   server process {pids[-2]} killed, new process {pids[-1]}")
+        check(pids[-1] != pids[-2], "a new server process answers")
+
+    def client() -> httpx.AsyncClient:
+        return httpx.AsyncClient(base_url=base, timeout=30)
+
+    def answer(run_id: str, interrupt_id: str, text: str):
+        return c.post(f"/runs/{run_id}/answer", json={"interrupt_id": interrupt_id, "answer": text})
+
+    ends = frozenset({"finished", "error"})
     try:
-        async with httpx.AsyncClient(base_url=base, timeout=30) as client:
-            print("1. start a run, stream until the question")
-            run1 = (await client.post("/runs")).json()["id"]
-            ev = await read_sse(client, run1, until=frozenset({"question"}))
+        async with client() as c:
+            print("1. start a run, stream until the round 1 question")
+            run1 = (await c.post("/runs")).json()["id"]
+            ev = await read_sse(c, run1, until=frozenset({"question"}))
             print("   SSE:", show(ev))
             check([e for e, _ in ev].count("progress") == 3, "3 progress events streamed live")
             check(ev[-1][0] == "question", "stream ends with the question")
-            question = ev[-1][1]["question"]
-            print("   question:", json.dumps(question))
+            q1 = ev[-1][1]["question"]
+            print("   question:", json.dumps(q1))
 
             print("2. a client that hangs up early does not stop the run")
-            run2 = (await client.post("/runs")).json()["id"]
-            early = await read_sse(client, run2, stop_after=2)
+            run2 = (await c.post("/runs")).json()["id"]
+            early = await read_sse(c, run2, stop_after=2)
             print("   SSE (closed after 2):", show(early))
-            body = await wait_status(client, run2, "waiting")
+            body = await wait_status(c, run2, "waiting")
             check(
                 body["status"] == "waiting", f"run 2 reached the question anyway ({body['status']})"
             )
 
-        print("3. SIGKILL the server while run 1 waits; start a new process on the same file")
-        kill(server)
-        server = start_server(port)
-        pid2 = httpx.get(f"{base}/health").json()["pid"]
-        print(f"   server process {pid1} killed, new process {pid2}")
-        check(pid2 != pid1, "a new server process answers")
-        async with httpx.AsyncClient(base_url=base, timeout=30) as client:
-            body = (await client.get(f"/runs/{run1}")).json()
+        print("3. SIGKILL the server while run 1 waits in round 1; new process, same file")
+        restart()
+        async with client() as c:
+            body = (await c.get(f"/runs/{run1}")).json()
             print("   GET after restart:", json.dumps({k: body[k] for k in ("status", "next")}))
             check(body["status"] == "waiting", "status after restart is waiting")
-            check(
-                body.get("question") == question, "same question (and interrupt id) after restart"
-            )
+            check(body.get("question") == q1, "same question (and interrupt id) after restart")
 
-            print(
-                "4. one SSE stream open across the answer: snapshot, then the resumed run's events"
-            )
-            ends = frozenset({"finished", "error"})
-            reader = asyncio.create_task(read_sse(client, run1, until=ends))
+            print("4. one SSE stream across the answer: round 1 resumes, round 2 plays and asks")
+            reader = asyncio.create_task(read_sse(c, run1, until=frozenset({"question"} | ends)))
             await asyncio.sleep(0.5)  # the reader is connected and has its snapshot
-            r = await client.post(
-                f"/runs/{run1}/answer",
-                json={"interrupt_id": question["interrupt_id"], "answer": "move spawn B 4 m"},
-            )
+            r = await answer(run1, q1["interrupt_id"], "round 1: move spawn B 4 m")
             check(r.status_code == 202, f"POST /answer accepted ({r.status_code})")
             ev = await reader
             print("   SSE:", show(ev))
-            check(ev[0] == ("snapshot", body), "SSE after restart starts with the waiting snapshot")
-            check(ev[-1][0] == "finished", "the same stream ends with finished")
-            final = (await client.get(f"/runs/{run1}")).json()
+            check(ev[0] == ("snapshot", body), "the stream starts with the waiting snapshot")
+            check(ev[-1][0] == "question", "the same stream ends with the round 2 question")
+            q2 = ev[-1][1]["question"]
+            print("   question:", json.dumps(q2))
+            check(
+                q2["round"] == 2 and q2["interrupt_id"] != q1["interrupt_id"], "new id in round 2"
+            )
+
+        print("5. SIGKILL between the rounds (run 1 waits in round 2); new process")
+        restart()
+        async with client() as c:
+            body = (await c.get(f"/runs/{run1}")).json()
+            check(body.get("question") == q2, "round 2 question (and id) after the restart")
+            r = await answer(run1, q1["interrupt_id"], "x")
+            print("   answer with the round 1 id:", r.status_code, r.json()["detail"])
+            check(r.status_code == 409, "an answer to the earlier round's question gets 409")
+            reader = asyncio.create_task(read_sse(c, run1, until=ends))
+            await asyncio.sleep(0.5)
+            r = await answer(run1, q2["interrupt_id"], "round 2: move X")
+            check(r.status_code == 202, f"round 2 answer accepted ({r.status_code})")
+            ev = await reader
+            print("   SSE:", show(ev))
+            check(ev[-1][0] == "finished", "the stream ends with finished")
+            final = (await c.get(f"/runs/{run1}")).json()
             print("   final values:", json.dumps(final["values"]))
             check(final["status"] == "done", "run 1 is done")
-            check(
-                final["values"].get("approved") == "move spawn B 4 m",
-                "the answer reached the graph",
-            )
+            want = ["round 1: move spawn B 4 m", "round 2: move X"]
+            check(final["values"].get("approved") == want, "both answers reached the graph")
 
-            print("5. answers that must be refused")
-            r = await client.post(
-                f"/runs/{run1}/answer",
-                json={"interrupt_id": question["interrupt_id"], "answer": "x"},
+            print("6. answers that must be refused")
+            r = await answer(run1, q2["interrupt_id"], "x")
+            print("   answer to a finished run:", r.status_code, r.json()["detail"])
+            check(r.status_code == 409, "an answer to a finished run gets 409")
+            q = (await c.get(f"/runs/{run2}")).json()["question"]
+            results = await asyncio.gather(
+                answer(run2, q["interrupt_id"], "skip"), answer(run2, q["interrupt_id"], "skip")
             )
-            print("   second answer:", r.status_code, r.json()["detail"])
-            check(r.status_code == 409, "a second answer gets 409")
-            r = await client.post(
-                f"/runs/{run2}/answer", json={"interrupt_id": "old", "answer": "x"}
-            )
-            print("   stale interrupt id:", r.status_code, r.json()["detail"])
-            check(r.status_code == 409, "an answer with a stale interrupt id gets 409")
-            q2 = (await client.get(f"/runs/{run2}")).json()["question"]
-            twice = {"interrupt_id": q2["interrupt_id"], "answer": "skip"}
-            codes = sorted(
-                r.status_code
-                for r in await asyncio.gather(
-                    client.post(f"/runs/{run2}/answer", json=twice),
-                    client.post(f"/runs/{run2}/answer", json=twice),
-                )
-            )
-            print("   two answers at once:", codes)
+            codes = sorted(r.status_code for r in results)
+            print("   two answers at once (same process):", codes)
             check(codes == [202, 409], "a double click resumes once")
-            await wait_status(client, run2, "done")
-            r = await client.get("/runs/nope")
+            await wait_status(c, run2, "waiting")  # run 2 is now in round 2
+            r = await c.get("/runs/nope")
             check(r.status_code == 404, "unknown run gets 404")
 
-        print("6. how often each node really ran (run 1 + run 2)")
-        effects = Counter((OUT / "runs.sqlite.effects").read_text().split())
-        print("  ", dict(effects))
-        check(effects["playtest"] == 2, "playtest once per run, never repeated by the resume")
-        check(effects["approve"] == 4, "approve twice per run: it re-runs from the top on resume")
-        check(effects["apply"] == 2, "apply once per run (the double click did not resume twice)")
+        print("7. how often each node really ran, per run and round")
+        lines = (OUT / "runs.sqlite.effects").read_text().split("\n")
+        effects = Counter(tuple(x.split()) for x in lines if x)
+        for run, name in ((run1, "run 1"), (run2, "run 2")):
+            print(
+                f"   {name}:",
+                {f"{n} r{r}": k for (i, n, r), k in sorted(effects.items()) if i == run},
+            )
+        check(
+            all(effects[(run1, "playtest", r)] == 1 for r in "12"),
+            "playtest once per round, never repeated by a resume or restart",
+        )
+        check(
+            all(effects[(run1, "approve", r)] == 2 for r in "12"),
+            "approve twice per round: it re-runs from the top on resume",
+        )
+        check(all(effects[(run1, "apply", r)] == 1 for r in "12"), "apply once per round")
+        check(effects[(run2, "apply", "1")] == 1, "run 2: the double click applied once")
     finally:
         kill(server)
 

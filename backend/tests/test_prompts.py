@@ -343,8 +343,8 @@ def ts_prompt_like_literals(source: str) -> list[int]:
     not see JSX text between tags, and can miss text next to a regex literal. Those are cheap to
     add if a prompt ever slips through; the review checklist covers the rest. Literals where two
     in five words look like Tailwind classes (`items-center`, `hover:x`) are skipped. A literal is
-    also skipped when `// not-a-prompt` is on the line it starts on or the line before (say why).
-    Test files are not scanned.
+    also skipped when `// not-a-prompt` is on the line it starts on, or alone on the line before
+    (say why). Test files are not scanned.
     """
     lines = source.splitlines()
     return [
@@ -352,7 +352,8 @@ def ts_prompt_like_literals(source: str) -> list[int]:
         for line, text in ts_string_literals(source)
         if looks_like_prompt(text)
         and not is_css_classes(text)
-        and not any(TS_MARKER in lines[k] for k in (line - 2, line - 1) if 0 <= k < len(lines))
+        and TS_MARKER not in lines[line - 1]
+        and not (line >= 2 and lines[line - 2].strip().startswith(TS_MARKER))
     ]
 
 
@@ -408,3 +409,7 @@ def test_ts_detector_review_holes() -> None:
     # templates nested inside ${...}
     nested = "const P = `head ${ok ? `" + WORDS + "` : ``} tail`;\n"
     assert ts_prompt_like_literals(nested) == [1]
+    # a marker that belongs to another statement does not cover the next line
+    prompt = f'const P = "{WORDS}";\n'
+    assert ts_prompt_like_literals(f'const HELP = "x"; // not-a-prompt: help\n{prompt}') == [2]
+    assert ts_prompt_like_literals(f'const HELP = "see // not-a-prompt";\n{prompt}') == [2]

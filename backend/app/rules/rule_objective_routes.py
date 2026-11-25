@@ -22,11 +22,16 @@ def objective_routes(ctx: RuleContext) -> RuleResult:
     far_off: list[str] = []  # spawns whose second route is far longer than the first
     for name, route in ctx.main_routes.items():
         avoid = shared_ground(grid, route, cfg["corridor_m"], cfg["meet_m"])
-        other = alternative_route(grid, route, avoid, cfg["avoid_cost"])
-        if other.length_m > cfg["max_detour"] * route.length_m:
-            far_off.append(name)
-            continue
-        length, first, last = length_inside(grid, other, avoid)
+        limit_m = cfg["max_detour"] * route.length_m
+        other = alternative_route(grid, route, avoid, None)  # a way that shares nothing
+        if other is not None and other.length_m <= limit_m:
+            length, first, last = 0.0, 0, 0
+        else:  # the best way that shares as little as it must
+            other = alternative_route(grid, route, avoid, cfg["avoid_cost"])
+            if other.length_m > limit_m:
+                far_off.append(name)
+                continue
+            length, first, last = length_inside(grid, other, avoid)
         if worst is None or length > worst[0]:
             worst = (length, name, other, first, last)
     if far_off:

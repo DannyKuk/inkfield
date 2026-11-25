@@ -50,11 +50,17 @@ def shared_ground(grid: Grid, route: Route, corridor_m: float, meet_m: float) ->
     return near
 
 
-def alternative_route(grid: Grid, route: Route, avoid: np.ndarray, cost: float) -> Route | None:
-    """The shortest walk between the same ends when cells in `avoid` cost `cost` times more."""
-    graph = grid.walk_graph.copy()
-    graph.data = graph.data * np.where(avoid.ravel()[graph.indices], cost, 1.0)
-    path = shortest_path(grid, tuple(route.points[0]), tuple(route.points[-1]), graph)
+def alternative_route(
+    grid: Grid, route: Route, avoid: np.ndarray, cost: float | None
+) -> Route | None:
+    """Shortest walk between the same ends; `avoid` cells cost `cost` times more (None: closed)."""
+    start, goal = tuple(route.points[0]), tuple(route.points[-1])
+    if cost is None:
+        path = shortest_path(grid.with_blocked(avoid), start, goal)
+    else:
+        graph = grid.walk_graph.copy()
+        graph.data = graph.data * np.where(avoid.ravel()[graph.indices], cost, 1.0)
+        path = shortest_path(grid, start, goal, graph)
     return None if path is None else Route(route.spawn, path)
 
 

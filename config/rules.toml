@@ -31,7 +31,7 @@ type = "suggest"
 max_shared_m = 1.0
 # Ground within this distance of the first route counts as shared with it (also how wide an opening must be to not be a chokepoint).
 corridor_m = 2.0
-# Walking a metre on the first route's ground counts as this many metres when looking for the second (higher: longer detours to avoid sharing).
+# Used only when no walk avoids the first route's ground completely (within max_detour): a metre on that ground then counts as this many metres.
 avoid_cost = 10.0
 # Every route starts at the spawn and ends at X; ground within this distance of either end is not counted as shared.
 meet_m = 3.0

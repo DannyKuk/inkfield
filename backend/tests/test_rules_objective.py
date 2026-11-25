@@ -218,3 +218,19 @@ def test_rule6_reads_the_shared_main_routes():
         rules[7](ctx)
         rules[8](ctx)
     assert spy.call_count == 1
+
+
+def split_with_two_doors(lower_y):
+    """An 80 x 60 map split by a wall: a 2.5 m door on the direct line and a 4 m door lower."""
+    walls = room(0.0, 0.0, 80.0, 60.0) + [
+        ((40.0, 0.0), (40.0, 3.75)),
+        ((40.0, 6.25), (40.0, lower_y - 2.0)),
+        ((40.0, lower_y + 2.0), (40.0, 60.0)),
+    ]
+    return make(walls=walls, size=(80.0, 60.0), a=(5.0, 5.0), b=(75.0, 55.0), x=(75.0, 5.0))
+
+
+def test_rule6_a_separate_second_door_passes_even_when_it_is_a_long_detour():
+    for lower_y in (45.0, 50.0):
+        r = run_rule(6, split_with_two_doors(lower_y))
+        assert r.passed and r.value == 0.0, lower_y

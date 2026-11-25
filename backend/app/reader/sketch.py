@@ -47,6 +47,7 @@ class PixelCutout:
     marker: int | None = None
     cover: int | None = None
     walls: tuple[int, ...] = ()
+    fallback: tuple[Shape | None, tuple[Segment, ...]] = (None, ())  # a marker's cover and walls
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,8 @@ class Cutout:
     marker: int | None
     cover: int | None
     walls: tuple[int, ...]
+    fallback_cover: Cover | None = None  # what a marker blob is if it is no letter: put these
+    fallback_walls: tuple[Wall, ...] = ()  # in its place, so no drawn line is lost
 
 
 @dataclass
@@ -148,16 +151,16 @@ def read_pixels(image: np.ndarray) -> PixelReading:
             if (box := close_open_shape(part, own, width, eps)) is not None:
                 part, found, bridge = box
                 result.closures.append(bridge)
-        lines = part.mask
+        fallback: tuple[Shape | None, list[Segment]] = (None, [])
         if isinstance(found, Marker):
             result.markers.append(found)
-        elif isinstance(found, Shape):
-            result.covers.append(found)
-            lines = without_outline(part, found, gap)
-        if not isinstance(found, Marker) and (found is None or lines.sum() >= gap * 20):
-            result.walls += trace_segments(lines, min_path_px=gap * 3, eps=eps)
+            fallback = _geometry(part, classify(part, width, eps, symbols=False), gap, eps)
+        else:
+            cover, walls = _geometry(part, found, gap, eps)
+            result.covers += [cover] if cover else []
+            result.walls += walls
         if max(bounds[2:]) < CUTOUT_MAX * width:
-            result.cutouts.append(_cutout(rgb, bounds, found, before, result))
+            result.cutouts.append(_cutout(rgb, bounds, found, before, result, fallback))
     order = sorted(
         range(len(result.markers)), key=lambda i: (result.markers[i].x, result.markers[i].y)
     )
@@ -180,7 +183,17 @@ def _rgb(image: np.ndarray) -> np.ndarray:
     return image[..., :3]
 
 
-def _cutout(rgb, box, found, before: tuple[int, int, int], result: PixelReading) -> PixelCutout:
+def _geometry(part, found: Shape | None, gap: int, eps: float) -> tuple[Shape | None, list]:
+    """The cover and the traced walls of a part that is not a marker."""
+    if not isinstance(found, Shape):
+        return None, trace_segments(part.mask, min_path_px=gap * 3, eps=eps)
+    lines = without_outline(part, found, gap)
+    if lines.sum() < gap * 20:
+        return found, []
+    return found, trace_segments(lines, min_path_px=gap * 3, eps=eps)
+
+
+def _cutout(rgb, box, found, before, result: PixelReading, fallback) -> PixelCutout:
     """The cutout of one small part, pointing at what was just read from it."""
     x, y, w, h = box
     pad = max(w, h) // 2
@@ -188,7 +201,10 @@ def _cutout(rgb, box, found, before: tuple[int, int, int], result: PixelReading)
     n_walls, n_covers, n_markers = before
     walls = tuple(range(n_walls, len(result.walls)))
     if isinstance(found, Marker):
-        return PixelCutout(box, image, "marker", marker=n_markers)
+        cover, fallback_walls = fallback
+        return PixelCutout(
+            box, image, "marker", marker=n_markers, fallback=(cover, tuple(fallback_walls))
+        )
     if isinstance(found, Shape):
         return PixelCutout(box, image, "cover", cover=n_covers, walls=walls)
     return PixelCutout(box, image, "walls", walls=walls)
@@ -206,12 +222,13 @@ def to_metres(pixels: PixelReading, width_m: float = DEFAULT_WIDTH_M) -> Reading
     def m(x: float, y: float) -> tuple[float, float]:
         return round((x + 0.5) * scale, 3), round((y + 0.5) * scale, 3)
 
+    def cover(shape: Shape) -> Cover:
+        return Cover(points=[m(x, y) for x, y in shape.points], height=shape.height)
+
     return Reading(
         size_m=(width_m, round(height_px * scale, 3)),
         walls=[Wall(a=m(*a), b=m(*b)) for a, b in pixels.walls],
-        covers=[
-            Cover(points=[m(x, y) for x, y in c.points], height=c.height) for c in pixels.covers
-        ],
+        covers=[cover(c) for c in pixels.covers],
         marker_candidates=[(*m(k.x, k.y), round(k.r * scale, 3)) for k in pixels.markers],
         pixels=pixels,
         cutouts=[
@@ -223,6 +240,8 @@ def to_metres(pixels: PixelReading, width_m: float = DEFAULT_WIDTH_M) -> Reading
                 c.marker,
                 c.cover,
                 c.walls,
+                cover(c.fallback[0]) if c.fallback[0] else None,
+                tuple(Wall(a=m(*a), b=m(*b)) for a, b in c.fallback[1]),
             )
             for c in pixels.cutouts
             for x, y, w, h in [c.box]

@@ -17,7 +17,8 @@ LOW_COVER_MAX = 0.09  # smaller closed shapes are low cover, larger are full cov
 ROOMY = 0.3  # the inside must fill this share of the bounding box to count as a closed shape
 LETTER_ROOMY = 0.35  # ... and a small part with a roomier inside than this is not a letter
 CUTOUT_MAX = 0.10  # a part smaller than this may be a letter: it is cut out for the letter question
-SECOND_LOOP = 0.05  # of the bounding box: a second loop this big makes a small shape a symbol
+SECOND_LOOP = 0.05  # of the bounding box: a small shape with a second loop this big ...
+LOOPS_FILL = 0.65  # ... whose loops fill less of its box than this is a symbol (a B), not a cover
 
 
 @dataclass(frozen=True)
@@ -95,18 +96,24 @@ def _corners(outline: np.ndarray, eps: float) -> np.ndarray | None:
     return None
 
 
-def classify(part: Part, width: int, eps: float) -> Marker | Shape | None:
-    """Marker candidate, closed shape, or None (the part is just lines)."""
+def classify(part: Part, width: int, eps: float, symbols: bool = True) -> Marker | Shape | None:
+    """Marker candidate, closed shape, or None (the part is just lines). Without `symbols`, never
+    a marker: what the part is if it is not a letter."""
     size = max(part.w, part.h) / width
     holes = _holes(part)
     biggest_hole = max((cv2.contourArea(c) for c in holes), default=0.0)
     box = part.w * part.h
-    if size < MARKER_MAX and biggest_hole < LETTER_ROOMY * box:
+    if symbols and size < MARKER_MAX and biggest_hole < LETTER_ROOMY * box:
         return Marker(part.x + part.w / 2, part.y + part.h / 2, max(part.w, part.h) / 2)
     if size < SHAPE_MAX and biggest_hole > ROOMY * box:
         loops = sorted((cv2.contourArea(c) for c in holes), reverse=True)
-        if size < CUTOUT_MAX and len(loops) > 1 and loops[1] > SECOND_LOOP * box:
-            # a cover is one outline; a small part with two loops is a symbol, such as a B
+        if (
+            symbols
+            and size < CUTOUT_MAX
+            and len(loops) > 1
+            and loops[1] > SECOND_LOOP * box
+            and sum(loops) < LOOPS_FILL * box  # a box with a line across still fills its box
+        ):
             return Marker(part.x + part.w / 2, part.y + part.h / 2, max(part.w, part.h) / 2)
         outline = max(holes, key=cv2.contourArea)
         corners = _corners(outline, eps)

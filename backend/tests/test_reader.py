@@ -10,7 +10,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from app.layout import Layout, Markers
-from app.reader import DEFAULT_WIDTH_M, load_image, read_sketch
+from app.reader import DEFAULT_WIDTH_M, load_image, parts, read_sketch
 from app.reader.ink import dilate
 from app.reader.join import DOOR_GAP
 from app.reader.sketch import Reading
@@ -805,6 +805,11 @@ def _recorded(sample: str) -> list[dict]:
     return json.loads((LETTERS / f"{sample}.letters.json").read_text())["cutouts"]
 
 
+# The paper's corners in the paper sample, read off its brightness steps (the sheet runs off the
+# photo's left border near the bottom).
+PAPER_EDGES = np.array([(53, 77), (1396, 103), (1441, 1096), (0, 1076)], np.int32)
+
+
 def test_paper_sample_meets_the_targets(paper: np.ndarray) -> None:
     """F1 against the ink at least 0.95, the 4 drawn boxes as covers, A, B and X as the 3 marker
     candidates, in under 2 s."""
@@ -816,8 +821,12 @@ def test_paper_sample_meets_the_targets(paper: np.ndarray) -> None:
     assert len(reading.covers) == 4
     assert len(reading.marker_candidates) == 3
     assert seconds < 2.0
-    frame = reading.pixels.outside_ink[206:907, 157:1168]  # the map frame, 8.4-62.3 x 11-48.4 m
-    assert not frame.any(), "map ink was dropped as off the paper"
+    # the F1 leaves out dropped ink: check it against the paper's edges measured by hand
+    paper_mask = cv2.fillPoly(np.zeros(paper.shape[:2], np.uint8), [PAPER_EDGES], 1)
+    on_paper = cv2.erode(paper_mask, np.ones((21, 21), np.uint8)) > 0  # 0.5 m in from the edge
+    assert not (reading.pixels.outside_ink & on_paper).any(), "ink on the paper was dropped"
+    kept = reading.pixels.ink & ~reading.pixels.outside_ink
+    assert not (kept & (paper_mask == 0)).any(), "ink off the paper was kept"
 
 
 def test_the_paper_marker_candidates_are_the_letters(paper_reading: Reading) -> None:
@@ -916,3 +925,78 @@ def test_a_room_with_two_parts_is_not_a_symbol() -> None:
     page[300:503, 550:553] = 0  # a wall across the middle
     reading = read_sketch(page)
     assert reading.marker_candidates == [] and reading.cutouts == []
+
+
+def _plain_box(page: np.ndarray, x: int = 500, y: int = 400, w: int = 100, h: int = 100) -> None:
+    cv2.rectangle(page, (x, y), (x + w, y + h), 0, 3)
+
+
+def _doodle(radius: int):
+    def draw(page: np.ndarray) -> None:
+        _plain_box(page)
+        cv2.circle(page, (530, 430), radius, 0, 3)
+        cv2.line(page, (500, 430), (530 - radius, 430), 0, 3)
+
+    return draw
+
+
+@pytest.mark.parametrize(
+    "draw",
+    [
+        lambda p: (_plain_box(p), cv2.line(p, (500, 470), (600, 470), 0, 3)),
+        lambda p: (_plain_box(p), cv2.line(p, (500, 485), (600, 485), 0, 3)),
+        lambda p: (_plain_box(p), cv2.line(p, (500, 400), (600, 500), 0, 3)),
+        lambda p: (_plain_box(p, w=130), cv2.line(p, (500, 475), (630, 475), 0, 3)),
+        lambda p: (_plain_box(p, w=140), cv2.line(p, (570, 400), (570, 500), 0, 3)),
+        _doodle(16),
+        _doodle(20),
+        _doodle(24),
+    ],
+    ids=[
+        "box, line across at 70%",
+        "box, line across at 85%",
+        "box, diagonal",
+        "130 x 100 box, line across",
+        "two-room hut",
+        "cover with a doodle loop r16",
+        "r20",
+        "r24",
+    ],
+)
+def test_a_small_shape_with_a_line_inside_is_not_a_symbol(draw, monkeypatch) -> None:
+    """Its loops fill its box: it reads as without the symbol rule, a cover and walls."""
+    page = np.full((1000, 1500), 255, np.uint8)
+    draw(page)
+    reading = read_sketch(page)
+    assert reading.marker_candidates == [] and reading.covers
+    monkeypatch.setattr(parts, "LOOPS_FILL", 0.0)
+    assert _counts(reading) == _counts(read_sketch(page))
+
+
+def _shapes(covers) -> list[list[tuple[float, float]]]:
+    return sorted(sorted(c.points) for c in covers)
+
+
+def test_on_other_a_marker_cutout_gives_back_the_code_reading(paper_reading, paper, monkeypatch):
+    """The B's fallback is the cover and walls it was read as before it was a marker blob."""
+    monkeypatch.setattr(parts, "LOOPS_FILL", 0.0)
+    without_rule = read_sketch(paper)
+    (b,) = [c for c in paper_reading.cutouts if c.box_px == (837, 303, 80, 98)]
+    assert b.read_as == "marker" and b.fallback_cover is not None
+    covers = _shapes([*paper_reading.covers, b.fallback_cover])
+    assert covers == _shapes(without_rule.covers)
+    walls = sorted((w.a, w.b) for w in [*paper_reading.walls, *b.fallback_walls])
+    assert walls == sorted((w.a, w.b) for w in without_rule.walls)
+
+
+def test_every_marker_cutout_keeps_its_lines(paper_reading: Reading) -> None:
+    """A is lines if it is not a letter; a short wall read as a blob keeps its wall. The X is too
+    small to trace (2 m): on "other" it stays an unlabelled blob."""
+    by_box = {c.box_px: c for c in paper_reading.cutouts}
+    assert by_box[(296, 444, 86, 84)].fallback_walls  # the A
+    x = by_box[(810, 539, 39, 32)]
+    assert x.read_as == "marker" and x.fallback_cover is None and not x.fallback_walls
+    page = np.full((600, 1500), 255, np.uint8)
+    page[300:303, 600:660] = 0  # a 3 m wall: smaller than a marker blob
+    (cutout,) = read_sketch(page).cutouts
+    assert cutout.read_as == "marker" and len(cutout.fallback_walls) == 1

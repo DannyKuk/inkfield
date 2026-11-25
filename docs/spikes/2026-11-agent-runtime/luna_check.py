@@ -12,12 +12,14 @@
 fix proposal, and call a read-only check tool before answering?
 
   uv run luna_check.py --stub     no network: a local fake OpenRouter checks the whole flow
+                                  (--stub-variant tools-400 / no-tool: the failure paths)
   uv run luna_check.py --live     real calls (ask the user first): at most 5, cost printed
 
 Calls, in order, with a hard cap of 5 (max_retries=0, so LangChain never retries on its own):
   1. structured: paper sample, round "spawns and X", schema FixProposal (strict json_schema)
   2-4. tool turn: same map, check_rules tool + the same schema; the model calls the tool,
-       gets the result, answers (up to 3 calls; stops early when it answers)
+       gets the result, answers (up to 3 calls; stops early when it answers). Only if the API
+       rejects tools + schema together: the same turn with tools only.
   5. structured again on the digital sample, if a call is left (a second data point)
 
 Every call is recorded (request body and response body, no headers, so no key) to
@@ -254,7 +256,7 @@ class Recorder:
 
 
 # ------------------------------------------------------------ the stub ----
-def stub_transport() -> httpx.MockTransport:
+def stub_transport(variant: str) -> httpx.MockTransport:
     """A fake OpenRouter: answers like the chat completions API, checks the request shape."""
 
     def proposal() -> str:
@@ -276,13 +278,15 @@ def stub_transport() -> httpx.MockTransport:
     def handle(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
         assert request.url.path.endswith("/chat/completions"), request.url.path
-        rf = body["response_format"]
-        assert rf["type"] == "json_schema" and rf["json_schema"]["strict"] is True, rf
+        rf = body.get("response_format")
+        assert rf is None or (rf["type"] == "json_schema" and rf["json_schema"]["strict"]), rf
         assert body["usage"] == {"include": True}
         roles = [m["role"] for m in body["messages"]]
         message = {"role": "assistant", "content": proposal()}
         finish = "stop"
-        if body.get("tools") and "tool" not in roles:
+        if body.get("tools") and rf and variant == "tools-400":
+            return httpx.Response(400, json={"error": {"message": "stub: tools rejected"}})
+        if body.get("tools") and "tool" not in roles and variant != "no-tool":
             assert body["tools"][0]["function"]["strict"] is True
             args = {
                 "spawn_a_x": 18.1,
@@ -327,6 +331,7 @@ def main() -> None:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--stub", action="store_true")
     mode.add_argument("--live", action="store_true")
+    parser.add_argument("--stub-variant", choices=["ok", "tools-400", "no-tool"], default="ok")
     args = parser.parse_args()
 
     settings = get_settings()
@@ -334,13 +339,15 @@ def main() -> None:
     rec = Recorder(LIVE_DIR if args.live else STUB_DIR, model)
     hooks = {"request": [rec.on_request], "response": [rec.on_response]}
     if args.live:
+        if model != "openai/gpt-6-luna":  # the user approved Luna calls at Luna's price
+            sys.exit(f"MODEL is {model!r}, not openai/gpt-6-luna: not calling")
         if settings.openrouter_api_key is None:
             sys.exit("OPENROUTER_API_KEY is not set (repo .env)")
         key = settings.openrouter_api_key.get_secret_value()
         http = httpx.Client(event_hooks=hooks, timeout=180)
     else:
         key = "stub"
-        http = httpx.Client(transport=stub_transport(), event_hooks=hooks)
+        http = httpx.Client(transport=stub_transport(args.stub_variant), event_hooks=hooks)
     llm = ChatOpenAI(
         model=model,
         base_url=OPENROUTER,
@@ -367,11 +374,13 @@ def main() -> None:
         rec.save(label, [system_p, fix_p], parsed, note=str(out["parsing_error"] or ""))
         return parsed is not None
 
-    def tool_turn() -> bool:
+    def tool_turn(label: str, with_schema: bool) -> bool:
         layout, values = request_values("paper")
         tool = make_tool(layout)
-        agent = llm.bind_tools([tool], strict=True, response_format=FixProposal)
+        schema = {"response_format": FixProposal} if with_schema else {}
+        agent = llm.bind_tools([tool], strict=True, **schema)
         messages = [system, HumanMessage(tool_p.render(**values))]
+        results[f"{label}-tool-calls"] = 0
         for turn in range(3):
             ai = agent.invoke(messages)
             messages.append(ai)
@@ -380,23 +389,29 @@ def main() -> None:
                     result = tool.invoke(tc["args"])
                     print(f"    tool {tc['name']}({json.dumps(tc['args'])}) -> {result}")
                     messages.append(ToolMessage(result, tool_call_id=tc["id"]))
-                results["tool-calls"] = results.get("tool-calls", 0) + len(ai.tool_calls)
-                rec.save(f"tool-turn-{turn + 1}", [system_p, tool_p], None, note="tool call")
+                results[f"{label}-tool-calls"] += len(ai.tool_calls)
+                rec.save(f"{label}-{turn + 1}", [system_p, tool_p], None, note="tool call")
                 continue
             parsed = ai.additional_kwargs.get("parsed")
             answer = parsed.model_dump() if isinstance(parsed, BaseModel) else parsed
             if answer is None and ai.content:
                 answer = FixProposal.model_validate_json(ai.content).model_dump()
-            rec.save(f"tool-turn-{turn + 1}", [system_p, tool_p], answer, note="final answer")
+            rec.save(f"{label}-{turn + 1}", [system_p, tool_p], answer, note="final answer")
             return answer is not None
         return False
 
+    def tools_rejected() -> bool:  # only then: the same turn without the response schema
+        return str(results.get("tool-turn")).startswith("error")
+
     steps = [
-        ("structured-paper", lambda: structured_call("paper", "structured-paper")),
-        ("tool-turn", tool_turn),
-        ("structured-digital", lambda: structured_call("digital", "structured-digital")),
+        ("structured-paper", lambda: structured_call("paper", "structured-paper"), None),
+        ("tool-turn", lambda: tool_turn("tool-turn", with_schema=True), None),
+        ("tools-only", lambda: tool_turn("tools-only", with_schema=False), tools_rejected),
+        ("structured-digital", lambda: structured_call("digital", "structured-digital"), None),
     ]
-    for name, run in steps:
+    for name, run, only_if in steps:
+        if only_if and not only_if():
+            continue
         if len(rec.calls) >= MAX_CALLS:
             print(f"  {name}: skipped, call cap reached")
             continue

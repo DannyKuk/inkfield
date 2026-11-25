@@ -110,6 +110,7 @@ async def main() -> None:
     port = free_port()
     base = f"http://127.0.0.1:{port}"
     server = start_server(port)
+    pid1 = httpx.get(f"{base}/health").json()["pid"]
     try:
         async with httpx.AsyncClient(base_url=base, timeout=30) as client:
             print("1. start a run, stream until the question")
@@ -133,6 +134,9 @@ async def main() -> None:
         print("3. SIGKILL the server while run 1 waits; start a new process on the same file")
         kill(server)
         server = start_server(port)
+        pid2 = httpx.get(f"{base}/health").json()["pid"]
+        print(f"   server process {pid1} killed, new process {pid2}")
+        check(pid2 != pid1, "a new server process answers")
         async with httpx.AsyncClient(base_url=base, timeout=30) as client:
             body = (await client.get(f"/runs/{run1}")).json()
             print("   GET after restart:", json.dumps({k: body[k] for k in ("status", "next")}))

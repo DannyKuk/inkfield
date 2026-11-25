@@ -2,11 +2,13 @@
    SSE: snapshot(running) -> progress(playtest 0.33) -> progress(playtest 0.67) -> progress(playtest 1.00) -> stage_finished(playtest) -> question(waiting)
   [ok] 3 progress events streamed live
   [ok] stream ends with the question
-   question: {"interrupt_id": "6946f0b4adfaf734973a24149039bcf7", "question": "Which fix do you approve?", "options": ["move spawn B 4 m", "move X 3 m", "skip"]}
+   question: {"interrupt_id": "a601e7021716f3faa291519be0fe62c8", "question": "Which fix do you approve?", "options": ["move spawn B 4 m", "move X 3 m", "skip"]}
 2. a client that hangs up early does not stop the run
    SSE (closed after 2): snapshot(running) -> progress(playtest 0.33)
   [ok] run 2 reached the question anyway (waiting)
 3. SIGKILL the server while run 1 waits; start a new process on the same file
+   server process 63418 killed, new process 63424
+  [ok] a new server process answers
    GET after restart: {"status": "waiting", "next": ["approve"]}
   [ok] status after restart is waiting
   [ok] same question (and interrupt id) after restart

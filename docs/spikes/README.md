@@ -69,7 +69,7 @@ Equal distance is not fair: cover and sightlines decide. Hence a minimum spawn d
 
 ## 7. Agent runtime: approval pause over HTTP (#3)
 
-Stub LangGraph graph with an `interrupt()` and a SQLite checkpointer behind FastAPI and SSE, in [`2026-11-agent-runtime/`](2026-11-agent-runtime/) (`uv run check_runtime.py`). The run pauses for the answer, resumes from `POST /runs/{id}/answer`, and survives a SIGKILL of the server during the pause; one SSE stream shows progress, the question and the resumed run. 17/17 checks pass. Pattern and pitfalls: [decision](../decisions/agent-runtime.md).
+Stub LangGraph graph with an `interrupt()` and a SQLite checkpointer behind FastAPI and SSE, in [`2026-11-agent-runtime/`](2026-11-agent-runtime/) (`uv run check_runtime.py`). The run pauses for the answer, resumes from `POST /runs/{id}/answer`, and survives a SIGKILL of the server during the pause; one SSE stream shows progress, the question and the resumed run. 18/18 checks pass. Pattern and pitfalls: [decision](../decisions/agent-runtime.md).
 
 ## Earlier (23–24 Nov)
 

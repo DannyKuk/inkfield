@@ -4,11 +4,11 @@
 
 ## What the spike showed
 
-Stub graph `playtest → approve (interrupt) → apply`, no model. `check_runtime.py` starts the server as a real process, kills it with SIGKILL during the pause, starts a new one on the same SQLite file and answers. **All 17 checks pass** ([output](../spikes/2026-11-agent-runtime/results/runtime-check.txt)):
+Stub graph `playtest → approve (interrupt) → apply`, no model. `check_runtime.py` starts the server as a real process, kills it with SIGKILL during the pause, starts a new one on the same SQLite file and answers. **All 18 checks pass** ([output](../spikes/2026-11-agent-runtime/results/runtime-check.txt)):
 
 ```
 SSE:  snapshot(running) -> progress(0.33) -> progress(0.67) -> progress(1.00) -> stage_finished(playtest) -> question(waiting)
-SIGKILL, new process:  GET /runs/{id} -> {"status": "waiting", "next": ["approve"]}, same question and interrupt id
+SIGKILL pid 63418, new pid 63424:  GET /runs/{id} -> {"status": "waiting", "next": ["approve"]}, same question and interrupt id
 SSE (one stream across the answer):  snapshot(waiting) -> stage_finished(approve) -> stage_finished(apply) -> finished(done)
 second answer 409 · stale interrupt id 409 · two answers at once [202, 409] · unknown run 404
 client hung up after 2 events: the run still reached the question
@@ -26,15 +26,14 @@ nodes run: playtest 1 per run, approve 2 per run, apply 1 per run
 ## What to avoid
 
 - **Code before `interrupt()` runs again on resume** (the node restarts from the top: `approve` ran twice per run). Expensive or paid work (bots, Luna) goes in its own node *before* the approval node; the approval node only asks.
-- **Driving the graph from the SSE handler:** a closed browser tab would cancel the run.
 - **Run status in memory:** it is gone after a restart; read it from the checkpoint.
-- **The default `durability="async"`:** the last step's checkpoint can be lost on a hard kill. `"sync"` costs nothing noticeable here.
+- Precautions, not measured here: don't drive the graph from the SSE handler (closing the tab would cancel the request and with it the run; measured only the other way round: with a background task the run goes on); use `durability="sync"` rather than the default `"async"`, which writes checkpoints in the background, so a hard kill could lose the last one (`"sync"` cost nothing noticeable here).
 
 **Not tested** (for #6 to decide): a crash *inside* a node (`stalled`; `astream(None, config)` re-runs that node, so it needs to be safe to repeat or #6 marks the run failed); replaying missed events after a reconnect (`Last-Event-ID`; the snapshot on connect covers what the UI needs); two interrupts pending at once (parallel nodes would need `Command(resume={interrupt_id: value})`).
 
 ## Luna through LangChain
 
-*Pending the user's OK for the live run* (`luna_check.py --live`, at most 5 calls). The script already passes against a local fake OpenRouter (`--stub`): chat completions API, strict `json_schema` response format, strict tool schema, OpenRouter usage with cost, recordings written.
+*Pending the user's OK for the live run* (`luna_check.py --live`, at most 5 calls). The script already passes against a local fake OpenRouter (`--stub`): chat completions API, strict `json_schema` response format, strict tool schema, OpenRouter usage with cost, recordings written; also when the API rejects tools plus schema together (it falls back to tools only) and when the model skips the tool. The model is checked to be `openai/gpt-6-luna` before any live call.
 
 ## Recorded answers for replay (#5, #41)
 

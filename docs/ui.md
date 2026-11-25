@@ -71,11 +71,11 @@ Purpose: start a run from a photo of a sketch or one of the two samples.
 |  Or try a sample                                                   |
 |  +---------------------------+   +---------------------------+     |
 |  | [thumb: paper-sketch.png] |   | [thumb: digital-sketch]   |     |
-|  | Pencil on paper           |   | Drawn on a tablet         |     |
+|  | Paper sketch              |   | Digital sketch            |     |
 |  | [ Use this sample ]       |   | [ Use this sample ]       |     |
 |  +---------------------------+   +---------------------------+     |
 |                                                                    |
-|  Draw in the browser: comes with the editor (#83).                 |
+|  Draw in the browser: comes with the editor (#17).                 |
 +--------------------------------------------------------------------+
 ```
 
@@ -98,7 +98,7 @@ Purpose: watch each stage happen, live from the SSE events.
  (v) done  (*) running  ( ) not started  (?) needs you  (x) failed
 ```
 
-- **Components:** Badge (status per stage), Progress (running stage), Separator (connectors), Tooltip (full note and duration on hover). A horizontal row of these acts as the stepper; on narrow screens it scrolls sideways.
+- **Components:** Badge (status per stage), Progress (running stage), Separator (connectors), Tooltip (full note and duration on hover), Button, Alert, Skeleton, Sonner. A horizontal row of these acts as the stepper; on narrow screens it scrolls sideways.
 - Stages: Read, Check, Playtest, Fix rounds (greyed with "coming in M2" until #16), Scene.
 - **Waiting for you:** the stage shows (?) and a [ Answer question ] button that reopens the dialog. A pending question comes back after a reload.
 - **Empty:** all five stages "not started" (the run was just created).
@@ -142,7 +142,7 @@ Purpose: answer the graph's questions; the run waits until the user does. Two ki
 +------------------------------------------------------------+
 ```
 
-- **Components:** Dialog (no close on outside click), ToggleGroup (A / B / X / Other per crop, single choice), Button, Badge ("we read: A"), Alert.
+- **Components:** Dialog (no close on outside click), ToggleGroup (A / B / X / Other per crop, single choice), Button, Badge ("we read: A"), Alert, Skeleton.
 - No text field: "Other" is a button, the user's drawing is not changed by an answer.
 - [ Send answer ] stays disabled until all marks on the map add up to exactly one A, B and X.
 - Closing the dialog (Esc) leaves the run paused; the timeline shows (?) with [ Answer question ].
@@ -156,7 +156,7 @@ Purpose: see the map as it was read and what the rules (and bots) found.
 
 ```
 +---------------------------------+----------------------------------+
-| [Show sketch]  [Kill zones]     | Rules               4 need work  |
+| Later: [Sketch]  [Kill zones]   | Rules               4 need work  |
 | +-----------------------------+ | +------------------------------+ |
 | | ##########   ##########     | | | (!) 2 Spawns can't see       | |
 | | # A . . . (2) . . . B #     | | |     each other      [must]   | |
@@ -177,10 +177,10 @@ Purpose: see the map as it was read and what the rules (and bots) found.
 - Map drawn as SVG from the layout (design §5): walls, low and full cover, A, B, X. Rule markers (numbered circles) sit where the problem is, with a line for sightline rules.
 - Hover a marker: Tooltip "Rule 2 (must): Spawn A sees Spawn B along this line, 34 m." Click a rule in the list: its marker is highlighted.
 - Rule 12 (bots say fair) shows the win rates with their intervals and the "relative comparison" line, never a bare number.
-- **Components:** Card (panel), Toggle (sketch underneath, kill zones), Tooltip, Badge (must / suggest, pass / fail), ScrollArea (rule list), Skeleton.
+- **Components:** Card (panel), Tooltip, Badge (must / suggest, pass / fail), ScrollArea (rule list), Skeleton, Alert. Later: Toggle for the sketch underneath and kill zones (not in #79; needs the stored photo and kill-zone data from the API).
 - **Empty:** before Read finishes: "The map appears here once the sketch is read."
 - **Loading:** Skeleton map while Read runs; after Read the map shows with "Checking rules…" in the list; the bots line shows Skeleton until Playtest finishes.
-- **Error:** Alert in the panel: "The map couldn't be drawn" (bad layout) or "Rule check failed"; the sketch underlay still shows.
+- **Error:** Alert in the panel: "The map couldn't be drawn" (bad layout) or "Rule check failed"; the rest of the run view keeps working.
 
 ## 5. 3D viewer with walk mode and theme switch (#80)
 
@@ -200,7 +200,7 @@ Purpose: look around and walk through the built map.
 +--------------------------------------------------------------------+
 ```
 
-- **Components:** Card (panel), ToggleGroup (Orbit / Walk; theme), Button, Skeleton, Alert. Canvas from react-three-fiber + drei (#37).
+- **Components:** Card (panel), ToggleGroup (Orbit / Walk; theme), Button, Skeleton, Progress, Alert. Canvas from react-three-fiber + drei (#37).
 - Theme names come from the scene stage (#11); "Theme 1 / 2" are placeholders.
 - **Empty:** before Scene finishes: "The 3D map appears when the scene is built."
 - **Loading:** Skeleton with "Building the 3D scene…" while Scene runs; then "Loading model…" with Progress while the `.glb` downloads.

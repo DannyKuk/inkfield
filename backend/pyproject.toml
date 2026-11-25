@@ -5,6 +5,8 @@ description = "Backend for the map prototyper: sketch reader, rules, bots, scene
 requires-python = ">=3.14"
 dependencies = [
     "fastapi",
+    "langgraph>=1.2.24",
+    "langgraph-checkpoint-sqlite>=3.1.3",
     "numpy>=2.5.5",
     "opencv-python-headless>=5.1.0.95",
     "pillow>=13.0.0",

@@ -21,9 +21,12 @@ type = "must"
 min_width_m = 2.0
 # ... or shut: a gap narrower than this counts as closed (nobody fits; the walk grid is shut there too).
 closed_below_m = 0.5
-# A narrow gap counts only if it is a way you must go through: shutting it would cut ground off or make the
-# walk around it this many metres longer. Covers in open ground, or beside a wall with room to walk round, don't.
-detour_m = 20.0
+# A narrow gap counts only if it is a way you must go through: shutting every narrow gap would cut ground off
+# or make the walk around the gap this many metres longer. The user chose 10 m: narrow doors into most rooms
+# are flagged; covers in open ground, or a small cover beside a wall with room to walk round, are not.
+detour_m = 10.0
+# The walk test starts this far (metres) out on each side of the gap; a spot inside a wall or crate moves to the nearest floor.
+probe_m = 1.5
 
 [sealed_areas]  # rule 10: no sealed areas
 type = "must"

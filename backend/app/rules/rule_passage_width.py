@@ -14,10 +14,8 @@ UNIT = "narrow gaps"
 Point = tuple[float, float]
 Edge = tuple[float, float, float, float]
 
-PROBE_M = 1.5  # how far from the gap the walk test starts on each side
 BUCKET_M = 4.0  # size of the lookup squares
 TOUCH_M = 0.05  # float slack when asking "is this point on that obstacle"
-SAME_PASSAGE_M = 12.0  # gaps further apart than this are not one corridor
 
 
 @dataclass(frozen=True)
@@ -48,10 +46,10 @@ def passage_width(ctx: RuleContext) -> RuleResult:
     # Widths are rounded to 0.1 m first so the shown numbers always match the verdict.
     narrow = [g for g in find_gaps(ctx, min_m) if shut_m <= round(g.width, 1) < min_m]
     narrow = sorted(
-        (g for g in narrow if is_way_through(ctx, g, narrow, cfg["detour_m"])),
+        (g for g in narrow if is_way_through(ctx, g, narrow, cfg)),
         key=lambda g: g.width,
     )
-    passages = _one_per_passage(narrow, build_index(obstacles(ctx)))
+    passages = _one_per_passage(narrow, build_index(obstacles(ctx)), min_m)
     where = [(round(g.middle[0], 1), round(g.middle[1], 1)) for g in passages]
     if not passages:
         text = f"Every passage is at least {min_m:.1f} m wide, or closed."
@@ -132,6 +130,16 @@ class Index:
         for key in self._keys(*box):
             found.update(self.squares.get(key, ()))
         return found
+
+    def within(self, point: Point, distance: float) -> bool:
+        """Is some obstacle's face closer to the point than `distance`?"""
+        x, y = point
+        pad = distance + 0.4
+        for n in self.near_box((x - pad, y - pad, x + pad, y + pad)):
+            item = self.items[n]
+            if any(_to_edge(x, y, e)[0] - item.radius < distance for e in item.edges):
+                return True
+        return False
 
     def covers_point(self, point: Point, skip: tuple[int, ...] = ()) -> bool:
         """Is the point on (or within float slack of) an obstacle?"""
@@ -227,16 +235,17 @@ def _crossing(a: Edge, b: Edge) -> bool:
 # --- is it a way you must go through ---------------------------------------------------------
 
 
-def is_way_through(ctx: RuleContext, gap: Gap, narrow: list[Gap], detour_m: float) -> bool:
+def is_way_through(ctx: RuleContext, gap: Gap, narrow: list[Gap], cfg: dict) -> bool:
     """Would shutting every narrow gap cut ground off, or force a walk of more than `detour_m`
     extra around the gap? All are shut together so two narrow doors don't vouch for each other."""
+    detour_m, probe_m = cfg["detour_m"], cfg["probe_m"]
     grid = ctx.map_grid
     cell = grid.cell_m
     (ax, ay), (bx, by) = gap.a, gap.b
     length = hypot(bx - ax, by - ay)
     mx, my = gap.middle
     nx, ny = -(by - ay) / length, (bx - ax) / length  # the way people walk through the gap
-    reach = (2 * PROBE_M + detour_m) / 2 + 1.0
+    reach = (2 * probe_m + detour_m) / 2 + 2.5
     rows, cols = grid.shape
     r0, r1 = max(floor((my - reach) / cell), 0), min(floor((my + reach) / cell) + 1, rows)
     c0, c1 = max(floor((mx - reach) / cell), 0), min(floor((mx + reach) / cell) + 1, cols)
@@ -244,16 +253,20 @@ def is_way_through(ctx: RuleContext, gap: Gap, narrow: list[Gap], detour_m: floa
         return False
     blocked = grid.blocked[r0:r1, c0:c1].copy()
     ox, oy = c0 * cell, r0 * cell  # local coordinates start at the window's corner
-    probes = [(mx + s * PROBE_M * nx - ox, my + s * PROBE_M * ny - oy) for s in (1, -1)]
     local = Grid((blocked.shape[1] * cell, blocked.shape[0] * cell), cell, blocked)
-    if any(blocked[local.cell_of(p)] or not _inside(p, blocked.shape, cell) for p in probes):
-        return False  # a nook or a thick cover: nothing is passed through
+    probes = []
+    for side in (1, -1):
+        p = (mx + side * probe_m * nx - ox, my + side * probe_m * ny - oy)
+        stand = local.standing_point(p) if _inside(p, blocked.shape, cell) else None
+        if stand is None:
+            return False  # nowhere to stand on that side: nothing is passed through
+        probes.append(stand)  # a probe inside a crate or wall moves to the nearest floor
     shut = blocked.copy()
     for other in narrow:
         (x0, y0), (x1, y1) = other.a, other.b
         _mark_capsule(shut, cell, (x0 - ox, y0 - oy), (x1 - ox, y1 - oy), 0.05)
     sealed = Grid(local.size_m, cell, shut)
-    straight = 2 * PROBE_M
+    straight = hypot(probes[0][0] - probes[1][0], probes[0][1] - probes[1][1])
     field = distance_field(sealed, probes[0], limit_m=straight + detour_m + 1.0)
     walk = float(field[sealed.cell_of(probes[1])])
     return not np.isfinite(walk) or walk - straight > detour_m
@@ -263,24 +276,23 @@ def _inside(p: Point, shape: tuple[int, int], cell: float) -> bool:
     return 0 <= p[0] < shape[1] * cell and 0 <= p[1] < shape[0] * cell
 
 
-def _one_per_passage(gaps: list[Gap], index: Index) -> list[Gap]:
-    """Gaps along one open stretch (a door seen from both jambs, the two ends of a corridor) are
-    one passage: keep the narrowest. Input is sorted narrowest first."""
+def _one_per_passage(gaps: list[Gap], index: Index, min_m: float) -> list[Gap]:
+    """The two ends of one corridor, or one door seen from both jambs, are one passage: keep the
+    narrowest. Input is sorted narrowest first."""
     kept: list[Gap] = []
     for gap in gaps:
-        if not any(_joined(gap, other, index) for other in kept):
+        if not any(_one_corridor(gap, other, index, min_m) for other in kept):
             kept.append(gap)
     return kept
 
 
-def _joined(a: Gap, b: Gap, index: Index) -> bool:
-    """Is open ground all the way from one gap's middle to the other's?"""
+def _one_corridor(a: Gap, b: Gap, index: Index, min_m: float) -> bool:
+    """Is a narrow strip of floor, narrower than the minimum, all the way from one gap's middle to
+    the other's? Two doors across a room or a hallway are joined by wide floor, so they are not."""
     (x0, y0), (x1, y1) = a.middle, b.middle
-    length = hypot(x1 - x0, y1 - y0)
-    if length > SAME_PASSAGE_M:
-        return False
-    steps = max(1, int(length / 0.25))
-    return not any(
-        index.covers_point((x0 + (x1 - x0) * k / steps, y0 + (y1 - y0) * k / steps))
-        for k in range(steps + 1)
-    )
+    steps = max(1, int(hypot(x1 - x0, y1 - y0) / 0.25))
+    for k in range(steps + 1):
+        point = (x0 + (x1 - x0) * k / steps, y0 + (y1 - y0) * k / steps)
+        if index.covers_point(point) or not index.within(point, min_m / 2):
+            return False
+    return True

@@ -187,11 +187,40 @@ def test_rule9_a_ring_of_400_pieces_is_fast_and_clean():
     assert r9.passed and r10.passed
 
 
+@pytest.mark.parametrize("behind", [1.2, 1.5, 1.9, 2.3])
+def test_rule9_a_crate_behind_the_door_does_not_hide_it(behind):
+    crate = [(rect(20 + behind - 0.3, 10.4, 20 + behind + 0.3, 11.0), "full")]
+    r = run_rule(9, scene(divider(1.0), covers=crate))
+    assert not r.passed and r.value == 1.0 and "wide;" in r.explanation
+
+
+def test_rule9_two_doors_across_a_room_are_two_passages():
+    left = [((10.0, 10.0), (10.0, 14.3)), ((10.0, 15.7), (10.0, 20.0))]
+    right = [((20.0, 10.0), (20.0, 14.3)), ((20.0, 15.7), (20.0, 20.0))]
+    room_walls = [((10.0, 10.0), (20.0, 10.0)), ((10.0, 20.0), (20.0, 20.0))]
+    r = run_rule(9, scene(left + right + room_walls))
+    assert not r.passed and r.value == 2.0 and len(r.location) == 2
+
+
+def test_rule9_two_doors_on_opposite_sides_of_a_hallway_are_two_passages():
+    top = [((8.0, 13.3), (13.3, 13.3)), ((14.7, 13.3), (32.0, 13.3))]
+    bottom = [
+        ((8.0, 16.7), (19.3, 16.7)),
+        ((20.7, 16.7), (32.0, 16.7)),
+    ]  # 3.0 m hall, doors 6 m apart
+    r = run_rule(9, scene(top + bottom))
+    assert not r.passed and r.value == 2.0 and len(r.location) == 2
+
+
 @pytest.mark.parametrize("name", ["paper-sketch", "digital-sketch"])
 def test_rule9_on_the_samples(name):
     layout = Layout.model_validate_json((FIXTURES / f"{name}.layout.json").read_text())
     r = run_rule(9, layout)
-    assert r.passed and r.value == 0.0
+    if name == "digital-sketch":
+        assert r.passed and r.value == 0.0
+    else:  # a low cover 1.7 m from the outer wall
+        assert not r.passed and r.value == 1.0 and r.location == [(61.2, 17.4)]
+        assert "only 1.7 m" in r.explanation
 
 
 # --- rule 10 ------------------------------------------------------------------------------------

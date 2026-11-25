@@ -1,4 +1,5 @@
 import ast
+import re
 from pathlib import Path
 
 import pytest
@@ -6,10 +7,12 @@ import pytest
 from app.prompts import NAME, PROMPTS_DIR, PromptError, load_prompt, parse_prompt
 
 APP_DIR = Path(__file__).resolve().parents[1] / "app"
+FRONTEND_SRC = Path(__file__).resolve().parents[2] / "frontend" / "src"
 MAX_WORDS = 25
 MARKER = "# not-a-prompt"  # on a line of a long string that is not a prompt (say why)
-# Calls whose string arguments are messages for people or API docs, not prompts.
-MESSAGE_CALLS = ("Error", "Exception", "Warning", "Field")
+# Calls whose string arguments are messages for people, not prompts. `Field(...)` is handled
+# separately: only its `description` is API documentation, `default="..."` is checked.
+MESSAGE_CALLS = ("Error", "Exception", "Warning")
 HEAD = '---\nname: a\nversion: "1"\nmodel: m\n---\n'
 
 
@@ -77,10 +80,22 @@ def test_name_must_match_file_name(tmp_path: Path) -> None:
         load_prompt("one", tmp_path)
 
 
-@pytest.mark.parametrize("token", ["{mapName}", "{Map}", "{map-name}", "{ map }", "{map name}"])
+@pytest.mark.parametrize(
+    "token",
+    ["{mapName}", "{Map}", "{map-name}", "{ map }", "{map name}", "{map.width}", "{map[0]}"],
+)
 def test_mistyped_placeholders_raise(token: str) -> None:
     with pytest.raises(PromptError, match="looks like a placeholder"):
         parse_prompt(f"{HEAD}Hello {token}")
+
+
+def test_windows_line_endings_load(tmp_path: Path) -> None:
+    unix = '---\nname: crlf\nversion: "1"\nmodel: m\n---\nHello {x}\nbye\n'
+    (tmp_path / "crlf.md").write_bytes(unix.replace("\n", "\r\n").encode())
+    prompt = load_prompt("crlf", tmp_path)
+    assert (prompt.version, prompt.model) == ("1", "m")
+    assert prompt.template == "Hello {x}\nbye\n"
+    assert parse_prompt(unix.replace("\n", "\r\n")).content_hash == parse_prompt(unix).content_hash
 
 
 def test_escaped_brace_and_json_are_literal() -> None:
@@ -129,12 +144,15 @@ def text_of(node: ast.expr) -> str | None:
     return None
 
 
-def is_message_call(node: ast.AST) -> bool:
+def call_name(node: ast.AST) -> str:
     if not isinstance(node, ast.Call):
-        return False
+        return ""
     func = node.func
-    name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")
-    return name.endswith(MESSAGE_CALLS)
+    return func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")
+
+
+def is_message_call(node: ast.AST) -> bool:
+    return call_name(node).endswith(MESSAGE_CALLS)
 
 
 def looks_like_prompt(text: str) -> bool:
@@ -146,7 +164,8 @@ def prompt_like_literals(source: str) -> list[int]:
     """Line numbers of string expressions that read like a prompt (long, or multi-line prose).
 
     An f-string, a concatenation and a join of literals each count as one string. Docstrings,
-    exception messages, `Field(...)` calls and lines marked `# not-a-prompt` are skipped.
+    exception messages, the `description` of `Field(...)` and lines marked `# not-a-prompt` are
+    skipped.
     """
     lines = source.splitlines()
     found: list[int] = []
@@ -164,6 +183,14 @@ def prompt_like_literals(source: str) -> list[int]:
                         visit(child)  # decorators, defaults, annotations
             return
         if is_message_call(node):
+            return
+        if call_name(node) == "Field":
+            assert isinstance(node, ast.Call)
+            for arg in node.args:
+                visit(arg)
+            for keyword in node.keywords:
+                if keyword.arg != "description":  # `default="..."` is still checked
+                    visit(keyword.value)
             return
         if isinstance(node, ast.expr):
             text = text_of(node)
@@ -210,6 +237,179 @@ def test_detector_ignores_non_prompts() -> None:
     assert prompt_like_literals(f'"""Module docs {WORDS}"""\nx = "short"\n') == []
     assert prompt_like_literals(f'raise ValueError("{WORDS}")\n') == []
     assert prompt_like_literals(f'x = Field(description="{WORDS}")\n') == []
+    assert prompt_like_literals(f'x = Field(1, description="{WORDS}", ge=0)\n') == []
     assert prompt_like_literals(f'MSG = "{WORDS}"  {MARKER}: log text\n') == []
     assert prompt_like_literals(f'def f():\n    """{WORDS}"""\n') == []
     assert prompt_like_literals('x = "a short string " + name\n') == []
+
+
+def test_detector_checks_field_default() -> None:
+    assert prompt_like_literals(f'x = Field(default="{WORDS}")\n') == [1]
+    assert prompt_like_literals(f'x = Field("{WORDS}", description="short")\n') == [1]
+
+
+# --- The same check for the frontend (TypeScript) ------------------------------------------
+
+STRING_START = {'"', "'", "`"}
+TS_MARKER = "// not-a-prompt"
+
+
+ESCAPES = {"n": "\n", "r": "\n", "t": "\t"}
+
+
+def ts_string_literals(source: str) -> list[tuple[int, str]]:
+    """(line, text) of every string and template literal in TypeScript source.
+
+    A small scanner, not a parser: it skips `//` and `/* */` comments, reads '...', "..." and
+    `...` literals, decodes `\\n`, `\\r` and `\\t`, and replaces each `${...}` in a template with
+    `x` (literals nested inside `${...}` are scanned too). Regex literals and JSX text are not
+    seen (a quote inside a regex can confuse it); that is accepted, see below.
+    """
+    found: list[tuple[int, str]] = []
+    scan_code(source, 0, 1, found, in_expr=False)
+    return found
+
+
+def scan_code(
+    source: str, i: int, line: int, found: list[tuple[int, str]], in_expr: bool
+) -> tuple[int, int]:
+    """Scan code from `i`; with `in_expr`, stop after the `}` that closes a `${`."""
+    depth, n = 0, len(source)
+    while i < n:
+        ch = source[i]
+        if source.startswith("//", i):
+            while i < n and source[i] != "\n":
+                i += 1
+        elif source.startswith("/*", i):
+            end = source.find("*/", i + 2)
+            end = n if end == -1 else end + 2
+            line += source.count("\n", i, end)
+            i = end
+        elif ch in STRING_START:
+            i, line = scan_literal(source, i, line, found)
+        else:
+            if in_expr and ch == "}" and depth == 0:
+                return i + 1, line
+            depth += {"{": 1, "}": -1}.get(ch, 0)
+            line += ch == "\n"
+            i += 1
+    return i, line
+
+
+def scan_literal(source: str, i: int, line: int, found: list[tuple[int, str]]) -> tuple[int, int]:
+    quote, start_line, n, text = source[i], line, len(source), []
+    i += 1
+    while i < n and source[i] != quote:
+        char = source[i]
+        if char == "\\":
+            escaped = source[i + 1 : i + 2]
+            text.append(ESCAPES.get(escaped, escaped))
+            line += escaped == "\n"
+            i += 2
+            continue
+        if quote == "`" and source.startswith("${", i):
+            i, line = scan_code(source, i + 2, line, found, in_expr=True)
+            text.append("x")
+            continue
+        if char == "\n":
+            line += 1
+            if quote != "`":  # an unterminated quote: not a string, stop here
+                break
+        text.append(char)
+        i += 1
+    found.append((start_line, "".join(text)))
+    return i + 1, line
+
+
+CSS_TOKEN = re.compile(r"[a-z!\[&-][a-z0-9!\[\]&_:\-/.%#()>*=@]*[a-z0-9\])]")
+
+
+def is_css_classes(text: str) -> bool:
+    """Tailwind class lists (`flex items-center hover:bg-x/50 [&_svg]:size-4`) are not prose.
+
+    A word counts as a class when it has a `-`, `:` or `[`, is lowercase and carries no prose
+    punctuation (`JSON:`, `top-left.`, `score=<n>;` do not match). Two in five is enough.
+    """
+    words = text.split()
+    classes = [w for w in words if re.search(r"[-:\[]", w) and CSS_TOKEN.fullmatch(w)]
+    return len(classes) * 5 >= len(words) * 2
+
+
+def ts_prompt_like_literals(source: str) -> list[int]:
+    """Line numbers of TypeScript string literals that read like a prompt.
+
+    Same rule as the Python check (more than 25 words, or 4+ lines with more than 10 words), run
+    on each literal on its own. Limits: it does not join `"a " + "b"` pieces or array joins, does
+    not see JSX text between tags, and can miss text next to a regex literal. Those are cheap to
+    add if a prompt ever slips through; the review checklist covers the rest. Literals where two
+    in five words look like Tailwind classes (`items-center`, `hover:x`) are skipped. A literal is
+    also skipped when `// not-a-prompt` is on the line it starts on, or alone on the line before
+    (say why). Test files are not scanned.
+    """
+    lines = source.splitlines()
+    return [
+        line
+        for line, text in ts_string_literals(source)
+        if looks_like_prompt(text)
+        and not is_css_classes(text)
+        and TS_MARKER not in lines[line - 1]
+        and not (line >= 2 and lines[line - 2].strip().startswith(TS_MARKER))
+    ]
+
+
+def test_no_prompt_text_in_frontend() -> None:
+    offenders = []
+    paths = [*FRONTEND_SRC.rglob("*.ts"), *FRONTEND_SRC.rglob("*.tsx")]
+    for path in sorted(paths):
+        if re.search(r"\.(test|spec)\.tsx?$", path.name):
+            continue
+        rel = path.relative_to(FRONTEND_SRC).as_posix()
+        offenders += [f"frontend/src/{rel}:{n}" for n in ts_prompt_like_literals(path.read_text())]
+    assert FRONTEND_SRC.is_dir()
+    assert not offenders, (
+        f"prompt-like text in frontend code, move it to prompts/*.md (or mark `{TS_MARKER}`): "
+        f"{offenders}"
+    )
+
+
+def test_ts_detector_catches_prompt_like_literals(tmp_path: Path) -> None:
+    fake = tmp_path / "bad.ts"
+    fake.write_text(
+        f'export const A = "ok";\n'
+        f"export const SYSTEM = `You are a level designer.\n"
+        f"Review the map ${{name}} and answer in JSON. {WORDS}`;\n"
+        f'const B = "{WORDS}";\n'
+        f'const C = "{WORDS}"; {TS_MARKER}: UI help text\n'
+        f"// a comment {WORDS}\n"
+    )
+    assert ts_prompt_like_literals(fake.read_text()) == [2, 4]
+    assert ts_prompt_like_literals("const s = `a\nb c d e\nf g h i\nj k l m`;\n") == [1]
+    classes = " ".join(["flex items-center hover:bg-x/50"] * 12)
+    assert ts_prompt_like_literals(f'const cls = "{classes}";\n') == []
+    assert ts_prompt_like_literals("const s = `a ${b} c`; const t = 'it\\'s fine';\n") == []
+
+
+def test_ts_detector_review_holes() -> None:
+    prose = [
+        "Return JSON only: {'score': 1}. Use metres (not feet). Keep x/y pairs, top-left first. "
+        "Describe every cover spot, every lane and the spawn balance in plain words please.",
+        "Rate the map from 1-10 for: balance, flow, cover. Output format: score=<n>; "
+        "then one sentence per criterion, and keep each sentence short and concrete, no lists.",
+    ]
+    for text in prose:
+        assert looks_like_prompt(text) and not is_css_classes(text)
+        assert ts_prompt_like_literals(f'const P = "{text}";\n') == [1]
+    # escapes are decoded, so the multi-line rule applies to "\n"-joined text
+    four = r'"one two three four five\nsix seven eight nine ten\neleven twelve a b\nc d e f"'
+    assert ts_prompt_like_literals(f"const P = {four};\n") == [1]
+    # the marker on the line before a multi-line template literal
+    body = "`a\nb c d e\nf g h i\nj k l m`"
+    assert ts_prompt_like_literals(f"// not-a-prompt: sample\nconst P = {body};\n") == []
+    assert ts_prompt_like_literals(f"const P = {body};\n") == [1]
+    # templates nested inside ${...}
+    nested = "const P = `head ${ok ? `" + WORDS + "` : ``} tail`;\n"
+    assert ts_prompt_like_literals(nested) == [1]
+    # a marker that belongs to another statement does not cover the next line
+    prompt = f'const P = "{WORDS}";\n'
+    assert ts_prompt_like_literals(f'const HELP = "x"; // not-a-prompt: help\n{prompt}') == [2]
+    assert ts_prompt_like_literals(f'const HELP = "see // not-a-prompt";\n{prompt}') == [2]

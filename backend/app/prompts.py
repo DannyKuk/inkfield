@@ -3,8 +3,9 @@
 A prompt file is YAML front matter (`name`, `version` as a quoted string, `model`) followed by the
 prompt text. `{placeholder}` (lowercase identifier in single braces) is filled by `render`. JSON
 examples are left alone; `\\{` writes a literal `{`; a brace token that looks like a mistyped
-placeholder (`{mapName}`, `{ map }`, `{map-name}`) raises. A placeholder without a value raises,
-and so does a value without a placeholder (a typo would otherwise silently drop data).
+placeholder (`{mapName}`, `{ map }`, `{map-name}`, `{map.width}`, `{map[0]}`) raises. A
+placeholder without a value raises, and so does a value without a placeholder (a typo would
+otherwise silently drop data).
 """
 
 import hashlib
@@ -18,9 +19,10 @@ PROMPTS_DIR = Path(__file__).resolve().parents[2] / "prompts"
 NAME = re.compile(r"[a-z][a-z0-9_]*")
 PLACEHOLDER = re.compile(r"[a-z_][a-z0-9_]*")
 # `\{` is an escaped literal brace; otherwise a `{...}` token is a placeholder, JSON-like text
-# (anything with quotes, colons, ...) or, if it only has word characters, spaces or hyphens, a typo.
+# (anything with quotes, colons, ...) or, if it only has word characters, spaces, hyphens, dots or
+# square brackets (and at least one word character), a typo.
 TOKEN = re.compile(r"\\\{|\{([^{}\n]*)\}")
-WORDLIKE = re.compile(r"[\w\- ]+")
+WORDLIKE = re.compile(r"(?=[^\w]*\w)[\w\-. \[\]]+")
 REQUIRED_FIELDS = ("name", "version", "model")
 
 
@@ -74,6 +76,7 @@ class Prompt:
 
 
 def parse_prompt(text: str, source: str = "<string>") -> Prompt:
+    text = text.replace("\r\n", "\n").replace("\r", "\n")  # Windows line endings
     parts = text.split("---\n", 2)
     if len(parts) != 3 or parts[0].strip():
         raise PromptError(f"{source}: must start with a '---' front matter block")

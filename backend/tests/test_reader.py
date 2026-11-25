@@ -652,6 +652,20 @@ def test_a_small_drawing_near_the_paper_edge_reads_as_on_a_white_page(draw, prob
     assert _counts(reading) == _counts(read_sketch(_white(page)))
 
 
+@pytest.mark.parametrize("inset", [4, 6, 8, 10])
+def test_a_box_whose_side_runs_along_the_rim_stays_closed(inset: int) -> None:
+    """Its whole left side lies in the edge band; it is a stroke on the paper, so all of it comes
+    back and the box is still a cover."""
+
+    def page(p: np.ndarray) -> None:
+        _box(p, 400, 300, 600, 400)
+        _box(p, 110 + inset, 600, 40, 40)
+
+    reading = read_sketch(_photo(page, corners=AXIS))
+    assert not _dropped(reading, 110 + inset + 1, 620, reach=1)
+    assert _counts(reading) == _counts(read_sketch(_white(page)))
+
+
 def test_a_stub_of_a_mark_across_the_paper_edge_is_dropped() -> None:
     """A mark crossing the left edge: the bit that pokes onto the sheet is mostly cut off."""
 

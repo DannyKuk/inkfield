@@ -1,5 +1,6 @@
 """POST /runs, GET /runs/{id}, POST /runs/{id}/answer with the stub graph (no model calls)."""
 
+import asyncio
 import io
 import json
 import os
@@ -273,16 +274,59 @@ def test_large_upload_never_reaches_disk_unstripped(
         assert not opened.getexif()
 
 
+def post_chunked(
+    client: TestClient, content_type: str, chunks: list[bytes]
+) -> tuple[dict[str, Any], int]:
+    """POSTs /runs as raw ASGI messages with no Content-Length; returns (reply, chunks pulled).
+
+    TestClient reads a whole body before sending, so it cannot show how much the app consumed.
+    """
+    pulled = 0
+    sent: list[dict[str, Any]] = []
+
+    async def receive() -> dict[str, Any]:
+        nonlocal pulled
+        if pulled >= len(chunks):
+            return {"type": "http.disconnect"}
+        pulled += 1
+        return {
+            "type": "http.request",
+            "body": chunks[pulled - 1],
+            "more_body": pulled < len(chunks),
+        }
+
+    async def send(message: dict[str, Any]) -> None:
+        sent.append(message)
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/runs",
+        "raw_path": b"/runs",
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(b"content-type", content_type.encode())],
+        "client": ("test", 1),
+        "server": ("test", 80),
+    }
+    asyncio.run(client.app(scope, receive, send))
+    start = next(m for m in sent if m["type"] == "http.response.start")
+    body = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
+    return {"status": start["status"], **json.loads(body)}, pulled
+
+
 def test_json_over_one_mb_is_refused(client: TestClient) -> None:
-    padded = json.dumps({"layout": sample_layout(), "pad": "x" * (1024 * 1024)}).encode()
+    padded = json.dumps({"layout": sample_layout(), "pad": "x" * (3 * 1024 * 1024)}).encode()
     headers = {"content-type": "application/json"}
     assert_error(client.post("/runs", content=padded, headers=headers), 413, "too_large")
 
-    def chunks() -> Iterator[bytes]:  # no Content-Length
-        for i in range(0, len(padded), 64 * 1024):
-            yield padded[i : i + 64 * 1024]
-
-    assert_error(client.post("/runs", content=chunks(), headers=headers), 413, "too_large")
+    chunks = [padded[i : i + 64 * 1024] for i in range(0, len(padded), 64 * 1024)]
+    reply, pulled = post_chunked(client, "application/json", chunks)
+    assert (reply["status"], reply["error"]["code"]) == (413, "too_large")
+    assert pulled <= 20 < len(chunks)  # refused while streaming, not after buffering it all
 
 
 def test_declared_length_over_the_cap_is_refused(
@@ -300,16 +344,16 @@ def test_chunked_upload_over_the_cap_is_refused(
 ) -> None:
     monkeypatch.setattr("app.api.runs.MAX_UPLOAD_BYTES", 100)
     monkeypatch.setattr("app.api.runs.MULTIPART_SLACK", 100)
-    read: list[int] = []
+    head = b'--b\r\nContent-Disposition: form-data; name="image"; filename="a.png"\r\n\r\n'
+    chunks = [head] + [b"0" * 100] * 50
+    reply, pulled = post_chunked(client, "multipart/form-data; boundary=b", chunks)
+    assert (reply["status"], reply["error"]["code"]) == (413, "too_large")
+    assert pulled < 5  # stopped soon after the cap, long before the 51 chunks
 
-    def chunks() -> Iterator[bytes]:  # no Content-Length
-        yield b'--b\r\nContent-Disposition: form-data; name="image"; filename="a.png"\r\n\r\n'
-        for _ in range(50):
-            read.append(1)
-            yield b"0" * 100
 
-    headers = {"content-type": "multipart/form-data; boundary=b"}
-    assert_error(client.post("/runs", content=chunks(), headers=headers), 413, "too_large")
+def test_malformed_multipart_is_a_clear_400(client: TestClient) -> None:
+    headers = {"content-type": "multipart/form-data"}  # no boundary
+    assert_error(client.post("/runs", content=b"abc", headers=headers), 400, "bad_form")
 
 
 def test_a_raising_node_shows_failed_with_its_error(

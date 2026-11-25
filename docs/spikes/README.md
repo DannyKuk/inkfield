@@ -1,6 +1,6 @@
 # Spikes (23–25 Nov 2026)
 
-Throwaway experiments that proved the risky parts before the build. The scripts are kept as evidence in [`2026-11-sketch3d/`](2026-11-sketch3d/) (they expect a local `sketches/` folder and write to `out/`; not part of the app). Sample sketches, metadata stripped: [`../samples/`](../samples/). Total model spend for everything below: about **$0.05**.
+Throwaway experiments that proved the risky parts before the build. The scripts are kept as evidence in [`2026-11-sketch3d/`](2026-11-sketch3d/) (they expect a local `sketches/` folder and write to `out/`; not part of the app). Sample sketches, metadata stripped: [`../samples/`](../samples/). Total model spend for everything below: about **$0.06** (#3: $0.0059).
 
 ## 1. Reading the sketch with code
 
@@ -66,6 +66,10 @@ Code only, 800 rounds plus sides swapped, X placed where both walks are equal.
 Equal distance is not fair: cover and sightlines decide. Hence a minimum spawn distance as a rule, and the bots choosing the exact spots.
 
 ![corner spawns](2026-11-sketch3d/results/07-corner-spawns.png)
+
+## 7. Agent runtime: approval pause over HTTP (#3)
+
+Stub LangGraph graph with two approval rounds (`interrupt()`) and a SQLite checkpointer behind FastAPI and SSE. The run pauses for each answer, resumes from `POST /runs/{id}/answer`, and survives a SIGKILL of the server in each pause; one SSE stream shows progress, the question and the resumed run. 24/24 checks pass. Luna through LangChain (5 calls, $0.0059): both strict structured answers valid; in the tool turn Luna checked 9 candidates but gave no final answer within 3 calls, so tool loops need a cap. Details, traces and the per-call table: [`2026-11-agent-runtime/`](2026-11-agent-runtime/README.md); pattern and pitfalls: [decision](../decisions/agent-runtime.md).
 
 ## Earlier (23–24 Nov)
 

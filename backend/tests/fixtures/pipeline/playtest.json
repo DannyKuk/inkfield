@@ -1,0 +1,5 @@
+[
+  {"rounds": 600, "win_rate_a": 0.74, "fair": false},
+  {"rounds": 600, "win_rate_a": 0.58, "fair": false},
+  {"rounds": 600, "win_rate_a": 0.52, "fair": true}
+]

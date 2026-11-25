@@ -13,16 +13,35 @@ import numpy as np
 import pytest
 
 from app.layout import Layout
+from app.rules.grid import WALL_THICKNESS_M
 from app.scene.build import build_in_blender, scene_spec
 from app.scene.runner import BlenderNotFound, find_blender
 from app.scene.themes import THEMES
 
 FIXTURES = Path(__file__).parent / "fixtures"
-SAMPLES = ["paper-sketch", "digital-sketch"]
+SAMPLES = ["paper-sketch", "digital-sketch", "concave-covers"]
 TOLERANCE_M = 0.05
 BUDGET_S = 5.0
 
 pytestmark = pytest.mark.blender
+
+CONCAVE_COVERS = {
+    "version": 1,
+    "size_m": [60, 40],
+    "walls": [{"a": [2, 2], "b": [58, 2]}, {"a": [58, 2], "b": [30, 38]}],
+    "covers": [
+        {"points": [[10, 10], [20, 10], [20, 13], [13, 13], [13, 25], [10, 25]], "height": "full"},
+        {"points": [[30, 10], [42, 10], [30, 13]], "height": "full"},
+        {"points": [[40, 20], [41, 20], [41, 30], [48, 30], [48, 31], [40, 31]], "height": "low"},
+    ],
+    "markers": {"spawn_a": [5, 35], "spawn_b": [55, 35], "objective": [30, 20]},
+}
+
+
+def load_layout(sample: str) -> Layout:
+    if sample == "concave-covers":
+        return Layout.model_validate(CONCAVE_COVERS)
+    return Layout.model_validate_json((FIXTURES / f"{sample}.layout.json").read_text())
 
 
 @pytest.fixture(scope="module")
@@ -42,7 +61,7 @@ def built(blender, tmp_path_factory):
     def get(sample: str, theme: str):
         key = (sample, theme)
         if key not in cache:
-            layout = Layout.model_validate_json((FIXTURES / f"{sample}.layout.json").read_text())
+            layout = load_layout(sample)
             glb, png = out / f"{sample}-{theme}.glb", out / f"{sample}-{theme}.png"
             start = time.monotonic()
             build_in_blender(scene_spec(layout, theme), glb, png)
@@ -181,16 +200,23 @@ def sample_polygons(polys, boundary_step=0.05, grid=0.1) -> np.ndarray:
     return np.concatenate(pts)
 
 
-def max_footprint_error(tris, polys) -> float:
-    """Largest gap in metres between the .glb footprint and the layout shapes, either way."""
+def sticks_out(tris, polys) -> float:
+    """How far (m) the .glb reaches outside the layout shapes."""
+    if len(tris) == 0:
+        return 0.0
     if not polys:
-        return 0.0 if len(tris) == 0 else float("inf")
+        return float("inf")
+    pts = np.concatenate([tris.reshape(-1, 2), tris.mean(axis=1)])
+    return float(dist_to_polygons(pts, polys).max())
+
+
+def not_covered(tris, polys) -> float:
+    """How far (m) from the .glb the layout shapes are at their worst point."""
+    if not polys:
+        return 0.0
     if len(tris) == 0:
         return float("inf")
-    glb_pts = np.concatenate([tris.reshape(-1, 2), tris.mean(axis=1)])
-    outside = dist_to_polygons(glb_pts, polys).max()  # .glb sticks out of the layout
-    missing = dist_to_triangles(sample_polygons(polys), tris).max()  # layout not in the .glb
-    return float(max(outside, missing))
+    return float(dist_to_triangles(sample_polygons(polys), tris).max())
 
 
 def wall_rect(wall, thickness):
@@ -208,17 +234,21 @@ def wall_rect(wall, thickness):
 @pytest.mark.parametrize("theme", sorted(THEMES))
 @pytest.mark.parametrize("sample", SAMPLES)
 def test_wall_and_cover_footprints_match_the_layout_within_5_cm(built, sample, theme):
-    layout = Layout.model_validate_json((FIXTURES / f"{sample}.layout.json").read_text())
-    th = THEMES[theme]
+    layout = load_layout(sample)
     nodes = read_nodes(built(sample, theme)[0])
-    walls = [r for w in layout.walls if (r := wall_rect(w, th.wall_thickness_m)) is not None]
+    walls = [r for w in layout.walls if (r := wall_rect(w, WALL_THICKNESS_M)) is not None]
     low = [c.points for c in layout.covers if c.height == "low"]
     full = [c.points for c in layout.covers if c.height == "full"]
-    errors = {
-        "walls": max_footprint_error(footprint(nodes, {"wall", "trim"}), walls),
-        "low cover": max_footprint_error(footprint(nodes, {"low_cover"}), low),
-        "full cover": max_footprint_error(footprint(nodes, {"container"}), full),
+    # Solid parts must fill the drawn shape; every part, decoration too, must stay inside it.
+    kinds = {
+        "walls": (walls, {"wall"}, {"wall", "trim", "rail"}),
+        "low cover": (low, {"low_cover"}, {"low_cover"}),
+        "full cover": (full, {"container"}, {"container", "roof"}),
     }
+    errors = {}
+    for kind, (polys, solid, everything) in kinds.items():
+        errors[f"{kind} missing"] = not_covered(footprint(nodes, solid), polys)
+        errors[f"{kind} outside"] = sticks_out(footprint(nodes, everything), polys)
     print(f"{sample} {theme}: " + ", ".join(f"{k} {v * 100:.1f} cm" for k, v in errors.items()))
     assert all(e <= TOLERANCE_M for e in errors.values()), errors
 

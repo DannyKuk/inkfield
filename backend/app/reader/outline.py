@@ -1,11 +1,6 @@
-"""Drop ink outside the outer outline, so the paper edge and the desk are not walls.
+"""Drop ink outside the outer outline (a frame part), so the paper edge and desk are not walls.
 
-The outline is a frame: a part that spans a good part of the page with ink along at least three of
-its four sides. A frame drawn on all four sides is the outline; one with an open side (a U-shaped
-building on a map without a frame) only if it encloses a good share of the other ink, else its
-neighbours would be dropped. A frame close to the photo border and round another frame is the
-paper edge, not the outline. Of the rest the outermost wins. A page without an outline drops
-nothing. Sizes are shares of the image.
+A page without a frame drops nothing. Sizes are shares of the image.
 """
 
 from dataclasses import dataclass

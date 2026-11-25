@@ -398,8 +398,7 @@ def test_an_open_letter_is_not_closed_into_a_cover(draw) -> None:
 
 
 def test_the_paper_edge_and_the_desk_are_not_walls(paper_reading: Reading) -> None:
-    """The paper's left edge (a dark band at x about 1 to 2 m) used to be a wall, and dust on the
-    desk to the right and below the paper used to be marker blobs."""
+    """The paper's left edge was a wall, and dust on the desk was marker blobs."""
     points = [p for w in paper_reading.walls for p in (w.a, w.b)]
     points += [(x, y) for x, y, _ in paper_reading.marker_candidates]
     points += [p for c in paper_reading.covers for p in c.points]
@@ -509,8 +508,7 @@ def test_a_room_inside_the_frame_does_not_make_the_frame_outside() -> None:
 
 
 def test_a_big_building_on_a_map_without_a_frame_is_not_the_outline() -> None:
-    """A U-shaped building (32 x 21 m) with a small building in each corner of the page:
-    the walls outside it are map, not paper."""
+    """A 32 x 21 m U-shaped building with a small building at two corners: all map."""
     page = np.full((900, 1500), 255, np.uint8)
     _stroke(page, 400, 300, 403, 694)  # the U: left, bottom and right sides
     _stroke(page, 400, 691, 1000, 694)

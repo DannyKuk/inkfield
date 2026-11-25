@@ -1,5 +1,6 @@
 import json
 import math
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -118,3 +119,61 @@ def test_real_blender_builds_a_spec():
     line = next(x for x in result.stdout.splitlines() if x.startswith('{"objects"'))
     last = json.loads(line)
     assert last["objects"] == len(spec.primitives)
+
+
+@pytest.mark.parametrize("theme", sorted(THEMES))
+def test_every_theme_builds_the_same_parts_from_data_alone(theme):
+    th = THEMES[theme]
+    assert th.name == theme
+    shapes = {n: GENERATORS[n].run(th, EXAMPLES[n]) for n in EXAMPLES}
+    assert {s.name for s in shapes["wall"]} == {"wall", "trim", "rail"}
+    assert {s.name for s in shapes["full_cover"]} == {"container", "roof"}
+    panels = [s for s in shapes["wall"] if s.name == "wall"]
+    assert min(s.size[2] for s in panels) >= 2.5  # blocks sight even with weathered tops
+    (low,) = shapes["low_cover"]
+    assert low.height == 1.0
+    container, roof = shapes["full_cover"]
+    assert container.height >= 2.5
+    assert 0 < th.full_cover_roof_scale <= 1  # the roof never sticks out of the drawn footprint
+    assert max(th.low_cover_bevel_m, th.full_cover_bevel_m, th.wall_panel_bevel_m) <= 0.04
+    assert roof.z0 == container.height
+
+
+def test_desert_differs_from_industrial_in_data():
+    ind, des = THEMES["industrial"], THEMES["desert"]
+    assert ind.floor.rgb != des.floor.rgb and ind.sky != des.sky
+    assert set(ind.wall_panels).isdisjoint(des.wall_panels)
+    assert des.wall_panel_m < ind.wall_panel_m  # smaller blocks
+    layout = Layout.model_validate(
+        {
+            "version": 1,
+            "size_m": [40, 30],
+            "walls": [{"a": [0, 0], "b": [40, 0]}],
+            "covers": [{"points": [[20, 10], [25, 10], [25, 14], [20, 14]], "height": "full"}],
+            "markers": {"spawn_a": [3, 25], "spawn_b": [37, 25], "objective": [20, 20]},
+        }
+    )
+    a, b = scene_spec(layout, "industrial"), scene_spec(layout, "desert")
+    assert a.sky != b.sky
+    assert len(a.primitives) < len(b.primitives)  # more, smaller wall blocks
+
+
+def test_unknown_theme_names_the_choices():
+    layout = Layout.model_validate(
+        {
+            "version": 1,
+            "size_m": [40, 30],
+            "walls": [],
+            "covers": [],
+            "markers": {"spawn_a": [3, 25], "spawn_b": [37, 25], "objective": [20, 20]},
+        }
+    )
+    with pytest.raises(ValueError, match="desert"):
+        scene_spec(layout, "moon")
+
+
+def test_no_code_branches_on_a_theme_name():
+    scene = Path(__file__).parents[1] / "app" / "scene"
+    for name in ("generators.py", "blender_build.py", "primitives.py"):
+        text = (scene / name).read_text()
+        assert "desert" not in text and "industrial" not in text, name

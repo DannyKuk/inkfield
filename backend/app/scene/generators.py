@@ -75,13 +75,13 @@ def _centroid(pts: list[tuple[float, float]]) -> tuple[float, float]:
 
 
 def wall(theme: Theme, p: WallParams, rng: random.Random) -> list[Primitive]:
-    """Wall from a to b: panels with a base strip, and a rail on top."""
+    """Wall from a to b: panels with a base strip, and a band along it."""
     a, b = to_blender(p.a), to_blender(p.b)
     dx, dy = b[0] - a[0], b[1] - a[1]
     length = math.hypot(dx, dy)
     if length < 0.05:
         return []
-    height = p.height or theme.wall_height_m
+    top = p.height or theme.wall_height_m
     thick = theme.wall_thickness_m
     ang = math.atan2(dy, dx)
     ux, uy = dx / length, dy / length
@@ -94,14 +94,15 @@ def wall(theme: Theme, p: WallParams, rng: random.Random) -> list[Primitive]:
     for i in range(n):
         off = seg * (i + 0.5)
         cx, cy = start[0] + ux * off, start[1] + uy * off
+        height = top - rng.uniform(0, theme.wall_height_jitter_m)
         out.append(
             Box(
                 name="wall",
                 material=rng.choice(theme.wall_panels),
                 center=(cx, cy, height / 2),
-                size=(seg - 0.04, thick, height),
+                size=(seg - theme.wall_panel_gap_m, thick, height),
                 rot_z=ang,
-                bevel=0.02,
+                bevel=theme.wall_panel_bevel_m,
             )
         )
         out.append(
@@ -114,13 +115,15 @@ def wall(theme: Theme, p: WallParams, rng: random.Random) -> list[Primitive]:
             )
         )
     mx, my = start[0] + ux * total / 2, start[1] + uy * total / 2
+    rh = theme.wall_rail_height_m
     out.append(
         Box(
             name="rail",
             material=theme.wall_rail,
-            center=(mx, my, height + 0.05),
-            size=(total, thick + 0.1, 0.1),
+            center=(mx, my, top + rh / 2 - theme.wall_rail_drop_m),
+            size=(total, thick + theme.wall_rail_overhang_m, rh),
             rot_z=ang,
+            bevel=theme.wall_rail_bevel_m,
         )
     )
     return out
@@ -135,6 +138,7 @@ def low_cover(theme: Theme, p: LowCoverParams, rng: random.Random) -> list[Primi
             points=[to_blender(q) for q in p.points],
             z0=0,
             height=theme.low_cover_height_m,
+            bevel=theme.low_cover_bevel_m,
         )
     ]
 
@@ -144,7 +148,8 @@ def full_cover(theme: Theme, p: FullCoverParams, rng: random.Random) -> list[Pri
     height = p.height or theme.full_cover_height_m
     pts = [to_blender(q) for q in p.points]
     cx, cy = _centroid(pts)
-    roof = [((x - cx) * 0.97 + cx, (y - cy) * 0.97 + cy) for x, y in pts]
+    k = theme.full_cover_roof_scale
+    roof = [((x - cx) * k + cx, (y - cy) * k + cy) for x, y in pts]
     return [
         Prism(
             name="container",
@@ -152,9 +157,15 @@ def full_cover(theme: Theme, p: FullCoverParams, rng: random.Random) -> list[Pri
             points=pts,
             z0=0,
             height=height,
-            bevel=0.03,
+            bevel=theme.full_cover_bevel_m,
         ),
-        Prism(name="roof", material=theme.full_cover_roof, points=roof, z0=height, height=0.08),
+        Prism(
+            name="roof",
+            material=theme.full_cover_roof,
+            points=roof,
+            z0=height,
+            height=theme.full_cover_roof_height_m,
+        ),
     ]
 
 

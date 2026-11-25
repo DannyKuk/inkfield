@@ -44,7 +44,9 @@ def open_crossings(ctx: RuleContext) -> RuleResult:
     if problem:
         return RuleResult(7, NAME, cfg["type"], False, None, float(limit), "m", problem, where)
     grid = ctx.grid  # walls and covers only: the map's edge is not cover
-    near_cover = distance_transform_edt(grid.walkable, sampling=grid.cell_m) <= radius
+    near_cover = np.zeros(grid.shape, bool)
+    if grid.blocked.any():  # the distance transform needs something to measure from
+        near_cover = distance_transform_edt(grid.walkable, sampling=grid.cell_m) <= radius
     worst: tuple[float, str, Route, int, int] | None = None
     for name, route in ctx.main_routes.items():
         found = longest_open_stretch(route, near_cover, grid)

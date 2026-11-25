@@ -7,7 +7,6 @@ there is none, nothing is reachable from it.
 """
 
 import numpy as np
-from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components, dijkstra
 
 from app.rules.grid import Grid
@@ -55,23 +54,15 @@ def reachable_mask(grid: Grid, source: Point) -> np.ndarray:
     return np.isfinite(distance_field(grid, source))
 
 
-def shortest_path(
-    grid: Grid, a: Point, b: Point, graph: csr_matrix | None = None
-) -> np.ndarray | None:
+def shortest_path(grid: Grid, a: Point, b: Point) -> np.ndarray | None:
     """The shortest route from a to b as an (n, 2) float64 array of cell centres (x, y in metres),
-    first cell = where a stands, last = where b stands; None when b can't be reached. `graph`
-    replaces the grid's move graph (same cells, other costs, for example to avoid a route)."""
+    first cell = where a stands, last = where b stands; None when b can't be reached."""
     start, goal = grid.nearest_walkable(a), grid.nearest_walkable(b)
     if start is None or goal is None:
         return None
     cols = grid.shape[1]
     src, dst = start[0] * cols + start[1], goal[0] * cols + goal[1]
-    dist, before = dijkstra(
-        graph if graph is not None else grid.walk_graph,
-        directed=True,
-        indices=src,
-        return_predecessors=True,
-    )
+    dist, before = dijkstra(grid.walk_graph, directed=True, indices=src, return_predecessors=True)
     if not np.isfinite(dist[dst]):
         return None
     chain = [dst]

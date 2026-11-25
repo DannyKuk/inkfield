@@ -1,5 +1,6 @@
 """Main routes and rules 7 and 8: one passing and one failing hand-built layout each."""
 
+import math
 from unittest import mock
 
 import numpy as np
@@ -7,6 +8,7 @@ import numpy as np
 from app.layout import Layout
 from app.rules.base import RuleContext, run_rule
 from app.rules.routes import main_routes
+from app.rules.sight import Sight
 
 
 def make(walls=(), covers=(), a=(1.0, 5.0), b=(39.0, 5.0), x=(20.0, 5.0), size=(40.0, 10.0)):
@@ -129,3 +131,50 @@ def test_rule8_cannot_measure_when_x_is_sealed_off():
     walls += [((32.0, 7.0), (28.0, 7.0)), ((28.0, 7.0), (28.0, 3.0))]
     r = run_rule(8, make(walls=walls, **HALL))
     assert not r.passed and r.value is None and "blocks the way" in r.explanation
+
+
+def tilted_corridor(degrees, length=50.0, width=3.0, screen=False):
+    """A closed corridor tilted off the axes, A at one end and B at the other."""
+    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+
+    def at(along, across):
+        return (4.0 + along * c - across * s, 4.0 + along * s + across * c)
+
+    h = width / 2
+    walls = [
+        (at(0, -h), at(length, -h)),
+        (at(0, h), at(length, h)),
+        (at(0, -h), at(0, h)),
+        (at(length, -h), at(length, h)),
+    ]
+    if screen:  # two walls across it with doors on opposite sides
+        walls.append((at(length / 3, -h), at(length / 3, 0.0)))
+        walls.append((at(2 * length / 3, h), at(2 * length / 3, 0.0)))
+    x = at(length / 2, 0)
+    return make(walls=walls, a=at(1.5, 0), b=at(length - 1.5, 0), x=x, size=(70.0, 30.0))
+
+
+def test_rule8_catches_corridors_that_are_not_aligned_to_any_fixed_ray():
+    for degrees in (7.5, 12.5, 17.5, 22.5):
+        r = run_rule(8, tilted_corridor(degrees))
+        assert not r.passed and r.value > 45.0, degrees
+
+
+def test_rule8_value_matches_the_exact_sight_code():
+    layout = tilted_corridor(12.5)
+    r = run_rule(8, layout)
+    start, end = r.location
+    along = np.subtract(end, start) / np.hypot(*np.subtract(end, start))
+    exact = Sight.exact(layout)
+    assert exact.visible(start, tuple(np.add(end, -0.05 * along)))
+    assert not exact.visible(start, tuple(np.add(end, 0.5 * along)))
+
+
+def test_rule8_a_screen_across_a_tilted_corridor_breaks_the_line():
+    r = run_rule(8, tilted_corridor(12.5, width=5.0, screen=True))
+    assert r.passed and r.value < 40.0
+
+
+def test_rule7_with_nothing_to_hide_behind_is_open_everywhere():
+    r = run_rule(7, make(size=(60.0, 10.0), a=(1.0, 5.0), b=(59.0, 5.0), x=(30.0, 5.0)))
+    assert not r.passed and r.value > 15.0

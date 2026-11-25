@@ -1,8 +1,4 @@
-"""The main routes: how each team walks to X. Defined once here; rules 6, 7 and 8 read them.
-
-A main route is the shortest walk from a spawn to the objective on the map grid (see `grid.py` for
-the moves). Its points are cell centres, so its length is the same octile walk the other rules use.
-"""
+"""The main routes: the shortest walk from each spawn to X, defined once for rules 6, 7 and 8."""
 
 from dataclasses import dataclass
 from functools import cached_property

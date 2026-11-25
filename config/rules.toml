@@ -26,3 +26,5 @@ cover_radius_m = 3.0
 type = "suggest"
 # From spots along the shortest walks to X, no straight clear line (low cover doesn't block it) may be longer than this.
 max_line_m = 40.0
+# Look from a spot this often (metres) along each walk; a longer step can miss a line that opens up between two spots.
+sample_every_m = 2.0

@@ -19,7 +19,7 @@ import numpy as np
 
 from app.layout import Cover, Layout, Markers, Wall
 from app.reader.close import close_open_shape
-from app.reader.ink import drop_small, ink_layers, speck_px
+from app.reader.ink import ink_layers
 from app.reader.join import DIRECTION_REACH, MIN_DIRECTION_PX, End, join_dashed_lines, stroke_ends
 from app.reader.parts import (
     Marker,
@@ -96,7 +96,7 @@ def read_pixels(image: np.ndarray) -> PixelReading:
     result = PixelReading(size_px=(width, height), ink=ink, outside_ink=np.zeros_like(ink))
     if (sheet := find_sheet(image)) is not None:  # pixel by pixel: a wall may run to the edge
         result.sheet = sheet.outline
-        kept = drop_small(ink & sheet.inside, speck_px(width))
+        kept = sheet.keep(ink)
         result.outside_ink = ink & ~kept
         result.outside = ink_boxes(close_pen_gaps(result.outside_ink))
         ink, faint = kept, faint & sheet.inside

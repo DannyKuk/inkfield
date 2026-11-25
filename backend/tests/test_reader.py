@@ -668,6 +668,30 @@ def test_map_ink_in_a_shadow_on_the_sheet_is_kept(shade) -> None:
     assert _counts(reading) == _counts(read_sketch(_white(_corner_map)))
 
 
+def _bite_map(page: np.ndarray) -> None:
+    _box(page, 300, 150, 900, 550)
+    _box(page, 400, 250, 100, 100)
+    _box(page, 700, 820, 100, 80)  # a shed below the frame, in the shade
+    _stroke(page, 500, 760, 1000, 763)  # a wall below the frame, crossing the shade
+
+
+@pytest.mark.parametrize(("radius", "light"), [(200, 0.8), (250, 0.65), (380, 0.8), (450, 0.65)])
+def test_map_ink_in_a_shadow_biting_into_the_sheet_is_kept(radius: int, light: float) -> None:
+    """A rounded shadow rising from the photo's bottom border over the paper's bottom edge: the
+    shade inside the sheet's outline is paper, so the shed stays and the wall is not split."""
+
+    def shade(photo: np.ndarray) -> None:
+        yy, xx = np.mgrid[0:1000, 0:1500]
+        bite = ((xx - 750) / (0.8 * radius)) ** 2 + ((yy - 1000) / radius) ** 2 < 1
+        photo[:] = (photo * np.where(bite, light, 1.0)).astype(np.uint8)
+
+    corners = np.array([(110, 70), (1390, 70), (1390, 960), (110, 960)])
+    reading = read_sketch(_photo(_bite_map, shade, corners=corners))
+    assert reading.pixels.sheet is not None
+    assert not _dropped(reading, 750, 821) and not _dropped(reading, 750, 761)
+    assert _counts(reading) == _counts(read_sketch(_white(_bite_map)))
+
+
 def test_a_map_without_a_frame_on_a_white_page_keeps_everything() -> None:
     reading = read_sketch(_white(_warehouse))
     assert reading.pixels.sheet is None and reading.pixels.outside == []

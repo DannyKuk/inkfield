@@ -7,19 +7,19 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from app.reader.ink import to_gray
+from app.reader.ink import drop_small, speck_px, to_gray
+from app.reader.parts import MARKER_MAX
 
 WORK_SIDE = 400  # px: the sheet is looked for in a copy this size
 SMOOTH = 5  # px in that copy: a median this wide erases pen strokes
 EDGE_STEP = 15  # grey levels between neighbours: a steeper step is an edge
 MIN_SHARE = 0.25  # the sheet covers at least this share of the photo
-SOLID = 0.9  # and fills at least this share of its convex outline
+SOLID = 0.9  # and desk reaches into no more than the rest of its convex outline
 RING = 0.04  # of the copy's longest side: the strips inside and outside each side compared
 DESK_STEP = 30  # grey levels: the desk outside is at least this much darker than the paper
 DESK_REACH = 0.5  # share of the strip outside a side that must reach the photo border (desk)
 SIDE_TOL = 0.01  # of the outline's length: how far a side may bend and still be one side
 GROW_ROUNDS = 3  # times a sheet may take in shaded paper beyond one of its sides
-SHUT = 9  # px in the copy: gaps this narrow between the sheet's regions (a shadow's edge) are paper
 BAND = 0.005  # of the sheet's shorter side, at least 2 px of the copy: ink this far in is edge
 
 Box = tuple[int, int, int, int]  # left, top, right, bottom (px)
@@ -30,6 +30,21 @@ class Sheet:
     outline: list[tuple[int, int]]  # corners of the paper, px
     inside: np.ndarray  # boolean, image-sized: where ink counts (the paper minus its edge)
 
+    def keep(self, ink: np.ndarray) -> np.ndarray:
+        """The ink on the sheet, without the small stubs left where a line was cut at the edge."""
+        width = ink.shape[1]
+        kept = drop_small(ink & self.inside, speck_px(width))
+        near_cut = cv2.dilate((ink & ~kept).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+        n, labels, stats, _ = cv2.connectedComponentsWithStats(
+            kept.astype(np.uint8), connectivity=8
+        )
+        small = np.maximum(stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT])
+        stub = np.zeros(n, bool)
+        stub[np.unique(labels[near_cut & kept])] = True
+        stub &= small < MARKER_MAX * width
+        stub[0] = False
+        return kept & ~stub[labels]
+
 
 def ink_boxes(ink: np.ndarray) -> list[Box]:
     """Bounding boxes of the connected parts of an ink mask."""
@@ -37,14 +52,11 @@ def ink_boxes(ink: np.ndarray) -> list[Box]:
     return [(int(x), int(y), int(x + w), int(y + h)) for x, y, w, h, _ in stats[1:n]]
 
 
-def _outline(region: np.ndarray) -> tuple[np.ndarray, float]:
-    """Convex outline of a region, and the share of it the region fills."""
+def _outline(region: np.ndarray) -> np.ndarray:
+    """Convex outline of a region."""
     grown = cv2.dilate(region.astype(np.uint8), np.ones((3, 3), np.uint8))
     contours, _ = cv2.findContours(grown, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    hull = cv2.convexHull(np.concatenate(contours))
-    hull_area = cv2.fillPoly(np.zeros(region.shape, np.uint8), [hull], 1).sum()
-    filled = cv2.drawContours(np.zeros(region.shape, np.uint8), contours, -1, 1, cv2.FILLED)
-    return hull, float(filled.sum()) / max(1, int(hull_area))
+    return cv2.convexHull(np.concatenate(contours))
 
 
 def _on_border(p: np.ndarray, h: int, w: int) -> tuple[bool, bool, bool, bool]:
@@ -86,28 +98,25 @@ def _sides(small, labels, reaches, hull) -> set[int] | None:
     return beyond
 
 
-def _sheet_hull(small, labels, reaches, first: int) -> tuple[np.ndarray, set[int]] | None:
-    """The outline of the sheet grown from region `first` and its regions, or None."""
+def _sheet_hull(small, labels, reaches, first: int) -> tuple[np.ndarray, np.ndarray] | None:
+    """The outline of the sheet grown from region `first`, and the desk reaching into it (a
+    notch); or None. The rest of the outline is paper, shaded or not."""
     members = {first}
     for _ in range(GROW_ROUNDS + 1):
-        hull, solid = _outline(np.isin(labels, list(members)))
-        if solid < SOLID:
+        hull = _outline(np.isin(labels, list(members)))
+        inside = cv2.fillPoly(np.zeros(small.shape, np.uint8), [hull], 1) > 0
+        desk = reaches.copy()
+        desk[list(members)] = False
+        notches = desk[labels] & inside
+        if notches.sum() > (1 - SOLID) * inside.sum():
             return None
         beyond = _sides(small, labels, reaches, hull)
         if beyond is None:
             return None
         if not beyond:
-            return hull, members
+            return hull, notches
         members |= beyond  # shaded paper beyond a shadow's edge: still the sheet
     return None
-
-
-def _filled(region: np.ndarray) -> np.ndarray:
-    """The sheet's regions with the gaps between them and their holes filled, out to the step."""
-    shut = cv2.morphologyEx(region.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((SHUT, SHUT)))
-    contours, _ = cv2.findContours(shut, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    filled = cv2.drawContours(np.zeros_like(shut), contours, -1, 1, cv2.FILLED)
-    return cv2.dilate(filled, np.ones((5, 5), np.uint8))  # the edge pixels of the step itself
 
 
 def _full_size(hull: np.ndarray, small: tuple[int, ...], scale: float, full: tuple[int, int]):
@@ -138,10 +147,11 @@ def find_sheet(image: np.ndarray) -> Sheet | None:
     found = [f for f in (_sheet_hull(small, labels, reaches, i) for i in big) if f is not None]
     if len(found) != 1:  # two bright regions (say, a white desk beside the paper): can't tell
         return None
-    hull_small, members = found[0]
+    hull_small, notches = found[0]
     hull = _full_size(hull_small, small.shape, scale, (height, width))
     paper = cv2.fillPoly(np.zeros((height, width), np.uint8), [hull], 1)
-    paper &= cv2.resize(_filled(np.isin(labels, list(members))), (width, height), cv2.INTER_NEAREST)
+    desk = cv2.dilate(notches.astype(np.uint8), np.ones((5, 5), np.uint8))  # and its step
+    paper &= cv2.resize(1 - desk, (width, height), interpolation=cv2.INTER_NEAREST)
     (_, (side_a, side_b), _) = cv2.minAreaRect(hull)
     band = max(1, round(max(BAND * min(side_a, side_b), 2 / scale)))  # the copy is this coarse
     edge = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * band + 1, 2 * band + 1))

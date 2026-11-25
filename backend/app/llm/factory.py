@@ -10,6 +10,7 @@ from langchain_openai import ChatOpenAI
 from pydantic import BaseModel
 
 from app.llm.claude_cli import ClaudeCliChat, run_claude
+from app.llm.cost import CostCallback, RunLedger
 from app.llm.recording import (
     Cassette,
     async_record_transport,
@@ -58,8 +59,13 @@ def make_llm(settings: Settings | None = None, **kwargs: Any) -> BaseChatModel:
     """Chat model for `settings.llm_provider`; kwargs override defaults (`extra_body` merges).
 
     `MODEL_MODE=replay` answers from recordings (no key needed), `record` also calls the model.
+    With `ledger`, every call is recorded on its run and stops once the budget is spent.
     """
     s = settings or get_settings()
+    ledger: RunLedger | None = kwargs.pop("ledger", None)
+    if ledger is not None:
+        free = s.llm_provider in ("lmstudio", "claude-cli")
+        kwargs["callbacks"] = [*kwargs.get("callbacks", []), CostCallback(ledger, free=free)]
     replay = s.model_mode == "replay"
     if s.model_mode != "live" and s.llm_provider == "anthropic":
         raise ProviderRefused("record and replay cover openrouter, lmstudio and claude-cli")

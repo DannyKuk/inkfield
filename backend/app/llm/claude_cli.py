@@ -67,7 +67,20 @@ class ClaudeCliChat(BaseChatModel):
             text = json.dumps(out["structured_output"])
         else:
             text = out.get("result", "")
-        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=text))])
+        used = out.get("usage") or {}
+        tokens = (int(used.get("input_tokens") or 0), int(used.get("output_tokens") or 0))
+        message = AIMessage(
+            content=text,
+            usage_metadata={
+                "input_tokens": tokens[0],
+                "output_tokens": tokens[1],
+                "total_tokens": sum(tokens),
+            },
+        )
+        return ChatResult(
+            generations=[ChatGeneration(message=message)],
+            llm_output={"model_name": self.model or "claude-cli"},
+        )
 
     def bind_tools(self, tools, **kwargs):
         raise NotImplementedError("claude-cli does not support tool binding")

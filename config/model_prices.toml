@@ -1,0 +1,12 @@
+# USD per million tokens (`input`, `output`) or per call (`per_call`). A cost the provider reports
+# in its response wins; these prices are used only when it reports none.
+# Luna: the ~$0.10 / $0.50 per million tokens in docs/decisions/models.md. Jev: ~$0.0004 per call
+# (CLAUDE.md, spike #5: $0.011849 for 19 calls); the exact price list is not in the repo, so it is
+# an estimate. Local models (LM Studio) cost nothing: add them with zero prices if you use them.
+
+[models."openai/gpt-6-luna"]
+input = 0.10
+output = 0.50
+
+[models."typesafe/jev-1.14"]
+per_call = 0.0004

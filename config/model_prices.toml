@@ -5,6 +5,6 @@
 input = 0.10
 output = 0.50
 
-# PLACEHOLDER: an estimate, there is no price list for Jev in the repo. Replace with the real price.
+# Measured, not an official price: $0.011849 for 19 billed calls. Replace if a price list appears.
 [models."typesafe/jev-1.14"]
-per_call = 0.0004
+per_call = 0.0006

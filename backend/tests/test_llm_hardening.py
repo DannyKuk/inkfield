@@ -13,35 +13,42 @@ from tests.test_llm_factory import Fix, _capturing_client, probe, settings
 
 def test_openrouter_request_has_no_retries_and_asks_for_usage():
     bodies: list[dict] = []
-    llm = make_llm(settings(), http_client=_capturing_client(bodies, "hi"))
+    llm = make_llm(settings(), http_client=_capturing_client(bodies, "hi"), ledger=None)
     assert llm.max_retries == 0
     llm.invoke([HumanMessage("q")])
     assert bodies[0]["usage"] == {"include": True}
 
 
 def test_kwargs_override_and_merge():
-    llm = make_llm(settings(), max_retries=2, extra_body={"x": 1})
+    llm = make_llm(settings(), max_retries=2, extra_body={"x": 1}, ledger=None)
     assert llm.max_retries == 2
     assert llm.extra_body == {"usage": {"include": True}, "x": 1}
 
 
 def test_anthropic_model_id_and_missing_key():
-    llm = make_llm(settings(llm_provider="anthropic", model_mode="live", model="claude-x"))
+    llm = make_llm(
+        settings(llm_provider="anthropic", model_mode="live", model="claude-x"), ledger=None
+    )
     assert llm.model == "claude-x"
     with pytest.raises(ProviderRefused):
-        make_llm(settings(llm_provider="anthropic", model_mode="live", anthropic_api_key=None))
+        make_llm(
+            settings(llm_provider="anthropic", model_mode="live", anthropic_api_key=None),
+            ledger=None,
+        )
 
 
 def test_anthropic_model_override_wins_over_settings():
     llm = make_llm(
-        settings(llm_provider="anthropic", model_mode="live", model="claude-x"), model="claude-y"
+        settings(llm_provider="anthropic", model_mode="live", model="claude-x"),
+        model="claude-y",
+        ledger=None,
     )
     assert llm.model == "claude-y"
 
 
 def test_bind_tools_with_response_format_shape():
     bodies: list[dict] = []
-    llm = make_llm(settings(), http_client=_capturing_client(bodies, '{"note": "ok"}'))
+    llm = make_llm(settings(), http_client=_capturing_client(bodies, '{"note": "ok"}'), ledger=None)
     bind_tools(llm, [probe], response_format=Fix).invoke([HumanMessage("q")])
     assert bodies[0]["tools"][0]["function"]["strict"] is True
     assert bodies[0]["response_format"]["json_schema"]["strict"] is True

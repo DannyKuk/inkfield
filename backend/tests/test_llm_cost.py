@@ -1,7 +1,9 @@
-"""Cost tracking and the per-run budget cap. Calls are replayed from fake recordings."""
+"""Cost tracking and the per-run budget cap. Providers are mocked; no network, no model."""
 
 import asyncio
 import json
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from uuid import uuid4
 
@@ -17,7 +19,6 @@ from app.llm.cost import (
     BudgetExceeded,
     CallStore,
     CostCallback,
-    Price,
     RunLedger,
     UnknownPrice,
     ledger_for,
@@ -30,32 +31,81 @@ from app.settings import Settings
 from tests.test_llm_factory import Fix, settings
 
 COST = 0.0001
+LUNA = "openai/gpt-6-luna"
 
 
-def provider(cost: float | None = COST) -> httpx.MockTransport:
+def completion(cost: float | None = COST) -> dict:
     usage = {"prompt_tokens": 30, "completion_tokens": 20, "total_tokens": 50}
     if cost is not None:
         usage["cost"] = cost
     message = {"role": "assistant", "content": '{"note": "ok"}'}
-    body = {
+    return {
         "object": "chat.completion",
         "created": 0,
-        "model": "openai/gpt-6-luna",
+        "model": LUNA,
         "choices": [{"index": 0, "finish_reason": "stop", "message": message}],
         "usage": usage,
     }
-    return httpx.MockTransport(lambda request: httpx.Response(200, json=body))
 
 
-def record(folder: Path, *prompts: str, cost: float | None = COST) -> None:
-    client = httpx.Client(transport=record_transport(Cassette(folder), provider(cost)))
-    llm = make_llm(settings(model_mode="record", recordings_dir=folder), http_client=client)
-    for prompt in prompts:
-        llm.invoke([HumanMessage(prompt)])
+def provider(cost: float | None = COST, delay: float = 0.0) -> httpx.MockTransport:
+    def handle(request: httpx.Request) -> httpx.Response:
+        time.sleep(delay)
+        return httpx.Response(200, json=completion(cost))
+
+    return httpx.MockTransport(handle)
+
+
+def slow_async_provider(cost: float, delay: float = 0.05) -> httpx.MockTransport:
+    async def handle(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(delay)
+        return httpx.Response(200, json=completion(cost))
+
+    return httpx.MockTransport(handle)
+
+
+def sse(cost: float | None = COST) -> str:
+    def chunk(choices: list, usage: dict | None = None) -> str:
+        body = {"id": "x", "object": "chat.completion.chunk", "created": 0, "model": LUNA}
+        body["choices"] = choices
+        if usage:
+            body["usage"] = usage
+        return f"data: {json.dumps(body)}\n\n"
+
+    delta = [{"index": 0, "delta": {"role": "assistant", "content": "hi"}, "finish_reason": None}]
+    stop = [{"index": 0, "delta": {}, "finish_reason": "stop"}]
+    usage = {"prompt_tokens": 30, "completion_tokens": 20, "total_tokens": 50}
+    if cost is not None:
+        usage["cost"] = cost
+    return chunk(delta) + chunk(stop) + chunk([], usage) + "data: [DONE]\n\n"
+
+
+def stream_provider(cost: float | None = COST) -> httpx.MockTransport:
+    headers = {"content-type": "text/event-stream"}
+    return httpx.MockTransport(lambda r: httpx.Response(200, headers=headers, content=sse(cost)))
 
 
 def ledger(tmp_path: Path, budget: float = 1.0, run_id: str = "r1") -> RunLedger:
     return RunLedger(CallStore(tmp_path / "runs.sqlite"), run_id, budget, load_prices())
+
+
+def live(led: RunLedger | None, sync=None, asynchronous=None, **kw):
+    """A model on mocked transports (live mode, nothing recorded)."""
+    clients = {}
+    if sync is not None:
+        clients["http_client"] = httpx.Client(transport=sync)
+    if asynchronous is not None:
+        clients["http_async_client"] = httpx.AsyncClient(transport=asynchronous)
+    return make_llm(settings(model_mode="live"), ledger=led, **clients, **kw)
+
+
+def record(folder: Path, *prompts: str) -> None:
+    client = httpx.Client(transport=record_transport(Cassette(folder), provider()))
+    llm = make_llm(
+        settings(model_mode="record", recordings_dir=folder), ledger=None, http_client=client
+    )
+    for prompt in prompts:
+        llm.invoke([HumanMessage(prompt)])
 
 
 def replay_llm(folder: Path, led: RunLedger):
@@ -64,32 +114,46 @@ def replay_llm(folder: Path, led: RunLedger):
 
 def test_price_file_names_the_two_models():
     prices = load_prices()
-    assert set(prices) >= {"openai/gpt-6-luna", "typesafe/jev-1.14"}
-    luna = price_of("openai/gpt-6-luna", 1_000_000, 1_000_000, prices)
-    assert luna == pytest.approx(
-        prices["openai/gpt-6-luna"].input + prices["openai/gpt-6-luna"].output
-    )
-    assert price_of("typesafe/jev-1.14", 0, 0, prices) == prices["typesafe/jev-1.14"].per_call
+    assert set(prices) >= {LUNA, "typesafe/jev-1.14"}
+    luna = price_of(LUNA, 1_000_000, 1_000_000, prices)
+    assert luna == pytest.approx(prices[LUNA].input + prices[LUNA].output)
+    assert price_of("typesafe/jev-1.14", 0, 0, prices) == 0.0006
     with pytest.raises(UnknownPrice):
         price_of("nobody/model", 1, 1, prices)
 
 
+def test_ledger_is_a_required_keyword():
+    with pytest.raises(TypeError, match="ledger"):
+        make_llm(settings())  # type: ignore[call-arg]
+
+
 def test_call_is_recorded_with_model_tokens_cost_and_seconds(tmp_path):
-    record(tmp_path / "rec", "q")
     led = ledger(tmp_path)
-    replay_llm(tmp_path / "rec", led).invoke([HumanMessage("q")])
+    live(led, sync=provider(delay=0.05)).invoke([HumanMessage("q")])
     (call,) = led.store.calls("r1")
-    assert call.model == "openai/gpt-6-luna"
+    assert call.model == LUNA
     assert (call.prompt_tokens, call.completion_tokens) == (30, 20)
     assert call.cost_usd == COST
-    assert call.seconds >= 0
+    assert call.seconds >= 0.04
+    assert call.error is None
     assert led.spent == COST
 
 
-def test_structured_call_is_recorded_too(tmp_path):
+def test_async_call_is_recorded(tmp_path):
+    led = ledger(tmp_path)
+    llm = live(led, asynchronous=slow_async_provider(COST, 0.02))
+    asyncio.run(llm.ainvoke([HumanMessage("q")]))
+    (call,) = led.store.calls("r1")
+    assert (call.model, call.cost_usd, call.prompt_tokens) == (LUNA, COST, 30)
+    assert call.seconds >= 0.01
+
+
+def test_structured_call_is_recorded_and_replayed_calls_too(tmp_path):
     folder = tmp_path / "rec"
     client = httpx.Client(transport=record_transport(Cassette(folder), provider()))
-    recorder = make_llm(settings(model_mode="record", recordings_dir=folder), http_client=client)
+    recorder = make_llm(
+        settings(model_mode="record", recordings_dir=folder), ledger=None, http_client=client
+    )
     structured(recorder, Fix).invoke([HumanMessage("s")])
     led = ledger(tmp_path)
     out = structured(replay_llm(folder, led), Fix).invoke([HumanMessage("s")])
@@ -97,56 +161,89 @@ def test_structured_call_is_recorded_too(tmp_path):
     assert [c.cost_usd for c in led.store.calls("r1")] == [COST]
 
 
-def test_a_replay_miss_bills_nothing(tmp_path):
+def test_streamed_answer_keeps_the_reported_cost(tmp_path):
     led = ledger(tmp_path)
-    with pytest.raises(Exception) as caught:
+    llm = live(led, sync=stream_provider(0.0042), asynchronous=stream_provider(0.0042))
+    assert "".join(c.content for c in llm.stream([HumanMessage("q")])) == "hi"
+
+    async def collect():
+        return [c async for c in llm.astream([HumanMessage("q")])]
+
+    asyncio.run(collect())
+    calls = led.store.calls("r1")
+    assert [c.cost_usd for c in calls] == [0.0042, 0.0042]  # not the price-file estimate
+    assert (calls[0].model, calls[0].prompt_tokens, calls[0].completion_tokens) == (LUNA, 30, 20)
+
+
+def test_streamed_answer_without_reported_cost_is_priced_from_the_file(tmp_path):
+    led = ledger(tmp_path)
+    list(live(led, sync=stream_provider(None)).stream([HumanMessage("q")]))
+    (call,) = led.store.calls("r1")
+    assert call.cost_usd == pytest.approx(price_of(LUNA, 30, 20, load_prices()))
+
+
+@pytest.mark.parametrize("status", [500, 401])
+def test_failed_call_is_on_the_run_with_an_error_flag(tmp_path, status):
+    led = ledger(tmp_path)
+    failing = httpx.MockTransport(
+        lambda r: httpx.Response(status, json={"error": {"message": "x"}})
+    )
+    with pytest.raises(Exception):  # noqa: B017 - the provider's own error type
+        live(led, sync=failing).invoke([HumanMessage("q")])
+    (call,) = led.store.calls("r1")
+    assert call.model == LUNA
+    assert call.error and call.cost_usd == 0 and call.seconds >= 0
+    assert led.spent == 0
+
+
+def test_a_replay_miss_is_a_failed_call_with_no_cost(tmp_path):
+    led = ledger(tmp_path)
+    with pytest.raises(ReplayMiss):
         replay_llm(tmp_path / "rec", led).invoke([HumanMessage("never recorded")])
-    assert any(isinstance(e, ReplayMiss) for e in chain(caught.value))
-    assert led.store.calls("r1") == []
+    (call,) = led.store.calls("r1")
+    assert (call.error, call.cost_usd) == ("ReplayMiss", 0)
 
 
-def chain(error):
-    while error is not None:
-        yield error
-        error = error.__cause__ or error.__context__
-
-
-def test_reported_cost_wins_over_the_price_file(tmp_path):
+def test_ticket_prices_from_the_file_unless_the_provider_reports(tmp_path):
     led = ledger(tmp_path)
-    led.record("openai/gpt-6-luna", 1_000_000, 0, 1.0, cost_usd=0.5)
-    led.record("openai/gpt-6-luna", 1_000_000, 0, 1.0)  # no reported cost: priced from the file
+    led.start(LUNA).finish(1_000_000, 0, cost_usd=0.5)
+    led.start(LUNA).finish(1_000_000, 0)
     first, second = led.store.calls("r1")
     assert first.cost_usd == 0.5
-    assert second.cost_usd == pytest.approx(load_prices()["openai/gpt-6-luna"].input)
+    assert second.cost_usd == pytest.approx(load_prices()[LUNA].input)
 
 
-def test_unknown_model_without_cost_fails_loudly_unless_free(tmp_path):
+def test_unknown_model_is_refused_before_the_call(tmp_path):
     led = ledger(tmp_path)
-    with pytest.raises(UnknownPrice):
-        led.record("local/x", 5, 5, 0.1)
-    assert [c.model for c in led.store.calls("r1")] == ["local/x"]  # the call is still on the run
-    assert led.record("local/y", 5, 5, 0.1, free=True).cost_usd == 0
-
-
-def test_model_name_comes_from_the_request_when_the_result_has_none(tmp_path):
-    # Anthropic results carry no model name in llm_output; the request's is used.
-    led = ledger(tmp_path)
-    cb = CostCallback(led)
-    run = uuid4()
-    cb.on_chat_model_start({}, [[]], run_id=run, invocation_params={"model": "openai/gpt-6-luna"})
-    message = AIMessage(
-        "x", usage_metadata={"input_tokens": 10, "output_tokens": 5, "total_tokens": 15}
+    sent = []
+    transport = httpx.MockTransport(
+        lambda r: sent.append(r) or httpx.Response(200, json=completion())
     )
-    cb.on_llm_end(LLMResult(generations=[[ChatGeneration(message=message)]]), run_id=run)
+    llm = make_llm(
+        settings(model_mode="live", model="nobody/x"),
+        ledger=led,
+        http_client=httpx.Client(transport=transport),
+    )
+    for _ in range(3):  # repeated attempts never reach the provider, so none can be paid for
+        with pytest.raises(UnknownPrice, match="nobody/x"):
+            llm.invoke([HumanMessage("q")])
+    assert sent == [] and led.store.calls("r1") == []
+
+
+def test_local_models_are_free_even_when_not_in_the_price_file(tmp_path):
+    led = ledger(tmp_path)
+    cfg = settings(model_mode="live", llm_provider="lmstudio", model="local/x")
+    body = {**completion(None), "model": "local/x"}
+    transport = httpx.MockTransport(lambda r: httpx.Response(200, json=body))
+    llm = make_llm(cfg, ledger=led, http_client=httpx.Client(transport=transport))
+    llm.invoke([HumanMessage("q")])
     (call,) = led.store.calls("r1")
-    assert (call.model, call.prompt_tokens, call.completion_tokens) == ("openai/gpt-6-luna", 10, 5)
-    assert call.cost_usd > 0  # priced from the file
+    assert (call.cost_usd, call.prompt_tokens) == (0, 30)
 
 
 def test_budget_stops_the_run_with_a_clear_message(tmp_path):
-    record(tmp_path / "rec", "q")
     led = ledger(tmp_path, budget=COST * 1.5)
-    llm = replay_llm(tmp_path / "rec", led)
+    llm = live(led, sync=provider())
     llm.invoke([HumanMessage("q")])  # spent 0.0001 of 0.00015: still allowed
     llm.invoke([HumanMessage("q")])  # spent 0.0002: used up
     with pytest.raises(BudgetExceeded) as caught:
@@ -158,23 +255,83 @@ def test_budget_stops_the_run_with_a_clear_message(tmp_path):
 
 def test_budget_is_per_run_and_survives_a_restart(tmp_path):
     led = ledger(tmp_path, budget=COST)
-    led.record("openai/gpt-6-luna", 1, 1, 0.1, cost_usd=COST)
+    led.start(LUNA).finish(1, 1, cost_usd=COST)
     with pytest.raises(BudgetExceeded):
-        led.check()
-    ledger(tmp_path, budget=COST, run_id="other").check()  # another run: unaffected
+        led.start(LUNA)
+    ledger(tmp_path, budget=COST, run_id="other").start(LUNA).fail(RuntimeError())
     with pytest.raises(BudgetExceeded):
-        ledger(tmp_path, budget=COST).check()  # a new ledger on the same file: still used up
+        ledger(tmp_path, budget=COST).start(LUNA)  # a new ledger on the same file
 
 
-def test_plain_http_client_can_use_the_ledger(tmp_path):
-    led = ledger(tmp_path)
-    led.check()
-    body = {"id": "x", "usage": {"prompt_tokens": 7, "completion_tokens": 0, "cost": 0.0004}}
-    prompt, completion, cost = usage_from_body(body)
-    led.record("typesafe/jev-1.14", prompt, completion, 0.3, cost_usd=cost)
+def gather_calls(llm, n: int = 5) -> list:
+    async def go():
+        return await asyncio.gather(
+            *(llm.ainvoke([HumanMessage(f"q{i}")]) for i in range(n)), return_exceptions=True
+        )
+
+    return asyncio.run(go())
+
+
+def test_concurrent_async_calls_cannot_pass_a_tiny_budget_together(tmp_path):
+    led = ledger(tmp_path, budget=COST / 2)
+    results = gather_calls(live(led, asynchronous=slow_async_provider(COST)))
+    refused = [r for r in results if isinstance(r, BudgetExceeded)]
+    assert len(refused) == 4 and "reserved" in str(refused[0])
     assert len(led.store.calls("r1")) == 1
-    assert led.spent == 0.0004
+
+
+def test_concurrent_threads_cannot_pass_a_tiny_budget_together(tmp_path):
+    led = ledger(tmp_path, budget=COST / 2)
+    llm = live(led, sync=provider(delay=0.1))
+
+    def call(i: int):
+        try:
+            return llm.invoke([HumanMessage(f"q{i}")])
+        except BudgetExceeded as error:
+            return error
+
+    with ThreadPoolExecutor(8) as pool:
+        results = list(pool.map(call, range(8)))
+    assert sum(isinstance(r, BudgetExceeded) for r in results) == 7
+    assert len(led.store.calls("r1")) == 1
+
+
+def test_concurrent_calls_pass_the_cap_by_at_most_one_call(tmp_path):
+    cost, budget = 0.005, 0.012  # three calls fit in the reserve; they cost 0.015 together
+    led = ledger(tmp_path, budget=budget)
+    results = gather_calls(live(led, asynchronous=slow_async_provider(cost)))
+    assert sum(isinstance(r, BudgetExceeded) for r in results) == 2
+    assert led.spent == pytest.approx(0.015)
+    assert led.spent < budget + cost
+
+
+def test_plain_http_client_can_use_a_ticket(tmp_path):
+    led = ledger(tmp_path)
+    ticket = led.start("typesafe/jev-1.14")
+    prompt, completion_tokens, cost = usage_from_body(
+        {"id": "x", "usage": {"prompt_tokens": 7, "completion_tokens": 0, "cost": 0.0004}}
+    )
+    ticket.finish(prompt, completion_tokens, cost_usd=cost)
+    with pytest.raises(RuntimeError):
+        ticket.finish(1, 1)  # settled once only
+    (call,) = led.store.calls("r1")
+    assert (call.model, call.prompt_tokens, call.cost_usd) == ("typesafe/jev-1.14", 7, 0.0004)
     assert usage_from_body({}) == (0, 0, None)
+    led.start("typesafe/jev-1.14").fail(TimeoutError())
+    assert led.store.calls("r1")[1].error == "TimeoutError"
+
+
+def test_model_name_comes_from_the_request_when_the_result_has_none(tmp_path):
+    led = ledger(tmp_path)
+    cb = CostCallback(led)
+    run = uuid4()
+    cb.on_chat_model_start({}, [[]], run_id=run, invocation_params={"model": LUNA})
+    usage = {"input_tokens": 10, "output_tokens": 5, "total_tokens": 15}
+    message = AIMessage("x", usage_metadata=usage)
+    cb.on_llm_end(LLMResult(generations=[[ChatGeneration(message=message)]]), run_id=run)
+    (call,) = led.store.calls("r1")
+    assert (call.model, call.prompt_tokens, call.completion_tokens) == (LUNA, 10, 5)
+    assert call.cost_usd > 0  # priced from the file
 
 
 def test_claude_cli_tokens_are_recorded_at_no_cost(tmp_path):
@@ -186,10 +343,6 @@ def test_claude_cli_tokens_are_recorded_at_no_cost(tmp_path):
     llm.invoke([HumanMessage("q")])
     (call,) = led.store.calls("r1")
     assert (call.model, call.prompt_tokens, call.completion_tokens, call.cost_usd) == ("m", 4, 2, 0)
-
-
-def test_price_dataclass_defaults_to_free():
-    assert Price() == Price(0.0, 0.0, 0.0)
 
 
 def test_a_run_that_overspends_fails_with_the_message_on_its_row(tmp_path):

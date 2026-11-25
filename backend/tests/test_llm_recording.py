@@ -49,11 +49,15 @@ def fake_provider(content: str = '{"note": "ok"}') -> httpx.MockTransport:
 def recording_llm(folder: Path, inner: httpx.MockTransport):
     cassette = Cassette(folder, [SECRET])
     client = httpx.Client(transport=record_transport(cassette, inner))
-    return make_llm(settings(model_mode="record", recordings_dir=folder), http_client=client)
+    return make_llm(
+        settings(model_mode="record", recordings_dir=folder), http_client=client, ledger=None
+    )
 
 
 def replaying_llm(folder: Path):
-    return make_llm(settings(model_mode="replay", recordings_dir=folder, openrouter_api_key=None))
+    return make_llm(
+        settings(model_mode="replay", recordings_dir=folder, openrouter_api_key=None), ledger=None
+    )
 
 
 def chain(error: BaseException | None):
@@ -197,4 +201,4 @@ def test_replay_needs_no_key_and_anthropic_is_refused(tmp_path):
     assert replaying_llm(tmp_path).openai_api_key.get_secret_value() == "replay"
     for mode in ("record", "replay"):
         with pytest.raises(ProviderRefused):
-            make_llm(settings(llm_provider="anthropic", model_mode=mode))
+            make_llm(settings(llm_provider="anthropic", model_mode=mode), ledger=None)

@@ -55,14 +55,29 @@ def _http_clients(s: Settings) -> dict[str, Any]:
     }
 
 
-def make_llm(settings: Settings | None = None, **kwargs: Any) -> BaseChatModel:
+class MeteredChatOpenAI(ChatOpenAI):
+    """ChatOpenAI that keeps the provider's reported cost from a streamed answer."""
+
+    def _convert_chunk_to_generation_chunk(self, chunk, default_chunk_class, base_generation_info):
+        generation = super()._convert_chunk_to_generation_chunk(
+            chunk, default_chunk_class, base_generation_info
+        )
+        cost = (chunk.get("usage") or {}).get("cost")
+        if generation is not None and cost is not None:
+            generation.generation_info = {**(generation.generation_info or {}), "cost": cost}
+        return generation
+
+
+def make_llm(
+    settings: Settings | None = None, *, ledger: RunLedger | None, **kwargs: Any
+) -> BaseChatModel:
     """Chat model for `settings.llm_provider`; kwargs override defaults (`extra_body` merges).
 
     `MODEL_MODE=replay` answers from recordings (no key needed), `record` also calls the model.
-    With `ledger`, every call is recorded on its run and stops once the budget is spent.
+    `ledger` is required: pass `ledger_for(run_id)` so every call is recorded on its run and capped,
+    or `None` on purpose (a dev tool outside any run).
     """
     s = settings or get_settings()
-    ledger: RunLedger | None = kwargs.pop("ledger", None)
     if ledger is not None:
         free = s.llm_provider in ("lmstudio", "claude-cli")
         kwargs["callbacks"] = [*kwargs.get("callbacks", []), CostCallback(ledger, free=free)]
@@ -78,7 +93,7 @@ def make_llm(settings: Settings | None = None, **kwargs: Any) -> BaseChatModel:
 
     match s.llm_provider:
         case "openrouter":
-            return ChatOpenAI(
+            return MeteredChatOpenAI(
                 **args(
                     model=s.model,
                     base_url=OPENROUTER_BASE_URL,
@@ -86,6 +101,7 @@ def make_llm(settings: Settings | None = None, **kwargs: Any) -> BaseChatModel:
                         "replay" if replay else _key(s.openrouter_api_key, "OPENROUTER_API_KEY")
                     ),
                     use_responses_api=False,
+                    stream_usage=True,
                     max_retries=0,
                     extra_body={"usage": {"include": True}},  # OpenRouter adds the cost
                 )

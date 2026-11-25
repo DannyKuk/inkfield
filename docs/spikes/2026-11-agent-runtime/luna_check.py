@@ -12,7 +12,7 @@
 fix proposal, and call a read-only check tool before answering?
 
   uv run luna_check.py --stub     no network: a local fake OpenRouter checks the whole flow
-                                  (--stub-variant tools-400 / no-tool: the failure paths)
+                                  (--stub-variant tools-400 / no-tool / timeout: failure paths)
   uv run luna_check.py --live     real calls (ask the user first): at most 5, cost printed
                                   (run once on 25 Nov: results/luna-live-run.txt, $0.0059)
 
@@ -31,6 +31,7 @@ the repo's .env through backend/app/settings.py and is never printed.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import sys
@@ -221,18 +222,28 @@ def scrub_ids(obj, tool_ids: dict[str, str]):
     return out
 
 
+def request_key(body: dict) -> str:
+    """Replay key: the whole request (model, filled-in messages, earlier turns, schema, tools),
+    tool call ids numbered within this body, canonical JSON. Not the prompt's content_hash,
+    which only covers the template: two maps with the same prompt must not share a key."""
+    canonical = json.dumps(scrub_ids(body, {}), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()[:16]
+
+
 class Recorder:
     """Records the HTTP body of every call (never headers, no ids) and enforces the call cap."""
 
     def __init__(self, out_dir: Path, model: str) -> None:
         self.out_dir, self.model = out_dir, model
         self.calls: list[dict] = []
+        self.sent = 0  # counted before sending: a call that times out may still be billed
         self.pending: dict = {}
         self.tool_ids: dict[str, str] = {}
 
     def on_request(self, request: httpx.Request) -> None:
-        if len(self.calls) >= MAX_CALLS:
+        if self.sent >= MAX_CALLS:
             raise RuntimeError(f"call cap of {MAX_CALLS} reached; not sending call {MAX_CALLS + 1}")
+        self.sent += 1
         self.pending = {"path": request.url.path, "body": json.loads(request.content)}
         self.started = time.monotonic()
 
@@ -263,7 +274,7 @@ class Recorder:
                 {"name": p.name, "version": p.version, "content_hash": p.content_hash}
                 for p in prompts
             ],
-            "key": "+".join(p.content_hash for p in prompts) + f"@{self.model}",
+            "key": request_key(call["request"]["body"]),
             "seconds": call["seconds"],
             "usage": usage,
             "parsed": parsed,
@@ -311,6 +322,8 @@ def stub_transport(variant: str) -> httpx.MockTransport:
         roles = [m["role"] for m in body["messages"]]
         message = {"role": "assistant", "content": proposal()}
         finish = "stop"
+        if variant == "timeout":
+            raise httpx.ReadTimeout("stub: no answer", request=request)
         if body.get("tools") and rf and variant == "tools-400":
             return httpx.Response(400, json={"error": {"message": "stub: tools rejected"}})
         if body.get("tools") and "tool" not in roles and variant != "no-tool":
@@ -358,14 +371,16 @@ def main() -> None:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--stub", action="store_true")
     mode.add_argument("--live", action="store_true")
-    mode.add_argument("--scrub-recordings", action="store_true", help="re-scrub saved files")
-    parser.add_argument("--stub-variant", choices=["ok", "tools-400", "no-tool"], default="ok")
+    mode.add_argument("--scrub-recordings", action="store_true", help="re-scrub, re-key files")
+    variants = ["ok", "tools-400", "no-tool", "timeout"]
+    parser.add_argument("--stub-variant", choices=variants, default="ok")
     args = parser.parse_args()
-    if args.scrub_recordings:  # no network: applies scrub_ids to recordings made before it existed
+    if args.scrub_recordings:  # no network: brings older recordings up to the current recorder
         tool_ids: dict[str, str] = {}
         for path in sorted(LIVE_DIR.glob("*.json")):
             record = json.loads(path.read_text())
             record["http"] = scrub_ids(record["http"], tool_ids)
+            record["key"] = request_key(record["http"]["request"]["body"])
             path.write_text(json.dumps(record, indent=2) + "\n")
             print(f"scrubbed {path.name}")
         return
@@ -448,7 +463,7 @@ def main() -> None:
     for name, run, only_if in steps:
         if only_if and not only_if():
             continue
-        if len(rec.calls) >= MAX_CALLS:
+        if rec.sent >= MAX_CALLS:
             print(f"  {name}: skipped, call cap reached")
             continue
         before = len(rec.calls)
@@ -461,7 +476,7 @@ def main() -> None:
                 rec.save(f"{name}-error", [system_p], None, note=f"{type(error).__name__}")
 
     spend = sum((c["response"].get("usage") or {}).get("cost") or 0 for c in rec.calls)
-    print(f"\n{len(rec.calls)} calls, total cost ${spend:.4f}")
+    print(f"\n{rec.sent} calls sent, {len(rec.calls)} answered, total cost ${spend:.4f}")
     print("results:", json.dumps(results))
 
 

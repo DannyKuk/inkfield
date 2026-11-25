@@ -69,7 +69,7 @@ Equal distance is not fair: cover and sightlines decide. Hence a minimum spawn d
 
 ## 7. Agent runtime: approval pause over HTTP (#3)
 
-Stub LangGraph graph with an `interrupt()` and a SQLite checkpointer behind FastAPI and SSE, in [`2026-11-agent-runtime/`](2026-11-agent-runtime/) (`uv run check_runtime.py`). The run pauses for the answer, resumes from `POST /runs/{id}/answer`, and survives a SIGKILL of the server during the pause; one SSE stream shows progress, the question and the resumed run. 18/18 checks pass. Luna through LangChain (`luna_check.py`, 5 calls, $0.0059): both strict structured answers valid; in the tool turn Luna checked 9 candidates but gave no final answer within 3 calls, so tool loops need a cap and an answer-only last call. Pattern and pitfalls: [decision](../decisions/agent-runtime.md).
+Stub LangGraph graph with two approval rounds (`interrupt()`) and a SQLite checkpointer behind FastAPI and SSE. The run pauses for each answer, resumes from `POST /runs/{id}/answer`, and survives a SIGKILL of the server in each pause; one SSE stream shows progress, the question and the resumed run. 24/24 checks pass. Luna through LangChain (5 calls, $0.0059): both strict structured answers valid; in the tool turn Luna checked 9 candidates but gave no final answer within 3 calls, so tool loops need a cap. Details, traces and the per-call table: [`2026-11-agent-runtime/`](2026-11-agent-runtime/README.md); pattern and pitfalls: [decision](../decisions/agent-runtime.md).
 
 ## Earlier (23–24 Nov)
 

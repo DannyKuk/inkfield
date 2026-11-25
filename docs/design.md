@@ -61,7 +61,7 @@ Not one free agent but a **workflow with agentic loops inside**, because every r
 | Workflow (LangGraph `StateGraph`, fixed stages, checkpoints) | the whole pipeline | predictable, resumable, every stage visible in the UI |
 | Evaluator–optimizer loop | each fix round: Luna proposes → bots measure → Luna sees the numbers → proposes again | the feedback loop is what made the cheap model work (both spike successes came in round 2) |
 | Human in the loop (graph interrupt) | end of every fix round, block-vs-room and letter questions | nothing the user drew changes without approval |
-| Tool use | Blender generators, bot simulation, rule checks | the model chooses, code builds and measures |
+| Tool use (to confirm, plan question 3) | today: code calls the Blender generators, bots and rule checks; proposed: Luna gets read-only check tools in the fix round, and a scene-dressing step calls the generator tools | the model chooses, code builds and measures |
 | Routing by task | LLM for reasoning, decision model for perception and gating, code for everything checkable | measured: Jev is good at perception (letters 26/28 + count check, block vs room 8/8) and bad at spatial cause and effect (ranking fixes: Spearman −0.53) |
 
 **Fix rounds**, cheapest kind of change first; the agent only escalates when the goal is still missed and says why:
@@ -116,7 +116,7 @@ Thresholds live in one config file and are tuned with the bots. **Must** = the m
 | Role | Model | Cost (measured in the spikes) |
 |---|---|---|
 | LLM: diagnosis, fix proposals, explanations | `openai/gpt-6-luna` via OpenRouter | ~$0.0015–0.005 per call, 12–70 s |
-| Decision model: letters, block vs room, input safety | `typesafe/jev-1.14`, Decisions API | ~$0.0002–0.0009 per call, ~0.3 s |
+| Decision model: letters, block vs room | `typesafe/jev-1.14`, Decisions API | ~$0.0002–0.0009 per call, ~0.3 s |
 | Everything checkable | code | free |
 
 A full run with 3–4 fix rounds: about **1–2 cents**. Budget rules for development are in [`../CLAUDE.md`](../CLAUDE.md).
@@ -124,7 +124,7 @@ A full run with 3–4 fix rounds: about **1–2 cents**. Budget rules for develo
 ## 8. Ethics and safety
 
 - **Photo metadata** (GPS, device, time) is stripped on upload, before anything else sees the image.
-- **The sketch is only a map:** text on it is never an instruction. Only the legend marks (A, B, X) are read; models answer through fixed schemas or typed decisions; the agent can only use the fixed action set; Jev checks free text the user types for instructions.
+- **The sketch is only a map:** text on it is never an instruction. Only the legend marks (A, B, X) are read, as a choice between A, B, X and "other"; models answer through fixed schemas or typed decisions; the agent can only use the fixed action set. The app has no free-text instruction field (themes and approvals are buttons); if one is added, Jev checks it for instructions first.
 - **Honest claims:** bot results are relative comparisons with confidence intervals, never predictions about real players.
 - **The user stays in control:** every change is shown with its change cost and approved or skipped.
 - **Own assets only:** all geometry comes from our generator scripts.

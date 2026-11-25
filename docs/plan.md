@@ -26,42 +26,50 @@ Deadline **16 Dec 2026**: hand-in (merge into the course submission repo) and th
 | 3 | Spike: LangGraph interrupt/resume over FastAPI with SSE, and Luna structured output through LangChain | Agent | S | must | 1 | M0 |
 | 4 | Spike: Jev through `langchain-typesafe` vs the tested plain HTTP adapter (pick one, decision doc) | Agent | S | must | 1 | M0 |
 | 5 | Model adapters: LLM providers (OpenRouter, Anthropic, `claude -p` dev, LM Studio), Jev adapter (512 px images, fail closed), cost tracking, record/replay mode for tests | Agent | M | must | 1, 3, 4 | M0 |
-| 6 | Sketch reader: ink mask, contours, segments, closed shapes; fixes from the spike: join dashed pencil lines, close nearly-closed shapes, drop lines outside the outline; metadata stripped on upload | Sketch reading | L | must | 1 | M1 |
-| 7 | Markers and shapes: Jev reads letter cutouts, count check (exactly one A, B, X, else ask the user), block-vs-room question for large enclosed areas | Sketch reading | M | must | 5, 6 | M1 |
-| 8 | Rules engine: the 12 rules, thresholds config, must/suggest, rule ids for explanations, unit cases | Rules | L | must | 1 | M1 |
-| 9 | Bot simulation: port from the spike into the package, sides swapped, fixed seeds, metrics + kill zones, sanity tests | Bots | M | must | 1 | M1 |
-| 10 | Scene stage: Blender generator library (wall, low/full cover, markers, floor) in 2 themes, headless runner, `.glb` + preview render | Scene | M | must | 1 | M1 |
-| 11 | Pipeline v1: LangGraph graph read → check → playtest → scene, runs stored (SQLite + files), REST + SSE progress | Agent | L | must | 3, 6, 8, 9, 10 | M1 |
-| 12 | App v1: upload (or pick a sample), live stage timeline, 2D map with rule results, 3D viewer with walk mode | Editor and UI | L | must | 2, 11 | M1 |
-| 13 | Fix round engine: action set per round (incl. shrink/move/resize cover), validation, change cost with tuned distance cost, code variants of a proposal | Agent | L | must | 8, 9 | M2 |
-| 14 | Luna proposer: prompt + schema, map description, 3 proposals per round with history, re-test the best on fresh seeds with sides swapped, escalate with a reason | Agent | L | must | 5, 13 | M2 |
-| 15 | Approval in the app: graph pauses per round, option cards (mini before/after map, numbers, change cost, reason), approve/skip, live progress while bots run | Agent | L | must | 11, 12, 14 | M2 |
-| 16 | Editor in the app: draw/fix walls, cover, markers over the photo, undo, live rule checks; edits go back into the pipeline | Editor and UI | L | must | 8, 12 | M3 |
-| 17 | Export: `.glb` and layout JSON download | Scene | S | must | 10, 11 | M3 |
-| 18 | Scene polish: better sandbags/details, lighting; theme dressing chosen per cover | Scene | M | should | 10 | M3 |
-| 19 | Bot realism: longer rounds and objective play (now 5–8 s, always eliminations) | Bots | M | should | 9 | M3 |
-| 20 | Eval: sketch reading (own sketches with metadata stripped + generated sketches with known answers), code vs code + Jev | Evals | M | must | 6, 7 | M4 |
-| 21 | Eval: rules and bot sanity (mirrored ≈ 50%, planted imbalance caught) | Evals | S | must | 8, 9 | M4 |
-| 22 | Eval: fix agent vs random fixes on planted-imbalance maps and real sketches: success, change cost, cost, time; Luna vs a stronger model (via the subscription, no extra cost) | Evals | L | must | 14 | M4 |
-| 23 | Eval and fixes: safety (planted instructions in sketches and text, metadata, key leaks) + ethics section | Evals | M | must | 6, 7, 14 | M4 |
-| 24 | Docs: README short form, review cheat sheet (rubric → code), architecture + agent section, long docs | Showcase and docs | M | must | 15 | M5 |
-| 25 | Showcase sandbox: preset sketches, recorded stages, 3D + themes, drag spawns/X with live checks, static export, hosting | Showcase and docs | L | should | 12, 16 | M5 |
-| 26 | Product video (~2 min) | Showcase and docs | M | must | 15, 18 | M5 |
-| 27 | Presentation (SCR, 10 min + Q&A) | Showcase and docs | M | must | 22 | M5 |
-| 28 | Memory of past fixes (ChromaDB): look up what fixed similar problems before proposing | Agent | M | could | 14 | M3 |
-| 29 | One-command local run (Docker with Blender) | Infra | M | could | 11 | M5 |
-| 30 | Hand-in: showcase entry, merge `main` into the submission repo, book the review (very last) | Showcase and docs | S | must | all musts | M5 |
+| 6 | Pipeline skeleton: LangGraph graph with stub nodes for every stage, run storage, REST + SSE contract (so the UI and the modules can be built against it in parallel) | Agent | M | must | 1, 3 | M0 |
+| 7 | Sketch reader: ink mask, contours, segments, closed shapes; fixes from the spike: join dashed pencil lines, close nearly-closed shapes, drop lines outside the outline; metadata stripped on upload | Sketch reading | L | must | 1 | M1 |
+| 8 | Markers and shapes: Jev reads letter cutouts, count check (exactly one A, B, X, else ask the user), block-vs-room question for large enclosed areas | Sketch reading | M | must | 5, 7 | M1 |
+| 9 | Rules engine: the 12 rules, thresholds config, must/suggest, rule ids for explanations, unit cases | Rules | L | must | 1 | M1 |
+| 10 | Bot simulation: port from the spike into the package, sides swapped, fixed seeds, metrics + kill zones, sanity tests | Bots | M | must | 1 | M1 |
+| 11 | Scene stage: Blender generator library (wall, low/full cover, markers, floor) in 2 themes, headless runner, `.glb` + preview render | Scene | M | must | 1 | M1 |
+| 12 | Pipeline v1: wire the real modules into the skeleton (read → check → playtest → scene), end to end | Agent | L | must | 6, 7, 9, 10, 11 | M1 |
+| 13 | App v1: upload (or pick a sample), live stage timeline, 2D map with rule results, 3D viewer with walk mode | Editor and UI | L | must | 2, 6 | M1 |
+| 14 | Fix round engine: action set per round (incl. shrink/move/resize cover), validation, change cost with tuned distance cost, code variants of a proposal | Agent | L | must | 9, 10 | M2 |
+| 15 | Luna proposer: prompt + schema, map description, 3 proposals per round with history, re-test the best on fresh seeds with sides swapped, escalate with a reason | Agent | L | must | 5, 14 | M2 |
+| 16 | Approval in the app: graph pauses per round, option cards (mini before/after map, numbers, change cost, reason), approve/skip, live progress while bots run | Agent | L | must | 12, 13, 15 | M2 |
+| 17 | Editor in the app: draw/fix walls, cover, markers over the photo, undo, live rule checks; edits go back into the pipeline | Editor and UI | L | must | 9, 13 | M3 |
+| 18 | Export: `.glb` and layout JSON download | Scene | S | must | 11, 12 | M3 |
+| 19 | Scene polish: better sandbags/details, lighting; theme dressing chosen per cover | Scene | M | should | 11 | M3 |
+| 20 | Bot realism: longer rounds and objective play (now 5–8 s, always eliminations) | Bots | M | should | 10 | M3 |
+| 21 | Eval: sketch reading (own sketches with metadata stripped + generated sketches with known answers), code vs code + Jev | Evals | M | must | 7, 8 | M4 |
+| 22 | Eval: rules and bot sanity (mirrored ≈ 50%, planted imbalance caught) | Evals | S | must | 9, 10 | M4 |
+| 23 | Eval: fix agent vs random fixes on planted-imbalance maps and real sketches: success, change cost, cost, time; Luna vs a stronger model (via the subscription, no extra cost) | Evals | L | must | 15 | M4 |
+| 24 | Eval and fixes: safety (planted instructions in sketches and text, metadata, key leaks) + ethics section | Evals | M | must | 7, 8, 15 | M4 |
+| 25 | Docs: README short form, review cheat sheet (rubric → code), architecture + agent section, long docs | Showcase and docs | M | must | 16 | M5 |
+| 26 | Showcase sandbox: preset sketches, recorded stages, 3D + themes, drag spawns/X with live checks, static export, hosting | Showcase and docs | L | should | 13, 17 | M5 |
+| 27 | Product video (~2 min) | Showcase and docs | M | must | 16 | M5 |
+| 28 | Presentation (SCR, 10 min + Q&A) | Showcase and docs | M | must | 23 | M5 |
+| 29 | Memory of past fixes (ChromaDB): look up what fixed similar problems before proposing | Agent | M | could | 15 | M3 |
+| 30 | One-command local run (Docker with Blender) | Infra | M | could | 12 | M5 |
+| 31 | Hand-in: showcase entry, merge `main` into the submission repo, book the review (very last) | Showcase and docs | S | must | all musts | M5 |
 
 ## Parallel lanes
 
-- **After #1 and #2:** #3, #4, #6, #8, #9, #10 touch separate modules and run in parallel (up to 5 agents).
-- **M2:** #13 first, then #14; #15 waits for both.
-- **M3/M4:** #16, #17, #18, #19 in parallel; evals #20, #21 can start as soon as their modules exist.
+- **After #1 and #2:** #3, #4, #7, #9, #10, #11 touch separate modules and run in parallel (up to 5 agents); #6 (skeleton) right after #3, then the UI (#13) builds against it while the modules land.
+- **M2:** #14 first, then #15; #16 waits for both.
+- **M3/M4:** #17, #18, #19, #20 in parallel; evals #21, #22 can start as soon as their modules exist.
 
 ## Cut list (first to go when time runs short)
 
-1. #28 memory of past fixes, #29 Docker
-2. #19 bot realism (keep the claims relative)
-3. #18 scene polish (two plain themes are enough)
-4. #25 sandbox shrinks to "recorded stages + 3D viewer"
-5. Never cut: #20–#24, #26, #30.
+1. #29 memory of past fixes, #30 Docker
+2. #20 bot realism (keep the claims relative)
+3. #19 scene polish (two plain themes are enough)
+4. #26 sandbox shrinks to "recorded stages + 3D viewer"
+5. Never cut: #21–#25, #27, #31.
+
+## Open questions (answer before the issues are created)
+
+1. **Frontend:** Next.js + TypeScript + three.js (as in molecula and bleep), or something lighter (Vite + React)? Proposed: Next.js.
+2. **Blender:** installed locally (documented in the README) for development and the review; Docker image only as a "could" (#30). Proposed: local.
+3. **Where models call tools:** the fix loop is driven by code today (Luna returns proposals, code runs checks and bots). Options: give Luna read-only tools in the fix round (rule check, line of sight, walking distance) and let a scene-dressing step call the Blender generator tools; or keep it code-driven and describe it that way. Proposed: both tool uses, tested in spike #3.
+4. **Must / should / could split** as in the table.

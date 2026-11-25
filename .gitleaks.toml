@@ -19,12 +19,8 @@ regex = '''(sk-ant-[a-zA-Z0-9_\-]{20,})'''
 secretGroup = 1
 keywords = ["sk-ant-"]
 
-[[rules]]
-id = "env-assignment-with-value"
-description = "A *_API_KEY / *_TOKEN / *_SECRET assigned a real-looking value"
-regex = '''(?i)\b[A-Z0-9_]*(?:API_KEY|TOKEN|SECRET)[ \t]*=[ \t]*['"]?([A-Za-z0-9_\-]{16,})'''
-secretGroup = 1
-keywords = ["api_key", "token", "secret"]
+# A generic KEY=value rule was dropped: it blocked ordinary code (token = get_session_token_value());
+# gitleaks' default generic-api-key rule already catches real assignments.
 
 [allowlist]
 description = "Templates and docs that only name the variables"

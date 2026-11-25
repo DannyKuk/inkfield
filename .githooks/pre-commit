@@ -11,7 +11,13 @@ staged=$(git diff --cached --name-only --diff-filter=ACMR)
 # 1. Secrets. Only rule, file and line are printed, never the matched text.
 if command -v gitleaks >/dev/null; then
   report=$(mktemp)
-  if ! gitleaks git --staged --config .gitleaks.toml --no-banner --redact=100 --log-level error \
+  # The project rules; a worktree without them (e.g. pr-assets) uses the main checkout's copy.
+  cfg=()
+  main_cfg="$(git rev-parse --git-common-dir)/../.gitleaks.toml"
+  if [[ -f .gitleaks.toml ]]; then cfg=(--config .gitleaks.toml)
+  elif [[ -f $main_cfg ]]; then cfg=(--config "$main_cfg")
+  fi
+  if ! gitleaks git --staged ${cfg[@]+"${cfg[@]}"} --no-banner --redact=100 --log-level error \
       --report-format json --report-path "$report" >/dev/null 2>&1; then
     echo "pre-commit: gitleaks found a possible secret in the staged changes:" >&2
     python3 -c 'import json,sys; [print("  %s: %s:%s" % (f["RuleID"], f["File"], f["StartLine"])) for f in json.load(open(sys.argv[1]))]' "$report" >&2 || true
@@ -24,7 +30,7 @@ else
 fi
 
 # 2. Files that must never be committed
-if grep -qE '(^|/)\.env($|\.)' <<<"$staged" && ! grep -qxE '(.*/)?\.env\.example' <<<"$staged"; then
+if grep -E '(^|/)\.env(\..*)?$' <<<"$staged" | grep -vqE '(^|/)\.env\.example$'; then
   echo "pre-commit: a .env file is staged. Unstage it: git restore --staged <file>" >&2; exit 1
 fi
 if grep -qiE '\.(heic|jpe?g)$' <<<"$staged"; then

@@ -18,4 +18,16 @@ git config core.hooksPath .githooks   # secret scan + file checks before every c
 brew install gitleaks blender     # macOS
 ```
 
-Backend and frontend setup follow with tickets #1 and #2.
+### Backend
+
+```bash
+cd backend
+uv sync
+uv run uvicorn app.main:app --reload   # http://localhost:8000/health
+```
+
+Checks: `uv run ruff format --check . && uv run ruff check . && uv run pytest`
+
+### Frontend
+
+Setup follows with #2.

@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: gitleaks (whole history)
@@ -30,5 +30,22 @@ jobs:
           # No -v: the log shows only the count. Findings (rule, file, line; never the match) go to the summary.
           ./gitleaks git --config .gitleaks.toml --no-banner --redact=100 --report-format json --report-path gl.json \
             || { python3 -c 'import json; [print("%s: %s:%s" % (f["RuleID"], f["File"], f["StartLine"])) for f in json.load(open("gl.json"))]'; exit 1; }
+
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --locked
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      - run: uv run pytest
 
   # backend and frontend jobs are added by the tickets that create backend/ and frontend/.

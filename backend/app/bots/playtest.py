@@ -1,0 +1,195 @@
+"""Playtest a layout: many seeded rounds, then again with the sides swapped, summarised."""
+
+import math
+import os
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import asdict, dataclass
+
+import numpy as np
+
+from app.bots.arena import Arena
+from app.bots.sim import RoundResult, play_round
+from app.layout import Layout
+
+NEAR_X_M = 8.0  # a kill this close to the objective counts as "near X"
+KILL_ZONE_CELL_M = 2.0
+PARALLEL_MIN_ROUNDS = 100  # fewer rounds in total run in this process
+CHUNKS_PER_WORKER = 4
+
+Interval = tuple[float, float]
+
+
+@dataclass(frozen=True)
+class SideResult:
+    """Rounds played from one arrangement of spawns; team A starts at `spawn`."""
+
+    spawn: str  # "spawn_a" or "spawn_b": the marker team A starts at
+    rounds: int
+    a_wins: int
+    b_wins: int
+    draws: int
+    a_win_rate: float | None  # a_wins / (a_wins + b_wins); None if every round was a draw
+    a_win_ci95: Interval | None  # Wilson interval of the same share
+    kills: int
+    kills_near_x: float | None  # share of kills within NEAR_X_M of the objective
+    first_contact_s: float | None  # mean over rounds where the teams met
+    first_contact_rounds: int
+    round_s: float  # mean round length
+    endings: dict[str, int]  # elimination, capture, timeout
+
+
+@dataclass(frozen=True)
+class KillZones:
+    """Kills per cell of a grid over the map, row-major, origin top-left, in metres."""
+
+    cell_m: float
+    cols: int
+    rows: int
+    counts: list[list[int]]  # counts[row][col]
+
+
+@dataclass(frozen=True)
+class PlaytestResult:
+    seed: int
+    rounds: int  # per arrangement
+    normal: SideResult
+    swapped: SideResult
+    spawn_a_win_rate: float | None  # the spawn_a side across both arrangements
+    spawn_a_win_ci95: Interval | None
+    kills_near_x: float | None  # both arrangements
+    first_contact_s: float | None
+    round_s: float
+    kill_zones: KillZones
+    near_x_m: float = NEAR_X_M
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def wilson(wins: int, n: int, z: float = 1.96) -> Interval | None:
+    """Wilson score interval for wins out of n; None when n is 0."""
+    if n == 0:
+        return None
+    p = wins / n
+    denom = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / denom
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
+    return (max(0.0, centre - half), min(1.0, centre + half))
+
+
+def round_seeds(seed: int, rounds: int) -> tuple[list[int], list[int]]:
+    """Per-round seeds for both arrangements, independent of worker count."""
+    normal, swapped = (
+        [int(s) for s in child.generate_state(rounds, dtype=np.uint64)]
+        for child in np.random.SeedSequence(seed).spawn(2)
+    )
+    return normal, swapped
+
+
+_arena: Arena | None = None
+_arena_swapped: Arena | None = None
+
+
+def _init_worker(layout_json: str) -> None:
+    global _arena, _arena_swapped
+    _arena = Arena(Layout.model_validate_json(layout_json))
+    _arena_swapped = _arena.swapped()
+
+
+def _play_chunk(jobs: list[tuple[bool, int]]) -> list[RoundResult]:
+    assert _arena is not None and _arena_swapped is not None
+    return [play_round(_arena_swapped if swapped else _arena, s) for swapped, s in jobs]
+
+
+def run(
+    layout: Layout, rounds: int = 600, seed: int = 0, workers: int | None = None
+) -> PlaytestResult:
+    """Play `rounds` rounds as laid out and `rounds` with the sides swapped.
+
+    The result depends only on layout, rounds and seed, never on `workers`."""
+    if rounds < 1:
+        raise ValueError("rounds must be at least 1")
+    normal_seeds, swapped_seeds = round_seeds(seed, rounds)
+    jobs = [(False, s) for s in normal_seeds] + [(True, s) for s in swapped_seeds]
+    results = _play(layout, jobs, workers)
+    normal, swapped = results[:rounds], results[rounds:]
+    return _summarise(layout, seed, normal, swapped)
+
+
+def _play(layout: Layout, jobs: list[tuple[bool, int]], workers: int | None) -> list[RoundResult]:
+    n = workers if workers is not None else min(os.cpu_count() or 1, 8)
+    if len(jobs) < PARALLEL_MIN_ROUNDS or n <= 1:
+        _init_worker(layout.model_dump_json())
+        return _play_chunk(jobs)
+    size = max(1, math.ceil(len(jobs) / (n * CHUNKS_PER_WORKER)))
+    chunks = [jobs[i : i + size] for i in range(0, len(jobs), size)]
+    with ProcessPoolExecutor(
+        n, initializer=_init_worker, initargs=(layout.model_dump_json(),)
+    ) as ex:
+        return [r for part in ex.map(_play_chunk, chunks) for r in part]
+
+
+def _summarise(
+    layout: Layout, seed: int, normal: list[RoundResult], swapped: list[RoundResult]
+) -> PlaytestResult:
+    x = layout.markers.objective
+    zones = np.zeros(_zone_shape(layout), dtype=np.int64)
+    sides = []
+    for spawn, rounds in (("spawn_a", normal), ("spawn_b", swapped)):
+        sides.append(_side(spawn, rounds, x))
+        for r in rounds:
+            for k in r.kills:
+                col = min(zones.shape[1] - 1, max(0, int(k.pos[0] // KILL_ZONE_CELL_M)))
+                row = min(zones.shape[0] - 1, max(0, int(k.pos[1] // KILL_ZONE_CELL_M)))
+                zones[row, col] += 1
+    both = normal + swapped
+    kills = [k for r in both for k in r.kills]
+    contacts = [r.first_contact for r in both if r.first_contact is not None]
+    a_side_wins = sides[0].a_wins + sides[1].b_wins  # the spawn_a side, whichever team it was
+    decided = sum(s.a_wins + s.b_wins for s in sides)
+    return PlaytestResult(
+        seed=seed,
+        rounds=len(normal),
+        normal=sides[0],
+        swapped=sides[1],
+        spawn_a_win_rate=a_side_wins / decided if decided else None,
+        spawn_a_win_ci95=wilson(a_side_wins, decided),
+        kills_near_x=_near_x(kills, x),
+        first_contact_s=float(np.mean(contacts)) if contacts else None,
+        round_s=float(np.mean([r.t for r in both])),
+        kill_zones=KillZones(KILL_ZONE_CELL_M, zones.shape[1], zones.shape[0], zones.tolist()),
+    )
+
+
+def _zone_shape(layout: Layout) -> tuple[int, int]:
+    w, h = layout.size_m
+    return math.ceil(h / KILL_ZONE_CELL_M), math.ceil(w / KILL_ZONE_CELL_M)
+
+
+def _near_x(kills, x) -> float | None:
+    if not kills:
+        return None
+    return sum(math.dist(k.pos, x) <= NEAR_X_M for k in kills) / len(kills)
+
+
+def _side(spawn: str, rounds: list[RoundResult], x) -> SideResult:
+    a = sum(r.winner == "A" for r in rounds)
+    b = sum(r.winner == "B" for r in rounds)
+    kills = [k for r in rounds for k in r.kills]
+    contacts = [r.first_contact for r in rounds if r.first_contact is not None]
+    return SideResult(
+        spawn=spawn,
+        rounds=len(rounds),
+        a_wins=a,
+        b_wins=b,
+        draws=len(rounds) - a - b,
+        a_win_rate=a / (a + b) if a + b else None,
+        a_win_ci95=wilson(a, a + b),
+        kills=len(kills),
+        kills_near_x=_near_x(kills, x),
+        first_contact_s=float(np.mean(contacts)) if contacts else None,
+        first_contact_rounds=len(contacts),
+        round_s=float(np.mean([r.t for r in rounds])),
+        endings=dict(Counter(r.how for r in rounds)),
+    )

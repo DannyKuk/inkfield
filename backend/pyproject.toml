@@ -5,6 +5,7 @@ description = "Backend for the map prototyper: sketch reader, rules, bots, scene
 requires-python = ">=3.14"
 dependencies = [
     "fastapi",
+    "pydantic-settings>=2.16.3",
     "uvicorn[standard]",
 ]
 

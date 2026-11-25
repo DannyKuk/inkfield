@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "gen:layout-types": "node scripts/layout-types.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -32,9 +33,11 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/three": "^0.187.0",
+    "ajv": "^8.20.0",
     "eslint": "^10.15.0",
     "eslint-config-next": "16.4.6",
     "jsdom": "^31.0.1",
+    "json-schema-to-typescript": "^16.0.0",
     "shadcn": "^4.23.0",
     "tailwindcss": "^4",
     "typescript": "^6.0.3",

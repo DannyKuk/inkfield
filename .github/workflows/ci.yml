@@ -31,4 +31,21 @@ jobs:
           ./gitleaks git --config .gitleaks.toml --no-banner --redact=100 --report-format json --report-path gl.json \
             || { python3 -c 'import json; [print("%s: %s:%s" % (f["RuleID"], f["File"], f["StartLine"])) for f in json.load(open("gl.json"))]'; exit 1; }
 
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --locked
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      - run: uv run pytest
+
   # backend and frontend jobs are added by the tickets that create backend/ and frontend/.

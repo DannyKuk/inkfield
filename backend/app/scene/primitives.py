@@ -1,7 +1,6 @@
 """What generators produce: plain shapes in Blender space (metres, z up).
 
-Generators never touch Blender. They return these shapes; `blender_build.py` (run inside
-Blender) turns them into meshes. That keeps generators testable without Blender.
+Generators return these instead of touching Blender, so they are testable without it.
 """
 
 from typing import Annotated, Literal

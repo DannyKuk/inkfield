@@ -1,7 +1,6 @@
 """Runs INSIDE Blender (`blender --background --python blender_build.py -- scene.json`).
 
-Turns the shapes in a scene spec (see primitives.py) into meshes. Not imported by the app.
-Prints one JSON line: {"objects": <count>}.
+Turns the shapes in a scene spec into meshes and prints {"objects": <count>}.
 """
 
 import json

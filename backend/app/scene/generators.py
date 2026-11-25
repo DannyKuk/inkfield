@@ -1,9 +1,6 @@
-"""Generator library: gameplay geometry as small functions the model can later call as tools.
+"""Generators: `(theme, params, rng) -> shapes`, each with a pydantic params model for its schema.
 
-Each generator has a typed signature `(theme, params, rng) -> list[Primitive]` and a pydantic
-params model; the tool's JSON schema is generated from that model, so they cannot drift.
-Params use the layout's coordinates (metres, origin top-left, y down). The returned shapes are
-in Blender space: x = layout x, y = -layout y, z up (see docs/decisions/scene.md).
+Params are in layout coordinates (y down); shapes are in Blender space (y = -layout y, z up).
 """
 
 import math
@@ -22,7 +19,7 @@ class _Params(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-# Bounds: these params come from a model's tool call, so they are checked here.
+# Limits for model tool calls only; layouts skip them (see build_trusted).
 MAX_MAP_M = 500.0  # largest map edge and largest coordinate accepted
 MAX_POINTS = 64  # polygon corners
 WALL_HEIGHT_M = (2.5, 6.0)
@@ -218,11 +215,7 @@ class Generator:
         return self.fn(theme, parsed, random.Random(seed))
 
     def build_trusted(self, theme: Theme, params: dict, seed: int = 1) -> list[Primitive]:
-        """Build from params that are already valid, skipping the tool-call limits.
-
-        For data that `Layout` has validated: it has its own contract, which has no 500 m or
-        64-corner limit, so every valid layout must build.
-        """
+        """Build from params `Layout` already validated, without the tool-call limits."""
         return self.fn(theme, self.params.model_construct(**params), random.Random(seed))
 
 

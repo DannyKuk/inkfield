@@ -1,6 +1,4 @@
-"""Layout to scene spec (shapes), and the call that builds it in Blender. No Blender needed to
-make the spec; `build_in_blender` writes it to a file and runs `blender_build.py`.
-"""
+"""Layout to scene spec (no Blender needed), and the call that builds the spec in Blender."""
 
 import json
 import tempfile

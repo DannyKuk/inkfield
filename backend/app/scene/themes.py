@@ -1,8 +1,4 @@
-"""Themes as data: colours, materials and sizes the generators read (nothing is hard-coded in them).
-
-Colours are linear RGB 0-1. Heights and sizes are metres. A new theme (#69) is another entry in
-`THEMES`; the generators in `generators.py` only read these fields.
-"""
+"""Themes as data: colours (linear RGB 0-1), materials and sizes (metres) the generators read."""
 
 from pydantic import BaseModel, ConfigDict
 

@@ -49,7 +49,7 @@ def make_llm(settings: Settings | None = None, **kwargs: Any) -> BaseChatModel:
         case "anthropic":
             return ChatAnthropic(
                 **args(
-                    model_name=s.model,
+                    model=s.model,  # `model_name` is an alias that would beat a `model=` override
                     api_key=_key(s.anthropic_api_key, "ANTHROPIC_API_KEY"),
                     max_retries=0,
                 )

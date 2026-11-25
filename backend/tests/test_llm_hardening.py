@@ -32,6 +32,11 @@ def test_anthropic_model_id_and_missing_key():
         make_llm(settings(llm_provider="anthropic", anthropic_api_key=None))
 
 
+def test_anthropic_model_override_wins_over_settings():
+    llm = make_llm(settings(llm_provider="anthropic", model="claude-x"), model="claude-y")
+    assert llm.model == "claude-y"
+
+
 def test_bind_tools_with_response_format_shape():
     bodies: list[dict] = []
     llm = make_llm(settings(), http_client=_capturing_client(bodies, '{"note": "ok"}'))
@@ -51,6 +56,8 @@ def test_claude_cli_argv_is_locked_down_and_system_goes_to_flag():
     argv, stdin = seen[0]
     assert argv[argv.index("--tools") + 1] == ""
     assert "--no-session-persistence" in argv
+    assert "--strict-mcp-config" in argv
+    assert "--mcp-config" not in argv
     assert argv[argv.index("--system-prompt") + 1] == "be brief"
     assert "be brief" not in stdin
 

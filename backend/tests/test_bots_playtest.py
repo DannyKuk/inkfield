@@ -3,6 +3,7 @@
 import json
 import math
 import os
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -107,15 +108,24 @@ def test_near_x_and_first_contact_are_recomputed_from_rounds():
     )
 
 
-def test_concurrent_runs_on_different_layouts_do_not_mix():
-    layouts = [load("paper"), load("digital")] * 2
-    expected = [run(lay, rounds=20, seed=i, workers=1) for i, lay in enumerate(layouts)]
-    for _ in range(3):
-        with ThreadPoolExecutor(len(layouts)) as ex:
-            got = list(
-                ex.map(lambda a: run(a[1], rounds=20, seed=a[0], workers=1), enumerate(layouts))
-            )
-        assert got == expected
+def test_concurrent_runs_on_different_layouts_do_not_mix(monkeypatch):
+    layouts = [load("paper"), load("digital")]
+    expected = [run(lay, rounds=10, seed=i, workers=1) for i, lay in enumerate(layouts)]
+
+    # hold each run at its first round until both runs have built their arenas
+    barrier = threading.Barrier(2, timeout=30)
+    first = threading.local()
+
+    def waiting_play_round(*args, **kwargs):
+        if not getattr(first, "done", False):
+            first.done = True
+            barrier.wait()
+        return play_round(*args, **kwargs)
+
+    monkeypatch.setattr("app.bots.playtest.play_round", waiting_play_round)
+    with ThreadPoolExecutor(2) as ex:
+        got = list(ex.map(lambda a: run(a[1], rounds=10, seed=a[0], workers=1), enumerate(layouts)))
+    assert got == expected
 
 
 def test_result_is_json(result):

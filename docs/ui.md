@@ -322,13 +322,15 @@ Purpose: draw or fix walls, cover and the A, B, X markers over the photo, with t
 - **Error:** Alert "Couldn't save the map. Your edits are kept, try again." A shape that breaks the layout (wall outside the map, a second A) is refused with a Tooltip at the cursor and not added. Cancel with unsaved edits asks "Discard your changes?".
 - Saving creates a new layout version; the original reading of the sketch stays available.
 
-## Open questions (for the user)
+## Decided (2026-11-25, #98)
 
-1. **Where does the editor live?** Shown as replacing the 2D map panel in the run view (route unchanged). The alternative is a separate page `/runs/[id]/edit`.
-2. **Approval placement:** a bottom strip in the run view (as in the shell). The alternative is a Dialog, but the user would not see the map while choosing.
-3. **Kills near X** is shown as the share of kills within a radius of X; the radius is not decided.
-4. **Skip** is shown as "end this round and go on to the next". The docs do not say whether the agent may retry the same round.
-5. **Editing during fix rounds:** shown only outside a pending approval; allowing both at once is not decided.
-6. **Shortcut keys** are proposals; the design docs do not set them.
-7. **Option count:** 2-3 cards per round (design §4); with only one valid option the strip shows one card.
-8. **Way into the editor:** the simplest option is shown (Edit map button, Draw a map on the start page). Whether a map drawn from scratch skips the Read stage is not decided.
+The user's answers to the open questions of screens 6 and 7. They can change when #16 and #17 are built.
+
+1. **Where the editor lives:** in place of the 2D map panel in the run view (route unchanged), so the timeline and the 3D view stay in sight. No separate `/runs/[id]/edit` page.
+2. **Approval placement:** a bottom strip in the run view, not a Dialog, so the map stays visible while choosing.
+3. **Kills near X:** the share of kills within **10 m** of X. The radius lives in the rules config so it can be tuned.
+4. **Skip:** ends the round and goes on to the next. The agent does not retry the same round (predictable, and it caps Luna spend).
+5. **Editing during fix rounds:** not while an approval is pending. Approve or skip first, so a proposal never rests on a map that changed under it.
+6. **Shortcut keys:** the editor keys in the table above stand. The approval strip gets a small set: 1–3 pick a card, Enter approves the picked card, S skips the round.
+7. **Option count:** 2–3 cards per round (design §4); with only one valid option the strip shows one card, not padding.
+8. **Way into the editor:** Edit map button, and Draw a map on the start page. A map drawn from scratch skips the Read stage and starts at the rule checks.

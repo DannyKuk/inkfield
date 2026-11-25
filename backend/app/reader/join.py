@@ -1,18 +1,8 @@
-"""Step 1b (#50): join the dashes of a broken pencil line, so faint walls do not become fake doors.
+"""Join the dashes of a broken pencil line, so faint walls do not become fake doors.
 
-Faint pencil breaks into dashes. Read as it is, every break is a gap and a gap is a door. This step
-finds the two stroke ends that face each other across a break and draws the bridge between them.
-
-A bridge needs two stroke ends of *different* strokes that
-
-- point at each other (both within `ANGLE_MAX` degrees of the line joining them), and
-- are close: at most `SAFE_GAP` apart, or at most `FAINT_BRIDGE_MAX` apart *and* the faint pencil
-  trace (see `ink.ink_layers`) carries on along the whole line between them.
-
-A real door is blank paper, so it has no faint trace and is never wider than `SAFE_GAP` when it is
-bridged: doors of about 2 m (`DOOR_GAP`) and wider stay open. Everything is a share of the image
-width, so the metres below are for the default 80 m wide map (`DEFAULT_WIDTH_M`); a map drawn at
-another width scales them along with it.
+Two stroke ends that face each other are bridged when they are at most `SAFE_GAP` apart, or at most
+`FAINT_BRIDGE_MAX` apart with faint pencil along the line between them. Blank paper is a door and
+stays open. Distances are shares of the image width (metres are for an 80 m wide map).
 """
 
 from dataclasses import dataclass
@@ -22,13 +12,12 @@ import numpy as np
 from scipy import ndimage
 from skimage.morphology import skeletonize
 
-# Distances as a share of the image width (metres are for the default 80 m wide map).
-SAFE_GAP = 0.0125  # 1 m: bridged without evidence; pencil dashes are well under this
-DOOR_GAP = 0.025  # 2 m: a gap this wide with blank paper in it is a door (documentation; not used)
+SAFE_GAP = 0.0125  # 1 m: bridged without evidence
+DOOR_GAP = 0.025  # 2 m: blank paper this wide is a door
 FAINT_BRIDGE_MAX = 0.10  # 8 m: the longest gap bridged, and only along faint pencil
-ANGLE_MAX = 20.0  # degrees: how far a stroke end may point away from the other end
+ANGLE_MAX = 20.0  # degrees a stroke end may point away from the other end
 FAINT_COVERAGE = 0.8  # share of the line between two ends that must lie on faint pencil
-FAINT_BAND = 3  # px either side of the straight line searched for faint pencil (hand wobble)
+FAINT_BAND = 3  # px either side of the line searched for faint pencil
 DIRECTION_REACH = 0.0133  # how far back along a stroke its direction is measured (1 m)
 MIN_DIRECTION_PX = 5  # a stroke end shorter than this has no usable direction
 
@@ -37,12 +26,11 @@ Point = tuple[float, float]
 
 @dataclass(frozen=True)
 class End:
-    """The end of a stroke: its pixel (x, y), the stroke it belongs to, and where it points."""
+    """A stroke end: its pixel and the unit vector pointing out of the stroke."""
 
     x: int
     y: int
-    label: int
-    dx: float  # unit vector pointing out of the stroke, along its last stretch
+    dx: float
     dy: float
 
 
@@ -51,15 +39,13 @@ def _neighbours(skel: np.ndarray) -> np.ndarray:
 
 
 def stroke_ends(ink: np.ndarray, reach: int) -> list[End]:
-    """The free ends of the skeleton of `ink`, each with the direction its stroke is heading."""
+    """The free ends of the skeleton of `ink`, with the direction each stroke is heading."""
     skel = skeletonize(ink)
-    labels, _ = ndimage.label(ink, structure=np.ones((3, 3)))
     height, width = skel.shape
     ends = np.argwhere(skel & (_neighbours(skel) == 1))
     found = []
     for y, x in ends:
-        # Walk back along the skeleton up to `reach` steps; the average of what was walked is where
-        # the stroke came from, so the way out is the other way.
+        # the average of the last `reach` steps is where the stroke came from; the way out is away
         seen = {(int(y), int(x))}
         frontier = [(int(y), int(x))]
         for _ in range(reach):
@@ -81,7 +67,7 @@ def stroke_ends(ink: np.ndarray, reach: int) -> list[End]:
         norm = float(np.hypot(vx, vy))
         if norm < 1e-6:
             continue
-        found.append(End(int(x), int(y), int(labels[y, x]), vx / norm, vy / norm))
+        found.append(End(int(x), int(y), vx / norm, vy / norm))
     return found
 
 
@@ -94,7 +80,7 @@ def _faces(a: End, b: End, cos_max: float) -> bool:
 
 
 def _on_faint_pencil(faint_near: np.ndarray, a: End, b: End) -> bool:
-    """True if the straight line a-b lies on faint pencil along `FAINT_COVERAGE` of its length."""
+    """True if faint pencil lies along `FAINT_COVERAGE` of the line a-b."""
     n = int(max(abs(b.x - a.x), abs(b.y - a.y))) + 1
     xs = np.rint(np.linspace(a.x, b.x, n)).astype(int)
     ys = np.rint(np.linspace(a.y, b.y, n)).astype(int)
@@ -102,7 +88,7 @@ def _on_faint_pencil(faint_near: np.ndarray, a: End, b: End) -> bool:
 
 
 def find_bridges(ink: np.ndarray, faint: np.ndarray) -> list[tuple[Point, Point]]:
-    """The bridges between facing stroke ends, as pixel pairs ((x1, y1), (x2, y2))."""
+    """Bridges between facing stroke ends, as pixel pairs, within one stroke part or across."""
     width = ink.shape[1]
     ends = stroke_ends(ink, max(MIN_DIRECTION_PX, round(DIRECTION_REACH * width)))
     safe, longest = SAFE_GAP * width, FAINT_BRIDGE_MAX * width
@@ -112,12 +98,12 @@ def find_bridges(ink: np.ndarray, faint: np.ndarray) -> list[tuple[Point, Point]
     for i, a in enumerate(ends):
         for b in ends[i + 1 :]:
             d = float(np.hypot(b.x - a.x, b.y - a.y))
-            if a.label == b.label or d < 1 or d > longest or not _faces(a, b, cos_max):
+            if d < 1 or d > longest or not _faces(a, b, cos_max):
                 continue
             if d <= safe or _on_faint_pencil(faint_near, a, b):
                 candidates.append((d, a, b))
     bridges: list[tuple[Point, Point]] = []
-    used: set[tuple[int, int]] = set()  # an end takes part in one bridge only: nearest pair first
+    used: set[tuple[int, int]] = set()  # one bridge per end, nearest pair first
     for _, a, b in sorted(candidates, key=lambda c: c[0]):
         if (a.x, a.y) in used or (b.x, b.y) in used:
             continue

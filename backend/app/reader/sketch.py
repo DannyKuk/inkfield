@@ -5,7 +5,7 @@ X are known (`Reading.to_layout`).
 
 Pipeline (each step is its own function so the later tickets slot in where marked):
 
-    ink mask  ->  join dashed lines (#50)  ->  close pen gaps  ->  connected parts
+    ink mask  ->  join dashed lines  ->  close pen gaps  ->  connected parts
               ->  [#51 close nearly-closed shapes] [#52 drop ink outside the outline]
               ->  [#53 cut out marker blobs]  ->  classify each part  ->  skeleton -> segments
               ->  pixels to metres
@@ -46,7 +46,7 @@ class PixelReading:
     walls: list[Segment] = field(default_factory=list)
     covers: list[Shape] = field(default_factory=list)
     markers: list[Marker] = field(default_factory=list)  # unlabelled: letter or symbol blobs
-    bridges: list[Segment] = field(default_factory=list)  # dashed-line breaks joined (#50)
+    bridges: list[Segment] = field(default_factory=list)  # breaks in dashed lines that were joined
     dropped_parts: int = 0
     seconds: float = 0.0
 
@@ -84,7 +84,7 @@ def read_pixels(image: np.ndarray) -> PixelReading:
     t0 = time.perf_counter()
     height, width = image.shape[:2]
     ink, faint = ink_layers(image)
-    joined, bridges = join_dashed_lines(ink, faint)  # #50: faint dashes become one line
+    joined, bridges = join_dashed_lines(ink, faint)
     closed = close_pen_gaps(joined)
     # seams #51 (close nearly-closed shapes) and #52 (drop ink outside the outline): act on `closed`
     result = PixelReading(size_px=(width, height), ink=ink, bridges=bridges)

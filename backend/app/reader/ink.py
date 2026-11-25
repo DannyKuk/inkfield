@@ -9,7 +9,7 @@ from PIL import Image, ImageOps
 from scipy import ndimage
 
 MIN_INK_CONTRAST = 25.0  # grey levels a pixel must be darker than the paper around it
-FAINT_RATIO = 0.75  # faint pencil: darker than this share of the ink threshold (paper noise is not)
+FAINT_RATIO = 0.75  # share of the ink threshold; paper noise stays below it
 
 
 def to_gray(image: np.ndarray) -> np.ndarray:
@@ -66,13 +66,7 @@ def drop_small(mask: np.ndarray, min_px: int) -> np.ndarray:
 
 
 def ink_layers(image: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """The pen strokes and the faint pencil traces of an RGB or grey uint8 image, as two masks.
-
-    Ink = darker than the local paper (a blurred local maximum), by an automatic threshold;
-    then thick bands and specks are dropped. The faint mask is every pixel darker than
-    `FAINT_RATIO` of that threshold (a superset of the ink, not cleaned up): evidence that a
-    broken pencil line carries on across a gap, never geometry on its own (see `join.py`).
-    """
+    """The pen strokes, and the faint pencil (darker than `FAINT_RATIO` of the ink threshold)."""
     gray = to_gray(image)
     background = ndimage.gaussian_filter(ndimage.maximum_filter(gray, size=15), sigma=20)
     diff = background - gray

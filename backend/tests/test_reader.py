@@ -177,7 +177,7 @@ def test_transparent_background_counts_as_white_paper(tmp_path: Path) -> None:
         assert max(xs) - min(xs) == pytest.approx(34.0, abs=0.5)
 
 
-# --- #50: join dashed pencil lines ---------------------------------------------------------------
+# --- joining dashed pencil lines ---
 
 
 def _two_strokes(gap_px: int, faint: int | None = None) -> np.ndarray:
@@ -253,3 +253,31 @@ def test_the_digital_sample_has_no_bridges_and_keeps_its_doors(
     digital_reading: Reading,
 ) -> None:
     assert digital_reading.pixels.bridges == []
+
+
+def _frame_with_top_break(gap_px: int, faint: int | None = None) -> np.ndarray:
+    """A closed frame (x 300-1100, y 150-700) whose top side has a break in the middle."""
+    page = np.full((900, 1500), 255, np.uint8)
+    page[700:703, 300:1100] = 0
+    page[150:703, 300:303] = 0
+    page[150:703, 1097:1100] = 0
+    mid = 700
+    page[150:153, 300 : mid - gap_px // 2] = 0
+    page[150:153, mid + gap_px // 2 : 1100] = 0
+    if faint is not None:
+        page[150:153, mid - gap_px // 2 : mid + gap_px // 2] = faint
+    return page
+
+
+def test_a_break_in_a_closed_frame_is_joined() -> None:
+    """The two sides of the break are one connected part (round the other way): still a dash."""
+    reading = read_sketch(_frame_with_top_break(_metres_to_px(0.6)))
+    assert len(reading.pixels.bridges) == 1
+    top = [w for w in reading.walls if max(w.a[1], w.b[1]) < 9.0]
+    assert len(top) == 1
+
+
+def test_a_faint_stretch_in_a_closed_frame_is_joined_and_a_blank_one_is_a_door() -> None:
+    gap = _metres_to_px(4.0)
+    assert len(read_sketch(_frame_with_top_break(gap, faint=215)).pixels.bridges) == 1
+    assert read_sketch(_frame_with_top_break(gap)).pixels.bridges == []

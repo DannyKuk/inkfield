@@ -134,3 +134,25 @@ def test_returning_settings_from_a_route_masks_keys() -> None:
         assert FAKE_OPENROUTER not in response.text
         assert FAKE_ANTHROPIC not in response.text
         assert response.json()["openrouter_api_key"] == "**********"
+
+
+def test_data_dir_defaults_outside_the_repo() -> None:
+    from app.settings import REPO_ROOT
+
+    s = Settings(_env_file=None)
+    assert s.data_dir.is_absolute()
+    assert not s.data_dir.is_relative_to(REPO_ROOT)
+
+
+def test_data_dir_is_read_from_environment_and_must_be_outside_the_repo(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    from pydantic import ValidationError
+
+    from app.settings import REPO_ROOT
+
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    assert Settings(_env_file=None).data_dir == tmp_path.resolve()
+    monkeypatch.setenv("DATA_DIR", str(REPO_ROOT / "data"))
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)

@@ -11,9 +11,30 @@ min_fraction = 0.6
 type = "must"
 # No numbers: the two spawns must not have a line of sight to each other.
 
+[objective_cover]  # rule 4: X has cover
+type = "suggest"
+# A low or full cover must be this close to X (distance from X to the cover's edge).
+max_distance_m = 8.0
+# Both spawns must be able to walk to a free spot this close to the cover's edge (so it can be used from both sides).
+reach_m = 1.0
+# How many such covers there must be.
+min_count = 1
+
 [objective_hidden]  # rule 5: X not visible from a spawn
 type = "must"
 # No numbers: neither spawn may have a line of sight to the objective (X).
+
+[objective_routes]  # rule 6: at least two routes to X
+type = "suggest"
+# Each spawn needs a second walk to X: the shortest one that avoids the first where a detour is cheap.
+# At most this share of the second walk may run along the first (the ground near the spawn and X is left out).
+max_overlap = 0.5
+# Ground within this distance of the first route counts as shared with it.
+corridor_m = 2.0
+# Near the spawn and near X every route meets; ignore this much (straight-line distance, at most a quarter of the route).
+end_zone_m = 6.0
+# The second walk may be at most this many times as long as the first, or it doesn't count as a route.
+max_detour = 2.0
 
 [open_crossings]  # rule 7: no long open crossings
 type = "suggest"

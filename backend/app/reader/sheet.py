@@ -33,7 +33,8 @@ class Sheet:
     reach: int  # px: the rim's width
 
     def keep(self, ink: np.ndarray) -> np.ndarray:
-        """The ink on the sheet. A piece cut at the rim gets its own ink in the rim back, unless
+        """The ink on the sheet. A piece cut at the rim gets its own ink in the rim back (all of a
+        stroke that stays on the paper, else what lies within the rim's width of the piece), unless
         it is small and more of it was cut off than kept (a stub of the paper's edge)."""
         height, width = ink.shape
         kept = drop_small(ink & self.inside, speck_px(width))
@@ -42,6 +43,8 @@ class Sheet:
             kept.astype(np.uint8), connectivity=8
         )
         _, cut_labels = cv2.connectedComponents(cut.astype(np.uint8), connectivity=8)
+        off_sheet = set(np.unique(cut_labels[cut & ~(self.rim | self.inside)]).tolist())
+        whole: set[int] = set()  # cut strokes that stay on the paper: given back entire
         touching = cv2.dilate(cut.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
         disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * self.reach + 1,) * 2)
         result = kept.copy()
@@ -64,6 +67,9 @@ class Sheet:
                 result[y0:y1, x0:x1] &= piece == 0
             else:
                 result[y0:y1, x0:x1] |= lost & self.rim[y0:y1, x0:x1]
+                whole |= {int(c) for c in own if c > 0 and c not in off_sheet}
+        if whole:
+            result |= np.isin(cut_labels, list(whole)) & self.rim
         return result
 
 

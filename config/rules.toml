@@ -14,3 +14,15 @@ type = "must"
 [objective_hidden]  # rule 5: X not visible from a spawn
 type = "must"
 # No numbers: neither spawn may have a line of sight to the objective (X).
+
+[open_crossings]  # rule 7: no long open crossings
+type = "suggest"
+# On the shortest walk from each spawn to X, the stretch from leaving cover to reaching cover again must not be longer than this.
+max_open_m = 15.0
+# A spot counts as near cover (a wall, low or full cover) when one is within this distance.
+cover_radius_m = 3.0
+
+[sightlines]  # rule 8: no extreme sightlines
+type = "suggest"
+# From spots along the shortest walks to X, no straight clear line (low cover doesn't block it) may be longer than this.
+max_line_m = 40.0

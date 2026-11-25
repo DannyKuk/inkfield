@@ -12,3 +12,5 @@
 - Providers are config: OpenRouter (default), Anthropic API, `claude -p` (local development only, the user's own subscription; never in the app or the showcase), LM Studio.
 - Every model call can be recorded and replayed; tests, CI and the showcase never call a model.
 - Jev images must be larger than 256 px (512×512 works). The Decisions API is alpha, so it sits behind one small adapter.
+
+**LLM factory (#40):** `backend/app/llm/factory.py`, `make_llm()` reads `LLM_PROVIDER`; `structured()` and `bind_tools()` apply the spike #3 settings (strict json_schema, strict tools, `use_responses_api=False`, `max_retries=0`). `claude-cli` is our own small chat model over `claude -p --json-schema` (text and structured output only, no tools) and is refused when `APP_ENV=production`. All providers use `MODEL` as the model id.

@@ -1,8 +1,7 @@
-"""The pipeline graph with stub stages, its runs table and pause/resume (spike #3's pattern).
+"""The pipeline graph with stub stages, its runs table and pause/resume.
 
-No model, bots or Blender run. The async tests are plain functions that call `asyncio.run`
-(there is no async pytest plugin); every step opens the graph again on the same SQLite files,
-the way a restarted server does.
+The async tests call `asyncio.run` (no async pytest plugin); every step reopens the graph on
+the same SQLite files, like a restarted server.
 """
 
 import asyncio
@@ -127,7 +126,7 @@ def test_skip_changes_nothing(settings: Settings) -> None:
 
 
 def test_pause_and_resume_survive_a_restart(settings: Settings) -> None:
-    """Spike #3's check: the saver is closed in each pause and a new graph resumes the run."""
+    """The saver is closed in each pause and a new graph resumes the run."""
     calls = Calls()
     paused = start_run(settings, calls)  # first process: runs to the round 1 question, exits
     first_id = paused.question["interrupt_id"]
@@ -156,7 +155,7 @@ def test_pause_and_resume_survive_a_restart(settings: Settings) -> None:
     with pytest.raises(RunConflict, match="not waiting"):
         answer(settings, paused.id, first_id, "move_x", calls)
 
-    # The same side effects as the spike: playtest and apply once per round, approve runs
+    # Playtest and apply once per round; approve runs
     # again on every resume (code above interrupt() repeats), so it is only asks and records.
     assert calls.nodes["read"] == 1
     assert calls.nodes["playtest"] == 3
@@ -350,7 +349,7 @@ def test_nothing_to_continue_on_a_waiting_run(settings: Settings) -> None:
 
 
 def test_a_stale_command_is_refused_not_taken_as_the_next_answer(settings: Settings) -> None:
-    """#45 checks and runs in two steps: a late or double POST must not answer round 2."""
+    """The API checks and runs in two steps: a late or double POST must not answer round 2."""
     run = start_run(settings)
     old = with_runner(
         settings, lambda r: _resume(r, run.id, run.question["interrupt_id"], "move_spawn_b")

@@ -1,9 +1,6 @@
-"""Stub stage results: sample data from the test fixtures, no model, no bots, no Blender.
+"""Stub stage results from `backend/tests/fixtures/`: no model, no bots, no Blender.
 
-Each function stands in for a real stage (read, check, playtest, fixes, scene) and returns the
-shape that stage will return, so the graph, the run store and the UI can be built first. Every
-value comes from a file under `backend/tests/fixtures/` (the layouts, and `pipeline/*.json` for
-the other stages). The stubs are replaced one by one; the graph does not change.
+Each stub returns the shape its real stage will, so the graph does not change when they land.
 """
 
 import json

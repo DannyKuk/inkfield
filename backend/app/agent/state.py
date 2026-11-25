@@ -1,15 +1,10 @@
-"""The graph's state. Everything in it is plain JSON, so a checkpoint stores it as it is.
-
-A layout is a dict (`Layout.model_dump(mode="json")`), never a `Layout` object. Each time the
-layout changes a new entry is appended to `layout_versions`: the user's drawing is never
-overwritten (version 1 is what was read).
-"""
+"""The graph's state: plain JSON (layouts are dicts), so a checkpoint stores it as it is."""
 
 import operator
 from typing import Annotated, Any, TypedDict
 
 STAGES = ("read", "check", "playtest", "propose_fixes", "approve", "apply", "scene")
-MAX_FIX_ROUNDS = 4  # spawns, objective, obstacles, structure (docs/decisions/fix-rounds.md)
+MAX_FIX_ROUNDS = 4  # spawns, objective, obstacles, structure
 
 
 class LayoutVersion(TypedDict):

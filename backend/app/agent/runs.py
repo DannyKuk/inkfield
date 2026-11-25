@@ -1,12 +1,7 @@
 """Runs: the `runs` table and a thin driver around the graph, callable from plain Python.
 
-The checkpoint is the truth: status is always rebuilt from it (`aget_state`). The `runs` row is
-a mirror for listing runs without loading graph state, rewritten after every stage; a run that
-was killed mid-stage keeps `running` in its row until `reconcile()` (or `view()`) fixes it.
-
-The REST/SSE layer (#45, #46) wraps `PipelineRunner`: it runs `events()` in a background task and
-keeps the event list; this module has no HTTP, no event bus and no background tasks of its own.
-One process only: the "already running" guard lives in memory (docs/decisions/agent-runtime.md).
+The checkpoint is the truth; the `runs` row is only a mirror for listings. One process only:
+the "already running" guard lives in memory.
 """
 
 import sqlite3
@@ -79,8 +74,8 @@ class Run:
     updated: str
     status: RunStatus
     stage: str | None
-    layout_versions: int  # how many layouts the run holds (1 = as read); the layouts are in the
-    cost_usd: float  # checkpoint, see `PipelineRunner.state()`
+    layout_versions: int  # count only; the layouts are in the checkpoint
+    cost_usd: float
     error: str | None
     question: dict[str, Any] | None = None  # set while waiting: {"interrupt_id", "round", ...}
 
@@ -241,14 +236,9 @@ class PipelineRunner:
     ) -> AsyncIterator[tuple[str, Any]]:
         """Runs the graph until it pauses or finishes, yielding (event, data).
 
-        Events: `progress` (a node's own data), `stage_finished`, then `question` (the run
-        waits) or `finished`. A node that raises marks the run `failed` and re-raises.
-
-        `graph_input` must fit the run, checked here under the single-driver guard (so a late or
-        double request cannot slip through between a check and the run): `create()`'s input
-        only for a run that has not started, `resume_input()`'s Command only while the run waits
-        on that very question, None only to continue a stalled or failed run. `RunConflict` or
-        `InvalidAnswer` otherwise; nothing runs and the state is untouched.
+        Events: `progress`, `stage_finished`, then `question` or `finished`. A node that raises
+        marks the run `failed` and re-raises. `graph_input` must fit the run's state, checked
+        under the single-driver guard; otherwise `RunConflict` or `InvalidAnswer`, nothing runs.
         """
         if run_id in self._active:
             raise RunConflict("run is already running")
@@ -307,8 +297,7 @@ class PipelineRunner:
         return await self.view(run_id)
 
     def resume_input(self, run: Run, interrupt_id: str, answer: Any) -> Command:
-        """The `Command` that answers one question. It carries the question's id, so it only
-        works while the run still waits on that question (`events()` checks again)."""
+        """The `Command` that answers one question; it carries the question's id."""
         if run.status is not RunStatus.WAITING or run.question is None:
             raise RunConflict(f"run is {run.status}, not waiting for an answer")
         _check_answer(run.question, interrupt_id, answer)

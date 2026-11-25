@@ -1,14 +1,12 @@
-"""The pipeline as a LangGraph graph (docs/design.md section 2, docs/decisions/agent-runtime.md).
+"""The pipeline as a LangGraph graph; every stage is a stub (`stubs.py`).
 
     read -> check -> playtest -> fair? -- yes --> scene
                                    | no (and rounds left)
                                    v
                           propose_fixes -> approve (interrupt) -> apply -> check ...
 
-Every stage is a stub that returns sample data (`stubs.py`). Rules for nodes:
-- `approve` only asks and records; code above `interrupt()` runs again on resume, so nothing
-  expensive or with effects goes there (bots and models get their own node before it).
-- Progress goes out with `get_stream_writer()`; nodes never touch the run store.
+`approve` only asks and records: code above `interrupt()` runs again on resume, so bots and
+models get their own node before it. Nodes report progress with `get_stream_writer()`.
 """
 
 from collections.abc import Callable

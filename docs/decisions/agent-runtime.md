@@ -11,7 +11,7 @@
 
 **What to avoid**
 - Code above `interrupt()` runs again on resume. Bots and Luna go in their own node before the approval node.
-- **The spike works in one server process only:** `running`, the event list and the double-answer guard live in memory, so with several workers a second one would see `waiting` and resume again (`apply` twice). #6: keep one worker, or guard in the database (a conditional update on the run row, `UPDATE runs SET status='running' WHERE id=? AND status='waiting' AND interrupt_id=?`, resume only if one row changed).
+- **Rule for #6: one server worker** (the user's decision: a local single-user app). `running`, the event list and the double-answer guard live in memory; a second worker would see `waiting` and resume again (`apply` twice). Several workers would need status and interrupt id written back at every interrupt, stale claims repaired at startup (or a lease), and events shared across workers: not planned.
 - Not measured, taken as precautions: driving the graph from the SSE handler (a closed tab would cancel the run), and the default `durability="async"` (a hard kill could lose the last checkpoint).
 - Open-ended tool loops: Luna kept calling the tool, no answer within 3 calls (the prompt demanded passing a rule that never passed). #15 caps the tool rounds, asks for the best fix, not "only passing" ones, and **first tests** whether a last call with `tool_choice="none"` and the schema returns a valid answer: never seen live.
 

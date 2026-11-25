@@ -11,7 +11,8 @@
 
 Graph: playtest (stub, streams progress) -> approve (interrupt, waits for the user) -> apply,
 two rounds. State lives in a SQLite checkpointer, so a paused run survives a server restart.
-Single process only: "running", the event list and the double-answer guard are in memory.
+One server worker only (the rule for #6): "running", the event list and the double-answer
+guard are in memory.
 
   uv run server.py --port 8765 --db out/runs.sqlite
 

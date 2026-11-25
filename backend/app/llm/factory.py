@@ -30,25 +30,39 @@ def _key(value: Any, name: str) -> str:
 
 
 def make_llm(settings: Settings | None = None, **kwargs: Any) -> BaseChatModel:
-    """The chat model for `settings.llm_provider`. Extra kwargs go to the provider's class."""
+    """The chat model for `settings.llm_provider`.
+
+    Extra kwargs go to the provider's class and override our defaults (`extra_body` is merged).
+    claude-cli uses the CLI's own default model unless `model=` (a Claude id) is passed:
+    `MODEL` is an OpenRouter id and does not apply to it.
+    """
     s = settings or get_settings()
+
+    def args(**defaults: Any) -> dict[str, Any]:
+        merged = {**defaults, **kwargs}
+        if "extra_body" in defaults and "extra_body" in kwargs:
+            merged["extra_body"] = {**defaults["extra_body"], **kwargs["extra_body"]}
+        return merged
+
     match s.llm_provider:
         case "openrouter":
             return ChatOpenAI(
-                model=s.model,
-                base_url=OPENROUTER_BASE_URL,
-                api_key=_key(s.openrouter_api_key, "OPENROUTER_API_KEY"),
-                use_responses_api=False,
-                max_retries=0,
-                extra_body={"usage": {"include": True}},  # OpenRouter adds the cost in dollars
-                **kwargs,
+                **args(
+                    model=s.model,
+                    base_url=OPENROUTER_BASE_URL,
+                    api_key=_key(s.openrouter_api_key, "OPENROUTER_API_KEY"),
+                    use_responses_api=False,
+                    max_retries=0,
+                    extra_body={"usage": {"include": True}},  # OpenRouter adds the cost
+                )
             )
         case "anthropic":
             return ChatAnthropic(
-                model_name=s.model,
-                api_key=_key(s.anthropic_api_key, "ANTHROPIC_API_KEY"),
-                max_retries=0,
-                **kwargs,
+                **args(
+                    model_name=s.model,
+                    api_key=_key(s.anthropic_api_key, "ANTHROPIC_API_KEY"),
+                    max_retries=0,
+                )
             )  # type: ignore[call-arg]
         case "claude-cli":
             if s.app_env == "production":
@@ -56,12 +70,13 @@ def make_llm(settings: Settings | None = None, **kwargs: Any) -> BaseChatModel:
             return ClaudeCliChat(**kwargs)
         case "lmstudio":
             return ChatOpenAI(
-                model=s.model,
-                base_url=s.lmstudio_base_url,
-                api_key="lm-studio",  # LM Studio ignores the key
-                use_responses_api=False,
-                max_retries=0,
-                **kwargs,
+                **args(
+                    model=s.model,
+                    base_url=s.lmstudio_base_url,
+                    api_key="lm-studio",  # LM Studio ignores the key
+                    use_responses_api=False,
+                    max_retries=0,
+                )
             )
 
 

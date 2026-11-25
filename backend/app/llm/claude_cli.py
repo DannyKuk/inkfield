@@ -1,9 +1,12 @@
 """Chat model over `claude -p` (the user's own subscription). Local development only.
 
-Text and structured output (via `--json-schema`) only: no tool binding.
+Text and structured output (via `--json-schema`) only: no tool binding. It runs as a plain
+model, not an agent: no tools, no saved session, the system message passed as the system prompt,
+and API keys stripped from the child environment so it bills the subscription.
 """
 
 import json
+import os
 import subprocess
 from collections.abc import Callable, Sequence
 from typing import Any
@@ -14,18 +17,30 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import Runnable, RunnableLambda
 from pydantic import BaseModel
 
+from app.settings import Settings
+
+# Keys that would make `claude -p` bill an API account instead of the user's subscription.
+STRIPPED_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
+
 Runner = Callable[[list[str], str], str]  # (argv, stdin text) -> stdout
 
 
 def run_claude(argv: list[str], stdin: str) -> str:
-    done = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=300)
+    # Checked here, where the subprocess starts, so direct use is refused too.
+    if Settings().app_env == "production":
+        raise RuntimeError("claude-cli is for local development, not production")
+    env = {k: v for k, v in os.environ.items() if k not in STRIPPED_ENV}
+    done = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=300, env=env)
     if done.returncode != 0:
         raise RuntimeError(f"claude -p failed with exit code {done.returncode}")
     return done.stdout
 
 
-def _transcript(messages: Sequence[BaseMessage]) -> str:
-    return "\n\n".join(f"[{m.type}] {m.content}" for m in messages)
+def _split(messages: Sequence[BaseMessage]) -> tuple[str, str]:
+    """(system prompt, the rest as a transcript for stdin)."""
+    system = "\n\n".join(str(m.content) for m in messages if m.type == "system")
+    rest = "\n\n".join(f"[{m.type}] {m.content}" for m in messages if m.type != "system")
+    return system, rest
 
 
 class ClaudeCliChat(BaseChatModel):
@@ -37,8 +52,11 @@ class ClaudeCliChat(BaseChatModel):
     def _llm_type(self) -> str:
         return "claude-cli"
 
-    def _argv(self) -> list[str]:
-        argv = ["claude", "-p", "--output-format", "json"]
+    def _argv(self, system: str) -> list[str]:
+        argv = ["claude", "-p", "--output-format", "json", "--tools", ""]
+        argv += ["--no-session-persistence"]
+        if system:
+            argv += ["--system-prompt", system]
         if self.model:
             argv += ["--model", self.model]
         if self.json_schema:
@@ -46,7 +64,8 @@ class ClaudeCliChat(BaseChatModel):
         return argv
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:
-        out = json.loads(self.runner(self._argv(), _transcript(messages)))
+        system, rest = _split(messages)
+        out = json.loads(self.runner(self._argv(system), rest))
         if out.get("is_error"):
             raise RuntimeError("claude -p returned an error")
         if self.json_schema and out.get("structured_output") is not None:

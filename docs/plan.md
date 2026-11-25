@@ -15,6 +15,12 @@ Deadline **16 Dec 2026**: hand-in (merge into the course submission repo) and th
 | M4 Evals and safety | 11 Dec | Dated eval reports, safety tests, ethics write-up |
 | M5 Showcase and hand-in | 15 Dec | README short form, review cheat sheet, video, showcase online, presentation, hand-in on the last day |
 
+## Issue structure
+
+- The tickets below are **parent issues** (label `epic`). The work happens in their **sub-issues**: one concern, about one module, 2–4 checkable criteria, a PR of a few hundred lines at most. Small tickets let parallel agents run on cheaper models, in parallel, with easier reviews.
+- **Rolling planning:** M0 and M1 are split now (#32–#80). Each later milestone is split when it starts, using what the earlier code taught us.
+- A sub-issue starts as *Backlog* and moves to *Ready* when everything in its "Depends on" is merged. A parent closes when all its sub-issues are done.
+
 ## Tickets
 
 `P` = priority (must / should / could). `Depends` = issues that must be merged first; tickets without shared files run in parallel.

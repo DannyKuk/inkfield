@@ -51,16 +51,26 @@ case ${4:-} in
   *) echo "unknown size '$4' (S, M or L)" >&2; exit 2 ;;
 esac
 
-item=$(gh api graphql -F number="$issue" -f owner="$OWNER" -f repo="$REPO" -f query='
-  query($owner: String!, $repo: String!, $number: Int!) {
-    repository(owner: $owner, name: $repo) {
-      issue(number: $number) { projectItems(first: 20) { nodes { id project { id } } } }
-    }
-  }' --jq ".data.repository.issue.projectItems.nodes[] | select(.project.id == \"$PROJECT_ID\") | .id")
+find_item() {
+  gh api graphql -F number="$issue" -f owner="$OWNER" -f repo="$REPO" -f query='
+    query($owner: String!, $repo: String!, $number: Int!) {
+      repository(owner: $owner, name: $repo) {
+        issue(number: $number) { projectItems(first: 20) { nodes { id project { id } } } }
+      }
+    }' --jq ".data.repository.issue.projectItems.nodes[] | select(.project.id == \"$PROJECT_ID\") | .id"
+}
 
+item=$(find_item)
 if [[ -z $item ]]; then
+  # The board's auto-add workflow may add a new issue at the same moment; then look it up again.
   item=$(gh project item-add "$PROJECT_NUMBER" --owner "$OWNER" \
-    --url "https://github.com/$OWNER/$REPO/issues/$issue" --format json --jq .id)
+    --url "https://github.com/$OWNER/$REPO/issues/$issue" --format json --jq .id 2>/dev/null) || true
+  for _ in 1 2 3 4 5; do
+    [[ -n $item ]] && break
+    sleep 2
+    item=$(find_item)
+  done
+  [[ -n $item ]] || { echo "could not find or add #$issue on the board" >&2; exit 1; }
 fi
 
 set_field() {

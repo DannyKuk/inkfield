@@ -5,6 +5,7 @@ Turing College AI Engineering capstone, deadline 16 Dec 2026. Sketch a shooter m
 ## GitHub is the source of truth
 
 - Every piece of work is an issue on the [roadmap board](https://github.com/users/DannyKuk/projects/5). No work without an issue; follow-ups become issues, not notes.
+- Parent issues (label `epic`) are split into small sub-issues (one concern, 2–4 checkable criteria). Agents work on sub-issues only; move a sub-issue to *Ready* when its "Depends on" issues are merged. Later milestones are split when they start.
 - Branch `issue-<n>-<slug>`, one PR per issue, PR body `Closes #<n>`, PR template filled in. Move cards with `scripts/board.sh <n> "<status>" [area] [size]`.
 - UI, scene and map changes get before/after screenshots in the PR: `scripts/pr-image.sh <pr> <image.png> ...` (look at every image first).
 - Commits use the GitHub noreply identity (set in this clone's git config). Don't change it.

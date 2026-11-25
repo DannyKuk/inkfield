@@ -1,0 +1,17 @@
+# Thresholds for the map rules (docs/design.md section 6). Tuned with the bots.
+# Each rule has its own table; "type" is "must" (the map isn't finished until it holds)
+# or "suggest" (the agent points it out and offers a fix). Rules added later get their own table.
+# Distances are in metres, as walked on the 0.5 m grid (up to ~8% longer than a straight line).
+
+[spawn_distance]  # rule 1: spawns far apart
+type = "must"
+# Spawn-to-spawn walking distance must be at least this share of the map's longest walkable distance.
+min_fraction = 0.6
+
+[spawns_hidden]  # rule 2: spawns can't see each other
+type = "must"
+# No numbers: the two spawns must not have a line of sight to each other.
+
+[objective_hidden]  # rule 5: X not visible from a spawn
+type = "must"
+# No numbers: neither spawn may have a line of sight to the objective (X).

@@ -85,11 +85,12 @@ def test_replay_miss_names_the_key(tmp_path):
     body = {"model": "m", "messages": [{"role": "user", "content": "x"}]}
     with pytest.raises(ReplayMiss, match=request_key(body)):
         Cassette(tmp_path).replay(body)
-    with pytest.raises(Exception) as caught:
-        replaying_llm(tmp_path).invoke([HumanMessage("never recorded")])
-    miss = next(e for e in chain(caught.value) if isinstance(e, ReplayMiss))
-    assert re.fullmatch(r"[0-9a-f]{16}", miss.key)
-    assert miss.key in str(miss)
+    llm = replaying_llm(tmp_path)
+    with pytest.raises(ReplayMiss, match=r"key [0-9a-f]{16} \(model openai/gpt-6-luna\)") as caught:
+        llm.invoke([HumanMessage("never recorded")])  # the top-level error, not a wrapped one
+    assert caught.value.key in str(caught.value)
+    with pytest.raises(ReplayMiss, match=caught.value.key):
+        asyncio.run(llm.ainvoke([HumanMessage("never recorded")]))
 
 
 def test_different_prompt_or_model_is_a_different_key():

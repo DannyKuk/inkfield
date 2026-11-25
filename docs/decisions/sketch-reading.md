@@ -11,3 +11,5 @@
 **Consequences**
 - A map needs exactly one A, one B and one X; anything else asks the user (Jev's two letter errors were confident, so probabilities alone don't catch them).
 - Photo metadata is stripped before reading.
+
+**Port (#49, 2026-11-25):** the code reader lives in `backend/app/reader/` (`read_sketch(image, width_m=80.0) -> Layout`). Pixels become metres with square pixels: the image is `width_m` wide and `width_m * h / w` deep, y down. Marker letters are not read yet (#54): the layout needs A, B and X, so `read_sketch` fills them with the unlabelled blobs, left to right, and the map centre for any missing one. `read_sketch_detailed` returns the blobs separately; treat the three points as unlabelled until #54. Digital sample: F1 0.996 against the ink, 0.03 s. Paper photo: F1 0.83 (dashes, nearly-closed shapes and the paper edge are #50 to #52).

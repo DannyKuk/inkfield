@@ -1,11 +1,14 @@
 """POST /runs (image or layout), GET /runs/{id}, POST /runs/{id}/answer."""
 
 import asyncio
+from collections.abc import AsyncIterator
 from dataclasses import replace
 from typing import Any
 
 from fastapi import APIRouter, Request
-from pydantic import BaseModel, ConfigDict
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
+from starlette.formparsers import MultiPartException, MultiPartParser
 
 from app.agent.runs import PipelineRunner, Run, RunStatus
 from app.api.drivers import RunDrivers
@@ -70,18 +73,44 @@ async def run_out(request: Request, run_id: str) -> RunOut:
     )
 
 
+class _InMemoryParser(MultiPartParser):
+    # The body is capped below, so a file part never outgrows memory: the original never hits disk.
+    spool_max_size = MAX_UPLOAD_BYTES + MULTIPART_SLACK + 1
+
+
+async def _capped_stream(request: Request, limit: int, message: str) -> AsyncIterator[bytes]:
+    """The body in chunks; refused as soon as it passes `limit`, with or without Content-Length."""
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > limit:
+        raise ApiError(413, "too_large", message)
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > limit:
+            raise ApiError(413, "too_large", message)
+        yield chunk
+
+
 async def _layout_from_json(request: Request) -> dict[str, Any]:
-    body = await request.body()
-    if len(body) > MAX_JSON_BYTES:
-        raise ApiError(413, "too_large", "the layout is larger than 1 MB")
-    return CreateRunJson.model_validate_json(body).layout.model_dump(mode="json")
+    chunks = [
+        c async for c in _capped_stream(request, MAX_JSON_BYTES, "the layout is larger than 1 MB")
+    ]
+    try:
+        return CreateRunJson.model_validate_json(b"".join(chunks)).layout.model_dump(mode="json")
+    except ValidationError as error:
+        raise RequestValidationError(
+            error.errors(include_url=False, include_context=False, include_input=False)
+        ) from error
 
 
 async def _store_image(request: Request) -> str:
-    declared = request.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > MAX_UPLOAD_BYTES + MULTIPART_SLACK:
-        raise ApiError(413, "too_large", "file is larger than 15 MB")
-    form = await request.form()
+    limit = MAX_UPLOAD_BYTES + MULTIPART_SLACK
+    stream = _capped_stream(request, limit, "the upload is larger than 15 MB")
+    parser = _InMemoryParser(request.headers, stream)
+    try:
+        form = await parser.parse()
+    except MultiPartException as error:
+        raise ApiError(400, "bad_form", error.message) from error
     try:
         image = form.get("image")
         if image is None or isinstance(image, str):

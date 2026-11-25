@@ -5,7 +5,6 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.agent.runs import InvalidAnswer, RunConflict, RunNotFound
@@ -69,11 +68,6 @@ def register_errors(app: FastAPI) -> None:
     async def _request_invalid(_: Request, exc: RequestValidationError) -> JSONResponse:
         details = _details(exc.errors())
         return error_response(422, "validation_error", "the request is not valid", details)
-
-    @app.exception_handler(ValidationError)
-    async def _model_invalid(_: Request, exc: ValidationError) -> JSONResponse:
-        errors = exc.errors(include_url=False, include_context=False, include_input=False)
-        return error_response(422, "validation_error", "the request is not valid", _details(errors))
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(_: Request, exc: StarletteHTTPException) -> JSONResponse:

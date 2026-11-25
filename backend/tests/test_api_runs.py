@@ -2,7 +2,9 @@
 
 import io
 import json
+import os
 import sqlite3
+import tempfile
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -243,3 +245,82 @@ def test_run_survives_a_restart(settings: Settings) -> None:
         )
         assert ok.status_code == 202
         assert settle(second, run_id)["status"] == "waiting"  # round 2's question
+
+
+def gps_jpeg(side: int) -> bytes:
+    exif = Image.Exif()
+    exif[0x8825] = {1: "N", 2: (52.0, 31.0, 0.0)}  # GPS block
+    noise = Image.frombytes("RGB", (side, side), os.urandom(side * side * 3))
+    out = io.BytesIO()
+    noise.save(out, "JPEG", quality=95, exif=exif)
+    return out.getvalue()
+
+
+def test_large_upload_never_reaches_disk_unstripped(
+    client: TestClient, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_spill(self: Any, *args: Any) -> None:
+        raise AssertionError("an upload part was written to a temp file")
+
+    monkeypatch.setattr(tempfile.SpooledTemporaryFile, "rollover", no_spill)
+    raw = gps_jpeg(1100)
+    assert len(raw) > 1024 * 1024  # past the form parser's default spool size
+    response = client.post("/runs", files={"image": ("big.jpg", raw, "image/jpeg")})
+    assert response.status_code == 202
+    assert settle(client, response.json()["id"])["status"] == "waiting"
+    (stored,) = (settings.data_dir / "uploads").glob("*.png")
+    with Image.open(stored) as opened:
+        assert not opened.getexif()
+
+
+def test_json_over_one_mb_is_refused(client: TestClient) -> None:
+    padded = json.dumps({"layout": sample_layout(), "pad": "x" * (1024 * 1024)}).encode()
+    headers = {"content-type": "application/json"}
+    assert_error(client.post("/runs", content=padded, headers=headers), 413, "too_large")
+
+    def chunks() -> Iterator[bytes]:  # no Content-Length
+        for i in range(0, len(padded), 64 * 1024):
+            yield padded[i : i + 64 * 1024]
+
+    assert_error(client.post("/runs", content=chunks(), headers=headers), 413, "too_large")
+
+
+def test_declared_length_over_the_cap_is_refused(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.api.runs.MAX_UPLOAD_BYTES", 100)
+    monkeypatch.setattr("app.api.runs.MULTIPART_SLACK", 100)
+    big = png_bytes() + b"0" * 500
+    files = {"image": ("a.png", big, "image/png")}
+    assert_error(client.post("/runs", files=files), 413, "too_large")
+
+
+def test_chunked_upload_over_the_cap_is_refused(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.api.runs.MAX_UPLOAD_BYTES", 100)
+    monkeypatch.setattr("app.api.runs.MULTIPART_SLACK", 100)
+    read: list[int] = []
+
+    def chunks() -> Iterator[bytes]:  # no Content-Length
+        yield b'--b\r\nContent-Disposition: form-data; name="image"; filename="a.png"\r\n\r\n'
+        for _ in range(50):
+            read.append(1)
+            yield b"0" * 100
+
+    headers = {"content-type": "multipart/form-data; boundary=b"}
+    assert_error(client.post("/runs", content=chunks(), headers=headers), 413, "too_large")
+
+
+def test_a_raising_node_shows_failed_with_its_error(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(layout: dict[str, Any]) -> dict[str, Any]:
+        raise RuntimeError("rules crashed")
+
+    monkeypatch.setattr("app.agent.stubs.check_layout", broken)
+    run_id = client.post("/runs", json={"layout": sample_layout()}).json()["id"]
+    run = settle(client, run_id)
+    assert run["status"] == "failed"
+    assert "RuntimeError" in run["error"]
+    assert run["question"] is None

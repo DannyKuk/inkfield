@@ -1,8 +1,7 @@
-"""The rule framework: result type, shared context, registry (docs/decisions/rules.md).
+"""The rule framework: result type, shared context, registry.
 
-A rule is a function `(ctx: RuleContext) -> RuleResult` registered with `@rule(...)` in its own
-module `app/rules/rule_<name>.py`; `run_all` imports every such module, so adding a rule never
-touches another rule's file.
+A rule is `(ctx: RuleContext) -> RuleResult`, registered with `@rule(...)` in its own module
+`app/rules/rule_<name>.py`; `run_all` imports every such module.
 """
 
 import importlib
@@ -25,10 +24,9 @@ Kind = Literal["must", "suggest"]
 
 @dataclass(frozen=True)
 class RuleResult:
-    """One rule's finding. `value` is what was measured and `threshold` what it was held to, both
-    in `unit`; yes/no rules use 1.0 for "yes" (for example "can see") against a threshold of 0.0.
-    `passed` is the verdict (the comparison direction differs per rule). `location` is a list of
-    points in metres for the UI to mark."""
+    """One rule's finding: `value` measured against `threshold`, both in `unit`.
+
+    Yes/no rules use 1.0 for "yes" against 0.0. `location` is points in metres for the UI."""
 
     id: int
     name: str
@@ -61,9 +59,7 @@ class RuleContext:
 
     @cached_property
     def map_grid(self) -> Grid:
-        """The walk grid limited to what counts as the map: the bounding box of the walls and the
-        markers. Without it a gap in the drawn outline lets the margin of `size_m` join the
-        walkable area (docs/decisions/rules.md). No walls: the whole `size_m`."""
+        """The walk grid cut to the bounding box of walls and markers (no walls: all of it)."""
         layout = self.layout
         if not layout.walls:
             return self.grid
@@ -86,8 +82,7 @@ class RuleContext:
 
     @cached_property
     def longest_walk_m(self) -> float:
-        """Longest walkable distance inside the map, in spawn A's walkable area (two sweeps:
-        farthest cell from spawn A, then farthest from that; a close lower bound)."""
+        """Longest walk in spawn A's area: two sweeps, a close lower bound."""
         grid = self.map_grid
         field_a = distance_field(grid, self.layout.markers.spawn_a)
         far = np.unravel_index(
@@ -97,8 +92,7 @@ class RuleContext:
         return float(np.max(np.where(np.isfinite(field_far), field_far, 0.0)))
 
     def unplaced(self, **points: tuple[float, float]) -> list[str]:
-        """Names of markers that sit buried (no free cell within reach), so nothing can be
-        measured for them."""
+        """Names of markers buried in a wall or cover (nothing can be measured for them)."""
         return [n for n, p in points.items() if self.grid.nearest_walkable(p) is None]
 
     def section(self, key: str) -> dict:
@@ -117,7 +111,7 @@ _REGISTRY: dict[int, RuleFn] = {}
 
 
 def rule(rule_id: int) -> Callable[[RuleFn], RuleFn]:
-    """Register a rule function under its number from docs/design.md section 6."""
+    """Register a rule function under its rule number."""
 
     def register(fn: RuleFn) -> RuleFn:
         if rule_id in _REGISTRY and _REGISTRY[rule_id].__module__ != fn.__module__:

@@ -1,4 +1,4 @@
-"""Rule thresholds: `config/rules.toml` at the repo root (see docs/decisions/rules.md)."""
+"""Rule thresholds: `config/rules.toml` at the repo root."""
 
 import tomllib
 from pathlib import Path

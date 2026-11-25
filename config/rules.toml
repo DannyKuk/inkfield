@@ -1,6 +1,5 @@
-# Thresholds for the map rules (docs/design.md section 6). Tuned with the bots.
-# Each rule has its own table; "type" is "must" (the map isn't finished until it holds)
-# or "suggest" (the agent points it out and offers a fix). Rules added later get their own table.
+# Thresholds for the map rules, tuned with the bots. One table per rule; "type" is "must"
+# (the map isn't finished until it holds) or "suggest" (the agent offers a fix).
 # Distances are in metres, as walked on the 0.5 m grid (up to ~8% longer than a straight line).
 
 [spawn_distance]  # rule 1: spawns far apart

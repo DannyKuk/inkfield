@@ -3,14 +3,12 @@
 A page without a frame drops nothing. Sizes are shares of the image.
 """
 
-from dataclasses import dataclass
-
 from app.reader.parts import Part
 
 OUTLINE_MIN_SPAN = 0.3  # a frame spans at least this share of the page, both ways
 SIDE_COVER = 0.6  # a side counts if ink covers this share of its length
-SIDES_MIN = 3  # a frame has at least this many sides
-ENCLOSE_SHARE = 0.3  # a frame with an open side encloses at least this share of the other ink
+SIDES_MIN = 3  # a frame has ink along at least this many sides
+ENCLOSE_SHARE = 0.5  # a frame encloses at least this share of the other ink
 EDGE_BAND = 0.15  # near the photo border: within this share of the image size
 MARGIN = 0.015  # of the image width (1.2 m): a side drawn a little off the frame still counts
 KEEP_SHARE = 0.5  # a part is kept if this share of its ink lies within the region
@@ -18,15 +16,9 @@ KEEP_SHARE = 0.5  # a part is kept if this share of its ink lies within the regi
 Box = tuple[int, int, int, int]  # left, top, right, bottom (px)
 
 
-@dataclass(frozen=True)
-class Frame:
-    part: Part
-    sides: int
-
-
-def _frame(part: Part, width: int, height: int) -> Frame | None:
+def _is_frame(part: Part, width: int, height: int) -> bool:
     if part.w < OUTLINE_MIN_SPAN * width or part.h < OUTLINE_MIN_SPAN * height:
-        return None
+        return False
     box = part.mask[part.y : part.y + part.h, part.x : part.x + part.w]
     bw, bh = max(3, round(0.1 * part.w)), max(3, round(0.1 * part.h))
     covers = (
@@ -35,8 +27,7 @@ def _frame(part: Part, width: int, height: int) -> Frame | None:
         box[:, :bw].any(axis=1).mean(),
         box[:, -bw:].any(axis=1).mean(),
     )
-    sides = sum(c >= SIDE_COVER for c in covers)
-    return Frame(part, sides) if sides >= SIDES_MIN else None
+    return sum(c >= SIDE_COVER for c in covers) >= SIDES_MIN
 
 
 def _region(part: Part, margin: int) -> Box:
@@ -77,22 +68,20 @@ def contains(box: Box, x: float, y: float) -> bool:
 
 def outline_box(parts: list[Part], width: int, height: int) -> Box | None:
     """The region inside which ink counts, or None if the page has no outer outline."""
-    frames = [f for p in parts if (f := _frame(p, width, height)) is not None]
-    others = [p for p in parts if not any(p is f.part for f in frames)]
+    frames = [p for p in parts if _is_frame(p, width, height)]
+    others = [p for p in parts if not any(p is f for f in frames)]
     total = sum(int(p.mask.sum()) for p in others)
     margin = round(MARGIN * width)
-    best: Frame | None = None
+    best: Part | None = None
     for frame in frames:
-        part = frame.part
-        if _near_border(part, width, height) and any(
-            f is not frame and _inside(f.part, part) for f in frames
+        if _near_border(frame, width, height) and any(
+            f is not frame and _inside(f, frame) for f in frames
         ):
             continue  # the paper edge round the real frame
-        if frame.sides < 4:
-            box = _region(part, margin)
-            enclosed = sum(_share_inside(p, box) * int(p.mask.sum()) for p in others)
-            if total == 0 or enclosed / total < ENCLOSE_SHARE:
-                continue
-        if best is None or part.w * part.h > best.part.w * best.part.h:
+        box = _region(frame, margin)
+        enclosed = sum(_share_inside(p, box) * int(p.mask.sum()) for p in others)
+        if total and enclosed / total < ENCLOSE_SHARE:
+            continue  # a building with map ink outside it is not the outline
+        if best is None or frame.w * frame.h > best.w * best.h:
             best = frame
-    return None if best is None else _region(best.part, margin)
+    return None if best is None else _region(best, margin)

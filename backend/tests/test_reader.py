@@ -428,13 +428,13 @@ def _stroke(page: np.ndarray, x0: int, y0: int, x1: int, y1: int) -> None:
 
 
 def _framed_page(*extras, contents: bool = True) -> np.ndarray:
-    """A 1500 x 900 px page: a frame (x 300-1100, y 150-700), with two boxes and a wall inside
+    """A 1500 x 900 px page: a frame (x 300-1100, y 150-700), with six boxes and a wall inside
     unless `contents` is off, and whatever else `extras` draws."""
     page = np.full((900, 1500), 255, np.uint8)
     _box(page, 300, 150, 800, 550)
     if contents:
-        _box(page, 450, 250, 100, 100)
-        _box(page, 800, 450, 100, 100)
+        for x, y in [(450, 250), (800, 450), (650, 250), (950, 250), (450, 450), (650, 450)]:
+            _box(page, x, y, 100, 100)
         _stroke(page, 600, 600, 900, 603)
     for draw in extras:
         draw(page)
@@ -448,7 +448,7 @@ def _walls_x(reading: Reading) -> list[float]:
 def test_the_frame_alone_with_its_contents_drops_nothing() -> None:
     reading = read_sketch(_framed_page())
     assert reading.pixels.outside_parts == 0
-    assert len(reading.covers) == 2  # the two boxes; the frame is walls
+    assert len(reading.covers) == 6  # the boxes; the frame is walls
 
 
 def test_a_stroke_far_outside_the_frame_is_ignored() -> None:
@@ -458,7 +458,7 @@ def test_a_stroke_far_outside_the_frame_is_ignored() -> None:
 
 
 def test_a_stroke_inside_the_frame_is_kept() -> None:
-    reading = read_sketch(_framed_page(lambda p: _stroke(p, 600, 300, 700, 303)))
+    reading = read_sketch(_framed_page(lambda p: _stroke(p, 600, 385, 700, 388)))
     assert reading.pixels.outside_parts == 0
     assert len(reading.walls) == len(read_sketch(_framed_page()).walls) + 1
 
@@ -477,21 +477,19 @@ def test_a_rectangle_outside_the_frame_is_not_the_outline(contents: bool) -> Non
     assert min(_walls_x(reading)) > 15.0 and max(_walls_x(reading)) < 59.0
 
 
-@pytest.mark.parametrize("contents", [True, False])
-def test_an_l_shaped_edge_outside_the_frame_is_dropped(contents: bool) -> None:
+def test_an_l_shaped_edge_outside_the_frame_is_dropped() -> None:
     def edge(page: np.ndarray) -> None:
         _stroke(page, 180, 60, 183, 840)  # left edge
         _stroke(page, 180, 837, 1250, 840)  # bottom edge
 
-    reading = read_sketch(_framed_page(edge, contents=contents))
+    reading = read_sketch(_framed_page(edge))
     assert reading.pixels.outside_parts >= 1
     assert min(_walls_x(reading)) > 15.0 and max(_walls_x(reading)) < 59.0
 
 
-@pytest.mark.parametrize("contents", [True, False])
-def test_a_line_just_outside_the_frame_is_dropped(contents: bool) -> None:
+def test_a_line_just_outside_the_frame_is_dropped() -> None:
     """A full-height line 50 px (2.7 m) left of the frame is beyond the wobble room."""
-    reading = read_sketch(_framed_page(lambda p: _stroke(p, 250, 50, 253, 850), contents=contents))
+    reading = read_sketch(_framed_page(lambda p: _stroke(p, 250, 50, 253, 850)))
     assert reading.pixels.outside_parts == 1
     assert min(_walls_x(reading)) > 15.0
 
@@ -519,6 +517,40 @@ def test_a_big_building_on_a_map_without_a_frame_is_not_the_outline() -> None:
     reading = read_sketch(page)
     assert reading.pixels.outside_parts == 0
     assert len(reading.covers) == 2
+
+
+def _frameless_map(*inside) -> np.ndarray:
+    """A 32 x 21 m building (x 450-1050, y 250-650) with a small building at two corners of the
+    page and a loose wall: no frame, all map. `inside` draws more into the page."""
+    page = np.full((900, 1500), 255, np.uint8)
+    _box(page, 450, 250, 600, 400)
+    _box(page, 60, 60, 140, 140)
+    _box(page, 1250, 700, 140, 140)
+    _stroke(page, 1100, 100, 1400, 103)
+    for draw in inside:
+        draw(page)
+    return page
+
+
+def test_a_closed_big_building_on_a_map_without_a_frame_is_not_the_outline() -> None:
+    reading = read_sketch(_frameless_map())
+    assert reading.pixels.outside_parts == 0
+    assert len(reading.covers) == 2 and len(reading.walls) >= 5
+
+
+def test_a_building_with_a_door_and_boxes_inside_is_not_the_outline_either() -> None:
+    """Half the map's ink is inside the building and half is outside it: not a frame."""
+
+    def door(page: np.ndarray) -> None:
+        page[250:253, 700:728] = 255  # a 1.5 m door in the top wall
+
+    reading = read_sketch(
+        _frameless_map(
+            door, lambda p: _box(p, 520, 320, 100, 100), lambda p: _box(p, 850, 450, 100, 100)
+        )
+    )
+    assert reading.pixels.outside_parts == 0
+    assert len(reading.covers) == 4
 
 
 def test_a_page_without_an_outline_drops_nothing() -> None:

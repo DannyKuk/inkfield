@@ -14,8 +14,7 @@ NAME = "No long open crossings"
 def longest_open_stretch(
     route: Route, near_cover: np.ndarray, grid: Grid
 ) -> tuple[float, int, int]:
-    """(length, first, last point index) of the longest walk out of cover: from the last point near
-    cover to the next one (or to the route's end)."""
+    """(length, first, last point) of the longest walk from cover to the next cover or the end."""
     covered = np.array([near_cover[grid.cell_of((p[0], p[1]))] for p in route.points])
     cum, last_index = route.cumulative, len(covered) - 1
     best = (0.0, 0, 0)

@@ -16,6 +16,8 @@ SHAPE_MAX = 0.25  # a closed shape larger than this is not a cover block
 LOW_COVER_MAX = 0.09  # smaller closed shapes are low cover, larger are full cover
 ROOMY = 0.3  # the inside must fill this share of the bounding box to count as a closed shape
 LETTER_ROOMY = 0.35  # ... and a small part with a roomier inside than this is not a letter
+CUTOUT_MAX = 0.10  # a part smaller than this may be a letter: it is cut out for the letter question
+SECOND_LOOP = 0.05  # of the bounding box: a second loop this big makes a small shape a symbol
 
 
 @dataclass(frozen=True)
@@ -102,6 +104,10 @@ def classify(part: Part, width: int, eps: float) -> Marker | Shape | None:
     if size < MARKER_MAX and biggest_hole < LETTER_ROOMY * box:
         return Marker(part.x + part.w / 2, part.y + part.h / 2, max(part.w, part.h) / 2)
     if size < SHAPE_MAX and biggest_hole > ROOMY * box:
+        loops = sorted((cv2.contourArea(c) for c in holes), reverse=True)
+        if size < CUTOUT_MAX and len(loops) > 1 and loops[1] > SECOND_LOOP * box:
+            # a cover is one outline; a small part with two loops is a symbol, such as a B
+            return Marker(part.x + part.w / 2, part.y + part.h / 2, max(part.w, part.h) / 2)
         outline = max(holes, key=cv2.contourArea)
         corners = _corners(outline, eps)
         if corners is None:  # too small to keep as a shape: leave it to the line tracer

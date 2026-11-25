@@ -1,0 +1,8 @@
+{
+  "passed": true,
+  "rules": [
+    {"id": "bounds", "passed": true},
+    {"id": "reachable", "passed": true},
+    {"id": "equal_walks", "passed": true}
+  ]
+}

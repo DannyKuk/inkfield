@@ -74,6 +74,11 @@ class Settings(BaseSettings):
     app_env: Literal["development", "test", "production"] = "development"
     data_dir: Path = Field(default_factory=default_data_dir)  # uploads etc.; never inside the repo
 
+    @property
+    def runs_dir(self) -> Path:
+        """Pipeline runs: the runs table and the graph checkpoints (two SQLite files)."""
+        return self.data_dir / "runs"
+
     @field_validator("data_dir")
     @classmethod
     def _data_dir_outside_repo(cls, value: Path) -> Path:

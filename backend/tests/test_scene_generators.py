@@ -1,3 +1,4 @@
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -134,7 +135,7 @@ def test_every_theme_builds_the_same_parts_from_data_alone(theme):
     assert low.height == 1.0
     container, roof = shapes["full_cover"]
     assert container.height >= 2.5
-    assert 0 < th.full_cover_roof_scale <= 1  # the roof never sticks out of the drawn footprint
+    assert th.full_cover_roof_inset_m > 0  # the roof stays inside the drawn footprint
     assert max(th.low_cover_bevel_m, th.full_cover_bevel_m, th.wall_panel_bevel_m) <= 0.04
     assert roof.z0 == container.height
 
@@ -177,3 +178,53 @@ def test_no_code_branches_on_a_theme_name():
     for name in ("generators.py", "blender_build.py", "primitives.py"):
         text = (scene / name).read_text()
         assert "desert" not in text and "industrial" not in text, name
+
+
+def _inside(pt, poly):
+    x, y, c = pt[0], pt[1], False
+    for (x1, y1), (x2, y2) in zip(poly, poly[1:] + poly[:1], strict=True):
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            c = not c
+    return c
+
+
+@pytest.mark.parametrize(
+    "poly",
+    [
+        [(0, 0), (10, 0), (10, 3), (3, 3), (3, 12), (0, 12)],  # L, both turn directions
+        [(0, 0), (0, 12), (3, 12), (3, 3), (10, 3), (10, 0)],
+        [(0, 0), (12, 0), (0, 3)],  # sharp
+        [(0, 0), (10, 0), (10, 0.06), (0, 0.06)],  # thinner than the inset
+    ],
+)
+def test_roof_inset_stays_inside_the_outline(poly):
+    from app.scene.generators import inset_polygon
+
+    roof = inset_polygon(poly, 0.1)
+    assert len(roof) == len(poly)
+    assert all(_inside(p, poly) for p in roof)
+    assert roof != poly
+
+
+@pytest.mark.parametrize("theme", sorted(THEMES))
+@pytest.mark.parametrize("height", [2.5, 3.0, 6.0])
+def test_a_requested_wall_height_is_exact_in_every_theme(theme, height):
+    shapes = GENERATORS["wall"].run(THEMES[theme], {**EXAMPLES["wall"], "height": height})
+    assert {s.size[2] for s in shapes if s.name == "wall"} == {height}
+
+
+# Industrial output as it was before the desert theme existed; changing it needs a decision.
+INDUSTRIAL_SPEC_HASHES = {
+    ("paper-sketch", 1): "a852b5e8c254fd6481bdf067e144b133f128f3011045963e33cedc3a4adfcfdf",
+    ("paper-sketch", 7): "8c024aa8d2c393f49a56ba913f0d1cf5d5b93ff8faed182db5adabdce68ec0e3",
+    ("digital-sketch", 1): "67bbc37f668bf8a905a4dd30d9f94f61dc441504bd346653327739faa12195a2",
+    ("digital-sketch", 7): "01ad79c9f3c3f63d755b2c0c2d77c7d9ece3aeaf12dd590355613ac4733431c7",
+}
+
+
+@pytest.mark.parametrize(("sample", "seed"), sorted(INDUSTRIAL_SPEC_HASHES))
+def test_industrial_output_is_pinned(sample, seed):
+    path = Path(__file__).parent / "fixtures" / f"{sample}.layout.json"
+    spec = scene_spec(Layout.model_validate_json(path.read_text()), "industrial", seed)
+    digest = hashlib.sha256(spec.model_dump_json().encode()).hexdigest()
+    assert digest == INDUSTRIAL_SPEC_HASHES[(sample, seed)]

@@ -41,7 +41,7 @@ class Theme(BaseModel):
     full_cover_height_m: float
     full_cover_bevel_m: float
     full_cover_roof: Material
-    full_cover_roof_scale: float  # roof footprint relative to the block, at most 1
+    full_cover_roof_inset_m: float  # roof outline sits this far inside the block's
     full_cover_roof_height_m: float
     marker_radius_m: float
     marker_colors: dict[str, RGB]  # marker kind -> colour
@@ -67,7 +67,7 @@ INDUSTRIAL = Theme(
     wall_trim_height_m=0.3,
     wall_rail=Material(rgb=(0.20, 0.22, 0.24), rough=0.4, metal=0.8),
     wall_rail_height_m=0.1,
-    wall_rail_overhang_m=0.1,
+    wall_rail_overhang_m=0.08,
     wall_rail_drop_m=0.0,
     wall_rail_bevel_m=0.0,
     low_cover_items=(
@@ -85,7 +85,7 @@ INDUSTRIAL = Theme(
     full_cover_height_m=2.6,
     full_cover_bevel_m=0.03,
     full_cover_roof=Material(rgb=(0.20, 0.22, 0.24), rough=0.4, metal=0.8),
-    full_cover_roof_scale=0.97,
+    full_cover_roof_inset_m=0.05,
     full_cover_roof_height_m=0.08,
     marker_radius_m=2.0,
     marker_colors={
@@ -133,7 +133,7 @@ DESERT = Theme(
     full_cover_height_m=3.0,
     full_cover_bevel_m=0.04,
     full_cover_roof=Material(rgb=(0.62, 0.48, 0.32), rough=0.95),
-    full_cover_roof_scale=0.92,
+    full_cover_roof_inset_m=0.1,
     full_cover_roof_height_m=0.2,
     marker_radius_m=2.0,
     marker_colors={

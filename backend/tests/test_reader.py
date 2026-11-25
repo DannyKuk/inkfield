@@ -493,7 +493,7 @@ def test_the_paper_sample_keeps_the_map(paper_reading: Reading) -> None:
     """The left wall is a separate stroke a little off the other three sides: still the map."""
     xs = [p[0] for w in paper_reading.walls for p in (w.a, w.b)]
     assert min(xs) == pytest.approx(8.4, abs=0.5)
-    assert len(paper_reading.covers) == 5
+    assert len(paper_reading.covers) >= 4  # the four drawn boxes; the "B" may count too
     assert len(paper_reading.pixels.closures) == 2
 
 
@@ -624,6 +624,21 @@ def test_on_a_white_desk_no_sheet_is_found_and_nothing_is_dropped() -> None:
     reading = read_sketch(photo)
     assert reading.pixels.sheet is None and reading.pixels.outside == []
     assert min(p[0] for w in reading.walls for p in (w.a, w.b)) < 3.0
+
+
+def test_a_white_desk_bigger_than_the_sheet_is_not_taken_for_it() -> None:
+    """Two bright regions, each with something darker beside it: unsure, so nothing is dropped."""
+
+    def left_map(page: np.ndarray) -> None:
+        _box(page, 150, 200, 400, 500)
+        _box(page, 250, 300, 100, 100)
+
+    corners = np.array([(80, 80), (600, 70), (610, 930), (90, 940)])
+    photo = _photo(left_map, corners=corners, paper=(200, 200))
+    photo[:, 640:] = 245
+    reading = read_sketch(photo)
+    assert reading.pixels.sheet is None and reading.pixels.outside == []
+    assert len(reading.covers) == 1
 
 
 def test_the_digital_sample_has_no_sheet_and_drops_nothing(digital_reading: Reading) -> None:

@@ -1,8 +1,6 @@
-"""Find the sheet of paper in a photo: ink on the desk or along the paper's edge is not map.
-
-The sheet is the largest smooth region whose border is a clear step down to a darker desk. A
-drawn line is no such step (paper on both sides), so a drawn outline is never taken for the sheet.
-"""
+"""Find the sheet of paper in a photo, so ink on the desk or on the paper's edge is not map.
+The sheet is a big smooth region whose border steps down clearly to a darker desk; a
+drawn line has paper on both sides, so a drawn outline is never taken for the sheet."""
 
 from dataclasses import dataclass
 
@@ -80,7 +78,7 @@ def _full_size(hull: np.ndarray, small: tuple[int, ...], scale: float, full: tup
 
 
 def find_sheet(image: np.ndarray) -> Sheet | None:
-    """The sheet of paper in a photo, or None (no desk in view, or too little contrast to tell)."""
+    """The sheet of paper in a photo, or None when unsure (no desk in view, too little contrast)."""
     gray = to_gray(image)
     height, width = gray.shape
     scale = WORK_SIDE / max(height, width)
@@ -91,18 +89,14 @@ def find_sheet(image: np.ndarray) -> Sheet | None:
     n, labels, stats, _ = cv2.connectedComponentsWithStats(
         (step <= EDGE_STEP).astype(np.uint8), connectivity=4
     )
-    order = sorted(range(1, n), key=lambda i: -stats[i, cv2.CC_STAT_AREA])
-    for i in order:
-        if stats[i, cv2.CC_STAT_AREA] < MIN_SHARE * small.size:
-            break
-        hull = _sheet_hull(small, labels == i)
-        if hull is None:
-            continue
-        hull = _full_size(hull, small.shape, scale, (height, width))
-        paper = cv2.fillPoly(np.zeros((height, width), np.uint8), [hull], 1)
-        band = max(1, round(BAND * width))
-        edge = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * band + 1, 2 * band + 1))
-        inside = cv2.erode(paper, edge) > 0  # the photo border is not an edge: erode keeps it
-        corners = cv2.approxPolyDP(hull, 0.01 * cv2.arcLength(hull, True), True)[:, 0, :]
-        return Sheet([(int(x), int(y)) for x, y in corners], inside)
-    return None
+    big = [i for i in range(1, n) if stats[i, cv2.CC_STAT_AREA] >= MIN_SHARE * small.size]
+    hulls = [h for h in (_sheet_hull(small, labels == i) for i in big) if h is not None]
+    if len(hulls) != 1:  # two bright regions (say, a white desk beside the paper): can't tell
+        return None
+    hull = _full_size(hulls[0], small.shape, scale, (height, width))
+    paper = cv2.fillPoly(np.zeros((height, width), np.uint8), [hull], 1)
+    band = max(1, round(BAND * width))
+    edge = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * band + 1, 2 * band + 1))
+    inside = cv2.erode(paper, edge) > 0  # the photo border is not an edge: erode keeps it
+    corners = cv2.approxPolyDP(hull, 0.01 * cv2.arcLength(hull, True), True)[:, 0, :]
+    return Sheet([(int(x), int(y)) for x, y in corners], inside)

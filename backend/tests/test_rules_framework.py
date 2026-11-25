@@ -58,7 +58,10 @@ def test_rule1_fails_when_spawns_are_close():
 def test_rule1_fails_when_a_wall_seals_a_spawn_off():
     walls = [((0.0, 4.0), (4.0, 4.0)), ((4.0, 4.0), (4.0, 6.0)), ((4.0, 6.0), (0.0, 6.0))]
     r = run_rule(1, make(walls=walls, a=(2.0, 5.0)))
-    assert not r.passed and r.value is None and "seals" in r.explanation
+    assert not r.passed and r.value is None and "blocks the way" in r.explanation
+    assert r.threshold is None  # the same whichever spawn is sealed
+    swapped = run_rule(1, make(walls=walls, b=(2.0, 5.0), a=(19.0, 5.0)))
+    assert swapped.threshold is None
 
 
 def test_rule2_passes_when_a_wall_blocks_the_view():
@@ -108,3 +111,36 @@ def test_rules_run_on_the_samples(name):
     layout = Layout.model_validate_json((FIXTURES / f"{name}.layout.json").read_text())
     for r in run_all(layout):
         assert r.explanation
+
+
+def test_rule1_ignores_the_margin_outside_a_gapped_outline():
+    box = [((5, 5), (15, 5)), ((15, 5), (15, 15)), ((15, 15), (5, 15)), ((5, 15), (5, 5))]
+    gapped = [((5, 5), (9, 5)), ((11, 5), (15, 5))] + box[1:]
+    kw = {"size": (30.0, 20.0), "a": (6.0, 14.0), "b": (14.0, 6.0), "x": (10.0, 10.0)}
+    closed = run_rule(1, make(walls=box, **kw))
+    gap = run_rule(1, make(walls=gapped, **kw))
+    assert gap.threshold == closed.threshold
+    assert gap.threshold < 12  # the 30 x 20 margin would give ~25
+
+
+def test_rule1_threshold_and_verdict_agree_after_rounding():
+    for bx in (11.0, 11.4, 11.6, 12.0, 12.5, 13.0):
+        r = run_rule(1, make(a=(1.0, 5.0), b=(bx, 5.0)))
+        assert r.passed == (r.value >= r.threshold)
+        if not r.passed:
+            assert f"{r.value:.1f} m" in r.explanation and f"{r.threshold:.1f} m" in r.explanation
+
+
+BURIED = [(([[0.0, 2.0], [6.0, 2.0], [6.0, 8.0], [0.0, 8.0]]), "full")]
+
+
+@pytest.mark.parametrize("rule_id", [1, 2, 5])
+def test_must_rules_fail_when_a_spawn_is_buried_in_cover(rule_id):
+    r = run_rule(rule_id, make(covers=BURIED, a=(3.0, 5.0)))
+    assert not r.passed and r.value is None
+    assert "spawn A" in r.explanation and "inside a wall or cover" in r.explanation
+
+
+def test_rule5_fails_when_x_is_buried():
+    r = run_rule(5, make(covers=BURIED, x=(3.0, 5.0), a=(12.0, 5.0)))
+    assert not r.passed and r.value is None and "X sits inside" in r.explanation

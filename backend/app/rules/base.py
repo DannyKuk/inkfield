@@ -60,15 +60,46 @@ class RuleContext:
         return Sight.from_layout(self.layout, self.grid)
 
     @cached_property
+    def map_grid(self) -> Grid:
+        """The walk grid limited to what counts as the map: the bounding box of the walls and the
+        markers. Without it a gap in the drawn outline lets the margin of `size_m` join the
+        walkable area (docs/decisions/rules.md). No walls: the whole `size_m`."""
+        layout = self.layout
+        if not layout.walls:
+            return self.grid
+        m = layout.markers
+        xs = [p[0] for w in layout.walls for p in (w.a, w.b)] + [
+            p[0] for p in (m.spawn_a, m.spawn_b, m.objective)
+        ]
+        ys = [p[1] for w in layout.walls for p in (w.a, w.b)] + [
+            p[1] for p in (m.spawn_a, m.spawn_b, m.objective)
+        ]
+        pad = 0.2  # half a wall thickness
+        centres = self.grid.centres
+        outside = (
+            (centres[..., 0] < min(xs) - pad)
+            | (centres[..., 0] > max(xs) + pad)
+            | (centres[..., 1] < min(ys) - pad)
+            | (centres[..., 1] > max(ys) + pad)
+        )
+        return self.grid.with_blocked(outside)
+
+    @cached_property
     def longest_walk_m(self) -> float:
-        """Longest walkable distance on the map, from spawn A's walkable area (two sweeps: farthest
-        cell from spawn A, then farthest from that; a close lower bound of the area's diameter)."""
-        field_a = distance_field(self.grid, self.layout.markers.spawn_a)
+        """Longest walkable distance inside the map, in spawn A's walkable area (two sweeps:
+        farthest cell from spawn A, then farthest from that; a close lower bound)."""
+        grid = self.map_grid
+        field_a = distance_field(grid, self.layout.markers.spawn_a)
         far = np.unravel_index(
             int(np.argmax(np.where(np.isfinite(field_a), field_a, -1.0))), field_a.shape
         )
-        field_far = distance_field(self.grid, self.grid.centre_of((int(far[0]), int(far[1]))))
+        field_far = distance_field(grid, grid.centre_of((int(far[0]), int(far[1]))))
         return float(np.max(np.where(np.isfinite(field_far), field_far, 0.0)))
+
+    def unplaced(self, **points: tuple[float, float]) -> list[str]:
+        """Names of markers that sit buried (no free cell within reach), so nothing can be
+        measured for them."""
+        return [n for n, p in points.items() if self.grid.nearest_walkable(p) is None]
 
     def section(self, key: str) -> dict:
         return self.config[key]

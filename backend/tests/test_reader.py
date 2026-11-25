@@ -818,7 +818,8 @@ def test_the_paper_marker_candidates_are_the_letters(paper_reading: Reading) -> 
 @pytest.mark.parametrize(("sample", "on_sheet"), [("digital", 5), ("paper", 7)])
 def test_cutouts_are_the_recorded_letter_cutouts(sample: str, on_sheet: int, request) -> None:
     """Every small part on the sheet is cut out: the boxes the recorded letter answers used
-    (on the paper sample, those not on the desk or the paper edge)."""
+    (on the paper sample, those on the sheet; the rest were desk, paper edge and dashes of the
+    top wall, which are joined now)."""
     reading = request.getfixturevalue(f"{sample}_reading")
     truths = {tuple(c["box_px"]): c["truth"] for c in _recorded(f"{sample}-sketch")}
     boxes = [c.box_px for c in reading.cutouts]

@@ -1,4 +1,7 @@
-"""The sketch reader: image array in, layout (metres) out. No model, no network.
+"""The sketch reader: image array in, a reading in metres out. No model, no network.
+
+The reading holds walls, covers and unlabelled marker blobs. It is not a Layout until A, B and
+X are known (`Reading.to_layout`).
 
 Pipeline (each step is its own function so the later tickets slot in where marked):
 
@@ -48,11 +51,30 @@ class PixelReading:
 
 @dataclass
 class Reading:
-    """A PixelReading in metres. `layout` is the result; `markers` are the unlabelled blobs."""
+    """What the reader found, in metres. Not a Layout yet: it does not know A, B and X.
 
-    layout: Layout
-    markers: list[tuple[float, float, float]]  # (x, y, radius) in metres, reading order
+    `marker_candidates` are the unlabelled small blobs (x, y, radius), left to right.
+    `markers_confirmed` is always False here; spawn A, spawn B and the objective are decided
+    later (letters read in #54, the "exactly one of each, else ask the user" check in #55), and
+    only then `to_layout` builds the Layout.
+    """
+
+    size_m: tuple[float, float]
+    walls: list[Wall]
+    covers: list[Cover]
+    marker_candidates: list[tuple[float, float, float]]
     pixels: PixelReading
+    markers_confirmed: bool = False
+
+    def to_layout(self, markers: Markers) -> Layout:
+        """The layout, once the three marker points are known."""
+        return Layout(
+            version=1,
+            size_m=self.size_m,
+            walls=self.walls,
+            covers=self.covers,
+            markers=markers,
+        )
 
 
 def read_pixels(image: np.ndarray) -> PixelReading:
@@ -94,43 +116,24 @@ def to_metres(pixels: PixelReading, width_m: float = DEFAULT_WIDTH_M) -> Reading
     """
     width_px, height_px = pixels.size_px
     scale = width_m / width_px
-    depth_m = round(height_px * scale, 3)
 
     def m(x: float, y: float) -> tuple[float, float]:
         return round((x + 0.5) * scale, 3), round((y + 0.5) * scale, 3)
 
-    markers = [(*m(k.x, k.y), round(k.r * scale, 3)) for k in pixels.markers]
-    layout = Layout(
-        version=1,
-        size_m=(width_m, depth_m),
+    return Reading(
+        size_m=(width_m, round(height_px * scale, 3)),
         walls=[Wall(a=m(*a), b=m(*b)) for a, b in pixels.walls],
         covers=[
             Cover(points=[m(x, y) for x, y in c.points], height=c.height) for c in pixels.covers
         ],
-        markers=_placeholder_markers(markers, width_m, depth_m),
+        marker_candidates=[(*m(k.x, k.y), round(k.r * scale, 3)) for k in pixels.markers],
+        pixels=pixels,
     )
-    return Reading(layout=layout, markers=markers, pixels=pixels)
 
 
-def _placeholder_markers(
-    found: list[tuple[float, float, float]], width_m: float, depth_m: float
-) -> Markers:
-    """The layout needs spawn A, spawn B and the objective; this reader cannot tell which is which.
+def read_sketch(image: np.ndarray, width_m: float = DEFAULT_WIDTH_M) -> Reading:
+    """Read a sketch (RGB, RGBA or grey uint8 array) into walls, covers and marker candidates.
 
-    Until the letters are read (#54), the blobs found, left to right, stand in for A, B, X in that
-    order. Missing ones sit at the map centre. Treat these three points as unlabelled.
+    The map is `width_m` metres wide. Call `.to_layout(markers)` once A, B and X are known.
     """
-    centre = (round(width_m / 2, 3), round(depth_m / 2, 3))
-    points = [(x, y) for x, y, _ in found[:3]]
-    points += [centre] * (3 - len(points))
-    return Markers(spawn_a=points[0], spawn_b=points[1], objective=points[2])
-
-
-def read_sketch(image: np.ndarray, width_m: float = DEFAULT_WIDTH_M) -> Layout:
-    """Read a sketch (RGB or grey uint8 array) into the layout, `width_m` metres wide."""
-    return read_sketch_detailed(image, width_m).layout
-
-
-def read_sketch_detailed(image: np.ndarray, width_m: float = DEFAULT_WIDTH_M) -> Reading:
-    """Like `read_sketch`, plus the unlabelled marker blobs and the pixel-space result."""
     return to_metres(read_pixels(image), width_m)

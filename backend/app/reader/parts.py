@@ -83,6 +83,16 @@ def _holes(part: Part) -> list[np.ndarray]:
     return [c for c, hh in zip(contours, hierarchy[0], strict=True) if hh[3] != -1]
 
 
+def _corners(outline: np.ndarray, eps: float) -> np.ndarray | None:
+    """Corners of a closed outline. A tiny loop collapses to under 3 corners at the page's
+    tolerance, so retry with a finer one; None if even that leaves no polygon."""
+    for tolerance in (eps, eps / 2, eps / 4, 1.0):
+        corners = cv2.approxPolyDP(outline, tolerance, True)[:, 0, :]
+        if len(corners) >= 3:
+            return corners
+    return None
+
+
 def classify(part: Part, width: int, eps: float) -> Marker | Shape | None:
     """Marker candidate, closed shape, or None (the part is just lines)."""
     size = max(part.w, part.h) / width
@@ -93,7 +103,9 @@ def classify(part: Part, width: int, eps: float) -> Marker | Shape | None:
         return Marker(part.x + part.w / 2, part.y + part.h / 2, max(part.w, part.h) / 2)
     if size < SHAPE_MAX and biggest_hole > ROOMY * box:
         outline = max(holes, key=cv2.contourArea)
-        corners = cv2.approxPolyDP(outline, eps, True)[:, 0, :]
+        corners = _corners(outline, eps)
+        if corners is None:  # too small to keep as a shape: leave it to the line tracer
+            return None
         return Shape(
             [(int(x), int(y)) for x, y in corners],
             "low" if size < LOW_COVER_MAX else "full",

@@ -16,13 +16,18 @@ def to_gray(image: np.ndarray) -> np.ndarray:
     if image.ndim == 2:
         return image.astype(np.float32)
     rgb = image[..., :3].astype(np.float32)
+    if image.shape[-1] == 4:  # transparent background counts as white paper, not black
+        alpha = image[..., 3:4].astype(np.float32) / 255.0
+        rgb = rgb * alpha + 255.0 * (1.0 - alpha)
     return rgb @ np.array([0.299, 0.587, 0.114], dtype=np.float32)  # same weights as Pillow "L"
 
 
 def load_image(path, max_side: int = 1500) -> np.ndarray:
     """Read an image file as an RGB uint8 array, upright, longest side at most `max_side` px."""
     with Image.open(path) as im:
-        im = ImageOps.exif_transpose(im).convert("RGB")
+        im = ImageOps.exif_transpose(im).convert("RGBA")
+        paper = Image.new("RGBA", im.size, (255, 255, 255, 255))  # transparent -> white, not black
+        im = Image.alpha_composite(paper, im).convert("RGB")
         im.thumbnail((max_side, max_side))
         return np.asarray(im)
 

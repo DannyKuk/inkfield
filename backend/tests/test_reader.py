@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from app.layout import Layout
-from app.reader import DEFAULT_WIDTH_M, load_image, read_sketch, read_sketch_detailed
+from app.layout import Layout, Markers
+from app.reader import DEFAULT_WIDTH_M, load_image, read_sketch
 from app.reader.ink import dilate
 from app.reader.sketch import Reading
 
@@ -21,22 +21,22 @@ def digital() -> np.ndarray:
 
 @pytest.fixture(scope="module")
 def digital_reading(digital: np.ndarray) -> Reading:
-    return read_sketch_detailed(digital)
+    return read_sketch(digital)
 
 
 def _rasterise(reading: Reading, line_px: int = 3) -> np.ndarray:
     """The traced walls and cover outlines, drawn `line_px` wide on an image-sized mask."""
     width_px, height_px = reading.pixels.size_px
-    scale = reading.layout.size_m[0] / width_px
+    scale = reading.size_m[0] / width_px
 
     def px(p: tuple[float, float]) -> tuple[float, float]:
         return p[0] / scale - 0.5, p[1] / scale - 0.5  # back to pixel centres
 
     canvas = Image.new("L", (width_px, height_px), 0)
     draw = ImageDraw.Draw(canvas)
-    for wall in reading.layout.walls:
+    for wall in reading.walls:
         draw.line([px(wall.a), px(wall.b)], fill=255, width=line_px)
-    for cover in reading.layout.covers:
+    for cover in reading.covers:
         pts = [px(p) for p in cover.points]
         draw.line([*pts, pts[0]], fill=255, width=line_px)
     return np.asarray(canvas) > 0
@@ -52,10 +52,10 @@ def f1_against_ink(reading: Reading) -> dict[str, float]:
     ink = reading.pixels.ink
     height_px, width_px = ink.shape
     tol = max(3, round(max(width_px, height_px) / 120))
-    scale = reading.layout.size_m[0] / width_px
+    scale = reading.size_m[0] / width_px
     blobs = Image.new("L", (width_px, height_px), 0)
     draw = ImageDraw.Draw(blobs)
-    for x, y, r in reading.markers:
+    for x, y, r in reading.marker_candidates:
         cx, cy, rad = x / scale - 0.5, y / scale - 0.5, max(r / scale, 8) * 1.4
         draw.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], fill=255)
     ink = ink & ~(np.asarray(blobs) > 0)
@@ -72,15 +72,23 @@ def test_digital_sample_f1_against_the_ink(digital_reading: Reading) -> None:
 
 
 def test_digital_sample_finds_the_same_things_as_the_spike(digital_reading: Reading) -> None:
-    layout = digital_reading.layout
-    assert len(layout.walls) == 27  # spike: 27 wall segments, 4 closed shapes
-    assert len(layout.covers) == 4
+    assert len(digital_reading.walls) == 27  # spike: 27 wall segments, 4 closed shapes
+    assert len(digital_reading.covers) == 4
     assert digital_reading.pixels.dropped_parts == 0
 
 
-def test_result_is_a_valid_layout(digital_reading: Reading) -> None:
-    again = Layout.model_validate_json(digital_reading.layout.model_dump_json())
-    assert again == digital_reading.layout
+def test_markers_are_not_invented(digital_reading: Reading) -> None:
+    """The reader does not know A, B and X: no Layout until the caller supplies them."""
+    assert digital_reading.markers_confirmed is False
+    assert not hasattr(digital_reading, "layout")
+
+
+def test_reading_becomes_a_valid_layout_once_markers_are_known(digital_reading: Reading) -> None:
+    markers = Markers(spawn_a=(10.0, 10.0), spawn_b=(70.0, 30.0), objective=(40.0, 20.0))
+    layout = digital_reading.to_layout(markers)
+    again = Layout.model_validate_json(layout.model_dump_json())
+    assert again == layout
+    assert again.markers == markers
     assert all(c.height in ("low", "full") for c in again.covers)
 
 
@@ -115,6 +123,44 @@ def test_y_points_down_and_origin_is_top_left() -> None:
     assert all(y == pytest.approx(4.2, abs=0.3) for y in ys)  # near the top, not 30 - 4.2
 
 
-def test_a_blank_page_gives_an_empty_valid_layout() -> None:
+def test_a_blank_page_gives_an_empty_reading() -> None:
     layout = read_sketch(np.full((200, 400), 255, np.uint8))
     assert layout.walls == [] and layout.covers == []
+
+
+@pytest.mark.parametrize("size_px", [8, 10, 14, 20])
+def test_a_small_closed_loop_does_not_crash_the_reader(size_px: int) -> None:
+    """A tiny pen loop (too few corners at the page's tolerance) once crashed the whole read."""
+    page = np.full((1000, 1500), 255, np.uint8)
+    page[300:420, 300:900] = 0  # a long wall, so the page has real geometry
+    page[320:400, 320:880] = 255
+    page[310:410, 310:315] = 0
+    x, y = 1000, 600
+    page[y : y + size_px, x : x + size_px] = 0  # a small square ring, 2 px thick
+    page[y + 2 : y + size_px - 2, x + 2 : x + size_px - 2] = 255
+    reading = read_sketch(page)
+    reading.to_layout(Markers(spawn_a=(1.0, 1.0), spawn_b=(2.0, 2.0), objective=(3.0, 3.0)))
+    assert all(len(c.points) >= 3 for c in reading.covers)
+
+
+def test_a_small_ellipse_loop_does_not_crash_the_reader() -> None:
+    page = np.full((1000, 1500), 255, np.uint8)
+    yy, xx = np.mgrid[:1000, :1500]
+    outer = ((xx - 700) / 9.0) ** 2 + ((yy - 500) / 6.0) ** 2 <= 1
+    inner = ((xx - 700) / 7.0) ** 2 + ((yy - 500) / 4.0) ** 2 <= 1
+    page[outer & ~inner] = 0
+    reading = read_sketch(page)
+    assert all(len(c.points) >= 3 for c in reading.covers)
+
+
+def test_transparent_background_counts_as_white_paper(tmp_path: Path) -> None:
+    """A black line on a transparent PNG must be read as a line, not as a black page."""
+    rgba = np.zeros((300, 600, 4), np.uint8)  # fully transparent, colour black underneath
+    rgba[100:104, 60:400] = (0, 0, 0, 255)
+    path = tmp_path / "transparent.png"
+    Image.fromarray(rgba, "RGBA").save(path)
+    for image in (load_image(path), rgba):  # the file path and the RGBA array path
+        reading = read_sketch(image, width_m=60.0)
+        assert reading.walls, "line on a transparent background was not read"
+        xs = [p[0] for w in reading.walls for p in (w.a, w.b)]
+        assert max(xs) - min(xs) == pytest.approx(34.0, abs=0.5)

@@ -67,6 +67,10 @@ Equal distance is not fair: cover and sightlines decide. Hence a minimum spawn d
 
 ![corner spawns](2026-11-sketch3d/results/07-corner-spawns.png)
 
+## 7. Agent runtime: approval pause over HTTP (#3)
+
+Stub LangGraph graph with an `interrupt()` and a SQLite checkpointer behind FastAPI and SSE, in [`2026-11-agent-runtime/`](2026-11-agent-runtime/) (`uv run check_runtime.py`). The run pauses for the answer, resumes from `POST /runs/{id}/answer`, and survives a SIGKILL of the server during the pause; one SSE stream shows progress, the question and the resumed run. 17/17 checks pass. Pattern and pitfalls: [decision](../decisions/agent-runtime.md).
+
 ## Earlier (23–24 Nov)
 
 - Opus vision trace: digital sketch F1 1.0 first try (22 s), Sonnet 0.989; paper photo F1 0.86 → 0.996 after one self-check round.

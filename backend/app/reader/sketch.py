@@ -5,9 +5,8 @@ X are known (`Reading.to_layout`).
 
 Pipeline (each step is its own function so the later tickets slot in where marked):
 
-    ink mask  ->  join dashed lines  ->  close pen gaps  ->  connected parts
-              ->  [#52 drop ink outside the outline]
-              ->  [#53 cut out marker blobs]  ->  classify each part
+    ink mask  ->  drop ink off the sheet of paper  ->  join dashed lines  ->  close pen gaps
+              ->  connected parts  ->  [#53 cut out marker blobs]  ->  classify each part
               ->  close nearly-closed boxes  ->  skeleton -> segments  ->  pixels to metres
 
 Spike: docs/spikes/2026-11-sketch3d/codetrace.py. Decision: docs/decisions/sketch-reading.md.
@@ -33,6 +32,7 @@ from app.reader.parts import (
     touches_edge,
     without_outline,
 )
+from app.reader.sheet import Box, find_sheet, ink_boxes
 from app.reader.trace import Segment, trace_segments
 
 DEFAULT_WIDTH_M = 80.0  # the map is this wide in metres unless the caller says otherwise
@@ -49,8 +49,15 @@ class PixelReading:
     markers: list[Marker] = field(default_factory=list)  # unlabelled: letter or symbol blobs
     bridges: list[Segment] = field(default_factory=list)  # breaks in dashed lines that were joined
     closures: list[Segment] = field(default_factory=list)  # gaps closed to make a cover
-    dropped_parts: int = 0
+    dropped_parts: int = 0  # touching the photo edge
+    sheet: list[tuple[int, int]] | None = None  # corners of the paper; None if none was found
+    outside: list[Box] = field(default_factory=list)  # boxes of ink off the paper or on its edge
+    outside_ink: np.ndarray | None = None  # that ink, image-sized, for the editor to draw
     seconds: float = 0.0
+
+    @property
+    def outside_parts(self) -> int:
+        return len(self.outside)
 
 
 @dataclass
@@ -86,16 +93,24 @@ def read_pixels(image: np.ndarray) -> PixelReading:
     t0 = time.perf_counter()
     height, width = image.shape[:2]
     ink, faint = ink_layers(image)
-    joined, bridges = join_dashed_lines(ink, faint)
+    result = PixelReading(size_px=(width, height), ink=ink, outside_ink=np.zeros_like(ink))
+    if (sheet := find_sheet(image)) is not None:  # pixel by pixel: a wall may run to the edge
+        result.sheet = sheet.outline
+        kept = sheet.keep(ink)
+        result.outside_ink = ink & ~kept
+        result.outside = ink_boxes(close_pen_gaps(result.outside_ink))
+        ink, faint = kept, faint & sheet.inside
+    joined, result.bridges = join_dashed_lines(ink, faint)
     closed = close_pen_gaps(joined)
-    # seam #52 (drop ink outside the outline): acts on `closed`
-    result = PixelReading(size_px=(width, height), ink=ink, bridges=bridges)
     gap, eps = gap_px(width), tolerance_px(width)
     ends: list[End] | None = None  # stroke ends of `closed`, found when a part first needs them
+    parts = []
     for part in connected_parts(closed):
         if touches_edge(part, width, height):
             result.dropped_parts += 1
-            continue
+        else:
+            parts.append(part)
+    for part in parts:
         # seam #53: cut marker blobs out of the part here, before classifying it
         found = classify(part, width, eps)
         if not isinstance(found, Shape):  # lines or a small blob: maybe a box that nearly closes

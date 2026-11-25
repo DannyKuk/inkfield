@@ -1,4 +1,4 @@
-"""Bot simulation: the spike's port on the metre layout. Same seed, same round."""
+"""Bot simulation: the same seed gives the same round."""
 
 import dataclasses
 import math
@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from app.bots import Arena, play_round
-from app.bots.sim import HP, ROLES
+from app.bots.sim import HP, ROLES, TIME_LIMIT_S
 from app.layout import Layout
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -77,7 +77,7 @@ def test_round_order_does_not_matter(digital):
 
 def test_seeds_differ(digital):
     rounds = [play_round(digital, s) for s in range(30)]
-    assert len({(r.t, r.plans["A"], r.plans["B"], len(r.kills)) for r in rounds} - {None}) > 5
+    assert len({(r.t, r.plans["A"], r.plans["B"], len(r.kills)) for r in rounds}) > 5
     assert {r.winner for r in rounds} >= {"A", "B"}
 
 
@@ -85,8 +85,8 @@ def test_round_result_makes_sense(digital):
     for seed in range(20):
         r = play_round(digital, seed)
         assert r.how in ("elimination", "capture", "timeout")
-        assert 0 <= r.t <= 90
-        assert all(isinstance(k.pos[0], float) and 0 <= k.pos[0] <= 80 for k in r.kills)
+        assert 0 <= r.t <= TIME_LIMIT_S
+        assert all(isinstance(k.pos[0], float) and 0 <= k.t <= r.t for k in r.kills)
         assert r.plans["A"] in ROLES and r.plans["B"] in ROLES
         lost = {team: sum(k.victim == team for k in r.kills) for team in "AB"}
         assert all(n <= 5 for n in lost.values())
@@ -114,8 +114,7 @@ def test_lanes_are_float64_metres_on_free_cells(paper):
     assert paper.field(paper.x, np.ones(paper.blocked.shape)).dtype == np.float64
 
 
-def test_static_walks_match_the_spike_on_the_paper_sketch(paper):
-    # the spike's check on the same sketch: A 29.5 m, B 12.0 m to the objective
+def test_static_walks_on_the_paper_sketch(paper):
     assert paper.static_path_m == {
         "A": pytest.approx(29.5, abs=1.0),
         "B": pytest.approx(12.0, abs=1.0),

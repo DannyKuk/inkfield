@@ -1,12 +1,6 @@
-"""The arena bots play on: walk grid, sight, cover, the lanes each team walks.
+"""The arena bots play on: walk grid, sight, cover and the lanes each team walks.
 
-Port of the spike's `Map` (docs/spikes/2026-11-sketch3d/bots.py) onto the metre layout. Reused from
-`app.rules`: the 0.5 m walk grid and its move graph (`Grid`) and exact line of sight (`Sight`).
-Added here, because the rules layer does not offer it: sealing the map at the convex hull of its
-walls, a low-cover mask, cost-weighted distance fields and the lanes.
-
-Cells are (row, col) as in `Grid`; a cell is also a flat index `row * cols + col`. Positions are
-metres (x, y), origin top-left, y down. All distances are float64 metres.
+Cells are (row, col) as in `Grid`, or a flat index `row * cols + col`; positions are metres.
 """
 
 import math
@@ -22,7 +16,7 @@ from app.rules.sight import Sight
 
 HULL_MARGIN_M = 0.5  # the hull's own border counts as inside
 COVER_REACH_M = 1.2  # a cell this close to a low cover (or inside it) is "next to cover"
-SPAWN_CLEAR_CELLS = 3  # the spike cleared 3 cells around spawns and the objective
+SPAWN_CLEAR_CELLS = 3  # cells cleared around spawns and the objective
 HOLD_RANGE_M = (5.0, 15.0)  # an anchor holds a spot this far from the objective
 HOLD_CANDIDATES = 400
 HOLD_LANE_SAMPLES = 25
@@ -45,8 +39,7 @@ class Lane:
 
 
 class Arena:
-    """Everything a round reads. Build it once per layout; it is read-only during rounds except
-    for a line-of-sight cache."""
+    """Everything a round reads; build once per layout. Rounds only add to a sight cache."""
 
     def __init__(self, layout: Layout):
         self.layout = layout
@@ -88,8 +81,7 @@ class Arena:
 
     # distance fields and routes
     def field(self, goal: tuple[int, int], cost: np.ndarray) -> np.ndarray:
-        """Cost-weighted walking distance from goal to every cell, (rows, cols) float64. Entering a
-        cell costs its step length in metres times `cost` there, so `cost == 1` is plain metres."""
+        """Walking distance from goal to every cell; a step costs its metres times `cost` there."""
         graph = self.grid.walk_graph.copy()
         graph.data = graph.data * cost.ravel()[graph.indices]
         return dijkstra(graph, directed=True, indices=self.index(goal)).reshape(
@@ -116,7 +108,7 @@ class Arena:
                 n = (r + dr, c + dc)
                 if (dr or dc) and 0 <= n[0] < self.rows and 0 <= n[1] < self.cols:
                     if dr and dc and (self.blocked[r, c + dc] or self.blocked[r + dr, c]):
-                        continue  # no corner cutting, same rule as the walk grid
+                        continue  # no corner cutting
                     yield n
 
     def _lane(self, cells: list[tuple[int, int]]) -> Lane:
@@ -193,8 +185,7 @@ class Arena:
 
 
 def _hull_mask(layout: Layout, grid: Grid) -> np.ndarray:
-    """Cells inside the convex hull of the wall ends: the map is sealed there, so a gap in the
-    drawn outline does not let bots walk out (the spike did the same)."""
+    """Cells inside the convex hull of the wall ends, so a gap in the outline doesn't leak."""
     pts = sorted({p for w in layout.walls for p in (w.a, w.b)})
     if len(pts) < 3:
         return np.ones(grid.shape, bool)

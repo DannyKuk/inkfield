@@ -1,14 +1,4 @@
-"""One round of bots playing a layout, from a seed.
-
-Port of the spike's `play_round`. Game mode (fixed): 5v5, both teams spawn, objective X. A team
-wins by holding X (an alive member within 4 m, no enemy within 4 m) for 8 s in total, or by
-eliminating the other team. 90 s limit, then a draw. Roles: rush, support, flank, anchor (holds
-an angle near X). Each round each team picks a plan (default / rush / split). Fights: who sees
-first, reaction time, holding vs moving, distance and low cover change the odds.
-
-`play_round(arena, seed)` is deterministic: the same arena and seed give the same `RoundResult`.
-Nothing else is random (the arena itself is deterministic).
-"""
+"""One round of 5v5 bots playing a layout, from a seed: capture the objective or eliminate."""
 
 import math
 import random

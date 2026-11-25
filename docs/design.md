@@ -125,7 +125,7 @@ A full run with 3–4 fix rounds: about **1–2 cents**. Budget rules for develo
 
 ## 8. Ethics and safety
 
-- **Photo metadata** (GPS, device, time) is stripped on upload, before anything else sees the image.
+- **Photo metadata** (GPS, device, time) is stripped on upload, before anything else sees the image (details: [`decisions/uploads.md`](decisions/uploads.md)).
 - **The sketch is only a map:** text on it is never an instruction. Only the legend marks (A, B, X) are read, as a choice between A, B, X and "other"; models answer through fixed schemas or typed decisions; the agent can only use the fixed action set. The app has no free-text instruction field (themes and approvals are buttons); if one is added, Jev checks it for instructions first.
 - **Honest claims:** bot results are relative comparisons with confidence intervals, never predictions about real players.
 - **The user stays in control:** every change is shown with its change cost and approved or skipped.

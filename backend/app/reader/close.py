@@ -1,9 +1,6 @@
-"""Close nearly-closed boxes into covers.
+"""Close nearly-closed boxes into covers: bridge a small corner gap in a small box.
 
-A hand-drawn box rarely closes: the last stroke stops a little short at a corner. The two stroke
-ends of such a gap are bridged when the gap is small and the box is small, and the part is then a
-closed shape. Doors, rooms and letters (open C, U) are not boxes, so they are left alone.
-Distances are shares of the image width (metres are for an 80 m wide map).
+Doors, rooms and open letters are left alone. Distances are shares of the image width.
 """
 
 import cv2

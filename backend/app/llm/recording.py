@@ -1,9 +1,4 @@
-"""Record and replay model calls at the HTTP level, so any client can use it (LangChain or plain).
-
-A recording is one JSON file per call, keyed by a hash of the request body (model, filled-in
-messages, earlier turns, schema, tools). No headers are stored, so no key can end up in a file,
-and ids that link to an account are dropped.
-"""
+"""Record and replay model calls at the HTTP level: one key-hashed JSON file per call."""
 
 import hashlib
 import json
@@ -18,7 +13,7 @@ from typing import Any
 import httpx
 
 # Account-linked ids that the repo must not carry (the generation id, reasoning blobs).
-DROP_KEYS = {"id", "user", "request_id", "generation_id", "response_id", "session_id"}
+DROP_KEYS = {"id", "user", "request_id", "generation_id", "response_id", "session_id", "uuid"}
 Opener = Callable[[], Any]
 
 
@@ -31,6 +26,10 @@ class ReplayMiss(LookupError):
             f"no recorded answer for key {key} (model {model}) in {folder}; "
             "record it once with MODEL_MODE=record"
         )
+
+
+class RecordingError(RuntimeError):
+    """The answer cannot be saved faithfully (e.g. a streamed call); nothing was written."""
 
 
 class RecordingLeak(RuntimeError):
@@ -123,11 +122,15 @@ class Cassette:
         )
 
 
-def _json_or_text(raw: bytes) -> Any:
+def _json_body(raw: bytes, status: int) -> Any:
     try:
         return json.loads(raw)
     except ValueError:
-        return {"text": raw.decode(errors="replace")[:2000]}
+        if status < 400:
+            raise RecordingError(
+                "a 2xx answer is not JSON (a streamed call?); not recorded"
+            ) from None
+        return {"text": raw.decode(errors="replace")[:2000]}  # an error page: kept short
 
 
 @cache
@@ -143,7 +146,7 @@ def _classes(lib: ModuleType) -> tuple[type, type, type, type]:
             request.url.path,
             json.loads(request.content),
             response.status_code,
-            _json_or_text(response.content),
+            _json_body(response.content, response.status_code),
             seconds,
         )
 
@@ -203,15 +206,19 @@ def async_record_transport(cassette: Cassette, inner: Any = None, lib: ModuleTyp
 
 
 def recording_runner(cassette: Cassette, mode: str, inner: Callable[[list[str], str], str]):
-    """Wraps a `claude -p` runner (argv, stdin) -> stdout the same way."""
+    """Wraps a `claude -p` runner the same way; the stored output is parsed and scrubbed."""
 
     def run(argv: list[str], stdin: str) -> str:
         body = {"model": "claude-cli", "argv": argv, "stdin": stdin}
         if mode == "replay":
-            return cassette.replay(body)["response"]["stdout"]
+            return json.dumps(cassette.replay(body)["response"]["output"])
         started = time.monotonic()
         stdout = inner(argv, stdin)
-        cassette.record("claude -p", body, 0, {"stdout": stdout}, time.monotonic() - started)
+        try:
+            output = json.loads(stdout)
+        except ValueError:
+            raise RecordingError("claude -p output is not JSON; not recorded") from None
+        cassette.record("claude -p", body, 0, {"output": output}, time.monotonic() - started)
         return stdout
 
     return run

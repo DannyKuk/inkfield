@@ -55,10 +55,7 @@ def _http_clients(s: Settings) -> dict[str, Any]:
 
 
 def make_llm(settings: Settings | None = None, **kwargs: Any) -> BaseChatModel:
-    """Chat model for `settings.llm_provider`; kwargs override defaults (`extra_body` merges).
-
-    `MODEL_MODE=replay` answers from recordings (no key needed), `record` also calls the model.
-    """
+    """Chat model for `settings.llm_provider`; kwargs override defaults (`extra_body` merges)."""
     s = settings or get_settings()
     replay = s.model_mode == "replay"
     if s.model_mode != "live" and s.llm_provider == "anthropic":

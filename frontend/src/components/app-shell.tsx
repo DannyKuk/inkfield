@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StageTimeline } from "@/components/stage-timeline";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { ThreePanel } from "@/components/three-panel";
 import { cn } from "@/lib/utils";
 
 type PanelName = "2d" | "3d";
@@ -93,7 +94,10 @@ export function AppShell() {
               title="3D map"
               empty="The 3D map appears when the scene is built."
               selected={narrowPanel === "3d"}
-            />
+            >
+              {/* Test scene until the real scene exists (#80). */}
+              <ThreePanel />
+            </Panel>
           </div>
         </Tabs>
 

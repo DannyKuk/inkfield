@@ -13,7 +13,7 @@ from typing import Any
 import httpx
 
 # Account-linked ids that the repo must not carry (the generation id, reasoning blobs).
-DROP_KEYS = {"id", "user", "request_id", "generation_id", "response_id", "session_id", "uuid"}
+DROP_KEYS = {"id", "user", "request_id", "generation_id", "response_id", "session_id"}
 Opener = Callable[[], Any]
 
 
@@ -104,12 +104,14 @@ class Cassette:
             raise ReplayMiss(key, model, self.folder)
         return record["http"]
 
-    def record(self, path: str, body: Any, status: int, response: Any, seconds: float) -> Path:
+    def record(
+        self, path: str, body: Any, status: int, response: Any, seconds: float, scrub: bool = True
+    ) -> Path:
         usage = response.get("usage") if isinstance(response, dict) else None
         model = str(body.get("model", "unknown")) if isinstance(body, dict) else "unknown"
-        http = scrub_ids(
-            {"status": status, "request": {"path": path, "body": body}, "response": response}, {}
-        )
+        http = {"status": status, "request": {"path": path, "body": body}, "response": response}
+        if scrub:
+            http = scrub_ids(http, {})
         return self.put(
             {
                 "label": f"{_slug(model)}-{request_key(body)}",
@@ -206,7 +208,7 @@ def async_record_transport(cassette: Cassette, inner: Any = None, lib: ModuleTyp
 
 
 def recording_runner(cassette: Cassette, mode: str, inner: Callable[[list[str], str], str]):
-    """Wraps a `claude -p` runner the same way; the stored output is parsed and scrubbed."""
+    """Wraps a `claude -p` runner the same way; only the envelope's session ids are dropped."""
 
     def run(argv: list[str], stdin: str) -> str:
         body = {"model": "claude-cli", "argv": argv, "stdin": stdin}
@@ -218,7 +220,12 @@ def recording_runner(cassette: Cassette, mode: str, inner: Callable[[list[str], 
             output = json.loads(stdout)
         except ValueError:
             raise RecordingError("claude -p output is not JSON; not recorded") from None
-        cassette.record("claude -p", body, 0, {"output": output}, time.monotonic() - started)
+        if isinstance(
+            output, dict
+        ):  # the answer itself (`result`, `structured_output`) stays as is
+            output = {k: v for k, v in output.items() if k not in ("session_id", "uuid")}
+        elapsed = time.monotonic() - started
+        cassette.record("claude -p", body, 0, {"output": output}, elapsed, scrub=False)
         return stdout
 
     return run

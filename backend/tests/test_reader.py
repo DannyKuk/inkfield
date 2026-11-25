@@ -536,17 +536,21 @@ def test_a_desk_mark_beside_a_turned_sheet_is_dropped() -> None:
     assert _within(reading, 18.0, 13.0, 62.0, 41.0)
 
 
-def test_ink_on_the_paper_edge_is_dropped_and_ink_near_it_is_kept() -> None:
-    """A mark 0.8 m inside the edge is on the edge; a wall 3.5 m inside it is the map."""
+AXIS = _quad(750, 500, 1280, 860, 0.0)  # an upright sheet: x 110-1390, y 70-930
+
+
+def test_a_mark_on_the_paper_edge_is_dropped_and_a_wall_near_it_is_kept() -> None:
+    """A cross on the edge line is the edge; a wall 1 m (19 px) inside the edge is the map."""
 
     def near_edge(page: np.ndarray) -> None:
-        _stroke(page, 600, 108, 640, 111)  # the top edge is at y 92-95 here
-        _stroke(page, 600, 160, 900, 163)
+        cv2.line(page, (614, 64), (626, 76), 0, 3)  # on the top edge, y 70
+        cv2.line(page, (626, 64), (614, 76), 0, 3)
+        _stroke(page, 600, 89, 900, 92)
 
-    reading = read_sketch(_photo(_map(True), near_edge))
-    assert _dropped(reading, 620, 109)
-    assert not _dropped(reading, 750, 161)
-    assert len(reading.walls) == len(read_sketch(_photo(_map(True))).walls) + 1
+    reading = read_sketch(_photo(_map(True), near_edge, corners=AXIS))
+    assert _dropped(reading, 620, 70)
+    assert not _dropped(reading, 750, 90)
+    assert len(reading.walls) == len(read_sketch(_photo(_map(True), corners=AXIS)).walls) + 1
 
 
 @pytest.mark.parametrize("contents", [True, False])
@@ -597,6 +601,71 @@ def test_a_map_without_a_frame_keeps_every_part_on_the_sheet() -> None:
     white = read_sketch(_white(_warehouse))
     assert len(white.covers) == 8
     assert _counts(reading) == _counts(white)
+
+
+@pytest.mark.parametrize(
+    "wall",
+    [(600, 700, 603, 930), (110, 500, 450, 503), (600, 700, 603, 923)],
+    ids=["to the bottom edge", "to the left edge", "stopping 5 px short of the bottom edge"],
+)
+def test_a_wall_drawn_up_to_the_paper_edge_is_kept(wall: tuple[int, int, int, int]) -> None:
+    """Walls run up to the paper's edge on maps without a frame; only the edge itself goes."""
+
+    def draw(page: np.ndarray) -> None:
+        _warehouse(page)
+        _stroke(page, *wall)
+
+    reading = read_sketch(_photo(draw, corners=AXIS))
+    assert reading.pixels.outside
+    assert _counts(reading) == _counts(read_sketch(_white(draw)))
+
+
+def test_a_frame_drawn_close_to_the_paper_edge_keeps_its_walls() -> None:
+    """A frame 20 px (1 m, about 5 mm on paper) inside the edge."""
+
+    def draw(page: np.ndarray) -> None:
+        _box(page, 130, 90, 1240, 820)
+        for x, y in [(450, 350), (650, 350), (850, 550), (450, 550)]:
+            _box(page, x, y, 100, 100)
+
+    reading = read_sketch(_photo(draw, corners=AXIS))
+    assert reading.pixels.outside
+    assert _counts(reading) == _counts(read_sketch(_white(draw)))
+
+
+def _diagonal_shade(ramp_px: int):
+    """Darken the photo's top-right corner by 30% beyond a diagonal, over `ramp_px`."""
+
+    def draw(photo: np.ndarray) -> None:
+        yy, xx = np.mgrid[0:1000, 0:1500]
+        f = np.clip(((xx - 1050) - (yy - 350)) / ramp_px, 0, 1) * 0.3
+        photo[:] = (photo * (1 - f)).astype(np.uint8)
+
+    return draw
+
+
+def _straight_shade(photo: np.ndarray) -> None:
+    photo[:, 1000:] = (photo[:, 1000:] * 0.7).astype(np.uint8)
+
+
+def _corner_map(page: np.ndarray) -> None:
+    _box(page, 550, 350, 400, 300)
+    _box(page, 1150, 120, 100, 100)  # in the shade
+    _stroke(page, 1100, 300, 1300, 303)
+
+
+@pytest.mark.parametrize(
+    "shade",
+    [_diagonal_shade(2), _diagonal_shade(30), _straight_shade],
+    ids=["sharp diagonal", "soft diagonal", "straight, right third"],
+)
+def test_map_ink_in_a_shadow_on_the_sheet_is_kept(shade) -> None:
+    """Beyond a shadow's edge is shaded paper, not desk: the sheet takes it in."""
+    reading = read_sketch(_photo(_corner_map, shade, corners=AXIS))
+    assert reading.pixels.sheet is not None
+    assert reading.pixels.outside  # the paper edge
+    assert not _dropped(reading, 1200, 121)
+    assert _counts(reading) == _counts(read_sketch(_white(_corner_map)))
 
 
 def test_a_map_without_a_frame_on_a_white_page_keeps_everything() -> None:

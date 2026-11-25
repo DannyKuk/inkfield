@@ -1,6 +1,6 @@
 """Find the sheet of paper in a photo, so ink on the desk or on the paper's edge is not map.
-The sheet is a big smooth region whose border steps down clearly to a darker desk; a
-drawn line has paper on both sides, so a drawn outline is never taken for the sheet."""
+The sheet is a big smooth region; every side of it steps down to a darker desk that runs on to the
+photo border. A drawn line or a shadow has paper beyond it, so neither is taken for the edge."""
 
 from dataclasses import dataclass
 
@@ -8,18 +8,19 @@ import cv2
 import numpy as np
 
 from app.reader.ink import to_gray
-from app.reader.parts import Part
 
 WORK_SIDE = 400  # px: the sheet is looked for in a copy this size
 SMOOTH = 5  # px in that copy: a median this wide erases pen strokes
 EDGE_STEP = 15  # grey levels between neighbours: a steeper step is an edge
 MIN_SHARE = 0.25  # the sheet covers at least this share of the photo
 SOLID = 0.9  # and fills at least this share of its convex outline
-RING = 0.04  # of the copy's longest side: the strips inside and outside the outline compared
+RING = 0.04  # of the copy's longest side: the strips inside and outside each side compared
 DESK_STEP = 30  # grey levels: the desk outside is at least this much darker than the paper
-MIN_DESK = 0.05  # the desk strip is at least this share of the paper strip, else it is all paper
-BAND = 0.02  # of the image width: ink this close to the paper's edge is the edge itself
-KEEP_SHARE = 0.5  # a part is kept if this share of its ink lies on the sheet
+DESK_REACH = 0.5  # share of the strip outside a side that must reach the photo border (desk)
+SIDE_TOL = 0.01  # of the outline's length: how far a side may bend and still be one side
+GROW_ROUNDS = 3  # times a sheet may take in shaded paper beyond one of its sides
+SHUT = 9  # px in the copy: gaps this narrow between the sheet's regions (a shadow's edge) are paper
+BAND = 0.005  # of the sheet's shorter side, at least 2 px of the copy: ink this far in is edge
 
 Box = tuple[int, int, int, int]  # left, top, right, bottom (px)
 
@@ -29,43 +30,84 @@ class Sheet:
     outline: list[tuple[int, int]]  # corners of the paper, px
     inside: np.ndarray  # boolean, image-sized: where ink counts (the paper minus its edge)
 
-    def keeps(self, part: Part) -> bool:
-        on = int(self.inside[part.mask].sum())
-        return on >= KEEP_SHARE * int(part.mask.sum())
 
-    def contains(self, x: float, y: float) -> bool:
-        h, w = self.inside.shape
-        return bool(self.inside[min(h - 1, max(0, round(y))), min(w - 1, max(0, round(x)))])
+def ink_boxes(ink: np.ndarray) -> list[Box]:
+    """Bounding boxes of the connected parts of an ink mask."""
+    n, _, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    return [(int(x), int(y), int(x + w), int(y + h)) for x, y, w, h, _ in stats[1:n]]
 
 
-def bounds(part: Part) -> Box:
-    return part.x, part.y, part.x + part.w, part.y + part.h
-
-
-def _strips(small: np.ndarray, hull: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    r = max(2, round(RING * max(small.shape)))
-    kernel = np.ones((2 * r + 1, 2 * r + 1), np.uint8)
-    inner = (hull > 0) & ~(cv2.erode(hull, kernel) > 0)
-    outer = (cv2.dilate(hull, kernel) > 0) & ~(hull > 0)
-    return small[inner], small[outer]
-
-
-def _sheet_hull(small: np.ndarray, region: np.ndarray) -> np.ndarray | None:
-    """The region's convex outline if the region is a sheet of paper on a darker desk, else None."""
+def _outline(region: np.ndarray) -> tuple[np.ndarray, float]:
+    """Convex outline of a region, and the share of it the region fills."""
     grown = cv2.dilate(region.astype(np.uint8), np.ones((3, 3), np.uint8))
     contours, _ = cv2.findContours(grown, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    outline = max(contours, key=cv2.contourArea)
-    hull = cv2.convexHull(outline)
-    hull_mask = cv2.fillPoly(np.zeros_like(small), [hull], 1)
-    filled = cv2.fillPoly(np.zeros_like(small), [outline], 1)
-    if filled.sum() < SOLID * hull_mask.sum():
-        return None
-    paper, desk = _strips(small, hull_mask)
-    if desk.size == 0 or desk.size < MIN_DESK * paper.size:  # no desk in view
-        return None
-    if np.median(paper) - np.median(desk) < DESK_STEP:
-        return None
-    return hull
+    hull = cv2.convexHull(np.concatenate(contours))
+    hull_area = cv2.fillPoly(np.zeros(region.shape, np.uint8), [hull], 1).sum()
+    filled = cv2.drawContours(np.zeros(region.shape, np.uint8), contours, -1, 1, cv2.FILLED)
+    return hull, float(filled.sum()) / max(1, int(hull_area))
+
+
+def _on_border(p: np.ndarray, h: int, w: int) -> tuple[bool, bool, bool, bool]:
+    return p[0] <= 1, p[1] <= 1, p[0] >= w - 2, p[1] >= h - 2
+
+
+def _sides(small, labels, reaches, hull) -> set[int] | None:
+    """Check each side of the outline that is not the photo border. None: not a sheet; else the
+    regions beyond sides that are not desk (empty: every side is desk)."""
+    h, w = small.shape
+    r = max(2, round(RING * max(h, w)))
+    mask = cv2.fillPoly(np.zeros((h, w), np.uint8), [hull], 1) > 0
+    kernel = np.ones((2 * r + 1, 2 * r + 1), np.uint8)
+    outer = (cv2.dilate(mask.astype(np.uint8), kernel) > 0) & ~mask
+    inner = mask & ~(cv2.erode(mask.astype(np.uint8), kernel) > 0)
+    corners = cv2.approxPolyDP(hull, SIDE_TOL * cv2.arcLength(hull, True), True)[:, 0, :]
+    beyond: set[int] = set()
+    desk_sides = 0
+    for a, b in zip(corners, np.roll(corners, -1, axis=0), strict=True):
+        if any(x and y for x, y in zip(_on_border(a, h, w), _on_border(b, h, w), strict=True)):
+            continue  # along the photo border
+        band = cv2.line(
+            np.zeros((h, w), np.uint8), tuple(map(int, a)), tuple(map(int, b)), 1, 2 * r + 1
+        )
+        out, ins = outer & (band > 0), inner & (band > 0)
+        if out.sum() < r * r:
+            continue  # a short side: too little to judge
+        regions = labels[out]
+        regions = regions[regions > 0]
+        desk = regions.size > 0 and reaches[regions].mean() >= DESK_REACH
+        if desk and np.median(small[ins]) - np.median(small[out]) >= DESK_STEP:
+            desk_sides += 1
+        elif not desk and regions.size:
+            beyond |= {int(i) for i in np.unique(regions) if not reaches[i]}
+        else:
+            return None
+    if desk_sides == 0:
+        return None  # no desk in view: a tight crop or a digital sketch
+    return beyond
+
+
+def _sheet_hull(small, labels, reaches, first: int) -> tuple[np.ndarray, set[int]] | None:
+    """The outline of the sheet grown from region `first` and its regions, or None."""
+    members = {first}
+    for _ in range(GROW_ROUNDS + 1):
+        hull, solid = _outline(np.isin(labels, list(members)))
+        if solid < SOLID:
+            return None
+        beyond = _sides(small, labels, reaches, hull)
+        if beyond is None:
+            return None
+        if not beyond:
+            return hull, members
+        members |= beyond  # shaded paper beyond a shadow's edge: still the sheet
+    return None
+
+
+def _filled(region: np.ndarray) -> np.ndarray:
+    """The sheet's regions with the gaps between them and their holes filled, out to the step."""
+    shut = cv2.morphologyEx(region.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((SHUT, SHUT)))
+    contours, _ = cv2.findContours(shut, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    filled = cv2.drawContours(np.zeros_like(shut), contours, -1, 1, cv2.FILLED)
+    return cv2.dilate(filled, np.ones((5, 5), np.uint8))  # the edge pixels of the step itself
 
 
 def _full_size(hull: np.ndarray, small: tuple[int, ...], scale: float, full: tuple[int, int]):
@@ -89,13 +131,19 @@ def find_sheet(image: np.ndarray) -> Sheet | None:
     n, labels, stats, _ = cv2.connectedComponentsWithStats(
         (step <= EDGE_STEP).astype(np.uint8), connectivity=4
     )
+    x, y, w, h = (stats[:, i] for i in range(4))
+    reaches = (x == 0) | (y == 0) | (x + w == size[0]) | (y + h == size[1])
+    reaches[0] = False
     big = [i for i in range(1, n) if stats[i, cv2.CC_STAT_AREA] >= MIN_SHARE * small.size]
-    hulls = [h for h in (_sheet_hull(small, labels == i) for i in big) if h is not None]
-    if len(hulls) != 1:  # two bright regions (say, a white desk beside the paper): can't tell
+    found = [f for f in (_sheet_hull(small, labels, reaches, i) for i in big) if f is not None]
+    if len(found) != 1:  # two bright regions (say, a white desk beside the paper): can't tell
         return None
-    hull = _full_size(hulls[0], small.shape, scale, (height, width))
+    hull_small, members = found[0]
+    hull = _full_size(hull_small, small.shape, scale, (height, width))
     paper = cv2.fillPoly(np.zeros((height, width), np.uint8), [hull], 1)
-    band = max(1, round(BAND * width))
+    paper &= cv2.resize(_filled(np.isin(labels, list(members))), (width, height), cv2.INTER_NEAREST)
+    (_, (side_a, side_b), _) = cv2.minAreaRect(hull)
+    band = max(1, round(max(BAND * min(side_a, side_b), 2 / scale)))  # the copy is this coarse
     edge = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * band + 1, 2 * band + 1))
     inside = cv2.erode(paper, edge) > 0  # the photo border is not an edge: erode keeps it
     corners = cv2.approxPolyDP(hull, 0.01 * cv2.arcLength(hull, True), True)[:, 0, :]

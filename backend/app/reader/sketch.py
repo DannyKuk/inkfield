@@ -5,9 +5,8 @@ X are known (`Reading.to_layout`).
 
 Pipeline (each step is its own function so the later tickets slot in where marked):
 
-    ink mask  ->  join dashed lines  ->  close pen gaps  ->  connected parts
-              ->  drop ink off the sheet of paper
-              ->  [#53 cut out marker blobs]  ->  classify each part
+    ink mask  ->  drop ink off the sheet of paper  ->  join dashed lines  ->  close pen gaps
+              ->  connected parts  ->  [#53 cut out marker blobs]  ->  classify each part
               ->  close nearly-closed boxes  ->  skeleton -> segments  ->  pixels to metres
 
 Spike: docs/spikes/2026-11-sketch3d/codetrace.py. Decision: docs/decisions/sketch-reading.md.
@@ -20,7 +19,7 @@ import numpy as np
 
 from app.layout import Cover, Layout, Markers, Wall
 from app.reader.close import close_open_shape
-from app.reader.ink import ink_layers
+from app.reader.ink import drop_small, ink_layers, speck_px
 from app.reader.join import DIRECTION_REACH, MIN_DIRECTION_PX, End, join_dashed_lines, stroke_ends
 from app.reader.parts import (
     Marker,
@@ -33,7 +32,7 @@ from app.reader.parts import (
     touches_edge,
     without_outline,
 )
-from app.reader.sheet import Box, bounds, find_sheet
+from app.reader.sheet import Box, find_sheet, ink_boxes
 from app.reader.trace import Segment, trace_segments
 
 DEFAULT_WIDTH_M = 80.0  # the map is this wide in metres unless the caller says otherwise
@@ -52,8 +51,8 @@ class PixelReading:
     closures: list[Segment] = field(default_factory=list)  # gaps closed to make a cover
     dropped_parts: int = 0  # touching the photo edge
     sheet: list[tuple[int, int]] | None = None  # corners of the paper; None if none was found
-    outside: list[Box] = field(default_factory=list)  # boxes of parts off the paper or on its edge
-    outside_ink: np.ndarray | None = None  # those parts' ink, image-sized, for the editor to draw
+    outside: list[Box] = field(default_factory=list)  # boxes of ink off the paper or on its edge
+    outside_ink: np.ndarray | None = None  # that ink, image-sized, for the editor to draw
     seconds: float = 0.0
 
     @property
@@ -94,10 +93,15 @@ def read_pixels(image: np.ndarray) -> PixelReading:
     t0 = time.perf_counter()
     height, width = image.shape[:2]
     ink, faint = ink_layers(image)
-    joined, bridges = join_dashed_lines(ink, faint)
+    result = PixelReading(size_px=(width, height), ink=ink, outside_ink=np.zeros_like(ink))
+    if (sheet := find_sheet(image)) is not None:  # pixel by pixel: a wall may run to the edge
+        result.sheet = sheet.outline
+        kept = drop_small(ink & sheet.inside, speck_px(width))
+        result.outside_ink = ink & ~kept
+        result.outside = ink_boxes(close_pen_gaps(result.outside_ink))
+        ink, faint = kept, faint & sheet.inside
+    joined, result.bridges = join_dashed_lines(ink, faint)
     closed = close_pen_gaps(joined)
-    result = PixelReading(size_px=(width, height), ink=ink, bridges=bridges)
-    result.outside_ink = np.zeros_like(closed)
     gap, eps = gap_px(width), tolerance_px(width)
     ends: list[End] | None = None  # stroke ends of `closed`, found when a part first needs them
     parts = []
@@ -106,17 +110,7 @@ def read_pixels(image: np.ndarray) -> PixelReading:
             result.dropped_parts += 1
         else:
             parts.append(part)
-    sheet = find_sheet(image)
-    if sheet is not None:
-        result.sheet = sheet.outline
-        result.bridges = [
-            b for b in bridges if sheet.contains((b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2)
-        ]
     for part in parts:
-        if sheet is not None and not sheet.keeps(part):
-            result.outside.append(bounds(part))
-            result.outside_ink |= part.mask
-            continue
         # seam #53: cut marker blobs out of the part here, before classifying it
         found = classify(part, width, eps)
         if not isinstance(found, Shape):  # lines or a small blob: maybe a box that nearly closes

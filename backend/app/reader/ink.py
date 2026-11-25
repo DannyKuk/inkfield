@@ -56,6 +56,11 @@ def drop_thick(mask: np.ndarray) -> np.ndarray:
     return mask & ~dilate(thick, s // 2 + 4)
 
 
+def speck_px(width: int) -> int:
+    """Ink parts smaller than this are specks, not strokes."""
+    return max(8, width // 150)
+
+
 def drop_small(mask: np.ndarray, min_px: int) -> np.ndarray:
     """Remove specks: connected parts of fewer than `min_px` pixels."""
     labels, n = ndimage.label(mask, structure=np.ones((3, 3)))
@@ -73,7 +78,7 @@ def ink_layers(image: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     candidates = diff[diff > 5]
     thr = max(MIN_INK_CONTRAST, otsu(candidates) if candidates.size > 100 else MIN_INK_CONTRAST)
     mask = drop_thick(diff > thr)
-    return drop_small(mask, max(8, mask.shape[1] // 150)), diff > FAINT_RATIO * thr
+    return drop_small(mask, speck_px(mask.shape[1])), diff > FAINT_RATIO * thr
 
 
 def ink_mask(image: np.ndarray) -> np.ndarray:

@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import subprocess
 import time
 from pathlib import Path
 
@@ -97,6 +98,15 @@ def test_async_variant(use_blender, tmp_path):
     use_blender(_fake(tmp_path, "echo hi"))
     r = asyncio.run(run_blender_async(tmp_path / "s.py"))
     assert "hi" in r.stdout
+
+
+def test_async_variant_raises_runner_errors(use_blender, tmp_path):
+    use_blender(_fake(tmp_path, "echo boom >&2; exit 3"))
+    with pytest.raises(BlenderFailed, match="boom"):
+        asyncio.run(run_blender_async(tmp_path / "s.py"))
+    use_blender(_fake(tmp_path, "sleep 30"))
+    with pytest.raises(BlenderTimeout):
+        asyncio.run(run_blender_async(tmp_path / "s.py", timeout_s=0.5))
 
 
 @pytest.mark.blender
@@ -203,3 +213,39 @@ def test_output_cap_kills_run_and_child(use_blender, monkeypatch, tmp_path, stre
     time.sleep(0.2)
     with pytest.raises(ProcessLookupError):
         os.kill(int(pidfile.read_text()), 0)
+
+
+def _not_running(pid: int) -> bool:
+    """True if the process is gone, or a zombie waiting for its new parent to reap it."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    ps = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True)
+    return ps.stdout.strip()[:1] in ("", "Z")
+
+
+@pytest.mark.parametrize("cancels", [1, 2])
+def test_cancel_returns_only_after_blender_is_dead(use_blender, tmp_path, cancels):
+    pids = tmp_path / "pids"
+    use_blender(_fake(tmp_path, f"sleep 30 &\necho $$ $! > {pids}.tmp\nmv {pids}.tmp {pids}\nwait"))
+
+    async def go():
+        task = asyncio.ensure_future(run_blender_async(tmp_path / "s.py", timeout_s=60))
+        for _ in range(100):
+            if pids.exists():
+                break
+            await asyncio.sleep(0.05)
+        task.cancel()
+        for _ in range(cancels - 1):
+            await asyncio.sleep(0)  # let the runner start cleaning up, then cancel again
+            task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        # Checked at once, no grace period: the runner must have killed and reaped Blender.
+        blender, child = map(int, pids.read_text().split())
+        with pytest.raises(ProcessLookupError):
+            os.kill(blender, 0)
+        assert _not_running(child)
+
+    asyncio.run(go())

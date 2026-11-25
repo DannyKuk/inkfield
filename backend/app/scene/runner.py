@@ -208,8 +208,10 @@ async def run_blender_async(
     task = asyncio.ensure_future(
         asyncio.to_thread(run_blender, script, args, timeout_s, cwd, cancel)
     )
+    # asyncio.wait, not `await task`: cancelling us must not cancel the worker task, or we would
+    # return while Blender still runs (the thread only stops when it sees `cancel`).
     try:
-        return await task
+        await asyncio.wait({task})
     except asyncio.CancelledError:
         cancel.set()
         while not task.done():  # thread notices within ~0.1 s, kills Blender, and returns
@@ -217,6 +219,7 @@ async def run_blender_async(
                 await asyncio.wait({task})
             except asyncio.CancelledError:
                 pass  # cancelled again: keep waiting until Blender is dead
-        if not task.cancelled():
+        if not task.cancelled():  # e.g. loop shutdown cancels every task
             task.exception()  # mark BlenderCancelled as retrieved: no "never retrieved" log
         raise
+    return task.result()

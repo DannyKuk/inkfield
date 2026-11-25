@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 from PIL import Image, ImageDraw
@@ -281,3 +282,113 @@ def test_a_faint_stretch_in_a_closed_frame_is_joined_and_a_blank_one_is_a_door()
     gap = _metres_to_px(4.0)
     assert len(read_sketch(_frame_with_top_break(gap, faint=215)).pixels.bridges) == 1
     assert read_sketch(_frame_with_top_break(gap)).pixels.bridges == []
+
+
+# --- closing nearly-closed shapes ---
+
+
+def _inside(point: tuple[float, float], polygon: list[tuple[float, float]]) -> bool:
+    contour = np.array(polygon, np.float32).reshape(-1, 1, 2)
+    return cv2.pointPolygonTest(contour, point, False) >= 0
+
+
+# Centres (metres) of the four shapes drawn on the paper sample: triangle, box top right, box in
+# the middle (its last stroke stops short of the first), box bottom left (same).
+PAPER_SHAPES = {
+    "triangle": (19.0, 17.5),
+    "box top right": (58.0, 19.0),
+    "box middle": (39.0, 28.5),
+    "box bottom left": (18.5, 37.0),
+}
+
+
+@pytest.mark.parametrize("name", PAPER_SHAPES)
+def test_every_shape_on_the_paper_sample_is_a_cover(paper_reading: Reading, name: str) -> None:
+    centre = PAPER_SHAPES[name]
+    assert any(_inside(centre, c.points) for c in paper_reading.covers), name
+
+
+def test_a_closed_up_shape_leaves_no_wall_behind(paper_reading: Reading) -> None:
+    """The box outlines are covers: none of their four sides is also traced as a wall."""
+    for name in ("box middle", "box bottom left"):
+        cx, cy = PAPER_SHAPES[name]
+        near = [
+            w
+            for w in paper_reading.walls
+            if abs((w.a[0] + w.b[0]) / 2 - cx) < 4 and abs((w.a[1] + w.b[1]) / 2 - cy) < 4
+        ]
+        assert near == [], name
+
+
+def _open_box(width_m: float, height_m: float, gap_m: float) -> np.ndarray:
+    """A box on a 1500 px (80 m) page whose left side stops `gap_m` short of the top edge."""
+    w, h, gap = (_metres_to_px(m) for m in (width_m, height_m, gap_m))
+    page = np.full((900, 1500), 255, np.uint8)
+    x0, y0 = 600, 200
+    page[y0 : y0 + 3, x0 : x0 + w] = 0  # top
+    page[y0 + h : y0 + h + 3, x0 : x0 + w] = 0  # bottom
+    page[y0 : y0 + h + 3, x0 + w - 3 : x0 + w] = 0  # right
+    page[y0 + gap : y0 + h + 3, x0 : x0 + 3] = 0  # left, short of the top
+    return page
+
+
+@pytest.mark.parametrize("size_m", [2.5, 4.0, 6.0, 7.5])
+def test_a_box_whose_corner_nearly_meets_becomes_a_cover(size_m: float) -> None:
+    """From a small cover (under the marker size) up to the biggest box that is closed."""
+    reading = read_sketch(_open_box(size_m, size_m, 0.8))
+    assert len(reading.covers) == 1
+    assert reading.walls == [] and reading.marker_candidates == []
+    assert len(reading.pixels.closures) == 1  # recorded, so the editor can show it
+
+
+@pytest.mark.parametrize("size_m", [2.5, 4.0, 6.0])
+@pytest.mark.parametrize("gap_m", [1.2, 1.5, 2.5])
+def test_a_door_sized_gap_is_not_closed(size_m: float, gap_m: float) -> None:
+    reading = read_sketch(_open_box(size_m, size_m, gap_m))
+    assert reading.covers == []
+    assert reading.pixels.closures == []
+
+
+@pytest.mark.parametrize(("width_m", "height_m"), [(10, 8), (15, 10), (19, 12)])
+@pytest.mark.parametrize("gap_m", [0.8, 1.2, 1.5])
+def test_a_room_with_a_gap_is_not_closed_into_a_solid_cover(
+    width_m: float, height_m: float, gap_m: float
+) -> None:
+    """A room you can walk into stays walls, however small its doorway."""
+    reading = read_sketch(_open_box(width_m, height_m, gap_m))
+    assert reading.covers == []
+    assert reading.pixels.closures == []
+    assert reading.walls
+
+
+def test_the_closures_of_the_paper_sample_are_recorded(paper_reading: Reading) -> None:
+    assert len(paper_reading.pixels.closures) == 2  # the middle box and the bottom-left box
+    assert paper_reading.pixels.closures[0] != paper_reading.pixels.closures[1]
+
+
+def _letter(draw) -> np.ndarray:
+    page = np.full((600, 1500), 255, np.uint8)
+    draw(page)
+    return page
+
+
+def _draw_c(page: np.ndarray) -> None:
+    """A squat C: its two ends are 15 px apart, as near as a box's corner gap."""
+    page[300:303, 700:740] = 0
+    page[300:318, 700:703] = 0
+    page[315:318, 700:740] = 0
+
+
+def _draw_u(page: np.ndarray) -> None:
+    """A narrow U: the tops of its arms are 15 px apart."""
+    page[300:340, 700:703] = 0
+    page[300:340, 712:715] = 0
+    page[337:340, 700:715] = 0
+
+
+@pytest.mark.parametrize("draw", [_draw_c, _draw_u])
+def test_an_open_letter_is_not_closed_into_a_cover(draw) -> None:
+    reading = read_sketch(_letter(draw))
+    assert reading.covers == []
+    assert reading.pixels.closures == []
+    assert len(reading.marker_candidates) == 1

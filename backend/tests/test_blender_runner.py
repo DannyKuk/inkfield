@@ -7,10 +7,12 @@ from pathlib import Path
 
 import pytest
 
+from app.scene import runner
 from app.scene.runner import (
     BlenderError,
     BlenderFailed,
     BlenderNotFound,
+    BlenderOutputTooLarge,
     BlenderTimeout,
     find_blender,
     run_blender,
@@ -160,6 +162,44 @@ def test_cancel_kills_blender_and_child(use_blender, tmp_path):
         return time.monotonic() - start
 
     assert asyncio.run(go()) < 3
+    time.sleep(0.2)
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pidfile.read_text()), 0)
+
+
+def test_cancel_logs_nothing(use_blender, tmp_path):
+    use_blender(_fake(tmp_path, "sleep 30"))
+    logged = []
+
+    async def go():
+        asyncio.get_running_loop().set_exception_handler(lambda loop, ctx: logged.append(ctx))
+        task = asyncio.ensure_future(run_blender_async(tmp_path / "s.py", timeout_s=60))
+        await asyncio.sleep(0.5)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        import gc
+
+        gc.collect()
+        await asyncio.sleep(0.1)
+
+    asyncio.run(go())
+    assert logged == []
+
+
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+def test_output_cap_kills_run_and_child(use_blender, monkeypatch, tmp_path, stream):
+    monkeypatch.setattr(runner, "MAX_OUTPUT_DISK_BYTES", 1024 * 1024)
+    pidfile = tmp_path / "child.pid"
+    redirect = " >&2" if stream == "stderr" else ""
+    use_blender(
+        _fake(
+            tmp_path,
+            f"sleep 30 &\necho $! > {pidfile}\nyes x{redirect}",
+        )
+    )
+    with pytest.raises(BlenderOutputTooLarge):
+        run_blender(tmp_path / "s.py", timeout_s=30)
     time.sleep(0.2)
     with pytest.raises(ProcessLookupError):
         os.kill(int(pidfile.read_text()), 0)

@@ -115,6 +115,8 @@ def _size(f) -> int:
 
 
 def _kill_group(proc: subprocess.Popen) -> None:
+    if proc.returncode is not None:  # already reaped: its group id may belong to someone else
+        return
     try:
         os.killpg(proc.pid, signal.SIGKILL)
     except OSError:  # already gone, or a zombie group leader (PermissionError on macOS)
@@ -187,7 +189,7 @@ def run_blender(
                     _kill_group(proc)
                     raise BlenderTimeout(timeout_s, _tail(out), _tail(err))
         except BaseException:
-            _kill_group(proc)  # no-op if already reaped
+            _kill_group(proc)  # returns at once if the run already killed and reaped it
             raise
         result = BlenderResult(proc.returncode, _tail(out), _tail(err))
     if result.returncode != 0:
@@ -207,11 +209,14 @@ async def run_blender_async(
         asyncio.to_thread(run_blender, script, args, timeout_s, cwd, cancel)
     )
     try:
-        return await asyncio.shield(task)
+        return await task
     except asyncio.CancelledError:
         cancel.set()
-        try:
-            await asyncio.shield(task)  # thread notices within ~0.1 s, kills Blender, returns
-        except BaseException:
-            pass
+        while not task.done():  # thread notices within ~0.1 s, kills Blender, and returns
+            try:
+                await asyncio.wait({task})
+            except asyncio.CancelledError:
+                pass  # cancelled again: keep waiting until Blender is dead
+        if not task.cancelled():
+            task.exception()  # mark BlenderCancelled as retrieved: no "never retrieved" log
         raise

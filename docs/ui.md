@@ -10,7 +10,7 @@ flowchart LR
   R -->|graph asks| Q[Question dialog<br/>letter or block/room]
   Q -->|answer| R
   R --> M[2D map<br/>rule results, playtest]
-  M -.-> F[Fix rounds<br/>approval cards, later]
+  M -.-> F[Fix rounds<br/>approval cards]
   F -.-> M
   M --> D[3D view<br/>walk, theme]
 ```
@@ -35,7 +35,7 @@ flowchart LR
 
 **Components:** #35 installs Button, Card, Dialog, Tabs, Tooltip. The app tickets add as needed: Badge, Progress, Alert, Skeleton, Separator, ScrollArea, Toggle, ToggleGroup, Input, Sonner. shadcn has no stepper or dropzone; both are built from the parts named below.
 
-## Run view (where screens 2–5 sit)
+## Run view (where screens 2–7 sit)
 
 The app shell from #36, filled in.
 
@@ -77,7 +77,7 @@ Purpose: start a run from a photo of a sketch or one of the two samples.
 |  | [ Use this sample ]       |   | [ Use this sample ]       |     |
 |  +---------------------------+   +---------------------------+     |
 |                                                                    |
-|  Draw in the browser: comes with the editor (#17).                 |
+|  Or draw in the browser: [ Draw a map ] (opens the editor).        |
 +--------------------------------------------------------------------+
 ```
 
@@ -158,7 +158,7 @@ Purpose: see the map as it was read and what the rules (and bots) found.
 
 ```
 +---------------------------------+----------------------------------+
-| Later: [Sketch]  [Kill zones]   | Rules               4 need work  |
+| [ Edit map ]  Later: [Sketch]   | Rules               4 need work  |
 | +-----------------------------+ | +------------------------------+ |
 | | ##########   ##########     | | | (!) 2 Spawns can't see       | |
 | | # A . . . (2) . . . B #     | | |     each other      [must]   | |
@@ -214,31 +214,31 @@ Purpose: after each fix round, pick one of 2-3 bot-checked options, skip, or sto
 
 ```
 +--------------------------------------------------------------------+
-| Fix round 1 of 4: Spawns         Not fair yet: A wins 71% (rule 12)|
+| Fix round 1 of 4: Spawns  Not fair yet: A wins 71% (67-75%), rule 12|
 | Rules 2 and 5 still fail.                                          |
 +--------------------------------------------------------------------+
-| +--------------------+ +--------------------+ +--------------------+|
-| | Option 1           | | Option 2           | | Option 3           ||
-| | Move spawn B       | | Move spawn B       | | Move X             ||
-| | [before] [after]   | | [before] [after]   | | [before] [after]   ||
-| | mini maps, the     | |                    | |                    ||
-| | change outlined    | |                    | |                    ||
-| | Win rate           | |                    | |                    ||
-| |  A side: 52% +-4   | |  A side: 55% +-4   | |  A side: 49% +-4   ||
-| |  swapped: 49% +-4  | |  swapped: 52% +-4  | |  swapped: 44% +-4  ||
-| | Kills near X: 38%  | | Kills near X: 31%  | | Kills near X: 45%  ||
-| | Change cost: 4     | | Change cost: 3     | | Change cost: 5     ||
-| | Fixes: rule 2, 5   | | Fixes: rule 5      | | Fixes: rule 12     ||
-| | "B moved behind    | | "B turned away     | | "X moved nearer    ||
-| |  the wall, out of  | |  from the middle." | |  to B."            ||
-| |  A's view."        | |                    | |                    ||
-| | [ Approve ]        | | [ Approve ]        | | [ Approve ]        ||
-| +--------------------+ +--------------------+ +--------------------+|
-|                       [ Skip this round ]   [ Stop fixing ]        |
+|+--------------------+ +--------------------+ +--------------------+|
+|| Option 1           | | Option 2           | | Option 3           ||
+|| Move spawn B       | | Move spawn B       | | Move spawn A       ||
+|| [before] [after]   | | [before] [after]   | | [before] [after]   ||
+|| mini maps, the     | |                    | |                    ||
+|| change outlined    | |                    | |                    ||
+|| Win rate           | | Win rate           | | Win rate           ||
+||  A side: 52% +-4   | |  A side: 55% +-4   | |  A side: 49% +-4   ||
+||  swapped: 49% +-4  | |  swapped: 51% +-4  | |  swapped: 47% +-4  ||
+|| Kills near X: 38%  | | Kills near X: 31%  | | Kills near X: 45%  ||
+|| Change cost: 3     | | Change cost: 2     | | Change cost: 4     ||
+|| Fixes: rule 2,5,12 | | Fixes: rule 5      | | Fixes: rule 2, 12  ||
+|| "B moved behind    | | "B moved out of    | | "A moved back      ||
+|| the wall, out of   | | X's line of        | | from the middle,   ||
+|| A's view."         | | sight."            | | spawns apart."     ||
+|| [ Approve ]        | | [ Approve ]        | | [ Approve ]        ||
+|+--------------------+ +--------------------+ +--------------------+|
+|      [ Skip this round ]   [ Stop fixing ]                         |
 +--------------------------------------------------------------------+
 ```
 
-- **Components:** Card per option (Badge for cost, Tooltip on each rule id and on "change cost"), Button (Approve, Skip, Stop), Dialog (confirm Stop), Alert, Progress, Skeleton. Cards sit side by side and stack below `md`.
+- **Components:** Card per option (Badge for cost, Tooltip on each rule id and on "change cost"), Button (Approve, Skip, Stop), Dialog (confirm Stop), Alert, Progress, Skeleton. Each option is valid for the round shown (round 1: spawn moves only). Cards sit side by side and stack below `md`.
 - **Numbers:** win rate for both sides always with its interval (design §8), then kills near X, then the change cost (design §4 table: move spawn 1 + distance cost, move X 2 + distance cost, cover 3-4, walls 5-6). "Fixes" lists the real rule ids; hover shows the rule name ("Rule 5: X not visible from a spawn").
 - **Mini maps:** same SVG as screen 4, small; the changed spawn, X or cover is outlined and the old position is drawn faded. Click a card to enlarge it in a Dialog.
 - **Approve:** the layout changes, the rules and the playtest re-run, and the next round starts if the goal (rules met, rule 12) is still missed. **Skip:** the round ends with no change; the agent moves on to the next round. **Stop:** Dialog "Keep the map as it is now?" ends fix rounds.
@@ -272,9 +272,11 @@ Purpose: after each fix round, pick one of 2-3 bot-checked options, skip, or sto
 
 Purpose: draw or fix walls, cover and the A, B, X markers over the photo, with the rules checked live. Edits go back into the pipeline as a new layout.
 
+**Way in:** [ Edit map ] on the 2D map panel (screen 4) of a run, or [ Draw a map ] on the start page (screen 1), which creates a run with an empty layout and opens the editor.
+
 ```
 +--------------------------------------------------------------------+
-| [Select][Wall][Low][Full][A][B][X][Erase] | [Undo][Redo] | Photo:[v]|
+|[Select][Wall][Low][Full][A][B][X][Erase] | [Undo][Redo] | Photo:[v]|
 |                                           | Zoom [-][100%][+]      |
 +-----------------------------------------------+--------------------+
 | +-------------------------------------------+ | Rules   3 need work|
@@ -323,3 +325,4 @@ Purpose: draw or fix walls, cover and the A, B, X markers over the photo, with t
 5. **Editing during fix rounds:** shown only outside a pending approval; allowing both at once is not decided.
 6. **Shortcut keys** are proposals; the design docs do not set them.
 7. **Option count:** 2-3 cards per round (design §4); with only one valid option the strip shows one card.
+8. **Way into the editor:** the simplest option is shown (Edit map button, Draw a map on the start page). Whether a map drawn from scratch skips the Read stage is not decided.

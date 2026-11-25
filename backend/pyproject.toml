@@ -5,8 +5,12 @@ description = "Backend for the map prototyper: sketch reader, rules, bots, scene
 requires-python = ">=3.14"
 dependencies = [
     "fastapi",
+    "numpy>=2.5.5",
+    "pillow>=13.0.0",
+    "pillow-heif>=1.9.0",
     "pydantic-settings>=2.16.3",
     "pyyaml>=6.0.4",
+    "scipy>=1.18.1",
     "uvicorn[standard]",
 ]
 
@@ -20,6 +24,7 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+markers = ["blender: needs a real Blender install (deselect with -m \"not blender\")"]
 
 [tool.ruff]
 line-length = 100

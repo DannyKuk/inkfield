@@ -1,0 +1,48 @@
+1. start a run, stream until the round 1 question
+   SSE: snapshot(running) -> progress(playtest 0.33) -> progress(playtest 0.67) -> progress(playtest 1.00) -> stage_finished(playtest) -> question(waiting)
+  [ok] 3 progress events streamed live
+  [ok] stream ends with the question
+   question: {"interrupt_id": "fd9614ed996253960b8c8e7efd0d286b", "round": 1, "question": "Which fix do you approve?", "options": ["round 1: move spawn B 4 m", "round 1: move X", "skip"]}
+2. a client that hangs up early does not stop the run
+   SSE (closed after 2): snapshot(running) -> progress(playtest 0.33)
+  [ok] run 2 reached the question anyway (waiting)
+3. SIGKILL the server while run 1 waits in round 1; new process, same file
+   server process 75649 killed, new process 75651
+  [ok] a new server process answers
+   GET after restart: {"status": "waiting", "next": ["approve"]}
+  [ok] status after restart is waiting
+  [ok] same question (and interrupt id) after restart
+4. one SSE stream across the answer: round 1 resumes, round 2 plays and asks
+  [ok] POST /answer accepted (202)
+   SSE: snapshot(waiting) -> stage_finished(approve) -> stage_finished(apply) -> progress(playtest 0.33) -> progress(playtest 0.67) -> progress(playtest 1.00) -> stage_finished(playtest) -> question(waiting)
+  [ok] the stream starts with the waiting snapshot
+  [ok] the same stream ends with the round 2 question
+   question: {"interrupt_id": "a30a34b61eadcda92dbc38581f58367b", "round": 2, "question": "Which fix do you approve?", "options": ["round 2: move spawn B 4 m", "round 2: move X", "skip"]}
+  [ok] new id in round 2
+5. SIGKILL between the rounds (run 1 waits in round 2); new process
+   server process 75651 killed, new process 75653
+  [ok] a new server process answers
+  [ok] round 2 question (and id) after the restart
+   answer with the round 1 id: 409 answer is for a question that is no longer pending
+  [ok] an answer to the earlier round's question gets 409
+  [ok] round 2 answer accepted (202)
+   SSE: snapshot(waiting) -> stage_finished(approve) -> stage_finished(apply) -> finished(done)
+  [ok] the stream ends with finished
+   final values: {"layout": "paper-sketch", "round": 3, "options": ["round 2: move spawn B 4 m", "round 2: move X", "skip"], "approved": ["round 1: move spawn B 4 m", "round 2: move X"]}
+  [ok] run 1 is done
+  [ok] both answers reached the graph
+6. answers that must be refused
+   answer to a finished run: 409 run is done, not waiting for an answer
+  [ok] an answer to a finished run gets 409
+   two answers at once (same process): [202, 409]
+  [ok] a double click resumes once
+  [ok] unknown run gets 404
+7. how often each node really ran, per run and round
+   run 1: {'apply r1': 1, 'apply r2': 1, 'approve r1': 2, 'approve r2': 2, 'playtest r1': 1, 'playtest r2': 1}
+   run 2: {'apply r1': 1, 'approve r1': 2, 'approve r2': 1, 'playtest r1': 1, 'playtest r2': 1}
+  [ok] playtest once per round, never repeated by a resume or restart
+  [ok] approve twice per round: it re-runs from the top on resume
+  [ok] apply once per round
+  [ok] run 2: the double click applied once
+
+RESULT: all checks passed

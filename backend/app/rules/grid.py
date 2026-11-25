@@ -1,0 +1,257 @@
+"""The 0.5 m walk grid every rule reads (docs/decisions/rules-geometry.md).
+
+Layout in, grid out. Metres, origin top-left, x right, y down (design section 5). Cell (row, col)
+covers x in [col * 0.5, (col + 1) * 0.5) and y in [row * 0.5, (row + 1) * 0.5); the grid covers the
+whole `size_m` rectangle (a partial last cell counts as a cell). Outside `size_m` nobody walks.
+
+How a cell counts as blocked: **any overlap**. A cell is blocked when a wall or a cover (low or
+full) overlaps it with positive area. A wall is its centre line thickened to 0.4 m (round ends, so
+two walls that meet always close the corner). A cover is its polygon. Touching an edge exactly does
+not block. Testing only the cell centre would let a 0.4 m wall slip between two centres 0.5 m apart,
+so a wall could leak; any-overlap cannot. The price is that obstacles look up to one cell (0.5 m)
+fatter than drawn, so a gap measured on the grid is up to ~0.5 m narrower than the real one.
+
+Moves: 8 neighbours, cost 0.5 m straight and 0.5 * sqrt(2) m diagonal. A diagonal move is allowed
+only when both cells it passes between are free, so a path never squeezes between two blocked
+cells that touch at a corner (and a diagonal wall of blocked cells stays closed). Distances are
+along cell centres, so they are octile distances: up to ~8% longer than the true straight-line
+walk, and a start or goal is rounded to its cell (error under 0.4 m).
+"""
+
+from dataclasses import dataclass
+from functools import cached_property
+from math import ceil, floor
+
+import numpy as np
+from scipy.sparse import csr_matrix
+
+from app.layout import Layout
+
+CELL_M = 0.5
+WALL_THICKNESS_M = 0.4
+
+_DIAGONAL = 2**0.5
+# (d_row, d_col, cost factor): the 8 moves
+_MOVES = [(0, 1, 1.0), (0, -1, 1.0), (1, 0, 1.0), (-1, 0, 1.0)] + [
+    (dr, dc, _DIAGONAL) for dr in (-1, 1) for dc in (-1, 1)
+]
+
+
+@dataclass(frozen=True, eq=False)
+class Grid:
+    """Which cells can be walked on. Build it with `Grid.from_layout`."""
+
+    size_m: tuple[float, float]
+    cell_m: float
+    blocked: np.ndarray  # (rows, cols) bool, True = cannot walk here
+
+    @classmethod
+    def from_layout(cls, layout: Layout, cell_m: float = CELL_M) -> Grid:
+        width, depth = layout.size_m
+        rows, cols = max(1, ceil(depth / cell_m)), max(1, ceil(width / cell_m))
+        blocked = np.zeros((rows, cols), bool)
+        for wall in layout.walls:
+            _mark_capsule(blocked, cell_m, wall.a, wall.b, WALL_THICKNESS_M / 2)
+        for cover in layout.covers:  # low and full both block movement
+            _mark_polygon(blocked, cell_m, cover.points)
+        return cls((width, depth), cell_m, blocked)
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        return self.blocked.shape
+
+    @property
+    def walkable(self) -> np.ndarray:
+        return ~self.blocked
+
+    def with_blocked(self, extra: np.ndarray) -> Grid:
+        """A copy with more cells blocked (for example to look for a second route)."""
+        return Grid(self.size_m, self.cell_m, self.blocked | extra)
+
+    def cell_of(self, point: tuple[float, float]) -> tuple[int, int]:
+        """(row, col) of the cell holding a point; points outside are clamped to the edge."""
+        rows, cols = self.shape
+        row = min(max(floor(point[1] / self.cell_m), 0), rows - 1)
+        col = min(max(floor(point[0] / self.cell_m), 0), cols - 1)
+        return row, col
+
+    def centre_of(self, cell: tuple[int, int]) -> tuple[float, float]:
+        """(x, y) in metres of a cell's centre."""
+        return (cell[1] + 0.5) * self.cell_m, (cell[0] + 0.5) * self.cell_m
+
+    @cached_property
+    def centres(self) -> np.ndarray:
+        """(rows, cols, 2) float64: x, y of every cell centre."""
+        rows, cols = self.shape
+        ys, xs = np.mgrid[0:rows, 0:cols]
+        return np.stack([(xs + 0.5) * self.cell_m, (ys + 0.5) * self.cell_m], axis=-1)
+
+    def nearest_walkable(
+        self, point: tuple[float, float], max_dist_m: float = 1.5
+    ) -> tuple[int, int] | None:
+        """The cell to stand in for a point: its own cell if free, else the free cell whose centre
+        is nearest within max_dist_m (a marker drawn on a wall edge still counts), else None."""
+        row, col = self.cell_of(point)
+        if not self.blocked[row, col]:
+            return row, col
+        reach = ceil(max_dist_m / self.cell_m)
+        r0, c0 = max(row - reach, 0), max(col - reach, 0)
+        window = self.blocked[r0 : row + reach + 1, c0 : col + reach + 1]
+        rr, cc = np.nonzero(~window)
+        if rr.size == 0:
+            return None
+        centres = self.centres[r0 + rr, c0 + cc]
+        dist = np.hypot(centres[:, 0] - point[0], centres[:, 1] - point[1])
+        best = int(np.argmin(dist))
+        if dist[best] > max_dist_m:
+            return None
+        return r0 + int(rr[best]), c0 + int(cc[best])
+
+    def standing_point(
+        self, point: tuple[float, float], max_dist_m: float = 1.5
+    ) -> tuple[float, float] | None:
+        """Where something at `point` stands: the point itself if its cell is free, else the centre
+        of `nearest_walkable`, else None. Sight and walking both use this for markers."""
+        if not self.blocked[self.cell_of(point)]:
+            return point
+        cell = self.nearest_walkable(point, max_dist_m)
+        return None if cell is None else self.centre_of(cell)
+
+    def standing_points(
+        self, points: np.ndarray, max_dist_m: float = 1.5
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """`standing_point` for an (n, 2) array: (points, placed). Points in free cells come back
+        unchanged; `placed` is False where no free cell is near enough (that row stays as given)."""
+        points = np.array(points, dtype=np.float64).reshape(-1, 2)
+        rows, cols = self.shape
+        row = np.clip(np.floor(points[:, 1] / self.cell_m).astype(int), 0, rows - 1)
+        col = np.clip(np.floor(points[:, 0] / self.cell_m).astype(int), 0, cols - 1)
+        placed = np.ones(len(points), bool)
+        for i in np.nonzero(self.blocked[row, col])[0]:
+            stand = self.standing_point((points[i, 0], points[i, 1]), max_dist_m)
+            if stand is None:
+                placed[i] = False
+            else:
+                points[i] = stand
+        return points, placed
+
+    @cached_property
+    def walk_graph(self) -> csr_matrix:
+        """Move graph over the flattened cells (index = row * cols + col), weights in metres."""
+        rows, cols = self.shape
+        padded = np.pad(self.walkable, 1)
+
+        def shifted(dr: int, dc: int) -> np.ndarray:
+            return padded[1 + dr : 1 + dr + rows, 1 + dc : 1 + dc + cols]
+
+        index = np.arange(rows * cols).reshape(rows, cols)
+        free = self.walkable
+        src, dst, cost = [], [], []
+        for dr, dc, factor in _MOVES:
+            ok = free & shifted(dr, dc)
+            if dr and dc:  # no corner cutting: both cells the diagonal passes between are free
+                ok &= shifted(dr, 0) & shifted(0, dc)
+            src.append(index[ok])
+            dst.append(index[ok] + dr * cols + dc)
+            cost.append(np.full(int(ok.sum()), factor * self.cell_m))
+        n = rows * cols
+        return csr_matrix(
+            (np.concatenate(cost), (np.concatenate(src), np.concatenate(dst))), shape=(n, n)
+        )
+
+
+def _window(
+    blocked: np.ndarray, cell_m: float, lo: tuple[float, float], hi: tuple[float, float]
+) -> tuple[int, int, np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None:
+    """Rows and columns a bounding box touches: (row0, col0) and the x0, y0, x1, y1 of each cell."""
+    rows, cols = blocked.shape
+    col0, col1 = max(floor(lo[0] / cell_m), 0), min(floor(hi[0] / cell_m), cols - 1)
+    row0, row1 = max(floor(lo[1] / cell_m), 0), min(floor(hi[1] / cell_m), rows - 1)
+    if col0 > col1 or row0 > row1:
+        return None
+    ys, xs = np.mgrid[row0 : row1 + 1, col0 : col1 + 1]
+    return row0, col0, xs * cell_m, ys * cell_m, (xs + 1) * cell_m, (ys + 1) * cell_m
+
+
+def _mark_capsule(
+    blocked: np.ndarray,
+    cell_m: float,
+    a: tuple[float, float],
+    b: tuple[float, float],
+    radius: float,
+) -> None:
+    window = _window(
+        blocked,
+        cell_m,
+        (min(a[0], b[0]) - radius, min(a[1], b[1]) - radius),
+        (max(a[0], b[0]) + radius, max(a[1], b[1]) + radius),
+    )
+    if window is None:
+        return
+    row0, col0, x0, y0, x1, y1 = window
+    hit = _segment_box_distance(a, b, x0, y0, x1, y1) < radius
+    blocked[row0 : row0 + hit.shape[0], col0 : col0 + hit.shape[1]] |= hit
+
+
+def _mark_polygon(blocked: np.ndarray, cell_m: float, points: list[tuple[float, float]]) -> None:
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    window = _window(blocked, cell_m, (min(xs), min(ys)), (max(xs), max(ys)))
+    if window is None:
+        return
+    row0, col0, x0, y0, x1, y1 = window
+    hit = point_in_polygon((x0 + x1) / 2, (y0 + y1) / 2, points)  # cell inside the polygon
+    for i, a in enumerate(points):  # an edge runs through the cell
+        hit |= _segment_crosses_box(a, points[i - 1], x0, y0, x1, y1)
+    blocked[row0 : row0 + hit.shape[0], col0 : col0 + hit.shape[1]] |= hit
+
+
+def point_in_polygon(px: np.ndarray, py: np.ndarray, points: list[tuple[float, float]]):
+    """Even-odd test for arrays of points (a point exactly on the border may go either way)."""
+    inside = np.zeros(np.shape(px), bool)
+    for i, (xi, yi) in enumerate(points):
+        xj, yj = points[i - 1]
+        if yi == yj:
+            continue
+        crosses = (yi > py) != (yj > py)
+        inside ^= crosses & (px < (xj - xi) * (py - yi) / (yj - yi) + xi)
+    return inside
+
+
+def _segment_crosses_box(a, b, x0, y0, x1, y1) -> np.ndarray:
+    """Does segment a-b pass through the inside of each box (touching a side doesn't count)?"""
+    overlap = (
+        (max(a[0], b[0]) > x0)
+        & (min(a[0], b[0]) < x1)
+        & (max(a[1], b[1]) > y0)
+        & (min(a[1], b[1]) < y1)
+    )
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    sides = [
+        dx * (cy - a[1]) - dy * (cx - a[0]) for cx, cy in ((x0, y0), (x1, y0), (x0, y1), (x1, y1))
+    ]
+    lowest, highest = np.minimum.reduce(sides), np.maximum.reduce(sides)
+    return overlap & (lowest < 0) & (highest > 0)
+
+
+def _segment_box_distance(a, b, x0, y0, x1, y1) -> np.ndarray:
+    """Shortest distance from segment a-b to each box (0 when it runs through the box)."""
+    best = np.minimum(
+        _point_box_distance(a, x0, y0, x1, y1), _point_box_distance(b, x0, y0, x1, y1)
+    )
+    for cx, cy in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):
+        best = np.minimum(best, _point_segment_distance(cx, cy, a, b))
+    return np.where(_segment_crosses_box(a, b, x0, y0, x1, y1), 0.0, best)
+
+
+def _point_box_distance(p, x0, y0, x1, y1) -> np.ndarray:
+    return np.hypot(
+        np.maximum(np.maximum(x0 - p[0], p[0] - x1), 0),
+        np.maximum(np.maximum(y0 - p[1], p[1] - y1), 0),
+    )
+
+
+def _point_segment_distance(px, py, a, b) -> np.ndarray:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length2 = dx * dx + dy * dy
+    t = 0.0 if length2 == 0 else np.clip(((px - a[0]) * dx + (py - a[1]) * dy) / length2, 0, 1)
+    return np.hypot(px - (a[0] + t * dx), py - (a[1] + t * dy))

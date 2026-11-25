@@ -176,5 +176,6 @@ def test_rule8_a_screen_across_a_tilted_corridor_breaks_the_line():
 
 
 def test_rule7_with_nothing_to_hide_behind_is_open_everywhere():
-    r = run_rule(7, make(size=(60.0, 10.0), a=(1.0, 5.0), b=(59.0, 5.0), x=(30.0, 5.0)))
+    # the walk from A to X hugs the map's corner; it is still open ground, not "near cover"
+    r = run_rule(7, make(size=(60.0, 10.0), a=(0.5, 0.5), b=(1.0, 0.5), x=(16.0, 0.5)))
     assert not r.passed and r.value > 15.0

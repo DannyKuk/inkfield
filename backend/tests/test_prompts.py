@@ -254,15 +254,27 @@ STRING_START = {'"', "'", "`"}
 TS_MARKER = "// not-a-prompt"
 
 
+ESCAPES = {"n": "\n", "r": "\n", "t": "\t"}
+
+
 def ts_string_literals(source: str) -> list[tuple[int, str]]:
     """(line, text) of every string and template literal in TypeScript source.
 
     A small scanner, not a parser: it skips `//` and `/* */` comments, reads '...', "..." and
-    `...` literals, and replaces each `${...}` in a template with `x`. Regex literals and JSX
-    text are not seen (a quote inside a regex can confuse it); that is accepted, see below.
+    `...` literals, decodes `\\n`, `\\r` and `\\t`, and replaces each `${...}` in a template with
+    `x` (literals nested inside `${...}` are scanned too). Regex literals and JSX text are not
+    seen (a quote inside a regex can confuse it); that is accepted, see below.
     """
     found: list[tuple[int, str]] = []
-    i, line, n = 0, 1, len(source)
+    scan_code(source, 0, 1, found, in_expr=False)
+    return found
+
+
+def scan_code(
+    source: str, i: int, line: int, found: list[tuple[int, str]], in_expr: bool
+) -> tuple[int, int]:
+    """Scan code from `i`; with `in_expr`, stop after the `}` that closes a `${`."""
+    depth, n = 0, len(source)
     while i < n:
         ch = source[i]
         if source.startswith("//", i):
@@ -274,39 +286,53 @@ def ts_string_literals(source: str) -> list[tuple[int, str]]:
             line += source.count("\n", i, end)
             i = end
         elif ch in STRING_START:
-            start_line, i, text = line, i + 1, []
-            while i < n and source[i] != ch:
-                if source[i] == "\\":
-                    text.append(source[i + 1 : i + 2])
-                    line += source[i + 1 : i + 2] == "\n"
-                    i += 2
-                    continue
-                if ch == "`" and source.startswith("${", i):
-                    depth, i = 1, i + 2
-                    while i < n and depth:
-                        depth += {"{": 1, "}": -1}.get(source[i], 0)
-                        line += source[i] == "\n"
-                        i += 1
-                    text.append("x")
-                    continue
-                if source[i] == "\n":
-                    line += 1
-                    if ch != "`":  # an unterminated quote: not a string, stop here
-                        break
-                text.append(source[i])
-                i += 1
-            found.append((start_line, "".join(text)))
-            i += 1
+            i, line = scan_literal(source, i, line, found)
         else:
+            if in_expr and ch == "}" and depth == 0:
+                return i + 1, line
+            depth += {"{": 1, "}": -1}.get(ch, 0)
             line += ch == "\n"
             i += 1
-    return found
+    return i, line
+
+
+def scan_literal(source: str, i: int, line: int, found: list[tuple[int, str]]) -> tuple[int, int]:
+    quote, start_line, n, text = source[i], line, len(source), []
+    i += 1
+    while i < n and source[i] != quote:
+        char = source[i]
+        if char == "\\":
+            escaped = source[i + 1 : i + 2]
+            text.append(ESCAPES.get(escaped, escaped))
+            line += escaped == "\n"
+            i += 2
+            continue
+        if quote == "`" and source.startswith("${", i):
+            i, line = scan_code(source, i + 2, line, found, in_expr=True)
+            text.append("x")
+            continue
+        if char == "\n":
+            line += 1
+            if quote != "`":  # an unterminated quote: not a string, stop here
+                break
+        text.append(char)
+        i += 1
+    found.append((start_line, "".join(text)))
+    return i + 1, line
+
+
+CSS_TOKEN = re.compile(r"[a-z!\[&-][a-z0-9!\[\]&_:\-/.%#()>*=@]*[a-z0-9\])]")
 
 
 def is_css_classes(text: str) -> bool:
-    """Tailwind class lists (`flex items-center hover:bg-x/50 [&_svg]:size-4`) are not prose."""
+    """Tailwind class lists (`flex items-center hover:bg-x/50 [&_svg]:size-4`) are not prose.
+
+    A word counts as a class when it has a `-`, `:` or `[`, is lowercase and carries no prose
+    punctuation (`JSON:`, `top-left.`, `score=<n>;` do not match). Two in five is enough.
+    """
     words = text.split()
-    return sum(bool(re.search(r"[-:\[\]/=()]", w)) for w in words) * 4 >= len(words)
+    classes = [w for w in words if re.search(r"[-:\[]", w) and CSS_TOKEN.fullmatch(w)]
+    return len(classes) * 5 >= len(words) * 2
 
 
 def ts_prompt_like_literals(source: str) -> list[int]:
@@ -315,16 +341,18 @@ def ts_prompt_like_literals(source: str) -> list[int]:
     Same rule as the Python check (more than 25 words, or 4+ lines with more than 10 words), run
     on each literal on its own. Limits: it does not join `"a " + "b"` pieces or array joins, does
     not see JSX text between tags, and can miss text next to a regex literal. Those are cheap to
-    add if a prompt ever slips through; the review checklist covers the rest. Literals where a
-    quarter of the words look like Tailwind classes (`items-center`, `hover:x`) are skipped. A
-    literal is also skipped when `// not-a-prompt` is on its first line (say why).
+    add if a prompt ever slips through; the review checklist covers the rest. Literals where two
+    in five words look like Tailwind classes (`items-center`, `hover:x`) are skipped. A literal is
+    also skipped when `// not-a-prompt` is on the line it starts on or the line before (say why).
     Test files are not scanned.
     """
     lines = source.splitlines()
     return [
         line
         for line, text in ts_string_literals(source)
-        if looks_like_prompt(text) and not is_css_classes(text) and TS_MARKER not in lines[line - 1]
+        if looks_like_prompt(text)
+        and not is_css_classes(text)
+        and not any(TS_MARKER in lines[k] for k in (line - 2, line - 1) if 0 <= k < len(lines))
     ]
 
 
@@ -358,3 +386,25 @@ def test_ts_detector_catches_prompt_like_literals(tmp_path: Path) -> None:
     classes = " ".join(["flex items-center hover:bg-x/50"] * 12)
     assert ts_prompt_like_literals(f'const cls = "{classes}";\n') == []
     assert ts_prompt_like_literals("const s = `a ${b} c`; const t = 'it\\'s fine';\n") == []
+
+
+def test_ts_detector_review_holes() -> None:
+    prose = [
+        "Return JSON only: {'score': 1}. Use metres (not feet). Keep x/y pairs, top-left first. "
+        "Describe every cover spot, every lane and the spawn balance in plain words please.",
+        "Rate the map from 1-10 for: balance, flow, cover. Output format: score=<n>; "
+        "then one sentence per criterion, and keep each sentence short and concrete, no lists.",
+    ]
+    for text in prose:
+        assert looks_like_prompt(text) and not is_css_classes(text)
+        assert ts_prompt_like_literals(f'const P = "{text}";\n') == [1]
+    # escapes are decoded, so the multi-line rule applies to "\n"-joined text
+    four = r'"one two three four five\nsix seven eight nine ten\neleven twelve a b\nc d e f"'
+    assert ts_prompt_like_literals(f"const P = {four};\n") == [1]
+    # the marker on the line before a multi-line template literal
+    body = "`a\nb c d e\nf g h i\nj k l m`"
+    assert ts_prompt_like_literals(f"// not-a-prompt: sample\nconst P = {body};\n") == []
+    assert ts_prompt_like_literals(f"const P = {body};\n") == [1]
+    # templates nested inside ${...}
+    nested = "const P = `head ${ok ? `" + WORDS + "` : ``} tail`;\n"
+    assert ts_prompt_like_literals(nested) == [1]

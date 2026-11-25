@@ -1,6 +1,6 @@
 # Spikes (23–25 Nov 2026)
 
-Throwaway experiments that proved the risky parts before the build. The scripts are kept as evidence in [`2026-11-sketch3d/`](2026-11-sketch3d/) (they expect a local `sketches/` folder and write to `out/`; not part of the app). Sample sketches, metadata stripped: [`../samples/`](../samples/). Total model spend for everything below: about **$0.06** (#3: $0.0059, #4: $0.011849).
+Throwaway experiments that proved the risky parts before the build. The scripts are kept as evidence in [`2026-11-sketch3d/`](2026-11-sketch3d/) (they expect a local `sketches/` folder and write to `out/`; not part of the app). Sample sketches, metadata stripped: [`../samples/`](../samples/). Total model spend for everything below: about **$0.07** (#3: $0.0059, #4: $0.011849).
 
 ## 1. Reading the sketch with code
 

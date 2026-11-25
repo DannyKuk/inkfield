@@ -2,6 +2,14 @@
 
 Turing College AI Engineering capstone, deadline 16 Dec 2026. Sketch a shooter map → 3D → bots playtest → staged fix rounds the user approves → themed scene. Start with [`docs/design.md`](docs/design.md) (short) and [`docs/plan.md`](docs/plan.md); decisions in `docs/decisions/`, spike evidence in `docs/spikes/`.
 
+## How we work
+
+- Pick work from the board's *Ready* column. Independent tickets run in parallel with the parallel-work skill (worktrees, model and effort per ticket); the user's standing request.
+- Design: low-fi first (shadcn/ui defaults, `docs/ui.md`); it has to work before it gets pretty. Branding comes later (#84).
+- Docs: short form first (one-page README, review cheat sheet), long docs linked; the reviewer of an earlier project found the docs too long.
+- Secret scans and diagnostics print rule, file and line only, never matched text; never read or `cat` `.env`.
+- Quick, cheap experiments before building on an assumption; the user wants to know it works.
+
 ## GitHub is the source of truth
 
 - Every piece of work is an issue on the [roadmap board](https://github.com/users/DannyKuk/projects/5). No work without an issue; follow-ups become issues, not notes.

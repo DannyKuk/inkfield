@@ -150,13 +150,16 @@ class RunLedger:
         free: bool = False,
     ) -> Call:
         """Saves one call: reported cost, else the price file, else 0 for a free (local) model."""
+        unpriced = False
         if cost_usd is None:
-            if free and model not in self.prices:
-                cost_usd = 0.0
-            else:
+            if model in self.prices:
                 cost_usd = price_of(model, prompt_tokens, completion_tokens, self.prices)
+            else:
+                cost_usd, unpriced = 0.0, not free
         call = Call(model, prompt_tokens, completion_tokens, cost_usd, round(seconds, 3))
-        self.store.add(self.run_id, call)
+        self.store.add(self.run_id, call)  # saved even when unpriced: the call happened
+        if unpriced:
+            raise UnknownPrice(f"no price for model {model!r} in {PRICES_FILE.name}")
         return call
 
 
@@ -178,23 +181,26 @@ class CostCallback(BaseCallbackHandler):
 
     def __init__(self, ledger: RunLedger, free: bool = False) -> None:
         self.ledger, self.free = ledger, free
-        self._started: dict[UUID, float] = {}
+        self._started: dict[UUID, tuple[float, str | None]] = {}
 
     def on_chat_model_start(self, serialized, messages, *, run_id: UUID, **kwargs: Any) -> None:
-        self._start(run_id)
+        self._start(run_id, kwargs)
 
     def on_llm_start(self, serialized, prompts, *, run_id: UUID, **kwargs: Any) -> None:
-        self._start(run_id)
+        self._start(run_id, kwargs)
 
-    def _start(self, run_id: UUID) -> None:
+    def _start(self, run_id: UUID, kwargs: dict[str, Any]) -> None:
         self.ledger.check()
-        self._started[run_id] = time.monotonic()
+        params = kwargs.get("invocation_params") or {}
+        model = params.get("model") or params.get("model_name")
+        self._started[run_id] = (time.monotonic(), model)
 
     def on_llm_error(self, error: BaseException, *, run_id: UUID, **kwargs: Any) -> None:
         self._started.pop(run_id, None)
 
     def on_llm_end(self, response: LLMResult, *, run_id: UUID, **kwargs: Any) -> None:
-        seconds = time.monotonic() - self._started.pop(run_id, time.monotonic())
+        started, asked = self._started.pop(run_id, (time.monotonic(), None))
+        seconds = time.monotonic() - started
         output = response.llm_output or {}
         usage = output.get("token_usage") or {}
         message = (
@@ -202,7 +208,7 @@ class CostCallback(BaseCallbackHandler):
         )
         meta = getattr(message, "usage_metadata", None) or {}
         self.ledger.record(
-            model=output.get("model_name") or "unknown",
+            model=output.get("model_name") or asked or "unknown",
             prompt_tokens=int(meta.get("input_tokens") or usage.get("prompt_tokens") or 0),
             completion_tokens=int(meta.get("output_tokens") or usage.get("completion_tokens") or 0),
             seconds=seconds,

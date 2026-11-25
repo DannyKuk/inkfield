@@ -3,10 +3,12 @@
 import asyncio
 import json
 from pathlib import Path
+from uuid import uuid4
 
 import httpx
 import pytest
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.outputs import ChatGeneration, LLMResult
 
 from app.agent.runs import PipelineRunner, RunStatus
 from app.llm import make_llm, structured
@@ -122,8 +124,23 @@ def test_unknown_model_without_cost_fails_loudly_unless_free(tmp_path):
     led = ledger(tmp_path)
     with pytest.raises(UnknownPrice):
         led.record("local/x", 5, 5, 0.1)
-    assert led.record("local/x", 5, 5, 0.1, free=True).cost_usd == 0
-    assert led.store.calls("r1")[0].model == "local/x"
+    assert [c.model for c in led.store.calls("r1")] == ["local/x"]  # the call is still on the run
+    assert led.record("local/y", 5, 5, 0.1, free=True).cost_usd == 0
+
+
+def test_model_name_comes_from_the_request_when_the_result_has_none(tmp_path):
+    # Anthropic results carry no model name in llm_output; the request's is used.
+    led = ledger(tmp_path)
+    cb = CostCallback(led)
+    run = uuid4()
+    cb.on_chat_model_start({}, [[]], run_id=run, invocation_params={"model": "openai/gpt-6-luna"})
+    message = AIMessage(
+        "x", usage_metadata={"input_tokens": 10, "output_tokens": 5, "total_tokens": 15}
+    )
+    cb.on_llm_end(LLMResult(generations=[[ChatGeneration(message=message)]]), run_id=run)
+    (call,) = led.store.calls("r1")
+    assert (call.model, call.prompt_tokens, call.completion_tokens) == ("openai/gpt-6-luna", 10, 5)
+    assert call.cost_usd > 0  # priced from the file
 
 
 def test_budget_stops_the_run_with_a_clear_message(tmp_path):

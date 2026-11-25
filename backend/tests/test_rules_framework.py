@@ -138,9 +138,14 @@ BURIED = [(([[0.0, 2.0], [6.0, 2.0], [6.0, 8.0], [0.0, 8.0]]), "full")]
 def test_must_rules_fail_when_a_spawn_is_buried_in_cover(rule_id):
     r = run_rule(rule_id, make(covers=BURIED, a=(3.0, 5.0)))
     assert not r.passed and r.value is None
-    assert "spawn A" in r.explanation and "inside a wall or cover" in r.explanation
+    assert "Spawn A sits inside a wall or cover" in r.explanation
 
 
 def test_rule5_fails_when_x_is_buried():
     r = run_rule(5, make(covers=BURIED, x=(3.0, 5.0), a=(12.0, 5.0)))
     assert not r.passed and r.value is None and "X sits inside" in r.explanation
+
+
+def test_two_buried_markers_use_the_plural():
+    r = run_rule(5, make(covers=BURIED, a=(3.0, 5.0), x=(2.0, 4.0)))
+    assert r.explanation.startswith("Spawn A and X sit inside a wall or cover, so ")

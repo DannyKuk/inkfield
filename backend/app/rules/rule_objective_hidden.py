@@ -1,6 +1,6 @@
 """Rule 5: the objective (X) is not visible from a spawn."""
 
-from app.rules.base import RuleContext, RuleResult, rule
+from app.rules.base import RuleContext, RuleResult, buried_text, rule
 
 NAME = "X not visible from a spawn"
 UNIT = "spawns that see X"
@@ -14,7 +14,7 @@ def objective_hidden(ctx: RuleContext) -> RuleResult:
         **{"spawn A": markers.spawn_a, "spawn B": markers.spawn_b, "X": markers.objective}
     )
     if buried:
-        text = f"{' and '.join(buried)} sits inside a wall or cover, so sight can't be checked."
+        text = buried_text(buried, "sight can't be checked")
         where = [markers.objective, markers.spawn_a, markers.spawn_b]
         return RuleResult(5, NAME, cfg["type"], False, None, 0.0, UNIT, text, where)
     seeing = [

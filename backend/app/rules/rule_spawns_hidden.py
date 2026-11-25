@@ -1,6 +1,6 @@
 """Rule 2: the two spawns can't see each other."""
 
-from app.rules.base import RuleContext, RuleResult, rule
+from app.rules.base import RuleContext, RuleResult, buried_text, rule
 
 NAME = "Spawns can't see each other"
 
@@ -12,7 +12,7 @@ def spawns_hidden(ctx: RuleContext) -> RuleResult:
     where = [markers.spawn_a, markers.spawn_b]
     buried = ctx.unplaced(**{"spawn A": markers.spawn_a, "spawn B": markers.spawn_b})
     if buried:
-        text = f"{' and '.join(buried)} sits inside a wall or cover, so sight can't be checked."
+        text = buried_text(buried, "sight can't be checked")
         return RuleResult(2, NAME, cfg["type"], False, None, 0.0, "can see", text, where)
     sees = ctx.sight.visible(markers.spawn_a, markers.spawn_b)
     text = (

@@ -2,7 +2,7 @@
 
 import math
 
-from app.rules.base import RuleContext, RuleResult, rule
+from app.rules.base import RuleContext, RuleResult, buried_text, rule
 from app.rules.paths import walk_distance
 
 NAME = "Spawns far apart"
@@ -19,7 +19,7 @@ def spawn_distance(ctx: RuleContext) -> RuleResult:
 
     buried = ctx.unplaced(**{"spawn A": markers.spawn_a, "spawn B": markers.spawn_b})
     if buried:
-        return unmeasured(f"{' and '.join(buried)} sits inside a wall or cover, so no walk exists.")
+        return unmeasured(buried_text(buried, "no walk exists"))
     walk = walk_distance(ctx.map_grid, markers.spawn_a, markers.spawn_b)
     if math.isinf(walk):
         return unmeasured("The two spawns can't walk to each other: something blocks the way.")

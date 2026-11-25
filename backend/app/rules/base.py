@@ -105,6 +105,13 @@ class RuleContext:
         return self.config[key]
 
 
+def buried_text(names: list[str], consequence: str) -> str:
+    """Sentence for markers buried in a wall or cover ("Spawn A sits inside ..., so ...")."""
+    verb = "sits" if len(names) == 1 else "sit"
+    subject = " and ".join(names)
+    return f"{subject[0].upper()}{subject[1:]} {verb} inside a wall or cover, so {consequence}."
+
+
 RuleFn = Callable[[RuleContext], RuleResult]
 _REGISTRY: dict[int, RuleFn] = {}
 

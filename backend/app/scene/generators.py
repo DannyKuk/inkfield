@@ -10,11 +10,10 @@ import math
 import random
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, Strict, model_validator
 
-from app.layout import Metres, Point, PositiveMetres
 from app.scene.primitives import Box, Disc, Primitive, Prism
 from app.scene.themes import Material, Theme
 
@@ -23,30 +22,58 @@ class _Params(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+# Bounds: these params come from a model's tool call, so they are checked here.
+MAX_MAP_M = 500.0  # largest map edge and largest coordinate accepted
+MAX_POINTS = 64  # polygon corners
+MAX_LOW_COVER_BBOX_M2 = 2500.0  # ~2000 crates; a bigger footprint is almost certainly a mistake
+WALL_HEIGHT_M = (2.5, 6.0)
+FULL_COVER_HEIGHT_M = (2.5, 4.0)  # full cover blocks sight; ~3 m by contract
+
+Coord = Annotated[float, Strict(), Field(ge=0, le=MAX_MAP_M, allow_inf_nan=False)]
+Pt = tuple[Coord, Coord]
+Footprint = Annotated[list[Pt], Field(min_length=3, max_length=MAX_POINTS)]
+
+
 class WallParams(_Params):
-    a: Point = Field(description="Start of the wall, metres.")
-    b: Point = Field(description="End of the wall, metres.")
-    height: PositiveMetres | None = Field(None, description="Wall height; default from the theme.")
+    a: Pt = Field(description="Start of the wall, metres (0 to 500).")
+    b: Pt = Field(description="End of the wall, metres (0 to 500).")
+    height: Annotated[float, Strict(), Field(ge=WALL_HEIGHT_M[0], le=WALL_HEIGHT_M[1])] | None = (
+        Field(None, description="Wall height in metres, 2.5 to 6; default from the theme.")
+    )
 
 
 class LowCoverParams(_Params):
-    points: list[Point] = Field(min_length=3, description="Footprint polygon, metres.")
+    points: Footprint = Field(description="Footprint polygon, metres. At most 64 corners.")
+
+    @model_validator(mode="after")
+    def _not_huge(self) -> Self:
+        xs, ys = [q[0] for q in self.points], [q[1] for q in self.points]
+        if (max(xs) - min(xs)) * (max(ys) - min(ys)) > MAX_LOW_COVER_BBOX_M2:
+            raise ValueError(f"low cover footprint is larger than {MAX_LOW_COVER_BBOX_M2:g} m2")
+        return self
 
 
 class FullCoverParams(_Params):
-    points: list[Point] = Field(min_length=3, description="Footprint polygon, metres.")
-    height: PositiveMetres | None = Field(None, description="Block height; default from theme.")
+    points: Footprint = Field(description="Footprint polygon, metres. At most 64 corners.")
+    height: (
+        Annotated[float, Strict(), Field(ge=FULL_COVER_HEIGHT_M[0], le=FULL_COVER_HEIGHT_M[1])]
+        | None
+    ) = Field(None, description="Block height in metres, 2.5 to 4; default from the theme.")
 
 
 class MarkerParams(_Params):
     kind: Literal["spawn_a", "spawn_b", "objective"]
-    x: Metres = Field(description="Metres from the left edge.")
-    y: Metres = Field(description="Metres from the top edge.")
+    x: Coord = Field(description="Metres from the left edge.")
+    y: Coord = Field(description="Metres from the top edge.")
 
 
 class FloorParams(_Params):
-    width: PositiveMetres = Field(description="Map width, metres.")
-    depth: PositiveMetres = Field(description="Map depth, metres.")
+    width: Annotated[float, Strict(), Field(gt=0, le=MAX_MAP_M)] = Field(
+        description="Map width, metres (up to 500)."
+    )
+    depth: Annotated[float, Strict(), Field(gt=0, le=MAX_MAP_M)] = Field(
+        description="Map depth, metres (up to 500)."
+    )
 
 
 def to_blender(p: tuple[float, float]) -> tuple[float, float]:
@@ -119,7 +146,7 @@ def wall(theme: Theme, p: WallParams, rng: random.Random) -> list[Primitive]:
 
 
 def low_cover(theme: Theme, p: LowCoverParams, rng: random.Random) -> list[Primitive]:
-    """Fill the footprint with crates (some stacked). About 1 m high: blocks movement, not sight."""
+    """Fill the footprint with single crates, 1 m high at most: blocks movement, not sight."""
     poly = list(p.points)  # layout coordinates
     xs, ys = [q[0] for q in poly], [q[1] for q in poly]
     step = theme.low_cover_step_m
@@ -129,33 +156,32 @@ def low_cover(theme: Theme, p: LowCoverParams, rng: random.Random) -> list[Primi
     while x < max(xs):
         y = min(ys) + step / 2
         while y < max(ys):
-            if _inside(x, y, poly):
+            s = rng.uniform(lo, hi)
+            h = s / 2
+            corners = ((x - h, y - h), (x + h, y - h), (x + h, y + h), (x - h, y + h))
+            if all(_inside(cx, cy, poly) for cx, cy in corners):  # whole crate in the footprint
                 bx, by = to_blender((x, y))
-                s = rng.uniform(lo, hi)
                 out.append(
                     Box(
                         name="crate",
                         material=rng.choice(theme.low_cover_items),
                         center=(bx, by, s / 2),
                         size=(s, s, s),
-                        rot_z=rng.uniform(-0.15, 0.15),
                         bevel=0.03,
                     )
                 )
-                if rng.random() < theme.low_cover_stack_chance:
-                    s2 = s * 0.8
-                    out.append(
-                        Box(
-                            name="crate",
-                            material=rng.choice(theme.low_cover_items),
-                            center=(bx, by, s + s2 / 2),
-                            size=(s2, s2, s2),
-                            rot_z=rng.uniform(-0.4, 0.4),
-                            bevel=0.03,
-                        )
-                    )
             y += step
         x += step
+    if not out:  # thin or small footprint: one low block of exactly the drawn shape
+        out.append(
+            Prism(
+                name="crate",
+                material=rng.choice(theme.low_cover_items),
+                points=[to_blender(q) for q in poly],
+                z0=0,
+                height=theme.low_cover_height_m,
+            )
+        )
     return out
 
 

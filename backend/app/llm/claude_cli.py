@@ -1,9 +1,4 @@
-"""Chat model over `claude -p` (the user's own subscription). Local development only.
-
-Text and structured output (via `--json-schema`) only: no tool binding. It runs as a plain
-model, not an agent: no tools, no saved session, the system message passed as the system prompt,
-and API keys stripped from the child environment so it bills the subscription.
-"""
+"""Chat model over `claude -p` (local development only): text and JSON-schema output, no tools."""
 
 import json
 import os

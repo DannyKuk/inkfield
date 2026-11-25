@@ -1,9 +1,4 @@
-"""One factory for LangChain chat models: `make_llm()` reads the provider from settings.
-
-Findings from spike #3 (docs/spikes/2026-11-agent-runtime): Luna through ChatOpenAI needs
-`use_responses_api=False`; structured output works with `method="json_schema", strict=True`
-(see `structured`) and tools with `bind_tools(..., strict=True)` (see `bind_tools`).
-"""
+"""One factory for LangChain chat models: `make_llm()` reads the provider from settings."""
 
 from typing import Any
 
@@ -30,12 +25,7 @@ def _key(value: Any, name: str) -> str:
 
 
 def make_llm(settings: Settings | None = None, **kwargs: Any) -> BaseChatModel:
-    """The chat model for `settings.llm_provider`.
-
-    Extra kwargs go to the provider's class and override our defaults (`extra_body` is merged).
-    claude-cli uses the CLI's own default model unless `model=` (a Claude id) is passed:
-    `MODEL` is an OpenRouter id and does not apply to it.
-    """
+    """Chat model for `settings.llm_provider`; kwargs override defaults (`extra_body` merges)."""
     s = settings or get_settings()
 
     def args(**defaults: Any) -> dict[str, Any]:
@@ -81,7 +71,7 @@ def make_llm(settings: Settings | None = None, **kwargs: Any) -> BaseChatModel:
 
 
 def structured(llm: BaseChatModel, schema: type[BaseModel], **kwargs: Any) -> Runnable:
-    """Strict structured output, the way spike #3 measured it (returns raw, parsed, error)."""
+    """Strict structured output (returns raw, parsed, error)."""
     if isinstance(llm, ChatOpenAI):
         return llm.with_structured_output(
             schema, method="json_schema", strict=True, include_raw=True, **kwargs
@@ -90,7 +80,7 @@ def structured(llm: BaseChatModel, schema: type[BaseModel], **kwargs: Any) -> Ru
 
 
 def bind_tools(llm: BaseChatModel, tools: list[Any], **kwargs: Any) -> Runnable:
-    """Tool binding as in the spike: strict schemas on OpenAI-compatible providers."""
+    """Tool binding with strict schemas on OpenAI-compatible providers."""
     if isinstance(llm, ChatOpenAI):
         kwargs.setdefault("strict", True)
     return llm.bind_tools(tools, **kwargs)

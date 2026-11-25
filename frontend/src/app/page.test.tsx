@@ -1,6 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import Home from "./page";
+
+// The 3D scene has its own test (needs WebGL, which jsdom lacks).
+vi.mock("@/components/three-panel", () => ({ ThreePanel: () => <div>3D test scene</div> }));
 
 beforeEach(() => {
   document.documentElement.classList.remove("dark");
@@ -24,7 +27,8 @@ test("shell shows the header, the five stages and both map panels", () => {
     expect(screen.getByText(stage)).toBeInTheDocument();
   }
   expect(panelOf("2D map")).toHaveTextContent("The map appears here once the sketch is read.");
-  expect(panelOf("3D map")).toHaveTextContent("The 3D map appears when the scene is built.");
+  expect(panelOf("3D map")).toContainElement(screen.getByText("3D test scene"));
+  expect(panelOf("2D map")).not.toContainElement(screen.getByText("3D test scene"));
 });
 
 test("below md the tabs switch which panel is shown", () => {

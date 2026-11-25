@@ -67,6 +67,10 @@ Equal distance is not fair: cover and sightlines decide. Hence a minimum spawn d
 
 ![corner spawns](2026-11-sketch3d/results/07-corner-spawns.png)
 
+## 7. Jev client: langchain-typesafe vs our HTTP adapter (#4)
+
+Same 28 cutouts through both clients, 9 scored calls each: same accuracy (one off call each; Jev varies from run to run), same speed (0.2–0.5 s), same errors. langchain-typesafe only reaches OpenRouter through a workaround and drops the cost, so we keep our adapter. [Decision](../decisions/decision-model-client.md), [script and results](2026-11-jev-client/README.md). Spend $0.011849 (19 calls).
+
 ## Earlier (23–24 Nov)
 
 - Opus vision trace: digital sketch F1 1.0 first try (22 s), Sonnet 0.989; paper photo F1 0.86 → 0.996 after one self-check round.

@@ -1,0 +1,667 @@
+{
+ "rows": [
+  {
+   "round": 0,
+   "client": "http",
+   "right": 22,
+   "low_p": [
+    "tua_10"
+   ],
+   "seconds": 0.83,
+   "answers": {
+    "tua_00": [
+     "other",
+     1
+    ],
+    "tua_01": [
+     "other",
+     0.81
+    ],
+    "tua_02": [
+     "other",
+     1
+    ],
+    "tua_03": [
+     "other",
+     1
+    ],
+    "tua_04": [
+     "other",
+     1
+    ],
+    "tua_05": [
+     "other",
+     1
+    ],
+    "tua_06": [
+     "other",
+     1
+    ],
+    "tua_07": [
+     "B",
+     0.98
+    ],
+    "tua_08": [
+     "other",
+     1
+    ],
+    "tua_09": [
+     "A",
+     1
+    ],
+    "tua_10": [
+     "X",
+     0.51
+    ],
+    "tua_11": [
+     "X",
+     0.99
+    ],
+    "tua_12": [
+     "other",
+     0.99
+    ],
+    "tua_13": [
+     "other",
+     1
+    ],
+    "tua_14": [
+     "other",
+     1
+    ],
+    "tua_15": [
+     "other",
+     1
+    ],
+    "tua_16": [
+     "other",
+     1
+    ],
+    "tua_17": [
+     "other",
+     0.99
+    ],
+    "tua_18": [
+     "other",
+     0.99
+    ],
+    "tua_19": [
+     "other",
+     1
+    ],
+    "tua_20": [
+     "other",
+     1
+    ],
+    "tua_21": [
+     "other",
+     1
+    ],
+    "tua_22": [
+     "other",
+     1
+    ]
+   }
+  },
+  {
+   "round": 0,
+   "client": "langchain",
+   "right": 23,
+   "low_p": [
+    "tua_10"
+   ],
+   "seconds": 0.344,
+   "answers": {
+    "tua_00": [
+     "other",
+     1.0
+    ],
+    "tua_01": [
+     "other",
+     0.86
+    ],
+    "tua_02": [
+     "other",
+     1.0
+    ],
+    "tua_03": [
+     "other",
+     1.0
+    ],
+    "tua_04": [
+     "other",
+     1.0
+    ],
+    "tua_05": [
+     "other",
+     1.0
+    ],
+    "tua_06": [
+     "other",
+     1.0
+    ],
+    "tua_07": [
+     "B",
+     0.99
+    ],
+    "tua_08": [
+     "other",
+     1.0
+    ],
+    "tua_09": [
+     "A",
+     1.0
+    ],
+    "tua_10": [
+     "other",
+     0.67
+    ],
+    "tua_11": [
+     "X",
+     1.0
+    ],
+    "tua_12": [
+     "other",
+     1.0
+    ],
+    "tua_13": [
+     "other",
+     1.0
+    ],
+    "tua_14": [
+     "other",
+     1.0
+    ],
+    "tua_15": [
+     "other",
+     1.0
+    ],
+    "tua_16": [
+     "other",
+     1.0
+    ],
+    "tua_17": [
+     "other",
+     1.0
+    ],
+    "tua_18": [
+     "other",
+     0.99
+    ],
+    "tua_19": [
+     "other",
+     1.0
+    ],
+    "tua_20": [
+     "other",
+     1.0
+    ],
+    "tua_21": [
+     "other",
+     1.0
+    ],
+    "tua_22": [
+     "other",
+     1.0
+    ]
+   }
+  },
+  {
+   "round": 1,
+   "client": "langchain",
+   "right": 23,
+   "low_p": [
+    "tua_10"
+   ],
+   "seconds": 0.931,
+   "answers": {
+    "tua_00": [
+     "other",
+     1.0
+    ],
+    "tua_01": [
+     "other",
+     0.88
+    ],
+    "tua_02": [
+     "other",
+     1.0
+    ],
+    "tua_03": [
+     "other",
+     1.0
+    ],
+    "tua_04": [
+     "other",
+     1.0
+    ],
+    "tua_05": [
+     "other",
+     1.0
+    ],
+    "tua_06": [
+     "other",
+     1.0
+    ],
+    "tua_07": [
+     "B",
+     0.99
+    ],
+    "tua_08": [
+     "other",
+     1.0
+    ],
+    "tua_09": [
+     "A",
+     1.0
+    ],
+    "tua_10": [
+     "other",
+     0.64
+    ],
+    "tua_11": [
+     "X",
+     1.0
+    ],
+    "tua_12": [
+     "other",
+     1.0
+    ],
+    "tua_13": [
+     "other",
+     1.0
+    ],
+    "tua_14": [
+     "other",
+     1.0
+    ],
+    "tua_15": [
+     "other",
+     1.0
+    ],
+    "tua_16": [
+     "other",
+     1.0
+    ],
+    "tua_17": [
+     "other",
+     1.0
+    ],
+    "tua_18": [
+     "other",
+     0.99
+    ],
+    "tua_19": [
+     "other",
+     1.0
+    ],
+    "tua_20": [
+     "other",
+     1.0
+    ],
+    "tua_21": [
+     "other",
+     1.0
+    ],
+    "tua_22": [
+     "other",
+     1.0
+    ]
+   }
+  },
+  {
+   "round": 1,
+   "client": "http",
+   "right": 23,
+   "low_p": [
+    "tua_10"
+   ],
+   "seconds": 0.544,
+   "answers": {
+    "tua_00": [
+     "other",
+     1
+    ],
+    "tua_01": [
+     "other",
+     0.87
+    ],
+    "tua_02": [
+     "other",
+     1
+    ],
+    "tua_03": [
+     "other",
+     1
+    ],
+    "tua_04": [
+     "other",
+     1
+    ],
+    "tua_05": [
+     "other",
+     1
+    ],
+    "tua_06": [
+     "other",
+     1
+    ],
+    "tua_07": [
+     "B",
+     0.99
+    ],
+    "tua_08": [
+     "other",
+     1
+    ],
+    "tua_09": [
+     "A",
+     1
+    ],
+    "tua_10": [
+     "other",
+     0.58
+    ],
+    "tua_11": [
+     "X",
+     1
+    ],
+    "tua_12": [
+     "other",
+     1
+    ],
+    "tua_13": [
+     "other",
+     1
+    ],
+    "tua_14": [
+     "other",
+     1
+    ],
+    "tua_15": [
+     "other",
+     1
+    ],
+    "tua_16": [
+     "other",
+     1
+    ],
+    "tua_17": [
+     "other",
+     1
+    ],
+    "tua_18": [
+     "other",
+     0.99
+    ],
+    "tua_19": [
+     "other",
+     1
+    ],
+    "tua_20": [
+     "other",
+     1
+    ],
+    "tua_21": [
+     "other",
+     1
+    ],
+    "tua_22": [
+     "other",
+     1
+    ]
+   }
+  },
+  {
+   "round": 2,
+   "client": "http",
+   "right": 23,
+   "low_p": [
+    "tua_10"
+   ],
+   "seconds": 0.331,
+   "answers": {
+    "tua_00": [
+     "other",
+     1
+    ],
+    "tua_01": [
+     "other",
+     0.84
+    ],
+    "tua_02": [
+     "other",
+     1
+    ],
+    "tua_03": [
+     "other",
+     1
+    ],
+    "tua_04": [
+     "other",
+     1
+    ],
+    "tua_05": [
+     "other",
+     1
+    ],
+    "tua_06": [
+     "other",
+     1
+    ],
+    "tua_07": [
+     "B",
+     0.99
+    ],
+    "tua_08": [
+     "other",
+     1
+    ],
+    "tua_09": [
+     "A",
+     1
+    ],
+    "tua_10": [
+     "other",
+     0.65
+    ],
+    "tua_11": [
+     "X",
+     1
+    ],
+    "tua_12": [
+     "other",
+     1
+    ],
+    "tua_13": [
+     "other",
+     1
+    ],
+    "tua_14": [
+     "other",
+     1
+    ],
+    "tua_15": [
+     "other",
+     1
+    ],
+    "tua_16": [
+     "other",
+     1
+    ],
+    "tua_17": [
+     "other",
+     1
+    ],
+    "tua_18": [
+     "other",
+     1
+    ],
+    "tua_19": [
+     "other",
+     1
+    ],
+    "tua_20": [
+     "other",
+     1
+    ],
+    "tua_21": [
+     "other",
+     1
+    ],
+    "tua_22": [
+     "other",
+     1
+    ]
+   }
+  },
+  {
+   "round": 2,
+   "client": "langchain",
+   "right": 23,
+   "low_p": [
+    "tua_10"
+   ],
+   "seconds": 0.553,
+   "answers": {
+    "tua_00": [
+     "other",
+     1.0
+    ],
+    "tua_01": [
+     "other",
+     0.85
+    ],
+    "tua_02": [
+     "other",
+     1.0
+    ],
+    "tua_03": [
+     "other",
+     1.0
+    ],
+    "tua_04": [
+     "other",
+     1.0
+    ],
+    "tua_05": [
+     "other",
+     1.0
+    ],
+    "tua_06": [
+     "other",
+     1.0
+    ],
+    "tua_07": [
+     "B",
+     0.98
+    ],
+    "tua_08": [
+     "other",
+     1.0
+    ],
+    "tua_09": [
+     "A",
+     1.0
+    ],
+    "tua_10": [
+     "other",
+     0.69
+    ],
+    "tua_11": [
+     "X",
+     1.0
+    ],
+    "tua_12": [
+     "other",
+     1.0
+    ],
+    "tua_13": [
+     "other",
+     1.0
+    ],
+    "tua_14": [
+     "other",
+     1.0
+    ],
+    "tua_15": [
+     "other",
+     1.0
+    ],
+    "tua_16": [
+     "other",
+     1.0
+    ],
+    "tua_17": [
+     "other",
+     1.0
+    ],
+    "tua_18": [
+     "other",
+     0.99
+    ],
+    "tua_19": [
+     "other",
+     1.0
+    ],
+    "tua_20": [
+     "other",
+     1.0
+    ],
+    "tua_21": [
+     "other",
+     1.0
+    ],
+    "tua_22": [
+     "other",
+     1.0
+    ]
+   }
+  }
+ ],
+ "calls": [
+  {
+   "label": "tua.HEIC",
+   "client": "http",
+   "seconds": 0.83,
+   "cost": 0.000883176,
+   "input_tokens": 21028
+  },
+  {
+   "label": "tua.HEIC",
+   "client": "langchain",
+   "seconds": 0.344,
+   "cost": 0.000883092,
+   "input_tokens": 21026
+  },
+  {
+   "label": "tua.HEIC",
+   "client": "langchain",
+   "seconds": 0.931,
+   "cost": 0.000883344,
+   "input_tokens": 21032
+  },
+  {
+   "label": "tua.HEIC",
+   "client": "http",
+   "seconds": 0.544,
+   "cost": 0.000882294,
+   "input_tokens": 21007
+  },
+  {
+   "label": "tua.HEIC",
+   "client": "http",
+   "seconds": 0.331,
+   "cost": 0.000883092,
+   "input_tokens": 21026
+  },
+  {
+   "label": "tua.HEIC",
+   "client": "langchain",
+   "seconds": 0.553,
+   "cost": 0.000883848,
+   "input_tokens": 21044
+  }
+ ],
+ "spent_usd": 0.005299
+}

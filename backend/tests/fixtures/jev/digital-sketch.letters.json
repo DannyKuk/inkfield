@@ -1,0 +1,210 @@
+{
+ "about": "Recorded Jev answer (plain HTTP adapter) for the letter cutouts of one sample sketch, issue #4. Images are not inlined: each is cutouts/<name>.png next to this file (cut from the sample at box_px = [x, y, w, h] by docs/spikes/2026-11-sketch3d/jev_crops.py), fitted and padded to a 512x512 PNG before sending; image_sha256 is the hash of the PNG bytes sent. The response's OpenRouter generation id is left out.",
+ "recorded": "2026-11-25",
+ "endpoint": "POST https://openrouter.ai/api/alpha/decisions",
+ "client": "plain HTTP adapter",
+ "seconds": 0.439,
+ "sample": "docs/samples/digital-sketch.png",
+ "cutouts": [
+  {
+   "name": "map_00",
+   "box_px": [
+    435,
+    60,
+    30,
+    63
+   ],
+   "truth": "B"
+  },
+  {
+   "name": "map_01",
+   "box_px": [
+    114,
+    108,
+    66,
+    54
+   ],
+   "truth": "other"
+  },
+  {
+   "name": "map_02",
+   "box_px": [
+    249,
+    156,
+    54,
+    27
+   ],
+   "truth": "X"
+  },
+  {
+   "name": "map_03",
+   "box_px": [
+    381,
+    211,
+    66,
+    44
+   ],
+   "truth": "other"
+  },
+  {
+   "name": "map_04",
+   "box_px": [
+    98,
+    273,
+    29,
+    44
+   ],
+   "truth": "A"
+  }
+ ],
+ "request": {
+  "model": "typesafe/jev-1.14",
+  "state": [
+   "Small cutouts from a hand-drawn game map. Each cutout is labelled before its image.",
+   "Cutout map_00:",
+   {
+    "image_sha256": "c46f4787fe713221fea887373fbfc185153fd8a080d5b8b6c5da9992fe83371d"
+   },
+   "Cutout map_01:",
+   {
+    "image_sha256": "3c90dbe468df2e8df30a7e3040a63ead08e482a209ad6cd6b621b1c215368890"
+   },
+   "Cutout map_02:",
+   {
+    "image_sha256": "6ab0708399eeee2dbe972ecc0f4037aeaab4a2b9359efaa537a88a263b8dc77f"
+   },
+   "Cutout map_03:",
+   {
+    "image_sha256": "6f17a59174ec49e52ffdae30965f6a503611bf3830a635b0ec75fc4241b28b01"
+   },
+   "Cutout map_04:",
+   {
+    "image_sha256": "d5887cfa8e9b597208af315779f856da370adce84074fb7f6e5f0830a1045bbb"
+   }
+  ],
+  "questions": {
+   "map_00": {
+    "type": "choice",
+    "instructions": "What does cutout map_00 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "map_01": {
+    "type": "choice",
+    "instructions": "What does cutout map_01 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "map_02": {
+    "type": "choice",
+    "instructions": "What does cutout map_02 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "map_03": {
+    "type": "choice",
+    "instructions": "What does cutout map_03 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   },
+   "map_04": {
+    "type": "choice",
+    "instructions": "What does cutout map_04 show?",
+    "criteria": {
+     "A": "the hand-drawn capital letter A (marks team A's spawn)",
+     "B": "the hand-drawn capital letter B (marks team B's spawn)",
+     "X": "a hand-drawn X or cross (marks the objective)",
+     "other": "anything else: a drawn shape (triangle, box), a line, the paper edge, the desk or background"
+    }
+   }
+  }
+ },
+ "response": {
+  "model": "typesafe/jev-1.14-20261014",
+  "answers": {
+   "map_00": {
+    "type": "choice",
+    "choice": "B",
+    "probabilities": {
+     "A": 0,
+     "B": 1,
+     "X": 0,
+     "other": 0
+    },
+    "confidence": 1
+   },
+   "map_01": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0.04,
+     "B": 0,
+     "X": 0,
+     "other": 0.96
+    },
+    "confidence": 0.95
+   },
+   "map_02": {
+    "type": "choice",
+    "choice": "X",
+    "probabilities": {
+     "A": 0,
+     "B": 0,
+     "X": 1,
+     "other": 0
+    },
+    "confidence": 1
+   },
+   "map_03": {
+    "type": "choice",
+    "choice": "other",
+    "probabilities": {
+     "A": 0,
+     "B": 0,
+     "X": 0,
+     "other": 1
+    },
+    "confidence": 1
+   },
+   "map_04": {
+    "type": "choice",
+    "choice": "A",
+    "probabilities": {
+     "A": 0.99,
+     "B": 0,
+     "X": 0,
+     "other": 0.01
+    },
+    "confidence": 0.99
+   }
+  },
+  "usage": {
+   "input_tokens": 4785,
+   "output_tokens": 228,
+   "cost": 0.00020097,
+   "is_byok": false,
+   "cost_details": {
+    "upstream_inference_cost": 0.00020097,
+    "upstream_inference_prompt_cost": 0.00020097,
+    "upstream_inference_completions_cost": 0
+   }
+  },
+  "provider": "TypeSafe"
+ }
+}

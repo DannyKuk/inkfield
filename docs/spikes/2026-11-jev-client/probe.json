@@ -1,0 +1,20 @@
+{
+ "note": "Transcribed from the console output of `compare.py probe` (2026-11-25); that run wrote no file.",
+ "calls": [
+  {
+   "label": "probe",
+   "client": "langchain",
+   "seconds": 0.44,
+   "cost": 4.3722e-05,
+   "input_tokens": 1041,
+   "model": "typesafe/jev-1.14-20261014",
+   "answer": {
+    "q": {
+     "type": "noul",
+     "noul": 0.9
+    }
+   }
+  }
+ ],
+ "spent_usd": 4.4e-05
+}

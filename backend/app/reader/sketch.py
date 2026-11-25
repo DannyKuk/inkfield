@@ -19,8 +19,9 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from app.layout import Cover, Layout, Markers, Wall
+from app.reader.close import close_open_shape
 from app.reader.ink import ink_layers
-from app.reader.join import join_dashed_lines
+from app.reader.join import DIRECTION_REACH, MIN_DIRECTION_PX, End, join_dashed_lines, stroke_ends
 from app.reader.parts import (
     Marker,
     Shape,
@@ -86,15 +87,22 @@ def read_pixels(image: np.ndarray) -> PixelReading:
     ink, faint = ink_layers(image)
     joined, bridges = join_dashed_lines(ink, faint)
     closed = close_pen_gaps(joined)
-    # seams #51 (close nearly-closed shapes) and #52 (drop ink outside the outline): act on `closed`
+    # seam #52 (drop ink outside the outline): acts on `closed`
     result = PixelReading(size_px=(width, height), ink=ink, bridges=bridges)
     gap, eps = gap_px(width), tolerance_px(width)
+    ends: list[End] | None = None  # stroke ends of `closed`, found when a part first needs them
     for part in connected_parts(closed):
         if touches_edge(part, width, height):
             result.dropped_parts += 1
             continue
         # seam #53: cut marker blobs out of the part here, before classifying it
         found = classify(part, width, eps)
+        if found is None:  # lines: maybe a box whose ends nearly meet (#51)
+            if ends is None:
+                ends = stroke_ends(closed, max(MIN_DIRECTION_PX, round(DIRECTION_REACH * width)))
+            own = [e for e in ends if part.mask[e.y, e.x]]
+            if (box := close_open_shape(part, own, width, eps)) is not None:
+                part, found = box
         lines = part.mask
         if isinstance(found, Marker):
             result.markers.append(found)

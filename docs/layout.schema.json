@@ -1,0 +1,199 @@
+{
+  "$defs": {
+    "Cover": {
+      "additionalProperties": false,
+      "description": "A closed cover shape (polygon), low or full height.",
+      "properties": {
+        "points": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "minItems": 3,
+          "title": "Points",
+          "type": "array"
+        },
+        "height": {
+          "enum": [
+            "low",
+            "full"
+          ],
+          "title": "Height",
+          "type": "string"
+        }
+      },
+      "required": [
+        "points",
+        "height"
+      ],
+      "title": "Cover",
+      "type": "object"
+    },
+    "Markers": {
+      "additionalProperties": false,
+      "description": "Exactly one of each: the keys are required and each holds a single point.",
+      "properties": {
+        "spawn_a": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Spawn A",
+          "type": "array"
+        },
+        "spawn_b": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Spawn B",
+          "type": "array"
+        },
+        "objective": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Objective",
+          "type": "array"
+        }
+      },
+      "required": [
+        "spawn_a",
+        "spawn_b",
+        "objective"
+      ],
+      "title": "Markers",
+      "type": "object"
+    },
+    "Wall": {
+      "additionalProperties": false,
+      "description": "A straight wall segment from a to b (0.4 m thick, 3.5 m high when built).",
+      "properties": {
+        "a": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "A",
+          "type": "array"
+        },
+        "b": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "B",
+          "type": "array"
+        }
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "title": "Wall",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "size_m": {
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        }
+      ],
+      "title": "Size M",
+      "type": "array"
+    },
+    "walls": {
+      "items": {
+        "$ref": "#/$defs/Wall"
+      },
+      "title": "Walls",
+      "type": "array"
+    },
+    "covers": {
+      "items": {
+        "$ref": "#/$defs/Cover"
+      },
+      "title": "Covers",
+      "type": "array"
+    },
+    "markers": {
+      "$ref": "#/$defs/Markers"
+    },
+    "theme": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Theme"
+    }
+  },
+  "required": [
+    "version",
+    "size_m",
+    "walls",
+    "covers",
+    "markers"
+  ],
+  "title": "Layout",
+  "type": "object"
+}

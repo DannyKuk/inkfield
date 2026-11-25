@@ -2,13 +2,22 @@
 
 from typing import Any
 
+import httpx
 from langchain_anthropic import ChatAnthropic
 from langchain_core.language_models import BaseChatModel
 from langchain_core.runnables import Runnable
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel
 
-from app.llm.claude_cli import ClaudeCliChat
+from app.llm.claude_cli import ClaudeCliChat, run_claude
+from app.llm.recording import (
+    Cassette,
+    async_record_transport,
+    async_replay_transport,
+    record_transport,
+    recording_runner,
+    replay_transport,
+)
 from app.settings import Settings, get_settings
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
@@ -24,12 +33,39 @@ def _key(value: Any, name: str) -> str:
     return value.get_secret_value()
 
 
+def _cassette(s: Settings) -> Cassette:
+    keys = (s.openrouter_api_key, s.anthropic_api_key)
+    return Cassette(s.recordings_dir, [k.get_secret_value() for k in keys if k])
+
+
+def _http_clients(s: Settings) -> dict[str, Any]:
+    """`http_client` kwargs that record or replay the calls (none in live mode)."""
+    if s.model_mode == "live":
+        return {}
+    cassette = _cassette(s)
+    if s.model_mode == "replay":
+        return {
+            "http_client": httpx.Client(transport=replay_transport(cassette)),
+            "http_async_client": httpx.AsyncClient(transport=async_replay_transport(cassette)),
+        }
+    return {
+        "http_client": httpx.Client(transport=record_transport(cassette)),
+        "http_async_client": httpx.AsyncClient(transport=async_record_transport(cassette)),
+    }
+
+
 def make_llm(settings: Settings | None = None, **kwargs: Any) -> BaseChatModel:
-    """Chat model for `settings.llm_provider`; kwargs override defaults (`extra_body` merges)."""
+    """Chat model for `settings.llm_provider`; kwargs override defaults (`extra_body` merges).
+
+    `MODEL_MODE=replay` answers from recordings (no key needed), `record` also calls the model.
+    """
     s = settings or get_settings()
+    replay = s.model_mode == "replay"
+    if s.model_mode != "live" and s.llm_provider == "anthropic":
+        raise ProviderRefused("record and replay cover openrouter, lmstudio and claude-cli")
 
     def args(**defaults: Any) -> dict[str, Any]:
-        merged = {**defaults, **kwargs}
+        merged = {**defaults, **_http_clients(s), **kwargs}
         if "extra_body" in defaults and "extra_body" in kwargs:
             merged["extra_body"] = {**defaults["extra_body"], **kwargs["extra_body"]}
         return merged
@@ -40,7 +76,9 @@ def make_llm(settings: Settings | None = None, **kwargs: Any) -> BaseChatModel:
                 **args(
                     model=s.model,
                     base_url=OPENROUTER_BASE_URL,
-                    api_key=_key(s.openrouter_api_key, "OPENROUTER_API_KEY"),
+                    api_key=(
+                        "replay" if replay else _key(s.openrouter_api_key, "OPENROUTER_API_KEY")
+                    ),
                     use_responses_api=False,
                     max_retries=0,
                     extra_body={"usage": {"include": True}},  # OpenRouter adds the cost
@@ -57,6 +95,10 @@ def make_llm(settings: Settings | None = None, **kwargs: Any) -> BaseChatModel:
         case "claude-cli":
             if s.app_env == "production":
                 raise ProviderRefused("claude-cli is for local development, not production")
+            if s.model_mode != "live":
+                kwargs.setdefault(
+                    "runner", recording_runner(_cassette(s), s.model_mode, run_claude)
+                )
             return ClaudeCliChat(**kwargs)
         case "lmstudio":
             return ChatOpenAI(

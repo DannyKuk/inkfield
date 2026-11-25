@@ -26,14 +26,16 @@ def test_kwargs_override_and_merge():
 
 
 def test_anthropic_model_id_and_missing_key():
-    llm = make_llm(settings(llm_provider="anthropic", model="claude-x"))
+    llm = make_llm(settings(llm_provider="anthropic", model_mode="live", model="claude-x"))
     assert llm.model == "claude-x"
     with pytest.raises(ProviderRefused):
-        make_llm(settings(llm_provider="anthropic", anthropic_api_key=None))
+        make_llm(settings(llm_provider="anthropic", model_mode="live", anthropic_api_key=None))
 
 
 def test_anthropic_model_override_wins_over_settings():
-    llm = make_llm(settings(llm_provider="anthropic", model="claude-x"), model="claude-y")
+    llm = make_llm(
+        settings(llm_provider="anthropic", model_mode="live", model="claude-x"), model="claude-y"
+    )
     assert llm.model == "claude-y"
 
 

@@ -1,0 +1,199 @@
+"""Record/replay of model calls: keys, misses, secrets, LangChain and plain HTTP clients."""
+
+import asyncio
+import json
+import re
+from pathlib import Path
+
+import httpx
+import httpx2
+import pytest
+from langchain_core.messages import HumanMessage
+
+from app.llm import ProviderRefused, make_llm, structured
+from app.llm.claude_cli import ClaudeCliChat
+from app.llm.recording import (
+    Cassette,
+    RecordingLeak,
+    ReplayMiss,
+    async_record_transport,
+    async_replay_transport,
+    record_transport,
+    recording_runner,
+    replay_transport,
+    request_key,
+    scrub_ids,
+)
+from tests.test_llm_factory import Fix, settings
+
+FIXTURES = Path(__file__).parent / "fixtures"
+SECRET = "sk-test-FAKE-or"
+
+
+def completion(content: str) -> dict:
+    message = {"role": "assistant", "content": content}
+    return {
+        "id": "gen-account-linked",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "openai/gpt-6-luna",
+        "choices": [{"index": 0, "finish_reason": "stop", "message": message}],
+        "usage": {"prompt_tokens": 3, "completion_tokens": 2, "total_tokens": 5, "cost": 0.0001},
+    }
+
+
+def fake_provider(content: str = '{"note": "ok"}') -> httpx.MockTransport:
+    return httpx.MockTransport(lambda request: httpx.Response(200, json=completion(content)))
+
+
+def recording_llm(folder: Path, inner: httpx.MockTransport):
+    cassette = Cassette(folder, [SECRET])
+    client = httpx.Client(transport=record_transport(cassette, inner))
+    return make_llm(settings(model_mode="record", recordings_dir=folder), http_client=client)
+
+
+def replaying_llm(folder: Path):
+    return make_llm(settings(model_mode="replay", recordings_dir=folder, openrouter_api_key=None))
+
+
+def chain(error: BaseException | None):
+    while error is not None:
+        yield error
+        error = error.__cause__ or error.__context__
+
+
+def test_tests_run_in_replay_mode():
+    assert settings().model_mode == "replay"
+
+
+def test_record_then_replay_with_langchain(tmp_path):
+    recorded = recording_llm(tmp_path, fake_provider()).invoke([HumanMessage("q")])
+    (file,) = tmp_path.rglob("*.json")
+    assert file.parent.name == "openai__gpt-6-luna"
+    llm = replaying_llm(tmp_path)  # no key, no network
+    assert llm.invoke([HumanMessage("q")]).content == recorded.content == '{"note": "ok"}'
+
+
+def test_structured_call_replays(tmp_path):
+    messages = [HumanMessage("structured q")]
+    structured(recording_llm(tmp_path, fake_provider()), Fix).invoke(messages)
+    out = structured(replaying_llm(tmp_path), Fix).invoke(messages)
+    assert out["parsed"] == Fix(note="ok")
+
+
+def test_replay_miss_names_the_key(tmp_path):
+    body = {"model": "m", "messages": [{"role": "user", "content": "x"}]}
+    with pytest.raises(ReplayMiss, match=request_key(body)):
+        Cassette(tmp_path).replay(body)
+    with pytest.raises(Exception) as caught:
+        replaying_llm(tmp_path).invoke([HumanMessage("never recorded")])
+    miss = next(e for e in chain(caught.value) if isinstance(e, ReplayMiss))
+    assert re.fullmatch(r"[0-9a-f]{16}", miss.key)
+    assert miss.key in str(miss)
+
+
+def test_different_prompt_or_model_is_a_different_key():
+    a = {"model": "m", "messages": [{"role": "user", "content": "a"}]}
+    assert request_key(a) != request_key({**a, "model": "n"})
+    assert request_key(a) != request_key({**a, "messages": [{"role": "user", "content": "b"}]})
+    assert request_key(a) == request_key({**a, "user": "someone"})  # account ids do not count
+
+
+def test_tool_call_ids_do_not_change_the_key():
+    def turn(call_id: str) -> dict:
+        call = {"id": call_id, "type": "function", "function": {"name": "f", "arguments": "{}"}}
+        return {
+            "model": "m",
+            "messages": [
+                {"role": "assistant", "tool_calls": [call]},
+                {"role": "tool", "tool_call_id": call_id, "content": "1"},
+            ],
+        }
+
+    assert request_key(turn("call_zQ81")) == request_key(turn("call_other"))
+    assert scrub_ids(turn("call_zQ81"), {})["messages"][1]["tool_call_id"] == "call_1"
+
+
+def test_recording_drops_ids_and_stores_no_headers(tmp_path):
+    recording_llm(tmp_path, fake_provider()).invoke([HumanMessage("q")])
+    (file,) = tmp_path.rglob("*.json")
+    text = file.read_text()
+    assert "gen-account-linked" not in text
+    assert SECRET not in text
+    assert "authorization" not in text.lower()
+    assert json.loads(text)["usage"]["cost"] == 0.0001
+
+
+def test_a_secret_in_a_recording_is_refused(tmp_path):
+    echo = fake_provider(f"your key is {SECRET}")
+    with pytest.raises(Exception) as caught:
+        recording_llm(tmp_path, echo).invoke([HumanMessage("q")])
+    assert any(isinstance(e, RecordingLeak) for e in chain(caught.value))
+    assert not list(tmp_path.rglob("*.json"))
+
+
+def test_committed_recordings_have_no_keys():
+    pattern = re.compile(r"sk-[A-Za-z0-9_-]{8,}|bearer\s|authorization|api[_-]?key", re.IGNORECASE)
+    files = list(FIXTURES.rglob("*.json"))
+    assert files
+    assert [p.name for p in files if pattern.search(p.read_text())] == []
+
+
+def test_committed_recordings_replay_and_keys_match():
+    cassette = Cassette(FIXTURES / "recorded")
+    files = sorted((FIXTURES / "recorded").rglob("*.json"))
+    assert files
+    for path in files:
+        record = json.loads(path.read_text())
+        body = record["http"]["request"]["body"]
+        assert request_key(body) == record["key"], path.name
+        assert cassette.replay(body) == record["http"]
+        client = httpx.Client(transport=replay_transport(cassette))
+        got = client.post("https://example.invalid/x", json=body)
+        assert got.status_code == record["http"]["status"]
+        assert got.json() == record["http"]["response"]
+
+
+def test_record_and_replay_with_httpx2(tmp_path):
+    cassette = Cassette(tmp_path)
+    body = {"model": "typesafe/jev-1.14", "question": "yes?"}
+    inner = httpx2.MockTransport(lambda r: httpx2.Response(200, json={"id": "x", "answer": 1}))
+    sent = httpx2.Client(transport=record_transport(cassette, inner, lib=httpx2))
+    assert sent.post("https://example.invalid/d", json=body).json() == {"id": "x", "answer": 1}
+    again = httpx2.Client(transport=replay_transport(cassette, lib=httpx2))
+    assert again.post("https://example.invalid/d", json=body).json() == {"answer": 1}
+    with pytest.raises(ReplayMiss):
+        again.post("https://example.invalid/d", json={**body, "question": "no?"})
+
+
+def test_async_record_and_replay(tmp_path):
+    asyncio.run(_async_round_trip(tmp_path))
+
+
+async def _async_round_trip(tmp_path):
+    cassette = Cassette(tmp_path)
+    body = {"model": "m", "q": 1}
+    inner = httpx.MockTransport(lambda r: httpx.Response(200, json={"a": 2}))
+    async with httpx.AsyncClient(transport=async_record_transport(cassette, inner)) as client:
+        assert (await client.post("https://example.invalid/x", json=body)).json() == {"a": 2}
+    async with httpx.AsyncClient(transport=async_replay_transport(cassette)) as client:
+        assert (await client.post("https://example.invalid/x", json=body)).json() == {"a": 2}
+        with pytest.raises(ReplayMiss):
+            await client.post("https://example.invalid/x", json={"model": "m", "q": 2})
+
+
+def test_claude_cli_record_and_replay(tmp_path):
+    cassette = Cassette(tmp_path)
+    live = recording_runner(cassette, "record", lambda argv, stdin: '{"result": "hi"}')
+    out = ClaudeCliChat(runner=live).invoke([HumanMessage("q")])
+    replay = recording_runner(cassette, "replay", lambda argv, stdin: pytest.fail("called the CLI"))
+    assert ClaudeCliChat(runner=replay).invoke([HumanMessage("q")]).content == out.content == "hi"
+    with pytest.raises(ReplayMiss):
+        ClaudeCliChat(runner=replay).invoke([HumanMessage("other")])
+
+
+def test_replay_needs_no_key_and_anthropic_is_refused(tmp_path):
+    assert replaying_llm(tmp_path).openai_api_key.get_secret_value() == "replay"
+    for mode in ("record", "replay"):
+        with pytest.raises(ProviderRefused):
+            make_llm(settings(llm_provider="anthropic", model_mode=mode))

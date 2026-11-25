@@ -27,15 +27,15 @@ tmp=$(mktemp -d)
 trap 'git -C "$root" worktree remove --force "$tmp" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
 
 git -C "$root" fetch -q origin pr-assets 2>/dev/null || true
-if git -C "$root" rev-parse -q --verify origin/pr-assets >/dev/null; then
-  git -C "$root" worktree add -q "$tmp" origin/pr-assets --detach
-else
-  git -C "$root" worktree add -q --detach "$tmp"
-  git -C "$tmp" checkout -q --orphan pr-assets-tmp
-  git -C "$tmp" rm -rq . >/dev/null 2>&1 || true
-  echo "Screenshots for pull requests. Uploaded by scripts/pr-image.sh." > "$tmp/README.md"
-  git -C "$tmp" add README.md
+if ! git -C "$root" rev-parse -q --verify origin/pr-assets >/dev/null; then
+  # First use: create pr-assets as a true orphan (no parent, only a README), never a copy of main.
+  blob=$(echo "Screenshots for pull requests. Uploaded by scripts/pr-image.sh." | git -C "$root" hash-object -w --stdin)
+  tree=$(printf '100644 blob %s\tREADME.md\n' "$blob" | git -C "$root" mktree)
+  first=$(git -C "$root" commit-tree "$tree" -m "Start pr-assets (screenshots for pull requests)")
+  git -C "$root" push -q origin "$first:refs/heads/pr-assets"
+  git -C "$root" fetch -q origin pr-assets
 fi
+git -C "$root" worktree add -q --detach "$tmp" origin/pr-assets
 
 mkdir -p "$tmp/pr-$pr"
 for f in "$@"; do cp "$f" "$tmp/pr-$pr/"; done

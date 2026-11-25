@@ -214,7 +214,7 @@ Purpose: after each fix round, pick one of 2-3 bot-checked options, skip, or sto
 
 ```
 +--------------------------------------------------------------------+
-| Fix round 1 of 4: Spawns  Not fair yet: A wins 71% (67-75%), rule 12|
+| Fix round 1 of 4: Spawns. Not fair: A wins 71% (67-75%), rule 12   |
 | Rules 2 and 5 still fail.                                          |
 +--------------------------------------------------------------------+
 |+--------------------+ +--------------------+ +--------------------+|

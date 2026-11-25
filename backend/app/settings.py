@@ -16,6 +16,39 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 ENV_FILE = REPO_ROOT / ".env"
 
 
+def repo_roots() -> list[Path]:
+    """This checkout and, when it is a git worktree, the main checkout it belongs to.
+
+    Read from the `.git` file's pointer (`gitdir: <main>/.git/worktrees/<name>`) without running
+    git: the worktree's `commondir` file names the main `.git` folder.
+    """
+    roots = [REPO_ROOT]
+    git_file = REPO_ROOT / ".git"
+    try:
+        if git_file.is_file():
+            gitdir = Path(git_file.read_text().split("gitdir:", 1)[1].strip())
+            common = (gitdir / (gitdir / "commondir").read_text().strip()).resolve()
+            roots.append(common.parent)
+    except OSError, IndexError:
+        pass  # not a worktree, or an unreadable pointer: the checkout itself is still checked
+    return roots
+
+
+def is_inside_repo(path: Path) -> bool:
+    """True when `path` is, or is under, a repo checkout (also via other spellings of the path).
+
+    Compares file identity (samefile) up the existing ancestors, not path strings, so a different
+    letter case on macOS or a symlink does not slip through.
+    """
+    roots = [r for r in repo_roots() if r.exists()]
+    for candidate in (path, *path.parents):
+        if not candidate.exists():
+            continue
+        if any(candidate.samefile(root) for root in roots):
+            return True
+    return False
+
+
 def default_data_dir() -> Path:
     """Per-user app data folder, outside the repo (uploads and other runtime files live here)."""
     if sys.platform == "darwin":
@@ -44,7 +77,7 @@ class Settings(BaseSettings):
     @classmethod
     def _data_dir_outside_repo(cls, value: Path) -> Path:
         resolved = value.expanduser().resolve()
-        if resolved == REPO_ROOT or REPO_ROOT in resolved.parents:
+        if is_inside_repo(resolved):
             raise ValueError("DATA_DIR must be outside the repository")
         return resolved
 

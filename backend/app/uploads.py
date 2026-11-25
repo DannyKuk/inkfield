@@ -29,7 +29,7 @@ MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 MAX_PIXELS = 64_000_000  # above 48 MP phone photos, below Pillow's own bomb warning (~89 MP)
 UPLOAD_SUBDIR = "uploads"
 
-_HEIF_BRANDS = {b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"hevm", b"hevs", b"mif1"}
+_HEIF_BRANDS = {b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"hevm", b"hevs"}
 _PIL_FORMAT = {"png": "PNG", "jpeg": "JPEG", "heic": "HEIF"}
 
 
@@ -69,9 +69,21 @@ def sniff_format(data: bytes) -> str | None:
         return "png"
     if data.startswith(b"\xff\xd8\xff"):
         return "jpeg"
-    if data[4:8] == b"ftyp" and data[8:12] in _HEIF_BRANDS:
+    if data[4:8] == b"ftyp" and _is_heic(data):
         return "heic"
     return None
+
+
+def _is_heic(data: bytes) -> bool:
+    """HEIC by brand. `mif1` is shared with AVIF, so it counts only with a HEVC brand beside it."""
+    major = data[8:12]
+    if major in _HEIF_BRANDS:
+        return True
+    if major != b"mif1":
+        return False
+    box_size = min(int.from_bytes(data[:4], "big"), 256)
+    compatible = {data[i : i + 4] for i in range(16, box_size - 3, 4)}
+    return bool(compatible & _HEIF_BRANDS)
 
 
 def strip_to_pixels(data: bytes, source_format: str) -> Image.Image:

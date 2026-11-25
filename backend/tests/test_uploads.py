@@ -153,12 +153,20 @@ def test_file_at_the_limit_is_still_checked_not_size_rejected(settings: Settings
         b"not an image at all",
         b"",
         b"\x00\x00\x00\x1cftypavif\x00\x00\x00\x00avifmif1",  # AVIF is not on the list
+        b"\x00\x00\x00\x1cftypmif1\x00\x00\x00\x00mif1avifmiaf",  # AVIF with the shared brand
     ],
 )
 def test_other_types_are_rejected(settings: Settings, data: bytes) -> None:
     with pytest.raises(UnsupportedType):
         store_upload(data, settings)
     assert not (settings.data_dir / "uploads").exists()
+
+
+def test_sniff_heic_brands() -> None:
+    assert uploads.sniff_format(b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1") == "heic"
+    # Shared major brand `mif1` counts as HEIC only with a HEVC brand in the compatible list.
+    assert uploads.sniff_format(b"\x00\x00\x00\x1cftypmif1\x00\x00\x00\x00mif1heicmiaf") == "heic"
+    assert uploads.sniff_format(b"\x00\x00\x00\x18ftypmif1\x00\x00\x00\x00mif1miaf") is None
 
 
 def test_type_comes_from_the_bytes_not_a_name(settings: Settings) -> None:

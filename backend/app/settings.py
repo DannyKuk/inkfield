@@ -26,7 +26,8 @@ def repo_roots() -> list[Path]:
     git_file = REPO_ROOT / ".git"
     try:
         if git_file.is_file():
-            gitdir = Path(git_file.read_text().split("gitdir:", 1)[1].strip())
+            # The pointer may be relative (`git worktree add --relative-paths`): to the .git file.
+            gitdir = REPO_ROOT / git_file.read_text().split("gitdir:", 1)[1].strip()
             common = (gitdir / (gitdir / "commondir").read_text().strip()).resolve()
             roots.append(common.parent)
     except OSError, IndexError:

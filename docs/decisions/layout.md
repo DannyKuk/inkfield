@@ -16,3 +16,7 @@
 - **Input:** `docs/spikes/2026-11-sketch3d/results/0{1,2}-code-trace-*.layout.json`, the spike's own format (0–1000 per axis). They come from a 25 Nov rerun of `codetrace.py` **without the model question** (the original outputs weren't committed), so A, B and X are not marked in them.
 - **Curation, only as index lists in the script:** letter strokes are dropped and the centre of their bounding box becomes A, B or X (paper A and X use the spike's own "other" parts); on the paper photo the paper edge (wall 0) is dropped. Rounded to 0.1 m. Paper A is `[18.1, 25.9]` like §5's example, B and X within 0.3 m of it.
 - **Known defects, left as the spike made them** (nothing repaired; the sketch reader ticket fixes these): paper top wall has a gap (a faint pencil stretch), two paper cover shapes read as walls, the cover heights are the spike's size guess (digital: all `full`, paper: all `low`), and a marker sits on the letter's stroke centre, so B may touch its stroke.
+
+## Frontend types
+
+`frontend/src/lib/layout/types.ts` is generated from `docs/layout.schema.json` by `npm run gen:layout-types` (json-schema-to-typescript) and committed; a vitest test fails if it is out of date. The same test validates both sample fixtures against the schema with ajv. The script rewrites the schema's 2020-12 `prefixItems` to `items` arrays first, so points come out as `[number, number]`.

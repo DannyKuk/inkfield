@@ -48,7 +48,9 @@ flowchart TB
 ```
 
 - **Backend:** Python, FastAPI, LangGraph/LangChain, OpenCV, numpy, Blender 5.x headless as a subprocess.
-- **Frontend:** Next.js + TypeScript + three.js (same stack as earlier projects).
+- **Frontend:** Next.js + TypeScript + Tailwind + shadcn/ui; 3D with three.js through react-three-fiber + drei.
+- **Blender** is installed locally (documented in the README); a Docker image is a "could" (#30).
+- **Prompts** are Markdown files in `prompts/`, never strings in code ([decision](decisions/prompts.md)).
 - **Providers** are config, not code: OpenRouter (default), Anthropic API, `claude -p` (local development only, the user's own subscription), LM Studio.
 - **Recorded mode:** every model call can be recorded and replayed. Tests, CI and the showcase use recordings; nothing there calls a model.
 
@@ -61,7 +63,7 @@ Not one free agent but a **workflow with agentic loops inside**, because every r
 | Workflow (LangGraph `StateGraph`, fixed stages, checkpoints) | the whole pipeline | predictable, resumable, every stage visible in the UI |
 | Evaluator–optimizer loop | each fix round: Luna proposes → bots measure → Luna sees the numbers → proposes again | the feedback loop is what made the cheap model work (both spike successes came in round 2) |
 | Human in the loop (graph interrupt) | end of every fix round, block-vs-room and letter questions | nothing the user drew changes without approval |
-| Tool use (to confirm, plan question 3) | today: code calls the Blender generators, bots and rule checks; proposed: Luna gets read-only check tools in the fix round, and a scene-dressing step calls the generator tools | the model chooses, code builds and measures |
+| Tool use (function calling) | fix round: Luna may call read-only check tools (rule check, line of sight, walking distance) before proposing; scene dressing: Luna places props by calling the Blender generator tools, outside the gameplay footprint | the model checks its own ideas and chooses; code builds and measures |
 | Routing by task | LLM for reasoning, decision model for perception and gating, code for everything checkable | measured: Jev is good at perception (letters 26/28 + count check, block vs room 8/8) and bad at spatial cause and effect (ranking fixes: Spearman −0.53) |
 
 **Fix rounds**, cheapest kind of change first; the agent only escalates when the goal is still missed and says why:

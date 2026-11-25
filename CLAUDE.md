@@ -8,6 +8,7 @@ Turing College AI Engineering capstone, deadline 16 Dec 2026. Sketch a shooter m
 - Branch `issue-<n>-<slug>`, one PR per issue, PR body `Closes #<n>`, PR template filled in. Move cards with `scripts/board.sh <n> "<status>" [area] [size]`.
 - UI, scene and map changes get before/after screenshots in the PR: `scripts/pr-image.sh <pr> <image.png> ...` (look at every image first).
 - Commits use the GitHub noreply identity (set in this clone's git config). Don't change it.
+- **No Claude attribution anywhere:** no `Co-Authored-By: Claude …` trailer in commits, no "Generated with Claude Code" line in PRs, issues or comments. Plain messages only.
 - A decision made or changed while working goes into `docs/decisions/<topic>.md` or `docs/design.md` in the same PR.
 
 ## Secrets and personal data
@@ -26,6 +27,7 @@ Turing College AI Engineering capstone, deadline 16 Dec 2026. Sketch a shooter m
 ## Code conventions
 
 - Layout contract: `docs/design.md` §5 (metres, origin top-left, y down). All modules read and write it.
+- **Prompts live in Markdown files** under `prompts/` (one file per prompt, front matter with `name` and `version`), loaded by the prompt loader. No prompt text in Python or TypeScript code; a test enforces it. See `docs/decisions/prompts.md`.
 - Code does everything checkable; models only where code can't (see `docs/decisions/models.md`).
 - The user's drawing is never changed without their approval.
 - Keep CI lean: no Blender, no long bot runs in CI (private repo, metered minutes).

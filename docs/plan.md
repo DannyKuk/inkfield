@@ -22,24 +22,24 @@ Deadline **16 Dec 2026**: hand-in (merge into the course submission repo) and th
 | # | Ticket | Area | Size | P | Depends | MS |
 |---|---|---|---|---|---|---|
 | 1 | Backend skeleton: uv project, FastAPI app, settings from `.env`, layout model (design §5), pytest + ruff, CI job | Infra | M | must | – | M0 |
-| 2 | Frontend skeleton: Next.js + TS + three.js shell, lint/typecheck/test, CI job | Editor and UI | M | must | – | M0 |
-| 3 | Spike: LangGraph interrupt/resume over FastAPI with SSE, and Luna structured output through LangChain | Agent | S | must | 1 | M0 |
+| 2 | Frontend skeleton: Next.js + TS + Tailwind + shadcn/ui + three.js (react-three-fiber), lint/typecheck/test, CI job | Editor and UI | M | must | – | M0 |
+| 3 | Spike: LangGraph interrupt/resume over FastAPI with SSE; Luna structured output and tool calls through LangChain | Agent | S | must | 1 | M0 |
 | 4 | Spike: Jev through `langchain-typesafe` vs the tested plain HTTP adapter (pick one, decision doc) | Agent | S | must | 1 | M0 |
-| 5 | Model adapters: LLM providers (OpenRouter, Anthropic, `claude -p` dev, LM Studio), Jev adapter (512 px images, fail closed), cost tracking, record/replay mode for tests | Agent | M | must | 1, 3, 4 | M0 |
+| 5 | Model adapters: LLM providers (OpenRouter, Anthropic, `claude -p` dev, LM Studio), Jev adapter (512 px images, fail closed), prompt loader (Markdown files), cost tracking, record/replay mode for tests | Agent | M | must | 1, 3, 4 | M0 |
 | 6 | Pipeline skeleton: LangGraph graph with stub nodes for every stage, run storage, REST + SSE contract (so the UI and the modules can be built against it in parallel) | Agent | M | must | 1, 3 | M0 |
 | 7 | Sketch reader: ink mask, contours, segments, closed shapes; fixes from the spike: join dashed pencil lines, close nearly-closed shapes, drop lines outside the outline; metadata stripped on upload | Sketch reading | L | must | 1 | M1 |
 | 8 | Markers and shapes: Jev reads letter cutouts, count check (exactly one A, B, X, else ask the user), block-vs-room question for large enclosed areas | Sketch reading | M | must | 5, 7 | M1 |
 | 9 | Rules engine: the 12 rules, thresholds config, must/suggest, rule ids for explanations, unit cases | Rules | L | must | 1 | M1 |
 | 10 | Bot simulation: port from the spike into the package, sides swapped, fixed seeds, metrics + kill zones, sanity tests | Bots | M | must | 1 | M1 |
 | 11 | Scene stage: Blender generator library (wall, low/full cover, markers, floor) in 2 themes, headless runner, `.glb` + preview render | Scene | M | must | 1 | M1 |
-| 12 | Pipeline v1: wire the real modules into the skeleton (read → check → playtest → scene), end to end | Agent | L | must | 6, 7, 9, 10, 11 | M1 |
+| 12 | Pipeline v1: wire the real modules into the skeleton (read → check → playtest → scene), end to end | Agent | L | must | 6, 7, 8, 9, 10, 11 | M1 |
 | 13 | App v1: upload (or pick a sample), live stage timeline, 2D map with rule results, 3D viewer with walk mode | Editor and UI | L | must | 2, 6 | M1 |
 | 14 | Fix round engine: action set per round (incl. shrink/move/resize cover), validation, change cost with tuned distance cost, code variants of a proposal | Agent | L | must | 9, 10 | M2 |
 | 15 | Luna proposer: prompt + schema, map description, 3 proposals per round with history, re-test the best on fresh seeds with sides swapped, escalate with a reason | Agent | L | must | 5, 14 | M2 |
 | 16 | Approval in the app: graph pauses per round, option cards (mini before/after map, numbers, change cost, reason), approve/skip, live progress while bots run | Agent | L | must | 12, 13, 15 | M2 |
 | 17 | Editor in the app: draw/fix walls, cover, markers over the photo, undo, live rule checks; edits go back into the pipeline | Editor and UI | L | must | 9, 13 | M3 |
 | 18 | Export: `.glb` and layout JSON download | Scene | S | must | 11, 12 | M3 |
-| 19 | Scene polish: better sandbags/details, lighting; theme dressing chosen per cover | Scene | M | should | 11 | M3 |
+| 19 | Scene dressing and polish: better sandbags/details, lighting; Luna dresses the scene by calling the generator tools (outside the gameplay footprint) | Scene | M | should | 5, 11 | M3 |
 | 20 | Bot realism: longer rounds and objective play (now 5–8 s, always eliminations) | Bots | M | should | 10 | M3 |
 | 21 | Eval: sketch reading (own sketches with metadata stripped + generated sketches with known answers), code vs code + Jev | Evals | M | must | 7, 8 | M4 |
 | 22 | Eval: rules and bot sanity (mirrored ≈ 50%, planted imbalance caught) | Evals | S | must | 9, 10 | M4 |
@@ -67,9 +67,10 @@ Deadline **16 Dec 2026**: hand-in (merge into the course submission repo) and th
 4. #26 sandbox shrinks to "recorded stages + 3D viewer"
 5. Never cut: #21–#25, #27, #31.
 
-## Open questions (answer before the issues are created)
+## Decided (2026-11-25)
 
-1. **Frontend:** Next.js + TypeScript + three.js (as in molecula and bleep), or something lighter (Vite + React)? Proposed: Next.js.
-2. **Blender:** installed locally (documented in the README) for development and the review; Docker image only as a "could" (#30). Proposed: local.
-3. **Where models call tools:** the fix loop is driven by code today (Luna returns proposals, code runs checks and bots). Options: give Luna read-only tools in the fix round (rule check, line of sight, walking distance) and let a scene-dressing step call the Blender generator tools; or keep it code-driven and describe it that way. Proposed: both tool uses, tested in spike #3.
-4. **Must / should / could split** as in the table.
+1. **Frontend:** Next.js + TypeScript + Tailwind + shadcn/ui; 3D with three.js through react-three-fiber + drei.
+2. **Blender:** installed locally; Docker only as a "could" (#30).
+3. **Tool use:** both. Luna gets read-only check tools in the fix round (#14, #15), and a scene-dressing step calls the Blender generator tools (#19). Tested first in spike #3.
+4. **Must / should / could** as in the table.
+5. **Prompts** live in Markdown files under `prompts/`, never in code (#5 builds the loader).

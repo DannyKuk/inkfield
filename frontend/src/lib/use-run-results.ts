@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { createApi, type Check, type RunEvent, type RunVersion } from "@/lib/api";
+import { createApi, type Check, type Playtest, type RunEvent, type RunVersion } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 
 interface Loaded<T> {
@@ -69,11 +69,12 @@ const finishedCount = (events: readonly RunEvent[], stages: string[]) =>
 export interface RunResults {
   layout: Load<{ layout: Layout; versions: RunVersion[] }>;
   check: Load<Check>;
+  playtest: Load<Playtest>;
 }
 
 /**
  * The run's layout and rule results, fetched when the stages that make them finish
- * (read and apply change the layout; check makes the results) and again when one runs once more.
+ * (read and apply change the layout; check and playtest make the results) and again when one runs once more.
  */
 export function useRunResults(
   runId: string,
@@ -87,5 +88,9 @@ export function useRunResults(
     return run.layout ? { layout: run.layout, versions: run.versions ?? [] } : null;
   });
   const check = useLoad(runId, checkKey > 0, checkKey, () => createApi({ baseUrl }).getCheck(runId));
-  return { layout, check };
+  const playtestKey = finishedCount(events, ["playtest"]);
+  const playtest = useLoad(runId, playtestKey > 0, playtestKey, () =>
+    createApi({ baseUrl }).getPlaytest(runId),
+  );
+  return { layout, check, playtest };
 }

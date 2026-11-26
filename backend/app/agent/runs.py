@@ -1,5 +1,6 @@
 """Runs: the `runs` table and a thin driver around the graph. One process only (in-memory guard)."""
 
+import logging
 import sqlite3
 import time
 import uuid
@@ -21,6 +22,8 @@ from app.agent.read_stage import ANSWER_CHECKS
 from app.agent.trace import Outcome, StageLog, StageRun
 from app.llm.cost import CallStore
 from app.settings import Settings, get_settings
+
+log = logging.getLogger(__name__)
 
 RUNS_DB = "runs.sqlite"
 CHECKPOINTS_DB = "checkpoints.sqlite"
@@ -373,6 +376,13 @@ class PipelineRunner:
             message = f"{type(error).__name__}: {error}"
             self.store.update(run_id, status=RunStatus.FAILED, error=message)
             self._record(run_id, "error", {"stage": stage, "message": message})
+            raise
+        except BaseException:  # a cancel (shutdown) or a closed stream: the stage runs again later
+            if running:
+                try:
+                    self._end_stage(run_id, running, where, "cancelled")
+                except Exception:  # never in the way of the cancel
+                    log.exception("could not trace the cancelled stage of run %s", run_id)
             raise
         finally:
             self._active.discard(run_id)

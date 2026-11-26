@@ -1,16 +1,20 @@
 """The run's stage trace: each stage's layout version, time and model spend, and the run's total."""
 
+import asyncio
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app.agent import read_stage
 from app.agent.runs import RUNS_DB, PipelineRunner, RunStatus
 from app.agent.trace import StageRun
 from app.llm.cost import BudgetExceeded, CallStore, ledger_for
+from app.main import create_app
 from app.settings import Settings
+from tests.test_api_results import finish, start
 from tests.test_pipeline import answer, start_run, with_runner
 
 
@@ -104,3 +108,56 @@ def test_a_run_stopped_by_its_budget_shows_what_it_spent(
     (row,) = trace(settings, run.id)
     assert (row.stage, row.outcome, row.cost_usd) == ("read", "failed", pytest.approx(spent))
     assert events[-1].event == "error"
+
+
+def test_a_cancelled_stage_is_traced_with_what_it_spent(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spent, run_ids, paid = 0.003, [], asyncio.Event()
+
+    async def pays_then_hangs(layout, round_no, on_progress):
+        ledger_for(run_ids[0], settings).start("luna", free=True).finish(1000, 10, cost_usd=spent)
+        paid.set()
+        await asyncio.Event().wait()  # the bots "playing" until the cancel
+
+    monkeypatch.setattr("app.agent.playtest_stage.playtest_layout", pays_then_hangs)
+
+    async def body(runner: PipelineRunner):
+        run_id, graph_input = runner.create()
+        run_ids.append(run_id)
+        task = asyncio.create_task(runner.run(run_id, graph_input))
+        await paid.wait()
+        task.cancel()  # what the server's shutdown does to a driver
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        return await runner.view(run_id), runner.stages.list(run_id)
+
+    run, rows = with_runner(settings, body)
+    assert run.status is RunStatus.STALLED
+    assert [(r.stage, r.outcome) for r in rows] == [
+        ("read", "done"),
+        ("check", "done"),
+        ("playtest", "cancelled"),
+    ]
+    assert rows[-1].cost_usd == pytest.approx(spent)
+    assert sum(r.cost_usd for r in rows) == pytest.approx(run.cost_usd)
+
+
+def test_a_scene_built_before_it_kept_its_layout_version_is_still_served(settings) -> None:
+    """Older checkpoints have no `layout_version` in the scene: it is the newest version."""
+    with TestClient(create_app(settings)) as client:
+        run_id, run = start(client)
+        assert finish(client, run_id, run)["status"] == "done"
+        runner = client.app.state.runner
+        real = runner.state
+
+        async def old_shape(run_id: str):
+            state = await real(run_id)
+            scene = {k: v for k, v in state["scene"].items() if k != "layout_version"}
+            return {**state, "scene": scene}
+
+        runner.state = old_shape
+        scene = client.get(f"/runs/{run_id}/scene")
+        runner.state = real
+    assert scene.status_code == 200
+    assert scene.json()["layout_version"] == 1  # every answer was "skip"

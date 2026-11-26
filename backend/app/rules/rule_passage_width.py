@@ -70,7 +70,8 @@ def is_way_through(
     index = index or build_index(obstacles(ctx))
     for side in (1, -1):
         free = free_run(index, (mx, my), (side * nx, side * ny), probe_m + 0.5)
-        p = _probe(local, (mx - ox, my - oy), (side * nx, side * ny), probe_m, free)
+        step = probe_m if free > probe_m else free / 2  # don't jump a narrow hall's far wall
+        p = (mx + side * step * nx - ox, my + side * step * ny - oy)
         stand = local.standing_point(p) if _inside(p, blocked.shape, cell) else None
         if stand is None:
             return False  # nowhere to stand on that side: nothing is passed through
@@ -85,21 +86,6 @@ def is_way_through(
     end = sealed.nearest_walkable(probes[1])  # placed like the start, so the test is symmetric
     walk = np.inf if end is None else float(field[end])
     return not np.isfinite(walk) or walk - straight > detour_m
-
-
-def _probe(local: Grid, middle: Point, way: Point, probe_m: float, free: float) -> Point:
-    """Where to stand past the gap: `probe_m` along the way, or before a nearer wall or cover face
-    (not past a narrow hall's far wall) if the grid has floor there, on the cell nearest halfway."""
-    at = lambda t: (middle[0] + way[0] * t, middle[1] + way[1] * t)  # noqa: E731
-    if free <= probe_m:
-        tries = sorted(
-            (k / 10 for k in range(1, round(free * 10))), key=lambda t: abs(t - free / 2)
-        )
-        for t in tries:
-            p = at(t)
-            if _inside(p, local.shape, local.cell_m) and not local.blocked[local.cell_of(p)]:
-                return p
-    return at(probe_m)
 
 
 def _inside(p: Point, shape: tuple[int, int], cell: float) -> bool:

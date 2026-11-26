@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from math import cos, hypot, radians, sin
 
 from app.rules.gaps import Edge, Gap, Index, Point, box_gap, to_edge
-from app.rules.grid import WALL_THICKNESS_M
 
 LANE_M = 2.0  # sides at least this long make a lane; shorter ones a door
 SIDE_OPEN_M = 4.0  # a lane carries on past an opening up to this wide on one side
@@ -15,6 +14,9 @@ SAME_LINE = sin(radians(10))
 ON_M = 0.03  # slack for "this gap end lies on that wall or cover"
 CUT_M = 0.05  # how far a third obstacle must reach into a strip to cut it
 ROUND = 0.05  # numbers are compared after rounding to 0.1 m
+BEND_ON_M = 1.0  # a corner may reach this far past both stretches' ends (a cut-off corner)
+BEND_BACK_M = 0.3
+POST_M = 0.1  # a wall shorter than this is a post: its direction says nothing
 
 
 @dataclass(frozen=True)
@@ -53,13 +55,14 @@ def one_per_passage(gaps: list[Gap], index: Index, min_m: float, shut_m: float) 
     owner: dict[int, int] = {}  # gap -> lane
     short: dict[int, int] = {}  # gap -> short group (part of a door)
     for g, gap in enumerate(gaps):
-        for n, (members, long) in enumerate(lanes):
-            if _across(gap, members, strips, chains, index):
-                (owner if long else short).setdefault(g, n)
+        for n, lane in enumerate(lanes):
+            if _across(gap, lane.members, strips, chains, index):
+                (owner if lane.long else short).setdefault(g, n)
     for g, gap in enumerate(gaps):
         if g not in owner and g not in short and not _in_line(index, gap):
-            for n, (members, long) in enumerate(lanes):
-                if long and _on_floor(gap.middle, members, strips, chains):
+            for n, lane in enumerate(lanes):
+                on = _on_floor(gap.middle, lane.members, strips, chains)
+                if lane.long and (on or _in_corner(gap.middle, lane)):
                     owner[g] = n
                     break
     passages = []
@@ -245,6 +248,7 @@ class Chain:
     s0: float
     s1: float
     ends: tuple[Point, Point]  # middle of the floor at s0 and at s1
+    mouths: tuple[tuple[Point, Point], tuple[Point, Point]]  # across the floor at s0 and s1
     width: float
     flipped: set[int]  # strips whose lo and hi sides swap in this chain's frame
 
@@ -288,7 +292,7 @@ def _box(points: list[Point]) -> tuple[float, float, float, float]:
 def _chains(strips: list[Strip], index: Index) -> list[Chain]:
     sets = _Sets(len(strips))
     boxes = [_box(s.corners()) for s in strips]
-    for a, b in _near_pairs(boxes, SIDE_OPEN_M + 0.5):
+    for a, b in _near_pairs(boxes, 2 * SIDE_OPEN_M + CROSS_OPEN_M + 1.0):  # the longest bridge
         if _carries_on(strips[a], strips[b], index):
             sets.join(a, b)
     chains = []
@@ -299,17 +303,21 @@ def _chains(strips: list[Strip], index: Index) -> list[Chain]:
         first = min(members, key=lambda m: spans[m][0])
         last = max(members, key=lambda m: spans[m][1])
         s0, s1 = spans[first][0], spans[last][1]
-        end0 = _centre(spans[first], s0, u, v)
-        end1 = _centre(spans[last], s1, u, v)
+        ends = _centre(spans[first], s0, u, v), _centre(spans[last], s1, u, v)
+        mouths = _mouth(spans[first], s0, u, v), _mouth(spans[last], s1, u, v)
         width = min(strips[m].width for m in members)
         flipped = {m for m in members if _frame(strips[m], u)}
-        chains.append(Chain(members, u, v, s0, s1, (end0, end1), width, flipped))
+        chains.append(Chain(members, u, v, s0, s1, ends, mouths, width, flipped))
     return chains
 
 
 def _centre(span: tuple, s: float, u: Point, v: Point) -> Point:
     l_ = (span[2] + span[3]) / 2
     return (s * u[0] + l_ * v[0], s * u[1] + l_ * v[1])
+
+
+def _mouth(span: tuple, s: float, u: Point, v: Point) -> tuple[Point, Point]:
+    return tuple((s * u[0] + t * v[0], s * u[1] + t * v[1]) for t in (span[2], span[3]))
 
 
 def _carries_on(a: Strip, b: Strip, index: Index) -> bool:
@@ -356,24 +364,59 @@ def _along(e: Edge, u: Point) -> tuple[float, float]:
     return e[0] * u[0] + e[1] * u[1], e[2] * u[0] + e[3] * u[1]
 
 
-def _lanes(chains: list[Chain], strips: list[Strip], index: Index) -> list[tuple[list[int], bool]]:
-    """Chains joined round bends: (chains, is it 2 m or longer)."""
+@dataclass
+class Lane:
+    members: list[int]  # chains
+    long: bool  # 2 m or longer: a lane; shorter: part of a door
+    corners: list[list[Point]]  # the floor where two stretches meet round a bend
+
+
+def _lanes(chains: list[Chain], strips: list[Strip], index: Index) -> list[Lane]:
+    """Chains joined round bends."""
     sets = _Sets(len(chains))
+    corners = []
     boxes = [_box(list(c.ends)) for c in chains]
     for a, b in _near_pairs(boxes, 2 * LANE_M):
         one, two = chains[a], chains[b]
         if abs(one.u[0] * two.u[1] - one.u[1] * two.u[0]) <= SAME_WAY:
             continue
-        reach = max(one.width, two.width) + WALL_THICKNESS_M + ROUND
-        for p in one.ends:
-            for q in two.ends:
-                if hypot(p[0] - q[0], p[1] - q[1]) <= reach and not index.crosses(p, q):
-                    sets.join(a, b)
+        if _on_floor(_halfway(one), [b], strips, chains) or _on_floor(
+            _halfway(two), [a], strips, chains
+        ):
+            continue  # one floor seen both ways (a small box), not two lanes meeting
+        corner = _bend(one, two, index)
+        if corner:
+            sets.join(a, b)
+            corners.append((a, corner))
     lanes = []
     for members in sets.groups():
         length = sum(chains[c].s1 - chains[c].s0 for c in members)
-        lanes.append((members, length >= LANE_M - ROUND))
+        mine = [corner for c, corner in corners if c in members]
+        lanes.append(Lane(members, length >= LANE_M - ROUND, mine))
     return lanes
+
+
+def _bend(one: Chain, two: Chain, index: Index) -> list[Point] | None:
+    """The corner floor, if the two stretches both end where their middle lines meet."""
+    (ux, uy), (wx, wy) = one.u, two.u
+    det = ux * wy - uy * wx
+    for k, p in enumerate(one.ends):
+        for j, q in enumerate(two.ends):
+            # how far past each end (outwards) the middle lines meet
+            t = ((q[0] - p[0]) * wy - (q[1] - p[1]) * wx) / det * (1 if k else -1)
+            r = ((q[0] - p[0]) * uy - (q[1] - p[1]) * ux) / det * (1 if j else -1)
+            near = all(
+                -w / 2 - BEND_BACK_M <= d <= w + BEND_ON_M
+                for d, w in ((t, one.width), (r, two.width))
+            )
+            if near and not index.crosses(p, q):
+                return [*one.mouths[k], *two.mouths[j][::-1]]
+    return None
+
+
+def _halfway(chain: Chain) -> Point:
+    (x0, y0), (x1, y1) = chain.ends
+    return (x0 + x1) / 2, (y0 + y1) / 2
 
 
 def _across(gap: Gap, members: list[int], strips: list[Strip], chains: list[Chain], index) -> bool:
@@ -391,6 +434,18 @@ def _across(gap: Gap, members: list[int], strips: list[Strip], chains: list[Chai
 
 def _touches(p: Point, sides: list[tuple[int, Edge]], index: Index) -> bool:
     return any(to_edge(*p, e)[0] <= index.items[n].radius + ON_M for n, e in sides)
+
+
+def _in_corner(p: Point, lane: Lane) -> bool:
+    return any(_in_polygon(p, corner) for corner in lane.corners)
+
+
+def _in_polygon(p: Point, pts: list[Point]) -> bool:
+    inside = False
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1], strict=True):
+        if (y0 > p[1]) != (y1 > p[1]) and p[0] < x0 + (p[1] - y0) * (x1 - x0) / (y1 - y0):
+            inside = not inside
+    return inside
 
 
 def _on_floor(p: Point, members, strips, chains, reach: float = 0.0) -> bool:
@@ -413,7 +468,8 @@ def _on_floor(p: Point, members, strips, chains, reach: float = 0.0) -> bool:
 
 def _doors(gaps: list[Gap], groups: list[int | None], index: Index) -> list[Passage]:
     """One passage per opening; gaps beside, behind or around it are part of it."""
-    opening = [_in_line(index, g) for g in gaps]
+    jambs = [_in_line_at(index, g) for g in gaps]
+    opening = [bool(j) for j in jambs]
     at = [_vertices(index, g.a) | _vertices(index, g.b) for g in gaps]
     sets = _Sets(len(gaps))
     same = _Sets(len(gaps))
@@ -424,7 +480,7 @@ def _doors(gaps: list[Gap], groups: list[int | None], index: Index) -> list[Pass
                 same.join(a, b)
             elif (not opening[a] or not opening[b]) and at[a] & at[b]:
                 sets.join(a, b)
-            if opening[a] and opening[b] and _same_opening(gaps[a], gaps[b]):
+            if jambs[a] & jambs[b] or (opening[a] and _same_opening(gaps[a], gaps[b])):
                 sets.join(a, b)
                 same.join(a, b)
     out = []
@@ -443,8 +499,10 @@ def _doors(gaps: list[Gap], groups: list[int | None], index: Index) -> list[Pass
                 d = min(doors, key=lambda d: _distance_to(gaps[m], [gaps[k] for k in doors[d]]))
                 widths[d] = min(widths[d], gaps[m].width)
         for d, ms in doors.items():
-            best = min((gaps[m] for m in ms), key=_rank)
-            out.append(Passage(widths[d], best.middle))
+            best = min(
+                ms, key=lambda m: (-len(jambs[m]), _rank(gaps[m]))
+            )  # walls at both ends first
+            out.append(Passage(widths[d], gaps[best].middle))
     return out
 
 
@@ -466,7 +524,13 @@ def _vertices(index: Index, p: Point) -> set[tuple]:
 
 
 def _in_line(index: Index, gap: Gap) -> bool:
-    """Is the gap an opening in a wall: does a wall end at it and carry on along its line?"""
+    return bool(_in_line_at(index, gap))
+
+
+def _in_line_at(index: Index, gap: Gap) -> set[tuple]:
+    """The wall ends at which the gap is an opening: the wall carries on along the gap's line.
+    Two openings from one such jamb are one door measured to different far sides."""
+    found = set()
     for p, q in ((gap.a, gap.b), (gap.b, gap.a)):
         length = hypot(p[0] - q[0], p[1] - q[1])
         if length == 0:
@@ -480,11 +544,11 @@ def _in_line(index: Index, gap: Gap) -> bool:
             e = item.edges[0]
             for (vx, vy), (wx, wy) in (((e[0], e[1]), (e[2], e[3])), ((e[2], e[3]), (e[0], e[1]))):
                 run = hypot(wx - vx, wy - vy)
-                if run < WALL_THICKNESS_M or hypot(x - vx, y - vy) > item.radius + ON_M:
-                    continue  # a post shorter than a wall is thick has no line of its own
+                if run < POST_M or hypot(x - vx, y - vy) > item.radius + ON_M:
+                    continue  # a tiny post has no line of its own
                 if ((wx - vx) * d[0] + (wy - vy) * d[1]) / run >= IN_LINE:
-                    return True
-    return False
+                    found.add((n, round(vx, 3), round(vy, 3)))
+    return found
 
 
 def _same_opening(g: Gap, h: Gap) -> bool:

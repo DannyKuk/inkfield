@@ -50,4 +50,4 @@ Counts are the walk-grid cells (0.5 m, so 4 cells per m²) that some marker walk
 
 ## What changed for callers
 
-Without an answer `map_area` keeps the ground, so a layout that never went through the question keeps it too. The paper fixture carries the answer "outside" (one point, written by `scripts/spike_to_layout.py`), so its numbers are as before: 582 cells off, rule 1's limit 41.4 m. The tests that pin 221 and 1911 write the answer in. The digital sample doesn't change: none of its dropped ground is walked to. `map_area` takes about 5 ms on the paper sample (was 3).
+Without an answer `map_area` keeps the ground, so a layout that never went through the question keeps it too. The paper fixture carries the answer "outside" (one point, written by `scripts/spike_to_layout.py`), so its numbers are as before: 582 cells off, rule 1's limit 41.4 m. The tests that pin 221 and 1911 write the answer in. The digital sample doesn't change: none of its dropped ground is walked to. Speed: `map_area` and `cut_off_ground` take 3 to 4 ms on the samples and about 56 ms on a random map of 400 walls (54 ms before).

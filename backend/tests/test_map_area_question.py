@@ -239,3 +239,15 @@ def test_slivers_size_comes_from_config():
     cfg = load_config()
     cfg["map_area"]["min_ask_m2"] = 2.0
     assert [round(q.area_m2 * 4) for q in find_outside_questions(corner_door(31.0), cfg)] == [12]
+
+
+def test_a_stored_point_drops_whatever_cut_off_region_it_lands_in_after_an_edit():
+    (first,) = find_outside_questions(make(**SLANTED))
+    # the edit closes the bottom-left gap and opens one in the slant: another gap, another region
+    walls = SLANTED["walls"][:2] + [((45.0, 36.0), on_slant(33.0)), (on_slant(30.0), (8.0, 33.0))]
+    edited = make(**dict(SLANTED, walls=walls + [((8.0, 33.0), (5.0, 5.0))]))
+    (second,) = find_outside_questions(edited)
+    assert second.gaps != first.gaps and second.area_m2 == 77.75
+    kept = Layout.model_validate({**edited.model_dump(), "outside": [first.point]})
+    assert find_outside_questions(kept) == []
+    assert lost(kept) == 311

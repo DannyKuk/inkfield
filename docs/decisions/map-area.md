@@ -57,7 +57,7 @@ Without an answer `map_area` keeps the ground, so a layout that never went throu
 Cut-off ground stays when the user drew something in it: a cover, or a wall more than 2 m from the markers' ground ("ink"). Two kinds of stroke are not ink, because they are the outline sketched loosely:
 
 1. **A doubled line.** A wall piece that runs alongside an outline wall (a wall within 2 m of the markers' ground), at most 3 m from it and within 15° of parallel, is that outline drawn twice. Only the part beside the outline wall counts; the part that runs on past its end is still ink.
-2. **An overshooting corner.** The end of a straight run of wall that goes on at most 3 m past where another wall meets or crosses it, and ends free, is the corner drawn past. The run is measured over pieces end to end, so a 10 m yard wall the reader split into 2.5 m pieces is still a wall.
+2. **An overshooting corner.** The end of a straight run of wall that goes on at most 3 m past where another wall meets or crosses it, and ends free, is the corner drawn past. The run must go on behind that point too, so a short spur that only starts at a corner is still drawing. The run is measured over pieces end to end, so a 10 m yard wall the reader split into 2.5 m pieces is still a wall.
 
 A strip between the two lines of a doubled wall is closed at both ends, so it is not asked about and stays on the map; once the outside goes, markers no longer reach it, and rule 10 skips it as it touches ground off the map. The question dashes its closed ends too. Maps without such strokes get the same map as before (both samples); `map_area` takes 3.5 ms on the samples as before, and about 95 ms instead of 60 on a random map of 400 crossing walls.
 
@@ -67,11 +67,14 @@ A strip between the two lines of a doubled wall is closed at both ends, so it is
 | Doubled, in | Bottom wall drawn again 0.8 or 2.5 m further in | asked; goes on "outside" |
 | Overshoot | Right wall runs 2, 2.5 or 3 m past the bottom corner; also as its own piece | asked; goes on "outside" |
 | Stub | Right wall runs 4.5 m past the corner | stays (drawn) |
+| Spur | A 2.5 m wall leaves the bottom-right corner at 45° | stays (drawn) |
 | Parallel wall | A second bottom wall 4 m further out | stays (drawn) |
 | Shed | A closed 4 × 3 m shed on the outer face of the bottom wall | stays (drawn) |
-| #159's layouts | Yard (also with its walls in 2.5 m pieces), flank yard, corner room, divider, yard between two wings (with and without doors), annex, legend box | stay (nothing asked) |
+| #159's layouts | Yard (also with its walls in 2.5 m pieces), flank yard, corner room, divider, yard between two wings (with and without doors; without doors also in 2.5 m pieces), annex, legend box | stay (nothing asked) |
 
-Limit: a 3 m wide corridor drawn along the outside of the outline looks like a doubled line, so the ground beyond it is asked about. The user decides, as for any gap.
+Limits:
+- A 3 m wide corridor drawn along the outside of the outline looks like a doubled line, so the ground beyond it is asked about. The user decides, as for any gap.
+- Also before this change: when the wings' walls come in 2.5 m pieces, the gap at a wing's door into the building is closed to the end of a yard-wall piece instead of across the door. The wing then counts as the markers' ground and the yard between the wings is asked about (the test row is marked as expected to fail).
 
 ## Rooms against the outline (#180)
 
@@ -85,8 +88,8 @@ The pair any rule must tell apart is the room on the outline and the yard betwee
 
 | Case | Layout | Ground outside |
 |---|---|---|
-| Room | SLANTED with a 12 × 5 m marker-free room on its bottom wall, 3 m door; also with the bottom wall in 2.5 m pieces, and with no door | 221, asked; goes on "outside" |
-| Alcove | SLANTED with a 10 × 4.5 m alcove, 3 m mouth, against its bottom wall | 221, asked; goes on "outside" |
+| Room | SLANTED with a marker-free room 12 m wide and 6 to 7 m deep on its bottom wall, 3 m door; also with the bottom wall in 2.5 m pieces, and with no door | 221, asked; goes on "outside" |
+| Alcove | SLANTED with an alcove 10 m wide and about 6 m deep, 3 m mouth, against its bottom wall | 221, asked; goes on "outside" |
 | Paper sample with a room | An 11 × 5 m marker-free room with a 3 m door on its bottom wall | 582 (the fixture already says "outside") |
 | Yard between buildings | Two buildings under one straight top wall, a 3 m door from one into the yard between them, open at the bottom | stays (nothing asked) |
 | #159's layouts | Yard, flank yard, yard between two wings (with and without doors into the building), corner room, divider, annex | stay (nothing asked) |

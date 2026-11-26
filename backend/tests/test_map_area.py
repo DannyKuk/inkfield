@@ -442,6 +442,12 @@ def pieces(a, b, n: int) -> list:
     return [(at(i / n), at((i + 1) / n)) for i in range(n)]
 
 
+def in_pieces(walls: list, most: float = 2.5) -> list:
+    """Each wall as pieces of at most `most` metres."""
+    count = lambda a, b: max(1, int(np.ceil(np.hypot(b[0] - a[0], b[1] - a[1]) / most)))  # noqa: E731
+    return [piece for a, b in walls for piece in pieces(a, b, count(a, b))]
+
+
 def doubled(apart: float, n: int = 1) -> list:
     """SLANTED with its bottom wall drawn a second time, `apart` m further out (+) or in (-)."""
     return SLANTED["walls"] + pieces((45.0, 36.0 + apart), (8.0, 33.0 + apart), n)
@@ -554,6 +560,16 @@ BETWEEN = [
         dict(SLANTED, size=(50.0, 45.0), walls=SLANTED["walls"] + shed(3.0)),
         dict(SLANTED, size=(50.0, 45.0), walls=overshot(4.5)),
         dict(SLANTED, size=(50.0, 45.0), walls=doubled(4.0)),
+        dict(SLANTED, size=(50.0, 45.0), walls=SLANTED["walls"] + [((45, 36), (46.8, 37.8))]),
+        dict(WINGED, walls=in_pieces(FLANK + WINGS)),
+        pytest.param(
+            dict(WINGED, walls=in_pieces(WING_DOORS + WINGS)),
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="also before: the gap from a wing door's jamb is closed to the end of the "
+                "yard wall's second piece, not across the door, so the wing joins the markers",
+            ),
+        ),
         dict(size=(50.0, 30.0), walls=BETWEEN, a=(10.0, 10.0), b=(40.0, 10.0), x=(12.0, 15.0)),
     ],
     ids=[
@@ -569,6 +585,9 @@ BETWEEN = [
         "shed-3",
         "stub-4.5",
         "parallel-4",
+        "spur-2.5",
+        "wings-in-pieces",
+        "wing-doors-in-pieces",
         "yard-between-buildings",
     ],
 )
@@ -580,7 +599,7 @@ def test_ground_the_user_drew_round_stays(kw):
 
 # --- rooms against the outline ---
 
-# A 12 x 5 m marker-free room on SLANTED's bottom wall with a 3 m door
+# A marker-free room 12 m wide, 6 to 7 m deep, on SLANTED's bottom wall with a 3 m door
 SLANT_ROOM = [
     (on_slant(25), (25, 28)),
     ((25, 28), (30, 28)),

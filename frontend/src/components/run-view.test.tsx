@@ -5,7 +5,14 @@ import { RunView } from "./run-view";
 // The 3D scene has its own test (needs WebGL, which jsdom lacks).
 vi.mock("@/components/three-panel", () => ({ ThreePanel: () => <div>3D test scene</div> }));
 
+// jsdom has no EventSource: each test sets the run's events.
+const run = vi.hoisted(() => ({
+  current: {} as Record<string, unknown>,
+}));
+vi.mock("@/lib/use-run-events", () => ({ useRunEvents: () => run.current }));
+
 beforeEach(() => {
+  run.current = { state: "open", events: [], question: null, ended: null, error: null };
   document.documentElement.classList.remove("dark");
   localStorage.clear();
 });

@@ -17,6 +17,7 @@ from app.layout import Layout, Point
 from app.rules.config import Config, load_config
 from app.rules.grid import Grid
 from app.rules.paths import distance_field
+from app.rules.routes import Route, main_routes
 from app.rules.sight import Sight
 
 Kind = Literal["must", "suggest"]
@@ -79,6 +80,11 @@ class RuleContext:
             | (centres[..., 1] > max(ys) + pad)
         )
         return self.grid.with_blocked(outside)
+
+    @cached_property
+    def main_routes(self) -> dict[str, Route | None]:
+        """Shortest walk from each spawn to X on the map grid, keyed "A" and "B"."""
+        return main_routes(self.map_grid, self.layout.markers)
 
     @cached_property
     def longest_walk_m(self) -> float:

@@ -329,13 +329,13 @@ def post_chunked(
 
 
 def test_answer_over_8_kb_is_refused(client: TestClient) -> None:
-    body = json.dumps({"interrupt_id": "x", "answer": "y" * 9000}).encode()
+    body = json.dumps({"interrupt_id": "x", "answer": "y" * 100_000}).encode()
     headers = {"content-type": "application/json"}
     assert_error(client.post("/runs/nope/answer", content=body, headers=headers), 413, "too_large")
     chunks = [body[i : i + 1024] for i in range(0, len(body), 1024)]
     reply, pulled = post_chunked(client, "application/json", chunks, path="/runs/nope/answer")
     assert (reply["status"], reply["error"]["code"]) == (413, "too_large")
-    assert pulled < len(chunks)
+    assert pulled <= 10 < len(chunks)
 
 
 def test_json_over_one_mb_is_refused(client: TestClient) -> None:

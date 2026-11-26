@@ -1037,3 +1037,113 @@ def test_every_marker_cutout_keeps_its_lines(paper_reading: Reading) -> None:
     page[300:303, 600:660] = 0  # a 3 m wall: smaller than a marker blob
     (cutout,) = read_sketch(page).cutouts
     assert cutout.read_as == "marker" and len(cutout.fallback_walls) == 1
+
+
+# --- a letter touching a wall ---
+
+
+def _draw_a(page: np.ndarray, x: int, bottom: int, size: int = 70) -> None:
+    top = bottom - size
+    cv2.line(page, (x, bottom), (x + size // 2, top), 0, 3)
+    cv2.line(page, (x + size // 2, top), (x + size, bottom), 0, 3)
+    bar = bottom - size * 2 // 5
+    cv2.line(page, (x + size // 4, bar), (x + size * 3 // 4, bar), 0, 3)
+
+
+def _draw_x(page: np.ndarray, x: int, bottom: int, size: int = 40) -> None:
+    cv2.line(page, (x, bottom - size), (x + size, bottom), 0, 3)
+    cv2.line(page, (x + size, bottom - size), (x, bottom), 0, 3)
+
+
+LETTERS_ON_WALLS = {  # how to draw the letter from its left x and bottom y, and its size
+    "A": (lambda p, x, bottom: _draw_a(p, x, bottom), 70, 70),
+    "B": (lambda p, x, bottom: _draw_b(p, x, bottom - 80, 80), 40, 80),
+    "X": (lambda p, x, bottom: _draw_x(p, x, bottom), 40, 40),
+}
+WALLS = {  # the walls, and the letter's left x and bottom y
+    "on a wall": (lambda p: _stroke(p, 300, 500, 1100, 503), (650, 500)),
+    "on a frame's floor": (lambda p: _box(p, 300, 200, 800, 500), (650, 700)),
+    "against a wall": (lambda p: _stroke(p, 700, 200, 703, 800), (703, 500)),
+}
+
+
+def _letter_on_wall(letter: str, wall: str):
+    draw, w, h = LETTERS_ON_WALLS[letter]
+    walls, (x, bottom) = WALLS[wall]
+    return walls, lambda p: (walls(p), draw(p, x, bottom)), (x, bottom - h, w, h)
+
+
+def _same_walls(reading: Reading, plain: Reading) -> bool:
+    """The walls lie on the same lines, end to end, within 2 px."""
+    a, b = _rasterise(reading), _rasterise(plain)
+    return not (a & ~dilate(b, 2)).any() and not (b & ~dilate(a, 2)).any()
+
+
+@pytest.mark.parametrize("on", ["white page", "test photo"])
+@pytest.mark.parametrize("wall", list(WALLS))
+@pytest.mark.parametrize("letter", list(LETTERS_ON_WALLS))
+def test_a_letter_touching_a_wall_is_cut_out_and_the_wall_stays_whole(letter, wall, on) -> None:
+    walls, page, (x, y, w, h) = _letter_on_wall(letter, wall)
+    make = _white if on == "white page" else lambda d: _photo(d, corners=AXIS)
+    reading, plain = read_sketch(make(page)), read_sketch(make(walls))
+    assert _same_walls(reading, plain) and reading.covers == plain.covers
+    if (letter, wall) != ("A", "against a wall"):  # a leg at a sharp angle: two walls end to end
+        assert len(reading.walls) == len(plain.walls)
+    (blob,) = reading.marker_candidates
+    scale = reading.size_m[0] / reading.pixels.size_px[0]
+    assert x <= blob[0] / scale <= x + w and y <= blob[1] / scale <= y + h
+    (cutout,) = reading.cutouts
+    bx, by, bw, bh = cutout.box_px
+    assert cutout.read_as == "marker" and abs(bw - w) <= 6 and abs(bh - h) <= 6
+    assert abs(bx - x) <= 4 and abs(by - y) <= 4  # the letter's box, not the wall's
+    if letter in "AB":
+        assert cutout.fallback_walls or cutout.fallback_cover  # "other" gives back its lines
+
+
+def _paste_ink(photo: np.ndarray, box: tuple[int, int, int, int], x: int, y: int) -> None:
+    """Copy the pencil (not the paper) inside `box` of the photo to (x, y)."""
+    bx, by, bw, bh = box
+    src = photo[by : by + bh, bx : bx + bw].astype(np.int16)
+    pencil = np.clip(np.median(src.reshape(-1, 3), axis=0) - src, 0, 255)
+    dst = photo[y : y + bh, x : x + bw].astype(np.int16)
+    photo[y : y + bh, x : x + bw] = np.clip(dst - pencil, 0, 255).astype(np.uint8)
+
+
+def test_the_paper_letters_standing_on_a_wall_are_cut_out(paper, paper_reading) -> None:
+    """Copies of the hand-drawn A and X, standing on the paper sample's bottom wall."""
+    photo = paper.copy()
+    _paste_ink(photo, (296, 444, 86, 84), 480, 778)  # the A's feet on the wall
+    _paste_ink(photo, (810, 539, 39, 32), 700, 832)  # the X
+    reading = read_sketch(photo)
+    assert _same_walls(reading, paper_reading) and len(reading.covers) == 4
+    scale = reading.size_m[0] / reading.pixels.size_px[0]
+    new = [c for c in reading.cutouts if c.box_px[1] > 700]
+    assert [(c.read_as, c.box_px[0] // 10, c.box_px[1] // 10) for c in new] == [
+        ("marker", 48, 77),
+        ("marker", 70, 83),
+    ]
+    blobs = sorted((round(x / scale), round(y / scale)) for x, y, _ in reading.marker_candidates)
+    assert len(blobs) == 5 and sum(y > 760 for _, y in blobs) == 2
+
+
+@pytest.mark.parametrize(
+    "draw",
+    [
+        lambda p: _stroke(p, 650, 440, 653, 500),
+        lambda p: (_stroke(p, 650, 440, 653, 500), _stroke(p, 650, 440, 720, 443)),
+        lambda p: _stroke(p, 650, 460, 653, 540),
+        lambda p: _box(p, 650, 420, 80, 80),
+        lambda p: (_box(p, 650, 400, 80, 60), _stroke(p, 690, 460, 693, 500)),
+        lambda p: _box(p, 650, 360, 140, 140),
+    ],
+    ids=["short wall", "corner", "crossing", "box on its side", "box on a stub", "small room"],
+)
+def test_walls_and_boxes_touching_a_wall_are_not_letters(draw) -> None:
+    """A short wall or a corner off a wall has two stroke ends and no loop: it stays walls."""
+
+    def page(p: np.ndarray) -> None:
+        _stroke(p, 300, 500, 1100, 503)
+        draw(p)
+
+    reading = read_sketch(_white(page))
+    assert reading.marker_candidates == [] and reading.cutouts == []

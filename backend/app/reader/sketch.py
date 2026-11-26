@@ -6,7 +6,8 @@ be letters. It is not a Layout until A, B and X are known (`Reading.to_layout`).
 Pipeline:
 
     ink mask  ->  drop ink off the sheet of paper  ->  join dashed lines  ->  close pen gaps
-              ->  connected parts  ->  classify each part  ->  close nearly-closed boxes
+              ->  connected parts  ->  split letters off walls  ->  classify each part
+              ->  close nearly-closed boxes
               ->  skeleton -> segments  ->  cut out small parts  ->  pixels to metres
 """
 
@@ -19,6 +20,7 @@ from app.layout import Cover, Layout, Markers, Wall
 from app.reader.close import close_open_shape
 from app.reader.ink import ink_layers
 from app.reader.join import DIRECTION_REACH, MIN_DIRECTION_PX, End, join_dashed_lines, stroke_ends
+from app.reader.letters import split_letters
 from app.reader.parts import (
     CUTOUT_MAX,
     Marker,
@@ -138,7 +140,7 @@ def read_pixels(image: np.ndarray) -> PixelReading:
         if touches_edge(part, width, height):
             result.dropped_parts += 1
         else:
-            parts.append(part)
+            parts += split_letters(part, width, eps)  # a letter touching a wall is its own part
     rgb = _rgb(image)
     for part in parts:
         before = len(result.walls), len(result.covers), len(result.markers)

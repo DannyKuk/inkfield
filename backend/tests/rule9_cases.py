@@ -573,6 +573,15 @@ CASES = [
         confirmed=True,
     ),
     Case(
+        "crates-by-wall",
+        "covers in open ground",
+        "two 1 m crates 0.8 m from the outline, 1 m apart: a 3 m strip behind them (a lane, reached"
+        " only through narrow gaps) and the slot between them (a door into it); main gave 1",
+        [],
+        [(1.2, 5.0, 2.0, 8.0), (2.0, 6.0, 3.0, 7.0)],
+        covers=[rect(2.0, 5, 3.0, 6), rect(2.0, 7, 3.0, 8)],
+    ),
+    Case(
         "crate-row",
         "covers in open ground",
         "seven 2 m crates in a row, 1 m apart: the inner four gaps",

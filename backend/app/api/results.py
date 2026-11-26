@@ -86,6 +86,7 @@ class SceneThemeOut(BaseModel):
 
 
 class SceneOut(BaseModel):
+    layout_version: int  # the layout version the scene was built from
     theme: str  # the theme to show first
     themes: list[SceneThemeOut]  # every theme the scene was built in, `theme` first
 
@@ -116,6 +117,7 @@ async def get_scene(run_id: str, request: Request) -> SceneOut:
     built = await _produced(request, run_id, "scene", "scene")
     base = f"/runs/{run_id}/scene"
     return SceneOut(
+        layout_version=built["layout_version"],
         theme=built["theme"],
         themes=[
             SceneThemeOut(

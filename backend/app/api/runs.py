@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncIterator
-from dataclasses import replace
+from dataclasses import asdict, replace
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from starlette.formparsers import MultiPartException, MultiPartParser
 
 from app.agent.runs import PipelineRunner, Run, RunStatus
+from app.agent.trace import Outcome
 from app.api import results
 from app.api.drivers import RunDrivers
 from app.api.errors import ApiError
@@ -41,6 +42,16 @@ class VersionOut(BaseModel):
     note: str
 
 
+class StageOut(BaseModel):
+    stage: str
+    round: int | None
+    layout_version: int | None
+    started: str
+    seconds: float
+    cost_usd: float
+    outcome: Outcome
+
+
 class RunOut(BaseModel):
     id: str
     created: str
@@ -52,6 +63,7 @@ class RunOut(BaseModel):
     question: dict[str, Any] | None  # while waiting: interrupt_id, round, question, options, skip
     layout: dict[str, Any] | None  # the newest layout version (metres, see the layout contract)
     versions: list[VersionOut]  # one per layout change; the first is what was read
+    stages: list[StageOut]  # every stage run so far, oldest first, with its time and spend
 
 
 def _runner(request: Request) -> PipelineRunner:
@@ -72,6 +84,7 @@ async def run_out(request: Request, run_id: str) -> RunOut:
         **{k: getattr(run, k) for k in RunOut.model_fields if hasattr(run, k)},
         layout=versions[-1]["layout"] if versions else None,
         versions=[VersionOut(**{k: v[k] for k in VersionOut.model_fields}) for v in versions],
+        stages=[StageOut(**asdict(s)) for s in _runner(request).stages.list(run_id)],
     )
 
 

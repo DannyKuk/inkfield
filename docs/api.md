@@ -29,11 +29,26 @@ Starting from an image takes png, jpg or heic up to 15 MB; a layout body up to 1
 | `created`, `updated` | string | ISO 8601 time |
 | `status` | `queued`, `running`, `waiting`, `done`, `stalled`, `failed` | `waiting` = paused on `question`; `stalled` = a crash stopped it |
 | `stage` | string or null | Last finished stage: `read`, `check`, `playtest`, `propose_fixes`, `approve`, `apply`, `scene`; while waiting, the stage that asks: `read_question` (reading a sketch) or `approve` |
-| `cost_usd` | number | Model spend so far |
+| `cost_usd` | number | Model spend so far: every call on the run's ledger, also those of a stage that failed |
 | `error` | string or null | Set when `status` is `failed` |
 | `question` | Question or null | Set while `status` is `waiting` |
 | `layout` | Layout or null | Newest layout version |
 | `versions` | list of objects with `version`, `stage`, `note` | One per layout change; the first is what was read |
+| `stages` | list of Stage | Every stage run so far, oldest first |
+
+### Stage
+
+One entry each time a stage ran (`read` and the stages that ask run more than once).
+
+| Field | Type | Meaning |
+|---|---|---|
+| `stage` | string | The stage, as in `stage` of the Run |
+| `round` | number or null | The fix round it ran in; null while reading the sketch |
+| `layout_version` | number or null | The newest layout version when it ended (`versions[].version`); null while reading has no layout yet |
+| `started` | string | ISO 8601 time, UTC, in milliseconds |
+| `seconds` | number | How long it ran; for a stage that asks, until it asked |
+| `cost_usd` | number | Model spend while it ran |
+| `outcome` | `done`, `asked`, `failed` | `asked`: it paused on a question and runs again after the answer |
 
 ### Question
 
@@ -51,7 +66,7 @@ While reading an uploaded sketch the run can ask first: `round` is 0, the run's 
 
 ## Results
 
-The layout is in the Run (`layout`, newest version). Rule results, bot numbers and the scene have their own calls, each a 404 `not_ready` until its stage has produced it (a stage's result stays after the run moves on). `check` and `playtest` carry `layout_version`, the layout version they were computed on. After a fix is applied the run's `layout` is the new version while `check` and `playtest` still describe the old one until their stage runs again (and `check` is ahead of `playtest` for a moment). Draw rule markers and kill zones only when `layout_version` equals the newest `versions[].version` of the run.
+The layout is in the Run (`layout`, newest version). Rule results, bot numbers and the scene have their own calls, each a 404 `not_ready` until its stage has produced it (a stage's result stays after the run moves on). `check`, `playtest` and `scene` carry `layout_version`, the layout version they were computed on. After a fix is applied the run's `layout` is the new version while `check` and `playtest` still describe the old one until their stage runs again (and `check` is ahead of `playtest` for a moment). Draw rule markers and kill zones only when `layout_version` equals the newest `versions[].version` of the run.
 
 ### Check (`GET /runs/{id}/check`)
 
@@ -73,7 +88,7 @@ The bot numbers of the last playtest: `layout_version`, `rounds` (per arrangemen
 
 ### Scene (`GET /runs/{id}/scene`)
 
-`theme` is the theme to show first (the layout's own `theme`, else `industrial`); `themes` lists every theme the scene was built in, that one first, each with its `name`, the paths of its files on this API (`glb`: `/runs/{id}/scene/<name>.glb`, `preview`: `/runs/{id}/scene/<name>.png`) and its `sky` colour (sRGB hex such as `#c4ceda`, for the viewer's background). The scene is built once, after the last round, in every theme. The file routes check `{theme}` against the known themes (404 `not_found` otherwise) and read fixed names from the run's own folder; nothing in the request picks a file.
+`layout_version` is the layout version the scene was built from. `theme` is the theme to show first (the layout's own `theme`, else `industrial`); `themes` lists every theme the scene was built in, that one first, each with its `name`, the paths of its files on this API (`glb`: `/runs/{id}/scene/<name>.glb`, `preview`: `/runs/{id}/scene/<name>.png`) and its `sky` colour (sRGB hex such as `#c4ceda`, for the viewer's background). The scene is built once, after the last round, in every theme. The file routes check `{theme}` against the known themes (404 `not_found` otherwise) and read fixed names from the run's own folder; nothing in the request picks a file.
 
 ## Events (`GET /runs/{id}/events`)
 

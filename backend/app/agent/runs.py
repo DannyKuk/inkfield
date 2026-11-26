@@ -1,6 +1,7 @@
 """Runs: the `runs` table and a thin driver around the graph. One process only (in-memory guard)."""
 
 import sqlite3
+import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, closing
@@ -17,6 +18,8 @@ from langgraph.types import Command
 from app.agent.graph import NodeHook, build_graph
 from app.agent.history import EventLog
 from app.agent.read_stage import ANSWER_CHECKS
+from app.agent.trace import Outcome, StageLog, StageRun
+from app.llm.cost import CallStore
 from app.settings import Settings, get_settings
 
 RUNS_DB = "runs.sqlite"
@@ -80,7 +83,7 @@ class Run:
     status: RunStatus
     stage: str | None
     layout_versions: int  # count only; the layouts are in the checkpoint
-    cost_usd: float
+    cost_usd: float  # the run's ledger total, so spend of a stage that failed counts too
     error: str | None
     question: dict[str, Any] | None = None  # set while waiting: {"interrupt_id", "round", ...}
 
@@ -166,11 +169,40 @@ def _config(run_id: str) -> dict[str, Any]:
     return {"configurable": {"thread_id": run_id}}  # run id = thread id
 
 
+@dataclass
+class _Running:
+    """A stage the driver saw start, and where the run stood then."""
+
+    stage: str
+    round: int | None
+    started: str
+    clock: float
+    spent: float
+
+
+@dataclass
+class _Where:
+    """The fix round and the newest layout version, followed through the stream's updates."""
+
+    round: int | None = None
+    version: int | None = None
+
+    def follow(self, update: Any) -> None:
+        if not isinstance(update, dict):
+            return
+        if "round" in update:
+            self.round = update["round"]
+        if versions := update.get("layout_versions"):
+            self.version = versions[-1]["version"]
+
+
 class PipelineRunner:
     def __init__(self, graph: CompiledStateGraph, store: RunStore) -> None:
         self.graph = graph
         self.store = store
         self.history = EventLog(store.path)  # every event `events()` yields, for late readers
+        self.stages = StageLog(store.path)  # time and spend of every stage the driver ran
+        self.calls = CallStore(store.path)  # the model calls of every run (the cost ledger)
         self._active: set[str] = set()  # runs with a driver in this process
 
     @classmethod
@@ -232,7 +264,7 @@ class PipelineRunner:
         if status is RunStatus.WAITING:  # the node that asks
             stage = next((t.name for t in snap.tasks if t.interrupts), "approve")
         versions = len(values.get("layout_versions", []))
-        cost = values.get("cost_usd", 0.0)
+        cost = self.calls.total(run_id)
         error = row.error if status is RunStatus.FAILED else None
         settled = True
         if (status, stage, versions, cost, error) != (
@@ -296,10 +328,13 @@ class PipelineRunner:
             raise RunConflict("run is already running")
         self._active.add(run_id)  # no await since the check above: a double call cannot pass
         stage: str | None = None
+        running: _Running | None = None
+        where = _Where()
         try:
             run, snap = await self._truth(run_id, running=False)
             self._fits(run, snap, graph_input)
             self.store.update(run_id, status=RunStatus.RUNNING, error=None)
+            where.follow(snap.values)
             async for part in self.graph.astream(
                 graph_input,
                 _config(run_id),
@@ -308,20 +343,33 @@ class PipelineRunner:
                 version="v2",
             ):
                 if part["type"] == "tasks":
-                    if "triggers" in part["data"]:  # a task's start; its result has no triggers
-                        stage = part["data"]["name"]
+                    task = part["data"]
+                    if "triggers" in task:  # a task's start; its result has no triggers
+                        stage = task["name"]
+                        running = self._start_stage(run_id, stage, where)
                         yield self._record(run_id, "stage_started", {"stage": stage})
+                    elif running:  # its result: the node returned, asked or raised
+                        outcome: Outcome = "done"
+                        if task.get("error"):
+                            outcome = "failed"
+                        elif task.get("interrupts"):
+                            outcome = "asked"
+                        self._end_stage(run_id, running, where, outcome)
+                        running = None
                 elif part["type"] == "custom":
                     yield self._record(run_id, "progress", part["data"])
                 else:
-                    for node in part["data"]:
+                    for node, update in part["data"].items():
                         if node == "__interrupt__":
                             continue
+                        where.follow(update)
                         self.store.update(run_id, stage=node)
                         yield self._record(run_id, "stage_finished", {"stage": node})
         except RunConflict, InvalidAnswer, RunNotFound:
             raise  # refused before anything ran
         except Exception as error:
+            if running:
+                self._end_stage(run_id, running, where, "failed")
             message = f"{type(error).__name__}: {error}"
             self.store.update(run_id, status=RunStatus.FAILED, error=message)
             self._record(run_id, "error", {"stage": stage, "message": message})
@@ -335,6 +383,22 @@ class PipelineRunner:
         else:
             done = {"status": run.status.value, "cost_usd": run.cost_usd}
             yield self._record(run_id, "finished", done)
+
+    def _start_stage(self, run_id: str, stage: str, where: _Where) -> _Running:
+        started = datetime.now(UTC).isoformat(timespec="milliseconds")
+        return _Running(stage, where.round, started, time.monotonic(), self.calls.total(run_id))
+
+    def _end_stage(self, run_id: str, running: _Running, where: _Where, outcome: Outcome) -> None:
+        row = StageRun(
+            stage=running.stage,
+            round=running.round,
+            layout_version=where.version,
+            started=running.started,
+            seconds=round(time.monotonic() - running.clock, 3),
+            cost_usd=self.calls.total(run_id) - running.spent,
+            outcome=outcome,
+        )
+        self.stages.add(run_id, row)
 
     def _record(self, run_id: str, event: str, data: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         self.history.append(run_id, event, data)

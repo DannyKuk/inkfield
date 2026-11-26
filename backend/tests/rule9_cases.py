@@ -303,6 +303,14 @@ CASES = [
         covers=[rect(21.0, 9.0, 21.6, 9.6)],
     ),
     Case(
+        "crate-off-door-face",
+        "things beside or behind a door",
+        "a crate 0.1 m off the far face of a 1.6 m door: behind the door, not in its wall line",
+        divider((11.0, 1.6)),
+        [door(20.0, 11.0)],
+        covers=[rect(20.3, 10.6, 20.9, 11.4)],
+    ),
+    Case(
         "baffle-short",
         "things beside or behind a door",
         "a 1.5 m wall 1.2 m behind the door: the narrow strip is under 2 m long",
@@ -632,7 +640,6 @@ MAIN_WRONG: dict[str, str] = {
 # Rows right as drawn whose turned or reversed drawing fails: the walk test is not the same
 # from both sides of a gap.
 TURNED_WRONG: dict[str, str] = {
-    "crate-beside-door": "turned, the walk test counts the crate's 0.8 m gap to the wall",
     "hall-doors-end-narrow": "turned or reversed, the walk test misses the bottom door",
 }
 

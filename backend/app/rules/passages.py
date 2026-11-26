@@ -89,7 +89,13 @@ def one_per_passage(gaps: list[Gap], index: Index, min_m: float, shut_m: float) 
         best = min(mine, key=_rank)
         passages.append(Passage(best.width, best.middle))
     rest = [g for g in range(len(gaps)) if g not in owner]
-    passages += _doors([gaps[g] for g in rest], [short.get(g) for g in rest], index)
+    floors = {
+        n: [strips[m].corners() for c in lane.members for m in chains[c].members]
+        for n, lane in enumerate(lanes)
+        if not lane.long
+    }
+    groups = [short.get(g) for g in rest]
+    passages += _doors([gaps[g] for g in rest], groups, [floors.get(n, []) for n in groups], index)
     return sorted(passages, key=lambda p: (round(p.width, 2), p.where))
 
 
@@ -507,7 +513,7 @@ def _on_floor(p: Point, members, strips, chains, reach: float = 0.0) -> bool:
 # --- doors -----------------------------------------------------------------------------------
 
 
-def _doors(gaps: list[Gap], groups: list[int | None], index: Index) -> list[Passage]:
+def _doors(gaps: list[Gap], groups: list, floors: list, index: Index) -> list[Passage]:
     """One passage per opening; gaps beside, behind or around it are part of it."""
     jambs = [_in_line_at(index, g) for g in gaps]
     opening = [bool(j) for j in jambs]
@@ -521,6 +527,11 @@ def _doors(gaps: list[Gap], groups: list[int | None], index: Index) -> list[Pass
                 same.join(a, b)
             elif (not opening[a] or not opening[b]) and at[a] & at[b]:
                 sets.join(a, b)
+            elif opening[a] != opening[b]:
+                door, side = (a, b) if opening[a] else (b, a)
+                walls = {n for n, *_ in jambs[door]}
+                if _beside(gaps[side], floors[side], gaps[door], walls, index):
+                    sets.join(a, b)
             in_line = opening[a] and opening[b]
             if jambs[a] & jambs[b] or (in_line and _same_opening(gaps[a], gaps[b])):
                 sets.join(a, b)
@@ -544,6 +555,28 @@ def _doors(gaps: list[Gap], groups: list[int | None], index: Index) -> list[Pass
             best = min(ms, key=lambda m: (-len(jambs[m]), _rank(gaps[m])))
             out.append(Passage(widths[d], gaps[best].middle))
     return out
+
+
+def _beside(gap: Gap, floor: list, door: Gap, walls: set[int], index: Index) -> bool:
+    """Does the gap run to the door's own walls, with it or the short narrow floor it crosses
+    less than 2 m from the opening: narrow floor beside or behind the door?"""
+    ends = (gap.a, gap.b)
+    on_walls = any(
+        to_edge(*p, e)[0] <= index.items[n].radius + ON_M
+        for p in ends
+        for n in walls
+        for e in index.items[n].edges
+    )
+    if not on_walls:
+        return False
+    lines = [(*gap.a, *gap.b)]
+    for a, b, c, d in floor:  # corners at (s0, lo), (s0, hi), (s1, lo), (s1, hi)
+        lines += [(*a, *b), (*b, *d), (*d, *c), (*c, *a)]
+    near = min(min(to_edge(*q, e)[0] for q in (door.a, door.b)) for e in lines)
+    near = min(
+        near, *(to_edge(*e[k : k + 2], (*door.a, *door.b))[0] for e in lines for k in (0, 2))
+    )
+    return near < LANE_M - ROUND
 
 
 def _distance_to(gap: Gap, others: list[Gap]) -> float:

@@ -141,6 +141,7 @@ def test_scene_files_are_served_with_their_content_types(client: TestClient) -> 
     assert scene.status_code == 200
     base = f"/runs/{run_id}/scene"
     assert scene.json() == {
+        "layout_version": 1,  # every answer was "skip"
         "theme": "industrial",
         "themes": [
             {

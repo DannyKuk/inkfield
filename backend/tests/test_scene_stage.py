@@ -73,6 +73,7 @@ def test_scene_files_are_stored_with_the_run(settings: Settings, fake_blender: l
         "scene-industrial.png",
     ]
     assert state["scene"] == {
+        "layout_version": 1,  # every answer was "skip"
         "theme": "industrial",
         "themes": [
             {

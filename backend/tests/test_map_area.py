@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from scipy.ndimage import label
 
 from app.bots import Arena
 from app.layout import Layout
@@ -11,7 +12,7 @@ from app.reader.outside import apply_outside_answers, find_outside_questions
 from app.rules.base import RuleContext
 from app.rules.config import load_config
 from app.rules.grid import Grid
-from app.rules.map_area import _box, _closings, map_area
+from app.rules.map_area import Point, _box, _closings, cut_off_ground, map_area
 from app.rules.paths import distance_field
 from tests.test_rules_exposure import HALL, SCREENS
 from tests.test_rules_geometry import make
@@ -277,16 +278,38 @@ L_OUTLINE = [
 ]
 
 
-def lost(layout: Layout) -> int:
-    """Cells some marker walks to in the box but not on the map."""
-    grid, box = box_of(layout)
-    area = map_area(layout, grid)
-    before, after = np.zeros(grid.shape, bool), np.zeros(grid.shape, bool)
+def walked(layout: Layout, on: np.ndarray) -> np.ndarray:
+    """Cells some marker walks to on the `on` cells."""
+    grid = Grid.from_layout(layout)
+    cells = np.zeros(grid.shape, bool)
     m = layout.markers
     for start in (m.spawn_a, m.spawn_b, m.objective):
-        before |= np.isfinite(distance_field(grid.with_blocked(~box), start))
-        after |= np.isfinite(distance_field(grid.with_blocked(~area), start))
-    return int((before & ~after).sum())
+        cells |= np.isfinite(distance_field(grid.with_blocked(~on), start))
+    return cells
+
+
+def lost_cells(layout: Layout) -> np.ndarray:
+    """Cells some marker walks to in the box but not on the map."""
+    grid, box = box_of(layout)
+    return walked(layout, box) & ~walked(layout, map_area(layout, grid))
+
+
+def assert_asked_is_lost(layout: Layout) -> np.ndarray:
+    """What the questions tint and count is exactly what markers lose on "outside"; the loss."""
+    grid, box = box_of(layout)
+    cuts = cut_off_ground(layout, grid)
+    asked = np.zeros(grid.shape, bool)
+    for cut in cuts:
+        assert label(cut.region, structure=np.ones((3, 3)))[1] == 1  # one tinted polygon
+        asked |= cut.region
+    gone = lost_cells(answered(layout))
+    assert np.array_equal(gone, asked & walked(layout, box))
+    assert sum(c.walked_m2 for c in cuts) == gone.sum() * grid.cell_m**2
+    return gone
+
+
+def lost(layout: Layout) -> int:
+    return int(lost_cells(layout).sum())
 
 
 @pytest.mark.parametrize(
@@ -466,4 +489,205 @@ def test_an_annex_on_the_outlines_outer_face_stays():
     layout = make(**dict(SLANTED, size=(50.0, 50.0), walls=SLANTED["walls"] + annex))
     grid = Grid.from_layout(layout)
     assert map_area(layout, grid)[grid.cell_of((30.0, t0 + 3))]
+    assert lost(answered(layout)) == 0
+
+
+# --- loosely drawn outlines ---
+
+
+def pieces(a, b, n: int) -> list:
+    """The wall a-b as n pieces end to end, the way the reader hands over a long stroke."""
+    at = lambda t: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)  # noqa: E731
+    return [(at(i / n), at((i + 1) / n)) for i in range(n)]
+
+
+def in_pieces(walls: list, most: float = 2.5) -> list:
+    """Each wall as pieces of at most `most` metres."""
+    count = lambda a, b: max(1, int(np.ceil(np.hypot(b[0] - a[0], b[1] - a[1]) / most)))  # noqa: E731
+    return [piece for a, b in walls for piece in pieces(a, b, count(a, b))]
+
+
+def doubled(apart: float, n: int = 1) -> list:
+    """SLANTED with its bottom wall drawn a second time, `apart` m further out (+) or in (-)."""
+    return SLANTED["walls"] + pieces((45.0, 36.0 + apart), (8.0, 33.0 + apart), n)
+
+
+def shifted(x0: float, x1: float, out: float) -> tuple:
+    """SLANTED's bottom wall between x0 and x1, drawn again `out` m further out."""
+    (a, b), (c, d) = on_slant(x0), on_slant(x1)
+    return (a, b + out), (c, d + out)
+
+
+def overshot(by: float, own_piece: bool = False) -> list:
+    """SLANTED with its right wall drawn `by` m past the bottom corner."""
+    top, right, *rest = SLANTED["walls"]
+    if own_piece:
+        return [top, right, ((45.0, 36.0), (45.0, 36.0 + by)), *rest]
+    return [top, ((45.0, 5.0), (45.0, 36.0 + by)), *rest]
+
+
+def drawn(out: float = 0.0) -> list:
+    """SLANTED's outline as a polygon, its bottom wall `out` m further out (+) or in (-)."""
+    return [(5.0, 5.0), (45.0, 5.0), (45.0, 36.0 + out), (8.0, 33.0 + out), (6.0, 30.5)]
+
+
+def outside_of(grid: Grid, polygon: list) -> np.ndarray:
+    """Cells whose centre is outside the polygon."""
+    xs, ys = grid.centres[..., 0], grid.centres[..., 1]
+    inside = np.zeros(grid.shape, bool)
+    for (x0, y0), (x1, y1) in zip(polygon, polygon[1:] + polygon[:1], strict=True):
+        if y0 != y1:
+            inside ^= ((y0 > ys) != (y1 > ys)) & (xs < x0 + (x1 - x0) * (ys - y0) / (y1 - y0))
+    return ~inside
+
+
+@pytest.mark.parametrize(
+    "walls, outline, expected",
+    [
+        (doubled(0.8), drawn(), 255),
+        (doubled(1.6), drawn(), 394),
+        (doubled(2.5), drawn(), 481),
+        (SLANTED["walls"] + [shifted(12.0, 40.0, 2.5)], drawn(), 506),
+        (doubled(1.6, 15), drawn(), 394),
+        (doubled(-0.8), drawn(-0.8), 223),
+        (doubled(-2.5), drawn(-2.5), 461),
+        (overshot(2.0), drawn(), 533),
+        (overshot(2.5), drawn(), 612),
+        (overshot(3.0), drawn(), 691),
+        (overshot(3.0, own_piece=True), drawn(), 691),
+    ],
+    ids=[
+        "doubled-0.8-out",
+        "doubled-1.6-out",
+        "doubled-2.5-out",
+        "doubled-2.5-out-shorter",
+        "doubled-1.6-out-pieces",
+        "doubled-0.8-in",
+        "doubled-2.5-in",
+        "overshoot-2",
+        "overshoot-2.5",
+        "overshoot-3",
+        "overshoot-3-own-piece",
+    ],
+)
+def test_a_loosely_drawn_outline_still_loses_the_ground_outside_it(walls, outline, expected):
+    layout = make(**dict(SLANTED, walls=walls))
+    assert lost(layout) == 0
+    assert len(find_outside_questions(layout)) == 1
+    gone = assert_asked_is_lost(layout)
+    assert gone.sum() == expected
+    assert not (gone & ~outside_of(Grid.from_layout(layout), outline)).any()
+
+
+PORCH = [((35.0, 5.0), (38.0, 5.0)), ((35.0, 25.0), (38.0, 25.0))]
+
+
+@pytest.mark.parametrize(
+    "walls",
+    [
+        SLANTED["walls"],
+        BUILDING + PORCH,
+        BUILDING + PORCH + [((38.0, 5.0), (38.0, 12.0)), ((38.0, 18.0), (38.0, 25.0))],
+    ],
+    ids=["slanted", "porch-3", "porch-3-fenced"],
+)
+def test_what_is_asked_about_is_what_goes(walls):
+    # a 3 m porch in front of a door reads as the corners drawn past: it is asked about
+    building = dict(size=(50.0, 30.0), a=(10.0, 10.0), b=(30.0, 20.0), x=(20.0, 15.0))
+    layout = make(**dict(SLANTED if walls is SLANTED["walls"] else building, walls=walls))
+    assert assert_asked_is_lost(layout).any()
+
+
+def cross(centre: Point, arm: float, turn: float) -> list:
+    """A + (turn 0) or X (turn 45) shaped cover drawn as two walls with arms of `arm` m."""
+    (x, y), c, s = centre, np.cos(np.radians(turn)) * arm, np.sin(np.radians(turn)) * arm
+    return [((x - c, y - s), (x + c, y + s)), ((x + s, y - c), (x - s, y + c))]
+
+
+@pytest.mark.parametrize("arm", [1.0, 2.0, 3.0])
+@pytest.mark.parametrize("turn", [0.0, 45.0], ids=["plus", "x"])
+@pytest.mark.parametrize(
+    "centre, size, asked",
+    [((25.0, 43.0), (50.0, 50.0), []), ((52.0, 20.0), (60.0, 40.0), [SLANTED_LOST / 4])],
+    ids=["walked", "not-walked"],
+)
+def test_a_cross_shaped_cover_out_in_the_open_is_drawing(centre, size, asked, turn, arm):
+    # walked: under the slant, so that ground stays; not walked: east of the outline, it stays
+    # too, and only the ground under the slant is asked about, as without the cover
+    layout = make(**dict(SLANTED, size=size, walls=SLANTED["walls"] + cross(centre, arm, turn)))
+    grid = Grid.from_layout(layout)
+    assert [q.area_m2 for q in find_outside_questions(layout)] == asked
+    assert lost(answered(layout)) == sum(asked) * 4
+    assert map_area(answered(layout), grid)[grid.cell_of((centre[0] + 0.75, centre[1] + 0.25))]
+
+
+def shed(deep: float) -> list:
+    """A closed 4 m wide shed `deep` m out from SLANTED's bottom wall."""
+    (x0, t0), (x1, t1) = on_slant(20), on_slant(24)
+    return [
+        ((x0, t0), (x0, t0 + deep)),
+        ((x0, t0 + deep), (x1, t1 + deep)),
+        ((x1, t1 + deep), (x1, t1)),
+    ]
+
+
+def annex() -> list:
+    """A room on the outside of SLANTED's bottom wall, its 3 m door facing away from the map."""
+    (x0, t0), (x1, t1) = on_slant(25), on_slant(35)
+    walls = [((x0, t0), (x0, t0 + 6)), ((x1, t1), (x1, t1 + 6))]
+    return walls + [((x0, t0 + 6), (28.5, t0 + 6)), ((31.5, t0 + 6), (x1, t1 + 6))]
+
+
+LEGEND = [((1, 36), (5, 36)), ((5, 36), (5, 38)), ((5, 38), (1, 38)), ((1, 38), (1, 36))]
+YARD_IN_PIECES = pieces((35.0, 5.0), (45.0, 5.0), 4) + pieces((35.0, 25.0), (45.0, 25.0), 4)
+WINGED = dict(size=(60.0, 40.0), a=(10.0, 20.0), b=(40.0, 10.0), x=(25.0, 20.0))
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        dict(size=(50.0, 30.0), walls=BUILDING + YARD, a=(10.0, 10.0), b=(30.0, 20.0)),
+        dict(size=(50.0, 30.0), walls=BUILDING + YARD_IN_PIECES, a=(10.0, 10.0), b=(30.0, 20.0)),
+        dict(size=(60.0, 40.0), walls=FLANK, a=(10.0, 20.0), b=(40.0, 10.0)),
+        dict(size=(50.0, 40.0), walls=U_OUTLINE + CORNER_ROOM, a=(25.0, 15.0), b=(40.0, 15.0)),
+        dict(size=(40.0, 40.0), walls=DIVIDER, a=(2.0, 20.0), b=(10.0, 30.0), x=(12.0, 10.0)),
+        dict(WINGED, walls=FLANK + WINGS),
+        dict(WINGED, walls=WING_DOORS + WINGS),
+        dict(SLANTED, size=(50.0, 50.0), walls=SLANTED["walls"] + annex()),
+        dict(SLANTED, walls=SLANTED["walls"] + LEGEND),
+        dict(SLANTED, size=(50.0, 45.0), walls=SLANTED["walls"] + shed(3.0)),
+        dict(SLANTED, size=(50.0, 45.0), walls=overshot(4.5)),
+        dict(SLANTED, size=(50.0, 45.0), walls=doubled(4.0)),
+        dict(SLANTED, size=(50.0, 45.0), walls=SLANTED["walls"] + [((45, 36), (46.8, 37.8))]),
+        dict(WINGED, walls=in_pieces(FLANK + WINGS)),
+        pytest.param(
+            dict(WINGED, walls=in_pieces(WING_DOORS + WINGS)),
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="also before: the gap from a wing door's jamb is closed to the end of the "
+                "yard wall's second piece, not across the door, so the wing joins the markers",
+            ),
+        ),
+    ],
+    ids=[
+        "yard",
+        "yard-in-pieces",
+        "flank",
+        "corner-room",
+        "divider",
+        "wings",
+        "wing-doors",
+        "annex",
+        "legend",
+        "shed-3",
+        "stub-4.5",
+        "parallel-4",
+        "spur-2.5",
+        "wings-in-pieces",
+        "wing-doors-in-pieces",
+    ],
+)
+def test_ground_drawn_round_stays_however_loosely_the_outline_is_drawn(kw):
+    layout = make(**{"x": (20.0, 15.0), **kw})
+    assert _closings(layout, load_config()["map_area"]["max_gap_m"])  # some door is closed
     assert lost(answered(layout)) == 0

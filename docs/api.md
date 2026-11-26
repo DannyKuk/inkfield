@@ -10,7 +10,7 @@ JSON in and out, metres in layouts ([layout contract](design.md), schema in [lay
 |---|---|---|
 | `POST /runs` | `multipart/form-data` with a file in `image`, or `application/json` `{"layout": Layout}` | 202 + Run |
 | `GET /runs/{id}` | none | 200 + Run |
-| `POST /runs/{id}/answer` | `{"interrupt_id": string, "answer": string}` | 202 + Run |
+| `POST /runs/{id}/answer` | `{"interrupt_id": string, "answer": string}`, `Content-Type: application/json` (else 415 `unsupported_media_type`), at most 16 kB (else 413 `too_large`; room for the longest letters answer with its quotes escaped) | 202 + Run |
 | `GET /runs/{id}/check` | none | 200 + Check, or 404 `not_ready` |
 | `GET /runs/{id}/playtest` | none | 200 + Playtest, or 404 `not_ready` |
 | `GET /runs/{id}/scene` | none | 200 + Scene, or 404 `not_ready` |
@@ -29,11 +29,26 @@ Starting from an image takes png, jpg or heic up to 15 MB; a layout body up to 1
 | `created`, `updated` | string | ISO 8601 time |
 | `status` | `queued`, `running`, `waiting`, `done`, `stalled`, `failed` | `waiting` = paused on `question`; `stalled` = a crash stopped it |
 | `stage` | string or null | Last finished stage: `read`, `check`, `playtest`, `propose_fixes`, `approve`, `apply`, `scene`; while waiting, the stage that asks: `read_question` (reading a sketch) or `approve` |
-| `cost_usd` | number | Model spend so far |
+| `cost_usd` | number | Model spend so far: every call on the run's ledger, also those of a stage that failed |
 | `error` | string or null | Set when `status` is `failed` |
 | `question` | Question or null | Set while `status` is `waiting` |
 | `layout` | Layout or null | Newest layout version |
 | `versions` | list of objects with `version`, `stage`, `note` | One per layout change; the first is what was read |
+| `stages` | list of Stage | Every stage run so far, oldest first |
+
+### Stage
+
+One entry each time a stage ran (`read` and the stages that ask run more than once).
+
+| Field | Type | Meaning |
+|---|---|---|
+| `stage` | string | The stage, as in `stage` of the Run |
+| `round` | number or null | The fix round it ran in; null while reading the sketch |
+| `layout_version` | number or null | The newest layout version when it ended (`versions[].version`); null while reading has no layout yet |
+| `started` | string | ISO 8601 time, UTC, in milliseconds |
+| `seconds` | number | How long it ran; for a stage that asks, until it asked |
+| `cost_usd` | number | Model spend while it ran |
+| `outcome` | `done`, `asked`, `failed`, `cancelled` | `asked`: it paused on a question and runs again after the answer; `cancelled`: the server stopped it (shutdown), it runs again when the run is continued |
 
 ### Question
 
@@ -47,11 +62,11 @@ While reading an uploaded sketch the run can ask first: `round` is 0, the run's 
 | `block_or_room` | a large closed-in area nobody can reach (one question per area) | ids `block` and `room`; both carry the same `area` (`{polygon: [[x, y], ...] in metres, area_m2}`), `suggestion` (`block`, `room` or null: Jev's lean, only a default) and `probability` (Jev's for that option, or null) | `block`, `room` or `skip` |
 | `outside` | ground a marker walks to (10 m² or more) is cut off behind a gap of 4 m or less in the outline, after the block-or-room answers (one question per region, biggest first) | ids `outside` and `map`; both carry the same `area` (`{polygon: [[x, y], ...], area_m2, gaps: [[[x, y], [x, y]], ...], point: [x, y], walls: [[[x, y], [x, y]], ...]}` in metres; `area_m2` is the ground markers walk to, `gaps` the lines taken as the outline, to draw dashed, `walls` the drawn walls within 10 m, for context) | `outside`, `map` or `skip` |
 
-`skip` on `letters` ends the run as `failed` (a map needs A, B and X); a sketch with fewer than three small marks fails without asking. On `block_or_room`, `skip` leaves the area as drawn. On `outside`, `outside` adds the area's `point` to the layout's `outside` list (that ground is off the map for the rules and bots); `map` and `skip` keep the ground ([decision](decisions/map-area.md)). What each answer does to the layout: [decision](decisions/sketch-reading.md).
+`skip` on `letters` ends the run as `failed` (a map needs A, B and X); a sketch with fewer than three small marks fails without asking. Reading a sketch has a time limit (60 s each time `read` runs); past it the run fails with the reason in `error`. On `block_or_room`, `skip` leaves the area as drawn. On `outside`, `outside` adds the area's `point` to the layout's `outside` list (that ground is off the map for the rules and bots); `map` and `skip` keep the ground ([decision](decisions/map-area.md)). What each answer does to the layout: [decision](decisions/sketch-reading.md).
 
 ## Results
 
-The layout is in the Run (`layout`, newest version). Rule results, bot numbers and the scene have their own calls, each a 404 `not_ready` until its stage has produced it (a stage's result stays after the run moves on). `check` and `playtest` carry `layout_version`, the layout version they were computed on. After a fix is applied the run's `layout` is the new version while `check` and `playtest` still describe the old one until their stage runs again (and `check` is ahead of `playtest` for a moment). Draw rule markers and kill zones only when `layout_version` equals the newest `versions[].version` of the run.
+The layout is in the Run (`layout`, newest version). Rule results, bot numbers and the scene have their own calls, each a 404 `not_ready` until its stage has produced it (a stage's result stays after the run moves on). `check`, `playtest` and `scene` carry `layout_version`, the layout version they were computed on. After a fix is applied the run's `layout` is the new version while `check` and `playtest` still describe the old one until their stage runs again (and `check` is ahead of `playtest` for a moment). Draw rule markers and kill zones only when `layout_version` equals the newest `versions[].version` of the run.
 
 ### Check (`GET /runs/{id}/check`)
 
@@ -73,7 +88,7 @@ The bot numbers of the last playtest: `layout_version`, `rounds` (per arrangemen
 
 ### Scene (`GET /runs/{id}/scene`)
 
-`theme` is the theme to show first (the layout's own `theme`, else `industrial`); `themes` lists every theme the scene was built in, that one first, each with its `name`, the paths of its files on this API (`glb`: `/runs/{id}/scene/<name>.glb`, `preview`: `/runs/{id}/scene/<name>.png`) and its `sky` colour (sRGB hex such as `#c4ceda`, for the viewer's background). The scene is built once, after the last round, in every theme. The file routes check `{theme}` against the known themes (404 `not_found` otherwise) and read fixed names from the run's own folder; nothing in the request picks a file.
+`layout_version` is the layout version the scene was built from. `theme` is the theme to show first (the layout's own `theme`, else `industrial`); `themes` lists every theme the scene was built in, that one first, each with its `name`, the paths of its files on this API (`glb`: `/runs/{id}/scene/<name>.glb`, `preview`: `/runs/{id}/scene/<name>.png`) and its `sky` colour (sRGB hex such as `#c4ceda`, for the viewer's background). The scene is built once, after the last round, in every theme. The file routes check `{theme}` against the known themes (404 `not_found` otherwise) and read fixed names from the run's own folder; nothing in the request picks a file.
 
 ## Events (`GET /runs/{id}/events`)
 

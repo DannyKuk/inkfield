@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
-import type { Check, RuleResult } from "@/lib/api";
+import type { Check, Playtest, RuleResult } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
-import { currentCheck, layoutProblem, newestVersion, planRuleMarks, sortRules } from "./map-2d";
+import { currentCheck, currentPlaytest, killCells, layoutProblem, newestVersion, planRuleMarks, rateText, sortRules } from "./map-2d";
 
 const rule = (id: number, over: Partial<RuleResult> = {}): RuleResult => ({
   id,
@@ -117,4 +117,38 @@ test("when every nearby spot is taken, the badge goes where it overlaps least", 
   const last = badges[11].at;
   const nearest = Math.min(...badges.slice(0, 11).map((b) => Math.hypot(b.at[0] - last[0], b.at[1] - last[1])));
   expect(nearest).toBeGreaterThan(0); // not simply stacked on another badge's spot
+});
+
+test("the playtest counts only when it was played on the newest layout", () => {
+  const versions = [1, 2].map((version) => ({ version, stage: "x", note: "" }));
+  const played = (layout_version: number) => ({ layout_version }) as Playtest;
+  expect(currentPlaytest(played(2), versions)).not.toBeNull();
+  expect(currentPlaytest(played(1), versions)).toBeNull();
+  expect(currentPlaytest(null, versions)).toBeNull();
+  expect(currentPlaytest(played(1), [])).toBeNull();
+});
+
+test("kill cells: only cells with kills, shaded against the busiest, clipped to the map", () => {
+  const zones = { cell_m: 5, cols: 3, rows: 2, counts: [[0, 4, 0], [2, 0, 1]] };
+  const cells = killCells(zones, [12, 8]);
+  expect(cells).toEqual([
+    { x: 5, y: 0, w: 5, h: 5, count: 4, share: 1 },
+    { x: 0, y: 5, w: 5, h: 3, count: 2, share: 0.5 },
+    { x: 10, y: 5, w: 2, h: 3, count: 1, share: 0.25 },
+  ]);
+  expect(killCells({ ...zones, counts: [[0, 0, 0], [0, 0, 0]] }, [12, 8])).toEqual([]);
+  expect(killCells({ ...zones, cell_m: 0 }, [12, 8])).toEqual([]);
+});
+
+test("win rates read as a percentage with the interval, one decimal", () => {
+  expect(rateText(0.516, [0.476, 0.556])).toBe("51.6% (47.6-55.6%)");
+  expect(rateText(0.5, null)).toBe("50.0%");
+  expect(rateText(null, null)).toBe("no decided rounds");
+});
+
+test("a rate just outside the fair band never reads as 45 or 55", () => {
+  expect(rateText(0.552, null)).toBe("55.2%");
+  expect(rateText(0.448, null)).toBe("44.8%");
+  expect(rateText(0.55, null)).toBe("55.00%");
+  expect(rateText(0.5504, null)).toBe("55.04%"); // would be "55.0%" with one decimal
 });

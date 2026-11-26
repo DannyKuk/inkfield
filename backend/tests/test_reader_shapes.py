@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw
 
 from app.layout import Cover, Layout, Markers, Wall
 from app.llm.cost import BudgetExceeded, CallStore, RunLedger, UnknownPrice
-from app.llm.decision import DecisionClient, JevAuthError, JevBadRequest
+from app.llm.decision import AskUser, DecisionClient, JevAuthError, JevBadRequest
 from app.prompts import load_prompt
 from app.reader import load_image, read_sketch
 from app.reader.shapes import (
@@ -254,3 +254,56 @@ def test_a_sealed_ring_round_the_arena_is_asked_about():
     markers = Markers(spawn_a=(30.0, 20.0), spawn_b=(50.0, 25.0), objective=(40.0, 22.0))
     areas = find_enclosed_areas(Plan(FRAME + rings), markers)
     assert areas and all(a.kind == "walls" for a in areas)
+
+
+SECOND_ROOM = rect(55, 10, 70, 22)  # sealed, shares the room's right wall
+NARROW_ROOM = rect(55, 10, 65, 22)  # the same, with less floor than the outline across it
+TWO_ROOMS = ["cover", "walls", "walls"]  # neither room settles the outline's part in the other
+
+
+@pytest.mark.parametrize(
+    ("walls", "shape", "asked"),
+    [
+        (ROOM, square(35, 12, 8), ["walls"]),
+        (ROOM, poly((30, 12), (40, 12), (40, 20), (30, 20)), ["walls"]),
+        (ROOM, poly((32, 11), (48, 11), (48, 21), (32, 21)), ["walls"]),
+        (ROOM, poly((45, 14), (62, 14), (62, 20), (45, 20)), ["cover", "walls"]),
+        (ROOM, poly((40, 13), (56, 13), (56, 21), (40, 21)), ["cover", "walls"]),
+        (ROOM, poly((45, 16), (60, 16), (60, 26), (45, 26)), ["cover", "walls"]),
+        (ROOM, poly((55, 12), (70, 12), (70, 20), (55, 20)), ["cover", "walls"]),
+        (ROOM, poly((60, 28), (75, 28), (75, 36), (60, 36)), ["cover", "walls"]),
+        (ROOM, poly((25, 6), (60, 6), (60, 26), (25, 26)), ["cover"]),
+        (ROOM, poly((30, 10), (55, 10), (55, 22), (30, 22)), ["cover"]),
+        (ROOM + SECOND_ROOM, poly((45, 14), (62, 14), (62, 20), (45, 20)), TWO_ROOMS),
+        (ROOM + NARROW_ROOM, poly((35, 14), (60, 14), (60, 20), (35, 20)), TWO_ROOMS),
+    ],
+    ids=[
+        "inside",
+        "inside-flush-against-the-wall",
+        "inside-bigger-than-the-rooms-floor-left",
+        "straddles-one-wall",
+        "pokes-one-cell-past-the-wall",
+        "straddles-a-corner",
+        "touches-the-wall-from-outside",
+        "fully-outside",
+        "contains-the-room",
+        "drawn-on-the-rooms-walls",
+        "spans-two-sealed-rooms",
+        "spans-two-sealed-rooms-with-more-floor-than-one",
+    ],
+)
+def test_an_outline_is_asked_on_its_own_unless_all_its_floor_is_in_one_asked_area(
+    walls, shape, asked
+):
+    assert sorted(a.kind for a in find_enclosed_areas(Plan(FRAME + walls, [shape]), GOOD)) == asked
+
+
+def test_the_straddling_outline_gets_its_own_question_with_its_outline():
+    class Unsure:
+        def decide(self, state, questions):
+            return {name: AskUser("unsure") for name in questions}
+
+    shape = poly((45, 14), (62, 14), (62, 20), (45, 20))
+    questions = ask_block_or_room(Plan(FRAME + ROOM, [shape]), GOOD, Unsure())
+    assert [(q.kind, q.cover) for q in questions] == [("walls", None), ("cover", 0)]
+    assert questions[1].outline == tuple((float(x), float(y)) for x, y in shape.points)

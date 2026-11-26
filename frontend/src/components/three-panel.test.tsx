@@ -28,7 +28,7 @@ test("3D panel shows a loading note, then the canvas", async () => {
 test("if WebGL fails, only the 3D panel shows a message and the 2D panel stays", async () => {
   canvas.fail = true;
   vi.spyOn(console, "error").mockImplementation(() => {}); // React logs the caught error
-  render(<AppShell />);
+  render(<AppShell timeline={null} />);
   expect(await screen.findByText(/3D view unavailable/)).toBeInTheDocument();
   expect(screen.getByText("The map appears here once the sketch is read.")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Map prototyper" })).toBeInTheDocument();

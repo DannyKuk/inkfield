@@ -1,0 +1,126 @@
+import { apiBaseUrl, type Question } from "@/lib/api";
+
+// What the dialog reads from a question, in one place. Every reader is total: a field that is
+// missing or the wrong type gives a default, never an exception.
+export type QuestionKind = "letters" | "area" | "choice";
+
+export const LETTERS = ["A", "B", "X"] as const;
+export type Mark = (typeof LETTERS)[number] | "other";
+
+export interface Candidate {
+  id: string;
+  /** The picture of the cutout. */
+  image: string;
+  /** What the reader made of it, if it did. */
+  read: Mark | null;
+  /** A small drawing the map would lose unless it is one of the letters. */
+  lost: boolean;
+}
+
+export interface Area {
+  /** The outline in metres. */
+  polygon: [number, number][];
+  areaM2?: number;
+}
+
+type Loose = Record<string, unknown>;
+const asRecord = (value: unknown): Loose => (value && typeof value === "object" ? (value as Loose) : {});
+const asString = (value: unknown): string => (typeof value === "string" ? value : "");
+
+/** The question with every field it promises, so the dialog never meets a missing one. */
+export function normalizeQuestion(raw: unknown): Question {
+  const q = asRecord(raw);
+  const options = (Array.isArray(q.options) ? q.options : [])
+    .map(asRecord)
+    .filter((option) => asString(option.id))
+    .map((option) => ({ ...option, id: asString(option.id), label: asString(option.label) || asString(option.id) }));
+  return { ...q, interrupt_id: asString(q.interrupt_id), round: Number(q.round) || 0, question: asString(q.question), options, skip: asString(q.skip) };
+}
+
+/** The id that answers "none of these", or null when the server offers none. */
+export function skipId(question: Question): string | null {
+  return question.skip || null;
+}
+
+/** The server's `kind` when it sends one, else a guess from the options. */
+export function questionKind(question: Question): QuestionKind {
+  const kind = asRecord(question).kind;
+  const options = Array.isArray(question.options) ? question.options : [];
+  if (kind === "letters" && options.length > 0) return "letters";
+  if (kind === "block_or_room") return "area";
+  const ids = options.map((option) => option?.id);
+  if (ids.includes("block") && ids.includes("room")) return "area";
+  if (options.length > 0 && options.every((o) => typeof o?.image === "string" && o.image !== "")) {
+    return "letters";
+  }
+  return "choice";
+}
+
+export function candidates(question: Question): Candidate[] {
+  return (Array.isArray(question.options) ? question.options : []).map((option) => ({
+    id: option.id,
+    image: asString(option.image),
+    read: asMark(option.read),
+    lost: option.lost === true,
+  }));
+}
+
+function asMark(value: unknown): Mark | null {
+  const text = asString(value);
+  if ((LETTERS as readonly string[]).includes(text.toUpperCase())) return text.toUpperCase() as Mark;
+  return text.toLowerCase() === "other" ? "other" : null;
+}
+
+/** The letters not marked exactly once and the ones marked more than once. */
+export function letterProblems(marks: Record<string, Mark | undefined>) {
+  const count = (letter: Mark) => Object.values(marks).filter((mark) => mark === letter).length;
+  return {
+    missing: LETTERS.filter((letter) => count(letter) === 0),
+    extra: LETTERS.filter((letter) => count(letter) > 1),
+  };
+}
+
+/** The answer string for a letter question: the mark of every cutout, as JSON keyed by option id. */
+export function encodeLetterAnswer(marks: Record<string, Mark | undefined>): string {
+  return JSON.stringify(marks);
+}
+
+function parseArea(value: unknown): Area | null {
+  const area = asRecord(value);
+  const polygon = area.polygon;
+  if (!Array.isArray(polygon) || polygon.length < 3) return null;
+  const points = polygon.filter(
+    (p): p is [number, number] =>
+      Array.isArray(p) && typeof p[0] === "number" && typeof p[1] === "number",
+  );
+  if (points.length !== polygon.length) return null;
+  const areaM2 = area.area_m2;
+  return { polygon: points, areaM2: typeof areaM2 === "number" ? areaM2 : undefined };
+}
+
+/** The outline of the area a block-or-room question is about: on the question or on its options. */
+export function areaOf(question: Question): Area | null {
+  const found = [asRecord(question).area, ...(question.options ?? []).map((o) => o?.area)];
+  for (const value of found) {
+    const area = parseArea(value);
+    if (area) return area;
+  }
+  return null;
+}
+
+/** The picture the server sent for the whole question (the area cropped from the sketch), if any. */
+export function questionImage(question: Question): string | null {
+  const image = asRecord(question).image;
+  return typeof image === "string" && image ? image : null;
+}
+
+/** The reader's lean for a block-or-room question; only a hint to show. */
+export function suggestion(question: Question): "block" | "room" | null {
+  const values = [asRecord(question).suggestion, ...(question.options ?? []).map((o) => o?.suggestion)];
+  return values.find((v): v is "block" | "room" => v === "block" || v === "room") ?? null;
+}
+
+/** A picture address the browser can load: pictures the server serves come with a leading slash. */
+export function imageSrc(src: string): string {
+  return src.startsWith("/") ? `${apiBaseUrl().replace(/\/+$/, "")}${src}` : src;
+}

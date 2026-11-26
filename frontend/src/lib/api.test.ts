@@ -104,3 +104,29 @@ test("an answer that is not JSON is an http_error, a failed fetch a network_erro
   const down = stubApi(() => Promise.reject(new TypeError("Failed to fetch")));
   await expect(down.api.getRun("x")).rejects.toMatchObject({ status: 0, code: "network_error" });
 });
+
+test("getCheck, getPlaytest and getScene read the run's results", async () => {
+  const check = { passed: false, rules: [] };
+  const { api, fetchMock } = stubApi(() => json(check));
+  expect(await api.getCheck("abc123")).toEqual(check);
+  await api.getPlaytest("abc123");
+  await api.getScene("abc123");
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    "http://api.test/runs/abc123/check",
+    "http://api.test/runs/abc123/playtest",
+    "http://api.test/runs/abc123/scene",
+  ]);
+});
+
+test("a result that is not made yet is an ApiError not_ready", async () => {
+  const { api } = stubApi(() =>
+    json({ error: { code: "not_ready", message: "the scene of this run is not there yet" } }, 404),
+  );
+  await expect(api.getScene("abc123")).rejects.toMatchObject({ status: 404, code: "not_ready" });
+});
+
+test("sceneFileUrl is the full URL of the .glb or the preview", () => {
+  const api = createApi({ baseUrl: "http://api.test/" });
+  expect(api.sceneFileUrl("a b", "glb")).toBe("http://api.test/runs/a%20b/scene.glb");
+  expect(api.sceneFileUrl("a b", "preview")).toBe("http://api.test/runs/a%20b/scene.png");
+});

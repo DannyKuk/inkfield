@@ -71,6 +71,12 @@ class Settings(BaseSettings):
     app_env: Literal["development", "test", "production"] = "development"
     data_dir: Path = Field(default_factory=default_data_dir)  # uploads etc.; never inside the repo
 
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"  # comma-separated
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
     @property
     def runs_dir(self) -> Path:
         """Pipeline runs: the runs table and the graph checkpoints (two SQLite files)."""

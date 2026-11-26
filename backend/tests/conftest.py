@@ -29,14 +29,8 @@ def _share_cores_between_workers() -> None:
         playtest.DEFAULT_WORKERS = max(1, playtest.DEFAULT_WORKERS // XDIST_WORKERS)
 
 
-@pytest.fixture(autouse=True)
-def fake_stages(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The check and playtest stages return the fixture answers (fair in round 3), fast.
-
-    Tests marked `real_stages` get the rules engine and the bots.
-    """
-    if request.node.get_closest_marker("real_stages"):
-        return
+def use_stub_stages(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The check and playtest stages return the fixture answers (fair in round 3), fast."""
     from app.agent import stubs
 
     def check_layout(layout):
@@ -51,16 +45,9 @@ def fake_stages(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr("app.agent.playtest_stage.playtest_layout", playtest_layout)
 
 
-@pytest.fixture(autouse=True)
-def fake_blender(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> list:
-    """The scene stage writes placeholder files instead of starting Blender.
-
-    Tests marked `blender` get the real thing. Each call is kept in the returned list as
-    `(spec, glb, preview)`.
-    """
+def use_fake_blender(monkeypatch: pytest.MonkeyPatch) -> list:
+    """The scene stage writes placeholder files; each call is kept as `(spec, glb, preview)`."""
     calls: list = []
-    if request.node.get_closest_marker("blender"):
-        return calls
 
     async def build(spec, glb: Path | None = None, preview: Path | None = None, timeout_s=120.0):
         calls.append((spec, glb, preview))
@@ -71,3 +58,18 @@ def fake_blender(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
 
     monkeypatch.setattr("app.agent.scene_stage.build_in_blender_async", build)
     return calls
+
+
+@pytest.fixture(autouse=True)
+def fake_stages(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests marked `real_stages` get the rules engine and the bots, the others the stubs."""
+    if not request.node.get_closest_marker("real_stages"):
+        use_stub_stages(monkeypatch)
+
+
+@pytest.fixture(autouse=True)
+def fake_blender(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> list:
+    """Tests marked `blender` get the real thing, the others placeholder files."""
+    if request.node.get_closest_marker("blender"):
+        return []
+    return use_fake_blender(monkeypatch)

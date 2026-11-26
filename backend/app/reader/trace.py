@@ -1,8 +1,4 @@
-"""Step 4: lines. Skeleton of a stroke part -> paths -> straight segments (Douglas-Peucker).
-
-Port of `trace_paths` and the skeleton loop from docs/spikes/2026-11-sketch3d/codetrace.py.
-Everything here is in pixels: (x, y) with y down.
-"""
+"""Lines: skeleton of a stroke part -> paths -> straight segments (Douglas-Peucker), in pixels."""
 
 import cv2
 import numpy as np

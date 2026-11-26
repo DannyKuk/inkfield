@@ -1,8 +1,4 @@
-"""The rule framework: result type, shared context, registry.
-
-A rule is `(ctx: RuleContext) -> RuleResult`, registered with `@rule(...)` in its own module
-`app/rules/rule_<name>.py`; `check` imports every such module.
-"""
+"""The rule framework: result type, shared context, registry."""
 
 import importlib
 import pkgutil

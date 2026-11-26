@@ -1,9 +1,4 @@
-"""The layout every module reads and writes (docs/design.md section 5).
-
-Units are metres, origin top-left, x right, y down. `Layout.model_validate_json` is the one
-entry point for reading a layout; `layout_schema()` is what the frontend gets as
-`docs/layout.schema.json`.
-"""
+"""The layout every module reads and writes: metres, origin top-left, x right, y down."""
 
 import json
 from typing import Annotated, Literal, Self
@@ -97,5 +92,5 @@ def layout_schema() -> dict:
 
 
 def layout_schema_text() -> str:
-    """The exact text of docs/layout.schema.json."""
+    """The exact text of the committed layout JSON Schema file."""
     return json.dumps(layout_schema(), indent=2) + "\n"

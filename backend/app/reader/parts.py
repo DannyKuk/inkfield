@@ -1,9 +1,4 @@
-"""Steps 2 and 3: connected parts of the ink, and what each part is.
-
-Port of the component loop in docs/spikes/2026-11-sketch3d/codetrace.py. Pixels, y down.
-A part is one of: dropped (touches the photo edge), a marker candidate (a small blob: a letter or
-symbol), a closed shape (cover; the inside border is the outline) or lines (walls).
-"""
+"""Connected parts of the ink, and what each is: a marker blob, a closed shape (cover) or lines."""
 
 from dataclasses import dataclass
 

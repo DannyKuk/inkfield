@@ -1,8 +1,4 @@
-"""Stage results from `backend/tests/fixtures/pipeline/`: no model, no rules, no bots.
-
-The fix stages (`fix_options`, `apply_option`) are the stubs the graph runs. The check and
-playtest files are recorded from the real stages' output, which tests use instead of them.
-"""
+"""Stub stage results read from the test fixtures: no model, no rules, no bots."""
 
 import json
 from pathlib import Path

@@ -1,4 +1,4 @@
-// Generates src/lib/layout/types.ts from docs/layout.schema.json.
+// Generates src/lib/layout/types.ts from the layout JSON Schema.
 // Run: npm run gen:layout-types. A test fails if the committed file is stale.
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -27,7 +27,7 @@ export async function generate(schema) {
   return compile(schema, "Layout", {
     additionalProperties: false,
     bannerComment:
-      "/* Generated from docs/layout.schema.json by `npm run gen:layout-types`. Do not edit. */",
+      "/* Generated from the layout JSON Schema by `npm run gen:layout-types`. Do not edit. */",
   });
 }
 

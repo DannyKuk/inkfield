@@ -1,15 +1,4 @@
-"""The sketch reader: image array in, a reading in metres out. No model, no network.
-
-The reading holds walls, covers, unlabelled marker blobs and cutouts of the small parts that may
-be letters. It is not a Layout until A, B and X are known (`Reading.to_layout`).
-
-Pipeline:
-
-    ink mask  ->  drop ink off the sheet of paper  ->  join dashed lines  ->  close pen gaps
-              ->  connected parts  ->  split letters off walls  ->  classify each part
-              ->  close nearly-closed boxes
-              ->  skeleton -> segments  ->  cut out small parts  ->  pixels to metres
-"""
+"""The sketch reader: image array in, a reading in metres out. No model, no network."""
 
 import time
 from dataclasses import dataclass, field, replace
@@ -95,10 +84,8 @@ class PixelReading:
 class Reading:
     """What the reader found, in metres. Not a Layout yet: it does not know A, B and X.
 
-    `marker_candidates` are the unlabelled small blobs (x, y, radius), left to right.
-    `cutouts` are every small part that may be a letter (blobs, small covers, short lines), with
-    a picture and what code read it as. The reader never reads letters: `markers_confirmed` is
-    always False here, and `to_layout` builds the Layout once A, B and X are known.
+    `marker_candidates` are the unlabelled blobs (x, y, radius), left to right. `cutouts` are the
+    small parts that may be letters; the reader never reads them, so `markers_confirmed` is False.
     """
 
     size_m: tuple[float, float]
@@ -221,10 +208,9 @@ def _cutout(rgb, box, found, before, result: PixelReading, fallback) -> PixelCut
 
 
 def to_metres(pixels: PixelReading, width_m: float = DEFAULT_WIDTH_M) -> Reading:
-    """Scale to metres: the image is `width_m` wide and `width_m * h / w` deep, pixels are square.
+    """Scale to metres: the image is `width_m` wide and pixels are square.
 
-    A pixel (x, y) is its centre, ((x + 0.5) s, (y + 0.5) s) with s = width_m / width_px, so every
-    point lies inside the map. Origin top-left, y down: same as the image.
+    A pixel is placed at its centre, ((x + 0.5) s, (y + 0.5) s), so every point lies inside the map.
     """
     width_px, height_px = pixels.size_px
     scale = width_m / width_px
@@ -260,8 +246,5 @@ def to_metres(pixels: PixelReading, width_m: float = DEFAULT_WIDTH_M) -> Reading
 
 
 def read_sketch(image: np.ndarray, width_m: float = DEFAULT_WIDTH_M) -> Reading:
-    """Read a sketch (RGB, RGBA or grey uint8 array) into walls, covers and marker candidates.
-
-    The map is `width_m` metres wide. Call `.to_layout(markers)` once A, B and X are known.
-    """
+    """Read a sketch (RGB, RGBA or grey uint8 array) into walls, covers and marker candidates."""
     return to_metres(read_pixels(image), width_m)

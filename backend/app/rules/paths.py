@@ -1,9 +1,7 @@
 """Walking distances, reachability and routes on the walk grid (see `grid.py` for the move rules).
 
-Everything is float64 metres. A distance field is a (rows, cols) array: the walking distance from
-the source(s) to each cell centre, `inf` where nobody can get to. A source point that stands in a
-blocked cell (a marker drawn on a wall edge) is moved to the nearest free cell within 1.5 m; if
-there is none, nothing is reachable from it.
+A distance field is a (rows, cols) array of metres, `inf` where nobody can get to. A source in a
+blocked cell is moved to the nearest free cell within 1.5 m; with none, nothing is reachable.
 """
 
 import numpy as np

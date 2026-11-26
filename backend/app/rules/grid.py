@@ -1,21 +1,7 @@
-"""The 0.5 m walk grid every rule reads (docs/decisions/rules-geometry.md).
+"""The 0.5 m walk grid every rule reads: a cell is blocked by any overlap with a wall or cover.
 
-Layout in, grid out. Metres, origin top-left, x right, y down (design section 5). Cell (row, col)
-covers x in [col * 0.5, (col + 1) * 0.5) and y in [row * 0.5, (row + 1) * 0.5); the grid covers the
-whole `size_m` rectangle (a partial last cell counts as a cell). Outside `size_m` nobody walks.
-
-How a cell counts as blocked: **any overlap**. A cell is blocked when a wall or a cover (low or
-full) overlaps it with positive area. A wall is its centre line thickened to 0.4 m (round ends, so
-two walls that meet always close the corner). A cover is its polygon. Touching an edge exactly does
-not block. Testing only the cell centre would let a 0.4 m wall slip between two centres 0.5 m apart,
-so a wall could leak; any-overlap cannot. The price is that obstacles look up to one cell (0.5 m)
-fatter than drawn, so a gap measured on the grid is up to ~0.5 m narrower than the real one.
-
-Moves: 8 neighbours, cost 0.5 m straight and 0.5 * sqrt(2) m diagonal. A diagonal move is allowed
-only when both cells it passes between are free, so a path never squeezes between two blocked
-cells that touch at a corner (and a diagonal wall of blocked cells stays closed). Distances are
-along cell centres, so they are octile distances: up to ~8% longer than the true straight-line
-walk, and a start or goal is rounded to its cell (error under 0.4 m).
+Cell (row, col) covers x in [col * 0.5, (col + 1) * 0.5) and likewise y; touching an edge does not
+block. Moves go to 8 neighbours, and a diagonal needs both cells it passes between to be free.
 """
 
 from dataclasses import dataclass

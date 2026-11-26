@@ -54,10 +54,7 @@ def build_in_blender(
     preview: Path | None = None,
     timeout_s: float = 120.0,
 ) -> BlenderResult:
-    """Build the spec in headless Blender, optionally writing a .glb and a preview PNG.
-
-    stdout has a JSON line {"objects": n, ...} with the seconds spent per step.
-    """
+    """Build the spec in headless Blender, optionally writing a .glb and a preview PNG."""
     with tempfile.TemporaryDirectory() as tmp:
         args = _blender_args(spec, Path(tmp), glb, preview)
         return run_blender(BLENDER_SCRIPT, args, timeout_s=timeout_s)

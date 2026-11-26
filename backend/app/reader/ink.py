@@ -1,8 +1,4 @@
-"""Step 1: which pixels are ink (pen strokes), as a boolean mask.
-
-Port of `ink_mask` and helpers from docs/spikes/2026-11-sketch3d/spike.py. The spike used Pillow
-filters and a Python flood fill; this uses scipy.ndimage (same idea, much faster).
-"""
+"""Which pixels are ink (pen strokes), as a boolean mask."""
 
 import numpy as np
 from PIL import Image, ImageOps

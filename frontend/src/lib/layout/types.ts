@@ -1,4 +1,4 @@
-/* Generated from docs/layout.schema.json by `npm run gen:layout-types`. Do not edit. */
+/* Generated from the layout JSON Schema by `npm run gen:layout-types`. Do not edit. */
 
 export interface Layout {
   version: 1;

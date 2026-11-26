@@ -1,13 +1,4 @@
-"""Run a Blender script headless (`--background`, no UI) with a timeout.
-
-No shell: the command is an argument list. Blender runs in its own process group so a timeout
-kills Blender and anything it spawned. Output goes to temp files, only the last
-`MAX_OUTPUT_BYTES` of each stream are kept, and the run fails if a stream exceeds
-`MAX_OUTPUT_DISK_BYTES` on disk.
-
-`run_blender` is synchronous; `run_blender_async` runs it in a worker thread for the server
-(cancelling it kills Blender).
-"""
+"""Run a Blender script headless with a timeout: no shell, own process group, output size capped."""
 
 import asyncio
 import os
@@ -80,10 +71,7 @@ def _resolve(candidate: Path | str) -> str | None:
 
 
 def find_blender() -> str:
-    """Path to the Blender executable: BLENDER_PATH if set, else `blender` on PATH.
-
-    BLENDER_PATH may be the executable, or a folder / macOS .app bundle containing it.
-    """
+    """Path to the Blender executable: BLENDER_PATH if set, else `blender` on PATH."""
     configured = get_settings().blender_path
     if configured is not None:
         found = _resolve(configured)
@@ -137,8 +125,7 @@ def run_blender(
 ) -> BlenderResult:
     """Run `blender --background --factory-startup --python <script> -- <args>`.
 
-    Raises BlenderNotFound, BlenderTimeout, BlenderOutputTooLarge or BlenderFailed (non-zero
-    exit, which includes a Python error in the script thanks to --python-exit-code 1).
+    Raises BlenderNotFound, BlenderTimeout, BlenderOutputTooLarge or BlenderFailed.
     """
     exe = find_blender()
     if cwd is not None and not Path(cwd).is_dir():

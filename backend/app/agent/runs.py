@@ -1,7 +1,6 @@
 """Runs: the `runs` table and a thin driver around the graph, callable from plain Python.
 
-The checkpoint is the truth; the `runs` row is only a mirror for listings. One process only:
-the "already running" guard lives in memory.
+One process only: the "already running" guard lives in memory.
 """
 
 import sqlite3
@@ -198,8 +197,7 @@ class PipelineRunner:
     async def _truth(self, run_id: str, running: bool | None = None) -> tuple[Run, Any]:
         """The run rebuilt from its checkpoint, and the snapshot it was built from.
 
-        `running` None: ask whether a driver is active at each attempt. A write that loses to a
-        concurrent one is redone from fresh reads, never forced over the newer row.
+        A write that loses to a concurrent one is redone from fresh reads, never forced.
         """
         for _ in range(3):
             active = run_id in self._active if running is None else running
@@ -286,11 +284,8 @@ class PipelineRunner:
     ) -> AsyncIterator[tuple[str, Any]]:
         """Runs the graph until it pauses or finishes, yielding (event, data) as JSON-able dicts.
 
-        Events: `stage_started`, `progress`, `stage_finished` per stage, then `question` or
-        `finished`; a node that raises gives `error`, marks the run `failed` and re-raises. Each
-        event is stored in `history` before it is yielded. `graph_input` must fit the run's state,
-        checked under the single-driver guard; otherwise `RunConflict` or `InvalidAnswer`, nothing
-        runs and no event is stored.
+        Each event is stored in `history` before it is yielded. A `graph_input` that does not fit
+        the run's state raises `RunConflict` or `InvalidAnswer` before anything runs.
         """
         if run_id in self._active:
             raise RunConflict("run is already running")

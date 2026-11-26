@@ -50,7 +50,7 @@ function Panel({
   );
 }
 
-// The page layout every UI ticket fills in (docs/ui.md, "Run view").
+// The page layout the run view fills in.
 // Below md the 2D and 3D panels share the space through tabs; each panel exists once.
 export function AppShell() {
   const [narrowPanel, setNarrowPanel] = useState<PanelName>("2d");
@@ -95,7 +95,7 @@ export function AppShell() {
               empty="The 3D map appears when the scene is built."
               selected={narrowPanel === "3d"}
             >
-              {/* Test scene until the real scene exists (#80). */}
+              {/* Test scene until the real scene exists. */}
               <ThreePanel />
             </Panel>
           </div>

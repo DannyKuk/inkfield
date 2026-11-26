@@ -1,8 +1,4 @@
-"""Child process of the playtest stage: plays batches, one JSON line per finished batch.
-
-Reads `{"layout", "rounds", "seeds"}` from stdin. It runs in its own process group so the
-stage can stop it, and the bots' pool inside it, with one signal.
-"""
+"""Child process of the playtest stage: plays batches, one JSON line per finished batch."""
 
 import json
 import sys

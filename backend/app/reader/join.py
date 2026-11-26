@@ -1,8 +1,4 @@
-"""Join the dashes of a broken pencil line, so faint walls do not become fake doors.
-
-Facing stroke ends are bridged if at most `SAFE_GAP` apart, or `FAINT_BRIDGE_MAX` along faint
-pencil; blank paper is a door. Distances are shares of the image width (metres for 80 m).
-"""
+"""Join the dashes of a broken pencil line, so faint walls do not become fake doors."""
 
 from dataclasses import dataclass
 

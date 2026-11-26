@@ -1,6 +1,4 @@
-"""Find the sheet of paper in a photo, so ink on the desk or on the paper's edge is not map.
-The sheet is a big smooth region; every side of it steps down to a darker desk that runs on to the
-photo border. A drawn line or a shadow has paper beyond it, so neither is taken for the edge."""
+"""Find the sheet of paper in a photo, so ink on the desk or on the paper's edge is not map."""
 
 from dataclasses import dataclass
 

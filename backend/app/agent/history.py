@@ -1,6 +1,6 @@
-"""The event log of every run: kept in `runs.sqlite`, so a client that reconnects can catch up.
+"""The event log of every run in `runs.sqlite`, so a client that reconnects can catch up.
 
-Ids count from 1 per run. One process only: a waiting reader is woken by an in-memory event.
+One process only: a waiting reader is woken by an in-memory event.
 """
 
 import asyncio

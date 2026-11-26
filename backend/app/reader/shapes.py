@@ -4,6 +4,7 @@ import io
 from dataclasses import dataclass, replace
 from typing import Literal
 
+import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
@@ -57,6 +58,7 @@ class ShapeQuestion:
     confidence: float = 0.0
     probabilities: dict[str, float] | None = None
     reason: str = ""  # why there is no suggestion
+    outline: tuple[tuple[float, float], ...] = ()  # the area's polygon in metres, to show it
 
 
 def _inside_point(grid, region: np.ndarray) -> tuple[float, float]:
@@ -147,6 +149,21 @@ def find_enclosed_areas(
     return kept
 
 
+def area_outline(layout: Layout, area: EnclosedArea) -> tuple[tuple[float, float], ...]:
+    """The area's polygon in metres: a closed outline's points, else the region's cells traced."""
+    if area.cover is not None:
+        return tuple((float(x), float(y)) for x, y in layout.covers[area.cover].points)
+    mask = area.region.astype(np.uint8)
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    biggest = max(contours, key=cv2.contourArea)
+    points = cv2.approxPolyDP(biggest, 1.0, closed=True)[:, 0, :]
+    if len(points) < 3:
+        points = biggest[:, 0, :]
+    return tuple(
+        (round((int(c) + 0.5) * CELL_M, 2), round((int(r) + 0.5) * CELL_M, 2)) for c, r in points
+    )
+
+
 def render_area(layout: Layout, area: EnclosedArea) -> Picture:
     """A top-down picture around the area: walls black, covers grey, the area tinted red."""
     rows, cols = np.nonzero(area.region)
@@ -217,13 +234,15 @@ def ask_block_or_room(
         gone = AskUser(f"Jev could not be asked ({type(error).__name__}).")
         answers = {name: gone for name in names}
     return [
-        _question(area, text["ask"], answers[name])
+        _question(area, text["ask"], answers[name], area_outline(layout, area))
         for name, area, text in zip(names, areas, texts, strict=True)
     ]
 
 
-def _question(area: EnclosedArea, text: str, answer) -> ShapeQuestion:
-    base = ShapeQuestion(area.kind, area.area_m2, area.point, text, cover=area.cover)
+def _question(area: EnclosedArea, text: str, answer, outline) -> ShapeQuestion:
+    base = ShapeQuestion(
+        area.kind, area.area_m2, area.point, text, cover=area.cover, outline=outline
+    )
     if isinstance(answer, AskUser):
         return replace(base, reason=answer.reason)
     assert isinstance(answer, ChoiceAnswer)  # a Choice question gets a ChoiceAnswer or AskUser

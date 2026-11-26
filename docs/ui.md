@@ -54,7 +54,7 @@ The app shell from #36, filled in.
 ```
 
 **How the shell is built (#36)**
-- `AppShell` (`frontend/src/components/app-shell.tsx`) holds header, `StageTimeline` placeholder, the 2D and 3D panels and the fix-rounds strip. Later tickets fill the panels; the page route stays `/` until #76 adds the run route.
+- `AppShell` (`frontend/src/components/app-shell.tsx`) holds header, `StageTimeline` placeholder, the 2D and 3D panels and the fix-rounds strip. Later tickets fill the panels. `/` is the start page (`StartPage`); `/runs/[id]` renders `RunView`, which follows the run's events and passes the timeline to `AppShell`.
 - Each panel exists once. From `md` up they sit side by side; below `md` Tabs choose which one is shown (the other is hidden with CSS, so a 3D canvas is never mounted twice).
 - **Dark mode:** a `dark` class on `<html>`, the shadcn convention. A tiny script in `<head>` (`src/lib/theme.ts`) sets it before first paint from the saved choice, else the system setting; the header button toggles it and saves the choice in `localStorage`. No theme library: it is about 20 lines and avoids React 19 script warnings.
 - **3D loading (#37):** `three-panel.tsx` is a client component that loads `three-scene.tsx` (react-three-fiber `Canvas` + drei `OrbitControls`) with `next/dynamic` and `ssr: false`, so three.js never runs on the server and stays out of the first bundle. The scene is a test scene (ground, a wall box, a cover box, a light) until #80; it renders on demand (`frameloop="demand"`), not every frame. An error boundary shows "3D view unavailable" in this panel only if WebGL cannot start. jsdom has no WebGL: tests mock `Canvas` and only check that the panel loads and mounts it.
@@ -87,6 +87,7 @@ Purpose: start a run from a photo of a sketch or one of the two samples.
 +--------------------------------------------------------------------+
 ```
 
+- **Built (#76):** a sample is not a special case for the API: the app fetches `/samples/<name>.png` (byte copies of `docs/samples/`, in `frontend/public/samples/`) and posts it like an upload, so there is no sample endpoint. The file is checked in the browser first (type by MIME or file extension, since HEIC often has no MIME type; size). "Draw a map" waits for #17. Progress is a plain moving bar: `fetch` reports no upload progress.
 - **Components:** Card (drop zone with a dashed border, sample cards), Input `type=file` (hidden, opened by the Button), Button, Alert, Progress.
 - **Empty:** the page above (nothing chosen yet).
 - **Loading:** the chosen card shows Progress "Uploading…", all buttons disabled; on success it opens `/runs/[id]`.

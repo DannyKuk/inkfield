@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
-import Home from "./page";
+import { RunView } from "./run-view";
 
 // The 3D scene has its own test (needs WebGL, which jsdom lacks).
 vi.mock("@/components/three-panel", () => ({ ThreePanel: () => <div>3D test scene</div> }));
@@ -20,9 +20,9 @@ function panelOf(tabName: string) {
 }
 
 test("shell shows the header, the five stages and both map panels", () => {
-  render(<Home />);
+  render(<RunView runId="r1" />);
   expect(screen.getByRole("heading", { name: "Map prototyper" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "New map" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "New map" })).toHaveAttribute("href", "/");
   for (const stage of ["Read", "Check", "Playtest", "Fix rounds", "Scene"]) {
     expect(screen.getByText(stage)).toBeInTheDocument();
   }
@@ -32,7 +32,7 @@ test("shell shows the header, the five stages and both map panels", () => {
 });
 
 test("below md the tabs switch which panel is shown", () => {
-  render(<Home />);
+  render(<RunView runId="r1" />);
   const panel2d = panelOf("2D map");
   const panel3d = panelOf("3D map");
   expect(panel2d).not.toHaveClass("hidden");
@@ -43,7 +43,7 @@ test("below md the tabs switch which panel is shown", () => {
 });
 
 test("the theme button toggles the dark class and remembers the choice", () => {
-  render(<Home />);
+  render(<RunView runId="r1" />);
   const button = screen.getByRole("button", { name: /light and dark theme/ });
   fireEvent.click(button);
   expect(document.documentElement).toHaveClass("dark");

@@ -114,6 +114,26 @@ class RunStore:
         with self._db() as db, db:
             db.execute(f"UPDATE runs SET {sets} WHERE id = ?", (*fields.values(), now(), run_id))
 
+    def update_if_unchanged(self, seen: Run, **fields: Any) -> bool:
+        """Writes only while the row still holds what `seen` read; False when it moved on."""
+        sets = ", ".join(f"{name} = ?" for name in (*fields, "updated"))
+        with self._db() as db, db:
+            cursor = db.execute(
+                f"UPDATE runs SET {sets} WHERE id = ? AND status = ? AND stage IS ?"  # not-a-prompt
+                " AND layout_versions = ? AND cost_usd = ? AND error IS ?",
+                (
+                    *fields.values(),
+                    now(),
+                    seen.id,
+                    seen.status,
+                    seen.stage,
+                    seen.layout_versions,
+                    seen.cost_usd,
+                    seen.error,
+                ),
+            )
+        return cursor.rowcount == 1
+
     def get(self, run_id: str) -> Run:
         with self._db() as db:
             row = db.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
@@ -166,10 +186,22 @@ class PipelineRunner:
 
     async def view(self, run_id: str) -> Run:
         """The run with its true status (from the checkpoint); the row is brought in line."""
-        return (await self._truth(run_id, running=run_id in self._active))[0]
+        return (await self._truth(run_id))[0]
 
-    async def _truth(self, run_id: str, running: bool) -> tuple[Run, Any]:
-        """The run rebuilt from its checkpoint, and the snapshot it was built from."""
+    async def _truth(self, run_id: str, running: bool | None = None) -> tuple[Run, Any]:
+        """The run rebuilt from its checkpoint, and the snapshot it was built from.
+
+        `running` None: ask whether a driver is active at each attempt. A write that loses to a
+        concurrent one is redone from fresh reads, never forced over the newer row.
+        """
+        for _ in range(3):
+            active = run_id in self._active if running is None else running
+            run, snap, settled = await self._rebuild(run_id, active)
+            if settled:
+                break
+        return run, snap
+
+    async def _rebuild(self, run_id: str, running: bool) -> tuple[Run, Any, bool]:
         row = self.store.get(run_id)
         snap = await self.graph.aget_state(_config(run_id))
         values = snap.values
@@ -192,6 +224,7 @@ class PipelineRunner:
         versions = len(values.get("layout_versions", []))
         cost = values.get("cost_usd", 0.0)
         error = row.error if status is RunStatus.FAILED else None
+        settled = True
         if (status, stage, versions, cost, error) != (
             row.status,
             row.stage,
@@ -199,8 +232,8 @@ class PipelineRunner:
             row.cost_usd,
             row.error,
         ):
-            self.store.update(
-                run_id,
+            settled = self.store.update_if_unchanged(
+                row,
                 status=status,
                 stage=stage,
                 layout_versions=versions,
@@ -218,7 +251,7 @@ class PipelineRunner:
             error=error,
             question=question,
         )
-        return run, snap
+        return run, snap, settled
 
     async def reconcile(self) -> None:
         """At startup: rows left `running` by a crash become `stalled` (or `waiting`/`done`)."""
@@ -227,9 +260,19 @@ class PipelineRunner:
                 await self.view(run.id)
 
     # -- driving ---------------------------------------------------------------------------
-    def create(self, sketch: str = "paper-sketch") -> tuple[str, dict[str, Any]]:
+    def create(
+        self,
+        sketch: str = "paper-sketch",
+        layout: dict[str, Any] | None = None,
+        upload: str | None = None,
+    ) -> tuple[str, dict[str, Any]]:
         """A new run: its row and the graph input. Nothing runs until `events(run_id, input)`."""
-        return self.store.create().id, {"sketch": sketch}
+        graph_input: dict[str, Any] = {"sketch": sketch}
+        if layout is not None:
+            graph_input["layout"] = layout
+        if upload is not None:
+            graph_input["upload"] = upload
+        return self.store.create().id, graph_input
 
     async def events(
         self, run_id: str, graph_input: dict[str, Any] | Command | None

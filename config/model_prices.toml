@@ -1,0 +1,14 @@
+# USD per million tokens (input, output) or per call (per_call). The cost a provider reports in
+# its response wins; these prices are used only when it reports none.
+
+# What a running call is assumed to cost: the cap counts it until the call ends (or the run's
+# dearest call so far, if higher).
+call_reserve_usd = 0.005
+
+[models."openai/gpt-6-luna"]
+input = 0.10
+output = 0.50
+
+# Measured, not an official price: $0.011849 for 19 billed calls. Replace if a price list appears.
+[models."typesafe/jev-1.14"]
+per_call = 0.0006

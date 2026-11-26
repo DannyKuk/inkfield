@@ -24,7 +24,7 @@ This holds whether or not #3 adopts LangChain. The reasons are the endpoint and 
 - Use `httpx2` with a transport passed in. Define the questions as Pydantic models and check them before sending. Pad images to 512×512 and check the size before sending (160 px was rejected).
 - Use typed errors (bad request, wrong key, rate limit, timeout, server error). The response body goes in a field, never in the message. Read `usage.cost` from every response.
 - **The recorder must drop the response's `id`.** It is OpenRouter's account-linked generation id.
-- **Re-keying the fixtures:** #41 keys replays on `Prompt.content_hash` (name, version, model, text), but the spike's questions aren't a prompt file yet. Once #43 moves them into `prompts/`, the key is that hash plus each image's SHA-256, which the fixtures store. The 28 cutout PNGs are kept beside the fixtures, so #43 can rebuild each request and check the hashes.
+- **Re-keying the fixtures:** #41 keys replays on a hash of the whole request body ([models](models.md)), not on `Prompt.content_hash`, which only covers the template. For Jev the body holds the questions and the images, so each image counts without a separate hash. The spike's fixtures predate that key: #43 re-records them or rebuilds each request from the 28 cutout PNGs kept beside them.
 
 Look again if we move to TypeSafe's own API, or if the package learns OpenRouter's URL and keeps the cost.
 

@@ -2,8 +2,9 @@
 
 import pytest
 
+from app.layout import Layout
 from app.rules.base import run_rule
-from tests.rule9_cases import CASES, MAIN_WRONG, matched
+from tests.rule9_cases import CASES, MAIN_WRONG, boxes, matched
 
 
 @pytest.mark.parametrize(
@@ -22,6 +23,34 @@ from tests.rule9_cases import CASES, MAIN_WRONG, matched
 def test_rule9_case(case):
     r = run_rule(9, case.layout())
     assert matched(r.location, case.expect), f"{len(r.location)} markers at {r.location}"
+
+
+def turned(layout: Layout) -> Layout:
+    """The layout mirrored across its diagonal (x and y swapped)."""
+    d = layout.model_dump(mode="json")
+    swap = lambda p: [p[1], p[0]]  # noqa: E731
+    d["size_m"] = swap(d["size_m"])
+    d["walls"] = [{"a": swap(w["a"]), "b": swap(w["b"])} for w in d["walls"]]
+    d["covers"] = [{**c, "points": [swap(p) for p in c["points"]]} for c in d["covers"]]
+    d["markers"] = {k: swap(v) for k, v in d["markers"].items()}
+    return Layout.model_validate(d)
+
+
+def reversed_drawing(layout: Layout) -> Layout:
+    """The same layout with walls and cover outlines drawn in the opposite order."""
+    d = layout.model_dump(mode="json")
+    d["walls"] = [{"a": w["b"], "b": w["a"]} for w in reversed(d["walls"])]
+    d["covers"] = [{**c, "points": c["points"][::-1]} for c in reversed(d["covers"])]
+    return Layout.model_validate(d)
+
+
+@pytest.mark.parametrize("case", [c for c in CASES if c.id not in MAIN_WRONG], ids=lambda c: c.id)
+def test_rule9_case_does_not_depend_on_direction_or_drawing_order(case):
+    swapped = [tuple((y0, x0, y1, x1) for x0, y0, x1, y1 in boxes(a)) for a in case.expect]
+    r = run_rule(9, turned(case.layout()))
+    assert matched(r.location, swapped), f"turned: {r.location}"
+    r = run_rule(9, reversed_drawing(case.layout()))
+    assert matched(r.location, case.expect), f"reversed: {r.location}"
 
 
 def test_every_known_failure_names_a_case():

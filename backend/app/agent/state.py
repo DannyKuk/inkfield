@@ -3,7 +3,16 @@
 import operator
 from typing import Annotated, Any, TypedDict
 
-STAGES = ("read", "check", "playtest", "propose_fixes", "approve", "apply", "scene")
+STAGES = (
+    "read",
+    "read_question",
+    "check",
+    "playtest",
+    "propose_fixes",
+    "approve",
+    "apply",
+    "scene",
+)
 MAX_FIX_ROUNDS = 4  # spawns, objective, obstacles, structure
 
 
@@ -15,9 +24,12 @@ class LayoutVersion(TypedDict):
 
 
 class PipelineState(TypedDict, total=False):
-    sketch: str  # which sample the stub "read" returns (a name under tests/fixtures)
-    upload: str  # path of the stored, metadata-free image (the stub "read" ignores it)
+    sketch: str  # with no upload or layout: the sample "read" returns (under tests/fixtures)
+    upload: str  # path of the stored, metadata-free image: "read" reads it
     layout: dict[str, Any]  # a layout the user supplied: "read" takes it as version 1
+    reader: dict[str, Any]  # Jev's answers while reading, so no call is made twice
+    read_answers: dict[str, str]  # the user's answers while reading, by question key
+    read_question: dict[str, Any] | None  # the next question while reading: {"key", "ask"}
     layout_versions: list[LayoutVersion]
     round: int  # fix round, from 1
     check: dict[str, Any]  # rule results

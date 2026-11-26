@@ -15,7 +15,7 @@ ON_M = 0.03  # slack for "this gap end lies on that wall or cover"
 CUT_M = 0.05  # how far a third obstacle must reach into a strip to cut it
 ROUND = 0.05  # numbers are compared after rounding to 0.1 m
 BEND_ON_M = 1.0  # a corner may reach this far past both stretches' ends (a cut-off corner)
-BEND_BACK_M = 0.3
+BEND_BACK_M = 0.3  # or start this far before them (the stretches overlap at a sharp kink)
 POST_M = 0.1  # a wall shorter than this is a post: its direction says nothing
 
 
@@ -132,11 +132,11 @@ def _strip(index: Index, one: tuple, two: tuple, min_m: float, shut_m: float) ->
     if s1 < s0:
         return []
     width = min(abs(across(s)) for s in (s0, s1)) - r1 - r2
-    middle = across((s0 + s1) / 2)
+    l2 = l1 + across((s0 + s1) / 2)  # the second edge's line, at the strip's middle
     if sign > 0:
-        lo, hi, sides = l1 + r1, l1 + middle - r2, ((i, e1), (j, e2))
+        lo, hi, sides = l1 + r1, l2 - r2, ((i, e1), (j, e2))
     else:
-        lo, hi, sides = l1 + middle + r2, l1 - r1, ((j, e2), (i, e1))
+        lo, hi, sides = l2 + r2, l1 - r1, ((j, e2), (i, e1))
     pieces = _uncut(index, (i, j), u, v, s0, s1, lo, hi)
     return [Strip(u, v, p0, p1, lo, hi, sides, width) for p0, p1 in pieces]
 
@@ -162,11 +162,10 @@ def _where_narrow(s0: float, s1: float, c0: float, c1: float, min_m: float, shut
             return 1.0, 0.0
         if inside0 != inside1:
             cut = s0 + (limit - c0) / (c1 - c0) * (s1 - s0)
-            c_cut = limit
             if inside0:
-                s1, c1 = cut, c_cut
+                s1, c1 = cut, limit
             else:
-                s0, c0 = cut, c_cut
+                s0, c0 = cut, limit
     return s0, s1
 
 
@@ -480,7 +479,8 @@ def _doors(gaps: list[Gap], groups: list[int | None], index: Index) -> list[Pass
                 same.join(a, b)
             elif (not opening[a] or not opening[b]) and at[a] & at[b]:
                 sets.join(a, b)
-            if jambs[a] & jambs[b] or (opening[a] and _same_opening(gaps[a], gaps[b])):
+            in_line = opening[a] and opening[b]
+            if jambs[a] & jambs[b] or (in_line and _same_opening(gaps[a], gaps[b])):
                 sets.join(a, b)
                 same.join(a, b)
     out = []
@@ -498,10 +498,8 @@ def _doors(gaps: list[Gap], groups: list[int | None], index: Index) -> list[Pass
             if not opening[m]:
                 d = min(doors, key=lambda d: _distance_to(gaps[m], [gaps[k] for k in doors[d]]))
                 widths[d] = min(widths[d], gaps[m].width)
-        for d, ms in doors.items():
-            best = min(
-                ms, key=lambda m: (-len(jambs[m]), _rank(gaps[m]))
-            )  # walls at both ends first
+        for d, ms in doors.items():  # the marker: the opening with walls at both ends first
+            best = min(ms, key=lambda m: (-len(jambs[m]), _rank(gaps[m])))
             out.append(Passage(widths[d], gaps[best].middle))
     return out
 

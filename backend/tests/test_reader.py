@@ -1125,26 +1125,47 @@ def _paste_ink(photo: np.ndarray, box: tuple[int, int, int, int], x: int, y: int
     photo[y : y + bh, x : x + bw] = np.clip(dst - pencil, 0, 255).astype(np.uint8)
 
 
+PAPER_A, PAPER_B, PAPER_X = (296, 444, 86, 84), (837, 303, 80, 98), (810, 539, 39, 32)
+
+
 @pytest.mark.parametrize(
     ("box", "x", "y"),
     [
-        ((296, 444, 86, 84), 480, 778),
-        ((837, 303, 80, 98), 560, 763),
-        ((837, 303, 80, 98), 560, 765),
-        ((810, 539, 39, 32), 700, 832),
+        (PAPER_A, 480, 778),
+        (PAPER_B, 560, 763),
+        (PAPER_B, 560, 765),
+        (PAPER_X, 700, 832),
+        (PAPER_A, 1080, 600),
+        (PAPER_A, 1082, 700),
+        (PAPER_B, 1086, 600),
+        (PAPER_X, 1127, 600),
+        (PAPER_A, 201, 600),
+        (PAPER_B, 202, 600),
+        (PAPER_X, 200, 600),
     ],
-    ids=["A", "B", "B 2 px into the wall", "X"],
+    ids=[
+        "A on the bottom wall",
+        "B on the bottom wall",
+        "B 2 px into the bottom wall",
+        "X on the bottom wall",
+        "A against the right wall",
+        "A 2 px into the right wall",
+        "B against the right wall",
+        "X against the right wall",
+        "A against the left wall",
+        "B against the left wall",
+        "X against the left wall",
+    ],
 )
-def test_the_paper_letters_standing_on_a_wall_are_marker_blobs(paper, paper_reading, box, x, y):
-    """Copies of the hand-drawn letters, standing on the paper sample's bottom wall."""
+def test_the_paper_letters_touching_a_wall_are_marker_blobs(paper, paper_reading, box, x, y):
+    """Copies of the hand-drawn letters, touching the paper sample's frame from inside."""
     photo = paper.copy()
     _paste_ink(photo, box, x, y)
     reading = read_sketch(photo)
-    tol = round(parts.tolerance_px(paper.shape[1]))  # a pencil wall may straighten differently
+    tol = 2 * round(parts.tolerance_px(paper.shape[1]))  # both traces are within it of the ink
     assert _same_walls(reading, paper_reading, tol) and len(reading.covers) == 4
-    (new,) = [c for c in reading.cutouts if c.box_px[1] > 700]
-    assert new.read_as == "marker" and x <= new.box_px[0] <= x + 8 and y <= new.box_px[1] <= y + 8
-    assert len(reading.marker_candidates) == 4
+    (new,) = [c for c in reading.cutouts if abs(c.box_px[0] - x) <= 8 and abs(c.box_px[1] - y) <= 8]
+    assert new.read_as == "marker" and len(reading.marker_candidates) == 4
 
 
 @pytest.mark.parametrize(

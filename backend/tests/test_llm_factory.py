@@ -41,11 +41,11 @@ def test_openrouter_is_default():
 
 def test_openrouter_needs_key():
     with pytest.raises(ProviderRefused):
-        make_llm(settings(openrouter_api_key=None))
+        make_llm(settings(openrouter_api_key=None, model_mode="live"))
 
 
 def test_anthropic():
-    llm = make_llm(settings(llm_provider="anthropic", model="claude-x"))
+    llm = make_llm(settings(llm_provider="anthropic", model_mode="live", model="claude-x"))
     assert isinstance(llm, ChatAnthropic)
 
 

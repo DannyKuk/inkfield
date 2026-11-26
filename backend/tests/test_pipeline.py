@@ -266,10 +266,10 @@ def test_events_report_progress_then_the_question(settings: Settings) -> None:
     events = with_runner(settings, body)
     names = [name for name, _ in events]
     assert names[-1] == "question"
-    assert {"progress", "stage_finished"} <= set(names)
+    assert {"stage_started", "progress", "stage_finished"} <= set(names)
     finished = [d["stage"] for n, d in events if n == "stage_finished"]
     assert finished == ["read", "check", "playtest", "propose_fixes"]  # approve is still open
-    assert events[-1][1].status is RunStatus.WAITING
+    assert events[-1][1]["round"] == 1 and events[-1][1]["interrupt_id"]
 
 
 def test_run_files_live_under_the_data_dir(settings: Settings, tmp_path: Path) -> None:

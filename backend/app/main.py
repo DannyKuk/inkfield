@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.agent.runs import PipelineRunner
-from app.api import runs
+from app.api import events, runs
 from app.api.drivers import RunDrivers
 from app.api.errors import register_errors
 from app.settings import Settings, get_settings
@@ -28,6 +28,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Map prototyper", lifespan=lifespan)
     register_errors(app)
     app.include_router(runs.router)
+    app.include_router(events.router)
 
     @app.get("/health")
     def health() -> dict[str, str]:

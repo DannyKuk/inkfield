@@ -1,0 +1,91 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { createApi, type Check, type RunEvent, type RunVersion } from "@/lib/api";
+import type { Layout } from "@/lib/layout";
+
+interface Loaded<T> {
+  runId: string;
+  key: string;
+  data: T | null;
+  failed: boolean;
+}
+
+export interface Load<T> {
+  /** The newest answer so far; kept while a newer one loads. */
+  data: T | null;
+  /** A request for the current key is in flight. */
+  loading: boolean;
+  /** The request for the current key failed. */
+  failed: boolean;
+  /** The server answered but has nothing yet (a run that stopped to ask a question has no layout). */
+  empty: boolean;
+  retry: () => void;
+}
+
+// One fetch per key; an answer to an older key is dropped, the last good answer stays.
+function useLoad<T>(runId: string, enabled: boolean, key: number, fetchIt: () => Promise<T | null>): Load<T> {
+  const [attempt, setAttempt] = useState(0);
+  const [loaded, setLoaded] = useState<Loaded<T> | null>(null);
+  const want = `${key}.${attempt}`;
+
+  useEffect(() => {
+    if (!enabled) return;
+    let current = true;
+    const settle = (data: T | null, failed: boolean) => {
+      if (!current) return;
+      setLoaded((before) => ({
+        runId,
+        key: want,
+        data: data ?? (before?.runId === runId ? before.data : null),
+        failed,
+      }));
+    };
+    fetchIt().then(
+      (data) => settle(data, false),
+      () => settle(null, true),
+    );
+    return () => {
+      current = false;
+    };
+    // fetchIt changes every render; the key says when to ask again
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runId, enabled, want]);
+
+  const mine = loaded?.runId === runId ? loaded : null;
+  const settled = mine?.key === want;
+  return {
+    data: mine?.data ?? null,
+    loading: enabled && !settled,
+    failed: enabled && settled && mine.failed,
+    empty: enabled && settled && !mine.failed && mine.data === null,
+    retry: useCallback(() => setAttempt((n) => n + 1), []),
+  };
+}
+
+const finishedCount = (events: readonly RunEvent[], stages: string[]) =>
+  events.filter((e) => e.event === "stage_finished" && stages.includes(e.data.stage)).length;
+
+export interface RunResults {
+  layout: Load<{ layout: Layout; versions: RunVersion[] }>;
+  check: Load<Check>;
+}
+
+/**
+ * The run's layout and rule results, fetched when the stages that make them finish
+ * (read and apply change the layout; check makes the results) and again when one runs once more.
+ */
+export function useRunResults(
+  runId: string,
+  events: readonly RunEvent[],
+  baseUrl?: string,
+): RunResults {
+  const layoutKey = finishedCount(events, ["read", "apply"]);
+  const checkKey = finishedCount(events, ["check"]);
+  const layout = useLoad(runId, layoutKey > 0, layoutKey, async () => {
+    const run = await createApi({ baseUrl }).getRun(runId);
+    return run.layout ? { layout: run.layout, versions: run.versions ?? [] } : null;
+  });
+  const check = useLoad(runId, checkKey > 0, checkKey, () => createApi({ baseUrl }).getCheck(runId));
+  return { layout, check };
+}

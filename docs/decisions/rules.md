@@ -30,3 +30,7 @@
 - **Large = 50 m² of walkable floor** (`min_area_m2`, about 7 x 7 m; walls take 0.5 to 0.7 m off each side, so the drawn room is bigger; a room 8 m between wall centres has 49 m², one 7 x 9.5 m has 51 m²). A judgement call, not from the reader: the reader already turns closed shapes up to a quarter of the map width into covers, so a sealed pocket is mostly a big room or an odd combination of walls. The samples hold sealed pockets of 40.5 m² (digital) and 21.8 m² (paper): not flagged. Smaller pockets are solid blocks and pass.
 - **Result:** `value` = the largest sealed area in m² (0.0 if none) against the threshold; `location` a floor cell centre inside each flagged area; the explanation carries the question for the user ("room with a missing door, or a solid block?"). With both spawns buried in cover the rule fails with `value = None`, as rules 1, 2 and 5 do.
 - **Speed:** on the samples rule 9 takes 0.2 to 2 ms and rule 10 2 to 3 ms; a 400-piece outline takes ~30 ms for rule 9 and ~20 ms for rule 10 (obstacles are filed in 4 m squares, so there is no all-pairs scan).
+
+## Running all rules
+
+`app.rules.check.check(layout)` runs every rule in rule-number order on one shared context, so grids and sight fields are built once. It takes about 30 ms on both samples (the first call included), checked by a best-of-3 warm test under 200 ms.

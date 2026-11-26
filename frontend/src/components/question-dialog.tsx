@@ -238,11 +238,8 @@ function OutsideForm({ question, sending, failed, onAnswer }: FormProps) {
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Is the tinted ground outside the map?</DialogTitle>
-        <DialogDescription>
-          {question.question || "Markers can walk to this ground through a gap in the outline."} Outside
-          leaves it off the map; nothing you drew changes.
-        </DialogDescription>
+        <DialogTitle>{question.question || "Is the tinted ground outside the map?"}</DialogTitle>
+        <DialogDescription>Outside leaves it off the map; nothing you drew changes.</DialogDescription>
       </DialogHeader>
       {area && <AreaOutline area={area} label="The ground behind the gap" tint="fill-amber-400/60 stroke-amber-600" />}
       <SendError failed={failed} />

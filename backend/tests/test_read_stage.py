@@ -154,6 +154,7 @@ def test_the_paper_sample_asks_about_the_ground_behind_its_gap_and_outside_drops
     assert (run["status"], run["stage"]) == ("waiting", "read_question")
     question = run["question"]
     assert (question["kind"], question["round"], question["skip"]) == ("outside", 0, "skip")
+    assert question["question"].startswith("Is the tinted ground outside the map?")
     assert "147 m²" in question["question"]
     assert [o["id"] for o in question["options"]] == ["outside", "map"]
     area = question["options"][0]["area"]

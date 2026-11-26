@@ -38,7 +38,8 @@ def find_outside_questions(layout: Layout, config: Config | None = None) -> list
 def _question(layout: Layout, grid: Grid, cut: CutOff) -> OutsideQuestion:
     outline = _outline(grid, cut.region)
     gaps = "gaps" if len(cut.gaps) > 1 else "gap"
-    text = f"Markers can walk through the dashed {gaps} to {cut.walked_m2:.0f} m² of ground."
+    text = "Is the tinted ground outside the map?"
+    text += f" Markers can walk through the dashed {gaps} to {cut.walked_m2:.0f} m² of ground."
     return OutsideQuestion(
         cut.walked_m2, cut.point, outline, cut.gaps, text, _walls_near(layout, outline)
     )

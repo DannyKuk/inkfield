@@ -45,7 +45,7 @@ const outsideArea = {
 const outside: Question = {
   interrupt_id: "q-outside",
   round: 0,
-  question: "Markers can walk through the dashed gap to 147 m² of ground.",
+  question: "Is the tinted ground outside the map? Markers can walk through the dashed gap to 147 m² of ground.",
   skip: "skip",
   ...({ kind: "outside" } as object),
   options: [
@@ -218,8 +218,8 @@ test("area: the outline comes from the options, and Leave it as drawn sends skip
 
 test("outside: draws the ground, its walls and the dashed gap, and sends the chosen id", () => {
   const onAnswer = show(outside);
-  expect(screen.getByRole("heading", { name: "Is the tinted ground outside the map?" })).toBeInTheDocument();
-  expect(screen.getByText(/147 m² of ground/)).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: outside.question })).toBeInTheDocument();
+  expect(screen.getAllByText(/outside the map\?/)).toHaveLength(1); // the server's text, not repeated
   const picture = screen.getByRole("img", { name: "The ground behind the gap" });
   expect(picture.querySelectorAll("[data-testid=gap]")).toHaveLength(1);
   expect(picture.querySelectorAll("[data-testid=wall]")).toHaveLength(2);
@@ -230,6 +230,11 @@ test("outside: draws the ground, its walls and the dashed gap, and sends the cho
   expect(onAnswer).toHaveBeenLastCalledWith("map");
   fireEvent.click(screen.getByRole("button", { name: "Skip" }));
   expect(onAnswer).toHaveBeenLastCalledWith("skip");
+});
+
+test("outside: without a text the dialog still asks", () => {
+  show({ ...outside, question: "" });
+  expect(screen.getByRole("heading", { name: "Is the tinted ground outside the map?" })).toBeInTheDocument();
 });
 
 test("outside: no skip id, no Skip; while sending the choices are disabled", () => {

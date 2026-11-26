@@ -210,6 +210,7 @@ def test_the_question_for_the_read_stage():
     (question,) = find_outside_questions(make(**SLANTED))
     ask = outside_ask(question)
     assert ask["kind"] == "outside"
+    assert ask["question"].startswith("Is the tinted ground outside the map?")
     assert "55 m²" in ask["question"]
     assert [o["id"] for o in ask["options"]] == list(OPTIONS) == ["outside", "map"]
     area = ask["options"][0]["area"]

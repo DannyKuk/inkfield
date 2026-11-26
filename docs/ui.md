@@ -158,7 +158,7 @@ Purpose: answer the graph's questions; the run waits until the user does. Two ki
 |---|---|---|
 | `letters` | option `id`, `image` (data URL), `read` (`A`, `B`, `X`, `other` or none), `lost` | JSON mapping every option id to `A`, `B`, `X` or `other`, exactly one each of A, B and X. The form can't send otherwise; with fewer than three marks only the stop is left. |
 | `block_or_room` | question text; option `label`s, and `area` (`polygon` in metres, `area_m2`) and `suggestion` on the options | `block`, `room` |
-| `outside` (#182) | title "Is the tinted ground outside the map?", the question text below it; `area` on the options: `polygon` tinted amber, `walls` drawn for context, `gaps` dashed red in a ring | `outside`, `map` |
+| `outside` (#182) | the question text as the title ("Is the tinted ground outside the map?" if there is none); `area` on the options: `polygon` tinted amber, `walls` drawn for context, `gaps` dashed red in a ring | `outside`, `map` |
 | none of these (fix round) | question text, option `label`s | an option id |
 
 - **Skip** is offered only when the question has a `skip` id, and is worded for what it does: on letters [ None of these are right ] with the warning that the run stops; on block or room [ Leave it as drawn ]; otherwise (also outside, where it keeps the ground) [ Skip ].

@@ -82,6 +82,34 @@ def pieces(walls: list[Wall], step: float = 1.0) -> list[Wall]:
     return out
 
 
+def jittered(walls: list[Wall], step: float = 2.0, amp: float = 0.05) -> list[Wall]:
+    """The same walls drawn by hand: pieces about `step` long whose joins sit `amp` off the line,
+    alternately to each side."""
+    out = []
+    for (x0, y0), (x1, y1) in walls:
+        length = ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5
+        n = max(1, round(length / step))
+        nx, ny = -(y1 - y0) / length, (x1 - x0) / length
+        pts = []
+        for k in range(n + 1):
+            off = 0.0 if k in (0, n) else amp * (1 if k % 2 else -1)
+            pts.append((x0 + (x1 - x0) * k / n + nx * off, y0 + (y1 - y0) * k / n + ny * off))
+        out += list(itertools.pairwise(pts))
+    return out
+
+
+def side_rooms(clear: float) -> tuple[list[Wall], Box]:
+    """A corridor `clear` m wide along x (5-33, open ends) with 1.0 m doors at x 8, 15, 22, 29
+    into four rooms below it."""
+    low = 10.0 + clear + 0.4
+    walls = [((5.0, 10.0), (33.0, 10.0))] + cut(
+        (5.0, low), (33.0, low), *[(x - 5.0, 1.0) for x in (8, 15, 22, 29)]
+    )
+    walls += [((4.5 + 7 * k, low), (4.5 + 7 * k, 20.0)) for k in range(5)]
+    walls += [((4.5, 20.0), (32.5, 20.0)), ((5.0, low), (4.5, low))]
+    return walls, (5.0, 10.2, 33.0, low - 0.2)
+
+
 def divider(*doors: tuple[float, float], x: float = 20.0) -> list[Wall]:
     """A wall across the map at `x` with doors at (middle y, clear width)."""
     return cut((x, 1.0), (x, 29.0), *[(y - 1.0, c) for y, c in doors])
@@ -208,6 +236,8 @@ ROOM14 = (
     + cut((26.0, 20.0), (12.0, 20.0), (7.0, 1.0))
     + cut((12.0, 20.0), (12.0, 8.0), (3.0, 1.0))
 )
+HALL_END_06, _ = hall([(10.0, 0.6)], [(10.5, 0.6)])
+SIDE_ROOMS, SIDE_ROOMS_FLOOR = side_rooms(1.0)
 STREET3, FAR3 = street(3.0, walled=True)
 STREET_OPEN, FAR_OPEN = street(1.6, walled=False)
 
@@ -541,6 +571,35 @@ CASES = [
         "the 1 m offset hall, walls in 1 m pieces",
         pieces(HALL_1),
         [door(14.0, 12.0), door(15.0, 14.0), HALL_1_FLOOR],
+    ),
+    Case(
+        "hall-jittered",
+        "walls drawn in pieces",
+        "the 1 m offset hall drawn by hand: 2 m pieces, joins 5 cm off the line",
+        jittered(HALL_1),
+        [door(14.0, 12.0), door(15.0, 14.0), HALL_1_FLOOR],
+    ),
+    Case(
+        "side-rooms-jittered",
+        "walls drawn in pieces",
+        "a 1.0 m corridor with four 1.0 m doors into rooms below it, drawn by hand",
+        jittered(SIDE_ROOMS),
+        [SIDE_ROOMS_FLOOR] + [door(x, 11.4) for x in (8.0, 15.0, 22.0, 29.0)],
+    ),
+    Case(
+        "hall-doors-end-narrow",
+        "doors off a narrow hall",
+        "a closed 1.6 m hall, 0.6 m doors 2 and 2.5 m from its end",
+        HALL_END_06,
+        [door(10.0, 12.0), door(10.5, 14.0), HALL_1_FLOOR],
+    ),
+    Case(
+        "partition-overshoot",
+        "doors off a narrow hall",
+        "walls between rooms below a 1.6 m hall run 5 cm into it: no door",
+        [((5.0, 10.0), (33.0, 10.0)), ((5.0, 12.0), (33.0, 12.0))]
+        + [((x, 11.95), (x, 20.0)) for x in (15.0, 22.0)],
+        [(5.0, 10.2, 33.0, 11.8)],
     ),
     # --- samples ------------------------------------------------------------------------------
     Case(

@@ -201,7 +201,7 @@ class Index:
             if item.polygon is None:
                 if any(_segments_apart(p, q, e) < item.radius - TOUCH_M for e in item.edges):
                     return True
-            elif any(_crossing((*p, *q), e) for e in item.edges) or any(
+            elif any(crossing((*p, *q), e) for e in item.edges) or any(
                 bool(point_in_polygon(np.float64(x), np.float64(y), item.polygon))
                 for x, y in (p, q)
             ):
@@ -211,7 +211,7 @@ class Index:
 
 def _segments_apart(p: Point, q: Point, e: Edge) -> float:
     """Shortest distance between segment p-q and edge e."""
-    if _crossing((*p, *q), e):
+    if crossing((*p, *q), e):
         return 0.0
     return min(
         to_edge(*p, e)[0],
@@ -284,7 +284,7 @@ def to_edge(px: float, py: float, e: Edge) -> tuple[float, float, float]:
 
 
 def _overlap(first: Obstacle, second: Obstacle) -> bool:
-    if any(_crossing(a, b) for a in first.edges for b in second.edges):
+    if any(crossing(a, b) for a in first.edges for b in second.edges):
         return True
     for one, other in ((first, second), (second, first)):
         if other.polygon is not None:
@@ -294,7 +294,7 @@ def _overlap(first: Obstacle, second: Obstacle) -> bool:
     return False
 
 
-def _crossing(a: Edge, b: Edge) -> bool:
+def crossing(a: Edge, b: Edge) -> bool:
     def side(e: Edge, x: float, y: float) -> float:
         return (e[2] - e[0]) * (y - e[1]) - (e[3] - e[1]) * (x - e[0])
 

@@ -10,6 +10,7 @@ SIDE_OPEN_M = 4.0  # a lane carries on past an opening up to this wide on one si
 CROSS_OPEN_M = 2.0  # and past openings on both sides that overlap less than this
 SAME_WAY = sin(radians(15))  # edges or lanes closer than 15 degrees run the same way
 IN_LINE = cos(radians(15))
+ACROSS = sin(radians(45))  # a gap within 45 degrees of square across a lane runs across it
 SAME_LINE = sin(radians(10))
 ON_M = 0.03  # slack for "this gap end lies on that wall or cover"
 CUT_M = 0.05  # how far a third obstacle must reach into a strip to cut it
@@ -438,14 +439,22 @@ def _halfway(chain: Chain) -> Point:
 
 
 def _across(gap: Gap, members: list[int], strips: list[Strip], chains: list[Chain], index) -> bool:
-    """Does the gap run from one side of the lane to the other, on its floor?"""
+    """Does the gap run across the lane on its floor: from one side to the other, or from one
+    side to something that pokes into the floor (a wall drawn a little too far, a stub)?"""
     for c in members:
         chain = chains[c]
         lo_edges = [strips[m].sides[1 if m in chain.flipped else 0] for m in chain.members]
         hi_edges = [strips[m].sides[0 if m in chain.flipped else 1] for m in chain.members]
+        if not _on_floor(gap.middle, [c], strips, chains, reach=gap.width / 2 + 0.1):
+            continue
         for p, q in ((gap.a, gap.b), (gap.b, gap.a)):
-            if _touches(p, lo_edges, index) and _touches(q, hi_edges, index):
-                if _on_floor(gap.middle, [c], strips, chains, reach=gap.width / 2 + 0.1):
+            for side, other in ((lo_edges, hi_edges), (hi_edges, lo_edges)):
+                if not _touches(p, side, index):
+                    continue
+                if _touches(q, other, index):
+                    return True
+                along = abs((q[0] - p[0]) * chain.u[0] + (q[1] - p[1]) * chain.u[1])
+                if along <= ACROSS * gap.width and _on_floor(q, [c], strips, chains):
                     return True
     return False
 

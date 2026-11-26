@@ -8,6 +8,9 @@
 # wall counts as joined to it for this test, so a pen gap in the outline doesn't let the outside in.
 # The drawing itself is not changed.
 max_gap_m = 4.0
+# Cut-off ground a marker walks to today goes only when the user calls it outside the map. Below this
+# much walked-to ground (m²) it is a sliver: it stays on the map and nobody is asked.
+min_ask_m2 = 10.0
 
 [spawn_distance]  # rule 1: spawns far apart
 type = "must"

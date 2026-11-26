@@ -1,0 +1,241 @@
+"""Ground behind a closed gap that markers walk to goes only when the user says it is outside."""
+
+import numpy as np
+import pytest
+
+from app.layout import Layout
+from app.reader.outside import (
+    OPTIONS,
+    apply_outside_answers,
+    find_outside_questions,
+    outside_ask,
+)
+from app.rules.base import RuleContext
+from app.rules.config import load_config
+from app.rules.grid import Grid
+from app.rules.map_area import _box, map_area
+from app.rules.paths import distance_field
+from tests.test_map_area import (
+    BUILDING,
+    L_OUTLINE,
+    SLANTED,
+    TWO_ROOMS,
+    YARD,
+    lost,
+    on_slant,
+    sample,
+)
+from tests.test_rules_geometry import make
+
+MARKERS = dict(a=(30.0, 20.0), b=(40.0, 30.0), x=(35.0, 25.0))  # east of every facade below
+SHEET = (60.0, 60.0)
+
+
+def corner_door(bottom_y: float) -> Layout:
+    """A wall down x 10, a 3.2 m door at the corner, then a wall at 110° whose wedge is cut off."""
+    walls = [((10.0, 10.0), (10.0, 27.0)), ((11.0, 30.0), (25.0, bottom_y))]
+    return make(size=SHEET, walls=walls, **MARKERS)
+
+
+def slant_gap(gap_m: float) -> Layout:
+    """SLANTED closed at its corner, with a gap of `gap_m` (between wall centres) in the slant."""
+    walls = SLANTED["walls"][:2]
+    walls += [((45.0, 36.0), on_slant(20.0 + gap_m)), (on_slant(20.0), (8.0, 33.0))]
+    return make(**dict(SLANTED, walls=walls + [((8.0, 33.0), (5.0, 5.0))]))
+
+
+# Two corners cut diagonally, a 3 m gap in each: two regions behind them
+TWO_CORNERS = [
+    ((14.0, 5.0), (45.0, 5.0)),
+    ((45.0, 5.0), (45.0, 20.0)),
+    ((45.0, 20.0), (40.0, 26.0)),
+    ((37.5, 29.0), (32.0, 35.0)),
+    ((32.0, 35.0), (5.0, 35.0)),
+    ((5.0, 35.0), (5.0, 18.0)),
+    ((5.0, 18.0), (8.0, 14.0)),
+    ((10.0, 11.0), (14.0, 5.0)),
+]
+
+ASKED = {
+    "paper-sample": (Layout.model_validate({**sample("paper").model_dump(), "outside": []}), [582]),
+    "diagonal-facade": (
+        make(
+            size=SHEET,
+            walls=[((5.0, 40.0), (15.0, 22.0)), ((16.5, 19.4), (26.0, 2.0)), ((15, 22), (18, 23))],
+            a=(30.0, 30.0),
+            b=(40.0, 40.0),
+            x=(35.0, 25.0),
+        ),
+        [1510],
+    ),
+    "corner-door-110": (corner_door(35.0), [132]),
+    "opening-6m-short-wall-behind": (
+        make(
+            size=SHEET,
+            walls=[
+                ((10.0, 5.0), (10.0, 18.0)),
+                ((10.0, 24.0), (10.0, 40.0)),
+                ((8, 16.5), (4, 16.5)),
+            ],
+            **MARKERS,
+        ),
+        [242],
+    ),
+    "slanted": (make(**SLANTED), [221]),
+    "two-gaps-one-region": (
+        make(
+            **dict(
+                SLANTED,
+                walls=SLANTED["walls"][:2]
+                + [((45.0, 36.0), on_slant(33.0)), (on_slant(30.0), (8.0, 33.0))]
+                + SLANTED["walls"][3:],
+            )
+        ),
+        [221],
+    ),
+    "two-regions": (
+        make(size=(50.0, 40.0), walls=TWO_CORNERS, a=(15.0, 20.0), b=(35.0, 15.0), x=(25.0, 25.0)),
+        [337, 207],
+    ),
+    "l-outline": (
+        make(size=(50.0, 50.0), walls=L_OUTLINE, a=(10.0, 10.0), b=(40.0, 10.0), x=(15.0, 40.0)),
+        [1911],
+    ),
+    "small-wedge": (corner_door(33.0), [70]),
+    "gap-1.2m": (slant_gap(1.2), [311]),
+}
+
+NOT_ASKED = {
+    "no-gap": make(**dict(SLANTED, walls=SLANTED["walls"][:3] + [((8.0, 33.0), (5.0, 5.0))])),
+    "gap-over-4m": make(**dict(SLANTED, walls=SLANTED["walls"][:3] + [((5.5, 28.5), (5.0, 5.0))])),
+    "gap-the-grid-shuts": slant_gap(1.0),
+    "digital-sample": sample("digital"),
+    "marker-behind-the-gap": make(**dict(SLANTED, b=(20.0, 35.0))),
+    "crate-behind-the-gap": make(
+        **SLANTED, covers=[([[14.0, 34.0], [16.0, 34.0], [16.0, 35.0], [14.0, 35.0]], "low")]
+    ),
+    "yard-with-walls": make(
+        size=(50.0, 30.0), walls=BUILDING + YARD, a=(10.0, 10.0), b=(30.0, 20.0), x=(20.0, 15.0)
+    ),
+    "ground-between-markers": make(**TWO_ROOMS),
+    "sliver": corner_door(31.0),
+}
+
+
+def answer_all(layout: Layout, answer: str | None) -> Layout:
+    questions = find_outside_questions(layout)
+    return apply_outside_answers(layout, questions, [answer] * len(questions))
+
+
+def walked_off(layout: Layout) -> int:
+    """Cells in the box that are off the map, whether anybody walked there or not."""
+    grid = Grid.from_layout(layout)
+    box = _box(layout, grid)
+    return int((box & ~map_area(layout, grid)).sum())
+
+
+@pytest.mark.parametrize("name", ASKED)
+def test_ground_markers_walk_to_is_asked_about_one_question_per_region(name):
+    layout, cells = ASKED[name]
+    questions = find_outside_questions(layout)
+    assert [round(q.area_m2 * 4) for q in questions] == cells  # biggest first
+    assert all(q.gaps for q in questions)
+
+
+@pytest.mark.parametrize("name", ASKED)
+def test_nothing_goes_without_the_answer_and_part_of_the_map_keeps_it(name):
+    layout, _ = ASKED[name]
+    assert lost(layout) == 0
+    assert lost(answer_all(layout, None)) == 0
+    assert lost(answer_all(layout, "map")) == 0
+
+
+@pytest.mark.parametrize("name", ASKED)
+def test_outside_drops_the_region(name):
+    layout, cells = ASKED[name]
+    done = answer_all(layout, "outside")
+    assert lost(done) == sum(cells)
+    assert find_outside_questions(done) == []  # answered, so not asked again
+
+
+@pytest.mark.parametrize("name", NOT_ASKED)
+def test_no_question_and_nobodys_walk_changes(name):
+    layout = NOT_ASKED[name]
+    assert find_outside_questions(layout) == []
+    assert lost(layout) == 0
+
+
+@pytest.mark.parametrize(
+    ("layout", "off"),
+    [(slant_gap(1.0), 311), (sample("digital"), 376)],
+    ids=["gap-the-grid-shuts", "digital-walled-off"],
+)
+def test_ground_nobody_walks_to_still_goes_without_asking(layout, off):
+    assert walked_off(layout) == off
+
+
+def test_each_region_goes_only_on_its_own_answer():
+    layout, cells = ASKED["two-regions"]
+    questions = find_outside_questions(layout)
+    assert lost(apply_outside_answers(layout, questions, ["outside", "map"])) == cells[0]
+    assert lost(apply_outside_answers(layout, questions, [None, "outside"])) == cells[1]
+
+
+def test_the_6m_opening_is_not_closed_only_the_pocket_behind_the_short_wall_goes():
+    layout, _ = ASKED["opening-6m-short-wall-behind"]
+    (question,) = find_outside_questions(layout)
+    assert question.gaps == (((8.0, 16.5), (10.0, 16.5)),)
+    grid = RuleContext(answer_all(layout, "outside")).map_grid
+    reached = np.isfinite(distance_field(grid, MARKERS["a"]))
+    assert reached[grid.cell_of((5.0, 30.0))]  # the yard through the opening
+    assert not reached[grid.cell_of((6.0, 10.0))]  # the pocket
+
+
+def test_two_gaps_into_one_region_are_one_question_with_both_gaps():
+    layout, _ = ASKED["two-gaps-one-region"]
+    (question,) = find_outside_questions(layout)
+    assert len(question.gaps) == 2
+
+
+def test_the_paper_fixture_carries_the_answer_to_its_one_question():
+    paper = sample("paper")
+    assert find_outside_questions(paper) == []
+    (question,) = find_outside_questions(ASKED["paper-sample"][0])
+    assert list(paper.outside) == [question.point]
+    assert question.area_m2 == 145.5
+    assert question.gaps == (((12.4, 45.5), (10.0, 43.9)),)
+
+
+def test_the_question_for_the_read_stage():
+    (question,) = find_outside_questions(make(**SLANTED))
+    ask = outside_ask(question)
+    assert ask["kind"] == "outside"
+    assert "55 m²" in ask["question"]
+    assert [o["id"] for o in ask["options"]] == list(OPTIONS) == ["outside", "map"]
+    area = ask["options"][0]["area"]
+    assert area == ask["options"][1]["area"]
+    assert area["area_m2"] == 55.25 and len(area["polygon"]) >= 3
+    assert area["gaps"] == [[[6.0, 30.5], [8.0, 33.0]]]
+    grid = Grid.from_layout(make(**SLANTED))
+    assert not map_area(answer_all(make(**SLANTED), "outside"), grid)[grid.cell_of(area["point"])]
+
+
+def test_an_answer_must_be_an_option_and_one_per_question():
+    layout = make(**SLANTED)
+    questions = find_outside_questions(layout)
+    with pytest.raises(ValueError, match="one of"):
+        apply_outside_answers(layout, questions, ["yes"])
+    with pytest.raises(ValueError, match="one answer"):
+        apply_outside_answers(layout, questions, [])
+
+
+def test_an_outside_point_on_the_markers_ground_does_nothing():
+    layout = Layout.model_validate({**make(**SLANTED).model_dump(), "outside": [SLANTED["x"]]})
+    assert lost(layout) == 0
+    assert len(find_outside_questions(layout)) == 1
+
+
+def test_slivers_size_comes_from_config():
+    cfg = load_config()
+    cfg["map_area"]["min_ask_m2"] = 2.0
+    assert [round(q.area_m2 * 4) for q in find_outside_questions(corner_door(31.0), cfg)] == [12]

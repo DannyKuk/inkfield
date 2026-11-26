@@ -284,8 +284,11 @@ def u_shape(x0: float) -> list[tuple[float, float]]:
 
 
 SAME_COVER_MAPS = {
-    # a U over spawn A; a U over X with a crate in its notch
-    "u": [(u_shape(18), "low"), (u_shape(33), "low"), (rect(34.75, 13.5, 35.25, 14), "low")],
+    # a U over spawn A; a U over X with a crate in its notch; a U sealing spawn B, its notch
+    # too thin to hold a cell centre
+    "u": [(u_shape(18), "low"), (u_shape(33), "low"), (rect(34.75, 13.5, 35.25, 14), "low"),
+          ([(46, 11), (50.05, 11), (50.05, 16), (50.2, 16), (50.2, 11), (55, 11), (55, 19.5),
+            (46, 19.5)], "low")],
     # two separate covers over spawn A, two overlapping over X, two touching over spawn B
     "pairs": [(rect(16, 11, 20, 19.5), "low"), (rect(20.5, 11, 25, 19.5), "low"),
               (rect(31, 11, 35.5, 19.5), "low"), (rect(35, 11, 39.5, 19.5), "low"),
@@ -320,6 +323,8 @@ SAME_COVER = {
     "U, shooter in the notch": ("u", (18.75, 13.75), (20.25, 13.75), 1, 0, True, True),
     "U, bot in the notch": ("u", (20.25, 13.75), (18.75, 13.75), 0, 1, True, True),
     "U, arm to arm, a crate in the notch": ("u", (33.75, 13.75), (36.75, 13.75), 1, 1, True, True),
+    "U sealing a spawn, thin notch": ("u", (49.75, 15.25), (50.75, 15.25), 1, 1, False, False),
+    "overlapping, both in one": ("pairs", (33.75, 15.25), (34.25, 13.75), 1, 1, False, False),
     "overlapping, one in each": ("pairs", (33.75, 15.25), (36.75, 13.75), 1, 1, False, False),
     "overlapping, bot in both": ("pairs", (35.25, 15.25), (36.75, 15.25), 2, 1, False, False),
     "overlapping, other edge ahead": ("pairs", (34.25, 15.25), (35.25, 13.75), 1, 2, False, False),

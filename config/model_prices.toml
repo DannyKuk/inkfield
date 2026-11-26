@@ -9,6 +9,24 @@ call_reserve_usd = 0.005
 input = 0.10
 output = 0.50
 
-# Measured, not an official price: $0.011849 for 19 billed calls. Replace if a price list appears.
+# Measured, not official: the provider publishes no per-call price (checked 2026-11-26). $0.011849 for 19 billed calls.
 [models."typesafe/jev-1.14"]
 per_call = 0.0006
+
+# Claude API ids for LLM_PROVIDER=anthropic. Source: https://platform.claude.com/docs/en/about-claude/pricing (2026-11-26).
+[models."claude-fable-5-2"]
+input = 8.0
+output = 40.0
+
+[models."claude-opus-5-5"]
+input = 4.0
+output = 20.0
+
+[models."claude-sonnet-5-5"]
+input = 2.0
+output = 10.0
+
+# Haiku 5.5 costs $0.10 / $0.50 up to 100k prompt tokens; the dearer long-prompt price keeps the cap safe.
+[models."claude-haiku-5-5"]
+input = 0.50
+output = 2.50

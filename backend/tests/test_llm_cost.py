@@ -123,6 +123,17 @@ def test_price_file_names_the_two_models():
         price_of("nobody/model", 1, 1, prices)
 
 
+@pytest.mark.parametrize(
+    "model", ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
+)
+def test_anthropic_provider_finds_a_price_for_each_claude_id(tmp_path, model):
+    led = ledger(tmp_path)
+    llm = make_llm(settings(llm_provider="anthropic", model=model, model_mode="live"), ledger=led)
+    params = llm._get_invocation_params()
+    CostCallback(led).on_chat_model_start({}, [[]], run_id=uuid4(), invocation_params=params)
+    assert price_of(model, 1_000_000, 0, load_prices()) > 0
+
+
 def test_ledger_is_a_required_keyword():
     with pytest.raises(TypeError, match="ledger"):
         make_llm(settings())  # type: ignore[call-arg]

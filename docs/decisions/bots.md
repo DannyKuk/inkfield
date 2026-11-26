@@ -13,7 +13,7 @@
   - Route descent never cuts a corner, and steps break ties diagonal-first (the spike: straight-first).
   - Openness probes skip cells you cannot walk on (the spike skipped cells that block sight, so probes standing on low cover are now dropped).
   - The spike's fixed 60 m width and aspect guess are gone: `size_m` is the map.
-- **Not here:** sanity tests (#66); spike pictures and the hand-built test maps.
+- **Not here:** spike pictures and the hand-built test maps.
 - **Check:** the paper sketch walks 29.5 m (A) and 12.0 m (B) to X, the same as the spike; 100 rounds give about 50% each side. Speed on this machine: about 0.5 ms per round on the paper sample (rounds end in ~5 s of play), about 0.4 ms warm / 10 ms cold on the digital sample; building an arena takes 0.5 to 1 s.
 
 ## Playtest: `run(layout, rounds, seed)` (#65)
@@ -28,3 +28,10 @@
 - **Multiprocessing:** a process pool, each worker builds its own arena once; fewer than 100 rounds in total run in-process. Workers default to the CPU count, at most 8.
 - **Speed (this machine, 14 cores):** 600 + 600 rounds on the paper sample take about 0.8 s in one process and about 0.9 s with workers; on the digital sample about 2.8 s and 2.5 s. Building the arena (about 0.9 s) and the cold line-of-sight cache dominate, so more workers help little at this size; the 10 s target holds with a wide margin. The timing test is skipped when `CI=true`.
 - **Paper sample:** its spawns see each other, so rounds end at the spawns (first contact 0 s, all kills there). That is the sample's fault (rule 2 flags it), not the simulation's.
+
+## Sanity tests (#66)
+
+**Decision (2026-11-26):** `tests/test_bots_sanity.py` shows the bots measure balance, with 500 + 500 rounds, seed 0, one process (about 1.5 s per map).
+
+- **Mirrored map** (the 60 x 40 m arena of `test_bots_sim.py`, left half mirrored onto the right, X on the axis): the spawn_a side wins 49.0%, and each arrangement alone 48.4% and 50.3%. The test asks for 45 to 55% on all three. One standard error of the pooled rate is about 1.6 points, so the band is about 3 of them; seeds 1 and 2 give 50.5% and 49.4% pooled and every arrangement stays inside.
+- **Planted map** (the same map, A's low cover removed, three low covers on B's side of the middle): the spawn_a side wins 18.9% (95% CI upper bound about 22%), far below the 45% bar. With the sides swapped, team A starts on the covered side and wins 80.1%, so the effect follows the spawn and not the bot team.

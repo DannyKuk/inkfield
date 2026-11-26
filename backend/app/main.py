@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.agent.runs import PipelineRunner
 from app.api import events, runs
@@ -31,6 +32,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await app.state.drivers.shutdown()
 
     app = FastAPI(title="Map prototyper", lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=(settings or get_settings()).cors_origin_list,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
     register_errors(app)
     app.include_router(runs.router)
     app.include_router(events.router)

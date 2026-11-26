@@ -109,4 +109,4 @@ Every error is JSON: `{"error": {"code", "message", "details"?}}`. `details` is 
 
 ## Not there yet
 
-Playtest results and the 3D scene file are not served: the app gets them from later tickets. There is no CORS setting, so a browser page on another origin than the API needs a proxy.
+Playtest results and the 3D scene file are not served: the app gets them from later tickets. Browser pages call the API directly: `CORS_ORIGINS` lists the allowed origins (default `localhost:3000`).

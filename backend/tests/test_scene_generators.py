@@ -1,6 +1,7 @@
 import hashlib
 import json
 import math
+import random
 from pathlib import Path
 
 import pytest
@@ -204,6 +205,57 @@ def test_roof_inset_stays_inside_the_outline(poly):
     assert len(roof) == len(poly)
     assert all(_inside(p, poly) for p in roof)
     assert roof != poly
+
+
+def _cross(a, b, c, d):
+    def side(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    return side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0
+
+
+def _edges(poly):
+    return list(zip(poly, poly[1:] + poly[:1], strict=True))
+
+
+def _self_crossing(poly):
+    edges = _edges(poly)
+    return any(
+        _cross(*a, *b) for i, a in enumerate(edges) for b in edges[i + 2 : len(edges) - (i == 0)]
+    )
+
+
+def _assert_roof_is_clean(roof, poly):
+    assert all(_inside(p, poly) for p in roof)
+    assert not any(_cross(*a, *b) for a in _edges(roof) for b in _edges(poly))
+    assert not _self_crossing(roof)
+
+
+def test_roof_inset_stays_inside_a_jagged_outline():
+    from app.scene.generators import inset_polygon
+
+    # A reflex corner (-2.1, 3.0) next to a thin strip: a plain mitre put the roof 20 cm outside.
+    poly = [(7.2, 9.0), (-4.5, 9.3), (-2.1, 3.0), (-7.2, 4.8), (-3.9, 1.8)]
+    roof = inset_polygon(poly, 0.1)
+    _assert_roof_is_clean(roof, poly)
+    assert roof != poly
+
+
+def test_roof_inset_stays_inside_random_star_shaped_outlines():
+    from app.scene.generators import inset_polygon
+
+    rng = random.Random(126)
+    checked = 0
+    for _ in range(500):
+        angles = sorted(rng.uniform(0, 2 * math.pi) for _ in range(rng.randint(5, 14)))
+        radii = [rng.uniform(0.3, 4.0) for _ in angles]
+        poly = [(math.cos(a) * r, math.sin(a) * r) for a, r in zip(angles, radii, strict=True)]
+        if not _self_crossing(
+            poly
+        ):  # a wedge wider than half a turn can fold the outline over itself
+            _assert_roof_is_clean(inset_polygon(poly, 0.1), poly)
+            checked += 1
+    assert checked > 400
 
 
 @pytest.mark.parametrize("theme", sorted(THEMES))

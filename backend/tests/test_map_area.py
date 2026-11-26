@@ -1,13 +1,28 @@
 """One definition of the map area: rules and bots cut the walk grid the same way."""
 
+from pathlib import Path
+
 import numpy as np
+import pytest
 
 from app.bots import Arena
+from app.layout import Layout
 from app.rules.base import RuleContext
+from app.rules.config import load_config
 from app.rules.grid import Grid
-from app.rules.map_area import map_area
+from app.rules.map_area import _box, map_area
 from app.rules.paths import distance_field
+from tests.test_rules_exposure import HALL, SCREENS
 from tests.test_rules_geometry import make
+from tests.test_rules_objective import (
+    BIG,
+    CORRIDOR,
+    ONE_DOOR_ROOM,
+    SPLIT_ONE_DOOR,
+    TUNNEL,
+    TWO_DOORS,
+    TWO_DOORS_MAP,
+)
 
 # A 30 x 20 m room on a 40 x 30 m sheet; the top wall has a 4 m gap
 ROOM = [
@@ -68,3 +83,160 @@ def test_clearing_round_a_marker_never_reopens_ground_off_the_map():
     start = layout.markers.spawn_a
     assert not reach(arena.grid, (0.5, 15.25), start)
     assert not reach(arena.grid, (4.25, 15.25), start)
+
+
+# --- the drawn outline ---
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+# A 40 x 31 m outline whose bottom wall slants; a 3.2 m gap at the bottom-left corner
+SLANTED = dict(
+    size=(50.0, 40.0),
+    walls=[
+        ((5.0, 5.0), (45.0, 5.0)),
+        ((45.0, 5.0), (45.0, 36.0)),
+        ((45.0, 36.0), (8.0, 33.0)),
+        ((6.0, 30.5), (5.0, 5.0)),
+    ],
+    a=(10.0, 20.0),
+    b=(40.0, 10.0),
+    x=(25.0, 20.0),
+)
+UNDER_THE_SLANT = (12.0, 35.0)
+
+# No outline: spawn A's room and X's room, each with a 3 m door, open ground between them
+TWO_ROOMS = dict(
+    size=(60.0, 30.0),
+    walls=[
+        ((5.0, 5.0), (20.0, 5.0)),
+        ((20.0, 5.0), (20.0, 11.0)),
+        ((20.0, 14.0), (20.0, 20.0)),
+        ((20.0, 20.0), (5.0, 20.0)),
+        ((5.0, 20.0), (5.0, 5.0)),
+        ((40.0, 5.0), (55.0, 5.0)),
+        ((40.0, 5.0), (40.0, 11.0)),
+        ((40.0, 14.0), (40.0, 20.0)),
+        ((40.0, 20.0), (55.0, 20.0)),
+        ((55.0, 20.0), (55.0, 5.0)),
+    ],
+    a=(12.0, 12.0),
+    b=(47.0, 8.0),
+    x=(48.0, 12.0),
+)
+
+
+def sample(name: str) -> Layout:
+    return Layout.model_validate_json((FIXTURES / f"{name}-sketch.layout.json").read_text())
+
+
+def box_of(layout: Layout) -> tuple[Grid, np.ndarray]:
+    grid = Grid.from_layout(layout)
+    return grid, _box(layout, grid)
+
+
+def test_a_gap_in_the_outline_does_not_let_the_outside_in():
+    layout = make(**SLANTED)
+    grid, box = box_of(layout)
+    assert reach(grid.with_blocked(~box), UNDER_THE_SLANT, SLANTED["a"])  # the box leaks
+    assert not map_area(layout, grid)[grid.cell_of(UNDER_THE_SLANT)]
+    rules, bots = RuleContext(layout).map_grid, Arena(layout).grid
+    assert np.array_equal(rules.blocked, bots.blocked)
+    assert not reach(rules, UNDER_THE_SLANT, SLANTED["a"])
+    assert not reach(bots, UNDER_THE_SLANT, SLANTED["a"])
+    assert reach(rules, SLANTED["x"], SLANTED["a"])
+
+
+def test_paper_sample_ground_outside_the_outline_is_off_the_map():
+    paper = sample("paper")
+    grid, box = box_of(paper)
+    start = paper.markers.spawn_a
+    before = np.isfinite(distance_field(grid.with_blocked(~box), start))
+    rules = np.isfinite(distance_field(RuleContext(paper).map_grid, start))
+    bots = np.isfinite(distance_field(Arena(paper).grid, start))
+    assert before.sum() == 6826 and rules.sum() == 6244
+    assert np.array_equal(rules, bots)
+    lost = before & ~rules
+    assert lost.sum() == 582
+    assert not (lost & map_area(paper, grid)).any()
+    rows, cols = np.nonzero(lost)
+    xs, ys = (cols + 0.5) * grid.cell_m, (rows + 0.5) * grid.cell_m
+    # a strip left of the slanted left wall and a wedge under the slanted bottom wall
+    assert ((xs < 12.5) | (ys > 46.0)).all()
+
+
+def test_the_gap_size_comes_from_config():
+    paper = sample("paper")
+    cfg = load_config()
+    cfg["map_area"]["max_gap_m"] = 2.0  # the paper sample's gap is 2.9 m
+    grid = RuleContext(paper, cfg).map_grid
+    assert np.isfinite(distance_field(grid, paper.markers.spawn_a)).sum() == 6826
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        GAP_ROOM,
+        ONE_DOOR_ROOM,
+        SPLIT_ONE_DOOR,
+        TUNNEL,
+        dict(walls=TWO_DOORS, **TWO_DOORS_MAP),
+        dict(walls=CORRIDOR, **BIG),
+        dict(walls=SCREENS, **HALL),
+        TWO_ROOMS,
+    ],
+    ids=[
+        "gap-room",
+        "one-door-room",
+        "split",
+        "tunnel",
+        "two-doors",
+        "corridor",
+        "screens",
+        "rooms",
+    ],
+)
+def test_without_a_full_outline_every_marker_walks_where_the_box_lets_it(kw):
+    # only ground nobody can reach may go (the tunnel's walled-in corners at the sheet's edge)
+    layout = make(**kw)
+    grid, box = box_of(layout)
+    on_map = grid.with_blocked(~map_area(layout, grid))
+    m = layout.markers
+    for start in (m.spawn_a, m.spawn_b, m.objective):
+        before = np.isfinite(distance_field(grid.with_blocked(~box), start))
+        assert np.array_equal(before, np.isfinite(distance_field(on_map, start)))
+
+
+def test_ground_that_joins_two_markers_stays_on_the_map():
+    # the closed doors cut the ground between the rooms off, but it is A's only way to X
+    layout = make(**TWO_ROOMS)
+    assert reach(RuleContext(layout).map_grid, TWO_ROOMS["x"], TWO_ROOMS["a"])
+
+
+def test_a_dead_end_goes_while_the_way_through_stays():
+    slanted_room = [
+        ((5.0, 5.0), (20.0, 5.0)),
+        ((5.0, 5.0), (8.0, 20.0)),
+        ((8.0, 20.0), (20.0, 20.0)),
+    ]
+    walls = slanted_room + TWO_ROOMS["walls"][1:3] + TWO_ROOMS["walls"][5:]
+    layout = make(**dict(TWO_ROOMS, walls=walls))
+    grid = Grid.from_layout(layout)
+    area = map_area(layout, grid)
+    assert not area[grid.cell_of((5.75, 12.5))]  # left of the slanted wall, no marker
+    assert area[grid.cell_of((30.0, 12.0))]
+    assert reach(RuleContext(layout).map_grid, TWO_ROOMS["x"], TWO_ROOMS["a"])
+
+
+def test_a_marker_standing_in_the_gap_keeps_both_sides():
+    layout = make(**dict(SLANTED, a=(7.0, 31.75)))
+    grid, box = box_of(layout)
+    assert not (box & ~map_area(layout, grid)).any()
+
+
+@pytest.mark.parametrize("name", ["paper", "digital"])
+def test_covers_do_not_change_the_map(name):
+    layout = sample(name)
+    bare = layout.model_copy(update={"covers": []})
+    assert np.array_equal(
+        map_area(layout, Grid.from_layout(layout)), map_area(bare, Grid.from_layout(bare))
+    )

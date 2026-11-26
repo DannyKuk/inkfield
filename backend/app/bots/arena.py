@@ -12,6 +12,7 @@ import numpy as np
 from scipy.sparse.csgraph import dijkstra
 
 from app.layout import Layout
+from app.rules.config import Config
 from app.rules.grid import Grid, point_in_polygon
 from app.rules.map_area import map_area
 from app.rules.sight import Sight
@@ -44,11 +45,11 @@ class Lane:
 class Arena:
     """Everything a round reads; build once per layout. Rounds only add to a sight cache."""
 
-    def __init__(self, layout: Layout):
+    def __init__(self, layout: Layout, config: Config | None = None):
         self.layout = layout
         base = Grid.from_layout(layout)
         self.rows, self.cols = base.shape
-        outside = ~map_area(layout, base)
+        outside = ~map_area(layout, base, config)
         blocked = base.blocked | outside  # True = cannot stand there
         self.cover = _cover_mask(layout, base)  # True = next to low cover
         self.spawn = {

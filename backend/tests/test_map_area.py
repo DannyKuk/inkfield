@@ -1,13 +1,28 @@
 """One definition of the map area: rules and bots cut the walk grid the same way."""
 
+from pathlib import Path
+
 import numpy as np
+import pytest
 
 from app.bots import Arena
+from app.layout import Layout
 from app.rules.base import RuleContext
+from app.rules.config import load_config
 from app.rules.grid import Grid
-from app.rules.map_area import map_area
+from app.rules.map_area import _box, _closings, map_area
 from app.rules.paths import distance_field
+from tests.test_rules_exposure import HALL, SCREENS
 from tests.test_rules_geometry import make
+from tests.test_rules_objective import (
+    BIG,
+    CORRIDOR,
+    ONE_DOOR_ROOM,
+    SPLIT_ONE_DOOR,
+    TUNNEL,
+    TWO_DOORS,
+    TWO_DOORS_MAP,
+)
 
 # A 30 x 20 m room on a 40 x 30 m sheet; the top wall has a 4 m gap
 ROOM = [
@@ -68,3 +83,377 @@ def test_clearing_round_a_marker_never_reopens_ground_off_the_map():
     start = layout.markers.spawn_a
     assert not reach(arena.grid, (0.5, 15.25), start)
     assert not reach(arena.grid, (4.25, 15.25), start)
+
+
+# --- the drawn outline ---
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+# A 40 x 31 m outline whose bottom wall slants; a 3.2 m gap at the bottom-left corner
+SLANTED = dict(
+    size=(50.0, 40.0),
+    walls=[
+        ((5.0, 5.0), (45.0, 5.0)),
+        ((45.0, 5.0), (45.0, 36.0)),
+        ((45.0, 36.0), (8.0, 33.0)),
+        ((6.0, 30.5), (5.0, 5.0)),
+    ],
+    a=(10.0, 20.0),
+    b=(40.0, 10.0),
+    x=(25.0, 20.0),
+)
+UNDER_THE_SLANT = (12.0, 35.0)
+
+# No outline: spawn A's room and X's room, each with a 3 m door, open ground between them
+TWO_ROOMS = dict(
+    size=(60.0, 30.0),
+    walls=[
+        ((5.0, 5.0), (20.0, 5.0)),
+        ((20.0, 5.0), (20.0, 11.0)),
+        ((20.0, 14.0), (20.0, 20.0)),
+        ((20.0, 20.0), (5.0, 20.0)),
+        ((5.0, 20.0), (5.0, 5.0)),
+        ((40.0, 5.0), (55.0, 5.0)),
+        ((40.0, 5.0), (40.0, 11.0)),
+        ((40.0, 14.0), (40.0, 20.0)),
+        ((40.0, 20.0), (55.0, 20.0)),
+        ((55.0, 20.0), (55.0, 5.0)),
+    ],
+    a=(12.0, 12.0),
+    b=(47.0, 8.0),
+    x=(48.0, 12.0),
+)
+
+
+def sample(name: str) -> Layout:
+    return Layout.model_validate_json((FIXTURES / f"{name}-sketch.layout.json").read_text())
+
+
+def box_of(layout: Layout) -> tuple[Grid, np.ndarray]:
+    grid = Grid.from_layout(layout)
+    return grid, _box(layout, grid)
+
+
+def test_a_gap_in_the_outline_does_not_let_the_outside_in():
+    layout = make(**SLANTED)
+    grid, box = box_of(layout)
+    assert reach(grid.with_blocked(~box), UNDER_THE_SLANT, SLANTED["a"])  # the box leaks
+    assert not map_area(layout, grid)[grid.cell_of(UNDER_THE_SLANT)]
+    rules, bots = RuleContext(layout).map_grid, Arena(layout).grid
+    assert np.array_equal(rules.blocked, bots.blocked)
+    assert not reach(rules, UNDER_THE_SLANT, SLANTED["a"])
+    assert not reach(bots, UNDER_THE_SLANT, SLANTED["a"])
+    assert reach(rules, SLANTED["x"], SLANTED["a"])
+
+
+def test_paper_sample_ground_outside_the_outline_is_off_the_map():
+    paper = sample("paper")
+    grid, box = box_of(paper)
+    start = paper.markers.spawn_a
+    before = np.isfinite(distance_field(grid.with_blocked(~box), start))
+    rules = np.isfinite(distance_field(RuleContext(paper).map_grid, start))
+    bots = np.isfinite(distance_field(Arena(paper).grid, start))
+    assert before.sum() == 6826 and rules.sum() == 6244
+    assert np.array_equal(rules, bots)
+    lost = before & ~rules
+    assert lost.sum() == 582
+    assert not (lost & map_area(paper, grid)).any()
+    rows, cols = np.nonzero(lost)
+    xs, ys = (cols + 0.5) * grid.cell_m, (rows + 0.5) * grid.cell_m
+    # a strip left of the slanted left wall and a wedge under the slanted bottom wall
+    assert ((xs < 12.5) | (ys > 46.0)).all()
+
+
+def test_the_gap_size_comes_from_config():
+    paper = sample("paper")
+    cfg = load_config()
+    cfg["map_area"]["max_gap_m"] = 2.0  # the paper sample's gap is 2.9 m
+    grid = RuleContext(paper, cfg).map_grid
+    assert np.isfinite(distance_field(grid, paper.markers.spawn_a)).sum() == 6826
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        GAP_ROOM,
+        ONE_DOOR_ROOM,
+        SPLIT_ONE_DOOR,
+        TUNNEL,
+        dict(walls=TWO_DOORS, **TWO_DOORS_MAP),
+        dict(walls=CORRIDOR, **BIG),
+        dict(walls=SCREENS, **HALL),
+        TWO_ROOMS,
+    ],
+    ids=[
+        "gap-room",
+        "one-door-room",
+        "split",
+        "tunnel",
+        "two-doors",
+        "corridor",
+        "screens",
+        "rooms",
+    ],
+)
+def test_without_a_full_outline_every_marker_walks_where_the_box_lets_it(kw):
+    # only ground nobody can reach may go (the tunnel's walled-in corners at the sheet's edge)
+    layout = make(**kw)
+    grid, box = box_of(layout)
+    on_map = grid.with_blocked(~map_area(layout, grid))
+    m = layout.markers
+    for start in (m.spawn_a, m.spawn_b, m.objective):
+        before = np.isfinite(distance_field(grid.with_blocked(~box), start))
+        assert np.array_equal(before, np.isfinite(distance_field(on_map, start)))
+
+
+def test_ground_that_joins_two_markers_stays_on_the_map():
+    # the closed doors cut the ground between the rooms off, but it is A's only way to X
+    layout = make(**TWO_ROOMS)
+    assert reach(RuleContext(layout).map_grid, TWO_ROOMS["x"], TWO_ROOMS["a"])
+
+
+def test_a_dead_end_goes_while_the_way_through_stays():
+    slanted_room = [
+        ((5.0, 5.0), (20.0, 5.0)),
+        ((5.0, 5.0), (8.0, 20.0)),
+        ((8.0, 20.0), (20.0, 20.0)),
+    ]
+    walls = slanted_room + TWO_ROOMS["walls"][1:3] + TWO_ROOMS["walls"][5:]
+    layout = make(**dict(TWO_ROOMS, walls=walls))
+    grid = Grid.from_layout(layout)
+    area = map_area(layout, grid)
+    assert not area[grid.cell_of((5.75, 12.5))]  # left of the slanted wall, no marker
+    assert area[grid.cell_of((30.0, 12.0))]
+    assert reach(RuleContext(layout).map_grid, TWO_ROOMS["x"], TWO_ROOMS["a"])
+
+
+# --- ground the user drew in is never outside ---
+
+# A building with a full outline and a 3 m door east; a yard beyond it, open to the map's edge
+BUILDING = [
+    ((5.0, 5.0), (35.0, 5.0)),
+    ((35.0, 5.0), (35.0, 13.0)),
+    ((35.0, 16.0), (35.0, 25.0)),
+    ((35.0, 25.0), (5.0, 25.0)),
+    ((5.0, 25.0), (5.0, 5.0)),
+]
+YARD = [((35.0, 5.0), (45.0, 5.0)), ((35.0, 25.0), (45.0, 25.0))]
+# The same building with two 3 m doors into an east yard: a flank route
+FLANK = [
+    ((5.0, 5.0), (45.0, 5.0)),
+    ((45.0, 5.0), (45.0, 15.0)),
+    ((45.0, 18.0), (45.0, 22.0)),
+    ((45.0, 25.0), (45.0, 35.0)),
+    ((45.0, 35.0), (5.0, 35.0)),
+    ((5.0, 35.0), (5.0, 5.0)),
+    ((45.0, 10.0), (55.0, 10.0)),
+    ((45.0, 30.0), (55.0, 30.0)),
+]
+# An outline with its bottom wall not read, and a marker-free corner room with a 3 m door
+U_OUTLINE = [((5.0, 5.0), (45.0, 5.0)), ((45.0, 5.0), (45.0, 35.0)), ((5.0, 35.0), (5.0, 5.0))]
+CORNER_ROOM = [
+    ((5.0, 25.0), (9.0, 25.0)),
+    ((12.0, 25.0), (15.0, 25.0)),
+    ((15.0, 25.0), (15.0, 35.0)),
+]
+# No outline: a divider with a 3 m door, every marker left of it, a free wall right of it
+DIVIDER = [((20.0, 0.0), (20.0, 18.5)), ((20.0, 21.5), (20.0, 40.0)), ((30.0, 10.0), (30.0, 30.0))]
+# An L-shaped outline with a 3 m gap in the leg at its inner corner
+L_OUTLINE = [
+    ((5.0, 5.0), (45.0, 5.0)),
+    ((45.0, 5.0), (45.0, 20.0)),
+    ((45.0, 20.0), (25.0, 20.0)),
+    ((25.0, 20.0), (25.0, 32.0)),
+    ((25.0, 35.0), (25.0, 45.0)),
+    ((25.0, 45.0), (5.0, 45.0)),
+    ((5.0, 45.0), (5.0, 5.0)),
+]
+
+
+def lost(layout: Layout) -> int:
+    """Cells some marker walks to in the box but not on the map."""
+    grid, box = box_of(layout)
+    area = map_area(layout, grid)
+    before, after = np.zeros(grid.shape, bool), np.zeros(grid.shape, bool)
+    m = layout.markers
+    for start in (m.spawn_a, m.spawn_b, m.objective):
+        before |= np.isfinite(distance_field(grid.with_blocked(~box), start))
+        after |= np.isfinite(distance_field(grid.with_blocked(~area), start))
+    return int((before & ~after).sum())
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        dict(size=(50.0, 30.0), walls=BUILDING + YARD, a=(10.0, 10.0), b=(30.0, 20.0)),
+        dict(size=(60.0, 40.0), walls=FLANK, a=(10.0, 20.0), b=(40.0, 10.0)),
+        dict(size=(50.0, 40.0), walls=U_OUTLINE + CORNER_ROOM, a=(25.0, 15.0), b=(40.0, 15.0)),
+        dict(size=(40.0, 40.0), walls=DIVIDER, a=(2.0, 20.0), b=(10.0, 30.0), x=(12.0, 10.0)),
+    ],
+    ids=["yard", "flank", "corner-room", "divider"],
+)
+def test_ground_behind_a_door_with_walls_drawn_round_it_stays(kw):
+    layout = make(**{"x": (20.0, 15.0), **kw})
+    assert _closings(layout, load_config()["map_area"]["max_gap_m"])  # its door is closed
+    assert lost(layout) == 0
+
+
+def test_a_missing_quadrant_of_an_l_outline_goes():
+    layout = make(
+        size=(50.0, 50.0), walls=L_OUTLINE, a=(10.0, 10.0), b=(40.0, 10.0), x=(15.0, 40.0)
+    )
+    grid = Grid.from_layout(layout)
+    assert not map_area(layout, grid)[grid.cell_of((35.0, 35.0))]
+    assert lost(layout) > 1500
+
+
+def test_a_cover_outside_the_outline_keeps_that_ground():
+    crate = ([[14.0, 34.0], [16.0, 34.0], [16.0, 35.0], [14.0, 35.0]], "low")
+    layout = make(**SLANTED, covers=[crate])
+    grid = Grid.from_layout(layout)
+    assert map_area(layout, grid)[grid.cell_of(UNDER_THE_SLANT)]
+    assert lost(layout) == 0
+    assert reach(RuleContext(layout).map_grid, UNDER_THE_SLANT, SLANTED["a"])
+
+
+def test_a_marker_drawn_on_the_outline_stands_where_the_rules_stand_it():
+    # X on the slanted bottom wall: the rules stand it on the inside, so the outside still goes
+    on_wall = (20.0, 33.0 + 12.0 * 3.0 / 37.0)
+    for x in (on_wall, (on_wall[0], on_wall[1] - 0.5)):
+        layout = make(**dict(SLANTED, x=x))
+        ctx = RuleContext(layout)
+        assert ctx.on_map[ctx.grid.nearest_walkable(x)]
+        assert not ctx.on_map[ctx.grid.cell_of((20.0, 35.5))]
+
+
+def test_rules_and_bots_share_a_custom_gap_size():
+    cfg = load_config()
+    cfg["map_area"]["max_gap_m"] = 2.0  # SLANTED's gap is 3.2 m: no longer closed
+    layout = make(**SLANTED)
+    rules, bots = RuleContext(layout, cfg).map_grid, Arena(layout, cfg).grid
+    assert np.array_equal(rules.blocked, bots.blocked)
+    assert reach(rules, UNDER_THE_SLANT, SLANTED["a"])
+    assert not np.array_equal(bots.blocked, Arena(layout).grid.blocked)
+
+
+# --- rooms against the outline, strokes in short pieces ---
+
+
+def on_slant(x: float) -> tuple[float, float]:
+    """The point of SLANTED's bottom wall at x."""
+    return x, 33.0 + (x - 8.0) * 3.0 / 37.0
+
+
+SLANTED_LOST = 221  # cells under the slant that spawn A walks to through the gap in the box
+
+
+def test_slanted_outline_loses_the_ground_under_it():
+    assert lost(make(**SLANTED)) == SLANTED_LOST
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        # a 12 x 5 m marker-free room on the bottom wall, 3 m door
+        [
+            (on_slant(25), (25, 28)),
+            ((25, 28), (30, 28)),
+            ((33, 28), (37, 28)),
+            ((37, 28), on_slant(37)),
+        ],
+        # an alcove with a 3 m mouth whose back wall is the outline
+        [
+            (on_slant(30), (30, 29)),
+            ((30, 29), (33, 29)),
+            ((36, 29), (40, 29)),
+            ((40, 29), on_slant(40)),
+        ],
+    ],
+    ids=["room", "alcove"],
+)
+def test_known_miss_a_room_against_the_outline_keeps_the_outside(extra):
+    # safe side: the room's walls count as drawing round the outside, so nothing goes
+    layout = make(**dict(SLANTED, walls=SLANTED["walls"] + extra))
+    assert lost(layout) == 0
+
+
+def test_known_miss_paper_sample_with_a_room_on_its_bottom_wall_keeps_the_outside():
+    paper = sample("paper")
+    on_bottom = lambda x: [x, 45.5 + (x - 12.4) * 0.8 / 33.3]  # noqa: E731
+    room = [
+        (on_bottom(28), [28, 41]),
+        ([28, 41], [32, 41]),
+        ([35, 41], [39, 41]),
+        ([39, 41], on_bottom(39)),
+    ]
+    data = paper.model_dump()
+    data["walls"] += [{"a": list(a), "b": list(b)} for a, b in room]
+    assert lost(Layout.model_validate(data)) == 0
+
+
+def test_a_gap_between_short_pieces_still_closes():
+    # the reader splits strokes into short pieces: 2.5 m pieces end on both sides of the gap
+    left = [((5.0, 5.0), (5.9, 28.0)), ((5.9, 28.0), (6.0, 30.5))]
+    bottom = [((45.0, 36.0), on_slant(10.5)), (on_slant(10.5), (8.0, 33.0))]
+    layout = make(**dict(SLANTED, walls=SLANTED["walls"][:2] + bottom + left))
+    assert lost(layout) == SLANTED_LOST
+
+
+@pytest.mark.parametrize("degrees", [0.0, 10.0, 20.0, -10.0, -20.0])
+def test_a_gap_between_end_pieces_side_by_side_still_closes(degrees):
+    # both sides end in a 2 m piece turning into the map, splayed apart (+) or converging (-)
+    def piece(start, turn):
+        angle = np.radians(turn)
+        return start, (start[0] + 2.0 * np.cos(angle), start[1] + 2.0 * np.sin(angle))
+
+    left = [((5.0, 5.0), (6.0, 30.5)), piece((6.0, 30.5), -degrees / 2)]
+    bottom = [((45.0, 36.0), (8.0, 33.0)), piece((8.0, 33.0), degrees / 2)]
+    layout = make(**dict(SLANTED, walls=SLANTED["walls"][:2] + bottom + left))
+    grid = Grid.from_layout(layout)
+    assert not map_area(layout, grid)[grid.cell_of(UNDER_THE_SLANT)]
+    assert SLANTED_LOST <= lost(layout) <= SLANTED_LOST + 10  # and the mouth between the pieces
+
+
+def test_a_door_between_short_pieces_is_closed_across_not_back_along_its_wall():
+    wall = [((0.0, 10.0), (10.0, 10.0)), ((10.0, 10.0), (13.0, 10.0))]
+    wall += [((16.0, 10.0), (18.0, 10.0)), ((18.0, 10.0), (30.0, 10.0))]
+    layout = make(size=(30.0, 20.0), walls=wall, a=(5.0, 5.0), b=(25.0, 5.0), x=(15.0, 5.0))
+    closings = {(tuple(map(float, a)), tuple(map(float, b))) for a, b in _closings(layout, 4.0)}
+    assert closings == {((13.0, 10.0), (16.0, 10.0)), ((16.0, 10.0), (13.0, 10.0))}
+
+
+def test_a_closed_shape_outside_the_outline_is_drawing_and_keeps_its_ground():
+    legend = [((1, 36), (5, 36)), ((5, 36), (5, 38)), ((5, 38), (1, 38)), ((1, 38), (1, 36))]
+    layout = make(**dict(SLANTED, walls=SLANTED["walls"] + legend))
+    assert lost(layout) == 0
+
+
+# Two closed wings east of the building, on either side of the flank yard
+WINGS = [((55, 5), (55, 10)), ((45, 5), (55, 5)), ((55, 30), (55, 35)), ((45, 35), (55, 35))]
+# The same building with a 3 m door from each wing into it
+WING_DOORS = [
+    *[w for w in FLANK if w not in (((45.0, 5.0), (45.0, 15.0)), ((45.0, 25.0), (45.0, 35.0)))],
+    ((45.0, 5.0), (45.0, 6.0)),
+    ((45.0, 9.0), (45.0, 15.0)),
+    ((45.0, 25.0), (45.0, 31.0)),
+    ((45.0, 34.0), (45.0, 35.0)),
+]
+
+
+@pytest.mark.parametrize("walls", [FLANK + WINGS, WING_DOORS + WINGS], ids=["wings", "wing-doors"])
+def test_a_yard_between_two_wings_stays(walls):
+    layout = make(size=(60.0, 40.0), walls=walls, a=(10.0, 20.0), b=(40.0, 10.0), x=(25.0, 20.0))
+    grid = Grid.from_layout(layout)
+    assert map_area(layout, grid)[grid.cell_of((50.0, 20.0))]
+    assert lost(layout) == 0
+
+
+def test_an_annex_on_the_outlines_outer_face_stays():
+    # a room built outside the slanted bottom wall, its 3 m door facing away from the map
+    (x0, t0), (x1, t1) = on_slant(25), on_slant(35)
+    annex = [((x0, t0), (x0, t0 + 6)), ((x1, t1), (x1, t1 + 6))]
+    annex += [((x0, t0 + 6), (28.5, t0 + 6)), ((31.5, t0 + 6), (x1, t1 + 6))]
+    layout = make(**dict(SLANTED, size=(50.0, 50.0), walls=SLANTED["walls"] + annex))
+    grid = Grid.from_layout(layout)
+    assert map_area(layout, grid)[grid.cell_of((30.0, t0 + 3))]
+    assert lost(layout) == 0

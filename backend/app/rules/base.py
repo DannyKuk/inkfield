@@ -60,9 +60,14 @@ class RuleContext:
         return Sight.from_layout(self.layout, self.grid)
 
     @cached_property
+    def on_map(self) -> np.ndarray:
+        """(rows, cols) bool, True = the cell is on the map (`map_area`)."""
+        return map_area(self.layout, self.grid, self.config)
+
+    @cached_property
     def map_grid(self) -> Grid:
-        """The walk grid cut to the map area (box round walls and markers; no walls: all of it)."""
-        return self.grid.with_blocked(~map_area(self.layout, self.grid))
+        """The walk grid cut to the map area (`map_area`; no walls: all of it)."""
+        return self.grid.with_blocked(~self.on_map)
 
     @cached_property
     def main_routes(self) -> dict[str, Route | None]:

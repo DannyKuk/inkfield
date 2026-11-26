@@ -14,8 +14,8 @@ JSON in and out, metres in layouts ([layout contract](design.md), schema in [lay
 | `GET /runs/{id}/check` | none | 200 + Check, or 404 `not_ready` |
 | `GET /runs/{id}/playtest` | none | 200 + Playtest, or 404 `not_ready` |
 | `GET /runs/{id}/scene` | none | 200 + Scene, or 404 `not_ready` |
-| `GET /runs/{id}/scene.glb` | none | 200, `model/gltf-binary`, or 404 `not_ready` |
-| `GET /runs/{id}/scene.png` | none | 200, `image/png`, or 404 `not_ready` |
+| `GET /runs/{id}/scene/{theme}.glb` | none | 200, `model/gltf-binary`, or 404 `not_ready`, `not_found` |
+| `GET /runs/{id}/scene/{theme}.png` | none | 200, `image/png`, or 404 `not_ready`, `not_found` |
 | `GET /runs/{id}/events` | none; header `Last-Event-ID` optional | 200, `text/event-stream` |
 | `GET /health` | none | 200 `{"status": "ok"}` |
 
@@ -63,7 +63,7 @@ The bot numbers of the last playtest: `layout_version`, `rounds` (per arrangemen
 
 ### Scene (`GET /runs/{id}/scene`)
 
-`theme` is the theme the scene was built in; `glb` and `preview` are the paths of its files on this API (`/runs/{id}/scene.glb`, `/runs/{id}/scene.png`). The files are exactly those two names from the run's own folder; nothing in the request picks a file. The scene is built once, after the last round, in the layout's theme (`theme` in the layout, else `industrial`).
+`theme` is the theme to show first (the layout's own `theme`, else `industrial`); `themes` lists every theme the scene was built in, that one first, each with its `name` and the paths of its files on this API (`glb`: `/runs/{id}/scene/<name>.glb`, `preview`: `/runs/{id}/scene/<name>.png`). The scene is built once, after the last round, in every theme. The file routes check `{theme}` against the known themes (404 `not_found` otherwise) and read fixed names from the run's own folder; nothing in the request picks a file.
 
 ## Events (`GET /runs/{id}/events`)
 
@@ -183,4 +183,4 @@ Every error is JSON: `{"error": {"code", "message", "details"?}}`. `details` is 
 
 ## Not there yet
 
-Building the scene again in another theme is not there: a run has one scene, in the layout's theme. Browser pages call the API directly: `CORS_ORIGINS` lists the allowed origins (default `localhost:3000`).
+Browser pages call the API directly: `CORS_ORIGINS` lists the allowed origins (default `localhost:3000`).

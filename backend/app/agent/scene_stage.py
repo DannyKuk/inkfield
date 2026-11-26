@@ -1,4 +1,4 @@
-"""The scene stage: the newest layout built into a themed 3D scene (`.glb` and preview PNG)."""
+"""The scene stage: the newest layout built into a 3D scene (`.glb` and preview PNG) per theme."""
 
 import logging
 from pathlib import Path
@@ -7,12 +7,19 @@ from typing import Any
 from app.layout import Layout
 from app.scene.build import build_in_blender_async, scene_spec
 from app.scene.runner import BlenderError, BlenderFailed, BlenderNotFound
+from app.scene.themes import THEMES
 
 log = logging.getLogger(__name__)
 
 DEFAULT_THEME = "industrial"
-GLB = "scene.glb"
-PREVIEW = "scene.png"
+
+
+def glb_name(theme: str) -> str:
+    return f"scene-{theme}.glb"
+
+
+def preview_name(theme: str) -> str:
+    return f"scene-{theme}.png"
 
 
 class SceneBuildError(Exception):
@@ -29,21 +36,28 @@ def _short(error: BlenderError) -> str:
 
 
 async def build_scene(layout: dict[str, Any], folder: Path) -> dict[str, Any]:
-    """Builds the scene into `folder`; returns the theme and the file names inside it.
+    """Builds the scene in every theme into `folder`; returns the shown theme and the file names.
 
-    The theme is the layout's own, else the default. A failed or cancelled build leaves no files.
+    The shown theme is the layout's own, else the default, and comes first in `themes`.
+    A failed or cancelled build leaves no files.
     """
     parsed = Layout.model_validate(layout)
     theme = parsed.theme or DEFAULT_THEME
-    spec = scene_spec(parsed, theme)
+    names = [theme, *(name for name in THEMES if name != theme)]
     folder.mkdir(parents=True, exist_ok=True)
     try:
-        await build_in_blender_async(spec, folder / GLB, folder / PREVIEW)
+        for name in names:
+            spec = scene_spec(parsed, name)
+            await build_in_blender_async(spec, folder / glb_name(name), folder / preview_name(name))
     except BaseException as error:  # a failure or a cancel: leave no half-written files behind
-        for name in (GLB, PREVIEW):
-            (folder / name).unlink(missing_ok=True)
+        for name in names:
+            (folder / glb_name(name)).unlink(missing_ok=True)
+            (folder / preview_name(name)).unlink(missing_ok=True)
         if isinstance(error, BlenderError):
             log.warning("scene build failed: %s", error)
             raise SceneBuildError(_short(error)) from None
         raise
-    return {"theme": theme, "glb": GLB, "preview": PREVIEW}
+    return {
+        "theme": theme,
+        "themes": [{"name": n, "glb": glb_name(n), "preview": preview_name(n)} for n in names],
+    }

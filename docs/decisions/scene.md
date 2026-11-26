@@ -20,3 +20,4 @@
 - Height jitter applies only to the theme's default wall height; a requested height is exact, so a 2.5 m wall never gets lower panels. Industrial output is pinned by hash in `test_scene_generators.py`; a theme field must default to the old behaviour, and the draw order of the random numbers must not change.
 - A new theme is a new entry in `THEMES`. If it needs something the fields cannot say, add a field with an industrial value that keeps the old output, not a branch.
 - `build_in_blender_async` is the same call through `run_blender_async` (the pipeline uses it); `build_in_blender` stays for scripts and tests. `Layout` rejects a theme that is not in `THEMES`.
+- The scene stage builds every theme in `THEMES` (about 1.5 s each): files `scene-<theme>.glb` and `.png`, the layout's own theme (else `industrial`) first, so the viewer switches theme without a rebuild.

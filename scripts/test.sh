@@ -21,20 +21,27 @@ fi
 
 cd "$(dirname "$0")/../backend"
 
-# pytest keeps only the last -m, so the caller's `-m expr` is taken out and combined with ours.
-args=() expr=""
+# pytest keeps only the last -m and -n, so the caller's `-m expr` is combined with ours and a
+# caller's -n only sizes the parallel pass: the serial pass always runs in one process.
+args=() expr="" procs=auto
 while [[ $# -gt 0 ]]; do
-  if [[ $1 == -m && $# -gt 1 ]]; then expr=$2; shift 2; else args+=("$1"); shift; fi
+  case $1 in
+    -m) if [[ $# -gt 1 ]]; then expr=$2; shift 2; else args+=("$1"); shift; fi ;;
+    -n | --numprocesses) if [[ $# -gt 1 ]]; then procs=$2; shift 2; else args+=("$1"); shift; fi ;;
+    -n?*) procs=${1#-n}; shift ;;
+    --numprocesses=*) procs=${1#--numprocesses=}; shift ;;
+    *) args+=("$1"); shift ;;
+  esac
 done
 mark() { if [[ -n $expr ]]; then echo "($expr) and $1"; else echo "$1"; fi; }
 
-status=0
-run() {
-  local code=0
-  uv run pytest "$@" || code=$?
-  # 5 means the run selected no tests, e.g. a file with no serial tests
-  if [[ $code -ne 0 && $code -ne 5 ]]; then status=$code; fi
-}
-run -q -n auto -m "$(mark 'not serial')" ${args[@]+"${args[@]}"}
-run -q -m "$(mark serial)" ${args[@]+"${args[@]}"}
-exit "$status"
+# Exit code 5 means a pass selected no tests (e.g. a file with no serial tests): fine, unless
+# both passes selected nothing.
+code_parallel=0 code_serial=0
+uv run pytest -q -n "$procs" -m "$(mark 'not serial')" ${args[@]+"${args[@]}"} || code_parallel=$?
+uv run pytest -q -p no:xdist -m "$(mark serial)" ${args[@]+"${args[@]}"} || code_serial=$?
+for code in "$code_parallel" "$code_serial"; do
+  if [[ $code -ne 0 && $code -ne 5 ]]; then exit "$code"; fi
+done
+if [[ $code_parallel -eq 5 && $code_serial -eq 5 ]]; then exit 5; fi
+exit 0

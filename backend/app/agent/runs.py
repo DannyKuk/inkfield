@@ -185,10 +185,6 @@ class PipelineRunner:
         """True while a driver in this process runs the graph for this run."""
         return run_id in self._active
 
-    def is_active(self, run_id: str) -> bool:
-        """True while a driver in this process runs the graph for this run."""
-        return run_id in self._active
-
     # -- reading ---------------------------------------------------------------------------
     async def state(self, run_id: str) -> dict[str, Any]:
         """The graph state of a run from its checkpoint (`{}` before the first stage)."""

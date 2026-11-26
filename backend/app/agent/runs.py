@@ -5,7 +5,7 @@ import sqlite3
 import time
 import uuid
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager, closing
+from contextlib import aclosing, asynccontextmanager, closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -338,36 +338,38 @@ class PipelineRunner:
             self._fits(run, snap, graph_input)
             self.store.update(run_id, status=RunStatus.RUNNING, error=None)
             where.follow(snap.values)
-            async for part in self.graph.astream(
+            stream = self.graph.astream(
                 graph_input,
                 _config(run_id),
                 stream_mode=["updates", "custom", "tasks"],
                 durability="sync",  # checkpoint written before the next step: SIGKILL-safe
                 version="v2",
-            ):
-                if part["type"] == "tasks":
-                    task = part["data"]
-                    if "triggers" in task:  # a task's start; its result has no triggers
-                        stage = task["name"]
-                        running = self._start_stage(run_id, stage, where)
-                        yield self._record(run_id, "stage_started", {"stage": stage})
-                    elif running:  # its result: the node returned, asked or raised
-                        outcome: Outcome = "done"
-                        if task.get("error"):
-                            outcome = "failed"
-                        elif task.get("interrupts"):
-                            outcome = "asked"
-                        self._end_stage(run_id, running, where, outcome)
-                        running = None
-                elif part["type"] == "custom":
-                    yield self._record(run_id, "progress", part["data"])
-                else:
-                    for node, update in part["data"].items():
-                        if node == "__interrupt__":
-                            continue
-                        where.follow(update)
-                        self.store.update(run_id, stage=node)
-                        yield self._record(run_id, "stage_finished", {"stage": node})
+            )
+            async with aclosing(stream):  # a closed event stream waits for the running node
+                async for part in stream:
+                    if part["type"] == "tasks":
+                        task = part["data"]
+                        if "triggers" in task:  # a task's start; its result has no triggers
+                            stage = task["name"]
+                            running = self._start_stage(run_id, stage, where)
+                            yield self._record(run_id, "stage_started", {"stage": stage})
+                        elif running:  # its result: the node returned, asked or raised
+                            outcome: Outcome = "done"
+                            if task.get("error"):
+                                outcome = "failed"
+                            elif task.get("interrupts"):
+                                outcome = "asked"
+                            self._end_stage(run_id, running, where, outcome)
+                            running = None
+                    elif part["type"] == "custom":
+                        yield self._record(run_id, "progress", part["data"])
+                    else:
+                        for node, update in part["data"].items():
+                            if node == "__interrupt__":
+                                continue
+                            where.follow(update)
+                            self.store.update(run_id, stage=node)
+                            yield self._record(run_id, "stage_finished", {"stage": node})
         except RunConflict, InvalidAnswer, RunNotFound:
             raise  # refused before anything ran
         except Exception as error:

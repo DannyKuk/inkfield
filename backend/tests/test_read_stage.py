@@ -1,0 +1,327 @@
+"""The read stage: a photo is read for real; letter and block-or-room questions pause the run."""
+
+import io
+import json
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import httpx2
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image, ImageDraw
+
+from app.agent import read_stage
+from app.agent.runs import RUNS_DB, PipelineRunner
+from app.llm.cost import CallStore, ledger_for
+from app.llm.decision import DecisionClient
+from app.main import create_app
+from app.reader import load_image, read_sketch
+from app.reader.markers import Letter, check_markers, read_markers
+from app.settings import Settings
+from tests.test_api_runs import settle
+from tests.test_llm_factory import settings as live_settings
+from tests.test_pipeline import with_runner
+
+ROOT = Path(__file__).resolve().parents[2]
+PAPER = ROOT / "docs" / "samples" / "paper-sketch.png"
+LETTERS = Path(__file__).parent / "fixtures" / "jev" / "paper-sketch.letters.json"
+PX_PER_M = 1500 / 80  # the paper sample is 1500 px wide, read as 80 m
+COVER_BOX = (640, 650, 940, 800)  # 16 x 8 m: a closed outline, read as a cover
+WALLS_BOX = (620, 640, 1060, 800)  # 23.5 x 8.5 m: too wide for a cover, read as walls
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    return Settings(_env_file=None, data_dir=tmp_path / "data")
+
+
+@pytest.fixture
+def client(settings: Settings) -> Iterator[TestClient]:
+    with TestClient(create_app(settings)) as client:
+        yield client
+
+
+def png(image: Image.Image) -> bytes:
+    out = io.BytesIO()
+    image.save(out, "PNG")
+    return out.getvalue()
+
+
+def paper(box: tuple[int, int, int, int] | None = None) -> Image.Image:
+    """The paper sample, with a closed box drawn in its empty bottom right if asked."""
+    image = Image.open(PAPER).convert("RGB")
+    if box:
+        x0, y0, x1, y1 = box
+        draw = ImageDraw.Draw(image)
+        draw.line([(x0 - 10, y0), (x1, y0)], fill=(40, 40, 40), width=3)
+        draw.line([(x1, y0), (x1, y1), (x0, y1), (x0, y0)], fill=(40, 40, 40), width=3)
+    return image
+
+
+def true_labels(image: Image.Image) -> list[str]:
+    """A, B, X or other for each cutout, from the letter boxes measured on the paper sample."""
+    truth = {tuple(c["box_px"]): c["truth"] for c in json.loads(LETTERS.read_text())["cutouts"]}
+
+    def near(box) -> str:
+        found = [v for k, v in truth.items() if abs(k[0] - box[0]) <= 4 and abs(k[1] - box[1]) <= 4]
+        return found[0] if found else "other"
+
+    return [near(c.box_px) for c in read_sketch(np.asarray(image)).cutouts]
+
+
+def pick(label: str, options: tuple[str, ...], p: float = 1.0) -> dict[str, Any]:
+    rest = (1 - p) / (len(options) - 1)
+    probabilities = {name: p if name == label else rest for name in options}
+    return {"type": "choice", "choice": label, "probabilities": probabilities, "confidence": p}
+
+
+class FakeJev:
+    """Stand-in Jev answers (no model call): letters in cutout order, a lean for every area."""
+
+    def __init__(self, labels: list[str], lean: str = "block") -> None:
+        self.labels, self.lean, self.requests = labels, lean, []
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        questions = json.loads(request.content)["questions"]
+        self.requests.append(questions)
+        answers = {}
+        for i, (name, question) in enumerate(questions.items()):
+            if "A" in question["criteria"]:
+                answers[name] = pick(self.labels[i], ("A", "B", "X", "other"))
+            else:
+                answers[name] = pick(self.lean, ("block", "room"), 0.7)
+        usage = {"input_tokens": 1000, "output_tokens": 10, "cost": CALL_COST}
+        return httpx2.Response(200, json={"answers": answers, "usage": usage})
+
+
+CALL_COST = 0.0005  # what each stand-in call bills
+
+
+def use_jev(monkeypatch: pytest.MonkeyPatch, jev: FakeJev, billed: bool = False) -> None:
+    """Every run asks `jev`; with `billed` its calls go on the run's ledger, as in the app."""
+    transport = httpx2.MockTransport(jev)
+    live = live_settings(model_mode="live")
+
+    def make(run_id: str, settings: Settings) -> DecisionClient:
+        ledger = ledger_for(run_id, settings) if billed else None
+        return DecisionClient(live, ledger=ledger, transport=transport)
+
+    monkeypatch.setattr(read_stage, "decision_client", make)
+
+
+def start(client: TestClient, image: Image.Image) -> dict[str, Any]:
+    response = client.post("/runs", files={"image": ("sketch.png", png(image), "image/png")})
+    assert response.status_code == 202, response.text
+    return settle(client, response.json()["id"])
+
+
+def send(client: TestClient, run: dict[str, Any], answer: str) -> Any:
+    body = {"interrupt_id": run["question"]["interrupt_id"], "answer": answer}
+    return client.post(f"/runs/{run['id']}/answer", json=body)
+
+
+def replayed_layout() -> dict[str, Any]:
+    """The paper sample read with Jev's recorded answers, outside the pipeline."""
+    reading = read_sketch(load_image(PAPER))
+    layout = read_markers(reading, DecisionClient(live_settings(), ledger=None))
+    return layout.model_dump(mode="json")
+
+
+def as_drawn(image: Image.Image) -> dict[str, Any]:
+    """The layout with the true letters and no area answered, built by the reader alone."""
+    reading = read_sketch(np.asarray(image))
+    letters = [Letter(i, x, 1.0, {}) for i, x in enumerate(true_labels(image))]
+    return check_markers(reading, letters).model_dump(mode="json")
+
+
+def test_the_paper_sample_is_read_with_recorded_answers_and_goes_on_to_check(client) -> None:
+    run = start(client, paper())
+    assert (run["status"], run["stage"]) == ("waiting", "approve")  # nothing was unclear
+    assert run["question"]["round"] == 1
+    assert run["versions"][0]["note"] == "as read"
+    first = client.get(f"/runs/{run['id']}").json()["layout"]
+    assert first == replayed_layout()
+    assert run["cost_usd"] > 0  # the recorded letters call was billed to the run
+
+
+def test_letters_pause_the_run_and_the_answer_resumes_it(client, monkeypatch) -> None:
+    labels = true_labels(paper())
+    wrong = ["other" if x == "A" else x for x in labels]  # Jev misses the A: the count is off
+    use_jev(monkeypatch, FakeJev(wrong))
+    run = start(client, paper())
+    assert (run["status"], run["stage"]) == ("waiting", "read_question")
+    question = run["question"]
+    assert (question["kind"], question["round"], question["skip"]) == ("letters", 0, "skip")
+    assert "found 0 of A" in question["question"]
+    options = question["options"]
+    assert [o["read"] for o in options] == wrong
+    assert all(o["image"].startswith("data:image/png;base64,") for o in options)
+    assert all(len(o["image"]) < 6000 for o in options)  # kept small: it is stored per question
+    assert all(len(o["position"]) == 2 and o["radius"] > 0 for o in options)
+    assert [o["lost"] for o in options] == [x == "X" for x in labels]  # the paper X: 2 m, no shape
+    assert run["versions"] == []  # nothing is read until the user answers
+
+    picks = {o["id"]: label for o, label in zip(options, labels, strict=True)}
+    partial = {k: v for k, v in picks.items() if v != "other"}  # every mark needs a label
+    a, x = labels.index("A"), labels.index("X")
+    bad_answers = [
+        "A",
+        "{not json",
+        "[" * 200_000,  # deep nesting: refused, not a server error
+        json.dumps({**picks, "c99": "A"}),
+        json.dumps(partial),
+        json.dumps({**picks, f"c{x}": "A"}),  # two A, no X
+        json.dumps({**picks, f"c{x}": "other"}),  # no X
+        json.dumps({**picks, f"c{a}": "Z"}),  # not a letter
+    ]
+    for bad in bad_answers:
+        response = send(client, run, bad)
+        assert response.status_code == 422, bad[:40]
+        assert response.json()["error"]["code"] == "invalid_answer"
+    assert settle(client, run["id"])["status"] == "waiting"  # a refused answer changes nothing
+    assert send(client, run, json.dumps(picks)).status_code == 202
+    run = settle(client, run["id"])
+    assert (run["status"], run["stage"], run["question"]["round"]) == ("waiting", "approve", 1)
+    assert client.get(f"/runs/{run['id']}").json()["layout"] == replayed_layout()
+
+
+def test_a_lost_mark_labelled_other_is_left_out(client, monkeypatch) -> None:
+    """The user calls the tiny X "other" and a box X: the box becomes X, the tiny mark goes."""
+    labels = true_labels(paper())
+    use_jev(monkeypatch, FakeJev(["other"] * len(labels)))
+    run = start(client, paper())
+    options = run["question"]["options"]
+    tiny = labels.index("X")
+    box = next(i for i, o in enumerate(options) if labels[i] == "other" and not o["lost"])
+    picks = {
+        o["id"]: ("other" if i == tiny else "X" if i == box else labels[i])
+        for i, o in enumerate(options)
+    }
+    assert send(client, run, json.dumps(picks)).status_code == 202
+    run = settle(client, run["id"])
+    layout = client.get(f"/runs/{run['id']}").json()["layout"]
+    assert layout["markers"]["objective"] == options[box]["position"]
+    before = replayed_layout()
+    assert len(layout["covers"]) == len(before["covers"]) - 1  # the box is the marker now
+    tx, ty = options[tiny]["position"]
+    ends = [p for w in layout["walls"] for p in (w["a"], w["b"])]
+    assert all(abs(x - tx) > 1 or abs(y - ty) > 1 for x, y in ends)  # nothing left of the mark
+
+
+def test_skipping_the_letters_fails_the_run_with_a_reason(client, monkeypatch) -> None:
+    use_jev(monkeypatch, FakeJev(["other"] * 7))
+    run = start(client, paper())
+    assert send(client, run, "skip").status_code == 202
+    run = settle(client, run["id"])
+    assert run["status"] == "failed"
+    assert "A, B and X" in run["error"]
+
+
+def test_a_sketch_without_marks_fails_without_asking(client) -> None:
+    run = start(client, Image.new("RGB", (400, 300), "white"))
+    assert run["status"] == "failed"
+    assert "Found 0 small marks" in run["error"]
+
+
+def box_m(box) -> tuple[float, float, float, float]:
+    return tuple(v / PX_PER_M for v in box)
+
+
+def inside(polygon, box) -> bool:
+    x0, y0, x1, y1 = box_m(box)
+    return all(x0 - 0.5 <= x <= x1 + 0.5 and y0 - 0.5 <= y <= y1 + 0.5 for x, y in polygon)
+
+
+@pytest.mark.parametrize(
+    ("box", "answer", "walls", "covers"),
+    [
+        (COVER_BOX, "room", 4, -1),  # the closed outline becomes four walls
+        (COVER_BOX, "block", 0, 0),  # already a solid shape
+        (WALLS_BOX, "block", 0, 1),  # filled with a full-height cover
+        (WALLS_BOX, "room", 0, 0),  # a room with a missing door stays as drawn
+        (WALLS_BOX, "skip", 0, 0),
+    ],
+)
+def test_block_or_room_pauses_and_the_answer_decides(
+    client, monkeypatch, box, answer, walls, covers
+) -> None:
+    image = paper(box)
+    use_jev(monkeypatch, FakeJev(true_labels(image), lean="room"))
+    run = start(client, image)
+    assert (run["status"], run["stage"]) == ("waiting", "read_question")
+    question = run["question"]
+    assert (question["kind"], question["round"]) == ("block_or_room", 0)
+    assert [o["id"] for o in question["options"]] == ["block", "room"]
+    for option in question["options"]:
+        assert option["suggestion"] == "room"
+        assert len(option["area"]["polygon"]) >= 3 and inside(option["area"]["polygon"], box)
+        assert option["area"]["area_m2"] >= 50
+    assert send(client, run, answer).status_code == 202
+    run = settle(client, run["id"])
+    assert (run["status"], run["stage"]) == ("waiting", "approve")
+    layout = client.get(f"/runs/{run['id']}").json()["layout"]
+    before = as_drawn(image)
+    assert len(layout["walls"]) - len(before["walls"]) == walls
+    assert len(layout["covers"]) - len(before["covers"]) == covers
+    if covers == 1:
+        assert layout["covers"][-1]["height"] == "full"
+        assert inside(layout["covers"][-1]["points"], box)
+    assert layout["markers"] == before["markers"]
+
+
+def test_questions_survive_a_restart_and_jev_is_asked_and_billed_once(
+    settings, monkeypatch, tmp_path
+) -> None:
+    """Letters, then block or room; the runner is closed in each pause and opened anew."""
+    image = paper(WALLS_BOX)
+    labels = true_labels(image)
+    jev = FakeJev(["other" if x == "B" else x for x in labels])
+    use_jev(monkeypatch, jev, billed=True)
+    upload = tmp_path / "sketch.png"
+    image.save(upload)
+
+    async def begin(runner: PipelineRunner):
+        run_id, graph_input = runner.create(upload=str(upload))
+        return await runner.run(run_id, graph_input)
+
+    run = with_runner(settings, begin)
+    assert (run.status, run.stage, run.question["kind"]) == ("waiting", "read_question", "letters")
+    picks = {o["id"]: x for o, x in zip(run.question["options"], labels, strict=True)}
+    first_id = run.question["interrupt_id"]
+    run = with_runner(settings, lambda r: r.answer(run.id, first_id, json.dumps(picks)))
+    assert (run.status, run.question["kind"]) == ("waiting", "block_or_room")
+    assert run.question["interrupt_id"] != first_id
+    run = with_runner(settings, lambda r: r.answer(run.id, run.question["interrupt_id"], "block"))
+    assert (run.status, run.stage) == ("waiting", "approve")
+    assert len(jev.requests) == 2  # one letters call, one block-or-room call, never repeated
+    state = with_runner(settings, lambda r: r.state(run.id))
+    assert state["read_answers"] == {"letters": json.dumps(picks), "area:0": "block"}
+    assert state["read_question"] is None
+    billed = CallStore(settings.runs_dir / RUNS_DB).total(run.id)
+    assert billed == pytest.approx(2 * CALL_COST)
+    assert run.cost_usd == pytest.approx(billed)  # the run counts each call once
+
+
+def test_a_read_that_fails_after_asking_jev_keeps_the_cost(client, monkeypatch) -> None:
+    """Skip fails the run in a later pass: the letters call is still on the run, and only once."""
+    jev = FakeJev(["other"] * 7)
+    use_jev(monkeypatch, jev, billed=True)
+    run = start(client, paper())
+    assert run["cost_usd"] == pytest.approx(CALL_COST)
+    send(client, run, "skip")
+    run = settle(client, run["id"])
+    assert (run["status"], run["cost_usd"]) == ("failed", pytest.approx(CALL_COST))
+    assert len(jev.requests) == 1
+
+
+def test_too_few_marks_fail_before_jev_is_asked(client, monkeypatch) -> None:
+    jev = FakeJev([])
+    use_jev(monkeypatch, jev, billed=True)
+    image = Image.new("RGB", (800, 450), "white")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((100, 100, 130, 130), outline=(0, 0, 0), width=3)  # one small box
+    run = start(client, image)
+    assert run["status"] == "failed" and "small marks" in run["error"]
+    assert (jev.requests, run["cost_usd"]) == ([], 0.0)

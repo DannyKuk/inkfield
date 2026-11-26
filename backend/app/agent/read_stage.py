@@ -1,0 +1,252 @@
+"""The read stage: the code reader, Jev's letters, then block or room; unclear parts ask the user.
+
+Each pass reads the sketch again (code only) and replays the earlier answers, so the graph can
+pause on one question at a time. Jev's answers are kept in the state: no call is made twice.
+"""
+
+import base64
+import io
+import json
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, replace
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from PIL import Image
+
+from app.layout import Cover, Layout, Markers, Wall
+from app.llm.cost import ledger_for
+from app.llm.decision import DecisionClient
+from app.reader import Reading, load_image, read_sketch
+from app.reader.markers import (
+    LETTERS,
+    OTHER,
+    Letter,
+    MarkerQuestion,
+    ask_letters,
+    check_markers,
+    lost_drawings,
+    place_markers,
+)
+from app.reader.shapes import ShapeQuestion, ask_block_or_room
+from app.settings import Settings
+
+SKIP = "skip"
+ROUND = 0  # questions while reading come before the first fix round
+THUMB_PX = 96  # longest side of a cutout picture in a question
+MAX_LETTERS_ANSWER = 10_000  # characters; a pick per mark is about 12
+AREA_LABELS = {"block": "Solid block", "room": "Room with a missing door"}
+
+
+class ReadError(ValueError):
+    """The sketch cannot become a layout; the message is for the user."""
+
+
+def decision_client(run_id: str, settings: Settings) -> DecisionClient:
+    """Jev for one run, its calls on the run's ledger. Tests replace this."""
+    return DecisionClient(settings, ledger=ledger_for(run_id, settings))
+
+
+@dataclass(frozen=True)
+class ReadResult:
+    question: dict[str, Any] | None  # {"key", "ask"}; `ask` is the interrupt value
+    layout: dict[str, Any] | None  # set once nothing is left to ask
+    memo: dict[str, Any]  # Jev's answers, kept in the state
+    cost_usd: float  # spent on this pass
+    again: bool = False  # Jev was asked: store its answers and cost, then read again
+
+
+class _Pass:
+    """One pass over the sketch with the answers so far."""
+
+    def __init__(
+        self,
+        image: Path,
+        memo: dict[str, Any],
+        answers: dict[str, str],
+        client: Callable[[], DecisionClient],
+    ) -> None:
+        self.reading = read_sketch(load_image(image))
+        self.memo, self.answers = dict(memo), answers
+        self._make_client, self._client = client, None
+        self._spent_before = 0.0
+        self.placed: Reading = self.reading
+        self.markers: Markers | None = None
+        self.called = False  # a phase asked Jev on this pass
+
+    def client(self) -> DecisionClient:
+        if self._client is None:
+            self._client = self._make_client()
+            self._spent_before = self._client.ledger.spent if self._client.ledger else 0.0
+        return self._client
+
+    def spent(self) -> float:
+        if self._client is None or self._client.ledger is None:
+            return 0.0
+        return self._client.ledger.spent - self._spent_before
+
+
+def _ask(key: str, question: str, options: list[dict[str, Any]], kind: str) -> dict[str, Any]:
+    ask = {"kind": kind, "round": ROUND, "question": question, "options": options, "skip": SKIP}
+    return {"key": key, "ask": ask}
+
+
+def _thumbnail(image: np.ndarray) -> str:
+    """A small grey PNG of a cutout as a data URL: a few kB, so it fits in the event log."""
+    picture = Image.fromarray(image).convert("L")
+    picture.thumbnail((THUMB_PX, THUMB_PX))
+    out = io.BytesIO()
+    picture.save(out, "PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()
+
+
+def _cutout_option(reading: Reading, index: int, read: str | None, lost: bool) -> dict[str, Any]:
+    cutout = reading.cutouts[index]
+    x, y, radius = cutout.position
+    return {
+        "id": f"c{index}",
+        "label": f"Mark {index + 1}",
+        "image": _thumbnail(cutout.image),
+        "read": read,
+        "position": [x, y],
+        "radius": radius,
+        "lost": lost,
+    }
+
+
+def letter_picks(question: dict[str, Any], answer: str) -> dict[str, str]:
+    """The letters answer, `{"c0": "A", ...}` with a pick for every option, checked."""
+    if len(answer) > MAX_LETTERS_ANSWER:  # also keeps deeply nested JSON from the parser
+        raise ValueError(f"the letters answer is longer than {MAX_LETTERS_ANSWER} characters")
+    try:
+        picks = json.loads(answer)
+    except ValueError, RecursionError:
+        raise ValueError("the letters answer must be a JSON object: option id to letter") from None
+    ids = {option["id"] for option in question["options"]}
+    if not isinstance(picks, dict) or picks.keys() != ids:  # a `lost` mark goes only if labelled
+        raise ValueError(f"the letters answer must map every option id {sorted(ids)} to a letter")
+    if not all(value in (*LETTERS, OTHER) for value in picks.values()):
+        raise ValueError(f"each pick must be one of {[*LETTERS, OTHER]}")
+    if sorted(v for v in picks.values() if v != OTHER) != sorted(LETTERS):
+        raise ValueError("pick exactly one A, one B and one X")
+    return picks
+
+
+ANSWER_CHECKS = {"letters": letter_picks}  # kinds whose answer is more than an option id
+
+
+# -- phases: each returns the next question, or None when it is done ---------------------------
+def _markers(p: _Pass) -> dict[str, Any] | None:
+    """Exactly one A, one B and one X; when the count is off, the user labels the marks."""
+    if (found := len(p.reading.cutouts)) < len(LETTERS):  # before paying for an answer
+        raise ReadError(f"Found {found} small marks, so A, B and X can't all be on the sketch.")
+    if (stored := p.memo.get("letters")) is None:
+        letters = ask_letters(p.reading, p.client())
+        p.memo["letters"] = [asdict(x) for x in letters]
+        p.called = True
+    else:
+        letters = [Letter(**x) for x in stored]
+    checked = check_markers(p.reading, letters)
+    if isinstance(checked, Layout):
+        at = {x.label: x.index for x in letters if x.label in LETTERS}
+    else:
+        question = _letters_question(p, checked, letters)
+        answer = p.answers.get("letters")
+        if answer is None:
+            return question
+        if answer == SKIP:
+            raise ReadError("No marks were chosen as A, B and X: a map needs one of each.")
+        picks = letter_picks(question["ask"], answer)
+        at = {label: int(i.removeprefix("c")) for i, label in picks.items() if label in LETTERS}
+    p.placed, p.markers = place_markers(p.reading, at)
+    return None
+
+
+def _letters_question(p: _Pass, checked: MarkerQuestion, letters: list[Letter]) -> dict[str, Any]:
+    """Every mark at once, with what Jev read; a mark marked `lost` is left out unless a letter."""
+    read = {x.index: x.label for x in letters}
+    lost = set(lost_drawings(p.reading, set()))
+    options = [
+        _cutout_option(p.reading, c.index, read.get(c.index), c.index in lost)
+        for c in checked.candidates
+    ]
+    text = f"Which marks are A, B and X? {checked.reason}"
+    return _ask("letters", text, options, kind="letters")
+
+
+def _shapes(p: _Pass) -> dict[str, Any] | None:
+    """Large areas nobody can reach: the user says block or room, Jev's lean is only shown."""
+    assert p.markers is not None
+    if (stored := p.memo.get("shapes")) is None:
+        stored = [_shape_memo(q) for q in ask_block_or_room(p.placed, p.markers, p.client())]
+        p.memo["shapes"] = stored
+        p.called = bool(stored)  # no area means no call
+    walls, covers, gone = list(p.placed.walls), list(p.placed.covers), set()
+    for i, area in enumerate(stored):
+        answer = p.answers.get(f"area:{i}")
+        if answer is None:
+            return _area_question(i, area)
+        if area["kind"] == "cover" and answer == "room":  # its outline becomes walls
+            points = covers[area["cover"]].points
+            walls += [Wall(a=points[j - 1], b=point) for j, point in enumerate(points)]
+            gone.add(area["cover"])
+        elif area["kind"] == "walls" and answer == "block":  # filled, so nobody walks in
+            covers.append(Cover(points=[tuple(x) for x in area["outline"]], height="full"))
+    covers = [c for j, c in enumerate(covers) if j not in gone]
+    p.placed = replace(p.placed, walls=walls, covers=covers)
+    return None
+
+
+def _shape_memo(q: ShapeQuestion) -> dict[str, Any]:
+    return {
+        "kind": q.kind,
+        "area_m2": q.area_m2,
+        "text": q.text,
+        "cover": q.cover,
+        "outline": [list(point) for point in q.outline],
+        "suggestion": q.suggestion,
+        "probabilities": q.probabilities or {},
+    }
+
+
+def _area_question(i: int, area: dict[str, Any]) -> dict[str, Any]:
+    """Both options carry the same area and Jev's lean, so each option can be drawn alone."""
+    shape = {"polygon": area["outline"], "area_m2": area["area_m2"]}
+    options = [
+        {
+            "id": choice,
+            "label": label,
+            "area": shape,
+            "suggestion": area["suggestion"],
+            "probability": area["probabilities"].get(choice),
+        }
+        for choice, label in AREA_LABELS.items()
+    ]
+    return _ask(f"area:{i}", area["text"], options, kind="block_or_room")
+
+
+PHASES = (_markers, _shapes)  # in order; a new kind of question is one more phase
+
+
+def read_upload(
+    image: Path,
+    memo: dict[str, Any],
+    answers: dict[str, str],
+    client: Callable[[], DecisionClient],
+) -> ReadResult:
+    """The next question, the layout once every question is answered, or `again` after a call.
+
+    A pass that asked Jev ends right there, so its answer and cost reach the state even if a
+    later step fails.
+    """
+    p = _Pass(image, memo, answers, client)
+    for phase in PHASES:
+        question = phase(p)
+        if p.called:
+            return ReadResult(None, None, p.memo, p.spent(), again=True)
+        if question is not None:
+            return ReadResult(question, None, p.memo, p.spent())
+    assert p.markers is not None
+    layout = p.placed.to_layout(p.markers).model_dump(mode="json")
+    return ReadResult(None, layout, p.memo, p.spent())

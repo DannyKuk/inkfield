@@ -8,7 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { createApi } from "@/lib/api";
-import { checkImageFile, SAMPLES, startErrorMessage } from "@/lib/start-run";
+import { canRetry, checkImageFile, SAMPLES, startErrorMessage } from "@/lib/start-run";
 import { cn } from "@/lib/utils";
 
 // What is being started: "upload" for the user's file, else a sample's id.
@@ -29,7 +29,10 @@ export function StartPage() {
       const run = await createApi().createRunFromImage(await getImage());
       router.push(`/runs/${encodeURIComponent(run.id)}`);
     } catch (failed) {
-      setError({ message: startErrorMessage(failed), retry: () => void start(source, getImage) });
+      setError({
+        message: startErrorMessage(failed),
+        retry: canRetry(failed) ? () => void start(source, getImage) : undefined,
+      });
       setBusy(null);
     }
     // On success the page navigates away; the buttons stay disabled until it does.

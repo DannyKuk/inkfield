@@ -73,7 +73,9 @@ test("a run that stopped without finishing is not shown as a success", () => {
   ];
   render(<StageTimeline events={events} state="closed" />);
   expect(card("Playtest")).toHaveAttribute("data-status", "stopped");
-  expect(screen.getByRole("alert")).toHaveTextContent("The run stopped before it finished");
+  const alert = screen.getByRole("alert");
+  expect(alert).toHaveTextContent("The run stopped before it finished");
+  expect(alert).not.toHaveTextContent("stalled");
 });
 
 test("a lost connection shows a status line while the stages stay", () => {
@@ -87,4 +89,15 @@ test("a run that does not exist shows an error instead of stages", () => {
   render(<StageTimeline events={[]} state="failed" error={error} />);
   expect(screen.getByRole("alert")).toHaveTextContent("We can't find this run.");
   expect(screen.queryByText("Read")).not.toBeInTheDocument();
+});
+
+test("a question that no stage owns can still be reopened", () => {
+  const events: RunEvent[] = [
+    started("mystery"),
+    { event: "question", data: { interrupt_id: "q", round: 1, question: "?", options: [], skip: "skip" } },
+  ];
+  const onAnswer = vi.fn();
+  render(<StageTimeline events={events} state="open" onAnswerQuestion={onAnswer} />);
+  fireEvent.click(screen.getByRole("button", { name: "Answer question" }));
+  expect(onAnswer).toHaveBeenCalled();
 });

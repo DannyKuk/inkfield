@@ -113,6 +113,17 @@ export function StageTimeline({ events, state, error, onAnswerQuestion }: StageT
         </ol>
       </nav>
 
+      {timeline.questionPending && onAnswerQuestion && !timeline.stages.some((x) => x.status === "waiting") && (
+        <Alert>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            The run is waiting for your answer.
+            <Button size="sm" onClick={onAnswerQuestion}>
+              Answer question
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
       {state === "reconnecting" && (
         <p role="status" className="text-sm text-muted-foreground">
           Connection lost, reconnecting…
@@ -137,7 +148,10 @@ export function StageTimeline({ events, state, error, onAnswerQuestion }: StageT
         <Alert>
           <AlertTitle>The run stopped before it finished</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            The server stopped working on this map ({timeline.stoppedAs}). Start a new map to try again.
+            {timeline.stoppedAs === "queued"
+              ? "This map was never started."
+              : "The server stopped working on this map."}{" "}
+            Start a new map to try again.
             <NewMapLink />
           </AlertDescription>
         </Alert>

@@ -25,6 +25,7 @@ import {
   LETTERS,
   questionImage,
   questionKind,
+  skipId,
   suggestion,
   type Area,
   type Mark,
@@ -77,6 +78,13 @@ function Sending() {
 // A picture with a skeleton until it has loaded.
 function Crop({ src, alt }: { src: string; alt: string }) {
   const [loaded, setLoaded] = useState(false);
+  if (!src) {
+    return (
+      <div className="flex aspect-4/3 w-full items-center justify-center rounded-md border bg-muted text-xs text-muted-foreground">
+        No picture
+      </div>
+    );
+  }
   return (
     <div className="relative aspect-4/3 w-full overflow-hidden rounded-md border bg-muted">
       {!loaded && <Skeleton className="absolute inset-0" />}
@@ -99,14 +107,18 @@ function LetterForm({ question, sending, failed, onAnswer }: FormProps) {
   );
   const { missing, extra } = letterProblems(marks);
   const unchosen = found.some((c) => !marks[c.id]);
-  const ready = !missing.length && !extra.length && !unchosen;
-  const status = missing.length
-    ? `Still missing: ${missing.join(", ")}`
-    : extra.length
-      ? `More than one: ${extra.join(", ")}`
-      : unchosen
-        ? "Pick one for every mark"
-        : "Ready to send";
+  const tooFew = found.length < LETTERS.length;
+  const ready = !tooFew && !missing.length && !extra.length && !unchosen;
+  const status = tooFew
+    ? "Fewer than three marks were found, so A, B and X can't all be set."
+    : missing.length
+      ? `Still missing: ${missing.join(", ")}`
+      : extra.length
+        ? `More than one: ${extra.join(", ")}`
+        : unchosen
+          ? "Pick one for every mark"
+          : "Ready to send";
+  const stop = skipId(question);
 
   return (
     <>
@@ -140,6 +152,11 @@ function LetterForm({ question, sending, failed, onAnswer }: FormProps) {
                 ))}
               </ToggleGroup>
               {c.read && <Badge variant="secondary">we read: {c.read === "other" ? "Other" : c.read}</Badge>}
+              {c.lost && (
+                <p className="text-xs text-muted-foreground">
+                  Other leaves this small drawing out of the map.
+                </p>
+              )}
             </div>
           </li>
         ))}
@@ -154,6 +171,16 @@ function LetterForm({ question, sending, failed, onAnswer }: FormProps) {
           Send answer
         </Button>
       </DialogFooter>
+      {stop && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+          <p className="text-xs text-muted-foreground">
+            If none of these are right, the run stops and you start a new map.
+          </p>
+          <Button variant="ghost" size="sm" disabled={sending} onClick={() => onAnswer(stop)}>
+            None of these are right
+          </Button>
+        </div>
+      )}
     </>
   );
 }
@@ -162,10 +189,11 @@ function AreaForm({ question, sending, failed, onAnswer }: FormProps) {
   const image = questionImage(question);
   const area = areaOf(question);
   const lean = suggestion(question);
+  const stop = skipId(question);
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{question.question}</DialogTitle>
+        <DialogTitle>{question.question || "Is this a room or a solid block?"}</DialogTitle>
         <DialogDescription>Nobody can walk into this area.</DialogDescription>
       </DialogHeader>
       {image ? (
@@ -191,6 +219,11 @@ function AreaForm({ question, sending, failed, onAnswer }: FormProps) {
             {option.label}
           </Button>
         ))}
+        {stop && (
+          <Button variant="ghost" disabled={sending} onClick={() => onAnswer(stop)}>
+            Leave it as drawn
+          </Button>
+        )}
       </DialogFooter>
     </>
   );
@@ -198,10 +231,11 @@ function AreaForm({ question, sending, failed, onAnswer }: FormProps) {
 
 // Any other question: one button per option and the "none of these" answer.
 function ChoiceForm({ question, sending, failed, onAnswer }: FormProps) {
+  const stop = skipId(question);
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{question.question}</DialogTitle>
+        <DialogTitle>{question.question || "A question for you"}</DialogTitle>
       </DialogHeader>
       <div className="flex flex-col gap-2">
         {question.options.map((option) => (
@@ -217,11 +251,13 @@ function ChoiceForm({ question, sending, failed, onAnswer }: FormProps) {
         ))}
       </div>
       <SendError failed={failed} />
-      <DialogFooter>
-        <Button variant="ghost" disabled={sending} onClick={() => onAnswer(question.skip)}>
-          Skip
-        </Button>
-      </DialogFooter>
+      {stop && (
+        <DialogFooter>
+          <Button variant="ghost" disabled={sending} onClick={() => onAnswer(stop)}>
+            Skip
+          </Button>
+        </DialogFooter>
+      )}
     </>
   );
 }

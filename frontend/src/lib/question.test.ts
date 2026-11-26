@@ -1,6 +1,14 @@
 import { expect, test } from "vitest";
 import type { Question } from "@/lib/api";
-import { areaOf, candidates, imageSrc, letterProblems, questionKind } from "@/lib/question";
+import {
+  areaOf,
+  candidates,
+  imageSrc,
+  letterProblems,
+  normalizeQuestion,
+  questionKind,
+  skipId,
+} from "@/lib/question";
 
 const question = (options: Question["options"], extra: object = {}): Question =>
   ({ interrupt_id: "q", round: 0, question: "?", skip: "skip", options, ...extra }) as Question;
@@ -40,4 +48,33 @@ test("area needs a closed outline of numbers, else it is ignored", () => {
 test("a picture address with a leading slash is read from the API", () => {
   expect(imageSrc("data:image/png;base64,AA")).toBe("data:image/png;base64,AA");
   expect(imageSrc("/runs/r1/crops/0.png")).toMatch(/^https?:\/\/.+\/runs\/r1\/crops\/0\.png$/);
+});
+
+test("the server's kind wins; without one the options decide", () => {
+  const options = [{ id: "c0", label: "1" }];
+  expect(questionKind(question(options, { kind: "letters" }))).toBe("letters");
+  expect(questionKind(question(options, { kind: "block_or_room" }))).toBe("area");
+  expect(questionKind(question([], { kind: "letters" }))).toBe("choice");
+  expect(questionKind(question([{ id: "c0", label: "1", image: "" }]))).toBe("choice");
+});
+
+test("area is found on the options when the question has none", () => {
+  const area = { polygon: [[0, 0], [1, 0], [1, 1]], area_m2: 3 };
+  const q = question([{ id: "room", label: "r" }, { id: "block", label: "b", area }]);
+  expect(areaOf(q)).toEqual({ polygon: [[0, 0], [1, 0], [1, 1]], areaM2: 3 });
+});
+
+test("a malformed question becomes a total one", () => {
+  for (const raw of [null, undefined, 5, "x", {}, { options: "no" }, { options: [null, 3, { label: "no id" }] }]) {
+    const q = normalizeQuestion(raw);
+    expect(q.options).toEqual([]);
+    expect(q.skip).toBe("");
+    expect(skipId(q)).toBeNull();
+    expect(questionKind(q)).toBe("choice");
+    expect(candidates(q)).toEqual([]);
+    expect(areaOf(q)).toBeNull();
+  }
+  const q = normalizeQuestion({ interrupt_id: "q", options: [{ id: "a" }], skip: "skip" });
+  expect(q.options[0].label).toBe("a");
+  expect(skipId(q)).toBe("skip");
 });

@@ -57,7 +57,7 @@ test("the fix rounds stage groups propose, approve and apply", () => {
   expect(statuses(applied)[3]).toBe("done");
 });
 
-test("a stage that runs again in round 2 goes back to running", () => {
+test("a stage that runs again in round 2 goes back to running and the later ones to not started", () => {
   const round1 = [
     started("check"),
     finishedStage("check"),
@@ -65,7 +65,29 @@ test("a stage that runs again in round 2 goes back to running", () => {
     finishedStage("playtest"),
   ];
   expect(statuses(round1).slice(1, 3)).toEqual(["done", "done"]);
-  expect(statuses([...round1, started("check")]).slice(1, 3)).toEqual(["running", "done"]);
+  expect(statuses([...round1, started("check")]).slice(1, 3)).toEqual(["running", "not_started"]);
+});
+
+test("a question under the read_question stage name belongs to Read", () => {
+  const asked = [started("read_question"), question()];
+  expect(statuses(asked)[0]).toBe("waiting");
+  expect(statuses([...asked, started("read"), finishedStage("read")])[0]).toBe("done");
+});
+
+test("a stage name the timeline does not know changes nothing else", () => {
+  expect(statuses([started("read"), finishedStage("read"), started("mystery")])).toEqual([
+    "done",
+    ...Array(4).fill("not_started"),
+  ]);
+});
+
+test("a question with no stage running is still pending, so there is a way to answer it", () => {
+  const timeline = deriveTimeline([question()]);
+  expect(timeline.questionPending).toBe(true);
+  expect(timeline.stages.every((s) => s.status === "not_started")).toBe(true);
+  const unknown = deriveTimeline([started("mystery"), question()]);
+  expect(unknown.questionPending).toBe(true);
+  expect(deriveTimeline([question(), started("read")]).questionPending).toBe(false);
 });
 
 test("an error fails the stage it names and keeps its message", () => {

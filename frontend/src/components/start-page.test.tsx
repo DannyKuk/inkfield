@@ -91,5 +91,26 @@ test("a server refusal is explained in plain words", async () => {
   fetchMock.mockResolvedValue(json({ error: { code: "unsupported_type", message: "nope" } }, 415));
   render(<StartPage />);
   chooseFile(new File(["x"], "sketch.png", { type: "image/png" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("This file type isn't supported");
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("This file type isn't supported");
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+});
+
+test("a server error that is not about the file can be tried again", async () => {
+  fetchMock.mockResolvedValue(json({ error: { code: "http_error", message: "busy" } }, 503));
+  render(<StartPage />);
+  chooseFile(new File(["x"], "sketch.png", { type: "image/png" }));
+  await screen.findByRole("alert");
+  expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+});
+
+test("a file dropped on the drop zone starts a run, and a wrong one is refused", async () => {
+  fetchMock.mockResolvedValue(json({ id: "r9" }, 202));
+  render(<StartPage />);
+  const zone = screen.getByText(/Drop a photo of your sketch here/).parentElement!;
+  fireEvent.drop(zone, { dataTransfer: { files: [new File(["x"], "notes.txt", { type: "text/plain" })] } });
+  expect(screen.getByRole("alert")).toHaveTextContent("This file type isn't supported");
+  expect(fetchMock).not.toHaveBeenCalled();
+  fireEvent.drop(zone, { dataTransfer: { files: [new File(["x"], "sketch.png", { type: "image/png" })] } });
+  await waitFor(() => expect(push).toHaveBeenCalledWith("/runs/r9"));
 });

@@ -31,3 +31,10 @@ export function startErrorMessage(error: unknown): string {
   }
   return UPLOAD_ERROR;
 }
+
+const REFUSED = ["unsupported_type", "image_too_big", "too_large", "corrupt_image"];
+
+/** A refused file stays refused; only a connection or server trouble is worth trying again. */
+export function canRetry(error: unknown): boolean {
+  return !(error instanceof ApiError && REFUSED.includes(error.code));
+}

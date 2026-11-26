@@ -15,6 +15,8 @@ export interface Timeline {
   stages: StageView[];
   /** The error message and the graph stage that failed, if the run failed. */
   error: { message: string; stage: string | null } | null;
+  /** The run waits on a question, whatever stage it came from. */
+  questionPending: boolean;
   /** Set when the run ended without finishing (a crash or never started). */
   stoppedAs: RunStatus | null;
   finished: boolean;
@@ -34,6 +36,12 @@ const STAGES = [
   { key: "scene", name: "Scene", note: "Builds the 3D map", graph: ["scene"] },
 ] as const;
 
+// Graph stages in run order; a stage that starts again puts the ones after it back to not started.
+const ORDER = ["read", "check", "playtest", "propose_fixes", "approve", "apply", "scene"];
+
+// The read stage pauses under its own name while it asks; the timeline shows it as Read.
+const canon = (stage: string) => (stage === "read_question" ? "read" : stage);
+
 type Graph = { status: Exclude<StageStatus, "not_started">; progress: number | null };
 
 /** What each stage is doing, from the events seen so far (the stream is the run's whole history). */
@@ -46,21 +54,25 @@ export function deriveTimeline(events: readonly RunEvent[]): Timeline {
 
   for (const event of events) {
     switch (event.event) {
-      case "stage_started":
-        graph.set(event.data.stage, { status: "running", progress: null });
-        current = event.data.stage;
+      case "stage_started": {
+        const stage = canon(event.data.stage);
+        const at = ORDER.indexOf(stage);
+        if (at >= 0) for (const later of ORDER.slice(at + 1)) graph.delete(later);
+        graph.set(stage, { status: "running", progress: null });
+        current = stage;
         break;
+      }
       case "progress": {
-        const stage = graph.get(event.data.stage);
+        const stage = graph.get(canon(event.data.stage));
         if (stage) stage.progress = clamp(event.data.progress);
         break;
       }
       case "stage_finished":
-        graph.set(event.data.stage, { status: "done", progress: null });
-        if (current === event.data.stage) current = null;
+        graph.set(canon(event.data.stage), { status: "done", progress: null });
+        if (current === canon(event.data.stage)) current = null;
         break;
       case "error": {
-        const stage = event.data.stage ?? current;
+        const stage = event.data.stage ? canon(event.data.stage) : current;
         error = { message: event.data.message, stage };
         if (stage) graph.set(stage, { status: "failed", progress: null });
         break;
@@ -74,8 +86,9 @@ export function deriveTimeline(events: readonly RunEvent[]): Timeline {
     }
   }
 
-  const waiting = events.at(-1)?.event === "question" ? current : null;
-  if (waiting) graph.set(waiting, { status: "waiting", progress: null });
+  const questionPending = events.at(-1)?.event === "question";
+  const waiting = questionPending ? current : null;
+  if (waiting && graph.has(waiting)) graph.set(waiting, { status: "waiting", progress: null });
   if (stoppedAs && current && graph.get(current)?.status === "running") {
     graph.set(current, { status: "stopped", progress: null });
   }
@@ -90,6 +103,7 @@ export function deriveTimeline(events: readonly RunEvent[]): Timeline {
       return { key, name, note, status, progress: first("running")?.progress ?? null };
     }),
     error,
+    questionPending,
     stoppedAs,
     finished,
   };

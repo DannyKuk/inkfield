@@ -5,12 +5,13 @@ import { AppShell } from "@/components/app-shell";
 import { QuestionDialog } from "@/components/question-dialog";
 import { StageTimeline } from "@/components/stage-timeline";
 import { createApi } from "@/lib/api";
+import { normalizeQuestion } from "@/lib/question";
 import { useRunEvents } from "@/lib/use-run-events";
 
 // One run: the timeline and panels fill in as its events arrive.
 export function RunView({ runId }: { runId: string }) {
   const run = useRunEvents(runId);
-  const { question } = run;
+  const question = run.question ? normalizeQuestion(run.question) : null;
   // Keyed by question id, so each new question starts open and unsent.
   const [hidden, setHidden] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);

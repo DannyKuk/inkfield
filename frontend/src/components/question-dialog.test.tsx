@@ -144,3 +144,64 @@ test("pressing Escape asks to hide the dialog; a click outside does not", () => 
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything());
 });
+
+test("letters: with fewer than three marks A, B and X can't all be set, only the stop is left", () => {
+  const two = { ...letters, options: letters.options.slice(0, 2) } as Question;
+  const onAnswer = show(two);
+  expect(screen.getByRole("button", { name: "Send answer" })).toBeDisabled();
+  expect(screen.getByRole("status")).toHaveTextContent("Fewer than three marks were found");
+  fireEvent.click(screen.getByRole("button", { name: "None of these are right" }));
+  expect(onAnswer).toHaveBeenCalledWith("skip");
+});
+
+test("letters: the stop says the run ends, and is hidden when the server offers no skip", () => {
+  const { unmount } = render(
+    <QuestionDialog question={letters} open onOpenChange={() => {}} sending={false} failed={false} onAnswer={() => {}} />,
+  );
+  expect(screen.getByText(/the run stops/)).toBeInTheDocument();
+  unmount();
+  show({ ...letters, skip: "" });
+  expect(screen.queryByRole("button", { name: "None of these are right" })).not.toBeInTheDocument();
+});
+
+test("letters: a mark the map would lose says so, and a missing picture does not break the row", () => {
+  const lost = {
+    ...letters,
+    kind: "letters",
+    options: [{ ...letters.options[0], image: "", lost: true }, ...letters.options.slice(1)],
+  } as Question;
+  show(lost);
+  expect(screen.getByText("Other leaves this small drawing out of the map.")).toBeInTheDocument();
+  expect(screen.getByText("No picture")).toBeInTheDocument();
+});
+
+test("area: the outline comes from the options, and Leave it as drawn sends skip", () => {
+  const fromOptions = {
+    interrupt_id: "q",
+    round: 0,
+    question: "Is this a room or a solid block?",
+    skip: "skip",
+    kind: "block_or_room",
+    options: ["room", "block"].map((id) => ({
+      id,
+      label: id,
+      area: { polygon: [[0, 0], [4, 0], [4, 3]], area_m2: 6 },
+      suggestion: "block",
+    })),
+  } as Question;
+  const onAnswer = show(fromOptions);
+  expect(screen.getByRole("img", { name: "Outline of the area" })).toBeInTheDocument();
+  expect(screen.getByText("solid block")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Leave it as drawn" }));
+  expect(onAnswer).toHaveBeenCalledWith("skip");
+});
+
+test("no skip id means no Skip button on any form", () => {
+  const { unmount } = render(
+    <QuestionDialog question={{ ...fixes, skip: "" }} open onOpenChange={() => {}} sending={false} failed={false} onAnswer={() => {}} />,
+  );
+  expect(screen.queryByRole("button", { name: "Skip" })).not.toBeInTheDocument();
+  unmount();
+  show({ ...area, skip: "" });
+  expect(screen.queryByRole("button", { name: "Leave it as drawn" })).not.toBeInTheDocument();
+});

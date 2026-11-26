@@ -1,0 +1,165 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { RunView } from "./run-view";
+
+// The real events hook and timeline, with only the browser's EventSource and fetch replaced.
+vi.mock("@/components/three-panel", () => ({ ThreePanel: () => <div>3D test scene</div> }));
+
+class FakeEventSource {
+  static instances: FakeEventSource[] = [];
+  readyState = 1;
+  lastEventId = "";
+  onopen: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  private listeners = new Map<string, ((m: MessageEvent<string>) => void)[]>();
+  constructor(readonly url: string) {
+    FakeEventSource.instances.push(this);
+  }
+  addEventListener(name: string, listener: (m: MessageEvent<string>) => void) {
+    this.listeners.set(name, [...(this.listeners.get(name) ?? []), listener]);
+  }
+  close() {
+    this.readyState = 2;
+  }
+  emit(name: string, data: unknown, id: number) {
+    this.lastEventId = String(id);
+    const message = new MessageEvent(name, { data: JSON.stringify(data), lastEventId: this.lastEventId });
+    act(() => this.listeners.get(name)?.forEach((listener) => listener(message)));
+  }
+}
+
+const source = () => FakeEventSource.instances.at(-1)!;
+const card = (name: string) => screen.getByText(name).closest("[data-status]") as HTMLElement;
+const letters = (id: string) => ({
+  interrupt_id: id,
+  kind: "letters",
+  round: 0,
+  question: "Which marks are A, B and X?",
+  skip: "skip",
+  options: ["A", "B", "X"].map((read, i) => ({
+    id: `c${i}`,
+    label: `Mark ${i + 1}`,
+    image: "data:image/png;base64,AA",
+    read,
+    lost: false,
+  })),
+});
+const area = (id: string) => ({
+  interrupt_id: id,
+  kind: "block_or_room",
+  round: 0,
+  question: "Is this a room or a solid block?",
+  skip: "skip",
+  options: ["room", "block"].map((choice) => ({
+    id: choice,
+    label: choice === "room" ? "Room with a missing door" : "Solid block",
+    area: { polygon: [[0, 0], [4, 0], [4, 3]], area_m2: 6 },
+    suggestion: "room",
+    probability: 0.7,
+  })),
+});
+
+const fetchMock = vi.fn();
+beforeEach(() => {
+  FakeEventSource.instances = [];
+  vi.stubGlobal("EventSource", FakeEventSource);
+  fetchMock.mockReset().mockResolvedValue(new Response("{}", { status: 202 }));
+  vi.stubGlobal("fetch", fetchMock);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+test("events fill the timeline; a read question asks, and the next one reopens the dialog", async () => {
+  render(<RunView runId="r1" />);
+  const es = source();
+  es.emit("stage_started", { stage: "read" }, 1);
+  expect(card("Read")).toHaveAttribute("data-status", "running");
+
+  es.emit("question", letters("q1"), 2);
+  expect(card("Read")).toHaveAttribute("data-status", "waiting");
+  expect(await screen.findByRole("heading", { name: "Which mark is which?" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+    interrupt_id: "q1",
+    answer: JSON.stringify({ c0: "A", c1: "B", c2: "X" }),
+  });
+  expect(screen.getByRole("button", { name: "Send answer" })).toBeDisabled();
+
+  // The run goes on and asks a second question: fresh dialog, nothing left sending.
+  es.emit("stage_started", { stage: "read" }, 3);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  es.emit("question", area("q2"), 4);
+  expect(await screen.findByRole("heading", { name: "Is this a room or a solid block?" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Solid block" })).toBeEnabled();
+  expect(screen.getByRole("img", { name: "Outline of the area" })).toBeInTheDocument();
+});
+
+test("a second question while the first was hidden or failed starts clean", async () => {
+  fetchMock.mockRejectedValue(new TypeError("offline"));
+  render(<RunView runId="r1" />);
+  const es = source();
+  es.emit("stage_started", { stage: "read" }, 1);
+  es.emit("question", area("q1"), 2);
+  fireEvent.click(await screen.findByRole("button", { name: "Solid block" }));
+  expect(await screen.findByText("Couldn't send your answer. Try again.")).toBeInTheDocument();
+  es.emit("question", area("q2"), 3);
+  await waitFor(() => expect(screen.queryByText("Couldn't send your answer. Try again.")).not.toBeInTheDocument());
+  expect(screen.getByRole("button", { name: "Solid block" })).toBeEnabled();
+});
+
+test("a replayed stream (after a reload) rebuilds the timeline and reopens the pending question", async () => {
+  render(<RunView runId="r1" />);
+  const es = source();
+  const history: [string, unknown][] = [
+    ["stage_started", { stage: "read" }],
+    ["stage_finished", { stage: "read" }],
+    ["stage_started", { stage: "check" }],
+    ["stage_finished", { stage: "check" }],
+    ["stage_started", { stage: "playtest" }],
+    ["stage_finished", { stage: "playtest" }],
+    ["stage_started", { stage: "propose_fixes" }],
+    ["stage_finished", { stage: "propose_fixes" }],
+    ["stage_started", { stage: "approve" }],
+    ["question", { interrupt_id: "q", round: 1, question: "Which fix do you approve?", skip: "skip", options: [{ id: "m", label: "Move X" }] }],
+  ];
+  history.forEach(([name, data], i) => es.emit(name, data, i + 1));
+  expect(card("Playtest")).toHaveAttribute("data-status", "done");
+  expect(card("Fix rounds")).toHaveAttribute("data-status", "waiting");
+  expect(await screen.findByRole("heading", { name: "Which fix do you approve?" })).toBeInTheDocument();
+});
+
+test("round 2: check starts again, so playtest and what follows go back to not started", () => {
+  render(<RunView runId="r1" />);
+  const es = source();
+  const names = ["read", "check", "playtest"];
+  let id = 1;
+  for (const stage of names) {
+    es.emit("stage_started", { stage }, id++);
+    es.emit("stage_finished", { stage }, id++);
+  }
+  expect(card("Playtest")).toHaveAttribute("data-status", "done");
+  es.emit("stage_started", { stage: "check" }, id++);
+  expect(card("Check")).toHaveAttribute("data-status", "running");
+  expect(card("Playtest")).toHaveAttribute("data-status", "not_started");
+  expect(card("Read")).toHaveAttribute("data-status", "done");
+});
+
+test("a question that belongs to no known stage can still be reopened after Esc", async () => {
+  render(<RunView runId="r1" />);
+  const es = source();
+  es.emit("question", area("q1"), 1);
+  fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole("button", { name: "Answer question" }));
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+});
+
+test("a malformed question does not take the page down", async () => {
+  render(<RunView runId="r1" />);
+  const es = source();
+  es.emit("stage_started", { stage: "read" }, 1);
+  es.emit("question", { interrupt_id: "q1" }, 2);
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Map prototyper", hidden: true })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Skip" })).not.toBeInTheDocument();
+});

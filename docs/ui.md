@@ -152,15 +152,18 @@ Purpose: answer the graph's questions; the run waits until the user does. Two ki
 +------------------------------------------------------------+
 ```
 
-- **Built (#78):** `QuestionDialog` reads the question through `src/lib/question.ts` and picks the form by what the options carry (the server sends no question kind yet, and the reader's questions are still being wired). The dialog is the proposal for that payload; change it in that one file when the server's differs.
+- **Built (#78):** `QuestionDialog` reads the question through `src/lib/question.ts`, which is total: a missing or wrong-typed field gives a default, never an error. The form follows the question's top-level `kind` (`letters`, `block_or_room`); a question without one is inferred from its options, and anything else gets the plain choice form (the fix-round question until #16). The fields are those of the read stage's questions (`docs/api.md`, Question).
 
-| Kind | Recognised by | Fields read | Answer sent |
-|---|---|---|---|
-| Letters | every option has an `image` | option: `id`, `image` (a data URL, a full URL, or a path on the API), `read` (`A`, `B`, `X`, `other`, or none) | JSON of the pick for each option id, e.g. `{"c0":"A","c1":"other","c2":"X"}` |
-| Block or room | option ids `block` and `room` | question text and option `label`s; optional `image`, `suggestion` (`block` or `room`), and `area` (`polygon` in metres, `area_m2`) | the option id |
-| Anything else (the fix-round question today) | otherwise | question text, option `label`s, `skip` | an option id, or `skip` |
+| Kind | Fields read | Answer sent |
+|---|---|---|
+| `letters` | option `id`, `image` (data URL), `read` (`A`, `B`, `X`, `other` or none), `lost` | JSON mapping every option id to `A`, `B`, `X` or `other`, exactly one each of A, B and X. The form can't send otherwise; with fewer than three marks only the stop is left. |
+| `block_or_room` | question text; option `label`s, and `area` (`polygon` in metres, `area_m2`) and `suggestion` on the options | `block`, `room` |
+| none of these (fix round) | question text, option `label`s | an option id |
 
-The API accepts only an option id or `skip` as an answer (`docs/api.md`), so the letters answer above is rejected until the server takes it. With no `image` or `area` for a block-or-room question the dialog shows the question text and the buttons only. Where a hidden dialog is reopened: the Stage timeline's [ Answer question ] button, on the stage that waits.
+- **Skip** is offered only when the question has a `skip` id, and is worded for what it does: on letters [ None of these are right ] with the warning that the run stops; on block or room [ Leave it as drawn ]; otherwise [ Skip ].
+- Without an `area` or `image` the block-or-room dialog shows the question text and the buttons only.
+- **Reopen:** a pending question always shows an [ Answer question ] button, on the stage that waits or, if no stage owns it, in a line under the timeline. The read stage's pause (`read_question`) counts as Read.
+- **Round 2:** when a stage starts again, the stages after it go back to "not started".
 - **Components:** Dialog (no close on outside click), ToggleGroup (A / B / X / Other per crop, single choice), Button, Badge ("we read: A"), Alert, Skeleton.
 - No text field: "Other" is a button, the user's drawing is not changed by an answer.
 - [ Send answer ] stays disabled until all marks on the map add up to exactly one A, B and X.

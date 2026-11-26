@@ -8,6 +8,7 @@
 resume, so bots and models get their own node before it.
 """
 
+import asyncio
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -44,7 +45,7 @@ def build_graph(
     def progress(stage: str, **data: Any) -> None:
         get_stream_writer()({"stage": stage, **data})
 
-    def read(state: PipelineState, config: RunnableConfig) -> PipelineState:
+    async def read(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("read", state, config)
         out: PipelineState = {"read_question": None, "read_again": False, "cost_usd": 0.0}
         if state.get("layout"):
@@ -52,8 +53,10 @@ def build_graph(
         elif state.get("upload"):
             progress("read", progress=0.0)  # only a real read takes long enough to show it
             run_id = config["configurable"]["thread_id"]
-            result = read_stage.read_upload(
-                Path(state["upload"]),
+            reading = await read_stage.read_image(Path(state["upload"]))
+            result = await asyncio.to_thread(  # Jev's calls block: off the event loop
+                read_stage.read_upload,
+                reading,
                 state.get("reader", {}),
                 state.get("read_answers", {}),
                 lambda: read_stage.decision_client(run_id, settings),
@@ -133,7 +136,7 @@ def build_graph(
         progress("scene", progress=0.0)
         built = await scene_stage.build_scene(current_layout(state), folder)
         progress("scene", progress=1.0)
-        return {"scene": built}
+        return {"scene": {**built, "layout_version": current_version(state)}}
 
     def after_read(state: PipelineState) -> str:
         if state.get("read_again"):

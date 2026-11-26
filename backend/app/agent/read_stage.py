@@ -4,9 +4,15 @@ Each pass reads the sketch again (code only) and replays the earlier answers, so
 pause on one question at a time. Jev's answers are kept in the state: no call is made twice.
 """
 
+import asyncio
 import base64
 import io
 import json
+import logging
+import os
+import pickle
+import signal
+import sys
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
@@ -18,7 +24,7 @@ from PIL import Image
 from app.layout import Cover, Layout, Markers, Wall
 from app.llm.cost import ledger_for
 from app.llm.decision import DecisionClient
-from app.reader import Reading, load_image, read_sketch
+from app.reader import Reading
 from app.reader.markers import (
     LETTERS,
     OTHER,
@@ -41,11 +47,17 @@ from app.reader.outside import (
 from app.reader.shapes import ShapeQuestion, ask_block_or_room
 from app.settings import Settings
 
+log = logging.getLogger(__name__)
+
 SKIP = "skip"
 ROUND = 0  # questions while reading come before the first fix round
 THUMB_PX = 96  # longest side of a cutout picture in a question
 MAX_LETTERS_ANSWER = 10_000  # characters; a pick per mark is about 12
 AREA_LABELS = {"block": "Solid block", "room": "Room with a missing door"}
+BACKEND_DIR = Path(__file__).resolve().parents[2]  # the child imports `app` from here
+WORKER_ARGS = ("-m", "app.agent.read_worker")
+TIMEOUT_S = 60.0  # a sketch reads in about a second; random noise takes minutes
+STDERR_TAIL_BYTES = 2000  # of the child's stderr, kept for the log
 
 
 class ReadError(ValueError):
@@ -71,12 +83,12 @@ class _Pass:
 
     def __init__(
         self,
-        image: Path,
+        reading: Reading,
         memo: dict[str, Any],
         answers: dict[str, str],
         client: Callable[[], DecisionClient],
     ) -> None:
-        self.reading = read_sketch(load_image(image))
+        self.reading = reading
         self.memo, self.answers = dict(memo), answers
         self._make_client, self._client = client, None
         self._spent_before = 0.0
@@ -283,8 +295,47 @@ def _outside_question(memo: dict[str, Any]) -> OutsideQuestion:
 PHASES = (_markers, _shapes, _outside)  # in order; a new kind of question is one more phase
 
 
+def _stop(proc: asyncio.subprocess.Process) -> None:
+    """Kills the reader's process group."""
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except OSError:  # already gone, or a zombie group leader (PermissionError on macOS)
+        pass
+
+
+async def read_image(image: Path) -> Reading:
+    """The code reader on the stored image, in a child process a time limit or a cancel ends."""
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable,
+        *WORKER_ARGS,
+        str(image),
+        cwd=BACKEND_DIR,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        start_new_session=True,
+    )
+    try:
+        out, err = await asyncio.wait_for(proc.communicate(), TIMEOUT_S)
+    except TimeoutError:
+        raise ReadError(
+            f"Reading the sketch took longer than {TIMEOUT_S:.0f} seconds, so it was stopped."
+            " A photo of a clean sheet with dark lines reads in a second or two."
+        ) from None
+    finally:  # also on a cancel: no reader left running
+        if proc.returncode is None:
+            _stop(proc)
+            await proc.wait()
+    if proc.returncode != 0:
+        tail = err[-STDERR_TAIL_BYTES:].decode(errors="replace")
+        log.warning("reading failed (exit %s): %s", proc.returncode, tail)
+        raise ReadError(
+            f"The sketch could not be read: the reader stopped with code {proc.returncode}."
+        )
+    return pickle.loads(out)  # our own child's output, never the user's bytes
+
+
 def read_upload(
-    image: Path,
+    reading: Reading,
     memo: dict[str, Any],
     answers: dict[str, str],
     client: Callable[[], DecisionClient],
@@ -294,7 +345,7 @@ def read_upload(
     A pass that asked Jev ends right there, so its answer and cost reach the state even if a
     later step fails.
     """
-    p = _Pass(image, memo, answers, client)
+    p = _Pass(reading, memo, answers, client)
     for phase in PHASES:
         question = phase(p)
         if p.called:

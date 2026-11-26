@@ -1,7 +1,8 @@
 """Narrow gaps between walls and covers, for rule 9."""
 
 from dataclasses import dataclass
-from math import floor, hypot
+from itertools import combinations
+from math import cos, floor, hypot, radians
 
 import numpy as np
 
@@ -14,7 +15,8 @@ Edge = tuple[float, float, float, float]
 BUCKET_M = 4.0  # size of the lookup squares
 TOUCH_M = 0.05  # float slack when asking "is this point on that obstacle"
 JOIN_M = 0.01  # wall ends this close are joined
-MERGE_COS_SLACK = 4e-5  # pieces within about half a degree of one line are one wall
+STRAIGHT_M = 0.08  # joins this close to one line are one wall drawn a little crooked
+TURN_COS = cos(radians(45))  # pieces that turn more than this at a join are two walls
 
 
 @dataclass(frozen=True)
@@ -77,64 +79,79 @@ def obstacles(ctx: RuleContext) -> list[Obstacle]:
 
 
 def merged_walls(walls: list[tuple[Point, Point]]) -> list[tuple[Point, Point]]:
-    """Walls drawn in pieces along one line, end to end, become one wall: a join is not a gap."""
-    ends: dict[tuple[int, int], list[tuple[int, int]]] = {}
+    """Walls drawn in pieces end to end, straight or a little crooked by hand (every join within
+    STRAIGHT_M of one line), become one wall: a join is not a gap."""
+    node: dict[tuple[int, int], int] = {}  # piece end -> its join
+    keys: dict[tuple[int, int], int] = {}
     for n, wall in enumerate(walls):
         for k, (x, y) in enumerate(wall):
-            ends.setdefault((round(x / JOIN_M), round(y / JOIN_M)), []).append((n, k))
-    parent = list(range(len(walls)))
-
-    def root(n: int) -> int:
-        while parent[n] != n:
-            parent[n] = parent[parent[n]]
-            n = parent[n]
-        return n
-
-    for (kx, ky), here in ends.items():
-        near = [
-            e for dx in (-1, 0, 1) for dy in (-1, 0, 1) for e in ends.get((kx + dx, ky + dy), ())
-        ]
-        for n, k in here:
-            for m, j in near:
-                if m > n and _continues(walls[n], k, walls[m], j):
-                    parent[root(m)] = root(n)
-    groups: dict[int, list[int]] = {}
-    for n in range(len(walls)):
-        groups.setdefault(root(n), []).append(n)
-    out = []
-    for members in groups.values():
-        line = _one_line([walls[n] for n in members])
-        out += [line] if line else [walls[n] for n in members]
+            kx, ky = round(x / JOIN_M), round(y / JOIN_M)
+            near = [
+                keys[q]
+                for dx in (-1, 0, 1)
+                for dy in (-1, 0, 1)
+                if (q := (kx + dx, ky + dy)) in keys
+            ]
+            node[(n, k)] = keys.setdefault((kx, ky), near[0] if near else len(keys))
+    at: dict[int, list[tuple[int, int]]] = {}
+    for end, j in node.items():
+        at.setdefault(j, []).append(end)
+    link: dict[tuple[int, int], tuple[int, int]] = {}
+    turns: dict[int, float] = {}
+    for j, here in at.items():  # at each join the two pieces that run on straightest are one wall
+        pairs = []
+        for e, f in combinations(here, 2):
+            c = _carry_on(walls, e, f)
+            if e[0] != f[0] and c >= TURN_COS:
+                pairs.append(
+                    (-round(c, 9), sorted((walls[e[0]][1 - e[1]], walls[f[0]][1 - f[1]])), e, f)
+                )
+        for c, _, e, f in sorted(pairs):
+            if e not in link and f not in link:
+                link[e], link[f] = f, e
+                turns[j] = min(turns.get(j, 1.0), -c)
+    out, done = [], set()
+    starts = sorted(
+        ((walls[n][k], n, k) for n in range(len(walls)) for k in (0, 1) if (n, k) not in link),
+        key=lambda s: (s[0], walls[s[1]][1 - s[2]]),
+    )
+    loops = sorted(  # a closed ring starts at its sharpest turn
+        ((turns.get(node[e], 1.0), walls[e[0]][e[1]], walls[e[0]][1 - e[1]], *e) for e in link),
+    )
+    for start in [(n, k) for _, n, k in starts] + [(n, k) for *_, n, k in loops]:
+        if start[0] in done:
+            continue
+        points, end = [walls[start[0]][start[1]]], start
+        while end[0] not in done:
+            done.add(end[0])
+            far = (end[0], 1 - end[1])
+            points.append(walls[far[0]][far[1]])
+            if far not in link:
+                break
+            end = link[far]
+        out += _straight_runs(points)
     return out
 
 
-def _continues(first: tuple[Point, Point], k: int, second: tuple[Point, Point], j: int) -> bool:
-    """Does `second` carry on along `first`'s line from the end they share?"""
-    p, q = first[k], second[j]
-    if hypot(p[0] - q[0], p[1] - q[1]) > JOIN_M:
-        return False
-    u = (first[k][0] - first[1 - k][0], first[k][1] - first[1 - k][1])
-    v = (second[1 - j][0] - second[j][0], second[1 - j][1] - second[j][1])
+def _carry_on(walls: list[tuple[Point, Point]], e: tuple[int, int], f: tuple[int, int]) -> float:
+    """How straight piece f carries on from piece e at their shared end (1 = straight on)."""
+    (n, k), (m, j) = e, f
+    u = (walls[n][k][0] - walls[n][1 - k][0], walls[n][k][1] - walls[n][1 - k][1])
+    v = (walls[m][1 - j][0] - walls[m][j][0], walls[m][1 - j][1] - walls[m][j][1])
     lu, lv = hypot(*u), hypot(*v)
-    if lu == 0 or lv == 0:
-        return False
-    return (u[0] * v[0] + u[1] * v[1]) / (lu * lv) > 1 - MERGE_COS_SLACK
+    return -1.0 if lu == 0 or lv == 0 else (u[0] * v[0] + u[1] * v[1]) / (lu * lv)
 
 
-def _one_line(walls: list[tuple[Point, Point]]) -> tuple[Point, Point] | None:
-    """The single wall that covers these pieces, or None if they stray from one line."""
-    if len(walls) == 1:
-        return walls[0]
-    (ax, ay), (bx, by) = max(walls, key=lambda w: hypot(w[1][0] - w[0][0], w[1][1] - w[0][1]))
+def _straight_runs(points: list[Point]) -> list[tuple[Point, Point]]:
+    """A chain of joins as one wall when every join lies within STRAIGHT_M of the line from its
+    first end to its last; else the pieces as drawn."""
+    (ax, ay), (bx, by) = points[0], points[-1]
     length = hypot(bx - ax, by - ay)
-    ux, uy = (bx - ax) / length, (by - ay) / length
-    along = []
-    for p in (p for w in walls for p in w):
-        if abs((p[0] - ax) * uy - (p[1] - ay) * ux) > JOIN_M:
-            return None
-        along.append((p[0] - ax) * ux + (p[1] - ay) * uy)
-    lo, hi = min(along), max(along)
-    return (ax + lo * ux, ay + lo * uy), (ax + hi * ux, ay + hi * uy)
+    if length > 0 and all(
+        abs((x - ax) * (by - ay) - (y - ay) * (bx - ax)) <= STRAIGHT_M * length for x, y in points
+    ):
+        return [(points[0], points[-1])]
+    return list(zip(points, points[1:], strict=False))
 
 
 def _obstacle(edges: list[Edge], radius: float, polygon: list[Point] | None) -> Obstacle:

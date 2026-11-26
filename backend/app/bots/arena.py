@@ -119,15 +119,19 @@ class Arena:
         return near
 
     def _shielded(self, cells: np.ndarray, shooter: int) -> np.ndarray:
-        """(n,) bool: does low cover cross the first SHIELD_M of each cell's line to the shooter?"""
+        """(n,) bool: does low cover cross the first SHIELD_M of each cell's line to the shooter?
+
+        From a cell inside a low cover the whole line counts: that shape is between them."""
         p = self.centres[cells]
-        d = np.asarray(self.xy(shooter)) - p
+        far = np.asarray(self.xy(shooter))
+        d = far - p
         length = np.hypot(d[:, 0], d[:, 1])
         q = p + d * np.minimum(1.0, SHIELD_M / np.maximum(length, 1e-9))[:, None]
         hit = np.zeros(len(cells), bool)
         for poly in self._low:
+            end = np.where(point_in_polygon(p[:, 0], p[:, 1], poly)[:, None], far, q)
             for a, b in zip(poly, np.roll(poly, 1, axis=0), strict=True):
-                hit |= _crosses(p, q, a, b)
+                hit |= _crosses(p, end, a, b)
         return hit
 
     # distance fields and routes

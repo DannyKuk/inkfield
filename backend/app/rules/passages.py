@@ -99,6 +99,14 @@ def one_per_passage(gaps: list[Gap], index: Index, min_m: float, shut_m: float) 
     return sorted(passages, key=lambda p: (round(p.width, 2), p.where))
 
 
+def across_lanes(gaps: list[Gap], index: Index, min_m: float, shut_m: float) -> list[bool]:
+    """Does each gap run across the floor of a lane 2 m or longer?"""
+    strips = _strips(index, min_m, shut_m)
+    chains = _chains(strips, index)
+    lanes = [lane for lane in _lanes(chains, strips, index) if lane.long]
+    return [any(_across(g, lane.members, strips, chains, index) for lane in lanes) for g in gaps]
+
+
 def _rank(gap: Gap) -> tuple:
     return round(gap.width, 2), round(gap.middle[0], 2), round(gap.middle[1], 2)
 
@@ -274,6 +282,7 @@ class Chain:
     mouths: tuple[tuple[Point, Point], tuple[Point, Point]]  # across the floor at s0 and s1
     width: float
     flipped: set[int]  # strips whose lo and hi sides swap in this chain's frame
+    past: float = 0.0  # how far one side runs on past the ends, across a short opening
 
 
 def _frame(strip: Strip, u: Point) -> bool:
@@ -330,8 +339,53 @@ def _chains(strips: list[Strip], index: Index) -> list[Chain]:
         mouths = _mouth(spans[first], s0, u, v), _mouth(spans[last], s1, u, v)
         width = min(strips[m].width for m in members)
         flipped = {m for m in members if _frame(strips[m], u)}
-        chains.append(Chain(members, u, v, s0, s1, ends, mouths, width, flipped))
+        chain = Chain(members, u, v, s0, s1, ends, mouths, width, flipped)
+        chain.past = _past(chain, strips[first], -1, index) + _past(chain, strips[last], 1, index)
+        chains.append(chain)
     return chains
+
+
+def _past(chain: Chain, strip: Strip, way: int, index: Index) -> float:
+    """How far the floor runs on past the chain's end (way 1: at s1, -1: at s0) along a wall or
+    cover behind a door: the other side is a wall with a door in it (pieces 2 m or longer either
+    side of an opening under SIDE_OPEN_M), and the thing behind ends within the opening."""
+    u, v = chain.u, chain.v
+    end = chain.s1 if way > 0 else chain.s0
+    reach = [max(way * a for a in _along(e, u)) for _, e in strip.sides]
+    on = [r > way * end + ROUND for r in reach]
+    if on[0] == on[1]:
+        return 0.0  # both sides end here, or both carry on (something stands across)
+    side, open_side = (0, 1) if on[0] else (1, 0)
+    n, e = strip.sides[open_side]
+    if _unit(e)[1] < LANE_M - ROUND:
+        return 0.0  # a short piece: no wall with a door in it
+    line = (e[0] + e[2]) / 2 * v[0] + (e[1] + e[3]) / 2 * v[1]
+    start = way * end
+    lo = chain.ends[1 if way > 0 else 0]
+    resume = None
+    pad = SIDE_OPEN_M + 1.0
+    box = (lo[0] - pad, lo[1] - pad, lo[0] + pad, lo[1] + pad)
+    for m in index.near_box(box):
+        if m == n:
+            continue
+        for f in index.items[m].edges:
+            fu, _ = _unit(f)
+            if abs(fu[0] * u[1] - fu[1] * u[0]) > SAME_WAY:
+                continue
+            across = [f[0] * v[0] + f[1] * v[1], f[2] * v[0] + f[3] * v[1]]
+            if min(abs(a - line) for a in across) > 0.15:
+                continue
+            near = min(way * a for a in _along(f, u))
+            if near >= start - ROUND and (resume is None or near < resume[0]):
+                resume = (near, _unit(f)[1])
+    radius = index.items[n].radius
+    if resume is None or resume[1] < LANE_M - ROUND:
+        return 0.0
+    if resume[0] - start - 2 * radius > SIDE_OPEN_M + ROUND or reach[side] > resume[0]:
+        return 0.0  # a wide opening, or the thing behind runs past it (a strip there already)
+    run = reach[side] - start
+    hi = (lo[0] + way * run * u[0], lo[1] + way * run * u[1])
+    return 0.0 if run <= 0 or index.crosses(lo, hi) else run
 
 
 def _centre(span: tuple, s: float, u: Point, v: Point) -> Point:
@@ -419,7 +473,7 @@ def _lanes(chains: list[Chain], strips: list[Strip], index: Index) -> list[Lane]
             corners.append((end[0], corner))
     lanes = []
     for members in sets.groups():
-        length = sum(chains[c].s1 - chains[c].s0 for c in members)
+        length = sum(chains[c].s1 - chains[c].s0 + chains[c].past for c in members)
         mine = [corner for c, corner in corners if c in members]
         lanes.append(Lane(members, length >= LANE_M - ROUND, mine))
     return lanes
@@ -518,6 +572,7 @@ def _doors(gaps: list[Gap], groups: list, floors: list, index: Index) -> list[Pa
     jambs = [_in_line_at(index, g) for g in gaps]
     opening = [bool(j) for j in jambs]
     at = [_vertices(index, g.a) | _vertices(index, g.b) for g in gaps]
+    corner = [_wall_ends(index, g) for g in gaps]  # a room corner where both walls stop short
     sets = _Sets(len(gaps))
     same = _Sets(len(gaps))
     for a in range(len(gaps)):
@@ -530,7 +585,7 @@ def _doors(gaps: list[Gap], groups: list, floors: list, index: Index) -> list[Pa
             elif opening[a] != opening[b]:
                 door, side = (a, b) if opening[a] else (b, a)
                 walls = {n for n, *_ in jambs[door]}
-                if _beside(gaps[side], floors[side], gaps[door], walls, index):
+                if not corner[side] and _beside(gaps[side], floors[side], gaps[door], walls, index):
                     sets.join(a, b)
             in_line = opening[a] and opening[b]
             if jambs[a] & jambs[b] or (in_line and _same_opening(gaps[a], gaps[b])):
@@ -546,14 +601,9 @@ def _doors(gaps: list[Gap], groups: list, floors: list, index: Index) -> list[Pa
             best = min((gaps[m] for m in members), key=_rank)
             out.append(Passage(best.width, best.middle))
             continue
-        widths = {d: min(gaps[m].width for m in ms) for d, ms in doors.items()}
-        for m in members:
-            if not opening[m]:
-                d = min(doors, key=lambda d: _distance_to(gaps[m], [gaps[k] for k in doors[d]]))
-                widths[d] = min(widths[d], gaps[m].width)
-        for d, ms in doors.items():  # the marker: the opening with walls at both ends first
+        for ms in doors.values():  # the opening with walls at both ends first: the door itself
             best = min(ms, key=lambda m: (-len(jambs[m]), _rank(gaps[m])))
-            out.append(Passage(widths[d], gaps[best].middle))
+            out.append(Passage(gaps[best].width, gaps[best].middle))
     return out
 
 
@@ -579,8 +629,13 @@ def _beside(gap: Gap, floor: list, door: Gap, walls: set[int], index: Index) -> 
     return near < LANE_M - ROUND
 
 
-def _distance_to(gap: Gap, others: list[Gap]) -> float:
-    return min(to_edge(*gap.middle, (*o.a, *o.b))[0] for o in others)
+def _wall_ends(index: Index, gap: Gap) -> bool:
+    """Does the gap run from one wall's end to another wall's end?"""
+    ends = [
+        {n for n, *_ in _vertices(index, p) if index.items[n].polygon is None}
+        for p in (gap.a, gap.b)
+    ]
+    return bool(ends[0]) and bool(ends[1]) and ends[0] != ends[1]
 
 
 def _vertices(index: Index, p: Point) -> set[tuple]:

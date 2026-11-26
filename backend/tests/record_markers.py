@@ -10,14 +10,16 @@ from app.llm.cost import CallStore, RunLedger
 from app.llm.decision import DecisionClient
 from app.reader import load_image, read_sketch
 from app.reader.markers import ask_letters
+from tests.replay import require_record_mode
 
 SAMPLES = Path(__file__).resolve().parents[2] / "docs" / "samples"
 
 
 def main() -> None:
+    settings = require_record_mode()
     with tempfile.TemporaryDirectory() as tmp:
         store = CallStore(Path(tmp) / "calls.sqlite")
-        client = DecisionClient(ledger=RunLedger(store, "record", 0.05))
+        client = DecisionClient(settings, ledger=RunLedger(store, "record", 0.05))
         for name in ("digital-sketch", "paper-sketch"):
             letters = ask_letters(read_sketch(load_image(SAMPLES / f"{name}.png")), client)
             print(name, [letter.label for letter in letters])

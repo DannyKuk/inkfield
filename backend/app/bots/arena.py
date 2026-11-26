@@ -13,9 +13,9 @@ from scipy.sparse.csgraph import dijkstra
 
 from app.layout import Layout
 from app.rules.grid import Grid, point_in_polygon
+from app.rules.map_area import map_area
 from app.rules.sight import Sight
 
-HULL_MARGIN_M = 0.5  # the hull's own border counts as inside
 COVER_REACH_M = 1.2  # a cell this close to a low cover (or inside it) is "next to cover"
 SPAWN_CLEAR_CELLS = 3  # cells cleared around spawns and the objective
 HOLD_RANGE_M = (5.0, 15.0)  # an anchor holds a spot this far from the objective
@@ -46,7 +46,8 @@ class Arena:
         self.layout = layout
         base = Grid.from_layout(layout)
         self.rows, self.cols = base.shape
-        blocked = base.blocked | ~_hull_mask(layout, base)  # True = cannot stand there
+        outside = ~map_area(layout, base)
+        blocked = base.blocked | outside  # True = cannot stand there
         self.cover = _cover_mask(layout, base)  # True = next to low cover
         self.spawn = {
             "A": base.cell_of(layout.markers.spawn_a),
@@ -56,6 +57,7 @@ class Arena:
         for r, c in (*self.spawn.values(), self.x):
             blocked[max(0, r - SPAWN_CLEAR_CELLS) : r + SPAWN_CLEAR_CELLS + 1,
                     max(0, c - SPAWN_CLEAR_CELLS) : c + SPAWN_CLEAR_CELLS + 1] = False  # fmt: skip
+        blocked |= outside  # clearing never reopens ground off the map
         self.grid = Grid(base.size_m, base.cell_m, blocked)
         self.blocked = blocked
         self.sight = Sight.from_layout(layout, self.grid)
@@ -191,33 +193,6 @@ class Arena:
             return view + 3 * self.cover[c] - 4 * self.open[c]
 
         return max(cand, key=score)
-
-
-def _hull_mask(layout: Layout, grid: Grid) -> np.ndarray:
-    """Cells inside the convex hull of the wall ends, so a gap in the outline doesn't leak."""
-    pts = sorted({p for w in layout.walls for p in (w.a, w.b)})
-    if len(pts) < 3:
-        return np.ones(grid.shape, bool)
-
-    def cross(o, a, b):
-        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-
-    lower: list[Point] = []
-    upper: list[Point] = []
-    for q in pts:
-        while len(lower) >= 2 and cross(lower[-2], lower[-1], q) <= 0:
-            lower.pop()
-        lower.append(q)
-    for q in reversed(pts):
-        while len(upper) >= 2 and cross(upper[-2], upper[-1], q) <= 0:
-            upper.pop()
-        upper.append(q)
-    hull = lower[:-1] + upper[:-1]
-    xs, ys = grid.centres[..., 0], grid.centres[..., 1]
-    inside = point_in_polygon(xs, ys, hull)
-    for i, a in enumerate(hull):
-        inside |= _segment_distance(xs, ys, a, hull[i - 1]) <= HULL_MARGIN_M
-    return inside
 
 
 def _cover_mask(layout: Layout, grid: Grid) -> np.ndarray:

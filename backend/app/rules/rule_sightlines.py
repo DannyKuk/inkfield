@@ -1,5 +1,7 @@
 """Rule 8: no extreme sightlines along the main routes."""
 
+import math
+
 import numpy as np
 
 from app.rules.base import RuleContext, RuleResult, rule
@@ -41,10 +43,15 @@ def sightlines(ctx: RuleContext) -> RuleResult:
     if problem:
         return RuleResult(8, NAME, cfg["type"], False, None, float(limit), "m", problem, where)
     scene = Scene(ctx.layout, map_bounds(ctx))
-    worst = None
+    worst, seen = None, set()
     for name, route in ctx.main_routes.items():
-        found = longest_line(scene, sample_points(route, cfg["sample_every_m"]))
-        if worst is None or found[0] > worst[0][0]:
+        spots = sample_points(route, cfg["sample_every_m"])
+        fresh = [tuple(p) for p in spots.tolist() if tuple(p) not in seen]  # the walks share a tail
+        seen.update(fresh)
+        found = longest_line(
+            scene, np.array(fresh).reshape(-1, 2), worst[0][0] if worst else -math.inf
+        )
+        if found is not None:
             worst = (found, name)
     (length, start, end), name = worst
     length = round(length, 1)

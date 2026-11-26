@@ -1,12 +1,12 @@
 """Cost of model calls: a row per call on the run, and a per-run budget cap."""
 
-import asyncio
 import sqlite3
 import threading
 import time
 import tomllib
 from collections.abc import Mapping
 from contextlib import closing
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS calls (
 _LOCK = threading.Lock()  # one per process, so ledgers of the same run share it
 _RUNNING: dict[tuple[str, str], dict[int, float]] = {}  # (db, run) -> running call -> reserve
 _ticket_ids = iter(range(1, 1 << 62))
+_STARTED: ContextVar[list[tuple[CostCallback, UUID]] | None] = ContextVar("_STARTED", default=None)
 
 
 class BudgetExceeded(RuntimeError):
@@ -50,6 +51,9 @@ class Price:
     input: float = 0.0  # USD per million prompt tokens
     output: float = 0.0  # USD per million completion tokens
     per_call: float = 0.0  # flat USD per call (decision model)
+    long_above: int = 0  # prompts over this many tokens use the `*_long` prices (0: no tier)
+    input_long: float = 0.0
+    output_long: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -77,7 +81,9 @@ def price_of(model: str, prompt: int, completion: int, prices: Mapping[str, Pric
         p = prices[model]
     except KeyError:
         raise UnknownPrice(_no_price(model)) from None
-    return p.per_call + (prompt * p.input + completion * p.output) / 1_000_000
+    long = p.long_above and prompt > p.long_above
+    rates = (p.input_long, p.output_long) if long else (p.input, p.output)
+    return p.per_call + (prompt * rates[0] + completion * rates[1]) / 1_000_000
 
 
 def _no_price(model: str) -> str:
@@ -240,15 +246,43 @@ def usage_from_body(body: Mapping[str, Any]) -> tuple[int, int, float | None]:
 
 
 class CancelSafe:
-    """Mixin for chat models: a cancelled async call reports an error, so its ticket settles."""
+    """Mixin for chat models: a call that is cancelled or cut short still settles its ticket."""
 
-    async def _agenerate(self, messages, stop=None, run_manager=None, **kwargs):
+    # Here, not lower: a cancel can land after the start callbacks reserved, before LangChain's try.
+    async def agenerate(self, *args, **kwargs):
+        started: list[tuple[CostCallback, UUID]] = []
+        token = _STARTED.set(started)
         try:
-            return await super()._agenerate(messages, stop, run_manager, **kwargs)  # type: ignore[misc]
-        except asyncio.CancelledError as error:
-            if run_manager is not None:
-                await run_manager.on_llm_error(error)
+            return await super().agenerate(*args, **kwargs)  # type: ignore[misc]
+        except BaseException as error:
+            _abandon(started, error)
             raise
+        finally:
+            _STARTED.reset(token)
+
+    async def astream(self, *args, **kwargs):
+        started: list[tuple[CostCallback, UUID]] = []
+        chunks = super().astream(*args, **kwargs)  # type: ignore[misc]
+        try:
+            while True:
+                token = _STARTED.set(started)  # set per step: a generator must not leak it
+                try:
+                    chunk = await anext(chunks)
+                except StopAsyncIteration:
+                    return
+                finally:
+                    _STARTED.reset(token)
+                yield chunk
+        except BaseException as error:
+            await chunks.aclose()
+            _abandon(started, error)
+            raise
+
+
+def _abandon(started: list[tuple[CostCallback, UUID]], error: BaseException) -> None:
+    """Fails the tickets of a call that ended in `error` and were not settled yet."""
+    for callback, run_id in started:
+        callback.on_llm_error(error, run_id=run_id)
 
 
 class CostCallback(BaseCallbackHandler):
@@ -271,6 +305,8 @@ class CostCallback(BaseCallbackHandler):
         params = kwargs.get("invocation_params") or {}
         model = params.get("model") or params.get("model_name") or "unknown"
         self._running[run_id] = self.ledger.start(model, free=self.free)
+        if (started := _STARTED.get()) is not None:
+            started.append((self, run_id))
 
     def on_llm_error(self, error: BaseException, *, run_id: UUID, **kwargs: Any) -> None:
         if ticket := self._running.pop(run_id, None):

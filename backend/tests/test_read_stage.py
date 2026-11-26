@@ -21,6 +21,7 @@ from app.main import create_app
 from app.reader import load_image, read_sketch
 from app.reader.markers import Letter, check_markers, read_markers
 from app.settings import Settings
+from tests.replay import replay_settings
 from tests.test_api_runs import settle
 from tests.test_llm_factory import settings as live_settings
 from tests.test_map_area import lost
@@ -128,7 +129,7 @@ def send(client: TestClient, run: dict[str, Any], answer: str) -> Any:
 def replayed_layout(outside: bool = True) -> dict[str, Any]:
     """The paper sample read with Jev's recorded answers, outside the pipeline."""
     reading = read_sketch(load_image(PAPER))
-    layout = read_markers(reading, DecisionClient(live_settings(), ledger=None))
+    layout = read_markers(reading, DecisionClient(replay_settings(), ledger=None))
     return {**layout.model_dump(mode="json"), "outside": [PAPER_OUTSIDE] if outside else []}
 
 

@@ -53,10 +53,13 @@ def record() -> None:
     from app.llm.cost import CallStore, RunLedger
     from app.llm.decision import DecisionClient
     from app.reader.shapes import ask_block_or_room
+    from tests.replay import require_record_mode
+
+    settings = require_record_mode()
 
     with tempfile.TemporaryDirectory() as tmp:
         store = CallStore(Path(tmp) / "calls.sqlite")
-        client = DecisionClient(ledger=RunLedger(store, "record", 0.05))
+        client = DecisionClient(settings, ledger=RunLedger(store, "record", 0.05))
         for q in ask_block_or_room(read_sketch(synthetic_sketch()), MARKERS, client):
             print(q.kind, q.area_m2, q.point, q.suggestion, q.confidence)
         calls = store.calls("record")

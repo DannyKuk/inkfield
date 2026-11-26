@@ -143,7 +143,7 @@ export function MapPanel({
         />
       );
     }
-    const reading = layout.loading || layout.empty || stage("read") === "running" || stage("read") === "waiting";
+    const reading = layout.loading || stage("read") === "running" || stage("read") === "waiting";
     return reading ? (
       <div className="flex flex-1 flex-col gap-2" role="status" aria-label="Loading the map">
         <Skeleton className="aspect-4/3 w-full" />

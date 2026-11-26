@@ -143,6 +143,25 @@ test("a read that stops for a question has no layout yet: a skeleton, not an err
   expect(await screen.findByTestId("map-2d")).toBeInTheDocument();
 });
 
+test.each([
+  ["fails", { event: "error", data: { stage: "read", message: "The photo could not be read." } }],
+  ["is stopped", { event: "finished", data: { status: "stalled", cost_usd: 0 } }],
+] as [string, RunEvent][])("when the read that asked a question %s, the skeleton goes away", async (_name, ending) => {
+  api.run = { id: "r1", layout: null, versions: [] };
+  const asked: RunEvent = {
+    event: "question",
+    data: { interrupt_id: "q", round: 0, question: "Which?", options: [], skip: "skip" },
+  };
+  const events: RunEvent[] = [started("read"), finished("read"), started("read_question"), asked];
+  const view = render(<MapPanel runId="r1" events={events} />);
+  expect(await screen.findByRole("status", { name: "Loading the map" })).toBeInTheDocument();
+
+  view.rerender(<MapPanel runId="r1" events={[...events, started("read"), ending]} />);
+  await waitFor(() => expect(screen.queryByRole("status", { name: "Loading the map" })).not.toBeInTheDocument());
+  expect(screen.getByText("The map appears here once the sketch is read.")).toBeInTheDocument();
+  expect(screen.queryByText("The map couldn't be loaded")).not.toBeInTheDocument();
+});
+
 test("if the layout cannot be refreshed after a fix, the old map stays with an error and Try again", async () => {
   const before = [started("read"), finished("read"), finished("check")];
   const view = render(<MapPanel runId="r1" events={before} />);

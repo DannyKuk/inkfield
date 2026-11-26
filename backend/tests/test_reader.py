@@ -1162,7 +1162,7 @@ def test_the_paper_letters_touching_a_wall_are_marker_blobs(paper, paper_reading
     photo = paper.copy()
     _paste_ink(photo, box, x, y)
     reading = read_sketch(photo)
-    tol = 2 * round(parts.tolerance_px(paper.shape[1]))  # both traces are within it of the ink
+    tol = round(parts.tolerance_px(paper.shape[1]))
     assert _same_walls(reading, paper_reading, tol) and len(reading.covers) == 4
     (new,) = [c for c in reading.cutouts if abs(c.box_px[0] - x) <= 8 and abs(c.box_px[1] - y) <= 8]
     assert new.read_as == "marker" and len(reading.marker_candidates) == 4

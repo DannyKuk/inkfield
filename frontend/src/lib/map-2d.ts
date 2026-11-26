@@ -1,4 +1,4 @@
-import type { Check, Point, RuleResult, RunVersion } from "@/lib/api";
+import type { Check, KillZones, Playtest, Point, RuleResult, RunVersion } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 
 /** The newest layout version of a run, or null when it has none. */
@@ -10,6 +10,47 @@ export function newestVersion(versions: readonly RunVersion[]): number | null {
 export function currentCheck(check: Check | null, versions: readonly RunVersion[]): Check | null {
   const newest = newestVersion(versions);
   return check && newest !== null && check.layout_version === newest ? check : null;
+}
+
+/** The playtest, only if it was played on the newest layout; after a fix it is out of date. */
+export function currentPlaytest(playtest: Playtest | null, versions: readonly RunVersion[]): Playtest | null {
+  const newest = newestVersion(versions);
+  return playtest && newest !== null && playtest.layout_version === newest ? playtest : null;
+}
+
+export interface KillCell {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  count: number;
+  /** 0 to 1, against the busiest cell. */
+  share: number;
+}
+
+/** The cells with kills, in metres and clipped to the map; origin top-left. */
+export function killCells(zones: KillZones, size: readonly [number, number]): KillCell[] {
+  const { cell_m: cell, counts } = zones;
+  const most = Math.max(0, ...counts.flat());
+  if (!(cell > 0) || most <= 0) return [];
+  const cells: KillCell[] = [];
+  counts.forEach((row, r) =>
+    row.forEach((count, c) => {
+      const x = c * cell;
+      const y = r * cell;
+      if (count > 0 && x < size[0] && y < size[1]) {
+        cells.push({ x, y, w: Math.min(cell, size[0] - x), h: Math.min(cell, size[1] - y), count, share: count / most });
+      }
+    }),
+  );
+  return cells;
+}
+
+/** A win rate with its interval, such as "52% (48-56%)"; null when no round was decided. */
+export function rateText(rate: number | null, interval: readonly [number, number] | null): string {
+  if (rate === null) return "no decided rounds";
+  const pct = (n: number) => `${Math.round(n * 100)}%`;
+  return interval ? `${pct(rate)} (${Math.round(interval[0] * 100)}-${pct(interval[1])})` : pct(rate);
 }
 
 /** Why a layout cannot be drawn, or null. */

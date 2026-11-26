@@ -3,7 +3,7 @@ import { useState } from "react";
 import { expect, test, vi } from "vitest";
 import type { RuleResult } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
-import { Map2d } from "./map-2d";
+import { Map2d, MapLegend } from "./map-2d";
 
 const layout: Layout = {
   version: 1,
@@ -133,4 +133,24 @@ test("picking a badge keeps focus on it; the badges stay in place and are not re
   fireEvent.click(second); // picking it off again
   expect(document.querySelector('[data-kind="rule-ring"]')).toBeNull();
   expect(document.activeElement).toBe(second);
+});
+
+test("kill zones: a cell for each cell with kills, darker for more, under the walls", () => {
+  const killZones = { cell_m: 10, cols: 8, rows: 6, counts: [[0, 8, 0, 0, 0, 0, 0, 0], [2, 0, 0, 0, 0, 0, 0, 0]] };
+  render(<Map2d layout={layout} killZones={killZones} />);
+  const cells = [...kinds("kill-zone")];
+  expect(cells.map((c) => c.getAttribute("data-kills"))).toEqual(["8", "2"]);
+  expect(cells[0]).toHaveAttribute("x", "10");
+  expect(cells[1]).toHaveAttribute("y", "10");
+  expect(Number(cells[0].getAttribute("fill-opacity"))).toBeGreaterThan(Number(cells[1].getAttribute("fill-opacity")));
+  expect(cells[0].compareDocumentPosition(kinds("wall")[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("without kill zones nothing is drawn, and the legend only names them when shown", () => {
+  render(<Map2d layout={layout} />);
+  expect(kinds("kill-zone")).toHaveLength(0);
+  const { rerender } = render(<MapLegend />);
+  expect(screen.queryByText(/Kill zones/)).not.toBeInTheDocument();
+  rerender(<MapLegend killZones />);
+  expect(screen.getByText("Kill zones (darker: more kills)")).toBeInTheDocument();
 });

@@ -5,6 +5,17 @@ from pydantic import BaseModel, ConfigDict
 RGB = tuple[float, float, float]
 
 
+def sky_hex(rgb: RGB) -> str:
+    """A linear colour as sRGB hex (`#rrggbb`), the way a browser shows it."""
+
+    def encode(c: float) -> int:
+        c = min(1.0, max(0.0, c))
+        s = 12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+        return round(s * 255)
+
+    return "#" + "".join(f"{encode(c):02x}" for c in rgb)
+
+
 class Material(BaseModel):
     model_config = ConfigDict(frozen=True)
 

@@ -7,7 +7,6 @@ import { Box3, Vector3, type Object3D } from "three";
 import {
   markerPosition,
   orbitPose,
-  skyColor,
   solids,
   walkCamera,
   walkPose,
@@ -17,12 +16,16 @@ export type ViewMode = "orbit" | "walk";
 
 export interface SceneProps {
   model: Object3D;
-  theme: string;
+  /** Background colour (sRGB hex). */
+  sky: string;
   mode: ViewMode;
   onLockChange: (locked: boolean) => void;
   /** Filled in walk mode with a function that captures the mouse. */
   lockRef: RefObject<(() => void) | null>;
 }
+
+// The mouse is captured only by the overlay's own click; drei locks on a click anywhere without this.
+export const NO_CLICK_LOCK = "[data-no-click-lock]";
 
 const FORWARD = ["KeyW", "ArrowUp"];
 const BACK = ["KeyS", "ArrowDown"];
@@ -50,7 +53,7 @@ function OrbitRig({ box }: { box: Box3 }) {
   );
 }
 
-function WalkRig({
+export function WalkRig({
   box,
   blocks,
   spawn,
@@ -106,6 +109,7 @@ function WalkRig({
   return (
     <PointerLockControls
       ref={controls as never}
+      selector={NO_CLICK_LOCK}
       onLock={() => {
         locked.current = true;
         onLockChange(true);
@@ -120,14 +124,14 @@ function WalkRig({
 }
 
 // The Canvas, the lights and the camera controls; the toolbar and messages live in `ThreeViewer`.
-export default function ThreeScene({ model, theme, mode, onLockChange, lockRef }: SceneProps) {
+export default function ThreeScene({ model, sky, mode, onLockChange, lockRef }: SceneProps) {
   const box = useMemo(() => new Box3().setFromObject(model), [model]);
   const blocks = useMemo(() => solids(model), [model]);
   const spawn = useMemo(() => markerPosition(model, "spawn_a"), [model]);
 
   return (
     <Canvas camera={{ fov: 55, near: 0.1, far: 2000 }} frameloop={mode === "walk" ? "always" : "demand"}>
-      <color attach="background" args={[skyColor(theme)]} />
+      <color attach="background" args={[sky]} />
       <hemisphereLight args={["#ffffff", "#8c8c8c", 0.9]} />
       <directionalLight position={[40, 80, 60]} intensity={1.6} />
       <primitive object={model} />

@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from app.agent import stubs
 from app.main import create_app
+from app.scene.themes import sky_hex
 from app.settings import Settings
 from tests.test_api_runs import assert_error, sample_layout, settle
 from tests.test_pipeline_stages import small_batches  # noqa: F401
@@ -143,11 +144,12 @@ def test_scene_files_are_served_with_their_content_types(client: TestClient) -> 
         "theme": "industrial",
         "themes": [
             {
-                "name": "industrial",
-                "glb": f"{base}/industrial.glb",
-                "preview": f"{base}/industrial.png",
-            },
-            {"name": "desert", "glb": f"{base}/desert.glb", "preview": f"{base}/desert.png"},
+                "name": name,
+                "glb": f"{base}/{name}.glb",
+                "preview": f"{base}/{name}.png",
+                "sky": sky,
+            }
+            for name, sky in (("industrial", "#c4ceda"), ("desert", "#ede1cb"))
         ],
     }
     for built in scene.json()["themes"]:
@@ -217,3 +219,10 @@ def test_real_stage_results_are_served_unchanged(client: TestClient) -> None:
     for name in ("check", "playtest"):
         served = client.get(f"/runs/{run_id}/{name}").json()
         assert served == json.loads(json.dumps(state[name])), f"{name} lost or gained fields"
+
+
+def test_a_sky_colour_is_shown_the_way_a_browser_shows_linear_rgb() -> None:
+    assert sky_hex((0.0, 0.0, 0.0)) == "#000000"
+    assert sky_hex((1.0, 1.0, 1.0)) == "#ffffff"
+    assert sky_hex((0.214, 0.214, 0.214)) == "#7f7f7f"  # linear 0.214 is mid grey
+    assert sky_hex((2.0, -1.0, 0.001)) == "#ff0003"  # out of range is clamped

@@ -14,7 +14,10 @@ export function loadModel(
       (event) => {
         if (!cancelled) onProgress(event.lengthComputable && event.total > 0 ? event.loaded / event.total : null);
       },
-      (error) => reject(error instanceof Error ? error : new Error("the model did not load")),
+      (error) => {
+        if (cancelled) reject(new Error("cancelled"));
+        else reject(error instanceof Error ? error : new Error("the model did not load"));
+      },
     );
   });
   return { done, cancel: () => (cancelled = true) };

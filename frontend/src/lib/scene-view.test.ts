@@ -5,7 +5,6 @@ import {
   markerPosition,
   moveWalker,
   orbitPose,
-  skyColor,
   solids,
   themeLabel,
   walkCamera,
@@ -34,11 +33,6 @@ describe("themeLabel", () => {
     expect(themeLabel("industrial")).toBe("Industrial");
     expect(themeLabel("desert")).toBe("Desert");
     expect(themeLabel("sci-fi_lab")).toBe("Sci fi lab");
-  });
-
-  test("every theme has a sky colour", () => {
-    expect(skyColor("desert")).not.toBe(skyColor("industrial"));
-    expect(skyColor("unknown")).toMatch(/^#[0-9a-f]{6}$/);
   });
 });
 

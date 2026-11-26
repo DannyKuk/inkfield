@@ -72,7 +72,7 @@ The bot numbers of the last playtest: `layout_version`, `rounds` (per arrangemen
 
 ### Scene (`GET /runs/{id}/scene`)
 
-`theme` is the theme to show first (the layout's own `theme`, else `industrial`); `themes` lists every theme the scene was built in, that one first, each with its `name` and the paths of its files on this API (`glb`: `/runs/{id}/scene/<name>.glb`, `preview`: `/runs/{id}/scene/<name>.png`). The scene is built once, after the last round, in every theme. The file routes check `{theme}` against the known themes (404 `not_found` otherwise) and read fixed names from the run's own folder; nothing in the request picks a file.
+`theme` is the theme to show first (the layout's own `theme`, else `industrial`); `themes` lists every theme the scene was built in, that one first, each with its `name`, the paths of its files on this API (`glb`: `/runs/{id}/scene/<name>.glb`, `preview`: `/runs/{id}/scene/<name>.png`) and its `sky` colour (sRGB hex such as `#c4cfd9`, for the viewer's background). The scene is built once, after the last round, in every theme. The file routes check `{theme}` against the known themes (404 `not_found` otherwise) and read fixed names from the run's own folder; nothing in the request picks a file.
 
 ## Events (`GET /runs/{id}/events`)
 

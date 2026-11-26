@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from app.agent.scene_stage import glb_name, preview_name
 from app.api.errors import ApiError
-from app.scene.themes import THEMES
+from app.scene.themes import THEMES, sky_hex
 
 router = APIRouter()
 
@@ -82,6 +82,7 @@ class SceneThemeOut(BaseModel):
     name: str
     glb: str  # path of the 3D file on this API
     preview: str  # path of the preview image
+    sky: str  # the theme's sky colour as sRGB hex, for the viewer's background
 
 
 class SceneOut(BaseModel):
@@ -118,7 +119,10 @@ async def get_scene(run_id: str, request: Request) -> SceneOut:
         theme=built["theme"],
         themes=[
             SceneThemeOut(
-                name=t["name"], glb=f"{base}/{t['name']}.glb", preview=f"{base}/{t['name']}.png"
+                name=t["name"],
+                glb=f"{base}/{t['name']}.glb",
+                preview=f"{base}/{t['name']}.png",
+                sky=sky_hex(THEMES[t["name"]].sky),
             )
             for t in built["themes"]
         ],

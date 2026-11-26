@@ -5,12 +5,26 @@ import ThreeViewer from "./three-viewer";
 import type { Scene } from "@/lib/api";
 
 // jsdom has no WebGL: the scene is a stand-in that shows which model and mode it was given.
+const lock = vi.hoisted(() => vi.fn());
 vi.mock("@/components/three-scene", () => ({
-  default: ({ model, theme, mode }: { model: Object3D; theme: string; mode: string }) => (
-    <div data-testid="scene">
-      {model.name} {theme} {mode}
-    </div>
-  ),
+  default: ({
+    model,
+    sky,
+    mode,
+    lockRef,
+  }: {
+    model: Object3D;
+    sky: string;
+    mode: string;
+    lockRef: { current: (() => void) | null };
+  }) => {
+    lockRef.current = lock;
+    return (
+      <div data-testid="scene">
+        {model.name} {sky} {mode}
+      </div>
+    );
+  },
 }));
 
 // Each load is held until the test finishes or fails it.
@@ -41,13 +55,14 @@ vi.mock("@/lib/load-model", () => ({
 const SCENE: Scene = {
   theme: "industrial",
   themes: [
-    { name: "industrial", glb: "", preview: "" },
-    { name: "desert", glb: "", preview: "" },
+    { name: "industrial", glb: "", preview: "", sky: "#111111" },
+    { name: "desert", glb: "", preview: "", sky: "#222222" },
   ],
 };
 
 beforeEach(() => {
   loads.list = [];
+  lock.mockClear();
 });
 
 async function settle(load: Load, how: "finish" | "fail" = "finish") {
@@ -68,7 +83,7 @@ test("it loads the scene's first theme and shows download progress, then the mod
 
   await settle(loads.list[0]);
   expect(screen.queryByText("Loading model…")).not.toBeInTheDocument();
-  expect(screen.getByTestId("scene")).toHaveTextContent("industrial.glb industrial orbit");
+  expect(screen.getByTestId("scene")).toHaveTextContent("industrial.glb #111111 orbit");
 });
 
 test("the theme buttons come from the scene, in plain English; picking one loads that file", async () => {
@@ -80,15 +95,15 @@ test("the theme buttons come from the scene, in plain English; picking one loads
   expect(loads.list[1].url).toMatch(/\/runs\/r1\/scene\/desert\.glb$/);
   // The old model stays on screen while the new one downloads.
   expect(screen.getByText("Loading model…")).toBeInTheDocument();
-  expect(screen.getByTestId("scene")).toHaveTextContent("industrial");
+  expect(screen.getByTestId("scene")).toHaveTextContent("#111111");
 
   await settle(loads.list[1]);
-  expect(screen.getByTestId("scene")).toHaveTextContent("desert.glb desert orbit");
+  expect(screen.getByTestId("scene")).toHaveTextContent("desert.glb #222222 orbit");
 
   // Back to a theme already loaded: no second download.
   fireEvent.click(screen.getByRole("button", { name: "Industrial" }));
   expect(loads.list).toHaveLength(2);
-  expect(screen.getByTestId("scene")).toHaveTextContent("industrial.glb industrial");
+  expect(screen.getByTestId("scene")).toHaveTextContent("industrial.glb #111111");
 });
 
 test("a scene with one theme has no theme switch", async () => {
@@ -129,4 +144,48 @@ test("leaving the page cancels a download that is still running", () => {
   const { unmount } = render(<ThreeViewer runId="r1" scene={SCENE} />);
   unmount();
   expect(loads.list[0].cancelled).toBe(true);
+});
+
+test("coming back to a theme that failed downloads it again, with progress and no alert", async () => {
+  render(<ThreeViewer runId="r1" scene={SCENE} />);
+  await settle(loads.list[0]); // industrial is on screen
+  fireEvent.click(screen.getByRole("button", { name: "Desert" }));
+  await settle(loads.list[1], "fail");
+  expect(screen.getByRole("alert")).toHaveTextContent("The model didn't load");
+
+  fireEvent.click(screen.getByRole("button", { name: "Industrial" }));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument(); // industrial is loaded
+
+  fireEvent.click(screen.getByRole("button", { name: "Desert" }));
+  expect(loads.list).toHaveLength(3);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  act(() => loads.list[2].progress(0.25));
+  expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "25");
+  await settle(loads.list[2]);
+  expect(screen.getByTestId("scene")).toHaveTextContent("desert.glb #222222");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("a download left behind that then fails changes nothing", async () => {
+  render(<ThreeViewer runId="r1" scene={SCENE} />);
+  fireEvent.click(screen.getByRole("button", { name: "Desert" })); // industrial is still loading
+  expect(loads.list[0].cancelled).toBe(true);
+  act(() => loads.list[0].progress(0.9));
+  await settle(loads.list[0], "fail");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.getByRole("progressbar")).not.toHaveAttribute("aria-valuenow", "90");
+
+  await settle(loads.list[1]);
+  expect(screen.queryByText("Loading model…")).not.toBeInTheDocument();
+  expect(screen.getByTestId("scene")).toHaveTextContent("desert.glb #222222");
+});
+
+test("the mouse is captured only by a click on the walk overlay", async () => {
+  render(<ThreeViewer runId="r1" scene={SCENE} />);
+  await settle(loads.list[0]);
+  fireEvent.click(screen.getByRole("button", { name: "Desert" })); // any other click in Orbit
+  fireEvent.click(screen.getByRole("button", { name: "Walk" }));
+  expect(lock).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText(/Walk: click to start/));
+  expect(lock).toHaveBeenCalledTimes(1);
 });

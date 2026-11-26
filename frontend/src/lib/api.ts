@@ -116,6 +116,8 @@ export interface SceneTheme {
   name: string;
   glb: string;
   preview: string;
+  /** The theme's sky colour as sRGB hex, for the viewer's background. */
+  sky: string;
 }
 
 export interface Scene {

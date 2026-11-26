@@ -20,8 +20,8 @@ vi.mock("@/components/three-viewer", () => ({
 const SCENE: Scene = {
   theme: "desert",
   themes: [
-    { name: "desert", glb: "/runs/r1/scene/desert.glb", preview: "/runs/r1/scene/desert.png" },
-    { name: "industrial", glb: "/runs/r1/scene/industrial.glb", preview: "/runs/r1/scene/industrial.png" },
+    { name: "desert", glb: "/runs/r1/scene/desert.glb", preview: "/runs/r1/scene/desert.png", sky: "#eee0cc" },
+    { name: "industrial", glb: "/runs/r1/scene/industrial.glb", preview: "/runs/r1/scene/industrial.png", sky: "#c4cfd9" },
   ],
 };
 

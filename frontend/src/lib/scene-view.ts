@@ -17,13 +17,6 @@ export function themeLabel(name: string): string {
   return THEME_LABELS[name] ?? name.charAt(0).toUpperCase() + name.slice(1).replace(/[-_]+/g, " ");
 }
 
-// Sky as sRGB hex, close to each theme's own sky colour.
-const SKY: Record<string, string> = { industrial: "#c4cfd9", desert: "#eee0cc" };
-
-export function skyColor(theme: string): string {
-  return SKY[theme] ?? "#d4d8dd";
-}
-
 /** The model is y-up and layout (x, y) is glTF (x, z): the map's bottom edge faces +z. */
 export function orbitPose(box: Box3): Pose {
   const size = box.getSize(new Vector3());

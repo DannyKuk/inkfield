@@ -11,6 +11,7 @@ import { createApi, type Scene } from "@/lib/api";
 import { loadModel } from "@/lib/load-model";
 import { themeLabel } from "@/lib/scene-view";
 
+const DEFAULT_SKY = "#d4d8dd";
 const WALK_HINT = "Walk: click to start. WASD to move, mouse to look, Esc to stop.";
 
 function dispose(model: Object3D) {
@@ -36,20 +37,28 @@ export default function ThreeViewer({ runId, scene }: { runId: string; scene: Sc
 
   useEffect(() => {
     if (cache.current[theme]) return;
-    const { done, cancel } = loadModel(createApi().sceneFileUrl(runId, theme, "glb"), setProgress);
+    let stale = false; // a result that comes after leaving this theme is not shown
+    const { done, cancel } = loadModel(createApi().sceneFileUrl(runId, theme, "glb"), (fraction) => {
+      if (!stale) setProgress(fraction);
+    });
     done.then(
       (model) => {
+        if (stale) return;
         cache.current[theme] = model;
         setLoaded({ ...cache.current });
+        setFailed((was) => (was === theme ? null : was));
         setProgress(null);
       },
-      (error: Error) => {
-        if (error.message === "cancelled") return;
+      () => {
+        if (stale) return;
         setFailed(theme);
         setProgress(null);
       },
     );
-    return cancel;
+    return () => {
+      stale = true;
+      cancel();
+    };
   }, [runId, theme, attempt]);
 
   useEffect(() => {
@@ -61,6 +70,12 @@ export default function ThreeViewer({ runId, scene }: { runId: string; scene: Sc
   const shownTheme = loaded[theme] ? theme : Object.keys(loaded)[0];
   const model = shownTheme ? loaded[shownTheme] : null;
   const loading = !loaded[theme] && failed !== theme;
+
+  function chooseTheme(next: string) {
+    setFailed(null); // coming back to a theme that failed tries it again
+    setProgress(null);
+    setTheme(next);
+  }
 
   function chooseMode(next: ViewMode) {
     if (document.pointerLockElement) document.exitPointerLock();
@@ -87,7 +102,7 @@ export default function ThreeViewer({ runId, scene }: { runId: string; scene: Sc
               variant="outline"
               aria-label="Theme"
               value={[theme]}
-              onValueChange={(value) => value[0] && setTheme(value[0])}
+              onValueChange={(value) => value[0] && chooseTheme(value[0])}
             >
               {scene.themes.map((t) => (
                 <ToggleGroupItem key={t.name} value={t.name}>
@@ -105,7 +120,7 @@ export default function ThreeViewer({ runId, scene }: { runId: string; scene: Sc
           <div className="absolute inset-0">
             <ThreeScene
               model={model}
-              theme={shownTheme}
+              sky={scene.themes.find((t) => t.name === shownTheme)?.sky ?? DEFAULT_SKY}
               mode={mode}
               onLockChange={setLocked}
               lockRef={lockRef}
@@ -140,7 +155,7 @@ export default function ThreeViewer({ runId, scene }: { runId: string; scene: Sc
             </Progress>
           </div>
         )}
-        {failed === theme && (
+        {failed === theme && !loaded[theme] && (
           <div className="absolute inset-x-4 top-4 z-10">
             <Alert variant="destructive">
               <AlertTitle>The model {"didn't"} load</AlertTitle>

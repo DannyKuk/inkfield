@@ -28,7 +28,7 @@ from app.llm.decision import (
     pad_image,
 )
 from app.llm.recording import Cassette, ReplayMiss
-from tests.jev_letters import letters_request, spike
+from tests.jev_letters import letters_request, recorded_sketch
 from tests.test_llm_factory import settings
 
 
@@ -143,6 +143,21 @@ def test_malformed_questions_are_refused_before_sending(make):
         make()
 
 
+def test_only_text_and_pictures_can_be_in_the_state():
+    loose = {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}
+    for part in (loose, b"raw bytes", 3):
+        with pytest.raises(ValueError, match="Picture"):
+            build_request("m", ["text", part], ONE)
+
+
+def test_names_that_recordings_drop_are_refused():
+    with pytest.raises(ValueError):
+        build_request("m", "s", {"id": COLOURS})
+    odd = Choice(instructions="Which?", options={"user": "x", "other": "y"})
+    with pytest.raises(ValueError):
+        build_request("m", "s", {"q": odd})
+
+
 def test_nothing_to_ask_or_nothing_to_look_at_is_refused():
     with pytest.raises(ValueError):
         build_request("m", "state", {})
@@ -249,6 +264,8 @@ def test_a_yes_no_probability_must_be_a_probability(noul):
 @pytest.mark.parametrize(
     "response",
     [
+        httpx2.Response(403, json={"error": {"message": "input flagged", "code": 403}}),
+        httpx2.Response(408, text="timeout"),
         httpx2.Response(200, json={}),
         httpx2.Response(200, json={"answers": []}),
         httpx2.Response(200, json={"error": {"message": "refused"}}),
@@ -273,7 +290,8 @@ def test_a_timeout_or_lost_connection_asks_the_user(error):
 
 
 @pytest.mark.parametrize(
-    ("status", "error"), [(400, JevBadRequest), (404, JevBadRequest), (401, JevAuthError)]
+    ("status", "error"),
+    [(400, JevBadRequest), (404, JevBadRequest), (401, JevAuthError), (402, JevAuthError)],
 )
 def test_our_mistakes_raise_and_keep_the_body_out_of_the_message(status, error):
     client = live(lambda r: httpx2.Response(status, json={"error": "Invalid image dimensions."}))
@@ -424,17 +442,15 @@ def test_a_recorded_error_replays_as_the_same_error(tmp_path):
 
 
 @pytest.mark.parametrize("sketch", ["digital-sketch", "paper-sketch"])
-def test_the_spike_s_letter_recordings_replay(sketch, tmp_path):
-    recorded = spike(sketch)
+def test_the_recorded_letter_answers_replay(sketch, tmp_path):
+    recorded = recorded_sketch(sketch)
     state, questions = letters_request(sketch)
     led = ledger(tmp_path)
     result = DecisionClient(settings(), ledger=led).decide(state, questions)
     assert len(result) == len(recorded["cutouts"])
-    truth = {c["name"]: c["truth"] for c in recorded["cutouts"]}
-    right = sum(isinstance(a, ChoiceAnswer) and a.choice == truth[n] for n, a in result.items())
-    assert right >= len(truth) - 1  # the spike scored 5/5 and 22 or 23 of 23
     for name, answer in result.items():
-        assert answer.confidence == recorded["response"]["answers"][name]["confidence"]
+        said = recorded["response"]["answers"][name]
+        assert (answer.choice, answer.confidence) == (said["choice"], said["confidence"])
     (call,) = led.store.calls("run")
     assert call.cost_usd == recorded["response"]["usage"]["cost"]
     assert call.prompt_tokens == recorded["response"]["usage"]["input_tokens"]

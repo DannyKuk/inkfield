@@ -1,4 +1,4 @@
-"""The spike's letter cutouts as Jev requests; `python -m tests.jev_letters` rebuilds recordings."""
+"""Letter cutouts as Jev requests; `python -m tests.jev_letters` rebuilds their recordings."""
 
 import hashlib
 import json
@@ -13,14 +13,14 @@ JEV = FIXTURES / "jev"
 SKETCHES = ("digital-sketch", "paper-sketch")
 
 
-def spike(sketch: str) -> dict:
+def recorded_sketch(sketch: str) -> dict:
     return json.loads((JEV / f"{sketch}.letters.json").read_text())
 
 
 def letters_request(sketch: str):
-    """(state, questions) of one sketch: the spike's texts, with each cutout padded to 512 px."""
-    request = spike(sketch)["request"]
-    names = iter(c["name"] for c in spike(sketch)["cutouts"])
+    """(state, questions) of one sketch: the recorded texts, with each cutout padded to 512 px."""
+    request = recorded_sketch(sketch)["request"]
+    names = iter(c["name"] for c in recorded_sketch(sketch)["cutouts"])
     state = []
     for part in request["state"]:
         if isinstance(part, dict):
@@ -36,10 +36,10 @@ def letters_request(sketch: str):
 
 
 def rebuild(settings: Settings | None = None) -> None:
-    """Writes the spike's recorded answers as cassette files keyed on the client's own request."""
+    """Writes the recorded answers as cassette files keyed on the client's own request."""
     folder = (settings or Settings(_env_file=None)).recordings_dir
     for sketch in SKETCHES:
-        recorded = spike(sketch)
+        recorded = recorded_sketch(sketch)
         state, questions = letters_request(sketch)
         body = build_request(recorded["request"]["model"], state, questions)
         Cassette(folder).record(

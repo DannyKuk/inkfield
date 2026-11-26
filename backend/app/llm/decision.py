@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from app.llm.cost import RunLedger, Ticket
 from app.llm.factory import ProviderRefused
 from app.llm.recording import (
+    DROP_KEYS,
     Cassette,
     async_record_transport,
     async_replay_transport,
@@ -38,7 +39,11 @@ class JevBadRequest(JevError):
 
 
 class JevAuthError(JevError):
-    """Wrong key, or the account cannot pay: not something a retry or the user can fix."""
+    """Wrong key, or no credit: not something a retry or the user can fix."""
+
+
+class JevRefused(JevError):
+    """Jev (or OpenRouter's moderation) refused the input."""
 
 
 class JevRateLimit(JevError):
@@ -53,8 +58,8 @@ class JevServerError(JevError):
     """Jev failed, or its answer could not be read."""
 
 
-# Service trouble: the question goes to the user. The other errors are bugs or settings and raise.
-UNAVAILABLE = (JevRateLimit, JevTimeout, JevServerError)
+# Refusals and service trouble: the question goes to the user. The rest are bugs or settings.
+UNAVAILABLE = (JevRefused, JevRateLimit, JevTimeout, JevServerError)
 
 
 class ImageError(ValueError):
@@ -216,9 +221,14 @@ def build_request(model: str, state: State, questions: Mapping[str, Question]) -
     for name, question in questions.items():
         if not name or not isinstance(question, YesNo | Choice | Scale):
             raise ValueError(f"question {name!r} is not a YesNo, Choice or Scale")
+        labels = question.options if isinstance(question, Choice) else {}
+        if {name, *labels} & DROP_KEYS:  # recordings drop keys with these names
+            raise ValueError(f"question {name!r}: ids and option labels cannot be {DROP_KEYS}")
     parts = [state] if isinstance(state, str) else list(state)
     if not parts:
         raise ValueError("the state is empty")
+    if not all(isinstance(p, str | Picture) for p in parts):
+        raise ValueError("the state holds only text and Picture parts")
     return {
         "model": model,
         "state": [p.part() if isinstance(p, Picture) else p for p in parts],
@@ -229,8 +239,12 @@ def build_request(model: str, state: State, questions: Mapping[str, Question]) -
 def _error_for(response: httpx2.Response) -> JevError:
     status, body = response.status_code, response.text[:500]
     text = f"Jev answered HTTP {status}"
-    if status in (401, 402, 403):
+    if status in (401, 402):
         return JevAuthError(text, status, body)
+    if status == 403:  # OpenRouter: the input was flagged by moderation, a refusal
+        return JevRefused(text, status, body)
+    if status == 408:
+        return JevTimeout(text, status, body)
     if status == 429:
         return JevRateLimit(text, status, body)
     if status >= 500:
@@ -266,12 +280,7 @@ def _all_ask(questions: Mapping[str, Question], error: JevError) -> dict[str, An
 
 
 class DecisionClient:
-    """Asks Jev typed questions about a state of text and 512 px pictures.
-
-    `decide` returns one answer per question id; a refusal, a missing or unusable answer, and a
-    Jev outage give `AskUser` for that question (all of them for an outage). A bad request, a bad
-    key and a spent budget raise. Every call is a row on the run's ledger.
-    """
+    """Typed questions to Jev; no usable answer gives `AskUser`, our own mistakes raise."""
 
     def __init__(
         self,
@@ -356,10 +365,7 @@ def _settle_failed(ticket: Ticket | None, error: BaseException) -> None:
 
 
 def _transports(s: Settings, transport: Any, async_transport: Any) -> tuple[Any, Any]:
-    """Transports for the mode: replay a cassette, record on top of the real or given ones, or live.
-
-    Live with none given is `None`: each call then opens (and closes) its own connection.
-    """
+    """Transports for the mode; live with none given is `None`: a connection per call."""
     if s.model_mode == "live":
         return transport, async_transport
     keys = (s.openrouter_api_key, s.anthropic_api_key)
@@ -382,6 +388,7 @@ __all__ = [
     "JevBadRequest",
     "JevError",
     "JevRateLimit",
+    "JevRefused",
     "JevServerError",
     "JevTimeout",
     "Picture",

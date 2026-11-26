@@ -27,11 +27,11 @@ def only_b_has_cover() -> Layout:
 
 
 def only_b_has_off_lane_cover() -> Layout:
-    """The mirrored map with its low covers swapped for one beside B's fight spot, off the lanes."""
-    data = mirrored().model_dump()
-    data["covers"] = [c for c in data["covers"] if c["height"] == "full"]
-    x0, y0, x1, y1 = OFF_LANE_COVER
-    data["covers"].append({"points": rect(MIRROR_W - x1, y0, MIRROR_W - x0, y1), "height": "low"})
+    """The mirrored map with low cover beside each fight spot, off the lanes; A's removed."""
+    data = mirrored(OFF_LANE_COVER).model_dump()
+    data["covers"] = [
+        c for c in data["covers"] if c["height"] == "full" or min(x for x, _ in c["points"]) > 30
+    ]
     return Layout.model_validate(data)
 
 

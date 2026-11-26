@@ -36,8 +36,9 @@ def rect(x0, y0, x1, y1):
 MIRROR_W = 60.5  # the axis x = 30.25 is the centre of a grid cell, so the grid mirrors exactly
 
 
-def mirrored() -> Layout:
+def mirrored(low: tuple[float, float, float, float] = (24, 16, 26, 19)) -> Layout:
     """A 60.5 x 40 m arena, left half mirrored onto the right; markers on cell centres."""
+    x0, y0, x1, y1 = low  # the left low cover
     left = [((20, 5), (20, 17)), ((20, 23), (20, 35)), ((12, 12), (20, 12)), ((12, 28), (20, 28))]
     outline = [
         ((2, 2), (MIRROR_W - 2, 2)),
@@ -48,8 +49,8 @@ def mirrored() -> Layout:
     right = [((MIRROR_W - a[0], a[1]), (MIRROR_W - b[0], b[1])) for a, b in left]
     walls = left + right + outline
     covers = [
-        {"points": rect(24, 16, 26, 19), "height": "low"},
-        {"points": rect(MIRROR_W - 26, 16, MIRROR_W - 24, 19), "height": "low"},
+        {"points": rect(x0, y0, x1, y1), "height": "low"},
+        {"points": rect(MIRROR_W - x1, y0, MIRROR_W - x0, y1), "height": "low"},
         {"points": rect(28.25, 14, 32.25, 26), "height": "full"},
     ]
     return Layout.model_validate(
@@ -155,9 +156,10 @@ def test_mirrored_map_is_mirror_symmetric_on_the_grid():
     assert arena.x[1] == cols // 2  # X's cell is the middle column
 
 
-def test_mirrored_map_gives_no_spawn_an_edge():
+@pytest.mark.parametrize("low", [(24, 16, 26, 19), (22, 27.5, 23, 28.5)])  # no fight, a fight
+def test_mirrored_map_gives_no_spawn_an_edge(low):
     # the same seed from the other spawn plays the mirror image of the round
-    arena = Arena(mirrored())
+    arena = Arena(mirrored(low))
     swapped, cols = arena.swapped(), arena.cols
 
     def mirror(cells: tuple[int, ...]) -> tuple[int, ...]:

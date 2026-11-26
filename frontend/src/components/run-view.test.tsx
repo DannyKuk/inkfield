@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { RunView } from "./run-view";
 
@@ -58,4 +58,75 @@ test("the theme button toggles the dark class and remembers the choice", () => {
   fireEvent.click(button);
   expect(document.documentElement).not.toHaveClass("dark");
   expect(localStorage.getItem("theme")).toBe("light");
+});
+
+const block = {
+  interrupt_id: "q1",
+  round: 0,
+  question: "Is this a room or a solid block?",
+  skip: "skip",
+  options: [
+    { id: "room", label: "Room with a missing door" },
+    { id: "block", label: "Solid block" },
+  ],
+};
+const waiting = (q = block) => ({
+  state: "open",
+  events: [
+    { id: 1, event: "stage_started", data: { stage: "read" } },
+    { id: 2, event: "question", data: q },
+  ],
+  question: q,
+  ended: null,
+  error: null,
+});
+
+test("the timeline follows the run's events", () => {
+  run.current = {
+    ...waiting(),
+    events: [
+      { id: 1, event: "stage_started", data: { stage: "read" } },
+      { id: 2, event: "stage_finished", data: { stage: "read" } },
+      { id: 3, event: "stage_started", data: { stage: "check" } },
+    ],
+    question: null,
+  };
+  render(<RunView runId="r1" />);
+  const stages = screen.getByRole("navigation", { name: "Stages" });
+  expect(stages).toHaveTextContent("Done");
+  expect(stages).toHaveTextContent("Running");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("a pending question opens the dialog and the answer is posted to the run", async () => {
+  const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 202 }));
+  vi.stubGlobal("fetch", fetchMock);
+  run.current = waiting();
+  render(<RunView runId="r 1" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Solid block" }));
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  const [url, init] = fetchMock.mock.calls[0];
+  expect(url).toMatch(/\/runs\/r%201\/answer$/);
+  expect(JSON.parse(init.body)).toEqual({ interrupt_id: "q1", answer: "block" });
+  expect(await screen.findByRole("button", { name: "Solid block" })).toBeDisabled();
+  vi.unstubAllGlobals();
+});
+
+test("a send that fails shows the error and lets the user try again", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
+  run.current = waiting();
+  render(<RunView runId="r1" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Solid block" }));
+  expect(await screen.findByText("Couldn't send your answer. Try again.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Solid block" })).toBeEnabled();
+  vi.unstubAllGlobals();
+});
+
+test("Esc hides the dialog and Answer question brings it back", async () => {
+  run.current = waiting();
+  render(<RunView runId="r1" />);
+  fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole("button", { name: "Answer question" }));
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
 });

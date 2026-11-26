@@ -1,15 +1,54 @@
 "use client";
 
+import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
+import { QuestionDialog } from "@/components/question-dialog";
 import { StageTimeline } from "@/components/stage-timeline";
+import { createApi } from "@/lib/api";
 import { useRunEvents } from "@/lib/use-run-events";
 
 // One run: the timeline and panels fill in as its events arrive.
 export function RunView({ runId }: { runId: string }) {
   const run = useRunEvents(runId);
+  const { question } = run;
+  // Keyed by question id, so each new question starts open and unsent.
+  const [hidden, setHidden] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+
+  async function answer(interruptId: string, text: string) {
+    setSent(interruptId);
+    setFailed(null);
+    try {
+      await createApi().answerRun(runId, interruptId, text);
+    } catch {
+      setSent(null);
+      setFailed(interruptId);
+    }
+  }
+
   return (
-    <AppShell
-      timeline={<StageTimeline events={run.events} state={run.state} error={run.error} />}
-    />
+    <>
+      <AppShell
+        timeline={
+          <StageTimeline
+            events={run.events}
+            state={run.state}
+            error={run.error}
+            onAnswerQuestion={question ? () => setHidden(null) : undefined}
+          />
+        }
+      />
+      {question && (
+        <QuestionDialog
+          question={question}
+          open={hidden !== question.interrupt_id}
+          onOpenChange={(open) => setHidden(open ? null : question.interrupt_id)}
+          sending={sent === question.interrupt_id}
+          failed={failed === question.interrupt_id}
+          onAnswer={(text) => void answer(question.interrupt_id, text)}
+        />
+      )}
+    </>
   );
 }

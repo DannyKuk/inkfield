@@ -152,6 +152,15 @@ Purpose: answer the graph's questions; the run waits until the user does. Two ki
 +------------------------------------------------------------+
 ```
 
+- **Built (#78):** `QuestionDialog` reads the question through `src/lib/question.ts` and picks the form by what the options carry (the server sends no question kind yet, and the reader's questions are still being wired). The dialog is the proposal for that payload; change it in that one file when the server's differs.
+
+| Kind | Recognised by | Fields read | Answer sent |
+|---|---|---|---|
+| Letters | every option has an `image` | option: `id`, `image` (a data URL, a full URL, or a path on the API), `read` (`A`, `B`, `X`, `other`, or none) | JSON of the pick for each option id, e.g. `{"c0":"A","c1":"other","c2":"X"}` |
+| Block or room | option ids `block` and `room` | question text and option `label`s; optional `image`, `suggestion` (`block` or `room`), and `area` (`polygon` in metres, `area_m2`) | the option id |
+| Anything else (the fix-round question today) | otherwise | question text, option `label`s, `skip` | an option id, or `skip` |
+
+The API accepts only an option id or `skip` as an answer (`docs/api.md`), so the letters answer above is rejected until the server takes it. With no `image` or `area` for a block-or-room question the dialog shows the question text and the buttons only. Where a hidden dialog is reopened: the Stage timeline's [ Answer question ] button, on the stage that waits.
 - **Components:** Dialog (no close on outside click), ToggleGroup (A / B / X / Other per crop, single choice), Button, Badge ("we read: A"), Alert, Skeleton.
 - No text field: "Other" is a button, the user's drawing is not changed by an answer.
 - [ Send answer ] stays disabled until all marks on the map add up to exactly one A, B and X.

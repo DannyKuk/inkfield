@@ -679,13 +679,29 @@ def test_a_loop_that_starts_at_a_junction_keeps_its_closing_side() -> None:
     ]
 
 
-def test_a_loop_with_a_wall_off_it_keeps_the_whole_loop() -> None:
-    def page(p: np.ndarray) -> None:
-        _box(p, 400, 300, 600, 400)
-        _stroke(p, 1000, 650, 1200, 653)
-
-    reading = read_sketch(_white(page))
-    assert f1_against_ink(reading)["recall"] > 0.99
+def test_a_loop_hanging_off_one_junction_pixel_keeps_its_closing_side(monkeypatch) -> None:
+    """A 1 px diamond with a tail at its left corner: the walk round the diamond starts and ends
+    at that corner, the one junction pixel."""
+    k, r, c = 40, 60, 40
+    part = np.zeros((120, 160), bool)
+    for i in range(k + 1):
+        part[r - i, c + i] = part[r + i, c + i] = True
+        part[r - k + i, c + k + i] = part[r + k - i, c + k + i] = True
+    part[r, c - 30 : c] = True
+    seen = []
+    loop_corners = trace.loop_corners
+    monkeypatch.setattr(trace, "loop_corners", lambda *a, **kw: seen.append(a) or loop_corners(*a))
+    segments = trace.trace_segments(part, min_path_px=3, eps=3.0)
+    assert [a[2] for a in seen] == [True]  # walked as a loop from a junction
+    assert sorted(segments) == sorted(
+        [
+            ((10.0, 60.0), (40.0, 60.0)),
+            ((40.0, 60.0), (80.0, 20.0)),
+            ((80.0, 20.0), (120.0, 60.0)),
+            ((120.0, 60.0), (80.0, 100.0)),
+            ((80.0, 100.0), (40.0, 60.0)),
+        ]
+    )
 
 
 @pytest.mark.parametrize("inset", [4, 6, 8, 10])

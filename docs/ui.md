@@ -54,7 +54,7 @@ The app shell from #36, filled in.
 ```
 
 **How the shell is built (#36)**
-- `AppShell` (`frontend/src/components/app-shell.tsx`) holds header, `StageTimeline` placeholder, the 2D and 3D panels and the fix-rounds strip. Later tickets fill the panels; the page route stays `/` until #76 adds the run route.
+- `AppShell` (`frontend/src/components/app-shell.tsx`) holds header, `StageTimeline` placeholder, the 2D and 3D panels and the fix-rounds strip. Later tickets fill the panels. `/` is the start page (`StartPage`); `/runs/[id]` renders `RunView`, which follows the run's events and passes the timeline to `AppShell`.
 - Each panel exists once. From `md` up they sit side by side; below `md` Tabs choose which one is shown (the other is hidden with CSS, so a 3D canvas is never mounted twice).
 - **Dark mode:** a `dark` class on `<html>`, the shadcn convention. A tiny script in `<head>` (`src/lib/theme.ts`) sets it before first paint from the saved choice, else the system setting; the header button toggles it and saves the choice in `localStorage`. No theme library: it is about 20 lines and avoids React 19 script warnings.
 - **3D loading (#37):** `three-panel.tsx` is a client component that loads `three-scene.tsx` (react-three-fiber `Canvas` + drei `OrbitControls`) with `next/dynamic` and `ssr: false`, so three.js never runs on the server and stays out of the first bundle. The scene is a test scene (ground, a wall box, a cover box, a light) until #80; it renders on demand (`frameloop="demand"`), not every frame. An error boundary shows "3D view unavailable" in this panel only if WebGL cannot start. jsdom has no WebGL: tests mock `Canvas` and only check that the panel loads and mounts it.
@@ -87,6 +87,7 @@ Purpose: start a run from a photo of a sketch or one of the two samples.
 +--------------------------------------------------------------------+
 ```
 
+- **Built (#76):** a sample is not a special case for the API: the app fetches `/samples/<name>.png` (byte copies of `docs/samples/`, in `frontend/public/samples/`) and posts it like an upload, so there is no sample endpoint. The file is checked in the browser first (type by MIME or file extension, since HEIC often has no MIME type; size). "Draw a map" waits for #17. "Uploading…" has a spinner, not a Progress bar: `fetch` reports no upload progress.
 - **Components:** Card (drop zone with a dashed border, sample cards), Input `type=file` (hidden, opened by the Button), Button, Alert, Progress.
 - **Empty:** the page above (nothing chosen yet).
 - **Loading:** the chosen card shows Progress "Uploading…", all buttons disabled; on success it opens `/runs/[id]`.
@@ -107,6 +108,7 @@ Purpose: watch each stage happen, live from the SSE events.
 ```
 
 - **Components:** Badge (status per stage), Progress (running stage), Separator (connectors), Tooltip (full note and duration on hover), Button, Alert, Skeleton, Sonner. A horizontal row of these acts as the stepper; on narrow screens it scrolls sideways.
+- **Built (#77):** `deriveTimeline` (`src/lib/run-stages.ts`) turns the event list into stage states, so a reload rebuilds it from the replayed stream. Fix rounds covers the graph stages `propose_fixes`, `approve` and `apply`. A question puts the running stage in "Needs you" only while it is the newest event. A stage that runs again (round 2) goes back to Running. `finished` with a status other than `done` shows "stopped", never success. The events carry only a 0 to 1 progress, so a running stage shows a percentage; the notes in the wireframe ("12 walls", "380 of 600 rounds") need data the events don't have yet. "Connection lost, reconnecting…" is a plain status line, not a Sonner toast (no extra dependency for one line).
 - Stages: Read, Check, Playtest, Fix rounds (greyed with "coming in M2" until #16), Scene.
 - **Waiting for you:** the stage shows (?) and a [ Answer question ] button that reopens the dialog. A pending question comes back after a reload.
 - **Empty:** all five stages "not started" (the run was just created).
@@ -150,6 +152,18 @@ Purpose: answer the graph's questions; the run waits until the user does. Two ki
 +------------------------------------------------------------+
 ```
 
+- **Built (#78):** `QuestionDialog` reads the question through `src/lib/question.ts`, which is total: a missing or wrong-typed field gives a default, never an error. The form follows the question's top-level `kind` (`letters`, `block_or_room`); a question without one is inferred from its options, and anything else gets the plain choice form (the fix-round question until #16). The fields are those of the read stage's questions (`docs/api.md`, Question).
+
+| Kind | Fields read | Answer sent |
+|---|---|---|
+| `letters` | option `id`, `image` (data URL), `read` (`A`, `B`, `X`, `other` or none), `lost` | JSON mapping every option id to `A`, `B`, `X` or `other`, exactly one each of A, B and X. The form can't send otherwise; with fewer than three marks only the stop is left. |
+| `block_or_room` | question text; option `label`s, and `area` (`polygon` in metres, `area_m2`) and `suggestion` on the options | `block`, `room` |
+| none of these (fix round) | question text, option `label`s | an option id |
+
+- **Skip** is offered only when the question has a `skip` id, and is worded for what it does: on letters [ None of these are right ] with the warning that the run stops; on block or room [ Leave it as drawn ]; otherwise [ Skip ].
+- Without an `area` or `image` the block-or-room dialog shows the question text and the buttons only.
+- **Reopen:** a pending question always shows an [ Answer question ] button, on the stage that waits or, if no stage owns it, in a line under the timeline. The read stage's pause (`read_question`) counts as Read.
+- **Round 2:** when a stage starts again, the stages after it go back to "not started".
 - **Components:** Dialog (no close on outside click), ToggleGroup (A / B / X / Other per crop, single choice), Button, Badge ("we read: A"), Alert, Skeleton.
 - No text field: "Other" is a button, the user's drawing is not changed by an answer.
 - [ Send answer ] stays disabled until all marks on the map add up to exactly one A, B and X.

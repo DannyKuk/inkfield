@@ -1,0 +1,198 @@
+"""GET /runs/{id}/check, /playtest, /scene and the scene files with the stub graph."""
+
+import asyncio
+import json
+import threading
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.agent import stubs
+from app.main import create_app
+from app.settings import Settings
+from tests.test_api_runs import assert_error, sample_layout, settle
+from tests.test_pipeline_stages import small_batches  # noqa: F401
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    return Settings(_env_file=None, data_dir=tmp_path / "data")
+
+
+@pytest.fixture
+def client(settings: Settings) -> Iterator[TestClient]:
+    with TestClient(create_app(settings)) as client:
+        yield client
+
+
+def start(client: TestClient) -> tuple[str, dict]:
+    run_id = client.post("/runs", json={"layout": sample_layout()}).json()["id"]
+    return run_id, settle(client, run_id)
+
+
+def finish(client: TestClient, run_id: str, run: dict) -> dict:
+    while run["status"] == "waiting":
+        body = {"interrupt_id": run["question"]["interrupt_id"], "answer": "skip"}
+        assert client.post(f"/runs/{run_id}/answer", json=body).status_code == 202
+        run = settle(client, run_id)
+    return run
+
+
+def test_check_and_playtest_are_there_at_the_first_question(client: TestClient) -> None:
+    run_id, run = start(client)
+    assert run["status"] == "waiting"
+
+    check = client.get(f"/runs/{run_id}/check")
+    assert check.status_code == 200
+    body = check.json()
+    assert body["passed"] is False
+    rule = body["rules"][0]
+    assert set(rule) == {
+        "id",
+        "name",
+        "kind",
+        "passed",
+        "value",
+        "threshold",
+        "unit",
+        "explanation",
+        "location",
+    }
+    assert rule["kind"] in ("must", "suggest") and rule["location"]
+
+    playtest = client.get(f"/runs/{run_id}/playtest")
+    assert playtest.status_code == 200
+    report = playtest.json()
+    assert report["fair"] is False
+    assert report["normal"]["spawn"] == "spawn_a" and report["swapped"]["spawn"] == "spawn_b"
+    assert {"cell_m", "cols", "rows", "counts"} == set(report["kill_zones"])
+    assert report["batches"] and set(report["batches"][0]) == {"seed", "rounds"}
+
+
+def versions(client: TestClient, run_id: str) -> list[int]:
+    return [v["version"] for v in client.get(f"/runs/{run_id}").json()["versions"]]
+
+
+def test_results_say_which_layout_version_they_are_of(client: TestClient) -> None:
+    run_id, run = start(client)
+    assert versions(client, run_id) == [1]
+    assert client.get(f"/runs/{run_id}/check").json()["layout_version"] == 1
+    assert client.get(f"/runs/{run_id}/playtest").json()["layout_version"] == 1
+
+    body = {"interrupt_id": run["question"]["interrupt_id"], "answer": "move_spawn_b"}
+    assert client.post(f"/runs/{run_id}/answer", json=body).status_code == 202
+    settle(client, run_id)
+    assert versions(client, run_id) == [1, 2]
+    assert client.get(f"/runs/{run_id}/check").json()["layout_version"] == 2
+    assert client.get(f"/runs/{run_id}/playtest").json()["layout_version"] == 2
+
+
+def test_the_old_results_are_marked_old_while_the_fix_is_rechecked(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_id, run = start(client)
+    checking, release = threading.Event(), threading.Event()
+    stub = stubs.check_layout
+
+    def slow_check(layout: dict) -> dict:
+        checking.set()
+        assert release.wait(timeout=10)
+        return stub(layout)
+
+    monkeypatch.setattr("app.agent.stubs.check_layout", slow_check)
+    body = {"interrupt_id": run["question"]["interrupt_id"], "answer": "move_spawn_b"}
+    assert client.post(f"/runs/{run_id}/answer", json=body).status_code == 202
+    assert checking.wait(timeout=10)
+    try:
+        assert versions(client, run_id) == [1, 2]  # the run has the fixed layout already
+        assert client.get(f"/runs/{run_id}/check").json()["layout_version"] == 1
+        assert client.get(f"/runs/{run_id}/playtest").json()["layout_version"] == 1
+    finally:
+        release.set()
+    settle(client, run_id)
+    assert client.get(f"/runs/{run_id}/check").json()["layout_version"] == 2
+
+
+def test_the_scene_is_not_there_before_the_scene_stage(client: TestClient) -> None:
+    run_id, _ = start(client)
+    for path in ("scene", "scene.glb", "scene.png"):
+        assert_error(client.get(f"/runs/{run_id}/{path}"), 404, "not_ready")
+
+
+def test_results_of_a_run_that_has_not_started_are_404(client: TestClient) -> None:
+    run_id, _graph_input = client.app.state.runner.create(layout=sample_layout())
+    for path in ("check", "playtest", "scene", "scene.glb", "scene.png"):
+        assert_error(client.get(f"/runs/{run_id}/{path}"), 404, "not_ready")
+
+
+def test_unknown_run_is_a_404_for_every_result(client: TestClient) -> None:
+    for path in ("check", "playtest", "scene", "scene.glb", "scene.png"):
+        assert_error(client.get(f"/runs/nope/{path}"), 404, "run_not_found")
+
+
+def test_scene_files_are_served_with_their_content_types(client: TestClient) -> None:
+    run_id, run = start(client)
+    assert finish(client, run_id, run)["status"] == "done"
+
+    scene = client.get(f"/runs/{run_id}/scene")
+    assert scene.status_code == 200
+    assert scene.json() == {
+        "theme": "industrial",
+        "glb": f"/runs/{run_id}/scene.glb",
+        "preview": f"/runs/{run_id}/scene.png",
+    }
+    glb = client.get(scene.json()["glb"])
+    assert glb.status_code == 200
+    assert glb.headers["content-type"] == "model/gltf-binary"
+    assert glb.content == b"glTF placeholder"
+    preview = client.get(scene.json()["preview"])
+    assert preview.headers["content-type"] == "image/png"
+    assert preview.content == b"png placeholder"
+    assert client.get(f"/runs/{run_id}/check").json()["rules"]  # the earlier results stay
+
+
+def test_a_theme_in_the_layout_is_reported(client: TestClient) -> None:
+    layout = {**sample_layout(), "theme": "desert"}
+    run_id = client.post("/runs", json={"layout": layout}).json()["id"]
+    finish(client, run_id, settle(client, run_id))
+    assert client.get(f"/runs/{run_id}/scene").json()["theme"] == "desert"
+
+
+def test_a_missing_file_is_a_404_not_a_500(client: TestClient, settings: Settings) -> None:
+    run_id, run = start(client)
+    finish(client, run_id, run)
+    (settings.run_files_dir / run_id / "scene.glb").unlink()
+    assert_error(client.get(f"/runs/{run_id}/scene.glb"), 404, "not_ready")
+    assert client.get(f"/runs/{run_id}/scene.png").status_code == 200
+
+
+def test_a_request_cannot_name_another_file(client: TestClient, settings: Settings) -> None:
+    run_id, run = start(client)
+    finish(client, run_id, run)
+    secret = settings.run_files_dir / run_id / "secret.txt"
+    secret.write_text("private")
+    for path in (
+        "secret.txt",
+        "scene/../secret.txt",
+        "../secret.txt",
+        "%2e%2e/secret.txt",
+        "scene.glb/../../secret.txt",
+    ):
+        response = client.get(f"/runs/{run_id}/{path}")
+        assert response.status_code == 404
+        assert b"private" not in response.content
+    for odd_id in ("..", "%2e%2e", "..%2f..%2fx"):
+        assert client.get(f"/runs/{odd_id}/scene.glb").status_code == 404
+
+
+@pytest.mark.real_stages
+@pytest.mark.usefixtures("small_batches")
+def test_real_stage_results_are_served_unchanged(client: TestClient) -> None:
+    run_id, run = start(client)
+    finish(client, run_id, run)
+    state = asyncio.run(client.app.state.runner.state(run_id))
+    for name in ("check", "playtest"):
+        served = client.get(f"/runs/{run_id}/{name}").json()
+        assert served == json.loads(json.dumps(state[name])), f"{name} lost or gained fields"

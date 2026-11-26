@@ -11,6 +11,11 @@ JSON in and out, metres in layouts ([layout contract](design.md), schema in [lay
 | `POST /runs` | `multipart/form-data` with a file in `image`, or `application/json` `{"layout": Layout}` | 202 + Run |
 | `GET /runs/{id}` | none | 200 + Run |
 | `POST /runs/{id}/answer` | `{"interrupt_id": string, "answer": string}` | 202 + Run |
+| `GET /runs/{id}/check` | none | 200 + Check, or 404 `not_ready` |
+| `GET /runs/{id}/playtest` | none | 200 + Playtest, or 404 `not_ready` |
+| `GET /runs/{id}/scene` | none | 200 + Scene, or 404 `not_ready` |
+| `GET /runs/{id}/scene.glb` | none | 200, `model/gltf-binary`, or 404 `not_ready` |
+| `GET /runs/{id}/scene.png` | none | 200, `image/png`, or 404 `not_ready` |
 | `GET /runs/{id}/events` | none; header `Last-Event-ID` optional | 200, `text/event-stream` |
 | `GET /health` | none | 200 `{"status": "ok"}` |
 
@@ -23,7 +28,7 @@ Starting from an image takes png, jpg or heic up to 15 MB; a layout body up to 1
 | `id` | string | Run id (use it in URLs) |
 | `created`, `updated` | string | ISO 8601 time |
 | `status` | `queued`, `running`, `waiting`, `done`, `stalled`, `failed` | `waiting` = paused on `question`; `stalled` = a crash stopped it |
-| `stage` | string or null | Last finished stage: `read`, `check`, `playtest`, `propose_fixes`, `approve`, `apply`, `scene` |
+| `stage` | string or null | Last finished stage: `read`, `check`, `playtest`, `propose_fixes`, `approve`, `apply`, `scene`; while waiting, the stage that asks: `read_question` (reading a sketch) or `approve` |
 | `cost_usd` | number | Model spend so far |
 | `error` | string or null | Set when `status` is `failed` |
 | `question` | Question or null | Set while `status` is `waiting` |
@@ -32,7 +37,42 @@ Starting from an image takes png, jpg or heic up to 15 MB; a layout body up to 1
 
 ### Question
 
-`{interrupt_id, round, question, options, skip}`. `options` is a list of `{id, label, ...}` (extra fields depend on the question, for fix rounds `cost`, `marker`, `delta`). `skip` is the id that means "none of these". The `answer` is an option `id` or `skip`.
+`{interrupt_id, round, question, options, skip}`, plus `kind` on the questions asked while reading a sketch. `options` is a list of `{id, label, ...}` (extra fields depend on the question, for fix rounds `cost`, `marker`, `delta`). `skip` is the id that means "none of these". The `answer` is an option `id` or `skip`, except for `letters` (below).
+
+While reading an uploaded sketch the run can ask first: `round` is 0, the run's `stage` is `read_question`, one question at a time. Nothing is read into a layout (`versions` stays empty) until every one is answered. Reading an upload sends `read` progress 0 then 1, and `read` can start again several times (after each Jev call and each answer); a run from a layout reads once.
+
+| `kind` | When | Extra option fields | `answer` |
+|---|---|---|---|
+| `letters` | Jev did not find exactly one A, one B and one X | one option per small mark: `id` (`c0`, `c1`, ...), `image` (data URL, a grey PNG at most 96 px), `read` (`A`, `B`, `X`, `other` or null: what Jev read), `position` (`[x, y]` in metres), `radius` (metres), `lost` (true: this mark is too small to keep as a shape, so it is left out unless it is a letter) | a JSON object as a string, option id to `A`, `B`, `X` or `other`, e.g. `"{\"c0\": \"A\", \"c1\": \"other\", \"c2\": \"B\", \"c3\": \"X\"}"`; every option id once, exactly one A, one B and one X, else 422 `invalid_answer` |
+| `block_or_room` | a large closed-in area nobody can reach (one question per area) | ids `block` and `room`; both carry the same `area` (`{polygon: [[x, y], ...] in metres, area_m2}`), `suggestion` (`block`, `room` or null: Jev's lean, only a default) and `probability` (Jev's for that option, or null) | `block`, `room` or `skip` |
+
+`skip` on `letters` ends the run as `failed` (a map needs A, B and X); a sketch with fewer than three small marks fails without asking. On `block_or_room`, `skip` leaves the area as drawn. What each answer does to the layout: [decision](decisions/sketch-reading.md).
+
+## Results
+
+The layout is in the Run (`layout`, newest version). Rule results, bot numbers and the scene have their own calls, each a 404 `not_ready` until its stage has produced it (a stage's result stays after the run moves on). `check` and `playtest` carry `layout_version`, the layout version they were computed on. After a fix is applied the run's `layout` is the new version while `check` and `playtest` still describe the old one until their stage runs again (and `check` is ahead of `playtest` for a moment). Draw rule markers and kill zones only when `layout_version` equals the newest `versions[].version` of the run.
+
+### Check (`GET /runs/{id}/check`)
+
+`layout_version`, `passed` (true when every `must` rule holds) and `rules`, a list of:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | number | Rule number |
+| `name`, `explanation` | string | Short name; one plain sentence with the measured numbers |
+| `kind` | `must`, `suggest` | A `suggest` rule never fails the check |
+| `passed` | boolean | The rule holds |
+| `value`, `threshold` | number or null | What was measured and what it is held against, in `unit` (yes/no rules: 1 against 0) |
+| `unit` | string | `m`, `s`, `can see` ... |
+| `location` | list of `[x, y]` | Metres, layout contract: where to draw the marker on the map |
+
+### Playtest (`GET /runs/{id}/playtest`)
+
+The bot numbers of the last playtest: `layout_version`, `rounds` (per arrangement), `normal` and `swapped` (one per arrangement, with `spawn`, `a_wins`, `b_wins`, `draws`, `a_win_rate`, `a_win_ci95`, `kills`, `kills_near_x`, `first_contact_s`, `first_contact_rounds`, `round_s`, `endings`), the pooled `spawn_a_win_rate`, `spawn_a_win_ci95`, `kills_near_x`, `first_contact_s`, `round_s`, `kill_zones` (`cell_m`, `cols`, `rows`, `counts`: kills per cell as `counts[row][col]`, origin top-left), `near_x_m`, `batches` (`seed`, `rounds`) and `fair` (all three win shares are in 45 to 55%). Win rates and shares are 0 to 1; a rate is null when no round was decided.
+
+### Scene (`GET /runs/{id}/scene`)
+
+`theme` is the theme the scene was built in; `glb` and `preview` are the paths of its files on this API (`/runs/{id}/scene.glb`, `/runs/{id}/scene.png`). The files are exactly those two names from the run's own folder; nothing in the request picks a file. The scene is built once, after the last round, in the layout's theme (`theme` in the layout, else `industrial`).
 
 ## Events (`GET /runs/{id}/events`)
 
@@ -41,7 +81,7 @@ Server-Sent Events: each message has `id` (1, 2, 3 ... per run), `event` and `da
 | Event | Data | Meaning |
 |---|---|---|
 | `stage_started` | `{stage}` | A stage began (a stage that waits for an answer starts again after it) |
-| `progress` | `{stage, progress}` | `progress` from 0 to 1 |
+| `progress` | `{stage, progress}` | `progress` from 0 to 1: `check` and `scene` send 0.0 and 1.0, `playtest` sends 0.0 and then one per batch of bots, `read` and `propose_fixes` send 1.0 |
 | `stage_finished` | `{stage}` | A stage is done |
 | `question` | Question | The run waits for `POST .../answer`; the newest one is the open one |
 | `finished` | `{status, cost_usd}` | The run is over (`done`); the stream ends |
@@ -70,27 +110,69 @@ event: stage_finished
 data: {"stage": "read"}
 id: 3
 
-: check, playtest and propose_fixes run the same way (ids 4 to 14)
+event: stage_started
+data: {"stage": "check"}
+id: 4
+
+event: progress
+data: {"stage": "check", "progress": 0.0}
+id: 5
+
+event: progress
+data: {"stage": "check", "progress": 1.0}
+id: 6
+
+event: stage_finished
+data: {"stage": "check"}
+id: 7
+
+event: stage_started
+data: {"stage": "playtest"}
+id: 8
+
+event: progress
+data: {"stage": "playtest", "progress": 0.0}
+id: 9
+
+event: progress
+data: {"stage": "playtest", "progress": 0.3333333333333333}
+id: 10
+
+event: progress
+data: {"stage": "playtest", "progress": 0.6666666666666666}
+id: 11
+
+event: progress
+data: {"stage": "playtest", "progress": 1.0}
+id: 12
+
+event: stage_finished
+data: {"stage": "playtest"}
+id: 13
+
+: propose_fixes runs the same way (ids 14 to 16)
 
 event: stage_started
 data: {"stage": "approve"}
-id: 15
+id: 17
 
 event: question
 data: {"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "round": 1, "question": "Which fix do you approve?", "options": [{"id": "move_spawn_b", "label": "Move spawn B 4 m up", "cost": 1, "marker": "spawn_b", "delta": [0.0, -4.0]}, {"id": "move_x", "label": "Move X 3 m right", "cost": 2, "marker": "objective", "delta": [3.0, 0.0]}], "skip": "skip"}
-id: 16
+id: 18
 ```
 
-The client sends `POST /runs/{id}/answer` with `{"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "answer": "move_spawn_b"}` and gets 202. The same stream goes on: the fix is applied, the checks run again, and a second round asks again. After the last answer:
+The client sends `POST /runs/{id}/answer` with `{"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "answer": "move_spawn_b"}` and gets 202. The same stream goes on: `approve` starts again and finishes, the fix is applied, the checks and the playtest run again, and a second round asks again. After the last answer, the third playtest is fair and the scene is built:
 
 ```text
+: the second round, its question and answer, the third round, and the scene stage starting (ids 19 to 54)
+
 event: stage_finished
 data: {"stage": "scene"}
-id: 49
+id: 55
 
 event: finished
 data: {"status": "done", "cost_usd": 0.0}
-id: 50
+id: 56
 ```
 
 ## Errors
@@ -100,7 +182,7 @@ Every error is JSON: `{"error": {"code", "message", "details"?}}`. `details` is 
 | Status | Codes | When |
 |---|---|---|
 | 400 | `bad_form`, `bad_last_event_id` | Broken multipart body; `Last-Event-ID` is not a number |
-| 404 | `run_not_found`, `not_found` | No such run or path |
+| 404 | `run_not_found`, `not_found`, `not_ready` | No such run or path; the stage has not made that result yet |
 | other | `http_error` | Any other framework error, e.g. 405 for the wrong method |
 | 409 | `conflict` | Not waiting, old `interrupt_id`, or the run is already running |
 | 413 | `too_large`, `image_too_big` | Body over the limit |
@@ -110,4 +192,4 @@ Every error is JSON: `{"error": {"code", "message", "details"?}}`. `details` is 
 
 ## Not there yet
 
-Playtest results and the 3D scene file are not served: the app gets them from later tickets. Browser pages call the API directly: `CORS_ORIGINS` lists the allowed origins (default `localhost:3000`).
+Building the scene again in another theme is not there: a run has one scene, in the layout's theme. Browser pages call the API directly: `CORS_ORIGINS` lists the allowed origins (default `localhost:3000`).

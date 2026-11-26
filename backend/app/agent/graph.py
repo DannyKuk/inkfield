@@ -1,10 +1,11 @@
 """The pipeline as a LangGraph graph; the fix stages (`propose_fixes`, `apply`) are stubs.
 
+    read <-> read_question (while the sketch leaves something unclear; read -> read after Jev)
     read -> check -> playtest -> scene (when fair or out of rounds)
     else propose_fixes -> approve -> apply -> check -> playtest ...
 
-`approve` only asks and records: code above `interrupt()` runs again on resume, so bots and
-models get their own node before it.
+`read_question` and `approve` only ask and record: code above `interrupt()` runs again on
+resume, so bots and models get their own node before it.
 """
 
 from collections.abc import Callable
@@ -18,8 +19,9 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 
-from app.agent import check_stage, playtest_stage, scene_stage, stubs
-from app.agent.state import MAX_FIX_ROUNDS, PipelineState, current_layout
+from app.agent import check_stage, playtest_stage, read_stage, scene_stage, stubs
+from app.agent.state import MAX_FIX_ROUNDS, PipelineState, current_layout, current_version
+from app.settings import Settings, get_settings
 
 SKIP = "skip"
 # Called as `on_run(node, run_id, round)` every time a node body starts. Tests count with it.
@@ -27,9 +29,13 @@ NodeHook = Callable[[str, str, int], None]
 
 
 def build_graph(
-    checkpointer: BaseCheckpointSaver, files_dir: Path, on_run: NodeHook | None = None
+    checkpointer: BaseCheckpointSaver,
+    files_dir: Path,
+    on_run: NodeHook | None = None,
+    settings: Settings | None = None,
 ) -> CompiledStateGraph:
     """`files_dir/<run id>/` is where a stage keeps the files it makes."""
+    settings = settings or get_settings()
 
     def seen(node: str, state: PipelineState, config: RunnableConfig) -> None:
         if on_run:
@@ -40,17 +46,43 @@ def build_graph(
 
     def read(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("read", state, config)
+        out: PipelineState = {"read_question": None, "read_again": False, "cost_usd": 0.0}
+        if state.get("layout"):
+            layout = state["layout"]
+        elif state.get("upload"):
+            progress("read", progress=0.0)  # only a real read takes long enough to show it
+            run_id = config["configurable"]["thread_id"]
+            result = read_stage.read_upload(
+                Path(state["upload"]),
+                state.get("reader", {}),
+                state.get("read_answers", {}),
+                lambda: read_stage.decision_client(run_id, settings),
+            )
+            out = {"reader": result.memo, "read_question": result.question}
+            out |= {"read_again": result.again, "cost_usd": result.cost_usd}
+            if result.layout is None:
+                progress("read", progress=1.0)
+                return out
+            layout = result.layout
+        else:
+            layout = stubs.sample_layout(state.get("sketch", "paper-sketch"))
         progress("read", progress=1.0)
-        layout = state.get("layout") or stubs.sample_layout(state.get("sketch", "paper-sketch"))
         first = {"version": 1, "stage": "read", "note": "as read", "layout": layout}
-        return {"layout_versions": [first], "round": 1, "approved": [], "cost_usd": 0.0}
+        return {**out, "layout_versions": [first], "round": 1, "approved": []}
+
+    def read_question(state: PipelineState, config: RunnableConfig) -> PipelineState:
+        seen("read_question", state, config)
+        pending = state["read_question"]
+        answer = interrupt(pending["ask"])
+        answers = {**state.get("read_answers", {}), pending["key"]: answer}
+        return {"read_answers": answers, "read_question": None}
 
     def check(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("check", state, config)
         progress("check", progress=0.0)
         results = check_stage.check_layout(current_layout(state))
         progress("check", progress=1.0)
-        return {"check": results}
+        return {"check": {**results, "layout_version": current_version(state)}}
 
     async def playtest(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("playtest", state, config)
@@ -58,7 +90,7 @@ def build_graph(
         report = await playtest_stage.playtest_layout(
             current_layout(state), state["round"], lambda done: progress("playtest", progress=done)
         )
-        return {"playtest": report}
+        return {"playtest": {**report, "layout_version": current_version(state)}}
 
     def propose_fixes(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("propose_fixes", state, config)
@@ -103,15 +135,21 @@ def build_graph(
         progress("scene", progress=1.0)
         return {"scene": built}
 
+    def after_read(state: PipelineState) -> str:
+        if state.get("read_again"):
+            return "read"
+        return "read_question" if state.get("read_question") else "check"
+
     def after_playtest(state: PipelineState) -> str:
         done = state["playtest"]["fair"] or state["round"] > MAX_FIX_ROUNDS
         return "scene" if done else "propose_fixes"
 
     g = StateGraph(PipelineState)
-    for node in (read, check, playtest, propose_fixes, approve, apply, scene):
+    for node in (read, read_question, check, playtest, propose_fixes, approve, apply, scene):
         g.add_node(node.__name__, node)
     g.add_edge(START, "read")
-    g.add_edge("read", "check")
+    g.add_conditional_edges("read", after_read, ["read", "read_question", "check"])
+    g.add_edge("read_question", "read")
     g.add_edge("check", "playtest")
     g.add_conditional_edges("playtest", after_playtest, ["scene", "propose_fixes"])
     g.add_edge("propose_fixes", "approve")

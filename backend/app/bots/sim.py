@@ -84,7 +84,7 @@ class Bot:
 
 def hit_chance(arena: Arena, shooter: Bot, target: Bot, d_m: float) -> float:
     p = max(0.12, 0.7 - d_m / 70)
-    if arena.cover.flat[target.cell]:
+    if arena.in_cover(target.cell, shooter.cell):
         p *= 0.55
     if shooter.moving:
         p *= 0.6

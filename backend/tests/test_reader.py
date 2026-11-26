@@ -652,6 +652,29 @@ def test_a_small_drawing_near_the_paper_edge_reads_as_on_a_white_page(draw, prob
     assert _counts(reading) == _counts(read_sketch(_white(page)))
 
 
+@pytest.mark.parametrize("box", [(400, 300, 600, 400), (300, 200, 800, 500), (400, 300, 600, 300)])
+@pytest.mark.parametrize("on", ["white page", "test photo", "turned sheet"])
+def test_a_big_closed_rectangle_reads_all_four_sides(box: tuple[int, ...], on: str) -> None:
+    """A rectangle too big for a cover is one loop of walls; its closing stretch used to be lost."""
+    page = {
+        "white page": _white,
+        "test photo": lambda d: _photo(d, corners=AXIS),
+        "turned sheet": _photo,
+    }[on](lambda p: _box(p, *box))
+    reading = read_sketch(page)
+    assert len(reading.walls) == 4 and reading.covers == []
+    assert f1_against_ink(reading)["recall"] > 0.99
+
+
+def test_a_loop_with_a_wall_off_it_keeps_the_whole_loop() -> None:
+    def page(p: np.ndarray) -> None:
+        _box(p, 400, 300, 600, 400)
+        _stroke(p, 1000, 650, 1200, 653)
+
+    reading = read_sketch(_white(page))
+    assert f1_against_ink(reading)["recall"] > 0.99
+
+
 @pytest.mark.parametrize("inset", [4, 6, 8, 10])
 def test_a_box_whose_side_runs_along_the_rim_stays_closed(inset: int) -> None:
     """Its whole left side lies in the edge band; it is a stroke on the paper, so all of it comes

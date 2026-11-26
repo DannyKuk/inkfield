@@ -56,17 +56,36 @@ def trace_paths(skel: np.ndarray) -> list[list[Pixel]]:
 
 def straighten(path: list[Pixel], eps: float) -> list[tuple[int, int]]:
     """Douglas-Peucker: the corner points (x, y) of a path, keeping it within `eps` px."""
+    if len(path) > 3 and path[0] == path[-1]:  # a loop: open DP drops the stretch back to its start
+        far = max(
+            range(len(path)),
+            key=lambda i: abs(path[i][0] - path[0][0]) + abs(path[i][1] - path[0][1]),
+        )
+        return straighten(path[: far + 1], eps) + straighten(path[far:], eps)[1:]
     pts = np.array([[c, r] for r, c in path], np.int32).reshape(-1, 1, 2)
     return [(int(x), int(y)) for x, y in cv2.approxPolyDP(pts, eps, False)[:, 0, :]]
 
 
+def _loop_corners(path: list[Pixel], eps: float) -> list[tuple[int, int]]:
+    """Corners of a loop with no junction on it, the first repeated last; no corner where the
+    walk happened to start."""
+    pts = np.array([[c, r] for r, c in path[:-1]], np.int32).reshape(-1, 1, 2)
+    corners = [(int(x), int(y)) for x, y in cv2.approxPolyDP(pts, eps, True)[:, 0, :]]
+    return corners + corners[:1]
+
+
 def trace_segments(part: np.ndarray, min_path_px: int, eps: float) -> list[Segment]:
     """Straight wall segments (pixels) along the strokes of one connected part (boolean mask)."""
+    skel = skeletonize(part)
     segments: list[Segment] = []
-    for path in trace_paths(skeletonize(part)):
+    for path in trace_paths(skel):
         if len(path) < min_path_px:  # spur from skeletonising a thick stroke
             continue
-        corners = straighten(path, eps)
+        r, c = path[0]
+        free_loop = (
+            path[0] == path[-1] and skel[max(0, r - 1) : r + 2, max(0, c - 1) : c + 2].sum() == 3
+        )
+        corners = _loop_corners(path, eps) if free_loop else straighten(path, eps)
         segments += [
             ((float(x1), float(y1)), (float(x2), float(y2)))
             for (x1, y1), (x2, y2) in zip(corners[:-1], corners[1:], strict=True)

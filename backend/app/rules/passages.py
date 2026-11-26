@@ -274,6 +274,7 @@ class Chain:
     mouths: tuple[tuple[Point, Point], tuple[Point, Point]]  # across the floor at s0 and s1
     width: float
     flipped: set[int]  # strips whose lo and hi sides swap in this chain's frame
+    past: float = 0.0  # how far one side runs on past the ends, across a short opening
 
 
 def _frame(strip: Strip, u: Point) -> bool:
@@ -330,8 +331,49 @@ def _chains(strips: list[Strip], index: Index) -> list[Chain]:
         mouths = _mouth(spans[first], s0, u, v), _mouth(spans[last], s1, u, v)
         width = min(strips[m].width for m in members)
         flipped = {m for m in members if _frame(strips[m], u)}
-        chains.append(Chain(members, u, v, s0, s1, ends, mouths, width, flipped))
+        chain = Chain(members, u, v, s0, s1, ends, mouths, width, flipped)
+        chain.past = _past(chain, strips[first], -1, index) + _past(chain, strips[last], 1, index)
+        chains.append(chain)
     return chains
+
+
+def _past(chain: Chain, strip: Strip, way: int, index: Index) -> float:
+    """How far the floor runs on past the chain's end (way 1: at s1, -1: at s0) along one side
+    while the other side is open less than SIDE_OPEN_M and then carries on along the same line
+    (a wall behind a door, moved along the door's wall)."""
+    u, v = chain.u, chain.v
+    end = chain.s1 if way > 0 else chain.s0
+    reach = [max(way * a for a in _along(e, u)) for _, e in strip.sides]
+    on = [r > way * end + ROUND for r in reach]
+    if on[0] == on[1]:
+        return 0.0  # both sides end here, or both carry on (something stands across)
+    side, open_side = (0, 1) if on[0] else (1, 0)
+    n, e = strip.sides[open_side]
+    line = (e[0] + e[2]) / 2 * v[0] + (e[1] + e[3]) / 2 * v[1]
+    start = way * end
+    lo = chain.ends[1 if way > 0 else 0]
+    resume = None
+    pad = SIDE_OPEN_M + 1.0
+    box = (lo[0] - pad, lo[1] - pad, lo[0] + pad, lo[1] + pad)
+    for m in index.near_box(box):
+        if m == n:
+            continue
+        for f in index.items[m].edges:
+            fu, _ = _unit(f)
+            if abs(fu[0] * u[1] - fu[1] * u[0]) > SAME_WAY:
+                continue
+            across = [f[0] * v[0] + f[1] * v[1], f[2] * v[0] + f[3] * v[1]]
+            if min(abs(a - line) for a in across) > 0.15:
+                continue
+            near = min(way * a for a in _along(f, u))
+            if near >= start - ROUND and (resume is None or near < resume):
+                resume = near
+    radius = index.items[n].radius
+    if resume is None or resume - start - 2 * radius > SIDE_OPEN_M + ROUND:
+        return 0.0
+    run = min(reach[side], resume) - start
+    hi = (lo[0] + way * run * u[0], lo[1] + way * run * u[1])
+    return 0.0 if run <= 0 or index.crosses(lo, hi) else run
 
 
 def _centre(span: tuple, s: float, u: Point, v: Point) -> Point:
@@ -419,7 +461,7 @@ def _lanes(chains: list[Chain], strips: list[Strip], index: Index) -> list[Lane]
             corners.append((end[0], corner))
     lanes = []
     for members in sets.groups():
-        length = sum(chains[c].s1 - chains[c].s0 for c in members)
+        length = sum(chains[c].s1 - chains[c].s0 + chains[c].past for c in members)
         mine = [corner for c, corner in corners if c in members]
         lanes.append(Lane(members, length >= LANE_M - ROUND, mine))
     return lanes

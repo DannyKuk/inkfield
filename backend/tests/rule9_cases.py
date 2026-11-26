@@ -820,9 +820,7 @@ CASES = [
 
 
 # Rows the rule still gets wrong, run as expected failures.
-MAIN_WRONG: dict[str, str] = {
-    "baffle-long-shifted": "the strip beside the moved wall counts only where both sides are walls",
-}
+MAIN_WRONG: dict[str, str] = {}
 # Rows right as drawn whose turned, reversed, shuffled or shifted drawing fails.
 TURNED_WRONG: dict[str, str] = {}
 

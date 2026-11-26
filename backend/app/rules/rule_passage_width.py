@@ -8,7 +8,7 @@ from scipy import ndimage
 from app.rules.base import RuleContext, RuleResult, rule
 from app.rules.gaps import Gap, build_index, find_gaps, obstacles
 from app.rules.grid import Grid, _mark_capsule, _mark_polygon
-from app.rules.passages import one_per_passage
+from app.rules.passages import across_lanes, one_per_passage
 from app.rules.paths import distance_field
 
 NAME = "Passages wide enough"
@@ -30,7 +30,11 @@ def passage_width(ctx: RuleContext) -> RuleResult:
     if narrow:
         seams = [g for g in gaps if round(g.width, 1) < shut_m]
         test = WalkTest(ctx, index, narrow, seams, cfg)
-        narrow = sorted((g for g in narrow if test.way_through(g)), key=lambda g: g.width)
+        lanes = across_lanes(narrow, index, min_m, shut_m)
+        narrow = sorted(
+            (g for g, lane in zip(narrow, lanes, strict=True) if test.way_through(g, lane)),
+            key=lambda g: g.width,
+        )
     passages = one_per_passage(narrow, index, min_m, shut_m)
     where = [(round(g.where[0], 1), round(g.where[1], 1)) for g in passages]
     if not passages:
@@ -70,8 +74,16 @@ class WalkTest:
         cc0 = max(floor((min(xs) - self.reach) / coarse), 0)
         cc1 = min(ceil((max(xs) + self.reach) / coarse), cols)
         self.origin = (cc0 * coarse, cr0 * coarse)
-        outside = ~ctx.on_map[cr0:cr1, cc0:cc1]  # walls on the edge too: no floor past them
-        base = np.repeat(np.repeat(outside, step, axis=0), step, axis=1)
+        on_map, blocked = ctx.on_map[cr0:cr1, cc0:cc1], ctx.grid.blocked[cr0:cr1, cc0:cc1]
+        up = lambda m: np.repeat(np.repeat(m, step, axis=0), step, axis=1)  # noqa: E731
+        base = up(~on_map & ~blocked)
+        # open floor away from the map's edge: a free cell with the map all round it
+        whole = ndimage.binary_erosion(np.pad(on_map, 1, constant_values=True), np.ones((3, 3)))
+        open_floor = up(whole[1:-1, 1:-1] & ~blocked)
+        edge = np.zeros(base.shape, bool)  # the sheet's own edge is outside too
+        edge[0, :], edge[-1, :] = cr0 == 0, cr1 == rows
+        edge[:, 0], edge[:, -1] = edge[:, 0] | (cc0 == 0), edge[:, -1] | (cc1 == cols)
+        outside = base.copy()
         ox, oy = self.origin
         box = (
             ox - 0.4,
@@ -93,9 +105,17 @@ class WalkTest:
         for gap in narrow:
             self._shut(self.shut, gap)
         self.labels, _ = ndimage.label(~self.shut)
+        # floor left past a wall on the map's edge (its 0.5 m cells straddle the wall) is outside
+        touches = np.unique(self.labels[(ndimage.binary_dilation(outside) | edge) & ~self.shut])
+        inside = np.unique(self.labels[open_floor & ~self.shut])
+        past = np.isin(self.labels, np.setdiff1d(touches, inside))
+        self.base |= past
+        self.shut |= past
+        self.labels[past] = 0
 
-    def way_through(self, gap: Gap) -> bool:
-        sides = self._sides(gap)
+    def way_through(self, gap: Gap, lane: bool = False) -> bool:
+        """`lane`: the gap runs across a lane 2 m or longer, whose end is no nook."""
+        sides = self._sides(gap, lane)
         if sides is None:
             return False
         (plus, plus_label), (minus, minus_label) = sides
@@ -110,7 +130,7 @@ class WalkTest:
         (ax, ay), (bx, by) = self._local(gap.a), self._local(gap.b)
         _mark_capsule(blocked, FINE_M, (ax - at[0], ay - at[1]), (bx - at[0], by - at[1]), SHUT_M)
 
-    def _sides(self, gap: Gap):
+    def _sides(self, gap: Gap, lane: bool = False):
         """For each side, the floor beside the gap (up to `DEEP_M`, past other shut gaps but not
         past a wall) and the region most of it is in once every narrow gap is shut. None when one
         side has no floor or is a nook: with this gap alone shut (and the seams), floor that lies
@@ -140,7 +160,7 @@ class WalkTest:
             if not band.any():
                 return None  # no floor on that side: nothing is passed through
             mine = regions == _dominant(regions[band], near[band])
-            if not (mine & far).any():
+            if not lane and not (mine & far).any():
                 return None  # a nook
             deep = span & (out_m > 0) & (out_m <= DEEP_M) & mine & ~self.shut[r0:r1, c0:c1]
             if not deep.any():
@@ -150,19 +170,26 @@ class WalkTest:
         return out
 
     def _walk(self, gap: Gap, plus, minus) -> float:
-        """The walk from one side of the gap to the other, less the step across it."""
+        """The walk from beside the gap's middle on one side to beside it on the other, less the
+        step across: the same points whatever the gap's width."""
         mx, my = self._local(gap.middle)
         r0 = max(floor((my - self.reach) / FINE_M), 0)
         c0 = max(floor((mx - self.reach) / FINE_M), 0)
         r1, c1 = ceil((my + self.reach) / FINE_M), ceil((mx + self.reach) / FINE_M)
         window = self.shut[r0:r1, c0:c1]
         grid = Grid((window.shape[1] * FINE_M, window.shape[0] * FINE_M), FINE_M, window)
-        start = np.stack([(plus[1] - c0 + 0.5) * FINE_M, (plus[0] - r0 + 0.5) * FINE_M], axis=1)
-        end = np.stack([(minus[1] - c0 + 0.5) * FINE_M, (minus[0] - r0 + 0.5) * FINE_M], axis=1)
-        field = distance_field(grid, [tuple(p) for p in start], self.detour_m + 2 * DEEP_M + 1.0)
-        walk = float(field[minus[0] - r0, minus[1] - c0].min())
-        step = float(np.hypot(*(start[:, None, :] - end[None, :, :]).transpose(2, 0, 1)).min())
-        return walk - step
+        start, end = (self._nearest(side, (mx, my), (r0, c0)) for side in (plus, minus))
+        field = distance_field(grid, start, self.detour_m + 2 * DEEP_M + 1.0)
+        walk = float(field[grid.cell_of(end)])
+        return walk - hypot(start[0] - end[0], start[1] - end[1])
+
+    @staticmethod
+    def _nearest(side, middle, at) -> tuple[float, float]:
+        """The centre of the side's cell nearest the gap's middle, in the window at `at`."""
+        rows, cols = side
+        x, y = (cols + 0.5) * FINE_M, (rows + 0.5) * FINE_M
+        k = int(np.lexsort((cols, rows, np.hypot(x - middle[0], y - middle[1])))[0])
+        return x[k] - at[1] * FINE_M, y[k] - at[0] * FINE_M
 
 
 def _dominant(labels: np.ndarray, near: np.ndarray) -> int:

@@ -221,10 +221,31 @@ def test_rule9_two_doors_on_opposite_sides_of_a_hallway_are_two_passages():
     assert not r.passed and r.value == 2.0 and len(r.location) == 2
 
 
-def test_rule9_a_gap_in_the_outline_with_only_the_sheet_edge_past_it_is_no_passage():
-    outline = [((1, 1), (19.5, 1)), ((20.5, 1), (39, 1)), ((39, 1), (39, 29))]
-    outline += [((39, 29), (1, 29)), ((1, 29), (1, 1))]  # 0.6 m gap in the top wall
-    assert run_rule(9, make(walls=outline, a=A, b=B)).passed
+def slanted_outline(gap: float, outside: bool):
+    """A four-sided outline whose top wall slants, with a gap `gap` m clear in its middle; with
+    `outside` the user said the wedge of sheet above it is outside the map."""
+    corners = [(5.0, 5.0), (35.0, 3.0), (37.0, 27.0), (3.0, 25.0)]
+    (ax, ay), (bx, by) = corners[0], corners[1]
+    length = math.hypot(bx - ax, by - ay)
+    at = lambda d: (ax + (bx - ax) * d / length, ay + (by - ay) * d / length)  # noqa: E731
+    half = length / 2
+    walls = [(corners[0], at(half - gap / 2 - 0.2)), (at(half + gap / 2 + 0.2), corners[1])]
+    walls += [(corners[k], corners[(k + 1) % 4]) for k in (1, 2, 3)]
+    layout = make(walls=walls, a=(8.0, 20.0), b=(30.0, 20.0), x=(20.0, 15.0))
+    return layout.model_copy(update={"outside": [(20.0, 3.2)]}) if outside else layout
+
+
+@pytest.mark.parametrize("gap", [0.6, 1.0, 1.4])
+def test_rule9_a_gap_in_the_outline_that_leads_off_the_map_is_no_passage(gap):
+    assert run_rule(9, slanted_outline(gap, outside=True)).passed
+
+
+def test_rule9_a_gap_in_the_outline_to_ground_still_on_the_map_counts():
+    r = run_rule(9, slanted_outline(1.4, outside=False))  # markers walk the wedge until asked
+    assert r.value == 1.0 and r.location == [(20.0, 4.0)]
+
+
+def test_rule9_a_gap_in_a_straight_outline_at_the_sheet_edge_is_no_passage():
     outline = [((5, 5), (19, 5)), ((21, 5), (35, 5)), ((35, 5), (35, 25))]
     outline += [((35, 25), (5, 25)), ((5, 25), (5, 5))]  # 1.6 m gap
     hall = [((5, 7), (13.3, 7)), ((14.7, 7), (25.3, 7)), ((26.7, 7), (35, 7))]  # 1.6 m, 2 doors

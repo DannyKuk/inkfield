@@ -26,7 +26,8 @@ secrets() {
 
 backend() {
   [[ -f backend/pyproject.toml ]] || { echo "backend: skipped (no backend/ yet)"; return 0; }
-  (cd backend && uv sync --locked -q && uv run ruff format --check . && uv run ruff check . && uv run pytest -q)
+  (cd backend && uv sync --locked -q && uv run ruff format --check . && uv run ruff check . \
+    && uv run pytest -q -n auto -m "not serial" && uv run pytest -q -m serial)
   echo "backend: ok"
 }
 

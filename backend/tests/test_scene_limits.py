@@ -105,6 +105,7 @@ def test_a_big_valid_layout_builds_even_past_the_tool_call_limits():
         ("floor", {"width": 1e9, "depth": 10}),
     ],
 )
+@pytest.mark.serial
 def test_tool_calls_out_of_range_are_rejected_quickly(name, params):
     t0 = time.monotonic()
     with pytest.raises(ValidationError):

@@ -170,6 +170,7 @@ def test_rounds_must_be_positive(paper):
 
 
 @pytest.mark.skipif(os.environ.get("CI") == "true", reason="timing depends on the machine")
+@pytest.mark.serial
 def test_600_rounds_and_swapped_under_ten_seconds(paper):
     start = time.perf_counter()
     result = run(paper, rounds=600, seed=0)

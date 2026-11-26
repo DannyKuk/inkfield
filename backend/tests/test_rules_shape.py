@@ -168,6 +168,7 @@ def test_rule9_counts_each_passage_once():
     assert "2 passages" in r.explanation and len(r.location) == 2
 
 
+@pytest.mark.serial
 def test_rule9_a_ring_of_400_pieces_is_fast_and_clean():
     n = 400
     ring = [
@@ -319,6 +320,7 @@ def test_rule10_on_the_samples(name):
 
 
 @pytest.mark.parametrize("name", ["paper-sketch", "digital-sketch"])
+@pytest.mark.serial
 def test_shape_rules_are_fast_on_the_samples(name):
     layout = Layout.model_validate_json((FIXTURES / f"{name}.layout.json").read_text())
     ctx = RuleContext(layout)

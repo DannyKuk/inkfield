@@ -810,6 +810,7 @@ def _recorded(sample: str) -> list[dict]:
 PAPER_EDGES = np.array([(53, 77), (1396, 103), (1441, 1096), (0, 1076)], np.int32)
 
 
+@pytest.mark.serial
 def test_paper_sample_meets_the_targets(paper: np.ndarray) -> None:
     """F1 against the ink at least 0.95, the 4 drawn boxes as covers, A, B and X as the 3 marker
     candidates, in under 2 s."""

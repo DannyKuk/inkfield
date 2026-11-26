@@ -73,6 +73,7 @@ def built(blender, tmp_path_factory):
 
 @pytest.mark.parametrize("theme", sorted(THEMES))
 @pytest.mark.parametrize("sample", SAMPLES)
+@pytest.mark.serial
 def test_glb_and_preview_come_out_within_five_seconds(built, sample, theme):
     glb, png, seconds = built(sample, theme)
     print(f"{sample} {theme}: {seconds:.2f} s")

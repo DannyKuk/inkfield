@@ -7,3 +7,7 @@
 - **Still on:** `.githooks/pre-commit` (gitleaks on staged changes, file checks, ruff and lint/typecheck).
 - **Trade-off:** checks run on one machine (macOS, Node 26, Python 3.14), not a clean Linux runner, and only if the hooks are enabled (`git config core.hooksPath .githooks`). PRs show no green check until CI is back.
 - **Back on:** #88, in the last days before the hand-in (#31): `gh workflow enable CI` and one green run on `main`.
+
+## Backend tests run in parallel
+
+**Decided 2026-11-26.** `scripts/check.sh`, the pre-push hook and `ci.yml` run `pytest -n auto -m "not serial"` (pytest-xdist, all cores), then `pytest -m serial` alone. Tests that assert wall-clock time (bots under 10 s, scene under 5 s, rule and reader speed checks, Blender kill timing) carry `@pytest.mark.serial`: parallel load would make them flaky, so they are skipped under `-n` and run in the second, single-process pass. Plain `uv run pytest` still runs everything in one process. The bots' process pool shrinks to `cores / xdist workers` under `-n` (`tests/conftest.py`), so the pools don't oversubscribe the CPU. Full backend suite on a 14-core Mac with Blender: about 89 s before, about 39 s after (25 s parallel, 12 s serial).

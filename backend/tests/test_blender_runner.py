@@ -75,6 +75,7 @@ def test_failure_reports_exit_code_and_stderr_tail(use_blender, tmp_path):
     assert e.value.returncode == 3
 
 
+@pytest.mark.serial
 def test_timeout_kills_the_whole_process_group(use_blender, tmp_path):
     pidfile = tmp_path / "child.pid"
     use_blender(_fake(tmp_path, f"sleep 30 &\necho $! > {pidfile}\nwait"))
@@ -158,6 +159,7 @@ def test_app_bundle_directory_resolves_to_inner_executable(use_blender, tmp_path
     assert "bundle" in run_blender(tmp_path / "s.py").stdout
 
 
+@pytest.mark.serial
 def test_cancel_kills_blender_and_child(use_blender, tmp_path):
     pidfile = tmp_path / "child.pid"
     use_blender(_fake(tmp_path, f"sleep 30 &\necho $! > {pidfile}\nwait"))

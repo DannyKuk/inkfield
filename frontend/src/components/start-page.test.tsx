@@ -1,0 +1,116 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { StartPage } from "./start-page";
+
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+
+const fetchMock = vi.fn();
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", fetchMock);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  fetchMock.mockReset();
+  push.mockReset();
+});
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+function chooseFile(file: File) {
+  fireEvent.change(screen.getByTestId("file-input"), { target: { files: [file] } });
+}
+
+test("shows the drop zone and both samples", () => {
+  render(<StartPage />);
+  expect(screen.getByText(/Drop a photo of your sketch here/)).toBeInTheDocument();
+  expect(screen.getByText("PNG, JPG or HEIC, up to 15 MB")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Use the paper sketch sample" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Use the digital sketch sample" })).toBeInTheDocument();
+});
+
+test("a chosen photo is posted as an image and opens the run", async () => {
+  fetchMock.mockResolvedValue(json({ id: "run 7" }, 202));
+  render(<StartPage />);
+  chooseFile(new File(["x"], "sketch.png", { type: "image/png" }));
+  expect(await screen.findByText("Uploading…")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Choose photo" })).toBeDisabled();
+  await waitFor(() => expect(push).toHaveBeenCalledWith("/runs/run%207"));
+  const [url, init] = fetchMock.mock.calls[0];
+  expect(url).toMatch(/\/runs$/);
+  expect(init.method).toBe("POST");
+  expect((init.body as FormData).get("image")).toBeInstanceOf(Blob);
+});
+
+test("a HEIC photo with no type is accepted by its name", async () => {
+  fetchMock.mockResolvedValue(json({ id: "r1" }, 202));
+  render(<StartPage />);
+  chooseFile(new File(["x"], "IMG_0001.HEIC", { type: "" }));
+  await waitFor(() => expect(push).toHaveBeenCalledWith("/runs/r1"));
+});
+
+test("a file of the wrong type or size is refused without calling the server", () => {
+  render(<StartPage />);
+  chooseFile(new File(["x"], "notes.pdf", { type: "application/pdf" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("This file type isn't supported (PNG, JPG or HEIC).");
+  const big = new File(["x"], "big.png", { type: "image/png" });
+  Object.defineProperty(big, "size", { value: 16 * 1024 * 1024 });
+  chooseFile(big);
+  expect(screen.getByRole("alert")).toHaveTextContent("The file is larger than 15 MB.");
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("a sample is fetched from the app and posted as an image", async () => {
+  fetchMock
+    .mockResolvedValueOnce(new Response(new Blob(["png bytes"], { type: "image/png" })))
+    .mockResolvedValueOnce(json({ id: "r2" }, 202));
+  render(<StartPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Use the paper sketch sample" }));
+  await waitFor(() => expect(push).toHaveBeenCalledWith("/runs/r2"));
+  expect(fetchMock.mock.calls[0][0]).toBe("/samples/paper-sketch.png");
+  const image = (fetchMock.mock.calls[1][1].body as FormData).get("image") as File;
+  expect(image.name).toBe("paper-sketch.png");
+});
+
+test("a failed upload shows an error and Try again starts it once more", async () => {
+  fetchMock.mockRejectedValueOnce(new TypeError("offline")).mockResolvedValueOnce(json({ id: "r3" }, 202));
+  render(<StartPage />);
+  chooseFile(new File(["x"], "sketch.jpg", { type: "image/jpeg" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Upload failed. Check the connection and try again.",
+  );
+  expect(screen.getByRole("button", { name: "Choose photo" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(push).toHaveBeenCalledWith("/runs/r3"));
+});
+
+test("a server refusal is explained in plain words", async () => {
+  fetchMock.mockResolvedValue(json({ error: { code: "unsupported_type", message: "nope" } }, 415));
+  render(<StartPage />);
+  chooseFile(new File(["x"], "sketch.png", { type: "image/png" }));
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("This file type isn't supported");
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+});
+
+test("a server error that is not about the file can be tried again", async () => {
+  fetchMock.mockResolvedValue(json({ error: { code: "http_error", message: "busy" } }, 503));
+  render(<StartPage />);
+  chooseFile(new File(["x"], "sketch.png", { type: "image/png" }));
+  await screen.findByRole("alert");
+  expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+});
+
+test("a file dropped on the drop zone starts a run, and a wrong one is refused", async () => {
+  fetchMock.mockResolvedValue(json({ id: "r9" }, 202));
+  render(<StartPage />);
+  const zone = screen.getByText(/Drop a photo of your sketch here/).parentElement!;
+  fireEvent.drop(zone, { dataTransfer: { files: [new File(["x"], "notes.txt", { type: "text/plain" })] } });
+  expect(screen.getByRole("alert")).toHaveTextContent("This file type isn't supported");
+  expect(fetchMock).not.toHaveBeenCalled();
+  fireEvent.drop(zone, { dataTransfer: { files: [new File(["x"], "sketch.png", { type: "image/png" })] } });
+  await waitFor(() => expect(push).toHaveBeenCalledWith("/runs/r9"));
+});

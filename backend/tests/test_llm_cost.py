@@ -12,6 +12,7 @@ import pytest
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
+from langchain_core.tracers._streaming import _V2StreamingCallbackHandler
 
 from app.agent.runs import PipelineRunner, RunStatus
 from app.llm import make_llm, structured
@@ -334,6 +335,10 @@ class Tap(BaseCallbackHandler):
         return output
 
 
+class EventTap(BaseCallbackHandler, _V2StreamingCallbackHandler):
+    """A handler that takes the protocol-event path of a streamed call."""
+
+
 def stalling_stream(started: asyncio.Event) -> httpx.MockTransport:
     """Sends the first chunk of an answer, then stalls."""
     first = sse().split("\n\n")[0] + "\n\n"
@@ -350,7 +355,9 @@ def stalling_stream(started: asyncio.Event) -> httpx.MockTransport:
     return httpx.MockTransport(handle)
 
 
-@pytest.mark.parametrize("how", ["streaming=True", "stream=True", "callback", "astream"])
+@pytest.mark.parametrize(
+    "how", ["streaming=True", "stream=True", "callback", "event callback", "astream"]
+)
 def test_a_call_cancelled_mid_stream_gets_a_row_and_releases_its_reserve(tmp_path, how):
     led = ledger(tmp_path, budget=COST / 2)
 
@@ -367,6 +374,8 @@ def test_a_call_cancelled_mid_stream_gets_a_row_and_releases_its_reserve(tmp_pat
                 call = llm.ainvoke(q, stream=True)
             case "callback":
                 call = llm.ainvoke(q, config={"callbacks": [Tap()]})
+            case "event callback":
+                call = llm.ainvoke(q, config={"callbacks": [EventTap()]})
             case "astream":
                 call = drain(llm, q)
             case _:

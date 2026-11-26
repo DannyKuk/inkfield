@@ -7,7 +7,7 @@ from pathlib import Path
 from app.layout import Layout
 from app.scene.generators import GENERATORS
 from app.scene.primitives import Primitive, SceneSpec
-from app.scene.runner import BlenderResult, run_blender
+from app.scene.runner import BlenderResult, run_blender, run_blender_async
 from app.scene.themes import THEMES
 
 BLENDER_SCRIPT = Path(__file__).with_name("blender_build.py")
@@ -35,6 +35,19 @@ def scene_spec(layout: Layout, theme: str = "industrial", seed: int = 1) -> Scen
     return SceneSpec(primitives=shapes, size_m=layout.size_m, sky=th.sky)
 
 
+def _blender_args(
+    spec: SceneSpec, folder: Path, glb: Path | None, preview: Path | None
+) -> list[str]:
+    path = folder / "scene.json"
+    path.write_text(json.dumps(spec.model_dump(mode="json")))
+    args = [str(path)]
+    if glb:
+        args += ["--glb", str(glb)]
+    if preview:
+        args += ["--preview", str(preview)]
+    return args
+
+
 def build_in_blender(
     spec: SceneSpec,
     glb: Path | None = None,
@@ -46,11 +59,17 @@ def build_in_blender(
     stdout has a JSON line {"objects": n, ...} with the seconds spent per step.
     """
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "scene.json"
-        path.write_text(json.dumps(spec.model_dump(mode="json")))
-        args = [str(path)]
-        if glb:
-            args += ["--glb", str(glb)]
-        if preview:
-            args += ["--preview", str(preview)]
+        args = _blender_args(spec, Path(tmp), glb, preview)
         return run_blender(BLENDER_SCRIPT, args, timeout_s=timeout_s)
+
+
+async def build_in_blender_async(
+    spec: SceneSpec,
+    glb: Path | None = None,
+    preview: Path | None = None,
+    timeout_s: float = 120.0,
+) -> BlenderResult:
+    """`build_in_blender` without blocking the event loop; cancelling it kills Blender."""
+    with tempfile.TemporaryDirectory() as tmp:
+        args = _blender_args(spec, Path(tmp), glb, preview)
+        return await run_blender_async(BLENDER_SCRIPT, args, timeout_s=timeout_s)

@@ -175,10 +175,15 @@ class PipelineRunner:
         cls, settings: Settings | None = None, on_run: NodeHook | None = None
     ) -> AsyncIterator[PipelineRunner]:
         """Opens the runs table and the checkpointer in `<data_dir>/runs/`, compiles the graph."""
-        folder = (settings or get_settings()).runs_dir
+        settings = settings or get_settings()
+        folder = settings.runs_dir
         store = RunStore(folder / RUNS_DB)
         async with AsyncSqliteSaver.from_conn_string(str(folder / CHECKPOINTS_DB)) as saver:
-            yield cls(build_graph(saver, on_run), store)
+            yield cls(build_graph(saver, settings.run_files_dir, on_run), store)
+
+    def is_active(self, run_id: str) -> bool:
+        """True while a driver in this process runs the graph for this run."""
+        return run_id in self._active
 
     def is_active(self, run_id: str) -> bool:
         """True while a driver in this process runs the graph for this run."""

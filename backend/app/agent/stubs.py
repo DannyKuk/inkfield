@@ -1,4 +1,4 @@
-"""Stub stage results from `backend/tests/fixtures/`: no model, no bots, no Blender.
+"""Stub stage results (check, playtest, fixes) from `backend/tests/fixtures/`: no model, no bots.
 
 Each stub returns the shape its real stage will, so the graph does not change when they land.
 """
@@ -47,7 +47,3 @@ def apply_option(layout: dict[str, Any], option: dict[str, Any]) -> dict[str, An
     moved = {**layout, "markers": {**layout["markers"]}}
     moved["markers"][marker] = [min(max(x + dx, 0.0), width), min(max(y + dy, 0.0), depth)]
     return Layout.model_validate(moved).model_dump(mode="json")
-
-
-def build_scene(layout: dict[str, Any]) -> dict[str, Any]:
-    return {**_fixture("scene"), "theme": layout.get("theme")}

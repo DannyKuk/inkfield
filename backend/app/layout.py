@@ -10,6 +10,8 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, Strict, field_validator, model_validator
 
+from app.scene.themes import THEMES
+
 # Strict: a JSON number only (12 and 12.0 are fine; "12" and true are not), finite.
 Metres = Annotated[float, Strict(), Field(allow_inf_nan=False)]
 PositiveMetres = Annotated[float, Strict(), Field(gt=0, allow_inf_nan=False)]
@@ -51,6 +53,13 @@ class Layout(_Strict):
     covers: list[Cover]
     markers: Markers
     theme: str | None = None
+
+    @field_validator("theme")
+    @classmethod
+    def _theme_is_a_known_one(cls, value: str | None) -> str | None:
+        if value is not None and value not in THEMES:
+            raise ValueError(f"unknown theme; choose one of {sorted(THEMES)}")
+        return value
 
     @field_validator("version", mode="before")
     @classmethod

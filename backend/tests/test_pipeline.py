@@ -89,7 +89,7 @@ def test_full_flow_with_stub_stages(settings: Settings) -> None:
     assert calls.nodes["scene"] == 1
 
     state = with_runner(settings, lambda runner: runner.state(run.id))
-    assert state["scene"] == stubs.build_scene(state["layout_versions"][-1]["layout"])
+    assert state["scene"] == {"theme": "industrial", "glb": "scene.glb", "preview": "scene.png"}
     assert state["playtest"]["fair"] is True
     assert [a["answer"] for a in state["approved"]] == ["move_spawn_b", "move_x"]
     assert state["cost_usd"] == 0.0
@@ -395,7 +395,6 @@ def test_stub_data_comes_from_the_fixture_files() -> None:
     fixtures = stubs.FIXTURES / "pipeline"
     for name, got in [
         ("check", stubs.check_layout({})),
-        ("scene", {k: v for k, v in stubs.build_scene({}).items() if k != "theme"}),
         ("fix-options", stubs.fix_options(1)),
     ]:
         assert got == json.loads((fixtures / f"{name}.json").read_text())

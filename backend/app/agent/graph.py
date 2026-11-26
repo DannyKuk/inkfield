@@ -1,4 +1,4 @@
-"""The pipeline as a LangGraph graph; every stage is a stub (`stubs.py`).
+"""The pipeline as a LangGraph graph; the stages except `scene` are stubs (`stubs.py`).
 
     read -> check -> playtest -> fair? -- yes --> scene
                                    | no (and rounds left)
@@ -10,6 +10,7 @@ models get their own node before it. Nodes report progress with `get_stream_writ
 """
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
@@ -19,7 +20,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 
-from app.agent import stubs
+from app.agent import scene_stage, stubs
 from app.agent.state import MAX_FIX_ROUNDS, PipelineState, current_layout
 
 SKIP = "skip"
@@ -28,8 +29,10 @@ NodeHook = Callable[[str, str, int], None]
 
 
 def build_graph(
-    checkpointer: BaseCheckpointSaver, on_run: NodeHook | None = None
+    checkpointer: BaseCheckpointSaver, files_dir: Path, on_run: NodeHook | None = None
 ) -> CompiledStateGraph:
+    """`files_dir/<run id>/` is where a stage keeps the files it makes."""
+
     def seen(node: str, state: PipelineState, config: RunnableConfig) -> None:
         if on_run:
             on_run(node, config["configurable"]["thread_id"], state.get("round", 1))
@@ -91,10 +94,13 @@ def build_graph(
             out["layout_versions"] = [*versions, new]
         return out
 
-    def scene(state: PipelineState, config: RunnableConfig) -> PipelineState:
+    async def scene(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("scene", state, config)
+        folder = files_dir / config["configurable"]["thread_id"]
+        progress("scene", progress=0.0)
+        built = await scene_stage.build_scene(current_layout(state), folder)
         progress("scene", progress=1.0)
-        return {"scene": stubs.build_scene(current_layout(state))}
+        return {"scene": built}
 
     def after_playtest(state: PipelineState) -> str:
         done = state["playtest"]["fair"] or state["round"] > MAX_FIX_ROUNDS

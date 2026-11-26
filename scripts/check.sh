@@ -26,8 +26,8 @@ secrets() {
 
 backend() {
   [[ -f backend/pyproject.toml ]] || { echo "backend: skipped (no backend/ yet)"; return 0; }
-  (cd backend && uv sync --locked -q && uv run ruff format --check . && uv run ruff check . \
-    && uv run pytest -q -n auto -m "not serial" && uv run pytest -q -m serial)
+  (cd backend && uv sync --locked -q && uv run ruff format --check . && uv run ruff check .)
+  scripts/test.sh # parallel, then the serial tests alone; one run at a time per machine
   echo "backend: ok"
 }
 

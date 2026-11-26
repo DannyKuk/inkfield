@@ -5,6 +5,7 @@ Reads block until the next event arrives, so nothing here sleeps to wait for the
 
 import asyncio
 import json
+import threading
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -93,6 +94,30 @@ def test_first_stretch_runs_every_stage_in_order_up_to_the_question(client: Test
     assert progress == sorted(progress) and progress[-1] == 1.0
     question = events[-1]["data"]
     assert question["round"] == 1 and question["interrupt_id"] and question["options"]
+
+
+def test_events_arrive_while_the_run_is_still_working(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gate = threading.Event()
+
+    def blocked(layout: dict[str, Any]) -> dict[str, Any]:
+        assert gate.wait(timeout=10), "the stream did not deliver stage_started while check ran"
+        return {"checks": []}
+
+    monkeypatch.setattr("app.agent.stubs.check_layout", blocked)
+
+    def release_once_check_has_started(event: Event) -> bool:
+        if event["event"] == "stage_started" and event["data"]["stage"] == "check":
+            gate.set()  # `check` is running now, and this event has already reached us
+        return at_question(event)
+
+    events = read_events(client, start_run(client), release_once_check_has_started)
+    assert [e["data"]["stage"] for e in events if e["event"] == "stage_started"][:2] == [
+        "read",
+        "check",
+    ]
+    assert events[-1]["event"] == "question"
 
 
 def test_reconnect_continues_after_the_last_event_id(client: TestClient) -> None:

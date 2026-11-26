@@ -10,7 +10,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from app.layout import Layout, Markers
-from app.reader import DEFAULT_WIDTH_M, load_image, parts, read_sketch
+from app.reader import DEFAULT_WIDTH_M, load_image, parts, read_sketch, trace
 from app.reader.ink import dilate
 from app.reader.join import DOOR_GAP
 from app.reader.sketch import Reading
@@ -664,6 +664,19 @@ def test_a_big_closed_rectangle_reads_all_four_sides(box: tuple[int, ...], on: s
     reading = read_sketch(page)
     assert len(reading.walls) == 4 and reading.covers == []
     assert f1_against_ink(reading)["recall"] > 0.99
+
+
+def test_a_loop_that_starts_at_a_junction_keeps_its_closing_side() -> None:
+    side = range(60)
+    path = [(10, 10 + i) for i in side] + [(10 + i, 70) for i in side]
+    path += [(70, 70 - i) for i in side] + [(70 - i, 10) for i in side] + [(10, 10)]
+    assert trace.loop_corners(path, 3.0, junction=True) == [
+        (10, 10),
+        (70, 10),
+        (70, 70),
+        (10, 70),
+        (10, 10),
+    ]
 
 
 def test_a_loop_with_a_wall_off_it_keeps_the_whole_loop() -> None:

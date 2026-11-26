@@ -1,12 +1,13 @@
 """FastAPI entry point. One server worker: run state lives in this process."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
 from app.agent.runs import PipelineRunner
-from app.api import runs
+from app.api import events, runs
 from app.api.drivers import RunDrivers
 from app.api.errors import register_errors
 from app.settings import Settings, get_settings
@@ -20,14 +21,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await runner.reconcile()
             app.state.runner = runner
             app.state.drivers = RunDrivers(runner)
+            app.state.stopping = asyncio.Event()
+            restore_signals = events.stop_streams_on_signal(app, asyncio.get_running_loop())
             try:
                 yield
             finally:
+                restore_signals()
+                events.stop_streams(app)
                 await app.state.drivers.shutdown()
 
     app = FastAPI(title="Map prototyper", lifespan=lifespan)
     register_errors(app)
     app.include_router(runs.router)
+    app.include_router(events.router)
 
     @app.get("/health")
     def health() -> dict[str, str]:

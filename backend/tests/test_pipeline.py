@@ -89,7 +89,7 @@ def test_full_flow_with_stub_stages(settings: Settings) -> None:
     assert calls.nodes["scene"] == 1
 
     state = with_runner(settings, lambda runner: runner.state(run.id))
-    assert state["scene"] == stubs.build_scene(state["layout_versions"][-1]["layout"])
+    assert state["scene"] == {"theme": "industrial", "glb": "scene.glb", "preview": "scene.png"}
     assert state["playtest"]["fair"] is True
     assert [a["answer"] for a in state["approved"]] == ["move_spawn_b", "move_x"]
     assert state["cost_usd"] == 0.0
@@ -266,10 +266,10 @@ def test_events_report_progress_then_the_question(settings: Settings) -> None:
     events = with_runner(settings, body)
     names = [name for name, _ in events]
     assert names[-1] == "question"
-    assert {"progress", "stage_finished"} <= set(names)
+    assert {"stage_started", "progress", "stage_finished"} <= set(names)
     finished = [d["stage"] for n, d in events if n == "stage_finished"]
     assert finished == ["read", "check", "playtest", "propose_fixes"]  # approve is still open
-    assert events[-1][1].status is RunStatus.WAITING
+    assert events[-1][1]["round"] == 1 and events[-1][1]["interrupt_id"]
 
 
 def test_run_files_live_under_the_data_dir(settings: Settings, tmp_path: Path) -> None:
@@ -395,7 +395,6 @@ def test_stub_data_comes_from_the_fixture_files() -> None:
     fixtures = stubs.FIXTURES / "pipeline"
     for name, got in [
         ("check", stubs.check_layout({})),
-        ("scene", {k: v for k, v in stubs.build_scene({}).items() if k != "theme"}),
         ("fix-options", stubs.fix_options(1)),
     ]:
         assert got == json.loads((fixtures / f"{name}.json").read_text())

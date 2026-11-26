@@ -656,6 +656,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "fastapi" },
+    { name = "httpx2" },
     { name = "langchain-anthropic" },
     { name = "langchain-core" },
     { name = "langchain-openai" },
@@ -675,7 +676,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "httpx2" },
     { name = "pytest" },
     { name = "pytest-xdist" },
     { name = "ruff" },
@@ -684,6 +684,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi" },
+    { name = "httpx2" },
     { name = "langchain-anthropic", specifier = ">=1.7.12" },
     { name = "langchain-core", specifier = ">=1.8.4" },
     { name = "langchain-openai", specifier = ">=1.8.5" },
@@ -703,7 +704,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "httpx2" },
     { name = "pytest" },
     { name = "pytest-xdist", specifier = ">=3.8.0" },
     { name = "ruff" },

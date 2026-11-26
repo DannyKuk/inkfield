@@ -101,7 +101,7 @@ test("when Check finishes: markers on the map and the failing rules listed, must
   expect(markerIds().sort()).toEqual(["2", "4"]);
 });
 
-test("results made on an older layout are not drawn", async () => {
+test("results made on an older layout are not drawn, and the message does not hang", async () => {
   api.run = runBody(layoutV2, [1, 2]);
   api.check = checkOf(1);
   const events = [started("read"), finished("read"), finished("apply"), finished("check")];
@@ -111,7 +111,61 @@ test("results made on an older layout are not drawn", async () => {
   expect(document.querySelectorAll('[data-kind="wall"]')).toHaveLength(2); // the new layout
   expect(markerIds()).toEqual([]);
   expect(screen.queryByRole("region", { name: "Rule results" })).not.toBeInTheDocument();
-  expect(screen.getByText("Checking rules…")).toBeInTheDocument();
+  // Check is done and nothing is coming: it says so, with a way to ask again.
+  expect(await screen.findByText("Rule results are out of date")).toBeInTheDocument();
+  expect(screen.queryByText("Checking rules…")).not.toBeInTheDocument();
+  api.check = checkOf(2);
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("region", { name: "Rule results" })).toBeInTheDocument();
+  expect(markerIds().sort()).toEqual(["2", "4"]);
+});
+
+test("a read that stops for a question has no layout yet: a skeleton, not an error", async () => {
+  api.run = { id: "r1", layout: null, versions: [] };
+  const asked: RunEvent = {
+    event: "question",
+    data: { interrupt_id: "q", round: 0, question: "Which?", options: [], skip: "skip" },
+  };
+  const events = [started("read"), finished("read"), started("read_question"), asked];
+  const view = render(<MapPanel runId="r1" events={events} />);
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  expect(await screen.findByRole("status", { name: "Loading the map" })).toBeInTheDocument();
+  expect(screen.queryByText("The map couldn't be loaded")).not.toBeInTheDocument();
+
+  // The answer comes, Read runs again and finishes with a layout.
+  api.run = runBody(layoutV1, [1]);
+  view.rerender(
+    <MapPanel
+      runId="r1"
+      events={[...events, finished("read_question"), started("read"), finished("read")]}
+    />,
+  );
+  expect(await screen.findByTestId("map-2d")).toBeInTheDocument();
+});
+
+test("if the layout cannot be refreshed after a fix, the old map stays with an error and Try again", async () => {
+  const before = [started("read"), finished("read"), finished("check")];
+  const view = render(<MapPanel runId="r1" events={before} />);
+  await screen.findByRole("region", { name: "Rule results" });
+
+  api.runStatus = 500;
+  api.run = { error: { code: "boom", message: "no" } };
+  api.check = { ...checkOf(2), rules: [rule(4, { kind: "suggest" })] };
+  view.rerender(
+    <MapPanel
+      runId="r1"
+      events={[...before, finished("apply"), started("check"), finished("check")]}
+    />,
+  );
+  expect(await screen.findByText("The map couldn't be refreshed")).toBeInTheDocument();
+  expect(screen.getByTestId("map-2d")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText("Checking rules…")).not.toBeInTheDocument());
+
+  api.runStatus = 200;
+  api.run = runBody(layoutV2, [1, 2]);
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(markerIds()).toEqual(["4"]));
+  expect(screen.queryByText("The map couldn't be refreshed")).not.toBeInTheDocument();
 });
 
 test("a fix: the layout is fetched again, and the markers return when the new check lands", async () => {

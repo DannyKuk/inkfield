@@ -45,17 +45,23 @@ export interface RuleMarks {
   lines: RuleLine[];
 }
 
+export interface PlaceOptions {
+  /** Spots to keep clear of, such as the spawns and the objective, and the room each needs. */
+  avoid?: readonly Point[];
+  avoidRadius?: number;
+  /** The map size in metres: badges stay inside it. */
+  size?: readonly [number, number];
+}
+
 /**
  * Where each failed rule is drawn, from its `location` points alone:
  * none gives no mark, one a badge on the point, two a dashed line with the badge on its middle,
- * three or more a badge on each point. Badges that would overlap are moved apart.
+ * three or more a badge on each point. Badges that would overlap are moved apart, inside the map.
  */
 export function planRuleMarks(
   rules: readonly RuleResult[],
   badgeRadius: number,
-  /** Spots to keep clear of, such as the spawns and the objective, and the room each needs. */
-  avoid: readonly Point[] = [],
-  avoidRadius = 0,
+  { avoid = [], avoidRadius = 0, size }: PlaceOptions = {},
 ): RuleMarks {
   const badges: RuleBadge[] = [];
   const lines: RuleLine[] = [];
@@ -63,9 +69,22 @@ export function planRuleMarks(
   const nudges: Point[] = [
     [0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1],
   ];
-  const free = ([x, y]: Point) =>
-    badges.every(({ at }) => Math.hypot(at[0] - x, at[1] - y) >= step * 0.95) &&
-    avoid.every(([ax, ay]) => Math.hypot(ax - x, ay - y) >= badgeRadius + avoidRadius);
+  const clamp = ([x, y]: Point): Point =>
+    size
+      ? [
+          Math.min(Math.max(x, badgeRadius), Math.max(badgeRadius, size[0] - badgeRadius)),
+          Math.min(Math.max(y, badgeRadius), Math.max(badgeRadius, size[1] - badgeRadius)),
+        ]
+      : [x, y];
+  const inside = ([x, y]: Point) =>
+    !size || (x >= badgeRadius && y >= badgeRadius && x <= size[0] - badgeRadius && y <= size[1] - badgeRadius);
+  // How much room a spot has, as a share of what a badge needs (1 or more is free).
+  const room = ([x, y]: Point) =>
+    Math.min(
+      ...badges.map(({ at }) => Math.hypot(at[0] - x, at[1] - y) / (step * 0.95)),
+      ...avoid.map(([ax, ay]) => Math.hypot(ax - x, ay - y) / (badgeRadius + avoidRadius)),
+      1,
+    );
 
   for (const rule of sortRules(rules.filter((r) => !r.passed))) {
     const points = rule.location ?? [];
@@ -74,17 +93,18 @@ export function planRuleMarks(
       points.length === 2
         ? [[(points[0][0] + points[1][0]) / 2, (points[0][1] + points[1][1]) / 2]]
         : points;
-    for (const [x, y] of anchors) {
-      let at: Point = [x, y];
-      search: for (let ring = 1; ring <= 4; ring++) {
+    for (const anchor of anchors) {
+      const [x, y] = clamp(anchor);
+      const candidates: Point[] = [[x, y]];
+      for (let ring = 1; ring <= 12; ring++) {
         for (const [dx, dy] of nudges) {
-          const candidate: Point = [x + dx * step * ring, y + dy * step * ring];
-          if (free(candidate)) {
-            at = candidate;
-            break search;
-          }
+          const candidate: Point = [x + (dx * step * ring) / 2, y + (dy * step * ring) / 2];
+          if (dx || dy) if (inside(candidate)) candidates.push(candidate);
         }
       }
+      // The first spot with room; if every one is crowded, the one with the most room.
+      let at = candidates.find((c) => room(c) >= 1);
+      if (!at) at = candidates.reduce((best, c) => (room(c) > room(best) ? c : best));
       badges.push({ rule, at });
     }
   }

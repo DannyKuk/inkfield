@@ -110,6 +110,13 @@ function RuleList({
   );
 }
 
+// Check finished after the newest fix was applied (else a new check is still to come).
+function checkedAfterLastFix(events: readonly RunEvent[]): boolean {
+  const last = (stage: string) =>
+    events.findLastIndex((e) => e.event === "stage_finished" && e.data.stage === stage);
+  return last("check") > last("apply");
+}
+
 /** The 2D panel: the map from the layout, with the rule results on it once they match it. */
 export function MapPanel({
   runId,
@@ -136,7 +143,7 @@ export function MapPanel({
         />
       );
     }
-    const reading = layout.loading || stage("read") === "running" || stage("read") === "waiting";
+    const reading = layout.loading || layout.empty || stage("read") === "running" || stage("read") === "waiting";
     return reading ? (
       <div className="flex flex-1 flex-col gap-2" role="status" aria-label="Loading the map">
         <Skeleton className="aspect-4/3 w-full" />
@@ -155,9 +162,19 @@ export function MapPanel({
   const check = currentCheck(results.check.data, layout.data.versions);
   // A check made on an older layout is waiting to be redone: no markers until it is.
   const checkFailed = stage("check") === "failed" || (results.check.failed && !check);
+  // Check is done and nothing is on its way, yet its results are for another layout: say so.
+  const outOfDate =
+    !check && !checkFailed && checkedAfterLastFix(events) && stage("check") === "done" && !results.check.loading && !layout.loading;
 
   return (
     <div className="flex flex-col gap-3">
+      {layout.failed && (
+        <Problem
+          title="The map couldn't be refreshed"
+          text="The map shown may be out of date."
+          onRetry={layout.retry}
+        />
+      )}
       <Map2d
         layout={layout.data.layout}
         rules={check?.rules}
@@ -171,6 +188,15 @@ export function MapPanel({
           picked={picked}
           onPick={(id) => setPicked((now) => (now === id ? null : id))}
         />
+      ) : outOfDate && !layout.failed ? (
+        <Problem
+          title="Rule results are out of date"
+          text="They were made for an earlier version of the map."
+          onRetry={() => {
+            layout.retry();
+            results.check.retry();
+          }}
+        />
       ) : checkFailed ? (
         <Problem
           title="Rule check failed"
@@ -178,10 +204,12 @@ export function MapPanel({
           onRetry={results.check.failed ? results.check.retry : undefined}
         />
       ) : (
-        <div className="flex flex-col gap-2" role="status">
-          <p className="text-sm text-muted-foreground">Checking rules…</p>
-          <Skeleton className="h-10 w-full" />
-        </div>
+        !layout.failed && (
+          <div className="flex flex-col gap-2" role="status">
+            <p className="text-sm text-muted-foreground">Checking rules…</p>
+            <Skeleton className="h-10 w-full" />
+          </div>
+        )
       )}
     </div>
   );

@@ -88,7 +88,33 @@ test("badges on the same spot are spread apart, the same way each time", () => {
 
 test("badges keep clear of the spawns and the objective", () => {
   const spawn: [number, number] = [18, 26];
-  const { badges } = planRuleMarks([rule(11, { location: [spawn] })], 1.8, [spawn], 1.3);
+  const { badges } = planRuleMarks([rule(11, { location: [spawn] })], 1.8, { avoid: [spawn], avoidRadius: 1.3 });
   const [x, y] = badges[0].at;
   expect(Math.hypot(x - spawn[0], y - spawn[1])).toBeGreaterThanOrEqual(1.8 + 1.3);
+});
+
+test("badges nudged off a crowded spot stay inside the map", () => {
+  const r = 1.8;
+  const size: [number, number] = [80, 60];
+  const rules = [1, 2, 3, 4].map((id) => rule(id, { location: [[0.5, 0.5]] }));
+  const { badges } = planRuleMarks(rules, r, { size });
+  expect(badges).toHaveLength(4);
+  for (const { at: [x, y] } of badges) {
+    expect(x).toBeGreaterThanOrEqual(r);
+    expect(y).toBeGreaterThanOrEqual(r);
+    expect(x).toBeLessThanOrEqual(size[0] - r);
+    expect(y).toBeLessThanOrEqual(size[1] - r);
+  }
+  expect(new Set(badges.map((b) => b.at.join())).size).toBe(4);
+});
+
+test("when every nearby spot is taken, the badge goes where it overlaps least", () => {
+  const r = 1.8;
+  // A small map where only about nine badges fit and 12 rules want the same spot.
+  const rules = Array.from({ length: 12 }, (_, i) => rule(i + 1, { location: [[7, 7]] }));
+  const { badges } = planRuleMarks(rules, r, { size: [14, 14] });
+  expect(badges).toHaveLength(12);
+  const last = badges[11].at;
+  const nearest = Math.min(...badges.slice(0, 11).map((b) => Math.hypot(b.at[0] - last[0], b.at[1] - last[1])));
+  expect(nearest).toBeGreaterThan(0); // not simply stacked on another badge's spot
 });

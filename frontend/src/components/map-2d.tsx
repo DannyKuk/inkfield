@@ -33,12 +33,11 @@ export function Map2d({
   const spawnR = unit / 60;
   const grid = 10;
   const { spawn_a, spawn_b, objective } = layout.markers;
-  const marks = planRuleMarks(rules ?? [], badgeR, [spawn_a, spawn_b, objective], spawnR);
-  // The picked rule is drawn last, so it is on top.
-  const badges = [...marks.badges].sort(
-    (a, b) => Number(a.rule.id === selected) - Number(b.rule.id === selected),
-  );
-
+  const marks = planRuleMarks(rules ?? [], badgeR, {
+    avoid: [spawn_a, spawn_b, objective],
+    avoidRadius: spawnR,
+    size: [width, height],
+  });
   return (
     <TooltipProvider>
       <svg
@@ -134,9 +133,8 @@ export function Map2d({
           );
         })}
 
-        {badges.map(({ rule, at: [x, y] }, i) => {
+        {marks.badges.map(({ rule, at: [x, y] }, i) => {
           const must = rule.kind === "must";
-          const picked = rule.id === selected;
           return (
             <Tooltip key={`${rule.id}-${i}`}>
               <TooltipTrigger
@@ -162,8 +160,8 @@ export function Map2d({
                 <circle
                   cx={x}
                   cy={y}
-                  r={picked ? badgeR * 1.25 : badgeR}
-                  strokeWidth={picked ? 0.5 : 0.3}
+                  r={badgeR}
+                  strokeWidth={0.3}
                   className={
                     must
                       ? "fill-destructive stroke-background"
@@ -188,6 +186,21 @@ export function Map2d({
             </Tooltip>
           );
         })}
+
+        {marks.badges
+          .filter(({ rule }) => rule.id === selected)
+          .map(({ rule, at: [x, y] }, i) => (
+            <circle
+              key={`ring-${rule.id}-${i}`}
+              data-kind="rule-ring"
+              cx={x}
+              cy={y}
+              r={badgeR * 1.35}
+              strokeWidth={0.5}
+              className="fill-none stroke-foreground"
+              pointerEvents="none"
+            />
+          ))}
       </svg>
     </TooltipProvider>
   );

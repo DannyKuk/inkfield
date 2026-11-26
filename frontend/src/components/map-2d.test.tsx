@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { expect, test, vi } from "vitest";
 import type { RuleResult } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
@@ -105,4 +106,31 @@ test("clicking or pressing Enter on a marker picks its rule", () => {
   fireEvent.keyDown(marker, { key: "Enter" });
   expect(onSelect).toHaveBeenCalledTimes(2);
   expect(onSelect).toHaveBeenCalledWith(5);
+});
+
+test("picking a badge keeps focus on it; the badges stay in place and are not remounted", () => {
+  const rules = [
+    rule(1, { location: [[10, 40]] }),
+    rule(2, { location: [[30, 40]] }),
+    rule(3, { location: [[50, 40]] }),
+  ];
+  const Host = () => {
+    const [picked, setPicked] = useState<number | null>(null);
+    return <Map2d layout={layout} rules={rules} selected={picked} onSelect={(id) => setPicked((now) => (now === id ? null : id))} />;
+  };
+  render(<Host />);
+  const order = () =>
+    [...document.querySelectorAll('[data-kind="rule-marker"]')].map((m) => m.getAttribute("data-rule"));
+  const first = order();
+  const second = screen.getByRole("button", { name: /Rule 2/ });
+  second.focus();
+  fireEvent.keyDown(second, { key: "Enter" });
+
+  expect(document.querySelector('[data-kind="rule-ring"]')).toBeInTheDocument();
+  expect(order()).toEqual(first);
+  expect(screen.getByRole("button", { name: /Rule 2/ })).toBe(second);
+  expect(document.activeElement).toBe(second);
+  fireEvent.click(second); // picking it off again
+  expect(document.querySelector('[data-kind="rule-ring"]')).toBeNull();
+  expect(document.activeElement).toBe(second);
 });

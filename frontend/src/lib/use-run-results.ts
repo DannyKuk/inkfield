@@ -18,6 +18,8 @@ export interface Load<T> {
   loading: boolean;
   /** The request for the current key failed. */
   failed: boolean;
+  /** The server answered but has nothing yet (a run that stopped to ask a question has no layout). */
+  empty: boolean;
   retry: () => void;
 }
 
@@ -40,7 +42,7 @@ function useLoad<T>(runId: string, enabled: boolean, key: number, fetchIt: () =>
       }));
     };
     fetchIt().then(
-      (data) => settle(data, data === null),
+      (data) => settle(data, false),
       () => settle(null, true),
     );
     return () => {
@@ -56,6 +58,7 @@ function useLoad<T>(runId: string, enabled: boolean, key: number, fetchIt: () =>
     data: mine?.data ?? null,
     loading: enabled && !settled,
     failed: enabled && settled && mine.failed,
+    empty: enabled && settled && !mine.failed && mine.data === null,
     retry: useCallback(() => setAttempt((n) => n + 1), []),
   };
 }

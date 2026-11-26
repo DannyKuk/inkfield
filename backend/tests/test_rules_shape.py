@@ -221,6 +221,17 @@ def test_rule9_two_doors_on_opposite_sides_of_a_hallway_are_two_passages():
     assert not r.passed and r.value == 2.0 and len(r.location) == 2
 
 
+def test_rule9_a_gap_in_the_outline_with_only_the_sheet_edge_past_it_is_no_passage():
+    outline = [((1, 1), (19.5, 1)), ((20.5, 1), (39, 1)), ((39, 1), (39, 29))]
+    outline += [((39, 29), (1, 29)), ((1, 29), (1, 1))]  # 0.6 m gap in the top wall
+    assert run_rule(9, make(walls=outline, a=A, b=B)).passed
+    outline = [((5, 5), (19, 5)), ((21, 5), (35, 5)), ((35, 5), (35, 25))]
+    outline += [((35, 25), (5, 25)), ((5, 25), (5, 5))]  # 1.6 m gap
+    hall = [((5, 7), (13.3, 7)), ((14.7, 7), (25.3, 7)), ((26.7, 7), (35, 7))]  # 1.6 m, 2 doors
+    r = run_rule(9, make(walls=outline + hall, a=(8, 20), b=(30, 20), x=(20, 15)))
+    assert r.value == 3.0 and {(14.0, 7.0), (26.0, 7.0)} <= set(r.location)
+
+
 @pytest.mark.parametrize("name", ["paper-sketch", "digital-sketch"])
 def test_rule9_on_the_samples(name):
     layout = Layout.model_validate_json((FIXTURES / f"{name}.layout.json").read_text())

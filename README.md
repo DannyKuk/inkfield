@@ -1,6 +1,6 @@
 # Map prototyper
 
-> Working name. Turing College AI Engineering capstone, in development (deadline 16 Dec 2026).
+> Working name. AI Engineering capstone, in development (deadline 16 Dec 2026).
 
 **Draw a shooter map on paper, walk through it in 3D a minute later.** Code reads the sketch, bots playtest it, and an AI agent proposes the smallest changes that make the map fair: spawns first, then the objective, then cover, walls last. You approve every change. Then pick a theme and export the scene as `.glb`.
 

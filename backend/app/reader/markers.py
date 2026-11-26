@@ -2,14 +2,15 @@
 
 import io
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from PIL import Image
 
+from app.layout import Layout, Markers
 from app.llm.decision import AskUser, Choice, ChoiceAnswer, DecisionClient, Picture
 from app.prompts import load_prompt
-from app.reader.sketch import Reading
+from app.reader.sketch import Cutout, Reading
 
 LETTERS = ("A", "B", "X")
 OTHER = "other"
@@ -65,3 +66,82 @@ def _letter(index: int, answer) -> Letter:
         return Letter(index, None, 0.0, {}, answer.reason)
     assert isinstance(answer, ChoiceAnswer)  # a Choice question gets a ChoiceAnswer or AskUser
     return Letter(index, answer.choice, answer.confidence, dict(answer.probabilities))
+
+
+@dataclass(frozen=True)
+class Candidate:
+    """A cutout the user may pick as a marker, with what Jev made of it."""
+
+    index: int  # into `reading.cutouts`
+    cutout: Cutout
+    label: str | None
+    probabilities: dict[str, float]
+
+
+@dataclass(frozen=True)
+class MarkerQuestion:
+    """The markers are not certain: the user says which cutout is A, B and X."""
+
+    reason: str
+    candidates: tuple[Candidate, ...]
+
+
+def read_markers(reading: Reading, client: DecisionClient) -> Layout | MarkerQuestion:
+    """The layout when Jev finds exactly one A, one B and one X, else a question for the user."""
+    return check_markers(reading, ask_letters(reading, client))
+
+
+def check_markers(reading: Reading, letters: list[Letter]) -> Layout | MarkerQuestion:
+    """Exactly one A, one B and one X, an answer for every cutout and no drawing lost, else ask."""
+    by_label: dict[str, list[int]] = {name: [] for name in LETTERS}
+    for letter in letters:
+        if letter.label in by_label:
+            by_label[letter.label].append(letter.index)
+    unanswered = [x for x in letters if x.label is None]
+    wrong = {name: len(found) for name, found in by_label.items() if len(found) != 1}
+    if unanswered or wrong:
+        found = ", ".join(f"{len(by_label[name])} of {name}" for name in LETTERS)
+        reason = f"Expected one A, one B and one X, found {found}."
+        if unanswered:
+            reason += f" Jev gave no answer for {len(unanswered)} of {len(letters)} cutouts."
+        return MarkerQuestion(reason, _candidates(reading, letters))
+    at = {name: found[0] for name, found in by_label.items()}
+    if lost := _lost_drawings(reading, set(at.values())):
+        reason = f"{len(lost)} small drawn part(s) are not A, B or X and cannot be kept as shapes."
+        return MarkerQuestion(reason, _candidates(reading, letters))
+    return _layout(reading, at)
+
+
+def _candidates(reading: Reading, letters: list[Letter]) -> tuple[Candidate, ...]:
+    """Every cutout, with Jev's label as a hint: Jev's probabilities never narrow the choice."""
+    return tuple(
+        Candidate(x.index, reading.cutouts[x.index], x.label, x.probabilities) for x in letters
+    )
+
+
+def _lost_drawings(reading: Reading, letters: set[int]) -> list[int]:
+    """Marker blobs that are no letter and have no cover or walls to give back."""
+    return [
+        i
+        for i, c in enumerate(reading.cutouts)
+        if c.read_as == "marker"
+        and i not in letters
+        and c.fallback_cover is None
+        and not c.fallback_walls
+    ]
+
+
+def _layout(reading: Reading, at: dict[str, int]) -> Layout:
+    """Marker points replace the letters' walls and covers; other marker blobs give theirs back."""
+    letter_cutouts = [reading.cutouts[i] for i in at.values()]
+    drop_walls = {w for c in letter_cutouts for w in c.walls}
+    drop_covers = {c.cover for c in letter_cutouts if c.cover is not None}
+    walls = [w for i, w in enumerate(reading.walls) if i not in drop_walls]
+    covers = [c for i, c in enumerate(reading.covers) if i not in drop_covers]
+    for cutout in reading.cutouts:
+        if cutout.read_as == "marker" and not any(cutout is c for c in letter_cutouts):
+            covers += [cutout.fallback_cover] if cutout.fallback_cover else []
+            walls += cutout.fallback_walls
+    point = {name: reading.cutouts[i].position[:2] for name, i in at.items()}
+    markers = Markers(spawn_a=point["A"], spawn_b=point["B"], objective=point["X"])
+    return replace(reading, walls=walls, covers=covers, markers_confirmed=True).to_layout(markers)

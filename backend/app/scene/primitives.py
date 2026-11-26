@@ -47,3 +47,5 @@ class SceneSpec(BaseModel):
     """The JSON handed to the Blender script."""
 
     primitives: list[Primitive]
+    size_m: tuple[float, float]  # map width and depth, for the preview camera
+    sky: tuple[float, float, float]  # background colour of the preview

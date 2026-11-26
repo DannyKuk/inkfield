@@ -1,19 +1,17 @@
 """The sketch reader: image array in, a reading in metres out. No model, no network.
 
-The reading holds walls, covers and unlabelled marker blobs. It is not a Layout until A, B and
-X are known (`Reading.to_layout`).
+The reading holds walls, covers, unlabelled marker blobs and cutouts of the small parts that may
+be letters. It is not a Layout until A, B and X are known (`Reading.to_layout`).
 
-Pipeline (each step is its own function so the later tickets slot in where marked):
+Pipeline:
 
     ink mask  ->  drop ink off the sheet of paper  ->  join dashed lines  ->  close pen gaps
-              ->  connected parts  ->  [#53 cut out marker blobs]  ->  classify each part
-              ->  close nearly-closed boxes  ->  skeleton -> segments  ->  pixels to metres
-
-Spike: docs/spikes/2026-11-sketch3d/codetrace.py. Decision: docs/decisions/sketch-reading.md.
+              ->  connected parts  ->  classify each part  ->  close nearly-closed boxes
+              ->  skeleton -> segments  ->  cut out small parts  ->  pixels to metres
 """
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -22,6 +20,7 @@ from app.reader.close import close_open_shape
 from app.reader.ink import ink_layers
 from app.reader.join import DIRECTION_REACH, MIN_DIRECTION_PX, End, join_dashed_lines, stroke_ends
 from app.reader.parts import (
+    CUTOUT_MAX,
     Marker,
     Shape,
     classify,
@@ -38,6 +37,34 @@ from app.reader.trace import Segment, trace_segments
 DEFAULT_WIDTH_M = 80.0  # the map is this wide in metres unless the caller says otherwise
 
 
+@dataclass(frozen=True)
+class PixelCutout:
+    """A small part that may be a letter, and what code read it as; indices into the reading."""
+
+    box: tuple[int, int, int, int]  # x, y, w, h of the part, px
+    image: np.ndarray  # RGB crop: the part with a margin of half its longest side
+    read_as: str  # "marker", "cover" or "walls": what the part stays if it is not A, B or X
+    marker: int | None = None
+    cover: int | None = None
+    walls: tuple[int, ...] = ()
+    fallback: tuple[Shape | None, tuple[Segment, ...]] = (None, ())  # a marker's cover and walls
+
+
+@dataclass(frozen=True)
+class Cutout:
+    """A cutout for the letter question, placed in metres; indices into the reading's lists."""
+
+    position: tuple[float, float, float]  # centre x, y and radius, like a marker candidate
+    box_px: tuple[int, int, int, int]  # x, y, w, h in the photo
+    image: np.ndarray
+    read_as: str
+    marker: int | None
+    cover: int | None
+    walls: tuple[int, ...]
+    fallback_cover: Cover | None = None  # what a marker blob is if it is no letter: put these
+    fallback_walls: tuple[Wall, ...] = ()  # in its place, so no drawn line is lost
+
+
 @dataclass
 class PixelReading:
     """What the reader found, still in pixels (x right, y down, origin top-left)."""
@@ -49,6 +76,7 @@ class PixelReading:
     markers: list[Marker] = field(default_factory=list)  # unlabelled: letter or symbol blobs
     bridges: list[Segment] = field(default_factory=list)  # breaks in dashed lines that were joined
     closures: list[Segment] = field(default_factory=list)  # gaps closed to make a cover
+    cutouts: list[PixelCutout] = field(default_factory=list)  # small parts, maybe letters
     dropped_parts: int = 0  # touching the photo edge
     sheet: list[tuple[int, int]] | None = None  # corners of the paper; None if none was found
     outside: list[Box] = field(default_factory=list)  # boxes of ink off the paper or on its edge
@@ -65,9 +93,9 @@ class Reading:
     """What the reader found, in metres. Not a Layout yet: it does not know A, B and X.
 
     `marker_candidates` are the unlabelled small blobs (x, y, radius), left to right.
-    `markers_confirmed` is always False here; spawn A, spawn B and the objective are decided
-    later (letters read in #54, the "exactly one of each, else ask the user" check in #55), and
-    only then `to_layout` builds the Layout.
+    `cutouts` are every small part that may be a letter (blobs, small covers, short lines), with
+    a picture and what code read it as. The reader never reads letters: `markers_confirmed` is
+    always False here, and `to_layout` builds the Layout once A, B and X are known.
     """
 
     size_m: tuple[float, float]
@@ -75,6 +103,7 @@ class Reading:
     covers: list[Cover]
     marker_candidates: list[tuple[float, float, float]]
     pixels: PixelReading
+    cutouts: list[Cutout] = field(default_factory=list)
     markers_confirmed: bool = False
 
     def to_layout(self, markers: Markers) -> Layout:
@@ -110,8 +139,10 @@ def read_pixels(image: np.ndarray) -> PixelReading:
             result.dropped_parts += 1
         else:
             parts.append(part)
+    rgb = _rgb(image)
     for part in parts:
-        # seam #53: cut marker blobs out of the part here, before classifying it
+        before = len(result.walls), len(result.covers), len(result.markers)
+        bounds = (part.x, part.y, part.w, part.h)
         found = classify(part, width, eps)
         if not isinstance(found, Shape):  # lines or a small blob: maybe a box that nearly closes
             if ends is None:
@@ -120,19 +151,63 @@ def read_pixels(image: np.ndarray) -> PixelReading:
             if (box := close_open_shape(part, own, width, eps)) is not None:
                 part, found, bridge = box
                 result.closures.append(bridge)
-        lines = part.mask
+        fallback: tuple[Shape | None, list[Segment]] = (None, [])
         if isinstance(found, Marker):
             result.markers.append(found)
-            continue
-        if isinstance(found, Shape):
-            result.covers.append(found)
-            lines = without_outline(part, found, gap)
-            if lines.sum() < gap * 20:
-                continue
-        result.walls += trace_segments(lines, min_path_px=gap * 3, eps=eps)
-    result.markers.sort(key=lambda m: (m.x, m.y))
+            fallback = _geometry(part, classify(part, width, eps, symbols=False), gap, eps)
+        else:
+            cover, walls = _geometry(part, found, gap, eps)
+            result.covers += [cover] if cover else []
+            result.walls += walls
+        if max(bounds[2:]) < CUTOUT_MAX * width:
+            result.cutouts.append(_cutout(rgb, bounds, found, before, result, fallback))
+    order = sorted(
+        range(len(result.markers)), key=lambda i: (result.markers[i].x, result.markers[i].y)
+    )
+    result.markers = [result.markers[i] for i in order]
+    rank = {old: new for new, old in enumerate(order)}
+    result.cutouts = [
+        replace(c, marker=rank[c.marker]) if c.marker is not None else c for c in result.cutouts
+    ]
     result.seconds = time.perf_counter() - t0
     return result
+
+
+def _rgb(image: np.ndarray) -> np.ndarray:
+    """RGB uint8 copy of an RGB, RGBA or grey image; transparent counts as white paper."""
+    if image.ndim == 2:
+        return np.repeat(image[..., None], 3, axis=2)
+    if image.shape[-1] == 4:
+        alpha = image[..., 3:4].astype(np.float32) / 255.0
+        return (image[..., :3] * alpha + 255.0 * (1.0 - alpha)).round().astype(np.uint8)
+    return image[..., :3]
+
+
+def _geometry(part, found: Shape | None, gap: int, eps: float) -> tuple[Shape | None, list]:
+    """The cover and the traced walls of a part that is not a marker."""
+    if not isinstance(found, Shape):
+        return None, trace_segments(part.mask, min_path_px=gap * 3, eps=eps)
+    lines = without_outline(part, found, gap)
+    if lines.sum() < gap * 20:
+        return found, []
+    return found, trace_segments(lines, min_path_px=gap * 3, eps=eps)
+
+
+def _cutout(rgb, box, found, before, result: PixelReading, fallback) -> PixelCutout:
+    """The cutout of one small part, pointing at what was just read from it."""
+    x, y, w, h = box
+    pad = max(w, h) // 2
+    image = rgb[max(0, y - pad) : y + h + pad, max(0, x - pad) : x + w + pad].copy()
+    n_walls, n_covers, n_markers = before
+    walls = tuple(range(n_walls, len(result.walls)))
+    if isinstance(found, Marker):
+        cover, fallback_walls = fallback
+        return PixelCutout(
+            box, image, "marker", marker=n_markers, fallback=(cover, tuple(fallback_walls))
+        )
+    if isinstance(found, Shape):
+        return PixelCutout(box, image, "cover", cover=n_covers, walls=walls)
+    return PixelCutout(box, image, "walls", walls=walls)
 
 
 def to_metres(pixels: PixelReading, width_m: float = DEFAULT_WIDTH_M) -> Reading:
@@ -147,14 +222,30 @@ def to_metres(pixels: PixelReading, width_m: float = DEFAULT_WIDTH_M) -> Reading
     def m(x: float, y: float) -> tuple[float, float]:
         return round((x + 0.5) * scale, 3), round((y + 0.5) * scale, 3)
 
+    def cover(shape: Shape) -> Cover:
+        return Cover(points=[m(x, y) for x, y in shape.points], height=shape.height)
+
     return Reading(
         size_m=(width_m, round(height_px * scale, 3)),
         walls=[Wall(a=m(*a), b=m(*b)) for a, b in pixels.walls],
-        covers=[
-            Cover(points=[m(x, y) for x, y in c.points], height=c.height) for c in pixels.covers
-        ],
+        covers=[cover(c) for c in pixels.covers],
         marker_candidates=[(*m(k.x, k.y), round(k.r * scale, 3)) for k in pixels.markers],
         pixels=pixels,
+        cutouts=[
+            Cutout(
+                (*m(x + w / 2, y + h / 2), round(max(w, h) / 2 * scale, 3)),
+                (x, y, w, h),
+                c.image,
+                c.read_as,
+                c.marker,
+                c.cover,
+                c.walls,
+                cover(c.fallback[0]) if c.fallback[0] else None,
+                tuple(Wall(a=m(*a), b=m(*b)) for a, b in c.fallback[1]),
+            )
+            for c in pixels.cutouts
+            for x, y, w, h in [c.box]
+        ],
     )
 
 

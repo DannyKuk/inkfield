@@ -1,10 +1,39 @@
-"""FastAPI entry point."""
+"""FastAPI entry point. One server worker: run state lives in this process."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-app = FastAPI(title="Map prototyper")
+from app.agent.runs import PipelineRunner
+from app.api import runs
+from app.api.drivers import RunDrivers
+from app.api.errors import register_errors
+from app.settings import Settings, get_settings
 
 
-@app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+def create_app(settings: Settings | None = None) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app.state.settings = settings or get_settings()
+        async with PipelineRunner.open(app.state.settings) as runner:
+            await runner.reconcile()
+            app.state.runner = runner
+            app.state.drivers = RunDrivers(runner)
+            try:
+                yield
+            finally:
+                await app.state.drivers.shutdown()
+
+    app = FastAPI(title="Map prototyper", lifespan=lifespan)
+    register_errors(app)
+    app.include_router(runs.router)
+
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    return app
+
+
+app = create_app()

@@ -106,7 +106,8 @@ Every error is JSON: `{"error": {"code", "message", "details"?}}`. `details` is 
 | 413 | `too_large`, `image_too_big` | Body over the limit |
 | 415 | `unsupported_media_type`, `unsupported_type` | Wrong content type; image is not png, jpg or heic |
 | 422 | `validation_error`, `invalid_answer`, `missing_image`, `corrupt_image` | Bad body or layout; answer is not an option or `skip`; no `image` field; unreadable image |
+| 500 | `internal_error` | An unhandled server error |
 
 ## Not there yet
 
-Playtest results and the 3D scene file are not served: the app gets them from later tickets. There is no CORS setting, so a browser page on another origin than the API needs a proxy.
+Playtest results and the 3D scene file are not served: the app gets them from later tickets. Browser pages call the API directly: `CORS_ORIGINS` lists the allowed origins (default `localhost:3000`).

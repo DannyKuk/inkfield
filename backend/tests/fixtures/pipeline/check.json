@@ -1,8 +1,211 @@
 {
-  "passed": true,
-  "rules": [
-    {"id": "bounds", "passed": true},
-    {"id": "reachable", "passed": true},
-    {"id": "equal_walks", "passed": true}
-  ]
+ "passed": false,
+ "rules": [
+  {
+   "id": 1,
+   "name": "Spawns far apart",
+   "kind": "must",
+   "passed": true,
+   "value": 53.6,
+   "threshold": 39.8,
+   "unit": "m",
+   "explanation": "The spawns are 53.6 m apart on foot, at least 39.8 m (60% of the longest walk, 66.3 m).",
+   "location": [
+    [
+     13.0,
+     34.7
+    ],
+    [
+     52.9,
+     10.5
+    ]
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Spawns can't see each other",
+   "kind": "must",
+   "passed": true,
+   "value": 0.0,
+   "threshold": 0.0,
+   "unit": "can see",
+   "explanation": "The two spawns can't see each other.",
+   "location": [
+    [
+     13.0,
+     34.7
+    ],
+    [
+     52.9,
+     10.5
+    ]
+   ]
+  },
+  {
+   "id": 3,
+   "name": "No spawn camping",
+   "kind": "must",
+   "passed": false,
+   "value": 3.8,
+   "threshold": 5.0,
+   "unit": "s",
+   "explanation": "An enemy from spawn B reaches a spot that sees spawn A in only 3.8 s (needs 5.0 s). Block that view with a wall or tall cover.",
+   "location": [
+    [
+     13.0,
+     34.7
+    ],
+    [
+     54.75,
+     28.75
+    ]
+   ]
+  },
+  {
+   "id": 4,
+   "name": "X has cover",
+   "kind": "suggest",
+   "passed": true,
+   "value": 1.0,
+   "threshold": 1.0,
+   "unit": "covers near X",
+   "explanation": "X has cover within 8 m on foot that both spawns can reach (1).",
+   "location": [
+    [
+     32.3,
+     19.9
+    ],
+    [
+     35.660000000000004,
+     10.32
+    ]
+   ]
+  },
+  {
+   "id": 5,
+   "name": "X not visible from a spawn",
+   "kind": "must",
+   "passed": true,
+   "value": 0.0,
+   "threshold": 0.0,
+   "unit": "spawns that see X",
+   "explanation": "Neither spawn can see X.",
+   "location": [
+    [
+     32.3,
+     19.9
+    ]
+   ]
+  },
+  {
+   "id": 6,
+   "name": "At least 2 routes to X",
+   "kind": "suggest",
+   "passed": true,
+   "value": 0.0,
+   "threshold": 1.0,
+   "unit": "m shared",
+   "explanation": "Each spawn has a second route to X; the routes share at most 0 m.",
+   "location": [
+    [
+     13.0,
+     34.7
+    ],
+    [
+     52.9,
+     10.5
+    ],
+    [
+     32.3,
+     19.9
+    ]
+   ]
+  },
+  {
+   "id": 7,
+   "name": "No long open crossings",
+   "kind": "suggest",
+   "passed": true,
+   "value": 8.3,
+   "threshold": 15.0,
+   "unit": "m",
+   "explanation": "No stretch of the routes to X is open for more than 15 m (longest: 8.3 m without cover within 3 m).",
+   "location": [
+    [
+     24.75,
+     21.75
+    ],
+    [
+     32.25,
+     19.75
+    ]
+   ]
+  },
+  {
+   "id": 8,
+   "name": "No extreme sightlines",
+   "kind": "suggest",
+   "passed": false,
+   "value": 47.0,
+   "threshold": 40.0,
+   "unit": "m",
+   "explanation": "The walk from spawn A to X has a clear line of sight 47.0 m long; keep it under 40 m.",
+   "location": [
+    [
+     13.25,
+     34.75
+    ],
+    [
+     59.69999999999999,
+     27.778305550497294
+    ]
+   ]
+  },
+  {
+   "id": 9,
+   "name": "Passages wide enough",
+   "kind": "must",
+   "passed": true,
+   "value": 0.0,
+   "threshold": 0.0,
+   "unit": "narrow gaps",
+   "explanation": "Every passage is at least 2.0 m wide, or closed.",
+   "location": []
+  },
+  {
+   "id": 10,
+   "name": "No sealed areas",
+   "kind": "must",
+   "passed": true,
+   "value": 40.5,
+   "threshold": 50.0,
+   "unit": "m\u00b2",
+   "explanation": "No large walled-in area is cut off from the spawns. Small closed shapes are treated as solid blocks.",
+   "location": []
+  },
+  {
+   "id": 11,
+   "name": "Similar timing to X",
+   "kind": "suggest",
+   "passed": true,
+   "value": 9.5,
+   "threshold": 10.0,
+   "unit": "%",
+   "explanation": "Spawn A walks to X in 5.6 s and spawn B in 5.1 s, a difference of 9.5% (limit 10.0%).",
+   "location": [
+    [
+     13.0,
+     34.7
+    ],
+    [
+     52.9,
+     10.5
+    ],
+    [
+     32.3,
+     19.9
+    ]
+   ]
+  }
+ ]
 }

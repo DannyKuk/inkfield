@@ -31,3 +31,9 @@ Code: `backend/app/api/events.py` (the route), `backend/app/agent/history.py` (t
 ## Contract page (#48)
 
 The contract the app codes against is [docs/api.md](../api.md): endpoints, bodies, events with an example stream, error codes. It is written by hand, not generated: OpenAPI leaves out the event stream (the part the app depends on most) and its bodies are loose here (`question` and `layout` are plain objects). Instead of copying, `backend/tests/test_api_docs.py` fails when the page drifts: every route, `Run` field, status, event name and error code in the code must be on the page, and the example events must have the keys of a real stub run.
+
+## Results and scene files
+
+Code: `backend/app/api/results.py` (mounted from `runs.py`). `check`, `playtest` and `scene` come from the run's checkpoint state, each in its own call: the playtest carries the kill-zone grid (tens of KB), so it stays out of the run body; the layout is already in it. A result that is not there yet (stage not reached, run not started) is 404 `not_ready`; an unknown run is 404 `run_not_found`. The responses are typed models, so a result that drifts from its documented fields fails as a 500 in a test, not silently in the app.
+
+The files are two fixed routes (`scene.glb`, `scene.png`) that read the known names from `<files dir>/<run id>/`. There is no path parameter, so no request can name another file. The run id is checked against the runs table first. One scene is built per run, in the layout's theme; a theme switch in the viewer needs a rebuild call that does not exist yet.

@@ -35,6 +35,85 @@ export interface Run {
   versions: RunVersion[];
 }
 
+/** A point in metres (layout contract: origin top-left, y down). */
+export type Point = [number, number];
+
+/** One rule's finding; yes/no rules measure 1 ("yes") against 0. */
+export interface RuleResult {
+  id: number;
+  name: string;
+  /** A `suggest` rule never fails the check. */
+  kind: "must" | "suggest";
+  passed: boolean;
+  value: number | null;
+  threshold: number | null;
+  unit: string;
+  explanation: string;
+  /** Where to mark the rule on the map. */
+  location: Point[];
+}
+
+export interface Check {
+  /** Every `must` rule holds. */
+  passed: boolean;
+  rules: RuleResult[];
+}
+
+export type ConfidenceInterval = [number, number];
+
+/** Rounds played from one arrangement of the spawns; team A starts at `spawn`. */
+export interface PlaytestSide {
+  spawn: "spawn_a" | "spawn_b";
+  rounds: number;
+  a_wins: number;
+  b_wins: number;
+  draws: number;
+  /** Null when every round was a draw. */
+  a_win_rate: number | null;
+  a_win_ci95: ConfidenceInterval | null;
+  kills: number;
+  kills_near_x: number | null;
+  first_contact_s: number | null;
+  first_contact_rounds: number;
+  round_s: number;
+  /** Rounds per ending: elimination, capture, timeout. */
+  endings: Record<string, number>;
+}
+
+/** Kills per cell over the map: `counts[row][col]`, origin top-left. */
+export interface KillZones {
+  cell_m: number;
+  cols: number;
+  rows: number;
+  counts: number[][];
+}
+
+export interface Playtest {
+  /** Per arrangement. */
+  rounds: number;
+  normal: PlaytestSide;
+  swapped: PlaytestSide;
+  spawn_a_win_rate: number | null;
+  spawn_a_win_ci95: ConfidenceInterval | null;
+  kills_near_x: number | null;
+  first_contact_s: number | null;
+  round_s: number;
+  kill_zones: KillZones;
+  near_x_m: number;
+  batches: { seed: number; rounds: number }[];
+  /** All three win shares are in the fair band. */
+  fair: boolean;
+}
+
+export type SceneFile = "glb" | "preview";
+
+export interface Scene {
+  theme: string;
+  /** Paths on the API; `sceneFileUrl` makes them full URLs. */
+  glb: string;
+  preview: string;
+}
+
 /** One event of a run; `id` is missing on the closing events the server makes up for idle runs. */
 export type RunEvent = { id?: number } & (
   | { event: "stage_started"; data: { stage: string } }
@@ -119,6 +198,15 @@ export function createApi({ baseUrl = apiBaseUrl(), fetch: fetchFn }: ApiOptions
         { "Content-Type": "application/json" },
       ),
     eventsUrl: (id: string) => `${root}/runs/${encodeURIComponent(id)}/events`,
+    /** Rule results of the last checked layout; an `ApiError` `not_ready` before the check ran. */
+    getCheck: (id: string) => call<Check>(`/runs/${encodeURIComponent(id)}/check`),
+    /** Bot numbers of the last played layout; `not_ready` before the playtest ran. */
+    getPlaytest: (id: string) => call<Playtest>(`/runs/${encodeURIComponent(id)}/playtest`),
+    /** The built scene; `not_ready` until the scene stage is done. */
+    getScene: (id: string) => call<Scene>(`/runs/${encodeURIComponent(id)}/scene`),
+    /** Full URL of a scene file: load the `.glb` in the viewer, show the preview in an `<img>`. */
+    sceneFileUrl: (id: string, file: SceneFile) =>
+      `${root}/runs/${encodeURIComponent(id)}/${file === "glb" ? "scene.glb" : "scene.png"}`,
   };
 }
 

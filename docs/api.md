@@ -11,6 +11,11 @@ JSON in and out, metres in layouts ([layout contract](design.md), schema in [lay
 | `POST /runs` | `multipart/form-data` with a file in `image`, or `application/json` `{"layout": Layout}` | 202 + Run |
 | `GET /runs/{id}` | none | 200 + Run |
 | `POST /runs/{id}/answer` | `{"interrupt_id": string, "answer": string}` | 202 + Run |
+| `GET /runs/{id}/check` | none | 200 + Check, or 404 `not_ready` |
+| `GET /runs/{id}/playtest` | none | 200 + Playtest, or 404 `not_ready` |
+| `GET /runs/{id}/scene` | none | 200 + Scene, or 404 `not_ready` |
+| `GET /runs/{id}/scene.glb` | none | 200, `model/gltf-binary`, or 404 `not_ready` |
+| `GET /runs/{id}/scene.png` | none | 200, `image/png`, or 404 `not_ready` |
 | `GET /runs/{id}/events` | none; header `Last-Event-ID` optional | 200, `text/event-stream` |
 | `GET /health` | none | 200 `{"status": "ok"}` |
 
@@ -33,6 +38,32 @@ Starting from an image takes png, jpg or heic up to 15 MB; a layout body up to 1
 ### Question
 
 `{interrupt_id, round, question, options, skip}`. `options` is a list of `{id, label, ...}` (extra fields depend on the question, for fix rounds `cost`, `marker`, `delta`). `skip` is the id that means "none of these". The `answer` is an option `id` or `skip`.
+
+## Results
+
+The layout is in the Run (`layout`, newest version). Rule results, bot numbers and the scene have their own calls, each a 404 `not_ready` until its stage has produced it (a stage's result stays after the run moves on). `check` and `playtest` are the last finished round's: the run's `stage` and `versions` say which layout they belong to.
+
+### Check (`GET /runs/{id}/check`)
+
+`{passed, rules}`. `passed` is true when every `must` rule holds. `rules` is a list of:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | number | Rule number |
+| `name`, `explanation` | string | Short name; one plain sentence with the measured numbers |
+| `kind` | `must`, `suggest` | A `suggest` rule never fails the check |
+| `passed` | boolean | The rule holds |
+| `value`, `threshold` | number or null | What was measured and what it is held against, in `unit` (yes/no rules: 1 against 0) |
+| `unit` | string | `m`, `s`, `can see` ... |
+| `location` | list of `[x, y]` | Metres, layout contract: where to draw the marker on the map |
+
+### Playtest (`GET /runs/{id}/playtest`)
+
+The bot numbers of the last round: `rounds` (per arrangement), `normal` and `swapped` (one per arrangement, with `spawn`, `a_wins`, `b_wins`, `draws`, `a_win_rate`, `a_win_ci95`, `kills`, `kills_near_x`, `first_contact_s`, `first_contact_rounds`, `round_s`, `endings`), the pooled `spawn_a_win_rate`, `spawn_a_win_ci95`, `kills_near_x`, `first_contact_s`, `round_s`, `kill_zones` (`cell_m`, `cols`, `rows`, `counts`: kills per cell as `counts[row][col]`, origin top-left), `near_x_m`, `batches` (`seed`, `rounds`) and `fair` (all three win shares are in 45 to 55%). Win rates and shares are 0 to 1; a rate is null when no round was decided.
+
+### Scene (`GET /runs/{id}/scene`)
+
+`theme` is the theme the scene was built in; `glb` and `preview` are the paths of its files on this API (`/runs/{id}/scene.glb`, `/runs/{id}/scene.png`). The files are exactly those two names from the run's own folder; nothing in the request picks a file. The scene is built once, after the last round, in the layout's theme (`theme` in the layout, else `industrial`).
 
 ## Events (`GET /runs/{id}/events`)
 
@@ -100,7 +131,7 @@ Every error is JSON: `{"error": {"code", "message", "details"?}}`. `details` is 
 | Status | Codes | When |
 |---|---|---|
 | 400 | `bad_form`, `bad_last_event_id` | Broken multipart body; `Last-Event-ID` is not a number |
-| 404 | `run_not_found`, `not_found` | No such run or path |
+| 404 | `run_not_found`, `not_found`, `not_ready` | No such run or path; the stage has not made that result yet |
 | other | `http_error` | Any other framework error, e.g. 405 for the wrong method |
 | 409 | `conflict` | Not waiting, old `interrupt_id`, or the run is already running |
 | 413 | `too_large`, `image_too_big` | Body over the limit |
@@ -109,4 +140,4 @@ Every error is JSON: `{"error": {"code", "message", "details"?}}`. `details` is 
 
 ## Not there yet
 
-Playtest results and the 3D scene file are not served: the app gets them from later tickets. There is no CORS setting, so a browser page on another origin than the API needs a proxy.
+Building the scene again in another theme is not there: a run has one scene, in the layout's theme. There is no CORS setting, so a browser page on another origin than the API needs a proxy.

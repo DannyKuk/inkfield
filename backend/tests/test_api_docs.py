@@ -70,6 +70,12 @@ def test_every_run_field_and_status_is_in_the_doc() -> None:
     for model in (RunOut, VersionOut):
         for field in model.model_fields:
             assert f"`{field}`" in DOC, f"{model.__name__}.{field} is not in docs/api.md"
+    from app.api import results
+
+    models = (results.CheckOut, results.RuleOut, results.PlaytestOut, results.SideOut)
+    for model in (*models, results.SceneOut, results.KillZonesOut, results.BatchOut):
+        for field in model.model_fields:
+            assert f"`{field}`" in DOC, f"{model.__name__}.{field} is not in docs/api.md"
     for status in RunStatus:
         assert f"`{status.value}`" in DOC
 

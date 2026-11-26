@@ -88,11 +88,12 @@ Every module reads and writes the same layout. Units are **metres**, origin top-
   "walls": [{"a": [12.0, 14.5], "b": [61.0, 18.0]}],
   "covers": [{"points": [[20.0, 15.0], [24.0, 15.0], [24.0, 19.0], [20.0, 19.0]], "height": "low"}],
   "markers": {"spawn_a": [18.1, 25.9], "spawn_b": [46.7, 18.9], "objective": [44.3, 29.3]},
-  "theme": null
+  "theme": null,
+  "outside": []
 }
 ```
 
-`height` is `low` (~1 m, blocks movement, not sight) or `full` (~3 m, blocks both). Walls are 0.4 m thick, 3.5 m high. All points lie inside `size_m` (edges allowed); there is exactly one `spawn_a`, `spawn_b` and `objective`. Code: `backend/app/layout.py`; JSON Schema for the frontend: [`layout.schema.json`](layout.schema.json); details and the sample fixtures: [decision](decisions/layout.md).
+`height` is `low` (~1 m, blocks movement, not sight) or `full` (~3 m, blocks both). `outside` (optional) holds a point in each piece of ground behind a closed gap that the user called outside the map ([decision](decisions/map-area.md)). Walls are 0.4 m thick, 3.5 m high. All points lie inside `size_m` (edges allowed); there is exactly one `spawn_a`, `spawn_b` and `objective`. Code: `backend/app/layout.py`; JSON Schema for the frontend: [`layout.schema.json`](layout.schema.json); details and the sample fixtures: [decision](decisions/layout.md).
 
 ## 6. Map rules
 

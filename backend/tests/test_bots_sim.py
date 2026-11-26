@@ -10,6 +10,7 @@ import pytest
 from app.bots import Arena, play_round
 from app.bots.sim import HP, ROLES, TIME_LIMIT_S
 from app.layout import Layout
+from app.rules.grid import Grid
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -32,24 +33,36 @@ def rect(x0, y0, x1, y1):
     return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 
 
+MIRROR_W = 60.5  # the axis x = 30.25 is the centre of a grid cell, so the grid mirrors exactly
+
+
 def mirrored() -> Layout:
-    """A 60 x 40 m arena, left half mirrored onto the right; spawns at the sides, X between."""
+    """A 60.5 x 40 m arena, left half mirrored onto the right; markers on cell centres."""
     left = [((20, 5), (20, 17)), ((20, 23), (20, 35)), ((12, 12), (20, 12)), ((12, 28), (20, 28))]
-    outline = [((2, 2), (58, 2)), ((58, 2), (58, 38)), ((58, 38), (2, 38)), ((2, 38), (2, 2))]
-    right = [((60 - a[0], a[1]), (60 - b[0], b[1])) for a, b in left]
+    outline = [
+        ((2, 2), (MIRROR_W - 2, 2)),
+        ((MIRROR_W - 2, 2), (MIRROR_W - 2, 38)),
+        ((MIRROR_W - 2, 38), (2, 38)),
+        ((2, 38), (2, 2)),
+    ]
+    right = [((MIRROR_W - a[0], a[1]), (MIRROR_W - b[0], b[1])) for a, b in left]
     walls = left + right + outline
     covers = [
         {"points": rect(24, 16, 26, 19), "height": "low"},
-        {"points": rect(34, 16, 36, 19), "height": "low"},
-        {"points": rect(28, 14, 32, 26), "height": "full"},
+        {"points": rect(MIRROR_W - 26, 16, MIRROR_W - 24, 19), "height": "low"},
+        {"points": rect(28.25, 14, 32.25, 26), "height": "full"},
     ]
     return Layout.model_validate(
         {
             "version": 1,
-            "size_m": [60.0, 40.0],
+            "size_m": [MIRROR_W, 40.0],
             "walls": [{"a": list(a), "b": list(b)} for a, b in walls],
             "covers": covers,
-            "markers": {"spawn_a": [6.0, 20.0], "spawn_b": [54.0, 20.0], "objective": [30.0, 31.0]},
+            "markers": {
+                "spawn_a": [6.25, 20.25],
+                "spawn_b": [MIRROR_W - 6.25, 20.25],
+                "objective": [30.25, 31.25],
+            },
         }
     )
 
@@ -126,6 +139,20 @@ def test_mirrored_map_is_symmetric_where_it_should_be():
     assert arena.static_path_m["A"] == pytest.approx(arena.static_path_m["B"], abs=0.5)
     wins = [play_round(arena, s).winner for s in range(60)]
     assert {"A", "B"} <= set(wins)
+
+
+def test_mirrored_map_is_mirror_symmetric_on_the_grid():
+    layout = mirrored()
+    arena = Arena(layout)
+    cols = arena.cols
+    assert np.array_equal(
+        Grid.from_layout(layout).blocked, Grid.from_layout(layout).blocked[:, ::-1]
+    )
+    assert np.array_equal(arena.blocked, arena.blocked[:, ::-1])
+    assert np.array_equal(arena.cover, arena.cover[:, ::-1])
+    (ra, ca), (rb, cb) = arena.spawn["A"], arena.spawn["B"]
+    assert (ra, ca + cb) == (rb, cols - 1)
+    assert arena.x[1] == cols // 2  # X's cell is the middle column
 
 
 def test_layout_is_not_changed():

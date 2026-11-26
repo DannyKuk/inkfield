@@ -82,6 +82,11 @@ class Settings(BaseSettings):
         """Pipeline runs: the runs table and the graph checkpoints (two SQLite files)."""
         return self.data_dir / "runs"
 
+    @property
+    def run_files_dir(self) -> Path:
+        """Files a run makes (the `.glb` and its preview): one folder per run id."""
+        return self.runs_dir / "files"
+
     @field_validator("data_dir")
     @classmethod
     def _data_dir_outside_repo(cls, value: Path) -> Path:

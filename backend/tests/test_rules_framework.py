@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from app.layout import Layout
-from app.rules.base import load_rules, run_all, run_rule
+from app.rules.base import check, load_rules, run_rule
 from app.rules.config import load_config
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -96,8 +96,8 @@ def test_rule5_fails_when_a_spawn_sees_x():
     assert r.location[0] == (10.0, 8.0) and (1.0, 8.0) in r.location
 
 
-def test_run_all_returns_results_in_rule_order_and_serialises():
-    results = run_all(make(walls=DIVIDER, x=(10.0, 1.0)))
+def test_check_returns_results_in_rule_order_and_serialises():
+    results = check(make(walls=DIVIDER, x=(10.0, 1.0)))
     assert [r.id for r in results] == sorted(r.id for r in results)
     assert {1, 2, 5} <= {r.id for r in results}
     assert all(
@@ -109,7 +109,7 @@ def test_run_all_returns_results_in_rule_order_and_serialises():
 @pytest.mark.parametrize("name", ["paper-sketch", "digital-sketch"])
 def test_rules_run_on_the_samples(name):
     layout = Layout.model_validate_json((FIXTURES / f"{name}.layout.json").read_text())
-    for r in run_all(layout):
+    for r in check(layout):
         assert r.explanation
 
 

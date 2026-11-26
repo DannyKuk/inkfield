@@ -70,7 +70,39 @@ def to_blender(p: tuple[float, float]) -> tuple[float, float]:
     return (p[0], -p[1])
 
 
-def inset_polygon(pts: list[tuple[float, float]], d: float) -> list[tuple[float, float]]:
+Pt2 = tuple[float, float]
+_CLEARANCE_SHARE = 0.4  # below half, so two corners closing on one edge can't meet
+
+
+def _dist_to_segment(p: Pt2, a: Pt2, b: Pt2) -> float:
+    ex, ey = b[0] - a[0], b[1] - a[1]
+    t = ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / (ex * ex + ey * ey)
+    t = max(0.0, min(1.0, t))
+    return math.hypot(p[0] - a[0] - t * ex, p[1] - a[1] - t * ey)
+
+
+def _properly_cross(a: Pt2, b: Pt2, c: Pt2, d: Pt2) -> bool:
+    def side(p: Pt2, q: Pt2, r: Pt2) -> float:
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    return side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0
+
+
+def _roof_is_clean(roof: list[Pt2], outline: list[Pt2]) -> bool:
+    """No roof edge crosses the outline or another roof edge."""
+    n = len(roof)
+    roof_edges = [(roof[i], roof[(i + 1) % n]) for i in range(n)]
+    outline_edges = [(outline[i], outline[(i + 1) % n]) for i in range(n)]
+    for i, (a, b) in enumerate(roof_edges):
+        if any(_properly_cross(a, b, c, d) for c, d in outline_edges):
+            return False
+        # edges i and j touch at a shared corner when adjacent
+        if any(_properly_cross(a, b, c, d) for c, d in roof_edges[i + 2 : n - (i == 0)]):
+            return False
+    return True
+
+
+def inset_polygon(pts: list[Pt2], d: float) -> list[Pt2]:
     """Move every corner inward along its bisector so each edge sits `d` inside (mitred)."""
     n = len(pts)
     area = sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1], strict=True))
@@ -83,14 +115,32 @@ def inset_polygon(pts: list[tuple[float, float]], d: float) -> list[tuple[float,
     normals = [
         (-sign * ey / ln, sign * ex / ln) for (ex, ey), ln in zip(edges, lengths, strict=True)
     ]
-    out = []
+    moves = []
     for i, (x, y) in enumerate(pts):
         n1, n2 = normals[i - 1], normals[i]
         k = d / max(
             1 + n1[0] * n2[0] + n1[1] * n2[1], 0.2
         )  # long spikes at sharp corners are capped
-        out.append((x + (n1[0] + n2[0]) * k, y + (n1[1] + n2[1]) * k))
-    return out
+        mx, my = (n1[0] + n2[0]) * k, (n1[1] + n2[1]) * k
+        # a reflex corner near a thin strip must not travel across it
+        room = _CLEARANCE_SHARE * min(
+            (
+                _dist_to_segment((x, y), pts[j], pts[(j + 1) % n])
+                for j in range(n)
+                if j not in ((i - 1) % n, i)
+            ),
+            default=math.inf,
+        )
+        scale = min(1.0, room / math.hypot(mx, my)) if mx or my else 1.0
+        moves.append((mx * scale, my * scale))
+    # edges can still cross between corners (spikes thinner than the inset): shrink until clean
+    for share in (*(0.5**k for k in range(10)), 0.0):
+        roof = [
+            (x + share * mx, y + share * my) for (x, y), (mx, my) in zip(pts, moves, strict=True)
+        ]
+        if _roof_is_clean(roof, pts):
+            return roof
+    return list(pts)
 
 
 def wall(theme: Theme, p: WallParams, rng: random.Random) -> list[Primitive]:

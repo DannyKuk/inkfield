@@ -1,6 +1,6 @@
 # Map prototyper
 
-Turing College AI Engineering capstone, deadline 16 Dec 2026. Sketch a shooter map → 3D → bots playtest → staged fix rounds the user approves → themed scene. Start with [`docs/design.md`](docs/design.md) (short) and [`docs/plan.md`](docs/plan.md); decisions in `docs/decisions/`, spike evidence in `docs/spikes/`.
+AI Engineering capstone, deadline 16 Dec 2026. Sketch a shooter map → 3D → bots playtest → staged fix rounds the user approves → themed scene. Start with [`docs/design.md`](docs/design.md) (short) and [`docs/plan.md`](docs/plan.md); decisions in `docs/decisions/`, spike evidence in `docs/spikes/`.
 
 ## How we work
 

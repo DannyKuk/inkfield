@@ -9,8 +9,10 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from langchain_core.callbacks import AsyncCallbackHandler, BaseCallbackHandler
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
+from langchain_core.tracers._streaming import _V2StreamingCallbackHandler
 
 from app.agent.runs import PipelineRunner, RunStatus
 from app.llm import make_llm, structured
@@ -118,9 +120,27 @@ def test_price_file_names_the_two_models():
     assert set(prices) >= {LUNA, "typesafe/jev-1.14"}
     luna = price_of(LUNA, 1_000_000, 1_000_000, prices)
     assert luna == pytest.approx(prices[LUNA].input + prices[LUNA].output)
-    assert price_of("typesafe/jev-1.14", 0, 0, prices) == 0.0006
+    assert price_of("typesafe/jev-1.14", 4785, 0, prices) == pytest.approx(0.00020097)
     with pytest.raises(UnknownPrice):
         price_of("nobody/model", 1, 1, prices)
+
+
+@pytest.mark.parametrize(
+    "model", ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
+)
+def test_anthropic_provider_finds_a_price_for_each_claude_id(tmp_path, model):
+    led = ledger(tmp_path)
+    llm = make_llm(settings(llm_provider="anthropic", model=model, model_mode="live"), ledger=led)
+    params = llm._get_invocation_params()
+    CostCallback(led).on_chat_model_start({}, [[]], run_id=uuid4(), invocation_params=params)
+    assert price_of(model, 1_000_000, 0, load_prices()) > 0
+
+
+def test_long_prompt_tier_applies_only_above_the_threshold():
+    prices = load_prices()
+    assert price_of("claude-haiku-5-5", 100_000, 1_000_000, prices) == pytest.approx(0.01 + 0.5)
+    long = price_of("claude-haiku-5-5", 100_001, 1_000_000, prices)
+    assert long == pytest.approx(0.0500005 + 2.5)
 
 
 def test_ledger_is_a_required_keyword():
@@ -321,6 +341,179 @@ def test_a_cancelled_call_gets_a_row_and_releases_its_reserve(tmp_path):
     (call,) = led.store.calls("r1")
     assert (call.error, call.cost_usd) == ("CancelledError", 0)
     led.start(LUNA).fail(RuntimeError())  # the reserve is free again: a new call may start
+
+
+class Tap(BaseCallbackHandler):
+    """A streaming callback handler, as LangGraph's `stream_mode="messages"` attaches."""
+
+    def tap_output_aiter(self, run_id, output):
+        return output
+
+    def tap_output_iter(self, run_id, output):
+        return output
+
+
+class EventTap(BaseCallbackHandler, _V2StreamingCallbackHandler):
+    """A handler that takes the protocol-event path of a streamed call."""
+
+
+def stalling_stream(started: asyncio.Event) -> httpx.MockTransport:
+    """Sends the first chunk of an answer, then stalls."""
+    first = sse().split("\n\n")[0] + "\n\n"
+
+    async def body():
+        yield first.encode()
+        started.set()
+        await asyncio.sleep(5)
+        yield b"data: [DONE]\n\n"
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=body())
+
+    return httpx.MockTransport(handle)
+
+
+@pytest.mark.parametrize(
+    "how", ["streaming=True", "stream=True", "callback", "event callback", "astream"]
+)
+def test_a_call_cancelled_mid_stream_gets_a_row_and_releases_its_reserve(tmp_path, how):
+    led = ledger(tmp_path, budget=COST / 2)
+
+    async def drain(llm, q):
+        return [c async for c in llm.astream(q)]
+
+    async def go():
+        started = asyncio.Event()
+        kw = {"streaming": True} if how == "streaming=True" else {}
+        llm = live(led, asynchronous=stalling_stream(started), **kw)
+        q = [HumanMessage("q")]
+        match how:
+            case "stream=True":
+                call = llm.ainvoke(q, stream=True)
+            case "callback":
+                call = llm.ainvoke(q, config={"callbacks": [Tap()]})
+            case "event callback":
+                call = llm.ainvoke(q, config={"callbacks": [EventTap()]})
+            case "astream":
+                call = drain(llm, q)
+            case _:
+                call = llm.ainvoke(q)
+        task = asyncio.create_task(call)
+        await started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(go())
+    (call,) = led.store.calls("r1")
+    assert (call.error, call.cost_usd) == ("CancelledError", 0)
+    led.start(LUNA).fail(RuntimeError())  # the reserve is free again: a new call may start
+
+
+class SlowStart(AsyncCallbackHandler):
+    """A callback whose start awaits, as tracing handlers can."""
+
+    def __init__(self, entered: asyncio.Event) -> None:
+        self.entered = entered
+
+    async def on_chat_model_start(self, *args, **kwargs) -> None:
+        self.entered.set()
+        await asyncio.sleep(5)
+
+
+def start_call(led: RunLedger, how: str, callbacks: list) -> asyncio.Task:
+    """A call that never answers in time, started as a task."""
+    q, config = [HumanMessage("q")], {"callbacks": callbacks}
+    if how == "ainvoke":
+        return asyncio.create_task(
+            live(led, asynchronous=slow_async_provider(COST, delay=5)).ainvoke(q, config)
+        )
+    llm = live(led, asynchronous=stalling_stream(asyncio.Event()), streaming=True)
+    if how == "streaming=True":
+        return asyncio.create_task(llm.ainvoke(q, config))
+
+    async def drain():
+        return [c async for c in llm.astream(q, config)]
+
+    return asyncio.create_task(drain())
+
+
+def assert_settled(led: RunLedger) -> None:
+    assert all(c.error == "CancelledError" for c in led.store.calls(led.run_id))
+    led.start(LUNA).fail(RuntimeError())  # no reserve is left behind
+
+
+@pytest.mark.parametrize("how", ["ainvoke", "streaming=True", "astream"])
+def test_a_call_cancelled_while_its_start_callbacks_run_settles(tmp_path, how):
+    led = ledger(tmp_path, budget=COST / 2)
+
+    async def go():
+        entered = asyncio.Event()
+        task = start_call(led, how, [SlowStart(entered)])
+        await entered.wait()  # the ticket is taken; another start handler is still running
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(go())
+    (call,) = led.store.calls("r1")
+    assert call.error == "CancelledError"
+    assert_settled(led)
+
+
+@pytest.mark.parametrize("slow_start", [False, True])
+@pytest.mark.parametrize("how", ["ainvoke", "streaming=True", "astream"])
+def test_a_call_cancelled_at_any_step_settles(tmp_path, how, slow_start):
+    ledgers = [ledger(tmp_path, budget=COST / 2, run_id=f"r{n}") for n in range(12)]
+
+    async def go():
+        for steps, led in enumerate(ledgers):
+            task = start_call(led, how, [SlowStart(asyncio.Event())] if slow_start else [])
+            for _ in range(steps):
+                await asyncio.sleep(0)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+    asyncio.run(go())
+    for led in ledgers:
+        assert_settled(led)
+
+
+def test_a_consumer_cancelled_between_chunks_settles_when_the_stream_closes(tmp_path):
+    led = ledger(tmp_path, budget=COST / 2)
+
+    async def go():
+        stream = live(led, asynchronous=stalling_stream(asyncio.Event())).astream(
+            [HumanMessage("q")]
+        )
+        got, hold = asyncio.Event(), asyncio.Event()
+
+        async def consume():
+            async for _ in stream:
+                got.set()
+                await hold.wait()  # cancelled here, outside the stream
+
+        task = asyncio.create_task(consume())
+        await got.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert led.store.calls("r1") == []  # the stream is still open
+        await stream.aclose()  # what the async-generator finaliser does otherwise
+
+    asyncio.run(go())
+    (call,) = led.store.calls("r1")
+    assert (call.error, call.cost_usd) == ("GeneratorExit", 0)
+    led.start(LUNA).fail(RuntimeError())  # the reserve is free again
+
+
+def test_a_finished_streaming_call_is_recorded_once(tmp_path):
+    led = ledger(tmp_path)
+    llm = live(led, asynchronous=stream_provider(0.0042), streaming=True)
+    assert asyncio.run(llm.ainvoke([HumanMessage("q")])).content == "hi"
+    (call,) = led.store.calls("r1")
+    assert (call.cost_usd, call.error) == (0.0042, None)
 
 
 def test_the_reserve_comes_from_the_price_file(tmp_path):

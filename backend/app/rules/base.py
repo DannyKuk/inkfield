@@ -1,7 +1,7 @@
 """The rule framework: result type, shared context, registry.
 
 A rule is `(ctx: RuleContext) -> RuleResult`, registered with `@rule(...)` in its own module
-`app/rules/rule_<name>.py`; `run_all` imports every such module.
+`app/rules/rule_<name>.py`; `check` imports every such module.
 """
 
 import importlib
@@ -16,6 +16,7 @@ import numpy as np
 from app.layout import Layout, Point
 from app.rules.config import Config, load_config
 from app.rules.grid import Grid
+from app.rules.map_area import map_area
 from app.rules.paths import distance_field
 from app.rules.routes import Route, main_routes
 from app.rules.sight import Sight
@@ -60,26 +61,8 @@ class RuleContext:
 
     @cached_property
     def map_grid(self) -> Grid:
-        """The walk grid cut to the bounding box of walls and markers (no walls: all of it)."""
-        layout = self.layout
-        if not layout.walls:
-            return self.grid
-        m = layout.markers
-        xs = [p[0] for w in layout.walls for p in (w.a, w.b)] + [
-            p[0] for p in (m.spawn_a, m.spawn_b, m.objective)
-        ]
-        ys = [p[1] for w in layout.walls for p in (w.a, w.b)] + [
-            p[1] for p in (m.spawn_a, m.spawn_b, m.objective)
-        ]
-        pad = 0.2  # half a wall thickness
-        centres = self.grid.centres
-        outside = (
-            (centres[..., 0] < min(xs) - pad)
-            | (centres[..., 0] > max(xs) + pad)
-            | (centres[..., 1] < min(ys) - pad)
-            | (centres[..., 1] > max(ys) + pad)
-        )
-        return self.grid.with_blocked(outside)
+        """The walk grid cut to the map area (box round walls and markers; no walls: all of it)."""
+        return self.grid.with_blocked(~map_area(self.layout, self.grid))
 
     @cached_property
     def main_routes(self) -> dict[str, Route | None]:
@@ -142,6 +125,6 @@ def run_rule(rule_id: int, layout: Layout, config: Config | None = None) -> Rule
     return load_rules()[rule_id](RuleContext(layout, config))
 
 
-def run_all(layout: Layout, config: Config | None = None) -> list[RuleResult]:
+def check(layout: Layout, config: Config | None = None) -> list[RuleResult]:
     ctx = RuleContext(layout, config)
     return [fn(ctx) for fn in load_rules().values()]

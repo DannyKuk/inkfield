@@ -6,7 +6,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Link from "next/link";
 import { SiteHeader } from "@/components/site-header";
-import { ThreePanel } from "@/components/three-panel";
 import { cn } from "@/lib/utils";
 
 type PanelName = "2d" | "3d";
@@ -52,7 +51,13 @@ function Panel({
 
 // The page layout the run view fills in; the timeline comes from the run view.
 // Below md the 2D and 3D panels share the space through tabs; each panel exists once.
-export function AppShell({ timeline }: { timeline: React.ReactNode }) {
+export function AppShell({
+  timeline,
+  viewer,
+}: {
+  timeline: React.ReactNode;
+  viewer?: React.ReactNode;
+}) {
   const [narrowPanel, setNarrowPanel] = useState<PanelName>("2d");
 
   return (
@@ -91,8 +96,7 @@ export function AppShell({ timeline }: { timeline: React.ReactNode }) {
               empty="The 3D map appears when the scene is built."
               selected={narrowPanel === "3d"}
             >
-              {/* Test scene until the real scene exists. */}
-              <ThreePanel />
+              {viewer}
             </Panel>
           </div>
         </Tabs>

@@ -17,6 +17,9 @@ def test_allowed_origin_gets_the_header(tmp_path: Path) -> None:
     with client(tmp_path) as c:
         response = c.get("/health", headers={"Origin": ALLOWED})
     assert response.headers["access-control-allow-origin"] == ALLOWED
+    assert (
+        "Content-Length" in response.headers["access-control-expose-headers"]
+    )  # download progress
 
 
 def test_other_origin_gets_no_header(tmp_path: Path) -> None:

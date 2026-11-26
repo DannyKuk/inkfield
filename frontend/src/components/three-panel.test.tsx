@@ -1,35 +1,108 @@
-import { render, screen } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AppShell } from "./app-shell";
 import { ThreePanel } from "./three-panel";
+import type { RunEvent, Scene } from "@/lib/api";
 
-// jsdom has no WebGL, so the real Canvas is replaced by a stand-in.
-// These check that the panel loads the scene lazily and mounts the Canvas; they do not draw.
-const canvas = vi.hoisted(() => ({ fail: false }));
-vi.mock("@react-three/fiber", () => ({
-  Canvas: () => {
-    if (canvas.fail) throw new Error("WebGL is not available");
-    return <div data-testid="r3f-canvas" />;
+// jsdom has no WebGL: the viewer is a stand-in, and its own test covers what it does.
+const viewer = vi.hoisted(() => ({ fail: false }));
+vi.mock("@/components/three-viewer", () => ({
+  default: ({ runId, scene }: { runId: string; scene: Scene }) => {
+    if (viewer.fail) throw new Error("WebGL is not available");
+    return (
+      <div data-testid="viewer">
+        {runId} {scene.theme} {scene.themes.map((t) => t.name).join(",")}
+      </div>
+    );
   },
 }));
-vi.mock("@react-three/drei", () => ({ OrbitControls: () => null }));
+
+const SCENE: Scene = {
+  theme: "desert",
+  themes: [
+    { name: "desert", glb: "/runs/r1/scene/desert.glb", preview: "/runs/r1/scene/desert.png" },
+    { name: "industrial", glb: "/runs/r1/scene/industrial.glb", preview: "/runs/r1/scene/industrial.png" },
+  ],
+};
+
+const started: RunEvent = { event: "stage_started", data: { stage: "scene" } };
+const finished: RunEvent = { event: "stage_finished", data: { stage: "scene" } };
+const failed: RunEvent = { event: "error", data: { stage: "scene", message: "Blender exited with code 3" } };
+
+function answers(...replies: (Scene | "fail")[]) {
+  const fetchMock = vi.fn<typeof fetch>(async () => {
+    const next = replies.shift();
+    if (next === "fail" || next === undefined) {
+      return new Response(JSON.stringify({ error: { code: "not_ready", message: "no" } }), { status: 404 });
+    }
+    return new Response(JSON.stringify(next));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+beforeEach(() => {
+  viewer.fail = false;
+});
 
 afterEach(() => {
-  canvas.fail = false;
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-test("3D panel shows a loading note, then the canvas", async () => {
-  render(<ThreePanel />);
+test("before the scene stage it says the map comes later and asks for nothing", () => {
+  const fetchMock = answers(SCENE);
+  render(<ThreePanel runId="r1" events={[]} />);
   expect(screen.getByRole("group", { name: /3D view/ })).toBeInTheDocument();
-  expect(await screen.findByTestId("r3f-canvas")).toBeInTheDocument();
+  expect(screen.getByText("The 3D map appears when the scene is built.")).toBeInTheDocument();
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("while the scene stage runs it shows a skeleton with a message", () => {
+  const fetchMock = answers(SCENE);
+  render(<ThreePanel runId="r1" events={[started]} />);
+  expect(screen.getByText("Building the 3D scene…")).toBeInTheDocument();
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("when the scene stage fails it says so with the reason, and the viewer never loads", () => {
+  const fetchMock = answers(SCENE);
+  render(<ThreePanel runId="r1" events={[started, failed]} />);
+  expect(screen.getByRole("alert")).toHaveTextContent("The 3D scene couldn't be built");
+  expect(screen.getByRole("alert")).toHaveTextContent("Blender exited with code 3");
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("when the scene is done it asks the API for the scene once and opens the viewer", async () => {
+  const fetchMock = answers(SCENE);
+  render(<ThreePanel runId="r1" events={[started, finished]} />);
+  expect(screen.getByText("Loading model…")).toBeInTheDocument();
+  expect(await screen.findByTestId("viewer")).toHaveTextContent("r1 desert desert,industrial");
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/runs\/r1\/scene$/);
+});
+
+test("a scene that was already done when the page opened loads the same way", async () => {
+  answers(SCENE);
+  render(<ThreePanel runId="r1" events={[started, finished, { event: "finished", data: { status: "done", cost_usd: 0 } }]} />);
+  expect(await screen.findByTestId("viewer")).toBeInTheDocument();
+});
+
+test("if the scene can't be fetched it offers Try again, which asks once more", async () => {
+  const fetchMock = answers("fail", SCENE);
+  render(<ThreePanel runId="r1" events={[started, finished]} />);
+  expect(await screen.findByText("The model didn't load")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByTestId("viewer")).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
 test("if WebGL fails, only the 3D panel shows a message and the 2D panel stays", async () => {
-  canvas.fail = true;
+  viewer.fail = true;
+  answers(SCENE);
   vi.spyOn(console, "error").mockImplementation(() => {}); // React logs the caught error
-  render(<AppShell timeline={null} />);
-  expect(await screen.findByText(/3D view unavailable/)).toBeInTheDocument();
+  render(<AppShell timeline={null} viewer={<ThreePanel runId="r1" events={[started, finished]} />} />);
+  await waitFor(() => expect(screen.getByText(/3D view unavailable/)).toBeInTheDocument());
   expect(screen.getByText("The map appears here once the sketch is read.")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Map prototyper" })).toBeInTheDocument();
 });

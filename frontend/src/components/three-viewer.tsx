@@ -1,0 +1,165 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { Mesh, Object3D } from "three";
+import ThreeScene, { type ViewMode } from "@/components/three-scene";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { createApi, type Scene } from "@/lib/api";
+import { loadModel } from "@/lib/load-model";
+import { themeLabel } from "@/lib/scene-view";
+
+const WALK_HINT = "Walk: click to start. WASD to move, mouse to look, Esc to stop.";
+
+function dispose(model: Object3D) {
+  model.traverse((node) => {
+    const mesh = node as Mesh;
+    if (!mesh.isMesh) return;
+    mesh.geometry.dispose();
+    for (const material of [mesh.material].flat()) material.dispose();
+  });
+}
+
+/** The toolbar, the loaded `.glb` of the chosen theme and the messages around it. */
+export default function ThreeViewer({ runId, scene }: { runId: string; scene: Scene }) {
+  const [theme, setTheme] = useState(scene.theme);
+  const [mode, setMode] = useState<ViewMode>("orbit");
+  const [locked, setLocked] = useState(false);
+  const [loaded, setLoaded] = useState<Record<string, Object3D>>({});
+  const [progress, setProgress] = useState<number | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const cache = useRef<Record<string, Object3D>>({});
+  const lockRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (cache.current[theme]) return;
+    const { done, cancel } = loadModel(createApi().sceneFileUrl(runId, theme, "glb"), setProgress);
+    done.then(
+      (model) => {
+        cache.current[theme] = model;
+        setLoaded({ ...cache.current });
+        setProgress(null);
+      },
+      (error: Error) => {
+        if (error.message === "cancelled") return;
+        setFailed(theme);
+        setProgress(null);
+      },
+    );
+    return cancel;
+  }, [runId, theme, attempt]);
+
+  useEffect(() => {
+    const models = cache.current;
+    return () => Object.values(models).forEach(dispose);
+  }, []);
+
+  // While another theme downloads, the model already on screen stays.
+  const shownTheme = loaded[theme] ? theme : Object.keys(loaded)[0];
+  const model = shownTheme ? loaded[shownTheme] : null;
+  const loading = !loaded[theme] && failed !== theme;
+
+  function chooseMode(next: ViewMode) {
+    if (document.pointerLockElement) document.exitPointerLock();
+    setLocked(false);
+    setMode(next);
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b p-2">
+        <ToggleGroup
+          variant="outline"
+          aria-label="Camera"
+          value={[mode]}
+          onValueChange={(value) => value[0] && chooseMode(value[0] as ViewMode)}
+        >
+          <ToggleGroupItem value="orbit">Orbit</ToggleGroupItem>
+          <ToggleGroupItem value="walk">Walk</ToggleGroupItem>
+        </ToggleGroup>
+        {scene.themes.length > 1 && (
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            Theme
+            <ToggleGroup
+              variant="outline"
+              aria-label="Theme"
+              value={[theme]}
+              onValueChange={(value) => value[0] && setTheme(value[0])}
+            >
+              {scene.themes.map((t) => (
+                <ToggleGroupItem key={t.name} value={t.name}>
+                  {themeLabel(t.name)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+        )}
+      </div>
+
+      <div className="relative min-h-64 flex-1 overflow-hidden bg-muted">
+        {/* Absolute box: the Canvas needs a parent with a definite size. */}
+        {model && (
+          <div className="absolute inset-0">
+            <ThreeScene
+              model={model}
+              theme={shownTheme}
+              mode={mode}
+              onLockChange={setLocked}
+              lockRef={lockRef}
+            />
+          </div>
+        )}
+
+        {model && mode === "orbit" && (
+          <p className="pointer-events-none absolute bottom-2 left-3 text-xs text-foreground/70">
+            Orbit: drag to turn, scroll to zoom.
+          </p>
+        )}
+        {model && mode === "walk" && !locked && (
+          <button
+            type="button"
+            onClick={() => lockRef.current?.()}
+            className="absolute inset-0 flex items-end justify-center bg-black/20 p-4 text-center"
+          >
+            <span className="rounded-md bg-background/90 px-3 py-2 text-sm shadow">{WALK_HINT}</span>
+          </button>
+        )}
+        {model && mode === "walk" && locked && (
+          <p className="pointer-events-none absolute bottom-2 left-3 text-xs text-foreground/70">
+            WASD to move, mouse to look, Esc to stop.
+          </p>
+        )}
+
+        {loading && (
+          <div className="absolute inset-x-4 top-4 z-10 rounded-md border bg-background/90 p-3 shadow">
+            <Progress value={progress === null ? null : Math.round(progress * 100)}>
+              <span className="text-sm">Loading model…</span>
+            </Progress>
+          </div>
+        )}
+        {failed === theme && (
+          <div className="absolute inset-x-4 top-4 z-10">
+            <Alert variant="destructive">
+              <AlertTitle>The model {"didn't"} load</AlertTitle>
+              <AlertDescription>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setFailed(null);
+                    setAttempt((n) => n + 1);
+                  }}
+                >
+                  Try again
+                </Button>
+              </AlertDescription>
+            </Alert>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

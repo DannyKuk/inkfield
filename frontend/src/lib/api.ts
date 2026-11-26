@@ -111,11 +111,18 @@ export interface Playtest {
 
 export type SceneFile = "glb" | "preview";
 
-export interface Scene {
-  theme: string;
-  /** Paths on the API; `sceneFileUrl` makes them full URLs. */
+/** The scene in one theme; the paths are on the API (`sceneFileUrl` makes full URLs). */
+export interface SceneTheme {
+  name: string;
   glb: string;
   preview: string;
+}
+
+export interface Scene {
+  /** The theme to show first. */
+  theme: string;
+  /** Every theme the scene was built in, `theme` first. */
+  themes: SceneTheme[];
 }
 
 /** One event of a run; `id` is missing on the closing events the server makes up for idle runs. */
@@ -209,8 +216,8 @@ export function createApi({ baseUrl = apiBaseUrl(), fetch: fetchFn }: ApiOptions
     /** The built scene; `not_ready` until the scene stage is done. */
     getScene: (id: string) => call<Scene>(`/runs/${encodeURIComponent(id)}/scene`),
     /** Full URL of a scene file: load the `.glb` in the viewer, show the preview in an `<img>`. */
-    sceneFileUrl: (id: string, file: SceneFile) =>
-      `${root}/runs/${encodeURIComponent(id)}/${file === "glb" ? "scene.glb" : "scene.png"}`,
+    sceneFileUrl: (id: string, theme: string, file: SceneFile) =>
+      `${root}/runs/${encodeURIComponent(id)}/scene/${encodeURIComponent(theme)}.${file === "glb" ? "glb" : "png"}`,
   };
 }
 

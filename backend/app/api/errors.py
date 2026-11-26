@@ -1,11 +1,13 @@
 """Every error is JSON: `{"error": {"code": "...", "message": "...", "details": [...]}}`."""
 
+import logging
 from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.agent.runs import InvalidAnswer, RunConflict, RunNotFound
 from app.uploads import UploadError
@@ -73,3 +75,30 @@ def register_errors(app: FastAPI) -> None:
     async def _http(_: Request, exc: StarletteHTTPException) -> JSONResponse:
         code = "not_found" if exc.status_code == 404 else "http_error"
         return error_response(exc.status_code, code, str(exc.detail))
+
+
+class UnhandledErrorMiddleware:
+    """Unhandled exception to a JSON 500 inside the CORS middleware, so it has the header."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started = False
+
+        async def tracked_send(message: Message) -> None:
+            nonlocal started
+            started = started or message["type"] == "http.response.start"
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracked_send)
+        except Exception:
+            if started:
+                raise
+            logging.getLogger(__name__).exception("unhandled error")
+            response = error_response(500, "internal_error", "the server hit an unexpected error")
+            await response(scope, receive, send)

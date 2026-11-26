@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.agent.runs import PipelineRunner
 from app.api import events, runs
 from app.api.drivers import RunDrivers
-from app.api.errors import register_errors
+from app.api.errors import UnhandledErrorMiddleware, register_errors
 from app.settings import Settings, get_settings
 
 
@@ -32,6 +32,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await app.state.drivers.shutdown()
 
     app = FastAPI(title="Map prototyper", lifespan=lifespan)
+    app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=(settings or get_settings()).cors_origin_list,

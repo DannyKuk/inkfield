@@ -90,7 +90,7 @@ def test_the_layouts_theme_is_the_scene_theme(settings: Settings, fake_blender: 
 
 
 def test_an_unknown_theme_is_refused_when_the_layout_comes_in(tmp_path: Path) -> None:
-    with pytest.raises(ValidationError, match="lava.*desert"):
+    with pytest.raises(ValidationError, match="unknown theme; choose one of.*desert"):
         Layout.model_validate(layout_with("lava"))
 
     with TestClient(create_app(Settings(_env_file=None, data_dir=tmp_path))) as client:
@@ -100,6 +100,7 @@ def test_an_unknown_theme_is_refused_when_the_layout_comes_in(tmp_path: Path) ->
         assert error["code"] == "validation_error"
         assert error["details"][0]["loc"][-1] == "theme"
         assert "desert" in error["details"][0]["message"]
+        assert "lava" not in response.text  # the submitted value is never echoed
 
 
 def test_a_missing_blender_fails_the_run_with_a_short_message(
@@ -121,7 +122,8 @@ def test_a_missing_blender_fails_the_run_with_a_short_message(
 def test_blender_output_stays_in_the_log_not_in_the_run(
     settings: Settings, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    async def crashes(*args: Any, **kwargs: Any) -> None:
+    async def crashes(spec: Any, glb: Path, preview: Path, **kwargs: Any) -> None:
+        glb.write_bytes(b"half a file")  # Blender wrote something before it failed
         raise BlenderFailed(3, "", "Traceback ... File /Users/someone/project/x.py, line 9")
 
     monkeypatch.setattr("app.agent.scene_stage.build_in_blender_async", crashes)
@@ -131,6 +133,7 @@ def test_blender_output_stays_in_the_log_not_in_the_run(
     assert run.error == "SceneBuildError: Blender exited with code 3"
     assert events[-1].data == {"stage": "scene", "message": run.error}
     assert "/Users/someone/project" in caplog.text  # the full tail is kept server-side
+    assert list((settings.run_files_dir / run.id).iterdir()) == []  # no half-written files
 
 
 def test_cancelling_a_run_in_the_scene_stage_stops_blender(

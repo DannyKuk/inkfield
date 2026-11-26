@@ -58,7 +58,7 @@ class Layout(_Strict):
     @classmethod
     def _theme_is_a_known_one(cls, value: str | None) -> str | None:
         if value is not None and value not in THEMES:
-            raise ValueError(f"unknown theme {value!r}; choose one of {sorted(THEMES)}")
+            raise ValueError(f"unknown theme; choose one of {sorted(THEMES)}")
         return value
 
     @field_validator("version", mode="before")

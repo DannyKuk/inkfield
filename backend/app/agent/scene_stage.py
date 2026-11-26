@@ -40,11 +40,11 @@ async def build_scene(layout: dict[str, Any], folder: Path) -> dict[str, Any]:
     folder.mkdir(parents=True, exist_ok=True)
     try:
         await build_in_blender_async(spec, folder / GLB, folder / PREVIEW)
-    except BlenderError as error:
-        log.warning("scene build failed: %s", error)
-        raise SceneBuildError(_short(error)) from None
-    except BaseException:  # includes a cancel: do not leave half-written files in the run
+    except BaseException as error:  # a failure or a cancel: leave no half-written files behind
         for name in (GLB, PREVIEW):
             (folder / name).unlink(missing_ok=True)
+        if isinstance(error, BlenderError):
+            log.warning("scene build failed: %s", error)
+            raise SceneBuildError(_short(error)) from None
         raise
     return {"theme": theme, "glb": GLB, "preview": PREVIEW}

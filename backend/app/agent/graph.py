@@ -38,7 +38,7 @@ async def _to_the_end[T](fn: Callable[..., T], *args: Any) -> T:
     try:
         await asyncio.wait({task})  # not `await task`: a cancel would end it before the thread
     except asyncio.CancelledError:
-        log.info("cancelled while reading: waiting for the model call in progress to end")
+        log.info("cancelled while reading: waiting for the read pass to end")
         while not task.done():
             try:
                 await asyncio.wait({task})

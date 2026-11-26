@@ -154,6 +154,14 @@ def test_rule9_covers_in_open_ground_are_not_passages():
     assert run_rule(9, scene(covers=crate)).passed  # 1.3 m from the outline, easy to walk round
 
 
+def test_rule9_a_row_of_covers_counts_its_inner_gaps():
+    # seven 2 m crates 1 m apart: walking round the 20 m row is the long way, so the gaps count
+    row = [(rect(10 + 3 * i, 14, 12 + 3 * i, 16), "full") for i in range(7)]
+    r = run_rule(9, scene(covers=row))
+    assert not r.passed and r.value == 4.0
+    assert sorted(x for x, _ in r.location) == [15.5, 18.5, 21.5, 24.5]
+
+
 def test_rule9_a_long_alley_between_a_wall_and_a_cover_fails():
     # 14 m of cover 1.3 m from the outline: the way through is the alley
     long_cover = [(rect(2.5, 5, 4.5, 19), "full")]

@@ -233,6 +233,19 @@ def test_a_marker_standing_in_the_gap_keeps_both_sides():
     assert not (box & ~map_area(layout, grid)).any()
 
 
+def test_known_limit_open_ground_behind_a_door_with_no_marker_goes():
+    # no outline; a 3 m door in the divider; markers all left, a free wall on the right
+    walls = [
+        ((20.0, 0.0), (20.0, 18.5)),
+        ((20.0, 21.5), (20.0, 40.0)),
+        ((30.0, 10.0), (30.0, 30.0)),
+    ]
+    layout = make(size=(40.0, 40.0), walls=walls, a=(2.0, 20.0), b=(10.0, 30.0), x=(12.0, 10.0))
+    grid, box = box_of(layout)
+    assert reach(grid.with_blocked(~box), (25.0, 20.0), (2.0, 20.0))
+    assert not map_area(layout, grid)[grid.cell_of((25.0, 20.0))]
+
+
 @pytest.mark.parametrize("name", ["paper", "digital"])
 def test_covers_do_not_change_the_map(name):
     layout = sample(name)

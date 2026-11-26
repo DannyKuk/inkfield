@@ -1,9 +1,4 @@
-"""Which cells are the map: the box round walls and markers, less the ground outside the outline.
-
-Ground outside the outline is ground in the box that walls cut off from every marker once short
-gaps at wall ends are closed, and that reaches the box's edge. Closing is only for this test: the
-walls themselves and their gaps stay as drawn.
-"""
+"""Which cells are the map: the box round walls and markers, less the ground outside the outline."""
 
 import numpy as np
 from scipy.ndimage import binary_erosion, label

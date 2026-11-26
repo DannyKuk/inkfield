@@ -179,7 +179,8 @@ Every error is JSON: `{"error": {"code", "message", "details"?}}`. `details` is 
 | 413 | `too_large`, `image_too_big` | Body over the limit |
 | 415 | `unsupported_media_type`, `unsupported_type` | Wrong content type; image is not png, jpg or heic |
 | 422 | `validation_error`, `invalid_answer`, `missing_image`, `corrupt_image` | Bad body or layout; answer is not an option or `skip`; no `image` field; unreadable image |
+| 500 | `internal_error` | An unhandled server error |
 
 ## Not there yet
 
-Building the scene again in another theme is not there: a run has one scene, in the layout's theme. There is no CORS setting, so a browser page on another origin than the API needs a proxy.
+Building the scene again in another theme is not there: a run has one scene, in the layout's theme. Browser pages call the API directly: `CORS_ORIGINS` lists the allowed origins (default `localhost:3000`).

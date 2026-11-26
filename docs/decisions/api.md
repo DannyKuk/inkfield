@@ -31,6 +31,7 @@ Code: `backend/app/api/events.py` (the route), `backend/app/agent/history.py` (t
 ## Contract page (#48)
 
 The contract the app codes against is [docs/api.md](../api.md): endpoints, bodies, events with an example stream, error codes. It is written by hand, not generated: OpenAPI leaves out the event stream (the part the app depends on most) and its bodies are loose here (`question` and `layout` are plain objects). Instead of copying, `backend/tests/test_api_docs.py` fails when the page drifts: every route, `Run` field, status, event name and error code in the code must be on the page, and every event of the example must be the event with that id in a stub run (same type and data, the question's `interrupt_id` aside), with the cut-out parts named by `ids A to B` comments that match the skipped ids. The run is a stub one (no bots, no Blender), so its ids are fixed; a change to the events fails the test until the example is regenerated.
+- Browser access is CORS with an allow-list from settings (`CORS_ORIGINS`), not a Next rewrite: a dev rewrite can buffer or cut off the SSE stream, and EventSource without credentials only needs `Access-Control-Allow-Origin`.
 
 ## Results and scene files
 

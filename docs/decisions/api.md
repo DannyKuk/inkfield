@@ -27,3 +27,7 @@ Code: `backend/app/api/events.py` (the route), `backend/app/agent/history.py` (t
 - Shutdown: uvicorn waits for open responses before it runs the app's shutdown, so an open stream would block Ctrl+C and `--reload`. The lifespan chains a SIGINT/SIGTERM handler that ends every stream first (the server's own handler still runs), and the lifespan end does the same; browsers reconnect to the next server and resume by id. Checked by hand: with an open stream on a waiting run, SIGINT exits in about 2 s; without the hook the server waited until killed. A graceful timeout would only be a fallback.
 - `Last-Event-ID` above 2^63-1 is a 400 too (SQLite integers).
 - A reader is woken by an in-memory event set on each append (single process, like the driver guard); it clears the flag, reads the log, and only then waits, so no event is lost between the read and the wait.
+
+## Contract page (#48)
+
+The contract the app codes against is [docs/api.md](../api.md): endpoints, bodies, events with an example stream, error codes. It is written by hand, not generated: OpenAPI leaves out the event stream (the part the app depends on most) and its bodies are loose here (`question` and `layout` are plain objects). Instead of copying, `backend/tests/test_api_docs.py` fails when the page drifts: every route, `Run` field, status, event name and error code in the code must be on the page, and the example events must have the keys of a real stub run.

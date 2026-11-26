@@ -31,3 +31,14 @@ Look again if we move to TypeSafe's own API, or if the package learns OpenRouter
 **Fixtures:** [`backend/tests/fixtures/jev/`](../../backend/tests/fixtures/jev/) holds `digital-sketch.letters.json`, `paper-sketch.letters.json` and `cutouts/*.png`. Each JSON file has the request with image hashes and the raw response with its cost. There are no headers, keys or generation ids.
 
 **Spend:** 19 billed Jev calls, $0.011849 ([breakdown](../spikes/2026-11-jev-client/README.md)). 8 error-case requests returned no usage and are counted as $0.
+
+## The client (#43)
+
+Code: `backend/app/llm/decision.py`; `DecisionClient(settings, ledger=...)` with `decide(state, questions)` and `adecide(...)`. Model `DECISION_MODEL` (`typesafe/jev-1.14`), key `OPENROUTER_API_KEY`. `httpx2` is now a runtime dependency.
+
+- **Questions:** `YesNo` (answer: probability of yes), `Choice` (label, probability per label, confidence), `Scale` (expected level, probability per level, confidence). Pydantic models, checked before sending. One call can carry many questions; the state is text and `Picture`s.
+- **Images:** `Picture.from_bytes` fits the image inside 512x512, pads with its corner colour and re-encodes as PNG (so photo metadata is gone). A picture that is not 512x512 is refused before sending.
+- **Fail closed:** every question id gets an answer or `AskUser(reason)`. `AskUser` comes from a refusal, a missing answer, an answer of the wrong kind, a label that is not an option, a probability outside 0..1, a body that is not JSON, and Jev being down (timeout, no connection, 429, 5xx; all questions then). A bad request (4xx), a bad key or no credit (401, 402, 403) and a spent run budget raise instead: those are our bugs or settings, and a visible error beats every sketch asking the user. Errors carry the response body in `.body`, never in the message.
+- **Cost:** each call is a ledger row (`input_tokens` and `output_tokens`, Jev's `usage.cost`, else the price file). A failed call is a row with the error class and cost 0.
+- **Record/replay:** same cassette as the LLM (`typesafe__jev-1.14/<key>.json`); the key covers questions and images. `tests/jev_letters.py` turns the spike's recorded answers into recordings keyed on the client's own request (`python -m tests.jev_letters`); rebuild them after a Pillow upgrade that changes PNG bytes, or any change to the request body. No live call was made for #43.
+- **Not yet seen live:** `Scale` and `YesNo` with criteria follow the Decisions API types in `langchain_core.decisions`; the tests cover them with hand-written answers. Record one real call each when a module first uses them.

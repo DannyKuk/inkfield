@@ -407,6 +407,15 @@ CASES = [
         [door(20.0, 10.7), (20.2, 10.5, 21.4, 13.0)],
     ),
     Case(
+        "crate-long-behind-door",
+        "things beside or behind a door",
+        "a 2 m crate 0.7 m behind a 1.0 m door, moved 0.5 m along: 2 m of narrow floor beside it,"
+        " a lane of its own like the moved wall",
+        divider((10.7, 1.0)),
+        [door(20.0, 10.7), (20.2, 10.2, 20.9, 12.2)],
+        covers=[rect(20.9, 10.2, 22.9, 12.2)],
+    ),
+    Case(
         "crate-in-door",
         "openings in one wall line",
         "a crate in the middle of a 3.0 m door leaves two 1.0 m slots",

@@ -155,6 +155,22 @@ def test_mirrored_map_is_mirror_symmetric_on_the_grid():
     assert arena.x[1] == cols // 2  # X's cell is the middle column
 
 
+def test_mirrored_map_gives_no_spawn_an_edge():
+    # the same seed from the other spawn plays the mirror image of the round
+    arena = Arena(mirrored())
+    swapped, cols = arena.swapped(), arena.cols
+
+    def mirror(cells: tuple[int, ...]) -> tuple[int, ...]:
+        return tuple(r * cols + cols - 1 - c for r, c in (divmod(i, cols) for i in cells))
+
+    for key, lane in arena.lanes["A"].items():
+        assert mirror(lane.cells) == arena.lanes["B"][key].cells
+    for seed in range(100):
+        normal, other = play_round(arena, seed), play_round(swapped, seed)
+        kills = [dataclasses.replace(k, pos=(MIRROR_W - k.pos[0], k.pos[1])) for k in normal.kills]
+        assert dataclasses.replace(normal, kills=kills) == other
+
+
 def test_layout_is_not_changed():
     layout = load("digital")
     before = layout.model_dump()

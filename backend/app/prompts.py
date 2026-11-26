@@ -110,3 +110,14 @@ def load_prompt(name: str, prompts_dir: Path = PROMPTS_DIR) -> Prompt:
     if prompt.name != name:
         raise PromptError(f"{path.name}: front matter name {prompt.name!r} != file name")
     return prompt
+
+
+def prompt_sections(text: str) -> dict[str, str]:
+    """Split rendered prompt text on its `## name` headings."""
+    parts = re.split(r"^## (\w+)\n", text, flags=re.MULTILINE)
+    return {name: body.strip() for name, body in zip(parts[1::2], parts[2::2], strict=True)}
+
+
+def prompt_options(text: str) -> dict[str, str]:
+    """Read `- key: description` lines into a dict."""
+    return dict(line[2:].split(": ", 1) for line in text.splitlines() if line.startswith("- "))

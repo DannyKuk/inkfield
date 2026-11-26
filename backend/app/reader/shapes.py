@@ -7,7 +7,6 @@ about. The reading is not changed: until the user answers, the area stays as dra
 """
 
 import io
-import re
 from dataclasses import dataclass, replace
 from typing import Literal
 
@@ -25,7 +24,7 @@ from app.llm.decision import (
     JevError,
     Picture,
 )
-from app.prompts import load_prompt
+from app.prompts import load_prompt, prompt_options, prompt_sections
 from app.reader.sketch import Reading
 from app.rules.base import RuleContext, run_rule
 from app.rules.config import Config, load_config
@@ -193,15 +192,6 @@ def render_area(layout: Layout, area: EnclosedArea) -> Picture:
     return Picture(out.getvalue())
 
 
-def _sections(text: str) -> dict[str, str]:
-    parts = re.split(r"^## (\w+)\n", text, flags=re.MULTILINE)
-    return {name: body.strip() for name, body in zip(parts[1::2], parts[2::2], strict=True)}
-
-
-def _options(text: str) -> dict[str, str]:
-    return dict(line[2:].split(": ", 1) for line in text.splitlines() if line.startswith("- "))
-
-
 def ask_block_or_room(
     reading: Reading,
     markers: Markers,
@@ -221,14 +211,16 @@ def ask_block_or_room(
     prompt = load_prompt("shapes_block_or_room")
     names = [f"area_{i:02d}" for i in range(len(areas))]
     texts = [
-        _sections(prompt.render(name=n, area=f"{a.area_m2:.0f}", x=a.point[0], y=a.point[1]))
+        prompt_sections(prompt.render(name=n, area=f"{a.area_m2:.0f}", x=a.point[0], y=a.point[1]))
         for n, a in zip(names, areas, strict=True)
     ]
     state: list[str | Picture] = [texts[0]["intro"]]
     questions = {}
     for name, area, text in zip(names, areas, texts, strict=True):
         state += [text["label"], render_area(layout, area)]
-        questions[name] = Choice(instructions=text["question"], options=_options(text["options"]))
+        questions[name] = Choice(
+            instructions=text["question"], options=prompt_options(text["options"])
+        )
     try:
         answers = client.decide(state, questions)
     except (JevError, BudgetExceeded, UnknownPrice) as error:  # the user is asked all the same

@@ -822,13 +822,6 @@ CASES = [
 # Rows the rule still gets wrong, run as expected failures.
 MAIN_WRONG: dict[str, str] = {
     "baffle-long-shifted": "the strip beside the moved wall counts only where both sides are walls",
-    "open-corner-door": "the corner gap joins the door as floor beside it",
-    "crate-beside-door": "the explanation names the crate's gap, not the door's width",
-    "crate-off-door-face": "the explanation names the crate's gap, not the door's width",
-    "crate-at-door": "the explanation names the crate's gap, not the door's width",
-    "vestibule-crooked": "gaps in the sealed strips beside the box count",
-    "closet-crooked": "gaps in the sealed strips beside the box count",
-    "closet-crooked-short": "gaps in the sealed strips beside the box count and the doors are lost",
 }
 # Rows right as drawn whose turned, reversed, shuffled or shifted drawing fails.
 TURNED_WRONG: dict[str, str] = {}

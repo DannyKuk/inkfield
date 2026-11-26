@@ -518,6 +518,7 @@ def _doors(gaps: list[Gap], groups: list, floors: list, index: Index) -> list[Pa
     jambs = [_in_line_at(index, g) for g in gaps]
     opening = [bool(j) for j in jambs]
     at = [_vertices(index, g.a) | _vertices(index, g.b) for g in gaps]
+    corner = [_wall_ends(index, g) for g in gaps]  # a room corner where both walls stop short
     sets = _Sets(len(gaps))
     same = _Sets(len(gaps))
     for a in range(len(gaps)):
@@ -530,7 +531,7 @@ def _doors(gaps: list[Gap], groups: list, floors: list, index: Index) -> list[Pa
             elif opening[a] != opening[b]:
                 door, side = (a, b) if opening[a] else (b, a)
                 walls = {n for n, *_ in jambs[door]}
-                if _beside(gaps[side], floors[side], gaps[door], walls, index):
+                if not corner[side] and _beside(gaps[side], floors[side], gaps[door], walls, index):
                     sets.join(a, b)
             in_line = opening[a] and opening[b]
             if jambs[a] & jambs[b] or (in_line and _same_opening(gaps[a], gaps[b])):
@@ -546,14 +547,9 @@ def _doors(gaps: list[Gap], groups: list, floors: list, index: Index) -> list[Pa
             best = min((gaps[m] for m in members), key=_rank)
             out.append(Passage(best.width, best.middle))
             continue
-        widths = {d: min(gaps[m].width for m in ms) for d, ms in doors.items()}
-        for m in members:
-            if not opening[m]:
-                d = min(doors, key=lambda d: _distance_to(gaps[m], [gaps[k] for k in doors[d]]))
-                widths[d] = min(widths[d], gaps[m].width)
-        for d, ms in doors.items():  # the marker: the opening with walls at both ends first
+        for ms in doors.values():  # the opening with walls at both ends first: the door itself
             best = min(ms, key=lambda m: (-len(jambs[m]), _rank(gaps[m])))
-            out.append(Passage(widths[d], gaps[best].middle))
+            out.append(Passage(gaps[best].width, gaps[best].middle))
     return out
 
 
@@ -579,8 +575,13 @@ def _beside(gap: Gap, floor: list, door: Gap, walls: set[int], index: Index) -> 
     return near < LANE_M - ROUND
 
 
-def _distance_to(gap: Gap, others: list[Gap]) -> float:
-    return min(to_edge(*gap.middle, (*o.a, *o.b))[0] for o in others)
+def _wall_ends(index: Index, gap: Gap) -> bool:
+    """Does the gap run from one wall's end to another wall's end?"""
+    ends = [
+        {n for n, *_ in _vertices(index, p) if index.items[n].polygon is None}
+        for p in (gap.a, gap.b)
+    ]
+    return bool(ends[0]) and bool(ends[1]) and ends[0] != ends[1]
 
 
 def _vertices(index: Index, p: Point) -> set[tuple]:

@@ -72,3 +72,23 @@ A strip between the two lines of a doubled wall is closed at both ends, so it is
 | #159's layouts | Yard (also with its walls in 2.5 m pieces), flank yard, corner room, divider, yard between two wings (with and without doors), annex, legend box | stay (nothing asked) |
 
 Limit: a 3 m wide corridor drawn along the outside of the outline looks like a doubled line, so the ground beyond it is asked about. The user decides, as for any gap.
+
+## Rooms against the outline (#180)
+
+A marker-free room or alcove built against the inside of the outline puts more than 2 m between the markers' ground and that stretch of outline, so the stretch counted as drawing round the outside and nothing was asked. Now a stretch of wall is not ink when all three hold:
+
+1. it lies on one straight run of wall (pieces end to end turning less than 20°),
+2. the same run faces the markers' ground (within 2 m) on both sides of it, and
+3. a room lies right behind it: ground walls and closed doors cut off from the markers that doesn't reach the box's edge.
+
+The pair any rule must tell apart is the room on the outline and the yard between two wings with doors into the building: both are marker-free rooms joined to the markers' ground by a closed door. The yard's walls are runs that face the markers' ground at one end only (they end at the box's edge), so they keep the yard. Growing the markers' ground into the rooms, tried first, lost that yard. Point 3 keeps a yard between two buildings that share one straight top wall: no room lies behind that wall.
+
+| Case | Layout | Ground outside |
+|---|---|---|
+| Room | SLANTED with a 12 × 5 m marker-free room on its bottom wall, 3 m door; also with the bottom wall in 2.5 m pieces, and with no door | 221, asked; goes on "outside" |
+| Alcove | SLANTED with a 10 × 4.5 m alcove, 3 m mouth, against its bottom wall | 221, asked; goes on "outside" |
+| Paper sample with a room | An 11 × 5 m marker-free room with a 3 m door on its bottom wall | 582 (the fixture already says "outside") |
+| Yard between buildings | Two buildings under one straight top wall, a 3 m door from one into the yard between them, open at the bottom | stays (nothing asked) |
+| #159's layouts | Yard, flank yard, yard between two wings (with and without doors into the building), corner room, divider, annex | stay (nothing asked) |
+
+Limit: a room in a corner of the outline still keeps the outside: its stretch of outline runs to the corner, so the run faces the markers' ground on one side only.

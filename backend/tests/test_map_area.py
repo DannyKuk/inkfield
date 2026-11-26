@@ -365,46 +365,6 @@ def test_slanted_outline_loses_the_ground_under_it_once_the_user_says_outside():
     assert lost(answered(make(**SLANTED))) == SLANTED_LOST
 
 
-@pytest.mark.parametrize(
-    "extra",
-    [
-        # a 12 x 5 m marker-free room on the bottom wall, 3 m door
-        [
-            (on_slant(25), (25, 28)),
-            ((25, 28), (30, 28)),
-            ((33, 28), (37, 28)),
-            ((37, 28), on_slant(37)),
-        ],
-        # an alcove with a 3 m mouth whose back wall is the outline
-        [
-            (on_slant(30), (30, 29)),
-            ((30, 29), (33, 29)),
-            ((36, 29), (40, 29)),
-            ((40, 29), on_slant(40)),
-        ],
-    ],
-    ids=["room", "alcove"],
-)
-def test_known_miss_a_room_against_the_outline_keeps_the_outside(extra):
-    # safe side: the room's walls count as drawing round the outside, so nothing goes
-    layout = make(**dict(SLANTED, walls=SLANTED["walls"] + extra))
-    assert lost(answered(layout)) == 0
-
-
-def test_known_miss_paper_sample_with_a_room_on_its_bottom_wall_keeps_the_outside():
-    paper = sample("paper")
-    on_bottom = lambda x: [x, 45.5 + (x - 12.4) * 0.8 / 33.3]  # noqa: E731
-    room = [
-        (on_bottom(28), [28, 41]),
-        ([28, 41], [32, 41]),
-        ([35, 41], [39, 41]),
-        ([39, 41], on_bottom(39)),
-    ]
-    data = paper.model_dump()
-    data["walls"] += [{"a": list(a), "b": list(b)} for a, b in room]
-    assert lost(Layout.model_validate(data)) == 0
-
-
 def test_a_gap_between_short_pieces_still_closes():
     # the reader splits strokes into short pieces: 2.5 m pieces end on both sides of the gap
     left = [((5.0, 5.0), (5.9, 28.0)), ((5.9, 28.0), (6.0, 30.5))]
@@ -566,6 +526,17 @@ def annex() -> list:
 LEGEND = [((1, 36), (5, 36)), ((5, 36), (5, 38)), ((5, 38), (1, 38)), ((1, 38), (1, 36))]
 YARD_IN_PIECES = pieces((35.0, 5.0), (45.0, 5.0), 4) + pieces((35.0, 25.0), (45.0, 25.0), 4)
 WINGED = dict(size=(60.0, 40.0), a=(10.0, 20.0), b=(40.0, 10.0), x=(25.0, 20.0))
+# Two buildings under one straight top wall; A's 3 m door opens on the yard between them
+BETWEEN = [
+    ((5.0, 5.0), (45.0, 5.0)),
+    ((5.0, 5.0), (5.0, 20.0)),
+    ((5.0, 20.0), (20.0, 20.0)),
+    ((20.0, 20.0), (20.0, 14.0)),
+    ((20.0, 11.0), (20.0, 5.0)),
+    ((30.0, 5.0), (30.0, 20.0)),
+    ((30.0, 20.0), (45.0, 20.0)),
+    ((45.0, 20.0), (45.0, 5.0)),
+]
 
 
 @pytest.mark.parametrize(
@@ -583,6 +554,7 @@ WINGED = dict(size=(60.0, 40.0), a=(10.0, 20.0), b=(40.0, 10.0), x=(25.0, 20.0))
         dict(SLANTED, size=(50.0, 45.0), walls=SLANTED["walls"] + shed(3.0)),
         dict(SLANTED, size=(50.0, 45.0), walls=overshot(4.5)),
         dict(SLANTED, size=(50.0, 45.0), walls=doubled(4.0)),
+        dict(size=(50.0, 30.0), walls=BETWEEN, a=(10.0, 10.0), b=(40.0, 10.0), x=(12.0, 15.0)),
     ],
     ids=[
         "yard",
@@ -597,9 +569,63 @@ WINGED = dict(size=(60.0, 40.0), a=(10.0, 20.0), b=(40.0, 10.0), x=(25.0, 20.0))
         "shed-3",
         "stub-4.5",
         "parallel-4",
+        "yard-between-buildings",
     ],
 )
-def test_ground_drawn_round_stays_however_loosely_the_outline_is_drawn(kw):
+def test_ground_the_user_drew_round_stays(kw):
     layout = make(**{"x": (20.0, 15.0), **kw})
     assert _closings(layout, load_config()["map_area"]["max_gap_m"])  # some door is closed
     assert lost(answered(layout)) == 0
+
+
+# --- rooms against the outline ---
+
+# A 12 x 5 m marker-free room on SLANTED's bottom wall with a 3 m door
+SLANT_ROOM = [
+    (on_slant(25), (25, 28)),
+    ((25, 28), (30, 28)),
+    ((33, 28), (37, 28)),
+    ((37, 28), on_slant(37)),
+]
+# An alcove with a 3 m mouth whose back wall is the outline
+ALCOVE = [
+    (on_slant(30), (30, 29)),
+    ((30, 29), (33, 29)),
+    ((36, 29), (40, 29)),
+    ((40, 29), on_slant(40)),
+]
+# The room without a door
+CLOSED_ROOM = [(on_slant(25), (25, 28)), ((25, 28), (37, 28)), ((37, 28), on_slant(37))]
+SLANT_IN_PIECES = [*SLANTED["walls"][:2], *pieces((45, 36), (8, 33), 15), SLANTED["walls"][3]]
+
+
+@pytest.mark.parametrize(
+    "walls",
+    [
+        SLANTED["walls"] + SLANT_ROOM,
+        SLANTED["walls"] + ALCOVE,
+        SLANTED["walls"] + CLOSED_ROOM,
+        SLANT_IN_PIECES + SLANT_ROOM,
+    ],
+    ids=["room", "alcove", "closed-room", "room-on-pieces"],
+)
+def test_a_room_against_the_outline_does_not_keep_the_outside(walls):
+    layout = make(**dict(SLANTED, walls=walls))
+    assert lost(layout) == 0
+    assert len(find_outside_questions(layout)) == 1
+    assert lost(answered(layout)) == SLANTED_LOST
+
+
+def test_paper_sample_with_a_room_on_its_bottom_wall_loses_the_outside():
+    # an 11 x 5 m marker-free room with a 3 m door; the fixture already says "outside"
+    paper = sample("paper")
+    on_bottom = lambda x: [x, 45.5 + (x - 12.4) * 0.8 / 33.3]  # noqa: E731
+    room = [
+        (on_bottom(28), [28, 41]),
+        ([28, 41], [32, 41]),
+        ([35, 41], [39, 41]),
+        ([39, 41], on_bottom(39)),
+    ]
+    data = paper.model_dump()
+    data["walls"] += [{"a": list(a), "b": list(b)} for a, b in room]
+    assert lost(Layout.model_validate(data)) == 582

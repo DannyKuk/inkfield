@@ -62,4 +62,18 @@
 - **Why no walk:** keeping lanes fixed needs no route state or tie-breaks (a mirrored map still plays mirrored rounds). The price: the bot skips the moving fire the step would cost, so cover up to 3 m off a lane may count for a little more than it should; not measured. The 3 m reach and 1.5 m shield were picked once, not tuned. Hold spots still score cover without direction (+3 for a cell next to low cover).
 - **Inside a low cover (#178):** the cleared square round a spawn or X can make cells inside a low cover walkable. From a cell inside a low cover the whole line to the shooter counts, not its first 1.5 m: the bot is shielded when the line leaves that shape (a shooter inside the same shape gets no shield).
   - The 3 m step usually hid the gap (a cell near the shape's edge toward the shooter was in reach). It showed for a marker sealed in by the cover, and for a shooter nearly along the side the cleared square opens on; cases in `test_low_cover_over_a_spawn_or_x_shields_a_bot_inside_it`. Seeded results are unchanged: none of the paper, digital, mirrored, planted and off-lane maps has a walkable cell inside a low cover.
+- **Same low cover (#208):** low covers that overlap or touch count as one piece. When the bot's spot and the shooter both stand inside the same piece, that piece's edges never shield, even where the line leaves it and comes back in. Other covers still count by the usual rules. Cases at the bot's own spot (`test_no_shield_inside_the_same_low_cover`):
+
+  | Bot | Shooter | Shield |
+  | --- | --- | --- |
+  | Inside a convex cover | Inside the same cover | No (as before) |
+  | Inside one arm of a U-shaped cover | Inside the other arm, the line crossing the open notch | No (was yes) |
+  | Inside one of two overlapping covers | Inside the other, or where they overlap | No (was yes) |
+  | Inside one of two covers that touch along an edge | Inside the other | No (was yes) |
+  | Inside a U-shaped cover | In its notch, outside the cover | Yes: the line leaves the bot's shape |
+  | Just outside a cover, the edge within 1.5 m | Inside that cover | Yes: the usual front rule |
+  | Inside one of two separate, non-touching covers | Inside the other | Yes: the line leaves the bot's shape, as for any shooter outside it |
+  | Inside a U-shaped cover | Inside its other arm, a separate crate in the notch within 1.5 m | Yes: the crate is another piece |
+
+  A spot a short step away can still give cover (the bot in the U can step into the notch, where the far arm is between it and the shooter); only where every spot in reach lies inside the same piece is the bot uncovered in the fight.
 - **Limits:** cover more than 3 m walking from every lane cell where a fight happens still changes nothing. **Accepted limit for #149's criterion:** on the plain mirrored map, removing only side A's low cover changes nothing under any of the three rules (identical results; seeds 0 to 2 checked round for round). These bots never fight where that cover looks: it sits in the shadow of the middle full cover for every fight they have and sees only X, the column below X and the end of B's flank lane; a live B bot stands there in 1.6% of ticks, every round ends by elimination before anyone holds X, and no cover cell within 9 m of any A shooter sees its target (the review found the same with a 4 m and 6 m reach). Forcing both anchors to hold on that cover makes the side that has it lose (spawn_a side 68.8% when only B has it, seeds 0 to 9): the anchor's usual spot sees 23 of 49 points of the enemy's lane, the cover 3. Making that cover matter needs bots that fight over X, which belongs to objective play, not to the cover rule.

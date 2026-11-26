@@ -274,3 +274,73 @@ def test_low_cover_over_a_spawn_or_x_shields_a_bot_inside_it(
     assert lows == ([shape] if shape else [])
     assert bool(arena._shielded(np.array([cell]), gun)[0]) == at_cell
     assert arena.in_cover(cell, gun) == covered
+
+
+def u_shape(x0: float) -> list[tuple[float, float]]:
+    """Arms 1.5 m wide from y 12 to 17.5, a 1.5 m notch open to the north; x0 is the west side."""
+    a, b, c, d = x0, x0 + 1.5, x0 + 3, x0 + 4.5
+    return [(a, 12), (b, 12), (b, 16), (c, 16), (c, 12), (d, 12), (d, 17.5), (a, 17.5)]
+
+
+SAME_COVER_MAPS = {
+    # a U over spawn A; a U over X with a crate in its notch
+    "u": [(u_shape(18), "low"), (u_shape(33), "low"), (rect(34.75, 13.5, 35.25, 14), "low")],
+    # two separate covers over spawn A, two overlapping over X, two touching over spawn B
+    "pairs": [(rect(16, 11, 20, 19.5), "low"), (rect(20.5, 11, 25, 19.5), "low"),
+              (rect(31, 11, 35.5, 19.5), "low"), (rect(35, 11, 39.5, 19.5), "low"),
+              (rect(46, 11, 50, 19.5), "low"), (rect(50, 11, 54.5, 19.5), "low")],
+}  # fmt: skip
+
+
+@pytest.fixture(scope="module")
+def same_cover_arenas() -> dict[str, Arena]:
+    walls = [((2, 2), (58, 2)), ((58, 2), (58, 28)), ((58, 28), (2, 28)), ((2, 28), (2, 2))]
+    markers = {"spawn_a": [20.25, 15.25], "spawn_b": [50.25, 15.25], "objective": [35.25, 15.25]}
+    return {
+        name: Arena(
+            Layout.model_validate(
+                {
+                    "version": 1,
+                    "size_m": [60.0, 30.0],
+                    "walls": [{"a": list(a), "b": list(b)} for a, b in walls],
+                    "covers": [{"points": p, "height": h} for p, h in covers],
+                    "markers": markers,
+                }
+            )
+        )
+        for name, covers in SAME_COVER_MAPS.items()
+    }
+
+
+# map, bot, shooter, low shapes holding the bot and the shooter, shielded at its cell, covered
+SAME_COVER = {
+    "U, arm to arm across the notch": ("u", (18.75, 13.75), (21.75, 13.75), 1, 1, False, True),
+    "U, arm to base across the notch": ("u", (18.75, 13.75), (21.75, 16.75), 1, 1, False, True),
+    "U, shooter in the notch": ("u", (18.75, 13.75), (20.25, 13.75), 1, 0, True, True),
+    "U, bot in the notch": ("u", (20.25, 13.75), (18.75, 13.75), 0, 1, True, True),
+    "U, arm to arm, a crate in the notch": ("u", (33.75, 13.75), (36.75, 13.75), 1, 1, True, True),
+    "overlapping, one in each": ("pairs", (33.75, 15.25), (36.75, 13.75), 1, 1, False, False),
+    "overlapping, bot in both": ("pairs", (35.25, 15.25), (36.75, 15.25), 2, 1, False, False),
+    "overlapping, other edge ahead": ("pairs", (34.25, 15.25), (35.25, 13.75), 1, 2, False, False),
+    "touching, one in each": ("pairs", (49.25, 15.25), (51.25, 13.75), 1, 1, False, False),
+    "separate, one in each": ("pairs", (19.25, 15.25), (21.25, 15.25), 1, 1, True, True),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("name", "bot", "shooter", "bot_in", "gun_in", "at_cell", "covered"),
+    SAME_COVER.values(),
+    ids=SAME_COVER.keys(),
+)
+def test_no_shield_inside_the_same_low_cover(
+    same_cover_arenas, name, bot, shooter, bot_in, gun_in, at_cell, covered
+):
+    arena = same_cover_arenas[name]
+    cell, gun = (arena.index(arena.grid.cell_of(p)) for p in (bot, shooter))
+    for i, p in ((cell, bot), (gun, shooter)):
+        assert not arena.blocked.flat[i] and arena.xy(i) == p  # a walkable cell centre
+    lows = [p for p, h in SAME_COVER_MAPS[name] if h == "low"]
+    holding = [sum(bool(point_in_polygon(*p, s)) for s in lows) for p in (bot, shooter)]
+    assert holding == [bot_in, gun_in]
+    assert bool(arena._shielded(np.array([cell]), gun)[0]) == at_cell
+    assert arena.in_cover(cell, gun) == covered

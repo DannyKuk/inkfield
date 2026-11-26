@@ -1,7 +1,4 @@
-"""Runs: the `runs` table and a thin driver around the graph, callable from plain Python.
-
-One process only: the "already running" guard lives in memory.
-"""
+"""Runs: the `runs` table and a thin driver around the graph. One process only (in-memory guard)."""
 
 import sqlite3
 import uuid

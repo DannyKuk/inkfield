@@ -1,8 +1,4 @@
-"""Line of sight, exact against the layout's geometry (no grid involved).
-
-Walls and full covers block, low cover does not, and touching counts as blocked. Eye height is
-ignored. `Sight.from_layout` snaps a point in a blocked cell to the cell the walking code uses.
-"""
+"""Exact line of sight against the layout's geometry: walls and full covers block, low cover not."""
 
 import numpy as np
 

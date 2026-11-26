@@ -1,8 +1,4 @@
-"""The 0.5 m walk grid every rule reads: a cell is blocked by any overlap with a wall or cover.
-
-Cell (row, col) covers x in [col * 0.5, (col + 1) * 0.5) and likewise y; touching an edge does not
-block. Moves go to 8 neighbours, and a diagonal needs both cells it passes between to be free.
-"""
+"""The 0.5 m walk grid every rule reads: a cell is blocked by any overlap with a wall or cover."""
 
 from dataclasses import dataclass
 from functools import cached_property

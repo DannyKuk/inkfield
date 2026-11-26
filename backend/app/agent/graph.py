@@ -1,6 +1,7 @@
 """The pipeline as a LangGraph graph; the fix stages (`propose_fixes`, `apply`) are stubs.
 
-    read -> check -> playtest -> fair? -> scene, else propose_fixes -> approve -> apply -> check
+    read -> check -> playtest -> scene (when fair or out of rounds)
+    else propose_fixes -> approve -> apply -> check -> playtest ...
 
 `approve` only asks and records: code above `interrupt()` runs again on resume, so bots and
 models get their own node before it.

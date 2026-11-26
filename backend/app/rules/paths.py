@@ -1,8 +1,4 @@
-"""Walking distances, reachability and routes on the walk grid (see `grid.py` for the move rules).
-
-A distance field is a (rows, cols) array of metres, `inf` where nobody can get to. A source in a
-blocked cell is moved to the nearest free cell within 1.5 m; with none, nothing is reachable.
-"""
+"""Walking distances, reachability and routes on the walk grid (move rules in `grid.py`)."""
 
 import numpy as np
 from scipy.sparse import csr_matrix

@@ -1,8 +1,4 @@
-"""Uploads: decode an image in memory, re-save only its pixels as a PNG, store it.
-
-No photo metadata (GPS, device, time stamps) may reach the pipeline or disk, and nothing the client
-sends (file name, content type) is trusted.
-"""
+"""Uploads: decode an image in memory, re-save only its pixels as a PNG, store it."""
 
 import io
 import os

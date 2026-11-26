@@ -70,7 +70,7 @@ class WalkTest:
         cc0 = max(floor((min(xs) - self.reach) / coarse), 0)
         cc1 = min(ceil((max(xs) + self.reach) / coarse), cols)
         self.origin = (cc0 * coarse, cr0 * coarse)
-        outside = ~ctx.on_map[cr0:cr1, cc0:cc1] & ~ctx.grid.blocked[cr0:cr1, cc0:cc1]
+        outside = ~ctx.on_map[cr0:cr1, cc0:cc1]  # walls on the edge too: no floor past them
         base = np.repeat(np.repeat(outside, step, axis=0), step, axis=1)
         ox, oy = self.origin
         box = (

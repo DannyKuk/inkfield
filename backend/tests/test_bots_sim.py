@@ -156,8 +156,7 @@ def test_mirrored_map_is_mirror_symmetric_on_the_grid():
 
 
 def test_mirrored_map_gives_no_spawn_an_edge():
-    # the same seed from the other spawn plays the mirror image of the round, so team A's chance
-    # is the same from either spawn
+    # the same seed from the other spawn plays the mirror image of the round
     arena = Arena(mirrored())
     swapped, cols = arena.swapped(), arena.cols
 

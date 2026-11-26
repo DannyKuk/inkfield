@@ -10,7 +10,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from app.layout import Layout, Markers
-from app.reader import DEFAULT_WIDTH_M, load_image, parts, read_sketch, trace
+from app.reader import DEFAULT_WIDTH_M, load_image, parts, read_sketch, sketch, trace
 from app.reader.ink import dilate
 from app.reader.join import DOOR_GAP
 from app.reader.sketch import Reading
@@ -1053,3 +1053,269 @@ def test_every_marker_cutout_keeps_its_lines(paper_reading: Reading) -> None:
     page[300:303, 600:660] = 0  # a 3 m wall: smaller than a marker blob
     (cutout,) = read_sketch(page).cutouts
     assert cutout.read_as == "marker" and len(cutout.fallback_walls) == 1
+
+
+# --- a letter touching a wall ---
+
+
+def _draw_a(page: np.ndarray, x: int, bottom: int, size: int = 70) -> None:
+    top = bottom - size
+    cv2.line(page, (x, bottom), (x + size // 2, top), 0, 3)
+    cv2.line(page, (x + size // 2, top), (x + size, bottom), 0, 3)
+    bar = bottom - size * 2 // 5
+    cv2.line(page, (x + size // 4, bar), (x + size * 3 // 4, bar), 0, 3)
+
+
+def _draw_x(page: np.ndarray, x: int, bottom: int, size: int = 40) -> None:
+    cv2.line(page, (x, bottom - size), (x + size, bottom), 0, 3)
+    cv2.line(page, (x + size, bottom - size), (x, bottom), 0, 3)
+
+
+LETTERS_ON_WALLS = {  # how to draw the letter from its left x and bottom y, and its size
+    "A": (lambda p, x, bottom: _draw_a(p, x, bottom), 70, 70),
+    "B": (lambda p, x, bottom: _draw_b(p, x, bottom - 80, 80), 40, 80),
+    "X": (lambda p, x, bottom: _draw_x(p, x, bottom), 40, 40),
+}
+WALLS = {  # the walls, and the letter's left x and bottom y
+    "on a wall": (lambda p: _stroke(p, 300, 500, 1100, 503), (650, 500)),
+    "on a frame's floor": (lambda p: _box(p, 300, 200, 800, 500), (650, 700)),
+    "against a wall": (lambda p: _stroke(p, 700, 200, 703, 800), (703, 500)),
+}
+
+
+def _letter_on_wall(letter: str, wall: str):
+    draw, w, h = LETTERS_ON_WALLS[letter]
+    walls, (x, bottom) = WALLS[wall]
+    return walls, lambda p: (walls(p), draw(p, x, bottom)), (x, bottom - h, w, h)
+
+
+def _same_walls(reading: Reading, plain: Reading, tol_px: int = 2) -> bool:
+    """The walls lie on the same lines, end to end, within `tol_px`."""
+    a, b = _rasterise(reading), _rasterise(plain)
+    return not (a & ~dilate(b, tol_px)).any() and not (b & ~dilate(a, tol_px)).any()
+
+
+@pytest.mark.parametrize("on", ["white page", "test photo"])
+@pytest.mark.parametrize("wall", list(WALLS))
+@pytest.mark.parametrize("letter", list(LETTERS_ON_WALLS))
+def test_a_letter_touching_a_wall_is_cut_out_and_the_wall_stays_whole(letter, wall, on) -> None:
+    walls, page, (x, y, w, h) = _letter_on_wall(letter, wall)
+    make = _white if on == "white page" else lambda d: _photo(d, corners=AXIS)
+    reading, plain = read_sketch(make(page)), read_sketch(make(walls))
+    assert _same_walls(reading, plain) and reading.covers == plain.covers
+    if (letter, wall) != ("A", "against a wall"):  # a leg at a sharp angle: two walls end to end
+        assert len(reading.walls) == len(plain.walls)
+    (blob,) = reading.marker_candidates
+    scale = reading.size_m[0] / reading.pixels.size_px[0]
+    assert x <= blob[0] / scale <= x + w and y <= blob[1] / scale <= y + h
+    (cutout,) = reading.cutouts
+    bx, by, bw, bh = cutout.box_px
+    assert cutout.read_as == "marker" and abs(bw - w) <= 6 and abs(bh - h) <= 6
+    assert abs(bx - x) <= 4 and abs(by - y) <= 4  # the letter's box, not the wall's
+    if letter in "AB":
+        assert cutout.fallback_walls or cutout.fallback_cover  # "other" gives back its lines
+
+
+def _paste_ink(photo: np.ndarray, box: tuple[int, int, int, int], x: int, y: int) -> None:
+    """Copy the pencil (not the paper) inside `box` of the photo to (x, y)."""
+    bx, by, bw, bh = box
+    src = photo[by : by + bh, bx : bx + bw].astype(np.int16)
+    pencil = np.clip(np.median(src.reshape(-1, 3), axis=0) - src, 0, 255)
+    dst = photo[y : y + bh, x : x + bw].astype(np.int16)
+    photo[y : y + bh, x : x + bw] = np.clip(dst - pencil, 0, 255).astype(np.uint8)
+
+
+PAPER_A, PAPER_B, PAPER_X = (296, 444, 86, 84), (837, 303, 80, 98), (810, 539, 39, 32)
+
+
+@pytest.mark.parametrize(
+    ("box", "x", "y"),
+    [
+        (PAPER_A, 480, 778),
+        (PAPER_B, 560, 763),
+        (PAPER_B, 560, 765),
+        (PAPER_X, 700, 832),
+        (PAPER_A, 1080, 600),
+        (PAPER_A, 1082, 700),
+        (PAPER_B, 1086, 600),
+        (PAPER_X, 1127, 600),
+        (PAPER_A, 201, 600),
+        (PAPER_B, 202, 600),
+        (PAPER_X, 200, 600),
+    ],
+    ids=[
+        "A on the bottom wall",
+        "B on the bottom wall",
+        "B 2 px into the bottom wall",
+        "X on the bottom wall",
+        "A against the right wall",
+        "A 2 px into the right wall",
+        "B against the right wall",
+        "X against the right wall",
+        "A against the left wall",
+        "B against the left wall",
+        "X against the left wall",
+    ],
+)
+def test_the_paper_letters_touching_a_wall_are_marker_blobs(paper, paper_reading, box, x, y):
+    """Copies of the hand-drawn letters, touching the paper sample's frame from inside."""
+    photo = paper.copy()
+    _paste_ink(photo, box, x, y)
+    reading = read_sketch(photo)
+    tol = round(parts.tolerance_px(paper.shape[1]))
+    assert _same_walls(reading, paper_reading, tol) and len(reading.covers) == 4
+    (new,) = [c for c in reading.cutouts if abs(c.box_px[0] - x) <= 8 and abs(c.box_px[1] - y) <= 8]
+    assert new.read_as == "marker" and len(reading.marker_candidates) == 4
+
+
+@pytest.mark.parametrize(
+    "draw",
+    [
+        lambda p: _stroke(p, 650, 440, 653, 500),
+        lambda p: (_stroke(p, 650, 440, 653, 500), _stroke(p, 650, 440, 720, 443)),
+        lambda p: _stroke(p, 650, 460, 653, 540),
+        lambda p: _box(p, 650, 420, 80, 80),
+        lambda p: (_box(p, 650, 400, 80, 60), _stroke(p, 690, 460, 693, 500)),
+        lambda p: _box(p, 650, 360, 140, 140),
+    ],
+    ids=["short wall", "corner", "crossing", "box on its side", "box on a stub", "small room"],
+)
+def test_walls_and_boxes_touching_a_wall_are_not_letters(draw) -> None:
+    """A short wall or a corner off a wall has two stroke ends and no loop: it stays walls."""
+
+    def page(p: np.ndarray) -> None:
+        _stroke(p, 300, 500, 1100, 503)
+        draw(p)
+
+    reading = read_sketch(_white(page))
+    assert reading.marker_candidates == [] and reading.cutouts == []
+
+
+def _crate(size: int, y: int = 300):
+    def draw(page: np.ndarray) -> None:
+        cv2.rectangle(page, (600, y), (600 + size, y + size), 0, 3)
+        cv2.line(page, (600, y), (600 + size, y + size), 0, 3)
+        cv2.line(page, (600 + size, y), (600, y + size), 0, 3)
+
+    return draw
+
+
+def _hatch(step: int, dx: int, dy: int):
+    def draw(page: np.ndarray) -> None:
+        _stroke(page, 300, 500, 1100, 503)
+        for i in range(8):
+            cv2.line(page, (600 + step * i, 500), (600 + step * i + dx, 500 - dy), 0, 2)
+
+    return draw
+
+
+def _on_wall(draw):
+    return lambda p: (_stroke(p, 300, 500, 1100, 503), draw(p))
+
+
+SAME_WITHOUT_SPLIT = {
+    **{f"crate {s}": _crate(s) for s in (150, 180, 220)},
+    **{f"crate {s} on a wall": _on_wall(_crate(s, 500 - s)) for s in (90, 120)},
+    "quarter arc": _on_wall(lambda p: cv2.ellipse(p, (650, 440), (60, 60), 0, 0, 90, 0, 3)),
+    **{
+        f"circle d{2 * r} on a wall": _on_wall(
+            lambda p, r=r: cv2.circle(p, (700, 500 - r), r, 0, 3)
+        )
+        for r in (30, 40)
+    },
+    "half-round bay": _on_wall(lambda p: cv2.ellipse(p, (700, 500), (40, 40), 0, 180, 360, 0, 3)),
+    **{
+        f"hatching {s} px apart, {dx}x{dy}": _hatch(s, dx, dy)
+        for s in (8, 10, 14)
+        for dx, dy in ((40, 40), (30, 60))
+    },
+}
+
+
+@pytest.mark.parametrize("name", list(SAME_WITHOUT_SPLIT))
+def test_crates_curved_walls_and_hatching_read_as_before(name: str, monkeypatch) -> None:
+    """Box sides, round walls and hatch lines are not letters: nothing is split off."""
+    page = _white(SAME_WITHOUT_SPLIT[name])
+    reading = read_sketch(page)
+    monkeypatch.setattr(sketch, "split_letters", lambda part, width, eps: [(part, False)])
+    plain = read_sketch(page)
+    assert reading.walls == plain.walls and reading.covers == plain.covers
+    assert reading.marker_candidates == plain.marker_candidates
+    assert [c.box_px for c in reading.cutouts] == [c.box_px for c in plain.cutouts]
+
+
+def test_a_letter_on_a_short_wall_is_cut_out_with_it() -> None:
+    """A wall shorter than the cutout size is cut out together with the letter on it."""
+    reading = read_sketch(_white(lambda p: (_stroke(p, 630, 500, 770, 503), _draw_a(p, 665, 500))))
+    (cutout,) = reading.cutouts
+    assert cutout.box_px[2] == 140 and reading.marker_candidates == []
+
+
+def _grid(page: np.ndarray) -> None:
+    """A frame with an 80 x 50 grid of 1 to 3 px lines: thousands of stroke pieces."""
+    _box(page, 300, 200, 800, 500)
+    for i in range(80):
+        cv2.line(page, (300 + 10 * i, 200), (300 + 10 * i, 700), 0, 1 + i % 3)
+    for j in range(50):
+        cv2.line(page, (300, 200 + 10 * j), (1100, 200 + 10 * j), 0, 1 + j % 3)
+
+
+@pytest.mark.serial
+def test_a_dense_grid_is_read_in_time() -> None:
+    page = _white(_grid)
+    t0 = time.perf_counter()
+    read_sketch(page)
+    assert time.perf_counter() - t0 < 2.0
+
+
+# --- a slightly turned or scaled photo ---
+
+
+def _turned(photo: np.ndarray, degrees: float, scale: float) -> tuple[np.ndarray, np.ndarray]:
+    """The photo turned and scaled about its centre, and the matrix that maps its pixels. Beyond
+    the old photo's border its edge pixels repeat: desk, and paper where the sheet ran off it."""
+    h, w = photo.shape[:2]
+    matrix = cv2.getRotationMatrix2D((w / 2, h / 2), degrees, scale)
+    return cv2.warpAffine(photo, matrix, (w, h), borderMode=cv2.BORDER_REPLICATE), matrix
+
+
+def _moved(matrix: np.ndarray, box: list[int]) -> tuple[float, float, float, float]:
+    """The bounding box (x0, y0, x1, y1) of a box's corners after the move."""
+    x, y, w, h = box
+    corners = np.array([(x, y, 1), (x + w, y, 1), (x, y + h, 1), (x + w, y + h, 1)], float)
+    moved = corners @ matrix.T
+    return (*moved.min(axis=0), *moved.max(axis=0))
+
+
+@pytest.mark.parametrize(
+    ("degrees", "scale"),
+    [(-4, 1.0), (-2, 0.95), (0, 0.9), (2, 0.9), (3, 0.9), (3, 0.95)],
+)
+def test_a_turned_or_scaled_photo_reads_the_same_covers_and_markers(paper, degrees, scale):
+    """Each drawn shape is a cover and A, B and X are the 3 marker blobs, wherever they moved."""
+    photo, matrix = _turned(paper, degrees, scale)
+    reading = read_sketch(photo)
+    assert reading.pixels.sheet is not None
+    px = reading.size_m[0] / reading.pixels.size_px[0]
+    assert len(reading.covers) == 4
+    for x, y in PAPER_SHAPES.values():
+        cx, cy = matrix @ (x / px - 0.5, y / px - 0.5, 1)
+        assert any(_inside(((cx + 0.5) * px, (cy + 0.5) * px), c.points) for c in reading.covers)
+    letters = [
+        _moved(matrix, c["box_px"]) for c in _recorded("paper-sketch") if c["truth"] in "ABX"
+    ]
+    assert len(reading.marker_candidates) == 3
+    for x, y, _ in reading.marker_candidates:
+        cx, cy = x / px - 0.5, y / px - 0.5
+        assert any(x0 <= cx <= x1 and y0 <= cy <= y1 for x0, y0, x1, y1 in letters)
+
+
+def test_a_scaled_up_a_is_still_cut_out(paper) -> None:
+    """At 1.08 the A is 93 px, over the marker blob size: it reads as lines but is still cut out."""
+    photo, matrix = _turned(paper, 0, 1.08)
+    x0, y0, x1, y1 = _moved(matrix, [296, 444, 86, 84])
+    reading = read_sketch(photo)
+    (a,) = [
+        c for c in reading.cutouts if x0 - 4 <= c.box_px[0] <= x1 and y0 - 4 <= c.box_px[1] <= y1
+    ]
+    assert a.read_as == "walls" and a.walls

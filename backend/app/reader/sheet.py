@@ -90,7 +90,7 @@ def _on_border(p: np.ndarray, h: int, w: int) -> tuple[bool, bool, bool, bool]:
     return p[0] <= 1, p[1] <= 1, p[0] >= w - 2, p[1] >= h - 2
 
 
-def _sides(small, labels, reaches, hull) -> set[int] | None:
+def _sides(small, labels, reaches, hull, paper) -> set[int] | None:
     """Check each side of the outline that is not the photo border. None: not a sheet; else the
     regions beyond sides that are not desk (empty: every side is desk)."""
     h, w = small.shape
@@ -109,6 +109,8 @@ def _sides(small, labels, reaches, hull) -> set[int] | None:
             np.zeros((h, w), np.uint8), tuple(map(int, a)), tuple(map(int, b)), 1, 2 * r + 1
         )
         out, ins = outer & (band > 0), inner & (band > 0)
+        if (ins & paper).sum() >= r * r:  # the step from the paper, not from desk reaching in
+            ins &= paper
         if out.sum() < r * r:
             continue  # a short side: too little to judge
         regions = labels[out]
@@ -137,7 +139,7 @@ def _sheet_hull(small, labels, reaches, first: int) -> tuple[np.ndarray, np.ndar
         notches = desk[labels] & inside
         if notches.sum() > (1 - SOLID) * inside.sum():
             return None
-        beyond = _sides(small, labels, reaches, hull)
+        beyond = _sides(small, labels, reaches, hull, np.isin(labels, list(members)))
         if beyond is None:
             return None
         if not beyond:

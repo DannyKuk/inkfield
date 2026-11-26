@@ -1,0 +1,106 @@
+import { expect, test, vi } from "vitest";
+import { ApiError, createApi, type Run } from "@/lib/api";
+import type { Layout } from "@/lib/layout";
+
+const run: Run = {
+  id: "abc123",
+  created: "2026-11-26T10:00:00+00:00",
+  updated: "2026-11-26T10:00:01+00:00",
+  status: "running",
+  stage: null,
+  cost_usd: 0,
+  error: null,
+  question: null,
+  layout: null,
+  versions: [],
+};
+
+function stubApi(respond: () => Response | Promise<Response>) {
+  const fetchMock = vi.fn<typeof fetch>(async () => respond());
+  return { fetchMock, api: createApi({ baseUrl: "http://api.test/", fetch: fetchMock }) };
+}
+
+const json = (body: unknown, status = 200) => Response.json(body, { status });
+
+test("createRunFromLayout posts the layout as JSON and returns the run", async () => {
+  const { api, fetchMock } = stubApi(() => json(run, 202));
+  const layout = { size_m: [20, 10] } as unknown as Layout;
+  expect(await api.createRunFromLayout(layout)).toEqual(run);
+
+  const [url, init] = fetchMock.mock.calls[0];
+  expect(url).toBe("http://api.test/runs");
+  expect(init?.method).toBe("POST");
+  expect(init?.headers).toEqual({ "Content-Type": "application/json" });
+  expect(JSON.parse(init?.body as string)).toEqual({ layout });
+});
+
+test("createRunFromImage posts a form with the file in the field 'image'", async () => {
+  const { api, fetchMock } = stubApi(() => json(run, 202));
+  const file = new File(["png bytes"], "sketch.png", { type: "image/png" });
+  await api.createRunFromImage(file);
+
+  const init = fetchMock.mock.calls[0][1];
+  const body = init?.body as FormData;
+  expect(body).toBeInstanceOf(FormData);
+  expect((body.get("image") as File).name).toBe("sketch.png");
+  expect(init?.headers).toBeUndefined(); // the browser sets the multipart boundary
+});
+
+test("getRun reads one run", async () => {
+  const { api, fetchMock } = stubApi(() => json(run));
+  expect(await api.getRun("abc123")).toEqual(run);
+  expect(fetchMock.mock.calls[0][0]).toBe("http://api.test/runs/abc123");
+  expect(fetchMock.mock.calls[0][1]).toBeUndefined();
+});
+
+test("answerRun sends the interrupt id and the answer", async () => {
+  const { api, fetchMock } = stubApi(() => json(run, 202));
+  await api.answerRun("abc123", "int-1", "move_spawn_b");
+
+  const [url, init] = fetchMock.mock.calls[0];
+  expect(url).toBe("http://api.test/runs/abc123/answer");
+  expect(JSON.parse(init?.body as string)).toEqual({
+    interrupt_id: "int-1",
+    answer: "move_spawn_b",
+  });
+});
+
+test("eventsUrl is the stream of one run", () => {
+  expect(createApi({ baseUrl: "http://api.test" }).eventsUrl("a b")).toBe(
+    "http://api.test/runs/a%20b/events",
+  );
+});
+
+test("an error body becomes an ApiError with code, message and details", async () => {
+  const details = [{ loc: ["body", "layout"], message: "field required", type: "missing" }];
+  const { api } = stubApi(() =>
+    json({ error: { code: "validation_error", message: "the request is not valid", details } }, 422),
+  );
+  const error = await api.getRun("x").catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(ApiError);
+  expect(error).toMatchObject({
+    status: 422,
+    code: "validation_error",
+    message: "the request is not valid",
+    details,
+  });
+});
+
+test("a 409 keeps the server's code so the UI can tell a stale answer", async () => {
+  const { api } = stubApi(() =>
+    json({ error: { code: "conflict", message: "answer is for a question that is no longer pending" } }, 409),
+  );
+  await expect(api.answerRun("x", "old", "skip")).rejects.toMatchObject({
+    status: 409,
+    code: "conflict",
+    details: [],
+  });
+});
+
+test("an answer that is not JSON is an http_error, a failed fetch a network_error", async () => {
+  const proxy = stubApi(() => new Response("<html>Bad gateway</html>", { status: 502 }));
+  await expect(proxy.api.getRun("x")).rejects.toMatchObject({ status: 502, code: "http_error" });
+
+  const down = stubApi(() => Promise.reject(new TypeError("Failed to fetch")));
+  await expect(down.api.getRun("x")).rejects.toMatchObject({ status: 0, code: "network_error" });
+});

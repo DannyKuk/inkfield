@@ -1,0 +1,167 @@
+"""Split a letter off the wall it touches (a long run of strokes), so it is cut out."""
+
+from itertools import combinations
+
+import cv2
+import numpy as np
+from scipy.spatial import cKDTree
+from skimage.morphology import skeletonize
+
+from app.reader.join import ANGLE_MAX, DIRECTION_REACH, MIN_DIRECTION_PX, stroke_ends
+from app.reader.parts import CUTOUT_MAX, MARKER_MAX, Marker, Part, classify, connected_parts
+from app.reader.trace import loop_corners, straighten, trace_paths
+
+WALL_MIN = MARKER_MAX * 2**0.5  # a run this long is no stroke of a marker-sized letter
+JUNCTION_PX = 6  # stroke pieces whose ends are this close meet at a junction
+CUT_PX = 3  # a letter is cut off this far beyond the wall's stroke
+LETTER_MIN = 0.015  # of the width (1.2 m): a smaller bit of ink by a wall is a nick, not a letter
+LETTER_ENDS = (3, 6)  # free stroke ends of a letter without a loop (X); more is hatching
+
+Pixel = tuple[int, int]  # (row, col)
+
+
+def _pieces(path: list[Pixel], eps: float) -> list[list[Pixel]]:
+    """The path cut at its corners: one list of pixels per straight piece."""
+    if len(path) > 3 and path[0] == path[-1]:
+        corners = loop_corners(path, eps, junction=True)
+    else:
+        corners = straighten(path, eps)
+    pieces, start, i = [], 0, 0
+    for x, y in corners[1:]:
+        while i < len(path) - 1 and path[i] != (y, x):
+            i += 1
+        if i > start:
+            pieces.append(path[start : i + 1])
+        start = i
+    return pieces
+
+
+def _wall_runs(skel: np.ndarray, length: float, eps: float) -> tuple[np.ndarray, dict]:
+    """Skeleton pixels on runs at least `length` long (bending under `ANGLE_MAX`), by run."""
+    pieces = [p for path in trace_paths(skel) for p in _pieces(path, eps)]
+    runs = np.zeros(skel.shape, np.int32)
+    if not pieces:
+        return runs, {}
+    ends = np.array([[*p[0], *p[-1]] for p in pieces], float).reshape(-1, 2, 2)  # (row, col)
+    vec = ends[:, 1] - ends[:, 0]
+    norm = np.maximum(np.hypot(vec[:, 0], vec[:, 1]), 1e-9)
+    unit = vec / norm[:, None]
+    cos_min = float(np.cos(np.radians(ANGLE_MAX)))
+    parent = list(range(len(pieces)))
+
+    def root(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    pairs = cKDTree(ends.reshape(-1, 2)).query_pairs(JUNCTION_PX, output_type="ndarray")
+    pairs = pairs[pairs[:, 0] // 2 != pairs[:, 1] // 2]
+    straight = np.abs(np.einsum("ij,ij->i", unit[pairs[:, 0] // 2], unit[pairs[:, 1] // 2]))
+    used: set[int] = set()  # each stroke end goes on into at most one piece: the straightest
+    for k in np.argsort(-straight):
+        a, b = (int(v) for v in pairs[k])
+        if straight[k] < cos_min:  # bends more than a dashed line may
+            break
+        if a not in used and b not in used:
+            used |= {a, b}
+            parent[root(a // 2)] = root(b // 2)
+    groups: dict[int, list[int]] = {}
+    for i in range(len(pieces)):
+        groups.setdefault(root(i), []).append(i)
+    directions = {}
+    for members in groups.values():
+        u = unit[max(members, key=lambda i: norm[i])]
+        along = ends[members].reshape(-1, 2) @ u
+        if along.max() - along.min() >= length:
+            directions[len(directions) + 1] = u
+            for i in members:
+                rows, cols = zip(*pieces[i], strict=True)
+                runs[rows, cols] = len(directions)
+    return runs, directions
+
+
+def _grow(mask: np.ndarray, px: int) -> np.ndarray:
+    disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * px + 1,) * 2)
+    return cv2.dilate(mask.astype(np.uint8), disc) > 0
+
+
+def _holes(mask: np.ndarray) -> bool:
+    _, hierarchy = cv2.findContours(mask.astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+    return hierarchy is not None and any(h[3] != -1 for h in hierarchy[0])
+
+
+def letter(piece, ink, runs, directions, half, width, eps) -> np.ndarray | None:
+    """The letter (with its foot) in a piece of ink cut off the walls, or None."""
+    wall = runs > 0
+    core = _grow(wall, half) & ink  # the wall's own stroke
+    near = _grow(wall, half + CUT_PX + 2)
+    contact = runs * _grow(piece, half + CUT_PX + 2)
+    py, px = (float(v.mean()) for v in np.nonzero(piece))
+    sides = []  # from the piece's middle towards each wall it touches
+    for r in np.unique(contact[contact > 0]):
+        ys, xs = np.nonzero(contact == r)
+        v = np.array([ys.mean() - py, xs.mean() - px])
+        sides.append((v / max(float(np.hypot(*v)), 1e-9), directions[r]))
+    if any(a @ b < -0.5 for (a, _), (b, _) in combinations(sides, 2)):
+        return None  # strokes joining walls on opposite sides: a crate's cross, a brace
+    grown = piece | (_grow(piece, CUT_PX + 1) & ink & ~core)
+    _, labels = cv2.connectedComponents(grown.astype(np.uint8), connectivity=8)
+    foot = np.isin(labels, np.unique(labels[piece]))  # up to the wall's stroke
+    ys, xs = np.nonzero(foot)
+    x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
+    m = CUT_PX + half + 1
+    level = any(abs(u[1]) > abs(u[0]) for _, u in sides)  # a wall across: reach up or down to it
+    upright = any(abs(u[0]) >= abs(u[1]) for _, u in sides)
+    under = np.zeros_like(ink)
+    under[
+        max(0, y0 - m * level) : y1 + m * level + 1, max(0, x0 - m * upright) : x1 + m * upright + 1
+    ] = True
+    closed = foot | (ink & near & under)  # with the stretch of wall it stands on
+    ys, xs = np.nonzero(closed)
+    box = np.pad(closed[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1], 2)
+    size = Part(box, 2, 2, int(x1 - x0 + 1), int(y1 - y0 + 1))  # the wall closes, it adds no size
+    if not isinstance(classify(size, width, eps), Marker):
+        return None
+    reach = max(MIN_DIRECTION_PX, round(DIRECTION_REACH * width))
+    free = [e for e in stroke_ends(foot, reach) if not near[e.y, e.x]]
+    cos_min = np.cos(np.radians(ANGLE_MAX))
+    parallel = all(a.dx * b.dx + a.dy * b.dy >= cos_min for a, b in combinations(free, 2))
+    if len(free) > LETTER_ENDS[1] or (len(free) >= LETTER_ENDS[0] and parallel):
+        return None  # hatching: many strokes, or strokes all ending the same way
+    return foot if _holes(closed) or len(free) >= LETTER_ENDS[0] else None
+
+
+def split_letters(part: Part, width: int, eps: float) -> list[tuple[Part, bool]]:
+    """The part, or its walls and each letter that touches them as separate parts (True)."""
+    if max(part.w, part.h) < CUTOUT_MAX * width:  # a smaller part is cut out whole
+        return [(part, False)]
+    m = 2
+    y0, x0 = max(0, part.y - m), max(0, part.x - m)
+    mask = part.mask[y0 : part.y + part.h + m, x0 : part.x + part.w + m]
+    skel = skeletonize(mask)
+    runs, directions = _wall_runs(skel, WALL_MIN * width, eps)
+    if not directions:
+        return [(part, False)]
+    dist = cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, 3)
+    half = max(1, round(float(np.median(dist[skel]))) - 1)  # the wall's stroke either side
+    off = (mask & ~_grow(runs > 0, half + CUT_PX)).astype(np.uint8)
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(off, connectivity=8)
+    found = np.zeros(mask.shape, bool)
+    pad = 2 * (half + CUT_PX + 4)
+    for i in range(1, n):
+        x, y, w, h, area = stats[i]
+        if not LETTER_MIN * width <= max(w, h) < CUTOUT_MAX * width:
+            continue
+        wy0, wx0 = max(0, y - pad), max(0, x - pad)
+        window = np.s_[wy0 : y + h + pad, wx0 : x + w + pad]
+        args = (runs[window], directions, half, width, eps)
+        got = letter(labels[window] == i, mask[window], *args)
+        if got is not None:
+            found[window] |= got
+    if not found.any():
+        return [(part, False)]
+    letters = np.zeros(part.mask.shape, bool)
+    letters[y0 : y0 + mask.shape[0], x0 : x0 + mask.shape[1]] = found
+    walls = [(p, False) for p in connected_parts(part.mask & ~letters)]
+    return walls + [(p, True) for p in connected_parts(letters)]

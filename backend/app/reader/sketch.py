@@ -6,7 +6,8 @@ be letters. It is not a Layout until A, B and X are known (`Reading.to_layout`).
 Pipeline:
 
     ink mask  ->  drop ink off the sheet of paper  ->  join dashed lines  ->  close pen gaps
-              ->  connected parts  ->  classify each part  ->  close nearly-closed boxes
+              ->  connected parts  ->  split letters off walls  ->  classify each part
+              ->  close nearly-closed boxes
               ->  skeleton -> segments  ->  cut out small parts  ->  pixels to metres
 """
 
@@ -19,9 +20,11 @@ from app.layout import Cover, Layout, Markers, Wall
 from app.reader.close import close_open_shape
 from app.reader.ink import ink_layers
 from app.reader.join import DIRECTION_REACH, MIN_DIRECTION_PX, End, join_dashed_lines, stroke_ends
+from app.reader.letters import split_letters
 from app.reader.parts import (
     CUTOUT_MAX,
     Marker,
+    Part,
     Shape,
     classify,
     close_pen_gaps,
@@ -133,18 +136,20 @@ def read_pixels(image: np.ndarray) -> PixelReading:
     closed = close_pen_gaps(joined)
     gap, eps = gap_px(width), tolerance_px(width)
     ends: list[End] | None = None  # stroke ends of `closed`, found when a part first needs them
-    parts = []
+    parts: list[tuple[Part, bool]] = []
     for part in connected_parts(closed):
         if touches_edge(part, width, height):
             result.dropped_parts += 1
         else:
-            parts.append(part)
+            parts += split_letters(part, width, eps)  # a letter touching a wall is its own part
     rgb = _rgb(image)
-    for part in parts:
+    for part, on_wall in parts:
         before = len(result.walls), len(result.covers), len(result.markers)
         bounds = (part.x, part.y, part.w, part.h)
-        found = classify(part, width, eps)
-        if not isinstance(found, Shape):  # lines or a small blob: maybe a box that nearly closes
+        found = _blob(part) if on_wall else classify(part, width, eps)
+        if not on_wall and not isinstance(
+            found, Shape
+        ):  # lines or a blob: maybe a box nearly closes
             if ends is None:
                 ends = stroke_ends(closed, max(MIN_DIRECTION_PX, round(DIRECTION_REACH * width)))
             own = [e for e in ends if part.mask[e.y, e.x]]
@@ -171,6 +176,11 @@ def read_pixels(image: np.ndarray) -> PixelReading:
     ]
     result.seconds = time.perf_counter() - t0
     return result
+
+
+def _blob(part: Part) -> Marker:
+    """A marker blob over the whole part."""
+    return Marker(part.x + part.w / 2, part.y + part.h / 2, max(part.w, part.h) / 2)
 
 
 def _rgb(image: np.ndarray) -> np.ndarray:

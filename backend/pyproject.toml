@@ -35,6 +35,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 markers = [
     "blender: needs a real Blender install (deselect with -m \"not blender\")",
+    "real_stages: the pipeline's check and playtest run the rules engine and the bots, not fixtures",
     "serial: asserts wall-clock time, so it runs alone (skipped under -n; run with -m serial)",
 ]
 

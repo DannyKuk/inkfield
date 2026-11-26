@@ -51,3 +51,24 @@ Counts are the walk-grid cells (0.5 m, so 4 cells per m²) that some marker walk
 ## What changed for callers
 
 Without an answer `map_area` keeps the ground, so a layout that never went through the question keeps it too. The paper fixture carries the answer "outside" (one point, written by `scripts/spike_to_layout.py`), so its numbers are as before: 582 cells off, rule 1's limit 41.4 m. The tests that pin 221 and 1911 write the answer in. The digital sample doesn't change: none of its dropped ground is walked to. Speed: `map_area` and `cut_off_ground` take 3 to 4 ms on the samples and about 56 ms on a random map of 400 walls (54 ms before).
+
+## Loosely drawn outlines (#177)
+
+Cut-off ground stays when the user drew something in it: a cover, or a wall more than 2 m from the markers' ground ("ink"). Two kinds of stroke are not ink, because they are the outline sketched loosely:
+
+1. **A doubled line.** A wall piece that runs alongside an outline wall (a wall within 2 m of the markers' ground), at most 3 m from it and within 15° of parallel, is that outline drawn twice. Only the part beside the outline wall counts; the part that runs on past its end is still ink.
+2. **An overshooting corner.** The end of a straight run of wall that goes on at most 3 m past where another wall meets or crosses it, and ends free, is the corner drawn past. The run is measured over pieces end to end, so a 10 m yard wall the reader split into 2.5 m pieces is still a wall.
+
+A strip between the two lines of a doubled wall is closed at both ends; it stays on the map and is not asked about. Rule 10 skips it, as it touches ground off the map.
+
+| Case | Layout (SLANTED, the 40 × 31 m test outline) | Ground outside |
+|---|---|---|
+| Doubled, out | Bottom wall drawn again 0.8, 1.6 or 2.5 m further out; also in 2.5 m pieces | asked; goes on "outside" |
+| Doubled, in | Bottom wall drawn again 0.8 or 2.5 m further in | asked; goes on "outside" |
+| Overshoot | Right wall runs 2, 2.5 or 3 m past the bottom corner; also as its own piece | asked; goes on "outside" |
+| Stub | Right wall runs 4.5 m past the corner | stays (drawn) |
+| Parallel wall | A second bottom wall 4 m further out | stays (drawn) |
+| Shed | A closed 4 × 3 m shed on the outer face of the bottom wall | stays (drawn) |
+| #159's layouts | Yard (also with its walls in 2.5 m pieces), flank yard, corner room, divider, yard between two wings (with and without doors), annex, legend box | stay (nothing asked) |
+
+Limit: a 3 m wide corridor drawn along the outside of the outline looks like a doubled line, so the ground beyond it is asked about. The user decides, as for any gap.

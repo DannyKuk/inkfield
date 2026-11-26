@@ -277,7 +277,7 @@ L_OUTLINE = [
 ]
 
 
-def lost(layout: Layout) -> int:
+def lost_cells(layout: Layout) -> np.ndarray:
     """Cells some marker walks to in the box but not on the map."""
     grid, box = box_of(layout)
     area = map_area(layout, grid)
@@ -286,7 +286,11 @@ def lost(layout: Layout) -> int:
     for start in (m.spawn_a, m.spawn_b, m.objective):
         before |= np.isfinite(distance_field(grid.with_blocked(~box), start))
         after |= np.isfinite(distance_field(grid.with_blocked(~area), start))
-    return int((before & ~after).sum())
+    return before & ~after
+
+
+def lost(layout: Layout) -> int:
+    return int(lost_cells(layout).sum())
 
 
 @pytest.mark.parametrize(
@@ -466,4 +470,143 @@ def test_an_annex_on_the_outlines_outer_face_stays():
     layout = make(**dict(SLANTED, size=(50.0, 50.0), walls=SLANTED["walls"] + annex))
     grid = Grid.from_layout(layout)
     assert map_area(layout, grid)[grid.cell_of((30.0, t0 + 3))]
+    assert lost(answered(layout)) == 0
+
+
+# --- loosely drawn outlines ---
+
+
+def pieces(a, b, n: int) -> list:
+    """The wall a-b as n pieces end to end, the way the reader hands over a long stroke."""
+    at = lambda t: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)  # noqa: E731
+    return [(at(i / n), at((i + 1) / n)) for i in range(n)]
+
+
+def doubled(apart: float, n: int = 1) -> list:
+    """SLANTED with its bottom wall drawn a second time, `apart` m further out (+) or in (-)."""
+    return SLANTED["walls"] + pieces((45.0, 36.0 + apart), (8.0, 33.0 + apart), n)
+
+
+def overshot(by: float, own_piece: bool = False) -> list:
+    """SLANTED with its right wall drawn `by` m past the bottom corner."""
+    top, right, *rest = SLANTED["walls"]
+    if own_piece:
+        return [top, right, ((45.0, 36.0), (45.0, 36.0 + by)), *rest]
+    return [top, ((45.0, 5.0), (45.0, 36.0 + by)), *rest]
+
+
+def drawn(out: float = 0.0) -> list:
+    """SLANTED's outline as a polygon, its bottom wall `out` m further out."""
+    return [
+        (5.0, 5.0),
+        (45.0, 5.0),
+        (45.0, 36.0 + out),
+        (8.0, 33.0 + out),
+        (8.0, 33.0),
+        (6.0, 30.5),
+    ]
+
+
+def outside_of(grid: Grid, polygon: list) -> np.ndarray:
+    """Cells whose centre is outside the polygon."""
+    xs, ys = grid.centres[..., 0], grid.centres[..., 1]
+    inside = np.zeros(grid.shape, bool)
+    for (x0, y0), (x1, y1) in zip(polygon, polygon[1:] + polygon[:1], strict=True):
+        if y0 != y1:
+            inside ^= ((y0 > ys) != (y1 > ys)) & (xs < x0 + (x1 - x0) * (ys - y0) / (y1 - y0))
+    return ~inside
+
+
+@pytest.mark.parametrize(
+    "walls, outline, expected",
+    [
+        (doubled(0.8), drawn(0.8), 259),
+        (doubled(1.6), drawn(1.6), 297),
+        (doubled(2.5), drawn(2.5), 246),
+        (doubled(1.6, 15), drawn(1.6), 297),
+        (doubled(-0.8), drawn(), 226),
+        (doubled(-2.5), drawn(), 226),
+        (overshot(2.0), drawn(), 538),
+        (overshot(2.5), drawn(), 617),
+        (overshot(3.0), drawn(), 696),
+        (overshot(3.0, own_piece=True), drawn(), 696),
+    ],
+    ids=[
+        "doubled-0.8-out",
+        "doubled-1.6-out",
+        "doubled-2.5-out",
+        "doubled-1.6-out-pieces",
+        "doubled-0.8-in",
+        "doubled-2.5-in",
+        "overshoot-2",
+        "overshoot-2.5",
+        "overshoot-3",
+        "overshoot-3-own-piece",
+    ],
+)
+def test_a_loosely_drawn_outline_still_loses_the_ground_outside_it(walls, outline, expected):
+    layout = make(**dict(SLANTED, walls=walls))
+    assert lost(layout) == 0
+    assert len(find_outside_questions(layout)) == 1
+    gone = lost_cells(answered(layout))
+    assert gone.sum() == expected
+    assert not (gone & ~outside_of(Grid.from_layout(layout), outline)).any()
+
+
+def shed(deep: float) -> list:
+    """A closed 4 m wide shed `deep` m out from SLANTED's bottom wall."""
+    (x0, t0), (x1, t1) = on_slant(20), on_slant(24)
+    return [
+        ((x0, t0), (x0, t0 + deep)),
+        ((x0, t0 + deep), (x1, t1 + deep)),
+        ((x1, t1 + deep), (x1, t1)),
+    ]
+
+
+def annex() -> list:
+    """A room on the outside of SLANTED's bottom wall, its 3 m door facing away from the map."""
+    (x0, t0), (x1, t1) = on_slant(25), on_slant(35)
+    walls = [((x0, t0), (x0, t0 + 6)), ((x1, t1), (x1, t1 + 6))]
+    return walls + [((x0, t0 + 6), (28.5, t0 + 6)), ((31.5, t0 + 6), (x1, t1 + 6))]
+
+
+LEGEND = [((1, 36), (5, 36)), ((5, 36), (5, 38)), ((5, 38), (1, 38)), ((1, 38), (1, 36))]
+YARD_IN_PIECES = pieces((35.0, 5.0), (45.0, 5.0), 4) + pieces((35.0, 25.0), (45.0, 25.0), 4)
+WINGED = dict(size=(60.0, 40.0), a=(10.0, 20.0), b=(40.0, 10.0), x=(25.0, 20.0))
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        dict(size=(50.0, 30.0), walls=BUILDING + YARD, a=(10.0, 10.0), b=(30.0, 20.0)),
+        dict(size=(50.0, 30.0), walls=BUILDING + YARD_IN_PIECES, a=(10.0, 10.0), b=(30.0, 20.0)),
+        dict(size=(60.0, 40.0), walls=FLANK, a=(10.0, 20.0), b=(40.0, 10.0)),
+        dict(size=(50.0, 40.0), walls=U_OUTLINE + CORNER_ROOM, a=(25.0, 15.0), b=(40.0, 15.0)),
+        dict(size=(40.0, 40.0), walls=DIVIDER, a=(2.0, 20.0), b=(10.0, 30.0), x=(12.0, 10.0)),
+        dict(WINGED, walls=FLANK + WINGS),
+        dict(WINGED, walls=WING_DOORS + WINGS),
+        dict(SLANTED, size=(50.0, 50.0), walls=SLANTED["walls"] + annex()),
+        dict(SLANTED, walls=SLANTED["walls"] + LEGEND),
+        dict(SLANTED, size=(50.0, 45.0), walls=SLANTED["walls"] + shed(3.0)),
+        dict(SLANTED, size=(50.0, 45.0), walls=overshot(4.5)),
+        dict(SLANTED, size=(50.0, 45.0), walls=doubled(4.0)),
+    ],
+    ids=[
+        "yard",
+        "yard-in-pieces",
+        "flank",
+        "corner-room",
+        "divider",
+        "wings",
+        "wing-doors",
+        "annex",
+        "legend",
+        "shed-3",
+        "stub-4.5",
+        "parallel-4",
+    ],
+)
+def test_ground_drawn_round_stays_however_loosely_the_outline_is_drawn(kw):
+    layout = make(**{"x": (20.0, 15.0), **kw})
+    assert _closings(layout, load_config()["map_area"]["max_gap_m"])  # some door is closed
     assert lost(answered(layout)) == 0

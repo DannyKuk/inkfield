@@ -6,7 +6,8 @@ from app.bots import run
 from app.layout import Layout
 from tests.test_bots_sim import mirrored, rect
 
-ROUNDS = 500  # per arrangement: one standard error of the pooled rate is about 1.6 points
+FAIR_ROUNDS = 2000  # per arrangement: one arrangement alone has a standard error of 1.1 points
+PLANTED_ROUNDS = 500  # the planted gap is about 30 points wide
 SEED = 0
 FAIR_BAND = (0.45, 0.55)
 B_SIDE_COVER = [(35, 24, 37, 26), (32, 27, 34, 29), (38, 20, 40, 22)]
@@ -24,12 +25,12 @@ def only_b_has_cover() -> Layout:
 
 @pytest.fixture(scope="module")
 def fair():
-    return run(mirrored(), rounds=ROUNDS, seed=SEED, workers=1)
+    return run(mirrored(), rounds=FAIR_ROUNDS, seed=SEED)
 
 
 @pytest.fixture(scope="module")
 def planted():
-    return run(only_b_has_cover(), rounds=ROUNDS, seed=SEED, workers=1)
+    return run(only_b_has_cover(), rounds=PLANTED_ROUNDS, seed=SEED, workers=1)
 
 
 def test_mirrored_map_is_fair_on_both_sides(fair):
@@ -37,7 +38,7 @@ def test_mirrored_map_is_fair_on_both_sides(fair):
     assert lo <= fair.spawn_a_win_rate <= hi
     assert lo <= fair.normal.a_win_rate <= hi
     assert lo <= fair.swapped.a_win_rate <= hi
-    assert fair.normal.draws + fair.swapped.draws < 0.1 * 2 * ROUNDS
+    assert fair.normal.draws + fair.swapped.draws < 0.1 * 2 * FAIR_ROUNDS
 
 
 def test_no_cover_on_a_side_gives_a_below_45_percent(planted):

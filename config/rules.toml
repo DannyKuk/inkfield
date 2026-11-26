@@ -18,9 +18,32 @@ min_seconds = 5.0
 # Walking speed in m/s, the same as the bots (so the rule and the playtest agree).
 speed_m_s = 5.0
 
+[objective_cover]  # rule 4: X has cover
+type = "suggest"
+# A low or full cover must be this close to X, measured as the walk from X to a spot beside it (walls count).
+max_distance_m = 8.0
+# Both spawns must be able to walk to a free spot this close to the cover's edge (so it can be used from both sides).
+reach_m = 1.0
+# How many such covers there must be.
+min_count = 1
+
 [objective_hidden]  # rule 5: X not visible from a spawn
 type = "must"
 # No numbers: neither spawn may have a line of sight to the objective (X).
+
+[objective_routes]  # rule 6: at least two routes to X
+type = "suggest"
+# Each spawn needs a second walk to X: the one that uses as little of the first walk's ground as it can.
+# The part of it that still has to run along the first walk must not be longer than this (a doorway or tunnel everyone must use shows up here).
+max_shared_m = 1.0
+# Ground within this distance of the first route counts as shared with it (also how wide an opening must be to not be a chokepoint).
+corridor_m = 2.0
+# Used only when no walk avoids the first route's ground completely (within max_detour): a metre on that ground then counts as this many metres.
+avoid_cost = 10.0
+# Every route starts at the spawn and ends at X; ground within this distance of either end is not counted as shared.
+meet_m = 3.0
+# The second walk may be at most this many times as long as the first, or it doesn't count as a route.
+max_detour = 2.0
 
 [open_crossings]  # rule 7: no long open crossings
 type = "suggest"

@@ -19,7 +19,7 @@ PARALLEL_DEG = 15.0
 OVERSHOOT_M = 3.0  # a wall running on this far past a corner is the corner drawn past
 STRAIGHT_DEG = 20.0  # pieces end to end that turn less than this are one straight run
 STEP_M = 0.25
-ROOM_BESIDE_M = 1.0  # a room this close to a wall's centre line lies right behind it
+BESIDE_M = 0.75  # the cell this far from a wall's centre line is right beside it, clear of the wall
 
 Point = tuple[float, float]
 Gap = tuple[Point, Point]
@@ -353,8 +353,9 @@ def _behind_rooms(
     loose: list[np.ndarray],
     which: np.ndarray,
 ) -> None:
-    """Mark the inked stretches of these walls with a room right behind them, on a straight run
-    that faces the markers' ground on that same side, without ink, on both sides of them."""
+    """Mark the inked stretches of these walls with a room right beside them, on a straight run
+    with the markers' ground right beside it on that same side, without ink, on both sides of
+    them."""
     done: set[int] = set()
     for i in which:
         if i in done:
@@ -367,19 +368,17 @@ def _behind_rooms(
         t = np.concatenate([walls.t[j][k] for (j, _), k in zip(run, steps, strict=True)])
         points = walls.a[owner] + t[:, None] * walls.d[owner]
         ahead = np.concatenate([np.full(len(k), a) for (_, a), k in zip(run, steps, strict=True)])
+        # one side of the whole run, whichever way each piece was drawn
         normal = walls.unit[owner][:, ::-1] * [-1.0, 1.0] * np.where(ahead, 1.0, -1.0)[:, None]
-        left, right = points + normal * grid.cell_m, points - normal * grid.cell_m
         ink = _at(grid, inked, points)
-        held_left = _at(grid, to_held, left) < _at(grid, to_held, right)
-        room_left = _at(grid, to_room, left) < _at(grid, to_room, right)
-        facing = (_at(grid, to_held, points) <= OUTLINE_REACH_M) & ~ink
-        room = ink & (_at(grid, to_room, points) <= ROOM_BESIDE_M)
         bridged = np.zeros(len(points), bool)
-        for side in (True, False):
-            flank = facing & (held_left == side)
+        for side in (1.0, -1.0):  # the same test on both sides: the stroke's direction can't matter
+            beside = points + side * BESIDE_M * normal
+            flank = ~ink & (_at(grid, to_held, beside) == 0)
+            room = ink & (_at(grid, to_room, beside) <= grid.cell_m)  # past a side wall's cells
             before = np.logical_or.accumulate(flank)
             after = np.logical_or.accumulate(flank[::-1])[::-1]
-            bridged |= room & (room_left == side) & before & after
+            bridged |= room & before & after
         for j, k in zip(owner[bridged], step[bridged], strict=True):
             loose[j][k] = True
 

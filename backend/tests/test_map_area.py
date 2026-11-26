@@ -312,6 +312,12 @@ def lost(layout: Layout) -> int:
     return int(lost_cells(layout).sum())
 
 
+@pytest.fixture(params=[False, True], ids=["drawn", "reversed"])
+def way(request):
+    """Each table row as drawn, and with every stroke drawn the other way round."""
+    return (lambda walls: [(b, a) for a, b in walls]) if request.param else list
+
+
 @pytest.mark.parametrize(
     "kw",
     [
@@ -322,8 +328,8 @@ def lost(layout: Layout) -> int:
     ],
     ids=["yard", "flank", "corner-room", "divider"],
 )
-def test_ground_behind_a_door_with_walls_drawn_round_it_stays(kw):
-    layout = make(**{"x": (20.0, 15.0), **kw})
+def test_ground_behind_a_door_with_walls_drawn_round_it_stays(kw, way):
+    layout = make(**{"x": (20.0, 15.0), **kw, "walls": way(kw["walls"])})
     assert _closings(layout, load_config()["map_area"]["max_gap_m"])  # its door is closed
     assert lost(answered(layout)) == 0
 
@@ -434,8 +440,10 @@ WING_DOORS = [
 
 
 @pytest.mark.parametrize("walls", [FLANK + WINGS, WING_DOORS + WINGS], ids=["wings", "wing-doors"])
-def test_a_yard_between_two_wings_stays(walls):
-    layout = make(size=(60.0, 40.0), walls=walls, a=(10.0, 20.0), b=(40.0, 10.0), x=(25.0, 20.0))
+def test_a_yard_between_two_wings_stays(walls, way):
+    layout = make(
+        size=(60.0, 40.0), walls=way(walls), a=(10.0, 20.0), b=(40.0, 10.0), x=(25.0, 20.0)
+    )
     grid = Grid.from_layout(layout)
     assert map_area(layout, grid)[grid.cell_of((50.0, 20.0))]
     assert lost(answered(layout)) == 0
@@ -530,8 +538,8 @@ def outside_of(grid: Grid, polygon: list) -> np.ndarray:
         "overshoot-3-own-piece",
     ],
 )
-def test_a_loosely_drawn_outline_still_loses_the_ground_outside_it(walls, outline, expected):
-    layout = make(**dict(SLANTED, walls=walls))
+def test_a_loosely_drawn_outline_still_loses_the_ground_outside_it(walls, outline, expected, way):
+    layout = make(**dict(SLANTED, walls=way(walls)))
     assert lost(layout) == 0
     assert len(find_outside_questions(layout)) == 1
     gone = assert_asked_is_lost(layout)
@@ -551,10 +559,10 @@ PORCH = [((35.0, 5.0), (38.0, 5.0)), ((35.0, 25.0), (38.0, 25.0))]
     ],
     ids=["slanted", "porch-3", "porch-3-fenced"],
 )
-def test_what_is_asked_about_is_what_goes(walls):
+def test_what_is_asked_about_is_what_goes(walls, way):
     # a 3 m porch in front of a door reads as the corners drawn past: it is asked about
     building = dict(size=(50.0, 30.0), a=(10.0, 10.0), b=(30.0, 20.0), x=(20.0, 15.0))
-    layout = make(**dict(SLANTED if walls is SLANTED["walls"] else building, walls=walls))
+    layout = make(**dict(SLANTED if walls is SLANTED["walls"] else building, walls=way(walls)))
     assert assert_asked_is_lost(layout).any()
 
 
@@ -571,10 +579,12 @@ def cross(centre: Point, arm: float, turn: float) -> list:
     [((25.0, 43.0), (50.0, 50.0), []), ((52.0, 20.0), (60.0, 40.0), [SLANTED_LOST / 4])],
     ids=["walked", "not-walked"],
 )
-def test_a_cross_shaped_cover_out_in_the_open_is_drawing(centre, size, asked, turn, arm):
+def test_a_cross_shaped_cover_out_in_the_open_is_drawing(centre, size, asked, turn, arm, way):
     # walked: under the slant, so that ground stays; not walked: east of the outline, it stays
     # too, and only the ground under the slant is asked about, as without the cover
-    layout = make(**dict(SLANTED, size=size, walls=SLANTED["walls"] + cross(centre, arm, turn)))
+    layout = make(
+        **dict(SLANTED, size=size, walls=way(SLANTED["walls"] + cross(centre, arm, turn)))
+    )
     grid = Grid.from_layout(layout)
     assert [q.area_m2 for q in find_outside_questions(layout)] == asked
     assert lost(answered(layout)) == sum(asked) * 4
@@ -612,6 +622,12 @@ BETWEEN = [
     ((30.0, 20.0), (45.0, 20.0)),
     ((45.0, 20.0), (45.0, 5.0)),
 ]
+# A store room closed off across the yard between the buildings, straight or tilted
+STORE_ROOMS = {
+    "y8": ((20.0, 8.0), (30.0, 8.0)),
+    "y10": ((20.0, 10.0), (30.0, 10.0)),
+    "tilted": ((20.0, 7.5), (30.0, 9.0)),
+}
 # A closed room on the other side of that top wall, over the yard
 ROOM_OVER = [((20.0, 5.0), (20.0, 1.0)), ((20.0, 1.0), (30.0, 1.0)), ((30.0, 1.0), (30.0, 5.0))]
 
@@ -645,6 +661,10 @@ ROOM_OVER = [((20.0, 5.0), (20.0, 1.0)), ((20.0, 1.0), (30.0, 1.0)), ((30.0, 1.0
         dict(
             size=(50.0, 30.0), walls=BETWEEN + ROOM_OVER, a=(10.0, 10.0), b=(40.0, 10.0), x=(12, 15)
         ),
+        *(
+            dict(size=(50.0, 30.0), walls=[*BETWEEN, w], a=(10.0, 10.0), b=(40.0, 10.0), x=(12, 15))
+            for w in STORE_ROOMS.values()
+        ),
     ],
     ids=[
         "yard",
@@ -664,10 +684,11 @@ ROOM_OVER = [((20.0, 5.0), (20.0, 1.0)), ((20.0, 1.0), (30.0, 1.0)), ((30.0, 1.0
         "wing-doors-in-pieces",
         "yard-between-buildings",
         "yard-between-buildings-room-over",
+        *(f"yard-with-store-room-{k}" for k in STORE_ROOMS),
     ],
 )
-def test_ground_the_user_drew_round_stays(kw):
-    layout = make(**{"x": (20.0, 15.0), **kw})
+def test_ground_the_user_drew_round_stays(kw, way):
+    layout = make(**{"x": (20.0, 15.0), **kw, "walls": way(kw["walls"])})
     assert _closings(layout, load_config()["map_area"]["max_gap_m"])  # some door is closed
     assert lost(answered(layout)) == 0
 
@@ -700,14 +721,15 @@ SLANT_IN_PIECES = [*SLANTED["walls"][:2], *pieces((45, 36), (8, 33), 15), SLANTE
         SLANTED["walls"] + ALCOVE,
         SLANTED["walls"] + CLOSED_ROOM,
         SLANT_IN_PIECES + SLANT_ROOM,
+        [(b, a) if i % 2 else (a, b) for i, (a, b) in enumerate(SLANT_IN_PIECES)] + SLANT_ROOM,
     ],
-    ids=["room", "alcove", "closed-room", "room-on-pieces"],
+    ids=["room", "alcove", "closed-room", "room-on-pieces", "room-on-pieces-both-ways"],
 )
-def test_a_room_against_the_outline_does_not_keep_the_outside(walls):
-    layout = make(**dict(SLANTED, walls=walls))
+def test_a_room_against_the_outline_does_not_keep_the_outside(walls, way):
+    layout = make(**dict(SLANTED, walls=way(walls)))
     assert lost(layout) == 0
     assert len(find_outside_questions(layout)) == 1
-    assert lost(answered(layout)) == SLANTED_LOST
+    assert assert_asked_is_lost(layout).sum() == SLANTED_LOST
 
 
 def test_paper_sample_with_a_room_on_its_bottom_wall_loses_the_outside():

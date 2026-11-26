@@ -143,28 +143,15 @@ def _carry_on(walls: list[tuple[Point, Point]], e: tuple[int, int], f: tuple[int
 
 
 def _straight_runs(points: list[Point]) -> list[tuple[Point, Point]]:
-    """A chain of joins as straight walls, each within STRAIGHT_M of the joins it replaces:
-    split at the join farthest from the line until every part is straight enough."""
-    out, todo = [], [(0, len(points) - 1)]
-    while todo:
-        i, j = todo.pop()
-        (ax, ay), (bx, by) = points[i], points[j]
-        length = hypot(bx - ax, by - ay)
-        far, off = i, 0.0
-        for k in range(i + 1, j):
-            x, y = points[k]
-            d = (
-                abs((x - ax) * (by - ay) - (y - ay) * (bx - ax)) / length
-                if length
-                else hypot(x - ax, y - ay)
-            )
-            if d > off:
-                far, off = k, d
-        if far == i or (length and off <= STRAIGHT_M):
-            out.append((points[i], points[j]))
-        else:
-            todo += [(far, j), (i, far)]
-    return out
+    """A chain of joins as one wall when every join lies within STRAIGHT_M of the line from its
+    first end to its last; else the pieces as drawn."""
+    (ax, ay), (bx, by) = points[0], points[-1]
+    length = hypot(bx - ax, by - ay)
+    if length > 0 and all(
+        abs((x - ax) * (by - ay) - (y - ay) * (bx - ax)) <= STRAIGHT_M * length for x, y in points
+    ):
+        return [(points[0], points[-1])]
+    return list(zip(points, points[1:], strict=False))
 
 
 def _obstacle(edges: list[Edge], radius: float, polygon: list[Point] | None) -> Obstacle:

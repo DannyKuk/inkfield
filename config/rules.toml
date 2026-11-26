@@ -22,6 +22,25 @@ speed_m_s = 5.0
 type = "must"
 # No numbers: neither spawn may have a line of sight to the objective (X).
 
+[passage_width]  # rule 9: passages wide enough
+type = "must"
+# A gap between two obstacles must be at least this wide (metres, clear of the 0.4 m wall thickness) ...
+min_width_m = 2.0
+# ... or shut: a gap narrower than this counts as closed (nobody fits; the walk grid is shut there too).
+closed_below_m = 0.5
+# A narrow gap counts only if it is a way you must go through: shutting every narrow gap would cut ground off
+# or make the walk around the gap this many metres longer. The user chose 10 m: narrow doors into most rooms
+# are flagged; covers in open ground, or a small cover beside a wall with room to walk round, are not.
+detour_m = 10.0
+# The walk test starts this far (metres) out on each side of the gap; a spot inside a wall or crate moves to the nearest floor.
+probe_m = 1.5
+
+[sealed_areas]  # rule 10: no sealed areas
+type = "must"
+# A walled-in area nobody can reach is flagged only when its walkable floor is at least this big (m2, about 7 x 7 m).
+# Smaller closed shapes are solid blocks, not rooms with a missing door.
+min_area_m2 = 50.0
+
 [timing_to_x]  # rule 11: similar timing to X
 type = "suggest"
 # The two spawns' walking times to X may differ by at most this share of the slower walk (0.10 = 10%).

@@ -111,8 +111,8 @@ def test_the_recorded_samples_give_a_layout_with_the_markers_at_the_letters(samp
     assert len(layout.walls) == len(reading.walls) - sum(len(c.walls) for c in letters)
 
 
-def test_the_papers_two_x_and_no_a_asks_the_user() -> None:
-    """Jev's confident mistake from the spike: the A read as other, a box read as X."""
+def test_two_x_and_no_a_asks_the_user_and_offers_every_cutout() -> None:
+    """Stand-in for a confident Jev mistake: the paper A called other, a box called X."""
     name = "paper-sketch"
     reading = read_sketch(load_image(SAMPLES / f"{name}.png"))
     box = next(c.box_px for c in reading.cutouts if c.read_as == "cover")
@@ -121,9 +121,33 @@ def test_the_papers_two_x_and_no_a_asks_the_user() -> None:
     result = read_markers(reading, says(labels))
     assert isinstance(result, MarkerQuestion)
     assert "2 of X" in result.reason and "0 of A" in result.reason
-    shown = {c.cutout.box_px for c in result.candidates}
-    assert {a_box, box} <= shown  # the real A is offered, though Jev said other
-    assert len(result.candidates) < len(reading.cutouts)
+    assert [c.index for c in result.candidates] == list(range(len(reading.cutouts)))
+    assert a_box in {c.cutout.box_px for c in result.candidates}
+
+
+def test_an_a_read_as_walls_and_called_other_is_still_offered() -> None:
+    """The digital A is lines, not a blob; Jev's 0.99 for other does not hide it."""
+    name = "digital-sketch"
+    reading = read_sketch(load_image(SAMPLES / f"{name}.png"))
+    a_box = next(b for b, x in true_letters(name).items() if x == "A")
+    (a,) = [c for c in reading.cutouts if c.box_px == a_box]
+    assert a.read_as == "walls"
+    result = read_markers(reading, says(labels_by_box(reading, name, {a_box: "other"})))
+    assert isinstance(result, MarkerQuestion) and "0 of A" in result.reason
+    assert a_box in {c.cutout.box_px for c in result.candidates}
+
+
+def test_a_drawn_part_that_would_vanish_asks_the_user() -> None:
+    """The paper X has no shape to give back: called other, it would vanish, so ask."""
+    name = "paper-sketch"
+    reading = read_sketch(load_image(SAMPLES / f"{name}.png"))
+    x_box = next(b for b, x in true_letters(name).items() if x == "X")
+    (x,) = [c for c in reading.cutouts if c.box_px == x_box]
+    assert x.read_as == "marker" and x.fallback_cover is None and not x.fallback_walls
+    box = next(c.box_px for c in reading.cutouts if c.read_as == "cover")
+    result = read_markers(reading, says(labels_by_box(reading, name, {x_box: "other", box: "X"})))
+    assert isinstance(result, MarkerQuestion) and "cannot be kept" in result.reason
+    assert x_box in {c.cutout.box_px for c in result.candidates}
 
 
 @pytest.mark.parametrize("missing", ["A", "B", "X"])

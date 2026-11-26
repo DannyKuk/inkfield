@@ -14,7 +14,6 @@ from app.reader.sketch import Cutout, Reading
 
 LETTERS = ("A", "B", "X")
 OTHER = "other"
-MAYBE = 0.1  # a cutout Jev gave at least this chance of being a letter stays a candidate
 CUTOUT_PX = 160  # the width a cutout is sent at; Jev reads these as well as full-size crops
 
 
@@ -93,10 +92,7 @@ def read_markers(reading: Reading, client: DecisionClient) -> Layout | MarkerQue
 
 
 def check_markers(reading: Reading, letters: list[Letter]) -> Layout | MarkerQuestion:
-    """Exactly one A, one B and one X, and an answer for every cutout; anything else asks.
-
-    Jev's mistakes can be confident (a line read as X with p=1), so only the count is trusted.
-    """
+    """Exactly one A, one B and one X, an answer for every cutout and no drawing lost, else ask."""
     by_label: dict[str, list[int]] = {name: [] for name in LETTERS}
     for letter in letters:
         if letter.label in by_label:
@@ -109,25 +105,34 @@ def check_markers(reading: Reading, letters: list[Letter]) -> Layout | MarkerQue
         if unanswered:
             reason += f" Jev gave no answer for {len(unanswered)} of {len(letters)} cutouts."
         return MarkerQuestion(reason, _candidates(reading, letters))
-    return _layout(reading, letters, {name: found[0] for name, found in by_label.items()})
+    at = {name: found[0] for name, found in by_label.items()}
+    if lost := _lost_drawings(reading, set(at.values())):
+        reason = f"{len(lost)} small drawn part(s) are not A, B or X and cannot be kept as shapes."
+        return MarkerQuestion(reason, _candidates(reading, letters))
+    return _layout(reading, at)
 
 
 def _candidates(reading: Reading, letters: list[Letter]) -> tuple[Candidate, ...]:
-    """Cutouts Jev took for a letter or might have, and the blobs code could not tell apart."""
-    out = []
-    for letter in letters:
-        cutout = reading.cutouts[letter.index]
-        maybe = letter.label in LETTERS or any(
-            letter.probabilities.get(name, 0.0) >= MAYBE for name in LETTERS
-        )
-        if maybe or cutout.read_as == "marker" or letter.label is None:
-            out.append(Candidate(letter.index, cutout, letter.label, letter.probabilities))
-    return tuple(out)
+    """Every cutout, with Jev's label as a hint: Jev's probabilities never narrow the choice."""
+    return tuple(
+        Candidate(x.index, reading.cutouts[x.index], x.label, x.probabilities) for x in letters
+    )
 
 
-def _layout(reading: Reading, letters: list[Letter], at: dict[str, int]) -> Layout:
-    """The marker points replace the letters' own walls and covers; a part that is no letter
-    keeps what code read from it, and nothing the user drew is lost."""
+def _lost_drawings(reading: Reading, letters: set[int]) -> list[int]:
+    """Marker blobs that are no letter and have no cover or walls to give back."""
+    return [
+        i
+        for i, c in enumerate(reading.cutouts)
+        if c.read_as == "marker"
+        and i not in letters
+        and c.fallback_cover is None
+        and not c.fallback_walls
+    ]
+
+
+def _layout(reading: Reading, at: dict[str, int]) -> Layout:
+    """Marker points replace the letters' walls and covers; other marker blobs give theirs back."""
     letter_cutouts = [reading.cutouts[i] for i in at.values()]
     drop_walls = {w for c in letter_cutouts for w in c.walls}
     drop_covers = {c.cover for c in letter_cutouts if c.cover is not None}

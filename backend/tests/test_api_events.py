@@ -5,6 +5,7 @@ Reads block until the next event arrives, so nothing here sleeps to wait for the
 
 import asyncio
 import json
+import signal
 import threading
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -333,8 +334,8 @@ def test_streams_end_at_shutdown(settings: Settings) -> None:
     asyncio.run(body())
 
 
-def test_a_cancelled_driver_tells_the_followers_and_stays_cancelled(settings: Settings) -> None:
-    started, release = asyncio.Event(), threading.Event()
+def test_a_cancelled_driver_ends_the_followers_with_the_true_status(settings: Settings) -> None:
+    release = threading.Event()
 
     def blocked(layout: dict[str, Any]) -> dict[str, Any]:
         release.wait(timeout=10)
@@ -342,24 +343,96 @@ def test_a_cancelled_driver_tells_the_followers_and_stays_cancelled(settings: Se
 
     async def body() -> None:
         async with PipelineRunner.open(settings) as runner:
+            app = FakeApp(runner)
             run_id, graph_input = runner.create(layout=sample_layout())
+            app.state.drivers.start(run_id, graph_input)
+            seen: list[Any] = []
 
-            async def drive() -> None:
-                async for event, data in runner.events(run_id, graph_input):
-                    if (event, data.get("stage")) == ("stage_started", "check"):
-                        started.set()
+            async def follow() -> None:
+                async for event in open_stream(app, run_id):
+                    seen.append(event)
+                    if (event.event, (event.data or {}).get("stage")) == ("stage_started", "check"):
+                        app.state.drivers._tasks[run_id].cancel()  # the server is stopping
 
-            task = asyncio.create_task(drive())
-            await started.wait()
-            task.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await task
+            await asyncio.wait_for(follow(), timeout=10)  # a hung follower would time out
             release.set()
+            assert seen[-1].event == "finished" and seen[-1].data["status"] == "stalled"
+            assert seen[-1].id is None  # not in the log
             last = runner.history.last(run_id)
-            assert last and last.event == "finished" and last.data["status"] == "stalled"
+            assert last and last.event == "stage_started"  # no false terminal event stored
             assert not runner.is_active(run_id)
-            assert (await runner.view(run_id)).status.value == "stalled"
+            await app.state.drivers.shutdown()
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr("app.agent.stubs.check_layout", blocked)
         asyncio.run(body())
+
+
+def test_cancel_right_after_an_answer_keeps_the_open_question_in_the_replay(
+    settings: Settings,
+) -> None:
+    async def body() -> None:
+        async with PipelineRunner.open(settings) as runner:
+            run_id, graph_input = runner.create(layout=sample_layout())
+            run = await runner.run(run_id, graph_input)  # waits on the first question
+            assert run.question
+            command = runner.resume_input(run, run.question["interrupt_id"], "skip")
+            stored = runner.history.after(run_id)
+
+            reached, real_truth = asyncio.Event(), runner._truth
+
+            async def stuck(*args: Any, **kwargs: Any) -> Any:
+                reached.set()
+                await asyncio.Event().wait()  # the shutdown lands before any step commits
+                return await real_truth(*args, **kwargs)
+
+            runner._truth = stuck  # type: ignore[method-assign]
+            task = asyncio.create_task(runner.run(run_id, command))
+            await reached.wait()
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            runner._truth = real_truth  # type: ignore[method-assign]
+
+            assert runner.history.after(run_id) == stored  # nothing was added after the question
+            assert stored[-1].event == "question"
+            assert (await runner.view(run_id)).status.value == "waiting"
+
+            app = FakeApp(runner)  # a new tab replays from 0 and still gets the open question
+            replay = [e async for e in _until_question(open_stream(app, run_id))]
+            assert replay[-1].event == "question"
+            assert replay[-1].data["interrupt_id"] == run.question["interrupt_id"]
+
+    asyncio.run(body())
+
+
+async def _until_question(stream: Any) -> Any:
+    async for event in stream:
+        yield event
+        if event.event == "question":
+            await stream.aclose()
+            return
+
+
+def test_signals_end_the_streams_and_the_earlier_handler_comes_back(settings: Settings) -> None:
+    ran: list[int] = []
+
+    def recording(number: int, frame: Any) -> None:
+        ran.append(number)
+
+    async def body() -> None:
+        async with PipelineRunner.open(settings) as runner:
+            app = FakeApp(runner)
+            before = signal.signal(signal.SIGINT, recording)
+            try:
+                restore = events_route.stop_streams_on_signal(app, asyncio.get_running_loop())  # type: ignore[arg-type]
+                assert signal.getsignal(signal.SIGINT) is not recording
+                signal.raise_signal(signal.SIGINT)  # handlers run in this (the main) thread
+                await asyncio.wait_for(app.state.stopping.wait(), timeout=10)
+                assert ran == [signal.SIGINT]  # the earlier handler still ran
+                restore()
+                assert signal.getsignal(signal.SIGINT) is recording
+            finally:
+                signal.signal(signal.SIGINT, before)
+
+    asyncio.run(body())

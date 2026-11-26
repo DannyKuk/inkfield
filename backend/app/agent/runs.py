@@ -4,7 +4,6 @@ The checkpoint is the truth; the `runs` row is only a mirror for listings. One p
 the "already running" guard lives in memory.
 """
 
-import asyncio
 import sqlite3
 import uuid
 from collections.abc import AsyncIterator
@@ -321,11 +320,6 @@ class PipelineRunner:
                         yield self._record(run_id, "stage_finished", {"stage": node})
         except RunConflict, InvalidAnswer, RunNotFound:
             raise  # refused before anything ran
-        except asyncio.CancelledError:
-            # The run stops where its last checkpoint is (stalled): tell the followers, then cancel.
-            cost = self.store.get(run_id).cost_usd
-            self._record(run_id, "finished", {"status": RunStatus.STALLED.value, "cost_usd": cost})
-            raise
         except Exception as error:
             message = f"{type(error).__name__}: {error}"
             self.store.update(run_id, status=RunStatus.FAILED, error=message)
@@ -333,6 +327,7 @@ class PipelineRunner:
             raise
         finally:
             self._active.discard(run_id)
+            self.history.wake_all()  # a cancel stores no event: followers look again, see no driver
         run = await self.view(run_id)
         if run.status is RunStatus.WAITING and run.question:
             yield self._record(run_id, "question", run.question)

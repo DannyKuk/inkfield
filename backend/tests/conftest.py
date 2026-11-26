@@ -30,6 +30,28 @@ def _share_cores_between_workers() -> None:
 
 
 @pytest.fixture(autouse=True)
+def fake_stages(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The check and playtest stages return the fixture answers (fair in round 3), fast.
+
+    Tests marked `real_stages` get the rules engine and the bots.
+    """
+    if request.node.get_closest_marker("real_stages"):
+        return
+    from app.agent import stubs
+
+    def check_layout(layout):
+        return stubs.check_layout(layout)  # looked up on each call, so tests can patch it
+
+    async def playtest_layout(layout, round_no, on_progress):
+        for i in (1, 2, 3):
+            on_progress(i / 3)
+        return stubs.playtest(round_no)
+
+    monkeypatch.setattr("app.agent.check_stage.check_layout", check_layout)
+    monkeypatch.setattr("app.agent.playtest_stage.playtest_layout", playtest_layout)
+
+
+@pytest.fixture(autouse=True)
 def fake_blender(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> list:
     """The scene stage writes placeholder files instead of starting Blender.
 

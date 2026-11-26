@@ -1,4 +1,4 @@
-"""The pipeline as a LangGraph graph; the stages except `scene` are stubs (`stubs.py`).
+"""The pipeline as a LangGraph graph; the fix stages (`propose_fixes`, `apply`) are stubs.
 
     read -> check -> playtest -> fair? -- yes --> scene
                                    | no (and rounds left)
@@ -20,7 +20,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 
-from app.agent import scene_stage, stubs
+from app.agent import check_stage, playtest_stage, scene_stage, stubs
 from app.agent.state import MAX_FIX_ROUNDS, PipelineState, current_layout
 
 SKIP = "skip"
@@ -49,15 +49,18 @@ def build_graph(
 
     def check(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("check", state, config)
+        progress("check", progress=0.0)
+        results = check_stage.check_layout(current_layout(state))
         progress("check", progress=1.0)
-        return {"check": stubs.check_layout(current_layout(state))}
+        return {"check": results}
 
-    def playtest(state: PipelineState, config: RunnableConfig) -> PipelineState:
+    async def playtest(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("playtest", state, config)
-        round_no = state["round"]
-        for i in (1, 2, 3):
-            progress("playtest", progress=i / 3)
-        return {"playtest": stubs.playtest(round_no)}
+        progress("playtest", progress=0.0)
+        report = await playtest_stage.playtest_layout(
+            current_layout(state), state["round"], lambda done: progress("playtest", progress=done)
+        )
+        return {"playtest": report}
 
     def propose_fixes(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("propose_fixes", state, config)

@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from langchain_core.callbacks import BaseCallbackHandler
+from langchain_core.callbacks import AsyncCallbackHandler, BaseCallbackHandler
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
 from langchain_core.tracers._streaming import _V2StreamingCallbackHandler
@@ -390,6 +390,76 @@ def test_a_call_cancelled_mid_stream_gets_a_row_and_releases_its_reserve(tmp_pat
     (call,) = led.store.calls("r1")
     assert (call.error, call.cost_usd) == ("CancelledError", 0)
     led.start(LUNA).fail(RuntimeError())  # the reserve is free again: a new call may start
+
+
+class SlowStart(AsyncCallbackHandler):
+    """A callback whose start awaits, as tracing handlers can."""
+
+    def __init__(self, entered: asyncio.Event) -> None:
+        self.entered = entered
+
+    async def on_chat_model_start(self, *args, **kwargs) -> None:
+        self.entered.set()
+        await asyncio.sleep(5)
+
+
+def start_call(led: RunLedger, how: str, callbacks: list) -> asyncio.Task:
+    """A call that never answers in time, started as a task."""
+    q, config = [HumanMessage("q")], {"callbacks": callbacks}
+    if how == "ainvoke":
+        return asyncio.create_task(
+            live(led, asynchronous=slow_async_provider(COST, delay=5)).ainvoke(q, config)
+        )
+    llm = live(led, asynchronous=stalling_stream(asyncio.Event()), streaming=True)
+    if how == "streaming=True":
+        return asyncio.create_task(llm.ainvoke(q, config))
+
+    async def drain():
+        return [c async for c in llm.astream(q, config)]
+
+    return asyncio.create_task(drain())
+
+
+def assert_settled(led: RunLedger) -> None:
+    assert all(c.error == "CancelledError" for c in led.store.calls(led.run_id))
+    led.start(LUNA).fail(RuntimeError())  # no reserve is left behind
+
+
+@pytest.mark.parametrize("how", ["ainvoke", "streaming=True", "astream"])
+def test_a_call_cancelled_while_its_start_callbacks_run_settles(tmp_path, how):
+    led = ledger(tmp_path, budget=COST / 2)
+
+    async def go():
+        entered = asyncio.Event()
+        task = start_call(led, how, [SlowStart(entered)])
+        await entered.wait()  # the ticket is taken; another start handler is still running
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(go())
+    (call,) = led.store.calls("r1")
+    assert call.error == "CancelledError"
+    assert_settled(led)
+
+
+@pytest.mark.parametrize("slow_start", [False, True])
+@pytest.mark.parametrize("how", ["ainvoke", "streaming=True", "astream"])
+def test_a_call_cancelled_at_any_step_settles(tmp_path, how, slow_start):
+    ledgers = [ledger(tmp_path, budget=COST / 2, run_id=f"r{n}") for n in range(12)]
+
+    async def go():
+        for steps, led in enumerate(ledgers):
+            task = start_call(led, how, [SlowStart(asyncio.Event())] if slow_start else [])
+            for _ in range(steps):
+                await asyncio.sleep(0)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+    asyncio.run(go())
+    for led in ledgers:
+        assert_settled(led)
 
 
 def test_a_finished_streaming_call_is_recorded_once(tmp_path):

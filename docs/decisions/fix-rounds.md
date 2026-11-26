@@ -7,7 +7,95 @@
 - Spike: with the priority and a change cost, Luna fixed the user's paper map in 3 rounds by moving spawn B and X only. ([spike](../spikes/README.md#4-gpt-6-luna-as-the-designer))
 - Rules alone are not enough: spawns in opposite corners with *exactly* equal walks still gave one team 82% of the wins (cover and sightlines decide), so the bots judge every option. ([spike](../spikes/README.md#6-spawns-in-opposite-corners))
 
+## The rules (2026-11-26, confirmed by the user)
+
+A **round** is a kind of change, not a model call. Numbers marked *config* live in a config file and may be tuned.
+
+**Goal met** = the playtest is fair (team A wins 45–55% as laid out, with sides swapped and pooled) **and** every must rule passes.
+
+### Round flow
+
+1. After the playtest: goal met → scene. Otherwise the next round starts: 1 Spawns, 2 Objective, 3 Obstacles, 4 Structure. Each kind runs once; after round 4 the scene is built with a note on what still fails.
+2. In a round, Luna is called **up to 2 times**. Call 1: 3 proposals → validate → variants → bots → rank. If no option meets the goal, call 2 sees call 1's measured results and proposes 3 more. Options of both calls are ranked together.
+3. The best 3 (best variant of each proposal) are re-tested on fresh seeds with sides swapped; the cards show the re-test numbers and are ranked again.
+4. A card is shown only if it **improves** on the current map: fewer failing must rules, or as many and at least 3 points fairer. 2–3 cards; none → "No safe change found in this round" (skip only).
+5. **Approve:** the layout changes, rules and playtest run again, next round if the goal is still missed. **Skip:** no change, next round. **Stop:** no more rounds, the scene is built from the current map.
+6. Moving to the next round shows an escalation message: the failing rule ids and numbers, and what the next round may change.
+
+Limits (*config*): budget $0.02 per round, 5 tool calls per Luna call, bots 1000 rounds per side per option. Bots take about 0.9 s per option on the paper sample (measured), so a round's bot work stays under 40 s (2 calls × 3 proposals × up to 5 versions, plus 3 re-tests).
+
+### Actions
+
+A proposal is 1–3 actions, all of the round's own kind. Points in metres; covers and walls are named by their index in the layout.
+
+| Round | Action | Parameters | Change cost |
+|---|---|---|---|
+| 1 | `move_spawn` | `spawn` (a/b), `to` | 1 + d/4 |
+| 2 | `move_objective` | `to` | 2 + d/4 |
+| 3 | `add_cover` | `points` (or centre and size), `height` | 3 low, 4 full |
+| 3 | `move_cover` | `index`, `by` | 3 + d/4 |
+| 3 | `resize_cover` | `index`, `factor` 0.5–1.5 around its centre (shrink < 1) | 3 |
+| 3 | `set_cover_height` | `index`, `height` | 3 |
+| 4 | `add_wall` | `a`, `b` | 5 |
+| 4 | `shorten_wall` | `index`, `end` (a/b), `by_m` | 5 |
+| 4 | `open_gap` | `index`, `at_m` along the wall, `width_m` | 5 |
+| 4 | `remove_cover` | `index` | 5 |
+| 4 | `remove_wall` | `index` | 6 |
+
+`d` is the straight-line distance moved, in metres (*config*: 1 point per 4 m). A proposal's cost is the sum of its actions. Moves of a spawn, X or cover are capped at **20% of the map's longest side** (16 m on an 80 m map, *config*). New cover sides 0.5–6 m, new walls 1–12 m (*config*).
+
+### Validation
+
+Every proposal and variant, in this order; the first failure is the one-line reason shown to Luna and in logs:
+
+1. **Round:** only the round's actions; every index exists.
+2. **Bounds:** every point inside `size_m` (edges allowed); a moved spawn or X stands on the map (not on ground the user called outside).
+3. **Move cap** as above.
+4. **Marker clearance:** a moved spawn or X is at least 2 m from every wall face and cover edge. Only moved markers are checked; the user's own placement stays as drawn.
+5. **Keep-out:** added, moved or resized cover and walls stay at least 4 m from every spawn and X (only the changed shapes are checked).
+6. **No regression,** using the rules engine: both spawns still walk to X, and no must rule that passed before fails after.
+
+### Best option
+
+1. Fewest failing must rules.
+2. Then fairness: the gap is the worst of the three win shares' distance from 50%.
+3. Options within **3 points** of the best gap in the same group count as equally fair; among those the lower change cost wins, then the smaller gap. The rest follow by gap.
+
+### Variants
+
+Per proposal up to 4 versions besides the original, the same for the same input: a moved point ±1 m in x, then in y; a cover size ×0.8 and ×1.2; a wall end ±1 m. Only versions that pass validation are played.
+
+### Example cases
+
+Paper sample (80 × 60 m), as drawn: must rules 1, 2, 3, 5, 9 fail; bots fair (A 52% / 51% swapped). Computed with the rules engine and bots on 2026-11-26.
+
+| # | Round | Fix | Expected |
+|---|---|---|---|
+| 1 | 1 | Move B 6 m right to (52.7, 18.7) | Valid, cost 2.5. Fixes rules 2 and 5; bots: spawn A's team wins 77%, so round 2 is needed |
+| 2 | 1 | Move B 18 m right to (64.7, 18.7) (the spike's move) | Refused: move cap (16 m) |
+| 3 | 1 | Move B 8 m right to (54.7, 18.7) | Refused: B 1.0 m from a wall (needs 2 m) |
+| 4 | 1 | Move B 4 m up to (46.7, 14.7) | Refused: B 1.9 m from a wall |
+| 5 | 1 | Move X 3 m right | Refused: X moves only in round 2 |
+| 6 | 1 | Move B to (81, 18.7) | Refused: outside the map |
+| 7 | 2 | Move X 3 m right to (47.3, 29.6) | Valid, cost 2.8, fixes nothing (not shown as a card) |
+| 8 | 2 | Move X onto wall 11 at (39.0, 26.1) | Refused: X on a wall |
+| 9 | 3 | Move cover 1 by (−0.6, 0) | Valid, cost 3.15. Fixes rule 9 (the 1.7 m passage) |
+| 10 | 3 | Resize cover 1 by 0.8 | Valid, cost 3. Fixes rule 9 |
+| 11 | 3 | Add full cover 1 × 3 m centred (32, 22) | Valid, cost 4. Fixes rule 2 |
+| 12 | 3 | Add low cover 2 × 2 m centred 3 m below X | Refused: keep-out (4 m around X) |
+| 13 | 4 | After case 9 was approved: add wall (50.1, 12.8)–(50.1, 15.5), 4.5 m from B | Refused: leaves a 1.7 m gap, so rule 9 passed before and fails after |
+| 14 | 3 | Remove wall 9 | Refused: walls change only in round 4 |
+
+Ranking cases (numbers given, not measured):
+
+| # | Options (failing must rules, gap, cost) | Order |
+|---|---|---|
+| R1 | B 6 m: (2, 4 pts, 2.5); B 15 m: (2, 2 pts, 4.8) | B 6 m first: within 3 points, cheaper (the spike's long move loses) |
+| R2 | P: (1, 20 pts, 3); Q: (2, 1 pt, 1.5) | P first: fewer failing must rules |
+| R3 | P: (2, 2 pts, 3); Q: (2, 9 pts, 1.5) | P first: Q is more than 3 points less fair |
+| R4 | Current map (2, 5 pts); option (2, 3 pts) | Not shown: not 3 points fairer, no rule fixed |
+
 **Consequences**
-- Change cost: move spawn 1, move X 2 (+ a distance cost, to be tuned: the spike's +1 per 10 m let B move 18 m), add low/full cover 3/4, cover height 3, add wall 5, remove cover 5, remove wall 6.
-- Before an option is shown, the best fixes are re-tested on fresh seeds with sides swapped (600 rounds vary by about ±4%; later spike rounds partly chased that noise).
+- On the paper sample the rules, not the bots, start the rounds; fixing the rules first can make the map less fair for a round (case 1), which round 2 (X) then fixes. The spike's 18 m move would now give spawn A's team 100%.
+- Rule 9 there can be fixed only by changing cover (round 3), so the run reaches round 3 even when spawns and X are fixed.
 - Model calls take 12–70 s; the UI shows live progress per round.

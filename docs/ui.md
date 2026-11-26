@@ -152,15 +152,16 @@ Purpose: answer the graph's questions; the run waits until the user does. Two ki
 +------------------------------------------------------------+
 ```
 
-- **Built (#78):** `QuestionDialog` reads the question through `src/lib/question.ts`, which is total: a missing or wrong-typed field gives a default, never an error. The form follows the question's top-level `kind` (`letters`, `block_or_room`); a question without one is inferred from its options, and anything else gets the plain choice form (the fix-round question until #16). The fields are those of the read stage's questions (`docs/api.md`, Question).
+- **Built (#78):** `QuestionDialog` reads the question through `src/lib/question.ts`, which is total: a missing or wrong-typed field gives a default, never an error. The form follows the question's top-level `kind` (`letters`, `block_or_room`, `outside`); a question without one is inferred from its options, and anything else gets the plain choice form (the fix-round question until #16). The fields are those of the read stage's questions (`docs/api.md`, Question).
 
 | Kind | Fields read | Answer sent |
 |---|---|---|
 | `letters` | option `id`, `image` (data URL), `read` (`A`, `B`, `X`, `other` or none), `lost` | JSON mapping every option id to `A`, `B`, `X` or `other`, exactly one each of A, B and X. The form can't send otherwise; with fewer than three marks only the stop is left. |
 | `block_or_room` | question text; option `label`s, and `area` (`polygon` in metres, `area_m2`) and `suggestion` on the options | `block`, `room` |
+| `outside` (#182) | title "Is the tinted ground outside the map?", the question text below it; `area` on the options: `polygon` tinted amber, `walls` drawn for context, `gaps` dashed red in a ring | `outside`, `map` |
 | none of these (fix round) | question text, option `label`s | an option id |
 
-- **Skip** is offered only when the question has a `skip` id, and is worded for what it does: on letters [ None of these are right ] with the warning that the run stops; on block or room [ Leave it as drawn ]; otherwise [ Skip ].
+- **Skip** is offered only when the question has a `skip` id, and is worded for what it does: on letters [ None of these are right ] with the warning that the run stops; on block or room [ Leave it as drawn ]; otherwise (also outside, where it keeps the ground) [ Skip ].
 - Without an `area` or `image` the block-or-room dialog shows the question text and the buttons only.
 - **Reopen:** a pending question always shows an [ Answer question ] button, on the stage that waits or, if no stage owns it, in a line under the timeline. The read stage's pause (`read_question`) counts as Read.
 - **Round 2:** when a stage starts again, the stages after it go back to "not started".

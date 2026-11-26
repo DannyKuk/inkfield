@@ -52,6 +52,8 @@ export function QuestionDialog({ question, open, onOpenChange, ...rest }: Questi
           <LetterForm key={question.interrupt_id} question={question} {...rest} />
         ) : kind === "area" ? (
           <AreaForm key={question.interrupt_id} question={question} {...rest} />
+        ) : kind === "outside" ? (
+          <OutsideForm key={question.interrupt_id} question={question} {...rest} />
         ) : (
           <ChoiceForm key={question.interrupt_id} question={question} {...rest} />
         )}
@@ -229,6 +231,43 @@ function AreaForm({ question, sending, failed, onAnswer }: FormProps) {
   );
 }
 
+// Ground behind a closed gap: outside the map, or part of it?
+function OutsideForm({ question, sending, failed, onAnswer }: FormProps) {
+  const area = areaOf(question);
+  const stop = skipId(question);
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Is the tinted ground outside the map?</DialogTitle>
+        <DialogDescription>
+          {question.question || "Markers can walk to this ground through a gap in the outline."} Outside
+          leaves it off the map; nothing you drew changes.
+        </DialogDescription>
+      </DialogHeader>
+      {area && <AreaOutline area={area} label="The ground behind the gap" tint="fill-amber-400/60 stroke-amber-600" />}
+      <SendError failed={failed} />
+      <DialogFooter>
+        {question.options.map((option) => (
+          <Button
+            key={option.id}
+            variant={option.id === "outside" ? "default" : "outline"}
+            disabled={sending}
+            onClick={() => onAnswer(option.id)}
+          >
+            {sending && <Sending />}
+            {option.label}
+          </Button>
+        ))}
+        {stop && (
+          <Button variant="ghost" disabled={sending} onClick={() => onAnswer(stop)}>
+            Skip
+          </Button>
+        )}
+      </DialogFooter>
+    </>
+  );
+}
+
 // Any other question: one button per option and the "none of these" answer.
 function ChoiceForm({ question, sending, failed, onAnswer }: FormProps) {
   const stop = skipId(question);
@@ -263,9 +302,19 @@ function ChoiceForm({ question, sending, failed, onAnswer }: FormProps) {
 }
 
 // The area drawn from its coordinates when the server sent no picture; y points down like the layout.
-function AreaOutline({ area }: { area: Area }) {
-  const xs = area.polygon.map(([x]) => x);
-  const ys = area.polygon.map(([, y]) => y);
+// Gaps are dashed and in view; walls only give context, so they may run off the edge.
+function AreaOutline({
+  area,
+  label = "Outline of the area",
+  tint = "fill-primary/20 stroke-primary",
+}: {
+  area: Area;
+  label?: string;
+  tint?: string;
+}) {
+  const shown = [...area.polygon, ...area.gaps.flat()];
+  const xs = shown.map(([x]) => x);
+  const ys = shown.map(([, y]) => y);
   const pad = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * 0.15 || 1;
   const box = [
     Math.min(...xs) - pad,
@@ -277,16 +326,48 @@ function AreaOutline({ area }: { area: Area }) {
     <figure className="flex flex-col gap-1">
       <svg
         role="img"
-        aria-label="Outline of the area"
+        aria-label={label}
         viewBox={box.join(" ")}
         className="max-h-60 w-full rounded-md border bg-muted"
       >
         <polygon
           points={area.polygon.map((p) => p.join(",")).join(" ")}
-          className="fill-primary/20 stroke-primary"
+          className={tint}
           strokeWidth={box[2] / 100}
           strokeLinejoin="round"
         />
+        {area.walls.map(([a, b], i) => (
+          <line
+            key={`w${i}`}
+            data-testid="wall"
+            x1={a[0]}
+            y1={a[1]}
+            x2={b[0]}
+            y2={b[1]}
+            className="stroke-foreground"
+            strokeWidth={0.4}
+            strokeLinecap="round"
+          />
+        ))}
+        {area.gaps.map(([a, b], i) => (
+          <g key={`g${i}`} data-testid="gap" className="fill-none stroke-destructive">
+            <line
+              x1={a[0]}
+              y1={a[1]}
+              x2={b[0]}
+              y2={b[1]}
+              strokeWidth={box[2] / 60}
+              strokeDasharray={`${box[2] / 80} ${box[2] / 120}`}
+            />
+            {/* A ring, so a short gap on a big map is easy to find. */}
+            <circle
+              cx={(a[0] + b[0]) / 2}
+              cy={(a[1] + b[1]) / 2}
+              r={Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2, 0) + box[2] / 30}
+              strokeWidth={box[2] / 200}
+            />
+          </g>
+        ))}
       </svg>
       {area.areaM2 !== undefined && (
         <figcaption className="text-sm text-muted-foreground">

@@ -2,7 +2,7 @@ import { apiBaseUrl, type Question } from "@/lib/api";
 
 // What the dialog reads from a question, in one place. Every reader is total: a field that is
 // missing or the wrong type gives a default, never an exception.
-export type QuestionKind = "letters" | "area" | "choice";
+export type QuestionKind = "letters" | "area" | "outside" | "choice";
 
 export const LETTERS = ["A", "B", "X"] as const;
 export type Mark = (typeof LETTERS)[number] | "other";
@@ -17,10 +17,17 @@ export interface Candidate {
   lost: boolean;
 }
 
+type Point = [number, number];
+type Segment = [Point, Point];
+
 export interface Area {
   /** The outline in metres. */
-  polygon: [number, number][];
+  polygon: Point[];
   areaM2?: number;
+  /** Where the outline is taken to run across a gap, drawn dashed. */
+  gaps: Segment[];
+  /** Drawn walls round the area, for context. */
+  walls: Segment[];
 }
 
 type Loose = Record<string, unknown>;
@@ -48,6 +55,7 @@ export function questionKind(question: Question): QuestionKind {
   const options = Array.isArray(question.options) ? question.options : [];
   if (kind === "letters" && options.length > 0) return "letters";
   if (kind === "block_or_room") return "area";
+  if (kind === "outside") return "outside";
   const ids = options.map((option) => option?.id);
   if (ids.includes("block") && ids.includes("room")) return "area";
   if (options.length > 0 && options.every((o) => typeof o?.image === "string" && o.image !== "")) {
@@ -85,20 +93,31 @@ export function encodeLetterAnswer(marks: Record<string, Mark | undefined>): str
   return JSON.stringify(marks);
 }
 
+const isPoint = (p: unknown): p is Point =>
+  Array.isArray(p) && typeof p[0] === "number" && typeof p[1] === "number";
+
+// Line segments; a malformed one is left out, so the area still draws.
+function segments(value: unknown): Segment[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((s): s is Segment => Array.isArray(s) && isPoint(s[0]) && isPoint(s[1]));
+}
+
 function parseArea(value: unknown): Area | null {
   const area = asRecord(value);
   const polygon = area.polygon;
   if (!Array.isArray(polygon) || polygon.length < 3) return null;
-  const points = polygon.filter(
-    (p): p is [number, number] =>
-      Array.isArray(p) && typeof p[0] === "number" && typeof p[1] === "number",
-  );
+  const points = polygon.filter(isPoint);
   if (points.length !== polygon.length) return null;
   const areaM2 = area.area_m2;
-  return { polygon: points, areaM2: typeof areaM2 === "number" ? areaM2 : undefined };
+  return {
+    polygon: points,
+    areaM2: typeof areaM2 === "number" ? areaM2 : undefined,
+    gaps: segments(area.gaps),
+    walls: segments(area.walls),
+  };
 }
 
-/** The outline of the area a block-or-room question is about: on the question or on its options. */
+/** The outline of the area a block-or-room or outside question is about: on the question or its options. */
 export function areaOf(question: Question): Area | null {
   const found = [asRecord(question).area, ...(question.options ?? []).map((o) => o?.area)];
   for (const value of found) {

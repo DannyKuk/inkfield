@@ -23,7 +23,7 @@ npm-debug.log*
 
 # Generated output (runs, scenes, renders). Results worth keeping go to docs/ on purpose.
 out/
-runs/
+/runs/
 data/runs/
 *.blend1
 

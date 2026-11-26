@@ -2,11 +2,13 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { useRunEvents } from "@/lib/use-run-events";
 
-// A stand-in for the browser's EventSource that the test drives by hand.
+// A stand-in for the browser's EventSource that the test drives by hand. Like the real one,
+// an event without an id gets the id of the one before it ("" before the first).
 class FakeEventSource {
   static instances: FakeEventSource[] = [];
   readyState = 0;
   closed = false;
+  lastEventId = "";
   onopen: (() => void) | null = null;
   onerror: (() => void) | null = null;
   private listeners = new Map<string, ((m: MessageEvent<string>) => void)[]>();
@@ -26,7 +28,11 @@ class FakeEventSource {
     this.onopen?.();
   }
   emit(name: string, data: unknown, id?: number) {
-    const message = new MessageEvent(name, { data: JSON.stringify(data), lastEventId: id ? String(id) : "" });
+    if (id !== undefined) this.lastEventId = String(id);
+    const message = new MessageEvent(name, {
+      data: JSON.stringify(data),
+      lastEventId: this.lastEventId,
+    });
     this.listeners.get(name)?.forEach((listener) => listener(message));
   }
   /** The connection dropped; `giveUp` is an HTTP error answer the browser does not retry. */
@@ -37,6 +43,10 @@ class FakeEventSource {
 }
 
 const latest = () => FakeEventSource.instances.at(-1)!;
+const tick = (ms = 0) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
 const QUESTION = {
   interrupt_id: "int-1",
   round: 1,
@@ -44,10 +54,16 @@ const QUESTION = {
   options: [{ id: "move_spawn_b", label: "Move spawn B 4 m up" }],
   skip: "skip",
 };
+const NOT_FOUND = { error: { code: "run_not_found", message: "no run with id r1" } };
+
+// What GET /runs/{id} answers while the tests run; the stream tests do not care.
+let runAnswer: () => Response | Promise<Response>;
 
 beforeEach(() => {
   FakeEventSource.instances = [];
+  runAnswer = () => Response.json({ id: "r1" });
   vi.stubGlobal("EventSource", FakeEventSource);
+  vi.stubGlobal("fetch", vi.fn(async () => runAnswer()));
   vi.useFakeTimers();
 });
 afterEach(() => {
@@ -110,22 +126,24 @@ test("a dropped connection is left to the browser, which resumes with Last-Event
   expect(result.current.state).toBe("open");
 });
 
-test("when the browser gives up, a new connection opens with backoff and replays are skipped", () => {
+test("when the browser gives up, a new connection opens with backoff and replays are skipped", async () => {
   const { result } = renderHook(() => useRunEvents("r1", { retryMs: 1000 }));
   act(() => latest().emit("stage_started", { stage: "read" }, 1));
   act(() => latest().emit("stage_finished", { stage: "read" }, 2));
 
   act(() => latest().fail(true)); // e.g. a 502 while the server restarts
+  await tick();
   expect(result.current.state).toBe("reconnecting");
-  act(() => void vi.advanceTimersByTime(999));
+  await tick(999);
   expect(FakeEventSource.instances).toHaveLength(1);
-  act(() => void vi.advanceTimersByTime(1));
+  await tick(1);
   expect(FakeEventSource.instances).toHaveLength(2);
 
   act(() => latest().fail(true)); // fails again: waits twice as long
-  act(() => void vi.advanceTimersByTime(1999));
+  await tick();
+  await tick(1999);
   expect(FakeEventSource.instances).toHaveLength(2);
-  act(() => void vi.advanceTimersByTime(1));
+  await tick(1);
   expect(FakeEventSource.instances).toHaveLength(3);
 
   act(() => latest().open());
@@ -135,18 +153,96 @@ test("when the browser gives up, a new connection opens with backoff and replays
   expect(result.current.events.map((e) => e.id)).toEqual([1, 2, 3]);
 });
 
-test("a question sent twice without an id (replay after a crash) is kept once", () => {
+test("an idle run's closing finished (no id, so the previous id) ends the stream", () => {
   const { result } = renderHook(() => useRunEvents("r1"));
-  act(() => latest().emit("question", QUESTION));
-  act(() => latest().emit("question", QUESTION));
-  expect(result.current.events).toHaveLength(1);
-});
-
-test("an idle run's closing finished (no id) ends the stream", () => {
-  const { result } = renderHook(() => useRunEvents("r1"));
+  act(() => latest().emit("stage_started", { stage: "read" }, 1));
+  act(() => latest().emit("stage_finished", { stage: "read" }, 2));
   act(() => latest().emit("finished", { status: "stalled", cost_usd: 0.01 }));
+
+  expect(latest().lastEventId).toBe("2");
   expect(result.current.ended).toMatchObject({ data: { status: "stalled" } });
   expect(result.current.state).toBe("closed");
+  expect(latest().closed).toBe(true);
+});
+
+test("a re-sent open question (no id) shows, and shows once after every reconnect", async () => {
+  const { result } = renderHook(() => useRunEvents("r1"));
+  act(() => latest().emit("stage_started", { stage: "approve" }, 4));
+  act(() => latest().emit("question", QUESTION));
+  expect(result.current.question).toEqual(QUESTION);
+
+  act(() => latest().fail()); // the browser reconnects and the server sends it again
+  act(() => latest().open());
+  act(() => latest().emit("question", QUESTION));
+  expect(result.current.events).toHaveLength(2);
+  expect(result.current.question).toEqual(QUESTION);
+
+  act(() => latest().fail(true)); // a fresh connection replays from the start
+  await tick(1000);
+  act(() => latest().open());
+  act(() => latest().emit("stage_started", { stage: "approve" }, 4));
+  act(() => latest().emit("question", QUESTION));
+  expect(result.current.events).toHaveLength(2);
+});
+
+test("a replay after a stalled run's events adds nothing twice", async () => {
+  const { result } = renderHook(() => useRunEvents("r1", { retryMs: 10 }));
+  act(() => latest().emit("stage_started", { stage: "read" }, 1));
+  act(() => latest().emit("stage_finished", { stage: "read" }, 2));
+  act(() => latest().emit("question", QUESTION)); // sent from the checkpoint, no id
+  act(() => latest().fail(true));
+  await tick(10);
+
+  for (const [name, data, id] of [
+    ["stage_started", { stage: "read" }, 1],
+    ["stage_finished", { stage: "read" }, 2],
+    ["question", QUESTION, undefined],
+  ] as const) {
+    act(() => latest().emit(name, data, id));
+  }
+  expect(result.current.events.map((e) => e.event)).toEqual([
+    "stage_started",
+    "stage_finished",
+    "question",
+  ]);
+});
+
+test("a run that does not exist fails for good instead of retrying", async () => {
+  runAnswer = () => Response.json(NOT_FOUND, { status: 404 });
+  const { result } = renderHook(() => useRunEvents("r1", { retryMs: 100 }));
+  act(() => latest().fail(true));
+  await tick();
+
+  expect(result.current.state).toBe("failed");
+  expect(result.current.error).toMatchObject({ status: 404, code: "run_not_found" });
+  await tick(60000);
+  expect(FakeEventSource.instances).toHaveLength(1);
+});
+
+test("a server that cannot be asked either is retried", async () => {
+  runAnswer = () => Promise.reject(new TypeError("Failed to fetch"));
+  const { result } = renderHook(() => useRunEvents("r1", { retryMs: 100 }));
+  act(() => latest().fail(true));
+  await tick(100);
+
+  expect(result.current.state).toBe("reconnecting");
+  expect(result.current.error).toBeNull();
+  expect(FakeEventSource.instances).toHaveLength(2);
+});
+
+test("the effect running again for the same run does not duplicate what was shown", () => {
+  const { result, rerender } = renderHook(({ retryMs }) => useRunEvents("r1", { retryMs }), {
+    initialProps: { retryMs: 1000 },
+  });
+  act(() => latest().emit("stage_started", { stage: "read" }, 1));
+  act(() => latest().emit("stage_finished", { stage: "read" }, 2));
+
+  rerender({ retryMs: 2000 });
+  expect(FakeEventSource.instances).toHaveLength(2);
+  act(() => latest().emit("stage_started", { stage: "read" }, 1));
+  act(() => latest().emit("stage_finished", { stage: "read" }, 2));
+  act(() => latest().emit("stage_started", { stage: "check" }, 3));
+  expect(result.current.events.map((e) => e.id)).toEqual([1, 2, 3]);
 });
 
 test("another run starts from nothing; unmount closes the connection; no run, no connection", () => {

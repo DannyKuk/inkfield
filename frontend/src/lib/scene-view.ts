@@ -1,0 +1,93 @@
+import { Box3, Raycaster, Vector3, type Camera, type Object3D } from "three";
+
+export const EYE_HEIGHT_M = 1.7;
+export const WALK_SPEED_MPS = 4;
+const BODY_RADIUS_M = 0.35;
+const BODY_RAY_HEIGHT_M = 0.5; // low cover (1 m) blocks movement, so the ray starts below its top
+
+export interface Pose {
+  position: Vector3;
+  target: Vector3;
+}
+
+const THEME_LABELS: Record<string, string> = { industrial: "Industrial", desert: "Desert" };
+
+/** A plain-English name for a theme from the scene stage. */
+export function themeLabel(name: string): string {
+  return THEME_LABELS[name] ?? name.charAt(0).toUpperCase() + name.slice(1).replace(/[-_]+/g, " ");
+}
+
+/** The model is y-up and layout (x, y) is glTF (x, z): the map's bottom edge faces +z. */
+export function orbitPose(box: Box3): Pose {
+  const size = box.getSize(new Vector3());
+  const target = box.getCenter(new Vector3());
+  target.y = 0;
+  const distance = 0.95 * Math.max(size.x, size.z, 1);
+  const lift = Math.sin(0.9) * distance;
+  const back = Math.cos(0.9) * distance;
+  return { position: new Vector3(target.x, lift, target.z + back), target };
+}
+
+/** Eye height at the spawn (or the middle of the map), looking at the middle of the map. */
+export function walkPose(box: Box3, spawn: Vector3 | null): Pose {
+  const centre = box.getCenter(new Vector3());
+  const from = spawn ?? centre;
+  const position = new Vector3(from.x, EYE_HEIGHT_M, from.z);
+  const target = new Vector3(centre.x, EYE_HEIGHT_M, centre.z);
+  // Standing on the middle: face away from the bottom edge, so the map lies ahead.
+  if (position.distanceTo(target) < 0.5) target.z -= 1;
+  return { position, target };
+}
+
+const NOT_SOLID = /^(floor|spawn_a|spawn_b|objective)/;
+
+/** The meshes a walker bumps into: everything but the floor and the markers on it. */
+export function solids(model: Object3D): Object3D[] {
+  model.updateMatrixWorld(true);
+  const found: Object3D[] = [];
+  model.traverse((node) => {
+    if ((node as { isMesh?: boolean }).isMesh && !NOT_SOLID.test(node.name)) found.push(node);
+  });
+  return found;
+}
+
+/** The marker node named for the kind (spawn_a, spawn_b, objective), if the file has one. */
+export function markerPosition(model: Object3D, kind: string): Vector3 | null {
+  let found: Object3D | undefined;
+  model.traverse((node) => {
+    if (!found && node.name.startsWith(kind)) found = node;
+  });
+  return found ? new Box3().setFromObject(found).getCenter(new Vector3()) : null;
+}
+
+const caster = new Raycaster();
+
+/** How far `position` can move along the unit direction (x, z) toward `distance` before a wall. */
+function clearance(position: Vector3, dx: number, dz: number, distance: number, blocks: Object3D[]) {
+  caster.set(new Vector3(position.x, BODY_RAY_HEIGHT_M, position.z), new Vector3(dx, 0, dz));
+  caster.far = distance + BODY_RADIUS_M;
+  const hit = caster.intersectObjects(blocks, false)[0];
+  return hit ? Math.max(0, Math.min(distance, hit.distance - BODY_RADIUS_M)) : distance;
+}
+
+/** Moves `position` by (dx, dz) metres, stopping at solids; each axis alone so a wall can be slid along. */
+export function moveWalker(position: Vector3, dx: number, dz: number, blocks: Object3D[]): void {
+  if (dx !== 0) position.x += Math.sign(dx) * clearance(position, Math.sign(dx), 0, Math.abs(dx), blocks);
+  if (dz !== 0) position.z += Math.sign(dz) * clearance(position, 0, Math.sign(dz), Math.abs(dz), blocks);
+}
+
+const heading = new Vector3();
+
+/** Walks the camera `ahead` and `side` (-1, 0 or 1) for `seconds`, along where it looks, at eye height. */
+export function walkCamera(camera: Camera, ahead: number, side: number, seconds: number, blocks: Object3D[]) {
+  if (!ahead && !side) return;
+  camera.getWorldDirection(heading);
+  heading.y = 0;
+  heading.normalize();
+  // Forward and its right-hand side on the floor plane (x, z).
+  const dx = heading.x * ahead - heading.z * side;
+  const dz = heading.z * ahead + heading.x * side;
+  const step = (WALK_SPEED_MPS * seconds) / Math.hypot(dx, dz);
+  moveWalker(camera.position, dx * step, dz * step, blocks);
+  camera.position.y = EYE_HEIGHT_M;
+}

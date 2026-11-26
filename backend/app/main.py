@@ -38,6 +38,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=(settings or get_settings()).cors_origin_list,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["Content-Length"],  # lets the viewer show download progress
     )
     register_errors(app)
     app.include_router(runs.router)

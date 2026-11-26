@@ -57,7 +57,7 @@ The app shell from #36, filled in.
 - `AppShell` (`frontend/src/components/app-shell.tsx`) holds header, `StageTimeline` placeholder, the 2D and 3D panels and the fix-rounds strip. Later tickets fill the panels. `/` is the start page (`StartPage`); `/runs/[id]` renders `RunView`, which follows the run's events and passes the timeline to `AppShell`.
 - Each panel exists once. From `md` up they sit side by side; below `md` Tabs choose which one is shown (the other is hidden with CSS, so a 3D canvas is never mounted twice).
 - **Dark mode:** a `dark` class on `<html>`, the shadcn convention. A tiny script in `<head>` (`src/lib/theme.ts`) sets it before first paint from the saved choice, else the system setting; the header button toggles it and saves the choice in `localStorage`. No theme library: it is about 20 lines and avoids React 19 script warnings.
-- **3D loading (#37):** `three-panel.tsx` is a client component that loads `three-scene.tsx` (react-three-fiber `Canvas` + drei `OrbitControls`) with `next/dynamic` and `ssr: false`, so three.js never runs on the server and stays out of the first bundle. The scene is a test scene (ground, a wall box, a cover box, a light) until #80; it renders on demand (`frameloop="demand"`), not every frame. An error boundary shows "3D view unavailable" in this panel only if WebGL cannot start. jsdom has no WebGL: tests mock `Canvas` and only check that the panel loads and mounts it.
+- **3D loading (#37):** `three-panel.tsx` is a client component that loads the viewer (`three-viewer.tsx`, with `three-scene.tsx`: react-three-fiber `Canvas` + drei controls) with `next/dynamic` and `ssr: false`, so three.js never runs on the server and stays out of the first bundle. An error boundary shows "3D view unavailable" in this panel only if WebGL cannot start. jsdom has no WebGL: tests mock `Canvas` and only check that the panel loads and mounts it.
 
 ## 1. Upload and sample picker (#76)
 
@@ -228,10 +228,11 @@ Purpose: look around and walk through the built map.
 ```
 
 - **Components:** Card (panel), ToggleGroup (Orbit / Walk; theme), Button, Skeleton, Progress, Alert. Canvas from react-three-fiber + drei (#37).
-- Theme names come from the scene stage (#11); "Theme 1 / 2" are placeholders.
+- Theme names come from the scene stage (#11); the buttons show them in plain English (Industrial, Desert).
 - **Empty:** before Scene finishes: "The 3D map appears when the scene is built."
 - **Loading:** Skeleton with "Building the 3D scene…" while Scene runs; then "Loading model…" with Progress while the `.glb` downloads.
 - **Error:** Alert: "The 3D scene couldn't be built" (Scene stage failed) or "The model didn't load" with [ Try again ]; the 2D map still works.
+- **Built (#80):** `ThreePanel` (`three-panel.tsx`) turns the scene stage of the events (`deriveTimeline`) into the empty, building and failed states, fetches `GET /runs/{id}/scene` once the stage is done (on load too, since the stream replays), and loads `ThreeViewer` (a dynamic import, so three.js stays out of the first bundle). The scene stage builds every theme, so the theme buttons come straight from the answer (`themes`, the layout's own theme first) and switching downloads that theme's `.glb` once; the model on screen stays while the next one loads. The `.glb` downloads with `GLTFLoader` outside the canvas, so the Progress bar is plain DOM; the API exposes `Content-Length` to the browser for the percentage, else the bar is indeterminate. Orbit starts above the map looking in from the bottom edge. Walk starts at spawn A (the node named `spawn_a` in the file) at 1.7 m eye height facing the middle of the map, at 4 m/s, and stops at walls and cover (one ray at 0.5 m, 0.35 m body radius, each axis alone so it slides along walls; the floor and markers are not solid). It moves only while the pointer is locked; Esc unlocks and brings back the "click to start" hint. Orbit renders on demand, Walk every frame. Lights are a hemisphere and one sun, and the background is the theme's `sky` colour from `GET /runs/{id}/scene` (the files carry no lights or sky).
 
 ## 6. Fix-round approval cards (#16)
 

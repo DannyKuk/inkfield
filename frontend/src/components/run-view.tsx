@@ -5,6 +5,7 @@ import { AppShell } from "@/components/app-shell";
 import { MapPanel } from "@/components/map-panel";
 import { QuestionDialog } from "@/components/question-dialog";
 import { StageTimeline } from "@/components/stage-timeline";
+import { ThreePanel } from "@/components/three-panel";
 import { createApi } from "@/lib/api";
 import { normalizeQuestion } from "@/lib/question";
 import { useRunEvents } from "@/lib/use-run-events";
@@ -41,6 +42,7 @@ export function RunView({ runId }: { runId: string }) {
           />
         }
         map={<MapPanel runId={runId} events={run.events} />}
+        viewer={<ThreePanel runId={runId} events={run.events} />}
       />
       {question && (
         <QuestionDialog

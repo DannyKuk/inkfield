@@ -1,31 +1,145 @@
 "use client";
 
-import { Canvas } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { OrbitControls, PointerLockControls } from "@react-three/drei";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Box3, Vector3, type Object3D } from "three";
+import {
+  markerPosition,
+  orbitPose,
+  solids,
+  walkCamera,
+  walkPose,
+} from "@/lib/scene-view";
 
-// Test scene: a ground plane and two boxes standing in for a wall and a piece of cover.
-// Real map scenes replace the contents; the Canvas and controls stay.
-export default function ThreeScene() {
+export type ViewMode = "orbit" | "walk";
+
+export interface SceneProps {
+  model: Object3D;
+  /** Background colour (sRGB hex). */
+  sky: string;
+  mode: ViewMode;
+  onLockChange: (locked: boolean) => void;
+  /** Filled in walk mode with a function that captures the mouse. */
+  lockRef: RefObject<(() => void) | null>;
+}
+
+// The mouse is captured only by the overlay's own click; drei locks on a click anywhere without this.
+export const NO_CLICK_LOCK = "[data-no-click-lock]";
+
+const FORWARD = ["KeyW", "ArrowUp"];
+const BACK = ["KeyS", "ArrowDown"];
+const LEFT = ["KeyA", "ArrowLeft"];
+const RIGHT = ["KeyD", "ArrowRight"];
+
+function OrbitRig({ box }: { box: Box3 }) {
+  const camera = useThree((state) => state.camera);
+  const invalidate = useThree((state) => state.invalidate);
+  const [pose] = useState(() => orbitPose(box)); // fixed at start, so a theme switch keeps the view
+  const extent = Math.max(...box.getSize(new Vector3()).toArray());
+
+  useLayoutEffect(() => {
+    camera.position.copy(pose.position);
+    invalidate();
+  }, [camera, invalidate, pose]);
+
   return (
-    <Canvas camera={{ position: [8, 7, 10], fov: 45 }} shadows="percentage" frameloop="demand">
-      <ambientLight intensity={0.6} />
-      <directionalLight position={[5, 10, 5]} intensity={1.4} castShadow />
+    <OrbitControls
+      makeDefault
+      target={pose.target.toArray()}
+      maxPolarAngle={Math.PI / 2 - 0.02}
+      maxDistance={extent * 3}
+    />
+  );
+}
 
-      <mesh rotation-x={-Math.PI / 2} receiveShadow>
-        <planeGeometry args={[20, 20]} />
-        <meshStandardMaterial color="#8a8f98" />
-      </mesh>
+export function WalkRig({
+  box,
+  blocks,
+  spawn,
+  onLockChange,
+  lockRef,
+}: {
+  box: Box3;
+  blocks: Object3D[];
+  spawn: Vector3 | null;
+  onLockChange: (locked: boolean) => void;
+  lockRef: RefObject<(() => void) | null>;
+}) {
+  const camera = useThree((state) => state.camera);
+  const [pose] = useState(() => walkPose(box, spawn));
+  const controls = useRef<{ lock: () => void } | null>(null);
+  const locked = useRef(false);
+  const keys = useRef(new Set<string>());
 
-      <mesh position={[-2, 1.5, 0]} castShadow receiveShadow>
-        <boxGeometry args={[6, 3, 0.4]} />
-        <meshStandardMaterial color="#c9ced6" />
-      </mesh>
-      <mesh position={[2.5, 0.6, 2.5]} castShadow receiveShadow>
-        <boxGeometry args={[1.6, 1.2, 1.6]} />
-        <meshStandardMaterial color="#d98e3f" />
-      </mesh>
+  useLayoutEffect(() => {
+    camera.position.copy(pose.position);
+    camera.lookAt(pose.target);
+  }, [camera, pose]);
 
-      <OrbitControls makeDefault target={[0, 0.5, 0]} maxPolarAngle={Math.PI / 2 - 0.05} />
+  useEffect(() => {
+    lockRef.current = () => controls.current?.lock();
+    const pressed = keys.current;
+    const down = (e: KeyboardEvent) => pressed.add(e.code);
+    const up = (e: KeyboardEvent) => pressed.delete(e.code);
+    const reset = () => pressed.clear();
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", reset);
+    return () => {
+      lockRef.current = null;
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", reset);
+    };
+  }, [lockRef]);
+
+  useFrame((state, delta) => {
+    if (!locked.current) return;
+    const held = (names: string[]) => (names.some((n) => keys.current.has(n)) ? 1 : 0);
+    walkCamera(
+      state.camera,
+      held(FORWARD) - held(BACK),
+      held(RIGHT) - held(LEFT),
+      Math.min(delta, 0.1),
+      blocks,
+    );
+  });
+
+  return (
+    <PointerLockControls
+      ref={controls as never}
+      selector={NO_CLICK_LOCK}
+      onLock={() => {
+        locked.current = true;
+        onLockChange(true);
+      }}
+      onUnlock={() => {
+        locked.current = false;
+        keys.current.clear();
+        onLockChange(false);
+      }}
+    />
+  );
+}
+
+// The Canvas, the lights and the camera controls; the toolbar and messages live in `ThreeViewer`.
+export default function ThreeScene({ model, sky, mode, onLockChange, lockRef }: SceneProps) {
+  const box = useMemo(() => new Box3().setFromObject(model), [model]);
+  const blocks = useMemo(() => solids(model), [model]);
+  const spawn = useMemo(() => markerPosition(model, "spawn_a"), [model]);
+
+  return (
+    <Canvas camera={{ fov: 55, near: 0.1, far: 2000 }} frameloop={mode === "walk" ? "always" : "demand"}>
+      <color attach="background" args={[sky]} />
+      <hemisphereLight args={["#ffffff", "#8c8c8c", 0.9]} />
+      <directionalLight position={[40, 80, 60]} intensity={1.6} />
+      <primitive object={model} />
+      {mode === "orbit" ? (
+        <OrbitRig box={box} />
+      ) : (
+        <WalkRig box={box} blocks={blocks} spawn={spawn} onLockChange={onLockChange} lockRef={lockRef} />
+      )}
     </Canvas>
   );
 }

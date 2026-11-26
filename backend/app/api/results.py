@@ -1,13 +1,15 @@
 """GET /runs/{id}/check, /playtest, /scene and the scene files; 404 until a stage made them."""
 
+from collections.abc import Callable
 from typing import Any, Literal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from app.agent.scene_stage import GLB, PREVIEW
+from app.agent.scene_stage import glb_name, preview_name
 from app.api.errors import ApiError
+from app.scene.themes import THEMES, sky_hex
 
 router = APIRouter()
 
@@ -76,10 +78,16 @@ class PlaytestOut(BaseModel):
     fair: bool
 
 
-class SceneOut(BaseModel):
-    theme: str
+class SceneThemeOut(BaseModel):
+    name: str
     glb: str  # path of the 3D file on this API
     preview: str  # path of the preview image
+    sky: str  # the theme's sky colour as sRGB hex, for the viewer's background
+
+
+class SceneOut(BaseModel):
+    theme: str  # the theme to show first
+    themes: list[SceneThemeOut]  # every theme the scene was built in, `theme` first
 
 
 async def _produced(request: Request, run_id: str, key: str, what: str) -> dict[str, Any]:
@@ -104,27 +112,41 @@ async def get_playtest(run_id: str, request: Request) -> dict[str, Any]:
 
 @router.get("/runs/{run_id}/scene", response_model=SceneOut)
 async def get_scene(run_id: str, request: Request) -> SceneOut:
-    """The built scene: its theme and where to fetch the files."""
+    """The built scene: the theme to show first and the files of every theme."""
     built = await _produced(request, run_id, "scene", "scene")
+    base = f"/runs/{run_id}/scene"
     return SceneOut(
-        theme=built["theme"], glb=f"/runs/{run_id}/scene.glb", preview=f"/runs/{run_id}/scene.png"
+        theme=built["theme"],
+        themes=[
+            SceneThemeOut(
+                name=t["name"],
+                glb=f"{base}/{t['name']}.glb",
+                preview=f"{base}/{t['name']}.png",
+                sky=sky_hex(THEMES[t["name"]].sky),
+            )
+            for t in built["themes"]
+        ],
     )
 
 
-async def _scene_file(request: Request, run_id: str, name: str, media_type: str) -> FileResponse:
-    """Serves one of the two known file names from the run's own folder, never a request path."""
+async def _scene_file(
+    request: Request, run_id: str, theme: str, name_of: Callable[[str], str], media_type: str
+) -> FileResponse:
+    """Serves a file named from a known theme in the run's own folder, never a request path."""
     await _produced(request, run_id, "scene", "scene")  # also checks the run exists
-    path = request.app.state.settings.run_files_dir / run_id / name
+    if theme not in THEMES:
+        raise ApiError(404, "not_found", "there is no scene in that theme")
+    path = request.app.state.settings.run_files_dir / run_id / name_of(theme)
     if not path.is_file():
         raise ApiError(404, "not_ready", "the scene file of this run is not there")
     return FileResponse(path, media_type=media_type)
 
 
-@router.get("/runs/{run_id}/scene.glb", response_class=FileResponse)
-async def get_scene_glb(run_id: str, request: Request) -> FileResponse:
-    return await _scene_file(request, run_id, GLB, "model/gltf-binary")
+@router.get("/runs/{run_id}/scene/{theme}.glb", response_class=FileResponse)
+async def get_scene_glb(run_id: str, theme: str, request: Request) -> FileResponse:
+    return await _scene_file(request, run_id, theme, glb_name, "model/gltf-binary")
 
 
-@router.get("/runs/{run_id}/scene.png", response_class=FileResponse)
-async def get_scene_preview(run_id: str, request: Request) -> FileResponse:
-    return await _scene_file(request, run_id, PREVIEW, "image/png")
+@router.get("/runs/{run_id}/scene/{theme}.png", response_class=FileResponse)
+async def get_scene_preview(run_id: str, theme: str, request: Request) -> FileResponse:
+    return await _scene_file(request, run_id, theme, preview_name, "image/png")

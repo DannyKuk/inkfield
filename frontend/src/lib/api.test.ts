@@ -127,6 +127,8 @@ test("a result that is not made yet is an ApiError not_ready", async () => {
 
 test("sceneFileUrl is the full URL of the .glb or the preview", () => {
   const api = createApi({ baseUrl: "http://api.test/" });
-  expect(api.sceneFileUrl("a b", "glb")).toBe("http://api.test/runs/a%20b/scene.glb");
-  expect(api.sceneFileUrl("a b", "preview")).toBe("http://api.test/runs/a%20b/scene.png");
+  expect(api.sceneFileUrl("a b", "desert", "glb")).toBe("http://api.test/runs/a%20b/scene/desert.glb");
+  expect(api.sceneFileUrl("a b", "desert", "preview")).toBe(
+    "http://api.test/runs/a%20b/scene/desert.png",
+  );
 });

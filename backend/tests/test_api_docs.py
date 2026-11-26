@@ -69,7 +69,7 @@ def test_every_route_is_in_the_endpoint_table() -> None:
     routes = [r for r in create_app().routes if isinstance(r, APIRoute)]
     assert routes
     for route in routes:
-        path = re.sub(r"\{\w+\}", "{id}", route.path)
+        path = route.path.replace("{run_id}", "{id}")
         for method in route.methods:
             assert f"`{method} {path}`" in DOC, f"{method} {route.path} is not in docs/api.md"
 
@@ -83,7 +83,13 @@ def test_every_run_field_and_status_is_in_the_doc() -> None:
     from app.api import results
 
     models = (results.CheckOut, results.RuleOut, results.PlaytestOut, results.SideOut)
-    for model in (*models, results.SceneOut, results.KillZonesOut, results.BatchOut):
+    for model in (
+        *models,
+        results.SceneOut,
+        results.SceneThemeOut,
+        results.KillZonesOut,
+        results.BatchOut,
+    ):
         for field in model.model_fields:
             assert f"`{field}`" in DOC, f"{model.__name__}.{field} is not in docs/api.md"
     for status in RunStatus:

@@ -66,11 +66,31 @@ def test_scene_files_are_stored_with_the_run(settings: Settings, fake_blender: l
 
     assert run.status is RunStatus.DONE
     folder = settings.run_files_dir / run.id
-    assert sorted(p.name for p in folder.iterdir()) == ["scene.glb", "scene.png"]
-    assert state["scene"] == {"theme": "industrial", "glb": "scene.glb", "preview": "scene.png"}
-    ((spec, glb, preview),) = fake_blender
-    assert (glb, preview) == (folder / "scene.glb", folder / "scene.png")
-    assert spec.sky == THEMES["industrial"].sky
+    assert sorted(p.name for p in folder.iterdir()) == [
+        "scene-desert.glb",
+        "scene-desert.png",
+        "scene-industrial.glb",
+        "scene-industrial.png",
+    ]
+    assert state["scene"] == {
+        "theme": "industrial",
+        "themes": [
+            {
+                "name": "industrial",
+                "glb": "scene-industrial.glb",
+                "preview": "scene-industrial.png",
+            },
+            {"name": "desert", "glb": "scene-desert.glb", "preview": "scene-desert.png"},
+        ],
+    }
+    assert [(s.sky, g, p) for s, g, p in fake_blender] == [
+        (
+            THEMES["industrial"].sky,
+            folder / "scene-industrial.glb",
+            folder / "scene-industrial.png",
+        ),
+        (THEMES["desert"].sky, folder / "scene-desert.glb", folder / "scene-desert.png"),
+    ]
     assert scene_events(events) == [
         ("stage_started", None),
         ("progress", 0.0),
@@ -80,13 +100,16 @@ def test_scene_files_are_stored_with_the_run(settings: Settings, fake_blender: l
     assert events[-1].event == "finished"
 
 
-def test_the_layouts_theme_is_the_scene_theme(settings: Settings, fake_blender: list) -> None:
+def test_the_layouts_theme_is_the_one_shown_first(settings: Settings, fake_blender: list) -> None:
     run, _, state = run_to_the_end(settings, layout_with("desert"))
 
     assert run.status is RunStatus.DONE
     assert state["scene"]["theme"] == "desert"
-    ((spec, _, _),) = fake_blender
-    assert spec.sky == THEMES["desert"].sky != THEMES["industrial"].sky
+    assert [t["name"] for t in state["scene"]["themes"]] == ["desert", "industrial"]
+    assert [spec.sky for spec, _, _ in fake_blender] == [
+        THEMES["desert"].sky,
+        THEMES["industrial"].sky,
+    ]
 
 
 def test_an_unknown_theme_is_refused_when_the_layout_comes_in(tmp_path: Path) -> None:
@@ -124,6 +147,8 @@ def test_blender_output_stays_in_the_log_not_in_the_run(
 ) -> None:
     async def crashes(spec: Any, glb: Path, preview: Path, **kwargs: Any) -> None:
         glb.write_bytes(b"half a file")  # Blender wrote something before it failed
+        if spec.sky == THEMES["industrial"].sky:  # the first theme is done, the second one fails
+            return
         raise BlenderFailed(3, "", "Traceback ... File /Users/someone/project/x.py, line 9")
 
     monkeypatch.setattr("app.agent.scene_stage.build_in_blender_async", crashes)
@@ -186,9 +211,10 @@ def test_a_run_ends_in_a_real_scene(settings: Settings) -> None:
 
     assert run.status is RunStatus.DONE
     folder = settings.run_files_dir / run.id
-    glb = (folder / state["scene"]["glb"]).read_bytes()
-    assert glb[:4] == b"glTF" and len(glb) > 10_000
-    assert (folder / state["scene"]["preview"]).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
     assert state["scene"]["theme"] == "desert"
+    for built in state["scene"]["themes"]:
+        glb = (folder / built["glb"]).read_bytes()
+        assert glb[:4] == b"glTF" and len(glb) > 10_000
+        assert (folder / built["preview"]).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
     assert ("stage_finished", None) in scene_events(events)
     assert events[-1].event == "finished"

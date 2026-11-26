@@ -89,7 +89,8 @@ def test_full_flow_with_stub_stages(settings: Settings) -> None:
     assert calls.nodes["scene"] == 1
 
     state = with_runner(settings, lambda runner: runner.state(run.id))
-    assert state["scene"] == {"theme": "industrial", "glb": "scene.glb", "preview": "scene.png"}
+    assert state["scene"]["theme"] == "industrial"
+    assert [t["name"] for t in state["scene"]["themes"]] == ["industrial", "desert"]
     assert state["playtest"]["fair"] is True
     assert [a["answer"] for a in state["approved"]] == ["move_spawn_b", "move_x"]
     assert state["cost_usd"] == 0.0

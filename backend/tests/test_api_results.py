@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from app.agent import stubs
 from app.main import create_app
+from app.scene.themes import sky_hex
 from app.settings import Settings
 from tests.test_api_runs import assert_error, sample_layout, settle
 from tests.test_pipeline_stages import small_batches  # noqa: F401
@@ -117,18 +118,18 @@ def test_the_old_results_are_marked_old_while_the_fix_is_rechecked(
 
 def test_the_scene_is_not_there_before_the_scene_stage(client: TestClient) -> None:
     run_id, _ = start(client)
-    for path in ("scene", "scene.glb", "scene.png"):
+    for path in ("scene", "scene/industrial.glb", "scene/industrial.png"):
         assert_error(client.get(f"/runs/{run_id}/{path}"), 404, "not_ready")
 
 
 def test_results_of_a_run_that_has_not_started_are_404(client: TestClient) -> None:
     run_id, _graph_input = client.app.state.runner.create(layout=sample_layout())
-    for path in ("check", "playtest", "scene", "scene.glb", "scene.png"):
+    for path in ("check", "playtest", "scene", "scene/industrial.glb", "scene/industrial.png"):
         assert_error(client.get(f"/runs/{run_id}/{path}"), 404, "not_ready")
 
 
 def test_unknown_run_is_a_404_for_every_result(client: TestClient) -> None:
-    for path in ("check", "playtest", "scene", "scene.glb", "scene.png"):
+    for path in ("check", "playtest", "scene", "scene/industrial.glb", "scene/industrial.png"):
         assert_error(client.get(f"/runs/nope/{path}"), 404, "run_not_found")
 
 
@@ -138,18 +139,27 @@ def test_scene_files_are_served_with_their_content_types(client: TestClient) -> 
 
     scene = client.get(f"/runs/{run_id}/scene")
     assert scene.status_code == 200
+    base = f"/runs/{run_id}/scene"
     assert scene.json() == {
         "theme": "industrial",
-        "glb": f"/runs/{run_id}/scene.glb",
-        "preview": f"/runs/{run_id}/scene.png",
+        "themes": [
+            {
+                "name": name,
+                "glb": f"{base}/{name}.glb",
+                "preview": f"{base}/{name}.png",
+                "sky": sky,
+            }
+            for name, sky in (("industrial", "#c4ceda"), ("desert", "#ede1cb"))
+        ],
     }
-    glb = client.get(scene.json()["glb"])
-    assert glb.status_code == 200
-    assert glb.headers["content-type"] == "model/gltf-binary"
-    assert glb.content == b"glTF placeholder"
-    preview = client.get(scene.json()["preview"])
-    assert preview.headers["content-type"] == "image/png"
-    assert preview.content == b"png placeholder"
+    for built in scene.json()["themes"]:
+        glb = client.get(built["glb"])
+        assert glb.status_code == 200
+        assert glb.headers["content-type"] == "model/gltf-binary"
+        assert glb.content == b"glTF placeholder"
+        preview = client.get(built["preview"])
+        assert preview.headers["content-type"] == "image/png"
+        assert preview.content == b"png placeholder"
     assert client.get(f"/runs/{run_id}/check").json()["rules"]  # the earlier results stay
 
 
@@ -157,15 +167,26 @@ def test_a_theme_in_the_layout_is_reported(client: TestClient) -> None:
     layout = {**sample_layout(), "theme": "desert"}
     run_id = client.post("/runs", json={"layout": layout}).json()["id"]
     finish(client, run_id, settle(client, run_id))
-    assert client.get(f"/runs/{run_id}/scene").json()["theme"] == "desert"
+    scene = client.get(f"/runs/{run_id}/scene").json()
+    assert scene["theme"] == "desert"
+    assert [t["name"] for t in scene["themes"]] == ["desert", "industrial"]
 
 
 def test_a_missing_file_is_a_404_not_a_500(client: TestClient, settings: Settings) -> None:
     run_id, run = start(client)
     finish(client, run_id, run)
-    (settings.run_files_dir / run_id / "scene.glb").unlink()
-    assert_error(client.get(f"/runs/{run_id}/scene.glb"), 404, "not_ready")
-    assert client.get(f"/runs/{run_id}/scene.png").status_code == 200
+    (settings.run_files_dir / run_id / "scene-industrial.glb").unlink()
+    assert_error(client.get(f"/runs/{run_id}/scene/industrial.glb"), 404, "not_ready")
+    assert client.get(f"/runs/{run_id}/scene/industrial.png").status_code == 200
+    assert client.get(f"/runs/{run_id}/scene/desert.glb").status_code == 200
+
+
+def test_an_unknown_theme_is_a_404(client: TestClient) -> None:
+    run_id, run = start(client)
+    finish(client, run_id, run)
+    for theme in ("lava", "..", "industrial.glb", "%2e%2e"):
+        for ext in ("glb", "png"):
+            assert_error(client.get(f"/runs/{run_id}/scene/{theme}.{ext}"), 404, "not_found")
 
 
 def test_a_request_cannot_name_another_file(client: TestClient, settings: Settings) -> None:
@@ -179,12 +200,14 @@ def test_a_request_cannot_name_another_file(client: TestClient, settings: Settin
         "../secret.txt",
         "%2e%2e/secret.txt",
         "scene.glb/../../secret.txt",
+        "scene/..%2fsecret.txt",
+        "scene/industrial.glb/../../secret.txt",
     ):
         response = client.get(f"/runs/{run_id}/{path}")
         assert response.status_code == 404
         assert b"private" not in response.content
     for odd_id in ("..", "%2e%2e", "..%2f..%2fx"):
-        assert client.get(f"/runs/{odd_id}/scene.glb").status_code == 404
+        assert client.get(f"/runs/{odd_id}/scene/industrial.glb").status_code == 404
 
 
 @pytest.mark.real_stages
@@ -196,3 +219,10 @@ def test_real_stage_results_are_served_unchanged(client: TestClient) -> None:
     for name in ("check", "playtest"):
         served = client.get(f"/runs/{run_id}/{name}").json()
         assert served == json.loads(json.dumps(state[name])), f"{name} lost or gained fields"
+
+
+def test_a_sky_colour_is_shown_the_way_a_browser_shows_linear_rgb() -> None:
+    assert sky_hex((0.0, 0.0, 0.0)) == "#000000"
+    assert sky_hex((1.0, 1.0, 1.0)) == "#ffffff"
+    assert sky_hex((0.214, 0.214, 0.214)) == "#7f7f7f"  # linear 0.214 is mid grey
+    assert sky_hex((2.0, -1.0, 0.001)) == "#ff0003"  # out of range is clamped

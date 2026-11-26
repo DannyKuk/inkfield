@@ -543,6 +543,8 @@ BETWEEN = [
     ((30.0, 20.0), (45.0, 20.0)),
     ((45.0, 20.0), (45.0, 5.0)),
 ]
+# A closed room on the other side of that top wall, over the yard
+ROOM_OVER = [((20.0, 5.0), (20.0, 1.0)), ((20.0, 1.0), (30.0, 1.0)), ((30.0, 1.0), (30.0, 5.0))]
 
 
 @pytest.mark.parametrize(
@@ -571,6 +573,9 @@ BETWEEN = [
             ),
         ),
         dict(size=(50.0, 30.0), walls=BETWEEN, a=(10.0, 10.0), b=(40.0, 10.0), x=(12.0, 15.0)),
+        dict(
+            size=(50.0, 30.0), walls=BETWEEN + ROOM_OVER, a=(10.0, 10.0), b=(40.0, 10.0), x=(12, 15)
+        ),
     ],
     ids=[
         "yard",
@@ -589,6 +594,7 @@ BETWEEN = [
         "wings-in-pieces",
         "wing-doors-in-pieces",
         "yard-between-buildings",
+        "yard-between-buildings-room-over",
     ],
 )
 def test_ground_the_user_drew_round_stays(kw):
@@ -648,3 +654,9 @@ def test_paper_sample_with_a_room_on_its_bottom_wall_loses_the_outside():
     data = paper.model_dump()
     data["walls"] += [{"a": list(a), "b": list(b)} for a, b in room]
     assert lost(Layout.model_validate(data)) == 582
+
+
+def test_known_miss_a_room_in_the_outlines_corner_keeps_the_outside():
+    # its stretch of outline runs to the corner, so the run faces the markers on one side only
+    corner = [(on_slant(35), (35, 28)), ((35, 28), (38, 28)), ((41, 28), (45, 28))]
+    assert lost(answered(make(**dict(SLANTED, walls=SLANTED["walls"] + corner)))) == 0

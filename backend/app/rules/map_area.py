@@ -199,15 +199,15 @@ def _drawn_in(
     for cover in layout.covers:
         _mark_polygon(ink, grid.cell_m, cover.points)
     drawn = {int(i) for i in np.unique(labels[ink]) if i in ids}
-    near_held = distance_transform_edt(~held) * grid.cell_m <= OUTLINE_REACH_M
+    to_held = distance_transform_edt(~held) * grid.cell_m
     # Loose strokes only take ink away, so only the whole walls' ink in an area is looked at again.
-    ink = binary_dilation(walls) & ~near_held & np.isin(labels, [i for i in ids if i not in drawn])
+    ink = binary_dilation(walls) & (to_held > OUTLINE_REACH_M)
+    ink &= np.isin(labels, [i for i in ids if i not in drawn])
     if not ink.any():
         return drawn
     rooms = (labels > 0) & ~held & ~np.isin(labels, ids)  # cut off, not at the box's edge
-    near_room = distance_transform_edt(~rooms) * grid.cell_m <= ROOM_BESIDE_M
-    to_ink = distance_transform_edt(~ink) * grid.cell_m
-    pieces = _drawing(layout, grid, near_held, near_room, to_ink)
+    to_room, to_ink = (distance_transform_edt(~mask) * grid.cell_m for mask in (rooms, ink))
+    pieces = _drawing(layout, grid, to_held, to_room, to_ink)
     if pieces is not None:
         drawing = np.zeros(grid.shape, bool)
         for a, b in pieces:
@@ -264,15 +264,12 @@ class _Walls:
 
 
 def _drawing(
-    layout: Layout,
-    grid: Grid,
-    near_held: np.ndarray,
-    near_room: np.ndarray,
-    to_ink: np.ndarray,
+    layout: Layout, grid: Grid, to_held: np.ndarray, to_room: np.ndarray, to_ink: np.ndarray
 ) -> list[tuple[Point, Point]] | None:
-    """The walls near the ink (`to_ink`: metres to it) less the strokes that are the outline
-    after all: doubled lines, overshooting corners, the outline behind a room. None: nothing to
-    take away."""
+    """The walls near the ink less the strokes that are the outline after all: doubled lines,
+    overshooting corners, the outline behind a room. `to_*`: metres to the markers' ground, to a
+    room, to the ink. None: nothing to take away."""
+    near_held = to_held <= OUTLINE_REACH_M
     walls = _Walls(layout)
     reach = WALL_THICKNESS_M + 2 * grid.cell_m
     points = np.concatenate([walls.a[i] + t[:, None] * walls.d[i] for i, t in enumerate(walls.t)])
@@ -282,8 +279,7 @@ def _drawing(
     _doubled(walls, grid, near_held, loose, chosen)
     ends = np.concatenate([walls.a, walls.b])
     _overshoots(walls, loose, _at(grid, to_ink, ends) <= reach + OVERSHOOT_M)
-    inked = to_ink <= reach
-    _behind_rooms(walls, grid, near_held & ~inked, inked & near_room, loose, chosen)
+    _behind_rooms(walls, grid, to_held, to_room, to_ink <= reach, loose, chosen)
     if not any(loose[i].any() for i in chosen):
         return None
     pieces: list[tuple[Point, Point]] = []
@@ -322,13 +318,14 @@ def _doubled(
 def _behind_rooms(
     walls: _Walls,
     grid: Grid,
-    facing: np.ndarray,
-    behind_room: np.ndarray,
+    to_held: np.ndarray,
+    to_room: np.ndarray,
+    inked: np.ndarray,
     loose: list[np.ndarray],
     which: np.ndarray,
 ) -> None:
-    """Mark the stretches of these walls that are inked with a room behind them, on a straight
-    run that faces the markers' ground (`facing`, without ink) on both sides of them."""
+    """Mark the inked stretches of these walls with a room right behind them, on a straight run
+    that faces the markers' ground on that same side, without ink, on both sides of them."""
     done: set[int] = set()
     for i in which:
         if i in done:
@@ -340,10 +337,20 @@ def _behind_rooms(
         step = np.concatenate(steps)
         t = np.concatenate([walls.t[j][k] for (j, _), k in zip(run, steps, strict=True)])
         points = walls.a[owner] + t[:, None] * walls.d[owner]
-        held = _at(grid, facing, points)
-        before = np.logical_or.accumulate(held)
-        after = np.logical_or.accumulate(held[::-1])[::-1]
-        bridged = _at(grid, behind_room, points) & before & after
+        ahead = np.concatenate([np.full(len(k), a) for (_, a), k in zip(run, steps, strict=True)])
+        normal = walls.unit[owner][:, ::-1] * [-1.0, 1.0] * np.where(ahead, 1.0, -1.0)[:, None]
+        left, right = points + normal * grid.cell_m, points - normal * grid.cell_m
+        ink = _at(grid, inked, points)
+        held_left = _at(grid, to_held, left) < _at(grid, to_held, right)
+        room_left = _at(grid, to_room, left) < _at(grid, to_room, right)
+        facing = (_at(grid, to_held, points) <= OUTLINE_REACH_M) & ~ink
+        room = ink & (_at(grid, to_room, points) <= ROOM_BESIDE_M)
+        bridged = np.zeros(len(points), bool)
+        for side in (True, False):
+            flank = facing & (held_left == side)
+            before = np.logical_or.accumulate(flank)
+            after = np.logical_or.accumulate(flank[::-1])[::-1]
+            bridged |= room & (room_left == side) & before & after
         for j, k in zip(owner[bridged], step[bridged], strict=True):
             loose[j][k] = True
 

@@ -81,17 +81,17 @@ Limits:
 A marker-free room or alcove built against the inside of the outline puts more than 2 m between the markers' ground and that stretch of outline, so the stretch counted as drawing round the outside and nothing was asked. Now a stretch of wall is not ink when all three hold:
 
 1. it lies on one straight run of wall (pieces end to end turning less than 20°),
-2. the same run faces the markers' ground (within 2 m) on both sides of it, and
-3. a room lies right behind it: ground walls and closed doors cut off from the markers that doesn't reach the box's edge.
+2. the same run faces the markers' ground (within 2 m, and making no ink there) on both sides of it, and
+3. a room lies right behind it, on the side where the run faces the markers' ground: ground that walls and closed doors cut off from the markers and that doesn't reach the box's edge.
 
-The pair any rule must tell apart is the room on the outline and the yard between two wings with doors into the building: both are marker-free rooms joined to the markers' ground by a closed door. The yard's walls are runs that face the markers' ground at one end only (they end at the box's edge), so they keep the yard. Growing the markers' ground into the rooms, tried first, lost that yard. Point 3 keeps a yard between two buildings that share one straight top wall: no room lies behind that wall.
+The pair any rule must tell apart is the room on the outline and the yard between two wings with doors into the building: both are marker-free rooms joined to the markers' ground by a closed door. The yard's walls are runs that face the markers' ground at one end only (they end at the box's edge), so they keep the yard. Growing the markers' ground into the rooms, tried first, lost that yard. Point 3 keeps a yard between two buildings that share one straight top wall: no room lies behind that wall, and a room built on its far side faces away from the buildings.
 
 | Case | Layout | Ground outside |
 |---|---|---|
 | Room | SLANTED with a marker-free room 12 m wide and 6 to 7 m deep on its bottom wall, 3 m door; also with the bottom wall in 2.5 m pieces, and with no door | 221, asked; goes on "outside" |
 | Alcove | SLANTED with an alcove 10 m wide and about 6 m deep, 3 m mouth, against its bottom wall | 221, asked; goes on "outside" |
 | Paper sample with a room | An 11 × 5 m marker-free room with a 3 m door on its bottom wall | 582 (the fixture already says "outside") |
-| Yard between buildings | Two buildings under one straight top wall, a 3 m door from one into the yard between them, open at the bottom | stays (nothing asked) |
+| Yard between buildings | Two buildings under one straight top wall, a 3 m door from one into the yard between them, open at the bottom; also with a closed room on the far side of the top wall | stays (nothing asked) |
 | #159's layouts | Yard, flank yard, yard between two wings (with and without doors into the building), corner room, divider, annex | stay (nothing asked) |
 
 Limit: a room in a corner of the outline still keeps the outside: its stretch of outline runs to the corner, so the run faces the markers' ground on one side only.

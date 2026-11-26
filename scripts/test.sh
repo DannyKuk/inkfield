@@ -21,6 +21,13 @@ fi
 
 cd "$(dirname "$0")/../backend"
 
+# pytest keeps only the last -m, so the caller's `-m expr` is taken out and combined with ours.
+args=() expr=""
+while [[ $# -gt 0 ]]; do
+  if [[ $1 == -m && $# -gt 1 ]]; then expr=$2; shift 2; else args+=("$1"); shift; fi
+done
+mark() { if [[ -n $expr ]]; then echo "($expr) and $1"; else echo "$1"; fi; }
+
 status=0
 run() {
   local code=0
@@ -28,6 +35,6 @@ run() {
   # 5 means the run selected no tests, e.g. a file with no serial tests
   if [[ $code -ne 0 && $code -ne 5 ]]; then status=$code; fi
 }
-run -q -n auto -m "not serial" "$@"
-run -q -m serial "$@"
+run -q -n auto -m "$(mark 'not serial')" ${args[@]+"${args[@]}"}
+run -q -m "$(mark serial)" ${args[@]+"${args[@]}"}
 exit "$status"

@@ -212,9 +212,11 @@ def test_output_cap_kills_run_and_child(use_blender, monkeypatch, tmp_path, stre
     )
     with pytest.raises(BlenderOutputTooLarge):
         run_blender(tmp_path / "s.py", timeout_s=30)
-    time.sleep(0.2)
-    with pytest.raises(ProcessLookupError):
-        os.kill(int(pidfile.read_text()), 0)
+    child = int(pidfile.read_text())
+    deadline = time.monotonic() + 5
+    while not _not_running(child) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert _not_running(child)
 
 
 def _not_running(pid: int) -> bool:

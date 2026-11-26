@@ -50,4 +50,30 @@ Counts are the walk-grid cells (0.5 m, so 4 cells per m²) that some marker walk
 
 ## What changed for callers
 
-Without an answer `map_area` keeps the ground, so a layout that never went through the question keeps it too. The paper fixture carries the answer "outside" (one point, written by `scripts/spike_to_layout.py`), so its numbers are as before: 582 cells off, rule 1's limit 41.4 m. The tests that pin 221 and 1911 write the answer in. The digital sample doesn't change: none of its dropped ground is walked to. Speed: `map_area` and `cut_off_ground` take 3 to 4 ms on the samples and about 56 ms on a random map of 400 walls (54 ms before).
+Without an answer `map_area` keeps the ground, so a layout that never went through the question keeps it too. The paper fixture carries the answer "outside" (one point, written by `scripts/spike_to_layout.py`), so its numbers are as before: 582 cells off, rule 1's limit 41.4 m. The tests that pin 221 and 1911 write the answer in. The digital sample doesn't change: none of its dropped ground is walked to. Speed at the time: 3 to 4 ms on the samples and about 56 ms on a random map of 400 walls (54 ms before); for the speed after #177, see below.
+
+## Loosely drawn outlines (#177)
+
+Cut-off ground stays when the user drew something in it: a cover, or a wall more than 2 m from the markers' ground ("ink"). Two kinds of stroke are not ink, because they are the outline sketched loosely:
+
+1. **A doubled line.** A wall piece that runs alongside an outline wall (a wall within 2 m of the markers' ground), at most 3 m from it and within 15° of parallel, is that outline drawn twice. Only the part beside the outline wall counts; the part that runs on past its end is still ink.
+2. **An overshooting corner.** The end of a straight run of wall that goes on at most 3 m past where another wall meets or crosses it within 2 m of the markers' ground (a corner of the outline), and ends free, is the corner drawn past. A crossing out in the open (a + or X shaped cover) is drawing. The run must go on behind that point too, so a short spur that only starts at a corner is still drawing. The run is measured over pieces end to end, so a 10 m yard wall the reader split into 2.5 m pieces is still a wall.
+
+**What is asked is what goes.** A region takes along the ground that markers reach only through it, such as the strip between the two lines of a doubled wall, closed at both ends: the question tints and counts it, and "outside" drops it with the region. A region that markers reach only through a bigger one is part of that question, not one of its own. **Only walked-to areas are forgiven.** The two exemptions apply only to areas a marker walks to, which the user is asked about; ground nobody walks to keeps the old test, so nothing new goes without a question (on 180 random maps the map without answers is the same as before). **Speed** (fresh, `map_area`): paper sample 5.3 ms (3.5 before), digital 3.6 ms (2.8); random maps of 400 walls inside a 100 × 80 m outline, median 71 ms (64).
+
+| Case | Layout (SLANTED, the 40 × 31 m test outline) | Ground outside |
+|---|---|---|
+| Doubled, out | Bottom wall drawn again 0.8, 1.6 or 2.5 m further out; also in 2.5 m pieces | asked; goes on "outside" |
+| Doubled, in | Bottom wall drawn again 0.8 or 2.5 m further in | asked; goes on "outside" |
+| Overshoot | Right wall runs 2, 2.5 or 3 m past the bottom corner; also as its own piece | asked; goes on "outside" |
+| Stub | Right wall runs 4.5 m past the corner | stays (drawn) |
+| Spur | A 2.5 m wall leaves the bottom-right corner at 45° | stays (drawn) |
+| Cross | A + or X shaped cover with 1 to 3 m arms under the slant, or east of the outline where nobody walks | stays (drawn) |
+| Porch | A building's top and bottom walls run on 3 m past its east wall (with or without a fence) | asked; reads as corners drawn past |
+| Parallel wall | A second bottom wall 4 m further out | stays (drawn) |
+| Shed | A closed 4 × 3 m shed on the outer face of the bottom wall | stays (drawn) |
+| #159's layouts | Yard (also with its walls in 2.5 m pieces), flank yard, corner room, divider, yard between two wings (with and without doors; without doors also in 2.5 m pieces), annex, legend box | stay (nothing asked) |
+
+Limits:
+- A 3 m wide corridor drawn along the outside of the outline looks like a doubled line, so the ground beyond it is asked about. The user decides, as for any gap.
+- Also before this change: when the wings' walls come in 2.5 m pieces, the gap at a wing's door into the building is closed to the end of a yard-wall piece instead of across the door. The wing then counts as the markers' ground and the yard between the wings is asked about (the test row is marked as expected to fail).

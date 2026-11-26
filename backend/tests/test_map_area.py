@@ -767,16 +767,7 @@ def across(deep: float) -> list:
         (SLANTED["walls"] + ROOM_SIDES_PAST, (50.0, 45.0), 280),
         (SLANTED["walls"] + CORNER, None, SLANTED_LOST),
         (SLANTED["walls"] + across(2.5), None, 229),
-        pytest.param(
-            SLANTED["walls"] + room_on_slant(9.0, 18.0, 5.0),
-            None,
-            SLANTED_LOST,
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="the outline's free end is closed to the room's side wall, not across "
-                "the gap, so the room joins the outside",
-            ),
-        ),
+        (SLANTED["walls"] + room_on_slant(9.0, 18.0, 5.0), None, SLANTED_LOST),
     ],
     ids=[
         "room",
@@ -839,6 +830,17 @@ STORE_UNDER_CORNER = [
 ]
 
 
+def shed_behind() -> list:
+    """A closed 4 x 3 m shed on the outer face of SLANTED's bottom wall, behind SLANT_ROOM."""
+    (x0, t0), (x1, t1) = on_slant(28), on_slant(32)
+    return [((x0, t0), (x0, t0 + 3)), ((x0, t0 + 3), (x1, t1 + 3)), ((x1, t1 + 3), (x1, t1))]
+
+
+def stub(x: float, length: float) -> tuple:
+    """A wall leaving SLANTED's bottom wall at x, straight out."""
+    return on_slant(x), (x, on_slant(x)[1] + length)
+
+
 @pytest.mark.parametrize(
     "kw",
     [
@@ -856,6 +858,10 @@ STORE_UNDER_CORNER = [
             ],
         ),
         dict(size=(50.0, 30.0), walls=STORE_UNDER_CORNER, a=(10.0, 10.0), b=(30.0, 15.0)),
+        dict(SLANTED, size=(50.0, 50.0), walls=SLANTED["walls"] + SLANT_ROOM + annex()),
+        dict(SLANTED, size=(50.0, 45.0), walls=SLANTED["walls"] + SLANT_ROOM + shed_behind()),
+        dict(SLANTED, size=(50.0, 45.0), walls=SLANTED["walls"] + SLANT_ROOM + [stub(30.0, 2.5)]),
+        dict(SLANTED, size=(50.0, 45.0), walls=SLANTED["walls"] + SLANT_ROOM + [stub(25.5, 1.0)]),
     ],
     ids=[
         "corner-room-wall-past-the-corner",
@@ -867,6 +873,10 @@ STORE_UNDER_CORNER = [
         "store-wall-y12-1-past",
         "store-wall-in-line-with-interior-walls",
         "store-room-under-a-building-corner",
+        "room-with-an-annex-behind",
+        "room-with-a-shed-behind",
+        "room-with-a-stub-behind",
+        "room-with-a-stub-by-its-side-wall",
     ],
 )
 def test_a_wall_that_is_not_the_outline_beside_a_room_keeps_the_ground(kw, way):
@@ -912,19 +922,11 @@ def test_three_outside_answers_take_only_the_ground_they_showed(way):
     assert_asked_is_lost(make(**dict(THREE_QUESTIONS, walls=way(THREE_QUESTIONS["walls"]))))
 
 
-GAP_CLOSED_TO_THE_ROOM = pytest.mark.xfail(
-    strict=True, reason="the gap is closed to the room's side wall, not across the gap"
-)
-
-
 @pytest.mark.parametrize("deep", [3.5, 5.0, 8.0])
 @pytest.mark.parametrize("wide", [6.0, 9.0])
 @pytest.mark.parametrize(
     "x0",
-    [
-        pytest.param(9.0, marks=GAP_CLOSED_TO_THE_ROOM),
-        *(12.0, 16.0, 20.0, 24.0, 28.0, 32.0, 36.0),
-    ],
+    [9.0, 12.0, 16.0, 20.0, 24.0, 28.0, 32.0, 36.0],
 )
 def test_every_room_along_the_slanted_wall_is_asked_about(x0, wide, deep, way):
     walls = SLANTED["walls"] + room_on_slant(x0, min(x0 + wide, 45.0), deep)

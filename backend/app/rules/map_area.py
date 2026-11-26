@@ -306,9 +306,8 @@ def _drawing(
     outside: np.ndarray,
 ) -> list[tuple[Point, Point]] | None:
     """The walls near the ink less the strokes that are the outline after all: doubled lines,
-    overshooting corners, the outline behind a room. `to_*`: metres to the markers' ground, to a
-    room, to the ink; `outside`: the label of each cell of ground at the box's edge, else 0.
-    None: nothing to take away."""
+    overshooting corners, the outline behind a room. None: nothing to take away. `to_*`: metres;
+    `outside`: the label of the ground at the box's edge, else 0."""
     near_held = to_held <= OUTLINE_REACH_M
     walls = _Walls(layout)
     reach = WALL_THICKNESS_M + 2 * grid.cell_m
@@ -319,7 +318,12 @@ def _drawing(
     _doubled(walls, grid, near_held, loose, chosen)
     ends = np.concatenate([walls.a, walls.b])
     _overshoots(walls, grid, near_held, loose, _at(grid, to_ink, ends) <= reach + OVERSHOOT_M)
-    _behind_rooms(walls, grid, to_held, to_room, outside, to_ink <= reach, loose, chosen)
+    bridged = _behind_rooms(walls, grid, to_held, to_room, outside, to_ink <= reach, loose, chosen)
+    if len(bridged):  # a room's side walls standing on that outline are not drawing outside it
+        for i in chosen:
+            points = walls.a[i] + walls.t[i][:, None] * walls.d[i]
+            apart = np.hypot(*(points[:, None, :] - bridged[None]).transpose(2, 0, 1))
+            loose[i] |= apart.min(axis=1) <= BESIDE_M
     if not any(loose[i].any() for i in chosen):
         return None
     pieces: list[tuple[Point, Point]] = []
@@ -364,10 +368,12 @@ def _behind_rooms(
     inked: np.ndarray,
     loose: list[np.ndarray],
     which: np.ndarray,
-) -> None:
+) -> np.ndarray:
     """Mark the inked stretches of these walls with a room right beside them and outside ground
-    behind, where their straight run is the outline beside the room on at least one side."""
+    behind, where their straight run is the outline beside the room on at least one side; their
+    points."""
     done: set[int] = set()
+    found = [np.zeros((0, 2))]
     for i in which:
         if i in done:
             continue
@@ -396,6 +402,8 @@ def _behind_rooms(
                 bridged |= room & (behind == region) & (before | after)
         for j, k in zip(owner[bridged], step[bridged], strict=True):
             loose[j][k] = True
+        found.append(points[bridged])
+    return np.concatenate(found)
 
 
 def _long(mask: np.ndarray, along: np.ndarray) -> np.ndarray:

@@ -78,6 +78,12 @@ class EventLog:
             ).fetchone()
         return StoredEvent(row[0], row[1], json.loads(row[2])) if row else None
 
+    def wake_all(self) -> None:
+        """Wakes every reader, e.g. at shutdown so they can look at their stop flag."""
+        for watchers in self._watchers.values():
+            for watcher in watchers:
+                watcher.set()
+
     @contextmanager
     def watch(self, run_id: str) -> Iterator[asyncio.Event]:
         """An event set by every `append` for the run: clear it, read `after`, then await it."""

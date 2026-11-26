@@ -828,8 +828,67 @@ CASES = [
 ]
 
 
+def dead_end_box(long: float, deep: float, doors: int) -> list[Wall]:
+    """A box `long` m (clear) along the divider at x 20 and `deep` m behind it, entered by one
+    1.0 m door in its middle or by two 0.3 m from its ends."""
+    y0 = 10.7 - long / 2 - 0.2
+    ys = [10.7] if doors == 1 else [y0 + 0.2 + 0.8, y0 + 0.2 + long - 0.8]
+    x1 = 20.4 + deep
+    return divider(*[(y, 1.0) for y in ys]) + [
+        ((20.0, y0), (x1, y0)),
+        ((x1, y0), (x1, y0 + long + 0.4)),
+        ((x1, y0 + long + 0.4), (20.0, y0 + long + 0.4)),
+    ]
+
+
+for _long in (2.0, 2.5, 3.0, 3.6, 4.0):
+    for _deep in (0.7, 1.0, 1.6):
+        for _doors in (1, 2) if _long >= 3.0 else (1,):
+            _y0 = 10.7 - _long / 2
+            _ys = [10.7] if _doors == 1 else [_y0 + 0.8, _y0 + _long - 0.8]
+            CASES.append(
+                Case(
+                    f"dead-end-box-{_long}x{_deep}-{_doors}",
+                    "doors in series",
+                    f"a box {_long} m long, {_deep} m deep, behind {_doors} 1.0 m door(s), no other"
+                    " way out: the doors and a lane",
+                    dead_end_box(_long, _deep, _doors),
+                    [door(20.0, y) for y in _ys] + [(20.2, _y0, 20.2 + _deep, _y0 + _long)],
+                )
+            )
+for _gap in (0.6, 1.2, 1.8):
+    for _tip in (4.5, 5.0, 5.5):
+        _start = 1.2 + _gap + 0.2
+        _mid = 1.2 + _gap / 2
+        CASES.append(
+            Case(
+                f"wall-tip-{_gap}-{_tip}",
+                "walls in open ground",
+                f"a wall {_gap} m off the outline, its tip {_tip} m past the gap's middle: walking"
+                " round is more than 10 m only from about 4.9 m, whatever the gap's width",
+                [((20.0, _start), (20.0, _mid + _tip - 0.2))],
+                [door(20.0, _mid)] if _tip > 4.9 else [],
+            )
+        )
+
+
+CASES.append(
+    Case(
+        "crates-l",
+        "covers in open ground",
+        "three 1 m crates in an L, 0.8 m apart, free to walk round: one marker, as before #190",
+        [],
+        [(15.0, 11.0, 16.0, 11.8)],
+        covers=[rect(15, 10, 16, 11), rect(16.8, 10, 17.8, 11), rect(15, 11.8, 16, 12.8)],
+    )
+)
+
+
 # Rows the rule still gets wrong, run as expected failures.
-MAIN_WRONG: dict[str, str] = {}
+MAIN_WRONG: dict[str, str] = {
+    "crates-l": "the floor between the crates is reached only through narrow gaps, so it counts as"
+    " cut off (3 markers); telling a cluster you walk round from a fence needs a walk round it",
+}
 # Rows right as drawn whose turned, reversed, shuffled or shifted drawing fails.
 TURNED_WRONG: dict[str, str] = {}
 

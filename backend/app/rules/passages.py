@@ -99,6 +99,14 @@ def one_per_passage(gaps: list[Gap], index: Index, min_m: float, shut_m: float) 
     return sorted(passages, key=lambda p: (round(p.width, 2), p.where))
 
 
+def across_lanes(gaps: list[Gap], index: Index, min_m: float, shut_m: float) -> list[bool]:
+    """Does each gap run across the floor of a lane 2 m or longer?"""
+    strips = _strips(index, min_m, shut_m)
+    chains = _chains(strips, index)
+    lanes = [lane for lane in _lanes(chains, strips, index) if lane.long]
+    return [any(_across(g, lane.members, strips, chains, index) for lane in lanes) for g in gaps]
+
+
 def _rank(gap: Gap) -> tuple:
     return round(gap.width, 2), round(gap.middle[0], 2), round(gap.middle[1], 2)
 

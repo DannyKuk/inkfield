@@ -80,8 +80,8 @@ closed_below_m = 0.5
 # are flagged; a few covers in open ground, or a small cover beside a wall with room to walk round, are not.
 # A long row of covers is: walking round it is the long way, so its narrow inner gaps count like doors.
 detour_m = 10.0
-# The walk test starts this far (metres) out on each side of the gap; a spot inside a wall or crate moves to the nearest floor.
-probe_m = 1.5
+# Floor on one side of a gap that lies within half its width plus this (metres) of its middle is a nook, not a way through.
+nook_m = 0.5
 
 [sealed_areas]  # rule 10: no sealed areas
 type = "must"

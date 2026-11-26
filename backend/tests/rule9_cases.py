@@ -218,6 +218,30 @@ def vestibule(depth_y0: float, depth_y1: float, door2_y: float) -> list[Wall]:
     )
 
 
+def closet(deep: float, wide: float = 1.6) -> list[Wall]:
+    """Walls at x 20 and 20.4 + `deep` across the map, each with a 1.0 m door at y 10.7, closed
+    into a box `wide` m long (clear) by two short walls: a closet between facing doors."""
+    y0 = 10.7 - wide / 2 - 0.2
+    x1 = 20.4 + deep
+    return (
+        divider((10.7, 1.0))
+        + divider((10.7, 1.0), x=x1)
+        + [((20.0, y0), (x1, y0)), ((20.0, y0 + wide + 0.4), (x1, y0 + wide + 0.4))]
+    )
+
+
+def niche() -> list[Wall]:
+    """A wall across the map with a 3 m door at y 25 and a niche 1.0 m wide, 0.4 m deep."""
+    return [
+        ((20.0, 1.0), (20.0, 10.0)),
+        ((20.0, 10.0), (20.6, 10.0)),
+        ((20.6, 10.0), (20.6, 11.4)),
+        ((20.6, 11.4), (20.0, 11.4)),
+        ((20.0, 11.4), (20.0, 23.3)),
+        ((20.0, 26.7), (20.0, 29.0)),
+    ]
+
+
 FIELD = [
     rect(12 + 3.3 * i, 10 + 3.3 * j, 14 + 3.3 * i, 12 + 3.3 * j) for i in range(4) for j in range(3)
 ]
@@ -549,6 +573,15 @@ CASES = [
         confirmed=True,
     ),
     Case(
+        "crates-by-wall",
+        "covers in open ground",
+        "two 1 m crates 0.8 m from the outline, 1 m apart: a 3 m strip behind them (a lane, reached"
+        " only through narrow gaps) and the slot between them (a door into it)",
+        [],
+        [(1.2, 5.0, 2.0, 8.0), (2.0, 6.0, 3.0, 7.0)],
+        covers=[rect(2.0, 5, 3.0, 6), rect(2.0, 7, 3.0, 8)],
+    ),
+    Case(
         "crate-row",
         "covers in open ground",
         "seven 2 m crates in a row, 1 m apart: the inner four gaps",
@@ -609,6 +642,66 @@ CASES = [
         + [((x, 11.95), (x, 20.0)) for x in (15.0, 22.0)],
         [(5.0, 10.2, 33.0, 11.8)],
     ),
+    Case(
+        "room-wobbly-short",
+        "walls drawn in pieces",
+        "the 14 x 12 m room with four 1.0 m doors, drawn by hand in 1 m pieces 5 cm off the line",
+        jittered(ROOM14, step=1.0),
+        [door(16.0, 8.0), door(26.0, 14.0), door(19.0, 20.0), door(12.0, 17.0)],
+    ),
+    Case(
+        "room-wobbly-shorter",
+        "walls drawn in pieces",
+        "as above, in 0.5 m pieces",
+        jittered(ROOM14, step=0.5),
+        [door(16.0, 8.0), door(26.0, 14.0), door(19.0, 20.0), door(12.0, 17.0)],
+    ),
+    Case(
+        "corridor-half-metre",
+        "corridors",
+        "a 0.5 m corridor, 10 m long, between two rooms",
+        two_rooms(0.5),
+        [(14.0, 12.5, 24.0, 13.5)],
+        markers=ROOMS_MARKERS,
+    ),
+    Case(
+        "corridor-narrow",
+        "corridors",
+        "a 0.9 m corridor, 10 m long, between two rooms",
+        two_rooms(0.9),
+        [(14.0, 12.3, 24.0, 13.7)],
+        markers=ROOMS_MARKERS,
+    ),
+    Case(
+        "closet-shallow",
+        "doors in series",
+        "a box 1.6 m long and 1.0 m deep between two facing 1.0 m doors",
+        closet(1.0),
+        [door(20.0, 10.7), door(21.4, 10.7)],
+    ),
+    Case(
+        "closet-dead-end",
+        "doors in series",
+        "a 1.0 m door into a box 1.6 m long and 1.0 m deep with no other way out",
+        [((20.0, 9.7), (20.0, 10.0)), ((20.0, 11.4), (20.0, 11.7))]
+        + [((20.0, 9.7), (21.4, 9.7)), ((21.4, 9.7), (21.4, 11.7)), ((21.4, 11.7), (20.0, 11.7))],
+        [door(20.0, 10.7)],
+    ),
+    Case(
+        "niche",
+        "doors in series",
+        "a niche 1.0 m wide and 0.4 m deep in a wall: nothing to pass through",
+        niche(),
+        [],
+    ),
+    Case(
+        "crate-blocks-door",
+        "things beside or behind a door",
+        "a crate wider than a 1.0 m door, 0.4 m behind it: the seams beside it are shut",
+        divider((10.7, 1.0)),
+        [],
+        covers=[rect(20.6, 9.9, 21.4, 11.5)],
+    ),
     # --- samples ------------------------------------------------------------------------------
     Case(
         "paper-sample",
@@ -631,17 +724,69 @@ CASES = [
 ]
 
 
-# Rows the rule still gets wrong, run as expected failures. All come from the walk test that
-# decides which gaps count, not from grouping them into passages.
+def dead_end_box(long: float, deep: float, doors: int) -> list[Wall]:
+    """A box `long` m (clear) along the divider at x 20 and `deep` m behind it, entered by one
+    1.0 m door in its middle or by two 0.3 m from its ends."""
+    y0 = 10.7 - long / 2 - 0.2
+    ys = [10.7] if doors == 1 else [y0 + 0.2 + 0.8, y0 + 0.2 + long - 0.8]
+    x1 = 20.4 + deep
+    return divider(*[(y, 1.0) for y in ys]) + [
+        ((20.0, y0), (x1, y0)),
+        ((x1, y0), (x1, y0 + long + 0.4)),
+        ((x1, y0 + long + 0.4), (20.0, y0 + long + 0.4)),
+    ]
+
+
+for _long in (2.0, 2.5, 3.0, 3.6, 4.0):
+    for _deep in (0.7, 1.0, 1.6):
+        for _doors in (1, 2) if _long >= 3.0 else (1,):
+            _y0 = 10.7 - _long / 2
+            _ys = [10.7] if _doors == 1 else [_y0 + 0.8, _y0 + _long - 0.8]
+            CASES.append(
+                Case(
+                    f"dead-end-box-{_long}x{_deep}-{_doors}",
+                    "doors in series",
+                    f"a box {_long} m long, {_deep} m deep, behind {_doors} 1.0 m door(s), no other"
+                    " way out: the doors and a lane",
+                    dead_end_box(_long, _deep, _doors),
+                    [door(20.0, y) for y in _ys] + [(20.2, _y0, 20.2 + _deep, _y0 + _long)],
+                )
+            )
+for _gap in (0.6, 1.2, 1.8):
+    for _tip in (4.5, 5.0, 5.5):
+        _start = 1.2 + _gap + 0.2
+        _mid = 1.2 + _gap / 2
+        CASES.append(
+            Case(
+                f"wall-tip-{_gap}-{_tip}",
+                "walls in open ground",
+                f"a wall {_gap} m off the outline, its tip {_tip} m past the gap's middle: walking"
+                " round is more than 10 m only from about 4.9 m, whatever the gap's width",
+                [((20.0, _start), (20.0, _mid + _tip - 0.2))],
+                [door(20.0, _mid)] if _tip > 4.9 else [],
+            )
+        )
+
+
+CASES.append(
+    Case(
+        "crates-l",
+        "covers in open ground",
+        "three 1 m crates in an L, 0.8 m apart, free to walk round: one marker, as before #190",
+        [],
+        [(15.0, 11.0, 16.0, 11.8)],
+        covers=[rect(15, 10, 16, 11), rect(16.8, 10, 17.8, 11), rect(15, 11.8, 16, 12.8)],
+    )
+)
+
+
+# Rows the rule still gets wrong, run as expected failures.
 MAIN_WRONG: dict[str, str] = {
-    "hall-doors-near-end": "the walk test misses the bottom door: its probe jumps the 1.0 m hall",
-    "side-rooms-jittered": "the walk test counts gaps across corners between hand-drawn pieces",
+    "crates-l": "the floor between the crates is reached only through narrow gaps, so it counts as"
+    " cut off (3 markers); telling a cluster you walk round from a fence needs a walk round it",
 }
-# Rows right as drawn whose turned or reversed drawing fails: the walk test is not the same
-# from both sides of a gap.
-TURNED_WRONG: dict[str, str] = {
-    "hall-doors-end-narrow": "turned or reversed, the walk test misses the bottom door",
-}
+# Rows right as drawn whose turned, reversed, shuffled or shifted drawing fails.
+TURNED_WRONG: dict[str, str] = {}
 
 
 def boxes(area: Area) -> tuple[Box, ...]:

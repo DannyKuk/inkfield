@@ -51,11 +51,15 @@ def fake_provider(content: str = '{"note": "ok"}') -> httpx.MockTransport:
 def recording_llm(folder: Path, inner: httpx.MockTransport):
     cassette = Cassette(folder, [SECRET])
     client = httpx.Client(transport=record_transport(cassette, inner))
-    return make_llm(settings(model_mode="record", recordings_dir=folder), http_client=client)
+    return make_llm(
+        settings(model_mode="record", recordings_dir=folder), http_client=client, ledger=None
+    )
 
 
 def replaying_llm(folder: Path):
-    return make_llm(settings(model_mode="replay", recordings_dir=folder, openrouter_api_key=None))
+    return make_llm(
+        settings(model_mode="replay", recordings_dir=folder, openrouter_api_key=None), ledger=None
+    )
 
 
 def chain(error: BaseException | None):
@@ -223,7 +227,9 @@ def test_record_refuses_a_streamed_answer(tmp_path):
         lambda r: httpx.Response(200, headers=headers, content=b'data: {"id": "gen-1"}\n\n')
     )
     client = httpx.Client(transport=record_transport(Cassette(tmp_path), streaming))
-    llm = make_llm(settings(model_mode="record", recordings_dir=tmp_path), http_client=client)
+    llm = make_llm(
+        settings(model_mode="record", recordings_dir=tmp_path), http_client=client, ledger=None
+    )
     with pytest.raises(RecordingError, match="not JSON"):
         list(llm.stream([HumanMessage("q")]))
     assert not list(tmp_path.rglob("*.json"))
@@ -239,7 +245,7 @@ def test_record_through_make_llm_keeps_the_configured_key_out_of_the_file(tmp_pa
     monkeypatch.setattr(httpx, "HTTPTransport", lambda: httpx.MockTransport(echo_key))
     cfg = settings(model_mode="record", recordings_dir=tmp_path)  # real clients, secrets list
     with pytest.raises(RecordingLeak):
-        make_llm(cfg).invoke([HumanMessage("q")])
+        make_llm(cfg, ledger=None).invoke([HumanMessage("q")])
     assert seen == [f"Bearer {SECRET}"]  # the key did go to the (mock) provider, not to a file
     assert not list(tmp_path.rglob("*.json"))
     monkeypatch.setattr(
@@ -247,7 +253,7 @@ def test_record_through_make_llm_keeps_the_configured_key_out_of_the_file(tmp_pa
         "HTTPTransport",
         lambda: httpx.MockTransport(lambda r: httpx.Response(200, json=completion("ok"))),
     )
-    make_llm(cfg).invoke([HumanMessage("q")])
+    make_llm(cfg, ledger=None).invoke([HumanMessage("q")])
     (file,) = tmp_path.rglob("*.json")
     assert SECRET not in file.read_text()
 
@@ -256,4 +262,4 @@ def test_replay_needs_no_key_and_anthropic_is_refused(tmp_path):
     assert replaying_llm(tmp_path).openai_api_key.get_secret_value() == "replay"
     for mode in ("record", "replay"):
         with pytest.raises(ProviderRefused):
-            make_llm(settings(llm_provider="anthropic", model_mode=mode))
+            make_llm(settings(llm_provider="anthropic", model_mode=mode), ledger=None)

@@ -10,6 +10,7 @@ from langchain_openai import ChatOpenAI
 from pydantic import BaseModel
 
 from app.llm.claude_cli import ClaudeCliChat, run_claude
+from app.llm.cost import CancelSafe, CostCallback, RunLedger
 from app.llm.recording import (
     Cassette,
     async_record_transport,
@@ -54,9 +55,31 @@ def _http_clients(s: Settings) -> dict[str, Any]:
     }
 
 
-def make_llm(settings: Settings | None = None, **kwargs: Any) -> BaseChatModel:
-    """Chat model for `settings.llm_provider`; kwargs override defaults (`extra_body` merges)."""
+class MeteredChatOpenAI(CancelSafe, ChatOpenAI):
+    """ChatOpenAI that keeps the provider's reported cost from a streamed answer."""
+
+    def _convert_chunk_to_generation_chunk(self, chunk, default_chunk_class, base_generation_info):
+        generation = super()._convert_chunk_to_generation_chunk(
+            chunk, default_chunk_class, base_generation_info
+        )
+        cost = (chunk.get("usage") or {}).get("cost")
+        if generation is not None and cost is not None:
+            generation.generation_info = {**(generation.generation_info or {}), "cost": cost}
+        return generation
+
+
+class MeteredChatAnthropic(CancelSafe, ChatAnthropic):
+    """ChatAnthropic whose cancelled calls settle their cost ticket."""
+
+
+def make_llm(
+    settings: Settings | None = None, *, ledger: RunLedger | None, **kwargs: Any
+) -> BaseChatModel:
+    """Chat model for the configured provider; `ledger` is `ledger_for(run_id)` or None."""
     s = settings or get_settings()
+    if ledger is not None:
+        free = s.llm_provider in ("lmstudio", "claude-cli")
+        kwargs["callbacks"] = [*kwargs.get("callbacks", []), CostCallback(ledger, free=free)]
     replay = s.model_mode == "replay"
     if s.model_mode != "live" and s.llm_provider == "anthropic":
         raise ProviderRefused("record and replay cover openrouter, lmstudio and claude-cli")
@@ -69,7 +92,7 @@ def make_llm(settings: Settings | None = None, **kwargs: Any) -> BaseChatModel:
 
     match s.llm_provider:
         case "openrouter":
-            return ChatOpenAI(
+            return MeteredChatOpenAI(
                 **args(
                     model=s.model,
                     base_url=OPENROUTER_BASE_URL,
@@ -77,12 +100,13 @@ def make_llm(settings: Settings | None = None, **kwargs: Any) -> BaseChatModel:
                         "replay" if replay else _key(s.openrouter_api_key, "OPENROUTER_API_KEY")
                     ),
                     use_responses_api=False,
+                    stream_usage=True,
                     max_retries=0,
                     extra_body={"usage": {"include": True}},  # OpenRouter adds the cost
                 )
             )
         case "anthropic":
-            return ChatAnthropic(
+            return MeteredChatAnthropic(
                 **args(
                     model=s.model,  # `model_name` is an alias that would beat a `model=` override
                     api_key=_key(s.anthropic_api_key, "ANTHROPIC_API_KEY"),
@@ -98,7 +122,7 @@ def make_llm(settings: Settings | None = None, **kwargs: Any) -> BaseChatModel:
                 )
             return ClaudeCliChat(**kwargs)
         case "lmstudio":
-            return ChatOpenAI(
+            return MeteredChatOpenAI(
                 **args(
                     model=s.model,
                     base_url=s.lmstudio_base_url,

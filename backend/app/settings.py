@@ -72,6 +72,7 @@ class Settings(BaseSettings):
     lmstudio_base_url: str = "http://localhost:1234/v1"
     model_mode: Literal["live", "record", "replay"] = "live"  # replay: no call leaves the machine
     recordings_dir: Path = REPO_ROOT / "backend" / "tests" / "fixtures" / "recorded"
+    run_budget_usd: float = Field(default=0.25, gt=0)  # a run makes no new call once it spent this
     blender_path: Path | None = None  # None: use `blender` from PATH
     app_env: Literal["development", "test", "production"] = "development"
     data_dir: Path = Field(default_factory=default_data_dir)  # uploads etc.; never inside the repo

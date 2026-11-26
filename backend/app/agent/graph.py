@@ -19,7 +19,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 
 from app.agent import check_stage, playtest_stage, scene_stage, stubs
-from app.agent.state import MAX_FIX_ROUNDS, PipelineState, current_layout
+from app.agent.state import MAX_FIX_ROUNDS, PipelineState, current_layout, current_version
 
 SKIP = "skip"
 # Called as `on_run(node, run_id, round)` every time a node body starts. Tests count with it.
@@ -50,7 +50,7 @@ def build_graph(
         progress("check", progress=0.0)
         results = check_stage.check_layout(current_layout(state))
         progress("check", progress=1.0)
-        return {"check": results}
+        return {"check": {**results, "layout_version": current_version(state)}}
 
     async def playtest(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("playtest", state, config)
@@ -58,7 +58,7 @@ def build_graph(
         report = await playtest_stage.playtest_layout(
             current_layout(state), state["round"], lambda done: progress("playtest", progress=done)
         )
-        return {"playtest": report}
+        return {"playtest": {**report, "layout_version": current_version(state)}}
 
     def propose_fixes(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("propose_fixes", state, config)

@@ -11,12 +11,14 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from starlette.formparsers import MultiPartException, MultiPartParser
 
 from app.agent.runs import PipelineRunner, Run, RunStatus
+from app.api import results
 from app.api.drivers import RunDrivers
 from app.api.errors import ApiError
 from app.layout import Layout
 from app.uploads import MAX_UPLOAD_BYTES, store_upload
 
 router = APIRouter()
+router.include_router(results.router)
 
 MAX_JSON_BYTES = 1024 * 1024
 MULTIPART_SLACK = 1024 * 1024  # form framing around the file

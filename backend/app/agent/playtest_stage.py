@@ -1,21 +1,35 @@
 """The playtest stage: the newest layout played by bots in batches, one progress tick per batch."""
 
 import asyncio
+import json
+import logging
+import os
+import signal
+import sys
 from collections import Counter
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from app.bots import PlaytestResult, run
+from app.bots import PlaytestResult
 from app.bots.playtest import KillZones, SideResult, wilson
 from app.layout import Layout
 
+log = logging.getLogger(__name__)
+
 BATCHES = 4
-ROUNDS_PER_BATCH = 100  # per arrangement; the sides are swapped for as many again
-FAIR_BAND = (0.45, 0.55)  # the spawn_a side's share of decided rounds, both arrangements together
+ROUNDS_PER_BATCH = 250  # per arrangement; the sides are swapped for as many again
+FAIR_BAND = (0.45, 0.55)  # for each of the three win shares in `is_fair`
+BACKEND_DIR = Path(__file__).resolve().parents[2]  # the child imports `app` from here
+MAX_LINE_BYTES = 2**24  # one batch result per line; kill zones of a large map are tens of KB
 
 Progress = Callable[[float], None]
+
+
+class PlaytestError(Exception):
+    """The bots stopped without a result; the message is short and safe to show in the UI."""
 
 
 def _mean(pairs: list[tuple[float | None, float]]) -> float | None:
@@ -70,8 +84,67 @@ def merge(parts: list[PlaytestResult]) -> PlaytestResult:
 
 
 def is_fair(result: PlaytestResult) -> bool:
-    rate = result.spawn_a_win_rate
-    return rate is not None and FAIR_BAND[0] <= rate <= FAIR_BAND[1]
+    """Team A's win share is in the band as laid out, with the sides swapped, and pooled.
+
+    Pooled alone would let a bot-side bias (team A winning 60% in both) pass as 50%."""
+    rates = (result.normal.a_win_rate, result.swapped.a_win_rate, result.spawn_a_win_rate)
+    return all(r is not None and FAIR_BAND[0] <= r <= FAIR_BAND[1] for r in rates)
+
+
+def _from_dict(data: dict[str, Any]) -> PlaytestResult:
+    return PlaytestResult(
+        **{
+            **data,
+            "normal": SideResult(**data["normal"]),
+            "swapped": SideResult(**data["swapped"]),
+            "kill_zones": KillZones(**data["kill_zones"]),
+        }
+    )
+
+
+def _stop(proc: asyncio.subprocess.Process) -> None:
+    """Kills the child and the bots' pool under it (one process group)."""
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+async def _play_batches(
+    layout: dict[str, Any], seeds: list[int], on_progress: Progress
+) -> list[PlaytestResult]:
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-m",
+        "app.agent.playtest_worker",
+        cwd=BACKEND_DIR,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        start_new_session=True,
+        limit=MAX_LINE_BYTES,
+    )
+    assert proc.stdin and proc.stdout and proc.stderr
+    job = {"layout": layout, "rounds": ROUNDS_PER_BATCH, "seeds": seeds}
+    proc.stdin.write(json.dumps(job).encode())
+    proc.stdin.close()
+    parts: list[PlaytestResult] = []
+    try:
+        while line := await proc.stdout.readline():
+            parts.append(_from_dict(json.loads(line)))
+            on_progress(len(parts) / len(seeds))
+        error = await proc.stderr.read()
+        code = await proc.wait()
+    finally:  # also on a cancel: no bots left running
+        if proc.returncode is None:
+            _stop(proc)
+            await proc.wait()
+    if code != 0 or len(parts) != len(seeds):
+        log.warning(
+            "playtest child exited with %s: %s", code, error.decode(errors="replace")[-2000:]
+        )
+        raise PlaytestError(f"The bots stopped with exit code {code}")
+    return parts
 
 
 async def playtest_layout(
@@ -79,14 +152,15 @@ async def playtest_layout(
 ) -> dict[str, Any]:
     """Plays the layout and reports; `on_progress` gets the share done after each batch.
 
-    Each fix round gets its own seeds, so a fix is not tuned to one set of dice. A batch runs
-    in a thread so the event loop stays free; a cancel takes effect between batches.
+    The bots run in a child process (the event loop stays free), in their own process group.
+    A cancel kills the whole group at once. Each fix round gets its own seeds, so a fix is not
+    tuned to one set of dice; `batches` lists them, and `bots.run(layout, rounds, seed)` with
+    one of them reproduces that batch.
     """
-    parsed = Layout.model_validate(layout)
-    parts: list[PlaytestResult] = []
-    for i in range(BATCHES):
-        seed = round_no * BATCHES + i
-        parts.append(await asyncio.to_thread(run, parsed, ROUNDS_PER_BATCH, seed))
-        on_progress((i + 1) / BATCHES)
-    result = merge(parts)
-    return {**result.to_dict(), "fair": is_fair(result)}
+    Layout.model_validate(layout)  # a bad layout fails here, not in the child
+    seeds = [round_no * BATCHES + i for i in range(BATCHES)]
+    result = merge(await _play_batches(layout, seeds, on_progress))
+    report = result.to_dict()
+    del report["seed"]  # only the first batch's: the batches say them all
+    batches = [{"seed": s, "rounds": ROUNDS_PER_BATCH} for s in seeds]
+    return {**report, "batches": batches, "fair": is_fair(result)}

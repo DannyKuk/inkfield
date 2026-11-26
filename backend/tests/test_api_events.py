@@ -118,7 +118,7 @@ def test_events_arrive_while_the_run_is_still_working(
 
     def blocked(layout: dict[str, Any]) -> dict[str, Any]:
         assert gate.wait(timeout=10), "the stream did not deliver stage_started while check ran"
-        return {"checks": []}
+        return {"passed": True, "rules": []}
 
     monkeypatch.setattr("app.agent.stubs.check_layout", blocked)
 
@@ -151,7 +151,7 @@ def test_reconnect_during_a_live_run_misses_nothing(
 
     def blocked(layout: dict[str, Any]) -> dict[str, Any]:
         assert gate.wait(timeout=10), "the reconnected stream did not open while check ran"
-        return {"checks": []}
+        return {"passed": True, "rules": []}
 
     monkeypatch.setattr("app.agent.stubs.check_layout", blocked)
     run_id = start_run(client)
@@ -339,7 +339,7 @@ def test_a_cancelled_driver_ends_the_followers_with_the_true_status(settings: Se
 
     def blocked(layout: dict[str, Any]) -> dict[str, Any]:
         release.wait(timeout=10)
-        return {"checks": []}
+        return {"passed": True, "rules": []}
 
     async def body() -> None:
         async with PipelineRunner.open(settings) as runner:

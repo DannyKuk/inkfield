@@ -67,6 +67,7 @@ class Arena:
         self._low = [
             np.asarray(c.points, dtype=np.float64) for c in layout.covers if c.height == "low"
         ]
+        self._piece = _pieces(self._low)
         self._spots = np.flatnonzero((_cover_mask(layout, base, SHIELD_M) & ~blocked).ravel())
         self._cover_near: dict[int, np.ndarray] = {}
         self._in_cover: dict[tuple[int, int], bool] = {}
@@ -121,17 +122,30 @@ class Arena:
     def _shielded(self, cells: np.ndarray, shooter: int) -> np.ndarray:
         """(n,) bool: does low cover cross the first SHIELD_M of each cell's line to the shooter?
 
-        From a cell inside a low cover the whole line counts: that shape is between them."""
+        From a cell inside a low cover the whole line counts: that shape is between them.
+        A piece of low cover the cell and the shooter both stand inside never counts."""
         p = self.centres[cells]
         far = np.asarray(self.xy(shooter))
         d = far - p
         length = np.hypot(d[:, 0], d[:, 1])
         q = p + d * np.minimum(1.0, SHIELD_M / np.maximum(length, 1e-9))[:, None]
+        inside = [point_in_polygon(p[:, 0], p[:, 1], poly) for poly in self._low]
+        gun = {
+            k
+            for poly, k in zip(self._low, self._piece, strict=True)
+            if point_in_polygon(far[0], far[1], poly)
+        }
+        same = {k: np.zeros(len(cells), bool) for k in self._piece}  # both inside piece k
+        for k, at in zip(self._piece, inside, strict=True):
+            if k in gun:
+                same[k] |= at
         hit = np.zeros(len(cells), bool)
-        for poly in self._low:
-            end = np.where(point_in_polygon(p[:, 0], p[:, 1], poly)[:, None], far, q)
+        for poly, k, at in zip(self._low, self._piece, inside, strict=True):
+            end = np.where(at[:, None], far, q)
+            crossed = np.zeros(len(cells), bool)
             for a, b in zip(poly, np.roll(poly, 1, axis=0), strict=True):
-                hit |= _crosses(p, end, a, b)
+                crossed |= _crosses(p, end, a, b)
+            hit |= crossed & ~same[k]
         return hit
 
     # distance fields and routes
@@ -249,6 +263,30 @@ def _cover_mask(layout: Layout, grid: Grid, reach: float = COVER_REACH_M) -> np.
         for i, a in enumerate(cover.points):
             out |= _segment_distance(xs, ys, a, cover.points[i - 1]) <= reach
     return out
+
+
+def _pieces(polys: list[np.ndarray]) -> list[int]:
+    """One label per shape; shapes that overlap or touch, directly or through others, share it."""
+    label = list(range(len(polys)))
+
+    def root(i: int) -> int:
+        while label[i] != i:
+            i = label[i]
+        return i
+
+    for i, a in enumerate(polys):
+        a_next = np.roll(a, 1, axis=0)
+        for j in range(i):
+            b = polys[j]
+            b_edges = zip(b, np.roll(b, 1, axis=0), strict=True)
+            joined = (
+                point_in_polygon(a[:, 0], a[:, 1], b).any()
+                or point_in_polygon(b[:, 0], b[:, 1], a).any()
+                or any(_crosses(a, a_next, s, t).any() for s, t in b_edges)
+            )
+            if joined:
+                label[root(i)] = root(j)
+    return [root(i) for i in range(len(polys))]
 
 
 def _segment_distance(px, py, a: Point, b: Point) -> np.ndarray:

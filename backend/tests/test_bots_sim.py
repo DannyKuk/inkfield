@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from app.bots import Arena, play_round
+from app.bots.arena import _pieces
 from app.bots.sim import HP, ROLES, TIME_LIMIT_S
 from app.layout import Layout
 from app.rules.grid import Grid, point_in_polygon
@@ -344,3 +345,17 @@ def test_no_shield_inside_the_same_low_cover(
     assert holding == [bot_in, gun_in]
     assert bool(arena._shielded(np.array([cell]), gun)[0]) == at_cell
     assert arena.in_cover(cell, gun) == covered
+
+
+def test_low_covers_that_overlap_or_touch_form_one_piece():
+    shapes = [
+        rect(0, 0, 4, 4),
+        rect(1, 1, 2, 2),  # inside the first, no edge crossing
+        rect(4, 4, 5, 5),  # touches the first at a corner
+        rect(10, 0, 12, 2),
+        rect(11, 1, 13, 3),  # overlaps the one before
+        rect(12.5, 2.5, 14, 4),  # overlaps only the one before: a chain
+        rect(20, 0, 21, 1),  # alone
+    ]
+    labels = _pieces([np.asarray(s, dtype=np.float64) for s in shapes])
+    assert [labels.index(k) for k in labels] == [0, 0, 0, 3, 3, 3, 6]

@@ -8,6 +8,7 @@ from app.rules.config import Config, load_config
 from app.rules.grid import WALL_THICKNESS_M, Grid, _mark_capsule, _mark_polygon
 
 MAP_MARGIN_M = 0.2  # half a wall thickness
+JOIN_BEHIND_DEG = 30.0  # a closing may point this far behind square to the wall end
 OUTLINE_REACH_M = 2.0  # a wall this close to the markers' ground can be the outline between them
 
 Point = tuple[float, float]
@@ -50,7 +51,7 @@ def _outside_outline(layout: Layout, grid: Grid, box: np.ndarray, max_gap_m: flo
     rim = box & ~binary_erosion(box, border_value=0)
     held = set().union(*_held(layout, grid, labels, box & ~closed))
     at_rim = [int(i) for i in np.unique(labels[rim]) if i and i not in held]
-    drawn = _drawn_in(layout, grid, walls, labels, _inside(grid, labels, held, at_rim))
+    drawn = _drawn_in(layout, grid, walls, labels, np.isin(labels, list(held)))
     candidates = [i for i in at_rim if i not in drawn]
     off = np.zeros(grid.shape, bool)
     if not candidates:
@@ -79,30 +80,18 @@ def _closings(layout: Layout, max_gap_m: float) -> list[tuple[Point, Point]]:
     t = np.clip(((ends[:, None, :] - a[None]) * d[None]).sum(axis=2) / length2, 0.0, 1.0)
     nearest = a[None] + t[..., None] * d[None]
     dist = np.hypot(*(ends[:, None, :] - nearest).transpose(2, 0, 1))
+    # a closing runs on past the end (or a little behind square), never back along its own stroke
+    outward = np.concatenate([a - b, b - a])
+    outward /= np.maximum(np.hypot(*outward.T), 1e-12)[:, None]
+    along = ((nearest - ends[:, None, :]) * outward[:, None, :]).sum(axis=2)
+    ahead = along >= -np.sin(np.radians(JOIN_BEHIND_DEG)) * dist
     dist[np.arange(len(ends)), owner] = np.inf
     joined = dist.min(axis=1) <= WALL_THICKNESS_M
-    # a closing runs on past the end, never back along the end's own stroke
-    outward = np.concatenate([a - b, b - a])
-    ahead = ((nearest - ends[:, None, :]) * outward[:, None, :]).sum(axis=2) >= 0
     dist = np.where(ahead, dist, np.inf)
     best = dist.argmin(axis=1)
     gap = dist[np.arange(len(ends)), best]
     free = ~joined & (gap <= max_gap_m)
     return [(tuple(ends[i]), tuple(nearest[i, best[i]])) for i in np.flatnonzero(free)]
-
-
-def _inside(grid: Grid, labels: np.ndarray, held: set[int], at_rim: list[int]) -> np.ndarray:
-    """The markers' ground plus the rooms and alcoves next to it, through a wall or a door."""
-    inside = np.isin(labels, list(held))
-    rooms = (labels > 0) & ~inside & ~np.isin(labels, at_rim)
-    while rooms.any():
-        near = distance_transform_edt(~inside) * grid.cell_m <= OUTLINE_REACH_M
-        found = rooms & np.isin(labels, np.unique(labels[rooms & near]))
-        if not found.any():
-            break
-        inside |= found
-        rooms &= ~found
-    return inside
 
 
 def _drawn_in(

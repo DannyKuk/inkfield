@@ -106,6 +106,7 @@ Every error is JSON: `{"error": {"code", "message", "details"?}}`. `details` is 
 | 413 | `too_large`, `image_too_big` | Body over the limit |
 | 415 | `unsupported_media_type`, `unsupported_type` | Wrong content type; image is not png, jpg or heic |
 | 422 | `validation_error`, `invalid_answer`, `missing_image`, `corrupt_image` | Bad body or layout; answer is not an option or `skip`; no `image` field; unreadable image |
+| 500 | `internal_error` | An unhandled server error |
 
 ## Not there yet
 

@@ -3,6 +3,7 @@
 Cells are (row, col) as in `Grid`, or a flat index `row * cols + col`; positions are metres.
 """
 
+import copy
 import math
 from dataclasses import dataclass
 from functools import cached_property
@@ -62,6 +63,14 @@ class Arena:
         self.x_xy = self.xy(self.x)
         self._los: dict[tuple[int, int], bool] = {}
         self._prepare()
+
+    def swapped(self) -> Arena:
+        """The same ground with the teams' spawns swapped; shares the sight cache."""
+        other = copy.copy(self)
+        other.spawn = {"A": self.spawn["B"], "B": self.spawn["A"]}
+        other.lanes = {"A": self.lanes["B"], "B": self.lanes["A"]}
+        other.static_path_m = {"A": self.static_path_m["B"], "B": self.static_path_m["A"]}
+        return other
 
     # cells and points
     def index(self, cell: tuple[int, int]) -> int:

@@ -16,6 +16,8 @@ class LayoutVersion(TypedDict):
 
 class PipelineState(TypedDict, total=False):
     sketch: str  # which sample the stub "read" returns (a name under tests/fixtures)
+    upload: str  # path of the stored, metadata-free image (the stub "read" ignores it)
+    layout: dict[str, Any]  # a layout the user supplied: "read" takes it as version 1
     layout_versions: list[LayoutVersion]
     round: int  # fix round, from 1
     check: dict[str, Any]  # rule results

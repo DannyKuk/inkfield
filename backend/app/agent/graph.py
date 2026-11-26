@@ -40,7 +40,7 @@ def build_graph(
     def read(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("read", state, config)
         progress("read", progress=1.0)
-        layout = stubs.sample_layout(state.get("sketch", "paper-sketch"))
+        layout = state.get("layout") or stubs.sample_layout(state.get("sketch", "paper-sketch"))
         first = {"version": 1, "stage": "read", "note": "as read", "layout": layout}
         return {"layout_versions": [first], "round": 1, "approved": [], "cost_usd": 0.0}
 

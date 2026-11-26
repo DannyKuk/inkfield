@@ -11,9 +11,9 @@ PLANTED_ROUNDS = 500  # the planted gap is about 35 points wide
 SEED = 0
 FAIR_BAND = (0.45, 0.55)
 B_SIDE_COVER = [(35, 24, 37, 26), (32, 27, 34, 29), (38, 20, 40, 22)]
-OFF_LANE_ROUNDS = 300  # the gap is about 35 points wide
-OFF_LANE_COVER = (22, 27.5, 23, 28.5)  # 2 m beside A's main fight spot, touching no lane
-FIGHT_SPOT = (24.75, 26.25)  # where A's rushers meet B's, who stand at its mirror image
+OFF_LANE_ROUNDS = 300  # the gap is about 25 points wide
+OFF_LANE_COVER = (28.75, 26.5, 29.75, 27.5)  # A's; B's mirror copy is about 2 m off B's lane
+B_SPOT, A_SHOOTER = (35.25, 26.75), (24.75, 26.25)  # B's rushers are most often shot here
 
 
 def only_b_has_cover() -> Layout:
@@ -27,7 +27,7 @@ def only_b_has_cover() -> Layout:
 
 
 def only_b_has_off_lane_cover() -> Layout:
-    """The mirrored map with low cover beside each fight spot, off the lanes; A's removed."""
+    """The mirrored map with low cover off the lanes near the middle; A's removed."""
     data = mirrored(OFF_LANE_COVER).model_dump()
     data["covers"] = [
         c for c in data["covers"] if c["height"] == "full" or min(x for x, _ in c["points"]) > 30
@@ -66,8 +66,18 @@ def test_cover_off_the_lanes_counts_in_a_fight():
     arena = Arena(layout)
     lanes = {i for team in "AB" for lane in arena.lanes[team].values() for i in lane.cells}
     assert not any(arena.cover.flat[i] for i in lanes)  # no bot ever walks next to it
-    b_spot = arena.index(arena.grid.cell_of((MIRROR_W - FIGHT_SPOT[0], FIGHT_SPOT[1])))
-    a_spot = arena.index(arena.grid.cell_of(FIGHT_SPOT))
-    assert arena.in_cover(b_spot, a_spot) and not arena.in_cover(a_spot, b_spot)
+    b_spot, a_shooter = (arena.index(arena.grid.cell_of(p)) for p in (B_SPOT, A_SHOOTER))
+    east = arena.index(arena.grid.cell_of((MIRROR_W - A_SHOOTER[0] + 10, A_SHOOTER[1])))
+    # a short walk west puts B's cover between the bot and A's shooter, never one behind it
+    assert arena.in_cover(b_spot, a_shooter) and not arena.in_cover(b_spot, east)
     result = run(layout, rounds=OFF_LANE_ROUNDS, seed=SEED, workers=1)
     assert result.spawn_a_win_ci95[1] < 0.45
+
+
+def test_low_cover_shields_only_from_the_front():
+    arena = Arena(only_b_has_off_lane_cover())
+    x1, y0, y1 = MIRROR_W - OFF_LANE_COVER[0], OFF_LANE_COVER[1], OFF_LANE_COVER[3]
+    behind = arena.index(arena.grid.cell_of((x1 + 0.75, (y0 + y1) / 2)))  # just east of B's cover
+    west, east = (arena.index(arena.grid.cell_of((x, (y0 + y1) / 2))) for x in (20.25, 50.25))
+    assert arena.cover.flat[behind]
+    assert arena.in_cover(behind, west) and not arena.in_cover(behind, east)

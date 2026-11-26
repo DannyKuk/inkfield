@@ -156,7 +156,7 @@ def test_mirrored_map_is_mirror_symmetric_on_the_grid():
     assert arena.x[1] == cols // 2  # X's cell is the middle column
 
 
-@pytest.mark.parametrize("low", [(24, 16, 26, 19), (22, 27.5, 23, 28.5)])  # no fight, a fight
+@pytest.mark.parametrize("low", [(24, 16, 26, 19), (28.75, 26.5, 29.75, 27.5)])  # no fight, a fight
 def test_mirrored_map_gives_no_spawn_an_edge(low):
     # the same seed from the other spawn plays the mirror image of the round
     arena = Arena(mirrored(low))

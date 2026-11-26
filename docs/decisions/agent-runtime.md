@@ -4,7 +4,7 @@
 
 **The pattern #6 uses**
 1. One checkpointer opened in the FastAPI lifespan, graph compiled once; run id = `thread_id`.
-2. The graph runs in a background `asyncio` task (`astream(..., stream_mode=["updates", "custom"], version="v2", durability="sync")`), never inside the SSE handler; nodes report progress with `get_stream_writer()`.
+2. The graph runs in a background `asyncio` task (`astream(..., stream_mode=["updates", "custom", "tasks"], version="v2", durability="sync")`), never inside the SSE handler; nodes report progress with `get_stream_writer()`.
 3. Status always comes from the checkpoint (`aget_state`): pending interrupt → `waiting` (question + interrupt id), `next` set but no task → `stalled`, else `done`.
 4. SSE with FastAPI's own `fastapi.sse.EventSourceResponse` (FastAPI 0.165, already locked): the stored events after `Last-Event-ID` first, then live ones (built in #46); the stream stays open while the run waits.
 5. `POST /runs/{id}/answer` takes `{interrupt_id, answer}` and resumes with `Command(resume=answer)`; 409 unless the run waits on that id.

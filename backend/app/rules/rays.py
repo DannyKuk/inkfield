@@ -137,12 +137,7 @@ def _nearest_first(origin: Point, a: np.ndarray, b: np.ndarray) -> np.ndarray:
 
 
 def _best_run(scene: Scene, origin: Point, floor: float) -> tuple[float, np.ndarray] | None:
-    """(length, direction) of the longest clear line from origin if it is longer than `floor`.
-
-    Every candidate direction starts at its run to the bounds and is cut by the blocks of edges
-    nearest first; one that falls to `floor` or below is dropped, so only lines that can win are
-    measured to the end. The lowest-indexed direction wins a tie.
-    """
+    """(length, direction) of the longest clear line from origin if beyond `floor`."""
     dirs = _directions(scene, origin)
     run = _run_to_bounds(scene, origin, dirs)
     alive = np.nonzero(run > floor)[0]
@@ -177,15 +172,13 @@ def _split(order: np.ndarray) -> list[np.ndarray]:
 def longest_line(
     scene: Scene, origins: np.ndarray, beat: float = -math.inf
 ) -> tuple[float, Point, Point] | None:
-    """The longest clear line from any origin, (length, from, to), if it is longer than `beat`.
-
-    The first of equal lines wins.
-    """
+    """The longest clear line from any origin (length, from, to), if beyond `beat`."""
     found = None
     for origin in origins:
         o = (float(origin[0]), float(origin[1]))
         best = _best_run(scene, o, beat)
         if best is not None:
             beat, direction = best
-            found = (beat, o, (o[0] + direction[0] * beat, o[1] + direction[1] * beat))
+            end = (o[0] + direction[0] * beat, o[1] + direction[1] * beat)
+            found = (beat, o, (float(end[0]), float(end[1])))
     return found

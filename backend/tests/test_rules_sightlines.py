@@ -190,6 +190,7 @@ def assert_same(layout: Layout):
     result, (length, start, end) = got
     assert result.value == round(length, 1)
     assert np.allclose(result.location, [start, end], atol=1e-9, rtol=0)
+    assert all(type(v) is float for point in result.location for v in point)
 
 
 @pytest.mark.parametrize("name", SAMPLES)
@@ -201,6 +202,11 @@ def test_rule8_on_the_samples_matches_the_first_algorithm(name):
 def test_rule8_on_random_maps_matches_the_first_algorithm(seed):
     n = [15, 40, 70][seed % 3]
     assert_same(random_map(n, seed, covers=seed % 5))
+
+
+@pytest.mark.parametrize("n_walls", [100, 200])
+def test_rule8_on_busy_maps_matches_the_first_algorithm(n_walls):
+    assert_same(random_map(n_walls, 2, covers=4))
 
 
 def test_random_maps_are_mostly_measurable():

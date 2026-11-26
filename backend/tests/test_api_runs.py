@@ -48,6 +48,11 @@ def sample_layout() -> dict[str, Any]:
 def quick_reader(monkeypatch: pytest.MonkeyPatch) -> None:
     """Upload tests: any picture reads as the digital sample, at once."""
     result = read_stage.ReadResult(None, sample_layout(), {}, 0.0)
+
+    async def no_reading(image: Any) -> None:
+        return None
+
+    monkeypatch.setattr(read_stage, "read_image", no_reading)
     monkeypatch.setattr(read_stage, "read_upload", lambda *args: result)
 
 

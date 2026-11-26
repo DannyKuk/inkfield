@@ -85,7 +85,11 @@ def test_a_run_stopped_by_its_budget_shows_what_it_spent(
         ledger.start("typesafe/jev-1.14", free=True).finish(1000, 10, cost_usd=spent)
         raise BudgetExceeded("its budget is used up")
 
+    async def no_reading(image: Path) -> None:
+        return None
+
     monkeypatch.setattr(read_stage, "decision_client", client)
+    monkeypatch.setattr(read_stage, "read_image", no_reading)
     monkeypatch.setattr(read_stage, "read_upload", pays_then_stops)
     upload = tmp_path / "sketch.png"
     upload.write_bytes(b"not read")

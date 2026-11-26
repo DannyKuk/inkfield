@@ -17,6 +17,7 @@ from app.rules.map_area import map_area
 from app.rules.sight import Sight
 
 COVER_REACH_M = 1.2  # a cell this close to a low cover (or inside it) is "next to cover"
+COVER_STEP_M = 3.0  # a bot in a fight uses cover cells this far away (walking) that see its shooter
 SPAWN_CLEAR_CELLS = 3  # cells cleared around spawns and the objective
 HOLD_RANGE_M = (5.0, 15.0)  # an anchor holds a spot this far from the objective
 HOLD_CANDIDATES = 400
@@ -64,6 +65,8 @@ class Arena:
         self.centres = self.grid.centres.reshape(-1, 2)
         self.x_xy = self.xy(self.x)
         self._los: dict[tuple[int, int], bool] = {}
+        self._cover_cells = np.flatnonzero((self.cover & ~blocked).ravel())
+        self._cover_near: dict[int, tuple[int, ...]] = {}
         self._prepare()
 
     def swapped(self) -> Arena:
@@ -89,6 +92,24 @@ class Arena:
         if seen is None:
             seen = self._los[key] = self.sight.visible(self.xy(a), self.xy(b))
         return seen
+
+    def in_cover(self, cell: int, shooter: int) -> bool:
+        """Next to low cover, or a short walk from a cover cell that still sees the shooter."""
+        if self.cover.flat[cell]:
+            return True
+        return any(self.los(c, shooter) for c in self.cover_near(cell))
+
+    def cover_near(self, cell: int) -> tuple[int, ...]:
+        """Cover cells (flat) within COVER_STEP_M walking of a cell; cached."""
+        near = self._cover_near.get(cell)
+        if near is None:
+            cells = self._cover_cells
+            near = ()
+            if len(cells):
+                dist = dijkstra(self.grid.walk_graph, indices=cell, limit=COVER_STEP_M)
+                near = tuple(int(c) for c in cells[dist[cells] <= COVER_STEP_M])
+            self._cover_near[cell] = near
+        return near
 
     # distance fields and routes
     def field(self, goal: tuple[int, int], cost: np.ndarray) -> np.ndarray:

@@ -49,7 +49,7 @@ class ClaudeCliChat(BaseChatModel):
 
     def _argv(self, system: str) -> list[str]:
         argv = ["claude", "-p", "--output-format", "json", "--tools", ""]
-        argv += ["--no-session-persistence"]
+        argv += ["--no-session-persistence", "--strict-mcp-config"]  # no MCP config: no servers
         if system:
             argv += ["--system-prompt", system]
         if self.model:

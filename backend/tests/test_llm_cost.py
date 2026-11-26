@@ -118,7 +118,7 @@ def test_price_file_names_the_two_models():
     assert set(prices) >= {LUNA, "typesafe/jev-1.14"}
     luna = price_of(LUNA, 1_000_000, 1_000_000, prices)
     assert luna == pytest.approx(prices[LUNA].input + prices[LUNA].output)
-    assert price_of("typesafe/jev-1.14", 0, 0, prices) == 0.0006
+    assert price_of("typesafe/jev-1.14", 4785, 0, prices) == pytest.approx(0.00020097)
     with pytest.raises(UnknownPrice):
         price_of("nobody/model", 1, 1, prices)
 
@@ -132,6 +132,13 @@ def test_anthropic_provider_finds_a_price_for_each_claude_id(tmp_path, model):
     params = llm._get_invocation_params()
     CostCallback(led).on_chat_model_start({}, [[]], run_id=uuid4(), invocation_params=params)
     assert price_of(model, 1_000_000, 0, load_prices()) > 0
+
+
+def test_long_prompt_tier_applies_only_above_the_threshold():
+    prices = load_prices()
+    assert price_of("claude-haiku-5-5", 100_000, 1_000_000, prices) == pytest.approx(0.01 + 0.5)
+    long = price_of("claude-haiku-5-5", 100_001, 1_000_000, prices)
+    assert long == pytest.approx(0.0500005 + 2.5)
 
 
 def test_ledger_is_a_required_keyword():

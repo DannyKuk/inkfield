@@ -50,6 +50,9 @@ class Price:
     input: float = 0.0  # USD per million prompt tokens
     output: float = 0.0  # USD per million completion tokens
     per_call: float = 0.0  # flat USD per call (decision model)
+    long_above: int = 0  # prompts over this many tokens use the `*_long` prices (0: no tier)
+    input_long: float = 0.0
+    output_long: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -77,7 +80,9 @@ def price_of(model: str, prompt: int, completion: int, prices: Mapping[str, Pric
         p = prices[model]
     except KeyError:
         raise UnknownPrice(_no_price(model)) from None
-    return p.per_call + (prompt * p.input + completion * p.output) / 1_000_000
+    long = p.long_above and prompt > p.long_above
+    rates = (p.input_long, p.output_long) if long else (p.input, p.output)
+    return p.per_call + (prompt * rates[0] + completion * rates[1]) / 1_000_000
 
 
 def _no_price(model: str) -> str:

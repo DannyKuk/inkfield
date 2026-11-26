@@ -15,6 +15,8 @@ BLENDER_SCRIPT = Path(__file__).with_name("blender_build.py")
 
 def scene_spec(layout: Layout, theme: str = "industrial", seed: int = 1) -> SceneSpec:
     """Run the generators over every part of the layout (already validated by `Layout`)."""
+    if theme not in THEMES:
+        raise ValueError(f"Unknown theme {theme!r}; choose one of {sorted(THEMES)}")
     th = THEMES[theme]
     width, depth = layout.size_m
     shapes: list[Primitive] = []
@@ -30,12 +32,25 @@ def scene_spec(layout: Layout, theme: str = "industrial", seed: int = 1) -> Scen
     for kind in ("spawn_a", "spawn_b", "objective"):
         x, y = getattr(layout.markers, kind)
         run("marker", {"kind": kind, "x": x, "y": y})
-    return SceneSpec(primitives=shapes)
+    return SceneSpec(primitives=shapes, size_m=layout.size_m, sky=th.sky)
 
 
-def build_in_blender(spec: SceneSpec, timeout_s: float = 120.0) -> BlenderResult:
-    """Build the spec in headless Blender; stdout has a JSON line {"objects": n}."""
+def build_in_blender(
+    spec: SceneSpec,
+    glb: Path | None = None,
+    preview: Path | None = None,
+    timeout_s: float = 120.0,
+) -> BlenderResult:
+    """Build the spec in headless Blender, optionally writing a .glb and a preview PNG.
+
+    stdout has a JSON line {"objects": n, ...} with the seconds spent per step.
+    """
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "scene.json"
         path.write_text(json.dumps(spec.model_dump(mode="json")))
-        return run_blender(BLENDER_SCRIPT, [str(path)], timeout_s=timeout_s)
+        args = [str(path)]
+        if glb:
+            args += ["--glb", str(glb)]
+        if preview:
+            args += ["--preview", str(preview)]
+        return run_blender(BLENDER_SCRIPT, args, timeout_s=timeout_s)

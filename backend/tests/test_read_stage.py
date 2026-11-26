@@ -13,7 +13,8 @@ from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
 from app.agent import read_stage
-from app.agent.runs import PipelineRunner
+from app.agent.runs import RUNS_DB, PipelineRunner
+from app.llm.cost import CallStore, ledger_for
 from app.llm.decision import DecisionClient
 from app.main import create_app
 from app.reader import load_image, read_sketch
@@ -91,13 +92,23 @@ class FakeJev:
                 answers[name] = pick(self.labels[i], ("A", "B", "X", "other"))
             else:
                 answers[name] = pick(self.lean, ("block", "room"), 0.7)
-        return httpx2.Response(200, json={"answers": answers})
+        usage = {"input_tokens": 1000, "output_tokens": 10, "cost": CALL_COST}
+        return httpx2.Response(200, json={"answers": answers, "usage": usage})
 
 
-def use_jev(monkeypatch: pytest.MonkeyPatch, jev: FakeJev) -> None:
+CALL_COST = 0.0005  # what each stand-in call bills
+
+
+def use_jev(monkeypatch: pytest.MonkeyPatch, jev: FakeJev, billed: bool = False) -> None:
+    """Every run asks `jev`; with `billed` its calls go on the run's ledger, as in the app."""
     transport = httpx2.MockTransport(jev)
-    client = DecisionClient(live_settings(model_mode="live"), ledger=None, transport=transport)
-    monkeypatch.setattr(read_stage, "decision_client", lambda run_id, settings: client)
+    live = live_settings(model_mode="live")
+
+    def make(run_id: str, settings: Settings) -> DecisionClient:
+        ledger = ledger_for(run_id, settings) if billed else None
+        return DecisionClient(live, ledger=ledger, transport=transport)
+
+    monkeypatch.setattr(read_stage, "decision_client", make)
 
 
 def start(client: TestClient, image: Image.Image) -> dict[str, Any]:
@@ -154,10 +165,22 @@ def test_letters_pause_the_run_and_the_answer_resumes_it(client, monkeypatch) ->
 
     picks = {o["id"]: label for o, label in zip(options, labels, strict=True)}
     partial = {k: v for k, v in picks.items() if v != "other"}  # every mark needs a label
-    for bad in ("A", "{not json", json.dumps({**picks, "c99": "A"}), json.dumps(partial)):
+    a, x = labels.index("A"), labels.index("X")
+    bad_answers = [
+        "A",
+        "{not json",
+        "[" * 200_000,  # deep nesting: refused, not a server error
+        json.dumps({**picks, "c99": "A"}),
+        json.dumps(partial),
+        json.dumps({**picks, f"c{x}": "A"}),  # two A, no X
+        json.dumps({**picks, f"c{x}": "other"}),  # no X
+        json.dumps({**picks, f"c{a}": "Z"}),  # not a letter
+    ]
+    for bad in bad_answers:
         response = send(client, run, bad)
-        assert response.status_code == 422, bad
+        assert response.status_code == 422, bad[:40]
         assert response.json()["error"]["code"] == "invalid_answer"
+    assert settle(client, run["id"])["status"] == "waiting"  # a refused answer changes nothing
     assert send(client, run, json.dumps(picks)).status_code == 202
     run = settle(client, run["id"])
     assert (run["status"], run["stage"], run["question"]["round"]) == ("waiting", "approve", 1)
@@ -248,12 +271,14 @@ def test_block_or_room_pauses_and_the_answer_decides(
     assert layout["markers"] == before["markers"]
 
 
-def test_questions_survive_a_restart_and_jev_is_asked_once(settings, monkeypatch, tmp_path) -> None:
+def test_questions_survive_a_restart_and_jev_is_asked_and_billed_once(
+    settings, monkeypatch, tmp_path
+) -> None:
     """Letters, then block or room; the runner is closed in each pause and opened anew."""
     image = paper(WALLS_BOX)
     labels = true_labels(image)
     jev = FakeJev(["other" if x == "B" else x for x in labels])
-    use_jev(monkeypatch, jev)
+    use_jev(monkeypatch, jev, billed=True)
     upload = tmp_path / "sketch.png"
     image.save(upload)
 
@@ -274,3 +299,29 @@ def test_questions_survive_a_restart_and_jev_is_asked_once(settings, monkeypatch
     state = with_runner(settings, lambda r: r.state(run.id))
     assert state["read_answers"] == {"letters": json.dumps(picks), "area:0": "block"}
     assert state["read_question"] is None
+    billed = CallStore(settings.runs_dir / RUNS_DB).total(run.id)
+    assert billed == pytest.approx(2 * CALL_COST)
+    assert run.cost_usd == pytest.approx(billed)  # the run counts each call once
+
+
+def test_a_read_that_fails_after_asking_jev_keeps_the_cost(client, monkeypatch) -> None:
+    """Skip fails the run in a later pass: the letters call is still on the run, and only once."""
+    jev = FakeJev(["other"] * 7)
+    use_jev(monkeypatch, jev, billed=True)
+    run = start(client, paper())
+    assert run["cost_usd"] == pytest.approx(CALL_COST)
+    send(client, run, "skip")
+    run = settle(client, run["id"])
+    assert (run["status"], run["cost_usd"]) == ("failed", pytest.approx(CALL_COST))
+    assert len(jev.requests) == 1
+
+
+def test_too_few_marks_fail_before_jev_is_asked(client, monkeypatch) -> None:
+    jev = FakeJev([])
+    use_jev(monkeypatch, jev, billed=True)
+    image = Image.new("RGB", (800, 450), "white")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((100, 100, 130, 130), outline=(0, 0, 0), width=3)  # one small box
+    run = start(client, image)
+    assert run["status"] == "failed" and "small marks" in run["error"]
+    assert (jev.requests, run["cost_usd"]) == ([], 0.0)

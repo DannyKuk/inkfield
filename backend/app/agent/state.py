@@ -30,6 +30,7 @@ class PipelineState(TypedDict, total=False):
     reader: dict[str, Any]  # Jev's answers while reading, so no call is made twice
     read_answers: dict[str, str]  # the user's answers while reading, by question key
     read_question: dict[str, Any] | None  # the next question while reading: {"key", "ask"}
+    read_again: bool  # "read" asked Jev and runs again, so the answer is stored first
     layout_versions: list[LayoutVersion]
     round: int  # fix round, from 1
     check: dict[str, Any]  # rule results

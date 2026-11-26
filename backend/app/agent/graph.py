@@ -1,6 +1,6 @@
 """The pipeline as a LangGraph graph; the fix stages (`propose_fixes`, `apply`) are stubs.
 
-    read <-> read_question (while the sketch leaves something unclear)
+    read <-> read_question (while the sketch leaves something unclear; read -> read after Jev)
     read -> check -> playtest -> scene (when fair or out of rounds)
     else propose_fixes -> approve -> apply -> check -> playtest ...
 
@@ -46,11 +46,11 @@ def build_graph(
 
     def read(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("read", state, config)
-        progress("read", progress=0.0)
-        out: PipelineState = {"read_question": None, "cost_usd": 0.0}
+        out: PipelineState = {"read_question": None, "read_again": False, "cost_usd": 0.0}
         if state.get("layout"):
             layout = state["layout"]
         elif state.get("upload"):
+            progress("read", progress=0.0)  # only a real read takes long enough to show it
             run_id = config["configurable"]["thread_id"]
             result = read_stage.read_upload(
                 Path(state["upload"]),
@@ -59,7 +59,7 @@ def build_graph(
                 lambda: read_stage.decision_client(run_id, settings),
             )
             out = {"reader": result.memo, "read_question": result.question}
-            out["cost_usd"] = result.cost_usd
+            out |= {"read_again": result.again, "cost_usd": result.cost_usd}
             if result.layout is None:
                 progress("read", progress=1.0)
                 return out
@@ -136,6 +136,8 @@ def build_graph(
         return {"scene": built}
 
     def after_read(state: PipelineState) -> str:
+        if state.get("read_again"):
+            return "read"
         return "read_question" if state.get("read_question") else "check"
 
     def after_playtest(state: PipelineState) -> str:
@@ -146,7 +148,7 @@ def build_graph(
     for node in (read, read_question, check, playtest, propose_fixes, approve, apply, scene):
         g.add_node(node.__name__, node)
     g.add_edge(START, "read")
-    g.add_conditional_edges("read", after_read, ["read_question", "check"])
+    g.add_conditional_edges("read", after_read, ["read", "read_question", "check"])
     g.add_edge("read_question", "read")
     g.add_edge("check", "playtest")
     g.add_conditional_edges("playtest", after_playtest, ["scene", "propose_fixes"])

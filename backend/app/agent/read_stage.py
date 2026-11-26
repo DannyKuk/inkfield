@@ -35,6 +35,7 @@ from app.settings import Settings
 SKIP = "skip"
 ROUND = 0  # questions while reading come before the first fix round
 THUMB_PX = 96  # longest side of a cutout picture in a question
+MAX_LETTERS_ANSWER = 10_000  # characters; a pick per mark is about 12
 AREA_LABELS = {"block": "Solid block", "room": "Room with a missing door"}
 
 
@@ -53,6 +54,7 @@ class ReadResult:
     layout: dict[str, Any] | None  # set once nothing is left to ask
     memo: dict[str, Any]  # Jev's answers, kept in the state
     cost_usd: float  # spent on this pass
+    again: bool = False  # Jev was asked: store its answers and cost, then read again
 
 
 class _Pass:
@@ -71,6 +73,7 @@ class _Pass:
         self._spent_before = 0.0
         self.placed: Reading = self.reading
         self.markers: Markers | None = None
+        self.called = False  # a phase asked Jev on this pass
 
     def client(self) -> DecisionClient:
         if self._client is None:
@@ -114,9 +117,11 @@ def _cutout_option(reading: Reading, index: int, read: str | None, lost: bool) -
 
 def letter_picks(question: dict[str, Any], answer: str) -> dict[str, str]:
     """The letters answer, `{"c0": "A", ...}` with a pick for every option, checked."""
+    if len(answer) > MAX_LETTERS_ANSWER:  # also keeps deeply nested JSON from the parser
+        raise ValueError(f"the letters answer is longer than {MAX_LETTERS_ANSWER} characters")
     try:
         picks = json.loads(answer)
-    except ValueError:
+    except ValueError, RecursionError:
         raise ValueError("the letters answer must be a JSON object: option id to letter") from None
     ids = {option["id"] for option in question["options"]}
     if not isinstance(picks, dict) or picks.keys() != ids:  # a `lost` mark goes only if labelled
@@ -134,9 +139,12 @@ ANSWER_CHECKS = {"letters": letter_picks}  # kinds whose answer is more than an 
 # -- phases: each returns the next question, or None when it is done ---------------------------
 def _markers(p: _Pass) -> dict[str, Any] | None:
     """Exactly one A, one B and one X; when the count is off, the user labels the marks."""
+    if (found := len(p.reading.cutouts)) < len(LETTERS):  # before paying for an answer
+        raise ReadError(f"Found {found} small marks, so A, B and X can't all be on the sketch.")
     if (stored := p.memo.get("letters")) is None:
         letters = ask_letters(p.reading, p.client())
         p.memo["letters"] = [asdict(x) for x in letters]
+        p.called = True
     else:
         letters = [Letter(**x) for x in stored]
     checked = check_markers(p.reading, letters)
@@ -157,9 +165,6 @@ def _markers(p: _Pass) -> dict[str, Any] | None:
 
 def _letters_question(p: _Pass, checked: MarkerQuestion, letters: list[Letter]) -> dict[str, Any]:
     """Every mark at once, with what Jev read; a mark marked `lost` is left out unless a letter."""
-    if len(checked.candidates) < len(LETTERS):
-        found = len(checked.candidates)
-        raise ReadError(f"Found {found} small marks, so A, B and X can't all be on the sketch.")
     read = {x.index: x.label for x in letters}
     lost = set(lost_drawings(p.reading, set()))
     options = [
@@ -176,6 +181,7 @@ def _shapes(p: _Pass) -> dict[str, Any] | None:
     if (stored := p.memo.get("shapes")) is None:
         stored = [_shape_memo(q) for q in ask_block_or_room(p.placed, p.markers, p.client())]
         p.memo["shapes"] = stored
+        p.called = bool(stored)  # no area means no call
     walls, covers, gone = list(p.placed.walls), list(p.placed.covers), set()
     for i, area in enumerate(stored):
         answer = p.answers.get(f"area:{i}")
@@ -229,10 +235,17 @@ def read_upload(
     answers: dict[str, str],
     client: Callable[[], DecisionClient],
 ) -> ReadResult:
-    """The next question to ask, or the layout once every question is answered."""
+    """The next question, the layout once every question is answered, or `again` after a call.
+
+    A pass that asked Jev ends right there, so its answer and cost reach the state even if a
+    later step fails.
+    """
     p = _Pass(image, memo, answers, client)
     for phase in PHASES:
-        if (question := phase(p)) is not None:
+        question = phase(p)
+        if p.called:
+            return ReadResult(None, None, p.memo, p.spent(), again=True)
+        if question is not None:
             return ReadResult(question, None, p.memo, p.spent())
     assert p.markers is not None
     layout = p.placed.to_layout(p.markers).model_dump(mode="json")

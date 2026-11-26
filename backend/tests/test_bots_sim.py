@@ -186,15 +186,18 @@ X_LOW = rect(35, 12, 42, 16)  # over X; cleared x 33.5 to 37, y 13.5 to 17
 TOUCHING_LOW = rect(48, 12, 53, 13.5)  # its lower edge is the top of spawn B's cleared square
 SPAWN_FULL = rect(44, 14, 51, 16.5)  # over spawn B
 SEALING_LOW = rect(16, 11, 25, 20)  # over all of spawn A's cleared square, 2.5 m or more past it
+SPAWN_WIDE = rect(8, 14, 25, 20)  # over spawn A's cleared square but its top row
+X_WIDE = rect(30, 14, 48, 20)  # over X's cleared square but its top row
 MARKER_COVERS = {
     "partly": [(SPAWN_LOW, "low"), (X_LOW, "low"), (TOUCHING_LOW, "low"), (SPAWN_FULL, "full")],
     "sealed": [(SEALING_LOW, "low")],
+    "wide": [(SPAWN_WIDE, "low"), (X_WIDE, "low")],
 }
 
 
 @pytest.fixture(scope="module")
 def marker_arenas() -> dict[str, Arena]:
-    """Two 60 x 30 m maps with covers drawn over the markers: partly, or sealing spawn A in."""
+    """60 x 30 m maps with low covers drawn over the markers: partly, sealing spawn A, or wide."""
     walls = [((2, 2), (58, 2)), ((58, 2), (58, 28)), ((58, 28), (2, 28)), ((2, 28), (2, 2))]
     markers = {"spawn_a": [20.25, 15.25], "spawn_b": [50.25, 15.25], "objective": [35.25, 15.25]}
     return {
@@ -249,6 +252,10 @@ INSIDE_LOW_COVER = {
         "sealed", (18.75, 13.75), (18.75, 4.25), SEALING_LOW, True, True),
     "sealed in, shooter 35 m east": (
         "sealed", (20.25, 15.25), (55.25, 15.25), SEALING_LOW, True, True),
+    "wide over spawn, shooter nearly along the open side": (
+        "wide", (20.25, 15.25), (4.25, 14.75), SPAWN_WIDE, True, True),
+    "wide over X, shooter nearly along the open side": (
+        "wide", (35.25, 16.75), (55.25, 14.75), X_WIDE, True, True),
 }  # fmt: skip
 
 

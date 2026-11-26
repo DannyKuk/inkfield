@@ -620,6 +620,60 @@ def test_a_wall_drawn_up_to_the_paper_edge_is_kept(wall: tuple[int, int, int, in
     assert _counts(reading) == _counts(read_sketch(_white(draw)))
 
 
+def _letter_x(page: np.ndarray, x: int, bottom: int) -> None:
+    """A 30 px letter X whose strokes end at `bottom`."""
+    cv2.line(page, (x, bottom - 30), (x + 30, bottom), 0, 3)
+    cv2.line(page, (x + 30, bottom - 30), (x, bottom), 0, 3)
+
+
+@pytest.mark.parametrize(
+    ("draw", "probe"),
+    [
+        (lambda p: _letter_x(p, 700, 914), (715, 899)),
+        (lambda p: _box(p, 122, 600, 40, 40), (123, 620)),
+        (lambda p: _stroke(p, 110, 500, 205, 503), (200, 501)),
+    ],
+    ids=["letter X 16 px above the bottom edge", "box 12 px inside the left edge", "95 px wall"],
+)
+def test_a_small_drawing_near_the_paper_edge_reads_as_on_a_white_page(draw, probe) -> None:
+    """Small drawings close to the edge are map, not stubs of the edge line."""
+
+    def page(p: np.ndarray) -> None:
+        _box(p, 400, 300, 600, 400)
+        draw(p)
+
+    reading = read_sketch(_photo(page, corners=AXIS))
+    assert reading.pixels.outside
+    assert not _dropped(reading, *probe)
+    assert _counts(reading) == _counts(read_sketch(_white(page)))
+
+
+@pytest.mark.parametrize("inset", [4, 6, 8, 10])
+def test_a_box_whose_side_runs_along_the_rim_stays_closed(inset: int) -> None:
+    """Its whole left side lies in the edge band; it is a stroke on the paper, so all of it comes
+    back and the box is still a cover."""
+
+    def page(p: np.ndarray) -> None:
+        _box(p, 400, 300, 600, 400)
+        _box(p, 110 + inset, 600, 40, 40)
+
+    reading = read_sketch(_photo(page, corners=AXIS))
+    assert not _dropped(reading, 110 + inset + 1, 620, reach=1)
+    assert _counts(reading) == _counts(read_sketch(_white(page)))
+
+
+def test_a_stub_of_a_mark_across_the_paper_edge_is_dropped() -> None:
+    """A mark crossing the left edge: the bit that pokes onto the sheet is mostly cut off."""
+
+    def mark(page: np.ndarray) -> None:
+        _box(page, 400, 300, 600, 400)
+        cv2.line(page, (70, 480), (132, 500), 0, 4)
+
+    reading = read_sketch(_photo(mark, corners=AXIS))
+    assert _dropped(reading, 128, 499)
+    assert _counts(reading) == _counts(read_sketch(_white(lambda p: _box(p, 400, 300, 600, 400))))
+
+
 def test_a_frame_drawn_close_to_the_paper_edge_keeps_its_walls() -> None:
     """A frame 20 px (1 m, about 5 mm on paper) inside the edge."""
 

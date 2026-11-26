@@ -1,0 +1,370 @@
+"""POST /runs, GET /runs/{id}, POST /runs/{id}/answer with the stub graph (no model calls)."""
+
+import asyncio
+import io
+import json
+import os
+import sqlite3
+import tempfile
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.main import create_app
+from app.settings import Settings
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    return Settings(_env_file=None, data_dir=tmp_path / "data")
+
+
+@pytest.fixture
+def client(settings: Settings) -> Iterator[TestClient]:
+    with TestClient(create_app(settings)) as client:  # the with block runs the lifespan
+        yield client
+
+
+def png_bytes() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (40, 30), "white").save(out, "PNG")
+    return out.getvalue()
+
+
+def sample_layout() -> dict[str, Any]:
+    return json.loads((FIXTURES / "digital-sketch.layout.json").read_text())
+
+
+def settle(client: TestClient, run_id: str) -> dict[str, Any]:
+    """Polls until the background driver is done (the run waits, finished or failed)."""
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        body = client.get(f"/runs/{run_id}").json()
+        if body["status"] not in ("queued", "running"):
+            return body
+        time.sleep(0.02)
+    raise AssertionError("run did not settle")
+
+
+def assert_error(response: Any, status: int, code: str) -> dict[str, Any]:
+    assert response.status_code == status, response.text
+    error = response.json()["error"]
+    assert error["code"] == code
+    assert error["message"]
+    return error
+
+
+def test_create_from_layout_runs_to_the_first_question(client: TestClient) -> None:
+    layout = sample_layout()
+    response = client.post("/runs", json={"layout": layout})
+    assert response.status_code == 202
+    run_id = response.json()["id"]
+    assert response.json()["status"] == "running"  # the driver was claimed before returning
+
+    run = settle(client, run_id)
+    assert (run["status"], run["stage"]) == ("waiting", "approve")
+    assert run["question"]["round"] == 1
+    assert run["question"]["interrupt_id"]
+    assert run["layout"]["size_m"] == layout["size_m"]  # the supplied layout is version 1
+    assert run["layout"]["markers"] == layout["markers"]
+    assert [v["version"] for v in run["versions"]] == [1]
+
+
+def test_create_from_image_stores_it_without_metadata(
+    client: TestClient, settings: Settings
+) -> None:
+    exif = Image.Exif()
+    exif[0x8825] = {1: "N", 2: (52.0, 31.0, 0.0)}  # GPS block
+    image = Image.new("RGB", (40, 30), "white")
+    raw = io.BytesIO()
+    image.save(raw, "JPEG", exif=exif)
+
+    response = client.post("/runs", files={"image": ("photo.jpg", raw.getvalue(), "image/jpeg")})
+    assert response.status_code == 202
+    assert settle(client, response.json()["id"])["status"] == "waiting"
+
+    (stored,) = (settings.data_dir / "uploads").glob("*.png")
+    with Image.open(stored) as opened:
+        assert not opened.getexif()
+        assert opened.size == (40, 30)
+
+
+def test_answer_flow_to_done(client: TestClient) -> None:
+    run_id = client.post("/runs", files={"image": ("s.png", png_bytes(), "image/png")}).json()["id"]
+    run = settle(client, run_id)
+    asked = []
+    while run["status"] == "waiting":
+        asked.append(run["question"]["round"])
+        option = run["question"]["options"][0]["id"]
+        response = client.post(
+            f"/runs/{run_id}/answer",
+            json={"interrupt_id": run["question"]["interrupt_id"], "answer": option},
+        )
+        assert response.status_code == 202
+        assert response.json()["status"] == "running"
+        run = settle(client, run_id)
+    assert asked == [1, 2]  # the stub playtest is fair in round 3
+    assert run["status"] == "done"
+    assert run["question"] is None
+    assert len(run["versions"]) == 3
+
+
+def test_answer_errors(client: TestClient) -> None:
+    run_id = client.post("/runs", json={"layout": sample_layout()}).json()["id"]
+    run = settle(client, run_id)
+    interrupt_id = run["question"]["interrupt_id"]
+    url = f"/runs/{run_id}/answer"
+
+    error = assert_error(
+        client.post(url, json={"interrupt_id": interrupt_id, "answer": "nonsense"}),
+        422,
+        "invalid_answer",
+    )
+    assert "skip" in error["message"]
+    assert_error(client.post(url, json={"interrupt_id": "old", "answer": "skip"}), 409, "conflict")
+    assert_error(client.post(url, json={"answer": "skip"}), 422, "validation_error")
+    assert_error(client.post(url, json={"interrupt_id": "x", "answer": 3}), 422, "validation_error")
+    assert settle(client, run_id)["question"]["interrupt_id"] == interrupt_id  # nothing changed
+
+    ok = client.post(url, json={"interrupt_id": interrupt_id, "answer": "skip"})
+    assert ok.status_code == 202
+    settle(client, run_id)
+    # the same answer again is for a question that is gone
+    assert_error(
+        client.post(url, json={"interrupt_id": interrupt_id, "answer": "skip"}), 409, "conflict"
+    )
+
+
+def test_answering_a_run_that_is_not_waiting(client: TestClient) -> None:
+    run_id = client.post("/runs", json={"layout": sample_layout()}).json()["id"]
+    run = settle(client, run_id)
+    body = {"interrupt_id": run["question"]["interrupt_id"], "answer": "skip"}
+    first = client.post(f"/runs/{run_id}/answer", json=body)
+    assert first.status_code == 202
+    second = client.post(f"/runs/{run_id}/answer", json=body)  # before the run has settled
+    assert_error(second, 409, "conflict")
+
+
+def test_unknown_run(client: TestClient) -> None:
+    assert_error(client.get("/runs/nope"), 404, "run_not_found")
+    body = {"interrupt_id": "x", "answer": "skip"}
+    assert_error(client.post("/runs/nope/answer", json=body), 404, "run_not_found")
+    assert_error(client.get("/nothing-here"), 404, "not_found")
+
+
+def test_invalid_layout_says_where(client: TestClient) -> None:
+    layout = sample_layout()
+    layout["markers"]["spawn_a"] = [9999.0, 1.0]  # outside the map
+    error = assert_error(client.post("/runs", json={"layout": layout}), 422, "validation_error")
+    assert "outside the map" in json.dumps(error["details"])
+    assert "9999" not in error["message"]
+
+    del layout["walls"]
+    error = assert_error(client.post("/runs", json={"layout": layout}), 422, "validation_error")
+    assert error["details"][0]["loc"] == ["layout", "walls"]
+
+
+def test_bad_json_bodies(client: TestClient) -> None:
+    assert_error(client.post("/runs", json={}), 422, "validation_error")
+    assert_error(
+        client.post("/runs", json={"layout": sample_layout(), "x": 1}), 422, "validation_error"
+    )
+    broken = client.post(
+        "/runs", content=b"{not json", headers={"content-type": "application/json"}
+    )
+    assert_error(broken, 422, "validation_error")
+
+
+def test_bad_uploads(client: TestClient) -> None:
+    assert_error(
+        client.post("/runs", files={"image": ("a.txt", b"hello", "text/plain")}),
+        415,
+        "unsupported_type",
+    )
+    assert_error(
+        client.post("/runs", files={"image": ("a.png", png_bytes()[:30], "image/png")}),
+        422,
+        "corrupt_image",
+    )
+    assert_error(
+        client.post("/runs", files={"other": ("a.png", png_bytes(), "image/png")}),
+        422,
+        "missing_image",
+    )
+    assert_error(
+        client.post("/runs", data={"image": "text, not a file"}, files={"x": ("x", b"x")}),
+        422,
+        "missing_image",
+    )
+
+
+def test_oversized_upload_is_refused(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.uploads.MAX_UPLOAD_BYTES", 100)
+    monkeypatch.setattr("app.api.runs.MAX_UPLOAD_BYTES", 100)
+    big = png_bytes() + b"0" * 200
+    assert_error(
+        client.post("/runs", files={"image": ("a.png", big, "image/png")}), 413, "too_large"
+    )
+
+
+def test_other_content_type(client: TestClient) -> None:
+    assert_error(
+        client.post("/runs", content=b"x", headers={"content-type": "text/plain"}),
+        415,
+        "unsupported_media_type",
+    )
+    assert_error(client.post("/runs"), 415, "unsupported_media_type")
+
+
+def test_nothing_is_created_for_a_refused_request(client: TestClient, settings: Settings) -> None:
+    client.post("/runs", json={})
+    client.post("/runs", files={"image": ("a.txt", b"hello", "text/plain")})
+    runs = settings.runs_dir / "runs.sqlite"
+    with sqlite3.connect(runs) as db:
+        assert db.execute("SELECT count(*) FROM runs").fetchone() == (0,)
+    assert not (settings.data_dir / "uploads").exists()
+
+
+def test_run_survives_a_restart(settings: Settings) -> None:
+    with TestClient(create_app(settings)) as first:
+        run_id = first.post("/runs", json={"layout": sample_layout()}).json()["id"]
+        before = settle(first, run_id)
+    with TestClient(create_app(settings)) as second:
+        after = second.get(f"/runs/{run_id}").json()
+        assert after["status"] == "waiting"
+        assert after["question"] == before["question"]
+        ok = second.post(
+            f"/runs/{run_id}/answer",
+            json={"interrupt_id": after["question"]["interrupt_id"], "answer": "skip"},
+        )
+        assert ok.status_code == 202
+        assert settle(second, run_id)["status"] == "waiting"  # round 2's question
+
+
+def gps_jpeg(side: int) -> bytes:
+    exif = Image.Exif()
+    exif[0x8825] = {1: "N", 2: (52.0, 31.0, 0.0)}  # GPS block
+    noise = Image.frombytes("RGB", (side, side), os.urandom(side * side * 3))
+    out = io.BytesIO()
+    noise.save(out, "JPEG", quality=95, exif=exif)
+    return out.getvalue()
+
+
+def test_large_upload_never_reaches_disk_unstripped(
+    client: TestClient, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_spill(self: Any, *args: Any) -> None:
+        raise AssertionError("an upload part was written to a temp file")
+
+    monkeypatch.setattr(tempfile.SpooledTemporaryFile, "rollover", no_spill)
+    raw = gps_jpeg(1100)
+    assert len(raw) > 1024 * 1024  # past the form parser's default spool size
+    response = client.post("/runs", files={"image": ("big.jpg", raw, "image/jpeg")})
+    assert response.status_code == 202
+    assert settle(client, response.json()["id"])["status"] == "waiting"
+    (stored,) = (settings.data_dir / "uploads").glob("*.png")
+    with Image.open(stored) as opened:
+        assert not opened.getexif()
+
+
+def post_chunked(
+    client: TestClient, content_type: str, chunks: list[bytes]
+) -> tuple[dict[str, Any], int]:
+    """POSTs /runs as raw ASGI messages with no Content-Length; returns (reply, chunks pulled).
+
+    TestClient reads a whole body before sending, so it cannot show how much the app consumed.
+    """
+    pulled = 0
+    sent: list[dict[str, Any]] = []
+
+    async def receive() -> dict[str, Any]:
+        nonlocal pulled
+        if pulled >= len(chunks):
+            return {"type": "http.disconnect"}
+        pulled += 1
+        return {
+            "type": "http.request",
+            "body": chunks[pulled - 1],
+            "more_body": pulled < len(chunks),
+        }
+
+    async def send(message: dict[str, Any]) -> None:
+        sent.append(message)
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/runs",
+        "raw_path": b"/runs",
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(b"content-type", content_type.encode())],
+        "client": ("test", 1),
+        "server": ("test", 80),
+    }
+    asyncio.run(client.app(scope, receive, send))
+    start = next(m for m in sent if m["type"] == "http.response.start")
+    body = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
+    return {"status": start["status"], **json.loads(body)}, pulled
+
+
+def test_json_over_one_mb_is_refused(client: TestClient) -> None:
+    padded = json.dumps({"layout": sample_layout(), "pad": "x" * (3 * 1024 * 1024)}).encode()
+    headers = {"content-type": "application/json"}
+    assert_error(client.post("/runs", content=padded, headers=headers), 413, "too_large")
+
+    chunks = [padded[i : i + 64 * 1024] for i in range(0, len(padded), 64 * 1024)]
+    reply, pulled = post_chunked(client, "application/json", chunks)
+    assert (reply["status"], reply["error"]["code"]) == (413, "too_large")
+    assert pulled <= 20 < len(chunks)  # refused while streaming, not after buffering it all
+
+
+def test_declared_length_over_the_cap_is_refused(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.api.runs.MAX_UPLOAD_BYTES", 100)
+    monkeypatch.setattr("app.api.runs.MULTIPART_SLACK", 100)
+    big = png_bytes() + b"0" * 500
+    files = {"image": ("a.png", big, "image/png")}
+    assert_error(client.post("/runs", files=files), 413, "too_large")
+
+
+def test_chunked_upload_over_the_cap_is_refused(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.api.runs.MAX_UPLOAD_BYTES", 100)
+    monkeypatch.setattr("app.api.runs.MULTIPART_SLACK", 100)
+    head = b'--b\r\nContent-Disposition: form-data; name="image"; filename="a.png"\r\n\r\n'
+    chunks = [head] + [b"0" * 100] * 50
+    reply, pulled = post_chunked(client, "multipart/form-data; boundary=b", chunks)
+    assert (reply["status"], reply["error"]["code"]) == (413, "too_large")
+    assert pulled < 5  # stopped soon after the cap, long before the 51 chunks
+
+
+def test_malformed_multipart_is_a_clear_400(client: TestClient) -> None:
+    headers = {"content-type": "multipart/form-data"}  # no boundary
+    assert_error(client.post("/runs", content=b"abc", headers=headers), 400, "bad_form")
+
+
+def test_a_raising_node_shows_failed_with_its_error(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(layout: dict[str, Any]) -> dict[str, Any]:
+        raise RuntimeError("rules crashed")
+
+    monkeypatch.setattr("app.agent.stubs.check_layout", broken)
+    run_id = client.post("/runs", json={"layout": sample_layout()}).json()["id"]
+    run = settle(client, run_id)
+    assert run["status"] == "failed"
+    assert "RuntimeError" in run["error"]
+    assert run["question"] is None

@@ -4,9 +4,9 @@
 
 **The pattern #6 uses**
 1. One checkpointer opened in the FastAPI lifespan, graph compiled once; run id = `thread_id`.
-2. The graph runs in a background `asyncio` task (`astream(..., stream_mode=["updates", "custom"], version="v2", durability="sync")`), never inside the SSE handler; nodes report progress with `get_stream_writer()`.
+2. The graph runs in a background `asyncio` task (`astream(..., stream_mode=["updates", "custom", "tasks"], version="v2", durability="sync")`), never inside the SSE handler; nodes report progress with `get_stream_writer()`.
 3. Status always comes from the checkpoint (`aget_state`): pending interrupt → `waiting` (question + interrupt id), `next` set but no task → `stalled`, else `done`.
-4. SSE with FastAPI's own `fastapi.sse.EventSourceResponse` (FastAPI 0.165, already locked): a snapshot first, then live events; the stream stays open while the run waits.
+4. SSE with FastAPI's own `fastapi.sse.EventSourceResponse` (FastAPI 0.165, already locked): the stored events after `Last-Event-ID` first, then live ones (built in #46); the stream stays open while the run waits.
 5. `POST /runs/{id}/answer` takes `{interrupt_id, answer}` and resumes with `Command(resume=answer)`; 409 unless the run waits on that id.
 
 **What to avoid**
@@ -15,7 +15,7 @@
 - Not measured, taken as precautions: driving the graph from the SSE handler (a closed tab would cancel the run), and the default `durability="async"` (a hard kill could lose the last checkpoint).
 - Open-ended tool loops: Luna kept calling the tool, no answer within 3 calls (the prompt demanded passing a rule that never passed). #15 caps the tool rounds, asks for the best fix, not "only passing" ones, and **first tests** whether a last call with `tool_choice="none"` and the schema returns a valid answer: never seen live.
 
-**Not tested:** a crash inside a node (`stalled`; `astream(None, config)` re-runs the node); replaying missed SSE events on reconnect (`Last-Event-ID`); two interrupts pending at the same time (parallel nodes).
+**Not tested:** a crash inside a node (`stalled`; `astream(None, config)` re-runs the node); two interrupts pending at the same time (parallel nodes).
 
 **Recorded answers (#5, #41):** `backend/tests/fixtures/recorded/luna/NN-<label>.json`. `key` = SHA-256 (16 hex) of the whole request body as canonical JSON (sorted keys, no spaces; tool call ids renumbered `call_1…` within the body), so filled-in values and earlier turns count. A prompt's `content_hash` ([prompts](prompts.md)) covers only the template: stored, not the key. The recorder (`scrub_ids`) drops account-linked ids (generation and reasoning ids, encrypted reasoning). #41 keeps both rules.
 
@@ -25,7 +25,7 @@
 - Storage: two SQLite files in `settings.runs_dir` (`<data_dir>/runs/`, outside the repo): `checkpoints.sqlite` (LangGraph) and `runs.sqlite` (the `runs` table). Two files so the saver and the table never contend for one lock.
 - `runs` row: `id, created, updated, status, stage, layout_versions, cost_usd, error`. It is a mirror for listings; `layout_versions` is the **count** (the layouts are in the checkpoint). The checkpoint stays the truth: `PipelineRunner.view()` rebuilds the status from it and rewrites the row; `reconcile()` does that for all open rows at startup.
 - Status values: `queued` (row, graph not started), `running` (a driver in this process), `waiting` (approval question), `done`, `stalled` (stopped between stages without a question, e.g. a hard kill: continue with input `None`), `failed` (a node raised; `error` holds the reason, continue the same way).
-- `PipelineRunner` is plain async Python for #45/#46 to wrap: `create()`, `events()` (async iterator: `progress`, `stage_finished`, then `question` or `finished`), `run()`, `answer(run_id, interrupt_id, answer)` (`RunConflict` unless the run waits on that id), `view()`, `state()`. One process only: the "already running" guard is in memory.
+- `PipelineRunner` is plain async Python for #45/#46 to wrap: `create()`, `events()` (async iterator of JSON-able `(event, data)`: `stage_started`, `progress`, `stage_finished`, then `question` or `finished`, or `error`; each is also stored in `run_events`, see [api](api.md)), `run()`, `answer(run_id, interrupt_id, answer)` (`RunConflict` unless the run waits on that id), `view()`, `state()`. One process only: the "already running" guard is in memory.
 - Node rule: `approve` only asks and records, because code above `interrupt()` runs again on resume; bots and models get their own node before it. Nodes report progress with `get_stream_writer()` and never touch the run store.
 - Test: `backend/tests/test_pipeline.py` closes the saver in every pause and resumes with a newly compiled graph on the same files.
 - Guards (review of #44): `events()` checks its input against the run's true state under the single-driver guard, before anything runs: a start dict only for a run with no checkpoint, a `Command` only while the run waits on the question it names, `None` only for a `stalled` or `failed` run. Otherwise `RunConflict`, state untouched. The answer `Command` is `Command(resume={interrupt_id: answer})` (`resume_input()` builds it), so a late or double request for an old question is refused, never taken as the next answer. An answer outside the question's option ids and `"skip"` raises `InvalidAnswer` (a `ValueError`) and uses up no round.

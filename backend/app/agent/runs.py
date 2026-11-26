@@ -19,6 +19,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command
 
 from app.agent.graph import NodeHook, build_graph
+from app.agent.history import EventLog
 from app.settings import Settings, get_settings
 
 RUNS_DB = "runs.sqlite"
@@ -165,6 +166,7 @@ class PipelineRunner:
     def __init__(self, graph: CompiledStateGraph, store: RunStore) -> None:
         self.graph = graph
         self.store = store
+        self.history = EventLog(store.path)  # every event `events()` yields, for late readers
         self._active: set[str] = set()  # runs with a driver in this process
 
     @classmethod
@@ -177,6 +179,10 @@ class PipelineRunner:
         store = RunStore(folder / RUNS_DB)
         async with AsyncSqliteSaver.from_conn_string(str(folder / CHECKPOINTS_DB)) as saver:
             yield cls(build_graph(saver, on_run), store)
+
+    def is_active(self, run_id: str) -> bool:
+        """True while a driver in this process runs the graph for this run."""
+        return run_id in self._active
 
     # -- reading ---------------------------------------------------------------------------
     async def state(self, run_id: str) -> dict[str, Any]:
@@ -277,15 +283,18 @@ class PipelineRunner:
     async def events(
         self, run_id: str, graph_input: dict[str, Any] | Command | None
     ) -> AsyncIterator[tuple[str, Any]]:
-        """Runs the graph until it pauses or finishes, yielding (event, data).
+        """Runs the graph until it pauses or finishes, yielding (event, data) as JSON-able dicts.
 
-        Events: `progress`, `stage_finished`, then `question` or `finished`. A node that raises
-        marks the run `failed` and re-raises. `graph_input` must fit the run's state, checked
-        under the single-driver guard; otherwise `RunConflict` or `InvalidAnswer`, nothing runs.
+        Events: `stage_started`, `progress`, `stage_finished` per stage, then `question` or
+        `finished`; a node that raises gives `error`, marks the run `failed` and re-raises. Each
+        event is stored in `history` before it is yielded. `graph_input` must fit the run's state,
+        checked under the single-driver guard; otherwise `RunConflict` or `InvalidAnswer`, nothing
+        runs and no event is stored.
         """
         if run_id in self._active:
             raise RunConflict("run is already running")
         self._active.add(run_id)  # no await since the check above: a double call cannot pass
+        stage: str | None = None
         try:
             run, snap = await self._truth(run_id, running=False)
             self._fits(run, snap, graph_input)
@@ -293,29 +302,42 @@ class PipelineRunner:
             async for part in self.graph.astream(
                 graph_input,
                 _config(run_id),
-                stream_mode=["updates", "custom"],
+                stream_mode=["updates", "custom", "tasks"],
                 durability="sync",  # checkpoint written before the next step: SIGKILL-safe
                 version="v2",
             ):
-                if part["type"] == "custom":
-                    yield "progress", part["data"]
-                    continue
-                for node in part["data"]:
-                    if node == "__interrupt__":
-                        continue
-                    self.store.update(run_id, stage=node)
-                    yield "stage_finished", {"stage": node}
+                if part["type"] == "tasks":
+                    if "triggers" in part["data"]:  # a task's start; its result has no triggers
+                        stage = part["data"]["name"]
+                        yield self._record(run_id, "stage_started", {"stage": stage})
+                elif part["type"] == "custom":
+                    yield self._record(run_id, "progress", part["data"])
+                else:
+                    for node in part["data"]:
+                        if node == "__interrupt__":
+                            continue
+                        self.store.update(run_id, stage=node)
+                        yield self._record(run_id, "stage_finished", {"stage": node})
         except RunConflict, InvalidAnswer, RunNotFound:
             raise  # refused before anything ran
         except Exception as error:
-            self.store.update(
-                run_id, status=RunStatus.FAILED, error=f"{type(error).__name__}: {error}"
-            )
+            message = f"{type(error).__name__}: {error}"
+            self.store.update(run_id, status=RunStatus.FAILED, error=message)
+            self._record(run_id, "error", {"stage": stage, "message": message})
             raise
         finally:
             self._active.discard(run_id)
+            self.history.wake_all()  # a cancel stores no event: followers look again, see no driver
         run = await self.view(run_id)
-        yield ("question" if run.status is RunStatus.WAITING else "finished"), run
+        if run.status is RunStatus.WAITING and run.question:
+            yield self._record(run_id, "question", run.question)
+        else:
+            done = {"status": run.status.value, "cost_usd": run.cost_usd}
+            yield self._record(run_id, "finished", done)
+
+    def _record(self, run_id: str, event: str, data: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        self.history.append(run_id, event, data)
+        return event, data
 
     @staticmethod
     def _fits(run: Run, snap: Any, graph_input: dict[str, Any] | Command | None) -> None:

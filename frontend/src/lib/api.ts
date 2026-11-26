@@ -54,6 +54,8 @@ export interface RuleResult {
 }
 
 export interface Check {
+  /** The layout version that was checked; compare with the run's newest `versions[].version`. */
+  layout_version: number;
   /** Every `must` rule holds. */
   passed: boolean;
   rules: RuleResult[];
@@ -89,6 +91,8 @@ export interface KillZones {
 }
 
 export interface Playtest {
+  /** The layout version that was played; compare with the run's newest `versions[].version`. */
+  layout_version: number;
   /** Per arrangement. */
   rounds: number;
   normal: PlaytestSide;

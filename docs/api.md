@@ -41,11 +41,11 @@ Starting from an image takes png, jpg or heic up to 15 MB; a layout body up to 1
 
 ## Results
 
-The layout is in the Run (`layout`, newest version). Rule results, bot numbers and the scene have their own calls, each a 404 `not_ready` until its stage has produced it (a stage's result stays after the run moves on). `check` and `playtest` are the last finished round's: the run's `stage` and `versions` say which layout they belong to.
+The layout is in the Run (`layout`, newest version). Rule results, bot numbers and the scene have their own calls, each a 404 `not_ready` until its stage has produced it (a stage's result stays after the run moves on). `check` and `playtest` carry `layout_version`, the layout version they were computed on. After a fix is applied the run's `layout` is the new version while `check` and `playtest` still describe the old one until their stage runs again (and `check` is ahead of `playtest` for a moment). Draw rule markers and kill zones only when `layout_version` equals the newest `versions[].version` of the run.
 
 ### Check (`GET /runs/{id}/check`)
 
-`{passed, rules}`. `passed` is true when every `must` rule holds. `rules` is a list of:
+`layout_version`, `passed` (true when every `must` rule holds) and `rules`, a list of:
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -59,7 +59,7 @@ The layout is in the Run (`layout`, newest version). Rule results, bot numbers a
 
 ### Playtest (`GET /runs/{id}/playtest`)
 
-The bot numbers of the last round: `rounds` (per arrangement), `normal` and `swapped` (one per arrangement, with `spawn`, `a_wins`, `b_wins`, `draws`, `a_win_rate`, `a_win_ci95`, `kills`, `kills_near_x`, `first_contact_s`, `first_contact_rounds`, `round_s`, `endings`), the pooled `spawn_a_win_rate`, `spawn_a_win_ci95`, `kills_near_x`, `first_contact_s`, `round_s`, `kill_zones` (`cell_m`, `cols`, `rows`, `counts`: kills per cell as `counts[row][col]`, origin top-left), `near_x_m`, `batches` (`seed`, `rounds`) and `fair` (all three win shares are in 45 to 55%). Win rates and shares are 0 to 1; a rate is null when no round was decided.
+The bot numbers of the last playtest: `layout_version`, `rounds` (per arrangement), `normal` and `swapped` (one per arrangement, with `spawn`, `a_wins`, `b_wins`, `draws`, `a_win_rate`, `a_win_ci95`, `kills`, `kills_near_x`, `first_contact_s`, `first_contact_rounds`, `round_s`, `endings`), the pooled `spawn_a_win_rate`, `spawn_a_win_ci95`, `kills_near_x`, `first_contact_s`, `round_s`, `kill_zones` (`cell_m`, `cols`, `rows`, `counts`: kills per cell as `counts[row][col]`, origin top-left), `near_x_m`, `batches` (`seed`, `rounds`) and `fair` (all three win shares are in 45 to 55%). Win rates and shares are 0 to 1; a rate is null when no round was decided.
 
 ### Scene (`GET /runs/{id}/scene`)
 

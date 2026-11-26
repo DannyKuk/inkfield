@@ -27,6 +27,7 @@ class RuleOut(BaseModel):
 
 
 class CheckOut(BaseModel):
+    layout_version: int  # the layout version that was checked (`versions[].version` of the run)
     passed: bool  # every "must" rule holds
     rules: list[RuleOut]
 
@@ -60,6 +61,7 @@ class BatchOut(BaseModel):
 
 
 class PlaytestOut(BaseModel):
+    layout_version: int  # the layout version that was played
     rounds: int  # per arrangement
     normal: SideOut
     swapped: SideOut
@@ -90,13 +92,13 @@ async def _produced(request: Request, run_id: str, key: str, what: str) -> dict[
 
 @router.get("/runs/{run_id}/check", response_model=CheckOut)
 async def get_check(run_id: str, request: Request) -> dict[str, Any]:
-    """The rule results of the layout that was checked last."""
+    """The rule results of the layout version that was checked last (`layout_version`)."""
     return await _produced(request, run_id, "check", "rule results")
 
 
 @router.get("/runs/{run_id}/playtest", response_model=PlaytestOut)
 async def get_playtest(run_id: str, request: Request) -> dict[str, Any]:
-    """The bot numbers of the layout that was played last."""
+    """The bot numbers of the layout version that was played last (`layout_version`)."""
     return await _produced(request, run_id, "playtest", "playtest numbers")
 
 

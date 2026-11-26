@@ -2,12 +2,14 @@
 
 import asyncio
 import json
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app.agent import stubs
 from app.main import create_app
 from app.settings import Settings
 from tests.test_api_runs import assert_error, sample_layout, settle
@@ -67,6 +69,50 @@ def test_check_and_playtest_are_there_at_the_first_question(client: TestClient) 
     assert report["normal"]["spawn"] == "spawn_a" and report["swapped"]["spawn"] == "spawn_b"
     assert {"cell_m", "cols", "rows", "counts"} == set(report["kill_zones"])
     assert report["batches"] and set(report["batches"][0]) == {"seed", "rounds"}
+
+
+def versions(client: TestClient, run_id: str) -> list[int]:
+    return [v["version"] for v in client.get(f"/runs/{run_id}").json()["versions"]]
+
+
+def test_results_say_which_layout_version_they_are_of(client: TestClient) -> None:
+    run_id, run = start(client)
+    assert versions(client, run_id) == [1]
+    assert client.get(f"/runs/{run_id}/check").json()["layout_version"] == 1
+    assert client.get(f"/runs/{run_id}/playtest").json()["layout_version"] == 1
+
+    body = {"interrupt_id": run["question"]["interrupt_id"], "answer": "move_spawn_b"}
+    assert client.post(f"/runs/{run_id}/answer", json=body).status_code == 202
+    settle(client, run_id)
+    assert versions(client, run_id) == [1, 2]
+    assert client.get(f"/runs/{run_id}/check").json()["layout_version"] == 2
+    assert client.get(f"/runs/{run_id}/playtest").json()["layout_version"] == 2
+
+
+def test_the_old_results_are_marked_old_while_the_fix_is_rechecked(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_id, run = start(client)
+    checking, release = threading.Event(), threading.Event()
+    stub = stubs.check_layout
+
+    def slow_check(layout: dict) -> dict:
+        checking.set()
+        assert release.wait(timeout=10)
+        return stub(layout)
+
+    monkeypatch.setattr("app.agent.stubs.check_layout", slow_check)
+    body = {"interrupt_id": run["question"]["interrupt_id"], "answer": "move_spawn_b"}
+    assert client.post(f"/runs/{run_id}/answer", json=body).status_code == 202
+    assert checking.wait(timeout=10)
+    try:
+        assert versions(client, run_id) == [1, 2]  # the run has the fixed layout already
+        assert client.get(f"/runs/{run_id}/check").json()["layout_version"] == 1
+        assert client.get(f"/runs/{run_id}/playtest").json()["layout_version"] == 1
+    finally:
+        release.set()
+    settle(client, run_id)
+    assert client.get(f"/runs/{run_id}/check").json()["layout_version"] == 2
 
 
 def test_the_scene_is_not_there_before_the_scene_stage(client: TestClient) -> None:

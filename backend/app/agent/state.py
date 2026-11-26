@@ -28,5 +28,9 @@ class PipelineState(TypedDict, total=False):
     cost_usd: Annotated[float, operator.add]  # every node adds its model spend
 
 
+def current_version(state: PipelineState) -> int:
+    return state["layout_versions"][-1]["version"]
+
+
 def current_layout(state: PipelineState) -> dict[str, Any]:
     return state["layout_versions"][-1]["layout"]

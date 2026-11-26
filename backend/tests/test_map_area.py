@@ -695,6 +695,18 @@ def test_ground_the_user_drew_round_stays(kw, way):
 
 # --- rooms against the outline ---
 
+
+def room_on_slant(x0: float, x1: float, deep: float) -> list:
+    """A marker-free room on SLANTED's bottom wall from x0 to x1, `deep` m in, a 3 m door."""
+    (_, y0), (_, y1) = on_slant(x0), on_slant(x1)
+    mid = (x0 + x1) / 2
+    walls = [(on_slant(x0), (x0, y0 - deep)), ((x0, y0 - deep), (mid - 1.5, y0 - deep))]
+    walls.append(((mid + 1.5, y1 - deep), (x1, y1 - deep)))
+    if x1 < 45.0:  # else the outline's right wall closes it
+        walls.append(((x1, y1 - deep), on_slant(x1)))
+    return walls
+
+
 # A marker-free room 12 m wide, 6 to 7 m deep, on SLANTED's bottom wall with a 3 m door
 SLANT_ROOM = [
     (on_slant(25), (25, 28)),
@@ -712,42 +724,218 @@ ALCOVE = [
 # The room without a door
 CLOSED_ROOM = [(on_slant(25), (25, 28)), ((25, 28), (37, 28)), ((37, 28), on_slant(37))]
 SLANT_IN_PIECES = [*SLANTED["walls"][:2], *pieces((45, 36), (8, 33), 15), SLANTED["walls"][3]]
+# The room drawn as its own closed box, its back wall 0.5 m inside the outline
+BOX_ROOM = [
+    ((25, on_slant(25)[1] - 0.5), (25, 28)),
+    ((25, 28), (30, 28)),
+    ((33, 28), (37, 28)),
+    ((37, 28), (37, on_slant(37)[1] - 0.5)),
+    ((37, on_slant(37)[1] - 0.5), (25, on_slant(25)[1] - 0.5)),
+]
+# The room with its side walls running 1 m past the outline
+ROOM_SIDES_PAST = [
+    ((25, on_slant(25)[1] + 1.0), (25, 28)),
+    ((25, 28), (30, 28)),
+    ((33, 28), (37, 28)),
+    ((37, 28), (37, on_slant(37)[1] + 1.0)),
+]
+# A room in the outline's bottom-right corner: its wall runs to the right wall
+CORNER = [(on_slant(35), (35, 28)), ((35, 28), (38, 28)), ((41, 28), (45, 28))]
+
+
+def across(deep: float) -> list:
+    """A wall `deep` m in from SLANTED's bottom wall across its whole length, with a 3 m door."""
+    k = 3.0 / 37.0 / 25.5
+    x0 = (5.0 + (28.0 - 8.0 * 3.0 / 37.0 - deep) / 25.5) / (1.0 - k)  # where it meets the left wall
+    up = lambda x: (x, on_slant(x)[1] - deep)  # noqa: E731
+    return [(up(x0), up(24.0)), (up(27.0), up(45.0))]
 
 
 @pytest.mark.parametrize(
-    "walls",
+    "walls, size, expected",
     [
-        SLANTED["walls"] + SLANT_ROOM,
-        SLANTED["walls"] + ALCOVE,
-        SLANTED["walls"] + CLOSED_ROOM,
-        SLANT_IN_PIECES + SLANT_ROOM,
-        [(b, a) if i % 2 else (a, b) for i, (a, b) in enumerate(SLANT_IN_PIECES)] + SLANT_ROOM,
+        (SLANTED["walls"] + SLANT_ROOM, None, SLANTED_LOST),
+        (SLANTED["walls"] + ALCOVE, None, SLANTED_LOST),
+        (SLANTED["walls"] + CLOSED_ROOM, None, SLANTED_LOST),
+        (SLANT_IN_PIECES + SLANT_ROOM, None, SLANTED_LOST),
+        (
+            [(b, a) if i % 2 else (a, b) for i, (a, b) in enumerate(SLANT_IN_PIECES)] + SLANT_ROOM,
+            None,
+            SLANTED_LOST,
+        ),
+        (SLANTED["walls"] + BOX_ROOM, None, SLANTED_LOST),
+        (SLANTED["walls"] + ROOM_SIDES_PAST, (50.0, 45.0), 280),
+        (SLANTED["walls"] + CORNER, None, SLANTED_LOST),
+        (SLANTED["walls"] + across(2.5), None, 229),
+        pytest.param(
+            SLANTED["walls"] + room_on_slant(9.0, 18.0, 5.0),
+            None,
+            SLANTED_LOST,
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="the outline's free end is closed to the room's side wall, not across "
+                "the gap, so the room joins the outside",
+            ),
+        ),
     ],
-    ids=["room", "alcove", "closed-room", "room-on-pieces", "room-on-pieces-both-ways"],
+    ids=[
+        "room",
+        "alcove",
+        "closed-room",
+        "room-on-pieces",
+        "room-on-pieces-both-ways",
+        "box-room",
+        "room-sides-past",
+        "corner-room",
+        "doubled-across",
+        "room-by-the-gap",
+    ],
 )
-def test_a_room_against_the_outline_does_not_keep_the_outside(walls, way):
-    layout = make(**dict(SLANTED, walls=way(walls)))
+def test_a_room_against_the_outline_does_not_keep_the_outside(walls, size, expected, way):
+    layout = make(**dict(SLANTED, size=size or SLANTED["size"], walls=way(walls)))
     assert lost(layout) == 0
     assert len(find_outside_questions(layout)) == 1
-    assert assert_asked_is_lost(layout).sum() == SLANTED_LOST
+    assert assert_asked_is_lost(layout).sum() == expected
 
 
-def test_paper_sample_with_a_room_on_its_bottom_wall_loses_the_outside():
-    # an 11 x 5 m marker-free room with a 3 m door; the fixture already says "outside"
-    paper = sample("paper")
-    on_bottom = lambda x: [x, 45.5 + (x - 12.4) * 0.8 / 33.3]  # noqa: E731
+def paper_with(walls: list, way) -> Layout:
+    """The paper sample, unanswered, with extra walls; every stroke turned by `way`."""
+    data = sample("paper").model_dump()
+    drawn = [(w["a"], w["b"]) for w in data["walls"]] + walls
+    data["walls"] = [{"a": list(a), "b": list(b)} for a, b in way(drawn)]
+    data["outside"] = []
+    return Layout.model_validate(data)
+
+
+def test_paper_sample_with_a_room_on_its_bottom_wall_is_asked_about(way):
+    # an 11 x 5 m marker-free room with a 3 m door
+    on_bottom = lambda x: (x, 45.5 + (x - 12.4) * 0.8 / 33.3)  # noqa: E731
     room = [
-        (on_bottom(28), [28, 41]),
-        ([28, 41], [32, 41]),
-        ([35, 41], [39, 41]),
-        ([39, 41], on_bottom(39)),
+        (on_bottom(28), (28, 41)),
+        ((28, 41), (32, 41)),
+        ((35, 41), (39, 41)),
+        ((39, 41), on_bottom(39)),
     ]
-    data = paper.model_dump()
-    data["walls"] += [{"a": list(a), "b": list(b)} for a, b in room]
-    assert lost(Layout.model_validate(data)) == 582
+    layout = paper_with(room, way)
+    assert lost(layout) == 0
+    assert [q.area_m2 for q in find_outside_questions(layout)] == [145.5]
+    assert assert_asked_is_lost(layout).sum() == 582
 
 
-def test_known_miss_a_room_in_the_outlines_corner_keeps_the_outside():
-    # its stretch of outline runs to the corner, so the run faces the markers on one side only
-    corner = [(on_slant(35), (35, 28)), ((35, 28), (38, 28)), ((41, 28), (45, 28))]
-    assert lost(answered(make(**dict(SLANTED, walls=SLANTED["walls"] + corner)))) == 0
+# Two buildings under one top wall, as in BETWEEN, with the markers placed for it
+BETWEEN_KW = dict(size=(50.0, 30.0), a=(10.0, 10.0), b=(40.0, 10.0), x=(12.0, 15.0))
+# A store room tucked under a building's corner, its wall in line with the building's east wall
+STORE_UNDER_CORNER = [
+    ((5.0, 5.0), (35.0, 5.0)),
+    ((35.0, 5.0), (35.0, 11.0)),
+    ((35.0, 14.0), (35.0, 20.0)),
+    ((35.0, 20.0), (5.0, 20.0)),
+    ((5.0, 20.0), (5.0, 5.0)),
+    ((35.0, 20.0), (35.0, 25.0)),
+    ((30.0, 20.0), (30.0, 25.0)),
+    ((30.0, 25.0), (35.0, 25.0)),
+    ((35.0, 5.0), (45.0, 5.0)),
+    ((35.0, 25.0), (45.0, 25.0)),
+]
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        dict(SLANTED, size=(50.0, 45.0), walls=overshot(3.0) + CORNER),
+        dict(SLANTED, walls=SLANTED["walls"] + across(5.0)),
+        *(
+            dict(BETWEEN_KW, walls=[*BETWEEN, ((20.0 - over, y), (30.0 + over, y))])
+            for y, over in ((10.0, 1.0), (10.0, 1.5), (10.0, 2.0), (10.0, 3.0), (12.0, 1.0))
+        ),
+        dict(
+            BETWEEN_KW,
+            walls=[
+                *BETWEEN,
+                *(((x0, 10.0), (x1, 10.0)) for x0, x1 in ((12, 20), (20, 30), (30, 38))),
+            ],
+        ),
+        dict(size=(50.0, 30.0), walls=STORE_UNDER_CORNER, a=(10.0, 10.0), b=(30.0, 15.0)),
+    ],
+    ids=[
+        "corner-room-wall-past-the-corner",
+        "room-across-the-whole-wall",
+        "store-wall-1-past",
+        "store-wall-1.5-past",
+        "store-wall-2-past",
+        "store-wall-3-past",
+        "store-wall-y12-1-past",
+        "store-wall-in-line-with-interior-walls",
+        "store-room-under-a-building-corner",
+    ],
+)
+def test_a_wall_that_is_not_the_outline_beside_a_room_keeps_the_ground(kw, way):
+    layout = make(**{"x": (20.0, 15.0), **kw, "walls": way(kw["walls"])})
+    assert find_outside_questions(layout) == []
+    assert lost(answered(layout)) == 0
+
+
+# Three regions are asked about; strokes as the reader handed them over
+THREE_QUESTIONS = dict(
+    size=(70.0, 60.0),
+    walls=[
+        ((8.34, 9.95), (29.34, 9.95)),
+        ((33.07, 9.95), (44.48, 9.95)),
+        ((44.48, 9.95), (44.48, 35.55)),
+        ((44.48, 38.66), (44.48, 42.02)),
+        ((44.48, 42.02), (44.48, 42.79)),
+        ((46.73, 31.07), (46.73, 35.18)),
+        ((44.48, 42.02), (38.73, 42.02)),
+        ((35.26, 42.02), (8.34, 42.02)),
+        ((8.34, 42.02), (5.86, 42.02)),
+        ((11.73, 43.03), (10.97, 43.03)),
+        ((8.34, 42.02), (8.34, 9.95)),
+        ((8.34, 9.95), (8.34, 8.04)),
+        ((9.24, 40.16), (9.24, 10.83)),
+        ((17.07, 23.45), (22.23, 24.17)),
+    ],
+    a=(28.29, 32.91),
+    b=(11.68, 18.28),
+    x=(29.38, 27.98),
+)
+
+
+def test_three_regions_are_three_questions(way):
+    layout = make(**dict(THREE_QUESTIONS, walls=way(THREE_QUESTIONS["walls"])))
+    assert [q.area_m2 for q in find_outside_questions(layout)] == [99.0, 16.0, 14.25]
+
+
+@pytest.mark.xfail(
+    strict=True, reason="several outside answers together cut off ground no question showed"
+)
+def test_three_outside_answers_take_only_the_ground_they_showed(way):
+    assert_asked_is_lost(make(**dict(THREE_QUESTIONS, walls=way(THREE_QUESTIONS["walls"]))))
+
+
+GAP_CLOSED_TO_THE_ROOM = pytest.mark.xfail(
+    strict=True, reason="the gap is closed to the room's side wall, not across the gap"
+)
+
+
+@pytest.mark.parametrize("deep", [3.5, 5.0, 8.0])
+@pytest.mark.parametrize("wide", [6.0, 9.0])
+@pytest.mark.parametrize(
+    "x0",
+    [
+        pytest.param(9.0, marks=GAP_CLOSED_TO_THE_ROOM),
+        *(12.0, 16.0, 20.0, 24.0, 28.0, 32.0, 36.0),
+    ],
+)
+def test_every_room_along_the_slanted_wall_is_asked_about(x0, wide, deep, way):
+    walls = SLANTED["walls"] + room_on_slant(x0, min(x0 + wide, 45.0), deep)
+    layout = make(**dict(SLANTED, walls=way(walls)))
+    assert len(find_outside_questions(layout)) == 1
+    assert lost(answered(layout)) == SLANTED_LOST
+
+
+@pytest.mark.parametrize("over", [0.0, 0.5, 1.0, 2.0, 3.0])
+@pytest.mark.parametrize("y", [7.0, 8.0, 10.0, 12.0, 15.0, 18.0])
+def test_every_store_wall_across_the_yard_keeps_the_yard(y, over, way):
+    wall = ((20.0 - over, y), (30.0 + over, y))
+    layout = make(**dict(BETWEEN_KW, walls=way([*BETWEEN, wall])))
+    assert lost(answered(layout)) == 0

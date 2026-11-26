@@ -20,6 +20,7 @@ OVERSHOOT_M = 3.0  # a wall running on this far past a corner is the corner draw
 STRAIGHT_DEG = 20.0  # pieces end to end that turn less than this are one straight run
 STEP_M = 0.25
 BESIDE_M = 0.75  # the cell this far from a wall's centre line is right beside it, clear of the wall
+MIN_OUTLINE_M = 1.0  # the outline must run on beside a room at least this far; a safety margin
 
 Point = tuple[float, float]
 Gap = tuple[Point, Point]
@@ -236,7 +237,11 @@ def _drawn_in(
         return drawn
     rooms = (labels > 0) & ~held & ~np.isin(labels, ids)  # cut off, not at the box's edge
     to_room, to_ink = (distance_transform_edt(~mask) * grid.cell_m for mask in (rooms, ink))
-    pieces = _drawing(layout, grid, to_held, to_room, to_ink)
+    # a wall cell reads as the ground next to it, so the cell behind a wall is never just wall
+    apart, (rows, cols) = distance_transform_edt(labels == 0, return_indices=True)
+    outside = np.where(apart <= 1.5, labels[rows, cols], 0)
+    outside[~np.isin(outside, ids)] = 0
+    pieces = _drawing(layout, grid, to_held, to_room, to_ink, outside)
     if pieces is not None:
         drawing = np.zeros(grid.shape, bool)
         for a, b in pieces:
@@ -293,11 +298,17 @@ class _Walls:
 
 
 def _drawing(
-    layout: Layout, grid: Grid, to_held: np.ndarray, to_room: np.ndarray, to_ink: np.ndarray
+    layout: Layout,
+    grid: Grid,
+    to_held: np.ndarray,
+    to_room: np.ndarray,
+    to_ink: np.ndarray,
+    outside: np.ndarray,
 ) -> list[tuple[Point, Point]] | None:
     """The walls near the ink less the strokes that are the outline after all: doubled lines,
     overshooting corners, the outline behind a room. `to_*`: metres to the markers' ground, to a
-    room, to the ink. None: nothing to take away."""
+    room, to the ink; `outside`: the label of each cell of ground at the box's edge, else 0.
+    None: nothing to take away."""
     near_held = to_held <= OUTLINE_REACH_M
     walls = _Walls(layout)
     reach = WALL_THICKNESS_M + 2 * grid.cell_m
@@ -308,7 +319,7 @@ def _drawing(
     _doubled(walls, grid, near_held, loose, chosen)
     ends = np.concatenate([walls.a, walls.b])
     _overshoots(walls, grid, near_held, loose, _at(grid, to_ink, ends) <= reach + OVERSHOOT_M)
-    _behind_rooms(walls, grid, to_held, to_room, to_ink <= reach, loose, chosen)
+    _behind_rooms(walls, grid, to_held, to_room, outside, to_ink <= reach, loose, chosen)
     if not any(loose[i].any() for i in chosen):
         return None
     pieces: list[tuple[Point, Point]] = []
@@ -349,13 +360,13 @@ def _behind_rooms(
     grid: Grid,
     to_held: np.ndarray,
     to_room: np.ndarray,
+    outside: np.ndarray,
     inked: np.ndarray,
     loose: list[np.ndarray],
     which: np.ndarray,
 ) -> None:
-    """Mark the inked stretches of these walls with a room right beside them, on a straight run
-    with the markers' ground right beside it on that same side, without ink, on both sides of
-    them."""
+    """Mark the inked stretches of these walls with a room right beside them and outside ground
+    behind, where their straight run is the outline beside the room on at least one side."""
     done: set[int] = set()
     for i in which:
         if i in done:
@@ -370,17 +381,31 @@ def _behind_rooms(
         ahead = np.concatenate([np.full(len(k), a) for (_, a), k in zip(run, steps, strict=True)])
         # one side of the whole run, whichever way each piece was drawn
         normal = walls.unit[owner][:, ::-1] * [-1.0, 1.0] * np.where(ahead, 1.0, -1.0)[:, None]
+        along = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(points, axis=0).T))])
         ink = _at(grid, inked, points)
         bridged = np.zeros(len(points), bool)
         for side in (1.0, -1.0):  # the same test on both sides: the stroke's direction can't matter
             beside = points + side * BESIDE_M * normal
-            flank = ~ink & (_at(grid, to_held, beside) == 0)
+            behind = _at(grid, outside, points - side * BESIDE_M * normal)
+            held = _at(grid, to_held, beside) == 0
             room = ink & (_at(grid, to_room, beside) <= grid.cell_m)  # past a side wall's cells
-            before = np.logical_or.accumulate(flank)
-            after = np.logical_or.accumulate(flank[::-1])[::-1]
-            bridged |= room & before & after
+            for region in np.unique(behind[room & (behind > 0)]):
+                flank = _long(held & (behind == region), along)  # the outline: same ground behind
+                before = np.logical_or.accumulate(flank)
+                after = np.logical_or.accumulate(flank[::-1])[::-1]
+                bridged |= room & (behind == region) & (before | after)
         for j, k in zip(owner[bridged], step[bridged], strict=True):
             loose[j][k] = True
+
+
+def _long(mask: np.ndarray, along: np.ndarray) -> np.ndarray:
+    """The stretches of `mask` that run at least `MIN_OUTLINE_M` along the run."""
+    edges = np.diff(np.concatenate([[0], mask.astype(np.int8), [0]]))
+    out = np.zeros_like(mask)
+    for start, stop in zip(np.flatnonzero(edges == 1), np.flatnonzero(edges == -1), strict=True):
+        if along[stop - 1] - along[start] >= MIN_OUTLINE_M:
+            out[start:stop] = True
+    return out
 
 
 def _overshoots(

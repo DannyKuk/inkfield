@@ -218,6 +218,30 @@ def vestibule(depth_y0: float, depth_y1: float, door2_y: float) -> list[Wall]:
     )
 
 
+def closet(deep: float, wide: float = 1.6) -> list[Wall]:
+    """Walls at x 20 and 20.4 + `deep` across the map, each with a 1.0 m door at y 10.7, closed
+    into a box `wide` m long (clear) by two short walls: a closet between facing doors."""
+    y0 = 10.7 - wide / 2 - 0.2
+    x1 = 20.4 + deep
+    return (
+        divider((10.7, 1.0))
+        + divider((10.7, 1.0), x=x1)
+        + [((20.0, y0), (x1, y0)), ((20.0, y0 + wide + 0.4), (x1, y0 + wide + 0.4))]
+    )
+
+
+def niche() -> list[Wall]:
+    """A wall across the map with a 3 m door at y 25 and a niche 1.0 m wide, 0.4 m deep."""
+    return [
+        ((20.0, 1.0), (20.0, 10.0)),
+        ((20.0, 10.0), (20.6, 10.0)),
+        ((20.6, 10.0), (20.6, 11.4)),
+        ((20.6, 11.4), (20.0, 11.4)),
+        ((20.0, 11.4), (20.0, 23.3)),
+        ((20.0, 26.7), (20.0, 29.0)),
+    ]
+
+
 FIELD = [
     rect(12 + 3.3 * i, 10 + 3.3 * j, 14 + 3.3 * i, 12 + 3.3 * j) for i in range(4) for j in range(3)
 ]
@@ -609,6 +633,66 @@ CASES = [
         + [((x, 11.95), (x, 20.0)) for x in (15.0, 22.0)],
         [(5.0, 10.2, 33.0, 11.8)],
     ),
+    Case(
+        "room-wobbly-short",
+        "walls drawn in pieces",
+        "the 14 x 12 m room with four 1.0 m doors, drawn by hand in 1 m pieces 5 cm off the line",
+        jittered(ROOM14, step=1.0),
+        [door(16.0, 8.0), door(26.0, 14.0), door(19.0, 20.0), door(12.0, 17.0)],
+    ),
+    Case(
+        "room-wobbly-shorter",
+        "walls drawn in pieces",
+        "as above, in 0.5 m pieces",
+        jittered(ROOM14, step=0.5),
+        [door(16.0, 8.0), door(26.0, 14.0), door(19.0, 20.0), door(12.0, 17.0)],
+    ),
+    Case(
+        "corridor-half-metre",
+        "corridors",
+        "a 0.5 m corridor, 10 m long, between two rooms",
+        two_rooms(0.5),
+        [(14.0, 12.5, 24.0, 13.5)],
+        markers=ROOMS_MARKERS,
+    ),
+    Case(
+        "corridor-narrow",
+        "corridors",
+        "a 0.9 m corridor, 10 m long, between two rooms",
+        two_rooms(0.9),
+        [(14.0, 12.3, 24.0, 13.7)],
+        markers=ROOMS_MARKERS,
+    ),
+    Case(
+        "closet-shallow",
+        "doors in series",
+        "a box 1.6 m long and 1.0 m deep between two facing 1.0 m doors",
+        closet(1.0),
+        [door(20.0, 10.7), door(21.4, 10.7)],
+    ),
+    Case(
+        "closet-dead-end",
+        "doors in series",
+        "a 1.0 m door into a box 1.6 m long and 1.0 m deep with no other way out",
+        [((20.0, 9.7), (20.0, 10.0)), ((20.0, 11.4), (20.0, 11.7))]
+        + [((20.0, 9.7), (21.4, 9.7)), ((21.4, 9.7), (21.4, 11.7)), ((21.4, 11.7), (20.0, 11.7))],
+        [door(20.0, 10.7)],
+    ),
+    Case(
+        "niche",
+        "doors in series",
+        "a niche 1.0 m wide and 0.4 m deep in a wall: nothing to pass through",
+        niche(),
+        [],
+    ),
+    Case(
+        "crate-blocks-door",
+        "things beside or behind a door",
+        "a crate wider than a 1.0 m door, 0.4 m behind it: the seams beside it are shut",
+        divider((10.7, 1.0)),
+        [],
+        covers=[rect(20.6, 9.9, 21.4, 11.5)],
+    ),
     # --- samples ------------------------------------------------------------------------------
     Case(
         "paper-sample",
@@ -636,11 +720,16 @@ CASES = [
 MAIN_WRONG: dict[str, str] = {
     "hall-doors-near-end": "the walk test misses the bottom door: its probe jumps the 1.0 m hall",
     "side-rooms-jittered": "the walk test counts gaps across corners between hand-drawn pieces",
+    "room-wobbly-short": "the walk test counts gaps across corners between hand-drawn pieces",
+    "room-wobbly-shorter": "the walk test counts gaps across corners between hand-drawn pieces",
+    "niche": "the walk test counts the gap across a shallow niche",
+    "crate-blocks-door": "the walk test counts a door whose far side is a pocket shut by seams",
 }
 # Rows right as drawn whose turned or reversed drawing fails: the walk test is not the same
 # from both sides of a gap.
 TURNED_WRONG: dict[str, str] = {
     "hall-doors-end-narrow": "turned or reversed, the walk test misses the bottom door",
+    "closet-dead-end": "turned or reversed, a gap across the closet counts and takes the marker",
 }
 
 

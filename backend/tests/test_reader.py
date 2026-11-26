@@ -10,7 +10,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from app.layout import Layout, Markers
-from app.reader import DEFAULT_WIDTH_M, load_image, parts, read_sketch
+from app.reader import DEFAULT_WIDTH_M, load_image, parts, read_sketch, trace
 from app.reader.ink import dilate
 from app.reader.join import DOOR_GAP
 from app.reader.sketch import Reading
@@ -650,6 +650,58 @@ def test_a_small_drawing_near_the_paper_edge_reads_as_on_a_white_page(draw, prob
     assert reading.pixels.outside
     assert not _dropped(reading, *probe)
     assert _counts(reading) == _counts(read_sketch(_white(page)))
+
+
+@pytest.mark.parametrize("box", [(400, 300, 600, 400), (300, 200, 800, 500), (400, 300, 600, 300)])
+@pytest.mark.parametrize("on", ["white page", "test photo", "turned sheet"])
+def test_a_big_closed_rectangle_reads_all_four_sides(box: tuple[int, ...], on: str) -> None:
+    """A rectangle too big for a cover is one loop of walls; its closing stretch used to be lost."""
+    page = {
+        "white page": _white,
+        "test photo": lambda d: _photo(d, corners=AXIS),
+        "turned sheet": _photo,
+    }[on](lambda p: _box(p, *box))
+    reading = read_sketch(page)
+    assert len(reading.walls) == 4 and reading.covers == []
+    assert f1_against_ink(reading)["recall"] > 0.99
+
+
+def test_a_loop_that_starts_at_a_junction_keeps_its_closing_side() -> None:
+    side = range(60)
+    path = [(10, 10 + i) for i in side] + [(10 + i, 70) for i in side]
+    path += [(70, 70 - i) for i in side] + [(70 - i, 10) for i in side] + [(10, 10)]
+    assert trace.loop_corners(path, 3.0, junction=True) == [
+        (10, 10),
+        (70, 10),
+        (70, 70),
+        (10, 70),
+        (10, 10),
+    ]
+
+
+def test_a_loop_hanging_off_one_junction_pixel_keeps_its_closing_side(monkeypatch) -> None:
+    """A 1 px diamond with a tail at its left corner: the walk round the diamond starts and ends
+    at that corner, the one junction pixel."""
+    k, r, c = 40, 60, 40
+    part = np.zeros((120, 160), bool)
+    for i in range(k + 1):
+        part[r - i, c + i] = part[r + i, c + i] = True
+        part[r - k + i, c + k + i] = part[r + k - i, c + k + i] = True
+    part[r, c - 30 : c] = True
+    seen = []
+    loop_corners = trace.loop_corners
+    monkeypatch.setattr(trace, "loop_corners", lambda *a, **kw: seen.append(a) or loop_corners(*a))
+    segments = trace.trace_segments(part, min_path_px=3, eps=3.0)
+    assert [a[2] for a in seen] == [True]  # walked as a loop from a junction
+    assert sorted(segments) == sorted(
+        [
+            ((10.0, 60.0), (40.0, 60.0)),
+            ((40.0, 60.0), (80.0, 20.0)),
+            ((80.0, 20.0), (120.0, 60.0)),
+            ((120.0, 60.0), (80.0, 100.0)),
+            ((80.0, 100.0), (40.0, 60.0)),
+        ]
+    )
 
 
 @pytest.mark.parametrize("inset", [4, 6, 8, 10])

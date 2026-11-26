@@ -242,9 +242,12 @@ def usage_from_body(body: Mapping[str, Any]) -> tuple[int, int, float | None]:
 class CancelSafe:
     """Mixin for chat models: a cancelled async call reports an error, so its ticket settles."""
 
-    async def _agenerate(self, messages, stop=None, run_manager=None, **kwargs):
+    # Wraps the step above both `_agenerate` and the streaming path, which skips `_agenerate`.
+    async def _agenerate_with_cache(self, messages, stop=None, run_manager=None, **kwargs):
         try:
-            return await super()._agenerate(messages, stop, run_manager, **kwargs)  # type: ignore[misc]
+            return await super()._agenerate_with_cache(  # type: ignore[misc]
+                messages, stop=stop, run_manager=run_manager, **kwargs
+            )
         except asyncio.CancelledError as error:
             if run_manager is not None:
                 await run_manager.on_llm_error(error)

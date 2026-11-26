@@ -1,4 +1,4 @@
-"""The read stage: a photo is read for real; letter and block-or-room questions pause the run."""
+"""The read stage: a photo is read for real; letters, block or room and outside pause the run."""
 
 import io
 import json
@@ -14,6 +14,7 @@ from PIL import Image, ImageDraw
 
 from app.agent import read_stage
 from app.agent.runs import RUNS_DB, PipelineRunner
+from app.layout import Layout
 from app.llm.cost import CallStore, ledger_for
 from app.llm.decision import DecisionClient
 from app.main import create_app
@@ -22,6 +23,8 @@ from app.reader.markers import Letter, check_markers, read_markers
 from app.settings import Settings
 from tests.test_api_runs import settle
 from tests.test_llm_factory import settings as live_settings
+from tests.test_map_area import lost
+from tests.test_map_area import sample as fixture
 from tests.test_pipeline import with_runner
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -122,11 +125,21 @@ def send(client: TestClient, run: dict[str, Any], answer: str) -> Any:
     return client.post(f"/runs/{run['id']}/answer", json=body)
 
 
-def replayed_layout() -> dict[str, Any]:
+def replayed_layout(outside: bool = True) -> dict[str, Any]:
     """The paper sample read with Jev's recorded answers, outside the pipeline."""
     reading = read_sketch(load_image(PAPER))
     layout = read_markers(reading, DecisionClient(live_settings(), ledger=None))
-    return layout.model_dump(mode="json")
+    return {**layout.model_dump(mode="json"), "outside": [PAPER_OUTSIDE] if outside else []}
+
+
+PAPER_OUTSIDE = [9.75, 46.75]  # the answer point behind the bottom-left gap, as in the fixture
+
+
+def past_outside(client: TestClient, run: dict[str, Any], answer: str = "outside") -> Any:
+    """Answers the question about the ground behind the paper sample's bottom-left gap."""
+    assert (run["status"], run["question"]["kind"]) == ("waiting", "outside")
+    assert send(client, run, answer).status_code == 202
+    return settle(client, run["id"])
 
 
 def as_drawn(image: Image.Image) -> dict[str, Any]:
@@ -136,14 +149,37 @@ def as_drawn(image: Image.Image) -> dict[str, Any]:
     return check_markers(reading, letters).model_dump(mode="json")
 
 
-def test_the_paper_sample_is_read_with_recorded_answers_and_goes_on_to_check(client) -> None:
+def test_the_paper_sample_asks_about_the_ground_behind_its_gap_and_outside_drops_it(client):
     run = start(client, paper())
-    assert (run["status"], run["stage"]) == ("waiting", "approve")  # nothing was unclear
+    assert (run["status"], run["stage"]) == ("waiting", "read_question")
+    question = run["question"]
+    assert (question["kind"], question["round"], question["skip"]) == ("outside", 0, "skip")
+    assert "147 m²" in question["question"]
+    assert [o["id"] for o in question["options"]] == ["outside", "map"]
+    area = question["options"][0]["area"]
+    assert area == question["options"][1]["area"]
+    assert area["area_m2"] == 147.0 and len(area["polygon"]) >= 3
+    assert area["point"] == PAPER_OUTSIDE == list(fixture("paper").outside[0])
+    assert len(area["gaps"]) == 1  # the bottom-left gap, 2.9 m
+    assert run["versions"] == []
+    assert send(client, run, "nonsense").status_code == 422
+    run = past_outside(client, run)
+    assert (run["status"], run["stage"]) == ("waiting", "approve")
     assert run["question"]["round"] == 1
     assert run["versions"][0]["note"] == "as read"
     first = client.get(f"/runs/{run['id']}").json()["layout"]
     assert first == replayed_layout()
+    assert lost(Layout.model_validate(first)) == 588  # the fixture's 582, as this reader draws it
     assert run["cost_usd"] > 0  # the recorded letters call was billed to the run
+
+
+@pytest.mark.parametrize("answer", ["map", "skip"])
+def test_part_of_the_map_or_skip_keeps_the_ground(client, answer) -> None:
+    run = past_outside(client, start(client, paper()), answer)
+    assert (run["status"], run["stage"]) == ("waiting", "approve")
+    layout = client.get(f"/runs/{run['id']}").json()["layout"]
+    assert layout == replayed_layout(outside=False)
+    assert lost(Layout.model_validate(layout)) == 0
 
 
 def test_letters_pause_the_run_and_the_answer_resumes_it(client, monkeypatch) -> None:
@@ -182,7 +218,7 @@ def test_letters_pause_the_run_and_the_answer_resumes_it(client, monkeypatch) ->
         assert response.json()["error"]["code"] == "invalid_answer"
     assert settle(client, run["id"])["status"] == "waiting"  # a refused answer changes nothing
     assert send(client, run, json.dumps(picks)).status_code == 202
-    run = settle(client, run["id"])
+    run = past_outside(client, settle(client, run["id"]))
     assert (run["status"], run["stage"], run["question"]["round"]) == ("waiting", "approve", 1)
     assert client.get(f"/runs/{run['id']}").json()["layout"] == replayed_layout()
 
@@ -200,7 +236,7 @@ def test_a_lost_mark_labelled_other_is_left_out(client, monkeypatch) -> None:
         for i, o in enumerate(options)
     }
     assert send(client, run, json.dumps(picks)).status_code == 202
-    run = settle(client, run["id"])
+    run = past_outside(client, settle(client, run["id"]))
     layout = client.get(f"/runs/{run['id']}").json()["layout"]
     assert layout["markers"]["objective"] == options[box]["position"]
     before = replayed_layout()
@@ -259,7 +295,7 @@ def test_block_or_room_pauses_and_the_answer_decides(
         assert len(option["area"]["polygon"]) >= 3 and inside(option["area"]["polygon"], box)
         assert option["area"]["area_m2"] >= 50
     assert send(client, run, answer).status_code == 202
-    run = settle(client, run["id"])
+    run = past_outside(client, settle(client, run["id"]), "map")
     assert (run["status"], run["stage"]) == ("waiting", "approve")
     layout = client.get(f"/runs/{run['id']}").json()["layout"]
     before = as_drawn(image)
@@ -294,10 +330,13 @@ def test_questions_survive_a_restart_and_jev_is_asked_and_billed_once(
     assert (run.status, run.question["kind"]) == ("waiting", "block_or_room")
     assert run.question["interrupt_id"] != first_id
     run = with_runner(settings, lambda r: r.answer(run.id, run.question["interrupt_id"], "block"))
+    assert (run.status, run.question["kind"]) == ("waiting", "outside")
+    run = with_runner(settings, lambda r: r.answer(run.id, run.question["interrupt_id"], "outside"))
     assert (run.status, run.stage) == ("waiting", "approve")
     assert len(jev.requests) == 2  # one letters call, one block-or-room call, never repeated
     state = with_runner(settings, lambda r: r.state(run.id))
-    assert state["read_answers"] == {"letters": json.dumps(picks), "area:0": "block"}
+    answers = {"letters": json.dumps(picks), "area:0": "block", "outside:0": "outside"}
+    assert state["read_answers"] == answers
     assert state["read_question"] is None
     billed = CallStore(settings.runs_dir / RUNS_DB).total(run.id)
     assert billed == pytest.approx(2 * CALL_COST)

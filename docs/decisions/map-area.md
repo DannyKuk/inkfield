@@ -14,7 +14,7 @@
 
    The drawing is never changed. Any mix of answers is safe: dropping fewer regions than before never cuts one marker off from another.
 5. **Markers' own ground.** Ground that holds a marker, or is a marker's only way to another marker, is never dropped, so it is never asked about.
-6. **Where and who.** Code in `app/rules/map_area.py` finds the regions; it needs the confirmed markers. The read stage asks last, after block-or-room: a "block" answer fills an area and a "room" answer turns an outline into walls, and both change what is cut off. No model is asked and no answer is suggested: code already knows what a picture would show.
+6. **Where and who.** Code in `app/rules/map_area.py` finds the regions; it needs the confirmed markers. The read stage (`_outside` in `app/agent/read_stage.py`) asks last, after block-or-room: a "block" answer fills an area and a "room" answer turns an outline into walls, and both change what is cut off. No model is asked and no answer is suggested: code already knows what a picture would show.
 7. **Where the answer lives.** The layout's optional `outside` list: one point per region called outside (the walked-to cell deepest inside it). `map_area` drops a cut-off region when no marker walks to it or when it holds such a point, so rules and bots read the same map, and the answer survives saving and loading. A point that later lands on the markers' ground, or in ground that is no longer cut off, does nothing (the guards win). "Part of the map" stores nothing: no answer already keeps the ground. Regions don't depend on the answers, so the questions stay the same while they are answered one by one.
 
 ## Cases

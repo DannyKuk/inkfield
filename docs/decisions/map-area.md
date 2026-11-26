@@ -59,7 +59,7 @@ Cut-off ground stays when the user drew something in it: a cover, or a wall more
 1. **A doubled line.** A wall piece that runs alongside an outline wall (a wall within 2 m of the markers' ground), at most 3 m from it and within 15° of parallel, is that outline drawn twice. Only the part beside the outline wall counts; the part that runs on past its end is still ink.
 2. **An overshooting corner.** The end of a straight run of wall that goes on at most 3 m past where another wall meets or crosses it, and ends free, is the corner drawn past. The run is measured over pieces end to end, so a 10 m yard wall the reader split into 2.5 m pieces is still a wall.
 
-A strip between the two lines of a doubled wall is closed at both ends; it stays on the map and is not asked about. Rule 10 skips it, as it touches ground off the map.
+A strip between the two lines of a doubled wall is closed at both ends, so it is not asked about and stays on the map; once the outside goes, markers no longer reach it, and rule 10 skips it as it touches ground off the map. The question dashes its closed ends too. Maps without such strokes get the same map as before (both samples); `map_area` takes 3.5 ms on the samples as before, and about 95 ms instead of 60 on a random map of 400 crossing walls.
 
 | Case | Layout (SLANTED, the 40 × 31 m test outline) | Ground outside |
 |---|---|---|

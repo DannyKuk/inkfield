@@ -496,15 +496,8 @@ def overshot(by: float, own_piece: bool = False) -> list:
 
 
 def drawn(out: float = 0.0) -> list:
-    """SLANTED's outline as a polygon, its bottom wall `out` m further out."""
-    return [
-        (5.0, 5.0),
-        (45.0, 5.0),
-        (45.0, 36.0 + out),
-        (8.0, 33.0 + out),
-        (8.0, 33.0),
-        (6.0, 30.5),
-    ]
+    """SLANTED's outline as a polygon, its bottom wall `out` m further out (+) or in (-)."""
+    return [(5.0, 5.0), (45.0, 5.0), (45.0, 36.0 + out), (8.0, 33.0 + out), (6.0, 30.5)]
 
 
 def outside_of(grid: Grid, polygon: list) -> np.ndarray:
@@ -520,16 +513,16 @@ def outside_of(grid: Grid, polygon: list) -> np.ndarray:
 @pytest.mark.parametrize(
     "walls, outline, expected",
     [
-        (doubled(0.8), drawn(0.8), 259),
-        (doubled(1.6), drawn(1.6), 297),
-        (doubled(2.5), drawn(2.5), 246),
-        (doubled(1.6, 15), drawn(1.6), 297),
-        (doubled(-0.8), drawn(), 226),
-        (doubled(-2.5), drawn(), 226),
-        (overshot(2.0), drawn(), 538),
-        (overshot(2.5), drawn(), 617),
-        (overshot(3.0), drawn(), 696),
-        (overshot(3.0, own_piece=True), drawn(), 696),
+        (doubled(0.8), drawn(), 255),
+        (doubled(1.6), drawn(), 394),
+        (doubled(2.5), drawn(), 481),
+        (doubled(1.6, 15), drawn(), 394),
+        (doubled(-0.8), drawn(-0.8), 223),
+        (doubled(-2.5), drawn(-2.5), 461),
+        (overshot(2.0), drawn(), 533),
+        (overshot(2.5), drawn(), 612),
+        (overshot(3.0), drawn(), 691),
+        (overshot(3.0, own_piece=True), drawn(), 691),
     ],
     ids=[
         "doubled-0.8-out",

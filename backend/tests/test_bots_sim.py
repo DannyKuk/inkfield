@@ -10,7 +10,7 @@ import pytest
 from app.bots import Arena, play_round
 from app.bots.sim import HP, ROLES, TIME_LIMIT_S
 from app.layout import Layout
-from app.rules.grid import Grid
+from app.rules.grid import Grid, point_in_polygon
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -179,3 +179,91 @@ def test_layout_is_not_changed():
     play_round(Arena(layout), 1)
     assert layout.model_dump() == before
     assert dataclasses.is_dataclass(play_round(Arena(layout), 1))
+
+
+SPAWN_LOW = rect(14, 14, 21, 16.5)  # over spawn A; its cleared square is x 18.5 to 22, y 13.5 to 17
+X_LOW = rect(35, 12, 42, 16)  # over X; cleared x 33.5 to 37, y 13.5 to 17
+TOUCHING_LOW = rect(48, 12, 53, 13.5)  # its lower edge is the top of spawn B's cleared square
+SPAWN_FULL = rect(44, 14, 51, 16.5)  # over spawn B
+SEALING_LOW = rect(16, 11, 25, 20)  # over all of spawn A's cleared square, 2.5 m or more past it
+MARKER_COVERS = {
+    "partly": [(SPAWN_LOW, "low"), (X_LOW, "low"), (TOUCHING_LOW, "low"), (SPAWN_FULL, "full")],
+    "sealed": [(SEALING_LOW, "low")],
+}
+
+
+@pytest.fixture(scope="module")
+def marker_arenas() -> dict[str, Arena]:
+    """Two 60 x 30 m maps with covers drawn over the markers: partly, or sealing spawn A in."""
+    walls = [((2, 2), (58, 2)), ((58, 2), (58, 28)), ((58, 28), (2, 28)), ((2, 28), (2, 2))]
+    markers = {"spawn_a": [20.25, 15.25], "spawn_b": [50.25, 15.25], "objective": [35.25, 15.25]}
+    return {
+        name: Arena(
+            Layout.model_validate(
+                {
+                    "version": 1,
+                    "size_m": [60.0, 30.0],
+                    "walls": [{"a": list(a), "b": list(b)} for a, b in walls],
+                    "covers": [{"points": p, "height": h} for p, h in covers],
+                    "markers": markers,
+                }
+            )
+        )
+        for name, covers in MARKER_COVERS.items()
+    }
+
+
+# map, bot, shooter, low shape the bot stands in, shielded at its own cell, covered in a fight
+INSIDE_LOW_COVER = {
+    "inside, shooter 8 m away past the far edge": (
+        "partly", (20.25, 15.25), (12.25, 15.25), SPAWN_LOW, True, True),
+    "inside, shooter 17 m away past the far edge": (
+        "partly", (20.25, 15.25), (3.25, 15.25), SPAWN_LOW, True, True),
+    "inside, shooter at an angle past a far edge": (
+        "partly", (20.25, 15.25), (8.25, 25.25), SPAWN_LOW, True, True),
+    "inside, shooter past the near edge": (
+        "partly", (20.25, 15.25), (30.25, 15.25), SPAWN_LOW, True, True),
+    "inside, shooter inside the same shape": (
+        "partly", (20.25, 15.25), (18.75, 15.25), SPAWN_LOW, False, True),
+    "inside X's cover, shooter 18 m east": (
+        "partly", (36.75, 13.75), (55.25, 13.75), X_LOW, True, True),
+    "inside X's cover, shooter 9 m north": (
+        "partly", (36.75, 13.75), (36.75, 4.25), X_LOW, True, True),
+    "just outside, shooter on its side": (
+        "partly", (22.25, 15.25), (30.25, 15.25), None, False, True),
+    "just outside, shooter past the shape": (
+        "partly", (22.25, 15.25), (8.25, 15.25), None, True, True),
+    "4 m off the shape, shooter on its side": (
+        "partly", (26.25, 15.25), (40.25, 20.25), None, False, False),
+    "shape touching the cleared square, shooter past it": (
+        "partly", (51.75, 13.75), (51.75, 5.25), None, True, True),
+    "shape touching the cleared square, shooter on the bot's side": (
+        "partly", (51.75, 13.75), (51.75, 25.25), None, False, False),
+    "inside full cover": (
+        "partly", (50.25, 15.25), (30.25, 22.25), None, False, False),
+    "sealed in, shooter 14 m west": (
+        "sealed", (20.25, 15.25), (6.25, 15.25), SEALING_LOW, True, True),
+    "sealed in, shooter 15 m south-east": (
+        "sealed", (20.25, 15.25), (30.25, 26.25), SEALING_LOW, True, True),
+    "sealed in, corner cell, shooter 9.5 m north": (
+        "sealed", (18.75, 13.75), (18.75, 4.25), SEALING_LOW, True, True),
+    "sealed in, shooter 35 m east": (
+        "sealed", (20.25, 15.25), (55.25, 15.25), SEALING_LOW, True, True),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("name", "bot", "shooter", "shape", "at_cell", "covered"),
+    INSIDE_LOW_COVER.values(),
+    ids=INSIDE_LOW_COVER.keys(),
+)
+def test_low_cover_over_a_spawn_or_x_shields_a_bot_inside_it(
+    marker_arenas, name, bot, shooter, shape, at_cell, covered
+):
+    arena = marker_arenas[name]
+    cell, gun = (arena.index(arena.grid.cell_of(p)) for p in (bot, shooter))
+    assert not arena.blocked.flat[cell] and arena.xy(cell) == bot  # a walkable cell centre
+    lows = [p for p, h in MARKER_COVERS[name] if h == "low" and point_in_polygon(*bot, p)]
+    assert lows == ([shape] if shape else [])
+    assert bool(arena._shielded(np.array([cell]), gun)[0]) == at_cell
+    assert arena.in_cover(cell, gun) == covered

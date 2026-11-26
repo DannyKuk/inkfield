@@ -285,9 +285,9 @@ def test_large_upload_never_reaches_disk_unstripped(
 
 
 def post_chunked(
-    client: TestClient, content_type: str, chunks: list[bytes]
+    client: TestClient, content_type: str, chunks: list[bytes], path: str = "/runs"
 ) -> tuple[dict[str, Any], int]:
-    """POSTs /runs as raw ASGI messages with no Content-Length; returns (reply, chunks pulled).
+    """POSTs `path` as raw ASGI messages with no Content-Length; returns (reply, chunks pulled).
 
     TestClient reads a whole body before sending, so it cannot show how much the app consumed.
     """
@@ -314,8 +314,8 @@ def post_chunked(
         "http_version": "1.1",
         "method": "POST",
         "scheme": "http",
-        "path": "/runs",
-        "raw_path": b"/runs",
+        "path": path,
+        "raw_path": path.encode(),
         "query_string": b"",
         "root_path": "",
         "headers": [(b"content-type", content_type.encode())],
@@ -326,6 +326,63 @@ def post_chunked(
     start = next(m for m in sent if m["type"] == "http.response.start")
     body = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
     return {"status": start["status"], **json.loads(body)}, pulled
+
+
+JSON = {"content-type": "application/json"}
+
+
+def test_answer_over_the_limit_is_refused(client: TestClient) -> None:
+    body = json.dumps({"interrupt_id": "x", "answer": "y" * 100_000}).encode()
+    assert_error(client.post("/runs/nope/answer", content=body, headers=JSON), 413, "too_large")
+    chunks = [body[i : i + 1024] for i in range(0, len(body), 1024)]
+    reply, pulled = post_chunked(client, "application/json", chunks, path="/runs/nope/answer")
+    assert (reply["status"], reply["error"]["code"]) == (413, "too_large")
+    assert pulled <= 20 < len(chunks)
+
+
+def test_longest_letters_answer_fits_the_limit(client: TestClient) -> None:
+    pairs = {f"c{i}": "other" for i in range(read_stage.MAX_LETTERS_ANSWER)}
+    inner = json.dumps(pairs)[: read_stage.MAX_LETTERS_ANSWER]
+    body = json.dumps({"interrupt_id": "x", "answer": inner}).encode()
+    assert_error(client.post("/runs/nope/answer", content=body, headers=JSON), 404, "run_not_found")
+
+
+def test_answer_needs_a_json_content_type(client: TestClient) -> None:
+    body = b'{"interrupt_id": "x", "answer": "skip"}'
+    for headers in ({"content-type": "text/plain"}, {}):
+        reply = client.post("/runs/nope/answer", content=body, headers=headers)
+        assert_error(reply, 415, "unsupported_media_type")
+
+
+def test_answer_validation_details(client: TestClient) -> None:
+    def details(**kwargs: Any) -> list[dict[str, Any]]:
+        reply = client.post("/runs/nope/answer", headers=JSON, **kwargs)
+        assert_error(reply, 422, "validation_error")
+        return reply.json()["error"]["details"]  # type: ignore[no-any-return]
+
+    def one(loc: list[str], message: str, kind: str) -> list[dict[str, Any]]:
+        return [{"loc": loc, "message": message, "type": kind}]
+
+    assert details(json={"interrupt_id": "x"}) == one(
+        ["body", "answer"], "Field required", "missing"
+    )
+    assert details(content=b"{bad") == one(["body", "1"], "JSON decode error", "json_invalid")
+    assert details(content=b"") == one(["body"], "Field required", "missing")
+    assert details(json={"interrupt_id": "x", "answer": "y", "z": 1}) == one(
+        ["body", "z"], "Extra inputs are not permitted", "extra_forbidden"
+    )
+    assert details(json=[1]) == one(
+        ["body"],
+        "Input should be a valid dictionary or object to extract fields from",
+        "model_attributes_type",
+    )
+
+
+def test_openapi_describes_the_answer_body(client: TestClient) -> None:
+    post = client.get("/openapi.json").json()["paths"]["/runs/{run_id}/answer"]["post"]
+    assert post["requestBody"]["required"] is True
+    schema = post["requestBody"]["content"]["application/json"]["schema"]
+    assert set(schema["properties"]) == {"interrupt_id", "answer"}
 
 
 def test_json_over_one_mb_is_refused(client: TestClient) -> None:

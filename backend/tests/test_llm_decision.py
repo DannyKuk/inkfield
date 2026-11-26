@@ -1,6 +1,7 @@
 """Decision client: question wire shapes, 512 px images, fail closed, ledger, record/replay."""
 
 import asyncio
+import base64
 import io
 import json
 
@@ -19,6 +20,7 @@ from app.llm.decision import (
     ImageError,
     JevAuthError,
     JevBadRequest,
+    JevError,
     Picture,
     Scale,
     ScaleAnswer,
@@ -93,9 +95,33 @@ def test_unreadable_bytes_are_refused():
         pad_image(b"not an image")
 
 
-def test_a_picture_that_is_not_512_cannot_be_sent():
-    with pytest.raises(ImageError, match="512"):
-        build_request("m", [Picture(png((160, 160)))], ONE)
+def sent(picture: Picture) -> Image.Image:
+    url = build_request("m", [picture], ONE)["state"][0]["image_url"]["url"]
+    assert url.startswith("data:image/png;base64,")
+    return Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[1])))
+
+
+def test_a_picture_is_always_a_fresh_512_png_however_it_is_made():
+    info = PngInfo()
+    info.add_text("GPS", "48.1,11.5")
+    jpeg = io.BytesIO()
+    Image.new("RGB", (512, 512), "red").save(jpeg, "JPEG")
+    for raw in (png((160, 160)), png((512, 512), pnginfo=info), jpeg.getvalue()):
+        for picture in (Picture(raw), Picture.from_bytes(raw)):
+            out = sent(picture)
+            assert out.size == (512, 512) and out.format == "PNG" and out.text == {}
+
+
+def test_padding_a_padded_picture_changes_nothing():
+    padded = pad_image(png((40, 20), (10, 20, 30)))
+    assert Picture(padded).png == padded
+
+
+def test_a_colour_key_counts_as_transparent_in_any_mode():
+    for mode, key, color in (("RGB", (1, 2, 3), (1, 2, 3)), ("L", 7, 7)):
+        raw = io.BytesIO()
+        Image.new(mode, (30, 30), color).save(raw, "PNG", transparency=key)
+        assert Image.open(io.BytesIO(pad_image(raw.getvalue()))).getpixel((0, 0)) == (255,) * 3
 
 
 # -------------------------------------------------------------------------------- questions ----
@@ -365,6 +391,41 @@ def test_a_timeout_is_a_row_with_the_error_class(tmp_path):
     client = live(handler, tmp_path)
     client.decide("s", ONE)
     assert [c.error for c in client.ledger.store.calls("run")] == ["JevTimeout"]
+
+
+@pytest.mark.parametrize(
+    "usage",
+    [
+        {"input_tokens": "n/a", "output_tokens": None, "cost": "free"},
+        {"input_tokens": True, "output_tokens": -5, "cost": True},
+        {"input_tokens": 1.5, "output_tokens": [1], "cost": -1},
+    ],
+)
+def test_odd_usage_is_dropped_and_the_call_still_gets_its_row(tmp_path, usage):
+    client = live(answering({"q": GOOD}, usage=usage), tmp_path)
+    assert isinstance(client.decide("s", ONE)["q"], ChoiceAnswer)
+    (call,) = client.ledger.store.calls("run")
+    assert (call.prompt_tokens, call.completion_tokens, call.error) == (0, 0, None)
+    assert call.cost_usd == pytest.approx(0.0006)  # the price file's, not the odd value
+
+
+def test_a_failure_after_the_call_still_settles_the_ticket(tmp_path, monkeypatch):
+    client = live(answering({"q": GOOD}), tmp_path)
+    monkeypatch.setattr("app.llm.decision._answers", lambda *a: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        client.decide("s", ONE)
+    assert len(client.ledger.store.calls("run")) == 1
+    assert client.ledger.start("typesafe/jev-1.14")  # nothing is left reserved
+
+
+@pytest.mark.parametrize("status", [301, 302, 304])
+def test_a_non_2xx_non_error_status_raises_and_costs_nothing(tmp_path, status):
+    body = {"answers": {"q": GOOD}, "usage": {"input_tokens": 5, "cost": 0.5}}
+    client = live(lambda r: httpx2.Response(status, json=body), tmp_path)
+    with pytest.raises(JevError, match=str(status)):
+        client.decide("s", ONE)
+    (call,) = client.ledger.store.calls("run")
+    assert call.error == "JevError" and call.cost_usd == 0
 
 
 def test_a_spent_budget_stops_the_call_before_it_is_made(tmp_path):

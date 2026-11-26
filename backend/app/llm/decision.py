@@ -2,6 +2,7 @@
 
 import base64
 import io
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Any
@@ -73,7 +74,7 @@ def pad_image(raw: bytes) -> bytes:
         image.load()
     except (OSError, ValueError, Image.DecompressionBombError) as error:
         raise ImageError("not a readable image") from error
-    if image.mode in ("RGBA", "LA", "P"):  # transparent areas become white, not black
+    if image.mode in ("RGBA", "LA", "P") or "transparency" in image.info:  # white, not black
         image = image.convert("RGBA")
         flat = Image.new("RGB", image.size, "white")
         flat.paste(image, mask=image.getchannel("A"))
@@ -89,17 +90,20 @@ def pad_image(raw: bytes) -> bytes:
 
 @dataclass(frozen=True)
 class Picture:
-    """An image for the state. Always a 512x512 PNG: `from_bytes` pads whatever it is given."""
+    """An image for the state; whatever bytes it is made from, it holds a fresh 512x512 PNG."""
 
     png: bytes
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "png", pad_image(self.png))  # again for a padded PNG: same bytes
+
     @classmethod
     def from_bytes(cls, raw: bytes) -> Picture:
-        return cls(pad_image(raw))
+        return cls(raw)
 
     def part(self) -> dict[str, Any]:
         if Image.open(io.BytesIO(self.png)).size != (IMAGE_SIZE, IMAGE_SIZE):
-            raise ImageError(f"images must be {IMAGE_SIZE}x{IMAGE_SIZE}: use Picture.from_bytes")
+            raise ImageError(f"images must be {IMAGE_SIZE}x{IMAGE_SIZE}")
         url = "data:image/png;base64," + base64.b64encode(self.png).decode()
         return {"type": "image_url", "image_url": {"url": url}}
 
@@ -249,17 +253,26 @@ def _error_for(response: httpx2.Response) -> JevError:
         return JevRateLimit(text, status, body)
     if status >= 500:
         return JevServerError(text, status, body)
+    if status < 400:  # a redirect or other non-2xx: not followed, a setting is wrong
+        return JevError(f"Jev answered an unexpected HTTP {status}", status, body)
     return JevBadRequest(text, status, body)
 
 
+def _count(value: Any) -> int:
+    ok = isinstance(value, int) and not isinstance(value, bool) and value >= 0
+    return value if ok else 0
+
+
 def _usage(body: Any) -> tuple[int, int, float | None]:
+    """Tokens and cost from `usage`; a value that is not a plain non-negative number is dropped."""
     usage = body.get("usage") if isinstance(body, dict) else None
     usage = usage if isinstance(usage, dict) else {}
     cost = usage.get("cost")
+    numeric = isinstance(cost, int | float) and not isinstance(cost, bool)
     return (
-        int(usage.get("input_tokens") or 0),
-        int(usage.get("output_tokens") or 0),
-        float(cost) if isinstance(cost, int | float) else None,
+        _count(usage.get("input_tokens")),
+        _count(usage.get("output_tokens")),
+        float(cost) if numeric and math.isfinite(cost) and cost >= 0 else None,
     )
 
 
@@ -341,7 +354,7 @@ class DecisionClient:
 
     def _settled(self, ticket: Ticket | None, questions, response: httpx2.Response):
         """Turns the response into answers and saves the call: billed if Jev reported a cost."""
-        if response.status_code >= 400:
+        if not response.is_success:
             error = _error_for(response)
             _settle_failed(ticket, error)
             if isinstance(error, UNAVAILABLE):
@@ -353,10 +366,13 @@ class DecisionClient:
             error = JevServerError("Jev's answer is not JSON.", response.status_code)
             _settle_failed(ticket, error)
             return _all_ask(questions, error)
-        if ticket is not None:
-            prompt, completion, cost = _usage(body)
-            ticket.finish(prompt, completion, cost)
-        return _answers(questions, body)
+        try:
+            if ticket is not None:
+                ticket.finish(*_usage(body))
+            return _answers(questions, body)
+        except BaseException as error:  # whatever happens, the ticket gets its row
+            _settle_failed(ticket, error)
+            raise
 
 
 def _settle_failed(ticket: Ticket | None, error: BaseException) -> None:

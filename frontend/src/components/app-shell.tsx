@@ -53,9 +53,11 @@ function Panel({
 // Below md the 2D and 3D panels share the space through tabs; each panel exists once.
 export function AppShell({
   timeline,
+  map,
   viewer,
 }: {
   timeline: React.ReactNode;
+  map?: React.ReactNode;
   viewer?: React.ReactNode;
 }) {
   const [narrowPanel, setNarrowPanel] = useState<PanelName>("2d");
@@ -89,7 +91,9 @@ export function AppShell({
               title="2D map"
               empty="The map appears here once the sketch is read."
               selected={narrowPanel === "2d"}
-            />
+            >
+              {map}
+            </Panel>
             <Panel
               value="3d"
               title="3D map"

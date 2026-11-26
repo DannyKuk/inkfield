@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
+import { MapPanel } from "@/components/map-panel";
 import { QuestionDialog } from "@/components/question-dialog";
 import { StageTimeline } from "@/components/stage-timeline";
 import { ThreePanel } from "@/components/three-panel";
@@ -40,6 +41,7 @@ export function RunView({ runId }: { runId: string }) {
             onAnswerQuestion={question ? () => setHidden(null) : undefined}
           />
         }
+        map={<MapPanel runId={runId} events={run.events} />}
         viewer={<ThreePanel runId={runId} events={run.events} />}
       />
       {question && (

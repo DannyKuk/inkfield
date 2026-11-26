@@ -1,6 +1,7 @@
 """Example layouts for what rule 9 counts as one passage, with the expected markers."""
 
 import itertools
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -33,6 +34,7 @@ class Case:
     markers: dict[str, Point] = field(default_factory=lambda: dict(SPAWNS))
     confirmed: bool = False  # the user already decided this row
     sample: str = ""  # a committed sample layout instead of walls
+    width: float | None = None  # the width the explanation names, when it matters
 
     def layout(self) -> Layout:
         if self.sample:
@@ -55,6 +57,29 @@ def door(x: float, y: float) -> Box:
 
 def rect(x0, y0, x1, y1) -> list[Point]:
     return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+def turn(points: list[Point], deg: float, centre: Point = (20.0, 15.0)) -> list[Point]:
+    """Points turned `deg` degrees about `centre`."""
+    a = math.radians(deg)
+    cx, cy = centre
+    return [
+        (
+            cx + (x - cx) * math.cos(a) - (y - cy) * math.sin(a),
+            cy + (x - cx) * math.sin(a) + (y - cy) * math.cos(a),
+        )
+        for x, y in points
+    ]
+
+
+def around(points: list[Point]) -> Box:
+    """The box around some points."""
+    return (
+        min(p[0] for p in points),
+        min(p[1] for p in points),
+        max(p[0] for p in points),
+        max(p[1] for p in points),
+    )
 
 
 def box(x0, y0, x1, y1) -> list[Wall]:
@@ -304,6 +329,19 @@ CASES = [
         [door(19.5, 10.5)],
     ),
     Case(
+        "open-corner-door",
+        "doors by a corner",
+        "the open corner with a 1.0 m door in the top wall 2 m from the corner: two doors",
+        [
+            ((10.0, 10.0), (16.8, 10.0)),
+            ((18.2, 10.0), (19.0, 10.0)),
+            ((20.0, 11.0), (20.0, 20.0)),
+            ((10.0, 10.0), (10.0, 20.0)),
+            ((10.0, 20.0), (20.0, 20.0)),
+        ],
+        [door(17.5, 10.0), door(19.5, 10.5)],
+    ),
+    Case(
         "stub-behind-door",
         "things beside or behind a door",
         "a 2.5 m wall stub starts 0.5 m behind a 1.6 m door, across its way",
@@ -325,6 +363,7 @@ CASES = [
         divider((10.7, 1.0)),
         [door(20.0, 10.7)],
         covers=[rect(21.0, 9.0, 21.6, 9.6)],
+        width=1.0,
     ),
     Case(
         "crate-off-door-face",
@@ -333,6 +372,17 @@ CASES = [
         divider((11.0, 1.6)),
         [door(20.0, 11.0)],
         covers=[rect(20.3, 10.6, 20.9, 11.4)],
+        width=1.6,
+    ),
+    Case(
+        "crate-at-door",
+        "things beside or behind a door",
+        "a 0.6 m crate 0.1 m off the far face of a 1.0 m door, over half of it: the door's marker"
+        " and its own width",
+        divider((10.7, 1.0)),
+        [door(20.0, 10.7)],
+        covers=[rect(20.3, 10.7, 20.9, 11.3)],
+        width=1.0,
     ),
     Case(
         "baffle-short",
@@ -347,6 +397,23 @@ CASES = [
         "a 2.5 m wall 1.2 m behind the door: a 2.5 m lane of its own",
         divider((10.7, 1.0)) + [((21.6, 9.5), (21.6, 12.0))],
         [door(20.0, 10.7), (20.2, 9.5, 21.4, 12.0)],
+    ),
+    Case(
+        "baffle-long-shifted",
+        "things beside or behind a door",
+        "the 2.5 m wall moved 1.0 m along: it faces the door's wall for 1.5 m and the door for the"
+        " rest, still a lane of its own",
+        divider((10.7, 1.0)) + [((21.6, 10.5), (21.6, 13.0))],
+        [door(20.0, 10.7), (20.2, 10.5, 21.4, 13.0)],
+    ),
+    Case(
+        "crate-long-behind-door",
+        "things beside or behind a door",
+        "a 2 m crate 0.7 m behind a 1.0 m door, moved 0.5 m along: 2 m of narrow floor beside it,"
+        " a lane of its own like the moved wall",
+        divider((10.7, 1.0)),
+        [door(20.0, 10.7), (20.2, 10.2, 20.9, 12.2)],
+        covers=[rect(20.9, 10.2, 22.9, 12.2)],
     ),
     Case(
         "crate-in-door",
@@ -702,6 +769,27 @@ CASES = [
         [],
         covers=[rect(20.6, 9.9, 21.4, 11.5)],
     ),
+    Case(
+        "vestibule-crooked",
+        "walls drawn in pieces",
+        "the airlock drawn by hand in 1 m pieces: the sealed strips beside it get no markers",
+        jittered(vestibule(9.0, 13.0, 11.5), step=1.0),
+        [door(20.0, 10.7), door(22.0, 11.5), (20.2, 9.2, 21.8, 12.8)],
+    ),
+    Case(
+        "closet-crooked",
+        "walls drawn in pieces",
+        "the 1.6 m closet drawn by hand in 1 m pieces",
+        jittered(vestibule(10.0, 12.0, 11.3), step=1.0),
+        [door(20.0, 10.7), door(22.0, 11.3)],
+    ),
+    Case(
+        "closet-crooked-short",
+        "walls drawn in pieces",
+        "the 1.6 m closet drawn by hand in 0.5 m pieces",
+        jittered(vestibule(10.0, 12.0, 11.3), step=0.5),
+        [door(20.0, 10.7), door(22.0, 11.3)],
+    ),
     # --- samples ------------------------------------------------------------------------------
     Case(
         "paper-sample",
@@ -778,6 +866,133 @@ CASES.append(
         covers=[rect(15, 10, 16, 11), rect(16.8, 10, 17.8, 11), rect(15, 11.8, 16, 12.8)],
     )
 )
+
+
+for _deg in (15, 30, 45, 60, 75):
+    CASES += [
+        Case(
+            f"two-crates-turned-{_deg}",
+            "covers in open ground",
+            f"the two crates 1 m apart, turned {_deg} degrees",
+            [],
+            [],
+            covers=[turn(rect(10, 10, 12, 12), _deg), turn(rect(13, 10, 15, 12), _deg)],
+        ),
+        Case(
+            f"crate-row-turned-{_deg}",
+            "covers in open ground",
+            f"the row of seven crates turned {_deg} degrees: still the inner four gaps",
+            [],
+            [around(turn(rect(12 + 3 * i, 14, 13 + 3 * i, 16), _deg)) for i in range(1, 5)],
+            covers=[turn(rect(10 + 3 * i, 14, 12 + 3 * i, 16), _deg) for i in range(7)],
+        ),
+    ]
+for _shift in (-1.25, -1.0, -0.75, 0.75, 1.0, 1.25):
+    CASES.append(
+        Case(
+            f"baffle-long-moved-{_shift}",
+            "things beside or behind a door",
+            f"the 2.5 m wall 1.2 m behind a 1.0 m door, moved {_shift} m along: a lane of its own",
+            divider((10.7, 1.0)) + [((21.6, 9.5 + _shift), (21.6, 12.0 + _shift))],
+            [door(20.0, 10.7), (20.2, 9.5 + _shift, 21.4, 12.0 + _shift)],
+        )
+    )
+for _off in (0.5, 1.0, 1.5, 2.0, 2.5):
+    _top = [((10.0, 10.0), (17.6 - _off, 10.0)), ((19.0 - _off, 10.0), (19.0, 10.0))]
+    _right = [((20.0, 11.0), (20.0, 12.0 + _off)), ((20.0, 13.4 + _off), (20.0, 20.0))]
+    _rest = [((10.0, 10.0), (10.0, 20.0)), ((10.0, 20.0), (20.0, 20.0))]
+    CASES += [
+        Case(
+            f"open-corner-door-top-{_off}",
+            "doors by a corner",
+            f"the open corner with a 1.0 m door in the top wall {_off} m from the wall's end",
+            _top + [((20.0, 11.0), (20.0, 20.0))] + _rest,
+            [door(18.3 - _off, 10.0), door(19.5, 10.5)],
+        ),
+        Case(
+            f"open-corner-door-right-{_off}",
+            "doors by a corner",
+            f"the open corner with a 1.0 m door in the right wall {_off} m from the wall's end",
+            [((10.0, 10.0), (19.0, 10.0))] + _right + _rest,
+            [door(20.0, 12.7 + _off), door(19.5, 10.5)],
+        ),
+    ]
+
+
+def funnel() -> list[Wall]:
+    """The closet drawn by hand in 1 m pieces, its dividers' lower pieces turning 60 degrees out
+    at y 27 to reach the outline."""
+    walls = []
+    for x, out in ((20.0, -1.0), (22.0, 1.0)):
+        for p, q in divider((10.7 if x == 20.0 else 11.3, 1.0), x=x):
+            walls += jittered([(p, q if q[1] < 29.0 else (x, 27.0))], step=1.0)
+        walls.append(((x, 27.0), (x + out * 2.0 * math.tan(math.radians(60)), 29.0)))
+    return walls + [((20.0, 10.0), (22.0, 10.0)), ((20.0, 12.0), (22.0, 12.0))]
+
+
+def bent(deg: float) -> list[Wall]:
+    """A wall along y 10 bending `deg` degrees for 3 m at x 13, a 1.0 m door below the bend."""
+    a = math.radians(deg)
+    end = (13.0 + 3 * math.cos(a), 10.0 + 3 * math.sin(a))
+    return [((1.0, 10.0), (13.0, 10.0)), ((13.0, 10.0), end), ((13.0, 11.4), (13.0, 29.0))]
+
+
+CASES += [
+    Case(
+        "crooked-wall-door",
+        "walls drawn in pieces",
+        "a wall across the map drawn by hand in 1 m pieces, with a 1.0 m door",
+        jittered(divider((10.7, 1.0)), step=1.0),
+        [door(20.0, 10.7)],
+    ),
+    Case(
+        "crooked-12cm",
+        "walls drawn in pieces",
+        "the closet drawn 12 cm off its lines: not straightened, so its sealed strips get markers",
+        jittered(vestibule(10.0, 12.0, 11.3), step=1.0, amp=0.12),
+        [door(20.0, 10.7), door(22.0, 11.3), (20.2, 12.2, 21.8, 28.8), (20.2, 1.2, 21.8, 9.8)],
+    ),
+    Case(
+        "crooked-into-turn",
+        "walls drawn in pieces",
+        "the crooked closet whose dividers turn 60 degrees near the outline: the turn ends the"
+        " straightened wall, so the strips stay clean down to the turn",
+        funnel(),
+        [door(20.0, 10.7), door(22.0, 11.3), door(21.0, 27.0), door(20.0, 28.0), door(22.0, 28.0)],
+    ),
+    Case(
+        "jog",
+        "walls drawn in pieces",
+        "a wall with a 6 cm square jog and a 1.0 m door: the jog stays",
+        [((20.0, 1.0), (20.0, 15.0)), ((20.0, 15.0), (20.06, 15.0)), ((20.06, 15.0), (20.06, 20.0))]
+        + [((20.06, 21.4), (20.06, 29.0))],
+        [door(20.06, 20.7)],
+    ),
+    Case(
+        "bend-30",
+        "walls drawn in pieces",
+        "two 3 m pieces meeting at 30 degrees stay two walls: the door at the bend keeps its width",
+        bent(30),
+        [door(13.0, 10.7)],
+        width=1.0,
+    ),
+    Case(
+        "bend-44",
+        "walls drawn in pieces",
+        "as above at 44 degrees",
+        bent(44),
+        [door(13.0, 10.7)],
+        width=1.0,
+    ),
+    Case(
+        "short-walls-behind-door",
+        "things beside or behind a door",
+        "two 1 m walls 1.2 m behind a 1.0 m door, 2 m apart: the door and the opening between them,"
+        " no lane",
+        divider((10.7, 1.0)) + [((21.6, 10.2), (21.6, 11.2)), ((21.6, 13.2), (21.6, 14.2))],
+        [door(20.0, 10.7), door(21.6, 12.2)],
+    ),
+]
 
 
 # Rows the rule still gets wrong, run as expected failures.

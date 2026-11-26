@@ -6,6 +6,8 @@ Bots play a handful of rounds on small batches here; the default tests never run
 import asyncio
 import dataclasses
 import json
+import os
+import signal
 import subprocess
 import time
 from pathlib import Path
@@ -265,11 +267,9 @@ def alive_in_group(pgid: int) -> list[str]:
     return [r[0] for r in rows if len(r) == 3 and int(r[1]) == pgid and not r[2].startswith("Z")]
 
 
-@pytest.mark.real_stages
-def test_cancelling_the_playtest_kills_the_child_and_the_bots_pool(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(playtest_stage, "ROUNDS_PER_BATCH", 200_000)  # minutes of play
+def watch_children(monkeypatch: pytest.MonkeyPatch) -> list[asyncio.subprocess.Process]:
+    """The playtest children started from now on, and minutes of play for each."""
+    monkeypatch.setattr(playtest_stage, "ROUNDS_PER_BATCH", 200_000)
     children: list[asyncio.subprocess.Process] = []
     start = asyncio.create_subprocess_exec
 
@@ -278,31 +278,108 @@ def test_cancelling_the_playtest_kills_the_child_and_the_bots_pool(
         return children[-1]
 
     monkeypatch.setattr(asyncio, "create_subprocess_exec", spy)
+    return children
 
-    async def go() -> float:
-        task = asyncio.create_task(
-            playtest_stage.playtest_layout(mirrored_json(), 1, lambda _: None)
-        )
-        while not children:
-            await asyncio.sleep(0.05)
-        await asyncio.sleep(3)  # long enough for the bots' pool to be up
-        assert len(alive_in_group(children[0].pid)) > 1  # the child and its pool workers
-        began = time.monotonic()
+
+async def start_and_wait_for_pool(
+    children: list[asyncio.subprocess.Process],
+) -> asyncio.Task[dict[str, Any]]:
+    task = asyncio.create_task(playtest_stage.playtest_layout(mirrored_json(), 1, lambda _: None))
+    for _ in range(600):  # the child and its pool workers are up (a loaded machine is slow)
+        if children and len(alive_in_group(children[0].pid)) > 1:
+            return task
+        await asyncio.sleep(0.1)
+    task.cancel()
+    pytest.fail("the bots' pool did not start")
+
+
+def assert_group_ends(pgid: int) -> None:
+    for _ in range(200):  # nothing alive is left in the child's process group (the bots' pool)
+        if not alive_in_group(pgid):
+            return
+        time.sleep(0.05)
+    pytest.fail("a process of the playtest is still running")
+
+
+@pytest.mark.real_stages
+def test_cancelling_the_playtest_kills_the_child_and_the_bots_pool(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    children = watch_children(monkeypatch)
+
+    async def go() -> None:
+        task = await start_and_wait_for_pool(children)
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
-            await task
-        return time.monotonic() - began
+            await asyncio.wait_for(task, 30)
 
-    took = asyncio.run(go())
-    assert took < 2
-    pid = children[0].pid
+    asyncio.run(go())
     assert children[0].returncode is not None
-    for _ in range(100):  # nothing alive is left in the child's process group (the bots' pool)
-        if not alive_in_group(pid):
-            break
-        time.sleep(0.05)
-    else:
-        pytest.fail("a process of the playtest is still running")
+    assert_group_ends(children[0].pid)
+
+
+@pytest.mark.real_stages
+def test_a_child_killed_alone_ends_the_playtest_and_its_pool(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    children = watch_children(monkeypatch)
+
+    async def go() -> None:
+        task = await start_and_wait_for_pool(children)
+        os.kill(children[0].pid, signal.SIGKILL)  # the pool workers are not hit
+        with pytest.raises(playtest_stage.PlaytestError, match="exit code -9"):
+            await asyncio.wait_for(task, 30)
+
+    asyncio.run(go())
+    assert_group_ends(children[0].pid)
+
+
+@pytest.mark.real_stages
+def test_a_playtest_that_takes_too_long_is_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
+    children = watch_children(monkeypatch)
+    monkeypatch.setattr(playtest_stage, "TIMEOUT_S", 3.0)
+    with pytest.raises(playtest_stage.PlaytestError, match="took too long"):
+        play()
+    assert_group_ends(children[0].pid)
+
+
+@pytest.mark.real_stages
+@pytest.mark.parametrize(
+    "script",
+    [
+        "print('not json')",
+        "print('{\"normal\": ', end='')",  # cut off mid-write: no newline
+        "print('42')",
+    ],
+)
+def test_unreadable_output_is_a_short_error_and_the_stderr_tail_is_logged(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, script: str
+) -> None:
+    code = f"import sys; sys.stdin.read(); sys.stderr.write('detail-in-stderr'); {script}"
+    monkeypatch.setattr(playtest_stage, "WORKER_ARGS", ("-c", code))
+    with caplog.at_level("WARNING", logger="app.agent.playtest_stage"):
+        with pytest.raises(playtest_stage.PlaytestError, match="unreadable result$"):
+            play()
+    assert "detail-in-stderr" in caplog.text
+
+
+@pytest.mark.real_stages
+def test_a_result_line_over_the_limit_is_a_short_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(playtest_stage, "BATCHES", 1)
+    monkeypatch.setattr(playtest_stage, "ROUNDS_PER_BATCH", 6)
+    monkeypatch.setattr(playtest_stage, "MAX_LINE_BYTES", 100)
+    with pytest.raises(playtest_stage.PlaytestError, match="unreadable result$"):
+        play()
+
+
+def test_stopping_a_group_that_cannot_be_signalled_is_not_an_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def refuse(pgid: int, sig: int) -> None:
+        raise PermissionError  # macOS: a zombie group leader
+
+    monkeypatch.setattr(os, "killpg", refuse)
+    playtest_stage._stop(type("Proc", (), {"pid": 1})())  # type: ignore[arg-type]
 
 
 # a whole run

@@ -23,6 +23,10 @@ BATCHES = 4
 ROUNDS_PER_BATCH = 250  # per arrangement; the sides are swapped for as many again
 FAIR_BAND = (0.45, 0.55)  # for each of the three win shares in `is_fair`
 BACKEND_DIR = Path(__file__).resolve().parents[2]  # the child imports `app` from here
+WORKER_ARGS = ("-m", "app.agent.playtest_worker")
+TIMEOUT_S = 900.0  # a backstop: a normal playtest takes seconds, even on a busy machine
+READ_GRACE_S = 10.0  # after the child is gone, its output must end within this
+STDERR_TAIL_BYTES = 2000  # of the child's stderr, kept for the log
 MAX_LINE_BYTES = 2**24  # one batch result per line; kill zones of a large map are tens of KB
 
 Progress = Callable[[float], None]
@@ -106,8 +110,30 @@ def _stop(proc: asyncio.subprocess.Process) -> None:
     """Kills the child and the bots' pool under it (one process group)."""
     try:
         os.killpg(proc.pid, signal.SIGKILL)
-    except ProcessLookupError:
+    except OSError:  # already gone, or a zombie group leader (PermissionError on macOS)
         pass
+
+
+async def _read_results(
+    proc: asyncio.subprocess.Process, count: int, on_progress: Progress
+) -> list[PlaytestResult]:
+    """One result per line until the pipe closes; anything else is an unreadable result."""
+    assert proc.stdout
+    parts: list[PlaytestResult] = []
+    try:
+        while line := await proc.stdout.readline():
+            parts.append(_from_dict(json.loads(line)))
+            on_progress(len(parts) / count)
+    except ValueError, TypeError, KeyError:  # bad JSON, wrong fields, a line over the limit
+        raise PlaytestError("The bots sent an unreadable result") from None
+    return parts
+
+
+async def _keep_tail(stream: asyncio.StreamReader, tail: bytearray) -> None:
+    """Drains the child's stderr (a full pipe would stall it), keeping its last bytes."""
+    while chunk := await stream.read(4096):
+        tail += chunk
+        del tail[:-STDERR_TAIL_BYTES]
 
 
 async def _play_batches(
@@ -115,8 +141,7 @@ async def _play_batches(
 ) -> list[PlaytestResult]:
     proc = await asyncio.create_subprocess_exec(
         sys.executable,
-        "-m",
-        "app.agent.playtest_worker",
+        *WORKER_ARGS,
         cwd=BACKEND_DIR,
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
@@ -128,22 +153,43 @@ async def _play_batches(
     job = {"layout": layout, "rounds": ROUNDS_PER_BATCH, "seeds": seeds}
     proc.stdin.write(json.dumps(job).encode())
     proc.stdin.close()
+    tail = bytearray()
+    reader = asyncio.ensure_future(_read_results(proc, len(seeds), on_progress))
+    waiter = asyncio.ensure_future(proc.wait())
+    drain = asyncio.ensure_future(_keep_tail(proc.stderr, tail))
     parts: list[PlaytestResult] = []
+    problem = None
     try:
-        while line := await proc.stdout.readline():
-            parts.append(_from_dict(json.loads(line)))
-            on_progress(len(parts) / len(seeds))
-        error = await proc.stderr.read()
-        code = await proc.wait()
-    finally:  # also on a cancel: no bots left running
-        if proc.returncode is None:
-            _stop(proc)
-            await proc.wait()
-    if code != 0 or len(parts) != len(seeds):
-        log.warning(
-            "playtest child exited with %s: %s", code, error.decode(errors="replace")[-2000:]
+        done, _ = await asyncio.wait(
+            {reader, waiter}, timeout=TIMEOUT_S, return_when=asyncio.FIRST_COMPLETED
         )
-        raise PlaytestError(f"The bots stopped with exit code {code}")
+        if not done:
+            problem = "The bots took too long"
+        elif reader in done and reader.exception():
+            problem = str(reader.exception())
+        else:
+            if waiter in done:
+                # Pool workers that outlive the child hold the result pipe open: end them.
+                _stop(proc)
+            parts = await asyncio.wait_for(reader, READ_GRACE_S)
+            code = await waiter
+            if code != 0 or len(parts) != len(seeds):
+                problem = f"The bots stopped with exit code {code}"
+    except PlaytestError as error:
+        problem = str(error)
+    except TimeoutError:
+        problem = "The bots stopped without a result"
+    finally:  # also on a cancel: no bots left running
+        if proc.returncode is None or not waiter.done():
+            _stop(proc)
+        for task in (reader, waiter):
+            task.cancel()
+        await proc.wait()
+        await asyncio.wait({drain}, timeout=READ_GRACE_S)
+        drain.cancel()
+    if problem:
+        log.warning("playtest failed (%s): %s", problem, tail.decode(errors="replace"))
+        raise PlaytestError(problem)
     return parts
 
 
@@ -153,9 +199,9 @@ async def playtest_layout(
     """Plays the layout and reports; `on_progress` gets the share done after each batch.
 
     The bots run in a child process (the event loop stays free), in their own process group.
-    A cancel kills the whole group at once. Each fix round gets its own seeds, so a fix is not
-    tuned to one set of dice; `batches` lists them, and `bots.run(layout, rounds, seed)` with
-    one of them reproduces that batch.
+    A cancel, a timeout or the child dying kills the whole group at once. Each fix round gets
+    its own seeds, so a fix is not tuned to one set of dice; `batches` lists them, and
+    `bots.run(layout, rounds, seed)` with one of them reproduces that batch.
     """
     Layout.model_validate(layout)  # a bad layout fails here, not in the child
     seeds = [round_no * BATCHES + i for i in range(BATCHES)]

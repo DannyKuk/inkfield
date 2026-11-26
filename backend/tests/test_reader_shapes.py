@@ -4,12 +4,13 @@ from io import BytesIO
 from pathlib import Path
 
 import httpx2
+import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
-from app.layout import Layout, Markers
-from app.llm.cost import CallStore, RunLedger
-from app.llm.decision import DecisionClient
+from app.layout import Cover, Layout, Markers, Wall
+from app.llm.cost import BudgetExceeded, CallStore, RunLedger, UnknownPrice
+from app.llm.decision import DecisionClient, JevAuthError, JevBadRequest
 from app.prompts import load_prompt
 from app.reader import load_image, read_sketch
 from app.reader.shapes import (
@@ -46,7 +47,7 @@ def test_the_samples_have_nothing_to_ask(sample):
 
 def test_large_closed_areas_are_found_and_small_closed_shapes_are_not(synthetic):
     areas = find_enclosed_areas(synthetic, MARKERS)
-    assert [(a.kind, round(a.area_m2, -1)) for a in areas] == [("walls", 250), ("cover", 150)]
+    assert [(a.kind, round(a.area_m2, -1)) for a in areas] == [("walls", 250), ("cover", 120)]
     walls, outline = areas
     assert 4 < walls.point[0] < 28 and 4 < walls.point[1] < 16  # inside the 24 x 12 m box
     assert outline.cover is not None
@@ -112,3 +113,119 @@ def test_the_prompt_file_has_every_section_and_both_options():
     for section in ("## intro", "## label", "## question", "## options", "## ask"):
         assert section in text
     assert "- block:" in text and "- room:" in text
+
+
+def test_a_plain_closed_box_wider_than_a_cover_is_asked_about():
+    reading = read_sketch(synthetic_sketch(overshoot=False))
+    assert "walls" in [a.kind for a in find_enclosed_areas(reading, MARKERS)]
+
+
+plain_box = pytest.mark.xfail(
+    strict=True, reason="tracer drops a side of a closed loop until the big-rectangle fix lands"
+)
+test_a_plain_closed_box_wider_than_a_cover_is_asked_about = plain_box(
+    test_a_plain_closed_box_wider_than_a_cover_is_asked_about
+)
+
+
+def _square(side_m: float) -> np.ndarray:
+    """One closed square of lines, the page otherwise empty (10 px per m)."""
+    image = Image.new("L", (800, 450), 255)
+    px = round(side_m * 10)
+    ImageDraw.Draw(image).rectangle([200, 100, 200 + px, 100 + px], outline=0, width=4)
+    return np.asarray(image.convert("RGB"))
+
+
+def test_a_closed_shape_is_asked_about_from_the_thresholds_floor_area(synthetic):
+    kinds = {
+        side: [a.kind for a in find_enclosed_areas(read_sketch(_square(side)), MARKERS)]
+        for side in (6.0, 9.0)
+    }
+    assert kinds == {6.0: [], 9.0: ["cover"]}
+
+
+@pytest.mark.parametrize("kind", ["walls", "cover"])
+def test_both_kinds_are_cut_off_at_the_same_floor_area(synthetic, kind):
+    config = load_config()
+    (area,) = [a for a in find_enclosed_areas(synthetic, MARKERS, config) if a.kind == kind]
+
+    def kinds_at(min_area: float) -> list[str]:
+        sealed = {**config["sealed_areas"], "min_area_m2": min_area}
+        return [
+            a.kind
+            for a in find_enclosed_areas(synthetic, MARKERS, {**config, "sealed_areas": sealed})
+        ]
+
+    assert kind in kinds_at(area.area_m2)
+    assert kind not in kinds_at(area.area_m2 + 0.1)
+
+
+class Plan:
+    """A reading made of given walls and covers (metres)."""
+
+    def __init__(self, walls, covers=()):
+        self.size_m, self.walls, self.covers = (80.0, 45.0), list(walls), list(covers)
+
+    def to_layout(self, markers):
+        return Layout(
+            version=1, size_m=self.size_m, walls=self.walls, covers=self.covers, markers=markers
+        )
+
+
+def rect(x0, y0, x1, y1):
+    corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    return [Wall(a=corners[i - 1], b=p) for i, p in enumerate(corners)]
+
+
+def square(x0, y0, side):
+    points = [(x0, y0), (x0 + side, y0), (x0 + side, y0 + side), (x0, y0 + side)]
+    return Cover(points=points, height="full")
+
+
+FRAME = rect(2, 2, 78, 43)
+ROOM = rect(30, 10, 55, 22)  # 25 x 12 m, sealed
+GOOD = Markers(spawn_a=(5.0, 40.0), spawn_b=(75.0, 40.0), objective=(20.0, 30.0))
+
+
+def test_the_plan_helper_finds_the_sealed_room():
+    assert [a.kind for a in find_enclosed_areas(Plan(FRAME + ROOM), GOOD)] == ["walls"]
+
+
+@pytest.mark.parametrize(
+    "markers",
+    [
+        # both spawns inside the sealed room: the play area is the unreached one
+        Markers(spawn_a=(40.0, 15.0), spawn_b=(42.0, 16.0), objective=(20.0, 30.0)),
+        # both spawns outside the frame: the play area is walled in
+        Markers(spawn_a=(0.5, 0.5), spawn_b=(1.0, 1.0), objective=(20.0, 30.0)),
+        # everything in the room: the play area is bigger than what the spawns reach
+        Markers(spawn_a=(40.0, 15.0), spawn_b=(42.0, 16.0), objective=(45.0, 12.0)),
+    ],
+)
+def test_misplaced_markers_do_not_turn_the_play_area_into_a_question(markers):
+    assert find_enclosed_areas(Plan(FRAME + ROOM), markers) == []
+    assert ask_block_or_room(Plan(FRAME + ROOM), markers, NoCall()) == []
+
+
+def test_a_room_holding_the_objective_is_not_a_block_question():
+    markers = Markers(spawn_a=(5.0, 40.0), spawn_b=(75.0, 40.0), objective=(40.0, 15.0))
+    assert find_enclosed_areas(Plan(FRAME + ROOM), markers) == []
+
+
+def test_a_box_inside_a_sealed_area_is_asked_about_once():
+    plan = Plan(FRAME + ROOM, [square(35, 12, 8)])
+    assert [a.kind for a in find_enclosed_areas(plan, GOOD)] == ["walls"]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [BudgetExceeded("spent"), UnknownPrice("no price"), JevAuthError("key"), JevBadRequest("bad")],
+)
+def test_a_call_that_raises_still_asks_the_user(synthetic, error):
+    class Raising:
+        def decide(self, state, questions):
+            raise error
+
+    questions = ask_block_or_room(synthetic, MARKERS, Raising())
+    assert len(questions) == 2
+    assert all(q.suggestion is None and type(error).__name__ in q.reason for q in questions)

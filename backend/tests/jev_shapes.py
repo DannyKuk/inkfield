@@ -18,13 +18,15 @@ LINE_PX = 4
 MARKERS = Markers(spawn_a=(8.0, 42.0), spawn_b=(72.0, 40.0), objective=(50.0, 25.0))
 
 
-def _box(draw: ImageDraw.ImageDraw, x0: int, y0: int, x1: int, y1: int, door=None) -> None:
+def _box(
+    draw: ImageDraw.ImageDraw, x0: int, y0: int, x1: int, y1: int, door=None, overshoot=True
+) -> None:
     """A rectangle of straight lines; `door` is (x_from, x_to) left open in the bottom side.
 
     The top side runs 3 m past the left corner, as a hand would: a pure loop of lines has no
     corner to start a trace from.
     """
-    lines = [((x0 - 30, y0), (x1, y0)), ((x0, y0), (x0, y1)), ((x1, y0), (x1, y1))]
+    lines = [((x0 - 30 * overshoot, y0), (x1, y0)), ((x0, y0), (x0, y1)), ((x1, y0), (x1, y1))]
     lines += (
         [((x0, y1), (door[0], y1)), ((door[1], y1), (x1, y1))] if door else [((x0, y1), (x1, y1))]
     )
@@ -32,7 +34,7 @@ def _box(draw: ImageDraw.ImageDraw, x0: int, y0: int, x1: int, y1: int, door=Non
         draw.line([a, b], fill=0, width=LINE_PX)
 
 
-def synthetic_sketch(door: bool = False) -> np.ndarray:
+def synthetic_sketch(door: bool = False, overshoot: bool = True) -> np.ndarray:
     """Four boxes on a white page; with `door` the big walled-in one gets a doorway.
 
     Top left: 24 x 12 m, four walls. Top middle: 16 x 10 m closed outline (read as a cover).
@@ -40,7 +42,7 @@ def synthetic_sketch(door: bool = False) -> np.ndarray:
     """
     image = Image.new("L", SKETCH_PX, 255)
     draw = ImageDraw.Draw(image)
-    _box(draw, 40, 40, 280, 160, door=(140, 165) if door else None)
+    _box(draw, 40, 40, 280, 160, door=(140, 165) if door else None, overshoot=overshoot)
     _box(draw, 400, 40, 560, 140)
     _box(draw, 620, 60, 660, 100)
     _box(draw, 40, 250, 280, 370, door=(140, 165))

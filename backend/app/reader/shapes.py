@@ -1,9 +1,9 @@
 """Large closed-in areas: solid block or room? Jev gives a lean, the user always decides.
 
-An area is large when rule 10 would flag it (same threshold). Two kinds: a region walled in by
-walls that neither spawn can reach, and a closed outline the reader took for a cover but that is
-as big as a room. Small closed shapes stay covers and are never asked about. The reading is not
-changed: until the user answers, the area stays as drawn.
+An area is large when its walkable floor reaches rule 10's threshold, for both kinds. Two kinds:
+a region walled in by walls that neither spawn can reach, and a closed outline the reader took
+for a cover but that is as big as a room. Small closed shapes stay covers and are never asked
+about. The reading is not changed: until the user answers, the area stays as drawn.
 """
 
 import io
@@ -14,8 +14,17 @@ from typing import Literal
 import numpy as np
 from PIL import Image, ImageDraw
 
-from app.layout import Layout, Markers
-from app.llm.decision import IMAGE_SIZE, AskUser, Choice, ChoiceAnswer, DecisionClient, Picture
+from app.layout import Cover, Layout, Markers, Wall
+from app.llm.cost import BudgetExceeded, UnknownPrice
+from app.llm.decision import (
+    IMAGE_SIZE,
+    AskUser,
+    Choice,
+    ChoiceAnswer,
+    DecisionClient,
+    JevError,
+    Picture,
+)
 from app.prompts import load_prompt
 from app.reader.sketch import Reading
 from app.rules.base import RuleContext, run_rule
@@ -69,38 +78,64 @@ def _polygon_area(points) -> float:
     return float(abs(np.dot(xs, np.roll(ys, -1)) - np.dot(ys, np.roll(xs, -1))) / 2)
 
 
-def _walled_in(layout: Layout, config: Config) -> list[EnclosedArea]:
+class _Floor:
+    """Walk grids of one layout, and the floor of what spawns reach."""
+
+    def __init__(self, layout: Layout, config: Config) -> None:
+        self.layout, self.config = layout, config
+        self.ctx = RuleContext(layout, config)
+        self.walls_only = RuleContext(layout.model_copy(update={"covers": []}), config)
+        self.grid = self.walls_only.map_grid
+        self.labels, _ = components(self.grid)
+
+    def m2(self, region: np.ndarray) -> float:
+        """Walkable floor of a region, as rule 10 counts it: covers are not floor."""
+        return round(int((region & ~self.ctx.grid.blocked).sum()) * CELL_M**2, 1)
+
+    def reached_m2(self) -> float:
+        """The floor of the areas the spawns stand in."""
+        spawns = [self.layout.markers.spawn_a, self.layout.markers.spawn_b]
+        cells = [self.grid.nearest_walkable(p) for p in spawns]
+        reached = {int(self.labels[c]) for c in cells if c is not None}
+        return sum(self.m2(self.labels == label) for label in reached)
+
+    def outline_m2(self, cover: Cover, point: tuple[float, float]) -> float:
+        """The floor inside a closed outline once its edges are walls, as rule 10 would count it."""
+        edges = [Wall(a=cover.points[i - 1], b=p) for i, p in enumerate(cover.points)]
+        grid = RuleContext(self.layout.model_copy(update={"walls": edges, "covers": []})).grid
+        labels, _ = components(grid)
+        label = labels[grid.cell_of(point)]
+        return round(int((labels == label).sum()) * CELL_M**2, 1) if label >= 0 else 0.0
+
+
+def _walled_in(floor: _Floor) -> list[EnclosedArea]:
     """The areas rule 10 flags: walled in, large, out of reach of both spawns."""
-    result = run_rule(10, layout, config)
+    result = run_rule(10, floor.layout, floor.config)
     if result.value is None:  # both spawns are buried: no area can be called reachable
         return []
-    ctx = RuleContext(layout, config)
-    walls_only = RuleContext(layout.model_copy(update={"covers": []}), config)
-    grid = walls_only.map_grid
-    labels, _ = components(grid)
     areas = []
     for point in result.location:
-        region = labels == labels[grid.cell_of(point)]
-        floor = int((region & ~ctx.grid.blocked).sum())
-        areas.append(EnclosedArea("walls", round(floor * CELL_M**2, 1), point, region))
+        region = floor.labels == floor.labels[floor.grid.cell_of(point)]
+        areas.append(EnclosedArea("walls", floor.m2(region), point, region))
     return areas
 
 
-def _closed_outlines(layout: Layout, config: Config) -> list[EnclosedArea]:
+def _closed_outlines(floor: _Floor) -> list[EnclosedArea]:
     """Closed shapes as big as a room, with no spawn inside, that the reader took for covers."""
-    min_area = config["sealed_areas"]["min_area_m2"]
-    grid = RuleContext(layout, config).grid
+    layout = floor.layout
+    min_area = floor.config["sealed_areas"]["min_area_m2"]
+    grid = floor.ctx.grid
     spawns = [layout.markers.spawn_a, layout.markers.spawn_b]
     areas = []
     for i, cover in enumerate(layout.covers):
-        size = _polygon_area(cover.points)
-        if size < min_area or any(_inside(cover.points, p) for p in spawns):
+        if _polygon_area(cover.points) < min_area or any(_inside(cover.points, p) for p in spawns):
             continue
         region = point_in_polygon(grid.centres[..., 0], grid.centres[..., 1], cover.points)
-        if region.any():
-            areas.append(
-                EnclosedArea("cover", round(size, 1), _inside_point(grid, region), region, i)
-            )
+        if not region.any():
+            continue
+        point = _inside_point(grid, region)
+        if (size := floor.outline_m2(cover, point)) >= min_area:
+            areas.append(EnclosedArea("cover", size, point, region, i))
     return areas
 
 
@@ -114,12 +149,27 @@ def find_enclosed_areas(
     """Large areas nobody can reach from the spawns, biggest first. Code only, no model.
 
     Needs the markers: "nobody can reach" means from the spawns, and without them the whole
-    walled-in play area would look like a sealed block.
+    walled-in play area would look like a sealed block. Both kinds are measured as rule 10 does
+    (walkable floor inside the walls, against its threshold). Not asked about: an area that holds
+    the objective or is bigger than all the spawns reach (a wrong marker, which the marker checks
+    and rule 10 flag), and an area inside another one that is asked about.
     """
     config = config if config is not None else load_config()
-    layout = reading.to_layout(markers)
-    areas = _walled_in(layout, config) + _closed_outlines(layout, config)
-    return sorted(areas, key=lambda a: -a.area_m2)
+    floor = _Floor(reading.to_layout(markers), config)
+    reached = floor.reached_m2()
+    objective = floor.ctx.grid.cell_of(markers.objective)
+    areas = [
+        a
+        for a in _walled_in(floor) + _closed_outlines(floor)
+        if a.area_m2 <= reached and not a.region[objective]
+    ]
+    areas.sort(key=lambda a: -a.area_m2)
+    kept: list[EnclosedArea] = []
+    for area in areas:
+        cell = floor.ctx.grid.cell_of(area.point)
+        if not any(outer.region[cell] for outer in kept):
+            kept.append(area)
+    return kept
 
 
 def render_area(layout: Layout, area: EnclosedArea) -> Picture:
@@ -176,7 +226,8 @@ def ask_block_or_room(
     """One question for the user per large area nobody can reach, biggest first.
 
     Jev is asked once for all areas (no call when there are none); its answer only becomes the
-    suggestion. A refused or failed call still gives the question, without a suggestion.
+    suggestion. A refused or failed call, or one the budget or price list stops, still gives the
+    question, without a suggestion.
     """
     areas = find_enclosed_areas(reading, markers, config)
     if not areas:
@@ -193,7 +244,11 @@ def ask_block_or_room(
     for name, area, text in zip(names, areas, texts, strict=True):
         state += [text["label"], render_area(layout, area)]
         questions[name] = Choice(instructions=text["question"], options=_options(text["options"]))
-    answers = client.decide(state, questions)
+    try:
+        answers = client.decide(state, questions)
+    except (JevError, BudgetExceeded, UnknownPrice) as error:  # the user is asked all the same
+        gone = AskUser(f"Jev could not be asked ({type(error).__name__}).")
+        answers = {name: gone for name in names}
     return [
         _question(area, text["ask"], answers[name])
         for name, area, text in zip(names, areas, texts, strict=True)

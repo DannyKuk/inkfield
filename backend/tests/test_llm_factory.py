@@ -32,7 +32,7 @@ def probe(x: int) -> int:
 
 
 def test_openrouter_is_default():
-    llm = make_llm(settings())
+    llm = make_llm(settings(), ledger=None)
     assert isinstance(llm, ChatOpenAI)
     assert llm.openai_api_base == "https://openrouter.ai/api/v1"
     assert llm.model_name == "openai/gpt-6-luna"
@@ -41,24 +41,28 @@ def test_openrouter_is_default():
 
 def test_openrouter_needs_key():
     with pytest.raises(ProviderRefused):
-        make_llm(settings(openrouter_api_key=None))
+        make_llm(settings(openrouter_api_key=None, model_mode="live"), ledger=None)
 
 
 def test_anthropic():
-    llm = make_llm(settings(llm_provider="anthropic", model="claude-x"))
+    llm = make_llm(
+        settings(llm_provider="anthropic", model_mode="live", model="claude-x"), ledger=None
+    )
     assert isinstance(llm, ChatAnthropic)
 
 
 def test_lmstudio_uses_local_url():
-    llm = make_llm(settings(llm_provider="lmstudio", lmstudio_base_url="http://h:1/v1"))
+    llm = make_llm(
+        settings(llm_provider="lmstudio", lmstudio_base_url="http://h:1/v1"), ledger=None
+    )
     assert isinstance(llm, ChatOpenAI)
     assert llm.openai_api_base == "http://h:1/v1"
 
 
 def test_claude_cli_refused_in_production():
     with pytest.raises(ProviderRefused):
-        make_llm(settings(llm_provider="claude-cli", app_env="production"))
-    assert isinstance(make_llm(settings(llm_provider="claude-cli")), ClaudeCliChat)
+        make_llm(settings(llm_provider="claude-cli", app_env="production"), ledger=None)
+    assert isinstance(make_llm(settings(llm_provider="claude-cli"), ledger=None), ClaudeCliChat)
 
 
 def _capturing_client(bodies: list[dict], content: str) -> httpx.Client:
@@ -81,7 +85,7 @@ def _capturing_client(bodies: list[dict], content: str) -> httpx.Client:
 
 def test_openrouter_structured_and_tools_are_strict():
     bodies: list[dict] = []
-    llm = make_llm(settings(), http_client=_capturing_client(bodies, '{"note": "ok"}'))
+    llm = make_llm(settings(), http_client=_capturing_client(bodies, '{"note": "ok"}'), ledger=None)
     out = structured(llm, Fix).invoke([HumanMessage("q")])
     assert out["parsed"] == Fix(note="ok")
     assert bodies[0]["response_format"]["json_schema"]["strict"] is True

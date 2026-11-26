@@ -1,5 +1,7 @@
 """Sketch reader (#49): the spike's code reader on the metre layout. No model is called."""
 
+import json
+import time
 from pathlib import Path
 
 import cv2
@@ -8,12 +10,13 @@ import pytest
 from PIL import Image, ImageDraw
 
 from app.layout import Layout, Markers
-from app.reader import DEFAULT_WIDTH_M, load_image, read_sketch
+from app.reader import DEFAULT_WIDTH_M, load_image, parts, read_sketch
 from app.reader.ink import dilate
 from app.reader.join import DOOR_GAP
 from app.reader.sketch import Reading
 
 SAMPLES = Path(__file__).resolve().parents[2] / "docs" / "samples"
+LETTERS = Path(__file__).resolve().parent / "fixtures" / "jev"
 
 
 @pytest.fixture(scope="module")
@@ -58,10 +61,11 @@ def f1_against_ink(reading: Reading) -> dict[str, float]:
     """The spike's metric: precision and recall over pixels, within a small tolerance.
 
     Precision: share of the drawn traced lines that lie within `tol` px of ink.
-    Recall: share of the ink within `tol` px of a traced line. Ink under the unlabelled marker
-    blobs (letters, which are not walls) is left out of the ink side.
+    Recall: share of the ink within `tol` px of a traced line. Ink off the sheet of paper (desk,
+    paper edge; recorded in `outside_ink`) and ink under the unlabelled marker blobs (letters,
+    which are not walls) are left out of the ink side.
     """
-    ink = reading.pixels.ink
+    ink = reading.pixels.ink & ~reading.pixels.outside_ink
     height_px, width_px = ink.shape
     tol = max(3, round(max(width_px, height_px) / 120))
     scale = reading.size_m[0] / width_px
@@ -493,7 +497,7 @@ def test_the_paper_sample_keeps_the_map(paper_reading: Reading) -> None:
     """The left wall is a separate stroke a little off the other three sides: still the map."""
     xs = [p[0] for w in paper_reading.walls for p in (w.a, w.b)]
     assert min(xs) == pytest.approx(8.4, abs=0.5)
-    assert len(paper_reading.covers) >= 4  # the four drawn boxes; the "B" may count too
+    assert len(paper_reading.covers) == 4  # the four drawn boxes; the "B" is a marker blob
     assert len(paper_reading.pixels.closures) == 2
 
 
@@ -620,6 +624,60 @@ def test_a_wall_drawn_up_to_the_paper_edge_is_kept(wall: tuple[int, int, int, in
     assert _counts(reading) == _counts(read_sketch(_white(draw)))
 
 
+def _letter_x(page: np.ndarray, x: int, bottom: int) -> None:
+    """A 30 px letter X whose strokes end at `bottom`."""
+    cv2.line(page, (x, bottom - 30), (x + 30, bottom), 0, 3)
+    cv2.line(page, (x + 30, bottom - 30), (x, bottom), 0, 3)
+
+
+@pytest.mark.parametrize(
+    ("draw", "probe"),
+    [
+        (lambda p: _letter_x(p, 700, 914), (715, 899)),
+        (lambda p: _box(p, 122, 600, 40, 40), (123, 620)),
+        (lambda p: _stroke(p, 110, 500, 205, 503), (200, 501)),
+    ],
+    ids=["letter X 16 px above the bottom edge", "box 12 px inside the left edge", "95 px wall"],
+)
+def test_a_small_drawing_near_the_paper_edge_reads_as_on_a_white_page(draw, probe) -> None:
+    """Small drawings close to the edge are map, not stubs of the edge line."""
+
+    def page(p: np.ndarray) -> None:
+        _box(p, 400, 300, 600, 400)
+        draw(p)
+
+    reading = read_sketch(_photo(page, corners=AXIS))
+    assert reading.pixels.outside
+    assert not _dropped(reading, *probe)
+    assert _counts(reading) == _counts(read_sketch(_white(page)))
+
+
+@pytest.mark.parametrize("inset", [4, 6, 8, 10])
+def test_a_box_whose_side_runs_along_the_rim_stays_closed(inset: int) -> None:
+    """Its whole left side lies in the edge band; it is a stroke on the paper, so all of it comes
+    back and the box is still a cover."""
+
+    def page(p: np.ndarray) -> None:
+        _box(p, 400, 300, 600, 400)
+        _box(p, 110 + inset, 600, 40, 40)
+
+    reading = read_sketch(_photo(page, corners=AXIS))
+    assert not _dropped(reading, 110 + inset + 1, 620, reach=1)
+    assert _counts(reading) == _counts(read_sketch(_white(page)))
+
+
+def test_a_stub_of_a_mark_across_the_paper_edge_is_dropped() -> None:
+    """A mark crossing the left edge: the bit that pokes onto the sheet is mostly cut off."""
+
+    def mark(page: np.ndarray) -> None:
+        _box(page, 400, 300, 600, 400)
+        cv2.line(page, (70, 480), (132, 500), 0, 4)
+
+    reading = read_sketch(_photo(mark, corners=AXIS))
+    assert _dropped(reading, 128, 499)
+    assert _counts(reading) == _counts(read_sketch(_white(lambda p: _box(p, 400, 300, 600, 400))))
+
+
 def test_a_frame_drawn_close_to_the_paper_edge_keeps_its_walls() -> None:
     """A frame 20 px (1 m, about 5 mm on paper) inside the edge."""
 
@@ -737,3 +795,208 @@ def test_a_white_desk_bigger_than_the_sheet_is_not_taken_for_it() -> None:
 def test_the_digital_sample_has_no_sheet_and_drops_nothing(digital_reading: Reading) -> None:
     assert digital_reading.pixels.sheet is None
     assert digital_reading.pixels.outside == []
+
+
+# --- cutouts of small parts, and the paper sample's targets ---
+
+
+def _recorded(sample: str) -> list[dict]:
+    """The letter cutouts recorded for a sample: box_px [x, y, w, h] and the true letter."""
+    return json.loads((LETTERS / f"{sample}.letters.json").read_text())["cutouts"]
+
+
+# The paper's corners in the paper sample, read off its brightness steps (the sheet runs off the
+# photo's left border near the bottom).
+PAPER_EDGES = np.array([(53, 77), (1396, 103), (1441, 1096), (0, 1076)], np.int32)
+
+
+def test_paper_sample_meets_the_targets(paper: np.ndarray) -> None:
+    """F1 against the ink at least 0.95, the 4 drawn boxes as covers, A, B and X as the 3 marker
+    candidates, in under 2 s."""
+    t0 = time.perf_counter()
+    reading = read_sketch(paper)
+    seconds = time.perf_counter() - t0
+    score = f1_against_ink(reading)
+    assert score["f1"] >= 0.95, score
+    assert len(reading.covers) == 4
+    assert len(reading.marker_candidates) == 3
+    assert seconds < 2.0
+    # the F1 leaves out dropped ink: check it against the paper's edges measured by hand
+    paper_mask = cv2.fillPoly(np.zeros(paper.shape[:2], np.uint8), [PAPER_EDGES], 1)
+    on_paper = cv2.erode(paper_mask, np.ones((21, 21), np.uint8)) > 0  # 0.5 m in from the edge
+    assert not (reading.pixels.outside_ink & on_paper).any(), "ink on the paper was dropped"
+    kept = reading.pixels.ink & ~reading.pixels.outside_ink
+    assert not (kept & (paper_mask == 0)).any(), "ink off the paper was kept"
+
+
+def test_the_paper_marker_candidates_are_the_letters(paper_reading: Reading) -> None:
+    scale = paper_reading.size_m[0] / paper_reading.pixels.size_px[0]
+    letters = [c["box_px"] for c in _recorded("paper-sketch") if c["truth"] in "ABX"]
+    assert len(letters) == 3
+    for x, y, _ in paper_reading.marker_candidates:
+        cx, cy = x / scale, y / scale
+        assert any(bx <= cx <= bx + bw and by <= cy <= by + bh for bx, by, bw, bh in letters)
+
+
+@pytest.mark.parametrize(("sample", "on_sheet"), [("digital", 5), ("paper", 7)])
+def test_cutouts_are_the_recorded_letter_cutouts(sample: str, on_sheet: int, request) -> None:
+    """Every small part on the sheet is cut out: the boxes the recorded letter answers used
+    (on the paper sample, those on the sheet; the rest were desk, paper edge and dashes of the
+    top wall, which are joined now)."""
+    reading = request.getfixturevalue(f"{sample}_reading")
+    truths = {tuple(c["box_px"]): c["truth"] for c in _recorded(f"{sample}-sketch")}
+    boxes = [c.box_px for c in reading.cutouts]
+    assert len(boxes) == on_sheet and set(boxes) <= set(truths)
+    assert sorted(truths[b] for b in boxes if truths[b] != "other") == ["A", "B", "X"]
+
+
+def test_a_cutout_points_at_what_code_read(paper_reading: Reading, digital_reading) -> None:
+    """A cutout knows what its part became, so a letter answer can replace it."""
+    assert {c.read_as for c in paper_reading.cutouts} == {"marker", "cover"}
+    for c in paper_reading.cutouts:
+        if c.read_as == "marker":
+            assert paper_reading.marker_candidates[c.marker] == c.position
+        else:
+            assert _inside(c.position[:2], paper_reading.covers[c.cover].points)
+    x_cutout = next(c for c in digital_reading.cutouts if c.box_px == (249, 156, 54, 27))
+    assert x_cutout.read_as == "walls" and x_cutout.walls
+    scale = digital_reading.size_m[0] / digital_reading.pixels.size_px[0]
+    for i in x_cutout.walls:
+        for px, py in (digital_reading.walls[i].a, digital_reading.walls[i].b):
+            assert 247 <= px / scale <= 305 and 154 <= py / scale <= 185
+
+
+def test_a_cutout_image_is_the_part_with_a_margin(paper: np.ndarray, paper_reading) -> None:
+    for c in paper_reading.cutouts:
+        x, y, w, h = c.box_px
+        pad = max(w, h) // 2
+        assert c.image.dtype == np.uint8 and c.image.shape == (h + 2 * pad, w + 2 * pad, 3)
+        assert np.array_equal(c.image, paper[y - pad : y + h + pad, x - pad : x + w + pad])
+
+
+def test_a_cutout_of_a_grey_page_is_rgb_and_clipped_at_the_border() -> None:
+    page = np.full((300, 600), 255, np.uint8)
+    page[4:28, 4:7] = 0  # a short stroke near the top-left corner; its 12 px margin falls off
+    (cutout,) = read_sketch(page).cutouts
+    assert cutout.read_as == "marker"
+    assert cutout.image.shape == (4 + 24 + 12, 4 + 3 + 12, 3)
+
+
+def test_a_cutout_of_a_transparent_page_is_on_white() -> None:
+    rgba = np.zeros((300, 600, 4), np.uint8)
+    rgba[100:124, 100:103] = (0, 0, 0, 255)
+    (cutout,) = read_sketch(rgba).cutouts
+    assert cutout.image.shape[2] == 3
+    assert (cutout.image[0, 0] == 255).all() and (cutout.image[12, 13] == 0).all()
+
+
+def _draw_b(page: np.ndarray, x: int, y: int, size: int) -> None:
+    """A letter B: a stem and two loops."""
+    half = size // 2
+    cv2.line(page, (x, y), (x, y + size), 0, 3)
+    cv2.ellipse(page, (x, y + half // 2), (half * 3 // 4, half // 2), 0, -90, 90, 0, 3)
+    cv2.ellipse(page, (x, y + half + half // 2), (half, half // 2), 0, -90, 90, 0, 3)
+
+
+@pytest.mark.parametrize("size", [50, 80, 110, 140])
+def test_a_letter_b_is_never_a_cover(size: int) -> None:
+    """Covers are one outline; a B (two loops) is a blob, or lines when its loops are narrow, and
+    is always cut out for the letter question."""
+    page = np.full((1000, 1500), 255, np.uint8)
+    _draw_b(page, 700, 400, size)
+    _box(page, 300, 300, 100, 100)
+    reading = read_sketch(page)
+    assert len(reading.covers) == 1 and reading.covers[0].points[0][0] < 25.0  # the box
+    (b,) = [c for c in reading.cutouts if c.box_px[0] > 600]
+    assert b.read_as in ("marker", "walls")
+
+
+def test_a_b_with_roomy_loops_is_a_marker_candidate() -> None:
+    page = np.full((1000, 1500), 255, np.uint8)
+    _draw_b(page, 700, 400, 140)  # its lower loop alone would pass as a cover
+    reading = read_sketch(page)
+    assert reading.covers == [] and len(reading.marker_candidates) == 1
+
+
+def test_a_room_with_two_parts_is_not_a_symbol() -> None:
+    """Above the cutout size, two loops are two rooms, not a letter."""
+    page = np.full((1000, 1500), 255, np.uint8)
+    _box(page, 400, 300, 300, 200)
+    page[300:503, 550:553] = 0  # a wall across the middle
+    reading = read_sketch(page)
+    assert reading.marker_candidates == [] and reading.cutouts == []
+
+
+def _plain_box(page: np.ndarray, x: int = 500, y: int = 400, w: int = 100, h: int = 100) -> None:
+    cv2.rectangle(page, (x, y), (x + w, y + h), 0, 3)
+
+
+def _doodle(radius: int):
+    def draw(page: np.ndarray) -> None:
+        _plain_box(page)
+        cv2.circle(page, (530, 430), radius, 0, 3)
+        cv2.line(page, (500, 430), (530 - radius, 430), 0, 3)
+
+    return draw
+
+
+@pytest.mark.parametrize(
+    "draw",
+    [
+        lambda p: (_plain_box(p), cv2.line(p, (500, 470), (600, 470), 0, 3)),
+        lambda p: (_plain_box(p), cv2.line(p, (500, 485), (600, 485), 0, 3)),
+        lambda p: (_plain_box(p), cv2.line(p, (500, 400), (600, 500), 0, 3)),
+        lambda p: (_plain_box(p, w=130), cv2.line(p, (500, 475), (630, 475), 0, 3)),
+        lambda p: (_plain_box(p, w=140), cv2.line(p, (570, 400), (570, 500), 0, 3)),
+        _doodle(16),
+        _doodle(20),
+        _doodle(24),
+    ],
+    ids=[
+        "box, line across at 70%",
+        "box, line across at 85%",
+        "box, diagonal",
+        "130 x 100 box, line across",
+        "two-room hut",
+        "cover with a doodle loop r16",
+        "r20",
+        "r24",
+    ],
+)
+def test_a_small_shape_with_a_line_inside_is_not_a_symbol(draw, monkeypatch) -> None:
+    """Its loops fill its box: it reads as without the symbol rule, a cover and walls."""
+    page = np.full((1000, 1500), 255, np.uint8)
+    draw(page)
+    reading = read_sketch(page)
+    assert reading.marker_candidates == [] and reading.covers
+    monkeypatch.setattr(parts, "LOOPS_FILL", 0.0)
+    assert _counts(reading) == _counts(read_sketch(page))
+
+
+def _shapes(covers) -> list[list[tuple[float, float]]]:
+    return sorted(sorted(c.points) for c in covers)
+
+
+def test_on_other_a_marker_cutout_gives_back_the_code_reading(paper_reading, paper, monkeypatch):
+    """The B's fallback is the cover and walls it was read as before it was a marker blob."""
+    monkeypatch.setattr(parts, "LOOPS_FILL", 0.0)
+    without_rule = read_sketch(paper)
+    (b,) = [c for c in paper_reading.cutouts if c.box_px == (837, 303, 80, 98)]
+    assert b.read_as == "marker" and b.fallback_cover is not None
+    covers = _shapes([*paper_reading.covers, b.fallback_cover])
+    assert covers == _shapes(without_rule.covers)
+    walls = sorted((w.a, w.b) for w in [*paper_reading.walls, *b.fallback_walls])
+    assert walls == sorted((w.a, w.b) for w in without_rule.walls)
+
+
+def test_every_marker_cutout_keeps_its_lines(paper_reading: Reading) -> None:
+    """A is lines if it is not a letter; a short wall read as a blob keeps its wall. The X is too
+    small to trace (2 m): on "other" it stays an unlabelled blob."""
+    by_box = {c.box_px: c for c in paper_reading.cutouts}
+    assert by_box[(296, 444, 86, 84)].fallback_walls  # the A
+    x = by_box[(810, 539, 39, 32)]
+    assert x.read_as == "marker" and x.fallback_cover is None and not x.fallback_walls
+    page = np.full((600, 1500), 255, np.uint8)
+    page[300:303, 600:660] = 0  # a 3 m wall: smaller than a marker blob
+    (cutout,) = read_sketch(page).cutouts
+    assert cutout.read_as == "marker" and len(cutout.fallback_walls) == 1

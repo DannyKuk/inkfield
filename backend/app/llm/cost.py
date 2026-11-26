@@ -1,0 +1,308 @@
+"""Cost of model calls: a row per call on the run, and a per-run budget cap."""
+
+import asyncio
+import sqlite3
+import threading
+import time
+import tomllib
+from collections.abc import Mapping
+from contextlib import closing
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+from langchain_core.callbacks import BaseCallbackHandler
+from langchain_core.outputs import LLMResult
+
+from app.settings import REPO_ROOT, Settings, get_settings
+
+PRICES_FILE = REPO_ROOT / "config" / "model_prices.toml"
+SCHEMA = """
+-- # not-a-prompt: SQL
+CREATE TABLE IF NOT EXISTS calls (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id            TEXT NOT NULL,
+    at                TEXT NOT NULL,
+    model             TEXT NOT NULL,
+    prompt_tokens     INTEGER NOT NULL,
+    completion_tokens INTEGER NOT NULL,
+    cost_usd          REAL NOT NULL,
+    seconds           REAL NOT NULL,
+    error             TEXT
+)
+"""
+_LOCK = threading.Lock()  # one per process, so ledgers of the same run share it
+_RUNNING: dict[tuple[str, str], dict[int, float]] = {}  # (db, run) -> running call -> reserve
+_ticket_ids = iter(range(1, 1 << 62))
+
+
+class BudgetExceeded(RuntimeError):
+    """The run has spent, or reserved for running calls, its whole budget; no new call is made."""
+
+
+class UnknownPrice(RuntimeError):
+    """The model is not in the price file, so its cost could not be capped."""
+
+
+@dataclass(frozen=True)
+class Price:
+    input: float = 0.0  # USD per million prompt tokens
+    output: float = 0.0  # USD per million completion tokens
+    per_call: float = 0.0  # flat USD per call (decision model)
+
+
+@dataclass(frozen=True)
+class Call:
+    model: str
+    prompt_tokens: int
+    completion_tokens: int
+    cost_usd: float
+    seconds: float
+    error: str | None = None  # exception class of a failed call
+
+
+def load_prices(path: Path = PRICES_FILE) -> dict[str, Price]:
+    data = tomllib.loads(path.read_text())
+    return {model: Price(**fields) for model, fields in data.get("models", {}).items()}
+
+
+def load_reserve(path: Path = PRICES_FILE) -> float:
+    """What a running call is assumed to cost (`call_reserve_usd` in the price file)."""
+    return float(tomllib.loads(path.read_text())["call_reserve_usd"])
+
+
+def price_of(model: str, prompt: int, completion: int, prices: Mapping[str, Price]) -> float:
+    try:
+        p = prices[model]
+    except KeyError:
+        raise UnknownPrice(_no_price(model)) from None
+    return p.per_call + (prompt * p.input + completion * p.output) / 1_000_000
+
+
+def _no_price(model: str) -> str:
+    return f"no price for model {model!r}: add it to {PRICES_FILE.name} before calling it"
+
+
+class CallStore:
+    """The `calls` table, in the same SQLite file as the runs table."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with self._db() as db:
+            db.execute(SCHEMA)
+
+    def _db(self) -> closing[sqlite3.Connection]:
+        return closing(sqlite3.connect(self.path))
+
+    def add(self, run_id: str, call: Call) -> None:
+        with self._db() as db, db:
+            db.execute(
+                "INSERT INTO calls (run_id, at, model, prompt_tokens, completion_tokens, cost_usd,"
+                " seconds, error)"
+                " VALUES (?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?, ?, ?, ?, ?, ?)",
+                (run_id, *_values(call)),
+            )
+
+    def calls(self, run_id: str) -> list[Call]:
+        with self._db() as db:
+            rows = db.execute(
+                "SELECT model, prompt_tokens, completion_tokens, cost_usd, seconds, error"
+                " FROM calls WHERE run_id = ? ORDER BY id",
+                (run_id,),
+            ).fetchall()
+        return [Call(*row) for row in rows]
+
+    def total(self, run_id: str) -> float:
+        with self._db() as db:
+            (total,) = db.execute(
+                "SELECT COALESCE(SUM(cost_usd), 0) FROM calls WHERE run_id = ?", (run_id,)
+            ).fetchone()
+        return total
+
+    def dearest(self, run_id: str) -> float:
+        with self._db() as db:
+            (top,) = db.execute(
+                "SELECT COALESCE(MAX(cost_usd), 0) FROM calls WHERE run_id = ?", (run_id,)
+            ).fetchone()
+        return top
+
+
+def _values(call: Call) -> tuple[Any, ...]:
+    return (
+        call.model,
+        call.prompt_tokens,
+        call.completion_tokens,
+        call.cost_usd,
+        call.seconds,
+        call.error,
+    )
+
+
+class Ticket:
+    """One running call: settle it with `finish` or `fail`, exactly once."""
+
+    def __init__(self, ledger: RunLedger, model: str, free: bool, reserve: float) -> None:
+        self.ledger, self.model, self.free = ledger, model, free
+        self.id, self.reserve, self.started = next(_ticket_ids), reserve, time.monotonic()
+        self.settled = False
+
+    def finish(
+        self,
+        prompt_tokens: int,
+        completion_tokens: int,
+        cost_usd: float | None = None,
+        model: str | None = None,
+    ) -> Call:
+        """Saves the call: the reported cost, else the price file's, else 0 for a free model."""
+        prices = self.ledger.prices
+        name = model if model in prices else self.model
+        if cost_usd is None:
+            cost_usd = (
+                price_of(name, prompt_tokens, completion_tokens, prices) if name in prices else 0.0
+            )
+        return self._settle(
+            Call(model or self.model, prompt_tokens, completion_tokens, cost_usd, 0)
+        )
+
+    def fail(self, error: BaseException) -> Call:
+        """Saves a call that raised: no tokens or cost are known, the error class is kept."""
+        return self._settle(Call(self.model, 0, 0, 0.0, 0, type(error).__name__))
+
+    def _settle(self, call: Call) -> Call:
+        call = replace(call, seconds=round(time.monotonic() - self.started, 3))
+        with _LOCK:
+            if self.settled:
+                raise RuntimeError("this call is already recorded")
+            self.settled = True
+            _RUNNING[self.ledger.key].pop(self.id, None)
+            self.ledger.store.add(self.ledger.run_id, call)
+        return call
+
+
+class RunLedger:
+    """Records every call of one run and stops new ones once the budget is used up."""
+
+    def __init__(
+        self,
+        store: CallStore,
+        run_id: str,
+        budget_usd: float,
+        prices: Mapping[str, Price] | None = None,
+        reserve_usd: float | None = None,
+    ) -> None:
+        self.store, self.run_id, self.budget_usd = store, run_id, budget_usd
+        self.reserve_usd = load_reserve() if reserve_usd is None else reserve_usd
+        self.prices = load_prices() if prices is None else prices
+        self.key = (str(store.path), run_id)
+
+    @property
+    def spent(self) -> float:
+        return self.store.total(self.run_id)  # from the table, so a restart keeps the count
+
+    def start(self, model: str, free: bool = False) -> Ticket:
+        """Before a call: refuses an unpriced model or a spent budget, else reserves for it."""
+        priced = model in self.prices
+        if not priced and not free:
+            raise UnknownPrice(_no_price(model))
+        with _LOCK:
+            running = _RUNNING.setdefault(self.key, {})
+            spent, reserved = self.store.total(self.run_id), sum(running.values())
+            if spent + reserved >= self.budget_usd:
+                raise BudgetExceeded(self._message(spent, reserved))
+            reserve = max(self.reserve_usd, self.store.dearest(self.run_id)) if priced else 0.0
+            ticket = Ticket(self, model, free, reserve)
+            running[ticket.id] = reserve
+        return ticket
+
+    def _message(self, spent: float, reserved: float) -> str:
+        done = len(self.store.calls(self.run_id))
+        why = (
+            f"${spent:.4f} spent on {done} model calls"
+            if spent >= self.budget_usd
+            else f"${spent:.4f} spent and ${reserved:.4f} reserved for calls still running"
+        )
+        return (
+            f"Run {self.run_id} stopped: its budget of ${self.budget_usd:.4f} is used up ({why}). "
+            "Raise RUN_BUDGET_USD to let it continue."
+        )
+
+
+def usage_from_body(body: Mapping[str, Any]) -> tuple[int, int, float | None]:
+    """(prompt tokens, completion tokens, reported cost) from a response body's `usage`."""
+    usage = body.get("usage") or {}
+    return (
+        int(usage.get("prompt_tokens") or 0),
+        int(usage.get("completion_tokens") or 0),
+        usage.get("cost"),
+    )
+
+
+class CancelSafe:
+    """Mixin for chat models: a cancelled async call reports an error, so its ticket settles."""
+
+    async def _agenerate(self, messages, stop=None, run_manager=None, **kwargs):
+        try:
+            return await super()._agenerate(messages, stop, run_manager, **kwargs)  # type: ignore[misc]
+        except asyncio.CancelledError as error:
+            if run_manager is not None:
+                await run_manager.on_llm_error(error)
+            raise
+
+
+class CostCallback(BaseCallbackHandler):
+    """LangChain callback: reserves before each call, saves a row when it ends or fails."""
+
+    raise_error = True  # so BudgetExceeded stops the call instead of being logged
+    run_inline = True
+
+    def __init__(self, ledger: RunLedger, free: bool = False) -> None:
+        self.ledger, self.free = ledger, free
+        self._running: dict[UUID, Ticket] = {}
+
+    def on_chat_model_start(self, serialized, messages, *, run_id: UUID, **kwargs: Any) -> None:
+        self._start(run_id, kwargs)
+
+    def on_llm_start(self, serialized, prompts, *, run_id: UUID, **kwargs: Any) -> None:
+        self._start(run_id, kwargs)
+
+    def _start(self, run_id: UUID, kwargs: dict[str, Any]) -> None:
+        params = kwargs.get("invocation_params") or {}
+        model = params.get("model") or params.get("model_name") or "unknown"
+        self._running[run_id] = self.ledger.start(model, free=self.free)
+
+    def on_llm_error(self, error: BaseException, *, run_id: UUID, **kwargs: Any) -> None:
+        if ticket := self._running.pop(run_id, None):
+            ticket.fail(error)
+
+    def on_llm_end(self, response: LLMResult, *, run_id: UUID, **kwargs: Any) -> None:
+        ticket = self._running.pop(run_id, None)
+        if ticket is None:
+            return
+        output = response.llm_output or {}
+        usage = output.get("token_usage") or {}
+        generations = [g for row in response.generations for g in row]
+        infos = [g.generation_info or {} for g in generations]  # streamed answers carry it here
+        metas = [getattr(g, "message", None) for g in generations]
+        metas = [getattr(m, "usage_metadata", None) or {} for m in metas]
+        cost = usage.get("cost")
+        if cost is None:
+            cost = next((i["cost"] for i in infos if i.get("cost") is not None), None)
+        ticket.finish(
+            prompt_tokens=sum(int(m.get("input_tokens") or 0) for m in metas)
+            or int(usage.get("prompt_tokens") or 0),
+            completion_tokens=sum(int(m.get("output_tokens") or 0) for m in metas)
+            or int(usage.get("completion_tokens") or 0),
+            cost_usd=cost,
+            model=output.get("model_name")
+            or next((i["model_name"] for i in infos if "model_name" in i), None),
+        )
+
+
+def ledger_for(run_id: str, settings: Settings | None = None) -> RunLedger:
+    """The ledger of a run, stored beside the runs table, capped by `RUN_BUDGET_USD`."""
+    from app.agent.runs import RUNS_DB  # here, not at the top: the agent will import this module
+
+    s = settings or get_settings()
+    return RunLedger(CallStore(s.runs_dir / RUNS_DB), run_id, s.run_budget_usd)

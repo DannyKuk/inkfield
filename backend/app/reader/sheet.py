@@ -29,21 +29,48 @@ Box = tuple[int, int, int, int]  # left, top, right, bottom (px)
 class Sheet:
     outline: list[tuple[int, int]]  # corners of the paper, px
     inside: np.ndarray  # boolean, image-sized: where ink counts (the paper minus its edge)
+    rim: np.ndarray  # boolean, image-sized: the paper's edge band left out of `inside`
+    reach: int  # px: the rim's width
 
     def keep(self, ink: np.ndarray) -> np.ndarray:
-        """The ink on the sheet, without the small stubs left where a line was cut at the edge."""
-        width = ink.shape[1]
+        """The ink on the sheet. A piece cut at the rim gets its own ink in the rim back (all of a
+        stroke that stays on the paper, else what lies within the rim's width of the piece), unless
+        it is small and more of it was cut off than kept (a stub of the paper's edge)."""
+        height, width = ink.shape
         kept = drop_small(ink & self.inside, speck_px(width))
-        near_cut = cv2.dilate((ink & ~kept).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
-        n, labels, stats, _ = cv2.connectedComponentsWithStats(
+        cut = ink & ~kept
+        _, labels, stats, _ = cv2.connectedComponentsWithStats(
             kept.astype(np.uint8), connectivity=8
         )
-        small = np.maximum(stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT])
-        stub = np.zeros(n, bool)
-        stub[np.unique(labels[near_cut & kept])] = True
-        stub &= small < MARKER_MAX * width
-        stub[0] = False
-        return kept & ~stub[labels]
+        _, cut_labels = cv2.connectedComponents(cut.astype(np.uint8), connectivity=8)
+        off_sheet = set(np.unique(cut_labels[cut & ~(self.rim | self.inside)]).tolist())
+        whole: set[int] = set()  # cut strokes that stay on the paper: given back entire
+        touching = cv2.dilate(cut.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+        disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * self.reach + 1,) * 2)
+        result = kept.copy()
+        for i in np.unique(labels[touching & kept]):
+            if i == 0:
+                continue
+            x, y, w, h = stats[i, :4]
+            m = self.reach + 1
+            x0, y0, x1, y1 = (
+                max(0, x - m),
+                max(0, y - m),
+                min(width, x + w + m),
+                min(height, y + h + m),
+            )
+            piece = (labels[y0:y1, x0:x1] == i).astype(np.uint8)
+            local = cut_labels[y0:y1, x0:x1]
+            own = np.unique(local[cv2.dilate(piece, np.ones((3, 3), np.uint8)) > 0])
+            lost = np.isin(local, own[own > 0]) & (cv2.dilate(piece, disc) > 0)
+            if max(w, h) < MARKER_MAX * width and lost.sum() > piece.sum():
+                result[y0:y1, x0:x1] &= piece == 0
+            else:
+                result[y0:y1, x0:x1] |= lost & self.rim[y0:y1, x0:x1]
+                whole |= {int(c) for c in own if c > 0 and c not in off_sheet}
+        if whole:
+            result |= np.isin(cut_labels, list(whole)) & self.rim
+        return result
 
 
 def ink_boxes(ink: np.ndarray) -> list[Box]:
@@ -156,5 +183,8 @@ def find_sheet(image: np.ndarray) -> Sheet | None:
     band = max(1, round(max(BAND * min(side_a, side_b), 2 / scale)))  # the copy is this coarse
     edge = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * band + 1, 2 * band + 1))
     inside = cv2.erode(paper, edge) > 0  # the photo border is not an edge: erode keeps it
+    coarse = max(1, round(1 / scale))  # the outline may lie one copy pixel inside the paper
+    grown = cv2.dilate(paper, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * coarse + 1,) * 2))
     corners = cv2.approxPolyDP(hull, 0.01 * cv2.arcLength(hull, True), True)[:, 0, :]
-    return Sheet([(int(x), int(y)) for x, y in corners], inside)
+    outline = [(int(x), int(y)) for x, y in corners]
+    return Sheet(outline, inside, (grown > 0) & ~inside, band + coarse)

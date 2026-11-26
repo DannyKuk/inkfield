@@ -18,6 +18,8 @@ from app.rules.map_area import map_area
 from app.rules.sight import Sight
 
 COVER_REACH_M = 1.2  # a cell this close to a low cover (or inside it) is "next to cover"
+SHIELD_M = 1.5  # low cover on the line to the shooter within this distance shields a bot
+COVER_STEP_M = 3.0  # a bot in a fight can use a shielded spot this far away (walking)
 SPAWN_CLEAR_CELLS = 3  # cells cleared around spawns and the objective
 HOLD_RANGE_M = (5.0, 15.0)  # an anchor holds a spot this far from the objective
 HOLD_CANDIDATES = 400
@@ -65,6 +67,12 @@ class Arena:
         self.centres = self.grid.centres.reshape(-1, 2)
         self.x_xy = self.xy(self.x)
         self._los: dict[tuple[int, int], bool] = {}
+        self._low = [
+            np.asarray(c.points, dtype=np.float64) for c in layout.covers if c.height == "low"
+        ]
+        self._spots = np.flatnonzero((_cover_mask(layout, base, SHIELD_M) & ~blocked).ravel())
+        self._cover_near: dict[int, np.ndarray] = {}
+        self._in_cover: dict[tuple[int, int], bool] = {}
         self._prepare()
 
     def swapped(self) -> Arena:
@@ -90,6 +98,40 @@ class Arena:
         if seen is None:
             seen = self._los[key] = self.sight.visible(self.xy(a), self.xy(b))
         return seen
+
+    def in_cover(self, cell: int, shooter: int) -> bool:
+        """Is low cover between the shooter and the bot, at its cell or a spot a short walk away?"""
+        key = (cell, shooter)
+        hit = self._in_cover.get(key)
+        if hit is None:
+            spots = self.cover_near(cell)
+            shielded = spots[self._shielded(spots, shooter)] if len(spots) else spots
+            hit = any(c == cell or self.los(int(c), shooter) for c in shielded)
+            self._in_cover[key] = hit
+        return hit
+
+    def cover_near(self, cell: int) -> np.ndarray:
+        """Cells (flat) near low cover within COVER_STEP_M walking of a cell; cached."""
+        near = self._cover_near.get(cell)
+        if near is None:
+            spots = self._spots
+            if len(spots):
+                dist = dijkstra(self.grid.walk_graph, indices=cell, limit=COVER_STEP_M)
+                spots = spots[dist[spots] <= COVER_STEP_M]
+            near = self._cover_near[cell] = spots
+        return near
+
+    def _shielded(self, cells: np.ndarray, shooter: int) -> np.ndarray:
+        """(n,) bool: does low cover cross the first SHIELD_M of each cell's line to the shooter?"""
+        p = self.centres[cells]
+        d = np.asarray(self.xy(shooter)) - p
+        length = np.hypot(d[:, 0], d[:, 1])
+        q = p + d * np.minimum(1.0, SHIELD_M / np.maximum(length, 1e-9))[:, None]
+        hit = np.zeros(len(cells), bool)
+        for poly in self._low:
+            for a, b in zip(poly, np.roll(poly, 1, axis=0), strict=True):
+                hit |= _crosses(p, q, a, b)
+        return hit
 
     # distance fields and routes
     def field(self, goal: tuple[int, int], cost: np.ndarray) -> np.ndarray:
@@ -196,7 +238,7 @@ class Arena:
         return max(cand, key=score)
 
 
-def _cover_mask(layout: Layout, grid: Grid) -> np.ndarray:
+def _cover_mask(layout: Layout, grid: Grid, reach: float = COVER_REACH_M) -> np.ndarray:
     xs, ys = grid.centres[..., 0], grid.centres[..., 1]
     out = np.zeros(grid.shape, bool)
     for cover in layout.covers:
@@ -204,7 +246,7 @@ def _cover_mask(layout: Layout, grid: Grid) -> np.ndarray:
             continue
         out |= point_in_polygon(xs, ys, cover.points)
         for i, a in enumerate(cover.points):
-            out |= _segment_distance(xs, ys, a, cover.points[i - 1]) <= COVER_REACH_M
+            out |= _segment_distance(xs, ys, a, cover.points[i - 1]) <= reach
     return out
 
 
@@ -213,3 +255,20 @@ def _segment_distance(px, py, a: Point, b: Point) -> np.ndarray:
     length2 = dx * dx + dy * dy
     t = np.clip(((px - a[0]) * dx + (py - a[1]) * dy) / length2, 0, 1) if length2 else 0.0
     return np.hypot(px - (a[0] + t * dx), py - (a[1] + t * dy))
+
+
+def _crosses(p: np.ndarray, q: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """(n,) bool: does segment p[i]-q[i] touch segment a-b?"""
+
+    def side(o, u, v):  # cross product of (u - o) and (v - o)
+        return (u[..., 0] - o[..., 0]) * (v[..., 1] - o[..., 1]) - (u[..., 1] - o[..., 1]) * (
+            v[..., 0] - o[..., 0]
+        )
+
+    boxes = (
+        (np.maximum(p[:, 0], q[:, 0]) >= min(a[0], b[0]))
+        & (np.minimum(p[:, 0], q[:, 0]) <= max(a[0], b[0]))
+        & (np.maximum(p[:, 1], q[:, 1]) >= min(a[1], b[1]))
+        & (np.minimum(p[:, 1], q[:, 1]) <= max(a[1], b[1]))
+    )
+    return boxes & (side(a, b, p) * side(a, b, q) <= 0) & (side(p, q, a) * side(p, q, b) <= 0)

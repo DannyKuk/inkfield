@@ -357,7 +357,8 @@ test("a playtest that finished on an older layout says it is out of date, with T
   render(<MapPanel runId="r1" events={events} />);
   expect(await screen.findByText("Bot results are out of date")).toBeInTheDocument();
   api.playtest = playtestOf(2);
-  fireEvent.click(screen.getAllByRole("button", { name: "Try again" }).at(-1)!);
+  const alert = screen.getByText("Bot results are out of date").closest('[role="alert"]') as HTMLElement;
+  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("region", { name: "Bots" })).toBeInTheDocument();
   expect(killCells()).toHaveLength(2);
 });

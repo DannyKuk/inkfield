@@ -225,6 +225,32 @@ export function MapPanel({
         onSelect={(id) => setPicked((now) => (now === id ? null : id))}
       />
       <MapLegend killZones={!!playtest} />
+      {playtest ? (
+        <BotsLine playtest={playtest} />
+      ) : playtestOutOfDate && !layout.failed ? (
+        <Problem
+          title="Bot results are out of date"
+          text="They were made for an earlier version of the map."
+          onRetry={() => {
+            layout.retry();
+            results.playtest.retry();
+          }}
+        />
+      ) : playtestFailed ? (
+        <Problem
+          title="Bot playtest failed"
+          text="The bots could not test the map. It is shown without kill zones."
+          onRetry={results.playtest.failed ? results.playtest.retry : undefined}
+        />
+      ) : (
+        botsComing &&
+        !layout.failed && (
+          <div className="flex flex-col gap-2" role="status">
+            <p className="text-sm text-muted-foreground">Waiting for the bots…</p>
+            <Skeleton className="h-8 w-full" />
+          </div>
+        )
+      )}
       {check ? (
         <RuleList
           check={check}
@@ -251,32 +277,6 @@ export function MapPanel({
           <div className="flex flex-col gap-2" role="status">
             <p className="text-sm text-muted-foreground">Checking rules…</p>
             <Skeleton className="h-10 w-full" />
-          </div>
-        )
-      )}
-      {playtest ? (
-        <BotsLine playtest={playtest} />
-      ) : playtestOutOfDate && !layout.failed ? (
-        <Problem
-          title="Bot results are out of date"
-          text="They were made for an earlier version of the map."
-          onRetry={() => {
-            layout.retry();
-            results.playtest.retry();
-          }}
-        />
-      ) : playtestFailed ? (
-        <Problem
-          title="Bot playtest failed"
-          text="The bots could not test the map. It is shown without kill zones."
-          onRetry={results.playtest.failed ? results.playtest.retry : undefined}
-        />
-      ) : (
-        botsComing &&
-        !layout.failed && (
-          <div className="flex flex-col gap-2" role="status">
-            <p className="text-sm text-muted-foreground">Waiting for the bots…</p>
-            <Skeleton className="h-8 w-full" />
           </div>
         )
       )}

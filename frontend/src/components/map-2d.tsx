@@ -67,7 +67,7 @@ export function Map2d({
             y={y}
             width={w}
             height={h}
-            fillOpacity={0.12 + 0.58 * share}
+            fillOpacity={0.2 + 0.6 * Math.sqrt(share)}
             className="fill-purple-600 dark:fill-purple-400"
             pointerEvents="none"
           />

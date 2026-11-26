@@ -21,8 +21,8 @@ GAP_ROOM = dict(size=(40.0, 30.0), walls=ROOM, a=(10.0, 15.0), b=(30.0, 15.0), x
 OUTSIDE_THE_GAP = (20.0, 2.0)
 
 
-def reach(grid: Grid, point):
-    return np.isfinite(distance_field(grid, GAP_ROOM["a"])[grid.cell_of(point)])
+def reach(grid: Grid, point, start=GAP_ROOM["a"]):
+    return np.isfinite(distance_field(grid, start)[grid.cell_of(point)])
 
 
 def test_an_outline_gap_leaks_on_the_plain_grid_but_not_on_the_map():
@@ -55,3 +55,16 @@ def test_the_map_is_the_box_round_walls_and_markers():
 def test_no_walls_means_the_whole_sheet():
     layout = make(size=(40.0, 30.0))
     assert map_area(layout, Grid.from_layout(layout)).all()
+
+
+def test_clearing_round_a_marker_never_reopens_ground_off_the_map():
+    # spawn A is 1.25 m from the left wall (the box edge): its 3-cell clearing reaches past it
+    layout = make(**dict(GAP_ROOM, a=(6.25, 15.25)))
+    arena = Arena(layout)
+    outside = ~map_area(layout, Grid.from_layout(layout))
+    assert outside[30, 8] and outside[30, 9] and not outside[30, 10]
+    assert arena.blocked[outside].all()
+    assert not arena.blocked[arena.spawn["A"]]
+    start = layout.markers.spawn_a
+    assert not reach(arena.grid, (0.5, 15.25), start)
+    assert not reach(arena.grid, (4.25, 15.25), start)

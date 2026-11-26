@@ -61,7 +61,7 @@ class RuleContext:
 
     @cached_property
     def map_grid(self) -> Grid:
-        """The walk grid cut to the map area (hull of walls and markers; no walls: all of it)."""
+        """The walk grid cut to the map area (box round walls and markers; no walls: all of it)."""
         return self.grid.with_blocked(~map_area(self.layout, self.grid))
 
     @cached_property

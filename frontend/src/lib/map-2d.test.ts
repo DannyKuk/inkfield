@@ -140,8 +140,15 @@ test("kill cells: only cells with kills, shaded against the busiest, clipped to 
   expect(killCells({ ...zones, cell_m: 0 }, [12, 8])).toEqual([]);
 });
 
-test("win rates read as a percentage with the interval", () => {
-  expect(rateText(0.516, [0.476, 0.556])).toBe("52% (48-56%)");
-  expect(rateText(0.5, null)).toBe("50%");
+test("win rates read as a percentage with the interval, one decimal", () => {
+  expect(rateText(0.516, [0.476, 0.556])).toBe("51.6% (47.6-55.6%)");
+  expect(rateText(0.5, null)).toBe("50.0%");
   expect(rateText(null, null)).toBe("no decided rounds");
+});
+
+test("a rate just outside the fair band never reads as 45 or 55", () => {
+  expect(rateText(0.552, null)).toBe("55.2%");
+  expect(rateText(0.448, null)).toBe("44.8%");
+  expect(rateText(0.55, null)).toBe("55.00%");
+  expect(rateText(0.5504, null)).toBe("55.04%"); // would be "55.0%" with one decimal
 });

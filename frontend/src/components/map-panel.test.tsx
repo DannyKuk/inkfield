@@ -316,7 +316,7 @@ test("after the playtest: kill zones on the map, a legend entry and the bots lin
   render(<MapPanel runId="r1" events={played} />);
   const bots = await screen.findByRole("region", { name: "Bots" });
   expect(killCells()).toHaveLength(2);
-  expect(bots).toHaveTextContent("Team A wins 52% (48-56%), with the sides swapped 49% (45-53%). 600 rounds each way.");
+  expect(bots).toHaveTextContent("Team A wins 52.0% (48.0-56.0%), with the sides swapped 49.0% (45.0-53.0%). 600 rounds each way.");
   expect(within(bots).getByText("fair")).toBeInTheDocument();
   expect(bots).toHaveTextContent("A relative comparison, not a prediction about real players.");
   expect(screen.getByText("Kill zones (darker: more kills)")).toBeInTheDocument();
@@ -395,4 +395,28 @@ test("a run that stopped before the playtest has no bots skeleton hanging", asyn
   render(<MapPanel runId="r1" events={events} />);
   await screen.findByRole("region", { name: "Rule results" });
   expect(screen.queryByText("Waiting for the bots…")).not.toBeInTheDocument();
+});
+
+test("a later playtest: the bots line and kill zones are fetched again for the new layout", async () => {
+  const before = [started("read"), finished("read"), finished("check"), finished("playtest")];
+  const view = render(<MapPanel runId="r1" events={before} />);
+  await screen.findByRole("region", { name: "Bots" });
+  expect(killCells()).toHaveLength(2);
+
+  api.run = runBody(layoutV2, [1, 2]);
+  api.check = checkOf(2);
+  const fixed = [...before, started("apply"), finished("apply"), finished("check")];
+  view.rerender(<MapPanel runId="r1" events={fixed} />);
+  await waitFor(() => expect(document.querySelectorAll('[data-kind="wall"]')).toHaveLength(2));
+  expect(killCells()).toHaveLength(0); // the playtest on version 1 is out of date
+  expect(screen.queryByRole("region", { name: "Bots" })).not.toBeInTheDocument();
+
+  api.playtest = {
+    ...playtestOf(2, false),
+    kill_zones: { cell_m: 10, cols: 8, rows: 6, counts: [[1, 1, 1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]] },
+  };
+  view.rerender(<MapPanel runId="r1" events={[...fixed, finished("playtest")]} />);
+  const bots = await screen.findByRole("region", { name: "Bots" });
+  expect(within(bots).getByText("not fair")).toBeInTheDocument();
+  expect(killCells()).toHaveLength(3);
 });

@@ -46,11 +46,19 @@ export function killCells(zones: KillZones, size: readonly [number, number]): Ki
   return cells;
 }
 
-/** A win rate with its interval, such as "52% (48-56%)"; null when no round was decided. */
+const tenth = (n: number) => (n * 100).toFixed(1);
+// The rate gets two decimals where one would read as exactly 45 or 55, so it agrees with the fair band.
+const percent = (n: number) => {
+  const one = tenth(n);
+  return one === "45.0" || one === "55.0" ? (n * 100).toFixed(2) : one;
+};
+
+/** A win rate with its interval, such as "52.0% (48.1-56.0%)"; null when no round was decided. */
 export function rateText(rate: number | null, interval: readonly [number, number] | null): string {
   if (rate === null) return "no decided rounds";
-  const pct = (n: number) => `${Math.round(n * 100)}%`;
-  return interval ? `${pct(rate)} (${Math.round(interval[0] * 100)}-${pct(interval[1])})` : pct(rate);
+  return interval
+    ? `${percent(rate)}% (${tenth(interval[0])}-${tenth(interval[1])}%)`
+    : `${percent(rate)}%`;
 }
 
 /** Why a layout cannot be drawn, or null. */

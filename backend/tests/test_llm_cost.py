@@ -462,6 +462,34 @@ def test_a_call_cancelled_at_any_step_settles(tmp_path, how, slow_start):
         assert_settled(led)
 
 
+def test_a_consumer_cancelled_between_chunks_settles_when_the_stream_closes(tmp_path):
+    led = ledger(tmp_path, budget=COST / 2)
+
+    async def go():
+        stream = live(led, asynchronous=stalling_stream(asyncio.Event())).astream(
+            [HumanMessage("q")]
+        )
+        got, hold = asyncio.Event(), asyncio.Event()
+
+        async def consume():
+            async for _ in stream:
+                got.set()
+                await hold.wait()  # cancelled here, outside the stream
+
+        task = asyncio.create_task(consume())
+        await got.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert led.store.calls("r1") == []  # the stream is still open
+        await stream.aclose()  # what the async-generator finaliser does otherwise
+
+    asyncio.run(go())
+    (call,) = led.store.calls("r1")
+    assert (call.error, call.cost_usd) == ("GeneratorExit", 0)
+    led.start(LUNA).fail(RuntimeError())  # the reserve is free again
+
+
 def test_a_finished_streaming_call_is_recorded_once(tmp_path):
     led = ledger(tmp_path)
     llm = live(led, asynchronous=stream_provider(0.0042), streaming=True)

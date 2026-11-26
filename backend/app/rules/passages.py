@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from math import cos, hypot, radians, sin
 
-from app.rules.gaps import Edge, Gap, Index, Point, box_gap, to_edge
+from app.rules.gaps import Edge, Gap, Index, Point, box_gap, free_run, to_edge
 
 LANE_M = 2.0  # sides at least this long make a lane; shorter ones a door
 SIDE_OPEN_M = 4.0  # a lane carries on past an opening up to this wide on one side
@@ -65,6 +65,12 @@ def one_per_passage(gaps: list[Gap], index: Index, min_m: float, shut_m: float) 
                 if lane.long and (on or _in_corner(gap.middle, lane)):
                     owner[g] = n
                     break
+    mouths = {j: owner[g] for g in owner for j in _in_line_at(index, gaps[g])}
+    for g, gap in enumerate(gaps):
+        if g not in owner and g not in short:  # a lane's mouth measured from the same jamb
+            lane = next((mouths[j] for j in sorted(_in_line_at(index, gap)) if j in mouths), None)
+            if lane is not None:
+                owner[g] = lane
     passages = []
     for n in sorted(set(owner.values())):
         mine = [gaps[g] for g in owner if owner[g] == n]
@@ -371,9 +377,8 @@ class Lane:
 
 
 def _lanes(chains: list[Chain], strips: list[Strip], index: Index) -> list[Lane]:
-    """Chains joined round bends."""
-    sets = _Sets(len(chains))
-    corners = []
+    """Chains joined round bends; where three or more meet, only the two straightest join."""
+    found = []  # (how far from straight on, end of one, end of other, corner floor)
     boxes = [_box(list(c.ends)) for c in chains]
     for a, b in _near_pairs(boxes, 2 * LANE_M):
         one, two = chains[a], chains[b]
@@ -383,10 +388,17 @@ def _lanes(chains: list[Chain], strips: list[Strip], index: Index) -> list[Lane]
             _halfway(two), [a], strips, chains
         ):
             continue  # one floor seen both ways (a small box), not two lanes meeting
-        corner = _bend(one, two, index)
-        if corner:
-            sets.join(a, b)
-            corners.append((a, corner))
+        found += _bends(a, one, b, two, index)
+    best: dict[tuple, tuple] = {}
+    for _, end, other, _ in sorted(found, key=lambda f: f[:3]):  # straightest first
+        best.setdefault(end, other)
+        best.setdefault(other, end)
+    sets = _Sets(len(chains))
+    corners = []
+    for _, end, other, corner in found:
+        if best[end] == other and best[other] == end:
+            sets.join(end[0], other[0])
+            corners.append((end[0], corner))
     lanes = []
     for members in sets.groups():
         length = sum(chains[c].s1 - chains[c].s0 for c in members)
@@ -395,22 +407,29 @@ def _lanes(chains: list[Chain], strips: list[Strip], index: Index) -> list[Lane]
     return lanes
 
 
-def _bend(one: Chain, two: Chain, index: Index) -> list[Point] | None:
-    """The corner floor, if the two stretches both end where their middle lines meet."""
+def _bends(a: int, one: Chain, b: int, two: Chain, index: Index) -> list[tuple]:
+    """Ends of the two stretches that meet in a walled corner: both end where their middle
+    lines cross, and a wall stands across the way just past each end."""
     (ux, uy), (wx, wy) = one.u, two.u
     det = ux * wy - uy * wx
+    out = []
     for k, p in enumerate(one.ends):
         for j, q in enumerate(two.ends):
-            # how far past each end (outwards) the middle lines meet
-            t = ((q[0] - p[0]) * wy - (q[1] - p[1]) * wx) / det * (1 if k else -1)
-            r = ((q[0] - p[0]) * uy - (q[1] - p[1]) * ux) / det * (1 if j else -1)
-            near = all(
-                -w / 2 - BEND_BACK_M <= d <= w + BEND_ON_M
-                for d, w in ((t, one.width), (r, two.width))
-            )
-            if near and not index.crosses(p, q):
-                return [*one.mouths[k], *two.mouths[j][::-1]]
-    return None
+            sk, sj = (1 if k else -1), (1 if j else -1)  # outwards from each end
+            t = ((q[0] - p[0]) * wy - (q[1] - p[1]) * wx) / det * sk
+            r = ((q[0] - p[0]) * uy - (q[1] - p[1]) * ux) / det * sj
+            reach = [(t, one.width, two.width), (r, two.width, one.width)]
+            if not all(-w / 2 - BEND_BACK_M <= d <= w + BEND_ON_M for d, w, _ in reach):
+                continue
+            if index.crosses(p, q):
+                continue
+            ways = ((p, (sk * ux, sk * uy), two.width), (q, (sj * wx, sj * wy), one.width))
+            if any(free_run(index, e, d, w + BEND_ON_M + 0.5) > w + BEND_ON_M for e, d, w in ways):
+                continue  # it opens out past the end (into a room), not a corner
+            turn = sk * ux * sj * wx + sk * uy * sj * wy  # -1 when the two go straight on
+            corner = [*one.mouths[k], *two.mouths[j][::-1]]
+            out.append((round(turn, 6), (a, k), (b, j), corner))
+    return out
 
 
 def _halfway(chain: Chain) -> Point:

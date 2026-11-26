@@ -241,6 +241,21 @@ def test_roof_inset_stays_inside_a_jagged_outline():
     assert roof != poly
 
 
+def test_a_reflex_corner_near_a_strip_is_held_back_and_the_other_corners_are_not():
+    from app.scene.generators import inset_polygon
+
+    # A 0.3 m strip along the top, above a slot: the slot's reflex corners are 0.3 m from the top.
+    poly = [(0, 0), (20, 0), (20, 20), (12, 20), (12, 0.3), (8, 0.3), (8, 20), (0, 20)]
+    roof = inset_polygon(poly, 0.1)
+    moved = [math.dist(a, b) for a, b in zip(roof, poly, strict=True)]
+    full = 0.1 * math.sqrt(2)  # a right-angle corner moves d / cos(45 deg)
+    assert moved[4] == pytest.approx(0.4 * 0.3)  # held to its share of the room
+    assert moved[5] == pytest.approx(0.4 * 0.3)
+    for i in (0, 1, 2, 3, 6, 7):
+        assert moved[i] == pytest.approx(full)  # the roof is not shrunk all over
+    _assert_roof_is_clean(roof, poly)
+
+
 def test_roof_inset_stays_inside_random_star_shaped_outlines():
     from app.scene.generators import inset_polygon
 

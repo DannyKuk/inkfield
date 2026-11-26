@@ -1266,3 +1266,56 @@ def test_a_dense_grid_is_read_in_time() -> None:
     t0 = time.perf_counter()
     read_sketch(page)
     assert time.perf_counter() - t0 < 2.0
+
+
+# --- a slightly turned or scaled photo ---
+
+
+def _turned(photo: np.ndarray, degrees: float, scale: float) -> tuple[np.ndarray, np.ndarray]:
+    """The photo turned and scaled about its centre, and the matrix that maps its pixels. Beyond
+    the old photo's border its edge pixels repeat: desk, and paper where the sheet ran off it."""
+    h, w = photo.shape[:2]
+    matrix = cv2.getRotationMatrix2D((w / 2, h / 2), degrees, scale)
+    return cv2.warpAffine(photo, matrix, (w, h), borderMode=cv2.BORDER_REPLICATE), matrix
+
+
+def _moved(matrix: np.ndarray, box: list[int]) -> tuple[float, float, float, float]:
+    """The bounding box (x0, y0, x1, y1) of a box's corners after the move."""
+    x, y, w, h = box
+    corners = np.array([(x, y, 1), (x + w, y, 1), (x, y + h, 1), (x + w, y + h, 1)], float)
+    moved = corners @ matrix.T
+    return (*moved.min(axis=0), *moved.max(axis=0))
+
+
+@pytest.mark.parametrize(
+    ("degrees", "scale"),
+    [(-4, 1.0), (-2, 0.95), (0, 0.9), (2, 0.9), (3, 0.9), (3, 0.95)],
+)
+def test_a_turned_or_scaled_photo_reads_the_same_covers_and_markers(paper, degrees, scale):
+    """Each drawn shape is a cover and A, B and X are the 3 marker blobs, wherever they moved."""
+    photo, matrix = _turned(paper, degrees, scale)
+    reading = read_sketch(photo)
+    assert reading.pixels.sheet is not None
+    px = reading.size_m[0] / reading.pixels.size_px[0]
+    assert len(reading.covers) == 4
+    for x, y in PAPER_SHAPES.values():
+        cx, cy = matrix @ (x / px - 0.5, y / px - 0.5, 1)
+        assert any(_inside(((cx + 0.5) * px, (cy + 0.5) * px), c.points) for c in reading.covers)
+    letters = [
+        _moved(matrix, c["box_px"]) for c in _recorded("paper-sketch") if c["truth"] in "ABX"
+    ]
+    assert len(reading.marker_candidates) == 3
+    for x, y, _ in reading.marker_candidates:
+        cx, cy = x / px - 0.5, y / px - 0.5
+        assert any(x0 <= cx <= x1 and y0 <= cy <= y1 for x0, y0, x1, y1 in letters)
+
+
+def test_a_scaled_up_a_is_still_cut_out(paper) -> None:
+    """At 1.08 the A is 93 px, over the marker blob size: it reads as lines but is still cut out."""
+    photo, matrix = _turned(paper, 0, 1.08)
+    x0, y0, x1, y1 = _moved(matrix, [296, 444, 86, 84])
+    reading = read_sketch(photo)
+    (a,) = [
+        c for c in reading.cutouts if x0 - 4 <= c.box_px[0] <= x1 and y0 - 4 <= c.box_px[1] <= y1
+    ]
+    assert a.read_as == "walls" and a.walls

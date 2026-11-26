@@ -9,6 +9,7 @@ resume, so bots and models get their own node before it.
 """
 
 import asyncio
+import logging
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -24,9 +25,29 @@ from app.agent import check_stage, playtest_stage, read_stage, scene_stage, stub
 from app.agent.state import MAX_FIX_ROUNDS, PipelineState, current_layout, current_version
 from app.settings import Settings, get_settings
 
+log = logging.getLogger(__name__)
+
 SKIP = "skip"
 # Called as `on_run(node, run_id, round)` every time a node body starts. Tests count with it.
 NodeHook = Callable[[str, str, int], None]
+
+
+async def _to_the_end[T](fn: Callable[..., T], *args: Any) -> T:
+    """`fn` in a worker thread; a cancel waits for it, so its running model call is booked first."""
+    task = asyncio.ensure_future(asyncio.to_thread(fn, *args))
+    try:
+        await asyncio.wait({task})  # not `await task`: a cancel would end it before the thread
+    except asyncio.CancelledError:
+        log.info("cancelled while reading: waiting for the model call in progress to end")
+        while not task.done():
+            try:
+                await asyncio.wait({task})
+            except asyncio.CancelledError:
+                pass  # cancelled again: the call still has to be booked
+        if not task.cancelled():
+            task.exception()  # retrieved: no "never retrieved" log
+        raise
+    return task.result()
 
 
 def build_graph(
@@ -54,7 +75,7 @@ def build_graph(
             progress("read", progress=0.0)  # only a real read takes long enough to show it
             run_id = config["configurable"]["thread_id"]
             reading = await read_stage.read_image(Path(state["upload"]))
-            result = await asyncio.to_thread(  # Jev's calls block: off the event loop
+            result = await _to_the_end(  # Jev's calls block: off the event loop
                 read_stage.read_upload,
                 reading,
                 state.get("reader", {}),

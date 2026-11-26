@@ -1,6 +1,8 @@
 """The run's stage trace: each stage's layout version, time and model spend, and the run's total."""
 
 import asyncio
+import logging
+import threading
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -144,6 +146,67 @@ def test_a_cancelled_stage_is_traced_with_what_it_spent(
         ("playtest", "cancelled"),
     ]
     assert rows[-1].cost_usd == pytest.approx(spent)
+    assert sum(r.cost_usd for r in rows) == pytest.approx(run.cost_usd)
+
+
+def test_a_jev_call_that_ends_after_the_cancel_counts_in_the_cancelled_read(
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Jev's call runs in a thread a cancel cannot stop: its cost still lands in the read's row."""
+    spent = 0.0004
+    in_call, release, booked = threading.Event(), threading.Event(), threading.Event()
+
+    def client(run_id: str, settings: Settings) -> SimpleNamespace:
+        return SimpleNamespace(ledger=ledger_for(run_id, settings))
+
+    def slow_jev_call(image, memo, answers, make_client):
+        ticket = make_client().ledger.start("typesafe/jev-1.14", free=True)
+        in_call.set()
+        release.wait()
+        ticket.finish(1000, 10, cost_usd=spent)
+        booked.set()
+        return read_stage.ReadResult(None, None, {}, spent, again=True)
+
+    async def no_reading(image: Path) -> None:
+        return None
+
+    class Parked(logging.Handler):  # the node says when it waits for the call after a cancel
+        def emit(self, record: logging.LogRecord) -> None:
+            release.set()
+
+    monkeypatch.setattr(read_stage, "decision_client", client)
+    monkeypatch.setattr(read_stage, "read_image", no_reading)
+    monkeypatch.setattr(read_stage, "read_upload", slow_jev_call)
+    upload = tmp_path / "sketch.png"
+    upload.write_bytes(b"not read")
+    parked = Parked(logging.INFO)
+    caplog.set_level(logging.INFO, logger="app.agent.graph")
+    logging.getLogger("app.agent.graph").addHandler(parked)
+
+    async def body(runner: PipelineRunner):
+        run_id, graph_input = runner.create(upload=str(upload))
+        task = asyncio.create_task(runner.run(run_id, graph_input))
+        task.add_done_callback(lambda _: release.set())  # the cancel went through without the call
+        try:
+            await asyncio.to_thread(in_call.wait)
+            task.cancel()  # what the server's shutdown does to a driver
+            assert await asyncio.to_thread(booked.wait, 30)  # a bound, so a regression fails
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        finally:
+            release.set()  # never leave the thread waiting: closing the loop joins it
+        return await runner.view(run_id), runner.stages.list(run_id)
+
+    try:
+        run, rows = with_runner(settings, body)
+    finally:
+        logging.getLogger("app.agent.graph").removeHandler(parked)
+    assert run.status is RunStatus.STALLED
+    assert [(r.stage, r.outcome) for r in rows] == [("read", "cancelled")]
+    assert run.cost_usd == pytest.approx(spent)
     assert sum(r.cost_usd for r in rows) == pytest.approx(run.cost_usd)
 
 

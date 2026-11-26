@@ -120,7 +120,7 @@ def test_answer_flow_to_done(client: TestClient) -> None:
         assert response.status_code == 202
         assert response.json()["status"] == "running"
         run = settle(client, run_id)
-    assert asked == [1, 2]  # the stub playtest is fair in round 3
+    assert asked == [0, 1, 2]  # the ground behind the gap; the stub playtest is fair in round 3
     assert run["status"] == "done"
     assert run["question"] is None
     assert len(run["versions"]) == 3

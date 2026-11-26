@@ -48,6 +48,7 @@ class Layout(_Strict):
     covers: list[Cover]
     markers: Markers
     theme: str | None = None
+    outside: list[Point] = []  # the user said the cut-off ground at each point is outside the map
 
     @field_validator("theme")
     @classmethod
@@ -76,6 +77,7 @@ class Layout(_Strict):
             for j, p in enumerate(c.points)
         ]
         named += [(f"markers.{k}", getattr(self.markers, k)) for k in Markers.model_fields]
+        named += [(f"outside[{i}]", p) for i, p in enumerate(self.outside)]
         bad = [
             f"{where} {p} is outside the map ({width} x {depth} m)"
             for where, p in named

@@ -1,0 +1,53 @@
+# Map area: ask before dropping ground behind a closed gap
+
+**Decision (user, 2026-11-26, #182):** ground a marker walks to is never dropped from the map without the user's answer. Before this, `map_area` dropped it without asking (the map-area part of [rules.md](rules.md)). "Before" below means that behaviour. Code: `app/rules/map_area.py` (`cut_off_ground`, and `map_area` reads the answers), `app/reader/outside.py` (the question); tests in `backend/tests/test_map_area_question.py`, one per row of the table.
+
+## The rule
+
+1. **What is asked about.** Exactly the ground `map_area` dropped before (after its guards: markers never split, drawn-in ground kept), split into regions (connected areas of dropped ground). A region is asked about when a marker can walk to at least 10 m² of it, on the box before any gap is closed. Code can't tell an outline with a pen gap from a door into an empty yard, so the user decides.
+2. **Everything else is decided by code, without a question.** A cut-off region no marker can walk to is still dropped: walled-off corners, or a gap the walk grid already shuts (up to about 1.0 m between wall centres). Nothing walks there, and rule 10 already treats it as outside. A region a marker walks to, but less than 10 m² of it, stays on the map (a sliver; keeping it is the safe side).
+3. **One question per region, biggest first.** The question (kind `outside`, options `outside` and `map`) carries the region's polygon, its walked-to size in m², the closings that cut it off and the point to store, so the app draws it over the map: the region tinted, the closings dashed (where the outline is taken to run). The text asks whether the tinted ground is outside the map and gives its size. Two gaps into one region are one question with two dashed lines. Two regions are two questions, each answered on its own.
+4. **Answers.**
+   - *Outside the map:* the region is dropped, as before.
+   - *Part of the map:* it stays, as before the outline check.
+   - *No answer yet:* it stays. Nothing is dropped without the answer.
+
+   The drawing is never changed. Any mix of answers is safe: dropping fewer regions than before never cuts one marker off from another.
+5. **Markers' own ground.** Ground that holds a marker, or is a marker's only way to another marker, is never dropped, so it is never asked about.
+6. **Where and who.** Code in `app/rules/map_area.py` finds the regions; it needs the confirmed markers. The read stage (`_outside` in `app/agent/read_stage.py`) asks last, after block-or-room: a "block" answer fills an area and a "room" answer turns an outline into walls, and both change what is cut off. No model is asked and no answer is suggested: code already knows what a picture would show.
+7. **Where the answer lives.** The layout's optional `outside` list: one point per region called outside (the walked-to cell deepest inside it). `map_area` drops a cut-off region when no marker walks to it or when it holds such a point, so rules and bots read the same map, and the answer survives saving and loading. A point that later lands on the markers' ground, or in ground that is no longer cut off, does nothing (the guards win). "Part of the map" stores nothing: no answer already keeps the ground. Regions don't depend on the answers, so the questions stay the same while they are answered one by one.
+
+## Cases
+
+Counts are the walk-grid cells (0.5 m, so 4 cells per m²) that some marker walks to in the box but not on the map once the region is dropped. Sizes are in metres; the sheet is 60 × 60 m unless the case says otherwise.
+
+| Case | Layout | Dropped before | Asked? | Outside | Part of the map, or no answer |
+|---|---|---|---|---|---|
+| Paper sample | Slanted outline with a 2.9 m gap at the bottom left | 582 (145 m²), one region; also 95 walled-off cells nobody reaches | yes, once | 582 off; rule 1 limit 41.4 m (as before) | stays; A reaches 6826 cells, rule 1 limit 68.5 m |
+| Diagonal facade | Wall from (5, 40) to (26, 2) with a 3 m door at (15, 22), and a 3 m jamb wall into the map; markers east of it, nothing west | 1510 (378 m²) | yes | off | stays |
+| Corner door, 110° | Wall (10, 10) to (10, 27), then a 3.2 m door at the corner, then wall (11, 30) to (25, 35); the wedge under the second wall reaches the box edge | 132 (33 m²) | yes | off | stays |
+| 6 m opening, short wall 2 m behind | Facade at x 10 with a 6 m opening (y 18 to 24); a 4 m wall from (4, 16.5) to (8, 16.5) on the yard side. The opening is wider than 4 m and is never closed; the 2 m from the short wall's end to the facade is. This cuts off a 6 × 11.5 m pocket north of the short wall | 242 (60 m²) | yes | pocket off; the yard south of it stays | stays |
+| Slanted outline (tests) | 40 × 31 m outline, slanted bottom wall, 3.2 m gap at the bottom left | 221 (55 m²) | yes | off | stays |
+| Two gaps, one region | The same with a second 3 m gap in the slant (x 30 to 33) | 221 | yes, once (both gaps dashed) | off | stays |
+| Two gaps, two regions | 40 × 30 m outline with the top-left and bottom-right corners cut diagonally, a 3 m gap in each diagonal | 337 + 207 | yes, twice | each region goes only on its own "outside" | stays |
+| L outline | 40 × 40 m outline missing the bottom-right quadrant; a 3 m gap in the inner leg | 1911 (478 m²) | yes | off | stays |
+| Small wedge | Corner door as above, second wall to (25, 33) | 70 (17.5 m²) | yes | off | stays |
+| The grid-shut gap at 1.2 m | Slanted outline closed at the corner, a 1.2 m gap (0.8 m clear) in the slant: markers walk through it | 311 | yes | off | stays |
+| No gap | Closed 30 × 20 m rectangle | 0 | no: stays | | |
+| Gap over 4 m | Slanted outline with a 5 m gap | 0 (not closed) | no: stays, as before | | |
+| Gap the grid shuts | The same with a 1.0 m gap (0.6 m clear) | 311 dropped, 0 walked to | no: off, as before | | |
+| Walled off, no gap | Digital sample: 376 cells in 3 walled-off areas; paper sample: 95 | 0 walked to | no: off, as before | | |
+| Marker behind the gap | Slanted outline with spawn B under the slant | 0 | no: stays | | |
+| Drawn in | A crate under the slant; or a building whose 3 m door opens into a yard with its own walls | 0 | no: stays | | |
+| Ground between markers | Two rooms with 3 m doors, open ground between them that joins A to X | 0 | no: stays | | |
+| Sliver | Corner door as above, second wall to (25, 31): a wedge at most about 1 m deep | 12 (3 m²) | no: stays (before, it went) | | |
+
+## Numbers
+
+- **`max_gap_m` = 4 m** stays as it is: it decides what is cut off, not what is asked.
+- **Ask from 10 m² walked to** (40 cells; `min_ask_m2` in `[map_area]`, `config/rules.toml`). A chosen number, not a natural break: a shrinking wedge goes through every size (3, 6, 10, 17 m²). Below it the ground is a strip or corner too small to fight in. In 1600 random layouts the walked-to regions were 1 to 7 m² or 17 m² and up. The smallest case in the ticket, 33 m², is three times the limit, so a grid shift of a few cells doesn't flip it.
+- **Regions** are 4-connected cells, the way `map_area` already labels them.
+
+## What changed for callers
+
+Without an answer `map_area` keeps the ground, so a layout that never went through the question keeps it too. The paper fixture carries the answer "outside" (one point, written by `scripts/spike_to_layout.py`), so its numbers are as before: 582 cells off, rule 1's limit 41.4 m. The tests that pin 221 and 1911 write the answer in. The digital sample doesn't change: none of its dropped ground is walked to. Speed: `map_area` and `cut_off_ground` take 3 to 4 ms on the samples and about 56 ms on a random map of 400 walls (54 ms before).

@@ -7,6 +7,7 @@ import pytest
 
 from app.bots import Arena
 from app.layout import Layout
+from app.reader.outside import apply_outside_answers, find_outside_questions
 from app.rules.base import RuleContext
 from app.rules.config import load_config
 from app.rules.grid import Grid
@@ -134,8 +135,14 @@ def box_of(layout: Layout) -> tuple[Grid, np.ndarray]:
     return grid, _box(layout, grid)
 
 
+def answered(layout: Layout) -> Layout:
+    """The layout once the user called every region they were asked about outside the map."""
+    questions = find_outside_questions(layout)
+    return apply_outside_answers(layout, questions, ["outside"] * len(questions))
+
+
 def test_a_gap_in_the_outline_does_not_let_the_outside_in():
-    layout = make(**SLANTED)
+    layout = answered(make(**SLANTED))
     grid, box = box_of(layout)
     assert reach(grid.with_blocked(~box), UNDER_THE_SLANT, SLANTED["a"])  # the box leaks
     assert not map_area(layout, grid)[grid.cell_of(UNDER_THE_SLANT)]
@@ -295,16 +302,18 @@ def lost(layout: Layout) -> int:
 def test_ground_behind_a_door_with_walls_drawn_round_it_stays(kw):
     layout = make(**{"x": (20.0, 15.0), **kw})
     assert _closings(layout, load_config()["map_area"]["max_gap_m"])  # its door is closed
-    assert lost(layout) == 0
+    assert lost(answered(layout)) == 0
 
 
 def test_a_missing_quadrant_of_an_l_outline_goes():
     layout = make(
         size=(50.0, 50.0), walls=L_OUTLINE, a=(10.0, 10.0), b=(40.0, 10.0), x=(15.0, 40.0)
     )
+    assert lost(layout) == 0  # not without the user's answer
+    layout = answered(layout)
     grid = Grid.from_layout(layout)
     assert not map_area(layout, grid)[grid.cell_of((35.0, 35.0))]
-    assert lost(layout) > 1500
+    assert lost(layout) == 1911
 
 
 def test_a_cover_outside_the_outline_keeps_that_ground():
@@ -312,7 +321,7 @@ def test_a_cover_outside_the_outline_keeps_that_ground():
     layout = make(**SLANTED, covers=[crate])
     grid = Grid.from_layout(layout)
     assert map_area(layout, grid)[grid.cell_of(UNDER_THE_SLANT)]
-    assert lost(layout) == 0
+    assert lost(answered(layout)) == 0
     assert reach(RuleContext(layout).map_grid, UNDER_THE_SLANT, SLANTED["a"])
 
 
@@ -320,7 +329,7 @@ def test_a_marker_drawn_on_the_outline_stands_where_the_rules_stand_it():
     # X on the slanted bottom wall: the rules stand it on the inside, so the outside still goes
     on_wall = (20.0, 33.0 + 12.0 * 3.0 / 37.0)
     for x in (on_wall, (on_wall[0], on_wall[1] - 0.5)):
-        layout = make(**dict(SLANTED, x=x))
+        layout = answered(make(**dict(SLANTED, x=x)))
         ctx = RuleContext(layout)
         assert ctx.on_map[ctx.grid.nearest_walkable(x)]
         assert not ctx.on_map[ctx.grid.cell_of((20.0, 35.5))]
@@ -329,7 +338,7 @@ def test_a_marker_drawn_on_the_outline_stands_where_the_rules_stand_it():
 def test_rules_and_bots_share_a_custom_gap_size():
     cfg = load_config()
     cfg["map_area"]["max_gap_m"] = 2.0  # SLANTED's gap is 3.2 m: no longer closed
-    layout = make(**SLANTED)
+    layout = answered(make(**SLANTED))
     rules, bots = RuleContext(layout, cfg).map_grid, Arena(layout, cfg).grid
     assert np.array_equal(rules.blocked, bots.blocked)
     assert reach(rules, UNDER_THE_SLANT, SLANTED["a"])
@@ -347,8 +356,9 @@ def on_slant(x: float) -> tuple[float, float]:
 SLANTED_LOST = 221  # cells under the slant that spawn A walks to through the gap in the box
 
 
-def test_slanted_outline_loses_the_ground_under_it():
-    assert lost(make(**SLANTED)) == SLANTED_LOST
+def test_slanted_outline_loses_the_ground_under_it_once_the_user_says_outside():
+    assert lost(make(**SLANTED)) == 0
+    assert lost(answered(make(**SLANTED))) == SLANTED_LOST
 
 
 @pytest.mark.parametrize(
@@ -374,7 +384,7 @@ def test_slanted_outline_loses_the_ground_under_it():
 def test_known_miss_a_room_against_the_outline_keeps_the_outside(extra):
     # safe side: the room's walls count as drawing round the outside, so nothing goes
     layout = make(**dict(SLANTED, walls=SLANTED["walls"] + extra))
-    assert lost(layout) == 0
+    assert lost(answered(layout)) == 0
 
 
 def test_known_miss_paper_sample_with_a_room_on_its_bottom_wall_keeps_the_outside():
@@ -395,7 +405,7 @@ def test_a_gap_between_short_pieces_still_closes():
     # the reader splits strokes into short pieces: 2.5 m pieces end on both sides of the gap
     left = [((5.0, 5.0), (5.9, 28.0)), ((5.9, 28.0), (6.0, 30.5))]
     bottom = [((45.0, 36.0), on_slant(10.5)), (on_slant(10.5), (8.0, 33.0))]
-    layout = make(**dict(SLANTED, walls=SLANTED["walls"][:2] + bottom + left))
+    layout = answered(make(**dict(SLANTED, walls=SLANTED["walls"][:2] + bottom + left)))
     assert lost(layout) == SLANTED_LOST
 
 
@@ -408,7 +418,7 @@ def test_a_gap_between_end_pieces_side_by_side_still_closes(degrees):
 
     left = [((5.0, 5.0), (6.0, 30.5)), piece((6.0, 30.5), -degrees / 2)]
     bottom = [((45.0, 36.0), (8.0, 33.0)), piece((8.0, 33.0), degrees / 2)]
-    layout = make(**dict(SLANTED, walls=SLANTED["walls"][:2] + bottom + left))
+    layout = answered(make(**dict(SLANTED, walls=SLANTED["walls"][:2] + bottom + left)))
     grid = Grid.from_layout(layout)
     assert not map_area(layout, grid)[grid.cell_of(UNDER_THE_SLANT)]
     assert SLANTED_LOST <= lost(layout) <= SLANTED_LOST + 10  # and the mouth between the pieces
@@ -425,7 +435,7 @@ def test_a_door_between_short_pieces_is_closed_across_not_back_along_its_wall():
 def test_a_closed_shape_outside_the_outline_is_drawing_and_keeps_its_ground():
     legend = [((1, 36), (5, 36)), ((5, 36), (5, 38)), ((5, 38), (1, 38)), ((1, 38), (1, 36))]
     layout = make(**dict(SLANTED, walls=SLANTED["walls"] + legend))
-    assert lost(layout) == 0
+    assert lost(answered(layout)) == 0
 
 
 # Two closed wings east of the building, on either side of the flank yard
@@ -445,7 +455,7 @@ def test_a_yard_between_two_wings_stays(walls):
     layout = make(size=(60.0, 40.0), walls=walls, a=(10.0, 20.0), b=(40.0, 10.0), x=(25.0, 20.0))
     grid = Grid.from_layout(layout)
     assert map_area(layout, grid)[grid.cell_of((50.0, 20.0))]
-    assert lost(layout) == 0
+    assert lost(answered(layout)) == 0
 
 
 def test_an_annex_on_the_outlines_outer_face_stays():
@@ -456,4 +466,4 @@ def test_an_annex_on_the_outlines_outer_face_stays():
     layout = make(**dict(SLANTED, size=(50.0, 50.0), walls=SLANTED["walls"] + annex))
     grid = Grid.from_layout(layout)
     assert map_area(layout, grid)[grid.cell_of((30.0, t0 + 3))]
-    assert lost(layout) == 0
+    assert lost(answered(layout)) == 0

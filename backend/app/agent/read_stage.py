@@ -1,4 +1,4 @@
-"""The read stage: the code reader, Jev's letters, then block or room; unclear parts ask the user.
+"""The read stage: the code reader, Jev's letters, block or room, then ground outside the outline.
 
 Each pass reads the sketch again (code only) and replays the earlier answers, so the graph can
 pause on one question at a time. Jev's answers are kept in the state: no call is made twice.
@@ -28,6 +28,15 @@ from app.reader.markers import (
     check_markers,
     lost_drawings,
     place_markers,
+)
+from app.reader.outside import (
+    OPTIONS as OUTSIDE_OPTIONS,
+)
+from app.reader.outside import (
+    OutsideQuestion,
+    apply_outside_answers,
+    find_outside_questions,
+    outside_ask,
 )
 from app.reader.shapes import ShapeQuestion, ask_block_or_room
 from app.settings import Settings
@@ -73,6 +82,7 @@ class _Pass:
         self._spent_before = 0.0
         self.placed: Reading = self.reading
         self.markers: Markers | None = None
+        self.layout: Layout | None = None  # set by the last phase
         self.called = False  # a phase asked Jev on this pass
 
     def client(self) -> DecisionClient:
@@ -226,7 +236,51 @@ def _area_question(i: int, area: dict[str, Any]) -> dict[str, Any]:
     return _ask(f"area:{i}", area["text"], options, kind="block_or_room")
 
 
-PHASES = (_markers, _shapes)  # in order; a new kind of question is one more phase
+def _outside(p: _Pass) -> dict[str, Any] | None:
+    """Ground markers walk to behind a closed gap: the user says if it is outside the map."""
+    assert p.markers is not None
+    layout = p.placed.to_layout(p.markers)
+    if (stored := p.memo.get("outside")) is None:  # found once: a "map" answer stores nothing
+        stored = [_outside_memo(q) for q in find_outside_questions(layout)]
+        p.memo["outside"] = stored
+    questions = [_outside_question(q) for q in stored]
+    answers = []
+    for i, question in enumerate(questions):
+        answer = p.answers.get(f"outside:{i}")
+        if answer is None:
+            ask = outside_ask(question)
+            return _ask(f"outside:{i}", ask["question"], ask["options"], kind=ask["kind"])
+        answers.append(answer if answer in OUTSIDE_OPTIONS else None)  # skip keeps the ground
+    p.layout = apply_outside_answers(layout, questions, answers)
+    return None
+
+
+def _outside_memo(q: OutsideQuestion) -> dict[str, Any]:
+    return {
+        "area_m2": q.area_m2,
+        "point": list(q.point),
+        "outline": [list(point) for point in q.outline],
+        "gaps": [[list(a), list(b)] for a, b in q.gaps],
+        "text": q.text,
+        "walls": [[list(a), list(b)] for a, b in q.walls],
+    }
+
+
+def _outside_question(memo: dict[str, Any]) -> OutsideQuestion:
+    def point(p: list[float]) -> tuple[float, float]:
+        return float(p[0]), float(p[1])
+
+    return OutsideQuestion(
+        area_m2=memo["area_m2"],
+        point=point(memo["point"]),
+        outline=tuple(point(p) for p in memo["outline"]),
+        gaps=tuple((point(a), point(b)) for a, b in memo["gaps"]),
+        text=memo["text"],
+        walls=tuple((point(a), point(b)) for a, b in memo["walls"]),
+    )
+
+
+PHASES = (_markers, _shapes, _outside)  # in order; a new kind of question is one more phase
 
 
 def read_upload(
@@ -247,6 +301,5 @@ def read_upload(
             return ReadResult(None, None, p.memo, p.spent(), again=True)
         if question is not None:
             return ReadResult(question, None, p.memo, p.spent())
-    assert p.markers is not None
-    layout = p.placed.to_layout(p.markers).model_dump(mode="json")
-    return ReadResult(None, layout, p.memo, p.spent())
+    assert p.layout is not None
+    return ReadResult(None, p.layout.model_dump(mode="json"), p.memo, p.spent())

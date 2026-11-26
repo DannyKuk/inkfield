@@ -11,6 +11,7 @@ export interface Layout {
   covers: Cover[];
   markers: Markers;
   theme?: string | null;
+  outside?: [number, number][];
 }
 /**
  * A straight wall segment from a to b (0.4 m thick, 3.5 m high when built).

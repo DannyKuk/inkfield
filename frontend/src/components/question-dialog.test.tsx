@@ -34,6 +34,26 @@ const area: Question = {
   ...({ area: { polygon: [[0, 0], [10, 0], [10, 6], [0, 6]], area_m2: 60 }, suggestion: "room" } as object),
 };
 
+// The paper sample's ground behind its bottom-left gap, trimmed.
+const outsideArea = {
+  polygon: [[5.25, 33.75], [12.25, 46.75], [45.75, 46.75], [5.25, 46.75]],
+  area_m2: 147,
+  gaps: [[[12.45, 45.47], [10.05, 43.87]]],
+  point: [9.75, 46.75],
+  walls: [[[10.05, 43.87], [5.3, 10.0]], [[12.45, 45.47], [45.7, 46.3]]],
+};
+const outside: Question = {
+  interrupt_id: "q-outside",
+  round: 0,
+  question: "Is the tinted ground outside the map? Markers can walk through the dashed gap to 147 m² of ground.",
+  skip: "skip",
+  ...({ kind: "outside" } as object),
+  options: [
+    { id: "outside", label: "Outside the map", area: outsideArea },
+    { id: "map", label: "Part of the map", area: outsideArea },
+  ],
+};
+
 const fixes: Question = {
   interrupt_id: "q-fix",
   round: 1,
@@ -194,6 +214,38 @@ test("area: the outline comes from the options, and Leave it as drawn sends skip
   expect(screen.getByText("solid block")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Leave it as drawn" }));
   expect(onAnswer).toHaveBeenCalledWith("skip");
+});
+
+test("outside: draws the ground, its walls and the dashed gap, and sends the chosen id", () => {
+  const onAnswer = show(outside);
+  expect(screen.getByRole("heading", { name: outside.question })).toBeInTheDocument();
+  expect(screen.getAllByText(/outside the map\?/)).toHaveLength(1); // the server's text, not repeated
+  const picture = screen.getByRole("img", { name: "The ground behind the gap" });
+  expect(picture.querySelectorAll("[data-testid=gap]")).toHaveLength(1);
+  expect(picture.querySelectorAll("[data-testid=wall]")).toHaveLength(2);
+  expect(screen.getByText("About 147 m²")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Outside the map" }));
+  expect(onAnswer).toHaveBeenCalledWith("outside");
+  fireEvent.click(screen.getByRole("button", { name: "Part of the map" }));
+  expect(onAnswer).toHaveBeenLastCalledWith("map");
+  fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+  expect(onAnswer).toHaveBeenLastCalledWith("skip");
+});
+
+test("outside: without a text the dialog still asks", () => {
+  show({ ...outside, question: "" });
+  expect(screen.getByRole("heading", { name: "Is the tinted ground outside the map?" })).toBeInTheDocument();
+});
+
+test("outside: no skip id, no Skip; while sending the choices are disabled", () => {
+  const { unmount } = render(
+    <QuestionDialog question={{ ...outside, skip: "" }} open onOpenChange={() => {}} sending={false} failed={false} onAnswer={() => {}} />,
+  );
+  expect(screen.queryByRole("button", { name: "Skip" })).not.toBeInTheDocument();
+  unmount();
+  show(outside, { sending: true });
+  expect(screen.getByRole("button", { name: "Outside the map" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Part of the map" })).toBeDisabled();
 });
 
 test("no skip id means no Skip button on any form", () => {

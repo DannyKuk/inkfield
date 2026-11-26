@@ -185,6 +185,24 @@
       ],
       "default": null,
       "title": "Theme"
+    },
+    "outside": {
+      "default": [],
+      "items": {
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "title": "Outside",
+      "type": "array"
     }
   },
   "required": [

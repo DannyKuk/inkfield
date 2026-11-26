@@ -6,7 +6,8 @@ Input: docs/spikes/2026-11-sketch3d/results/*.layout.json (spike units: 0-1000 o
 y scaled separately; stdlib only) plus the sample PNG size for the aspect ratio.
 Scale: the photo is 80 m wide (the spike's map_width_m) and 80 * height / width deep.
 Curation is only index lists into the spike output: which parts are letter strokes (dropped, and
-their bounding-box centre becomes A, B or X) and which part is the paper edge (dropped).
+their bounding-box centre becomes A, B or X) and which part is the paper edge (dropped), plus the
+user's "outside the map" answers.
 Nothing else is repaired; see docs/decisions/layout.md for the known defects.
 """
 
@@ -42,6 +43,7 @@ SAMPLES_CURATION = {
         "spawn_a": {"markers": [6]},
         "spawn_b": {"walls": [9, 10, 11], "blocks": [1]},
         "objective": {"markers": [7]},
+        "outside": [[9.75, 46.75]],  # the user's answer: the ground behind the bottom-left gap
     },
 }
 
@@ -95,6 +97,7 @@ def convert(raw: dict, png: tuple[int, int], cur: dict) -> dict:
         ],
         "markers": {k: centre(cur[k]) for k in ("spawn_a", "spawn_b", "objective")},
         "theme": None,
+        "outside": cur.get("outside", []),
     }
     return Layout.model_validate(layout).model_dump(mode="json")
 

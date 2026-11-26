@@ -22,6 +22,7 @@ DESIGN_EXAMPLE = {
     ],
     "markers": {"spawn_a": [18.1, 25.9], "spawn_b": [46.7, 18.9], "objective": [44.3, 29.3]},
     "theme": None,
+    "outside": [],
 }
 
 
@@ -77,7 +78,16 @@ def test_schema_file_is_current() -> None:
 
 def test_schema_describes_the_contract() -> None:
     schema = layout_schema()
-    assert set(schema["properties"]) == {"version", "size_m", "walls", "covers", "markers", "theme"}
+    assert set(schema["properties"]) == {
+        "version",
+        "size_m",
+        "walls",
+        "covers",
+        "markers",
+        "theme",
+        "outside",
+    }
+    assert "outside" not in schema["required"]  # optional: older layouts load unchanged
     assert schema["$defs"]["Cover"]["properties"]["height"]["enum"] == ["low", "full"]
     assert schema["$defs"]["Markers"]["required"] == ["spawn_a", "spawn_b", "objective"]
 
@@ -113,6 +123,7 @@ def test_extra_marker_key_is_rejected() -> None:
         ("walls[0].a", [-0.1, 10.0]),
         ("covers[0].points[2]", [24.0, 60.5]),
         ("markers.objective", [44.3, -1.0]),
+        ("outside[0]", [80.5, 10.0]),
     ],
 )
 def test_point_outside_size_is_rejected(where: str, point: list[float]) -> None:
@@ -121,6 +132,8 @@ def test_point_outside_size_is_rejected(where: str, point: list[float]) -> None:
         data["walls"][0][where[-1]] = point
     elif where.startswith("covers"):
         data["covers"][0]["points"][2] = point
+    elif where.startswith("outside"):
+        data["outside"] = [point]
     else:
         data["markers"]["objective"] = point
     with pytest.raises(ValidationError, match=r"outside the map") as err:

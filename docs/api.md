@@ -28,7 +28,7 @@ Starting from an image takes png, jpg or heic up to 15 MB; a layout body up to 1
 | `id` | string | Run id (use it in URLs) |
 | `created`, `updated` | string | ISO 8601 time |
 | `status` | `queued`, `running`, `waiting`, `done`, `stalled`, `failed` | `waiting` = paused on `question`; `stalled` = a crash stopped it |
-| `stage` | string or null | Last finished stage: `read`, `check`, `playtest`, `propose_fixes`, `approve`, `apply`, `scene` |
+| `stage` | string or null | Last finished stage: `read`, `check`, `playtest`, `propose_fixes`, `approve`, `apply`, `scene`; while waiting, the stage that asks: `read_question` (reading a sketch) or `approve` |
 | `cost_usd` | number | Model spend so far |
 | `error` | string or null | Set when `status` is `failed` |
 | `question` | Question or null | Set while `status` is `waiting` |
@@ -37,7 +37,16 @@ Starting from an image takes png, jpg or heic up to 15 MB; a layout body up to 1
 
 ### Question
 
-`{interrupt_id, round, question, options, skip}`. `options` is a list of `{id, label, ...}` (extra fields depend on the question, for fix rounds `cost`, `marker`, `delta`). `skip` is the id that means "none of these". The `answer` is an option `id` or `skip`.
+`{interrupt_id, round, question, options, skip}`, plus `kind` on the questions asked while reading a sketch. `options` is a list of `{id, label, ...}` (extra fields depend on the question, for fix rounds `cost`, `marker`, `delta`). `skip` is the id that means "none of these". The `answer` is an option `id` or `skip`, except for `letters` (below).
+
+While reading an uploaded sketch the run can ask first: `round` is 0, the run's `stage` is `read_question`, one question at a time. Nothing is read into a layout (`versions` stays empty) until every one is answered. Reading an upload sends `read` progress 0 then 1, and `read` can start again several times (after each Jev call and each answer); a run from a layout reads once.
+
+| `kind` | When | Extra option fields | `answer` |
+|---|---|---|---|
+| `letters` | Jev did not find exactly one A, one B and one X | one option per small mark: `id` (`c0`, `c1`, ...), `image` (data URL, a grey PNG at most 96 px), `read` (`A`, `B`, `X`, `other` or null: what Jev read), `position` (`[x, y]` in metres), `radius` (metres), `lost` (true: this mark is too small to keep as a shape, so it is left out unless it is a letter) | a JSON object as a string, option id to `A`, `B`, `X` or `other`, e.g. `"{\"c0\": \"A\", \"c1\": \"other\", \"c2\": \"B\", \"c3\": \"X\"}"`; every option id once, exactly one A, one B and one X, else 422 `invalid_answer` |
+| `block_or_room` | a large closed-in area nobody can reach (one question per area) | ids `block` and `room`; both carry the same `area` (`{polygon: [[x, y], ...] in metres, area_m2}`), `suggestion` (`block`, `room` or null: Jev's lean, only a default) and `probability` (Jev's for that option, or null) | `block`, `room` or `skip` |
+
+`skip` on `letters` ends the run as `failed` (a map needs A, B and X); a sketch with fewer than three small marks fails without asking. On `block_or_room`, `skip` leaves the area as drawn. What each answer does to the layout: [decision](decisions/sketch-reading.md).
 
 ## Results
 

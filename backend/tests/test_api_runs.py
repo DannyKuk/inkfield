@@ -15,10 +15,12 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app.agent import read_stage
 from app.main import create_app
 from app.settings import Settings
 
 FIXTURES = Path(__file__).parent / "fixtures"
+PAPER = Path(__file__).resolve().parents[2] / "docs" / "samples" / "paper-sketch.png"
 
 
 @pytest.fixture
@@ -40,6 +42,13 @@ def png_bytes() -> bytes:
 
 def sample_layout() -> dict[str, Any]:
     return json.loads((FIXTURES / "digital-sketch.layout.json").read_text())
+
+
+@pytest.fixture
+def quick_reader(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Upload tests: any picture reads as the digital sample, at once."""
+    result = read_stage.ReadResult(None, sample_layout(), {}, 0.0)
+    monkeypatch.setattr(read_stage, "read_upload", lambda *args: result)
 
 
 def settle(client: TestClient, run_id: str) -> dict[str, Any]:
@@ -78,7 +87,7 @@ def test_create_from_layout_runs_to_the_first_question(client: TestClient) -> No
 
 
 def test_create_from_image_stores_it_without_metadata(
-    client: TestClient, settings: Settings
+    client: TestClient, settings: Settings, quick_reader: None
 ) -> None:
     exif = Image.Exif()
     exif[0x8825] = {1: "N", 2: (52.0, 31.0, 0.0)}  # GPS block
@@ -97,7 +106,8 @@ def test_create_from_image_stores_it_without_metadata(
 
 
 def test_answer_flow_to_done(client: TestClient) -> None:
-    run_id = client.post("/runs", files={"image": ("s.png", png_bytes(), "image/png")}).json()["id"]
+    image = ("paper.png", PAPER.read_bytes(), "image/png")  # read with Jev's recorded answers
+    run_id = client.post("/runs", files={"image": image}).json()["id"]
     run = settle(client, run_id)
     asked = []
     while run["status"] == "waiting":
@@ -258,7 +268,7 @@ def gps_jpeg(side: int) -> bytes:
 
 
 def test_large_upload_never_reaches_disk_unstripped(
-    client: TestClient, settings: Settings, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, settings: Settings, monkeypatch: pytest.MonkeyPatch, quick_reader: None
 ) -> None:
     def no_spill(self: Any, *args: Any) -> None:
         raise AssertionError("an upload part was written to a temp file")

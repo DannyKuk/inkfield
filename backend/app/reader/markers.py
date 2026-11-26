@@ -98,10 +98,11 @@ def check_markers(reading: Reading, letters: list[Letter]) -> Layout | MarkerQue
             reason += f" Jev gave no answer for {len(unanswered)} of {len(letters)} cutouts."
         return MarkerQuestion(reason, _candidates(reading, letters))
     at = {name: found[0] for name, found in by_label.items()}
-    if lost := _lost_drawings(reading, set(at.values())):
+    if lost := lost_drawings(reading, set(at.values())):
         reason = f"{len(lost)} small drawn part(s) are not A, B or X and cannot be kept as shapes."
         return MarkerQuestion(reason, _candidates(reading, letters))
-    return _layout(reading, at)
+    placed, markers = place_markers(reading, at)
+    return placed.to_layout(markers)
 
 
 def _candidates(reading: Reading, letters: list[Letter]) -> tuple[Candidate, ...]:
@@ -111,7 +112,7 @@ def _candidates(reading: Reading, letters: list[Letter]) -> tuple[Candidate, ...
     )
 
 
-def _lost_drawings(reading: Reading, letters: set[int]) -> list[int]:
+def lost_drawings(reading: Reading, letters: set[int]) -> list[int]:
     """Marker blobs that are no letter and have no cover or walls to give back."""
     return [
         i
@@ -123,8 +124,12 @@ def _lost_drawings(reading: Reading, letters: set[int]) -> list[int]:
     ]
 
 
-def _layout(reading: Reading, at: dict[str, int]) -> Layout:
-    """Marker points replace the letters' walls and covers; other marker blobs give theirs back."""
+def place_markers(reading: Reading, at: dict[str, int]) -> tuple[Reading, Markers]:
+    """Marker points replace the letters' walls and covers; other marker blobs give theirs back.
+
+    `at` maps "A", "B" and "X" to cutout indices. A blob that is no letter and has nothing to
+    give back is left out (see `lost_drawings`).
+    """
     letter_cutouts = [reading.cutouts[i] for i in at.values()]
     drop_walls = {w for c in letter_cutouts for w in c.walls}
     drop_covers = {c.cover for c in letter_cutouts if c.cover is not None}
@@ -136,4 +141,4 @@ def _layout(reading: Reading, at: dict[str, int]) -> Layout:
             walls += cutout.fallback_walls
     point = {name: reading.cutouts[i].position[:2] for name, i in at.items()}
     markers = Markers(spawn_a=point["A"], spawn_b=point["B"], objective=point["X"])
-    return replace(reading, walls=walls, covers=covers, markers_confirmed=True).to_layout(markers)
+    return replace(reading, walls=walls, covers=covers, markers_confirmed=True), markers

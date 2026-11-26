@@ -16,6 +16,7 @@ from langgraph.types import Command
 
 from app.agent.graph import NodeHook, build_graph
 from app.agent.history import EventLog
+from app.agent.read_stage import ANSWER_CHECKS
 from app.settings import Settings, get_settings
 
 RUNS_DB = "runs.sqlite"
@@ -38,7 +39,7 @@ CREATE TABLE IF NOT EXISTS runs (
 class RunStatus(StrEnum):
     QUEUED = "queued"  # row exists, graph not started
     RUNNING = "running"  # a driver in this process is running the graph
-    WAITING = "waiting"  # paused on an approval question
+    WAITING = "waiting"  # paused on a question
     DONE = "done"
     STALLED = "stalled"  # stopped between stages without a question (crash): resume it
     FAILED = "failed"  # a node raised; `error` says what
@@ -53,14 +54,21 @@ class RunConflict(Exception):
 
 
 class InvalidAnswer(ValueError):
-    """The answer is not one of the question's options (or "skip"); the run is unchanged."""
+    """The answer does not fit the question (not an option or "skip"); the run is unchanged."""
 
 
 def _check_answer(question: dict[str, Any], interrupt_id: str, answer: Any) -> None:
     if question["interrupt_id"] != interrupt_id:
         raise RunConflict("answer is for a question that is no longer pending")
     allowed = [option["id"] for option in question["options"]] + [question["skip"]]
-    if answer not in allowed:
+    if (check := ANSWER_CHECKS.get(question.get("kind", ""))) and answer != question["skip"]:
+        if not isinstance(answer, str):
+            raise InvalidAnswer("the answer must be a string")
+        try:
+            check(question, answer)
+        except ValueError as error:
+            raise InvalidAnswer(str(error)) from None
+    elif answer not in allowed:
         raise InvalidAnswer(f"answer must be one of {allowed}")
 
 
@@ -175,7 +183,7 @@ class PipelineRunner:
         folder = settings.runs_dir
         store = RunStore(folder / RUNS_DB)
         async with AsyncSqliteSaver.from_conn_string(str(folder / CHECKPOINTS_DB)) as saver:
-            yield cls(build_graph(saver, settings.run_files_dir, on_run), store)
+            yield cls(build_graph(saver, settings.run_files_dir, on_run, settings), store)
 
     def is_active(self, run_id: str) -> bool:
         """True while a driver in this process runs the graph for this run."""
@@ -221,8 +229,8 @@ class PipelineRunner:
         else:
             status = RunStatus.FAILED if row.status is RunStatus.FAILED else RunStatus.QUEUED
         stage = row.stage
-        if status is RunStatus.WAITING:
-            stage = "approve"
+        if status is RunStatus.WAITING:  # the node that asks
+            stage = next((t.name for t in snap.tasks if t.interrupts), "approve")
         versions = len(values.get("layout_versions", []))
         cost = values.get("cost_usd", 0.0)
         error = row.error if status is RunStatus.FAILED else None

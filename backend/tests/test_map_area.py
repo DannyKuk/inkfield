@@ -334,3 +334,84 @@ def test_rules_and_bots_share_a_custom_gap_size():
     assert np.array_equal(rules.blocked, bots.blocked)
     assert reach(rules, UNDER_THE_SLANT, SLANTED["a"])
     assert not np.array_equal(bots.blocked, Arena(layout).grid.blocked)
+
+
+# --- rooms against the outline, strokes in short pieces ---
+
+
+def on_slant(x: float) -> tuple[float, float]:
+    """The point of SLANTED's bottom wall at x."""
+    return x, 33.0 + (x - 8.0) * 3.0 / 37.0
+
+
+SLANTED_LOST = 221  # cells under the slant that spawn A walks to through the gap in the box
+
+
+def test_slanted_outline_loses_the_ground_under_it():
+    assert lost(make(**SLANTED)) == SLANTED_LOST
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        # a 12 x 5 m marker-free room on the bottom wall, 3 m door
+        [
+            (on_slant(25), (25, 28)),
+            ((25, 28), (30, 28)),
+            ((33, 28), (37, 28)),
+            ((37, 28), on_slant(37)),
+        ],
+        # an alcove with a 3 m mouth whose back wall is the outline
+        [
+            (on_slant(30), (30, 29)),
+            ((30, 29), (33, 29)),
+            ((36, 29), (40, 29)),
+            ((40, 29), on_slant(40)),
+        ],
+    ],
+    ids=["room", "alcove"],
+)
+def test_a_room_against_the_outline_does_not_keep_the_outside(extra):
+    layout = make(**dict(SLANTED, walls=SLANTED["walls"] + extra))
+    assert lost(layout) == SLANTED_LOST
+
+
+def test_paper_sample_with_a_room_on_its_bottom_wall_still_loses_the_outside():
+    paper = sample("paper")
+    on_bottom = lambda x: [x, 45.5 + (x - 12.4) * 0.8 / 33.3]  # noqa: E731
+    room = [
+        (on_bottom(28), [28, 41]),
+        ([28, 41], [32, 41]),
+        ([35, 41], [39, 41]),
+        ([39, 41], on_bottom(39)),
+    ]
+    data = paper.model_dump()
+    data["walls"] += [{"a": list(a), "b": list(b)} for a, b in room]
+    layout = Layout.model_validate(data)
+    grid, box = box_of(layout)
+    start = layout.markers.spawn_a
+    before = np.isfinite(distance_field(grid.with_blocked(~box), start))
+    after = np.isfinite(distance_field(RuleContext(layout).map_grid, start))
+    assert (before & ~after).sum() == 582
+
+
+def test_a_gap_between_short_pieces_still_closes():
+    # the reader splits strokes into short pieces: 2.5 m pieces end on both sides of the gap
+    left = [((5.0, 5.0), (5.9, 28.0)), ((5.9, 28.0), (6.0, 30.5))]
+    bottom = [((45.0, 36.0), on_slant(10.5)), (on_slant(10.5), (8.0, 33.0))]
+    layout = make(**dict(SLANTED, walls=SLANTED["walls"][:2] + bottom + left))
+    assert lost(layout) == SLANTED_LOST
+
+
+def test_a_door_between_short_pieces_is_closed_across_not_back_along_its_wall():
+    wall = [((0.0, 10.0), (10.0, 10.0)), ((10.0, 10.0), (13.0, 10.0))]
+    wall += [((16.0, 10.0), (18.0, 10.0)), ((18.0, 10.0), (30.0, 10.0))]
+    layout = make(size=(30.0, 20.0), walls=wall, a=(5.0, 5.0), b=(25.0, 5.0), x=(15.0, 5.0))
+    closings = {(tuple(map(float, a)), tuple(map(float, b))) for a, b in _closings(layout, 4.0)}
+    assert closings == {((13.0, 10.0), (16.0, 10.0)), ((16.0, 10.0), (13.0, 10.0))}
+
+
+def test_a_closed_shape_outside_the_outline_is_drawing_and_keeps_its_ground():
+    legend = [((1, 36), (5, 36)), ((5, 36), (5, 38)), ((5, 38), (1, 38)), ((1, 38), (1, 36))]
+    layout = make(**dict(SLANTED, walls=SLANTED["walls"] + legend))
+    assert lost(layout) == 0

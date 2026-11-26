@@ -5,6 +5,7 @@ AI Engineering capstone, deadline 16 Dec 2026. Sketch a shooter map → 3D → b
 ## How we work
 
 - Pick work from the board's *Ready* column. Independent tickets run in parallel with the parallel-work skill (worktrees, model and effort per ticket); the user's standing request.
+- A ticket whose hard part is an undefined rule (geometry, heuristics, words like "same passage", "fair", "inside") goes to the strongest model from the first round, with a table of example cases before any code. If the rule isn't written down, a short ticket defines it first and the user confirms it. After two failed reviews on the same kind of problem, stop and re-scope with the user: several cheap rounds cost more than one strong one.
 - Design: low-fi first (shadcn/ui defaults, `docs/ui.md`); it has to work before it gets pretty. Branding comes later (#84).
 - Docs: short form first (one-page README, review cheat sheet), long docs linked; the reviewer of an earlier project found the docs too long.
 - Secret scans and diagnostics print rule, file and line only, never matched text; never read or `cat` `.env`.

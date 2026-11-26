@@ -32,6 +32,7 @@ class Theme(BaseModel):
     full_cover_items: tuple[Material, ...]  # containers
     full_cover_height_m: float
     full_cover_roof: Material
+    full_cover_roof_inset_m: float  # roof outline sits this far inside the block's
     marker_radius_m: float
     marker_colors: dict[str, RGB]  # marker kind -> colour
 
@@ -65,6 +66,7 @@ INDUSTRIAL = Theme(
     ),
     full_cover_height_m=2.6,
     full_cover_roof=Material(rgb=(0.20, 0.22, 0.24), rough=0.4, metal=0.8),
+    full_cover_roof_inset_m=0.05,
     marker_radius_m=2.0,
     marker_colors={
         "spawn_a": (0.15, 0.4, 0.95),

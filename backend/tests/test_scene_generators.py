@@ -118,3 +118,29 @@ def test_real_blender_builds_a_spec():
     line = next(x for x in result.stdout.splitlines() if x.startswith('{"objects"'))
     last = json.loads(line)
     assert last["objects"] == len(spec.primitives)
+
+
+def _inside(pt, poly):
+    x, y, c = pt[0], pt[1], False
+    for (x1, y1), (x2, y2) in zip(poly, poly[1:] + poly[:1], strict=True):
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            c = not c
+    return c
+
+
+@pytest.mark.parametrize(
+    "poly",
+    [
+        [(0, 0), (10, 0), (10, 3), (3, 3), (3, 12), (0, 12)],  # L, both turn directions
+        [(0, 0), (0, 12), (3, 12), (3, 3), (10, 3), (10, 0)],
+        [(0, 0), (12, 0), (0, 3)],  # sharp
+        [(0, 0), (10, 0), (10, 0.06), (0, 0.06)],  # thinner than the inset
+    ],
+)
+def test_roof_inset_stays_inside_the_outline(poly):
+    from app.scene.generators import inset_polygon
+
+    roof = inset_polygon(poly, 0.1)
+    assert len(roof) == len(poly)
+    assert all(_inside(p, poly) for p in roof)
+    assert roof != poly

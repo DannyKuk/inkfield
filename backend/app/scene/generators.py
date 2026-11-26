@@ -70,8 +70,27 @@ def to_blender(p: tuple[float, float]) -> tuple[float, float]:
     return (p[0], -p[1])
 
 
-def _centroid(pts: list[tuple[float, float]]) -> tuple[float, float]:
-    return (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
+def inset_polygon(pts: list[tuple[float, float]], d: float) -> list[tuple[float, float]]:
+    """Move every corner inward along its bisector so each edge sits `d` inside (mitred)."""
+    n = len(pts)
+    area = sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1], strict=True))
+    sign = 1 if area > 0 else -1  # inward normal is on the left for counter-clockwise outlines
+    edges = [(pts[(i + 1) % n][0] - pts[i][0], pts[(i + 1) % n][1] - pts[i][1]) for i in range(n)]
+    lengths = [math.hypot(*e) for e in edges]
+    if min(lengths) < 1e-9:
+        return list(pts)
+    d = min(d, 0.2 * min(lengths))  # short edges: never fold the outline over itself
+    normals = [
+        (-sign * ey / ln, sign * ex / ln) for (ex, ey), ln in zip(edges, lengths, strict=True)
+    ]
+    out = []
+    for i, (x, y) in enumerate(pts):
+        n1, n2 = normals[i - 1], normals[i]
+        k = d / max(
+            1 + n1[0] * n2[0] + n1[1] * n2[1], 0.2
+        )  # long spikes at sharp corners are capped
+        out.append((x + (n1[0] + n2[0]) * k, y + (n1[1] + n2[1]) * k))
+    return out
 
 
 def wall(theme: Theme, p: WallParams, rng: random.Random) -> list[Primitive]:
@@ -119,7 +138,7 @@ def wall(theme: Theme, p: WallParams, rng: random.Random) -> list[Primitive]:
             name="rail",
             material=theme.wall_rail,
             center=(mx, my, height + 0.05),
-            size=(total, thick + 0.1, 0.1),
+            size=(total, thick + 0.08, 0.1),
             rot_z=ang,
         )
     )
@@ -143,8 +162,7 @@ def full_cover(theme: Theme, p: FullCoverParams, rng: random.Random) -> list[Pri
     """Full-height block (container-like) with a roof plate. Blocks movement and sight."""
     height = p.height or theme.full_cover_height_m
     pts = [to_blender(q) for q in p.points]
-    cx, cy = _centroid(pts)
-    roof = [((x - cx) * 0.97 + cx, (y - cy) * 0.97 + cy) for x, y in pts]
+    roof = inset_polygon(pts, theme.full_cover_roof_inset_m)
     return [
         Prism(
             name="container",

@@ -401,3 +401,48 @@ def test_stub_data_comes_from_the_fixture_files() -> None:
         assert got == json.loads((fixtures / f"{name}.json").read_text())
     reports = json.loads((fixtures / "playtest.json").read_text())
     assert [stubs.playtest(n) for n in (1, 2, 3, 9)] == [*reports, reports[-1]]
+
+
+def test_view_does_not_force_a_stale_stage_over_a_newer_row(settings: Settings) -> None:
+    run_id = start_run(settings).id
+
+    async def body(runner: PipelineRunner):
+        runner.store.update(run_id, status=RunStatus.RUNNING, stage="check")
+        real = runner.graph.aget_state
+        writes = []
+
+        async def driver_writes_meanwhile(config):
+            snap = await real(config)
+            writes.append(1)
+            runner.store.update(run_id, stage=f"newer-{len(writes)}")  # on every attempt
+            return snap
+
+        runner.graph.aget_state = driver_writes_meanwhile
+        await runner.view(run_id)
+        runner.graph.aget_state = real
+        return runner.store.get(run_id)
+
+    assert with_runner(settings, body).stage.startswith("newer-")
+
+
+def test_view_that_started_while_running_does_not_leave_running_behind(settings: Settings) -> None:
+    run_id = start_run(settings).id  # waiting on its first question
+
+    async def body(runner: PipelineRunner):
+        runner._active.add(run_id)  # a driver is active when the view starts ...
+        real = runner.graph.aget_state
+
+        async def driver_finishes_meanwhile(config):
+            snap = await real(config)
+            runner._active.discard(run_id)  # ... and is done before the view writes
+            runner.store.update(run_id, status=RunStatus.DONE, stage="scene")
+            return snap
+
+        runner.graph.aget_state = driver_finishes_meanwhile
+        run = await runner.view(run_id)
+        runner.graph.aget_state = real
+        return run, runner.store.get(run_id)
+
+    run, row = with_runner(settings, body)
+    assert run.status is RunStatus.WAITING
+    assert row.status is RunStatus.WAITING  # never the stale "running"

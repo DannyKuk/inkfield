@@ -50,6 +50,8 @@ Server-Sent Events: each message has `id` (1, 2, 3 ... per run), `event` and `da
 - One connection follows a run through every round: after `question` the stream stays open, answer, and the next events arrive on it.
 - Reconnect: `EventSource` sends `Last-Event-ID` itself; the server replays what came after that id, then goes live. No header means from the start.
 - A run that nobody drives (crash, never started) gets one last `finished` with its real `status` (`stalled`, `queued`) and no `id`, then the stream ends. Treat `finished` with a status other than `done` as "stopped", not as success.
+- A run that waits but whose `question` never reached the log (a crash) gets that `question` with no `id`, once per connection: the stream stays open, and every reconnect sends it again. Show it once.
+- In a browser, an event without an `id` carries the previous event's id as `lastEventId` (the id buffer of `EventSource` persists, and is empty before the first id). So tell replays from new events by their content, not by the id alone.
 
 ### Example: one run
 

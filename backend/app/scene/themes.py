@@ -22,16 +22,27 @@ class Theme(BaseModel):
     floor_margin_m: float  # floor extends this far past the map on every side
     wall_panels: tuple[Material, ...]  # one is picked per panel
     wall_panel_m: float  # target panel length
+    wall_panel_gap_m: float  # panels are this much shorter than their slot
+    wall_panel_bevel_m: float
     wall_height_m: float
+    wall_height_jitter_m: float  # each panel is up to this much lower (weathered tops)
     wall_thickness_m: float
     wall_trim: Material  # base strip
     wall_trim_height_m: float
-    wall_rail: Material  # strip on top
+    wall_rail: Material  # band along the wall
+    wall_rail_height_m: float
+    wall_rail_overhang_m: float  # extra width over the wall thickness
+    wall_rail_drop_m: float  # how far the band sits below the top of the wall
+    wall_rail_bevel_m: float
     low_cover_items: tuple[Material, ...]  # one is picked per block
     low_cover_height_m: float  # total height of low cover: ~1 m, blocks movement, not sight
+    low_cover_bevel_m: float
     full_cover_items: tuple[Material, ...]  # containers
     full_cover_height_m: float
+    full_cover_bevel_m: float
     full_cover_roof: Material
+    full_cover_roof_inset_m: float  # roof outline sits this far inside the block's
+    full_cover_roof_height_m: float
     marker_radius_m: float
     marker_colors: dict[str, RGB]  # marker kind -> colour
 
@@ -47,24 +58,35 @@ INDUSTRIAL = Theme(
         Material(rgb=(0.60, 0.60, 0.60), rough=0.9),
     ),
     wall_panel_m=2.5,
+    wall_panel_gap_m=0.04,
+    wall_panel_bevel_m=0.02,
     wall_height_m=3.5,
+    wall_height_jitter_m=0.0,
     wall_thickness_m=0.4,
     wall_trim=Material(rgb=(0.85, 0.65, 0.10), rough=0.6),
     wall_trim_height_m=0.3,
     wall_rail=Material(rgb=(0.20, 0.22, 0.24), rough=0.4, metal=0.8),
+    wall_rail_height_m=0.1,
+    wall_rail_overhang_m=0.08,
+    wall_rail_drop_m=0.0,
+    wall_rail_bevel_m=0.0,
     low_cover_items=(
         Material(rgb=(0.55, 0.38, 0.20), rough=0.85),
         Material(rgb=(0.48, 0.33, 0.18), rough=0.85),
         Material(rgb=(0.60, 0.43, 0.24), rough=0.85),
     ),
     low_cover_height_m=1.0,
+    low_cover_bevel_m=0.0,
     full_cover_items=(
         Material(rgb=(0.12, 0.35, 0.55), rough=0.5, metal=0.4),
         Material(rgb=(0.65, 0.20, 0.15), rough=0.5, metal=0.4),
         Material(rgb=(0.20, 0.45, 0.25), rough=0.5, metal=0.4),
     ),
     full_cover_height_m=2.6,
+    full_cover_bevel_m=0.03,
     full_cover_roof=Material(rgb=(0.20, 0.22, 0.24), rough=0.4, metal=0.8),
+    full_cover_roof_inset_m=0.05,
+    full_cover_roof_height_m=0.08,
     marker_radius_m=2.0,
     marker_colors={
         "spawn_a": (0.15, 0.4, 0.95),
@@ -73,4 +95,52 @@ INDUSTRIAL = Theme(
     },
 )
 
-THEMES: dict[str, Theme] = {INDUSTRIAL.name: INDUSTRIAL}
+# Sandstone walls with a weathered top, sandbag-brown low cover, adobe blocks.
+DESERT = Theme(
+    name="desert",
+    sky=(0.85, 0.75, 0.60),
+    floor=Material(rgb=(0.70, 0.55, 0.34), rough=0.95),
+    floor_margin_m=4.0,
+    wall_panels=(
+        Material(rgb=(0.82, 0.62, 0.42), rough=0.95),
+        Material(rgb=(0.76, 0.56, 0.38), rough=0.95),
+        Material(rgb=(0.86, 0.68, 0.48), rough=0.95),
+    ),
+    wall_panel_m=1.2,
+    wall_panel_gap_m=0.02,
+    wall_panel_bevel_m=0.03,
+    wall_height_m=3.5,
+    wall_height_jitter_m=0.35,
+    wall_thickness_m=0.4,
+    wall_trim=Material(rgb=(0.62, 0.48, 0.32), rough=0.95),
+    wall_trim_height_m=0.25,
+    wall_rail=Material(rgb=(0.62, 0.48, 0.32), rough=0.9),
+    wall_rail_height_m=0.12,
+    wall_rail_overhang_m=0.08,
+    wall_rail_drop_m=0.5,
+    wall_rail_bevel_m=0.02,
+    low_cover_items=(
+        Material(rgb=(0.56, 0.50, 0.30), rough=1.0),
+        Material(rgb=(0.50, 0.45, 0.27), rough=1.0),
+        Material(rgb=(0.60, 0.54, 0.33), rough=1.0),
+    ),
+    low_cover_height_m=1.0,
+    low_cover_bevel_m=0.04,
+    full_cover_items=(
+        Material(rgb=(0.86, 0.74, 0.56), rough=0.95),
+        Material(rgb=(0.80, 0.68, 0.50), rough=0.95),
+    ),
+    full_cover_height_m=3.0,
+    full_cover_bevel_m=0.04,
+    full_cover_roof=Material(rgb=(0.62, 0.48, 0.32), rough=0.95),
+    full_cover_roof_inset_m=0.1,
+    full_cover_roof_height_m=0.2,
+    marker_radius_m=2.0,
+    marker_colors={
+        "spawn_a": (0.15, 0.4, 0.95),
+        "spawn_b": (0.9, 0.2, 0.15),
+        "objective": (1.0, 0.8, 0.1),
+    },
+)
+
+THEMES: dict[str, Theme] = {t.name: t for t in (INDUSTRIAL, DESERT)}

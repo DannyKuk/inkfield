@@ -1,0 +1,266 @@
+"""Scene output: .glb + preview within the time budget, and the .glb footprints match the layout.
+
+These tests run a real Blender and are skipped when there is none (CI has no Blender).
+"""
+
+import json
+import re
+import struct
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from app.layout import Layout
+from app.rules.grid import WALL_THICKNESS_M
+from app.scene.build import build_in_blender, scene_spec
+from app.scene.runner import BlenderNotFound, find_blender
+from app.scene.themes import THEMES
+
+FIXTURES = Path(__file__).parent / "fixtures"
+SAMPLES = ["paper-sketch", "digital-sketch", "concave-covers"]
+TOLERANCE_M = 0.05
+BUDGET_S = 5.0
+
+pytestmark = pytest.mark.blender
+
+CONCAVE_COVERS = {
+    "version": 1,
+    "size_m": [60, 40],
+    "walls": [{"a": [2, 2], "b": [58, 2]}, {"a": [58, 2], "b": [30, 38]}],
+    "covers": [
+        {"points": [[10, 10], [20, 10], [20, 13], [13, 13], [13, 25], [10, 25]], "height": "full"},
+        {"points": [[30, 10], [42, 10], [30, 13]], "height": "full"},
+        {"points": [[40, 20], [41, 20], [41, 30], [48, 30], [48, 31], [40, 31]], "height": "low"},
+    ],
+    "markers": {"spawn_a": [5, 35], "spawn_b": [55, 35], "objective": [30, 20]},
+}
+
+
+def load_layout(sample: str) -> Layout:
+    if sample == "concave-covers":
+        return Layout.model_validate(CONCAVE_COVERS)
+    return Layout.model_validate_json((FIXTURES / f"{sample}.layout.json").read_text())
+
+
+@pytest.fixture(scope="module")
+def blender():
+    try:
+        find_blender()
+    except BlenderNotFound as e:
+        pytest.skip(f"Blender not found: {e}")
+
+
+@pytest.fixture(scope="module")
+def built(blender, tmp_path_factory):
+    """Build each (sample, theme) once: {(sample, theme): (glb, preview, seconds)}."""
+    out = tmp_path_factory.mktemp("scene")
+    cache: dict = {}
+
+    def get(sample: str, theme: str):
+        key = (sample, theme)
+        if key not in cache:
+            layout = load_layout(sample)
+            glb, png = out / f"{sample}-{theme}.glb", out / f"{sample}-{theme}.png"
+            start = time.monotonic()
+            build_in_blender(scene_spec(layout, theme), glb, png)
+            cache[key] = (glb, png, time.monotonic() - start)
+        return cache[key]
+
+    return get
+
+
+@pytest.mark.parametrize("theme", sorted(THEMES))
+@pytest.mark.parametrize("sample", SAMPLES)
+def test_glb_and_preview_come_out_within_five_seconds(built, sample, theme):
+    glb, png, seconds = built(sample, theme)
+    print(f"{sample} {theme}: {seconds:.2f} s")
+    assert glb.read_bytes()[:4] == b"glTF"
+    assert png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    assert png.stat().st_size > 10_000  # not a blank frame
+    assert seconds < BUDGET_S
+
+
+# -- reading the .glb ---------------------------------------------------------------------------
+
+_DTYPES = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
+_WIDTH = {"SCALAR": 1, "VEC3": 3}
+
+
+def _accessor(gltf, binary, index):
+    acc = gltf["accessors"][index]
+    view = gltf["bufferViews"][acc["bufferView"]]
+    dtype, width = _DTYPES[acc["componentType"]], _WIDTH[acc["type"]]
+    start = view.get("byteOffset", 0) + acc.get("byteOffset", 0)
+    data = np.frombuffer(binary, dtype=dtype, count=acc["count"] * width, offset=start)
+    return data.reshape(-1, width)
+
+
+def _rotate(q, v):
+    """Rotate row vectors by the quaternion (x, y, z, w)."""
+    u, w = np.array(q[:3]), q[3]
+    return v + 2 * np.cross(u, np.cross(u, v) + w * v)
+
+
+def read_nodes(path: Path) -> list[tuple[str, np.ndarray]]:
+    """Every mesh node as (base name, triangles (T, 3, 3) in glTF world space, y up)."""
+    data = path.read_bytes()
+    json_len = struct.unpack("<I", data[12:16])[0]
+    gltf = json.loads(data[20 : 20 + json_len])
+    bin_at = 20 + json_len
+    binary = data[bin_at + 8 : bin_at + 8 + struct.unpack("<I", data[bin_at : bin_at + 4])[0]]
+    nodes = []
+    for node in gltf["nodes"]:
+        if "mesh" not in node:
+            continue
+        assert "children" not in node and "matrix" not in node  # flat, as the exporter writes it
+        for prim in gltf["meshes"][node["mesh"]]["primitives"]:
+            pos = _accessor(gltf, binary, prim["attributes"]["POSITION"]).astype(float)
+            pos = pos * node.get("scale", [1, 1, 1])
+            pos = _rotate(node.get("rotation", [0, 0, 0, 1]), pos) + node.get(
+                "translation", [0] * 3
+            )
+            idx = _accessor(gltf, binary, prim["indices"]).ravel().astype(int)
+            nodes.append((re.sub(r"\.\d+$", "", node["name"]), pos[idx].reshape(-1, 3, 3)))
+    return nodes
+
+
+def footprint(nodes, names) -> np.ndarray:
+    """Triangles of the named nodes seen from above, in layout metres: (T, 3, 2)."""
+    tris = [t[:, :, [0, 2]] for name, t in nodes if name in names]  # layout (x, y) = glTF (x, z)
+    return np.concatenate(tris) if tris else np.zeros((0, 3, 2))
+
+
+# -- distances ---------------------------------------------------------------------------------
+
+
+def _seg_dist(p, a, b):
+    """Distance from points p (N, 2) to segments a-b (each (M, 2)): (N, M)."""
+    ab = b - a
+    denom = np.maximum((ab**2).sum(-1), 1e-18)
+    t = np.clip(((p[:, None, :] - a) * ab).sum(-1) / denom, 0, 1)
+    return np.linalg.norm(p[:, None, :] - (a + t[..., None] * ab), axis=-1)
+
+
+def _inside_polygon(p, poly):
+    x, y = p[:, 0], p[:, 1]
+    inside = np.zeros(len(p), bool)
+    for (x1, y1), (x2, y2) in zip(poly, np.roll(poly, -1, axis=0), strict=True):
+        crosses = (y1 > y) != (y2 > y)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            x_at = (x2 - x1) * (y - y1) / (y2 - y1) + x1
+        inside ^= crosses & (x < x_at)
+    return inside
+
+
+def dist_to_polygons(p, polys) -> np.ndarray:
+    """Distance from points to the union of polygons (0 inside)."""
+    best = np.full(len(p), np.inf)
+    for poly in polys:
+        poly = np.asarray(poly, float)
+        d = _seg_dist(p, poly, np.roll(poly, -1, axis=0)).min(axis=1)
+        d[_inside_polygon(p, poly)] = 0
+        best = np.minimum(best, d)
+    return best
+
+
+def dist_to_triangles(p, tris, chunk=400) -> np.ndarray:
+    """Distance from points to the union of triangles (0 inside)."""
+    out = np.empty(len(p))
+    a, b, c = tris[:, 0], tris[:, 1], tris[:, 2]
+    v0, v1 = b - a, c - a
+    det = v0[:, 0] * v1[:, 1] - v0[:, 1] * v1[:, 0]
+    ok = np.abs(det) > 1e-12  # flat triangles (side faces) only count by their edges
+    for i in range(0, len(p), chunk):
+        q = p[i : i + chunk]
+        edges = np.minimum.reduce([_seg_dist(q, a, b), _seg_dist(q, b, c), _seg_dist(q, c, a)])
+        d = edges.min(axis=1)
+        w = q[:, None, :] - a
+        safe = np.where(ok, det, 1)
+        u = (w[..., 0] * v1[:, 1] - w[..., 1] * v1[:, 0]) / safe
+        v = (v0[:, 0] * w[..., 1] - v0[:, 1] * w[..., 0]) / safe
+        d[((u >= 0) & (v >= 0) & (u + v <= 1) & ok).any(axis=1)] = 0
+        out[i : i + chunk] = d
+    return out
+
+
+def sample_polygons(polys, boundary_step=0.05, grid=0.1) -> np.ndarray:
+    """Points along every outline and on a grid inside every polygon."""
+    pts = []
+    for poly in polys:
+        poly = np.asarray(poly, float)
+        for a, b in zip(poly, np.roll(poly, -1, axis=0), strict=True):
+            n = max(1, int(np.linalg.norm(b - a) / boundary_step))
+            pts.append(a + (b - a) * (np.arange(n)[:, None] / n))
+        lo, hi = poly.min(axis=0), poly.max(axis=0)
+        gx, gy = np.meshgrid(np.arange(lo[0], hi[0], grid), np.arange(lo[1], hi[1], grid))
+        g = np.column_stack([gx.ravel(), gy.ravel()])
+        pts.append(g[_inside_polygon(g, poly)])
+    return np.concatenate(pts)
+
+
+def sticks_out(tris, polys) -> float:
+    """How far (m) the .glb reaches outside the layout shapes."""
+    if len(tris) == 0:
+        return 0.0
+    if not polys:
+        return float("inf")
+    pts = np.concatenate([tris.reshape(-1, 2), tris.mean(axis=1)])
+    return float(dist_to_polygons(pts, polys).max())
+
+
+def not_covered(tris, polys) -> float:
+    """How far (m) from the .glb the layout shapes are at their worst point."""
+    if not polys:
+        return 0.0
+    if len(tris) == 0:
+        return float("inf")
+    return float(dist_to_triangles(sample_polygons(polys), tris).max())
+
+
+def wall_rect(wall, thickness):
+    """A wall as drawn: a to b, `thickness` wide, reaching half a thickness past each end."""
+    a, b = np.array(wall.a, float), np.array(wall.b, float)
+    length = np.linalg.norm(b - a)
+    if length < 0.05:
+        return None
+    u = (b - a) / length
+    n = np.array([-u[1], u[0]]) * thickness / 2
+    a, b = a - u * thickness / 2, b + u * thickness / 2
+    return [a + n, b + n, b - n, a - n]
+
+
+@pytest.mark.parametrize("theme", sorted(THEMES))
+@pytest.mark.parametrize("sample", SAMPLES)
+def test_wall_and_cover_footprints_match_the_layout_within_5_cm(built, sample, theme):
+    layout = load_layout(sample)
+    nodes = read_nodes(built(sample, theme)[0])
+    walls = [r for w in layout.walls if (r := wall_rect(w, WALL_THICKNESS_M)) is not None]
+    low = [c.points for c in layout.covers if c.height == "low"]
+    full = [c.points for c in layout.covers if c.height == "full"]
+    # Solid parts must fill the drawn shape; every part, decoration too, must stay inside it.
+    kinds = {
+        "walls": (walls, {"wall"}, {"wall", "trim", "rail"}),
+        "low cover": (low, {"low_cover"}, {"low_cover"}),
+        "full cover": (full, {"container"}, {"container", "roof"}),
+    }
+    errors = {}
+    for kind, (polys, solid, everything) in kinds.items():
+        errors[f"{kind} missing"] = not_covered(footprint(nodes, solid), polys)
+        errors[f"{kind} outside"] = sticks_out(footprint(nodes, everything), polys)
+    print(f"{sample} {theme}: " + ", ".join(f"{k} {v * 100:.1f} cm" for k, v in errors.items()))
+    assert all(e <= TOLERANCE_M for e in errors.values()), errors
+
+
+@pytest.mark.parametrize("theme", sorted(THEMES))
+@pytest.mark.parametrize("sample", SAMPLES)
+def test_cover_heights_match_the_theme(built, sample, theme):
+    th = THEMES[theme]
+    nodes = read_nodes(built(sample, theme)[0])
+    for name, height in (
+        ("low_cover", th.low_cover_height_m),
+        ("container", th.full_cover_height_m),
+    ):
+        tops = [t[:, :, 1].max() for n, t in nodes if n == name]
+        assert tops == pytest.approx([height] * len(tops), abs=TOLERANCE_M)

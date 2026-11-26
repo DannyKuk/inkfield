@@ -11,6 +11,13 @@ min_fraction = 0.6
 type = "must"
 # No numbers: the two spawns must not have a line of sight to each other.
 
+[spawn_camping]  # rule 3: no spawn camping
+type = "must"
+# An enemy walking from the other spawn must need at least this long to reach any spot that sees a spawn.
+min_seconds = 5.0
+# Walking speed in m/s, the same as the bots (so the rule and the playtest agree).
+speed_m_s = 5.0
+
 [objective_hidden]  # rule 5: X not visible from a spawn
 type = "must"
 # No numbers: neither spawn may have a line of sight to the objective (X).
@@ -28,3 +35,29 @@ type = "suggest"
 max_line_m = 40.0
 # Look from a spot this often (metres) along each walk; a longer step can miss a line that opens up between two spots.
 sample_every_m = 2.0
+
+[passage_width]  # rule 9: passages wide enough
+type = "must"
+# A gap between two obstacles must be at least this wide (metres, clear of the 0.4 m wall thickness) ...
+min_width_m = 2.0
+# ... or shut: a gap narrower than this counts as closed (nobody fits; the walk grid is shut there too).
+closed_below_m = 0.5
+# A narrow gap counts only if it is a way you must go through: shutting every narrow gap would cut ground off
+# or make the walk around the gap this many metres longer. The user chose 10 m: narrow doors into most rooms
+# are flagged; covers in open ground, or a small cover beside a wall with room to walk round, are not.
+detour_m = 10.0
+# The walk test starts this far (metres) out on each side of the gap; a spot inside a wall or crate moves to the nearest floor.
+probe_m = 1.5
+
+[sealed_areas]  # rule 10: no sealed areas
+type = "must"
+# A walled-in area nobody can reach is flagged only when its walkable floor is at least this big (m2, about 7 x 7 m).
+# Smaller closed shapes are solid blocks, not rooms with a missing door.
+min_area_m2 = 50.0
+
+[timing_to_x]  # rule 11: similar timing to X
+type = "suggest"
+# The two spawns' walking times to X may differ by at most this share of the slower walk (0.10 = 10%).
+max_difference = 0.10
+# Walking speed in m/s, the same as the bots; it only turns metres into the seconds shown.
+speed_m_s = 5.0

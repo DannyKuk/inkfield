@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { Check, RuleResult, RunEvent } from "@/lib/api";
+import type { Check, Playtest, RuleResult, RunEvent } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import { MapPanel } from "./map-panel";
 
@@ -39,12 +39,52 @@ const started = (stage: string): RunEvent => ({ event: "stage_started", data: { 
 const finished = (stage: string): RunEvent => ({ event: "stage_finished", data: { stage } });
 
 // What the API answers right now; each test sets it.
-const api = { run: null as unknown, check: null as unknown, runStatus: 200, checkStatus: 200 };
+const api = {
+  run: null as unknown,
+  check: null as unknown,
+  playtest: null as unknown,
+  runStatus: 200,
+  checkStatus: 200,
+  playtestStatus: 200,
+};
 const fetchMock = vi.fn(async (url: string) => {
+  if (url.endsWith("/playtest")) return new Response(JSON.stringify(api.playtest), { status: api.playtestStatus });
   const isCheck = url.endsWith("/check");
   const status = isCheck ? api.checkStatus : api.runStatus;
   return new Response(JSON.stringify(isCheck ? api.check : api.run), { status });
 });
+const side = (spawn: "spawn_a" | "spawn_b", rate: number, ci: [number, number]) => ({
+  spawn,
+  rounds: 600,
+  a_wins: 300,
+  b_wins: 300,
+  draws: 0,
+  a_win_rate: rate,
+  a_win_ci95: ci,
+  kills: 10,
+  kills_near_x: 0.3,
+  first_contact_s: 5,
+  first_contact_rounds: 600,
+  round_s: 30,
+  endings: {},
+});
+const playtestOf = (layout_version: number, fair = true): Playtest => ({
+  layout_version,
+  rounds: 600,
+  normal: side("spawn_a", 0.52, [0.48, 0.56]),
+  swapped: side("spawn_b", 0.49, [0.45, 0.53]),
+  spawn_a_win_rate: 0.5,
+  spawn_a_win_ci95: [0.47, 0.53],
+  kills_near_x: 0.3,
+  first_contact_s: 5,
+  round_s: 30,
+  kill_zones: { cell_m: 10, cols: 8, rows: 6, counts: [[0, 3, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0, 0]] },
+  near_x_m: 10,
+  batches: [{ seed: 0, rounds: 600 }],
+  fair,
+});
+const killCells = () => document.querySelectorAll('[data-kind="kill-zone"]');
+const played = [started("read"), finished("read"), finished("check"), finished("playtest")];
 const runBody = (layout: Layout, versions: number[]) => ({
   id: "r1",
   layout,
@@ -55,8 +95,10 @@ beforeEach(() => {
   fetchMock.mockClear();
   api.runStatus = 200;
   api.checkStatus = 200;
+  api.playtestStatus = 200;
   api.run = runBody(layoutV1, [1]);
   api.check = checkOf(1);
+  api.playtest = playtestOf(1);
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -268,4 +310,113 @@ test("a check that cannot be loaded shows 'Rule check failed' with Try again", a
   api.check = checkOf(1);
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("region", { name: "Rule results" })).toBeInTheDocument();
+});
+
+test("after the playtest: kill zones on the map, a legend entry and the bots line", async () => {
+  render(<MapPanel runId="r1" events={played} />);
+  const bots = await screen.findByRole("region", { name: "Bots" });
+  expect(killCells()).toHaveLength(2);
+  expect(bots).toHaveTextContent("Team A wins 52.0% (48.0-56.0%), with the sides swapped 49.0% (45.0-53.0%). 600 rounds each way.");
+  expect(within(bots).getByText("fair")).toBeInTheDocument();
+  expect(bots).toHaveTextContent("A relative comparison, not a prediction about real players.");
+  expect(screen.getByText("Kill zones (darker: more kills)")).toBeInTheDocument();
+});
+
+test("an unfair map says so", async () => {
+  api.playtest = playtestOf(1, false);
+  render(<MapPanel runId="r1" events={played} />);
+  const bots = await screen.findByRole("region", { name: "Bots" });
+  expect(within(bots).getByText("not fair")).toBeInTheDocument();
+});
+
+test("before the playtest finishes: no kill zones, a skeleton for the bots line", async () => {
+  render(<MapPanel runId="r1" events={[started("read"), finished("read"), finished("check"), started("playtest")]} />);
+  await screen.findByRole("region", { name: "Rule results" });
+  expect(await screen.findByText("Waiting for the bots…")).toBeInTheDocument();
+  expect(killCells()).toHaveLength(0);
+  expect(screen.queryByText(/Kill zones/)).not.toBeInTheDocument();
+  expect(fetchMock.mock.calls.some(([u]) => u.endsWith("/playtest"))).toBe(false);
+});
+
+test("a playtest of an older layout is not drawn", async () => {
+  api.run = runBody(layoutV2, [1, 2]);
+  api.playtest = playtestOf(1);
+  render(<MapPanel runId="r1" events={[...played, started("apply"), finished("apply")]} />);
+  await screen.findByTestId("map-2d");
+  await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => u.endsWith("/playtest"))).toBe(true));
+  expect(await screen.findByText("Waiting for the bots…")).toBeInTheDocument();
+  expect(killCells()).toHaveLength(0);
+  expect(screen.queryByRole("region", { name: "Bots" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/Kill zones/)).not.toBeInTheDocument();
+});
+
+test("a playtest that finished on an older layout says it is out of date, with Try again", async () => {
+  api.run = runBody(layoutV2, [1, 2]);
+  api.playtest = playtestOf(1);
+  const events = [...played, finished("apply"), finished("check"), finished("playtest")];
+  render(<MapPanel runId="r1" events={events} />);
+  expect(await screen.findByText("Bot results are out of date")).toBeInTheDocument();
+  api.playtest = playtestOf(2);
+  const alert = screen.getByText("Bot results are out of date").closest('[role="alert"]') as HTMLElement;
+  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("region", { name: "Bots" })).toBeInTheDocument();
+  expect(killCells()).toHaveLength(2);
+});
+
+test("a playtest that cannot be loaded shows an alert and the map without kill zones", async () => {
+  api.playtestStatus = 404;
+  api.playtest = { error: { code: "not_ready", message: "not yet" } };
+  render(<MapPanel runId="r1" events={played} />);
+  expect(await screen.findByText("Bot playtest failed")).toBeInTheDocument();
+  expect(screen.getByTestId("map-2d")).toBeInTheDocument();
+  expect(killCells()).toHaveLength(0);
+});
+
+test("a playtest stage that failed is an alert, not a skeleton", async () => {
+  const events: RunEvent[] = [
+    started("read"),
+    finished("read"),
+    finished("check"),
+    started("playtest"),
+    { event: "error", data: { stage: "playtest", message: "x" } },
+  ];
+  render(<MapPanel runId="r1" events={events} />);
+  expect(await screen.findByText("Bot playtest failed")).toBeInTheDocument();
+  expect(screen.queryByText("Waiting for the bots…")).not.toBeInTheDocument();
+});
+
+test("a run that stopped before the playtest has no bots skeleton hanging", async () => {
+  const events: RunEvent[] = [
+    started("read"),
+    finished("read"),
+    finished("check"),
+    { event: "finished", data: { status: "stalled", cost_usd: 0 } },
+  ];
+  render(<MapPanel runId="r1" events={events} />);
+  await screen.findByRole("region", { name: "Rule results" });
+  expect(screen.queryByText("Waiting for the bots…")).not.toBeInTheDocument();
+});
+
+test("a later playtest: the bots line and kill zones are fetched again for the new layout", async () => {
+  const before = [started("read"), finished("read"), finished("check"), finished("playtest")];
+  const view = render(<MapPanel runId="r1" events={before} />);
+  await screen.findByRole("region", { name: "Bots" });
+  expect(killCells()).toHaveLength(2);
+
+  api.run = runBody(layoutV2, [1, 2]);
+  api.check = checkOf(2);
+  const fixed = [...before, started("apply"), finished("apply"), finished("check")];
+  view.rerender(<MapPanel runId="r1" events={fixed} />);
+  await waitFor(() => expect(document.querySelectorAll('[data-kind="wall"]')).toHaveLength(2));
+  expect(killCells()).toHaveLength(0); // the playtest on version 1 is out of date
+  expect(screen.queryByRole("region", { name: "Bots" })).not.toBeInTheDocument();
+
+  api.playtest = {
+    ...playtestOf(2, false),
+    kill_zones: { cell_m: 10, cols: 8, rows: 6, counts: [[1, 1, 1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]] },
+  };
+  view.rerender(<MapPanel runId="r1" events={[...fixed, finished("playtest")]} />);
+  const bots = await screen.findByRole("region", { name: "Bots" });
+  expect(within(bots).getByText("not fair")).toBeInTheDocument();
+  expect(killCells()).toHaveLength(3);
 });

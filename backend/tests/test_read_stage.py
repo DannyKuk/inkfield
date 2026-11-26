@@ -21,6 +21,7 @@ from app.main import create_app
 from app.reader import load_image, read_sketch
 from app.reader.markers import Letter, check_markers, read_markers
 from app.settings import Settings
+from tests.replay import replay_settings
 from tests.test_api_runs import settle
 from tests.test_llm_factory import settings as live_settings
 from tests.test_map_area import lost
@@ -128,7 +129,7 @@ def send(client: TestClient, run: dict[str, Any], answer: str) -> Any:
 def replayed_layout(outside: bool = True) -> dict[str, Any]:
     """The paper sample read with Jev's recorded answers, outside the pipeline."""
     reading = read_sketch(load_image(PAPER))
-    layout = read_markers(reading, DecisionClient(live_settings(), ledger=None))
+    layout = read_markers(reading, DecisionClient(replay_settings(), ledger=None))
     return {**layout.model_dump(mode="json"), "outside": [PAPER_OUTSIDE] if outside else []}
 
 
@@ -206,7 +207,7 @@ def test_letters_pause_the_run_and_the_answer_resumes_it(client, monkeypatch) ->
     bad_answers = [
         "A",
         "{not json",
-        "[" * 200_000,  # deep nesting: refused, not a server error
+        "[" * (read_stage.MAX_LETTERS_ANSWER - 1),  # deep nesting: refused, not a server error
         json.dumps({**picks, "c99": "A"}),
         json.dumps(partial),
         json.dumps({**picks, f"c{x}": "A"}),  # two A, no X
@@ -217,6 +218,8 @@ def test_letters_pause_the_run_and_the_answer_resumes_it(client, monkeypatch) ->
         response = send(client, run, bad)
         assert response.status_code == 422, bad[:40]
         assert response.json()["error"]["code"] == "invalid_answer"
+    too_big = send(client, run, "[" * 200_000)  # over the body limit
+    assert (too_big.status_code, too_big.json()["error"]["code"]) == (413, "too_large")
     assert settle(client, run["id"])["status"] == "waiting"  # a refused answer changes nothing
     assert send(client, run, json.dumps(picks)).status_code == 202
     run = past_outside(client, settle(client, run["id"]))

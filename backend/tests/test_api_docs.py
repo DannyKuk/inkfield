@@ -75,9 +75,9 @@ def test_every_route_is_in_the_endpoint_table() -> None:
 
 
 def test_every_run_field_and_status_is_in_the_doc() -> None:
-    from app.api.runs import RunOut, VersionOut
+    from app.api.runs import RunOut, StageOut, VersionOut
 
-    for model in (RunOut, VersionOut):
+    for model in (RunOut, VersionOut, StageOut):
         for field in model.model_fields:
             assert f"`{field}`" in DOC, f"{model.__name__}.{field} is not in docs/api.md"
     from app.api import results

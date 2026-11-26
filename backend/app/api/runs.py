@@ -1,8 +1,9 @@
 """POST /runs (image or layout), GET /runs/{id}, POST /runs/{id}/answer."""
 
 import asyncio
+import json
 from collections.abc import AsyncIterator
-from dataclasses import replace
+from dataclasses import asdict, replace
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -10,7 +11,9 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, ValidationError
 from starlette.formparsers import MultiPartException, MultiPartParser
 
+from app.agent.read_stage import MAX_LETTERS_ANSWER
 from app.agent.runs import PipelineRunner, Run, RunStatus
+from app.agent.trace import Outcome
 from app.api import results
 from app.api.drivers import RunDrivers
 from app.api.errors import ApiError
@@ -21,6 +24,8 @@ router = APIRouter()
 router.include_router(results.router)
 
 MAX_JSON_BYTES = 1024 * 1024
+# The letters answer is JSON inside JSON, so its quotes are escaped twice: 1.5x plus framing.
+MAX_ANSWER_BYTES = MAX_LETTERS_ANSWER + MAX_LETTERS_ANSWER // 2 + 1024
 MULTIPART_SLACK = 1024 * 1024  # form framing around the file
 
 
@@ -41,6 +46,16 @@ class VersionOut(BaseModel):
     note: str
 
 
+class StageOut(BaseModel):
+    stage: str
+    round: int | None
+    layout_version: int | None
+    started: str
+    seconds: float
+    cost_usd: float
+    outcome: Outcome
+
+
 class RunOut(BaseModel):
     id: str
     created: str
@@ -52,6 +67,7 @@ class RunOut(BaseModel):
     question: dict[str, Any] | None  # while waiting: interrupt_id, round, question, options, skip
     layout: dict[str, Any] | None  # the newest layout version (metres, see the layout contract)
     versions: list[VersionOut]  # one per layout change; the first is what was read
+    stages: list[StageOut]  # every stage run so far, oldest first, with its time and spend
 
 
 def _runner(request: Request) -> PipelineRunner:
@@ -72,6 +88,7 @@ async def run_out(request: Request, run_id: str) -> RunOut:
         **{k: getattr(run, k) for k in RunOut.model_fields if hasattr(run, k)},
         layout=versions[-1]["layout"] if versions else None,
         versions=[VersionOut(**{k: v[k] for k in VersionOut.model_fields}) for v in versions],
+        stages=[StageOut(**asdict(s)) for s in _runner(request).stages.list(run_id)],
     )
 
 
@@ -148,9 +165,44 @@ async def get_run(run_id: str, request: Request) -> RunOut:
     return await run_out(request, run_id)
 
 
-@router.post("/runs/{run_id}/answer", status_code=202, response_model=RunOut)
-async def answer_run(run_id: str, body: AnswerIn, request: Request) -> RunOut:
+async def _answer_body(request: Request) -> AnswerIn:
+    kind = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if kind != "application/json":
+        raise ApiError(415, "unsupported_media_type", "send application/json")
+    message = f"the answer is larger than {MAX_ANSWER_BYTES} bytes"
+    raw = b"".join([c async for c in _capped_stream(request, MAX_ANSWER_BYTES, message)])
+    if not raw:
+        raise RequestValidationError(
+            [{"type": "missing", "loc": ("body",), "msg": "Field required"}]
+        )
+    try:
+        data = json.loads(raw)
+    except ValueError as error:  # includes bad UTF-8
+        position = getattr(error, "pos", 0)
+        raise RequestValidationError(
+            [{"type": "json_invalid", "loc": ("body", position), "msg": "JSON decode error"}]
+        ) from error
+    try:
+        return AnswerIn.model_validate(data, from_attributes=True)  # same error types as FastAPI
+    except ValidationError as error:
+        errors = error.errors(include_url=False, include_context=False, include_input=False)
+        raise RequestValidationError([{**e, "loc": ("body", *e["loc"])} for e in errors]) from error
+
+
+_ANSWER_BODY = {
+    "requestBody": {
+        "required": True,
+        "content": {"application/json": {"schema": AnswerIn.model_json_schema()}},
+    }
+}
+
+
+@router.post(
+    "/runs/{run_id}/answer", status_code=202, response_model=RunOut, openapi_extra=_ANSWER_BODY
+)
+async def answer_run(run_id: str, request: Request) -> RunOut:
     """Answers the question the run waits on; the run continues in the background."""
+    body = await _answer_body(request)
     runner = _runner(request)
     command = runner.resume_input(await runner.view(run_id), body.interrupt_id, body.answer)
     _drivers(request).start(run_id, command)

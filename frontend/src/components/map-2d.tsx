@@ -1,9 +1,9 @@
 "use client";
 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import type { Point, RuleResult } from "@/lib/api";
+import type { KillZones, Point, RuleResult } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
-import { planRuleMarks, ruleText } from "@/lib/map-2d";
+import { killCells, planRuleMarks, ruleText } from "@/lib/map-2d";
 
 const WALL_M = 0.4;
 const pointsAttr = (points: readonly Point[]) => points.map(([x, y]) => `${x},${y}`).join(" ");
@@ -14,16 +14,19 @@ const MARKERS = [
   { key: "objective", label: "X", name: "Objective X", fill: "fill-emerald-600 dark:fill-emerald-500" },
 ] as const;
 
-/** The layout as an SVG in metres; failed rules, when given, are marked where they happened. */
+/** The layout as an SVG in metres; failed rules and kill zones, when given, are drawn where they happened. */
 export function Map2d({
   layout,
   rules,
+  killZones,
   selected,
   onSelect,
 }: {
   layout: Layout;
   /** Rule results for this very layout; leave out while they are unknown or out of date. */
   rules?: readonly RuleResult[];
+  /** Bot kills for this very layout; leave out while unknown or out of date. */
+  killZones?: KillZones;
   selected?: number | null;
   onSelect?: (ruleId: number) => void;
 }) {
@@ -38,6 +41,7 @@ export function Map2d({
     avoidRadius: spawnR,
     size: [width, height],
   });
+  const kills = killZones ? killCells(killZones, [width, height]) : [];
   return (
     <TooltipProvider>
       <svg
@@ -53,6 +57,21 @@ export function Map2d({
           </pattern>
         </defs>
         <rect width={width} height={height} fill="url(#map-grid)" />
+
+        {kills.map(({ x, y, w, h, count, share }) => (
+          <rect
+            key={`kill-${x}-${y}`}
+            data-kind="kill-zone"
+            data-kills={count}
+            x={x}
+            y={y}
+            width={w}
+            height={h}
+            fillOpacity={0.2 + 0.6 * Math.sqrt(share)}
+            className="fill-purple-600 dark:fill-purple-400"
+            pointerEvents="none"
+          />
+        ))}
 
         {layout.covers.map((cover, i) => (
           <polygon
@@ -207,7 +226,7 @@ export function Map2d({
 }
 
 /** What the drawing shows, in words, under the map. */
-export function MapLegend() {
+export function MapLegend({ killZones = false }: { killZones?: boolean }) {
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-label="Legend">
       <li className="flex items-center gap-1.5">
@@ -222,6 +241,16 @@ export function MapLegend() {
         <svg width="14" height="10" aria-hidden><rect x="1" y="1" width="12" height="8" className="fill-foreground/45 stroke-foreground" /></svg>
         Full cover
       </li>
+      {killZones && (
+        <li className="flex items-center gap-1.5">
+          <svg width="26" height="10" aria-hidden>
+            <rect x="1" y="1" width="8" height="8" fillOpacity="0.2" className="fill-purple-600 dark:fill-purple-400" />
+            <rect x="9" y="1" width="8" height="8" fillOpacity="0.45" className="fill-purple-600 dark:fill-purple-400" />
+            <rect x="17" y="1" width="8" height="8" fillOpacity="0.7" className="fill-purple-600 dark:fill-purple-400" />
+          </svg>
+          Kill zones (darker: more kills)
+        </li>
+      )}
       <li>A, B spawns; X objective</li>
       <li className="flex items-center gap-1.5">
         <svg width="14" height="14" aria-hidden><circle cx="7" cy="7" r="6" className="fill-destructive" /></svg>

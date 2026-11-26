@@ -1,0 +1,609 @@
+"""Example layouts for what rule 9 counts as one passage, with the expected markers."""
+
+import itertools
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from app.layout import Layout
+
+Point = tuple[float, float]
+Wall = tuple[Point, Point]
+Box = tuple[float, float, float, float]
+Area = Box | tuple[Box, ...]  # one passage: a box, or several boxes for a bent lane
+
+FIXTURES = Path(__file__).parent / "fixtures"
+OUTLINE: list[Wall] = [
+    ((1.0, 1.0), (39.0, 1.0)),
+    ((39.0, 1.0), (39.0, 29.0)),
+    ((39.0, 29.0), (1.0, 29.0)),
+    ((1.0, 29.0), (1.0, 1.0)),
+]
+SPAWNS = {"a": (3.0, 3.0), "b": (37.0, 27.0), "x": (10.0, 2.0)}
+DOOR_TOL = 0.3  # a door's marker lies within this of the door's middle
+
+
+@dataclass(frozen=True)
+class Case:
+    id: str
+    family: str
+    says: str  # what the layout is, in plain words
+    walls: list[Wall]
+    expect: list[Area]  # one area per passage; each marker must fall in its own area
+    covers: list[list[Point]] = field(default_factory=list)
+    markers: dict[str, Point] = field(default_factory=lambda: dict(SPAWNS))
+    confirmed: bool = False  # the user already decided this row
+    sample: str = ""  # a committed sample layout instead of walls
+
+    def layout(self) -> Layout:
+        if self.sample:
+            return Layout.model_validate_json((FIXTURES / f"{self.sample}.layout.json").read_text())
+        m = self.markers
+        return Layout.model_validate(
+            {
+                "version": 1,
+                "size_m": [40.0, 30.0],
+                "walls": [{"a": list(p), "b": list(q)} for p, q in OUTLINE + self.walls],
+                "covers": [{"points": [list(p) for p in c], "height": "full"} for c in self.covers],
+                "markers": {"spawn_a": m["a"], "spawn_b": m["b"], "objective": m["x"]},
+            }
+        )
+
+
+def door(x: float, y: float) -> Box:
+    return (x - DOOR_TOL, y - DOOR_TOL, x + DOOR_TOL, y + DOOR_TOL)
+
+
+def rect(x0, y0, x1, y1) -> list[Point]:
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+def box(x0, y0, x1, y1) -> list[Wall]:
+    return [((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))]
+
+
+def cut(a: Point, b: Point, *doors: tuple[float, float]) -> list[Wall]:
+    """Wall a-b with doors given as (middle's distance from a, clear width)."""
+    length = ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5
+    at = lambda d: (a[0] + (b[0] - a[0]) * d / length, a[1] + (b[1] - a[1]) * d / length)  # noqa: E731
+    stops = [0.0]
+    for mid, clear in sorted(doors):
+        stops += [mid - clear / 2 - 0.2, mid + clear / 2 + 0.2]
+    stops.append(length)
+    return [(at(s), at(e)) for s, e in zip(stops[::2], stops[1::2], strict=True)]
+
+
+def pieces(walls: list[Wall], step: float = 1.0) -> list[Wall]:
+    """The same walls drawn in pieces about `step` metres long."""
+    out = []
+    for (x0, y0), (x1, y1) in walls:
+        n = max(1, round(((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5 / step))
+        pts = [(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n) for k in range(n + 1)]
+        out += list(itertools.pairwise(pts))
+    return out
+
+
+def divider(*doors: tuple[float, float], x: float = 20.0) -> list[Wall]:
+    """A wall across the map at `x` with doors at (middle y, clear width)."""
+    return cut((x, 1.0), (x, 29.0), *[(y - 1.0, c) for y, c in doors])
+
+
+def hall(doors_top, doors_bottom, clear=1.6, x0=8.0, x1=32.0, top=12.0, closed=True):
+    """A hall along x with doors (middle x, clear width) in its top and bottom walls."""
+    low = top + clear + 0.4
+    walls = cut((x0, top), (x1, top), *[(x - x0, c) for x, c in doors_top])
+    walls += cut((x0, low), (x1, low), *[(x - x0, c) for x, c in doors_bottom])
+    if closed:
+        walls += [((x0, top), (x0, low)), ((x1, top), (x1, low))]
+    return walls, (x0, top + 0.2, x1, low - 0.2)
+
+
+def corner_room(top_x: float, right_y: float) -> list[Wall]:
+    """Room 10-20 x 10-20 with 1.0 m doors starting at `top_x` (top wall) and `right_y` (right)."""
+    top = [((10.0, 10.0), (top_x, 10.0)), ((top_x + 1.4, 10.0), (20.0, 10.0))]
+    right = [((20.0, 10.0), (20.0, right_y)), ((20.0, right_y + 1.4), (20.0, 20.0))]
+    return top + right + [((10.0, 10.0), (10.0, 20.0)), ((10.0, 20.0), (20.0, 20.0))]
+
+
+def two_rooms(clear: float) -> list[Wall]:
+    """Rooms 4-14 and 24-34 (y 8-18) joined by a 10 m corridor `clear` metres wide."""
+    low, high = 13.0 - clear / 2 - 0.2, 13.0 + clear / 2 + 0.2
+    left = box(4, 8, 14, 18)[:1] + box(4, 8, 14, 18)[2:]
+    left += [((14, 8), (14, low)), ((14, high), (14, 18))]
+    right = box(24, 8, 34, 18)[:3] + [((24, 18), (24, high)), ((24, low), (24, 8))]
+    return left + right + [((14, low), (24, low)), ((14, high), (24, high))]
+
+
+ROOMS_MARKERS = {"a": (8.0, 13.0), "b": (30.0, 13.0), "x": (20.0, 5.0)}
+
+
+def street(width: float, walled: bool) -> tuple[list[Wall], float]:
+    """A 1.6 m hall along y 13-15.0 (x 1-39) crossed at x 14 by a street `width` m clear."""
+    far = 14.4 + width
+    walls = [((1.0, y), (14.0, y)) for y in (13.0, 15.0)]
+    walls += [((far, y), (39.0, y)) for y in (13.0, 15.0)]
+    if walled:
+        walls += [((x, 1.0), (x, 13.0)) for x in (14.0, far)]
+        walls += [((x, 15.0), (x, 29.0)) for x in (14.0, far)]
+    return walls, far
+
+
+def side_entrance(opening: float) -> list[Wall]:
+    """A 1.6 m hall (y 13-15, outline to outline) with a room entrance in its top wall."""
+    return [((1.0, 13.0), (14.0, 13.0)), ((14.4 + opening, 13.0), (39.0, 13.0))] + [
+        ((1.0, 15.0), (39.0, 15.0))
+    ]
+
+
+def ell(clear: float) -> list[Wall]:
+    t = clear + 0.4
+    walls = [((10.0, 1.0), (10.0, 10.0)), ((10.0, 10.0), (25.0, 10.0))]
+    return walls + [((10 + t, 1.0), (10 + t, 10 - t)), ((10 + t, 10 - t), (25.0, 10 - t))]
+
+
+def zed(clear: float) -> list[Wall]:
+    t = clear + 0.4
+    walls = [
+        ((10.0, 1.0), (10.0, 10.0)),
+        ((10.0, 10.0), (20.0, 10.0)),
+        ((20.0, 10.0), (20.0, 29.0)),
+    ]
+    walls += [((10 + t, 1.0), (10 + t, 10 - t)), ((10 + t, 10 - t), (20 + t, 10 - t))]
+    return walls + [((20 + t, 10 - t), (20 + t, 29.0))]
+
+
+def zigzag() -> list[Wall]:
+    kinks = [(5.0 + 3 * k, 10.0 + (1.0 if k % 2 else 0.0)) for k in range(9)]
+    walls = list(itertools.pairwise(kinks))
+    return walls + [((a[0], a[1] + 1.4), (b[0], b[1] + 1.4)) for a, b in walls]
+
+
+def tee(clear: float) -> list[Wall]:
+    t = clear + 0.4
+    walls = [((5.0, 14.0), (35.0, 14.0)), ((5.0, 14 + t), (19.3, 14 + t))]
+    walls += [((19.3 + t, 14 + t), (35.0, 14 + t)), ((19.3, 14 + t), (19.3, 29.0))]
+    return walls + [((19.3 + t, 14 + t), (19.3 + t, 29.0))]
+
+
+def crossroads(clear: float) -> list[Wall]:
+    """Two halls `clear` m wide crossing at (20, 15), each from outline to outline."""
+    h = clear / 2 + 0.2
+    walls = []
+    for s in (-1, 1):
+        walls += [
+            ((1.0, 15 + s * h), (20 - h, 15 + s * h)),
+            ((20 + h, 15 + s * h), (39.0, 15 + s * h)),
+        ]
+        walls += [
+            ((20 + s * h, 1.0), (20 + s * h, 15 - h)),
+            ((20 + s * h, 15 + h), (20 + s * h, 29.0)),
+        ]
+    return walls
+
+
+def vestibule(depth_y0: float, depth_y1: float, door2_y: float) -> list[Wall]:
+    """Walls at x 20 and 22 (1.6 m apart, clear) closed into a box from y0 to y1 by two short
+    walls; a 1.0 m door at y 10.7 in the left wall and one at `door2_y` in the right."""
+    return (
+        divider((10.7, 1.0))
+        + divider((door2_y, 1.0), x=22.0)
+        + [((20.0, depth_y0), (22.0, depth_y0)), ((20.0, depth_y1), (22.0, depth_y1))]
+    )
+
+
+FIELD = [
+    rect(12 + 3.3 * i, 10 + 3.3 * j, 14 + 3.3 * i, 12 + 3.3 * j) for i in range(4) for j in range(3)
+]
+FIELD_LANES = [(14.0 + 3.3 * i, 10.0, 15.3 + 3.3 * i, 18.6) for i in range(3)] + [
+    (12.0, 12.0 + 3.3 * j, 25.2, 13.3 + 3.3 * j) for j in range(2)
+]
+
+HALL_1, HALL_1_FLOOR = hall([(14.0, 1.0)], [(15.0, 1.0)])
+HALL_3, HALL_3_FLOOR = hall([(14.0, 1.0)], [(17.0, 1.0)])
+HALL_0, HALL_0_FLOOR = hall([(14.0, 1.0)], [(14.0, 1.0)])
+HALL_END, HALL_END_FLOOR = hall([(10.0, 1.0)], [(11.0, 1.0)], clear=1.0)
+HALL_OPEN, HALL_OPEN_FLOOR = hall([(14.0, 1.0)], [(16.0, 1.0)], x0=1.0, x1=39.0, closed=False)
+ROOM14 = (
+    cut((12.0, 8.0), (26.0, 8.0), (4.0, 1.0))
+    + cut((26.0, 8.0), (26.0, 20.0), (6.0, 1.0))
+    + cut((26.0, 20.0), (12.0, 20.0), (7.0, 1.0))
+    + cut((12.0, 20.0), (12.0, 8.0), (3.0, 1.0))
+)
+STREET3, FAR3 = street(3.0, walled=True)
+STREET_OPEN, FAR_OPEN = street(1.6, walled=False)
+
+CASES = [
+    # --- doors --------------------------------------------------------------------------------
+    Case(
+        "door",
+        "one door",
+        "a 1.0 m door in a wall across the map",
+        divider((10.7, 1.0)),
+        [door(20.0, 10.7)],
+        confirmed=True,
+    ),
+    Case(
+        "door-jamb-wall",
+        "one door, measured twice",
+        "a wall joins one jamb of the door",
+        divider((10.7, 1.0)) + [((20.0, 10.0), (24.0, 10.0))],
+        [door(20.0, 10.7)],
+        confirmed=True,
+    ),
+    Case(
+        "door-through-corridor",
+        "one door, measured twice",
+        "walls at both jambs run 3 m out on each side: a 6 m corridor through the wall",
+        divider((10.7, 1.0)) + [((17.0, 10.0), (23.0, 10.0)), ((17.0, 11.4), (23.0, 11.4))],
+        [(17.0, 10.0, 23.0, 11.4)],
+        confirmed=True,
+    ),
+    Case(
+        "open-corner",
+        "one door, measured twice",
+        "a room corner where both walls stop short, 1.0 m clear on the diagonal",
+        [
+            ((10.0, 10.0), (19.0, 10.0)),
+            ((20.0, 11.0), (20.0, 20.0)),
+            ((10.0, 10.0), (10.0, 20.0)),
+            ((10.0, 20.0), (20.0, 20.0)),
+        ],
+        [door(19.5, 10.5)],
+    ),
+    Case(
+        "stub-behind-door",
+        "things beside or behind a door",
+        "a 2.5 m wall stub starts 0.5 m behind a 1.6 m door, across its way",
+        divider((11.0, 1.6)) + [((20.5, 10.6), (23.0, 10.6))],
+        [(19.5, 9.8, 21.0, 12.2)],
+    ),
+    Case(
+        "crate-behind-door",
+        "things beside or behind a door",
+        "a 1.2 m crate 1.1 m behind a 1.0 m door, face parallel to the wall",
+        divider((10.7, 1.0)),
+        [door(20.0, 10.7)],
+        covers=[rect(21.3, 10.1, 22.5, 11.3)],
+    ),
+    Case(
+        "crate-beside-door",
+        "things beside or behind a door",
+        "a small crate 0.8 m from the door on the wall's far side",
+        divider((10.7, 1.0)),
+        [door(20.0, 10.7)],
+        covers=[rect(21.0, 9.0, 21.6, 9.6)],
+    ),
+    Case(
+        "baffle-short",
+        "things beside or behind a door",
+        "a 1.5 m wall 1.2 m behind the door: the narrow strip is under 2 m long",
+        divider((10.7, 1.0)) + [((21.6, 10.0), (21.6, 11.5))],
+        [door(20.0, 10.7)],
+    ),
+    Case(
+        "baffle-long",
+        "things beside or behind a door",
+        "a 2.5 m wall 1.2 m behind the door: a 2.5 m lane of its own",
+        divider((10.7, 1.0)) + [((21.6, 9.5), (21.6, 12.0))],
+        [door(20.0, 10.7), (20.2, 9.5, 21.4, 12.0)],
+    ),
+    Case(
+        "crate-in-door",
+        "openings in one wall line",
+        "a crate in the middle of a 3.0 m door leaves two 1.0 m slots",
+        divider((11.7, 3.0)),
+        [door(20.0, 10.7), door(20.0, 12.7)],
+        covers=[rect(19.6, 11.2, 20.4, 12.2)],
+    ),
+    Case(
+        "crate-half-in-door",
+        "openings in one wall line",
+        "a crate fills one side of a 1.6 m door, leaving one 1.0 m slot",
+        divider((11.0, 1.6)),
+        [door(20.0, 11.3)],
+        covers=[rect(19.5, 10.0, 20.1, 10.8)],
+    ),
+    Case(
+        "pier",
+        "openings in one wall line",
+        "two 1.0 m doors with a 0.4 m pier between",
+        divider((10.7, 1.0), (12.5, 1.0)),
+        [door(20.0, 10.7), door(20.0, 12.5)],
+        confirmed=True,
+    ),
+    Case(
+        "corner-doors",
+        "doors by a corner",
+        "1.0 m doors on the top and right walls of a room, 1.6 m and 2 m from the corner",
+        corner_room(17.0, 12.0),
+        [door(17.7, 10.0), door(20.0, 12.7)],
+        confirmed=True,
+    ),
+    Case(
+        "corner-post",
+        "doors by a corner",
+        "1.0 m doors either side of a room's corner post",
+        corner_room(18.5999, 10.0001),
+        [door(19.3, 10.0), door(20.0, 10.7)],
+    ),
+    Case(
+        "shared-jamb",
+        "doors by a corner",
+        "two 1.0 m doors at right angles sharing one jamb (a T of walls)",
+        [((1.0, 15.0), (18.6, 15.0)), ((20.0, 15.0), (39.0, 15.0)), ((20.0, 1.0), (20.0, 13.6))],
+        [door(19.3, 15.0), door(20.0, 14.3)],
+    ),
+    Case(
+        "room-two-doors",
+        "doors in series",
+        "a room with 1.0 m doors in opposite walls, 10 m apart",
+        cut((10.0, 10.0), (10.0, 20.0), (5.0, 1.0))
+        + cut((20.0, 10.0), (20.0, 20.0), (5.0, 1.0))
+        + [((10.0, 10.0), (20.0, 10.0)), ((10.0, 20.0), (20.0, 20.0))],
+        [door(10.0, 15.0), door(20.0, 15.0)],
+        confirmed=True,
+    ),
+    Case(
+        "vestibule",
+        "doors in series",
+        "a box 1.6 m deep and 3.6 m long between two 1.0 m doors (an airlock)",
+        vestibule(9.0, 13.0, 11.5),
+        [door(20.0, 10.7), door(22.0, 11.5), (20.2, 9.2, 21.8, 12.8)],
+    ),
+    Case(
+        "closet",
+        "doors in series",
+        "a box 1.6 m by 1.6 m between two 1.0 m doors",
+        vestibule(10.0, 12.0, 11.3),
+        [door(20.0, 10.7), door(22.0, 11.3)],
+    ),
+    # --- lanes --------------------------------------------------------------------------------
+    Case(
+        "corridor",
+        "corridors",
+        "a 1.0 m corridor, 10 m long, between two rooms",
+        two_rooms(1.0),
+        [(14.0, 12.3, 24.0, 13.7)],
+        markers=ROOMS_MARKERS,
+        confirmed=True,
+    ),
+    Case(
+        "dead-end",
+        "corridors",
+        "a 1.0 m dead-end corridor from the outline",
+        [((19.3, 1.0), (19.3, 9.0)), ((20.7, 1.0), (20.7, 9.0))],
+        [(19.3, 1.0, 20.7, 9.0)],
+        confirmed=True,
+    ),
+    Case(
+        "ell",
+        "corridors",
+        "a 1.0 m corridor with one right-angle bend",
+        ell(1.0),
+        [((10.0, 1.0, 11.4, 10.0), (10.0, 8.6, 25.0, 10.0))],
+    ),
+    Case(
+        "zed",
+        "corridors",
+        "a 1.0 m corridor with two bends",
+        zed(1.0),
+        [((10.0, 1.0, 11.4, 10.0), (10.0, 8.6, 21.4, 10.0), (20.0, 8.6, 21.4, 29.0))],
+    ),
+    Case(
+        "zigzag",
+        "corridors",
+        "a 1.0 m corridor drawn as a zigzag of 3 m pieces",
+        zigzag(),
+        [(5.0, 10.0, 29.0, 12.4)],
+    ),
+    Case(
+        "corridor-end-door",
+        "corridors",
+        "a 1.6 m corridor whose far end has a wall with a 1.0 m door",
+        two_rooms(1.6) + [((24.0, 12.0), (24.0, 12.3)), ((24.0, 13.7), (24.0, 14.0))],
+        [(14.0, 12.0, 24.0, 14.0), door(24.0, 13.0)],
+        markers=ROOMS_MARKERS,
+    ),
+    Case(
+        "hall-doors-offset",
+        "doors off a narrow hall",
+        "a closed 1.6 m hall, 1.0 m doors in its top and bottom walls 1 m apart",
+        HALL_1,
+        [door(14.0, 12.0), door(15.0, 14.0), HALL_1_FLOOR],
+        confirmed=True,
+    ),
+    Case(
+        "hall-doors-apart",
+        "doors off a narrow hall",
+        "as above, doors 3 m apart",
+        HALL_3,
+        [door(14.0, 12.0), door(17.0, 14.0), HALL_3_FLOOR],
+        confirmed=True,
+    ),
+    Case(
+        "hall-doors-facing",
+        "doors off a narrow hall",
+        "as above, doors facing each other",
+        HALL_0,
+        [door(14.0, 12.0), door(14.0, 14.0), HALL_0_FLOOR],
+    ),
+    Case(
+        "hall-doors-near-end",
+        "doors off a narrow hall",
+        "a closed 1.0 m hall, doors 2 and 3 m from its end",
+        HALL_END,
+        [door(10.0, 12.0), door(11.0, 13.4), HALL_END_FLOOR],
+    ),
+    Case(
+        "hall-doors-open",
+        "doors off a narrow hall",
+        "a 1.6 m hall from outline to outline, doors 2 m apart",
+        HALL_OPEN,
+        [door(14.0, 12.0), door(16.0, 14.0), HALL_OPEN_FLOOR],
+    ),
+    Case(
+        "side-entrance",
+        "side openings",
+        "a 3.6 m room entrance off a 1.6 m hall",
+        side_entrance(3.6),
+        [(1.0, 13.0, 39.0, 15.0)],
+    ),
+    Case(
+        "side-opening-wide",
+        "side openings",
+        "a 4.6 m opening off a 1.6 m hall splits it in two",
+        side_entrance(4.6),
+        [(1.0, 13.0, 14.2, 15.0), (18.8, 13.0, 39.0, 15.0)],
+    ),
+    Case(
+        "tee",
+        "junctions",
+        "a 1.0 m corridor with a 1.0 m branch (a T)",
+        tee(1.0),
+        [(5.0, 14.0, 35.0, 15.4), (19.3, 14.0, 20.7, 29.0)],
+    ),
+    Case(
+        "crossroads",
+        "junctions",
+        "two 1.6 m halls crossing",
+        crossroads(1.6),
+        [(1.0, 14.0, 39.0, 16.0), (19.0, 1.0, 21.0, 29.0)],
+    ),
+    Case(
+        "wide-cross-street",
+        "junctions",
+        "a 1.6 m hall crossed by a walled 3 m street",
+        STREET3,
+        [(1.0, 13.0, 14.0, 15.0), (FAR3, 13.0, 39.0, 15.0)],
+    ),
+    Case(
+        "narrow-gap-across",
+        "junctions",
+        "a 1.6 m hall with 1.6 m gaps facing each other in both walls, open ground beyond",
+        STREET_OPEN,
+        [door(15.0, 13.0), door(15.0, 15.0), (1.0, 13.0, 39.0, 15.0)],
+    ),
+    Case(
+        "alley",
+        "corridors",
+        "a 14 m cover 1.3 m from the outline",
+        [],
+        [(1.0, 5.0, 2.5, 19.0)],
+        covers=[rect(2.5, 5.0, 4.5, 19.0)],
+        confirmed=True,
+    ),
+    # --- covers -------------------------------------------------------------------------------
+    Case(
+        "two-crates",
+        "covers in open ground",
+        "two crates 1 m apart in open ground",
+        [],
+        [],
+        covers=[rect(10, 10, 12, 12), rect(13, 10, 15, 12)],
+        confirmed=True,
+    ),
+    Case(
+        "crate-by-wall",
+        "covers in open ground",
+        "a 1 m crate 1.3 m from the outline",
+        [],
+        [],
+        covers=[rect(2.5, 5, 3.5, 6)],
+        confirmed=True,
+    ),
+    Case(
+        "crate-row",
+        "covers in open ground",
+        "seven 2 m crates in a row, 1 m apart: the inner four gaps",
+        [],
+        [(12.0 + 3 * i, 14.0, 13.0 + 3 * i, 16.0) for i in range(1, 5)],
+        covers=[rect(10 + 3 * i, 14, 12 + 3 * i, 16) for i in range(7)],
+        confirmed=True,
+    ),
+    Case(
+        "crate-field",
+        "covers in open ground",
+        "a field of 4 x 3 crates (2 m) with 1.3 m lanes: one marker per lane",
+        [],
+        FIELD_LANES,
+        covers=FIELD,
+    ),
+    # --- walls drawn in pieces ----------------------------------------------------------------
+    Case(
+        "room-pieces",
+        "walls drawn in pieces",
+        "a 14 x 12 m room with a 1.0 m door in each wall, walls drawn in 1 m pieces",
+        pieces(ROOM14),
+        [door(16.0, 8.0), door(26.0, 14.0), door(19.0, 20.0), door(12.0, 17.0)],
+    ),
+    Case(
+        "hall-pieces",
+        "walls drawn in pieces",
+        "the 1 m offset hall, walls in 1 m pieces",
+        pieces(HALL_1),
+        [door(14.0, 12.0), door(15.0, 14.0), HALL_1_FLOOR],
+    ),
+    # --- samples ------------------------------------------------------------------------------
+    Case(
+        "paper-sample",
+        "samples",
+        "the paper sketch: a low cover 1.7 m from the outer wall",
+        [],
+        [(60.0, 16.0, 63.0, 19.0)],
+        sample="paper-sketch",
+        confirmed=True,
+    ),
+    Case(
+        "digital-sample",
+        "samples",
+        "the digital sketch",
+        [],
+        [],
+        sample="digital-sketch",
+        confirmed=True,
+    ),
+]
+
+
+# What main gets wrong today: the rows a fix has to turn green.
+MAIN_WRONG = {
+    "baffle-long": "the lane behind the door gets no marker",
+    "corner-doors": "the two doors give one marker",
+    "corner-post": "the two doors give one marker",
+    "shared-jamb": "the two doors give one marker",
+    "vestibule": "the two doors and the box give one marker",
+    "closet": "the two doors give one marker",
+    "ell": "the bend gets a second marker",
+    "zed": "a bend gets a second marker",
+    "zigzag": "the bends get a marker each",
+    "corridor-end-door": "the corridor and its door give one marker",
+    "hall-doors-offset": "the doors and the hall give one marker",
+    "hall-doors-apart": "one door and the hall give one marker",
+    "hall-doors-facing": "the hall gets no marker of its own",
+    "hall-doors-near-end": "the doors and the hall give one marker",
+    "hall-doors-open": "the doors and the hall give one marker",
+    "side-opening-wide": "the hall is not split at the wide opening",
+    "narrow-gap-across": "the markers sit in the hall beside the gaps, not on them",
+    "room-pieces": "joins between wall pieces get markers",
+    "hall-pieces": "a join between wall pieces gets a marker; a door and the hall are lost",
+}
+
+
+def boxes(area: Area) -> tuple[Box, ...]:
+    return area if isinstance(area[0], tuple) else (area,)
+
+
+def within(p: Point, area: Area) -> bool:
+    return any(
+        x0 - 0.1 <= p[0] <= x1 + 0.1 and y0 - 0.1 <= p[1] <= y1 + 0.1
+        for x0, y0, x1, y1 in boxes(area)
+    )
+
+
+def matched(points: list[Point], areas: list[Area]) -> bool:
+    """Is there one marker in each area, every marker in its own area?"""
+    if len(points) != len(areas):
+        return False
+    return any(
+        all(within(p, areas[a]) for p, a in zip(points, order, strict=True))
+        for order in itertools.permutations(range(len(areas)))
+    )

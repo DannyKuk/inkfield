@@ -466,6 +466,7 @@ def test_visible_cells_matches_the_wall():
 
 
 @pytest.mark.parametrize("name", ["digital-sketch", "paper-sketch"])
+@pytest.mark.serial
 def test_grid_fields_and_sight_are_fast_on_the_samples(name):
     layout = Layout.model_validate_json((FIXTURES / f"{name}.layout.json").read_text())
     start = time.perf_counter()

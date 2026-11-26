@@ -28,7 +28,7 @@ uv sync
 uv run uvicorn app.main:app --reload   # http://localhost:8000/health
 ```
 
-Checks: `uv run ruff format --check . && uv run ruff check . && uv run pytest`
+Checks: `uv run ruff format --check . && uv run ruff check . && ../scripts/test.sh` (tests run in parallel, one run at a time per machine)
 
 ### Frontend
 

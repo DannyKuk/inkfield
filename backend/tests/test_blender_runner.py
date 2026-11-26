@@ -75,6 +75,7 @@ def test_failure_reports_exit_code_and_stderr_tail(use_blender, tmp_path):
     assert e.value.returncode == 3
 
 
+@pytest.mark.serial
 def test_timeout_kills_the_whole_process_group(use_blender, tmp_path):
     pidfile = tmp_path / "child.pid"
     use_blender(_fake(tmp_path, f"sleep 30 &\necho $! > {pidfile}\nwait"))
@@ -158,6 +159,7 @@ def test_app_bundle_directory_resolves_to_inner_executable(use_blender, tmp_path
     assert "bundle" in run_blender(tmp_path / "s.py").stdout
 
 
+@pytest.mark.serial
 def test_cancel_kills_blender_and_child(use_blender, tmp_path):
     pidfile = tmp_path / "child.pid"
     use_blender(_fake(tmp_path, f"sleep 30 &\necho $! > {pidfile}\nwait"))
@@ -210,9 +212,11 @@ def test_output_cap_kills_run_and_child(use_blender, monkeypatch, tmp_path, stre
     )
     with pytest.raises(BlenderOutputTooLarge):
         run_blender(tmp_path / "s.py", timeout_s=30)
-    time.sleep(0.2)
-    with pytest.raises(ProcessLookupError):
-        os.kill(int(pidfile.read_text()), 0)
+    child = int(pidfile.read_text())
+    deadline = time.monotonic() + 5
+    while not _not_running(child) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert _not_running(child)
 
 
 def _not_running(pid: int) -> bool:

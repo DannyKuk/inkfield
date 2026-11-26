@@ -16,6 +16,7 @@ NEAR_X_M = 8.0  # a kill this close to the objective counts as "near X"
 KILL_ZONE_CELL_M = 2.0
 PARALLEL_MIN_ROUNDS = 100  # fewer rounds in total run in this process
 CHUNKS_PER_WORKER = 4
+DEFAULT_WORKERS = min(os.cpu_count() or 1, 8)  # processes when `workers` is not given
 
 Interval = tuple[float, float]
 
@@ -125,7 +126,7 @@ def run(
 
 
 def _play(layout: Layout, jobs: list[tuple[bool, int]], workers: int | None) -> list[RoundResult]:
-    n = workers if workers is not None else min(os.cpu_count() or 1, 8)
+    n = workers if workers is not None else DEFAULT_WORKERS
     if len(jobs) < PARALLEL_MIN_ROUNDS or n <= 1:
         arena = Arena(layout)  # local, so concurrent runs in threads never share state
         return _play_jobs(arena, arena.swapped(), jobs)

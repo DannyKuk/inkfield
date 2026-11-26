@@ -37,7 +37,7 @@ Closes #
 
 ## Tested
 
-- [ ] `uv run pytest && uv run ruff check && uv run ruff format --check` (in `backend/`)
+- [ ] `scripts/test.sh && (cd backend && uv run ruff check && uv run ruff format --check)`
 - [ ] `npm run lint && npm run typecheck && npm test && npm run build` (in `frontend/`)
 - [ ] By hand: <!-- what you did and what happened -->
 - [ ] Evals: <!-- suite, numbers before → after, model cost; or "not needed" -->

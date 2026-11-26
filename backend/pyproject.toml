@@ -26,13 +26,17 @@ dependencies = [
 dev = [
     "httpx2",
     "pytest",
+    "pytest-xdist>=3.8.0",
     "ruff",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-markers = ["blender: needs a real Blender install (deselect with -m \"not blender\")"]
+markers = [
+    "blender: needs a real Blender install (deselect with -m \"not blender\")",
+    "serial: asserts wall-clock time, so it runs alone (skipped under -n; run with -m serial)",
+]
 
 [tool.ruff]
 line-length = 100

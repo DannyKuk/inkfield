@@ -2,11 +2,11 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress, ProgressLabel } from "@/components/ui/progress";
 import { createApi } from "@/lib/api";
 import { checkImageFile, SAMPLES, startErrorMessage } from "@/lib/start-run";
 import { cn } from "@/lib/utils";
@@ -154,8 +154,9 @@ export function StartPage() {
 
 function Uploading() {
   return (
-    <Progress value={null} className="w-full max-w-xs" aria-label="Uploading">
-      <ProgressLabel>Uploading…</ProgressLabel>
-    </Progress>
+    <p role="status" className="flex items-center gap-2 text-sm font-medium">
+      <Loader2 className="size-4 animate-spin" aria-hidden />
+      Uploading…
+    </p>
   );
 }

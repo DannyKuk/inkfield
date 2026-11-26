@@ -129,7 +129,12 @@ function LetterForm({ question, sending, failed, onAnswer }: FormProps) {
                 className="flex-wrap"
               >
                 {[...LETTERS, "other" as const].map((letter) => (
-                  <ToggleGroupItem key={letter} value={letter} variant="outline">
+                  <ToggleGroupItem
+                    key={letter}
+                    value={letter}
+                    variant="outline"
+                    className="aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                  >
                     {letter === "other" ? "Other" : letter}
                   </ToggleGroupItem>
                 ))}

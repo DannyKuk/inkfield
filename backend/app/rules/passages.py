@@ -346,9 +346,9 @@ def _chains(strips: list[Strip], index: Index) -> list[Chain]:
 
 
 def _past(chain: Chain, strip: Strip, way: int, index: Index) -> float:
-    """How far the floor runs on past the chain's end (way 1: at s1, -1: at s0) along one side
-    while the other side is open less than SIDE_OPEN_M and then carries on along the same line
-    (a wall behind a door, moved along the door's wall)."""
+    """How far the floor runs on past the chain's end (way 1: at s1, -1: at s0) along a wall or
+    cover behind a door: the other side is a wall with a door in it (pieces 2 m or longer either
+    side of an opening under SIDE_OPEN_M), and the thing behind ends within the opening."""
     u, v = chain.u, chain.v
     end = chain.s1 if way > 0 else chain.s0
     reach = [max(way * a for a in _along(e, u)) for _, e in strip.sides]
@@ -357,6 +357,8 @@ def _past(chain: Chain, strip: Strip, way: int, index: Index) -> float:
         return 0.0  # both sides end here, or both carry on (something stands across)
     side, open_side = (0, 1) if on[0] else (1, 0)
     n, e = strip.sides[open_side]
+    if _unit(e)[1] < LANE_M - ROUND:
+        return 0.0  # a short piece: no wall with a door in it
     line = (e[0] + e[2]) / 2 * v[0] + (e[1] + e[3]) / 2 * v[1]
     start = way * end
     lo = chain.ends[1 if way > 0 else 0]
@@ -374,12 +376,14 @@ def _past(chain: Chain, strip: Strip, way: int, index: Index) -> float:
             if min(abs(a - line) for a in across) > 0.15:
                 continue
             near = min(way * a for a in _along(f, u))
-            if near >= start - ROUND and (resume is None or near < resume):
-                resume = near
+            if near >= start - ROUND and (resume is None or near < resume[0]):
+                resume = (near, _unit(f)[1])
     radius = index.items[n].radius
-    if resume is None or resume - start - 2 * radius > SIDE_OPEN_M + ROUND:
+    if resume is None or resume[1] < LANE_M - ROUND:
         return 0.0
-    run = min(reach[side], resume) - start
+    if resume[0] - start - 2 * radius > SIDE_OPEN_M + ROUND or reach[side] > resume[0]:
+        return 0.0  # a wide opening, or the thing behind runs past it (a strip there already)
+    run = reach[side] - start
     hi = (lo[0] + way * run * u[0], lo[1] + way * run * u[1])
     return 0.0 if run <= 0 or index.crosses(lo, hi) else run
 

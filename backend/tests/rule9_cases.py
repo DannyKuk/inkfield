@@ -790,22 +790,6 @@ CASES = [
         jittered(vestibule(10.0, 12.0, 11.3), step=0.5),
         [door(20.0, 10.7), door(22.0, 11.3)],
     ),
-    Case(
-        "two-crates-turned",
-        "covers in open ground",
-        "the two crates 1 m apart, turned 30 degrees",
-        [],
-        [],
-        covers=[turn(rect(10, 10, 12, 12), 30), turn(rect(13, 10, 15, 12), 30)],
-    ),
-    Case(
-        "crate-row-turned",
-        "covers in open ground",
-        "the row of seven crates turned 45 degrees: still the inner four gaps",
-        [],
-        [around(turn(rect(12.0 + 3 * i, 14.0, 13.0 + 3 * i, 16.0), 45)) for i in range(1, 5)],
-        covers=[turn(rect(10 + 3 * i, 14, 12 + 3 * i, 16), 45) for i in range(7)],
-    ),
     # --- samples ------------------------------------------------------------------------------
     Case(
         "paper-sample",
@@ -882,6 +866,133 @@ CASES.append(
         covers=[rect(15, 10, 16, 11), rect(16.8, 10, 17.8, 11), rect(15, 11.8, 16, 12.8)],
     )
 )
+
+
+for _deg in (15, 30, 45, 60, 75):
+    CASES += [
+        Case(
+            f"two-crates-turned-{_deg}",
+            "covers in open ground",
+            f"the two crates 1 m apart, turned {_deg} degrees",
+            [],
+            [],
+            covers=[turn(rect(10, 10, 12, 12), _deg), turn(rect(13, 10, 15, 12), _deg)],
+        ),
+        Case(
+            f"crate-row-turned-{_deg}",
+            "covers in open ground",
+            f"the row of seven crates turned {_deg} degrees: still the inner four gaps",
+            [],
+            [around(turn(rect(12 + 3 * i, 14, 13 + 3 * i, 16), _deg)) for i in range(1, 5)],
+            covers=[turn(rect(10 + 3 * i, 14, 12 + 3 * i, 16), _deg) for i in range(7)],
+        ),
+    ]
+for _shift in (-1.25, -1.0, -0.75, 0.75, 1.0, 1.25):
+    CASES.append(
+        Case(
+            f"baffle-long-moved-{_shift}",
+            "things beside or behind a door",
+            f"the 2.5 m wall 1.2 m behind a 1.0 m door, moved {_shift} m along: a lane of its own",
+            divider((10.7, 1.0)) + [((21.6, 9.5 + _shift), (21.6, 12.0 + _shift))],
+            [door(20.0, 10.7), (20.2, 9.5 + _shift, 21.4, 12.0 + _shift)],
+        )
+    )
+for _off in (0.5, 1.0, 1.5, 2.0, 2.5):
+    _top = [((10.0, 10.0), (17.6 - _off, 10.0)), ((19.0 - _off, 10.0), (19.0, 10.0))]
+    _right = [((20.0, 11.0), (20.0, 12.0 + _off)), ((20.0, 13.4 + _off), (20.0, 20.0))]
+    _rest = [((10.0, 10.0), (10.0, 20.0)), ((10.0, 20.0), (20.0, 20.0))]
+    CASES += [
+        Case(
+            f"open-corner-door-top-{_off}",
+            "doors by a corner",
+            f"the open corner with a 1.0 m door in the top wall {_off} m from the wall's end",
+            _top + [((20.0, 11.0), (20.0, 20.0))] + _rest,
+            [door(18.3 - _off, 10.0), door(19.5, 10.5)],
+        ),
+        Case(
+            f"open-corner-door-right-{_off}",
+            "doors by a corner",
+            f"the open corner with a 1.0 m door in the right wall {_off} m from the wall's end",
+            [((10.0, 10.0), (19.0, 10.0))] + _right + _rest,
+            [door(20.0, 12.7 + _off), door(19.5, 10.5)],
+        ),
+    ]
+
+
+def funnel() -> list[Wall]:
+    """The closet drawn by hand in 1 m pieces, its dividers' lower pieces turning 60 degrees out
+    at y 27 to reach the outline."""
+    walls = []
+    for x, out in ((20.0, -1.0), (22.0, 1.0)):
+        for p, q in divider((10.7 if x == 20.0 else 11.3, 1.0), x=x):
+            walls += jittered([(p, q if q[1] < 29.0 else (x, 27.0))], step=1.0)
+        walls.append(((x, 27.0), (x + out * 2.0 * math.tan(math.radians(60)), 29.0)))
+    return walls + [((20.0, 10.0), (22.0, 10.0)), ((20.0, 12.0), (22.0, 12.0))]
+
+
+def bent(deg: float) -> list[Wall]:
+    """A wall along y 10 bending `deg` degrees for 3 m at x 13, a 1.0 m door below the bend."""
+    a = math.radians(deg)
+    end = (13.0 + 3 * math.cos(a), 10.0 + 3 * math.sin(a))
+    return [((1.0, 10.0), (13.0, 10.0)), ((13.0, 10.0), end), ((13.0, 11.4), (13.0, 29.0))]
+
+
+CASES += [
+    Case(
+        "crooked-wall-door",
+        "walls drawn in pieces",
+        "a wall across the map drawn by hand in 1 m pieces, with a 1.0 m door",
+        jittered(divider((10.7, 1.0)), step=1.0),
+        [door(20.0, 10.7)],
+    ),
+    Case(
+        "crooked-12cm",
+        "walls drawn in pieces",
+        "the closet drawn 12 cm off its lines: not straightened, so its sealed strips get markers",
+        jittered(vestibule(10.0, 12.0, 11.3), step=1.0, amp=0.12),
+        [door(20.0, 10.7), door(22.0, 11.3), (20.2, 12.2, 21.8, 28.8), (20.2, 1.2, 21.8, 9.8)],
+    ),
+    Case(
+        "crooked-into-turn",
+        "walls drawn in pieces",
+        "the crooked closet whose dividers turn 60 degrees near the outline: the turn ends the"
+        " straightened wall, so the strips stay clean down to the turn",
+        funnel(),
+        [door(20.0, 10.7), door(22.0, 11.3), door(21.0, 27.0), door(20.0, 28.0), door(22.0, 28.0)],
+    ),
+    Case(
+        "jog",
+        "walls drawn in pieces",
+        "a wall with a 6 cm square jog and a 1.0 m door: the jog stays",
+        [((20.0, 1.0), (20.0, 15.0)), ((20.0, 15.0), (20.06, 15.0)), ((20.06, 15.0), (20.06, 20.0))]
+        + [((20.06, 21.4), (20.06, 29.0))],
+        [door(20.06, 20.7)],
+    ),
+    Case(
+        "bend-30",
+        "walls drawn in pieces",
+        "two 3 m pieces meeting at 30 degrees stay two walls: the door at the bend keeps its width",
+        bent(30),
+        [door(13.0, 10.7)],
+        width=1.0,
+    ),
+    Case(
+        "bend-44",
+        "walls drawn in pieces",
+        "as above at 44 degrees",
+        bent(44),
+        [door(13.0, 10.7)],
+        width=1.0,
+    ),
+    Case(
+        "short-walls-behind-door",
+        "things beside or behind a door",
+        "two 1 m walls 1.2 m behind a 1.0 m door, 2 m apart: the door and the opening between them,"
+        " no lane",
+        divider((10.7, 1.0)) + [((21.6, 10.2), (21.6, 11.2)), ((21.6, 13.2), (21.6, 14.2))],
+        [door(20.0, 10.7), door(21.6, 12.2)],
+    ),
+]
 
 
 # Rows the rule still gets wrong, run as expected failures.

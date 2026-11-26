@@ -1,7 +1,6 @@
 """Jev reads the small cutouts as A, B, X or other: the only text on the sketch that is read."""
 
 import io
-import re
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -9,7 +8,7 @@ from PIL import Image
 
 from app.layout import Layout, Markers
 from app.llm.decision import AskUser, Choice, ChoiceAnswer, DecisionClient, Picture
-from app.prompts import load_prompt
+from app.prompts import load_prompt, prompt_options, prompt_sections
 from app.reader.sketch import Cutout, Reading
 
 LETTERS = ("A", "B", "X")
@@ -36,27 +35,20 @@ def _picture(image: np.ndarray) -> Picture:
     return Picture(out.getvalue())
 
 
-def _sections(text: str) -> dict[str, str]:
-    parts = re.split(r"^## (\w+)\n", text, flags=re.MULTILINE)
-    return {name: body.strip() for name, body in zip(parts[1::2], parts[2::2], strict=True)}
-
-
-def _options(text: str) -> dict[str, str]:
-    return dict(line[2:].split(": ", 1) for line in text.splitlines() if line.startswith("- "))
-
-
 def ask_letters(reading: Reading, client: DecisionClient) -> list[Letter]:
     """Every cutout goes to Jev in one request; one `Letter` per cutout, in the reading's order."""
     if not reading.cutouts:
         return []
     prompt = load_prompt("marker_cutouts")
     names = [f"cutout_{i:02d}" for i in range(len(reading.cutouts))]
-    state: list[str | Picture] = [_sections(prompt.render(name=names[0]))["intro"]]
+    state: list[str | Picture] = [prompt_sections(prompt.render(name=names[0]))["intro"]]
     questions = {}
     for name, cutout in zip(names, reading.cutouts, strict=True):
-        text = _sections(prompt.render(name=name))
+        text = prompt_sections(prompt.render(name=name))
         state += [text["label"], _picture(cutout.image)]
-        questions[name] = Choice(instructions=text["question"], options=_options(text["options"]))
+        questions[name] = Choice(
+            instructions=text["question"], options=prompt_options(text["options"])
+        )
     answers = client.decide(state, questions)
     return [_letter(i, answers[name]) for i, name in enumerate(names)]
 

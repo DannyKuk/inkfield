@@ -262,6 +262,7 @@ def _outside_memo(q: OutsideQuestion) -> dict[str, Any]:
         "outline": [list(point) for point in q.outline],
         "gaps": [[list(a), list(b)] for a, b in q.gaps],
         "text": q.text,
+        "walls": [[list(a), list(b)] for a, b in q.walls],
     }
 
 
@@ -275,6 +276,7 @@ def _outside_question(memo: dict[str, Any]) -> OutsideQuestion:
         outline=tuple(point(p) for p in memo["outline"]),
         gaps=tuple((point(a), point(b)) for a, b in memo["gaps"]),
         text=memo["text"],
+        walls=tuple((point(a), point(b)) for a, b in memo["walls"]),
     )
 
 

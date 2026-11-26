@@ -14,6 +14,7 @@ from app.rules.map_area import CutOff, Gap, Point, cut_off_ground
 KIND = "outside"
 OUTSIDE, MAP = "outside", "map"
 OPTIONS = {OUTSIDE: "Outside the map", MAP: "Part of the map"}
+CONTEXT_M = 10.0  # walls this close to the region's box are sent along, to draw round it
 
 
 @dataclass(frozen=True)
@@ -25,19 +26,40 @@ class OutsideQuestion:
     outline: tuple[Point, ...]  # the region's polygon in metres, to show it
     gaps: tuple[Gap, ...]  # where the outline is taken to run, to draw dashed
     text: str
+    walls: tuple[Gap, ...] = ()  # the walls round it, for context
 
 
 def find_outside_questions(layout: Layout, config: Config | None = None) -> list[OutsideQuestion]:
     """One question per region of cut-off ground worth asking about, biggest first."""
     grid = Grid.from_layout(layout)
-    return [_question(grid, cut) for cut in cut_off_ground(layout, grid, config)]
+    return [_question(layout, grid, cut) for cut in cut_off_ground(layout, grid, config)]
 
 
-def _question(grid: Grid, cut: CutOff) -> OutsideQuestion:
+def _question(layout: Layout, grid: Grid, cut: CutOff) -> OutsideQuestion:
+    outline = _outline(grid, cut.region)
     gaps = "gaps" if len(cut.gaps) > 1 else "gap"
-    text = f"Markers can walk through the dashed {gaps} to {cut.walked_m2:.0f} m² of tinted ground."
-    text += " Is it outside the map?"
-    return OutsideQuestion(cut.walked_m2, cut.point, _outline(grid, cut.region), cut.gaps, text)
+    text = f"Markers can walk through the dashed {gaps} to {cut.walked_m2:.0f} m² of ground."
+    return OutsideQuestion(
+        cut.walked_m2, cut.point, outline, cut.gaps, text, _walls_near(layout, outline)
+    )
+
+
+def _walls_near(layout: Layout, outline: tuple[Point, ...]) -> tuple[Gap, ...]:
+    xs, ys = [p[0] for p in outline], [p[1] for p in outline]
+    x0, x1, y0, y1 = (
+        min(xs) - CONTEXT_M,
+        max(xs) + CONTEXT_M,
+        min(ys) - CONTEXT_M,
+        max(ys) + CONTEXT_M,
+    )
+    return tuple(
+        (w.a, w.b)
+        for w in layout.walls
+        if max(w.a[0], w.b[0]) >= x0
+        and min(w.a[0], w.b[0]) <= x1
+        and max(w.a[1], w.b[1]) >= y0
+        and min(w.a[1], w.b[1]) <= y1
+    )
 
 
 def _outline(grid: Grid, region: np.ndarray) -> tuple[Point, ...]:
@@ -59,6 +81,7 @@ def outside_ask(question: OutsideQuestion) -> dict[str, Any]:
         "area_m2": question.area_m2,
         "gaps": [[list(a), list(b)] for a, b in question.gaps],
         "point": list(question.point),
+        "walls": [[list(a), list(b)] for a, b in question.walls],
     }
     options = [{"id": i, "label": label, "area": area} for i, label in OPTIONS.items()]
     return {"kind": KIND, "question": question.text, "options": options}

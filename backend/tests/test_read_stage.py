@@ -160,7 +160,7 @@ def test_the_paper_sample_asks_about_the_ground_behind_its_gap_and_outside_drops
     assert area == question["options"][1]["area"]
     assert area["area_m2"] == 147.0 and len(area["polygon"]) >= 3
     assert area["point"] == PAPER_OUTSIDE == list(fixture("paper").outside[0])
-    assert len(area["gaps"]) == 1  # the bottom-left gap, 2.9 m
+    assert len(area["gaps"]) == 1 and len(area["walls"]) >= 2  # the 2.9 m gap and its walls
     assert run["versions"] == []
     assert send(client, run, "nonsense").status_code == 422
     run = past_outside(client, run)

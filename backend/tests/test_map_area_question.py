@@ -216,6 +216,7 @@ def test_the_question_for_the_read_stage():
     assert area == ask["options"][1]["area"]
     assert area["area_m2"] == 55.25 and len(area["polygon"]) >= 3
     assert area["gaps"] == [[[6.0, 30.5], [8.0, 33.0]]]
+    assert [[45.0, 36.0], [8.0, 33.0]] in area["walls"]  # the slanted wall, to draw round it
     grid = Grid.from_layout(make(**SLANTED))
     assert not map_area(answer_all(make(**SLANTED), "outside"), grid)[grid.cell_of(area["point"])]
 

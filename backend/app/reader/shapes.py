@@ -13,7 +13,6 @@ from typing import Literal
 
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy.ndimage import binary_fill_holes
 
 from app.layout import Cover, Layout, Markers, Wall
 from app.llm.cost import BudgetExceeded, UnknownPrice
@@ -142,18 +141,13 @@ def find_enclosed_areas(
     Needs the markers: "nobody can reach" means from the spawns, and without them the whole
     walled-in play area would look like a sealed block. Both kinds are measured as rule 10 does
     (walkable floor inside the walls, against its threshold). Not asked about: an area that holds
-    the objective, or whose outline (holes filled) holds both spawns and the objective: a wrong
-    marker, which the marker checks and rule 10 flag. Nor an area inside another one that is asked.
+    the objective (a wrong marker, which the marker checks and rule 10 flag), nor an area inside
+    another one that is asked.
     """
     config = config if config is not None else load_config()
     floor = _Floor(reading.to_layout(markers), config)
-    grid = floor.ctx.grid
-    cells = [grid.cell_of(p) for p in (markers.spawn_a, markers.spawn_b, markers.objective)]
-    areas = [
-        a
-        for a in _walled_in(floor) + _closed_outlines(floor)
-        if not a.region[cells[2]] and not all(binary_fill_holes(a.region)[c] for c in cells)
-    ]
+    objective = floor.ctx.grid.cell_of(markers.objective)
+    areas = [a for a in _walled_in(floor) + _closed_outlines(floor) if not a.region[objective]]
     areas.sort(key=lambda a: -a.area_m2)
     kept: list[EnclosedArea] = []
     for area in areas:

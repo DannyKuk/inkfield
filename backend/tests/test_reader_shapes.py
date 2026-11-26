@@ -196,8 +196,6 @@ def test_the_plan_helper_finds_the_sealed_room():
     [
         # both spawns inside the sealed room: the play area is the unreached one
         Markers(spawn_a=(40.0, 15.0), spawn_b=(42.0, 16.0), objective=(20.0, 30.0)),
-        # everything in the room: the play area is the ring round the markers' room
-        Markers(spawn_a=(40.0, 15.0), spawn_b=(42.0, 16.0), objective=(45.0, 12.0)),
     ],
 )
 def test_misplaced_markers_do_not_turn_the_play_area_into_a_question(markers):
@@ -257,3 +255,10 @@ def poly(*points):
 def test_large_bent_outlines_are_asked_about(shape):
     (area,) = find_enclosed_areas(Plan(FRAME, [shape]), GOOD)
     assert area.kind == "cover" and area.area_m2 >= 50
+
+
+def test_a_sealed_ring_round_the_arena_is_asked_about():
+    rings = rect(8, 8, 72, 37) + rect(4, 4, 76, 41) + rect(20, 12, 60, 33)
+    markers = Markers(spawn_a=(30.0, 20.0), spawn_b=(50.0, 25.0), objective=(40.0, 22.0))
+    areas = find_enclosed_areas(Plan(FRAME + rings), markers)
+    assert areas and all(a.kind == "walls" for a in areas)

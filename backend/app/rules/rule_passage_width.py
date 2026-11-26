@@ -16,6 +16,8 @@ Edge = tuple[float, float, float, float]
 
 BUCKET_M = 4.0  # size of the lookup squares
 TOUCH_M = 0.05  # float slack when asking "is this point on that obstacle"
+JOIN_M = 0.01  # wall ends this close are joined
+MERGE_COS_SLACK = 4e-5  # pieces within about half a degree of one line are one wall
 
 
 @dataclass(frozen=True)
@@ -44,12 +46,13 @@ def passage_width(ctx: RuleContext) -> RuleResult:
     cfg = ctx.section("passage_width")
     min_m, shut_m = cfg["min_width_m"], cfg["closed_below_m"]
     # Widths are rounded to 0.1 m first so the shown numbers always match the verdict.
-    narrow = [g for g in find_gaps(ctx, min_m) if shut_m <= round(g.width, 1) < min_m]
+    index = build_index(obstacles(ctx))
+    narrow = [g for g in find_gaps(ctx, min_m, index) if shut_m <= round(g.width, 1) < min_m]
     narrow = sorted(
-        (g for g in narrow if is_way_through(ctx, g, narrow, cfg)),
+        (g for g in narrow if is_way_through(ctx, g, narrow, cfg, index)),
         key=lambda g: g.width,
     )
-    passages = _one_per_passage(narrow, build_index(obstacles(ctx)), min_m)
+    passages = _one_per_passage(narrow, index, min_m)
     where = [(round(g.middle[0], 1), round(g.middle[1], 1)) for g in passages]
     if not passages:
         text = f"Every passage is at least {min_m:.1f} m wide, or closed."
@@ -69,10 +72,10 @@ def passage_width(ctx: RuleContext) -> RuleResult:
 # --- finding narrow places -------------------------------------------------------------------
 
 
-def find_gaps(ctx: RuleContext, within_m: float) -> list[Gap]:
+def find_gaps(ctx: RuleContext, within_m: float, index: Index | None = None) -> list[Gap]:
     """The narrowest open gap under `within_m` for every pair of obstacles that are close."""
-    items = obstacles(ctx)
-    index = build_index(items)
+    index = index or build_index(obstacles(ctx))
+    items = index.items
     gaps = []
     for i, first in enumerate(items):
         pad = within_m + first.radius
@@ -86,19 +89,86 @@ def find_gaps(ctx: RuleContext, within_m: float) -> list[Gap]:
             gap = _narrowest_open(first, second, within_m, index, (i, j))
             if gap is not None:
                 gaps.append(gap)
-    return gaps
+    seen: set[frozenset] = set()
+    unique = []
+    for gap in gaps:  # one door measured from two pairs of walls gives the same gap twice
+        key = frozenset((round(x, 2), round(y, 2)) for x, y in (gap.a, gap.b))
+        if key not in seen:
+            seen.add(key)
+            unique.append(gap)
+    return unique
 
 
 def obstacles(ctx: RuleContext) -> list[Obstacle]:
     items = []
-    for wall in ctx.layout.walls:
-        edges = [(*wall.a, *wall.b)]
-        items.append(_obstacle(edges, WALL_THICKNESS_M / 2, None))
+    for a, b in merged_walls([(w.a, w.b) for w in ctx.layout.walls]):
+        items.append(_obstacle([(*a, *b)], WALL_THICKNESS_M / 2, None))
     for cover in ctx.layout.covers:
         pts = list(cover.points)
         edges = [(*pts[k - 1], *p) for k, p in enumerate(pts)]
         items.append(_obstacle(edges, 0.0, pts))
     return items
+
+
+def merged_walls(walls: list[tuple[Point, Point]]) -> list[tuple[Point, Point]]:
+    """Walls drawn in pieces along one line, end to end, become one wall: a join is not a gap."""
+    ends: dict[tuple[int, int], list[tuple[int, int]]] = {}
+    for n, wall in enumerate(walls):
+        for k, (x, y) in enumerate(wall):
+            ends.setdefault((round(x / JOIN_M), round(y / JOIN_M)), []).append((n, k))
+    parent = list(range(len(walls)))
+
+    def root(n: int) -> int:
+        while parent[n] != n:
+            parent[n] = parent[parent[n]]
+            n = parent[n]
+        return n
+
+    for (kx, ky), here in ends.items():
+        near = [
+            e for dx in (-1, 0, 1) for dy in (-1, 0, 1) for e in ends.get((kx + dx, ky + dy), ())
+        ]
+        for n, k in here:
+            for m, j in near:
+                if m > n and _continues(walls[n], k, walls[m], j):
+                    parent[root(m)] = root(n)
+    groups: dict[int, list[int]] = {}
+    for n in range(len(walls)):
+        groups.setdefault(root(n), []).append(n)
+    out = []
+    for members in groups.values():
+        line = _one_line([walls[n] for n in members])
+        out += [line] if line else [walls[n] for n in members]
+    return out
+
+
+def _continues(first: tuple[Point, Point], k: int, second: tuple[Point, Point], j: int) -> bool:
+    """Does `second` carry on along `first`'s line from the end they share?"""
+    p, q = first[k], second[j]
+    if hypot(p[0] - q[0], p[1] - q[1]) > JOIN_M:
+        return False
+    u = (first[k][0] - first[1 - k][0], first[k][1] - first[1 - k][1])
+    v = (second[1 - j][0] - second[j][0], second[1 - j][1] - second[j][1])
+    lu, lv = hypot(*u), hypot(*v)
+    if lu == 0 or lv == 0:
+        return False
+    return (u[0] * v[0] + u[1] * v[1]) / (lu * lv) > 1 - MERGE_COS_SLACK
+
+
+def _one_line(walls: list[tuple[Point, Point]]) -> tuple[Point, Point] | None:
+    """The single wall that covers these pieces, or None if they stray from one line."""
+    if len(walls) == 1:
+        return walls[0]
+    (ax, ay), (bx, by) = max(walls, key=lambda w: hypot(w[1][0] - w[0][0], w[1][1] - w[0][1]))
+    length = hypot(bx - ax, by - ay)
+    ux, uy = (bx - ax) / length, (by - ay) / length
+    along = []
+    for p in (p for w in walls for p in w):
+        if abs((p[0] - ax) * uy - (p[1] - ay) * ux) > JOIN_M:
+            return None
+        along.append((p[0] - ax) * ux + (p[1] - ay) * uy)
+    lo, hi = min(along), max(along)
+    return (ax + lo * ux, ay + lo * uy), (ax + hi * ux, ay + hi * uy)
 
 
 def _obstacle(edges: list[Edge], radius: float, polygon: list[Point] | None) -> Obstacle:
@@ -149,6 +219,41 @@ class Index:
                 return True
         return False
 
+    def crosses(self, a: Point, b: Point, skip: tuple[int, ...] = ()) -> bool:
+        """Does the line a-b run through a third obstacle (not just touch one)?"""
+        length = hypot(b[0] - a[0], b[1] - a[1])
+        if length <= 2 * TOUCH_M:
+            return False
+        ux, uy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+        p = (a[0] + ux * TOUCH_M, a[1] + uy * TOUCH_M)
+        q = (b[0] - ux * TOUCH_M, b[1] - uy * TOUCH_M)
+        box = (min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]), max(p[1], q[1]))
+        for n in self.near_box(box):
+            item = self.items[n]
+            if n in skip or _box_gap(item.box, box) > item.radius:
+                continue
+            if item.polygon is None:
+                if any(_segments_apart(p, q, e) < item.radius - TOUCH_M for e in item.edges):
+                    return True
+            elif any(_crossing((*p, *q), e) for e in item.edges) or any(
+                bool(point_in_polygon(np.float64(x), np.float64(y), item.polygon))
+                for x, y in (p, q)
+            ):
+                return True
+        return False
+
+
+def _segments_apart(p: Point, q: Point, e: Edge) -> float:
+    """Shortest distance between segment p-q and edge e."""
+    if _crossing((*p, *q), e):
+        return 0.0
+    return min(
+        _to_edge(*p, e)[0],
+        _to_edge(*q, e)[0],
+        _to_edge(e[0], e[1], (*p, *q))[0],
+        _to_edge(e[2], e[3], (*p, *q))[0],
+    )
+
 
 def build_index(items: list[Obstacle]) -> Index:
     return Index(items)
@@ -184,8 +289,8 @@ def _narrowest_open(
         a = (p[0] + unit[0] * first.radius, p[1] + unit[1] * first.radius)
         b = (q[0] - unit[0] * second.radius, q[1] - unit[1] * second.radius)
         gap = Gap(width, a, b)
-        if not index.covers_point(gap.middle, skip=ids):  # plugged by a third wall or cover
-            return gap
+        if not index.covers_point(gap.middle, skip=ids) and not index.crosses(a, b, skip=ids):
+            return gap  # not plugged or cut through by a third wall or cover
     return None
 
 
@@ -235,7 +340,9 @@ def _crossing(a: Edge, b: Edge) -> bool:
 # --- is it a way you must go through ---------------------------------------------------------
 
 
-def is_way_through(ctx: RuleContext, gap: Gap, narrow: list[Gap], cfg: dict) -> bool:
+def is_way_through(
+    ctx: RuleContext, gap: Gap, narrow: list[Gap], cfg: dict, index: Index | None = None
+) -> bool:
     """Would shutting every narrow gap cut ground off, or force a walk of more than `detour_m`
     extra around the gap? All are shut together so two narrow doors don't vouch for each other."""
     detour_m, probe_m = cfg["detour_m"], cfg["probe_m"]
@@ -255,8 +362,11 @@ def is_way_through(ctx: RuleContext, gap: Gap, narrow: list[Gap], cfg: dict) -> 
     ox, oy = c0 * cell, r0 * cell  # local coordinates start at the window's corner
     local = Grid((blocked.shape[1] * cell, blocked.shape[0] * cell), cell, blocked)
     probes = []
+    index = index or build_index(obstacles(ctx))
     for side in (1, -1):
-        p = (mx + side * probe_m * nx - ox, my + side * probe_m * ny - oy)
+        free = _free_run(index, (mx, my), (side * nx, side * ny), probe_m + 0.5)
+        step = probe_m if free > probe_m else free / 2  # don't jump a narrow hall's far wall
+        p = (mx + side * step * nx - ox, my + side * step * ny - oy)
         stand = local.standing_point(p) if _inside(p, blocked.shape, cell) else None
         if stand is None:
             return False  # nowhere to stand on that side: nothing is passed through
@@ -270,6 +380,48 @@ def is_way_through(ctx: RuleContext, gap: Gap, narrow: list[Gap], cfg: dict) -> 
     field = distance_field(sealed, probes[0], limit_m=straight + detour_m + 1.0)
     walk = float(field[sealed.cell_of(probes[1])])
     return not np.isfinite(walk) or walk - straight > detour_m
+
+
+def _free_run(index: Index, start: Point, way: Point, limit: float) -> float:
+    """How far from `start` along the unit vector `way` until a wall or cover face (or `limit`)."""
+    x, y = start
+    end = (x + way[0] * limit, y + way[1] * limit)
+    pad = 0.4
+    box = (min(x, end[0]) - pad, min(y, end[1]) - pad, max(x, end[0]) + pad, max(y, end[1]) + pad)
+    best = limit
+    for n in index.near_box(box):
+        item = index.items[n]
+        for e in item.edges:
+            best = min(best, _ray_to_capsule(start, way, e, item.radius, best))
+    return best
+
+
+def _ray_to_capsule(o: Point, d: Point, e: Edge, r: float, limit: float) -> float:
+    """Distance along the ray o + t*d to the edge thickened by r (limit if it misses)."""
+    best = limit
+    ex, ey = e[2] - e[0], e[3] - e[1]
+    length = hypot(ex, ey)
+    for cx, cy in ((e[0], e[1]), (e[2], e[3])):  # the round ends
+        fx, fy = o[0] - cx, o[1] - cy
+        b = fx * d[0] + fy * d[1]
+        c = fx * fx + fy * fy - r * r
+        disc = b * b - c
+        if disc >= 0:
+            t = -b - disc**0.5
+            if 0 <= t < best:
+                best = t
+    if length > 0:
+        nx, ny = -ey / length, ex / length
+        for side in (r, -r) if r > 0 else (0.0,):  # the two long faces
+            ax, ay = e[0] + nx * side, e[1] + ny * side
+            den = d[0] * ey - d[1] * ex
+            if abs(den) < 1e-12:
+                continue
+            t = ((ax - o[0]) * ey - (ay - o[1]) * ex) / den
+            u = ((ax - o[0]) * d[1] - (ay - o[1]) * d[0]) / den
+            if 0 <= t < best and 0 <= u <= 1:
+                best = t
+    return best
 
 
 def _inside(p: Point, shape: tuple[int, int], cell: float) -> bool:

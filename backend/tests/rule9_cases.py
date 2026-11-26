@@ -583,7 +583,6 @@ MAIN_WRONG = {
     "hall-doors-open": "the doors and the hall give one marker",
     "side-opening-wide": "the hall is not split at the wide opening",
     "narrow-gap-across": "the markers sit in the hall beside the gaps, not on them",
-    "room-pieces": "joins between wall pieces get markers",
     "hall-pieces": "a join between wall pieces gets a marker; a door and the hall are lost",
 }
 

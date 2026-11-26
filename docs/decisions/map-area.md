@@ -94,7 +94,7 @@ Limits:
 - **The outline right beside the room:** markers' ground right beside the wall on the room's side, and the same outside ground right behind it.
 - **Same straight wall:** pieces end to end that turn less than 20°.
 - **1 m** (`MIN_OUTLINE_M`): only a safety margin; at 0 no table row changes.
-- **Room side walls:** where they stand on that outline from the inside (within 0.75 m of it), they are not drawing in the outside.
+- **Room side walls:** any wall within 0.75 m of that freed stretch of outline is not drawing in the outside, on either face. A wall leaving the outer face there gets the region asked about, as it would with no room; it never goes silently.
 
 **Questions the user answered**
 1. A wall the code cannot tell from the outline keeps the ground, without a question (the safe side).

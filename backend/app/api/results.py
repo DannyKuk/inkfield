@@ -115,9 +115,13 @@ async def get_playtest(run_id: str, request: Request) -> dict[str, Any]:
 async def get_scene(run_id: str, request: Request) -> SceneOut:
     """The built scene: the theme to show first and the files of every theme."""
     built = await _produced(request, run_id, "scene", "scene")
+    version = built.get("layout_version")
+    if version is None:  # built before scenes kept it: the scene is always built from the newest
+        state = await request.app.state.runner.state(run_id)
+        version = state["layout_versions"][-1]["version"]
     base = f"/runs/{run_id}/scene"
     return SceneOut(
-        layout_version=built["layout_version"],
+        layout_version=version,
         theme=built["theme"],
         themes=[
             SceneThemeOut(

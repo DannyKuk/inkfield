@@ -48,7 +48,7 @@ One entry each time a stage ran (`read` and the stages that ask run more than on
 | `started` | string | ISO 8601 time, UTC, in milliseconds |
 | `seconds` | number | How long it ran; for a stage that asks, until it asked |
 | `cost_usd` | number | Model spend while it ran |
-| `outcome` | `done`, `asked`, `failed` | `asked`: it paused on a question and runs again after the answer |
+| `outcome` | `done`, `asked`, `failed`, `cancelled` | `asked`: it paused on a question and runs again after the answer; `cancelled`: the server stopped it (shutdown), it runs again when the run is continued |
 
 ### Question
 

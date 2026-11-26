@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS run_stages (
 )
 """
 
-Outcome = Literal["done", "asked", "failed"]
+Outcome = Literal["done", "asked", "failed", "cancelled"]
 
 
 @dataclass(frozen=True)
@@ -33,7 +33,7 @@ class StageRun:
     started: str  # ISO 8601, UTC
     seconds: float
     cost_usd: float  # model spend on the run's ledger while the stage ran
-    outcome: Outcome  # "asked": it paused on a question and runs again after the answer
+    outcome: Outcome  # "asked" or "cancelled": it runs again after the answer or on resume
 
 
 class StageLog:

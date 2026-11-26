@@ -9,10 +9,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from app.agent.history import StoredEvent
 from app.agent.runs import PipelineRunner, Run, RunStatus
-from app.scene.runner import BlenderNotFound, find_blender
+from app.layout import Layout
+from app.main import create_app
+from app.scene.runner import BlenderFailed, BlenderNotFound, find_blender
 from app.scene.themes import THEMES
 from app.settings import Settings
 
@@ -85,30 +89,87 @@ def test_the_layouts_theme_is_the_scene_theme(settings: Settings, fake_blender: 
     assert spec.sky == THEMES["desert"].sky != THEMES["industrial"].sky
 
 
-def test_an_unknown_theme_fails_the_run_before_blender_starts(
-    settings: Settings, fake_blender: list
-) -> None:
-    run, events, _ = run_to_the_end(settings, layout_with("lava"))
+def test_an_unknown_theme_is_refused_when_the_layout_comes_in(tmp_path: Path) -> None:
+    with pytest.raises(ValidationError, match="lava.*desert"):
+        Layout.model_validate(layout_with("lava"))
 
-    assert run.status is RunStatus.FAILED
-    assert "lava" in (run.error or "") and "desert" in (run.error or "")
-    assert events[-1].event == "error" and events[-1].data["stage"] == "scene"
-    assert fake_blender == []
+    with TestClient(create_app(Settings(_env_file=None, data_dir=tmp_path))) as client:
+        response = client.post("/runs", json={"layout": layout_with("lava")})
+        assert response.status_code == 422
+        error = response.json()["error"]
+        assert error["code"] == "validation_error"
+        assert error["details"][0]["loc"][-1] == "theme"
+        assert "desert" in error["details"][0]["message"]
 
 
-def test_a_missing_blender_fails_the_run_with_its_message(
+def test_a_missing_blender_fails_the_run_with_a_short_message(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def missing(*args: Any, **kwargs: Any) -> None:
-        raise BlenderNotFound("Blender not found. Install it.")
+    async def missing(*args: Any, **kwargs: Any) -> None:
+        raise BlenderNotFound("Blender not found at BLENDER_PATH=/Users/someone/secret/Blender.")
 
-    monkeypatch.setattr("app.agent.scene_stage.build_in_blender", missing)
+    monkeypatch.setattr("app.agent.scene_stage.build_in_blender_async", missing)
     run, events, state = run_to_the_end(settings, layout_with(None))
 
     assert run.status is RunStatus.FAILED
-    assert "BlenderNotFound" in (run.error or "")
+    assert "Blender was not found" in (run.error or "")
+    assert "/Users" not in (run.error or "")
     assert events[-1].event == "error" and events[-1].data["stage"] == "scene"
     assert "scene" not in state
+
+
+def test_blender_output_stays_in_the_log_not_in_the_run(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def crashes(*args: Any, **kwargs: Any) -> None:
+        raise BlenderFailed(3, "", "Traceback ... File /Users/someone/project/x.py, line 9")
+
+    monkeypatch.setattr("app.agent.scene_stage.build_in_blender_async", crashes)
+    with caplog.at_level("WARNING", logger="app.agent.scene_stage"):
+        run, events, _ = run_to_the_end(settings, layout_with(None))
+
+    assert run.error == "SceneBuildError: Blender exited with code 3"
+    assert events[-1].data == {"stage": "scene", "message": run.error}
+    assert "/Users/someone/project" in caplog.text  # the full tail is kept server-side
+
+
+def test_cancelling_a_run_in_the_scene_stage_stops_blender(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started, cancelled = asyncio.Event(), []
+
+    async def blocks_until_cancelled(spec: Any, glb: Path, preview: Path, **kwargs: Any) -> None:
+        glb.write_bytes(b"half a file")
+        started.set()
+        try:
+            await asyncio.Event().wait()  # Blender "running"
+        except asyncio.CancelledError:
+            cancelled.append(True)  # the real runner kills the process here
+            raise
+
+    monkeypatch.setattr("app.agent.scene_stage.build_in_blender_async", blocks_until_cancelled)
+
+    async def body() -> None:
+        async with PipelineRunner.open(settings) as runner:
+            run_id, graph_input = runner.create(layout=layout_with(None))
+
+            async def drive() -> None:
+                run = await runner.run(run_id, graph_input)
+                while run.status is RunStatus.WAITING:
+                    assert run.question
+                    run = await runner.answer(run_id, run.question["interrupt_id"], "skip")
+
+            task = asyncio.create_task(drive())
+            await started.wait()  # the scene stage is inside the Blender call
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert cancelled == [True]
+            assert list((settings.run_files_dir / run_id).iterdir()) == []
+            assert "scene" not in await runner.state(run_id)
+            assert (await runner.view(run_id)).status is RunStatus.STALLED
+
+    asyncio.run(body())
 
 
 @pytest.mark.blender

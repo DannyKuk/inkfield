@@ -9,7 +9,6 @@
 models get their own node before it. Nodes report progress with `get_stream_writer()`.
 """
 
-import asyncio
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -99,8 +98,7 @@ def build_graph(
         seen("scene", state, config)
         folder = files_dir / config["configurable"]["thread_id"]
         progress("scene", progress=0.0)
-        # Blender is a subprocess that takes seconds: keep it off the event loop.
-        built = await asyncio.to_thread(scene_stage.build_scene, current_layout(state), folder)
+        built = await scene_stage.build_scene(current_layout(state), folder)
         progress("scene", progress=1.0)
         return {"scene": built}
 

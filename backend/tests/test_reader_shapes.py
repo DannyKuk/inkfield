@@ -257,6 +257,8 @@ def test_a_sealed_ring_round_the_arena_is_asked_about():
 
 
 SECOND_ROOM = rect(55, 10, 70, 22)  # sealed, shares the room's right wall
+NARROW_ROOM = rect(55, 10, 65, 22)  # the same, with less floor than the outline across it
+TWO_ROOMS = ["cover", "walls", "walls"]  # neither room settles the outline's part in the other
 
 
 @pytest.mark.parametrize(
@@ -272,7 +274,8 @@ SECOND_ROOM = rect(55, 10, 70, 22)  # sealed, shares the room's right wall
         (ROOM, poly((60, 28), (75, 28), (75, 36), (60, 36)), ["cover", "walls"]),
         (ROOM, poly((25, 6), (60, 6), (60, 26), (25, 26)), ["cover"]),
         (ROOM, poly((30, 10), (55, 10), (55, 22), (30, 22)), ["cover"]),
-        (ROOM + SECOND_ROOM, poly((45, 14), (62, 14), (62, 20), (45, 20)), ["walls", "walls"]),
+        (ROOM + SECOND_ROOM, poly((45, 14), (62, 14), (62, 20), (45, 20)), TWO_ROOMS),
+        (ROOM + NARROW_ROOM, poly((35, 14), (60, 14), (60, 20), (35, 20)), TWO_ROOMS),
     ],
     ids=[
         "inside",
@@ -286,9 +289,12 @@ SECOND_ROOM = rect(55, 10, 70, 22)  # sealed, shares the room's right wall
         "contains-the-room",
         "drawn-on-the-rooms-walls",
         "spans-two-sealed-rooms",
+        "spans-two-sealed-rooms-with-more-floor-than-one",
     ],
 )
-def test_an_outline_is_asked_on_its_own_unless_all_its_floor_is_in_asked_areas(walls, shape, asked):
+def test_an_outline_is_asked_on_its_own_unless_all_its_floor_is_in_one_asked_area(
+    walls, shape, asked
+):
     assert sorted(a.kind for a in find_enclosed_areas(Plan(FRAME + walls, [shape]), GOOD)) == asked
 
 

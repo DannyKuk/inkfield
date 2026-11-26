@@ -134,7 +134,7 @@ def find_enclosed_areas(
     """Large areas nobody can reach from the spawns, biggest first. Code only, no model.
 
     Needs the markers: without them the whole walled-in play area would look like a sealed block.
-    Skips an area that holds the objective, and an area all of whose floor lies in areas asked.
+    Skips an area that holds the objective, and an area all of whose floor lies in one asked area.
     """
     config = config if config is not None else load_config()
     floor = _Floor(reading.to_layout(markers), config)
@@ -145,18 +145,16 @@ def find_enclosed_areas(
 
 
 def _not_nested(areas: list[EnclosedArea], walls: np.ndarray) -> list[EnclosedArea]:
-    """Drops an area whose floor (cells off the walls) all lies in areas kept, most floor first.
+    """Drops an area whose floor (cells off the walls) all lies in one kept area, most floor first.
 
     Floor size, not area_m2, sets the order: a container has at least the floor it contains,
     while area_m2 leaves out the covers in a room.
     """
-    asked = np.zeros_like(walls)
-    kept = set()
+    kept: list[EnclosedArea] = []
     for area in sorted(areas, key=lambda a: -int((a.region & ~walls).sum())):
         own = area.region & ~walls
-        if not own.any() or (own & ~asked).any():
-            kept.add(area)
-            asked |= area.region
+        if not own.any() or all((own & ~outer.region).any() for outer in kept):
+            kept.append(area)
     return [a for a in areas if a in kept]
 
 

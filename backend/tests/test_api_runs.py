@@ -285,9 +285,9 @@ def test_large_upload_never_reaches_disk_unstripped(
 
 
 def post_chunked(
-    client: TestClient, content_type: str, chunks: list[bytes]
+    client: TestClient, content_type: str, chunks: list[bytes], path: str = "/runs"
 ) -> tuple[dict[str, Any], int]:
-    """POSTs /runs as raw ASGI messages with no Content-Length; returns (reply, chunks pulled).
+    """POSTs `path` as raw ASGI messages with no Content-Length; returns (reply, chunks pulled).
 
     TestClient reads a whole body before sending, so it cannot show how much the app consumed.
     """
@@ -314,8 +314,8 @@ def post_chunked(
         "http_version": "1.1",
         "method": "POST",
         "scheme": "http",
-        "path": "/runs",
-        "raw_path": b"/runs",
+        "path": path,
+        "raw_path": path.encode(),
         "query_string": b"",
         "root_path": "",
         "headers": [(b"content-type", content_type.encode())],
@@ -326,6 +326,16 @@ def post_chunked(
     start = next(m for m in sent if m["type"] == "http.response.start")
     body = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
     return {"status": start["status"], **json.loads(body)}, pulled
+
+
+def test_answer_over_8_kb_is_refused(client: TestClient) -> None:
+    body = json.dumps({"interrupt_id": "x", "answer": "y" * 9000}).encode()
+    headers = {"content-type": "application/json"}
+    assert_error(client.post("/runs/nope/answer", content=body, headers=headers), 413, "too_large")
+    chunks = [body[i : i + 1024] for i in range(0, len(body), 1024)]
+    reply, pulled = post_chunked(client, "application/json", chunks, path="/runs/nope/answer")
+    assert (reply["status"], reply["error"]["code"]) == (413, "too_large")
+    assert pulled < len(chunks)
 
 
 def test_json_over_one_mb_is_refused(client: TestClient) -> None:

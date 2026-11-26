@@ -21,6 +21,7 @@ router = APIRouter()
 router.include_router(results.router)
 
 MAX_JSON_BYTES = 1024 * 1024
+MAX_ANSWER_BYTES = 8 * 1024
 MULTIPART_SLACK = 1024 * 1024  # form framing around the file
 
 
@@ -149,8 +150,17 @@ async def get_run(run_id: str, request: Request) -> RunOut:
 
 
 @router.post("/runs/{run_id}/answer", status_code=202, response_model=RunOut)
-async def answer_run(run_id: str, body: AnswerIn, request: Request) -> RunOut:
+async def answer_run(run_id: str, request: Request) -> RunOut:
     """Answers the question the run waits on; the run continues in the background."""
+    chunks = [
+        c async for c in _capped_stream(request, MAX_ANSWER_BYTES, "the answer is larger than 8 kB")
+    ]
+    try:
+        body = AnswerIn.model_validate_json(b"".join(chunks))
+    except ValidationError as error:
+        raise RequestValidationError(
+            error.errors(include_url=False, include_context=False, include_input=False)
+        ) from error
     runner = _runner(request)
     command = runner.resume_input(await runner.view(run_id), body.interrupt_id, body.answer)
     _drivers(request).start(run_id, command)

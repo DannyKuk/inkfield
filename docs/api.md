@@ -10,7 +10,7 @@ JSON in and out, metres in layouts ([layout contract](design.md), schema in [lay
 |---|---|---|
 | `POST /runs` | `multipart/form-data` with a file in `image`, or `application/json` `{"layout": Layout}` | 202 + Run |
 | `GET /runs/{id}` | none | 200 + Run |
-| `POST /runs/{id}/answer` | `{"interrupt_id": string, "answer": string}` | 202 + Run |
+| `POST /runs/{id}/answer` | `{"interrupt_id": string, "answer": string}`, at most 8 kB (else 413 `too_large`; a letters answer is about 1 kB) | 202 + Run |
 | `GET /runs/{id}/check` | none | 200 + Check, or 404 `not_ready` |
 | `GET /runs/{id}/playtest` | none | 200 + Playtest, or 404 `not_ready` |
 | `GET /runs/{id}/scene` | none | 200 + Scene, or 404 `not_ready` |

@@ -55,10 +55,17 @@ def _wall_runs(skel: np.ndarray, length: float, eps: float) -> tuple[np.ndarray,
             i = parent[i]
         return i
 
-    pairs = cKDTree(ends.reshape(-1, 2)).query_pairs(JUNCTION_PX, output_type="ndarray") // 2
-    for i, j in pairs[pairs[:, 0] != pairs[:, 1]]:
-        if abs(float(unit[i] @ unit[j])) >= cos_min:  # bending less than a dashed line may
-            parent[root(int(i))] = root(int(j))
+    pairs = cKDTree(ends.reshape(-1, 2)).query_pairs(JUNCTION_PX, output_type="ndarray")
+    pairs = pairs[pairs[:, 0] // 2 != pairs[:, 1] // 2]
+    straight = np.abs(np.einsum("ij,ij->i", unit[pairs[:, 0] // 2], unit[pairs[:, 1] // 2]))
+    used: set[int] = set()  # each stroke end goes on into at most one piece: the straightest
+    for k in np.argsort(-straight):
+        a, b = (int(v) for v in pairs[k])
+        if straight[k] < cos_min:  # bends more than a dashed line may
+            break
+        if a not in used and b not in used:
+            used |= {a, b}
+            parent[root(a // 2)] = root(b // 2)
     groups: dict[int, list[int]] = {}
     for i in range(len(pieces)):
         groups.setdefault(root(i), []).append(i)
@@ -112,10 +119,9 @@ def letter(piece, ink, runs, directions, half, width, eps) -> np.ndarray | None:
     ] = True
     closed = foot | (ink & near & under)  # with the stretch of wall it stands on
     ys, xs = np.nonzero(closed)
-    cx0, cy0 = xs.min(), ys.min()
-    box = closed[cy0 : ys.max() + 1, cx0 : xs.max() + 1]
-    h, w = box.shape
-    if not isinstance(classify(Part(np.pad(box, 2), 2, 2, w, h), width, eps), Marker):
+    box = np.pad(closed[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1], 2)
+    size = Part(box, 2, 2, int(x1 - x0 + 1), int(y1 - y0 + 1))  # the wall closes, it adds no size
+    if not isinstance(classify(size, width, eps), Marker):
         return None
     reach = max(MIN_DIRECTION_PX, round(DIRECTION_REACH * width))
     free = [e for e in stroke_ends(foot, reach) if not near[e.y, e.x]]

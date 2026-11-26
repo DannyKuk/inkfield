@@ -13,6 +13,7 @@ from typing import Literal
 
 import numpy as np
 from PIL import Image, ImageDraw
+from scipy.ndimage import binary_fill_holes
 
 from app.layout import Cover, Layout, Markers, Wall
 from app.llm.cost import BudgetExceeded, UnknownPrice
@@ -92,20 +93,11 @@ class _Floor:
         """Walkable floor of a region, as rule 10 counts it: covers are not floor."""
         return round(int((region & ~self.ctx.grid.blocked).sum()) * CELL_M**2, 1)
 
-    def reached_m2(self) -> float:
-        """The floor of the areas the spawns stand in."""
-        spawns = [self.layout.markers.spawn_a, self.layout.markers.spawn_b]
-        cells = [self.grid.nearest_walkable(p) for p in spawns]
-        reached = {int(self.labels[c]) for c in cells if c is not None}
-        return sum(self.m2(self.labels == label) for label in reached)
-
-    def outline_m2(self, cover: Cover, point: tuple[float, float]) -> float:
+    def outline_m2(self, cover: Cover, region: np.ndarray) -> float:
         """The floor inside a closed outline once its edges are walls, as rule 10 would count it."""
         edges = [Wall(a=cover.points[i - 1], b=p) for i, p in enumerate(cover.points)]
         grid = RuleContext(self.layout.model_copy(update={"walls": edges, "covers": []})).grid
-        labels, _ = components(grid)
-        label = labels[grid.cell_of(point)]
-        return round(int((labels == label).sum()) * CELL_M**2, 1) if label >= 0 else 0.0
+        return round(int((region & ~grid.blocked).sum()) * CELL_M**2, 1)
 
 
 def _walled_in(floor: _Floor) -> list[EnclosedArea]:
@@ -133,9 +125,8 @@ def _closed_outlines(floor: _Floor) -> list[EnclosedArea]:
         region = point_in_polygon(grid.centres[..., 0], grid.centres[..., 1], cover.points)
         if not region.any():
             continue
-        point = _inside_point(grid, region)
-        if (size := floor.outline_m2(cover, point)) >= min_area:
-            areas.append(EnclosedArea("cover", size, point, region, i))
+        if (size := floor.outline_m2(cover, region)) >= min_area:
+            areas.append(EnclosedArea("cover", size, _inside_point(grid, region), region, i))
     return areas
 
 
@@ -151,17 +142,17 @@ def find_enclosed_areas(
     Needs the markers: "nobody can reach" means from the spawns, and without them the whole
     walled-in play area would look like a sealed block. Both kinds are measured as rule 10 does
     (walkable floor inside the walls, against its threshold). Not asked about: an area that holds
-    the objective or is bigger than all the spawns reach (a wrong marker, which the marker checks
-    and rule 10 flag), and an area inside another one that is asked about.
+    the objective, or whose outline (holes filled) holds both spawns and the objective: a wrong
+    marker, which the marker checks and rule 10 flag. Nor an area inside another one that is asked.
     """
     config = config if config is not None else load_config()
     floor = _Floor(reading.to_layout(markers), config)
-    reached = floor.reached_m2()
-    objective = floor.ctx.grid.cell_of(markers.objective)
+    grid = floor.ctx.grid
+    cells = [grid.cell_of(p) for p in (markers.spawn_a, markers.spawn_b, markers.objective)]
     areas = [
         a
         for a in _walled_in(floor) + _closed_outlines(floor)
-        if a.area_m2 <= reached and not a.region[objective]
+        if not a.region[cells[2]] and not all(binary_fill_holes(a.region)[c] for c in cells)
     ]
     areas.sort(key=lambda a: -a.area_m2)
     kept: list[EnclosedArea] = []

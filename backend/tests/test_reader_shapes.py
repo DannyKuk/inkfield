@@ -196,15 +196,19 @@ def test_the_plan_helper_finds_the_sealed_room():
     [
         # both spawns inside the sealed room: the play area is the unreached one
         Markers(spawn_a=(40.0, 15.0), spawn_b=(42.0, 16.0), objective=(20.0, 30.0)),
-        # both spawns outside the frame: the play area is walled in
-        Markers(spawn_a=(0.5, 0.5), spawn_b=(1.0, 1.0), objective=(20.0, 30.0)),
-        # everything in the room: the play area is bigger than what the spawns reach
+        # everything in the room: the play area is the ring round the markers' room
         Markers(spawn_a=(40.0, 15.0), spawn_b=(42.0, 16.0), objective=(45.0, 12.0)),
     ],
 )
 def test_misplaced_markers_do_not_turn_the_play_area_into_a_question(markers):
     assert find_enclosed_areas(Plan(FRAME + ROOM), markers) == []
     assert ask_block_or_room(Plan(FRAME + ROOM), markers, NoCall()) == []
+
+
+def test_spawns_outside_the_frame_leave_only_the_sealed_room_not_the_play_area():
+    markers = Markers(spawn_a=(0.5, 0.5), spawn_b=(1.0, 1.0), objective=(20.0, 30.0))
+    areas = find_enclosed_areas(Plan(FRAME + ROOM), markers)
+    assert [(a.kind, round(a.area_m2, -1)) for a in areas] == [("walls", 260)]  # the room only
 
 
 def test_a_room_holding_the_objective_is_not_a_block_question():
@@ -229,3 +233,27 @@ def test_a_call_that_raises_still_asks_the_user(synthetic, error):
     questions = ask_block_or_room(synthetic, MARKERS, Raising())
     assert len(questions) == 2
     assert all(q.suggestion is None and type(error).__name__ in q.reason for q in questions)
+
+
+def test_a_central_building_with_a_corridor_round_it_is_asked_about():
+    plan = Plan(FRAME + rect(10, 6, 76, 41))
+    markers = Markers(spawn_a=(5.0, 20.0), spawn_b=(77.0, 20.0), objective=(5.0, 30.0))
+    assert [a.kind for a in find_enclosed_areas(plan, markers)] == ["walls"]
+
+
+def poly(*points):
+    return Cover(points=list(points), height="full")
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [
+        poly((10, 5), (25, 5), (25, 9), (14, 9), (14, 20), (10, 20)),  # L
+        poly((10, 5), (30, 5), (30, 20), (24, 20), (24, 10), (16, 10), (16, 20), (10, 20)),  # U
+        poly((10, 5), (30, 5), (30, 10), (15, 10), (15, 15), (30, 15), (30, 20), (10, 20)),  # C
+    ],
+    ids=["L", "U", "C"],
+)
+def test_large_bent_outlines_are_asked_about(shape):
+    (area,) = find_enclosed_areas(Plan(FRAME, [shape]), GOOD)
+    assert area.kind == "cover" and area.area_m2 >= 50

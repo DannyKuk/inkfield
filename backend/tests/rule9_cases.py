@@ -1,6 +1,7 @@
 """Example layouts for what rule 9 counts as one passage, with the expected markers."""
 
 import itertools
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -33,6 +34,7 @@ class Case:
     markers: dict[str, Point] = field(default_factory=lambda: dict(SPAWNS))
     confirmed: bool = False  # the user already decided this row
     sample: str = ""  # a committed sample layout instead of walls
+    width: float | None = None  # the width the explanation names, when it matters
 
     def layout(self) -> Layout:
         if self.sample:
@@ -55,6 +57,29 @@ def door(x: float, y: float) -> Box:
 
 def rect(x0, y0, x1, y1) -> list[Point]:
     return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+def turn(points: list[Point], deg: float, centre: Point = (20.0, 15.0)) -> list[Point]:
+    """Points turned `deg` degrees about `centre`."""
+    a = math.radians(deg)
+    cx, cy = centre
+    return [
+        (
+            cx + (x - cx) * math.cos(a) - (y - cy) * math.sin(a),
+            cy + (x - cx) * math.sin(a) + (y - cy) * math.cos(a),
+        )
+        for x, y in points
+    ]
+
+
+def around(points: list[Point]) -> Box:
+    """The box around some points."""
+    return (
+        min(p[0] for p in points),
+        min(p[1] for p in points),
+        max(p[0] for p in points),
+        max(p[1] for p in points),
+    )
 
 
 def box(x0, y0, x1, y1) -> list[Wall]:
@@ -304,6 +329,19 @@ CASES = [
         [door(19.5, 10.5)],
     ),
     Case(
+        "open-corner-door",
+        "doors by a corner",
+        "the open corner with a 1.0 m door in the top wall 2 m from the corner: two doors",
+        [
+            ((10.0, 10.0), (16.8, 10.0)),
+            ((18.2, 10.0), (19.0, 10.0)),
+            ((20.0, 11.0), (20.0, 20.0)),
+            ((10.0, 10.0), (10.0, 20.0)),
+            ((10.0, 20.0), (20.0, 20.0)),
+        ],
+        [door(17.5, 10.0), door(19.5, 10.5)],
+    ),
+    Case(
         "stub-behind-door",
         "things beside or behind a door",
         "a 2.5 m wall stub starts 0.5 m behind a 1.6 m door, across its way",
@@ -325,6 +363,7 @@ CASES = [
         divider((10.7, 1.0)),
         [door(20.0, 10.7)],
         covers=[rect(21.0, 9.0, 21.6, 9.6)],
+        width=1.0,
     ),
     Case(
         "crate-off-door-face",
@@ -333,6 +372,17 @@ CASES = [
         divider((11.0, 1.6)),
         [door(20.0, 11.0)],
         covers=[rect(20.3, 10.6, 20.9, 11.4)],
+        width=1.6,
+    ),
+    Case(
+        "crate-at-door",
+        "things beside or behind a door",
+        "a 0.6 m crate 0.1 m off the far face of a 1.0 m door, over half of it: the door's marker"
+        " and its own width",
+        divider((10.7, 1.0)),
+        [door(20.0, 10.7)],
+        covers=[rect(20.3, 10.7, 20.9, 11.3)],
+        width=1.0,
     ),
     Case(
         "baffle-short",
@@ -347,6 +397,14 @@ CASES = [
         "a 2.5 m wall 1.2 m behind the door: a 2.5 m lane of its own",
         divider((10.7, 1.0)) + [((21.6, 9.5), (21.6, 12.0))],
         [door(20.0, 10.7), (20.2, 9.5, 21.4, 12.0)],
+    ),
+    Case(
+        "baffle-long-shifted",
+        "things beside or behind a door",
+        "the 2.5 m wall moved 1.0 m along: it faces the door's wall for 1.5 m and the door for the"
+        " rest, still a lane of its own",
+        divider((10.7, 1.0)) + [((21.6, 10.5), (21.6, 13.0))],
+        [door(20.0, 10.7), (20.2, 10.5, 21.4, 13.0)],
     ),
     Case(
         "crate-in-door",
@@ -702,6 +760,43 @@ CASES = [
         [],
         covers=[rect(20.6, 9.9, 21.4, 11.5)],
     ),
+    Case(
+        "vestibule-crooked",
+        "walls drawn in pieces",
+        "the airlock drawn by hand in 1 m pieces: the sealed strips beside it get no markers",
+        jittered(vestibule(9.0, 13.0, 11.5), step=1.0),
+        [door(20.0, 10.7), door(22.0, 11.5), (20.2, 9.2, 21.8, 12.8)],
+    ),
+    Case(
+        "closet-crooked",
+        "walls drawn in pieces",
+        "the 1.6 m closet drawn by hand in 1 m pieces",
+        jittered(vestibule(10.0, 12.0, 11.3), step=1.0),
+        [door(20.0, 10.7), door(22.0, 11.3)],
+    ),
+    Case(
+        "closet-crooked-short",
+        "walls drawn in pieces",
+        "the 1.6 m closet drawn by hand in 0.5 m pieces",
+        jittered(vestibule(10.0, 12.0, 11.3), step=0.5),
+        [door(20.0, 10.7), door(22.0, 11.3)],
+    ),
+    Case(
+        "two-crates-turned",
+        "covers in open ground",
+        "the two crates 1 m apart, turned 30 degrees",
+        [],
+        [],
+        covers=[turn(rect(10, 10, 12, 12), 30), turn(rect(13, 10, 15, 12), 30)],
+    ),
+    Case(
+        "crate-row-turned",
+        "covers in open ground",
+        "the row of seven crates turned 45 degrees: still the inner four gaps",
+        [],
+        [around(turn(rect(12.0 + 3 * i, 14.0, 13.0 + 3 * i, 16.0), 45)) for i in range(1, 5)],
+        covers=[turn(rect(10 + 3 * i, 14, 12 + 3 * i, 16), 45) for i in range(7)],
+    ),
     # --- samples ------------------------------------------------------------------------------
     Case(
         "paper-sample",
@@ -724,9 +819,17 @@ CASES = [
 ]
 
 
-# Rows the rule still gets wrong, run as expected failures. All come from the walk test that
-# decides which gaps count, not from grouping them into passages.
-MAIN_WRONG: dict[str, str] = {}
+# Rows the rule still gets wrong, run as expected failures.
+MAIN_WRONG: dict[str, str] = {
+    "baffle-long-shifted": "the strip beside the moved wall counts only where both sides are walls",
+    "open-corner-door": "the corner gap joins the door as floor beside it",
+    "crate-beside-door": "the explanation names the crate's gap, not the door's width",
+    "crate-off-door-face": "the explanation names the crate's gap, not the door's width",
+    "crate-at-door": "the explanation names the crate's gap, not the door's width",
+    "vestibule-crooked": "gaps in the sealed strips beside the box count",
+    "closet-crooked": "gaps in the sealed strips beside the box count",
+    "closet-crooked-short": "gaps in the sealed strips beside the box count and the doors are lost",
+}
 # Rows right as drawn whose turned, reversed, shuffled or shifted drawing fails.
 TURNED_WRONG: dict[str, str] = {}
 

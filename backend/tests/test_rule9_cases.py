@@ -26,6 +26,8 @@ from tests.rule9_cases import CASES, MAIN_WRONG, TURNED_WRONG, box, boxes, hall,
 def test_rule9_case(case):
     r = run_rule(9, case.layout())
     assert matched(r.location, case.expect), f"{len(r.location)} markers at {r.location}"
+    if case.width is not None:
+        assert f"only {case.width:.1f} m wide" in r.explanation, r.explanation
 
 
 def turned(layout: Layout) -> Layout:

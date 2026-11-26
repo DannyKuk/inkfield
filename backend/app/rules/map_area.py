@@ -317,14 +317,17 @@ def _overshoots(walls: _Walls, loose: list[np.ndarray], near: np.ndarray) -> Non
         path, walked, end = [], 0.0, start
         while walked <= OVERSHOOT_M:
             i, at_a = owner[end], end < n
-            if walked + first[end] <= OVERSHOOT_M + 1e-6:
+            other = end + n if at_a else end - n
+            # the run must go on past the junction: a short spur ending on a corner is drawing
+            past = first[end] < walls.length[i] - WALL_THICKNESS_M or onward[other].any()
+            if past and walked + first[end] <= OVERSHOOT_M + 1e-6:
                 for j, from_a, upto in [*path, (i, at_a, first[end])]:
                     along = (walls.t[j] if from_a else 1.0 - walls.t[j]) * walls.length[j]
                     loose[j] |= along <= upto + 1e-9
                 break
             path.append((i, at_a, walls.length[i]))
             walked += walls.length[i]
-            nxt = np.flatnonzero(onward[end + n if at_a else end - n])
+            nxt = np.flatnonzero(onward[other])
             if not nxt.size:
                 break
             end = nxt[0]

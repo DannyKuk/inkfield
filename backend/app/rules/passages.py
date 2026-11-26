@@ -17,6 +17,7 @@ CUT_M = 0.05  # how far a third obstacle must reach into a strip to cut it
 ROUND = 0.05  # numbers are compared after rounding to 0.1 m
 BEND_ON_M = 1.0  # a corner may reach this far past both stretches' ends (a cut-off corner)
 BEND_BACK_M = 0.3  # or start this far before them (the stretches overlap at a sharp kink)
+OPEN_M = 4.0  # floor this deep past a stretch's end is a room, not a bend's corner
 POST_M = 0.1  # a wall shorter than this is a post: its direction says nothing
 
 
@@ -70,6 +71,16 @@ def one_per_passage(gaps: list[Gap], index: Index, min_m: float, shut_m: float) 
     for g, gap in enumerate(gaps):
         if g not in owner and g not in short:  # a lane's mouth measured from the same jamb
             lane = next((mouths[j] for j in sorted(_in_line_at(index, gap)) if j in mouths), None)
+            if lane is not None:
+                owner[g] = lane
+    ends = [_vertices(index, gap.a) | _vertices(index, gap.b) for gap in gaps]
+    doors = set().union(
+        *(ends[g] for g in range(len(gaps)) if g not in owner and _in_line(index, gaps[g]))
+    )
+    walls = {v: owner[g] for g in owner for v in ends[g]}
+    for g, gap in enumerate(gaps):  # a gap beside a lane's mouth, not beside a door, is the lane's
+        if g not in owner and g not in short and not _in_line(index, gap) and not ends[g] & doors:
+            lane = next((walls[v] for v in sorted(ends[g]) if v in walls), None)
             if lane is not None:
                 owner[g] = lane
     passages = []
@@ -425,7 +436,7 @@ def _bends(a: int, one: Chain, b: int, two: Chain, index: Index) -> list[tuple]:
             if index.crosses(p, q):
                 continue
             ways = ((p, (sk * ux, sk * uy), two.width), (q, (sj * wx, sj * wy), one.width))
-            if any(free_run(index, e, d, w + BEND_ON_M + 0.5) > w + BEND_ON_M for e, d, w in ways):
+            if any(free_run(index, e, d, OPEN_M) >= OPEN_M for e, d, _ in ways):
                 continue  # it opens out past the end (into a room), not a corner
             turn = sk * ux * sj * wx + sk * uy * sj * wy  # -1 when the two go straight on
             corner = [*one.mouths[k], *two.mouths[j][::-1]]
@@ -447,6 +458,9 @@ def _across(gap: Gap, members: list[int], strips: list[Strip], chains: list[Chai
         hi_edges = [strips[m].sides[0 if m in chain.flipped else 1] for m in chain.members]
         if not _on_floor(gap.middle, [c], strips, chains, reach=gap.width / 2 + 0.1):
             continue
+        end = min(chain.ends, key=lambda e: hypot(e[0] - gap.middle[0], e[1] - gap.middle[1]))
+        if index.crosses(end, gap.middle):
+            continue  # just past the lane's end, but behind a wall across it
         for p, q in ((gap.a, gap.b), (gap.b, gap.a)):
             for side, other in ((lo_edges, hi_edges), (hi_edges, lo_edges)):
                 if not _touches(p, side, index):

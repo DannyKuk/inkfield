@@ -1,20 +1,11 @@
 """Rule 9: passages wide enough (a way you must pass through is wide enough or closed)."""
 
-from math import ceil, floor, hypot
+from math import floor, hypot
 
 import numpy as np
 
 from app.rules.base import RuleContext, RuleResult, rule
-from app.rules.gaps import (
-    Gap,
-    Index,
-    Point,
-    build_index,
-    crossing,
-    find_gaps,
-    free_run,
-    obstacles,
-)
+from app.rules.gaps import Gap, Point, build_index, find_gaps, obstacles
 from app.rules.grid import Grid, _mark_capsule
 from app.rules.passages import one_per_passage
 from app.rules.paths import distance_field
@@ -31,7 +22,7 @@ def passage_width(ctx: RuleContext) -> RuleResult:
     index = build_index(obstacles(ctx))
     narrow = [g for g in find_gaps(ctx, min_m, index) if shut_m <= round(g.width, 1) < min_m]
     narrow = sorted(
-        (g for g in narrow if is_way_through(ctx, g, narrow, cfg, index)),
+        (g for g in narrow if is_way_through(ctx, g, narrow, cfg)),
         key=lambda g: g.width,
     )
     passages = one_per_passage(narrow, index, min_m, shut_m)
@@ -54,9 +45,7 @@ def passage_width(ctx: RuleContext) -> RuleResult:
 # --- is it a way you must go through ---------------------------------------------------------
 
 
-def is_way_through(
-    ctx: RuleContext, gap: Gap, narrow: list[Gap], cfg: dict, index: Index | None = None
-) -> bool:
+def is_way_through(ctx: RuleContext, gap: Gap, narrow: list[Gap], cfg: dict) -> bool:
     """Would shutting every narrow gap cut ground off, or force a walk of more than `detour_m`
     extra around the gap? All are shut together so two narrow doors don't vouch for each other."""
     detour_m, probe_m = cfg["detour_m"], cfg["probe_m"]
@@ -75,68 +64,23 @@ def is_way_through(
     blocked = grid.blocked[r0:r1, c0:c1].copy()
     ox, oy = c0 * cell, r0 * cell  # local coordinates start at the window's corner
     local = Grid((blocked.shape[1] * cell, blocked.shape[0] * cell), cell, blocked)
+    probes = []
+    for side in (1, -1):
+        p = (mx + side * probe_m * nx - ox, my + side * probe_m * ny - oy)
+        stand = local.standing_point(p) if _inside(p, blocked.shape, cell) else None
+        if stand is None:
+            return False  # nowhere to stand on that side: nothing is passed through
+        probes.append(stand)  # a probe inside a crate or wall moves to the nearest floor
     shut = blocked.copy()
     for other in narrow:
         (x0, y0), (x1, y1) = other.a, other.b
         _mark_capsule(shut, cell, (x0 - ox, y0 - oy), (x1 - ox, y1 - oy), 0.05)
     sealed = Grid(local.size_m, cell, shut)
-    index = index or build_index(obstacles(ctx))
-    middle = (mx - ox, my - oy)
-    stands = []
-    for side in (1, -1):
-        way = (side * nx, side * ny)
-        free = free_run(index, (mx, my), way, probe_m + 0.5)
-        step = probe_m if free > probe_m else free / 2  # don't jump a narrow hall's far wall
-        probe = (middle[0] + step * way[0], middle[1] + step * way[1])
-        seen = _sight(index, narrow, (ox, oy))
-        stand = _stand(sealed, probe, middle, way, seen)
-        if stand is None:  # floor there only before the narrow gaps were shut: it is cut off
-            return _stand(local, probe, middle, way, _sight(index, [], (ox, oy))) is not None
-        stands.append(stand)
-    probes = [sealed.centre_of(c) for c in stands]
     straight = hypot(probes[0][0] - probes[1][0], probes[0][1] - probes[1][1])
     field = distance_field(sealed, probes[0], limit_m=straight + detour_m + 1.0)
-    walk = float(field[stands[1]])
+    walk = float(field[sealed.cell_of(probes[1])])
     return not np.isfinite(walk) or walk - straight > detour_m
 
 
-def _stand(grid: Grid, p: Point, middle: Point, way: Point, seen) -> tuple[int, int] | None:
-    """The free cell nearest the probe (within 1.5 m) that it can see on its own side of the gap:
-    a probe on a blocked cell moves to floor, but never across the gap, a wall or a shut gap."""
-    reach = ceil(1.5 / grid.cell_m)
-    row, col = grid.cell_of(p)
-    r0, c0 = max(row - reach, 0), max(col - reach, 0)
-    rr, cc = np.nonzero(~grid.blocked[r0 : row + reach + 1, c0 : col + reach + 1])
-    centres = grid.centres[r0 + rr, c0 + cc]
-    ahead = (centres[:, 0] - middle[0]) * way[0] + (centres[:, 1] - middle[1]) * way[1] > 0
-    dist = np.where(ahead, np.hypot(centres[:, 0] - p[0], centres[:, 1] - p[1]), np.inf)
-    for k in np.argsort(dist, kind="stable"):
-        if dist[k] > 1.5:
-            break
-        if seen(p, (float(centres[k, 0]), float(centres[k, 1]))):
-            return r0 + int(rr[k]), c0 + int(cc[k])
-    return None
-
-
-def _sight(index: Index, shut: list[Gap], offset: Point):
-    """Can a probe at p (window coordinates) see q: no wall, cover or shut gap between?"""
-    ox, oy = offset
-
-    def seen(p: Point, q: Point) -> bool:
-        a, b = (p[0] + ox, p[1] + oy), (q[0] + ox, q[1] + oy)
-        if index.crosses(a, b):
-            return False
-        return not any(crossing((*a, *b), (*g.a, *g.b)) for g in shut if _near(g, a, b))
-
-    return seen
-
-
-def _near(gap: Gap, a: Point, b: Point) -> bool:
-    lo = (min(a[0], b[0]), min(a[1], b[1]))
-    hi = (max(a[0], b[0]), max(a[1], b[1]))
-    return not (
-        max(gap.a[0], gap.b[0]) < lo[0]
-        or min(gap.a[0], gap.b[0]) > hi[0]
-        or max(gap.a[1], gap.b[1]) < lo[1]
-        or min(gap.a[1], gap.b[1]) > hi[1]
-    )
+def _inside(p: Point, shape: tuple[int, int], cell: float) -> bool:
+    return 0 <= p[0] < shape[1] * cell and 0 <= p[1] < shape[0] * cell

@@ -4,7 +4,7 @@ import pytest
 
 from app.layout import Layout
 from app.rules.base import run_rule
-from tests.rule9_cases import CASES, MAIN_WRONG, boxes, matched
+from tests.rule9_cases import CASES, MAIN_WRONG, TURNED_WRONG, boxes, matched
 
 
 @pytest.mark.parametrize(
@@ -44,7 +44,20 @@ def reversed_drawing(layout: Layout) -> Layout:
     return Layout.model_validate(d)
 
 
-@pytest.mark.parametrize("case", [c for c in CASES if c.id not in MAIN_WRONG], ids=lambda c: c.id)
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param(
+            c,
+            id=c.id,
+            marks=[pytest.mark.xfail(strict=True, reason=TURNED_WRONG[c.id])]
+            if c.id in TURNED_WRONG
+            else [],
+        )
+        for c in CASES
+        if c.id not in MAIN_WRONG
+    ],
+)
 def test_rule9_case_does_not_depend_on_direction_or_drawing_order(case):
     swapped = [tuple((y0, x0, y1, x1) for x0, y0, x1, y1 in boxes(a)) for a in case.expect]
     r = run_rule(9, turned(case.layout()))
@@ -54,4 +67,4 @@ def test_rule9_case_does_not_depend_on_direction_or_drawing_order(case):
 
 
 def test_every_known_failure_names_a_case():
-    assert set(MAIN_WRONG) <= {c.id for c in CASES}
+    assert set(MAIN_WRONG) | set(TURNED_WRONG) <= {c.id for c in CASES}

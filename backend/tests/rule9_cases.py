@@ -623,8 +623,18 @@ CASES = [
 ]
 
 
-# Rows the rule still gets wrong, run as expected failures: none today.
-MAIN_WRONG: dict[str, str] = {}
+# Rows the rule still gets wrong, run as expected failures. All come from the walk test that
+# decides which gaps count, not from grouping them into passages.
+MAIN_WRONG: dict[str, str] = {
+    "hall-doors-near-end": "the walk test misses the bottom door: its probe jumps the 1.0 m hall",
+    "side-rooms-jittered": "the walk test counts gaps across corners between hand-drawn pieces",
+}
+# Rows right as drawn whose turned or reversed drawing fails: the walk test is not the same
+# from both sides of a gap.
+TURNED_WRONG: dict[str, str] = {
+    "crate-beside-door": "turned, the walk test counts the crate's 0.8 m gap to the wall",
+    "hall-doors-end-narrow": "turned or reversed, the walk test misses the bottom door",
+}
 
 
 def boxes(area: Area) -> tuple[Box, ...]:

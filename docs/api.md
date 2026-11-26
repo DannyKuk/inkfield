@@ -72,7 +72,7 @@ Server-Sent Events: each message has `id` (1, 2, 3 ... per run), `event` and `da
 | Event | Data | Meaning |
 |---|---|---|
 | `stage_started` | `{stage}` | A stage began (a stage that waits for an answer starts again after it) |
-| `progress` | `{stage, progress}` | `progress` from 0 to 1 |
+| `progress` | `{stage, progress}` | `progress` from 0 to 1: `check` and `scene` send 0.0 and 1.0, `playtest` sends 0.0 and then one per batch of bots, `read` and `propose_fixes` send 1.0 |
 | `stage_finished` | `{stage}` | A stage is done |
 | `question` | Question | The run waits for `POST .../answer`; the newest one is the open one |
 | `finished` | `{status, cost_usd}` | The run is over (`done`); the stream ends |
@@ -101,27 +101,69 @@ event: stage_finished
 data: {"stage": "read"}
 id: 3
 
-: check, playtest and propose_fixes run the same way (ids 4 to 14)
+event: stage_started
+data: {"stage": "check"}
+id: 4
+
+event: progress
+data: {"stage": "check", "progress": 0.0}
+id: 5
+
+event: progress
+data: {"stage": "check", "progress": 1.0}
+id: 6
+
+event: stage_finished
+data: {"stage": "check"}
+id: 7
+
+event: stage_started
+data: {"stage": "playtest"}
+id: 8
+
+event: progress
+data: {"stage": "playtest", "progress": 0.0}
+id: 9
+
+event: progress
+data: {"stage": "playtest", "progress": 0.3333333333333333}
+id: 10
+
+event: progress
+data: {"stage": "playtest", "progress": 0.6666666666666666}
+id: 11
+
+event: progress
+data: {"stage": "playtest", "progress": 1.0}
+id: 12
+
+event: stage_finished
+data: {"stage": "playtest"}
+id: 13
+
+: propose_fixes runs the same way (ids 14 to 16)
 
 event: stage_started
 data: {"stage": "approve"}
-id: 15
+id: 17
 
 event: question
 data: {"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "round": 1, "question": "Which fix do you approve?", "options": [{"id": "move_spawn_b", "label": "Move spawn B 4 m up", "cost": 1, "marker": "spawn_b", "delta": [0.0, -4.0]}, {"id": "move_x", "label": "Move X 3 m right", "cost": 2, "marker": "objective", "delta": [3.0, 0.0]}], "skip": "skip"}
-id: 16
+id: 18
 ```
 
-The client sends `POST /runs/{id}/answer` with `{"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "answer": "move_spawn_b"}` and gets 202. The same stream goes on: the fix is applied, the checks run again, and a second round asks again. After the last answer:
+The client sends `POST /runs/{id}/answer` with `{"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "answer": "move_spawn_b"}` and gets 202. The same stream goes on: `approve` starts again and finishes, the fix is applied, the checks and the playtest run again, and a second round asks again. After the last answer, the third playtest is fair and the scene is built:
 
 ```text
+: the second round, its question and answer, the third round, and the scene stage starting (ids 19 to 54)
+
 event: stage_finished
 data: {"stage": "scene"}
-id: 49
+id: 55
 
 event: finished
 data: {"status": "done", "cost_usd": 0.0}
-id: 50
+id: 56
 ```
 
 ## Errors

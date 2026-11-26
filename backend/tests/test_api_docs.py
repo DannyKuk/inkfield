@@ -4,6 +4,7 @@ import ast
 import json
 import re
 from collections.abc import Iterator
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,7 @@ from app.agent.runs import RunStatus
 from app.api import errors
 from app.main import create_app
 from app.settings import Settings
+from tests.conftest import use_fake_blender, use_stub_stages
 from tests.test_api_events import at_question, read_events, sample_layout
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,9 +26,11 @@ API_SOURCES = sorted((ROOT / "backend" / "app" / "api").glob("*.py"))
 
 @pytest.fixture(scope="module")
 def stream(tmp_path_factory: pytest.TempPathFactory) -> Iterator[list[dict[str, Any]]]:
-    """A whole stub run, answered twice, as the client reads it."""
+    """A whole stub run, answered twice, as the client reads it (no bots, no Blender)."""
     settings = Settings(_env_file=None, data_dir=tmp_path_factory.mktemp("data"))
-    with TestClient(create_app(settings)) as client:
+    with pytest.MonkeyPatch.context() as patch, TestClient(create_app(settings)) as client:
+        use_stub_stages(patch)  # the per-test fixtures of conftest do not reach a module fixture
+        use_fake_blender(patch)
         run_id = client.post("/runs", json={"layout": sample_layout()}).json()["id"]
 
         def answer_each_question(event: dict[str, Any]) -> bool:
@@ -53,6 +57,12 @@ def doc_examples() -> list[dict[str, Any]]:
             event["data"] = json.loads(event["data"])
             events.append(event)
     return events
+
+
+def doc_cuts() -> list[tuple[int, int]]:
+    """The id ranges the example's comments say were left out."""
+    found = re.findall(r"^: .*\(ids (\d+) to (\d+)\)$", DOC, re.M)
+    return [(int(first), int(last)) for first, last in found]
 
 
 def test_every_route_is_in_the_endpoint_table() -> None:
@@ -119,3 +129,19 @@ def test_the_example_stream_has_the_shape_of_a_real_one(stream: list[dict[str, A
     question = next(e["data"] for e in example if e["event"] == "question")
     assert {o["id"] for o in question["options"]} and question["skip"]
     assert stream[-1]["data"].keys() == last["data"].keys()
+
+
+def test_the_example_stream_is_a_real_run_with_parts_cut_out(stream: list[dict[str, Any]]) -> None:
+    real = {e["id"]: e for e in stream}
+    assert sorted(real) == list(range(1, len(stream) + 1))  # a whole run: every event has an id
+    example = doc_examples()
+    for event in example:
+        actual = real.get(event["id"])
+        assert actual, f"example id {event['id']} is not in a real run"
+        assert event["event"] == actual["event"], f"example id {event['id']} is not a real event"
+        if event["event"] != "question":  # its interrupt id is new each run
+            assert event["data"] == actual["data"], f"example id {event['id']} drifted"
+    shown = [e["id"] for e in example]
+    gaps = [(a + 1, b - 1) for a, b in pairwise([0, *shown]) if b > a + 1]
+    assert gaps == sorted(doc_cuts()), "the example's comments do not match the ids it skips"
+    assert shown[-1] == stream[-1]["id"], "the example does not end where the run ends"

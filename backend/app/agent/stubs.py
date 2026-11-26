@@ -1,6 +1,7 @@
-"""Stub stage results (check, playtest, fixes) from `backend/tests/fixtures/`: no model, no bots.
+"""Stage results from `backend/tests/fixtures/pipeline/`: no model, no rules, no bots.
 
-Each stub returns the shape its real stage will, so the graph does not change when they land.
+The fix stages (`fix_options`, `apply_option`) are the stubs the graph runs. The check and
+playtest files are recorded from the real stages' output, which tests use instead of them.
 """
 
 import json

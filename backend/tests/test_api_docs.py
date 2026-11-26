@@ -1,0 +1,115 @@
+"""docs/api.md matches the code: routes, events, error codes and the example stream."""
+
+import ast
+import json
+import re
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
+
+from app.agent.runs import RunStatus
+from app.api import errors
+from app.main import create_app
+from app.settings import Settings
+from tests.test_api_events import at_question, read_events, sample_layout
+
+ROOT = Path(__file__).resolve().parents[2]
+DOC = (ROOT / "docs" / "api.md").read_text()
+API_SOURCES = sorted((ROOT / "backend" / "app" / "api").glob("*.py"))
+
+
+@pytest.fixture(scope="module")
+def stream(tmp_path_factory: pytest.TempPathFactory) -> Iterator[list[dict[str, Any]]]:
+    """A whole stub run, answered twice, as the client reads it."""
+    settings = Settings(_env_file=None, data_dir=tmp_path_factory.mktemp("data"))
+    with TestClient(create_app(settings)) as client:
+        run_id = client.post("/runs", json={"layout": sample_layout()}).json()["id"]
+
+        def answer_each_question(event: dict[str, Any]) -> bool:
+            if at_question(event):
+                body = {"interrupt_id": event["data"]["interrupt_id"], "answer": "skip"}
+                client.post(f"/runs/{run_id}/answer", json=body)
+            return event["event"] == "finished"
+
+        yield read_events(client, run_id, answer_each_question)
+
+
+def doc_examples() -> list[dict[str, Any]]:
+    """The events of the example blocks in the doc, in order."""
+    events: list[dict[str, Any]] = []
+    for block in re.findall(r"```text\n(.*?)```", DOC, flags=re.S):
+        for message in block.strip().split("\n\n"):
+            fields = [line for line in message.splitlines() if not line.startswith(":")]
+            if not fields:
+                continue
+            event: dict[str, Any] = {}
+            for line in fields:
+                name, _, value = line.partition(": ")
+                event[name] = int(value) if name == "id" else value
+            event["data"] = json.loads(event["data"])
+            events.append(event)
+    return events
+
+
+def test_every_route_is_in_the_endpoint_table() -> None:
+    routes = [r for r in create_app().routes if isinstance(r, APIRoute)]
+    assert routes
+    for route in routes:
+        path = re.sub(r"\{\w+\}", "{id}", route.path)
+        for method in route.methods:
+            assert f"`{method} {path}`" in DOC, f"{method} {route.path} is not in docs/api.md"
+
+
+def test_every_run_field_and_status_is_in_the_doc() -> None:
+    from app.api.runs import RunOut, VersionOut
+
+    for model in (RunOut, VersionOut):
+        for field in model.model_fields:
+            assert f"`{field}`" in DOC, f"{model.__name__}.{field} is not in docs/api.md"
+    for status in RunStatus:
+        assert f"`{status.value}`" in DOC
+
+
+def test_every_error_code_is_in_the_doc() -> None:
+    codes: set[str] = set(errors.UPLOAD_STATUS)
+    for source in API_SOURCES:
+        for node in ast.walk(ast.parse(source.read_text())):
+            is_error = isinstance(node, ast.Call) and getattr(node.func, "id", "") in (
+                "ApiError",
+                "error_response",
+            )
+            if is_error and len(node.args) > 1:
+                codes |= {
+                    n.value
+                    for n in ast.walk(node.args[1])
+                    if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                }
+    assert {"conflict", "run_not_found", "bad_last_event_id", "validation_error"} <= codes
+    for code in codes:
+        assert f"`{code}`" in DOC, f"error code {code} is not in docs/api.md"
+
+
+def test_every_event_is_in_the_doc(stream: list[dict[str, Any]]) -> None:
+    assert {e["event"] for e in stream} >= {"stage_started", "progress", "question", "finished"}
+    for name in {e["event"] for e in stream} | {"error"}:
+        assert f"| `{name}` |" in DOC, f"event {name} is not in docs/api.md"
+
+
+def test_the_example_stream_has_the_shape_of_a_real_one(stream: list[dict[str, Any]]) -> None:
+    keys = {e["event"]: set(e["data"]) for e in stream}
+    keys["error"] = {"stage", "message"}  # only a failing node sends it
+    example = doc_examples()
+    assert {e["event"] for e in example} >= {"stage_started", "progress", "question", "finished"}
+    for event in example:
+        assert set(event["data"]) == keys[event["event"]], f"example {event['event']} drifted"
+    ids = [e["id"] for e in example]
+    assert ids == sorted(ids)
+    last = example[-1]
+    assert last["event"] == "finished" and last["data"]["status"] == "done"
+    question = next(e["data"] for e in example if e["event"] == "question")
+    assert {o["id"] for o in question["options"]} and question["skip"]
+    assert stream[-1]["data"].keys() == last["data"].keys()

@@ -1,14 +1,14 @@
 """Which cells are the map: the box round walls and markers, less the ground outside the outline."""
 
 import numpy as np
-from scipy.ndimage import binary_erosion, label
+from scipy.ndimage import binary_dilation, binary_erosion, distance_transform_edt, label
 
 from app.layout import Layout
 from app.rules.config import Config, load_config
-from app.rules.grid import WALL_THICKNESS_M, Grid, _mark_capsule
+from app.rules.grid import WALL_THICKNESS_M, Grid, _mark_capsule, _mark_polygon
 
 MAP_MARGIN_M = 0.2  # half a wall thickness
-MARKER_REACH_CELLS = 2  # ground this many cells round a marker counts as the marker's
+OUTLINE_REACH_M = 2.0  # a wall this close to the markers' ground can be the outline between them
 
 Point = tuple[float, float]
 
@@ -39,7 +39,7 @@ def _box(layout: Layout, grid: Grid) -> np.ndarray:
 
 
 def _outside_outline(layout: Layout, grid: Grid, box: np.ndarray, max_gap_m: float) -> np.ndarray:
-    """Ground in the box cut off from every marker by walls and closed gaps, at the box's edge."""
+    """Empty ground in the box cut off from every marker by walls and closed gaps, at its edge."""
     walls = np.zeros(grid.shape, bool)
     for w in layout.walls:
         _mark_capsule(walls, grid.cell_m, w.a, w.b, WALL_THICKNESS_M / 2)
@@ -48,21 +48,21 @@ def _outside_outline(layout: Layout, grid: Grid, box: np.ndarray, max_gap_m: flo
         _mark_capsule(closed, grid.cell_m, a, b, WALL_THICKNESS_M / 2)
     labels, _ = label(box & ~closed)
     rim = box & ~binary_erosion(box, border_value=0)
-    windows = _marker_windows(layout, grid)
-    held = set().union(*_held(labels, windows))
-    candidates = [int(i) for i in np.unique(labels[rim]) if i and i not in held]
+    held = set().union(*_held(layout, grid, labels, box & ~closed))
+    drawn = _drawn_in(layout, grid, walls, labels, np.isin(labels, list(held)))
+    candidates = [int(i) for i in np.unique(labels[rim]) if i and i not in held and i not in drawn]
     off = np.zeros(grid.shape, bool)
     if not candidates:
         return off
     # Ground that is a marker's only way to another marker is not outside, whatever closes it.
     open_ground = box & ~walls
-    before = _joined(open_ground, windows)
+    before = _joined(layout, grid, open_ground)
     every = np.isin(labels, candidates)
-    if _joined(open_ground & ~every, windows) == before:
+    if _joined(layout, grid, open_ground & ~every) == before:
         return every
     for i in candidates:
         trial = off | (labels == i)
-        if _joined(open_ground & ~trial, windows) == before:
+        if _joined(layout, grid, open_ground & ~trial) == before:
             off = trial
     return off
 
@@ -85,28 +85,27 @@ def _closings(layout: Layout, max_gap_m: float) -> list[tuple[Point, Point]]:
     return [(tuple(ends[i]), tuple(nearest[i, best[i]])) for i in np.flatnonzero(free)]
 
 
-def _marker_windows(layout: Layout, grid: Grid) -> list[tuple[tuple[int, int], np.ndarray]]:
-    """For each marker, its own cell and a mask of the cells within reach of it."""
+def _drawn_in(
+    layout: Layout, grid: Grid, walls: np.ndarray, labels: np.ndarray, held: np.ndarray
+) -> set[int]:
+    """Areas the user drew in: a cover, or a wall that is not an outline facing the markers."""
+    ink = np.zeros(grid.shape, bool)
+    for cover in layout.covers:
+        _mark_polygon(ink, grid.cell_m, cover.points)
+    near_held = distance_transform_edt(~held) * grid.cell_m <= OUTLINE_REACH_M
+    ink |= binary_dilation(walls) & ~near_held
+    return {int(i) for i in np.unique(labels[ink]) if i}
+
+
+def _held(layout: Layout, grid: Grid, labels: np.ndarray, ground: np.ndarray) -> list[set[int]]:
+    """The area each marker stands in, snapped to the nearest free cell as the rules do."""
+    standing = Grid(grid.size_m, grid.cell_m, grid.blocked | ~ground)
     m = layout.markers
-    windows = []
-    for marker in (m.spawn_a, m.spawn_b, m.objective):
-        r, c = cell = grid.cell_of(marker)
-        w = np.zeros(grid.shape, bool)
-        k = MARKER_REACH_CELLS
-        w[max(0, r - k) : r + k + 1, max(0, c - k) : c + k + 1] = True
-        windows.append((cell, w))
-    return windows
+    cells = [standing.nearest_walkable(p) for p in (m.spawn_a, m.spawn_b, m.objective)]
+    return [set() if cell is None else {int(labels[cell])} for cell in cells]
 
 
-def _held(labels: np.ndarray, windows: list[tuple[tuple[int, int], np.ndarray]]) -> list[set[int]]:
-    """The areas each marker stands in: its own cell's, or round it when that cell is a wall."""
-    return [
-        {int(labels[cell])} if labels[cell] else set(np.unique(labels[w]).tolist()) - {0}
-        for cell, w in windows
-    ]
-
-
-def _joined(ground: np.ndarray, windows: list[tuple[tuple[int, int], np.ndarray]]) -> list[bool]:
+def _joined(layout: Layout, grid: Grid, ground: np.ndarray) -> list[bool]:
     """For each pair of markers, whether some walk on `ground` joins them."""
-    held = _held(label(ground)[0], windows)
+    held = _held(layout, grid, label(ground)[0], ground)
     return [bool(held[i] & held[j]) for i in range(3) for j in range(i + 1, 3)]

@@ -29,6 +29,7 @@ def sealed_areas(ctx: RuleContext) -> RuleResult:
     walls = ctx
     if ctx.layout.covers:
         walls = RuleContext(ctx.layout.model_copy(update={"covers": []}), ctx.config)
+        walls.on_map = ctx.on_map  # a cover can keep ground on the map, so take the full layout's
     wall_grid = walls.map_grid
     labels, count = components(wall_grid)
     spawn_cells = [wall_grid.nearest_walkable(p) for p in spawns.values()]

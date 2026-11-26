@@ -3,9 +3,10 @@
 # Distances are in metres, as walked on the 0.5 m grid (up to ~8% longer than a straight line).
 
 [map_area]  # what counts as the map, for every rule and the bots
-# Ground that walls cut off from all three markers and that reaches the edge of the map is outside the
-# drawn outline. A wall end this close (metres) to another wall counts as joined to it for this test,
-# so a pen gap in the outline doesn't let the outside in. The drawing itself is not changed.
+# Ground that walls cut off from all three markers, that reaches the edge of the map and that holds nothing
+# drawn (no cover, no wall of its own) is outside the drawn outline. A wall end this close (metres) to another
+# wall counts as joined to it for this test, so a pen gap in the outline doesn't let the outside in.
+# The drawing itself is not changed.
 max_gap_m = 4.0
 
 [spawn_distance]  # rule 1: spawns far apart

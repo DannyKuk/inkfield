@@ -564,27 +564,8 @@ CASES = [
 ]
 
 
-# What main gets wrong today: the rows a fix has to turn green.
-MAIN_WRONG = {
-    "baffle-long": "the lane behind the door gets no marker",
-    "corner-doors": "the two doors give one marker",
-    "corner-post": "the two doors give one marker",
-    "shared-jamb": "the two doors give one marker",
-    "vestibule": "the two doors and the box give one marker",
-    "closet": "the two doors give one marker",
-    "ell": "the bend gets a second marker",
-    "zed": "a bend gets a second marker",
-    "zigzag": "the bends get a marker each",
-    "corridor-end-door": "the corridor and its door give one marker",
-    "hall-doors-offset": "the doors and the hall give one marker",
-    "hall-doors-apart": "one door and the hall give one marker",
-    "hall-doors-facing": "the hall gets no marker of its own",
-    "hall-doors-near-end": "the doors and the hall give one marker",
-    "hall-doors-open": "the doors and the hall give one marker",
-    "side-opening-wide": "the hall is not split at the wide opening",
-    "narrow-gap-across": "the markers sit in the hall beside the gaps, not on them",
-    "hall-pieces": "a join between wall pieces gets a marker; a door and the hall are lost",
-}
+# Rows the rule still gets wrong, run as expected failures: none today.
+MAIN_WRONG: dict[str, str] = {}
 
 
 def boxes(area: Area) -> tuple[Box, ...]:

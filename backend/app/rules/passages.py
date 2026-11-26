@@ -1,0 +1,504 @@
+"""Rule 9's passages: narrow gaps grouped into doors and lanes, one marker per passage."""
+
+from dataclasses import dataclass
+from math import cos, hypot, radians, sin
+
+from app.rules.gaps import Edge, Gap, Index, Point, box_gap, to_edge
+from app.rules.grid import WALL_THICKNESS_M
+
+LANE_M = 2.0  # sides at least this long make a lane; shorter ones a door
+SIDE_OPEN_M = 4.0  # a lane carries on past an opening up to this wide on one side
+CROSS_OPEN_M = 2.0  # and past openings on both sides that overlap less than this
+SAME_WAY = sin(radians(15))  # edges or lanes closer than 15 degrees run the same way
+IN_LINE = cos(radians(15))
+SAME_LINE = sin(radians(10))
+ON_M = 0.03  # slack for "this gap end lies on that wall or cover"
+CUT_M = 0.05  # how far a third obstacle must reach into a strip to cut it
+ROUND = 0.05  # numbers are compared after rounding to 0.1 m
+
+
+@dataclass(frozen=True)
+class Passage:
+    width: float  # the narrowest gap in it
+    where: Point  # its marker
+
+
+@dataclass
+class Strip:
+    """Narrow floor between two facing edges: a piece of a lane."""
+
+    u: Point  # along the strip
+    v: Point  # across it, from the lo side to the hi side
+    s0: float  # extent along u (world coordinates projected on u)
+    s1: float
+    lo: float  # faces across (projected on v)
+    hi: float
+    sides: tuple[tuple[int, Edge], tuple[int, Edge]]  # (obstacle, edge) on the lo and hi side
+    width: float
+
+    def point(self, s: float, t: float) -> Point:
+        return (s * self.u[0] + t * self.v[0], s * self.u[1] + t * self.v[1])
+
+    def corners(self) -> list[Point]:
+        return [self.point(s, t) for s in (self.s0, self.s1) for t in (self.lo, self.hi)]
+
+
+def one_per_passage(gaps: list[Gap], index: Index, min_m: float, shut_m: float) -> list[Passage]:
+    """Doors and lanes from the counted narrow gaps, narrowest first."""
+    if not gaps:
+        return []
+    strips = _strips(index, min_m, shut_m)
+    chains = _chains(strips, index)
+    lanes = _lanes(chains, strips, index)
+    owner: dict[int, int] = {}  # gap -> lane
+    short: dict[int, int] = {}  # gap -> short group (part of a door)
+    for g, gap in enumerate(gaps):
+        for n, (members, long) in enumerate(lanes):
+            if _across(gap, members, strips, chains, index):
+                (owner if long else short).setdefault(g, n)
+    for g, gap in enumerate(gaps):
+        if g not in owner and g not in short and not _in_line(index, gap):
+            for n, (members, long) in enumerate(lanes):
+                if long and _on_floor(gap.middle, members, strips, chains):
+                    owner[g] = n
+                    break
+    passages = []
+    for n in sorted(set(owner.values())):
+        mine = [gaps[g] for g in owner if owner[g] == n]
+        best = min(mine, key=_rank)
+        passages.append(Passage(best.width, best.middle))
+    rest = [g for g in range(len(gaps)) if g not in owner]
+    passages += _doors([gaps[g] for g in rest], [short.get(g) for g in rest], index)
+    return sorted(passages, key=lambda p: (round(p.width, 2), p.where))
+
+
+def _rank(gap: Gap) -> tuple:
+    return round(gap.width, 2), round(gap.middle[0], 2), round(gap.middle[1], 2)
+
+
+# --- strips: narrow floor between two facing edges -------------------------------------------
+
+
+def _strips(index: Index, min_m: float, shut_m: float) -> list[Strip]:
+    items = index.items
+    out: list[Strip] = []
+    for i, first in enumerate(items):
+        pad = min_m + first.radius + 0.4
+        box = (first.box[0] - pad, first.box[1] - pad, first.box[2] + pad, first.box[3] + pad)
+        for j in sorted(index.near_box(box)):
+            second = items[j]
+            if j <= i or box_gap(first.box, second.box) >= min_m + first.radius + second.radius:
+                continue
+            for e1 in first.edges:
+                for e2 in second.edges:
+                    out += _strip(index, (i, e1), (j, e2), min_m, shut_m)
+    return out
+
+
+def _unit(e: Edge) -> tuple[Point, float]:
+    dx, dy = e[2] - e[0], e[3] - e[1]
+    length = hypot(dx, dy)
+    return ((dx / length, dy / length) if length else (0.0, 0.0)), length
+
+
+def _strip(index: Index, one: tuple, two: tuple, min_m: float, shut_m: float) -> list[Strip]:
+    (i, e1), (j, e2) = one, two
+    (u, len1), (u2, len2) = _unit(e1), _unit(e2)
+    if len1 == 0 or len2 == 0 or abs(u[0] * u2[1] - u[1] * u2[0]) > SAME_WAY:
+        return []
+    if u[0] < -1e-9 or (abs(u[0]) <= 1e-9 and u[1] < 0):
+        u = (-u[0], -u[1])  # the same frame whichever way the wall was drawn
+    v = (-u[1], u[0])
+    sl = lambda x, y: (x * u[0] + y * u[1], x * v[0] + y * v[1])  # noqa: E731
+    (a1, l1), (b1, _) = sl(e1[0], e1[1]), sl(e1[2], e1[3])
+    (a2, la), (b2, lb) = sl(e2[0], e2[1]), sl(e2[2], e2[3])
+    s0, s1 = max(min(a1, b1), min(a2, b2)), min(max(a1, b1), max(a2, b2))
+    if s1 < s0 - 1e-9 or a2 == b2:
+        return []
+    across = lambda s: la + (lb - la) * (s - a2) / (b2 - a2) - l1  # noqa: E731
+    d0, d1 = across(s0), across(s1)
+    if d0 * d1 <= 0:
+        return []
+    sign = 1.0 if d0 > 0 else -1.0
+    items = index.items
+    r1, r2 = items[i].radius, items[j].radius
+    for n, e, toward in ((i, e1, sign), (j, e2, -sign)):
+        if items[n].polygon is not None and toward * _outward(items[n].polygon, e, v) <= 0:
+            return []  # the other edge is behind this cover's face
+    s0, s1 = _where_narrow(s0, s1, abs(d0) - r1 - r2, abs(d1) - r1 - r2, min_m, shut_m)
+    if s1 < s0:
+        return []
+    width = min(abs(across(s)) for s in (s0, s1)) - r1 - r2
+    middle = across((s0 + s1) / 2)
+    if sign > 0:
+        lo, hi, sides = l1 + r1, l1 + middle - r2, ((i, e1), (j, e2))
+    else:
+        lo, hi, sides = l1 + middle + r2, l1 - r1, ((j, e2), (i, e1))
+    pieces = _uncut(index, (i, j), u, v, s0, s1, lo, hi)
+    return [Strip(u, v, p0, p1, lo, hi, sides, width) for p0, p1 in pieces]
+
+
+def _outward(polygon: list[Point], e: Edge, v: Point) -> float:
+    """How much the cover edge's outward normal points along v."""
+    turned = polygon[1:] + polygon[:1]
+    area = sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(polygon, turned, strict=True))
+    dx, dy = e[2] - e[0], e[3] - e[1]
+    nx, ny = (dy, -dx) if area > 0 else (-dy, dx)
+    return nx * v[0] + ny * v[1]
+
+
+def _where_narrow(s0: float, s1: float, c0: float, c1: float, min_m: float, shut_m: float):
+    """The part of [s0, s1] where the clear width (c0 at s0, c1 at s1, linear) is narrow."""
+    lo, hi = shut_m - ROUND, min_m - ROUND
+    if s1 - s0 <= 1e-9:
+        return (s0, s1) if lo <= c0 < hi else (1.0, 0.0)
+    for limit, keep_below in ((hi, True), (lo, False)):
+        inside0 = (c0 < limit) == keep_below
+        inside1 = (c1 < limit) == keep_below
+        if not inside0 and not inside1:
+            return 1.0, 0.0
+        if inside0 != inside1:
+            cut = s0 + (limit - c0) / (c1 - c0) * (s1 - s0)
+            c_cut = limit
+            if inside0:
+                s1, c1 = cut, c_cut
+            else:
+                s0, c0 = cut, c_cut
+    return s0, s1
+
+
+def _uncut(index: Index, own: tuple, u: Point, v: Point, s0, s1, lo, hi) -> list[tuple]:
+    """[s0, s1] less the stretches where a third wall or cover reaches into the strip."""
+    corners = [(s * u[0] + t * v[0], s * u[1] + t * v[1]) for s in (s0, s1) for t in (lo, hi)]
+    xs, ys = [p[0] for p in corners], [p[1] for p in corners]
+    cuts = []
+    for n in index.near_box((min(xs) - 0.4, min(ys) - 0.4, max(xs) + 0.4, max(ys) + 0.4)):
+        if n in own:
+            continue
+        item = index.items[n]
+        r = item.radius
+        for e in item.edges:
+            a = (e[0] * u[0] + e[1] * u[1], e[0] * v[0] + e[1] * v[1])
+            b = (e[2] * u[0] + e[3] * u[1], e[2] * v[0] + e[3] * v[1])
+            part = _clip(a, b, lo + CUT_M - r, hi - CUT_M + r)
+            if part is None:
+                continue
+            c0, c1 = min(part) - r, max(part) + r
+            if c1 > s0 and c0 < s1:
+                cuts.append((c0, c1))
+    pieces, start = [], s0
+    for c0, c1 in sorted(cuts):
+        if c0 > start:
+            pieces.append((start, c0))
+        start = max(start, c1)
+    if start <= s1 and (start < s1 or not cuts):
+        pieces.append((start, s1))
+    return pieces
+
+
+def _clip(a: Point, b: Point, lo: float, hi: float) -> tuple[float, float] | None:
+    """The s-range of segment a-b (as (s, l)) where lo <= l <= hi."""
+    if lo > hi:
+        return None
+    (sa, la), (sb, lb) = a, b
+    if la == lb:
+        return (sa, sb) if lo <= la <= hi else None
+    t0, t1 = sorted(((lo - la) / (lb - la), (hi - la) / (lb - la)))
+    t0, t1 = max(t0, 0.0), min(t1, 1.0)
+    if t0 > t1:
+        return None
+    return sa + (sb - sa) * t0, sa + (sb - sa) * t1
+
+
+# --- lanes: strips joined along the way and round bends --------------------------------------
+
+
+class _Sets:
+    def __init__(self, n: int):
+        self.parent = list(range(n))
+
+    def root(self, n: int) -> int:
+        while self.parent[n] != n:
+            self.parent[n] = self.parent[self.parent[n]]
+            n = self.parent[n]
+        return n
+
+    def join(self, a: int, b: int) -> None:
+        a, b = self.root(a), self.root(b)
+        if a != b:
+            self.parent[max(a, b)] = min(a, b)
+
+    def groups(self) -> list[list[int]]:
+        out: dict[int, list[int]] = {}
+        for n in range(len(self.parent)):
+            out.setdefault(self.root(n), []).append(n)
+        return list(out.values())
+
+
+@dataclass
+class Chain:
+    """Strips that carry on one after another the same way: a straight stretch of lane."""
+
+    members: list[int]
+    u: Point
+    v: Point
+    s0: float
+    s1: float
+    ends: tuple[Point, Point]  # middle of the floor at s0 and at s1
+    width: float
+    flipped: set[int]  # strips whose lo and hi sides swap in this chain's frame
+
+
+def _frame(strip: Strip, u: Point) -> bool:
+    return strip.u[0] * u[0] + strip.u[1] * u[1] < 0
+
+
+def _span(strip: Strip, u: Point, v: Point) -> tuple[float, float, float, float]:
+    pts = strip.corners()
+    s = [p[0] * u[0] + p[1] * u[1] for p in pts]
+    l_ = [p[0] * v[0] + p[1] * v[1] for p in pts]
+    return min(s), max(s), min(l_), max(l_)
+
+
+def _near_pairs(boxes: list[tuple], pad: float):
+    """Pairs of boxes closer than `pad`, via 4 m squares."""
+    squares: dict[tuple[int, int], list[int]] = {}
+    for n, (x0, y0, x1, y1) in enumerate(boxes):
+        for ix in range(int((x0 - pad) // 4), int((x1 + pad) // 4) + 1):
+            for iy in range(int((y0 - pad) // 4), int((y1 + pad) // 4) + 1):
+                squares.setdefault((ix, iy), []).append(n)
+    seen = set()
+    for members in squares.values():
+        for a in members:
+            for b in members:
+                if a < b and (a, b) not in seen and box_gap(boxes[a], boxes[b]) <= pad:
+                    seen.add((a, b))
+                    yield a, b
+
+
+def _box(points: list[Point]) -> tuple[float, float, float, float]:
+    return (
+        min(p[0] for p in points),
+        min(p[1] for p in points),
+        max(p[0] for p in points),
+        max(p[1] for p in points),
+    )
+
+
+def _chains(strips: list[Strip], index: Index) -> list[Chain]:
+    sets = _Sets(len(strips))
+    boxes = [_box(s.corners()) for s in strips]
+    for a, b in _near_pairs(boxes, SIDE_OPEN_M + 0.5):
+        if _carries_on(strips[a], strips[b], index):
+            sets.join(a, b)
+    chains = []
+    for members in sets.groups():
+        main = max(members, key=lambda m: strips[m].s1 - strips[m].s0)
+        u, v = strips[main].u, strips[main].v
+        spans = {m: _span(strips[m], u, v) for m in members}
+        first = min(members, key=lambda m: spans[m][0])
+        last = max(members, key=lambda m: spans[m][1])
+        s0, s1 = spans[first][0], spans[last][1]
+        end0 = _centre(spans[first], s0, u, v)
+        end1 = _centre(spans[last], s1, u, v)
+        width = min(strips[m].width for m in members)
+        flipped = {m for m in members if _frame(strips[m], u)}
+        chains.append(Chain(members, u, v, s0, s1, (end0, end1), width, flipped))
+    return chains
+
+
+def _centre(span: tuple, s: float, u: Point, v: Point) -> Point:
+    l_ = (span[2] + span[3]) / 2
+    return (s * u[0] + l_ * v[0], s * u[1] + l_ * v[1])
+
+
+def _carries_on(a: Strip, b: Strip, index: Index) -> bool:
+    """Is b the same lane as a, further along (or alongside) the same way?"""
+    if abs(a.u[0] * b.u[1] - a.u[1] * b.u[0]) > SAME_WAY:
+        return False
+    flip = _frame(b, a.u)
+    bs0, bs1, bl0, bl1 = _span(b, a.u, a.v)
+    if min(a.hi, bl1) - max(a.lo, bl0) < 0.5 * min(a.width, b.width):
+        return False  # side by side, not one after the other
+    if bs0 > a.s1 + 1e-6:
+        first, second, ahead = a, b, True
+    elif bs1 < a.s0 - 1e-6:
+        first, second, ahead = b, a, False
+    else:
+        return True  # they overlap: one floor
+    u, v = a.u, a.v
+    f_span = _span(first, u, v)
+    s_span = _span(second, u, v)
+    if index.crosses(_centre(f_span, f_span[1], u, v), _centre(s_span, s_span[0], u, v)):
+        return False  # something stands across the way between them
+    open_at = []
+    for side in (0, 1):
+        f_side = first.sides[side if not (flip and not ahead) else 1 - side]
+        s_side = second.sides[side if not (flip and ahead) else 1 - side]
+        if f_side[0] == s_side[0]:
+            continue  # the same wall or cover runs on: closed
+        f_end = max(_along(f_side[1], u))
+        s_start = min(_along(s_side[1], u))
+        r = index.items[f_side[0]].radius, index.items[s_side[0]].radius
+        start, stop = f_end + r[0], s_start - r[1]
+        if stop > start:
+            if stop - start > SIDE_OPEN_M + ROUND:
+                return False  # a wide opening on one side ends the lane
+            open_at.append((start, stop))
+    if len(open_at) == 2:
+        both = min(open_at[0][1], open_at[1][1]) - max(open_at[0][0], open_at[1][0])
+        if both >= CROSS_OPEN_M - ROUND:
+            return False  # a cross street: open on both sides for 2 m or more
+    return True
+
+
+def _along(e: Edge, u: Point) -> tuple[float, float]:
+    return e[0] * u[0] + e[1] * u[1], e[2] * u[0] + e[3] * u[1]
+
+
+def _lanes(chains: list[Chain], strips: list[Strip], index: Index) -> list[tuple[list[int], bool]]:
+    """Chains joined round bends: (chains, is it 2 m or longer)."""
+    sets = _Sets(len(chains))
+    boxes = [_box(list(c.ends)) for c in chains]
+    for a, b in _near_pairs(boxes, 2 * LANE_M):
+        one, two = chains[a], chains[b]
+        if abs(one.u[0] * two.u[1] - one.u[1] * two.u[0]) <= SAME_WAY:
+            continue
+        reach = max(one.width, two.width) + WALL_THICKNESS_M + ROUND
+        for p in one.ends:
+            for q in two.ends:
+                if hypot(p[0] - q[0], p[1] - q[1]) <= reach and not index.crosses(p, q):
+                    sets.join(a, b)
+    lanes = []
+    for members in sets.groups():
+        length = sum(chains[c].s1 - chains[c].s0 for c in members)
+        lanes.append((members, length >= LANE_M - ROUND))
+    return lanes
+
+
+def _across(gap: Gap, members: list[int], strips: list[Strip], chains: list[Chain], index) -> bool:
+    """Does the gap run from one side of the lane to the other, on its floor?"""
+    for c in members:
+        chain = chains[c]
+        lo_edges = [strips[m].sides[1 if m in chain.flipped else 0] for m in chain.members]
+        hi_edges = [strips[m].sides[0 if m in chain.flipped else 1] for m in chain.members]
+        for p, q in ((gap.a, gap.b), (gap.b, gap.a)):
+            if _touches(p, lo_edges, index) and _touches(q, hi_edges, index):
+                if _on_floor(gap.middle, [c], strips, chains, reach=gap.width / 2 + 0.1):
+                    return True
+    return False
+
+
+def _touches(p: Point, sides: list[tuple[int, Edge]], index: Index) -> bool:
+    return any(to_edge(*p, e)[0] <= index.items[n].radius + ON_M for n, e in sides)
+
+
+def _on_floor(p: Point, members, strips, chains, reach: float = 0.0) -> bool:
+    for c in members:
+        chain = chains[c]
+        u, v = chain.u, chain.v
+        s = p[0] * u[0] + p[1] * u[1]
+        if not chain.s0 - reach <= s <= chain.s1 + reach:
+            continue
+        l_ = p[0] * v[0] + p[1] * v[1]
+        for m in chain.members:
+            _, _, l0, l1 = _span(strips[m], u, v)
+            if l0 - 0.1 <= l_ <= l1 + 0.1:
+                return True
+    return False
+
+
+# --- doors -----------------------------------------------------------------------------------
+
+
+def _doors(gaps: list[Gap], groups: list[int | None], index: Index) -> list[Passage]:
+    """One passage per opening; gaps beside, behind or around it are part of it."""
+    opening = [_in_line(index, g) for g in gaps]
+    at = [_vertices(index, g.a) | _vertices(index, g.b) for g in gaps]
+    sets = _Sets(len(gaps))
+    same = _Sets(len(gaps))
+    for a in range(len(gaps)):
+        for b in range(a + 1, len(gaps)):
+            if groups[a] is not None and groups[a] == groups[b]:
+                sets.join(a, b)  # both ends of a short narrow box: one door
+                same.join(a, b)
+            elif (not opening[a] or not opening[b]) and at[a] & at[b]:
+                sets.join(a, b)
+            if opening[a] and opening[b] and _same_opening(gaps[a], gaps[b]):
+                sets.join(a, b)
+                same.join(a, b)
+    out = []
+    for members in sets.groups():
+        doors: dict[int, list[int]] = {}
+        for m in members:
+            if opening[m]:
+                doors.setdefault(same.root(m), []).append(m)
+        if not doors:
+            best = min((gaps[m] for m in members), key=_rank)
+            out.append(Passage(best.width, best.middle))
+            continue
+        widths = {d: min(gaps[m].width for m in ms) for d, ms in doors.items()}
+        for m in members:
+            if not opening[m]:
+                d = min(doors, key=lambda d: _distance_to(gaps[m], [gaps[k] for k in doors[d]]))
+                widths[d] = min(widths[d], gaps[m].width)
+        for d, ms in doors.items():
+            best = min((gaps[m] for m in ms), key=_rank)
+            out.append(Passage(widths[d], best.middle))
+    return out
+
+
+def _distance_to(gap: Gap, others: list[Gap]) -> float:
+    return min(to_edge(*gap.middle, (*o.a, *o.b))[0] for o in others)
+
+
+def _vertices(index: Index, p: Point) -> set[tuple]:
+    """The wall ends and cover corners this gap end sits at."""
+    x, y = p
+    found = set()
+    for n in index.near_box((x - 0.5, y - 0.5, x + 0.5, y + 0.5)):
+        item = index.items[n]
+        for e in item.edges:
+            for vx, vy in ((e[0], e[1]), (e[2], e[3])):
+                if hypot(x - vx, y - vy) <= item.radius + ON_M:
+                    found.add((n, round(vx, 3), round(vy, 3)))
+    return found
+
+
+def _in_line(index: Index, gap: Gap) -> bool:
+    """Is the gap an opening in a wall: does a wall end at it and carry on along its line?"""
+    for p, q in ((gap.a, gap.b), (gap.b, gap.a)):
+        length = hypot(p[0] - q[0], p[1] - q[1])
+        if length == 0:
+            continue
+        d = ((p[0] - q[0]) / length, (p[1] - q[1]) / length)
+        x, y = p
+        for n in index.near_box((x - 0.5, y - 0.5, x + 0.5, y + 0.5)):
+            item = index.items[n]
+            if item.polygon is not None:
+                continue
+            e = item.edges[0]
+            for (vx, vy), (wx, wy) in (((e[0], e[1]), (e[2], e[3])), ((e[2], e[3]), (e[0], e[1]))):
+                run = hypot(wx - vx, wy - vy)
+                if run < WALL_THICKNESS_M or hypot(x - vx, y - vy) > item.radius + ON_M:
+                    continue  # a post shorter than a wall is thick has no line of its own
+                if ((wx - vx) * d[0] + (wy - vy) * d[1]) / run >= IN_LINE:
+                    return True
+    return False
+
+
+def _same_opening(g: Gap, h: Gap) -> bool:
+    """Do two openings lie on one line and overlap: one door measured twice?"""
+    length = hypot(g.b[0] - g.a[0], g.b[1] - g.a[1])
+    other = hypot(h.b[0] - h.a[0], h.b[1] - h.a[1])
+    if length == 0 or other == 0:
+        return False
+    d = ((g.b[0] - g.a[0]) / length, (g.b[1] - g.a[1]) / length)
+    e = ((h.b[0] - h.a[0]) / other, (h.b[1] - h.a[1]) / other)
+    if abs(d[0] * e[1] - d[1] * e[0]) > SAME_LINE:
+        return False
+    mx, my = h.middle[0] - g.a[0], h.middle[1] - g.a[1]
+    if abs(d[0] * my - d[1] * mx) > 0.1:
+        return False
+    ts = [(p[0] - g.a[0]) * d[0] + (p[1] - g.a[1]) * d[1] for p in (h.a, h.b)]
+    return min(length, max(ts)) - max(0.0, min(ts)) > ROUND

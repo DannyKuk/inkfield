@@ -1,7 +1,7 @@
 """The rule framework: result type, shared context, registry.
 
 A rule is `(ctx: RuleContext) -> RuleResult`, registered with `@rule(...)` in its own module
-`app/rules/rule_<name>.py`; `run_all` imports every such module.
+`app/rules/rule_<name>.py`; `check` imports every such module.
 """
 
 import importlib
@@ -142,6 +142,6 @@ def run_rule(rule_id: int, layout: Layout, config: Config | None = None) -> Rule
     return load_rules()[rule_id](RuleContext(layout, config))
 
 
-def run_all(layout: Layout, config: Config | None = None) -> list[RuleResult]:
+def check(layout: Layout, config: Config | None = None) -> list[RuleResult]:
     ctx = RuleContext(layout, config)
     return [fn(ctx) for fn in load_rules().values()]

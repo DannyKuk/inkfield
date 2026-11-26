@@ -6,8 +6,7 @@ from pathlib import Path
 import pytest
 
 from app.layout import Layout
-from app.rules.base import load_rules
-from app.rules.check import check
+from app.rules.base import check
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SAMPLES = ["digital-sketch.layout.json", "paper-sketch.layout.json"]
@@ -20,14 +19,16 @@ def sample(name: str) -> Layout:
 @pytest.mark.parametrize("name", SAMPLES)
 def test_check_runs_every_rule_in_order(name):
     results = check(sample(name))
-    assert [r.id for r in results] == sorted(load_rules())
+    assert [r.id for r in results] == list(range(1, 12))
 
 
 @pytest.mark.serial
 @pytest.mark.parametrize("name", SAMPLES)
-def test_check_is_under_200_ms_warm(name):
+def test_check_is_under_200_ms(name):
     layout = sample(name)
-    check(layout)  # warm: imports and one-off setup are paid here
+    start = time.perf_counter()
+    check(layout)
+    assert time.perf_counter() - start < 0.2, "first call"
     best = float("inf")
     for _ in range(3):
         start = time.perf_counter()

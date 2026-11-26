@@ -33,4 +33,4 @@
 
 ## Running all rules
 
-`app.rules.check.check(layout)` runs every rule in rule-number order on one shared context, so grids and sight fields are built once. It takes about 30 ms on both samples (the first call included), checked by a best-of-3 warm test under 200 ms.
+`app.rules.base.check(layout)` runs every rule in rule-number order on one shared context, so grids and sight fields are built once. It takes about 30 ms on both samples (the first call included), checked by a best-of-3 warm test under 200 ms.

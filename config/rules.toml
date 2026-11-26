@@ -11,6 +11,20 @@ min_fraction = 0.6
 type = "must"
 # No numbers: the two spawns must not have a line of sight to each other.
 
+[spawn_camping]  # rule 3: no spawn camping
+type = "must"
+# An enemy walking from the other spawn must need at least this long to reach any spot that sees a spawn.
+min_seconds = 5.0
+# Walking speed in m/s, the same as the bots (so the rule and the playtest agree).
+speed_m_s = 5.0
+
 [objective_hidden]  # rule 5: X not visible from a spawn
 type = "must"
 # No numbers: neither spawn may have a line of sight to the objective (X).
+
+[timing_to_x]  # rule 11: similar timing to X
+type = "suggest"
+# The two spawns' walking times to X may differ by at most this share of the slower walk (0.10 = 10%).
+max_difference = 0.10
+# Walking speed in m/s, the same as the bots; it only turns metres into the seconds shown.
+speed_m_s = 5.0

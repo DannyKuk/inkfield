@@ -120,14 +120,6 @@ def test_a_plain_closed_box_wider_than_a_cover_is_asked_about():
     assert "walls" in [a.kind for a in find_enclosed_areas(reading, MARKERS)]
 
 
-plain_box = pytest.mark.xfail(
-    strict=True, reason="tracer drops a side of a closed loop until the big-rectangle fix lands"
-)
-test_a_plain_closed_box_wider_than_a_cover_is_asked_about = plain_box(
-    test_a_plain_closed_box_wider_than_a_cover_is_asked_about
-)
-
-
 def _square(side_m: float) -> np.ndarray:
     """One closed square of lines, the page otherwise empty (10 px per m)."""
     image = Image.new("L", (800, 450), 255)

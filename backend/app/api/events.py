@@ -39,11 +39,10 @@ def stop_streams(app: FastAPI) -> None:
 
 
 def stop_streams_on_signal(app: FastAPI, loop: asyncio.AbstractEventLoop) -> Callable[[], None]:
-    """Also ends the streams when SIGINT or SIGTERM arrives, before the server waits for them.
+    """Also ends the streams on SIGINT or SIGTERM, before the server waits for them.
 
-    uvicorn waits for open responses before it runs the app's shutdown, so an open stream
-    would block Ctrl+C and reloads. The server's own handler still runs afterwards. Returns a
-    function that puts the earlier handlers back.
+    uvicorn waits for open responses before it shuts the app down, so an open stream would block
+    Ctrl+C and reloads. Returns a function that puts the earlier handlers back.
     """
     if threading.current_thread() is not threading.main_thread():
         return lambda: None  # signal handlers can only be set from the main thread (not in tests)
@@ -75,10 +74,8 @@ async def run_events(
 ) -> AsyncIterator[ServerSentEvent]:
     """Stored events after `Last-Event-ID`, then live ones, as `id`, `event` and JSON `data`.
 
-    The stream stays open while the run works or waits for an answer and ends after
-    `finished` or `error`, or at server shutdown. A run with nothing running and no open
-    question (stopped by a crash, or never started) gets a last `finished` event without an id,
-    whose `status` says why (`stalled`, `queued`), and the stream ends.
+    A run with nothing running and no open question (crashed, or never started) gets a last
+    `finished` event without an id, whose `status` says why (`stalled`, `queued`).
     """
     runner = request.app.state.runner
     drivers = request.app.state.drivers

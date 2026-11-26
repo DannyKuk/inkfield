@@ -1,15 +1,4 @@
-"""Uploads: accept a photo or image, re-save it as a PNG with no metadata, store it.
-
-The goal is that no photo metadata (GPS, device, time stamps) ever reaches the pipeline or disk.
-The raw bytes are only ever held in memory: they are checked, decoded, copied pixel by pixel into
-a fresh image and written out as a new PNG. Nothing the client sends (file name, content type)
-is trusted or used; the type is detected from the bytes and the stored name is random.
-
-What is dropped: EXIF (incl. GPS), XMP, IPTC, text chunks, thumbnails and the ICC colour profile.
-The EXIF rotation is applied to the pixels first, so the sketch is not turned. Dropping the ICC
-profile can shift colours slightly on wide-gamut phone photos; a pencil sketch does not need them.
-Transparency is flattened onto white. Animated or multi-frame files keep their first frame.
-"""
+"""Uploads: decode an image in memory, re-save only its pixels as a PNG, store it."""
 
 import io
 import os
@@ -110,10 +99,7 @@ def strip_to_pixels(data: bytes, source_format: str) -> Image.Image:
 
 
 def store_upload(data: bytes, settings: Settings | None = None) -> StoredUpload:
-    """Validate an uploaded image and store it, metadata-free, under `<data_dir>/uploads/`.
-
-    Raises FileTooLarge, UnsupportedType, ImageTooBig or CorruptImage (all UploadError).
-    """
+    """Validate an uploaded image and store it, metadata-free, under `<data_dir>/uploads/`."""
     settings = settings or get_settings()
     if len(data) > MAX_UPLOAD_BYTES:  # before any decoding
         raise FileTooLarge(f"file is larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB")

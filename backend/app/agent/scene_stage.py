@@ -31,8 +31,7 @@ def _short(error: BlenderError) -> str:
 async def build_scene(layout: dict[str, Any], folder: Path) -> dict[str, Any]:
     """Builds the scene into `folder`; returns the theme and the file names inside it.
 
-    The theme is the layout's own, else the default. Blender runs as a subprocess that is
-    killed when this is cancelled; a failed or cancelled build leaves no files behind.
+    The theme is the layout's own, else the default. A failed or cancelled build leaves no files.
     """
     parsed = Layout.model_validate(layout)
     theme = parsed.theme or DEFAULT_THEME

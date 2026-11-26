@@ -1,19 +1,4 @@
-"""Line of sight, exact against the layout's geometry (no grid involved).
-
-A sight line is the straight segment between two points in metres. It is blocked by
-- a wall: the wall's centre line thickened to 0.4 m (round ends, the same shape the grid uses);
-- a full cover: its polygon, the border included, and a point standing inside it is walled in;
-and it passes over low cover. Touching counts as blocked (a line grazing a wall's surface or a
-cover's corner is blocked), so nothing hides in a rounding error; a line that clears a surface by
-any real margin is free. The edge of the map blocks nothing: sight lines may leave `size_m`.
-
-Eye height is ignored: low is ~1 m and full ~3 m, so one flat test per height class is enough.
-
-Markers: `Sight.from_layout` snaps a start or end point that stands in a blocked cell (a marker
-drawn on a wall edge or inside a cover) to the same free cell centre the walking code uses
-(`Grid.standing_point`), so "sees" and "walks to" talk about the same spot; a point with no free
-cell near it sees nothing and is seen by nothing. `Sight.exact` skips this and tests the raw points.
-"""
+"""Exact line of sight against the layout's geometry: walls and full covers block, low cover not."""
 
 import numpy as np
 
@@ -34,7 +19,7 @@ class Sight:
         grid: Grid | None = None,
     ):
         self.full_covers = full_covers
-        self.grid = grid  # when set, points in blocked cells are snapped (see the docstring)
+        self.grid = grid  # when set, points in blocked cells are snapped
         # every blocking segment with its radius: walls are thick, cover borders are lines
         self._segments = [(a, b, wall_radius) for a, b in walls]
         for poly in full_covers:

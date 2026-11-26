@@ -9,7 +9,7 @@ const FIXTURES = new URL("../../../../backend/tests/fixtures/", import.meta.url)
 const schema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
 const validate = new Ajv2020({ strict: false }).compile<Layout>(schema);
 
-test("committed types match docs/layout.schema.json", async () => {
+test("committed types match the layout JSON Schema", async () => {
   expect(readFileSync(OUTPUT_PATH, "utf8")).toBe(await generate());
 });
 

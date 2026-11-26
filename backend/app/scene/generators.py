@@ -1,7 +1,4 @@
-"""Generators: `(theme, params, rng) -> shapes`, each with a pydantic params model for its schema.
-
-Params are in layout coordinates (y down); shapes are in Blender space (y = -layout y, z up).
-"""
+"""Generators: `(theme, params, rng) -> shapes`, each with a pydantic params model."""
 
 import math
 import random

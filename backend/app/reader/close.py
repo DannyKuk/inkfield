@@ -1,7 +1,4 @@
-"""Close nearly-closed boxes into covers: bridge a small corner gap in a small box.
-
-Doors, rooms and open letters are left alone. Distances are shares of the image width.
-"""
+"""Close nearly-closed boxes into covers: bridge a small corner gap in a small box."""
 
 import cv2
 import numpy as np

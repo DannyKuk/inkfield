@@ -1,8 +1,4 @@
-"""Runs INSIDE Blender (`blender --background --python blender_build.py -- scene.json`).
-
-Turns the shapes in a scene spec into meshes, optionally exports a .glb (`--glb path`) and renders
-a preview (`--preview path`), then prints {"objects": <count>, ...seconds per step}.
-"""
+"""Runs INSIDE Blender: turns a scene spec into meshes, optionally exports a .glb and a preview."""
 
 import json
 import math

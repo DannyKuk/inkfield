@@ -1,7 +1,4 @@
-"""The arena bots play on: walk grid, sight, cover and the lanes each team walks.
-
-Cells are (row, col) as in `Grid`, or a flat index `row * cols + col`; positions are metres.
-"""
+"""The arena bots play on: walk grid, sight, cover and the lanes each team walks."""
 
 import copy
 import math

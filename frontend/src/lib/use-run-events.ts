@@ -140,12 +140,9 @@ function isOver(events: RunEvent[]): boolean {
 }
 
 /**
- * The event to add, or null for one already shown.
- *
- * A browser gives an event without an `id` (the closing `finished` of an idle run, a re-sent
- * open `question`) the id of the one before it, and a new connection replays from the start. So
- * an event is old when its id is below the newest, or equal to it and the same as the event with
- * that id or as the last one shown; otherwise it is new (and keeps no id when it had none).
+ * The event to add, or null for one already shown. A browser gives an event without an `id` the id
+ * of the one before it, and a new connection replays from the start, so equal ids are compared by
+ * content.
  */
 function admit(events: RunEvent[], incoming: RunEvent): RunEvent | null {
   const newest = events.reduce((top, e) => Math.max(top, e.id ?? 0), 0);

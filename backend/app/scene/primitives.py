@@ -1,7 +1,4 @@
-"""What generators produce: plain shapes in Blender space (metres, z up).
-
-Generators return these instead of touching Blender, so they are testable without it.
-"""
+"""Plain shapes in Blender space (metres, z up) that generators return, testable without Blender."""
 
 from typing import Annotated, Literal
 

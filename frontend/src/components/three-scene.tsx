@@ -3,8 +3,8 @@
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 
-// Test scene for #37: a ground plane and two boxes standing in for a wall and a piece of cover.
-// Real map scenes (#80) replace the contents; the Canvas and controls stay.
+// Test scene: a ground plane and two boxes standing in for a wall and a piece of cover.
+// Real map scenes replace the contents; the Canvas and controls stay.
 export default function ThreeScene() {
   return (
     <Canvas camera={{ position: [8, 7, 10], fov: 45 }} shadows="percentage" frameloop="demand">

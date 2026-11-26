@@ -1,8 +1,4 @@
-"""The one settings object. Every module reads configuration from here, never from os.environ.
-
-Keys are SecretStr: they print as '**********' in reprs, logs and model_dump(); the value only
-leaves through get_secret_value(), called at the one place that sends the request.
-"""
+"""The one settings object: modules read configuration from here, never from os.environ."""
 
 import sys
 from functools import lru_cache
@@ -17,10 +13,9 @@ ENV_FILE = REPO_ROOT / ".env"
 
 
 def repo_roots() -> list[Path]:
-    """This checkout and, when it is a git worktree, the main checkout it belongs to.
+    """This checkout and, when it is a worktree, the main checkout it belongs to.
 
-    Read from the `.git` file's pointer (`gitdir: <main>/.git/worktrees/<name>`) without running
-    git: the worktree's `commondir` file names the main `.git` folder.
+    Found from the `.git` file's pointer and the worktree's `commondir`, without running the tool.
     """
     roots = [REPO_ROOT]
     git_file = REPO_ROOT / ".git"
@@ -38,8 +33,7 @@ def repo_roots() -> list[Path]:
 def is_inside_repo(path: Path) -> bool:
     """True when `path` is, or is under, a repo checkout (also via other spellings of the path).
 
-    Compares file identity (samefile) up the existing ancestors, not path strings, so a different
-    letter case on macOS or a symlink does not slip through.
+    Compares file identity (samefile), not path strings, so letter case or a symlink does not slip.
     """
     roots = [r for r in repo_roots() if r.exists()]
     for candidate in (path, *path.parents):

@@ -1,10 +1,4 @@
-"""Large closed-in areas: solid block or room? Jev gives a lean, the user always decides.
-
-An area is large when its walkable floor reaches rule 10's threshold, for both kinds. Two kinds:
-a region walled in by walls that neither spawn can reach, and a closed outline the reader took
-for a cover but that is as big as a room. Small closed shapes stay covers and are never asked
-about. The reading is not changed: until the user answers, the area stays as drawn.
-"""
+"""Large closed-in areas: solid block or room? Jev gives a lean, the user always decides."""
 
 import io
 from dataclasses import dataclass, replace
@@ -137,11 +131,8 @@ def find_enclosed_areas(
 ) -> list[EnclosedArea]:
     """Large areas nobody can reach from the spawns, biggest first. Code only, no model.
 
-    Needs the markers: "nobody can reach" means from the spawns, and without them the whole
-    walled-in play area would look like a sealed block. Both kinds are measured as rule 10 does
-    (walkable floor inside the walls, against its threshold). Not asked about: an area that holds
-    the objective (a wrong marker, which the marker checks and rule 10 flag), nor an area inside
-    another one that is asked.
+    Needs the markers: without them the whole walled-in play area would look like a sealed block.
+    Skips an area that holds the objective, and an area inside another one that is asked.
     """
     config = config if config is not None else load_config()
     floor = _Floor(reading.to_layout(markers), config)
@@ -200,9 +191,8 @@ def ask_block_or_room(
 ) -> list[ShapeQuestion]:
     """One question for the user per large area nobody can reach, biggest first.
 
-    Jev is asked once for all areas (no call when there are none); its answer only becomes the
-    suggestion. A refused or failed call, or one the budget or price list stops, still gives the
-    question, without a suggestion.
+    Jev is asked once for all areas; its answer only becomes the suggestion, so a refused or
+    failed call still gives the question.
     """
     areas = find_enclosed_areas(reading, markers, config)
     if not areas:

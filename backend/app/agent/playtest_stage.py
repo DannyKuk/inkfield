@@ -198,10 +198,8 @@ async def playtest_layout(
 ) -> dict[str, Any]:
     """Plays the layout and reports; `on_progress` gets the share done after each batch.
 
-    The bots run in a child process (the event loop stays free), in their own process group.
-    A cancel, a timeout or the child dying kills the whole group at once. Each fix round gets
-    its own seeds, so a fix is not tuned to one set of dice; `batches` lists them, and
-    `bots.run(layout, rounds, seed)` with one of them reproduces that batch.
+    The bots run in a child process in their own process group, so a cancel, timeout or crash
+    kills them all at once. Each fix round gets its own seeds, so a fix is not tuned to one dice.
     """
     Layout.model_validate(layout)  # a bad layout fails here, not in the child
     seeds = [round_no * BATCHES + i for i in range(BATCHES)]

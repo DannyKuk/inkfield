@@ -1,6 +1,6 @@
 import { Card } from "@/components/ui/card";
 
-// Placeholder: #77 fills this with live stage status from the run events.
+// Placeholder until it shows live stage status from the run events.
 const STAGES = [
   { name: "Read", note: "Reads your sketch" },
   { name: "Check", note: "Checks the map rules" },

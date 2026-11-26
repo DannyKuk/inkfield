@@ -1,12 +1,4 @@
-"""Prompt loader. Prompts live only in `prompts/*.md` (docs/decisions/prompts.md).
-
-A prompt file is YAML front matter (`name`, `version` as a quoted string, `model`) followed by the
-prompt text. `{placeholder}` (lowercase identifier in single braces) is filled by `render`. JSON
-examples are left alone; `\\{` writes a literal `{`; a brace token that looks like a mistyped
-placeholder (`{mapName}`, `{ map }`, `{map-name}`, `{map.width}`, `{map[0]}`) raises. A
-placeholder without a value raises, and so does a value without a placeholder (a typo would
-otherwise silently drop data).
-"""
+"""Prompt loader: reads `prompts/*.md` (front matter plus text) and fills `{placeholder}`s."""
 
 import hashlib
 import re

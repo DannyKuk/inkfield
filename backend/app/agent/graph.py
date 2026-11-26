@@ -1,12 +1,10 @@
 """The pipeline as a LangGraph graph; the fix stages (`propose_fixes`, `apply`) are stubs.
 
-    read -> check -> playtest -> fair? -- yes --> scene
-                                   | no (and rounds left)
-                                   v
-                          propose_fixes -> approve (interrupt) -> apply -> check ...
+    read -> check -> playtest -> scene (when fair or out of rounds)
+    else propose_fixes -> approve -> apply -> check -> playtest ...
 
 `approve` only asks and records: code above `interrupt()` runs again on resume, so bots and
-models get their own node before it. Nodes report progress with `get_stream_writer()`.
+models get their own node before it.
 """
 
 from collections.abc import Callable

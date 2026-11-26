@@ -149,10 +149,12 @@ def test_letters_pause_the_run_and_the_answer_resumes_it(client, monkeypatch) ->
     assert all(o["image"].startswith("data:image/png;base64,") for o in options)
     assert all(len(o["image"]) < 6000 for o in options)  # kept small: it is stored per question
     assert all(len(o["position"]) == 2 and o["radius"] > 0 for o in options)
+    assert [o["lost"] for o in options] == [x == "X" for x in labels]  # the paper X: 2 m, no shape
     assert run["versions"] == []  # nothing is read until the user answers
 
     picks = {o["id"]: label for o, label in zip(options, labels, strict=True)}
-    for bad in ("A", "{not json", json.dumps({**picks, "c99": "A"}), json.dumps({"c0": "A"})):
+    partial = {k: v for k, v in picks.items() if v != "other"}  # every mark needs a label
+    for bad in ("A", "{not json", json.dumps({**picks, "c99": "A"}), json.dumps(partial)):
         response = send(client, run, bad)
         assert response.status_code == 422, bad
         assert response.json()["error"]["code"] == "invalid_answer"
@@ -160,6 +162,29 @@ def test_letters_pause_the_run_and_the_answer_resumes_it(client, monkeypatch) ->
     run = settle(client, run["id"])
     assert (run["status"], run["stage"], run["question"]["round"]) == ("waiting", "approve", 1)
     assert client.get(f"/runs/{run['id']}").json()["layout"] == replayed_layout()
+
+
+def test_a_lost_mark_labelled_other_is_left_out(client, monkeypatch) -> None:
+    """The user calls the tiny X "other" and a box X: the box becomes X, the tiny mark goes."""
+    labels = true_labels(paper())
+    use_jev(monkeypatch, FakeJev(["other"] * len(labels)))
+    run = start(client, paper())
+    options = run["question"]["options"]
+    tiny = labels.index("X")
+    box = next(i for i, o in enumerate(options) if labels[i] == "other" and not o["lost"])
+    picks = {
+        o["id"]: ("other" if i == tiny else "X" if i == box else labels[i])
+        for i, o in enumerate(options)
+    }
+    assert send(client, run, json.dumps(picks)).status_code == 202
+    run = settle(client, run["id"])
+    layout = client.get(f"/runs/{run['id']}").json()["layout"]
+    assert layout["markers"]["objective"] == options[box]["position"]
+    before = replayed_layout()
+    assert len(layout["covers"]) == len(before["covers"]) - 1  # the box is the marker now
+    tx, ty = options[tiny]["position"]
+    ends = [p for w in layout["walls"] for p in (w["a"], w["b"])]
+    assert all(abs(x - tx) > 1 or abs(y - ty) > 1 for x, y in ends)  # nothing left of the mark
 
 
 def test_skipping_the_letters_fails_the_run_with_a_reason(client, monkeypatch) -> None:

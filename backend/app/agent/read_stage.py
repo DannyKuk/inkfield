@@ -113,14 +113,14 @@ def _cutout_option(reading: Reading, index: int, read: str | None, lost: bool) -
 
 
 def letter_picks(question: dict[str, Any], answer: str) -> dict[str, str]:
-    """The letters answer, `{"c0": "A", ...}`, checked; a missing option counts as "other"."""
+    """The letters answer, `{"c0": "A", ...}` with a pick for every option, checked."""
     try:
         picks = json.loads(answer)
     except ValueError:
         raise ValueError("the letters answer must be a JSON object: option id to letter") from None
     ids = {option["id"] for option in question["options"]}
-    if not isinstance(picks, dict) or not picks.keys() <= ids:
-        raise ValueError(f"the letters answer must map option ids {sorted(ids)} to letters")
+    if not isinstance(picks, dict) or picks.keys() != ids:  # a `lost` mark goes only if labelled
+        raise ValueError(f"the letters answer must map every option id {sorted(ids)} to a letter")
     if not all(value in (*LETTERS, OTHER) for value in picks.values()):
         raise ValueError(f"each pick must be one of {[*LETTERS, OTHER]}")
     if sorted(v for v in picks.values() if v != OTHER) != sorted(LETTERS):

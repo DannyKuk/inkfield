@@ -133,7 +133,7 @@ def build_graph(
         progress("scene", progress=0.0)
         built = await scene_stage.build_scene(current_layout(state), folder)
         progress("scene", progress=1.0)
-        return {"scene": built}
+        return {"scene": {**built, "layout_version": current_version(state)}}
 
     def after_read(state: PipelineState) -> str:
         if state.get("read_again"):

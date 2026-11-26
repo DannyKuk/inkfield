@@ -361,10 +361,11 @@ def test_a_call_is_a_ledger_row_with_jev_s_cost(tmp_path):
     assert call.cost_usd == 0.00020097 and call.error is None
 
 
-def test_a_call_without_a_reported_cost_is_priced_from_the_price_file(tmp_path):
-    client = live(answering({"q": GOOD}), tmp_path)
+def test_a_call_without_a_reported_cost_is_priced_per_input_token(tmp_path):
+    usage = {"input_tokens": 4785, "output_tokens": 228}
+    client = live(answering({"q": GOOD}, usage=usage), tmp_path)
     client.decide("s", ONE)
-    assert client.ledger.spent == pytest.approx(0.0006)
+    assert client.ledger.spent == pytest.approx(4785 * 0.042 / 1_000_000)  # output is free
 
 
 @pytest.mark.parametrize(
@@ -406,7 +407,7 @@ def test_odd_usage_is_dropped_and_the_call_still_gets_its_row(tmp_path, usage):
     assert isinstance(client.decide("s", ONE)["q"], ChoiceAnswer)
     (call,) = client.ledger.store.calls("run")
     assert (call.prompt_tokens, call.completion_tokens, call.error) == (0, 0, None)
-    assert call.cost_usd == pytest.approx(0.0006)  # the price file's, not the odd value
+    assert call.cost_usd == 0  # no usable tokens, so the price file prices it at 0
 
 
 def test_a_failure_after_the_call_still_settles_the_ticket(tmp_path, monkeypatch):

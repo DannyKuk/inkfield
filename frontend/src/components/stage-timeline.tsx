@@ -53,10 +53,12 @@ interface StageTimelineProps {
   error?: ApiError | null;
   /** Reopens the question dialog; shown on the stage that waits. */
   onAnswerQuestion?: () => void;
+  /** The waiting question is being answered with Stop fixing; say so instead of asking. */
+  stopping?: boolean;
 }
 
 /** The five stages with live status, drawn from the run's events. */
-export function StageTimeline({ events, state, error, onAnswerQuestion }: StageTimelineProps) {
+export function StageTimeline({ events, state, error, onAnswerQuestion, stopping }: StageTimelineProps) {
   if (state === "failed") {
     return (
       <Alert variant="destructive">
@@ -87,7 +89,9 @@ export function StageTimeline({ events, state, error, onAnswerQuestion }: StageT
                       <span className="text-muted-foreground">{i + 1}. </span>
                       {stage.name}
                     </p>
-                    <Badge variant={VARIANT[stage.status]}>{LABEL[stage.status]}</Badge>
+                    <Badge variant={VARIANT[stage.status]}>
+                      {stopping && stage.status === "waiting" ? "Stopping" : LABEL[stage.status]}
+                    </Badge>
                   </div>
                   <p className="text-xs text-muted-foreground">
                     {stage.key === "fix" && stage.status === "not_started" ? "Coming in M2" : stage.note}

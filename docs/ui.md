@@ -286,12 +286,23 @@ Purpose: after each fix round, pick one of 2-3 bot-checked options, skip, or sto
 
 ```
 +--------------------------------------------------------------------+
-| Fix round 2 of 4: Objective                                        |
+| Fix round 2 of 4: Objective                        1 of 4 rounds done |
 | (v) Ideas from the agent   (*) Testing with bots   ( ) Re-test     |
-|     3 ideas, 14 s              option 2 of 3 [====>  ] 400/600     |
-|                                                    [ Stop fixing ] |
+|     3 ideas                    option 2 of 3,                      |
+|                                400 of 600 bot rounds               |
+| 40% [=========>                                                  ]|
+| The options appear together when the round is done.  [Stop fixing] |
 +--------------------------------------------------------------------+
 ```
+
+The strip (`fix-progress.tsx`) shows from the round's first event until its question arrives, then the cards open in one step. One bar covers the whole round.
+
+Stop fixing has no server call, so the app keeps the click and answers the next fix-round question with `stop` at once (its dialog does not open):
+
+- The strip says "Stopping after this round. It still runs to its end." and shows [ Keep fixing ], which undoes the click while the round still runs.
+- The click is kept per run in `sessionStorage`, so a reload does not lose it. It is cleared when the server accepts the stop answer, or on Keep fixing.
+- While the stop answer is sent, the Fix rounds stage reads "Stopping", not "Needs you".
+- If the answer cannot be sent, the question opens as usual. Answering it yourself cancels the kept click, so the next round runs normally.
 
 - **Empty:** no round yet: "Fix rounds start when the rules or the bots find a problem." If the map is fair and all must rules hold: "No fixes needed." (no cards).
 - **Loading:** the progress strip above; the cards appear together once the best options are re-tested on fresh seeds with sides swapped (no half-filled cards).

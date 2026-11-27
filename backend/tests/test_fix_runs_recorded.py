@@ -13,6 +13,8 @@ from tests.fix_runs import Step, fix_run, load_map
 from tests.replay import replay_settings
 from tests.test_pipeline import answer, with_runner
 
+pytestmark = pytest.mark.recorded_runs  # minutes of bot play: scripts/test.sh -m recorded_runs
+
 
 def run(name: str, tmp_path: Path) -> list[Step]:
     return fix_run(load_map(name), f"record-{name}", replay_settings(data_dir=tmp_path))

@@ -33,6 +33,9 @@ while [[ $# -gt 0 ]]; do
     *) args+=("$1"); shift ;;
   esac
 done
+# The recorded whole fix runs take minutes: left out unless the caller's -m names them
+# (scripts/recorded-runs.sh runs them before a push that touches what they depend on).
+[[ $expr == *recorded_runs* ]] || expr="${expr:+($expr) and }not recorded_runs"
 mark() { if [[ -n $expr ]]; then echo "($expr) and $1"; else echo "$1"; fi; }
 
 # Exit code 5 means a pass selected no tests (e.g. a file with no serial tests): fine, unless

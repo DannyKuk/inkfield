@@ -48,7 +48,7 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff format --check .
       - run: uv run ruff check .
-      - run: uv run pytest -n auto -m "not serial"
+      - run: uv run pytest -n auto -m "not serial and not recorded_runs"
       - run: uv run pytest -m serial
 
   # backend and frontend jobs are added by the tickets that create backend/ and frontend/.

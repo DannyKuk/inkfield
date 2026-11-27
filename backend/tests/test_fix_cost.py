@@ -23,7 +23,8 @@ def test_case_1_move_b_six_metres_right():
 
 def test_case_7_move_x_three_metres_right():
     x, y = PAPER.markers.objective
-    assert cost(2, {"action": "move_objective", "to": [x + 3, y]}) == pytest.approx(2.8)
+    # 2 + 3/4 = 2.75 (shown as 2.8)
+    assert cost(2, {"action": "move_objective", "to": [x + 3, y]}) == pytest.approx(2.75)
 
 
 def test_case_9_move_cover_by_distance_of_by():

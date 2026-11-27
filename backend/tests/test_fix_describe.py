@@ -3,11 +3,13 @@ import json
 import random
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from app.fixes import describe
 from app.fixes.actions import MAX_COVER_POINTS, parse_actions
 from app.fixes.describe import MAX_CHARS, MAX_GRID, describe_map
+from app.fixes.validate import validate
 from app.layout import Layout
 from app.rules.base import check
 
@@ -444,3 +446,60 @@ def test_every_action_kind_reads_by_its_action_key(paper, report, playtest) -> N
         dumped = [a.model_dump(exclude_none=True) for a in parse_actions(round_no, [raw])]
         props = [{"round": round_no, "actions": dumped, "check": report, "playtest": playtest}]
         assert f"    {raw['action']}" in describe_map(paper, report, playtest, props)
+
+
+def test_walls_are_centre_lines_and_covers_say_their_side() -> None:
+    no_cover = Layout.model_validate_json((FIXTURES / "planted-no-cover-a.layout.json").read_text())
+    text = describe_map(no_cover)
+    assert "Walls (centre lines, 0.4 m thick):" in text
+    assert "  cover 5: low, x 45.2-46.8, y 10.2-11.8; 12.7 m from spawn B" in text
+    assert "Cover by side: nearer spawn A none; nearer spawn B 8 low." in text
+    assert "Spawn camping" not in text  # rule 3 passes there
+
+
+def test_camping_spots_give_a_screen_that_fixes_rule_3(paper) -> None:
+    markers = paper.markers.model_copy(update={"spawn_b": (57.0, 24.0)})  # round 1 of the run
+    moved = paper.model_copy(update={"markers": markers})
+    text = describe_map(moved)
+    assert "  spawn A: 1294 spots (323.5 m²) in x 36.2-61.8, y 12.8-47.2 see it;" in text
+    view = (
+        "    they lie in a 66.4° view from spawn A; a screen from (23.1, 22.6) to (23.1, 29.1) "
+        "(6.5 m, 5 m from it; longer than a cover's 6 m) covers that view"
+    )
+    assert view in text and "spawn B:" not in text
+    wall = {"action": "add_wall", "a": [23.1, 22.6], "b": [23.1, 29.1]}
+    cover = {"action": "add_cover", "centre": [23.1, 25.85], "size": [1, 6], "height": "full"}
+    for round_no, action in ((4, wall), (3, cover)):
+        after = validate(moved, round_no, parse_actions(round_no, [action]))
+        assert next(r for r in check(after) if r.id == 3).passed
+
+
+def test_a_view_too_wide_for_one_wall_asks_for_a_spawn_move(paper) -> None:
+    text = describe_map(paper)  # as drawn, the spawns see each other
+    assert "they span 103.3° around spawn A: move a spawn, or use several walls" in text
+    assert "a 95.7° view from spawn B; a screen from (43.1, 25.2) to (40.6, 14.5) (11 m" in text
+
+
+def test_camping_spots_all_round_a_spawn_ask_for_a_spawn_move() -> None:
+    markers = {"spawn_a": [10, 15], "spawn_b": [20, 15], "objective": [15, 25]}
+    open_box = Layout.model_validate({**synthetic(30, 30, 0, 0).model_dump(), "markers": markers})
+    text = describe_map(open_box)
+    assert "around spawn A: move a spawn, or use several walls" in text
+    assert "a screen from" not in text
+
+
+def far_group(angle_deg: float, metres: float = 20.0) -> list[list[float]]:
+    x, y = metres * np.cos(np.radians(angle_deg)), metres * np.sin(np.radians(angle_deg))
+    return [[x + dx, y + dy] for dx in (0, 0.5) for dy in (0, 0.5)]
+
+
+def test_a_spot_at_the_edge_of_the_view_inside_the_screen_asks_for_a_spawn_move() -> None:
+    edge = [6.2 * np.cos(np.radians(45)), 6.2 * np.sin(np.radians(45))]  # 6.2 m out, 4.4 m ahead
+    text = describe._view((0.0, 0.0), np.array([edge, *far_group(-45)]), "A", 0.5)
+    assert text == "    some are nearer spawn A than a screen 5 m out: move a spawn"
+
+
+def test_a_spot_at_the_edge_of_the_view_beyond_the_screen_keeps_the_screen() -> None:
+    edge = [8 * np.cos(np.radians(45)), 8 * np.sin(np.radians(45))]  # 5.7 m ahead
+    text = describe._view((0.0, 0.0), np.array([edge, *far_group(-45)]), "A", 0.5)
+    assert text.startswith("    they lie in a ") and "a screen from (5, " in text

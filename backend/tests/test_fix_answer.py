@@ -502,7 +502,9 @@ def test_prompt_states_the_rounds_actions_and_limits(round_no: int):
     listed = [line.split()[1] for line in request.splitlines() if line.startswith("- ")]
     assert listed[: len(ROUND_KINDS[round_no])] == list(ROUND_KINDS[round_no])
     assert "at most 16 m (20% of the map's longest side)" in request  # 80 m map
-    assert "at least 2 m from every wall" in request and "at least 4 m from both" in request
+    assert "at least 2 m from every wall face" in request and "at least 4 m from both" in request
+    assert "0.4 m thick" in request and "at least 2.2 m from a wall's line" in request
+    assert "just outside the 4 m keep-out" in system
     assert "at most 5 times" in request
     assert "exactly 3 different fixes, each 1 to 3 actions" in request
     assert "MAP TEXT" in request and request.rstrip().endswith("none")

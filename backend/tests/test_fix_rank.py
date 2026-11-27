@@ -26,9 +26,19 @@ class Scored:
     gap: float
     cost: float
 
+    @property
+    def misses(self) -> int:
+        return self.failing + (self.gap > 5)  # the band is 45-55%, so fair is a gap of 5 or less
+
 
 def order(*options):
     return [o.name for o in rank(list(options))]
+
+
+def shown(current: Scored, *options: Scored) -> list[str]:
+    """The cards: the options that improve on the current map, best first."""
+    kept = [o for o in options if improves(o, current.misses, current.gap)]
+    return [o.name for o in rank(kept)]
 
 
 def test_r1_within_three_points_the_cheaper_option_wins():
@@ -37,9 +47,11 @@ def test_r1_within_three_points_the_cheaper_option_wins():
     assert order(long, short) == ["B 6 m", "B 15 m"]
 
 
-def test_r2_fewer_failing_must_rules_beat_fairness():
+def test_r2_an_unfair_play_counts_as_one_more_failing_rule():
     p, q = Scored("P", 1, 20, 3), Scored("Q", 2, 1, 1.5)
-    assert order(q, p) == ["P", "Q"]
+    assert (p.misses, q.misses) == (2, 2)
+    assert order(p, q) == ["Q", "P"]  # as many misses, and Q is fairer
+    assert order(Scored("P", 1, 4, 3), q) == ["P", "Q"]  # a fair P has one miss fewer
 
 
 def test_r3_more_than_three_points_less_fair_loses_to_a_dearer_option():
@@ -49,8 +61,8 @@ def test_r3_more_than_three_points_less_fair_loses_to_a_dearer_option():
 
 def test_r4_an_option_must_be_three_points_fairer_to_be_shown():
     option = Scored("option", 2, 3, 1)
-    assert not improves(option, current_failing=2, current_gap=5)
-    assert improves(option, current_failing=2, current_gap=6)
+    assert not improves(option, current_misses=2, current_gap=5)
+    assert improves(option, current_misses=2, current_gap=6)
 
 
 def test_the_band_is_measured_from_the_best_gap_and_includes_three_points():
@@ -69,12 +81,58 @@ def test_options_outside_the_band_follow_by_gap_and_groups_by_failing_count():
         Scored("one-near", 1, 10, 9),
         Scored("one-best", 1, 5, 2),
     ]
-    assert order(*options) == ["one-best", "one-near", "one-far", "two-fair"]
+    assert order(*options) == ["one-best", "two-fair", "one-near", "one-far"]
 
 
-def test_fewer_failing_rules_improves_whatever_the_gap_and_more_never_does():
-    assert improves(Scored("x", 1, 40, 1), current_failing=2, current_gap=5)
-    assert not improves(Scored("x", 3, 0, 1), current_failing=2, current_gap=40)
+def test_fewer_misses_improves_whatever_the_gap_and_more_never_does():
+    assert improves(Scored("x", 0, 40, 1), current_misses=2, current_gap=5)
+    assert not improves(Scored("x", 1, 40, 1), current_misses=2, current_gap=5)  # 1 + unfair
+    assert not improves(Scored("x", 3, 0, 1), current_misses=2, current_gap=40)
+
+
+# The case table in the fix-rounds decision: (failing must rules, gap in points, cost).
+
+
+def test_f1_paper_round_3_as_re_tested_keeps_its_order():
+    current = Scored("now", 2, 1.7, 0)
+    p, q, r = Scored("P", 1, 3.5, 6), Scored("Q", 1, 1.6, 7), Scored("R", 1, 3.9, 10)
+    assert shown(current, r, q, p) == ["P", "Q", "R"]
+
+
+def test_f2_trading_a_must_rule_for_fairness_is_not_shown():
+    current = Scored("now", 2, 1.7, 0)
+    p, q = Scored("P", 1, 5.9, 6), Scored("Q", 1, 1.6, 7)
+    assert shown(current, p, q) == ["Q"]
+
+
+def test_f3_an_option_that_meets_the_goal_beats_a_cheaper_unfair_one():
+    current = Scored("now", 0, 12, 0)
+    p, q = Scored("P", 0, 4, 5), Scored("Q", 0, 6.5, 3)
+    assert shown(current, q, p) == ["P", "Q"]
+
+
+def test_f4_two_rules_fixed_at_fairness_cost_rank_after_one_fixed_fairly():
+    current = Scored("now", 2, 1, 0)
+    p, q = Scored("P", 0, 7, 3), Scored("Q", 1, 1, 3)
+    assert shown(current, p, q) == ["Q", "P"]
+
+
+def test_f5_as_many_misses_go_by_fairness():
+    current = Scored("now", 2, 12, 0)
+    p, q = Scored("P", 1, 9, 3), Scored("Q", 2, 2, 3)
+    assert shown(current, p, q) == ["Q", "P"]
+
+
+def test_f6_two_must_rules_fixed_outweigh_fairness():
+    current = Scored("now", 2, 12, 0)
+    p, q = Scored("P", 0, 6.5, 3), Scored("Q", 2, 2, 3)
+    assert shown(current, q, p) == ["P", "Q"]
+
+
+def test_f7_suggest_rules_never_rank():
+    current = Scored("now", 0, 8, 0)
+    p, q = Scored("P", 0, 2, 4), Scored("Q", 0, 2.5, 5)  # P fails suggest rule 7: not counted
+    assert shown(current, q, p) == ["P", "Q"]
 
 
 def test_ranking_keeps_the_input_order_for_ties():
@@ -206,7 +264,7 @@ def test_the_retest_uses_fresh_seeds_and_its_numbers_are_the_cards(base, fake):
     with bot_round(base) as bots:
         bots.test([move_b([52.7, 18.7])])
         tested = len(calls)
-        bots.current_failing, bots.current_gap = 99, 99.0  # every option improves on this map
+        bots.current_misses, bots.current_gap = 99, 99.0  # every option improves on this map
         script[:] = [(3, 0.5)] * tested + [(3, 0.51)]
         cards = bots.retest()
     first_seeds, retest_seeds = {s for _, s in calls[:tested]}, {s for _, s in calls[tested:]}
@@ -222,9 +280,10 @@ def test_only_options_that_improve_on_the_current_map_are_kept(base, fake):
         tested = len(calls)
         best = bots.best()
         assert len(best) == 3
-        bots.current_gap = 6.0
-        # Retest: one failing rule fewer (kept), a gap of 4 (not 3 fairer than 6), a gap of 2.
-        script[:] = [(5, 0.5)] * tested + [(4, 0.9), (5, 0.54), (5, 0.52)]
+        bots.current_misses, bots.current_gap = 5, 4.0  # 5 failing must rules, fair
+        # Retest: one rule fewer and fair (kept), one rule fewer but unfair (as many misses, not
+        # fairer), as many rules and 4 points fairer (kept).
+        script[:] = [(5, 0.5)] * tested + [(4, 0.52), (4, 0.9), (5, 0.5)]
         cards = bots.retest()
     assert len(calls) == tested + 3
     assert [c.proposal for c in cards] == [best[0].proposal, best[2].proposal]
@@ -236,7 +295,7 @@ def test_the_cards_follow_the_retest_order_not_the_first_play(base, fake):
         bots.test(FOUR[:3])
         tested = len(calls)
         best = bots.best()
-        bots.current_failing, bots.current_gap = 99, 99.0  # all three improve
+        bots.current_misses, bots.current_gap = 99, 99.0  # all three improve
         # First play: all 5 failing, gap 0, so the cheapest leads. Retest: the first-ranked
         # comes out unfair and the last-ranked fairest, in the same failing group.
         script[:] = [(5, 0.5)] * tested + [(5, 0.7), (5, 0.55), (5, 0.51)]

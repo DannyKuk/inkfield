@@ -106,9 +106,26 @@ def _message(done: int, rules: list[FailingRule], unfair: list[FairShare]) -> st
     return f"{head} Round {nxt} may change {area}: {may}. Cost is {cost} per change."
 
 
-def goal_is_met(failing_musts: int, playtest: PlaytestResult) -> bool:
+def _shares(playtest: PlaytestResult | Mapping[str, Any]) -> PlaytestResult:
+    """A playtest report as the graph state keeps it, read like a result (only the shares)."""
+    if not isinstance(playtest, Mapping):
+        return playtest
+    rate = SimpleNamespace
+    return rate(  # type: ignore[return-value]
+        normal=rate(a_win_rate=playtest["normal"]["a_win_rate"]),
+        swapped=rate(a_win_rate=playtest["swapped"]["a_win_rate"]),
+        spawn_a_win_rate=playtest["spawn_a_win_rate"],
+    )
+
+
+def goal_misses(failing_musts: int, playtest: PlaytestResult | Mapping[str, Any]) -> int:
+    """How far from the goal: the failing must rules, plus one (rule 12) for an unfair play."""
+    return failing_musts + (0 if is_fair(_shares(playtest)) else 1)
+
+
+def goal_is_met(failing_musts: int, playtest: PlaytestResult | Mapping[str, Any]) -> bool:
     """The one goal check: no failing must rule and a fair playtest."""
-    return failing_musts == 0 and is_fair(playtest)
+    return goal_misses(failing_musts, playtest) == 0
 
 
 def round_outcome(
@@ -139,13 +156,7 @@ def outcome_from_rules(
     rules: list[RuleResult], playtest_report: Mapping[str, Any], rounds_done: int = 0
 ) -> Outcome:
     """`round_outcome` of check results and a playtest report as the graph state keeps it."""
-    rate = SimpleNamespace  # the outcome reads only the three win shares of a playtest
-    shares = rate(
-        normal=rate(a_win_rate=playtest_report["normal"]["a_win_rate"]),
-        swapped=rate(a_win_rate=playtest_report["swapped"]["a_win_rate"]),
-        spawn_a_win_rate=playtest_report["spawn_a_win_rate"],
-    )
-    return round_outcome(rules, shares, rounds_done)  # type: ignore[arg-type]
+    return round_outcome(rules, _shares(playtest_report), rounds_done)
 
 
 def outcome_of(

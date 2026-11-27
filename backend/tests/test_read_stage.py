@@ -27,6 +27,7 @@ from tests.test_llm_factory import settings as live_settings
 from tests.test_map_area import lost
 from tests.test_map_area import sample as fixture
 from tests.test_pipeline import with_runner
+from tests.test_reader import _draw_a, _draw_b, _draw_x, _stroke
 
 ROOT = Path(__file__).resolve().parents[2]
 PAPER = ROOT / "docs" / "samples" / "paper-sketch.png"
@@ -136,6 +137,17 @@ def replayed_layout(outside: bool = True) -> dict[str, Any]:
 PAPER_OUTSIDE = [9.75, 46.75]  # the answer point behind the bottom-left gap, as in the fixture
 
 
+def just_letters(question: dict[str, Any]) -> str:
+    return json.dumps({o["id"]: "letter" for o in question["options"]})
+
+
+def past_letter_wall(client: TestClient, run: dict[str, Any], answer: str | None = None) -> Any:
+    """Answers the letter-wall question, "just the letter" for every mark unless told otherwise."""
+    assert (run["status"], run["question"]["kind"]) == ("waiting", "letter_wall")
+    assert send(client, run, answer or just_letters(run["question"])).status_code == 202
+    return settle(client, run["id"])
+
+
 def past_outside(client: TestClient, run: dict[str, Any], answer: str = "outside") -> Any:
     """Answers the question about the ground behind the paper sample's bottom-left gap."""
     assert (run["status"], run["question"]["kind"]) == ("waiting", "outside")
@@ -151,7 +163,7 @@ def as_drawn(image: Image.Image) -> dict[str, Any]:
 
 
 def test_the_paper_sample_asks_about_the_ground_behind_its_gap_and_outside_drops_it(client):
-    run = start(client, paper())
+    run = past_letter_wall(client, start(client, paper()))
     assert (run["status"], run["stage"]) == ("waiting", "read_question")
     question = run["question"]
     assert (question["kind"], question["round"], question["skip"]) == ("outside", 0, "skip")
@@ -177,11 +189,94 @@ def test_the_paper_sample_asks_about_the_ground_behind_its_gap_and_outside_drops
 
 @pytest.mark.parametrize("answer", ["map", "skip"])
 def test_part_of_the_map_or_skip_keeps_the_ground(client, answer) -> None:
-    run = past_outside(client, start(client, paper()), answer)
+    run = past_outside(client, past_letter_wall(client, start(client, paper())), answer)
     assert (run["status"], run["stage"]) == ("waiting", "approve")
     layout = client.get(f"/runs/{run['id']}").json()["layout"]
     assert layout == replayed_layout(outside=False)
     assert lost(Layout.model_validate(layout)) == 0
+
+
+def test_the_letter_wall_question_shows_the_three_marks_and_checks_the_answer(client) -> None:
+    run = start(client, paper())
+    assert (run["status"], run["stage"]) == ("waiting", "read_question")
+    question = run["question"]
+    assert (question["kind"], question["round"], question["skip"]) == ("letter_wall", 0, "skip")
+    assert question["question"] == "Was a wall drawn under any of these letters?"
+    options = question["options"]
+    assert [(o["label"], o["read"]) for o in options] == [("A", "A"), ("B", "B"), ("X", "X")]
+    labels = true_labels(paper())
+    assert [o["id"] for o in options] == [f"c{labels.index(x)}" for x in "ABX"]
+    assert all(o["image"].startswith("data:image/png;base64,") for o in options)
+    assert all(len(o["position"]) == 2 and o["radius"] > 0 for o in options)
+    assert [o["skip_keeps"] for o in options] == [False, False, False]  # 0.93, 1.08 and 0.41
+    picks = json.loads(just_letters(question))
+    a = options[0]["id"]
+    bad_answers = [
+        "letter",
+        "{not json",
+        "[" * (read_stage.MAX_LETTERS_ANSWER - 1),
+        json.dumps({**picks, "c99": "keep"}),
+        json.dumps({k: v for k, v in picks.items() if k != a}),
+        json.dumps({**picks, a: "A"}),
+    ]
+    for bad in bad_answers:
+        response = send(client, run, bad)
+        assert response.status_code == 422, bad[:40]
+        assert response.json()["error"]["code"] == "invalid_answer"
+    assert settle(client, run["id"])["status"] == "waiting"
+
+
+@pytest.mark.parametrize("name", ["digital-sketch", "paper-sketch"])
+@pytest.mark.parametrize("answer", ["letters", "skip"])
+def test_both_samples_read_as_before_with_just_letters_or_skip(name, answer) -> None:
+    """Recorded Jev answers; every later question skipped, so the layout is the letters' alone."""
+    reading = read_sketch(load_image(ROOT / "docs" / "samples" / f"{name}.png"))
+    jev = lambda: DecisionClient(replay_settings(), ledger=None)  # noqa: E731
+    memo, answers, asked = {}, {}, []
+    while (result := read_stage.read_upload(reading, memo, answers, jev)).layout is None:
+        memo = result.memo
+        if result.question:
+            key, kind = result.question["key"], result.question["ask"]["kind"]
+            asked.append(kind)
+            walls = just_letters(result.question["ask"]) if answer == "letters" else "skip"
+            answers[key] = walls if kind == "letter_wall" else "skip"
+    assert asked[0] == "letter_wall" and asked.count("letter_wall") == 1
+    before = read_markers(reading, jev())
+    assert result.layout == {**before.model_dump(mode="json"), "outside": []}
+
+
+def a_on_a_short_wall() -> Image.Image:
+    """An 80 px A on a 97 px wall, a B on the left and an X on the right."""
+    page = np.full((1000, 1500), 255, np.uint8)
+    _draw_b(page, 200, 220, 80)
+    _draw_x(page, 1200, 300, 60)
+    _stroke(page, 600, 500, 697, 503)
+    _draw_a(page, 608, 500, 80)
+    return Image.fromarray(page).convert("RGB")
+
+
+@pytest.mark.parametrize("keep", [True, False])
+def test_keep_the_wall_under_an_a_keeps_it_and_places_the_marker(client, monkeypatch, keep):
+    image = a_on_a_short_wall()
+    reading = read_sketch(np.asarray(image))
+    order = sorted(range(len(reading.cutouts)), key=lambda i: reading.cutouts[i].box_px[0])
+    labels = [""] * len(order)
+    for label, i in zip("BAX", order, strict=True):
+        labels[i] = label
+    use_jev(monkeypatch, FakeJev(labels))
+    run = start(client, image)
+    picks = json.loads(just_letters(run["question"]))
+    a = reading.cutouts[order[1]]
+    picks[f"c{order[1]}"] = "keep" if keep else "letter"
+    run = past_letter_wall(client, run, json.dumps(picks))
+    while run["status"] == "waiting" and run["stage"] == "read_question":
+        run = past_outside(client, run, "skip")
+    assert (run["status"], run["stage"]) == ("waiting", "approve")
+    layout = client.get(f"/runs/{run['id']}").json()["layout"]
+    assert layout["markers"]["spawn_a"] == list(a.position[:2])
+    wall_ends = [[list(w.a), list(w.b)] for w in reading.walls]
+    assert len(a.walls) == len(wall_ends) == 6  # the wall and the A's strokes, read as one mark
+    assert [[w["a"], w["b"]] for w in layout["walls"]] == (wall_ends if keep else [])
 
 
 def test_letters_pause_the_run_and_the_answer_resumes_it(client, monkeypatch) -> None:
@@ -222,7 +317,7 @@ def test_letters_pause_the_run_and_the_answer_resumes_it(client, monkeypatch) ->
     assert (too_big.status_code, too_big.json()["error"]["code"]) == (413, "too_large")
     assert settle(client, run["id"])["status"] == "waiting"  # a refused answer changes nothing
     assert send(client, run, json.dumps(picks)).status_code == 202
-    run = past_outside(client, settle(client, run["id"]))
+    run = past_outside(client, past_letter_wall(client, settle(client, run["id"])))
     assert (run["status"], run["stage"], run["question"]["round"]) == ("waiting", "approve", 1)
     assert client.get(f"/runs/{run['id']}").json()["layout"] == replayed_layout()
 
@@ -240,7 +335,7 @@ def test_a_lost_mark_labelled_other_is_left_out(client, monkeypatch) -> None:
         for i, o in enumerate(options)
     }
     assert send(client, run, json.dumps(picks)).status_code == 202
-    run = past_outside(client, settle(client, run["id"]))
+    run = past_outside(client, past_letter_wall(client, settle(client, run["id"])))
     layout = client.get(f"/runs/{run['id']}").json()["layout"]
     assert layout["markers"]["objective"] == options[box]["position"]
     before = replayed_layout()
@@ -289,7 +384,7 @@ def test_block_or_room_pauses_and_the_answer_decides(
 ) -> None:
     image = paper(box)
     use_jev(monkeypatch, FakeJev(true_labels(image), lean="room"))
-    run = start(client, image)
+    run = past_letter_wall(client, start(client, image))
     assert (run["status"], run["stage"]) == ("waiting", "read_question")
     question = run["question"]
     assert (question["kind"], question["round"]) == ("block_or_room", 0)
@@ -331,15 +426,23 @@ def test_questions_survive_a_restart_and_jev_is_asked_and_billed_once(
     picks = {o["id"]: x for o, x in zip(run.question["options"], labels, strict=True)}
     first_id = run.question["interrupt_id"]
     run = with_runner(settings, lambda r: r.answer(run.id, first_id, json.dumps(picks)))
-    assert (run.status, run.question["kind"]) == ("waiting", "block_or_room")
+    assert (run.status, run.question["kind"]) == ("waiting", "letter_wall")
     assert run.question["interrupt_id"] != first_id
+    walls = just_letters(run.question)
+    run = with_runner(settings, lambda r: r.answer(run.id, run.question["interrupt_id"], walls))
+    assert (run.status, run.question["kind"]) == ("waiting", "block_or_room")
     run = with_runner(settings, lambda r: r.answer(run.id, run.question["interrupt_id"], "block"))
     assert (run.status, run.question["kind"]) == ("waiting", "outside")
     run = with_runner(settings, lambda r: r.answer(run.id, run.question["interrupt_id"], "outside"))
     assert (run.status, run.stage) == ("waiting", "approve")
     assert len(jev.requests) == 2  # one letters call, one block-or-room call, never repeated
     state = with_runner(settings, lambda r: r.state(run.id))
-    answers = {"letters": json.dumps(picks), "area:0": "block", "outside:0": "outside"}
+    answers = {
+        "letters": json.dumps(picks),
+        "letter_wall": walls,
+        "area:0": "block",
+        "outside:0": "outside",
+    }
     assert state["read_answers"] == answers
     assert state["read_question"] is None
     billed = CallStore(settings.runs_dir / RUNS_DB).total(run.id)

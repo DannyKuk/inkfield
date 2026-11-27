@@ -126,3 +126,18 @@ test("if WebGL fails, only the 3D panel shows a message and the 2D panel stays",
   expect(screen.getByText("The map appears here once the sketch is read.")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Map prototyper" })).toBeInTheDocument();
 });
+
+test("a scene with a note shows it above the viewer", async () => {
+  const note = "No more rounds: the goal was not met. The scene is built from this map.";
+  answers({ ...SCENE, note });
+  render(<ThreePanel runId="r1" events={[started, finished]} />);
+  expect(await screen.findByTestId("viewer")).toBeInTheDocument();
+  expect(screen.getByText(note)).toBeInTheDocument();
+});
+
+test("a scene without a note shows no note line", async () => {
+  answers({ ...SCENE, note: null });
+  render(<ThreePanel runId="r1" events={[started, finished]} />);
+  expect(await screen.findByTestId("viewer")).toBeInTheDocument();
+  expect(screen.queryByText(/No more rounds/)).not.toBeInTheDocument();
+});

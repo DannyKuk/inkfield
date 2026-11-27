@@ -213,6 +213,8 @@ export interface Scene {
   theme: string;
   /** Every theme the scene was built in, `theme` first. */
   themes: SceneTheme[];
+  /** Why the rounds ended without meeting the goal; null when the goal was met. */
+  note?: string | null;
 }
 
 /** One event of a run; `id` is missing on the closing events the server makes up for idle runs. */

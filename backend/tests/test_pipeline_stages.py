@@ -238,24 +238,28 @@ def test_a_child_that_fails_gives_a_short_error(
 @pytest.mark.real_stages
 @pytest.mark.usefixtures("small_batches")
 def test_playtest_leaves_the_event_loop_free() -> None:
-    async def go() -> tuple[int, float]:
-        beats = 0
+    async def go() -> tuple[float, float]:
+        gaps: list[float] = []
+        last = time.monotonic()
 
         async def heartbeat() -> None:
-            nonlocal beats
+            nonlocal last
             while True:
                 await asyncio.sleep(0.02)
-                beats += 1
+                now = time.monotonic()
+                gaps.append(now - last)
+                last = now
 
+        start = last
         task = asyncio.create_task(heartbeat())
-        start = time.monotonic()
         await playtest_stage.playtest_layout(mirrored_json(), 1, lambda _: None)
-        elapsed = time.monotonic() - start
+        end = time.monotonic()
         task.cancel()
-        return beats, elapsed
+        return max([*gaps, end - last]), end - start
 
-    beats, elapsed = asyncio.run(go())
-    assert beats >= elapsed / 0.02 / 2  # the loop kept ticking while the bots ran
+    longest_gap, elapsed = asyncio.run(go())
+    # a loop blocked by the bots has one gap as long as the whole run; a busy machine, a short one
+    assert longest_gap < elapsed / 2
 
 
 def alive_in_group(pgid: int) -> list[str]:

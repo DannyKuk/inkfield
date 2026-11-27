@@ -13,9 +13,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { FixRoundCards } from "@/components/fix-round-cards";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import type { Question } from "@/lib/api";
+import type { FixRoundQuestion, Question } from "@/lib/api";
 import {
   areaOf,
   candidates,
@@ -42,16 +43,28 @@ interface QuestionDialogProps {
   sending: boolean;
   failed: boolean;
   onAnswer: (answer: string) => void;
+  /** The run, for the rule names on the fix-round cards. */
+  runId?: string;
 }
 
 /** The run's question as a modal; it stays open until answered, Esc only hides it. */
-export function QuestionDialog({ question, open, onOpenChange, ...rest }: QuestionDialogProps) {
+export function QuestionDialog({ question, open, onOpenChange, runId, ...rest }: QuestionDialogProps) {
   const kind = questionKind(question);
   return (
     <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
-      <DialogContent showCloseButton={false} className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent
+        showCloseButton={false}
+        className={`max-h-[90vh] overflow-y-auto ${kind === "fix_round" ? "sm:max-w-5xl" : "sm:max-w-xl"}`}
+      >
         {/* The key gives each question fresh choices. */}
-        {kind === "letters" ? (
+        {kind === "fix_round" ? (
+          <FixRoundCards
+            key={question.interrupt_id}
+            question={question as FixRoundQuestion}
+            runId={runId}
+            {...rest}
+          />
+        ) : kind === "letters" ? (
           <LetterForm key={question.interrupt_id} question={question} {...rest} />
         ) : kind === "letter_wall" ? (
           <LetterWallForm key={question.interrupt_id} question={question} {...rest} />

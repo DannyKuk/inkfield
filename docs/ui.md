@@ -271,6 +271,7 @@ Purpose: after each fix round, pick one of 2-3 bot-checked options, skip, or sto
 - **Components:** Card per option (Badge for cost, Tooltip on each rule id and on "change cost"), Button (Approve, Skip, Stop), Dialog (confirm Stop), Alert, Progress, Skeleton. Each option is valid for the round shown (round 1: spawn moves only). Cards sit side by side and stack below `md`.
 - **Numbers:** win rate for both sides always with its interval (design §8), then kills near X, then the change cost (design §4 table: move spawn 1 + distance cost, move X 2 + distance cost, cover 3-4, walls 5-6). "Fixes" lists the real rule ids; hover shows the rule name ("Rule 5: X not visible from a spawn").
 - **Mini maps:** same SVG as screen 4, small; the changed spawn, X or cover is outlined and the old position is drawn faded. Click a card to enlarge it in a Dialog.
+- **Built (#237):** `FixRoundCards` (`fix-round-cards.tsx`) replaces the generic choice buttons for a `fix_round` question that carries `before`, `after`, `normal` and `swapped` on every option; the dialog is wider (`max-w-5xl`). Header "Fix round 1 of 4: Spawns", then "Rules 3 and 12 still fail." (from `failing`) and the `escalation` line in an Alert. Each card shows two maps, "Now" and "After" (`ChangeMap`, the 2D map with an overlay): the changes come from comparing `before` with `after`, not from `actions`. Now: the spot that will change is ringed dashed. After: a faded copy of the old marker, a dashed line to the new one, a solid ring; an added cover or wall is outlined, a removed one stays as a faded ghost. Numbers use the playtest wording ("Team A wins 52.0% (48.0-56.0%)", "Sides swapped ..."), the cost rounded to two decimals (2, 2.25, 2.39). Added walls are outlined at a thin width with flat ends, and the faded ghost of a removed wall is drawn only where no new wall covers it, so an opened gap stays open. A question whose layouts or numbers are missing or malformed falls back to the plain choice buttons. Rule names for the hover come from the run's rule check (one `GET /runs/{id}/check` when the cards show); rule 12 is not a check rule, so its name ("Bots say fair") is the one constant. A click on a card, or on its maps (the keyboard way), opens a Dialog with both maps large, the numbers and Approve. Skip and Stop are plain buttons (Stop sends `stop` with no confirm yet), and a round with no cards shows the question text with Skip, Stop and Try again; the Stop Dialog and the problem screens come with #238.
 - **Approve:** the layout changes, the rules and the playtest re-run, and the next round starts if the goal (rules met, rule 12) is still missed. **Skip:** the round ends with no change; the agent moves on to the next round. **Stop:** Dialog "Keep the map as it is now?" ends fix rounds.
 - **Escalation message** (when the cheaper rounds could not reach the goal), an Alert above the cards:
 
@@ -286,17 +287,29 @@ Purpose: after each fix round, pick one of 2-3 bot-checked options, skip, or sto
 
 ```
 +--------------------------------------------------------------------+
-| Fix round 2 of 4: Objective                                        |
+| Fix round 2 of 4: Objective                        1 of 4 rounds done |
 | (v) Ideas from the agent   (*) Testing with bots   ( ) Re-test     |
-|     3 ideas, 14 s              option 2 of 3 [====>  ] 400/600     |
-|                                                    [ Stop fixing ] |
+|     3 ideas                    option 2 of 3,                      |
+|                                400 of 600 bot rounds               |
+| 40% [=========>                                                  ]|
+| The options appear together when the round is done.  [Stop fixing] |
 +--------------------------------------------------------------------+
 ```
+
+The strip (`fix-progress.tsx`) shows from the round's first event until its question arrives, then the cards open in one step. One bar covers the whole round.
+
+Stop fixing has no server call, so the app keeps the click and answers the next fix-round question with `stop` at once (its dialog does not open):
+
+- The strip says "Stopping after this round. It still runs to its end." and shows [ Keep fixing ], which undoes the click while the round still runs.
+- The click is kept per run in `sessionStorage`, so a reload does not lose it. It is cleared when the server accepts the stop answer, or on Keep fixing.
+- While the stop answer is sent, the Fix rounds stage reads "Stopping", not "Needs you".
+- If the answer cannot be sent, the question opens as usual. Answering it yourself cancels the kept click, so the next round runs normally.
 
 - **Empty:** no round yet: "Fix rounds start when the rules or the bots find a problem." If the map is fair and all must rules hold: "No fixes needed." (no cards).
 - **Loading:** the progress strip above; the cards appear together once the best options are re-tested on fresh seeds with sides swapped (no half-filled cards).
 - **Error:** Alert "This round couldn't finish" with [ Try again ] and [ Skip this round ]; if no valid option exists: "No safe change found in this round" with [ Skip this round ]. The map stays as it was.
 - A pending approval comes back after a reload (the graph is paused, same as the questions).
+- **Round history (#240):** `RoundHistory` (`round-history.tsx`) under the panels lists each answered round, oldest first: "Round 2: Objective", then the chosen option with its change cost, "Skipped" or "Stopped fixing" (no change); a retry is not an entry. It is read from data the app already has: the stage log in `GET /runs/{id}` (`approve` then `apply` with a new layout version is an approval, `apply` with none is a skip, `approve` then `scene` is a stop), the version note (the option's label) and the round's `question` event (kind and cost, matched by label), so it survives a reload. After an approval the 2D map, rules and bot numbers follow the newest version (a line above the map names it) and the 3D view is built from it.
 
 ## 7. Map editor (#17)
 

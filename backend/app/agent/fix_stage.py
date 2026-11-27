@@ -52,6 +52,7 @@ def propose_round(
         rounds_per_side=BOT_ROUNDS_PER_SIDE,
         workers=WORKERS,
         memo=memo_for(run_id, round_no, retries, settings),
+        try_no=retries,
     )
     return found.found(), found.cost_usd
 

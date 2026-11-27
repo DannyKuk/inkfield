@@ -204,6 +204,19 @@ def test_another_rounds_spend_does_not_count(cfg):
     assert out.stopped is None and len(fake.seen) == 1
 
 
+def test_a_retry_counts_only_its_own_spend_and_the_run_cap_still_holds(cfg):
+    store = CallStore(cfg.runs_dir / "runs.sqlite")
+    store.add("run-1", Call(LUNA, 1, 1, 0.05, 0, tag=round_tag(1)))
+    assert round_tag(1, 0) == "fix round 1" and round_tag(1, 2) == "fix round 1 try 2"
+    out, fake = run(cfg, FakeLuna(script=[said({"proposals": []})]), try_no=1)
+    assert out.stopped is None and len(fake.seen) == 1
+    assert [c.tag for c in ledger_calls(cfg)] == [round_tag(1), round_tag(1, 1)]
+    assert out.cost_usd == pytest.approx(TURN_COST)  # the try's own spend, not the first try's
+    tight = cfg.model_copy(update={"run_budget_usd": 0.05})  # the first try already used it up
+    out, fake = run(tight, FakeLuna(script=[said({"proposals": []})]), try_no=2)
+    assert fake.seen == [] and out.stopped and "Run run-1 stopped" in out.stopped
+
+
 def test_near_the_budget_the_next_call_must_answer(cfg):
     store = CallStore(cfg.runs_dir / "runs.sqlite")
     store.add("run-1", Call(LUNA, 1, 1, 0.017, 0, tag=round_tag(1)))  # 0.017 + 0.005 reserve

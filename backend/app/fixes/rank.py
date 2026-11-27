@@ -1,0 +1,239 @@
+"""Bots play a fix round's options, rank them, and re-test the best on fresh seeds."""
+
+from collections.abc import Callable, Sequence
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from dataclasses import dataclass, replace
+from typing import Protocol
+
+from app.agent.playtest_stage import is_fair
+from app.bots import PlaytestResult, run
+from app.bots.playtest import DEFAULT_WORKERS
+from app.fixes.actions import ActionRefused, FixAction
+from app.fixes.config import load_config
+from app.fixes.cost import change_cost
+from app.fixes.validate import validate
+from app.fixes.variants import variants
+from app.layout import Layout
+from app.rules.base import RuleResult, check
+
+_CFG = load_config()["bots"]
+ROUNDS_PER_SIDE: int = _CFG["rounds_per_side"]
+SEED: int = _CFG["seed"]
+RETEST_BEST: int = _CFG["retest_best"]
+SAME_FAIRNESS_POINTS: float = _CFG["same_fairness_points"]
+IMPROVE_POINTS: float = _CFG["improve_points"]
+_EPS = 1e-9  # 3 points apart in a share of 0.5 must not miss the band by float noise
+_SEED_STEP = 100  # per round, so no two rounds share seeds
+_RETEST_OFFSET = 50  # the re-test's seeds differ from the first play's
+
+
+class Scored(Protocol):
+    failing: int
+    gap: float
+    cost: float
+
+
+@dataclass(frozen=True)
+class Option:
+    """One played version of a proposal: `version` 0 is the proposal as made."""
+
+    proposal: int
+    version: int
+    actions: list[FixAction]
+    layout: Layout
+    cost: float
+    failing: int  # failing must rules
+    playtest: PlaytestResult
+
+    @property
+    def gap(self) -> float:
+        return gap(self.playtest)
+
+
+@dataclass(frozen=True)
+class BotProgress:
+    """Where the bots are: `option` is the one being played, rounds are the phase's."""
+
+    phase: str  # "testing" or "retest"
+    option: int
+    options: int
+    bot_rounds_done: int
+    bot_rounds_total: int
+
+
+Progress = Callable[[BotProgress], None]
+
+
+def gap(result: PlaytestResult) -> float:
+    """The worst of the three win shares' distance from 50%, in points; no decided round is 50."""
+    shares = (result.normal.a_win_rate, result.swapped.a_win_rate, result.spawn_a_win_rate)
+    return max(50.0 if s is None else abs(s - 0.5) * 100 for s in shares)
+
+
+def failing_must(results: list[RuleResult]) -> int:
+    return sum(r.kind == "must" and not r.passed for r in results)
+
+
+def rank(options: Sequence[Scored]) -> list:
+    """Best first: fewest failing must rules, then the cheaper of the equally fair, then the fairer.
+
+    Within a group of equal failing counts, options within `SAME_FAIRNESS_POINTS` of the best
+    gap are equally fair and go by change cost, then gap; the rest follow by gap."""
+    ordered: list = []
+    for failing in sorted({o.failing for o in options}):
+        group = [o for o in options if o.failing == failing]
+        limit = min(o.gap for o in group) + SAME_FAIRNESS_POINTS + _EPS
+        level = [o for o in group if o.gap <= limit]
+        rest = [o for o in group if o.gap > limit]
+        ordered += sorted(level, key=lambda o: (o.cost, o.gap))
+        ordered += sorted(rest, key=lambda o: (o.gap, o.cost))
+    return ordered
+
+
+def improves(option: Scored, current_failing: int, current_gap: float) -> bool:
+    """Fewer failing must rules than the current map, or as many and clearly fairer."""
+    if option.failing != current_failing:
+        return option.failing < current_failing
+    return option.gap <= current_gap - IMPROVE_POINTS + _EPS
+
+
+def meets_goal(option: Option) -> bool:
+    return option.failing == 0 and is_fair(option.playtest)
+
+
+def _play(layout_json: str, rounds: int, seed: int) -> tuple[int, PlaytestResult]:
+    """One option's failing must rules and playtest, run in a pool process."""
+    layout = Layout.model_validate_json(layout_json)
+    return failing_must(check(layout)), run(layout, rounds, seed, workers=1)
+
+
+class BotRound:
+    """The bots' work for one fix round: `test` the options of each model call, then `retest`.
+
+    Proposals are numbered in the order given over all `test` calls. Options run in parallel
+    processes, one option per process, so the result never depends on the worker count."""
+
+    def __init__(
+        self,
+        before: Layout,
+        round_no: int,
+        current: PlaytestResult,
+        before_results: list[RuleResult] | None = None,
+        *,
+        rounds_per_side: int = ROUNDS_PER_SIDE,
+        workers: int | None = None,
+    ):
+        self.before = before
+        self.round_no = round_no
+        self.before_results = before_results if before_results is not None else check(before)
+        self.current_failing = failing_must(self.before_results)
+        self.current_gap = gap(current)
+        self.rounds_per_side = rounds_per_side
+        self.workers = DEFAULT_WORKERS if workers is None else workers
+        self.options: list[Option] = []
+        self.proposals = 0
+        self._pool: ProcessPoolExecutor | None = None
+
+    def __enter__(self) -> BotRound:
+        return self
+
+    def __exit__(self, *_) -> None:
+        self.close()
+
+    def close(self) -> None:
+        if self._pool:
+            self._pool.shutdown(wait=False, cancel_futures=True)
+            self._pool = None
+
+    @property
+    def goal_met(self) -> bool:
+        return any(meets_goal(o) for o in self.options)
+
+    @property
+    def _first_seed(self) -> int:
+        return SEED + self.round_no * _SEED_STEP
+
+    def test(self, proposals: list[list[FixAction]], on_progress: Progress | None = None):
+        """Validate, vary and play the proposals; returns each one's refusal, None if it was played.
+
+        A refused proposal is dropped whole, with its variants. Layouts already played in this
+        round (the same change proposed twice) are not played again."""
+        refusals: list[str | None] = []
+        todo: list[tuple[int, int, list[FixAction], Layout, float]] = []
+        seen = {o.layout.model_dump_json() for o in self.options}
+        for actions in proposals:
+            number = self.proposals
+            self.proposals += 1
+            try:
+                versions = [
+                    (actions, validate(self.before, self.round_no, actions, self.before_results))
+                ]
+            except ActionRefused as error:
+                refusals.append(str(error))
+                continue
+            refusals.append(None)
+            versions += variants(self.before, self.round_no, actions, self.before_results)
+            for version, (acts, layout) in enumerate(versions):
+                key = layout.model_dump_json()
+                if key not in seen:
+                    seen.add(key)
+                    todo.append((number, version, acts, layout, change_cost(self.before, acts)))
+        played = self._play("testing", [t[3] for t in todo], self._first_seed, on_progress)
+        self.options += [
+            Option(n, v, acts, layout, cost, failing, result)
+            for (n, v, acts, layout, cost), (failing, result) in zip(todo, played, strict=True)
+        ]
+        return refusals
+
+    def ranked(self) -> list[Option]:
+        return rank(self.options)
+
+    def best(self) -> list[Option]:
+        """The best version of each proposal, best proposals first, at most `RETEST_BEST`."""
+        out: list[Option] = []
+        for option in self.ranked():
+            if all(option.proposal != o.proposal for o in out):
+                out.append(option)
+        return out[:RETEST_BEST]
+
+    def retest(self, on_progress: Progress | None = None) -> list[Option]:
+        """Play the best again on fresh seeds; the cards are those that improve, ranked again.
+
+        Each play already runs both arrangements of the sides, so the swapped numbers are fresh
+        too. The numbers on the returned options are the re-test's, not the first play's."""
+        best = self.best()
+        seed = self._first_seed + _RETEST_OFFSET
+        played = self._play("retest", [o.layout for o in best], seed, on_progress)
+        again = [
+            replace(o, failing=failing, playtest=result)
+            for o, (failing, result) in zip(best, played, strict=True)
+        ]
+        return rank([o for o in again if improves(o, self.current_failing, self.current_gap)])
+
+    def _play(
+        self, phase: str, layouts: list[Layout], seed: int, on_progress: Progress | None
+    ) -> list[tuple[int, PlaytestResult]]:
+        n, per_option = len(layouts), 2 * self.rounds_per_side
+
+        def report(finished: int) -> None:
+            if on_progress:
+                total = n * per_option
+                on_progress(
+                    BotProgress(phase, min(finished + 1, n), n, finished * per_option, total)
+                )
+
+        report(0)
+        jobs = [(lay.model_dump_json(), self.rounds_per_side, seed) for lay in layouts]
+        results: list[tuple[int, PlaytestResult] | None] = [None] * n
+        if self.workers <= 1:
+            for i, job in enumerate(jobs):
+                results[i] = _play(*job)
+                report(i + 1)
+        elif jobs:
+            if self._pool is None:
+                self._pool = ProcessPoolExecutor(self.workers)
+            futures = {self._pool.submit(_play, *job): i for i, job in enumerate(jobs)}
+            for finished, future in enumerate(as_completed(futures), 1):
+                results[futures[future]] = future.result()
+                report(finished)
+        return results  # type: ignore[return-value]

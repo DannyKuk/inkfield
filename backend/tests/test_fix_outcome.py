@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.fixes.outcome import round_outcome
+from app.fixes.outcome import goal_is_met, goal_misses, round_outcome
 from app.layout import Layout
 from app.rules.base import RuleResult, check
 
@@ -138,3 +138,12 @@ def test_unfair_message_names_worst_share_and_band():
 def test_goal_met_after_a_round_stops_the_rounds():
     out = round_outcome(PASSING, play(), rounds_done=2)
     assert out.goal_met and out.next_round is None
+
+
+def test_an_unfair_play_counts_as_one_more_miss_for_results_and_reports():
+    shares = {"normal": {"a_win_rate": 0.6}, "swapped": {"a_win_rate": 0.5}}
+    report = {**shares, "spawn_a_win_rate": 0.5}
+    assert goal_misses(2, play()) == 2 and goal_misses(2, play(0.6)) == 3
+    assert goal_misses(0, report) == 1 and not goal_is_met(0, report)
+    assert goal_misses(0, play(pooled=None)) == 1  # no decided round is not fair
+    assert goal_is_met(0, play(0.45, 0.55, 0.5))  # the band's edges are fair

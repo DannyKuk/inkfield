@@ -3,15 +3,17 @@
 import sys
 from collections.abc import Mapping, Sequence
 from functools import cache
-from math import ceil, isfinite
+from math import ceil, dist, isfinite
 from typing import Any
 
 import numpy as np
 
 from app.fixes.actions import MAX_COVER_POINTS
-from app.layout import Layout
+from app.fixes.config import load_config
+from app.layout import Layout, Point
 from app.rules.base import RuleContext, load_rules
-from app.rules.grid import CELL_M, Grid
+from app.rules.grid import CELL_M, WALL_THICKNESS_M, Grid
+from app.rules.paths import distance_field
 
 MAX_CHARS = 12000  # the whole text, about 3k tokens
 MAX_GRID = 60  # characters per side of the ASCII grid
@@ -46,6 +48,10 @@ PARAM_KEYS = {
 }  # fmt: skip
 
 CUT = "\n(cut)"
+WALLS_TITLE = f"Walls (centre lines, {WALL_THICKNESS_M:g} m thick)"
+SCREEN_M = load_config()["validation"]["keep_out_m"] + 1.0  # just past a spawn's keep-out
+MAX_COVER_SIDE_M = load_config()["add_cover"]["max_side_m"]
+MAX_WALL_M = load_config()["add_wall"]["max_length_m"]
 
 RuleNames = dict[int, tuple[str, str | None]]
 
@@ -61,12 +67,13 @@ def describe_map(
     "playtest"} with the measured results of that proposal (missing: not played)."""
     ctx = RuleContext(layout)
     head, grid = _head(layout, ctx), _grid(layout, ctx)
-    body = [*_rules(_rules_of(check)), *_playtest(playtest)]
+    rules = [*_rules(_rules_of(check)), *_camping(ctx), *_cover_sides(layout)]
+    body = [*rules, *_playtest(playtest)]
     room = MAX_CHARS - _size([*head, *grid, *body]) - 200
     earlier = _fit_groups(_proposals(_items(proposals)), "Earlier proposals", room // 2)
     room -= _size(earlier)
     covers = _fit(_covers(layout), "Covers", room // 2)
-    walls = _fit(_walls(layout), "Walls", room - _size(covers))
+    walls = _fit(_walls(layout), WALLS_TITLE, room - _size(covers))
     text = "\n".join([*head, *grid, *walls, *covers, *body, *earlier])
     if len(text) <= MAX_CHARS:
         return text
@@ -226,6 +233,90 @@ def _walls(layout: Layout) -> list[str]:
     return [f"  wall {i}: {_pt(w.a)} -> {_pt(w.b)}" for i, w in enumerate(layout.walls)]
 
 
+def _box_centre(points: Sequence[Point]) -> Point:
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+
+
+def _nearer_spawn(layout: Layout, point: Point) -> tuple[str, float]:
+    m = layout.markers
+    a, b = dist(point, m.spawn_a), dist(point, m.spawn_b)
+    return ("A", a) if a <= b else ("B", b)
+
+
+def _cover_sides(layout: Layout) -> list[str]:
+    """How much cover lies nearer each spawn, by straight line from the cover's centre."""
+    counts = {side: {"low": 0, "full": 0} for side in "AB"}
+    for c in layout.covers:
+        counts[_nearer_spawn(layout, _box_centre(c.points))[0]][c.height] += 1
+    parts = []
+    for side, n in counts.items():
+        kinds = ", ".join(f"{n[h]} {h}" for h in ("low", "full") if n[h])
+        parts.append(f"nearer spawn {side} {kinds or 'none'}")
+    return ["Cover by side: " + "; ".join(parts) + "."]
+
+
+def _camping(ctx: RuleContext) -> list[str]:
+    """Where rule 3 fails: spots that see a spawn and that the enemy walks to too soon."""
+    cfg = ctx.section("spawn_camping")
+    m = ctx.layout.markers
+    spawns = {"A": m.spawn_a, "B": m.spawn_b}
+    if ctx.unplaced(a=m.spawn_a, b=m.spawn_b):
+        return []
+    grid, out = ctx.map_grid, []
+    for victim, enemy in (("A", "B"), ("B", "A")):
+        seen = ctx.sight.visible_cells(spawns[victim], grid) & grid.walkable
+        seconds = distance_field(grid, spawns[enemy]) / cfg["speed_m_s"]
+        rows, cols = np.nonzero(seen & (np.round(seconds, 1) < cfg["min_seconds"]))
+        if not len(rows):
+            continue
+        cells = zip(rows, cols, strict=True)
+        spots = np.array([grid.centre_of((int(r), int(c))) for r, c in cells])
+        (x0, y0), (x1, y1) = spots.min(axis=0), spots.max(axis=0)
+        area = len(spots) * grid.cell_m**2
+        out.append(
+            f"  spawn {victim}: {len(spots)} spots ({_f(area)} m²) in x {_f(x0)}-{_f(x1)}, "
+            f"y {_f(y0)}-{_f(y1)} see it; spawn {enemy} walks there in under "
+            f"{_f(cfg['min_seconds'])} s"
+        )
+        out.append(_view(spawns[victim], spots, victim, grid.cell_m))
+    return ["Spawn camping spots (rule 3):", *out] if out else []
+
+
+def _view(spawn: Point, spots: np.ndarray, name: str, cell_m: float) -> str:
+    """The narrowest angle from the spawn that holds every spot, and where a screen closes it."""
+    offsets = spots - np.asarray(spawn)
+    near = max(float(np.hypot(*offsets.T).min()), cell_m)
+    angles = np.sort(np.arctan2(offsets[:, 1], offsets[:, 0]))
+    gaps = np.diff(np.append(angles, angles[0] + 2 * np.pi))
+    widest = int(np.argmax(gaps))
+    pad = np.arctan(cell_m / 2 / near)  # a spot is a cell, not a point
+    start = angles[(widest + 1) % len(angles)] - pad
+    width = 2 * np.pi - gaps[widest] + 2 * pad
+    degrees = _f(np.degrees(width))
+    wide = f"    they span {degrees}° around spawn {name}: move a spawn, or use several walls"
+    if width >= np.pi * 2 / 3:
+        return wide
+    # A straight screen hides a spot only if the spot lies beyond it along the view's middle.
+    middle = start + width / 2
+    ahead = offsets @ np.array([np.cos(middle), np.sin(middle)]) - cell_m / 2
+    if ahead.min() <= SCREEN_M:
+        return f"    some are nearer spawn {name} than a screen {_f(SCREEN_M)} m out: move a spawn"
+    reach = SCREEN_M / np.cos(width / 2)  # the screen's middle stays SCREEN_M from the spawn
+    ends = [
+        (spawn[0] + reach * np.cos(a), spawn[1] + reach * np.sin(a)) for a in (start, start + width)
+    ]
+    length = dist(*ends)
+    if length > MAX_WALL_M:
+        return wide
+    too_long = length > MAX_COVER_SIDE_M
+    longer = f"; longer than a cover's {_f(MAX_COVER_SIDE_M)} m" if too_long else ""
+    return (
+        f"    they lie in a {degrees}° view from spawn {name}; a screen from {_pt(ends[0])} to "
+        f"{_pt(ends[1])} ({_f(length)} m, {_f(SCREEN_M)} m from it{longer}) covers that view"
+    )
+
+
 def _covers(layout: Layout) -> list[str]:
     out = []
     for i, c in enumerate(layout.covers):
@@ -236,7 +327,8 @@ def _covers(layout: Layout) -> list[str]:
             shape = "points " + " ".join(_pt(p) for p in c.points[:MAX_POINTS])
             if len(c.points) > MAX_POINTS:
                 shape += f" ... {len(c.points)} in all"
-        out.append(f"  cover {i}: {c.height}, {shape}")
+        side, metres = _nearer_spawn(layout, _box_centre(c.points))
+        out.append(f"  cover {i}: {c.height}, {shape}; {_f(metres)} m from spawn {side}")
     return out
 
 

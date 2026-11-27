@@ -2,13 +2,16 @@
 
 import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
+import { FixProgress } from "@/components/fix-progress";
 import { MapPanel } from "@/components/map-panel";
 import { QuestionDialog } from "@/components/question-dialog";
 import { StageTimeline } from "@/components/stage-timeline";
 import { ThreePanel } from "@/components/three-panel";
 import { createApi } from "@/lib/api";
+import { deriveFixRound } from "@/lib/fix-progress";
 import { normalizeQuestion } from "@/lib/question";
 import { useRunEvents } from "@/lib/use-run-events";
+import { useStopFixing } from "@/lib/use-stop-fixing";
 
 // One run: the timeline and panels fill in as its events arrive.
 export function RunView({ runId }: { runId: string }) {
@@ -30,21 +33,27 @@ export function RunView({ runId }: { runId: string }) {
     }
   }
 
+  const stop = useStopFixing(question, failed, (id, text) => void answer(id, text));
+  const fixRound = deriveFixRound(run.events);
+
   return (
     <>
       <AppShell
         timeline={
-          <StageTimeline
-            events={run.events}
-            state={run.state}
-            error={run.error}
-            onAnswerQuestion={question ? () => setHidden(null) : undefined}
-          />
+          <div className="flex flex-col gap-3">
+            <StageTimeline
+              events={run.events}
+              state={run.state}
+              error={run.error}
+              onAnswerQuestion={question && !stop.hideQuestion ? () => setHidden(null) : undefined}
+            />
+            {fixRound && <FixProgress view={fixRound} stopping={stop.requested} onStop={stop.request} />}
+          </div>
         }
         map={<MapPanel runId={runId} events={run.events} />}
         viewer={<ThreePanel runId={runId} events={run.events} />}
       />
-      {question && (
+      {question && !stop.hideQuestion && (
         <QuestionDialog
           question={question}
           open={hidden !== question.interrupt_id}

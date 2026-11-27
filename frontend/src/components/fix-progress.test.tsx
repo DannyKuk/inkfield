@@ -1,0 +1,57 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+import type { FixRoundView } from "@/lib/fix-progress";
+import { FixProgress } from "./fix-progress";
+
+const view: FixRoundView = {
+  round: 2,
+  rounds: 4,
+  kind: "objective",
+  phase: "testing",
+  ideas: 3,
+  option: 2,
+  options: 3,
+  botDone: 400,
+  botTotal: 600,
+  progress: 0.4,
+};
+
+const step = (phase: string) => document.querySelector(`[data-phase="${phase}"]`) as HTMLElement;
+
+test("shows the round and kind, the phases, option i of n and the rounds done", () => {
+  render(<FixProgress view={view} stopping={false} onStop={() => {}} />);
+  expect(screen.getByRole("heading", { name: "Fix round 2 of 4: Objective" })).toBeInTheDocument();
+  expect(screen.getByText("1 of 4 rounds done")).toBeInTheDocument();
+  expect(step("ideas")).toHaveAttribute("data-state", "done");
+  expect(step("ideas")).toHaveTextContent("3 ideas");
+  expect(step("testing")).toHaveAttribute("data-state", "active");
+  expect(step("testing")).toHaveTextContent("option 2 of 3, 400 of 600 bot rounds");
+  expect(step("retest")).toHaveAttribute("data-state", "waiting");
+  expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "40");
+});
+
+test("the ideas phase has no option yet, and re-test shows its option", () => {
+  const ideas = { ...view, phase: "ideas", ideas: null, option: null, options: null, botDone: null, botTotal: null } as const;
+  const { rerender } = render(<FixProgress view={ideas} stopping={false} onStop={() => {}} />);
+  expect(step("ideas")).toHaveAttribute("data-state", "active");
+  expect(step("testing")).toHaveTextContent(/^Testing with bots$/);
+  rerender(<FixProgress view={{ ...view, phase: "retest", option: 1, options: 2 }} stopping={false} onStop={() => {}} />);
+  expect(step("testing")).toHaveAttribute("data-state", "done");
+  expect(step("retest")).toHaveTextContent("option 1 of 2");
+});
+
+test("before the first event the title is plain", () => {
+  render(<FixProgress view={{ ...view, round: null, rounds: null, kind: null, phase: "ideas" }} stopping={false} onStop={() => {}} />);
+  expect(screen.getByRole("heading", { name: "Fix round starting" })).toBeInTheDocument();
+  expect(screen.queryByText(/rounds done/)).not.toBeInTheDocument();
+});
+
+test("Stop fixing calls back once, then the strip says it is stopping", () => {
+  const onStop = vi.fn();
+  const { rerender } = render(<FixProgress view={view} stopping={false} onStop={onStop} />);
+  fireEvent.click(screen.getByRole("button", { name: "Stop fixing" }));
+  expect(onStop).toHaveBeenCalledTimes(1);
+  rerender(<FixProgress view={view} stopping onStop={onStop} />);
+  expect(screen.getByRole("button", { name: "Stopping…" })).toBeDisabled();
+  expect(within(screen.getByRole("status")).getByText(/Stopping after this round/)).toBeInTheDocument();
+});

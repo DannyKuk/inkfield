@@ -53,6 +53,7 @@ vi.mock("@/lib/load-model", () => ({
 }));
 
 const SCENE: Scene = {
+  layout_version: 1,
   theme: "industrial",
   themes: [
     { name: "industrial", glb: "", preview: "", sky: "#111111" },
@@ -107,7 +108,7 @@ test("the theme buttons come from the scene, in plain English; picking one loads
 });
 
 test("a scene with one theme has no theme switch", async () => {
-  render(<ThreeViewer runId="r1" scene={{ theme: "industrial", themes: [SCENE.themes[0]] }} />);
+  render(<ThreeViewer runId="r1" scene={{ layout_version: 1, theme: "industrial", themes: [SCENE.themes[0]] }} />);
   await settle(loads.list[0]);
   expect(screen.queryByRole("button", { name: "Desert" })).not.toBeInTheDocument();
 });

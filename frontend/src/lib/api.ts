@@ -22,6 +22,23 @@ export interface RunVersion {
   note: string;
 }
 
+/** One time a stage ran; `read` and the stages that ask run more than once. */
+export interface RunStage {
+  stage: string;
+  /** The fix round it ran in; null while reading the sketch. */
+  round: number | null;
+  /** The newest layout version when it ended; null while reading has no layout yet. */
+  layout_version: number | null;
+  /** ISO 8601 time, UTC. */
+  started: string;
+  /** How long it ran; for a stage that asks, until it asked. */
+  seconds: number;
+  /** Model spend while it ran. */
+  cost_usd: number;
+  /** `asked` paused on a question; `cancelled` was stopped by a server shutdown. */
+  outcome: "done" | "asked" | "failed" | "cancelled";
+}
+
 export interface Run {
   id: string;
   created: string;
@@ -33,6 +50,8 @@ export interface Run {
   question: Question | null;
   layout: Layout | null;
   versions: RunVersion[];
+  /** Every stage run so far, oldest first. */
+  stages: RunStage[];
 }
 
 /** A point in metres (layout contract: origin top-left, y down). */
@@ -121,6 +140,8 @@ export interface SceneTheme {
 }
 
 export interface Scene {
+  /** The layout version the scene was built from; compare with the run's newest `versions[].version`. */
+  layout_version: number;
   /** The theme to show first. */
   theme: string;
   /** Every theme the scene was built in, `theme` first. */

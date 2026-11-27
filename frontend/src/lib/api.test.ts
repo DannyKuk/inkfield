@@ -13,6 +13,7 @@ const run: Run = {
   question: null,
   layout: null,
   versions: [],
+  stages: [],
 };
 
 function stubApi(respond: () => Response | Promise<Response>) {
@@ -131,4 +132,21 @@ test("sceneFileUrl is the full URL of the .glb or the preview", () => {
   expect(api.sceneFileUrl("a b", "desert", "preview")).toBe(
     "http://api.test/runs/a%20b/scene/desert.png",
   );
+});
+
+test("getRun returns the stages and getScene the layout version as the API sends them", async () => {
+  const stage = {
+    stage: "check",
+    round: 0,
+    layout_version: 1,
+    started: "2026-11-26T10:00:00.000Z",
+    seconds: 1.5,
+    cost_usd: 0,
+    outcome: "done",
+  };
+  const scene = { layout_version: 1, theme: "industrial", themes: [] };
+  const { api } = stubApi(() => json({ ...run, stages: [stage] }));
+  expect((await api.getRun("abc123")).stages[0].outcome).toBe("done");
+  const { api: sceneApi } = stubApi(() => json(scene));
+  expect((await sceneApi.getScene("abc123")).layout_version).toBe(1);
 });

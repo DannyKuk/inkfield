@@ -571,18 +571,14 @@ def _overshoots(
     dist[np.arange(len(ends)), owner] = np.inf
     skew = walls.sin > np.sin(np.radians(STRAIGHT_DEG))
     # junctions: another wall, not straight on, ends on the wall (t) or crosses it (s). As drawn
-    # whole: a joint between pieces is no wall's end, and a foot past a joint is the next piece's.
+    # whole, a joint between pieces is no wall's end, but the gap between the pieces can cross.
     joint = walls.onward.any(axis=1)
-    past = np.where(raw < 0.0, joint[None, :n], np.where(raw > 1.0, joint[None, n:], False))
-    t = np.where((dist <= WALL_THICKNESS_M) & np.tile(skew, (2, 1)), t, np.nan)
-    t[joint[:, None] | past] = np.nan
-    rel = walls.a[None] - walls.a[:, None]
-    with np.errstate(divide="ignore", invalid="ignore"):
-        denom = np.outer(walls.d[:, 0], walls.d[:, 1]) - np.outer(walls.d[:, 1], walls.d[:, 0])
-        s = (rel[..., 0] * walls.d[None, :, 1] - rel[..., 1] * walls.d[None, :, 0]) / denom
-        u = (rel[..., 0] * walls.d[:, None, 1] - rel[..., 1] * walls.d[:, None, 0]) / denom
-    s = np.where(skew & (s >= 0) & (s <= 1) & (u >= 0) & (u <= 1), s, np.nan)
-    at = np.concatenate([t.T, s], axis=1)  # (walls, junctions) where along the wall, 0 to 1
+    t = np.where((dist <= WALL_THICKNESS_M) & np.tile(skew, (2, 1)) & ~joint[:, None], t, np.nan)
+    _feet_past_joints(walls, t, raw)
+    k, f = np.nonzero(np.triu(walls.onward))
+    gaps = _crossings(walls, ends[k], ends[f] - ends[k], skew[:, owner[k]])
+    crossed = _crossings(walls, walls.a, walls.d, skew)
+    at = np.concatenate([t.T, crossed, gaps], axis=1)  # (walls, junctions) where along, 0 to 1
     # only a corner of the outline counts: a crossing out in the open is drawing (a + cover)
     spot = walls.a[:, None] + np.nan_to_num(at)[..., None] * walls.d[:, None]
     at[~_at(grid, near_held, spot.reshape(-1, 2)).reshape(at.shape)] = np.nan
@@ -610,6 +606,31 @@ def _overshoots(
             if (nxt := walls.after(other, seen)) is None:
                 break
             end = nxt
+
+
+def _feet_past_joints(walls: _Walls, t: np.ndarray, raw: np.ndarray) -> None:
+    """Rule out, in `t` (ends, walls), each foot clipped to a wall's end at a joint that the piece
+    running on from there has on it instead: as drawn whole, that junction is the next piece's."""
+    n = len(walls.a)
+    tol = 1e-6 / np.maximum(walls.length, 1e-12)  # a foot right on the joint is on both pieces
+    off = (raw < -tol) | (raw > 1.0 + tol)
+    on = np.isfinite(t) & ~off
+    for k, i in zip(*np.nonzero(np.isfinite(t) & off), strict=True):
+        nxt = np.flatnonzero(walls.onward[i if raw[k, i] < 0.0 else i + n]) % n
+        if on[k, nxt].any():
+            t[k, i] = np.nan
+
+
+def _crossings(walls: _Walls, p: np.ndarray, e: np.ndarray, skew: np.ndarray) -> np.ndarray:
+    """(walls, segments): where along each wall the segment from p by e crosses it, 0 to 1, else
+    nan; only where `skew` (walls, segments)."""
+    rel = p[None] - walls.a[:, None]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        denom = np.outer(walls.d[:, 0], e[:, 1]) - np.outer(walls.d[:, 1], e[:, 0])
+        s = (rel[..., 0] * e[None, :, 1] - rel[..., 1] * e[None, :, 0]) / denom
+        u = (rel[..., 0] * walls.d[:, None, 1] - rel[..., 1] * walls.d[:, None, 0]) / denom
+    tol = 1e-6 / np.maximum(np.hypot(*e.T), 1e-12)  # pieces meeting right on the wall cross it
+    return np.where(skew & (s >= 0) & (s <= 1) & (u >= -tol) & (u <= 1 + tol), s, np.nan)
 
 
 def _held(layout: Layout, grid: Grid, labels: np.ndarray, ground: np.ndarray) -> list[set[int]]:

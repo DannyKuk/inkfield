@@ -1224,6 +1224,17 @@ def across_slant() -> tuple[tuple, list]:
 STUB = (30.0, on_slant(30.0)[1] - 0.3), (30.0, on_slant(30.0)[1] + 2.0)  # 0.3 m in, 2 m out
 SPUR = (45.0, 36.0), (46.8, 37.8)
 ACROSS_SLANT, SLANT_CUT = across_slant()
+STEEP = (30.3, on_slant(30.0)[1] - 1.0), (29.8, on_slant(30.0)[1] + 2.6)  # across the slant
+
+
+def split_at(stroke: tuple, short: float) -> list:
+    """SLANTED with its slant cut where the stroke crosses it, each piece stopping `short` m off."""
+    top, right, (a, b), left = SLANTED["walls"]
+    p, d, e = np.array(stroke[0]), np.subtract(*stroke[::-1]), np.subtract(b, a)
+    cross = p + d * ((a[0] - p[0]) * e[1] - (a[1] - p[1]) * e[0]) / (d[0] * e[1] - d[1] * e[0])
+    u = e / np.hypot(*e)
+    near, far = (tuple(map(float, cross + k * short * u)) for k in (-1.0, 1.0))
+    return [top, right, (a, near), (far, b), left, stroke]
 
 
 @pytest.mark.parametrize(
@@ -1242,6 +1253,8 @@ ACROSS_SLANT, SLANT_CUT = across_slant()
         (SLANTED["walls"] + pieces((45.0, 36.0), (45.0, 39.2), 10), overshot(3.2), 0),
         (SLANTED["walls"] + pieces((45.0, 36.0), (45.0, 40.5), 15), overshot(4.5), 0),
         (SLANTED["walls"] + pieces(*SPUR, 8), [*SLANTED["walls"], SPUR], 0),
+        (split_at(STEEP, 0.0), [*SLANTED["walls"], STEEP], 354),
+        (split_at(STEEP, 0.1), [*SLANTED["walls"], STEEP], 354),
     ],
     ids=[
         "overshoot-2-short-last-piece",
@@ -1253,6 +1266,8 @@ ACROSS_SLANT, SLANT_CUT = across_slant()
         "past-corner-3.2-in-pieces",
         "stub-4.5-in-pieces",
         "spur-in-pieces",
+        "crossing-wall-cut-on-the-stroke",
+        "crossing-wall-cut-0.1m-short-of-the-stroke",
     ],
 )
 def test_short_pieces_are_asked_about_as_the_wall_drawn_whole(split, whole, expected, way):
@@ -1260,6 +1275,16 @@ def test_short_pieces_are_asked_about_as_the_wall_drawn_whole(split, whole, expe
     cut, drawn = make(**dict(kw, walls=way(split))), make(**dict(kw, walls=way(whole)))
     assert len(find_outside_questions(cut)) == len(find_outside_questions(drawn)) == (expected > 0)
     assert lost(answered(cut)) == lost(answered(drawn)) == expected
+
+
+def test_a_corner_past_a_kinked_joint_still_counts(way):
+    # the slant's end lies past both pieces' ends, on the outer side of a 15 degree kink
+    top, right, (_, b), left = SLANTED["walls"]
+    tip = (45.0 - 2.0 * np.sin(np.radians(15.0)), 36.0 + 2.0 * np.cos(np.radians(15.0)))
+    walls = [top, right, ((45.0, 36.0), tip), ((45.12, 36.03), b), left]
+    layout = make(**dict(SLANTED, size=(50.0, 45.0), walls=way(walls)))
+    assert len(find_outside_questions(layout)) == 1
+    assert lost(answered(layout)) == 529
 
 
 # the first 20 maps, then maps whose question changed in pieces before

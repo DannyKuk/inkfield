@@ -293,6 +293,10 @@ def _straight_runs(
     onward = (
         np.hypot(*(ends[joint, None] - ends[meet]).transpose(2, 0, 1)) <= WALL_THICKNESS_M
     ) & (-(outward[joint, None] * outward[meet]).sum(axis=2) >= np.cos(np.radians(STRAIGHT_DEG)))
+    # each runs on past the other's end: a tiny piece lying back alongside a wall's end doesn't
+    far, own_far = (meet + n) % (2 * n), (joint + n) % (2 * n)
+    onward &= ((ends[far] - ends[joint, None]) * outward[joint, None]).sum(axis=2) > 0
+    onward &= ((ends[own_far, None] - ends[meet]) * outward[meet]).sum(axis=2) > 0
     pairs = onward.any(axis=1)
     graph = csr_matrix((np.ones(pairs.sum()), (owner[joint[pairs]], other[pairs])), shape=(n, n))
     return connected_components(graph)[1]

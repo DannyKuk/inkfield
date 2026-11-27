@@ -20,7 +20,9 @@ import {
   areaOf,
   candidates,
   encodeLetterAnswer,
+  encodeWallAnswer,
   imageSrc,
+  letterMarks,
   letterProblems,
   LETTERS,
   questionImage,
@@ -29,6 +31,7 @@ import {
   suggestion,
   type Area,
   type Mark,
+  type WallPick,
 } from "@/lib/question";
 
 interface QuestionDialogProps {
@@ -50,6 +53,8 @@ export function QuestionDialog({ question, open, onOpenChange, ...rest }: Questi
         {/* The key gives each question fresh choices. */}
         {kind === "letters" ? (
           <LetterForm key={question.interrupt_id} question={question} {...rest} />
+        ) : kind === "letter_wall" ? (
+          <LetterWallForm key={question.interrupt_id} question={question} {...rest} />
         ) : kind === "area" ? (
           <AreaForm key={question.interrupt_id} question={question} {...rest} />
         ) : kind === "outside" ? (
@@ -183,6 +188,71 @@ function LetterForm({ question, sending, failed, onAnswer }: FormProps) {
           </Button>
         </div>
       )}
+    </>
+  );
+}
+
+const WALL_PICKS: { value: WallPick; label: string }[] = [
+  { value: "letter", label: "Just the letter" },
+  { value: "keep", label: "Keep the wall" },
+];
+
+// Was a wall drawn under a letter? Keeping it leaves the mark's lines on the map.
+function LetterWallForm({ question, sending, failed, onAnswer }: FormProps) {
+  const marks = letterMarks(question);
+  const [picks, setPicks] = useState<Record<string, WallPick>>(() =>
+    Object.fromEntries(marks.map((m) => [m.id, m.skipKeeps ? "keep" : "letter"])),
+  );
+  const stop = skipId(question);
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{question.question || "Was a wall drawn under any of these letters?"}</DialogTitle>
+        <DialogDescription>
+          Keep the wall leaves every line of that mark on the map, with the marker on top. You can
+          remove the letter&apos;s lines in the editor.
+        </DialogDescription>
+      </DialogHeader>
+      <ul className="flex flex-col gap-3">
+        {marks.map((m) => (
+          <li key={m.id} className="grid grid-cols-[8rem_1fr] items-center gap-3">
+            <Crop src={m.image} alt={`The ${m.letter} cut from your sketch`} />
+            <div className="flex flex-col items-start gap-2">
+              <span className="text-sm font-medium">{m.letter}</span>
+              <ToggleGroup
+                aria-label={`Letter ${m.letter}`}
+                value={[picks[m.id]]}
+                onValueChange={([next]) => next && setPicks({ ...picks, [m.id]: next as WallPick })}
+                disabled={sending}
+                className="flex-wrap"
+              >
+                {WALL_PICKS.map((pick) => (
+                  <ToggleGroupItem
+                    key={pick.value}
+                    value={pick.value}
+                    variant="outline"
+                    className="aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                  >
+                    {pick.label}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <SendError failed={failed} />
+      <DialogFooter>
+        {stop && (
+          <Button variant="ghost" disabled={sending} onClick={() => onAnswer(stop)}>
+            Skip
+          </Button>
+        )}
+        <Button disabled={sending} onClick={() => onAnswer(encodeWallAnswer(picks))}>
+          {sending && <Sending />}
+          Send answer
+        </Button>
+      </DialogFooter>
     </>
   );
 }

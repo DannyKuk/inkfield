@@ -4,6 +4,7 @@ The Blender variant builds the real scene and skips where Blender is missing (CI
 writes placeholder files, so the rest of the run is checked everywhere.
 """
 
+import json
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -47,11 +48,14 @@ def reply(client: TestClient, run: dict[str, Any], answer: str) -> dict[str, Any
 
 
 def paper_to_scene(client: TestClient) -> dict[str, Any]:
-    """Uploads the sample, drops the ground behind its gap, approves one fix, skips the rest."""
+    """Uploads the sample, keeps no wall under a letter, drops the ground behind its gap, approves
+    one fix, skips the rest."""
     upload = {"image": ("paper-sketch.png", PAPER.read_bytes(), "image/png")}
     response = client.post("/runs", files=upload)
     assert response.status_code == 202, response.text
     run = settle(client, response.json()["id"])
+    assert (run["status"], run["question"]["kind"]) == ("waiting", "letter_wall")
+    run = reply(client, run, json.dumps({o["id"]: "letter" for o in run["question"]["options"]}))
     assert (run["status"], run["question"]["kind"]) == ("waiting", "outside")
     run = reply(client, run, "outside")
     assert (run["status"], run["stage"], run["question"]["round"]) == ("waiting", "approve", 1)
@@ -76,7 +80,7 @@ def check_run(client: TestClient, run: dict[str, Any]) -> dict[str, Any]:
     stages = run["stages"]
     names = [s["stage"] for s in stages]
     reading = names[: names.index("check")]  # read asks Jev, reads again, asks the user, reads
-    assert reading == ["read", "read", "read_question", "read_question", "read"]
+    assert reading == ["read", "read", *["read_question", "read_question", "read"] * 2]
     assert {s["outcome"] for s in stages[: len(reading)]} == {"done", "asked"}
     assert set(names) == set(FLOW)
     assert stages[-1]["stage"] == "scene" and stages[-1]["layout_version"] == newest

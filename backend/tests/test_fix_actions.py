@@ -1,11 +1,13 @@
 import copy
 import json
+import math
 from pathlib import Path
 
 import pytest
 
 from app.fixes.actions import (
     MAX_ACTIONS,
+    MAX_COVER_POINTS,
     ActionRefused,
     AddCover,
     MoveCover,
@@ -101,6 +103,25 @@ def test_add_cover_from_points():
 def test_add_cover_shape_is_refused(shape):
     with pytest.raises(ActionRefused):
         parsed(3, {"action": "add_cover", "height": "low", **shape})
+
+
+def _ring(n: int) -> list[list[float]]:
+    return [
+        [20 + 2 * math.cos(2 * math.pi * i / n), 20 + 2 * math.sin(2 * math.pi * i / n)]
+        for i in range(n)
+    ]
+
+
+def test_add_cover_at_the_point_limit_is_kept_whole():
+    out = applied(3, {"action": "add_cover", "points": _ring(MAX_COVER_POINTS), "height": "low"})
+    assert len(out.covers[-1].points) == MAX_COVER_POINTS
+
+
+def test_add_cover_over_the_point_limit_is_refused_with_a_short_reason():
+    with pytest.raises(ActionRefused) as err:
+        parsed(3, {"action": "add_cover", "points": _ring(MAX_COVER_POINTS + 1), "height": "low"})
+    assert len(str(err.value)) < 300
+    assert "at most" in str(err.value)
 
 
 def test_move_cover_shifts_every_point():

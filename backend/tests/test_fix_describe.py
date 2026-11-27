@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from app.fixes import describe
-from app.fixes.actions import parse_actions
+from app.fixes.actions import MAX_COVER_POINTS, parse_actions
 from app.fixes.describe import MAX_CHARS, MAX_GRID, describe_map
 from app.layout import Layout
 from app.rules.base import check
@@ -179,6 +179,24 @@ def test_planted_text_never_reaches_the_description(paper, report, playtest) -> 
     assert "PLANTED" not in text
     assert "unknown action" in text
     assert "rule 77" in text  # an unknown rule id still shows its number, not its name
+
+
+def _cover_text(paper, n: int) -> str:
+    ring = [[20 + i, 20 + (i % 2)] for i in range(n)]
+    move = {"action": "add_cover", "points": ring, "height": "low"}
+    prop = {"round": 3, "actions": [move]}
+    text = describe_map(paper, {"rules": []}, {}, [prop])
+    return next(line for line in text.splitlines() if "add_cover" in line)
+
+
+def test_a_new_cover_at_the_point_limit_shows_all_its_points(paper) -> None:
+    line = _cover_text(paper, MAX_COVER_POINTS)
+    assert line.count("(") == MAX_COVER_POINTS + 1  # the list's bracket and each point
+    assert "(20, 20)" in line and f"({19 + MAX_COVER_POINTS}, " in line
+
+
+def test_one_point_limit_for_the_action_and_the_description() -> None:
+    assert describe.MAX_POINTS == MAX_COVER_POINTS
 
 
 def test_layout_free_text_cannot_come_through(paper) -> None:

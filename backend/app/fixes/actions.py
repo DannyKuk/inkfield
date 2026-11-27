@@ -12,6 +12,7 @@ _CONFIG = load_config()
 MAX_ACTIONS: int = _CONFIG["proposal"]["max_actions"]
 _FACTOR = _CONFIG["resize_cover"]
 _SIDE = _CONFIG["add_cover"]
+MAX_COVER_POINTS: int = _SIDE["max_points"]
 _NEW_WALL = _CONFIG["add_wall"]
 _MIN_PIECE_M: float = _CONFIG["wall_piece"]["min_length_m"]
 _GAP = _CONFIG["open_gap"]
@@ -40,7 +41,7 @@ class AddCover(_Action):
     """A new cover as a polygon (`points`) or a rectangle (`centre` and `size`)."""
 
     action: Literal["add_cover"]
-    points: list[Point] | None = Field(default=None, min_length=3)
+    points: list[Point] | None = Field(default=None, min_length=3, max_length=MAX_COVER_POINTS)
     centre: Point | None = None
     size: Size | None = None
     height: Height

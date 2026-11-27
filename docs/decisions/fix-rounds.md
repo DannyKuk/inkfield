@@ -50,6 +50,8 @@ Details of the typed actions (`backend/app/fixes/actions.py`, numbers in `config
 
 Wall actions (round 4; walls are straight segments from `a` to `b`): `open_gap`'s `at_m` is the centre of the gap, measured along the wall from its end `a`; the wall becomes two pieces in its place in the list. `shorten_wall` pulls the named end towards the other by `by_m`. A shorten or gap that leaves a piece under 0.5 m (*config*) is refused. Indices always mean the layout the proposal was made on: a wall (`shorten_wall`, `open_gap`, `remove_wall`) or a cover removed with `remove_cover` can be named by only one action of a proposal (a second is refused), so removals and splits never shift the index of another action; round 3's actions on one cover can still be combined. New walls go at the end of the list and can't be named.
 
+A new cover given as `points` has at most 8 corners (`max_points`, *config*): refused when the action is read, stated in Luna's prompt, and the map description shows every point of a proposal's cover up to the same limit. The layout itself has no upper limit; 8 was the describe cap before.
+
 Added while building round 4 (2026-11-27), not yet confirmed by the user; tune in `config/fix_rounds.toml`: a gap is 1–6 m wide, and the one-action-per-wall-or-removed-cover rule above.
 
 ### Validation

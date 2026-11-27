@@ -1,0 +1,170 @@
+"""One proposer call: Luna with the check tools bound, inside the round's budget, answer checked."""
+
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import (
+    AIMessage,
+    BaseMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+)
+from langchain_core.tools import BaseTool
+
+from app.fixes.answer import (
+    Proposal,
+    RoundLimits,
+    answer_schema,
+    check_answer,
+    fix_round_prompt,
+)
+from app.fixes.config import load_config
+from app.fixes.describe import describe_map
+from app.fixes.tools import FixTools
+from app.layout import Layout
+from app.llm.cost import BudgetExceeded, RunLedger, ledger_for
+from app.llm.factory import bind_tools, make_llm
+from app.settings import Settings, get_settings
+
+ROUND_BUDGET_USD: float = load_config()["budget"]["round_usd"]
+_UNKNOWN_TOOL = "error: no such tool; use rule_check, line_of_sight or walking_distance"
+_BAD_CALL = "error: wrong input shape; use the documented arguments"
+_TOOL_FAILED = "error: the tool failed on this input"
+
+LlmFor = Callable[[RunLedger], BaseChatModel]
+
+
+def round_tag(round_no: int) -> str:
+    """The ledger tag of a fix round's model calls."""
+    return f"fix round {round_no}"
+
+
+@dataclass(frozen=True)
+class Proposed:
+    diagnosis: str
+    proposals: list[Proposal]
+    refusals: list[str]  # for the next call of the round: do not repeat
+    notes: list[str]  # for the logs
+    cost_usd: float  # this call's model spend on the run's ledger
+    model_calls: int  # requests sent: tool turns and the answer
+    tool_calls: int
+    stopped: str | None = None  # why no answer came (budget, a failed request); None if answered
+
+
+def round_spent(ledger: RunLedger) -> float:
+    return ledger.store.total(ledger.run_id, ledger.tag)
+
+
+def _budget_reason(spent: float, budget: float) -> str:
+    return (
+        f"This round's model budget is used up (${spent:.4f} of ${budget:.4f} spent), so no new "
+        "call was made. Raise round_usd in config/fix_rounds.toml to allow more."
+    )
+
+
+def _luna(settings: Settings) -> LlmFor:
+    return lambda ledger: make_llm(settings, ledger=ledger)
+
+
+def _run_tool(tools: dict[str, BaseTool], call: Mapping[str, Any]) -> ToolMessage:
+    call_id = call.get("id") or ""
+    tool = tools.get(call.get("name") or "")
+    if tool is None:
+        return ToolMessage(_UNKNOWN_TOOL, tool_call_id=call_id)
+    try:
+        out = tool.invoke(dict(call))
+    except Exception:  # the tools answer bad input with text; this is a last guard
+        return ToolMessage(_TOOL_FAILED, tool_call_id=call_id)
+    if isinstance(out, ToolMessage):
+        return out
+    return ToolMessage(str(out), tool_call_id=call_id)
+
+
+def propose(
+    run_id: str,
+    round_no: int,
+    layout: Layout,
+    *,
+    check: Any = None,
+    playtest: Mapping[str, Any] | None = None,
+    earlier: Sequence[Mapping[str, Any]] = (),
+    refused: Iterable[str] = (),
+    limits: RoundLimits | None = None,
+    budget_usd: float = ROUND_BUDGET_USD,
+    settings: Settings | None = None,
+    llm_for: LlmFor | None = None,
+) -> Proposed:
+    """One proposer call of a round; never raises on model output or a failed request.
+
+    `check`, `playtest`, `earlier` as `describe_map` takes them; `refused` from the round's earlier
+    `Proposed.refusals`. Every request is on the run's ledger, tagged with the round. A turn starts
+    only while the round has spent less than `budget_usd`; when the next request could reach it,
+    or the tool calls are used up, that request must answer (`tool_choice="none"`).
+    """
+    s = settings or get_settings()
+    limits = limits or RoundLimits()
+    ledger = ledger_for(run_id, s, tag=round_tag(round_no))
+    start = round_spent(ledger)
+    tools = FixTools(layout, round_no, limits.tool_calls)
+    sent = 0
+
+    def result(answer: Any = None, stopped: str | None = None) -> Proposed:
+        checked = check_answer(round_no, layout, answer) if stopped is None else None
+        return Proposed(
+            diagnosis=checked.diagnosis if checked else "",
+            proposals=checked.proposals if checked else [],
+            refusals=checked.refusals if checked else [],
+            notes=checked.notes if checked else [],
+            cost_usd=round_spent(ledger) - start,
+            model_calls=sent,
+            tool_calls=tools.calls,
+            stopped=stopped,
+        )
+
+    if start >= budget_usd:
+        return result(stopped=_budget_reason(start, budget_usd))
+    map_text = describe_map(layout, check, playtest, earlier)
+    system, request = fix_round_prompt(round_no, layout, map_text, limits, refused)
+    messages: list[BaseMessage] = [SystemMessage(system), HumanMessage(request)]
+    by_name = {t.name: t for t in tools.tools}
+    schema = answer_schema(round_no)
+    try:
+        llm = (llm_for or _luna(s))(ledger)
+    except Exception as err:  # e.g. a missing key or a provider not allowed here
+        return result(stopped=f"the model could not be set up ({type(err).__name__})")
+
+    for turn in range(limits.tool_calls + 1):  # each tool turn spends a call, or the cap ends it
+        spent = round_spent(ledger)
+        if spent >= budget_usd:
+            return result(stopped=_budget_reason(spent, budget_usd))
+        next_cost = max(ledger.reserve_usd, ledger.store.dearest(run_id, ledger.tag))
+        last = (
+            turn == limits.tool_calls
+            or tools.calls >= tools.max_calls
+            or spent + next_cost >= budget_usd
+        )
+        forced = {"tool_choice": "none"} if last else {}
+        try:
+            bound = bind_tools(llm, tools.tools, response_format=schema, **forced)
+            reply = bound.invoke(messages)
+        except BudgetExceeded as err:  # the run's own cap: the request was never sent
+            return result(stopped=str(err))
+        except Exception as err:
+            sent += 1
+            return result(stopped=f"the model call failed ({type(err).__name__})")
+        sent += 1
+        if not isinstance(reply, AIMessage):
+            return result(answer=None)
+        asked = [*reply.tool_calls, *reply.invalid_tool_calls]
+        if last or not asked:
+            return result(answer=reply.text)
+        messages.append(reply)
+        messages += [_run_tool(by_name, call) for call in reply.tool_calls]
+        messages += [
+            ToolMessage(_BAD_CALL, tool_call_id=call.get("id") or "")
+            for call in reply.invalid_tool_calls
+        ]
+    return result(answer=None)  # not reached: the last turn always returns

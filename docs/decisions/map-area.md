@@ -105,7 +105,7 @@ Limits:
 
 The side-wall measure also settles the room that starts 1 m from the gap (row 8 in #180, thought to need #217): the outline's free end is still closed to the room's side wall, but the bit of that side wall in the outside ground is not drawing, so the outside is asked about (221 cells).
 
-**Limits.** Several "outside" answers together can cut off ground that no question showed (#216; a strict expected failure in the tests). A wing's door closed to the end of a yard-wall piece instead of across the door joined the wing to the markers; fixed in #217 (below).
+**Limits.** Several "outside" answers together could cut off ground that no question showed; fixed in #216 (below). A wing's door closed to the end of a yard-wall piece instead of across the door joined the wing to the markers; fixed in #217 (below).
 
 ## Where a gap is closed when walls come in pieces (#217)
 
@@ -129,30 +129,32 @@ A free wall end is closed to the nearest point ahead of it on another wall, with
 **Speed** (fresh `map_area`, same run as main): paper sample 6.8 ms (main 6.7), digital 4.9 ms (4.7); random maps of 400 walls inside a 100 × 80 m outline with a slanted bottom wall and a 3 m gap (a room on every other map): median 109 ms against 108; the same maps with every wall in 2.5 m pieces: 340 ms against 335. On those, one map in 40 changes: main asked about 170 m² that the same map drawn whole doesn't ask about; now neither does.
 
 
-## Several "outside" answers (#216) — waiting for the user's answer
+## Several "outside" answers (#216)
 
-Each question shows what goes when it alone is answered "outside". Ground that markers reach through either of two regions belongs to neither question, so answering both strands it unseen. In the #216 repro (70 × 60 m, questions of 99, 16 and 14.25 m²) that's a 33-cell pocket between two closed gaps on the outline's right wall, reached from the 99 m² region in the north or the 14.25 m² region in the south. In a fuzz of 4000 random loose outlines, 63 have two or more questions and 11 of them lose unshown ground under some set of answers (4 to 303 cells).
+**Decision (user, 2026-11-27, variant B):** a question never takes more than it shows. Before, ground that markers reach through either of two regions belonged to neither question, so answering both cut it off unseen. In the #216 repro (70 × 60 m, questions of 99, 16 and 14.25 m²) that was a 33-cell pocket between two closed gaps on the outline's right wall. In a fuzz of 4000 random loosely drawn outlines, 63 have two or more questions and 11 of them lost unshown ground under some set of answers (4 to 303 cells). Code: `_shared` in `app/rules/map_area.py`, and `map_area` drops that ground; tests in `backend/tests/test_map_area.py`.
 
-**Proposed fold (both variants below share it).** Ground that markers reach through two or more regions, but not once all of them go, is part of the biggest region that alone keeps it reachable. This extends #177's "ground markers reach only through a bigger region is part of its question". Every shared cell in the repro and the 11 fuzz layouts has such a region. Every tint stays one piece, and no region crosses the 10 m² line into a new question. The number of questions and rule 7 (questions don't depend on the answers) stay the same.
+**Rule.**
+1. Ground that markers reach through two or more regions, but not once all of them go, is shown with the biggest region that alone keeps it reachable: in its tint and in its m². This extends #177's "ground markers reach only through a bigger region is part of its question".
+2. That ground goes only once every region it is reachable through is answered "outside". A lone answer takes exactly what it took before, so it can take less than its tint shows: never more.
+3. The questions don't depend on the answers, and their number doesn't change.
 
-**The open question: what a lone "outside" to the bigger question does with the shared ground.**
-- **A. It goes with that question.** What is shown is exactly what goes, for every set of answers. But a lone answer now also takes ground the markers still reach through the other region: in the repro, 107.25 m² instead of 99; in fuzz seed 589, 195.5 m² instead of 119.75.
-- **B. It is only shown there, and goes once every way to it is answered "outside".** Nothing goes that doesn't go today. But a lone answer takes less than its tint and size say (99 m² against 107.25 shown). The rule weakens from "exactly what is shown" to "never more than is shown".
-- (C, a follow-up question after the answers, would break rule 7 and needs a change to the read stage.)
+**Rejected:** A, where the shared ground goes with the bigger question's lone answer (exact, but that answer would take ground the markers still reach through the region the user kept: 107.25 m² instead of 99 in the repro). C, a follow-up question after the answers, would make the questions depend on the answers and needs the read stage.
 
-**Recommendation: B.** Single answers behave exactly as today, and the shared ground stays with the neighbour the user kept.
-
-| # | Layout and answers | Expected (A) | Expected (B) |
+| # | Layout and answers | Expected | Result |
 |---|---|---|---|
-| 1 | One question (slanted outline, paper sample, every #177 and #180 row) | unchanged | unchanged |
+| 1 | One question (slanted outline, paper sample, every #177 and #180 row) | unchanged | unchanged: every map-area test passes |
 | 2 | Two questions sharing nothing (#182 "Two gaps, two regions"), any answers | unchanged | unchanged |
-| 3 | Repro: what is asked | 107.25, 16, 14.25 m² (the pocket tinted in the biggest) | the same |
-| 4 | Repro: all three "outside" | 550 cells go, all shown | the same |
-| 5 | Repro: 107.25 "outside", 14.25 "part of the map" | 429 cells go, the pocket with them | 396 go; the pocket stays, reached through the kept region |
-| 6 | Repro: 14.25 "outside", 107.25 "part of the map" | 57 go; the pocket stays | the same |
-| 7 | Repro: 107.25 and 14.25 "outside", 16 "part of the map" | 486 go, all shown | the same |
-| 8 | Any single answer on a layout without shared ground | unchanged | unchanged |
-| 9 | No answers | nothing goes | the same |
-| 10 | Shared ground with no single region that keeps it reachable | none found (repro and 11 fuzz layouts) | the same |
-| 11 | Shared ground split between regions (fuzz seed 1619: 13 cells reached through one, 27 through another) | each part to the biggest region that alone keeps it reachable | the same |
-| 12 | Fuzz: every set of answers on the 63 multi-question layouts | only shown ground goes | the same |
+| 3 | Repro: what is asked | 107.25, 16, 14.25 m² (the pocket tinted in the biggest) | 107.25, 16, 14.25 |
+| 4 | Repro: all three "outside" | 550 cells go, all shown | 550, all shown |
+| 5 | Repro: 107.25 "outside", 14.25 "part of the map" | 396 go; the pocket stays, reached through the kept region | 396 |
+| 6 | Repro: 14.25 "outside", 107.25 "part of the map" | 57 go; the pocket stays | 57 |
+| 7 | Repro: 107.25 and 14.25 "outside", 16 "part of the map" | 486 go, all shown | 486 |
+| 8 | Any single answer | as before | the same cells go as on #217's branch, for every single answer on the 63 fuzz layouts; the stored points are the same on all 4000 |
+| 9 | No answers | nothing goes | nothing goes |
+| 10 | Shared ground with no single region that keeps it reachable | none expected | none found (repro and fuzz) |
+| 11 | Shared ground split between regions (fuzz seed 1619: 13 cells reached through one, 27 through another) | each part with the biggest region that alone keeps it reachable | as expected; every tint stays one piece, and no region crosses the 10 m² line |
+| 12 | Fuzz: every set of answers on the 63 multi-question layouts | only shown ground goes | 62 of 63; seed 1619 is the limit below. 17 seeds are a test |
+
+**Limit (not in this decision).** A whole region that markers reach only through two others is cut off when both are answered "outside", whatever its own answer. Its ground was asked about in its own question, but "part of the map" or no answer can't keep it. In the fuzz this is 1 layout in 4000 (seed 1619: a 61 m² corner region between two strips, 245 cells). It is a strict expected failure in the test, also on main.
+
+**Speed** (fresh `map_area`, same run): paper sample 7.1 ms (main 7.1), digital 5.1 ms (5.0); random maps of 400 walls, median 110.6 ms (main 109.0). Layouts with two or more questions pay one more walk: the repro 10.1 ms (8.6), the multi-question fuzz layouts median 8.1 ms (7.2).

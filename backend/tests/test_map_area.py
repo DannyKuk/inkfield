@@ -1,5 +1,6 @@
 """One definition of the map area: rules and bots cut the walk grid the same way."""
 
+from itertools import combinations
 from pathlib import Path
 
 import numpy as np
@@ -915,15 +916,101 @@ THREE_QUESTIONS = dict(
 
 
 def test_three_regions_are_three_questions(way):
+    # a pocket markers reach through the biggest or the smallest region shows in the biggest
     layout = make(**dict(THREE_QUESTIONS, walls=way(THREE_QUESTIONS["walls"])))
-    assert [q.area_m2 for q in find_outside_questions(layout)] == [99.0, 16.0, 14.25]
+    assert [q.area_m2 for q in find_outside_questions(layout)] == [107.25, 16.0, 14.25]
 
 
-@pytest.mark.xfail(
-    strict=True, reason="several outside answers together cut off ground no question showed"
-)
 def test_three_outside_answers_take_only_the_ground_they_showed(way):
     assert_asked_is_lost(make(**dict(THREE_QUESTIONS, walls=way(THREE_QUESTIONS["walls"]))))
+
+
+def outside_answers(layout: Layout, cuts: list, which) -> Layout:
+    """The layout with the questions `which` (indexes into `cuts`) answered "outside"."""
+    data = layout.model_dump()
+    data["outside"] = [list(cuts[i].point) for i in which]
+    return Layout.model_validate(data)
+
+
+@pytest.mark.parametrize(
+    "which, lost_cells",
+    [((0,), 396), ((1,), 64), ((2,), 57), ((0, 1), 460), ((0, 2), 486), ((1, 2), 121)],
+)
+def test_shared_ground_goes_only_once_every_way_to_it_is_answered_outside(which, lost_cells):
+    # a lone answer takes what it took before the pocket was shown with it
+    layout = make(**THREE_QUESTIONS)
+    cuts = cut_off_ground(layout, Grid.from_layout(layout))
+    assert lost(outside_answers(layout, cuts, which)) == lost_cells
+
+
+def loose_outline(seed: int) -> Layout:
+    """A random rectangle outline drawn loosely: gappy sides, stray strokes, interior walls."""
+    rng = np.random.default_rng(seed)
+    x0, y0 = rng.uniform(5, 12, 2)
+    x1, y1 = x0 + rng.uniform(25, 45), y0 + rng.uniform(25, 40)
+    corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    walls = []
+    for i in range(4):
+        p, q = np.array(corners[i], float), np.array(corners[(i + 1) % 4], float)
+        ts = [0.0, *np.sort(rng.uniform(0.15, 0.85, rng.integers(0, 3))), 1.0]
+        for t0, t1 in zip(ts, ts[1:], strict=False):
+            gap = rng.uniform(1.0, 4.0) / np.hypot(*(q - p)) if t1 < 1 and rng.random() < 0.6 else 0
+            a, b = p + (q - p) * t0, p + (q - p) * max(t0, t1 - gap)
+            if np.hypot(*(b - a)) > 0.3:
+                walls.append((tuple(np.round(a, 2)), tuple(np.round(b, 2))))
+    for _ in range(rng.integers(1, 5)):  # strokes near the outline, inside or out
+        i = rng.integers(4)
+        p, q = np.array(corners[i]), np.array(corners[(i + 1) % 4])
+        t = rng.uniform(0, 1)
+        n = np.array([q[1] - p[1], p[0] - q[0]]) / np.hypot(*(q - p))
+        base = p + (q - p) * t + n * rng.uniform(-1.5, 3.0)
+        ang, length = rng.uniform(0, np.pi), rng.uniform(0.5, 5)
+        tip = base + length * np.array([np.cos(ang), np.sin(ang)])
+        walls.append((tuple(np.round(base, 2)), tuple(np.round(tip, 2))))
+    for _ in range(rng.integers(0, 3)):
+        p = rng.uniform((x0 + 3, y0 + 3), (x1 - 3, y1 - 3))
+        ang, length = rng.uniform(0, np.pi), rng.uniform(2, 8)
+        tip = p + length * np.array([np.cos(ang), np.sin(ang)])
+        walls.append((tuple(np.round(p, 2)), tuple(np.round(tip, 2))))
+    walls = [
+        (a, b)
+        for a, b in walls
+        if min(a + b) > 0.5 and max(a[0], b[0]) < 69 and max(a[1], b[1]) < 59
+    ]
+    m = rng.uniform((x0 + 2, y0 + 2), (x1 - 2, y1 - 2), size=(3, 2))
+    return make(size=(70.0, 60.0), walls=walls, a=tuple(m[0]), b=tuple(m[1]), x=tuple(m[2]))
+
+
+@pytest.mark.parametrize(
+    "seed",
+    [
+        *(38, 41, 130, 198, 227, 321),  # two or more questions, nothing shared
+        *(260, 589, 1059, 1739, 1781, 2357, 2378, 2424, 2811, 3534),  # shared ground
+        pytest.param(
+            1619,
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="a region markers reach only through two others is cut off when both are "
+                "answered outside, whatever its own answer",
+            ),
+        ),
+    ],
+)
+def test_any_outside_answers_take_only_ground_their_questions_showed(seed):
+    layout = loose_outline(seed)
+    grid, box = box_of(layout)
+    cuts = cut_off_ground(layout, grid)
+    assert len(cuts) >= 2
+    reached = walked(layout, box)
+    every = lost_cells(outside_answers(layout, cuts, range(len(cuts))))
+    for k in range(1, len(cuts) + 1):
+        for which in combinations(range(len(cuts)), k):
+            gone = lost_cells(outside_answers(layout, cuts, which))
+            shown = np.logical_or.reduce([cuts[i].region for i in which])
+            assert not (gone & ~shown).any()
+            if k == 1:  # what a lone answer leaves of its tint is shared ground only
+                assert not (shown & reached & ~gone & ~every).any()
+    assert np.array_equal(every, np.logical_or.reduce([c.region for c in cuts]) & reached)
 
 
 @pytest.mark.parametrize("deep", [3.5, 5.0, 8.0])

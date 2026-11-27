@@ -35,8 +35,8 @@ class PipelineState(TypedDict, total=False):
     round: int  # fix round, from 1
     check: dict[str, Any]  # rule results
     playtest: dict[str, Any]  # bot results
-    options: list[dict[str, Any]]  # fixes offered this round
-    approved: list[dict[str, Any]]  # one entry per round: {"round", "answer"}
+    fix_round: dict[str, Any]  # what the round found: {"options", "problem", "escalation"}
+    approved: list[dict[str, Any]]  # one entry per answer: {"round", "answer"}
     scene: dict[str, Any]
     cost_usd: Annotated[float, operator.add]  # every node adds its model spend
 

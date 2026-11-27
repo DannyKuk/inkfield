@@ -122,12 +122,16 @@ def test_every_event_is_in_the_doc(stream: list[dict[str, Any]]) -> None:
 
 
 def test_the_example_stream_has_the_shape_of_a_real_one(stream: list[dict[str, Any]]) -> None:
-    keys = {e["event"]: set(e["data"]) for e in stream}
-    keys["error"] = {"stage", "message"}  # only a failing node sends it
+    keys: dict[str, list[set[str]]] = {
+        "error": [{"stage", "message"}]
+    }  # only a failing node sends it
+    for e in stream:  # progress has two shapes: the plain one and the fix round's
+        if set(e["data"]) not in keys.setdefault(e["event"], []):
+            keys[e["event"]].append(set(e["data"]))
     example = doc_examples()
     assert {e["event"] for e in example} >= {"stage_started", "progress", "question", "finished"}
     for event in example:
-        assert set(event["data"]) == keys[event["event"]], f"example {event['event']} drifted"
+        assert set(event["data"]) in keys[event["event"]], f"example {event['event']} drifted"
     ids = [e["id"] for e in example]
     assert ids == sorted(ids)
     last = example[-1]

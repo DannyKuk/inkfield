@@ -14,6 +14,73 @@ export interface Question {
   question: string;
   options: QuestionOption[];
   skip: string;
+  /** Set on the questions asked while reading a sketch and on the fix-round question. */
+  kind?: string;
+}
+
+export type FixRoundKind = "spawns" | "objective" | "obstacles" | "structure";
+
+/** Team A's win share with one side on each spawn; null when no bot round was decided. */
+export interface SideResult {
+  a_win_rate: number | null;
+  a_win_ci95: [number, number] | null;
+}
+
+/** One change of a fix option: `action` plus that action's parameters in metres. */
+export interface FixAction {
+  action: string;
+  [param: string]: unknown;
+}
+
+/** A card of the fix-round question. */
+export interface FixOption extends QuestionOption {
+  /** The change cost: the sum of the actions' costs. */
+  cost: number;
+  actions: FixAction[];
+  before: Layout;
+  after: Layout;
+  /** Spawns as laid out, then with the sides swapped. */
+  normal: SideResult;
+  swapped: SideResult;
+  kills_near_x: number | null;
+  /** Ids of the rules that fail now and hold after the change. */
+  fixes: number[];
+  reason: string;
+}
+
+/** What the run waits on at the end of a fix round; answer with an option id, `skip`, `stop` or `retry`. */
+export interface FixRoundQuestion extends Question {
+  kind: "fix_round";
+  options: FixOption[];
+  rounds: number;
+  round_kind: FixRoundKind;
+  /** One line for the Alert above the cards: what fails, what was tried, what this round may change. */
+  escalation: string;
+  /** Ids of the rules that still fail before this round; 12 is the bots' fairness goal. */
+  failing: number[];
+  /** Set when the round has no cards: nothing safe to change, or it could not finish. */
+  problem: "no_safe_change" | "failed" | null;
+  stop: string;
+  /** Set only when `problem` is `failed`. */
+  retry: string | null;
+}
+
+export function isFixRoundQuestion(question: Question): question is FixRoundQuestion {
+  return question.kind === "fix_round";
+}
+
+/** A `progress` event of `propose_fixes`; the fields that do not fit the phase are null. */
+export interface FixProgress {
+  stage: "propose_fixes";
+  progress: number;
+  round: number;
+  rounds: number;
+  round_kind: FixRoundKind;
+  phase: "ideas" | "testing" | "retest";
+  option: number | null;
+  options: number | null;
+  bot_rounds_done: number | null;
+  bot_rounds_total: number | null;
 }
 
 export interface RunVersion {
@@ -151,7 +218,7 @@ export interface Scene {
 /** One event of a run; `id` is missing on the closing events the server makes up for idle runs. */
 export type RunEvent = { id?: number } & (
   | { event: "stage_started"; data: { stage: string } }
-  | { event: "progress"; data: { stage: string; progress: number } }
+  | { event: "progress"; data: { stage: string; progress: number } | FixProgress }
   | { event: "stage_finished"; data: { stage: string } }
   | { event: "question"; data: Question }
   | { event: "finished"; data: { status: RunStatus; cost_usd: number } }

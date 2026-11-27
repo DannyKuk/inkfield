@@ -9,7 +9,13 @@ from scipy.ndimage import label
 
 from app.bots import Arena
 from app.layout import Layout
-from app.reader.outside import apply_outside_answers, find_outside_questions
+from app.reader.outside import (
+    MAP,
+    OUTSIDE,
+    apply_outside_answers,
+    find_clashes,
+    find_outside_questions,
+)
 from app.rules.base import RuleContext
 from app.rules.config import load_config
 from app.rules.grid import Grid
@@ -999,20 +1005,15 @@ def loose_outline(seed: int) -> Layout:
     [
         *(38, 41, 130, 198, 227, 321),  # two or more questions, nothing shared
         *(260, 589, 1059, 1739, 1781, 2357, 2378, 2424, 2811, 3534),  # shared ground
-        pytest.param(
-            1619,
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="a region markers reach only through two others is cut off when both are "
-                "answered outside, whatever its own answer",
-            ),
-        ),
+        1619,  # a region reached only through two others: both "outside" clash with its answer
     ],
 )
 def test_any_outside_answers_take_only_ground_their_questions_showed(seed):
+    # or the user is told which region they cut off, against its own answer
     layout = loose_outline(seed)
     grid, box = box_of(layout)
     cuts = cut_off_ground(layout, grid)
+    questions = find_outside_questions(layout)
     assert len(cuts) >= 2
     reached = walked(layout, box)
     every = lost_cells(outside_answers(layout, cuts, range(len(cuts))))
@@ -1020,8 +1021,13 @@ def test_any_outside_answers_take_only_ground_their_questions_showed(seed):
         for which in combinations(range(len(cuts)), k):
             gone = lost_cells(outside_answers(layout, cuts, which))
             shown = np.logical_or.reduce([cuts[i].region for i in which])
-            assert not (gone & ~shown).any()
+            answers = [OUTSIDE if i in which else MAP for i in range(len(cuts))]
+            clashed = np.zeros(grid.shape, bool)
+            for clash in find_clashes(layout, questions, answers):
+                clashed |= cuts[clash.kept].region
+            assert np.array_equal(gone & ~shown, gone & clashed)
             if k == 1:  # what a lone answer leaves of its tint is shared ground only
+                assert not clashed.any()
                 assert not (shown & reached & ~gone & ~every).any()
     assert np.array_equal(every, np.logical_or.reduce([c.region for c in cuts]) & reached)
 

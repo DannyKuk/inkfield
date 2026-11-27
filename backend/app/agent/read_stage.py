@@ -42,8 +42,10 @@ from app.reader.outside import (
 from app.reader.outside import (
     OutsideQuestion,
     apply_outside_answers,
+    clash_ask,
     find_outside_questions,
     outside_ask,
+    settle_clashes,
 )
 from app.reader.shapes import ShapeQuestion, ask_block_or_room
 from app.settings import Settings
@@ -113,9 +115,11 @@ class _Pass:
         return self._client.ledger.spent - self._spent_before
 
 
-def _ask(key: str, question: str, options: list[dict[str, Any]], kind: str) -> dict[str, Any]:
+def _ask(
+    key: str, question: str, options: list[dict[str, Any]], kind: str, **extra: Any
+) -> dict[str, Any]:
     ask = {"kind": kind, "round": ROUND, "question": question, "options": options, "skip": SKIP}
-    return {"key": key, "ask": ask}
+    return {"key": key, "ask": {**ask, **extra}}
 
 
 def _thumbnail(image: np.ndarray) -> str:
@@ -305,6 +309,14 @@ def _outside(p: _Pass) -> dict[str, Any] | None:
             ask = outside_ask(question)
             return _ask(f"outside:{i}", ask["question"], ask["options"], kind=ask["kind"])
         answers.append(answer if answer in OUTSIDE_OPTIONS else None)  # skip keeps the ground
+    replies: list[str] = []  # answers that cut off a region kept on the map: the user picks one
+    while (reply := p.answers.get(f"outside_clash:{len(replies)}")) is not None:
+        replies.append(reply)
+    clash, answers = settle_clashes(layout, questions, answers, replies)
+    if clash is not None:
+        ask = clash_ask(questions, answers, clash)
+        key = f"outside_clash:{len(replies)}"
+        return _ask(key, ask["question"], ask["options"], kind=ask["kind"], note=ask["note"])
     p.layout = apply_outside_answers(layout, questions, answers)
     return None
 

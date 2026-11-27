@@ -122,7 +122,10 @@ def test_case_13_a_wall_that_closes_a_passage_to_1_3_m_breaks_rule_9():
 
 # Edge cases.
 # | Case | Expected |
-# | spawn A moved into the ground the user called outside | refused before the 22 m move cap |
+# | spawn A on the answered outside point, 22 m away | refused before the move cap |
+# | spawn A 13 m to (5.5, 30), left of the outer wall | refused: the same ground |
+# | X 25 m to (30, 50), below the bottom wall | refused: the same ground |
+# | B 18 m beyond the right wall (case 2) / 39 m to (70, 50) | not called outside: move cap |
 # | X moved into the middle of a 6 x 6 m cover | stands on cover 0 |
 # | moved X exactly 2 m from a wall face / 1.99 m | valid / refused |
 # | an unmoved spawn 1 m from a wall | not checked |
@@ -134,9 +137,25 @@ def test_case_13_a_wall_that_closes_a_passage_to_1_3_m_breaks_rule_9():
 # | wall pieces left by a shortened wall or an opened gap | not keep-out or length checked |
 # | a new wall 0.5 m / 13 m long | refused |
 # | a change that leaves a spawn unable to walk to X | refused |
-def test_a_marker_on_ground_called_outside_is_refused_before_the_move_cap():
-    reason = refusal(PAPER, 1, {"action": "move_spawn", "spawn": "a", "to": [9.75, 46.75]})
-    assert reason == "spawn A at (9.75, 46.75) stands on ground called outside the map"
+@pytest.mark.parametrize(
+    ("round_no", "raw", "reason"),
+    [
+        (
+            1,
+            {"action": "move_spawn", "spawn": "a", "to": [9.75, 46.75]},
+            "spawn A at (9.75, 46.75) stands on ground called outside the map",
+        ),
+        (
+            1,
+            {"action": "move_spawn", "spawn": "a", "to": [5.5, 30.0]},
+            "spawn A at (5.5, 30.0) stands on ground called outside the map",
+        ),
+        (2, move_x([30.0, 50.0]), "X at (30.0, 50.0) stands on ground called outside the map"),
+        (1, move_b([70.0, 50.0]), "spawn B moves 39.02 m; a move is at most 16 m"),
+    ],
+)
+def test_ground_called_outside_is_refused_before_the_move_cap(round_no, raw, reason):
+    assert refusal(PAPER, round_no, raw).startswith(reason)
 
 
 def test_a_marker_inside_a_cover_is_on_it():

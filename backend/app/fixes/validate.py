@@ -58,11 +58,14 @@ def _check_on_map(before: Layout, after: Layout) -> None:
     if not moved or not before.outside:
         return
     grid = Grid.from_layout(before)
-    # Only ground the user's answers cut off; ground nobody was asked about doesn't count.
-    unanswered = map_area(before.model_copy(update={"outside": []}), grid)
-    called_outside = unanswered & ~map_area(before, grid)
+    answers = [grid.cell_of(p) for p in before.outside]
     for key, _, to in moved:
-        if called_outside[grid.cell_of(to)]:
+        # Ground cut off from every marker is outside; a marker standing on it joins it to the map.
+        one_moved = before.model_copy(
+            update={"markers": before.markers.model_copy(update={key: to})}
+        )
+        on_map = map_area(one_moved, grid)
+        if any(on_map[cell] for cell in answers):
             raise ActionRefused(
                 f"{MARKER_NAMES[key]} at {to} stands on ground called outside the map"
             )

@@ -82,7 +82,7 @@
 
 **Decision:** the playtest stage plays 4 batches of 1000 rounds per side (4000, was 4 × 250 = 1000), and the fix round's re-test plays 4000 per side (`retest_factor = 4` in `config/fix_rounds.toml`). Screening a round's ~29 options stays at 1000 per side. No third verdict and no interval in the UI.
 
-**Why:** paper round 3's approved map showed 52.1% (re-test) and 44.1% (playtest after approval) as laid out. The issue read this as seeds spreading more than the round count allows. It doesn't: ±1.6 points is one standard deviation at 1000 rounds per side; the 95% interval is ±3.1, and two plays of one map differ by up to ±4.5. That map really plays 47.6%, 2.6 points from the band's edge, so its verdict came out unfair in 4 of 40 seeds. At 4000 per side the sd halves (0.8 points expected, 0.84 to 1.07 measured) and it was fair in 24 of 24.
+**Why:** paper round 3's approved map showed 52.1% (re-test) and 44.1% (playtest after approval) as laid out. The issue read this as seeds spreading more than the round count allows. It doesn't: ±1.6 points is one standard deviation at 1000 rounds per side; the 95% interval is ±3.1, and two plays of one map differ by up to ±4.5. That map really plays 47.6%, 2.6 points from the band's edge, so its verdict came out unfair in 4 of 40 seeds. At 4000 per side the sd halves (0.80 points expected; 0.89 and 1.07 measured as laid out, table below) and it was fair in 24 of 24.
 
 **Measured** (team A's share as laid out, %; "round count" sd = √(p(1−p)/decided rounds); chi²/df near 1 means no extra spread):
 
@@ -95,9 +95,11 @@
 | Paper round 3 (prompt v1) | 4000 | 24 | 47.7 | 1.07 | 0.80 | 1.79 | 45.1–50.1 | 24 of 24 |
 | Paper sample | 4000 | 24 | 50.6 | 0.89 | 0.80 | 1.25 | 49.2–53.0 | 24 of 24 |
 
-Swapped shares and the mirrored map look the same (chi²/df 0.67–1.48 at 1000).
+Swapped shares and the mirrored map look the same (chi²/df 0.67–1.48 at 1000; at 4000 swapped 1.09 for round 3, 0.70 for the paper sample).
 
-- **Rounds are independent:** each round has its own `random.Random` from the seed; nothing is drawn once per seed or per batch. Over 4000 rounds of one seed, a round's result doesn't predict the next (correlation −0.01, noise ±0.03), and blocks of 25 rounds spread as the round count says (0.104 vs 0.100). So several seeds are the same as more rounds.
+- **Round 3 at 4000 (chi²/df 1.79, p ≈ 0.01) reads as chance:** it is the largest of 14 such comparisons (p ≈ 0.15 after allowing for that), the same map's swapped share at 4000 gives 1.09, and each round's seed comes from its own `SeedSequence` child, so the code has no per-seed part. No per-seed part was found; a small one (under about 0.4 points) can't be ruled out.
+
+- **Rounds are independent:** each round has its own `random.Random` from its own seed; nothing is drawn once per seed or per batch. Over 4000 rounds of one seed, a round's result doesn't predict the next (correlation −0.01, noise ±0.03), and blocks of 25 rounds spread as the round count says (0.104 vs 0.100). So several seeds are the same as more rounds.
 - **Both numbers reproduce exactly:** re-test seed 1350 gives 52.1%, playtest seeds 16–19 (round 4) 44.1%: +2.7 and −2.1 sd on a 47.6% map.
 - **Cost** (CPU time, one option in one process; paper sample, paper round 3, planted no cover, digital sample): an option at 1000 per side takes 1.1, 2.8, 2.1 and 3.4 s, at 4000 per side 2.6, 5.6, 5.2 and 6.1 s. The 3 re-tests run side by side, so a fix round takes about 1.5 to 3 s longer. The playtest stage's child uses 2 (paper) to 30 (digital) s more CPU at 4 × 1000 than at 4 × 250, about +0.25 to +4 s with 8 workers; most of its CPU is starting a pool per batch (22 to 75 s at 4 × 250). Wall times were not usable: other test runs loaded the machine (load 18 to 48 on 14 cores).
 - **Rejected:** 4000 for every option (+6 s wall per round for the screening, which only has to find the best few); a third "too close" verdict (touches every reader of the verdict and the cards); playing more only near an edge (more code, and the numbers change on exactly those maps anyway).

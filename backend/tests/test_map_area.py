@@ -1146,16 +1146,16 @@ def test_a_very_short_hook_at_a_jamb_stays_joined(way):
     assert starts(closings_of(way(hook))) == {(13.0, 10.0)}
 
 
-def unevenly(walls: list, seed: int) -> list:
-    """Each wall cut at random points, often with a short piece at an end; flipped and shuffled."""
-    rng = np.random.default_rng(seed)
+def unevenly(walls: list, seed: int, short: float = 0.3) -> list:
+    """Each wall cut at random points, a short piece at an end by chance; flipped and shuffled."""
+    rng = np.random.default_rng([seed, 1])  # not the map's own stream
     out = []
     for a, b in walls:
         a, b = np.array(a, float), np.array(b, float)
         length = np.hypot(*(b - a))
         cuts = list(rng.uniform(0.05, 0.95, rng.integers(0, 4)))
         for end in (0.0, 1.0):
-            if length > 1.0 and rng.random() < 0.3:
+            if length > 1.0 and rng.random() < short:
                 cuts.append(abs(end - rng.uniform(0.02, 0.38) / length))
         ts = [0.0, *sorted(cuts), 1.0]
         for t0, t1 in zip(ts, ts[1:], strict=False):
@@ -1178,3 +1178,16 @@ def test_a_tiny_piece_lying_back_beside_a_walls_end_does_not_run_it_on(way):
     walls = [((0.0, 10.0), (10.0, 10.0)), ((11.74, 10.0), (20.0, 10.0))]
     whole = closings_of(way([*walls, alongside]))
     assert closings_of(way([*walls, *short_end(*alongside, last=0.09)])) == whole
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="a stroke drawn on top of a wall, with a joint next to the wall's joint, runs it on",
+)
+def test_a_stroke_on_top_of_a_wall_in_pieces_is_closed_as_drawn_whole(way):
+    # the stroke lies 0.1 m beside the wall's end; both are cut where they pass each other
+    wall, door = ((0.0, 10.0), (10.0, 10.0)), ((11.74, 10.0), (20.0, 10.0))
+    beside = [(x, 10.09 + (9.8 - x) * 0.05 / 2.7) for x in (9.8, 9.65, 8.1, 7.1)]
+    cut = [(wall[0], (8.0, 10.0)), ((8.0, 10.0), wall[1]), door]
+    cut += list(zip(beside, beside[1:], strict=False))
+    assert closings_of(way(cut)) == closings_of(way([wall, door, (beside[0], beside[-1])]))

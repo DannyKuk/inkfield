@@ -12,6 +12,8 @@
    - *Part of the map:* it stays, as before the outline check.
    - *No answer yet:* it stays. Nothing is dropped without the answer.
 
+   When "outside" answers cut off a region answered otherwise, the user is asked to change one of them (#253, below).
+
    The drawing is never changed. Any mix of answers is safe: dropping fewer regions than before never cuts one marker off from another.
 5. **Markers' own ground.** Ground that holds a marker, or is a marker's only way to another marker, is never dropped, so it is never asked about.
 6. **Where and who.** Code in `app/rules/map_area.py` finds the regions; it needs the confirmed markers. The read stage (`_outside` in `app/agent/read_stage.py`) asks last, after block-or-room: a "block" answer fills an area and a "room" answer turns an outline into walls, and both change what is cut off. No model is asked and no answer is suggested: code already knows what a picture would show.
@@ -153,11 +155,11 @@ A free wall end is closed to the nearest point ahead of it on another wall, with
 | 9 | No answers | nothing goes | nothing goes |
 | 10 | Shared ground with no single region that keeps it reachable | none expected | none found (repro and fuzz) |
 | 11 | Shared ground split between regions (fuzz seed 1619: 13 cells reached through one, 27 through another) | each part with the biggest region that alone keeps it reachable | as expected; every tint stays one piece, and no region crosses the 10 m² line |
-| 12 | Fuzz: every set of answers on the 63 multi-question layouts | only shown ground goes | 62 of 63; seed 1619 is the open question below. 17 seeds are a test |
+| 12 | Fuzz: every set of answers on the 63 multi-question layouts | only shown ground goes | 62 of 63; seed 1619 is the open question below, answered in #253. 17 seeds are a test |
 | 13 | Repro with questions asked only from 15 m², so the 14.25 m² region is a sliver | the pocket is not shown (it never goes); all "outside" takes exactly the tints | 99 and 16 m² asked; exactly the tints go |
 | 14 | All 878 fuzz layouts with a question: all "outside" | takes exactly the tints | all 878 |
 
-**Open question (not in this decision).** A whole region that markers reach only through two others is cut off when both are answered "outside", whatever its own answer. That breaks "part of the map: it stays" (#182). In the fuzz it is 1 layout in 4000 (seed 1619: a 61 m² corner region between two strips, 245 cells); main does the same. It is a strict expected failure in the test.
+**Open question (not in this decision).** A whole region that markers reach only through two others is cut off when both are answered "outside", whatever its own answer. That breaks "part of the map: it stays" (#182). In the fuzz it is 1 layout in 4000 (seed 1619: a 61 m² corner region between two strips, 245 cells); main does the same. Answered in #253 (below): the user is told and changes one answer.
 
 **Speed** (fresh `map_area`, same run): paper sample 7.1 ms (main 7.0), digital 5.0 ms (4.9); random maps of 400 walls, median 108.1 ms (106.7). Layouts with two or more asked regions pay one more walk: the repro 11.1 ms (main 9.0, #217's branch 10.0), the multi-question fuzz layouts median 8.9 ms (7.7, 8.0).
 
@@ -255,3 +257,33 @@ Sampling only the room check along the whole wall was not enough: on map 1048 (s
 | 8 | Every row of the map-area tables, the samples | unchanged | | every map-area, rules and bots test passes |
 
 **Speed** (fresh `map_area`, same run as main): paper sample 6.0 ms (main 6.0), the random check's maps median 4.1 ms (4.3), in pieces 6.6 ms (6.8); random maps of 400 walls inside a 110 × 90 m outline 94 ms (92), the same cut into about 1100 uneven pieces 854 ms (801): each straight wall is walked once to share out its points.
+
+## Answers that clash (#253)
+
+Some regions are reached only through two other asked regions. When both are answered "outside", the first is cut off whatever its own answer, so "part of the map" doesn't hold. Before, it went without a word.
+
+**Rule.**
+1. After the last outside answer, code checks each region not answered "outside" (answered "part of the map", or skipped: both keep the ground by #182 rule 4). If some of its walked-to ground is no longer reached on the map, the answers clash.
+2. The clashing answers are the "outside" answers that each, changed alone to "part of the map", keep the region. When none alone does, all the "outside" answers together.
+3. The read stage then asks once more (kind `outside_clash`), the first clash first: the region tinted, the clashing regions outlined with their m². The user picks one change: the region is outside after all, or keep one of the clashing regions on the map ("Keep all of that" when only all together keep it). Skip keeps the answers as they are, so the region goes; the text says so. Then it checks again, until nothing clashes.
+4. Only answers change. The region questions (their number, tint, m² and stored points) stay as they were, so this is not #216's rejected variant C: no question depends on the answers, only this follow-up does. The drawing is never changed.
+5. One "outside" answer never clashes: it never takes more than its question shows (#216).
+
+Code: `find_clashes`, `clash_ask` and `settle_clashes` in `app/reader/outside.py`, `lost_ground` in `app/rules/map_area.py`, the loop in `_outside` (`app/agent/read_stage.py`); the form in `question-dialog.tsx`. Tests in `backend/tests/test_map_area.py` (the #216 fuzz seeds, now with 1619), `test_map_area_question.py` and `test_read_stage.py` (the replay).
+
+| # | Layout and answers | Expected | Main | Result |
+|---|---|---|---|---|
+| 1 | Seed 1619 (61.25, 51.25 and 48.25 m²): 51 and 48 "outside", 61 "part of the map" | the user is told 61 can't stay; options: 61 outside, keep the 51, keep the 48 | 61 goes without a word (643 cells) | as expected |
+| 2 | The same, 61 skipped | the same, worded "You skipped it" | the same | as expected |
+| 3 | Row 1, reply "Outside the map" | all three go: 643 cells | | 643 |
+| 4 | Row 1, reply "Keep the 51 m²" | 51 and 61 stay: 180 cells go | | 180 |
+| 5 | Row 1, reply "Keep the 48 m²" | 48 and 61 stay: 178 cells go | | 178 |
+| 6 | Row 1, reply Skip | the answers stand: 643 go | | 643 |
+| 7 | Seed 1619, any one "outside" answer, all three, or 61 with either other | no clash | | no clash |
+| 8 | The #216 repro, every answer set | no clash: its shared pocket is shown with the biggest region | | no clash |
+| 9 | Fuzz: every answer set on the 63 multi-question layouts of 4000, the others "part of the map" or skipped | a clash exactly where ground no answered question showed goes, naming the region it is in; never on one answer | seed 1619 loses unshown ground on 1 answer set | the same 1 answer set clashes, naming the 61 m² region; 0 mismatches |
+| 10 | One question (the paper sample), or none | asked as before | | as before: the read-stage tests pass unchanged |
+
+**Judgement calls.** A skipped region counts like "part of the map": #182 says no answer keeps the ground. The ticket names only "part of the map". Skip on the follow-up keeps the answers, so the region goes; the alternative would loop.
+
+**Speed.** The check runs only with two or more "outside" answers: one `cut_off_ground` and one `map_area` per "outside" answer per clash; on seed 1619 44 ms with the clash, 25 ms without; nothing with one "outside" answer.

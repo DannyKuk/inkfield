@@ -55,6 +55,14 @@ def map_area(layout: Layout, grid: Grid, config: Config | None = None) -> np.nda
     return box & ~off
 
 
+def lost_ground(layout: Layout, grid: Grid, config: Config | None = None) -> np.ndarray:
+    """(rows, cols) bool: cells some marker walks to in the box but not on the map."""
+    if not layout.walls:
+        return np.zeros(grid.shape, bool)
+    on_map = _reached(layout, grid.with_blocked(~map_area(layout, grid, config)))
+    return _reached(layout, grid.with_blocked(~_box(layout, grid))) & ~on_map
+
+
 def cut_off_ground(layout: Layout, grid: Grid, config: Config | None = None) -> list[CutOff]:
     """Ground to ask the user about (not yet answered "outside"), biggest first."""
     if not layout.walls:

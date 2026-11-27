@@ -5,10 +5,15 @@ import pytest
 
 from app.layout import Layout
 from app.reader.outside import (
+    CLASH_KIND,
     OPTIONS,
+    Clash,
     apply_outside_answers,
+    clash_ask,
+    find_clashes,
     find_outside_questions,
     outside_ask,
+    settle_clashes,
 )
 from app.rules.base import RuleContext
 from app.rules.config import load_config
@@ -19,8 +24,10 @@ from tests.test_map_area import (
     BUILDING,
     L_OUTLINE,
     SLANTED,
+    THREE_QUESTIONS,
     TWO_ROOMS,
     YARD,
+    loose_outline,
     lost,
     on_slant,
     sample,
@@ -253,3 +260,67 @@ def test_a_stored_point_drops_whatever_cut_off_region_it_lands_in_after_an_edit(
     kept = Layout.model_validate({**edited.model_dump(), "outside": [first.point]})
     assert find_outside_questions(kept) == []
     assert lost(kept) == 311
+
+
+# --- answers that clash ---
+
+CORNER = loose_outline(1619)  # 61.25 m² reached only through 51.25 and 48.25 m²
+CLASHING = ["map", "outside", "outside"]
+
+
+def test_two_outside_answers_that_cut_off_a_region_kept_on_the_map_clash():
+    questions = find_outside_questions(CORNER)
+    assert [q.area_m2 for q in questions] == [61.25, 51.25, 48.25]
+    assert find_clashes(CORNER, questions, CLASHING) == [Clash(0, (1, 2))]
+    assert find_clashes(CORNER, questions, [None, "outside", "outside"]) == [Clash(0, (1, 2))]
+    ask = clash_ask(questions, CLASHING, Clash(0, (1, 2)))
+    assert ask["kind"] == CLASH_KIND
+    assert ask["question"] == "Your answers clash: is the tinted ground outside the map after all?"
+    assert ask["note"].startswith("You said it is part of the map, but markers can reach it only")
+    assert "51\u00a0m² and 48\u00a0m² of ground you called outside" in ask["note"]
+    assert [(o["id"], o["label"]) for o in ask["options"]] == [
+        ("outside", "Outside the map"),
+        ("map:1", "Keep the 51\u00a0m² on the map"),
+        ("map:2", "Keep the 48\u00a0m² on the map"),
+    ]
+    area = ask["options"][0]["area"]
+    assert area["point"] == list(questions[0].point)
+    assert [o["area_m2"] for o in area["others"]] == [51.25, 48.25]
+
+
+@pytest.mark.parametrize(
+    "reply, answers, cells",
+    [
+        ("outside", ["outside", "outside", "outside"], 643),
+        ("map:1", ["map", "map", "outside"], 180),
+        ("map:2", ["map", "outside", "map"], 178),
+        ("skip", CLASHING, 643),  # the answers stand: the region goes
+    ],
+)
+def test_a_reply_to_the_clash_changes_one_answer(reply, answers, cells):
+    questions = find_outside_questions(CORNER)
+    assert settle_clashes(CORNER, questions, CLASHING, [])[0] == Clash(0, (1, 2))
+    clash, settled = settle_clashes(CORNER, questions, CLASHING, [reply])
+    assert (clash, settled) == (None, answers)
+    assert lost(apply_outside_answers(CORNER, questions, settled)) == cells
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        [None, None, None],
+        ["outside", None, None],
+        ["map", "outside", "map"],
+        ["outside", "outside", "map"],
+        ["outside", "outside", "outside"],
+    ],
+)
+def test_answers_that_cut_off_nothing_kept_do_not_clash(answers):
+    assert find_clashes(CORNER, find_outside_questions(CORNER), answers) == []
+
+
+def test_shared_ground_shown_with_another_question_is_no_clash():
+    layout = make(**THREE_QUESTIONS)
+    questions = find_outside_questions(layout)
+    for answers in (["outside", "outside", "map"], ["map", "outside", "outside"]):
+        assert find_clashes(layout, questions, answers) == []

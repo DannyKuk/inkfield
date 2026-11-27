@@ -29,6 +29,8 @@ export interface Area {
   gaps: Segment[];
   /** Drawn walls round the area, for context. */
   walls: Segment[];
+  /** Other areas to outline beside it: the ground answered "outside" when answers clash. */
+  others?: { polygon: Point[]; areaM2?: number }[];
 }
 
 type Loose = Record<string, unknown>;
@@ -57,7 +59,7 @@ export function questionKind(question: Question): QuestionKind {
   if (kind === "letters" && options.length > 0) return "letters";
   if (kind === "letter_wall" && options.length > 0) return "letter_wall";
   if (kind === "block_or_room") return "area";
-  if (kind === "outside") return "outside";
+  if (kind === "outside" || kind === "outside_clash") return "outside";
   // Cards need both maps and the numbers; a question without them still works as plain choices.
   if (kind === "fix_round" && cardsReady(asRecord(question))) return "fix_round";
   const ids = options.map((option) => option?.id);
@@ -138,12 +140,25 @@ function parseArea(value: unknown): Area | null {
   const points = polygon.filter(isPoint);
   if (points.length !== polygon.length) return null;
   const areaM2 = area.area_m2;
+  const others = (Array.isArray(area.others) ? area.others : []).map(asRecord).flatMap((other) => {
+    const outline = other.polygon;
+    if (!Array.isArray(outline) || outline.length < 3 || !outline.every(isPoint)) return [];
+    const m2 = other.area_m2;
+    return [{ polygon: outline as Point[], areaM2: typeof m2 === "number" ? m2 : undefined }];
+  });
   return {
     polygon: points,
     areaM2: typeof areaM2 === "number" ? areaM2 : undefined,
     gaps: segments(area.gaps),
     walls: segments(area.walls),
+    ...(others.length > 0 && { others }),
   };
+}
+
+/** The server's note under a question's title, if any. */
+export function questionNote(question: Question): string | null {
+  const note = asRecord(question).note;
+  return typeof note === "string" && note ? note : null;
 }
 
 /** The outline of the area a block-or-room or outside question is about: on the question or its options. */

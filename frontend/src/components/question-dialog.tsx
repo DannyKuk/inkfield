@@ -28,6 +28,7 @@ import {
   LETTERS,
   questionImage,
   questionKind,
+  questionNote,
   skipId,
   suggestion,
   type Area,
@@ -322,11 +323,13 @@ function OutsideForm({ question, sending, failed, onAnswer }: FormProps) {
     <>
       <DialogHeader>
         <DialogTitle>{question.question || "Is the tinted ground outside the map?"}</DialogTitle>
-        <DialogDescription>Outside leaves it off the map; nothing you drew changes.</DialogDescription>
+        <DialogDescription>
+          {questionNote(question) ?? "Outside leaves it off the map; nothing you drew changes."}
+        </DialogDescription>
       </DialogHeader>
       {area && <AreaOutline area={area} label="The ground behind the gap" tint="fill-amber-400/60 stroke-amber-600" />}
       <SendError failed={failed} />
-      <DialogFooter>
+      <DialogFooter className="sm:flex-wrap">
         {question.options.map((option) => (
           <Button
             key={option.id}
@@ -392,7 +395,8 @@ function AreaOutline({
   label?: string;
   tint?: string;
 }) {
-  const shown = [...area.polygon, ...area.gaps.flat()];
+  const others = area.others ?? [];
+  const shown = [...area.polygon, ...area.gaps.flat(), ...others.flatMap((o) => o.polygon)];
   const xs = shown.map(([x]) => x);
   const ys = shown.map(([, y]) => y);
   const pad = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * 0.15 || 1;
@@ -416,6 +420,30 @@ function AreaOutline({
           strokeWidth={box[2] / 100}
           strokeLinejoin="round"
         />
+        {others.map(({ polygon, areaM2 }, i) => (
+          <g key={`o${i}`} data-testid="other-area">
+            <polygon
+              points={polygon.map((p) => p.join(",")).join(" ")}
+              className="fill-none stroke-muted-foreground"
+              strokeWidth={box[2] / 150}
+              strokeLinejoin="round"
+            />
+            {areaM2 !== undefined && (
+              <text
+                x={polygon.reduce((sum, p) => sum + p[0], 0) / polygon.length}
+                y={polygon.reduce((sum, p) => sum + p[1], 0) / polygon.length}
+                fontSize={box[2] / 18}
+                textAnchor="middle"
+                dominantBaseline="middle"
+                className="fill-foreground stroke-muted"
+                strokeWidth={box[2] / 80}
+                paintOrder="stroke"
+              >
+                {Math.round(areaM2)}&nbsp;m²
+              </text>
+            )}
+          </g>
+        ))}
         {area.walls.map(([a, b], i) => (
           <line
             key={`w${i}`}

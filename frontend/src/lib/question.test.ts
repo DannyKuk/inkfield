@@ -9,6 +9,7 @@ import {
   letterProblems,
   normalizeQuestion,
   questionKind,
+  questionNote,
   skipId,
 } from "@/lib/question";
 
@@ -99,6 +100,7 @@ test("the server's kind wins; without one the options decide", () => {
   expect(questionKind(question(options, { kind: "letters" }))).toBe("letters");
   expect(questionKind(question(options, { kind: "block_or_room" }))).toBe("area");
   expect(questionKind(question(options, { kind: "outside" }))).toBe("outside");
+  expect(questionKind(question(options, { kind: "outside_clash" }))).toBe("outside");
   expect(questionKind(question([{ id: "c0", label: "A", image: "x" }], { kind: "letter_wall" }))).toBe(
     "letter_wall",
   );
@@ -111,6 +113,16 @@ test("area is found on the options when the question has none", () => {
   const area = { polygon: [[0, 0], [1, 0], [1, 1]], area_m2: 3 };
   const q = question([{ id: "room", label: "r" }, { id: "block", label: "b", area }]);
   expect(areaOf(q)).toEqual({ polygon: [[0, 0], [1, 0], [1, 1]], areaM2: 3, gaps: [], walls: [] });
+});
+
+test("an area keeps its well-formed other areas; a note is read when sent", () => {
+  const good = [[2, 0], [3, 0], [3, 1]];
+  const others = [{ polygon: good, area_m2: 51 }, { polygon: [[0, 0], [1, "x"], [1, 1]] }, { polygon: [[0, 0], [1, 0]] }, 5];
+  const q = question([{ id: "outside", label: "o", area: { polygon: [[0, 0], [1, 0], [1, 1]], others } }]);
+  expect(areaOf(q)?.others).toEqual([{ polygon: good, areaM2: 51 }]);
+  expect(areaOf(question([{ id: "o", label: "o", area: { polygon: [[0, 0], [1, 0], [1, 1]] } }]))?.others).toBeUndefined();
+  expect(questionNote(question([], { note: "You said so." }))).toBe("You said so.");
+  expect(questionNote(question([]))).toBeNull();
 });
 
 test("a malformed question becomes a total one", () => {

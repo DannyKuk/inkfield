@@ -24,7 +24,7 @@ from app.settings import Settings
 from tests.replay import replay_settings
 from tests.test_api_runs import settle
 from tests.test_llm_factory import settings as live_settings
-from tests.test_map_area import lost
+from tests.test_map_area import loose_outline, lost
 from tests.test_map_area import sample as fixture
 from tests.test_pipeline import with_runner
 from tests.test_reader import _draw_a, _draw_b, _draw_x, _stroke
@@ -471,3 +471,39 @@ def test_too_few_marks_fail_before_jev_is_asked(client, monkeypatch) -> None:
     run = start(client, image)
     assert run["status"] == "failed" and "small marks" in run["error"]
     assert (jev.requests, run["cost_usd"]) == ([], 0.0)
+
+
+def outside_pass(answers: dict[str, str], memo: dict[str, Any]) -> Any:
+    """The outside phase on a layout whose 61 m² region is reached only through two others."""
+    layout = loose_outline(1619)
+    placed = type("Placed", (), {"to_layout": lambda self, markers: layout})()
+    p = type("Pass", (), {})()
+    p.markers, p.placed, p.memo, p.answers, p.layout = layout.markers, placed, memo, answers, None
+    return p
+
+
+@pytest.mark.parametrize(
+    "reply, outside",
+    [("outside", [0, 1, 2]), ("map:1", [2]), ("map:2", [1]), ("skip", [1, 2])],
+)
+def test_outside_answers_that_clash_ask_once_more_and_the_reply_changes_one(reply, outside):
+    memo: dict[str, Any] = {}
+    answers = {"outside:0": "map", "outside:1": "outside", "outside:2": "outside"}
+    asked = [read_stage._outside(outside_pass(answers, memo))]  # the same prompt on every pass
+    asked += [read_stage._outside(outside_pass(answers, memo))]
+    assert asked[0] == asked[1]
+    assert asked[0]["key"] == "outside_clash:0"
+    assert (asked[0]["ask"]["kind"], asked[0]["ask"]["skip"]) == ("outside_clash", "skip")
+    assert asked[0]["ask"]["note"].startswith("You said it is part of the map")
+    p = outside_pass({**answers, "outside_clash:0": reply}, memo)
+    assert read_stage._outside(p) is None
+    points = [tuple(q["point"]) for q in memo["outside"]]
+    assert p.layout.outside == [points[i] for i in outside]
+
+
+def test_outside_answers_that_do_not_clash_ask_nothing_more():
+    memo: dict[str, Any] = {}
+    answers = {"outside:0": "outside", "outside:1": "outside", "outside:2": "map"}
+    p = outside_pass(answers, memo)
+    assert read_stage._outside(p) is None
+    assert len(p.layout.outside) == 2

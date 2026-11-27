@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { CheckIcon, CircleIcon, LoaderCircleIcon } from "lucide-react";
+import { StopFixingDialog } from "@/components/stop-fixing-dialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
@@ -32,6 +34,7 @@ export function FixProgress({
 }: {
   view: FixRoundView;
   stopping: boolean;
+  /** Called once the user has confirmed. */
   onStop: () => void;
   /** Undoes Stop fixing while the round still runs. */
   onKeep: () => void;
@@ -41,6 +44,7 @@ export function FixProgress({
     ? `Fix round ${view.round} of ${view.rounds}${view.kind ? `: ${KIND_NAME[view.kind]}` : ""}`
     : "Fix round starting";
   const percent = Math.round(view.progress * 100);
+  const [confirming, setConfirming] = useState(false);
 
   return (
     <Card size="sm" aria-label="Fix round progress" className="gap-3 px-4">
@@ -97,11 +101,19 @@ export function FixProgress({
             Keep fixing
           </Button>
         ) : (
-          <Button size="sm" variant="outline" onClick={onStop}>
+          <Button size="sm" variant="outline" onClick={() => setConfirming(true)}>
             Stop fixing
           </Button>
         )}
       </div>
+      <StopFixingDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        onConfirm={() => {
+          setConfirming(false);
+          onStop();
+        }}
+      />
     </Card>
   );
 }

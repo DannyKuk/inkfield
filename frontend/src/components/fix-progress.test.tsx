@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import type { FixRoundView } from "@/lib/fix-progress";
 import { FixProgress } from "./fix-progress";
@@ -52,10 +52,22 @@ test("Stop fixing calls back once; while stopping the strip says so and offers K
   const onKeep = vi.fn();
   const { rerender } = render(<FixProgress view={view} stopping={false} onStop={onStop} onKeep={onKeep} />);
   fireEvent.click(screen.getByRole("button", { name: "Stop fixing" }));
+  expect(onStop).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Keep the map as it is now?" })).getByRole("button", { name: "Keep map and stop" }));
   expect(onStop).toHaveBeenCalledTimes(1);
   rerender(<FixProgress view={view} stopping onStop={onStop} onKeep={onKeep} />);
   expect(screen.queryByRole("button", { name: "Stop fixing" })).not.toBeInTheDocument();
   expect(within(screen.getByRole("status")).getByText(/Stopping after this round/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Keep fixing" }));
   expect(onKeep).toHaveBeenCalledTimes(1);
+});
+
+test("Stop fixing asks first; Cancel changes nothing", async () => {
+  const onStop = vi.fn();
+  render(<FixProgress view={view} stopping={false} onStop={onStop} onKeep={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: "Stop fixing" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(onStop).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Stop fixing" })).toBeInTheDocument();
 });

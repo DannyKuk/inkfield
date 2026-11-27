@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import type { Question } from "@/lib/api";
+import fixture from "@/lib/fix-round.fixture.json";
 import { QuestionDialog } from "./question-dialog";
 
 const letters: Question = {
@@ -294,4 +295,21 @@ test("no skip id means no Skip button on any form", () => {
   unmount();
   show({ ...area, skip: "" });
   expect(screen.queryByRole("button", { name: "Leave it as drawn" })).not.toBeInTheDocument();
+});
+
+const fixRound = fixture.round1 as unknown as Question;
+
+test("fix round: the stub question shows cards, and approving sends the option id", () => {
+  const onAnswer = show(fixRound);
+  expect(screen.getByText("Fix round 1 of 4: Spawns")).toBeInTheDocument();
+  expect(screen.getAllByTestId("fix-card")).toHaveLength(2);
+  fireEvent.click(screen.getAllByRole("button", { name: "Approve" })[0]);
+  expect(onAnswer).toHaveBeenCalledWith("move_spawn_b");
+});
+
+test("fix round: a question without maps and numbers still works as plain choices", () => {
+  const bare = { ...fixRound, options: fixRound.options.map(({ id, label }) => ({ id, label })) };
+  show(bare);
+  expect(screen.queryByTestId("fix-card")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Move spawn B 4 m up" })).toBeInTheDocument();
 });

@@ -1,0 +1,99 @@
+import { expect, test } from "vitest";
+import type { FixRoundKind, RunEvent, RunStage, RunVersion } from "@/lib/api";
+import { roundHistory } from "./round-history";
+
+const row = (stage: string, round: number | null, layout_version: number, outcome: RunStage["outcome"] = "done"): RunStage => ({
+  stage,
+  round,
+  layout_version,
+  started: "2026-01-01T00:00:00.000Z",
+  seconds: 1,
+  cost_usd: 0,
+  outcome,
+});
+
+const ask = (round: number, round_kind: FixRoundKind, options: [string, string, number][]): RunEvent => ({
+  event: "question",
+  data: {
+    interrupt_id: `q${round}`,
+    round,
+    question: "?",
+    kind: "fix_round",
+    round_kind,
+    options: options.map(([id, label, cost]) => ({ id, label, cost })),
+    skip: "skip",
+    stop: "stop",
+  } as never,
+});
+
+const versions: RunVersion[] = [
+  { version: 1, stage: "read", note: "as read" },
+  { version: 2, stage: "apply", note: "Move spawn B 4 m up" },
+];
+const events = [
+  ask(1, "spawns", [["a", "Move spawn B 4 m up", 2], ["b", "Move spawn A 5 m left", 2.25]]),
+  ask(2, "objective", [["c", "Move X 3 m left", 3]]),
+];
+
+// One round as the stage log records it: the question, the answer, then what ran.
+const approved = [row("approve", 1, 1, "asked"), row("approve", 1, 1), row("apply", 1, 2)];
+
+test("an approval: the option, its cost and the version it made", () => {
+  expect(roundHistory(events, approved, versions)).toEqual([
+    { round: 1, kind: "spawns", outcome: "approved", label: "Move spawn B 4 m up", cost: 2, version: 2 },
+  ]);
+});
+
+test("a skip changes no layout version", () => {
+  const stages = [...approved, row("approve", 2, 2, "asked"), row("approve", 2, 2), row("apply", 2, 2)];
+  expect(roundHistory(events, stages, versions)[1]).toEqual({
+    round: 2,
+    kind: "objective",
+    outcome: "skipped",
+    label: null,
+    cost: null,
+    version: null,
+  });
+});
+
+test("a stop goes straight to the scene", () => {
+  const stages = [...approved, row("approve", 2, 2), row("scene", 3, 2)];
+  expect(roundHistory(events, stages, versions).map((e) => [e.round, e.outcome])).toEqual([
+    [1, "approved"],
+    [2, "stopped"],
+  ]);
+});
+
+test("a retry is not an entry; the round counts once, with the newest question", () => {
+  const again = ask(1, "spawns", [["a", "Move spawn B 4 m up", 2.5]]);
+  const stages = [row("approve", 1, 1), row("propose_fixes", 1, 1), row("approve", 1, 1), row("apply", 1, 2)];
+  expect(roundHistory([events[0], again], stages, versions)).toEqual([
+    { round: 1, kind: "spawns", outcome: "approved", label: "Move spawn B 4 m up", cost: 2.5, version: 2 },
+  ]);
+});
+
+test("nothing yet while an answer is still being applied or a question is open", () => {
+  expect(roundHistory(events, [row("approve", 1, 1, "asked")], versions)).toEqual([]);
+  expect(roundHistory(events, [row("approve", 1, 1)], versions)).toEqual([]);
+});
+
+test("an option that cannot be found keeps its name and has no cost; a round with no question has no kind", () => {
+  expect(roundHistory([], approved, versions)).toEqual([
+    { round: 1, kind: null, outcome: "approved", label: "Move spawn B 4 m up", cost: null, version: 2 },
+  ]);
+});
+
+test("a cancelled or failed stage that runs again is not the answer's effect", () => {
+  for (const outcome of ["cancelled", "failed"] as const) {
+    const stages = [row("approve", 1, 1), row("apply", 1, 1, outcome), row("apply", 1, 2)];
+    expect(roundHistory(events, stages, versions)[0]).toMatchObject({ outcome: "approved", version: 2 });
+  }
+  const skipped = [row("approve", 2, 2), row("apply", 2, 2, "cancelled"), row("apply", 2, 2)];
+  expect(roundHistory(events, skipped, versions)[0].outcome).toBe("skipped");
+  expect(roundHistory(events, [row("approve", 1, 1), row("apply", 1, 1, "cancelled")], versions)).toEqual([]);
+});
+
+test("two options with the same label: the cost is not guessed", () => {
+  const twins = ask(1, "spawns", [["a", "Move spawn B 4 m up", 2], ["b", "Move spawn B 4 m up", 3]]);
+  expect(roundHistory([twins], approved, versions)[0]).toMatchObject({ label: "Move spawn B 4 m up", cost: null });
+});

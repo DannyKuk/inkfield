@@ -129,11 +129,10 @@ def round_outcome(
     return Outcome(False, failing, unfair, nxt, _message(rounds_done, failing, unfair))
 
 
-def outcome_of(
-    check_report: Mapping[str, Any], playtest_report: Mapping[str, Any], rounds_done: int = 0
+def outcome_from_rules(
+    rules: list[RuleResult], playtest_report: Mapping[str, Any], rounds_done: int = 0
 ) -> Outcome:
-    """`round_outcome` of the check and playtest stages' reports as the graph state keeps them."""
-    rules = [RuleResult(**r) for r in check_report["rules"]]
+    """`round_outcome` of check results and a playtest report as the graph state keeps it."""
     rate = SimpleNamespace  # the outcome reads only the three win shares of a playtest
     shares = rate(
         normal=rate(a_win_rate=playtest_report["normal"]["a_win_rate"]),
@@ -141,3 +140,11 @@ def outcome_of(
         spawn_a_win_rate=playtest_report["spawn_a_win_rate"],
     )
     return round_outcome(rules, shares, rounds_done)  # type: ignore[arg-type]
+
+
+def outcome_of(
+    check_report: Mapping[str, Any], playtest_report: Mapping[str, Any], rounds_done: int = 0
+) -> Outcome:
+    """`round_outcome` of the check and playtest stages' reports as the graph state keeps them."""
+    rules = [RuleResult(**r) for r in check_report["rules"]]
+    return outcome_from_rules(rules, playtest_report, rounds_done)

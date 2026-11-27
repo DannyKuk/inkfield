@@ -91,6 +91,12 @@ test("a run that does not exist shows an error instead of stages", () => {
   expect(screen.queryByText("Read")).not.toBeInTheDocument();
 });
 
+test("the list scrolls in its own positioned box, so the sr-only progress label stays inside it", () => {
+  render(<StageTimeline events={[started("read")]} state="open" />);
+  const list = within(screen.getByRole("navigation", { name: "Stages" })).getByRole("list");
+  expect(list).toHaveClass("overflow-x-auto", "relative");
+});
+
 test("a question that no stage owns can still be reopened", () => {
   const events: RunEvent[] = [
     started("mystery"),

@@ -17,7 +17,8 @@ MAX_GRID = 60  # characters per side of the ASCII grid
 GRID_STEPS_M = (2.0, 2.5, 5.0, 10.0, 20.0, 50.0)  # each divides into 10 m ticks
 KILL_BLOCK_CELLS = 2  # kill-zone cells per block side
 TOP_ZONES = 5
-MAX_FAILING = 30
+MAX_FAILING = 20
+MAX_PASSING = 30
 MAX_OUTSIDE = 10
 MAX_ACTIONS = 6  # shown per proposal
 MAX_LOCATIONS = 3
@@ -43,6 +44,8 @@ PARAM_KEYS = {
     "a", "b", "end", "by_m", "at_m", "width_m",
 }  # fmt: skip
 
+CUT = "\n(cut)"
+
 RuleNames = dict[int, tuple[str, str | None]]
 
 
@@ -59,12 +62,14 @@ def describe_map(
     head, grid = _head(layout, ctx), _grid(layout, ctx)
     body = [*_rules(_rules_of(check)), *_playtest(playtest)]
     room = MAX_CHARS - _size([*head, *grid, *body]) - 200
-    earlier = _fit_groups(_proposals(proposals), "Earlier proposals", room // 2)
+    earlier = _fit_groups(_proposals(_items(proposals)), "Earlier proposals", room // 2)
     room -= _size(earlier)
     covers = _fit(_covers(layout), "Covers", room // 2)
     walls = _fit(_walls(layout), "Walls", room - _size(covers))
     text = "\n".join([*head, *grid, *walls, *covers, *body, *earlier])
-    return text if len(text) <= MAX_CHARS else text[:MAX_CHARS].rsplit("\n", 1)[0] + "\n(cut)"
+    if len(text) <= MAX_CHARS:
+        return text
+    return text[: max(0, MAX_CHARS - len(CUT))].rsplit("\n", 1)[0] + CUT
 
 
 def _size(lines: list[str]) -> int:
@@ -101,9 +106,13 @@ def _fit_groups(groups: list[list[str]], title: str, room: int) -> list[str]:
 
 
 def _num(value: Any) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, int | float) or not isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, int | float):
         return None
-    return float(value)
+    try:
+        number = float(value)  # a huge int cannot be one
+    except OverflowError:
+        return None
+    return number if isfinite(number) else None
 
 
 def _f(value: Any) -> str:
@@ -114,7 +123,7 @@ def _f(value: Any) -> str:
 
 def _pct(value: Any) -> str:
     n = _num(value)
-    return "?" if n is None else f"{round(n * 100, 1) + 0.0:g}%"
+    return "?" if n is None or not isfinite(n * 100) else f"{round(n * 100, 1) + 0.0:g}%"
 
 
 def _pt(point: Any) -> str:
@@ -128,6 +137,11 @@ def _is_point(p: Any) -> bool:
         and len(p) == 2
         and all(_num(v) is not None for v in p)
     )
+
+
+def _word(value: Any, allowed: set[str]) -> str | None:
+    """The value if it is one of the allowed words, else None (never fails on odd types)."""
+    return value if isinstance(value, str) and value in allowed else None
 
 
 def _is_id(value: Any) -> bool:
@@ -183,10 +197,14 @@ def _grid(layout: Layout, ctx: RuleContext) -> list[str]:
     chars[low_b] = "c"
     chars[full_b] = "#"
     m = layout.markers
+    held: dict[tuple[int, int], list[str]] = {}
     for letter, point in (("A", m.spawn_a), ("B", m.spawn_b), ("X", m.objective)):
         r, c = solid.cell_of(point)
-        chars[min(r // k, rows - 1), min(c // k, cols - 1)] = letter
-    label = len(_f((rows - 1) * step_m))
+        cell = (min(r // k, rows - 1), min(c // k, cols - 1))
+        chars[cell] = letter
+        held.setdefault(cell, []).append(letter)
+    labels = [_f(r * step_m) for r in range(rows)]
+    label = max(len(text) for text in labels)
     ticks = "".join(
         str(int(c * step_m // 10) % 10) if (c * k) % 20 == 0 else " " for c in range(cols)
     )
@@ -195,7 +213,12 @@ def _grid(layout: Layout, ctx: RuleContext) -> list[str]:
         "~ outside the map.",
         f"{'x':>{label}} {ticks}".rstrip() + "  (tens of m)",
     ]
-    return out + [f"{_f(r * step_m):>{label}} " + "".join(chars[r]) for r in range(rows)]
+    out += [f"{labels[r]:>{label}} " + "".join(chars[r]) for r in range(rows)]
+    for letters in held.values():
+        if len(letters) > 1:  # the last one is drawn
+            names = ", ".join(letters[:-1]) + f" and {letters[-1]}"
+            out.append(f"{names} share one grid cell, shown as {letters[-1]}.")
+    return out
 
 
 def _walls(layout: Layout) -> list[str]:
@@ -218,8 +241,11 @@ def _covers(layout: Layout) -> list[str]:
 
 def _rules_of(check: Any) -> list[Mapping[str, Any]]:
     rules = check.get("rules") if isinstance(check, Mapping) else check
-    found = [r for r in _items(rules) if isinstance(r, Mapping) and _is_id(r.get("id"))]
-    return sorted(found, key=lambda r: r["id"])
+    first: dict[int, Mapping[str, Any]] = {}
+    for r in _items(rules):
+        if isinstance(r, Mapping) and _is_id(r.get("id")):
+            first.setdefault(r["id"], r)  # a repeated id: the first one counts
+    return [first[i] for i in sorted(first)]
 
 
 @cache
@@ -234,9 +260,8 @@ def _rule_names() -> RuleNames:
 
 def _rule_text(rule: Mapping[str, Any]) -> str:
     name, unit = _rule_names().get(rule["id"], ("", None))
-    if unit is None and rule.get("unit") in UNITS:
-        unit = rule["unit"]
-    kind = rule.get("kind") if rule.get("kind") in KINDS else "?"
+    unit = unit or _word(rule.get("unit"), UNITS)
+    kind = _word(rule.get("kind"), KINDS) or "?"
     text = f"rule {rule['id']}" + (f" {name}" if name else "") + f" ({kind})"
     if _num(rule.get("value")) is None:
         return text + ": could not be measured"
@@ -258,7 +283,9 @@ def _rules(rules: list[Mapping[str, Any]]) -> list[str]:
     if len(failing) > MAX_FAILING:
         out.append(f"  ... {len(failing) - MAX_FAILING} more")
     if passing:
-        out.append("Passing rules: " + ", ".join(passing))
+        extra = len(passing) - MAX_PASSING
+        out.append("Passing rules: " + ", ".join(passing[:MAX_PASSING]))
+        out[-1] += f" and {extra} more" if extra > 0 else ""
     return out
 
 
@@ -302,7 +329,7 @@ def _playtest(report: Mapping[str, Any] | None) -> list[str]:
         f"  Team A at spawn A wins {_pct(normal.get('a_win_rate'))}, "
         f"with the sides swapped {_pct(swapped.get('a_win_rate'))}.",
     ]
-    if report.get("fair") in (True, False):
+    if isinstance(report.get("fair"), bool):
         out.append(f"  All three shares within 45-55%: {'yes' if report['fair'] else 'no'}.")
     near = _num(report.get("near_x_m")) or 8.0
     out.append(
@@ -338,7 +365,7 @@ def _action(action: Any) -> str:
     if not isinstance(action, Mapping):
         return "unknown action"
     kind = action.get("kind")
-    parts = [kind if kind in ACTION_KINDS else "unknown action"]
+    parts = [_word(kind, ACTION_KINDS) or "unknown action"]
     for key in sorted(k for k in action if k in PARAM_KEYS):
         if (value := _param(action[key])) is not None:
             parts.append(f"{key}={value}")
@@ -347,7 +374,7 @@ def _action(action: Any) -> str:
 
 def _param(value: Any) -> str | None:
     if isinstance(value, str):
-        return value if value in WORDS else None
+        return _word(value, WORDS)
     if _num(value) is not None:
         return _f(value)
     items = _items(value)
@@ -370,6 +397,6 @@ def _result(proposal: Mapping[str, Any]) -> str:
             f"spawn A's side wins {_pct(play.get('spawn_a_win_rate'))}, "
             f"kills near X {_pct(play.get('kills_near_x'))}"
         )
-        if play.get("fair") in (True, False):
+        if isinstance(play.get("fair"), bool):
             parts.append("fair" if play["fair"] else "not fair")
     return "result: " + "; ".join(parts) if parts else "result: not played"

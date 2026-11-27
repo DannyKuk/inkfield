@@ -82,9 +82,9 @@ def test_rules_may_come_as_a_plain_list(paper, report) -> None:
 
 
 def test_marker_cell_is_where_the_marker_is(paper) -> None:
-    rows = grid_rows(describe_map(paper))
-    for row in rows:
-        y, line = row.split(" ", 1)
+    for row in grid_rows(describe_map(paper)):
+        label, line = row.rsplit(" ", 1)
+        y = float(label)
         for letter, (px, py) in (
             ("A", paper.markers.spawn_a),
             ("B", paper.markers.spawn_b),
@@ -92,7 +92,66 @@ def test_marker_cell_is_where_the_marker_is(paper) -> None:
         ):
             if letter in line:
                 assert line.index(letter) == int(px // 2)
-                assert float(y) == py // 2 * 2
+                assert y == py // 2 * 2
+
+
+@pytest.mark.parametrize(
+    ("width", "depth", "step"), [(130, 101, 2.5), (250, 240, 5), (900, 600, 20)]
+)
+def test_grid_rows_line_up_at_every_step(width, depth, step) -> None:
+    layout = synthetic(width, depth, walls=5, covers=2)
+    text = describe_map(layout)
+    rows = grid_rows(text)
+    header = text.splitlines()[
+        next(i for i, t in enumerate(text.splitlines()) if t.startswith("Grid")) + 1
+    ]
+    assert f"Grid, {step:g} m per character" in text
+    assert len({len(r) for r in rows}) == 1  # every row is as long as the others
+    prefix = len(rows[0]) - len(rows[0].rsplit(" ", 1)[1])
+    assert len(header) <= len(rows[0]) + len("  (tens of m)")
+    assert header[prefix - 1] == " "
+    for letter, (px, py) in (
+        ("A", layout.markers.spawn_a),
+        ("B", layout.markers.spawn_b),
+        ("X", layout.markers.objective),
+    ):
+        found = [
+            (float(r.rsplit(" ", 1)[0]), r.rsplit(" ", 1)[1].index(letter))
+            for r in rows
+            if letter in r.rsplit(" ", 1)[1]
+        ]
+        assert found == [(py // step * step, int(px // step))]
+    # the tens-of-metres digit sits over the column that starts at that x
+    col10 = round(10 / step) if 10 % step == 0 else None
+    if col10:
+        assert header[prefix + col10] == "1"
+
+
+def test_two_markers_in_one_cell_are_noted() -> None:
+    layout = synthetic(80, 60, 0, 0)
+    shared = layout.model_copy(
+        update={
+            "markers": layout.markers.model_copy(
+                update={"spawn_a": (20.2, 20.2), "objective": (20.6, 20.8)}
+            )
+        }
+    )
+    text = describe_map(shared)
+    assert "A and X share one grid cell, shown as X." in text
+    assert "Spawn A (20.2, 20.2)" in text  # the coordinates stay
+    assert "share" not in describe_map(synthetic(80, 60, 0, 0))
+
+
+def test_kill_zone_rows_are_y_and_columns_are_x(paper, playtest) -> None:
+    counts = [[0] * 40 for _ in range(30)]  # 2 m cells over 80 x 60 m
+    counts[5][30], counts[20][3] = 75, 25  # y 10-12 m, x 60-62 m; y 40-42 m, x 6-8 m
+    play = copy.deepcopy(playtest)
+    play["normal"]["kills"], play["swapped"]["kills"] = 60, 40
+    play["kill_zones"] = {"cell_m": 2.0, "cols": 40, "rows": 30, "counts": counts}
+    text = describe_map(paper, None, play)
+    assert "  around (62, 10) m: 75% of kills" in text
+    assert "  around (6, 42) m: 25% of kills" in text
+    assert text.index("(62, 10)") < text.index("(6, 42)")  # the busier one first
 
 
 def test_planted_text_never_reaches_the_description(paper, report, playtest) -> None:
@@ -200,3 +259,130 @@ def test_newest_proposals_are_kept(paper, report, playtest, monkeypatch) -> None
 def test_grid_step_grows_with_the_map() -> None:
     steps = [describe._step_cells(synthetic(w, w, 0, 0)) * 0.5 for w in (80, 130, 250, 590, 900)]
     assert steps == [2.0, 2.5, 5.0, 10.0, 20.0]
+
+
+@pytest.mark.parametrize("cap", [60, 500, 3000, 6000, 9000, 11000, 12000])
+def test_the_cap_is_never_passed(paper, report, playtest, monkeypatch, cap) -> None:
+    monkeypatch.setattr(describe, "MAX_CHARS", cap)
+    many = [
+        {
+            "id": i,
+            "kind": "must",
+            "passed": i % 2 == 0,
+            "value": 1.5,
+            "threshold": 1.0,
+            "location": [[1.5, 2.5]] * 9,
+        }
+        for i in range(1, 1000)
+    ]
+    props = [proposal({"rules": many}, playtest) for _ in range(50)]
+    for layout in (paper, synthetic(240, 160, walls=400, covers=300)):
+        assert len(describe_map(layout, many, playtest, props)) <= cap
+        assert len(describe_map(layout, report, playtest, props)) <= cap
+
+
+def test_a_flood_of_rules_cannot_push_out_the_playtest(paper, playtest) -> None:
+    flood = [
+        {
+            "id": i,
+            "kind": "must",
+            "passed": i % 2 == 0,
+            "value": 1.0,
+            "threshold": 2.0,
+            "location": [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]],
+        }
+        for i in range(1, 1000)
+    ]
+    props = [proposal({"rules": flood}, playtest) for _ in range(30)]
+    text = describe_map(paper, flood, playtest, props)
+    assert len(text) <= MAX_CHARS and "(cut)" not in text
+    for part in (
+        "Grid",
+        "Failing rules:",
+        "Passing rules:",
+        "Playtest",
+        "Kill zones:",
+        "proposal 30",
+    ):
+        assert part in text
+    assert text.count("  rule ") == describe.MAX_FAILING
+    assert "more" in text.split("Passing rules:")[1].splitlines()[0]
+
+
+def test_repeated_rule_ids_count_once_and_the_first_wins(paper) -> None:
+    rules = [
+        {"id": 3, "kind": "must", "passed": False, "value": 1.0, "threshold": 5.0, "unit": "s"},
+        {"id": 3, "kind": "suggest", "passed": True, "value": 9.0, "threshold": 5.0},
+        {"id": 4, "kind": "suggest", "passed": True, "value": 1.0, "threshold": 1.0},
+        {"id": 4, "kind": "suggest", "passed": True, "value": 1.0, "threshold": 1.0},
+    ]
+    text = describe_map(paper, rules)
+    assert text.count("rule 3 ") == 1 and "rule 3 No spawn camping (must): 1 s" in text
+    assert "Passing rules: 4\n" in text + "\n"
+
+
+ODD = [None, True, 7, 1.5, "x", [], {}, ["move_spawn"], {"a": 1}, [[]], [{}], float("nan")]
+
+
+@pytest.mark.parametrize("odd", ODD, ids=repr)
+def test_wrongly_typed_values_never_crash(paper, report, playtest, odd) -> None:
+    rules = [
+        {
+            "id": 3,
+            "kind": odd,
+            "passed": False,
+            "value": odd,
+            "threshold": odd,
+            "unit": odd,
+            "location": odd,
+            "name": odd,
+        }
+    ]
+    rules.append({"id": odd, "kind": "must", "passed": False})
+    play = {"rounds": odd, "normal": odd, "swapped": odd, "kill_zones": odd, "fair": odd}
+    full = copy.deepcopy(playtest)
+    full.update(rounds=odd, fair=odd, near_x_m=odd, spawn_a_win_ci95=odd, kill_zones=odd)
+    full["normal"].update(kills=odd, a_win_rate=odd)
+    full["swapped"].update(kills=odd, a_win_rate=odd)
+    action = {"kind": odd, "spawn": odd, "to": odd, "points": odd, "index": odd, "height": odd}
+    props = [
+        {"round": odd, "actions": odd, "check": odd, "playtest": odd},
+        {
+            "round": odd,
+            "actions": [action, odd, [odd]],
+            "check": {"rules": rules},
+            "playtest": full,
+        },
+        odd,
+    ]
+    for given in (rules, {"rules": odd}, odd):
+        describe_map(paper, given, full, props)
+        describe_map(paper, given, play, props)
+        describe_map(paper, report, odd, odd if isinstance(odd, list) else props)
+
+
+def test_odd_values_read_as_unknown(paper) -> None:
+    text = describe_map(
+        paper,
+        [{"id": 3, "kind": {}, "passed": False, "value": 2, "threshold": 5, "unit": "s"}],
+        None,
+        [{"actions": [{"kind": ["move_spawn"], "to": [1, 2]}]}],
+    )
+    assert "rule 3 No spawn camping (?): 2 s, threshold 5 s" in text
+    assert "unknown action to=(1, 2)" in text
+
+
+def test_numbers_too_big_to_be_numbers_show_as_unknown(paper, playtest) -> None:
+    huge = json.loads("1" + "0" * 400)  # json.loads accepts it as an int
+    assert huge > 10**399
+    rules = [{"id": 3, "kind": "must", "passed": False, "value": huge, "threshold": huge}]
+    play = copy.deepcopy(playtest)
+    play["normal"]["kills"] = huge
+    play["rounds"] = huge
+    play["spawn_a_win_rate"] = huge
+    props = [{"actions": [{"kind": "move_spawn", "spawn": "a", "to": [huge, 2]}]}]
+    text = describe_map(paper, rules, play, props)
+    assert "rule 3 No spawn camping (must): could not be measured" in text
+    assert "move_spawn" in text and "to=" not in text.split("move_spawn")[1].splitlines()[0]
+    assert "Kill zones" not in text
+    assert "Spawn A's side wins ?" in text

@@ -192,7 +192,7 @@ A wall end is joined, and gets no closing, when it sits within a wall's thicknes
 
 The check for a corner drawn past (#177) followed a straight wall piece by piece with its own 0.4 m tests, so a wall in short pieces could get a different question from the same wall drawn whole. With #252's random check (each wall cut at random points, a 2 to 38 cm piece at an end on 30% of walls, strokes flipped and shuffled), 9 of the first 300 maps were asked differently (2000 maps: 60).
 
-**Causes**, each found on those maps before any change:
+**Causes**, found by tracing the maps that differ:
 1. A free end on a last piece under 0.4 m sat on its own previous piece, so it was never a corner drawn past: #252's blind spot, in this check. 5 of the 9.
 2. The walk along the wall went to the first piece end within 0.4 m, not the nearest: it could skip a piece under 0.4 m, whose stretch stayed drawing, or go back and forth between two short pieces until it ran out of length. 2 of the 9.
 3. The wall had to run on past the corner, so a spur that only starts at it is drawing. Drawn whole that means more than 0.4 m past it; in pieces any next piece counted, however short. 2 of the 9.
@@ -202,9 +202,9 @@ The check for a corner drawn past (#177) followed a straight wall piece by piece
 - An end can be a corner drawn past when it is free by the closings' test: touching only its own straight wall behind it doesn't join it.
 - The walk goes from each piece to the nearest piece end that runs straight on, never to a piece it has been on.
 - The wall must run on more than a wall's thickness (0.4 m) past the corner, measured over its pieces.
-- A joint between pieces is no wall's end, and a corner whose foot lies past a joint belongs to the next piece.
+- A joint between pieces is no wall's end; the gap between the two pieces is part of the wall, so a wall cut where it crosses the stroke still crosses it. A corner whose foot lies past a joint belongs to the next piece when that piece has it; otherwise (a kinked joint) it stays where it was.
 
-Code: `_wall_ends`, `_overshoots` and `_Walls.after`, `_Walls.beyond` in `app/rules/map_area.py`. The room check (#180) walks a straight wall the same way. Tests in `backend/tests/test_map_area.py` under "short pieces and the outside ground", each row drawn and reversed and checked against the same wall drawn whole.
+Code: `_wall_ends`, `_overshoots`, `_feet_past_joints`, `_crossings` and `_Walls.after`, `_Walls.beyond` in `app/rules/map_area.py`. The room check (#180) walks a straight wall the same way. Tests in `backend/tests/test_map_area.py` under "short pieces and the outside ground", each row drawn and reversed and checked against the same wall drawn whole.
 
 | # | Layout (SLANTED, sheet 50 × 45 m) | Expected | Cause | Main | Result |
 |---|---|---|---|---|---|
@@ -215,13 +215,16 @@ Code: `_wall_ends`, `_overshoots` and `_Walls.after`, `_Walls.beyond` in `app/ru
 | 5 | Right wall 3.15 m past the corner, cut 0.3 m past the corner | nothing asked: over 3 m, as drawn whole | 4 (the corner put at the cut, 2.85 m from the end) | asked, 770 | as expected |
 | 6 | A stroke across the slant at 45°, 1 m in and 3.15 m out; the slant cut 0.5 m from the crossing, its joint 0.35 m from the stroke | nothing asked, as drawn whole | 4 (the joint read as a wall ending 2.8 m from the end) | asked, 79 | as expected |
 | 7 | 3.2 m past the corner in 0.32 m pieces; 4.5 m in 0.3 m pieces; a 2.5 m spur at 45° from the corner in 0.3 m pieces | nothing asked, as drawn whole | | the same | as expected |
-| 8 | Random check, 300 maps | the same questions (tint, size, stored point) as drawn whole | the rule | 9 differ | 0 differ. 31 maps are a test: the first 20, and 11 that main asks differently (the rest of the 9, and the 3 of cause 4) |
-| 9 | The same, 2000 maps | the same | the rule | 60 differ | 4 differ, by rounding only (a limit, below); 0 when each piece at a wall's end keeps the wall's exact end point (main: 56) |
-| 10 | The same, 2000 maps, a short end piece on 80% of walls, exact end points | the same | the rule | 99 differ | 3 differ (a limit, below) |
-| 11 | Maps drawn whole; each wall in 2.5 m pieces (#217's check); every other table row, the samples | unchanged | | | the questions, stored points and maps with and without answers equal main's on 2000 maps drawn whole; 2.5 m pieces ask as drawn whole on 300 of 300; every map-area, rules and bots test passes |
+| 8 | A stroke across the slant at x 30, 1 m in and 2.6 m out; the slant cut where it crosses, the pieces meeting on the stroke or each stopping 0.1 m short of it | asked; 354 go, as drawn whole | the gap at a joint | as expected | as expected (a first version that only dropped joints lost the question when the pieces stop short) |
+| 9 | The right wall running on 2 m past the corner at a 15° kink, the slant's end 0.12 m out on the kink's outer side, past both pieces' ends | asked; 529 go, as on main (no whole twin) | a corner past a kinked joint | as expected | as expected |
+| 10 | A sweep: the overshoot (1.5 to 3.1 m) as its own piece meeting the right wall at the corner; row 8 with the pieces 0 to 0.2 m short; row 9 at 5°, 10° and 15° to either side. Each at 4 placements (shifted, and turned 7° and −11°), each stroke flipped on its own | as drawn whole, or as main for the kink | | | as expected on all |
+| 11 | Random check, 300 maps | the same questions (tint, size, stored point) as drawn whole | the rule | 9 differ | 0 differ. 31 maps are a test: the first 20, and 11 that main asks differently (the rest of the 9, and the 3 of cause 4) |
+| 12 | The same, 2000 maps | the same | the rule | 60 differ | 4 differ, by rounding only (a limit, below); 0 when each piece at a wall's end keeps the wall's exact end point (main: 56) |
+| 13 | The same, 2000 maps, a short end piece on 80% of walls, exact end points | the same | the rule | 99 differ | 3 differ (a limit, below) |
+| 14 | Maps drawn whole; each wall in 2.5 m pieces (#217's check); every other table row, the samples | unchanged | | | the questions, stored points and maps with and without answers equal main's on 2000 maps drawn whole; 2.5 m pieces ask as drawn whole on 300 of 300; every map-area, rules and bots test passes |
 
 **Limits.**
-- Rounding: the check's pieces put a wall's end point a rounding error off (1.9500000000000002 for 1.95). When a cell centre lies exactly half a wall's thickness from a wall, or from the box's edge, that cell can flip, and the question can change by a cell or two (4 of 2000 maps). Not a rule question; the reader hands over exact points.
+- Rounding: the check's pieces put a wall's end point a rounding error off (1.9500000000000002 for 1.95). When a cell centre lies exactly half a wall's thickness from a wall, or from the box's edge, that cell can flip, and the question can change by a cell or two (4 of 2000 maps). Not a rule question: with exact end points none differ.
 - Samples: the room check (#180) reads cells every 0.25 m along each piece, so the samples fall elsewhere in pieces. On 3 of 2000 maps with many short end pieces that flips its 1 m outline test and the question. The same maps drawn whole change their question too when the sample step goes from 0.25 to 0.255 or 0.26 m, so this is where the samples fall, not the pieces' ends. Sampling along each straight wall as a whole would fix it.
 
-**Speed** (fresh `map_area`, same run as main, a busy machine): paper sample 5.7 ms (main 5.6), digital 3.9 ms (3.9); random maps of 400 walls inside a 100 × 80 m outline, median 96 ms (96); the same in uneven pieces 420 to 470 ms (415 to 420). Which wall ends are joined is found once per map, for the closings and this check.
+**Speed** (fresh `map_area`, same run as main, a busy machine): paper sample 5.6 ms (main 5.6), digital 3.8 ms (3.7); the random check's maps, median 3.4 ms (3.4), in pieces 4.6 to 4.8 ms (4.6); random maps of 400 walls inside a 100 × 80 m outline, median 94 to 96 ms (92); the same cut into about 1100 uneven pieces, 475 to 515 ms (420): the joints' gaps are crossing-tested like pieces. Which wall ends are joined is found once per map, for the closings and this check.

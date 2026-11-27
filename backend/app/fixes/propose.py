@@ -13,6 +13,7 @@ from langchain_core.messages import (
     ToolMessage,
 )
 from langchain_core.tools import BaseTool
+from langchain_core.utils.function_calling import convert_to_openai_function
 
 from app.fixes.answer import (
     Proposal,
@@ -25,8 +26,9 @@ from app.fixes.config import load_config
 from app.fixes.describe import describe_map
 from app.fixes.tools import FixTools
 from app.layout import Layout
-from app.llm.cost import BudgetExceeded, RunLedger, ledger_for
+from app.llm.cost import BudgetExceeded, RunLedger, UnknownPrice, ledger_for
 from app.llm.factory import bind_tools, make_llm
+from app.llm.recording import ReplayMiss
 from app.settings import Settings, get_settings
 
 ROUND_BUDGET_USD: float = load_config()["budget"]["round_usd"]
@@ -65,6 +67,13 @@ def _budget_reason(spent: float, budget: float) -> str:
     )
 
 
+def response_format(round_no: int) -> dict[str, Any]:
+    """The round's strict answer schema as a dict: a pydantic class would make the SDK parse
+    the answer inside the request and raise on a malformed one."""
+    fn = convert_to_openai_function(answer_schema(round_no), strict=True)
+    return {"name": fn["name"], "schema": fn["parameters"], "strict": True}
+
+
 def _luna(settings: Settings) -> LlmFor:
     return lambda ledger: make_llm(settings, ledger=ledger)
 
@@ -97,12 +106,9 @@ def propose(
     settings: Settings | None = None,
     llm_for: LlmFor | None = None,
 ) -> Proposed:
-    """One proposer call of a round; never raises on model output or a failed request.
+    """One proposer call; model output and failed requests come back as notes or `stopped`.
 
-    `check`, `playtest`, `earlier` as `describe_map` takes them; `refused` from the round's earlier
-    `Proposed.refusals`. Every request is on the run's ledger, tagged with the round. A turn starts
-    only while the round has spent less than `budget_usd`; when the next request could reach it,
-    or the tool calls are used up, that request must answer (`tool_choice="none"`).
+    `check`, `playtest`, `earlier` as `describe_map` takes them; `refused`: the round's refusals.
     """
     s = settings or get_settings()
     limits = limits or RoundLimits()
@@ -130,7 +136,7 @@ def propose(
     system, request = fix_round_prompt(round_no, layout, map_text, limits, refused)
     messages: list[BaseMessage] = [SystemMessage(system), HumanMessage(request)]
     by_name = {t.name: t for t in tools.tools}
-    schema = answer_schema(round_no)
+    schema = response_format(round_no)
     try:
         llm = (llm_for or _luna(s))(ledger)
     except Exception as err:  # e.g. a missing key or a provider not allowed here
@@ -152,6 +158,8 @@ def propose(
             reply = bound.invoke(messages)
         except BudgetExceeded as err:  # the run's own cap: the request was never sent
             return result(stopped=str(err))
+        except ReplayMiss, UnknownPrice:  # a setup fault, not a model failure: never hide it
+            raise
         except Exception as err:
             sent += 1
             return result(stopped=f"the model call failed ({type(err).__name__})")

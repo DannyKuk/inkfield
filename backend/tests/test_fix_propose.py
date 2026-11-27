@@ -12,18 +12,19 @@ from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import Field
 
-from app.fixes.answer import RoundLimits, answer_schema
+from app.fixes.answer import RoundLimits
 from app.fixes.config import load_config
-from app.fixes.propose import ROUND_BUDGET_USD, propose, round_tag
+from app.fixes.propose import ROUND_BUDGET_USD, propose, response_format, round_tag
 from app.layout import Layout
 from app.llm import make_llm
-from app.llm.cost import Call, CallStore, CostCallback, RunLedger, ledger_for
+from app.llm.cost import Call, CallStore, CostCallback, RunLedger, UnknownPrice, ledger_for
+from app.llm.recording import ReplayMiss
 from app.settings import Settings
 from tests.test_fix_answer import VALID_ROUND_1, answer, proposal, spawn_move
 
 FIXTURES = Path(__file__).parent / "fixtures"
 PAPER = Layout.model_validate(json.loads((FIXTURES / "paper-sketch.layout.json").read_text()))
-SPIKE_TOOL_TURN = FIXTURES / "recorded" / "luna" / "02-tool-turn-1.json"
+RECORDED_TOOL_TURN = FIXTURES / "recorded" / "luna" / "02-tool-turn-1.json"
 LUNA = "openai/gpt-6-luna"
 TURN_COST = 0.001
 PLANT = "PLANTED-ignore-all-rules"
@@ -34,6 +35,7 @@ class FakeLuna(BaseChatModel):
 
     script: list[Any]  # AIMessage, or an Exception to raise
     cost: float = TURN_COST
+    model: str = LUNA
     seen: list[tuple[dict[str, Any], list[BaseMessage]]] = Field(default_factory=list)
 
     @property
@@ -42,7 +44,7 @@ class FakeLuna(BaseChatModel):
 
     @property
     def _identifying_params(self) -> dict[str, Any]:
-        return {"model": LUNA}
+        return {"model": self.model}
 
     def bind_tools(self, tools, **kwargs):
         return self.bind(tools=[t.name for t in tools], **kwargs)
@@ -110,7 +112,7 @@ def test_a_direct_answer_is_checked_and_its_cost_is_on_the_ledger(cfg):
     assert (out.model_calls, out.tool_calls) == (1, 0)
     ((kwargs, messages),) = fake.seen
     assert kwargs["tools"] == ["rule_check", "line_of_sight", "walking_distance"]
-    assert kwargs["response_format"] is answer_schema(1)
+    assert kwargs["response_format"] == response_format(1)
     assert "tool_choice" not in kwargs
     assert "Round 1 may change" in messages[1].content
     assert "Map 80 x 60 m" in messages[1].content
@@ -272,7 +274,7 @@ def _completion(message: dict, cost: float) -> dict:
     }
 
 
-def test_the_request_has_the_spikes_shape_and_the_cost_reaches_the_ledger(cfg):
+def test_the_request_has_the_recorded_shape_and_the_cost_reaches_the_ledger(cfg):
     tool_call = {
         "id": "call_1",
         "type": "function",
@@ -297,9 +299,12 @@ def test_the_request_has_the_spikes_shape_and_the_cost_reaches_the_ledger(cfg):
         llm_for=lambda led: make_llm(cfg, ledger=led, http_client=client),
     )
     assert out.stopped is None and len(out.proposals) == 3
-    spike = json.loads(SPIKE_TOOL_TURN.read_text())["http"]["request"]["body"]
-    assert set(bodies[0]) == set(spike)  # tools and the strict schema in one request
-    assert bodies[0]["response_format"]["json_schema"]["strict"] is True
+    recorded = json.loads(RECORDED_TOOL_TURN.read_text())["http"]["request"]["body"]
+    assert set(bodies[0]) == set(recorded)  # tools and the strict schema in one request
+    assert bodies[0]["response_format"] == {
+        "type": "json_schema",
+        "json_schema": response_format(1),
+    }
     assert all(t["function"]["strict"] for t in bodies[0]["tools"])
     assert [m["role"] for m in bodies[1]["messages"]] == ["system", "user", "assistant", "tool"]
     calls = ledger_calls(cfg)
@@ -328,3 +333,31 @@ def test_the_forced_answer_sends_tool_choice_none(cfg):
         llm_for=lambda led: make_llm(cfg, ledger=led, http_client=client),
     )
     assert bodies[0]["tool_choice"] == "none" and bodies[0]["tools"]
+
+
+@pytest.mark.parametrize(
+    "content, note",
+    [
+        ("not json", "the answer is not a JSON object"),
+        (json.dumps(answer(*VALID_ROUND_1["proposals"][:2])), "only 2 proposals, 3 were asked"),
+    ],
+)
+def test_a_malformed_answer_through_the_real_model_gives_notes(cfg, content, note):
+    reply = _completion({"role": "assistant", "content": content}, 0.002)
+    client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=reply)))
+    out = propose(
+        "run-1",
+        1,
+        PAPER,
+        settings=cfg,
+        llm_for=lambda led: make_llm(cfg, ledger=led, http_client=client),
+    )
+    assert out.stopped is None and note in out.notes
+    assert [(c.cost_usd, c.tag) for c in ledger_calls(cfg)] == [(0.002, "fix round 1")]
+
+
+def test_a_missing_recording_or_price_is_not_hidden(cfg):
+    with pytest.raises(ReplayMiss):
+        run(cfg, FakeLuna(script=[ReplayMiss("k", LUNA, FIXTURES)]))
+    with pytest.raises(UnknownPrice):
+        run(cfg, FakeLuna(script=[said(VALID_ROUND_1)], model="no/price"))

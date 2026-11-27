@@ -226,12 +226,23 @@ def test_the_letter_wall_question_shows_the_three_marks_and_checks_the_answer(cl
     assert settle(client, run["id"])["status"] == "waiting"
 
 
+@pytest.mark.parametrize("name", ["digital-sketch", "paper-sketch"])
 @pytest.mark.parametrize("answer", ["letters", "skip"])
-def test_just_letters_or_skip_reads_the_samples_as_before(client, answer) -> None:
-    run = start(client, paper())
-    walls = just_letters(run["question"]) if answer == "letters" else "skip"
-    run = past_outside(client, past_letter_wall(client, run, walls))
-    assert client.get(f"/runs/{run['id']}").json()["layout"] == replayed_layout()
+def test_both_samples_read_as_before_with_just_letters_or_skip(name, answer) -> None:
+    """Recorded Jev answers; every later question skipped, so the layout is the letters' alone."""
+    reading = read_sketch(load_image(ROOT / "docs" / "samples" / f"{name}.png"))
+    jev = lambda: DecisionClient(replay_settings(), ledger=None)  # noqa: E731
+    memo, answers, asked = {}, {}, []
+    while (result := read_stage.read_upload(reading, memo, answers, jev)).layout is None:
+        memo = result.memo
+        if result.question:
+            key, kind = result.question["key"], result.question["ask"]["kind"]
+            asked.append(kind)
+            walls = just_letters(result.question["ask"]) if answer == "letters" else "skip"
+            answers[key] = walls if kind == "letter_wall" else "skip"
+    assert asked[0] == "letter_wall" and asked.count("letter_wall") == 1
+    before = read_markers(reading, jev())
+    assert result.layout == {**before.model_dump(mode="json"), "outside": []}
 
 
 def a_on_a_short_wall() -> Image.Image:

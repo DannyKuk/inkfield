@@ -191,9 +191,10 @@ def _outside_outline(
     for w in layout.walls:
         _mark_capsule(walls, grid.cell_m, w.a, w.b, WALL_THICKNESS_M / 2)
     closed = walls.copy()
+    ends = _wall_ends(layout)
     closings = [
         ((float(a[0]), float(a[1])), (float(b[0]), float(b[1])))
-        for a, b in _closings(layout, max_gap_m)
+        for a, b in _closings(layout, max_gap_m, ends)
     ]
     for a, b in closings:
         _mark_capsule(closed, grid.cell_m, a, b, WALL_THICKNESS_M / 2)
@@ -203,7 +204,7 @@ def _outside_outline(
     at_rim = [int(i) for i in np.unique(labels[rim]) if i and i not in held]
     walked = set(np.unique(labels[_reached(layout, grid.with_blocked(~box))]).tolist())
     held_mask = np.isin(labels, list(held))
-    drawn = _drawn_in(layout, grid, walls, labels, held_mask, at_rim, walked)
+    drawn = _drawn_in(layout, grid, walls, labels, held_mask, at_rim, walked, ends.joined)
     candidates = [i for i in at_rim if i not in drawn]
     if not candidates:
         return labels, [], walls, closings
@@ -264,9 +265,11 @@ def _wall_ends(layout: Layout) -> _Ends:
     return _Ends(ends, owner, raw, nearest, dist, along >= square, touch, runs)
 
 
-def _closings(layout: Layout, max_gap_m: float) -> list[tuple[Point, Point]]:
+def _closings(
+    layout: Layout, max_gap_m: float, ends: _Ends | None = None
+) -> list[tuple[Point, Point]]:
     """A line from each free wall end to the nearest point on another wall, if within the gap."""
-    e = _wall_ends(layout)
+    e = ends if ends is not None else _wall_ends(layout)
     joined = e.joined
     to = np.where(e.ahead, e.dist, np.inf)
     _skip_joints(to, e.dist, e.raw, e.touch, e.runs, e.owner, np.flatnonzero(~joined), max_gap_m)
@@ -333,9 +336,11 @@ def _drawn_in(
     held: np.ndarray,
     ids: list[int],
     walked: set[int],
+    joined: np.ndarray,
 ) -> set[int]:
     """Of `ids`, the areas the user drew in: a cover, or a wall that is not an outline facing the
-    markers. Loose strokes are forgiven only in `walked` areas, which the user is asked about."""
+    markers. Loose strokes are forgiven only in `walked` areas, which the user is asked about.
+    `joined`: per wall end (a then b ends), whether it sits on another wall."""
     ink = np.zeros(grid.shape, bool)
     for cover in layout.covers:
         _mark_polygon(ink, grid.cell_m, cover.points)
@@ -354,7 +359,7 @@ def _drawn_in(
     apart, (rows, cols) = distance_transform_edt(labels == 0, return_indices=True)
     outside = np.where(apart <= 1.5, labels[rows, cols], 0)
     outside[~np.isin(outside, ids)] = 0
-    pieces = _drawing(layout, grid, to_held, to_room, to_ink, outside)
+    pieces = _drawing(layout, grid, to_held, to_room, to_ink, outside, joined)
     if pieces is not None:
         drawing = np.zeros(grid.shape, bool)
         for a, b in pieces:
@@ -435,6 +440,7 @@ def _drawing(
     to_room: np.ndarray,
     to_ink: np.ndarray,
     outside: np.ndarray,
+    joined: np.ndarray,
 ) -> list[tuple[Point, Point]] | None:
     """The walls near the ink less the strokes that are the outline after all: doubled lines,
     overshooting corners, the outline behind a room. None: nothing to take away. `to_*`: metres;
@@ -449,7 +455,7 @@ def _drawing(
     _doubled(walls, grid, near_held, loose, chosen)
     ends = np.concatenate([walls.a, walls.b])
     near = _at(grid, to_ink, ends) <= reach + OVERSHOOT_M
-    _overshoots(walls, grid, near_held, loose, near & ~_wall_ends(layout).joined)
+    _overshoots(walls, grid, near_held, loose, near & ~joined)
     bridged = _behind_rooms(walls, grid, to_held, to_room, outside, to_ink <= reach, loose, chosen)
     if len(bridged):  # a room's side walls standing on that outline are not drawing outside it
         for i in chosen:

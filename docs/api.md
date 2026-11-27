@@ -115,8 +115,8 @@ The two states with no cards are questions too, not errors: the run stays `waiti
 |---|---|---|
 | `round`, `rounds`, `round_kind` | | As in the question, for "Fix round 2 of 4: Objective" |
 | `phase` | `ideas`, `testing`, `retest` | The agent proposes changes; the bots play each option; the best options are played again on fresh seeds with the sides swapped |
-| `option`, `options` | number or null | "Option 2 of 3" while `testing` or `retest` |
-| `bot_rounds_done`, `bot_rounds_total` | number or null | Bot rounds played of the planned ones for that option |
+| `option`, `options` | number or null | "Option 2 of 3" while `testing` or `retest`: the option being played (finished + 1) |
+| `bot_rounds_done`, `bot_rounds_total` | number or null | Bot rounds done and planned in this phase (`testing` or `retest`), all options together |
 
 **Stop.** While the round works there is no call to stop it: the app keeps the click and answers the next fix-round question with `stop`. The round still runs to its end first (its model calls and bots, up to a couple of minutes) and its model spend still happens.
 

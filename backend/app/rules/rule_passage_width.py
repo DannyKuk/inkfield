@@ -4,11 +4,12 @@ from math import ceil, floor, hypot
 
 import numpy as np
 from scipy import ndimage
+from scipy.spatial import ConvexHull
 
 from app.rules.base import RuleContext, RuleResult, rule
-from app.rules.gaps import Gap, build_index, find_gaps, obstacles
+from app.rules.gaps import TOUCH_M, Gap, build_index, find_gaps, obstacles, to_edge
 from app.rules.grid import Grid, _mark_capsule, _mark_polygon
-from app.rules.passages import across_lanes, one_per_passage
+from app.rules.passages import across_lanes, closed_up, cover_slots, one_per_passage
 from app.rules.paths import distance_field
 
 NAME = "Passages wide enough"
@@ -17,6 +18,8 @@ FINE_M = 0.1  # the walk test's cell: a 0.5 m passage at any angle still has flo
 SIDE_M = 0.25  # the floor this close beside a gap says which side it is on (not past a wall)
 DEEP_M = 0.5  # and the floor this close is where the walk round starts
 SHUT_M = 0.05  # half the thickness of the line that shuts a gap
+ROUND_M = 2.0  # a walk round a cluster of covers stays this close to it
+NEAR_M = 0.4  # a pocket this close to `min_width_m` on the grid is measured exactly
 
 
 @rule(9)
@@ -30,6 +33,7 @@ def passage_width(ctx: RuleContext) -> RuleResult:
     if narrow:
         seams = [g for g in gaps if round(g.width, 1) < shut_m]
         test = WalkTest(ctx, index, narrow, seams, cfg)
+        test.drop_clusters(narrow, index, min_m, shut_m)
         lanes = across_lanes(narrow, index, min_m, shut_m)
         narrow = sorted(
             (g for g, lane in zip(narrow, lanes, strict=True) if test.way_through(g, lane)),
@@ -80,6 +84,7 @@ class WalkTest:
         # open floor away from the map's edge: a free cell with the map all round it
         whole = ndimage.binary_erosion(np.pad(on_map, 1, constant_values=True), np.ones((3, 3)))
         open_floor = up(whole[1:-1, 1:-1] & ~blocked)
+        self.walls = up(~on_map)  # walls and off the map: floor near them is not between covers
         edge = np.zeros(base.shape, bool)  # the sheet's own edge is outside too
         edge[0, :], edge[-1, :] = cr0 == 0, cr1 == rows
         edge[:, 0], edge[:, -1] = edge[:, 0] | (cc0 == 0), edge[:, -1] | (cc1 == cols)
@@ -95,7 +100,10 @@ class WalkTest:
             item = index.items[n]
             if item.polygon is None:
                 for e in item.edges:
-                    _mark_capsule(base, FINE_M, self._local(e[:2]), self._local(e[2:]), item.radius)
+                    for sheet in (base, self.walls):
+                        _mark_capsule(
+                            sheet, FINE_M, self._local(e[:2]), self._local(e[2:]), item.radius
+                        )
             else:
                 _mark_polygon(base, FINE_M, [self._local(p) for p in item.polygon])
         for gap in seams:
@@ -112,6 +120,178 @@ class WalkTest:
         self.base |= past
         self.shut |= past
         self.labels[past] = 0
+
+    def drop_clusters(self, narrow: list[Gap], index, min_m: float, shut_m: float) -> None:
+        """Floor cut off only between covers counts as part of them, so its gaps lead nowhere, when
+        no wall is near it, it holds no slot 2 m or longer, it is nowhere `min_m` across, it opens
+        onto one region only and walking round the covers instead of through adds at most
+        `detour_m`."""
+        touching = [self._touching(g) for g in narrow]
+        boxes = ndimage.find_objects(self.labels)
+        near_wall = ndimage.distance_transform_edt(~self.walls) * FINE_M <= shut_m
+        slots = cover_slots(index, min_m, shut_m)
+        near_wall |= self._slots(slots)  # lanes are never cleared
+        clear = ndimage.distance_transform_edt(~self.base) * FINE_M  # room to the nearest obstacle
+        middles: dict[int, list] = {}
+        lane: set[int] = set()  # regions a gap across a lane, or along one cover, opens onto
+        joined = closed_up(index, shut_m)
+        for gap, found in zip(narrow, touching, strict=True):
+            ends = [{joined[n] for n in _under(index, p)} for p in (gap.a, gap.b)]
+            if any(_on_slot(gap.middle, slot) for slot in slots) or ends[0] & ends[1]:
+                lane |= found
+            for n in found:
+                middles.setdefault(n, []).append(self._local(gap.middle))
+        pocket = {
+            n
+            for n in sorted(set(middles) - lane)
+            if self._pocket(
+                self.labels[boxes[n - 1]] == n,
+                boxes[n - 1],
+                np.array(middles[n]),
+                (near_wall, clear),
+                index,
+                min_m,
+            )
+        }
+        group = {n: n for n in pocket}
+
+        def root(n: int) -> int:
+            while group[n] != n:
+                n = group[n]
+            return n
+
+        for found in touching:
+            mine = sorted(found & pocket)
+            for n in mine[1:]:
+                group[root(n)] = root(mine[0])
+        for top in sorted({root(n) for n in pocket}):
+            members = {n for n in pocket if root(n) == top}
+            gaps = [g for g, found in zip(narrow, touching, strict=True) if found & members]
+            beyond = set().union(*(found for found in touching if found & members)) - members
+            if len(beyond) != 1:
+                continue  # it leads on to other floor (a ring round real floor)
+            ground = beyond.pop()
+            entries = [
+                g
+                for g, found in zip(narrow, touching, strict=True)
+                if ground in found and found & members
+            ]
+            cells = np.isin(self.labels, sorted(members))
+            # rounded to 0.1 m like widths: the grid reads a few cm either way
+            if round(self._round_adds(cells, gaps, entries, index), 1) <= self.detour_m:
+                self.base |= cells
+                self.shut |= cells
+                self.labels[cells] = 0
+
+    def _touching(self, gap: Gap) -> set[int]:
+        """The regions right beside the gap on either side, once every narrow gap is shut."""
+        mx, my = self._local(gap.middle)
+        half = gap.width / 2 + SIDE_M + FINE_M
+        rows, cols = self.labels.shape
+        r0, c0 = max(floor((my - half) / FINE_M), 0), max(floor((mx - half) / FINE_M), 0)
+        r1, c1 = min(ceil((my + half) / FINE_M), rows), min(ceil((mx + half) / FINE_M), cols)
+        rr, cc = np.mgrid[r0:r1, c0:c1]
+        x, y = (cc + 0.5) * FINE_M - mx, (rr + 0.5) * FINE_M - my
+        length = hypot(gap.b[0] - gap.a[0], gap.b[1] - gap.a[1])
+        dx, dy = (gap.b[0] - gap.a[0]) / length, (gap.b[1] - gap.a[1]) / length
+        beside = (np.abs(x * dx + y * dy) <= gap.width / 2) & (np.abs(x * -dy + y * dx) <= SIDE_M)
+        found = self.labels[r0:r1, c0:c1][beside]
+        return {int(n) for n in np.unique(found[found > 0])}
+
+    def _pocket(self, region: np.ndarray, box, middles, sheets, index, min_m: float) -> bool:
+        """Floor no wall or lane bounds, near its own gaps, nowhere `min_m` across."""
+        near_wall, clear = sheets
+        if (near_wall[box] & region).any():
+            return False
+        # within `reach` of its gaps, like the sheet: what lies further never decides
+        (x0, y0), (x1, y1) = middles.min(axis=0), middles.max(axis=0)
+        limit = self.reach - FINE_M
+        if (
+            box[1].start * FINE_M < x0 - limit
+            or box[1].stop * FINE_M > x1 + limit
+            or box[0].start * FINE_M < y0 - limit
+            or box[0].stop * FINE_M > y1 + limit
+        ):
+            return False
+        room = np.where(region, clear[box], 0.0)
+        if round(2 * room.max(), 1) < min_m - NEAR_M:
+            return True
+        # near the limit: the widest place exactly, round the best cells
+        rr, cc = np.nonzero(room >= room.max() - FINE_M)
+        best = 0.0
+        for r, c in sorted(zip(rr.tolist(), cc.tolist(), strict=True), key=lambda k: -room[k])[:5]:
+            x = (box[1].start + c + 0.5) * FINE_M + self.origin[0]
+            y = (box[0].start + r + 0.5) * FINE_M + self.origin[1]
+            for dx in np.arange(-FINE_M, FINE_M + 1e-9, FINE_M / 5):
+                for dy in np.arange(-FINE_M, FINE_M + 1e-9, FINE_M / 5):
+                    best = max(best, _clearance(index, (x + dx, y + dy), min_m))
+        return round(2 * best, 1) < min_m
+
+    def _slots(self, slots) -> np.ndarray:
+        """The cells whose middles lie on a slot's floor."""
+        mask = np.zeros(self.base.shape, bool)
+        rows, cols = mask.shape
+        for slot in slots:
+            xs, ys = zip(*(self._local(p) for p in slot.corners()), strict=True)
+            r0, c0 = max(floor(min(ys) / FINE_M), 0), max(floor(min(xs) / FINE_M), 0)
+            r1, c1 = min(ceil(max(ys) / FINE_M), rows), min(ceil(max(xs) / FINE_M), cols)
+            if r1 <= r0 or c1 <= c0:
+                continue
+            rr, cc = np.mgrid[r0:r1, c0:c1]
+            x = (cc + 0.5) * FINE_M + self.origin[0]
+            y = (rr + 0.5) * FINE_M + self.origin[1]
+            s = x * slot.u[0] + y * slot.u[1]
+            t = x * slot.v[0] + y * slot.v[1]
+            on = (s >= slot.s0) & (s <= slot.s1)
+            mask[r0:r1, c0:c1] |= on & (t >= slot.lo) & (t <= slot.hi)
+        return mask
+
+    def _round_adds(self, cells, gaps: list[Gap], entries: list[Gap], index) -> float:
+        """How much longer walking round the cluster is than walking through it, at worst, between
+        the places on its outline (convex hull) nearest two of its entries. Round its outline is
+        measured exactly, plus what other walls and covers add on the grid; through on the grid."""
+        rows, cols = np.nonzero(cells)
+        parts = [np.column_stack([(cols + 0.5) * FINE_M, (rows + 0.5) * FINE_M])]
+        for p in sorted({q for g in gaps for q in (g.a, g.b)}):  # the covers its gaps end on
+            near = index.near_box((p[0] - TOUCH_M, p[1] - TOUCH_M, p[0] + TOUCH_M, p[1] + TOUCH_M))
+            for item in (index.items[n] for n in sorted(near)):
+                if item.polygon is not None and any(
+                    to_edge(*p, e)[0] <= TOUCH_M for e in item.edges
+                ):
+                    parts.append(np.array([self._local(q) for q in item.polygon]))
+        xy = np.concatenate(parts)
+        hull = ConvexHull(xy)
+        (x0, y0), (x1, y1) = xy.min(axis=0) - ROUND_M, xy.max(axis=0) + ROUND_M
+        r0, c0 = max(floor(y0 / FINE_M), 0), max(floor(x0 / FINE_M), 0)
+        r1 = min(ceil(y1 / FINE_M), self.shut.shape[0])
+        c1 = min(ceil(x1 / FINE_M), self.shut.shape[1])
+        rr, cc = np.mgrid[r0:r1, c0:c1]
+        at = np.stack([(cc - c0 + 0.5) * FINE_M, (rr - r0 + 0.5) * FINE_M], axis=-1)
+        corner = np.array([c0 * FINE_M, r0 * FINE_M])
+        outline = xy[hull.vertices] - corner
+        # every cell a cover inside the outline touches is solid
+        edge = hull.equations[:, 2] + hull.equations[:, :2] @ corner
+        inside = (at @ hull.equations[:, :2].T + edge <= FINE_M * 0.71).all(axis=-1)
+        size = ((c1 - c0) * FINE_M, (r1 - r0) * FINE_M)
+        alone = Grid(size, FINE_M, inside)
+        solid = Grid(size, FINE_M, self.shut[r0:r1, c0:c1] | inside)
+        open_ = Grid(size, FINE_M, self.base[r0:r1, c0:c1])
+        starts = sorted({_on_outline(outline, self._local(g.middle) - corner) for g in entries})
+        perimeter = _on_outline(outline, None)[0]
+        worst = 0.0
+        for i, (s, p) in enumerate(starts[:-1]):
+            fields = [distance_field(g, p) for g in (alone, solid, open_)]
+            for t, q in starts[i + 1 :]:
+                stand = [g.nearest_walkable(q) for g in (alone, solid, open_)]
+                if None in stand:
+                    return np.inf
+                bare, real, through = (float(f[c]) for f, c in zip(fields, stand, strict=True))
+                round_ = min(abs(t - s), perimeter - abs(t - s)) + max(real - bare, 0.0)
+                step = (open_.centres[stand[2]] - q, open_.centres[open_.nearest_walkable(p)] - p)
+                worst = max(worst, round_ - through - sum(float(np.hypot(*v)) for v in step))
+                if round(worst, 1) > self.detour_m:
+                    return worst
+        return worst
 
     def way_through(self, gap: Gap, lane: bool = False) -> bool:
         """`lane`: the gap runs across a lane 2 m or longer, whose end is no nook."""
@@ -197,3 +377,48 @@ def _dominant(labels: np.ndarray, near: np.ndarray) -> int:
     found = np.unique(labels)
     counts = [(int((labels == n).sum()), -float(near[labels == n].min()), -int(n)) for n in found]
     return -max(counts)[2]
+
+
+def _clearance(index, point: tuple[float, float], limit: float) -> float:
+    """How far from the point to the nearest wall or cover face (at most `limit`)."""
+    x, y = point
+    pad = limit + 0.4
+    best = limit
+    for n in index.near_box((x - pad, y - pad, x + pad, y + pad)):
+        item = index.items[n]
+        best = min([best, *(to_edge(x, y, e)[0] - item.radius for e in item.edges)])
+    return best
+
+
+def _on_outline(outline: np.ndarray, point) -> tuple[float, tuple[float, float]]:
+    """How far round the outline (from its first corner) the place nearest the point is, and that
+    place; with no point, the outline's length."""
+    ends = np.roll(outline, -1, axis=0)
+    steps = np.hypot(*(ends - outline).T)
+    if point is None:
+        return float(steps.sum()), (0.0, 0.0)
+    best = None
+    for k, (a, b) in enumerate(zip(outline, ends, strict=True)):
+        d, fx, fy = to_edge(point[0], point[1], (*a, *b))
+        if best is None or d < best[0] - 1e-9:
+            along = float(steps[:k].sum()) + float(np.hypot(fx - a[0], fy - a[1]))
+            best = (d, round(along, 6), (round(fx, 6), round(fy, 6)))
+    return best[1], best[2]
+
+
+def _on_slot(point: tuple[float, float], slot) -> bool:
+    """Does the point lie on the slot's floor, or across one of its ends?"""
+    s = point[0] * slot.u[0] + point[1] * slot.u[1]
+    t = point[0] * slot.v[0] + point[1] * slot.v[1]
+    return slot.s0 - FINE_M <= s <= slot.s1 + FINE_M and slot.lo - FINE_M <= t <= slot.hi + FINE_M
+
+
+def _under(index, point: tuple[float, float]) -> set[int]:
+    """The obstacles the point lies on."""
+    x, y = point
+    near = index.near_box((x - TOUCH_M, y - TOUCH_M, x + TOUCH_M, y + TOUCH_M))
+    return {
+        n
+        for n in near
+        if any(to_edge(x, y, e)[0] <= index.items[n].radius + TOUCH_M for e in index.items[n].edges)
+    }

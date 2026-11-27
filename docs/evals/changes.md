@@ -5,6 +5,7 @@ A fix PR adds its row here from its Tested numbers. `new` means nothing existed 
 
 | Date | PR (issue) | Change | Measure | Main before → after | Details |
 |---|---|---|---|---|---|
+| 2026-11-27 | #263 (#220) | Rule 9 clears a few covers in open ground; lanes and rings stay | Rule 9 markers on the cluster rows (main → branch) | crates-l 3 → 0 (turned 2 → 0); 1 m blocks 2x2/3x3/5x5/6x6 2/4/8/10 → 0; small ring 2 → 0; rings 8, 2–3 m blocks 2/4, wide 6x6 10, field 5, containers 1/2/4, corridors 1/2 unchanged | [rules](../decisions/rules.md) |
 | 2026-11-27 | #258 (#252) | A door ending in a very short wall piece closes | Random maps cut unevenly that differ from drawn whole (2000) | 1808 → 0 (ignoring direction) | [map area](../decisions/map-area.md) |
 | 2026-11-27 | #255 (#216) | Several "outside" answers no longer lose unshown ground | Layouts losing unshown ground (4000 fuzz) | 11 → 1 (seed 1619 left) | [map area](../decisions/map-area.md) |
 | 2026-11-27 | #254 (#217) | A wall in pieces closes a door like the wall drawn whole | Random maps whose questions differ in pieces (300) | 9 → 0; wing yard asked, 722 cells → not asked | [map area](../decisions/map-area.md) |

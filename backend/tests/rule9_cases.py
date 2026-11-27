@@ -856,16 +856,292 @@ for _gap in (0.6, 1.2, 1.8):
         )
 
 
-CASES.append(
+def crate_l(gap: float) -> list[list[Point]]:
+    """Three 1 m crates in an L, `gap` m apart."""
+    return [
+        rect(15, 10, 16, 11),
+        rect(16 + gap, 10, 17 + gap, 11),
+        rect(15, 11 + gap, 16, 12 + gap),
+    ]
+
+
+def crate_block(
+    n: int, gap: float = 0.8, skip: tuple[tuple[int, int], ...] = (), size: float = 1.0
+) -> list:
+    """An n x n block of `size` m crates `gap` m apart, less the crates at `skip` (column, row)."""
+    s = size + gap
+    return [
+        rect(15 + s * i, 10 + s * j, 15 + size + s * i, 10 + size + s * j)
+        for j in range(n)
+        for i in range(n)
+        if (i, j) not in skip
+    ]
+
+
+def slots(n: int, gap: float = 0.8, size: float = 1.0) -> list[Area]:
+    """The slots on the left and top edge of an n x n block: where its markers fall."""
+    s, c = size + gap, size
+    left = [(15.0, 10 + c + s * k, 15 + c, 10 + s * (k + 1)) for k in range(n - 1)]
+    top = [(15 + c + s * k, 10.0, 15 + s * (k + 1), 10 + c) for k in range(n - 1)]
+    return left + top
+
+
+def ring_markers(gap: float, size: float = 1.0) -> list[Area]:
+    """Where the markers of a ring of crates (a 3 x 3 block without its middle) fall."""
+    s, c = size + gap, size
+    return [
+        *slots(3, gap, size),
+        (15 + c, 10 + c, 15 + s, 10 + s),  # between the top and left crates' corners
+        (15 + c, 10 + 2 * s, 15 + s, 10 + 2 * s + c),
+        (15 + 2 * s, 10 + c, 15 + 2 * s + c, 10 + s),
+        # one of the two slots at the bottom-right corner, whichever the drawing's turn picks
+        (
+            (15 + c + s, 10 + 2 * s, 15 + 2 * s, 10 + 2 * s + c),
+            (15 + 2 * s, 10 + c + s, 15 + 2 * s + c, 10 + 2 * s),
+        ),
+    ]
+
+
+# two 12 m containers 1.5 m apart, and a wall with a 1.0 m door far off
+CONTAINERS = [rect(8, 10, 20, 11), rect(8, 12.5, 20, 13.5)]
+FAR_DOOR = [((30.0, 1.0), (30.0, 20.0)), ((30.0, 21.0), (30.0, 29.0))]
+DEAD_END = [rect(10, 10, 20, 11), rect(10, 11.8, 20, 12.8), rect(20, 10, 21, 12.8)]
+
+
+def corridor(length: float, seam: float, end: str = "open", piece: float = 1.0):
+    """Two rows of crates 1.5 m apart, `seam` m between the crates of a row, and the far end
+    open, closed by a crate, or with a crate 0.8 m off it; also where the rows end."""
+    out, x = [], 5.0
+    while x + piece <= 5 + length + 1e-9:
+        out += [rect(x, 10, x + piece, 11), rect(x, 12.5, x + piece, 13.5)]
+        x += piece + seam
+    last = x - seam
+    if end == "closed":
+        out.append(rect(x, 10, x + 1, 13.5))
+    if end == "cap":
+        out.append(rect(last + 0.8, 10, last + 1.8, 13.5))
+    return out, last
+
+
+def crates_along(seam: float) -> list[list[Point]]:
+    """A 12 m container facing a row of 1 m crates 1.5 m away, `seam` m between the crates."""
+    out, x = [rect(5, 10, 17, 11)], 5.0
+    while x + 1 <= 17 + 1e-9:
+        out.append(rect(x, 12.5, x + 1, 13.5))
+        x += 1 + seam
+    return out
+
+
+CASES += [
     Case(
         "crates-l",
         "covers in open ground",
-        "three 1 m crates in an L, 0.8 m apart, free to walk round: one marker, as before #190",
+        "three 1 m crates in an L, 0.8 m apart, free to walk round: a few covers, no marker",
         [],
-        [(15.0, 11.0, 16.0, 11.8)],
-        covers=[rect(15, 10, 16, 11), rect(16.8, 10, 17.8, 11), rect(15, 11.8, 16, 12.8)],
-    )
-)
+        [],
+        covers=crate_l(0.8),
+        confirmed=True,
+    ),
+    *(
+        Case(
+            f"crates-l-{_gap}",
+            "covers in open ground",
+            f"the L of three 1 m crates, {_gap} m apart: no marker",
+            [],
+            [],
+            covers=crate_l(_gap),
+            confirmed=_gap < 1.1,
+        )
+        for _gap in (0.6, 1.0, 1.2, 1.5)
+    ),
+    Case(
+        "crate-block-2x2",
+        "covers in open ground",
+        "a 2 x 2 block of 1 m crates 0.8 m apart (2.8 m across): walking round adds little",
+        [],
+        [],
+        covers=crate_block(2),
+    ),
+    Case(
+        "crate-block-3x3",
+        "covers in open ground",
+        "a 3 x 3 block of 1 m crates 0.8 m apart (4.6 m across): walking round adds little",
+        [],
+        [],
+        covers=crate_block(3),
+    ),
+    Case(
+        "crate-block-5x5",
+        "covers in open ground",
+        "a 5 x 5 block of 1 m crates 0.8 m apart (8.2 m across): walking round adds under 10 m",
+        [],
+        [],
+        covers=crate_block(5),
+    ),
+    Case(
+        "crate-block-6x6",
+        "covers in open ground",
+        "a 6 x 6 block of 1 m crates 0.8 m apart (10 m across): walking round adds 10 m, at most"
+        " the limit, so no marker",
+        [],
+        [],
+        covers=crate_block(6),
+    ),
+    Case(
+        "crate-block-6x6-wide",
+        "covers in open ground",
+        "a 6 x 6 block of 1 m crates 1.2 m apart (12 m across): walking round adds about 12 m",
+        [],
+        slots(6, 1.2),
+        covers=crate_block(6, 1.2),
+    ),
+    *(
+        Case(
+            f"crate-block-{_n}x{_n}-{_size}m",
+            "covers in open ground",
+            f"a {_n} x {_n} block of {_size} m crates 0.8 m apart: each slot between two crates is"
+            " 2 m or longer, a lane, so the block is flagged as before",
+            [],
+            slots(_n, 0.8, _size),
+            covers=crate_block(_n, 0.8, size=_size),
+        )
+        for _size in (2.0, 2.5, 3.0)
+        for _n in (2, 3)
+    ),
+    Case(
+        "crate-pair-2.5m",
+        "covers in open ground",
+        "two 2.5 m crates 0.8 m apart: the slot between them is a lane",
+        [],
+        [(17.5, 10.0, 18.3, 12.5)],
+        covers=[rect(15, 10, 17.5, 12.5), rect(18.3, 10, 20.8, 12.5)],
+    ),
+    *(
+        Case(
+            _id,
+            "covers in open ground",
+            f"a ring of eight 1 m crates {_gap} m apart round {1 + 2 * _gap:.1f} m of floor: the"
+            " floor inside is real, so the ways in are flagged as before",
+            [],
+            ring_markers(_gap),
+            covers=crate_block(3, _gap, skip=((1, 1),)),
+        )
+        for _id, _gap in (("crate-ring", 0.8), ("crate-ring-2m", 0.5))
+    ),
+    Case(
+        "crate-ring-small-2m",
+        "covers in open ground",
+        "a ring of eight 0.6 m crates 0.7 m apart round 2.0 m of floor: the floor inside is real",
+        [],
+        ring_markers(0.7, 0.6),
+        covers=crate_block(3, 0.7, skip=((1, 1),), size=0.6),
+    ),
+    Case(
+        "crate-ring-small",
+        "covers in open ground",
+        "a ring of eight 0.5 m crates 0.6 m apart round 1.7 m of floor: under 2 m, so a small"
+        " block with no marker",
+        [],
+        [],
+        covers=crate_block(3, 0.6, skip=((1, 1),), size=0.5),
+    ),
+    Case(
+        "containers-open",
+        "covers in open ground",
+        "two 12 m containers 1.5 m apart, open at both ends: the lane between them",
+        [],
+        [(8.0, 11.0, 20.0, 12.5)],
+        covers=CONTAINERS,
+    ),
+    Case(
+        "containers-capped",
+        "covers in open ground",
+        "the two containers with a crate 0.8 m off the far end: closing a lane's end keeps its"
+        " marker, and the slots by the crate are a door",
+        [],
+        [(8.0, 11.0, 20.0, 12.5), (20.0, 10.0, 20.8, 13.5)],
+        covers=[*CONTAINERS, rect(20.8, 10, 21.8, 13.5)],
+    ),
+    Case(
+        "containers-capped-15m",
+        "covers in open ground",
+        "as above with 15 m containers",
+        [],
+        [(5.0, 11.0, 20.0, 12.5), (20.0, 10.0, 20.8, 13.5)],
+        covers=[rect(5, 10, 20, 11), rect(5, 12.5, 20, 13.5), rect(20.8, 10, 21.8, 13.5)],
+    ),
+    Case(
+        "containers-1m-capped",
+        "covers in open ground",
+        "12 m containers 1.0 m apart with a crate 0.6 m off the far end",
+        [],
+        [(8.0, 11.0, 20.0, 12.0), (20.0, 10.0, 20.6, 13.0)],
+        covers=[rect(8, 10, 20, 11), rect(8, 12, 20, 13), rect(20.6, 10, 21.6, 13)],
+    ),
+    Case(
+        "containers-plugged",
+        "covers in open ground",
+        "the two containers with a crate in each mouth: four 0.5 m slots, each its own door",
+        [],
+        [door(7.8, 11.2), door(7.8, 12.5), door(20.2, 11.2), door(20.2, 12.5)],
+        covers=[*CONTAINERS, rect(7.0, 11.5, 7.5, 12.5), rect(20.5, 11.5, 21.0, 12.5)],
+    ),
+    Case(
+        "dead-end-alley",
+        "covers in open ground",
+        "a 10 m alley 0.8 m wide between covers, closed at one end: a lane",
+        [],
+        [(10.0, 11.0, 20.0, 11.8)],
+        covers=DEAD_END,
+    ),
+    Case(
+        "dead-end-alley-far-door",
+        "covers in open ground",
+        "the same alley with a 1.0 m door 10 m away: the door is added, the alley stays",
+        FAR_DOOR,
+        [(10.0, 11.0, 20.0, 11.8), door(30.0, 20.5)],
+        covers=DEAD_END,
+    ),
+    *(
+        Case(
+            f"corridor-{_len}m-seam{_seam}-{_end}",
+            "covers in open ground",
+            f"a {_len} m corridor 1.5 m wide between rows of 1 m crates {_seam} m apart, its far"
+            f" end {_end}: the rows close up into two sides, one lane"
+            + (", and a door by the crate off its end" if _end == "cap" else ""),
+            [],
+            [(5.0, 11.0, corridor(_len, _seam)[1], 12.5)]
+            + (
+                [(corridor(_len, _seam)[1], 10.0, corridor(_len, _seam)[1] + 0.8, 13.5)]
+                if _end == "cap"
+                else []
+            ),
+            covers=corridor(_len, _seam, _end)[0],
+        )
+        for _len in (4, 12)
+        for _seam in (0.0, 0.3)
+        for _end in ("open", "closed", "cap")
+    ),
+    Case(
+        "corridor-1.5m-pieces",
+        "covers in open ground",
+        "a 12 m corridor between two rows of touching 1.5 m crates: one lane",
+        [],
+        [(5.0, 11.0, 17.0, 12.5)],
+        covers=corridor(12, 0.0, piece=1.5)[0],
+    ),
+    *(
+        Case(
+            f"container-facing-crates-seam{_seam}",
+            "covers in open ground",
+            f"a 12 m container facing a row of 1 m crates {_seam} m apart: one lane",
+            [],
+            [(5.0, 11.0, 17.0, 12.5)],
+            covers=crates_along(_seam),
+        )
+        for _seam in (0.0, 0.3)
+    ),
+]
 
 
 for _deg in (15, 30, 45, 60, 75):
@@ -885,6 +1161,14 @@ for _deg in (15, 30, 45, 60, 75):
             [],
             [around(turn(rect(12 + 3 * i, 14, 13 + 3 * i, 16), _deg)) for i in range(1, 5)],
             covers=[turn(rect(10 + 3 * i, 14, 12 + 3 * i, 16), _deg) for i in range(7)],
+        ),
+        Case(
+            f"crates-l-turned-{_deg}",
+            "covers in open ground",
+            f"the L of three crates 0.8 m apart turned {_deg} degrees: no marker",
+            [],
+            [],
+            covers=[turn(c, _deg) for c in crate_l(0.8)],
         ),
     ]
 for _shift in (-1.25, -1.0, -0.75, 0.75, 1.0, 1.25):
@@ -996,10 +1280,7 @@ CASES += [
 
 
 # Rows the rule still gets wrong, run as expected failures.
-MAIN_WRONG: dict[str, str] = {
-    "crates-l": "the floor between the crates is reached only through narrow gaps, so it counts as"
-    " cut off (3 markers); telling a cluster you walk round from a fence needs a walk round it",
-}
+MAIN_WRONG: dict[str, str] = {}
 # Rows right as drawn whose turned, reversed, shuffled or shifted drawing fails.
 TURNED_WRONG: dict[str, str] = {}
 

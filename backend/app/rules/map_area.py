@@ -43,12 +43,15 @@ def map_area(layout: Layout, grid: Grid, config: Config | None = None) -> np.nda
     if not layout.walls:
         return np.ones(grid.shape, bool)
     box = _box(layout, grid)
-    off = np.zeros(grid.shape, bool)
+    off, shown = np.zeros(grid.shape, bool), np.zeros(grid.shape, bool)
     outside = [grid.cell_of(p) for p in layout.outside]
-    max_gap_m = (config or load_config())["map_area"]["max_gap_m"]
-    for region, walked in _regions(layout, grid, box, max_gap_m)[0]:
+    cfg = (config or load_config())["map_area"]
+    for region, walked, shared in _regions(layout, grid, box, cfg)[0]:
         if not walked.any() or any(region[cell] for cell in outside):
             off |= region
+            shown |= shared
+    if shown.any():  # shared ground goes once no marker reaches it any more
+        off |= shown & ~_reached(layout, grid.with_blocked(~box | off))
     return box & ~off
 
 
@@ -57,19 +60,20 @@ def cut_off_ground(layout: Layout, grid: Grid, config: Config | None = None) -> 
     if not layout.walls:
         return []
     cfg = (config or load_config())["map_area"]
-    max_gap_m, min_ask_m2 = cfg["max_gap_m"], cfg["min_ask_m2"]
     outside = [grid.cell_of(p) for p in layout.outside]
     found = []
-    regions, walls, closings = _regions(layout, grid, _box(layout, grid), max_gap_m)
-    for region, walked in regions:
-        walked_m2 = float(walked.sum()) * grid.cell_m**2
-        if not walked.any() or walked_m2 < min_ask_m2 or any(region[c] for c in outside):
+    regions, walls, closings = _regions(layout, grid, _box(layout, grid), cfg)
+    for region, walked, shared in regions:
+        own_m2 = float(walked.sum()) * grid.cell_m**2
+        if not walked.any() or own_m2 < cfg["min_ask_m2"] or any(region[c] for c in outside):
             continue
+        walked_m2 = own_m2 + float(shared.sum()) * grid.cell_m**2
         deep = distance_transform_edt(np.pad(region, 1))[1:-1, 1:-1]
         cell = np.unravel_index(np.argmax(np.where(walked, deep, -1)), grid.shape)
         x, y = grid.centre_of((int(cell[0]), int(cell[1])))
         point = (min(x, layout.size_m[0]), min(y, layout.size_m[1]))  # a partial last cell
-        found.append(CutOff(region, walked_m2, point, _gaps(grid, region, walls, closings)))
+        tint = region | shared
+        found.append(CutOff(tint, walked_m2, point, _gaps(grid, tint, walls, closings)))
     return sorted(found, key=lambda c: -c.walked_m2)
 
 
@@ -90,12 +94,12 @@ def _box(layout: Layout, grid: Grid) -> np.ndarray:
 
 
 def _regions(
-    layout: Layout, grid: Grid, box: np.ndarray, max_gap_m: float
-) -> tuple[list[tuple[np.ndarray, np.ndarray]], np.ndarray, list[Gap]]:
-    """Each region outside the outline with the cells a marker walks to; the walls; the closings.
-    A region takes along the ground that markers reach only through it, so the question shows
-    all that its answer cuts off."""
-    labels, ids, walls, closings = _outside_outline(layout, grid, box, max_gap_m)
+    layout: Layout, grid: Grid, box: np.ndarray, cfg: dict
+) -> tuple[list[tuple[np.ndarray, np.ndarray, np.ndarray]], np.ndarray, list[Gap]]:
+    """Each region outside the outline with the cells a marker walks to and the shared ground it
+    shows; the walls; the closings. A region takes along the ground that markers reach only
+    through it, so the question shows all that its answer cuts off."""
+    labels, ids, walls, closings = _outside_outline(layout, grid, box, cfg["max_gap_m"])
     if not ids:
         return [], walls, closings
     in_box = grid.with_blocked(~box)
@@ -117,7 +121,33 @@ def _regions(
             if j != k and r2.sum() > r.sum()
         )
     ]
-    return regions, walls, closings
+    asked = [w.sum() * grid.cell_m**2 >= cfg["min_ask_m2"] for _, w in regions]
+    shared = _shared(layout, in_box, reached, regions, asked)
+    return [(r, w, s) for (r, w), s in zip(regions, shared, strict=True)], walls, closings
+
+
+def _shared(
+    layout: Layout,
+    in_box: Grid,
+    reached: np.ndarray,
+    regions: list[tuple[np.ndarray, np.ndarray]],
+    asked: list[bool],
+) -> list[np.ndarray]:
+    """Per asked region, ground markers reach through it or another asked region but not once all
+    of them go. Each such cell is shown with the biggest region that alone keeps it reachable."""
+    shared = [np.zeros(reached.shape, bool) for _ in regions]
+    asked = [k for k, a in enumerate(asked) if a]  # a sliver is never answered, so it never goes
+    if len(asked) < 2:
+        return shared
+    union = np.logical_or.reduce([regions[k][0] for k in asked])
+    left = reached & ~union & ~_reached(layout, in_box.with_blocked(union))
+    for k in sorted(asked, key=lambda k: -regions[k][0].sum()):
+        if not left.any():
+            break
+        others = np.logical_or.reduce([regions[j][0] for j in asked if j != k])
+        shared[k] = left & _reached(layout, in_box.with_blocked(others))
+        left &= ~shared[k]
+    return shared
 
 
 def _reached(layout: Layout, grid: Grid) -> np.ndarray:

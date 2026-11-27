@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { ApiError, createApi, type Run } from "@/lib/api";
+import { ApiError, createApi, isFixRoundQuestion, type Run } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 
 const run: Run = {
@@ -149,4 +149,11 @@ test("getRun returns the stages and getScene the layout version as the API sends
   expect((await api.getRun("abc123")).stages[0].outcome).toBe("done");
   const { api: sceneApi } = stubApi(() => json(scene));
   expect((await sceneApi.getScene("abc123")).layout_version).toBe(1);
+});
+
+test("a fix-round question is told apart by its kind", () => {
+  const ask = { interrupt_id: "i", round: 1, question: "q", options: [], skip: "skip" };
+  expect(isFixRoundQuestion({ ...ask, kind: "fix_round" })).toBe(true);
+  expect(isFixRoundQuestion({ ...ask, kind: "letters" })).toBe(false);
+  expect(isFixRoundQuestion(ask)).toBe(false);
 });

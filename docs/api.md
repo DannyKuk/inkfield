@@ -52,17 +52,73 @@ One entry each time a stage ran (`read` and the stages that ask run more than on
 
 ### Question
 
-`{interrupt_id, round, question, options, skip}`, plus `kind` on the questions asked while reading a sketch. `options` is a list of `{id, label, ...}` (extra fields depend on the question, for fix rounds `cost`, `marker`, `delta`). `skip` is the id that means "none of these". The `answer` is an option `id` or `skip`, except for `letters` (below).
+`{interrupt_id, round, question, options, skip}`, plus `kind` on the questions asked while reading a sketch and on the fix-round question. `options` is a list of `{id, label, ...}` (extra fields depend on the question; those of a fix round are [below](#fix-round-question)). `skip` is the id that means "none of these". The `answer` is an option `id` or `skip` (a fix round also takes `stop` and `retry`), except for `letters` and `letter_wall` (below).
 
 While reading an uploaded sketch the run can ask first: `round` is 0, the run's `stage` is `read_question`, one question at a time. Nothing is read into a layout (`versions` stays empty) until every one is answered. Reading an upload sends `read` progress 0 then 1, and `read` can start again several times (after each Jev call and each answer); a run from a layout reads once.
 
 | `kind` | When | Extra option fields | `answer` |
 |---|---|---|---|
 | `letters` | Jev did not find exactly one A, one B and one X | one option per small mark: `id` (`c0`, `c1`, ...), `image` (data URL, a grey PNG at most 96 px), `read` (`A`, `B`, `X`, `other` or null: what Jev read), `position` (`[x, y]` in metres), `radius` (metres), `lost` (true: this mark is too small to keep as a shape, so it is left out unless it is a letter) | a JSON object as a string, option id to `A`, `B`, `X` or `other`, e.g. `"{\"c0\": \"A\", \"c1\": \"other\", \"c2\": \"B\", \"c3\": \"X\"}"`; every option id once, exactly one A, one B and one X, else 422 `invalid_answer` |
+| `letter_wall` | once per sheet, right after the letters are known (from Jev or the user); no model call | one option per letter, A, B then X: `id` (`c0`, ...), `label` and `read` (the letter), `image`, `position`, `radius` (as for `letters`), `skip_keeps` (true: skip keeps this mark's wall) | a JSON object as a string, option id to `letter` (just the letter: everything in the mark goes) or `keep` (a wall was drawn there: everything the mark was read as stays), e.g. `"{\"c3\": \"keep\", \"c0\": \"letter\", \"c5\": \"letter\"}"`; every option id once, else 422 `invalid_answer` |
 | `block_or_room` | a large closed-in area nobody can reach (one question per area) | ids `block` and `room`; both carry the same `area` (`{polygon: [[x, y], ...] in metres, area_m2}`), `suggestion` (`block`, `room` or null: Jev's lean, only a default) and `probability` (Jev's for that option, or null) | `block`, `room` or `skip` |
 | `outside` | ground a marker walks to (10 m² or more) is cut off behind a gap of 4 m or less in the outline, after the block-or-room answers (one question per region, biggest first) | ids `outside` and `map`; both carry the same `area` (`{polygon: [[x, y], ...], area_m2, gaps: [[[x, y], [x, y]], ...], point: [x, y], walls: [[[x, y], [x, y]], ...]}` in metres; `area_m2` is the ground markers walk to, `gaps` the lines taken as the outline, to draw dashed, `walls` the drawn walls within 10 m, for context) | `outside`, `map` or `skip` |
 
-`skip` on `letters` ends the run as `failed` (a map needs A, B and X); a sketch with fewer than three small marks fails without asking. Reading a sketch has a time limit (60 s each time `read` runs); past it the run fails with the reason in `error`. On `block_or_room`, `skip` leaves the area as drawn. On `outside`, `outside` adds the area's `point` to the layout's `outside` list (that ground is off the map for the rules and bots); `map` and `skip` keep the ground ([decision](decisions/map-area.md)). What each answer does to the layout: [decision](decisions/sketch-reading.md).
+`skip` on `letters` ends the run as `failed` (a map needs A, B and X); a sketch with fewer than three small marks fails without asking. On `letter_wall` the marker goes at the mark's centre either way; `skip` keeps the wall only under a mark at least 1.3 times the size of the bigger other letter (`skip_keeps`) and treats the rest as letters. Reading a sketch has a time limit (60 s each time `read` runs); past it the run fails with the reason in `error`. On `block_or_room`, `skip` leaves the area as drawn. On `outside`, `outside` adds the area's `point` to the layout's `outside` list (that ground is off the map for the rules and bots); `map` and `skip` keep the ground ([decision](decisions/map-area.md)). What each answer does to the layout: [decision](decisions/sketch-reading.md).
+
+### Fix-round question
+
+At the end of each fix round the run waits on a question with `kind` `fix_round` (the run's `stage` is `approve`). Rounds: 1 spawns, 2 objective, 3 obstacles, 4 structure; each kind of change runs once, cheapest first ([rules](decisions/fix-rounds.md)). Nothing changes until the user answers. Besides `interrupt_id`, `round` (1 to 4), `question` and `skip`:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `rounds` | number | How many rounds there are (4), for "round 2 of 4" |
+| `round_kind` | `spawns`, `objective`, `obstacles`, `structure` | The kind of change this round may make |
+| `escalation` | string | One plain line for the Alert above the cards, always set: what fails (rule ids with numbers), what was tried ("Moving spawns wasn't enough", or "The map misses the goal" before round 1) and what this round may change and cost |
+| `failing` | list of numbers | Ids of the rules that still fail before this round, for "Rules 2 and 5 still fail" and the tooltips; 12 is the bots' fairness goal |
+| `problem` | `no_safe_change`, `failed` or null | Null: the round has 2 or 3 `options`. Otherwise it has none; the `question` text says which |
+| `options` | list of Option | The cards, best first |
+| `stop` | string | The answer id that ends the fix rounds (`stop`) |
+| `retry` | string or null | The answer id that runs the round again (`retry`); set only when `problem` is `failed` |
+
+Option (a card; every change is of the round's kind, [actions](decisions/fix-rounds.md#actions)):
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id`, `label` | string | The answer id and a one-line name, e.g. "Move spawn B 4 m up" |
+| `cost` | number | Change cost: the sum of its actions' costs |
+| `actions` | list of objects | 1 to 3 changes, `{action, ...}` with that action's parameters in metres (`move_spawn`: `spawn` `a` or `b`, `to`), to outline what moved |
+| `before`, `after` | Layout | The map as it is now and as it would be if approved |
+| `normal`, `swapped` | object | Team A's win share with the spawns as laid out and with the sides swapped, from the re-test: `a_win_rate` (0 to 1, null if no round was decided) and `a_win_ci95` (`[low, high]` or null), as in [Playtest](#playtest-get-runsidplaytest) |
+| `kills_near_x` | number or null | Share of kills near X (0 to 1) |
+| `fixes` | list of numbers | Ids of the rules that fail now and hold after the change |
+| `reason` | string | One plain sentence on why this change helps |
+
+| `answer` | When | What happens |
+|---|---|---|
+| an option `id` | `problem` is null | The layout becomes the option's `after` (a new version, stage `apply`); the checks and the playtest run again, and the next round asks if the goal is still missed |
+| `skip` | always | No change; the next round starts. After round 4 the scene is built |
+| `stop` | always | No more rounds: the scene is built from the map as it is now |
+| `retry` | `problem` is `failed` | The same round runs again from its ideas (new `propose_fixes` events), with no round used up, and asks a new question |
+
+Any other answer is 422 `invalid_answer`.
+
+The two states with no cards are questions too, not errors: the run stays `waiting` and the layout is untouched (an `error` event ends the run, and is not used for them).
+
+| `problem` | Meaning | Buttons |
+|---|---|---|
+| `no_safe_change` | Nothing in this round improves the map without breaking a rule ("No safe change found in this round") | Skip |
+| `failed` | The round could not finish ("This round couldn't finish"), e.g. a model call failed | Try again (`retry`), Skip |
+
+**Progress.** While the round works, `propose_fixes` sends `progress` events with these fields besides `stage` and `progress` (0 to 1 over the whole round, rising). A field that does not fit the phase is null.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `round`, `rounds`, `round_kind` | | As in the question, for "Fix round 2 of 4: Objective" |
+| `phase` | `ideas`, `testing`, `retest` | The agent proposes changes; the bots play each option; the best options are played again on fresh seeds with the sides swapped |
+| `option`, `options` | number or null | "Option 2 of 3" while `testing` or `retest` |
+| `bot_rounds_done`, `bot_rounds_total` | number or null | Bot rounds played of the planned ones for that option |
+
+**Stop.** While the round works there is no call to stop it: the app keeps the click and answers the next fix-round question with `stop`. The round still runs to its end first (its model calls and bots, up to a couple of minutes) and its model spend still happens.
 
 ## Results
 
@@ -97,7 +153,7 @@ Server-Sent Events: each message has `id` (1, 2, 3 ... per run), `event` and `da
 | Event | Data | Meaning |
 |---|---|---|
 | `stage_started` | `{stage}` | A stage began (a stage that waits for an answer starts again after it) |
-| `progress` | `{stage, progress}` | `progress` from 0 to 1: `check` and `scene` send 0.0 and 1.0, `playtest` sends 0.0 and then one per batch of bots, `read` and `propose_fixes` send 1.0 |
+| `progress` | `{stage, progress}`; for `propose_fixes` also the [fix-round fields](#fix-round-question) | `progress` from 0 to 1: `check` and `scene` send 0.0 and 1.0, `playtest` sends 0.0 and then one per batch of bots, `read` sends 1.0, `propose_fixes` sends several per round (ideas, each option tested, each tested again) |
 | `stage_finished` | `{stage}` | A stage is done |
 | `question` | Question | The run waits for `POST .../answer`; the newest one is the open one |
 | `finished` | `{status, cost_usd}` | The run is over (`done`); the stream ends |
@@ -166,29 +222,47 @@ event: stage_finished
 data: {"stage": "playtest"}
 id: 13
 
-: propose_fixes runs the same way (ids 14 to 16)
+event: stage_started
+data: {"stage": "propose_fixes"}
+id: 14
+
+event: progress
+data: {"stage": "propose_fixes", "progress": 0.0, "round": 1, "rounds": 4, "round_kind": "spawns", "phase": "ideas", "option": null, "options": null, "bot_rounds_done": null, "bot_rounds_total": null}
+id: 15
+
+: the bots test each option, then the best ones again (ids 16 to 22)
+
+event: progress
+data: {"stage": "propose_fixes", "progress": 1.0, "round": 1, "rounds": 4, "round_kind": "spawns", "phase": "retest", "option": 2, "options": 2, "bot_rounds_done": 1000, "bot_rounds_total": 1000}
+id: 23
+
+event: stage_finished
+data: {"stage": "propose_fixes"}
+id: 24
 
 event: stage_started
 data: {"stage": "approve"}
-id: 17
+id: 25
 
 event: question
-data: {"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "round": 1, "question": "Which fix do you approve?", "options": [{"id": "move_spawn_b", "label": "Move spawn B 4 m up", "cost": 1, "marker": "spawn_b", "delta": [0.0, -4.0]}, {"id": "move_x", "label": "Move X 3 m right", "cost": 2, "marker": "objective", "delta": [3.0, 0.0]}], "skip": "skip"}
-id: 18
+data: {"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "kind": "fix_round", "round": 1, "rounds": 4, "round_kind": "spawns", "question": "Which fix do you approve?", "escalation": "The map misses the goal: rule 3 still fails (An enemy from spawn B reaches a spot that sees spawn A in only 3.8 s (needs 5.0 s)); rule 12 still fails (the bots find it unfair: team A wins 62% with sides swapped, fair is 45-55%). Round 1 may change the spawns: move a spawn. Cost is from 1 per change.", "failing": [3, 12], "problem": null, "options": [{"id": "move_spawn_b", "label": "Move spawn B 4 m up", "cost": 2.0, "actions": [{"action": "move_spawn", "spawn": "b", "to": [50.0, 14.0]}], "before": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "after": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [50.0, 14.0], "objective": [32.3, 19.9]}}, "normal": {"a_win_rate": 0.52, "a_win_ci95": [0.48, 0.56]}, "swapped": {"a_win_rate": 0.49, "a_win_ci95": [0.45, 0.53]}, "kills_near_x": 0.38, "fixes": [3], "reason": "B moved up, away from the open lane to A, so A's view of B is shorter."}, {"id": "move_spawn_a", "label": "Move spawn A 5 m left", "cost": 2.25, "actions": [{"action": "move_spawn", "spawn": "a", "to": [10.0, 30.0]}], "before": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "after": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [10.0, 30.0], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "normal": {"a_win_rate": 0.55, "a_win_ci95": [0.51, 0.59]}, "swapped": {"a_win_rate": 0.51, "a_win_ci95": [0.47, 0.55]}, "kills_near_x": 0.31, "fixes": [3, 12], "reason": "A moved back from the middle, so the spawns are further apart."}], "skip": "skip", "stop": "stop", "retry": null}
+id: 26
 ```
 
-The client sends `POST /runs/{id}/answer` with `{"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "answer": "move_spawn_b"}` and gets 202. The same stream goes on: `approve` starts again and finishes, the fix is applied, the checks and the playtest run again, and a second round asks again. After the last answer, the third playtest is fair and the scene is built:
+In the example the layouts of the question are cut down: `walls` and `covers` are left out (emptied); a real one carries the whole layout.
+
+The client sends `POST /runs/{id}/answer` with `{"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "answer": "move_spawn_b"}` and gets 202. The same stream goes on: `approve` starts again and finishes, the fix is applied, the checks and the playtest run again, and three more rounds ask in the same way (round 3 fails once and offers `retry`, round 4 finds no safe change). After the last answer the scene is built:
 
 ```text
-: the second round, its question and answer, the third round, and the scene stage starting (ids 19 to 54)
+: the other rounds, their questions and answers, and the scene stage starting (ids 27 to 110)
 
 event: stage_finished
 data: {"stage": "scene"}
-id: 55
+id: 111
 
 event: finished
 data: {"status": "done", "cost_usd": 0.0}
-id: 56
+id: 112
 ```
 
 ## Errors
@@ -203,7 +277,7 @@ Every error is JSON: `{"error": {"code", "message", "details"?}}`. `details` is 
 | 409 | `conflict` | Not waiting, old `interrupt_id`, or the run is already running |
 | 413 | `too_large`, `image_too_big` | Body over the limit |
 | 415 | `unsupported_media_type`, `unsupported_type` | Wrong content type; image is not png, jpg or heic |
-| 422 | `validation_error`, `invalid_answer`, `missing_image`, `corrupt_image` | Bad body or layout; answer is not an option or `skip`; no `image` field; unreadable image |
+| 422 | `validation_error`, `invalid_answer`, `missing_image`, `corrupt_image` | Bad body or layout; answer is not one the question offers (an option id, `skip`, and on a fix round `stop`, or `retry` when offered); no `image` field; unreadable image |
 | 500 | `internal_error` | An unhandled server error |
 
 ## Not there yet

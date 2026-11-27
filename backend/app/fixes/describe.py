@@ -1,0 +1,402 @@
+"""The map as text for the proposer: built from numbers only, deterministic, size-capped."""
+
+import sys
+from collections.abc import Mapping, Sequence
+from functools import cache
+from math import ceil, isfinite
+from typing import Any
+
+import numpy as np
+
+from app.layout import Layout
+from app.rules.base import RuleContext, load_rules
+from app.rules.grid import CELL_M, Grid
+
+MAX_CHARS = 12000  # the whole text, about 3k tokens
+MAX_GRID = 60  # characters per side of the ASCII grid
+GRID_STEPS_M = (2.0, 2.5, 5.0, 10.0, 20.0, 50.0)  # each divides into 10 m ticks
+KILL_BLOCK_CELLS = 2  # kill-zone cells per block side
+TOP_ZONES = 5
+MAX_FAILING = 20
+MAX_PASSING = 30
+MAX_OUTSIDE = 10
+MAX_ACTIONS = 6  # shown per proposal
+MAX_LOCATIONS = 3
+MAX_POINTS = 8  # of a cover shape
+KINDS = {"must", "suggest"}
+UNITS = {"m", "s", "%", "m²", "can see"}  # a rule's unit comes from its own module or from here
+ACTION_KINDS = {
+    "move_spawn",
+    "move_objective",
+    "add_cover",
+    "move_cover",
+    "resize_cover",
+    "set_cover_height",
+    "add_wall",
+    "shorten_wall",
+    "open_gap",
+    "remove_cover",
+    "remove_wall",
+}
+WORDS = {"a", "b", "low", "full"}  # the only text an action parameter may carry
+PARAM_KEYS = {
+    "spawn", "to", "points", "centre", "size", "height", "index", "by", "factor",
+    "a", "b", "end", "by_m", "at_m", "width_m",
+}  # fmt: skip
+
+CUT = "\n(cut)"
+
+RuleNames = dict[int, tuple[str, str | None]]
+
+
+def describe_map(
+    layout: Layout,
+    check: Mapping[str, Any] | Sequence[Mapping[str, Any]] | None = None,
+    playtest: Mapping[str, Any] | None = None,
+    proposals: Sequence[Mapping[str, Any]] = (),
+) -> str:
+    """Text for the proposer. `check`: the rules report or its list of rules; `playtest`: the
+    playtest report; `proposals`: earlier ones, oldest first, each {"round", "actions", "check",
+    "playtest"} with the measured results of that proposal (missing: not played)."""
+    ctx = RuleContext(layout)
+    head, grid = _head(layout, ctx), _grid(layout, ctx)
+    body = [*_rules(_rules_of(check)), *_playtest(playtest)]
+    room = MAX_CHARS - _size([*head, *grid, *body]) - 200
+    earlier = _fit_groups(_proposals(_items(proposals)), "Earlier proposals", room // 2)
+    room -= _size(earlier)
+    covers = _fit(_covers(layout), "Covers", room // 2)
+    walls = _fit(_walls(layout), "Walls", room - _size(covers))
+    text = "\n".join([*head, *grid, *walls, *covers, *body, *earlier])
+    if len(text) <= MAX_CHARS:
+        return text
+    return text[: max(0, MAX_CHARS - len(CUT))].rsplit("\n", 1)[0] + CUT
+
+
+def _size(lines: list[str]) -> int:
+    return sum(len(line) + 1 for line in lines)
+
+
+def _fit(lines: list[str], title: str, room: int) -> list[str]:
+    """The title and the first lines that fit `room` characters; the rest are counted."""
+    if not lines:
+        return []
+    out, used = [f"{title}:"], len(title) + 2 + 40  # space for the "more" line
+    for i, line in enumerate(lines):
+        if used + len(line) + 1 > room:
+            return [*out, f"  ... {len(lines) - i} more not shown"]
+        out.append(line)
+        used += len(line) + 1
+    return out
+
+
+def _fit_groups(groups: list[list[str]], title: str, room: int) -> list[str]:
+    """Whole groups from the newest back that fit `room`; the older ones are counted."""
+    if not groups:
+        return []
+    kept, used = [], len(title) + 2 + 40
+    for group in reversed(groups):
+        if used + _size(group) > room:
+            break
+        kept.append(group)
+        used += _size(group)
+    out = [f"{title}:"]
+    if len(kept) < len(groups):
+        out.append(f"  ... {len(groups) - len(kept)} older not shown")
+    return out + [line for group in reversed(kept) for line in group]
+
+
+def _num(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    try:
+        number = float(value)  # a huge int cannot be one
+    except OverflowError:
+        return None
+    return number if isfinite(number) else None
+
+
+def _f(value: Any) -> str:
+    """A number as short text; "?" for anything else."""
+    n = _num(value)
+    return "?" if n is None else f"{round(n, 1) + 0.0:g}"
+
+
+def _pct(value: Any) -> str:
+    n = _num(value)
+    return "?" if n is None or not isfinite(n * 100) else f"{round(n * 100, 1) + 0.0:g}%"
+
+
+def _pt(point: Any) -> str:
+    return f"({_f(point[0])}, {_f(point[1])})"
+
+
+def _is_point(p: Any) -> bool:
+    return (
+        isinstance(p, Sequence)
+        and not isinstance(p, str)
+        and len(p) == 2
+        and all(_num(v) is not None for v in p)
+    )
+
+
+def _word(value: Any, allowed: set[str]) -> str | None:
+    """The value if it is one of the allowed words, else None (never fails on odd types)."""
+    return value if isinstance(value, str) and value in allowed else None
+
+
+def _is_id(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and 0 < value < 1000
+
+
+def _items(value: Any) -> list[Any]:
+    return list(value) if isinstance(value, Sequence) and not isinstance(value, str) else []
+
+
+def _head(layout: Layout, ctx: RuleContext) -> list[str]:
+    width, depth = layout.size_m
+    m = layout.markers
+    lines = [
+        f"Map {_f(width)} x {_f(depth)} m, origin top-left, x right, y down.",
+        f"Spawn A {_pt(m.spawn_a)}, spawn B {_pt(m.spawn_b)}, objective X {_pt(m.objective)}.",
+    ]
+    walks = [f"{n} {_f(r.length_m)} m" for n, r in ctx.main_routes.items() if r is not None]
+    if walks:
+        lines.append("Shortest walk to X: " + ", ".join(walks))
+    if layout.outside:
+        shown = ", ".join(_pt(p) for p in layout.outside[:MAX_OUTSIDE])
+        extra = len(layout.outside) - MAX_OUTSIDE
+        lines.append(f"Marked outside the map: {shown}" + (f", {extra} more" if extra > 0 else ""))
+    return lines
+
+
+def _step_cells(layout: Layout) -> int:
+    longest = max(layout.size_m)
+    step = next((s for s in GRID_STEPS_M if longest / s <= MAX_GRID), None)
+    return round((step or ceil(longest / MAX_GRID / 100) * 100) / CELL_M)
+
+
+def _any_block(mask: np.ndarray, k: int) -> np.ndarray:
+    """For each k x k block of cells: is any cell True?"""
+    rows, cols = mask.shape
+    padded = np.zeros((ceil(rows / k) * k, ceil(cols / k) * k), bool)
+    padded[:rows, :cols] = mask
+    return padded.reshape(padded.shape[0] // k, k, padded.shape[1] // k, k).any(axis=(1, 3))
+
+
+def _grid(layout: Layout, ctx: RuleContext) -> list[str]:
+    k = _step_cells(layout)
+    step_m = k * CELL_M
+    full = [c for c in layout.covers if c.height == "full"]
+    low = [c for c in layout.covers if c.height == "low"]
+    solid = Grid.from_layout(layout.model_copy(update={"covers": full}))
+    soft = Grid.from_layout(layout.model_copy(update={"walls": [], "covers": low}))
+    full_b, low_b = _any_block(solid.blocked, k), _any_block(soft.blocked, k)
+    rows, cols = full_b.shape
+    chars = np.full((rows, cols), ".", dtype="<U1")
+    chars[~_any_block(ctx.on_map, k)] = "~"
+    chars[low_b] = "c"
+    chars[full_b] = "#"
+    m = layout.markers
+    held: dict[tuple[int, int], list[str]] = {}
+    for letter, point in (("A", m.spawn_a), ("B", m.spawn_b), ("X", m.objective)):
+        r, c = solid.cell_of(point)
+        cell = (min(r // k, rows - 1), min(c // k, cols - 1))
+        chars[cell] = letter
+        held.setdefault(cell, []).append(letter)
+    labels = [_f(r * step_m) for r in range(rows)]
+    label = max(len(text) for text in labels)
+    ticks = "".join(
+        str(int(c * step_m // 10) % 10) if (c * k) % 20 == 0 else " " for c in range(cols)
+    )
+    out = [
+        f"Grid, {_f(step_m)} m per character: # wall or full cover, c low cover, . open, "
+        "~ outside the map.",
+        f"{'x':>{label}} {ticks}".rstrip() + "  (tens of m)",
+    ]
+    out += [f"{labels[r]:>{label}} " + "".join(chars[r]) for r in range(rows)]
+    for letters in held.values():
+        if len(letters) > 1:  # the last one is drawn
+            names = ", ".join(letters[:-1]) + f" and {letters[-1]}"
+            out.append(f"{names} share one grid cell, shown as {letters[-1]}.")
+    return out
+
+
+def _walls(layout: Layout) -> list[str]:
+    return [f"  wall {i}: {_pt(w.a)} -> {_pt(w.b)}" for i, w in enumerate(layout.walls)]
+
+
+def _covers(layout: Layout) -> list[str]:
+    out = []
+    for i, c in enumerate(layout.covers):
+        xs, ys = {p[0] for p in c.points}, {p[1] for p in c.points}
+        if len(c.points) == 4 and len(xs) == 2 and len(ys) == 2:
+            shape = f"x {_f(min(xs))}-{_f(max(xs))}, y {_f(min(ys))}-{_f(max(ys))}"
+        else:
+            shape = "points " + " ".join(_pt(p) for p in c.points[:MAX_POINTS])
+            if len(c.points) > MAX_POINTS:
+                shape += f" ... {len(c.points)} in all"
+        out.append(f"  cover {i}: {c.height}, {shape}")
+    return out
+
+
+def _rules_of(check: Any) -> list[Mapping[str, Any]]:
+    rules = check.get("rules") if isinstance(check, Mapping) else check
+    first: dict[int, Mapping[str, Any]] = {}
+    for r in _items(rules):
+        if isinstance(r, Mapping) and _is_id(r.get("id")):
+            first.setdefault(r["id"], r)  # a repeated id: the first one counts
+    return [first[i] for i in sorted(first)]
+
+
+@cache
+def _rule_names() -> RuleNames:
+    """Name and unit of each rule, read from the rule's own module and never from the results."""
+    found = {}
+    for rule_id, fn in load_rules().items():
+        module = sys.modules[fn.__module__]
+        found[rule_id] = (getattr(module, "NAME", ""), getattr(module, "UNIT", None))
+    return found
+
+
+def _rule_text(rule: Mapping[str, Any]) -> str:
+    name, unit = _rule_names().get(rule["id"], ("", None))
+    unit = unit or _word(rule.get("unit"), UNITS)
+    kind = _word(rule.get("kind"), KINDS) or "?"
+    text = f"rule {rule['id']}" + (f" {name}" if name else "") + f" ({kind})"
+    if _num(rule.get("value")) is None:
+        return text + ": could not be measured"
+    suffix = "" if not unit else unit if unit == "%" else f" {unit}"
+    text += f": {_f(rule['value'])}{suffix}"
+    if _num(rule.get("threshold")) is not None:
+        text += f", threshold {_f(rule['threshold'])}{suffix}"
+    points = [p for p in _items(rule.get("location")) if _is_point(p)][:MAX_LOCATIONS]
+    return text + (" at " + " ".join(_pt(p) for p in points) if points else "")
+
+
+def _rules(rules: list[Mapping[str, Any]]) -> list[str]:
+    if not rules:
+        return []
+    failing = [r for r in rules if r.get("passed") is False]
+    passing = [str(r["id"]) for r in rules if r.get("passed") is True]
+    out = ["Failing rules:" if failing else "Failing rules: none"]
+    out += [f"  {_rule_text(r)}" for r in failing[:MAX_FAILING]]
+    if len(failing) > MAX_FAILING:
+        out.append(f"  ... {len(failing) - MAX_FAILING} more")
+    if passing:
+        extra = len(passing) - MAX_PASSING
+        out.append("Passing rules: " + ", ".join(passing[:MAX_PASSING]))
+        out[-1] += f" and {extra} more" if extra > 0 else ""
+    return out
+
+
+def _kill_zones(zones: Mapping[str, Any], total: float) -> list[str]:
+    cell = _num(zones.get("cell_m"))
+    try:
+        grid = np.array(zones.get("counts"), dtype=np.int64)
+    except TypeError, ValueError, OverflowError:
+        return []
+    if cell is None or cell <= 0 or total <= 0 or grid.ndim != 2 or grid.size == 0:
+        return []
+    k = KILL_BLOCK_CELLS
+    rows, cols = ceil(grid.shape[0] / k), ceil(grid.shape[1] / k)
+    padded = np.zeros((rows * k, cols * k), np.int64)
+    padded[: grid.shape[0], : grid.shape[1]] = np.maximum(grid, 0)
+    blocks = padded.reshape(rows, k, cols, k).sum(axis=(1, 3))
+    hot = sorted(
+        ((int(blocks[r, c]), r, c) for r, c in zip(*np.nonzero(blocks), strict=True)),
+        key=lambda t: (-t[0], t[1], t[2]),
+    )[:TOP_ZONES]
+    side = k * cell
+    return [
+        f"  around ({_f((c + 0.5) * side)}, {_f((r + 0.5) * side)}) m: {_f(100 * n / total)}% "
+        "of kills"
+        for n, r, c in hot
+    ]
+
+
+def _playtest(report: Mapping[str, Any] | None) -> list[str]:
+    if not isinstance(report, Mapping):
+        return []
+    normal, swapped = report.get("normal"), report.get("swapped")
+    if not isinstance(normal, Mapping) or not isinstance(swapped, Mapping):
+        return []
+    rounds = _num(report.get("rounds"))
+    out = ["Playtest" + (f", {_f(rounds)} bot rounds per arrangement" if rounds else "") + ":"]
+    ci = report.get("spawn_a_win_ci95")
+    ci_text = f" (95% CI {_pct(ci[0])}-{_pct(ci[1])})" if _is_point(ci) else ""
+    out += [
+        f"  Spawn A's side wins {_pct(report.get('spawn_a_win_rate'))}{ci_text}; 50% is fair.",
+        f"  Team A at spawn A wins {_pct(normal.get('a_win_rate'))}, "
+        f"with the sides swapped {_pct(swapped.get('a_win_rate'))}.",
+    ]
+    if isinstance(report.get("fair"), bool):
+        out.append(f"  All three shares within 45-55%: {'yes' if report['fair'] else 'no'}.")
+    near = _num(report.get("near_x_m")) or 8.0
+    out.append(
+        f"  First contact after {_f(report.get('first_contact_s'))} s, round "
+        f"{_f(report.get('round_s'))} s, {_pct(report.get('kills_near_x'))} of kills within "
+        f"{_f(near)} m of X."
+    )
+    kills = [_num(normal.get("kills")), _num(swapped.get("kills"))]
+    zones = report.get("kill_zones")
+    if isinstance(zones, Mapping) and None not in kills:
+        top = _kill_zones(zones, sum(k for k in kills if k is not None))
+        if top:
+            out += ["Kill zones:", *top]
+    return out
+
+
+def _proposals(proposals: Sequence[Mapping[str, Any]]) -> list[list[str]]:
+    groups = []
+    for i, proposal in enumerate(proposals, 1):
+        if not isinstance(proposal, Mapping):
+            continue
+        rnd = proposal.get("round")
+        actions = _items(proposal.get("actions"))
+        group = [f"  proposal {i}" + (f" (round {rnd}):" if _is_id(rnd) else ":")]
+        group += [f"    {_action(a)}" for a in actions[:MAX_ACTIONS]]
+        if len(actions) > MAX_ACTIONS:
+            group.append(f"    ... {len(actions) - MAX_ACTIONS} more actions")
+        groups.append([*group, "    " + _result(proposal)])
+    return groups
+
+
+def _action(action: Any) -> str:
+    if not isinstance(action, Mapping):
+        return "unknown action"
+    kind = action.get("action")
+    parts = [_word(kind, ACTION_KINDS) or "unknown action"]
+    for key in sorted(k for k in action if k in PARAM_KEYS):
+        if (value := _param(action[key])) is not None:
+            parts.append(f"{key}={value}")
+    return " ".join(parts)
+
+
+def _param(value: Any) -> str | None:
+    if isinstance(value, str):
+        return _word(value, WORDS)
+    if _num(value) is not None:
+        return _f(value)
+    items = _items(value)
+    if 0 < len(items) <= MAX_POINTS:
+        inner = [_param(v) for v in items]
+        if None not in inner:
+            return "(" + ", ".join(i for i in inner if i is not None) + ")"
+    return None
+
+
+def _result(proposal: Mapping[str, Any]) -> str:
+    rules, play = _rules_of(proposal.get("check")), proposal.get("playtest")
+    parts = []
+    if rules:
+        failing = [r for r in rules if r.get("passed") is False]
+        ids = ", ".join(str(r["id"]) for r in failing) or "none"
+        parts.append(f"failing rules {ids}")
+    if isinstance(play, Mapping) and isinstance(play.get("normal"), Mapping):
+        parts.append(
+            f"spawn A's side wins {_pct(play.get('spawn_a_win_rate'))}, "
+            f"kills near X {_pct(play.get('kills_near_x'))}"
+        )
+        if isinstance(play.get("fair"), bool):
+            parts.append("fair" if play["fair"] else "not fair")
+    return "result: " + "; ".join(parts) if parts else "result: not played"

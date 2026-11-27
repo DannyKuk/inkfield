@@ -1,4 +1,4 @@
-"""The read stage: the code reader, Jev's letters, block or room, then ground outside the outline.
+"""The read stage: the code reader, Jev's letters, walls under them, block or room, then outside.
 
 Each pass reads the sketch again (code only) and replays the earlier answers, so the graph can
 pause on one question at a time. Jev's answers are kept in the state: no call is made twice.
@@ -34,6 +34,7 @@ from app.reader.markers import (
     check_markers,
     lost_drawings,
     place_markers,
+    skip_keeps,
 )
 from app.reader.outside import (
     OPTIONS as OUTSIDE_OPTIONS,
@@ -53,6 +54,8 @@ SKIP = "skip"
 ROUND = 0  # questions while reading come before the first fix round
 THUMB_PX = 96  # longest side of a cutout picture in a question
 MAX_LETTERS_ANSWER = 10_000  # characters; a pick per mark is about 12
+WALL_PICKS = ("letter", "keep")  # per letter mark: just the letter, or keep the wall drawn there
+WALL_QUESTION = "Was a wall drawn under any of these letters?"
 AREA_LABELS = {"block": "Solid block", "room": "Room with a missing door"}
 BACKEND_DIR = Path(__file__).resolve().parents[2]  # the child imports `app` from here
 WORKER_ARGS = ("-m", "app.agent.read_worker")
@@ -93,6 +96,7 @@ class _Pass:
         self._make_client, self._client = client, None
         self._spent_before = 0.0
         self.placed: Reading = self.reading
+        self.at: dict[str, int] | None = None  # "A", "B" and "X" to cutout indices
         self.markers: Markers | None = None
         self.layout: Layout | None = None  # set by the last phase
         self.called = False  # a phase asked Jev on this pass
@@ -137,17 +141,23 @@ def _cutout_option(reading: Reading, index: int, read: str | None, lost: bool) -
     }
 
 
-def letter_picks(question: dict[str, Any], answer: str) -> dict[str, str]:
-    """The letters answer, `{"c0": "A", ...}` with a pick for every option, checked."""
+def _picks(question: dict[str, Any], answer: str, name: str, what: str) -> dict[str, Any]:
+    """A JSON object with a pick for every option id; the values are checked by the caller."""
     if len(answer) > MAX_LETTERS_ANSWER:  # also keeps deeply nested JSON from the parser
-        raise ValueError(f"the letters answer is longer than {MAX_LETTERS_ANSWER} characters")
+        raise ValueError(f"the {name} answer is longer than {MAX_LETTERS_ANSWER} characters")
     try:
         picks = json.loads(answer)
     except ValueError, RecursionError:
-        raise ValueError("the letters answer must be a JSON object: option id to letter") from None
+        raise ValueError(f"the {name} answer must be a JSON object: option id to {what}") from None
     ids = {option["id"] for option in question["options"]}
-    if not isinstance(picks, dict) or picks.keys() != ids:  # a `lost` mark goes only if labelled
-        raise ValueError(f"the letters answer must map every option id {sorted(ids)} to a letter")
+    if not isinstance(picks, dict) or picks.keys() != ids:
+        raise ValueError(f"the {name} answer must map every option id {sorted(ids)} to {what}")
+    return picks
+
+
+def letter_picks(question: dict[str, Any], answer: str) -> dict[str, str]:
+    """The letters answer, `{"c0": "A", ...}` with a pick for every option, checked."""
+    picks = _picks(question, answer, "letters", "a letter")  # a `lost` mark goes only if labelled
     if not all(value in (*LETTERS, OTHER) for value in picks.values()):
         raise ValueError(f"each pick must be one of {[*LETTERS, OTHER]}")
     if sorted(v for v in picks.values() if v != OTHER) != sorted(LETTERS):
@@ -155,7 +165,15 @@ def letter_picks(question: dict[str, Any], answer: str) -> dict[str, str]:
     return picks
 
 
-ANSWER_CHECKS = {"letters": letter_picks}  # kinds whose answer is more than an option id
+def wall_picks(question: dict[str, Any], answer: str) -> dict[str, str]:
+    """The letter-wall answer, `{"c2": "keep", ...}` with a pick for every letter mark, checked."""
+    picks = _picks(question, answer, "letter_wall", "letter or keep")
+    if not all(value in WALL_PICKS for value in picks.values()):
+        raise ValueError(f"each pick must be one of {list(WALL_PICKS)}")
+    return picks
+
+
+ANSWER_CHECKS = {"letters": letter_picks, "letter_wall": wall_picks}  # more than an option id
 
 
 # -- phases: each returns the next question, or None when it is done ---------------------------
@@ -181,7 +199,7 @@ def _markers(p: _Pass) -> dict[str, Any] | None:
             raise ReadError("No marks were chosen as A, B and X: a map needs one of each.")
         picks = letter_picks(question["ask"], answer)
         at = {label: int(i.removeprefix("c")) for i, label in picks.items() if label in LETTERS}
-    p.placed, p.markers = place_markers(p.reading, at)
+    p.at = at
     return None
 
 
@@ -195,6 +213,30 @@ def _letters_question(p: _Pass, checked: MarkerQuestion, letters: list[Letter]) 
     ]
     text = f"Which marks are A, B and X? {checked.reason}"
     return _ask("letters", text, options, kind="letters")
+
+
+def _letter_walls(p: _Pass) -> dict[str, Any] | None:
+    """Once per sheet: a wall drawn under a letter stays when the user says so. No model call."""
+    assert p.at is not None
+    kept = skip_keeps(p.reading, p.at)
+    options = [_wall_option(p.reading, letter, p.at[letter], kept) for letter in LETTERS]
+    question = _ask("letter_wall", WALL_QUESTION, options, kind="letter_wall")
+    answer = p.answers.get("letter_wall")
+    if answer is None:
+        return question
+    if answer == SKIP:
+        keep = kept
+    else:
+        picks = wall_picks(question["ask"], answer)
+        keep = {int(i.removeprefix("c")) for i, pick in picks.items() if pick == "keep"}
+    p.placed, p.markers = place_markers(p.reading, p.at, keep)
+    return None
+
+
+def _wall_option(reading: Reading, letter: str, index: int, kept: set[int]) -> dict[str, Any]:
+    option = _cutout_option(reading, index, letter, lost=False)
+    del option["lost"]
+    return {**option, "label": letter, "skip_keeps": index in kept}
 
 
 def _shapes(p: _Pass) -> dict[str, Any] | None:
@@ -292,7 +334,7 @@ def _outside_question(memo: dict[str, Any]) -> OutsideQuestion:
     )
 
 
-PHASES = (_markers, _shapes, _outside)  # in order; a new kind of question is one more phase
+PHASES = (_markers, _letter_walls, _shapes, _outside)  # in order; a new kind of question: a phase
 
 
 def _stop(proc: asyncio.subprocess.Process) -> None:

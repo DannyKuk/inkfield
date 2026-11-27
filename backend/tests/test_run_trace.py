@@ -38,20 +38,20 @@ def test_every_stage_run_is_traced_with_its_layout_version_and_round(settings: S
     run = start_run(settings)
     run = answer(settings, run.id, run.question["interrupt_id"], "move_spawn_b")
     run = answer(settings, run.id, run.question["interrupt_id"], "move_x")
+    run = answer(settings, run.id, run.question["interrupt_id"], "stop")
     assert run.status is RunStatus.DONE
 
     rows = trace(settings, run.id)
-    fix_round = ["check", "playtest", "propose_fixes", "approve", "approve", "apply"]
-    assert [r.stage for r in rows] == ["read", *fix_round, *fix_round, "check", "playtest", "scene"]
-    assert [(r.stage, r.outcome) for r in rows if r.outcome != "done"] == [("approve", "asked")] * 2
+    ask = ["check", "playtest", "propose_fixes", "approve", "approve"]
+    assert [r.stage for r in rows] == ["read", *ask, "apply", *ask, "apply", *ask, "scene"]
+    assert [(r.stage, r.outcome) for r in rows if r.outcome != "done"] == [("approve", "asked")] * 3
     assert [(r.round, r.layout_version) for r in rows] == [
         (None, 1),  # read made version 1
         *[(1, 1)] * 5,
         (1, 2),  # apply made version 2 from the round 1 answer
         *[(2, 2)] * 5,
         (2, 3),
-        (3, 3),  # check, playtest and scene of round 3 all worked on version 3
-        (3, 3),
+        *[(3, 3)] * 5,  # round 3 worked on version 3; stopping builds the scene from it
         (3, 3),
     ]
     starts = [datetime.fromisoformat(r.started) for r in rows]

@@ -66,7 +66,8 @@ class InvalidAnswer(ValueError):
 def _check_answer(question: dict[str, Any], interrupt_id: str, answer: Any) -> None:
     if question["interrupt_id"] != interrupt_id:
         raise RunConflict("answer is for a question that is no longer pending")
-    allowed = [option["id"] for option in question["options"]] + [question["skip"]]
+    ids = [option["id"] for option in question["options"]]
+    allowed = ids + [question[k] for k in ("skip", "stop", "retry") if question.get(k)]
     if (check := ANSWER_CHECKS.get(question.get("kind", ""))) and answer != question["skip"]:
         if not isinstance(answer, str):
             raise InvalidAnswer("the answer must be a string")

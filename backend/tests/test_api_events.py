@@ -183,6 +183,8 @@ def test_one_connection_follows_a_question_and_its_answer_to_finished(
     assert [e["event"] for e in events if e["event"] in ("question", "finished")] == [
         "question",
         "question",
+        "question",
+        "question",
         "finished",
     ]
     assert events[-1]["data"]["status"] == "done"
@@ -215,6 +217,8 @@ def test_stream_follows_the_answers_and_ends_after_finished(client: TestClient) 
 
     assert [e["id"] for e in seen] == list(range(1, len(seen) + 1))
     assert [e["event"] for e in seen if e["event"] in ("question", "finished")] == [
+        "question",
+        "question",
         "question",
         "question",
         "finished",

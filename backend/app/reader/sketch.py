@@ -3,6 +3,7 @@
 import time
 from dataclasses import dataclass, field, replace
 
+import cv2
 import numpy as np
 
 from app.layout import Cover, Layout, Markers, Wall
@@ -40,6 +41,7 @@ class PixelCutout:
     cover: int | None = None
     walls: tuple[int, ...] = ()
     fallback: tuple[Shape | None, tuple[Segment, ...]] = (None, ())  # a marker's cover and walls
+    size_px: float = 0.0  # long side of the smallest turned rectangle round the part's ink
 
 
 @dataclass(frozen=True)
@@ -55,6 +57,7 @@ class Cutout:
     walls: tuple[int, ...]
     fallback_cover: Cover | None = None  # what a marker blob is if it is no letter: put these
     fallback_walls: tuple[Wall, ...] = ()  # in its place, so no drawn line is lost
+    size_px: float = 0.0  # long side of the smallest turned rectangle round the part's ink
 
 
 @dataclass
@@ -133,6 +136,7 @@ def read_pixels(image: np.ndarray) -> PixelReading:
     for part, on_wall in parts:
         before = len(result.walls), len(result.covers), len(result.markers)
         bounds = (part.x, part.y, part.w, part.h)
+        size = _ink_size(part) if max(bounds[2:]) < CUTOUT_MAX * width else 0.0
         found = _blob(part) if on_wall else classify(part, width, eps)
         if not on_wall and not isinstance(
             found, Shape
@@ -152,7 +156,8 @@ def read_pixels(image: np.ndarray) -> PixelReading:
             result.covers += [cover] if cover else []
             result.walls += walls
         if max(bounds[2:]) < CUTOUT_MAX * width:
-            result.cutouts.append(_cutout(rgb, bounds, found, before, result, fallback))
+            cutout = _cutout(rgb, bounds, found, before, result, fallback)
+            result.cutouts.append(replace(cutout, size_px=size))
     order = sorted(
         range(len(result.markers)), key=lambda i: (result.markers[i].x, result.markers[i].y)
     )
@@ -168,6 +173,13 @@ def read_pixels(image: np.ndarray) -> PixelReading:
 def _blob(part: Part) -> Marker:
     """A marker blob over the whole part."""
     return Marker(part.x + part.w / 2, part.y + part.h / 2, max(part.w, part.h) / 2)
+
+
+def _ink_size(part: Part) -> float:
+    """The long side of the smallest rectangle round the part's ink, turned to fit, px."""
+    ys, xs = np.nonzero(part.mask[part.y : part.y + part.h, part.x : part.x + part.w])
+    _, (w, h), _ = cv2.minAreaRect(np.column_stack([xs, ys]).astype(np.float32))
+    return float(max(w, h))
 
 
 def _rgb(image: np.ndarray) -> np.ndarray:
@@ -238,6 +250,7 @@ def to_metres(pixels: PixelReading, width_m: float = DEFAULT_WIDTH_M) -> Reading
                 c.walls,
                 cover(c.fallback[0]) if c.fallback[0] else None,
                 tuple(Wall(a=m(*a), b=m(*b)) for a, b in c.fallback[1]),
+                c.size_px,
             )
             for c in pixels.cutouts
             for x, y, w, h in [c.box]

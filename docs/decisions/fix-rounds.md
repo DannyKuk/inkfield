@@ -24,6 +24,8 @@ A **round** is a kind of change, not a model call. Numbers marked *config* live 
 
 Limits (*config*): budget $0.02 per round, 5 tool calls per Luna call, bots 1000 rounds per side per option. Bots take about 0.9 s per option on the paper sample (measured), so a round's bot work stays under 40 s (2 calls × 3 proposals × up to 5 versions, plus 3 re-tests).
 
+Check tools (`backend/app/fixes/tools.py`, cap `[tools] max_calls` in `config/fix_rounds.toml`): one `FixTools` per Luna call, bound to the current layout and the round. Every call counts, errors too; past the cap a tool answers "no more tool calls for this answer". Bad input comes back as a short `error:` or `refused:` string. Rule check takes the actions as one JSON string, applies them to a copy and lists failing, fixed and broken rule ids with numbers and each failing rule's shortened explanation, so a broken proposal reads as broken; every error is cut to 200 characters; its validation is the round check and `Layout` validation only, until the full validation replaces it. Walking distance uses the walk grid cut to the map area, like the rules.
+
 ### Actions
 
 A proposal is 1–3 actions, all of the round's own kind. Points in metres; covers and walls are named by their index in the layout.
@@ -44,6 +46,12 @@ A proposal is 1–3 actions, all of the round's own kind. Points in metres; cove
 
 `d` is the straight-line distance moved, in metres (*config*: 1 point per 4 m). A proposal's cost is the sum of its actions. Moves of a spawn, X or cover are capped at **20% of the map's longest side** (16 m on an 80 m map, *config*). New cover sides 0.5–6 m, new walls 1–12 m (*config*).
 
+Details of the typed actions (`backend/app/fixes/actions.py`, numbers in `config/fix_rounds.toml`): each action is an object with an `action` key (the name above); `to` and `by` are `[x, y]`; `add_cover` gives either `points` or `centre` and `size`, and its sides (the bounding box) and the resize `factor` are checked when the action is read. `resize_cover` scales around the centre of the cover's bounding box. Actions apply in order, and every `index` names a cover of the layout the proposal was made on (a cover added in the same proposal can't be named). Applying returns a new layout and refuses a result that fails `Layout` validation.
+
+Wall actions (round 4; walls are straight segments from `a` to `b`): `open_gap`'s `at_m` is the centre of the gap, measured along the wall from its end `a`; the wall becomes two pieces in its place in the list. `shorten_wall` pulls the named end towards the other by `by_m`. A shorten or gap that leaves a piece under 0.5 m (*config*) is refused. Indices always mean the layout the proposal was made on: a wall (`shorten_wall`, `open_gap`, `remove_wall`) or a cover removed with `remove_cover` can be named by only one action of a proposal (a second is refused), so removals and splits never shift the index of another action; round 3's actions on one cover can still be combined. New walls go at the end of the list and can't be named.
+
+Added while building round 4 (2026-11-27), not yet confirmed by the user; tune in `config/fix_rounds.toml`: a gap is 1–6 m wide, and the one-action-per-wall-or-removed-cover rule above.
+
 ### Validation
 
 Every proposal and variant, in this order; the first failure is the one-line reason shown to Luna and in logs:
@@ -55,6 +63,15 @@ Every proposal and variant, in this order; the first failure is the one-line rea
 5. **Keep-out:** added, moved or resized cover and walls stay at least 4 m from every spawn and X (only the changed shapes are checked).
 6. **No regression,** using the rules engine: both spawns still walk to X, and no must rule that passed before fails after.
 
+Added while building validation (2026-11-27), not yet confirmed by the user: how the steps read in code (`backend/app/fixes/validate.py`, numbers in `[validation]` of `config/fix_rounds.toml`). Steps 2–6 compare the layout before and after, so they work the same for every round's actions:
+- **On the map** means not on ground the user's `outside` answers cut off. The map area decides: a moved marker that joins an answered `outside` point to the map stands on that ground. On the paper sample that is all ground left of and below the outline; ground nobody was asked about (case 2's point beyond the right wall) counts as on the map and gets the move-cap reason.
+- **Distances** go to a wall's face (centre line less half the 0.4 m thickness) and to a cover's edge; a point inside a wall or cover is 0 m and reads "stands on".
+- **Moves** are the straight-line distance from the place before to the place after, so two moves of one marker are capped together, not one by one. A cover's move is the shift of its bounding-box centre (0 for a resize), also when it is moved and resized at once.
+- **Changed covers** are those with a new outline: added, moved or resized, also shrunk. A new height alone is not checked.
+- **Changed walls** are every wall that isn't one of the layout before unchanged: a new wall, the piece left by `shorten_wall` and both pieces left by `open_gap`, like a shrunk cover. A new wall's length (1–12 m) is checked when the action is read.
+- **Names** in a reason are those of the layout the fix was made on: a piece is named by the wall it came from ("changed wall 9"), a new wall or cover by its place ("the new wall (44.3, 31)–(44.3, 34)", "the new cover at (44.3, 32.6)").
+- **Walk to X** is required after the change, whatever before.
+
 ### Best option
 
 1. Fewest failing must rules.
@@ -65,6 +82,8 @@ Every proposal and variant, in this order; the first failure is the one-line rea
 
 Per proposal up to 4 versions besides the original, the same for the same input: a moved point ±1 m in x, then in y; a cover size ×0.8 and ×1.2; a wall end ±1 m. Only versions that pass validation are played.
 
+The first action that has versions is the one varied; the others stay as proposed. Order: a moved point or `move_cover` by `+x, -x, +y, -y`; `resize_cover` factor ×0.8, ×1.2; `add_cover` scaled ×0.8, ×1.2 around its centre, then moved like a point; `add_wall` end b ±1 m along the wall, then end a; `shorten_wall` by_m ±1 m; `open_gap` at_m ±1 m. Versions equal to the original or each other, outside an action's own limits, or refused by validation are dropped; the first 4 that remain (`[variants] max_variants`) are played.
+
 ### Example cases
 
 Paper sample (80 × 60 m), as drawn: must rules 1, 2, 3, 5, 9 fail; bots fair (A 52% / 51% swapped). Computed with the rules engine and bots on 2026-11-26.
@@ -73,24 +92,24 @@ Paper sample (80 × 60 m), as drawn: must rules 1, 2, 3, 5, 9 fail; bots fair (A
 |---|---|---|---|
 | 1 | 1 | Move B 6 m right to (52.7, 18.7) | Valid, cost 2.5. Fixes rules 2 and 5; bots: spawn A's team wins 77%, so round 2 is needed |
 | 2 | 1 | Move B 18 m right to (64.7, 18.7) (the spike's move) | Refused: move cap (16 m) |
-| 3 | 1 | Move B 8 m right to (54.7, 18.7) | Refused: B 1.0 m from a wall (needs 2 m) |
+| 3 | 1 | Move B 8 m right to (54.7, 18.7) | Refused: B 0.95 m from cover 1 (needs 2 m) |
 | 4 | 1 | Move B 4 m up to (46.7, 14.7) | Refused: B 1.9 m from a wall |
 | 5 | 1 | Move X 3 m right | Refused: X moves only in round 2 |
 | 6 | 1 | Move B to (81, 18.7) | Refused: outside the map |
-| 7 | 2 | Move X 3 m right to (47.3, 29.6) | Valid, cost 2.8, fixes nothing (not shown as a card) |
+| 7 | 2 | Move X 3 m right to (47.3, 29.6) | Valid, cost 2.75, fixes nothing (not shown as a card) |
 | 8 | 2 | Move X onto wall 11 at (39.0, 26.1) | Refused: X on a wall |
 | 9 | 3 | Move cover 1 by (−0.6, 0) | Valid, cost 3.15. Fixes rule 9 (the 1.7 m passage) |
 | 10 | 3 | Resize cover 1 by 0.8 | Valid, cost 3. Fixes rule 9 |
 | 11 | 3 | Add full cover 1 × 3 m centred (32, 22) | Valid, cost 4. Fixes rule 2 |
 | 12 | 3 | Add low cover 2 × 2 m centred 3 m below X | Refused: keep-out (4 m around X) |
-| 13 | 4 | After case 9 was approved: add wall (50.1, 12.8)–(50.1, 15.5), 4.5 m from B | Refused: leaves a 1.7 m gap, so rule 9 passed before and fails after |
+| 13 | 4 | After case 9 was approved: add wall (50.1, 12.8)–(50.1, 15.5), 4.5 m from B | Refused: leaves a 1.7 m gap (1.3 m between the wall faces), so rule 9 passed before and fails after |
 | 14 | 3 | Remove wall 9 | Refused: walls change only in round 4 |
 
 Ranking cases (numbers given, not measured):
 
 | # | Options (failing must rules, gap, cost) | Order |
 |---|---|---|
-| R1 | B 6 m: (2, 4 pts, 2.5); B 15 m: (2, 2 pts, 4.8) | B 6 m first: within 3 points, cheaper (the spike's long move loses) |
+| R1 | B 6 m: (2, 4 pts, 2.5); B 15 m: (2, 2 pts, 4.75) | B 6 m first: within 3 points, cheaper (the spike's long move loses) |
 | R2 | P: (1, 20 pts, 3); Q: (2, 1 pt, 1.5) | P first: fewer failing must rules |
 | R3 | P: (2, 2 pts, 3); Q: (2, 9 pts, 1.5) | P first: Q is more than 3 points less fair |
 | R4 | Current map (2, 5 pts); option (2, 3 pts) | Not shown: not 3 points fairer, no rule fixed |
@@ -99,3 +118,23 @@ Ranking cases (numbers given, not measured):
 - On the paper sample the rules, not the bots, start the rounds; fixing the rules first can make the map less fair for a round (case 1), which round 2 (X) then fixes. The spike's 18 m move would now give spawn A's team 100%.
 - Rule 9 there can be fixed only by changing cover (round 3), so the run reaches round 3 even when spawns and X are fixed.
 - Model calls take 12–70 s; the UI shows live progress per round.
+
+## Round outcome and escalation message (2026-11-27)
+
+- `app/fixes/outcome.py` decides after each check and playtest: goal met (fair per `is_fair`, every *must* rule passes; failing *suggest* rules don't count), else the failing must rules, the win shares outside the 45–55% band, and the next round (rounds done + 1, none after round 4).
+- The one-line message is built by code from rule ids and names plus the one worst win share. Round 0 (before any round) says "The map misses the goal"; after a round "Moving spawns and X wasn't enough"; after round 4 "No more rounds ... The scene is built from this map." Wording and the per-round cost hint live in `ROUNDS` in that file.
+- Message format: the first 2 failing must rules read "rule 3 still fails (An enemy from spawn B reaches a spot that sees spawn A in only 0.0 s (needs 5.0 s))": the first sentence of the rule's own explanation, which carries the numbers and their direction. Further failing rules give only "rule 9 still fails (Passages wide enough)". The bots part is "rule 12 still fails (the bots find it unfair: team A wins 62% as laid out, fair is 45-55%)" (rule 12 is the fairness goal, listed in `failing_ids`). A share outside the band is rounded away from it (55.3%, never "55%"); a share with no decided round reads "no round was decided with sides swapped".
+
+## Proposer prompt, answer schema and proposal check (2026-11-27)
+
+- **Prompt:** `prompts/fix_round.md`, sections `## system` and `## request`, filled by `fix_round_prompt()` in `app/fixes/answer.py`. Code fills the rule list (ids and names from the rule modules, plus 12 "Fair playtest"), the round, its actions with parameters, change cost and size limits (from `config/fix_rounds.toml`), the move cap in metres, clearances, the tool-call budget, the map text (`describe_map`) and the refusals of earlier calls in the round. Move cap, clearances and the tool budget come in as `RoundLimits`, which defaults to `[validation]` and `[tools].max_calls`, the numbers validation and the check tools use. The prompt says indices mean the lists as the map text shows them (before the fix's changes) and that a wall, or a cover removed with `remove_cover`, may be named by only one action per fix, as `check_round` enforces.
+- **Changes from the spike prompts:** one round at a time with only its actions (the spike merged rounds 1 and 2); costs and "prefer the smallest change" from the staged spike that fixed the paper map; the move cap and the 4 m keep-out stated (the spike moved B 18 m); 1–3 actions (was 1–2); all 12 rule ids instead of 4 hard-coded ones, with fairness citable as rule 12 (an only-unfair map had no id to cite); the title field is gone (the card shows the reason); rule results and playtest are part of `{map}` now; refusals are passed back so call 2 doesn't repeat them.
+- **Schema:** `answer_schema(round)` per round: `diagnosis`, exactly 3 `proposals`, each `reason`, `rule_ids` (an enum of the known ids, at least 1) and 1–3 `actions`. An action is one flat object, like the spike's: `action` is an enum of the round's kinds and every parameter of the round is required and nullable. Points are `{x, y}`, a size `{width, depth}`. Only the JSON-schema keywords the spike's recorded strict request used (a test checks), so no `oneOf`, `const` or tuple items.
+- **Check:** `check_answer(round, layout, answer)` takes the parsed model, a dict or JSON text (other providers don't enforce the schema) and never raises. It keeps the proposals that pass and records one line per drop. `refusals` (a dropped proposal or rule id, with the proposal's actions as code-made text) go back to the next call as "do not repeat"; `notes` (replaced reasons, the proposal count, duplicates, unreadable entries) are for the logs only:
+  - a bad action (unknown kind, wrong round, bad or stray field, missing index, more than 3) drops the **whole proposal**: a proposal is one designed change, and half of it is not what the model proposed;
+  - an unknown rule id is dropped **from the proposal**, which stays if at least one known id is left (the action may still be good, and the bots judge it);
+  - more than 3 proposals: the first 3 are checked; fewer are kept and noted;
+  - a proposal with the same typed actions as an earlier one is dropped, the first is kept;
+  - model text (diagnosis, reason, and model text echoed in a note) is made one line without control characters and capped (reason 160, note 240 characters). A reason that names an unknown rule, or is empty, is replaced by "Aims at rule 2 (Spawns can't see each other)", built from the checked ids; a reason that names no rule gets the ids appended ("Moves B. (rule 2)"). A number after "rule(s)" counts as an id unless a unit follows it ("rule 2, 16 m further" cites only 2). The reason's ids are not otherwise matched against `rule_ids`.
+- Validation (bounds, clearances, no regression) stays in its own step; the check only reads the answer.
+- The `rule_check` tool takes actions in the answer's shape too (`{x, y}` points, null fields), so the model uses one shape for both.

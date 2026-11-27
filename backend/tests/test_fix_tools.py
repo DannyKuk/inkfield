@@ -1,0 +1,247 @@
+import json
+from pathlib import Path
+
+import pytest
+from langchain_core.utils.function_calling import convert_to_openai_tool
+
+from app.fixes.tools import MAX_CALLS, FixTools
+from app.layout import Layout
+from app.rules.sight import Sight
+
+PAPER = Layout.model_validate(
+    json.loads((Path(__file__).parent / "fixtures" / "paper-sketch.layout.json").read_text())
+)
+MOVE_B = {"action": "move_spawn", "spawn": "b", "to": [52.7, 18.7]}
+HUGE = 10**400
+
+
+def js(*actions: object) -> str:
+    return json.dumps(list(actions))
+
+
+@pytest.fixture(scope="module")
+def tools() -> FixTools:
+    return FixTools(PAPER, 1, max_calls=10_000)
+
+
+def test_three_tools_with_descriptions():
+    langchain_tools = FixTools(PAPER, 1).tools
+    assert [t.name for t in langchain_tools] == ["rule_check", "line_of_sight", "walking_distance"]
+    assert all(t.description for t in langchain_tools)
+    assert "move_spawn" in langchain_tools[0].description
+
+
+def test_cap_is_in_config():
+    assert MAX_CALLS == 5
+    assert FixTools(PAPER, 1).max_calls == MAX_CALLS
+
+
+def test_strict_schemas_have_concrete_types():
+    for tool in FixTools(PAPER, 1).tools:
+        spec = convert_to_openai_tool(tool, strict=True)["function"]
+        params = spec["parameters"]
+        assert spec["strict"] is True and params["additionalProperties"] is False
+        assert set(params["required"]) == set(params["properties"])
+        for name, prop in params["properties"].items():
+            assert prop.get("type") in ("string", "number"), (tool.name, name, prop)
+            assert "items" not in prop and "anyOf" not in prop
+
+
+def test_rule_check_reports_what_a_move_fixes(tools):
+    out = json.loads(tools.rule_check(js(MOVE_B)))
+    assert {1, 2, 3, 5, 9} <= set(out["failing_now"])
+    assert {2, 5} <= set(out["fixed"])
+    assert out["broken"] == []
+    assert set(out["failing_after"]) == set(out["failing_now"]) - set(out["fixed"])
+    fixed = next(r for r in out["rules"] if r["id"] == 2)
+    assert fixed["passed"] is True and "why" not in fixed
+    failing = next(r for r in out["rules"] if r["id"] == 1)
+    assert failing["why"] and len(failing["why"]) <= 200
+
+
+def test_rule_check_takes_the_answers_action_shape(tools):
+    shaped = {"action": "move_spawn", "spawn": "b", "to": {"x": 52.7, "y": 18.7}}
+    assert tools.rule_check(js(shaped)) == tools.rule_check(js(MOVE_B))
+    cover = FixTools(PAPER, 3)
+    answer_shape = {
+        "action": "add_cover",
+        "points": None,
+        "centre": {"x": 32, "y": 22},
+        "size": {"width": 1, "depth": 3},
+        "height": "full",
+        "index": None,
+        "by": None,
+        "factor": None,
+    }
+    plain = {"action": "add_cover", "centre": [32, 22], "size": [1, 3], "height": "full"}
+    out = cover.rule_check(js(answer_shape))
+    assert out.startswith("{") and out == cover.rule_check(js(plain))
+
+
+def test_rule_check_deep_nesting_is_a_short_error(tools):
+    deep = "[" * 900 + "]" * 900
+    out = tools.rule_check(f'[{{"action": "move_spawn", "spawn": "b", "to": {deep}}}]')
+    assert out.startswith(("error: ", "refused: ")) and len(out) <= 200
+
+
+def test_a_marker_on_a_wall_reads_as_broken():
+    objective = FixTools(PAPER, 2, max_calls=100)
+    out = json.loads(objective.rule_check(js({"action": "move_objective", "to": [39.0, 26.1]})))
+    assert 5 in out["fixed"] and {6, 7} <= set(out["broken"])  # looks fixed, but X is shut in
+    reasons = {r["id"]: r["why"] for r in out["rules"] if not r["passed"]}
+    assert "can't walk to X" in reasons[4] and "can't walk to X" in reasons[6]
+    assert all(len(why) <= 200 for why in reasons.values())
+
+
+def test_tools_do_not_change_the_layout(tools):
+    before = PAPER.model_dump()
+    tools.rule_check(js(MOVE_B))
+    tools.line_of_sight(5, 5, 20, 20)
+    tools.walking_distance(5, 5, 20, 20)
+    assert PAPER.model_dump() == before
+    assert tools.layout is PAPER
+
+
+@pytest.mark.parametrize(
+    "actions, text",
+    [
+        ("[]", "1 to 3 actions"),
+        ('"move B"', "1 to 3 actions"),
+        ("not json", "JSON list"),
+        ("[1, 2", "JSON list"),
+        ("[" * 100_000, "JSON list"),
+        (js({"action": "teleport"}), "unknown action"),
+        (js({"action": "move_objective", "to": [45, 30]}), "round 2"),
+        (js({"action": "move_spawn", "spawn": "b", "to": [500, 18]}), "refused"),
+        (js({"action": "move_spawn", "spawn": "c", "to": [5, 5]}), "refused"),
+    ],
+)
+def test_rule_check_bad_input_is_a_short_error(tools, actions, text):
+    out = tools.rule_check(actions)
+    assert out.startswith(("refused: ", "error: ")) and text in out and len(out) <= 200
+
+
+def test_long_input_is_not_echoed_in_full(tools):
+    long_name = "x" * 5000
+    for bad in (
+        {"action": long_name},
+        {**MOVE_B, long_name: 1},
+        {**MOVE_B, "spawn": long_name},
+    ):
+        out = tools.rule_check(js(bad))
+        assert out.startswith("refused: ") and len(out) <= 200
+
+
+POINT_CASES = [
+    (1, 2, 2, 2),
+    ("x", 2, 2, 2),
+    (True, 1, 2, 2),
+    (float("nan"), 1, 2, 2),
+    (float("inf"), 1, 2, 2),
+    (-1, 5, 2, 2),
+    (5, 5, 81, 5),
+    (5, 5, 5, 61),
+    (HUGE, 5, 1, 1),
+    (1, 1, -HUGE, 1),
+    (None, 1, 2, 2),
+    ([1], 1, 2, 2),
+]
+
+
+@pytest.mark.parametrize("args", POINT_CASES[2:])
+def test_bad_points_give_a_short_error(tools, args):
+    for call in (tools.line_of_sight, tools.walking_distance):
+        out = call(*args)
+        assert out.startswith("error: ") and len(out) <= 200
+
+
+@pytest.mark.parametrize("args", POINT_CASES)
+def test_bad_shapes_through_invoke_are_strings(args):
+    capped = FixTools(PAPER, 1, max_calls=100)
+    _, sight, walk = capped.tools
+    names = ("from_x", "from_y", "to_x", "to_y")
+    payload = dict(zip(names, args, strict=True))
+    for tool in (sight, walk):
+        out = tool.invoke(payload)
+        assert isinstance(out, str) and len(out) <= 200
+    assert isinstance(sight.invoke({"from_x": 1}), str)
+    assert isinstance(walk.invoke({}), str)
+    assert isinstance(walk.invoke({**payload, "extra": 1}), str)
+
+
+def test_huge_ints_do_not_raise_through_invoke():
+    capped = FixTools(PAPER, 1, max_calls=100)
+    _, sight, walk = capped.tools
+    payload = {"from_x": HUGE, "from_y": 5, "to_x": 1, "to_y": 1}
+    for tool in (sight, walk):
+        assert tool.invoke(payload).startswith("error: ")
+
+
+def test_line_of_sight(tools):
+    spawn_a, spawn_b = PAPER.markers.spawn_a, PAPER.markers.spawn_b
+    same = tools.line_of_sight(*spawn_a, *spawn_a)
+    assert json.loads(same) == {"visible": True}
+    answers = {
+        json.loads(tools.line_of_sight(*spawn_a, *p))["visible"]
+        for p in ([75.0, 55.0], [2.0, 55.0], [75.0, 5.0], spawn_b)
+    }
+    assert answers == {True, False}  # the sketch has sight blockers
+
+
+def test_line_of_sight_matches_the_rules_engine(tools):
+    sight = Sight.from_layout(PAPER)
+    for p in ([30.0, 30.0], [60.0, 10.0], [10.0, 50.0]):
+        seen = json.loads(tools.line_of_sight(20.0, 20.0, *p))["visible"]
+        assert seen == sight.visible((20.0, 20.0), (p[0], p[1]))
+
+
+def test_walking_distance_is_at_least_the_straight_line(tools):
+    spawn_a, objective = PAPER.markers.spawn_a, PAPER.markers.objective
+    out = json.loads(tools.walking_distance(*spawn_a, *objective))
+    straight = ((spawn_a[0] - objective[0]) ** 2 + (spawn_a[1] - objective[1]) ** 2) ** 0.5
+    assert out["reachable"] is True and out["walk_m"] >= straight - 1
+    back = json.loads(tools.walking_distance(*objective, *spawn_a))
+    assert back["walk_m"] == pytest.approx(out["walk_m"], abs=0.5)
+
+
+def test_points_buried_in_cover_are_an_error():
+    layout = Layout.model_validate(
+        {
+            "version": 1,
+            "size_m": [40, 30],
+            "walls": [],
+            "covers": [{"points": [[10, 5], [30, 5], [30, 25], [10, 25]], "height": "full"}],
+            "markers": {"spawn_a": [4, 15], "spawn_b": [36, 15], "objective": [20, 28]},
+        }
+    )
+    big = FixTools(layout, 1)
+    assert big.walking_distance(20, 15, 4, 15).startswith("error: from")
+    assert big.line_of_sight(4, 15, 20, 15).startswith("error: to")
+    assert json.loads(big.line_of_sight(4, 15, 36, 15)) == {"visible": False}
+    assert json.loads(big.walking_distance(4, 15, 36, 15))["reachable"] is True
+
+
+def test_cap_stops_every_tool_and_counts_errors():
+    capped = FixTools(PAPER, 1, max_calls=3)
+    assert capped.line_of_sight(5, 5, 6, 6).startswith("{")
+    assert capped.walking_distance("a", 5, 6, 6).startswith("error: from must")  # counts
+    capped.rule_check("[]")  # counts
+    assert capped.calls == 3
+    for out in (
+        capped.line_of_sight(5, 5, 6, 6),
+        capped.walking_distance(5, 5, 6, 6),
+        capped.rule_check(js(MOVE_B)),
+    ):
+        assert "no more tool calls for this answer" in out
+    assert capped.calls == 3
+
+
+def test_through_the_langchain_interface():
+    capped = FixTools(PAPER, 1, max_calls=2)
+    rule_check, sight, _ = capped.tools
+    assert json.loads(sight.invoke({"from_x": 5, "from_y": 5, "to_x": 6, "to_y": 6}))
+    # wrong shapes become a short string, not an exception, and still use a call
+    assert rule_check.invoke({"actions": ["nonsense"]}).startswith("error: ")
+    assert "no more tool calls" in sight.invoke({"from_x": 5, "from_y": 5, "to_x": 6, "to_y": 6})
+    assert capped.calls == 2
+    assert "no more tool calls" in rule_check.invoke({})

@@ -1,0 +1,223 @@
+"""Validate a fix before any bot plays it; the first broken step is the one-line reason."""
+
+from dataclasses import dataclass
+from math import hypot
+
+from app.fixes.actions import ActionRefused, FixAction, apply_actions, check_round
+from app.fixes.config import load_config
+from app.layout import Cover, Layout, Point, Wall
+from app.rules.base import RuleContext, RuleResult, check, load_rules
+from app.rules.grid import WALL_THICKNESS_M, Grid, point_in_polygon
+from app.rules.map_area import map_area
+
+_CFG = load_config()["validation"]
+MARKER_NAMES = {"spawn_a": "spawn A", "spawn_b": "spawn B", "objective": "X"}
+_EPS = 1e-6
+_ON_WALL_M = 0.05  # a wall end this close to an old wall's line is a piece of that wall
+
+
+def validate(
+    before: Layout,
+    round_no: int,
+    actions: list[FixAction],
+    before_results: list[RuleResult] | None = None,
+) -> Layout:
+    """The layout after the actions, or ActionRefused with the first failing step's reason."""
+    check_round(before, round_no, actions)
+    after = apply_actions(before, round_no, actions)  # refuses points outside size_m
+    check_change(before, after, before_results)
+    return after
+
+
+def check_change(
+    before: Layout, after: Layout, before_results: list[RuleResult] | None = None
+) -> None:
+    """Steps 2-6 on what changed between two layouts; `before_results` saves a rules run."""
+    _check_on_map(before, after)
+    _check_move_cap(before, after)
+    _check_clearance(before, after)
+    _check_keep_out(before, after)
+    _check_no_regression(before, after, before_results)
+
+
+def _m(value: float) -> str:
+    """Metres with up to two decimals, so 1.96 never prints as the 2 it misses."""
+    return f"{value:.2f}".rstrip("0").rstrip(".")
+
+
+def _moved_markers(before: Layout, after: Layout) -> list[tuple[str, Point, Point]]:
+    return [
+        (key, getattr(before.markers, key), getattr(after.markers, key))
+        for key in MARKER_NAMES
+        if getattr(before.markers, key) != getattr(after.markers, key)
+    ]
+
+
+def _check_on_map(before: Layout, after: Layout) -> None:
+    moved = _moved_markers(before, after)
+    if not moved or not before.outside:
+        return
+    grid = Grid.from_layout(before)
+    answers = [grid.cell_of(p) for p in before.outside]
+    for key, _, to in moved:
+        # Ground cut off from every marker is outside; a marker standing on it joins it to the map.
+        one_moved = before.model_copy(
+            update={"markers": before.markers.model_copy(update={key: to})}
+        )
+        on_map = map_area(one_moved, grid)
+        if any(on_map[cell] for cell in answers):
+            raise ActionRefused(
+                f"{MARKER_NAMES[key]} at {to} stands on ground called outside the map"
+            )
+
+
+def _point_segment(p: Point, a: Point, b: Point) -> float:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length2 = dx * dx + dy * dy
+    t = 0.0 if length2 == 0 else min(max(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length2, 0), 1)
+    return hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
+
+
+def _wall_gap(p: Point, wall: Wall) -> float:
+    """Distance from a point to the wall's face; 0 inside the wall."""
+    return max(_point_segment(p, wall.a, wall.b) - WALL_THICKNESS_M / 2, 0.0)
+
+
+def _cover_gap(p: Point, cover: Cover) -> float:
+    """Distance from a point to the cover's edge; 0 inside the cover."""
+    pts = cover.points
+    if point_in_polygon(p[0], p[1], pts):
+        return 0.0
+    return min(_point_segment(p, pts[i - 1], pts[i]) for i in range(len(pts)))
+
+
+@dataclass(frozen=True)
+class _Shape:
+    """A wall or cover of the layout after, named as in the layout the fix was made on."""
+
+    name: str  # "wall 9", "cover 1", or "the new wall (x, y)–(x, y)"
+    shape: Wall | Cover
+    changed: bool
+    was: list[Point] | None = None  # a changed cover's outline before
+
+    def gap(self, p: Point) -> float:
+        return (
+            _wall_gap(p, self.shape) if isinstance(self.shape, Wall) else _cover_gap(p, self.shape)
+        )
+
+    @property
+    def label(self) -> str:
+        return (
+            f"changed {self.name}"
+            if self.changed and not self.name.startswith("the ")
+            else self.name
+        )
+
+
+def _pt(p: Point) -> str:
+    return f"({_m(p[0])}, {_m(p[1])})"
+
+
+def _wall_shapes(before: Layout, after: Layout) -> list[_Shape]:
+    shapes = []
+    for wall in after.walls:
+        same = [j for j, w in enumerate(before.walls) if {w.a, w.b} == {wall.a, wall.b}]
+        if same:
+            shapes.append(_Shape(f"wall {same[0]}", wall, changed=False))
+            continue
+        # A piece left by shortening a wall or opening a gap lies on the wall it came from.
+        on = [
+            j
+            for j, w in enumerate(before.walls)
+            if _point_segment(wall.a, w.a, w.b) <= _ON_WALL_M
+            and _point_segment(wall.b, w.a, w.b) <= _ON_WALL_M
+        ]
+        name = f"wall {on[0]}" if on else f"the new wall {_pt(wall.a)}–{_pt(wall.b)}"
+        shapes.append(_Shape(name, wall, changed=True))
+    return shapes
+
+
+def _cover_shapes(before: Layout, after: Layout) -> list[_Shape]:
+    old = [c.points for c in before.covers]
+    new = [c.points for c in after.covers]
+    # Covers whose outline changed pair up in order with the outlines that went; added ones don't.
+    gone = iter([j for j, points in enumerate(old) if points not in new])
+    shapes = []
+    for cover in after.covers:
+        if cover.points in old:
+            shapes.append(_Shape(f"cover {old.index(cover.points)}", cover, changed=False))
+        elif (j := next(gone, None)) is not None:
+            shapes.append(_Shape(f"cover {j}", cover, changed=True, was=old[j]))
+        else:
+            centre = _pt(_box_centre(cover.points))
+            shapes.append(_Shape(f"the new cover at {centre}", cover, changed=True))
+    return shapes
+
+
+def _box_centre(points: list[Point]) -> Point:
+    xs, ys = zip(*points, strict=True)
+    return ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
+
+
+def _check_move_cap(before: Layout, after: Layout) -> None:
+    share = _CFG["move_cap_fraction"]
+    cap = share * max(before.size_m)
+    why = f"a move is at most {_m(cap)} m ({_m(100 * share)}% of the longest side)"
+    for key, frm, to in _moved_markers(before, after):
+        if (d := hypot(to[0] - frm[0], to[1] - frm[1])) > cap + _EPS:
+            raise ActionRefused(f"{MARKER_NAMES[key]} moves {_m(d)} m; {why}")
+    for s in _cover_shapes(before, after):
+        if s.was is None:
+            continue
+        (x0, y0), (x1, y1) = _box_centre(s.was), _box_centre(s.shape.points)
+        if (d := hypot(x1 - x0, y1 - y0)) > cap + _EPS:
+            raise ActionRefused(f"{s.name} moves {_m(d)} m; {why}")
+
+
+def _check_clearance(before: Layout, after: Layout) -> None:
+    need = _CFG["marker_clearance_m"]
+    moved = _moved_markers(before, after)
+    if not moved:
+        return
+    shapes = _wall_shapes(before, after) + _cover_shapes(before, after)
+    for key, _, to in moved:
+        gap, name = min(((s.gap(to), s.name) for s in shapes), default=(float("inf"), ""))
+        if gap <= 0:
+            raise ActionRefused(f"{MARKER_NAMES[key]} stands on {name}")
+        if gap < need - _EPS:
+            raise ActionRefused(
+                f"{MARKER_NAMES[key]} is {_m(gap)} m from {name}; "
+                f"a moved spawn or X needs {_m(need)} m"
+            )
+
+
+def _check_keep_out(before: Layout, after: Layout) -> None:
+    need = _CFG["keep_out_m"]
+    shapes = _cover_shapes(before, after) + _wall_shapes(before, after)
+    for s in shapes:
+        if not s.changed:
+            continue
+        for key in MARKER_NAMES:
+            gap = s.gap(getattr(after.markers, key))
+            if gap < need - _EPS:
+                raise ActionRefused(
+                    f"{s.label} is {_m(gap)} m from {MARKER_NAMES[key]}; "
+                    f"changed cover and walls stay {_m(need)} m from each spawn and X"
+                )
+
+
+def _check_no_regression(
+    before: Layout, after: Layout, before_results: list[RuleResult] | None
+) -> None:
+    ctx = RuleContext(after)
+    for team, route in ctx.main_routes.items():
+        if route is None:
+            raise ActionRefused(f"spawn {team} can't walk to X after the change")
+    passed = {r.id for r in (before_results or check(before)) if r.kind == "must" and r.passed}
+    for fn in load_rules().values():
+        result = fn(ctx)
+        if result.id in passed and not result.passed:
+            explanation = " ".join(result.explanation.split())
+            raise ActionRefused(
+                f"rule {result.id} ({result.name}) passed before and fails after: {explanation}"
+            )

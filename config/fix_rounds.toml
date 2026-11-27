@@ -1,0 +1,49 @@
+# Numbers for the fix rounds. Distances are in metres.
+
+[tools]
+max_calls = 5  # read-only check tool calls per Luna call
+
+[proposal]
+max_actions = 3  # a proposal is 1 to this many actions
+
+[validation]
+move_cap_fraction = 0.2  # a spawn, X or cover moves at most this share of the map's longest side
+marker_clearance_m = 2.0  # a moved spawn or X from every wall face and cover edge
+keep_out_m = 4.0  # changed cover and walls from every spawn and X
+
+[resize_cover]  # factor around the cover's centre (shrink < 1)
+min_factor = 0.5
+max_factor = 1.5
+
+[cost]  # change cost: a base per action kind, plus distance moved for moves
+metres_per_point = 4.0  # 1 point per this many metres moved
+move_spawn = 1.0
+move_objective = 2.0
+add_cover_low = 3.0
+add_cover_full = 4.0
+move_cover = 3.0
+resize_cover = 3.0
+set_cover_height = 3.0
+add_wall = 5.0
+shorten_wall = 5.0
+open_gap = 5.0
+remove_cover = 5.0
+remove_wall = 6.0
+
+[add_cover]  # the sides of a new cover's bounding box
+min_side_m = 0.5
+max_side_m = 6.0
+
+[add_wall]  # length of a new wall
+min_length_m = 1.0
+max_length_m = 12.0
+
+[wall_piece]  # a wall piece left by a shorten or a gap is at least this long
+min_length_m = 0.5
+
+[open_gap]  # width of a gap opened in a wall
+min_width_m = 1.0
+max_width_m = 6.0
+
+[variants]
+max_variants = 4  # versions of a proposal played besides the original

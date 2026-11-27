@@ -4,6 +4,7 @@ import {
   areaOf,
   candidates,
   imageSrc,
+  letterMarks,
   letterProblems,
   normalizeQuestion,
   questionKind,
@@ -30,6 +31,19 @@ test("candidates read the reader's lean as a mark, ignoring anything else", () =
     ]),
   );
   expect(list.map((c) => c.read)).toEqual(["A", "other", null, null]);
+});
+
+test("letter marks read the letter and whether skip keeps the wall, ignoring anything else", () => {
+  const marks = letterMarks(
+    question([
+      { id: "c3", label: "A", image: "i", skip_keeps: true },
+      { id: "c5", label: "", image: "i", skip_keeps: "yes" },
+    ]),
+  );
+  expect(marks).toEqual([
+    { id: "c3", letter: "A", image: "i", skipKeeps: true },
+    { id: "c5", letter: "c5", image: "i", skipKeeps: false },
+  ]);
 });
 
 test("letter problems list what is missing and what is doubled", () => {
@@ -63,7 +77,11 @@ test("the server's kind wins; without one the options decide", () => {
   expect(questionKind(question(options, { kind: "letters" }))).toBe("letters");
   expect(questionKind(question(options, { kind: "block_or_room" }))).toBe("area");
   expect(questionKind(question(options, { kind: "outside" }))).toBe("outside");
+  expect(questionKind(question([{ id: "c0", label: "A", image: "x" }], { kind: "letter_wall" }))).toBe(
+    "letter_wall",
+  );
   expect(questionKind(question([], { kind: "letters" }))).toBe("choice");
+  expect(questionKind(question([], { kind: "letter_wall" }))).toBe("choice");
   expect(questionKind(question([{ id: "c0", label: "1", image: "" }]))).toBe("choice");
 });
 

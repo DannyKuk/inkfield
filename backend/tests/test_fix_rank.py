@@ -101,6 +101,11 @@ def test_gap_is_the_worst_share_in_points(base):
     assert gap(with_shares(base, 0.5, 0.35, 0.5)) == pytest.approx(15)
 
 
+def test_gap_reads_the_playtest_stages_report_too(base):
+    report = base.to_dict() | {"spawn_a_win_rate": 0.58}
+    assert gap(report) == pytest.approx(max(gap(base), 8))
+
+
 def test_a_share_with_no_decided_round_is_the_worst_gap(base):
     assert gap(with_shares(base, 0.5, None, 0.5)) == 50
 
@@ -148,6 +153,14 @@ def test_options_and_variants_are_played_and_ranked(base):
     assert first.failing == 3  # B 6 m right fixes rules 2 and 5
     assert first.playtest.normal.rounds == 12
     assert {o.playtest.normal.rounds for o in bots.options} == {12}
+
+
+def test_an_empty_phase_reports_nothing(base, fake):
+    seen: list[BotProgress] = []
+    with bot_round(base) as bots:
+        assert bots.test([move_b([64.7, 18.7])], seen.append) != [None]  # refused
+        assert bots.retest(seen.append) == []
+    assert seen == []
 
 
 def test_a_layout_played_before_is_not_played_again(base, fake):

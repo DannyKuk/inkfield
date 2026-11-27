@@ -3,7 +3,7 @@
 from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, replace
-from typing import Protocol
+from typing import Any, Protocol
 
 from app.agent.playtest_stage import is_fair
 from app.bots import PlaytestResult, run
@@ -64,9 +64,18 @@ class BotProgress:
 Progress = Callable[[BotProgress], None]
 
 
-def gap(result: PlaytestResult) -> float:
-    """The worst of the three win shares' distance from 50%, in points; no decided round is 50."""
-    shares = (result.normal.a_win_rate, result.swapped.a_win_rate, result.spawn_a_win_rate)
+def gap(result: PlaytestResult | dict[str, Any]) -> float:
+    """The worst of the three win shares' distance from 50%, in points; no decided round is 50.
+
+    Takes a result or the playtest stage's report of one (a dict with the same share keys)."""
+    if isinstance(result, dict):
+        shares = (
+            result["normal"]["a_win_rate"],
+            result["swapped"]["a_win_rate"],
+            result["spawn_a_win_rate"],
+        )
+    else:
+        shares = (result.normal.a_win_rate, result.swapped.a_win_rate, result.spawn_a_win_rate)
     return max(50.0 if s is None else abs(s - 0.5) * 100 for s in shares)
 
 
@@ -117,7 +126,7 @@ class BotRound:
         self,
         before: Layout,
         round_no: int,
-        current: PlaytestResult,
+        current: PlaytestResult | dict[str, Any],
         before_results: list[RuleResult] | None = None,
         *,
         rounds_per_side: int = ROUNDS_PER_SIDE,
@@ -222,6 +231,8 @@ class BotRound:
                     BotProgress(phase, min(finished + 1, n), n, finished * per_option, total)
                 )
 
+        if not layouts:
+            return []
         report(0)
         jobs = [(lay.model_dump_json(), self.rounds_per_side, seed) for lay in layouts]
         results: list[tuple[int, PlaytestResult] | None] = [None] * n

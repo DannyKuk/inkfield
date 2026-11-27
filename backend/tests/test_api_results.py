@@ -140,9 +140,12 @@ def test_scene_files_are_served_with_their_content_types(client: TestClient) -> 
     scene = client.get(f"/runs/{run_id}/scene")
     assert scene.status_code == 200
     base = f"/runs/{run_id}/scene"
+    note = scene.json()["note"]  # the stub map never meets the goal
+    assert note.startswith("No more rounds: rule 3 still fails")
     assert scene.json() == {
         "layout_version": 1,  # every answer was "skip"
         "theme": "industrial",
+        "note": note,
         "themes": [
             {
                 "name": name,

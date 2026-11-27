@@ -89,6 +89,7 @@ class SceneOut(BaseModel):
     layout_version: int  # the layout version the scene was built from
     theme: str  # the theme to show first
     themes: list[SceneThemeOut]  # every theme the scene was built in, `theme` first
+    note: str | None  # what still fails, when the scene was built from a map that misses the goal
 
 
 async def _produced(request: Request, run_id: str, key: str, what: str) -> dict[str, Any]:
@@ -123,6 +124,7 @@ async def get_scene(run_id: str, request: Request) -> SceneOut:
     return SceneOut(
         layout_version=version,
         theme=built["theme"],
+        note=built.get("note"),
         themes=[
             SceneThemeOut(
                 name=t["name"],

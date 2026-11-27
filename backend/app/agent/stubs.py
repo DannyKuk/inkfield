@@ -3,13 +3,11 @@
 import json
 from collections.abc import Callable
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 from app.agent.fix_contract import RETRY, Phase, fix_progress
-from app.fixes.outcome import round_outcome
+from app.fixes.outcome import outcome_of
 from app.layout import Layout
-from app.rules.base import RuleResult
 
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 SAMPLES = ("paper-sketch", "digital-sketch")
@@ -92,7 +90,7 @@ def fix_round(
     retries: int = 0,
 ) -> dict[str, Any]:
     """What `propose_fixes` leaves for `approve`; `retries` is the earlier tries of this round."""
-    outcome = _outcome(check, playtest, round_no - 1)
+    outcome = outcome_of(check, playtest, round_no - 1)
     fixture = _fixture("fix-options")["rounds"][str(round_no)]
     problem = fixture.get("problem")
     if retries >= fixture.get("problem_tries", retries + 1):
@@ -125,17 +123,6 @@ def propose_round(
 
 def retries_of(approved: list[dict[str, Any]], round_no: int) -> int:
     return sum(1 for a in approved if a["round"] == round_no and a["answer"] == RETRY)
-
-
-def _outcome(check: dict[str, Any], playtest: dict[str, Any], rounds_done: int):
-    rules = [RuleResult(**r) for r in check["rules"]]
-    rate = SimpleNamespace  # the outcome reads only the three win shares of a playtest
-    shares = rate(
-        normal=rate(a_win_rate=playtest["normal"]["a_win_rate"]),
-        swapped=rate(a_win_rate=playtest["swapped"]["a_win_rate"]),
-        spawn_a_win_rate=playtest["spawn_a_win_rate"],
-    )
-    return round_outcome(rules, shares, rounds_done)  # type: ignore[arg-type]
 
 
 def fix_steps(round_no: int, options: int) -> list[dict[str, Any]]:

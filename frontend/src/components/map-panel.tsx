@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CardDescription } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { Check, Playtest, RuleResult, RunEvent } from "@/lib/api";
+import type { Check, Playtest, RuleResult, RunEvent, RunVersion } from "@/lib/api";
 import { currentCheck, currentPlaytest, layoutProblem, rateText, sortRules } from "@/lib/map-2d";
 import { deriveTimeline } from "@/lib/run-stages";
 import { useRunResults } from "@/lib/use-run-results";
@@ -183,6 +183,10 @@ export function MapPanel({
   const problem = layoutProblem(layout.data.layout);
   if (problem) return <Problem title="The map couldn't be drawn" text={problem} />;
 
+  const newest = layout.data.versions.reduce<RunVersion | null>(
+    (top, v) => (!top || v.version > top.version ? v : top),
+    null,
+  );
   const check = currentCheck(results.check.data, layout.data.versions);
   // A check made on an older layout is waiting to be redone: no markers until it is.
   const checkFailed = stage("check") === "failed" || (results.check.failed && !check);
@@ -216,6 +220,11 @@ export function MapPanel({
           text="The map shown may be out of date."
           onRetry={layout.retry}
         />
+      )}
+      {newest && newest.version > 1 && (
+        <p className="text-sm text-muted-foreground">
+          Map version {newest.version}: {newest.note}
+        </p>
       )}
       <Map2d
         layout={layout.data.layout}

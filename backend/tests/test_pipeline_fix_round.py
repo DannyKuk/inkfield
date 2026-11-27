@@ -4,7 +4,7 @@ Round 1 on the paper sample is proposed, approved and applied; the next check an
 on the new version. The canned playtest is fair from round 2, so the run then ends at the scene.
 """
 
-# The graph test on recorded Luna answers comes with the live recordings of the fix rounds.
+# The graph on recorded Luna answers and real bots: test_fix_runs_recorded.py.
 
 import asyncio
 import json

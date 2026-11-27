@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs the CI checks locally before every push, because CI is paused (docs/decisions/ci.md).
-# Secret scan always; backend or frontend checks only when the pushed commits touch them.
+# Secret scan always; backend or frontend checks only when the pushed commits touch them; the
+# recorded fix runs only when they touch what those depend on (scripts/recorded-runs.sh).
 # Checks the pushed commit: in the worktree that has it checked out, else in a temporary worktree.
 # Skip once: git push --no-verify
 set -euo pipefail
@@ -33,6 +34,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   parts=(secrets)
   grep -q '^backend/' <<<"$changed" && parts+=(backend)
   grep -q '^frontend/' <<<"$changed" && parts+=(frontend)
+  parts+=(recorded) # decides itself from the branch's diff whether the slow replays run
 
   dir=$(worktree_at "$local_sha")
   if [[ -z $dir ]]; then

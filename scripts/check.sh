@@ -2,11 +2,12 @@
 # Runs locally what CI runs. CI is paused to save Actions minutes (docs/decisions/ci.md);
 # .githooks/pre-push calls this before every push.
 #   scripts/check.sh                      all parts
-#   scripts/check.sh secrets backend      only these parts (secrets, backend, frontend)
+#   scripts/check.sh secrets backend      only these parts (secrets, backend, frontend, recorded)
+#   recorded: the recorded fix runs, only if the branch touches what they depend on
 # A part whose folder doesn't exist yet is skipped. Secret findings print rule, file and line only.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-[[ $# -eq 0 ]] && set -- secrets backend frontend
+[[ $# -eq 0 ]] && set -- secrets backend frontend recorded
 
 secrets() {
   if ! command -v gitleaks >/dev/null; then
@@ -54,9 +55,14 @@ frontend() {
   echo "frontend: ok"
 }
 
+recorded() {
+  [[ -x scripts/recorded-runs.sh ]] || return 0 # a tree that predates them
+  scripts/recorded-runs.sh
+}
+
 for part in "$@"; do
   case $part in
-    secrets | backend | frontend) "$part" ;;
-    *) echo "check: unknown part '$part' (secrets, backend, frontend)" >&2; exit 2 ;;
+    secrets | backend | frontend | recorded) "$part" ;;
+    *) echo "check: unknown part '$part' (secrets, backend, frontend, recorded)" >&2; exit 2 ;;
   esac
 done

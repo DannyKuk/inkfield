@@ -22,6 +22,16 @@ keywords = ["sk-ant-"]
 # A generic KEY=value rule was dropped: it blocked ordinary code (token = get_session_token_value());
 # gitleaks' default generic-api-key rule already catches real assignments.
 
-[allowlist]
+[[allowlists]]
 description = "Templates and docs that only name the variables"
 paths = ['''\.env\.example$''']
+
+# A recording's "key" is a hash of the request body; the generic rule can take a high-entropy one
+# for a key. Only that exact line in the recordings is allowed; every other rule still runs on them.
+[[allowlists]]
+description = "Request hashes in recorded model answers"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^backend/tests/fixtures/recorded/''']
+regexTarget = "line"
+regexes = ['''^\s*"key": "[0-9a-f]{16}",$''']

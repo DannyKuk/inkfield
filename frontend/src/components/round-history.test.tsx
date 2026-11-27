@@ -38,7 +38,7 @@ const fetchMock = vi.fn(
         stages,
         versions: [
           { version: 1, stage: "read", note: "as read" },
-          { version: 2, stage: "apply", note: "Move spawn B 4 m up" },
+          { version: 2, stage: "apply", note: "Move spawn B 4 m up", round: 1, option: "a", cost: 2 },
         ],
       }),
       { status },
@@ -99,7 +99,7 @@ test("a stop reads \"Stopped fixing\"", async () => {
   expect(item).toHaveTextContent("no change");
 });
 
-test("an approval whose option cannot be told apart shows \"cost unknown\"", async () => {
+test("variants that share a label show the approved one's cost", async () => {
   const twins = ask(1, "spawns", [
     { id: "a", label: "Move spawn B 4 m up", cost: 2 },
     { id: "b", label: "Move spawn B 4 m up", cost: 3 },
@@ -108,5 +108,5 @@ test("an approval whose option cannot be told apart shows \"cost unknown\"", asy
   render(<RoundHistory runId="r1" events={[twins, finished("approve"), finished("apply")]} />);
   const item = await screen.findByRole("listitem");
   expect(item).toHaveTextContent("Move spawn B 4 m up");
-  expect(item).toHaveTextContent("cost unknown");
+  expect(item).toHaveTextContent("cost 2");
 });

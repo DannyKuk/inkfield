@@ -28,7 +28,7 @@ const ask = (round: number, round_kind: FixRoundKind, options: [string, string, 
 
 const versions: RunVersion[] = [
   { version: 1, stage: "read", note: "as read" },
-  { version: 2, stage: "apply", note: "Move spawn B 4 m up" },
+  { version: 2, stage: "apply", note: "Move spawn B 4 m up", round: 1, option: "a", cost: 2 },
 ];
 const events = [
   ask(1, "spawns", [["a", "Move spawn B 4 m up", 2], ["b", "Move spawn A 5 m left", 2.25]]),
@@ -40,7 +40,7 @@ const approved = [row("approve", 1, 1, "asked"), row("approve", 1, 1), row("appl
 
 test("an approval: the option, its cost and the version it made", () => {
   expect(roundHistory(events, approved, versions)).toEqual([
-    { round: 1, kind: "spawns", outcome: "approved", label: "Move spawn B 4 m up", cost: 2, version: 2 },
+    { round: 1, kind: "spawns", outcome: "approved", label: "Move spawn B 4 m up", option: "a", cost: 2, version: 2 },
   ]);
 });
 
@@ -51,6 +51,7 @@ test("a skip changes no layout version", () => {
     kind: "objective",
     outcome: "skipped",
     label: null,
+    option: null,
     cost: null,
     version: null,
   });
@@ -64,11 +65,11 @@ test("a stop goes straight to the scene", () => {
   ]);
 });
 
-test("a retry is not an entry; the round counts once, with the newest question", () => {
-  const again = ask(1, "spawns", [["a", "Move spawn B 4 m up", 2.5]]);
+test("a retry is not an entry; the round counts once, with the newest question's kind", () => {
+  const again = ask(1, "objective", [["a", "Move spawn B 4 m up", 2.5]]);
   const stages = [row("approve", 1, 1), row("propose_fixes", 1, 1), row("approve", 1, 1), row("apply", 1, 2)];
   expect(roundHistory([events[0], again], stages, versions)).toEqual([
-    { round: 1, kind: "spawns", outcome: "approved", label: "Move spawn B 4 m up", cost: 2.5, version: 2 },
+    { round: 1, kind: "objective", outcome: "approved", label: "Move spawn B 4 m up", option: "a", cost: 2, version: 2 },
   ]);
 });
 
@@ -77,10 +78,15 @@ test("nothing yet while an answer is still being applied or a question is open",
   expect(roundHistory(events, [row("approve", 1, 1)], versions)).toEqual([]);
 });
 
-test("an option that cannot be found keeps its name and has no cost; a round with no question has no kind", () => {
+test("a round with no question has no kind; the cost still comes from the version", () => {
   expect(roundHistory([], approved, versions)).toEqual([
-    { round: 1, kind: null, outcome: "approved", label: "Move spawn B 4 m up", cost: null, version: 2 },
+    { round: 1, kind: null, outcome: "approved", label: "Move spawn B 4 m up", option: "a", cost: 2, version: 2 },
   ]);
+});
+
+test("a version without the cost (an older run) is shown as unknown", () => {
+  const old: RunVersion[] = [versions[0], { version: 2, stage: "apply", note: "Move spawn B 4 m up" }];
+  expect(roundHistory(events, approved, old)[0]).toMatchObject({ label: "Move spawn B 4 m up", option: null, cost: null });
 });
 
 test("a cancelled or failed stage that runs again is not the answer's effect", () => {
@@ -93,7 +99,8 @@ test("a cancelled or failed stage that runs again is not the answer's effect", (
   expect(roundHistory(events, [row("approve", 1, 1), row("apply", 1, 1, "cancelled")], versions)).toEqual([]);
 });
 
-test("two options with the same label: the cost is not guessed", () => {
+test("two options with the same label: the version says which one was approved", () => {
   const twins = ask(1, "spawns", [["a", "Move spawn B 4 m up", 2], ["b", "Move spawn B 4 m up", 3]]);
-  expect(roundHistory([twins], approved, versions)[0]).toMatchObject({ label: "Move spawn B 4 m up", cost: null });
+  const second: RunVersion[] = [versions[0], { ...versions[1], option: "b", cost: 3 }];
+  expect(roundHistory([twins], approved, second)[0]).toMatchObject({ option: "b", cost: 3 });
 });

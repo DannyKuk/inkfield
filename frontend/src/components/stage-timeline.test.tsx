@@ -16,7 +16,8 @@ test("a new run shows five stages not started", () => {
   for (const name of ["Read", "Check", "Playtest", "Fix rounds", "Scene"]) {
     expect(card(name)).toHaveAttribute("data-status", "not_started");
   }
-  expect(card("Fix rounds")).toHaveTextContent("Coming in M2");
+  expect(card("Fix rounds")).toHaveTextContent("Fixes you approve");
+  expect(card("Fix rounds")).not.toHaveTextContent("Coming in M2");
 });
 
 test("before the first event there are skeletons, not stages", () => {
@@ -106,4 +107,28 @@ test("a question that no stage owns can still be reopened", () => {
   render(<StageTimeline events={events} state="open" onAnswerQuestion={onAnswer} />);
   fireEvent.click(screen.getByRole("button", { name: "Answer question" }));
   expect(onAnswer).toHaveBeenCalled();
+});
+
+test("the fix stage reads Skipped when no round was needed and Done after rounds", () => {
+  const skipped: RunEvent[] = [started("playtest"), finished("playtest"), started("scene")];
+  const { unmount } = render(<StageTimeline events={skipped} state="open" />);
+  expect(card("Fix rounds")).toHaveAttribute("data-status", "skipped");
+  expect(card("Fix rounds")).toHaveTextContent("Skipped");
+  unmount();
+  const rounds: RunEvent[] = [
+    started("propose_fixes"),
+    finished("propose_fixes"),
+    started("approve"),
+    finished("approve"),
+    started("apply"),
+    finished("apply"),
+    started("check"),
+    finished("check"),
+    started("playtest"),
+    finished("playtest"),
+    started("scene"),
+  ];
+  render(<StageTimeline events={rounds} state="open" />);
+  expect(card("Fix rounds")).toHaveAttribute("data-status", "done");
+  expect(card("Fix rounds")).toHaveTextContent("1 round done");
 });

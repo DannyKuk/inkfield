@@ -40,7 +40,7 @@ Closes #
 - [ ] `scripts/test.sh && (cd backend && uv run ruff check && uv run ruff format --check)`
 - [ ] `npm run lint && npm run typecheck && npm test && npm run build` (in `frontend/`)
 - [ ] By hand: <!-- what you did and what happened -->
-- [ ] Evals: <!-- suite, numbers before → after, model cost; or "not needed" -->
+- [ ] Evals: <!-- a reader, rules, map-area or bots fix adds its row to `docs/evals/changes.md` (main before → after); other PRs: suite, numbers, model cost, or "not needed" -->
 
 ## Before merging
 

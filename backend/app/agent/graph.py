@@ -29,6 +29,12 @@ from app.settings import Settings, get_settings
 
 log = logging.getLogger(__name__)
 
+INTERRUPTED = {
+    "options": [],
+    "problem": "failed",
+    "escalation": "This round was interrupted by an update.",
+    "failing": [],
+}
 # Called as `on_run(node, run_id, round)` every time a node body starts. Tests count with it.
 NodeHook = Callable[[str, str, int], None]
 
@@ -119,17 +125,18 @@ def build_graph(
 
     def propose_fixes(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("propose_fixes", state, config)
-        found = stubs.fix_round(state["round"], current_layout(state))
+        tries = stubs.retries_of(state.get("approved", []), state["round"])
+        found = stubs.fix_round(
+            state["round"], current_layout(state), state["check"], state["playtest"], tries
+        )
         for event in stubs.fix_steps(state["round"], len(found["options"])):
             get_stream_writer()(event)
         return {"fix_round": found}
 
     def approve(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("approve", state, config)
-        found = state["fix_round"]
-        answer = interrupt(
-            fix_round_ask(state["round"], found["options"], found["problem"], found["escalation"])
-        )
+        found = state.get("fix_round") or INTERRUPTED  # a checkpoint from before this shape
+        answer = interrupt(fix_round_ask(state["round"], found))
         entry = {"round": state["round"], "answer": answer}
         return {"approved": [*state.get("approved", []), entry]}
 
@@ -137,7 +144,8 @@ def build_graph(
         seen("apply", state, config)
         answer = state["approved"][-1]["answer"]
         out: PipelineState = {"round": state["round"] + 1}
-        chosen = next((o for o in state["fix_round"]["options"] if o["id"] == answer), None)
+        options = state.get("fix_round", INTERRUPTED)["options"]
+        chosen = next((o for o in options if o["id"] == answer), None)
         if chosen:  # "skip" or an unknown id changes nothing
             versions = state["layout_versions"]
             new = {

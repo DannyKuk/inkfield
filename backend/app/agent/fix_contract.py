@@ -58,7 +58,8 @@ class FixRoundAsk(_Model):
     rounds: Literal[4]
     round_kind: RoundKind
     question: str
-    escalation: str | None
+    escalation: str = Field(min_length=1)
+    failing: list[int]  # ids of the rules that still fail; 12 is the fairness goal
     problem: Problem | None
     options: list[FixOption]
     skip: Literal["skip"]
@@ -102,25 +103,22 @@ _QUESTIONS = {
 }
 
 
-def fix_round_ask(
-    round_no: int,
-    options: list[dict[str, Any]],
-    problem: Problem | None = None,
-    escalation: str | None = None,
-) -> dict[str, Any]:
-    """The interrupt payload of a fix round, checked against the documented fields."""
+def fix_round_ask(round_no: int, found: dict[str, Any]) -> dict[str, Any]:
+    """The interrupt payload of a fix round from what it found (`options`, `problem`,
+    `escalation`, `failing`), checked against the documented fields."""
     ask = FixRoundAsk(
         kind="fix_round",
         round=round_no,
         rounds=MAX_FIX_ROUNDS,
         round_kind=ROUND_KINDS[round_no - 1],
-        question=_QUESTIONS[problem],
-        escalation=escalation,
-        problem=problem,
-        options=options,
+        question=_QUESTIONS[found["problem"]],
+        escalation=found["escalation"],
+        failing=found["failing"],
+        problem=found["problem"],
+        options=found["options"],
         skip=SKIP,
         stop=STOP,
-        retry=RETRY if problem == "failed" else None,
+        retry=RETRY if found["problem"] == "failed" else None,
     )
     return ask.model_dump(mode="json")
 

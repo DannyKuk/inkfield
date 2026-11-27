@@ -2,14 +2,19 @@
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
-from app.agent.fix_contract import Phase, fix_progress
+from app.agent.fix_contract import RETRY, Phase, fix_progress
+from app.fixes.outcome import round_outcome
 from app.layout import Layout
+from app.rules.base import RuleResult
 
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 SAMPLES = ("paper-sketch", "digital-sketch")
 BOT_ROUNDS = 1000  # per option, as the sample numbers pretend
+FRAME = (80.0, 45.0)  # the map the fixture's coordinates are drawn on; others are scaled to fit
+UNFAIR_ROUNDS = 4  # the sample playtest is unfair through the last round, then fair
 
 
 def _fixture(name: str) -> Any:
@@ -28,9 +33,25 @@ def check_layout(layout: dict[str, Any]) -> dict[str, Any]:
 
 
 def playtest(round_no: int) -> dict[str, Any]:
-    """The sample playtest of that round; rounds past the last sample repeat the last one."""
+    """The sample playtest of that round: unfair, as in round 2, until the rounds are used up."""
     reports = _fixture("playtest")
-    return reports[min(round_no, len(reports)) - 1]
+    return reports[min(round_no, 2) - 1] if round_no <= UNFAIR_ROUNDS else reports[-1]
+
+
+def _scaled(action: dict[str, Any], layout: dict[str, Any]) -> dict[str, Any]:
+    """The action with its points moved from the fixture's frame onto this map."""
+    fx, fy = layout["size_m"][0] / FRAME[0], layout["size_m"][1] / FRAME[1]
+
+    def point(p: list[float]) -> list[float]:
+        return [round(p[0] * fx, 1), round(p[1] * fy, 1)]
+
+    scaled = dict(action)
+    for key in ("to", "a", "b"):
+        if key in scaled:
+            scaled[key] = point(scaled[key])
+    if "points" in scaled:
+        scaled["points"] = [point(p) for p in scaled["points"]]
+    return scaled
 
 
 def _change(layout: dict[str, Any], action: dict[str, Any]) -> dict[str, Any]:
@@ -44,29 +65,59 @@ def _change(layout: dict[str, Any], action: dict[str, Any]) -> dict[str, Any]:
         case "add_cover":
             cover = {"points": action["points"], "height": action["height"]}
             changed["covers"] = [*layout["covers"], cover]
-        case "add_wall":
-            changed["walls"] = [*layout["walls"], {"a": action["a"], "b": action["b"]}]
         case other:
             raise ValueError(f"the stub does not do {other!r}")
     return changed
 
 
 def fix_options(round_no: int, layout: dict[str, Any]) -> list[dict[str, Any]]:
-    """The round's sample options with `before` and `after` made from `layout` (maps of 40 m+)."""
+    """The round's sample options with `before` and `after` made from `layout`."""
     options = []
-    for option in _fixture("fix-options")["rounds"][str(round_no)]:
+    for option in _fixture("fix-options")["rounds"][str(round_no)]["options"]:
         after = layout
-        for action in option["actions"]:
+        actions = [_scaled(a, layout) for a in option["actions"]]
+        for action in actions:
             after = _change(after, action)
         after = Layout.model_validate(after).model_dump(mode="json")
-        options.append({**option, "before": layout, "after": after})
+        options.append({**option, "actions": actions, "before": layout, "after": after})
     return options
 
 
-def fix_round(round_no: int, layout: dict[str, Any]) -> dict[str, Any]:
-    """What `propose_fixes` leaves for `approve`: options, no problem, the escalation message."""
-    escalation = _fixture("fix-options")["escalation"].get(str(round_no))
-    return {"options": fix_options(round_no, layout), "problem": None, "escalation": escalation}
+def fix_round(
+    round_no: int,
+    layout: dict[str, Any],
+    check: dict[str, Any],
+    playtest: dict[str, Any],
+    retries: int = 0,
+) -> dict[str, Any]:
+    """What `propose_fixes` leaves for `approve`; `retries` is the earlier tries of this round."""
+    outcome = _outcome(check, playtest, round_no - 1)
+    fixture = _fixture("fix-options")["rounds"][str(round_no)]
+    problem = fixture.get("problem")
+    if retries >= fixture.get("problem_tries", retries + 1):
+        problem = None
+    options = [] if problem else fix_options(round_no, layout)
+    return {
+        "options": options,
+        "problem": problem,
+        "escalation": outcome.message,
+        "failing": outcome.failing_ids,
+    }
+
+
+def retries_of(approved: list[dict[str, Any]], round_no: int) -> int:
+    return sum(1 for a in approved if a["round"] == round_no and a["answer"] == RETRY)
+
+
+def _outcome(check: dict[str, Any], playtest: dict[str, Any], rounds_done: int):
+    rules = [RuleResult(**r) for r in check["rules"]]
+    rate = SimpleNamespace  # the outcome reads only the three win shares of a playtest
+    shares = rate(
+        normal=rate(a_win_rate=playtest["normal"]["a_win_rate"]),
+        swapped=rate(a_win_rate=playtest["swapped"]["a_win_rate"]),
+        spawn_a_win_rate=playtest["spawn_a_win_rate"],
+    )
+    return round_outcome(rules, shares, rounds_done)  # type: ignore[arg-type]
 
 
 def fix_steps(round_no: int, options: int) -> list[dict[str, Any]]:
@@ -83,6 +134,8 @@ def fix_steps(round_no: int, options: int) -> list[dict[str, Any]]:
                 )
         return steps
 
+    if not options:  # nothing to test: the ideas are all there is
+        return [fix_progress(round_no, "ideas", 0.0), fix_progress(round_no, "ideas", 1.0)]
     return [
         fix_progress(round_no, "ideas", 0.0),
         *phase("testing", 0.2, 0.8),

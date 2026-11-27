@@ -83,7 +83,9 @@ def test_full_flow_with_stub_stages(settings: Settings) -> None:
     run = answer(settings, run.id, run.question["interrupt_id"], "move_spawn_b", calls)
     assert (run.status, run.question["round"]) == (RunStatus.WAITING, 2)
     run = answer(settings, run.id, run.question["interrupt_id"], "move_x", calls)
-    # Round 3's playtest is fair, so the run goes on to the scene.
+    assert (run.status, run.question["round"]) == (RunStatus.WAITING, 3)
+    assert run.question["problem"] == "failed"  # the stub's round 3 fails once
+    run = answer(settings, run.id, run.question["interrupt_id"], "stop", calls)
     assert (run.status, run.stage) == (RunStatus.DONE, "scene")
     assert calls.nodes["playtest"] == 3  # once per round, never repeated by a resume
     assert calls.nodes["scene"] == 1
@@ -91,8 +93,8 @@ def test_full_flow_with_stub_stages(settings: Settings) -> None:
     state = with_runner(settings, lambda runner: runner.state(run.id))
     assert state["scene"]["theme"] == "industrial"
     assert [t["name"] for t in state["scene"]["themes"]] == ["industrial", "desert"]
-    assert state["playtest"]["fair"] is True
-    assert [a["answer"] for a in state["approved"]] == ["move_spawn_b", "move_x"]
+    assert state["playtest"]["fair"] is False  # stopped: the map is built as it is
+    assert [a["answer"] for a in state["approved"]] == ["move_spawn_b", "move_x", "stop"]
     assert state["cost_usd"] == 0.0
     assert [v["version"] for v in state["layout_versions"]] == [1, 2, 3]
 
@@ -151,7 +153,8 @@ def test_pause_and_resume_survive_a_restart(settings: Settings) -> None:
     with pytest.raises(RunConflict, match="no longer pending"):
         answer(settings, paused.id, first_id, "move_x", calls)  # the round 1 id is dead now
 
-    done = answer(settings, paused.id, round2.question["interrupt_id"], "move_x", calls)
+    round3 = answer(settings, paused.id, round2.question["interrupt_id"], "move_x", calls)
+    done = answer(settings, paused.id, round3.question["interrupt_id"], "stop", calls)
     assert done.status is RunStatus.DONE
     with pytest.raises(RunConflict, match="not waiting"):
         answer(settings, paused.id, first_id, "move_x", calls)
@@ -161,7 +164,7 @@ def test_pause_and_resume_survive_a_restart(settings: Settings) -> None:
     assert calls.nodes["read"] == 1
     assert calls.nodes["playtest"] == 3
     assert calls.nodes["apply"] == 2
-    assert calls.nodes["approve"] == 4
+    assert calls.nodes["approve"] == 6
 
 
 def test_runs_table_mirrors_the_run(settings: Settings) -> None:
@@ -334,7 +337,8 @@ def test_a_start_input_never_restarts_a_run_that_has_started(settings: Settings)
     assert state_of(settings, run.id) == before  # nothing was reset
     assert with_runner(settings, lambda r: r.view(run.id)).question == run.question
 
-    done = answer(settings, run.id, run.question["interrupt_id"], "move_x")
+    round3 = answer(settings, run.id, run.question["interrupt_id"], "move_x")
+    done = answer(settings, run.id, round3.question["interrupt_id"], "stop")
     assert done.status is RunStatus.DONE
     final = state_of(settings, run.id)
     with pytest.raises(RunConflict, match="already started"):
@@ -396,7 +400,15 @@ def test_stub_data_comes_from_the_fixture_files() -> None:
     fixtures = stubs.FIXTURES / "pipeline"
     assert stubs.check_layout({}) == json.loads((fixtures / "check.json").read_text())
     reports = json.loads((fixtures / "playtest.json").read_text())
-    assert [stubs.playtest(n) for n in (1, 2, 3, 9)] == [*reports, reports[-1]]
+    unfair = reports[1]  # the sample is unfair through round 4, fair after the last round
+    assert [stubs.playtest(n) for n in (1, 2, 3, 4, 5, 9)] == [
+        reports[0],
+        unfair,
+        unfair,
+        unfair,
+        reports[2],
+        reports[2],
+    ]
 
 
 def test_view_does_not_force_a_stale_stage_over_a_newer_row(settings: Settings) -> None:

@@ -72,7 +72,8 @@ At the end of each fix round the run waits on a question with `kind` `fix_round`
 |---|---|---|
 | `rounds` | number | How many rounds there are (4), for "round 2 of 4" |
 | `round_kind` | `spawns`, `objective`, `obstacles`, `structure` | The kind of change this round may make |
-| `escalation` | string or null | Plain-sentence Alert for rounds 2 to 4: why the cheaper rounds were not enough (failing rule ids with numbers) and what this round may change. Null in round 1 |
+| `escalation` | string | One plain line for the Alert above the cards, always set: what fails (rule ids with numbers), what was tried ("Moving spawns wasn't enough", or "The map misses the goal" before round 1) and what this round may change and cost |
+| `failing` | list of numbers | Ids of the rules that still fail before this round, for "Rules 2 and 5 still fail" and the tooltips; 12 is the bots' fairness goal |
 | `problem` | `no_safe_change`, `failed` or null | Null: the round has 2 or 3 `options`. Otherwise it has none; the `question` text says which |
 | `options` | list of Option | The cards, best first |
 | `stop` | string | The answer id that ends the fix rounds (`stop`) |
@@ -116,7 +117,7 @@ The two states with no cards are questions too, not errors: the run stays `waiti
 | `option`, `options` | number or null | "Option 2 of 3" while `testing` or `retest` |
 | `bot_rounds_done`, `bot_rounds_total` | number or null | Bot rounds played of the planned ones for that option |
 
-**Stop.** While the round works there is no call to stop it: the app keeps the click and answers the next fix-round question with `stop` (the round's bots still finish).
+**Stop.** While the round works there is no call to stop it: the app keeps the click and answers the next fix-round question with `stop`. The round still runs to its end first (its model calls and bots, up to a couple of minutes) and its model spend still happens.
 
 ## Results
 
@@ -275,7 +276,7 @@ Every error is JSON: `{"error": {"code", "message", "details"?}}`. `details` is 
 | 409 | `conflict` | Not waiting, old `interrupt_id`, or the run is already running |
 | 413 | `too_large`, `image_too_big` | Body over the limit |
 | 415 | `unsupported_media_type`, `unsupported_type` | Wrong content type; image is not png, jpg or heic |
-| 422 | `validation_error`, `invalid_answer`, `missing_image`, `corrupt_image` | Bad body or layout; answer is not an option or `skip`; no `image` field; unreadable image |
+| 422 | `validation_error`, `invalid_answer`, `missing_image`, `corrupt_image` | Bad body or layout; answer is not one the question offers (an option id, `skip`, and on a fix round `stop`, or `retry` when offered); no `image` field; unreadable image |
 | 500 | `internal_error` | An unhandled server error |
 
 ## Not there yet

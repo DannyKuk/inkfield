@@ -103,7 +103,7 @@ Per rule (tolerances confirmed by the user 2026-11-27; `[validation.worse_by]` i
 
 | Rule | Its number | Worse when | Tolerance |
 |---|---|---|---|
-| 1 Spawns far apart | spawn-to-spawn walk as a share of the longest walk | the share drops | 1 point (0.7 m on the paper sample) |
+| 1 Spawns far apart | spawn-to-spawn walk as a share of the longest walk, before the rule rounds them | the share drops | 1 point (0.7 m on the paper sample) |
 | 3 No spawn camping | seconds to the first spot that sees a spawn | fewer seconds | 0.2 s (1 m of walk) |
 | 9 Passages wide enough | narrow passages | more of them | 0: one more is refused |
 | 10 No sealed areas | the biggest sealed area | bigger | 1 m² |

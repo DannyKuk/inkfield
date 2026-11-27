@@ -1170,3 +1170,11 @@ def unevenly(walls: list, seed: int) -> list:
 def test_a_random_map_in_uneven_pieces_is_closed_as_drawn_whole(seed):
     walls = [(w.a, w.b) for w in loose_outline(seed).walls]
     assert closings_of(unevenly(walls, seed)) == closings_of(walls)
+
+
+def test_a_tiny_piece_lying_back_beside_a_walls_end_does_not_run_it_on(way):
+    # a stroke drawn alongside the wall, its last 0.09 m a piece of its own
+    alongside = ((7.0, 10.14), (9.8, 10.09))
+    walls = [((0.0, 10.0), (10.0, 10.0)), ((11.74, 10.0), (20.0, 10.0))]
+    whole = closings_of(way([*walls, alongside]))
+    assert closings_of(way([*walls, *short_end(*alongside, last=0.09)])) == whole

@@ -1,9 +1,11 @@
 """The pipeline as a LangGraph graph.
 
     read <-> read_question (while the sketch leaves something unclear; read -> read after Jev)
-    read -> check -> playtest -> scene (when fair or out of rounds)
+    read -> check -> playtest -> scene (when the goal is met, or the 4 rounds are used up)
     else propose_fixes -> approve -> apply -> check -> playtest ...
-    approve: "retry" goes back to propose_fixes, "stop" on to the scene
+    approve: "retry" goes back to propose_fixes, "stop" on to the scene; a skip changes no map, so
+    apply goes straight to the next round (or the scene after round 4) without playing again
+    The scene of a map that misses the goal carries a note on what still fails.
 
 `read_question` and `approve` only ask and record: code above `interrupt()` runs again on
 resume, so bots and models get their own node before it.
@@ -32,6 +34,7 @@ from app.agent.state import (
     current_layout,
     current_version,
 )
+from app.fixes.outcome import LAST_ROUND, outcome_of
 from app.settings import Settings, get_settings
 
 log = logging.getLogger(__name__)
@@ -198,7 +201,10 @@ def build_graph(
         progress("scene", progress=0.0)
         built = await scene_stage.build_scene(current_layout(state), folder)
         progress("scene", progress=1.0)
-        return {"scene": {**built, "layout_version": current_version(state)}}
+        # Check and playtest describe the newest map: the scene follows a stop or the last round.
+        left = outcome_of(state["check"], state["playtest"], LAST_ROUND)
+        note = None if left.goal_met else left.message
+        return {"scene": {**built, "layout_version": current_version(state), "note": note}}
 
     def after_read(state: PipelineState) -> str:
         if state.get("read_again"):
@@ -209,9 +215,14 @@ def build_graph(
         answer = state["approved"][-1]["answer"]
         return {RETRY: "propose_fixes", STOP: "scene"}.get(answer, "apply")
 
+    def after_apply(state: PipelineState) -> str:
+        if state["layout_versions"][-1].get("round") == state["round"] - 1:
+            return "check"  # a fix was applied: rules and bots look at the new map
+        return "propose_fixes" if state["round"] <= MAX_FIX_ROUNDS else "scene"
+
     def after_playtest(state: PipelineState) -> str:
-        done = state["playtest"]["fair"] or state["round"] > MAX_FIX_ROUNDS
-        return "scene" if done else "propose_fixes"
+        left = outcome_of(state["check"], state["playtest"], state["round"] - 1)
+        return "propose_fixes" if left.next_round else "scene"
 
     g = StateGraph(PipelineState)
     for node in (read, read_question, check, playtest, propose_fixes, approve, apply, scene):
@@ -223,6 +234,6 @@ def build_graph(
     g.add_conditional_edges("playtest", after_playtest, ["scene", "propose_fixes"])
     g.add_edge("propose_fixes", "approve")
     g.add_conditional_edges("approve", after_approve, ["propose_fixes", "scene", "apply"])
-    g.add_edge("apply", "check")
+    g.add_conditional_edges("apply", after_apply, ["check", "propose_fixes", "scene"])
     g.add_edge("scene", END)
     return g.compile(checkpointer=checkpointer)

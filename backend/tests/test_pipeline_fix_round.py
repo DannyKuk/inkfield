@@ -80,7 +80,14 @@ def round_parts(monkeypatch: pytest.MonkeyPatch, fair_play) -> SimpleNamespace:
             parts.play()
         return 0, fair_play
 
-    monkeypatch.setattr("app.agent.check_stage.check_layout", rules_check)
+    def check_layout(layout):  # the paper sample misses must rules; a fixed map passes them all
+        report = rules_check(layout)
+        if layout == PAPER.model_dump(mode="json"):
+            return report
+        return {**report, "passed": True, "rules": [{**r, "passed": True} for r in report["rules"]]}
+
+    parts.check = check_layout
+    monkeypatch.setattr("app.agent.check_stage.check_layout", check_layout)
     monkeypatch.setattr("app.agent.playtest_stage.playtest_layout", playtest_layout)
     monkeypatch.setattr(fix_stage, "luna", luna)
     monkeypatch.setattr(fix_stage, "WORKERS", 1)
@@ -130,7 +137,7 @@ def test_one_round_is_proposed_approved_and_applied(settings: Settings, round_pa
     redone = apply_actions(PAPER, 1, parse_actions(1, chosen["actions"]))
     assert new["layout"] == redone.model_dump(mode="json") != first["layout"]
     assert [state[s]["layout_version"] for s in ("check", "playtest", "scene")] == [2, 2, 2]
-    checked = json.loads(json.dumps(rules_check(new["layout"])["rules"]))  # tuples as lists
+    checked = json.loads(json.dumps(round_parts.check(new["layout"])["rules"]))  # tuples as lists
     assert state["check"]["rules"] == checked
     assert state["cost_usd"] == pytest.approx(TURN_COST)
 

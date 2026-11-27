@@ -212,11 +212,13 @@ def test_only_the_offered_answers_are_taken(client: TestClient) -> None:
     assert settle(client, run["id"])["question"] == run["question"]
 
 
-def test_a_fair_playtest_ends_the_rounds_early(
+def test_a_met_goal_ends_the_rounds_early(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    real = stubs.playtest
+    real, rules = stubs.playtest, stubs.check_layout
     monkeypatch.setattr("app.agent.stubs.playtest", lambda n: real(5 if n >= 2 else n))
+    passing = {**rules({}), "rules": [{**r, "passed": True} for r in rules({})["rules"]]}
+    monkeypatch.setattr("app.agent.stubs.check_layout", lambda layout: passing)
     run = start(client)
     run = answer(client, run, run["question"]["options"][0]["id"])
     assert (run["status"], run["stage"], run["question"]) == ("done", "scene", None)

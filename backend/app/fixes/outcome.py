@@ -1,0 +1,99 @@
+"""Round outcome: is the goal met, what still fails, which round is next, and the UI message."""
+
+from dataclasses import dataclass, field
+
+from app.agent.playtest_stage import FAIR_BAND, is_fair
+from app.bots import PlaytestResult
+from app.rules.base import RuleResult
+
+LAST_ROUND = 4
+# round -> (what it changes, what it may do, change cost): the one place for the wording
+ROUNDS = {
+    1: ("the spawns", "move a spawn", "from 1"),
+    2: ("the objective", "move X", "from 2"),
+    3: ("cover", "add, shrink or move cover", "3-4"),
+    4: ("the structure", "add, shorten or remove walls, open a gap or remove cover", "5-6"),
+}
+TRIED = {1: "Moving spawns", 2: "Moving spawns and X", 3: "Changing spawns, X and cover"}
+
+
+@dataclass(frozen=True)
+class FailingRule:
+    id: int
+    name: str
+    value: float | None
+    threshold: float | None
+    unit: str
+    explanation: str
+
+
+@dataclass(frozen=True)
+class FairShare:
+    label: str
+    rate: float | None
+
+
+@dataclass(frozen=True)
+class Outcome:
+    goal_met: bool
+    failing_rules: list[FailingRule] = field(default_factory=list)
+    unfair: list[FairShare] = field(default_factory=list)  # the win shares outside the band
+    next_round: int | None = None  # None: goal met, or the rounds are used up
+    message: str = ""
+
+
+def _in_band(s: FairShare) -> bool:
+    return s.rate is not None and FAIR_BAND[0] <= s.rate <= FAIR_BAND[1]
+
+
+def _share_text(s: FairShare) -> str:
+    return "no result" if s.rate is None else f"{s.rate * 100:.0f}%"
+
+
+def _failing_text(rules: list[FailingRule], unfair: list[FairShare]) -> str:
+    parts = [f"rule {r.id} still fails ({r.name})" for r in rules]
+    if unfair:
+        worst = max(unfair, key=lambda s: 1.0 if s.rate is None else abs(s.rate - 0.5))
+        lo, hi = (round(b * 100) for b in FAIR_BAND)
+        parts.append(
+            f"the bots find it unfair (team A wins {_share_text(worst)} {worst.label}, "
+            f"fair is {lo}-{hi}%)"
+        )
+    return "; ".join(parts)
+
+
+def _message(done: int, rules: list[FailingRule], unfair: list[FairShare]) -> str:
+    what = _failing_text(rules, unfair)
+    if done >= LAST_ROUND:
+        return f"No more rounds: {what}. The scene is built from this map."
+    nxt = done + 1
+    area, may, cost = ROUNDS[nxt]
+    head = (
+        f"The map misses the goal: {what}."
+        if done == 0
+        else f"{TRIED[done]} wasn't enough: {what}."
+    )
+    return f"{head} Round {nxt} may change {area}: {may}. Cost is {cost} per change."
+
+
+def round_outcome(
+    check: list[RuleResult], playtest: PlaytestResult, rounds_done: int = 0
+) -> Outcome:
+    """The goal is met when the playtest is fair and every must rule passes.
+
+    `rounds_done` is 0 after the first check and playtest, then the last round that ran."""
+    failing = [
+        FailingRule(r.id, r.name, r.value, r.threshold, r.unit, r.explanation)
+        for r in check
+        if r.kind == "must" and not r.passed
+    ]
+    shares = [
+        FairShare("as laid out", playtest.normal.a_win_rate),
+        FairShare("with sides swapped", playtest.swapped.a_win_rate),
+        FairShare("pooled", playtest.spawn_a_win_rate),
+    ]
+    unfair = [] if is_fair(playtest) else [s for s in shares if not _in_band(s)]
+    if not failing and not unfair:
+        return Outcome(True, message="The map is fair and every must rule passes.")
+    nxt = rounds_done + 1 if rounds_done < LAST_ROUND else None
+    return Outcome(False, failing, unfair, nxt, _message(rounds_done, failing, unfair))

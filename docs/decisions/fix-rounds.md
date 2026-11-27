@@ -99,3 +99,8 @@ Ranking cases (numbers given, not measured):
 - On the paper sample the rules, not the bots, start the rounds; fixing the rules first can make the map less fair for a round (case 1), which round 2 (X) then fixes. The spike's 18 m move would now give spawn A's team 100%.
 - Rule 9 there can be fixed only by changing cover (round 3), so the run reaches round 3 even when spawns and X are fixed.
 - Model calls take 12–70 s; the UI shows live progress per round.
+
+## Round outcome and escalation message (2026-11-27)
+
+- `app/fixes/outcome.py` decides after each check and playtest: goal met (fair per `is_fair`, every *must* rule passes; failing *suggest* rules don't count), else the failing must rules, the win shares outside the 45–55% band, and the next round (rounds done + 1, none after round 4).
+- The one-line message is built by code from rule ids and names plus the one worst win share. Round 0 (before any round) says "The map misses the goal"; after a round "Moving spawns and X wasn't enough"; after round 4 "No more rounds ... The scene is built from this map." Wording and the per-round cost hint live in `ROUNDS` in that file.

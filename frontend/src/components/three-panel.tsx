@@ -129,12 +129,12 @@ export function ThreePanel({ runId, events }: { runId: string; events: readonly 
   }
 
   return (
-    <div className="flex min-h-64 flex-1 flex-col gap-2">
+    <div className="flex flex-1 flex-col gap-2">
       {scene?.note && <p className="text-sm text-muted-foreground">{scene.note}</p>}
       <div
         role="group"
         aria-label="3D view of the map. Drag to turn, scroll to zoom."
-        className="relative min-h-0 flex-1 overflow-hidden rounded-lg border"
+        className="relative min-h-64 flex-1 overflow-hidden rounded-lg border"
       >
         <div className="absolute inset-0">{body}</div>
       </div>

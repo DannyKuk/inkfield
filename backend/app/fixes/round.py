@@ -10,6 +10,7 @@ from app.agent.playtest_stage import is_fair
 from app.fixes.answer import Proposal, RoundLimits
 from app.fixes.cards import card
 from app.fixes.describe import _action as action_text
+from app.fixes.memo import CallMemo
 from app.fixes.outcome import Outcome, round_outcome
 from app.fixes.propose import ROUND_BUDGET_USD, LlmFor, Proposed, propose, round_spent, round_tag
 from app.fixes.rank import ROUNDS_PER_SIDE, BotProgress, BotRound, Option
@@ -100,11 +101,13 @@ def run_fix_round(
     llm_for: LlmFor | None = None,
     rounds_per_side: int = ROUNDS_PER_SIDE,
     workers: int | None = None,
+    memo: CallMemo | None = None,
 ) -> FixRound:
     """Call 1, bots; call 2 with call 1's results unless an option met the goal; re-test the best.
 
     `check_report` and `playtest` are the check and playtest stages' reports of `layout`
-    (`check_report` None: checked here). `on_event` gets each `propose_fixes` progress event."""
+    (`check_report` None: checked here). `on_event` gets each `propose_fixes` progress event.
+    `memo` keeps each answered call, and a call it already holds is not made again."""
     before = layout if isinstance(layout, Layout) else Layout.model_validate(layout)
     rules = [RuleResult(**r) for r in check_report["rules"]] if check_report else check(before)
     outcome = round_outcome(rules, _shares(playtest), round_no - 1)
@@ -137,7 +140,8 @@ def run_fix_round(
     ) as bots:
         for n in range(CALLS):
             emit("ideas", _IDEAS[n])
-            got = propose(
+            got = memo.get(n) if memo else None
+            got = got or propose(
                 run_id,
                 round_no,
                 before,
@@ -150,6 +154,8 @@ def run_fix_round(
                 settings=settings,
                 llm_for=llm_for,
             )
+            if memo and got.stopped is None:  # a stopped call is asked again on a rerun
+                memo.put(n, got)
             calls.append(got)
             if got.stopped:
                 stopped = got.stopped

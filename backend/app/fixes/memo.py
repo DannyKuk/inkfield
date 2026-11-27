@@ -1,0 +1,89 @@
+"""Answered proposer calls kept per run, round, try and call, so a round run again reuses them."""
+
+import json
+import logging
+import sqlite3
+from contextlib import closing
+from dataclasses import asdict
+from pathlib import Path
+
+from pydantic import ValidationError
+
+from app.fixes.actions import ActionRefused, parse_actions
+from app.fixes.answer import Proposal
+from app.fixes.propose import Proposed
+from app.settings import Settings, get_settings
+
+log = logging.getLogger(__name__)
+
+SCHEMA = """
+-- # not-a-prompt: SQL
+CREATE TABLE IF NOT EXISTS fix_calls (
+    run_id   TEXT NOT NULL,
+    round    INTEGER NOT NULL,
+    try      INTEGER NOT NULL,
+    call     INTEGER NOT NULL,
+    proposed TEXT NOT NULL,
+    PRIMARY KEY (run_id, round, try, call)
+)
+"""
+
+
+class CallMemo:
+    """One try of one fix round: `get(call)` gives a stored answer, `put` stores one."""
+
+    def __init__(self, path: Path, run_id: str, round_no: int, try_no: int) -> None:
+        self.path, self.key = path, (run_id, round_no, try_no)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with self._db() as db, db:
+            db.execute(SCHEMA)
+
+    def _db(self) -> closing[sqlite3.Connection]:
+        return closing(sqlite3.connect(self.path))
+
+    def get(self, call: int) -> Proposed | None:
+        with self._db() as db:
+            row = db.execute(
+                "SELECT proposed FROM fix_calls WHERE run_id = ? AND round = ? AND try = ?"
+                " AND call = ?",
+                (*self.key, call),
+            ).fetchone()
+        if row is None:
+            return None
+        try:
+            return _load(json.loads(row[0]), self.key[1])
+        except (ValueError, KeyError, TypeError, ActionRefused, ValidationError) as error:
+            log.warning("stored proposer call %s unreadable (%s): asked again", call, error)
+            return None
+
+    def put(self, call: int, proposed: Proposed) -> None:
+        data = asdict(proposed)
+        data["proposals"] = [
+            {
+                "actions": [a.model_dump(mode="json", exclude_none=True) for a in p.actions],
+                "rule_ids": p.rule_ids,
+                "reason": p.reason,
+            }
+            for p in proposed.proposals
+        ]
+        with self._db() as db, db:
+            db.execute(
+                "INSERT OR REPLACE INTO fix_calls VALUES (?, ?, ?, ?, ?)",
+                (*self.key, call, json.dumps(data)),
+            )
+
+
+def _load(data: dict, round_no: int) -> Proposed:
+    proposals = [
+        Proposal(parse_actions(round_no, p["actions"]), p["rule_ids"], p["reason"])
+        for p in data.pop("proposals")
+    ]
+    return Proposed(proposals=proposals, **data)
+
+
+def memo_for(run_id: str, round_no: int, try_no: int, settings: Settings | None = None) -> CallMemo:
+    """The memo of a fix round's try, beside the runs table and the run's ledger."""
+    from app.agent.runs import RUNS_DB  # here, not at the top: the agent imports this module
+
+    s = settings or get_settings()
+    return CallMemo(s.runs_dir / RUNS_DB, run_id, round_no, try_no)

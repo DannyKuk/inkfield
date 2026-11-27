@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 os.environ["MODEL_MODE"] = "replay"
+os.environ.pop("FIX_ROUNDS", None)  # the stub round unless a test asks for the real one
 
 XDIST_WORKERS = int(os.environ.get("PYTEST_XDIST_WORKER_COUNT", "0"))
 
@@ -45,16 +46,6 @@ def use_stub_stages(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("app.agent.playtest_stage.playtest_layout", playtest_layout)
 
 
-def use_stub_fix_round(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`propose_fixes` gives the fixture's options and progress: no model, no bots."""
-    from app.agent import stubs
-
-    def propose_round(*args):
-        return stubs.propose_round(*args)  # looked up on each call, so tests can patch it
-
-    monkeypatch.setattr("app.agent.fix_stage.propose_round", propose_round)
-
-
 def use_fake_blender(monkeypatch: pytest.MonkeyPatch) -> list:
     """The scene stage writes placeholder files; each call is kept as `(spec, glb, preview)`."""
     calls: list = []
@@ -73,11 +64,11 @@ def use_fake_blender(monkeypatch: pytest.MonkeyPatch) -> list:
 @pytest.fixture(autouse=True)
 def fake_stages(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     """Tests marked `real_stages` get the rules engine and the bots, the others the stubs;
-    only tests marked `real_fixes` get a real fix round."""
+    tests marked `real_fixes` set `FIX_ROUNDS=luna`, the others keep the stub round."""
     if not request.node.get_closest_marker("real_stages"):
         use_stub_stages(monkeypatch)
-    if not request.node.get_closest_marker("real_fixes"):
-        use_stub_fix_round(monkeypatch)
+    if request.node.get_closest_marker("real_fixes"):
+        monkeypatch.setenv("FIX_ROUNDS", "luna")
 
 
 @pytest.fixture(autouse=True)

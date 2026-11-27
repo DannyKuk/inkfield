@@ -22,6 +22,7 @@ ENV_NAMES = [
     "LMSTUDIO_BASE_URL",
     "MODEL_MODE",
     "RUN_BUDGET_USD",
+    "FIX_ROUNDS",
     "BLENDER_PATH",
     "APP_ENV",
 ]

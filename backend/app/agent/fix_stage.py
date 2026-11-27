@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from app.fixes.actions import ActionRefused, apply_actions, parse_actions
+from app.fixes.memo import memo_for
 from app.fixes.propose import LlmFor
 from app.fixes.rank import ROUNDS_PER_SIDE
 from app.fixes.round import Events, run_fix_round
@@ -38,7 +39,7 @@ def propose_round(
     settings: Settings,
 ) -> tuple[dict[str, Any], float]:
     """What the round found (the question's fields; each card has its actions and `after`) and
-    its model spend. A retry runs the whole round again, so `retries` is only the stub's."""
+    its model spend. Answered calls are kept per try (`retries` so far), so a rerun reuses them."""
     found = run_fix_round(
         run_id,
         round_no,
@@ -50,6 +51,7 @@ def propose_round(
         llm_for=luna(settings),
         rounds_per_side=BOT_ROUNDS_PER_SIDE,
         workers=WORKERS,
+        memo=memo_for(run_id, round_no, retries, settings),
     )
     return found.found(), found.cost_usd
 

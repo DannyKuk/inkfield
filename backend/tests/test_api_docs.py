@@ -16,7 +16,7 @@ from app.agent.runs import RunStatus
 from app.api import errors
 from app.main import create_app
 from app.settings import Settings
-from tests.conftest import use_fake_blender, use_stub_fix_round, use_stub_stages
+from tests.conftest import use_fake_blender, use_stub_stages
 from tests.test_api_events import at_question, read_events, sample_layout
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,7 +30,6 @@ def stream(tmp_path_factory: pytest.TempPathFactory) -> Iterator[list[dict[str, 
     settings = Settings(_env_file=None, data_dir=tmp_path_factory.mktemp("data"))
     with pytest.MonkeyPatch.context() as patch, TestClient(create_app(settings)) as client:
         use_stub_stages(patch)  # the per-test fixtures of conftest do not reach a module fixture
-        use_stub_fix_round(patch)
         use_fake_blender(patch)
         run_id = client.post("/runs", json={"layout": sample_layout()}).json()["id"]
 

@@ -4,6 +4,8 @@ Round 1 on the paper sample is proposed, approved and applied; the next check an
 on the new version. The canned playtest is fair from round 2, so the run then ends at the scene.
 """
 
+# The graph test on recorded Luna answers comes with the live recordings of the fix rounds.
+
 import asyncio
 import json
 import logging
@@ -22,6 +24,9 @@ from app.agent.runs import PipelineRunner, RunStatus
 from app.bots import run as play
 from app.fixes import rank as rank_module
 from app.fixes.actions import apply_actions, parse_actions
+from app.fixes.answer import Proposal
+from app.fixes.memo import memo_for
+from app.fixes.propose import Proposed
 from app.layout import Layout
 from app.llm.cost import CostCallback
 from app.main import create_app
@@ -200,8 +205,51 @@ def test_a_cancel_ends_the_round_at_its_next_step_and_a_continue_runs_it_again(
     round_parts.play = None
     run = with_runner(settings, lambda runner: runner.run(run.id, None))
     assert (run.status, run.question["round"]) == (RunStatus.WAITING, 1)
-    assert len(round_parts.luna.seen) == 2  # a round cut short runs again, model call and all
-    assert run.cost_usd == pytest.approx(2 * TURN_COST)
+    assert len(round_parts.plays) > 1  # the bots play again: free
+    assert len(round_parts.luna.seen) == 1  # call 1's kept answer, not a new call
+    assert run.cost_usd == pytest.approx(TURN_COST)
+    state = with_runner(settings, lambda runner: runner.state(run.id))
+    assert state["cost_usd"] == pytest.approx(TURN_COST)  # the round's spend, counted once
+    assert [o["id"] for o in run.question["options"]] == ["option_1", "option_2", "option_3"]
+
+
+def test_a_retry_is_a_new_try_with_its_own_calls(settings: Settings, round_parts) -> None:
+    round_parts.luna.script = [RuntimeError("provider down"), said(THREE_GOOD)]
+    run, _ = start(settings, Calls())
+    assert (run.question["problem"], run.question["retry"]) == ("failed", "retry")
+    run = answer(settings, run.id, run.question["interrupt_id"], "retry")
+    assert run.question["problem"] is None and len(run.question["options"]) == 3
+    assert len(round_parts.luna.seen) == 2  # the failed call is not kept: the retry asks again
+    memo = memo_for(run.id, 1, 0, settings), memo_for(run.id, 1, 1, settings)
+    assert (memo[0].get(0), memo[1].get(0) is not None) == (None, True)
+
+
+def test_the_stub_round_is_the_default(
+    settings: Settings, round_parts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("FIX_ROUNDS")
+    stub = Settings(_env_file=None, data_dir=settings.data_dir)
+    assert stub.fix_rounds == "stub"
+    run, _ = start(stub, Calls())
+    assert [o["id"] for o in run.question["options"]] == ["move_spawn_b", "move_spawn_a"]
+    assert round_parts.luna.seen == [] and round_parts.plays == [] and run.cost_usd == 0
+
+
+def test_a_kept_call_reads_back_as_it_was_made(settings: Settings) -> None:
+    out = memo_for("run-1", 1, 0, settings)
+    proposed = Proposed(
+        diagnosis="d",
+        proposals=[Proposal(parse_actions(1, MOVE_B), [2], "Moves B (rule 2).")],
+        refusals=["r"],
+        notes=["n"],
+        cost_usd=0.001,
+        model_calls=2,
+        tool_calls=1,
+    )
+    out.put(0, proposed)
+    assert out.get(0) == proposed and out.get(1) is None
+    assert memo_for("run-1", 2, 0, settings).get(0) is None  # another round
+    assert memo_for("run-2", 1, 0, settings).get(0) is None  # another run
 
 
 def test_the_round_plays_real_bots_in_a_pool_from_its_thread(

@@ -145,10 +145,12 @@ def build_graph(
                 raise fix_stage.RoundStopped
             write(event)
 
-        # The round blocks for minutes (model calls, bots): off the event loop. The cards and
-        # their cost are in the checkpoint before `approve` asks, so a resume never pays again.
+        # The round blocks for minutes (model calls, bots): off the event loop. The cards are in
+        # the checkpoint before `approve` asks, and each answered call is kept while the round
+        # runs, so neither a resume nor a round cut short pays for a call twice.
+        real = settings.fix_rounds == "luna"
         found, cost = await _to_the_end(
-            fix_stage.propose_round,
+            fix_stage.propose_round if real else stubs.propose_round,
             config["configurable"]["thread_id"],
             state["round"],
             current_layout(state),

@@ -30,13 +30,27 @@ from app.fixes.answer import (
     known_rule_ids,
     one_line,
 )
+from app.fixes.config import load_config
+from app.fixes.tools import MAX_CALLS
 from app.layout import Layout
 from app.prompts import load_prompt
 
 FIXTURES = Path(__file__).parent / "fixtures"
 PAPER = Layout.model_validate(json.loads((FIXTURES / "paper-sketch.layout.json").read_text()))
 RECORDED = FIXTURES / "recorded" / "luna" / "01-structured-paper.json"
-LIMITS = RoundLimits(move_cap_fraction=0.2, marker_clearance_m=2.0, keep_out_m=4.0, tool_calls=5)
+LIMITS = RoundLimits()
+
+
+def test_limits_default_to_the_validation_and_tool_config():
+    config = load_config()
+    assert LIMITS == RoundLimits(
+        move_cap_fraction=config["validation"]["move_cap_fraction"],
+        marker_clearance_m=config["validation"]["marker_clearance_m"],
+        keep_out_m=config["validation"]["keep_out_m"],
+        tool_calls=MAX_CALLS,
+    )
+    _, request = fix_round_prompt(1, PAPER, "m", RoundLimits(keep_out_m=6, tool_calls=2))
+    assert "at least 6 m from both" in request and "at most 2 times" in request
 
 
 def spawn_move(spawn: str = "b", x: float = 52.7, y: float = 18.7) -> dict:

@@ -215,11 +215,7 @@ def _with_ids(reason: str, ids: list[int]) -> str:
 def _summary(actions: Any) -> str:
     """The proposal's actions as short code-made text, so a refusal says which fix it was."""
     items = actions if isinstance(actions, list) else []
-    texts = [
-        action_text({**a, "kind": a.get("action")} if isinstance(a, dict) else a)
-        for a in items[:MAX_ACTIONS]
-    ]
-    return "; ".join(texts) or "no actions"
+    return "; ".join(action_text(a) for a in items[:MAX_ACTIONS]) or "no actions"
 
 
 @dataclass
@@ -319,12 +315,12 @@ def check_answer(round_no: int, layout: Layout, answer: Any) -> CheckedAnswer:
 
 @dataclass(frozen=True)
 class RoundLimits:
-    """Validation numbers the prompt states; the caller reads them from the fix-round config."""
+    """The limits the prompt states; the defaults are the ones validation and the tools use."""
 
-    move_cap_fraction: float  # of the map's longest side
-    marker_clearance_m: float
-    keep_out_m: float
-    tool_calls: int = _CONFIG["tools"]["max_calls"]  # per model call, as the check tools count
+    move_cap_fraction: float = _CONFIG["validation"]["move_cap_fraction"]  # of the longest side
+    marker_clearance_m: float = _CONFIG["validation"]["marker_clearance_m"]
+    keep_out_m: float = _CONFIG["validation"]["keep_out_m"]
+    tool_calls: int = _CONFIG["tools"]["max_calls"]  # per model call
 
 
 def _g(value: float) -> str:

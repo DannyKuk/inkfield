@@ -26,6 +26,7 @@ from app.fixes.outcome import FAIRNESS_RULE_ID, ROUNDS
 from app.layout import Layout
 from app.prompts import load_prompt, prompt_sections
 from app.rules.base import load_rules
+from app.rules.grid import WALL_THICKNESS_M
 
 PROPOSALS = 3
 REASON_CHARS = 160  # model text shown on a card
@@ -381,6 +382,8 @@ def fix_round_prompt(
         move_cap_m=_g(limits.move_cap_fraction * max(layout.size_m)),
         move_cap_share=f"{_g(limits.move_cap_fraction * 100)}%",
         clearance_m=_g(limits.marker_clearance_m),
+        wall_thickness_m=_g(WALL_THICKNESS_M),
+        wall_line_m=_g(limits.marker_clearance_m + WALL_THICKNESS_M / 2),
         keep_out_m=_g(limits.keep_out_m),
         tool_calls=limits.tool_calls,
         proposals=PROPOSALS,

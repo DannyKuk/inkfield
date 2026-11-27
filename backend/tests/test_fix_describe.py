@@ -8,6 +8,7 @@ import pytest
 from app.fixes import describe
 from app.fixes.actions import MAX_COVER_POINTS, parse_actions
 from app.fixes.describe import MAX_CHARS, MAX_GRID, describe_map
+from app.fixes.validate import validate
 from app.layout import Layout
 from app.rules.base import check
 
@@ -444,3 +445,32 @@ def test_every_action_kind_reads_by_its_action_key(paper, report, playtest) -> N
         dumped = [a.model_dump(exclude_none=True) for a in parse_actions(round_no, [raw])]
         props = [{"round": round_no, "actions": dumped, "check": report, "playtest": playtest}]
         assert f"    {raw['action']}" in describe_map(paper, report, playtest, props)
+
+
+def test_walls_are_centre_lines_and_covers_say_their_side() -> None:
+    no_cover = Layout.model_validate_json((FIXTURES / "planted-no-cover-a.layout.json").read_text())
+    text = describe_map(no_cover)
+    assert "Walls (centre lines, 0.4 m thick):" in text
+    assert "  cover 5: low, x 45.2-46.8, y 10.2-11.8; 12.7 m from spawn B" in text
+    assert "Cover by side: nearer spawn A none; nearer spawn B 8 low." in text
+    assert "Spawn camping" not in text  # rule 3 passes there
+
+
+def test_camping_spots_give_a_screen_that_fixes_rule_3(paper) -> None:
+    markers = paper.markers.model_copy(update={"spawn_b": (57.0, 24.0)})  # round 1 of the run
+    moved = paper.model_copy(update={"markers": markers})
+    text = describe_map(moved)
+    assert "  spawn A: 1294 spots (323.5 m²) in x 36.2-61.8, y 12.8-47.2 see it;" in text
+    view = "    they lie in a 65° view from spawn A; a screen from (23.1, 22.7) to (23.1, 29)"
+    assert view in text and "spawn B:" not in text
+    wall = {"action": "add_wall", "a": [23.1, 22.7], "b": [23.1, 29]}
+    after = validate(moved, 4, parse_actions(4, [wall]))
+    assert next(r for r in check(after) if r.id == 3).passed
+
+
+def test_camping_spots_all_round_a_spawn_say_so() -> None:
+    markers = {"spawn_a": [10, 15], "spawn_b": [20, 15], "objective": [15, 25]}
+    open_box = Layout.model_validate({**synthetic(30, 30, 0, 0).model_dump(), "markers": markers})
+    text = describe_map(open_box)
+    assert "around spawn A: hide it by moving a spawn or walls" in text
+    assert "a screen from" not in text

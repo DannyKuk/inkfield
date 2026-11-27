@@ -219,8 +219,26 @@ def _outside_outline(
     return labels, ids, walls, closings
 
 
-def _closings(layout: Layout, max_gap_m: float) -> list[tuple[Point, Point]]:
-    """A line from each free wall end to the nearest point on another wall, if within the gap."""
+@dataclass(frozen=True)
+class _Ends:
+    """Each wall end (a ends, then b ends) against each wall: where it sits and what it touches."""
+
+    ends: np.ndarray  # (ends, 2)
+    owner: np.ndarray  # (ends,) its wall
+    raw: np.ndarray  # (ends, walls) the foot along the wall, unclipped, 0 to 1 on it
+    nearest: np.ndarray  # (ends, walls, 2) the nearest point on the wall
+    dist: np.ndarray  # (ends, walls) metres to it; its own wall inf
+    ahead: np.ndarray  # (ends, walls) it lies ahead of the end, or a little behind square
+    touch: np.ndarray  # (ends, walls) the end sits on that wall: joined there
+    runs: np.ndarray  # (walls,) a label per straight wall
+
+    @property
+    def joined(self) -> np.ndarray:
+        return self.touch.any(axis=1)
+
+
+def _wall_ends(layout: Layout) -> _Ends:
+    """Where each wall end sits; an end touching only its own straight wall behind it is free."""
     a = np.array([w.a for w in layout.walls], float)
     b = np.array([w.b for w in layout.walls], float)
     n = len(a)
@@ -237,19 +255,24 @@ def _closings(layout: Layout, max_gap_m: float) -> list[tuple[Point, Point]]:
     outward /= np.maximum(np.hypot(*outward.T), 1e-12)[:, None]
     along = ((nearest - ends[:, None, :]) * outward[:, None, :]).sum(axis=2)
     square = -np.sin(np.radians(JOIN_BEHIND_DEG)) * dist
-    ahead = along >= square
     dist[np.arange(len(ends)), owner] = np.inf
     touch = dist <= WALL_THICKNESS_M  # (ends, walls): the wall end sits on that wall
     runs = _straight_runs(ends, outward, owner, touch)
     # a short last piece lies on its own straight wall behind it: its own stroke, not a join
     behind = along < square - 1e-9  # pieces meeting exactly sit a rounding error apart
     touch &= ~behind | (runs[owner][:, None] != runs[None])
-    joined = touch.any(axis=1)
-    to = np.where(ahead, dist, np.inf)
-    _skip_joints(to, dist, raw, touch, runs, owner, np.flatnonzero(~joined), max_gap_m)
+    return _Ends(ends, owner, raw, nearest, dist, along >= square, touch, runs)
+
+
+def _closings(layout: Layout, max_gap_m: float) -> list[tuple[Point, Point]]:
+    """A line from each free wall end to the nearest point on another wall, if within the gap."""
+    e = _wall_ends(layout)
+    joined = e.joined
+    to = np.where(e.ahead, e.dist, np.inf)
+    _skip_joints(to, e.dist, e.raw, e.touch, e.runs, e.owner, np.flatnonzero(~joined), max_gap_m)
     best = to.argmin(axis=1)
-    free = ~joined & (to[np.arange(len(ends)), best] <= max_gap_m)
-    return [(tuple(ends[i]), tuple(nearest[i, best[i]])) for i in np.flatnonzero(free)]
+    free = ~joined & (to[np.arange(len(e.ends)), best] <= max_gap_m)
+    return [(tuple(e.ends[i]), tuple(e.nearest[i, best[i]])) for i in np.flatnonzero(free)]
 
 
 def _skip_joints(
@@ -361,23 +384,41 @@ class _Walls:
         self.sin = np.abs(np.outer(self.unit[:, 0], self.unit[:, 1]) - np.outer(*self.unit.T[::-1]))
 
     @cached_property
-    def onward(self) -> np.ndarray:
-        """(ends, ends), a ends then b ends: two walls that meet end to end and run straight on."""
-        n = len(self.a)
+    def apart(self) -> np.ndarray:
+        """(ends, ends), a ends then b ends: metres between two wall ends."""
         ends = np.concatenate([self.a, self.b])
-        owner = np.tile(np.arange(n), 2)
+        return np.hypot(*(ends[:, None, :] - ends[None]).transpose(2, 0, 1))
+
+    @cached_property
+    def onward(self) -> np.ndarray:
+        """(ends, ends): two walls that meet end to end and run straight on."""
+        owner = np.tile(np.arange(len(self.a)), 2)
         outward = np.concatenate([-self.unit, self.unit])
         straight = -(outward @ outward.T) >= np.cos(np.radians(STRAIGHT_DEG))
-        meets = np.hypot(*(ends[:, None, :] - ends[None]).transpose(2, 0, 1)) <= WALL_THICKNESS_M
-        return straight & meets & (owner[:, None] != owner[None])
+        return straight & (self.apart <= WALL_THICKNESS_M) & (owner[:, None] != owner[None])
+
+    def after(self, end: int, seen: set[int]) -> int | None:
+        """The end where the run goes on from this end: the nearest, so no short piece is missed."""
+        n = len(self.a)
+        nxt = [k for k in np.flatnonzero(self.onward[end]) if k % n not in seen]
+        return int(min(nxt, key=lambda k: self.apart[end, k])) if nxt else None
+
+    def beyond(self, end: int, seen: set[int]) -> float:
+        """Metres the run goes on from this end, up to a wall's thickness."""
+        n, seen, gone = len(self.a), set(seen), 0.0
+        while gone <= WALL_THICKNESS_M and (nxt := self.after(end, seen)) is not None:
+            seen.add(nxt % n)
+            gone += self.length[nxt % n]
+            end = (nxt + n) % (2 * n)
+        return gone
 
     def run(self, i: int) -> list[tuple[int, bool]]:
         """The straight run through wall i, end to end: (wall, whether the run goes a to b)."""
         n = len(self.a)
         run, seen = [(i, True)], {i}
         for end, ahead in ((i + n, True), (i, False)):
-            while (nxt := np.flatnonzero(self.onward[end])).size and nxt[0] % n not in seen:
-                j, at_a = int(nxt[0] % n), bool(nxt[0] < n)
+            while (nxt := self.after(end, seen)) is not None:
+                j, at_a = nxt % n, nxt < n
                 seen.add(j)
                 if ahead:
                     run.append((j, at_a))
@@ -407,7 +448,8 @@ def _drawing(
     loose = [np.zeros(len(t), bool) for t in walls.t]
     _doubled(walls, grid, near_held, loose, chosen)
     ends = np.concatenate([walls.a, walls.b])
-    _overshoots(walls, grid, near_held, loose, _at(grid, to_ink, ends) <= reach + OVERSHOOT_M)
+    near = _at(grid, to_ink, ends) <= reach + OVERSHOOT_M
+    _overshoots(walls, grid, near_held, loose, near & ~_wall_ends(layout).joined)
     bridged = _behind_rooms(walls, grid, to_held, to_room, outside, to_ink <= reach, loose, chosen)
     if len(bridged):  # a room's side walls standing on that outline are not drawing outside it
         for i in chosen:
@@ -507,10 +549,10 @@ def _long(mask: np.ndarray, along: np.ndarray) -> np.ndarray:
 
 
 def _overshoots(
-    walls: _Walls, grid: Grid, near_held: np.ndarray, loose: list[np.ndarray], near: np.ndarray
+    walls: _Walls, grid: Grid, near_held: np.ndarray, loose: list[np.ndarray], free: np.ndarray
 ) -> None:
-    """Mark each free wall end (of those `near`, a then b ends) that runs on at most
-    `OVERSHOOT_M` past a junction, over pieces end to end."""
+    """Mark each of the `free` wall ends (a then b ends) that runs on at most `OVERSHOOT_M` past
+    a junction, over pieces end to end."""
     n = len(walls.a)
     ends = np.concatenate([walls.a, walls.b])
     owner = np.tile(np.arange(n), 2)
@@ -518,7 +560,6 @@ def _overshoots(
     t = np.clip((rel * walls.d[None]).sum(axis=2) / np.maximum(walls.length**2, 1e-12), 0.0, 1.0)
     dist = np.hypot(*(rel - t[..., None] * walls.d[None]).transpose(2, 0, 1))
     dist[np.arange(len(ends)), owner] = np.inf
-    free = ~(dist <= WALL_THICKNESS_M).any(axis=1) & near
     if not free.any():
         return
     skew = walls.sin > np.sin(np.radians(STRAIGHT_DEG))
@@ -539,25 +580,25 @@ def _overshoots(
             [np.nanmin(at, axis=1, initial=np.inf), np.nanmin(1 - at, axis=1, initial=np.inf)]
         )
     first *= np.tile(walls.length, 2)  # metres from each end to its wall's nearest junction
-    onward = walls.onward
     for start in np.flatnonzero(free):
-        path, walked, end = [], 0.0, start
+        path, walked, end, seen = [], 0.0, start, set()
         while walked <= OVERSHOOT_M:
             i, at_a = owner[end], end < n
             other = end + n if at_a else end - n
+            seen.add(i)
             # the run must go on past the junction: a short spur ending on a corner is drawing
-            past = first[end] < walls.length[i] - WALL_THICKNESS_M or onward[other].any()
-            if past and walked + first[end] <= OVERSHOOT_M + 1e-6:
+            if walked + first[end] <= OVERSHOOT_M + 1e-6 and (
+                walls.length[i] - first[end] + walls.beyond(other, seen) > WALL_THICKNESS_M
+            ):
                 for j, from_a, upto in [*path, (i, at_a, first[end])]:
                     along = (walls.t[j] if from_a else 1.0 - walls.t[j]) * walls.length[j]
                     loose[j] |= along <= upto + 1e-9
                 break
             path.append((i, at_a, walls.length[i]))
             walked += walls.length[i]
-            nxt = np.flatnonzero(onward[other])
-            if not nxt.size:
+            if (nxt := walls.after(other, seen)) is None:
                 break
-            end = nxt[0]
+            end = nxt
 
 
 def _held(layout: Layout, grid: Grid, labels: np.ndarray, ground: np.ndarray) -> list[set[int]]:

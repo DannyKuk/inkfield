@@ -19,6 +19,8 @@ SIDE_M = 0.25  # the floor this close beside a gap says which side it is on (not
 DEEP_M = 0.5  # and the floor this close is where the walk round starts
 SHUT_M = 0.05  # half the thickness of the line that shuts a gap
 ROUND_M = 2.0  # a walk round a cluster of covers stays this close to it
+LONG_M = 4.0  # floor cut off between covers longer than this is a lane, not part of a cluster
+NEAR_M = 0.4  # a pocket this close to `min_width_m` on the grid is measured exactly
 
 
 @rule(9)
@@ -68,14 +70,9 @@ class WalkTest:
         self.reach = self.detour_m / 2 + DEEP_M + 1.0  # a walk round a gap stays this close
         coarse = ctx.grid.cell_m
         step = round(coarse / FINE_M)
-        xs = [g.middle[0] for g in narrow]
-        ys = [g.middle[1] for g in narrow]
         rows, cols = ctx.grid.shape
-        # the area the tests can reach, on whole coarse cells so the map's outline lines up
-        cr0 = max(floor((min(ys) - self.reach) / coarse), 0)
-        cr1 = min(ceil((max(ys) + self.reach) / coarse), rows)
-        cc0 = max(floor((min(xs) - self.reach) / coarse), 0)
-        cc1 = min(ceil((max(xs) + self.reach) / coarse), cols)
+        # the whole map, so what counts never depends on narrow gaps elsewhere on it
+        cr0, cr1, cc0, cc1 = 0, rows, 0, cols
         self.origin = (cc0 * coarse, cr0 * coarse)
         on_map, blocked = ctx.on_map[cr0:cr1, cc0:cc1], ctx.grid.blocked[cr0:cr1, cc0:cc1]
         up = lambda m: np.repeat(np.repeat(m, step, axis=0), step, axis=1)  # noqa: E731
@@ -127,10 +124,13 @@ class WalkTest:
         touching = [self._touching(g) for g in narrow]
         boxes = ndimage.find_objects(self.labels)
         near_wall = ndimage.distance_transform_edt(~self.walls) * FINE_M <= shut_m
+        clear = ndimage.distance_transform_edt(~self.base) * FINE_M  # room to the nearest obstacle
         pocket = {
             n
             for n in sorted(set().union(*touching))
-            if self._pocket(self.labels[boxes[n - 1]] == n, boxes[n - 1], near_wall, min_m)
+            if self._pocket(
+                self.labels[boxes[n - 1]] == n, boxes[n - 1], near_wall, clear, index, min_m
+            )
         }
         group = {n: n for n in pocket}
 
@@ -176,17 +176,34 @@ class WalkTest:
         found = self.labels[r0:r1, c0:c1][beside]
         return {int(n) for n in np.unique(found[found > 0])}
 
-    def _pocket(self, region: np.ndarray, box, near_wall: np.ndarray, min_m: float) -> bool:
-        """Floor no wall bounds, away from the sheet's edge, nowhere `min_m` across."""
-        rows, cols = self.labels.shape
-        r, c = box
-        if r.start == 0 or c.start == 0 or r.stop == rows or c.stop == cols:
-            return False  # cut by the sheet's edge: its size is unknown
-        if (near_wall[box] & region).any():
+    def _pocket(self, region: np.ndarray, box, near_wall, clear, index, min_m: float) -> bool:
+        """Floor no wall bounds, no longer than `LONG_M` (else a lane), nowhere `min_m` across."""
+        if (near_wall[box] & region).any() or self._length(region) > LONG_M:
             return False
-        # a cell a cover or shut line touches is blocked: floor reads up to a cell narrow each side
-        across = 2 * (ndimage.distance_transform_edt(np.pad(region, 1)).max() + 1) * FINE_M
-        return round(across, 1) < min_m
+        room = np.where(region, clear[box], 0.0)
+        if round(2 * room.max(), 1) < min_m - NEAR_M:
+            return True
+        # near the limit: the widest place exactly, round the best cells
+        rr, cc = np.nonzero(room >= room.max() - FINE_M)
+        best = 0.0
+        for r, c in sorted(zip(rr.tolist(), cc.tolist(), strict=True), key=lambda k: -room[k])[:5]:
+            x = (box[1].start + c + 0.5) * FINE_M + self.origin[0]
+            y = (box[0].start + r + 0.5) * FINE_M + self.origin[1]
+            for dx in np.arange(-FINE_M, FINE_M + 1e-9, FINE_M / 5):
+                for dy in np.arange(-FINE_M, FINE_M + 1e-9, FINE_M / 5):
+                    best = max(best, _clearance(index, (x + dx, y + dy), min_m))
+        return round(2 * best, 1) < min_m
+
+    @staticmethod
+    def _length(region: np.ndarray) -> float:
+        """The longest walk inside the region (from its far end, found by walking from any cell)."""
+        grid = Grid((region.shape[1] * FINE_M, region.shape[0] * FINE_M), FINE_M, ~region)
+        r, c = np.argwhere(region)[0]
+        for _ in range(2):
+            far = distance_field(grid, ((c + 0.5) * FINE_M, (r + 0.5) * FINE_M))
+            far[~np.isfinite(far)] = -1.0
+            r, c = np.unravel_index(int(np.argmax(far)), far.shape)
+        return float(far[r, c])
 
     def _round_adds(self, cells, gaps: list[Gap], entries: list[Gap], ground: int, index) -> float:
         """How much longer walking round the cluster is than walking through it, at worst, between
@@ -318,3 +335,14 @@ def _dominant(labels: np.ndarray, near: np.ndarray) -> int:
     found = np.unique(labels)
     counts = [(int((labels == n).sum()), -float(near[labels == n].min()), -int(n)) for n in found]
     return -max(counts)[2]
+
+
+def _clearance(index, point: tuple[float, float], limit: float) -> float:
+    """How far from the point to the nearest wall or cover face (at most `limit`)."""
+    x, y = point
+    pad = limit + 0.4
+    best = limit
+    for n in index.near_box((x - pad, y - pad, x + pad, y + pad)):
+        item = index.items[n]
+        best = min([best, *(to_edge(x, y, e)[0] - item.radius for e in item.edges)])
+    return best

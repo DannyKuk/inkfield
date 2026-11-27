@@ -157,6 +157,7 @@ def test_ground_called_outside_is_refused_before_the_move_cap(round_no, raw, rea
 # | paper: B 18 m beyond the right wall (case 2) | move cap, which comes first |
 # | slanted outline, gap closed: A to (5.5, 34), past the closing | refused if called outside; |
 # |   line, on ground a marker walks to through the gap          | valid if "map" or no answer |
+# | the same with a 5 m gap, not closed: A under the slant / past the box | valid / refused |
 # | one wall, no closed outline: past the box of walls and markers | refused |
 # | no walls | the whole sheet is the map: valid |
 # | B on wall 0's centre line | on the map; clearance: stands on wall 0 |
@@ -190,6 +191,14 @@ def test_ground_past_a_closed_gap_is_the_map_unless_called_outside(answer, valid
         run(layout, 1, past_the_gap)
     else:
         assert "stands on ground called outside the map" in refusal(layout, 1, past_the_gap)
+
+
+def test_a_gap_too_wide_to_close_leaves_the_ground_behind_it_on_the_map():
+    walls = SLANTED["walls"][:3] + [((5.5, 28.5), (5.0, 5.0))]  # a 5 m gap
+    wide = make(**dict(SLANTED, a=(10.0, 28.0), walls=walls))
+    run(wide, 1, {"action": "move_spawn", "spawn": "a", "to": [5.5, 34.0]})
+    reason = refusal(wide, 1, {"action": "move_spawn", "spawn": "a", "to": [4.0, 32.0]})
+    assert reason == "spawn A at (4.0, 32.0) is outside the drawn map"
 
 
 @pytest.mark.parametrize(

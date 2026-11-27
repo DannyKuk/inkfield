@@ -59,7 +59,7 @@ Added while building round 4 (2026-11-27), not yet confirmed by the user; tune i
 Every proposal and variant, in this order; the first failure is the one-line reason shown to Luna and in logs:
 
 1. **Round:** only the round's actions; every index exists.
-2. **Bounds:** every point inside `size_m` (edges allowed); a moved spawn or X stands on the map: inside the drawn outline and not on ground the user called outside (decided 2026-11-27, below).
+2. **Bounds:** every point inside `size_m` (edges allowed); a moved spawn or X stands on the map: inside the drawn outline and not on ground the user called outside (decided 2026-11-27, below; the outline part is checked right after step 3).
 3. **Move cap** as above.
 4. **Marker clearance:** a moved spawn or X is at least 2 m from every wall face and cover edge. Only moved markers are checked; the user's own placement stays as drawn.
 5. **Keep-out:** added, moved or resized cover and walls stay at least 4 m from every spawn and X (only the changed shapes are checked).
@@ -89,7 +89,9 @@ Added while building, decided by the main session for the user: how it reads in 
 | Paper sample: spawn A onto the ground called outside, e.g. (5.5, 30) | Refused: called outside |
 | Paper sample: B 18 m beyond the right wall (case 2) | Refused: move cap, which comes first |
 | Slanted outline with a 3.2 m gap, closed by the map area: A to (5.5, 34), just past the closing line on ground a marker walks to through the gap | Called "outside": refused. Called "part of the map", or not answered: valid. The map area keeps unanswered ground, and the read stage asks before any fix round |
-| One wall, no closed outline: X 2 m up to (30, 8), past the box round walls and markers | Refused: outside the drawn map. Without an outline the map is that box plus 0.2 m, as for the rules and bots |
+| The same outline with a 5 m gap, too wide to close: A to (5.5, 34) or (8, 35.5), under the slant | Valid: the map area doesn't close the gap, so that ground is the map and nobody is asked. Past the box round walls and markers, (4, 32): refused |
+| One wall, no closed outline: X 2 m up to (30, 8), past the box round walls and markers | Refused: outside the drawn map. Without an outline the map is that box plus 0.2 m, as for the rules and bots, so the outermost spawn or X can't move outward |
+| Limit: the same, spawn B (55, 20) moved along the box's right edge to (55, 25) | Refused, though B never left the box: the box takes a cell by its centre, and B's new cell is centred at 55.25, past 55.2. Only a marker's own cell is always on the map |
 | No walls at all | Valid anywhere in `size_m`: nothing is drawn to be outside of, and nothing can be called outside |
 | B on wall 0's centre line, (46.7, 12.6) | A wall's cells are on the map, so clearance refuses it: "spawn B stands on wall 0". A point in a wall's outer half may read as outside the drawn map instead (0.5 m cells); refused either way |
 

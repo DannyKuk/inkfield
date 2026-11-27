@@ -77,3 +77,32 @@ Cut-off ground stays when the user drew something in it: a cover, or a wall more
 Limits:
 - A 3 m wide corridor drawn along the outside of the outline looks like a doubled line, so the ground beyond it is asked about. The user decides, as for any gap.
 - Also before this change: when the wings' walls come in 2.5 m pieces, the gap at a wing's door into the building is closed to the end of a yard-wall piece instead of across the door. The wing then counts as the markers' ground and the yard between the wings is asked about (the test row is marked as expected to fail).
+
+## Rooms against the outline (#180)
+
+**Decision (user, 2026-11-26):** a marker-free room built against the inside of the outline no longer keeps the outside. Before, it put more than 2 m between the markers' ground and that stretch of outline, so the stretch counted as drawing. Code: `_behind_rooms` in `app/rules/map_area.py`; tests in `backend/tests/test_map_area.py`, one per row of the case table in #180, both stroke orders, plus a sweep of 48 room and 30 store-wall placements.
+
+1. **Outside ground** is ground that walls and closed gaps cut off from every marker and that reaches the edge of the drawing. Markers walk to 10 m² or more of it: asked, and it goes only on "outside". Less: it stays. None: it goes without a question.
+2. It is **kept** without a question when the user drew in it: a cover, or a wall more than 2 m from the markers' ground. The outline drawn twice and a corner drawn past don't count as drawing (#177).
+3. A wall with a marker-free room right behind it is the outline, not drawing, when the same straight wall is the outline right beside the room for at least 1 m, on at least one side. The room counts as part of the building it is built against, for that wall only.
+4. A wall that only carries on into a building (markers' ground on both sides) or only along other rooms is not the outline beside the room. So a wall across a yard stays drawing however far it runs into the buildings, and the yard is kept.
+5. The direction a stroke was drawn in never matters.
+
+**What is measured**
+- **Marker-free room:** ground that walls or closed doors cut off from the markers and that doesn't reach the drawing's edge (an alcove behind a closed mouth counts).
+- **Right beside, right behind:** the 0.5 m cell 0.75 m from the wall's centre line. A sample that lands in a wall cell reads the ground next to it.
+- **The outline right beside the room:** markers' ground right beside the wall on the room's side, and the same outside ground right behind it.
+- **Same straight wall:** pieces end to end that turn less than 20°.
+- **1 m** (`MIN_OUTLINE_M`): only a safety margin; at 0 no table row changes.
+- **Room side walls:** any wall within 0.75 m of that freed stretch of outline is not drawing in the outside, on either face. A wall leaving the outer face there gets the region asked about, as it would with no room; it never goes silently.
+
+**Questions the user answered**
+1. A wall the code cannot tell from the outline keeps the ground, without a question (the safe side).
+2. A room in a corner of the outline is asked about: one side of outline beside it is enough.
+3. A room filling a whole outline wall keeps the ground: no outline is left beside it. At 2.5 m deep it is a doubled line and is asked about (#177).
+
+**Speed:** the same as main on the samples (paper 5.1 ms, digital 3.4 ms, same run); random maps of 400 walls inside a 100 × 80 m outline with a slanted bottom wall, a 3 m gap and, on every other map, a room on that wall: median 84 ms against main's 82 (about 3% more). On those 120 maps the map without answers is the same as main's, the stroke order never changes the questions, and each room map is asked about exactly as the same map without the room. 15 maps get a question main doesn't ask: 14 have the planted room; on the other, the random walls close off ground along the outline, which then is a marker-free room too. Every one is asked, none goes silently.
+
+The side-wall measure also settles the room that starts 1 m from the gap (row 8 in #180, thought to need #217): the outline's free end is still closed to the room's side wall, but the bit of that side wall in the outside ground is not drawing, so the outside is asked about (221 cells).
+
+**Limits.** Several "outside" answers together can cut off ground that no question showed (#216; a strict expected failure in the tests). A wing's door closed to the end of a yard-wall piece instead of across the door still joins the wing to the markers (#217; also an expected failure).

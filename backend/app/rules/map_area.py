@@ -1,6 +1,7 @@
 """Which cells are the map: the box round walls and markers, less the ground outside the outline."""
 
 from dataclasses import dataclass
+from functools import cached_property
 
 import numpy as np
 from scipy.ndimage import binary_dilation, binary_erosion, distance_transform_edt, label
@@ -18,6 +19,8 @@ PARALLEL_DEG = 15.0
 OVERSHOOT_M = 3.0  # a wall running on this far past a corner is the corner drawn past
 STRAIGHT_DEG = 20.0  # pieces end to end that turn less than this are one straight run
 STEP_M = 0.25
+BESIDE_M = 0.75  # the cell this far from a wall's centre line is right beside it, clear of the wall
+MIN_OUTLINE_M = 1.0  # the outline must run on beside a room at least this far; a safety margin
 
 Point = tuple[float, float]
 Gap = tuple[Point, Point]
@@ -224,14 +227,21 @@ def _drawn_in(
     for cover in layout.covers:
         _mark_polygon(ink, grid.cell_m, cover.points)
     drawn = {int(i) for i in np.unique(labels[ink]) if i in ids}
-    near_held = distance_transform_edt(~held) * grid.cell_m <= OUTLINE_REACH_M
+    to_held = distance_transform_edt(~held) * grid.cell_m
     # Loose strokes only take ink away, so only the whole walls' ink in an area is looked at again.
-    ink = binary_dilation(walls) & ~near_held & np.isin(labels, [i for i in ids if i not in drawn])
+    ink = binary_dilation(walls) & (to_held > OUTLINE_REACH_M)
+    ink &= np.isin(labels, [i for i in ids if i not in drawn])
     drawn |= {int(i) for i in np.unique(labels[ink]) if i not in walked}
     ink &= np.isin(labels, list(walked))
     if not ink.any():
         return drawn
-    pieces = _drawing(layout, grid, near_held, distance_transform_edt(~ink) * grid.cell_m)
+    rooms = (labels > 0) & ~held & ~np.isin(labels, ids)  # cut off, not at the box's edge
+    to_room, to_ink = (distance_transform_edt(~mask) * grid.cell_m for mask in (rooms, ink))
+    # a wall cell reads as the ground next to it, so the cell behind a wall is never just wall
+    apart, (rows, cols) = distance_transform_edt(labels == 0, return_indices=True)
+    outside = np.where(apart <= 1.5, labels[rows, cols], 0)
+    outside[~np.isin(outside, ids)] = 0
+    pieces = _drawing(layout, grid, to_held, to_room, to_ink, outside)
     if pieces is not None:
         drawing = np.zeros(grid.shape, bool)
         for a, b in pieces:
@@ -260,12 +270,45 @@ class _Walls:
         # (walls, walls): the sine of the angle between two walls, either way round
         self.sin = np.abs(np.outer(self.unit[:, 0], self.unit[:, 1]) - np.outer(*self.unit.T[::-1]))
 
+    @cached_property
+    def onward(self) -> np.ndarray:
+        """(ends, ends), a ends then b ends: two walls that meet end to end and run straight on."""
+        n = len(self.a)
+        ends = np.concatenate([self.a, self.b])
+        owner = np.tile(np.arange(n), 2)
+        outward = np.concatenate([-self.unit, self.unit])
+        straight = -(outward @ outward.T) >= np.cos(np.radians(STRAIGHT_DEG))
+        meets = np.hypot(*(ends[:, None, :] - ends[None]).transpose(2, 0, 1)) <= WALL_THICKNESS_M
+        return straight & meets & (owner[:, None] != owner[None])
+
+    def run(self, i: int) -> list[tuple[int, bool]]:
+        """The straight run through wall i, end to end: (wall, whether the run goes a to b)."""
+        n = len(self.a)
+        run, seen = [(i, True)], {i}
+        for end, ahead in ((i + n, True), (i, False)):
+            while (nxt := np.flatnonzero(self.onward[end])).size and nxt[0] % n not in seen:
+                j, at_a = int(nxt[0] % n), bool(nxt[0] < n)
+                seen.add(j)
+                if ahead:
+                    run.append((j, at_a))
+                else:
+                    run.insert(0, (j, not at_a))
+                end = j + n if at_a else j
+        return run
+
 
 def _drawing(
-    layout: Layout, grid: Grid, near_held: np.ndarray, to_ink: np.ndarray
+    layout: Layout,
+    grid: Grid,
+    to_held: np.ndarray,
+    to_room: np.ndarray,
+    to_ink: np.ndarray,
+    outside: np.ndarray,
 ) -> list[tuple[Point, Point]] | None:
-    """The walls near the ink (`to_ink`: metres to it) less the strokes that only sketch the
-    outline loosely: doubled lines and overshooting corners. None: nothing to take away."""
+    """The walls near the ink less the strokes that are the outline after all: doubled lines,
+    overshooting corners, the outline behind a room. None: nothing to take away. `to_*`: metres;
+    `outside`: the label of the ground at the box's edge, else 0."""
+    near_held = to_held <= OUTLINE_REACH_M
     walls = _Walls(layout)
     reach = WALL_THICKNESS_M + 2 * grid.cell_m
     points = np.concatenate([walls.a[i] + t[:, None] * walls.d[i] for i, t in enumerate(walls.t)])
@@ -275,6 +318,12 @@ def _drawing(
     _doubled(walls, grid, near_held, loose, chosen)
     ends = np.concatenate([walls.a, walls.b])
     _overshoots(walls, grid, near_held, loose, _at(grid, to_ink, ends) <= reach + OVERSHOOT_M)
+    bridged = _behind_rooms(walls, grid, to_held, to_room, outside, to_ink <= reach, loose, chosen)
+    if len(bridged):  # a room's side walls standing on that outline are not drawing outside it
+        for i in chosen:
+            points = walls.a[i] + walls.t[i][:, None] * walls.d[i]
+            apart = np.hypot(*(points[:, None, :] - bridged[None]).transpose(2, 0, 1))
+            loose[i] |= apart.min(axis=1) <= BESIDE_M
     if not any(loose[i].any() for i in chosen):
         return None
     pieces: list[tuple[Point, Point]] = []
@@ -310,6 +359,63 @@ def _doubled(
             loose[i][np.flatnonzero(beside)[_at(grid, near_held, foot)]] = True
 
 
+def _behind_rooms(
+    walls: _Walls,
+    grid: Grid,
+    to_held: np.ndarray,
+    to_room: np.ndarray,
+    outside: np.ndarray,
+    inked: np.ndarray,
+    loose: list[np.ndarray],
+    which: np.ndarray,
+) -> np.ndarray:
+    """Mark the inked stretches of these walls with a room right beside them and outside ground
+    behind, where their straight run is the outline beside the room on at least one side; their
+    points."""
+    done: set[int] = set()
+    found = [np.zeros((0, 2))]
+    for i in which:
+        if i in done:
+            continue
+        run = walls.run(int(i))
+        done.update(j for j, _ in run)
+        steps = [np.arange(len(walls.t[j]))[:: 1 if ahead else -1] for j, ahead in run]
+        owner = np.concatenate([np.full(len(k), j) for (j, _), k in zip(run, steps, strict=True)])
+        step = np.concatenate(steps)
+        t = np.concatenate([walls.t[j][k] for (j, _), k in zip(run, steps, strict=True)])
+        points = walls.a[owner] + t[:, None] * walls.d[owner]
+        ahead = np.concatenate([np.full(len(k), a) for (_, a), k in zip(run, steps, strict=True)])
+        # one side of the whole run, whichever way each piece was drawn
+        normal = walls.unit[owner][:, ::-1] * [-1.0, 1.0] * np.where(ahead, 1.0, -1.0)[:, None]
+        along = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(points, axis=0).T))])
+        ink = _at(grid, inked, points)
+        bridged = np.zeros(len(points), bool)
+        for side in (1.0, -1.0):  # the same test on both sides: the stroke's direction can't matter
+            beside = points + side * BESIDE_M * normal
+            behind = _at(grid, outside, points - side * BESIDE_M * normal)
+            held = _at(grid, to_held, beside) == 0
+            room = ink & (_at(grid, to_room, beside) <= grid.cell_m)  # past a side wall's cells
+            for region in np.unique(behind[room & (behind > 0)]):
+                flank = _long(held & (behind == region), along)  # the outline: same ground behind
+                before = np.logical_or.accumulate(flank)
+                after = np.logical_or.accumulate(flank[::-1])[::-1]
+                bridged |= room & (behind == region) & (before | after)
+        for j, k in zip(owner[bridged], step[bridged], strict=True):
+            loose[j][k] = True
+        found.append(points[bridged])
+    return np.concatenate(found)
+
+
+def _long(mask: np.ndarray, along: np.ndarray) -> np.ndarray:
+    """The stretches of `mask` that run at least `MIN_OUTLINE_M` along the run."""
+    edges = np.diff(np.concatenate([[0], mask.astype(np.int8), [0]]))
+    out = np.zeros_like(mask)
+    for start, stop in zip(np.flatnonzero(edges == 1), np.flatnonzero(edges == -1), strict=True):
+        if along[stop - 1] - along[start] >= MIN_OUTLINE_M:
+            out[start:stop] = True
+    return out
+
+
 def _overshoots(
     walls: _Walls, grid: Grid, near_held: np.ndarray, loose: list[np.ndarray], near: np.ndarray
 ) -> None:
@@ -318,7 +424,6 @@ def _overshoots(
     n = len(walls.a)
     ends = np.concatenate([walls.a, walls.b])
     owner = np.tile(np.arange(n), 2)
-    outward = np.concatenate([-walls.unit, walls.unit])
     rel = ends[:, None, :] - walls.a[None]
     t = np.clip((rel * walls.d[None]).sum(axis=2) / np.maximum(walls.length**2, 1e-12), 0.0, 1.0)
     dist = np.hypot(*(rel - t[..., None] * walls.d[None]).transpose(2, 0, 1))
@@ -344,9 +449,7 @@ def _overshoots(
             [np.nanmin(at, axis=1, initial=np.inf), np.nanmin(1 - at, axis=1, initial=np.inf)]
         )
     first *= np.tile(walls.length, 2)  # metres from each end to its wall's nearest junction
-    straight = -(outward @ outward.T) >= np.cos(np.radians(STRAIGHT_DEG))
-    meets = np.hypot(*(ends[:, None, :] - ends[None]).transpose(2, 0, 1)) <= WALL_THICKNESS_M
-    onward = straight & meets & (owner[:, None] != owner[None])
+    onward = walls.onward
     for start in np.flatnonzero(free):
         path, walked, end = [], 0.0, start
         while walked <= OVERSHOOT_M:

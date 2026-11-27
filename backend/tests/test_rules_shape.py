@@ -378,13 +378,13 @@ def _reference_seconds():
 @pytest.mark.parametrize("name", ["paper-sketch", "digital-sketch"])
 def test_shape_rules_are_fast_on_the_samples(name):
     layout = Layout.model_validate_json((FIXTURES / f"{name}.layout.json").read_text())
-    ctx = RuleContext(layout)
     rules = load_rules()
     best = float("inf")
     for _ in range(5):
+        ctx = RuleContext(layout)  # fresh each run: the geometry caches live on it
         start = time.process_time()
         for n in (9, 10):
             rules[n](ctx)
         best = min(best, time.process_time() - start)
-    # CPU time against a fixed Python workload: about 0.1 s on an idle machine
-    assert best < 15 * _reference_seconds()
+    # CPU time against a fixed Python workload: about 65 ms on an idle machine
+    assert best < 10 * _reference_seconds()

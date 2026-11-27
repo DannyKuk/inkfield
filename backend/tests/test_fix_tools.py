@@ -59,6 +59,31 @@ def test_rule_check_reports_what_a_move_fixes(tools):
     assert failing["why"] and len(failing["why"]) <= 200
 
 
+def test_rule_check_takes_the_answers_action_shape(tools):
+    shaped = {"action": "move_spawn", "spawn": "b", "to": {"x": 52.7, "y": 18.7}}
+    assert tools.rule_check(js(shaped)) == tools.rule_check(js(MOVE_B))
+    cover = FixTools(PAPER, 3)
+    answer_shape = {
+        "action": "add_cover",
+        "points": None,
+        "centre": {"x": 32, "y": 22},
+        "size": {"width": 1, "depth": 3},
+        "height": "full",
+        "index": None,
+        "by": None,
+        "factor": None,
+    }
+    plain = {"action": "add_cover", "centre": [32, 22], "size": [1, 3], "height": "full"}
+    out = cover.rule_check(js(answer_shape))
+    assert out.startswith("{") and out == cover.rule_check(js(plain))
+
+
+def test_rule_check_deep_nesting_is_a_short_error(tools):
+    deep = "[" * 900 + "]" * 900
+    out = tools.rule_check(f'[{{"action": "move_spawn", "spawn": "b", "to": {deep}}}]')
+    assert out.startswith(("error: ", "refused: ")) and len(out) <= 200
+
+
 def test_a_marker_on_a_wall_reads_as_broken():
     objective = FixTools(PAPER, 2, max_calls=100)
     out = json.loads(objective.rule_check(js({"action": "move_objective", "to": [39.0, 26.1]})))

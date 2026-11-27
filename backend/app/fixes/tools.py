@@ -9,6 +9,7 @@ from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
 
 from app.fixes.actions import ROUND_KINDS, ActionRefused, apply_actions, parse_actions
+from app.fixes.answer import plain_action
 from app.fixes.config import load_config
 from app.layout import Layout, Point
 from app.prompts import load_prompt
@@ -126,11 +127,15 @@ class FixTools:
         except ValueError, RecursionError, TypeError:
             return "error: actions must be a JSON list of action objects"
         try:
+            if isinstance(raw, list):
+                raw = [plain_action(a) for a in raw]  # the answer's shape works too
             after_layout = apply_actions(
                 self.layout, self.round_no, parse_actions(self.round_no, raw)
             )
         except ActionRefused as err:
             return _clip(f"refused: {err}")
+        except RecursionError, ValueError:  # deep nesting, or an int too long to print
+            return "error: actions could not be read"
         after = {r.id: r for r in _run_rules(RuleContext(after_layout))}
         before = self._baseline
         fixed = [i for i in after if not before[i].passed and after[i].passed]

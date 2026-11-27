@@ -13,7 +13,7 @@ from app.bots import run
 from app.fixes import rank as rank_module
 from app.fixes.round import FixRound, run_fix_round
 from app.layout import Layout
-from app.llm.cost import CostCallback, RunLedger
+from app.llm.cost import CostCallback, RunLedger, ledger_for
 from app.rules.base import check
 from app.settings import Settings
 from tests.test_fix_answer import answer, proposal, spawn_move
@@ -301,3 +301,25 @@ def test_goal_met_skips_call_2s_ideas(cfg, current, bots):
     _, _, events = fix_round(cfg, current, [said(THREE_GOOD)])
     assert [e["phase"] for e in events].count("ideas") == 1
     assert events[-1]["phase"] == "retest" and events[-1]["progress"] == 1.0
+
+
+def test_a_retry_after_a_spent_budget_runs_on_its_own_budget(cfg, current, bots):
+    score, _ = bots
+    score[0] = lambda layout: (0, 0.5)  # the retry's options meet the goal: one call is enough
+    budget = 2 * TURN_COST
+    first, fake, _ = fix_round(cfg, current, [said("not json")] * 2, budget_usd=budget)
+    assert len(fake.seen) == 2 and first.problem == "failed" and first.stopped is None
+    assert first.cost_usd == pytest.approx(budget)  # the whole budget is spent
+    retry, fake, _ = fix_round(cfg, current, [said(THREE_GOOD)], budget_usd=budget, try_no=1)
+    assert len(fake.seen) == 1 and retry.stopped is None  # not refused for the first try's spend
+    assert retry.problem is None and len(retry.options) == 3
+    ledger = ledger_for("run-1", cfg)
+    assert [c.tag for c in ledger.store.calls("run-1")] == ["fix round 1"] * 2 + [
+        "fix round 1 try 1"
+    ]
+    assert ledger.store.total("run-1") == pytest.approx(3 * TURN_COST)  # the run's cap sees all
+
+
+def test_a_retry_that_spends_its_budget_after_playing_is_no_safe_change(cfg, current, bots):
+    out, _, _ = fix_round(cfg, current, [said(THREE_GOOD)], budget_usd=TURN_COST, try_no=1)
+    assert out.stopped and out.problem == "no_safe_change"

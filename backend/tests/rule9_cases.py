@@ -1510,6 +1510,15 @@ CASES += [
         CLOSET_DOORS,
     ),
     Case(
+        "bend-behind-seam",
+        "shallow bends",
+        "a 15 cm bend into the strip below the closet, whose bottom wall leaves a 0.4 m gap: an"
+        " opening of any width lets people in, so the knee keeps its marker",
+        bent_closet([(8.0, -0.15)])[:-1]
+        + [((20.0, 12.0), (20.6, 12.0)), ((21.4, 12.0), (22.0, 12.0))],
+        [*CLOSET_DOORS, door(21.1, 19.4)],
+    ),
+    Case(
         "bend-sealed-wall-in",
         "shallow bends",
         "a 15 cm bend with a 0.5 m wall from the knee into the strip: that wall's end is measured",

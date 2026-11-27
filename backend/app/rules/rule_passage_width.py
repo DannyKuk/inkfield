@@ -42,7 +42,7 @@ def passage_width(ctx: RuleContext) -> RuleResult:
         )
         bends = [k for k, g in enumerate(narrow) if at_bends(index, g)]
         if bends:  # a shallow bend beside floor nobody walks to is no passage on its own
-            reach = Reach(ctx, index, seams)
+            reach = Reach(ctx)
             quiet = frozenset(k for k in bends if not reach.walked(narrow[k]))
     passages = one_per_passage(narrow, index, min_m, shut_m, quiet)
     where = [(round(g.where[0], 1), round(g.where[1], 1)) for g in passages]
@@ -63,13 +63,10 @@ def passage_width(ctx: RuleContext) -> RuleResult:
 
 class Reach:
     """The floor a spawn can walk to, on a fine grid of the walls alone (covers never seal floor
-    off) with the seams between walls shut: a door of any width stays open."""
+    off): an opening of any width the grid leaves open lets them through."""
 
-    def __init__(self, ctx: RuleContext, index, seams: list[Gap]):
+    def __init__(self, ctx: RuleContext):
         self.grid = Grid.from_layout(ctx.layout.model_copy(update={"covers": []}), FINE_M)
-        for gap in seams:
-            if all(_on_walls(index, p) for p in (gap.a, gap.b)):
-                _mark_capsule(self.grid.blocked, FINE_M, gap.a, gap.b, SHUT_M)
         self.labels, _ = ndimage.label(self.grid.walkable)
         m = ctx.layout.markers
         cells = [self.grid.nearest_walkable(p) for p in (m.spawn_a, m.spawn_b)]
@@ -447,11 +444,6 @@ def _on_slot(point: tuple[float, float], slot) -> bool:
     s = point[0] * slot.u[0] + point[1] * slot.u[1]
     t = point[0] * slot.v[0] + point[1] * slot.v[1]
     return slot.s0 - FINE_M <= s <= slot.s1 + FINE_M and slot.lo - FINE_M <= t <= slot.hi + FINE_M
-
-
-def _on_walls(index, point: tuple[float, float]) -> bool:
-    found = _under(index, point)
-    return bool(found) and all(index.items[n].polygon is None for n in found)
 
 
 def _under(index, point: tuple[float, float]) -> set[int]:

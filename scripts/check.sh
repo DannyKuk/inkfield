@@ -57,6 +57,7 @@ frontend() {
 for part in "$@"; do
   case $part in
     secrets | backend | frontend) "$part" ;;
+    recorded) echo "recorded: replays run with the backend tests now" ;; # an older pre-push hook still asks for it
     *) echo "check: unknown part '$part' (secrets, backend, frontend)" >&2; exit 2 ;;
   esac
 done

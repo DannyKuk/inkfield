@@ -239,9 +239,12 @@ Code: `_wall_ends`, `_overshoots`, `_feet_past_joints`, `_crossings` and `_Walls
 
 The checks for drawing in the outside ground (#177, #180) read cells at points every 0.25 m along each piece, so where the points fell depended on where a wall was cut. The room check's 1 m outline test is sensitive to that: on 3 of 2000 random maps with a short end piece on 80% of walls (#257 row 13) the question changed.
 
-**Rule.** A straight wall (pieces end to end that turn less than 20°, gaps at joints included) is sampled as one wall: evenly, every 0.25 m or less, from one end to the other. The room check reads only these points. Each piece keeps the wall's points that fall on it, and its own two ends, for the other checks and to cut the outline out of the drawing. A wall drawn whole samples exactly as before.
+**Rule.** A straight wall (pieces end to end that turn less than 20°, gaps at joints included) is sampled as one wall: evenly, every 0.25 m or less, from one end to the other. The room check reads only these points. Each piece keeps the wall's points that fall on it, and its own two ends, for the other checks and to cut the outline out of the drawing. A wall drawn whole samples as before.
 
-Sampling only the room check along the whole wall was not enough: on map 1048 (short end pieces on 30% of walls) the room check then found the same stretch as drawn whole, but the stretch it frees was cut back out of each piece at the piece's own points, so the question was lost. Code: `_Walls` (`sampled`, `_lattice`) and `_behind_rooms` in `app/rules/map_area.py`; tests in `backend/tests/test_map_area.py` (`test_a_random_map_with_short_end_pieces_is_asked_about_as_drawn_whole`).
+- **The number of steps** is counted the same way for a wall drawn whole and for a run of pieces: a length a rounding error over a whole number of steps (7.750000000000002 m) gets no extra step. Before the review a wall drawn whole got one (33 points 0.242 m apart against 32 at 0.25 m in two pieces), on about one wall in nine with 2-decimal end points along an axis.
+- **Each piece lies in exactly one straight wall**, whatever the order the walls come in. Two piece ends link when they run straight on and each is the other's nearest such end (a tie goes by where the pieces lie, not their order). Before, a stroke in line with a wall that starts within a wall's thickness of a joint could pull one piece into two runs, and the piece kept whichever came last.
+
+Sampling only the room check along the whole wall was not enough: on map 1048 (short end pieces on 30% of walls) the room check then found the same stretch as drawn whole, but the stretch it frees was cut back out of each piece at the piece's own points, so the question was lost. Code: `_Walls` (`linked`, `run`, `sampled`, `_lattice`), `_steps` and `_behind_rooms` in `app/rules/map_area.py`; tests in `backend/tests/test_map_area.py` (`test_a_random_map_with_short_end_pieces_is_asked_about_as_drawn_whole`, the rounding-error lengths, and the order of walls).
 
 | # | Layout | Expected | Main | Result |
 |---|---|---|---|---|
@@ -253,5 +256,8 @@ Sampling only the room check along the whole wall was not enough: on map 1048 (s
 | 6 | #217's check: every wall in 2.5 m pieces, 2000 maps | as drawn whole | 1 differs (952) | 0 differ |
 | 7 | Maps drawn whole, 2000 | unchanged | | the questions, stored points, and the map with no answers and with every answer "outside" equal main's on all 2000 |
 | 8 | Every row of the map-area tables, the samples | unchanged | | every map-area, rules and bots test passes |
+| 9 | A wall from x 15.67 to 23.42 (7.750000000000002 m), drawn whole or cut in the middle; also 3.13 to 9.38 | the same points | 33 points drawn whole, 32 in pieces | the same 32 points |
+| 10 | Walls (0, 5)-(10, 5) and (10, 5)-(20, 5), a stroke (10.05, 5)-(17.03, 5), in any order | the same points whatever the order | the first wall 42 points with the stroke's run, or 41 with the second wall's | 41 points in every order (the first two walls are one run, the stroke its own) |
+| 11 | After both: rows 2 to 7 again | as above | | the same: 0 differ on every random check; the 2000 maps drawn whole equal main's |
 
-**Speed** (fresh `map_area`, same run as main): paper sample 6.0 ms (main 6.0), the random check's maps median 4.1 ms (4.3), in pieces 6.6 ms (6.8); random maps of 400 walls inside a 110 × 90 m outline 94 ms (92), the same cut into about 1100 uneven pieces 854 ms (801): each straight wall is walked once to share out its points.
+**Speed** (fresh `map_area`, same run as main): paper sample 6.0 ms (main 6.0), the random check's maps median 4.1 ms (4.3), in pieces 6.6 ms (6.8); random maps of 400 walls inside a 110 × 90 m outline 94 ms (92), the same cut into about 1100 uneven pieces 854 ms (801): each straight wall is walked once to share out its points. After the review fixes, same run as main: 88 ms (87) and 770 ms (754).

@@ -13,7 +13,7 @@ from app.reader.outside import apply_outside_answers, find_outside_questions
 from app.rules.base import RuleContext
 from app.rules.config import load_config
 from app.rules.grid import Grid
-from app.rules.map_area import Point, _box, _closings, cut_off_ground, map_area
+from app.rules.map_area import Point, _box, _closings, _Walls, cut_off_ground, map_area
 from app.rules.paths import distance_field
 from tests.test_rules_exposure import HALL, SCREENS
 from tests.test_rules_geometry import make
@@ -1351,6 +1351,32 @@ def test_a_random_map_in_uneven_pieces_is_asked_about_as_drawn_whole(seed):
 @pytest.mark.parametrize("seed", [952, 1531, 1950, 2610, 3110, 3520, 5373])
 def test_a_random_map_with_short_end_pieces_is_asked_about_as_drawn_whole(seed):
     assert_asked_as_drawn_whole(seed, short=0.8, exact=True)
+
+
+def samples(walls: list) -> dict[tuple, np.ndarray]:
+    """Each wall's sample points, by the wall."""
+    w = _Walls(make(size=(40.0, 20.0), walls=walls))
+    return {wall: w.a[i] + w.t[i][:, None] * w.d[i] for i, wall in enumerate(walls)}
+
+
+@pytest.mark.parametrize("x0, x1", [(15.67, 23.42), (3.13, 9.38), (10.0, 17.75)])
+def test_a_wall_a_rounding_error_over_whole_steps_is_sampled_as_its_pieces(x0, x1):
+    # 23.42 - 15.67 is 7.750000000000002: no extra step, drawn whole or cut in the middle
+    whole, mid = ((x0, 5.0), (x1, 5.0)), (x0 + x1) / 2
+    [drawn] = samples([whole]).values()
+    cut = np.concatenate(list(samples([((x0, 5.0), (mid, 5.0)), ((mid, 5.0), (x1, 5.0))]).values()))
+    assert len(drawn) == int(np.ceil(round((x1 - x0) / 0.25, 6))) + 1
+    assert np.abs(drawn[:, None, 0] - cut[None, :, 0]).min(axis=1).max() < 1e-9
+
+
+def test_a_piece_lies_in_one_straight_wall_whatever_the_order_walls_come_in():
+    # a stroke in line with the wall starts 0.05 m past the joint: it is not the wall's next piece
+    a, b, c = ((0.0, 5.0), (10.0, 5.0)), ((10.0, 5.0), (20.0, 5.0)), ((10.05, 5.0), (17.03, 5.0))
+    first = samples([a, b, c])
+    for order in ([c, a, b], [b, c, a], [c, b, a]):
+        again = samples(order)
+        assert all(np.array_equal(first[w], again[w]) for w in (a, b, c))
+    assert len(first[a]) == 41  # every 0.25 m, as with b drawn on from it
 
 
 def test_a_stroke_and_a_wall_cut_where_they_cross_are_asked_about_as_drawn_whole():

@@ -384,7 +384,7 @@ class _Walls:
         self.d = self.b - self.a
         self.length = np.hypot(*self.d.T)
         self.unit = self.d / np.maximum(self.length, 1e-12)[:, None]
-        self.t = [np.linspace(0.0, 1.0, max(1, int(np.ceil(n / STEP_M))) + 1) for n in self.length]
+        self.t = [np.linspace(0.0, 1.0, _steps(n) + 1) for n in self.length]
         # (walls, walls): the sine of the angle between two walls, either way round
         self.sin = np.abs(np.outer(self.unit[:, 0], self.unit[:, 1]) - np.outer(*self.unit.T[::-1]))
         done: set[int] = set()
@@ -435,20 +435,41 @@ class _Walls:
             end = (nxt + n) % (2 * n)
         return gone
 
+    @cached_property
+    def linked(self) -> dict[int, int]:
+        """End to end: two ends that run straight on and are each other's nearest such end, so
+        every piece lies in one run whatever the order the walls come in."""
+        far = np.concatenate([self.b, self.a])  # the other end of each end's piece
+        near = {}
+        for end, row in enumerate(np.where(self.onward, self.apart, np.inf)):
+            if (ks := np.flatnonzero(np.isfinite(row))).size:
+                near[end] = int(min(ks, key=lambda k: (row[k], *far[k])))
+        return {e: k for e, k in near.items() if near.get(k) == e}
+
     def run(self, i: int) -> list[tuple[int, bool]]:
-        """The straight run through wall i, end to end: (wall, whether the run goes a to b)."""
+        """The straight run through wall i, end to end: (wall, whether the run goes a to b). The
+        same run, the same way round, from any of its pieces."""
         n = len(self.a)
-        run, seen = [(i, True)], {i}
+        run, seen, loop = [(i, True)], {i}, False
         for end, ahead in ((i + n, True), (i, False)):
-            while (nxt := self.after(end, seen)) is not None:
+            while not loop and (nxt := self.linked.get(end)) is not None:
                 j, at_a = nxt % n, nxt < n
+                if j in seen:
+                    loop = j == i
+                    break
                 seen.add(j)
                 if ahead:
                     run.append((j, at_a))
                 else:
                     run.insert(0, (j, not at_a))
                 end = j + n if at_a else j
-        return run
+        if loop:  # a closed run starts at its lowest piece, that piece drawn a to b
+            first = min(range(len(run)), key=lambda k: tuple(self.a[run[k][0]]))
+            run = run[first:] + run[:first]
+            return run if run[0][1] else [(run[0][0], True), *((j, not a) for j, a in run[:0:-1])]
+        start = (self.a if run[0][1] else self.b)[run[0][0]]
+        stop = (self.b if run[-1][1] else self.a)[run[-1][0]]
+        return run if tuple(start) <= tuple(stop) else [(j, not a) for j, a in run[::-1]]
 
     def sampled(self, run: list[tuple[int, bool]]) -> tuple[np.ndarray, np.ndarray]:
         """Points every `STEP_M` or less along a straight run as one wall, gaps at joints too, and
@@ -468,8 +489,13 @@ class _Walls:
         ends = np.array([(self.a[j], self.b[j])[:: 1 if ahead else -1] for j, ahead in run])
         corners = ends.reshape(-1, 2)
         arc = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(corners, axis=0).T))])
-        along = np.linspace(0.0, arc[-1], max(1, int(np.ceil(round(arc[-1] / STEP_M, 6)))) + 1)
+        along = np.linspace(0.0, arc[-1], _steps(arc[-1]) + 1)
         return corners, arc, along
+
+
+def _steps(length: float) -> int:
+    """Steps of at most `STEP_M` along a length; a rounding error over a whole step is none."""
+    return max(1, int(np.ceil(round(length / STEP_M, 6))))
 
 
 def _drawing(

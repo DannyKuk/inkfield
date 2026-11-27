@@ -3,6 +3,7 @@
 Upload and reading stay in test_end_to_end.py: the reader's map is not the one Luna was recorded on.
 """
 
+import math
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -73,4 +74,11 @@ def test_the_paper_sample_goes_through_the_fix_rounds_to_the_scene(client: TestC
     ]
     scene = client.get(f"/runs/{run['id']}/scene").json()
     assert scene["layout_version"] == run["versions"][-1]["version"]
-    assert scene["note"].startswith("No more rounds: rule 3 still fails")
+    drawn, built = load_map("paper")["walls"], run["layout"]["walls"]
+    assert built[: len(drawn)] == drawn and len(built) == len(drawn) + 1  # round 4's wall is there
+    (a, b) = (built[-1]["a"], built[-1]["b"])
+    assert math.dist(a, b) == pytest.approx(4.8, abs=0.1)
+    assert scene["note"] == (  # only rule 3 is left: round 4 made the play fair again
+        "No more rounds: rule 3 still fails (An enemy from spawn B reaches a spot that sees "
+        "spawn A in only 1.9 s (needs 5.0 s)). The scene is built from this map."
+    )

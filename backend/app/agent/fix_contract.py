@@ -1,0 +1,142 @@
+"""The fix-round question and its progress events, exactly as the API sends them."""
+
+from typing import Any, Literal, Self
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.agent.state import MAX_FIX_ROUNDS
+from app.layout import Layout
+
+ROUND_KINDS = ("spawns", "objective", "obstacles", "structure")
+SKIP = "skip"
+STOP = "stop"
+RETRY = "retry"
+MIN_OPTIONS, MAX_OPTIONS = 2, 3
+
+RoundKind = Literal["spawns", "objective", "obstacles", "structure"]
+Problem = Literal["no_safe_change", "failed"]  # the round has no cards: skip, or try again
+Phase = Literal["ideas", "testing", "retest"]
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class SideResult(_Model):
+    """Team A's win share with one side on each spawn; null when no bot round was decided."""
+
+    a_win_rate: float | None = Field(ge=0, le=1)
+    a_win_ci95: tuple[float, float] | None
+
+
+class FixAction(BaseModel):
+    """One change; the other fields depend on the action."""
+
+    model_config = ConfigDict(extra="allow")
+    action: str
+
+
+class FixOption(_Model):
+    id: str
+    label: str
+    cost: float = Field(ge=0)
+    actions: list[FixAction] = Field(min_length=1, max_length=3)
+    before: Layout
+    after: Layout
+    normal: SideResult
+    swapped: SideResult
+    kills_near_x: float | None = Field(ge=0, le=1)
+    fixes: list[int]
+    reason: str
+
+
+class FixRoundAsk(_Model):
+    """What the run waits on at the end of a fix round (the API adds `interrupt_id`)."""
+
+    kind: Literal["fix_round"]
+    round: int = Field(ge=1, le=MAX_FIX_ROUNDS)
+    rounds: Literal[4]
+    round_kind: RoundKind
+    question: str
+    escalation: str | None
+    problem: Problem | None
+    options: list[FixOption]
+    skip: Literal["skip"]
+    stop: Literal["stop"]
+    retry: Literal["retry"] | None
+
+    @model_validator(mode="after")
+    def _fits_the_round(self) -> Self:
+        if self.round_kind != ROUND_KINDS[self.round - 1]:
+            raise ValueError(f"round {self.round} is {ROUND_KINDS[self.round - 1]}")
+        if self.problem:
+            ok = not self.options
+        else:
+            ok = MIN_OPTIONS <= len(self.options) <= MAX_OPTIONS
+        if not ok:
+            raise ValueError("cards come with no problem, 2 to 3 of them; a problem has none")
+        if (self.retry is not None) != (self.problem == "failed"):
+            raise ValueError("retry is offered when the round failed, and only then")
+        return self
+
+
+class FixProgress(_Model):
+    """A `progress` event of `propose_fixes`; fields that do not apply to the phase are null."""
+
+    stage: Literal["propose_fixes"]
+    progress: float = Field(ge=0, le=1)
+    round: int = Field(ge=1, le=MAX_FIX_ROUNDS)
+    rounds: Literal[4]
+    round_kind: RoundKind
+    phase: Phase
+    option: int | None = Field(ge=1)
+    options: int | None = Field(ge=1)
+    bot_rounds_done: int | None = Field(ge=0)
+    bot_rounds_total: int | None = Field(ge=1)
+
+
+_QUESTIONS = {
+    None: "Which fix do you approve?",
+    "no_safe_change": "No safe change found in this round",
+    "failed": "This round couldn't finish",
+}
+
+
+def fix_round_ask(
+    round_no: int,
+    options: list[dict[str, Any]],
+    problem: Problem | None = None,
+    escalation: str | None = None,
+) -> dict[str, Any]:
+    """The interrupt payload of a fix round, checked against the documented fields."""
+    ask = FixRoundAsk(
+        kind="fix_round",
+        round=round_no,
+        rounds=MAX_FIX_ROUNDS,
+        round_kind=ROUND_KINDS[round_no - 1],
+        question=_QUESTIONS[problem],
+        escalation=escalation,
+        problem=problem,
+        options=options,
+        skip=SKIP,
+        stop=STOP,
+        retry=RETRY if problem == "failed" else None,
+    )
+    return ask.model_dump(mode="json")
+
+
+def fix_progress(round_no: int, phase: Phase, progress: float, **where: int) -> dict[str, Any]:
+    """A `propose_fixes` progress event; `where` is `option`, `options`, `bot_rounds_*`."""
+    event = FixProgress(
+        stage="propose_fixes",
+        progress=progress,
+        round=round_no,
+        rounds=MAX_FIX_ROUNDS,
+        round_kind=ROUND_KINDS[round_no - 1],
+        phase=phase,
+        option=where.get("option"),
+        options=where.get("options"),
+        bot_rounds_done=where.get("bot_rounds_done"),
+        bot_rounds_total=where.get("bot_rounds_total"),
+    )
+    return event.model_dump(mode="json")

@@ -16,7 +16,7 @@ import pytest
 from langgraph.types import Command
 
 from app.agent import stubs
-from app.agent.graph import SKIP
+from app.agent.fix_contract import SKIP
 from app.agent.runs import (
     InvalidAnswer,
     PipelineRunner,
@@ -78,7 +78,7 @@ def test_full_flow_with_stub_stages(settings: Settings) -> None:
     assert (run.status, run.stage) == (RunStatus.WAITING, "approve")
     assert calls.order == ["read", "check", "playtest", "propose_fixes", "approve"]
     assert run.question["round"] == 1
-    assert [o["id"] for o in run.question["options"]] == ["move_spawn_b", "move_x"]
+    assert [o["id"] for o in run.question["options"]] == ["move_spawn_b", "move_spawn_a"]
 
     run = answer(settings, run.id, run.question["interrupt_id"], "move_spawn_b", calls)
     assert (run.status, run.question["round"]) == (RunStatus.WAITING, 2)
@@ -394,11 +394,7 @@ def test_an_answer_must_be_an_option_or_skip(settings: Settings) -> None:
 
 def test_stub_data_comes_from_the_fixture_files() -> None:
     fixtures = stubs.FIXTURES / "pipeline"
-    for name, got in [
-        ("check", stubs.check_layout({})),
-        ("fix-options", stubs.fix_options(1)),
-    ]:
-        assert got == json.loads((fixtures / f"{name}.json").read_text())
+    assert stubs.check_layout({}) == json.loads((fixtures / "check.json").read_text())
     reports = json.loads((fixtures / "playtest.json").read_text())
     assert [stubs.playtest(n) for n in (1, 2, 3, 9)] == [*reports, reports[-1]]
 

@@ -285,23 +285,30 @@ def _camping(ctx: RuleContext) -> list[str]:
 
 def _view(spawn: Point, spots: np.ndarray, name: str, cell_m: float) -> str:
     """The narrowest angle from the spawn that holds every spot, and where a screen closes it."""
-    near = float(np.hypot(*(spots - spawn).T).min())
-    if near < SCREEN_M + 1.0:
-        return f"    some are within {_f(near)} m of spawn {name}: move a spawn instead"
-    angles = np.sort(np.arctan2(spots[:, 1] - spawn[1], spots[:, 0] - spawn[0]))
+    offsets = spots - np.asarray(spawn)
+    near = max(float(np.hypot(*offsets.T).min()), cell_m)
+    angles = np.sort(np.arctan2(offsets[:, 1], offsets[:, 0]))
     gaps = np.diff(np.append(angles, angles[0] + 2 * np.pi))
     widest = int(np.argmax(gaps))
     pad = np.arctan(cell_m / 2 / near)  # a spot is a cell, not a point
     start = angles[(widest + 1) % len(angles)] - pad
     width = 2 * np.pi - gaps[widest] + 2 * pad
     degrees = _f(np.degrees(width))
-    reach = SCREEN_M / np.cos(min(width / 2, 1.5))  # the screen's middle stays SCREEN_M out
+    wide = f"    they span {degrees}° around spawn {name}: move a spawn, or use several walls"
+    if width >= np.pi * 2 / 3:
+        return wide
+    # A straight screen hides a spot only if the spot lies beyond it along the view's middle.
+    middle = start + width / 2
+    ahead = offsets @ np.array([np.cos(middle), np.sin(middle)]) - cell_m / 2
+    if ahead.min() <= SCREEN_M:
+        return f"    some are nearer spawn {name} than a screen {_f(SCREEN_M)} m out: move a spawn"
+    reach = SCREEN_M / np.cos(width / 2)  # the screen's middle stays SCREEN_M from the spawn
     ends = [
         (spawn[0] + reach * np.cos(a), spawn[1] + reach * np.sin(a)) for a in (start, start + width)
     ]
     length = dist(*ends)
-    if width >= np.pi * 2 / 3 or length > MAX_WALL_M:
-        return f"    they span {degrees}° around spawn {name}: move a spawn, or use several walls"
+    if length > MAX_WALL_M:
+        return wide
     too_long = length > MAX_COVER_SIDE_M
     longer = f"; longer than a cover's {_f(MAX_COVER_SIDE_M)} m" if too_long else ""
     return (

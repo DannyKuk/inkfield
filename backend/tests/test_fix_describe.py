@@ -3,6 +3,7 @@ import json
 import random
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from app.fixes import describe
@@ -479,9 +480,26 @@ def test_a_view_too_wide_for_one_wall_asks_for_a_spawn_move(paper) -> None:
     assert "a 95.7° view from spawn B; a screen from (43.1, 25.2) to (40.6, 14.5) (11 m" in text
 
 
-def test_camping_spots_next_to_a_spawn_ask_for_a_spawn_move() -> None:
+def test_camping_spots_all_round_a_spawn_ask_for_a_spawn_move() -> None:
     markers = {"spawn_a": [10, 15], "spawn_b": [20, 15], "objective": [15, 25]}
     open_box = Layout.model_validate({**synthetic(30, 30, 0, 0).model_dump(), "markers": markers})
     text = describe_map(open_box)
-    assert "    some are within 0.4 m of spawn A: move a spawn instead" in text
+    assert "around spawn A: move a spawn, or use several walls" in text
     assert "a screen from" not in text
+
+
+def far_group(angle_deg: float, metres: float = 20.0) -> list[list[float]]:
+    x, y = metres * np.cos(np.radians(angle_deg)), metres * np.sin(np.radians(angle_deg))
+    return [[x + dx, y + dy] for dx in (0, 0.5) for dy in (0, 0.5)]
+
+
+def test_a_spot_at_the_edge_of_the_view_inside_the_screen_asks_for_a_spawn_move() -> None:
+    edge = [6.2 * np.cos(np.radians(45)), 6.2 * np.sin(np.radians(45))]  # 6.2 m out, 4.4 m ahead
+    text = describe._view((0.0, 0.0), np.array([edge, *far_group(-45)]), "A", 0.5)
+    assert text == "    some are nearer spawn A than a screen 5 m out: move a spawn"
+
+
+def test_a_spot_at_the_edge_of_the_view_beyond_the_screen_keeps_the_screen() -> None:
+    edge = [8 * np.cos(np.radians(45)), 8 * np.sin(np.radians(45))]  # 5.7 m ahead
+    text = describe._view((0.0, 0.0), np.array([edge, *far_group(-45)]), "A", 0.5)
+    assert text.startswith("    they lie in a ") and "a screen from (5, " in text

@@ -8,8 +8,10 @@ from pathlib import Path
 
 import pytest
 
+from app.agent.runs import PipelineRunner, RunStatus
 from tests.fix_runs import Step, fix_run, load_map
 from tests.replay import replay_settings
+from tests.test_pipeline import answer, with_runner
 
 
 def run(name: str, tmp_path: Path) -> list[Step]:
@@ -59,3 +61,25 @@ def test_x_near_b_is_fair_after_moving_spawn_b_and_x(tmp_path):
     assert load_map("x-near-b")["walls"] == steps[-1].layout["walls"]
     assert sum(s.requests for s in steps) == 19
     assert sum(s.cost_usd for s in steps) == pytest.approx(0.011286, abs=1e-6)
+
+
+@pytest.mark.real_stages
+@pytest.mark.real_fixes
+def test_the_graph_replays_x_near_b_to_the_scene(tmp_path):
+    """The pipeline's own stages ask the recorded requests: the same run through the graph."""
+    settings = replay_settings(data_dir=tmp_path / "data")
+
+    async def body(runner: PipelineRunner):
+        run_id, graph_input = runner.create(layout=load_map("x-near-b"))
+        return await runner.run(run_id, graph_input)
+
+    run = with_runner(settings, body)
+    for round_no, label in (
+        (1, "Move spawn B 1 m left and 3 m up"),
+        (2, "Move X 10.5 m left and 3 m up"),
+    ):
+        ask = run.question
+        assert (ask["round"], ask["problem"], ask["options"][0]["label"]) == (round_no, None, label)
+        run = answer(settings, run.id, ask["interrupt_id"], ask["options"][0]["id"])
+    assert (run.status, run.stage) == (RunStatus.DONE, "scene")
+    assert run.cost_usd == pytest.approx(0.011286, abs=1e-6)

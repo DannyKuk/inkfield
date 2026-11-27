@@ -1146,12 +1146,13 @@ def test_a_very_short_hook_at_a_jamb_stays_joined(way):
     assert starts(closings_of(way(hook))) == {(13.0, 10.0)}
 
 
-def unevenly(walls: list, seed: int, short: float = 0.3) -> list:
-    """Each wall cut at random points, a short piece at an end by chance; flipped and shuffled."""
+def unevenly(walls: list, seed: int, short: float = 0.3, exact: bool = False) -> list:
+    """Each wall cut at random points, a short piece at an end by chance; flipped and shuffled.
+    `exact`: the end pieces keep the wall's own end points."""
     rng = np.random.default_rng([seed, 1])  # not the map's own stream
     out = []
-    for a, b in walls:
-        a, b = np.array(a, float), np.array(b, float)
+    for wall in walls:
+        a, b = np.array(wall[0], float), np.array(wall[1], float)
         length = np.hypot(*(b - a))
         cuts = list(rng.uniform(0.05, 0.95, rng.integers(0, 4)))
         for end in (0.0, 1.0):
@@ -1160,6 +1161,8 @@ def unevenly(walls: list, seed: int, short: float = 0.3) -> list:
         ts = [0.0, *sorted(cuts), 1.0]
         for t0, t1 in zip(ts, ts[1:], strict=False):
             p, q = a + (b - a) * t0, a + (b - a) * t1
+            if exact:
+                p, q = (wall[0] if t0 == 0.0 else p), (wall[1] if t1 == 1.0 else q)
             p, q = (q, p) if rng.random() < 0.5 else (p, q)
             out.append((tuple(map(float, p)), tuple(map(float, q))))
     rng.shuffle(out)
@@ -1325,18 +1328,29 @@ def test_a_corner_past_a_kinked_joint_still_counts(way):
     assert lost(answered(layout)) == 529
 
 
-# the first 20 maps, then maps whose question changed in pieces before
-@pytest.mark.parametrize("seed", [*range(20), 41, 57, 66, 74, 96, 131, 159, 200, 442, 1648, 1742])
-def test_a_random_map_in_uneven_pieces_is_asked_about_as_drawn_whole(seed):
+def assert_asked_as_drawn_whole(seed: int, **cut) -> None:
+    """Random map `seed` cut unevenly gets exactly the questions of the map drawn whole."""
     whole = loose_outline(seed)
     m = whole.markers
-    walls = unevenly([(w.a, w.b) for w in whole.walls], seed)
+    walls = unevenly([(w.a, w.b) for w in whole.walls], seed, **cut)
     split = make(size=whole.size_m, walls=walls, a=m.spawn_a, b=m.spawn_b, x=m.objective)
     grid = Grid.from_layout(whole)
     asked, expected = cut_off_ground(split, grid), cut_off_ground(whole, grid)
     assert [c.walked_m2 for c in asked] == [c.walked_m2 for c in expected]
     for c, e in zip(asked, expected, strict=True):
         assert np.array_equal(c.region, e.region) and c.point == e.point
+
+
+# the first 20 maps, then maps whose question changed in pieces before
+@pytest.mark.parametrize("seed", [*range(20), 41, 57, 66, 74, 96, 131, 159, 200, 442, 1648, 1742])
+def test_a_random_map_in_uneven_pieces_is_asked_about_as_drawn_whole(seed):
+    assert_asked_as_drawn_whole(seed)
+
+
+# maps whose room check read samples per piece: a short end piece on most walls
+@pytest.mark.parametrize("seed", [952, 1531, 1950, 2610, 3110, 3520, 5373])
+def test_a_random_map_with_short_end_pieces_is_asked_about_as_drawn_whole(seed):
+    assert_asked_as_drawn_whole(seed, short=0.8, exact=True)
 
 
 def test_a_stroke_and_a_wall_cut_where_they_cross_are_asked_about_as_drawn_whole():

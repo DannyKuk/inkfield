@@ -376,7 +376,7 @@ def _at(grid: Grid, field: np.ndarray, points: np.ndarray) -> np.ndarray:
 
 
 class _Walls:
-    """The walls as arrays, each sampled every `STEP_M` along its length."""
+    """The walls as arrays, each sampled every `STEP_M` or less along its straight wall."""
 
     def __init__(self, layout: Layout):
         self.a = np.array([w.a for w in layout.walls], float)
@@ -387,6 +387,16 @@ class _Walls:
         self.t = [np.linspace(0.0, 1.0, max(1, int(np.ceil(n / STEP_M))) + 1) for n in self.length]
         # (walls, walls): the sine of the angle between two walls, either way round
         self.sin = np.abs(np.outer(self.unit[:, 0], self.unit[:, 1]) - np.outer(*self.unit.T[::-1]))
+        done: set[int] = set()
+        for i in range(len(self.a)):  # pieces of a straight wall take that wall's samples, and ends
+            if i not in done and len(run := self.run(i)) > 1:
+                done.update(j for j, _ in run)
+                corners, arc, along = self._lattice(run)
+                for k, (j, ahead) in enumerate(run):
+                    lo, hi = arc[2 * k], arc[2 * k + 1]
+                    inner = along[(along > lo) & (along < hi)]
+                    t = np.concatenate([[0.0], (inner - lo) / max(hi - lo, 1e-12), [1.0]])
+                    self.t[j] = t if ahead else 1.0 - t[::-1]
 
     @cached_property
     def apart(self) -> np.ndarray:
@@ -440,6 +450,27 @@ class _Walls:
                 end = j + n if at_a else j
         return run
 
+    def sampled(self, run: list[tuple[int, bool]]) -> tuple[np.ndarray, np.ndarray]:
+        """Points every `STEP_M` or less along a straight run as one wall, gaps at joints too, and
+        the index in `run` of the piece each lies on or just past."""
+        if len(run) == 1:  # a wall drawn whole keeps its own samples exactly
+            i, t = run[0][0], self.t[run[0][0]]
+            return self.a[i] + t[:, None] * self.d[i], np.zeros(len(t), int)
+        corners, arc, along = self._lattice(run)
+        seg = np.clip(np.searchsorted(arc, along, side="right") - 1, 0, len(corners) - 2)
+        size = np.maximum(arc[seg + 1] - arc[seg], 1e-12)
+        t = np.clip((along - arc[seg]) / size, 0.0, 1.0)[:, None]
+        points = corners[seg] + t * (corners[seg + 1] - corners[seg])
+        return points, seg // 2
+
+    def _lattice(self, run: list[tuple[int, bool]]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """The run's piece ends in order, metres along it to each, and its samples' metres along."""
+        ends = np.array([(self.a[j], self.b[j])[:: 1 if ahead else -1] for j, ahead in run])
+        corners = ends.reshape(-1, 2)
+        arc = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(corners, axis=0).T))])
+        along = np.linspace(0.0, arc[-1], max(1, int(np.ceil(round(arc[-1] / STEP_M, 6)))) + 1)
+        return corners, arc, along
+
 
 def _drawing(
     layout: Layout,
@@ -464,8 +495,8 @@ def _drawing(
     ends = np.concatenate([walls.a, walls.b])
     near = _at(grid, to_ink, ends) <= reach + OVERSHOOT_M
     _overshoots(walls, grid, near_held, loose, near & ~joined)
-    bridged = _behind_rooms(walls, grid, to_held, to_room, outside, to_ink <= reach, loose, chosen)
-    if len(bridged):  # a room's side walls standing on that outline are not drawing outside it
+    bridged = _behind_rooms(walls, grid, to_held, to_room, outside, to_ink <= reach, chosen)
+    if len(bridged):  # that outline, and a room's side walls standing on it, are not drawing
         for i in chosen:
             points = walls.a[i] + walls.t[i][:, None] * walls.d[i]
             apart = np.hypot(*(points[:, None, :] - bridged[None]).transpose(2, 0, 1))
@@ -512,12 +543,10 @@ def _behind_rooms(
     to_room: np.ndarray,
     outside: np.ndarray,
     inked: np.ndarray,
-    loose: list[np.ndarray],
     which: np.ndarray,
 ) -> np.ndarray:
-    """Mark the inked stretches of these walls with a room right beside them and outside ground
-    behind, where their straight run is the outline beside the room on at least one side; their
-    points."""
+    """The points on the inked stretches of these walls with a room right beside them and outside
+    ground behind, where their straight run is the outline beside the room on at least one side."""
     done: set[int] = set()
     found = [np.zeros((0, 2))]
     for i in which:
@@ -525,12 +554,9 @@ def _behind_rooms(
             continue
         run = walls.run(int(i))
         done.update(j for j, _ in run)
-        steps = [np.arange(len(walls.t[j]))[:: 1 if ahead else -1] for j, ahead in run]
-        owner = np.concatenate([np.full(len(k), j) for (j, _), k in zip(run, steps, strict=True)])
-        step = np.concatenate(steps)
-        t = np.concatenate([walls.t[j][k] for (j, _), k in zip(run, steps, strict=True)])
-        points = walls.a[owner] + t[:, None] * walls.d[owner]
-        ahead = np.concatenate([np.full(len(k), a) for (_, a), k in zip(run, steps, strict=True)])
+        points, piece = walls.sampled(run)
+        owner = np.array([j for j, _ in run])[piece]
+        ahead = np.array([a for _, a in run])[piece]
         # one side of the whole run, whichever way each piece was drawn
         normal = walls.unit[owner][:, ::-1] * [-1.0, 1.0] * np.where(ahead, 1.0, -1.0)[:, None]
         along = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(points, axis=0).T))])
@@ -546,8 +572,6 @@ def _behind_rooms(
                 before = np.logical_or.accumulate(flank)
                 after = np.logical_or.accumulate(flank[::-1])[::-1]
                 bridged |= room & (behind == region) & (before | after)
-        for j, k in zip(owner[bridged], step[bridged], strict=True):
-            loose[j][k] = True
         found.append(points[bridged])
     return np.concatenate(found)
 

@@ -231,6 +231,27 @@ Code: `_wall_ends`, `_overshoots`, `_feet_past_joints`, `_crossings` and `_Walls
 
 **Limits.**
 - Rounding: the check's pieces put a wall's end point a rounding error off (1.9500000000000002 for 1.95). When a cell centre lies exactly half a wall's thickness from a wall, or from the box's edge, that cell can flip, and the question can change by a cell or two (4 of 2000 maps). Not a rule question: with exact end points none differ.
-- Samples: the room check (#180) reads cells every 0.25 m along each piece, so the samples fall elsewhere in pieces. On 3 of 2000 maps with many short end pieces that flips its 1 m outline test and the question. Drawn whole, 952 and 1531 change their question too when the sample step goes from 0.25 to 0.255 or 0.26 m; 1950 drawn whole keeps its question from 0.22 to 0.3 m, but in pieces it asks as drawn whole at a 0.24 m step. So this is where the samples fall, not the pieces' ends. Sampling along each straight wall as a whole would fix it.
+- Samples: the room check (#180) reads cells every 0.25 m along each piece, so the samples fall elsewhere in pieces. On 3 of 2000 maps with many short end pieces that flips its 1 m outline test and the question. Drawn whole, 952 and 1531 change their question too when the sample step goes from 0.25 to 0.255 or 0.26 m; 1950 drawn whole keeps its question from 0.22 to 0.3 m, but in pieces it asks as drawn whole at a 0.24 m step. So this is where the samples fall, not the pieces' ends. Fixed in #277 (below).
 
 **Speed** (fresh `map_area`, same run as main, a busy machine): paper sample 5.6 ms (main 5.6), digital 3.8 ms (3.7); the random check's maps, median 3.4 ms (3.4), in pieces 4.6 to 4.8 ms (4.6); random maps of 400 walls inside a 100 × 80 m outline, median 95 to 96 ms (92 to 97); the same cut into about 1100 uneven pieces, about 570 ms (445): the joints' gaps are tested like pieces. Which wall ends are joined is found once per map, for the closings and this check.
+
+## Samples along whole walls (#277)
+
+The checks for drawing in the outside ground (#177, #180) read cells at points every 0.25 m along each piece, so where the points fell depended on where a wall was cut. The room check's 1 m outline test is sensitive to that: on 3 of 2000 random maps with a short end piece on 80% of walls (#257 row 13) the question changed.
+
+**Rule.** A straight wall (pieces end to end that turn less than 20°, gaps at joints included) is sampled as one wall: evenly, every 0.25 m or less, from one end to the other. The room check reads only these points. Each piece keeps the wall's points that fall on it, and its own two ends, for the other checks and to cut the outline out of the drawing. A wall drawn whole samples exactly as before.
+
+Sampling only the room check along the whole wall was not enough: on map 1048 (short end pieces on 30% of walls) the room check then found the same stretch as drawn whole, but the stretch it frees was cut back out of each piece at the piece's own points, so the question was lost. Code: `_Walls` (`sampled`, `_lattice`) and `_behind_rooms` in `app/rules/map_area.py`; tests in `backend/tests/test_map_area.py` (`test_a_random_map_with_short_end_pieces_is_asked_about_as_drawn_whole`).
+
+| # | Layout | Expected | Main | Result |
+|---|---|---|---|---|
+| 1 | Seeds 952, 1531, 1950: random maps, each wall cut at random points with a short end piece on 80% of walls, exact end points | asked as drawn whole: 17.75, 23.75, 38.25 m² | 952 asks 19.25 and 17.75 m²; 1531 and 1950 ask nothing | as expected |
+| 2 | The same check, 6000 maps | the same questions (tint, size, stored point) as drawn whole | 7 differ (952, 1531, 1950, 2610, 3110, 3520, 5373) | 0 differ; the 7 are a test |
+| 3 | The same, end pieces not kept exact (rounded end points), 2000 maps | as drawn whole | 3 differ | 0 differ |
+| 4 | #257's check (a short end piece on 30% of walls), 2000 maps, with and without exact end points | as drawn whole | 0 differ | 0 differ (row 5's map 1048 shows why the pieces take the wall's points too) |
+| 5 | Map 1048, short end pieces on 30% of walls, with only the room check sampled along the whole wall | asked 55.75 m², as drawn whole | as expected | nothing asked, so the pieces take the wall's points too; then as expected |
+| 6 | #217's check: every wall in 2.5 m pieces, 2000 maps | as drawn whole | 1 differs (952) | 0 differ |
+| 7 | Maps drawn whole, 2000 | unchanged | | the questions, stored points, and the map with no answers and with every answer "outside" equal main's on all 2000 |
+| 8 | Every row of the map-area tables, the samples | unchanged | | every map-area, rules and bots test passes |
+
+**Speed** (fresh `map_area`, same run as main): paper sample 6.0 ms (main 6.0), the random check's maps median 4.1 ms (4.3), in pieces 6.6 ms (6.8); random maps of 400 walls inside a 110 × 90 m outline 94 ms (92), the same cut into about 1100 uneven pieces 854 ms (801): each straight wall is walked once to share out its points.

@@ -16,17 +16,24 @@ from app.rules.base import RuleContext, RuleResult, load_rules
 from app.rules.paths import walk_distance
 
 MAX_CALLS: int = load_config()["tools"]["max_calls"]
-_OUT_OF_CALLS = "error: no more tool calls this round; propose now"
+_OUT_OF_CALLS = "error: no more tool calls for this answer; propose now"
+_MAX_TEXT = 200  # the longest error or rule explanation sent back to the model
 _BAD_INPUT = "error: wrong input shape; use the documented arguments"
 
 
 class _RuleCheckArgs(BaseModel):
-    actions: list[Any] = Field(description="the actions, in the format of a proposal")
+    actions: str = Field(description="a JSON list of 1 to 3 actions")
 
 
 class _PointsArgs(BaseModel):
-    a: list[Any] = Field(description="[x, y] in metres")
-    b: list[Any] = Field(description="[x, y] in metres")
+    from_x: float = Field(description="metres")
+    from_y: float = Field(description="metres")
+    to_x: float = Field(description="metres")
+    to_y: float = Field(description="metres")
+
+
+def _clip(text: str) -> str:
+    return text if len(text) <= _MAX_TEXT else text[: _MAX_TEXT - 3] + "..."
 
 
 def _number(value: float | None) -> float | None:
@@ -38,7 +45,7 @@ def _run_rules(ctx: RuleContext) -> list[RuleResult]:
 
 
 def _rule_entry(now: RuleResult, was: RuleResult) -> dict:
-    return {
+    entry = {
         "id": now.id,
         "name": now.name,
         "kind": now.kind,
@@ -48,6 +55,9 @@ def _rule_entry(now: RuleResult, was: RuleResult) -> dict:
         "threshold": _number(now.threshold),
         "unit": now.unit,
     }
+    if not now.passed:
+        entry["why"] = _clip(now.explanation)
+    return entry
 
 
 class FixTools:
@@ -107,16 +117,20 @@ class FixTools:
         self.calls += 1
         return None
 
-    def rule_check(self, actions: list[Any]) -> str:
-        """Apply the actions to a copy of the layout; JSON of the rules that changed or fail."""
+    def rule_check(self, actions: str) -> str:
+        """Apply the JSON list of actions to a copy of the layout; JSON of the rules that fail."""
         if (out := self._spend()) is not None:
             return out
         try:
+            raw = json.loads(actions)
+        except ValueError, RecursionError, TypeError:
+            return "error: actions must be a JSON list of action objects"
+        try:
             after_layout = apply_actions(
-                self.layout, self.round_no, parse_actions(self.round_no, actions)
+                self.layout, self.round_no, parse_actions(self.round_no, raw)
             )
         except ActionRefused as err:
-            return f"refused: {err}"
+            return _clip(f"refused: {err}")
         after = {r.id: r for r in _run_rules(RuleContext(after_layout))}
         before = self._baseline
         fixed = [i for i in after if not before[i].passed and after[i].passed]
@@ -134,48 +148,48 @@ class FixTools:
             separators=(",", ":"),
         )
 
-    def line_of_sight(self, a: list[Any], b: list[Any]) -> str:
+    def line_of_sight(self, from_x: Any, from_y: Any, to_x: Any, to_y: Any) -> str:
         if (out := self._spend()) is not None:
             return out
-        points = self._points(a=a, b=b)
+        points = self._points(from_=(from_x, from_y), to=(to_x, to_y))
         if isinstance(points, str):
             return points
         pa, pb = points
         grid = self._ctx.grid
-        buried = [n for n, p in (("a", pa), ("b", pb)) if grid.standing_point(p) is None]
+        buried = [n for n, p in (("from", pa), ("to", pb)) if grid.standing_point(p) is None]
         if buried:
-            return f"error: {' and '.join(buried)} sits inside a wall or cover"
+            return f"error: {' and '.join(buried)} point sits inside a wall or cover"
         return json.dumps({"visible": self._ctx.sight.visible(pa, pb)})
 
-    def walking_distance(self, a: list[Any], b: list[Any]) -> str:
+    def walking_distance(self, from_x: Any, from_y: Any, to_x: Any, to_y: Any) -> str:
         if (out := self._spend()) is not None:
             return out
-        points = self._points(a=a, b=b)
+        points = self._points(from_=(from_x, from_y), to=(to_x, to_y))
         if isinstance(points, str):
             return points
         pa, pb = points
         grid = self._ctx.map_grid
-        stuck = [n for n, p in (("a", pa), ("b", pb)) if grid.nearest_walkable(p) is None]
+        stuck = [n for n, p in (("from", pa), ("to", pb)) if grid.nearest_walkable(p) is None]
         if stuck:
-            return f"error: {' and '.join(stuck)} is inside a wall or cover, or off the map area"
+            return f"error: {' and '.join(stuck)} point is inside a wall or cover, or off the map"
         metres = walk_distance(grid, pa, pb)
         if not math.isfinite(metres):
             return json.dumps({"walk_m": None, "reachable": False})
         return json.dumps({"walk_m": round(metres, 1), "reachable": True})
 
-    def _points(self, **named: Any) -> tuple[Point, Point] | str:
+    def _points(self, **named: tuple[Any, Any]) -> tuple[Point, Point] | str:
         width, depth = self.layout.size_m
         parsed: list[Point] = []
         for name, raw in named.items():
-            ok = (
-                isinstance(raw, list | tuple)
-                and len(raw) == 2
-                and all(isinstance(v, int | float) and not isinstance(v, bool) for v in raw)
-                and all(math.isfinite(v) for v in raw)
-            )
-            if not ok:
-                return f"error: {name} must be [x, y] in metres"
-            x, y = float(raw[0]), float(raw[1])
+            name = name.rstrip("_")
+            if not all(isinstance(v, int | float) and not isinstance(v, bool) for v in raw):
+                return f"error: {name} must be numbers in metres"
+            try:
+                x, y = float(raw[0]), float(raw[1])
+            except OverflowError:
+                return f"error: {name} is off the map"
+            if not (math.isfinite(x) and math.isfinite(y)):
+                return f"error: {name} must be numbers in metres"
             if not (0 <= x <= width and 0 <= y <= depth):
                 return f"error: {name} is off the map (x 0 to {width:g}, y 0 to {depth:g})"
             parsed.append((x, y))

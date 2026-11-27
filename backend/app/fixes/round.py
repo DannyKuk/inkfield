@@ -11,11 +11,12 @@ from app.fixes.answer import Proposal, RoundLimits
 from app.fixes.cards import card
 from app.fixes.describe import _action as action_text
 from app.fixes.outcome import Outcome, round_outcome
-from app.fixes.propose import ROUND_BUDGET_USD, LlmFor, Proposed, propose
+from app.fixes.propose import ROUND_BUDGET_USD, LlmFor, Proposed, propose, round_spent, round_tag
 from app.fixes.rank import ROUNDS_PER_SIDE, BotProgress, BotRound, Option
 from app.layout import Layout
+from app.llm.cost import ledger_for
 from app.rules.base import RuleResult, check
-from app.settings import Settings
+from app.settings import Settings, get_settings
 
 CALLS = 2  # proposer calls per round; the second sees the first one's measured results
 # Share of the round's progress bar where each step starts: call 1's ideas, its testing, call 2's
@@ -174,11 +175,13 @@ def run_fix_round(
         for i, o in enumerate(best[:MAX_OPTIONS], 1)
     ]
     shown = len(cards) >= MIN_OPTIONS
-    # No proposal read from any answer means nothing was tried: the round couldn't finish.
-    tried = bool(numbered or refusals)
-    problem: Problem | None = (
-        None if shown else "failed" if stopped or not tried else "no_safe_change"
-    )
+    problem: Problem | None = None
+    if not shown:
+        spent = round_spent(ledger_for(run_id, settings or get_settings(), tag=round_tag(round_no)))
+        # A retry runs on the same round budget, so a spent budget after options were played
+        # has nothing to retry; a failed request or no readable proposal can be tried again.
+        done = played_any and spent >= budget_usd if stopped else bool(numbered or refusals)
+        problem = "no_safe_change" if done else "failed"
     return FixRound(
         options=cards if shown else [],
         problem=problem,

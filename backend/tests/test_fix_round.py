@@ -24,6 +24,8 @@ PAPER = Layout.model_validate(
 )
 PAPER_CHECK = {"passed": False, "rules": [r.to_dict() for r in check(PAPER)]}
 ROUNDS = 12  # bot rounds per side in these tests; the bots themselves are faked
+RETEST_SEED = rank_module.SEED + rank_module._SEED_STEP + rank_module._RETEST_OFFSET  # round 1
+RETEST_SHIFT = 0.01  # the fake re-test's dice: team A's share moves by this much
 
 # Call 1: B 6 m right (valid), B 18 m right (validation: move cap), X moved (answer check: round 2).
 CALL_1 = answer(
@@ -71,15 +73,19 @@ def current(base) -> dict[str, Any]:
 
 @pytest.fixture
 def bots(base, monkeypatch):
-    """Replaces the bots: `score[0](layout)` gives (failing must rules, team A's share)."""
-    score = [lambda layout: (5, 0.6)]
+    """Replaces the bots: `score[0](layout)` gives (failing must rules, team A's share).
+
+    On the re-test's seed the share moves by `RETEST_SHIFT`, unless `score[1]` scores it."""
+    score: list[Any] = [lambda layout: (5, 0.6), None]
     plays: list[Layout] = []
 
     def play(layout_json, rounds, seed):
         layout = Layout.model_validate_json(layout_json)
         plays.append(layout)
         failing, share = score[0](layout)
-        return failing, with_share(base, share)
+        if seed == RETEST_SEED:
+            failing, share = score[1](layout) if score[1] else (failing, share + RETEST_SHIFT)
+        return failing, with_share(base, round(share, 4))
 
     monkeypatch.setattr(rank_module, "_play", play)
     return score, plays
@@ -131,6 +137,14 @@ def test_goal_met_after_call_1_makes_no_second_call(cfg, current, bots):
     assert out.cost_usd == pytest.approx(TURN_COST)
 
 
+def test_goal_met_on_the_first_play_but_not_the_retest_is_no_safe_change(cfg, current, bots):
+    score, _ = bots
+    score[:] = [lambda layout: (0, 0.5), lambda layout: (5, 0.6)]  # the re-test: no better
+    out, fake, _ = fix_round(cfg, current, [said(THREE_GOOD)])
+    assert len(fake.seen) == 1 and out.goal_met
+    assert out.problem == "no_safe_change" and out.options == []
+
+
 def test_call_2_sees_call_1s_results_and_refusals_and_both_are_ranked_together(cfg, current, bots):
     score, _ = bots
     score[0] = by_spawn_b
@@ -150,6 +164,7 @@ def test_call_2_sees_call_1s_results_and_refusals_and_both_are_ranked_together(c
     first, second_card = out.options
     assert first["reason"] == "Brings B closer to X (rule 12)."
     assert first["fixes"] == [12]
+    assert first["normal"]["a_win_rate"] == 0.51  # the re-test's share, not the first play's 0.5
     assert second_card["label"] == "Move spawn B 6 m right"
     assert second_card["fixes"] == [2, 5]
     assert out.cost_usd == pytest.approx(2 * TURN_COST)
@@ -165,7 +180,7 @@ def test_a_card_carries_the_contracts_fields(cfg, current, bots):
     assert card["actions"] == [{"action": "move_spawn", "spawn": "b", "to": [52.7, 18.7]}]
     assert card["before"] == PAPER.model_dump(mode="json")
     assert card["after"]["markers"]["spawn_b"] == [52.7, 18.7]
-    assert card["normal"]["a_win_rate"] == card["swapped"]["a_win_rate"] == 0.7
+    assert card["normal"]["a_win_rate"] == card["swapped"]["a_win_rate"] == 0.71  # re-test's
     assert card["reason"] == "Moves B out of A's sight (rules 2 and 5)."
     assert out.outcome.failing_ids == [1, 2, 3, 5, 9, 12]
     assert out.found()["failing"] == [1, 2, 3, 5, 9, 12]
@@ -198,12 +213,32 @@ def test_a_budget_stop_before_call_2_keeps_call_1s_cards(cfg, current, bots):
     assert out.problem is None and len(out.options) == 3
 
 
-def test_a_budget_stop_with_no_cards_is_a_round_that_couldnt_finish(cfg, current, bots):
+def test_a_spent_budget_after_call_1_played_is_no_safe_change(cfg, current, bots):
+    _, plays = bots
     out, fake, _ = fix_round(cfg, current, [said(THREE_GOOD)], budget_usd=TURN_COST)
-    assert len(fake.seen) == 1
+    assert len(fake.seen) == 1 and plays
     assert out.stopped and "budget is used up" in out.stopped
-    assert out.problem == "failed" and out.options == []
+    assert out.problem == "no_safe_change" and out.options == []
+    assert fix_round_ask(1, out.found())["retry"] is None
+
+
+def test_a_spent_budget_before_anything_was_played_is_a_round_that_couldnt_finish(
+    cfg, current, bots
+):
+    _, plays = bots
+    refused = answer(proposal(spawn_move("b", 64.7, 18.7)))
+    out, fake, _ = fix_round(cfg, current, [said(refused)], budget_usd=TURN_COST)
+    assert len(fake.seen) == 1 and plays == []
+    assert out.stopped and "budget is used up" in out.stopped
+    assert out.problem == "failed"
     assert fix_round_ask(1, out.found())["retry"] == "retry"
+
+
+def test_a_failed_second_request_with_no_cards_is_a_round_that_couldnt_finish(cfg, current, bots):
+    _, plays = bots
+    out, _, _ = fix_round(cfg, current, [said(THREE_GOOD), ValueError("boom")])
+    assert plays and out.stopped == "the model call failed (ValueError)"
+    assert out.problem == "failed" and out.options == []
 
 
 def test_two_unreadable_answers_are_a_round_that_couldnt_finish(cfg, current, bots):

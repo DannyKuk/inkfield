@@ -2,7 +2,7 @@ import { apiBaseUrl, type Question } from "@/lib/api";
 
 // What the dialog reads from a question, in one place. Every reader is total: a field that is
 // missing or the wrong type gives a default, never an exception.
-export type QuestionKind = "letters" | "area" | "outside" | "choice";
+export type QuestionKind = "letters" | "letter_wall" | "area" | "outside" | "choice";
 
 export const LETTERS = ["A", "B", "X"] as const;
 export type Mark = (typeof LETTERS)[number] | "other";
@@ -54,6 +54,7 @@ export function questionKind(question: Question): QuestionKind {
   const kind = asRecord(question).kind;
   const options = Array.isArray(question.options) ? question.options : [];
   if (kind === "letters" && options.length > 0) return "letters";
+  if (kind === "letter_wall" && options.length > 0) return "letter_wall";
   if (kind === "block_or_room") return "area";
   if (kind === "outside") return "outside";
   const ids = options.map((option) => option?.id);
@@ -91,6 +92,31 @@ export function letterProblems(marks: Record<string, Mark | undefined>) {
 /** The answer string for a letter question: the mark of every cutout, as JSON keyed by option id. */
 export function encodeLetterAnswer(marks: Record<string, Mark | undefined>): string {
   return JSON.stringify(marks);
+}
+
+/** Per letter mark: just the letter, or keep the wall drawn under it. */
+export type WallPick = "letter" | "keep";
+
+export interface LetterMark {
+  id: string;
+  letter: string;
+  image: string;
+  /** Skipping keeps this mark's wall: it is much bigger than the other two letters. */
+  skipKeeps: boolean;
+}
+
+export function letterMarks(question: Question): LetterMark[] {
+  return (Array.isArray(question.options) ? question.options : []).map((option) => ({
+    id: option.id,
+    letter: asString(option.label) || option.id,
+    image: asString(option.image),
+    skipKeeps: option.skip_keeps === true,
+  }));
+}
+
+/** The answer string for a letter-wall question: the pick of every mark, as JSON keyed by option id. */
+export function encodeWallAnswer(picks: Record<string, WallPick>): string {
+  return JSON.stringify(picks);
 }
 
 const isPoint = (p: unknown): p is Point =>

@@ -119,6 +119,8 @@ def test_answer_flow_to_done(client: TestClient) -> None:
         asked.append(run["question"]["round"])
         options = run["question"]["options"]
         option = options[0]["id"] if options else "skip"
+        if run["question"].get("kind") == "letter_wall":  # its answer is JSON; skip keeps nothing
+            option = "skip"
         response = client.post(
             f"/runs/{run_id}/answer",
             json={"interrupt_id": run["question"]["interrupt_id"], "answer": option},
@@ -126,7 +128,7 @@ def test_answer_flow_to_done(client: TestClient) -> None:
         assert response.status_code == 202
         assert response.json()["status"] == "running"
         run = settle(client, run_id)
-    assert asked == [0, 1, 2, 3, 4]  # the ground behind the gap; the four fix rounds
+    assert asked == [0, 0, 1, 2, 3, 4]  # letter walls, the ground behind the gap, four fix rounds
     assert run["status"] == "done"
     assert run["question"] is None
     assert len(run["versions"]) == 3  # round 3 failed and was skipped, round 4 had nothing

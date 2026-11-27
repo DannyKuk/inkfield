@@ -52,17 +52,18 @@ One entry each time a stage ran (`read` and the stages that ask run more than on
 
 ### Question
 
-`{interrupt_id, round, question, options, skip}`, plus `kind` on the questions asked while reading a sketch and on the fix-round question. `options` is a list of `{id, label, ...}` (extra fields depend on the question; those of a fix round are [below](#fix-round-question)). `skip` is the id that means "none of these". The `answer` is an option `id` or `skip` (a fix round also takes `stop` and `retry`), except for `letters` (below).
+`{interrupt_id, round, question, options, skip}`, plus `kind` on the questions asked while reading a sketch and on the fix-round question. `options` is a list of `{id, label, ...}` (extra fields depend on the question; those of a fix round are [below](#fix-round-question)). `skip` is the id that means "none of these". The `answer` is an option `id` or `skip` (a fix round also takes `stop` and `retry`), except for `letters` and `letter_wall` (below).
 
 While reading an uploaded sketch the run can ask first: `round` is 0, the run's `stage` is `read_question`, one question at a time. Nothing is read into a layout (`versions` stays empty) until every one is answered. Reading an upload sends `read` progress 0 then 1, and `read` can start again several times (after each Jev call and each answer); a run from a layout reads once.
 
 | `kind` | When | Extra option fields | `answer` |
 |---|---|---|---|
 | `letters` | Jev did not find exactly one A, one B and one X | one option per small mark: `id` (`c0`, `c1`, ...), `image` (data URL, a grey PNG at most 96 px), `read` (`A`, `B`, `X`, `other` or null: what Jev read), `position` (`[x, y]` in metres), `radius` (metres), `lost` (true: this mark is too small to keep as a shape, so it is left out unless it is a letter) | a JSON object as a string, option id to `A`, `B`, `X` or `other`, e.g. `"{\"c0\": \"A\", \"c1\": \"other\", \"c2\": \"B\", \"c3\": \"X\"}"`; every option id once, exactly one A, one B and one X, else 422 `invalid_answer` |
+| `letter_wall` | once per sheet, right after the letters are known (from Jev or the user); no model call | one option per letter, A, B then X: `id` (`c0`, ...), `label` and `read` (the letter), `image`, `position`, `radius` (as for `letters`), `skip_keeps` (true: skip keeps this mark's wall) | a JSON object as a string, option id to `letter` (just the letter: everything in the mark goes) or `keep` (a wall was drawn there: everything the mark was read as stays), e.g. `"{\"c3\": \"keep\", \"c0\": \"letter\", \"c5\": \"letter\"}"`; every option id once, else 422 `invalid_answer` |
 | `block_or_room` | a large closed-in area nobody can reach (one question per area) | ids `block` and `room`; both carry the same `area` (`{polygon: [[x, y], ...] in metres, area_m2}`), `suggestion` (`block`, `room` or null: Jev's lean, only a default) and `probability` (Jev's for that option, or null) | `block`, `room` or `skip` |
 | `outside` | ground a marker walks to (10 m² or more) is cut off behind a gap of 4 m or less in the outline, after the block-or-room answers (one question per region, biggest first) | ids `outside` and `map`; both carry the same `area` (`{polygon: [[x, y], ...], area_m2, gaps: [[[x, y], [x, y]], ...], point: [x, y], walls: [[[x, y], [x, y]], ...]}` in metres; `area_m2` is the ground markers walk to, `gaps` the lines taken as the outline, to draw dashed, `walls` the drawn walls within 10 m, for context) | `outside`, `map` or `skip` |
 
-`skip` on `letters` ends the run as `failed` (a map needs A, B and X); a sketch with fewer than three small marks fails without asking. Reading a sketch has a time limit (60 s each time `read` runs); past it the run fails with the reason in `error`. On `block_or_room`, `skip` leaves the area as drawn. On `outside`, `outside` adds the area's `point` to the layout's `outside` list (that ground is off the map for the rules and bots); `map` and `skip` keep the ground ([decision](decisions/map-area.md)). What each answer does to the layout: [decision](decisions/sketch-reading.md).
+`skip` on `letters` ends the run as `failed` (a map needs A, B and X); a sketch with fewer than three small marks fails without asking. On `letter_wall` the marker goes at the mark's centre either way; `skip` keeps the wall only under a mark at least 1.3 times the size of the bigger other letter (`skip_keeps`) and treats the rest as letters. Reading a sketch has a time limit (60 s each time `read` runs); past it the run fails with the reason in `error`. On `block_or_room`, `skip` leaves the area as drawn. On `outside`, `outside` adds the area's `point` to the layout's `outside` list (that ground is off the map for the rules and bots); `map` and `skip` keep the ground ([decision](decisions/map-area.md)). What each answer does to the layout: [decision](decisions/sketch-reading.md).
 
 ### Fix-round question
 
@@ -244,24 +245,24 @@ data: {"stage": "approve"}
 id: 25
 
 event: question
-data: {"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "kind": "fix_round", "round": 1, "rounds": 4, "round_kind": "spawns", "question": "Which fix do you approve?", "escalation": null, "problem": null, "options": [{"id": "move_spawn_b", "label": "Move spawn B 4 m up", "cost": 2.0, "actions": [{"action": "move_spawn", "spawn": "b", "to": [50.0, 14.0]}], "before": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "after": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [50.0, 14.0], "objective": [32.3, 19.9]}}, "normal": {"a_win_rate": 0.52, "a_win_ci95": [0.48, 0.56]}, "swapped": {"a_win_rate": 0.49, "a_win_ci95": [0.45, 0.53]}, "kills_near_x": 0.38, "fixes": [3], "reason": "B moved up, away from the open lane to A, so A's view of B is shorter."}, {"id": "move_spawn_a", "label": "Move spawn A 5 m left", "cost": 2.25, "actions": [{"action": "move_spawn", "spawn": "a", "to": [10.0, 30.0]}], "before": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "after": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [10.0, 30.0], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "normal": {"a_win_rate": 0.55, "a_win_ci95": [0.51, 0.59]}, "swapped": {"a_win_rate": 0.51, "a_win_ci95": [0.47, 0.55]}, "kills_near_x": 0.31, "fixes": [3, 8], "reason": "A moved back from the middle, so the spawns are further apart."}], "skip": "skip", "stop": "stop", "retry": null}
+data: {"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "kind": "fix_round", "round": 1, "rounds": 4, "round_kind": "spawns", "question": "Which fix do you approve?", "escalation": "The map misses the goal: rule 3 still fails (An enemy from spawn B reaches a spot that sees spawn A in only 3.8 s (needs 5.0 s)); rule 12 still fails (the bots find it unfair: team A wins 62% with sides swapped, fair is 45-55%). Round 1 may change the spawns: move a spawn. Cost is from 1 per change.", "failing": [3, 12], "problem": null, "options": [{"id": "move_spawn_b", "label": "Move spawn B 4 m up", "cost": 2.0, "actions": [{"action": "move_spawn", "spawn": "b", "to": [50.0, 14.0]}], "before": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "after": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [50.0, 14.0], "objective": [32.3, 19.9]}}, "normal": {"a_win_rate": 0.52, "a_win_ci95": [0.48, 0.56]}, "swapped": {"a_win_rate": 0.49, "a_win_ci95": [0.45, 0.53]}, "kills_near_x": 0.38, "fixes": [3], "reason": "B moved up, away from the open lane to A, so A's view of B is shorter."}, {"id": "move_spawn_a", "label": "Move spawn A 5 m left", "cost": 2.25, "actions": [{"action": "move_spawn", "spawn": "a", "to": [10.0, 30.0]}], "before": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "after": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [10.0, 30.0], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "normal": {"a_win_rate": 0.55, "a_win_ci95": [0.51, 0.59]}, "swapped": {"a_win_rate": 0.51, "a_win_ci95": [0.47, 0.55]}, "kills_near_x": 0.31, "fixes": [3, 12], "reason": "A moved back from the middle, so the spawns are further apart."}], "skip": "skip", "stop": "stop", "retry": null}
 id: 26
 ```
 
 In the example the layouts of the question are cut down: `walls` and `covers` are left out (emptied); a real one carries the whole layout.
 
-The client sends `POST /runs/{id}/answer` with `{"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "answer": "move_spawn_b"}` and gets 202. The same stream goes on: `approve` starts again and finishes, the fix is applied, the checks and the playtest run again, and a second round asks again. After the last answer, the third playtest is fair and the scene is built:
+The client sends `POST /runs/{id}/answer` with `{"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "answer": "move_spawn_b"}` and gets 202. The same stream goes on: `approve` starts again and finishes, the fix is applied, the checks and the playtest run again, and three more rounds ask in the same way (round 3 fails once and offers `retry`, round 4 finds no safe change). After the last answer the scene is built:
 
 ```text
-: the second round, its question and answer, the third round, and the scene stage starting (ids 27 to 70)
+: the other rounds, their questions and answers, and the scene stage starting (ids 27 to 110)
 
 event: stage_finished
 data: {"stage": "scene"}
-id: 71
+id: 111
 
 event: finished
 data: {"status": "done", "cost_usd": 0.0}
-id: 72
+id: 112
 ```
 
 ## Errors

@@ -54,8 +54,10 @@ export interface FixRoundQuestion extends Question {
   options: FixOption[];
   rounds: number;
   round_kind: FixRoundKind;
-  /** Why the cheaper rounds were not enough; null in round 1. */
-  escalation: string | null;
+  /** One line for the Alert above the cards: what fails, what was tried, what this round may change. */
+  escalation: string;
+  /** Ids of the rules that still fail before this round; 12 is the bots' fairness goal. */
+  failing: number[];
   /** Set when the round has no cards: nothing safe to change, or it could not finish. */
   problem: "no_safe_change" | "failed" | null;
   stop: string;

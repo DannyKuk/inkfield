@@ -23,7 +23,6 @@ def test_case_1_move_b_six_metres_right():
 
 def test_case_7_move_x_three_metres_right():
     x, y = PAPER.markers.objective
-    # 2 + 3/4 = 2.75 (shown as 2.8)
     assert cost(2, {"action": "move_objective", "to": [x + 3, y]}) == pytest.approx(2.75)
 
 
@@ -66,6 +65,28 @@ def test_round_4_actions_by_kind_name():
         assert change_cost(PAPER, [{"action": kind}]) == expected
 
 
-def test_unknown_kind_is_refused():
+@pytest.mark.parametrize(
+    "act",
+    [
+        {"action": "teleport"},
+        {"action": "add_cover_low"},
+        {"action": "metres_per_point"},
+        {"action": "add_cover"},
+        {"action": "add_cover", "height": "tall"},
+        {"action": "move_spawn"},
+        {"action": "move_spawn", "spawn": "c", "to": [1, 1]},
+        {"action": "move_spawn", "spawn": "a"},
+        {"action": "move_objective", "to": [1]},
+        {"action": "move_cover", "index": 0},
+    ],
+)
+def test_unknown_kind_or_missing_field_is_refused(act):
     with pytest.raises(ValueError, match="no change cost"):
-        change_cost(PAPER, [{"action": "teleport"}])
+        change_cost(PAPER, [act])
+
+
+def test_second_move_of_a_spawn_is_measured_from_the_first():
+    bx, by = PAPER.markers.spawn_b
+    first = {"action": "move_spawn", "spawn": "b", "to": [bx + 4, by]}
+    second = {"action": "move_spawn", "spawn": "b", "to": [bx + 4, by + 8]}
+    assert change_cost(PAPER, [first, second]) == pytest.approx(1 + 1 + 1 + 2)

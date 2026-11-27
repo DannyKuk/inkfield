@@ -261,6 +261,18 @@ def test_keep_on_a_marker_blob_gives_back_its_fallback_cover() -> None:
     assert place_markers(reading, at)[0].covers == reading.covers  # just the letter: no cover
 
 
+def test_keep_on_a_mark_read_as_a_cover_keeps_the_cover() -> None:
+    """The digital B is one closed outline, read as a cover."""
+    reading = read_sketch(load_image(SAMPLES / "digital-sketch.png"))
+    at = at_true_letters("digital-sketch", reading)
+    b = reading.cutouts[at["B"]]
+    assert b.read_as == "cover" and b.cover is not None
+    kept, _ = place_markers(reading, at, keep={at["B"]})
+    assert kept.covers == reading.covers
+    gone, _ = place_markers(reading, at)
+    assert gone.covers == [c for i, c in enumerate(reading.covers) if i != b.cover]
+
+
 @pytest.mark.parametrize(
     ("draws", "kept"),
     [

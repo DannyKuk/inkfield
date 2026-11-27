@@ -1,5 +1,6 @@
 """Round outcome: is the goal met, what still fails, which round is next, and the UI message."""
 
+import math
 from dataclasses import dataclass, field
 
 from app.agent.playtest_stage import FAIR_BAND, is_fair
@@ -7,6 +8,8 @@ from app.bots import PlaytestResult
 from app.rules.base import RuleResult
 
 LAST_ROUND = 4
+FAIRNESS_RULE_ID = 12  # the goal's fairness part, named like a rule in the UI
+NUMBERS_CAP = 2  # failing rules that get their numbers, so the line stays short
 # round -> (what it changes, what it may do, change cost): the one place for the wording
 ROUNDS = {
     1: ("the spawns", "move a spawn", "from 1"),
@@ -41,24 +44,47 @@ class Outcome:
     next_round: int | None = None  # None: goal met, or the rounds are used up
     message: str = ""
 
+    @property
+    def failing_ids(self) -> list[int]:
+        return [r.id for r in self.failing_rules] + ([FAIRNESS_RULE_ID] if self.unfair else [])
+
 
 def _in_band(s: FairShare) -> bool:
     return s.rate is not None and FAIR_BAND[0] <= s.rate <= FAIR_BAND[1]
 
 
-def _share_text(s: FairShare) -> str:
-    return "no result" if s.rate is None else f"{s.rate * 100:.0f}%"
+def _percent(rate: float) -> str:
+    """Whole-number-looking percent, rounded away from the band so it never reads as fair."""
+    pct = round(rate * 100, 6)
+    if rate > FAIR_BAND[1]:
+        pct = math.ceil(pct * 10) / 10
+    elif rate < FAIR_BAND[0]:
+        pct = math.floor(pct * 10) / 10
+    return f"{pct:g}%"
+
+
+def _rule_text(r: FailingRule, with_numbers: bool) -> str:
+    if with_numbers and r.value is not None and r.threshold is not None:
+        unit = f" {r.unit}" if r.unit else ""
+        measured = f"{r.value:.1f}{unit} against {r.threshold:.1f}{unit}"
+        return f"rule {r.id} still fails ({r.name}: {measured})"
+    return f"rule {r.id} still fails ({r.name})"
+
+
+def _bots_text(unfair: list[FairShare]) -> str:
+    worst = max(unfair, key=lambda s: 1.0 if s.rate is None else abs(s.rate - 0.5))
+    lo, hi = (round(b * 100) for b in FAIR_BAND)
+    if worst.rate is None:
+        detail = f"no round was decided {worst.label}"
+    else:
+        detail = f"team A wins {_percent(worst.rate)} {worst.label}, fair is {lo}-{hi}%"
+    return f"rule {FAIRNESS_RULE_ID} still fails (the bots find it unfair: {detail})"
 
 
 def _failing_text(rules: list[FailingRule], unfair: list[FairShare]) -> str:
-    parts = [f"rule {r.id} still fails ({r.name})" for r in rules]
+    parts = [_rule_text(r, i < NUMBERS_CAP) for i, r in enumerate(rules)]
     if unfair:
-        worst = max(unfair, key=lambda s: 1.0 if s.rate is None else abs(s.rate - 0.5))
-        lo, hi = (round(b * 100) for b in FAIR_BAND)
-        parts.append(
-            f"the bots find it unfair (team A wins {_share_text(worst)} {worst.label}, "
-            f"fair is {lo}-{hi}%)"
-        )
+        parts.append(_bots_text(unfair))
     return "; ".join(parts)
 
 

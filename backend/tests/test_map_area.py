@@ -1191,3 +1191,163 @@ def test_a_stroke_on_top_of_a_wall_in_pieces_is_closed_as_drawn_whole(way):
     cut = [(wall[0], (8.0, 10.0)), ((8.0, 10.0), wall[1]), door]
     cut += list(zip(beside, beside[1:], strict=False))
     assert closings_of(way(cut)) == closings_of(way([wall, door, (beside[0], beside[-1])]))
+
+
+# --- short pieces and the outside ground ---
+
+
+def cut_at(a, b, *at: float) -> list:
+    """The wall a-b cut at these distances from a."""
+    u = np.subtract(b, a) / np.hypot(b[0] - a[0], b[1] - a[1])
+    points = [a, *(tuple(map(float, np.add(a, u * d))) for d in at), b]
+    return list(zip(points, points[1:], strict=False))
+
+
+def past_corner(by: float, *at: float) -> list:
+    """SLANTED with its right wall running `by` m past the bottom corner, cut at `at` m."""
+    top, _, *rest = SLANTED["walls"]
+    return [top, *cut_at((45.0, 5.0), (45.0, 36.0 + by), *at), *rest]
+
+
+def across_slant() -> tuple[tuple, list]:
+    """A stroke crossing the slant at 45 degrees at x 12, 1 m in and 3.15 m out; and SLANTED with
+    the slant cut 0.5 m from the crossing on the stroke's outer side, 0.35 m from the stroke."""
+    top, right, (a, b), left = SLANTED["walls"]
+    cross = np.array(on_slant(12.0))
+    along = np.subtract(b, a) / np.hypot(b[0] - a[0], b[1] - a[1])
+    out = (along + [along[1], -along[0]]) / np.sqrt(2.0)
+    stroke = tuple(map(float, cross - out)), tuple(map(float, cross + 3.15 * out))
+    joint = tuple(map(float, cross + 0.5 * along))
+    return stroke, [top, right, (a, joint), (joint, b), left]
+
+
+STUB = (30.0, on_slant(30.0)[1] - 0.3), (30.0, on_slant(30.0)[1] + 2.0)  # 0.3 m in, 2 m out
+SPUR = (45.0, 36.0), (46.8, 37.8)
+ACROSS_SLANT, SLANT_CUT = across_slant()
+STEEP = (30.3, on_slant(30.0)[1] - 1.0), (29.8, on_slant(30.0)[1] + 2.6)  # across the slant
+
+
+def crossing(w: tuple, v: tuple) -> np.ndarray:
+    """Where the lines through walls w and v cross."""
+    p, d, e = np.array(w[0]), np.subtract(*w[::-1]), np.subtract(*v[::-1])
+    return p + d * ((v[0][0] - p[0]) * e[1] - (v[0][1] - p[1]) * e[0]) / (d[0] * e[1] - d[1] * e[0])
+
+
+def gap_cut(w: tuple, at: np.ndarray, short: float) -> list:
+    """The wall w cut at the point `at`, each piece stopping `short` m off it."""
+    u = np.subtract(*w[::-1]) / np.hypot(*np.subtract(*w[::-1]))
+    near, far = (tuple(map(float, at + k * short * u)) for k in (-1.0, 1.0))
+    return [(w[0], near), (far, w[1])]
+
+
+def split_at(stroke: tuple, short: float, slant: bool = True, cut_stroke: bool = False) -> list:
+    """SLANTED and a stroke across the slant, the slant or the stroke or both cut where they cross,
+    each piece stopping `short` m off."""
+    top, right, bottom, left = SLANTED["walls"]
+    at = crossing(stroke, bottom)
+    bottoms = gap_cut(bottom, at, short) if slant else [bottom]
+    return [top, right, *bottoms, left, *(gap_cut(stroke, at, short) if cut_stroke else [stroke])]
+
+
+# the right wall to 3.1 m past the corner, the corner's foot in a 0.1 m gap between short pieces
+RIGHT_IN_GAPPED_PIECES = [(5.0, 35.8), (35.85, 35.95), (36.05, 36.15), (36.2, 39.1)]
+
+
+def near_slant(x: float) -> tuple:
+    """A stroke across the slant at x, 1 m in and 2.6 m out."""
+    (cx, cy) = on_slant(x)
+    return (cx + 0.3, cy - 1.0), (cx - 0.2, cy + 2.6)
+
+
+@pytest.mark.parametrize(
+    "split, whole, expected",
+    [
+        (past_corner(2.0, 32.7), overshot(2.0), 533),
+        (SLANTED["walls"] + pieces((45.0, 36.0), (45.0, 38.5), 8), overshot(2.5), 612),
+        (
+            [SLANTED["walls"][1], *cut_at((45.0, 36.0), (45.0, 39.0), 2.0, 2.2), *SLANTED["walls"]],
+            overshot(3.0, own_piece=True),
+            691,
+        ),
+        ([*SLANTED["walls"], *cut_at(*STUB, 0.2)], [*SLANTED["walls"], STUB], 0),
+        (past_corner(3.15, 31.3), overshot(3.15), 0),
+        ([*SLANT_CUT, ACROSS_SLANT], [*SLANTED["walls"], ACROSS_SLANT], 0),
+        (SLANTED["walls"] + pieces((45.0, 36.0), (45.0, 39.2), 10), overshot(3.2), 0),
+        (SLANTED["walls"] + pieces((45.0, 36.0), (45.0, 40.5), 15), overshot(4.5), 0),
+        (SLANTED["walls"] + pieces(*SPUR, 8), [*SLANTED["walls"], SPUR], 0),
+        (split_at(STEEP, 0.0), [*SLANTED["walls"], STEEP], 354),
+        (split_at(STEEP, 0.1), [*SLANTED["walls"], STEEP], 354),
+        (split_at(near_slant(12.0), 0.0), [*SLANTED["walls"], near_slant(12.0)], 98),
+        (split_at(STEEP, 0.1, slant=False, cut_stroke=True), [*SLANTED["walls"], STEEP], 354),
+        (split_at(STEEP, 0.1, cut_stroke=True), [*SLANTED["walls"], STEEP], 354),
+        (
+            [
+                SLANTED["walls"][0],
+                *(((45.0, y0), (45.0, y1)) for y0, y1 in RIGHT_IN_GAPPED_PIECES),
+                *SLANTED["walls"][2:],
+            ],
+            overshot(3.1),
+            0,
+        ),
+    ],
+    ids=[
+        "overshoot-2-short-last-piece",
+        "overshoot-2.5-in-0.3m-pieces",
+        "overshoot-3-short-piece-inside",
+        "stub-0.3m-in-its-own-piece",
+        "past-corner-3.15-cut-past-the-corner",
+        "crossing-wall-joint-beside-the-stroke",
+        "past-corner-3.2-in-pieces",
+        "stub-4.5-in-pieces",
+        "spur-in-pieces",
+        "crossing-wall-cut-on-the-stroke",
+        "crossing-wall-cut-0.1m-short-of-the-stroke",
+        "crossing-wall-cut-on-the-stroke-at-x-12",
+        "stroke-cut-0.1m-short-of-the-crossing-wall",
+        "both-cut-0.1m-short-where-they-cross",
+        "past-corner-3.1-gaps-and-short-pieces-at-the-corner",
+    ],
+)
+def test_short_pieces_are_asked_about_as_the_wall_drawn_whole(split, whole, expected, way):
+    kw = dict(SLANTED, size=(50.0, 45.0))
+    cut, drawn = make(**dict(kw, walls=way(split))), make(**dict(kw, walls=way(whole)))
+    assert len(find_outside_questions(cut)) == len(find_outside_questions(drawn)) == (expected > 0)
+    assert lost(answered(cut)) == lost(answered(drawn)) == expected
+
+
+def test_a_corner_past_a_kinked_joint_still_counts(way):
+    # the slant's end lies past both pieces' ends, on the outer side of a 15 degree kink
+    top, right, (_, b), left = SLANTED["walls"]
+    tip = (45.0 - 2.0 * np.sin(np.radians(15.0)), 36.0 + 2.0 * np.cos(np.radians(15.0)))
+    walls = [top, right, ((45.0, 36.0), tip), ((45.12, 36.03), b), left]
+    layout = make(**dict(SLANTED, size=(50.0, 45.0), walls=way(walls)))
+    assert len(find_outside_questions(layout)) == 1
+    assert lost(answered(layout)) == 529
+
+
+# the first 20 maps, then maps whose question changed in pieces before
+@pytest.mark.parametrize("seed", [*range(20), 41, 57, 66, 74, 96, 131, 159, 200, 442, 1648, 1742])
+def test_a_random_map_in_uneven_pieces_is_asked_about_as_drawn_whole(seed):
+    whole = loose_outline(seed)
+    m = whole.markers
+    walls = unevenly([(w.a, w.b) for w in whole.walls], seed)
+    split = make(size=whole.size_m, walls=walls, a=m.spawn_a, b=m.spawn_b, x=m.objective)
+    grid = Grid.from_layout(whole)
+    asked, expected = cut_off_ground(split, grid), cut_off_ground(whole, grid)
+    assert [c.walked_m2 for c in asked] == [c.walked_m2 for c in expected]
+    for c, e in zip(asked, expected, strict=True):
+        assert np.array_equal(c.region, e.region) and c.point == e.point
+
+
+def test_a_stroke_and_a_wall_cut_where_they_cross_are_asked_about_as_drawn_whole():
+    # a random map's bottom wall and the stroke across it, both stopping 0.1 m short of the crossing
+    whole = loose_outline(401)
+    walls = [(w.a, w.b) for w in whole.walls]
+    at = crossing(walls[5], walls[8])
+    cut = [w for k, w in enumerate(walls) if k not in (5, 8)]
+    cut += gap_cut(walls[5], at, 0.1) + gap_cut(walls[8], at, 0.1)
+    m = whole.markers
+    split = make(size=whole.size_m, walls=cut, a=m.spawn_a, b=m.spawn_b, x=m.objective)
+    grid = Grid.from_layout(whole)
+    asked = [c.walked_m2 for c in cut_off_ground(split, grid)]
+    assert asked == [c.walked_m2 for c in cut_off_ground(whole, grid)] == [60.25]

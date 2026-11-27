@@ -3,7 +3,7 @@
 import { Map2d } from "@/components/map-2d";
 import type { Point } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
-import { diffLayouts, type LayoutDiff, type MarkerKey } from "@/lib/fix-round";
+import { diffLayouts, uncoveredParts, type LayoutDiff, type MarkerKey } from "@/lib/fix-round";
 
 const LABELS: Record<MarkerKey, string> = { spawn_a: "A", spawn_b: "B", objective: "X" };
 const pointsAttr = (points: readonly Point[]) => points.map(([x, y]) => `${x},${y}`).join(" ");
@@ -89,9 +89,9 @@ function ChangeOutline({ view, diff, unit }: { view: "before" | "after"; diff: L
           y1={wall.a[1]}
           x2={wall.b[0]}
           y2={wall.b[1]}
-          strokeWidth={line * 5}
-          strokeLinecap="round"
-          strokeOpacity={0.55}
+          strokeWidth={unit / 50}
+          strokeLinecap="butt"
+          strokeOpacity={0.7}
           className={OUTLINE}
         />
       ))}
@@ -101,9 +101,12 @@ function ChangeOutline({ view, diff, unit }: { view: "before" | "after"; diff: L
           {gone.covers.map((cover, i) => (
             <polygon key={`c${i}`} points={pointsAttr(cover.points)} strokeWidth={line * 2} strokeDasharray={`${line * 2} ${line * 1.5}`} className="fill-none stroke-foreground" />
           ))}
-          {gone.walls.map((wall, i) => (
-            <line key={`w${i}`} x1={wall.a[0]} y1={wall.a[1]} x2={wall.b[0]} y2={wall.b[1]} strokeWidth={0.4} strokeDasharray={`${line * 2} ${line * 1.5}`} className="stroke-foreground" />
-          ))}
+          {/* Only what no new wall covers, so an opened gap stays open. */}
+          {gone.walls
+            .flatMap((wall) => uncoveredParts(wall, diff.addedWalls))
+            .map((wall, i) => (
+              <line key={`w${i}`} data-kind="ghost-wall" x1={wall.a[0]} y1={wall.a[1]} x2={wall.b[0]} y2={wall.b[1]} strokeWidth={0.4} strokeDasharray={`${line * 2} ${line * 1.5}`} className="stroke-foreground" />
+            ))}
         </g>
       )}
     </g>

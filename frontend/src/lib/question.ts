@@ -1,4 +1,5 @@
 import { apiBaseUrl, type Question } from "@/lib/api";
+import { cardsReady } from "@/lib/fix-round";
 
 // What the dialog reads from a question, in one place. Every reader is total: a field that is
 // missing or the wrong type gives a default, never an exception.
@@ -32,7 +33,6 @@ export interface Area {
 
 type Loose = Record<string, unknown>;
 const asRecord = (value: unknown): Loose => (value && typeof value === "object" ? (value as Loose) : {});
-const isObject = (value: unknown): boolean => !!value && typeof value === "object";
 const asString = (value: unknown): string => (typeof value === "string" ? value : "");
 
 /** The question with every field it promises, so the dialog never meets a missing one. */
@@ -59,9 +59,7 @@ export function questionKind(question: Question): QuestionKind {
   if (kind === "block_or_room") return "area";
   if (kind === "outside") return "outside";
   // Cards need both maps and the numbers; a question without them still works as plain choices.
-  if (kind === "fix_round" && options.every((o) => [o?.before, o?.after, o?.normal, o?.swapped].every(isObject))) {
-    return "fix_round";
-  }
+  if (kind === "fix_round" && cardsReady(asRecord(question))) return "fix_round";
   const ids = options.map((option) => option?.id);
   if (ids.includes("block") && ids.includes("room")) return "area";
   if (options.length > 0 && options.every((o) => typeof o?.image === "string" && o.image !== "")) {

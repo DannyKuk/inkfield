@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { createApi, type FixOption, type FixRoundQuestion, type SideResult } from "@/lib/api";
-import { killsText, ROUND_NAMES, ruleNames, ruleTip, stillFailing } from "@/lib/fix-round";
+import { costText, killsText, ROUND_NAMES, ruleNames, ruleTip, stillFailing } from "@/lib/fix-round";
 import { rateText } from "@/lib/map-2d";
 
 interface FixRoundCardsProps {
@@ -77,7 +77,7 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
       {options.length ? (
         <ul className={`grid gap-3 ${COLUMNS[Math.min(options.length, 3) as 1 | 2 | 3]}`}>
           {options.map((option, i) => (
-            <li key={option.id} className="flex">
+            <li key={option.id} className="flex min-w-0">
               <OptionCard
                 option={option}
                 index={i + 1}
@@ -94,11 +94,7 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
           <AlertDescription>{question.question}</AlertDescription>
         </Alert>
       )}
-      {failed && (
-        <Alert variant="destructive">
-          <AlertDescription>{"Couldn't send your answer. Try again."}</AlertDescription>
-        </Alert>
-      )}
+      <SendError failed={failed} />
       <DialogFooter className="sm:justify-center">
         {question.retry && (
           <Button variant="outline" disabled={sending} onClick={() => onAnswer(question.retry as string)}>
@@ -118,11 +114,12 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
           {open && (
             <>
               <DialogHeader>
-                <DialogTitle>{open.label}</DialogTitle>
-                <DialogDescription>{open.reason}</DialogDescription>
+                <DialogTitle className="break-words">{open.label}</DialogTitle>
+                <DialogDescription className="break-words">{open.reason}</DialogDescription>
               </DialogHeader>
               <Maps option={open} size="large" />
               <Numbers option={open} names={names} />
+              <SendError failed={failed} />
               <DialogFooter>
                 <Button disabled={sending} onClick={() => onAnswer(open.id)}>
                   {sending && <Loader2 className="animate-spin" aria-hidden />}
@@ -162,7 +159,7 @@ function OptionCard({
       }}
     >
       <CardHeader>
-        <CardTitle>
+        <CardTitle className="break-words">
           Option {index}: {option.label}
         </CardTitle>
       </CardHeader>
@@ -176,7 +173,7 @@ function OptionCard({
           <Maps option={option} size="small" />
         </button>
         <Numbers option={option} names={names} />
-        <p className="text-muted-foreground">{option.reason}</p>
+        <p className="break-words text-muted-foreground">{option.reason}</p>
       </CardContent>
       <CardFooter className="mt-auto">
         <Button className="w-full" disabled={sending} onClick={onApprove}>
@@ -185,6 +182,15 @@ function OptionCard({
         </Button>
       </CardFooter>
     </Card>
+  );
+}
+
+function SendError({ failed }: { failed: boolean }) {
+  if (!failed) return null;
+  return (
+    <Alert variant="destructive">
+      <AlertDescription>{"Couldn't send your answer. Try again."}</AlertDescription>
+    </Alert>
   );
 }
 
@@ -223,7 +229,7 @@ function Numbers({ option, names }: { option: FixOption; names: ReadonlyMap<numb
       <dd>{killsText(option.kills_near_x)}</dd>
       <dt className="text-muted-foreground">Change cost</dt>
       <dd>
-        <Tip text="How big the change is: moving a spawn costs least, walls most.">{option.cost}</Tip>
+        <Tip text="How big the change is: moving a spawn costs least, walls most.">{costText(option.cost)}</Tip>
       </dd>
       <dt className="text-muted-foreground">Fixes</dt>
       <dd className="flex flex-wrap gap-1">

@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import type { Question } from "@/lib/api";
+import fixture from "@/lib/fix-round.fixture.json";
 import {
   areaOf,
   candidates,
@@ -22,11 +23,24 @@ test("kind: cutout pictures are letters, block and room is an area, the rest is 
 });
 
 test("kind: a fix round with maps and numbers is cards; without them, or with no kind, plain choices", () => {
-  const card = { id: "m", label: "M", before: {}, after: {}, normal: {}, swapped: {} };
-  expect(questionKind(question([card], { kind: "fix_round" }))).toBe("fix_round");
-  expect(questionKind(question([], { kind: "fix_round", problem: "no_safe_change" }))).toBe("fix_round");
-  expect(questionKind(question([{ id: "m", label: "M" }], { kind: "fix_round" }))).toBe("choice");
-  expect(questionKind(question([card]))).toBe("choice");
+  const full = fixture.round1 as unknown as Question & Record<string, unknown>;
+  const [card] = full.options as unknown as Record<string, unknown>[];
+  const ask = (options: object[], extra: object = {}) =>
+    questionKind({ ...full, options, ...extra } as unknown as Question);
+  expect(ask([card])).toBe("fix_round");
+  expect(ask([], { problem: "no_safe_change" })).toBe("fix_round");
+  expect(ask([{ id: "m", label: "M" }])).toBe("choice");
+  expect(questionKind(question([card as unknown as Question["options"][number]]))).toBe("choice");
+  // Anything the cards read that is missing or the wrong shape sends the question to plain choices.
+  expect(ask([{ ...card, before: {} }])).toBe("choice");
+  expect(ask([{ ...card, after: { ...(card.after as object), walls: [{ a: [1, 2] }] } }])).toBe("choice");
+  expect(ask([{ ...card, normal: {} }])).toBe("choice");
+  expect(ask([{ ...card, fixes: "3" }])).toBe("choice");
+  expect(ask([{ ...card, cost: "2" }])).toBe("choice");
+  expect(ask([{ ...card, reason: undefined }])).toBe("choice");
+  expect(ask([null as unknown as object])).toBe("choice");
+  expect(ask([card], { failing: undefined })).toBe("choice");
+  expect(ask([card], { rounds: undefined })).toBe("choice");
 });
 
 test("candidates read the reader's lean as a mark, ignoring anything else", () => {

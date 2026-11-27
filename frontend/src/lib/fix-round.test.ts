@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { FixRoundQuestion } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import fixture from "./fix-round.fixture.json";
-import { diffLayouts, killsText, ruleNames, ruleTip, stillFailing } from "./fix-round";
+import { costText, diffLayouts, killsText, ruleNames, ruleTip, stillFailing, uncoveredParts } from "./fix-round";
 
 const base: Layout = {
   version: 1,
@@ -101,6 +101,51 @@ test("the still-failing line reads for one, two and three rules", () => {
   expect(stillFailing([5])).toBe("Rule 5 still fails");
   expect(stillFailing([3, 12])).toBe("Rules 3 and 12 still fail");
   expect(stillFailing([2, 5, 12])).toBe("Rules 2, 5 and 12 still fail");
+});
+
+test("the cost shows at most two decimals and no trailing zeros", () => {
+  expect(costText(2)).toBe("2");
+  expect(costText(2.25)).toBe("2.25");
+  expect(costText(2.3939514267574)).toBe("2.39");
+  expect(costText(1.5)).toBe("1.5");
+  expect(costText(4.999)).toBe("5");
+});
+
+const wall = { a: [10, 0] as [number, number], b: [10, 20] as [number, number] };
+const withWalls = (walls: Layout["walls"]): Layout => ({ ...base, walls: [base.walls[0], ...walls] });
+
+test("diff: an opened gap is the wall removed and its two pieces added", () => {
+  const pieces = [{ a: [10, 0], b: [10, 8] }, { a: [10, 11], b: [10, 20] }] as Layout["walls"];
+  const d = diffLayouts(withWalls([wall]), withWalls(pieces));
+  expect(d.removedWalls).toEqual([wall]);
+  expect(d.addedWalls).toEqual(pieces);
+});
+
+test("diff: a shortened wall is the wall removed and the shorter one added", () => {
+  const shorter = { a: [10, 0], b: [10, 15] } as Layout["walls"][number];
+  const d = diffLayouts(withWalls([wall]), withWalls([shorter]));
+  expect(d.removedWalls).toEqual([wall]);
+  expect(d.addedWalls).toEqual([shorter]);
+});
+
+test("uncovered parts: an opened gap is what the pieces leave", () => {
+  const pieces = [{ a: [10, 0], b: [10, 8] }, { a: [10, 11], b: [10, 20] }] as Layout["walls"];
+  const parts = uncoveredParts(wall, pieces);
+  expect(parts).toHaveLength(1);
+  expect(parts[0].a[1]).toBeCloseTo(8);
+  expect(parts[0].b[1]).toBeCloseTo(11);
+});
+
+test("uncovered parts: a shortened wall leaves its lost end; a piece drawn the other way round counts too", () => {
+  const parts = uncoveredParts(wall, [{ a: [10, 15], b: [10, 0] }]);
+  expect(parts).toHaveLength(1);
+  expect(parts[0].a[1]).toBeCloseTo(15);
+  expect(parts[0].b[1]).toBeCloseTo(20);
+});
+
+test("uncovered parts: walls off the line are ignored, and a fully covered wall leaves nothing", () => {
+  expect(uncoveredParts(wall, [{ a: [30, 0], b: [30, 20] }])).toEqual([wall]);
+  expect(uncoveredParts(wall, [wall])).toEqual([]);
 });
 
 test("kills near X is a whole percent, or says it was not measured", () => {

@@ -5,6 +5,7 @@ import fixture from "@/lib/fix-round.fixture.json";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ChangeMap } from "./change-map";
 import { FixRoundCards } from "./fix-round-cards";
+import { QuestionDialog } from "./question-dialog";
 
 const round1 = fixture.round1 as unknown as FixRoundQuestion;
 const round3 = fixture.round3 as unknown as FixRoundQuestion;
@@ -216,4 +217,66 @@ test("a removed wall is outlined before and left as a faded ghost after", () => 
   expect(kinds(now, "change-wall")).toHaveLength(1);
   expect(kinds(later, "change-wall")).toHaveLength(0);
   expect(later.querySelectorAll('[data-kind="ghost-removed"] line')).toHaveLength(1);
+});
+
+test("a failed send from the enlarged dialog shows the error there too", () => {
+  show(round1, { failed: true });
+  fireEvent.click(screen.getByRole("button", { name: "Enlarge option 1" }));
+  const big = screen.getByRole("dialog", { name: "Move spawn B 4 m up" });
+  expect(within(big).getByText("Couldn't send your answer. Try again.")).toBeInTheDocument();
+});
+
+test("the cost is rounded for display, not printed raw", () => {
+  const odd = { ...round1, options: [{ ...round1.options[0], cost: 2.3939514267574 }] };
+  show(odd);
+  expect(screen.getByText("2.39")).toBeInTheDocument();
+});
+
+test("a check that cannot be fetched leaves plain rule ids on the tips", async () => {
+  fetchMock.mockRejectedValueOnce(new Error("offline"));
+  show(round1, { runId: "r1" });
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  fireEvent.focus(within(cards()[0]).getByText("Rule 3"));
+  await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(/^Rule 3$/));
+});
+
+test("clicking a rule or cost chip does not enlarge the card", () => {
+  show(round1);
+  fireEvent.click(within(cards()[0]).getByText("Rule 3"));
+  fireEvent.click(within(cards()[0]).getByText("2"));
+  expect(screen.queryByRole("dialog", { name: "Move spawn B 4 m up" })).not.toBeInTheDocument();
+});
+
+test("Esc closes only the enlarged dialog; the question dialog stays open", async () => {
+  const onOpenChange = vi.fn();
+  render(
+    <QuestionDialog question={round1} open onOpenChange={onOpenChange} sending={false} failed={false} onAnswer={() => {}} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Enlarge option 1" }));
+  expect(screen.getByRole("dialog", { name: "Move spawn B 4 m up" })).toBeInTheDocument();
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Move spawn B 4 m up" })).not.toBeInTheDocument());
+  expect(screen.getByText("Fix round 1 of 4: Spawns")).toBeInTheDocument();
+  expect(onOpenChange).not.toHaveBeenCalled();
+});
+
+// A round-4 change: one wall opened into two pieces with a 3 m gap.
+test("an opened gap reads as a gap: the pieces are outlined at wall width and the ghost stays out of the gap", () => {
+  const { before } = round1.options[0];
+  const wall = { a: [10, 0] as [number, number], b: [10, 20] as [number, number] };
+  const pieces = [{ a: [10, 0] as [number, number], b: [10, 8] as [number, number] }, { a: [10, 11] as [number, number], b: [10, 20] as [number, number] }];
+  const was = { ...before, walls: [...before.walls, wall] };
+  const now = { ...before, walls: [...before.walls, ...pieces] };
+  const { container } = render(<ChangeMap view="after" before={was} after={now} />);
+  const out = container.querySelector('[data-testid="change-outline"]')!;
+  const added = kinds(out, "change-wall");
+  expect(added).toHaveLength(2);
+  for (const line of Array.from(added)) {
+    expect(line).toHaveAttribute("stroke-linecap", "butt");
+    expect(Number(line.getAttribute("stroke-width"))).toBeLessThan(2);
+  }
+  const ghost = kinds(out, "ghost-wall");
+  expect(ghost).toHaveLength(1);
+  expect(Number(ghost[0].getAttribute("y1"))).toBeCloseTo(8);
+  expect(Number(ghost[0].getAttribute("y2"))).toBeCloseTo(11);
 });

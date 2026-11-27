@@ -1,5 +1,6 @@
 import type { FixRoundKind, Point, RuleResult } from "@/lib/api";
 import type { Cover, Layout, Wall } from "@/lib/layout";
+import { layoutProblem } from "@/lib/map-2d";
 
 export type MarkerKey = "spawn_a" | "spawn_b" | "objective";
 
@@ -89,4 +90,91 @@ export function stillFailing(ids: readonly number[]): string {
 /** Kills near X as a whole percent; null when it was not measured. */
 export function killsText(share: number | null): string {
   return share === null ? "not measured" : `${Math.round(share * 100)}%`;
+}
+
+/** The change cost for display: at most two decimals, none when whole (2, 2.25, 2.39). */
+export function costText(cost: number): string {
+  return String(Math.round(cost * 100) / 100);
+}
+
+/**
+ * The parts of a removed wall that no added wall covers now: the end a shortened wall lost,
+ * or the gap an opened wall left. Added walls off the wall's line are ignored.
+ */
+export function uncoveredParts(removed: Wall, added: readonly Wall[]): Wall[] {
+  const [ax, ay] = removed.a;
+  const dx = removed.b[0] - ax;
+  const dy = removed.b[1] - ay;
+  const length = Math.hypot(dx, dy);
+  if (!(length > 0)) return [removed];
+  const along = ([x, y]: readonly number[]) => ((x - ax) * dx + (y - ay) * dy) / length;
+  const across = ([x, y]: readonly number[]) => Math.abs((x - ax) * dy - (y - ay) * dx) / length;
+  const covered = added
+    .filter((w) => across(w.a) < 0.05 && across(w.b) < 0.05)
+    .map((w) => [Math.min(along(w.a), along(w.b)), Math.max(along(w.a), along(w.b))] as const)
+    .sort((p, q) => p[0] - q[0]);
+  const at = (t: number): [number, number] => [ax + (dx * t) / length, ay + (dy * t) / length];
+  const parts: Wall[] = [];
+  let from = 0;
+  for (const [lo, hi] of covered) {
+    if (lo - from > 0.05) parts.push({ a: at(from), b: at(Math.min(lo, length)) });
+    from = Math.max(from, hi);
+  }
+  if (length - from > 0.05) parts.push({ a: at(from), b: at(length) });
+  return parts;
+}
+
+type Loose = Record<string, unknown>;
+const isPoint = (p: unknown): boolean =>
+  Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === "number" && Number.isFinite(n));
+const isNumberOrNull = (n: unknown): boolean => n === null || (typeof n === "number" && Number.isFinite(n));
+const isSide = (s: unknown): boolean => {
+  const side = s as Loose | null;
+  if (!side || typeof side !== "object") return false;
+  const ci = side.a_win_ci95;
+  return (
+    isNumberOrNull(side.a_win_rate) &&
+    (ci === null || (Array.isArray(ci) && ci.length === 2 && ci.every((n) => isNumberOrNull(n))))
+  );
+};
+
+/** Whether a layout can be drawn: a size, and every wall, cover and marker in place. */
+export function drawable(layout: unknown): layout is Layout {
+  const l = layout as Layout | null;
+  if (!l || typeof l !== "object" || layoutProblem(l)) return false;
+  return (
+    l.walls.every((w) => !!w && isPoint(w.a) && isPoint(w.b)) &&
+    l.covers.every((c) => !!c && Array.isArray(c.points) && c.points.every(isPoint)) &&
+    MARKER_KEYS.every((key) => isPoint(l.markers[key]))
+  );
+}
+
+/** Whether a fix-round question has everything the cards read; if not, they must not be drawn. */
+export function cardsReady(question: Loose): boolean {
+  const options = question.options;
+  const failing = question.failing;
+  return (
+    Array.isArray(options) &&
+    typeof question.round === "number" &&
+    typeof question.rounds === "number" &&
+    Array.isArray(failing) &&
+    failing.every((n) => typeof n === "number") &&
+    typeof question.stop === "string" &&
+    options.every((raw) => {
+      const o = raw as Loose | null;
+      return (
+        !!o &&
+        typeof o.cost === "number" &&
+        Number.isFinite(o.cost) &&
+        typeof o.reason === "string" &&
+        isNumberOrNull(o.kills_near_x) &&
+        Array.isArray(o.fixes) &&
+        o.fixes.every((n) => typeof n === "number") &&
+        isSide(o.normal) &&
+        isSide(o.swapped) &&
+        drawable(o.before) &&
+        drawable(o.after)
+      );
+    })
+  );
 }

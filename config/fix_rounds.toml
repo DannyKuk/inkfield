@@ -54,3 +54,7 @@ seed = 1000  # first seed of the round's bots; testing and re-testing use differ
 retest_best = 3  # the best options (best version of each proposal) played again on fresh seeds
 same_fairness_points = 3.0  # options this close to the best gap count as equally fair
 improve_points = 3.0  # a card with as many failing must rules is at least this much fairer than the map
+
+[budget]
+round_usd = 0.02  # model spend per fix round, on the run's ledger; no new model call past it
+max_output_tokens = 12000  # per request, reasoning included: about 1.8x the largest answer seen

@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import { Loader2 } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CircleAlertIcon, InfoIcon, Loader2 } from "lucide-react";
 import { ChangeMap } from "@/components/change-map";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { StopFixingDialog } from "@/components/stop-fixing-dialog";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -50,13 +51,88 @@ function useRuleNames(runId: string | undefined) {
   return names;
 }
 
+const PROBLEMS = {
+  failed: {
+    title: "This round couldn't finish",
+    text: "Something went wrong while the round ran, for example a model call failed.",
+  },
+  no_safe_change: {
+    title: "No safe change found in this round",
+    text: "Nothing this round can change makes the map better without breaking a rule.",
+  },
+} as const;
+
+const TYPING = "input, textarea, select, [contenteditable='true'], [contenteditable='']";
+
+/** The keys: 1-3 pick an option and focus its Approve, so Enter is that button's own click; S skips. */
+function useRoundKeys({
+  count,
+  paused,
+  onPick,
+  onSkip,
+}: {
+  count: number;
+  paused: boolean;
+  onPick: (index: number) => void;
+  onSkip: () => void;
+}) {
+  const latest = useRef({ count, paused, onPick, onSkip });
+  useEffect(() => {
+    latest.current = { count, paused, onPick, onSkip };
+  });
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const { count, paused, onPick, onSkip } = latest.current;
+      if (paused || event.defaultPrevented || event.repeat) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if ((event.target as HTMLElement | null)?.closest?.(TYPING)) return;
+      if (event.key === "s" || event.key === "S") {
+        event.preventDefault();
+        onSkip();
+      } else if (/^[1-9]$/.test(event.key) && Number(event.key) <= count) {
+        event.preventDefault();
+        onPick(Number(event.key) - 1);
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+}
+
+/** A shortcut hint; hidden from screen readers (the buttons carry aria-keyshortcuts) and on small screens. */
+function Key({ children }: { children: ReactNode }) {
+  return (
+    <kbd
+      aria-hidden
+      className="hidden rounded border bg-muted px-1 font-mono text-xs text-muted-foreground sm:inline"
+    >
+      {children}
+    </kbd>
+  );
+}
+
 /** The fix-round question as cards, one per option; approving sends the option's id. */
 export function FixRoundCards({ question, runId, sending, failed, onAnswer }: FixRoundCardsProps) {
   const names = useRuleNames(runId);
   const [enlarged, setEnlarged] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const approveButtons = useRef(new Map<string, HTMLButtonElement>());
   const options = question.options;
   const open = options.find((o) => o.id === enlarged) ?? null;
   const failing = stillFailing(question.failing);
+  const problem = question.problem ? PROBLEMS[question.problem] : null;
+  const cards = !problem && options.length > 0;
+
+  useRoundKeys({
+    count: cards ? options.length : 0,
+    paused: sending || enlarged !== null || confirming,
+    onPick: (index) => {
+      setSelected(options[index].id);
+      approveButtons.current.get(options[index].id)?.focus();
+    },
+    onSkip: () => onAnswer(question.skip),
+  });
 
   return (
     <TooltipProvider>
@@ -66,15 +142,22 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
         </DialogTitle>
         <DialogDescription>
           {failing ? `${failing}. ` : ""}
-          Nothing changes until you approve an option.
+          {cards ? "Nothing changes until you approve an option." : "The map stays as it was."}
         </DialogDescription>
       </DialogHeader>
       {question.escalation && (
         <Alert>
+          <InfoIcon aria-hidden />
           <AlertDescription>{question.escalation}</AlertDescription>
         </Alert>
       )}
-      {options.length ? (
+      {problem ? (
+        <Alert variant={question.problem === "failed" ? "destructive" : "default"}>
+          <CircleAlertIcon aria-hidden />
+          <AlertTitle>{problem.title}</AlertTitle>
+          <AlertDescription>{problem.text}</AlertDescription>
+        </Alert>
+      ) : cards ? (
         <ul className={`grid gap-3 ${COLUMNS[Math.min(options.length, 3) as 1 | 2 | 3]}`}>
           {options.map((option, i) => (
             <li key={option.id} className="flex min-w-0">
@@ -83,6 +166,11 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
                 index={i + 1}
                 names={names}
                 sending={sending}
+                selected={selected === option.id}
+                approveRef={(el) => {
+                  if (el) approveButtons.current.set(option.id, el);
+                  else approveButtons.current.delete(option.id);
+                }}
                 onEnlarge={() => setEnlarged(option.id)}
                 onApprove={() => onAnswer(option.id)}
               />
@@ -95,19 +183,36 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
         </Alert>
       )}
       <SendError failed={failed} />
+      {cards && (
+        <p className="hidden text-center text-xs text-muted-foreground sm:block">
+          Keys: {options.length > 1 ? `1-${options.length}` : "1"} to pick an option, Enter to approve it, S to skip this round.
+        </p>
+      )}
       <DialogFooter className="sm:justify-center">
         {question.retry && (
           <Button variant="outline" disabled={sending} onClick={() => onAnswer(question.retry as string)}>
             Try again
           </Button>
         )}
-        <Button variant="outline" disabled={sending} onClick={() => onAnswer(question.skip)}>
+        <Button variant="outline" aria-keyshortcuts="S" disabled={sending} onClick={() => onAnswer(question.skip)}>
           Skip this round
+          <Key>S</Key>
         </Button>
-        <Button variant="ghost" disabled={sending} onClick={() => onAnswer(question.stop)}>
-          Stop fixing
-        </Button>
+        {!problem && (
+          <Button variant="ghost" disabled={sending} onClick={() => setConfirming(true)}>
+            Stop fixing
+          </Button>
+        )}
       </DialogFooter>
+
+      <StopFixingDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        onConfirm={() => {
+          setConfirming(false);
+          onAnswer(question.stop);
+        }}
+      />
 
       <Dialog open={open !== null} onOpenChange={(next) => !next && setEnlarged(null)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
@@ -139,6 +244,8 @@ function OptionCard({
   index,
   names,
   sending,
+  selected,
+  approveRef,
   onEnlarge,
   onApprove,
 }: {
@@ -146,13 +253,16 @@ function OptionCard({
   index: number;
   names: ReadonlyMap<number, string>;
   sending: boolean;
+  selected: boolean;
+  approveRef: (el: HTMLButtonElement | null) => void;
   onEnlarge: () => void;
   onApprove: () => void;
 }) {
   return (
     <Card
       data-testid="fix-card"
-      className="w-full cursor-pointer transition-shadow hover:ring-foreground/30"
+      data-selected={selected}
+      className="w-full cursor-pointer transition-shadow hover:ring-foreground/30 data-[selected=true]:ring-2 data-[selected=true]:ring-primary"
       // A click anywhere on the card enlarges it, except on its own buttons and tips.
       onClick={(event) => {
         if (!(event.target as HTMLElement).closest("button, [data-no-enlarge]")) onEnlarge();
@@ -176,9 +286,10 @@ function OptionCard({
         <p className="break-words text-muted-foreground">{option.reason}</p>
       </CardContent>
       <CardFooter className="mt-auto">
-        <Button className="w-full" disabled={sending} onClick={onApprove}>
+        <Button ref={approveRef} className="w-full" aria-keyshortcuts={selected ? "Enter" : undefined} disabled={sending} onClick={onApprove}>
           {sending && <Loader2 className="animate-spin" aria-hidden />}
           Approve
+          {selected && <Key>Enter</Key>}
         </Button>
       </CardFooter>
     </Card>

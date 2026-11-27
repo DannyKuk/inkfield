@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { FixRoundQuestion } from "@/lib/api";
 import fixture from "@/lib/fix-round.fixture.json";
@@ -131,11 +131,24 @@ test("the map button enlarges for the keyboard, and Close brings the cards back"
   expect(cards()).toHaveLength(2);
 });
 
-test("Skip and Stop send the question's own answers", () => {
+test("Skip sends the question's skip id", () => {
   const onAnswer = show(round1);
   fireEvent.click(screen.getByRole("button", { name: "Skip this round" }));
+  expect(onAnswer.mock.calls).toEqual([[round1.skip]]);
+});
+
+test("Stop fixing asks first; confirming sends the stop id, Cancel sends nothing", async () => {
+  const onAnswer = show(round1);
   fireEvent.click(screen.getByRole("button", { name: "Stop fixing" }));
-  expect(onAnswer.mock.calls).toEqual([[round1.skip], [round1.stop]]);
+  const ask = screen.getByRole("dialog", { name: "Keep the map as it is now?" });
+  expect(onAnswer).not.toHaveBeenCalled();
+  fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Keep the map as it is now?" })).not.toBeInTheDocument());
+  expect(onAnswer).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Stop fixing" }));
+  fireEvent.click(screen.getByRole("button", { name: "Keep map and stop" }));
+  expect(onAnswer.mock.calls).toEqual([[round1.stop]]);
 });
 
 test("while sending, every button is disabled", () => {
@@ -148,13 +161,128 @@ test("a failed send says so", () => {
   expect(screen.getByText("Couldn't send your answer. Try again.")).toBeInTheDocument();
 });
 
-test("a round with no options shows its message with Skip, Stop and Try again", () => {
-  const none = { ...round1, options: [], problem: "failed" as const, retry: "retry", question: "This round couldn't finish." };
-  const onAnswer = show(none);
+const failedRound = {
+  ...round1,
+  options: [],
+  problem: "failed" as const,
+  retry: "retry",
+  question: "This round couldn't finish",
+};
+const noSafe = { ...round1, options: [], problem: "no_safe_change" as const, retry: null, question: "No safe change found in this round" };
+
+test("a round that could not finish says so, keeps the map, and offers Try again and Skip", () => {
+  const onAnswer = show(failedRound);
   expect(screen.queryAllByTestId("fix-card")).toHaveLength(0);
-  expect(screen.getByText("This round couldn't finish.")).toBeInTheDocument();
+  expect(screen.getByText("This round couldn't finish")).toBeInTheDocument();
+  expect(screen.getByText(/The map stays as it was\./)).toBeInTheDocument();
+  expect(screen.queryByText(/Nothing changes until you approve/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Stop fixing" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/Keys:/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  expect(onAnswer).toHaveBeenCalledWith("retry");
+  fireEvent.click(screen.getByRole("button", { name: "Skip this round" }));
+  expect(onAnswer.mock.calls).toEqual([["retry"], [round1.skip]]);
+});
+
+test("no safe change offers Skip only", () => {
+  const onAnswer = show(noSafe);
+  expect(screen.getByText("No safe change found in this round")).toBeInTheDocument();
+  expect(screen.getByText(/The map stays as it was\./)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Stop fixing" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Skip this round" }));
+  expect(onAnswer).toHaveBeenCalledWith(round1.skip);
+});
+
+test("the escalation line shows above the cards and above the problem", () => {
+  show(round1);
+  const note = screen.getByText(round1.escalation);
+  expect(note.compareDocumentPosition(cards()[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  cleanup();
+  show(failedRound);
+  expect(screen.getByText(round1.escalation)).toBeInTheDocument();
+});
+
+// Keys. jsdom does not turn Enter into a click, so Enter is checked as focus on Approve (the native click).
+const press = (key: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(document.body, { key, ...init });
+
+test("a number picks that option and focuses its Approve; Enter there approves (native click)", () => {
+  const onAnswer = show(round1);
+  press("2");
+  const approve = within(cards()[1]).getByRole("button", { name: /Approve/ });
+  expect(cards()[1]).toHaveAttribute("data-selected", "true");
+  expect(cards()[0]).toHaveAttribute("data-selected", "false");
+  expect(approve).toHaveFocus();
+  expect(onAnswer).not.toHaveBeenCalled(); // picking never approves
+  approve.click(); // what Enter does on a focused button
+  expect(onAnswer).toHaveBeenCalledWith("move_spawn_a");
+});
+
+test("S skips; a number past the last option and modified keys do nothing", () => {
+  const onAnswer = show(round1);
+  press("3");
+  press("s", { ctrlKey: true });
+  press("s", { metaKey: true });
+  press("s", { repeat: true });
+  expect(onAnswer).not.toHaveBeenCalled();
+  expect(cards().every((c) => c.getAttribute("data-selected") === "false")).toBe(true);
+  press("S");
+  expect(onAnswer.mock.calls).toEqual([[round1.skip]]);
+});
+
+test("keys are ignored while typing, while sending, and while a dialog is open", async () => {
+  const onAnswer = show(round1);
+  const field = document.createElement("input");
+  document.body.append(field);
+  fireEvent.keyDown(field, { key: "s" });
+  field.remove();
+  expect(onAnswer).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Enlarge option 1" }));
+  press("s");
+  press("2");
+  expect(onAnswer).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Move spawn B 4 m up" })).getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Move spawn B 4 m up" })).not.toBeInTheDocument());
+
+  fireEvent.click(screen.getByRole("button", { name: "Stop fixing" }));
+  press("s");
+  expect(onAnswer).not.toHaveBeenCalled();
+});
+
+test("while sending, keys do nothing", () => {
+  const onAnswer = show(round1, { sending: true });
+  press("s");
+  press("1");
+  expect(onAnswer).not.toHaveBeenCalled();
+});
+
+test("in a problem state only S works", () => {
+  const onAnswer = show(failedRound);
+  press("1");
+  expect(onAnswer).not.toHaveBeenCalled();
+  press("s");
+  expect(onAnswer).toHaveBeenCalledWith(round1.skip);
+});
+
+test("the shortcut hints show; Skip announces its key", () => {
+  show(round1);
+  expect(screen.getByText(/Keys: 1-2 to pick an option, Enter to approve it, S to skip this round/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Skip this round" })).toHaveAttribute("aria-keyshortcuts", "S");
+  press("1");
+  expect(within(cards()[0]).getByText("Enter")).toBeInTheDocument();
+});
+
+test("the keys stop when the question dialog is hidden", async () => {
+  const onAnswer = vi.fn();
+  const { rerender } = render(
+    <QuestionDialog question={round1} open onOpenChange={() => {}} sending={false} failed={false} onAnswer={onAnswer} />,
+  );
+  rerender(
+    <QuestionDialog question={round1} open={false} onOpenChange={() => {}} sending={false} failed={false} onAnswer={onAnswer} />,
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  press("s");
+  expect(onAnswer).not.toHaveBeenCalled();
 });
 
 test("unknown null numbers read as not measured", () => {

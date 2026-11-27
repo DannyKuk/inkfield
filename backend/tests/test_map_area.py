@@ -649,14 +649,7 @@ ROOM_OVER = [((20.0, 5.0), (20.0, 1.0)), ((20.0, 1.0), (30.0, 1.0)), ((30.0, 1.0
         dict(SLANTED, size=(50.0, 45.0), walls=doubled(4.0)),
         dict(SLANTED, size=(50.0, 45.0), walls=SLANTED["walls"] + [((45, 36), (46.8, 37.8))]),
         dict(WINGED, walls=in_pieces(FLANK + WINGS)),
-        pytest.param(
-            dict(WINGED, walls=in_pieces(WING_DOORS + WINGS)),
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="also before: the gap from a wing door's jamb is closed to the end of the "
-                "yard wall's second piece, not across the door, so the wing joins the markers",
-            ),
-        ),
+        dict(WINGED, walls=in_pieces(WING_DOORS + WINGS)),
         dict(size=(50.0, 30.0), walls=BETWEEN, a=(10.0, 10.0), b=(40.0, 10.0), x=(12.0, 15.0)),
         dict(
             size=(50.0, 30.0), walls=BETWEEN + ROOM_OVER, a=(10.0, 10.0), b=(40.0, 10.0), x=(12, 15)
@@ -690,6 +683,7 @@ ROOM_OVER = [((20.0, 5.0), (20.0, 1.0)), ((20.0, 1.0), (30.0, 1.0)), ((30.0, 1.0
 def test_ground_the_user_drew_round_stays(kw, way):
     layout = make(**{"x": (20.0, 15.0), **kw, "walls": way(kw["walls"])})
     assert _closings(layout, load_config()["map_area"]["max_gap_m"])  # some door is closed
+    assert find_outside_questions(layout) == []
     assert lost(answered(layout)) == 0
 
 
@@ -841,6 +835,12 @@ def stub(x: float, length: float) -> tuple:
     return on_slant(x), (x, on_slant(x)[1] + length)
 
 
+def slanted_stub() -> tuple:
+    """A 2 m wall leaving SLANTED's bottom wall at x 28 at 45°, towards SLANT_ROOM's side wall."""
+    x, y = on_slant(28.0)
+    return (x, y), (x - np.sqrt(2.0), y + np.sqrt(2.0))
+
+
 @pytest.mark.parametrize(
     "kw",
     [
@@ -862,6 +862,8 @@ def stub(x: float, length: float) -> tuple:
         dict(SLANTED, size=(50.0, 45.0), walls=SLANTED["walls"] + SLANT_ROOM + shed_behind()),
         dict(SLANTED, size=(50.0, 45.0), walls=SLANTED["walls"] + SLANT_ROOM + [stub(30.0, 2.5)]),
         dict(SLANTED, size=(50.0, 45.0), walls=SLANTED["walls"] + SLANT_ROOM + [stub(25.5, 1.0)]),
+        dict(SLANTED, size=(50.0, 45.0), walls=SLANTED["walls"] + SLANT_ROOM + [stub(28.0, 1.0)]),
+        dict(SLANTED, size=(50.0, 45.0), walls=SLANTED["walls"] + SLANT_ROOM + [slanted_stub()]),
     ],
     ids=[
         "corner-room-wall-past-the-corner",
@@ -877,6 +879,8 @@ def stub(x: float, length: float) -> tuple:
         "room-with-a-shed-behind",
         "room-with-a-stub-behind",
         "room-with-a-stub-by-its-side-wall",
+        "room-with-a-stub-3m-from-its-side-wall",
+        "room-with-a-slanted-stub-3m-from-its-side-wall",
     ],
 )
 def test_a_wall_that_is_not_the_outline_beside_a_room_keeps_the_ground(kw, way):
@@ -941,3 +945,48 @@ def test_every_store_wall_across_the_yard_keeps_the_yard(y, over, way):
     wall = ((20.0 - over, y), (30.0 + over, y))
     layout = make(**dict(BETWEEN_KW, walls=way([*BETWEEN, wall])))
     assert lost(answered(layout)) == 0
+
+
+# --- where a gap is closed ---
+
+
+def closings_of(walls: list) -> set:
+    layout = make(size=(70.0, 60.0), walls=walls)
+    return {(tuple(np.round(a, 3)), tuple(np.round(b, 3))) for a, b in _closings(layout, 4.0)}
+
+
+@pytest.mark.parametrize(
+    "walls",
+    [
+        SLANTED["walls"],
+        BUILDING + YARD,
+        FLANK + WINGS,
+        WING_DOORS + WINGS,
+        U_OUTLINE + CORNER_ROOM,
+        DIVIDER,
+        L_OUTLINE,
+        BETWEEN + ROOM_OVER,
+        *([*BETWEEN, w] for w in STORE_ROOMS.values()),
+        SLANTED["walls"] + SLANT_ROOM,
+        SLANTED["walls"] + CORNER,
+        SLANTED["walls"] + room_on_slant(9.0, 18.0, 5.0),
+        SLANTED["walls"] + annex(),
+        STORE_UNDER_CORNER,
+        TWO_ROOMS["walls"],
+        THREE_QUESTIONS["walls"],
+    ],
+)
+def test_a_wall_in_pieces_is_closed_as_the_same_wall_drawn_whole(walls, way):
+    assert closings_of(in_pieces(way(walls))) == closings_of(way(walls))
+
+
+def test_a_free_end_is_still_closed_to_a_corner_where_two_walls_meet():
+    corner = [((0.0, 10.0), (10.0, 10.0)), ((10.0, 10.0), (10.0, 20.0)), ((20.0, 5.0), (13.0, 8.0))]
+    assert ((13.0, 8.0), (10.0, 10.0)) in closings_of(corner)
+
+
+def test_a_door_whose_jamb_has_a_wall_leaving_it_is_closed_to_that_wall():
+    # that wall passes nearer than the jamb and joins it, so the door is still sealed
+    door = [((0.0, 0.0), (10.0, 0.0)), ((13.0, 0.0), (25.0, 0.0)), ((13.0, 0.0), (11.0, 3.0))]
+    [(_, (x, y))] = [c for c in closings_of(door) if c[0] == (10.0, 0.0)]
+    assert abs(3.0 * x + 2.0 * y - 39.0) < 0.01 and 11.0 < x < 13.0

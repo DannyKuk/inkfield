@@ -5,6 +5,8 @@ from functools import cached_property
 
 import numpy as np
 from scipy.ndimage import binary_dilation, binary_erosion, distance_transform_edt, label
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import connected_components
 
 from app.layout import Layout
 from app.rules.config import Config, load_config
@@ -191,11 +193,13 @@ def _closings(layout: Layout, max_gap_m: float) -> list[tuple[Point, Point]]:
     """A line from each free wall end to the nearest point on another wall, if within the gap."""
     a = np.array([w.a for w in layout.walls], float)
     b = np.array([w.b for w in layout.walls], float)
+    n = len(a)
     ends = np.concatenate([a, b])
-    owner = np.tile(np.arange(len(a)), 2)
+    owner = np.tile(np.arange(n), 2)
     d = b - a
     length2 = np.maximum((d**2).sum(axis=1), 1e-12)
-    t = np.clip(((ends[:, None, :] - a[None]) * d[None]).sum(axis=2) / length2, 0.0, 1.0)
+    raw = ((ends[:, None, :] - a[None]) * d[None]).sum(axis=2) / length2
+    t = np.clip(raw, 0.0, 1.0)
     nearest = a[None] + t[..., None] * d[None]
     dist = np.hypot(*(ends[:, None, :] - nearest).transpose(2, 0, 1))
     # a closing runs on past the end (or a little behind square), never back along its own stroke
@@ -204,12 +208,60 @@ def _closings(layout: Layout, max_gap_m: float) -> list[tuple[Point, Point]]:
     along = ((nearest - ends[:, None, :]) * outward[:, None, :]).sum(axis=2)
     ahead = along >= -np.sin(np.radians(JOIN_BEHIND_DEG)) * dist
     dist[np.arange(len(ends)), owner] = np.inf
-    joined = dist.min(axis=1) <= WALL_THICKNESS_M
-    dist = np.where(ahead, dist, np.inf)
-    best = dist.argmin(axis=1)
-    gap = dist[np.arange(len(ends)), best]
-    free = ~joined & (gap <= max_gap_m)
+    touch = dist <= WALL_THICKNESS_M  # (ends, walls): the wall end sits on that wall
+    joined = touch.any(axis=1)
+    to = np.where(ahead, dist, np.inf)
+    runs = _straight_runs(ends, outward, owner, touch)
+    _skip_joints(to, dist, raw, touch, runs, owner, np.flatnonzero(~joined), max_gap_m)
+    best = to.argmin(axis=1)
+    free = ~joined & (to[np.arange(len(ends)), best] <= max_gap_m)
     return [(tuple(ends[i]), tuple(nearest[i, best[i]])) for i in np.flatnonzero(free)]
+
+
+def _skip_joints(
+    to: np.ndarray,
+    dist: np.ndarray,
+    raw: np.ndarray,
+    touch: np.ndarray,
+    runs: np.ndarray,
+    owner: np.ndarray,
+    rows: np.ndarray,
+    max_gap_m: float,
+) -> None:
+    """Rule out, in `to`, each free end's nearest wall while that nearest point is the wall's end
+    on a straight wall (all its pieces) that comes nearer. The joint is a point of the nearer wall
+    too, so a wall in pieces closes as the same wall drawn whole."""
+    n = len(runs)
+    order = np.argsort(runs, kind="stable")
+    starts = np.flatnonzero(np.diff(np.concatenate([[-1], runs[order]])))
+    while rows.size:
+        best = to[rows].argmin(axis=1)
+        side = raw[rows, best]
+        past = (to[rows, best] <= max_gap_m) & ((side < 0.0) | (side > 1.0))
+        rows, best, side = rows[past], best[past], side[past]
+        if not rows.size:
+            return
+        to_run = np.minimum.reduceat(dist[rows][:, order], starts, axis=1)[:, runs]
+        to_run[runs[None] == runs[owner[rows]][:, None]] = np.inf  # as its own wall drawn whole
+        joint = np.where(side < 0.0, best, best + n)
+        nearer = (touch[joint] & (to_run < dist[rows, best][:, None] - 1e-6)).any(axis=1)
+        rows, best = rows[nearer], best[nearer]
+        to[rows, best] = np.inf
+
+
+def _straight_runs(
+    ends: np.ndarray, outward: np.ndarray, owner: np.ndarray, touch: np.ndarray
+) -> np.ndarray:
+    """A label per wall: pieces end to end that run straight on share one."""
+    n = touch.shape[1]
+    joint, other = np.nonzero(touch)
+    meet = other[:, None] + [0, n]
+    onward = (
+        np.hypot(*(ends[joint, None] - ends[meet]).transpose(2, 0, 1)) <= WALL_THICKNESS_M
+    ) & (-(outward[joint, None] * outward[meet]).sum(axis=2) >= np.cos(np.radians(STRAIGHT_DEG)))
+    pairs = onward.any(axis=1)
+    graph = csr_matrix((np.ones(pairs.sum()), (owner[joint[pairs]], other[pairs])), shape=(n, n))
+    return connected_components(graph)[1]
 
 
 def _drawn_in(

@@ -37,5 +37,4 @@ def test_the_recorded_call_replays_with_two_requests_one_tool_call_and_three_pro
     assert [c.tag for c in calls] == [round_tag(1)] * 2
     assert sum(c.cost_usd for c in calls) == pytest.approx(0.00273415)
     kinds = {a.action for p in out.proposals for a in p.actions}
-    print([[a.action for a in p.actions] for p in out.proposals])
     assert kinds <= set(ROUND_KINDS[1])

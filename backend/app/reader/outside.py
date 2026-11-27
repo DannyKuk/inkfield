@@ -1,6 +1,8 @@
 """Ground behind a closed gap that markers walk to: the user says if it is outside the map."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import combinations
 from typing import Any
 
 import cv2
@@ -111,8 +113,8 @@ class Clash:
     """A region not answered "outside" that the "outside" answers cut off from every marker."""
 
     kept: int  # its question
-    by: tuple[int, ...]  # the "outside" answers that each, changed alone, keep it; else all of them
-    alone: bool = True  # False: only changing all of `by` keeps it
+    by: tuple[int, ...]  # the "outside" answers that cut it off: the fewest that, changed, keep it
+    alone: bool = True  # each of `by` alone keeps it; False: only all of `by` together
 
 
 def find_clashes(
@@ -138,9 +140,23 @@ def find_clashes(
         region = regions.get(question.point)
         if answers[k] == OUTSIDE or region is None or not (region & gone).any():
             continue
-        by = [j for j in outside if not (region & lost([i for i in outside if i != j])).any()]
-        found.append(Clash(k, tuple(by or outside), alone=bool(by)))
+
+        def keeps(change: set[int], region: np.ndarray = region) -> bool:
+            return not (region & lost([i for i in outside if i not in change])).any()
+
+        found.append(Clash(k, *_blocking(outside, keeps)))
     return found
+
+
+def _blocking(
+    outside: list[int], keeps: Callable[[set[int]], bool]
+) -> tuple[tuple[int, ...], bool]:
+    """The fewest "outside" answers that, changed, keep the region: each one when one is enough;
+    else that set, or every answer in some smallest set when there are several."""
+    for size in range(1, len(outside) + 1):
+        if found := [set(c) for c in combinations(outside, size) if keeps(set(c))]:
+            return tuple(sorted(set().union(*found))), size == 1
+    return tuple(outside), False  # changing them all keeps any region
 
 
 def clash_ask(

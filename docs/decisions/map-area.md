@@ -264,12 +264,12 @@ Some regions are reached only through two other asked regions. When both are ans
 
 **Rule.**
 1. After the last outside answer, code checks each region not answered "outside" (answered "part of the map", or skipped: both keep the ground by #182 rule 4). If some of its walked-to ground is no longer reached on the map, the answers clash.
-2. The clashing answers are the "outside" answers that each, changed alone to "part of the map", keep the region. When none alone does, all the "outside" answers together.
-3. The read stage then asks once more (kind `outside_clash`), the first clash first: the region tinted, the clashing regions outlined with their m². The user picks one change: the region is outside after all, or keep one of the clashing regions on the map ("Keep all of that" when only all together keep it). Skip keeps the answers as they are, so the region goes; the text says so. Then it checks again, until nothing clashes.
+2. The clashing answers are the "outside" answers that each, changed alone to "part of the map", keep the region. When none alone does: the fewest "outside" answers that, changed together, keep it; when several sets of that size do, every answer in any of them. An "outside" answer that has nothing to do with the region is never among them.
+3. The read stage then asks once more (kind `outside_clash`), the first clash first: the region tinted, the clashing regions outlined with their m². The user picks one change: the region is outside after all, or keep one of the clashing regions on the map ("Keep all of that" when only several together keep it). Skip keeps the answers as they are, so the region goes; the text says so. Then it checks again, until nothing clashes.
 4. Only answers change. The region questions (their number, tint, m² and stored points) stay as they were, so this is not #216's rejected variant C: no question depends on the answers, only this follow-up does. The drawing is never changed.
 5. One "outside" answer never clashes: it never takes more than its question shows (#216).
 
-Code: `find_clashes`, `clash_ask` and `settle_clashes` in `app/reader/outside.py`, `lost_ground` in `app/rules/map_area.py`, the loop in `_outside` (`app/agent/read_stage.py`); the form in `question-dialog.tsx`. Tests in `backend/tests/test_map_area.py` (the #216 fuzz seeds, now with 1619), `test_map_area_question.py` and `test_read_stage.py` (the replay).
+Code: `find_clashes`, `clash_ask` and `settle_clashes` in `app/reader/outside.py`, `lost_ground` in `app/rules/map_area.py`, the loop in `_outside` (`app/agent/read_stage.py`); the form in `question-dialog.tsx`. Tests in `backend/tests/test_map_area.py` (the #216 fuzz seeds, now with 1619), `test_map_area_question.py` (also two region graphs where no one change keeps the region, the geometry patched: no fuzz layout has one, and drawn by hand the walls between such regions count as drawing in them, #177) and `test_read_stage.py` (the replay).
 
 | # | Layout and answers | Expected | Main | Result |
 |---|---|---|---|---|
@@ -284,6 +284,9 @@ Code: `find_clashes`, `clash_ask` and `settle_clashes` in `app/reader/outside.py
 | 9 | Fuzz: every answer set on the 63 multi-question layouts of 4000, the others "part of the map" or skipped | a clash exactly where ground no answered question showed goes, naming the region it is in; never on one answer | seed 1619 loses unshown ground on 1 answer set | the same 1 answer set clashes, naming the 61 m² region; 0 mismatches |
 | 10 | One question (the paper sample), or none | asked as before | | as before: the read-stage tests pass unchanged |
 
-**Judgement calls (to confirm with the user).** A skipped region counts like "part of the map": #182 says no answer keeps the ground; the ticket names only "part of the map". Skip on the follow-up has to override one explicit answer either way: it keeps the "outside" answers, so the region goes, and the text says so (keeping the region instead would mean choosing which "outside" answer to drop). "Keep all of that" changes every "outside" answer, also ones that have nothing to do with the region; no fuzz layout needs it.
+**Decisions (user, 2026-11-27).**
+1. Skip on the follow-up keeps the answers as they are, so the region goes; the text says so.
+2. A skipped region counts like "part of the map" for clashes: #182 says no answer keeps the ground.
+3. "Keep all of that" changes only the "outside" answers that cut the region off (rule 2), never an unrelated one.
 
 **Speed.** The check runs only with two or more "outside" answers: one `cut_off_ground` and one `map_area` per "outside" answer per clash; on seed 1619 44 ms with the clash, 25 ms without; nothing with one "outside" answer.

@@ -191,5 +191,12 @@ test("the fix stage is skipped when the scene follows the playtest with no round
 
 test("a run stopped between rounds does not show the fix stage as running", () => {
   const stalled: RunEvent = { event: "finished", data: { status: "stalled", cost_usd: 0 } };
-  expect(fixOf([...round, stalled]).status).toBe("done");
+  expect(fixOf([...round, stalled])).toMatchObject({ status: "stopped", note: "1 round done" });
+});
+
+test("an error between rounds fails the fix stage, as it does the stage that was running", () => {
+  const broke: RunEvent = { event: "error", data: { stage: null, message: "Something broke." } };
+  const timeline = deriveTimeline([...round.slice(0, 8), started("playtest"), broke]);
+  expect(timeline.stages[2].status).toBe("failed");
+  expect(timeline.stages[3]).toMatchObject({ status: "failed", note: "1 round done" });
 });

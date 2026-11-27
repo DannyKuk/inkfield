@@ -108,7 +108,7 @@ export function deriveTimeline(events: readonly RunEvent[]): Timeline {
     graph.set(current, { status: "stopped", progress: null });
   }
 
-  const rounding = !graph.has("scene") && !finished && !stoppedAs && !error;
+  const unfinished = !graph.has("scene") && !finished;
   return {
     stages: STAGES.map(({ key, name, note: plain, graph: parts }) => {
       const seen = parts.flatMap((part) => graph.get(part) ?? []);
@@ -119,7 +119,7 @@ export function deriveTimeline(events: readonly RunEvent[]): Timeline {
         (seen.length ? "done" : "not_started");
       if (key === "fix") {
         // Between rounds the bots look at the new map; the rounds are not over until the scene starts.
-        if (status === "done" && rounding) status = "running";
+        if (status === "done" && unfinished) status = error ? "failed" : stoppedAs ? "stopped" : "running";
         if (status === "not_started" && graph.has("scene")) status = "skipped";
         note = fixNote(status, roundsDone) ?? note;
       }
@@ -137,6 +137,7 @@ function fixNote(status: StageStatus, rounds: number): string | null {
   if (status === "skipped") return "Not needed, the map met the goal";
   if (status === "done") return rounds ? done : "No fix applied";
   if (rounds && (status === "running" || status === "waiting")) return `${done} so far`;
+  if (rounds && (status === "failed" || status === "stopped")) return done;
   return null;
 }
 

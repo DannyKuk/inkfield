@@ -76,7 +76,7 @@ Cut-off ground stays when the user drew something in it: a cover, or a wall more
 
 Limits:
 - A 3 m wide corridor drawn along the outside of the outline looks like a doubled line, so the ground beyond it is asked about. The user decides, as for any gap.
-- Also before this change: when the wings' walls come in 2.5 m pieces, the gap at a wing's door into the building is closed to the end of a yard-wall piece instead of across the door. The wing then counts as the markers' ground and the yard between the wings is asked about (the test row is marked as expected to fail).
+- Also before this change: when the wings' walls come in 2.5 m pieces, the gap at a wing's door into the building was closed to the end of a yard-wall piece instead of across the door, and the yard between the wings was asked about. Fixed in #217 (below).
 
 ## Rooms against the outline (#180)
 
@@ -105,23 +105,25 @@ Limits:
 
 The side-wall measure also settles the room that starts 1 m from the gap (row 8 in #180, thought to need #217): the outline's free end is still closed to the room's side wall, but the bit of that side wall in the outside ground is not drawing, so the outside is asked about (221 cells).
 
-**Limits.** Several "outside" answers together can cut off ground that no question showed (#216; a strict expected failure in the tests). A wing's door closed to the end of a yard-wall piece instead of across the door still joins the wing to the markers (#217; also an expected failure).
+**Limits.** Several "outside" answers together can cut off ground that no question showed (#216; a strict expected failure in the tests). A wing's door closed to the end of a yard-wall piece instead of across the door joined the wing to the markers; fixed in #217 (below).
 
 ## Where a gap is closed when walls come in pieces (#217)
 
 A free wall end is closed to the nearest point ahead of it on another wall, within 4 m. Before, each piece was measured on its own, so the end of a piece in the middle of a wall could win: drawn whole, the wall's nearest point is behind the free end and doesn't count; in pieces, the second piece's end passes as "ahead" and is nearer than the door (2.7 m against 3 m).
 
-**Rule.** A wall's end that sits on another wall (within a wall's thickness: the next piece of the same stroke, or a T) is a point of that wall too. When that other wall comes nearer to the free end than the joint, the joint is not a closing's end: the nearer wall decides, and if its nearest point is behind the free end, nothing is closed there. A tie (an L corner, or the foot exactly on a joint) keeps the closing. So a wall in pieces closes exactly as the same wall drawn whole.
+**Rule.** A wall's end that sits on another wall (within a wall's thickness: the next piece of the same stroke, or a T) is a point of that wall too. When that other wall (the whole straight wall, all its pieces end to end that turn less than 20°) comes nearer to the free end than the joint, the joint is not a closing's end: the nearer wall decides, and if its nearest point is behind the free end, nothing is closed there. A tie (an L corner, or the foot exactly on a joint) keeps the closing. So a wall in pieces closes exactly as the same wall drawn whole. Code: `_skip_joints` in `app/rules/map_area.py`; tests in `backend/tests/test_map_area.py` under "where a gap is closed", plus rows in the tables above.
 
-| # | Layout | Expected | Why |
-|---|---|---|---|
-| 1 | Two wings with 3 m doors into the building, a yard between them (#180 row 11), walls whole | kept, no question | each door closed across; the yard walls are drawing |
-| 2 | The same with every wall in 2.5 m pieces (#180 row 12, `wing-doors-in-pieces`) | kept, no question | the yard-wall and top-wall piece ends next to a door are joints of walls whose nearest point is behind the jamb; the door is closed across (3 m) |
-| 3 | Pieces equal whole: every layout in the map-area tables, each wall in 2.5 m pieces | the same closings as drawn whole | the rule |
-| 4 | Slanted outline, a 3.2 m gap between 2.5 m end pieces; the end pieces splayed or converging up to 20° | asked; 221 go (as before) | the gap's far end is a free end, not a joint |
-| 5 | A door between short pieces in one straight wall | closed across the door, not back along the wall (as before) | the jambs are free ends |
-| 6 | #180 row 8: a room starting 1 m from the slanted outline's gap | asked; 221 go (as on main) | the left wall's end still closes 3 m to the middle of the room's side wall, its nearest point; the gap is closed across too |
-| 7 | Issue comment: a 1 m stub straight out from the outline's outer face at x 28, behind a 12 m room (side wall at x 25); also a 2 m stub at 45° from x 28 | kept, no question | before, the stub's tip was closed 3.3 m to the side wall's end on the outline and the pocket was asked about (199 / 194 cells). That end is a T on the outline, which runs nearer and behind the tip: no closing. The stub is drawing (#180 rule 2), as `room-with-a-stub-behind` |
-| 8 | L corner: a free end closed to the corner where two walls meet | closed to the corner (tie) | neither wall comes nearer than the corner |
-| 9 | A door whose far jamb has an interior wall leaving it that passes nearer and ahead | closed to that interior wall instead; the door stays sealed | the interior wall joins the jamb, so the closing still seals the door |
-| 10 | The other rows of the #177, #180 and #182 tables, the paper and digital samples | unchanged | none of their closings ends on a joint with a nearer wall |
+| # | Layout | Expected | Why | Result |
+|---|---|---|---|---|
+| 1 | Two wings with 3 m doors into the building, a yard between them (#180 row 11), walls whole | kept, no question | each door closed across; the yard walls are drawing | kept, no question (both orders) |
+| 2 | The same with every wall in 2.5 m pieces (#180 row 12, `wing-doors-in-pieces`) | kept, no question | the yard-wall and top-wall piece ends next to a door are joints of walls whose nearest point is behind the jamb; the door is closed across (3 m) | kept, no question (both orders). Main: asked, 722 cells (180.5 m²) |
+| 3 | Pieces equal whole: every layout in the map-area tables, each wall in 2.5 m pieces | the same closings as drawn whole | the rule | the same on the 22 table layouts probed (18 kept as a test), both orders (main differs on 4: the wing doors, the store room at y 10, the room by the gap, the three-question layout); the same on 20 of 20 random maps of 400 walls (main: 0 of 20) |
+| 4 | Slanted outline, a 3.2 m gap between 2.5 m end pieces; the end pieces splayed or converging up to 20° | asked; 221 go (as before) | the gap's far end is a free end, not a joint | asked, 221 |
+| 5 | A door between short pieces in one straight wall | closed across the door, not back along the wall (as before) | the jambs are free ends | as before |
+| 6 | #180 row 8: a room starting 1 m from the slanted outline's gap | asked; 221 go (as on main) | the left wall's end still closes 3 m to the middle of the room's side wall, its nearest point; the gap is closed across too | asked, 221 |
+| 7 | Issue comment: a 1 m stub straight out from the outline's outer face at x 28, behind a 12 m room (side wall at x 25); also a 2 m stub at 45° from x 28 | kept, no question | before, the stub's tip was closed 3.3 m to the side wall's end on the outline and the pocket was asked about (199 / 194 cells). That end is a T on the outline, which runs nearer and behind the tip: no closing. The stub is drawing (#180 rule 2), as `room-with-a-stub-behind` | kept, no question, both stubs, both orders. A sweep of 240 stubs (5 angles, 4 starts, 3 lengths, either side wall, with and without the room) changes only these 4 layouts, each exactly as if that one closing were left out |
+| 8 | L corner: a free end closed to the corner where two walls meet | closed to the corner (tie) | neither wall comes nearer than the corner | closed to the corner |
+| 9 | A door whose far jamb has an interior wall leaving it that passes nearer and ahead | closed to that interior wall instead; the door stays sealed | the interior wall joins the jamb, so the closing still seals the door | closed to the interior wall, between the jambs |
+| 10 | The other rows of the #177, #180 and #182 tables, the paper and digital samples | unchanged | none of their closings ends on a joint with a nearer wall | unchanged: every map-area, rules and bots test passes; on 120 random maps the questions, the regions and the map with and without answers equal main's |
+
+**Speed** (fresh `map_area`, same run as main): paper sample 6.8 ms (main 6.7), digital 4.9 ms (4.7); random maps of 400 walls inside a 100 × 80 m outline with a slanted bottom wall and a 3 m gap (a room on every other map): median 109 ms against 108; the same maps with every wall in 2.5 m pieces: 340 ms against 335. On those, one map in 40 changes: main asked about 170 m² that the same map drawn whole doesn't ask about; now neither does.

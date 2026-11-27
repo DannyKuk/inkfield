@@ -19,10 +19,12 @@ from app.llm import make_llm, structured
 from app.llm.claude_cli import ClaudeCliChat
 from app.llm.cost import (
     BudgetExceeded,
+    Call,
     CallStore,
     CostCallback,
     RunLedger,
     UnknownPrice,
+    billed,
     ledger_for,
     load_prices,
     load_reserve,
@@ -588,3 +590,61 @@ def test_a_run_that_overspends_fails_with_the_message_on_its_row(tmp_path):
     assert run.status is RunStatus.FAILED
     assert "BudgetExceeded" in run.error and "budget" in run.error
     assert [c.cost_usd for c in ledger_for(run_id, cfg).store.calls(run_id)] == [COST, COST]
+
+
+def test_a_tagged_ledger_tags_its_calls_and_totals_by_tag(tmp_path):
+    store = CallStore(tmp_path / "runs.sqlite")
+    tagged = RunLedger(store, "r1", 1.0, load_prices(), tag="fix round 1")
+    live(tagged, sync=provider()).invoke([HumanMessage("q")])
+    live(ledger(tmp_path), sync=provider(cost=COST * 3)).invoke([HumanMessage("q")])
+    assert [c.tag for c in store.calls("r1")] == ["fix round 1", None]
+    assert store.total("r1", "fix round 1") == COST
+    assert store.dearest("r1", "fix round 1") == COST
+    assert store.total("r1") == pytest.approx(COST * 4)
+    assert store.total("r1", "fix round 2") == 0
+
+
+def test_a_calls_table_without_tags_gets_the_column(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "old.sqlite"
+    with sqlite3.connect(path) as db:
+        db.execute(
+            "CREATE TABLE calls (id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL,"
+            " at TEXT NOT NULL, model TEXT NOT NULL, prompt_tokens INTEGER NOT NULL,"
+            " completion_tokens INTEGER NOT NULL, cost_usd REAL NOT NULL, seconds REAL NOT NULL,"
+            " error TEXT)"
+        )
+        db.execute("INSERT INTO calls VALUES (1, 'r', 'now', 'm', 1, 2, 0.5, 0.1, NULL)")
+    db.close()
+    store = CallStore(path)
+    CallStore(path)  # a second open finds the column
+    store.add("r", Call("m", 1, 1, 0.25, 0, tag="t"))
+    assert [c.tag for c in store.calls("r")] == [None, "t"]
+    assert (store.total("r"), store.total("r", "t")) == (0.75, 0.25)
+
+
+def _raised_on(response: httpx.Response) -> Exception:
+    error = ValueError("the client rejected the answer")
+    error.response = response  # type: ignore[attr-defined]
+    return error
+
+
+def test_billed_reads_an_answer_the_client_rejected():
+    body = {"usage": {"prompt_tokens": 3, "completion_tokens": 4, "cost": 0.03}}
+    assert billed(_raised_on(httpx.Response(200, json=body))) == (3, 4, 0.03)
+    assert billed(_raised_on(httpx.Response(200, content=b"<html>"))) == (0, 0, None)
+    assert billed(_raised_on(httpx.Response(500, json=body))) is None  # no answer, no bill
+    assert billed(TimeoutError()) is None
+
+
+def test_a_failed_call_with_a_billed_answer_keeps_its_cost(tmp_path):
+    led = ledger(tmp_path)
+    body = {"usage": {"prompt_tokens": 3, "completion_tokens": 4, "cost": 0.03}}
+    led.start(LUNA, max_tokens=20000).fail(_raised_on(httpx.Response(200, content=b"x")))
+    led.start(LUNA).fail(_raised_on(httpx.Response(200, json=body)))
+    led.start(LUNA).fail(TimeoutError())
+    worst = price_of(LUNA, 0, 20000, load_prices())  # above the reserve
+    assert worst > load_reserve()
+    costs = [(c.cost_usd, c.prompt_tokens, c.error) for c in led.store.calls("r1")]
+    assert costs == [(worst, 0, "ValueError"), (0.03, 3, "ValueError"), (0.0, 0, "TimeoutError")]

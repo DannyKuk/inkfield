@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+import httpx
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.outputs import LLMResult
 
@@ -29,7 +30,8 @@ CREATE TABLE IF NOT EXISTS calls (
     completion_tokens INTEGER NOT NULL,
     cost_usd          REAL NOT NULL,
     seconds           REAL NOT NULL,
-    error             TEXT
+    error             TEXT,
+    tag               TEXT
 )
 """
 _LOCK = threading.Lock()  # one per process, so ledgers of the same run share it
@@ -64,6 +66,7 @@ class Call:
     cost_usd: float
     seconds: float
     error: str | None = None  # exception class of a failed call
+    tag: str | None = None  # the part of the run that made it, e.g. a fix round
 
 
 def load_prices(path: Path = PRICES_FILE) -> dict[str, Price]:
@@ -96,8 +99,15 @@ class CallStore:
     def __init__(self, path: Path) -> None:
         self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
-        with self._db() as db:
+        with self._db() as db, db:
             db.execute(SCHEMA)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(calls)")}
+            if "tag" not in columns:  # a table made before calls had a tag
+                try:
+                    db.execute("ALTER TABLE calls ADD COLUMN tag TEXT")
+                except sqlite3.OperationalError as err:  # another process added it first
+                    if "duplicate column" not in str(err):
+                        raise
 
     def _db(self) -> closing[sqlite3.Connection]:
         return closing(sqlite3.connect(self.path))
@@ -106,33 +116,35 @@ class CallStore:
         with self._db() as db, db:
             db.execute(
                 "INSERT INTO calls (run_id, at, model, prompt_tokens, completion_tokens, cost_usd,"
-                " seconds, error)"
-                " VALUES (?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?, ?, ?, ?, ?, ?)",
+                " seconds, error, tag)"
+                " VALUES (?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?, ?, ?, ?, ?, ?, ?)",
                 (run_id, *_values(call)),
             )
 
     def calls(self, run_id: str) -> list[Call]:
         with self._db() as db:
             rows = db.execute(
-                "SELECT model, prompt_tokens, completion_tokens, cost_usd, seconds, error"
+                "SELECT model, prompt_tokens, completion_tokens, cost_usd, seconds, error, tag"
                 " FROM calls WHERE run_id = ? ORDER BY id",
                 (run_id,),
             ).fetchall()
         return [Call(*row) for row in rows]
 
-    def total(self, run_id: str) -> float:
-        with self._db() as db:
-            (total,) = db.execute(
-                "SELECT COALESCE(SUM(cost_usd), 0) FROM calls WHERE run_id = ?", (run_id,)
-            ).fetchone()
-        return total
+    def total(self, run_id: str, tag: str | None = None) -> float:
+        """The run's spend; with `tag`, only that tag's calls."""
+        return self._one("SUM", run_id, tag)
 
-    def dearest(self, run_id: str) -> float:
+    def dearest(self, run_id: str, tag: str | None = None) -> float:
+        return self._one("MAX", run_id, tag)
+
+    def _one(self, fn: str, run_id: str, tag: str | None) -> float:
         with self._db() as db:
-            (top,) = db.execute(
-                "SELECT COALESCE(MAX(cost_usd), 0) FROM calls WHERE run_id = ?", (run_id,)
+            (value,) = db.execute(
+                f"SELECT COALESCE({fn}(cost_usd), 0) FROM calls"
+                " WHERE run_id = ? AND (? IS NULL OR tag = ?)",
+                (run_id, tag, tag),
             ).fetchone()
-        return top
+        return value
 
 
 def _values(call: Call) -> tuple[Any, ...]:
@@ -143,14 +155,22 @@ def _values(call: Call) -> tuple[Any, ...]:
         call.cost_usd,
         call.seconds,
         call.error,
+        call.tag,
     )
 
 
 class Ticket:
     """One running call: settle it with `finish` or `fail`, exactly once."""
 
-    def __init__(self, ledger: RunLedger, model: str, free: bool, reserve: float) -> None:
-        self.ledger, self.model, self.free = ledger, model, free
+    def __init__(
+        self,
+        ledger: RunLedger,
+        model: str,
+        free: bool,
+        reserve: float,
+        max_tokens: int | None = None,
+    ) -> None:
+        self.ledger, self.model, self.free, self.max_tokens = ledger, model, free, max_tokens
         self.id, self.reserve, self.started = next(_ticket_ids), reserve, time.monotonic()
         self.settled = False
 
@@ -173,11 +193,24 @@ class Ticket:
         )
 
     def fail(self, error: BaseException) -> Call:
-        """Saves a call that raised: no tokens or cost are known, the error class is kept."""
-        return self._settle(Call(self.model, 0, 0, 0.0, 0, type(error).__name__))
+        """Saves a call that raised, with the error class: cost 0 if no answer came, else the
+        answer's billed cost, or the worst case when it can't be read."""
+        prices, name = self.ledger.prices, self.model
+        got = billed(error)
+        if got is None:
+            return self._settle(Call(name, 0, 0, 0.0, 0, type(error).__name__))
+        prompt, completion, cost = got
+        if cost is None and name not in prices:
+            cost = 0.0  # a free model
+        elif cost is None and (prompt or completion):
+            cost = price_of(name, prompt, completion, prices)
+        elif cost is None:
+            worst = price_of(name, 0, self.max_tokens, prices) if self.max_tokens else 0.0
+            cost = max(self.reserve, worst)
+        return self._settle(Call(name, prompt, completion, cost, 0, type(error).__name__))
 
     def _settle(self, call: Call) -> Call:
-        call = replace(call, seconds=round(time.monotonic() - self.started, 3))
+        call = replace(call, seconds=round(time.monotonic() - self.started, 3), tag=self.ledger.tag)
         with _LOCK:
             if self.settled:
                 raise RuntimeError("this call is already recorded")
@@ -197,8 +230,9 @@ class RunLedger:
         budget_usd: float,
         prices: Mapping[str, Price] | None = None,
         reserve_usd: float | None = None,
+        tag: str | None = None,
     ) -> None:
-        self.store, self.run_id, self.budget_usd = store, run_id, budget_usd
+        self.store, self.run_id, self.budget_usd, self.tag = store, run_id, budget_usd, tag
         self.reserve_usd = load_reserve() if reserve_usd is None else reserve_usd
         self.prices = load_prices() if prices is None else prices
         self.key = (str(store.path), run_id)
@@ -207,7 +241,7 @@ class RunLedger:
     def spent(self) -> float:
         return self.store.total(self.run_id)  # from the table, so a restart keeps the count
 
-    def start(self, model: str, free: bool = False) -> Ticket:
+    def start(self, model: str, free: bool = False, max_tokens: int | None = None) -> Ticket:
         """Before a call: refuses an unpriced model or a spent budget, else reserves for it."""
         priced = model in self.prices
         if not priced and not free:
@@ -218,7 +252,7 @@ class RunLedger:
             if spent + reserved >= self.budget_usd:
                 raise BudgetExceeded(self._message(spent, reserved))
             reserve = max(self.reserve_usd, self.store.dearest(self.run_id)) if priced else 0.0
-            ticket = Ticket(self, model, free, reserve)
+            ticket = Ticket(self, model, free, reserve, max_tokens)
             running[ticket.id] = reserve
         return ticket
 
@@ -233,6 +267,22 @@ class RunLedger:
             f"Run {self.run_id} stopped: its budget of ${self.budget_usd:.4f} is used up ({why}). "
             "Raise RUN_BUDGET_USD to let it continue."
         )
+
+
+def billed(error: BaseException) -> tuple[int, int, float | None] | None:
+    """(prompt, completion, cost or None) of an answer that came and was billed although the
+    client then raised on it (cut at the length limit, unreadable tool arguments); None if none."""
+    usage = getattr(getattr(error, "completion", None), "usage", None)  # openai's finish errors
+    if usage is not None and hasattr(usage, "model_dump"):
+        return usage_from_body({"usage": usage.model_dump()})
+    response = getattr(error, "response", None)  # LangChain puts the raw answer here
+    if not isinstance(response, httpx.Response) or not response.is_success:
+        return None
+    try:
+        body = response.json()
+    except Exception:  # unread stream or not JSON: billed, cost unknown
+        return (0, 0, None)
+    return usage_from_body(body) if isinstance(body, Mapping) else (0, 0, None)
 
 
 def usage_from_body(body: Mapping[str, Any]) -> tuple[int, int, float | None]:
@@ -304,7 +354,9 @@ class CostCallback(BaseCallbackHandler):
     def _start(self, run_id: UUID, kwargs: dict[str, Any]) -> None:
         params = kwargs.get("invocation_params") or {}
         model = params.get("model") or params.get("model_name") or "unknown"
-        self._running[run_id] = self.ledger.start(model, free=self.free)
+        limit = params.get("max_tokens") or params.get("max_completion_tokens")
+        limit = limit if isinstance(limit, int) and not isinstance(limit, bool) else None
+        self._running[run_id] = self.ledger.start(model, free=self.free, max_tokens=limit)
         if (started := _STARTED.get()) is not None:
             started.append((self, run_id))
 
@@ -336,9 +388,10 @@ class CostCallback(BaseCallbackHandler):
         )
 
 
-def ledger_for(run_id: str, settings: Settings | None = None) -> RunLedger:
-    """The ledger of a run, stored beside the runs table, capped by `RUN_BUDGET_USD`."""
+def ledger_for(run_id: str, settings: Settings | None = None, tag: str | None = None) -> RunLedger:
+    """The ledger of a run, stored beside the runs table, capped by `RUN_BUDGET_USD`; its calls
+    carry `tag`."""
     from app.agent.runs import RUNS_DB  # here, not at the top: the agent will import this module
 
     s = settings or get_settings()
-    return RunLedger(CallStore(s.runs_dir / RUNS_DB), run_id, s.run_budget_usd)
+    return RunLedger(CallStore(s.runs_dir / RUNS_DB), run_id, s.run_budget_usd, tag=tag)

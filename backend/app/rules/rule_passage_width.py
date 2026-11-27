@@ -9,7 +9,7 @@ from scipy.spatial import ConvexHull
 from app.rules.base import RuleContext, RuleResult, rule
 from app.rules.gaps import TOUCH_M, Gap, build_index, find_gaps, obstacles, to_edge
 from app.rules.grid import Grid, _mark_capsule, _mark_polygon
-from app.rules.passages import across_lanes, cover_slots, one_per_passage
+from app.rules.passages import across_lanes, closed_up, cover_slots, one_per_passage
 from app.rules.paths import distance_field
 
 NAME = "Passages wide enough"
@@ -129,15 +129,21 @@ class WalkTest:
         touching = [self._touching(g) for g in narrow]
         boxes = ndimage.find_objects(self.labels)
         near_wall = ndimage.distance_transform_edt(~self.walls) * FINE_M <= shut_m
-        near_wall |= self._slots(cover_slots(index, min_m, shut_m))  # lanes are never cleared
+        slots = cover_slots(index, min_m, shut_m)
+        near_wall |= self._slots(slots)  # lanes are never cleared
         clear = ndimage.distance_transform_edt(~self.base) * FINE_M  # room to the nearest obstacle
         middles: dict[int, list] = {}
+        lane: set[int] = set()  # regions a gap across a lane, or along one cover, opens onto
+        joined = closed_up(index, shut_m)
         for gap, found in zip(narrow, touching, strict=True):
+            ends = [{joined[n] for n in _under(index, p)} for p in (gap.a, gap.b)]
+            if any(_on_slot(gap.middle, slot) for slot in slots) or ends[0] & ends[1]:
+                lane |= found
             for n in found:
                 middles.setdefault(n, []).append(self._local(gap.middle))
         pocket = {
             n
-            for n in sorted(middles)
+            for n in sorted(set(middles) - lane)
             if self._pocket(
                 self.labels[boxes[n - 1]] == n,
                 boxes[n - 1],
@@ -222,7 +228,7 @@ class WalkTest:
         return round(2 * best, 1) < min_m
 
     def _slots(self, slots) -> np.ndarray:
-        """The cells whose middles lie on a slot's floor, a cell in from its ends."""
+        """The cells whose middles lie on a slot's floor."""
         mask = np.zeros(self.base.shape, bool)
         rows, cols = mask.shape
         for slot in slots:
@@ -236,7 +242,7 @@ class WalkTest:
             y = (rr + 0.5) * FINE_M + self.origin[1]
             s = x * slot.u[0] + y * slot.u[1]
             t = x * slot.v[0] + y * slot.v[1]
-            on = (s >= slot.s0 + FINE_M) & (s <= slot.s1 - FINE_M)
+            on = (s >= slot.s0) & (s <= slot.s1)
             mask[r0:r1, c0:c1] |= on & (t >= slot.lo) & (t <= slot.hi)
         return mask
 
@@ -398,3 +404,21 @@ def _on_outline(outline: np.ndarray, point) -> tuple[float, tuple[float, float]]
             along = float(steps[:k].sum()) + float(np.hypot(fx - a[0], fy - a[1]))
             best = (d, round(along, 6), (round(fx, 6), round(fy, 6)))
     return best[1], best[2]
+
+
+def _on_slot(point: tuple[float, float], slot) -> bool:
+    """Does the point lie on the slot's floor, or across one of its ends?"""
+    s = point[0] * slot.u[0] + point[1] * slot.u[1]
+    t = point[0] * slot.v[0] + point[1] * slot.v[1]
+    return slot.s0 - FINE_M <= s <= slot.s1 + FINE_M and slot.lo - FINE_M <= t <= slot.hi + FINE_M
+
+
+def _under(index, point: tuple[float, float]) -> set[int]:
+    """The obstacles the point lies on."""
+    x, y = point
+    near = index.near_box((x - TOUCH_M, y - TOUCH_M, x + TOUCH_M, y + TOUCH_M))
+    return {
+        n
+        for n in near
+        if any(to_edge(x, y, e)[0] <= index.items[n].radius + TOUCH_M for e in index.items[n].edges)
+    }

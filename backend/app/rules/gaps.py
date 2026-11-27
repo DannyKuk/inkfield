@@ -277,6 +277,13 @@ def _narrowest_open(
     return None
 
 
+def apart(first: Obstacle, second: Obstacle) -> float:
+    """The clear distance between two obstacles (0 when they touch or overlap)."""
+    if _overlap(first, second):
+        return 0.0
+    return max(_endpoint_distances(first, second)[0][0] - first.radius - second.radius, 0.0)
+
+
 def _endpoint_distances(first: Obstacle, second: Obstacle) -> list[tuple[float, Point, Point]]:
     """Every (distance, point on first, point on second) from an edge end to the other's edges,
     narrowest first. The narrowest place between two straight pieces is always at an end."""

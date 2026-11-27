@@ -908,6 +908,30 @@ FAR_DOOR = [((30.0, 1.0), (30.0, 20.0)), ((30.0, 21.0), (30.0, 29.0))]
 DEAD_END = [rect(10, 10, 20, 11), rect(10, 11.8, 20, 12.8), rect(20, 10, 21, 12.8)]
 
 
+def corridor(length: float, seam: float, end: str = "open", piece: float = 1.0):
+    """Two rows of crates 1.5 m apart, `seam` m between the crates of a row, and the far end
+    open, closed by a crate, or with a crate 0.8 m off it; also where the rows end."""
+    out, x = [], 5.0
+    while x + piece <= 5 + length + 1e-9:
+        out += [rect(x, 10, x + piece, 11), rect(x, 12.5, x + piece, 13.5)]
+        x += piece + seam
+    last = x - seam
+    if end == "closed":
+        out.append(rect(x, 10, x + 1, 13.5))
+    if end == "cap":
+        out.append(rect(last + 0.8, 10, last + 1.8, 13.5))
+    return out, last
+
+
+def crates_along(seam: float) -> list[list[Point]]:
+    """A 12 m container facing a row of 1 m crates 1.5 m away, `seam` m between the crates."""
+    out, x = [rect(5, 10, 17, 11)], 5.0
+    while x + 1 <= 17 + 1e-9:
+        out.append(rect(x, 12.5, x + 1, 13.5))
+        x += 1 + seam
+    return out
+
+
 CASES += [
     Case(
         "crates-l",
@@ -1077,6 +1101,45 @@ CASES += [
         FAR_DOOR,
         [(10.0, 11.0, 20.0, 11.8), door(30.0, 20.5)],
         covers=DEAD_END,
+    ),
+    *(
+        Case(
+            f"corridor-{_len}m-seam{_seam}-{_end}",
+            "covers in open ground",
+            f"a {_len} m corridor 1.5 m wide between rows of 1 m crates {_seam} m apart, its far"
+            f" end {_end}: the rows close up into two sides, one lane"
+            + (", and a door by the crate off its end" if _end == "cap" else ""),
+            [],
+            [(5.0, 11.0, corridor(_len, _seam)[1], 12.5)]
+            + (
+                [(corridor(_len, _seam)[1], 10.0, corridor(_len, _seam)[1] + 0.8, 13.5)]
+                if _end == "cap"
+                else []
+            ),
+            covers=corridor(_len, _seam, _end)[0],
+        )
+        for _len in (4, 12)
+        for _seam in (0.0, 0.3)
+        for _end in ("open", "closed", "cap")
+    ),
+    Case(
+        "corridor-1.5m-pieces",
+        "covers in open ground",
+        "a 12 m corridor between two rows of touching 1.5 m crates: one lane",
+        [],
+        [(5.0, 11.0, 17.0, 12.5)],
+        covers=corridor(12, 0.0, piece=1.5)[0],
+    ),
+    *(
+        Case(
+            f"container-facing-crates-seam{_seam}",
+            "covers in open ground",
+            f"a 12 m container facing a row of 1 m crates {_seam} m apart: one lane",
+            [],
+            [(5.0, 11.0, 17.0, 12.5)],
+            covers=crates_along(_seam),
+        )
+        for _seam in (0.0, 0.3)
     ),
 ]
 

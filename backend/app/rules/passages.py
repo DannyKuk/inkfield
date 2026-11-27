@@ -3,13 +3,14 @@
 from dataclasses import dataclass
 from math import cos, hypot, radians, sin
 
-from app.rules.gaps import Edge, Gap, Index, Point, box_gap, free_run, to_edge
+from app.rules.gaps import Edge, Gap, Index, Point, apart, box_gap, free_run, to_edge
 
 LANE_M = 2.0  # sides at least this long make a lane; shorter ones a door
 SIDE_OPEN_M = 4.0  # a lane carries on past an opening up to this wide on one side
 CROSS_OPEN_M = 2.0  # and past openings on both sides that overlap less than this
 SAME_WAY = sin(radians(15))  # edges or lanes closer than 15 degrees run the same way
 IN_LINE = cos(radians(15))
+SLOT_WAY = sin(radians(30))  # crates drawn a little turned still face each other across a slot
 ACROSS = sin(radians(45))  # a gap within 45 degrees of square across a lane runs across it
 SAME_LINE = sin(radians(10))
 ON_M = 0.03  # slack for "this gap end lies on that wall or cover"
@@ -108,13 +109,110 @@ def across_lanes(gaps: list[Gap], index: Index, min_m: float, shut_m: float) -> 
 
 
 def cover_slots(index: Index, min_m: float, shut_m: float) -> list[Strip]:
-    """Narrow floor between two covers, straight and at least `LANE_M` long: a lane on its own."""
-    return [
+    """Narrow floor between covers that runs on along one way for `LANE_M` or longer: a lane on
+    its own. Strips join where one side carries on (one cover, or covers closed up by seams, as a
+    row drawn in pieces), past an opening up to `SIDE_OPEN_M` on the other side, as lanes do."""
+    items = index.items
+    strips = [
         s
-        for s in _strips(index, min_m, shut_m)
-        if all(index.items[n].polygon is not None for n, _ in s.sides)
-        and s.s1 - s.s0 >= LANE_M - ROUND
+        for s in _strips(index, min_m, shut_m, SLOT_WAY)
+        if all(items[n].polygon is not None for n, _ in s.sides)
     ]
+    side = closed_up(index, shut_m)
+    group = list(range(len(strips)))
+
+    def root(k: int) -> int:
+        while group[k] != k:
+            k = group[k]
+        return k
+
+    boxes = [_box(st.corners()) for st in strips]
+    for a, one in enumerate(strips):
+        mine = {side[n] for n, _ in one.sides}
+        for b in range(a + 1, len(strips)):
+            two = strips[b]
+            if box_gap(boxes[a], boxes[b]) > SIDE_OPEN_M or root(a) == root(b):
+                continue
+            if abs(one.u[0] * two.u[1] - one.u[1] * two.u[0]) > SLOT_WAY:
+                continue
+            if not mine & {side[n] for n, _ in two.sides}:
+                continue
+            s = [x * one.u[0] + y * one.u[1] for x, y in two.corners()]
+            t = [x * one.v[0] + y * one.v[1] for x, y in two.corners()]
+            if min(t) > one.hi - ROUND or max(t) < one.lo + ROUND:
+                continue  # beside it, not on the same floor
+            if max(min(s) - one.s1, one.s0 - max(s)) <= SIDE_OPEN_M:
+                group[root(a)] = root(b)
+    out = []
+    for top in sorted({root(k) for k in range(len(strips))}):
+        members = [k for k in range(len(strips)) if root(k) == top]
+        first = strips[members[0]]
+        corners = [p for k in members for p in strips[k].corners()]
+        along = [x * first.u[0] + y * first.u[1] for x, y in corners]
+        across = [x * first.v[0] + y * first.v[1] for x, y in corners]
+        longest = max(_facing(index, strips[k], min_m) for k in members)
+        if max(max(along) - min(along), longest) >= LANE_M - ROUND - 1e-6:  # 1.95 m reads 2.0
+            width = min(strips[k].width for k in members)
+            out.append(
+                Strip(
+                    first.u,
+                    first.v,
+                    min(along),
+                    max(along),
+                    min(across),
+                    max(across),
+                    first.sides,
+                    width,
+                )
+            )
+    return out
+
+
+def _facing(index: Index, strip: Strip, min_m: float) -> float:
+    """How far the two sides face each other across narrow floor, measured along each side (the
+    shorter): a slot between covers drawn a little turned is as long as the covers."""
+    (i, e1), (j, e2) = strip.sides
+    r = index.items[i].radius + index.items[j].radius
+    return min(_near_part(e1, e2, min_m + r), _near_part(e2, e1, min_m + r))
+
+
+def _near_part(e: Edge, other: Edge, within: float) -> float:
+    """The length of edge e closer than `within` to the other edge (sampled every 5 cm)."""
+    length = hypot(e[2] - e[0], e[3] - e[1])
+    steps = max(int(length / 0.05), 1)
+    near = [
+        to_edge(e[0] + (e[2] - e[0]) * k / steps, e[1] + (e[3] - e[1]) * k / steps, other)[0]
+        < within - ROUND
+        for k in range(steps + 1)
+    ]
+    return length * (sum(near) - 1) / steps if sum(near) > 1 else 0.0
+
+
+def closed_up(index: Index, shut_m: float) -> list[int]:
+    """For every obstacle, its group: covers that touch or sit closer than `shut_m` are one."""
+    items = index.items
+    group = list(range(len(items)))
+
+    def root(k: int) -> int:
+        while group[k] != k:
+            k = group[k]
+        return k
+
+    for i, first in enumerate(items):
+        if first.polygon is None:
+            continue
+        pad = shut_m
+        box = (first.box[0] - pad, first.box[1] - pad, first.box[2] + pad, first.box[3] + pad)
+        for j in sorted(index.near_box(box)):
+            second = items[j]
+            if j > i and second.polygon is not None and round(apart(first, second), 1) < shut_m:
+                group[root(i)] = root(j)
+    return [root(k) for k in range(len(items))]
+
+
+def _box(points: list[Point]) -> tuple[float, float, float, float]:
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    return min(xs), min(ys), max(xs), max(ys)
 
 
 def _rank(gap: Gap) -> tuple:
@@ -124,7 +222,7 @@ def _rank(gap: Gap) -> tuple:
 # --- strips: narrow floor between two facing edges -------------------------------------------
 
 
-def _strips(index: Index, min_m: float, shut_m: float) -> list[Strip]:
+def _strips(index: Index, min_m: float, shut_m: float, way: float = SAME_WAY) -> list[Strip]:
     items = index.items
     out: list[Strip] = []
     for i, first in enumerate(items):
@@ -136,7 +234,7 @@ def _strips(index: Index, min_m: float, shut_m: float) -> list[Strip]:
                 continue
             for e1 in first.edges:
                 for e2 in second.edges:
-                    out += _strip(index, (i, e1), (j, e2), min_m, shut_m)
+                    out += _strip(index, (i, e1), (j, e2), min_m, shut_m, way)
     return out
 
 
@@ -146,10 +244,12 @@ def _unit(e: Edge) -> tuple[Point, float]:
     return ((dx / length, dy / length) if length else (0.0, 0.0)), length
 
 
-def _strip(index: Index, one: tuple, two: tuple, min_m: float, shut_m: float) -> list[Strip]:
+def _strip(
+    index: Index, one: tuple, two: tuple, min_m: float, shut_m: float, way: float = SAME_WAY
+) -> list[Strip]:
     (i, e1), (j, e2) = one, two
     (u, len1), (u2, len2) = _unit(e1), _unit(e2)
-    if len1 == 0 or len2 == 0 or abs(u[0] * u2[1] - u[1] * u2[0]) > SAME_WAY:
+    if len1 == 0 or len2 == 0 or abs(u[0] * u2[1] - u[1] * u2[0]) > way:
         return []
     if u[0] < -1e-9 or (abs(u[0]) <= 1e-9 and u[1] < 0):
         u = (-u[0], -u[1])  # the same frame whichever way the wall was drawn

@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 
+from app.fixes.actions import MAX_COVER_POINTS
 from app.layout import Layout
 from app.rules.base import RuleContext, load_rules
 from app.rules.grid import CELL_M, Grid
@@ -22,7 +23,7 @@ MAX_PASSING = 30
 MAX_OUTSIDE = 10
 MAX_ACTIONS = 6  # shown per proposal
 MAX_LOCATIONS = 3
-MAX_POINTS = 8  # of a cover shape
+MAX_POINTS = MAX_COVER_POINTS  # of a cover shape
 KINDS = {"must", "suggest"}
 UNITS = {"m", "s", "%", "m²", "can see"}  # a rule's unit comes from its own module or from here
 ACTION_KINDS = {

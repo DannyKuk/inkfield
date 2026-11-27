@@ -33,6 +33,7 @@ remove_wall = 6.0
 [add_cover]  # the sides of a new cover's bounding box
 min_side_m = 0.5
 max_side_m = 6.0
+max_points = 8  # corners of a new cover given as points; the map description shows all of them
 
 [add_wall]  # length of a new wall
 min_length_m = 1.0

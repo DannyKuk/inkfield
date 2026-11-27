@@ -119,5 +119,7 @@ def variants(
             after = validate(before, round_no, version, before_results)
         except ActionRefused:
             continue
+        if after == before:
+            continue
         kept.append((version, after))
     return kept

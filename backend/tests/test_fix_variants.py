@@ -38,11 +38,20 @@ def test_a_moved_point_varies_in_x_then_y():
 
 
 def test_a_variant_that_validation_refuses_is_dropped():
-    # +x lands 0.95 m from cover 1 (like moving B to 54.7), so it never gets played.
+    # +x is refused for cover 1 (under 2 m) and -x for wall 9 (1.56 m).
     played = [v[0].to for v, _ in found(PAPER, 1, move_b([52.7, 18.7]))]
-    assert (53.7, 18.7) not in played
-    assert played
-    assert (52.7, 18.7) not in played
+    assert played == [(52.7, 19.7), (52.7, 17.7)]
+
+
+def test_a_variant_that_restores_the_drawn_layout_is_dropped():
+    # -x from 1 m right of B's drawn spot is the drawn spot itself.
+    versions = found(OPEN, 1, move_b([54.0, 20.0]))
+    assert versions
+    assert all(v[0].to != (55.0, 20.0) for v, _ in versions)
+    move = {"action": "move_cover", "index": 0, "by": [1.0, 0.0]}
+    assert all(v[0].by != (0.0, 0.0) for v, _ in found(OPEN, 3, move))
+    resize = {"action": "resize_cover", "index": 0, "factor": 1.25}
+    assert [v[0].factor for v, _ in found(OPEN, 3, resize)] == [1.5]
 
 
 def test_same_input_gives_the_same_list():

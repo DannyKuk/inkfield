@@ -4,6 +4,36 @@ Whole runs through the graph with real Luna answers, recorded once and replayed 
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
+## Prompt v2 and fairness in the ranking (#309), the recordings now replayed
+
+Prompt v2 says the clearance is to the wall face and how to fix spawn camping and one-sided cover; the map text gives the camping spots with a screen near the spawn and the cover by side ([map description](../decisions/fix-map-description.md)). Ranking counts an unfair play as one more failing rule ([fix rounds](../decisions/fix-rounds.md#fairness-counts-as-one-failing-rule-decided-2026-11-27-309)).
+
+| Map | Round | Approved (cards shown) | Failing must rules | Shares % | Gap | Requests, spend |
+|---|---|---|---|---|---|---|
+| Paper sample | start | | 1, 2, 3, 5, 9 | 53.9 / 48.8 / 52.5 | 3.9 | |
+| | 1 spawns | Move spawn B 13.3 m right and 4.3 m down (1) | 3, 9 | 44.2 / 50.6 / 46.8 | 5.8 | 12, $0.0079 |
+| | 2 objective | Move X 0.8 m right and 0.1 m up (3) | 3, 9 | 48.4 / 51.5 / 48.5 | 1.6 | 7, $0.0057 |
+| | 3 obstacles | Add a full cover 0.5 x 5.8 m at (22.5, 25.9), 4.4 m from spawn A (3) | 9 | 47.5 / 53.0 / 47.3 | 3.0 | 10, $0.0061 |
+| | 4 structure | skipped: no safe change | 9 | same | 3.0 | 10, $0.0102 |
+| No cover on A's side | start | | none | 15.3 / 82.9 / 16.2 | 34.7 | |
+| | 1 spawns | Move spawn B 2.5 m right and 1 m down (1) | none | 32.1 / 68.3 / 31.9 | 18.3 | 6, $0.0046 |
+| | 2 objective | skipped: no safe change | none | same | 18.3 | 9, $0.0055 |
+| | 3 obstacles | Three low covers 2 x 2 m on A's side, at (14, 5), (19, 11) and (14, 29) (3) | none | 56.1 / 46.9 / 54.6 | 6.1 | 9, $0.0072 |
+| | 4 structure | skipped: no safe change | none | same | 6.1 | 7, $0.0085 |
+| X closer to B | start | | none | 25.3 / 74.2 / 25.6 | 24.7 | |
+| | 1 spawns | Move spawn B 2 m up (2) | none | 30.3 / 67.4 / 31.5 | 19.7 | 10, $0.0073 |
+| | 2 objective | Move X 11 m left and 2 m up (3) | none | 51.0 / 48.2 / 51.4 | 1.8 | 7, $0.0042 |
+
+**Before → after (v1 → v2)**
+- Paper sample: rule 3 (spawn camping) failed to the end, and round 4 added a wall → fixed in round 3 by a full cover along the screen the map text gives, no wall changed. Rule 9 is left instead: the original 1.7 m passage stays, and the new cover makes a 1.3 m one beside wall 17, which validation allowed because rule 9 already failed (follow-up: no-regression should refuse a failing rule that gets worse). Gap 1.4 → 3.0, fair both times.
+- No cover on A's side: gap 34.7 → 10.1 with a full cover and an 11.4 m wall → 34.7 → 6.1 with three low covers mirrored from B's side in round 3 and no wall; team A 56.1% as laid out, so not fair yet.
+- X closer to B: fair after round 2 both times (gap 3.5 → 1.8).
+- Clearance: 15 v1 requests carried a refusal for a moved spawn too close to a wall (21 of them "1.8 m from wall 4") → none in v2.
+
+**Spend (v2, live 2026-11-27):** one proposer call (`record_fix_round 1`) $0.003100; paper $0.029823 (39 requests); no cover $0.025772 (31); X closer $0.011521 (17); total **$0.070216**. The v1 recordings were deleted.
+
+## Before: prompt v1 (first recordings)
+
 | Map | Round | Approved (cards shown) | Failing must rules | Shares % | Gap | Requests, spend |
 |---|---|---|---|---|---|---|
 | Paper sample | start | | 1, 2, 3, 5, 9 | 53.9 / 48.8 / 52.5 | 3.9 | |
@@ -20,19 +50,19 @@ Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = th
 | | 1 spawns | Move spawn B 1 m left and 3 m up (3) | none | 34.9 / 68.1 / 33.4 | 18.1 | 12, $0.0066 |
 | | 2 objective | Move X 10.5 m left and 3 m up (2) | none | 53.5 / 49.9 / 51.8 | 3.5 | 7, $0.0047 |
 
-**Spend.** First recording (re-playing the map after a skip, which the graph no longer does): paper $0.022569, no cover $0.021473, X closer $0.011286, total $0.055328. Re-recorded through the graph, only the requests that changed: paper rounds 3–4 $0.015341, no cover rounds 2–3 $0.009806 and round 4 $0.008025, X closer $0 (unchanged), total $0.033172. All recordings: **$0.088500**.
+**Spend (v1).** First recording (re-playing the map after a skip, which the graph no longer does): paper $0.022569, no cover $0.021473, X closer $0.011286, total $0.055328. Re-recorded through the graph, only the requests that changed: paper rounds 3–4 $0.015341, no cover rounds 2–3 $0.009806 and round 4 $0.008025, X closer $0 (unchanged), total $0.033172. All recordings: **$0.088500**.
 
-**Results**
+**Results (v1)**
 - Paper sample: round 1 hides the spawns from each other (rules 1, 2, 5 fixed), the play stays fair and no wall changes. Round 3 fixes rule 9 without a wall but leaves team A at 44.1% as laid out. The card's re-test had it fair (52.1%, gap 3.5); the playtest after approval did not ([ranking](../decisions/fix-rounds.md#fairness-counts-as-one-failing-rule-decided-2026-11-27-309)). Round 4 adds a wall and makes it fair again; rule 3 (spawn camping) still fails, so the scene is built with the note.
 - X closer to B: fair after round 2, by moving X 11 m towards the middle.
 - No cover on A's side: nothing in rounds 1–2; much fairer by the end (gap 34.7 → 10.1, team A 15% → 40% as laid out) from a full cover in round 3 and an 11.4 m wall in round 4, each the round's only card. Not fair yet; the planted cause (low cover only on B's side) was never addressed directly, e.g. with low cover for A.
 
-**What Luna did that surprised us**
-- Spawns moved to exactly 2 m from a wall's centre line, so 1.8 m from its face: refused by the 2 m clearance (the first recording's three proposals failed this check too). The prompt could say the distance is to the wall face, 2.2 m from the line in the map text.
+**What Luna did that surprised us (v1; fixed by #309 where marked)**
+- Spawns moved to exactly 2 m from a wall's centre line, so 1.8 m from its face: refused by the 2 m clearance (the first recording's three proposals failed this check too). Fixed: the prompt says 2.2 m from a wall's listed line.
 - On the cover map it tried spawn moves of 1–2 m and X moves along the centre line, which change little when cover decides the play.
 - Call 2 sometimes repeats a proposal from call 1; the bots don't play the same layout twice.
-- A card's label doesn't say where a new cover goes (first recording: two round 3 cards with the same label).
+- A card's label didn't say where a new cover goes (first recording: two round 3 cards with the same label). Fixed: it gives the centre and the nearest spawn or X.
 
 The planted maps are `backend/tests/fixtures/planted-*.layout.json`. On the cover map the four low covers at x = 46 m, near spawn B, decide: without them the gap is 3.0 (fair), without the four at x = 41 m it stays 34.8. Removing covers 2, 3 and 6 alone gives 14.7 (round 1 seeds, measured with the bots only). Replay: part of the default run (`scripts/test.sh`, about 20 s for the three: the bots' games are read from `backend/tests/fixtures/bot_games.json` and replayed only while the bots' code is unchanged, see [CI](../decisions/ci.md)). Recording: `MODEL_MODE=record uv run python -m tests.record_fix_runs <map> <spent so far> [cap]` (in `backend/`; the graph with the real stages and placeholder scene files; requests already recorded are replayed, so a rerun pays only for new ones).
 
-**End to end.** `backend/tests/test_end_to_end_fix_rounds.py` runs the paper sample through the API (`POST /runs` with the paper layout, check, playtest, four rounds answered with the best card or skip, scene) on these recordings: `scripts/test.sh tests/test_end_to_end_fix_rounds.py`. It starts from the fixture layout, not an upload: the recorded reader output is a different map (13 walls and 4 covers, the fixture has 23 and 2), so its Luna requests were never recorded; upload to scene without fix rounds is `test_end_to_end.py`.
+**End to end.** `backend/tests/test_end_to_end_fix_rounds.py` runs the paper sample through the API (`POST /runs` with the paper layout, check, playtest, four rounds answered with the best card or skip, scene) on the v2 recordings: `scripts/test.sh tests/test_end_to_end_fix_rounds.py`. It starts from the fixture layout, not an upload: the recorded reader output is a different map (13 walls and 4 covers, the fixture has 23 and 2), so its Luna requests were never recorded; upload to scene without fix rounds is `test_end_to_end.py`.

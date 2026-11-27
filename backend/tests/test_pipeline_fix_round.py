@@ -33,6 +33,7 @@ from tests.test_pipeline import Calls, answer, with_runner
 
 FIXTURES = Path(__file__).parent / "fixtures"
 PAPER = Layout.model_validate_json((FIXTURES / "paper-sketch.layout.json").read_text())
+REAL_PLAY = rank_module._play  # the bots, before any patch
 PLAYTESTS = json.loads((FIXTURES / "pipeline" / "playtest.json").read_text())  # unfair, -, fair
 
 pytestmark = pytest.mark.real_fixes
@@ -201,3 +202,41 @@ def test_a_cancel_ends_the_round_at_its_next_step_and_a_continue_runs_it_again(
     assert (run.status, run.question["round"]) == (RunStatus.WAITING, 1)
     assert len(round_parts.luna.seen) == 2  # a round cut short runs again, model call and all
     assert run.cost_usd == pytest.approx(2 * TURN_COST)
+
+
+def test_the_round_plays_real_bots_in_a_pool_from_its_thread(
+    settings: Settings, round_parts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(rank_module, "_play", REAL_PLAY)
+    monkeypatch.setattr(fix_stage, "WORKERS", 2)
+    monkeypatch.setattr(fix_stage, "BOT_ROUNDS_PER_SIDE", 4)
+    run, _ = start(settings, Calls())
+    assert run.status is RunStatus.WAITING
+    assert (run.question["kind"], run.question["round"]) == ("fix_round", 1)
+
+
+def option(actions: list[dict], after: dict) -> dict:
+    return {"id": "option_1", "actions": actions, "after": after}
+
+
+MOVE_B = [{"action": "move_spawn", "spawn": "b", "to": [52.7, 18.7]}]
+
+
+def test_apply_stores_what_the_actions_give() -> None:
+    moved = apply_actions(PAPER, 1, parse_actions(1, MOVE_B)).model_dump(mode="json")
+    assert fix_stage.applied(PAPER.model_dump(mode="json"), 1, option(MOVE_B, moved)) == moved
+
+
+@pytest.mark.parametrize(
+    "actions",
+    [MOVE_B, [{"action": "move_objective", "to": [40.0, 30.0]}]],
+    ids=["another layout", "refused"],
+)
+def test_apply_keeps_the_approved_after_when_the_actions_disagree(
+    actions: list[dict], caplog: pytest.LogCaptureFixture
+) -> None:
+    approved = PAPER.model_copy(update={"theme": "desert"}).model_dump(mode="json")  # not what
+    with caplog.at_level(logging.WARNING, logger="app.agent.fix_stage"):  # the actions give
+        got = fix_stage.applied(PAPER.model_dump(mode="json"), 1, option(actions, approved))
+    assert got == approved
+    assert "kept as approved" in caplog.text

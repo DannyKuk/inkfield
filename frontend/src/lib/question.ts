@@ -30,7 +30,7 @@ export interface Area {
   /** Drawn walls round the area, for context. */
   walls: Segment[];
   /** Other areas to outline beside it: the ground answered "outside" when answers clash. */
-  others?: { polygon: Point[]; areaM2?: number }[];
+  others?: { polygon: Point[]; areaM2?: number; label?: string }[];
 }
 
 type Loose = Record<string, unknown>;
@@ -144,7 +144,8 @@ function parseArea(value: unknown): Area | null {
     const outline = other.polygon;
     if (!Array.isArray(outline) || outline.length < 3 || !outline.every(isPoint)) return [];
     const m2 = other.area_m2;
-    return [{ polygon: outline as Point[], areaM2: typeof m2 === "number" ? m2 : undefined }];
+    const label = asString(other.label) || undefined; // the server's, so it reads as the buttons do
+    return [{ polygon: outline as Point[], areaM2: typeof m2 === "number" ? m2 : undefined, label }];
   });
   return {
     polygon: points,

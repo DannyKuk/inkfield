@@ -420,7 +420,7 @@ function AreaOutline({
           strokeWidth={box[2] / 100}
           strokeLinejoin="round"
         />
-        {others.map(({ polygon, areaM2 }, i) => (
+        {others.map(({ polygon, areaM2, label: size }, i) => (
           <g key={`o${i}`} data-testid="other-area">
             <polygon
               points={polygon.map((p) => p.join(",")).join(" ")}
@@ -428,7 +428,7 @@ function AreaOutline({
               strokeWidth={box[2] / 150}
               strokeLinejoin="round"
             />
-            {areaM2 !== undefined && (
+            {(size !== undefined || areaM2 !== undefined) && (
               <text
                 x={polygon.reduce((sum, p) => sum + p[0], 0) / polygon.length}
                 y={polygon.reduce((sum, p) => sum + p[1], 0) / polygon.length}
@@ -439,7 +439,7 @@ function AreaOutline({
                 strokeWidth={box[2] / 80}
                 paintOrder="stroke"
               >
-                {Math.round(areaM2)}&nbsp;m²
+                {size ?? `${Math.round(areaM2 ?? 0)}\u00a0m²`}
               </text>
             )}
           </g>

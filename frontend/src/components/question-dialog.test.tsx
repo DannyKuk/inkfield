@@ -279,7 +279,7 @@ test("outside clash: the server's note, the ground called outside outlined, one 
     question: "Your answers clash: is the tinted ground outside the map after all?",
     ...({ kind: "outside_clash", note: "You said it is part of the map, but markers can reach it only through the 51 m² of ground you called outside (outlined). Skip leaves it off the map." } as object),
     options: [
-      { id: "outside", label: "Outside the map", area: { ...outsideArea, others: [{ polygon: other, area_m2: 51.25 }] } },
+      { id: "outside", label: "Outside the map", area: { ...outsideArea, others: [{ polygon: other, area_m2: 51.25 }, { polygon: other, area_m2: 48.25, label: "48.3\u00a0m²" }] } },
       { id: "map:1", label: "Keep the 51 m² on the map" },
     ],
   } as Question;
@@ -287,8 +287,9 @@ test("outside clash: the server's note, the ground called outside outlined, one 
   expect(screen.getByText(/^You said it is part of the map/)).toBeInTheDocument();
   expect(screen.queryByText(/nothing you drew changes/)).not.toBeInTheDocument();
   const picture = screen.getByRole("img", { name: "The ground behind the gap" });
-  expect(picture.querySelectorAll("[data-testid=other-area]")).toHaveLength(1);
+  expect(picture.querySelectorAll("[data-testid=other-area]")).toHaveLength(2);
   expect(picture).toHaveTextContent("51 m²"); // whitespace normalised: the label has a no-break space
+  expect(picture).toHaveTextContent("48.3 m²"); // the server's label, as on its button
   fireEvent.click(screen.getByRole("button", { name: "Keep the 51 m² on the map" }));
   expect(onAnswer).toHaveBeenCalledWith("map:1");
 });

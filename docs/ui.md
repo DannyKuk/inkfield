@@ -160,7 +160,7 @@ Purpose: answer the graph's questions; the run waits until the user does. Two ki
 | `letter_wall` (#214) | question text; option `id`, `label` (the letter), `image`, `skip_keeps` | JSON mapping every option id to `letter` ([ Just the letter ]) or `keep` ([ Keep the wall ]); each pick starts as skip would leave it |
 | `block_or_room` | question text; option `label`s, and `area` (`polygon` in metres, `area_m2`) and `suggestion` on the options | `block`, `room` |
 | `outside` (#182) | the question text as the title ("Is the tinted ground outside the map?" if there is none); `area` on the options: `polygon` tinted amber, `walls` drawn for context, `gaps` dashed red in a ring | `outside`, `map` |
-| `outside_clash` (#253) | the outside form: the title, the server's `note` under it, the region tinted and the clashing regions (`others`) outlined grey with their m²; one button per option, wrapping | `outside`, `map:<i>` |
+| `outside_clash` (#253) | the outside form: the title, the server's `note` under it, the region tinted and the clashing regions (`others`) outlined grey with the server's `label` (else the m² rounded); one button per option, wrapping | `outside`, `map:<i>` |
 | none of these (fix round) | question text, option `label`s | an option id |
 
 - **Skip** is offered only when the question has a `skip` id, and is worded for what it does: on letters [ None of these are right ] with the warning that the run stops; on block or room [ Leave it as drawn ]; otherwise (also outside, where it keeps the ground) [ Skip ].

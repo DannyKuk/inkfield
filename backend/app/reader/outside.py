@@ -166,25 +166,54 @@ def clash_ask(
     ground (all of them when no one alone keeps it) on the map instead."""
     kept = questions[clash.kept]
     said = "said it is part of the map" if answers[clash.kept] == MAP else "skipped it"
-    m2 = [f"{questions[j].area_m2:.0f}\u00a0m²" for j in clash.by]  # a size stays on one line
-    sizes = " and ".join(m2)
+    sizes, names = _sizes(questions, clash.by)
     note = (
-        f"You {said}, but markers can reach it only through the {sizes} of ground you called "
-        "outside (outlined). Skip leaves it off the map."
+        f"You {said}, but markers can reach it only through ground you called outside: the "
+        + " and the ".join(names)
+        + " (outlined). Skip leaves it off the map."
     )
     others = [
-        {"polygon": [list(p) for p in questions[j].outline], "area_m2": questions[j].area_m2}
-        for j in clash.by
+        {
+            "polygon": [list(p) for p in questions[j].outline],
+            "area_m2": questions[j].area_m2,
+            "label": size,
+        }
+        for j, size in zip(clash.by, sizes, strict=True)
     ]
     area = {**_area(kept), "others": others}
     options = [{"id": OUTSIDE, "label": OPTIONS[OUTSIDE], "area": area}]
-    for k, j in enumerate(clash.by if clash.alone else []):
-        options.append({"id": f"{MAP}:{j}", "label": f"Keep the {m2[k]} on the map"})
+    for j, name in zip(clash.by if clash.alone else [], names, strict=False):
+        options.append({"id": f"{MAP}:{j}", "label": f"Keep the {name} on the map"})
     if not clash.alone:
         ids = ",".join(map(str, clash.by))
         options.append({"id": f"{MAP}:{ids}", "label": "Keep all of that on the map"})
     text = "Your answers clash: is the tinted ground outside the map after all?"
     return {"kind": CLASH_KIND, "question": text, "note": note, "options": options}
+
+
+def _sizes(questions: list[OutsideQuestion], which: tuple[int, ...]) -> tuple[list[str], list[str]]:
+    """Each region's size as shown on its outline, and as named in the text: told apart by a
+    tenth of a m², else by where it lies, when two would read the same."""
+    m2 = [questions[j].area_m2 for j in which]
+    sizes = [f"{_half_up(a)}\u00a0m²" for a in m2]  # a size stays on one line
+    if len(set(sizes)) == len(sizes):
+        return sizes, sizes
+    sizes = [f"{_half_up(a * 10) / 10:.1f}\u00a0m²" for a in m2]
+    if len(set(sizes)) == len(sizes):
+        return sizes, sizes
+    points = np.array([questions[j].point for j in which])
+    names = []
+    for size, (dx, dy) in zip(sizes, points - points.mean(axis=0), strict=True):
+        if abs(dx) >= abs(dy):  # y points down
+            names.append(f"{size} on the {'right' if dx > 0 else 'left'}")
+        else:
+            names.append(f"{size} at the {'bottom' if dy > 0 else 'top'}")
+    return sizes, names
+
+
+def _half_up(x: float) -> int:
+    """Rounded as the app rounds (half up), not Python's half to even."""
+    return int(np.floor(x + 0.5))
 
 
 def settle_clashes(
@@ -195,18 +224,21 @@ def settle_clashes(
     config: Config | None = None,
 ) -> tuple[Clash | None, list[str | None]]:
     """The answers with the user's replies to the clashes, in order, and the clash still to ask
-    about (None: none left, or a reply was skip and the answers stand)."""
-    answers = list(answers)
+    about (None: none left). A skip lets that region go and moves on to the next clash."""
+    answers, let_go = list(answers), set()
+
+    def next_clash() -> Clash | None:
+        clashes = find_clashes(layout, questions, answers, config)
+        return next((c for c in clashes if c.kept not in let_go), None)
+
     for reply in replies:
-        if not (clashes := find_clashes(layout, questions, answers, config)):
-            return None, answers
-        clash = clashes[0]
+        if (clash := next_clash()) is None:
+            break
         if reply == OUTSIDE:
             answers[clash.kept] = OUTSIDE
         elif reply.startswith(f"{MAP}:"):
             for j in reply.removeprefix(f"{MAP}:").split(","):
                 answers[int(j)] = MAP
         else:
-            return None, answers
-    clashes = find_clashes(layout, questions, answers, config)
-    return (clashes[0] if clashes else None), answers
+            let_go.add(clash.kept)
+    return next_clash(), answers

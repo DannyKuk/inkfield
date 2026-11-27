@@ -278,7 +278,7 @@ def test_two_outside_answers_that_cut_off_a_region_kept_on_the_map_clash():
     assert ask["kind"] == CLASH_KIND
     assert ask["question"] == "Your answers clash: is the tinted ground outside the map after all?"
     assert ask["note"].startswith("You said it is part of the map, but markers can reach it only")
-    assert "51\u00a0m² and 48\u00a0m² of ground you called outside" in ask["note"]
+    assert "ground you called outside: the 51\u00a0m² and the 48\u00a0m² (outlined)" in ask["note"]
     assert [(o["id"], o["label"]) for o in ask["options"]] == [
         ("outside", "Outside the map"),
         ("map:1", "Keep the 51\u00a0m² on the map"),
@@ -385,3 +385,60 @@ def test_shared_ground_shown_with_another_question_is_no_clash():
     questions = find_outside_questions(layout)
     for answers in (["outside", "outside", "map"], ["map", "outside", "outside"]):
         assert find_clashes(layout, questions, answers) == []
+
+
+def test_skipping_one_clash_lets_that_region_go_and_asks_about_the_next(monkeypatch):
+    links = {"M": "a b c d", "a": "R1", "b": "R1", "c": "R2", "d": "R2"}
+    questions, names = chain_clash(monkeypatch, links)
+    answers = ["map" if n.startswith("R") else "outside" for n in names]
+    layout, at = make(**SLANTED), {n: i for i, n in enumerate(names)}
+    clashes = find_clashes(layout, questions, answers)
+    assert [names[c.kept] for c in clashes] == ["R1", "R2"]
+    second = settle_clashes(layout, questions, answers, ["skip"])
+    assert second == (Clash(at["R2"], (at["c"], at["d"])), answers)
+    assert settle_clashes(layout, questions, answers, ["skip", "outside"])[0] is None
+    clash, settled = settle_clashes(layout, questions, answers, ["skip", f"map:{at['c']}"])
+    assert clash is None and [settled[at[n]] for n in "abcd"] == [
+        "outside",
+        "outside",
+        "map",
+        "outside",
+    ]
+    clash, settled = settle_clashes(layout, questions, answers, [f"map:{at['a']}", "skip"])
+    assert clash is None and [settled[at[n]] for n in "abcd"] == [
+        "map",
+        "outside",
+        "outside",
+        "outside",
+    ]
+    assert settle_clashes(layout, questions, answers, [f"map:{at['a']}"])[0].kept == at["R2"]
+
+
+def sized(*regions: tuple[float, tuple[float, float]]) -> list[OutsideQuestion]:
+    """A kept region first, then the clashing ones: (m², point)."""
+    return [OutsideQuestion(61.0, (0.0, 0.0), (), (), "")] + [
+        OutsideQuestion(m2, point, (), (), "") for m2, point in regions
+    ]
+
+
+@pytest.mark.parametrize(
+    "regions, names",
+    [
+        (((48.5, (0.0, 9.0)), (51.25, (9.0, 0.0))), ["49 m²", "51 m²"]),  # half up, as the app
+        (((48.25, (0.0, 9.0)), (48.0, (9.0, 0.0))), ["48.3 m²", "48.0 m²"]),  # a tenth apart
+        (
+            ((48.25, (2.0, 9.0)), (48.25, (30.0, 8.0))),
+            ["48.3 m² on the left", "48.3 m² on the right"],
+        ),
+        (
+            ((48.25, (2.0, 2.0)), (48.25, (3.0, 30.0))),
+            ["48.3 m² at the top", "48.3 m² at the bottom"],
+        ),
+    ],
+)
+def test_clashing_sizes_round_half_up_and_never_read_the_same(regions, names):
+    ask = clash_ask(sized(*regions), ["map", "outside", "outside"], Clash(0, (1, 2)))
+    buttons = [o["label"].replace(" ", " ") for o in ask["options"][1:]]
+    assert buttons == [f"Keep the {n} on the map" for n in names]
+    outlines = [o["label"].replace(" ", " ") for o in ask["options"][0]["area"]["others"]]
+    assert outlines == [" ".join(n.split()[:2]) for n in names]  # the size, where it is drawn

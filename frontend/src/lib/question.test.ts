@@ -117,9 +117,9 @@ test("area is found on the options when the question has none", () => {
 
 test("an area keeps its well-formed other areas; a note is read when sent", () => {
   const good = [[2, 0], [3, 0], [3, 1]];
-  const others = [{ polygon: good, area_m2: 51 }, { polygon: [[0, 0], [1, "x"], [1, 1]] }, { polygon: [[0, 0], [1, 0]] }, 5];
+  const others = [{ polygon: good, area_m2: 48.5, label: "49\u00a0m²" }, { polygon: [[0, 0], [1, "x"], [1, 1]] }, { polygon: [[0, 0], [1, 0]] }, 5];
   const q = question([{ id: "outside", label: "o", area: { polygon: [[0, 0], [1, 0], [1, 1]], others } }]);
-  expect(areaOf(q)?.others).toEqual([{ polygon: good, areaM2: 51 }]);
+  expect(areaOf(q)?.others).toEqual([{ polygon: good, areaM2: 48.5, label: "49\u00a0m²" }]);
   expect(areaOf(question([{ id: "o", label: "o", area: { polygon: [[0, 0], [1, 0], [1, 1]] } }]))?.others).toBeUndefined();
   expect(questionNote(question([], { note: "You said so." }))).toBe("You said so.");
   expect(questionNote(question([]))).toBeNull();

@@ -156,7 +156,8 @@ class WalkTest:
                 if ground in found and found & members
             ]
             cells = np.isin(self.labels, sorted(members))
-            if self._round_adds(cells, gaps, entries, ground, index) <= self.detour_m:
+            # rounded to 0.1 m like widths: the grid reads a few cm either way
+            if round(self._round_adds(cells, gaps, entries, index), 1) <= self.detour_m:
                 self.base |= cells
                 self.shut |= cells
                 self.labels[cells] = 0
@@ -205,9 +206,10 @@ class WalkTest:
             r, c = np.unravel_index(int(np.argmax(far)), far.shape)
         return float(far[r, c])
 
-    def _round_adds(self, cells, gaps: list[Gap], entries: list[Gap], ground: int, index) -> float:
+    def _round_adds(self, cells, gaps: list[Gap], entries: list[Gap], index) -> float:
         """How much longer walking round the cluster is than walking through it, at worst, between
-        floor just outside its outline beside two of its entries."""
+        the places on its outline (convex hull) nearest two of its entries. Round its outline is
+        measured exactly, plus what other walls and covers add on the grid; through on the grid."""
         rows, cols = np.nonzero(cells)
         parts = [np.column_stack([(cols + 0.5) * FINE_M, (rows + 0.5) * FINE_M])]
         for p in sorted({q for g in gaps for q in (g.a, g.b)}):  # the covers its gaps end on
@@ -224,30 +226,30 @@ class WalkTest:
         r1 = min(ceil(y1 / FINE_M), self.shut.shape[0])
         c1 = min(ceil(x1 / FINE_M), self.shut.shape[1])
         rr, cc = np.mgrid[r0:r1, c0:c1]
-        at = np.stack([(cc + 0.5) * FINE_M, (rr + 0.5) * FINE_M], axis=-1)
-        inside = (at @ hull.equations[:, :2].T + hull.equations[:, 2] <= FINE_M / 2).all(axis=-1)
+        at = np.stack([(cc - c0 + 0.5) * FINE_M, (rr - r0 + 0.5) * FINE_M], axis=-1)
+        corner = np.array([c0 * FINE_M, r0 * FINE_M])
+        outline = xy[hull.vertices] - corner
+        # every cell a cover inside the outline touches is solid
+        edge = hull.equations[:, 2] + hull.equations[:, :2] @ corner
+        inside = (at @ hull.equations[:, :2].T + edge <= FINE_M * 0.71).all(axis=-1)
         size = ((c1 - c0) * FINE_M, (r1 - r0) * FINE_M)
+        alone = Grid(size, FINE_M, inside)
         solid = Grid(size, FINE_M, self.shut[r0:r1, c0:c1] | inside)
         open_ = Grid(size, FINE_M, self.base[r0:r1, c0:c1])
-        outside = (self.labels[r0:r1, c0:c1] == ground) & ~inside
-        if not outside.any():
-            return np.inf
-        starts = []
-        for gap in entries:
-            mx, my = self._local(gap.middle)
-            far = np.hypot(at[..., 0] - mx, at[..., 1] - my)[outside]
-            k = int(np.lexsort((cc[outside], rr[outside], np.round(far, 6)))[0])
-            starts.append(
-                ((cc[outside][k] - c0 + 0.5) * FINE_M, (rr[outside][k] - r0 + 0.5) * FINE_M)
-            )
-        starts = sorted(set(starts))
+        starts = sorted({_on_outline(outline, self._local(g.middle) - corner) for g in entries})
+        perimeter = _on_outline(outline, None)[0]
         worst = 0.0
-        for i, p in enumerate(starts[:-1]):
-            round_, through = distance_field(solid, p), distance_field(open_, p)
-            for q in starts[i + 1 :]:
-                cell = solid.cell_of(q)
-                worst = max(worst, float(round_[cell] - through[cell]))
-                if worst > self.detour_m:
+        for i, (s, p) in enumerate(starts[:-1]):
+            fields = [distance_field(g, p) for g in (alone, solid, open_)]
+            for t, q in starts[i + 1 :]:
+                stand = [g.nearest_walkable(q) for g in (alone, solid, open_)]
+                if None in stand:
+                    return np.inf
+                bare, real, through = (float(f[c]) for f, c in zip(fields, stand, strict=True))
+                round_ = min(abs(t - s), perimeter - abs(t - s)) + max(real - bare, 0.0)
+                step = (open_.centres[stand[2]] - q, open_.centres[open_.nearest_walkable(p)] - p)
+                worst = max(worst, round_ - through - sum(float(np.hypot(*v)) for v in step))
+                if round(worst, 1) > self.detour_m:
                     return worst
         return worst
 
@@ -346,3 +348,19 @@ def _clearance(index, point: tuple[float, float], limit: float) -> float:
         item = index.items[n]
         best = min([best, *(to_edge(x, y, e)[0] - item.radius for e in item.edges)])
     return best
+
+
+def _on_outline(outline: np.ndarray, point) -> tuple[float, tuple[float, float]]:
+    """How far round the outline (from its first corner) the place nearest the point is, and that
+    place; with no point, the outline's length."""
+    ends = np.roll(outline, -1, axis=0)
+    steps = np.hypot(*(ends - outline).T)
+    if point is None:
+        return float(steps.sum()), (0.0, 0.0)
+    best = None
+    for k, (a, b) in enumerate(zip(outline, ends, strict=True)):
+        d, fx, fy = to_edge(point[0], point[1], (*a, *b))
+        if best is None or d < best[0] - 1e-9:
+            along = float(steps[:k].sum()) + float(np.hypot(fx - a[0], fy - a[1]))
+            best = (d, round(along, 6), (round(fx, 6), round(fy, 6)))
+    return best[1], best[2]

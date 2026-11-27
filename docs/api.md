@@ -144,7 +144,7 @@ The bot numbers of the last playtest: `layout_version`, `rounds` (per arrangemen
 
 ### Scene (`GET /runs/{id}/scene`)
 
-`layout_version` is the layout version the scene was built from. `theme` is the theme to show first (the layout's own `theme`, else `industrial`); `themes` lists every theme the scene was built in, that one first, each with its `name`, the paths of its files on this API (`glb`: `/runs/{id}/scene/<name>.glb`, `preview`: `/runs/{id}/scene/<name>.png`) and its `sky` colour (sRGB hex such as `#c4ceda`, for the viewer's background). The scene is built once, after the last round, in every theme. The file routes check `{theme}` against the known themes (404 `not_found` otherwise) and read fixed names from the run's own folder; nothing in the request picks a file.
+`layout_version` is the layout version the scene was built from. `theme` is the theme to show first (the layout's own `theme`, else `industrial`); `themes` lists every theme the scene was built in, that one first, each with its `name`, the paths of its files on this API (`glb`: `/runs/{id}/scene/<name>.glb`, `preview`: `/runs/{id}/scene/<name>.png`) and its `sky` colour (sRGB hex such as `#c4ceda`, for the viewer's background). `note` is null when the goal was met. When the scene was built from a map that still misses it (the user stopped, or round 4 was not enough), `note` says which rules still fail, like the escalation message of a round ("No more rounds: ..."). The scene is built once, after the last round, in every theme. The file routes check `{theme}` against the known themes (404 `not_found` otherwise) and read fixed names from the run's own folder; nothing in the request picks a file.
 
 ## Events (`GET /runs/{id}/events`)
 
@@ -251,18 +251,18 @@ id: 24
 
 In the example the layouts of the question are cut down: `walls` and `covers` are left out (emptied); a real one carries the whole layout.
 
-The client sends `POST /runs/{id}/answer` with `{"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "answer": "move_spawn_b"}` and gets 202. The same stream goes on: `approve` starts again and finishes, the fix is applied, the checks and the playtest run again, and three more rounds ask in the same way (round 3 fails once and offers `retry`, round 4 finds no safe change). After the last answer the scene is built:
+The client sends `POST /runs/{id}/answer` with `{"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "answer": "skip"}` and gets 202. The same stream goes on: `approve` starts again and finishes, and the next round asks at once (a `skip` changes no map, so no check or playtest runs; an approved fix is applied and then checked and played again, and the run ends early with the scene when the goal is met). Three more rounds ask in the same way (round 3 fails once and offers `retry`, round 4 finds no safe change). After the last `skip` the scene is built:
 
 ```text
-: the other rounds, their questions and answers, and the scene stage starting (ids 25 to 106)
+: the other rounds, their questions and answers, and the scene stage starting (ids 25 to 66)
 
 event: stage_finished
 data: {"stage": "scene"}
-id: 107
+id: 67
 
 event: finished
 data: {"status": "done", "cost_usd": 0.0}
-id: 108
+id: 68
 ```
 
 ## Errors

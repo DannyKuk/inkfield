@@ -75,7 +75,7 @@ At the end of each fix round the run waits on a question with `kind` `fix_round`
 | `round_kind` | `spawns`, `objective`, `obstacles`, `structure` | The kind of change this round may make |
 | `escalation` | string | One plain line for the Alert above the cards, always set: what fails (rule ids with numbers), what was tried ("Moving spawns wasn't enough", or "The map misses the goal" before round 1) and what this round may change and cost |
 | `failing` | list of numbers | Ids of the rules that still fail before this round, for "Rules 2 and 5 still fail" and the tooltips; 12 is the bots' fairness goal |
-| `problem` | `no_safe_change`, `failed` or null | Null: the round has 2 or 3 `options`. Otherwise it has none; the `question` text says which |
+| `problem` | `no_safe_change`, `failed` or null | Null: the round has 1 to 3 `options`. Otherwise it has none; the `question` text says which |
 | `options` | list of Option | The cards, best first |
 | `stop` | string | The answer id that ends the fix rounds (`stop`) |
 | `retry` | string or null | The answer id that runs the round again (`retry`); set only when `problem` is `failed` |

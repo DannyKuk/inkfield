@@ -240,7 +240,7 @@ Purpose: look around and walk through the built map.
 
 ## 6. Fix-round approval cards (#16)
 
-Purpose: after each fix round, pick one of 2-3 bot-checked options, skip, or stop. Nothing changes without the user's click.
+Purpose: after each fix round, pick one of 1-3 bot-checked options, skip, or stop. Nothing changes without the user's click.
 
 ```
 +--------------------------------------------------------------------+
@@ -375,5 +375,5 @@ The user's answers to the open questions of screens 6 and 7. They can change whe
 4. **Skip:** ends the round and goes on to the next. The agent does not retry the same round (predictable, and it caps Luna spend).
 5. **Editing during fix rounds:** not while an approval is pending. Approve or skip first, so a proposal never rests on a map that changed under it.
 6. **Shortcut keys:** the editor keys in the table above stand. The approval strip gets a small set: 1–3 pick a card, Enter approves the picked card, S skips the round.
-7. **Option count:** 2–3 cards per round (design §4); with only one valid option the strip shows one card, not padding.
+7. **Option count:** 1–3 cards per round (design §4); with only one good option the strip shows one card, not padding.
 8. **Way into the editor:** Edit map button, and Draw a map on the start page. A map drawn from scratch skips the Read stage and starts at the rule checks.

@@ -1,6 +1,6 @@
 # Staged fix rounds with a change cost
 
-**Decision (2026-11-25, the user's design):** fixes come in rounds, cheapest kind of change first: spawns → objective → obstacles (including shrinking or moving existing cover) → structure. The agent only escalates when the goal is still missed and says why. Every round ends with 2–3 bot-checked options the user approves or skips.
+**Decision (2026-11-25, the user's design):** fixes come in rounds, cheapest kind of change first: spawns → objective → obstacles (including shrinking or moving existing cover) → structure. The agent only escalates when the goal is still missed and says why. Every round ends with 1–3 bot-checked options the user approves or skips.
 
 **Why**
 - The drawing is the user's idea; the tool should change as little as possible. Spawn and objective positions are the usual tuning knobs of level designers; walls carry the idea.
@@ -18,7 +18,7 @@ A **round** is a kind of change, not a model call. Numbers marked *config* live 
 1. After the playtest: goal met → scene. Otherwise the next round starts: 1 Spawns, 2 Objective, 3 Obstacles, 4 Structure. Each kind runs once; after round 4 the scene is built with a note on what still fails.
 2. In a round, Luna is called **up to 2 times**. Call 1: 3 proposals → validate → variants → bots → rank. If no option meets the goal, call 2 sees call 1's measured results and proposes 3 more. Options of both calls are ranked together.
 3. The best 3 (best variant of each proposal) are re-tested on fresh seeds with sides swapped; the cards show the re-test numbers and are ranked again.
-4. A card is shown only if it **improves** on the current map: fewer failing must rules, or as many and at least 3 points fairer. 2–3 cards; none → "No safe change found in this round" (skip only).
+4. A card is shown only if it **improves** on the current map: fewer failing must rules, or as many and at least 3 points fairer. 1–3 cards, even one (decided 2026-11-27, #294); none → "No safe change found in this round" (skip only).
 5. **Approve:** the layout changes, rules and playtest run again, next round if the goal is still missed. **Skip:** no change, next round. **Stop:** no more rounds, the scene is built from the current map.
 6. Moving to the next round shows an escalation message: the failing rule ids and numbers, and what the next round may change.
 
@@ -190,12 +190,11 @@ Added while building the round, not yet confirmed by the user:
 
 | Case | Result |
 |---|---|
-| 2 or 3 options improve on the map | The cards, `problem` null |
+| 1, 2 or 3 options improve on the map | The cards, `problem` null; one card is shown alone, no padding |
 | None improves | `no_safe_change` |
-| Exactly 1 improves | `no_safe_change`: the question asks for 2–3 cards; the lone card is kept in `FixRound.unshown` for the logs (follow-up: show it alone?) |
-| An option met the goal on its first play, but the re-test leaves under 2 cards | No call 2; `no_safe_change` |
+| An option met the goal on its first play | No call 2; the re-test's cards are shown (even one); none improves → `no_safe_change` |
 | Call 1 stops (budget, failed request) | `failed`, nothing played |
-| Call 2 stops | Call 1's options are re-tested as usual: 2–3 cards are shown. Otherwise: the try's budget is spent and call 1 played something → `no_safe_change` (decided 2026-11-27: the round did its work, and a retry would pay a fresh budget for the same again); a failed request, or a spent budget before anything was played → `failed` with retry |
+| Call 2 stops | Call 1's options are re-tested as usual: 1–3 cards are shown. Otherwise: the try's budget is spent and call 1 played something → `no_safe_change` (decided 2026-11-27: the round did its work, and a retry would pay a fresh budget for the same again); a failed request, or a spent budget before anything was played → `failed` with retry |
 | No answer of the round gave a readable proposal (not JSON, no proposals) | `failed`: nothing was tried. Proposals all refused on their merits stay `no_safe_change` |
 
 **Retry budget (decided 2026-11-27, #291):** a retry gets a fresh round budget ($0.02 per try), and it happens only when the user clicks "Try again", never by itself. Each try's calls carry their own ledger tag: "fix round N" for the first try, "fix round N try T" for the T-th retry, and the budget counts the current try's tag only. The run's own cap (`RUN_BUDGET_USD`) counts every call and still stops a retry. A round's total spend over its tries is the sum of its tries: the run's `cost_usd` and the state's `cost_usd` (each try's node adds its own spend) already add up, and a stage row (`propose_fixes`) shows one try's spend, so the round's total is its rows added up; no separate per-round field. In the graph (#236, [agent runtime](agent-runtime.md)): the round's cards are kept in the state before the question, so a resume never pays for them again; a round cut short by a cancel or a crash runs again from its start as the same try (same tag and kept calls), reusing every proposer call that had answered (kept per run, round, try and call), so only the bots play again.

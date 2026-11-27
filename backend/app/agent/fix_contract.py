@@ -11,7 +11,7 @@ ROUND_KINDS = ("spawns", "objective", "obstacles", "structure")
 SKIP = "skip"
 STOP = "stop"
 RETRY = "retry"
-MIN_OPTIONS, MAX_OPTIONS = 2, 3
+MIN_OPTIONS, MAX_OPTIONS = 1, 3
 
 RoundKind = Literal["spawns", "objective", "obstacles", "structure"]
 Problem = Literal["no_safe_change", "failed"]  # the round has no cards: skip, or try again
@@ -75,7 +75,7 @@ class FixRoundAsk(_Model):
         else:
             ok = MIN_OPTIONS <= len(self.options) <= MAX_OPTIONS
         if not ok:
-            raise ValueError("cards come with no problem, 2 to 3 of them; a problem has none")
+            raise ValueError("cards come with no problem, 1 to 3 of them; a problem has none")
         if (self.retry is not None) != (self.problem == "failed"):
             raise ValueError("retry is offered when the round failed, and only then")
         return self

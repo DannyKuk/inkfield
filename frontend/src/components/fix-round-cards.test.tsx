@@ -79,6 +79,15 @@ test("three options sit in three columns", () => {
   expect(cards()[0].closest("ul")).toHaveClass("md:grid-cols-3");
 });
 
+test("one good option is one card in one column, with the keys hint for 1", () => {
+  const onAnswer = show({ ...round1, options: [round1.options[0]] });
+  expect(cards()).toHaveLength(1);
+  expect(cards()[0].closest("ul")).toHaveClass("md:grid-cols-1");
+  expect(screen.getByText(/Keys: 1 to pick an option/)).toBeInTheDocument();
+  fireEvent.click(within(cards()[0]).getByRole("button", { name: "Approve" }));
+  expect(onAnswer).toHaveBeenCalledWith(round1.options[0].id);
+});
+
 test("a rule id shows the rule's name from the run's check", async () => {
   show(round1, { runId: "r1" });
   await waitFor(() => expect(fetchMock).toHaveBeenCalled());

@@ -75,7 +75,7 @@ Not one free agent but a **workflow with agentic loops inside**, because every r
 | 3 Obstacles | shrink, move, resize, change height or add cover | 3–4 |
 | 4 Structure | add, shorten or remove walls, open a gap | 5–6 |
 
-Each round: Luna proposes 3 fixes → code validates them (bounds, clearances, reachability) and makes small variants → bots test → the best are re-tested on fresh seeds with sides swapped → the user sees 2–3 options with numbers, change cost and a one-line reason, and approves one or skips. The distance part of the cost is tuned so moves stay small (the spike moved B 18 m on an 80 m map: too cheap).
+Each round: Luna proposes 3 fixes → code validates them (bounds, clearances, reachability) and makes small variants → bots test → the best are re-tested on fresh seeds with sides swapped → the user sees 1–3 options with numbers, change cost and a one-line reason, and approves one or skips. The distance part of the cost is tuned so moves stay small (the spike moved B 18 m on an 80 m map: too cheap).
 
 ## 5. Layout contract
 

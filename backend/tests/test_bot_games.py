@@ -1,11 +1,14 @@
 """The recorded bot games: what the key covers, what a miss does, what a saved game gives back."""
 
+import asyncio
 import json
 import warnings
 
 import pytest
 
+from app.agent import playtest_stage
 from app.bots import run
+from app.fixes import rank
 from app.layout import Layout
 from tests import bot_games
 from tests.bot_games import BotGames, _result, fingerprint
@@ -22,8 +25,17 @@ def paper() -> Layout:
 def test_the_fingerprint_covers_the_bots_and_what_they_import():
     names = {p.relative_to(bot_games.BACKEND).as_posix() for p in bot_games.code_files()}
     assert {"app/bots/sim.py", "app/bots/playtest.py", "app/rules/sight.py"} <= names
-    assert "app/layout.py" in names and "app/fixes/rank.py" not in names
+    callers = {"app/agent/playtest_stage.py", "app/agent/playtest_worker.py", "app/fixes/rank.py"}
+    assert "app/layout.py" in names and callers <= names
+    assert "app/fixes/propose.py" not in names  # called by neither the bots nor their callers
     assert fingerprint() == fingerprint()
+
+
+def test_the_import_walk_follows_relative_imports(tmp_path):
+    pkg = tmp_path / "app" / "bots"
+    pkg.mkdir(parents=True)
+    (pkg / "x.py").write_text("from ..other import y\nfrom . import z\n")
+    assert {"app.other", "app.bots.z"} <= bot_games._imports("app.bots.x", pkg / "x.py")
 
 
 def test_the_key_follows_the_map_the_rounds_the_seed_and_the_settings(paper, tmp_path):
@@ -66,3 +78,56 @@ def test_record_mode_saves_and_a_changed_fingerprint_drops_the_old_games(paper, 
     path.write_text(json.dumps({**saved, "code": "other"}))
     stale = BotGames(path, record=False)
     assert stale.stale and stale.get(text, ROUNDS, 7) is None
+
+
+@pytest.fixture
+def one_recorded(tmp_path):
+    """The file on disk and a function that keeps only some played games in it."""
+    path = tmp_path / "games.json"
+
+    def record(layouts: list[Layout], rounds: int, seed: int, results: list, keep: list[int]):
+        games = BotGames(path, record=True)
+        for i in keep:
+            games.put(layouts[i].model_dump_json(), rounds, seed, results[i])
+        games.save()
+        assert len(path.read_text().splitlines()) == len(keep) + 2  # one game per line
+
+    return path, record
+
+
+def test_the_patched_batches_equal_the_real_ones_with_one_game_missing(
+    paper, one_recorded, monkeypatch
+):
+    path, record = one_recorded
+    monkeypatch.setattr(playtest_stage, "ROUNDS_PER_BATCH", ROUNDS)
+    seeds, layout = [10, 11], paper.model_dump(mode="json")
+    real_progress: list[float] = []
+    real = asyncio.run(playtest_stage._play_batches(layout, seeds, real_progress.append))
+    record([paper, paper], ROUNDS, 11, [real[1], real[1]], [1])  # the second batch only
+    progress: list[float] = []
+    with bot_games.bot_games(path, record=False) as games:
+        with pytest.warns(UserWarning, match="played for real"):
+            got = asyncio.run(playtest_stage._play_batches(layout, seeds, progress.append))
+        assert (games.hits, games.misses) == (1, 1)
+    assert got == real and progress == real_progress == [0.5, 1.0]
+
+
+def test_the_patched_round_equals_the_real_one_with_one_option_missing(paper, one_recorded):
+    path, record = one_recorded
+    fewer = paper.model_copy(update={"walls": paper.walls[:-1]})
+    layouts = [paper, fewer]
+    current = run(paper, ROUNDS, 0, workers=1)
+
+    def play() -> tuple[list, list]:
+        seen: list = []
+        bots = rank.BotRound(paper, 1, current, rounds_per_side=ROUNDS, workers=1)
+        return bots._play("testing", layouts, 5, seen.append), seen
+
+    real, real_progress = play()
+    record(layouts, ROUNDS, 5, [r for _, r in real], [0])  # the first option only
+    with bot_games.bot_games(path, record=False) as games:
+        with pytest.warns(UserWarning, match="played for real"):
+            got, progress = play()
+        assert (games.hits, games.misses) == (1, 1)
+    assert got == real and progress == real_progress
+    assert [p.bot_rounds_done for p in progress] == [0, 2 * ROUNDS, 4 * ROUNDS]

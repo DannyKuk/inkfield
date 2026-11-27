@@ -31,7 +31,8 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   else changed=$'backend/\nfrontend/' # unknown base: check everything
   fi
   parts=(secrets)
-  grep -q '^backend/' <<<"$changed" && parts+=(backend)
+  # config/ and prompts/ feed the backend tests' recordings and bot results
+  grep -qE '^(backend|config|prompts)/' <<<"$changed" && parts+=(backend)
   grep -q '^frontend/' <<<"$changed" && parts+=(frontend)
 
   dir=$(worktree_at "$local_sha")

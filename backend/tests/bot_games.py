@@ -1,6 +1,7 @@
 """Recorded bot games for the whole-run tests: a result is read from a fixture, else played."""
 
 import ast
+import asyncio
 import hashlib
 import json
 import os
@@ -37,19 +38,27 @@ def _module_file(name: str) -> Path | None:
     return None
 
 
-def _imports(path: Path) -> set[str]:
+def _imports(name: str, path: Path) -> set[str]:
+    package = name.split(".") if path.name == "__init__.py" else name.split(".")[:-1]
     names: set[str] = set()
     for node in ast.walk(ast.parse(path.read_text())):
         if isinstance(node, ast.Import):
             names |= {a.name for a in node.names}
-        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
-            names.add(node.module)
-            names |= {f"{node.module}.{a.name}" for a in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            base = package[: len(package) - node.level + 1] if node.level else []
+            module = ".".join([*base, *([node.module] if node.module else [])])
+            names.add(module)
+            names |= {f"{module}.{a.name}" for a in node.names}
     return {n for n in names if n.split(".")[0] == "app"}
 
 
+# The code that calls `run` (seeds, rounds, layout) in the places the replay stands in for.
+CALLERS = ("app.agent.playtest_stage", "app.agent.playtest_worker", "app.fixes.rank")
+
+
 def code_files() -> list[Path]:
-    """The bots' modules and every `app` module they import, however deep, with their packages."""
+    """The bots' modules and every `app` module they import, however deep, with their packages,
+    and the modules that call the bots."""
     seen: dict[str, Path] = {}
     todo = ["app.bots"]
     while todo:
@@ -60,8 +69,9 @@ def code_files() -> list[Path]:
             path = _module_file(prefix)
             if path and prefix not in seen:
                 seen[prefix] = path
-                todo += _imports(path)
-    return sorted(seen.values())
+                todo += _imports(prefix, path)
+    callers = [_module_file(name) for name in CALLERS]
+    return sorted({*seen.values(), *callers})  # type: ignore[arg-type]
 
 
 def fingerprint() -> str:
@@ -100,6 +110,10 @@ def _pair(ci: Any) -> Any:
 
 def _side(side: Any) -> Any:
     return side.__class__(**{**side.__dict__, "a_win_ci95": _pair(side.a_win_ci95)})
+
+
+def _compact(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"))
 
 
 class BotGames:
@@ -155,11 +169,10 @@ class BotGames:
         disk = self._read()
         kept = disk.get("games", {}) if disk.get("code") == self.code else {}
         games = {**self._games, **kept, **self._new}
-        text = json.dumps(
-            {"code": self.code, "games": games}, sort_keys=True, separators=(",", ":")
-        )
+        lines = [f"{json.dumps(k)}:{_compact(games[k])}" for k in sorted(games)]
+        text = f'{{"code":{json.dumps(self.code)},"games":{{\n' + ",\n".join(lines) + "\n}}\n"
         tmp = self.path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(text + "\n")
+        tmp.write_text(text)
         os.replace(tmp, self.path)
 
 
@@ -171,33 +184,45 @@ def _patches(games: BotGames) -> list[Any]:
         text, rounds = _layout_json(layout), playtest_stage.ROUNDS_PER_BATCH
         found = [games.get(text, rounds, s) for s in seeds]
         missing = [s for s, f in zip(seeds, found, strict=True) if f is None]
-        for i, f in enumerate(found):
-            if f is not None:
-                on_progress((i + 1) / len(seeds))
         played = iter(await real_batches(layout, missing, lambda _: None) if missing else [])
         out = []
-        for seed, f in zip(seeds, found, strict=True):
+        for i, (seed, f) in enumerate(zip(seeds, found, strict=True)):
             if f is None:
                 result = next(played)
                 games.put(text, rounds, seed, result)
-                out.append(result)
             else:
-                out.append(_result(f, tuples=False))
+                result = _result(f, tuples=False)
+            out.append(result)
+            on_progress((i + 1) / len(seeds))
+            await asyncio.sleep(0)  # a cancel lands between batches, as with the child's
         return out
 
     def play(self, phase, layouts, seed, on_progress):
+        if not layouts:
+            return []
+        n, per_option = len(layouts), 2 * self.rounds_per_side
+
+        def report(finished: int) -> None:
+            if on_progress:
+                progress = rank.BotProgress(
+                    phase, min(finished + 1, n), n, finished * per_option, n * per_option
+                )
+                on_progress(progress)
+
+        report(0)
         texts = [_layout_json(lay) for lay in layouts]
         found = [games.get(t, self.rounds_per_side, seed) for t in texts]
-        todo = [i for i, f in enumerate(found) if f is None]
-        played = iter(real_play(self, phase, [layouts[i] for i in todo], seed, on_progress))
+        todo = [layouts[i] for i, f in enumerate(found) if f is None]
+        played = iter(real_play(self, phase, todo, seed, None) if todo else [])
         out = []
-        for lay, text, f in zip(layouts, texts, found, strict=True):
+        for i, (lay, text, f) in enumerate(zip(layouts, texts, found, strict=True)):
             if f is None:
                 failing, result = next(played)
                 games.put(text, self.rounds_per_side, seed, result)
             else:  # the rules still run for real: only the bots' play is read back
                 failing, result = rank.failing_must(check(lay)), _result(f, tuples=True)
             out.append((failing, result))
+            report(i + 1)
         return out
 
     return [

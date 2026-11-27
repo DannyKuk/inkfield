@@ -99,7 +99,7 @@ Added while building, decided by the main session for the user: how it reads in 
 
 Decided with the user 2026-11-27 (#325): a fix is refused when a must rule fails before and after and its number moves further from passing by more than a small tolerance. Refused, not ranked down; must rules only. Before #325 only a rule that passed before counted, so paper round 3's cover went through with a new 1.3 m passage.
 
-Per rule (tolerances added while building, not yet confirmed by the user; `[validation]` in `config/fix_rounds.toml`, set to about one grid step of each number):
+Per rule (tolerances confirmed by the user 2026-11-27; `[validation.worse_by]` in `config/fix_rounds.toml`, about one grid step of each number):
 
 | Rule | Its number | Worse when | Tolerance |
 |---|---|---|---|
@@ -107,7 +107,8 @@ Per rule (tolerances added while building, not yet confirmed by the user; `[vali
 | 3 No spawn camping | seconds to the first spot that sees a spawn | fewer seconds | 0.2 s (1 m of walk) |
 | 9 Passages wide enough | narrow passages | more of them | 0: one more is refused |
 | 10 No sealed areas | the biggest sealed area | bigger | 1 m² |
-| 2, 5 | yes/no | never compared | - |
+| 5 X not visible from a spawn | spawns that see X (0–2) | more of them | 0: one more is refused |
+| 2 Spawns can't see each other | yes/no | never compared | - |
 
 A rule with no number before (a spawn buried in a wall, or for rule 10 no spawn standing anywhere) has nothing to compare against, so it isn't refused. A number before and none after means a spawn is buried after the change; the walk-to-X step refuses that first. The reason reads "rule 9 (Passages wide enough) fails before and gets worse after: 1 → 2 narrow gaps. " followed by the rule's explanation.
 
@@ -131,7 +132,7 @@ Paper round 3 is measured; the other numbers are given, not measured.
 | W14 | 3 | 1.9 s | no number: spawn A buried | Yes | By the walk-to-X step first ("spawn A can't walk to X after the change") |
 | W15 | 3 | 1.9 s | passes: no enemy can reach a spot that sees a spawn (no number) | No | Passes after |
 | W16 | 2 | fails: the spawns see each other | still see each other | No | Yes/no: can't get worse |
-| W17 | 5 | fails: 1 spawn sees X | fails: both spawns see X | No | Treated as yes/no, as decided; its number is really a count (0–2), so this could be refused instead |
+| W17 | 5 | fails: 1 spawn sees X | fails: both spawns see X | Yes | One more spawn sees X |
 | W18 | 9 | passes: 0 passages | fails: 1 | Yes | Passed before, fails after (unchanged, case 13 above) |
 | W19 | 3 | fails: 1.9 s | passes: 5.6 s | No | Fixed |
 | W20 | 7 (suggest) | 16 m open crossing | 20 m | No | Suggest rules are not checked |

@@ -11,6 +11,13 @@ move_cap_fraction = 0.2  # a spawn, X or cover moves at most this share of the m
 marker_clearance_m = 2.0  # a moved spawn or X from every wall face and cover edge
 keep_out_m = 4.0  # changed cover and walls from every spawn and X
 
+[validation.worse_by]  # a must rule failing before and after may move this much further from passing
+spawn_distance = 0.01  # rule 1: share of the longest walk (0.01 = 1 point)
+spawn_camping = 0.2  # rule 3: seconds (1 m of walk)
+objective_hidden = 0  # rule 5: spawns that see X
+passage_width = 0  # rule 9: narrow passages
+sealed_areas = 1.0  # rule 10: m² of the biggest sealed area
+
 [resize_cover]  # factor around the cover's centre (shrink < 1)
 min_factor = 0.5
 max_factor = 1.5

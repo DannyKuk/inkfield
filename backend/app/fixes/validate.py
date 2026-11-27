@@ -7,10 +7,20 @@ from app.fixes.actions import ActionRefused, FixAction, apply_actions, check_rou
 from app.fixes.config import load_config
 from app.layout import Cover, Layout, Point, Wall
 from app.rules.base import RuleContext, RuleResult, check, load_rules
+from app.rules.config import load_config as load_rules_config
 from app.rules.grid import WALL_THICKNESS_M, Grid, point_in_polygon
 from app.rules.map_area import map_area
 
 _CFG = load_config()["validation"]
+_MIN_SHARE = load_rules_config()["spawn_distance"]["min_fraction"]
+# Must rules whose number can get worse: id -> (`worse_by` key, +1 when bigger is worse).
+_WORSE = {
+    1: ("spawn_distance", -1),
+    3: ("spawn_camping", -1),
+    5: ("objective_hidden", 1),
+    9: ("passage_width", 1),
+    10: ("sealed_areas", 1),
+}
 MARKER_NAMES = {"spawn_a": "spawn A", "spawn_b": "spawn B", "objective": "X"}
 _EPS = 1e-6
 _ON_WALL_M = 0.05  # a wall end this close to an old wall's line is a piece of that wall
@@ -225,11 +235,47 @@ def _check_no_regression(
     for team, route in ctx.main_routes.items():
         if route is None:
             raise ActionRefused(f"spawn {team} can't walk to X after the change")
-    passed = {r.id for r in (before_results or check(before)) if r.kind == "must" and r.passed}
+    was = {r.id: r for r in (before_results or check(before)) if r.kind == "must"}
     for fn in load_rules().values():
         result = fn(ctx)
-        if result.id in passed and not result.passed:
-            explanation = " ".join(result.explanation.split())
+        old = was.get(result.id)
+        if old is None or result.passed:
+            continue
+        explanation = " ".join(result.explanation.split())
+        if old.passed:
             raise ActionRefused(
                 f"rule {result.id} ({result.name}) passed before and fails after: {explanation}"
             )
+        if (change := worse(old, result)) is not None:
+            raise ActionRefused(
+                f"rule {result.id} ({result.name}) fails before and gets worse after: "
+                f"{change}. {explanation}"
+            )
+
+
+def _number(result: RuleResult) -> float | None:
+    """The rule's number as compared; rule 1's is its share of the longest walk."""
+    if result.value is None or result.id != 1:
+        return result.value
+    return result.value / result.threshold * _MIN_SHARE
+
+
+def worse(before: RuleResult, after: RuleResult) -> str | None:
+    """The change ("1 → 2 narrow gaps") when a failing must rule moved past its tolerance."""
+    if before.id not in _WORSE:
+        return None
+    key, sign = _WORSE[before.id]
+    was, now = _number(before), _number(after)
+    if was is None:
+        return None  # nothing to compare against
+    if now is not None and sign * (now - was) <= _CFG["worse_by"][key] + _EPS:
+        return None
+    if before.id == 1:
+        was_text, unit = f"{100 * was:.1f}%", "of the longest walk"
+        now_text = f"{100 * now:.1f}%" if now is not None else None
+    else:
+        was_text, unit = _m(was), before.unit
+        now_text = _m(now) if now is not None else None
+    if now_text is None:
+        return f"{was_text} {unit} → not measured"
+    return f"{was_text} → {now_text} {unit}"

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from app.fixes import describe
-from app.fixes.actions import MAX_COVER_POINTS, parse_actions
+from app.fixes.actions import MAX_COVER_POINTS, ActionRefused, apply_actions, parse_actions
 from app.fixes.describe import MAX_CHARS, MAX_GRID, describe_map
 from app.fixes.validate import validate
 from app.layout import Layout
@@ -470,8 +470,12 @@ def test_camping_spots_give_a_screen_that_fixes_rule_3(paper) -> None:
     wall = {"action": "add_wall", "a": [23.1, 22.6], "b": [23.1, 29.1]}
     cover = {"action": "add_cover", "centre": [23.1, 25.85], "size": [1, 6], "height": "full"}
     for round_no, action in ((4, wall), (3, cover)):
-        after = validate(moved, round_no, parse_actions(round_no, [action]))
+        actions = parse_actions(round_no, [action])
+        after = apply_actions(moved, round_no, actions)
         assert next(r for r in check(after) if r.id == 3).passed
+        # Both leave a 1 m passage beside the screen while rule 9 already fails.
+        with pytest.raises(ActionRefused, match=r"rule 9 .* gets worse after: 1 → 2 narrow gaps"):
+            validate(moved, round_no, actions)
 
 
 def test_a_view_too_wide_for_one_wall_asks_for_a_spawn_move(paper) -> None:

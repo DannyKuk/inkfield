@@ -33,8 +33,10 @@ def check_change(
     before: Layout, after: Layout, before_results: list[RuleResult] | None = None
 ) -> None:
     """Steps 2-6 on what changed between two layouts; `before_results` saves a rules run."""
-    _check_on_map(before, after)
+    grid = Grid.from_layout(before)
+    _check_called_outside(before, after, grid)
     _check_move_cap(before, after)
+    _check_on_map(before, after, grid)
     _check_clearance(before, after)
     _check_keep_out(before, after)
     _check_no_regression(before, after, before_results)
@@ -53,11 +55,10 @@ def _moved_markers(before: Layout, after: Layout) -> list[tuple[str, Point, Poin
     ]
 
 
-def _check_on_map(before: Layout, after: Layout) -> None:
+def _check_called_outside(before: Layout, after: Layout, grid: Grid) -> None:
     moved = _moved_markers(before, after)
     if not moved or not before.outside:
         return
-    grid = Grid.from_layout(before)
     answers = [grid.cell_of(p) for p in before.outside]
     for key, _, to in moved:
         # Ground cut off from every marker is outside; a marker standing on it joins it to the map.
@@ -69,6 +70,17 @@ def _check_on_map(before: Layout, after: Layout) -> None:
             raise ActionRefused(
                 f"{MARKER_NAMES[key]} at {to} stands on ground called outside the map"
             )
+
+
+def _check_on_map(before: Layout, after: Layout, grid: Grid) -> None:
+    moved = _moved_markers(before, after)
+    if not moved:
+        return
+    # The map before the move: the area after always takes in a marker's own cell.
+    on_map = map_area(before, grid)
+    for key, _, to in moved:
+        if not on_map[grid.cell_of(to)]:
+            raise ActionRefused(f"{MARKER_NAMES[key]} at {to} is outside the drawn map")
 
 
 def _point_segment(p: Point, a: Point, b: Point) -> float:

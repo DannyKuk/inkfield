@@ -58,9 +58,8 @@ def test_no_cover_on_a_gets_low_cover_mirrored_from_b_in_round_3(tmp_path):
         steps[3].approved
         == steps[3].cards[0]
         == (
-            "Add a low cover 2 x 2 m at (14, 5), 17.5 m from spawn A, "
-            "add a low cover 2 x 2 m at (19, 11), 14.2 m from X, "
-            "add a low cover 2 x 2 m at (14, 29), 12.7 m from spawn A"
+            "Add 3 low covers 2 x 2 m: at (14, 5), 17.5 m from spawn A; "
+            "at (19, 11), 14.2 m from X; at (14, 29), 12.7 m from spawn A"
         )
     )
     assert len(steps[3].cards) == 3 and steps[4].problem == "no_safe_change"

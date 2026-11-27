@@ -39,6 +39,33 @@ def test_a_new_wall_says_its_middle_and_the_nearest_marker():
     assert labelled(4, wall) == "Add a 4 m wall at (42, 20), 4.9 m from spawn B"
 
 
+def test_new_shapes_of_one_kind_and_size_share_one_clause():
+    low = {"action": "add_cover", "centre": [30, 22], "size": [2, 2], "height": "low"}
+    actions = [
+        low,
+        {**low, "size": [3, 2]},
+        {**low, "centre": [24, 24]},
+    ]
+    assert labelled(3, *actions) == (
+        "Add 2 low covers 2 x 2 m: at (30, 22), 12.5 m from spawn A; "
+        "at (24, 24), 6.2 m from spawn A, "
+        "add a low cover 3 x 2 m at (30, 22), 12.5 m from spawn A"
+    )
+
+
+def test_walls_of_one_length_share_one_clause():
+    wall = {"action": "add_wall", "a": [40, 20], "b": [44, 20]}
+    other = {"action": "add_wall", "a": [40, 24], "b": [44, 24]}
+    assert labelled(4, wall, other) == (
+        "Add 2 walls 4 m long: at (42, 20), 4.9 m from spawn B; at (42, 24), 6.1 m from X"
+    )
+
+
+def test_a_cover_move_never_puts_two_numbers_side_by_side():
+    move = {"action": "move_cover", "index": 1, "by": [-3, 2]}
+    assert labelled(3, move) == "Move cover 1 left by 3 m and down by 2 m"
+
+
 def test_other_actions_keep_their_labels():
     actions = [
         {"action": "resize_cover", "index": 1, "factor": 0.5},

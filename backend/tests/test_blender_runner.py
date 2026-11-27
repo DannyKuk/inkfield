@@ -166,17 +166,22 @@ def test_cancel_kills_blender_and_child(use_blender, tmp_path):
 
     async def go():
         task = asyncio.ensure_future(run_blender_async(tmp_path / "s.py", timeout_s=60))
-        await asyncio.sleep(0.5)
+        deadline = time.monotonic() + 20
+        while not (pidfile.exists() and pidfile.read_text().strip()):
+            assert time.monotonic() < deadline, "fake Blender never wrote the child pid file"
+            await asyncio.sleep(0.05)
+        child_pid = int(pidfile.read_text())
         start = time.monotonic()
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
-        return time.monotonic() - start
+        return time.monotonic() - start, child_pid
 
-    assert asyncio.run(go()) < 3
+    elapsed, child_pid = asyncio.run(go())
+    assert elapsed < 3
     time.sleep(0.2)
     with pytest.raises(ProcessLookupError):
-        os.kill(int(pidfile.read_text()), 0)
+        os.kill(child_pid, 0)
 
 
 def test_cancel_logs_nothing(use_blender, tmp_path):

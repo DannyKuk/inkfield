@@ -54,7 +54,8 @@ test("the fix rounds stage groups propose, approve and apply", () => {
   expect(statuses([...events, question()])[3]).toBe("waiting");
   expect(statuses(events)[3]).toBe("running");
   const applied = [...events, finishedStage("approve"), started("apply"), finishedStage("apply")];
-  expect(statuses(applied)[3]).toBe("done");
+  expect(statuses(applied)[3]).toBe("running"); // the rounds go on until the scene starts
+  expect(statuses([...applied, started("scene")])[3]).toBe("done");
 });
 
 test("a stage that runs again in round 2 goes back to running and the later ones to not started", () => {
@@ -134,4 +135,61 @@ test("finished with another status is stopped, not a success", () => {
   expect(timeline.finished).toBe(false);
   expect(timeline.stoppedAs).toBe("stalled");
   expect(timeline.stages[2].status).toBe("stopped");
+});
+
+const round: RunEvent[] = [
+  started("propose_fixes"),
+  finishedStage("propose_fixes"),
+  started("approve"),
+  finishedStage("approve"),
+  started("apply"),
+  finishedStage("apply"),
+  started("check"),
+  finishedStage("check"),
+  started("playtest"),
+  finishedStage("playtest"),
+];
+
+const fixOf = (events: RunEvent[]) => deriveTimeline(events).stages[3];
+
+test("the fix stage keeps its rounds when check and playtest run again, and says it is running", () => {
+  const events = [started("playtest"), finishedStage("playtest"), ...round];
+  expect(fixOf(events)).toMatchObject({ status: "running", note: "1 round done so far" });
+  expect(fixOf([...events, started("propose_fixes")]).status).toBe("running");
+  expect(fixOf([...events, started("propose_fixes"), started("approve"), question()]).status).toBe("waiting");
+});
+
+test("the fix stage is done once the scene starts after rounds", () => {
+  const events = [...round, ...round, started("scene")];
+  expect(fixOf(events)).toMatchObject({ status: "done", note: "2 rounds done" });
+  const done: RunEvent = { event: "finished", data: { status: "done", cost_usd: 0 } };
+  expect(statuses([...events, finishedStage("scene"), done])).toEqual([
+    "not_started",
+    "done",
+    "done",
+    "done",
+    "done",
+  ]);
+});
+
+test("a stop answer goes to the scene without an apply: the stage is done", () => {
+  const events = [
+    started("propose_fixes"),
+    finishedStage("propose_fixes"),
+    started("approve"),
+    finishedStage("approve"),
+    started("scene"),
+  ];
+  expect(fixOf(events)).toMatchObject({ status: "done", note: "No fix applied" });
+});
+
+test("the fix stage is skipped when the scene follows the playtest with no round", () => {
+  const events = [started("playtest"), finishedStage("playtest"), started("scene")];
+  expect(fixOf(events)).toMatchObject({ status: "skipped", note: "Not needed, the map met the goal" });
+  expect(fixOf([started("playtest")]).status).toBe("not_started");
+});
+
+test("a run stopped between rounds does not show the fix stage as running", () => {
+  const stalled: RunEvent = { event: "finished", data: { status: "stalled", cost_usd: 0 } };
+  expect(fixOf([...round, stalled]).status).toBe("done");
 });

@@ -107,14 +107,6 @@ export function AppShell({
           </div>
         </Tabs>
 
-        <section aria-label="Fix rounds">
-          <Card size="sm">
-            <CardContent className="text-sm text-muted-foreground">
-              Fix rounds: approval cards will appear here.
-            </CardContent>
-          </Card>
-        </section>
-
         {history}
       </main>
     </div>

@@ -1,6 +1,13 @@
 import type { RunEvent, RunStatus } from "@/lib/api";
 
-export type StageStatus = "not_started" | "running" | "waiting" | "done" | "failed" | "stopped";
+export type StageStatus =
+  | "not_started"
+  | "running"
+  | "waiting"
+  | "done"
+  | "skipped"
+  | "failed"
+  | "stopped";
 
 export interface StageView {
   key: string;
@@ -39,6 +46,9 @@ const STAGES = [
 // Graph stages in run order; a stage that starts again puts the ones after it back to not started.
 const ORDER = ["read", "check", "playtest", "propose_fixes", "approve", "apply", "scene"];
 
+// The fix rounds loop back through check and playtest, so those restarts keep the rounds seen so far.
+const FIX_GRAPH: readonly string[] = ["propose_fixes", "approve", "apply"];
+
 // The read stage pauses under its own name while it asks; the timeline shows it as Read.
 const canon = (stage: string) => (stage === "read_question" ? "read" : stage);
 
@@ -51,13 +61,17 @@ export function deriveTimeline(events: readonly RunEvent[]): Timeline {
   let error: Timeline["error"] = null;
   let stoppedAs: RunStatus | null = null;
   let finished = false;
+  let roundsDone = 0; // fix rounds that ended in an applied or skipped answer
 
   for (const event of events) {
     switch (event.event) {
       case "stage_started": {
         const stage = canon(event.data.stage);
         const at = ORDER.indexOf(stage);
-        if (at >= 0) for (const later of ORDER.slice(at + 1)) graph.delete(later);
+        if (at >= 0) {
+          const keep = stage !== "read" && at < ORDER.indexOf("propose_fixes");
+          for (const later of ORDER.slice(at + 1)) if (!(keep && FIX_GRAPH.includes(later))) graph.delete(later);
+        }
         graph.set(stage, { status: "running", progress: null });
         current = stage;
         break;
@@ -70,6 +84,7 @@ export function deriveTimeline(events: readonly RunEvent[]): Timeline {
       case "stage_finished":
         graph.set(canon(event.data.stage), { status: "done", progress: null });
         if (current === canon(event.data.stage)) current = null;
+        if (event.data.stage === "apply") roundsDone += 1;
         break;
       case "error": {
         const stage = event.data.stage ? canon(event.data.stage) : current;
@@ -93,13 +108,21 @@ export function deriveTimeline(events: readonly RunEvent[]): Timeline {
     graph.set(current, { status: "stopped", progress: null });
   }
 
+  const rounding = !graph.has("scene") && !finished && !stoppedAs && !error;
   return {
-    stages: STAGES.map(({ key, name, note, graph: parts }) => {
+    stages: STAGES.map(({ key, name, note: plain, graph: parts }) => {
       const seen = parts.flatMap((part) => graph.get(part) ?? []);
       const first = (status: StageStatus) => seen.find((part) => part.status === status);
-      const status =
+      let note: string = plain;
+      let status: StageStatus =
         (["failed", "waiting", "stopped", "running"] as const).find(first) ??
         (seen.length ? "done" : "not_started");
+      if (key === "fix") {
+        // Between rounds the bots look at the new map; the rounds are not over until the scene starts.
+        if (status === "done" && rounding) status = "running";
+        if (status === "not_started" && graph.has("scene")) status = "skipped";
+        note = fixNote(status, roundsDone) ?? note;
+      }
       return { key, name, note, status, progress: first("running")?.progress ?? null };
     }),
     error,
@@ -107,6 +130,14 @@ export function deriveTimeline(events: readonly RunEvent[]): Timeline {
     stoppedAs,
     finished,
   };
+}
+
+function fixNote(status: StageStatus, rounds: number): string | null {
+  const done = `${rounds} ${rounds === 1 ? "round" : "rounds"} done`;
+  if (status === "skipped") return "Not needed, the map met the goal";
+  if (status === "done") return rounds ? done : "No fix applied";
+  if (rounds && (status === "running" || status === "waiting")) return `${done} so far`;
+  return null;
 }
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));

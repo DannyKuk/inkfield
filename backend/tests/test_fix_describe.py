@@ -461,16 +461,27 @@ def test_camping_spots_give_a_screen_that_fixes_rule_3(paper) -> None:
     moved = paper.model_copy(update={"markers": markers})
     text = describe_map(moved)
     assert "  spawn A: 1294 spots (323.5 m²) in x 36.2-61.8, y 12.8-47.2 see it;" in text
-    view = "    they lie in a 65° view from spawn A; a screen from (23.1, 22.7) to (23.1, 29)"
+    view = (
+        "    they lie in a 66.4° view from spawn A; a screen from (23.1, 22.6) to (23.1, 29.1) "
+        "(6.5 m, 5 m from it; longer than a cover's 6 m) covers that view"
+    )
     assert view in text and "spawn B:" not in text
-    wall = {"action": "add_wall", "a": [23.1, 22.7], "b": [23.1, 29]}
-    after = validate(moved, 4, parse_actions(4, [wall]))
-    assert next(r for r in check(after) if r.id == 3).passed
+    wall = {"action": "add_wall", "a": [23.1, 22.6], "b": [23.1, 29.1]}
+    cover = {"action": "add_cover", "centre": [23.1, 25.85], "size": [1, 6], "height": "full"}
+    for round_no, action in ((4, wall), (3, cover)):
+        after = validate(moved, round_no, parse_actions(round_no, [action]))
+        assert next(r for r in check(after) if r.id == 3).passed
 
 
-def test_camping_spots_all_round_a_spawn_say_so() -> None:
+def test_a_view_too_wide_for_one_wall_asks_for_a_spawn_move(paper) -> None:
+    text = describe_map(paper)  # as drawn, the spawns see each other
+    assert "they span 103.3° around spawn A: move a spawn, or use several walls" in text
+    assert "a 95.7° view from spawn B; a screen from (43.1, 25.2) to (40.6, 14.5) (11 m" in text
+
+
+def test_camping_spots_next_to_a_spawn_ask_for_a_spawn_move() -> None:
     markers = {"spawn_a": [10, 15], "spawn_b": [20, 15], "objective": [15, 25]}
     open_box = Layout.model_validate({**synthetic(30, 30, 0, 0).model_dump(), "markers": markers})
     text = describe_map(open_box)
-    assert "around spawn A: hide it by moving a spawn or walls" in text
+    assert "    some are within 0.4 m of spawn A: move a spawn instead" in text
     assert "a screen from" not in text

@@ -50,6 +50,8 @@ PARAM_KEYS = {
 CUT = "\n(cut)"
 WALLS_TITLE = f"Walls (centre lines, {WALL_THICKNESS_M:g} m thick)"
 SCREEN_M = load_config()["validation"]["keep_out_m"] + 1.0  # just past a spawn's keep-out
+MAX_COVER_SIDE_M = load_config()["add_cover"]["max_side_m"]
+MAX_WALL_M = load_config()["add_wall"]["max_length_m"]
 
 RuleNames = dict[int, tuple[str, str | None]]
 
@@ -277,26 +279,34 @@ def _camping(ctx: RuleContext) -> list[str]:
             f"y {_f(y0)}-{_f(y1)} see it; spawn {enemy} walks there in under "
             f"{_f(cfg['min_seconds'])} s"
         )
-        out.append(_view(spawns[victim], spots, victim))
+        out.append(_view(spawns[victim], spots, victim, grid.cell_m))
     return ["Spawn camping spots (rule 3):", *out] if out else []
 
 
-def _view(spawn: Point, spots: np.ndarray, name: str) -> str:
+def _view(spawn: Point, spots: np.ndarray, name: str, cell_m: float) -> str:
     """The narrowest angle from the spawn that holds every spot, and where a screen closes it."""
+    near = float(np.hypot(*(spots - spawn).T).min())
+    if near < SCREEN_M + 1.0:
+        return f"    some are within {_f(near)} m of spawn {name}: move a spawn instead"
     angles = np.sort(np.arctan2(spots[:, 1] - spawn[1], spots[:, 0] - spawn[0]))
     gaps = np.diff(np.append(angles, angles[0] + 2 * np.pi))
     widest = int(np.argmax(gaps))
-    start, width = angles[(widest + 1) % len(angles)], 2 * np.pi - gaps[widest]
+    pad = np.arctan(cell_m / 2 / near)  # a spot is a cell, not a point
+    start = angles[(widest + 1) % len(angles)] - pad
+    width = 2 * np.pi - gaps[widest] + 2 * pad
     degrees = _f(np.degrees(width))
-    if width >= np.pi * 2 / 3:
-        return f"    they span {degrees}° around spawn {name}: hide it by moving a spawn or walls"
-    reach = SCREEN_M / np.cos(width / 2)  # the screen's middle stays SCREEN_M from the spawn
+    reach = SCREEN_M / np.cos(min(width / 2, 1.5))  # the screen's middle stays SCREEN_M out
     ends = [
         (spawn[0] + reach * np.cos(a), spawn[1] + reach * np.sin(a)) for a in (start, start + width)
     ]
+    length = dist(*ends)
+    if width >= np.pi * 2 / 3 or length > MAX_WALL_M:
+        return f"    they span {degrees}° around spawn {name}: move a spawn, or use several walls"
+    too_long = length > MAX_COVER_SIDE_M
+    longer = f"; longer than a cover's {_f(MAX_COVER_SIDE_M)} m" if too_long else ""
     return (
         f"    they lie in a {degrees}° view from spawn {name}; a screen from {_pt(ends[0])} to "
-        f"{_pt(ends[1])} ({_f(dist(*ends))} m, {_f(SCREEN_M)} m from it) covers that view"
+        f"{_pt(ends[1])} ({_f(length)} m, {_f(SCREEN_M)} m from it{longer}) covers that view"
     )
 
 

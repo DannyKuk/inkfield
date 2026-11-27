@@ -12,7 +12,7 @@ from app.rules.base import RuleResult
 
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 SAMPLES = ("paper-sketch", "digital-sketch")
-BOT_ROUNDS = 1000  # per option, as the sample numbers pretend
+BOT_ROUNDS = 1000  # per option; a phase's rounds are the options' together
 FRAME = (80.0, 45.0)  # the map the fixture's coordinates are drawn on; others are scaled to fit
 UNFAIR_ROUNDS = 4  # the sample playtest is unfair through the last round, then fair
 
@@ -124,15 +124,19 @@ def fix_steps(round_no: int, options: int) -> list[dict[str, Any]]:
     """One round's progress events: the ideas, then each option tested, then each tested again."""
 
     def phase(name: Phase, first: float, last: float) -> list[dict[str, Any]]:
-        steps = []
-        for i in range(1, options + 1):
-            for done in (0, BOT_ROUNDS):
-                progress = round(first + (last - first) * (i - 1 + done / BOT_ROUNDS) / options, 3)
-                where = {"option": i, "options": options, "bot_rounds_done": done}
-                steps.append(
-                    fix_progress(round_no, name, progress, **where, bot_rounds_total=BOT_ROUNDS)
-                )
-        return steps
+        total = options * BOT_ROUNDS
+        return [
+            fix_progress(
+                round_no,
+                name,
+                round(first + (last - first) * finished / options, 3),
+                option=min(finished + 1, options),
+                options=options,
+                bot_rounds_done=finished * BOT_ROUNDS,
+                bot_rounds_total=total,
+            )
+            for finished in range(options + 1)
+        ]
 
     if not options:  # nothing to test: the ideas are all there is
         return [fix_progress(round_no, "ideas", 0.0), fix_progress(round_no, "ideas", 1.0)]

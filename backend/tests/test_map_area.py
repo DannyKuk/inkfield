@@ -1090,3 +1090,83 @@ def test_a_door_whose_jamb_has_a_wall_leaving_it_is_closed_to_that_wall():
     door = [((0.0, 0.0), (10.0, 0.0)), ((13.0, 0.0), (25.0, 0.0)), ((13.0, 0.0), (11.0, 3.0))]
     [(_, (x, y))] = [c for c in closings_of(door) if c[0] == (10.0, 0.0)]
     assert abs(3.0 * x + 2.0 * y - 39.0) < 0.01 and 11.0 < x < 13.0
+
+
+def short_end(a, b, last: float = 0.3) -> list:
+    """The wall a-b with its last `last` metres as a piece of its own."""
+    t = 1.0 - last / np.hypot(b[0] - a[0], b[1] - a[1])
+    p = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+    return [(a, p), (p, b)]
+
+
+SHORT_JAMB = short_end((0.0, 10.0), (10.0, 10.0))  # pieces of 9.7 and 0.3 m
+ACROSS = {((10.0, 10.0), (13.0, 10.0)), ((13.0, 10.0), (10.0, 10.0))}
+
+
+def starts(closings: set) -> set:
+    return {a for a, _ in closings}
+
+
+def test_a_door_edge_ending_in_a_very_short_piece_is_closed_from_both_jambs(way):
+    assert closings_of(way([*SHORT_JAMB, ((13.0, 10.0), (20.0, 10.0))])) == ACROSS
+
+
+def test_a_door_between_two_very_short_pieces_is_closed(way):
+    far = short_end((20.0, 10.0), (13.0, 10.0))
+    assert closings_of(way(SHORT_JAMB + far)) == ACROSS
+
+
+def test_a_gap_between_very_short_end_pieces_still_closes(way):
+    sides = short_end((45.0, 36.0), (8.0, 33.0)) + short_end((5.0, 5.0), (6.0, 30.5))
+    layout = answered(make(**dict(SLANTED, walls=way(SLANTED["walls"][:2] + sides))))
+    assert lost(layout) == SLANTED_LOST
+
+
+@pytest.mark.parametrize(
+    "walls",
+    [
+        [*SHORT_JAMB, ((10.2, 5.0), (10.2, 15.0)), ((12.0, 5.0), (12.0, 15.0))],  # crossing wall
+        [*SHORT_JAMB, ((10.0, 10.0), (10.0, 20.0)), ((12.0, 5.0), (12.0, 15.0))],  # L corner
+    ],
+    ids=["crossing", "corner"],
+)
+def test_a_very_short_piece_that_meets_another_wall_stays_joined(walls, way):
+    assert (10.0, 10.0) not in starts(closings_of(way(walls)))
+
+
+def test_a_very_short_stub_out_of_a_wall_stays_joined(way):
+    stub = [((0.0, 10.0), (20.0, 10.0)), ((10.0, 10.0), (10.0, 10.3)), ((5.0, 12.3), (15.0, 12.3))]
+    assert (10.0, 10.3) not in starts(closings_of(way(stub)))
+
+
+def test_a_very_short_hook_at_a_jamb_stays_joined(way):
+    # it turns more than the 20 degrees of a straight wall: not the stroke's own wall
+    tip = (10.0 + 0.3 * np.cos(np.pi / 4), 10.0 + 0.3 * np.sin(np.pi / 4))
+    hook = [((0.0, 10.0), (10.0, 10.0)), ((10.0, 10.0), tip), ((13.0, 10.0), (20.0, 10.0))]
+    assert starts(closings_of(way(hook))) == {(13.0, 10.0)}
+
+
+def unevenly(walls: list, seed: int) -> list:
+    """Each wall cut at random points, often with a short piece at an end; flipped and shuffled."""
+    rng = np.random.default_rng(seed)
+    out = []
+    for a, b in walls:
+        a, b = np.array(a, float), np.array(b, float)
+        length = np.hypot(*(b - a))
+        cuts = list(rng.uniform(0.05, 0.95, rng.integers(0, 4)))
+        for end in (0.0, 1.0):
+            if length > 1.0 and rng.random() < 0.3:
+                cuts.append(abs(end - rng.uniform(0.02, 0.38) / length))
+        ts = [0.0, *sorted(cuts), 1.0]
+        for t0, t1 in zip(ts, ts[1:], strict=False):
+            p, q = a + (b - a) * t0, a + (b - a) * t1
+            p, q = (q, p) if rng.random() < 0.5 else (p, q)
+            out.append((tuple(map(float, p)), tuple(map(float, q))))
+    rng.shuffle(out)
+    return out
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_a_random_map_in_uneven_pieces_is_closed_as_drawn_whole(seed):
+    walls = [(w.a, w.b) for w in loose_outline(seed).walls]
+    assert closings_of(unevenly(walls, seed)) == closings_of(walls)

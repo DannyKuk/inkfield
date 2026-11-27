@@ -160,3 +160,20 @@ A free wall end is closed to the nearest point ahead of it on another wall, with
 **Open question (not in this decision).** A whole region that markers reach only through two others is cut off when both are answered "outside", whatever its own answer. That breaks "part of the map: it stays" (#182). In the fuzz it is 1 layout in 4000 (seed 1619: a 61 m² corner region between two strips, 245 cells); main does the same. It is a strict expected failure in the test.
 
 **Speed** (fresh `map_area`, same run): paper sample 7.1 ms (main 7.0), digital 5.0 ms (4.9); random maps of 400 walls, median 108.1 ms (106.7). Layouts with two or more asked regions pay one more walk: the repro 11.1 ms (main 9.0, #217's branch 10.0), the multi-question fuzz layouts median 8.9 ms (7.7, 8.0).
+
+## A door edge ending in a very short piece (#252)
+
+A wall end is joined, and gets no closing, when it sits within a wall's thickness (0.4 m) of another wall. When the last piece at a door's edge is shorter than that, its end sat on the stroke's own previous piece, so that side of the door was never closed; with short pieces on both sides the door stayed open.
+
+**Rule.** An end does not count as joined to its own straight wall (the pieces end to end that turn less than 20°) when that wall lies behind it: more than 30° behind square, as for a closing. That is the stroke itself, not another wall. Every other touch still joins: another wall, a T, a corner, and the next piece where two pieces meet. So a door edge closes the same whether its wall is drawn whole or in pieces of any length. Code: `_closings` in `app/rules/map_area.py`; tests in `backend/tests/test_map_area.py` under "where a gap is closed", each row drawn and reversed.
+
+| # | Layout (a wall along y 10) | Expected | Why | Main |
+|---|---|---|---|---|
+| 1 | Pieces of 9.7 and 0.3 m, a 3 m door, then a 7 m wall | closed across from both jambs, (10, 10) to (13, 10) and back | as the wall drawn whole | only from the far jamb |
+| 2 | Both sides of the door end in 0.3 m pieces | closed across from both jambs | as drawn whole | door open |
+| 3 | Slanted outline, the 3.2 m gap between 0.3 m end pieces on both sides | asked; 221 cells go | the gap closes as drawn whole | door open, nothing asked, nothing goes |
+| 4 | Row 1, the 0.3 m piece's end 0.2 m from a crossing wall at x 10.2, a wall 2 m ahead | no closing from that end | it sits on the crossing wall, as drawn whole | the same |
+| 5 | A 0.3 m stub straight out of the middle of a wall (a T), a wall 2 m ahead of its tip | no closing from the tip | it sits on the wall it leaves: another wall, not its own stroke | the same |
+| 6 | Row 1 with a wall going on at a right angle from the 0.3 m piece's end (an L corner), a wall 2 m ahead | no closing from the corner | it sits on the corner's other wall | the same |
+| 7 | A 0.3 m last piece that turns 45° at the jamb (a pen hook) | unchanged: the hook's tip stays joined, the door closes only from the far side | the hook turns more than 20°, so it is not the same straight wall; drawn whole gives no answer here | the same |
+| 8 | Random check: loosely drawn outlines, each wall split at random points (pieces down to a few cm, a short piece at an end on 30% of walls), strokes flipped and shuffled | the same closings as drawn whole | the rule | |

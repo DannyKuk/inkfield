@@ -174,12 +174,13 @@ class BotRound:
             number = self.proposals
             self.proposals += 1
             try:
-                versions = [
-                    (actions, validate(self.before, self.round_no, actions, self.before_results))
-                ]
+                first = validate(self.before, self.round_no, actions, self.before_results)
+                if first == self.before:
+                    raise ActionRefused("changes nothing")
             except ActionRefused as error:
                 refusals.append(str(error))
                 continue
+            versions = [(actions, first)]
             refusals.append(None)
             versions += variants(self.before, self.round_no, actions, self.before_results)
             for version, (acts, layout) in enumerate(versions):

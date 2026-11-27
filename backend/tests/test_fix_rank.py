@@ -155,6 +155,17 @@ def test_options_and_variants_are_played_and_ranked(base):
     assert {o.playtest.normal.rounds for o in bots.options} == {12}
 
 
+def test_a_proposal_that_changes_nothing_is_refused_and_not_played(base, fake):
+    calls, _ = fake
+    stay = move_b(list(PAPER.markers.spawn_b))
+    same_size = parse_actions(3, [{"action": "resize_cover", "index": 0, "factor": 1.0}])
+    with bot_round(base) as bots:
+        assert bots.test([stay]) == ["changes nothing"]
+    with BotRound(PAPER, 3, base, PAPER_CHECK, rounds_per_side=12, workers=1) as bots:
+        assert bots.test([same_size]) == ["changes nothing"]
+    assert calls == [] and bots.options == []
+
+
 def test_an_empty_phase_reports_nothing(base, fake):
     seen: list[BotProgress] = []
     with bot_round(base) as bots:
@@ -217,6 +228,21 @@ def test_only_options_that_improve_on_the_current_map_are_kept(base, fake):
         cards = bots.retest()
     assert len(calls) == tested + 3
     assert [c.proposal for c in cards] == [best[0].proposal, best[2].proposal]
+
+
+def test_the_cards_follow_the_retest_order_not_the_first_play(base, fake):
+    calls, script = fake
+    with bot_round(base) as bots:
+        bots.test(FOUR[:3])
+        tested = len(calls)
+        best = bots.best()
+        bots.current_failing, bots.current_gap = 99, 99.0  # all three improve
+        # First play: all 5 failing, gap 0, so the cheapest leads. Retest: the first-ranked
+        # comes out unfair and the last-ranked fairest, in the same failing group.
+        script[:] = [(5, 0.5)] * tested + [(5, 0.7), (5, 0.55), (5, 0.51)]
+        cards = bots.retest()
+    assert [c.proposal for c in cards] == [best[2].proposal, best[1].proposal, best[0].proposal]
+    assert [c.gap for c in cards] == [pytest.approx(g) for g in (1, 5, 20)]
 
 
 def test_the_best_three_proposals_are_retested_with_their_best_version(base, fake):

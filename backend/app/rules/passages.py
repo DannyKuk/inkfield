@@ -107,6 +107,16 @@ def across_lanes(gaps: list[Gap], index: Index, min_m: float, shut_m: float) -> 
     return [any(_across(g, lane.members, strips, chains, index) for lane in lanes) for g in gaps]
 
 
+def cover_slots(index: Index, min_m: float, shut_m: float) -> list[Strip]:
+    """Narrow floor between two covers, straight and at least `LANE_M` long: a lane on its own."""
+    return [
+        s
+        for s in _strips(index, min_m, shut_m)
+        if all(index.items[n].polygon is not None for n, _ in s.sides)
+        and s.s1 - s.s0 >= LANE_M - ROUND
+    ]
+
+
 def _rank(gap: Gap) -> tuple:
     return round(gap.width, 2), round(gap.middle[0], 2), round(gap.middle[1], 2)
 

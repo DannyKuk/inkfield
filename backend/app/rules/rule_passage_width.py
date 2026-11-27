@@ -9,7 +9,7 @@ from scipy.spatial import ConvexHull
 from app.rules.base import RuleContext, RuleResult, rule
 from app.rules.gaps import TOUCH_M, Gap, build_index, find_gaps, obstacles, to_edge
 from app.rules.grid import Grid, _mark_capsule, _mark_polygon
-from app.rules.passages import across_lanes, one_per_passage
+from app.rules.passages import across_lanes, cover_slots, one_per_passage
 from app.rules.paths import distance_field
 
 NAME = "Passages wide enough"
@@ -19,7 +19,6 @@ SIDE_M = 0.25  # the floor this close beside a gap says which side it is on (not
 DEEP_M = 0.5  # and the floor this close is where the walk round starts
 SHUT_M = 0.05  # half the thickness of the line that shuts a gap
 ROUND_M = 2.0  # a walk round a cluster of covers stays this close to it
-LONG_M = 4.0  # floor cut off between covers longer than this is a lane, not part of a cluster
 NEAR_M = 0.4  # a pocket this close to `min_width_m` on the grid is measured exactly
 
 
@@ -70,9 +69,14 @@ class WalkTest:
         self.reach = self.detour_m / 2 + DEEP_M + 1.0  # a walk round a gap stays this close
         coarse = ctx.grid.cell_m
         step = round(coarse / FINE_M)
+        xs = [g.middle[0] for g in narrow]
+        ys = [g.middle[1] for g in narrow]
         rows, cols = ctx.grid.shape
-        # the whole map, so what counts never depends on narrow gaps elsewhere on it
-        cr0, cr1, cc0, cc1 = 0, rows, 0, cols
+        # the area the tests can reach, on whole coarse cells so the map's outline lines up
+        cr0 = max(floor((min(ys) - self.reach) / coarse), 0)
+        cr1 = min(ceil((max(ys) + self.reach) / coarse), rows)
+        cc0 = max(floor((min(xs) - self.reach) / coarse), 0)
+        cc1 = min(ceil((max(xs) + self.reach) / coarse), cols)
         self.origin = (cc0 * coarse, cr0 * coarse)
         on_map, blocked = ctx.on_map[cr0:cr1, cc0:cc1], ctx.grid.blocked[cr0:cr1, cc0:cc1]
         up = lambda m: np.repeat(np.repeat(m, step, axis=0), step, axis=1)  # noqa: E731
@@ -119,17 +123,28 @@ class WalkTest:
 
     def drop_clusters(self, narrow: list[Gap], index, min_m: float, shut_m: float) -> None:
         """Floor cut off only between covers counts as part of them, so its gaps lead nowhere, when
-        no wall is near it, it is nowhere `min_m` across, it opens onto one region only and walking
-        round the covers instead of through adds at most `detour_m`."""
+        no wall is near it, it holds no slot 2 m or longer, it is nowhere `min_m` across, it opens
+        onto one region only and walking round the covers instead of through adds at most
+        `detour_m`."""
         touching = [self._touching(g) for g in narrow]
         boxes = ndimage.find_objects(self.labels)
         near_wall = ndimage.distance_transform_edt(~self.walls) * FINE_M <= shut_m
+        near_wall |= self._slots(cover_slots(index, min_m, shut_m))  # lanes are never cleared
         clear = ndimage.distance_transform_edt(~self.base) * FINE_M  # room to the nearest obstacle
+        middles: dict[int, list] = {}
+        for gap, found in zip(narrow, touching, strict=True):
+            for n in found:
+                middles.setdefault(n, []).append(self._local(gap.middle))
         pocket = {
             n
-            for n in sorted(set().union(*touching))
+            for n in sorted(middles)
             if self._pocket(
-                self.labels[boxes[n - 1]] == n, boxes[n - 1], near_wall, clear, index, min_m
+                self.labels[boxes[n - 1]] == n,
+                boxes[n - 1],
+                np.array(middles[n]),
+                (near_wall, clear),
+                index,
+                min_m,
             )
         }
         group = {n: n for n in pocket}
@@ -177,9 +192,20 @@ class WalkTest:
         found = self.labels[r0:r1, c0:c1][beside]
         return {int(n) for n in np.unique(found[found > 0])}
 
-    def _pocket(self, region: np.ndarray, box, near_wall, clear, index, min_m: float) -> bool:
-        """Floor no wall bounds, no longer than `LONG_M` (else a lane), nowhere `min_m` across."""
-        if (near_wall[box] & region).any() or self._length(region) > LONG_M:
+    def _pocket(self, region: np.ndarray, box, middles, sheets, index, min_m: float) -> bool:
+        """Floor no wall or lane bounds, near its own gaps, nowhere `min_m` across."""
+        near_wall, clear = sheets
+        if (near_wall[box] & region).any():
+            return False
+        # within `reach` of its gaps, like the sheet: what lies further never decides
+        (x0, y0), (x1, y1) = middles.min(axis=0), middles.max(axis=0)
+        limit = self.reach - FINE_M
+        if (
+            box[1].start * FINE_M < x0 - limit
+            or box[1].stop * FINE_M > x1 + limit
+            or box[0].start * FINE_M < y0 - limit
+            or box[0].stop * FINE_M > y1 + limit
+        ):
             return False
         room = np.where(region, clear[box], 0.0)
         if round(2 * room.max(), 1) < min_m - NEAR_M:
@@ -195,16 +221,24 @@ class WalkTest:
                     best = max(best, _clearance(index, (x + dx, y + dy), min_m))
         return round(2 * best, 1) < min_m
 
-    @staticmethod
-    def _length(region: np.ndarray) -> float:
-        """The longest walk inside the region (from its far end, found by walking from any cell)."""
-        grid = Grid((region.shape[1] * FINE_M, region.shape[0] * FINE_M), FINE_M, ~region)
-        r, c = np.argwhere(region)[0]
-        for _ in range(2):
-            far = distance_field(grid, ((c + 0.5) * FINE_M, (r + 0.5) * FINE_M))
-            far[~np.isfinite(far)] = -1.0
-            r, c = np.unravel_index(int(np.argmax(far)), far.shape)
-        return float(far[r, c])
+    def _slots(self, slots) -> np.ndarray:
+        """The cells whose middles lie on a slot's floor, a cell in from its ends."""
+        mask = np.zeros(self.base.shape, bool)
+        rows, cols = mask.shape
+        for slot in slots:
+            xs, ys = zip(*(self._local(p) for p in slot.corners()), strict=True)
+            r0, c0 = max(floor(min(ys) / FINE_M), 0), max(floor(min(xs) / FINE_M), 0)
+            r1, c1 = min(ceil(max(ys) / FINE_M), rows), min(ceil(max(xs) / FINE_M), cols)
+            if r1 <= r0 or c1 <= c0:
+                continue
+            rr, cc = np.mgrid[r0:r1, c0:c1]
+            x = (cc + 0.5) * FINE_M + self.origin[0]
+            y = (rr + 0.5) * FINE_M + self.origin[1]
+            s = x * slot.u[0] + y * slot.u[1]
+            t = x * slot.v[0] + y * slot.v[1]
+            on = (s >= slot.s0 + FINE_M) & (s <= slot.s1 - FINE_M)
+            mask[r0:r1, c0:c1] |= on & (t >= slot.lo) & (t <= slot.hi)
+        return mask
 
     def _round_adds(self, cells, gaps: list[Gap], entries: list[Gap], index) -> float:
         """How much longer walking round the cluster is than walking through it, at worst, between

@@ -973,6 +973,27 @@ CASES += [
     ),
     *(
         Case(
+            f"crate-block-{_n}x{_n}-{_size}m",
+            "covers in open ground",
+            f"a {_n} x {_n} block of {_size} m crates 0.8 m apart: each slot between two crates is"
+            " 2 m or longer, a lane, so the block is flagged as before",
+            [],
+            slots(_n, 0.8, _size),
+            covers=crate_block(_n, 0.8, size=_size),
+        )
+        for _size in (2.0, 2.5, 3.0)
+        for _n in (2, 3)
+    ),
+    Case(
+        "crate-pair-2.5m",
+        "covers in open ground",
+        "two 2.5 m crates 0.8 m apart: the slot between them is a lane",
+        [],
+        [(17.5, 10.0, 18.3, 12.5)],
+        covers=[rect(15, 10, 17.5, 12.5), rect(18.3, 10, 20.8, 12.5)],
+    ),
+    *(
+        Case(
             _id,
             "covers in open ground",
             f"a ring of eight 1 m crates {_gap} m apart round {1 + 2 * _gap:.1f} m of floor: the"

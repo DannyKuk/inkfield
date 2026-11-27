@@ -6,6 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { createApi, type RunEvent, type Scene } from "@/lib/api";
+import { currentScene } from "@/lib/map-2d";
 import { deriveTimeline } from "@/lib/run-stages";
 
 // three.js needs the browser (WebGL, window), so the viewer is never rendered on the server.
@@ -39,7 +40,7 @@ function Message({ children, role }: { children: ReactNode; role?: "alert" }) {
   );
 }
 
-type SceneFetch = { runId: string; scene: Scene } | { runId: string; failed: true } | null;
+type SceneFetch = { runId: string; scene: Scene | null } | { runId: string; failed: true } | null;
 
 // The built scene of a run, fetched once the scene stage is done; `retry` asks again.
 function useScene(runId: string, ready: boolean) {
@@ -49,10 +50,11 @@ function useScene(runId: string, ready: boolean) {
   useEffect(() => {
     if (!ready) return;
     let stale = false;
-    createApi()
-      .getScene(runId)
+    // The run says which layout version is the newest; a scene of an older one is not shown.
+    const api = createApi();
+    Promise.all([api.getScene(runId), api.getRun(runId)])
       .then(
-        (scene) => !stale && setResult({ runId, scene }),
+        ([scene, run]) => !stale && setResult({ runId, scene: currentScene(scene, run.versions ?? []) }),
         () => !stale && setResult({ runId, failed: true }),
       );
     return () => {
@@ -62,7 +64,7 @@ function useScene(runId: string, ready: boolean) {
 
   const mine = ready && result?.runId === runId ? result : null;
   return {
-    scene: mine && "scene" in mine ? mine.scene : null,
+    scene: mine && "scene" in mine ? mine.scene : undefined,
     failed: !!mine && "failed" in mine,
     retry: () => {
       setResult(null);
@@ -109,13 +111,15 @@ export function ThreePanel({ runId, events }: { runId: string; events: readonly 
         </Alert>
       </div>
     );
-  } else if (!scene) {
+  } else if (scene === undefined) {
     body = (
       <>
         <Skeleton className="absolute inset-0 rounded-none" />
         <Message>Loading model…</Message>
       </>
     );
+  } else if (scene === null) {
+    body = <Message>The 3D map is for an earlier version of the map.</Message>;
   } else {
     body = (
       <SceneErrorBoundary>

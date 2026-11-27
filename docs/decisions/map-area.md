@@ -59,7 +59,7 @@ Cut-off ground stays when the user drew something in it: a cover, or a wall more
 1. **A doubled line.** A wall piece that runs alongside an outline wall (a wall within 2 m of the markers' ground), at most 3 m from it and within 15° of parallel, is that outline drawn twice. Only the part beside the outline wall counts; the part that runs on past its end is still ink.
 2. **An overshooting corner.** The end of a straight run of wall that goes on at most 3 m past where another wall meets or crosses it within 2 m of the markers' ground (a corner of the outline), and ends free, is the corner drawn past. A crossing out in the open (a + or X shaped cover) is drawing. The run must go on behind that point too, so a short spur that only starts at a corner is still drawing. The run is measured over pieces end to end, so a 10 m yard wall the reader split into 2.5 m pieces is still a wall.
 
-**What is asked is what goes.** A region takes along the ground that markers reach only through it, such as the strip between the two lines of a doubled wall, closed at both ends: the question tints and counts it, and "outside" drops it with the region. A region that markers reach only through a bigger one is part of that question, not one of its own. **Only walked-to areas are forgiven.** The two exemptions apply only to areas a marker walks to, which the user is asked about; ground nobody walks to keeps the old test, so nothing new goes without a question (on 180 random maps the map without answers is the same as before). **Speed** (fresh, `map_area`): paper sample 5.3 ms (3.5 before), digital 3.6 ms (2.8); random maps of 400 walls inside a 100 × 80 m outline, median 71 ms (64).
+**What is asked is what goes.** A region takes along the ground that markers reach only through it, such as the strip between the two lines of a doubled wall, closed at both ends: the question tints and counts it, and "outside" drops it with the region. A region that markers reach only through a bigger one is part of that question, not one of its own. **Only walked-to areas are forgiven.** The two exemptions apply only to areas a marker walks to, which the user is asked about; ground nobody walks to keeps the old test, so nothing new goes without a question (on 180 random maps the map without answers is the same as before). **Speed** (fresh, `map_area`): paper sample 5.3 ms (3.5 before), digital 3.6 ms (2.8); random maps of 400 walls inside a 100 × 80 m outline, median 71 ms (64). Ground that markers reach through two or more regions is shown too, but a lone answer never takes more than it shows: see #216 below.
 
 | Case | Layout (SLANTED, the 40 × 31 m test outline) | Ground outside |
 |---|---|---|
@@ -76,4 +76,87 @@ Cut-off ground stays when the user drew something in it: a cover, or a wall more
 
 Limits:
 - A 3 m wide corridor drawn along the outside of the outline looks like a doubled line, so the ground beyond it is asked about. The user decides, as for any gap.
-- Also before this change: when the wings' walls come in 2.5 m pieces, the gap at a wing's door into the building is closed to the end of a yard-wall piece instead of across the door. The wing then counts as the markers' ground and the yard between the wings is asked about (the test row is marked as expected to fail).
+- Also before this change: when the wings' walls come in 2.5 m pieces, the gap at a wing's door into the building was closed to the end of a yard-wall piece instead of across the door, and the yard between the wings was asked about. Fixed in #217 (below).
+
+## Rooms against the outline (#180)
+
+**Decision (user, 2026-11-26):** a marker-free room built against the inside of the outline no longer keeps the outside. Before, it put more than 2 m between the markers' ground and that stretch of outline, so the stretch counted as drawing. Code: `_behind_rooms` in `app/rules/map_area.py`; tests in `backend/tests/test_map_area.py`, one per row of the case table in #180, both stroke orders, plus a sweep of 48 room and 30 store-wall placements.
+
+1. **Outside ground** is ground that walls and closed gaps cut off from every marker and that reaches the edge of the drawing. Markers walk to 10 m² or more of it: asked, and it goes only on "outside". Less: it stays. None: it goes without a question.
+2. It is **kept** without a question when the user drew in it: a cover, or a wall more than 2 m from the markers' ground. The outline drawn twice and a corner drawn past don't count as drawing (#177).
+3. A wall with a marker-free room right behind it is the outline, not drawing, when the same straight wall is the outline right beside the room for at least 1 m, on at least one side. The room counts as part of the building it is built against, for that wall only.
+4. A wall that only carries on into a building (markers' ground on both sides) or only along other rooms is not the outline beside the room. So a wall across a yard stays drawing however far it runs into the buildings, and the yard is kept.
+5. The direction a stroke was drawn in never matters.
+
+**What is measured**
+- **Marker-free room:** ground that walls or closed doors cut off from the markers and that doesn't reach the drawing's edge (an alcove behind a closed mouth counts).
+- **Right beside, right behind:** the 0.5 m cell 0.75 m from the wall's centre line. A sample that lands in a wall cell reads the ground next to it.
+- **The outline right beside the room:** markers' ground right beside the wall on the room's side, and the same outside ground right behind it.
+- **Same straight wall:** pieces end to end that turn less than 20°.
+- **1 m** (`MIN_OUTLINE_M`): only a safety margin; at 0 no table row changes.
+- **Room side walls:** any wall within 0.75 m of that freed stretch of outline is not drawing in the outside, on either face. A wall leaving the outer face there gets the region asked about, as it would with no room; it never goes silently.
+
+**Questions the user answered**
+1. A wall the code cannot tell from the outline keeps the ground, without a question (the safe side).
+2. A room in a corner of the outline is asked about: one side of outline beside it is enough.
+3. A room filling a whole outline wall keeps the ground: no outline is left beside it. At 2.5 m deep it is a doubled line and is asked about (#177).
+
+**Speed:** the same as main on the samples (paper 5.1 ms, digital 3.4 ms, same run); random maps of 400 walls inside a 100 × 80 m outline with a slanted bottom wall, a 3 m gap and, on every other map, a room on that wall: median 84 ms against main's 82 (about 3% more). On those 120 maps the map without answers is the same as main's, the stroke order never changes the questions, and each room map is asked about exactly as the same map without the room. 15 maps get a question main doesn't ask: 14 have the planted room; on the other, the random walls close off ground along the outline, which then is a marker-free room too. Every one is asked, none goes silently.
+
+The side-wall measure also settles the room that starts 1 m from the gap (row 8 in #180, thought to need #217): the outline's free end is still closed to the room's side wall, but the bit of that side wall in the outside ground is not drawing, so the outside is asked about (221 cells).
+
+**Limits.** Several "outside" answers together could cut off ground that no question showed; fixed in #216 (below). A wing's door closed to the end of a yard-wall piece instead of across the door joined the wing to the markers; fixed in #217 (below).
+
+## Where a gap is closed when walls come in pieces (#217)
+
+A free wall end is closed to the nearest point ahead of it on another wall, within 4 m. Before, each piece was measured on its own, so the end of a piece in the middle of a wall could win: drawn whole, the wall's nearest point is behind the free end and doesn't count; in pieces, the second piece's end passes as "ahead" and is nearer than the door (2.7 m against 3 m).
+
+**Rule.** A wall's end that sits on another wall (within a wall's thickness: the next piece of the same stroke, or a T) is a point of that wall too. When that other wall (the whole straight wall, all its pieces end to end that turn less than 20°) comes nearer to the free end than the joint, the joint is not a closing's end: the nearer wall decides, and if its nearest point is behind the free end, nothing is closed there. A tie (an L corner, or the foot exactly on a joint) keeps the closing. So a wall in pieces closes exactly as the same wall drawn whole. Code: `_skip_joints` in `app/rules/map_area.py`; tests in `backend/tests/test_map_area.py` under "where a gap is closed", plus rows in the tables above.
+
+| # | Layout | Expected | Why | Result |
+|---|---|---|---|---|
+| 1 | Two wings with 3 m doors into the building, a yard between them (#180 row 11), walls whole | kept, no question | each door closed across; the yard walls are drawing | kept, no question (both orders) |
+| 2 | The same with every wall in 2.5 m pieces (#180 row 12, `wing-doors-in-pieces`) | kept, no question | the yard-wall and top-wall piece ends next to a door are joints of walls whose nearest point is behind the jamb; the door is closed across (3 m) | kept, no question (both orders). Main: asked, 722 cells (180.5 m²) |
+| 3 | Pieces equal whole: every layout in the map-area tables, each wall in 2.5 m pieces | the same closings as drawn whole | the rule | the same on the 21 table layouts probed (18 kept as a test), both orders (main differs on 4: the wing doors, the store room at y 10, the room by the gap, the three-question layout); the same on 20 of 20 random maps of 400 walls (main: 0 of 20) |
+| 4 | Slanted outline, a 3.2 m gap between 2.5 m end pieces; the end pieces splayed or converging up to 20° | asked; 221 go (as before) | the gap's far end is a free end, not a joint | asked, 221 |
+| 5 | A door between short pieces in one straight wall | closed across the door, not back along the wall (as before) | the jambs are free ends | as before |
+| 6 | #180 row 8: a room starting 1 m from the slanted outline's gap | asked; 221 go (as on main) | the left wall's end still closes 3 m to the middle of the room's side wall, its nearest point; the gap is closed across too | asked, 221 |
+| 7 | Issue comment: a 1 m stub straight out from the outline's outer face at x 28, behind a 12 m room (side wall at x 25); also a 2 m stub at 45° from x 28 | kept, no question | before, the stub's tip was closed 3.3 m to the side wall's end on the outline and the pocket was asked about (199 / 194 cells). That end is a T on the outline, which runs nearer and behind the tip: no closing. The stub is drawing (#180 rule 2), as `room-with-a-stub-behind` | kept, no question, both stubs, both orders. A sweep of 240 stubs (5 angles, 4 starts, 3 lengths, either side wall, with and without the room) changes only these 4 layouts, each exactly as if that one closing were left out |
+| 8 | L corner: a free end closed to the corner where two walls meet | closed to the corner (tie) | neither wall comes nearer than the corner | closed to the corner |
+| 9 | A door whose far jamb has an interior wall leaving it that passes nearer and ahead | closed to that interior wall instead; the door stays sealed | the interior wall joins the jamb, so the closing still seals the door | closed to the interior wall, between the jambs |
+| 10 | The other rows of the #177, #180 and #182 tables, the paper and digital samples | unchanged | none of their closings ends on a joint with a nearer wall | unchanged: every map-area, rules and bots test passes; on 120 random maps the questions, the regions and the map with and without answers equal main's. The closings themselves move on every random map (2 to 15 dropped, 2 to 11 added): random walls often end on one another |
+
+**Speed** (fresh `map_area`, same run as main): paper sample 6.8 ms (main 6.7), digital 4.9 ms (4.7); random maps of 400 walls inside a 100 × 80 m outline with a slanted bottom wall and a 3 m gap (a room on every other map): median 109 ms against 108; the same maps with every wall in 2.5 m pieces: 340 ms against 335. On those, one map in 40 changes: main asked about 170 m² that the same map drawn whole doesn't ask about; now neither does.
+
+
+## Several "outside" answers (#216)
+
+**Decision (user, 2026-11-27, variant B):** a question never takes more than it shows. Before, ground that markers reach through either of two regions belonged to neither question, so answering both cut it off unseen. In the #216 repro (70 × 60 m, questions of 99, 16 and 14.25 m²) that was a 33-cell pocket between two closed gaps on the outline's right wall. In a fuzz of 4000 random loosely drawn outlines, 63 have two or more questions and 11 of them lost unshown ground under some set of answers (4 to 303 cells). Code: `_shared` in `app/rules/map_area.py`, and `map_area` drops that ground; tests in `backend/tests/test_map_area.py`.
+
+**Rule.**
+1. Ground that markers reach through two or more asked regions, but not once all of them go, is shown with the biggest region that alone keeps it reachable: in its tint and in its m². This extends #177's "ground markers reach only through a bigger region is part of its question". Only regions that are asked (10 m² of their own) count: a sliver is never answered, so ground reachable through it never goes and is not shown.
+2. That ground goes only once every region it is reachable through is answered "outside". A lone answer takes exactly what it took before, so it can take less than its tint shows: never more.
+3. The questions don't depend on the answers, and their number doesn't change.
+
+**Rejected:** A, where the shared ground goes with the bigger question's lone answer (exact, but that answer would take ground the markers still reach through the region the user kept: 107.25 m² instead of 99 in the repro). C, a follow-up question after the answers, would make the questions depend on the answers and needs the read stage.
+
+| # | Layout and answers | Expected | Result |
+|---|---|---|---|
+| 1 | One question (slanted outline, paper sample, every #177 and #180 row) | unchanged | unchanged: every map-area test passes |
+| 2 | Two questions sharing nothing (#182 "Two gaps, two regions"), any answers | unchanged | unchanged |
+| 3 | Repro: what is asked | 107.25, 16, 14.25 m² (the pocket tinted in the biggest) | 107.25, 16, 14.25 |
+| 4 | Repro: all three "outside" | 550 cells go, all shown | 550, all shown |
+| 5 | Repro: 107.25 "outside", 14.25 "part of the map" | 396 go; the pocket stays, reached through the kept region | 396 |
+| 6 | Repro: 14.25 "outside", 107.25 "part of the map" | 57 go; the pocket stays | 57 |
+| 7 | Repro: 107.25 and 14.25 "outside", 16 "part of the map" | 486 go, all shown | 486 |
+| 8 | Any single answer | as before | the same cells go as on #217's branch, for every single answer on the 63 fuzz layouts; the stored points are the same on all 4000 |
+| 9 | No answers | nothing goes | nothing goes |
+| 10 | Shared ground with no single region that keeps it reachable | none expected | none found (repro and fuzz) |
+| 11 | Shared ground split between regions (fuzz seed 1619: 13 cells reached through one, 27 through another) | each part with the biggest region that alone keeps it reachable | as expected; every tint stays one piece, and no region crosses the 10 m² line |
+| 12 | Fuzz: every set of answers on the 63 multi-question layouts | only shown ground goes | 62 of 63; seed 1619 is the open question below. 17 seeds are a test |
+| 13 | Repro with questions asked only from 15 m², so the 14.25 m² region is a sliver | the pocket is not shown (it never goes); all "outside" takes exactly the tints | 99 and 16 m² asked; exactly the tints go |
+| 14 | All 878 fuzz layouts with a question: all "outside" | takes exactly the tints | all 878 |
+
+**Open question (not in this decision).** A whole region that markers reach only through two others is cut off when both are answered "outside", whatever its own answer. That breaks "part of the map: it stays" (#182). In the fuzz it is 1 layout in 4000 (seed 1619: a 61 m² corner region between two strips, 245 cells); main does the same. It is a strict expected failure in the test.
+
+**Speed** (fresh `map_area`, same run): paper sample 7.1 ms (main 7.0), digital 5.0 ms (4.9); random maps of 400 walls, median 108.1 ms (106.7). Layouts with two or more asked regions pay one more walk: the repro 11.1 ms (main 9.0, #217's branch 10.0), the multi-question fuzz layouts median 8.9 ms (7.7, 8.0).

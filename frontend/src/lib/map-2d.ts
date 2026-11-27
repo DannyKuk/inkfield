@@ -1,4 +1,4 @@
-import type { Check, KillZones, Playtest, Point, RuleResult, RunVersion } from "@/lib/api";
+import type { Check, KillZones, Playtest, Point, RuleResult, RunVersion, Scene } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 
 /** The newest layout version of a run, or null when it has none. */
@@ -16,6 +16,12 @@ export function currentCheck(check: Check | null, versions: readonly RunVersion[
 export function currentPlaytest(playtest: Playtest | null, versions: readonly RunVersion[]): Playtest | null {
   const newest = newestVersion(versions);
   return playtest && newest !== null && playtest.layout_version === newest ? playtest : null;
+}
+
+/** The scene, only if it was built from the newest layout. */
+export function currentScene(scene: Scene | null, versions: readonly RunVersion[]): Scene | null {
+  const newest = newestVersion(versions);
+  return scene && newest !== null && scene.layout_version === newest ? scene : null;
 }
 
 export interface KillCell {

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Check, Playtest, RuleResult } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
-import { currentCheck, currentPlaytest, killCells, layoutProblem, newestVersion, planRuleMarks, rateText, sortRules } from "./map-2d";
+import { currentCheck, currentScene, currentPlaytest, killCells, layoutProblem, newestVersion, planRuleMarks, rateText, sortRules } from "./map-2d";
 
 const rule = (id: number, over: Partial<RuleResult> = {}): RuleResult => ({
   id,
@@ -37,6 +37,15 @@ test("a check counts only for the layout version it was made on", () => {
   expect(currentCheck(check, [v(1), v(2)])).toBeNull(); // a fix made version 2
   expect(currentCheck(check, [])).toBeNull();
   expect(currentCheck(null, [v(1)])).toBeNull();
+});
+
+test("a scene counts only for the layout version it was built from", () => {
+  const scene = { layout_version: 2, theme: "industrial", themes: [] };
+  const v = (version: number) => ({ version, stage: "x", note: "" });
+  expect(currentScene(scene, [v(1), v(2)])).toBe(scene);
+  expect(currentScene(scene, [v(1), v(2), v(3)])).toBeNull();
+  expect(currentScene(scene, [])).toBeNull();
+  expect(currentScene(null, [v(2)])).toBeNull();
 });
 
 test("layoutProblem refuses a map it cannot scale", () => {

@@ -18,6 +18,7 @@ vi.mock("@/components/three-viewer", () => ({
 }));
 
 const SCENE: Scene = {
+  layout_version: 2,
   theme: "desert",
   themes: [
     { name: "desert", glb: "/runs/r1/scene/desert.glb", preview: "/runs/r1/scene/desert.png", sky: "#eee0cc" },
@@ -29,8 +30,14 @@ const started: RunEvent = { event: "stage_started", data: { stage: "scene" } };
 const finished: RunEvent = { event: "stage_finished", data: { stage: "scene" } };
 const failed: RunEvent = { event: "error", data: { stage: "scene", message: "Blender exited with code 3" } };
 
+// The run has layout versions 1 and 2 unless a test says otherwise.
 function answers(...replies: (Scene | "fail")[]) {
-  const fetchMock = vi.fn<typeof fetch>(async () => {
+  return answersWith([{ version: 1 }, { version: 2 }], ...replies);
+}
+
+function answersWith(versions: { version: number }[], ...replies: (Scene | "fail")[]) {
+  const fetchMock = vi.fn<typeof fetch>(async (input) => {
+    if (String(input).endsWith("/runs/r1")) return new Response(JSON.stringify({ id: "r1", versions }));
     const next = replies.shift();
     if (next === "fail" || next === undefined) {
       return new Response(JSON.stringify({ error: { code: "not_ready", message: "no" } }), { status: 404 });
@@ -78,13 +85,26 @@ test("when the scene is done it asks the API for the scene once and opens the vi
   render(<ThreePanel runId="r1" events={[started, finished]} />);
   expect(screen.getByText("Loading model…")).toBeInTheDocument();
   expect(await screen.findByTestId("viewer")).toHaveTextContent("r1 desert desert,industrial");
-  expect(fetchMock).toHaveBeenCalledTimes(1);
-  expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/runs\/r1\/scene$/);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(fetchMock.mock.calls.map((c) => String(c[0])).some((u) => /\/runs\/r1\/scene$/.test(u))).toBe(true);
 });
 
 test("a scene that was already done when the page opened loads the same way", async () => {
   answers(SCENE);
   render(<ThreePanel runId="r1" events={[started, finished, { event: "finished", data: { status: "done", cost_usd: 0 } }]} />);
+  expect(await screen.findByTestId("viewer")).toBeInTheDocument();
+});
+
+test("a scene built from an older layout version is not shown", async () => {
+  answersWith([{ version: 1 }, { version: 2 }, { version: 3 }], SCENE);
+  render(<ThreePanel runId="r1" events={[started, finished]} />);
+  expect(await screen.findByText("The 3D map is for an earlier version of the map.")).toBeInTheDocument();
+  expect(screen.queryByTestId("viewer")).not.toBeInTheDocument();
+});
+
+test("a scene built from the newest layout version is shown", async () => {
+  answersWith([{ version: 2 }, { version: 1 }], SCENE);
+  render(<ThreePanel runId="r1" events={[started, finished]} />);
   expect(await screen.findByTestId("viewer")).toBeInTheDocument();
 });
 
@@ -94,7 +114,7 @@ test("if the scene can't be fetched it offers Try again, which asks once more", 
   expect(await screen.findByText("The model didn't load")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByTestId("viewer")).toBeInTheDocument();
-  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(fetchMock).toHaveBeenCalledTimes(4);
 });
 
 test("if WebGL fails, only the 3D panel shows a message and the 2D panel stays", async () => {

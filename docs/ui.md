@@ -56,6 +56,7 @@ The app shell from #36, filled in.
 **How the shell is built (#36)**
 - `AppShell` (`frontend/src/components/app-shell.tsx`) holds header, `StageTimeline` placeholder, the 2D and 3D panels and the fix-rounds strip. Later tickets fill the panels. `/` is the start page (`StartPage`); `/runs/[id]` renders `RunView`, which follows the run's events and passes the timeline to `AppShell`.
 - Each panel exists once. From `md` up they sit side by side; below `md` Tabs choose which one is shown (the other is hidden with CSS, so a 3D canvas is never mounted twice).
+- **Dialog titles:** `DialogTitle` uses `leading-snug` instead of shadcn's `leading-none`, so a long question or label that wraps keeps readable line spacing.
 - **Dark mode:** a `dark` class on `<html>`, the shadcn convention. A tiny script in `<head>` (`src/lib/theme.ts`) sets it before first paint from the saved choice, else the system setting; the header button toggles it and saves the choice in `localStorage`. No theme library: it is about 20 lines and avoids React 19 script warnings.
 - **3D loading (#37):** `three-panel.tsx` is a client component that loads the viewer (`three-viewer.tsx`, with `three-scene.tsx`: react-three-fiber `Canvas` + drei controls) with `next/dynamic` and `ssr: false`, so three.js never runs on the server and stays out of the first bundle. An error boundary shows "3D view unavailable" in this panel only if WebGL cannot start. jsdom has no WebGL: tests mock `Canvas` and only check that the panel loads and mounts it.
 

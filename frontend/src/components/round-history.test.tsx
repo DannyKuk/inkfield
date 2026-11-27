@@ -1,0 +1,89 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { RunEvent } from "@/lib/api";
+import { RoundHistory } from "./round-history";
+
+const finished = (stage: string): RunEvent => ({ event: "stage_finished", data: { stage } });
+const row = (stage: string, round: number, layout_version: number) => ({
+  stage,
+  round,
+  layout_version,
+  started: "2026-01-01T00:00:00.000Z",
+  seconds: 1,
+  cost_usd: 0,
+  outcome: "done",
+});
+const ask = (round: number, round_kind: string, options: object[]): RunEvent => ({
+  event: "question",
+  data: { interrupt_id: `q${round}`, round, question: "?", kind: "fix_round", round_kind, options, skip: "skip" } as never,
+});
+
+const events: RunEvent[] = [
+  ask(1, "spawns", [{ id: "a", label: "Move spawn B 4 m up", cost: 2 }]),
+  finished("approve"),
+  finished("apply"),
+  ask(2, "objective", [{ id: "c", label: "Move X 3 m left", cost: 3 }]),
+  finished("approve"),
+  finished("apply"),
+];
+const stages = [row("approve", 1, 1), row("apply", 1, 2), row("approve", 2, 2), row("apply", 2, 2)];
+
+let status = 200;
+const fetchMock = vi.fn(
+  async () =>
+    new Response(
+      JSON.stringify({
+        id: "r1",
+        stages,
+        versions: [
+          { version: 1, stage: "read", note: "as read" },
+          { version: 2, stage: "apply", note: "Move spawn B 4 m up" },
+        ],
+      }),
+      { status },
+    ),
+);
+
+beforeEach(() => {
+  status = 200;
+  fetchMock.mockClear();
+  vi.stubGlobal("fetch", fetchMock);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+test("nothing is shown, and nothing fetched, before a round is answered", () => {
+  const { container } = render(<RoundHistory runId="r1" events={[ask(1, "spawns", [])]} />);
+  expect(container).toBeEmptyDOMElement();
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("lists each round: kind, the option with its cost, or skipped", async () => {
+  render(<RoundHistory runId="r1" events={events} />);
+  const list = await screen.findByRole("list", { name: "Rounds so far" });
+  const items = within(list).getAllByRole("listitem");
+  expect(items).toHaveLength(2);
+  expect(items[0]).toHaveTextContent("Round 1: Spawns");
+  expect(items[0]).toHaveTextContent("Move spawn B 4 m up");
+  expect(items[0]).toHaveTextContent("cost 2");
+  expect(items[1]).toHaveTextContent("Round 2: Objective");
+  expect(items[1]).toHaveTextContent("Skipped");
+  expect(items[1]).toHaveTextContent("no change");
+});
+
+test("after a reload the same events give the same list", async () => {
+  const first = render(<RoundHistory runId="r1" events={events} />);
+  await screen.findByRole("list", { name: "Rounds so far" });
+  first.unmount();
+  render(<RoundHistory runId="r1" events={events} />);
+  expect(await screen.findAllByRole("listitem")).toHaveLength(2);
+});
+
+test("a failed load says so and Try again asks again", async () => {
+  status = 500;
+  render(<RoundHistory runId="r1" events={events} />);
+  expect(await screen.findByText("The history couldn't be loaded.")).toBeInTheDocument();
+  status = 200;
+  screen.getByRole("button", { name: "Try again" }).click();
+  await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(2));
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});

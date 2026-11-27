@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { MapPanel } from "@/components/map-panel";
 import { QuestionDialog } from "@/components/question-dialog";
+import { RoundHistory } from "@/components/round-history";
 import { StageTimeline } from "@/components/stage-timeline";
 import { ThreePanel } from "@/components/three-panel";
 import { createApi } from "@/lib/api";
@@ -43,6 +44,7 @@ export function RunView({ runId }: { runId: string }) {
         }
         map={<MapPanel runId={runId} events={run.events} />}
         viewer={<ThreePanel runId={runId} events={run.events} />}
+        history={<RoundHistory runId={runId} events={run.events} />}
       />
       {question && (
         <QuestionDialog

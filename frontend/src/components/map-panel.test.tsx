@@ -235,9 +235,18 @@ test("a fix: the layout is fetched again, and the markers return when the new ch
   await screen.findByRole("region", { name: "Rule results" });
   expect(markerIds().sort()).toEqual(["2", "4"]);
 
-  api.run = runBody(layoutV2, [1, 2]);
+  expect(screen.queryByText(/^Map version/)).not.toBeInTheDocument();
+
+  api.run = {
+    ...runBody(layoutV2, [1, 2]),
+    versions: [
+      { version: 1, stage: "read", note: "as read" },
+      { version: 2, stage: "apply", note: "Move spawn B 4 m up" },
+    ],
+  };
   view.rerender(<MapPanel runId="r1" events={[...before, started("apply"), finished("apply")]} />);
   await waitFor(() => expect(document.querySelectorAll('[data-kind="wall"]')).toHaveLength(2));
+  expect(screen.getByText("Map version 2: Move spawn B 4 m up")).toBeInTheDocument();
   expect(markerIds()).toEqual([]); // the check on version 1 is out of date
   expect(screen.getByText("Checking rules…")).toBeInTheDocument();
 

@@ -297,6 +297,7 @@ Purpose: after each fix round, pick one of 2-3 bot-checked options, skip, or sto
 - **Loading:** the progress strip above; the cards appear together once the best options are re-tested on fresh seeds with sides swapped (no half-filled cards).
 - **Error:** Alert "This round couldn't finish" with [ Try again ] and [ Skip this round ]; if no valid option exists: "No safe change found in this round" with [ Skip this round ]. The map stays as it was.
 - A pending approval comes back after a reload (the graph is paused, same as the questions).
+- **Round history (#240):** `RoundHistory` (`round-history.tsx`) under the panels lists each answered round, oldest first: "Round 2: Objective", then the chosen option with its change cost, "Skipped" or "Stopped fixing" (no change); a retry is not an entry. It is read from data the app already has: the stage log in `GET /runs/{id}` (`approve` then `apply` with a new layout version is an approval, `apply` with none is a skip, `approve` then `scene` is a stop), the version note (the option's label) and the round's `question` event (kind and cost, matched by label), so it survives a reload. After an approval the 2D map, rules and bot numbers follow the newest version (a line above the map names it) and the 3D view is built from it.
 
 ## 7. Map editor (#17)
 

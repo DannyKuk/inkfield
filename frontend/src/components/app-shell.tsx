@@ -55,10 +55,12 @@ export function AppShell({
   timeline,
   map,
   viewer,
+  history,
 }: {
   timeline: React.ReactNode;
   map?: React.ReactNode;
   viewer?: React.ReactNode;
+  history?: React.ReactNode;
 }) {
   const [narrowPanel, setNarrowPanel] = useState<PanelName>("2d");
 
@@ -112,6 +114,8 @@ export function AppShell({
             </CardContent>
           </Card>
         </section>
+
+        {history}
       </main>
     </div>
   );

@@ -9,8 +9,8 @@ const letters = { interrupt_id: "r", kind: "letters", round: 0, question: "?", o
 
 beforeEach(() => sessionStorage.clear());
 
-test("a click is kept per run and answers the next fix-round question once", () => {
-  const answer = vi.fn();
+test("a click is kept per run and answers the next fix-round question once", async () => {
+  const answer = vi.fn().mockResolvedValue(true);
   const { result, rerender } = renderHook(({ q }) => useStopFixing("r1", q, null, answer), {
     initialProps: { q: null as Question | null },
   });
@@ -22,11 +22,24 @@ test("a click is kept per run and answers the next fix-round question once", () 
   expect(answer).toHaveBeenCalledTimes(1);
   expect(answer).toHaveBeenCalledWith("q1", "stop");
   expect(result.current.hideQuestion).toBe(true);
-  expect(sessionStorage.getItem("stop-fixing:r1")).toBeNull();
+  await vi.waitFor(() => expect(sessionStorage.getItem("stop-fixing:r1")).toBeNull());
+});
+
+test("the stored click is cleared only when the stop answer is accepted", async () => {
+  sessionStorage.setItem("stop-fixing:r1", "1");
+  const refused = vi.fn().mockResolvedValue(false);
+  renderHook(() => useStopFixing("r1", fixRound("old"), null, refused));
+  await vi.waitFor(() => expect(refused).toHaveBeenCalledTimes(1));
+  await Promise.resolve();
+  expect(sessionStorage.getItem("stop-fixing:r1")).toBe("1");
+
+  const accepted = vi.fn().mockResolvedValue(true);
+  renderHook(() => useStopFixing("r1", fixRound("q2"), null, accepted));
+  await vi.waitFor(() => expect(sessionStorage.getItem("stop-fixing:r1")).toBeNull());
 });
 
 test("a question that is not a fix round is left alone", () => {
-  const answer = vi.fn();
+  const answer = vi.fn().mockResolvedValue(true);
   const { result } = renderHook(() => useStopFixing("r1", letters, null, answer));
   act(() => result.current.request());
   expect(answer).not.toHaveBeenCalled();
@@ -35,13 +48,13 @@ test("a question that is not a fix round is left alone", () => {
 
 test("a click stored by an earlier page load is picked up; another run's is not", () => {
   sessionStorage.setItem("stop-fixing:r1", "1");
-  expect(renderHook(() => useStopFixing("r1", null, null, vi.fn())).result.current.requested).toBe(true);
-  expect(renderHook(() => useStopFixing("r2", null, null, vi.fn())).result.current.requested).toBe(false);
+  expect(renderHook(() => useStopFixing("r1", null, null, vi.fn().mockResolvedValue(true))).result.current.requested).toBe(true);
+  expect(renderHook(() => useStopFixing("r2", null, null, vi.fn().mockResolvedValue(true))).result.current.requested).toBe(false);
 });
 
 test("cancel forgets the click, and a failed send shows the question", () => {
   const { result, rerender } = renderHook(
-    ({ failed }) => useStopFixing("r1", fixRound("q1"), failed, vi.fn()),
+    ({ failed }) => useStopFixing("r1", fixRound("q1"), failed, vi.fn().mockResolvedValue(true)),
     { initialProps: { failed: null as string | null } },
   );
   act(() => result.current.request());
@@ -57,7 +70,7 @@ test("blocked storage does not break it", () => {
   const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
     throw new Error("blocked");
   });
-  const { result } = renderHook(() => useStopFixing("r1", null, null, vi.fn()));
+  const { result } = renderHook(() => useStopFixing("r1", null, null, vi.fn().mockResolvedValue(true)));
   act(() => result.current.request());
   expect(result.current.requested).toBe(true);
   spy.mockRestore();

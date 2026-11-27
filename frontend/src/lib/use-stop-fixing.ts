@@ -37,7 +37,8 @@ export function useStopFixing(
   runId: string,
   question: Question | null,
   failedId: string | null,
-  answer: (interruptId: string, text: string) => void,
+  /** Resolves true when the server accepted the answer. */
+  answer: (interruptId: string, text: string) => Promise<boolean>,
 ): StopFixing {
   const [state, setState] = useState(() => ({ runId, requested: load(runId) }));
   const answered = useRef<string | null>(null);
@@ -49,8 +50,10 @@ export function useStopFixing(
   useEffect(() => {
     if (!requested || !fixRound || answered.current === fixRound.interrupt_id) return;
     answered.current = fixRound.interrupt_id;
-    save(runId, false);
-    answer(fixRound.interrupt_id, fixRound.stop || "stop");
+    // Forgotten only once accepted: a replayed old question is refused and the click must survive.
+    void answer(fixRound.interrupt_id, fixRound.stop || "stop").then((accepted) => {
+      if (accepted) save(runId, false);
+    });
   }, [requested, fixRound, answer, runId]);
 
   const set = (on: boolean) => {

@@ -234,7 +234,7 @@ test("Stop fixing waits for the round, then answers its question with stop and n
   // While the answer is on its way the stage says so instead of "Needs you".
   expect(card("Fix rounds")).toHaveTextContent("Stopping");
   expect(screen.queryByRole("button", { name: "Answer question" })).not.toBeInTheDocument();
-  expect(sessionStorage.getItem("stop-fixing:r1")).toBeNull();
+  await waitFor(() => expect(sessionStorage.getItem("stop-fixing:r1")).toBeNull());
 });
 
 test("Keep fixing undoes the click, so the question is asked as usual", async () => {
@@ -262,6 +262,18 @@ test("a Stop click survives a reload of the page", async () => {
   es.emit("question", fixQuestion("q1"), 3);
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   expect(JSON.parse(fetchMock.mock.calls[0][1].body).answer).toBe("stop");
+});
+
+test("a refused stop answer (an old question replayed) keeps the click for the next reload", async () => {
+  sessionStorage.setItem("stop-fixing:r1", "1");
+  fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: { code: "conflict", message: "old" } }), { status: 409 }));
+  render(<RunView runId="r1" />);
+  const es = source();
+  es.emit("stage_started", { stage: "propose_fixes" }, 1);
+  es.emit("question", fixQuestion("old"), 2);
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument());
+  expect(sessionStorage.getItem("stop-fixing:r1")).toBe("1");
 });
 
 test("if the stop answer cannot be sent, the user answers the question and the click is forgotten", async () => {

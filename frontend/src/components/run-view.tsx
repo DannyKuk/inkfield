@@ -22,18 +22,20 @@ export function RunView({ runId }: { runId: string }) {
   const [sent, setSent] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
 
-  async function answer(interruptId: string, text: string) {
+  async function answer(interruptId: string, text: string): Promise<boolean> {
     setSent(interruptId);
     setFailed(null);
     try {
       await createApi().answerRun(runId, interruptId, text);
+      return true;
     } catch {
       setSent(null);
       setFailed(interruptId);
+      return false;
     }
   }
 
-  const stop = useStopFixing(runId, question, failed, (id, text) => void answer(id, text));
+  const stop = useStopFixing(runId, question, failed, answer);
   const fixRound = deriveFixRound(run.events);
 
   return (

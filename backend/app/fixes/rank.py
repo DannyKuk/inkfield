@@ -5,12 +5,12 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
-from app.agent.playtest_stage import is_fair
 from app.bots import PlaytestResult, run
 from app.bots.playtest import DEFAULT_WORKERS
 from app.fixes.actions import ActionRefused, FixAction
 from app.fixes.config import load_config
 from app.fixes.cost import change_cost
+from app.fixes.outcome import goal_is_met
 from app.fixes.validate import validate
 from app.fixes.variants import variants
 from app.layout import Layout
@@ -107,7 +107,7 @@ def improves(option: Scored, current_failing: int, current_gap: float) -> bool:
 
 
 def meets_goal(option: Option) -> bool:
-    return option.failing == 0 and is_fair(option.playtest)
+    return goal_is_met(option.failing, option.playtest)
 
 
 def _play(layout_json: str, rounds: int, seed: int) -> tuple[int, PlaytestResult]:

@@ -48,7 +48,7 @@ The app shell from #36, filled in.
 | (4) 2D map + rule results       | (5) 3D viewer                    |
 |                                 |                                  |
 +---------------------------------+----------------------------------+
-| (6) Fix rounds: approval cards go here (screen 6)                  |
+| (6) Round history (screen 6; the cards open as a dialog)           |
 +--------------------------------------------------------------------+
   (3) Question dialog opens on top when the graph asks.
 ```
@@ -101,15 +101,15 @@ Purpose: watch each stage happen, live from the SSE events.
 +--------------------------------------------------------------------+
 | (v) Read     (v) Check     (*) Playtest     ( ) Fix      ( ) Scene |
 | 12 walls,    4 of 12       [=====>    ]     rounds                 |
-| 3 covers     rules need    380 of 600       coming                 |
-| 0.4 s        work, 0.1 s   rounds           in M2                  |
+| 3 covers     rules need    380 of 600                              |
+| 0.4 s        work, 0.1 s   rounds                                  |
 +--------------------------------------------------------------------+
  (v) done  (*) running  ( ) not started  (?) needs you  (x) failed
 ```
 
 - **Components:** Badge (status per stage), Progress (running stage), Separator (connectors), Tooltip (full note and duration on hover), Button, Alert, Skeleton, Sonner. A horizontal row of these acts as the stepper; on narrow screens it scrolls sideways.
 - **Built (#77):** `deriveTimeline` (`src/lib/run-stages.ts`) turns the event list into stage states, so a reload rebuilds it from the replayed stream. Fix rounds covers the graph stages `propose_fixes`, `approve` and `apply`. A question puts the running stage in "Needs you" only while it is the newest event. A stage that runs again (round 2) goes back to Running. `finished` with a status other than `done` shows "stopped", never success. The events carry only a 0 to 1 progress, so a running stage shows a percentage; the notes in the wireframe ("12 walls", "380 of 600 rounds") need data the events don't have yet. "Connection lost, reconnecting…" is a plain status line, not a Sonner toast (no extra dependency for one line).
-- Stages: Read, Check, Playtest, Fix rounds (greyed with "coming in M2" until #16), Scene.
+- Stages: Read, Check, Playtest, Fix rounds, Scene. Fix rounds keeps its state when Check and Playtest run again after a fix: Running until the scene starts (Failed or Stopped if the run ends before), then Done ("2 rounds done"), or Skipped when the scene follows the playtest with no round.
 - **Waiting for you:** the stage shows (?) and a [ Answer question ] button that reopens the dialog. A pending question comes back after a reload.
 - **Empty:** all five stages "not started" (the run was just created).
 - **Loading:** first connect shows Skeleton blocks in place of the stages; a lost connection shows a Sonner toast "Connection lost, reconnecting…".

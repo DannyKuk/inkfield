@@ -14,6 +14,7 @@ const LABEL: Record<StageStatus, string> = {
   running: "Running",
   waiting: "Needs you",
   done: "Done",
+  skipped: "Skipped",
   failed: "Failed",
   stopped: "Stopped",
 };
@@ -23,6 +24,7 @@ const VARIANT: Record<StageStatus, "default" | "secondary" | "outline" | "destru
   running: "default",
   waiting: "default",
   done: "secondary",
+  skipped: "outline",
   failed: "destructive",
   stopped: "destructive",
 };
@@ -94,9 +96,7 @@ export function StageTimeline({ events, state, error, onAnswerQuestion, stopping
                       {stopping && stage.status === "waiting" ? "Stopping" : LABEL[stage.status]}
                     </Badge>
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    {stage.key === "fix" && stage.status === "not_started" ? "Coming in M2" : stage.note}
-                  </p>
+                  <p className="text-xs text-muted-foreground">{stage.note}</p>
                   {stage.status === "running" && (
                     <Progress
                       value={stage.progress === null ? null : Math.round(stage.progress * 100)}

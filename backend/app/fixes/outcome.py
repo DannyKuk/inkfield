@@ -106,6 +106,11 @@ def _message(done: int, rules: list[FailingRule], unfair: list[FairShare]) -> st
     return f"{head} Round {nxt} may change {area}: {may}. Cost is {cost} per change."
 
 
+def goal_is_met(failing_musts: int, playtest: PlaytestResult) -> bool:
+    """The one goal check: no failing must rule and a fair playtest."""
+    return failing_musts == 0 and is_fair(playtest)
+
+
 def round_outcome(
     check: list[RuleResult], playtest: PlaytestResult, rounds_done: int = 0
 ) -> Outcome:
@@ -122,8 +127,9 @@ def round_outcome(
         FairShare("with sides swapped", playtest.swapped.a_win_rate),
         FairShare("pooled", playtest.spawn_a_win_rate),
     ]
-    unfair = [] if is_fair(playtest) else [s for s in shares if not _in_band(s)]
-    if not failing and not unfair:
+    met = goal_is_met(len(failing), playtest)
+    unfair = [] if met or is_fair(playtest) else [s for s in shares if not _in_band(s)]
+    if met:
         return Outcome(True, message="The map is fair and every must rule passes.")
     nxt = rounds_done + 1 if rounds_done < LAST_ROUND else None
     return Outcome(False, failing, unfair, nxt, _message(rounds_done, failing, unfair))

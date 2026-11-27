@@ -3,6 +3,7 @@
     read <-> read_question (while the sketch leaves something unclear; read -> read after Jev)
     read -> check -> playtest -> scene (when fair or out of rounds)
     else propose_fixes -> approve -> apply -> check -> playtest ...
+    approve: "retry" goes back to propose_fixes, "stop" on to the scene
 
 `read_question` and `approve` only ask and record: code above `interrupt()` runs again on
 resume, so bots and models get their own node before it.
@@ -22,12 +23,18 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 
 from app.agent import check_stage, playtest_stage, read_stage, scene_stage, stubs
+from app.agent.fix_contract import RETRY, STOP, fix_round_ask
 from app.agent.state import MAX_FIX_ROUNDS, PipelineState, current_layout, current_version
 from app.settings import Settings, get_settings
 
 log = logging.getLogger(__name__)
 
-SKIP = "skip"
+INTERRUPTED = {
+    "options": [],
+    "problem": "failed",
+    "escalation": "This round was interrupted by an update.",
+    "failing": [],
+}
 # Called as `on_run(node, run_id, round)` every time a node body starts. Tests count with it.
 NodeHook = Callable[[str, str, int], None]
 
@@ -118,19 +125,20 @@ def build_graph(
 
     def propose_fixes(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("propose_fixes", state, config)
-        progress("propose_fixes", progress=1.0)
-        return {"options": stubs.fix_options(state["round"])}
+        tries = stubs.retries_of(state.get("approved", []), state["round"])
+        found = stubs.fix_round(
+            state["round"], current_layout(state), state["check"], state["playtest"], tries
+        )
+        for event in stubs.fix_steps(state["round"], len(found["options"])):
+            get_stream_writer()(event)
+        return {"fix_round": found}
 
     def approve(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("approve", state, config)
-        answer = interrupt(
-            {
-                "round": state["round"],
-                "question": "Which fix do you approve?",
-                "options": state["options"],
-                "skip": SKIP,
-            }
-        )
+        # No KeyError for an old checkpoint; a run paused before this shape resumes with its old
+        # question and apply then finds no option, so its answered fix is skipped.
+        found = state.get("fix_round") or INTERRUPTED
+        answer = interrupt(fix_round_ask(state["round"], found))
         entry = {"round": state["round"], "answer": answer}
         return {"approved": [*state.get("approved", []), entry]}
 
@@ -138,15 +146,15 @@ def build_graph(
         seen("apply", state, config)
         answer = state["approved"][-1]["answer"]
         out: PipelineState = {"round": state["round"] + 1}
-        chosen = next((o for o in state["options"] if o["id"] == answer), None)
+        options = state.get("fix_round", INTERRUPTED)["options"]
+        chosen = next((o for o in options if o["id"] == answer), None)
         if chosen:  # "skip" or an unknown id changes nothing
             versions = state["layout_versions"]
-            layout = stubs.apply_option(current_layout(state), chosen)
             new = {
                 "version": versions[-1]["version"] + 1,
                 "stage": "apply",
                 "note": chosen["label"],
-                "layout": layout,
+                "layout": chosen["after"],
             }
             out["layout_versions"] = [*versions, new]
         return out
@@ -164,6 +172,10 @@ def build_graph(
             return "read"
         return "read_question" if state.get("read_question") else "check"
 
+    def after_approve(state: PipelineState) -> str:
+        answer = state["approved"][-1]["answer"]
+        return {RETRY: "propose_fixes", STOP: "scene"}.get(answer, "apply")
+
     def after_playtest(state: PipelineState) -> str:
         done = state["playtest"]["fair"] or state["round"] > MAX_FIX_ROUNDS
         return "scene" if done else "propose_fixes"
@@ -177,7 +189,7 @@ def build_graph(
     g.add_edge("check", "playtest")
     g.add_conditional_edges("playtest", after_playtest, ["scene", "propose_fixes"])
     g.add_edge("propose_fixes", "approve")
-    g.add_edge("approve", "apply")
+    g.add_conditional_edges("approve", after_approve, ["propose_fixes", "scene", "apply"])
     g.add_edge("apply", "check")
     g.add_edge("scene", END)
     return g.compile(checkpointer=checkpointer)

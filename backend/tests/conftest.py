@@ -30,7 +30,7 @@ def _share_cores_between_workers() -> None:
 
 
 def use_stub_stages(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The check and playtest stages return the fixture answers (fair in round 3), fast."""
+    """The check and playtest stages return the fixture answers (unfair through round 4), fast."""
     from app.agent import stubs
 
     def check_layout(layout):

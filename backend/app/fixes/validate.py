@@ -246,7 +246,7 @@ def _check_no_regression(
             raise ActionRefused(
                 f"rule {result.id} ({result.name}) passed before and fails after: {explanation}"
             )
-        if (change := worse(old, result)) is not None:
+        if (change := _worse(old, result)) is not None:
             raise ActionRefused(
                 f"rule {result.id} ({result.name}) fails before and gets worse after: "
                 f"{change}. {explanation}"
@@ -260,7 +260,7 @@ def _number(result: RuleResult) -> float | None:
     return result.value / result.threshold * _MIN_SHARE
 
 
-def worse(before: RuleResult, after: RuleResult) -> str | None:
+def _worse(before: RuleResult, after: RuleResult) -> str | None:
     """The change ("1 → 2 narrow gaps") when a failing must rule moved past its tolerance."""
     if before.id not in _WORSE:
         return None

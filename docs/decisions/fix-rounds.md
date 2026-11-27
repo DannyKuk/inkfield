@@ -110,7 +110,7 @@ Per rule (tolerances confirmed by the user 2026-11-27; `[validation.worse_by]` i
 | 5 X not visible from a spawn | spawns that see X (0–2) | more of them | 0: one more is refused |
 | 2 Spawns can't see each other | yes/no | never compared | - |
 
-A rule with no number before (a spawn buried in a wall, or for rule 10 no spawn standing anywhere) has nothing to compare against, so it isn't refused. A number before and none after means a spawn is buried after the change; the walk-to-X step refuses that first. The reason reads "rule 9 (Passages wide enough) fails before and gets worse after: 1 → 2 narrow gaps. " followed by the rule's explanation.
+A rule with no number before (a spawn buried in a wall, or for rule 10 no spawn standing anywhere) has nothing to compare against, so it isn't refused. A number before and none after means a spawn is buried after the change; the walk-to-X step refuses that first, and this check would too ("1.9 s → not measured"). The reason reads "rule 9 (Passages wide enough) fails before and gets worse after: 1 → 2 narrow gaps. " followed by the rule's explanation.
 
 Paper round 3 is measured; the other numbers are given, not measured.
 

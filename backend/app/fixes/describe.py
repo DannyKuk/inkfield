@@ -364,7 +364,7 @@ def _proposals(proposals: Sequence[Mapping[str, Any]]) -> list[list[str]]:
 def _action(action: Any) -> str:
     if not isinstance(action, Mapping):
         return "unknown action"
-    kind = action.get("kind")
+    kind = action.get("action")
     parts = [_word(kind, ACTION_KINDS) or "unknown action"]
     for key in sorted(k for k in action if k in PARAM_KEYS):
         if (value := _param(action[key])) is not None:

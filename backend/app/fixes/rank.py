@@ -10,7 +10,7 @@ from app.bots.playtest import DEFAULT_WORKERS
 from app.fixes.actions import ActionRefused, FixAction
 from app.fixes.config import load_config
 from app.fixes.cost import change_cost
-from app.fixes.outcome import goal_is_met
+from app.fixes.outcome import goal_is_met, goal_misses
 from app.fixes.validate import validate
 from app.fixes.variants import variants
 from app.layout import Layout
@@ -28,7 +28,7 @@ _RETEST_OFFSET = 50  # the re-test's seeds differ from the first play's
 
 
 class Scored(Protocol):
-    failing: int
+    misses: int  # failing must rules, plus one for an unfair play
     gap: float
     cost: float
 
@@ -48,6 +48,10 @@ class Option:
     @property
     def gap(self) -> float:
         return gap(self.playtest)
+
+    @property
+    def misses(self) -> int:
+        return goal_misses(self.failing, self.playtest)
 
 
 @dataclass(frozen=True)
@@ -84,13 +88,14 @@ def failing_must(results: list[RuleResult]) -> int:
 
 
 def rank(options: Sequence[Scored]) -> list:
-    """Best first: fewest failing must rules, then the cheaper of the equally fair, then the fairer.
+    """Best first: fewest misses (failing must rules, one more if unfair), then the cheaper of
+    the equally fair, then the fairer.
 
-    Within a group of equal failing counts, options within `SAME_FAIRNESS_POINTS` of the best
-    gap are equally fair and go by change cost, then gap; the rest follow by gap."""
+    Within a group of equal misses, options within `SAME_FAIRNESS_POINTS` of the best gap are
+    equally fair and go by change cost, then gap; the rest follow by gap."""
     ordered: list = []
-    for failing in sorted({o.failing for o in options}):
-        group = [o for o in options if o.failing == failing]
+    for misses in sorted({o.misses for o in options}):
+        group = [o for o in options if o.misses == misses]
         limit = min(o.gap for o in group) + SAME_FAIRNESS_POINTS + _EPS
         level = [o for o in group if o.gap <= limit]
         rest = [o for o in group if o.gap > limit]
@@ -99,10 +104,10 @@ def rank(options: Sequence[Scored]) -> list:
     return ordered
 
 
-def improves(option: Scored, current_failing: int, current_gap: float) -> bool:
-    """Fewer failing must rules than the current map, or as many and clearly fairer."""
-    if option.failing != current_failing:
-        return option.failing < current_failing
+def improves(option: Scored, current_misses: int, current_gap: float) -> bool:
+    """Fewer misses than the current map, or as many and clearly fairer."""
+    if option.misses != current_misses:
+        return option.misses < current_misses
     return option.gap <= current_gap - IMPROVE_POINTS + _EPS
 
 
@@ -135,7 +140,7 @@ class BotRound:
         self.before = before
         self.round_no = round_no
         self.before_results = before_results if before_results is not None else check(before)
-        self.current_failing = failing_must(self.before_results)
+        self.current_misses = goal_misses(failing_must(self.before_results), current)
         self.current_gap = gap(current)
         self.rounds_per_side = rounds_per_side
         self.workers = DEFAULT_WORKERS if workers is None else workers
@@ -218,7 +223,7 @@ class BotRound:
             replace(o, failing=failing, playtest=result)
             for o, (failing, result) in zip(best, played, strict=True)
         ]
-        return rank([o for o in again if improves(o, self.current_failing, self.current_gap)])
+        return rank([o for o in again if improves(o, self.current_misses, self.current_gap)])
 
     def _play(
         self, phase: str, layouts: list[Layout], seed: int, on_progress: Progress | None

@@ -77,7 +77,7 @@ def _step(round_no: int, state: dict[str, Any]) -> Step:
     return step
 
 
-async def _fix_run(layout, settings, last_round, may_start, say) -> FixRun:
+async def _fix_run(layout, settings, may_start, say) -> FixRun:
     async with PipelineRunner.open(settings) as runner:
         run_id, graph_input = runner.create(layout=layout)
         run = await runner.run(run_id, graph_input)
@@ -86,7 +86,7 @@ async def _fix_run(layout, settings, last_round, may_start, say) -> FixRun:
         while run.question:
             ask = run.question
             n, best = ask["round"], (ask["options"] or [None])[0]
-            go_on = n == MAX_FIX_ROUNDS or (n < last_round and may_start(n + 1))
+            go_on = n == MAX_FIX_ROUNDS or may_start(n + 1)
             choice = "stop" if not go_on else best["id"] if best else "skip"
             run = await runner.answer(run_id, ask["interrupt_id"], choice)
             step = _step(n, await runner.state(run_id))
@@ -106,11 +106,9 @@ def fix_run(
     layout: dict[str, Any],
     settings: Settings,
     *,
-    last_round: int = MAX_FIX_ROUNDS,
     may_start: Callable[[int], bool] = lambda _: True,
     say: Callable[[str], None] = lambda _: None,
 ) -> FixRun:
     """The graph from the layout to the scene, with `FIX_ROUNDS=luna` in `settings` and the real
-    stages. The run is stopped at `last_round`'s question, or where `may_start(n)` is False for
-    the next round n."""
-    return asyncio.run(_fix_run(layout, settings, last_round, may_start, say))
+    stages. `may_start(n)` False before round n stops the run there instead."""
+    return asyncio.run(_fix_run(layout, settings, may_start, say))

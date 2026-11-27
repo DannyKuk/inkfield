@@ -14,17 +14,18 @@ Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = th
 | No cover on A's side (60 × 40 m) | start | | none | 15.3 / 82.9 / 16.2 | 34.7 | |
 | | 1 spawns | skipped: no safe change | none | same | 34.7 | 6, $0.0044 |
 | | 2 objective | skipped: no safe change | none | same | 34.7 | 6, $0.0043 |
-| | 3 obstacles | stopped: 1 card, Add a full cover 2.4 x 2.4 m | none | same | 34.7 | 9, $0.0055 |
+| | 3 obstacles | Add a full cover 2.4 x 2.4 m (1) | none | 22.7 / 76.5 / 23.1 | 27.3 | 9, $0.0055 |
+| | 4 structure | Add a 11.4 m wall (1) | none | 39.9 / 59.0 / 40.4 | 10.1 | 9, $0.0080 |
 | X closer to B (60 × 40 m) | start | | none | 25.3 / 74.2 / 25.6 | 24.7 | |
 | | 1 spawns | Move spawn B 1 m left and 3 m up (3) | none | 34.9 / 68.1 / 33.4 | 18.1 | 12, $0.0066 |
 | | 2 objective | Move X 10.5 m left and 3 m up (2) | none | 53.5 / 49.9 / 51.8 | 3.5 | 7, $0.0047 |
 
-**Spend.** First recording (re-playing the map after a skip, which the graph no longer does): paper $0.022569, no cover $0.021473, X closer $0.011286, total $0.055328. Re-recorded through the graph, only the requests that changed: paper rounds 3–4 $0.015341, no cover rounds 2–3 $0.009806, X closer $0 (unchanged), total $0.025147. All recordings: **$0.080475**. The no-cover run was stopped at round 3's question: round 4's worst case ($0.0263) would have passed that step's $0.05 cap, so its round 4 is not recorded.
+**Spend.** First recording (re-playing the map after a skip, which the graph no longer does): paper $0.022569, no cover $0.021473, X closer $0.011286, total $0.055328. Re-recorded through the graph, only the requests that changed: paper rounds 3–4 $0.015341, no cover rounds 2–3 $0.009806 and round 4 $0.008025, X closer $0 (unchanged), total $0.033172. All recordings: **$0.088500**.
 
 **Results**
 - Paper sample: round 1 hides the spawns from each other (rules 1, 2, 5 fixed), the play stays fair and no wall changes. Round 3 fixes rule 9 without a wall but leaves team A at 44.1% as laid out (fewer failing rules ranks first). Round 4 adds a wall and makes it fair again; rule 3 (spawn camping) still fails, so the scene is built with the note.
 - X closer to B: fair after round 2, by moving X 11 m towards the middle.
-- No cover on A's side: no change in rounds 1–3; round 3's only card was a full cover, not low cover for A. Not fairer than the start in this recording. (The first recording, which re-played after each skip, reached a gap of 8.7 in round 4 by removing three of B's covers.)
+- No cover on A's side: nothing in rounds 1–2; much fairer by the end (gap 34.7 → 10.1, team A 15% → 40% as laid out) from a full cover in round 3 and an 11.4 m wall in round 4, each the round's only card. Not fair yet; the planted cause (low cover only on B's side) was never addressed directly, e.g. with low cover for A.
 
 **What Luna did that surprised us**
 - Spawns moved to exactly 2 m from a wall's centre line, so 1.8 m from its face: refused by the 2 m clearance (the first recording's three proposals failed this check too). The prompt could say the distance is to the wall face, 2.2 m from the line in the map text.

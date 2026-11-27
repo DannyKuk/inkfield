@@ -48,16 +48,19 @@ def test_paper_spawns_hide_and_the_play_is_fair_without_wall_changes_until_round
     assert done.cost_usd == pytest.approx(sum(s.cost_usd for s in steps))
 
 
-def test_no_cover_on_a_finds_nothing_until_round_3(tmp_path):
-    # The recording stopped at round 3's card: round 4 would have passed the spend cap.
-    done = run("no-cover-a", tmp_path, last_round=3)
+def test_no_cover_on_a_gets_much_fairer_but_only_in_rounds_3_and_4(tmp_path):
+    done = run("no-cover-a", tmp_path)
     steps = done.steps
-    assert all(s.failing == [] and round(s.gap, 1) == 34.7 for s in steps)
+    assert all(s.failing == [] for s in steps)
+    assert [round(s.gap, 1) for s in steps] == [34.7, 34.7, 34.7, 27.3, 10.1]
     # Spawn moves of 1-2 m and X moves change nothing: the low cover near B decides.
     assert [s.problem for s in steps[1:3]] == ["no_safe_change"] * 2
-    assert steps[3].cards == ["Add a full cover 2.4 x 2.4 m"] and steps[3].approved is None
+    assert steps[3].cards == ["Add a full cover 2.4 x 2.4 m"] == [steps[3].approved]
+    assert steps[4].cards == ["Add a 11.4 m wall"] == [steps[4].approved]
+    assert steps[-1].gap < steps[0].gap - 20 and not steps[-1].goal_met
     assert done.note.startswith("No more rounds: rule 12 still fails")
-    assert sum(s.requests for s in steps) == 21
+    assert sum(s.requests for s in steps) == 30
+    assert done.cost_usd == pytest.approx(sum(s.cost_usd for s in steps))
 
 
 def test_x_near_b_is_fair_after_moving_spawn_b_and_x(tmp_path):

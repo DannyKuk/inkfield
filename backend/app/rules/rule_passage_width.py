@@ -4,9 +4,10 @@ from math import ceil, floor, hypot
 
 import numpy as np
 from scipy import ndimage
+from scipy.spatial import ConvexHull
 
 from app.rules.base import RuleContext, RuleResult, rule
-from app.rules.gaps import Gap, build_index, find_gaps, obstacles
+from app.rules.gaps import TOUCH_M, Gap, build_index, find_gaps, obstacles, to_edge
 from app.rules.grid import Grid, _mark_capsule, _mark_polygon
 from app.rules.passages import across_lanes, one_per_passage
 from app.rules.paths import distance_field
@@ -17,6 +18,7 @@ FINE_M = 0.1  # the walk test's cell: a 0.5 m passage at any angle still has flo
 SIDE_M = 0.25  # the floor this close beside a gap says which side it is on (not past a wall)
 DEEP_M = 0.5  # and the floor this close is where the walk round starts
 SHUT_M = 0.05  # half the thickness of the line that shuts a gap
+ROUND_M = 2.0  # a walk round a cluster of covers stays this close to it
 
 
 @rule(9)
@@ -30,6 +32,7 @@ def passage_width(ctx: RuleContext) -> RuleResult:
     if narrow:
         seams = [g for g in gaps if round(g.width, 1) < shut_m]
         test = WalkTest(ctx, index, narrow, seams, cfg)
+        test.drop_clusters(narrow, index, min_m, shut_m)
         lanes = across_lanes(narrow, index, min_m, shut_m)
         narrow = sorted(
             (g for g, lane in zip(narrow, lanes, strict=True) if test.way_through(g, lane)),
@@ -80,6 +83,7 @@ class WalkTest:
         # open floor away from the map's edge: a free cell with the map all round it
         whole = ndimage.binary_erosion(np.pad(on_map, 1, constant_values=True), np.ones((3, 3)))
         open_floor = up(whole[1:-1, 1:-1] & ~blocked)
+        self.walls = up(~on_map)  # walls and off the map: floor near them is not between covers
         edge = np.zeros(base.shape, bool)  # the sheet's own edge is outside too
         edge[0, :], edge[-1, :] = cr0 == 0, cr1 == rows
         edge[:, 0], edge[:, -1] = edge[:, 0] | (cc0 == 0), edge[:, -1] | (cc1 == cols)
@@ -95,7 +99,10 @@ class WalkTest:
             item = index.items[n]
             if item.polygon is None:
                 for e in item.edges:
-                    _mark_capsule(base, FINE_M, self._local(e[:2]), self._local(e[2:]), item.radius)
+                    for sheet in (base, self.walls):
+                        _mark_capsule(
+                            sheet, FINE_M, self._local(e[:2]), self._local(e[2:]), item.radius
+                        )
             else:
                 _mark_polygon(base, FINE_M, [self._local(p) for p in item.polygon])
         for gap in seams:
@@ -112,6 +119,118 @@ class WalkTest:
         self.base |= past
         self.shut |= past
         self.labels[past] = 0
+
+    def drop_clusters(self, narrow: list[Gap], index, min_m: float, shut_m: float) -> None:
+        """Floor cut off only between covers counts as part of them, so its gaps lead nowhere, when
+        no wall is near it, it is nowhere `min_m` across, it opens onto one region only and walking
+        round the covers instead of through adds at most `detour_m`."""
+        touching = [self._touching(g) for g in narrow]
+        boxes = ndimage.find_objects(self.labels)
+        near_wall = ndimage.distance_transform_edt(~self.walls) * FINE_M <= shut_m
+        pocket = {
+            n
+            for n in sorted(set().union(*touching))
+            if self._pocket(self.labels[boxes[n - 1]] == n, boxes[n - 1], near_wall, min_m)
+        }
+        group = {n: n for n in pocket}
+
+        def root(n: int) -> int:
+            while group[n] != n:
+                n = group[n]
+            return n
+
+        for found in touching:
+            mine = sorted(found & pocket)
+            for n in mine[1:]:
+                group[root(n)] = root(mine[0])
+        for top in sorted({root(n) for n in pocket}):
+            members = {n for n in pocket if root(n) == top}
+            gaps = [g for g, found in zip(narrow, touching, strict=True) if found & members]
+            beyond = set().union(*(found for found in touching if found & members)) - members
+            if len(beyond) != 1:
+                continue  # it leads on to other floor (a ring round real floor)
+            ground = beyond.pop()
+            entries = [
+                g
+                for g, found in zip(narrow, touching, strict=True)
+                if ground in found and found & members
+            ]
+            cells = np.isin(self.labels, sorted(members))
+            if self._round_adds(cells, gaps, entries, ground, index) <= self.detour_m:
+                self.base |= cells
+                self.shut |= cells
+                self.labels[cells] = 0
+
+    def _touching(self, gap: Gap) -> set[int]:
+        """The regions right beside the gap on either side, once every narrow gap is shut."""
+        mx, my = self._local(gap.middle)
+        half = gap.width / 2 + SIDE_M + FINE_M
+        rows, cols = self.labels.shape
+        r0, c0 = max(floor((my - half) / FINE_M), 0), max(floor((mx - half) / FINE_M), 0)
+        r1, c1 = min(ceil((my + half) / FINE_M), rows), min(ceil((mx + half) / FINE_M), cols)
+        rr, cc = np.mgrid[r0:r1, c0:c1]
+        x, y = (cc + 0.5) * FINE_M - mx, (rr + 0.5) * FINE_M - my
+        length = hypot(gap.b[0] - gap.a[0], gap.b[1] - gap.a[1])
+        dx, dy = (gap.b[0] - gap.a[0]) / length, (gap.b[1] - gap.a[1]) / length
+        beside = (np.abs(x * dx + y * dy) <= gap.width / 2) & (np.abs(x * -dy + y * dx) <= SIDE_M)
+        found = self.labels[r0:r1, c0:c1][beside]
+        return {int(n) for n in np.unique(found[found > 0])}
+
+    def _pocket(self, region: np.ndarray, box, near_wall: np.ndarray, min_m: float) -> bool:
+        """Floor no wall bounds, away from the sheet's edge, nowhere `min_m` across."""
+        rows, cols = self.labels.shape
+        r, c = box
+        if r.start == 0 or c.start == 0 or r.stop == rows or c.stop == cols:
+            return False  # cut by the sheet's edge: its size is unknown
+        if (near_wall[box] & region).any():
+            return False
+        return 2 * ndimage.distance_transform_edt(np.pad(region, 1)).max() * FINE_M < min_m
+
+    def _round_adds(self, cells, gaps: list[Gap], entries: list[Gap], ground: int, index) -> float:
+        """How much longer walking round the cluster is than walking through it, at worst, between
+        floor just outside its outline beside two of its entries."""
+        rows, cols = np.nonzero(cells)
+        parts = [np.column_stack([(cols + 0.5) * FINE_M, (rows + 0.5) * FINE_M])]
+        for p in sorted({q for g in gaps for q in (g.a, g.b)}):  # the covers its gaps end on
+            near = index.near_box((p[0] - TOUCH_M, p[1] - TOUCH_M, p[0] + TOUCH_M, p[1] + TOUCH_M))
+            for item in (index.items[n] for n in sorted(near)):
+                if item.polygon is not None and any(
+                    to_edge(*p, e)[0] <= TOUCH_M for e in item.edges
+                ):
+                    parts.append(np.array([self._local(q) for q in item.polygon]))
+        xy = np.concatenate(parts)
+        hull = ConvexHull(xy)
+        (x0, y0), (x1, y1) = xy.min(axis=0) - ROUND_M, xy.max(axis=0) + ROUND_M
+        r0, c0 = max(floor(y0 / FINE_M), 0), max(floor(x0 / FINE_M), 0)
+        r1 = min(ceil(y1 / FINE_M), self.shut.shape[0])
+        c1 = min(ceil(x1 / FINE_M), self.shut.shape[1])
+        rr, cc = np.mgrid[r0:r1, c0:c1]
+        at = np.stack([(cc + 0.5) * FINE_M, (rr + 0.5) * FINE_M], axis=-1)
+        inside = (at @ hull.equations[:, :2].T + hull.equations[:, 2] <= FINE_M / 2).all(axis=-1)
+        size = ((c1 - c0) * FINE_M, (r1 - r0) * FINE_M)
+        solid = Grid(size, FINE_M, self.shut[r0:r1, c0:c1] | inside)
+        open_ = Grid(size, FINE_M, self.base[r0:r1, c0:c1])
+        outside = (self.labels[r0:r1, c0:c1] == ground) & ~inside
+        if not outside.any():
+            return np.inf
+        starts = []
+        for gap in entries:
+            mx, my = self._local(gap.middle)
+            far = np.hypot(at[..., 0] - mx, at[..., 1] - my)[outside]
+            k = int(np.lexsort((cc[outside], rr[outside], np.round(far, 6)))[0])
+            starts.append(
+                ((cc[outside][k] - c0 + 0.5) * FINE_M, (rr[outside][k] - r0 + 0.5) * FINE_M)
+            )
+        starts = sorted(set(starts))
+        worst = 0.0
+        for i, p in enumerate(starts[:-1]):
+            round_, through = distance_field(solid, p), distance_field(open_, p)
+            for q in starts[i + 1 :]:
+                cell = solid.cell_of(q)
+                worst = max(worst, float(round_[cell] - through[cell]))
+                if worst > self.detour_m:
+                    return worst
+        return worst
 
     def way_through(self, gap: Gap, lane: bool = False) -> bool:
         """`lane`: the gap runs across a lane 2 m or longer, whose end is no nook."""

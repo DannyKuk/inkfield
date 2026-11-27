@@ -35,3 +35,27 @@ def test_paper_spawns_hide_and_the_play_stays_fair_before_any_wall_changes(tmp_p
     assert len(steps[4].layout["walls"]) == len(drawn["walls"]) + 1
     assert sum(s.requests for s in steps) == 35
     assert sum(s.cost_usd for s in steps) == pytest.approx(0.022569, abs=1e-6)
+
+
+def test_no_cover_on_a_gets_much_fairer_but_only_by_round_4(tmp_path):
+    steps = run("no-cover-a", tmp_path)
+    assert all(s.failing == [] for s in steps)
+    assert [round(s.gap, 1) for s in steps] == [34.7, 33.2, 34.7, 30.0, 8.7]
+    # Spawn moves of 1-2 m and X moves change nothing: the cover by B's hold spots decides.
+    assert [s.problem for s in steps[1:3]] == ["no_safe_change"] * 2
+    assert steps[3].approved == "Add a full cover 1 x 1 m"
+    assert steps[4].approved == "Remove cover 2, remove cover 3, remove cover 6"
+    assert steps[-1].gap < steps[0].gap - 20 and not steps[-1].goal_met
+    assert sum(s.requests for s in steps) == 26
+    assert sum(s.cost_usd for s in steps) == pytest.approx(0.021473, abs=1e-6)
+
+
+def test_x_near_b_is_fair_after_moving_spawn_b_and_x(tmp_path):
+    steps = run("x-near-b", tmp_path)
+    assert [round(s.gap, 1) for s in steps] == [24.7, 18.1, 3.5]
+    assert steps[1].approved == "Move spawn B 1 m left and 3 m up"
+    assert steps[2].approved == "Move X 10.5 m left and 3 m up"
+    assert steps[-1].goal_met and in_band(steps[-1])  # no round 3 or 4
+    assert load_map("x-near-b")["walls"] == steps[-1].layout["walls"]
+    assert sum(s.requests for s in steps) == 19
+    assert sum(s.cost_usd for s in steps) == pytest.approx(0.011286, abs=1e-6)

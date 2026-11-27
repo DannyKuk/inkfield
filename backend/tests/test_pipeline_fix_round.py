@@ -28,7 +28,7 @@ from app.fixes.answer import Proposal
 from app.fixes.memo import memo_for
 from app.fixes.propose import Proposed
 from app.layout import Layout
-from app.llm.cost import CostCallback
+from app.llm.cost import CallStore, CostCallback
 from app.main import create_app
 from app.settings import Settings
 from tests.test_api_runs import settle
@@ -230,6 +230,23 @@ def test_a_retry_is_a_new_try_with_its_own_calls(settings: Settings, round_parts
     assert len(round_parts.luna.seen) == 2  # the failed call is not kept: the retry asks again
     memo = memo_for(run.id, 1, 0, settings), memo_for(run.id, 1, 1, settings)
     assert (memo[0].get(0), memo[1].get(0) is not None) == (None, True)
+
+
+def test_a_retry_after_a_round_that_spent_its_budget_gets_a_fresh_one(
+    settings: Settings, round_parts
+) -> None:
+    round_parts.luna = FakeLuna(script=[said("not json")] * 2 + [said(THREE_GOOD)], cost=0.012)
+    run, _ = start(settings, Calls())
+    assert (run.question["problem"], run.question["retry"]) == ("failed", "retry")
+    assert run.cost_usd == pytest.approx(0.024)  # two calls: more than the $0.02 round budget
+    run = answer(settings, run.id, run.question["interrupt_id"], "retry")
+    assert run.question["problem"] is None and len(run.question["options"]) == 3
+    assert len(round_parts.luna.seen) == 3  # the retry's call was not refused
+    calls = CallStore(settings.runs_dir / "runs.sqlite").calls(run.id)
+    assert [c.tag for c in calls] == ["fix round 1"] * 2 + ["fix round 1 try 1"]
+    assert run.cost_usd == pytest.approx(0.036)  # the run's total counts both tries
+    state = with_runner(settings, lambda runner: runner.state(run.id))
+    assert state["cost_usd"] == pytest.approx(0.036)  # and so does the state's
 
 
 def test_the_stub_round_is_the_default(

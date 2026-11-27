@@ -102,12 +102,14 @@ def run_fix_round(
     rounds_per_side: int = ROUNDS_PER_SIDE,
     workers: int | None = None,
     memo: CallMemo | None = None,
+    try_no: int = 0,
 ) -> FixRound:
     """Call 1, bots; call 2 with call 1's results unless an option met the goal; re-test the best.
 
     `check_report` and `playtest` are the check and playtest stages' reports of `layout`
     (`check_report` None: checked here). `on_event` gets each `propose_fixes` progress event.
-    `memo` keeps each answered call, and a call it already holds is not made again."""
+    `memo` keeps each answered call, and a call it already holds is not made again.
+    `try_no`: the retries of this round so far; each try has its own budget."""
     before = layout if isinstance(layout, Layout) else Layout.model_validate(layout)
     rules = [RuleResult(**r) for r in check_report["rules"]] if check_report else check(before)
     outcome = round_outcome(rules, _shares(playtest), round_no - 1)
@@ -153,6 +155,7 @@ def run_fix_round(
                 budget_usd=budget_usd,
                 settings=settings,
                 llm_for=llm_for,
+                try_no=try_no,
             )
             if memo and got.stopped is None:  # a stopped call is asked again on a rerun
                 memo.put(n, got)
@@ -183,9 +186,11 @@ def run_fix_round(
     shown = len(cards) >= MIN_OPTIONS
     problem: Problem | None = None
     if not shown:
-        spent = round_spent(ledger_for(run_id, settings or get_settings(), tag=round_tag(round_no)))
-        # A retry runs on the same round budget, so a spent budget after options were played
-        # has nothing to retry; a failed request or no readable proposal can be tried again.
+        spent = round_spent(
+            ledger_for(run_id, settings or get_settings(), tag=round_tag(round_no, try_no))
+        )
+        # A spent budget after options were played is a round that did its work: a retry would
+        # pay for the same again. A failed request or no readable proposal can be tried again.
         done = played_any and spent >= budget_usd if stopped else bool(numbered or refusals)
         problem = "no_safe_change" if done else "failed"
     return FixRound(

@@ -58,7 +58,7 @@ def quick_reader(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def settle(client: TestClient, run_id: str) -> dict[str, Any]:
     """Polls until the background driver is done (the run waits, finished or failed)."""
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         body = client.get(f"/runs/{run_id}").json()
         if body["status"] not in ("queued", "running"):

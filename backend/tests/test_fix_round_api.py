@@ -209,6 +209,18 @@ def test_only_the_offered_answers_are_taken(client: TestClient) -> None:
     assert settle(client, run["id"])["question"] == run["question"]
 
 
+def test_a_fair_playtest_ends_the_rounds_early(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = stubs.playtest
+    monkeypatch.setattr("app.agent.stubs.playtest", lambda n: real(5 if n >= 2 else n))
+    run = start(client)
+    run = answer(client, run, run["question"]["options"][0]["id"])
+    assert (run["status"], run["stage"], run["question"]) == ("done", "scene", None)
+    assert len(run["versions"]) == 2  # round 2 was never asked
+    assert [s["stage"] for s in run["stages"]].count("propose_fixes") == 1
+
+
 def to_round_3(client: TestClient) -> dict[str, Any]:
     return answer(client, answer(client, start(client), "skip"), "skip")
 
@@ -267,7 +279,8 @@ def test_a_small_map_runs_through_every_round(
     assert len(run["versions"]) == 4
 
 
-def test_a_run_paused_before_this_shape_asks_to_try_again(settings: Settings) -> None:
+def test_approve_without_a_fix_round_asks_as_a_failed_round(settings: Settings) -> None:
+    """The guard only: `approve` reached with no `fix_round` in the state, not an old pause."""
     run = start_pipeline(settings)
 
     async def old_checkpoint(runner: Any) -> Any:

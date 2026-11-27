@@ -106,7 +106,7 @@ def test_fixture_answers_have_the_shape_of_the_real_stages() -> None:
     for round_no in (1, 2, 5):
         assert shape(stubs.playtest(round_no)) == shape(real)
     fair = [stubs.playtest(n)["fair"] for n in (1, 2, 3, 4, 5)]
-    assert fair == [False, False, False, False, True]  # the routing tests rely on it
+    assert fair == [False, False, False, False, True]  # unfair through the last round, then fair
 
 
 # merging batches

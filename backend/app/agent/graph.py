@@ -135,7 +135,9 @@ def build_graph(
 
     def approve(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("approve", state, config)
-        found = state.get("fix_round") or INTERRUPTED  # a checkpoint from before this shape
+        # No KeyError for an old checkpoint; a run paused before this shape resumes with its old
+        # question and apply then finds no option, so its answered fix is skipped.
+        found = state.get("fix_round") or INTERRUPTED
         answer = interrupt(fix_round_ask(state["round"], found))
         entry = {"round": state["round"], "answer": answer}
         return {"approved": [*state.get("approved", []), entry]}

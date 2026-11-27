@@ -23,7 +23,7 @@ Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = th
 **Spend.** First recording (re-playing the map after a skip, which the graph no longer does): paper $0.022569, no cover $0.021473, X closer $0.011286, total $0.055328. Re-recorded through the graph, only the requests that changed: paper rounds 3–4 $0.015341, no cover rounds 2–3 $0.009806 and round 4 $0.008025, X closer $0 (unchanged), total $0.033172. All recordings: **$0.088500**.
 
 **Results**
-- Paper sample: round 1 hides the spawns from each other (rules 1, 2, 5 fixed), the play stays fair and no wall changes. Round 3 fixes rule 9 without a wall but leaves team A at 44.1% as laid out (fewer failing rules ranks first). Round 4 adds a wall and makes it fair again; rule 3 (spawn camping) still fails, so the scene is built with the note.
+- Paper sample: round 1 hides the spawns from each other (rules 1, 2, 5 fixed), the play stays fair and no wall changes. Round 3 fixes rule 9 without a wall but leaves team A at 44.1% as laid out. The card's re-test had it fair (52.1%, gap 3.5); the playtest after approval did not ([ranking](../decisions/fix-rounds.md#proposed-fairness-counts-as-one-failing-rule-2026-11-27-309-not-confirmed)). Round 4 adds a wall and makes it fair again; rule 3 (spawn camping) still fails, so the scene is built with the note.
 - X closer to B: fair after round 2, by moving X 11 m towards the middle.
 - No cover on A's side: nothing in rounds 1–2; much fairer by the end (gap 34.7 → 10.1, team A 15% → 40% as laid out) from a full cover in round 3 and an 11.4 m wall in round 4, each the round's only card. Not fair yet; the planted cause (low cover only on B's side) was never addressed directly, e.g. with low cover for A.
 

@@ -137,6 +137,28 @@ Ranking cases (numbers given, not measured):
 | R3 | P: (2, 2 pts, 3); Q: (2, 9 pts, 1.5) | P first: Q is more than 3 points less fair |
 | R4 | Current map (2, 5 pts); option (2, 3 pts) | Not shown: not 3 points fairer, no rule fixed |
 
+#### Proposed: fairness counts as one failing rule (2026-11-27, #309, not confirmed)
+
+**Proposed rule:** rank, and decide "improves", by the number of failing goal checks: the failing must rules plus rule 12 when the play is outside 45–55%. Ties go as now (within 3 points of the best gap by change cost, then gap). The code is unchanged until the user confirms.
+
+Why: the goal is every must rule *and* a fair play, and the round outcome and the cards already list unfairness as rule 12. Today fairness only breaks ties, so a card that fixes a must rule but makes a fair map unfair ranks first and is shown as an improvement.
+
+What happened in paper round 3: all three cards failed only rule 3 and were fair on the re-test, so the order was not a rules-over-fairness case. The first card (gap 3.5) beat a fairer one (1.6) on cost. The 44.1% came from the playtest after approval: the same layout played 52.1% / 53.5% on the re-test and 44.1% / 52.1% in the playtest, 8 points apart as laid out (follow-up: re-test and playtest disagree).
+
+Columns: failing must rules, gap in points (fair = 5 or less), cost. "Not shown" means the option doesn't improve on the current map.
+
+| # | Current map | Options | Order now | Proposed (12 counts) | Fair first |
+|---|---|---|---|---|---|
+| F1 | Paper round 3: [3, 9], 1.7 | P low cover + shrink ([3], 3.5, 6); Q full cover + shrink ([3], 1.6, 7); R both covers ([3], 3.9, 10) (recorded re-test) | P, Q, R | P, Q, R | P, Q, R |
+| F2 | Paper round 3: [3, 9], 1.7 | P ([3], 5.9, 6), the playtest's numbers; Q ([3], 1.6, 7) | Q, P | Q; P not shown (it trades rule 9 for fairness) | Q, P |
+| F3 | [], 12 | P ([], 4, 5) meets the goal; Q ([], 6.5, 3) | Q, P (within 3 points, cheaper) | P, Q | P, Q |
+| F4 | [3, 9], 1 | P ([], 7, 3); Q ([9], 1, 3) | P, Q | Q, P (both count 1, Q fairer) | Q, P |
+| F5 | [3, 9], 12 | P ([3], 9, 3); Q ([3, 9], 2, 3) | P, Q | Q, P (both count 2, Q fairer) | Q, P |
+| F6 | [3, 9], 12 | P ([], 6.5, 3); Q ([3, 9], 2, 3) | P, Q | P, Q (1 against 2) | Q, P |
+| F7 | [], 8 | P ([], 2, 4) fails suggest rule 7; Q ([], 2.5, 5) | P, Q | P, Q | P, Q |
+
+"Fair first" (fair options before unfair ones, then the order now; "improves" as now) differs from the proposal in F2, where it still shows P, and in F6. There, fixing two must rules at the price of a 6.5-point gap is worth more than a fair play with both still failing. Suggest rules never rank (F7).
+
 **Consequences**
 - On the paper sample the rules, not the bots, start the rounds; fixing the rules first can make the map less fair for a round (case 1), which round 2 (X) then fixes. The spike's 18 m move would now give spawn A's team 100%.
 - Rule 9 there can be fixed only by changing cover (round 3), so the run reaches round 3 even when spawns and X are fixed.

@@ -36,6 +36,7 @@ pythonpath = ["."]
 markers = [
     "blender: needs a real Blender install (deselect with -m \"not blender\")",
     "real_stages: the pipeline's check and playtest run the rules engine and the bots, not fixtures",
+    "real_fixes: FIX_ROUNDS=luna, so propose_fixes runs a real fix round (proposer and bots)",
     "serial: asserts wall-clock time, so it runs alone (skipped under -n; run with -m serial)",
 ]
 

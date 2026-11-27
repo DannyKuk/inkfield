@@ -44,6 +44,9 @@ class VersionOut(BaseModel):
     version: int
     stage: str
     note: str
+    round: int | None = None  # made by `apply`: its fix round, approved option id, change cost
+    option: str | None = None
+    cost: float | None = None
 
 
 class StageOut(BaseModel):
@@ -87,7 +90,7 @@ async def run_out(request: Request, run_id: str) -> RunOut:
     return RunOut(
         **{k: getattr(run, k) for k in RunOut.model_fields if hasattr(run, k)},
         layout=versions[-1]["layout"] if versions else None,
-        versions=[VersionOut(**{k: v[k] for k in VersionOut.model_fields}) for v in versions],
+        versions=[VersionOut(**{k: v.get(k) for k in VersionOut.model_fields}) for v in versions],
         stages=[StageOut(**asdict(s)) for s in _runner(request).stages.list(run_id)],
     )
 

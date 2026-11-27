@@ -1,0 +1,72 @@
+"""The fix stages: a fix round for `propose_fixes`, and the approved option's layout for `apply`."""
+
+import logging
+from collections.abc import Mapping
+from typing import Any
+
+from app.fixes.actions import ActionRefused, apply_actions, parse_actions
+from app.fixes.memo import memo_for
+from app.fixes.propose import LlmFor
+from app.fixes.rank import ROUNDS_PER_SIDE
+from app.fixes.round import Events, run_fix_round
+from app.layout import Layout
+from app.llm.factory import make_llm
+from app.settings import Settings
+
+log = logging.getLogger(__name__)
+
+BOT_ROUNDS_PER_SIDE = ROUNDS_PER_SIDE  # per option played; tests lower it
+WORKERS: int | None = None  # the bots' processes; None: the bots' default
+
+
+class RoundStopped(Exception):
+    """The run was cancelled: the round ends at its next progress step."""
+
+
+def luna(settings: Settings) -> LlmFor:
+    """The proposer's model, its calls on the ledger it is given. Tests replace this."""
+    return lambda ledger: make_llm(settings, ledger=ledger)
+
+
+def propose_round(
+    run_id: str,
+    round_no: int,
+    layout: dict[str, Any],
+    check: Mapping[str, Any],
+    playtest: Mapping[str, Any],
+    retries: int,
+    on_event: Events,
+    settings: Settings,
+) -> tuple[dict[str, Any], float]:
+    """What the round found (the question's fields; each card has its actions and `after`) and
+    its model spend. Answered calls are kept per try (`retries` so far), so a rerun reuses them."""
+    found = run_fix_round(
+        run_id,
+        round_no,
+        layout,
+        check,
+        playtest,
+        on_event=on_event,
+        settings=settings,
+        llm_for=luna(settings),
+        rounds_per_side=BOT_ROUNDS_PER_SIDE,
+        workers=WORKERS,
+        memo=memo_for(run_id, round_no, retries, settings),
+    )
+    return found.found(), found.cost_usd
+
+
+def applied(layout: dict[str, Any], round_no: int, option: Mapping[str, Any]) -> dict[str, Any]:
+    """The option's actions done on `layout`; if that is not the `after` the user approved (the
+    code changed while the run waited), the approved `after` is kept and the gap logged."""
+    after = Layout.model_validate(option["after"]).model_dump(mode="json")
+    try:
+        actions = parse_actions(round_no, option["actions"])
+        done = apply_actions(Layout.model_validate(layout), round_no, actions)
+    except ActionRefused as error:
+        log.warning("option %s no longer applies (%s): kept as approved", option["id"], error)
+        return after
+    if (new := done.model_dump(mode="json")) != after:
+        log.warning("option %s now gives another layout: kept as approved", option["id"])
+        return after
+    return new

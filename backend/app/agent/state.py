@@ -1,7 +1,7 @@
 """The graph's state: plain JSON (layouts are dicts), so a checkpoint stores it as it is."""
 
 import operator
-from typing import Annotated, Any, TypedDict
+from typing import Annotated, Any, NotRequired, TypedDict
 
 STAGES = (
     "read",
@@ -21,6 +21,9 @@ class LayoutVersion(TypedDict):
     stage: str  # the stage that made it: "read" or "apply"
     note: str  # one line: what changed
     layout: dict[str, Any]
+    round: NotRequired[int]  # made by "apply": the fix round, the approved option and its cost
+    option: NotRequired[str]
+    cost: NotRequired[float]
 
 
 class PipelineState(TypedDict, total=False):
@@ -35,7 +38,7 @@ class PipelineState(TypedDict, total=False):
     round: int  # fix round, from 1
     check: dict[str, Any]  # rule results
     playtest: dict[str, Any]  # bot results
-    fix_round: dict[str, Any]  # what the round found: {"options", "problem", "escalation"}
+    fix_round: dict[str, Any]  # the question's {"options", "problem", "escalation", "failing"}
     approved: list[dict[str, Any]]  # one entry per answer: {"round", "answer"}
     scene: dict[str, Any]
     cost_usd: Annotated[float, operator.add]  # every node adds its model spend

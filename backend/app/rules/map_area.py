@@ -593,8 +593,10 @@ def _overshoots(
     crossed = _crossings(a, d, a, d, skew[of])
     at = np.concatenate([t.T, crossed], axis=1)  # (segments, junctions) where along, 0 to 1
     # only a corner of the outline counts: a crossing out in the open is drawing (a + cover)
-    spot = a[:, None] + np.nan_to_num(at)[..., None] * d[:, None]
-    at[~_at(grid, near_held, spot.reshape(-1, 2)).reshape(at.shape)] = np.nan
+    row, col = np.nonzero(np.isfinite(at))
+    spot = a[row] + at[row, col][:, None] * d[row]
+    out = ~_at(grid, near_held, spot)
+    at[row[out], col[out]] = np.nan
     with np.errstate(invalid="ignore"):
         lo, hi = np.nanmin(at, axis=1, initial=np.inf), np.nanmax(at, axis=1, initial=-np.inf)
     # metres from each end to the nearest junction on its piece, or in the gap past its far end
@@ -629,12 +631,12 @@ def _feet_past_joints(walls: _Walls, t: np.ndarray, off: np.ndarray, of: np.ndar
     another piece or gap of the same straight wall: as drawn whole, the junction is there."""
     n = len(walls.a)
     run = walls.runs[of]
-    within = np.isfinite(t) & ~off
-    for e, i in zip(*np.nonzero(np.isfinite(t[:, :n]) & off[:, :n]), strict=True):
-        others = run == run[i]
-        others[i] = False
-        if within[e, others].any():
-            t[e, i] = np.nan
+    within = csr_matrix(np.isfinite(t) & ~off)
+    by_run = csr_matrix((np.ones(len(run)), (np.arange(len(run)), run)))
+    elsewhere = (within @ by_run).toarray() > 0  # (ends, runs)
+    e, i = np.nonzero(np.isfinite(t[:, :n]) & off[:, :n])
+    drop = elsewhere[e, run[i]]
+    t[e[drop], i[drop]] = np.nan
 
 
 def _crossings(

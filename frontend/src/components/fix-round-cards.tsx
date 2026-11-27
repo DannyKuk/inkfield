@@ -171,6 +171,7 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
                   if (el) approveButtons.current.set(option.id, el);
                   else approveButtons.current.delete(option.id);
                 }}
+                onBlur={() => setSelected((now) => (now === option.id ? null : now))}
                 onEnlarge={() => setEnlarged(option.id)}
                 onApprove={() => onAnswer(option.id)}
               />
@@ -246,6 +247,7 @@ function OptionCard({
   sending,
   selected,
   approveRef,
+  onBlur,
   onEnlarge,
   onApprove,
 }: {
@@ -255,6 +257,8 @@ function OptionCard({
   sending: boolean;
   selected: boolean;
   approveRef: (el: HTMLButtonElement | null) => void;
+  /** The pick only stands while Enter really approves it, i.e. while Approve has focus. */
+  onBlur: () => void;
   onEnlarge: () => void;
   onApprove: () => void;
 }) {
@@ -286,7 +290,7 @@ function OptionCard({
         <p className="break-words text-muted-foreground">{option.reason}</p>
       </CardContent>
       <CardFooter className="mt-auto">
-        <Button ref={approveRef} className="w-full" aria-keyshortcuts={selected ? "Enter" : undefined} disabled={sending} onClick={onApprove}>
+        <Button ref={approveRef} onBlur={onBlur} className="w-full" aria-keyshortcuts={selected ? "Enter" : undefined} disabled={sending} onClick={onApprove}>
           {sending && <Loader2 className="animate-spin" aria-hidden />}
           Approve
           {selected && <Key>Enter</Key>}

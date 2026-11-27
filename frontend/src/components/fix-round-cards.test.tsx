@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { FixRoundQuestion } from "@/lib/api";
 import fixture from "@/lib/fix-round.fixture.json";
@@ -199,7 +199,8 @@ test("the escalation line shows above the cards and above the problem", () => {
   expect(note.compareDocumentPosition(cards()[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   cleanup();
   show(failedRound);
-  expect(screen.getByText(round1.escalation)).toBeInTheDocument();
+  const problem = screen.getByText("This round couldn't finish");
+  expect(screen.getByText(round1.escalation).compareDocumentPosition(problem) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 // Keys. jsdom does not turn Enter into a click, so Enter is checked as focus on Approve (the native click).
@@ -214,6 +215,27 @@ test("a number picks that option and focuses its Approve; Enter there approves (
   expect(approve).toHaveFocus();
   expect(onAnswer).not.toHaveBeenCalled(); // picking never approves
   approve.click(); // what Enter does on a focused button
+  expect(onAnswer).toHaveBeenCalledWith("move_spawn_a");
+});
+
+test("the pick goes when focus leaves Approve, so no ring or Enter hint promises a wrong Enter", () => {
+  const onAnswer = show(round1);
+  press("2");
+  expect(cards()[1]).toHaveAttribute("data-selected", "true");
+  act(() => screen.getByRole("button", { name: /Skip this round/ }).focus());
+  expect(cards()[1]).toHaveAttribute("data-selected", "false");
+  expect(within(cards()[1]).queryByText("Enter")).not.toBeInTheDocument();
+  expect(within(cards()[1]).getByRole("button", { name: "Approve" })).not.toHaveAttribute("aria-keyshortcuts");
+  expect(onAnswer).not.toHaveBeenCalled();
+});
+
+test("picking another option moves the pick; Enter (the focused Approve's click) still approves", () => {
+  const onAnswer = show(round1);
+  press("1");
+  press("2");
+  expect(cards()[0]).toHaveAttribute("data-selected", "false");
+  expect(cards()[1]).toHaveAttribute("data-selected", "true");
+  within(cards()[1]).getByRole("button", { name: /Approve/ }).click();
   expect(onAnswer).toHaveBeenCalledWith("move_spawn_a");
 });
 

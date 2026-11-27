@@ -14,11 +14,26 @@ from pydantic import Field
 
 from app.fixes.answer import RoundLimits
 from app.fixes.config import load_config
-from app.fixes.propose import ROUND_BUDGET_USD, propose, response_format, round_tag
+from app.fixes.propose import (
+    MAX_OUTPUT_TOKENS,
+    ROUND_BUDGET_USD,
+    propose,
+    response_format,
+    round_tag,
+)
 from app.layout import Layout
 from app.llm import make_llm
-from app.llm.cost import Call, CallStore, CostCallback, RunLedger, UnknownPrice, ledger_for
-from app.llm.recording import ReplayMiss
+from app.llm.cost import (
+    Call,
+    CallStore,
+    CostCallback,
+    RunLedger,
+    UnknownPrice,
+    ledger_for,
+    load_prices,
+    price_of,
+)
+from app.llm.recording import RecordingError, RecordingLeak, ReplayMiss
 from app.settings import Settings
 from tests.test_fix_answer import VALID_ROUND_1, answer, proposal, spawn_move
 
@@ -65,16 +80,12 @@ def said(content: Any) -> AIMessage:
     return AIMessage(content=content if isinstance(content, str) else json.dumps(content))
 
 
-def asks(*calls: tuple[str, dict], invalid: int = 0) -> AIMessage:
+def asks(*calls: tuple[str, dict]) -> AIMessage:
     tool_calls = [
         {"name": name, "args": args, "id": f"call_{i}", "type": "tool_call"}
         for i, (name, args) in enumerate(calls, 1)
     ]
-    bad = [
-        {"name": "rule_check", "args": "{not json", "id": f"bad_{i}", "error": "bad json"}
-        for i in range(1, invalid + 1)
-    ]
-    return AIMessage(content="", tool_calls=tool_calls, invalid_tool_calls=bad)
+    return AIMessage(content="", tool_calls=tool_calls)
 
 
 RULE_CHECK = ("rule_check", {"actions": json.dumps([spawn_move("b", 52.7, 18.7)])})
@@ -98,9 +109,10 @@ def ledger_calls(cfg: Settings) -> list[Call]:
     return ledger_for("run-1", cfg).store.calls("run-1")
 
 
-def test_budget_and_tool_cap_are_config():
+def test_budget_output_bound_and_tool_cap_are_config():
     config = load_config()
     assert ROUND_BUDGET_USD == config["budget"]["round_usd"] == 0.02
+    assert MAX_OUTPUT_TOKENS == config["budget"]["max_output_tokens"] == 12000
     assert RoundLimits().tool_calls == config["tools"]["max_calls"] == 5
 
 
@@ -135,13 +147,13 @@ def test_a_tool_call_is_run_and_its_result_fed_back(cfg):
     assert out.cost_usd == pytest.approx(2 * TURN_COST)
 
 
-def test_unknown_and_unreadable_tool_calls_are_answered_too(cfg):
-    fake = FakeLuna(script=[asks(("delete_map", {}), invalid=1), said(VALID_ROUND_1)])
+def test_an_unknown_tool_is_answered_too(cfg):
+    fake = FakeLuna(script=[asks(("delete_map", {}), SIGHT), said(VALID_ROUND_1)])
     out, fake = run(cfg, fake)
     _, second = fake.seen[1]
     results = {m.tool_call_id: m.content for m in second if isinstance(m, ToolMessage)}
     assert results["call_1"].startswith("error: no such tool")
-    assert results["bad_1"].startswith("error: wrong input shape")
+    assert '"visible":' in results["call_2"]
     assert len(out.proposals) == 3
 
 
@@ -300,7 +312,7 @@ def test_the_request_has_the_recorded_shape_and_the_cost_reaches_the_ledger(cfg)
     )
     assert out.stopped is None and len(out.proposals) == 3
     recorded = json.loads(RECORDED_TOOL_TURN.read_text())["http"]["request"]["body"]
-    assert set(bodies[0]) == set(recorded)  # tools and the strict schema in one request
+    assert set(bodies[0]) == {*recorded, "max_completion_tokens"}  # tools and schema together
     assert bodies[0]["response_format"] == {
         "type": "json_schema",
         "json_schema": response_format(1),
@@ -356,8 +368,113 @@ def test_a_malformed_answer_through_the_real_model_gives_notes(cfg, content, not
     assert [(c.cost_usd, c.tag) for c in ledger_calls(cfg)] == [(0.002, "fix round 1")]
 
 
-def test_a_missing_recording_or_price_is_not_hidden(cfg):
-    with pytest.raises(ReplayMiss):
-        run(cfg, FakeLuna(script=[ReplayMiss("k", LUNA, FIXTURES)]))
+@pytest.mark.parametrize(
+    "fault",
+    [
+        ReplayMiss("k", LUNA, FIXTURES),
+        RecordingError("2xx answer is not JSON"),
+        RecordingLeak("a secret value is in the recording"),
+    ],
+)
+def test_setup_faults_are_not_hidden(cfg, fault):
+    with pytest.raises(type(fault)):
+        run(cfg, FakeLuna(script=[fault, said(VALID_ROUND_1)]))
+
+
+def test_an_unpriced_model_is_not_hidden(cfg):
     with pytest.raises(UnknownPrice):
         run(cfg, FakeLuna(script=[said(VALID_ROUND_1)], model="no/price"))
+
+
+# --- Answers the provider billed but the client rejected -------------------------------------
+
+
+def through_real_model(cfg: Settings, replies: list[dict], **kw: Any):
+    bodies: list[dict] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        reply = replies[min(len(bodies), len(replies)) - 1]
+        return httpx.Response(reply.pop("status", 200), json=reply)
+
+    client = httpx.Client(transport=httpx.MockTransport(handle))
+    out = propose(
+        "run-1",
+        1,
+        PAPER,
+        settings=cfg,
+        llm_for=lambda led: make_llm(cfg, ledger=led, http_client=client),
+        **kw,
+    )
+    return out, bodies
+
+
+def cut(finish: str = "length", usage: dict | None = None) -> dict:
+    body = _completion({"role": "assistant", "content": '{"diagnosis": "   '}, 0.0302)
+    body["choices"][0]["finish_reason"] = finish
+    body["usage"] = {"prompt_tokens": 2000, "completion_tokens": 60000, "cost": 0.0302}
+    if usage is not None:
+        body["usage"] = usage
+    return body
+
+
+def test_every_request_bounds_its_output(cfg):
+    _, bodies = through_real_model(cfg, [_completion({"role": "assistant", "content": "{}"}, 0)])
+    assert bodies[0]["max_completion_tokens"] == MAX_OUTPUT_TOKENS
+
+
+def test_an_answer_cut_at_the_length_limit_counts_its_billed_cost(cfg):
+    out, bodies = through_real_model(cfg, [cut()])
+    assert out.stopped == "the model call failed (LengthFinishReasonError)"
+    assert out.cost_usd == pytest.approx(0.0302)
+    again, more = through_real_model(cfg, [cut()])
+    assert more == [] and again.stopped and "budget is used up" in again.stopped
+    assert [(c.cost_usd, c.error) for c in ledger_calls(cfg)] == [
+        (0.0302, "LengthFinishReasonError")
+    ]
+
+
+def test_a_filtered_answer_counts_its_billed_cost(cfg):
+    out, _ = through_real_model(cfg, [cut("content_filter")])
+    assert out.stopped == "the model call failed (ContentFilterFinishReasonError)"
+    assert out.cost_usd == pytest.approx(0.0302)
+
+
+def test_a_cut_answer_without_a_reported_cost_is_priced_from_its_tokens(cfg):
+    usage = {"prompt_tokens": 2000, "completion_tokens": 12000, "total_tokens": 14000}
+    out, _ = through_real_model(cfg, [cut(usage=usage)])
+    assert out.cost_usd == pytest.approx(price_of(LUNA, 2000, 12000, load_prices()))
+
+
+def test_a_cut_answer_with_no_usage_counts_the_worst_case(cfg):
+    body = cut()
+    del body["usage"]
+    out, _ = through_real_model(cfg, [body])
+    assert out.cost_usd == pytest.approx(price_of(LUNA, 0, MAX_OUTPUT_TOKENS, load_prices()))
+    assert out.cost_usd > 0
+
+
+def test_tool_arguments_that_are_not_json_end_the_call_with_their_cost(cfg):
+    call = {"id": "call_1", "type": "function"}
+    call["function"] = {"name": "rule_check", "arguments": "{not json"}
+    body = _completion({"role": "assistant", "content": None, "tool_calls": [call]}, 0.0003)
+    body["choices"][0]["finish_reason"] = "tool_calls"
+    out, bodies = through_real_model(cfg, [body])
+    assert len(bodies) == 1 and out.tool_calls == 0
+    assert out.stopped == "the model call failed (JSONDecodeError)"
+    assert [(c.cost_usd, c.error) for c in ledger_calls(cfg)] == [(0.0003, "JSONDecodeError")]
+
+
+def test_a_server_error_costs_nothing(cfg):
+    out, _ = through_real_model(cfg, [{"status": 500, "error": {"message": "down"}}])
+    assert out.stopped and out.stopped.startswith("the model call failed")
+    assert [c.cost_usd for c in ledger_calls(cfg)] == [0.0]
+
+
+def test_a_dear_last_answer_is_bounded_by_the_worst_case_check(cfg):
+    store = CallStore(cfg.runs_dir / "runs.sqlite")
+    store.add("run-1", Call(LUNA, 1, 1, 0.0141, 0, tag=round_tag(1)))  # + 0.006 worst case
+    fake = FakeLuna(script=[asks(RULE_CHECK), said(VALID_ROUND_1)])
+    _, fake = run(cfg, fake)
+    assert [k.get("tool_choice") for k, _ in fake.seen] == ["none"]
+    assert fake.seen[0][0]["max_tokens"] == MAX_OUTPUT_TOKENS

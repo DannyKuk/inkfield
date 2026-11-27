@@ -26,14 +26,16 @@ from app.fixes.config import load_config
 from app.fixes.describe import describe_map
 from app.fixes.tools import FixTools
 from app.layout import Layout
-from app.llm.cost import BudgetExceeded, RunLedger, UnknownPrice, ledger_for
+from app.llm.cost import BudgetExceeded, RunLedger, UnknownPrice, ledger_for, price_of
 from app.llm.factory import bind_tools, make_llm
-from app.llm.recording import ReplayMiss
+from app.llm.recording import RecordingError, RecordingLeak, ReplayMiss
 from app.settings import Settings, get_settings
 
-ROUND_BUDGET_USD: float = load_config()["budget"]["round_usd"]
+_BUDGET = load_config()["budget"]
+ROUND_BUDGET_USD: float = _BUDGET["round_usd"]
+MAX_OUTPUT_TOKENS: int = _BUDGET["max_output_tokens"]
+_SETUP_FAULTS = (ReplayMiss, UnknownPrice, RecordingError, RecordingLeak)
 _UNKNOWN_TOOL = "error: no such tool; use rule_check, line_of_sight or walking_distance"
-_BAD_CALL = "error: wrong input shape; use the documented arguments"
 _TOOL_FAILED = "error: the tool failed on this input"
 
 LlmFor = Callable[[RunLedger], BaseChatModel]
@@ -72,6 +74,14 @@ def response_format(round_no: int) -> dict[str, Any]:
     the answer inside the request and raise on a malformed one."""
     fn = convert_to_openai_function(answer_schema(round_no), strict=True)
     return {"name": fn["name"], "schema": fn["parameters"], "strict": True}
+
+
+def _worst_request(ledger: RunLedger, model: str) -> float:
+    """A request's worst case: its output bound at the model's price (the prompt is not counted),
+    at least the ledger's reserve."""
+    if model not in ledger.prices:
+        return ledger.reserve_usd
+    return max(ledger.reserve_usd, price_of(model, 0, MAX_OUTPUT_TOKENS, ledger.prices))
 
 
 def _luna(settings: Settings) -> LlmFor:
@@ -142,11 +152,12 @@ def propose(
     except Exception as err:  # e.g. a missing key or a provider not allowed here
         return result(stopped=f"the model could not be set up ({type(err).__name__})")
 
+    worst = _worst_request(ledger, s.model)
     for turn in range(limits.tool_calls + 1):  # each tool turn spends a call, or the cap ends it
         spent = round_spent(ledger)
         if spent >= budget_usd:
             return result(stopped=_budget_reason(spent, budget_usd))
-        next_cost = max(ledger.reserve_usd, ledger.store.dearest(run_id, ledger.tag))
+        next_cost = max(worst, ledger.store.dearest(run_id, ledger.tag))
         last = (
             turn == limits.tool_calls
             or tools.calls >= tools.max_calls
@@ -154,25 +165,22 @@ def propose(
         )
         forced = {"tool_choice": "none"} if last else {}
         try:
-            bound = bind_tools(llm, tools.tools, response_format=schema, **forced)
+            bound = bind_tools(
+                llm, tools.tools, response_format=schema, max_tokens=MAX_OUTPUT_TOKENS, **forced
+            )
             reply = bound.invoke(messages)
         except BudgetExceeded as err:  # the run's own cap: the request was never sent
             return result(stopped=str(err))
-        except ReplayMiss, UnknownPrice:  # a setup fault, not a model failure: never hide it
+        except _SETUP_FAULTS:  # not a model failure, and record mode may have billed: never hide
             raise
-        except Exception as err:
+        except Exception as err:  # its billed cost, if an answer came, is on the ledger
             sent += 1
             return result(stopped=f"the model call failed ({type(err).__name__})")
         sent += 1
         if not isinstance(reply, AIMessage):
             return result(answer=None)
-        asked = [*reply.tool_calls, *reply.invalid_tool_calls]
-        if last or not asked:
+        if last or not reply.tool_calls:
             return result(answer=reply.text)
         messages.append(reply)
         messages += [_run_tool(by_name, call) for call in reply.tool_calls]
-        messages += [
-            ToolMessage(_BAD_CALL, tool_call_id=call.get("id") or "")
-            for call in reply.invalid_tool_calls
-        ]
     return result(answer=None)  # not reached: the last turn always returns

@@ -50,3 +50,4 @@ max_variants = 4  # versions of a proposal played besides the original
 
 [budget]
 round_usd = 0.02  # model spend per fix round, on the run's ledger; no new model call past it
+max_output_tokens = 12000  # per request, reasoning included: about 1.8x the largest answer seen

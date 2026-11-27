@@ -1,4 +1,4 @@
-"""The pipeline as a LangGraph graph; the fix stages (`propose_fixes`, `apply`) are stubs.
+"""The pipeline as a LangGraph graph.
 
     read <-> read_question (while the sketch leaves something unclear; read -> read after Jev)
     read -> check -> playtest -> scene (when fair or out of rounds)
@@ -11,6 +11,7 @@ resume, so bots and models get their own node before it.
 
 import asyncio
 import logging
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -22,9 +23,15 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 
-from app.agent import check_stage, playtest_stage, read_stage, scene_stage, stubs
+from app.agent import check_stage, fix_stage, playtest_stage, read_stage, scene_stage, stubs
 from app.agent.fix_contract import RETRY, STOP, fix_round_ask
-from app.agent.state import MAX_FIX_ROUNDS, PipelineState, current_layout, current_version
+from app.agent.state import (
+    MAX_FIX_ROUNDS,
+    LayoutVersion,
+    PipelineState,
+    current_layout,
+    current_version,
+)
 from app.settings import Settings, get_settings
 
 log = logging.getLogger(__name__)
@@ -39,13 +46,19 @@ INTERRUPTED = {
 NodeHook = Callable[[str, str, int], None]
 
 
-async def _to_the_end[T](fn: Callable[..., T], *args: Any) -> T:
-    """`fn` in a worker thread; a cancel waits for it, so its running model call is booked first."""
+async def _to_the_end[T](
+    fn: Callable[..., T], *args: Any, on_cancel: Callable[[], None] | None = None
+) -> T:
+    """`fn` in a worker thread; a cancel waits for it, so its running model call is booked first.
+
+    `on_cancel` is called on the first cancel, to ask `fn` to end early."""
     task = asyncio.ensure_future(asyncio.to_thread(fn, *args))
     try:
         await asyncio.wait({task})  # not `await task`: a cancel would end it before the thread
     except asyncio.CancelledError:
-        log.info("cancelled while reading: waiting for the read pass to end")
+        if on_cancel:
+            on_cancel()
+        log.info("cancelled: waiting for %s to end", getattr(fn, "__name__", "the stage"))
         while not task.done():
             try:
                 await asyncio.wait({task})
@@ -123,15 +136,30 @@ def build_graph(
         )
         return {"playtest": {**report, "layout_version": current_version(state)}}
 
-    def propose_fixes(state: PipelineState, config: RunnableConfig) -> PipelineState:
+    async def propose_fixes(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("propose_fixes", state, config)
-        tries = stubs.retries_of(state.get("approved", []), state["round"])
-        found = stubs.fix_round(
-            state["round"], current_layout(state), state["check"], state["playtest"], tries
+        write, stop = get_stream_writer(), threading.Event()
+
+        def on_event(event: dict[str, Any]) -> None:
+            if stop.is_set():
+                raise fix_stage.RoundStopped
+            write(event)
+
+        # The round blocks for minutes (model calls, bots): off the event loop. The cards and
+        # their cost are in the checkpoint before `approve` asks, so a resume never pays again.
+        found, cost = await _to_the_end(
+            fix_stage.propose_round,
+            config["configurable"]["thread_id"],
+            state["round"],
+            current_layout(state),
+            state["check"],
+            state["playtest"],
+            stubs.retries_of(state.get("approved", []), state["round"]),
+            on_event,
+            settings,
+            on_cancel=stop.set,
         )
-        for event in stubs.fix_steps(state["round"], len(found["options"])):
-            get_stream_writer()(event)
-        return {"fix_round": found}
+        return {"fix_round": found, "cost_usd": cost}
 
     def approve(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("approve", state, config)
@@ -150,11 +178,14 @@ def build_graph(
         chosen = next((o for o in options if o["id"] == answer), None)
         if chosen:  # "skip" or an unknown id changes nothing
             versions = state["layout_versions"]
-            new = {
+            new: LayoutVersion = {
                 "version": versions[-1]["version"] + 1,
                 "stage": "apply",
                 "note": chosen["label"],
-                "layout": chosen["after"],
+                "layout": fix_stage.applied(current_layout(state), state["round"], chosen),
+                "round": state["round"],
+                "option": chosen["id"],
+                "cost": chosen["cost"],
             }
             out["layout_versions"] = [*versions, new]
         return out

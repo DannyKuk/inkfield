@@ -1,6 +1,7 @@
 """Stub stage results read from the test fixtures: no model, no rules, no bots."""
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -103,6 +104,23 @@ def fix_round(
         "escalation": outcome.message,
         "failing": outcome.failing_ids,
     }
+
+
+def propose_round(
+    run_id: str,
+    round_no: int,
+    layout: dict[str, Any],
+    check: dict[str, Any],
+    playtest: dict[str, Any],
+    retries: int,
+    on_event: Callable[[dict[str, Any]], None],
+    settings: Any = None,
+) -> tuple[dict[str, Any], float]:
+    """`fix_stage.propose_round` from the fixture: no model, no bots, nothing spent."""
+    found = fix_round(round_no, layout, check, playtest, retries)
+    for event in fix_steps(round_no, len(found["options"])):
+        on_event(event)
+    return found, 0.0
 
 
 def retries_of(approved: list[dict[str, Any]], round_no: int) -> int:

@@ -45,6 +45,16 @@ def use_stub_stages(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("app.agent.playtest_stage.playtest_layout", playtest_layout)
 
 
+def use_stub_fix_round(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`propose_fixes` gives the fixture's options and progress: no model, no bots."""
+    from app.agent import stubs
+
+    def propose_round(*args):
+        return stubs.propose_round(*args)  # looked up on each call, so tests can patch it
+
+    monkeypatch.setattr("app.agent.fix_stage.propose_round", propose_round)
+
+
 def use_fake_blender(monkeypatch: pytest.MonkeyPatch) -> list:
     """The scene stage writes placeholder files; each call is kept as `(spec, glb, preview)`."""
     calls: list = []
@@ -62,9 +72,12 @@ def use_fake_blender(monkeypatch: pytest.MonkeyPatch) -> list:
 
 @pytest.fixture(autouse=True)
 def fake_stages(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Tests marked `real_stages` get the rules engine and the bots, the others the stubs."""
+    """Tests marked `real_stages` get the rules engine and the bots, the others the stubs;
+    only tests marked `real_fixes` get a real fix round."""
     if not request.node.get_closest_marker("real_stages"):
         use_stub_stages(monkeypatch)
+    if not request.node.get_closest_marker("real_fixes"):
+        use_stub_fix_round(monkeypatch)
 
 
 @pytest.fixture(autouse=True)

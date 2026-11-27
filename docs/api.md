@@ -33,7 +33,7 @@ Starting from an image takes png, jpg or heic up to 15 MB; a layout body up to 1
 | `error` | string or null | Set when `status` is `failed` |
 | `question` | Question or null | Set while `status` is `waiting` |
 | `layout` | Layout or null | Newest layout version |
-| `versions` | list of objects with `version`, `stage`, `note` | One per layout change; the first is what was read |
+| `versions` | list of objects with `version`, `stage`, `note`, `round`, `option`, `cost` | One per layout change; the first is what was read. A version made by `apply` names its fix `round`, the approved `option` id and its change `cost` (`note` is the option's label); the others have them null |
 | `stages` | list of Stage | Every stage run so far, oldest first |
 
 ### Stage

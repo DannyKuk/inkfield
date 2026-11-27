@@ -5,7 +5,7 @@ import pytest
 
 import app.fixes.validate as validate_module
 from app.fixes.actions import ActionRefused, apply_actions, parse_actions
-from app.fixes.validate import check_change, validate
+from app.fixes.validate import validate
 from app.layout import Layout
 from app.rules.base import check
 
@@ -36,20 +36,8 @@ def refusal(layout: Layout, round_no: int, *raw: dict) -> str:
     return reason
 
 
-def change_refusal(before: Layout, after: Layout) -> str:
-    with pytest.raises(ActionRefused) as err:
-        check_change(before, after)
-    assert "\n" not in str(err.value)
-    return str(err.value)
-
-
 def with_markers(layout: Layout, **markers) -> Layout:
     return layout.model_copy(update={"markers": layout.markers.model_copy(update=markers)})
-
-
-def with_walls(layout: Layout, *walls) -> Layout:
-    extra = [{"a": a, "b": b} for a, b in walls]
-    return Layout.model_validate({**layout.model_dump(), "walls": extra})
 
 
 def move_b(to):
@@ -94,7 +82,7 @@ REFUSED_CASES = [
         12,
         3,
         {"action": "add_cover", "centre": [44.3, 32.6], "size": [2, 2], "height": "low"},
-        "changed cover 2 is 2 m from X; changed cover and walls stay 4 m from each spawn and X",
+        "the new cover at (44.3, 32.6) is 2 m from X; changed cover and walls stay 4 m",
     ),
     (14, 3, {"action": "remove_wall", "index": 9}, "remove_wall is for round 4"),
 ]
@@ -113,10 +101,8 @@ def test_decision_refused_cases(case, round_no, raw, reason):
 
 def test_case_13_a_wall_that_closes_a_passage_to_1_3_m_breaks_rule_9():
     case_9 = run(PAPER, 3, {"action": "move_cover", "index": 1, "by": [-0.6, 0]})
-    before = {r.id: r for r in check(case_9)}
-    assert before[9].passed
-    after = with_walls(case_9, *[(w.a, w.b) for w in case_9.walls], ((50.1, 12.8), (50.1, 15.5)))
-    reason = change_refusal(case_9, after)
+    assert {r.id: r for r in check(case_9)}[9].passed
+    reason = refusal(case_9, 4, {"action": "add_wall", "a": [50.1, 12.8], "b": [50.1, 15.5]})
     assert reason.startswith("rule 9 (Passages wide enough) passed before and fails after: ")
 
 
@@ -134,8 +120,9 @@ def test_case_13_a_wall_that_closes_a_passage_to_1_3_m_breaks_rule_9():
 # | a cover moved past the cap, also with a resize | refused, its box centre's shift |
 # | a cover shrunk 4 m from X / height changed near X | refused / not checked |
 # | a new cover near a spawn | keep-out names the spawn |
-# | wall pieces left by a shortened wall or an opened gap | not keep-out or length checked |
-# | a new wall 0.5 m / 13 m long | refused |
+# | a wall shortened far from every marker | valid |
+# | pieces of a shortened or gapped wall near X or a moved spawn | refused, old wall's index |
+# | a gap in wall 0 and a new wall near X | the new wall named by its ends, not index 24 |
 # | a change that leaves a spawn unable to walk to X | refused |
 @pytest.mark.parametrize(
     ("round_no", "raw", "reason"),
@@ -209,23 +196,38 @@ def test_keep_out_also_holds_around_spawns():
     reason = refusal(
         OPEN, 3, {"action": "add_cover", "centre": [52.0, 20.0], "size": [2, 2], "height": "low"}
     )
-    assert reason.startswith("changed cover 1 is 2 m from spawn B")
+    assert reason.startswith("the new cover at (52, 20) is 2 m from spawn B")
 
 
-def test_wall_pieces_left_on_the_old_wall_are_not_new():
+def shorten(index, end, by_m):
+    return {"action": "shorten_wall", "index": index, "end": end, "by_m": by_m}
+
+
+def test_wall_pieces_left_by_a_shorten_or_a_gap_are_changed_shapes():
+    run(OPEN, 4, shorten(0, "b", 3.0))  # 20 m from X
     before = with_markers(OPEN, objective=(30.0, 27.0))  # 2.8 m from the wall's face
-    shortened = with_walls(before, ((20.0, 30.0), (37.0, 30.0)))
-    check_change(before, shortened)
-    gap = with_walls(before, ((20.0, 30.0), (28.5, 30.0)), ((31.5, 30.0), (40.0, 30.0)))
-    check_change(before, gap)
-    added = with_walls(before, ((20.0, 30.0), (40.0, 30.0)), ((30.0, 31.0), (30.0, 35.0)))
-    assert change_refusal(before, added).startswith("changed wall 1 is 3.8 m from X")
+    assert refusal(before, 4, shorten(0, "b", 3.0)).startswith("changed wall 0 is 2.8 m from X")
+    gap = {"action": "open_gap", "index": 0, "at_m": 10.0, "width_m": 3.0}
+    assert refusal(before, 4, gap).startswith("changed wall 0 is 3.15 m from X")
 
 
-@pytest.mark.parametrize(("end", "length"), [((30.5, 38.0), "0.5"), ((43.0, 38.0), "13")])
-def test_a_new_wall_is_one_to_twelve_metres(end, length):
-    after = with_walls(OPEN, ((20.0, 30.0), (40.0, 30.0)), ((30.0, 38.0), end))
-    assert change_refusal(OPEN, after) == f"wall 1 is {length} m long; a new wall is 1 to 12 m"
+def test_shortening_a_wall_near_a_moved_spawn_is_refused():
+    case_1 = run(PAPER, 1, move_b([52.7, 18.7]))  # 2.55 m from wall 9
+    reason = refusal(case_1, 4, shorten(9, "a", 1.0))
+    assert reason.startswith("changed wall 9 is 2.55 m from spawn B")
+
+
+def test_reasons_name_walls_in_the_layout_the_fix_was_made_on():
+    reason = refusal(
+        PAPER,
+        4,
+        {"action": "open_gap", "index": 0, "at_m": 5.0, "width_m": 2.0},
+        {"action": "add_wall", "a": [44.3, 31.0], "b": [44.3, 34.0]},
+    )
+    assert reason == (
+        "the new wall (44.3, 31)–(44.3, 34) is 1.2 m from X; "
+        "changed cover and walls stay 4 m from each spawn and X"
+    )
 
 
 def test_a_change_that_cuts_a_spawn_off_from_x_is_refused():

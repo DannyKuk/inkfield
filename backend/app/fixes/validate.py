@@ -1,5 +1,6 @@
 """Validate a fix before any bot plays it; the first broken step is the one-line reason."""
 
+from dataclasses import dataclass
 from math import hypot
 
 from app.fixes.actions import ActionRefused, FixAction, apply_actions, check_round
@@ -33,7 +34,6 @@ def check_change(
 ) -> None:
     """Steps 2-6 on what changed between two layouts; `before_results` saves a rules run."""
     _check_on_map(before, after)
-    _check_new_walls(before, after)
     _check_move_cap(before, after)
     _check_clearance(before, after)
     _check_keep_out(before, after)
@@ -91,34 +91,67 @@ def _cover_gap(p: Point, cover: Cover) -> float:
     return min(_point_segment(p, pts[i - 1], pts[i]) for i in range(len(pts)))
 
 
-def _changed_covers(before: Layout, after: Layout) -> list[int]:
-    """Indices in `after` of added, moved or resized covers (a new height alone doesn't count)."""
+@dataclass(frozen=True)
+class _Shape:
+    """A wall or cover of the layout after, named as in the layout the fix was made on."""
+
+    name: str  # "wall 9", "cover 1", or "the new wall (x, y)–(x, y)"
+    shape: Wall | Cover
+    changed: bool
+    was: list[Point] | None = None  # a changed cover's outline before
+
+    def gap(self, p: Point) -> float:
+        return (
+            _wall_gap(p, self.shape) if isinstance(self.shape, Wall) else _cover_gap(p, self.shape)
+        )
+
+    @property
+    def label(self) -> str:
+        return (
+            f"changed {self.name}"
+            if self.changed and not self.name.startswith("the ")
+            else self.name
+        )
+
+
+def _pt(p: Point) -> str:
+    return f"({_m(p[0])}, {_m(p[1])})"
+
+
+def _wall_shapes(before: Layout, after: Layout) -> list[_Shape]:
+    shapes = []
+    for wall in after.walls:
+        same = [j for j, w in enumerate(before.walls) if {w.a, w.b} == {wall.a, wall.b}]
+        if same:
+            shapes.append(_Shape(f"wall {same[0]}", wall, changed=False))
+            continue
+        # A piece left by shortening a wall or opening a gap lies on the wall it came from.
+        on = [
+            j
+            for j, w in enumerate(before.walls)
+            if _point_segment(wall.a, w.a, w.b) <= _ON_WALL_M
+            and _point_segment(wall.b, w.a, w.b) <= _ON_WALL_M
+        ]
+        name = f"wall {on[0]}" if on else f"the new wall {_pt(wall.a)}–{_pt(wall.b)}"
+        shapes.append(_Shape(name, wall, changed=True))
+    return shapes
+
+
+def _cover_shapes(before: Layout, after: Layout) -> list[_Shape]:
     old = [c.points for c in before.covers]
-    return [i for i, c in enumerate(after.covers) if c.points not in old]
-
-
-def _on_old_wall(wall: Wall, before: Layout) -> bool:
-    """A piece left by shortening a wall or opening a gap lies on the wall it came from."""
-    return any(
-        _point_segment(wall.a, w.a, w.b) <= _ON_WALL_M
-        and _point_segment(wall.b, w.a, w.b) <= _ON_WALL_M
-        for w in before.walls
-    )
-
-
-def _new_walls(before: Layout, after: Layout) -> list[int]:
-    return [i for i, w in enumerate(after.walls) if not _on_old_wall(w, before)]
-
-
-def _check_new_walls(before: Layout, after: Layout) -> None:
-    lo, hi = _CFG["min_wall_m"], _CFG["max_wall_m"]
-    for i in _new_walls(before, after):
-        wall = after.walls[i]
-        length = hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1])
-        if not lo - _EPS <= length <= hi + _EPS:
-            raise ActionRefused(
-                f"wall {i} is {_m(length)} m long; a new wall is {_m(lo)} to {_m(hi)} m"
-            )
+    new = [c.points for c in after.covers]
+    # Covers whose outline changed pair up in order with the outlines that went; added ones don't.
+    gone = iter([j for j, points in enumerate(old) if points not in new])
+    shapes = []
+    for cover in after.covers:
+        if cover.points in old:
+            shapes.append(_Shape(f"cover {old.index(cover.points)}", cover, changed=False))
+        elif (j := next(gone, None)) is not None:
+            shapes.append(_Shape(f"cover {j}", cover, changed=True, was=old[j]))
+        else:
+            centre = _pt(_box_centre(cover.points))
+            shapes.append(_Shape(f"the new cover at {centre}", cover, changed=True))
+    return shapes
 
 
 def _box_centre(points: list[Point]) -> Point:
@@ -133,44 +166,42 @@ def _check_move_cap(before: Layout, after: Layout) -> None:
     for key, frm, to in _moved_markers(before, after):
         if (d := hypot(to[0] - frm[0], to[1] - frm[1])) > cap + _EPS:
             raise ActionRefused(f"{MARKER_NAMES[key]} moves {_m(d)} m; {why}")
-    # Covers whose outline changed pair up in order; an added cover has no partner.
-    new = [c.points for c in after.covers]
-    gone = [c.points for c in before.covers if c.points not in new]
-    for i, old in zip(_changed_covers(before, after), gone, strict=False):
-        (x0, y0), (x1, y1) = _box_centre(old), _box_centre(after.covers[i].points)
+    for s in _cover_shapes(before, after):
+        if s.was is None:
+            continue
+        (x0, y0), (x1, y1) = _box_centre(s.was), _box_centre(s.shape.points)
         if (d := hypot(x1 - x0, y1 - y0)) > cap + _EPS:
-            raise ActionRefused(f"cover {i} moves {_m(d)} m; {why}")
-
-
-def _nearest_shape(p: Point, layout: Layout) -> tuple[float, str]:
-    gaps = [(_wall_gap(p, w), f"wall {i}") for i, w in enumerate(layout.walls)]
-    gaps += [(_cover_gap(p, c), f"cover {i}") for i, c in enumerate(layout.covers)]
-    return min(gaps, default=(float("inf"), ""))
+            raise ActionRefused(f"{s.name} moves {_m(d)} m; {why}")
 
 
 def _check_clearance(before: Layout, after: Layout) -> None:
     need = _CFG["marker_clearance_m"]
-    for key, _, to in _moved_markers(before, after):
-        gap, shape = _nearest_shape(to, after)
+    moved = _moved_markers(before, after)
+    if not moved:
+        return
+    shapes = _wall_shapes(before, after) + _cover_shapes(before, after)
+    for key, _, to in moved:
+        gap, name = min(((s.gap(to), s.name) for s in shapes), default=(float("inf"), ""))
         if gap <= 0:
-            raise ActionRefused(f"{MARKER_NAMES[key]} stands on {shape}")
+            raise ActionRefused(f"{MARKER_NAMES[key]} stands on {name}")
         if gap < need - _EPS:
             raise ActionRefused(
-                f"{MARKER_NAMES[key]} is {_m(gap)} m from {shape}; "
+                f"{MARKER_NAMES[key]} is {_m(gap)} m from {name}; "
                 f"a moved spawn or X needs {_m(need)} m"
             )
 
 
 def _check_keep_out(before: Layout, after: Layout) -> None:
     need = _CFG["keep_out_m"]
-    shapes = [(f"cover {i}", after.covers[i], _cover_gap) for i in _changed_covers(before, after)]
-    shapes += [(f"wall {i}", after.walls[i], _wall_gap) for i in _new_walls(before, after)]
-    for name, shape, gap_of in shapes:
+    shapes = _cover_shapes(before, after) + _wall_shapes(before, after)
+    for s in shapes:
+        if not s.changed:
+            continue
         for key in MARKER_NAMES:
-            gap = gap_of(getattr(after.markers, key), shape)
+            gap = s.gap(getattr(after.markers, key))
             if gap < need - _EPS:
                 raise ActionRefused(
-                    f"changed {name} is {_m(gap)} m from {MARKER_NAMES[key]}; "
+                    f"{s.label} is {_m(gap)} m from {MARKER_NAMES[key]}; "
                     f"changed cover and walls stay {_m(need)} m from each spawn and X"
                 )
 

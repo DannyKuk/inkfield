@@ -63,12 +63,13 @@ Every proposal and variant, in this order; the first failure is the one-line rea
 5. **Keep-out:** added, moved or resized cover and walls stay at least 4 m from every spawn and X (only the changed shapes are checked).
 6. **No regression,** using the rules engine: both spawns still walk to X, and no must rule that passed before fails after.
 
-How the steps read in code (`backend/app/fixes/validate.py`, numbers in `[validation]` of `config/fix_rounds.toml`). Steps 2–6 compare the layout before and after, so round 4's actions need no changes there:
+Added while building validation (2026-11-27), not yet confirmed by the user: how the steps read in code (`backend/app/fixes/validate.py`, numbers in `[validation]` of `config/fix_rounds.toml`). Steps 2–6 compare the layout before and after, so they work the same for every round's actions:
 - **On the map** means not on ground the user's `outside` answers cut off. The map area decides: a moved marker that joins an answered `outside` point to the map stands on that ground. On the paper sample that is all ground left of and below the outline; ground nobody was asked about (case 2's point beyond the right wall) counts as on the map and gets the move-cap reason.
 - **Distances** go to a wall's face (centre line less half the 0.4 m thickness) and to a cover's edge; a point inside a wall or cover is 0 m and reads "stands on".
 - **Moves** are the straight-line distance from the place before to the place after, so two moves of one marker are capped together, not one by one. A cover's move is the shift of its bounding-box centre (0 for a resize), also when it is moved and resized at once.
 - **Changed covers** are those with a new outline: added, moved or resized, also shrunk. A new height alone is not checked.
-- **Changed walls** are walls that don't lie on a wall of the layout before. The pieces left by `shorten_wall` or `open_gap` lie on the old wall, take no new ground and are not checked; a new wall is checked for keep-out and for its length (1–12 m).
+- **Changed walls** are every wall that isn't one of the layout before unchanged: a new wall, the piece left by `shorten_wall` and both pieces left by `open_gap`, like a shrunk cover. A new wall's length (1–12 m) is checked when the action is read.
+- **Names** in a reason are those of the layout the fix was made on: a piece is named by the wall it came from ("changed wall 9"), a new wall or cover by its place ("the new wall (44.3, 31)–(44.3, 34)", "the new cover at (44.3, 32.6)").
 - **Walk to X** is required after the change, whatever before.
 
 ### Best option

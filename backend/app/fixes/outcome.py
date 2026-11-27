@@ -9,7 +9,7 @@ from app.rules.base import RuleResult
 
 LAST_ROUND = 4
 FAIRNESS_RULE_ID = 12  # the goal's fairness part, named like a rule in the UI
-NUMBERS_CAP = 2  # failing rules that get their numbers, so the line stays short
+REASONS_CAP = 2  # failing rules that get their own reason, so the line stays short
 # round -> (what it changes, what it may do, change cost): the one place for the wording
 ROUNDS = {
     1: ("the spawns", "move a spawn", "from 1"),
@@ -63,12 +63,13 @@ def _percent(rate: float) -> str:
     return f"{pct:g}%"
 
 
-def _rule_text(r: FailingRule, with_numbers: bool) -> str:
-    if with_numbers and r.value is not None and r.threshold is not None:
-        unit = f" {r.unit}" if r.unit else ""
-        measured = f"{r.value:.1f}{unit} against {r.threshold:.1f}{unit}"
-        return f"rule {r.id} still fails ({r.name}: {measured})"
-    return f"rule {r.id} still fails ({r.name})"
+def _first_sentence(text: str) -> str:
+    return text.split(". ")[0].rstrip(".")
+
+
+def _rule_text(r: FailingRule, with_reason: bool) -> str:
+    detail = _first_sentence(r.explanation) if with_reason and r.explanation else r.name
+    return f"rule {r.id} still fails ({detail})"
 
 
 def _bots_text(unfair: list[FairShare]) -> str:
@@ -82,7 +83,7 @@ def _bots_text(unfair: list[FairShare]) -> str:
 
 
 def _failing_text(rules: list[FailingRule], unfair: list[FairShare]) -> str:
-    parts = [_rule_text(r, i < NUMBERS_CAP) for i, r in enumerate(rules)]
+    parts = [_rule_text(r, i < REASONS_CAP) for i, r in enumerate(rules)]
     if unfair:
         parts.append(_bots_text(unfair))
     return "; ".join(parts)

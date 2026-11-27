@@ -1,9 +1,15 @@
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from app.fixes.outcome import round_outcome
-from app.rules.base import RuleResult
+from app.layout import Layout
+from app.rules.base import RuleResult, check
+
+PAPER = Path(__file__).parent / "fixtures" / "paper-sketch.layout.json"
+# the paper sample as drawn: must rules 1, 2, 3, 5 and 9 fail
+REAL = {r.id: r for r in check(Layout.model_validate_json(PAPER.read_text()))}
 
 
 def play(normal=0.5, swapped=0.5, pooled=0.5):
@@ -14,13 +20,13 @@ def play(normal=0.5, swapped=0.5, pooled=0.5):
     )
 
 
-def rule(id, passed=True, kind="must", name="Rule", value=1.0, threshold=1.0, unit="m"):
-    return RuleResult(id, name, kind, passed, value, threshold, unit, "text")
+def rule(id, passed=True, kind="must", name="Rule"):
+    return RuleResult(id, name, kind, passed, 1.0, 1.0, "m", f"{name} text.")
 
 
 PASSING = [rule(1), rule(4, kind="suggest")]
-X_SEEN = rule(5, False, name="X not visible", value=1.0, threshold=0.0, unit="can see")
-X = "rule 5 still fails (X not visible: 1.0 can see against 0.0 can see)"
+X_SEEN = REAL[5]
+X = "rule 5 still fails (X is in plain view from spawn B; block the line with a wall or tall cover)"
 
 
 def test_goal_met_when_fair_and_musts_pass():
@@ -63,12 +69,20 @@ def test_rule_ids_and_numbers_together():
     assert X in out.message and "rule 12 still fails" in out.message
 
 
-def test_numbers_are_capped_to_keep_the_line_short():
-    rules = [rule(i, False, name=f"R{i}", value=1.7, threshold=2.0, unit="m") for i in (1, 2, 3)]
-    msg = round_outcome(rules, play()).message
-    assert "rule 1 still fails (R1: 1.7 m against 2.0 m)" in msg
-    assert "rule 2 still fails (R2: 1.7 m against 2.0 m)" in msg
-    assert "rule 3 still fails (R3)" in msg
+def test_first_two_rules_give_their_reason_the_rest_only_the_name():
+    msg = round_outcome([REAL[3], REAL[5], REAL[9]], play()).message
+    assert (
+        "rule 3 still fails (An enemy from spawn B reaches a spot that sees spawn A in only" in msg
+    )
+    assert "in only 0.0 s (needs 5.0 s)); rule 5 still fails" in msg
+    assert X in msg
+    assert "rule 9 still fails (Passages wide enough)" in msg
+
+
+def test_real_failures_read_without_raw_numbers_or_against():
+    msg = round_outcome([REAL[2], REAL[5], REAL[9]], play(), rounds_done=1).message
+    assert "rule 2 still fails (The two spawns can see each other; put a wall" in msg
+    assert "against" not in msg and "1.0" not in msg
 
 
 def test_failing_must_rule_with_fair_bots():
@@ -93,7 +107,7 @@ def test_after_round_1_names_next_round_and_rule():
 
 
 def test_after_round_2_points_to_cover():
-    out = round_outcome([X_SEEN, rule(9, passed=False)], play(), rounds_done=2)
+    out = round_outcome([X_SEEN, REAL[9]], play(), rounds_done=2)
     assert out.next_round == 3
     assert out.message.startswith("Moving spawns and X wasn't enough: rule 5")
     assert "rule 9" in out.message

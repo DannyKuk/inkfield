@@ -179,7 +179,13 @@ def test_cancel_kills_blender_and_child(use_blender, tmp_path):
 
     elapsed, child_pid = asyncio.run(go())
     assert elapsed < 3
-    time.sleep(0.2)
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        try:
+            os.kill(child_pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
     with pytest.raises(ProcessLookupError):
         os.kill(child_pid, 0)
 

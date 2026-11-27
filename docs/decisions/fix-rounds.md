@@ -79,7 +79,7 @@ Paper sample (80 × 60 m), as drawn: must rules 1, 2, 3, 5, 9 fail; bots fair (A
 | 4 | 1 | Move B 4 m up to (46.7, 14.7) | Refused: B 1.9 m from a wall |
 | 5 | 1 | Move X 3 m right | Refused: X moves only in round 2 |
 | 6 | 1 | Move B to (81, 18.7) | Refused: outside the map |
-| 7 | 2 | Move X 3 m right to (47.3, 29.6) | Valid, cost 2.8, fixes nothing (not shown as a card) |
+| 7 | 2 | Move X 3 m right to (47.3, 29.6) | Valid, cost 2.75, fixes nothing (not shown as a card) |
 | 8 | 2 | Move X onto wall 11 at (39.0, 26.1) | Refused: X on a wall |
 | 9 | 3 | Move cover 1 by (−0.6, 0) | Valid, cost 3.15. Fixes rule 9 (the 1.7 m passage) |
 | 10 | 3 | Resize cover 1 by 0.8 | Valid, cost 3. Fixes rule 9 |
@@ -92,7 +92,7 @@ Ranking cases (numbers given, not measured):
 
 | # | Options (failing must rules, gap, cost) | Order |
 |---|---|---|
-| R1 | B 6 m: (2, 4 pts, 2.5); B 15 m: (2, 2 pts, 4.8) | B 6 m first: within 3 points, cheaper (the spike's long move loses) |
+| R1 | B 6 m: (2, 4 pts, 2.5); B 15 m: (2, 2 pts, 4.75) | B 6 m first: within 3 points, cheaper (the spike's long move loses) |
 | R2 | P: (1, 20 pts, 3); Q: (2, 1 pt, 1.5) | P first: fewer failing must rules |
 | R3 | P: (2, 2 pts, 3); Q: (2, 9 pts, 1.5) | P first: Q is more than 3 points less fair |
 | R4 | Current map (2, 5 pts); option (2, 3 pts) | Not shown: not 3 points fairer, no rule fixed |

@@ -143,7 +143,7 @@ Ranking cases (numbers given, not measured):
 
 Why: the goal is every must rule *and* a fair play, and the round outcome and the cards already list unfairness as rule 12. Today fairness only breaks ties, so a card that fixes a must rule but makes a fair map unfair ranks first and is shown as an improvement.
 
-What happened in paper round 3: all three cards failed only rule 3 and were fair on the re-test, so the order was not a rules-over-fairness case. The first card (gap 3.5) beat a fairer one (1.6) on cost. The 44.1% came from the playtest after approval: the same layout played 52.1% / 53.5% on the re-test and 44.1% / 52.1% in the playtest, 8 points apart as laid out (follow-up: re-test and playtest disagree).
+What happened in paper round 3: all three cards failed only rule 3 and were fair on the re-test, so the order was not a rules-over-fairness case. The first card (gap 3.5) beat a fairer one (1.6) on cost. The 44.1% came from the playtest after approval: the same layout (checked) played 52.1% / 53.5% on the re-test and 44.1% / 52.1% in the playtest, 8 points apart as laid out. On 8 seeds (the re-test's among them) it plays 45.2–52.1% as laid out at 1000 rounds per side, much wider than the ±1.6 points the round count suggests, so this card sat on the band's edge and either number could come up (follow-up: seed spread of the bots' shares).
 
 Columns: failing must rules, gap in points (fair = 5 or less), cost. "Not shown" means the option doesn't improve on the current map.
 

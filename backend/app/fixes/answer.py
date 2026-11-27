@@ -5,7 +5,7 @@ import re
 import sys
 import unicodedata
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 from typing import Annotated, Any, Literal
 
@@ -21,6 +21,7 @@ from app.fixes.actions import (
     parse_actions,
 )
 from app.fixes.config import load_config
+from app.fixes.describe import _action as action_text
 from app.fixes.outcome import FAIRNESS_RULE_ID, ROUNDS
 from app.layout import Layout
 from app.prompts import load_prompt, prompt_sections
@@ -29,8 +30,8 @@ from app.rules.base import load_rules
 PROPOSALS = 3
 REASON_CHARS = 160  # model text shown on a card
 DIAGNOSIS_CHARS = 240
-NOTE_CHARS = 200
-MAX_REFUSED = 12  # refusal notes passed back to the model
+NOTE_CHARS = 240
+MAX_REFUSED = 12  # refusals passed back to the model
 _CONFIG = load_config()
 _MOVES = ("move_spawn", "move_objective", "move_cover")
 
@@ -124,14 +125,15 @@ def answer_schema(round_no: int) -> type[BaseModel]:
 class Proposal:
     actions: list[FixAction]
     rule_ids: list[int]
-    reason: str  # one line, capped; code-made when the model's could not be used
+    reason: str  # one line, capped, cites its rule ids
 
 
 @dataclass(frozen=True)
 class CheckedAnswer:
     diagnosis: str
     proposals: list[Proposal]
-    notes: list[str]  # one line per dropped proposal or part, for the next call and the logs
+    refusals: list[str]  # dropped proposals and rule ids: the next call must not repeat them
+    notes: list[str]  # the rest (replaced reasons, proposal count, duplicates), for the logs
 
 
 def one_line(value: Any, cap: int) -> str:
@@ -159,7 +161,9 @@ def _plain(value: Any) -> Any:
     return value
 
 
-def _plain_action(action: Any) -> Any:
+def plain_action(action: Any) -> Any:
+    """An action in the answer's shape (objects for points, null for unused fields) as
+    `parse_actions` reads it; the list shape passes through unchanged."""
     if not isinstance(action, dict):
         return action
     return {key: _plain(v) for key, v in action.items() if v is not None}
@@ -180,7 +184,10 @@ def _shown(values: list[Any]) -> str:
     return ", ".join(_show(v) for v in values[:3])
 
 
-_CITED = re.compile(r"\brules?\s+(\d{1,6}(?:\s*(?:,|and|or|&)\s*\d{1,6})*)", re.IGNORECASE)
+# A number after "rule(s)" is an id unless a unit follows it ("rule 2, 16 m further").
+_UNIT = r"(?:%|°|(?:c?m|km|s|metres?|meters?|seconds?|covers?|walls?|points?|pts|times)\b)"
+_ID = rf"\d{{1,6}}(?!\d)(?!\.\d)(?!\s*{_UNIT})"
+_CITED = re.compile(rf"\brules?\s+({_ID}(?:\s*(?:,|and|or|&)\s*{_ID})*)", re.IGNORECASE)
 
 
 def _cited(text: str) -> set[int]:
@@ -199,42 +206,63 @@ def _made_reason(ids: list[int]) -> str:
     return one_line("Aims at " + ", ".join(named), REASON_CHARS)
 
 
-def _rule_ids(n: int, raw: Any, known: set[int], notes: list[str]) -> list[int]:
-    items = raw if isinstance(raw, list) else []
-    good = list(dict.fromkeys(v for v in items if _is_int(v) and v in known))
-    bad = [v for v in items if not (_is_int(v) and v in known)]
-    if bad:
-        notes.append(f"proposal {n}: rule ids {_shown(bad)} do not exist, dropped from it")
-    return good
+def _with_ids(reason: str, ids: list[int]) -> str:
+    """The reason with its rule ids appended, for a reason that names none."""
+    tail = f" ({'rule' if len(ids) == 1 else 'rules'} {', '.join(str(i) for i in ids)})"
+    return one_line(reason, REASON_CHARS - len(tail)) + tail
+
+
+def _summary(actions: Any) -> str:
+    """The proposal's actions as short code-made text, so a refusal says which fix it was."""
+    items = actions if isinstance(actions, list) else []
+    texts = [
+        action_text({**a, "kind": a.get("action")} if isinstance(a, dict) else a)
+        for a in items[:MAX_ACTIONS]
+    ]
+    return "; ".join(texts) or "no actions"
+
+
+@dataclass
+class _Log:
+    refusals: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
 
 
 def _check_proposal(
-    n: int, raw: Any, round_no: int, layout: Layout, known: set[int], notes: list[str]
+    n: int, raw: Any, round_no: int, layout: Layout, known: set[int], log: _Log
 ) -> Proposal | None:
     if not isinstance(raw, dict):
-        notes.append(f"proposal {n}: not an object")
+        log.notes.append(f"proposal {n}: not an object")
         return None
     actions = raw.get("actions")
     if isinstance(actions, list):
-        actions = [_plain_action(a) for a in actions]
+        actions = [plain_action(a) for a in actions]
+    fix = f"proposal {n} ({_summary(actions)})"
     try:
         typed = parse_actions(round_no, actions)
         check_round(layout, round_no, typed)
     except ActionRefused as err:
-        notes.append(f"proposal {n}: {err}")
+        log.refusals.append(f"{fix}: {err}")
         return None
-    ids = _rule_ids(n, raw.get("rule_ids"), known, notes)
+    items = raw.get("rule_ids") if isinstance(raw.get("rule_ids"), list) else []
+    ids = list(dict.fromkeys(v for v in items if _is_int(v) and v in known))
+    bad = [v for v in items if not (_is_int(v) and v in known)]
+    if bad:
+        log.refusals.append(f"{fix}: rule ids {_shown(bad)} do not exist, dropped from it")
     if not ids:
-        notes.append(f"proposal {n}: cites no known rule id")
+        log.refusals.append(f"{fix}: cites no known rule id")
         return None
     reason = one_line(raw.get("reason"), REASON_CHARS)
-    unknown = sorted(_cited(reason) - known)
-    if not reason or unknown:
+    cited = _cited(reason)
+    if not reason or cited - known:
+        unknown = sorted(cited - known)
         why = (
             f"its reason names rule {unknown[0]}, which does not exist" if unknown else "no reason"
         )
-        notes.append(f"proposal {n}: {why}; the reason was replaced")
+        log.notes.append(f"proposal {n}: {why}; the reason was replaced")
         reason = _made_reason(ids)
+    elif not cited:
+        reason = _with_ids(reason, ids)
     return Proposal(typed, ids, reason)
 
 
@@ -251,29 +279,38 @@ def _as_dict(answer: Any) -> Any:
 
 def check_answer(round_no: int, layout: Layout, answer: Any) -> CheckedAnswer:
     """Keep the proposals that pass; never raises on model output. `answer`: model, dict or JSON."""
-    notes: list[str] = []
+    log = _Log()
     data = _as_dict(answer)
     if not isinstance(data, dict):
-        return CheckedAnswer("", [], ["the answer is not a JSON object"])
+        return CheckedAnswer("", [], [], ["the answer is not a JSON object"])
     raw = data.get("proposals")
     if not isinstance(raw, list):
-        return CheckedAnswer("", [], ["the answer has no list of proposals"])
+        return CheckedAnswer("", [], [], ["the answer has no list of proposals"])
     if len(raw) > PROPOSALS:
-        notes.append(f"proposals {PROPOSALS + 1}-{len(raw)} dropped: {PROPOSALS} were asked")
+        log.notes.append(f"proposals {PROPOSALS + 1}-{len(raw)} dropped: {PROPOSALS} were asked")
         raw = raw[:PROPOSALS]
     elif len(raw) < PROPOSALS:
-        notes.append(f"only {len(raw)} proposals, {PROPOSALS} were asked")
+        log.notes.append(f"only {len(raw)} proposals, {PROPOSALS} were asked")
     known = set(known_rule_ids())
-    kept = []
+    kept: list[tuple[int, Proposal]] = []
     for n, p in enumerate(raw, 1):
         try:
-            kept.append(_check_proposal(n, p, round_no, layout, known, notes))
+            proposal = _check_proposal(n, p, round_no, layout, known, log)
         except RecursionError, ValueError:  # deep nesting, or an int too long to print
-            notes.append(f"proposal {n}: could not be read")
+            log.notes.append(f"proposal {n}: could not be read")
+            continue
+        if proposal is None:
+            continue
+        same = next((m for m, k in kept if k.actions == proposal.actions), None)
+        if same is not None:
+            log.notes.append(f"proposal {n}: same actions as proposal {same}, dropped")
+            continue
+        kept.append((n, proposal))
     return CheckedAnswer(
         one_line(data.get("diagnosis"), DIAGNOSIS_CHARS),
-        [p for p in kept if p is not None],
-        [one_line(note, NOTE_CHARS) for note in notes],
+        [p for _, p in kept],
+        [one_line(r, NOTE_CHARS) for r in log.refusals],
+        [one_line(note, NOTE_CHARS) for note in log.notes],
     )
 
 
@@ -287,7 +324,7 @@ class RoundLimits:
     move_cap_fraction: float  # of the map's longest side
     marker_clearance_m: float
     keep_out_m: float
-    tool_calls: int  # check tool calls allowed per model call
+    tool_calls: int = _CONFIG["tools"]["max_calls"]  # per model call, as the check tools count
 
 
 def _g(value: float) -> str:
@@ -334,7 +371,7 @@ def fix_round_prompt(
     refused: Iterable[str] = (),
 ) -> tuple[str, str]:
     """(system, request) for one proposer call; `map_text` from `describe_map`, `refused` from
-    `CheckedAnswer.notes` of earlier calls in this round."""
+    `CheckedAnswer.refusals` of earlier calls in this round."""
     area, may, _ = ROUNDS[round_no]
     names = _rule_names()
     notes = [one_line(n, NOTE_CHARS) for n in refused][-MAX_REFUSED:]

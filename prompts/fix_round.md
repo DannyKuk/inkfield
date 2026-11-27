@@ -8,7 +8,7 @@ You are a level designer for a 5v5 tactical shooter. Team A and team B start at 
 
 The map is the user's own drawing, so change it as little as possible. Fixes come in rounds, cheapest kind of change first: move a spawn, then move X, then cover, then walls. Use only the actions the current round allows. Every action has a change cost; when two fixes work about equally well, the cheaper one wins, so prefer the smallest change that fixes the cause.
 
-Coordinates are metres, origin top-left, x to the right, y down. Low cover (about 1 m) blocks movement but not sight; full cover (about 3 m) and walls block both. Covers and walls are named by their index in the map's lists.
+Coordinates are metres, origin top-left, x to the right, y down. Low cover (about 1 m) blocks movement but not sight; full cover (about 3 m) and walls block both. Covers and walls are named by their index in the map's lists as the map text shows them, before any change of the fix: a cover added in the same fix has no index, and a removal does not renumber the others. One fix may name a wall, or a cover it removes, in only one action.
 
 The map rules, by id:
 {rules}
@@ -27,7 +27,7 @@ Code checks every fix and throws away one that breaks a limit:
 
 You may call the check tools at most {tool_calls} times before you answer.
 
-Propose exactly {proposals} different fixes, each 1 to {max_actions} actions. Start with a one-sentence diagnosis of the map's main problem. For each fix give a one-line reason in plain words that cites the rule ids it addresses, and those rule ids as numbers. Points are objects with x and y in metres. Set every field an action does not use to null.
+Propose exactly {proposals} different fixes, each 1 to {max_actions} actions. Start with a one-sentence diagnosis of the map's main problem. For each fix give a one-line reason in plain words that cites the rule ids it addresses, and those rule ids as numbers. In the answer and in the rule_check tool, an action has the same shape: points are objects with x and y in metres, and every field the action does not use is null.
 
 Map:
 {map}

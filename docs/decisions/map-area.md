@@ -184,6 +184,53 @@ A wall end is joined, and gets no closing, when it sits within a wall's thicknes
 **Limits.**
 - A last piece that turns more than 20° (row 7) still joins its own stroke. Code can't tell a pen hook from a short wall turning into the door.
 - A stroke drawn on top of a wall, within a few centimetres of parallel, can read as that wall running on (rows 10 and 11). Linking each end only to its nearest end fixes row 11 but breaks seed 731 the other way, so it is left as it is. The check that two pieces each run on past the other's end only matters for pieces under about 0.43 m (0.4 m over cos 20°), so #217's 2.5 m pieces are untouched.
-- Only the closings are covered. The checks for drawing in the outside ground (#177, #180) have their own 0.4 m end test and sampling, so with pieces under 0.5 m the questions still differ from the same map drawn whole on 11 of 300 random maps (main: 23); 8 of them come from the overshooting-corner check.
+- Only the closings are covered. The checks for drawing in the outside ground (#177, #180) had their own 0.4 m end test and sampling, so short pieces still changed the question; fixed in #257 (below).
 
 **Speed:** the same as main (paper sample 5.7 ms against 5.6, digital 3.9 against 3.8; the work per closing is one more mask).
+
+## Short pieces and the outside question (#257)
+
+The check for a corner drawn past (#177) followed a straight wall piece by piece with its own 0.4 m tests, so a wall in short pieces could get a different question from the same wall drawn whole. With #252's random check (each wall cut at random points, a 2 to 38 cm piece at an end on 30% of walls, strokes flipped and shuffled), 9 of the first 300 maps were asked differently (2000 maps: 60).
+
+**Causes**, found by tracing the maps that differ:
+1. A free end on a last piece under 0.4 m sat on its own previous piece, so it was never a corner drawn past: #252's blind spot, in this check. 5 of the 9.
+2. The walk along the wall went to the first piece end within 0.4 m, not the nearest: it could skip a piece under 0.4 m, whose stretch stayed drawing, or go back and forth between two short pieces until it ran out of length. 2 of the 9.
+3. The wall had to run on past the corner, so a spur that only starts at it is drawing. Drawn whole that means more than 0.4 m past it; in pieces any next piece counted, however short. 2 of the 9.
+4. A wall's joint within 0.4 m of the stroke counted as that wall ending on it (a T), and a corner past a piece's end was put at the joint. Both move the corner along the stroke. 3 more maps in the 2000.
+
+**Rule.** As in #217 and #252: a straight wall in pieces is read as the wall drawn whole.
+- An end can be a corner drawn past when it is free by the closings' test: touching only its own straight wall behind it doesn't join it.
+- The walk goes from each piece to the nearest piece end that runs straight on, never to a piece it has been on.
+- The wall must run on more than a wall's thickness (0.4 m) past the corner, measured over its pieces.
+- A joint between pieces is no wall's end, and the gap between the two pieces is part of the wall: a wall or a stroke cut where they cross still crosses, and the gap's length counts in the 3 m.
+- A corner whose foot lies past a piece's end belongs to the piece or gap of the same straight wall that has the foot within it, however many pieces on; when none has (a kinked joint, the foot outside both pieces) it stays at the piece's end, as on main.
+
+Code: `_wall_ends`, `_overshoots`, `_feet_past_joints`, `_crossings` and `_Walls.after`, `_Walls.beyond`, `_Walls.runs` in `app/rules/map_area.py`. The room check (#180) walks a straight wall the same way. Tests in `backend/tests/test_map_area.py` under "short pieces and the outside ground", each row drawn and reversed and checked against the same wall drawn whole.
+
+| # | Layout (SLANTED, sheet 50 × 45 m) | Expected | Cause | Main | Result |
+|---|---|---|---|---|---|
+| 1 | Right wall 2 m past the bottom corner, its last 0.3 m a piece of its own | asked; 533 go, as drawn whole | 1 | nothing asked | as expected |
+| 2 | The same 2.5 m past the corner, in 0.3 m pieces | asked; 612 go | 1 | nothing asked | as expected |
+| 3 | 3 m past the corner in pieces of 2, 0.2 and 0.8 m | asked; 691 go | 2 | nothing asked (in this stroke order; asked in the reverse order) | as expected |
+| 4 | A stub across the slant at x 30, 0.3 m in and 2 m out, its inner 0.2 m a piece of its own | nothing asked: a spur, as drawn whole | 3 | asked, 305 | as expected |
+| 5 | Right wall 3.15 m past the corner, cut 0.3 m past the corner | nothing asked: over 3 m, as drawn whole | 4 (the corner put at the cut, 2.85 m from the end) | asked, 770 | as expected |
+| 6 | A stroke across the slant at 45°, 1 m in and 3.15 m out; the slant cut 0.5 m from the crossing, its joint 0.35 m from the stroke | nothing asked, as drawn whole | 4 (the joint read as a wall ending 2.8 m from the end) | asked, 79 | as expected |
+| 7 | 3.2 m past the corner in 0.32 m pieces; 4.5 m in 0.3 m pieces; a 2.5 m spur at 45° from the corner in 0.3 m pieces | nothing asked, as drawn whole | | the same | as expected |
+| 8 | A stroke across the slant at x 30, 1 m in and 2.6 m out; the slant cut where it crosses, the pieces meeting on the stroke or each stopping 0.1 m short of it; the same at x 12, meeting on the stroke | asked; 354 go (x 12: 98), as drawn whole | the gap at a joint; at x 12 the pieces' ends sit a rounding error off the stroke, so crossings take a millionth of a metre of slack | as expected | as expected (a first version that only dropped joints lost the question when the pieces stop short; without the slack x 12 asks nothing) |
+| 8a | The same stroke cut 0.1 m short of the slant on either side; and both the stroke and the slant cut so | asked; 354 go, as drawn whole | the stroke's gap crosses the slant, or the slant's gap | stroke cut: nothing asked; both cut: as expected | as expected |
+| 8b | Random map 401: its bottom wall and the stroke across it both cut 0.1 m short of the crossing | asked, 60.25 m², as drawn whole | as 8a | as expected | as expected (the version before the review asked 17.5 m²) |
+| 8c | The right wall to 3.1 m past the corner in pieces 5 to 35.8, 35.85 to 35.95, 36.05 to 36.15 and 36.2 to 39.1: the corner's foot in a 0.1 m gap two pieces on | nothing asked: over 3 m, as drawn whole | the foot looked for in every piece and gap of the wall, not just the next | asked, 192.5 m² | as expected |
+| 9 | The right wall running on 2 m past the corner at a 15° kink, the slant's end 0.12 m out on the kink's outer side, past both pieces' ends | asked; 529 go, as on main (no whole twin) | a corner past a kinked joint | as expected | as expected |
+| 10 | A sweep: the overshoot (1.5 to 3.1 m) as its own piece meeting the right wall at the corner; row 8 with the pieces 0 to 0.2 m short; row 9 at 5°, 10° and 15° to either side. Each at 4 placements (shifted, and turned 7° and −11°), each stroke flipped on its own | as drawn whole, or as main for the kink | | | as expected on all |
+| 11 | Random check, 300 maps | the same questions (tint, size, stored point) as drawn whole | the rule | 9 differ | 0 differ. 31 maps are a test: the first 20, and 11 that main asks differently (the rest of the 9, and the 3 of cause 4) |
+| 12 | The same, 2000 maps | the same | the rule | 60 differ | 4 differ, by rounding only (a limit, below); 0 when each piece at a wall's end keeps the wall's exact end point (main: 56) |
+| 13 | The same, 2000 maps, a short end piece on 80% of walls, exact end points | the same | the rule | 99 differ | 3 differ (a limit, below) |
+| 14 | Maps drawn whole; each wall in 2.5 m pieces (#217's check); every other table row, the samples | unchanged | | | 1999 of 2000 maps drawn whole equal main's (questions, stored points, maps with and without answers); 2.5 m pieces ask as drawn whole on 300 of 300; every map-area, rules and bots test passes |
+| 15 | Map 1841 drawn whole: a 2.96 m stroke starting 0.26 m from the bottom-right corner, in line with the right wall (16° off), running on out | nothing asked: with the gap the wall runs 3.22 m past the corner, so it is drawing | gap counted in the 3 m | asked 75.75 m²: main measured 2.96 m from the stroke's end | as expected; the one map drawn whole that changes |
+| 16 | Crossings in 800 random maps (548 pairs of a wall and a stroke across it): the wall, the stroke or both cut at the crossing, meeting on it or each stopping 0.1 m short | the same questions as drawn whole | the rule | meeting: 8 and 8 differ (stroke cut, both cut); 0.1 m short: 2, 46 and 12 (wall, stroke, both) | 0 differ in every case |
+
+**Limits.**
+- Rounding: the check's pieces put a wall's end point a rounding error off (1.9500000000000002 for 1.95). When a cell centre lies exactly half a wall's thickness from a wall, or from the box's edge, that cell can flip, and the question can change by a cell or two (4 of 2000 maps). Not a rule question: with exact end points none differ.
+- Samples: the room check (#180) reads cells every 0.25 m along each piece, so the samples fall elsewhere in pieces. On 3 of 2000 maps with many short end pieces that flips its 1 m outline test and the question. Drawn whole, 952 and 1531 change their question too when the sample step goes from 0.25 to 0.255 or 0.26 m; 1950 drawn whole keeps its question from 0.22 to 0.3 m, but in pieces it asks as drawn whole at a 0.24 m step. So this is where the samples fall, not the pieces' ends. Sampling along each straight wall as a whole would fix it.
+
+**Speed** (fresh `map_area`, same run as main, a busy machine): paper sample 5.6 ms (main 5.6), digital 3.8 ms (3.7); the random check's maps, median 3.4 ms (3.4), in pieces 4.6 to 4.8 ms (4.6); random maps of 400 walls inside a 100 × 80 m outline, median 95 to 96 ms (92 to 97); the same cut into about 1100 uneven pieces, about 570 ms (445): the joints' gaps are tested like pieces. Which wall ends are joined is found once per map, for the closings and this check.

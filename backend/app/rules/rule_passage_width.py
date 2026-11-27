@@ -9,7 +9,7 @@ from scipy.spatial import ConvexHull
 from app.rules.base import RuleContext, RuleResult, rule
 from app.rules.gaps import TOUCH_M, Gap, build_index, find_gaps, obstacles, to_edge
 from app.rules.grid import Grid, _mark_capsule, _mark_polygon
-from app.rules.passages import across_lanes, closed_up, cover_slots, one_per_passage
+from app.rules.passages import across_lanes, at_bends, closed_up, cover_slots, one_per_passage
 from app.rules.paths import distance_field
 
 NAME = "Passages wide enough"
@@ -30,6 +30,7 @@ def passage_width(ctx: RuleContext) -> RuleResult:
     index = build_index(obstacles(ctx))
     gaps = find_gaps(ctx, min_m, index)
     narrow = [g for g in gaps if shut_m <= round(g.width, 1) < min_m]
+    quiet: frozenset[int] = frozenset()
     if narrow:
         seams = [g for g in gaps if round(g.width, 1) < shut_m]
         test = WalkTest(ctx, index, narrow, seams, cfg)
@@ -39,7 +40,11 @@ def passage_width(ctx: RuleContext) -> RuleResult:
             (g for g, lane in zip(narrow, lanes, strict=True) if test.way_through(g, lane)),
             key=lambda g: g.width,
         )
-    passages = one_per_passage(narrow, index, min_m, shut_m)
+        bends = [k for k, g in enumerate(narrow) if at_bends(index, g)]
+        if bends:  # a shallow bend beside floor nobody walks to is no passage on its own
+            reach = Reach(ctx)
+            quiet = frozenset(k for k in bends if not reach.walked(narrow[k]))
+    passages = one_per_passage(narrow, index, min_m, shut_m, quiet)
     where = [(round(g.where[0], 1), round(g.where[1], 1)) for g in passages]
     if not passages:
         text = f"Every passage is at least {min_m:.1f} m wide, or closed."
@@ -54,6 +59,34 @@ def passage_width(ctx: RuleContext) -> RuleResult:
         )
     text += f"widen it to at least {min_m:.1f} m or close it with a wall."
     return RuleResult(9, NAME, cfg["type"], False, float(len(passages)), 0.0, UNIT, text, where)
+
+
+class Reach:
+    """The floor a spawn can walk to, on a fine grid of the walls alone (covers never seal floor
+    off): an opening of any width the grid leaves open lets them through."""
+
+    def __init__(self, ctx: RuleContext):
+        self.grid = Grid.from_layout(ctx.layout.model_copy(update={"covers": []}), FINE_M)
+        self.labels, _ = ndimage.label(self.grid.walkable)
+        m = ctx.layout.markers
+        cells = [self.grid.nearest_walkable(p) for p in (m.spawn_a, m.spawn_b)]
+        self.reached = {int(self.labels[c]) for c in cells if c is not None}
+
+    def walked(self, gap: Gap) -> bool:
+        """Does a spawn walk to the floor across the gap? Yes when neither spawn stands anywhere,
+        or the grid has no floor on the gap (it can't tell)."""
+        if not self.reached:
+            return True
+        steps = max(ceil(gap.width / (FINE_M / 2)), 1)
+        labels = set()
+        for k in range(steps + 1):
+            t = k / steps
+            cell = self.grid.cell_of(
+                (gap.a[0] + (gap.b[0] - gap.a[0]) * t, gap.a[1] + (gap.b[1] - gap.a[1]) * t)
+            )
+            if not self.grid.blocked[cell]:
+                labels.add(int(self.labels[cell]))
+        return not labels or bool(labels & self.reached)
 
 
 # --- is it a way you must go through ---------------------------------------------------------

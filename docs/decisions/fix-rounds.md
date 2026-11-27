@@ -44,6 +44,8 @@ A proposal is 1–3 actions, all of the round's own kind. Points in metres; cove
 
 `d` is the straight-line distance moved, in metres (*config*: 1 point per 4 m). A proposal's cost is the sum of its actions. Moves of a spawn, X or cover are capped at **20% of the map's longest side** (16 m on an 80 m map, *config*). New cover sides 0.5–6 m, new walls 1–12 m (*config*).
 
+Details of the typed actions (`backend/app/fixes/actions.py`, numbers in `config/fix_rounds.toml`): each action is an object with an `action` key (the name above); `to` and `by` are `[x, y]`; `add_cover` gives either `points` or `centre` and `size`, and its sides (the bounding box) and the resize `factor` are checked when the action is read. `resize_cover` scales around the centre of the cover's bounding box. Actions apply in order, and every `index` names a cover of the layout the proposal was made on (a cover added in the same proposal can't be named). Applying returns a new layout and refuses a result that fails `Layout` validation.
+
 ### Validation
 
 Every proposal and variant, in this order; the first failure is the one-line reason shown to Luna and in logs:

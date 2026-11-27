@@ -1,0 +1,12 @@
+# Numbers for the fix rounds. Distances are in metres.
+
+[proposal]
+max_actions = 3  # a proposal is 1 to this many actions
+
+[resize_cover]  # factor around the cover's centre (shrink < 1)
+min_factor = 0.5
+max_factor = 1.5
+
+[add_cover]  # the sides of a new cover's bounding box
+min_side_m = 0.5
+max_side_m = 6.0

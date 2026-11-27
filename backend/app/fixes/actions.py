@@ -224,6 +224,11 @@ def _cut(a: Point, b: Point, act: ShortenWall | OpenGap) -> list[tuple[Point, Po
     ux, uy = ((b[0] - a[0]) / total, (b[1] - a[1]) / total) if total else (0.0, 0.0)
 
     def at(t: float) -> Point:
+        # The kept ends are the wall's own points: recomputing them can drift off the map border.
+        if t == 0.0:
+            return a
+        if t == total:
+            return b
         return (a[0] + ux * t, a[1] + uy * t)
 
     # A piece is a stretch (start, end) along the wall, measured from its end a.

@@ -18,7 +18,7 @@ from app.fixes.actions import (
     check_round,
     parse_actions,
 )
-from app.layout import Layout
+from app.layout import Layout, Wall
 
 PAPER = Layout.model_validate(
     json.loads((Path(__file__).parent / "fixtures" / "paper-sketch.layout.json").read_text())
@@ -291,3 +291,26 @@ def test_case_13_add_wall_near_b_after_case_9():
 def test_case_14_round_3_refuses_removing_a_wall():
     with pytest.raises(ActionRefused, match="remove_wall is for round 4; round 3 allows only"):
         apply_actions(PAPER, 3, [RemoveWall(action="remove_wall", index=9)])
+
+
+BORDER_WALL = ((16.3, 49.5), (80.0, 1.9))  # b lies on the 80 m border; drifts if recomputed
+
+
+@pytest.mark.parametrize("flipped", [False, True])
+@pytest.mark.parametrize("end", ["a", "b"])
+def test_shorten_keeps_the_other_end_exactly_on_the_border(flipped, end):
+    a, b = BORDER_WALL[::-1] if flipped else BORDER_WALL
+    layout = PAPER.model_copy(update={"walls": [Wall(a=a, b=b)]})
+    out = applied({"action": "shorten_wall", "index": 0, "end": end, "by_m": 0.5}, layout=layout)
+    kept = out.walls[0].b if end == "a" else out.walls[0].a
+    assert kept == (b if end == "a" else a)
+
+
+@pytest.mark.parametrize("flipped", [False, True])
+@pytest.mark.parametrize("at_m", [2, 60])
+def test_open_gap_keeps_both_wall_ends_exactly(flipped, at_m):
+    a, b = BORDER_WALL[::-1] if flipped else BORDER_WALL
+    layout = PAPER.model_copy(update={"walls": [Wall(a=a, b=b)]})
+    out = applied({"action": "open_gap", "index": 0, "at_m": at_m, "width_m": 1}, layout=layout)
+    assert out.walls[0].a == a
+    assert out.walls[1].b == b

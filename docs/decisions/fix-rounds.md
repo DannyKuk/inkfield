@@ -59,20 +59,41 @@ Added while building round 4 (2026-11-27), not yet confirmed by the user; tune i
 Every proposal and variant, in this order; the first failure is the one-line reason shown to Luna and in logs:
 
 1. **Round:** only the round's actions; every index exists.
-2. **Bounds:** every point inside `size_m` (edges allowed); a moved spawn or X stands on the map (not on ground the user called outside).
+2. **Bounds:** every point inside `size_m` (edges allowed); a moved spawn or X stands on the map: inside the drawn outline and not on ground the user called outside (decided 2026-11-27, below; the outline part is checked right after step 3).
 3. **Move cap** as above.
 4. **Marker clearance:** a moved spawn or X is at least 2 m from every wall face and cover edge. Only moved markers are checked; the user's own placement stays as drawn.
 5. **Keep-out:** added, moved or resized cover and walls stay at least 4 m from every spawn and X (only the changed shapes are checked).
 6. **No regression,** using the rules engine: both spawns still walk to X, and no must rule that passed before fails after.
 
 Added while building validation (2026-11-27), not yet confirmed by the user: how the steps read in code (`backend/app/fixes/validate.py`, numbers in `[validation]` of `config/fix_rounds.toml`). Steps 2–6 compare the layout before and after, so they work the same for every round's actions:
-- **On the map** means not on ground the user's `outside` answers cut off. The map area decides: a moved marker that joins an answered `outside` point to the map stands on that ground. On the paper sample that is all ground left of and below the outline; ground nobody was asked about (case 2's point beyond the right wall) counts as on the map and gets the move-cap reason.
+- **On the map** is decided by the map area, as in the "On the map" rule below.
 - **Distances** go to a wall's face (centre line less half the 0.4 m thickness) and to a cover's edge; a point inside a wall or cover is 0 m and reads "stands on".
 - **Moves** are the straight-line distance from the place before to the place after, so two moves of one marker are capped together, not one by one. A cover's move is the shift of its bounding-box centre (0 for a resize), also when it is moved and resized at once.
 - **Changed covers** are those with a new outline: added, moved or resized, also shrunk. A new height alone is not checked.
 - **Changed walls** are every wall that isn't one of the layout before unchanged: a new wall, the piece left by `shorten_wall` and both pieces left by `open_gap`, like a shrunk cover. A new wall's length (1–12 m) is checked when the action is read.
 - **Names** in a reason are those of the layout the fix was made on: a piece is named by the wall it came from ("changed wall 9"), a new wall or cover by its place ("the new wall (44.3, 31)–(44.3, 34)", "the new cover at (44.3, 32.6)").
 - **Walk to X** is required after the change, whatever before.
+
+#### On the map
+
+Decided 2026-11-27 by the main session for the user (who delegated it): a moved spawn or X must stand on ground the map area counts as the map, inside the drawn outline and not on ground answered "outside". Ground beyond the outline that nobody was asked about is not the user's map.
+
+Added while building, decided by the main session for the user: how it reads in code. The test is the map area (`map_area`, [map-area.md](map-area.md)) of the layout before the move, at the cell under the new place. The map after the move can't be used: it always takes in a marker's own cell. Two checks, in this order:
+- **Called outside**, before the move cap: a moved marker that joins an answered `outside` point to the map stands on that ground ("spawn A at (5.5, 30.0) stands on ground called outside the map").
+- **Outside the drawn map**, right after the move cap, so a long move still gets the move-cap reason (case 2): the cell is not on the map before ("spawn B at (46.7, 8.0) is outside the drawn map").
+
+| Case | Expected |
+|---|---|
+| Paper sample: B 10.7 m up to (46.7, 8.0), beyond the top wall | Refused: outside the drawn map (main: valid) |
+| Paper sample: cases 1 and 7, inside the outline | Valid |
+| Paper sample: spawn A onto the ground called outside, e.g. (5.5, 30) | Refused: called outside |
+| Paper sample: B 18 m beyond the right wall (case 2) | Refused: move cap, which comes first |
+| Slanted outline with a 3.2 m gap, closed by the map area: A to (5.5, 34), just past the closing line on ground a marker walks to through the gap | Called "outside": refused. Called "part of the map", or not answered: valid. The map area keeps unanswered ground, and the read stage asks before any fix round |
+| The same outline with a 5 m gap, too wide to close: A to (5.5, 34) or (8, 35.5), under the slant | Valid: the map area doesn't close the gap, so that ground is the map and nobody is asked. Past the box round walls and markers, (4, 32): refused |
+| One wall, no closed outline: X 2 m up to (30, 8), past the box round walls and markers | Refused: outside the drawn map. Without an outline the map is that box plus 0.2 m, as for the rules and bots, so the outermost spawn or X can't move outward |
+| Limit: the same, spawn B (55, 20) moved along the box's right edge to (55, 25) | Refused, though B never left the box: the box takes a cell by its centre, and B's new cell is centred at 55.25, past 55.2. Only a marker's own cell is always on the map |
+| No walls at all | Valid anywhere in `size_m`: nothing is drawn to be outside of, and nothing can be called outside |
+| B on wall 0's centre line, (46.7, 12.6) | A wall's cells are on the map, so clearance refuses it: "spawn B stands on wall 0". A point in a wall's outer half may read as outside the drawn map instead (0.5 m cells); refused either way |
 
 ### Best option
 

@@ -7,7 +7,10 @@ import app.fixes.validate as validate_module
 from app.fixes.actions import ActionRefused, apply_actions, parse_actions
 from app.fixes.validate import validate
 from app.layout import Layout
+from app.reader.outside import apply_outside_answers, find_outside_questions
 from app.rules.base import check
+from tests.test_map_area import SLANTED
+from tests.test_rules_geometry import make
 
 PAPER = Layout.model_validate(
     json.loads((Path(__file__).parent / "fixtures" / "paper-sketch.layout.json").read_text())
@@ -143,6 +146,77 @@ def test_case_13_a_wall_that_closes_a_passage_to_1_3_m_breaks_rule_9():
 )
 def test_ground_called_outside_is_refused_before_the_move_cap(round_no, raw, reason):
     assert refusal(PAPER, round_no, raw).startswith(reason)
+
+
+# A moved spawn or X stands on the drawn map: the map area of the layout before the move, so
+# inside the drawn outline and not on ground called outside. Checked after the move cap.
+# | Case | Expected |
+# | paper: B 10.7 m up to (46.7, 8.0), beyond the top wall | refused: outside the drawn map |
+# | paper: B 6 m right / X 3 m right (cases 1, 7) | valid |
+# | paper: spawn A onto the ground called outside | refused: called outside (above) |
+# | paper: B 18 m beyond the right wall (case 2) | move cap, which comes first |
+# | slanted outline, gap closed: A to (5.5, 34), past the closing | refused if called outside; |
+# |   line, on ground a marker walks to through the gap          | valid if "map" or no answer |
+# | the same with a 5 m gap, not closed: A under the slant / past the box | valid / refused |
+# | one wall, no closed outline: past the box of walls and markers | refused |
+# | no walls | the whole sheet is the map: valid |
+# | B on wall 0's centre line | on the map; clearance: stands on wall 0 |
+def test_a_marker_moved_beyond_the_top_wall_is_outside_the_drawn_map():
+    assert refusal(PAPER, 1, move_b([46.7, 8.0])) == (
+        "spawn B at (46.7, 8.0) is outside the drawn map"
+    )
+
+
+def test_the_move_cap_comes_before_the_drawn_map():
+    assert refusal(PAPER, 1, move_b([64.7, 18.7])).startswith("spawn B moves 18 m")
+
+
+def test_a_marker_on_the_outline_line_stands_on_that_wall():
+    assert refusal(PAPER, 1, move_b([46.7, 12.594])) == "spawn B stands on wall 0"
+
+
+def slant_answered(answer: str | None) -> Layout:
+    layout = make(**dict(SLANTED, a=(10.0, 28.0)))
+    questions = find_outside_questions(layout)
+    return apply_outside_answers(layout, questions, [answer] * len(questions))
+
+
+@pytest.mark.parametrize(("answer", "valid"), [("outside", False), ("map", True), (None, True)])
+def test_ground_past_a_closed_gap_is_the_map_unless_called_outside(answer, valid):
+    layout, past_the_gap = (
+        slant_answered(answer),
+        {"action": "move_spawn", "spawn": "a", "to": [5.5, 34.0]},
+    )
+    if valid:
+        run(layout, 1, past_the_gap)
+    else:
+        assert "stands on ground called outside the map" in refusal(layout, 1, past_the_gap)
+
+
+def test_a_gap_too_wide_to_close_leaves_the_ground_behind_it_on_the_map():
+    walls = SLANTED["walls"][:3] + [((5.5, 28.5), (5.0, 5.0))]  # a 5 m gap
+    wide = make(**dict(SLANTED, a=(10.0, 28.0), walls=walls))
+    run(wide, 1, {"action": "move_spawn", "spawn": "a", "to": [5.5, 34.0]})
+    reason = refusal(wide, 1, {"action": "move_spawn", "spawn": "a", "to": [4.0, 32.0]})
+    assert reason == "spawn A at (4.0, 32.0) is outside the drawn map"
+
+
+@pytest.mark.parametrize(
+    ("round_no", "raw", "reason"),
+    [
+        (2, move_x([30.0, 8.0]), "X at (30.0, 8.0) is outside the drawn map"),
+        (1, move_b([57.0, 20.0]), "spawn B at (57.0, 20.0) is outside the drawn map"),
+    ],
+)
+def test_without_a_closed_outline_the_map_ends_at_the_walls_and_markers(round_no, raw, reason):
+    run(OPEN, 2, move_x([30.0, 12.0]))
+    assert refusal(OPEN, round_no, raw) == reason
+
+
+def test_without_walls_the_whole_sheet_is_the_map():
+    no_walls = OPEN.model_copy(update={"walls": []})
+    run(no_walls, 2, move_x([30.0, 2.0]))
+    run(no_walls, 1, move_b([60.0, 20.0]))
 
 
 def test_a_marker_inside_a_cover_is_on_it():

@@ -1232,9 +1232,10 @@ CASES += [
     Case(
         "crooked-12cm",
         "walls drawn in pieces",
-        "the closet drawn 12 cm off its lines: not straightened, so its sealed strips get markers",
+        "the closet drawn 12 cm off its lines: its joins are shallow bends beside sealed floor",
         jittered(vestibule(10.0, 12.0, 11.3), step=1.0, amp=0.12),
-        [door(20.0, 10.7), door(22.0, 11.3), (20.2, 12.2, 21.8, 28.8), (20.2, 1.2, 21.8, 9.8)],
+        [door(20.0, 10.7), door(22.0, 11.3)],
+        confirmed=True,
     ),
     Case(
         "crooked-into-turn",
@@ -1275,6 +1276,303 @@ CASES += [
         " no lane",
         divider((10.7, 1.0)) + [((21.6, 10.2), (21.6, 11.2)), ((21.6, 13.2), (21.6, 14.2))],
         [door(20.0, 10.7), door(21.6, 12.2)],
+    ),
+]
+
+
+# --- shallow bends beside sealed floor -------------------------------------------------------
+
+CLOSET_DOORS = [door(20.0, 10.7), door(22.0, 11.3)]
+AIRLOCK = [door(20.0, 10.7), door(22.0, 11.5), (20.2, 9.2, 21.8, 12.8)]
+
+
+def kinked(wall: Wall, *knees: tuple[float, float]) -> list[Wall]:
+    """The wall bent at knees given as (distance along it, offset towards (-dy, dx))."""
+    (x0, y0), (x1, y1) = wall
+    length = math.dist(wall[0], wall[1])
+    ux, uy = (x1 - x0) / length, (y1 - y0) / length
+    pts = [(x0 + ux * d - uy * o, y0 + uy * d + ux * o) for d, o in knees]
+    return list(itertools.pairwise([wall[0], *pts, wall[1]]))
+
+
+def bent_closet(knees, hand=False, stub=0.0, base=(10.0, 12.0, 11.3)) -> list[Wall]:
+    """The closet whose left divider's lower piece (x 20, y 11.4 to 29) bends at knees given as
+    (metres below y 11.4, metres away from the strip); `stub` adds a wall that long from the first
+    knee along x (into the strip when positive)."""
+    walls = vestibule(*base)
+    out = walls[:1] + kinked(walls[1], *knees) + walls[2:]
+    if hand:
+        out = jittered(out, step=1.0)
+    if stub:
+        d, o = knees[0]
+        out.append(((20.0 - o, 11.4 + d), (20.0 - o + stub, 11.4 + d)))
+    return out
+
+
+def turned_out(deg: float, at_y: float, both: bool) -> list[Wall]:
+    """The closet whose left divider (both: both dividers) turns `deg` degrees out of the strip
+    at `at_y` and runs on to the outline."""
+    out = []
+    for p, q in vestibule(10.0, 12.0, 11.3):
+        x = p[0]
+        if q[1] == 29.0 and x == q[0] and (both or x == 20.0):
+            side = -1.0 if x == 20.0 else 1.0
+            reach = (29.0 - at_y) * math.tan(math.radians(deg))
+            out += [(p, (x, at_y)), ((x, at_y), (x + side * reach, 29.0))]
+        else:
+            out.append((p, q))
+    return out
+
+
+def bent_corridor(clear: float, off: float) -> list[Wall]:
+    """`two_rooms` whose corridor's lower wall bends `off` m down (up when negative) at x 19."""
+    walls = two_rooms(clear)
+    return walls[:-1] + kinked(walls[-1], (5.0, off))
+
+
+def round_tower() -> list[Wall]:
+    """A tower of 16 wall pieces, radius 3 m at (20, 15), 1.5 m clear of a wall across the map."""
+    ring = [
+        (20.0 + 3.0 * math.cos(k * math.pi / 8), 15.0 + 3.0 * math.sin(k * math.pi / 8))
+        for k in range(16)
+    ]
+    return list(itertools.pairwise([*ring, ring[0]])) + [((24.9, 1.0), (24.9, 29.0))]
+
+
+for _off in (0.1, 0.15, 0.2, 0.3, 0.5):
+    for _sign, _way in ((1, "away"), (-1, "into")):
+        CASES.append(
+            Case(
+                f"bend-sealed-{_off * 100:.0f}cm-{_way}",
+                "shallow bends",
+                f"the closet's divider bent {_off * 100:.0f} cm {_way} (the sealed strip below it)"
+                " 8 m down: no marker",
+                bent_closet([(8.0, _sign * _off)]),
+                CLOSET_DOORS,
+                confirmed=True,
+            )
+        )
+for _off in (0.15, -0.15):
+    _way = "away" if _off > 0 else "into"
+    CASES += [
+        Case(
+            f"bend-sealed-airlock-{_way}",
+            "shallow bends",
+            f"the airlock's divider bent 15 cm {_way} the sealed strip: the airlock's lane only",
+            bent_closet([(8.0, _off)], base=(9.0, 13.0, 11.5)),
+            AIRLOCK,
+            confirmed=True,
+        ),
+        Case(
+            f"bend-sealed-near-door-{_way}",
+            "shallow bends",
+            f"a 15 cm bend {_way} the strip 1 m below the door's jamb: no marker",
+            bent_closet([(1.0, _off)]),
+            CLOSET_DOORS,
+            confirmed=True,
+        ),
+        Case(
+            f"bend-sealed-by-door-{_way}",
+            "shallow bends",
+            f"a 15 cm bend {_way} the strip 0.5 m below the door's jamb: no marker",
+            bent_closet([(0.5, _off)]),
+            CLOSET_DOORS,
+            confirmed=True,
+        ),
+        Case(
+            f"bend-sealed-wall-out-{_way}",
+            "shallow bends",
+            f"a 15 cm bend {_way} the strip with a 1 m wall from the knee out into the room:"
+            " the strip still sees one bent wall",
+            bent_closet([(8.0, _off)], stub=-1.0),
+            CLOSET_DOORS,
+            confirmed=True,
+        ),
+    ]
+for _off in (0.1, 0.15, 0.2, -0.1, -0.15, -0.2):
+    _way = f"{abs(_off) * 100:.0f}cm-{'away' if _off > 0 else 'into'}"
+    CASES += [
+        Case(
+            f"bend-sealed-hand-{_way}",
+            "shallow bends",
+            f"the closet drawn by hand in 1 m pieces, its divider bent ({_way}): no marker",
+            bent_closet([(8.0, _off)], hand=True),
+            CLOSET_DOORS,
+            confirmed=True,
+        ),
+        Case(
+            f"bend-sealed-hand-airlock-{_way}",
+            "shallow bends",
+            f"the airlock drawn by hand in 1 m pieces, its divider bent ({_way}): the lane only",
+            bent_closet([(8.0, _off)], hand=True, base=(9.0, 13.0, 11.5)),
+            AIRLOCK,
+            confirmed=True,
+        ),
+    ]
+for _deg in (10, 30, 40, 44):
+    CASES += [
+        Case(
+            f"bend-sealed-turn-{_deg}",
+            "shallow bends",
+            f"the closet's left divider turns {_deg} degrees out at y 19.4: a bend, no marker",
+            turned_out(_deg, 19.4, both=False),
+            CLOSET_DOORS,
+            confirmed=True,
+        ),
+        Case(
+            f"bend-sealed-funnel-{_deg}",
+            "shallow bends",
+            f"both dividers turn {_deg} degrees out at y 27 to the outline: bends, no marker",
+            turned_out(_deg, 27.0, both=True),
+            CLOSET_DOORS,
+            confirmed=True,
+        ),
+    ]
+for _deg in (46, 60):
+    CASES += [
+        Case(
+            f"corner-sealed-turn-{_deg}",
+            "shallow bends",
+            f"the closet's left divider turns {_deg} degrees out at y 19.4: a corner, measured",
+            turned_out(_deg, 19.4, both=False),
+            [*CLOSET_DOORS, door(21.0, 19.4)],
+            confirmed=True,
+        ),
+        Case(
+            f"corner-sealed-funnel-{_deg}",
+            "shallow bends",
+            f"both dividers turn {_deg} degrees out at y 27: corners, measured",
+            turned_out(_deg, 27.0, both=True),
+            [*CLOSET_DOORS, door(21.0, 27.0), door(20.0, 28.0), door(22.0, 28.0)],
+            confirmed=True,
+        ),
+    ]
+for _clear, _off, _at in (
+    (1.6, 0.15, (14.0, 13.0)),
+    (1.6, -0.15, (19.0, 12.9)),
+    (1.6, -0.5, (19.0, 12.8)),
+    (1.0, 0.15, (14.0, 13.0)),
+    (1.0, -0.15, (19.0, 12.9)),
+    (1.0, -0.5, (19.0, 12.8)),
+):
+    _way = f"{abs(_off) * 100:.0f}cm-{'away' if _off > 0 else 'into'}"
+    CASES.append(
+        Case(
+            f"bend-walked-corridor-{_clear}-{_way}",
+            "shallow bends",
+            f"the {_clear} m corridor between two rooms, its lower wall bent ({_way}): one lane,"
+            " marked at the knee when the bend narrows it",
+            bent_corridor(_clear, _off),
+            [door(*_at)],
+            markers=ROOMS_MARKERS,
+            confirmed=True,
+        )
+    )
+CASES += [
+    Case(
+        "bend-sealed-near-end",
+        "shallow bends",
+        "a 15 cm bend away from the strip 1 m before the outline: no marker",
+        bent_closet([(16.6, 0.15)]),
+        CLOSET_DOORS,
+        confirmed=True,
+    ),
+    Case(
+        "bend-sealed-hand-near-end",
+        "shallow bends",
+        "the same drawn by hand in 1 m pieces: no marker",
+        bent_closet([(16.6, 0.15)], hand=True),
+        CLOSET_DOORS,
+        confirmed=True,
+    ),
+    Case(
+        "bend-sealed-hand-near-door",
+        "shallow bends",
+        "a 15 cm bend 1 m below the door's jamb, drawn by hand in 1 m pieces: no marker",
+        bent_closet([(1.0, 0.15)], hand=True),
+        CLOSET_DOORS,
+        confirmed=True,
+    ),
+    Case(
+        "bend-sealed-hand-wall-out",
+        "shallow bends",
+        "a 15 cm bend with a 1 m wall out into the room, drawn by hand in 1 m pieces: no marker",
+        bent_closet([(8.0, 0.15)], hand=True, stub=-1.0),
+        CLOSET_DOORS,
+        confirmed=True,
+    ),
+    Case(
+        "bend-sealed-wall-in",
+        "shallow bends",
+        "a 15 cm bend with a 0.5 m wall from the knee into the strip: that wall's end is measured",
+        bent_closet([(8.0, 0.15)], stub=0.5),
+        [*CLOSET_DOORS, door(21.2, 19.4)],
+        confirmed=True,
+    ),
+    Case(
+        "straight-sealed-wall-in",
+        "shallow bends",
+        "the straight closet with a 0.5 m wall into the strip at y 19.4: its end is measured",
+        vestibule(10.0, 12.0, 11.3) + [((20.0, 19.4), (20.5, 19.4))],
+        [*CLOSET_DOORS, door(21.2, 19.4)],
+        confirmed=True,
+    ),
+    Case(
+        "bend-sealed-out-and-back",
+        "shallow bends",
+        "two 15 cm bends, out and back: no marker",
+        bent_closet([(6.0, 0.15), (12.0, -0.15)]),
+        CLOSET_DOORS,
+        confirmed=True,
+    ),
+    Case(
+        "bend-sealed-hand-out-and-back",
+        "shallow bends",
+        "the same drawn by hand in 1 m pieces: no marker",
+        bent_closet([(6.0, 0.15), (12.0, -0.15)], hand=True),
+        CLOSET_DOORS,
+        confirmed=True,
+    ),
+    Case(
+        "bend-sealed-dent-away",
+        "shallow bends",
+        "a 15 cm dent away from the strip (two bends): no marker",
+        bent_closet([(6.0, 0.15), (12.0, 0.15)]),
+        CLOSET_DOORS,
+        confirmed=True,
+    ),
+    Case(
+        "bend-sealed-dent-into",
+        "shallow bends",
+        "a 15 cm dent into the strip (two bends): no marker",
+        bent_closet([(6.0, -0.15), (12.0, -0.15)]),
+        CLOSET_DOORS,
+        confirmed=True,
+    ),
+    Case(
+        "bend-sealed-dent-30cm-into",
+        "shallow bends",
+        "a 30 cm dent into the strip (two bends): no marker",
+        bent_closet([(6.0, -0.3), (12.0, -0.3)]),
+        CLOSET_DOORS,
+        confirmed=True,
+    ),
+    Case(
+        "bend-walked-pinch",
+        "shallow bends",
+        "a 2.4 m hall in open ground whose lower wall bends 0.6 m in at x 20: a 1.8 m pinch",
+        [((5.0, 10.0), (35.0, 10.0)), *kinked(((5.0, 12.8), (35.0, 12.8)), (15.0, -0.6))],
+        [door(20.0, 11.1)],
+        confirmed=True,
+        width=1.8,
+    ),
+    Case(
+        "bend-walked-round-tower",
+        "shallow bends",
+        "a round tower of 16 wall pieces 1.5 m clear of a wall across the map: the alley",
+        round_tower(),
+        [door(23.9, 15.0)],
+        confirmed=True,
     ),
 ]
 

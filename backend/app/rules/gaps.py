@@ -27,6 +27,7 @@ class Obstacle:
     radius: float
     polygon: list[Point] | None
     box: tuple[float, float, float, float]  # x0, y0, x1, y1 of the edges
+    bends: tuple[Point, ...] = ()  # a wall's ends where it runs on into the next piece
 
 
 @dataclass(frozen=True)
@@ -69,8 +70,10 @@ def find_gaps(ctx: RuleContext, within_m: float, index: Index | None = None) -> 
 
 def obstacles(ctx: RuleContext) -> list[Obstacle]:
     items = []
-    for a, b in merged_walls([(w.a, w.b) for w in ctx.layout.walls]):
-        items.append(_obstacle([(*a, *b)], WALL_THICKNESS_M / 2, None))
+    walls, bends = merged_walls([(w.a, w.b) for w in ctx.layout.walls])
+    for a, b in walls:
+        here = tuple(p for p in (a, b) if p in bends)
+        items.append(_obstacle([(*a, *b)], WALL_THICKNESS_M / 2, None, here))
     for cover in ctx.layout.covers:
         pts = list(cover.points)
         edges = [(*pts[k - 1], *p) for k, p in enumerate(pts)]
@@ -78,9 +81,10 @@ def obstacles(ctx: RuleContext) -> list[Obstacle]:
     return items
 
 
-def merged_walls(walls: list[tuple[Point, Point]]) -> list[tuple[Point, Point]]:
+def merged_walls(walls: list[tuple[Point, Point]]) -> tuple[list[tuple[Point, Point]], set[Point]]:
     """Walls drawn in pieces end to end, straight or a little crooked by hand (every join within
-    STRAIGHT_M of one line), become one wall: a join is not a gap."""
+    STRAIGHT_M of one line), become one wall: a join is not a gap. Also the joins left as drawn
+    where two pieces run on within 45 degrees: shallow bends."""
     node: dict[tuple[int, int], int] = {}  # piece end -> its join
     keys: dict[tuple[int, int], int] = {}
     for n, wall in enumerate(walls):
@@ -110,7 +114,7 @@ def merged_walls(walls: list[tuple[Point, Point]]) -> list[tuple[Point, Point]]:
             if e not in link and f not in link:
                 link[e], link[f] = f, e
                 turns[j] = min(turns.get(j, 1.0), -c)
-    out, done = [], set()
+    out, done, bends = [], set(), set()
     starts = sorted(
         ((walls[n][k], n, k) for n in range(len(walls)) for k in (0, 1) if (n, k) not in link),
         key=lambda s: (s[0], walls[s[1]][1 - s[2]]),
@@ -129,8 +133,13 @@ def merged_walls(walls: list[tuple[Point, Point]]) -> list[tuple[Point, Point]]:
             if far not in link:
                 break
             end = link[far]
-        out += _straight_runs(points)
-    return out
+        runs = _straight_runs(points)
+        if len(runs) > 1:
+            bends.update(points[1:-1])
+            if start in link:  # a closed ring
+                bends.add(points[0])
+        out += runs
+    return out, bends
 
 
 def _carry_on(walls: list[tuple[Point, Point]], e: tuple[int, int], f: tuple[int, int]) -> float:
@@ -154,10 +163,12 @@ def _straight_runs(points: list[Point]) -> list[tuple[Point, Point]]:
     return list(zip(points, points[1:], strict=False))
 
 
-def _obstacle(edges: list[Edge], radius: float, polygon: list[Point] | None) -> Obstacle:
+def _obstacle(
+    edges: list[Edge], radius: float, polygon: list[Point] | None, bends: tuple[Point, ...] = ()
+) -> Obstacle:
     xs = [e[k] for e in edges for k in (0, 2)]
     ys = [e[k] for e in edges for k in (1, 3)]
-    return Obstacle(edges, radius, polygon, (min(xs), min(ys), max(xs), max(ys)))
+    return Obstacle(edges, radius, polygon, (min(xs), min(ys), max(xs), max(ys)), bends)
 
 
 class Index:

@@ -64,7 +64,8 @@ def fair_play():
 
 @pytest.fixture
 def round_parts(monkeypatch: pytest.MonkeyPatch, fair_play) -> SimpleNamespace:
-    """The real check; a playtest unfair in round 1 and fair after; scripted Luna; fake bots."""
+    """The real check on the paper sample, all rules passing on a fixed map; a playtest unfair in
+    round 1 and fair after; scripted Luna; fake bots."""
     parts = SimpleNamespace(luna=FakeLuna(script=[said(THREE_GOOD)] * 2), plays=[], play=None)
 
     async def playtest_layout(layout, round_no, on_progress):

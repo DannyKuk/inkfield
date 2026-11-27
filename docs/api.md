@@ -251,7 +251,7 @@ id: 24
 
 In the example the layouts of the question are cut down: `walls` and `covers` are left out (emptied); a real one carries the whole layout.
 
-The client sends `POST /runs/{id}/answer` with `{"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "answer": "move_spawn_b"}` and gets 202. The same stream goes on: `approve` starts again and finishes, the fix is applied, the checks and the playtest run again, and three more rounds ask in the same way (round 3 fails once and offers `retry`, round 4 finds no safe change). A `skip` changes no map, so no check or playtest runs after it: the next round asks at once, and after round 4 the scene is built. A fix is checked and played again, and the run ends early with the scene when the goal is met (fair, every must rule passes). After the last answer the scene is built:
+The client sends `POST /runs/{id}/answer` with `{"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "answer": "skip"}` and gets 202. The same stream goes on: `approve` starts again and finishes, and the next round asks at once (a `skip` changes no map, so no check or playtest runs; an approved fix is applied and then checked and played again, and the run ends early with the scene when the goal is met). Three more rounds ask in the same way (round 3 fails once and offers `retry`, round 4 finds no safe change). After the last `skip` the scene is built:
 
 ```text
 : the other rounds, their questions and answers, and the scene stage starting (ids 25 to 66)

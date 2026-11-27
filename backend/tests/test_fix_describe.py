@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from app.fixes import describe
+from app.fixes.actions import parse_actions
 from app.fixes.describe import MAX_CHARS, MAX_GRID, describe_map
 from app.layout import Layout
 from app.rules.base import check
@@ -30,7 +31,7 @@ def playtest() -> dict:
 
 
 def proposal(report: dict, playtest: dict) -> dict:
-    move = {"kind": "move_spawn", "spawn": "b", "to": [52.7, 18.7]}
+    move = {"action": "move_spawn", "spawn": "b", "to": [52.7, 18.7]}
     return {"round": 1, "actions": [move], "check": report, "playtest": playtest}
 
 
@@ -163,9 +164,9 @@ def test_planted_text_never_reaches_the_description(paper, report, playtest) -> 
     plant_play.update(spawn=PLANT, note=PLANT, endings={PLANT: 1})
     plant_play["normal"].update(spawn=PLANT, endings={PLANT: 1})
     actions = [
-        {"kind": PLANT, "spawn": PLANT, "to": [1, 2], "label": PLANT, "note": PLANT},
-        {"kind": "add_cover", "height": PLANT, "points": [[1, 2], [PLANT, 3], [4, 5]]},
-        {"kind": "move_cover", "index": PLANT, "by": [PLANT, 1], PLANT: 5},
+        {"action": PLANT, "spawn": PLANT, "to": [1, 2], "label": PLANT, "note": PLANT},
+        {"action": "add_cover", "height": PLANT, "points": [[1, 2], [PLANT, 3], [4, 5]]},
+        {"action": "move_cover", "index": PLANT, "by": [PLANT, 1], PLANT: 5},
         PLANT,
     ]
     props = [
@@ -248,7 +249,7 @@ def test_the_cap_holds_even_when_tiny(paper, report, playtest, monkeypatch) -> N
 def test_newest_proposals_are_kept(paper, report, playtest, monkeypatch) -> None:
     monkeypatch.setattr(describe, "MAX_CHARS", 6000)
     props = [
-        {"round": 1, "actions": [{"kind": "move_spawn", "spawn": "a", "to": [i, i]}]}
+        {"round": 1, "actions": [{"action": "move_spawn", "spawn": "a", "to": [i, i]}]}
         for i in range(1, 60)
     ]
     text = describe_map(paper, report, playtest, props)
@@ -344,7 +345,7 @@ def test_wrongly_typed_values_never_crash(paper, report, playtest, odd) -> None:
     full.update(rounds=odd, fair=odd, near_x_m=odd, spawn_a_win_ci95=odd, kill_zones=odd)
     full["normal"].update(kills=odd, a_win_rate=odd)
     full["swapped"].update(kills=odd, a_win_rate=odd)
-    action = {"kind": odd, "spawn": odd, "to": odd, "points": odd, "index": odd, "height": odd}
+    action = {"action": odd, "spawn": odd, "to": odd, "points": odd, "index": odd, "height": odd}
     props = [
         {"round": odd, "actions": odd, "check": odd, "playtest": odd},
         {
@@ -366,7 +367,7 @@ def test_odd_values_read_as_unknown(paper) -> None:
         paper,
         [{"id": 3, "kind": {}, "passed": False, "value": 2, "threshold": 5, "unit": "s"}],
         None,
-        [{"actions": [{"kind": ["move_spawn"], "to": [1, 2]}]}],
+        [{"actions": [{"action": ["move_spawn"], "to": [1, 2]}]}],
     )
     assert "rule 3 No spawn camping (?): 2 s, threshold 5 s" in text
     assert "unknown action to=(1, 2)" in text
@@ -380,9 +381,48 @@ def test_numbers_too_big_to_be_numbers_show_as_unknown(paper, playtest) -> None:
     play["normal"]["kills"] = huge
     play["rounds"] = huge
     play["spawn_a_win_rate"] = huge
-    props = [{"actions": [{"kind": "move_spawn", "spawn": "a", "to": [huge, 2]}]}]
+    props = [{"actions": [{"action": "move_spawn", "spawn": "a", "to": [huge, 2]}]}]
     text = describe_map(paper, rules, play, props)
     assert "rule 3 No spawn camping (must): could not be measured" in text
     assert "move_spawn" in text and "to=" not in text.split("move_spawn")[1].splitlines()[0]
     assert "Kill zones" not in text
     assert "Spawn A's side wins ?" in text
+
+
+TYPED_ROUNDS = {
+    1: [{"action": "move_spawn", "spawn": "b", "to": [52.7, 18.7]}],
+    2: [{"action": "move_objective", "to": [30.0, 20.0]}],
+    3: [
+        {"action": "add_cover", "centre": [10.0, 10.0], "size": [2.0, 2.0], "height": "low"},
+        {"action": "move_cover", "index": 0, "by": [1.0, -1.0]},
+        {"action": "resize_cover", "index": 1, "factor": 1.5},
+    ],
+    4: [
+        {"action": "add_wall", "a": [5.0, 5.0], "b": [9.0, 5.0]},
+        {"action": "shorten_wall", "index": 0, "end": "a", "by_m": 1.0},
+        {"action": "open_gap", "index": 0, "at_m": 2.0, "width_m": 1.5},
+    ],
+}
+
+
+@pytest.mark.parametrize("round_no", TYPED_ROUNDS)
+def test_typed_actions_are_found_in_the_text(paper, report, playtest, round_no) -> None:
+    typed = parse_actions(round_no, TYPED_ROUNDS[round_no])
+    dumped = [a.model_dump(exclude_none=True) for a in typed]
+    props = [{"round": round_no, "actions": dumped, "check": report, "playtest": playtest}]
+    text = describe_map(paper, report, playtest, props)
+    for item in dumped:
+        assert f"    {item['action']}" in text
+    assert "unknown action" not in text
+
+
+def test_every_action_kind_reads_by_its_action_key(paper, report, playtest) -> None:
+    extra = [
+        (3, {"action": "set_cover_height", "index": 0, "height": "full"}),
+        (4, {"action": "remove_cover", "index": 0}),
+        (4, {"action": "remove_wall", "index": 0}),
+    ]
+    for round_no, raw in extra:
+        dumped = [a.model_dump(exclude_none=True) for a in parse_actions(round_no, [raw])]
+        props = [{"round": round_no, "actions": dumped, "check": report, "playtest": playtest}]
+        assert f"    {raw['action']}" in describe_map(paper, report, playtest, props)

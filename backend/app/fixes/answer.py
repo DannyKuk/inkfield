@@ -49,7 +49,7 @@ class Extent(_Strict):
     depth: float = Field(description="along y, metres")
 
 
-# Each action kind's parameters, in the Actions table's names.
+# Each action kind's parameters, named as `parse_actions` reads them.
 FIELDS: dict[str, tuple[str, ...]] = {
     "move_spawn": ("spawn", "to"),
     "move_objective": ("to",),
@@ -169,8 +169,15 @@ def _is_int(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _show(value: Any) -> str:
+    try:
+        return one_line(json.dumps(value, default=str)[:20], 20)
+    except ValueError, RecursionError:  # a huge int or deep nesting
+        return "?"
+
+
 def _shown(values: list[Any]) -> str:
-    return ", ".join(one_line(json.dumps(v, default=str)[:20], 20) for v in values[:3])
+    return ", ".join(_show(v) for v in values[:3])
 
 
 _CITED = re.compile(r"\brules?\s+(\d{1,6}(?:\s*(?:,|and|or|&)\s*\d{1,6})*)", re.IGNORECASE)
@@ -257,7 +264,12 @@ def check_answer(round_no: int, layout: Layout, answer: Any) -> CheckedAnswer:
     elif len(raw) < PROPOSALS:
         notes.append(f"only {len(raw)} proposals, {PROPOSALS} were asked")
     known = set(known_rule_ids())
-    kept = [_check_proposal(n, p, round_no, layout, known, notes) for n, p in enumerate(raw, 1)]
+    kept = []
+    for n, p in enumerate(raw, 1):
+        try:
+            kept.append(_check_proposal(n, p, round_no, layout, known, notes))
+        except RecursionError, ValueError:  # deep nesting, or an int too long to print
+            notes.append(f"proposal {n}: could not be read")
     return CheckedAnswer(
         one_line(data.get("diagnosis"), DIAGNOSIS_CHARS),
         [p for p in kept if p is not None],

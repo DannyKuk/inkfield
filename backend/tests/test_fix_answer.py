@@ -281,6 +281,32 @@ def test_malformed_answers_never_raise(data: Any):
         assert all("\n" not in n and len(n) <= NOTE_CHARS for n in out.notes)
 
 
+def _deep(levels: int) -> list:
+    root = cur = []
+    for _ in range(levels):
+        cur.append([])
+        cur = cur[0]
+    return root
+
+
+def test_deep_nesting_and_huge_ints_never_raise():
+    move = spawn_move()
+    huge = 10**5000  # too long for str() under Python's default digit limit
+    cases = [
+        (1, answer(proposal(move | {"to": _deep(5000)}))),
+        (1, answer(proposal(move, ids=[_deep(5000), 2]))),
+        (1, answer(proposal(move, ids=[huge, 2]))),
+        (3, answer(proposal({"action": "move_cover", "index": huge, "by": {"x": 1, "y": 0}}))),
+    ]
+    for round_no, data in cases:
+        out = checked(round_no, data)
+        assert all("\n" not in n and len(n) <= NOTE_CHARS for n in out.notes)
+    assert checked(*cases[0]).notes[1] == "proposal 1: could not be read"
+    assert checked(*cases[1]).proposals[0].rule_ids == [2]
+    assert checked(*cases[2]).notes[1] == "proposal 1: rule ids ? do not exist, dropped from it"
+    assert checked(*cases[3]).notes[1] == "proposal 1: could not be read"
+
+
 def test_a_dropped_proposal_still_leaves_the_others():
     data = copy.deepcopy(VALID_ROUND_1)
     data["proposals"][0] = "garbage"
@@ -364,7 +390,14 @@ def test_schema_is_strict_and_uses_only_proven_keywords(round_no: int):
     for obj in _objects(schema):
         assert obj["additionalProperties"] is False
         assert set(obj["required"]) == set(obj["properties"])
-    assert "default" not in json.dumps(answer_schema(round_no).model_json_schema())
+    sent = answer_schema(round_no).model_json_schema()  # what a provider may get unconverted
+    used.clear()
+    _keywords(sent, used)
+    assert used <= proven, used - proven
+    for obj in _objects(sent):
+        assert obj["additionalProperties"] is False
+        assert set(obj["required"]) == set(obj["properties"])
+    assert "default" not in json.dumps(sent)
 
 
 @pytest.mark.parametrize("round_no", sorted(ROUND_KINDS))

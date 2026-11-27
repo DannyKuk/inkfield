@@ -4,14 +4,22 @@ import json
 from pathlib import Path
 
 import httpx2
+import numpy as np
 import pytest
 
 from app.layout import Layout
 from app.llm.decision import DecisionClient
 from app.prompts import PROMPTS_DIR
 from app.reader import Reading, load_image, read_sketch
-from app.reader.markers import MarkerQuestion, ask_letters, read_markers
+from app.reader.markers import (
+    MarkerQuestion,
+    ask_letters,
+    place_markers,
+    read_markers,
+    skip_keeps,
+)
 from tests.test_llm_factory import settings
+from tests.test_reader import _draw_a, _draw_b, _draw_x, _stroke
 
 SAMPLES = Path(__file__).resolve().parents[2] / "docs" / "samples"
 FIXTURES = Path(__file__).parent / "fixtures" / "jev"
@@ -196,3 +204,80 @@ def test_a_marker_blob_that_is_no_letter_gives_back_its_cover() -> None:
     (b,) = [c for c in reading.cutouts if c.box_px == b_box]
     assert b.fallback_cover is not None and b.fallback_cover in layout.covers
     assert len(layout.covers) == len(reading.covers)  # one box became B, the B came back as cover
+
+
+# --- a wall drawn under a letter ---
+
+
+def sheet(*draws) -> Reading:
+    """A white page with these drawings, an 80 px B on the left and a 60 px X on the right."""
+    page = np.full((1000, 1500), 255, np.uint8)
+    _draw_b(page, 200, 220, 80)  # 84 px across, turned to fit
+    _draw_x(page, 1200, 300, 60)
+    for draw in draws:
+        draw(page)
+    return read_sketch(page)
+
+
+def at_letters(reading: Reading) -> dict[str, int]:
+    """Left to right the marks are B, A (in the middle) and X."""
+    order = sorted(range(len(reading.cutouts)), key=lambda i: reading.cutouts[i].box_px[0])
+    return dict(zip("BAX", order, strict=True))
+
+
+def at_true_letters(name: str, reading: Reading) -> dict[str, int]:
+    index = {c.box_px: i for i, c in enumerate(reading.cutouts)}
+    return {x: index[box] for box, x in true_letters(name).items()}
+
+
+def wall(length: int):
+    return lambda page: _stroke(page, 600, 500, 600 + length, 503)
+
+
+A80 = lambda page: _draw_a(page, 608, 500, 80)  # noqa: E731
+
+
+def test_an_a_on_a_short_wall_answered_keep_keeps_the_wall_and_places_the_marker() -> None:
+    """80 px A on a 97 px wall: one mark read as walls; "keep" leaves every wall it was read as."""
+    reading = sheet(wall(97), A80)
+    at = at_letters(reading)
+    a = reading.cutouts[at["A"]]
+    assert a.read_as == "walls" and len(a.walls) == 6 and len(reading.walls) == 6
+    placed, markers = place_markers(reading, at, keep={at["A"]})
+    assert placed.walls == reading.walls and markers.spawn_a == a.position[:2]
+    just_letter, same = place_markers(reading, at)
+    assert just_letter.walls == [] and same == markers  # today's answer: the wall goes too
+
+
+def test_keep_on_a_marker_blob_gives_back_its_fallback_cover() -> None:
+    """The paper B is a marker blob with a cover to give back: kept, it stays as that cover."""
+    reading = read_sketch(load_image(SAMPLES / "paper-sketch.png"))
+    at = at_true_letters("paper-sketch", reading)
+    b = reading.cutouts[at["B"]]
+    assert b.read_as == "marker" and b.fallback_cover is not None
+    placed, markers = place_markers(reading, at, keep={at["B"]})
+    assert placed.covers == [*reading.covers, b.fallback_cover]
+    assert markers.spawn_b == b.position[:2]
+    assert place_markers(reading, at)[0].covers == reading.covers  # just the letter: no cover
+
+
+@pytest.mark.parametrize(
+    ("draws", "kept"),
+    [
+        ((wall(97), A80), False),  # 96 px against the B's 84: 1.14
+        ((A80,), False),  # a lone A, 93 px: 1.11
+        ((wall(120), lambda p: _draw_a(p, 620, 500, 80)), True),  # 119 px: 1.42
+        ((wall(140), lambda p: _draw_a(p, 650, 500, 40)), True),  # 139 px: 1.65
+    ],
+    ids=["80 A on a 97 px wall", "lone 80 A", "80 A on a 120 px wall", "40 A on a 140 px wall"],
+)
+def test_skip_keeps_a_mark_at_least_1_3_times_the_bigger_other_letter(draws, kept) -> None:
+    reading = sheet(*draws)
+    at = at_letters(reading)
+    assert skip_keeps(reading, at) == ({at["A"]} if kept else set())
+
+
+def test_neither_sample_keeps_a_wall_on_skip(sample) -> None:
+    """Sizes against the bigger other letter: digital 0.69, 1.18, 0.85; paper 0.93, 1.08, 0.41."""
+    name, reading = sample
+    assert skip_keeps(reading, at_true_letters(name, reading)) == set()

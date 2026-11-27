@@ -118,6 +118,8 @@ def test_answer_flow_to_done(client: TestClient) -> None:
     while run["status"] == "waiting":
         asked.append(run["question"]["round"])
         option = run["question"]["options"][0]["id"]
+        if run["question"].get("kind") == "letter_wall":  # its answer is JSON; skip keeps nothing
+            option = "skip"
         response = client.post(
             f"/runs/{run_id}/answer",
             json={"interrupt_id": run["question"]["interrupt_id"], "answer": option},
@@ -125,7 +127,7 @@ def test_answer_flow_to_done(client: TestClient) -> None:
         assert response.status_code == 202
         assert response.json()["status"] == "running"
         run = settle(client, run_id)
-    assert asked == [0, 1, 2]  # the ground behind the gap; the stub playtest is fair in round 3
+    assert asked == [0, 0, 1, 2]  # letter walls, the ground behind the gap; fair in round 3
     assert run["status"] == "done"
     assert run["question"] is None
     assert len(run["versions"]) == 3

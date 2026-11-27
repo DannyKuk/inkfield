@@ -1,4 +1,4 @@
-"""Whole fix runs on a map: each round's best card approved, applied, checked and played again."""
+"""Whole fix runs through the graph: each round's best card approved, a round with none skipped."""
 
 import asyncio
 import json
@@ -7,13 +7,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from app.agent.check_stage import check_layout
-from app.agent.fix_stage import applied
-from app.agent.playtest_stage import playtest_layout
+from app.agent.runs import PipelineRunner, RunStatus
 from app.agent.state import MAX_FIX_ROUNDS
-from app.fixes.propose import LlmFor
+from app.fixes.propose import round_tag
 from app.fixes.rank import gap
-from app.fixes.round import run_fix_round
 from app.settings import Settings
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -30,7 +27,9 @@ def load_map(name: str) -> dict[str, Any]:
 
 @dataclass
 class Step:
-    """The map after a round (round 0: as drawn) and what the round showed and approved."""
+    """The map after a round (round 0: as drawn) and what the round showed and approved.
+
+    After a skip the graph plays nothing again, so the numbers are the round before's."""
 
     round: int
     layout: dict[str, Any]
@@ -57,54 +56,61 @@ class Step:
         return (
             f"round {self.round}: failing must {self.failing or 'none'} | A {normal}% / "
             f"swapped {swapped}% / pooled {pooled}% (gap {self.gap:.1f}) | cards: {shown} | "
-            f"approved: {self.approved or '-'} | "
-            f"{self.requests} requests ${self.cost_usd:.4f}"
+            f"approved: {self.approved or '-'} | {self.requests} requests ${self.cost_usd:.4f}"
         )
 
 
-def _measured(round_no: int, layout: dict[str, Any]) -> tuple[dict, dict, Step]:
-    """Check and playtest as the graph runs them before round `round_no` (its seeds)."""
-    check = check_layout(layout)
-    play = asyncio.run(playtest_layout(layout, round_no, lambda _: None))
+@dataclass
+class FixRun:
+    steps: list[Step]
+    status: RunStatus
+    note: str | None  # the scene's: null when the goal was met
+    cost_usd: float  # the run's ledger
+
+
+def _step(round_no: int, state: dict[str, Any]) -> Step:
+    check, play = state["check"], state["playtest"]
     failing = [r["id"] for r in check["rules"] if r["kind"] == "must" and not r["passed"]]
     shares = (play["normal"]["a_win_rate"], play["swapped"]["a_win_rate"], play["spawn_a_win_rate"])
-    step = Step(round_no - 1, layout, failing, shares, play["fair"])
+    step = Step(round_no, state["layout_versions"][-1]["layout"], failing, shares, play["fair"])
     assert step.gap == gap(play)
-    return check, play, step
+    return step
+
+
+async def _fix_run(layout, settings, last_round, may_start, say) -> FixRun:
+    async with PipelineRunner.open(settings) as runner:
+        run_id, graph_input = runner.create(layout=layout)
+        run = await runner.run(run_id, graph_input)
+        steps = [_step(0, await runner.state(run_id))]
+        say(steps[0].line())
+        while run.question:
+            ask = run.question
+            n, best = ask["round"], (ask["options"] or [None])[0]
+            go_on = n == MAX_FIX_ROUNDS or (n < last_round and may_start(n + 1))
+            choice = "stop" if not go_on else best["id"] if best else "skip"
+            run = await runner.answer(run_id, ask["interrupt_id"], choice)
+            step = _step(n, await runner.state(run_id))
+            calls = [c for c in runner.calls.calls(run_id) if c.tag == round_tag(n)]
+            step.cards = [o["label"] for o in ask["options"]]
+            step.approved = best["label"] if best and choice == best["id"] else None
+            step.problem = ask["problem"]
+            step.requests, step.cost_usd = len(calls), sum(c.cost_usd for c in calls)
+            steps.append(step)
+            say(step.line())
+        state = await runner.state(run_id)
+        note = (state.get("scene") or {}).get("note")
+        return FixRun(steps, run.status, note, run.cost_usd)
 
 
 def fix_run(
     layout: dict[str, Any],
-    run_id: str,
     settings: Settings,
     *,
-    llm_for: LlmFor | None = None,
     last_round: int = MAX_FIX_ROUNDS,
     may_start: Callable[[int], bool] = lambda _: True,
     say: Callable[[str], None] = lambda _: None,
-) -> list[Step]:
-    """Rounds until the goal is met or `last_round` ends, the best card approved each round.
-
-    The map is checked and played again after every round, also after one with no card, as the
-    runs were recorded; the graph now goes on without that replay. `may_start` can stop it."""
-    check, play, step = _measured(1, layout)
-    steps = [step]
-    say(step.line())
-    for round_no in range(1, last_round + 1):
-        if steps[-1].goal_met or not may_start(round_no):
-            break
-        found = run_fix_round(
-            run_id, round_no, layout, check, play, settings=settings, llm_for=llm_for
-        )
-        best = (found.options or [None])[0]
-        if best:
-            layout = applied(layout, round_no, best)
-        check, play, step = _measured(round_no + 1, layout)
-        step.cards = [o["label"] for o in found.options]
-        step.approved = best["label"] if best else None
-        step.problem = found.problem
-        step.requests = sum(c.model_calls for c in found.calls)
-        step.cost_usd = found.cost_usd
-        steps.append(step)
-        say(step.line())
-    return steps
+) -> FixRun:
+    """The graph from the layout to the scene, with `FIX_ROUNDS=luna` in `settings` and the real
+    stages. The run is stopped at `last_round`'s question, or where `may_start(n)` is False for
+    the next round n."""
+    return asyncio.run(_fix_run(layout, settings, last_round, may_start, say))

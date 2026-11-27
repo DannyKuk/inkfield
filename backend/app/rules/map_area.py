@@ -236,12 +236,16 @@ def _closings(layout: Layout, max_gap_m: float) -> list[tuple[Point, Point]]:
     outward = np.concatenate([a - b, b - a])
     outward /= np.maximum(np.hypot(*outward.T), 1e-12)[:, None]
     along = ((nearest - ends[:, None, :]) * outward[:, None, :]).sum(axis=2)
-    ahead = along >= -np.sin(np.radians(JOIN_BEHIND_DEG)) * dist
+    square = -np.sin(np.radians(JOIN_BEHIND_DEG)) * dist
+    ahead = along >= square
     dist[np.arange(len(ends)), owner] = np.inf
     touch = dist <= WALL_THICKNESS_M  # (ends, walls): the wall end sits on that wall
+    runs = _straight_runs(ends, outward, owner, touch)
+    # a short last piece lies on its own straight wall behind it: its own stroke, not a join
+    behind = along < square - 1e-9  # pieces meeting exactly sit a rounding error apart
+    touch &= ~behind | (runs[owner][:, None] != runs[None])
     joined = touch.any(axis=1)
     to = np.where(ahead, dist, np.inf)
-    runs = _straight_runs(ends, outward, owner, touch)
     _skip_joints(to, dist, raw, touch, runs, owner, np.flatnonzero(~joined), max_gap_m)
     best = to.argmin(axis=1)
     free = ~joined & (to[np.arange(len(ends)), best] <= max_gap_m)

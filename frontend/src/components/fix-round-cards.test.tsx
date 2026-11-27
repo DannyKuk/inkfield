@@ -1,0 +1,219 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { FixRoundQuestion } from "@/lib/api";
+import fixture from "@/lib/fix-round.fixture.json";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { ChangeMap } from "./change-map";
+import { FixRoundCards } from "./fix-round-cards";
+
+const round1 = fixture.round1 as unknown as FixRoundQuestion;
+const round3 = fixture.round3 as unknown as FixRoundQuestion;
+const check = { layout_version: 1, passed: false, rules: fixture.rules };
+
+const fetchMock = vi.fn(async () => new Response(JSON.stringify(check), { status: 200 }));
+beforeEach(() => {
+  fetchMock.mockClear();
+  vi.stubGlobal("fetch", fetchMock);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function show(question: FixRoundQuestion, props: { sending?: boolean; failed?: boolean; runId?: string } = {}) {
+  const onAnswer = vi.fn();
+  render(
+    <Dialog open>
+      <DialogContent>
+        <FixRoundCards
+          question={question}
+          runId={props.runId}
+          sending={props.sending ?? false}
+          failed={props.failed ?? false}
+          onAnswer={onAnswer}
+        />
+      </DialogContent>
+    </Dialog>,
+  );
+  return onAnswer;
+}
+
+const cards = () => screen.getAllByTestId("fix-card");
+
+test("header, what still fails and the escalation line", () => {
+  show(round1);
+  expect(screen.getByText("Fix round 1 of 4: Spawns")).toBeInTheDocument();
+  expect(screen.getByText(/Rules 3 and 12 still fail\./)).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent(round1.escalation);
+});
+
+test("one card per option with both win rates, kills near X, cost, fixes and the reason", () => {
+  show(round1);
+  expect(cards()).toHaveLength(2);
+  const [first, second] = cards().map((card) => within(card));
+  expect(first.getByText("Option 1: Move spawn B 4 m up")).toBeInTheDocument();
+  expect(first.getByText("52.0% (48.0-56.0%)")).toBeInTheDocument();
+  expect(first.getByText("49.0% (45.0-53.0%)")).toBeInTheDocument();
+  expect(first.getByText("38%")).toBeInTheDocument();
+  expect(first.getByText("2")).toBeInTheDocument();
+  expect(first.getByText("Rule 3")).toBeInTheDocument();
+  expect(first.queryByText("Rule 12")).not.toBeInTheDocument();
+  expect(first.getByText(round1.options[0].reason)).toBeInTheDocument();
+  // The cost is shown as sent, not rounded.
+  expect(second.getByText("2.25")).toBeInTheDocument();
+  expect(second.getByText("Rule 12")).toBeInTheDocument();
+});
+
+test("every card has a before and an after map", () => {
+  show(round1);
+  for (const card of cards()) expect(within(card).getAllByTestId("map-2d")).toHaveLength(2);
+});
+
+test("cards sit side by side from md and stack below it", () => {
+  show(round1);
+  expect(cards()[0].closest("ul")).toHaveClass("md:grid-cols-2", "grid");
+});
+
+test("three options sit in three columns", () => {
+  const three = { ...round1, options: [...round1.options, { ...round1.options[0], id: "third", label: "Move spawn B 2 m down" }] };
+  show(three);
+  expect(cards()).toHaveLength(3);
+  expect(cards()[0].closest("ul")).toHaveClass("md:grid-cols-3");
+});
+
+test("a rule id shows the rule's name from the run's check", async () => {
+  show(round1, { runId: "r1" });
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  const chip = within(cards()[0]).getByText("Rule 3");
+  await waitFor(() => {
+    fireEvent.focus(chip);
+    expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent("Rule 3: No spawn camping");
+  });
+});
+
+test("the bots' goal rule has a name without the check", async () => {
+  show(round1);
+  fireEvent.focus(within(cards()[1]).getByText("Rule 12"));
+  await waitFor(() =>
+    expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent("Rule 12: Bots say fair"),
+  );
+});
+
+test("the change cost explains itself on hover", async () => {
+  show(round1);
+  fireEvent.focus(within(cards()[0]).getByText("2"));
+  await waitFor(() =>
+    expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent("How big the change is"),
+  );
+});
+
+test("Approve sends that option's id and does not enlarge the card", () => {
+  const onAnswer = show(round1);
+  fireEvent.click(within(cards()[1]).getByRole("button", { name: "Approve" }));
+  expect(onAnswer).toHaveBeenCalledWith("move_spawn_a");
+  expect(screen.queryByRole("dialog", { name: "Move spawn A 5 m left" })).not.toBeInTheDocument();
+});
+
+test("clicking a card enlarges it: both maps large, the numbers, and Approve", () => {
+  const onAnswer = show(round1);
+  fireEvent.click(within(cards()[0]).getByText("Option 1: Move spawn B 4 m up"));
+  const big = screen.getByRole("dialog", { name: "Move spawn B 4 m up" });
+  expect(within(big).getAllByTestId("map-2d")).toHaveLength(2);
+  expect(within(big).getByText("52.0% (48.0-56.0%)")).toBeInTheDocument();
+  fireEvent.click(within(big).getByRole("button", { name: "Approve" }));
+  expect(onAnswer).toHaveBeenCalledWith("move_spawn_b");
+});
+
+test("the map button enlarges for the keyboard, and Close brings the cards back", async () => {
+  show(round1);
+  fireEvent.click(screen.getByRole("button", { name: "Enlarge option 2" }));
+  const big = screen.getByRole("dialog", { name: "Move spawn A 5 m left" });
+  fireEvent.click(within(big).getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Move spawn A 5 m left" })).not.toBeInTheDocument());
+  expect(cards()).toHaveLength(2);
+});
+
+test("Skip and Stop send the question's own answers", () => {
+  const onAnswer = show(round1);
+  fireEvent.click(screen.getByRole("button", { name: "Skip this round" }));
+  fireEvent.click(screen.getByRole("button", { name: "Stop fixing" }));
+  expect(onAnswer.mock.calls).toEqual([[round1.skip], [round1.stop]]);
+});
+
+test("while sending, every button is disabled", () => {
+  show(round1, { sending: true });
+  for (const button of screen.getAllByRole("button", { name: /Approve|Skip|Stop/ })) expect(button).toBeDisabled();
+});
+
+test("a failed send says so", () => {
+  show(round1, { failed: true });
+  expect(screen.getByText("Couldn't send your answer. Try again.")).toBeInTheDocument();
+});
+
+test("a round with no options shows its message with Skip, Stop and Try again", () => {
+  const none = { ...round1, options: [], problem: "failed" as const, retry: "retry", question: "This round couldn't finish." };
+  const onAnswer = show(none);
+  expect(screen.queryAllByTestId("fix-card")).toHaveLength(0);
+  expect(screen.getByText("This round couldn't finish.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(onAnswer).toHaveBeenCalledWith("retry");
+});
+
+test("unknown null numbers read as not measured", () => {
+  const [first] = round1.options;
+  const blank = {
+    ...round1,
+    options: [{ ...first, kills_near_x: null, normal: { a_win_rate: null, a_win_ci95: null }, fixes: [] }],
+  };
+  show(blank);
+  expect(screen.getByText("not measured")).toBeInTheDocument();
+  expect(screen.getByText("no decided rounds")).toBeInTheDocument();
+  expect(screen.getByText("no rule")).toBeInTheDocument();
+});
+
+// The change outline on the maps.
+const kinds = (root: ParentNode, name: string) => root.querySelectorAll(`[data-kind="${name}"]`);
+
+test("a moved spawn: before rings the old spot, after fades it and rings the new one", () => {
+  const { before, after } = round1.options[0];
+  const [fromX, fromY] = before.markers.spawn_b;
+  const [toX] = after.markers.spawn_b;
+  const { container } = render(
+    <>
+      <ChangeMap view="before" before={before} after={after} />
+      <ChangeMap view="after" before={before} after={after} />
+    </>,
+  );
+  const [now, later] = Array.from(container.querySelectorAll('[data-testid="change-outline"]'));
+  expect(kinds(now, "ghost-marker")).toHaveLength(0);
+  expect(kinds(now, "change-ring")[0]).toHaveAttribute("cx", String(fromX));
+  expect(kinds(now, "change-ring")[0]).toHaveAttribute("cy", String(fromY));
+  expect(kinds(later, "ghost-marker")).toHaveLength(1);
+  expect(kinds(later, "ghost-marker")[0].querySelector("circle")).toHaveAttribute("cx", String(fromX));
+  expect(kinds(later, "change-ring")[0]).toHaveAttribute("cx", String(toX));
+});
+
+test("an added cover is outlined after and not before", () => {
+  const { before, after } = round3.options[0];
+  const { container } = render(
+    <>
+      <ChangeMap view="before" before={before} after={after} />
+      <ChangeMap view="after" before={before} after={after} />
+    </>,
+  );
+  const [now, later] = Array.from(container.querySelectorAll('[data-testid="change-outline"]'));
+  expect(kinds(now, "change-cover")).toHaveLength(0);
+  expect(kinds(later, "change-cover")).toHaveLength(1);
+});
+
+test("a removed wall is outlined before and left as a faded ghost after", () => {
+  const { before, after } = round1.options[0];
+  const without = { ...after, walls: after.walls.slice(1) };
+  const { container } = render(
+    <>
+      <ChangeMap view="before" before={before} after={without} />
+      <ChangeMap view="after" before={before} after={without} />
+    </>,
+  );
+  const [now, later] = Array.from(container.querySelectorAll('[data-testid="change-outline"]'));
+  expect(kinds(now, "change-wall")).toHaveLength(1);
+  expect(kinds(later, "change-wall")).toHaveLength(0);
+  expect(later.querySelectorAll('[data-kind="ghost-removed"] line')).toHaveLength(1);
+});

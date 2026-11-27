@@ -21,6 +21,14 @@ test("kind: cutout pictures are letters, block and room is an area, the rest is 
   expect(questionKind(question([]))).toBe("choice");
 });
 
+test("kind: a fix round with maps and numbers is cards; without them, or with no kind, plain choices", () => {
+  const card = { id: "m", label: "M", before: {}, after: {}, normal: {}, swapped: {} };
+  expect(questionKind(question([card], { kind: "fix_round" }))).toBe("fix_round");
+  expect(questionKind(question([], { kind: "fix_round", problem: "no_safe_change" }))).toBe("fix_round");
+  expect(questionKind(question([{ id: "m", label: "M" }], { kind: "fix_round" }))).toBe("choice");
+  expect(questionKind(question([card]))).toBe("choice");
+});
+
 test("candidates read the reader's lean as a mark, ignoring anything else", () => {
   const list = candidates(
     question([

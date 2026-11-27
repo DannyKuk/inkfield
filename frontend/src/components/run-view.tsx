@@ -47,6 +47,7 @@ export function RunView({ runId }: { runId: string }) {
       {question && (
         <QuestionDialog
           question={question}
+          runId={runId}
           open={hidden !== question.interrupt_id}
           onOpenChange={(open) => setHidden(open ? null : question.interrupt_id)}
           sending={sent === question.interrupt_id}

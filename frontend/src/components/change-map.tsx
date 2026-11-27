@@ -1,0 +1,111 @@
+"use client";
+
+import { Map2d } from "@/components/map-2d";
+import type { Point } from "@/lib/api";
+import type { Layout } from "@/lib/layout";
+import { diffLayouts, type LayoutDiff, type MarkerKey } from "@/lib/fix-round";
+
+const LABELS: Record<MarkerKey, string> = { spawn_a: "A", spawn_b: "B", objective: "X" };
+const pointsAttr = (points: readonly Point[]) => points.map(([x, y]) => `${x},${y}`).join(" ");
+const OUTLINE = "stroke-fuchsia-600 dark:stroke-fuchsia-400";
+
+/** One map of a fix option; `before` outlines what the fix will change, `after` outlines what it did and fades what was there. */
+export function ChangeMap({ view, before, after }: { view: "before" | "after"; before: Layout; after: Layout }) {
+  const diff = diffLayouts(before, after);
+  const layout = view === "before" ? before : after;
+  const unit = Math.max(...layout.size_m);
+  return (
+    <Map2d
+      layout={layout}
+      markerScale={1.8}
+      overlay={<ChangeOutline view={view} diff={diff} unit={unit} />}
+    />
+  );
+}
+
+function ChangeOutline({ view, diff, unit }: { view: "before" | "after"; diff: LayoutDiff; unit: number }) {
+  const ring = unit / 12;
+  const line = unit / 90;
+  const ghost = view === "after";
+  // The shapes the change leaves out stay as faded ghosts after, and are outlined before.
+  const gone = { walls: diff.removedWalls, covers: diff.removedCovers };
+  const fresh = { walls: diff.addedWalls, covers: diff.addedCovers };
+  const shown = view === "before" ? gone : fresh;
+  return (
+    <g data-testid="change-outline" data-view={view} pointerEvents="none">
+      {diff.moved.map(({ key, from, to }) => {
+        const [fx, fy] = from;
+        const [tx, ty] = to;
+        return (
+          <g key={key} data-kind="moved-marker" data-marker={key}>
+            {ghost ? (
+              <>
+                <line
+                  x1={fx}
+                  y1={fy}
+                  x2={tx}
+                  y2={ty}
+                  strokeWidth={line}
+                  strokeDasharray={`${line * 2} ${line * 1.5}`}
+                  className={OUTLINE}
+                />
+                <g data-kind="ghost-marker" opacity={0.4}>
+                  <circle cx={fx} cy={fy} r={unit / 33} className="fill-muted-foreground stroke-foreground" strokeWidth={line} />
+                  <text x={fx} y={fy} textAnchor="middle" dominantBaseline="central" fontSize={unit / 26} fontWeight={700} className="fill-background">
+                    {LABELS[key]}
+                  </text>
+                </g>
+              </>
+            ) : null}
+            <circle
+              data-kind="change-ring"
+              cx={ghost ? tx : fx}
+              cy={ghost ? ty : fy}
+              r={ring}
+              strokeWidth={line * 1.5}
+              strokeDasharray={ghost ? undefined : `${line * 2} ${line * 1.5}`}
+              className={`fill-none ${OUTLINE}`}
+            />
+          </g>
+        );
+      })}
+
+      {shown.covers.map((cover, i) => (
+        <polygon
+          key={`cover-${i}`}
+          data-kind="change-cover"
+          points={pointsAttr(cover.points)}
+          strokeWidth={line * 2}
+          strokeLinejoin="round"
+          strokeDasharray={ghost ? undefined : `${line * 2} ${line * 1.5}`}
+          className={`fill-fuchsia-500/15 ${OUTLINE}`}
+        />
+      ))}
+      {shown.walls.map((wall, i) => (
+        <line
+          key={`wall-${i}`}
+          data-kind="change-wall"
+          x1={wall.a[0]}
+          y1={wall.a[1]}
+          x2={wall.b[0]}
+          y2={wall.b[1]}
+          strokeWidth={line * 5}
+          strokeLinecap="round"
+          strokeOpacity={0.55}
+          className={OUTLINE}
+        />
+      ))}
+
+      {ghost && (
+        <g data-kind="ghost-removed" opacity={0.4}>
+          {gone.covers.map((cover, i) => (
+            <polygon key={`c${i}`} points={pointsAttr(cover.points)} strokeWidth={line * 2} strokeDasharray={`${line * 2} ${line * 1.5}`} className="fill-none stroke-foreground" />
+          ))}
+          {gone.walls.map((wall, i) => (
+            <line key={`w${i}`} x1={wall.a[0]} y1={wall.a[1]} x2={wall.b[0]} y2={wall.b[1]} strokeWidth={0.4} strokeDasharray={`${line * 2} ${line * 1.5}`} className="stroke-foreground" />
+          ))}
+        </g>
+      )}
+    </g>
+  );
+}

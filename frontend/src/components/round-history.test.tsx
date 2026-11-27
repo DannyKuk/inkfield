@@ -26,7 +26,8 @@ const events: RunEvent[] = [
   finished("approve"),
   finished("apply"),
 ];
-const stages = [row("approve", 1, 1), row("apply", 1, 2), row("approve", 2, 2), row("apply", 2, 2)];
+let stages = [row("approve", 1, 1), row("apply", 1, 2), row("approve", 2, 2), row("apply", 2, 2)];
+const twoRounds = stages;
 
 let status = 200;
 const fetchMock = vi.fn(
@@ -46,6 +47,7 @@ const fetchMock = vi.fn(
 
 beforeEach(() => {
   status = 200;
+  stages = twoRounds;
   fetchMock.mockClear();
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -86,4 +88,25 @@ test("a failed load says so and Try again asks again", async () => {
   screen.getByRole("button", { name: "Try again" }).click();
   await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(2));
   expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+test("a stop reads \"Stopped fixing\"", async () => {
+  stages = [row("approve", 1, 1), row("scene", 2, 1)];
+  render(<RoundHistory runId="r1" events={[ask(1, "spawns", []), finished("approve"), finished("scene")]} />);
+  const item = await screen.findByRole("listitem");
+  expect(item).toHaveTextContent("Round 1: Spawns");
+  expect(item).toHaveTextContent("Stopped fixing");
+  expect(item).toHaveTextContent("no change");
+});
+
+test("an approval whose option cannot be told apart shows \"cost unknown\"", async () => {
+  const twins = ask(1, "spawns", [
+    { id: "a", label: "Move spawn B 4 m up", cost: 2 },
+    { id: "b", label: "Move spawn B 4 m up", cost: 3 },
+  ]);
+  stages = [row("approve", 1, 1), row("apply", 1, 2)];
+  render(<RoundHistory runId="r1" events={[twins, finished("approve"), finished("apply")]} />);
+  const item = await screen.findByRole("listitem");
+  expect(item).toHaveTextContent("Move spawn B 4 m up");
+  expect(item).toHaveTextContent("cost unknown");
 });

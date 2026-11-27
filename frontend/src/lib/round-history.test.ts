@@ -82,3 +82,18 @@ test("an option that cannot be found keeps its name and has no cost; a round wit
     { round: 1, kind: null, outcome: "approved", label: "Move spawn B 4 m up", cost: null, version: 2 },
   ]);
 });
+
+test("a cancelled or failed stage that runs again is not the answer's effect", () => {
+  for (const outcome of ["cancelled", "failed"] as const) {
+    const stages = [row("approve", 1, 1), row("apply", 1, 1, outcome), row("apply", 1, 2)];
+    expect(roundHistory(events, stages, versions)[0]).toMatchObject({ outcome: "approved", version: 2 });
+  }
+  const skipped = [row("approve", 2, 2), row("apply", 2, 2, "cancelled"), row("apply", 2, 2)];
+  expect(roundHistory(events, skipped, versions)[0].outcome).toBe("skipped");
+  expect(roundHistory(events, [row("approve", 1, 1), row("apply", 1, 1, "cancelled")], versions)).toEqual([]);
+});
+
+test("two options with the same label: the cost is not guessed", () => {
+  const twins = ask(1, "spawns", [["a", "Move spawn B 4 m up", 2], ["b", "Move spawn B 4 m up", 3]]);
+  expect(roundHistory([twins], approved, versions)[0]).toMatchObject({ label: "Move spawn B 4 m up", cost: null });
+});

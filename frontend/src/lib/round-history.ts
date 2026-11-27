@@ -35,7 +35,8 @@ export function roundHistory(
   const entries: RoundEntry[] = [];
   stages.forEach((row, i) => {
     if (row.stage !== "approve" || row.outcome !== "done" || row.round === null) return;
-    const next = stages[i + 1];
+    // A cancelled or failed row repeats the old layout version and its stage runs again.
+    const next = stages.slice(i + 1).find((s) => s.outcome === "done");
     if (!next) return;
     const question = asked.get(row.round);
     const entry = { round: row.round, kind: question?.round_kind ?? null };
@@ -50,12 +51,13 @@ export function roundHistory(
         entries.push({ ...entry, outcome: "skipped", label: null, cost: null, version: null });
         return;
       }
-      const option = question?.options.find((o) => o.label === made.note);
+      // Labels are not unique: a cost is only known when exactly one option has the name.
+      const same = question?.options.filter((o) => o.label === made.note) ?? [];
       entries.push({
         ...entry,
         outcome: "approved",
         label: made.note,
-        cost: typeof option?.cost === "number" ? option.cost : null,
+        cost: same.length === 1 && typeof same[0].cost === "number" ? same[0].cost : null,
         version: made.version,
       });
     }

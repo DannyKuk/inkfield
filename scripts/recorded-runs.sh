@@ -8,8 +8,9 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 # The prompt, the map text, the rules, the bots, the round and its config, the model client, the
-# pinned packages, and the runs' own tests, fixtures and recordings.
-NEEDS='^(prompts/|config/|backend/app/(fixes|rules|bots|agent|llm)/|backend/app/(layout|prompts|settings)\.py$|backend/(pyproject\.toml|uv\.lock)$|backend/tests/(fix_runs|test_fix_runs_recorded|replay|conftest|test_pipeline)\.py$|backend/tests/fixtures/(recorded/|planted-|paper-sketch\.layout\.json$)|scripts/(test|recorded-runs)\.sh$)'
+# scene the graph tests reach, the pinned Python and packages (they can move seeded bot numbers),
+# and the runs' own tests, fixtures and recordings.
+NEEDS='^(prompts/|config/|backend/app/(fixes|rules|bots|agent|llm|scene)/|backend/app/(layout|prompts|settings)\.py$|backend/(pyproject\.toml|uv\.lock|\.python-version)$|backend/tests/(fix_runs|test_fix_runs_recorded|replay|conftest|test_pipeline)\.py$|backend/tests/fixtures/(recorded/|planted-|paper-sketch\.layout\.json$)|scripts/(test|recorded-runs)\.sh$)'
 
 if [[ ${1:-} == --dry ]]; then
   changed=$(cat)

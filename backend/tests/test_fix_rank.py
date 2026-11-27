@@ -1,0 +1,303 @@
+import json
+import os
+import time
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+import pytest
+
+from app.bots import run
+from app.fixes import rank as rank_module
+from app.fixes.actions import parse_actions
+from app.fixes.rank import BotProgress, BotRound, failing_must, gap, improves, meets_goal, rank
+from app.layout import Layout
+from app.rules.base import check
+
+PAPER = Layout.model_validate(
+    json.loads((Path(__file__).parent / "fixtures" / "paper-sketch.layout.json").read_text())
+)
+PAPER_CHECK = check(PAPER)
+
+
+@dataclass(frozen=True)
+class Scored:
+    name: str
+    failing: int
+    gap: float
+    cost: float
+
+
+def order(*options):
+    return [o.name for o in rank(list(options))]
+
+
+def test_r1_within_three_points_the_cheaper_option_wins():
+    short = Scored("B 6 m", 2, 4, 2.5)
+    long = Scored("B 15 m", 2, 2, 4.75)
+    assert order(long, short) == ["B 6 m", "B 15 m"]
+
+
+def test_r2_fewer_failing_must_rules_beat_fairness():
+    p, q = Scored("P", 1, 20, 3), Scored("Q", 2, 1, 1.5)
+    assert order(q, p) == ["P", "Q"]
+
+
+def test_r3_more_than_three_points_less_fair_loses_to_a_dearer_option():
+    p, q = Scored("P", 2, 2, 3), Scored("Q", 2, 9, 1.5)
+    assert order(q, p) == ["P", "Q"]
+
+
+def test_r4_an_option_must_be_three_points_fairer_to_be_shown():
+    option = Scored("option", 2, 3, 1)
+    assert not improves(option, current_failing=2, current_gap=5)
+    assert improves(option, current_failing=2, current_gap=6)
+
+
+def test_the_band_is_measured_from_the_best_gap_and_includes_three_points():
+    best, edge, past = Scored("best", 1, 2, 9), Scored("edge", 1, 5, 1), Scored("past", 1, 5.5, 0)
+    assert order(past, edge, best) == ["edge", "best", "past"]
+
+
+def test_equally_fair_and_equally_cheap_go_by_the_smaller_gap():
+    assert order(Scored("a", 1, 4, 3), Scored("b", 1, 2, 3)) == ["b", "a"]
+
+
+def test_options_outside_the_band_follow_by_gap_and_groups_by_failing_count():
+    options = [
+        Scored("two-fair", 2, 0, 1),
+        Scored("one-far", 1, 30, 1),
+        Scored("one-near", 1, 10, 9),
+        Scored("one-best", 1, 5, 2),
+    ]
+    assert order(*options) == ["one-best", "one-near", "one-far", "two-fair"]
+
+
+def test_fewer_failing_rules_improves_whatever_the_gap_and_more_never_does():
+    assert improves(Scored("x", 1, 40, 1), current_failing=2, current_gap=5)
+    assert not improves(Scored("x", 3, 0, 1), current_failing=2, current_gap=40)
+
+
+def test_ranking_keeps_the_input_order_for_ties():
+    assert order(Scored("a", 1, 2, 3), Scored("b", 1, 2, 3)) == ["a", "b"]
+
+
+@pytest.fixture(scope="module")
+def base():
+    return run(PAPER, rounds=10, seed=0, workers=1)
+
+
+def with_shares(base, normal, swapped, pooled):
+    return replace(
+        base,
+        normal=replace(base.normal, a_win_rate=normal),
+        swapped=replace(base.swapped, a_win_rate=swapped),
+        spawn_a_win_rate=pooled,
+    )
+
+
+def test_gap_is_the_worst_share_in_points(base):
+    assert gap(with_shares(base, 0.52, 0.49, 0.505)) == pytest.approx(2)
+    assert gap(with_shares(base, 0.5, 0.5, 0.5)) == 0
+    assert gap(with_shares(base, 0.5, 0.35, 0.5)) == pytest.approx(15)
+
+
+def test_gap_reads_the_playtest_stages_report_too(base):
+    report = base.to_dict() | {"spawn_a_win_rate": 0.58}
+    assert gap(report) == pytest.approx(max(gap(base), 8))
+
+
+def test_a_share_with_no_decided_round_is_the_worst_gap(base):
+    assert gap(with_shares(base, 0.5, None, 0.5)) == 50
+
+
+def test_failing_must_rules_ignore_suggest_rules():
+    assert failing_must(PAPER_CHECK) == 5
+
+
+def move_b(to):
+    return parse_actions(1, [{"action": "move_spawn", "spawn": "b", "to": to}])
+
+
+FOUR = [move_b(p) for p in ([52.7, 18.7], [44.7, 20.7], [42.7, 22.7], [40.7, 18.7])]
+
+
+def bot_round(base, **kw):
+    kw = {"rounds_per_side": 12, "workers": 1} | kw
+    return BotRound(PAPER, 1, base, PAPER_CHECK, **kw)
+
+
+@pytest.fixture
+def fake(base, monkeypatch):
+    """Replaces the bots: each call gets the next `(failing, share)` of `script`, or a default."""
+    calls: list[tuple[int, int]] = []
+    script: list[tuple[int, float]] = []
+
+    def play(layout_json, rounds, seed):
+        failing, share = script[len(calls)] if len(calls) < len(script) else (3, 0.5)
+        calls.append((rounds, seed))
+        return failing, with_shares(base, share, share, share)
+
+    monkeypatch.setattr(rank_module, "_play", play)
+    return calls, script
+
+
+def test_options_and_variants_are_played_and_ranked(base):
+    with bot_round(base) as bots:
+        refusals = bots.test([move_b([52.7, 18.7]), move_b([64.7, 18.7])])
+    assert refusals[0] is None and "move" in refusals[1]
+    assert {o.proposal for o in bots.options} == {0}
+    assert [o.version for o in bots.options] == list(range(len(bots.options)))
+    assert len(bots.options) >= 2
+    first = bots.options[0]
+    assert first.cost == pytest.approx(2.5)
+    assert first.failing == 3  # B 6 m right fixes rules 2 and 5
+    assert first.playtest.normal.rounds == 12
+    assert {o.playtest.normal.rounds for o in bots.options} == {12}
+
+
+def test_a_proposal_that_changes_nothing_is_refused_and_not_played(base, fake):
+    calls, _ = fake
+    stay = move_b(list(PAPER.markers.spawn_b))
+    same_size = parse_actions(3, [{"action": "resize_cover", "index": 0, "factor": 1.0}])
+    with bot_round(base) as bots:
+        assert bots.test([stay]) == ["changes nothing"]
+    with BotRound(PAPER, 3, base, PAPER_CHECK, rounds_per_side=12, workers=1) as bots:
+        assert bots.test([same_size]) == ["changes nothing"]
+    assert calls == [] and bots.options == []
+
+
+def test_an_empty_phase_reports_nothing(base, fake):
+    seen: list[BotProgress] = []
+    with bot_round(base) as bots:
+        assert bots.test([move_b([64.7, 18.7])], seen.append) != [None]  # refused
+        assert bots.retest(seen.append) == []
+    assert seen == []
+
+
+def test_a_layout_played_before_is_not_played_again(base, fake):
+    calls, _ = fake
+    with bot_round(base) as bots:
+        bots.test([move_b([52.7, 18.7])])
+        count = len(bots.options)
+        refusals = bots.test([move_b([52.7, 18.7])])
+    assert refusals == [None]
+    assert len(bots.options) == len(calls) == count
+    assert bots.proposals == 2
+
+
+def test_progress_reports_phase_option_and_rounds(base, fake):
+    seen: list[BotProgress] = []
+    with bot_round(base) as bots:
+        bots.test([move_b([52.7, 18.7])], seen.append)
+        n = len(bots.options)
+        bots.retest(seen.append)
+    testing = [p for p in seen if p.phase == "testing"]
+    assert [p.bot_rounds_done for p in testing] == [24 * i for i in range(n + 1)]
+    assert {p.bot_rounds_total for p in testing} == {24 * n}
+    assert [p.option for p in testing] == [min(i + 1, n) for i in range(n + 1)]
+    assert {p.options for p in testing} == {n}
+    retest = [p for p in seen if p.phase == "retest"]
+    assert (retest[0].option, retest[0].options, retest[0].bot_rounds_done) == (1, 1, 0)
+    assert retest[-1].bot_rounds_done == retest[-1].bot_rounds_total == 24
+
+
+def test_the_retest_uses_fresh_seeds_and_its_numbers_are_the_cards(base, fake):
+    calls, script = fake
+    with bot_round(base) as bots:
+        bots.test([move_b([52.7, 18.7])])
+        tested = len(calls)
+        bots.current_failing, bots.current_gap = 99, 99.0  # every option improves on this map
+        script[:] = [(3, 0.5)] * tested + [(3, 0.51)]
+        cards = bots.retest()
+    first_seeds, retest_seeds = {s for _, s in calls[:tested]}, {s for _, s in calls[tested:]}
+    assert len(first_seeds) == len(retest_seeds) == 1 and not first_seeds & retest_seeds
+    assert first_seeds == {bots._first_seed}
+    assert [c.gap for c in cards] == [pytest.approx(1)]  # the retest's 0.51, not the first 0.5
+
+
+def test_only_options_that_improve_on_the_current_map_are_kept(base, fake):
+    calls, script = fake
+    with bot_round(base) as bots:
+        assert bots.test(FOUR[:3]) == [None, None, None]
+        tested = len(calls)
+        best = bots.best()
+        assert len(best) == 3
+        bots.current_gap = 6.0
+        # Retest: one failing rule fewer (kept), a gap of 4 (not 3 fairer than 6), a gap of 2.
+        script[:] = [(5, 0.5)] * tested + [(4, 0.9), (5, 0.54), (5, 0.52)]
+        cards = bots.retest()
+    assert len(calls) == tested + 3
+    assert [c.proposal for c in cards] == [best[0].proposal, best[2].proposal]
+
+
+def test_the_cards_follow_the_retest_order_not_the_first_play(base, fake):
+    calls, script = fake
+    with bot_round(base) as bots:
+        bots.test(FOUR[:3])
+        tested = len(calls)
+        best = bots.best()
+        bots.current_failing, bots.current_gap = 99, 99.0  # all three improve
+        # First play: all 5 failing, gap 0, so the cheapest leads. Retest: the first-ranked
+        # comes out unfair and the last-ranked fairest, in the same failing group.
+        script[:] = [(5, 0.5)] * tested + [(5, 0.7), (5, 0.55), (5, 0.51)]
+        cards = bots.retest()
+    assert [c.proposal for c in cards] == [best[2].proposal, best[1].proposal, best[0].proposal]
+    assert [c.gap for c in cards] == [pytest.approx(g) for g in (1, 5, 20)]
+
+
+def test_the_best_three_proposals_are_retested_with_their_best_version(base, fake):
+    with bot_round(base) as bots:
+        assert bots.test(FOUR) == [None] * 4
+        best = bots.best()
+    assert len(best) == 3
+    assert len({o.proposal for o in best}) == 3
+    ranked = bots.ranked()
+    for option in best:
+        assert [o for o in ranked if o.proposal == option.proposal][0] is option
+
+
+def test_calls_are_ranked_together(base, fake):
+    calls, script = fake
+    with bot_round(base) as bots:
+        bots.test(FOUR[:1])
+        first = len(bots.options)
+        script[:] = [(3, 0.5)] * first + [(1, 0.8)]  # the second call's first option: fewer failing
+        bots.test(FOUR[1:2])
+    assert bots.ranked()[0].proposal == 1
+    assert bots.proposals == 2
+
+
+def test_goal_met_needs_no_failing_must_rule_and_a_fair_playtest(base, fake):
+    fair = with_shares(base, 0.5, 0.5, 0.5)
+    unfair = with_shares(base, 0.7, 0.5, 0.6)
+    with bot_round(base) as bots:
+        bots.test(FOUR[:1])
+        option = bots.options[0]
+    assert not bots.goal_met  # rules still fail on the paper sample
+    assert meets_goal(replace(option, failing=0, playtest=fair))
+    assert not meets_goal(replace(option, failing=0, playtest=unfair))
+    assert not meets_goal(replace(option, failing=1, playtest=fair))
+
+
+def test_the_worker_count_does_not_change_the_numbers(base):
+    with bot_round(base, rounds_per_side=10, workers=1) as one:
+        one.test([move_b([52.7, 18.7])])
+    with bot_round(base, rounds_per_side=10, workers=2) as two:
+        two.test([move_b([52.7, 18.7])])
+    assert [(o.failing, o.playtest) for o in one.options] == [
+        (o.failing, o.playtest) for o in two.options
+    ]
+
+
+@pytest.mark.skipif(os.environ.get("CI") == "true", reason="timing depends on the machine")
+@pytest.mark.serial
+def test_one_rounds_bot_work_on_the_paper_sample_stays_under_forty_seconds(base):
+    """Two calls of 3 proposals with their variants, then 3 re-tests, at 1000 rounds per side."""
+    spots = ([44.7, 20.7], [42.7, 22.7], [40.7, 18.7]), ([38.7, 20.7], [36.7, 18.7], [44.7, 18.7])
+    start = time.perf_counter()
+    with BotRound(PAPER, 1, base, PAPER_CHECK) as bots:
+        for call in spots:
+            assert bots.test([move_b(p) for p in call]) == [None] * 3
+        assert len(bots.options) > 20
+        bots.retest()
+    assert time.perf_counter() - start < 40

@@ -131,7 +131,10 @@ def test_progress_events_of_a_round_walk_through_the_phases() -> None:
         assert steps[0]["option"] is None and steps[0]["bot_rounds_done"] is None
         testing = [s for s in steps if s["phase"] == "testing"]
         assert {(s["option"], s["options"]) for s in testing} == {(1, 3), (2, 3), (3, 3)}
-        assert all(s["bot_rounds_done"] <= s["bot_rounds_total"] for s in testing)
+        # rounds count the whole phase, all options together
+        assert {s["bot_rounds_total"] for s in testing} == {3 * stubs.BOT_ROUNDS}
+        done = [s["bot_rounds_done"] for s in testing]
+        assert done == sorted(done) and done[0] == 0
         assert testing[-1]["bot_rounds_done"] == testing[-1]["bot_rounds_total"]
     nothing = stubs.fix_steps(3, 0)  # no cards: only the ideas phase, from 0 to 1
     assert [(s["phase"], s["progress"]) for s in nothing] == [("ideas", 0.0), ("ideas", 1.0)]

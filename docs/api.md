@@ -115,8 +115,8 @@ The two states with no cards are questions too, not errors: the run stays `waiti
 |---|---|---|
 | `round`, `rounds`, `round_kind` | | As in the question, for "Fix round 2 of 4: Objective" |
 | `phase` | `ideas`, `testing`, `retest` | The agent proposes changes; the bots play each option; the best options are played again on fresh seeds with the sides swapped |
-| `option`, `options` | number or null | "Option 2 of 3" while `testing` or `retest` |
-| `bot_rounds_done`, `bot_rounds_total` | number or null | Bot rounds played of the planned ones for that option |
+| `option`, `options` | number or null | "Option 2 of 3" while `testing` or `retest`: the option being played (finished + 1) |
+| `bot_rounds_done`, `bot_rounds_total` | number or null | Bot rounds done and planned in this phase (`testing` or `retest`), all options together |
 
 **Stop.** While the round works there is no call to stop it: the app keeps the click and answers the next fix-round question with `stop`. The round still runs to its end first (its model calls and bots, up to a couple of minutes) and its model spend still happens.
 
@@ -230,23 +230,23 @@ event: progress
 data: {"stage": "propose_fixes", "progress": 0.0, "round": 1, "rounds": 4, "round_kind": "spawns", "phase": "ideas", "option": null, "options": null, "bot_rounds_done": null, "bot_rounds_total": null}
 id: 15
 
-: the bots test each option, then the best ones again (ids 16 to 22)
+: the bots test each option, then the best ones again (ids 16 to 20)
 
 event: progress
-data: {"stage": "propose_fixes", "progress": 1.0, "round": 1, "rounds": 4, "round_kind": "spawns", "phase": "retest", "option": 2, "options": 2, "bot_rounds_done": 1000, "bot_rounds_total": 1000}
-id: 23
+data: {"stage": "propose_fixes", "progress": 1.0, "round": 1, "rounds": 4, "round_kind": "spawns", "phase": "retest", "option": 2, "options": 2, "bot_rounds_done": 2000, "bot_rounds_total": 2000}
+id: 21
 
 event: stage_finished
 data: {"stage": "propose_fixes"}
-id: 24
+id: 22
 
 event: stage_started
 data: {"stage": "approve"}
-id: 25
+id: 23
 
 event: question
 data: {"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "kind": "fix_round", "round": 1, "rounds": 4, "round_kind": "spawns", "question": "Which fix do you approve?", "escalation": "The map misses the goal: rule 3 still fails (An enemy from spawn B reaches a spot that sees spawn A in only 3.8 s (needs 5.0 s)); rule 12 still fails (the bots find it unfair: team A wins 62% with sides swapped, fair is 45-55%). Round 1 may change the spawns: move a spawn. Cost is from 1 per change.", "failing": [3, 12], "problem": null, "options": [{"id": "move_spawn_b", "label": "Move spawn B 4 m up", "cost": 2.0, "actions": [{"action": "move_spawn", "spawn": "b", "to": [50.0, 14.0]}], "before": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "after": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [50.0, 14.0], "objective": [32.3, 19.9]}}, "normal": {"a_win_rate": 0.52, "a_win_ci95": [0.48, 0.56]}, "swapped": {"a_win_rate": 0.49, "a_win_ci95": [0.45, 0.53]}, "kills_near_x": 0.38, "fixes": [3], "reason": "B moved up, away from the open lane to A, so A's view of B is shorter."}, {"id": "move_spawn_a", "label": "Move spawn A 5 m left", "cost": 2.25, "actions": [{"action": "move_spawn", "spawn": "a", "to": [10.0, 30.0]}], "before": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "after": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [10.0, 30.0], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "normal": {"a_win_rate": 0.55, "a_win_ci95": [0.51, 0.59]}, "swapped": {"a_win_rate": 0.51, "a_win_ci95": [0.47, 0.55]}, "kills_near_x": 0.31, "fixes": [3, 12], "reason": "A moved back from the middle, so the spawns are further apart."}], "skip": "skip", "stop": "stop", "retry": null}
-id: 26
+id: 24
 ```
 
 In the example the layouts of the question are cut down: `walls` and `covers` are left out (emptied); a real one carries the whole layout.
@@ -254,15 +254,15 @@ In the example the layouts of the question are cut down: `walls` and `covers` ar
 The client sends `POST /runs/{id}/answer` with `{"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "answer": "move_spawn_b"}` and gets 202. The same stream goes on: `approve` starts again and finishes, the fix is applied, the checks and the playtest run again, and three more rounds ask in the same way (round 3 fails once and offers `retry`, round 4 finds no safe change). After the last answer the scene is built:
 
 ```text
-: the other rounds, their questions and answers, and the scene stage starting (ids 27 to 110)
+: the other rounds, their questions and answers, and the scene stage starting (ids 25 to 106)
 
 event: stage_finished
 data: {"stage": "scene"}
-id: 111
+id: 107
 
 event: finished
 data: {"status": "done", "cost_usd": 0.0}
-id: 112
+id: 108
 ```
 
 ## Errors

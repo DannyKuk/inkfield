@@ -288,6 +288,17 @@ def test_two_outside_answers_that_cut_off_a_region_kept_on_the_map_clash():
     assert [o["area_m2"] for o in area["others"]] == [51.25, 48.25]
 
 
+def test_a_clash_no_one_answer_undoes_offers_to_keep_all_of_them():
+    questions = find_outside_questions(CORNER)
+    ask = clash_ask(questions, CLASHING, Clash(0, (1, 2), alone=False))
+    assert [(o["id"], o["label"]) for o in ask["options"]] == [
+        ("outside", "Outside the map"),
+        ("map:1,2", "Keep all of that on the map"),
+    ]
+    clash, settled = settle_clashes(CORNER, questions, CLASHING, ["map:1,2"])
+    assert (clash, settled) == (None, ["map", "map", "map"])
+
+
 @pytest.mark.parametrize(
     "reply, answers, cells",
     [

@@ -284,6 +284,6 @@ Code: `find_clashes`, `clash_ask` and `settle_clashes` in `app/reader/outside.py
 | 9 | Fuzz: every answer set on the 63 multi-question layouts of 4000, the others "part of the map" or skipped | a clash exactly where ground no answered question showed goes, naming the region it is in; never on one answer | seed 1619 loses unshown ground on 1 answer set | the same 1 answer set clashes, naming the 61 m² region; 0 mismatches |
 | 10 | One question (the paper sample), or none | asked as before | | as before: the read-stage tests pass unchanged |
 
-**Judgement calls.** A skipped region counts like "part of the map": #182 says no answer keeps the ground. The ticket names only "part of the map". Skip on the follow-up keeps the answers, so the region goes; the alternative would loop.
+**Judgement calls (to confirm with the user).** A skipped region counts like "part of the map": #182 says no answer keeps the ground; the ticket names only "part of the map". Skip on the follow-up has to override one explicit answer either way: it keeps the "outside" answers, so the region goes, and the text says so (keeping the region instead would mean choosing which "outside" answer to drop). "Keep all of that" changes every "outside" answer, also ones that have nothing to do with the region; no fuzz layout needs it.
 
 **Speed.** The check runs only with two or more "outside" answers: one `cut_off_ground` and one `map_area` per "outside" answer per clash; on seed 1619 44 ms with the clash, 25 ms without; nothing with one "outside" answer.

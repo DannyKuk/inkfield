@@ -2,7 +2,6 @@
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from types import SimpleNamespace
 from typing import Any
 
 from app.agent.fix_contract import MAX_OPTIONS, MIN_OPTIONS, Problem, fix_progress
@@ -11,7 +10,7 @@ from app.fixes.answer import Proposal, RoundLimits
 from app.fixes.cards import card
 from app.fixes.describe import _action as action_text
 from app.fixes.memo import CallMemo
-from app.fixes.outcome import Outcome, round_outcome
+from app.fixes.outcome import Outcome, outcome_from_rules
 from app.fixes.propose import ROUND_BUDGET_USD, LlmFor, Proposed, propose, round_spent, round_tag
 from app.fixes.rank import ROUNDS_PER_SIDE, BotProgress, BotRound, Option
 from app.layout import Layout
@@ -53,16 +52,6 @@ class FixRound:
             "escalation": self.outcome.message,
             "failing": self.outcome.failing_ids,
         }
-
-
-def _shares(report: Mapping[str, Any]) -> Any:
-    """The playtest report as the outcome reads it: only the three win shares."""
-    rate = SimpleNamespace
-    return rate(
-        normal=rate(a_win_rate=report["normal"]["a_win_rate"]),
-        swapped=rate(a_win_rate=report["swapped"]["a_win_rate"]),
-        spawn_a_win_rate=report["spawn_a_win_rate"],
-    )
 
 
 def _summary(actions: list[Any]) -> str:
@@ -111,7 +100,7 @@ def run_fix_round(
     `try_no`: the retries of this round so far; each try has its own budget."""
     before = layout if isinstance(layout, Layout) else Layout.model_validate(layout)
     rules = [RuleResult(**r) for r in check_report["rules"]] if check_report else check(before)
-    outcome = round_outcome(rules, _shares(playtest), round_no - 1)
+    outcome = outcome_from_rules(rules, playtest, round_no - 1)
 
     def emit(phase: str, progress: float, **where: int) -> None:
         if on_event:

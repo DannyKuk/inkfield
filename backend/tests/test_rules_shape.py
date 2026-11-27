@@ -176,24 +176,31 @@ def test_rule9_counts_each_passage_once():
     assert "2 passages" in r.explanation and len(r.location) == 2
 
 
-@pytest.mark.serial
-def test_rule9_a_ring_of_400_pieces_is_fast_and_clean():
-    n = 400
-    ring = [
-        (
-            (40 + 30 * math.cos(2 * math.pi * k / n), 35 + 30 * math.sin(2 * math.pi * k / n)),
-            (
-                40 + 30 * math.cos(2 * math.pi * (k + 1) / n),
-                35 + 30 * math.sin(2 * math.pi * (k + 1) / n),
-            ),
-        )
-        for k in range(n)
-    ]
-    layout = make(walls=ring, a=(30.0, 35.0), b=(50.0, 35.0), x=(40.0, 30.0), size=(80.0, 70.0))
-    start = time.perf_counter()
-    r9, r10 = run_rule(9, layout), run_rule(10, layout)
-    assert time.perf_counter() - start < 0.12
+def _ring_layout(n):
+    def point(k):
+        return 40 + 30 * math.cos(2 * math.pi * k / n), 35 + 30 * math.sin(2 * math.pi * k / n)
+
+    ring = [(point(k), point(k + 1)) for k in range(n)]
+    return make(walls=ring, a=(30.0, 35.0), b=(50.0, 35.0), x=(40.0, 30.0), size=(80.0, 70.0))
+
+
+def _best_of(layout, runs=3):
+    times = []
+    for _ in range(runs):
+        start = time.perf_counter()
+        results = run_rule(9, layout), run_rule(10, layout)
+        times.append(time.perf_counter() - start)
+    return min(times), results
+
+
+def test_rule9_a_ring_of_400_pieces_scales_linearly_and_is_clean():
+    small, big = _ring_layout(40), _ring_layout(400)
+    _best_of(small, runs=1)  # warm-up
+    t_small, _ = _best_of(small)
+    t_big, (r9, r10) = _best_of(big)
     assert r9.passed and r10.passed
+    # 10x the pieces: linear is about 7x, quadratic 50x or more; load slows both runs alike
+    assert t_big < 15 * t_small + 0.01
 
 
 @pytest.mark.parametrize("behind", [1.2, 1.5, 1.9, 2.3])

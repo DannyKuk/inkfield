@@ -141,13 +141,17 @@ def test_set_cover_height():
 
 def test_actions_apply_in_order():
     out = applied(
-        3,
-        {"action": "move_cover", "index": 1, "by": [-1, 0]},
-        {"action": "resize_cover", "index": 1, "factor": 0.5},
-        {"action": "set_cover_height", "index": 0, "height": "full"},
+        1,
+        {"action": "move_spawn", "spawn": "b", "to": [50, 20]},
+        {"action": "move_spawn", "spawn": "b", "to": [51, 21]},
     )
-    assert out.covers[0].height == "full"
-    assert out.covers[1].points != PAPER.covers[1].points
+    assert out.markers.spawn_b == (51, 21)
+    out = applied(
+        3,
+        {"action": "set_cover_height", "index": 0, "height": "full"},
+        {"action": "set_cover_height", "index": 0, "height": "low"},
+    )
+    assert out.covers[0].height == "low"
 
 
 def test_applying_leaves_the_input_unchanged_and_the_result_valid():
@@ -172,7 +176,18 @@ def test_theme_and_outside_carry_over():
 
 
 def test_a_result_off_the_map_is_refused_by_layout_validation():
-    assert "outside the map" in refusal(1, {"action": "move_spawn", "spawn": "b", "to": [81, 18.7]})
+    reason = refusal(1, {"action": "move_spawn", "spawn": "b", "to": [81, 18.7]})
+    assert (
+        reason
+        == "action 0 (move_spawn): markers.spawn_b (81.0, 18.7) is outside the map (80.0 x 60.0 m)"
+    )
+    assert "Value error" not in reason
+    reason = refusal(
+        3,
+        {"action": "set_cover_height", "index": 0, "height": "full"},
+        {"action": "add_cover", "centre": [0.5, 9], "size": [3, 2], "height": "low"},
+    )
+    assert reason.startswith("action 1 (add_cover): covers[2].points[0] (-1.0, 8.0) is outside")
 
 
 # The decision's example cases for rounds 1-3 (round 4 is a later ticket). Bounds, move cap,
@@ -266,21 +281,36 @@ def test_a_proposal_is_one_to_three_actions():
 
 
 @pytest.mark.parametrize(
-    "raw",
+    ("raw", "field"),
     [
-        {"action": "move_spawn", "spawn": "c", "to": [1, 1]},
-        {"action": "move_spawn", "spawn": "a"},
-        {"action": "move_spawn", "spawn": "a", "to": [1, 1], "extra": 1},
-        {"action": "move_spawn", "spawn": "a", "to": ["1", 1]},
-        {"action": "fly"},
-        {"to": [1, 1]},
-        "move_spawn",
+        ({"action": "move_spawn", "spawn": "c", "to": [1, 1]}, "spawn"),
+        ({"action": "move_spawn", "spawn": "a"}, "to"),
+        ({"action": "move_spawn", "spawn": "a", "to": [1, 1], "extra": 1}, "extra"),
+        ({"action": "move_spawn", "spawn": "a", "to": [1, "x"]}, "to.1"),
+        ({"action": "move_cover", "index": "0", "by": [1, 0]}, "index"),
     ],
 )
-def test_malformed_actions_are_refused_with_a_reason(raw):
+def test_malformed_actions_name_the_bad_field(raw, field):
+    with pytest.raises(ActionRefused) as err:
+        parse_actions(1 if raw["action"] == "move_spawn" else 3, [raw])
+    reason = str(err.value)
+    assert reason.startswith(f"action 0: {field}: ")
+    assert "Value error" not in reason
+
+
+def test_a_whole_action_error_has_no_empty_field_part():
+    with pytest.raises(ActionRefused) as err:
+        parse_actions(
+            3, [{"action": "add_cover", "centre": [10, 10], "size": [2, 7], "height": "low"}]
+        )
+    assert str(err.value) == "action 0: a new cover's sides must be 0.5 to 6.0 m"
+
+
+@pytest.mark.parametrize("raw", [{"action": "fly"}, {"to": [1, 1]}, "move_spawn"])
+def test_unreadable_actions_are_refused_with_a_reason(raw):
     with pytest.raises(ActionRefused) as err:
         parse_actions(1, [raw])
-    assert str(err.value).startswith("action 0:")
+    assert str(err.value).startswith("action 0: ")
 
 
 def test_round_without_actions_is_refused():

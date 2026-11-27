@@ -123,6 +123,10 @@ def _kind_refusal(kind: str, round_no: int) -> str | None:
     return None
 
 
+def _short_message(msg: str) -> str:
+    return msg.removeprefix("Value error, ")
+
+
 def parse_actions(round_no: int, raw: object) -> list[FixAction]:
     """Turn a proposal's raw action list into typed actions, or refuse with a short reason."""
     if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_ACTIONS:
@@ -140,8 +144,11 @@ def parse_actions(round_no: int, raw: object) -> list[FixAction]:
             actions.append(_MODELS[kind].model_validate(item))
         except ValidationError as err:
             first = err.errors()[0]
-            where = ".".join(str(p) for p in first["loc"][1:] or first["loc"])
-            raise ActionRefused(f"action {i}: {where}: {first['msg']}") from err
+            where = ".".join(str(p) for p in first["loc"])
+            reason = _short_message(first["msg"])
+            raise ActionRefused(
+                f"action {i}: {where}: {reason}" if where else f"action {i}: {reason}"
+            ) from err
     return actions
 
 
@@ -163,33 +170,54 @@ def _centre(points: list[Point]) -> Point:
     return ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
 
 
+def _apply_one(data: dict, act: FixAction) -> None:
+    markers, covers = data["markers"], data["covers"]
+    match act:
+        case MoveSpawn():
+            markers[f"spawn_{act.spawn}"] = act.to
+        case MoveObjective():
+            markers["objective"] = act.to
+        case AddCover():
+            covers.append({"points": act.outline(), "height": act.height})
+        case MoveCover():
+            dx, dy = act.by
+            cover = covers[act.index]
+            cover["points"] = [(x + dx, y + dy) for x, y in cover["points"]]
+        case ResizeCover():
+            cover = covers[act.index]
+            cx, cy = _centre(cover["points"])
+            cover["points"] = [
+                (cx + (x - cx) * act.factor, cy + (y - cy) * act.factor) for x, y in cover["points"]
+            ]
+        case SetCoverHeight():
+            covers[act.index]["height"] = act.height
+
+
+def _first_problem(err: ValidationError) -> str:
+    return _short_message(err.errors()[0]["msg"]).split("; ")[0]
+
+
 def apply_actions(layout: Layout, round_no: int, actions: list[FixAction]) -> Layout:
     """The layout after the actions in order; the input is unchanged. Indices name its covers."""
     check_round(layout, round_no, actions)
     data = layout.model_dump()
-    markers, covers = data["markers"], data["covers"]
     for act in actions:
-        match act:
-            case MoveSpawn():
-                markers[f"spawn_{act.spawn}"] = act.to
-            case MoveObjective():
-                markers["objective"] = act.to
-            case AddCover():
-                covers.append({"points": act.outline(), "height": act.height})
-            case MoveCover():
-                dx, dy = act.by
-                cover = covers[act.index]
-                cover["points"] = [(x + dx, y + dy) for x, y in cover["points"]]
-            case ResizeCover():
-                cover = covers[act.index]
-                cx, cy = _centre(cover["points"])
-                cover["points"] = [
-                    (cx + (x - cx) * act.factor, cy + (y - cy) * act.factor)
-                    for x, y in cover["points"]
-                ]
-            case SetCoverHeight():
-                covers[act.index]["height"] = act.height
+        _apply_one(data, act)
     try:
         return Layout.model_validate(data)
     except ValidationError as err:
-        raise ActionRefused(err.errors()[0]["msg"]) from err
+        final = err
+    # Blame the first action after which the layout is already invalid (else the last one).
+    data = layout.model_dump()
+    for i, act in enumerate(actions):
+        _apply_one(data, act)
+        try:
+            Layout.model_validate(data)
+        except ValidationError as step_err:
+            raise ActionRefused(
+                f"action {i} ({act.action}): {_first_problem(step_err)}"
+            ) from step_err
+    last = len(actions) - 1
+    raise ActionRefused(
+        f"action {last} ({actions[last].action}): {_first_problem(final)}"
+    ) from final

@@ -36,11 +36,14 @@ def test_paper_spawns_hide_and_the_play_is_fair_without_wall_changes_until_round
     assert after_1.layout["walls"] == drawn["walls"]
     assert steps[2].problem == "no_safe_change"  # X can't fix rules 3 or 9: skipped
     # Round 3 fixes rule 9 and costs fairness: team A wins 44.1% as laid out.
-    assert steps[3].approved == "Add a low cover 2 x 2 m, shrink cover 1 to 50%"
+    assert steps[3].approved == (
+        "Add a low cover 2 x 2 m at (51, 30), 6.7 m from X, shrink cover 1 to 50%"
+    )
     assert [round(s * 100, 1) for s in steps[3].shares] == [44.1, 52.1, 46.0]
     assert steps[3].layout["walls"] == drawn["walls"]
     # Round 4 adds a wall: fair again, but rule 3 (spawn camping) still fails.
-    assert steps[4].approved == "Add a 4.8 m wall" and in_band(steps[4])
+    assert steps[4].approved == "Add a 4.8 m wall at (54.9, 32.8), 9 m from spawn B"
+    assert in_band(steps[4])
     assert len(steps[4].layout["walls"]) == len(drawn["walls"]) + 1
     assert done.status == RunStatus.DONE
     assert done.note.startswith("No more rounds: rule 3 still fails")
@@ -55,8 +58,10 @@ def test_no_cover_on_a_gets_much_fairer_but_only_in_rounds_3_and_4(tmp_path):
     assert [round(s.gap, 1) for s in steps] == [34.7, 34.7, 34.7, 27.3, 10.1]
     # Spawn moves of 1-2 m and X moves change nothing: the low cover near B decides.
     assert [s.problem for s in steps[1:3]] == ["no_safe_change"] * 2
-    assert steps[3].cards == ["Add a full cover 2.4 x 2.4 m"] == [steps[3].approved]
-    assert steps[4].cards == ["Add a 11.4 m wall"] == [steps[4].approved]
+    assert steps[3].cards == ["Add a full cover 2.4 x 2.4 m at (23, 21), 7.1 m from X"]
+    assert steps[3].cards == [steps[3].approved]
+    assert steps[4].cards == ["Add a 11.4 m wall at (19, 10.2), 14.7 m from X"]
+    assert steps[4].cards == [steps[4].approved]
     assert steps[-1].gap < steps[0].gap - 20 and not steps[-1].goal_met
     assert done.note.startswith("No more rounds: rule 12 still fails")
     assert sum(s.requests for s in steps) == 30

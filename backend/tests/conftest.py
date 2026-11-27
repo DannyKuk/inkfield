@@ -1,6 +1,7 @@
 """Tests never call a model: every Settings() here replays recordings."""
 
 import os
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -77,3 +78,12 @@ def fake_blender(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
     if request.node.get_closest_marker("blender"):
         return []
     return use_fake_blender(monkeypatch)
+
+
+@pytest.fixture
+def recorded_bots() -> Iterator[object]:
+    """The bots' games read from `fixtures/bot_games.json`, else played (see tests/bot_games.py)."""
+    from tests.bot_games import bot_games
+
+    with bot_games() as games:
+        yield games

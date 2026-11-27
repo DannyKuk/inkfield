@@ -12,6 +12,7 @@ from app.agent.state import MAX_FIX_ROUNDS
 from app.fixes.propose import round_tag
 from app.fixes.rank import gap
 from app.settings import Settings
+from tests.bot_games import bot_games
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MAPS = {
@@ -110,5 +111,7 @@ def fix_run(
     say: Callable[[str], None] = lambda _: None,
 ) -> FixRun:
     """The graph from the layout to the scene, with `FIX_ROUNDS=luna` in `settings` and the real
-    stages. `may_start(n)` False before round n stops the run there instead."""
-    return asyncio.run(_fix_run(layout, settings, may_start, say))
+    stages. `may_start(n)` False before round n stops the run there instead. The bots' games are
+    read from the recorded fixture, and played for real on a miss."""
+    with bot_games():
+        return asyncio.run(_fix_run(layout, settings, may_start, say))

@@ -38,7 +38,6 @@ class FixRound:
     outcome: Outcome  # the current map's: goal, failing rules and the escalation message
     calls: list[Proposed] = field(default_factory=list)
     refusals: list[str] = field(default_factory=list)  # the answers' and validation's
-    unshown: list[dict[str, Any]] = field(default_factory=list)  # a lone improving card
     goal_met: bool = False  # an option met the goal on its first play; after call 1: no call 2
     stopped: str | None = None  # why a call ended without an answer
 
@@ -194,7 +193,6 @@ def run_fix_round(
         outcome=outcome,
         calls=calls,
         refusals=refusals,
-        unshown=[] if shown else cards,
         goal_met=bots.goal_met,
         stopped=stopped,
     )

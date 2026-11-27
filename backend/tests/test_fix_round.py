@@ -118,7 +118,7 @@ def fix_round(cfg, current, script, **kw) -> tuple[FixRound, FakeLuna, list[dict
         llm_for=llm_for,
         **kw,
     )
-    fix_round_ask(1, out.found())  # the question's own check: 2-3 cards, or a problem and none
+    fix_round_ask(1, out.found())  # the question's own check: 1-3 cards, or a problem and none
     return out, fake, events
 
 
@@ -143,6 +143,20 @@ def test_goal_met_on_the_first_play_but_not_the_retest_is_no_safe_change(cfg, cu
     out, fake, _ = fix_round(cfg, current, [said(THREE_GOOD)])
     assert len(fake.seen) == 1 and out.goal_met
     assert out.problem == "no_safe_change" and out.options == []
+
+
+def test_goal_met_on_the_first_play_and_one_card_after_the_retest_is_shown_alone(
+    cfg, current, bots
+):
+    score, _ = bots
+
+    def only_one(layout):
+        return (0, 0.5) if tuple(layout.markers.spawn_b) == (52.7, 18.7) else (5, 0.6)
+
+    score[:] = [lambda layout: (0, 0.5), only_one]
+    out, fake, _ = fix_round(cfg, current, [said(THREE_GOOD)])
+    assert len(fake.seen) == 1 and out.goal_met and out.problem is None
+    assert len(out.options) == 1
 
 
 def test_call_2_sees_call_1s_results_and_refusals_and_both_are_ranked_together(cfg, current, bots):
@@ -190,18 +204,18 @@ def test_a_card_carries_the_contracts_fields(cfg, current, bots):
 def test_no_safe_change_after_two_calls(cfg, current, bots):
     out, fake, _ = fix_round(cfg, current, [said(CALL_1), said(CALL_2)])  # nothing improves
     assert len(fake.seen) == 2
-    assert out.problem == "no_safe_change" and out.options == [] and out.unshown == []
+    assert out.problem == "no_safe_change" and out.options == []
     assert out.found()["escalation"]
     ask = fix_round_ask(1, out.found())
     assert ask["question"] == "No safe change found in this round" and ask["retry"] is None
 
 
-def test_a_lone_improving_option_is_no_safe_change_and_kept_for_the_logs(cfg, current, bots):
+def test_a_lone_improving_option_is_shown_alone(cfg, current, bots):
     score, _ = bots
     score[0] = lambda layout: (3, 0.6) if layout.markers.spawn_b[0] >= 50 else (5, 0.6)
     out, _, _ = fix_round(cfg, current, [said(CALL_1), said(CALL_2)])
-    assert out.problem == "no_safe_change" and out.options == []
-    assert [c["label"] for c in out.unshown] == ["Move spawn B 6 m right"]
+    assert out.problem is None
+    assert [c["label"] for c in out.options] == ["Move spawn B 6 m right"]
 
 
 def test_a_budget_stop_before_call_2_keeps_call_1s_cards(cfg, current, bots):

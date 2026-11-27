@@ -220,7 +220,7 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
           {open && (
             <>
               <DialogHeader>
-                <DialogTitle className="break-words">{open.label}</DialogTitle>
+                <DialogTitle className="leading-snug break-words">{open.label}</DialogTitle>
                 <DialogDescription className="break-words">{open.reason}</DialogDescription>
               </DialogHeader>
               <Maps option={open} size="large" />

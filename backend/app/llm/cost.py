@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS calls (
     completion_tokens INTEGER NOT NULL,
     cost_usd          REAL NOT NULL,
     seconds           REAL NOT NULL,
-    error             TEXT
+    error             TEXT,
+    tag               TEXT
 )
 """
 _LOCK = threading.Lock()  # one per process, so ledgers of the same run share it
@@ -64,6 +65,7 @@ class Call:
     cost_usd: float
     seconds: float
     error: str | None = None  # exception class of a failed call
+    tag: str | None = None  # the part of the run that made it, e.g. a fix round
 
 
 def load_prices(path: Path = PRICES_FILE) -> dict[str, Price]:
@@ -96,8 +98,15 @@ class CallStore:
     def __init__(self, path: Path) -> None:
         self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
-        with self._db() as db:
+        with self._db() as db, db:
             db.execute(SCHEMA)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(calls)")}
+            if "tag" not in columns:  # a table made before calls had a tag
+                try:
+                    db.execute("ALTER TABLE calls ADD COLUMN tag TEXT")
+                except sqlite3.OperationalError as err:  # another process added it first
+                    if "duplicate column" not in str(err):
+                        raise
 
     def _db(self) -> closing[sqlite3.Connection]:
         return closing(sqlite3.connect(self.path))
@@ -106,33 +115,35 @@ class CallStore:
         with self._db() as db, db:
             db.execute(
                 "INSERT INTO calls (run_id, at, model, prompt_tokens, completion_tokens, cost_usd,"
-                " seconds, error)"
-                " VALUES (?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?, ?, ?, ?, ?, ?)",
+                " seconds, error, tag)"
+                " VALUES (?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?, ?, ?, ?, ?, ?, ?)",
                 (run_id, *_values(call)),
             )
 
     def calls(self, run_id: str) -> list[Call]:
         with self._db() as db:
             rows = db.execute(
-                "SELECT model, prompt_tokens, completion_tokens, cost_usd, seconds, error"
+                "SELECT model, prompt_tokens, completion_tokens, cost_usd, seconds, error, tag"
                 " FROM calls WHERE run_id = ? ORDER BY id",
                 (run_id,),
             ).fetchall()
         return [Call(*row) for row in rows]
 
-    def total(self, run_id: str) -> float:
-        with self._db() as db:
-            (total,) = db.execute(
-                "SELECT COALESCE(SUM(cost_usd), 0) FROM calls WHERE run_id = ?", (run_id,)
-            ).fetchone()
-        return total
+    def total(self, run_id: str, tag: str | None = None) -> float:
+        """The run's spend; with `tag`, only that tag's calls."""
+        return self._one("SUM", run_id, tag)
 
-    def dearest(self, run_id: str) -> float:
+    def dearest(self, run_id: str, tag: str | None = None) -> float:
+        return self._one("MAX", run_id, tag)
+
+    def _one(self, fn: str, run_id: str, tag: str | None) -> float:
         with self._db() as db:
-            (top,) = db.execute(
-                "SELECT COALESCE(MAX(cost_usd), 0) FROM calls WHERE run_id = ?", (run_id,)
+            (value,) = db.execute(
+                f"SELECT COALESCE({fn}(cost_usd), 0) FROM calls"
+                " WHERE run_id = ? AND (? IS NULL OR tag = ?)",
+                (run_id, tag, tag),
             ).fetchone()
-        return top
+        return value
 
 
 def _values(call: Call) -> tuple[Any, ...]:
@@ -143,6 +154,7 @@ def _values(call: Call) -> tuple[Any, ...]:
         call.cost_usd,
         call.seconds,
         call.error,
+        call.tag,
     )
 
 
@@ -177,7 +189,7 @@ class Ticket:
         return self._settle(Call(self.model, 0, 0, 0.0, 0, type(error).__name__))
 
     def _settle(self, call: Call) -> Call:
-        call = replace(call, seconds=round(time.monotonic() - self.started, 3))
+        call = replace(call, seconds=round(time.monotonic() - self.started, 3), tag=self.ledger.tag)
         with _LOCK:
             if self.settled:
                 raise RuntimeError("this call is already recorded")
@@ -197,8 +209,9 @@ class RunLedger:
         budget_usd: float,
         prices: Mapping[str, Price] | None = None,
         reserve_usd: float | None = None,
+        tag: str | None = None,
     ) -> None:
-        self.store, self.run_id, self.budget_usd = store, run_id, budget_usd
+        self.store, self.run_id, self.budget_usd, self.tag = store, run_id, budget_usd, tag
         self.reserve_usd = load_reserve() if reserve_usd is None else reserve_usd
         self.prices = load_prices() if prices is None else prices
         self.key = (str(store.path), run_id)
@@ -336,9 +349,10 @@ class CostCallback(BaseCallbackHandler):
         )
 
 
-def ledger_for(run_id: str, settings: Settings | None = None) -> RunLedger:
-    """The ledger of a run, stored beside the runs table, capped by `RUN_BUDGET_USD`."""
+def ledger_for(run_id: str, settings: Settings | None = None, tag: str | None = None) -> RunLedger:
+    """The ledger of a run, stored beside the runs table, capped by `RUN_BUDGET_USD`; its calls
+    carry `tag`."""
     from app.agent.runs import RUNS_DB  # here, not at the top: the agent will import this module
 
     s = settings or get_settings()
-    return RunLedger(CallStore(s.runs_dir / RUNS_DB), run_id, s.run_budget_usd)
+    return RunLedger(CallStore(s.runs_dir / RUNS_DB), run_id, s.run_budget_usd, tag=tag)

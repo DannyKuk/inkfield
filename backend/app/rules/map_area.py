@@ -553,18 +553,23 @@ def _overshoots(
 ) -> None:
     """Mark each of the `free` wall ends (a then b ends) that runs on at most `OVERSHOOT_M` past
     a junction, over pieces end to end."""
+    if not free.any():
+        return
     n = len(walls.a)
     ends = np.concatenate([walls.a, walls.b])
     owner = np.tile(np.arange(n), 2)
     rel = ends[:, None, :] - walls.a[None]
-    t = np.clip((rel * walls.d[None]).sum(axis=2) / np.maximum(walls.length**2, 1e-12), 0.0, 1.0)
+    raw = (rel * walls.d[None]).sum(axis=2) / np.maximum(walls.length**2, 1e-12)
+    t = np.clip(raw, 0.0, 1.0)
     dist = np.hypot(*(rel - t[..., None] * walls.d[None]).transpose(2, 0, 1))
     dist[np.arange(len(ends)), owner] = np.inf
-    if not free.any():
-        return
     skew = walls.sin > np.sin(np.radians(STRAIGHT_DEG))
-    # junctions: another wall, not straight on, ends on the wall (t) or crosses it (s)
+    # junctions: another wall, not straight on, ends on the wall (t) or crosses it (s). As drawn
+    # whole: a joint between pieces is no wall's end, and a foot past a joint is the next piece's.
+    joint = walls.onward.any(axis=1)
+    past = np.where(raw < 0.0, joint[None, :n], np.where(raw > 1.0, joint[None, n:], False))
     t = np.where((dist <= WALL_THICKNESS_M) & np.tile(skew, (2, 1)), t, np.nan)
+    t[joint[:, None] | past] = np.nan
     rel = walls.a[None] - walls.a[:, None]
     with np.errstate(divide="ignore", invalid="ignore"):
         denom = np.outer(walls.d[:, 0], walls.d[:, 1]) - np.outer(walls.d[:, 1], walls.d[:, 0])

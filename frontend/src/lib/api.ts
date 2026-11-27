@@ -87,6 +87,10 @@ export interface RunVersion {
   version: number;
   stage: string;
   note: string;
+  /** Made by `apply`: its fix round, the approved option id and its change cost; null for the others. */
+  round?: number | null;
+  option?: string | null;
+  cost?: number | null;
 }
 
 /** One time a stage ran; `read` and the stages that ask run more than once. */

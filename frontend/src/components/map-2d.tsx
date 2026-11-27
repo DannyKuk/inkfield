@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { KillZones, Point, RuleResult } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
@@ -21,6 +22,8 @@ export function Map2d({
   killZones,
   selected,
   onSelect,
+  overlay,
+  markerScale = 1,
 }: {
   layout: Layout;
   /** Rule results for this very layout; leave out while they are unknown or out of date. */
@@ -29,11 +32,15 @@ export function Map2d({
   killZones?: KillZones;
   selected?: number | null;
   onSelect?: (ruleId: number) => void;
+  /** SVG drawn last, in metres, such as the outline of a change. */
+  overlay?: ReactNode;
+  /** Makes the markers bigger so they stay readable on a small map. */
+  markerScale?: number;
 }) {
   const [width, height] = layout.size_m;
   const unit = Math.max(width, height);
   const badgeR = unit / 45;
-  const spawnR = unit / 60;
+  const spawnR = (unit / 60) * markerScale;
   const grid = 10;
   const { spawn_a, spawn_b, objective } = layout.markers;
   const marks = planRuleMarks(rules ?? [], badgeR, {
@@ -220,6 +227,8 @@ export function Map2d({
               pointerEvents="none"
             />
           ))}
+
+        {overlay}
       </svg>
     </TooltipProvider>
   );

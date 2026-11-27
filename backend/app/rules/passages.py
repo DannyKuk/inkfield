@@ -48,8 +48,11 @@ class Strip:
         return [self.point(s, t) for s in (self.s0, self.s1) for t in (self.lo, self.hi)]
 
 
-def one_per_passage(gaps: list[Gap], index: Index, min_m: float, shut_m: float) -> list[Passage]:
-    """Doors and lanes from the counted narrow gaps, narrowest first."""
+def one_per_passage(
+    gaps: list[Gap], index: Index, min_m: float, shut_m: float, quiet: frozenset[int] = frozenset()
+) -> list[Passage]:
+    """Doors and lanes from the counted narrow gaps, narrowest first. A door or lane whose gaps
+    are all `quiet` (never a passage on their own) gets no marker."""
     if not gaps:
         return []
     strips = _strips(index, min_m, shut_m)
@@ -86,6 +89,8 @@ def one_per_passage(gaps: list[Gap], index: Index, min_m: float, shut_m: float) 
                 owner[g] = lane
     passages = []
     for n in sorted(set(owner.values())):
+        if all(g in quiet for g in owner if owner[g] == n):
+            continue
         mine = [gaps[g] for g in owner if owner[g] == n]
         best = min(mine, key=_rank)
         passages.append(Passage(best.width, best.middle))
@@ -96,7 +101,8 @@ def one_per_passage(gaps: list[Gap], index: Index, min_m: float, shut_m: float) 
         if not lane.long
     }
     groups = [short.get(g) for g in rest]
-    passages += _doors([gaps[g] for g in rest], groups, [floors.get(n, []) for n in groups], index)
+    floor = [floors.get(n, []) for n in groups]
+    passages += _doors([gaps[g] for g in rest], groups, floor, [g in quiet for g in rest], index)
     return sorted(passages, key=lambda p: (round(p.width, 2), p.where))
 
 
@@ -677,7 +683,9 @@ def _on_floor(p: Point, members, strips, chains, reach: float = 0.0) -> bool:
 # --- doors -----------------------------------------------------------------------------------
 
 
-def _doors(gaps: list[Gap], groups: list, floors: list, index: Index) -> list[Passage]:
+def _doors(
+    gaps: list[Gap], groups: list, floors: list, quiet: list[bool], index: Index
+) -> list[Passage]:
     """One passage per opening; gaps beside, behind or around it are part of it."""
     jambs = [_in_line_at(index, g) for g in gaps]
     opening = [bool(j) for j in jambs]
@@ -703,6 +711,8 @@ def _doors(gaps: list[Gap], groups: list, floors: list, index: Index) -> list[Pa
                 same.join(a, b)
     out = []
     for members in sets.groups():
+        if all(quiet[m] for m in members):
+            continue
         doors: dict[int, list[int]] = {}
         for m in members:
             if opening[m]:
@@ -737,6 +747,31 @@ def _beside(gap: Gap, floor: list, door: Gap, walls: set[int], index: Index) -> 
         near, *(to_edge(*e[k : k + 2], (*door.a, *door.b))[0] for e in lines for k in (0, 2))
     )
     return near < LANE_M - ROUND
+
+
+def at_bends(index: Index, gap: Gap) -> bool:
+    """Does the gap run from a shallow wall bend to another or to a wall's face, so no wall end,
+    corner or cover makes it?"""
+    bend = False
+    for p in gap.a, gap.b:
+        found = _vertices(index, p)
+        if not found:
+            x, y = p
+            near = index.near_box((x - ON_M, y - ON_M, x + ON_M, y + ON_M))
+            sides = [
+                (n, e)
+                for n in near
+                if index.items[n].polygon is not None
+                for e in index.items[n].edges
+            ]
+            if _touches(p, sides, index):
+                return False  # a cover's face
+            continue
+        bends = {(round(x, 3), round(y, 3)) for n, *_ in found for x, y in index.items[n].bends}
+        if any(index.items[n].polygon is not None or (x, y) not in bends for n, x, y in found):
+            return False
+        bend = True
+    return bend
 
 
 def _wall_ends(index: Index, gap: Gap) -> bool:

@@ -856,16 +856,115 @@ for _gap in (0.6, 1.2, 1.8):
         )
 
 
-CASES.append(
+def crate_l(gap: float) -> list[list[Point]]:
+    """Three 1 m crates in an L, `gap` m apart."""
+    return [
+        rect(15, 10, 16, 11),
+        rect(16 + gap, 10, 17 + gap, 11),
+        rect(15, 11 + gap, 16, 12 + gap),
+    ]
+
+
+def crate_block(n: int, gap: float = 0.8, skip: tuple[tuple[int, int], ...] = ()) -> list:
+    """An n x n block of 1 m crates `gap` m apart, without the crates at `skip` (column, row)."""
+    s = 1 + gap
+    return [
+        rect(15 + s * i, 10 + s * j, 16 + s * i, 11 + s * j)
+        for j in range(n)
+        for i in range(n)
+        if (i, j) not in skip
+    ]
+
+
+def slots(n: int, gap: float = 0.8) -> list[Area]:
+    """The slots on the left and top edge of an n x n block: where its markers fall."""
+    s = 1 + gap
+    left = [(15.0, 11.0 + s * k, 16.0, 10.0 + s * (k + 1)) for k in range(n - 1)]
+    top = [(16.0 + s * k, 10.0, 15.0 + s * (k + 1), 11.0) for k in range(n - 1)]
+    return left + top
+
+
+CASES += [
     Case(
         "crates-l",
         "covers in open ground",
-        "three 1 m crates in an L, 0.8 m apart, free to walk round: one marker, as before #190",
+        "three 1 m crates in an L, 0.8 m apart, free to walk round: a few covers, no marker",
         [],
-        [(15.0, 11.0, 16.0, 11.8)],
-        covers=[rect(15, 10, 16, 11), rect(16.8, 10, 17.8, 11), rect(15, 11.8, 16, 12.8)],
-    )
-)
+        [],
+        covers=crate_l(0.8),
+        confirmed=True,
+    ),
+    *(
+        Case(
+            f"crates-l-{_gap}",
+            "covers in open ground",
+            f"the L of three 1 m crates, {_gap} m apart: no marker",
+            [],
+            [],
+            covers=crate_l(_gap),
+            confirmed=_gap < 1.1,
+        )
+        for _gap in (0.6, 1.0, 1.2, 1.5)
+    ),
+    Case(
+        "crate-block-2x2",
+        "covers in open ground",
+        "a 2 x 2 block of 1 m crates 0.8 m apart (2.8 m across): walking round adds little",
+        [],
+        [],
+        covers=crate_block(2),
+    ),
+    Case(
+        "crate-block-3x3",
+        "covers in open ground",
+        "a 3 x 3 block of 1 m crates 0.8 m apart (4.6 m across): walking round adds little",
+        [],
+        [],
+        covers=crate_block(3),
+    ),
+    Case(
+        "crate-block-5x5",
+        "covers in open ground",
+        "a 5 x 5 block of 1 m crates 0.8 m apart (8.2 m across): walking round adds under 10 m",
+        [],
+        [],
+        covers=crate_block(5),
+    ),
+    Case(
+        "crate-block-6x6",
+        "covers in open ground",
+        "a 6 x 6 block of 1 m crates 0.8 m apart (10 m across): walking round adds just over 10 m,"
+        " so its lanes are flagged as before",
+        [],
+        slots(6),
+        covers=crate_block(6),
+    ),
+    Case(
+        "crate-block-6x6-wide",
+        "covers in open ground",
+        "a 6 x 6 block of 1 m crates 1.2 m apart (12 m across): walking round adds about 12 m",
+        [],
+        slots(6, 1.2),
+        covers=crate_block(6, 1.2),
+    ),
+    Case(
+        "crate-ring",
+        "covers in open ground",
+        "a ring of eight 1 m crates 0.8 m apart round 2.6 m of floor: the floor inside is real,"
+        " so the ways in are flagged as before",
+        [],
+        [
+            *slots(3),
+            (16.0, 11.0, 16.8, 11.8),  # between the top and left crates' corners
+            (16.0, 13.6, 16.8, 14.6),
+            (18.6, 11.0, 19.6, 11.8),
+            # one of the two slots at the bottom-right corner, whichever the drawing's turn picks
+            ((17.8, 13.6, 18.6, 14.6), (18.6, 12.8, 19.6, 13.6)),
+        ],
+        covers=crate_block(3, skip=((1, 1),)),
+        confirmed=True,
+    ),
+]
 
 
 for _deg in (15, 30, 45, 60, 75):
@@ -996,10 +1095,7 @@ CASES += [
 
 
 # Rows the rule still gets wrong, run as expected failures.
-MAIN_WRONG: dict[str, str] = {
-    "crates-l": "the floor between the crates is reached only through narrow gaps, so it counts as"
-    " cut off (3 markers); telling a cluster you walk round from a fence needs a walk round it",
-}
+MAIN_WRONG: dict[str, str] = {}
 # Rows right as drawn whose turned, reversed, shuffled or shifted drawing fails.
 TURNED_WRONG: dict[str, str] = {}
 

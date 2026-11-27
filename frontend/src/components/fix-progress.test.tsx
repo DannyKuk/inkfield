@@ -19,7 +19,7 @@ const view: FixRoundView = {
 const step = (phase: string) => document.querySelector(`[data-phase="${phase}"]`) as HTMLElement;
 
 test("shows the round and kind, the phases, option i of n and the rounds done", () => {
-  render(<FixProgress view={view} stopping={false} onStop={() => {}} />);
+  render(<FixProgress view={view} stopping={false} onStop={() => {}} onKeep={() => {}} />);
   expect(screen.getByRole("heading", { name: "Fix round 2 of 4: Objective" })).toBeInTheDocument();
   expect(screen.getByText("1 of 4 rounds done")).toBeInTheDocument();
   expect(step("ideas")).toHaveAttribute("data-state", "done");
@@ -32,26 +32,30 @@ test("shows the round and kind, the phases, option i of n and the rounds done", 
 
 test("the ideas phase has no option yet, and re-test shows its option", () => {
   const ideas = { ...view, phase: "ideas", ideas: null, option: null, options: null, botDone: null, botTotal: null } as const;
-  const { rerender } = render(<FixProgress view={ideas} stopping={false} onStop={() => {}} />);
+  const { rerender } = render(<FixProgress view={ideas} stopping={false} onStop={() => {}} onKeep={() => {}} />);
   expect(step("ideas")).toHaveAttribute("data-state", "active");
   expect(step("testing")).toHaveTextContent(/^Testing with bots$/);
-  rerender(<FixProgress view={{ ...view, phase: "retest", option: 1, options: 2 }} stopping={false} onStop={() => {}} />);
+  rerender(<FixProgress view={{ ...view, phase: "retest", option: 1, options: 2 }} stopping={false} onStop={() => {}} onKeep={() => {}} />);
   expect(step("testing")).toHaveAttribute("data-state", "done");
+  expect(step("testing")).toHaveTextContent(/^Testing with bots$/); // not the re-test's counter
   expect(step("retest")).toHaveTextContent("option 1 of 2");
 });
 
 test("before the first event the title is plain", () => {
-  render(<FixProgress view={{ ...view, round: null, rounds: null, kind: null, phase: "ideas" }} stopping={false} onStop={() => {}} />);
+  render(<FixProgress view={{ ...view, round: null, rounds: null, kind: null, phase: "ideas" }} stopping={false} onStop={() => {}} onKeep={() => {}} />);
   expect(screen.getByRole("heading", { name: "Fix round starting" })).toBeInTheDocument();
   expect(screen.queryByText(/rounds done/)).not.toBeInTheDocument();
 });
 
-test("Stop fixing calls back once, then the strip says it is stopping", () => {
+test("Stop fixing calls back once; while stopping the strip says so and offers Keep fixing", () => {
   const onStop = vi.fn();
-  const { rerender } = render(<FixProgress view={view} stopping={false} onStop={onStop} />);
+  const onKeep = vi.fn();
+  const { rerender } = render(<FixProgress view={view} stopping={false} onStop={onStop} onKeep={onKeep} />);
   fireEvent.click(screen.getByRole("button", { name: "Stop fixing" }));
   expect(onStop).toHaveBeenCalledTimes(1);
-  rerender(<FixProgress view={view} stopping onStop={onStop} />);
-  expect(screen.getByRole("button", { name: "Stopping…" })).toBeDisabled();
+  rerender(<FixProgress view={view} stopping onStop={onStop} onKeep={onKeep} />);
+  expect(screen.queryByRole("button", { name: "Stop fixing" })).not.toBeInTheDocument();
   expect(within(screen.getByRole("status")).getByText(/Stopping after this round/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Keep fixing" }));
+  expect(onKeep).toHaveBeenCalledTimes(1);
 });

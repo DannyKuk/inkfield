@@ -33,7 +33,7 @@ export function RunView({ runId }: { runId: string }) {
     }
   }
 
-  const stop = useStopFixing(question, failed, (id, text) => void answer(id, text));
+  const stop = useStopFixing(runId, question, failed, (id, text) => void answer(id, text));
   const fixRound = deriveFixRound(run.events);
 
   return (
@@ -46,8 +46,9 @@ export function RunView({ runId }: { runId: string }) {
               state={run.state}
               error={run.error}
               onAnswerQuestion={question && !stop.hideQuestion ? () => setHidden(null) : undefined}
+              stopping={stop.hideQuestion}
             />
-            {fixRound && <FixProgress view={fixRound} stopping={stop.requested} onStop={stop.request} />}
+            {fixRound && <FixProgress view={fixRound} stopping={stop.requested} onStop={stop.request} onKeep={stop.cancel} />}
           </div>
         }
         map={<MapPanel runId={runId} events={run.events} />}
@@ -60,7 +61,10 @@ export function RunView({ runId }: { runId: string }) {
           onOpenChange={(open) => setHidden(open ? null : question.interrupt_id)}
           sending={sent === question.interrupt_id}
           failed={failed === question.interrupt_id}
-          onAnswer={(text) => void answer(question.interrupt_id, text)}
+          onAnswer={(text) => {
+            stop.cancel(); // the user's own answer replaces the kept click
+            void answer(question.interrupt_id, text);
+          }}
         />
       )}
     </>

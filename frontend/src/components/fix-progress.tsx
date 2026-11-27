@@ -16,12 +16,10 @@ function detail(view: FixRoundView, phase: FixPhase, state: StepState): string {
   if (phase === "ideas") {
     return state === "done" && view.ideas ? `${view.ideas} ${view.ideas === 1 ? "idea" : "ideas"}` : "";
   }
-  if (state === "waiting") return "";
+  if (state !== "active") return ""; // the option counter belongs to the phase that is running
   const parts = [];
   if (view.option && view.options) parts.push(`option ${view.option} of ${view.options}`);
-  if (state === "active" && view.botDone !== null && view.botTotal) {
-    parts.push(`${view.botDone} of ${view.botTotal} bot rounds`);
-  }
+  if (view.botDone !== null && view.botTotal) parts.push(`${view.botDone} of ${view.botTotal} bot rounds`);
   return parts.join(", ");
 }
 
@@ -30,10 +28,13 @@ export function FixProgress({
   view,
   stopping,
   onStop,
+  onKeep,
 }: {
   view: FixRoundView;
   stopping: boolean;
   onStop: () => void;
+  /** Undoes Stop fixing while the round still runs. */
+  onKeep: () => void;
 }) {
   const at = PHASES.findIndex((p) => p.key === view.phase);
   const title = view.round
@@ -91,9 +92,15 @@ export function FixProgress({
             ? "Stopping after this round. It still runs to its end."
             : "The options appear together when the round is done."}
         </p>
-        <Button size="sm" variant="outline" disabled={stopping} onClick={onStop}>
-          {stopping ? "Stopping…" : "Stop fixing"}
-        </Button>
+        {stopping ? (
+          <Button size="sm" variant="outline" onClick={onKeep}>
+            Keep fixing
+          </Button>
+        ) : (
+          <Button size="sm" variant="outline" onClick={onStop}>
+            Stop fixing
+          </Button>
+        )}
       </div>
     </Card>
   );

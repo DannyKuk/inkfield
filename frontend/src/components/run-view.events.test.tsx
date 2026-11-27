@@ -62,6 +62,7 @@ const area = (id: string) => ({
 const fetchMock = vi.fn();
 beforeEach(() => {
   FakeEventSource.instances = [];
+  sessionStorage.clear();
   vi.stubGlobal("EventSource", FakeEventSource);
   fetchMock.mockReset().mockResolvedValue(new Response("{}", { status: 202 }));
   vi.stubGlobal("fetch", fetchMock);
@@ -221,7 +222,7 @@ test("Stop fixing waits for the round, then answers its question with stop and n
   es.emit("stage_started", { stage: "propose_fixes" }, 1);
   es.emit("progress", fixProgress({}), 2);
   fireEvent.click(screen.getByRole("button", { name: "Stop fixing" }));
-  expect(screen.getByRole("button", { name: "Stopping…" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Keep fixing" })).toBeInTheDocument();
   expect(fetchMock).not.toHaveBeenCalled();
 
   es.emit("stage_finished", { stage: "propose_fixes" }, 3);
@@ -230,10 +231,41 @@ test("Stop fixing waits for the round, then answers its question with stop and n
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ interrupt_id: "q1", answer: "stop" });
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  // While the answer is on its way the stage says so instead of "Needs you".
+  expect(card("Fix rounds")).toHaveTextContent("Stopping");
+  expect(screen.queryByRole("button", { name: "Answer question" })).not.toBeInTheDocument();
+  expect(sessionStorage.getItem("stop-fixing:r1")).toBeNull();
 });
 
-test("if the stop answer cannot be sent, the question opens so the user can answer it", async () => {
-  fetchMock.mockRejectedValue(new TypeError("offline"));
+test("Keep fixing undoes the click, so the question is asked as usual", async () => {
+  render(<RunView runId="r1" />);
+  const es = source();
+  es.emit("stage_started", { stage: "propose_fixes" }, 1);
+  es.emit("progress", fixProgress({}), 2);
+  fireEvent.click(screen.getByRole("button", { name: "Stop fixing" }));
+  expect(sessionStorage.getItem("stop-fixing:r1")).toBe("1");
+  fireEvent.click(screen.getByRole("button", { name: "Keep fixing" }));
+  expect(screen.getByRole("button", { name: "Stop fixing" })).toBeInTheDocument();
+  expect(sessionStorage.getItem("stop-fixing:r1")).toBeNull();
+  es.emit("question", fixQuestion("q1"), 3);
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("a Stop click survives a reload of the page", async () => {
+  sessionStorage.setItem("stop-fixing:r1", "1");
+  render(<RunView runId="r1" />);
+  const es = source();
+  es.emit("stage_started", { stage: "propose_fixes" }, 1);
+  es.emit("progress", fixProgress({}), 2);
+  expect(screen.getByRole("button", { name: "Keep fixing" })).toBeInTheDocument();
+  es.emit("question", fixQuestion("q1"), 3);
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body).answer).toBe("stop");
+});
+
+test("if the stop answer cannot be sent, the user answers the question and the click is forgotten", async () => {
+  fetchMock.mockRejectedValueOnce(new TypeError("offline"));
   render(<RunView runId="r1" />);
   const es = source();
   es.emit("stage_started", { stage: "propose_fixes" }, 1);
@@ -242,4 +274,19 @@ test("if the stop answer cannot be sent, the question opens so the user can answ
   es.emit("question", fixQuestion("q1"), 3);
   expect(await screen.findByRole("dialog")).toBeInTheDocument();
   expect(fetchMock).toHaveBeenCalledTimes(1);
+
+  // The user answers it themselves: the dialog stays open and shows it is sending.
+  fetchMock.mockReturnValueOnce(new Promise(() => {}));
+  fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ interrupt_id: "q1", answer: "skip" });
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+  // The next round is not stopped by the old click.
+  es.emit("stage_started", { stage: "propose_fixes" }, 4);
+  es.emit("progress", fixProgress({ round: 2 }), 5);
+  expect(screen.getByRole("button", { name: "Stop fixing" })).toBeInTheDocument();
+  es.emit("question", fixQuestion("q2"), 6);
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
 });

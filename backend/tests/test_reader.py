@@ -1262,7 +1262,7 @@ def test_a_dense_grid_is_read_in_time() -> None:
     page = _white(_grid)
     seconds, _ = best_cpu_seconds(read_sketch, lambda: page, runs=3)
     print(f"dense grid read in {seconds * 1000:.0f} ms CPU")
-    assert seconds < 300 * reference_seconds()  # idle: about 110x to 130x
+    assert seconds < 240 * reference_seconds()  # idle: about 100x to 130x, loaded up to 150x
 
 
 # --- a slightly turned or scaled photo ---

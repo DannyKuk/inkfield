@@ -78,11 +78,11 @@ def test_failure_reports_exit_code_and_stderr_tail(use_blender, tmp_path):
 @pytest.mark.serial
 def test_timeout_kills_the_whole_process_group(use_blender, tmp_path):
     pidfile = tmp_path / "child.pid"
-    use_blender(_fake(tmp_path, f"sleep 30 &\necho $! > {pidfile}\nwait"))
+    use_blender(_fake(tmp_path, f"sleep 600 &\necho $! > {pidfile}\nwait"))
     start = time.monotonic()
     with pytest.raises(BlenderTimeout, match="killed"):
         run_blender(tmp_path / "s.py", timeout_s=1)
-    assert time.monotonic() - start < 25  # the child sleeps 30 s: waiting for it would show
+    assert time.monotonic() - start < 25  # the child sleeps 10 min: waiting for it would show
     child = int(pidfile.read_text())
     _wait_gone(child)
 
@@ -160,7 +160,7 @@ def test_app_bundle_directory_resolves_to_inner_executable(use_blender, tmp_path
 @pytest.mark.serial
 def test_cancel_kills_blender_and_child(use_blender, tmp_path):
     pidfile = tmp_path / "child.pid"
-    use_blender(_fake(tmp_path, f"sleep 30 &\necho $! > {pidfile}\nwait"))
+    use_blender(_fake(tmp_path, f"sleep 600 &\necho $! > {pidfile}\nwait"))
 
     async def go():
         task = asyncio.ensure_future(run_blender_async(tmp_path / "s.py", timeout_s=60))
@@ -176,7 +176,7 @@ def test_cancel_kills_blender_and_child(use_blender, tmp_path):
         return time.monotonic() - start, child_pid
 
     elapsed, child_pid = asyncio.run(go())
-    assert elapsed < 25  # the child sleeps 30 s: waiting for it would show
+    assert elapsed < 25  # the child sleeps 10 min: waiting for it would show
     _wait_gone(child_pid)
 
 
@@ -208,7 +208,7 @@ def test_output_cap_kills_run_and_child(use_blender, monkeypatch, tmp_path, stre
     use_blender(
         _fake(
             tmp_path,
-            f"sleep 30 &\necho $! > {pidfile}\nyes x{redirect}",
+            f"sleep 600 &\necho $! > {pidfile}\nyes x{redirect}",
         )
     )
     with pytest.raises(BlenderOutputTooLarge):
@@ -238,7 +238,9 @@ def _not_running(pid: int) -> bool:
 @pytest.mark.parametrize("cancels", [1, 2])
 def test_cancel_returns_only_after_blender_is_dead(use_blender, tmp_path, cancels):
     pids = tmp_path / "pids"
-    use_blender(_fake(tmp_path, f"sleep 30 &\necho $$ $! > {pids}.tmp\nmv {pids}.tmp {pids}\nwait"))
+    use_blender(
+        _fake(tmp_path, f"sleep 600 &\necho $$ $! > {pids}.tmp\nmv {pids}.tmp {pids}\nwait")
+    )
 
     async def go():
         task = asyncio.ensure_future(run_blender_async(tmp_path / "s.py", timeout_s=60))

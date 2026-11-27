@@ -1,5 +1,8 @@
 # Numbers for the fix rounds. Distances are in metres.
 
+[tools]
+max_calls = 5  # read-only check tool calls per Luna call
+
 [proposal]
 max_actions = 3  # a proposal is 1 to this many actions
 

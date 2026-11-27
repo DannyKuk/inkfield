@@ -24,6 +24,8 @@ A **round** is a kind of change, not a model call. Numbers marked *config* live 
 
 Limits (*config*): budget $0.02 per round, 5 tool calls per Luna call, bots 1000 rounds per side per option. Bots take about 0.9 s per option on the paper sample (measured), so a round's bot work stays under 40 s (2 calls × 3 proposals × up to 5 versions, plus 3 re-tests).
 
+Check tools (`backend/app/fixes/tools.py`, cap `[tools] max_calls` in `config/fix_rounds.toml`): one `FixTools` per Luna call, bound to the current layout and the round. Every call counts, errors too; past the cap a tool answers "no more tool calls". Bad input comes back as a short `error:` or `refused:` string. Rule check applies the actions to a copy and lists failing, fixed and broken rule ids with numbers only; its validation is the round check and `Layout` validation only, until the full validation replaces it. Walking distance uses the walk grid cut to the map area, like the rules.
+
 ### Actions
 
 A proposal is 1–3 actions, all of the round's own kind. Points in metres; covers and walls are named by their index in the layout.

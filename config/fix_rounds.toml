@@ -57,5 +57,5 @@ same_fairness_points = 3.0  # options this close to the best gap count as equall
 improve_points = 3.0  # a card with as many failing must rules is at least this much fairer than the map
 
 [budget]
-round_usd = 0.02  # model spend per fix round, on the run's ledger; no new model call past it
+round_usd = 0.02  # model spend per try of a fix round, on the run's ledger; no new model call past it
 max_output_tokens = 12000  # per request, reasoning included: about 1.8x the largest answer seen

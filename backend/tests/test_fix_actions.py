@@ -190,8 +190,8 @@ def test_a_result_off_the_map_is_refused_by_layout_validation():
     assert reason.startswith("action 1 (add_cover): covers[2].points[0] (-1.0, 8.0) is outside")
 
 
-# The decision's example cases for rounds 1-3 (round 4 is a later ticket). Bounds, move cap,
-# clearance and keep-out are the next validation steps, so those cases pass the round check here.
+# The decision's example cases for rounds 1-3 (round 4's: test_fix_wall_actions.py). Bounds, move
+# cap, clearance and keep-out are the next validation steps, so those pass the round check here.
 @pytest.mark.parametrize(
     ("case", "round_no", "raw"),
     [
@@ -316,8 +316,3 @@ def test_unreadable_actions_are_refused_with_a_reason(raw):
 def test_round_without_actions_is_refused():
     with pytest.raises(ActionRefused, match="round 5 does not exist"):
         parse_actions(5, [{"action": "move_spawn", "spawn": "a", "to": [1, 1]}])
-
-
-def test_round_4_actions_are_not_supported_yet():
-    with pytest.raises(ActionRefused, match="not supported yet"):
-        parse_actions(4, [{"action": "remove_wall", "index": 0}])

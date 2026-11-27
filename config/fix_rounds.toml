@@ -44,3 +44,6 @@ min_length_m = 0.5
 [open_gap]  # width of a gap opened in a wall
 min_width_m = 1.0
 max_width_m = 6.0
+
+[variants]
+max_variants = 4  # versions of a proposal played besides the original

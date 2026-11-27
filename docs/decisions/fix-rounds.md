@@ -82,6 +82,8 @@ Added while building validation (2026-11-27), not yet confirmed by the user: how
 
 Per proposal up to 4 versions besides the original, the same for the same input: a moved point ±1 m in x, then in y; a cover size ×0.8 and ×1.2; a wall end ±1 m. Only versions that pass validation are played.
 
+The first action that has versions is the one varied; the others stay as proposed. Order: a moved point or `move_cover` by `+x, -x, +y, -y`; `resize_cover` factor ×0.8, ×1.2; `add_cover` scaled ×0.8, ×1.2 around its centre, then moved like a point; `add_wall` end b ±1 m along the wall, then end a; `shorten_wall` by_m ±1 m; `open_gap` at_m ±1 m. Versions equal to the original or each other, outside an action's own limits, or refused by validation are dropped; the first 4 that remain (`[variants] max_variants`) are played.
+
 ### Example cases
 
 Paper sample (80 × 60 m), as drawn: must rules 1, 2, 3, 5, 9 fail; bots fair (A 52% / 51% swapped). Computed with the rules engine and bots on 2026-11-26.

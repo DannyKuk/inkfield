@@ -7,6 +7,21 @@ max_actions = 3  # a proposal is 1 to this many actions
 min_factor = 0.5
 max_factor = 1.5
 
+[cost]  # change cost: a base per action kind, plus distance moved for moves
+metres_per_point = 4.0  # 1 point per this many metres moved
+move_spawn = 1.0
+move_objective = 2.0
+add_cover_low = 3.0
+add_cover_full = 4.0
+move_cover = 3.0
+resize_cover = 3.0
+set_cover_height = 3.0
+add_wall = 5.0
+shorten_wall = 5.0
+open_gap = 5.0
+remove_cover = 5.0
+remove_wall = 6.0
+
 [add_cover]  # the sides of a new cover's bounding box
 min_side_m = 0.5
 max_side_m = 6.0

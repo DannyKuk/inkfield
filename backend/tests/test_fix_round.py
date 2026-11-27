@@ -1,0 +1,239 @@
+"""One fix round end to end on fixed fake model answers and fake bot numbers. No model call."""
+
+import json
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+from langchain_core.language_models import BaseChatModel
+
+from app.agent.fix_contract import FixProgress, fix_round_ask
+from app.bots import run
+from app.fixes import rank as rank_module
+from app.fixes.round import FixRound, run_fix_round
+from app.layout import Layout
+from app.llm.cost import CostCallback, RunLedger
+from app.rules.base import check
+from app.settings import Settings
+from tests.test_fix_answer import answer, proposal, spawn_move
+from tests.test_fix_propose import TURN_COST, FakeLuna, said
+
+PAPER = Layout.model_validate(
+    json.loads((Path(__file__).parent / "fixtures" / "paper-sketch.layout.json").read_text())
+)
+PAPER_CHECK = {"passed": False, "rules": [r.to_dict() for r in check(PAPER)]}
+ROUNDS = 12  # bot rounds per side in these tests; the bots themselves are faked
+
+# Call 1: B 6 m right (valid), B 18 m right (validation: move cap), X moved (answer check: round 2).
+CALL_1 = answer(
+    proposal(spawn_move("b", 52.7, 18.7), reason="Moves B out of A's sight (rules 2 and 5)."),
+    proposal(spawn_move("b", 64.7, 18.7)),
+    proposal({"action": "move_objective", "to": {"x": 47.3, "y": 29.6}}),
+)
+CALL_2 = answer(
+    proposal(spawn_move("b", 44.7, 20.7), ids=[12], reason="Brings B closer to X (rule 12)."),
+    proposal(spawn_move("b", 42.7, 22.7), ids=[12]),
+    proposal(spawn_move("b", 40.7, 18.7), ids=[12]),
+)
+THREE_GOOD = answer(
+    proposal(spawn_move("b", 52.7, 18.7)),
+    proposal(spawn_move("b", 52.7, 22.7)),
+    proposal(spawn_move("a", 18.0, 28.0), ids=[12], reason="Moves A down (rule 12)."),
+)
+
+
+@pytest.fixture
+def cfg(tmp_path: Path) -> Settings:
+    return Settings(_env_file=None, data_dir=tmp_path / "data", openrouter_api_key="sk-test-FAKE")
+
+
+@pytest.fixture(scope="module")
+def base():
+    return run(PAPER, rounds=10, seed=0, workers=1)
+
+
+def with_share(base, share: float):
+    return replace(
+        base,
+        normal=replace(base.normal, a_win_rate=share),
+        swapped=replace(base.swapped, a_win_rate=share),
+        spawn_a_win_rate=share,
+    )
+
+
+@pytest.fixture
+def current(base) -> dict[str, Any]:
+    """The run's playtest report of the paper sample: team A wins 60%, so the gap is 10."""
+    report = with_share(base, 0.6).to_dict()
+    return {**report, "fair": False, "batches": [], "layout_version": 1}
+
+
+@pytest.fixture
+def bots(base, monkeypatch):
+    """Replaces the bots: `score[0](layout)` gives (failing must rules, team A's share)."""
+    score = [lambda layout: (5, 0.6)]
+    plays: list[Layout] = []
+
+    def play(layout_json, rounds, seed):
+        layout = Layout.model_validate_json(layout_json)
+        plays.append(layout)
+        failing, share = score[0](layout)
+        return failing, with_share(base, share)
+
+    monkeypatch.setattr(rank_module, "_play", play)
+    return score, plays
+
+
+def by_spawn_b(layout: Layout) -> tuple[int, float]:
+    """Call 1's spots (B right of 50 m) fix rules but stay unfair; B near 44.7 is fair."""
+    x = layout.markers.spawn_b[0]
+    if x >= 50:
+        return 3, 0.7
+    return (1, 0.5) if 44 <= x < 46 else (5, 0.6)
+
+
+def fix_round(cfg, current, script, **kw) -> tuple[FixRound, FakeLuna, list[dict]]:
+    fake = FakeLuna(script=script)
+    events: list[dict] = []
+
+    def llm_for(ledger: RunLedger) -> BaseChatModel:
+        return fake.model_copy(update={"callbacks": [CostCallback(ledger)]})
+
+    kw = {"rounds_per_side": ROUNDS, "workers": 1} | kw
+    out = run_fix_round(
+        "run-1",
+        1,
+        PAPER.model_dump(mode="json"),
+        PAPER_CHECK,
+        current,
+        on_event=events.append,
+        settings=cfg,
+        llm_for=llm_for,
+        **kw,
+    )
+    fix_round_ask(1, out.found())  # the question's own check: 2-3 cards, or a problem and none
+    return out, fake, events
+
+
+def request(fake: FakeLuna, call: int) -> str:
+    """The request text of a scripted reply's call (no tool turns in these scripts)."""
+    return fake.seen[call][1][1].content
+
+
+def test_goal_met_after_call_1_makes_no_second_call(cfg, current, bots):
+    score, _ = bots
+    score[0] = lambda layout: (0, 0.5)
+    out, fake, _ = fix_round(cfg, current, [said(THREE_GOOD)])
+    assert len(fake.seen) == 1 and len(out.calls) == 1
+    assert out.goal_met and out.problem is None and out.stopped is None
+    assert len(out.options) == 3
+    assert out.cost_usd == pytest.approx(TURN_COST)
+
+
+def test_call_2_sees_call_1s_results_and_refusals_and_both_are_ranked_together(cfg, current, bots):
+    score, _ = bots
+    score[0] = by_spawn_b
+    out, fake, _ = fix_round(cfg, current, [said(CALL_1), said(CALL_2)])
+    assert len(fake.seen) == 2 and not out.goal_met
+    assert "Earlier proposals" not in request(fake, 0)
+    second = request(fake, 1)
+    assert "Earlier proposals:" in second
+    assert "move_spawn spawn=b to=(52.7, 18.7)" in second
+    assert "spawn A's side wins 70%" in second and "not fair" in second
+    assert "failing rules 1, 3, 4, 8, 9, 11" in second  # rules 2 and 5 hold there
+    assert "a move is at most 16 m" in second  # validation's refusal
+    assert "move_objective" in second  # the answer check's refusal
+    assert len(out.refusals) == 2
+    # Call 2's fair option (1 failing) leads; call 1's (3 failing, still fewer than 5) follows;
+    # the other two of call 2 do not improve on the map (5 failing, as unfair).
+    first, second_card = out.options
+    assert first["reason"] == "Brings B closer to X (rule 12)."
+    assert first["fixes"] == [12]
+    assert second_card["label"] == "Move spawn B 6 m right"
+    assert second_card["fixes"] == [2, 5]
+    assert out.cost_usd == pytest.approx(2 * TURN_COST)
+
+
+def test_a_card_carries_the_contracts_fields(cfg, current, bots):
+    score, _ = bots
+    score[0] = by_spawn_b
+    out, _, _ = fix_round(cfg, current, [said(CALL_1), said(CALL_2)])
+    card = out.options[1]
+    assert card["id"] == "option_2"
+    assert card["cost"] == 2.5
+    assert card["actions"] == [{"action": "move_spawn", "spawn": "b", "to": [52.7, 18.7]}]
+    assert card["before"] == PAPER.model_dump(mode="json")
+    assert card["after"]["markers"]["spawn_b"] == [52.7, 18.7]
+    assert card["normal"]["a_win_rate"] == card["swapped"]["a_win_rate"] == 0.7
+    assert card["reason"] == "Moves B out of A's sight (rules 2 and 5)."
+    assert out.outcome.failing_ids == [1, 2, 3, 5, 9, 12]
+    assert out.found()["failing"] == [1, 2, 3, 5, 9, 12]
+    assert out.found()["escalation"].startswith("The map misses the goal: rule 1 still fails")
+
+
+def test_no_safe_change_after_two_calls(cfg, current, bots):
+    out, fake, _ = fix_round(cfg, current, [said(CALL_1), said(CALL_2)])  # nothing improves
+    assert len(fake.seen) == 2
+    assert out.problem == "no_safe_change" and out.options == [] and out.unshown == []
+    assert out.found()["escalation"]
+    ask = fix_round_ask(1, out.found())
+    assert ask["question"] == "No safe change found in this round" and ask["retry"] is None
+
+
+def test_a_lone_improving_option_is_no_safe_change_and_kept_for_the_logs(cfg, current, bots):
+    score, _ = bots
+    score[0] = lambda layout: (3, 0.6) if layout.markers.spawn_b[0] >= 50 else (5, 0.6)
+    out, _, _ = fix_round(cfg, current, [said(CALL_1), said(CALL_2)])
+    assert out.problem == "no_safe_change" and out.options == []
+    assert [c["label"] for c in out.unshown] == ["Move spawn B 6 m right"]
+
+
+def test_a_budget_stop_before_call_2_keeps_call_1s_cards(cfg, current, bots):
+    score, _ = bots
+    score[0] = lambda layout: (3, 0.6)
+    out, fake, _ = fix_round(cfg, current, [said(THREE_GOOD)], budget_usd=TURN_COST)
+    assert len(fake.seen) == 1 and len(out.calls) == 2
+    assert out.stopped and "budget is used up" in out.stopped
+    assert out.problem is None and len(out.options) == 3
+
+
+def test_a_budget_stop_with_no_cards_is_a_round_that_couldnt_finish(cfg, current, bots):
+    out, fake, _ = fix_round(cfg, current, [said(THREE_GOOD)], budget_usd=TURN_COST)
+    assert len(fake.seen) == 1
+    assert out.problem == "failed" and out.options == []
+    assert fix_round_ask(1, out.found())["retry"] == "retry"
+
+
+def test_a_failed_first_call_plays_nothing(cfg, current, bots):
+    _, plays = bots
+    out, _, events = fix_round(cfg, current, [ValueError("boom")])
+    assert out.problem == "failed" and out.stopped == "the model call failed (ValueError)"
+    assert plays == [] and len(out.calls) == 1
+    assert [(e["phase"], e["progress"]) for e in events] == [("ideas", 0.0), ("ideas", 1.0)]
+
+
+def test_progress_runs_ideas_testing_ideas_testing_retest_and_rises(cfg, current, bots):
+    score, _ = bots
+    score[0] = by_spawn_b
+    _, _, events = fix_round(cfg, current, [said(CALL_1), said(CALL_2)])
+    for event in events:
+        FixProgress.model_validate(event)
+    names = [e["phase"] for e in events]
+    phases = [p for i, p in enumerate(names) if i == 0 or names[i - 1] != p]
+    assert phases == ["ideas", "testing", "ideas", "testing", "retest"]
+    progress = [e["progress"] for e in events]
+    assert progress == sorted(progress) and progress[0] == 0.0 and progress[-1] == 1.0
+    ideas = [e for e in events if e["phase"] == "ideas"]
+    assert all(e["option"] is None and e["bot_rounds_total"] is None for e in ideas)
+    retest = [e for e in events if e["phase"] == "retest"]
+    assert retest[-1]["bot_rounds_done"] == retest[-1]["bot_rounds_total"] == 3 * 2 * ROUNDS
+    assert retest[-1]["options"] == 3
+
+
+def test_goal_met_skips_call_2s_ideas(cfg, current, bots):
+    score, _ = bots
+    score[0] = lambda layout: (0, 0.5)
+    _, _, events = fix_round(cfg, current, [said(THREE_GOOD)])
+    assert [e["phase"] for e in events].count("ideas") == 1
+    assert events[-1]["phase"] == "retest" and events[-1]["progress"] == 1.0

@@ -1,0 +1,187 @@
+"""One fix round: up to two proposer calls, the bots on every option, then the re-tested cards."""
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from types import SimpleNamespace
+from typing import Any
+
+from app.agent.fix_contract import MAX_OPTIONS, MIN_OPTIONS, Problem, fix_progress
+from app.agent.playtest_stage import is_fair
+from app.fixes.answer import Proposal, RoundLimits
+from app.fixes.cards import card
+from app.fixes.describe import _action as action_text
+from app.fixes.outcome import Outcome, round_outcome
+from app.fixes.propose import ROUND_BUDGET_USD, LlmFor, Proposed, propose
+from app.fixes.rank import ROUNDS_PER_SIDE, BotProgress, BotRound, Option
+from app.layout import Layout
+from app.rules.base import RuleResult, check
+from app.settings import Settings
+
+CALLS = 2  # proposer calls per round; the second sees the first one's measured results
+# Share of the round's progress bar where each step starts: call 1's ideas, its testing, call 2's
+# ideas, its testing, the re-test. A skipped call 2 jumps ahead, so progress only rises.
+_IDEAS = (0.0, 0.45)
+_TESTING = ((0.05, 0.45), (0.5, 0.85))
+_RETEST = (0.85, 1.0)
+
+Events = Callable[[dict[str, Any]], None]
+
+
+@dataclass(frozen=True)
+class FixRound:
+    """What a round found: the cards or the problem, the escalation, and its calls for the logs."""
+
+    options: list[dict[str, Any]]  # the cards, best first, in the fix-round question's shape
+    problem: Problem | None
+    outcome: Outcome  # the current map's: goal, failing rules and the escalation message
+    calls: list[Proposed] = field(default_factory=list)
+    refusals: list[str] = field(default_factory=list)  # the answers' and validation's
+    unshown: list[dict[str, Any]] = field(default_factory=list)  # a lone improving card
+    goal_met: bool = False  # an option met the goal in testing, so no second call was made
+    stopped: str | None = None  # why a call ended without an answer
+
+    @property
+    def cost_usd(self) -> float:
+        return sum(c.cost_usd for c in self.calls)
+
+    def found(self) -> dict[str, Any]:
+        """What `propose_fixes` leaves for the question."""
+        return {
+            "options": self.options,
+            "problem": self.problem,
+            "escalation": self.outcome.message,
+            "failing": self.outcome.failing_ids,
+        }
+
+
+def _shares(report: Mapping[str, Any]) -> Any:
+    """The playtest report as the outcome reads it: only the three win shares."""
+    rate = SimpleNamespace
+    return rate(
+        normal=rate(a_win_rate=report["normal"]["a_win_rate"]),
+        swapped=rate(a_win_rate=report["swapped"]["a_win_rate"]),
+        spawn_a_win_rate=report["spawn_a_win_rate"],
+    )
+
+
+def _summary(actions: list[Any]) -> str:
+    return "; ".join(action_text(a.model_dump(mode="json", exclude_none=True)) for a in actions)
+
+
+def _measured(round_no: int, option: Option) -> dict[str, Any]:
+    """An option with its results, as `describe_map` shows earlier proposals."""
+    return {
+        "round": round_no,
+        "actions": [a.model_dump(mode="json", exclude_none=True) for a in option.actions],
+        "check": [r.to_dict() for r in check(option.layout)],
+        "playtest": {**option.playtest.to_dict(), "fair": is_fair(option.playtest)},
+    }
+
+
+def _as_played(bots: BotRound, number: int) -> Option | None:
+    """The proposal as made, else its best version (the same layout may have been played
+    already under another proposal's number)."""
+    mine = [o for o in bots.ranked() if o.proposal == number]
+    return next((o for o in mine if o.version == 0), mine[0] if mine else None)
+
+
+def run_fix_round(
+    run_id: str,
+    round_no: int,
+    layout: Layout | Mapping[str, Any],
+    check_report: Mapping[str, Any] | None,
+    playtest: Mapping[str, Any],
+    *,
+    on_event: Events | None = None,
+    limits: RoundLimits | None = None,
+    budget_usd: float = ROUND_BUDGET_USD,
+    settings: Settings | None = None,
+    llm_for: LlmFor | None = None,
+    rounds_per_side: int = ROUNDS_PER_SIDE,
+    workers: int | None = None,
+) -> FixRound:
+    """Call 1, bots; call 2 with call 1's results unless an option met the goal; re-test the best.
+
+    `check_report` and `playtest` are the check and playtest stages' reports of `layout`
+    (`check_report` None: checked here). `on_event` gets each `propose_fixes` progress event."""
+    before = layout if isinstance(layout, Layout) else Layout.model_validate(layout)
+    rules = [RuleResult(**r) for r in check_report["rules"]] if check_report else check(before)
+    outcome = round_outcome(rules, _shares(playtest), round_no - 1)
+
+    def emit(phase: str, progress: float, **where: int) -> None:
+        if on_event:
+            on_event(fix_progress(round_no, phase, round(progress, 3), **where))  # type: ignore[arg-type]
+
+    def bots_progress(span: tuple[float, float]) -> Callable[[BotProgress], None]:
+        def report(p: BotProgress) -> None:
+            done = p.bot_rounds_done / p.bot_rounds_total
+            emit(
+                p.phase,
+                span[0] + (span[1] - span[0]) * done,
+                option=p.option,
+                options=p.options,
+                bot_rounds_done=p.bot_rounds_done,
+                bot_rounds_total=p.bot_rounds_total,
+            )
+
+        return report
+
+    calls: list[Proposed] = []
+    refusals: list[str] = []
+    earlier: list[dict[str, Any]] = []
+    numbered: list[Proposal] = []  # by the bots' proposal number, over both calls
+    stopped = None
+    with BotRound(
+        before, round_no, playtest, rules, rounds_per_side=rounds_per_side, workers=workers
+    ) as bots:
+        for n in range(CALLS):
+            emit("ideas", _IDEAS[n])
+            got = propose(
+                run_id,
+                round_no,
+                before,
+                check=[r.to_dict() for r in rules],
+                playtest=playtest,
+                earlier=earlier,
+                refused=refusals,
+                limits=limits,
+                budget_usd=budget_usd,
+                settings=settings,
+                llm_for=llm_for,
+            )
+            calls.append(got)
+            if got.stopped:
+                stopped = got.stopped
+                break
+            refusals += got.refusals
+            first = len(numbered)
+            numbered += got.proposals
+            tested = bots.test([p.actions for p in got.proposals], bots_progress(_TESTING[n]))
+            for p, why in zip(got.proposals, tested, strict=True):
+                if why:
+                    refusals.append(f"{_summary(p.actions)}: {why}")
+            if bots.goal_met:
+                break
+            played = (_as_played(bots, first + i) for i in range(len(got.proposals)))
+            earlier += [_measured(round_no, o) for o in played if o is not None]
+        played_any = bool(bots.options)
+        best = bots.retest(bots_progress(_RETEST)) if played_any else []
+    if not played_any:
+        emit("ideas", 1.0)  # nothing was played: the ideas are all there is
+    failing_now = outcome.failing_ids
+    cards = [
+        card(i, o, before, failing_now, numbered[o.proposal].reason)
+        for i, o in enumerate(best[:MAX_OPTIONS], 1)
+    ]
+    shown = len(cards) >= MIN_OPTIONS
+    problem: Problem | None = None if shown else "failed" if stopped else "no_safe_change"
+    return FixRound(
+        options=cards if shown else [],
+        problem=problem,
+        outcome=outcome,
+        calls=calls,
+        refusals=refusals,
+        unshown=[] if shown else cards,
+        goal_met=bots.goal_met,
+        stopped=stopped,
+    )

@@ -155,3 +155,23 @@ Ranking cases (numbers given, not measured):
 - **Tool cap:** `[tools] max_calls` (5). Once the tools are used up, or after 5 tool turns, the next request carries `tool_choice="none"` and must answer; a reply that still asks for tools reads as "not a JSON object". So a call is at most 6 requests. The forced last request has not been seen live yet: the first recorded call must check it.
 - **Round budget:** `[budget] round_usd` ($0.02) in `config/fix_rounds.toml`. Every request goes on the run's ledger with the tag "fix round N" (a new `tag` column on the calls table; older tables get it when opened). Before each request the round's tagged total is read: at or past the cap, no request is sent and the reason comes back with the cost so far (like the run budget, which refuses once spent, not ahead). If the round's spend plus the next request's worst case (the largest of the $0.005 reserve, the output bound at the model's price, and the round's dearest request so far) would reach the cap, that request must answer instead of calling tools, so spend on tools is not thrown away. A request can still overshoot by its own cost, which the output bound keeps to about $0.006.
 - **First recording:** `MODEL_MODE=record uv run python -m tests.record_fix_round 1` (in `backend/`) runs one call on the paper sample in round 1 with one tool call allowed, so a tool turn is followed by the forced answer; `... record_fix_round 0` makes the first request the forced answer. The run's own cap (`RUN_BUDGET_USD`) still applies; its refusal is returned as the reason too.
+
+## One round end to end (2026-11-27)
+
+- `run_fix_round()` in `app/fixes/round.py` runs a round from the graph's own shapes (layout dict, check and playtest reports) and returns `FixRound`; `found()` is exactly what `propose_fixes` leaves for the question (`options`, `problem`, `escalation`, `failing`). It is synchronous (the bots' pool and the model calls block): `propose_fixes` stays a sync node, which LangGraph runs off the event loop, and passes `get_stream_writer()` as `on_event`, which gets each progress event ready to write.
+- **Flow:** call 1, its proposals tested by the bots; unless an option met the goal on that play, call 2 gets call 1's results (each played proposal as made, else its best version, with its rule results and playtest) and every refusal so far (the answer check's and validation's, each with its actions as text). The options of both calls are ranked together, the best 3 re-tested, and the improving ones become cards.
+- **Cards:** `app/fixes/cards.py`. The label is made by code from the actions ("Move spawn B 6 m right", y down is "down"); `reason` is the checked answer's; numbers are the re-test's; `id` is `option_1`, `option_2` ... best first; `fixes` are the ids of `failing` (must rules, and 12 when the current playtest is unfair) that hold after the change, 12 when the re-test is fair. A variant's card keeps its proposal's reason.
+- **Progress:** `ideas` at the start of each call, then `testing` per option, then `retest`, rising 0 to 1 over the round (call 1 to 0.45, call 2 to 0.85, re-test to 1). A skipped call 2 jumps ahead. When nothing was played, `ideas` at 1.0 ends the round.
+
+Added while building the round, not yet confirmed by the user:
+
+| Case | Result |
+|---|---|
+| 2 or 3 options improve on the map | The cards, `problem` null |
+| None improves | `no_safe_change` |
+| Exactly 1 improves | `no_safe_change`: the question asks for 2–3 cards; the lone card is kept in `FixRound.unshown` for the logs (follow-up: show it alone?) |
+| An option met the goal on its first play, but the re-test leaves under 2 cards | No call 2; `no_safe_change` |
+| Call 1 stops (budget, failed request) | `failed`, nothing played |
+| Call 2 stops | Call 1's options are re-tested as usual: 2–3 cards are shown, else `failed` ("couldn't finish") |
+
+A round stopped by its budget that the user retries runs under the same "fix round N" ledger tag, so its first call stops again at once; the wiring decides whether retry gets a fresh budget.

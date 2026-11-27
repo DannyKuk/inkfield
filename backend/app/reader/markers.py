@@ -1,6 +1,7 @@
 """Jev reads the small cutouts as A, B, X or other: the only text on the sketch that is read."""
 
 import io
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -14,6 +15,7 @@ from app.reader.sketch import Cutout, Reading
 LETTERS = ("A", "B", "X")
 OTHER = "other"
 CUTOUT_PX = 160  # the width a cutout is sent at; Jev reads these as well as full-size crops
+KEEP_SIZE = 1.3  # lone letters on a sheet of same-size letters measure at most 1.19
 
 
 @dataclass(frozen=True)
@@ -124,19 +126,28 @@ def lost_drawings(reading: Reading, letters: set[int]) -> list[int]:
     ]
 
 
-def place_markers(reading: Reading, at: dict[str, int]) -> tuple[Reading, Markers]:
+def skip_keeps(reading: Reading, at: dict[str, int]) -> set[int]:
+    """Letter marks at least `KEEP_SIZE` times the bigger of the other two: walls kept on skip."""
+    size = {i: reading.cutouts[i].size_px for i in at.values()}
+    return {i for i in size if size[i] >= KEEP_SIZE * max(v for j, v in size.items() if j != i)}
+
+
+def place_markers(
+    reading: Reading, at: dict[str, int], keep: Collection[int] = ()
+) -> tuple[Reading, Markers]:
     """Marker points replace the letters' walls and covers; other marker blobs give theirs back.
 
-    `at` maps "A", "B" and "X" to cutout indices. A blob that is no letter and has nothing to
-    give back is left out (see `lost_drawings`).
+    `at` maps "A", "B" and "X" to cutout indices. A letter in `keep` (a wall was drawn under it)
+    keeps what its mark was read as. A blob that is no letter and has nothing to give back is left
+    out (see `lost_drawings`).
     """
-    letter_cutouts = [reading.cutouts[i] for i in at.values()]
-    drop_walls = {w for c in letter_cutouts for w in c.walls}
-    drop_covers = {c.cover for c in letter_cutouts if c.cover is not None}
+    gone = [reading.cutouts[i] for i in at.values() if i not in keep]
+    drop_walls = {w for c in gone for w in c.walls}
+    drop_covers = {c.cover for c in gone if c.cover is not None}
     walls = [w for i, w in enumerate(reading.walls) if i not in drop_walls]
     covers = [c for i, c in enumerate(reading.covers) if i not in drop_covers]
     for cutout in reading.cutouts:
-        if cutout.read_as == "marker" and not any(cutout is c for c in letter_cutouts):
+        if cutout.read_as == "marker" and not any(cutout is c for c in gone):
             covers += [cutout.fallback_cover] if cutout.fallback_cover else []
             walls += cutout.fallback_walls
     point = {name: reading.cutouts[i].position[:2] for name, i in at.items()}

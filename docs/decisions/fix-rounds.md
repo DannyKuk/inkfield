@@ -24,6 +24,8 @@ A **round** is a kind of change, not a model call. Numbers marked *config* live 
 
 Limits (*config*): budget $0.02 per round, 5 tool calls per Luna call, bots 1000 rounds per side per option. Bots take about 0.9 s per option on the paper sample (measured), so a round's bot work stays under 40 s (2 calls × 3 proposals × up to 5 versions, plus 3 re-tests).
 
+Check tools (`backend/app/fixes/tools.py`, cap `[tools] max_calls` in `config/fix_rounds.toml`): one `FixTools` per Luna call, bound to the current layout and the round. Every call counts, errors too; past the cap a tool answers "no more tool calls for this answer". Bad input comes back as a short `error:` or `refused:` string. Rule check takes the actions as one JSON string, applies them to a copy and lists failing, fixed and broken rule ids with numbers and each failing rule's shortened explanation, so a broken proposal reads as broken; every error is cut to 200 characters; its validation is the round check and `Layout` validation only, until the full validation replaces it. Walking distance uses the walk grid cut to the map area, like the rules.
+
 ### Actions
 
 A proposal is 1–3 actions, all of the round's own kind. Points in metres; covers and walls are named by their index in the layout.
@@ -45,6 +47,10 @@ A proposal is 1–3 actions, all of the round's own kind. Points in metres; cove
 `d` is the straight-line distance moved, in metres (*config*: 1 point per 4 m). A proposal's cost is the sum of its actions. Moves of a spawn, X or cover are capped at **20% of the map's longest side** (16 m on an 80 m map, *config*). New cover sides 0.5–6 m, new walls 1–12 m (*config*).
 
 Details of the typed actions (`backend/app/fixes/actions.py`, numbers in `config/fix_rounds.toml`): each action is an object with an `action` key (the name above); `to` and `by` are `[x, y]`; `add_cover` gives either `points` or `centre` and `size`, and its sides (the bounding box) and the resize `factor` are checked when the action is read. `resize_cover` scales around the centre of the cover's bounding box. Actions apply in order, and every `index` names a cover of the layout the proposal was made on (a cover added in the same proposal can't be named). Applying returns a new layout and refuses a result that fails `Layout` validation.
+
+Wall actions (round 4; walls are straight segments from `a` to `b`): `open_gap`'s `at_m` is the centre of the gap, measured along the wall from its end `a`; the wall becomes two pieces in its place in the list. `shorten_wall` pulls the named end towards the other by `by_m`. A shorten or gap that leaves a piece under 0.5 m (*config*) is refused. Indices always mean the layout the proposal was made on: a wall (`shorten_wall`, `open_gap`, `remove_wall`) or a cover removed with `remove_cover` can be named by only one action of a proposal (a second is refused), so removals and splits never shift the index of another action; round 3's actions on one cover can still be combined. New walls go at the end of the list and can't be named.
+
+Added while building round 4 (2026-11-27), not yet confirmed by the user; tune in `config/fix_rounds.toml`: a gap is 1–6 m wide, and the one-action-per-wall-or-removed-cover rule above.
 
 ### Validation
 
@@ -87,7 +93,7 @@ Paper sample (80 × 60 m), as drawn: must rules 1, 2, 3, 5, 9 fail; bots fair (A
 | 4 | 1 | Move B 4 m up to (46.7, 14.7) | Refused: B 1.9 m from a wall |
 | 5 | 1 | Move X 3 m right | Refused: X moves only in round 2 |
 | 6 | 1 | Move B to (81, 18.7) | Refused: outside the map |
-| 7 | 2 | Move X 3 m right to (47.3, 29.6) | Valid, cost 2.8, fixes nothing (not shown as a card) |
+| 7 | 2 | Move X 3 m right to (47.3, 29.6) | Valid, cost 2.75, fixes nothing (not shown as a card) |
 | 8 | 2 | Move X onto wall 11 at (39.0, 26.1) | Refused: X on a wall |
 | 9 | 3 | Move cover 1 by (−0.6, 0) | Valid, cost 3.15. Fixes rule 9 (the 1.7 m passage) |
 | 10 | 3 | Resize cover 1 by 0.8 | Valid, cost 3. Fixes rule 9 |
@@ -100,7 +106,7 @@ Ranking cases (numbers given, not measured):
 
 | # | Options (failing must rules, gap, cost) | Order |
 |---|---|---|
-| R1 | B 6 m: (2, 4 pts, 2.5); B 15 m: (2, 2 pts, 4.8) | B 6 m first: within 3 points, cheaper (the spike's long move loses) |
+| R1 | B 6 m: (2, 4 pts, 2.5); B 15 m: (2, 2 pts, 4.75) | B 6 m first: within 3 points, cheaper (the spike's long move loses) |
 | R2 | P: (1, 20 pts, 3); Q: (2, 1 pt, 1.5) | P first: fewer failing must rules |
 | R3 | P: (2, 2 pts, 3); Q: (2, 9 pts, 1.5) | P first: Q is more than 3 points less fair |
 | R4 | Current map (2, 5 pts); option (2, 3 pts) | Not shown: not 3 points fairer, no rule fixed |
@@ -109,3 +115,9 @@ Ranking cases (numbers given, not measured):
 - On the paper sample the rules, not the bots, start the rounds; fixing the rules first can make the map less fair for a round (case 1), which round 2 (X) then fixes. The spike's 18 m move would now give spawn A's team 100%.
 - Rule 9 there can be fixed only by changing cover (round 3), so the run reaches round 3 even when spawns and X are fixed.
 - Model calls take 12–70 s; the UI shows live progress per round.
+
+## Round outcome and escalation message (2026-11-27)
+
+- `app/fixes/outcome.py` decides after each check and playtest: goal met (fair per `is_fair`, every *must* rule passes; failing *suggest* rules don't count), else the failing must rules, the win shares outside the 45–55% band, and the next round (rounds done + 1, none after round 4).
+- The one-line message is built by code from rule ids and names plus the one worst win share. Round 0 (before any round) says "The map misses the goal"; after a round "Moving spawns and X wasn't enough"; after round 4 "No more rounds ... The scene is built from this map." Wording and the per-round cost hint live in `ROUNDS` in that file.
+- Message format: the first 2 failing must rules read "rule 3 still fails (An enemy from spawn B reaches a spot that sees spawn A in only 0.0 s (needs 5.0 s))": the first sentence of the rule's own explanation, which carries the numbers and their direction. Further failing rules give only "rule 9 still fails (Passages wide enough)". The bots part is "rule 12 still fails (the bots find it unfair: team A wins 62% as laid out, fair is 45-55%)" (rule 12 is the fairness goal, listed in `failing_ids`). A share outside the band is rounded away from it (55.3%, never "55%"); a share with no decided round reads "no round was decided with sides swapped".

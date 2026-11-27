@@ -152,11 +152,12 @@ Purpose: answer the graph's questions; the run waits until the user does. Two ki
 +------------------------------------------------------------+
 ```
 
-- **Built (#78):** `QuestionDialog` reads the question through `src/lib/question.ts`, which is total: a missing or wrong-typed field gives a default, never an error. The form follows the question's top-level `kind` (`letters`, `block_or_room`, `outside`); a question without one is inferred from its options, and anything else gets the plain choice form (the fix-round question until #16). The fields are those of the read stage's questions (`docs/api.md`, Question).
+- **Built (#78):** `QuestionDialog` reads the question through `src/lib/question.ts`, which is total: a missing or wrong-typed field gives a default, never an error. The form follows the question's top-level `kind` (`letters`, `letter_wall`, `block_or_room`, `outside`); a question without one is inferred from its options, and anything else gets the plain choice form (the fix-round question until #16). The fields are those of the read stage's questions (`docs/api.md`, Question).
 
 | Kind | Fields read | Answer sent |
 |---|---|---|
 | `letters` | option `id`, `image` (data URL), `read` (`A`, `B`, `X`, `other` or none), `lost` | JSON mapping every option id to `A`, `B`, `X` or `other`, exactly one each of A, B and X. The form can't send otherwise; with fewer than three marks only the stop is left. |
+| `letter_wall` (#214) | question text; option `id`, `label` (the letter), `image`, `skip_keeps` | JSON mapping every option id to `letter` ([ Just the letter ]) or `keep` ([ Keep the wall ]); each pick starts as skip would leave it |
 | `block_or_room` | question text; option `label`s, and `area` (`polygon` in metres, `area_m2`) and `suggestion` on the options | `block`, `room` |
 | `outside` (#182) | the question text as the title ("Is the tinted ground outside the map?" if there is none); `area` on the options: `polygon` tinted amber, `walls` drawn for context, `gaps` dashed red in a ring | `outside`, `map` |
 | none of these (fix round) | question text, option `label`s | an option id |
@@ -165,7 +166,7 @@ Purpose: answer the graph's questions; the run waits until the user does. Two ki
 - Without an `area` or `image` the block-or-room dialog shows the question text and the buttons only.
 - **Reopen:** a pending question always shows an [ Answer question ] button, on the stage that waits or, if no stage owns it, in a line under the timeline. The read stage's pause (`read_question`) counts as Read.
 - **Round 2:** when a stage starts again, the stages after it go back to "not started".
-- **Components:** Dialog (no close on outside click), ToggleGroup (A / B / X / Other per crop, single choice), Button, Badge ("we read: A"), Alert, Skeleton.
+- **Components:** Dialog (no close on outside click), ToggleGroup (A / B / X / Other per crop, or Just the letter / Keep the wall, single choice), Button, Badge ("we read: A"), Alert, Skeleton.
 - No text field: "Other" is a button, the user's drawing is not changed by an answer.
 - [ Send answer ] stays disabled until all marks on the map add up to exactly one A, B and X.
 - Closing the dialog (Esc) leaves the run paused; the timeline shows (?) with [ Answer question ].

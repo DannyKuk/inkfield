@@ -117,6 +117,44 @@ test("letters: Other is a choice, so a spare mark can be set aside", () => {
   expect(onAnswer).toHaveBeenCalledWith(JSON.stringify({ c0: "A", c1: "other", c2: "X", c3: "B" }));
 });
 
+const letterWall: Question = {
+  interrupt_id: "q-letter-wall",
+  round: 0,
+  question: "Was a wall drawn under any of these letters?",
+  skip: "skip",
+  ...({ kind: "letter_wall" } as object),
+  options: [
+    { id: "c3", label: "A", image: "data:image/png;base64,AAAA", read: "A", skip_keeps: false },
+    { id: "c0", label: "B", image: "data:image/png;base64,BBBB", read: "B", skip_keeps: true },
+    { id: "c5", label: "X", image: "data:image/png;base64,CCCC", read: "X", skip_keeps: false },
+  ],
+};
+
+const pickFor = (letter: string, label: string) =>
+  fireEvent.click(
+    Array.from(screen.getByRole("group", { name: `Letter ${letter}` }).querySelectorAll("button")).find(
+      (b) => b.textContent === label,
+    )!,
+  );
+
+test("letter wall: shows each letter's picture; the picks start as skip would leave them", () => {
+  const onAnswer = show(letterWall);
+  expect(screen.getByRole("heading", { name: "Was a wall drawn under any of these letters?" })).toBeInTheDocument();
+  expect(screen.getAllByRole("img")).toHaveLength(3);
+  fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
+  expect(onAnswer).toHaveBeenCalledWith(JSON.stringify({ c3: "letter", c0: "keep", c5: "letter" }));
+});
+
+test("letter wall: keep the wall under the A and just the letter for the B", () => {
+  const onAnswer = show(letterWall);
+  pickFor("A", "Keep the wall");
+  pickFor("B", "Just the letter");
+  fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
+  expect(onAnswer).toHaveBeenCalledWith(JSON.stringify({ c3: "keep", c0: "letter", c5: "letter" }));
+  fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+  expect(onAnswer).toHaveBeenLastCalledWith("skip");
+});
+
 test("area: draws the outline, shows the lean and sends the chosen button's id", () => {
   const onAnswer = show(area);
   expect(screen.getByRole("heading", { name: "Is this a room or a solid block?" })).toBeInTheDocument();

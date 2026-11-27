@@ -18,6 +18,7 @@ from app.rules.base import RuleResult, check
 
 _CFG = load_config()["bots"]
 ROUNDS_PER_SIDE: int = _CFG["rounds_per_side"]
+RETEST_FACTOR: int = _CFG["retest_factor"]
 SEED: int = _CFG["seed"]
 RETEST_BEST: int = _CFG["retest_best"]
 SAME_FAIRNESS_POINTS: float = _CFG["same_fairness_points"]
@@ -143,6 +144,7 @@ class BotRound:
         self.current_misses = goal_misses(failing_must(self.before_results), current)
         self.current_gap = gap(current)
         self.rounds_per_side = rounds_per_side
+        self.retest_rounds_per_side = rounds_per_side * RETEST_FACTOR
         self.workers = DEFAULT_WORKERS if workers is None else workers
         self.options: list[Option] = []
         self.proposals = 0
@@ -193,7 +195,8 @@ class BotRound:
                 if key not in seen:
                     seen.add(key)
                     todo.append((number, version, acts, layout, change_cost(self.before, acts)))
-        played = self._play("testing", [t[3] for t in todo], self._first_seed, on_progress)
+        layouts = [t[3] for t in todo]
+        played = self._play("testing", layouts, self._first_seed, self.rounds_per_side, on_progress)
         self.options += [
             Option(n, v, acts, layout, cost, failing, result)
             for (n, v, acts, layout, cost), (failing, result) in zip(todo, played, strict=True)
@@ -212,13 +215,14 @@ class BotRound:
         return out[:RETEST_BEST]
 
     def retest(self, on_progress: Progress | None = None) -> list[Option]:
-        """Play the best again on fresh seeds; the cards are those that improve, ranked again.
+        """Play the best again, fresh seeds and more rounds; cards are those that improve, ranked.
 
         Each play already runs both arrangements of the sides, so the swapped numbers are fresh
         too. The numbers on the returned options are the re-test's, not the first play's."""
         best = self.best()
         seed = self._first_seed + _RETEST_OFFSET
-        played = self._play("retest", [o.layout for o in best], seed, on_progress)
+        rounds = self.retest_rounds_per_side
+        played = self._play("retest", [o.layout for o in best], seed, rounds, on_progress)
         again = [
             replace(o, failing=failing, playtest=result)
             for o, (failing, result) in zip(best, played, strict=True)
@@ -226,9 +230,14 @@ class BotRound:
         return rank([o for o in again if improves(o, self.current_misses, self.current_gap)])
 
     def _play(
-        self, phase: str, layouts: list[Layout], seed: int, on_progress: Progress | None
+        self,
+        phase: str,
+        layouts: list[Layout],
+        seed: int,
+        rounds: int,
+        on_progress: Progress | None,
     ) -> list[tuple[int, PlaytestResult]]:
-        n, per_option = len(layouts), 2 * self.rounds_per_side
+        n, per_option = len(layouts), 2 * rounds
 
         def report(finished: int) -> None:
             if on_progress:
@@ -240,7 +249,7 @@ class BotRound:
         if not layouts:
             return []
         report(0)
-        jobs = [(lay.model_dump_json(), self.rounds_per_side, seed) for lay in layouts]
+        jobs = [(lay.model_dump_json(), rounds, seed) for lay in layouts]
         results: list[tuple[int, PlaytestResult] | None] = [None] * n
         if self.workers <= 1:
             for i, job in enumerate(jobs):

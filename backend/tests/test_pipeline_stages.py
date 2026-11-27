@@ -187,6 +187,11 @@ def test_fair_needs_all_three_shares_in_the_band(
     assert playtest_stage.is_fair(with_rates(*rates)) is fair
 
 
+def test_the_playtest_plays_4000_rounds_per_side_in_4_batches() -> None:
+    """At 1000 rounds per side one seed's share moves by about 1.6 points (one sd): too much."""
+    assert (playtest_stage.BATCHES, playtest_stage.ROUNDS_PER_BATCH) == (4, 1000)
+
+
 # the stage itself (bots in a child process)
 
 

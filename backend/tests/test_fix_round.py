@@ -291,7 +291,8 @@ def test_progress_runs_ideas_testing_ideas_testing_retest_and_rises(cfg, current
     ideas = [e for e in events if e["phase"] == "ideas"]
     assert all(e["option"] is None and e["bot_rounds_total"] is None for e in ideas)
     retest = [e for e in events if e["phase"] == "retest"]
-    assert retest[-1]["bot_rounds_done"] == retest[-1]["bot_rounds_total"] == 3 * 2 * ROUNDS
+    retest_rounds = 3 * 2 * ROUNDS * rank_module.RETEST_FACTOR
+    assert retest[-1]["bot_rounds_done"] == retest[-1]["bot_rounds_total"] == retest_rounds
     assert retest[-1]["options"] == 3
 
 

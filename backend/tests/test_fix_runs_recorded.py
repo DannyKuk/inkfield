@@ -43,7 +43,7 @@ def test_no_cover_on_a_gets_much_fairer_but_only_by_round_4(tmp_path):
     steps = run("no-cover-a", tmp_path)
     assert all(s.failing == [] for s in steps)
     assert [round(s.gap, 1) for s in steps] == [34.7, 33.2, 34.7, 30.0, 8.7]
-    # Spawn moves of 1-2 m and X moves change nothing: the cover by B's hold spots decides.
+    # Spawn moves of 1-2 m and X moves change nothing: the low cover near B decides.
     assert [s.problem for s in steps[1:3]] == ["no_safe_change"] * 2
     assert steps[3].approved == "Add a full cover 1 x 1 m"
     assert steps[4].approved == "Remove cover 2, remove cover 3, remove cover 6"

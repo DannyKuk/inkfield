@@ -76,18 +76,20 @@ class Reach:
         self.reached = {int(self.labels[c]) for c in cells if c is not None}
 
     def walked(self, gap: Gap) -> bool:
-        """Does a spawn walk to the floor across the gap? Yes when neither spawn stands anywhere."""
+        """Does a spawn walk to the floor across the gap? Yes when neither spawn stands anywhere,
+        or the grid has no floor on the gap (it can't tell)."""
         if not self.reached:
             return True
         steps = max(ceil(gap.width / (FINE_M / 2)), 1)
+        labels = set()
         for k in range(steps + 1):
             t = k / steps
             cell = self.grid.cell_of(
                 (gap.a[0] + (gap.b[0] - gap.a[0]) * t, gap.a[1] + (gap.b[1] - gap.a[1]) * t)
             )
-            if not self.grid.blocked[cell] and int(self.labels[cell]) in self.reached:
-                return True
-        return False
+            if not self.grid.blocked[cell]:
+                labels.add(int(self.labels[cell]))
+        return not labels or bool(labels & self.reached)
 
 
 # --- is it a way you must go through ---------------------------------------------------------

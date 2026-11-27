@@ -1447,13 +1447,13 @@ for _deg in (46, 60):
             confirmed=True,
         ),
     ]
-for _clear, _off, _at in (
-    (1.6, 0.15, (14.0, 13.0)),
-    (1.6, -0.15, (19.0, 12.9)),
-    (1.6, -0.5, (19.0, 12.8)),
-    (1.0, 0.15, (14.0, 13.0)),
-    (1.0, -0.15, (19.0, 12.9)),
-    (1.0, -0.5, (19.0, 12.8)),
+for _clear, _off, _at, _width in (  # no width where it lies on a rounding edge (1.45, 0.85)
+    (1.6, 0.15, (14.0, 13.0), 1.6),
+    (1.6, -0.15, (19.0, 12.9), None),
+    (1.6, -0.5, (19.0, 12.8), 1.1),
+    (1.0, 0.15, (14.0, 13.0), 1.0),
+    (1.0, -0.15, (19.0, 12.9), None),
+    (1.0, -0.5, (19.0, 12.8), 0.5),
 ):
     _way = f"{abs(_off) * 100:.0f}cm-{'away' if _off > 0 else 'into'}"
     CASES.append(
@@ -1466,6 +1466,7 @@ for _clear, _off, _at in (
             [door(*_at)],
             markers=ROOMS_MARKERS,
             confirmed=True,
+            width=_width,
         )
     )
 CASES += [
@@ -1498,6 +1499,14 @@ CASES += [
         "shallow bends",
         "a 15 cm bend with a 1 m wall out into the room, drawn by hand in 1 m pieces: no marker",
         bent_closet([(8.0, 0.15)], hand=True, stub=-1.0),
+        CLOSET_DOORS,
+        confirmed=True,
+    ),
+    Case(
+        "bend-sealed-wall-out-5mm",
+        "shallow bends",
+        "a 15 cm bend with a 1 m wall out into the room drawn 5 mm short of the knee: still joined",
+        bent_closet([(8.0, 0.15)]) + [((19.845, 19.4), (18.85, 19.4))],
         CLOSET_DOORS,
         confirmed=True,
     ),
@@ -1565,6 +1574,16 @@ CASES += [
         [door(20.0, 11.1)],
         confirmed=True,
         width=1.8,
+    ),
+    Case(
+        "bend-walked-pinch-behind-door",
+        "shallow bends",
+        "the pinched hall inside a room whose only way in is a 0.5 m door: still walked floor",
+        cut((4.0, 6.0), (36.0, 6.0), (16.0, 0.5))
+        + box(4.0, 6.0, 36.0, 22.0)[1:]
+        + [((8.0, 10.0), (32.0, 10.0)), *kinked(((8.0, 12.8), (32.0, 12.8)), (12.0, -0.6))],
+        [door(20.0, 6.0), door(20.0, 11.1)],
+        confirmed=True,
     ),
     Case(
         "bend-walked-round-tower",

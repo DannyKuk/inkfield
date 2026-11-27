@@ -125,19 +125,18 @@ def merged_walls(walls: list[tuple[Point, Point]]) -> tuple[list[tuple[Point, Po
     for start in [(n, k) for _, n, k in starts] + [(n, k) for *_, n, k in loops]:
         if start[0] in done:
             continue
-        points, end = [walls[start[0]][start[1]]], start
+        points, end, joins = [walls[start[0]][start[1]]], start, []
         while end[0] not in done:
             done.add(end[0])
             far = (end[0], 1 - end[1])
             points.append(walls[far[0]][far[1]])
             if far not in link:
                 break
+            joins.append(node[far])
             end = link[far]
         runs = _straight_runs(points)
-        if len(runs) > 1:
-            bends.update(points[1:-1])
-            if start in link:  # a closed ring
-                bends.add(points[0])
+        if len(runs) > 1:  # every piece end at a kept join, a third wall's too
+            bends.update(walls[n][k] for j in joins for n, k in at[j])
         out += runs
     return out, bends
 

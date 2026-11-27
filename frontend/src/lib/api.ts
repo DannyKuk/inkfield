@@ -87,6 +87,10 @@ export interface RunVersion {
   version: number;
   stage: string;
   note: string;
+  /** Made by `apply`: its fix round, the approved option id and its change cost; null for the others. */
+  round?: number | null;
+  option?: string | null;
+  cost?: number | null;
 }
 
 /** One time a stage ran; `read` and the stages that ask run more than once. */
@@ -213,6 +217,8 @@ export interface Scene {
   theme: string;
   /** Every theme the scene was built in, `theme` first. */
   themes: SceneTheme[];
+  /** Why the rounds ended without meeting the goal; null when the goal was met. */
+  note?: string | null;
 }
 
 /** One event of a run; `id` is missing on the closing events the server makes up for idle runs. */

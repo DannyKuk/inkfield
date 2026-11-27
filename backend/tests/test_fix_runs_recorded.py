@@ -1,6 +1,7 @@
 """Whole fix runs through the graph on Luna's recorded answers: the paper sample and two planted
 unfair maps. Each round's best card is approved and a round without one is skipped, as a user
-would. No model call: the bots are seeded, so every request is the recorded one.
+would. No model call: the bots are seeded, so every request is the recorded one, and their games
+are read from `fixtures/bot_games.json` (see `tests/bot_games.py`).
 """
 
 from pathlib import Path
@@ -12,7 +13,6 @@ from tests.fix_runs import FixRun, Step, fix_run, load_map
 from tests.replay import replay_settings
 
 pytestmark = [
-    pytest.mark.recorded_runs,  # minutes of bot play: scripts/test.sh -m recorded_runs
     pytest.mark.real_stages,
     pytest.mark.real_fixes,
 ]

@@ -16,9 +16,9 @@ from app.settings import Settings
 from tests.fix_runs import load_map
 
 pytestmark = [
-    pytest.mark.recorded_runs,  # scripts/test.sh -m recorded_runs
     pytest.mark.real_stages,
     pytest.mark.real_fixes,
+    pytest.mark.usefixtures("recorded_bots"),  # the bots' games come from fixtures/bot_games.json
 ]
 
 

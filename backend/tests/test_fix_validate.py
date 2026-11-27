@@ -1,0 +1,236 @@
+import json
+from pathlib import Path
+
+import pytest
+
+import app.fixes.validate as validate_module
+from app.fixes.actions import ActionRefused, apply_actions, parse_actions
+from app.fixes.validate import check_change, validate
+from app.layout import Layout
+from app.rules.base import check
+
+PAPER = Layout.model_validate(
+    json.loads((Path(__file__).parent / "fixtures" / "paper-sketch.layout.json").read_text())
+)
+# 60 x 40 m, so a move is capped at 12 m; one wall along y = 30 from x = 20 to 40.
+OPEN = Layout.model_validate(
+    {
+        "version": 1,
+        "size_m": [60.0, 40.0],
+        "walls": [{"a": [20.0, 30.0], "b": [40.0, 30.0]}],
+        "covers": [{"points": [[27, 17], [33, 17], [33, 23], [27, 23]], "height": "low"}],
+        "markers": {"spawn_a": [5.0, 20.0], "spawn_b": [55.0, 20.0], "objective": [30.0, 10.0]},
+    }
+)
+
+
+def run(layout: Layout, round_no: int, *raw: dict) -> Layout:
+    return validate(layout, round_no, parse_actions(round_no, list(raw)))
+
+
+def refusal(layout: Layout, round_no: int, *raw: dict) -> str:
+    with pytest.raises(ActionRefused) as err:
+        run(layout, round_no, *raw)
+    reason = str(err.value)
+    assert "\n" not in reason
+    return reason
+
+
+def change_refusal(before: Layout, after: Layout) -> str:
+    with pytest.raises(ActionRefused) as err:
+        check_change(before, after)
+    assert "\n" not in str(err.value)
+    return str(err.value)
+
+
+def with_markers(layout: Layout, **markers) -> Layout:
+    return layout.model_copy(update={"markers": layout.markers.model_copy(update=markers)})
+
+
+def with_walls(layout: Layout, *walls) -> Layout:
+    extra = [{"a": a, "b": b} for a, b in walls]
+    return Layout.model_validate({**layout.model_dump(), "walls": extra})
+
+
+def move_b(to):
+    return {"action": "move_spawn", "spawn": "b", "to": to}
+
+
+def move_x(to):
+    return {"action": "move_objective", "to": to}
+
+
+# The decision's example cases on the paper sample (80 x 60 m, so the move cap is 16 m).
+# | # | Fix | Expected |
+# | 1 | B to (52.7, 18.7), 6 m | valid (2.55 m from wall 9) |
+# | 2 | B to (64.7, 18.7), 18 m | move cap; the point is not called outside |
+# | 3 | B to (54.7, 18.7) | 0.95 m from cover 1, the nearest shape |
+# | 4 | B to (46.7, 14.7) | 1.9 m from wall 0's face |
+# | 5 | round 1 moves X | round |
+# | 6 | B to (81, 18.7) | outside size_m |
+# | 7 | X to (47.3, 29.6) | valid |
+# | 8 | X to (39.0, 26.1) | stands on wall 11 |
+# | 9 | cover 1 by (-0.6, 0) | valid |
+# | 10 | cover 1 resized 0.8 | valid |
+# | 11 | full cover 1 x 3 m at (32, 22) | valid |
+# | 12 | low cover 2 x 2 m 3 m below X | keep-out: 2 m from X |
+# | 13 | after 9, wall (50.1, 12.8)-(50.1, 15.5) | 4.47 m from B passes keep-out; rule 9 breaks |
+# | 14 | round 3 removes wall 9 | round |
+VALID_CASES = [
+    (1, 1, move_b([52.7, 18.7])),
+    (7, 2, move_x([47.3, 29.6])),
+    (9, 3, {"action": "move_cover", "index": 1, "by": [-0.6, 0]}),
+    (10, 3, {"action": "resize_cover", "index": 1, "factor": 0.8}),
+    (11, 3, {"action": "add_cover", "centre": [32, 22], "size": [1, 3], "height": "full"}),
+]
+REFUSED_CASES = [
+    (2, 1, move_b([64.7, 18.7]), "spawn B moves 18 m; a move is at most 16 m"),
+    (3, 1, move_b([54.7, 18.7]), "spawn B is 0.95 m from cover 1; a moved spawn or X needs 2 m"),
+    (4, 1, move_b([46.7, 14.7]), "spawn B is 1.9 m from wall 0; a moved spawn or X needs 2 m"),
+    (5, 1, move_x([47.3, 29.6]), "move_objective is for round 2"),
+    (6, 1, move_b([81, 18.7]), "markers.spawn_b (81.0, 18.7) is outside the map"),
+    (8, 2, move_x([39.0, 26.1]), "X stands on wall 11"),
+    (
+        12,
+        3,
+        {"action": "add_cover", "centre": [44.3, 32.6], "size": [2, 2], "height": "low"},
+        "changed cover 2 is 2 m from X; changed cover and walls stay 4 m from each spawn and X",
+    ),
+    (14, 3, {"action": "remove_wall", "index": 9}, "remove_wall is for round 4"),
+]
+
+
+@pytest.mark.parametrize(("case", "round_no", "raw"), VALID_CASES)
+def test_decision_valid_cases(case, round_no, raw):
+    after = run(PAPER, round_no, raw)
+    assert after == apply_actions(PAPER, round_no, parse_actions(round_no, [raw]))
+
+
+@pytest.mark.parametrize(("case", "round_no", "raw", "reason"), REFUSED_CASES)
+def test_decision_refused_cases(case, round_no, raw, reason):
+    assert reason in refusal(PAPER, round_no, raw)
+
+
+def test_case_13_a_wall_that_closes_a_passage_to_1_3_m_breaks_rule_9():
+    case_9 = run(PAPER, 3, {"action": "move_cover", "index": 1, "by": [-0.6, 0]})
+    before = {r.id: r for r in check(case_9)}
+    assert before[9].passed
+    after = with_walls(case_9, *[(w.a, w.b) for w in case_9.walls], ((50.1, 12.8), (50.1, 15.5)))
+    reason = change_refusal(case_9, after)
+    assert reason.startswith("rule 9 (Passages wide enough) passed before and fails after: ")
+
+
+# Edge cases.
+# | Case | Expected |
+# | spawn A moved into the ground the user called outside | refused before the 22 m move cap |
+# | X moved into the middle of a 6 x 6 m cover | stands on cover 0 |
+# | moved X exactly 2 m from a wall face / 1.99 m | valid / refused |
+# | an unmoved spawn 1 m from a wall | not checked |
+# | a move of exactly the cap / 0.01 m more | valid / refused |
+# | two moves of one marker: net 0 / net past the cap | valid / refused |
+# | a cover moved past the cap, also with a resize | refused, its box centre's shift |
+# | a cover shrunk 4 m from X / height changed near X | refused / not checked |
+# | a new cover near a spawn | keep-out names the spawn |
+# | wall pieces left by a shortened wall or an opened gap | not keep-out or length checked |
+# | a new wall 0.5 m / 13 m long | refused |
+# | a change that leaves a spawn unable to walk to X | refused |
+def test_a_marker_on_ground_called_outside_is_refused_before_the_move_cap():
+    reason = refusal(PAPER, 1, {"action": "move_spawn", "spawn": "a", "to": [9.75, 46.75]})
+    assert reason == "spawn A at (9.75, 46.75) stands on ground called outside the map"
+
+
+def test_a_marker_inside_a_cover_is_on_it():
+    assert refusal(OPEN, 2, move_x([30.0, 20.0])) == "X stands on cover 0"
+
+
+def test_clearance_is_measured_to_the_wall_face_and_two_metres_is_enough():
+    before = with_markers(OPEN, objective=(30.0, 26.0))
+    run(before, 2, move_x([30.0, 27.8]))  # 2.2 m from the wall's centre line
+    reason = refusal(before, 2, move_x([30.0, 27.81]))
+    assert reason == "X is 1.99 m from wall 0; a moved spawn or X needs 2 m"
+
+
+def test_an_unmoved_marker_keeps_its_drawn_place():
+    near_wall = with_markers(OPEN, spawn_a=(30.0, 28.8))  # 1 m from the wall's face
+    run(near_wall, 1, move_b([50.0, 20.0]))
+
+
+def test_move_cap_is_a_share_of_the_longest_side():
+    run(OPEN, 1, move_b([43.0, 20.0]))  # 12 m on a 60 m map
+    assert "spawn B moves 12.01 m; a move is at most 12 m (20% of the longest side)" == refusal(
+        OPEN, 1, move_b([42.99, 20.0])
+    )
+
+
+def test_the_move_cap_is_on_the_net_move():
+    run(OPEN, 1, move_b([45.0, 20.0]), move_b([55.0, 20.0]))
+    assert "moves 16 m" in refusal(OPEN, 1, move_b([47.0, 20.0]), move_b([39.0, 20.0]))
+
+
+def test_a_cover_move_is_capped_also_with_a_resize():
+    reason = refusal(PAPER, 3, {"action": "move_cover", "index": 0, "by": [0, 17]})
+    assert reason.startswith("cover 0 moves 17 m")
+    reason = refusal(
+        PAPER,
+        3,
+        {"action": "move_cover", "index": 0, "by": [0, 16.5]},
+        {"action": "resize_cover", "index": 0, "factor": 0.8},
+    )
+    assert reason.startswith("cover 0 moves 16.5 m")
+
+
+def test_a_shrunk_cover_near_x_is_checked_but_a_new_height_is_not():
+    near_x = with_markers(OPEN, objective=(30.0, 14.0))  # 3 m above cover 0
+    resize = {"action": "resize_cover", "index": 0, "factor": 0.9}
+    assert refusal(near_x, 3, resize).startswith("changed cover 0 is 3.3 m from X")
+    run(near_x, 3, {"action": "set_cover_height", "index": 0, "height": "full"})
+
+
+def test_keep_out_also_holds_around_spawns():
+    reason = refusal(
+        OPEN, 3, {"action": "add_cover", "centre": [52.0, 20.0], "size": [2, 2], "height": "low"}
+    )
+    assert reason.startswith("changed cover 1 is 2 m from spawn B")
+
+
+def test_wall_pieces_left_on_the_old_wall_are_not_new():
+    before = with_markers(OPEN, objective=(30.0, 27.0))  # 2.8 m from the wall's face
+    shortened = with_walls(before, ((20.0, 30.0), (37.0, 30.0)))
+    check_change(before, shortened)
+    gap = with_walls(before, ((20.0, 30.0), (28.5, 30.0)), ((31.5, 30.0), (40.0, 30.0)))
+    check_change(before, gap)
+    added = with_walls(before, ((20.0, 30.0), (40.0, 30.0)), ((30.0, 31.0), (30.0, 35.0)))
+    assert change_refusal(before, added).startswith("changed wall 1 is 3.8 m from X")
+
+
+@pytest.mark.parametrize(("end", "length"), [((30.5, 38.0), "0.5"), ((43.0, 38.0), "13")])
+def test_a_new_wall_is_one_to_twelve_metres(end, length):
+    after = with_walls(OPEN, ((20.0, 30.0), (40.0, 30.0)), ((30.0, 38.0), end))
+    assert change_refusal(OPEN, after) == f"wall 1 is {length} m long; a new wall is 1 to 12 m"
+
+
+def test_a_change_that_cuts_a_spawn_off_from_x_is_refused():
+    # A wall across the map with a 3 m door; a new cover far from every marker fills the door.
+    split = Layout.model_validate(
+        {
+            "version": 1,
+            "size_m": [60.0, 40.0],
+            "walls": [
+                {"a": [40.0, 0.0], "b": [40.0, 18.5]},
+                {"a": [40.0, 21.5], "b": [40.0, 40.0]},
+            ],
+            "covers": [],
+            "markers": {"spawn_a": [5.0, 20.0], "spawn_b": [55.0, 5.0], "objective": [20.0, 20.0]},
+        }
+    )
+    reason = refusal(
+        split, 3, {"action": "add_cover", "centre": [40.0, 20.0], "size": [1.5, 4], "height": "low"}
+    )
+    assert reason == "spawn B can't walk to X after the change"
+
+
+def test_given_before_results_skip_the_rules_run_on_the_old_layout(monkeypatch):
+    results = check(PAPER)
+    monkeypatch.setattr(validate_module, "check", lambda *_: pytest.fail("ran the rules again"))
+    after = validate(PAPER, 1, parse_actions(1, [move_b([52.7, 18.7])]), results)
+    assert after.markers.spawn_b == (52.7, 18.7)

@@ -57,6 +57,14 @@ Every proposal and variant, in this order; the first failure is the one-line rea
 5. **Keep-out:** added, moved or resized cover and walls stay at least 4 m from every spawn and X (only the changed shapes are checked).
 6. **No regression,** using the rules engine: both spawns still walk to X, and no must rule that passed before fails after.
 
+How the steps read in code (`backend/app/fixes/validate.py`, numbers in `[validation]` of `config/fix_rounds.toml`). Steps 2–6 compare the layout before and after, so round 4's actions need no changes there:
+- **On the map** means not in ground the user's `outside` answers cut off (the map area with the answers, against without them). Ground nobody was asked about counts as on the map, so case 2's point beyond the outer wall gets the move-cap reason.
+- **Distances** go to a wall's face (centre line less half the 0.4 m thickness) and to a cover's edge; a point inside a wall or cover is 0 m and reads "stands on".
+- **Moves** are measured from the layout before to after, so two moves of one marker count as their sum (net). A cover's move is the shift of its bounding-box centre (0 for a resize), also when it is moved and resized at once.
+- **Changed covers** are those with a new outline: added, moved or resized, also shrunk. A new height alone is not checked.
+- **Changed walls** are walls that don't lie on a wall of the layout before. The pieces left by `shorten_wall` or `open_gap` lie on the old wall, take no new ground and are not checked; a new wall is checked for keep-out and for its length (1–12 m).
+- **Walk to X** is required after the change, whatever before.
+
 ### Best option
 
 1. Fewest failing must rules.
@@ -75,7 +83,7 @@ Paper sample (80 × 60 m), as drawn: must rules 1, 2, 3, 5, 9 fail; bots fair (A
 |---|---|---|---|
 | 1 | 1 | Move B 6 m right to (52.7, 18.7) | Valid, cost 2.5. Fixes rules 2 and 5; bots: spawn A's team wins 77%, so round 2 is needed |
 | 2 | 1 | Move B 18 m right to (64.7, 18.7) (the spike's move) | Refused: move cap (16 m) |
-| 3 | 1 | Move B 8 m right to (54.7, 18.7) | Refused: B 1.0 m from a wall (needs 2 m) |
+| 3 | 1 | Move B 8 m right to (54.7, 18.7) | Refused: B 0.95 m from cover 1 (needs 2 m) |
 | 4 | 1 | Move B 4 m up to (46.7, 14.7) | Refused: B 1.9 m from a wall |
 | 5 | 1 | Move X 3 m right | Refused: X moves only in round 2 |
 | 6 | 1 | Move B to (81, 18.7) | Refused: outside the map |
@@ -85,7 +93,7 @@ Paper sample (80 × 60 m), as drawn: must rules 1, 2, 3, 5, 9 fail; bots fair (A
 | 10 | 3 | Resize cover 1 by 0.8 | Valid, cost 3. Fixes rule 9 |
 | 11 | 3 | Add full cover 1 × 3 m centred (32, 22) | Valid, cost 4. Fixes rule 2 |
 | 12 | 3 | Add low cover 2 × 2 m centred 3 m below X | Refused: keep-out (4 m around X) |
-| 13 | 4 | After case 9 was approved: add wall (50.1, 12.8)–(50.1, 15.5), 4.5 m from B | Refused: leaves a 1.7 m gap, so rule 9 passed before and fails after |
+| 13 | 4 | After case 9 was approved: add wall (50.1, 12.8)–(50.1, 15.5), 4.5 m from B | Refused: leaves a 1.7 m gap (1.3 m between the wall faces), so rule 9 passed before and fails after |
 | 14 | 3 | Remove wall 9 | Refused: walls change only in round 4 |
 
 Ranking cases (numbers given, not measured):

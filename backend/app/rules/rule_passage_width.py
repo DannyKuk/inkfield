@@ -184,7 +184,9 @@ class WalkTest:
             return False  # cut by the sheet's edge: its size is unknown
         if (near_wall[box] & region).any():
             return False
-        return 2 * ndimage.distance_transform_edt(np.pad(region, 1)).max() * FINE_M < min_m
+        # a cell a cover or shut line touches is blocked: floor reads up to a cell narrow each side
+        across = 2 * (ndimage.distance_transform_edt(np.pad(region, 1)).max() + 1) * FINE_M
+        return round(across, 1) < min_m
 
     def _round_adds(self, cells, gaps: list[Gap], entries: list[Gap], ground: int, index) -> float:
         """How much longer walking round the cluster is than walking through it, at worst, between

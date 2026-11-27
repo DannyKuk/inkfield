@@ -884,6 +884,22 @@ def slots(n: int, gap: float = 0.8) -> list[Area]:
     return left + top
 
 
+def ring_markers(gap: float) -> list[Area]:
+    """Where the markers of a ring of 1 m crates (a 3 x 3 block without its middle) fall."""
+    s = 1 + gap
+    return [
+        *slots(3, gap),
+        (16.0, 11.0, 15 + s, 10 + s),  # between the top and left crates' corners
+        (16.0, 10 + 2 * s, 15 + s, 11 + 2 * s),
+        (15 + 2 * s, 11.0, 16 + 2 * s, 10 + s),
+        # one of the two slots at the bottom-right corner, whichever the drawing's turn picks
+        (
+            (16 + s, 10 + 2 * s, 15 + 2 * s, 11 + 2 * s),
+            (15 + 2 * s, 11 + s, 16 + 2 * s, 10 + 2 * s),
+        ),
+    ]
+
+
 CASES += [
     Case(
         "crates-l",
@@ -947,22 +963,31 @@ CASES += [
         slots(6, 1.2),
         covers=crate_block(6, 1.2),
     ),
+    *(
+        Case(
+            _id,
+            "covers in open ground",
+            f"a ring of eight 1 m crates {_gap} m apart round {1 + 2 * _gap:.1f} m of floor: the"
+            " floor inside is real, so the ways in are flagged as before",
+            [],
+            ring_markers(_gap),
+            covers=crate_block(3, _gap, skip=((1, 1),)),
+        )
+        for _id, _gap in (("crate-ring", 0.8), ("crate-ring-2m", 0.5))
+    ),
     Case(
-        "crate-ring",
+        "crate-ring-small",
         "covers in open ground",
-        "a ring of eight 1 m crates 0.8 m apart round 2.6 m of floor: the floor inside is real,"
-        " so the ways in are flagged as before",
+        "a ring of eight 0.5 m crates 0.6 m apart round 1.7 m of floor: under 2 m, so a small"
+        " block with no marker",
         [],
-        [
-            *slots(3),
-            (16.0, 11.0, 16.8, 11.8),  # between the top and left crates' corners
-            (16.0, 13.6, 16.8, 14.6),
-            (18.6, 11.0, 19.6, 11.8),
-            # one of the two slots at the bottom-right corner, whichever the drawing's turn picks
-            ((17.8, 13.6, 18.6, 14.6), (18.6, 12.8, 19.6, 13.6)),
+        [],
+        covers=[
+            rect(15 + 1.1 * i, 10 + 1.1 * j, 15.5 + 1.1 * i, 10.5 + 1.1 * j)
+            for j in range(3)
+            for i in range(3)
+            if (i, j) != (1, 1)
         ],
-        covers=crate_block(3, skip=((1, 1),)),
-        confirmed=True,
     ),
 ]
 
@@ -984,6 +1009,14 @@ for _deg in (15, 30, 45, 60, 75):
             [],
             [around(turn(rect(12 + 3 * i, 14, 13 + 3 * i, 16), _deg)) for i in range(1, 5)],
             covers=[turn(rect(10 + 3 * i, 14, 12 + 3 * i, 16), _deg) for i in range(7)],
+        ),
+        Case(
+            f"crates-l-turned-{_deg}",
+            "covers in open ground",
+            f"the L of three crates 0.8 m apart turned {_deg} degrees: no marker",
+            [],
+            [],
+            covers=[turn(c, _deg) for c in crate_l(0.8)],
         ),
     ]
 for _shift in (-1.25, -1.0, -0.75, 0.75, 1.0, 1.25):

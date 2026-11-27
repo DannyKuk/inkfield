@@ -53,13 +53,13 @@
 
     | Layout | Row | Before | Now | Walk round adds | Why |
     |---|---|---|---|---|---|
-    | One 1 m crate, or 1.3 m from the outline | `crate-by-wall` | 0 | 0 | | no narrow gap |
+    | One 1 m crate, or 1.3 m from the outline | `crate-by-wall` | 0 | 0 | | nothing cut off; walking round the crate adds little |
     | Two crates 1 m apart, also turned 15 to 75 degrees | `two-crates` | 0 | 0 | | nothing cut off |
     | Two crates 0.8 m from the outline | `crates-by-wall` | 2 | 2 | | the outline bounds the strip behind them: no pocket |
     | Seven 2 m crates in a row, also turned | `crate-row` | 4 | 4 | | nothing cut off; the walk test as before |
     | 4 x 3 field of 2 m crates, 1.3 m lanes (11.9 x 8.6 m) | `crate-field` | 5 | 5 | 11.9 to 12.0 m | rule 3 |
     | L of three 1 m crates at 1.5 m (corner to corner 2.1 m) | `crates-l-1.5` | 0 | 0 | | nothing cut off |
-    | L at 0.6, 0.8 or 1.0 m | `crates-l-0.6`, `crates-l`, `crates-l-1.0` | 3 | 0 | 1.6 to 1.9 m | rule 1 |
+    | L at 0.6, 0.8 or 1.0 m; at 0.8 m also turned 15 to 75 degrees | `crates-l-0.6`, `crates-l`, `crates-l-1.0`, `crates-l-turned-*` | 3 (turned 2) | 0 | 1.6 to 1.9 m | rule 1 |
     | L at 1.2 m | `crates-l-1.2` | 3 | 0 | 2.0 to 2.1 m | rule 3 |
     | 2 x 2 block of 1 m crates 0.8 m apart (2.8 m across) | `crate-block-2x2` | 2 | 0 | 3.0 m | rule 3 |
     | 3 x 3 block (4.6 m) | `crate-block-3x3` | 4 | 0 | 3.7 to 3.8 m | rule 3 |
@@ -67,11 +67,14 @@
     | 6 x 6 block (10.0 m) | `crate-block-6x6` | 10 | 10 | 10.2 m | rule 3, on the line (below) |
     | 6 x 6 block 1.2 m apart (12.0 m) | `crate-block-6x6-wide` | 10 | 10 | 12.2 m | rule 3 |
     | Ring of eight 1 m crates 0.8 m apart round 2.6 m of floor | `crate-ring` | 8 | 8 | not measured | rule 2: its corner pockets open onto the ground and onto the floor inside |
+    | The same ring 0.5 m apart, round 2.0 m of floor | `crate-ring-2m` | 8 | 8 | not measured | rule 2, at its edge |
+    | Ring of eight 0.5 m crates 0.6 m apart round 1.7 m of floor | `crate-ring-small` | 2 | 0 | 2.0 to 2.4 m | under 2 m: a small block, rule 3 |
 
     - **The 6 x 6 block sits on the line.** Through its middle lane the walk is 10 m and round it 20 m; the start points, 0.1 m outside the outline, add 0.2 m. Moving a crate a little can tip it either way; the 5 x 5 and the wide 6 x 6 show each side clearly.
     - **`crate-field` stays 5 by rule 3, not by its lanes.** The earlier hand estimate (about 6 m) was too low. An idea from the open table, "a pocket holds no lane", was dropped: every gap of a 2 x 2 block already counts as a lane 2 m or longer, so it would keep the small blocks flagged.
     - **Main's old 1 for `crates-l`** came from where the 0.5 m grid cells fell; one marker on one arm can't pass turned, because the L is symmetric about its diagonal.
-  - **Limits:** a walk round is looked for within 2 m of the outline (`ROUND_M`); one squeezed further out reads as no way round, and the cluster stays flagged. Floor cut off within 0.5 m of a wall is never a pocket, so crates that close off a strip against a wall keep their markers (`crates-by-wall`).
+  - **Width of a pocket** is read on the 0.1 m grid: twice the largest distance from its floor to its edge, plus a cell each side (a cell any cover or shut line touches is blocked), rounded to 0.1 m. Without the extra cells the 2.0 m and 2.2 m rings read 1.8 m and just under 2.0 m and lost their markers.
+  - **Limits:** a walk round is looked for within 2 m of the outline (`ROUND_M`); one squeezed further out reads as no way round, and the cluster stays flagged. Floor cut off within 0.5 m of a wall is never a pocket, so crates that close off a strip against a wall keep their markers (`crates-by-wall`). The gaps that count as entries into a cluster come from the floor within 0.25 m of each gap, so their number changes a little with where the drawing sits on the grid (25 to 33 for the 6 x 6); in the rows this only adds pairs to the walk round, but stray floor there could make a cluster open onto two regions and stay flagged.
 - **Thresholds:** `min_width_m = 2.0` (clear width, wall thickness already taken off), `closed_below_m = 0.5` (a clear gap under 0.5 m is a seam nobody fits through, so closed), `detour_m = 10.0`, `nook_m = 0.5`. Widths are rounded to 0.1 m before comparing, so 1.96 m passes as 2.0 m and 0.46 m reads (and counts) as 0.5 m. Why 10 m: the user chose it ("narrow doors into most rooms are flagged"). It also flags the paper sample's 1.7 m alley between a 3.7 m low cover and the outer wall (walking round is more than 10 m longer). On the samples the doors measure 2.2 to 2.5 m (paper) and 3.6 m and up (digital); the digital sample passes, the paper sample fails on that alley (value 1, at (61.2, 17.4)).
 - **Result:** `value` = number of narrow passages against 0 (unit "narrow gaps"), like the yes/no rules; the explanation gives the narrowest width and its position, `location` the marker of each passage. It reads `map_grid`, so a wall that spans the map's bounding box divides it and the cut-off margin is no way round.
 - **Rule 10 uses `map_grid` and its walkable areas, walls only.** Covers never make a sealed area (the criterion says wall-enclosed): areas are found with the walls alone (covers removed), and floor is counted without cover cells. Reachable = the areas holding spawn A or spawn B (both count: whether the spawns can reach each other is rule 1). Every other area is a pocket. A pocket that touches the cut-off margin or the edge of the map is the outside of the map (a slanted or L-shaped outline leaves bounding-box corners), not a room, and is skipped. A cover that plugs a door does not seal the room.

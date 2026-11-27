@@ -37,7 +37,7 @@ class FixRound:
     calls: list[Proposed] = field(default_factory=list)
     refusals: list[str] = field(default_factory=list)  # the answers' and validation's
     unshown: list[dict[str, Any]] = field(default_factory=list)  # a lone improving card
-    goal_met: bool = False  # an option met the goal in testing, so no second call was made
+    goal_met: bool = False  # an option met the goal on its first play; after call 1: no call 2
     stopped: str | None = None  # why a call ended without an answer
 
     @property
@@ -174,7 +174,11 @@ def run_fix_round(
         for i, o in enumerate(best[:MAX_OPTIONS], 1)
     ]
     shown = len(cards) >= MIN_OPTIONS
-    problem: Problem | None = None if shown else "failed" if stopped else "no_safe_change"
+    # No proposal read from any answer means nothing was tried: the round couldn't finish.
+    tried = bool(numbered or refusals)
+    problem: Problem | None = (
+        None if shown else "failed" if stopped or not tried else "no_safe_change"
+    )
     return FixRound(
         options=cards if shown else [],
         problem=problem,

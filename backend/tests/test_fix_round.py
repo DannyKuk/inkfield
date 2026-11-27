@@ -201,8 +201,23 @@ def test_a_budget_stop_before_call_2_keeps_call_1s_cards(cfg, current, bots):
 def test_a_budget_stop_with_no_cards_is_a_round_that_couldnt_finish(cfg, current, bots):
     out, fake, _ = fix_round(cfg, current, [said(THREE_GOOD)], budget_usd=TURN_COST)
     assert len(fake.seen) == 1
+    assert out.stopped and "budget is used up" in out.stopped
     assert out.problem == "failed" and out.options == []
     assert fix_round_ask(1, out.found())["retry"] == "retry"
+
+
+def test_two_unreadable_answers_are_a_round_that_couldnt_finish(cfg, current, bots):
+    out, fake, _ = fix_round(cfg, current, [said("not json"), said("not json")])
+    assert len(fake.seen) == 2 and out.stopped is None
+    assert out.problem == "failed" and out.options == [] and out.refusals == []
+
+
+def test_everything_refused_on_its_merits_is_no_safe_change(cfg, current, bots):
+    _, plays = bots
+    refused = answer(proposal(spawn_move("b", 64.7, 18.7)), proposal(spawn_move("b", 50, 20)))
+    out, _, _ = fix_round(cfg, current, [said(refused), said("not json")])
+    assert plays == [] and len(out.refusals) == 2
+    assert out.problem == "no_safe_change"
 
 
 def test_a_failed_first_call_plays_nothing(cfg, current, bots):

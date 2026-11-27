@@ -173,5 +173,6 @@ Added while building the round, not yet confirmed by the user:
 | An option met the goal on its first play, but the re-test leaves under 2 cards | No call 2; `no_safe_change` |
 | Call 1 stops (budget, failed request) | `failed`, nothing played |
 | Call 2 stops | Call 1's options are re-tested as usual: 2–3 cards are shown, else `failed` ("couldn't finish") |
+| No answer of the round gave a readable proposal (not JSON, no proposals) | `failed`: nothing was tried. Proposals all refused on their merits stay `no_safe_change` |
 
 A round stopped by its budget that the user retries runs under the same "fix round N" ledger tag, so its first call stops again at once; the wiring decides whether retry gets a fresh budget.

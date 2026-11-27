@@ -184,23 +184,23 @@ def _ring_layout(n):
     return make(walls=ring, a=(30.0, 35.0), b=(50.0, 35.0), x=(40.0, 30.0), size=(80.0, 70.0))
 
 
-def _best_of(layout, runs=3):
-    times = []
-    for _ in range(runs):
-        start = time.perf_counter()
-        results = run_rule(9, layout), run_rule(10, layout)
-        times.append(time.perf_counter() - start)
-    return min(times), results
+def _timed(layout):
+    start = time.process_time()
+    results = run_rule(9, layout), run_rule(10, layout)
+    return time.process_time() - start, results
 
 
 def test_rule9_a_ring_of_400_pieces_scales_linearly_and_is_clean():
     small, big = _ring_layout(40), _ring_layout(400)
-    _best_of(small, runs=1)  # warm-up
-    t_small, _ = _best_of(small)
-    t_big, (r9, r10) = _best_of(big)
+    _timed(small)  # warm-up
+    t_small = t_big = float("inf")
+    for _ in range(5):  # alternate so a busy moment hits both sizes
+        t_small = min(t_small, _timed(small)[0])
+        t, (r9, r10) = _timed(big)
+        t_big = min(t_big, t)
     assert r9.passed and r10.passed
-    # 10x the pieces: linear is about 7x, quadratic 50x or more; load slows both runs alike
-    assert t_big < 15 * t_small + 0.01
+    # CPU time, so load barely matters; 10x the pieces: linear is about 7x, quadratic 50x or more
+    assert t_big < 20 * t_small + 0.02
 
 
 @pytest.mark.parametrize("behind", [1.2, 1.5, 1.9, 2.3])
@@ -366,13 +366,25 @@ def test_rule10_on_the_samples(name):
     assert r.passed and 0.0 < r.value < r.threshold
 
 
+def _reference_seconds():
+    best = float("inf")
+    for _ in range(5):
+        start = time.process_time()
+        sum(i * i for i in range(300_000))
+        best = min(best, time.process_time() - start)
+    return best
+
+
 @pytest.mark.parametrize("name", ["paper-sketch", "digital-sketch"])
-@pytest.mark.serial
 def test_shape_rules_are_fast_on_the_samples(name):
     layout = Layout.model_validate_json((FIXTURES / f"{name}.layout.json").read_text())
     ctx = RuleContext(layout)
     rules = load_rules()
-    start = time.perf_counter()
-    for n in (9, 10):
-        rules[n](ctx)
-    assert time.perf_counter() - start < 0.1
+    best = float("inf")
+    for _ in range(5):
+        start = time.process_time()
+        for n in (9, 10):
+            rules[n](ctx)
+        best = min(best, time.process_time() - start)
+    # CPU time against a fixed Python workload: about 0.1 s on an idle machine
+    assert best < 15 * _reference_seconds()

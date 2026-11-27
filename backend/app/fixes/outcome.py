@@ -1,7 +1,10 @@
 """Round outcome: is the goal met, what still fails, which round is next, and the UI message."""
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from types import SimpleNamespace
+from typing import Any
 
 from app.agent.playtest_stage import FAIR_BAND, is_fair
 from app.bots import PlaytestResult
@@ -124,3 +127,17 @@ def round_outcome(
         return Outcome(True, message="The map is fair and every must rule passes.")
     nxt = rounds_done + 1 if rounds_done < LAST_ROUND else None
     return Outcome(False, failing, unfair, nxt, _message(rounds_done, failing, unfair))
+
+
+def outcome_of(
+    check_report: Mapping[str, Any], playtest_report: Mapping[str, Any], rounds_done: int = 0
+) -> Outcome:
+    """`round_outcome` of the check and playtest stages' reports as the graph state keeps them."""
+    rules = [RuleResult(**r) for r in check_report["rules"]]
+    rate = SimpleNamespace  # the outcome reads only the three win shares of a playtest
+    shares = rate(
+        normal=rate(a_win_rate=playtest_report["normal"]["a_win_rate"]),
+        swapped=rate(a_win_rate=playtest_report["swapped"]["a_win_rate"]),
+        spawn_a_win_rate=playtest_report["spawn_a_win_rate"],
+    )
+    return round_outcome(rules, shares, rounds_done)  # type: ignore[arg-type]

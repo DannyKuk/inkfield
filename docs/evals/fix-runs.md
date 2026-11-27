@@ -1,6 +1,6 @@
 # Luna's fix rounds on three maps (2026-11-27)
 
-Whole runs with real Luna answers, recorded once and replayed in `backend/tests/test_fix_runs_recorded.py`. Each round the best card is approved (a lone improving card would be approved too; none came up), then the map is checked and played again with the graph's seeds; the run stops when the goal is met or round 4 ends. Bots at the configured 1000 rounds per side.
+Whole runs with real Luna answers, recorded once and replayed in `backend/tests/test_fix_runs_recorded.py`. Each round the best card is approved (no round had a lone card), then the map is checked and played again with the graph's seeds, also after a round with no card (the graph now skips that replay); the run stops when the goal is met or round 4 ends. Bots at the configured 1000 rounds per side.
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 

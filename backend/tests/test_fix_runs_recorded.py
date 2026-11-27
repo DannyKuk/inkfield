@@ -83,3 +83,28 @@ def test_the_graph_replays_x_near_b_to_the_scene(tmp_path):
         run = answer(settings, run.id, ask["interrupt_id"], ask["options"][0]["id"])
     assert (run.status, run.stage) == (RunStatus.DONE, "scene")
     assert run.cost_usd == pytest.approx(0.011286, abs=1e-6)
+
+
+@pytest.mark.real_stages
+@pytest.mark.real_fixes
+def test_the_graph_replays_the_paper_sample_until_round_2_finds_nothing(tmp_path):
+    """Fair from the start, but must rules fail: the rounds run. Round 2 has no card and the run
+    is stopped there, as the recorded round 3 was asked after a fresh play the graph now skips."""
+    settings = replay_settings(data_dir=tmp_path / "data")
+
+    async def body(runner: PipelineRunner):
+        run_id, graph_input = runner.create(layout=load_map("paper"))
+        return await runner.run(run_id, graph_input)
+
+    run = with_runner(settings, body)
+    ask = run.question
+    assert (ask["round"], ask["problem"]) == (1, None) and ask["failing"] == [1, 2, 3, 5, 9]
+    assert ask["options"][0]["label"] == "Move spawn B 10.3 m right and 5.3 m down"
+    run = answer(settings, run.id, ask["interrupt_id"], ask["options"][0]["id"])
+    ask = run.question
+    assert (ask["round"], ask["problem"], ask["options"]) == (2, "no_safe_change", [])
+    run = answer(settings, run.id, ask["interrupt_id"], "stop")
+    assert (run.status, run.stage) == (RunStatus.DONE, "scene")
+    scene = with_runner(settings, lambda runner: runner.state(run.id))["scene"]
+    assert scene["note"].startswith("No more rounds: rule 3 still fails")
+    assert run.cost_usd == pytest.approx(0.0049 + 0.0057, abs=1e-4)

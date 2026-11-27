@@ -38,7 +38,6 @@ class Step:
     shares: tuple[float, float, float]  # team A as laid out, swapped, spawn A pooled
     fair: bool
     cards: list[str] = field(default_factory=list)
-    unshown: list[str] = field(default_factory=list)  # a lone improving card, not shown
     approved: str | None = None
     problem: str | None = None
     requests: int = 0
@@ -58,7 +57,7 @@ class Step:
         return (
             f"round {self.round}: failing must {self.failing or 'none'} | A {normal}% / "
             f"swapped {swapped}% / pooled {pooled}% (gap {self.gap:.1f}) | cards: {shown} | "
-            f"unshown: {'; '.join(self.unshown) or '-'} | approved: {self.approved or '-'} | "
+            f"approved: {self.approved or '-'} | "
             f"{self.requests} requests ${self.cost_usd:.4f}"
         )
 
@@ -84,8 +83,10 @@ def fix_run(
     may_start: Callable[[int], bool] = lambda _: True,
     say: Callable[[str], None] = lambda _: None,
 ) -> list[Step]:
-    """Rounds until the goal is met or `last_round` ends; the best card is approved each round,
-    a lone improving card (not shown, as the question needs 2) too. `may_start` can stop it."""
+    """Rounds until the goal is met or `last_round` ends, the best card approved each round.
+
+    The map is checked and played again after every round, also after one with no card, as the
+    runs were recorded; the graph now goes on without that replay. `may_start` can stop it."""
     check, play, step = _measured(1, layout)
     steps = [step]
     say(step.line())
@@ -95,12 +96,11 @@ def fix_run(
         found = run_fix_round(
             run_id, round_no, layout, check, play, settings=settings, llm_for=llm_for
         )
-        best = (found.options or found.unshown or [None])[0]
+        best = (found.options or [None])[0]
         if best:
             layout = applied(layout, round_no, best)
         check, play, step = _measured(round_no + 1, layout)
         step.cards = [o["label"] for o in found.options]
-        step.unshown = [o["label"] for o in found.unshown]
         step.approved = best["label"] if best else None
         step.problem = found.problem
         step.requests = sum(c.model_calls for c in found.calls)

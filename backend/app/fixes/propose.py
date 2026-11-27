@@ -41,9 +41,9 @@ _TOOL_FAILED = "error: the tool failed on this input"
 LlmFor = Callable[[RunLedger], BaseChatModel]
 
 
-def round_tag(round_no: int) -> str:
-    """The ledger tag of a fix round's model calls."""
-    return f"fix round {round_no}"
+def round_tag(round_no: int, try_no: int = 0) -> str:
+    """The ledger tag of a try's model calls: each try has its own round budget."""
+    return f"fix round {round_no}" if try_no == 0 else f"fix round {round_no} try {try_no}"
 
 
 @dataclass(frozen=True)
@@ -115,14 +115,16 @@ def propose(
     budget_usd: float = ROUND_BUDGET_USD,
     settings: Settings | None = None,
     llm_for: LlmFor | None = None,
+    try_no: int = 0,
 ) -> Proposed:
     """One proposer call; model output and failed requests come back as notes or `stopped`.
 
-    `check`, `playtest`, `earlier` as `describe_map` takes them; `refused`: the round's refusals.
+    `check`, `playtest`, `earlier` as `describe_map` takes them; `refused`: the round's refusals;
+    `try_no`: the retries of the round so far, whose spend `budget_usd` counts alone.
     """
     s = settings or get_settings()
     limits = limits or RoundLimits()
-    ledger = ledger_for(run_id, s, tag=round_tag(round_no))
+    ledger = ledger_for(run_id, s, tag=round_tag(round_no, try_no))
     start = round_spent(ledger)
     tools = FixTools(layout, round_no, limits.tool_calls)
     sent = 0

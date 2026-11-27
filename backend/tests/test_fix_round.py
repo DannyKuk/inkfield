@@ -13,7 +13,7 @@ from app.bots import run
 from app.fixes import rank as rank_module
 from app.fixes.round import FixRound, run_fix_round
 from app.layout import Layout
-from app.llm.cost import CostCallback, RunLedger
+from app.llm.cost import CostCallback, RunLedger, ledger_for
 from app.rules.base import check
 from app.settings import Settings
 from tests.test_fix_answer import answer, proposal, spawn_move
@@ -118,7 +118,7 @@ def fix_round(cfg, current, script, **kw) -> tuple[FixRound, FakeLuna, list[dict
         llm_for=llm_for,
         **kw,
     )
-    fix_round_ask(1, out.found())  # the question's own check: 2-3 cards, or a problem and none
+    fix_round_ask(1, out.found())  # the question's own check: 1-3 cards, or a problem and none
     return out, fake, events
 
 
@@ -143,6 +143,20 @@ def test_goal_met_on_the_first_play_but_not_the_retest_is_no_safe_change(cfg, cu
     out, fake, _ = fix_round(cfg, current, [said(THREE_GOOD)])
     assert len(fake.seen) == 1 and out.goal_met
     assert out.problem == "no_safe_change" and out.options == []
+
+
+def test_goal_met_on_the_first_play_and_one_card_after_the_retest_is_shown_alone(
+    cfg, current, bots
+):
+    score, _ = bots
+
+    def only_one(layout):
+        return (0, 0.5) if tuple(layout.markers.spawn_b) == (52.7, 18.7) else (5, 0.6)
+
+    score[:] = [lambda layout: (0, 0.5), only_one]
+    out, fake, _ = fix_round(cfg, current, [said(THREE_GOOD)])
+    assert len(fake.seen) == 1 and out.goal_met and out.problem is None
+    assert len(out.options) == 1
 
 
 def test_call_2_sees_call_1s_results_and_refusals_and_both_are_ranked_together(cfg, current, bots):
@@ -190,18 +204,18 @@ def test_a_card_carries_the_contracts_fields(cfg, current, bots):
 def test_no_safe_change_after_two_calls(cfg, current, bots):
     out, fake, _ = fix_round(cfg, current, [said(CALL_1), said(CALL_2)])  # nothing improves
     assert len(fake.seen) == 2
-    assert out.problem == "no_safe_change" and out.options == [] and out.unshown == []
+    assert out.problem == "no_safe_change" and out.options == []
     assert out.found()["escalation"]
     ask = fix_round_ask(1, out.found())
     assert ask["question"] == "No safe change found in this round" and ask["retry"] is None
 
 
-def test_a_lone_improving_option_is_no_safe_change_and_kept_for_the_logs(cfg, current, bots):
+def test_a_lone_improving_option_is_shown_alone(cfg, current, bots):
     score, _ = bots
     score[0] = lambda layout: (3, 0.6) if layout.markers.spawn_b[0] >= 50 else (5, 0.6)
     out, _, _ = fix_round(cfg, current, [said(CALL_1), said(CALL_2)])
-    assert out.problem == "no_safe_change" and out.options == []
-    assert [c["label"] for c in out.unshown] == ["Move spawn B 6 m right"]
+    assert out.problem is None
+    assert [c["label"] for c in out.options] == ["Move spawn B 6 m right"]
 
 
 def test_a_budget_stop_before_call_2_keeps_call_1s_cards(cfg, current, bots):
@@ -287,3 +301,25 @@ def test_goal_met_skips_call_2s_ideas(cfg, current, bots):
     _, _, events = fix_round(cfg, current, [said(THREE_GOOD)])
     assert [e["phase"] for e in events].count("ideas") == 1
     assert events[-1]["phase"] == "retest" and events[-1]["progress"] == 1.0
+
+
+def test_a_retry_after_a_spent_budget_runs_on_its_own_budget(cfg, current, bots):
+    score, _ = bots
+    score[0] = lambda layout: (0, 0.5)  # the retry's options meet the goal: one call is enough
+    budget = 2 * TURN_COST
+    first, fake, _ = fix_round(cfg, current, [said("not json")] * 2, budget_usd=budget)
+    assert len(fake.seen) == 2 and first.problem == "failed" and first.stopped is None
+    assert first.cost_usd == pytest.approx(budget)  # the whole budget is spent
+    retry, fake, _ = fix_round(cfg, current, [said(THREE_GOOD)], budget_usd=budget, try_no=1)
+    assert len(fake.seen) == 1 and retry.stopped is None  # not refused for the first try's spend
+    assert retry.problem is None and len(retry.options) == 3
+    ledger = ledger_for("run-1", cfg)
+    assert [c.tag for c in ledger.store.calls("run-1")] == ["fix round 1"] * 2 + [
+        "fix round 1 try 1"
+    ]
+    assert ledger.store.total("run-1") == pytest.approx(3 * TURN_COST)  # the run's cap sees all
+
+
+def test_a_retry_that_spends_its_budget_after_playing_is_no_safe_change(cfg, current, bots):
+    out, _, _ = fix_round(cfg, current, [said(THREE_GOOD)], budget_usd=TURN_COST, try_no=1)
+    assert out.stopped and out.problem == "no_safe_change"

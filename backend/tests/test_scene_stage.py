@@ -74,6 +74,7 @@ def test_scene_files_are_stored_with_the_run(settings: Settings, fake_blender: l
     ]
     assert state["scene"] == {
         "layout_version": 1,  # every answer was "skip"
+        "note": state["scene"]["note"],  # the stub map misses the goal; the note has its own test
         "theme": "industrial",
         "themes": [
             {

@@ -943,6 +943,19 @@ def test_shared_ground_goes_only_once_every_way_to_it_is_answered_outside(which,
     assert lost(outside_answers(layout, cuts, which)) == lost_cells
 
 
+def test_ground_shared_with_a_sliver_is_not_shown_since_it_never_goes():
+    # asked only from 15 m², the 14.25 m² region is a sliver: never answered, it keeps the pocket
+    cfg = load_config()
+    cfg["map_area"]["min_ask_m2"] = 15.0
+    layout = make(**THREE_QUESTIONS)
+    grid, box = box_of(layout)
+    cuts = cut_off_ground(layout, grid, cfg)
+    assert [c.walked_m2 for c in cuts] == [99.0, 16.0]
+    answered = outside_answers(layout, cuts, range(len(cuts)))
+    gone = walked(layout, box) & ~walked(answered, map_area(answered, grid, cfg))
+    assert np.array_equal(gone, (cuts[0].region | cuts[1].region) & walked(layout, box))
+
+
 def loose_outline(seed: int) -> Layout:
     """A random rectangle outline drawn loosely: gappy sides, stray strokes, interior walls."""
     rng = np.random.default_rng(seed)

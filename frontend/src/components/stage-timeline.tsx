@@ -77,7 +77,8 @@ export function StageTimeline({ events, state, error, onAnswerQuestion, stopping
   return (
     <div className="flex flex-col gap-3">
       <nav aria-label="Stages">
-        <ol className="flex gap-3 overflow-x-auto p-0.5">
+        {/* relative: the sr-only labels are absolute and would otherwise sit outside this scroll box */}
+        <ol className="relative flex gap-3 overflow-x-auto p-0.5">
           {timeline.stages.map((stage, i) => (
             <li key={stage.key} className="min-w-40 flex-1">
               {connecting ? (

@@ -26,6 +26,16 @@ def _shift(dx: float, dy: float) -> str:
     return " and ".join(parts) or "in place"
 
 
+MARKER_NAMES = {"spawn_a": "spawn A", "spawn_b": "spawn B", "objective": "X"}
+
+
+def _place(x: float, y: float, markers: dict[str, Point]) -> str:
+    """Where a new shape goes: its centre and the nearest spawn or X."""
+    key = min(markers, key=lambda k: math.dist(markers[k], (x, y)))
+    away = _m(math.dist(markers[key], (x, y)))
+    return f"at ({_m(x)}, {_m(y)}), {away} m from {MARKER_NAMES[key]}"
+
+
 def _phrase(act: FixAction, markers: dict[str, Point]) -> str:
     match act.action:
         case "move_spawn" | "move_objective":
@@ -38,7 +48,9 @@ def _phrase(act: FixAction, markers: dict[str, Point]) -> str:
             return f"move {name} {_shift(act.to[0] - x, act.to[1] - y)}"
         case "add_cover":
             xs, ys = zip(*act.outline(), strict=True)
-            return f"add a {act.height} cover {_m(max(xs) - min(xs))} x {_m(max(ys) - min(ys))} m"
+            size = f"{_m(max(xs) - min(xs))} x {_m(max(ys) - min(ys))} m"
+            centre = ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
+            return f"add a {act.height} cover {size} {_place(*centre, markers)}"
         case "move_cover":
             return f"move cover {act.index} {_shift(*act.by)}"
         case "resize_cover":
@@ -47,7 +59,8 @@ def _phrase(act: FixAction, markers: dict[str, Point]) -> str:
         case "set_cover_height":
             return f"make cover {act.index} {act.height}"
         case "add_wall":
-            return f"add a {_m(math.dist(act.a, act.b))} m wall"
+            mid = ((act.a[0] + act.b[0]) / 2, (act.a[1] + act.b[1]) / 2)
+            return f"add a {_m(math.dist(act.a, act.b))} m wall {_place(*mid, markers)}"
         case "shorten_wall":
             return f"shorten wall {act.index} by {_m(act.by_m)} m"
         case "open_gap":

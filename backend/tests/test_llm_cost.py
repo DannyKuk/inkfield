@@ -24,6 +24,7 @@ from app.llm.cost import (
     CostCallback,
     RunLedger,
     UnknownPrice,
+    billed,
     ledger_for,
     load_prices,
     load_reserve,
@@ -621,3 +622,29 @@ def test_a_calls_table_without_tags_gets_the_column(tmp_path):
     store.add("r", Call("m", 1, 1, 0.25, 0, tag="t"))
     assert [c.tag for c in store.calls("r")] == [None, "t"]
     assert (store.total("r"), store.total("r", "t")) == (0.75, 0.25)
+
+
+def _raised_on(response: httpx.Response) -> Exception:
+    error = ValueError("the client rejected the answer")
+    error.response = response  # type: ignore[attr-defined]
+    return error
+
+
+def test_billed_reads_an_answer_the_client_rejected():
+    body = {"usage": {"prompt_tokens": 3, "completion_tokens": 4, "cost": 0.03}}
+    assert billed(_raised_on(httpx.Response(200, json=body))) == (3, 4, 0.03)
+    assert billed(_raised_on(httpx.Response(200, content=b"<html>"))) == (0, 0, None)
+    assert billed(_raised_on(httpx.Response(500, json=body))) is None  # no answer, no bill
+    assert billed(TimeoutError()) is None
+
+
+def test_a_failed_call_with_a_billed_answer_keeps_its_cost(tmp_path):
+    led = ledger(tmp_path)
+    body = {"usage": {"prompt_tokens": 3, "completion_tokens": 4, "cost": 0.03}}
+    led.start(LUNA, max_tokens=20000).fail(_raised_on(httpx.Response(200, content=b"x")))
+    led.start(LUNA).fail(_raised_on(httpx.Response(200, json=body)))
+    led.start(LUNA).fail(TimeoutError())
+    worst = price_of(LUNA, 0, 20000, load_prices())  # above the reserve
+    assert worst > load_reserve()
+    costs = [(c.cost_usd, c.prompt_tokens, c.error) for c in led.store.calls("r1")]
+    assert costs == [(worst, 0, "ValueError"), (0.03, 3, "ValueError"), (0.0, 0, "TimeoutError")]

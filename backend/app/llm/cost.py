@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+import httpx
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.outputs import LLMResult
 
@@ -161,8 +162,15 @@ def _values(call: Call) -> tuple[Any, ...]:
 class Ticket:
     """One running call: settle it with `finish` or `fail`, exactly once."""
 
-    def __init__(self, ledger: RunLedger, model: str, free: bool, reserve: float) -> None:
-        self.ledger, self.model, self.free = ledger, model, free
+    def __init__(
+        self,
+        ledger: RunLedger,
+        model: str,
+        free: bool,
+        reserve: float,
+        max_tokens: int | None = None,
+    ) -> None:
+        self.ledger, self.model, self.free, self.max_tokens = ledger, model, free, max_tokens
         self.id, self.reserve, self.started = next(_ticket_ids), reserve, time.monotonic()
         self.settled = False
 
@@ -185,8 +193,21 @@ class Ticket:
         )
 
     def fail(self, error: BaseException) -> Call:
-        """Saves a call that raised: no tokens or cost are known, the error class is kept."""
-        return self._settle(Call(self.model, 0, 0, 0.0, 0, type(error).__name__))
+        """Saves a call that raised, with the error class: cost 0 if no answer came, else the
+        answer's billed cost, or the worst case when it can't be read."""
+        prices, name = self.ledger.prices, self.model
+        got = billed(error)
+        if got is None:
+            return self._settle(Call(name, 0, 0, 0.0, 0, type(error).__name__))
+        prompt, completion, cost = got
+        if cost is None and name not in prices:
+            cost = 0.0  # a free model
+        elif cost is None and (prompt or completion):
+            cost = price_of(name, prompt, completion, prices)
+        elif cost is None:
+            worst = price_of(name, 0, self.max_tokens, prices) if self.max_tokens else 0.0
+            cost = max(self.reserve, worst)
+        return self._settle(Call(name, prompt, completion, cost, 0, type(error).__name__))
 
     def _settle(self, call: Call) -> Call:
         call = replace(call, seconds=round(time.monotonic() - self.started, 3), tag=self.ledger.tag)
@@ -220,7 +241,7 @@ class RunLedger:
     def spent(self) -> float:
         return self.store.total(self.run_id)  # from the table, so a restart keeps the count
 
-    def start(self, model: str, free: bool = False) -> Ticket:
+    def start(self, model: str, free: bool = False, max_tokens: int | None = None) -> Ticket:
         """Before a call: refuses an unpriced model or a spent budget, else reserves for it."""
         priced = model in self.prices
         if not priced and not free:
@@ -231,7 +252,7 @@ class RunLedger:
             if spent + reserved >= self.budget_usd:
                 raise BudgetExceeded(self._message(spent, reserved))
             reserve = max(self.reserve_usd, self.store.dearest(self.run_id)) if priced else 0.0
-            ticket = Ticket(self, model, free, reserve)
+            ticket = Ticket(self, model, free, reserve, max_tokens)
             running[ticket.id] = reserve
         return ticket
 
@@ -246,6 +267,22 @@ class RunLedger:
             f"Run {self.run_id} stopped: its budget of ${self.budget_usd:.4f} is used up ({why}). "
             "Raise RUN_BUDGET_USD to let it continue."
         )
+
+
+def billed(error: BaseException) -> tuple[int, int, float | None] | None:
+    """(prompt, completion, cost or None) of an answer that came and was billed although the
+    client then raised on it (cut at the length limit, unreadable tool arguments); None if none."""
+    usage = getattr(getattr(error, "completion", None), "usage", None)  # openai's finish errors
+    if usage is not None and hasattr(usage, "model_dump"):
+        return usage_from_body({"usage": usage.model_dump()})
+    response = getattr(error, "response", None)  # LangChain puts the raw answer here
+    if not isinstance(response, httpx.Response) or not response.is_success:
+        return None
+    try:
+        body = response.json()
+    except Exception:  # unread stream or not JSON: billed, cost unknown
+        return (0, 0, None)
+    return usage_from_body(body) if isinstance(body, Mapping) else (0, 0, None)
 
 
 def usage_from_body(body: Mapping[str, Any]) -> tuple[int, int, float | None]:
@@ -317,7 +354,9 @@ class CostCallback(BaseCallbackHandler):
     def _start(self, run_id: UUID, kwargs: dict[str, Any]) -> None:
         params = kwargs.get("invocation_params") or {}
         model = params.get("model") or params.get("model_name") or "unknown"
-        self._running[run_id] = self.ledger.start(model, free=self.free)
+        limit = params.get("max_tokens") or params.get("max_completion_tokens")
+        limit = limit if isinstance(limit, int) and not isinstance(limit, bool) else None
+        self._running[run_id] = self.ledger.start(model, free=self.free, max_tokens=limit)
         if (started := _STARTED.get()) is not None:
             started.append((self, run_id))
 

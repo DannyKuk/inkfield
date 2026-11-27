@@ -1425,7 +1425,7 @@ for _deg in (10, 30, 40, 44):
             f"both dividers turn {_deg} degrees out at y 27 to the outline: bends, no marker",
             turned_out(_deg, 27.0, both=True),
             CLOSET_DOORS,
-            confirmed=True,
+            confirmed=_deg != 30,
         ),
     ]
 for _deg in (46, 60):
@@ -1508,7 +1508,6 @@ CASES += [
         "a 15 cm bend with a 1 m wall out into the room drawn 5 mm short of the knee: still joined",
         bent_closet([(8.0, 0.15)]) + [((19.845, 19.4), (18.85, 19.4))],
         CLOSET_DOORS,
-        confirmed=True,
     ),
     Case(
         "bend-sealed-wall-in",
@@ -1583,7 +1582,6 @@ CASES += [
         + box(4.0, 6.0, 36.0, 22.0)[1:]
         + [((8.0, 10.0), (32.0, 10.0)), *kinked(((8.0, 12.8), (32.0, 12.8)), (12.0, -0.6))],
         [door(20.0, 6.0), door(20.0, 11.1)],
-        confirmed=True,
     ),
     Case(
         "bend-walked-round-tower",

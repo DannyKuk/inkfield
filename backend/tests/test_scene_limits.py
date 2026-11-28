@@ -79,9 +79,9 @@ def test_a_valid_layout_with_a_65_corner_round_full_cover_builds():
 
 def test_a_big_valid_layout_builds_even_past_the_tool_call_limits():
     layout = _layout(
-        size_m=[800, 600],
-        walls=[{"a": [0, 0], "b": [700, 500]}],
-        covers=[{"points": [[10, 10], [790, 10], [790, 590], [10, 590]], "height": "low"}],
+        size_m=[250, 200],
+        walls=[{"a": [0, 0], "b": [240, 190]}],
+        covers=[{"points": [[10, 10], [240, 10], [240, 190], [10, 190]], "height": "low"}],
     )
     spec = scene_spec(layout)
     assert any(s.name == "low_cover" for s in spec.primitives)

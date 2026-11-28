@@ -13,7 +13,7 @@ Same prompt (v2) and ranking; the playtest stage and the fix round's re-test now
 | Paper sample | start | | 1, 2, 3, 5, 9 | 52.9 / 49.1 / 51.9 | 2.9 | |
 | | 1 spawns | Move spawn B 6.3 m right and 5.3 m down (3) | 3, 9 | 48.9 / 50.6 / 49.1 | 1.1 | 7, $0.0057 |
 | | 2 objective | skipped: no safe change | 3, 9 | same | 1.1 | 7, $0.0055 |
-| | 3 obstacles | Shrink cover 1 to 70% (2) | 3 | 50.1 / 52.0 / 49.0 | 2.0 | 10, $0.0075 |
+| | 3 obstacles | Shrink cover 1 to 70% (2; 1 since #325) | 3 | 50.1 / 52.0 / 49.0 | 2.0 | 10, $0.0075 |
 | | 4 structure | Add a 6.2 m wall at (23.1, 25.5), 5 m from spawn A, remove wall 16 (2) | none | 50.8 / 48.7 / 51.1 | 1.3 | 8, $0.0065 |
 | No cover on A's side | start | | none | 16.3 / 82.7 / 16.8 | 33.7 | |
 | | 1 spawns | Move spawn B 2.5 m right and 1 m down (2) | none | 31.6 / 67.8 / 31.9 | 18.4 | 6, $0.0060 |
@@ -28,6 +28,8 @@ Same prompt (v2) and ranking; the playtest stage and the fix round's re-test now
 - No cover on A's side: gap 34.7 → 6.1, not fair (56.1% as laid out) → 33.7 → 3.0, goal met in round 3 with two low covers on A's side; no round 4.
 - X closer to B: fair after round 2 both times (gap 1.8 → 1.0).
 - Requests 87 → 65.
+
+**Since #325** (a failing must rule may not get worse): the same recordings replay with no new request. Paper round 3 shows 1 card instead of 2: two full covers near spawn A are refused, as rule 9 would go from 1 to 2 narrow passages. Nothing else changes; no re-record.
 
 **Spend (live 2026-11-28):** paper $0.025130 (32 requests); no cover $0.014481 (18); X closer $0.011312 (15); total **$0.050923**. The v2 recordings that only the old runs used were deleted.
 

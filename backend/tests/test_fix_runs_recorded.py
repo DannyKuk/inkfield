@@ -36,8 +36,9 @@ def test_paper_meets_the_goal_in_round_4_by_replacing_wall_16(tmp_path):
     assert [round(s * 100, 1) for s in steps[1].shares] == [48.9, 50.6, 49.1]
     assert steps[1].layout["walls"] == drawn["walls"]
     assert steps[2].problem == "no_safe_change"  # X can't fix rules 3 or 9: skipped
-    # Round 3: a smaller cover 1 fixes rule 9 and stays fair.
-    assert steps[3].approved == "Shrink cover 1 to 70%" and len(steps[3].cards) == 2
+    # Round 3: a smaller cover 1 fixes rule 9 and stays fair. The two-cover screen near spawn A is
+    # refused: rule 9 would go from 1 to 2 narrow passages while it still fails.
+    assert steps[3].approved == "Shrink cover 1 to 70%" and len(steps[3].cards) == 1
     assert in_band(steps[3]) and steps[3].layout["walls"] == drawn["walls"]
     # Round 4: a wall near spawn A in place of wall 16 fixes rule 3 (spawn camping).
     assert steps[4].approved == "Add a 6.2 m wall at (23.1, 25.5), 5 m from spawn A, remove wall 16"

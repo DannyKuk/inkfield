@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from app.agent import stubs
 from app.main import create_app
-from app.scene.themes import sky_hex
+from app.scene.themes import THEMES, sky_hex
 from app.settings import Settings
 from tests.test_api_runs import assert_error, sample_layout, settle
 from tests.test_pipeline_stages import small_batches  # noqa: F401
@@ -153,7 +153,7 @@ def test_scene_files_are_served_with_their_content_types(client: TestClient) -> 
                 "preview": f"{base}/{name}.png",
                 "sky": sky,
             }
-            for name, sky in (("industrial", "#c4ceda"), ("desert", "#ede1cb"))
+            for name, sky in ((n, sky_hex(THEMES[n].sky)) for n in ("industrial", "desert"))
         ],
     }
     for built in scene.json()["themes"]:

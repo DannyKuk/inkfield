@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.scene.themes import Material
+from app.scene.themes import Lighting, Material
 
 
 class _Shape(BaseModel):
@@ -46,3 +46,4 @@ class SceneSpec(BaseModel):
     primitives: list[Primitive]
     size_m: tuple[float, float]  # map width and depth, for the preview camera
     sky: tuple[float, float, float]  # background colour of the preview
+    lighting: Lighting

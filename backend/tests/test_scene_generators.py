@@ -306,3 +306,28 @@ def test_industrial_geometry_is_pinned(sample, seed):
     spec = scene_spec(Layout.model_validate_json(path.read_text()), "industrial", seed)
     digest = _geometry_digest(spec, INDUSTRIAL)
     assert digest == INDUSTRIAL_GEOMETRY_HASHES[(sample, seed)]
+
+
+@pytest.mark.parametrize("theme", sorted(THEMES))
+def test_lighting_is_theme_data_and_reaches_the_spec(theme):
+    th = THEMES[theme]
+    light = th.lighting
+    assert 0 < light.sun_elevation_deg < 90 and light.sun_energy > 0 and light.ambient > 0
+    assert all(0 <= c <= 1 for c in light.sun_color)
+    layout = Layout.model_validate(
+        {
+            "version": 1,
+            "size_m": [40, 30],
+            "walls": [],
+            "covers": [],
+            "markers": {"spawn_a": [3, 25], "spawn_b": [37, 25], "objective": [20, 20]},
+        }
+    )
+    assert scene_spec(layout, theme).lighting == light
+
+
+def test_themes_light_the_scene_differently():
+    ind, des = THEMES["industrial"].lighting, THEMES["desert"].lighting
+    assert ind != des
+    assert des.sun_elevation_deg < ind.sun_elevation_deg  # a low sun throws longer shadows
+    assert des.sun_color[2] < ind.sun_color[2]  # warmer light

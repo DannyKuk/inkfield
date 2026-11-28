@@ -22,6 +22,21 @@ class Material(BaseModel):
     rgb: RGB
     rough: float = 0.8
     metal: float = 0.0
+    emit: float = 0.0  # glow strength; 0 is none
+
+
+class Lighting(BaseModel):
+    """Sun and sky of the preview; `Theme.sky` is the background colour."""
+
+    model_config = ConfigDict(frozen=True)
+
+    sun_color: RGB
+    sun_energy: float
+    sun_softness_deg: float  # larger blurs shadow edges
+    sun_elevation_deg: float  # above the horizon
+    sun_azimuth_deg: float  # turn around the vertical axis
+    ambient: float  # strength of the sky light
+    exposure: float  # stops added to the image
 
 
 class Props(BaseModel):
@@ -75,18 +90,19 @@ class Theme(BaseModel):
     full_cover_roof_height_m: float
     marker_radius_m: float
     marker_colors: dict[str, RGB]  # marker kind -> colour
+    lighting: Lighting
     props: Props
 
 
 INDUSTRIAL = Theme(
     name="industrial",
-    sky=(0.55, 0.62, 0.70),
-    floor=Material(rgb=(0.32, 0.33, 0.34), rough=0.95),
+    sky=(0.42, 0.50, 0.62),
+    floor=Material(rgb=(0.23, 0.24, 0.25), rough=0.9),
     floor_margin_m=4.0,
     wall_panels=(
-        Material(rgb=(0.55, 0.56, 0.57), rough=0.9),
-        Material(rgb=(0.50, 0.51, 0.52), rough=0.9),
-        Material(rgb=(0.60, 0.60, 0.60), rough=0.9),
+        Material(rgb=(0.62, 0.62, 0.60), rough=0.85),
+        Material(rgb=(0.54, 0.55, 0.55), rough=0.85),
+        Material(rgb=(0.68, 0.67, 0.64), rough=0.85),
     ),
     wall_panel_m=2.5,
     wall_panel_gap_m=0.04,
@@ -94,7 +110,7 @@ INDUSTRIAL = Theme(
     wall_height_m=3.5,
     wall_height_jitter_m=0.0,
     wall_thickness_m=0.4,
-    wall_trim=Material(rgb=(0.85, 0.65, 0.10), rough=0.6),
+    wall_trim=Material(rgb=(0.95, 0.68, 0.05), rough=0.55),
     wall_trim_height_m=0.3,
     wall_rail=Material(rgb=(0.20, 0.22, 0.24), rough=0.4, metal=0.8),
     wall_rail_height_m=0.1,
@@ -102,16 +118,16 @@ INDUSTRIAL = Theme(
     wall_rail_drop_m=0.0,
     wall_rail_bevel_m=0.0,
     low_cover_items=(
-        Material(rgb=(0.55, 0.38, 0.20), rough=0.85),
-        Material(rgb=(0.48, 0.33, 0.18), rough=0.85),
-        Material(rgb=(0.60, 0.43, 0.24), rough=0.85),
+        Material(rgb=(0.60, 0.38, 0.18), rough=0.8),
+        Material(rgb=(0.52, 0.32, 0.15), rough=0.8),
+        Material(rgb=(0.66, 0.44, 0.22), rough=0.8),
     ),
     low_cover_height_m=1.0,
     low_cover_bevel_m=0.0,
     full_cover_items=(
-        Material(rgb=(0.12, 0.35, 0.55), rough=0.5, metal=0.4),
-        Material(rgb=(0.65, 0.20, 0.15), rough=0.5, metal=0.4),
-        Material(rgb=(0.20, 0.45, 0.25), rough=0.5, metal=0.4),
+        Material(rgb=(0.08, 0.30, 0.60), rough=0.45, metal=0.5),
+        Material(rgb=(0.70, 0.15, 0.10), rough=0.45, metal=0.5),
+        Material(rgb=(0.14, 0.45, 0.22), rough=0.45, metal=0.5),
     ),
     full_cover_height_m=2.6,
     full_cover_bevel_m=0.03,
@@ -124,6 +140,15 @@ INDUSTRIAL = Theme(
         "spawn_b": (0.9, 0.2, 0.15),
         "objective": (1.0, 0.8, 0.1),
     },
+    lighting=Lighting(
+        sun_color=(1.0, 0.96, 0.88),
+        sun_energy=4.0,
+        sun_softness_deg=2.0,
+        sun_elevation_deg=36.0,
+        sun_azimuth_deg=40.0,
+        ambient=0.75,
+        exposure=0.0,
+    ),
     props=Props(
         crates=(
             Material(rgb=(0.50, 0.36, 0.20), rough=0.9),
@@ -145,7 +170,7 @@ INDUSTRIAL = Theme(
         sandbag_size_m=(0.5, 0.3, 0.2),
         sandbag_bevel_m=0.06,
         lamp_pole=Material(rgb=(0.20, 0.22, 0.24), rough=0.4, metal=0.8),
-        lamp_light=Material(rgb=(1.0, 0.85, 0.5), rough=0.3),
+        lamp_light=Material(rgb=(1.0, 0.85, 0.5), rough=0.3, emit=6.0),
         rocks=(
             Material(rgb=(0.40, 0.40, 0.41), rough=1.0),
             Material(rgb=(0.34, 0.34, 0.35), rough=1.0),
@@ -157,13 +182,13 @@ INDUSTRIAL = Theme(
 # Sandstone walls with a weathered top, sandbag-brown low cover, adobe blocks.
 DESERT = Theme(
     name="desert",
-    sky=(0.85, 0.75, 0.60),
-    floor=Material(rgb=(0.70, 0.55, 0.34), rough=0.95),
+    sky=(0.95, 0.80, 0.62),
+    floor=Material(rgb=(0.60, 0.42, 0.22), rough=1.0),
     floor_margin_m=4.0,
     wall_panels=(
-        Material(rgb=(0.82, 0.62, 0.42), rough=0.95),
-        Material(rgb=(0.76, 0.56, 0.38), rough=0.95),
-        Material(rgb=(0.86, 0.68, 0.48), rough=0.95),
+        Material(rgb=(0.88, 0.70, 0.50), rough=0.95),
+        Material(rgb=(0.80, 0.62, 0.44), rough=0.95),
+        Material(rgb=(0.92, 0.76, 0.56), rough=0.95),
     ),
     wall_panel_m=1.2,
     wall_panel_gap_m=0.02,
@@ -171,27 +196,27 @@ DESERT = Theme(
     wall_height_m=3.5,
     wall_height_jitter_m=0.35,
     wall_thickness_m=0.4,
-    wall_trim=Material(rgb=(0.62, 0.48, 0.32), rough=0.95),
+    wall_trim=Material(rgb=(0.50, 0.34, 0.20), rough=0.95),
     wall_trim_height_m=0.25,
-    wall_rail=Material(rgb=(0.62, 0.48, 0.32), rough=0.9),
+    wall_rail=Material(rgb=(0.50, 0.34, 0.20), rough=0.9),
     wall_rail_height_m=0.12,
     wall_rail_overhang_m=0.08,
     wall_rail_drop_m=0.5,
     wall_rail_bevel_m=0.02,
     low_cover_items=(
-        Material(rgb=(0.56, 0.50, 0.30), rough=1.0),
-        Material(rgb=(0.50, 0.45, 0.27), rough=1.0),
-        Material(rgb=(0.60, 0.54, 0.33), rough=1.0),
+        Material(rgb=(0.62, 0.52, 0.28), rough=1.0),
+        Material(rgb=(0.55, 0.46, 0.25), rough=1.0),
+        Material(rgb=(0.68, 0.58, 0.32), rough=1.0),
     ),
     low_cover_height_m=1.0,
     low_cover_bevel_m=0.04,
     full_cover_items=(
-        Material(rgb=(0.86, 0.74, 0.56), rough=0.95),
-        Material(rgb=(0.80, 0.68, 0.50), rough=0.95),
+        Material(rgb=(0.78, 0.52, 0.34), rough=0.95),
+        Material(rgb=(0.72, 0.46, 0.30), rough=0.95),
     ),
     full_cover_height_m=3.0,
     full_cover_bevel_m=0.04,
-    full_cover_roof=Material(rgb=(0.62, 0.48, 0.32), rough=0.95),
+    full_cover_roof=Material(rgb=(0.50, 0.34, 0.20), rough=0.95),
     full_cover_roof_inset_m=0.1,
     full_cover_roof_height_m=0.2,
     marker_radius_m=2.0,
@@ -200,6 +225,15 @@ DESERT = Theme(
         "spawn_b": (0.9, 0.2, 0.15),
         "objective": (1.0, 0.8, 0.1),
     },
+    lighting=Lighting(
+        sun_color=(1.0, 0.82, 0.58),
+        sun_energy=5.0,
+        sun_softness_deg=3.0,
+        sun_elevation_deg=28.0,
+        sun_azimuth_deg=55.0,
+        ambient=0.55,
+        exposure=-0.2,
+    ),
     props=Props(
         crates=(
             Material(rgb=(0.55, 0.40, 0.22), rough=0.95),
@@ -219,7 +253,7 @@ DESERT = Theme(
         sandbag_size_m=(0.55, 0.32, 0.22),
         sandbag_bevel_m=0.07,
         lamp_pole=Material(rgb=(0.30, 0.22, 0.14), rough=0.8),
-        lamp_light=Material(rgb=(1.0, 0.75, 0.35), rough=0.3),
+        lamp_light=Material(rgb=(1.0, 0.75, 0.35), rough=0.3, emit=6.0),
         rocks=(
             Material(rgb=(0.66, 0.52, 0.36), rough=1.0),
             Material(rgb=(0.58, 0.45, 0.31), rough=1.0),

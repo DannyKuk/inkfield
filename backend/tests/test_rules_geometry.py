@@ -1,7 +1,6 @@
 """Grid, line of sight, walking distances: small hand-built layouts (metres, y down)."""
 
 import math
-import time
 from pathlib import Path
 
 import numpy as np
@@ -19,6 +18,7 @@ from app.rules.paths import (
     walk_distance,
 )
 from app.rules.sight import Sight
+from tests.timing import best_cpu_seconds, reference_seconds
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -465,18 +465,22 @@ def test_visible_cells_matches_the_wall():
 # --- speed on the sample fixtures ------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["digital-sketch", "paper-sketch"])
-@pytest.mark.serial
-def test_grid_fields_and_sight_are_fast_on_the_samples(name):
+@pytest.mark.parametrize("name, limit", [("digital-sketch", 12), ("paper-sketch", 18)])
+def test_grid_fields_and_sight_are_fast_on_the_samples(name, limit):
     layout = Layout.model_validate_json((FIXTURES / f"{name}.layout.json").read_text())
-    start = time.perf_counter()
-    grid = Grid.from_layout(layout)
     marks = layout.markers
-    fields = [distance_field(grid, p) for p in (marks.spawn_a, marks.spawn_b, marks.objective)]
-    seen = Sight.from_layout(layout, grid).visible_cells(marks.spawn_a)
-    elapsed = time.perf_counter() - start
-    print(
-        f"\n{name}: grid + 3 distance fields + 1 sight map on {grid.shape}: {elapsed * 1000:.0f} ms"
-    )
-    assert elapsed < 1.0
+
+    def run(_):
+        for _ in range(5):  # a longer run: the speed of one is a few ms, too short to time well
+            grid = Grid.from_layout(layout)
+            fields = [
+                distance_field(grid, p) for p in (marks.spawn_a, marks.spawn_b, marks.objective)
+            ]
+            seen = Sight.from_layout(layout, grid).visible_cells(marks.spawn_a)
+        return grid, fields, seen
+
+    seconds, (grid, fields, seen) = best_cpu_seconds(run, lambda: None, runs=3)
+    print(f"\n{name}: grid, 3 fields, 1 sight map on {grid.shape}, x5: {seconds * 1000:.0f} ms")
+    # idle: about 6x and 9x a fixed Python workload run just now
+    assert seconds < limit * reference_seconds()
     assert all(f.dtype == np.float64 for f in fields) and seen.any()

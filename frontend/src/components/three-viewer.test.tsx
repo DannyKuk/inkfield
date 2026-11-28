@@ -212,14 +212,58 @@ test("the downloads stay off until the model and the layout are there, and the l
   expect(screen.getByRole("button", { name: "Download layout JSON" })).toBeEnabled();
 
   await settle(loads.list[0]);
-  const glb = screen.getByRole("button", { name: "Download .glb" });
-  expect(glb.tagName).toBe("A");
-  expect(glb).toHaveAttribute("href", "http://localhost:8000/runs/r1/scene/industrial.glb");
+  expect(screen.getByRole("button", { name: "Download .glb" })).toBeEnabled();
 
   fireEvent.click(screen.getByRole("button", { name: "Download layout JSON" }));
   const parsed: unknown = JSON.parse(await saved!.text());
   expect(validate(parsed), JSON.stringify(validate.errors)).toBe(true);
   expect(parsed).toEqual(layout);
+});
+
+async function clickGlb(fetchMock: ReturnType<typeof vi.fn>) {
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Download .glb" }));
+    await fetchMock.mock.results.at(-1)?.value;
+  });
+}
+
+test("the .glb is fetched and saved under the run and theme name, for each theme", async () => {
+  const names: string[] = [];
+  const saved: Blob[] = [];
+  URL.createObjectURL = (blob: Blob | MediaSource) => (saved.push(blob as Blob), "blob:glb");
+  URL.revokeObjectURL = () => {};
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    names.push(this.download);
+  });
+  const fetchMock = vi.fn(async (url: string) => new Response(`glb:${url}`));
+  vi.stubGlobal("fetch", fetchMock);
+
+  render(<ThreeViewer runId="r1" scene={SCENE} />);
+  await settle(loads.list[0]);
+  await clickGlb(fetchMock);
+  expect(fetchMock).toHaveBeenLastCalledWith("http://localhost:8000/runs/r1/scene/industrial.glb");
+  expect(names).toEqual(["r1-industrial.glb"]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Desert" }));
+  expect(screen.getByRole("button", { name: "Download .glb" })).toBeDisabled();
+  await settle(loads.list[1]);
+  await clickGlb(fetchMock);
+  expect(fetchMock).toHaveBeenLastCalledWith("http://localhost:8000/runs/r1/scene/desert.glb");
+  expect(names).toEqual(["r1-industrial.glb", "r1-desert.glb"]);
+  expect(await saved[1].text()).toContain("desert.glb");
+  vi.unstubAllGlobals();
+});
+
+test("a .glb that can't be fetched says so and saves nothing", async () => {
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  const fetchMock = vi.fn(async () => new Response("no", { status: 404 }));
+  vi.stubGlobal("fetch", fetchMock);
+  render(<ThreeViewer runId="r1" scene={SCENE} />);
+  await settle(loads.list[0]);
+  await clickGlb(fetchMock);
+  expect(screen.getByRole("alert")).toHaveTextContent("The .glb couldn't be downloaded");
+  expect(click).not.toHaveBeenCalled();
+  vi.unstubAllGlobals();
 });
 
 test("without a layout the layout download is off", () => {

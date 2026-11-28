@@ -34,9 +34,9 @@ CALL_1 = answer(
     proposal({"action": "move_objective", "to": {"x": 47.3, "y": 29.6}}),
 )
 CALL_2 = answer(
-    proposal(spawn_move("b", 44.7, 20.7), ids=[12], reason="Brings B closer to X (rule 12)."),
-    proposal(spawn_move("b", 42.7, 22.7), ids=[12]),
-    proposal(spawn_move("b", 40.7, 18.7), ids=[12]),
+    proposal(spawn_move("b", 45.7, 17.7), ids=[12], reason="Brings B closer to X (rule 12)."),
+    proposal(spawn_move("b", 47.2, 15.7), ids=[12]),
+    proposal(spawn_move("b", 47.2, 19.7), ids=[12]),
 )
 THREE_GOOD = answer(
     proposal(spawn_move("b", 52.7, 18.7)),
@@ -92,7 +92,7 @@ def bots(base, monkeypatch):
 
 
 def by_spawn_b(layout: Layout) -> tuple[int, float]:
-    """Call 1's spots (B right of 50 m) fix rules but stay unfair; B near 44.7 is fair."""
+    """Call 1's spots (B right of 50 m) fix rules but stay unfair; B near 45.7 is fair."""
     x = layout.markers.spawn_b[0]
     if x >= 50:
         return 3, 0.7

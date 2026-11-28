@@ -63,7 +63,7 @@ Every proposal and variant, in this order; the first failure is the one-line rea
 3. **Move cap** as above.
 4. **Marker clearance:** a moved spawn or X is at least 2 m from every wall face and cover edge. Only moved markers are checked; the user's own placement stays as drawn.
 5. **Keep-out:** added, moved or resized cover and walls stay at least 4 m from every spawn and X (only the changed shapes are checked).
-6. **No regression,** using the rules engine: both spawns still walk to X, and no must rule that passed before fails after.
+6. **No regression,** using the rules engine: both spawns still walk to X, no must rule that passed before fails after, and no must rule that failed before gets worse ([below](#a-failing-rule-that-gets-worse)).
 
 Added while building validation (2026-11-27), not yet confirmed by the user: how the steps read in code (`backend/app/fixes/validate.py`, numbers in `[validation]` of `config/fix_rounds.toml`). Steps 2–6 compare the layout before and after, so they work the same for every round's actions:
 - **On the map** is decided by the map area, as in the "On the map" rule below.
@@ -94,6 +94,48 @@ Added while building, decided by the main session for the user: how it reads in 
 | Limit: the same, spawn B (55, 20) moved along the box's right edge to (55, 25) | Refused, though B never left the box: the box takes a cell by its centre, and B's new cell is centred at 55.25, past 55.2. Only a marker's own cell is always on the map |
 | No walls at all | Valid anywhere in `size_m`: nothing is drawn to be outside of, and nothing can be called outside |
 | B on wall 0's centre line, (46.7, 12.6) | A wall's cells are on the map, so clearance refuses it: "spawn B stands on wall 0". A point in a wall's outer half may read as outside the drawn map instead (0.5 m cells); refused either way |
+
+#### A failing rule that gets worse
+
+Decided with the user 2026-11-27 (#325): a fix is refused when a must rule fails before and after and its number moves further from passing by more than a small tolerance. Refused, not ranked down; must rules only. Before #325 only a rule that passed before counted, so paper round 3's cover went through with a new 1.3 m passage.
+
+Per rule (tolerances confirmed by the user 2026-11-27; `[validation.worse_by]` in `config/fix_rounds.toml`, about one grid step of each number):
+
+| Rule | Its number | Worse when | Tolerance |
+|---|---|---|---|
+| 1 Spawns far apart | spawn-to-spawn walk as a share of the longest walk, before the rule rounds them | the share drops | 1 point (0.7 m on the paper sample) |
+| 3 No spawn camping | seconds to the first spot that sees a spawn | fewer seconds | 0.2 s (1 m of walk) |
+| 9 Passages wide enough | narrow passages | more of them | 0: one more is refused |
+| 10 No sealed areas | the biggest sealed area | bigger | 1 m² |
+| 5 X not visible from a spawn | spawns that see X (0–2) | more of them | 0: one more is refused |
+| 2 Spawns can't see each other | yes/no | never compared | - |
+
+A rule with no number before (a spawn buried in a wall, or for rule 10 no spawn standing anywhere) has nothing to compare against, so it isn't refused. A number before and none after means a spawn is buried after the change; the walk-to-X step refuses that first, and this check would too ("1.9 s → not measured"). The reason reads "rule 9 (Passages wide enough) fails before and gets worse after: 1 → 2 narrow gaps. " followed by the rule's explanation.
+
+Paper round 3 is measured; the other numbers are given, not measured.
+
+| # | Rule | Before | After | Refused? | Why |
+|---|---|---|---|---|---|
+| W1 | 9 | Paper after round 2: fails, 1 passage (1.7 m near (61.2, 17.4)) | Round 3's full cover 0.5 × 5.8 m at (22.5, 25.9): 2 passages (new 1.3 m near (22.1, 29.4), beside wall 17) | Yes | One more narrow passage. Refused although the same cover fixes rule 3 (1.9 → 5.6 s) |
+| W2 | 9 | 1 passage | the same 1 passage | No | Not worse |
+| W3 | 3 | 1.9 s | 3.0 s, still failing | No | Closer to passing |
+| W4 | 3 | 1.9 s | 1.7 s | No | 0.2 s worse, within the tolerance |
+| W5 | 3 | 1.9 s | 1.5 s | Yes | 0.4 s worse |
+| W6 | 1 | 33.9 m of a 69.0 m longest walk (49.1%) | 33.5 m of 69.0 m (48.6%) | No | 0.5 points lower, within the tolerance |
+| W7 | 1 | 33.9 m of 69.0 m (49.1%) | 33.9 m of 75.0 m (45.2%) | Yes | Same walk, but the map's longest walk grew: 3.9 points lower |
+| W8 | 10 | biggest sealed area 60 m² | 60.5 m² | No | Within 1 m² |
+| W9 | 10 | 60 m² | 75 m² | Yes | 15 m² bigger |
+| W10 | 9 | 1 passage, 1.7 m wide | 1 passage, 1.3 m wide | No | Known limit: the number is the count, not the width |
+| W11 | 9 | 1 passage | that one fixed, a new one elsewhere: 1 | No | Known limit: same count |
+| W12 | 10 | 60 m² | 60 m², plus a new sealed area of 55 m² | No | Known limit: the number is the biggest area only |
+| W13 | 3 | no number: spawn A buried in a wall | 1.0 s | No | Nothing to compare against |
+| W14 | 3 | 1.9 s | no number: spawn A buried | Yes | By the walk-to-X step first ("spawn A can't walk to X after the change") |
+| W15 | 3 | 1.9 s | passes: no enemy can reach a spot that sees a spawn (no number) | No | Passes after |
+| W16 | 2 | fails: the spawns see each other | still see each other | No | Yes/no: can't get worse |
+| W17 | 5 | fails: 1 spawn sees X | fails: both spawns see X | Yes | One more spawn sees X |
+| W18 | 9 | passes: 0 passages | fails: 1 | Yes | Passed before, fails after (unchanged, case 13 above) |
+| W19 | 3 | fails: 1.9 s | passes: 5.6 s | No | Fixed |
+| W20 | 7 (suggest) | 16 m open crossing | 20 m | No | Suggest rules are not checked |
 
 ### Best option
 

@@ -8,7 +8,7 @@ from app.fixes.actions import ActionRefused, apply_actions, parse_actions
 from app.fixes.validate import validate
 from app.layout import Layout
 from app.reader.outside import apply_outside_answers, find_outside_questions
-from app.rules.base import check
+from app.rules.base import RuleResult, check
 from tests.test_map_area import SLANTED
 from tests.test_rules_geometry import make
 
@@ -107,6 +107,98 @@ def test_case_13_a_wall_that_closes_a_passage_to_1_3_m_breaks_rule_9():
     assert {r.id: r for r in check(case_9)}[9].passed
     reason = refusal(case_9, 4, {"action": "add_wall", "a": [50.1, 12.8], "b": [50.1, 15.5]})
     assert reason.startswith("rule 9 (Passages wide enough) passed before and fails after: ")
+
+
+def test_w1_paper_round_3_cover_that_adds_a_narrow_passage_is_refused():
+    after_round_2 = with_markers(PAPER, spawn_b=(60.0, 23.0), objective=(45.1, 29.5))
+    cover = {"action": "add_cover", "centre": [22.5, 25.9], "size": [0.5, 5.8], "height": "full"}
+    reason = refusal(after_round_2, 3, cover)
+    assert reason.startswith(
+        "rule 9 (Passages wide enough) fails before and gets worse after: 1 → 2 narrow gaps. "
+        "2 passages are narrower than 2.0 m"
+    )
+
+
+def result(rule_id: int, passed: bool, value, threshold=None, unit="", kind="must") -> RuleResult:
+    return RuleResult(rule_id, f"rule {rule_id} name", kind, passed, value, threshold, unit, "Why.")
+
+
+# A failing must rule that gets worse; W1 above, rule 1 (W6, W7) below, the rest with the
+# rules' results given.
+WORSE_CASES = [
+    ("W2", result(9, False, 1.0), result(9, False, 1.0), None),
+    ("W3", result(3, False, 1.9, 5.0, "s"), result(3, False, 3.0, 5.0, "s"), None),
+    ("W4", result(3, False, 1.9, 5.0, "s"), result(3, False, 1.7, 5.0, "s"), None),
+    ("W5", result(3, False, 1.9, 5.0, "s"), result(3, False, 1.5, 5.0, "s"), "1.9 → 1.5 s. Why."),
+    ("W8", result(10, False, 60.0, 50.0, "m²"), result(10, False, 60.5, 50.0, "m²"), None),
+    ("W9", result(10, False, 60.0, 50.0, "m²"), result(10, False, 75.0, 50.0, "m²"), "60 → 75 m²"),
+    ("W10-W11", result(9, False, 1.0, 0.0, "gaps"), result(9, False, 1.0, 0.0, "gaps"), None),
+    ("W12", result(10, False, 60.0, 50.0, "m²"), result(10, False, 60.0, 50.0, "m²"), None),
+    ("W13", result(3, False, None, 5.0, "s"), result(3, False, 1.0, 5.0, "s"), None),
+    (
+        "W14",
+        result(3, False, 1.9, 5.0, "s"),
+        result(3, False, None, 5.0, "s"),
+        "1.9 s → not measured",
+    ),
+    ("W15", result(3, False, 1.9, 5.0, "s"), result(3, True, None, 5.0, "s"), None),
+    ("W16", result(2, False, 1.0, 0.0), result(2, False, 1.0, 0.0), None),
+    (
+        "W17",
+        result(5, False, 1.0, 0.0, "see X"),
+        result(5, False, 2.0, 0.0, "see X"),
+        "1 → 2 see X",
+    ),
+    ("W18", result(9, True, 0.0, 0.0), result(9, False, 1.0, 0.0), "passed before and fails after"),
+    ("W19", result(3, False, 1.9, 5.0, "s"), result(3, True, 5.6, 5.0, "s"), None),
+    (
+        "W20",
+        result(7, False, 16.0, 15.0, kind="suggest"),
+        result(7, False, 20.0, kind="suggest"),
+        None,
+    ),
+]
+
+
+@pytest.mark.parametrize(("case", "before", "after", "reason"), WORSE_CASES)
+def test_a_failing_must_rule_that_gets_worse_is_refused(monkeypatch, case, before, after, reason):
+    monkeypatch.setattr(validate_module, "load_rules", lambda: {after.id: lambda _: after})
+    if reason is None:
+        validate_module.check_change(PAPER, PAPER, [before])
+        return
+    with pytest.raises(ActionRefused) as err:
+        validate_module.check_change(PAPER, PAPER, [before])
+    assert reason in str(err.value)
+    if "passed before" not in reason:
+        assert str(err.value).startswith(
+            f"rule {after.id} (rule {after.id} name) fails before and gets worse after: "
+        )
+
+
+# Rule 1 compares the walk's exact share of the longest walk, not its rounded numbers:
+# (walk, longest walk) before and after.
+@pytest.mark.parametrize(
+    ("case", "before", "after", "reason"),
+    [
+        ("W6", (33.9, 69.0), (33.5, 69.0), None),
+        ("W7", (33.9, 69.0), (33.9, 75.0), "49.1% → 45.2% of the longest walk"),
+        # The rounded thresholds (41.4 → 42.3) would read 1.1 points; the real drop is 0.95.
+        ("longest walk 69.08 → 70.42 m", (34.5, 69.08), (34.5, 70.42), None),
+        ("longest walk 69.08 → 70.6 m", (34.5, 69.08), (34.5, 70.6), "49.9% → 48.9% of the"),
+    ],
+)
+def test_rule_1_compares_the_exact_share_of_the_longest_walk(case, before, after, reason):
+    shares = (before[0] / before[1], after[0] / after[1])
+    change = validate_module._worse(1, "m", *shares)
+    assert change is None if reason is None else change.startswith(reason)
+
+
+def test_rule_1_on_the_paper_sample_b_moved_towards_a_is_refused():
+    reason = refusal(PAPER, 1, move_b([44.7, 20.7]))
+    assert reason.startswith(
+        "rule 1 (Spawns far apart) fails before and gets worse after: 45.5% → 41."
+    )
+    assert reason.endswith("of the longest walk, 69.0 m).")
 
 
 # Edge cases.

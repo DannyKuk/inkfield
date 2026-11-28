@@ -176,7 +176,7 @@ def move_b(to):
     return parse_actions(1, [{"action": "move_spawn", "spawn": "b", "to": to}])
 
 
-FOUR = [move_b(p) for p in ([52.7, 18.7], [44.7, 20.7], [42.7, 22.7], [40.7, 18.7])]
+FOUR = [move_b(p) for p in ([52.7, 18.7], [52.7, 20.7], [46.7, 16.7], [53.7, 16.7])]
 
 
 def bot_round(base, **kw):
@@ -368,7 +368,7 @@ def test_the_worker_count_does_not_change_the_numbers(base):
 @pytest.mark.serial
 def test_one_rounds_bot_work_on_the_paper_sample_stays_under_forty_seconds(base):
     """Two calls of 3 proposals with their variants at 1000 rounds per side, 3 re-tests at 4000."""
-    spots = ([44.7, 20.7], [42.7, 22.7], [40.7, 18.7]), ([38.7, 20.7], [36.7, 18.7], [44.7, 18.7])
+    spots = ([46.2, 16.2], [47.2, 18.7], [53.2, 22.2]), ([52.7, 16.7], [53.2, 19.7], [45.7, 15.2])
     start = time.perf_counter()
     with BotRound(PAPER, 1, base, PAPER_CHECK) as bots:
         for call in spots:

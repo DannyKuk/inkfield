@@ -127,3 +127,10 @@ def test_the_child_reads_what_the_reader_reads_in_process(upload: Path) -> None:
     reading = asyncio.run(read_stage.read_image(upload))
     here = read_sketch(load_image(upload))
     assert (reading.size_m, reading.walls, reading.covers) == (here.size_m, here.walls, here.covers)
+
+
+def test_a_picture_that_makes_too_big_a_map_is_refused_with_a_reason(tmp_path: Path) -> None:
+    tall = tmp_path / "tall.png"
+    Image.new("RGB", (400, 1500), "white").save(tall)  # 80 m wide, 300 m deep
+    with pytest.raises(read_stage.ReadError, match="too long and narrow"):
+        asyncio.run(read_stage.read_image(tall))

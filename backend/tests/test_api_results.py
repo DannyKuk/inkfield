@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import sqlite3
 import threading
 from collections.abc import Iterator
 from pathlib import Path
@@ -13,7 +14,7 @@ from app.agent import stubs
 from app.main import create_app
 from app.scene.themes import sky_hex
 from app.settings import Settings
-from tests.test_api_runs import assert_error, sample_layout, settle
+from tests.test_api_runs import FIXTURES, assert_error, sample_layout, settle
 from tests.test_pipeline_stages import small_batches  # noqa: F401
 
 
@@ -230,3 +231,32 @@ def test_a_sky_colour_is_shown_the_way_a_browser_shows_linear_rgb() -> None:
     assert sky_hex((1.0, 1.0, 1.0)) == "#ffffff"
     assert sky_hex((0.214, 0.214, 0.214)) == "#7f7f7f"  # linear 0.214 is mid grey
     assert sky_hex((2.0, -1.0, 0.001)) == "#ff0003"  # out of range is clamped
+
+
+@pytest.mark.parametrize("name", ["digital-sketch", "paper-sketch"])
+def test_post_check_matches_the_run_check_and_saves_nothing(
+    client: TestClient, settings: Settings, name: str
+) -> None:
+    layout = json.loads((FIXTURES / f"{name}.layout.json").read_text())
+    posted = client.post("/check", json={"layout": layout})
+    assert posted.status_code == 200, posted.text
+    with sqlite3.connect(settings.runs_dir / "runs.sqlite") as db:
+        assert db.execute("SELECT count(*) FROM runs").fetchone() == (0,)
+    assert not (settings.data_dir / "uploads").exists()
+
+    run_id = client.post("/runs", json={"layout": layout}).json()["id"]
+    settle(client, run_id)
+    saved = client.get(f"/runs/{run_id}/check").json()
+    assert posted.json() == {k: v for k, v in saved.items() if k != "layout_version"}
+
+
+def test_post_check_refuses_what_a_run_would_refuse(client: TestClient) -> None:
+    layout = sample_layout()
+    assert_error(client.post("/check", json={}), 422, "validation_error")
+    bad = {**layout, "size_m": [-1, 5]}
+    assert_error(client.post("/check", json={"layout": bad}), 422, "validation_error")
+    assert_error(client.post("/check", json={"layout": layout, "x": 1}), 422, "validation_error")
+    assert_error(client.post("/check"), 415, "unsupported_media_type")
+    big = b'{"layout": "' + b"a" * (1024 * 1024) + b'"}'
+    headers = {"content-type": "application/json"}
+    assert_error(client.post("/check", content=big, headers=headers), 413, "too_large")

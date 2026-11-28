@@ -24,6 +24,25 @@ class Material(BaseModel):
     metal: float = 0.0
 
 
+class Props(BaseModel):
+    """Look of the props (crate, barrel, sandbags, lamp, rock) in one theme."""
+
+    model_config = ConfigDict(frozen=True)
+
+    crates: tuple[Material, ...]  # one is picked per crate
+    crate_strap: Material
+    crate_bevel_m: float
+    barrels: tuple[Material, ...]
+    barrel_band: Material
+    sandbags: tuple[Material, ...]
+    sandbag_size_m: tuple[float, float, float]  # one bag: length, width, height
+    sandbag_bevel_m: float
+    lamp_pole: Material
+    lamp_light: Material
+    rocks: tuple[Material, ...]
+    rock_bevel_m: float
+
+
 class Theme(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -56,6 +75,7 @@ class Theme(BaseModel):
     full_cover_roof_height_m: float
     marker_radius_m: float
     marker_colors: dict[str, RGB]  # marker kind -> colour
+    props: Props
 
 
 INDUSTRIAL = Theme(
@@ -104,6 +124,34 @@ INDUSTRIAL = Theme(
         "spawn_b": (0.9, 0.2, 0.15),
         "objective": (1.0, 0.8, 0.1),
     },
+    props=Props(
+        crates=(
+            Material(rgb=(0.50, 0.36, 0.20), rough=0.9),
+            Material(rgb=(0.42, 0.30, 0.17), rough=0.9),
+            Material(rgb=(0.36, 0.40, 0.30), rough=0.7, metal=0.2),
+        ),
+        crate_strap=Material(rgb=(0.20, 0.22, 0.24), rough=0.4, metal=0.8),
+        crate_bevel_m=0.02,
+        barrels=(
+            Material(rgb=(0.65, 0.20, 0.15), rough=0.5, metal=0.5),
+            Material(rgb=(0.12, 0.35, 0.55), rough=0.5, metal=0.5),
+            Material(rgb=(0.30, 0.32, 0.34), rough=0.5, metal=0.6),
+        ),
+        barrel_band=Material(rgb=(0.16, 0.17, 0.18), rough=0.4, metal=0.8),
+        sandbags=(
+            Material(rgb=(0.42, 0.40, 0.30), rough=1.0),
+            Material(rgb=(0.36, 0.35, 0.26), rough=1.0),
+        ),
+        sandbag_size_m=(0.5, 0.3, 0.2),
+        sandbag_bevel_m=0.06,
+        lamp_pole=Material(rgb=(0.20, 0.22, 0.24), rough=0.4, metal=0.8),
+        lamp_light=Material(rgb=(1.0, 0.85, 0.5), rough=0.3),
+        rocks=(
+            Material(rgb=(0.40, 0.40, 0.41), rough=1.0),
+            Material(rgb=(0.34, 0.34, 0.35), rough=1.0),
+        ),
+        rock_bevel_m=0.04,
+    ),
 )
 
 # Sandstone walls with a weathered top, sandbag-brown low cover, adobe blocks.
@@ -152,6 +200,33 @@ DESERT = Theme(
         "spawn_b": (0.9, 0.2, 0.15),
         "objective": (1.0, 0.8, 0.1),
     },
+    props=Props(
+        crates=(
+            Material(rgb=(0.55, 0.40, 0.22), rough=0.95),
+            Material(rgb=(0.48, 0.34, 0.19), rough=0.95),
+        ),
+        crate_strap=Material(rgb=(0.30, 0.22, 0.14), rough=0.9),
+        crate_bevel_m=0.03,
+        barrels=(
+            Material(rgb=(0.45, 0.30, 0.17), rough=0.9),
+            Material(rgb=(0.52, 0.36, 0.20), rough=0.9),
+        ),
+        barrel_band=Material(rgb=(0.24, 0.18, 0.12), rough=0.7, metal=0.4),
+        sandbags=(
+            Material(rgb=(0.66, 0.56, 0.36), rough=1.0),
+            Material(rgb=(0.60, 0.50, 0.32), rough=1.0),
+        ),
+        sandbag_size_m=(0.55, 0.32, 0.22),
+        sandbag_bevel_m=0.07,
+        lamp_pole=Material(rgb=(0.30, 0.22, 0.14), rough=0.8),
+        lamp_light=Material(rgb=(1.0, 0.75, 0.35), rough=0.3),
+        rocks=(
+            Material(rgb=(0.66, 0.52, 0.36), rough=1.0),
+            Material(rgb=(0.58, 0.45, 0.31), rough=1.0),
+            Material(rgb=(0.72, 0.58, 0.40), rough=1.0),
+        ),
+        rock_bevel_m=0.05,
+    ),
 )
 
 THEMES: dict[str, Theme] = {t.name: t for t in (INDUSTRIAL, DESERT)}

@@ -7,10 +7,11 @@
 | Name | Value | Why |
 |---|---|---|
 | Grid | 0.5 m, halves round up (12.25 → 12.5) | same as the walk grid of the rules |
-| Reach | 10 screen pixels: 1 m at 10 px per metre (an 80 m map in an 800 px panel), 0.5 m at 200% zoom | one number for snapping to wall ends, picking and erasing; the same on screen at any zoom. The examples below use 10 px per metre |
-| Joint | wall ends less than 0.4 m apart, step by step | their 0.4 m round ends overlap, so they already build as one corner. The sample sketches have joined ends 0.1–0.22 m apart; the closest separate ends are 0.5 m apart |
-| Inside a wall | 0.2 m or less from its centre line | walls are 0.4 m thick |
-| Touch slack | 0.01 m: a distance within 0.01 m of a limit counts as exactly at it | so float noise (10.5 − 10.3 = 0.19999…) never flips a case |
+| Reach | 10 screen pixels, limit included: 1 m at 10 px per metre (an 80 m map in an 800 px panel), 0.5 m at 200% zoom | one number for snapping to wall ends, picking and erasing; the same on screen at any zoom. The examples below use 10 px per metre |
+| Joint | wall ends less than 0.4 m apart, step by step, limit excluded; never both ends of one wall | rests on wall thickness: round ends under 0.4 m apart overlap and build as one corner. The samples' joined ends are 0.1–0.22 m apart and they show no intended separate ends under 0.6 m (the 0.5 m paper pairs are the open corner of cover shapes read as walls; the 0.6 m digital pair is one stroke traced as two lines) |
+| Inside a wall | 0.2 m or less from its centre line, limit included | walls are 0.4 m thick |
+| Touch slack | 0.01 m: a distance within 0.01 m of a limit counts as exactly at it, so it is in where the limit is included (reach 1.009 m: in) and out where it is excluded (joint 0.395 m: out) | so float noise (10.5 − 10.3 = 0.19999…) never flips a case |
+| Map edge | no slack: `0 ≤ x ≤ width`, `0 ≤ y ≤ depth`, as the backend checks it | a reader map can be 80 × 53.333 m, not a multiple of 0.5 |
 
 ## Principles
 
@@ -26,39 +27,44 @@
 | Click at (12.4, 14.6) with a wall end at (12.3, 14.7) | lands on (12.3, 14.7): a wall end within reach wins over the grid |
 | Click at (14.0, 14.7), nearest wall end 1.7 m away | lands on the grid: (14.0, 14.5) |
 | Two wall ends within reach | the nearest one wins |
-| Grid point within reach of a wall end | can't be picked at this zoom (the wall end wins); zoom in and the reach shrinks |
+| Grid point within reach of a wall end (1.0 m away counts) | can't be picked at this zoom (the wall end wins); zoom in and the reach shrinks |
 | Placing a cover corner | snaps to the grid and to wall ends, like a wall end |
 | Placing or dragging A, B or X | grid only (a marker on a wall end would be inside the wall) |
-| Cover corners and markers near the cursor | don't attract anything; only wall ends do |
+| Cover corners and markers near the cursor | don't attract anything; only wall ends do. One exception: the first corner of the cover being drawn, to close it |
 | Dragging a wall end | snaps, but never to the ends being dragged nor to the same wall's other end (so short walls can still be adjusted) |
 | Moving a whole wall or cover by its middle | the *move* snaps, in 0.5 m steps; the points keep their shape. A reader cover corner at (20.3, 15.1) moved by (2.2, -0.1) lands on (22.3, 15.1) |
+| Cursor inside the map, snapped point past the edge | clamped to the edge. On an 80 × 53.333 m map a click at (40, 53.3) snaps to 53.5 and lands on (40, 53.333) |
+| Cursor outside the map | refused (see Refused) |
+| Whole-shape move whose 0.5 m step pushes a point past the edge, though the unsnapped move stays inside | the move is cut so that point lands on the edge: a corner at y = 52.9 moved by 0.4 (step 0.5) lands on 53.333 |
 | No key turns snapping off | later, if the user asks for it |
 
 ## Wall chains (Wall tool)
 
-| Situation | What happens |
-|---|---|
-| First click | starts a chain at that point; nothing is added yet |
-| Each next click | adds a wall from the last point to this one; the chain goes on from here |
-| Click on the chain's first point (it snaps there) after 2 or more walls | adds the closing wall and ends the chain: a closed room |
-| Click on the chain's first point after only 1 wall | ends the chain; no wall is added (it would lie on the first) |
-| Click on another wall end | adds the wall, joined to that end; the chain goes on |
-| Click on the last point again (a double-click) | ends the chain; no wall is added |
-| Esc, right-click or another tool | ends the chain; the walls already added stay |
-| Undo during a chain | ends the chain and removes its last wall; with no wall yet it only ends the chain |
-| End near the middle of another wall | no snap to wall middles; an end within 0.2 m of another wall's line touches it, so the T-junction is closed |
-| Wall crossing a wall or a cover | allowed |
+| Situation | What happens | Reason shown |
+|---|---|---|
+| First click | starts a chain at that point; nothing is added yet | |
+| Each next click | adds a wall from the last point to this one; the chain goes on from here | |
+| Click on the chain's first point (it snaps there) after 2 or more walls | adds the closing wall and ends the chain: a closed room | |
+| New wall folds back along the chain's last wall (e.g. a click on the previous point, or on the first point after 1 wall) | refused; the chain goes on | That wall would lie on top of the last one. |
+| Click on another wall end | adds the wall, joined to that end; the chain goes on | |
+| Click on the last point again (a double-click) | ends the chain; no wall is added | |
+| Esc, right-click or another tool | ends the chain; the walls already added stay | |
+| Undo during a chain | ends the chain and removes its last wall; with no wall yet it only ends the chain | |
+| End near the middle of another wall | no snap to wall middles; an end within 0.2 m of another wall's line touches it, so the T-junction is closed | |
+| Wall crossing a wall or a cover | allowed | |
 
 ## Cover shapes (Low and Full tools)
+
+Checked in this order, for placing and for dragging a corner: same spot, fewer than 3, no area, crossing. A line (0, 0), (1, 0), (2, 0) closed gets "no area".
 
 | Situation | What happens | Reason shown |
 |---|---|---|
 | Each click | adds a corner | |
 | Click on the first corner (within reach; it wins over a wall end) with 3 or more corners | closes the shape; the cover is added as one step | |
 | Click on the first corner with fewer than 3 corners | refused | A cover needs at least 3 corners. |
-| Click on a corner already placed (not the first) | refused | Two corners can't be in the same spot. |
+| Click on, or drag a corner onto, a corner already placed (not the first while drawing) | refused | Two corners can't be in the same spot. |
 | New edge, or the closing edge, crosses or touches an edge that isn't its neighbour, or folds back along its neighbour | refused | Cover edges can't cross each other. |
-| Closing a shape whose corners are all on one line | refused | This cover has no area: its corners are in a line. |
+| Closing (or dragging a corner so) all corners are on one line | refused | This cover has no area: its corners are in a line. |
 | Esc or another tool | the unfinished shape is dropped | |
 | Low and Full | same rules; only `height` differs | |
 
@@ -67,12 +73,12 @@
 | Situation | What happens |
 |---|---|
 | What a press picks, nearest first in each group | marker (on its badge or within reach) → wall end or cover corner → wall line → inside a cover |
-| Drag a wall end | the whole joint moves: every wall end linked to it by steps under 0.4 m goes to the one new point (they become exactly equal) |
+| Drag a wall end | the whole joint moves: every wall end linked to it by steps under 0.4 m goes to the one new point (they become exactly equal). A joint never takes the grabbed wall's other end, so a wall under 0.4 m long (or zero-length) is dragged by its nearer end and the other stays |
 | Sample: digital-sketch wall ends at (7.3, 31.3), (7.2, 31.1), (7.2, 31.5) | one joint: (7.3, 31.3) is 0.22 m from each of the others; those two are 0.4 m apart and linked only through it; dragging any of them moves all three |
 | Drag a wall end onto another wall end | snaps there; from now on they are one joint |
 | Pull a joint apart | not a drag; erase one wall and draw it again |
-| Drag a wall by its line | the wall moves in 0.5 m steps; walls joined to its ends stretch, so corners stay joined |
-| Drag a cover corner | that corner snaps; the others stay |
+| Drag a wall by its line | the wall moves in 0.5 m steps; the joined ends of other walls move by the same step and keep their small offset (0.1–0.22 m stays), so corners stay joined |
+| Drag a cover corner | that corner snaps; the others stay. Refused like placing: same spot, no area, crossing |
 | Drag inside a cover | the cover moves in 0.5 m steps |
 | Drag ends where it started | nothing changes; not an undo step |
 | Drag onto a refused spot | the item shows in red with the reason; released there it goes back |
@@ -80,9 +86,11 @@
 
 ## Erasing (Erase tool, or Delete on the selected item)
 
+Erase and Delete remove a whole item: a selected wall end removes its wall (not the joint's other walls), a selected cover corner removes the cover.
+
 | Situation | What happens |
 |---|---|
-| Click 0.8 m from a wall's line | the wall is erased (within reach) |
+| Click 0.8 m, or exactly 1.0 m, from a wall's line | the wall is erased (within reach, limit included) |
 | Click 1.2 m from everything | nothing happens, no message, no undo step |
 | What a click erases, first match wins | a marker → a wall (end or line) → a cover (corner, edge or inside) |
 | Click on a joint | only the wall whose line is nearest (on a tie the last drawn); the other walls of the joint stay |
@@ -95,9 +103,10 @@ Checked in this order; the first that fails is shown.
 | Situation | Example (80 × 60 m map) | Reason shown |
 |---|---|---|
 | A second A (B, X the same) | A tool click when A is placed | There's already an A. Use Select to move it. |
-| Any point outside the map | click at (80.4, 10) snaps to (80.5, 10); a cover moved so a corner leaves the map. (80.2, 10) snaps to the edge (80.0, 10) and is fine | That's outside the map (80 × 60 m). |
-| Zero-length wall | a wall end dragged onto the wall's other end | A wall needs two different ends. |
-| Self-crossing cover | a corner dragged across the opposite edge (placing: see Cover shapes) | Cover edges can't cross each other. |
+| Cursor outside the map, or a whole shape moved past the edge unsnapped | click at (80.4, 10); a cover dragged so a corner leaves the map. (80.2, 10) is inside and snaps to (80.0, 10) | That's outside the map (80 × 60 m). |
+| Zero-length wall | a wall end dragged onto the grid point of its other end | A wall needs two different ends. |
+| Chain wall on the last one | see Wall chains | That wall would lie on top of the last one. |
+| Self-crossing cover (its other cases and their order: Cover shapes) | a corner dragged across the opposite edge | Cover edges can't cross each other. |
 | Marker inside a wall | wall (10, 10)–(20, 10): A at (15, 10) refused, (15, 10.5) fine; a reader wall at y = 10.3: A at (15, 10.5) refused (0.2 m from its line) | A can't stand inside a wall. |
 | Marker inside a cover | cover (20, 15)–(24, 19): A at (22, 17) or on its edge (24, 17) refused; (24.5, 17) fine | A can't stand inside a cover. |
 | Wall or cover over a marker | a wall drawn or dragged through A; a cover closed around X | That would put A inside a wall. / That would put X inside a cover. |

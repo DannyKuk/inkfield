@@ -1,8 +1,12 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import Ajv2020 from "ajv/dist/2020";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Group, type Object3D } from "three";
 import { beforeEach, expect, test, vi } from "vitest";
 import ThreeViewer from "./three-viewer";
 import type { Scene } from "@/lib/api";
+import type { Layout } from "@/lib/layout";
 
 // jsdom has no WebGL: the scene is a stand-in that shows which model and mode it was given.
 const lock = vi.hoisted(() => vi.fn());
@@ -189,4 +193,36 @@ test("the mouse is captured only by a click on the walk overlay", async () => {
   expect(lock).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText(/Walk: click to start/));
   expect(lock).toHaveBeenCalledTimes(1);
+});
+
+test("the downloads stay off until the model and the layout are there, and the layout file follows the schema", async () => {
+  const layout: unknown = JSON.parse(
+    readFileSync(resolve(process.cwd(), "../backend/tests/fixtures/digital-sketch.layout.json"), "utf8"),
+  );
+  const validate = new Ajv2020({ strict: false }).compile(
+    JSON.parse(readFileSync(resolve(process.cwd(), "../docs/layout.schema.json"), "utf8")),
+  );
+  let saved: Blob | undefined;
+  URL.createObjectURL = (blob: Blob | MediaSource) => ((saved = blob as Blob), "blob:layout");
+  URL.revokeObjectURL = () => {};
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+  render(<ThreeViewer runId="r1" scene={SCENE} layout={layout as Layout} />);
+  expect(screen.getByRole("button", { name: "Download .glb" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Download layout JSON" })).toBeEnabled();
+
+  await settle(loads.list[0]);
+  const glb = screen.getByRole("button", { name: "Download .glb" });
+  expect(glb.tagName).toBe("A");
+  expect(glb).toHaveAttribute("href", "http://localhost:8000/runs/r1/scene/industrial.glb");
+
+  fireEvent.click(screen.getByRole("button", { name: "Download layout JSON" }));
+  const parsed: unknown = JSON.parse(await saved!.text());
+  expect(validate(parsed), JSON.stringify(validate.errors)).toBe(true);
+  expect(parsed).toEqual(layout);
+});
+
+test("without a layout the layout download is off", () => {
+  render(<ThreeViewer runId="r1" scene={SCENE} />);
+  expect(screen.getByRole("button", { name: "Download layout JSON" })).toBeDisabled();
 });

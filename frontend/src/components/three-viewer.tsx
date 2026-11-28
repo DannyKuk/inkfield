@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { createApi, type Scene } from "@/lib/api";
+import type { Layout } from "@/lib/layout";
 import { loadModel } from "@/lib/load-model";
 import { themeLabel } from "@/lib/scene-view";
 
@@ -24,7 +25,7 @@ function dispose(model: Object3D) {
 }
 
 /** The toolbar, the loaded `.glb` of the chosen theme and the messages around it. */
-export default function ThreeViewer({ runId, scene }: { runId: string; scene: Scene }) {
+export default function ThreeViewer({ runId, scene, layout = null }: { runId: string; scene: Scene; layout?: Layout | null }) {
   const [theme, setTheme] = useState(scene.theme);
   const [mode, setMode] = useState<ViewMode>("orbit");
   const [locked, setLocked] = useState(false);
@@ -77,6 +78,16 @@ export default function ThreeViewer({ runId, scene }: { runId: string; scene: Sc
     setTheme(next);
   }
 
+  function downloadLayout() {
+    if (!layout) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(layout, null, 2)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${runId}-layout.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   function chooseMode(next: ViewMode) {
     if (document.pointerLockElement) document.exitPointerLock();
     setLocked(false);
@@ -112,6 +123,25 @@ export default function ThreeViewer({ runId, scene }: { runId: string; scene: Sc
             </ToggleGroup>
           </div>
         )}
+        <div className="ml-auto flex items-center gap-2">
+          {loaded[theme] ? (
+            <Button
+              size="sm"
+              variant="outline"
+              nativeButton={false}
+              render={<a href={createApi().sceneFileUrl(runId, theme, "glb")} download={`${runId}-${theme}.glb`} />}
+            >
+              Download .glb
+            </Button>
+          ) : (
+            <Button size="sm" variant="outline" disabled>
+              Download .glb
+            </Button>
+          )}
+          <Button size="sm" variant="outline" disabled={!layout} onClick={downloadLayout}>
+            Download layout JSON
+          </Button>
+        </div>
       </div>
 
       <div className="relative min-h-64 flex-1 overflow-hidden bg-muted">

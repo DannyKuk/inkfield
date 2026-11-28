@@ -1,10 +1,37 @@
 # Luna's fix rounds on three maps (2026-11-27)
 
-Whole runs through the graph with real Luna answers, recorded once and replayed in `backend/tests/test_fix_runs_recorded.py`: the real check, playtest and fix-round stages, each round's best card approved and a round without a card skipped, as a user would. After a skip the graph plays nothing again, so that row repeats the numbers before it. The run ends when the goal is met, round 4 ends, or it is stopped. Bots at the configured 1000 rounds per side.
+Whole runs through the graph with real Luna answers, recorded once and replayed in `backend/tests/test_fix_runs_recorded.py`: the real check, playtest and fix-round stages, each round's best card approved and a round without a card skipped, as a user would. After a skip the graph plays nothing again, so that row repeats the numbers before it. The run ends when the goal is met, round 4 ends, or it is stopped. Bots at the configured counts: 1000 rounds per side for each option, 4000 for the playtest and the re-test (since #323).
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
-## Prompt v2 and fairness in the ranking (#309), the recordings now replayed
+## Playtest and re-test at 4000 rounds per side (#323), the recordings now replayed
+
+Same prompt (v2) and ranking; the playtest stage and the fix round's re-test now play 4000 rounds per side instead of 1000 ([round counts](../decisions/bots.md#round-counts-4000-per-side-for-a-verdict-2026-11-27-323)). The bots' numbers feed Luna's map text, so every request changed and Luna's answers differ too: the runs below are not the v2 answers re-scored.
+
+| Map | Round | Approved (cards shown) | Failing must rules | Shares % | Gap | Requests, spend |
+|---|---|---|---|---|---|---|
+| Paper sample | start | | 1, 2, 3, 5, 9 | 52.9 / 49.1 / 51.9 | 2.9 | |
+| | 1 spawns | Move spawn B 6.3 m right and 5.3 m down (3) | 3, 9 | 48.9 / 50.6 / 49.1 | 1.1 | 7, $0.0057 |
+| | 2 objective | skipped: no safe change | 3, 9 | same | 1.1 | 7, $0.0055 |
+| | 3 obstacles | Shrink cover 1 to 70% (2) | 3 | 50.1 / 52.0 / 49.0 | 2.0 | 10, $0.0075 |
+| | 4 structure | Add a 6.2 m wall at (23.1, 25.5), 5 m from spawn A, remove wall 16 (2) | none | 50.8 / 48.7 / 51.1 | 1.3 | 8, $0.0065 |
+| No cover on A's side | start | | none | 16.3 / 82.7 / 16.8 | 33.7 | |
+| | 1 spawns | Move spawn B 2.5 m right and 1 m down (2) | none | 31.6 / 67.8 / 31.9 | 18.4 | 6, $0.0060 |
+| | 2 objective | skipped: no safe change | none | same | 18.4 | 10, $0.0063 |
+| | 3 obstacles | Two low covers on A's side, 1.3 x 1.3 m at (14, 29) and 1.6 x 1.6 m at (14, 35) (1) | none | 47.0 / 52.0 / 47.5 | 3.0 | 2, $0.0022 |
+| X closer to B | start | | none | 25.8 / 74.9 / 25.5 | 24.9 | |
+| | 1 spawns | Move spawn B 2 m left (3) | none | 37.5 / 62.3 / 37.6 | 12.5 | 9, $0.0070 |
+| | 2 objective | Move X 11.8 m left and 1.8 m up (3) | none | 50.6 / 49.0 / 50.8 | 1.0 | 6, $0.0043 |
+
+**Before → after (v2 at 1000 → 4000 rounds per side)**
+- Paper sample: rule 9 failed to the end (gap 3.0, scene with a note) → goal met in round 4 (every must rule passes, gap 1.3). Round 3 fixes rule 9 by shrinking cover 1; round 4 fixes rule 3 (spawn camping) with a 6.2 m wall near spawn A in place of wall 16. Round 1's card played 44.2% as laid out after approval in v2 → 48.9%.
+- No cover on A's side: gap 34.7 → 6.1, not fair (56.1% as laid out) → 33.7 → 3.0, goal met in round 3 with two low covers on A's side; no round 4.
+- X closer to B: fair after round 2 both times (gap 1.8 → 1.0).
+- Requests 87 → 65.
+
+**Spend (live 2026-11-28):** paper $0.025130 (32 requests); no cover $0.014481 (18); X closer $0.011312 (15); total **$0.050923**. The v2 recordings that only the old runs used were deleted.
+
+## Before: prompt v2 and fairness in the ranking (#309), 1000 rounds per side
 
 Prompt v2 says the clearance is to the wall face and how to fix spawn camping and one-sided cover; the map text gives the camping spots with a screen near the spawn and the cover by side ([map description](../decisions/fix-map-description.md)). Ranking counts an unfair play as one more failing rule ([fix rounds](../decisions/fix-rounds.md#fairness-counts-as-one-failing-rule-decided-2026-11-27-309)).
 
@@ -63,6 +90,6 @@ Prompt v2 says the clearance is to the wall face and how to fix spawn camping an
 - Call 2 sometimes repeats a proposal from call 1; the bots don't play the same layout twice.
 - A card's label didn't say where a new cover goes (first recording: two round 3 cards with the same label). Fixed: it gives the centre and the nearest spawn or X.
 
-The planted maps are `backend/tests/fixtures/planted-*.layout.json`. On the cover map the four low covers at x = 46 m, near spawn B, decide: without them the gap is 3.0 (fair), without the four at x = 41 m it stays 34.8. Removing covers 2, 3 and 6 alone gives 14.7 (round 1 seeds, measured with the bots only). Replay: part of the default run (`scripts/test.sh`, about 20 s for the three: the bots' games are read from `backend/tests/fixtures/bot_games.json` and replayed only while the bots' code is unchanged, see [CI](../decisions/ci.md)). Recording: `MODEL_MODE=record uv run python -m tests.record_fix_runs <map> <spent so far> [cap]` (in `backend/`; the graph with the real stages and placeholder scene files; requests already recorded are replayed, so a rerun pays only for new ones).
+The planted maps are `backend/tests/fixtures/planted-*.layout.json`. On the cover map the four low covers at x = 46 m, near spawn B, decide: without them the gap is 3.0 (fair), without the four at x = 41 m it stays 34.8. Removing covers 2, 3 and 6 alone gives 14.7 (round 1 seeds, measured with the bots only). Replay: part of the default run (`scripts/test.sh`, about 22 s for the three: the bots' games are read from `backend/tests/fixtures/bot_games.json` and replayed only while the bots' code is unchanged, see [CI](../decisions/ci.md)). Recording: `MODEL_MODE=record uv run python -m tests.record_fix_runs <map> <spent so far> [cap]` (in `backend/`; the graph with the real stages and placeholder scene files; requests already recorded are replayed, so a rerun pays only for new ones).
 
-**End to end.** `backend/tests/test_end_to_end_fix_rounds.py` runs the paper sample through the API (`POST /runs` with the paper layout, check, playtest, four rounds answered with the best card or skip, scene) on the v2 recordings: `scripts/test.sh tests/test_end_to_end_fix_rounds.py`. It starts from the fixture layout, not an upload: the recorded reader output is a different map (13 walls and 4 covers, the fixture has 23 and 2), so its Luna requests were never recorded; upload to scene without fix rounds is `test_end_to_end.py`.
+**End to end.** `backend/tests/test_end_to_end_fix_rounds.py` runs the paper sample through the API (`POST /runs` with the paper layout, check, playtest, four rounds answered with the best card or skip, scene) on the #323 recordings: `scripts/test.sh tests/test_end_to_end_fix_rounds.py`. It starts from the fixture layout, not an upload: the recorded reader output is a different map (13 walls and 4 covers, the fixture has 23 and 2), so its Luna requests were never recorded; upload to scene without fix rounds is `test_end_to_end.py`.

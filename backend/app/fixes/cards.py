@@ -36,6 +36,34 @@ def _place(x: float, y: float, markers: dict[str, Point]) -> str:
     return f"at ({_m(x)}, {_m(y)}), {away} m from {MARKER_NAMES[key]}"
 
 
+def _by(dx: float, dy: float) -> str:
+    """A cover's move as "left by 3 m and down by 2 m", so no two numbers touch."""
+    parts = []
+    if abs(dx) >= 0.05:
+        parts.append(f"{'right' if dx > 0 else 'left'} by {_m(abs(dx))} m")
+    if abs(dy) >= 0.05:
+        parts.append(f"{'down' if dy > 0 else 'up'} by {_m(abs(dy))} m")
+    return " and ".join(parts) or "in place"
+
+
+def _new(act: FixAction, markers: dict[str, Point]) -> tuple[str, str, str] | None:
+    """A new cover or wall as (one, many, place): "a low cover 2 x 2 m", "low covers 2 x 2 m"."""
+    if act.action == "add_cover":
+        xs, ys = zip(*act.outline(), strict=True)
+        size = f"{_m(max(xs) - min(xs))} x {_m(max(ys) - min(ys))} m"
+        centre = ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
+        return (
+            f"a {act.height} cover {size}",
+            f"{act.height} covers {size}",
+            _place(*centre, markers),
+        )
+    if act.action == "add_wall":
+        mid = ((act.a[0] + act.b[0]) / 2, (act.a[1] + act.b[1]) / 2)
+        length = f"{_m(math.dist(act.a, act.b))} m"
+        return f"a {length} wall", f"walls {length} long", _place(*mid, markers)
+    return None
+
+
 def _phrase(act: FixAction, markers: dict[str, Point]) -> str:
     match act.action:
         case "move_spawn" | "move_objective":
@@ -46,21 +74,13 @@ def _phrase(act: FixAction, markers: dict[str, Point]) -> str:
             )
             (x, y), markers[key] = markers[key], act.to
             return f"move {name} {_shift(act.to[0] - x, act.to[1] - y)}"
-        case "add_cover":
-            xs, ys = zip(*act.outline(), strict=True)
-            size = f"{_m(max(xs) - min(xs))} x {_m(max(ys) - min(ys))} m"
-            centre = ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
-            return f"add a {act.height} cover {size} {_place(*centre, markers)}"
         case "move_cover":
-            return f"move cover {act.index} {_shift(*act.by)}"
+            return f"move cover {act.index} {_by(*act.by)}"
         case "resize_cover":
             verb = "shrink" if act.factor < 1 else "grow"
             return f"{verb} cover {act.index} to {round(act.factor * 100)}%"
         case "set_cover_height":
             return f"make cover {act.index} {act.height}"
-        case "add_wall":
-            mid = ((act.a[0] + act.b[0]) / 2, (act.a[1] + act.b[1]) / 2)
-            return f"add a {_m(math.dist(act.a, act.b))} m wall {_place(*mid, markers)}"
         case "shorten_wall":
             return f"shorten wall {act.index} by {_m(act.by_m)} m"
         case "open_gap":
@@ -70,10 +90,27 @@ def _phrase(act: FixAction, markers: dict[str, Point]) -> str:
     return act.action
 
 
+def _adds(one: str, many: str, *places: str) -> str:
+    """One new shape reads in full; several of one kind share the kind and size."""
+    if len(places) == 1:
+        return f"add {one} {places[0]}"
+    return f"add {len(places)} {many}: " + "; ".join(places)
+
+
 def label(before: Layout, actions: list[FixAction]) -> str:
     """A one-line name made by code from the actions, e.g. "Move spawn B 6 m right"."""
     markers = before.markers.model_dump()
-    text = ", ".join(_phrase(a, markers) for a in actions)
+    clauses: list[str | list[str]] = []
+    groups: dict[str, list[str]] = {}  # one clause per kind and size, at its first add
+    for act in actions:  # in order: a moved spawn changes the distances of later adds
+        if not (new := _new(act, markers)):
+            clauses.append(_phrase(act, markers))
+        elif new[1] in groups:
+            groups[new[1]].append(new[2])
+        else:
+            groups[new[1]] = [new[0], new[1], new[2]]
+            clauses.append(groups[new[1]])
+    text = ", ".join(c if isinstance(c, str) else _adds(*c) for c in clauses)
     return text[:1].upper() + text[1:]
 
 

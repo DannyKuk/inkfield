@@ -187,6 +187,11 @@ def test_fair_needs_all_three_shares_in_the_band(
     assert playtest_stage.is_fair(with_rates(*rates)) is fair
 
 
+def test_the_playtest_plays_4000_rounds_per_side_in_4_batches() -> None:
+    """At 1000 rounds per side one seed's share moves by about 1.6 points (one sd): too much."""
+    assert (playtest_stage.BATCHES, playtest_stage.ROUNDS_PER_BATCH) == (4, 1000)
+
+
 # the stage itself (bots in a child process)
 
 
@@ -238,24 +243,28 @@ def test_a_child_that_fails_gives_a_short_error(
 @pytest.mark.real_stages
 @pytest.mark.usefixtures("small_batches")
 def test_playtest_leaves_the_event_loop_free() -> None:
-    async def go() -> tuple[int, float]:
-        beats = 0
+    async def go() -> tuple[float, float]:
+        gaps: list[float] = []
+        last = time.monotonic()
 
         async def heartbeat() -> None:
-            nonlocal beats
+            nonlocal last
             while True:
                 await asyncio.sleep(0.02)
-                beats += 1
+                now = time.monotonic()
+                gaps.append(now - last)
+                last = now
 
+        start = last
         task = asyncio.create_task(heartbeat())
-        start = time.monotonic()
         await playtest_stage.playtest_layout(mirrored_json(), 1, lambda _: None)
-        elapsed = time.monotonic() - start
+        end = time.monotonic()
         task.cancel()
-        return beats, elapsed
+        return max([*gaps, end - last]), end - start
 
-    beats, elapsed = asyncio.run(go())
-    assert beats >= elapsed / 0.02 / 2  # the loop kept ticking while the bots ran
+    longest_gap, elapsed = asyncio.run(go())
+    # a loop blocked by the bots has one gap as long as the whole run; a busy machine, a short one
+    assert longest_gap < elapsed / 2
 
 
 def alive_in_group(pgid: int) -> list[str]:

@@ -197,10 +197,10 @@ def _patches(games: BotGames) -> list[Any]:
             await asyncio.sleep(0)  # a cancel lands between batches, as with the child's
         return out
 
-    def play(self, phase, layouts, seed, on_progress):
+    def play(self, phase, layouts, seed, rounds, on_progress):
         if not layouts:
             return []
-        n, per_option = len(layouts), 2 * self.rounds_per_side
+        n, per_option = len(layouts), 2 * rounds
 
         def report(finished: int) -> None:
             if on_progress:
@@ -211,14 +211,14 @@ def _patches(games: BotGames) -> list[Any]:
 
         report(0)
         texts = [_layout_json(lay) for lay in layouts]
-        found = [games.get(t, self.rounds_per_side, seed) for t in texts]
+        found = [games.get(t, rounds, seed) for t in texts]
         todo = [layouts[i] for i, f in enumerate(found) if f is None]
-        played = iter(real_play(self, phase, todo, seed, None) if todo else [])
+        played = iter(real_play(self, phase, todo, seed, rounds, None) if todo else [])
         out = []
         for i, (lay, text, f) in enumerate(zip(layouts, texts, found, strict=True)):
             if f is None:
                 failing, result = next(played)
-                games.put(text, self.rounds_per_side, seed, result)
+                games.put(text, rounds, seed, result)
             else:  # the rules still run for real: only the bots' play is read back
                 failing, result = rank.failing_must(check(lay)), _result(f, tuples=True)
             out.append((failing, result))

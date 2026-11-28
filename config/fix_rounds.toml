@@ -57,7 +57,8 @@ max_width_m = 6.0
 max_variants = 4  # versions of a proposal played besides the original
 
 [bots]  # bot testing of a round's options
-rounds_per_side = 1000  # each option and each re-test, as laid out and again with the sides swapped
+rounds_per_side = 1000  # each option's first play, as laid out and again with the sides swapped
+retest_factor = 4  # the re-test plays this many times the first play's rounds (4000 per side)
 seed = 1000  # first seed of the round's bots; testing and re-testing use different seeds from here
 retest_best = 3  # the best options (best version of each proposal) played again on fresh seeds
 same_fairness_points = 3.0  # options this close to the best gap count as equally fair

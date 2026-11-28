@@ -1,6 +1,5 @@
 """Rule 8 on busy maps: same answers as the first (slow) algorithm, and fast."""
 
-import time
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +11,7 @@ from app.rules.grid import WALL_THICKNESS_M
 from app.rules.rays import Scene, longest_line
 from app.rules.rule_sightlines import map_bounds, sample_points
 from app.rules.sight import Sight
+from tests.timing import best_cpu_seconds, reference_seconds
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SAMPLES = ["digital-sketch", "paper-sketch"]
@@ -251,18 +251,14 @@ def test_identical_walks_are_the_same_answer_and_the_first_route_wins_the_tie():
 # --- speed -----------------------------------------------------------------------------------
 
 
-@pytest.mark.serial
-@pytest.mark.parametrize("n_walls, limit", [(100, 0.05), (200, 0.1)])
+@pytest.mark.parametrize("n_walls, limit", [(100, 4), (200, 10)])
 def test_rule8_is_fast_on_a_busy_map(n_walls, limit):
     layout = random_map(n_walls, 1)
-    ctx = RuleContext(layout)
     rule = load_rules()[8]
+    ctx = RuleContext(layout)
     rule(ctx)  # the grid and routes are shared with the other rules: not part of the timing
-    best = float("inf")
-    for _ in range(3):
-        start = time.perf_counter()
-        result = rule(ctx)
-        best = min(best, time.perf_counter() - start)
-    print(f"\nrule 8 on {n_walls} walls: {best * 1000:.0f} ms (longest line {result.value} m)")
+    seconds, result = best_cpu_seconds(rule, lambda: ctx, runs=5)
+    print(f"\nrule 8 on {n_walls} walls: {seconds * 1000:.0f} ms (longest line {result.value} m)")
     assert result.value is not None
-    assert best < limit
+    # idle: about 2x (100 walls) and 5x (200 walls) a fixed Python workload run just now
+    assert seconds < limit * reference_seconds()

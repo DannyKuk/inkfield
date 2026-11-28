@@ -29,7 +29,7 @@ Same prompt (v2) and ranking; the playtest stage and the fix round's re-test now
 - X closer to B: fair after round 2 both times (gap 1.8 → 1.0).
 - Requests 87 → 65.
 
-**Since #325** (a failing must rule may not get worse): the same recordings replay with no new request. Paper round 3 shows 1 card instead of 2: two full covers near spawn A are refused, as rule 9 would go from 1 to 2 narrow passages. Nothing else changes; no re-record.
+**Since #325** (a failing must rule may not get worse): no model request changed (no Luna re-record, $0). Paper round 3 shows 1 card instead of 2: two full covers near spawn A are refused, as rule 9 would go from 1 to 2 narrow passages. Another option reaches round 3's re-test, so one bot game was added to `bot_games.json`; nothing else changes.
 
 **Spend (live 2026-11-28):** paper $0.025130 (32 requests); no cover $0.014481 (18); X closer $0.011312 (15); total **$0.050923**. The v2 recordings that only the old runs used were deleted.
 

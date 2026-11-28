@@ -106,21 +106,21 @@ Swapped shares and the mirrored map look the same (chi²/df 0.67–1.48 at 1000;
 
 ## 20.1 Objective rules (proposed 2026-11-28, #356; waiting for the user's OK)
 
-**Proposal:** a team wins by eliminating the other team, or by holding X alone for 8 s in a row. At 90 s the round is a draw. The numbers are the spike's (4 m, 8 s, 90 s), already in `sim.py` but never reached because rounds end by elimination first. They were picked once, not tuned; #358 may tune them to reach 20 s rounds, and a change comes back here.
+**Proposal:** a team wins by eliminating the other team, or by holding X alone for 8 s, not counting contested time. At 90 s the round is a draw. The numbers are the spike's (4 m, 8 s, 90 s), already in `sim.py`. On the paper and digital samples no round gets that far today; on the planted maps some do (X near B: 23% of rounds end by capture at 1000 per side, no cover on A: 1%), so rows 2 and 7, the two changes, change those maps' seeded results. The numbers were picked once, not tuned; #358 may tune them to reach 20 s rounds, and a change comes back here.
 
-- **On X:** a live bot whose cell centre is less than 4 m from X's point by walking distance. A tick is 0.25 s; shots are applied before anyone is checked for X, and elimination is checked before capture.
+- **On X:** a live bot whose cell centre is less than 4 m from the centre of X's cell (straight line) and sees that centre (full cover and walls block, low cover doesn't). A tick is 0.25 s; shots are applied before anyone is checked for X, and elimination is checked before capture.
 - **The clock:** a team's clock runs while it has a bot on X and the other team has none. When both teams are on X, neither clock runs, and both keep their value. A team with no bot on X drops its clock to 0. So at most one clock is above 0.
 - **Two radii:** `CONTEST_RADIUS_M` (6 m) only tells an anchor to leave its hold spot. It is bot behaviour, not a rule; contesting X uses the 4 m above.
 
 | # | Situation | Outcome (`how`, winner) | Why | Today's code |
 |---|---|---|---|---|
-| 1 | A bot 3.9 m from X; another exactly 4.0 m from X | First is on X, second is not | Strictly under 4 m | Same |
-| 2 | A bot 3 m from X in a straight line, but behind a full wall (10 m walk) | Not on X | Holding X means standing at it; the line through a wall is not | **Change:** today a straight line, so it counts |
+| 1 | Bots 7 cells (3.5 m) and 8 cells (4.0 m) from X's cell along a row; one 7 cells across and 3 down (3.81 m), all in the open | 3.5 m and 3.81 m are on X, 4.0 m is not | Strictly under 4 m, a circle | Same |
+| 2 | A bot 3 m from X's cell behind a full wall or full cover; another 3 m away behind a low cover | First is not on X, second is | Holding X means standing at it, not behind a wall | **Change:** today both count |
 | 3 | Team A alone on X for 32 ticks, nobody shot | `capture`, A, at t = start + 7.75 s | 32 × 0.25 s = 8 s; the round ends on the tick the clock reaches 8 s | Same |
-| 4 | A's spawn within 4 m walk of X, B never arrives | `capture`, A, at t = 7.75 s | Row 3 from tick 0; rule 5 flags such a map when the spawn sees X | Same |
+| 4 | A's spawn 3 m from X's cell, in sight; B never arrives | `capture`, A, at t = 7.75 s | Row 3 from tick 0; rule 5 (X not visible from a spawn) flags such a map | Same |
 | 5 | A holds 5 s, then a B bot steps on X; both stay 10 s | No capture while both are there; A's clock stays at 5 s | Contest pauses, it does not reset | Same |
-| 6 | Row 5, then B's bot on X dies | A's clock runs from 5 s; `capture`, A, after 3 s more | Paused progress is kept | Same |
-| 7 | A holds 5 s, then A's last bot on X dies or walks off; X stays empty | A's clock drops to 0; A needs 8 s in a row again | Holding means staying | **Change:** today the clock keeps 5 s for the whole round |
+| 6 | Row 5, then B's bot on X dies | A's clock runs from 5 s in that same tick; `capture`, A, at the death tick + 2.75 s | Paused progress is kept; shots come before the X check | Same |
+| 7 | A holds 5 s, then A's last bot on X dies or walks off; X stays empty | A's clock drops to 0; A starts again from 0 | Holding means staying | **Change:** today the clock keeps 5 s for the whole round |
 | 8 | A bot on X is shot dead in a tick | It no longer counts in that tick | Shots before the X check | Same |
 | 9 | A bot on X is fighting (standing, shooting) | It counts | Being on X is position only | Same |
 | 10 | B has 7.75 s on its clock; A eliminates B's last bot | `elimination`, A, at once | Elimination ends the round at any time | Same |
@@ -130,7 +130,7 @@ Swapped shares and the mirrored map look the same (chi²/df 0.67–1.48 at 1000;
 | 14 | A's clock reaches 8 s in the last tick (t = 89.75 s) | `capture`, A, at t = 89.75 s | The last tick is played in full | Same |
 | 15 | 90 s pass with no capture and no elimination, whoever holds X | `timeout`, no winner, t = 90 s | No overtime. A draw: left out of the win share, counted in `endings` | Same |
 
-**Alternatives, not proposed:** keep the clock when X is left (row 7, today's code: progress in bits, shorter rounds); straight-line distance (row 2, today's code); a timeout won by the team with more on its clock, or by a defending side (row 15: there is no defender, both teams play for X); a contest that resets the holder (row 5: a single bot touching X would wipe a long hold).
+**Alternatives, not proposed:** keep the clock when X is left (row 7, today's code: progress in bits, shorter rounds); straight line only (row 2, today's code); walking distance under 4 m (row 2 too, but the area becomes an octagon: a diagonal step on the grid is √2 × 0.5 m, so row 1's 3.81 m bot walks 4.12 m and is off X); a timeout won by the team with more on its clock, or by a defending side (row 15: there is no defender, both teams play for X); a contest that resets the holder (row 5: a single bot touching X would wipe a long hold).
 
 ## Speed with ~20 s rounds (#356)
 
@@ -147,8 +147,8 @@ Swapped shares and the mirrored map look the same (chi²/df 0.67–1.48 at 1000;
 
 Today's numbers are close to #323's (1.1 / 3.4 / 2.1 at 1000, 2.6 / 6.1 / 5.2 at 4000). No stretched round timed out.
 
-- **Cost follows ticks:** about 11 to 17 µs per tick, once the sight cache is warm. The digital sample's first 1000 rounds per side also spend about 1.4 s filling the cache, which longer rounds don't change. A 90 s timeout round costs about 4.5 times a 20 s round, so a map where many rounds time out costs the most.
+- **Cost follows ticks:** about 11 to 17 µs per tick, once the sight cache is warm. The digital sample's first 1000 rounds per side also fill the cache: about 1.4 s today, about 2.3 s with longer fights (more pairs of positions meet). A 90 s timeout round costs about 4.5 times a 20 s round, so a map where many rounds time out costs the most.
 - **Fix round** (estimate from CPU): each Luna call screens up to 15 options on 8 workers (2 options in a row per worker), then 3 re-tests run side by side: 4 × option at 1000 + option at 4000. Paper 6.7 → 20.1 s, digital 20.4 → 32.2 s, planted 12.1 → 18.8 s and 12.6 → 20.1 s. Bots only, with 8 free cores; the rules check and pool start-up come on top, as today.
-- **Playtest stage** (4 × 1000 per side over 8 workers): 3.4 (planted) to 6.9 (digital) CPU s more, so about +0.5 to +1 s.
-- **Limits:** a lower hit chance makes fights last longer with the bots standing still; it doesn't send bots to new cells. Bots that play for X (#358) will stand on cells near X that today's bots never reach, so the digital sample's cache cost may grow (today about 1.4 s per option). #358 re-measures with the real bots.
+- **Playtest stage** (4 × 1000 per side over 8 workers): 3.4 (planted) to 6.9 (digital) CPU s more, so about +0.5 to +1 s. A lower bound: each worker fills its own sight cache in every batch, so the digital sample may add a few seconds more.
+- **Limits:** a lower hit chance makes fights last longer with the bots standing still; it doesn't send bots to new cells. Bots that play for X (#358) will stand on cells near X that today's bots never reach, so the digital sample's cache cost may grow further (about 2.3 s per option at 1000 per side in this experiment). #358 re-measures with the real bots.
 - **If 40 s doesn't hold** (options for the user, nothing decided): screen at 500 rounds per side instead of 1000 (about halves the screening part); stop screening an option early once it is clearly out of the best few; use more workers (the machine has 14 cores, the pool takes 8); a shorter time limit (60 s) caps the cost of timeout rounds.

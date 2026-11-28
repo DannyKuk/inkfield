@@ -103,7 +103,7 @@ Checked in this order; the first that fails is shown.
 | Situation | Example (80 × 60 m map) | Reason shown |
 |---|---|---|
 | A second A (B, X the same) | A tool click when A is placed | There's already an A. Use Select to move it. |
-| Cursor outside the map, or a whole shape moved past the edge unsnapped | click at (80.4, 10); a cover dragged so a corner leaves the map. (80.2, 10) is inside and snaps to (80.0, 10) | That's outside the map (80 × 60 m). |
+| Cursor outside the map, or a whole shape moved past the edge unsnapped | click at (80.4, 10); a cover dragged so a corner leaves the map. (79.9, 10) is inside and snaps to (80.0, 10), on the edge: fine | That's outside the map (80 × 60 m). |
 | Zero-length wall | a wall end dragged onto the grid point of its other end | A wall needs two different ends. |
 | Chain wall on the last one | see Wall chains | That wall would lie on top of the last one. |
 | Self-crossing cover (its other cases and their order: Cover shapes) | a corner dragged across the opposite edge | Cover edges can't cross each other. |

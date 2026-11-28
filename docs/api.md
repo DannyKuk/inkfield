@@ -11,6 +11,7 @@ JSON in and out, metres in layouts ([layout contract](design.md), schema in [lay
 | `POST /runs` | `multipart/form-data` with a file in `image`, or `application/json` `{"layout": Layout}` | 202 + Run |
 | `GET /runs/{id}` | none | 200 + Run |
 | `POST /runs/{id}/answer` | `{"interrupt_id": string, "answer": string}`, `Content-Type: application/json` (else 415 `unsupported_media_type`), at most 16 kB (else 413 `too_large`; room for the longest letters answer with its quotes escaped) | 202 + Run |
+| `GET /runs/{id}/sketch.png` | none | 200, `image/png`, or 404 `not_ready`, `not_found` |
 | `GET /runs/{id}/check` | none | 200 + Check, or 404 `not_ready` |
 | `POST /check` | `application/json` `{"layout": Layout}` (else 415 `unsupported_media_type`), up to 1 MB | 200 + Check without `layout_version`; nothing is saved |
 | `GET /runs/{id}/playtest` | none | 200 + Playtest, or 404 `not_ready` |
@@ -125,6 +126,10 @@ The two states with no cards are questions too, not errors: the run stays `waiti
 ## Results
 
 The layout is in the Run (`layout`, newest version). Rule results, bot numbers and the scene have their own calls, each a 404 `not_ready` until its stage has produced it (a stage's result stays after the run moves on). `check`, `playtest` and `scene` carry `layout_version`, the layout version they were computed on. After a fix is applied the run's `layout` is the new version while `check` and `playtest` still describe the old one until their stage runs again (and `check` is ahead of `playtest` for a moment). Draw rule markers and kill zones only when `layout_version` equals the newest `versions[].version` of the run.
+
+### Sketch picture (`GET /runs/{id}/sketch.png`)
+
+The picture the reader read, for the editor to draw under the map: a PNG of the pixels only (no photo metadata), upright, at most 1500 px on its longer side. It is the whole picture, not cropped to the paper, and it fills the map exactly: its width is `layout.size_m[0]` and its height `layout.size_m[1]`, so a point at `(x, y)` metres is at pixel `(x / size_m[0] * width, y / size_m[1] * height)` (origin top-left, y down). The picture is saved when the reader has read it, before the first question. 404 `not_ready` while there is none yet, 404 `not_found` for a run started from a layout (or one read before pictures were kept).
 
 ### Check (`GET /runs/{id}/check`)
 

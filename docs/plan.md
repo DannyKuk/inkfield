@@ -18,7 +18,7 @@ Deadline **16 Dec 2026**: hand-in (merge into the course submission repo) and th
 ## Issue structure
 
 - The tickets below are **parent issues** (label `epic`). The work happens in their **sub-issues**: one concern, about one module, 2–4 checkable criteria, a PR of a few hundred lines at most. Small tickets let parallel agents run on cheaper models, in parallel, with easier reviews.
-- **Rolling planning:** M0 and M1 are split (#32–#80), M2 since 26 Nov (#223–#244); the fix-round rules are in [`decisions/fix-rounds.md`](decisions/fix-rounds.md). Each later milestone is split when it starts, using what the earlier code taught us.
+- **Rolling planning:** M0 and M1 are split (#32–#80), M2 since 26 Nov (#223–#244), M3 since 28 Nov (#336–#363); the fix-round rules are in [`decisions/fix-rounds.md`](decisions/fix-rounds.md). Each later milestone is split when it starts, using what the earlier code taught us.
 - A sub-issue starts as *Backlog* and moves to *Ready* when everything in its "Depends on" is merged. A parent closes when all its sub-issues are done.
 
 ## Tickets

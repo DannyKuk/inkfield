@@ -1,7 +1,6 @@
 """Sketch reader (#49): the spike's code reader on the metre layout. No model is called."""
 
 import json
-import time
 from pathlib import Path
 
 import cv2
@@ -14,6 +13,7 @@ from app.reader import DEFAULT_WIDTH_M, load_image, parts, read_sketch, sketch, 
 from app.reader.ink import dilate
 from app.reader.join import DOOR_GAP
 from app.reader.sketch import Reading
+from tests.timing import best_cpu_seconds, reference_seconds
 
 SAMPLES = Path(__file__).resolve().parents[2] / "docs" / "samples"
 LETTERS = Path(__file__).resolve().parent / "fixtures" / "jev"
@@ -862,18 +862,16 @@ def _recorded(sample: str) -> list[dict]:
 PAPER_EDGES = np.array([(53, 77), (1396, 103), (1441, 1096), (0, 1076)], np.int32)
 
 
-@pytest.mark.serial
 def test_paper_sample_meets_the_targets(paper: np.ndarray) -> None:
     """F1 against the ink at least 0.95, the 4 drawn boxes as covers, A, B and X as the 3 marker
-    candidates, in under 2 s."""
-    t0 = time.perf_counter()
-    reading = read_sketch(paper)
-    seconds = time.perf_counter() - t0
+    candidates, in a time that is a fixed multiple of a Python workload run just now."""
+    seconds, reading = best_cpu_seconds(read_sketch, lambda: paper, runs=3)
     score = f1_against_ink(reading)
     assert score["f1"] >= 0.95, score
     assert len(reading.covers) == 4
     assert len(reading.marker_candidates) == 3
-    assert seconds < 2.0
+    print(f"paper sample read in {seconds * 1000:.0f} ms CPU")
+    assert seconds < 110 * reference_seconds()  # idle: about 50x to 65x
     # the F1 leaves out dropped ink: check it against the paper's edges measured by hand
     paper_mask = cv2.fillPoly(np.zeros(paper.shape[:2], np.uint8), [PAPER_EDGES], 1)
     on_paper = cv2.erode(paper_mask, np.ones((21, 21), np.uint8)) > 0  # 0.5 m in from the edge
@@ -1260,12 +1258,11 @@ def _grid(page: np.ndarray) -> None:
         cv2.line(page, (300, 200 + 10 * j), (1100, 200 + 10 * j), 0, 1 + j % 3)
 
 
-@pytest.mark.serial
 def test_a_dense_grid_is_read_in_time() -> None:
     page = _white(_grid)
-    t0 = time.perf_counter()
-    read_sketch(page)
-    assert time.perf_counter() - t0 < 2.0
+    seconds, _ = best_cpu_seconds(read_sketch, lambda: page, runs=3)
+    print(f"dense grid read in {seconds * 1000:.0f} ms CPU")
+    assert seconds < 240 * reference_seconds()  # idle: about 100x to 130x, loaded up to 150x
 
 
 # --- a slightly turned or scaled photo ---

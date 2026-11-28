@@ -8,6 +8,7 @@ import pytest
 
 from app.layout import Layout
 from app.rules.base import RuleContext, load_rules, run_rule
+from tests.timing import reference_seconds
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -366,15 +367,6 @@ def test_rule10_on_the_samples(name):
     assert r.passed and 0.0 < r.value < r.threshold
 
 
-def _reference_seconds():
-    best = float("inf")
-    for _ in range(5):
-        start = time.process_time()
-        sum(i * i for i in range(300_000))
-        best = min(best, time.process_time() - start)
-    return best
-
-
 @pytest.mark.parametrize("name", ["paper-sketch", "digital-sketch"])
 def test_shape_rules_are_fast_on_the_samples(name):
     layout = Layout.model_validate_json((FIXTURES / f"{name}.layout.json").read_text())
@@ -387,4 +379,4 @@ def test_shape_rules_are_fast_on_the_samples(name):
             rules[n](ctx)
         best = min(best, time.process_time() - start)
     # CPU time against a fixed Python workload: about 65 ms on an idle machine
-    assert best < 10 * _reference_seconds()
+    assert best < 10 * reference_seconds()

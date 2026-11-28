@@ -26,7 +26,7 @@ The checks run in this order; the first that fails is the reason:
 - **Built wall:** the box the scene builds for a wall: 0.24 m each side of the centre line (the 0.4 m wall plus the top band's overhang) and 0.2 m past each end. Distances are measured to that box, so wall ends get the full 0.3 m too.
 - **Walk cell:** a 0.5 m cell of the bots' grid (`Arena.grid`) that spawn A, spawn B or X can walk to. That grid is the walk grid less the ground off the map, plus the cells the bots open within 3 cells (about 1.5 m) of each spawn's and X's cell, through walls too, so it holds all the ground the rules walk on as well.
 - **Open gap:** a closing ([map-area.md](map-area.md)) with ground off the map behind it: the line from a free wall end to the nearest wall, where the scene's invisible barrier stands (#259). Distances are measured to that line segment.
-- **Opening:** anywhere the map's edge has no wall. Either an open gap (measured to its line), or a bare edge: a walk cell with one of its 8 neighbours off the map and free on the walk grid (measured to that cell). A bare edge is where an opening wider than the 4 m closing limit, or a map without an outline, ends at the map area's box.
+- **Opening:** anywhere the map's edge has no wall. Either an open gap (measured to its line), or a bare edge: a walk cell with one of its 8 neighbours off the map and free on the walk grid (measured to that cell). Cells beyond the sheet count as off the map and free, so walk cells on the sheet's border are bare edges too. A bare edge is where an opening wider than the 4 m closing limit, or a map without an outline, ends at the map area's box or at the sheet. There, no tall prop fits on the 4 m floor margin: its reach plus 3 m is more than 4 m (row N2).
 - **Tall:** top above 1.0 m, the low-cover height. The rules and bots let sight pass over 1 m cover, so a prop up to 1.0 m blocks no sightline.
 - **Line of sight:** between two points of walk ground (walk cell centres, and the spawn and X points themselves), blocked only by walls and full cover (`Sight`), as the rules see it. Such a line reaches ground nobody walks wherever sight gets in but walking doesn't. Examples: a slit of up to 1 m between wall ends (the walk grid shuts it, sight does not), two gaps into the same outside region, or ground fenced by low cover. The check used for the rows below: take the walk cells visible from points on the footprint, and refuse when two of them see each other along a line that crosses the footprint.
 
@@ -45,6 +45,7 @@ Rows are tests for #353. Each prop is a tool call: name, params, centre (x, y) i
   - *Low cover* (30, 20)–(32, 21) and *full cover* (14, 24)–(18, 28).
 - **BESIDE.** DOC with spawn A at (22, 14.9), 0.9 m below the pocket's wall.
 - **WIDE.** DOC with the left wall running from (5.5, 28.5) to (5, 5) and no outside answer. This leaves a 5.1 m opening that is never closed, so the ground under the slant is walk ground. Its bottom edge (y 36.2, the map area's box) is a bare edge with no wall; the walk cells there end at y 36.0.
+- **NOOUT.** The same sheet and markers with no walls and no covers: the whole sheet is the map, and its border is a bare edge.
 
 | # | Map | Prop (top) at centre | Verdict | Reason | Why |
 |---|---|---|---|---|---|
@@ -64,6 +65,9 @@ Rows are tests for #353. Each prop is a tool call: name, params, centre (x, y) i
 | E2 | WIDE | lamp post h 3 (3.15) at (12, 40.5) | allowed | | 4.5 m from the bare edge |
 | E3 | WIDE | crate 0.8 plain (0.8) at (12, 37.4) | allowed | | low, beyond the bare edge, 1.4 m from the last walk cells |
 | E4 | WIDE | crate 0.8 plain (0.8) at (12, 37) | refused | `walk_ground` | 1.0 m from the last walk cells, inside its reach of 1.23 |
+| N1 | NOOUT | lamp post h 3 (3.15) at (51.5, 20) | refused | `tall_near_opening` | 1.5 m past the sheet's edge, whose walk cells are a bare edge; needs 4.0 |
+| N2 | NOOUT | lamp post h 3 (3.15) at (53.5, 20) | refused | `off_floor` | reaches x 54.5; the floor ends at x 54, so 4.0 m out never fits |
+| N3 | NOOUT | crate 0.8 plain (0.8) at (52, 20) | allowed | | low, 2.0 m past the sheet's edge |
 | G1 | DOC | barrel r 0.4, h 0.9 (0.9) at (5.28, 33.12) | allowed | | low, 2.2 m outside the open gap |
 | G2 | DOC | lamp post h 3 (3.15) at (5.28, 33.12) | refused | `tall_near_opening` | the same spot, tall: 2.2 m from the gap |
 | G3 | DOC | lamp post h 3 (3.15) at (2.86, 35.06) | allowed | | tall, 5.3 m from the gap and 4.45 m from its walk cells |

@@ -256,7 +256,7 @@ def test_progress_reports_phase_option_and_rounds(base, fake):
     assert {p.options for p in testing} == {n}
     retest = [p for p in seen if p.phase == "retest"]
     assert (retest[0].option, retest[0].options, retest[0].bot_rounds_done) == (1, 1, 0)
-    assert retest[-1].bot_rounds_done == retest[-1].bot_rounds_total == 24
+    assert retest[-1].bot_rounds_done == retest[-1].bot_rounds_total == 24 * 4
 
 
 def test_the_retest_uses_fresh_seeds_and_its_numbers_are_the_cards(base, fake):
@@ -271,6 +271,22 @@ def test_the_retest_uses_fresh_seeds_and_its_numbers_are_the_cards(base, fake):
     assert len(first_seeds) == len(retest_seeds) == 1 and not first_seeds & retest_seeds
     assert first_seeds == {bots._first_seed}
     assert [c.gap for c in cards] == [pytest.approx(1)]  # the retest's 0.51, not the first 0.5
+
+
+def test_the_retest_plays_four_times_the_rounds_of_the_first_play(base, fake):
+    calls, _ = fake
+    with bot_round(base) as bots:
+        bots.test([move_b([52.7, 18.7])])
+        tested = len(calls)
+        bots.current_misses, bots.current_gap = 99, 99.0
+        bots.retest()
+    assert {r for r, _ in calls[:tested]} == {12}
+    assert {r for r, _ in calls[tested:]} == {48}
+
+
+def test_options_play_1000_rounds_per_side_and_the_retest_4000():
+    assert rank_module.ROUNDS_PER_SIDE == 1000
+    assert rank_module.ROUNDS_PER_SIDE * rank_module.RETEST_FACTOR == 4000
 
 
 def test_only_options_that_improve_on_the_current_map_are_kept(base, fake):
@@ -351,7 +367,7 @@ def test_the_worker_count_does_not_change_the_numbers(base):
 @pytest.mark.skipif(os.environ.get("CI") == "true", reason="timing depends on the machine")
 @pytest.mark.serial
 def test_one_rounds_bot_work_on_the_paper_sample_stays_under_forty_seconds(base):
-    """Two calls of 3 proposals with their variants, then 3 re-tests, at 1000 rounds per side."""
+    """Two calls of 3 proposals with their variants at 1000 rounds per side, 3 re-tests at 4000."""
     spots = ([44.7, 20.7], [42.7, 22.7], [40.7, 18.7]), ([38.7, 20.7], [36.7, 18.7], [44.7, 18.7])
     start = time.perf_counter()
     with BotRound(PAPER, 1, base, PAPER_CHECK) as bots:

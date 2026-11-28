@@ -20,7 +20,7 @@ from app.layout import Layout
 log = logging.getLogger(__name__)
 
 BATCHES = 4
-ROUNDS_PER_BATCH = 250  # per arrangement; the sides are swapped for as many again
+ROUNDS_PER_BATCH = 1000  # per arrangement; the sides are swapped for as many again
 FAIR_BAND = (0.45, 0.55)  # for each of the three win shares in `is_fair`
 BACKEND_DIR = Path(__file__).resolve().parents[2]  # the child imports `app` from here
 WORKER_ARGS = ("-m", "app.agent.playtest_worker")

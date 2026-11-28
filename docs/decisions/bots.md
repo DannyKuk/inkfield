@@ -77,3 +77,29 @@
 
   A spot a short step away can still give cover (the bot in the U can step into the notch, where the far arm is between it and the shooter); only where every spot in reach lies inside the same piece is the bot uncovered in the fight (a U sealing a spawn with a notch too thin to stand in; overlapping covers sealing X, where before a spot near the other cover's edge still counted). Seeded results are unchanged: the rule needs both bots on walkable cells inside low cover, and no sample map has one.
 - **Limits:** cover more than 3 m walking from every lane cell where a fight happens still changes nothing. **Accepted limit for #149's criterion:** on the plain mirrored map, removing only side A's low cover changes nothing under any of the three rules (identical results; seeds 0 to 2 checked round for round). These bots never fight where that cover looks: it sits in the shadow of the middle full cover for every fight they have and sees only X, the column below X and the end of B's flank lane; a live B bot stands there in 1.6% of ticks, every round ends by elimination before anyone holds X, and no cover cell within 9 m of any A shooter sees its target (the review found the same with a 4 m and 6 m reach). Forcing both anchors to hold on that cover makes the side that has it lose (spawn_a side 68.8% when only B has it, seeds 0 to 9): the anchor's usual spot sees 23 of 49 points of the enemy's lane, the cover 3. Making that cover matter needs bots that fight over X, which belongs to objective play, not to the cover rule.
+
+## Round counts: 4000 per side for a verdict (2026-11-27, #323)
+
+**Decision:** the playtest stage plays 4 batches of 1000 rounds per side (4000, was 4 × 250 = 1000), and the fix round's re-test plays 4000 per side (`retest_factor = 4` in `config/fix_rounds.toml`). Screening a round's ~29 options stays at 1000 per side. No third verdict and no interval in the UI.
+
+**Why:** paper round 3's approved map showed 52.1% (re-test) and 44.1% (playtest after approval) as laid out. The issue read this as seeds spreading more than the round count allows. It doesn't: ±1.6 points is one standard deviation at 1000 rounds per side; the 95% interval is ±3.1, and two plays of one map differ by up to ±4.5. That map really plays 47.6%, 2.6 points from the band's edge, so its verdict came out unfair in 4 of 40 seeds. At 4000 per side the sd halves (0.80 points expected; 0.89 and 1.07 measured as laid out, table below) and it was fair in 24 of 24.
+
+**Measured** (team A's share as laid out, %; "round count" sd = √(p(1−p)/decided rounds); chi²/df near 1 means no extra spread):
+
+| Layout | Rounds/side | Seeds | Mean | sd over seeds | sd from round count | chi²/df | Range | Fair |
+|---|---|---|---|---|---|---|---|---|
+| Paper sample | 1000 | 24 | 51.3 | 1.87 | 1.59 | 1.39 | 47.8–55.1 | |
+| Planted no cover on A | 1000 | 24 | 16.5 | 1.16 | 1.18 | 0.97 | 13.1–18.2 | |
+| Planted X near B | 1000 | 24 | 25.8 | 1.49 | 1.39 | 1.15 | 23.6–29.2 | |
+| Paper round 3 (prompt v1) | 1000 | 40 | 47.6 | 1.67 | 1.60 | 1.09 | 43.8–51.6 | 36 of 40 |
+| Paper round 3 (prompt v1) | 4000 | 24 | 47.7 | 1.07 | 0.80 | 1.79 | 45.1–50.1 | 24 of 24 |
+| Paper sample | 4000 | 24 | 50.6 | 0.89 | 0.80 | 1.25 | 49.2–53.0 | 24 of 24 |
+
+Swapped shares and the mirrored map look the same (chi²/df 0.67–1.48 at 1000; at 4000 swapped 1.09 for round 3, 0.70 for the paper sample).
+
+- **Round 3 at 4000 (chi²/df 1.79, p ≈ 0.01) reads as chance:** it is the largest of 14 such comparisons (p ≈ 0.15 after allowing for that), the same map's swapped share at 4000 gives 1.09, and each round's seed comes from its own `SeedSequence` child, so the code has no per-seed part. No per-seed part was found; a small one (under about 0.4 points) can't be ruled out.
+
+- **Rounds are independent:** each round has its own `random.Random` from its own seed; nothing is drawn once per seed or per batch. Over 4000 rounds of one seed, a round's result doesn't predict the next (correlation −0.01, noise ±0.03), and blocks of 25 rounds spread as the round count says (0.104 vs 0.100). So several seeds are the same as more rounds.
+- **Both numbers reproduce exactly:** re-test seed 1350 gives 52.1%, playtest seeds 16–19 (round 4) 44.1%: +2.7 and −2.1 sd on a 47.6% map.
+- **Cost** (CPU time, one option in one process; paper sample, paper round 3, planted no cover, digital sample): an option at 1000 per side takes 1.1, 2.8, 2.1 and 3.4 s, at 4000 per side 2.6, 5.6, 5.2 and 6.1 s. The 3 re-tests run side by side, so a fix round takes about 1.5 to 3 s longer. The playtest stage's child uses 2 (paper) to 30 (digital) s more CPU at 4 × 1000 than at 4 × 250, about +0.25 to +4 s with 8 workers; most of its CPU is starting a pool per batch (22 to 75 s at 4 × 250). Wall times were not usable: other test runs loaded the machine (load 18 to 48 on 14 cores).
+- **Rejected:** 4000 for every option (+6 s wall per round for the screening, which only has to find the best few); a third "too close" verdict (touches every reader of the verdict and the cards); playing more only near an edge (more code, and the numbers change on exactly those maps anyway).

@@ -60,25 +60,22 @@ def test_the_paper_sample_goes_through_the_fix_rounds_to_the_scene(client: TestC
     assert run["status"] == "done", run["error"]
     assert asked == [
         (1, None, "option_1"),
-        (2, None, "option_1"),
+        (2, "no_safe_change", "skip"),
         (3, None, "option_1"),
-        (4, "no_safe_change", "skip"),
+        (4, None, "option_1"),
     ]
     approved = [(v["round"], v["option"], v["cost"]) for v in run["versions"]]
     assert approved == [
         (None, None, None),
-        (1, "option_1", 4.49),
-        (2, "option_1", 2.2),
-        (3, "option_1", 4.0),
+        (1, "option_1", 3.06),
+        (3, "option_1", 3.0),
+        (4, "option_1", 11.0),
     ]
     scene = client.get(f"/runs/{run['id']}/scene").json()
     assert scene["layout_version"] == run["versions"][-1]["version"]
     drawn = load_map("paper")
-    assert run["layout"]["walls"] == drawn["walls"]  # no wall changed
-    added = run["layout"]["covers"][len(drawn["covers"]) :]
-    assert [c["height"] for c in added] == ["full"]  # round 3's screen near spawn A
-    assert scene["note"] == (  # rule 3 is fixed; rule 9 is left
-        "No more rounds: rule 9 still fails (2 passages are narrower than 2.0 m; the narrowest, "
-        "near (22.1, 29.4), is only 1.3 m wide; widen it to at least 2.0 m or close it with a "
-        "wall). The scene is built from this map."
-    )
+    walls = run["layout"]["walls"]  # round 4 put a wall near spawn A in place of wall 16
+    assert len(walls) == len(drawn["walls"]) and drawn["walls"][16] not in walls
+    assert run["layout"]["covers"][1] != drawn["covers"][1]  # round 3 shrank cover 1
+    assert len(run["layout"]["covers"]) == len(drawn["covers"])
+    assert scene["note"] is None  # every must rule passes and the play is fair

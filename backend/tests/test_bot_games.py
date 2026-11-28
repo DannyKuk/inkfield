@@ -121,7 +121,7 @@ def test_the_patched_round_equals_the_real_one_with_one_option_missing(paper, on
     def play() -> tuple[list, list]:
         seen: list = []
         bots = rank.BotRound(paper, 1, current, rounds_per_side=ROUNDS, workers=1)
-        return bots._play("testing", layouts, 5, seen.append), seen
+        return bots._play("testing", layouts, 5, ROUNDS, seen.append), seen
 
     real, real_progress = play()
     record(layouts, ROUNDS, 5, [r for _, r in real], [0])  # the first option only

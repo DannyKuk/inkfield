@@ -182,3 +182,26 @@ def test_sandbag_rows_are_stacked_and_stay_low():
             round(bag_h * (i + 0.5), 3) for i in range(layers)
         }
         assert max(s.center[2] + s.size[2] / 2 for s in shapes) < 1.0
+
+
+@pytest.mark.parametrize("theme", sorted(THEMES))
+def test_at_rotation_0_every_variant_lies_along_the_x_axis(theme):
+    base = {"x": 50, "y": 50, "rotation_deg": 0}
+    for name, params in (
+        ("barrel", {"radius": 0.3, "height": 0.9, "variant": "pair"}),
+        ("sandbag_stack", {"length": 2.0, "layers": 1, "variant": "straight"}),
+        ("lamp", {"height": 3.0, "variant": "arm"}),
+    ):
+        shapes = PROPS[name].run(THEMES[theme], {**base, **params})
+        xs = [p[0] for s in shapes for p in _points(s)]
+        ys = [p[1] for s in shapes for p in _points(s)]
+        assert max(xs) - min(xs) > 1.5 * (max(ys) - min(ys)), name  # longer along x than y
+
+
+@pytest.mark.parametrize("theme", sorted(THEMES))
+def test_a_curved_stack_opens_toward_the_top_of_the_map_at_rotation_0(theme):
+    params = {"x": 50, "y": 50, "rotation_deg": 0, "length": 3.0, "layers": 1, "variant": "curved"}
+    bags = sorted(PROPS["sandbag_stack"].run(THEMES[theme], params), key=lambda s: s.center[0])
+    layout_y = [-b.center[1] for b in bags]  # layout y grows down the page
+    middle = layout_y[len(layout_y) // 2]
+    assert layout_y[0] < middle - 0.1 and layout_y[-1] < middle - 0.1  # both ends are higher up

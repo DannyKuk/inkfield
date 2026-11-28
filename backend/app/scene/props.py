@@ -60,7 +60,10 @@ class BarrelParams(_PropParams):
         description=f"Barrel height in metres, {BARREL_HEIGHT_M[0]} to {BARREL_HEIGHT_M[1]}."
     )
     variant: Literal["plain", "banded", "pair"] = Field(
-        description="plain: one barrel; banded: with hoops; pair: two banded barrels side by side."
+        description=(
+            "plain: one barrel; banded: with hoops; "
+            "pair: two banded barrels side by side along the x axis."
+        )
     )
 
 
@@ -72,7 +75,11 @@ class SandbagParams(_PropParams):
         description=f"Bag rows, {SANDBAG_LAYERS[0]} to {SANDBAG_LAYERS[1]}."
     )
     variant: Literal["straight", "curved"] = Field(
-        description="straight: a straight wall of bags; curved: bent into a quarter-circle arc."
+        description=(
+            "straight: a straight wall of bags along the x axis; curved: a quarter-circle arc "
+            "that at rotation 0 opens toward the top of the map (its ends point up, "
+            "the middle bulges down)."
+        )
     )
 
 
@@ -155,8 +162,8 @@ def barrel(theme: Theme, p: BarrelParams, rng: random.Random) -> list[Primitive]
     pr, f, r, h = theme.props, _Frame(p), p.radius, p.height
     out: list[Primitive] = []
 
-    def one(ly: float, hoops: bool) -> None:
-        x, y = f.at(0, ly)
+    def one(lx: float, hoops: bool) -> None:
+        x, y = f.at(lx, 0)
         out.append(
             Disc(
                 name="barrel",

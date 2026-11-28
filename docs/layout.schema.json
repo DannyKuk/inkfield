@@ -147,10 +147,12 @@
       "prefixItems": [
         {
           "exclusiveMinimum": 0,
+          "maximum": 250.0,
           "type": "number"
         },
         {
           "exclusiveMinimum": 0,
+          "maximum": 250.0,
           "type": "number"
         }
       ],

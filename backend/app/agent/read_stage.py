@@ -21,7 +21,7 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from app.layout import Cover, Layout, Markers, Wall
+from app.layout import MAX_SIDE_M, Cover, Layout, Markers, Wall
 from app.llm.cost import ledger_for
 from app.llm.decision import DecisionClient
 from app.reader import Reading
@@ -385,7 +385,14 @@ async def read_image(image: Path) -> Reading:
         raise ReadError(
             f"The sketch could not be read: the reader stopped with code {proc.returncode}."
         )
-    return pickle.loads(out)  # our own child's output, never the user's bytes
+    reading: Reading = pickle.loads(out)  # our own child's output, never the user's bytes
+    if max(reading.size_m) > MAX_SIDE_M:
+        raise ReadError(
+            f"The picture is too long and narrow: the map would be {reading.size_m[0]:g} by "
+            f"{reading.size_m[1]:g} m, and the most is {MAX_SIDE_M:g} m on a side."
+            " Take the photo closer to square."
+        )
+    return reading
 
 
 def read_upload(

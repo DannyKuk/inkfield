@@ -170,10 +170,16 @@ def test_cover_needs_three_points() -> None:
         Layout.model_validate(data)
 
 
-@pytest.mark.parametrize("size", [[0.0, 60.0], [80.0, -1.0], [80.0], [80.0, 60.0, 3.0]])
+@pytest.mark.parametrize(
+    "size", [[0.0, 60.0], [80.0, -1.0], [80.0], [80.0, 60.0, 3.0], [250.1, 60.0], [80.0, 1500.0]]
+)
 def test_bad_size_is_rejected(size: list[float]) -> None:
     with pytest.raises(ValidationError, match="size_m"):
         Layout.model_validate(invalid(size_m=size))
+
+
+def test_a_map_of_250_m_a_side_is_the_largest() -> None:
+    Layout.model_validate(invalid(size_m=[250.0, 250.0]))
 
 
 def set_at(path: tuple, value: object) -> dict:

@@ -1,6 +1,6 @@
 """POST /runs/{id}/layout: a saved edit in each run state, the races, the stream and the scene.
 
-Each test names the row of the case table in the editor-runs decision it checks.
+A test named `test_rowN_...` checks row N of the save's case table.
 """
 
 import asyncio
@@ -253,6 +253,8 @@ def test_row8_a_failed_run_with_a_layout_restarts_at_check(
     )
     new = [s["stage"] for s in run["stages"][failed_stages:]]
     assert new[0] == "check"  # the failed playtest is not retried before it
+    names = [e["event"] for e in read_events(client, run_id, lambda e: e["event"] == "question")]
+    assert "error" not in names and "edited" in names  # the old pass's end is skipped
 
 
 def test_row9_a_stalled_run_with_a_layout_drops_its_pending_node(settings: Settings) -> None:
@@ -488,6 +490,30 @@ def test_a_stream_from_the_start_follows_the_new_pass_to_its_end(client: TestCli
     assert after[0] == "check"
     ids = [e["id"] for e in events]
     assert ids == sorted(ids)  # ids carry on; the skipped one leaves a gap
+
+
+def test_a_save_while_a_stream_replays_does_not_end_it_on_the_old_end(
+    settings: Settings,
+) -> None:
+    async def body() -> None:
+        async with PipelineRunner.open(settings) as runner:
+            app = FakeApp(runner)
+            run_id, graph_input = runner.create(layout=sample_layout())
+            run = await runner.run(run_id, graph_input)
+            await runner.answer(run_id, run.question["interrupt_id"], "stop")
+            stream = events_route.run_events(run_id, SimpleNamespace(app=app), 0)  # type: ignore[arg-type]
+            seen = [(await anext(stream)).event]  # the replay has begun, the old end ahead
+            assert await app.state.drivers.save_edit(run_id, edited(), 1) == 2
+            await asyncio.gather(*app.state.drivers._tasks.values())  # the new pass asks, idle
+            async for event in stream:
+                seen.append(event.event)
+                if event.event == "question" and "edited" in seen:
+                    break
+            await stream.aclose()
+            assert "finished" not in seen and "edited" in seen
+            await app.state.drivers.shutdown()
+
+    asyncio.run(body())
 
 
 async def _stream_during_a_held_save(

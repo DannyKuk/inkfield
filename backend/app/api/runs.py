@@ -244,17 +244,7 @@ async def _edit_body(request: Request) -> EditIn:
         ) from error
 
 
-_EDIT_BODY = {
-    "requestBody": {
-        "required": True,
-        "content": {"application/json": {"schema": EditIn.model_json_schema()}},
-    }
-}
-
-
-@router.post(
-    "/runs/{run_id}/layout", status_code=202, response_model=RunOut, openapi_extra=_EDIT_BODY
-)
+@router.post("/runs/{run_id}/layout", status_code=202, response_model=RunOut)
 async def save_layout(run_id: str, request: Request) -> RunOut:
     """Saves an edited layout as a new version and runs again from the rule checks."""
     _runner(request).store.get(run_id)  # 404 before the body

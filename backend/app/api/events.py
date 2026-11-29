@@ -92,12 +92,14 @@ async def run_events(
             latest = runner.history.last(run_id)
             held = False
             for event in events:
-                if event.event in TERMINAL and latest and event.id != latest.id:
-                    after = event.id  # an edit came after it: not the end
-                    continue
-                if event.event in TERMINAL and busy:
-                    held = True  # a save may follow it; the driver's end wakes this loop
-                    break
+                if event.event in TERMINAL:  # read afresh: a save may have come while we sent
+                    newest = runner.history.last(run_id)
+                    if newest and event.id != newest.id:
+                        after = event.id  # an edit came after it: not the end
+                        continue
+                    if drivers.busy(run_id) or runner.is_active(run_id):
+                        held = True  # a save may follow it; the driver's end wakes this loop
+                        break
                 after = event.id
                 yield ServerSentEvent(data=event.data, event=event.event, id=str(event.id))
                 if event.event in TERMINAL:

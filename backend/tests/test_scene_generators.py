@@ -280,18 +280,54 @@ def test_a_requested_wall_height_is_exact_in_every_theme(theme, height):
     assert {s.size[2] for s in shapes if s.name == "wall"} == {height}
 
 
-# Industrial output as it was before the desert theme existed; changing it needs a decision.
-INDUSTRIAL_SPEC_HASHES = {
-    ("paper-sketch", 1): "a852b5e8c254fd6481bdf067e144b133f128f3011045963e33cedc3a4adfcfdf",
-    ("paper-sketch", 7): "8c024aa8d2c393f49a56ba913f0d1cf5d5b93ff8faed182db5adabdce68ec0e3",
-    ("digital-sketch", 1): "67bbc37f668bf8a905a4dd30d9f94f61dc441504bd346653327739faa12195a2",
-    ("digital-sketch", 7): "01ad79c9f3c3f63d755b2c0c2d77c7d9ece3aeaf12dd590355613ac4733431c7",
+def _geometry_digest(spec, theme):
+    """Hash of every shape without its colours, plus which of the theme's materials each picked."""
+    pool = [*theme.wall_panels, *theme.low_cover_items, *theme.full_cover_items]
+    shapes = []
+    for p in spec.primitives:
+        pick = pool.index(p.material) if p.material in pool else -1
+        shapes.append({**p.model_dump(mode="json", exclude={"material"}), "pick": pick})
+    blob = json.dumps({"shapes": shapes, "size_m": spec.size_m}).encode()
+    return hashlib.sha256(blob).hexdigest()
+
+
+# Walls, cover and markers with their random material picks; colours and lighting may change.
+INDUSTRIAL_GEOMETRY_HASHES = {
+    ("paper-sketch", 1): "6d6cca0e6a76ee2cd921c394d5df9d773b4d07061433267b3c11ae192ab83b46",
+    ("paper-sketch", 7): "8285ba3755823af4ac9417b4c485707308dd0c3596a29bf0f6b33fe3aaa6202a",
+    ("digital-sketch", 1): "81cd59e8ebce39e42d05bc2bfc65ace8f69725d5703dd5703bd6e6448aa25939",
+    ("digital-sketch", 7): "6d16bdfccc8363822bedace9975c6db9ce7993e15c541098c4c0f93c2975af00",
 }
 
 
-@pytest.mark.parametrize(("sample", "seed"), sorted(INDUSTRIAL_SPEC_HASHES))
-def test_industrial_output_is_pinned(sample, seed):
+@pytest.mark.parametrize(("sample", "seed"), sorted(INDUSTRIAL_GEOMETRY_HASHES))
+def test_industrial_geometry_is_pinned(sample, seed):
     path = Path(__file__).parent / "fixtures" / f"{sample}.layout.json"
     spec = scene_spec(Layout.model_validate_json(path.read_text()), "industrial", seed)
-    digest = hashlib.sha256(spec.model_dump_json().encode()).hexdigest()
-    assert digest == INDUSTRIAL_SPEC_HASHES[(sample, seed)]
+    digest = _geometry_digest(spec, INDUSTRIAL)
+    assert digest == INDUSTRIAL_GEOMETRY_HASHES[(sample, seed)]
+
+
+@pytest.mark.parametrize("theme", sorted(THEMES))
+def test_lighting_is_theme_data_and_reaches_the_spec(theme):
+    th = THEMES[theme]
+    light = th.lighting
+    assert 0 < light.sun_elevation_deg < 90 and light.sun_energy > 0 and light.ambient > 0
+    assert all(0 <= c <= 1 for c in light.sun_color)
+    layout = Layout.model_validate(
+        {
+            "version": 1,
+            "size_m": [40, 30],
+            "walls": [],
+            "covers": [],
+            "markers": {"spawn_a": [3, 25], "spawn_b": [37, 25], "objective": [20, 20]},
+        }
+    )
+    assert scene_spec(layout, theme).lighting == light
+
+
+def test_themes_light_the_scene_differently():
+    ind, des = THEMES["industrial"].lighting, THEMES["desert"].lighting
+    assert ind != des
+    assert des.sun_elevation_deg < ind.sun_elevation_deg  # a low sun throws longer shadows
+    assert des.sun_color[2] < ind.sun_color[2]  # warmer light

@@ -32,7 +32,7 @@ def scene_spec(layout: Layout, theme: str = "industrial", seed: int = 1) -> Scen
     for kind in ("spawn_a", "spawn_b", "objective"):
         x, y = getattr(layout.markers, kind)
         run("marker", {"kind": kind, "x": x, "y": y})
-    return SceneSpec(primitives=shapes, size_m=layout.size_m, sky=th.sky)
+    return SceneSpec(primitives=shapes, size_m=layout.size_m, sky=th.sky, lighting=th.lighting)
 
 
 def _blender_args(

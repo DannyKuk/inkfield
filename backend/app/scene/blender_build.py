@@ -18,7 +18,7 @@ _mats: dict = {}
 
 
 def mat(m):
-    key = (tuple(m["rgb"]), m["rough"], m["metal"])
+    key = (tuple(m["rgb"]), m["rough"], m["metal"], m["emit"])
     if key not in _mats:
         bm = bpy.data.materials.new(f"m{len(_mats)}")
         bm.use_nodes = True
@@ -26,6 +26,9 @@ def mat(m):
         b.inputs["Base Color"].default_value = (*m["rgb"], 1)
         b.inputs["Roughness"].default_value = m["rough"]
         b.inputs["Metallic"].default_value = m["metal"]
+        if m["emit"]:
+            b.inputs["Emission Color"].default_value = (*m["rgb"], 1)
+            b.inputs["Emission Strength"].default_value = m["emit"]
         _mats[key] = bm
     return _mats[key]
 
@@ -109,16 +112,23 @@ def render_preview(spec, path):
     sc.render.resolution_percentage = 100
     sc.eevee.taa_render_samples = PREVIEW_SAMPLES
     sc.view_settings.look = "AgX - Medium High Contrast"
+    light = spec["lighting"]
+    sc.view_settings.exposure = light["exposure"]
     world = bpy.data.worlds.new("world")
     world.use_nodes = True
     bg = world.node_tree.nodes["Background"]
     bg.inputs["Color"].default_value = (*spec["sky"], 1)
-    bg.inputs["Strength"].default_value = 0.35
+    bg.inputs["Strength"].default_value = light["ambient"]
     sc.world = world
     sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
-    sun.data.energy = 3.5
-    sun.data.angle = math.radians(3)
-    sun.rotation_euler = (math.radians(50), 0, math.radians(35))
+    sun.data.energy = light["sun_energy"]
+    sun.data.color = light["sun_color"]
+    sun.data.angle = math.radians(light["sun_softness_deg"])
+    sun.rotation_euler = (
+        math.radians(90 - light["sun_elevation_deg"]),
+        0,
+        math.radians(light["sun_azimuth_deg"]),
+    )
     sc.collection.objects.link(sun)
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
     cam.data.lens = 28

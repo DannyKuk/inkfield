@@ -4,6 +4,7 @@ A test named `test_rowN_...` checks row N of the save's case table.
 """
 
 import asyncio
+import sqlite3
 import threading
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -96,12 +97,15 @@ def gated_playtest(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 @pytest.fixture
 def reader(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """Uploads read as `reader.result()`, after `reader.release` if `reader.gated`."""
-    reader = SimpleNamespace(gated=False, release=threading.Event(), result=None)
+    reader = SimpleNamespace(
+        gated=False, started=threading.Event(), release=threading.Event(), result=None
+    )
 
     async def no_reading(image: Any) -> Any:
         return SimpleNamespace(image=None)
 
     def read_upload(*args: Any) -> Any:
+        reader.started.set()
         if reader.gated:
             assert reader.release.wait(30)
         return reader.result()
@@ -160,6 +164,28 @@ def test_row4_a_read_that_failed_has_nothing_to_edit(client: TestClient, reader)
     assert (run["status"], run["versions"]) == ("failed", [])
     assert_error(save(client, run_id, sample_layout(), 1), 409, "conflict")
     assert client.get(f"/runs/{run_id}").json()["status"] == "failed"
+
+
+def test_row4_a_read_that_stalled_has_nothing_to_edit(settings: Settings, reader) -> None:
+    reader.gated = True
+
+    async def body() -> None:
+        async with PipelineRunner.open(settings) as runner:
+            run_id, graph_input = runner.create(upload=str(settings.data_dir / "sketch.png"))
+            task = asyncio.create_task(runner.run(run_id, graph_input))
+            assert await asyncio.to_thread(reader.started.wait, 30)
+            task.cancel()  # a shutdown while reading
+            reader.release.set()  # the read pass ends; the cancel goes on
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert (await runner.view(run_id)).status is RunStatus.STALLED
+            drivers = RunDrivers(runner)
+            with pytest.raises(RunConflict, match="nothing to edit yet"):
+                await drivers.save_edit(run_id, sample_layout(), 1)
+            assert not drivers.busy(run_id)
+            assert (await runner.state(run_id)).get("layout_versions", []) == []
+
+    asyncio.run(body())
 
 
 # -- refused: running or waiting (rows 5 and 6) ----------------------------------------------
@@ -470,6 +496,107 @@ def test_a_new_scene_is_built_beside_the_old_one(client: TestClient, settings: S
     assert client.get(f"/runs/{run_id}/scene").json()["layout_version"] == 2
     folders = sorted(p.name for p in (settings.run_files_dir / run_id).iterdir())
     assert folders == ["scene-v1", "scene-v2"]
+
+
+def test_an_old_scene_without_a_version_is_not_current_after_an_edit(
+    client: TestClient,
+) -> None:
+    run_id, _ = done_run(client)
+    runner = client.app.state.runner
+    real_state = runner.state
+
+    async def unversioned(run: str) -> dict[str, Any]:  # a scene built before it kept its version
+        state = dict(await real_state(run))
+        state["scene"] = {k: v for k, v in state["scene"].items() if k != "layout_version"}
+        return state
+
+    runner.state = unversioned
+    try:
+        assert client.get(f"/runs/{run_id}/scene").json()["layout_version"] == 1  # newest
+        assert save(client, run_id, edited(), 1).status_code == 202
+        settle(client, run_id)
+        assert client.get(f"/runs/{run_id}/scene").json()["layout_version"] is None
+    finally:
+        runner.state = real_state
+
+
+# -- a save that fails half-way -----------------------------------------------------------------
+
+
+def test_a_save_that_fails_after_the_checkpoint_write_still_happens(settings: Settings) -> None:
+    async def body() -> None:
+        async with PipelineRunner.open(settings) as runner:
+            run_id, graph_input = runner.create(layout=sample_layout())
+            run = await runner.run(run_id, graph_input)
+            await runner.answer(run_id, run.question["interrupt_id"], "stop")
+            fails = {"update": 2, "append": 1}
+            real_update, real_append = runner.store.update, runner.history.append
+
+            def update(*args: Any, **kwargs: Any) -> None:
+                if fails["update"]:
+                    fails["update"] -= 1
+                    raise sqlite3.OperationalError("database is locked")
+                real_update(*args, **kwargs)
+
+            def append(run: str, event: str, data: dict[str, Any]) -> int:
+                if event == "edited" and fails["append"]:
+                    fails["append"] -= 1
+                    raise sqlite3.OperationalError("database is locked")
+                return real_append(run, event, data)
+
+            runner.store.update = update  # type: ignore[method-assign]
+            runner.history.append = append  # type: ignore[method-assign]
+            drivers = RunDrivers(runner)
+            assert await drivers.save_edit(run_id, edited(), 1) == 2
+            await asyncio.gather(*drivers._tasks.values())
+            assert fails == {"update": 0, "append": 0}
+            names = [e.event for e in runner.history.after(run_id)]
+            assert names.count("edited") == 1
+            run = await runner.view(run_id)
+            assert (run.status, run.question["round"], run.layout_versions) == (
+                RunStatus.WAITING,
+                1,
+                2,
+            )
+
+    asyncio.run(body())
+
+
+def test_a_cancel_during_the_checkpoint_write_leaves_a_whole_save(settings: Settings) -> None:
+    async def body() -> None:
+        async with PipelineRunner.open(settings) as runner:
+            run_id, graph_input = runner.create(layout=sample_layout())
+            run = await runner.run(run_id, graph_input)
+            await runner.answer(run_id, run.question["interrupt_id"], "stop")
+            reached, release = asyncio.Event(), asyncio.Event()
+            real = runner.graph.aupdate_state
+
+            async def slow_write(*args: Any, **kwargs: Any) -> Any:
+                reached.set()
+                await release.wait()
+                return await real(*args, **kwargs)
+
+            runner.graph.aupdate_state = slow_write  # type: ignore[method-assign]
+            drivers = RunDrivers(runner)
+            saving = asyncio.create_task(drivers.save_edit(run_id, edited(), 1))
+            await reached.wait()
+            job = drivers._tasks[run_id]
+            job.cancel()  # a shutdown while the checkpoint is being written
+            for _ in range(5):
+                await asyncio.sleep(0)
+            release.set()
+            assert await saving == 2  # the save happened, so the route says so
+            with pytest.raises(asyncio.CancelledError):
+                await job
+            runner.graph.aupdate_state = real  # type: ignore[method-assign]
+            last = runner.history.last(run_id)
+            assert last and (last.event, last.data) == ("edited", {"version": 2})
+            run = await runner.view(run_id)
+            assert (run.status, run.layout_versions) == (RunStatus.STALLED, 2)
+            assert await drivers.save_edit(run_id, edited(), 2) == 3  # a save restarts it
+            await asyncio.gather(*drivers._tasks.values())
+
+    asyncio.run(body())
 
 
 # -- the event stream --------------------------------------------------------------------------

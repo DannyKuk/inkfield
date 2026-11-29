@@ -1,6 +1,7 @@
 """A saved edit keeps an `outside` answer only while the ground it takes stays within what it
 took."""
 
+import numpy as np
 import pytest
 
 from app.agent.edit import kept_outside, taken
@@ -64,6 +65,28 @@ def test_o7_new_cut_off_ground_with_no_answer_stays_on_the_map() -> None:
     gap = make(**SLANTED)  # the edit opened the gap: ground is cut off, nobody answered it
     out = kept_outside(gap, closed)
     assert out.outside == [] and lost(out) == 0
+
+
+def test_answers_that_together_take_new_shared_ground_are_all_dropped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ground markers reach only through two answered regions goes with both, so it is in neither
+    point's own ground: here the edit makes such ground (cell 2) where the base had none."""
+    p, q = (1.0, 1.0), (3.0, 1.0)
+    base = make(size=(20.0, 20.0)).model_copy(update={"outside": [p, q]})
+    edit = base.model_copy(update={"theme": "desert"})
+
+    def lost_ground(layout: Layout, grid) -> np.ndarray:  # cell 0: p's region, 1: q's, 2: shared
+        cells = np.zeros((1, 3), bool)
+        for i, point in enumerate((p, q)):
+            cells[0, i] = point in layout.outside
+        cells[0, 2] = layout.theme == "desert" and len(layout.outside) == 2
+        return cells
+
+    monkeypatch.setattr("app.agent.edit.lost_ground", lost_ground)
+    assert kept_outside(edit.model_copy(update={"outside": [p]}), base).outside == [p]  # alone
+    assert kept_outside(edit, base).outside == []  # together they take cell 2: none is kept
+    assert kept_outside(base, base).outside == [p, q]  # no new shared ground: both kept
 
 
 def test_a_point_that_was_never_answered_is_dropped() -> None:

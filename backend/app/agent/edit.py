@@ -7,10 +7,14 @@ from app.rules.grid import Grid
 from app.rules.map_area import lost_ground
 
 
+def lost(layout: Layout) -> np.ndarray:
+    """(rows, cols) bool: the ground markers walk to that the layout's `outside` points take."""
+    return lost_ground(layout, Grid.from_layout(layout))
+
+
 def taken(layout: Layout, point: Point) -> np.ndarray:
     """(rows, cols) bool: the ground markers walk to that goes when `point` alone is outside."""
-    alone = layout.model_copy(update={"outside": [point]})
-    return lost_ground(alone, Grid.from_layout(alone))
+    return lost(layout.model_copy(update={"outside": [point]}))
 
 
 def _within(inner: np.ndarray, outer: np.ndarray) -> bool:
@@ -23,7 +27,10 @@ def _within(inner: np.ndarray, outer: np.ndarray) -> bool:
 
 def kept_outside(edited: Layout, base: Layout) -> Layout:
     """`edited` with only the points that were answered on `base` and take no ground there that
-    they did not take on `base`; any other point is dropped, so its ground stays on the map."""
+    they did not take on `base`; any other point is dropped, so its ground stays on the map.
+
+    Together the kept points may also take ground markers reach only through their regions; if
+    that is more than the base's answers took together, every point is dropped."""
     answered = {tuple(p) for p in base.outside}
     kept = []
     for point in edited.outside:
@@ -32,4 +39,7 @@ def kept_outside(edited: Layout, base: Layout) -> Layout:
         now = taken(edited, point)
         if now.any() and _within(now, taken(base, point)):
             kept.append(point)
-    return edited.model_copy(update={"outside": kept})
+    out = edited.model_copy(update={"outside": kept})
+    if kept and not _within(lost(out), lost(base)):
+        return edited.model_copy(update={"outside": []})
+    return out

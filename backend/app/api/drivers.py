@@ -53,16 +53,20 @@ class RunDrivers:
     async def _save(
         self, run_id: str, layout: dict[str, Any], base: int, written: asyncio.Future[int]
     ) -> None:
-        try:
-            version = await self.runner.save_edit(run_id, layout, base)
-        except asyncio.CancelledError:
-            written.cancel()
-            raise
-        except Exception as error:  # refused (or broken): nothing was written, the graph stays
+        def saved(version: int) -> None:  # the checkpoint holds it: the save has happened
             if not written.done():
+                written.set_result(version)
+
+        try:
+            await self.runner.save_edit(run_id, layout, base, saved)
+        except asyncio.CancelledError:
+            written.cancel()  # no-op once saved: the run then waits as `stalled` at check
+            raise
+        except Exception as error:
+            if not written.done():  # refused, or the checkpoint write failed: nothing was saved
                 written.set_exception(error)
-            return
-        written.set_result(version)
+                return
+            log.exception("run %s: the edit was saved, a later step failed", run_id)
         await self._drive(run_id, None)
 
     async def _drive(self, run_id: str, graph_input: dict[str, Any] | Command | None) -> None:

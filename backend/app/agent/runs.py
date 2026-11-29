@@ -5,7 +5,7 @@ import logging
 import sqlite3
 import time
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import aclosing, asynccontextmanager, closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -192,6 +192,22 @@ def _connect(path: Path) -> sqlite3.Connection:
 
 def _run(row: sqlite3.Row) -> Run:
     return Run(**{**dict(row), "status": RunStatus(row["status"])})
+
+
+WRITE_TRIES = 5
+
+
+async def _until_written(write: Callable[[], Any]) -> None:
+    """`write` again after a SQLite error (a locked file); after the last try it is only logged."""
+    for attempt in range(WRITE_TRIES):
+        try:
+            write()
+            return
+        except sqlite3.Error:
+            if attempt == WRITE_TRIES - 1:
+                log.exception("a write after a saved edit failed %s times", WRITE_TRIES)
+                return
+            await asyncio.sleep(0.05 * 2**attempt)
 
 
 def _config(run_id: str) -> dict[str, Any]:
@@ -469,11 +485,20 @@ class PipelineRunner:
         run, snap = await self._truth(run_id)
         refuse_edit(run, snap.values.get("layout_versions", []), base_version, busy)
 
-    async def save_edit(self, run_id: str, layout: dict[str, Any], base_version: int) -> int:
+    async def save_edit(
+        self,
+        run_id: str,
+        layout: dict[str, Any],
+        base_version: int,
+        on_written: Callable[[int], None] | None = None,
+    ) -> int:
         """Stores an edit as a new version and points the graph at `check`; returns the version.
 
         Only while the run is claimed, so nothing runs in between: the checks run again here,
-        and a refusal (`RunConflict`, `NoChange`) leaves the run as it was. The graph is not run.
+        and a refusal (`RunConflict`, `NoChange`) or a failed checkpoint write leaves the run as
+        it was. Once the checkpoint holds the version the save has happened: `on_written` gets
+        it, and a cancel waits until the row and the `edited` event are written too. The graph
+        is not run.
         """
         run, snap = await self._truth(run_id)
         versions = snap.values.get("layout_versions", [])
@@ -497,13 +522,38 @@ class PipelineRunner:
             "read_question": None,
             "read_again": False,
         }
+        write = asyncio.ensure_future(self._write_edit(run_id, update, version, on_written))
+        try:
+            await asyncio.shield(write)
+        except asyncio.CancelledError:
+            while not write.done():  # half a save is never left behind
+                try:
+                    await asyncio.wait({write})
+                except asyncio.CancelledError:
+                    pass
+            if not write.cancelled():
+                write.exception()  # retrieved: a failed write is the caller's refusal
+            raise
+        return version
+
+    async def _write_edit(
+        self,
+        run_id: str,
+        update: PipelineState,
+        version: int,
+        on_written: Callable[[int], None] | None,
+    ) -> None:
         # As if `read` had just made it: `next` becomes check, and a failed or pending node goes.
         await self.graph.aupdate_state(_config(run_id), update, as_node="read")
-        self.store.update(
-            run_id, status=RunStatus.STALLED, error=None, layout_versions=len(versions) + 1
+        if on_written:
+            on_written(version)
+        count = len(update["layout_versions"])
+        await _until_written(
+            lambda: self.store.update(
+                run_id, status=RunStatus.STALLED, error=None, layout_versions=count
+            )
         )
-        self._record(run_id, EDITED, {"version": version})
-        return version
+        await _until_written(lambda: self.history.append(run_id, EDITED, {"version": version}))
 
     def resume_input(self, run: Run, interrupt_id: str, answer: Any) -> Command:
         """The `Command` that answers one question; it carries the question's id."""

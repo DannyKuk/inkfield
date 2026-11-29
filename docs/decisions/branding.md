@@ -19,3 +19,45 @@ Cleanest: Napkin Arena, Sketchground, Greyline. Mapsmith and Blockout are listed
 ## Choice
 
 **Inkfield** (the user, 2026-11-29). It is the product's name in the app, README, showcase, video and logo (#361). The repo keeps its name `map-prototyper`: a rename touches the board script and doc links for no gain to users, and GitHub would redirect the old URLs anyway.
+
+# Branding: colour and type
+
+Decided in #362 (part of #84). All tokens live in `frontend/src/app/globals.css`.
+
+## Palette
+
+- **Paper and ink.** The background is a warm off-white (like a sketch pad), text is a very dark blue-violet ink. Dark mode is the same ink, deep, with paper-coloured text.
+- **One accent: ink indigo** (hue 275). Buttons, focus rings and the logo use it. It sits away from the colours that carry meaning in the map: red (must-rule broken), amber (should-rule), sky (spawn A), orange (spawn B), emerald (objective). No brand colour is red, amber, green or orange, so a status never looks like decoration.
+- The status colours themselves are unchanged. `--destructive` is darker in light mode so red text passes AA on paper.
+
+| Token | Light | Dark |
+|---|---|---|
+| background | `#fcfaf6` | `#11131d` |
+| foreground | `#16192b` | `#f1eee9` |
+| card | `#fffdfa` | `#191c29` |
+| primary | `#33379b` | `#a3b2fe` |
+| muted-foreground | `#595d6c` | `#a6aabb` |
+| destructive | `#c2181d` | `#ff696d` |
+| ring | `#5965cd` | `#6977d3` |
+
+## Contrast (WCAG 2.x, AA = 4.5 for text, 3 for UI parts)
+
+| Pair | Light | Dark |
+|---|---|---|
+| foreground on background | 16.7 | 16.0 |
+| foreground on card | 17.1 | 14.6 |
+| muted-foreground on background | 6.3 | 8.0 |
+| muted-foreground on muted | 5.8 | 6.3 |
+| primary-foreground on primary (button) | 9.3 | 9.0 |
+| accent-foreground on accent | 13.3 | 11.1 |
+| destructive on background (text) | 5.9 | 6.6 |
+| primary on background (links, icons) | 9.3 | 9.1 |
+| ring on background (focus, needs 3) | 4.8 | 4.6 |
+
+Known gap, not changed here: the should-rule amber outline on the map (`amber-500`) is 2.1 on the light background, under the 3 needed for graphics. It is dashed and always paired with text, but a later ticket should darken it in light mode. Card and input borders are quiet (1.4 to 1.6), like the shadcn defaults.
+
+## Type
+
+- **Headings: Bricolage Grotesque** (Google font via `next/font`). It has some character at heading sizes without being loud, and is free and variable. It is used for `h1` to `h3` and shadcn's `font-heading` (card and dialog titles).
+- **Body: Geist Sans, code: Geist Mono**, kept from the template: they read well at the small sizes the editor and rule badges need.
+- Radius goes from 0.625rem to 0.5rem, a little crisper for a tool.

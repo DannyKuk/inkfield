@@ -104,13 +104,22 @@ def _rotate(q, v):
     return v + 2 * np.cross(u, np.cross(u, v) + w * v)
 
 
-def read_nodes(path: Path) -> list[tuple[str, np.ndarray]]:
-    """Every mesh node as (base name, triangles (T, 3, 3) in glTF world space, y up)."""
+def read_gltf(path: Path) -> tuple[dict, bytes]:
     data = path.read_bytes()
     json_len = struct.unpack("<I", data[12:16])[0]
     gltf = json.loads(data[20 : 20 + json_len])
     bin_at = 20 + json_len
-    binary = data[bin_at + 8 : bin_at + 8 + struct.unpack("<I", data[bin_at : bin_at + 4])[0]]
+    return gltf, data[bin_at + 8 : bin_at + 8 + struct.unpack("<I", data[bin_at : bin_at + 4])[0]]
+
+
+def base_name(name: str) -> str:
+    """`wall_012-col` to `wall`."""
+    return re.sub(r"(_\d+)?(-col)?$", "", name)
+
+
+def read_nodes(path: Path) -> list[tuple[str, np.ndarray]]:
+    """Every mesh node as (base name, triangles (T, 3, 3) in glTF world space, y up)."""
+    gltf, binary = read_gltf(path)
     nodes = []
     for node in gltf["nodes"]:
         if "mesh" not in node:
@@ -123,7 +132,7 @@ def read_nodes(path: Path) -> list[tuple[str, np.ndarray]]:
                 "translation", [0] * 3
             )
             idx = _accessor(gltf, binary, prim["indices"]).ravel().astype(int)
-            nodes.append((re.sub(r"\.\d+$", "", node["name"]), pos[idx].reshape(-1, 3, 3)))
+            nodes.append((base_name(node["name"]), pos[idx].reshape(-1, 3, 3)))
     return nodes
 
 
@@ -265,3 +274,15 @@ def test_cover_heights_match_the_theme(built, sample, theme):
     ):
         tops = [t[:, :, 1].max() for n, t in nodes if n == name]
         assert tops == pytest.approx([height] * len(tops), abs=TOLERANCE_M)
+
+
+@pytest.mark.parametrize("sample", SAMPLES)
+def test_solid_parts_end_in_col_and_every_node_name_is_unique(built, sample):
+    gltf, _ = read_gltf(built(sample, "industrial")[0])
+    names = [n["name"] for n in gltf["nodes"] if "mesh" in n]
+    assert len(set(names)) == len(names)
+    for name in names:
+        solid = base_name(name) in {"floor", "wall", "low_cover", "container"}
+        assert name.endswith("-col") == solid, name
+    for marker in ("spawn_a", "spawn_b", "objective"):
+        assert marker in names  # the viewer finds markers by name

@@ -1,4 +1,4 @@
-"""Where props may stand: every example case of the scene-dressing decision, by its row id."""
+"""Where props may stand: every example case, by its row id."""
 
 from functools import cache
 
@@ -165,6 +165,14 @@ def test_bad_calls_raise_instead_of_getting_a_reason():
         placement("NOOUT").check("tree", {})
     with pytest.raises(ValidationError):
         placement("NOOUT").check("crate", {**crate(52.0, 20.0)[1], "size": 9.0})
+
+
+def test_a_tall_prop_seen_from_one_side_only_blocks_nothing():
+    # S4 with the right slit walled shut: walk ground still sees the crate, but nothing behind it
+    shut = [w for w in SLIT_POCKET if w[0][0] != 34.0] + [((34.0, 10.0), (34.0, 14.0))]
+    ground = Placement(layout([*OUTLINE, LEFT, *POCKET, *shut, *FILLED]))
+    assert ground._sight.visible_from((32.0, 12.0), ground._seen_from).any()
+    assert ground.check(*crate(32.0, 12.0, size=1.0, variant="stacked")).allowed
 
 
 def test_check_placement_checks_one_call():

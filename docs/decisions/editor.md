@@ -122,7 +122,7 @@ Checked in this order; the first that fails is shown.
 
 Where the table is silent, the code does this. Each is a unit test.
 
-- **Moved items and "a problem it creates":** a wall or cover that is moved or dragged is refused only for a problem it did not have before the drag (a zero-length wall, a marker under it, a cover problem of a kind it did not have). A marker, or a corner or wall end, is always judged at its new spot.
+- **Moved items and "a problem it creates":** a wall or cover that is moved or dragged is refused only for a problem it did not have before the drag (a zero-length wall, a marker under it, a cover problem of a kind it did not have), also when it is dragged by a corner or an end. A marker, and anything newly drawn, is judged outright.
 - **Ties:** equal distances go to the item drawn last (within one wall, end b over end a). Snapping, picking and erasing alike.
 - **Marker badge:** its radius is an input of the view (default: reach).
 - **Half steps:** whole-shape moves round halves up on both signs: -0.25 gives 0, -0.75 gives -0.5.

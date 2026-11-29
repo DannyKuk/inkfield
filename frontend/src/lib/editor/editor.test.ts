@@ -139,14 +139,49 @@ describe("Snapping", () => {
     expect(edit.state.layout.covers[0].points[0]).toEqual([10, 10]);
   });
 
-  test("dragging a wall end never snaps to the ends being dragged nor the same wall's other end", () => {
+  test("dragging a wall end never snaps to the same wall's other end", () => {
+    const d = map({ walls: [wall([10, 10], [14.2, 10.1])] });
+    const r = drag(ed(d, "select"), [10, 10], [[14.2, 10.1]]);
+    expect(r.refused).toBeNull();
+    expect(r.state.layout.walls[0].a).toEqual([14, 10]);
+  });
+
+  test("dragging a wall end never snaps to the ends being dragged", () => {
     const d = map({ walls: [wall([10, 10], [14, 10]), wall([10.2, 10.1], [10, 30])] });
-    // the cursor is at the other end of the same wall, then at the end being dragged
-    const s = ed(d, "select");
-    const a = drag(s, [10, 10], [[14.2, 10]]);
-    expect(a.refused).toBe("A wall needs two different ends.");
-    const b = drag(s, [10, 10], [[10.1, 10.1], [10.2, 10.1]]);
-    expect(b.state.layout.walls[0].a).toEqual([10, 10]);
+    const r = drag(ed(d, "select"), [10, 10], [[10.3, 10.1]]);
+    expect(r.state.layout.walls[0].a).toEqual([10.5, 10]);
+    expect(r.state.layout.walls[1].a).toEqual([10.5, 10]);
+  });
+
+  test("equal distances go to the item drawn last, in snapping and in picking", () => {
+    const d = map({ walls: [wall([12, 14], [12, 40]), wall([13, 14], [40, 40])] });
+    expect(snapPoint(d, [12.5, 14], view)).toEqual([13, 14]);
+    expect(press(ed(d, "select"), [12.5, 14], view).selection).toEqual({ kind: "wallEnd", wall: 1, end: "a" });
+  });
+
+  test("Select picks a cover from inside only, not from just outside its edge", () => {
+    const d = map({ covers: [square(20, 20, 30, 30)] });
+    expect(press(ed(d, "select"), [30.3, 25], view).selection).toBeNull();
+    expect(press(ed(d, "select"), [29.7, 25], view).selection).toEqual({ kind: "cover", cover: 0 });
+  });
+
+  test("a wall dragged by its line is refused when a joined end of another wall would leave the map", () => {
+    const d = map({ walls: [wall([10, 0.5], [20, 0.5]), wall([10.1, 0.2], [10.1, 20])] });
+    const r = drag(ed(d, "select"), [15, 0.5], [[15, 0.1]]);
+    expect(r.refused).toBe("That's outside the map (80 × 60 m).");
+    expect(r.state.layout).toBe(d);
+  });
+
+  test("a click that snaps onto a wall end lying off the map is refused", () => {
+    const d = map({ walls: [wall([80.5, 10], [70, 10])] });
+    expect(click(ed(d, "wall"), [79.9, 10], view).refused).toBe("That's outside the map (80 × 60 m).");
+  });
+
+  test("a cover that already has a problem can still be dragged by a corner that adds none", () => {
+    const d = map({ covers: [{ points: [[10, 10], [20, 10], [10, 20], [20, 20]], height: "low" }] });
+    const r = drag(ed(d, "select"), [10, 10], [[11, 10]]);
+    expect(r.refused).toBeNull();
+    expect(r.state.layout.covers[0].points[0]).toEqual([11, 10]);
   });
 
   test("moving a whole cover snaps the move in 0.5 m steps and keeps the shape", () => {
@@ -333,6 +368,11 @@ describe("Cover shapes", () => {
 
   test("closing a line of corners: no area, not a crossing", () => {
     const { edit } = draw([[10, 10], [14, 10], [18, 10], [10, 10]]);
+    expect(edit.refused).toBe("This cover has no area: its corners are in a line.");
+  });
+
+  test("the line (0, 0), (1, 0), (2, 0) closed gets no area (at a zoom where 1 m is out of reach)", () => {
+    const { edit } = clicks(ed(map(), "low"), [[0, 0], [1, 0], [2, 0], [0, 0]], { reach: 0.25 });
     expect(edit.refused).toBe("This cover has no area: its corners are in a line.");
   });
 
@@ -763,6 +803,17 @@ describe("Undo and redo", () => {
     const u = undo(open);
     expect(u.cover).toBeNull();
     expect(u.layout).toBe(open.layout);
+  });
+
+  test("redo drops a chain or a half-drawn cover in progress, then redoes", () => {
+    const undone = undo(click(ed(map(), "A"), [10, 10], view).state);
+    const chain = click(setTool(undone, "wall"), [30, 30], view).state;
+    expect(chain.chain).not.toBeNull();
+    const r = redo(chain);
+    expect(r.chain).toBeNull();
+    expect(r.layout.markers.spawn_a).toEqual([10, 10]);
+    const cover = click(setTool(undone, "low"), [30, 30], view).state;
+    expect(redo(cover).cover).toBeNull();
   });
 
   test("undo and redo during a drag do nothing", () => {

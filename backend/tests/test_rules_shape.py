@@ -187,8 +187,8 @@ def _ring_layout(n):
 
 def _timed(layout):
     start = time.process_time()
-    results = run_rule(9, layout), run_rule(10, layout)
-    return time.process_time() - start, results
+    result = run_rule(9, layout)
+    return time.process_time() - start, result
 
 
 def test_rule9_a_ring_at_the_wall_cap_scales_linearly_and_is_clean():
@@ -197,11 +197,11 @@ def test_rule9_a_ring_at_the_wall_cap_scales_linearly_and_is_clean():
     t_small = t_big = float("inf")
     for _ in range(5):  # alternate so a busy moment hits both sizes
         t_small = min(t_small, _timed(small)[0])
-        t, (r9, r10) = _timed(big)
+        t, r9 = _timed(big)
         t_big = min(t_big, t)
-    assert r9.passed and r10.passed
+    assert r9.passed and run_rule(10, big).passed
     # CPU time, so load barely matters; 10x the pieces: linear is about 7x, quadratic 50x or more
-    assert t_big < 20 * t_small + 0.02
+    assert t_big < 20 * t_small + 0.002
 
 
 @pytest.mark.parametrize("behind", [1.2, 1.5, 1.9, 2.3])

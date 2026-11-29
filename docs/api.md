@@ -11,6 +11,7 @@ JSON in and out, metres in layouts ([layout contract](design.md), schema in [lay
 | `POST /runs` | `multipart/form-data` with a file in `image`, or `application/json` `{"layout": Layout}` | 202 + Run |
 | `GET /runs/{id}` | none | 200 + Run |
 | `POST /runs/{id}/answer` | `{"interrupt_id": string, "answer": string}`, `Content-Type: application/json` (else 415 `unsupported_media_type`), at most 16 kB (else 413 `too_large`; room for the longest letters answer with its quotes escaped) | 202 + Run |
+| `POST /runs/{id}/layout` | `{"layout": Layout, "base_version": number}`, `application/json` (else 415), up to 1 MB | 202 + Run, or 409 `conflict`, 422 `no_change` ([saving an edit](#saving-an-edit-post-runsidlayout)) |
 | `GET /runs/{id}/sketch.png` | none | 200, `image/png`, or 404 `not_ready`, `not_found` |
 | `GET /runs/{id}/check` | none | 200 + Check, or 404 `not_ready` |
 | `POST /check` | `application/json` `{"layout": Layout}` (else 415 `unsupported_media_type`), up to 1 MB | 200 + Check without `layout_version`; nothing is saved |
@@ -35,7 +36,7 @@ Starting from an image takes png, jpg or heic up to 15 MB; a layout body up to 1
 | `error` | string or null | Set when `status` is `failed` |
 | `question` | Question or null | Set while `status` is `waiting` |
 | `layout` | Layout or null | Newest layout version |
-| `versions` | list of objects with `version`, `stage`, `note`, `round`, `option`, `cost` | One per layout change; the first is what was read. A version made by `apply` names its fix `round`, the approved `option` id and its change `cost` (`note` is the option's label); the others have them null |
+| `versions` | list of objects with `version`, `stage`, `note`, `round`, `option`, `cost` | One per layout change; the first is what was read. `stage` is `read`, `apply` or `edit` (saved from the editor, `note` "Edited"). A version made by `apply` names its fix `round`, the approved `option` id and its change `cost` (`note` is the option's label); the others have them null. An `apply` belongs to the pass that starts at the nearest `edit` before it (or at version 1) |
 | `stages` | list of Stage | Every stage run so far, oldest first |
 
 ### Stage
@@ -123,6 +124,19 @@ The two states with no cards are questions too, not errors: the run stays `waiti
 
 **Stop.** While the round works there is no call to stop it: the app keeps the click and answers the next fix-round question with `stop`. The round still runs to its end first (its model calls and bots, up to a couple of minutes) and its model spend still happens.
 
+## Saving an edit (`POST /runs/{id}/layout`)
+
+The editor's Save. Body `{"layout": Layout, "base_version": n}`, where `base_version` is the version the editor opened. The run must have a layout and be `done`, `failed` or `stalled`; the save adds a version (`stage` `edit`) and the run starts again from `check`: a new pass, whose fix rounds start at round 1 with fresh proposals and a fresh budget per round (the run's own cap is shared by every pass). The answer is 202 with the Run already `running` and the new version in `versions`. Nothing is deleted: older versions, results, answers, stage rows and events stay. Saving also restarts a `failed` or `stalled` run, with or without a change. Rules and every case: [decision](decisions/editor-runs.md).
+
+| Answer | When |
+|---|---|
+| 404 `run_not_found` | No such run (checked first) |
+| 415, 413, 422 `validation_error` | Not JSON, over 1 MB, or a layout that breaks the contract (checked next) |
+| 409 `conflict` | Nothing to edit yet (no layout: queued, reading, a read question, a read that failed); the run is running; it waits on a fix-round question (answer it first); `base_version` is not the newest version (the map changed since the editor opened it); another save got there first |
+| 422 `no_change` | The run is `done` and the layout equals the newest version (after the clean-up below): a rerun would pay for fix rounds for nothing |
+
+`outside` points in the layout are cleaned up on save: a point stays only if it was on the newest version's list and the walked-to ground it cuts off now lies within what it cut off there. Any other point is dropped, so its ground stays on the map; nothing is asked again.
+
 ## Results
 
 The layout is in the Run (`layout`, newest version). Rule results, bot numbers and the scene have their own calls, each a 404 `not_ready` until its stage has produced it (a stage's result stays after the run moves on). `check`, `playtest` and `scene` carry `layout_version`, the layout version they were computed on. After a fix is applied the run's `layout` is the new version while `check` and `playtest` still describe the old one until their stage runs again (and `check` is ahead of `playtest` for a moment). Draw rule markers and kill zones only when `layout_version` equals the newest `versions[].version` of the run.
@@ -153,7 +167,7 @@ The bot numbers of the last playtest: `layout_version`, `rounds` (per arrangemen
 
 ### Scene (`GET /runs/{id}/scene`)
 
-`layout_version` is the layout version the scene was built from. `theme` is the theme to show first (the layout's own `theme`, else `industrial`); `themes` lists every theme the scene was built in, that one first, each with its `name`, the paths of its files on this API (`glb`: `/runs/{id}/scene/<name>.glb`, `preview`: `/runs/{id}/scene/<name>.png`) and its `sky` colour (sRGB hex such as `#adbcce`, for the viewer's background). `note` is null when the goal was met. When the scene was built from a map that still misses it (the user stopped, or round 4 was not enough), `note` says which rules still fail, like the escalation message of a round ("No more rounds: ..."). The scene is built once, after the last round, in every theme. The file routes check `{theme}` against the known themes (404 `not_found` otherwise) and read fixed names from the run's own folder; nothing in the request picks a file.
+`layout_version` is the layout version the scene was built from. `theme` is the theme to show first (the layout's own `theme`, else `industrial`); `themes` lists every theme the scene was built in, that one first, each with its `name`, the paths of its files on this API (`glb`: `/runs/{id}/scene/<name>.glb`, `preview`: `/runs/{id}/scene/<name>.png`) and its `sky` colour (sRGB hex such as `#adbcce`, for the viewer's background). `note` is null when the goal was met. When the scene was built from a map that still misses it (the user stopped, or round 4 was not enough), `note` says which rules still fail, like the escalation message of a round ("No more rounds: ..."). The scene is built once per pass, after the last round, in every theme, into a folder of its own per layout version. The file routes check `{theme}` against the known themes (404 `not_found` otherwise) and read fixed names from the folder of the recorded scene; nothing in the request picks a file. So after an edit the old scene and its files are served until the new one is built; a new build that fails or is cancelled leaves them as they were.
 
 ## Events (`GET /runs/{id}/events`)
 
@@ -167,8 +181,10 @@ Server-Sent Events: each message has `id` (1, 2, 3 ... per run), `event` and `da
 | `question` | Question | The run waits for `POST .../answer`; the newest one is the open one |
 | `finished` | `{status, cost_usd}` | The run is over (`done`); the stream ends |
 | `error` | `{stage, message}` | A stage raised; the run is `failed`; the stream ends |
+| `edited` | `{version}` | An edit was saved as layout `version`: a new pass starts at `check`. Reset what the timeline shows as finished or failed here, and count fix rounds from here |
 
 - One connection follows a run through every round: after `question` the stream stays open, answer, and the next events arrive on it.
+- After a save the run goes on in the same log (ids carry on): a stream read from the start, or resumed, skips a `finished` or `error` that later events follow, and does not end on the newest one while the run is busy (a save has just claimed it). So a stream opened after a 202 save reaches the new pass and ends only at its own `finished` or `error`. A stream that already ended on `finished` has to be opened again.
 - Reconnect: `EventSource` sends `Last-Event-ID` itself; the server replays what came after that id, then goes live. No header means from the start.
 - A run that nobody drives (crash, never started) gets one last `finished` with its real `status` (`stalled`, `queued`) and no `id`, then the stream ends. Treat `finished` with a status other than `done` as "stopped", not as success.
 - A run that waits but whose `question` never reached the log (a crash) gets that `question` with no `id`, once per connection: the stream stays open, and every reconnect sends it again. Show it once.
@@ -283,10 +299,10 @@ Every error is JSON: `{"error": {"code", "message", "details"?}}`. `details` is 
 | 400 | `bad_form`, `bad_last_event_id` | Broken multipart body; `Last-Event-ID` is not a number |
 | 404 | `run_not_found`, `not_found`, `not_ready` | No such run or path; the stage has not made that result yet |
 | other | `http_error` | Any other framework error, e.g. 405 for the wrong method |
-| 409 | `conflict` | Not waiting, old `interrupt_id`, or the run is already running |
+| 409 | `conflict` | Not waiting, old `interrupt_id`, or the run is already running; a save the run cannot take ([saving an edit](#saving-an-edit-post-runsidlayout)) |
 | 413 | `too_large`, `image_too_big` | Body over the limit |
 | 415 | `unsupported_media_type`, `unsupported_type` | Wrong content type; image is not png, jpg or heic |
-| 422 | `validation_error`, `invalid_answer`, `missing_image`, `corrupt_image` | Bad body or layout; answer is not one the question offers (an option id, `skip`, and on a fix round `stop`, or `retry` when offered); no `image` field; unreadable image |
+| 422 | `validation_error`, `invalid_answer`, `missing_image`, `corrupt_image`, `no_change` | Bad body or layout; answer is not one the question offers (an option id, `skip`, and on a fix round `stop`, or `retry` when offered); no `image` field; unreadable image; a saved edit that changes nothing on a `done` run |
 | 500 | `internal_error` | An unhandled server error |
 
 ## Not there yet

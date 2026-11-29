@@ -75,7 +75,9 @@ async def run_events(
     """Stored events after `Last-Event-ID`, then live ones, as `id`, `event` and JSON `data`.
 
     A run with nothing running and no open question (crashed, or never started) gets a last
-    `finished` event without an id, whose `status` says why (`stalled`, `queued`).
+    `finished` event without an id, whose `status` says why (`stalled`, `queued`). A `finished`
+    or `error` that later events follow ended a pass before an edit: it is skipped. The newest
+    one is held while the run is busy, so the stream does not end on it while a save goes on.
     """
     runner = request.app.state.runner
     drivers = request.app.state.drivers
@@ -88,11 +90,21 @@ async def run_events(
             busy = drivers.busy(run_id) or runner.is_active(run_id)
             events = runner.history.after(run_id, after)
             latest = runner.history.last(run_id)
+            held = False
             for event in events:
+                if event.event in TERMINAL and latest and event.id != latest.id:
+                    after = event.id  # an edit came after it: not the end
+                    continue
+                if event.event in TERMINAL and busy:
+                    held = True  # a save may follow it; the driver's end wakes this loop
+                    break
                 after = event.id
                 yield ServerSentEvent(data=event.data, event=event.event, id=str(event.id))
                 if event.event in TERMINAL:
                     return
+            if held:
+                await woken.wait()
+                continue
             if events:
                 continue  # look again: more may have been stored while the last one was sent
             if not busy and not told and (latest is None or latest.event != WAITING_FOR_ANSWER):

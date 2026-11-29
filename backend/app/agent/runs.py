@@ -1,5 +1,6 @@
 """Runs: the `runs` table and a thin driver around the graph. One process only (in-memory guard)."""
 
+import asyncio
 import logging
 import sqlite3
 import time
@@ -16,10 +17,13 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command
 
+from app.agent.edit import kept_outside
 from app.agent.graph import NodeHook, build_graph
-from app.agent.history import EventLog
+from app.agent.history import EDITED, EventLog
 from app.agent.read_stage import ANSWER_CHECKS
+from app.agent.state import LayoutVersion, PipelineState
 from app.agent.trace import Outcome, StageLog, StageRun
+from app.layout import Layout
 from app.llm.cost import CallStore
 from app.settings import Settings, get_settings
 
@@ -61,6 +65,27 @@ class RunConflict(Exception):
 
 class InvalidAnswer(ValueError):
     """The answer does not fit the question (not an option or "skip"); the run is unchanged."""
+
+
+class NoChange(ValueError):
+    """A done run's edit equals its newest version: a rerun would pay for fix rounds for nothing."""
+
+
+EDITABLE = (RunStatus.DONE, RunStatus.FAILED, RunStatus.STALLED)
+
+
+def refuse_edit(run: Run, versions: list[Any], base_version: int, busy: bool) -> None:
+    """Raises `RunConflict` unless the run can take an edit made on `base_version` now."""
+    if not versions:
+        raise RunConflict("nothing to edit yet")
+    if busy or run.status is RunStatus.RUNNING:
+        raise RunConflict("the run is running")
+    if run.status is RunStatus.WAITING:
+        raise RunConflict("answer the fix-round question first")
+    if run.status not in EDITABLE:
+        raise RunConflict(f"run is {run.status}, it cannot take an edit")
+    if base_version != versions[-1]["version"]:
+        raise RunConflict("the map changed since you opened the editor")
 
 
 def _check_answer(question: dict[str, Any], interrupt_id: str, answer: Any) -> None:
@@ -438,6 +463,47 @@ class PipelineRunner:
         async for _ in self.events(run_id, graph_input):
             pass
         return await self.view(run_id)
+
+    async def check_edit(self, run_id: str, base_version: int, busy: bool) -> None:
+        """Refuses an edit the run cannot take (`refuse_edit`); changes nothing."""
+        run, snap = await self._truth(run_id)
+        refuse_edit(run, snap.values.get("layout_versions", []), base_version, busy)
+
+    async def save_edit(self, run_id: str, layout: dict[str, Any], base_version: int) -> int:
+        """Stores an edit as a new version and points the graph at `check`; returns the version.
+
+        Only while the run is claimed, so nothing runs in between: the checks run again here,
+        and a refusal (`RunConflict`, `NoChange`) leaves the run as it was. The graph is not run.
+        """
+        run, snap = await self._truth(run_id)
+        versions = snap.values.get("layout_versions", [])
+        refuse_edit(run, versions, base_version, self.is_active(run_id))
+        base = Layout.model_validate(versions[-1]["layout"])
+        edited = await asyncio.to_thread(kept_outside, Layout.model_validate(layout), base)
+        new_layout = edited.model_dump(mode="json")
+        if run.status is RunStatus.DONE and new_layout == base.model_dump(mode="json"):
+            raise NoChange("the map is the same as the newest version")
+        version = versions[-1]["version"] + 1
+        new: LayoutVersion = {
+            "version": version,
+            "stage": "edit",
+            "note": "Edited",
+            "layout": new_layout,
+        }
+        update: PipelineState = {
+            "layout_versions": [*versions, new],
+            "round": 1,
+            "fix_round": None,
+            "read_question": None,
+            "read_again": False,
+        }
+        # As if `read` had just made it: `next` becomes check, and a failed or pending node goes.
+        await self.graph.aupdate_state(_config(run_id), update, as_node="read")
+        self.store.update(
+            run_id, status=RunStatus.STALLED, error=None, layout_versions=len(versions) + 1
+        )
+        self._record(run_id, EDITED, {"version": version})
+        return version
 
     def resume_input(self, run: Run, interrupt_id: str, answer: Any) -> Command:
         """The `Command` that answers one question; it carries the question's id."""

@@ -1,6 +1,7 @@
 """The layout every module reads and writes: metres, origin top-left, x right, y down."""
 
 import json
+from collections.abc import Sequence, Sized
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, Strict, field_validator, model_validator
@@ -20,6 +21,7 @@ MAX_WALLS = 150
 MAX_COVERS = 100
 MAX_COVER_POINTS = 64  # one cover
 MAX_ALL_COVER_POINTS = 400  # all covers together
+MAX_OUTSIDE = 50  # one point per piece of ground the user called outside the map
 SHOWN_PROBLEMS = 10  # points outside the map named in the error; the rest are counted
 
 
@@ -61,6 +63,21 @@ class Markers(_Strict):
     objective: Point
 
 
+def over_a_cap(walls: Sized, covers: Sequence[Cover]) -> str | None:
+    """What there is more of than a layout may have, in words; None if everything fits."""
+    points = [len(c.points) for c in covers]
+    counts = [
+        (len(walls), MAX_WALLS, "walls"),
+        (len(covers), MAX_COVERS, "covers"),
+        (max(points, default=0), MAX_COVER_POINTS, "corners on one cover"),
+        (sum(points), MAX_ALL_COVER_POINTS, "cover corners in all"),
+    ]
+    for count, most, what in counts:
+        if count > most:
+            return f"{count} {what}, and a map can have at most {most}"
+    return None
+
+
 class Layout(_Strict):
     version: Literal[1]
     size_m: Size
@@ -76,6 +93,11 @@ class Layout(_Strict):
         if value is not None and value not in THEMES:
             raise ValueError(f"unknown theme; choose one of {sorted(THEMES)}")
         return value
+
+    @field_validator("outside", mode="before")
+    @classmethod
+    def _not_too_many_outside_points(cls, value: object) -> object:
+        return _at_most(value, MAX_OUTSIDE, "outside points")
 
     @field_validator("walls", mode="before")
     @classmethod

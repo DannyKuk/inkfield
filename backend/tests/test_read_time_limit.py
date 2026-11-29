@@ -10,6 +10,7 @@ from PIL import Image
 
 from app.agent import read_stage
 from app.agent.runs import PipelineRunner, RunStatus
+from app.layout import MAX_WALLS
 from app.settings import Settings
 from tests.test_pipeline_stages import alive_in_group, assert_group_ends
 
@@ -134,3 +135,35 @@ def test_a_picture_that_makes_too_big_a_map_is_refused_with_a_reason(tmp_path: P
     Image.new("RGB", (400, 1500), "white").save(tall)  # 80 m wide, 300 m deep
     with pytest.raises(read_stage.ReadError, match="too long and narrow"):
         asyncio.run(read_stage.read_image(tall))
+
+
+# The real reader on the blank upload, then one wall more than a map may have.
+TOO_MANY_WALLS = (
+    "-c",
+    "import pickle, sys; from app.layout import MAX_WALLS, Wall;"
+    " from app.reader import load_image, read_sketch;"
+    " r = read_sketch(load_image(sys.argv[1]));"
+    " r.walls += [Wall(a=(1.0, 1.0), b=(2.0, 2.0))] * (MAX_WALLS + 1);"
+    " sys.stdout.buffer.write(pickle.dumps(r))",
+)
+
+
+def test_a_reading_over_a_cap_fails_the_run_with_what_to_do(
+    settings: Settings, upload: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(read_stage, "WORKER_ARGS", TOO_MANY_WALLS)
+
+    async def go():
+        async with PipelineRunner.open(settings) as runner:
+            run_id, graph_input = runner.create(upload=str(upload))
+            with pytest.raises(read_stage.ReadError):
+                await runner.run(run_id, graph_input)
+            return await runner.view(run_id)
+
+    run = asyncio.run(go())
+    assert run.status is RunStatus.FAILED
+    assert run.error.endswith(
+        f"The sketch has too much in it to check: {MAX_WALLS + 1} walls, and a map can have at"
+        f" most {MAX_WALLS}. Draw fewer or straighter lines (a wavy line is read as many short"
+        " walls) and try again."
+    )

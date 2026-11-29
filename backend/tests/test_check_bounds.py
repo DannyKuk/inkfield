@@ -101,7 +101,7 @@ def test_a_full_pool_answers_busy_at_once(client: TestClient, stub: Stub) -> Non
     assert client.post("/check", json={"layout": light()}).status_code == 200
 
 
-def test_a_running_check_keeps_its_place_after_its_request_goes() -> None:
+def test_a_place_is_freed_only_when_its_check_ends() -> None:
     release, started = threading.Event(), threading.Event()
 
     def slow() -> str:
@@ -115,11 +115,6 @@ def test_a_running_check_keeps_its_place_after_its_request_goes() -> None:
         ran.append(name)
         return name
 
-    async def gone(task: asyncio.Task) -> None:
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
-
     async def scenario() -> None:
         pool = CheckPool(workers=1, waiting=1)
         try:
@@ -130,15 +125,14 @@ def test_a_running_check_keeps_its_place_after_its_request_goes() -> None:
             with pytest.raises(ApiError):
                 await pool.run(quick, "refused")
 
-            await gone(waiting)  # not started: dropped, and its place is free again
-            later = asyncio.create_task(pool.run(quick, "later"))
-            await asyncio.sleep(0)
-            await gone(running)  # still running: it keeps its place, so the pool stays full
+            running.cancel()  # no longer awaited, but the thread can't be stopped: still full
+            with pytest.raises(asyncio.CancelledError):
+                await running
             with pytest.raises(ApiError):
                 await pool.run(quick, "refused")
 
             release.set()
-            assert await asyncio.wait_for(later, WAIT_S) == "later"
+            assert await asyncio.wait_for(waiting, WAIT_S) == "waited"
             deadline = time.monotonic() + WAIT_S
             while True:  # the slow one's place frees when its thread ends
                 try:
@@ -147,7 +141,7 @@ def test_a_running_check_keeps_its_place_after_its_request_goes() -> None:
                 except ApiError:
                     assert time.monotonic() < deadline
                     await asyncio.sleep(0.01)
-            assert ran == ["later", "free"]
+            assert ran == ["waited", "free"]
         finally:
             release.set()
             pool.shutdown()

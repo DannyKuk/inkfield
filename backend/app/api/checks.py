@@ -24,10 +24,9 @@ class CheckPool:
             if self._taken >= self._limit:
                 raise ApiError(503, "busy", "the server is busy checking maps; try again shortly")
             self._taken += 1
-        # Freed when the work ends, not when the request goes: a running thread can't be stopped.
+        # Freed when the check ends: once queued it runs to its end, even if its client left.
         future = self._executor.submit(fn, *args)
         future.add_done_callback(self._free)
-        # A request that goes away drops its check if it has not started yet.
         return await asyncio.wrap_future(future)
 
     def _free(self, _: Future) -> None:

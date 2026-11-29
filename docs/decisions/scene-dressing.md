@@ -1,6 +1,6 @@
 # Scene dressing: where props may stand
 
-**Decision (draft, #350; waiting for the user's confirmation in the issue):** a prop is scenery. It never changes what the rules and bots measure, so it stands only where nobody walks, sees through or takes cover. Code decides (`scene/placement.py`, #353); the model only proposes.
+**Decision (#350; confirmed by the user 2026-11-29, floor margin kept at 4 m):** a prop is scenery. It never changes what the rules and bots measure, so it stands only where nobody walks, sees through or takes cover. Code decides (`scene/placement.py`, #353); the model only proposes.
 
 **What this means:** the open floor inside the outline stays bare, even in corners off every route. Props dress the ground outside the map (behind the outline, beyond a bare edge, past the sheet) and the inside of walled pockets nobody can enter. Tall props also keep 3 m from every opening in the outline.
 

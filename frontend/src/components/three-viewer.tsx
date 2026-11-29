@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { createApi, type Scene } from "@/lib/api";
+import type { Layout } from "@/lib/layout";
 import { loadModel } from "@/lib/load-model";
 import { themeLabel } from "@/lib/scene-view";
 
@@ -24,7 +25,7 @@ function dispose(model: Object3D) {
 }
 
 /** The toolbar, the loaded `.glb` of the chosen theme and the messages around it. */
-export default function ThreeViewer({ runId, scene }: { runId: string; scene: Scene }) {
+export default function ThreeViewer({ runId, scene, layout = null }: { runId: string; scene: Scene; layout?: Layout | null }) {
   const [theme, setTheme] = useState(scene.theme);
   const [mode, setMode] = useState<ViewMode>("orbit");
   const [locked, setLocked] = useState(false);
@@ -32,6 +33,7 @@ export default function ThreeViewer({ runId, scene }: { runId: string; scene: Sc
   const [progress, setProgress] = useState<number | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const cache = useRef<Record<string, Object3D>>({});
   const lockRef = useRef<(() => void) | null>(null);
 
@@ -72,9 +74,35 @@ export default function ThreeViewer({ runId, scene }: { runId: string; scene: Sc
   const loading = !loaded[theme] && failed !== theme;
 
   function chooseTheme(next: string) {
+    setSaveError(null);
     setFailed(null); // coming back to a theme that failed tries it again
     setProgress(null);
     setTheme(next);
+  }
+
+  function save(blob: Blob, name: string) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000); // some browsers drop the download if revoked at once
+  }
+
+  function downloadLayout() {
+    if (layout) save(new Blob([JSON.stringify(layout, null, 2)], { type: "application/json" }), `${runId}-layout.json`);
+  }
+
+  // The API is on another origin, where a plain link can't set the file name.
+  async function downloadGlb() {
+    setSaveError(null);
+    try {
+      const response = await fetch(createApi().sceneFileUrl(runId, theme, "glb"));
+      if (!response.ok) throw new Error(String(response.status));
+      save(await response.blob(), `${runId}-${theme}.glb`);
+    } catch {
+      setSaveError("The .glb couldn't be downloaded. Try again.");
+    }
   }
 
   function chooseMode(next: ViewMode) {
@@ -111,6 +139,19 @@ export default function ThreeViewer({ runId, scene }: { runId: string; scene: Sc
               ))}
             </ToggleGroup>
           </div>
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          <Button size="sm" variant="outline" disabled={!loaded[theme]} onClick={downloadGlb}>
+            Download .glb
+          </Button>
+          <Button size="sm" variant="outline" disabled={!layout} onClick={downloadLayout}>
+            Download layout JSON
+          </Button>
+        </div>
+        {saveError && (
+          <p role="alert" className="w-full text-sm text-destructive">
+            {saveError}
+          </p>
         )}
       </div>
 

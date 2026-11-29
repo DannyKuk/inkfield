@@ -60,4 +60,5 @@ Known gap, not changed here: the should-rule amber outline on the map (`amber-50
 
 - **Headings: Bricolage Grotesque** (Google font via `next/font`). It has some character at heading sizes without being loud, and is free and variable. It is used for `h1` to `h3` and shadcn's `font-heading` (card and dialog titles).
 - **Body: Geist Sans, code: Geist Mono**, kept from the template: they read well at the small sizes the editor and rule badges need.
-- Radius goes from 0.625rem to 0.5rem, a little crisper for a tool.
+
+`src/app/globals.contrast.test.ts` reads these tokens and fails if a key pair drops below AA, so the table cannot go stale silently.

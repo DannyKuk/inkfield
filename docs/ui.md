@@ -344,7 +344,7 @@ Purpose: draw or fix walls, cover and the A, B, X markers over the photo, with t
 ```
 
 - **Components:** ToggleGroup (tools, single choice), Button, Toggle (photo underlay on/off), Tooltip (tool name + key), Dialog (shortcuts, discard changes), Badge, ScrollArea (rule list), Alert. Canvas is SVG from the layout (design §5), same as screen 4.
-- **Tools:** Select (move or resize a wall end, cover or marker), Wall (click, click), Low cover and Full cover (click corners), A / B / X (click to place; only one of each), Erase. Positions snap to 0.5 m and are shown in metres.
+- **Tools:** Select (move or resize a wall end, cover or marker), Wall (click, click), Low cover and Full cover (click corners), A / B / X (click to place; only one of each), Erase. Positions snap to 0.5 m and are shown in metres. Snapping, joins, erasing and what gets refused: [decisions/editor.md](decisions/editor.md).
 - **Photo underlay:** the stored photo, faded, lined up with the map. Not shown for samples without a photo or a map drawn from scratch.
 - **Live rule results:** same list as screen 4 (rule ids, must / suggest), re-checked a moment after each edit (rules are code and take milliseconds). Bots are not re-run while editing; the bots line says "Not run yet" until [ Save and re-check ].
 - **Undo:** [ Undo ] and [ Redo ] step through edits one at a time (a drag is one step).

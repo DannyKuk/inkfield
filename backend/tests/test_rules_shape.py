@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from app.layout import Layout
+from app.layout import MAX_WALLS, Layout
 from app.rules.base import RuleContext, load_rules, run_rule
 from tests.timing import reference_seconds
 
@@ -191,8 +191,8 @@ def _timed(layout):
     return time.process_time() - start, results
 
 
-def test_rule9_a_ring_of_400_pieces_scales_linearly_and_is_clean():
-    small, big = _ring_layout(40), _ring_layout(400)
+def test_rule9_a_ring_at_the_wall_cap_scales_linearly_and_is_clean():
+    small, big = _ring_layout(MAX_WALLS // 10), _ring_layout(MAX_WALLS)
     _timed(small)  # warm-up
     t_small = t_big = float("inf")
     for _ in range(5):  # alternate so a busy moment hits both sizes

@@ -175,5 +175,10 @@ def test_a_tall_prop_seen_from_one_side_only_blocks_nothing():
     assert ground.check(*crate(32.0, 12.0, size=1.0, variant="stacked")).allowed
 
 
+def test_a_sightline_off_the_centre_still_counts():
+    # the line through both slits passes beside this lamp's centre, not through it
+    assert placement("DOC").check(*lamp(31.75, 11.75)).reason == "blocks_sight"
+
+
 def test_check_placement_checks_one_call():
     assert check_placement(MAPS["NOOUT"](), *crate(52.0, 20.0)).allowed

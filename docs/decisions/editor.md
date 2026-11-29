@@ -1,6 +1,6 @@
 # Editor: editing rules
 
-**Decision (2026-11-28, #336, waiting for the user's confirmation in the issue):** how the map editor ([ui.md screen 7](../ui.md#7-map-editor-17)) places, drags, joins and erases things, and what it refuses. The editor code (`frontend/src/lib/editor/`) follows this table, and its unit tests are these rows. What saving does to a run is decided in `editor-runs.md` (#337).
+**Decision (2026-11-28, #336; confirmed by the user 2026-11-29):** how the map editor ([ui.md screen 7](../ui.md#7-map-editor-17)) places, drags, joins and erases things, and what it refuses. The editor code (`frontend/src/lib/editor/`) follows this table, and its unit tests are these rows. What saving does to a run is decided in `editor-runs.md` (#337).
 
 ## Numbers
 

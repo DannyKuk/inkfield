@@ -611,9 +611,10 @@ describe("Erasing", () => {
   });
 
   test("a click within reach of two covers' edges erases the nearer; on a tie the last drawn", () => {
-    const d = map({ covers: [square(10, 10, 20, 20), square(20.8, 10, 30, 20)] });
+    const d = map({ covers: [square(10, 10, 20, 20), square(21, 10, 30, 20)] });
+    expect(click(ed(d, "erase"), [20.75, 15], view).state.layout.covers).toEqual([square(10, 10, 20, 20)]);
+    expect(click(ed(d, "erase"), [20.25, 15], view).state.layout.covers).toEqual([square(21, 10, 30, 20)]);
     expect(click(ed(d, "erase"), [20.5, 15], view).state.layout.covers).toEqual([square(10, 10, 20, 20)]);
-    expect(click(ed(d, "erase"), [20.4, 15], view).state.layout.covers).toEqual([square(20.8, 10, 30, 20)]);
   });
 
   test("a cover is erased by a corner, an edge or the inside", () => {

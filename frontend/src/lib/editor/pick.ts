@@ -56,6 +56,9 @@ export function eraseTarget(d: Draft, at: Point, view: View): Item | null {
   if (marker) return marker;
   const wall = pickWall(d, at, view);
   if (wall) return wall;
-  const cover = d.covers.findLastIndex((c) => inPolygon(at, c.points) || withinIncl(outlineDist(at, c.points), view.reach));
-  return cover >= 0 ? { kind: "cover", cover } : null;
+  const cover = nearest(
+    d.covers.map((c, i) => ({ item: i, d: inPolygon(at, c.points) ? 0 : outlineDist(at, c.points) })),
+    view.reach,
+  );
+  return cover === null ? null : { kind: "cover", cover };
 }

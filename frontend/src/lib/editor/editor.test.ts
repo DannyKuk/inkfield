@@ -213,6 +213,15 @@ describe("Snapping", () => {
     expect(r.state.layout.covers[0].points[0][1]).toBeLessThan(53.333333333333336);
   });
 
+  test("a whole wall or cover dragged with the cursor off the map is refused", () => {
+    const d = map({ walls: [wall([10, 59.5], [20, 59.5])], covers: [square(30, 50, 40, 59.5)] });
+    const w = drag(ed(d, "select"), [15, 59.9], [[15, 60.3]]);
+    expect(w.refused).toBe("That's outside the map (80 × 60 m).");
+    expect(w.state.layout).toBe(d);
+    const c = drag(ed(d, "select"), [35, 55], [[35, 60.3]]);
+    expect(c.refused).toBe("That's outside the map (80 × 60 m).");
+  });
+
   test("a whole-shape move that leaves the map unsnapped is refused", () => {
     const d = map({ covers: [{ points: [[20, 50], [24, 50], [24, 59.8]], height: "low" }] });
     const r = drag(ed(d, "select"), [23, 51], [[23, 51.4]]);
@@ -494,12 +503,47 @@ describe("Dragging", () => {
     expect(r.state.layout.covers[0].points[0]).toEqual([22.5, 20]);
   });
 
-  test("a drag that ends where it started changes nothing and is not an undo step", () => {
-    const d = map({ markers: { spawn_a: [10, 10] } });
+  test("a drag that returns to its press point leaves a reader-precision item exactly as it was, with no undo step", () => {
+    const d = map({
+      walls: [wall([7.3, 31.3], [20, 31.3]), wall([7.2, 31.1], [7.2, 24.1]), wall([7.2, 31.5], [7.9, 38.7])],
+      covers: [{ points: [[20.3, 15.1], [30, 15], [30, 25]], height: "low" }],
+      markers: { spawn_a: [10.3, 10.3] },
+    });
     const s = ed(d, "select");
-    const r = drag(s, [10, 10], [[10.2, 10.1], [10.1, 9.9]]);
-    expect(r.state.layout).toBe(d);
-    expect(r.state.past).toHaveLength(0);
+    for (const [from, via] of [
+      [[10.3, 10.3], [10.31, 10.3]],
+      [[7.2, 31.5], [7.21, 31.5]],
+      [[20.3, 15.1], [20.31, 15.1]],
+      [[25, 31.3], [25.4, 31.3]],
+      [[25, 20], [25.4, 20]],
+    ] as [Point, Point][]) {
+      const r = drag(s, from, [via, from]);
+      expect(r.refused).toBeNull();
+      expect(r.state.layout).toBe(d);
+      expect(r.state.past).toHaveLength(0);
+    }
+  });
+
+  test("a click with a tiny pointer move and no return still snaps the moved item", () => {
+    const d = map({ markers: { spawn_a: [10.3, 10.3] } });
+    const r = drag(ed(d, "select"), [10.3, 10.3], [[10.31, 10.3]]);
+    expect(r.state.layout.markers.spawn_a).toEqual([10.5, 10.5]);
+  });
+
+  test("a marker grabbed on its badge off-centre does not jump; the move carries the grab offset", () => {
+    const d = map({ markers: { spawn_a: [20, 20] } });
+    const s = ed(d, "select");
+    const badge = { ...view, badge: 2 };
+    const first = dragMoves(s, [20.9, 20], [[20.95, 20]], badge);
+    expect(shown(first.state).markers.spawn_a).toEqual([20, 20]);
+    const r = drag(s, [20.9, 20], [[23.9, 22]], badge);
+    expect(r.state.layout.markers.spawn_a).toEqual([23, 22]);
+  });
+
+  test("an off-grid item moved snaps its own position, not the cursor", () => {
+    const d = map({ covers: [{ points: [[20.3, 15.1], [30, 15], [30, 25]], height: "low" }] });
+    const r = drag(ed(d, "select"), [20.9, 15.1], [[24.9, 15.1]]);
+    expect(r.state.layout.covers[0].points[0]).toEqual([24.5, 15]);
   });
 
   test("a drag onto a refused spot shows the reason, and released there the item goes back", () => {
@@ -558,6 +602,18 @@ describe("Erasing", () => {
     expect(second.layout.walls).toHaveLength(0);
     const third = click(second, [15, 10.2], view).state;
     expect(third.layout.covers).toHaveLength(0);
+  });
+
+  test("a click inside one cover and within reach of another erases the one it is in", () => {
+    const d = map({ covers: [square(10, 10, 20, 20), square(20.5, 10, 30, 20)] });
+    const r = click(ed(d, "erase"), [19.8, 15], view).state.layout;
+    expect(r.covers).toEqual([square(20.5, 10, 30, 20)]);
+  });
+
+  test("a click within reach of two covers' edges erases the nearer; on a tie the last drawn", () => {
+    const d = map({ covers: [square(10, 10, 20, 20), square(20.8, 10, 30, 20)] });
+    expect(click(ed(d, "erase"), [20.5, 15], view).state.layout.covers).toEqual([square(10, 10, 20, 20)]);
+    expect(click(ed(d, "erase"), [20.4, 15], view).state.layout.covers).toEqual([square(20.8, 10, 30, 20)]);
   });
 
   test("a cover is erased by a corner, an edge or the inside", () => {

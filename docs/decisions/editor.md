@@ -127,9 +127,10 @@ Where the table is silent, the code does this. Each is a unit test.
 - **Marker badge:** its radius is an input of the view (default: reach).
 - **Half steps:** whole-shape moves round halves up on both signs: -0.25 gives 0, -0.75 gives -0.5.
 - **"No area":** all corners on one line. A bow-tie whose areas cancel is a crossing, not "no area".
-- **Select picks a cover** only from inside it (the edge is picked by Erase, which also takes corners).
+- **Select picks a cover** only from inside it (the edge is picked by Erase, which also takes corners). Erase takes the nearest cover, a click inside one counting as distance 0; ties go to the last drawn.
 - **Whole-shape moves:** the "past the edge" test covers every moved point, also the joined ends of other walls.
-- **Drag position:** the item goes to the snapped cursor, with no grab offset; a press without a move changes nothing.
+- **Drag position:** a drag keeps the grab offset: the dragged point goes to snap(its original spot + the cursor's move), so a marker grabbed on its badge off-centre does not jump. With the cursor back at the press point the item is exactly its original (nothing snaps, no undo step).
+- **Cursor off the map:** refused for every drag, whole-shape moves included, as well as for clicks.
 - **Snapped onto a wall end outside the map:** refused as outside the map.
 - **Undo and redo:** during a half-drawn cover, undo drops the shape and touches no history; redo drops the shape or chain first, then redoes. During a drag both do nothing.
 - **Reason words:** "an A", "a B", "an X"; the map size prints with one decimal at most (80 × 53.3 m).

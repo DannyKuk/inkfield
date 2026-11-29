@@ -75,33 +75,35 @@ export function dragPreview(base: Draft, item: Item, from: Point, cursor: Point,
   const refuse = (reason: string, layout: Draft = base): Preview => ({ layout, refused: reason });
   const ok = (layout: Draft): Preview => ({ layout, refused: null });
   const delta: Point = [cursor[0] - from[0], cursor[1] - from[1]];
-  const wholeMove = item.kind === "wall" || item.kind === "cover";
-  if (!wholeMove && !insideMap(cursor, base.size_m)) return refuse(REASON.outside(base));
+  if (!insideMap(cursor, base.size_m)) return refuse(REASON.outside(base));
+  // back at the press point: the item is exactly as it was, never snapped
+  if (delta[0] === 0 && delta[1] === 0) return ok(base);
+  const moved = (p: Point): Point => [p[0] + delta[0], p[1] + delta[1]];
 
   switch (item.kind) {
     case "marker": {
-      const p = gridPoint(base, cursor);
+      const p = gridPoint(base, moved(base.markers[MARKER_KEY[item.name]] ?? from));
       const layout = { ...base, markers: { ...base.markers, [MARKER_KEY[item.name]]: p } };
       return { layout, refused: markerSpotReason(base, item.name, p) };
     }
     case "wallEnd": {
       const joint = findJoint(base, item);
-      const t = snapPoint(base, cursor, view, { skip: (e) => e.wall === item.wall || joint.some((j) => sameEnd(j, e)) });
+      const t = snapPoint(base, moved(base.walls[item.wall][item.end]), view, { skip: (e) => e.wall === item.wall || joint.some((j) => sameEnd(j, e)) });
       if (!insideMap(t, base.size_m)) return refuse(REASON.outside(base));
       const layout = moveEnds(base, joint, () => t);
       return { layout, refused: wallsRefusal(base, layout, joint.map((e) => e.wall)) };
     }
     case "wall": {
       const ends = wallAndJoints(base, item.wall);
-      const moved = shift(base, ends.map((e) => base.walls[e.wall][e.end]), delta);
-      if ("refused" in moved) return refuse(moved.refused);
-      if (moved.step[0] === 0 && moved.step[1] === 0) return ok(base);
-      const layout = moveEnds(base, ends, moveBy(base, moved.step));
+      const shifted = shift(base, ends.map((e) => base.walls[e.wall][e.end]), delta);
+      if ("refused" in shifted) return refuse(shifted.refused);
+      if (shifted.step[0] === 0 && shifted.step[1] === 0) return ok(base);
+      const layout = moveEnds(base, ends, moveBy(base, shifted.step));
       return { layout, refused: wallsRefusal(base, layout, [...new Set(ends.map((e) => e.wall))]) };
     }
     case "coverCorner": {
       const cover = base.covers[item.cover];
-      const t = snapPoint(base, cursor, view);
+      const t = snapPoint(base, moved(cover.points[item.corner]), view);
       if (!insideMap(t, base.size_m)) return refuse(REASON.outside(base));
       const points = cover.points.map((p, i) => (i === item.corner ? t : p));
       const layout = { ...base, covers: base.covers.map((c, i) => (i === item.cover ? coverWith(c, points) : c)) };
@@ -110,10 +112,10 @@ export function dragPreview(base: Draft, item: Item, from: Point, cursor: Point,
     }
     case "cover": {
       const cover = base.covers[item.cover];
-      const moved = shift(base, cover.points, delta);
-      if ("refused" in moved) return refuse(moved.refused);
-      if (moved.step[0] === 0 && moved.step[1] === 0) return ok(base);
-      const points = cover.points.map(moveBy(base, moved.step));
+      const shifted = shift(base, cover.points, delta);
+      if ("refused" in shifted) return refuse(shifted.refused);
+      if (shifted.step[0] === 0 && shifted.step[1] === 0) return ok(base);
+      const points = cover.points.map(moveBy(base, shifted.step));
       const layout = { ...base, covers: base.covers.map((c, i) => (i === item.cover ? coverWith(c, points) : c)) };
       return { layout, refused: coverMarkerRefusal(base, points, cover.points) };
     }

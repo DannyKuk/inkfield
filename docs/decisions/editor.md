@@ -117,3 +117,19 @@ Checked in this order; the first that fails is shown.
 - Blank means no walls, no covers, no markers, `theme` null, `outside` empty, no photo. The hint says "Pick a tool and click on the map to start."
 - **Until A, B and X are all placed** (on a blank map, or after erasing one): no rule check is called; the rules panel says "Place A, B and X to check the rules."; Save is off, with the tooltip "Place A, B and X first." The layout contract needs all three, so the editor never sends a layout without them.
 - When the third marker is placed, the rules are checked and Save turns on.
+
+## Readings fixed while writing the code (#338)
+
+Where the table is silent, the code does this. Each is a unit test.
+
+- **Moved items and "a problem it creates":** a wall or cover that is moved or dragged is refused only for a problem it did not have before the drag (a zero-length wall, a marker under it, a cover problem of a kind it did not have). A marker, or a corner or wall end, is always judged at its new spot.
+- **Ties:** equal distances go to the item drawn last (within one wall, end b over end a). Snapping, picking and erasing alike.
+- **Marker badge:** its radius is an input of the view (default: reach).
+- **Half steps:** whole-shape moves round halves up on both signs: -0.25 gives 0, -0.75 gives -0.5.
+- **"No area":** all corners on one line. A bow-tie whose areas cancel is a crossing, not "no area".
+- **Select picks a cover** only from inside it (the edge is picked by Erase, which also takes corners).
+- **Whole-shape moves:** the "past the edge" test covers every moved point, also the joined ends of other walls.
+- **Drag position:** the item goes to the snapped cursor, with no grab offset; a press without a move changes nothing.
+- **Snapped onto a wall end outside the map:** refused as outside the map.
+- **Undo and redo:** during a half-drawn cover, undo drops the shape and touches no history; redo drops the shape or chain first, then redoes. During a drag both do nothing.
+- **Reason words:** "an A", "a B", "an X"; the map size prints with one decimal at most (80 × 53.3 m).

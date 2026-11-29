@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -92,8 +93,8 @@ def test_a_run_stopped_by_its_budget_shows_what_it_spent(
         ledger.start("typesafe/jev-1.14", free=True).finish(1000, 10, cost_usd=spent)
         raise BudgetExceeded("its budget is used up")
 
-    async def no_reading(image: Path) -> None:
-        return None
+    async def no_reading(image: Path) -> Any:
+        return SimpleNamespace(image=None)  # a reading with no picture to keep
 
     monkeypatch.setattr(read_stage, "decision_client", client)
     monkeypatch.setattr(read_stage, "read_image", no_reading)
@@ -173,8 +174,8 @@ def slow_jev(
         jev.booked.set()
         return read_stage.ReadResult(None, None, {}, JEV_SPENT, again=True)
 
-    async def no_reading(image: Path) -> None:
-        return None
+    async def no_reading(image: Path) -> Any:
+        return SimpleNamespace(image=None)  # a reading with no picture to keep
 
     class Parked(logging.Handler):  # the node says when it waits for the call after a cancel
         def emit(self, record: logging.LogRecord) -> None:

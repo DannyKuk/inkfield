@@ -9,6 +9,7 @@ import tempfile
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -49,8 +50,8 @@ def quick_reader(monkeypatch: pytest.MonkeyPatch) -> None:
     """Upload tests: any picture reads as the digital sample, at once."""
     result = read_stage.ReadResult(None, sample_layout(), {}, 0.0)
 
-    async def no_reading(image: Any) -> None:
-        return None
+    async def no_reading(image: Any) -> Any:
+        return SimpleNamespace(image=None)  # a reading with no picture to keep
 
     monkeypatch.setattr(read_stage, "read_image", no_reading)
     monkeypatch.setattr(read_stage, "read_upload", lambda *args: result)

@@ -98,6 +98,8 @@ def build_graph(
             progress("read", progress=0.0)  # only a real read takes long enough to show it
             run_id = config["configurable"]["thread_id"]
             reading = await read_stage.read_image(Path(state["upload"]))
+            sketch = files_dir / run_id / read_stage.SKETCH_IMAGE
+            await asyncio.to_thread(read_stage.keep_image, reading, sketch)
             result = await _to_the_end(  # Jev's calls block: off the event loop
                 read_stage.read_upload,
                 reading,

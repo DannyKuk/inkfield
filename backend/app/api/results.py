@@ -1,4 +1,4 @@
-"""GET /runs/{id}/check, /playtest, /scene and the scene files; 404 until a stage made them."""
+"""GET /runs/{id}/check, /playtest, /scene, the scene files and sketch.png; 404 until made."""
 
 from collections.abc import Callable
 from typing import Any, Literal
@@ -7,6 +7,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from app.agent.read_stage import SKETCH_IMAGE
 from app.agent.scene_stage import glb_name, preview_name
 from app.api.errors import ApiError
 from app.scene.themes import THEMES, sky_hex
@@ -161,3 +162,15 @@ async def get_scene_glb(run_id: str, theme: str, request: Request) -> FileRespon
 @router.get("/runs/{run_id}/scene/{theme}.png", response_class=FileResponse)
 async def get_scene_preview(run_id: str, theme: str, request: Request) -> FileResponse:
     return await _scene_file(request, run_id, theme, preview_name, "image/png")
+
+
+@router.get("/runs/{run_id}/sketch.png", response_class=FileResponse)
+async def get_sketch(run_id: str, request: Request) -> FileResponse:
+    """The image the reader read, as wide as the map (the layout's frame)."""
+    state = await request.app.state.runner.state(run_id)  # also checks the run exists
+    path = request.app.state.settings.run_files_dir / run_id / SKETCH_IMAGE
+    if not path.is_file():
+        if state.get("layout") or state.get("layout_versions"):  # read over: no picture will come
+            raise ApiError(404, "not_found", "this run did not start from a sketch picture")
+        raise ApiError(404, "not_ready", "the picture of this run is not there yet")
+    return FileResponse(path, media_type="image/png")

@@ -98,6 +98,7 @@ class Reading:
     pixels: PixelReading
     cutouts: list[Cutout] = field(default_factory=list)
     markers_confirmed: bool = False
+    image: np.ndarray | None = field(default=None, repr=False, compare=False)  # RGB, as read
 
     def to_layout(self, markers: Markers) -> Layout:
         """The layout, once the three marker points are known."""
@@ -260,4 +261,6 @@ def to_metres(pixels: PixelReading, width_m: float = DEFAULT_WIDTH_M) -> Reading
 
 def read_sketch(image: np.ndarray, width_m: float = DEFAULT_WIDTH_M) -> Reading:
     """Read a sketch (RGB, RGBA or grey uint8 array) into walls, covers and marker candidates."""
-    return to_metres(read_pixels(image), width_m)
+    reading = to_metres(read_pixels(image), width_m)
+    reading.image = _rgb(image)  # its pixels are the layout's frame: x_m = (x_px + 0.5) * scale
+    return reading

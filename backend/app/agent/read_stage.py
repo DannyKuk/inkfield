@@ -13,6 +13,7 @@ import os
 import pickle
 import signal
 import sys
+import tempfile
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
@@ -53,6 +54,7 @@ from app.settings import Settings
 log = logging.getLogger(__name__)
 
 SKIP = "skip"
+SKETCH_IMAGE = "sketch.png"  # in the run's folder: the image the reader read
 ROUND = 0  # questions while reading come before the first fix round
 THUMB_PX = 96  # longest side of a cutout picture in a question
 MAX_LETTERS_ANSWER = 10_000  # characters; a pick per mark is about 12
@@ -393,6 +395,21 @@ async def read_image(image: Path) -> Reading:
             " Take the photo closer to square."
         )
     return reading
+
+
+def keep_image(reading: Reading, path: Path) -> None:
+    """Saves the image the reader read, pixels only, so the editor can draw it under the map."""
+    if reading.image is None or path.exists():  # every pass reads again: save it once
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as tmp:
+            Image.fromarray(reading.image).save(tmp, "PNG")  # no pnginfo, exif or icc_profile
+        os.replace(tmp_name, path)
+    except BaseException:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
 
 
 def read_upload(

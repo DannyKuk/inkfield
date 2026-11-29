@@ -132,6 +132,12 @@ Swapped shares and the mirrored map look the same (chi²/df 0.67–1.48 at 1000;
 
 **Alternatives, not proposed:** keep the clock when X is left (row 7, today's code: progress in bits, shorter rounds); straight line only (row 2, today's code); walking distance under 4 m (row 2 too, but the area becomes an octagon: a diagonal step on the grid is √2 × 0.5 m, so row 1's 3.81 m bot walks 4.12 m and is off X); a timeout won by the team with more on its clock, or by a defending side (row 15: there is no defender, both teams play for X); a contest that resets the holder (row 5: a single bot touching X would wipe a long hold).
 
+**In the simulation (2026-11-29, #357):** `settle` and `on_x` in `sim.py` follow the table, rows 2 and 7 included; `tests/test_bots_objective.py` has a test per row (rows 14 and 15 also with the time limit scaled down, row 15 at 90 s on a map where nobody meets).
+
+- **X inside a full cover or a wall:** its cell centre is never seen, so nobody is on X and no round ends by capture. The reading closest to "full cover and walls block".
+- **Measured** (seed 0, spawn_a side): X near B at 1000 per side 26.7% → 27.1%, captures 448 → 425 of 2000; no cover on A 16.7% and 18 captures, unchanged; paper, digital, mirrored, planted and off-lane maps unchanged (no captures before or after). Speed unchanged.
+- **#149's map is still unchanged:** with or without A's low cover the rounds are identical. A bot stands on X in 131 of 500 rounds, but the longest time one team holds it alone is 5.75 s, so no round reaches a capture; the rules decide who is on X, not where bots go.
+
 ## Speed with ~20 s rounds (#356)
 
 **Measured (2026-11-28):** longer rounds cost about 1.5 to 4 times the CPU per option. With rounds near 20 s and today's bots, the fix round's bot work stays under 40 s on all four maps (estimate: 19 to 32 s), but the digital sample gets close. A map where every round times out at 90 s does not: about 120 to 145 s.

@@ -98,9 +98,7 @@ def test_marker_cell_is_where_the_marker_is(paper) -> None:
                 assert y == py // 2 * 2
 
 
-@pytest.mark.parametrize(
-    ("width", "depth", "step"), [(130, 101, 2.5), (250, 240, 5), (900, 600, 20)]
-)
+@pytest.mark.parametrize(("width", "depth", "step"), [(130, 101, 2.5), (250, 240, 5)])
 def test_grid_rows_line_up_at_every_step(width, depth, step) -> None:
     layout = synthetic(width, depth, walls=5, covers=2)
     text = describe_map(layout)
@@ -278,8 +276,8 @@ def test_newest_proposals_are_kept(paper, report, playtest, monkeypatch) -> None
 
 
 def test_grid_step_grows_with_the_map() -> None:
-    steps = [describe._step_cells(synthetic(w, w, 0, 0)) * 0.5 for w in (80, 130, 250, 590, 900)]
-    assert steps == [2.0, 2.5, 5.0, 10.0, 20.0]
+    steps = [describe._step_cells(synthetic(w, w, 0, 0)) * 0.5 for w in (80, 130, 250)]
+    assert steps == [2.0, 2.5, 5.0]
 
 
 @pytest.mark.parametrize("cap", [60, 500, 3000, 6000, 9000, 11000, 12000])

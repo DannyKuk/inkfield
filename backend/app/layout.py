@@ -10,8 +10,10 @@ from app.scene.themes import THEMES
 # Strict: a JSON number only (12 and 12.0 are fine; "12" and true are not), finite.
 Metres = Annotated[float, Strict(), Field(allow_inf_nan=False)]
 PositiveMetres = Annotated[float, Strict(), Field(gt=0, allow_inf_nan=False)]
+MAX_SIDE_M = 250.0  # rules and bots grid the map, so cost grows with its area
+MapSide = Annotated[float, Strict(), Field(gt=0, le=MAX_SIDE_M, allow_inf_nan=False)]
 Point = tuple[Metres, Metres]  # (x, y) in metres
-Size = tuple[PositiveMetres, PositiveMetres]  # (width, depth) in metres
+Size = tuple[MapSide, MapSide]  # (width, depth) in metres
 Height = Literal["low", "full"]  # low ~1 m: blocks movement, not sight; full ~3 m: blocks both
 
 

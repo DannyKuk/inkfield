@@ -1,11 +1,12 @@
 # Branding: the name
 
-Draft for #360 (part of #84). Checked 2026-11-28 with `gh search repos` and a web search. Domains were not looked up; check one before the user decides.
+Decided in #360 (part of #84). Names checked 2026-11-28 and 2026-11-29 with `gh search repos` and a web search; domains were not looked up.
 
 ## Candidates
 
 | Name | Why | Clashes found |
 |---|---|---|
+| Inkfield | Your ink becomes the field; short, easy to say | 2026-11-29: an unrelated 168-star generative ink-painting repo (`ileivoivm/inkField`) and tiny repos; no game, game tool or level editor found |
 | Map prototyper (keep) | Says what it does; already used everywhere | None, but generic and not memorable |
 | Napkin Arena | Paper sketch in, shooter arena out; easy to say | None (0 repos, no game found) |
 | Sketchground | Sketch plus playground (bots playtest it) | Small unrelated repos (a drawing board, a Danish site); no game or tool found |
@@ -17,4 +18,4 @@ Cleanest: Napkin Arena, Sketchground, Greyline. Mapsmith and Blockout are listed
 
 ## Choice
 
-Pending, the user picks. If the name changes, create a rename ticket (repo, docs, UI title).
+**Inkfield** (the user, 2026-11-29). It is the product's name in the app, README, showcase, video and logo (#361). The repo keeps its name `map-prototyper`: a rename touches the board script and doc links for no gain to users, and GitHub would redirect the old URLs anyway.

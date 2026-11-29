@@ -1,8 +1,12 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import Ajv2020 from "ajv/dist/2020";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Group, type Object3D } from "three";
 import { beforeEach, expect, test, vi } from "vitest";
 import ThreeViewer from "./three-viewer";
 import type { Scene } from "@/lib/api";
+import type { Layout } from "@/lib/layout";
 
 // jsdom has no WebGL: the scene is a stand-in that shows which model and mode it was given.
 const lock = vi.hoisted(() => vi.fn());
@@ -189,4 +193,80 @@ test("the mouse is captured only by a click on the walk overlay", async () => {
   expect(lock).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText(/Walk: click to start/));
   expect(lock).toHaveBeenCalledTimes(1);
+});
+
+test("the downloads stay off until the model and the layout are there, and the layout file follows the schema", async () => {
+  const layout: unknown = JSON.parse(
+    readFileSync(resolve(process.cwd(), "../backend/tests/fixtures/digital-sketch.layout.json"), "utf8"),
+  );
+  const validate = new Ajv2020({ strict: false }).compile(
+    JSON.parse(readFileSync(resolve(process.cwd(), "../docs/layout.schema.json"), "utf8")),
+  );
+  let saved: Blob | undefined;
+  URL.createObjectURL = (blob: Blob | MediaSource) => ((saved = blob as Blob), "blob:layout");
+  URL.revokeObjectURL = () => {};
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+  render(<ThreeViewer runId="r1" scene={SCENE} layout={layout as Layout} />);
+  expect(screen.getByRole("button", { name: "Download .glb" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Download layout JSON" })).toBeEnabled();
+
+  await settle(loads.list[0]);
+  expect(screen.getByRole("button", { name: "Download .glb" })).toBeEnabled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Download layout JSON" }));
+  const parsed: unknown = JSON.parse(await saved!.text());
+  expect(validate(parsed), JSON.stringify(validate.errors)).toBe(true);
+  expect(parsed).toEqual(layout);
+});
+
+async function clickGlb(fetchMock: ReturnType<typeof vi.fn>) {
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Download .glb" }));
+    await fetchMock.mock.results.at(-1)?.value;
+  });
+}
+
+test("the .glb is fetched and saved under the run and theme name, for each theme", async () => {
+  const names: string[] = [];
+  const saved: Blob[] = [];
+  URL.createObjectURL = (blob: Blob | MediaSource) => (saved.push(blob as Blob), "blob:glb");
+  URL.revokeObjectURL = () => {};
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    names.push(this.download);
+  });
+  const fetchMock = vi.fn(async (url: string) => new Response(`glb:${url}`));
+  vi.stubGlobal("fetch", fetchMock);
+
+  render(<ThreeViewer runId="r1" scene={SCENE} />);
+  await settle(loads.list[0]);
+  await clickGlb(fetchMock);
+  expect(fetchMock).toHaveBeenLastCalledWith("http://localhost:8000/runs/r1/scene/industrial.glb");
+  expect(names).toEqual(["r1-industrial.glb"]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Desert" }));
+  expect(screen.getByRole("button", { name: "Download .glb" })).toBeDisabled();
+  await settle(loads.list[1]);
+  await clickGlb(fetchMock);
+  expect(fetchMock).toHaveBeenLastCalledWith("http://localhost:8000/runs/r1/scene/desert.glb");
+  expect(names).toEqual(["r1-industrial.glb", "r1-desert.glb"]);
+  expect(await saved[1].text()).toContain("desert.glb");
+  vi.unstubAllGlobals();
+});
+
+test("a .glb that can't be fetched says so and saves nothing", async () => {
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  const fetchMock = vi.fn(async () => new Response("no", { status: 404 }));
+  vi.stubGlobal("fetch", fetchMock);
+  render(<ThreeViewer runId="r1" scene={SCENE} />);
+  await settle(loads.list[0]);
+  await clickGlb(fetchMock);
+  expect(screen.getByRole("alert")).toHaveTextContent("The .glb couldn't be downloaded");
+  expect(click).not.toHaveBeenCalled();
+  vi.unstubAllGlobals();
+});
+
+test("without a layout the layout download is off", () => {
+  render(<ThreeViewer runId="r1" scene={SCENE} />);
+  expect(screen.getByRole("button", { name: "Download layout JSON" })).toBeDisabled();
 });

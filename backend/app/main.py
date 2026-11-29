@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.agent.runs import PipelineRunner
 from app.api import events, runs
+from app.api.checks import CheckPool
 from app.api.drivers import RunDrivers
 from app.api.errors import UnhandledErrorMiddleware, register_errors
 from app.settings import Settings, get_settings
@@ -23,6 +24,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.runner = runner
             app.state.drivers = RunDrivers(runner)
             app.state.stopping = asyncio.Event()
+            app.state.checks = CheckPool()
             restore_signals = events.stop_streams_on_signal(app, asyncio.get_running_loop())
             try:
                 yield
@@ -30,6 +32,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 restore_signals()
                 events.stop_streams(app)
                 await app.state.drivers.shutdown()
+                app.state.checks.shutdown()
 
     app = FastAPI(title="Map prototyper", lifespan=lifespan)
     app.add_middleware(UnhandledErrorMiddleware)

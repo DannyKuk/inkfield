@@ -28,7 +28,7 @@ function panelOf(tabName: string) {
 
 test("shell shows the header, the five stages and both map panels", () => {
   render(<RunView runId="r1" />);
-  expect(screen.getByRole("heading", { name: "Map prototyper" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Inkfield" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "New map" })).toHaveAttribute("href", "/");
   for (const stage of ["Read", "Check", "Playtest", "Fix rounds", "Scene"]) {
     expect(screen.getByText(stage)).toBeInTheDocument();

@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Map prototyper",
+  title: "Inkfield",
   description: "Sketch a shooter map, playtest it with bots.",
 };
 

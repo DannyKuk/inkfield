@@ -1,6 +1,6 @@
 # Editor: what saving an edit does to the run
 
-**Proposed (2026-11-28, #337); the user confirms in the issue.** What `POST /runs/{id}/layout` (built in #345) does in each run state. Each case row is a test: run state, HTTP answer, what the graph does, the version list after.
+**Decided (2026-11-28, #337; confirmed by the user 2026-11-29).** What `POST /runs/{id}/layout` (built in #345) does in each run state. Each case row is a test: run state, HTTP answer, what the graph does, the version list after.
 
 ## The rule
 
@@ -70,9 +70,9 @@ ui.md decision 8 (confirmed): a drawn map skips Read and starts at the rule chec
 - **Today** a layout run goes through `read`: it emits `read`'s stage events and stores version 1 as `stage: read`, `note: as read`. The app never starts a run from a layout today, so #347 changes this: `POST /runs {layout}` puts version 1 (`stage: "drawn"`, `note: "Drawn"`, the version's `round` null like every non-`apply` version) and the state's `round` 1 in the graph input, and the graph's start goes straight to `check` when versions are given. No `read` events. The timeline shows Read as skipped when version 1's stage is `drawn`.
 - **ui.md edits (#347):** the route table gets `/draw`; screen 7's "creates a run with an empty layout" becomes "opens the editor on `/draw`; the first Save creates the run"; "Two routes only" becomes three. In docs/api.md, "the first is what was read" (Run `versions`) and "a run from a layout reads once" (questions while reading) stop being true.
 
-## Questions for the user
+## Confirmed by the user (2026-11-29)
 
-1. **Saving while the run is running** (rows 5 and 6): refused, as proposed. To edit during fix rounds you answer Stop first (the scene is built from the current map, with no model spend), then edit. The other way: the save cancels the running stage. That needs a per-run cancel, the model call in flight is still paid, and the round's spend is lost.
-2. **`outside` answers after an edit** (O2, O6, O7): an edit that moves the answered ground (a wall over the point, the region grown) undoes that answer, and new cut-off ground stays on the map. Nothing asks again after an edit. Marking ground as outside in the editor would be a follow-up. OK?
-3. **Fresh fix rounds after every edit:** each try of a round has its own $0.02 budget, and Try again has no limit, so only the run's $0.25 cap bounds what an edit can spend. The cap is shared by all passes and not reset by an edit. A recorded proposer call cost about $0.003, and a round makes at most 2. OK, or should an edit get a fresh run budget?
-4. **Drawing from scratch:** a `/draw` page with no run until the first Save, which goes through `POST /runs {layout}` and skips Read. Confirm.
+1. **Saving while the run is running** (rows 5 and 6) is refused. To edit during fix rounds, press Stop first (the scene is built from the current map, with no model spend), then edit. Cancelling the running stage was not chosen: it needs a per-run cancel and loses spend already paid.
+2. **`outside` answers after an edit** (O2, O6, O7): an edit that moves the answered ground drops that answer, and new cut-off ground stays on the map. Nothing asks again after an edit.
+3. **Spend after an edit:** fix rounds start fresh, each try has its own $0.02 budget, and the run's $0.25 cap is shared by all passes and not reset by an edit (about 80 proposer calls).
+4. **Drawing from scratch:** a `/draw` page with no run until the first Save, which goes through `POST /runs {layout}` and skips Read.

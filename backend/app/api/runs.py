@@ -1,4 +1,4 @@
-"""POST /runs (image or layout), GET /runs/{id}, POST /runs/{id}/answer."""
+"""POST /runs (image or layout), GET /runs/{id}, POST /runs/{id}/answer, POST /check."""
 
 import asyncio
 import json
@@ -11,12 +11,14 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, ValidationError
 from starlette.formparsers import MultiPartException, MultiPartParser
 
+from app.agent import check_stage
 from app.agent.read_stage import MAX_LETTERS_ANSWER
 from app.agent.runs import PipelineRunner, Run, RunStatus
 from app.agent.trace import Outcome
 from app.api import results
 from app.api.drivers import RunDrivers
 from app.api.errors import ApiError
+from app.api.results import LayoutCheckOut
 from app.layout import Layout
 from app.uploads import MAX_UPLOAD_BYTES, store_upload
 
@@ -161,6 +163,16 @@ async def create_run(request: Request) -> RunOut:
     run_id, graph_input = _runner(request).create(layout=layout, upload=upload)
     _drivers(request).start(run_id, graph_input)
     return await run_out(request, run_id)
+
+
+@router.post("/check", response_model=LayoutCheckOut)
+async def check_layout(request: Request) -> dict[str, Any]:
+    """The rule results of a layout that is not a run; nothing is saved."""
+    kind = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if kind != "application/json":
+        raise ApiError(415, "unsupported_media_type", "send application/json with a 'layout'")
+    layout = await _layout_from_json(request)
+    return await asyncio.to_thread(check_stage.check_layout, layout)
 
 
 @router.get("/runs/{run_id}", response_model=RunOut)

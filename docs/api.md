@@ -12,6 +12,7 @@ JSON in and out, metres in layouts ([layout contract](design.md), schema in [lay
 | `GET /runs/{id}` | none | 200 + Run |
 | `POST /runs/{id}/answer` | `{"interrupt_id": string, "answer": string}`, `Content-Type: application/json` (else 415 `unsupported_media_type`), at most 16 kB (else 413 `too_large`; room for the longest letters answer with its quotes escaped) | 202 + Run |
 | `GET /runs/{id}/check` | none | 200 + Check, or 404 `not_ready` |
+| `POST /check` | `application/json` `{"layout": Layout}` (else 415 `unsupported_media_type`), up to 1 MB | 200 + Check without `layout_version`; nothing is saved |
 | `GET /runs/{id}/playtest` | none | 200 + Playtest, or 404 `not_ready` |
 | `GET /runs/{id}/scene` | none | 200 + Scene, or 404 `not_ready` |
 | `GET /runs/{id}/scene/{theme}.glb` | none | 200, `model/gltf-binary`, or 404 `not_ready`, `not_found` |
@@ -138,6 +139,8 @@ The layout is in the Run (`layout`, newest version). Rule results, bot numbers a
 | `value`, `threshold` | number or null | What was measured and what it is held against, in `unit` (yes/no rules: 1 against 0) |
 | `unit` | string | `m`, `s`, `can see` ... |
 | `location` | list of `[x, y]` | Metres, layout contract: where to draw the marker on the map |
+
+`POST /check` runs the same rules on a layout that is not a run (the editor's unsaved map) and answers `passed` and `rules` as above, with no `layout_version`. A bad layout is a 422 `validation_error`, as for `POST /runs`. No run, file or cost is created.
 
 ### Playtest (`GET /runs/{id}/playtest`)
 

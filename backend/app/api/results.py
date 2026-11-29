@@ -28,10 +28,13 @@ class RuleOut(BaseModel):
     location: list[Point]  # metres, for markers on the map
 
 
-class CheckOut(BaseModel):
-    layout_version: int  # the layout version that was checked (`versions[].version` of the run)
+class LayoutCheckOut(BaseModel):
     passed: bool  # every "must" rule holds
     rules: list[RuleOut]
+
+
+class CheckOut(LayoutCheckOut):
+    layout_version: int  # the layout version that was checked (`versions[].version` of the run)
 
 
 class SideOut(BaseModel):

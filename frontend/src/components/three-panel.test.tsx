@@ -7,11 +7,12 @@ import type { RunEvent, Scene } from "@/lib/api";
 // jsdom has no WebGL: the viewer is a stand-in, and its own test covers what it does.
 const viewer = vi.hoisted(() => ({ fail: false }));
 vi.mock("@/components/three-viewer", () => ({
-  default: ({ runId, scene }: { runId: string; scene: Scene }) => {
+  default: ({ runId, scene, layout }: { runId: string; scene: Scene; layout?: { version: number } | null }) => {
     if (viewer.fail) throw new Error("WebGL is not available");
     return (
       <div data-testid="viewer">
         {runId} {scene.theme} {scene.themes.map((t) => t.name).join(",")}
+        <span data-testid="layout-version">{layout ? layout.version : "none"}</span>
       </div>
     );
   },
@@ -140,4 +141,17 @@ test("a scene without a note shows no note line", async () => {
   render(<ThreePanel runId="r1" events={[started, finished]} />);
   expect(await screen.findByTestId("viewer")).toBeInTheDocument();
   expect(screen.queryByText(/No more rounds/)).not.toBeInTheDocument();
+});
+
+test("the run's newest layout reaches the viewer", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input) =>
+      String(input).endsWith("/runs/r1")
+        ? new Response(JSON.stringify({ id: "r1", versions: [{ version: 1 }, { version: 2 }], layout: { version: 7 } }))
+        : new Response(JSON.stringify(SCENE)),
+    ),
+  );
+  render(<ThreePanel runId="r1" events={[started, finished]} />);
+  expect(await screen.findByTestId("layout-version")).toHaveTextContent("7");
 });

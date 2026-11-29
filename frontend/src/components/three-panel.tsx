@@ -6,6 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { createApi, type RunEvent, type Scene } from "@/lib/api";
+import type { Layout } from "@/lib/layout";
 import { currentScene } from "@/lib/map-2d";
 import { deriveTimeline } from "@/lib/run-stages";
 
@@ -40,7 +41,7 @@ function Message({ children, role }: { children: ReactNode; role?: "alert" }) {
   );
 }
 
-type SceneFetch = { runId: string; scene: Scene | null } | { runId: string; failed: true } | null;
+type SceneFetch = { runId: string; scene: Scene | null; layout: Layout | null } | { runId: string; failed: true } | null;
 
 // The built scene of a run, fetched once the scene stage is done; `retry` asks again.
 function useScene(runId: string, ready: boolean) {
@@ -54,7 +55,7 @@ function useScene(runId: string, ready: boolean) {
     const api = createApi();
     Promise.all([api.getScene(runId), api.getRun(runId)])
       .then(
-        ([scene, run]) => !stale && setResult({ runId, scene: currentScene(scene, run.versions ?? []) }),
+        ([scene, run]) => !stale && setResult({ runId, scene: currentScene(scene, run.versions ?? []), layout: run.layout ?? null }),
         () => !stale && setResult({ runId, failed: true }),
       );
     return () => {
@@ -65,6 +66,7 @@ function useScene(runId: string, ready: boolean) {
   const mine = ready && result?.runId === runId ? result : null;
   return {
     scene: mine && "scene" in mine ? mine.scene : undefined,
+    layout: mine && "layout" in mine ? mine.layout : null,
     failed: !!mine && "failed" in mine,
     retry: () => {
       setResult(null);
@@ -77,7 +79,7 @@ function useScene(runId: string, ready: boolean) {
 export function ThreePanel({ runId, events }: { runId: string; events: readonly RunEvent[] }) {
   const timeline = deriveTimeline(events);
   const stage = timeline.stages.find((s) => s.key === "scene")?.status;
-  const { scene, failed, retry } = useScene(runId, stage === "done");
+  const { scene, layout, failed, retry } = useScene(runId, stage === "done");
 
   let body: ReactNode;
   if (stage === "failed") {
@@ -123,7 +125,7 @@ export function ThreePanel({ runId, events }: { runId: string; events: readonly 
   } else {
     body = (
       <SceneErrorBoundary>
-        <ThreeViewer runId={runId} scene={scene} />
+        <ThreeViewer runId={runId} scene={scene} layout={layout} />
       </SceneErrorBoundary>
     );
   }

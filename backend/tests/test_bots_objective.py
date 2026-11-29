@@ -54,21 +54,27 @@ def ticks(arena: Arena, bots: list[Bot], hold: dict[str, float], n: int):
     return None
 
 
-def test_on_x_is_a_circle_under_4_m_round_x_cell_centre(arena):  # row 1
+def test_on_x_is_a_circle_under_4_m_round_x_cell_centre(arena):
     assert arena.x_xy == X
     near = [(X[0] - 3.5, X[1]), (X[0] - 3.5, X[1] + 1.5), X]  # 3.5 m, 3.81 m, X's own cell
     assert all(on_x(arena, bot_at(arena, "A", p)) for p in near)
     assert not on_x(arena, bot_at(arena, "A", (X[0] - 4.0, X[1])))  # 4.0 m
 
 
-def test_on_x_needs_sight_of_x_and_low_cover_does_not_block_it(arena):  # row 2
+def test_on_x_needs_sight_of_x_and_low_cover_does_not_block_it(arena):
     behind_wall, behind_full, behind_low = (X[0] + 3, X[1]), (X[0], X[1] - 3), (X[0], X[1] + 3)
     assert not on_x(arena, bot_at(arena, "A", behind_wall))
     assert not on_x(arena, bot_at(arena, "A", behind_full))
     assert on_x(arena, bot_at(arena, "A", behind_low))
 
 
-def test_a_dead_bot_is_not_on_x_and_a_fighting_one_is(arena):  # rows 8 and 9
+def test_nobody_is_on_an_x_drawn_inside_a_full_cover():
+    arena = Arena(box((30.5, 20.5), covers=[((14.75, 9.75, 15.75, 10.75), "full")]))
+    assert not arena.blocked[arena.x]  # the cleared square makes X's cell walkable
+    assert not any(on_x(arena, bot_at(arena, "A", p)) for p in [X, (X[0] - 2, X[1])])
+
+
+def test_a_dead_bot_is_not_on_x_and_a_fighting_one_is(arena):
     bot = bot_at(arena, "A", X)
     bot.moving = False  # standing to shoot
     assert on_x(arena, bot)
@@ -76,14 +82,14 @@ def test_a_dead_bot_is_not_on_x_and_a_fighting_one_is(arena):  # rows 8 and 9
     assert not on_x(arena, bot)
 
 
-def test_eight_seconds_alone_on_x_captures(arena):  # row 3
+def test_eight_seconds_alone_on_x_captures(arena):
     bots = [bot_at(arena, "A", X, 0), bot_at(arena, "B", FAR_B, 1)]
     hold = {"A": 0.0, "B": 0.0}
     assert ticks(arena, bots, hold, 32) == (31, ("A", "capture"))  # tick 31 is start + 7.75 s
     assert 32 * DT == sim.CAPTURE_TIME_S
 
 
-def test_a_contest_pauses_both_clocks(arena):  # rows 5 and 6
+def test_a_contest_pauses_both_clocks(arena):
     a, b_far, b_on = (
         bot_at(arena, "A", X, 0),
         bot_at(arena, "B", FAR_B, 1),
@@ -99,7 +105,7 @@ def test_a_contest_pauses_both_clocks(arena):  # rows 5 and 6
 
 
 @pytest.mark.parametrize("leave", ["dies", "walks off"])
-def test_leaving_x_drops_the_clock_to_zero(arena, leave):  # rows 7 and 8
+def test_leaving_x_drops_the_clock_to_zero(arena, leave):
     a, a_far, b = (
         bot_at(arena, "A", X, 0),
         bot_at(arena, "A", FAR_A, 1),
@@ -119,11 +125,12 @@ def test_leaving_x_drops_the_clock_to_zero(arena, leave):  # rows 7 and 8
 @pytest.mark.parametrize(
     ("hold", "dead", "outcome"),
     [
-        ({"A": 0.0, "B": 7.75}, "B", ("A", "elimination")),  # row 10
-        ({"A": 7.75, "B": 0.0}, "B", ("A", "elimination")),  # row 11
-        ({"A": 7.75, "B": 0.0}, "A", ("B", "elimination")),  # row 12
-        ({"A": 7.75, "B": 0.0}, "AB", (None, "elimination")),  # row 13
+        ({"A": 0.0, "B": 7.75}, "B", ("A", "elimination")),
+        ({"A": 7.75, "B": 0.0}, "B", ("A", "elimination")),
+        ({"A": 7.75, "B": 0.0}, "A", ("B", "elimination")),
+        ({"A": 7.75, "B": 0.0}, "AB", (None, "elimination")),
     ],
+    ids=["B holds, B wiped out", "A holds, B wiped out", "A holds, A wiped out", "both wiped out"],
 )
 def test_elimination_is_checked_before_capture(arena, hold, dead, outcome):
     a, b = bot_at(arena, "A", X, 0), bot_at(arena, "B", FAR_B, 1)
@@ -140,13 +147,13 @@ def corridor() -> Arena:
     )
 
 
-def test_a_spawn_next_to_x_captures_at_7_75_s(corridor):  # row 4
+def test_a_spawn_next_to_x_captures_at_7_75_s(corridor):
     for seed in range(5):
         r = play_round(corridor, seed)
         assert (r.winner, r.how, r.t, r.first_contact, r.kills) == ("A", "capture", 7.75, None, [])
 
 
-def test_the_last_tick_is_played_in_full(corridor, monkeypatch):  # rows 14 and 15, time scaled
+def test_the_last_tick_is_played_in_full(corridor, monkeypatch):
     monkeypatch.setattr(sim, "TIME_LIMIT_S", 8.0)  # the capture lands in the last tick
     assert (play_round(corridor, 0).how, play_round(corridor, 0).t) == ("capture", 7.75)
     monkeypatch.setattr(sim, "TIME_LIMIT_S", 7.75)  # one tick short
@@ -154,7 +161,7 @@ def test_the_last_tick_is_played_in_full(corridor, monkeypatch):  # rows 14 and 
     assert (r.winner, r.how, r.t) == (None, "timeout", 7.75)
 
 
-def test_no_capture_and_no_elimination_is_a_timeout_at_90_s():  # row 15
+def test_no_capture_and_no_elimination_is_a_timeout_at_90_s():
     rooms = [
         ((2, 6), (8, 6)), ((8, 6), (8, 14)), ((8, 14), (2, 14)), ((2, 14), (2, 6)),  # around A
         ((22.5, 6), (28.5, 6)), ((28.5, 6), (28.5, 14)), ((28.5, 14), (22.5, 14)),

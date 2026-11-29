@@ -132,7 +132,7 @@ Swapped shares and the mirrored map look the same (chi²/df 0.67–1.48 at 1000;
 
 **Alternatives, not proposed:** keep the clock when X is left (row 7, today's code: progress in bits, shorter rounds); straight line only (row 2, today's code); walking distance under 4 m (row 2 too, but the area becomes an octagon: a diagonal step on the grid is √2 × 0.5 m, so row 1's 3.81 m bot walks 4.12 m and is off X); a timeout won by the team with more on its clock, or by a defending side (row 15: there is no defender, both teams play for X); a contest that resets the holder (row 5: a single bot touching X would wipe a long hold).
 
-**In the simulation (2026-11-29, #357):** `settle` and `on_x` in `sim.py` follow the table, rows 2 and 7 included; `tests/test_bots_objective.py` has a test per row (rows 14 and 15 also with the time limit scaled down, row 15 at 90 s on a map where nobody meets).
+**In the simulation (2026-11-29, #357):** `settle` and `on_x` in `sim.py` follow the table, rows 2 and 7 included; `tests/test_bots_objective.py` has a test per row. Row 14 is checked with the time limit scaled down to 8 s (capture in the last tick, 7.75 s), not at 89.75 s; row 15 both scaled down and at 90 s on a map where nobody meets.
 
 - **X inside a full cover or a wall:** its cell centre is never seen, so nobody is on X and no round ends by capture. The reading closest to "full cover and walls block".
 - **Measured** (seed 0, spawn_a side): X near B at 1000 per side 26.7% → 27.1%, captures 448 → 425 of 2000; no cover on A 16.7% and 18 captures, unchanged; paper, digital, mirrored, planted and off-lane maps unchanged (no captures before or after). Speed unchanged.

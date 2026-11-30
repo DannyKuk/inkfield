@@ -465,6 +465,20 @@ test("Edit map swaps the editor in for the map and rules; Cancel with no edits b
   expect(screen.getByRole("region", { name: "Rule results" })).toBeInTheDocument();
 });
 
+test("Edit map is off with the reason while an approval or a question waits", async () => {
+  const reason = "Approve or skip the round first";
+  const { rerender } = render(<MapPanel runId="r1" events={played} lockReason={reason} />);
+  await screen.findByRole("region", { name: "Rule results" });
+  const button = screen.getByRole("button", { name: "Edit map" });
+  expect(button).toBeDisabled();
+  expect(button).toHaveAccessibleDescription(reason);
+  fireEvent.click(button);
+  expect(screen.queryByRole("region", { name: "Map editor" })).not.toBeInTheDocument();
+  rerender(<MapPanel runId="r1" events={played} lockReason={null} />);
+  expect(screen.getByRole("button", { name: "Edit map" })).toBeEnabled();
+  expect(screen.queryByText(reason)).not.toBeInTheDocument();
+});
+
 test("no Edit map button before the map is there", () => {
   render(<MapPanel runId="r1" events={[]} />);
   expect(screen.queryByRole("button", { name: "Edit map" })).not.toBeInTheDocument();

@@ -60,6 +60,7 @@ export function MapEditor({
   onCancel,
   onSave,
   restart,
+  lockReason,
   baseUrl,
   check,
   photoUrl,
@@ -76,6 +77,8 @@ export function MapEditor({
   onSave?: (layout: Layout) => Promise<void>;
   /** The run failed or stalled: saving an unchanged map restarts it, so Save stays on. */
   restart?: boolean;
+  /** Why saving is off for now (an approval or a question waits); the edits stay and the user can go on. */
+  lockReason?: string | null;
 }) {
   const [start] = useState(() => draftFrom(layout));
   const [state, setState] = useState<EditorState>(() => initEditor(start));
@@ -108,7 +111,7 @@ export function MapEditor({
   }
 
   const whole = toLayout(draft);
-  const canSave = !!onSave && !!whole && (dirty || !!restart) && !saving;
+  const canSave = !!onSave && !!whole && (dirty || !!restart) && !saving && !lockReason;
 
   async function save() {
     if (!onSave || !whole || !canSave) return;
@@ -150,7 +153,7 @@ export function MapEditor({
     return () => window.removeEventListener("keydown", onKey);
     // `save` reads the latest state through the values below
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, saving, dirty, asking, helping, onSave, restart]);
+  }, [state, saving, dirty, asking, helping, onSave, restart, lockReason]);
 
   return (
     <section ref={rootRef} aria-label="Map editor" className="@container flex flex-col gap-3">
@@ -264,10 +267,17 @@ export function MapEditor({
           Keyboard shortcuts <kbd className="ml-1 rounded border px-1 text-xs">?</kbd>
         </Button>
         {onSave && (
-          <Button disabled={!canSave} onClick={() => void save()}>
-            {saving && <LoaderCircle className="animate-spin" aria-hidden />}
-            {saving ? "Saving…" : "Save and re-check"}
-          </Button>
+          <div className="flex items-center gap-2">
+            {lockReason && (
+              <span id="save-locked" className="text-xs text-muted-foreground">
+                {lockReason}
+              </span>
+            )}
+            <Button disabled={!canSave} aria-describedby={lockReason ? "save-locked" : undefined} onClick={() => void save()}>
+              {saving && <LoaderCircle className="animate-spin" aria-hidden />}
+              {saving ? "Saving…" : "Save and re-check"}
+            </Button>
+          </div>
         )}
       </div>
 

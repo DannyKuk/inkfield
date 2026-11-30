@@ -1,7 +1,8 @@
 """Which cells are the map: the box round walls and markers, less the ground outside the outline."""
 
 from dataclasses import dataclass
-from functools import cached_property
+from functools import cached_property, lru_cache
+from math import ceil
 
 import numpy as np
 from scipy.ndimage import binary_dilation, binary_erosion, distance_transform_edt, label
@@ -10,10 +11,11 @@ from scipy.sparse.csgraph import connected_components
 
 from app.layout import Layout
 from app.rules.config import Config, load_config
-from app.rules.grid import WALL_THICKNESS_M, Grid, _mark_capsule, _mark_polygon
+from app.rules.grid import CELL_M, WALL_THICKNESS_M, Grid, _mark_capsule, _mark_polygon
 from app.rules.paths import components
 
 MAP_MARGIN_M = 0.2  # half a wall thickness
+WAY_OUT_M = 2.0  # a box side moved to free a marker goes this much further: rule 9's narrowest way
 JOIN_BEHIND_DEG = 30.0  # a closing may point this far behind square to the wall end
 OUTLINE_REACH_M = 2.0  # a wall this close to the markers' ground can be the outline between them
 DOUBLE_M = 3.0  # a stroke this close alongside an outline wall is that outline drawn twice
@@ -117,19 +119,120 @@ def _walls_closings(
 
 
 def _box(layout: Layout, grid: Grid) -> np.ndarray:
-    """Cells whose centre is in the bounding box of walls and markers (plus the margin)."""
+    """Cells whose centre is in the box round walls and markers (plus the margin)."""
     m = layout.markers
-    points = [p for w in layout.walls for p in (w.a, w.b)] + [m.spawn_a, m.spawn_b, m.objective]
+    markers = (m.spawn_a, m.spawn_b, m.objective)
+    lo_x, lo_y, hi_x, hi_y = box_line(layout, grid.cell_m)
+    bounds = (lo_x - MAP_MARGIN_M, lo_y - MAP_MARGIN_M, hi_x + MAP_MARGIN_M, hi_y + MAP_MARGIN_M)
+    return _box_cells(grid, bounds, markers)
+
+
+def box_line(layout: Layout, cell_m: float = CELL_M) -> tuple[float, float, float, float]:
+    """(x0, y0, x1, y1): the bounding box of walls and markers, moved out where it pens one in."""
+    m = layout.markers
+    walls = tuple((tuple(w.a), tuple(w.b)) for w in layout.walls)
+    markers = (tuple(m.spawn_a), tuple(m.spawn_b), tuple(m.objective))
+    return _box_line(walls, markers, tuple(layout.size_m), cell_m)
+
+
+def _box_cells(
+    grid: Grid, bounds: tuple[float, float, float, float], markers: tuple[Point, ...]
+) -> np.ndarray:
+    x0, y0, x1, y1 = bounds
     xs, ys = grid.centres[..., 0], grid.centres[..., 1]
-    box = (
-        (xs >= min(p[0] for p in points) - MAP_MARGIN_M)
-        & (xs <= max(p[0] for p in points) + MAP_MARGIN_M)
-        & (ys >= min(p[1] for p in points) - MAP_MARGIN_M)
-        & (ys <= max(p[1] for p in points) + MAP_MARGIN_M)
-    )
-    for marker in (m.spawn_a, m.spawn_b, m.objective):
+    box = (xs >= x0) & (xs <= x1) & (ys >= y0) & (ys <= y1)
+    for marker in markers:
         box[grid.cell_of(marker)] = True  # a marker's own cell is always on the map
     return box
+
+
+@lru_cache(maxsize=64)
+def _box_line(
+    walls: tuple[Gap, ...], markers: tuple[Point, ...], size_m: Point, cell_m: float
+) -> tuple[float, float, float, float]:
+    """Markers joined on the sheet (walls only) but not in the box: of the sides the smallest such
+    marker's ground runs against, the one that frees it adding the least ground moves out a cell
+    at a time (all of them together if none does alone), then `WAY_OUT_M` on, so the way out is
+    no slit. A side stops at the sheet's edge."""
+    points = np.array([p for w in walls for p in w] + list(markers), float)
+    line = np.concatenate([points.min(axis=0), points.max(axis=0)])
+    blocked = np.zeros((max(1, ceil(size_m[1] / cell_m)), max(1, ceil(size_m[0] / cell_m))), bool)
+    for a, b in walls:
+        _mark_capsule(blocked, cell_m, a, b, WALL_THICKNESS_M / 2)
+    pen = _Pen(Grid(size_m, cell_m, blocked), markers)
+    start = line
+    while (sides := pen.sides(line)) is not None:
+        tries = [pen.free(line, one) for one in np.eye(4, dtype=bool) if (one & sides).any()]
+        tries = [t for t in tries if t is not None] or [pen.free(line, sides)]
+        if tries[0] is None:
+            break
+        line = min(tries, key=lambda t: t[1])[0]
+    moved = line != start
+    return tuple(float(v) for v in np.where(moved, line + _OUT * WAY_OUT_M, line))
+
+
+_OUT = np.array([-1.0, -1.0, 1.0, 1.0])  # the way each of x0, y0, x1, y1 moves out
+
+
+class _Pen:
+    """The markers' joins on the sheet (walls only) and in a box `line`, plus the margin."""
+
+    def __init__(self, sheet: Grid, markers: tuple[Point, ...]):
+        self.sheet, self.markers = sheet, markers
+        self.cells = [sheet.nearest_walkable(p) for p in markers]
+        self.want = self._joins(label(sheet.walkable)[0])
+        self.room = np.array([0.0, 0.0, *sheet.size_m])
+
+    def _joins(self, labels: np.ndarray) -> list[bool]:
+        ids = [int(labels[c]) if c is not None else 0 for c in self.cells]
+        return [bool(ids[i]) and ids[i] == ids[j] for i in range(3) for j in range(i + 1, 3)]
+
+    def _labels(self, line: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        box = _box_cells(self.sheet, tuple(line + _OUT * MAP_MARGIN_M), self.markers)
+        return box, label(box & self.sheet.walkable)[0]
+
+    def sides(self, line: np.ndarray) -> np.ndarray | None:
+        """None when the box pens nobody; else the sides with room that the smallest penned
+        marker's ground runs against (x0, y0, x1, y1)."""
+        box, labels = self._labels(line)
+        joins = self._joins(labels)
+        if joins == self.want:
+            return None
+        ids = [int(labels[c]) if c is not None else 0 for c in self.cells]
+        pairs = [(i, j) for i in range(3) for j in range(i + 1, 3)]
+        short = {
+            ids[k]
+            for (i, j), w, now in zip(pairs, self.want, joins, strict=True)
+            if w and not now
+            for k in (i, j)
+            if ids[k]
+        }
+        room = np.where(_OUT < 0, line > self.room, line < self.room)
+        if not short:
+            return room
+        rows, cols = np.nonzero(labels == min(short, key=lambda i: ((labels == i).sum(), i)))
+        in_rows, in_cols = np.nonzero(box)
+        touched = np.array(
+            [
+                cols.min() == in_cols.min(),
+                rows.min() == in_rows.min(),
+                cols.max() == in_cols.max(),
+                rows.max() == in_rows.max(),
+            ]
+        )
+        return touched & room
+
+    def free(self, line: np.ndarray, sides: np.ndarray) -> tuple[np.ndarray, int] | None:
+        """These sides moved out a cell at a time until two more markers join: the line and the
+        box's cells then; None if they reach the sheet's edge first."""
+        before = self._joins(self._labels(line)[1])
+        step = _OUT * self.sheet.cell_m
+        while (moving := sides & np.where(_OUT < 0, line > self.room, line < self.room)).any():
+            line = np.where(moving, line + step, line)
+            box, labels = self._labels(line)
+            if self._joins(labels) != before:
+                return line, int(box.sum())
+        return None
 
 
 def _regions(

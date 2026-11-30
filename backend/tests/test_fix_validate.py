@@ -233,7 +233,7 @@ def test_rule_1_on_the_paper_sample_b_moved_towards_a_is_refused():
             "spawn A at (5.5, 30.0) stands on ground called outside the map",
         ),
         (2, move_x([30.0, 50.0]), "X at (30.0, 50.0) stands on ground called outside the map"),
-        (1, move_b([70.0, 50.0]), "spawn B moves 39.02 m; a move is at most 16 m"),
+        (1, move_b([25.0, 40.0]), "spawn B moves 30.41 m; a move is at most 16 m"),
     ],
 )
 def test_ground_called_outside_is_refused_before_the_move_cap(round_no, raw, reason):

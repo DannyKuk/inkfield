@@ -353,3 +353,34 @@ Code: `find_clashes`, `clash_ask` and `settle_clashes` in `app/reader/outside.py
 - **Footprint test.** The scene footprint test skips collision-only parts: the barrier lies on the gap line, outside every drawn shape.
 - **Fence (#260).** After the fix rounds the user may approve a low fence along a closing ([rule](fix-rounds.md#a-low-fence-across-an-opening-260)). It lies inside the closing line, so the map area and the barrier stay as they are.
 - **Border (#414).** Every other open edge of the map (a gap over 4 m, a missing side, no outline) gets a barrier too, on the line of the low fence offered along the map area's box, fenced or not ([rule](fix-rounds.md#a-border-round-every-map-414)). The map area doesn't change.
+
+## The box never pens a marker in (#417)
+
+**Problem.** The map area starts from the box round the walls and markers, 0.2 m (half a wall) past the outermost points. A wall end that is the outermost point therefore touches the box's edge, and the edge shuts the ground round that end. On the digital sample without walls 4–10 (no outline), walls 5–7 form an L whose top end and right end are the box's top and right: spawn B stands in that corner, cut off from A and X, though on the sheet B walks round either end. (Rule written by the agent from the ticket; not yet confirmed by the user.)
+
+**Rule.**
+
+1. **Penned in.** Two markers are joined on the whole sheet (walls only) but not inside the box. Covers don't count, so the box is still a function of walls and markers, and the border (`open_edges`, which looks at the walls alone) sees the same box.
+2. **The fix.** The penned ground is the smallest marker ground that lacks a join it has on the sheet. Of the box sides it runs against, the one side that frees it with the least ground added moves out, one walk cell (0.5 m) at a time, until it joins; if no side frees it alone, those sides move together. Then that side moves 2 m more (rule 9's narrowest passage), so the way round the wall end is not a slit between the wall and the map's edge. Repeat while a marker is still penned. A side stops at the sheet's edge. Ties go left, top, right, bottom.
+3. **Nothing else moves.** A box that pens no marker stays exactly as it was; the outline check, the outside question and the border fence's line (#414) all start from the grown box. Ground off the box that no marker needs stays off (growing the map round the markers is #416, not this). One side, not all it touches, so outside regions stay apart where they can (row 12).
+
+| # | Layout | Penned? | What the box does |
+|---|---|---|---|
+| 1 | Digital sample without walls 4–10: the L of walls 5–7 reaches the box's top and right, B in the corner | yes: B, from A and X | the right adds less ground than the top: it moves 0.5 m (B joins round walls 4/7's end), then 2 m: 2.5 m in all |
+| 2 | A wall from the box's top to its bottom between A and B (its two ends set the box's top and bottom) | yes: A, from B (A's side is a cell smaller) | the top (first of top and bottom, equal) moves until a way round the end opens, then 2 m |
+| 3 | The samples as drawn, and #414's variants with a closed or partly missing outline (paper without walls 0–7, 0/1/7, 3–4, 5–7; digital without 4–5) | no | unchanged |
+| 4 | A spawn in a closed room | no: not joined on the sheet either | unchanged; rule 10 reports a sealed area |
+| 5 | A wall from one sheet edge to the other between the spawns | no: not joined on the sheet either | unchanged |
+| 6 | X (not a spawn) in the corner of case 1 | yes | as case 1: any marker counts |
+| 7 | Ground without a marker shut in a corner by the box | no | unchanged: nobody walks there |
+| 8 | The box makes a route longer (a way round a wall end shut, another way open) | no: still joined | unchanged |
+| 9 | Case 1 with crates drawn in both ways out | yes | as case 1: covers don't move the box. B stays cut off, as drawn |
+| 10 | Case 1's L with its top end on the sheet's top edge | yes | the top can't move; the right moves out to the sheet's edge |
+| 11 | A marker on the box's corner, on a cell line (B at (30, 25), the outermost point both ways) | yes: its own cell is on the map, the cells round it were not | the bottom moves 0.5 m, then 2 m |
+| 12 | Paper sample, spawn B moved 18 m right to (64.7, 18.7), outside the outline's right wall | yes: the box shuts the strip it stands in; on the sheet it walks round wall 0's top end | only the top moves (2.5 m). Moving all three sides it touches joined the whole outside ring, so B stood on the ground called outside behind the 2.9 m gap: a fix round's move cap message became "stands on ground called outside" |
+
+**Checks.** Random maps without an outline (`random_map` in the rules tests, 40 walls, markers at the sheet's sides), 2000: the box penned a marker on 4, now on none. The 6000 loose outlines of the pieces checks: no box changes (their markers are inside). Case 1 measured in [the eval log](../evals/changes.md); its rule changes are those #416 measured for growing that map 4 m (1, 4 and 7 now pass, 3 now fails at 3.8 s).
+
+**Speed.** `box_line` is cached per walls and markers: 1–2 ms on the samples, 11 ms at the caps (250 m, 150 walls), 20 ms there with a marker penned.
+
+Code: `box_line` and `_Pen` in `app/rules/map_area.py` (used by `_box` and by the border's line); tests `test_the_box_*` in `backend/tests/test_map_area.py`, one per row (row 12: the move-cap tests in `test_fix_validate.py`).

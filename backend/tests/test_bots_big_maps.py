@@ -1,0 +1,151 @@
+"""Large maps: the playtest builds each arena once, and the bots' sight answers as `Sight` does."""
+
+import io
+import json
+import random
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from app.agent import playtest_worker
+from app.bots import Arena, play_round, playtest, run, runs
+from app.bots import arena as arena_module
+from app.bots.arena import PairSight
+from app.layout import Layout
+from app.rules.sight import Sight
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def load(name: str) -> Layout:
+    return Layout.model_validate_json((FIXTURES / f"{name}-sketch.layout.json").read_text())
+
+
+def crowded() -> Layout:
+    """60 x 40 m of crossing walls, full and low covers, a zero-length wall and flat cover edges."""
+    rnd = random.Random(4)
+    walls = [{"a": [30.0, 5.0], "b": [30.0, 5.0]}]
+    for _ in range(40):
+        x, y = rnd.uniform(2, 58), rnd.uniform(2, 38)
+        walls.append(
+            {"a": [x, y], "b": [min(59, max(1, x + rnd.uniform(-9, 9))), y + rnd.uniform(0, 1)]}
+        )
+    covers = []
+    for k in range(30):
+        x, y, s = rnd.uniform(3, 57), rnd.uniform(3, 37), rnd.uniform(0.5, 2)
+        points = [[x, y], [x + s, y], [x + s, y + s]] + ([[x, y + s]] if k % 2 else [])
+        covers.append({"points": points, "height": "full" if k % 3 else "low"})
+    markers = {"spawn_a": [4.2, 4.3], "spawn_b": [55.7, 35.6], "objective": [30.1, 20.2]}
+    data = {"version": 1, "size_m": [60.0, 40.0], "walls": walls, "covers": covers}
+    return Layout.model_validate({**data, "markers": markers})
+
+
+MAPS = {"paper": lambda: load("paper"), "digital": lambda: load("digital"), "crowded": crowded}
+
+
+def probe_points(layout: Layout, arena: Arena, count: int) -> list[tuple[float, float]]:
+    """Free cell centres, points off them, and points on and just off every blocker's ends."""
+    rnd = random.Random(8)
+    free = np.flatnonzero(~arena.blocked.ravel())
+    points = [arena.xy(int(free[rnd.randrange(len(free))])) for _ in range(count)]
+    points += [(x + rnd.uniform(-0.3, 0.3), y + rnd.uniform(-0.3, 0.3)) for x, y in points[:50]]
+    ends = [p for w in layout.walls for p in (w.a, w.b)]
+    ends += [p for c in layout.covers for p in c.points]
+    for x, y in ends:
+        points += [(x, y), (x + 0.2, y), (x, y - 0.2), (x + 0.2000001, y), (x - 0.25, y + 0.25)]
+    return points
+
+
+@pytest.mark.parametrize("name", MAPS)
+def test_pair_sight_answers_as_sight(name):
+    layout = MAPS[name]()
+    arena = Arena(layout)
+    pair, sight = PairSight(layout, arena.grid), Sight.from_layout(layout, arena.grid)
+    points = probe_points(layout, arena, 300)
+    rnd = random.Random(9)
+    pairs = [(p, points[rnd.randrange(len(points))]) for p in points]
+    pairs += list(zip(points, points[1:], strict=False))
+    assert [pair.visible(a, b) for a, b in pairs] == [sight.visible(a, b) for a, b in pairs]
+    targets = np.array(points[:400])
+    for origin in points[::40]:
+        assert np.array_equal(pair.visible_cells(origin), sight.visible_cells(origin))
+        assert np.array_equal(
+            pair.visible_from(origin, targets), sight.visible_from(origin, targets)
+        )
+
+
+class SightOnly(PairSight):
+    """The rules' `Sight` behind the bots' sight calls: the arena as it was built before."""
+
+    def __init__(self, layout: Layout, grid):
+        super().__init__(layout, grid)
+        self.rules = Sight.from_layout(layout, grid)
+
+    def visible(self, a, b):
+        return self.rules.visible(a, b)
+
+    def visible_cells(self, origin):
+        return self.rules.visible_cells(origin)
+
+    def visible_from(self, origin, targets):
+        return self.rules.visible_from(origin, targets)
+
+
+@pytest.mark.parametrize("name", MAPS)
+def test_an_arena_on_pair_sight_plays_as_one_on_sight(name, monkeypatch):
+    layout = MAPS[name]()
+    fast = Arena(layout)
+    monkeypatch.setattr(arena_module, "PairSight", SightOnly)
+    slow = Arena(layout)
+    assert np.array_equal(fast.open, slow.open)
+    assert fast.lanes == slow.lanes
+    for a, b in ((fast, slow), (fast.swapped(), slow.swapped())):
+        assert all(play_round(a, s) == play_round(b, s) for s in range(40))
+
+
+def test_runs_gives_each_seeds_run():
+    paper = load("paper")
+    expected = [run(paper, rounds=60, seed=s, workers=1) for s in (3, 4, 5)]
+    assert list(runs(paper, 60, [3, 4, 5], workers=1)) == expected
+    assert list(runs(paper, 60, [3, 4, 5], workers=2)) == expected
+    assert list(runs(paper, 20, [3, 4], workers=2)) == [run(paper, 20, s) for s in (3, 4)]
+
+
+class CountedPool(ProcessPoolExecutor):
+    made = 0
+
+    def __init__(self, *args, **kwargs):
+        CountedPool.made += 1
+        super().__init__(*args, **kwargs)
+
+
+def test_the_playtest_builds_one_arena_and_one_pool_for_all_its_batches(monkeypatch):
+    """A map at the size caps takes about 30 s to build an arena: once a batch was 4 times that."""
+    paper = load("paper")
+    built = []
+    monkeypatch.setattr(playtest, "Arena", lambda layout: built.append(1) or Arena(layout))
+    assert len(list(runs(paper, 20, [1, 2, 3, 4], workers=1))) == 4
+    assert len(built) == 1
+
+    monkeypatch.setattr(playtest, "ProcessPoolExecutor", CountedPool)
+    CountedPool.made = 0
+    assert len(list(runs(paper, 60, [1, 2, 3, 4], workers=2))) == 4
+    assert CountedPool.made == 1
+
+
+def test_the_playtest_child_plays_its_batches_through_one_runs_call(monkeypatch, capsys):
+    calls = []
+
+    def counted_runs(layout, rounds, seeds):
+        calls.append(list(seeds))
+        return runs(layout, rounds, seeds, workers=1)
+
+    paper = load("paper")
+    monkeypatch.setattr(playtest_worker, "runs", counted_runs)
+    job = {"layout": paper.model_dump(mode="json"), "rounds": 5, "seeds": [7, 8]}
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(job)))
+    playtest_worker.main()
+    lines = capsys.readouterr().out.splitlines()
+    assert calls == [[7, 8]] and len(lines) == 2

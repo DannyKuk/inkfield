@@ -3,15 +3,15 @@
 import json
 import sys
 
-from app.bots import run
+from app.bots import runs
 from app.layout import Layout
 
 
 def main() -> None:
     job = json.load(sys.stdin)
     layout = Layout.model_validate(job["layout"])
-    for seed in job["seeds"]:
-        sys.stdout.write(json.dumps(run(layout, job["rounds"], seed).to_dict()) + "\n")
+    for result in runs(layout, job["rounds"], job["seeds"]):
+        sys.stdout.write(json.dumps(result.to_dict()) + "\n")
         sys.stdout.flush()
 
 

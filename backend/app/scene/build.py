@@ -5,7 +5,10 @@ import tempfile
 from pathlib import Path
 
 from app.layout import Layout
-from app.scene.generators import GENERATORS
+from app.rules.config import load_config
+from app.rules.grid import Grid
+from app.rules.map_area import map_area, open_gaps
+from app.scene.generators import GENERATORS, edge_barrier
 from app.scene.primitives import Primitive, SceneSpec
 from app.scene.runner import BlenderResult, run_blender, run_blender_async
 from app.scene.themes import THEMES
@@ -32,6 +35,12 @@ def scene_spec(layout: Layout, theme: str = "industrial", seed: int = 1) -> Scen
     for kind in ("spawn_a", "spawn_b", "objective"):
         x, y = getattr(layout.markers, kind)
         run("marker", {"kind": kind, "x": x, "y": y})
+    if layout.walls:  # an opening the map area closes stays open to see through; it blocks walking
+        grid = Grid.from_layout(layout)
+        config = load_config()
+        on_map = map_area(layout, grid, config)
+        for a, b in open_gaps(layout, grid, on_map, config["map_area"]["max_gap_m"]):
+            shapes.extend(edge_barrier(th, a, b))
     return SceneSpec(primitives=shapes, size_m=layout.size_m, sky=th.sky, lighting=th.lighting)
 
 

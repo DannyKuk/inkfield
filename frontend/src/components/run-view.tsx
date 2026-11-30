@@ -9,6 +9,7 @@ import { RoundHistory } from "@/components/round-history";
 import { StageTimeline } from "@/components/stage-timeline";
 import { ThreePanel } from "@/components/three-panel";
 import { createApi } from "@/lib/api";
+import { editLock } from "@/lib/editor/edit-lock";
 import { deriveFixRound } from "@/lib/fix-progress";
 import { normalizeQuestion } from "@/lib/question";
 import { useRunEvents } from "@/lib/use-run-events";
@@ -54,7 +55,7 @@ export function RunView({ runId }: { runId: string }) {
             {fixRound && <FixProgress view={fixRound} stopping={stop.requested} onStop={stop.request} onKeep={stop.cancel} />}
           </div>
         }
-        map={<MapPanel runId={runId} events={run.events} onSaved={run.reopen} />}
+        map={<MapPanel runId={runId} events={run.events} onSaved={run.reopen} lockReason={editLock(question)} />}
         viewer={<ThreePanel runId={runId} events={run.events} />}
         history={<RoundHistory runId={runId} events={run.events} />}
       />

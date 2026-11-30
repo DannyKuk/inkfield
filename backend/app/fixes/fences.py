@@ -69,7 +69,7 @@ def fence_points(a: Point, b: Point) -> list[Point]:
 def add_fence(layout: Layout, fence: AddFence) -> Layout:
     """The layout with the fence as one more low cover; refuses a result `Layout` refuses."""
     data = layout.model_dump()
-    cover = {"points": fence_points(fence.a, fence.b), "height": "low"}
+    cover = {"points": fence_points(fence.a, fence.b), "height": "low", "fence": True}
     try:
         return Layout.model_validate({**data, "covers": [*data["covers"], cover]})
     except ValidationError as err:
@@ -96,7 +96,10 @@ def border_pieces(border: AddBorder) -> list[tuple[Point, Point]]:
 def add_border(layout: Layout, border: AddBorder) -> Layout:
     """The layout with the border fence as low covers, one per piece; refused if `Layout` is."""
     data = layout.model_dump()
-    covers = [{"points": fence_points(a, b), "height": "low"} for a, b in border_pieces(border)]
+    covers = [
+        {"points": fence_points(a, b), "height": "low", "fence": True}
+        for a, b in border_pieces(border)
+    ]
     try:
         return Layout.model_validate({**data, "covers": [*data["covers"], *covers]})
     except ValidationError as err:
@@ -324,6 +327,7 @@ def fence_cards(
                     "swapped": _side(_get(result, "swapped")),
                     "kills_near_x": _get(result, "kills_near_x"),
                     "capped": bool(_get(result, "capped", False)),
+                    "rounds_played": _get(result, "rounds"),
                     "fixes": _fixes(after, result, failing_now),
                     "reason": cand.reason,
                 }

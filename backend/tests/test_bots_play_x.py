@@ -175,7 +175,7 @@ def test_a_capped_option_says_so_on_its_card():
     move = MoveSpawn(action="move_spawn", spawn="b", to=(25.25, 11.25))
     option = rank.Option(0, 0, [move], layout, 1.0, failing, result)
     shown = FixOption.model_validate(cards.card(1, option, layout, [], "why"))
-    assert shown.capped
+    assert shown.capped and shown.rounds_played == result.rounds
 
 
 @pytest.mark.parametrize("name", ["paper", "digital"])

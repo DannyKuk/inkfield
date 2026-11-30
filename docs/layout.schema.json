@@ -29,6 +29,12 @@
           ],
           "title": "Height",
           "type": "string"
+        },
+        "fence": {
+          "default": false,
+          "description": "An approved fence: the scene builds a railing; rules and bots see low cover.",
+          "title": "Fence",
+          "type": "boolean"
         }
       },
       "required": [

@@ -326,6 +326,8 @@ Purpose: draw or fix walls, cover and the A, B, X markers over the photo, with t
 
 **Way in (#17):** an [ Edit map ] button on the 2D map panel (screen 4) swaps the editor in for the panel (the editor has its own live rule list), and [ Draw a map ] to the start page (screen 1), which creates a run with an empty layout and opens the editor.
 
+**While an approval or a question waits (#390):** [ Edit map ] is disabled and a line beside it says why ("Approve or skip the round first" for a fix round, "Approve or keep the openings open first" for the openings step, "Answer the question first" for any other question). An editor that is already open keeps its edits, but [ Save and re-check ] (and Ctrl+S) is off with the same line beside it until the question is answered; Cancel still works.
+
 ```
 +--------------------------------------------------------------------+
 |[Select][Wall][Low][Full][A][B][X][Erase] | [Undo][Redo] | Photo:[v]|
@@ -348,6 +350,7 @@ Purpose: draw or fix walls, cover and the A, B, X markers over the photo, with t
 - **Tools:** Select (move or resize a wall end, cover or marker), Wall (click, click), Low cover and Full cover (click corners), A / B / X (click to place; only one of each), Erase. Positions snap to 0.5 m and are shown in metres. Snapping, joins, erasing and what gets refused: [decisions/editor.md](decisions/editor.md).
 - **Photo underlay:** the stored photo, faded, lined up with the map, with an on/off switch and an opacity slider. Not shown for samples without a photo or a map drawn from scratch.
 - **Live rule results:** same list as screen 4 (rule ids, must / suggest), re-checked a moment after each edit (rules are code and take milliseconds). Bots are not re-run while editing; the bots line says "Not run yet" until [ Save and re-check ].
+- **Busy and too big (#385):** a 503 `busy` from `POST /check` shows "The server is busy checking other maps. Trying again in a moment…" in the rules panel (the last rules stay, dimmed). One request at a time: it asks again after 1, 2, 4 and 8 s, an edit drops the waiting retry and starts over, and after the last wait it says "The server is still busy" with [ Try again ]. A map over a size limit (422 `validation_error` on walls, covers, cover corners, outside points or side length, or 413 over 1 MB) names the limit and the next step ("The map has 151 walls, and a map can have at most 150. Remove some.", "Make the map smaller." for the side limit) in the rules panel and in the failed-save alert; no [ Try again ], since only a smaller map helps. Save gets the same 422 and 413, never a 503.
 - **Undo:** [ Undo ] and [ Redo ] step through edits one at a time (a drag is one step).
 - **Keyboard shortcuts** (listed in a Dialog, also shown in Tooltips):
 
@@ -380,3 +383,4 @@ The user's answers to the open questions of screens 6 and 7. They can change whe
 6. **Shortcut keys:** the editor keys in the table above stand. The approval strip gets a small set: 1–3 pick a card, Enter approves the picked card, S skips the round.
 7. **Option count:** 1–3 cards per round (design §4); with only one good option the strip shows one card, not padding.
 8. **Way into the editor:** Edit map button, and Draw a map on the start page. A map drawn from scratch skips the Read stage and starts at the rule checks.
+9. **Capped bot test:** when an option's bot test stopped at the tick cap, its card says "Tested on only N rounds per side: the rounds ran long, so the bot test stopped early" (without N for older runs), so a short test is not read as a full one.

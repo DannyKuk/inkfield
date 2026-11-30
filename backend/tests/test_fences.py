@@ -62,7 +62,8 @@ def test_a_slanted_gap_gets_one_card_with_the_fence_along_its_closing():
     )
     assert card["actions"] == [{"action": "add_fence", "a": [6.0, 30.5], "b": [8.0, 33.0]}]
     fence = card["after"]["covers"][-1]
-    assert fence == {"points": [list(p) for p in fence_points((6, 30.5), (8, 33))], "height": "low"}
+    points = [list(p) for p in fence_points((6, 30.5), (8, 33))]
+    assert fence == {"points": points, "height": "low", "fence": True}
     assert card["before"]["covers"] == [] and found["notes"] == []
 
 
@@ -200,6 +201,13 @@ def test_the_card_shows_the_bots_numbers_of_the_fence():
     assert 12 in found["failing"] and 12 in card["fixes"]  # fair with the fence
 
 
+def test_the_card_carries_the_rounds_the_bots_played_and_whether_they_stopped_early():
+    played = {**FAIR, "rounds": 34, "capped": True}
+    found = cards(slanted(), playtest=UNFAIR, play=lambda layouts: [(0, played) for _ in layouts])
+    (card,) = found["options"]
+    assert card["rounds_played"] == 34 and card["capped"] is True
+
+
 def test_rules_and_bots_read_an_approved_fence_as_low_cover():
     layout = slanted(x=(10.9, 28.63))  # X 5 m inside the gap
     ((a, b),) = openings(layout)
@@ -210,6 +218,20 @@ def test_rules_and_bots_read_an_approved_fence_as_low_cover():
     before_bots, after_bots = Arena(layout), Arena(after)
     assert (after_bots.grid.blocked & ~before_bots.grid.blocked).any()  # blocks walking
     assert (after_bots.cover & ~before_bots.cover).any()  # and bots take cover at it
+
+
+def test_the_fence_flag_changes_nothing_for_rules_and_bots():
+    layout = slanted(x=(10.9, 28.63))
+    ((a, b),) = openings(layout)
+    after = add_fence(layout, AddFence(a=a, b=b))
+    assert after.covers[-1].fence is True
+    plain = after.model_copy(
+        update={"covers": [c.model_copy(update={"fence": False}) for c in after.covers]}
+    )
+    assert check(after) == check(plain)
+    fenced_bots, plain_bots = Arena(after), Arena(plain)
+    assert (fenced_bots.grid.blocked == plain_bots.grid.blocked).all()
+    assert (fenced_bots.cover == plain_bots.cover).all()
 
 
 def test_luna_cannot_propose_a_fence():

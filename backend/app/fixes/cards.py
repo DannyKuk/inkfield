@@ -143,6 +143,7 @@ def card(
         "swapped": _side(play.swapped),
         "kills_near_x": play.kills_near_x,
         "capped": play.capped,
+        "rounds_played": play.rounds,
         "fixes": fixes(option, failing_now),
         "reason": reason,
     }

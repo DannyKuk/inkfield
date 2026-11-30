@@ -1,0 +1,128 @@
+{
+  "walls": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "validation_error",
+        "message": "the request is not valid",
+        "details": [
+          {
+            "loc": [
+              "layout",
+              "walls"
+            ],
+            "message": "Value error, at most 150 walls; this has 151",
+            "type": "value_error"
+          }
+        ]
+      }
+    }
+  },
+  "covers": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "validation_error",
+        "message": "the request is not valid",
+        "details": [
+          {
+            "loc": [
+              "layout",
+              "covers"
+            ],
+            "message": "Value error, at most 100 covers; this has 101",
+            "type": "value_error"
+          }
+        ]
+      }
+    }
+  },
+  "corners_on_one_cover": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "validation_error",
+        "message": "the request is not valid",
+        "details": [
+          {
+            "loc": [
+              "layout",
+              "covers",
+              "0",
+              "points"
+            ],
+            "message": "Value error, at most 64 points in a cover; this has 66",
+            "type": "value_error"
+          }
+        ]
+      }
+    }
+  },
+  "cover_corners_in_all": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "validation_error",
+        "message": "the request is not valid",
+        "details": [
+          {
+            "loc": [
+              "layout",
+              "covers"
+            ],
+            "message": "Value error, at most 400 cover points in all; this has 448",
+            "type": "value_error"
+          }
+        ]
+      }
+    }
+  },
+  "outside_points": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "validation_error",
+        "message": "the request is not valid",
+        "details": [
+          {
+            "loc": [
+              "layout",
+              "outside"
+            ],
+            "message": "Value error, at most 50 outside points; this has 51",
+            "type": "value_error"
+          }
+        ]
+      }
+    }
+  },
+  "side": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "validation_error",
+        "message": "the request is not valid",
+        "details": [
+          {
+            "loc": [
+              "layout",
+              "size_m",
+              "0"
+            ],
+            "message": "Input should be less than or equal to 250",
+            "type": "less_than_equal"
+          }
+        ]
+      }
+    }
+  },
+  "too_large": {
+    "status": 413,
+    "body": {
+      "error": {
+        "code": "too_large",
+        "message": "the layout is larger than 1 MB"
+      }
+    }
+  }
+}

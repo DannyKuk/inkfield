@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ApiError, type LayoutCheck, type RuleResult } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
@@ -421,6 +421,27 @@ test("save: Ctrl+S and Cmd+S save and stop the browser's own dialog", () => {
   expect(onSave).toHaveBeenCalledOnce();
 });
 
+test("save: a lock reason turns Save and Ctrl+S off, says why, and lifts when it goes", () => {
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
+  const reason = "Approve or skip the round first";
+  const props = { layout, onCancel: () => {}, onSave, check: quiet };
+  const { rerender } = render(<MapEditor {...props} />);
+  eraseWall();
+  expect(saveButton()).toBeEnabled();
+  rerender(<MapEditor {...props} lockReason={reason} />);
+  expect(saveButton()).toBeDisabled();
+  expect(saveButton()).toHaveAccessibleDescription(reason);
+  fireEvent.click(saveButton());
+  ctrlS();
+  expect(onSave).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
+  rerender(<MapEditor {...props} lockReason={null} />);
+  expect(screen.queryByText(reason)).not.toBeInTheDocument();
+  expect(saveButton()).toBeEnabled();
+  ctrlS();
+  expect(onSave).toHaveBeenCalledOnce();
+});
+
 test("save: other S presses do not save", () => {
   const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
   render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
@@ -514,6 +535,60 @@ test("live rules: a failed check says so and Try again asks again", async () => 
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("region", { name: "Rule results" })).toBeInTheDocument();
   expect(screen.queryByText("Rule check failed")).not.toBeInTheDocument();
+});
+
+test("live rules: a busy server shows a waiting line, keeps the last rules and asks again", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const busy = new ApiError(503, "busy", "the server is busy checking maps; try again shortly");
+    const check = vi.fn().mockRejectedValueOnce(busy).mockResolvedValue({ passed: true, rules: [rule(1, true)] });
+    render(<MapEditor layout={layout} onCancel={() => {}} check={check} />);
+    expect(await screen.findByText(/The server is busy checking other maps/)).toBeInTheDocument();
+    expect(screen.queryByText("Rule check failed")).not.toBeInTheDocument();
+    await act(async () => void vi.advanceTimersByTime(1100));
+    expect(await screen.findByRole("region", { name: "Rule results" })).toBeInTheDocument();
+    expect(screen.queryByText(/The server is busy/)).not.toBeInTheDocument();
+    expect(check).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test.each([
+  [
+    new ApiError(422, "validation_error", "the request is not valid", [
+      { loc: ["layout", "walls"], message: "Value error, at most 150 walls; this has 151", type: "value_error" },
+    ]),
+    "The map has 151 walls, and a map can have at most 150. Remove some.",
+  ],
+  [
+    new ApiError(422, "validation_error", "the request is not valid", [
+      { loc: ["layout", "size_m", "0"], message: "Input should be less than or equal to 250", type: "less_than_equal" },
+    ]),
+    "A map can be at most 250 m wide and 250 m deep. Make the map smaller.",
+  ],
+  [
+    new ApiError(413, "too_large", "the layout is larger than 1 MB"),
+    "The map is too big to send (over 1 MB). Remove some walls or covers.",
+  ],
+])("live rules: a map over a size limit says which and what to do, and offers no Try again", async (error, text) => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={vi.fn().mockRejectedValue(error)} />);
+  expect(await screen.findByText("The map is too big to check")).toBeInTheDocument();
+  expect(screen.getByText(text)).toBeInTheDocument();
+  expect(screen.queryByText(/rules are checked again/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+});
+
+test("save: a map over a size limit is refused in words that name the limit", async () => {
+  const onSave = async () => {
+    throw new ApiError(422, "validation_error", "the request is not valid", [
+      { loc: ["layout", "covers"], message: "Value error, at most 100 covers; this has 101", type: "value_error" },
+    ]);
+  };
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
+  eraseWall();
+  fireEvent.click(saveButton());
+  expect(await screen.findByRole("alert")).toHaveTextContent("The map has 101 covers, and a map can have at most 100.");
 });
 
 const photo = () => screen.queryByTestId("editor-photo");

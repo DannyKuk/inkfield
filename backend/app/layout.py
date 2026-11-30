@@ -48,6 +48,12 @@ class Cover(_Strict):
 
     points: list[Point] = Field(min_length=3)
     height: Height
+    # Left out of the JSON when false, so layouts and recordings without fences stay byte-equal.
+    fence: Annotated[bool, Strict()] = Field(
+        False,
+        exclude_if=lambda fence: not fence,
+        description="An approved fence: the scene builds a railing; rules and bots see low cover.",
+    )
 
     @field_validator("points", mode="before")
     @classmethod

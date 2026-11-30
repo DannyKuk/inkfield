@@ -2,7 +2,9 @@
 
 import json
 import tempfile
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 from app.layout import Layout
 from app.rules.config import load_config
@@ -10,14 +12,24 @@ from app.rules.grid import Grid
 from app.rules.map_area import map_area, open_gaps
 from app.scene.generators import GENERATORS, edge_barrier
 from app.scene.primitives import Primitive, SceneSpec
+from app.scene.props import PROPS
 from app.scene.runner import BlenderResult, run_blender, run_blender_async
 from app.scene.themes import THEMES
 
 BLENDER_SCRIPT = Path(__file__).with_name("blender_build.py")
 
 
-def scene_spec(layout: Layout, theme: str = "industrial", seed: int = 1) -> SceneSpec:
-    """Run the generators over every part of the layout (already validated by `Layout`)."""
+def scene_spec(
+    layout: Layout,
+    theme: str = "industrial",
+    seed: int = 1,
+    props: Sequence[Mapping[str, Any]] = (),
+) -> SceneSpec:
+    """Run the generators over every part of the layout (already validated by `Layout`).
+
+    `props` are `{"name", "params"}` calls the placement check allowed; they come last, so the
+    layout's own shapes are the same with or without them.
+    """
     if theme not in THEMES:
         raise ValueError(f"Unknown theme {theme!r}; choose one of {sorted(THEMES)}")
     th = THEMES[theme]
@@ -41,6 +53,8 @@ def scene_spec(layout: Layout, theme: str = "industrial", seed: int = 1) -> Scen
         on_map = map_area(layout, grid, config)
         for a, b in open_gaps(layout, grid, ~on_map, config["map_area"]["max_gap_m"]):
             shapes.extend(edge_barrier(th, a, b))
+    for prop in props:
+        shapes.extend(PROPS[prop["name"]].run(th, prop["params"], seed=seed + len(shapes)))
     return SceneSpec(primitives=shapes, size_m=layout.size_m, sky=th.sky, lighting=th.lighting)
 
 

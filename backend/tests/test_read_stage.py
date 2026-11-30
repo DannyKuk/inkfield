@@ -3,6 +3,7 @@
 import io
 import json
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
+from pydantic import ValidationError
 
 from app.agent import read_stage
 from app.agent.runs import RUNS_DB, PipelineRunner
@@ -19,8 +21,8 @@ from app.llm.cost import CallStore, ledger_for
 from app.llm.decision import DecisionClient
 from app.main import create_app
 from app.reader import load_image, read_sketch
-from app.reader.markers import Letter, check_markers, read_markers
-from app.reader.sketch import Reading
+from app.reader.markers import Letter, check_markers, place_markers, read_markers
+from app.reader.sketch import Cutout, Reading
 from app.settings import Settings
 from tests.replay import replay_settings
 from tests.test_api_runs import settle
@@ -569,3 +571,42 @@ def test_an_answer_within_the_caps_still_goes_through() -> None:
     p = shapes_pass(a_reading(5, [cover]), memo, {"area:0": "room"})
     assert read_stage._shapes(p) is None
     assert len(p.placed.walls) == 25 and p.placed.covers == []
+
+
+def blob_reading(fallback_cover: Cover | None, fallback_walls: tuple[Wall, ...], n_walls: int):
+    """Three letter marks and a fourth blob that is no letter and gives back a cover or walls."""
+    box = (0, 0, 1, 1)
+    image = np.zeros((1, 1))
+    marks = [Cutout((5.0 * i, 5.0, 1.0), box, image, "marker", i, None, ()) for i in range(3)]
+    marks.append(
+        Cutout((20.0, 5.0, 1.0), box, image, "marker", 3, None, (), fallback_cover, fallback_walls)
+    )
+    reading = a_reading(n_walls, [])
+    return replace(reading, cutouts=marks)
+
+
+LETTER_LABELS = [Letter(i, label, 1.0, {}) for i, label in enumerate(["A", "B", "X", "other"])]
+
+
+def test_a_blob_whose_cover_is_over_the_corner_cap_fails_before_any_question() -> None:
+    wavy = Cover.model_construct(points=ring(MAX_COVER_POINTS + 1), height="low")
+    reading = blob_reading(wavy, (), 3)
+    with pytest.raises(read_stage.ReadError, match="corners on one cover"):
+        check_markers(reading, LETTER_LABELS)
+    with pytest.raises(read_stage.ReadError, match="corners on one cover"):
+        place_markers(reading, {"A": 0, "B": 1, "X": 2}, keep={0})
+
+
+def test_a_blob_that_gives_back_walls_over_the_wall_cap_fails_in_plain_words() -> None:
+    walls = (Wall(a=(1.0, 1.0), b=(2.0, 2.0)),) * 3
+    reading = blob_reading(None, walls, MAX_WALLS)
+    with pytest.raises(read_stage.ReadError, match=f"{MAX_WALLS + 3} walls, and a map can have"):
+        check_markers(reading, LETTER_LABELS)
+
+
+def test_a_block_answer_builds_a_checked_cover() -> None:
+    p = shapes_pass(
+        a_reading(3, []), {"shapes": [area_memo("walls", None, ring(2))]}, {"area:0": "block"}
+    )
+    with pytest.raises(ValidationError):
+        read_stage._shapes(p)

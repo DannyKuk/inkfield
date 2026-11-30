@@ -189,6 +189,21 @@ test("the fix stage is skipped when the scene follows the playtest with no round
   expect(fixOf([started("playtest")]).status).toBe("not_started");
 });
 
+test("the Openings step after the rounds belongs to the fix stage", () => {
+  const rounds = [started("propose_fixes"), finishedStage("propose_fixes"), started("approve"), finishedStage("approve")];
+  const openings = [...rounds, started("openings"), finishedStage("openings"), started("approve_fence")];
+  expect(fixOf([...openings, question()]).status).toBe("waiting");
+  const fenced = [...openings, finishedStage("approve_fence"), started("apply_fence"), finishedStage("apply_fence")];
+  expect(fixOf([...fenced, started("check")]).status).toBe("running"); // the bots look at the fence
+});
+
+test("a met goal with no fence still reads as no fix needed; a fence alone is a fix", () => {
+  const met = [started("playtest"), finishedStage("playtest"), started("openings"), finishedStage("openings")];
+  expect(fixOf([...met, started("scene")])).toMatchObject({ status: "skipped", note: "Not needed, the map met the goal" });
+  const fence = [...met, started("apply_fence"), finishedStage("apply_fence"), started("scene")];
+  expect(fixOf(fence)).toMatchObject({ status: "done", note: "A low fence added" });
+});
+
 test("a run stopped between rounds does not show the fix stage as running", () => {
   const stalled: RunEvent = { event: "finished", data: { status: "stalled", cost_usd: 0 } };
   expect(fixOf([...round, stalled])).toMatchObject({ status: "stopped", note: "1 round done" });

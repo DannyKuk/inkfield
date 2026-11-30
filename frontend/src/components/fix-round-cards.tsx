@@ -17,12 +17,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { createApi, type FixOption, type FixRoundQuestion, type SideResult } from "@/lib/api";
+import { createApi, type FixOption, type FixRoundQuestion, type OpeningsQuestion, type SideResult } from "@/lib/api";
 import { costText, killsText, ROUND_NAMES, ruleNames, ruleTip, stillFailing } from "@/lib/fix-round";
 import { rateText } from "@/lib/map-2d";
 
 interface FixRoundCardsProps {
-  question: FixRoundQuestion;
+  /** A fix round, or the Openings step after the rounds: the same cards, no Stop. */
+  question: FixRoundQuestion | OpeningsQuestion;
   /** The run, to look up rule names; without it the tooltips say just "Rule 5". */
   runId?: string;
   sending: boolean;
@@ -123,6 +124,8 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
   const failing = stillFailing(question.failing);
   const problem = question.problem ? PROBLEMS[question.problem] : null;
   const cards = !problem && options.length > 0;
+  const openings = question.kind === "openings";
+  const skipText = openings ? "Keep the openings open" : "Skip this round";
 
   useRoundKeys({
     count: cards ? options.length : 0,
@@ -138,11 +141,17 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
     <TooltipProvider>
       <DialogHeader>
         <DialogTitle>
-          Fix round {question.round} of {question.rounds}: {ROUND_NAMES[question.round_kind] ?? question.round_kind}
+          {question.kind === "openings"
+            ? "Openings: show the map's edge with a low fence?"
+            : `Fix round ${question.round} of ${question.rounds}: ${ROUND_NAMES[question.round_kind] ?? question.round_kind}`}
         </DialogTitle>
         <DialogDescription>
           {failing ? `${failing}. ` : ""}
-          {cards ? "Nothing changes until you approve an option." : "The map stays as it was."}
+          {openings
+            ? "An opening stays open unless you approve its fence. Players still see out over it."
+            : cards
+              ? "Nothing changes until you approve an option."
+              : "The map stays as it was."}
         </DialogDescription>
       </DialogHeader>
       {question.escalation && (
@@ -186,7 +195,8 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
       <SendError failed={failed} />
       {cards && (
         <p className="hidden text-center text-xs text-muted-foreground sm:block">
-          Keys: {options.length > 1 ? `1-${options.length}` : "1"} to pick an option, Enter to approve it, S to skip this round.
+          Keys: {options.length > 1 ? `1-${options.length}` : "1"} to pick an option, Enter to approve it, S to{" "}
+          {openings ? "keep the openings open" : "skip this round"}.
         </p>
       )}
       <DialogFooter className="sm:justify-center">
@@ -196,10 +206,10 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
           </Button>
         )}
         <Button variant="outline" aria-keyshortcuts="S" disabled={sending} onClick={() => onAnswer(question.skip)}>
-          Skip this round
+          {skipText}
           <Key>S</Key>
         </Button>
-        {!problem && (
+        {!problem && question.stop && (
           <Button variant="ghost" disabled={sending} onClick={() => setConfirming(true)}>
             Stop fixing
           </Button>
@@ -211,7 +221,7 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
         onOpenChange={setConfirming}
         onConfirm={() => {
           setConfirming(false);
-          onAnswer(question.stop);
+          if (question.stop) onAnswer(question.stop);
         }}
       />
 

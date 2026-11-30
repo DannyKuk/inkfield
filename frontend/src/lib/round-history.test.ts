@@ -104,3 +104,13 @@ test("two options with the same label: the version says which one was approved",
   const second: RunVersion[] = [versions[0], { ...versions[1], option: "b", cost: 3 }];
   expect(roundHistory([twins], approved, second)[0]).toMatchObject({ option: "b", cost: 3 });
 });
+
+test("the Openings step: an approved fence names the version it made; keeping them open is no change", () => {
+  const fenced: RunVersion = { version: 3, stage: "apply_fence", note: "Add a low fence across the 2.9 m opening", option: "fence_1", cost: 3 };
+  const stages = [...approved, row("openings", 2, 2), row("approve_fence", 2, 2, "asked"), row("approve_fence", 2, 2), row("apply_fence", 2, 3)];
+  const kept = [...stages, row("check", 2, 3), row("openings", 2, 3), row("approve_fence", 2, 3), row("scene", 2, 3)];
+  expect(roundHistory(events, kept, [...versions, fenced]).slice(1)).toEqual([
+    { round: 2, kind: null, openings: true, outcome: "approved", label: fenced.note, option: "fence_1", cost: 3, version: 3 },
+    { round: 2, kind: null, openings: true, outcome: "skipped", label: null, option: null, cost: null, version: null },
+  ]);
+});

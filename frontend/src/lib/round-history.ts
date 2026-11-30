@@ -15,6 +15,8 @@ export interface RoundEntry {
   cost: number | null;
   /** The layout version an approval made. */
   version: number | null;
+  /** The Openings step after the rounds: a low fence approved, or the openings kept open. */
+  openings?: true;
 }
 
 /**
@@ -36,15 +38,17 @@ export function roundHistory(
 
   const entries: RoundEntry[] = [];
   stages.forEach((row, i) => {
-    if (row.stage !== "approve" || row.outcome !== "done" || row.round === null) return;
+    const openings = row.stage === "approve_fence";
+    if ((row.stage !== "approve" && !openings) || row.outcome !== "done" || row.round === null) return;
     // A cancelled or failed row repeats the old layout version and its stage runs again.
     const next = stages.slice(i + 1).find((s) => s.outcome === "done");
     if (!next) return;
-    const question = asked.get(row.round);
-    const entry = { round: row.round, kind: question?.round_kind ?? null };
+    const question = openings ? undefined : asked.get(row.round);
+    const entry = { round: row.round, kind: question?.round_kind ?? null, ...(openings && { openings: true as const }) };
     if (next.stage === "scene") {
-      entries.push({ ...entry, outcome: "stopped", label: null, option: null, cost: null, version: null });
-    } else if (next.stage === "apply") {
+      const outcome = openings ? "skipped" : "stopped";
+      entries.push({ ...entry, outcome, label: null, option: null, cost: null, version: null });
+    } else if (next.stage === "apply" || next.stage === "apply_fence") {
       const made =
         next.layout_version !== null && next.layout_version !== row.layout_version
           ? versions.find((v) => v.version === next.layout_version)

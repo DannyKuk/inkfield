@@ -16,7 +16,7 @@ import {
 import { FixRoundCards } from "@/components/fix-round-cards";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import type { FixRoundQuestion, Question } from "@/lib/api";
+import type { FixRoundQuestion, OpeningsQuestion, Question } from "@/lib/api";
 import {
   areaOf,
   candidates,
@@ -55,13 +55,13 @@ export function QuestionDialog({ question, open, onOpenChange, runId, ...rest }:
     <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
       <DialogContent
         showCloseButton={false}
-        className={`max-h-[90vh] overflow-y-auto ${kind === "fix_round" ? "sm:max-w-5xl" : "sm:max-w-xl"}`}
+        className={`max-h-[90vh] overflow-y-auto ${kind === "fix_round" || kind === "openings" ? "sm:max-w-5xl" : "sm:max-w-xl"}`}
       >
         {/* The key gives each question fresh choices. */}
-        {kind === "fix_round" ? (
+        {kind === "fix_round" || kind === "openings" ? (
           <FixRoundCards
             key={question.interrupt_id}
-            question={question as FixRoundQuestion}
+            question={question as FixRoundQuestion | OpeningsQuestion}
             runId={runId}
             {...rest}
           />

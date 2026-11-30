@@ -65,6 +65,18 @@ export interface FixRoundQuestion extends Question {
   retry: string | null;
 }
 
+/** The Openings step after the fix rounds: a low fence per open gap; answer a card's id or `skip`. */
+export interface OpeningsQuestion extends Question {
+  kind: "openings";
+  options: FixOption[];
+  /** Why a gap has no card; empty when each has one. */
+  escalation: string;
+  failing: number[];
+  problem: null;
+  stop: null;
+  retry: null;
+}
+
 export function isFixRoundQuestion(question: Question): question is FixRoundQuestion {
   return question.kind === "fix_round";
 }

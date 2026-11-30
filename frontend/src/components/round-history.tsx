@@ -20,7 +20,7 @@ function Entry({ entry }: { entry: RoundEntry }) {
   return (
     <li data-round={entry.round} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border p-2 text-sm">
       <span className="font-medium">
-        Round {entry.round}
+        {entry.openings ? "Openings" : `Round ${entry.round}`}
         {entry.kind && `: ${KIND[entry.kind]}`}
       </span>
       {entry.outcome === "approved" ? (
@@ -31,7 +31,7 @@ function Entry({ entry }: { entry: RoundEntry }) {
       ) : (
         <>
           <span className="text-muted-foreground">
-            {entry.outcome === "skipped" ? "Skipped" : "Stopped fixing"}
+            {entry.openings ? "Kept open" : entry.outcome === "skipped" ? "Skipped" : "Stopped fixing"}
           </span>
           <Badge variant="outline">no change</Badge>
         </>

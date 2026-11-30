@@ -22,6 +22,7 @@ HOLD_RANGE_M = (5.0, 15.0)  # an anchor holds a spot this far from the objective
 HOLD_CANDIDATES = 400
 HOLD_LANE_SAMPLES = 25
 HOLD_SIGHT_RANGE_M = 45.0  # hold spots are scored by what they see within this range
+_BOX_TABLE_MAX = 1_000_000  # targets x blockers up to which all box tests are made in one go
 
 Point = tuple[float, float]
 
@@ -286,9 +287,9 @@ class PairSight:
     def visible_cells(self, origin: Point) -> np.ndarray:
         """`Sight.visible_cells` on this grid."""
         stand = self.grid.standing_point(origin)
-        if stand is None:
+        if stand is None or self._in_full_cover(stand):
             return np.zeros(self.grid.shape, bool)
-        return self._visible_from(stand, self.grid.centres.reshape(-1, 2)).reshape(self.grid.shape)
+        return ~self._blocked_cells(stand)
 
     def visible_from(self, origin: Point, targets: np.ndarray) -> np.ndarray:
         """`Sight.visible_from`, targets snapped the same way."""
@@ -312,16 +313,56 @@ class PairSight:
         # a blocker can only touch a sight line whose box, grown by its radius, meets its own
         x_lo, x_hi = np.minimum(origin[0], tx), np.maximum(origin[0], tx)
         y_lo, y_hi = np.minimum(origin[1], ty), np.maximum(origin[1], ty)
-        blockers = zip(self._c, self._d, self._lo, self._hi, self._radius, strict=True)
-        for c, d, lo, hi, radius in blockers:
+        if len(targets) * len(self._radius) <= _BOX_TABLE_MAX:
+            # all boxes at once, then only the blockers some line can reach
+            m = (self._radius + 1e-6)[:, None]
+            lo, hi = self._lo[:, :, None] - m[:, None], self._hi[:, :, None] + m[:, None]
+            near = (x_hi >= lo[:, 0]) & (x_lo <= hi[:, 0]) & (y_hi >= lo[:, 1]) & (y_lo <= hi[:, 1])
+            for k in np.flatnonzero(near.any(axis=1)):
+                todo = np.flatnonzero(~blocked & near[k])
+                if len(todo):
+                    blocked[todo] |= self._hits(k, origin, tx[todo], ty[todo])
+            return ~blocked
+        for k, (lo, hi, radius) in enumerate(zip(self._lo, self._hi, self._radius, strict=True)):
             m = radius + 1e-6
             todo = ~blocked & (x_hi >= lo[0] - m) & (x_lo <= hi[0] + m)
             todo &= (y_hi >= lo[1] - m) & (y_lo <= hi[1] + m)
             todo = np.flatnonzero(todo)
             if len(todo):
-                ends = (float(c[0]), float(c[1])), (float(d[0]), float(d[1]))
-                blocked[todo] |= _sight_hits(origin, tx[todo], ty[todo], *ends, float(radius))
+                blocked[todo] |= self._hits(k, origin, tx[todo], ty[todo])
         return ~blocked
+
+    def _blocked_cells(self, origin: Point) -> np.ndarray:
+        """`_visible_from`'s blocked targets for every cell centre, as (rows, cols).
+
+        A box test on the centres splits into one on columns and one on rows, so each blocker
+        only looks at the rectangle of cells its box test keeps: the same cells as before."""
+        xs = self.grid.centres[0, :, 0]
+        ys = self.grid.centres[:, 0, 1]
+        blocked = np.zeros(self.grid.shape, bool)
+        for poly, lo, hi in zip(self._covers, self._box_lo, self._box_hi, strict=True):
+            rows, cols = _span((ys >= lo[1]) & (ys <= hi[1])), _span((xs >= lo[0]) & (xs <= hi[0]))
+            if rows and cols:
+                sub = self.grid.centres[rows, cols]
+                blocked[rows, cols] |= point_in_polygon(sub[..., 0], sub[..., 1], poly)
+        x_lo, x_hi = np.minimum(origin[0], xs), np.maximum(origin[0], xs)
+        y_lo, y_hi = np.minimum(origin[1], ys), np.maximum(origin[1], ys)
+        for k, (lo, hi, radius) in enumerate(zip(self._lo, self._hi, self._radius, strict=True)):
+            m = radius + 1e-6
+            cols = _span((x_hi >= lo[0] - m) & (x_lo <= hi[0] + m))
+            rows = _span((y_hi >= lo[1] - m) & (y_lo <= hi[1] + m))
+            if not (rows and cols):
+                continue
+            r, c = np.nonzero(~blocked[rows, cols])
+            if len(r):
+                r, c = r + rows.start, c + cols.start
+                blocked[r, c] = self._hits(k, origin, xs[c], ys[r])
+        return blocked
+
+    def _hits(self, k: int, origin: Point, tx: np.ndarray, ty: np.ndarray) -> np.ndarray:
+        c, d = self._c[k], self._d[k]
+        ends = (float(c[0]), float(c[1])), (float(d[0]), float(d[1]))
+        return _sight_hits(origin, tx, ty, *ends, float(self._radius[k]))
 
     def _in_full_cover(self, p: Point) -> bool:
         near = np.flatnonzero(np.all((self._box_lo <= p) & (p <= self._box_hi), axis=1))
@@ -373,14 +414,24 @@ def _to_segment(px, py, ax: float, ay: float, tx: float, ty: float) -> np.ndarra
 
 
 def _cover_mask(layout: Layout, grid: Grid, reach: float = COVER_REACH_M) -> np.ndarray:
-    xs, ys = grid.centres[..., 0], grid.centres[..., 1]
+    xs, ys = grid.centres[0, :, 0], grid.centres[:, 0, 1]
     out = np.zeros(grid.shape, bool)
     for cover in layout.covers:
         if cover.height != "low":
             continue
-        out |= point_in_polygon(xs, ys, cover.points)
+        # cells a cell or more beyond reach of the cover's box can't be inside it or near it
+        lo, hi = np.min(cover.points, axis=0), np.max(cover.points, axis=0)
+        m = reach + grid.cell_m
+        rows = _span((ys >= lo[1] - m) & (ys <= hi[1] + m))
+        cols = _span((xs >= lo[0] - m) & (xs <= hi[0] + m))
+        if not (rows and cols):
+            continue
+        sub = grid.centres[rows, cols]
+        px, py = sub[..., 0], sub[..., 1]
+        near = point_in_polygon(px, py, cover.points)
         for i, a in enumerate(cover.points):
-            out |= _segment_distance(xs, ys, a, cover.points[i - 1]) <= reach
+            near |= _segment_distance(px, py, a, cover.points[i - 1]) <= reach
+        out[rows, cols] |= near
     return out
 
 
@@ -406,6 +457,12 @@ def _pieces(polys: list[np.ndarray]) -> list[int]:
             if joined:
                 label[root(i)] = root(j)
     return [root(i) for i in range(len(polys))]
+
+
+def _span(keep: np.ndarray) -> slice | None:
+    """The run of True in a 1-D mask that is True on one interval, or None."""
+    at = np.flatnonzero(keep)
+    return slice(int(at[0]), int(at[-1]) + 1) if len(at) else None
 
 
 def _segment_distance(px, py, a: Point, b: Point) -> np.ndarray:

@@ -79,6 +79,37 @@ def test_pair_sight_answers_as_sight(name):
         )
 
 
+@pytest.mark.parametrize("name", MAPS)
+def test_many_targets_skip_the_box_table_and_answer_the_same(name, monkeypatch):
+    layout = MAPS[name]()
+    arena = Arena(layout)
+    pair, sight = PairSight(layout, arena.grid), Sight.from_layout(layout, arena.grid)
+    points = probe_points(layout, arena, 100)
+    targets = np.array(points)
+    monkeypatch.setattr(arena_module, "_BOX_TABLE_MAX", 0)
+    for origin in points[::25]:
+        assert np.array_equal(
+            pair.visible_from(origin, targets), sight.visible_from(origin, targets)
+        )
+
+
+@pytest.mark.parametrize("name", MAPS)
+@pytest.mark.parametrize("reach", [arena_module.COVER_REACH_M, arena_module.SHIELD_M])
+def test_the_cover_mask_near_each_cover_is_the_one_over_the_whole_grid(name, reach):
+    layout = MAPS[name]()
+    grid = Arena(layout).grid
+    xs, ys = grid.centres[..., 0], grid.centres[..., 1]
+    whole = np.zeros(grid.shape, bool)
+    for cover in layout.covers:
+        if cover.height == "low":
+            whole |= arena_module.point_in_polygon(xs, ys, cover.points)
+            for i, a in enumerate(cover.points):
+                dist = arena_module._segment_distance(xs, ys, a, cover.points[i - 1])
+                whole |= dist <= reach
+    assert whole.any() == any(c.height == "low" for c in layout.covers)
+    assert np.array_equal(arena_module._cover_mask(layout, grid, reach), whole)
+
+
 class SightOnly(PairSight):
     """The rules' `Sight` behind the bots' sight calls: the arena as it was built before."""
 

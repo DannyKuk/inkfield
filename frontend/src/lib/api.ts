@@ -143,12 +143,16 @@ export interface RuleResult {
   location: Point[];
 }
 
-export interface Check {
-  /** The layout version that was checked; compare with the run's newest `versions[].version`. */
-  layout_version: number;
+/** The rule results of a layout that is not a run. */
+export interface LayoutCheck {
   /** Every `must` rule holds. */
   passed: boolean;
   rules: RuleResult[];
+}
+
+export interface Check extends LayoutCheck {
+  /** The layout version that was checked; compare with the run's newest `versions[].version`. */
+  layout_version: number;
 }
 
 export type ConfidenceInterval = [number, number];
@@ -304,6 +308,14 @@ export function createApi({ baseUrl = apiBaseUrl(), fetch: fetchFn }: ApiOptions
         JSON.stringify({ interrupt_id: interruptId, answer }),
         { "Content-Type": "application/json" },
       ),
+    /** Rule results of a layout that is not a run; nothing is saved. */
+    checkLayout: (layout: Layout, signal?: AbortSignal) =>
+      call<LayoutCheck>("/check", {
+        method: "POST",
+        body: JSON.stringify({ layout }),
+        headers: { "Content-Type": "application/json" },
+        signal,
+      }),
     eventsUrl: (id: string) => `${root}/runs/${encodeURIComponent(id)}/events`,
     /** Rule results of the last checked layout; an `ApiError` `not_ready` before the check ran. */
     getCheck: (id: string) => call<Check>(`/runs/${encodeURIComponent(id)}/check`),

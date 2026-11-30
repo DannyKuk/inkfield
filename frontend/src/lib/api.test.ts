@@ -119,6 +119,18 @@ test("getCheck, getPlaytest and getScene read the run's results", async () => {
   ]);
 });
 
+test("checkLayout posts the layout as JSON to /check", async () => {
+  const check = { passed: true, rules: [] };
+  const { api, fetchMock } = stubApi(() => json(check));
+  const layout = { version: 1, size_m: [80, 60], walls: [], covers: [], markers: {} } as unknown as Layout;
+  expect(await api.checkLayout(layout)).toEqual(check);
+  const [url, init] = fetchMock.mock.calls[0];
+  expect(url).toBe("http://api.test/check");
+  expect(init?.method).toBe("POST");
+  expect(JSON.parse(String(init?.body))).toEqual({ layout });
+  expect(new Headers(init?.headers).get("Content-Type")).toBe("application/json");
+});
+
 test("a result that is not made yet is an ApiError not_ready", async () => {
   const { api } = stubApi(() =>
     json({ error: { code: "not_ready", message: "the scene of this run is not there yet" } }, 404),

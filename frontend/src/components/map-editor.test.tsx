@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
+import type { LayoutCheck, RuleResult } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import { MapEditor } from "./map-editor";
 
@@ -306,4 +307,63 @@ test("the footer hook gets the edited map and whether it changed", () => {
   fireEvent.click(screen.getByRole("button", { name: "Erase" }));
   tap(20, 10);
   expect(footer).toHaveBeenLastCalledWith(expect.objectContaining({ walls: [] }), true);
+});
+
+const rule = (id: number, passed: boolean): RuleResult => ({
+  id,
+  name: `Rule name ${id}`,
+  kind: "must",
+  passed,
+  value: null,
+  threshold: null,
+  unit: "",
+  explanation: `Why ${id}`,
+  location: [],
+});
+
+test("live rules: the rule list and the bots line show once the check answers", async () => {
+  const check = vi.fn<(layout: Layout) => Promise<LayoutCheck>>(async () => ({ passed: false, rules: [rule(2, false), rule(1, true)] }));
+  render(<MapEditor layout={layout} onCancel={() => {}} check={check} />);
+  const rules = await screen.findByRole("region", { name: "Rule results" });
+  expect(rules).toHaveTextContent("1 need work");
+  expect(rules).toHaveTextContent("Rule 2: Rule name 2");
+  expect(screen.getByText("Bots: not run yet")).toBeInTheDocument();
+  expect(check).toHaveBeenCalledTimes(1);
+  expect(check.mock.calls[0][0]).toMatchObject({ markers: layout.markers });
+});
+
+test("live rules: an edit is checked again a moment later", async () => {
+  const check = vi.fn<(layout: Layout) => Promise<LayoutCheck>>(async () => ({ passed: true, rules: [rule(1, true)] }));
+  render(<MapEditor layout={layout} onCancel={() => {}} check={check} />);
+  await screen.findByRole("region", { name: "Rule results" });
+  fireEvent.click(screen.getByRole("button", { name: "Wall" }));
+  tap(50, 40);
+  tap(60, 40);
+  expect(check).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(2));
+  expect(check.mock.calls[1][0].walls).toHaveLength(2);
+});
+
+test("live rules: until A, B and X are placed it says so and asks nothing", async () => {
+  const check = vi.fn(async () => ({ passed: true, rules: [] }));
+  const { markers, ...rest } = layout;
+  const noX = { ...rest, markers: { spawn_a: markers.spawn_a, spawn_b: markers.spawn_b } } as Layout;
+  render(<MapEditor layout={noX} onCancel={() => {}} check={check} />);
+  expect(screen.getByText("Place A, B and X to check the rules")).toBeInTheDocument();
+  expect(screen.getByText("Bots: not run yet")).toBeInTheDocument();
+  await new Promise((done) => setTimeout(done, 400));
+  expect(check).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Objective X" }));
+  tap(44, 29);
+  expect(screen.queryByText("Place A, B and X to check the rules")).not.toBeInTheDocument();
+  await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1));
+});
+
+test("live rules: a failed check says so and Try again asks again", async () => {
+  const check = vi.fn().mockRejectedValueOnce(new Error("down")).mockResolvedValue({ passed: true, rules: [rule(1, true)] });
+  render(<MapEditor layout={layout} onCancel={() => {}} check={check} />);
+  expect(await screen.findByText("Rule check failed")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("region", { name: "Rule results" })).toBeInTheDocument();
+  expect(screen.queryByText("Rule check failed")).not.toBeInTheDocument();
 });

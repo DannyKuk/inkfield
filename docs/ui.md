@@ -323,7 +323,7 @@ Stop fixing in the strip first asks the same confirm Dialog. It has no server ca
 
 Purpose: draw or fix walls, cover and the A, B, X markers over the photo, with the rules checked live. Edits go back into the pipeline as a new layout.
 
-**Way in (#17):** an [ Edit map ] button on the 2D map panel (screen 4) swaps the editor in for the panel (the rule list goes with it until the editor shows its own, #342), and [ Draw a map ] to the start page (screen 1), which creates a run with an empty layout and opens the editor.
+**Way in (#17):** an [ Edit map ] button on the 2D map panel (screen 4) swaps the editor in for the panel (the editor has its own live rule list), and [ Draw a map ] to the start page (screen 1), which creates a run with an empty layout and opens the editor.
 
 ```
 +--------------------------------------------------------------------+

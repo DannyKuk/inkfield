@@ -26,6 +26,9 @@ from tests.replay import replay_settings
 
 FIXTURES = Path(__file__).parent / "fixtures"
 COLLISION_ONLY = {"barrier"}  # invisible parts on an opening: outside every drawn shape
+LAYOUT_SOLID = {"floor", "wall", "low_cover", "container"}
+PROP_SOLID = {"crate", "barrel", "sandbag", "rock", "lamp_pole"}
+PROP_LOOK_ONLY = {"crate_strap", "barrel_band", "lamp_base", "lamp_arm", "lamp_light"}
 SAMPLES = ["paper-sketch", "digital-sketch", "concave-covers"]
 TOLERANCE_M = 0.05
 BUDGET_S = 5.0
@@ -289,7 +292,7 @@ def test_solid_parts_end_in_col_and_every_node_name_is_unique(built, sample):
     names = [n["name"] for n in gltf["nodes"] if "mesh" in n]
     assert len(set(names)) == len(names)
     for name in names:
-        solid = base_name(name) in {"floor", "wall", "low_cover", "container"}
+        solid = base_name(name) in LAYOUT_SOLID
         assert name.endswith("-col") == solid, name
         assert name.endswith("-colonly") == (base_name(name) in COLLISION_ONLY), name
     for marker in ("spawn_a", "spawn_b", "objective"):
@@ -351,7 +354,7 @@ def test_the_barriers_are_left_out_of_the_preview_render(built, tmp_path):
     assert np.array_equal(with_barrier, without)  # nothing visible is added at the gap or edge
 
 
-def test_props_stand_in_the_glb_as_scenery_without_collision(blender, tmp_path):
+def test_the_recorded_dressing_has_solid_prop_bodies_in_the_glb(blender, tmp_path):
     props = dress_sample("digital", replay_settings(data_dir=tmp_path)).props
     out = tmp_path / "dressed.glb"
     build_in_blender(scene_spec(load_layout("digital-sketch"), "desert", props=props), out)
@@ -359,5 +362,39 @@ def test_props_stand_in_the_glb_as_scenery_without_collision(blender, tmp_path):
     assert len(set(names)) == len(names)
     kinds = {base_name(n) for n in names}
     assert {"crate", "barrel", "lamp_pole"} <= kinds  # the recorded dressing has all three
-    solid = {"floor", "wall", "low_cover", "container"}
+    solid = LAYOUT_SOLID | PROP_SOLID
     assert {n for n in names if n.endswith("-col")} == {n for n in names if base_name(n) in solid}
+
+
+EVERY_PROP = [
+    ("crate", {"size": 1.0}, ("plain", "banded", "stacked")),
+    ("barrel", {"radius": 0.3, "height": 0.9}, ("plain", "banded", "pair")),
+    ("sandbag_stack", {"length": 2.0, "layers": 2}, ("straight", "curved")),
+    ("lamp", {"height": 3.0}, ("post", "arm")),
+    ("rock", {"radius": 0.8}, ("boulder", "slab", "cluster")),
+]
+
+
+def test_every_prop_body_ends_in_col_and_its_decoration_does_not(blender, tmp_path):
+    props = [
+        {
+            "name": name,
+            "params": {
+                "x": 5.0 + 4 * i,
+                "y": 5.0 + 4 * j,
+                "rotation_deg": 30.0,
+                **size,
+                "variant": v,
+            },
+        }
+        for i, (name, size, variants) in enumerate(EVERY_PROP)
+        for j, v in enumerate(variants)
+    ]
+    layout = Layout.model_validate({**CONCAVE_COVERS, "walls": [], "covers": []})
+    out = tmp_path / "props.glb"
+    build_in_blender(scene_spec(layout, "industrial", props=props), out)
+    names = [n["name"] for n in read_gltf(out)[0]["nodes"] if "mesh" in n]
+    by_kind = {base_name(n) for n in names}
+    assert PROP_SOLID | PROP_LOOK_ONLY <= by_kind
+    for name in names:
+        assert name.endswith("-col") == (base_name(name) in LAYOUT_SOLID | PROP_SOLID), name

@@ -429,3 +429,20 @@ test("a later playtest: the bots line and kill zones are fetched again for the n
   expect(within(bots).getByText("not fair")).toBeInTheDocument();
   expect(killCells()).toHaveLength(3);
 });
+
+test("Edit map swaps the editor in for the map and rules; Cancel with no edits brings them back", async () => {
+  render(<MapPanel runId="r1" events={played} />);
+  await screen.findByRole("region", { name: "Rule results" });
+  fireEvent.click(screen.getByRole("button", { name: "Edit map" }));
+  expect(screen.getByRole("region", { name: "Map editor" })).toBeInTheDocument();
+  expect(screen.queryByTestId("map-2d")).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Rule results" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(await screen.findByTestId("map-2d")).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Rule results" })).toBeInTheDocument();
+});
+
+test("no Edit map button before the map is there", () => {
+  render(<MapPanel runId="r1" events={[]} />);
+  expect(screen.queryByRole("button", { name: "Edit map" })).not.toBeInTheDocument();
+});

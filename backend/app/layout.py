@@ -1,6 +1,7 @@
 """The layout every module reads and writes: metres, origin top-left, x right, y down."""
 
 import json
+from collections.abc import Sequence, Sized
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, Strict, field_validator, model_validator
@@ -15,6 +16,20 @@ MapSide = Annotated[float, Strict(), Field(gt=0, le=MAX_SIDE_M, allow_inf_nan=Fa
 Point = tuple[Metres, Metres]  # (x, y) in metres
 Size = tuple[MapSide, MapSide]  # (width, depth) in metres
 Height = Literal["low", "full"]  # low ~1 m: blocks movement, not sight; full ~3 m: blocks both
+# Rule time grows with walls and cover edges; these keep a check to seconds, not minutes.
+MAX_WALLS = 150
+MAX_COVERS = 100
+MAX_COVER_POINTS = 64  # one cover
+MAX_ALL_COVER_POINTS = 400  # all covers together
+MAX_OUTSIDE = 50  # one point per piece of ground the user called outside the map
+SHOWN_PROBLEMS = 10  # points outside the map named in the error; the rest are counted
+
+
+def _at_most(value: object, limit: int, what: str) -> object:
+    """Counted before the items are checked, so a huge list is refused cheaply."""
+    if isinstance(value, list | tuple) and len(value) > limit:
+        raise ValueError(f"at most {limit} {what}; this has {len(value)}")
+    return value
 
 
 class _Strict(BaseModel):
@@ -34,6 +49,11 @@ class Cover(_Strict):
     points: list[Point] = Field(min_length=3)
     height: Height
 
+    @field_validator("points", mode="before")
+    @classmethod
+    def _not_too_many_points(cls, value: object) -> object:
+        return _at_most(value, MAX_COVER_POINTS, "points in a cover")
+
 
 class Markers(_Strict):
     """Exactly one of each: the keys are required and each holds a single point."""
@@ -41,6 +61,21 @@ class Markers(_Strict):
     spawn_a: Point
     spawn_b: Point
     objective: Point
+
+
+def over_a_cap(walls: Sized, covers: Sequence[Cover]) -> str | None:
+    """What there is more of than a layout may have, in words; None if everything fits."""
+    points = [len(c.points) for c in covers]
+    counts = [
+        (len(walls), MAX_WALLS, "walls"),
+        (len(covers), MAX_COVERS, "covers"),
+        (max(points, default=0), MAX_COVER_POINTS, "corners on one cover"),
+        (sum(points), MAX_ALL_COVER_POINTS, "cover corners in all"),
+    ]
+    for count, most, what in counts:
+        if count > most:
+            return f"{count} {what}, and a map can have at most {most}"
+    return None
 
 
 class Layout(_Strict):
@@ -58,6 +93,31 @@ class Layout(_Strict):
         if value is not None and value not in THEMES:
             raise ValueError(f"unknown theme; choose one of {sorted(THEMES)}")
         return value
+
+    @field_validator("outside", mode="before")
+    @classmethod
+    def _not_too_many_outside_points(cls, value: object) -> object:
+        return _at_most(value, MAX_OUTSIDE, "outside points")
+
+    @field_validator("walls", mode="before")
+    @classmethod
+    def _not_too_many_walls(cls, value: object) -> object:
+        return _at_most(value, MAX_WALLS, "walls")
+
+    @field_validator("covers", mode="before")
+    @classmethod
+    def _not_too_many_covers(cls, value: object) -> object:
+        return _at_most(value, MAX_COVERS, "covers")
+
+    @field_validator("covers")
+    @classmethod
+    def _not_too_many_cover_points(cls, covers: list[Cover]) -> list[Cover]:
+        total = sum(len(c.points) for c in covers)
+        if total > MAX_ALL_COVER_POINTS:
+            raise ValueError(
+                f"at most {MAX_ALL_COVER_POINTS} cover points in all; this has {total}"
+            )
+        return covers
 
     @field_validator("version", mode="before")
     @classmethod
@@ -86,12 +146,13 @@ class Layout(_Strict):
             if not (0 <= p[0] <= width and 0 <= p[1] <= depth)
         ]
         if bad:
-            raise ValueError("; ".join(bad))
+            more = [f"and {len(bad) - SHOWN_PROBLEMS} more"] if len(bad) > SHOWN_PROBLEMS else []
+            raise ValueError("; ".join(bad[:SHOWN_PROBLEMS] + more))
         return self
 
 
 def layout_schema() -> dict:
-    """JSON Schema of the layout, for the frontend. The 'points inside size_m' rule is code-only."""
+    """JSON Schema of the layout, for the frontend. Points inside size_m and the caps: code only."""
     return Layout.model_json_schema()
 
 

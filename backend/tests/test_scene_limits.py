@@ -1,12 +1,13 @@
 """Cover contract and limits of the scene generators (no Blender needed)."""
 
 import json
+import math
 import time
 
 import pytest
 from pydantic import ValidationError
 
-from app.layout import Layout
+from app.layout import MAX_COVER_POINTS, Layout
 from app.scene.build import build_in_blender, scene_spec
 from app.scene.generators import GENERATORS
 from app.scene.primitives import Prism
@@ -66,15 +67,22 @@ def test_scene_covers_the_whole_drawn_polygon_for_thin_and_l_shapes():
     )
 
 
-def test_a_valid_layout_with_a_65_corner_round_full_cover_builds():
-    import math
-
-    pts = [
-        [20 + 5 * math.cos(2 * math.pi * i / 65), 15 + 5 * math.sin(2 * math.pi * i / 65)]
-        for i in range(65)
+def _round(n):
+    return [
+        [20 + 5 * math.cos(2 * math.pi * i / n), 15 + 5 * math.sin(2 * math.pi * i / n)]
+        for i in range(n)
     ]
+
+
+def test_a_round_full_cover_at_the_corner_cap_builds():
+    pts = _round(MAX_COVER_POINTS)
     spec = scene_spec(_layout(covers=[{"points": pts, "height": "full"}]))
-    assert any(isinstance(s, Prism) and len(s.points) == 65 for s in spec.primitives)
+    assert any(isinstance(s, Prism) and len(s.points) == MAX_COVER_POINTS for s in spec.primitives)
+
+
+def test_a_cover_past_the_corner_cap_never_reaches_the_scene():
+    with pytest.raises(ValidationError, match=f"at most {MAX_COVER_POINTS} points in a cover"):
+        _layout(covers=[{"points": _round(MAX_COVER_POINTS + 1), "height": "full"}])
 
 
 def test_a_big_valid_layout_builds_even_past_the_tool_call_limits():

@@ -9,9 +9,10 @@ on the new version. The canned playtest is fair from round 2, so the run then en
 import asyncio
 import json
 import logging
+import sqlite3
 import threading
 from collections.abc import Iterator
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -247,6 +248,60 @@ def test_a_retry_after_a_round_that_spent_its_budget_gets_a_fresh_one(
     assert run.cost_usd == pytest.approx(0.036)  # the run's total counts both tries
     state = with_runner(settings, lambda runner: runner.state(run.id))
     assert state["cost_usd"] == pytest.approx(0.036)  # and so does the state's
+
+
+def test_round_1_after_an_edit_asks_afresh_with_its_own_budget(
+    settings: Settings, round_parts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def same_rules(layout):  # the edit changes only the theme: the paper sample's rule results
+        return round_parts.check({**layout, "theme": None})
+
+    monkeypatch.setattr("app.agent.check_stage.check_layout", same_rules)
+    round_parts.luna.script = [RuntimeError("provider down"), said(THREE_GOOD), said(THREE_GOOD)]
+    run, _ = start(settings, Calls())
+    run = answer(settings, run.id, run.question["interrupt_id"], "retry")  # pass 0 has a retry
+    run = answer(settings, run.id, run.question["interrupt_id"], "stop")
+    assert run.status is RunStatus.DONE
+    edited = {**PAPER.model_dump(mode="json"), "theme": "desert"}
+
+    async def save_and_run(runner: PipelineRunner):
+        assert await runner.save_edit(run.id, edited, 1) == 2
+        return await runner.run(run.id, None)
+
+    run = with_runner(settings, save_and_run)
+    assert (run.status, run.question["round"], run.question["problem"]) == (
+        RunStatus.WAITING,
+        1,
+        None,
+    )
+    assert len(round_parts.luna.seen) == 3  # the old pass's round 1 was not replayed
+    assert all(o["before"] == edited for o in run.question["options"])
+    calls = CallStore(settings.runs_dir / "runs.sqlite").calls(run.id)
+    assert calls[-1].tag == "fix round 1 after edit 1"  # try 0 of this pass: its own budget
+    assert memo_for(run.id, 1, 0, settings, 1).get(0) is not None
+    assert memo_for(run.id, 1, 1, settings).get(0) is not None  # the old pass's call stays
+
+
+def test_a_memo_made_before_passes_is_read_as_pass_0(settings: Settings) -> None:
+    path = settings.runs_dir / "runs.sqlite"
+    path.parent.mkdir(parents=True)
+    with sqlite3.connect(path) as db:
+        db.execute(
+            "CREATE TABLE fix_calls (run_id TEXT NOT NULL, round INTEGER NOT NULL,"
+            " try INTEGER NOT NULL, call INTEGER NOT NULL, proposed TEXT NOT NULL,"
+            " PRIMARY KEY (run_id, round, try, call))"
+        )
+    db.close()
+    proposed = Proposed(
+        diagnosis="d", proposals=[], refusals=[], notes=[], cost_usd=0.0, model_calls=1,
+        tool_calls=0,
+    )  # fmt: skip
+    data = json.dumps({**asdict(proposed), "proposals": []})
+    with sqlite3.connect(path) as db:
+        db.execute("INSERT INTO fix_calls VALUES ('run-1', 1, 0, 0, ?)", (data,))
+    db.close()
+    assert memo_for("run-1", 1, 0, settings).get(0) == proposed
+    assert memo_for("run-1", 1, 0, settings, 1).get(0) is None  # another pass
 
 
 def test_the_stub_round_is_the_default(

@@ -65,7 +65,8 @@ def test_scene_files_are_stored_with_the_run(settings: Settings, fake_blender: l
     run, events, state = run_to_the_end(settings, layout_with(None))
 
     assert run.status is RunStatus.DONE
-    folder = settings.run_files_dir / run.id
+    assert [p.name for p in (settings.run_files_dir / run.id).iterdir()] == ["scene-v1"]
+    folder = settings.run_files_dir / run.id / "scene-v1"  # a folder per layout version
     assert sorted(p.name for p in folder.iterdir()) == [
         "scene-desert.glb",
         "scene-desert.png",
@@ -73,6 +74,7 @@ def test_scene_files_are_stored_with_the_run(settings: Settings, fake_blender: l
         "scene-industrial.png",
     ]
     assert state["scene"] == {
+        "folder": "scene-v1",
         "layout_version": 1,  # every answer was "skip"
         "note": state["scene"]["note"],  # the stub map misses the goal; the note has its own test
         "theme": "industrial",
@@ -212,7 +214,7 @@ def test_a_run_ends_in_a_real_scene(settings: Settings) -> None:
     run, events, state = run_to_the_end(settings, layout_with("desert"))
 
     assert run.status is RunStatus.DONE
-    folder = settings.run_files_dir / run.id
+    folder = settings.run_files_dir / run.id / state["scene"]["folder"]
     assert state["scene"]["theme"] == "desert"
     for built in state["scene"]["themes"]:
         glb = (folder / built["glb"]).read_bytes()

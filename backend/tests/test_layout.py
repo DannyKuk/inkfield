@@ -1,11 +1,23 @@
 import copy
 import json
+import math
 from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
-from app.layout import Layout, layout_schema
+from app.layout import (
+    MAX_ALL_COVER_POINTS,
+    MAX_COVER_POINTS,
+    MAX_COVERS,
+    MAX_OUTSIDE,
+    MAX_WALLS,
+    SHOWN_PROBLEMS,
+    Cover,
+    Layout,
+    layout_schema,
+    over_a_cap,
+)
 from scripts.export_layout_schema import SCHEMA_PATH
 from scripts.spike_to_layout import build_all, fixture_text
 
@@ -261,3 +273,87 @@ def test_unknown_version_and_extra_keys_are_rejected() -> None:
         Layout.model_validate(invalid(version=2))
     with pytest.raises(ValidationError, match="stray"):
         Layout.model_validate(invalid(stray=1))
+
+
+def square(x: float, y: float) -> dict:
+    return {"points": [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]], "height": "low"}
+
+
+def ring(n: int) -> dict:
+    """A cover with n corners round (40, 30)."""
+    turn = [2 * math.pi * i / n for i in range(n)]
+    return {"points": [[40 + 5 * math.cos(t), 30 + 5 * math.sin(t)] for t in turn], "height": "low"}
+
+
+AT_THE_CAPS = [
+    ("walls", [{"a": [1.0, 1.0], "b": [2.0, 2.0]}] * MAX_WALLS),
+    ("covers", [square(1 + i % 50, 1 + i // 50 * 2) for i in range(MAX_COVERS)]),
+    ("covers", [ring(MAX_COVER_POINTS)]),
+    ("covers", [ring(MAX_COVER_POINTS)] * (MAX_ALL_COVER_POINTS // MAX_COVER_POINTS)),
+    ("outside", [[1.0, 1.0]] * MAX_OUTSIDE),
+]
+
+
+@pytest.mark.parametrize(("key", "value"), AT_THE_CAPS)
+def test_a_layout_at_the_caps_is_valid(key: str, value: list) -> None:
+    Layout.model_validate(invalid(**{key: value}))
+
+
+@pytest.mark.parametrize("as_json", [False, True])
+@pytest.mark.parametrize(
+    ("key", "value", "loc", "message"),
+    [
+        ("walls", [{"a": [1.0, 1.0], "b": [2.0, 2.0]}] * (MAX_WALLS + 1), ("walls",), "walls"),
+        ("covers", [square(1, 1)] * (MAX_COVERS + 1), ("covers",), "covers"),
+        ("covers", [ring(MAX_COVER_POINTS + 1)], ("covers", 0, "points"), "points in a cover"),
+        ("covers", [square(1, 1)] * 99 + [ring(5)], ("covers",), "cover points in all"),
+        ("outside", [[1.0, 1.0]] * (MAX_OUTSIDE + 1), ("outside",), "outside points"),
+    ],
+)
+def test_over_a_cap_is_refused_where_it_is(
+    key: str, value: list, loc: tuple, message: str, as_json: bool
+) -> None:
+    data = invalid(**{key: value})
+    with pytest.raises(ValidationError, match=message):
+        Layout.model_validate_json(json.dumps(data)) if as_json else Layout.model_validate(data)
+    assert error_locations(data, as_json=as_json) == [loc]
+
+
+def test_an_over_the_cap_list_is_refused_before_its_items_are_read() -> None:
+    junk = [{"a": "not a point", "stray": 1}] * 50_000  # each item would be an error of its own
+    data = invalid(walls=junk, covers=junk, outside=junk)
+    assert error_locations(data, as_json=True) == [("walls",), ("covers",), ("outside",)]
+    with pytest.raises(ValidationError) as err:
+        Layout.model_validate_json(json.dumps(data))
+    assert len(str(err.value)) < 1000
+
+
+def test_many_points_outside_the_map_make_a_short_error() -> None:
+    far = {"a": [900.0, 900.0], "b": [901.0, 901.0]}
+    with pytest.raises(ValidationError) as err:
+        Layout.model_validate(invalid(walls=[far] * MAX_WALLS))
+    message = err.value.errors()[0]["msg"]
+    assert message.count("is outside the map") == SHOWN_PROBLEMS
+    assert message.endswith(f"and {2 * MAX_WALLS - SHOWN_PROBLEMS} more")
+
+
+def test_over_a_cap_says_what_and_the_most() -> None:
+    cover = Cover.model_validate(square(1, 1))
+    assert over_a_cap([None] * MAX_WALLS, [cover] * MAX_COVERS) is None
+    too_many = over_a_cap([None] * (MAX_WALLS + 1), [])
+    assert too_many == f"{MAX_WALLS + 1} walls, and a map can have at most {MAX_WALLS}"
+    assert "covers" in over_a_cap([], [cover] * (MAX_COVERS + 1))
+    wavy = Cover.model_construct(points=[(1.0, 1.0)] * (MAX_COVER_POINTS + 1), height="low")
+    assert "corners on one cover" in over_a_cap([], [wavy])
+    assert "cover corners in all" in over_a_cap([], [cover] * 99 + [Cover.model_validate(ring(5))])
+
+
+@pytest.mark.parametrize("name", [*SAMPLE_NAMES, "planted-no-cover-a", "planted-x-near-b"])
+def test_the_caps_are_well_above_the_samples(name: str) -> None:
+    layout = Layout.model_validate(load(name))
+    points = [len(c.points) for c in layout.covers]
+    assert len(layout.walls) * 5 <= MAX_WALLS
+    assert len(layout.covers) * 5 <= MAX_COVERS
+    assert max(points) * 5 <= MAX_COVER_POINTS
+    assert sum(points) * 5 <= MAX_ALL_COVER_POINTS
+    assert len(layout.outside) * 5 <= MAX_OUTSIDE

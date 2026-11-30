@@ -62,6 +62,17 @@ The read stage already applied block-or-room and letter-wall answers to version 
 | O6 | The outline moved so the region grows | still in it, but it would take 474 cells | removed; the ground stays on the map | 0 |
 | O7 | The edit cuts off new ground | no point there | nothing; the new ground stays on the map (no answer keeps it, nothing asks) | unchanged |
 
+## As built (#345)
+
+How the code reads the points the rules above leave open:
+
+- **What a point takes:** the walked-to ground that goes when that point alone is the map's only `outside` answer (`lost_ground`), on the edited map and on the base version. Kept only when the first is not empty and lies within the second, cell by cell (both grids start top-left with the same cell size, so a changed `size_m` compares too). Then the kept points together: answers can also take ground that markers reach only through their regions (shared ground, which goes only when every way to it is outside). If all kept points together take any cell that the base's points together did not take on the base, every point is dropped. That is the simplest rule that keeps "no ground goes that the user didn't answer about"; it can drop an answer that alone was fine, which only costs ground staying on the map.
+- **A point that was not on the base version's list** is removed: it was never answered, so it took nothing there. The editor sends the points back unchanged, so this only drops points added or moved by hand.
+- **The O-table, measured with this code** on the slanted outline (`tests/test_edit_outside.py`): the cases keep or drop as the table says; the counts differ because the edits behind 139 and 474 are not written down. Moving the slant's left end 1 m left shrinks the region (209 cells, kept); moving it 1 m up grows it (299 cells, dropped).
+- **Passes:** the pass number is the count of `edit` versions so far (0 before any edit). Each fix-round answer in `approved` carries its `pass`; the retry count, the kept proposer calls (`fix_calls` gets a `pass` column, older rows are pass 0) and the ledger tag ("fix round 1 after edit 1") are per pass. Pass 0 keeps its old tags and keys, so recordings stay valid.
+- **When a save has happened:** once the checkpoint holds the new version. A refusal or a failed checkpoint write leaves nothing written (409, or a 500 with the run as it was). After it, the route answers 202 with the version; the row update and the `edited` event are tried again on a SQLite error (a locked file), a shutdown cancel waits for them, and the graph runs. A cancel that lands after the checkpoint write leaves the run `stalled` at `check` with its `edited` event, so a save with the new `base_version` restarts it.
+- **Holding the stream:** "busy" is the same test the route uses (`drivers.busy or runner.is_active`). The newest `finished` or `error` is held while it is true and sent once the driver task ends (its end wakes the readers), so a normal run's stream still ends on its own `finished`, a moment after the driver lets go.
+
 ## Drawing from scratch
 
 ui.md decision 8 (confirmed): a drawn map skips Read and starts at the rule checks.

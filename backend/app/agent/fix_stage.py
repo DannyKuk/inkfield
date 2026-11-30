@@ -37,9 +37,11 @@ def propose_round(
     retries: int,
     on_event: Events,
     settings: Settings,
+    pass_no: int = 0,
 ) -> tuple[dict[str, Any], float]:
     """What the round found (the question's fields; each card has its actions and `after`) and
-    its model spend. Answered calls are kept per try (`retries` so far), so a rerun reuses them."""
+    its model spend. Answered calls are kept per pass (`pass_no`: edits saved so far) and try
+    (`retries` so far), so a rerun reuses them."""
     found = run_fix_round(
         run_id,
         round_no,
@@ -51,8 +53,9 @@ def propose_round(
         llm_for=luna(settings),
         rounds_per_side=BOT_ROUNDS_PER_SIDE,
         workers=WORKERS,
-        memo=memo_for(run_id, round_no, retries, settings),
+        memo=memo_for(run_id, round_no, retries, settings, pass_no),
         try_no=retries,
+        pass_no=pass_no,
     )
     return found.found(), found.cost_usd
 

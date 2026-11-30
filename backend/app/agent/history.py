@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS run_events (
 
 # After one of these a run has nothing more to say until someone continues it.
 TERMINAL = ("finished", "error")
+EDITED = "edited"  # a saved edit: a new pass starts at check
 
 
 class StoredEvent(NamedTuple):
@@ -53,8 +54,7 @@ class EventLog:
                 "INSERT INTO run_events (run_id, id, event, data, created) VALUES (?, ?, ?, ?, ?)",
                 (run_id, last + 1, event, json.dumps(data), stamp),
             )
-        for watcher in self._watchers.get(run_id, ()):
-            watcher.set()
+        self.wake(run_id)
         return int(last) + 1
 
     def after(self, run_id: str, last_id: int = 0) -> list[StoredEvent]:
@@ -74,6 +74,11 @@ class EventLog:
                 (run_id,),
             ).fetchone()
         return StoredEvent(row[0], row[1], json.loads(row[2])) if row else None
+
+    def wake(self, run_id: str) -> None:
+        """Wakes the readers of one run, e.g. when its driver ends without a new event."""
+        for watcher in self._watchers.get(run_id, ()):
+            watcher.set()
 
     def wake_all(self) -> None:
         """Wakes every reader, e.g. at shutdown so they can look at their stop flag."""

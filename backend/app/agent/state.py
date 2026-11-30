@@ -18,7 +18,7 @@ MAX_FIX_ROUNDS = 4  # spawns, objective, obstacles, structure
 
 class LayoutVersion(TypedDict):
     version: int  # 1, 2, ...
-    stage: str  # the stage that made it: "read" or "apply"
+    stage: str  # the stage that made it: "read", "apply" or "edit" (saved from the editor)
     note: str  # one line: what changed
     layout: dict[str, Any]
     round: NotRequired[int]  # made by "apply": the fix round, the approved option and its cost
@@ -38,8 +38,8 @@ class PipelineState(TypedDict, total=False):
     round: int  # fix round, from 1
     check: dict[str, Any]  # rule results
     playtest: dict[str, Any]  # bot results
-    fix_round: dict[str, Any]  # the question's {"options", "problem", "escalation", "failing"}
-    approved: list[dict[str, Any]]  # one entry per answer: {"round", "answer"}
+    fix_round: dict[str, Any] | None  # the question's {"options", "problem", "escalation", ...}
+    approved: list[dict[str, Any]]  # one entry per answer: {"round", "answer", "pass"}
     scene: dict[str, Any]
     cost_usd: Annotated[float, operator.add]  # every node adds its model spend
 
@@ -50,3 +50,8 @@ def current_version(state: PipelineState) -> int:
 
 def current_layout(state: PipelineState) -> dict[str, Any]:
     return state["layout_versions"][-1]["layout"]
+
+
+def current_pass(state: PipelineState) -> int:
+    """The edits saved so far; fix rounds start again at 1 after each, with their own memo."""
+    return sum(1 for v in state.get("layout_versions", []) if v["stage"] == "edit")

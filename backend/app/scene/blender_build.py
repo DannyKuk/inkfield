@@ -14,7 +14,11 @@ PREVIEW_PX = (1200, 800)
 PREVIEW_SAMPLES = 16
 WALL_TOP_M = 4.0  # frame the camera so walls this tall fit
 
+# Parts a player bumps into; Godot's `-col` suffix gives them collision on import.
+SOLID_PARTS = frozenset({"floor", "wall", "low_cover", "container"})
+
 _mats: dict = {}
+_name_counts: dict = {}
 
 
 def mat(m):
@@ -33,7 +37,16 @@ def mat(m):
     return _mats[key]
 
 
+def node_name(name):
+    """`wall`, `wall_001`, ...; solid parts end in `-col` (Blender's `.001` would hide it)."""
+    n = _name_counts.get(name, 0)
+    _name_counts[name] = n + 1
+    unique = name if n == 0 else f"{name}_{n:03d}"
+    return f"{unique}-col" if name in SOLID_PARTS else unique
+
+
 def finish(name, bm, material, location=(0, 0, 0), rot_z=0.0):
+    name = node_name(name)
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()

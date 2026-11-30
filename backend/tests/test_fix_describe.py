@@ -10,7 +10,7 @@ from app.fixes import describe
 from app.fixes.actions import MAX_COVER_POINTS, ActionRefused, apply_actions, parse_actions
 from app.fixes.describe import MAX_CHARS, MAX_GRID, describe_map
 from app.fixes.validate import validate
-from app.layout import Layout
+from app.layout import MAX_COVERS, MAX_WALLS, Layout
 from app.rules.base import check
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -246,8 +246,8 @@ def synthetic(width: float, depth: float, walls: int, covers: int) -> Layout:
     )
 
 
-def test_large_map_stays_under_the_cap(report, playtest) -> None:
-    big = synthetic(240, 160, walls=400, covers=300)
+def test_a_map_at_the_caps_stays_under_the_char_cap(report, playtest) -> None:
+    big = synthetic(240, 160, walls=MAX_WALLS, covers=MAX_COVERS)
     props = [proposal(report, playtest) for _ in range(40)]
     text = describe_map(big, report, playtest, props)
     assert len(text) <= MAX_CHARS
@@ -295,7 +295,7 @@ def test_the_cap_is_never_passed(paper, report, playtest, monkeypatch, cap) -> N
         for i in range(1, 1000)
     ]
     props = [proposal({"rules": many}, playtest) for _ in range(50)]
-    for layout in (paper, synthetic(240, 160, walls=400, covers=300)):
+    for layout in (paper, synthetic(240, 160, walls=MAX_WALLS, covers=MAX_COVERS)):
         assert len(describe_map(layout, many, playtest, props)) <= cap
         assert len(describe_map(layout, report, playtest, props)) <= cap
 

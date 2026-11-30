@@ -180,7 +180,7 @@ def test_a_theme_in_the_layout_is_reported(client: TestClient) -> None:
 def test_a_missing_file_is_a_404_not_a_500(client: TestClient, settings: Settings) -> None:
     run_id, run = start(client)
     finish(client, run_id, run)
-    (settings.run_files_dir / run_id / "scene-industrial.glb").unlink()
+    (settings.run_files_dir / run_id / "scene-v1" / "scene-industrial.glb").unlink()
     assert_error(client.get(f"/runs/{run_id}/scene/industrial.glb"), 404, "not_ready")
     assert client.get(f"/runs/{run_id}/scene/industrial.png").status_code == 200
     assert client.get(f"/runs/{run_id}/scene/desert.glb").status_code == 200

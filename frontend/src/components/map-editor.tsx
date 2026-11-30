@@ -46,8 +46,8 @@ const DEFAULT_PHOTO_OPACITY = 40; // percent
 const TOOLS: { tool: Tool; label: string; name: string; hint: string }[] = [
   { tool: "select", label: "Select", name: "Select", hint: "Move or resize a wall end, a cover or a marker" },
   { tool: "wall", label: "Wall", name: "Wall", hint: "Click to start, click again for each wall. Click the last point twice to stop" },
-  { tool: "low", label: "Low", name: "Low cover", hint: "Low cover: click its corners, then click the first corner to close it" },
-  { tool: "full", label: "Full", name: "Full cover", hint: "Full cover: click its corners, then click the first corner to close it" },
+  { tool: "low", label: "Low", name: "Low cover", hint: "Click its corners, then click the first corner to close it" },
+  { tool: "full", label: "Full", name: "Full cover", hint: "Click its corners, then click the first corner to close it" },
   { tool: "A", label: "A", name: "Spawn A", hint: "Place spawn A" },
   { tool: "B", label: "B", name: "Spawn B", hint: "Place spawn B" },
   { tool: "X", label: "X", name: "Objective X", hint: "Place the objective X" },

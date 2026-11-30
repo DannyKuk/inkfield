@@ -2,7 +2,7 @@
 
 What the app can call. Code: `backend/app/api/`; the typed client is `frontend/src/lib/api.ts`. Why it is built this way: [decisions/api.md](decisions/api.md). The generated OpenAPI is at `/openapi.json` when the server runs; the event stream is not in it, so it is written out here. A test (`backend/tests/test_api_docs.py`) fails when this page and the code drift apart.
 
-JSON in and out, metres in layouts ([layout contract](design.md), schema in [layout.schema.json](layout.schema.json)). One server worker, no auth.
+JSON in and out, metres in layouts ([layout contract](design.md), schema in [layout.schema.json](layout.schema.json); the caps on walls, covers and cover points are checked in code only, see the contract). One server worker, no auth.
 
 ## Endpoints
 
@@ -13,7 +13,7 @@ JSON in and out, metres in layouts ([layout contract](design.md), schema in [lay
 | `POST /runs/{id}/answer` | `{"interrupt_id": string, "answer": string}`, `Content-Type: application/json` (else 415 `unsupported_media_type`), at most 16 kB (else 413 `too_large`; room for the longest letters answer with its quotes escaped) | 202 + Run |
 | `GET /runs/{id}/sketch.png` | none | 200, `image/png`, or 404 `not_ready`, `not_found` |
 | `GET /runs/{id}/check` | none | 200 + Check, or 404 `not_ready` |
-| `POST /check` | `application/json` `{"layout": Layout}` (else 415 `unsupported_media_type`), up to 1 MB | 200 + Check without `layout_version`; nothing is saved |
+| `POST /check` | `application/json` `{"layout": Layout}` (else 415 `unsupported_media_type`), up to 1 MB | 200 + Check without `layout_version`; nothing is saved. At most 2 checks run at once and 4 wait; more get 503 `busy` (try again shortly) |
 | `GET /runs/{id}/playtest` | none | 200 + Playtest, or 404 `not_ready` |
 | `GET /runs/{id}/scene` | none | 200 + Scene, or 404 `not_ready` |
 | `GET /runs/{id}/scene/{theme}.glb` | none | 200, `model/gltf-binary`, or 404 `not_ready`, `not_found` |
@@ -288,6 +288,7 @@ Every error is JSON: `{"error": {"code", "message", "details"?}}`. `details` is 
 | 415 | `unsupported_media_type`, `unsupported_type` | Wrong content type; image is not png, jpg or heic |
 | 422 | `validation_error`, `invalid_answer`, `missing_image`, `corrupt_image` | Bad body or layout; answer is not one the question offers (an option id, `skip`, and on a fix round `stop`, or `retry` when offered); no `image` field; unreadable image |
 | 500 | `internal_error` | An unhandled server error |
+| 503 | `busy` | `POST /check` only: too many checks running or waiting; try again shortly |
 
 ## Not there yet
 

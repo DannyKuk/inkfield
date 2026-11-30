@@ -172,7 +172,7 @@ async def check_layout(request: Request) -> dict[str, Any]:
     if kind != "application/json":
         raise ApiError(415, "unsupported_media_type", "send application/json with a 'layout'")
     layout = await _layout_from_json(request)
-    return await asyncio.to_thread(check_stage.check_layout, layout)
+    return await request.app.state.checks.run(check_stage.check_layout, layout)
 
 
 @router.get("/runs/{run_id}", response_model=RunOut)

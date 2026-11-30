@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from app.layout import Layout
+from app.layout import MAX_WALLS, Layout
 from app.rules.base import RuleContext, load_rules
 from app.rules.grid import WALL_THICKNESS_M
 from app.rules.rays import Scene, longest_line
@@ -204,7 +204,7 @@ def test_rule8_on_random_maps_matches_the_first_algorithm(seed):
     assert_same(random_map(n, seed, covers=seed % 5))
 
 
-@pytest.mark.parametrize("n_walls", [100, 200])
+@pytest.mark.parametrize("n_walls", [100, MAX_WALLS])
 def test_rule8_on_busy_maps_matches_the_first_algorithm(n_walls):
     assert_same(random_map(n_walls, 2, covers=4))
 
@@ -251,7 +251,7 @@ def test_identical_walks_are_the_same_answer_and_the_first_route_wins_the_tie():
 # --- speed -----------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("n_walls, limit", [(100, 4), (200, 10)])
+@pytest.mark.parametrize("n_walls, limit", [(100, 4), (MAX_WALLS, 8)])
 def test_rule8_is_fast_on_a_busy_map(n_walls, limit):
     layout = random_map(n_walls, 1)
     rule = load_rules()[8]
@@ -260,5 +260,5 @@ def test_rule8_is_fast_on_a_busy_map(n_walls, limit):
     seconds, result = best_cpu_seconds(rule, lambda: ctx, runs=5)
     print(f"\nrule 8 on {n_walls} walls: {seconds * 1000:.0f} ms (longest line {result.value} m)")
     assert result.value is not None
-    # idle: about 2x (100 walls) and 5x (200 walls) a fixed Python workload run just now
+    # idle: about 2x (100 walls) and 3.5x (150 walls) a fixed Python workload run just now
     assert seconds < limit * reference_seconds()

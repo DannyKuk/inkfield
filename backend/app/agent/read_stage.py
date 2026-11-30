@@ -22,7 +22,7 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from app.layout import MAX_SIDE_M, Cover, Layout, Markers, Wall
+from app.layout import MAX_SIDE_M, Cover, Layout, Markers, Wall, over_a_cap
 from app.llm.cost import ledger_for
 from app.llm.decision import DecisionClient
 from app.reader import Reading
@@ -393,6 +393,11 @@ async def read_image(image: Path) -> Reading:
             f"The picture is too long and narrow: the map would be {reading.size_m[0]:g} by "
             f"{reading.size_m[1]:g} m, and the most is {MAX_SIDE_M:g} m on a side."
             " Take the photo closer to square."
+        )
+    if too_many := over_a_cap(reading.walls, reading.covers):
+        raise ReadError(
+            f"The sketch has too much in it to check: {too_many}. Draw fewer or straighter"
+            " lines (a wavy line is read as many short walls) and try again."
         )
     return reading
 

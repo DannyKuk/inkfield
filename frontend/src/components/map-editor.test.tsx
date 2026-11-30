@@ -324,7 +324,7 @@ const ctrlS = (init: object = { ctrlKey: true }, target: Element | Window = wind
   fireEvent.keyDown(target, { key: "s", ...init });
 
 test("save: the button waits for an edit, then sends the whole map as edited", async () => {
-  const onSave = vi.fn(async (_: Layout) => {});
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
   render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
   expect(saveButton()).toBeDisabled();
   eraseWall();
@@ -393,7 +393,7 @@ test("save: a refusal from the server is shown in plain words", async () => {
 });
 
 test("save: Ctrl+S and Cmd+S save and stop the browser's own dialog", () => {
-  const onSave = vi.fn(async (_: Layout) => {});
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
   render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
   expect(fireEvent.keyDown(window, { key: "s", ctrlKey: true })).toBe(false); // preventDefault was called
   expect(onSave).not.toHaveBeenCalled(); // nothing to save yet
@@ -403,7 +403,7 @@ test("save: Ctrl+S and Cmd+S save and stop the browser's own dialog", () => {
 });
 
 test("save: other S presses do not save", () => {
-  const onSave = vi.fn(async (_: Layout) => {});
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
   render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
   eraseWall();
   ctrlS({});
@@ -413,7 +413,7 @@ test("save: other S presses do not save", () => {
 });
 
 test("save: Ctrl+S is left alone while a text box has the focus", () => {
-  const onSave = vi.fn(async (_: Layout) => {});
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
   render(
     <>
       <input aria-label="Note" />
@@ -430,7 +430,7 @@ test("save: Ctrl+S is left alone while a text box has the focus", () => {
 });
 
 test("save: Ctrl+S does not save under the discard question", () => {
-  const onSave = vi.fn(async (_: Layout) => {});
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
   render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
   eraseWall();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));

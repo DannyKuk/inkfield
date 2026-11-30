@@ -10,6 +10,8 @@ from app.rules.map_area import map_area, open_gaps
 from app.scene.build import scene_spec
 from app.scene.generators import edge_barrier
 from app.scene.themes import THEMES
+from tests.test_map_area import SLANTED, TWO_ROOMS, answered
+from tests.test_rules_geometry import make
 
 FIXTURES = Path(__file__).parent / "fixtures"
 INDUSTRIAL = THEMES["industrial"]
@@ -56,3 +58,23 @@ def test_the_scene_never_changes_the_layout():
 
 def test_a_too_short_closing_makes_no_shape():
     assert edge_barrier(INDUSTRIAL, (1, 1), (1.01, 1)) == []
+
+
+def slanted(**changes) -> Layout:
+    return make(**{**SLANTED, **changes})
+
+
+def test_a_gap_with_ground_outside_gets_a_barrier_only_after_the_answer():
+    asked = slanted()
+    assert barriers(asked) == []  # no answer: nothing is outside, nothing is closed
+    assert len(barriers(answered(asked))) == 1
+
+
+def test_a_gap_wider_than_the_closing_limit_stays_open_with_no_barrier():
+    walls = [*SLANTED["walls"][:2], ((45.0, 36.0), (14.0, 33.0)), SLANTED["walls"][3]]  # 8 m gap
+    layout = slanted(walls=walls)
+    assert barriers(answered(layout)) == []
+
+
+def test_a_door_between_rooms_gets_no_barrier():
+    assert barriers(make(**TWO_ROOMS)) == []

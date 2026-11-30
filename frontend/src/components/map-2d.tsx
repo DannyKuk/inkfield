@@ -1,19 +1,11 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { CoverShape, MARKERS, MarkerGlyph, WallLine } from "@/components/map-shapes";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import type { KillZones, Point, RuleResult } from "@/lib/api";
+import type { KillZones, RuleResult } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import { killCells, planRuleMarks, ruleText } from "@/lib/map-2d";
-
-const WALL_M = 0.4;
-const pointsAttr = (points: readonly Point[]) => points.map(([x, y]) => `${x},${y}`).join(" ");
-
-const MARKERS = [
-  { key: "spawn_a", label: "A", name: "Spawn A", fill: "fill-sky-600 dark:fill-sky-500" },
-  { key: "spawn_b", label: "B", name: "Spawn B", fill: "fill-orange-600 dark:fill-orange-500" },
-  { key: "objective", label: "X", name: "Objective X", fill: "fill-emerald-600 dark:fill-emerald-500" },
-] as const;
 
 /** The layout as an SVG in metres; failed rules and kill zones, when given, are drawn where they happened. */
 export function Map2d({
@@ -81,33 +73,11 @@ export function Map2d({
         ))}
 
         {layout.covers.map((cover, i) => (
-          <polygon
-            key={`cover-${i}`}
-            data-kind={`cover-${cover.height}`}
-            points={pointsAttr(cover.points)}
-            strokeWidth={0.2}
-            strokeLinejoin="round"
-            className={
-              cover.height === "full"
-                ? "fill-foreground/45 stroke-foreground"
-                : "fill-foreground/10 stroke-foreground/70"
-            }
-            strokeDasharray={cover.height === "full" ? undefined : "0.6 0.4"}
-          />
+          <CoverShape key={`cover-${i}`} cover={cover} />
         ))}
 
         {layout.walls.map((wall, i) => (
-          <line
-            key={`wall-${i}`}
-            data-kind="wall"
-            x1={wall.a[0]}
-            y1={wall.a[1]}
-            x2={wall.b[0]}
-            y2={wall.b[1]}
-            strokeWidth={WALL_M}
-            strokeLinecap="round"
-            className="stroke-foreground"
-          />
+          <WallLine key={`wall-${i}`} wall={wall} />
         ))}
 
         {marks.lines.map(({ rule, from, to }) => (
@@ -126,38 +96,9 @@ export function Map2d({
           />
         ))}
 
-        {MARKERS.map(({ key, label, name, fill }) => {
-          const [x, y] = layout.markers[key];
-          return (
-            <g key={key} data-kind={key} role="img" aria-label={name}>
-              {key === "objective" ? (
-                <rect
-                  x={x - spawnR}
-                  y={y - spawnR}
-                  width={spawnR * 2}
-                  height={spawnR * 2}
-                  rx={spawnR * 0.25}
-                  className={`${fill} stroke-background`}
-                  strokeWidth={0.2}
-                />
-              ) : (
-                <circle cx={x} cy={y} r={spawnR} className={`${fill} stroke-background`} strokeWidth={0.2} />
-              )}
-              <text
-                x={x}
-                y={y}
-                textAnchor="middle"
-                dominantBaseline="central"
-                fontSize={spawnR * 1.3}
-                fontWeight={700}
-                className="fill-white"
-                pointerEvents="none"
-              >
-                {label}
-              </text>
-            </g>
-          );
-        })}
+        {MARKERS.map((marker) => (
+          <MarkerGlyph key={marker.key} marker={marker} at={layout.markers[marker.key]} radius={spawnR} />
+        ))}
 
         {marks.badges.map(({ rule, at: [x, y] }, i) => {
           const must = rule.kind === "must";

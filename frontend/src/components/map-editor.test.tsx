@@ -421,6 +421,27 @@ test("save: Ctrl+S and Cmd+S save and stop the browser's own dialog", () => {
   expect(onSave).toHaveBeenCalledOnce();
 });
 
+test("save: a lock reason turns Save and Ctrl+S off, says why, and lifts when it goes", () => {
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
+  const reason = "Approve or skip the round first";
+  const props = { layout, onCancel: () => {}, onSave, check: quiet };
+  const { rerender } = render(<MapEditor {...props} />);
+  eraseWall();
+  expect(saveButton()).toBeEnabled();
+  rerender(<MapEditor {...props} lockReason={reason} />);
+  expect(saveButton()).toBeDisabled();
+  expect(saveButton()).toHaveAccessibleDescription(reason);
+  fireEvent.click(saveButton());
+  ctrlS();
+  expect(onSave).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
+  rerender(<MapEditor {...props} lockReason={null} />);
+  expect(screen.queryByText(reason)).not.toBeInTheDocument();
+  expect(saveButton()).toBeEnabled();
+  ctrlS();
+  expect(onSave).toHaveBeenCalledOnce();
+});
+
 test("save: other S presses do not save", () => {
   const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
   render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);

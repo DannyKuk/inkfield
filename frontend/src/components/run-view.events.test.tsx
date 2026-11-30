@@ -351,6 +351,58 @@ test("a question that was answered before the reload is not asked again", async 
   expect(screen.queryAllByTestId("fix-card")).toHaveLength(0);
 });
 
+test("an editor that was open when a fix round asks cannot save until it is answered", async () => {
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
+    left: 0, top: 0, width: 840, height: 640, right: 840, bottom: 640, x: 0, y: 0, toJSON: () => ({}),
+  });
+  const layout = {
+    version: 1,
+    size_m: [80, 60],
+    walls: [{ a: [0, 0], b: [10, 0] }],
+    covers: [],
+    markers: { spawn_a: [18, 26], spawn_b: [47, 19], objective: [44, 29] },
+  };
+  const run = { id: "r1", layout, versions: [{ version: 1, stage: "read", note: "as read" }] };
+  fetchMock.mockReset().mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/layout") || url.endsWith("/answer")) return new Response(JSON.stringify(run), { status: 202 });
+    if (init?.method === "POST") return new Response(JSON.stringify({ passed: true, rules: [] }));
+    if (url.endsWith("/runs/r1")) return new Response(JSON.stringify(run));
+    return new Response(JSON.stringify({ error: { code: "not_ready", message: "no" } }), { status: 404 });
+  });
+  const saves = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/layout"));
+  const saveButton = () => screen.getByRole("button", { name: "Save and re-check" });
+
+  render(<RunView runId="r1" />);
+  const es = source();
+  es.emit("stage_started", { stage: "read" }, 1);
+  es.emit("stage_finished", { stage: "read" }, 2);
+  es.emit("stage_started", { stage: "propose_fixes" }, 3);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit map" }));
+  fireEvent.click(screen.getByRole("button", { name: "Wall" }));
+  for (const [x, y] of [[50, 40], [60, 40]]) {
+    const at = { clientX: (x + 2) * 10, clientY: (y + 2) * 10, button: 0, pointerId: 1 };
+    fireEvent.pointerDown(screen.getByTestId("map-editor-canvas"), at);
+    fireEvent.pointerUp(screen.getByTestId("map-editor-canvas"), at);
+  }
+  expect(saveButton()).toBeEnabled();
+
+  es.emit("question", fixQuestion("q1"), 4); // the approval arrives while the editor is open
+  fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(saveButton()).toBeDisabled();
+  expect(saveButton()).toHaveAccessibleDescription("Approve or skip the round first");
+  fireEvent.click(saveButton());
+  fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+  expect(saves()).toHaveLength(0);
+
+  fireEvent.click(screen.getByRole("button", { name: "Answer question" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Skip this round" }));
+  await waitFor(() => expect(answers()).toHaveLength(1));
+  es.emit("stage_started", { stage: "propose_fixes" }, 5); // answered: the question is no longer the newest event
+  await waitFor(() => expect(saveButton()).toBeEnabled());
+  vi.restoreAllMocks();
+});
+
 test("saving an edit opens the stream again, and the new pass shows on the timeline", async () => {
   // The canvas shows -2..82 by -2..62 m across 840 x 640 px: 10 px per metre.
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({

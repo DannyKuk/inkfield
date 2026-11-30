@@ -326,6 +326,8 @@ Purpose: draw or fix walls, cover and the A, B, X markers over the photo, with t
 
 **Way in (#17):** an [ Edit map ] button on the 2D map panel (screen 4) swaps the editor in for the panel (the editor has its own live rule list), and [ Draw a map ] to the start page (screen 1), which creates a run with an empty layout and opens the editor.
 
+**While an approval or a question waits (#390):** [ Edit map ] is disabled and a line beside it says why ("Approve or skip the round first" for a fix round, "Approve or keep the openings open first" for the openings step, "Answer the question first" for any other question). An editor that is already open keeps its edits, but [ Save and re-check ] (and Ctrl+S) is off with the same line beside it until the question is answered; Cancel still works.
+
 ```
 +--------------------------------------------------------------------+
 |[Select][Wall][Low][Full][A][B][X][Erase] | [Undo][Redo] | Photo:[v]|

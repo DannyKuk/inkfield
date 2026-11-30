@@ -50,6 +50,7 @@ const pairs: [string, string, number][] = [
   ["accent-foreground", "accent", 4.5],
   ["destructive", "background", 4.5],
   ["ring", "background", 3],
+  ["should", "background", 3],
 ];
 
 for (const [name, selector] of [["light", ":root"], ["dark", ".dark"]] as const) {

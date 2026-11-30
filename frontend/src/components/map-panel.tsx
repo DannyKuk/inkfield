@@ -56,11 +56,11 @@ function BotsLine({ playtest }: { playtest: Playtest }) {
   );
 }
 
-// The stage finished after the newest fix was applied (else a new run of it is still to come).
+// The stage finished after the newest fix was applied or the map was edited (else a new run of it is still to come).
 function stageAfterLastFix(events: readonly RunEvent[], stage: string): boolean {
   const last = (key: string) =>
     events.findLastIndex((e) => e.event === "stage_finished" && e.data.stage === key);
-  return last(stage) > last("apply");
+  return last(stage) > Math.max(last("apply"), events.findLastIndex((e) => e.event === "edited"));
 }
 
 /** The 2D panel: the map from the layout, with the rule results and kill zones on it once they match it. */
@@ -117,6 +117,7 @@ export function MapPanel({
         baseUrl={baseUrl}
         photoUrl={api.sketchUrl(runId)}
         onCancel={() => setEditBase(null)}
+        restart={!!timeline.error || !!timeline.stoppedAs}
         onSave={async (edited) => {
           await api.saveLayout(runId, edited, editBase);
           setEditBase(null);

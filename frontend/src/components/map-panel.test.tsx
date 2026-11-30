@@ -394,6 +394,29 @@ test("a playtest stage that failed is an alert, not a skeleton", async () => {
   expect(screen.queryByText("Waiting for the bots…")).not.toBeInTheDocument();
 });
 
+test("a second pass after an edit waits for its own bots and rule results, not the first pass's", async () => {
+  const firstPass = [started("read"), finished("read"), finished("check"), finished("playtest"), { event: "finished", data: { status: "done", cost_usd: 0 } } as RunEvent];
+  const view = render(<MapPanel runId="r1" events={firstPass} />);
+  await screen.findByRole("region", { name: "Bots" });
+
+  api.run = runBody(layoutV2, [1, 2]);
+  const edited: RunEvent = { event: "edited", data: { version: 2 } };
+  view.rerender(<MapPanel runId="r1" events={[...firstPass, edited, started("check")]} />);
+  await waitFor(() => expect(document.querySelectorAll('[data-kind="wall"]')).toHaveLength(2));
+  expect(await screen.findByText("Waiting for the bots…")).toBeInTheDocument();
+  expect(screen.getByText("Checking rules…")).toBeInTheDocument();
+  expect(screen.queryByText("Rule results are out of date")).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Bots" })).not.toBeInTheDocument();
+
+  api.check = checkOf(2);
+  api.playtest = playtestOf(2);
+  view.rerender(
+    <MapPanel runId="r1" events={[...firstPass, edited, started("check"), finished("check"), started("playtest"), finished("playtest")]} />,
+  );
+  expect(await screen.findByRole("region", { name: "Bots" })).toBeInTheDocument();
+  expect(screen.queryByText("Waiting for the bots…")).not.toBeInTheDocument();
+});
+
 test("a run that stopped before the playtest has no bots skeleton hanging", async () => {
   const events: RunEvent[] = [
     started("read"),
@@ -561,4 +584,17 @@ test("a failed save keeps the editor open with the edit", async () => {
   expect(screen.getByRole("region", { name: "Map editor" })).toBeInTheDocument();
   expect(onSaved).not.toHaveBeenCalled();
   vi.restoreAllMocks();
+});
+
+test.each([
+  ["a finished run", { event: "finished", data: { status: "done", cost_usd: 0 } }, false],
+  ["a stalled run", { event: "finished", data: { status: "stalled", cost_usd: 0 } }, true],
+  ["a failed run", { event: "error", data: { stage: "scene", message: "Boom." } }, true],
+] as [string, RunEvent, boolean][])("an unchanged map can be saved on %s only to restart it", async (_name, end, enabled) => {
+  render(<MapPanel runId="r1" events={[...played, end]} />);
+  await screen.findByRole("region", { name: "Rule results" });
+  fireEvent.click(screen.getByRole("button", { name: "Edit map" }));
+  const save = screen.getByRole("button", { name: "Save and re-check" });
+  if (enabled) expect(save).toBeEnabled();
+  else expect(save).toBeDisabled();
 });

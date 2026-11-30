@@ -339,6 +339,25 @@ test("save: no button without a way to save", () => {
   expect(screen.queryByRole("button", { name: /Save/ })).not.toBeInTheDocument();
 });
 
+test("save: an unchanged map can be saved to restart a failed or stalled run, by button and by Ctrl+S", async () => {
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} restart check={quiet} />);
+  expect(saveButton()).toBeEnabled();
+  fireEvent.click(saveButton());
+  expect(onSave).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(saveButton()).toHaveTextContent("Save and re-check"));
+  ctrlS();
+  expect(onSave).toHaveBeenCalledTimes(2);
+});
+
+test("save: an unchanged map is not sent on a run that is not restarting", () => {
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
+  expect(saveButton()).toBeDisabled();
+  ctrlS();
+  expect(onSave).not.toHaveBeenCalled();
+});
+
 test("save: it is off until A, B and X are placed", () => {
   const { markers, ...rest } = layout;
   const noX = { ...rest, markers: { spawn_a: markers.spawn_a, spawn_b: markers.spawn_b } } as Layout;

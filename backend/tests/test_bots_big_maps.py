@@ -17,6 +17,7 @@ from app.bots import Arena, play_round, playtest, run, runs
 from app.bots import arena as arena_module
 from app.bots.arena import PairSight
 from app.layout import MAX_ALL_COVER_POINTS, MAX_COVERS, MAX_SIDE_M, MAX_WALLS, Layout
+from app.rules.grid import Grid
 from app.rules.sight import Sight
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -202,6 +203,19 @@ def slowest_at_the_caps() -> Layout:
     markers = {"spawn_a": [15.0, 235.0], "spawn_b": [140.0, 235.0], "objective": [40.0, 180.0]}
     data = {"version": 1, "size_m": [side, side], "walls": walls, "covers": covers}
     return Layout.model_validate({**data, "markers": markers})
+
+
+@pytest.mark.parametrize("name", ["slowest", "crossing walls"])
+def test_pair_sight_sees_the_cells_sight_sees_at_the_caps(name):
+    from tests.test_check_bounds import at_the_caps
+
+    layout = slowest_at_the_caps() if name == "slowest" else Layout.model_validate(at_the_caps())
+    grid = Grid.from_layout(layout)
+    pair, sight = PairSight(layout, grid), Sight.from_layout(layout, grid)
+    rnd = random.Random(3)
+    origins = [*layout.markers.model_dump().values(), (rnd.uniform(0, 250), rnd.uniform(0, 250))]
+    for origin in origins:
+        assert np.array_equal(pair.visible_cells(origin), sight.visible_cells(origin))
 
 
 def test_the_slowest_map_fills_the_caps_and_stops_within_the_backstop():

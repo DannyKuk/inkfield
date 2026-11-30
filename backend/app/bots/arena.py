@@ -23,6 +23,8 @@ HOLD_CANDIDATES = 400
 HOLD_LANE_SAMPLES = 25
 HOLD_SIGHT_RANGE_M = 45.0  # hold spots are scored by what they see within this range
 _BOX_TABLE_MAX = 1_000_000  # targets x blockers up to which all box tests are made in one go
+_SLACK = 1 - 1e-9  # filters before an exact test compare with this much room
+_WIDE_CONE = 4.0  # no cone filter within twice a circle's radius (a half-angle of 30° or more)
 
 Point = tuple[float, float]
 
@@ -270,6 +272,13 @@ class PairSight:
         self._c, self._d = ends[:, :2], ends[:, 2:]
         self._lo, self._hi = np.minimum(self._c, self._d), np.maximum(self._c, self._d)
         self._radius = np.array([r for *_, r in segs], dtype=np.float64)
+        # a circle around each blocker, grown by its radius: what a sight line has to pass through
+        self._mid = (self._c + self._d) / 2
+        length = np.hypot(*(self._d - self._c).T)
+        self._circle = length / 2 + self._radius + 1e-6
+        # and each blocker's line: a sight line wholly on one side, beyond the radius, misses it
+        along = (self._d - self._c) / np.where(length == 0, 1.0, length)[:, None]
+        self._normal = np.stack([-along[:, 1], along[:, 0]], axis=1)
         thick = self._radius > 0
         self._tc, self._td = self._c[thick], self._d[thick]
         self._r = np.array([r for *_, r in segs if r > 0], dtype=np.float64)
@@ -336,7 +345,8 @@ class PairSight:
         """`_visible_from`'s blocked targets for every cell centre, as (rows, cols).
 
         A box test on the centres splits into one on columns and one on rows, so each blocker
-        only looks at the rectangle of cells its box test keeps: the same cells as before."""
+        only looks at the rectangle of cells its box test keeps, and of those only the ones
+        `_may_hit` keeps; the exact test on them is the same."""
         xs = self.grid.centres[0, :, 0]
         ys = self.grid.centres[:, 0, 1]
         blocked = np.zeros(self.grid.shape, bool)
@@ -354,10 +364,36 @@ class PairSight:
             if not (rows and cols):
                 continue
             r, c = np.nonzero(~blocked[rows, cols])
+            r, c = r + rows.start, c + cols.start
+            if len(r) and (keep := self._may_hit(k, origin, xs[c], ys[r])) is not None:
+                r, c = r[keep], c[keep]
             if len(r):
-                r, c = r + rows.start, c + cols.start
                 blocked[r, c] = self._hits(k, origin, xs[c], ys[r])
         return blocked
+
+    def _may_hit(self, k: int, origin: Point, tx: np.ndarray, ty: np.ndarray) -> np.ndarray | None:
+        """Targets whose sight line may touch blocker k, with room for rounding; None keeps all.
+
+        A line that touches it reaches its circle (its direction is within the circle's
+        half-angle and it is long enough to get there) and is not wholly on one side of its
+        line beyond its radius. Only a filter: `_hits` decides, so no target it hits is dropped."""
+        keep = None
+        ux, uy = self._mid[k, 0] - origin[0], self._mid[k, 1] - origin[1]
+        reach2 = self._circle[k] ** 2
+        far2 = ux * ux + uy * uy
+        if far2 > _WIDE_CONE * reach2:  # a narrow cone: worth the filter
+            vx, vy = tx - origin[0], ty - origin[1]
+            dot, length2 = vx * ux + vy * uy, vx * vx + vy * vy
+            short = (math.sqrt(far2) - self._circle[k]) ** 2
+            keep = (dot >= 0) & (dot * dot >= length2 * (far2 - reach2) * _SLACK)
+            keep &= length2 >= short * _SLACK
+        (nx, ny), (cx, cy) = self._normal[k], self._c[k]
+        side = nx * (origin[0] - cx) + ny * (origin[1] - cy)
+        clear = self._radius[k] + 1e-6
+        if (nx or ny) and abs(side) > clear:
+            away = (nx * (tx - cx) + ny * (ty - cy)) * math.copysign(1.0, side) > clear
+            keep = ~away if keep is None else keep & ~away
+        return keep
 
     def _hits(self, k: int, origin: Point, tx: np.ndarray, ty: np.ndarray) -> np.ndarray:
         c, d = self._c[k], self._d[k]

@@ -1433,6 +1433,15 @@ TIE_ROWS = {
         [*along((0, 10)), at_angle(10.0, 10.0, 3.0), *along((10, 13))],
         {"AB", "C"},
     ),
+    # within 5 degrees of the least turn, not of straight: 11 is as straight as 8, 14 is not
+    "8-and-11-degrees": (
+        [*along((0, 10)), at_angle(10.0, 4.0, 8.0), at_angle(10.0, 10.0, 11.0)],
+        {"AC", "B"},
+    ),
+    "8-and-14-degrees": (
+        [*along((0, 10)), at_angle(10.0, 4.0, 8.0), at_angle(10.0, 10.0, 14.0)],
+        {"AB", "C"},
+    ),
     "two-strokes-cut-at-one-point": (along((0, 10), (10, 20), (4, 10), (10, 16)), {"AB", "CD"}),
     "chain-of-4-and-a-stroke": (
         along((0, 5), (5, 10), (10, 15), (15, 20), (10, 13)),

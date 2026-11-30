@@ -9,7 +9,8 @@ import type { LiveCheck } from "@/lib/use-live-check";
 export function EditorRules({ live, onRetry }: { live: LiveCheck; onRetry: () => void }) {
   const shown = live.state === "done" ? live.check : live.state === "missing" ? null : live.last;
   const waiting = live.state === "checking" || live.state === "busy";
-  const tooBig = live.state === "failed" ? live.tooBig : null;  return (
+  const tooBig = live.state === "failed" ? live.tooBig : null;
+  return (
     <aside aria-label="Rules" className="flex flex-col gap-3">
       {live.state === "missing" && <p className="text-sm text-muted-foreground">Place A, B and X to check the rules</p>}
       {live.state === "busy" && (
@@ -23,7 +24,7 @@ export function EditorRules({ live, onRetry }: { live: LiveCheck; onRetry: () =>
           <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
             <span>
               {tooBig
-                ? `${tooBig} Remove some and the rules are checked again.`
+                ? `${tooBig.problem} ${tooBig.fix}`
                 : live.busy
                   ? "The server is still busy. Try again in a moment."
                   : "The rules could not be checked."}

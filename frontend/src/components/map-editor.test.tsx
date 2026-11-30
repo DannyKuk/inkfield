@@ -533,13 +533,28 @@ test("live rules: a busy server shows a waiting line, keeps the last rules and a
   }
 });
 
-test("live rules: a map over a size limit says which, and offers no Try again", async () => {
-  const tooMany = new ApiError(422, "validation_error", "the request is not valid", [
-    { loc: ["layout", "walls"], message: "Value error, at most 150 walls; this has 151", type: "value_error" },
-  ]);
-  render(<MapEditor layout={layout} onCancel={() => {}} check={vi.fn().mockRejectedValue(tooMany)} />);
+test.each([
+  [
+    new ApiError(422, "validation_error", "the request is not valid", [
+      { loc: ["layout", "walls"], message: "Value error, at most 150 walls; this has 151", type: "value_error" },
+    ]),
+    "The map has 151 walls, and a map can have at most 150. Remove some.",
+  ],
+  [
+    new ApiError(422, "validation_error", "the request is not valid", [
+      { loc: ["layout", "size_m", "0"], message: "Input should be less than or equal to 250", type: "less_than_equal" },
+    ]),
+    "A map can be at most 250 m wide and 250 m deep. Make the map smaller.",
+  ],
+  [
+    new ApiError(413, "too_large", "the layout is larger than 1 MB"),
+    "The map is too big to send (over 1 MB). Remove some walls or covers.",
+  ],
+])("live rules: a map over a size limit says which and what to do, and offers no Try again", async (error, text) => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={vi.fn().mockRejectedValue(error)} />);
   expect(await screen.findByText("The map is too big to check")).toBeInTheDocument();
-  expect(screen.getByText(/The map has 151 walls, and a map can have at most 150\./)).toBeInTheDocument();
+  expect(screen.getByText(text)).toBeInTheDocument();
+  expect(screen.queryByText(/rules are checked again/)).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
 });
 

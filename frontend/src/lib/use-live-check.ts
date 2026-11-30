@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { LayoutCheck } from "@/lib/api";
 import { toLayout } from "@/lib/editor";
 import type { Draft } from "@/lib/editor";
-import { isBusy, tooBigText } from "@/lib/editor/api-problem";
+import { isBusy, tooBigText, type TooBig } from "@/lib/editor/api-problem";
 import type { Layout } from "@/lib/layout";
 
 export const CHECK_DELAY_MS = 300;
@@ -19,9 +19,9 @@ export type LiveCheck =
   | { state: "busy"; last: LayoutCheck | null }
   | { state: "done"; check: LayoutCheck }
   /** `tooBig` says which size limit the map is over (asking again cannot help); `busy`: the server stayed busy through every retry. */
-  | { state: "failed"; last: LayoutCheck | null; tooBig: string | null; busy: boolean };
+  | { state: "failed"; last: LayoutCheck | null; tooBig: TooBig | null; busy: boolean };
 
-type Problem = { kind: "busy" } | { kind: "failed"; tooBig: string | null; busy: boolean };
+type Problem = { kind: "busy" } | { kind: "failed"; tooBig: TooBig | null; busy: boolean };
 
 interface Answer {
   draft: Draft;

@@ -158,7 +158,7 @@ test("a map over a size limit fails at once with the limit named, and is not ret
   expect(result.current).toMatchObject({
     state: "failed",
     busy: false,
-    tooBig: "The map has 151 walls, and a map can have at most 150.",
+    tooBig: { problem: "The map has 151 walls, and a map can have at most 150.", fix: "Remove some." },
   });
   await wait(60_000);
   expect(calls).toHaveLength(1);

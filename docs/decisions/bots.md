@@ -159,3 +159,51 @@ Today's numbers are close to #323's (1.1 / 3.4 / 2.1 at 1000, 2.6 / 6.1 / 5.2 at
 - **Playtest stage** (4 × 1000 per side over 8 workers): 3.4 (planted), 6.4 (paper) and 7.6 (digital) CPU s more, so about +0.5 to +1 s. One worker's share of a batch (125 per side, fresh arena) agrees: digital 1.81 → 1.85 s of rounds (its cache cost doesn't grow at this size), paper 0.09 → 0.30 s, about +0.8 s over 4 batches.
 - **Limits:** a lower hit chance makes fights last longer with the bots standing still; it doesn't send bots to new cells. Bots that play for X (#358) will stand on cells near X that today's bots never reach, so the digital sample's cache cost may grow further (about 2.3 s per option at 1000 per side in this experiment). #358 re-measures with the real bots.
 - **Decided (2026-11-29):** keep the 90 s limit and add a cap on ticks per option in #358, so a map where most rounds time out can't break the 40 s budget. **Other options, if 40 s still doesn't hold:** screen at 500 rounds per side instead of 1000 (about halves the screening part); stop screening an option early once it is clearly out of the best few; use more workers (the machine has 14 cores, the pool takes 8). For timeouts (row 15): a shorter time limit helps only in proportion (60 s gives about 80 to 95 s in the worst case, still over 40 s); a cap on ticks per option, or stopping an option once most of its first rounds time out and reporting that the bots can't finish rounds on this map, would hold the budget.
+
+## Playing for X (#358): proposal, awaiting the user's confirmation
+
+**Proposal (2026-11-30):** the anchor watches X from cover and only leaves to retake it; fights get slower with distance and a bot takes one more hit. The objective rules (§20.1: 4 m, 8 s, 90 s) stay. Rushers, support and flank keep their lanes to X and stand on X once there.
+
+- **Anchor spot:** a cell 5 to 18 m from X, closer to its own spawn than the enemy's, that sees most of X: score = points on X it sees (24 sample cells on X) + those of them it sees with low cover in front of it (the #149 shield, toward that point) − 4 × openness. Candidates thinned to 400 as today. No such cell: today's hold spot. Replaces today's score (sight of the enemy's lane, +3 next to any cover).
+- **Anchor leaves for X** only when it is its team's last bot, or when nobody of its team is on X and the enemy's clock has reached 4 s (half the capture time). Replaces "after 45 s, 2 bots left, or a bot within 6 m of X after 20 s"; `CONTEST_RADIUS_M` goes.
+- **Hit chance** 0.7 · e^(−d / 10 m), at least 0.06 (today 0.7 − d / 70, at least 0.12); **HP 4** (today 3). Cover, moving-shooter and moving-target factors unchanged. At 0 / 5 / 10 / 20 / 29 / 40 m: 0.70 / 0.42 / 0.26 / 0.09 / 0.06 / 0.06 (today 0.70 / 0.63 / 0.56 / 0.41 / 0.29 / 0.13). Two bots standing 10 m apart kill each other in about 4 s instead of 1.4 s.
+
+| # | Situation | Expected bot behaviour | Why |
+|---|---|---|---|
+| 1 | Two cells see all of X from 12 m on A's side; one has a low cover between it and X | A's anchor holds the one behind the cover | Watch X from cover |
+| 2 | A cell 5 m from X sees all of X in the open; one 15 m away sees half of X from behind low cover | The 5 m cell (24 points against 12 + 12 shielded − openness) | Seeing X counts first; cover adds to what is seen |
+| 3 | No cell 5 to 18 m from X on A's side sees X | Today's hold spot | Never no spot |
+| 4 | Anchor at its spot, teammates alive, nobody on X | Stays; shoots whoever it sees | Watching, not chasing |
+| 5 | B alone on X, B's clock 3.75 s, A has 3 bots left | A's anchor stays | Rushers retake first |
+| 6 | Same, B's clock reaches 4 s | A's anchor walks to X that tick (lane from its spot) | Retake before B captures |
+| 7 | B's clock at 5 s and paused, an A bot on X (contest) | A's anchor stays | X is contested, not lost |
+| 8 | A's anchor is A's last bot | Walks to X | Only a capture or an elimination wins |
+| 9 | A rusher reaches X | Stops on X; leaves only by dying (unchanged) | Hold X to run the clock |
+| 10 | A walking bot sees an enemy at any range | Stops and shoots (unchanged) | No "keep walking" rule in this proposal (alternative below) |
+| 11 | Shooter and target standing, no cover, at 0, 10, 29, 40 m | Hit chance 0.70, 0.26, 0.06, 0.06 per tick | The curve above |
+| 12 | A bot takes its 4th hit | Dies | HP 4 |
+| 13 | Mirrored map, a seed and the same seed from the other spawn | Mirror image of the round, anchors' spots mirrored | Unchanged property (`test_mirrored_map_gives_no_spawn_an_edge`) |
+
+**Prototype measured** (not committed; 1000 rounds per side, seed 0, seed 1 in brackets; spawn_a side; CPU per option at 1000 per side, rounds only, the spot search apart):
+
+| Map | Median round | Endings (2000 rounds) | Spawn_a side | Ticks per round | CPU s |
+|---|---|---|---|---|---|
+| Paper sample | 5.25 → 22.75 s (22.75) | elimination 2000 | 50.3 → 49.8% (50.8 → 49.8) | 23 → 99 | 0.62 → 2.73 |
+| Digital sample | 7.5 → 22.0 s (22.25) | 1711 elim., 289 capture | 41.5 → 48.1% (38.6 → 51.2) | 32 → 93 | 2.69 → 4.81 |
+| Mirrored | 8.0 → 16.75 s | 1189 elim., 811 capture | 51.1 → 49.2% | 33 → 73 | |
+| Mirrored, A's low cover removed | 8.0 → 16.25 s | 1270 elim., 730 capture | 51.1 → 68.1% (50.4 → 70.6) | | |
+| Off-lane cover only on B | 8.0 → 16.0 s | | 25.0 → 23.4% | | |
+| Planted, only B covered (500/side) | 7.75 → 17.25 s | | 13.0 → 23.0% | | |
+| No cover on A (500/side) | 11.0 → 24.0 s | 855 elim., 145 capture | 16.4 → 12.9% | 46 → 100 | 1.70 → 3.92 |
+| X near B | 9.75 → 20.0 s | 1175 elim., 825 capture | 27.1 → 31.3% | | |
+| Open box, spawns 45 m apart in sight (500/side) | 9.5 → 22.75 s | elimination 1000 | 48.7 → 48.7% | | |
+| All timeouts (spawns in closed rooms) | 90 s | timeout 2000 | | 361 | 11.6 → 12.0 |
+
+- **Both samples reach 20 s, but not by playing for X:** on paper every round still ends by elimination; the spawns see each other at 29 m and most of the round is that standoff at the floor's 0.06. Rounds are longer mainly because fights are slower. The digital sample's verdict changes from unfair (41.5%) to fair (48 to 51%); paper stays fair.
+- **#149's cover changes the result, against its owner:** without A's cover, A's anchor takes an open cell 5 m from X under the middle full cover, B's anchor takes the cover 15 m from X, and A wins 68 to 71%. Forcing A's anchor onto the cover's cell without the cover gives 48.2% (both covers 49.2%): the cover itself gives no measurable edge there; the spot rule picks a better open cell without it. Without the new spot rule the two maps play identical rounds, as before.
+- **Tried and dropped:** a "keep walking" rule (a walking bot stops to shoot only within 20 to 25 m): rounds converge on X and the paper sample shows its 12 m against 29.5 m walk to X (spawn_a side 20 to 27%), but paper only reaches 11 to 16 s even with HP 5. Falloff without a floor (no cover on A: 34% timeouts, open standoffs freeze). A "peek from a corner" factor (×0.4 when a 3 m step hides the bot): digital 22 s, but 5 times the CPU without a precomputed table. Staging (wait out of sight of X until the team is there): prototype bug, not measured.
+- **Cost:** ticks per round go up 3 to 4 times; per tick 14 to 26 µs (load 18 to 36 on 14 cores; the main session re-measures). Fix-round estimate (4 × option at 1000 + option at 4000, one worker): paper about 26 s, digital about 40 s, today 7 and 20. The 40 s budget holds only with a faster tick (perception once per pair instead of twice) or screening at 500 per side.
+
+**Cap on ticks per option (plan):** `run(..., max_ticks=None)`; with a cap, rounds are played in one process in pairs (normal i, swapped i) and stop after the pair that reaches the cap, so both halves stay equal, the result depends on the seed only, and the option reports the rounds it played (`rounds`) and `capped`. The fix round passes 2 × rounds × 120 ticks (30 s of play per round on average); maps above play 73 to 100, so only maps where most rounds time out are cut. An all-timeout map (361 ticks a round) then plays a third of its rounds: about 330 per side when screening, 1330 in the re-test, about 4 × 4.8 + 19 = 38 s of bot work at 20 µs a tick plus the arena builds, right at 40 s, so the number is set in phase 2 from the measured tick cost (100 if needed), against about 120 to 145 s today. Ranking stays as is (draws are left out of the share; no decided round is a 50-point gap); the card and Luna's text say how many rounds were played and that most were draws. Measured in phase 2 on the rooms map.
+
+**Open choices:** see the report on #358 (keep or drop the "keep walking" rule; what the mirrored test asserts; how to meet 40 s; when to re-record the fix runs, #359).

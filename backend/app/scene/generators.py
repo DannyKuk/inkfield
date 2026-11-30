@@ -197,6 +197,25 @@ def wall(theme: Theme, p: WallParams, rng: random.Random) -> list[Primitive]:
     return out
 
 
+def edge_barrier(theme: Theme, a: Pt2, b: Pt2) -> list[Primitive]:
+    """An invisible wall on the line a to b (layout metres): collision only, never drawn."""
+    (ax, ay), (bx, by) = to_blender(a), to_blender(b)
+    dx, dy = bx - ax, by - ay
+    length = math.hypot(dx, dy)
+    if length < 0.05:
+        return []
+    height = theme.wall_height_m
+    return [
+        Box(
+            name="barrier",
+            material=theme.wall_trim,
+            center=((ax + bx) / 2, (ay + by) / 2, height / 2),
+            size=(length, theme.wall_thickness_m, height),
+            rot_z=math.atan2(dy, dx),
+        )
+    ]
+
+
 def low_cover(theme: Theme, p: LowCoverParams, rng: random.Random) -> list[Primitive]:
     """Low cover, 1 m high: one block of exactly the drawn footprint. Blocks movement, not sight."""
     return [

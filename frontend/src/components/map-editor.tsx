@@ -1,7 +1,7 @@
 "use client";
 
 import { LoaderCircle, Minus, Plus, Redo2, Undo2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { EditorCanvas } from "@/components/editor-canvas";
 import { EditorRules } from "@/components/editor-rules";
 import { ShortcutsDialog } from "@/components/shortcuts-dialog";
@@ -22,7 +22,7 @@ import { canRedo, canUndo, deleteSelected, draftFrom, escape, initEditor, redo, 
 import type { EditorState, Point, Tool } from "@/lib/editor";
 import { sameDraft, sizeText } from "@/lib/editor/draft";
 import { GRID } from "@/lib/editor/geometry";
-import { TOOL_KEYS, isTyping, keyAction, modifierName } from "@/lib/editor/keys";
+import { TOOL_KEYS, isTyping, keyAction, keysBelongToEditor, modifierName } from "@/lib/editor/keys";
 import { saveProblem } from "@/lib/editor/save-problem";
 import {
   MAX_ZOOM,
@@ -81,6 +81,7 @@ export function MapEditor({
   const [state, setState] = useState<EditorState>(() => initEditor(start));
   const [viewport, setViewport] = useState<Viewport>(() => initialViewport(start.size_m));
   const [cursor, setCursor] = useState<Point | null>(null);
+  const rootRef = useRef<HTMLElement>(null);
   const [asking, setAsking] = useState(false);
   const [helping, setHelping] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -132,6 +133,7 @@ export function MapEditor({
       if (!action) return;
       if (action === "save") event.preventDefault(); // never the browser's own save dialog
       if (isTyping(event.target) || asking || helping || saving) return;
+      if (!keysBelongToEditor(event.target, rootRef.current)) return;
       if (action === "save") {
         if (!event.repeat) void save();
         return;
@@ -151,7 +153,7 @@ export function MapEditor({
   }, [state, saving, dirty, asking, helping, onSave, restart]);
 
   return (
-    <section aria-label="Map editor" className="@container flex flex-col gap-3">
+    <section ref={rootRef} aria-label="Map editor" className="@container flex flex-col gap-3">
       <TooltipProvider>
         <div inert={saving} className="flex flex-wrap items-center justify-between gap-2">
           <ToggleGroup

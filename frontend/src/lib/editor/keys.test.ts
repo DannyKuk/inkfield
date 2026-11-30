@@ -39,5 +39,6 @@ test("the list names the platform's key and every action once", () => {
   const list = shortcutList("Cmd");
   expect(list.find((row) => row.action === "Undo / Redo")?.keys).toBe("Cmd + Z / Cmd + Shift + Z");
   expect(list.map((row) => row.action)).toContain("Save and re-check");
+  expect(list.map((row) => row.keys)).toContain("Delete (or Backspace)");
   expect(new Set(list.map((row) => row.keys)).size).toBe(list.length);
 });

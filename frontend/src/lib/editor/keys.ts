@@ -25,6 +25,16 @@ export function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement && TYPED.has(target.type);
 }
 
+/**
+ * True when a key press is meant for the editor: not while the pointer is locked in the 3D view, not
+ * while any dialog is open, and only with the focus inside the editor or on the page itself.
+ */
+export function keysBelongToEditor(target: EventTarget | null, editor: HTMLElement | null): boolean {
+  if (document.pointerLockElement || document.querySelector('[role="dialog"]')) return false;
+  if (!(target instanceof Node) || target === document.body || target === document.documentElement) return true;
+  return !!editor && editor.contains(target);
+}
+
 /** The editor action a key press stands for, or null; the one place the editor's shortcuts are read. */
 export function keyAction(event: KeyPress): KeyAction | null {
   const key = event.key.toLowerCase();
@@ -55,7 +65,7 @@ export function shortcutList(mod: string): { keys: string; action: string }[] {
     { keys: "V / W / L / F", action: "Select / Wall / Low cover / Full cover" },
     { keys: "A / B / X", action: "Place spawn A / spawn B / objective X" },
     { keys: "E", action: "Erase" },
-    { keys: "Delete", action: "Delete the selected item" },
+    { keys: "Delete (or Backspace)", action: "Delete the selected item" },
     { keys: `${mod} + Z / ${mod} + Shift + Z`, action: "Undo / Redo" },
     { keys: "Space + drag, scroll", action: "Pan, zoom" },
     { keys: "Esc", action: "Cancel the current shape; with nothing in progress, deselect" },

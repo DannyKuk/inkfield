@@ -678,3 +678,129 @@ test("keys: nothing but the save key is read while a save is on its way", () => 
   expect(pressed("Wall")).toBe("false");
   expect(kinds("wall")).toHaveLength(0);
 });
+
+const spawnAx = () => screen.getByRole("img", { name: "Spawn A" }).querySelector("circle")?.getAttribute("cx");
+
+test("keys: a tool key does nothing in the middle of a drag", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  pointer("pointerDown", 18, 26);
+  pointer("pointerMove", 25, 26);
+  press("w");
+  expect(pressed("Wall")).toBe("false");
+  expect(pressed("Select")).toBe("true");
+  pointer("pointerUp", 25, 26);
+  expect(spawnAx()).toBe("25");
+});
+
+test("keys: Esc cancels a drag, and with nothing in progress it deselects", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  pointer("pointerDown", 18, 26);
+  pointer("pointerMove", 25, 26);
+  expect(spawnAx()).toBe("25");
+  press("Escape");
+  expect(spawnAx()).toBe("18");
+  pointer("pointerUp", 25, 26);
+  expect(spawnAx()).toBe("18");
+  expect(undoButton()).toBeDisabled(); // a cancelled drag is no step
+
+  pointer("pointerDown", 10, 10); // select a wall end
+  pointer("pointerUp", 10, 10);
+  press("Escape");
+  press("Delete"); // nothing is selected any more
+  expect(kinds("wall")).toHaveLength(1);
+});
+
+test("keys: Undo and Redo buttons are off in the middle of a drag", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  eraseWall();
+  fireEvent.click(undoButton());
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  expect(redoButton()).toBeEnabled();
+  pointer("pointerDown", 18, 26);
+  pointer("pointerMove", 25, 26);
+  expect(undoButton()).toBeDisabled();
+  expect(redoButton()).toBeDisabled();
+  pointer("pointerUp", 25, 26);
+  expect(undoButton()).toBeEnabled();
+});
+
+test("keys: while the discard question is open no other key is read", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  eraseWall();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  press("w");
+  press("z", { ctrlKey: true });
+  press("?", { shiftKey: true });
+  expect(pressed("Wall")).toBe("false");
+  expect(kinds("wall")).toHaveLength(0);
+  expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).not.toBeInTheDocument();
+});
+
+test("keys: with the photo slider focused, letters and Delete still reach the editor", async () => {
+  picturesLoad(true);
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} photoUrl="http://api.test/runs/r1/sketch.png" />);
+  const slider = await screen.findByRole("slider", { name: "Photo opacity" });
+  slider.focus();
+  press("w", {}, slider);
+  expect(pressed("Wall")).toBe("true");
+  press("v", {}, slider);
+  pointer("pointerDown", 10, 10);
+  pointer("pointerUp", 10, 10);
+  press("Delete", {}, slider);
+  expect(kinds("wall")).toHaveLength(0);
+});
+
+test("keys: the listener goes away with the editor", () => {
+  const { unmount } = render(<MapEditor layout={layout} onCancel={() => {}} onSave={async () => {}} check={quiet} />);
+  expect(fireEvent.keyDown(window, { key: "s", ctrlKey: true })).toBe(false); // read: default prevented
+  unmount();
+  expect(fireEvent.keyDown(window, { key: "s", ctrlKey: true })).toBe(true); // nobody is listening
+});
+
+test("keys: keys that belong to another part of the page are left alone", () => {
+  render(
+    <>
+      <button>Walk</button>
+      <MapEditor layout={layout} onCancel={() => {}} check={quiet} />
+    </>,
+  );
+  const walk = screen.getByRole("button", { name: "Walk" });
+  press("w", {}, walk); // focus in the 3D panel
+  press("e", {}, walk);
+  press("Delete", {}, walk);
+  expect(pressed("Wall")).toBe("false");
+  expect(pressed("Erase")).toBe("false");
+  press("w", {}, document.body); // the page itself counts as the editor's
+  expect(pressed("Wall")).toBe("true");
+});
+
+test("keys: while the pointer is locked in the 3D view (walking with WASD) the editor reads nothing", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  pointer("pointerDown", 10, 10); // a selected wall end
+  pointer("pointerUp", 10, 10);
+  Object.defineProperty(document, "pointerLockElement", { configurable: true, get: () => document.body });
+  try {
+    for (const k of ["w", "a", "e", "f"]) press(k);
+    press("Delete");
+    press("Escape");
+    expect(pressed("Select")).toBe("true");
+    expect(kinds("wall")).toHaveLength(1);
+  } finally {
+    Reflect.deleteProperty(document, "pointerLockElement");
+  }
+  press("e"); // the lock is over
+  expect(pressed("Erase")).toBe("true");
+});
+
+test("keys: while another dialog of the page is open (a question) the editor reads nothing", () => {
+  render(
+    <>
+      <div role="dialog" aria-label="Which fix do you approve?" />
+      <MapEditor layout={layout} onCancel={() => {}} check={quiet} />
+    </>,
+  );
+  press("w");
+  press("Escape");
+  press("Delete");
+  expect(pressed("Wall")).toBe("false");
+});

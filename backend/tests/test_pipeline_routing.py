@@ -252,14 +252,18 @@ def test_an_approved_fence_makes_a_new_version_and_the_rules_and_bots_run_again(
     run = start_run(settings, calls)  # the goal is met: no fix round, the paper sample's gap
     found = ask(run)
     assert (found["kind"], found["stop"], found["retry"]) == ("openings", None, None)
-    (card,) = found["options"]
+    card, border = found["options"]  # the gap first, then the open top-left edge
     assert card["label"].startswith("Add a low fence across the 2.9 m opening")
+    assert border["label"].startswith("Add a 15.1 m low fence along the open edge")
     run = reply(settings, run, card["id"], calls)
+    assert [o["label"] for o in ask(run)["options"]] == [border["label"]]  # the edge is left
+    run = reply(settings, run, SKIP, calls)
     assert (run.status, run.stage) == (RunStatus.DONE, "scene")
     assert calls.order == [
         *("read", "check", "playtest", "openings", "approve_fence"),
         "approve_fence",  # it asks again on resume, and takes the answer
-        *("apply_fence", "check", "playtest", "openings", "scene"),  # no gap left: no question
+        *("apply_fence", "check", "playtest", "openings", "approve_fence"),
+        *("approve_fence", "scene"),
     ]
     state = state_of(settings, run.id)
     first, fenced = state["layout_versions"]
@@ -316,7 +320,7 @@ def test_the_scene_after_a_fence_is_dressed_for_the_fenced_version(
     monkeypatch.setattr("app.agent.scene_stage.dress_scene", dress_scene)
     run = start_run(settings)
     covers = len(run.question["options"][0]["before"]["covers"])
-    run = reply(settings, run, run.question["options"][0]["id"])
+    run = reply(settings, reply(settings, run, run.question["options"][0]["id"]), SKIP)
     assert (run.status, run.stage) == (RunStatus.DONE, "scene")
     assert dressed == [(2, covers + 1)]  # the memo's key is the fenced map's version
 
@@ -347,7 +351,7 @@ def test_an_openings_step_after_an_edit_offers_the_fence_of_the_new_pass(
     assert calls.order == ["check", "playtest", "openings", "approve_fence"]
     found = ask(run)
     assert found["kind"] == "openings" and found["options"][0]["before"] == edited
-    run = reply(settings, run, found["options"][0]["id"])
+    run = reply(settings, reply(settings, run, found["options"][0]["id"]), SKIP)
     stages = [v["stage"] for v in state_of(settings, run.id)["layout_versions"]]
     assert (run.status, stages) == (RunStatus.DONE, ["read", "edit", "apply_fence"])
     assert scene_of(settings, run.id)["layout_version"] == 3
@@ -358,12 +362,14 @@ def test_an_edit_after_an_approved_fence_keeps_it_and_offers_nothing_more(
 ) -> None:
     canned(monkeypatch, passing(), FAIR)
     run = start_run(settings)
-    run = reply(settings, run, run.question["options"][0]["id"])  # version 2: the fence
+    run = reply(settings, run, run.question["options"][0]["id"])  # version 2: the gap's fence
+    run = reply(settings, run, run.question["options"][0]["id"])  # version 3: the edge's
+    assert run.status is RunStatus.DONE
     edited = moved_x(state_of(settings, run.id)["layout_versions"][-1]["layout"])
     calls = Calls()
-    run = edit_and_go_on(settings, run.id, edited, 2, calls)
+    run = edit_and_go_on(settings, run.id, edited, 3, calls)
     assert (run.status, calls.order) == (RunStatus.DONE, ["check", "playtest", "openings", "scene"])
-    assert scene_of(settings, run.id)["layout_version"] == 3
+    assert scene_of(settings, run.id)["layout_version"] == 4
 
 
 def test_an_edit_runs_the_rounds_of_its_own_pass_before_the_openings_step(

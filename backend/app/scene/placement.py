@@ -8,6 +8,7 @@ from scipy.ndimage import binary_dilation
 
 from app.bots import Arena
 from app.layout import Layout
+from app.rules.border import open_edges
 from app.rules.config import Config, load_config
 from app.rules.grid import Grid, point_in_polygon
 from app.rules.map_area import map_area, open_gaps
@@ -87,6 +88,12 @@ class Placement:
         self._walls = _wall_boxes(layout, theme)
         self._covers = [np.asarray(c.points, float) for c in layout.covers]
         self._gaps = _open_gaps(layout, base, on_map, config["map_area"]["max_gap_m"])
+        edges = [seg for e in open_edges(layout, config) for seg in e.segments]
+        self._edges = (
+            (np.array([a for a, _ in edges], float), np.array([b for _, b in edges], float))
+            if edges
+            else None
+        )
         m = layout.markers
         stands = [base.standing_point(p) for p in (m.spawn_a, m.spawn_b, m.objective)]
         stands = np.array([s for s in stands if s is not None], float).reshape(-1, 2)
@@ -118,8 +125,10 @@ class Placement:
         if top <= TALL_M:
             return None
         near = reach + OPENING_CLEAR_M
-        if _to_boxes(c, self._bare).min(initial=math.inf) < near or (
-            self._gaps is not None and _to_segments(c, *self._gaps).min() < near
+        if (
+            _to_boxes(c, self._bare).min(initial=math.inf) < near
+            or (self._gaps is not None and _to_segments(c, *self._gaps).min() < near)
+            or (self._edges is not None and _to_segments(c, *self._edges).min() < near)
         ):
             return "tall_near_opening"
         if self._blocks_sight(c, reach):

@@ -85,6 +85,20 @@ def cut_off_ground(layout: Layout, grid: Grid, config: Config | None = None) -> 
     return sorted(found, key=lambda c: -c.walked_m2)
 
 
+def open_gaps(layout: Layout, grid: Grid, on_map: np.ndarray, max_gap_m: float) -> tuple[Gap, ...]:
+    """The closings with ground off the map beside them: the outline's openings, each once."""
+    if on_map.all():
+        return ()
+    walls = np.zeros(grid.shape, bool)
+    for w in layout.walls:
+        _mark_capsule(walls, grid.cell_m, w.a, w.b, WALL_THICKNESS_M / 2)
+    closings = [
+        ((float(a[0]), float(a[1])), (float(b[0]), float(b[1])))
+        for a, b in _closings(layout, max_gap_m)
+    ]
+    return _gaps(grid, ~on_map, walls, closings)
+
+
 def _box(layout: Layout, grid: Grid) -> np.ndarray:
     """Cells whose centre is in the bounding box of walls and markers (plus the margin)."""
     m = layout.markers

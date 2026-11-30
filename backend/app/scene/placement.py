@@ -9,8 +9,8 @@ from scipy.ndimage import binary_dilation
 from app.bots import Arena
 from app.layout import Layout
 from app.rules.config import Config, load_config
-from app.rules.grid import WALL_THICKNESS_M, Grid, _mark_capsule, point_in_polygon
-from app.rules.map_area import _closings, _gaps, map_area
+from app.rules.grid import Grid, point_in_polygon
+from app.rules.map_area import map_area, open_gaps
 from app.rules.paths import components
 from app.rules.sight import Sight
 from app.scene.generators import _Params
@@ -210,13 +210,8 @@ def _to_segments(c, a: np.ndarray, b: np.ndarray) -> np.ndarray:
 def _open_gaps(
     layout: Layout, grid: Grid, on_map: np.ndarray, max_gap_m: float
 ) -> tuple[np.ndarray, np.ndarray] | None:
-    """Closings with ground off the map beside them, as segment ends; None when there are none."""
-    if on_map.all():
-        return None
-    walls = np.zeros(grid.shape, bool)
-    for w in layout.walls:
-        _mark_capsule(walls, grid.cell_m, w.a, w.b, WALL_THICKNESS_M / 2)
-    gaps = _gaps(grid, ~on_map, walls, _closings(layout, max_gap_m))
+    """Open gaps in the outline as segment ends; None when there are none."""
+    gaps = open_gaps(layout, grid, on_map, max_gap_m)
     if not gaps:
         return None
     return np.array([g[0] for g in gaps], float), np.array([g[1] for g in gaps], float)

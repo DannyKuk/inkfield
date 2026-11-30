@@ -31,6 +31,13 @@ test("shows the drop zone and both samples", () => {
   expect(screen.getByRole("button", { name: "Use the digital sketch sample" })).toBeInTheDocument();
 });
 
+test("Draw a map opens the editor page without calling the server", () => {
+  render(<StartPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Draw a map" }));
+  expect(push).toHaveBeenCalledWith("/draw");
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
 test("a chosen photo is posted as an image and opens the run", async () => {
   fetchMock.mockResolvedValue(json({ id: "run 7" }, 202));
   render(<StartPage />);

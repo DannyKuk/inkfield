@@ -150,6 +150,13 @@ export function StartPage() {
             ))}
           </div>
         </section>
+
+        <section aria-label="Draw a map" className="flex flex-wrap items-center gap-3">
+          <h2 className="font-medium">Or draw in the browser</h2>
+          <Button variant="outline" onClick={() => router.push("/draw")} disabled={busy !== null}>
+            Draw a map
+          </Button>
+        </section>
       </main>
     </div>
   );

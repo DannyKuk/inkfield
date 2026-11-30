@@ -383,11 +383,14 @@ def test_an_edit_that_takes_the_approved_fence_out_keeps_the_ground_behind_off_t
     canned(monkeypatch, passing(), FAIR)
     run = start_run(settings)
     card = run.question["options"][0]
-    run = reply(settings, reply(settings, run, card["id"]), SKIP)  # version 2: the gap's fence
-    first, fenced = [v["layout"] for v in state_of(settings, run.id)["layout_versions"]]
-    unfenced = {**fenced, "covers": [c for c in fenced["covers"] if not c.get("fence")]}
-    run = edit_and_go_on(settings, run.id, unfenced, 2)
-    assert run.question["options"][0]["label"] == card["label"]  # the gap is offered again
+    run = reply(settings, run, card["id"])  # version 2: the gap's fence
+    run = reply(settings, run, run.question["options"][0]["id"])  # version 3: the edge's
+    first, _, fenced = [v["layout"] for v in state_of(settings, run.id)["layout_versions"]]
+    gap_fence = card["after"]["covers"][-1]
+    unfenced = {**fenced, "covers": [c for c in fenced["covers"] if c != gap_fence]}
+    assert len(unfenced["covers"]) == len(fenced["covers"]) - 1  # the edge's fence stays
+    run = edit_and_go_on(settings, run.id, unfenced, 3)
+    assert [o["label"] for o in run.question["options"]] == [card["label"]]  # offered again
     edited = Layout.model_validate(state_of(settings, run.id)["layout_versions"][-1]["layout"])
     assert edited.outside == Layout.model_validate(first).outside
     grid, max_gap = Grid.from_layout(edited), load_config()["map_area"]["max_gap_m"]

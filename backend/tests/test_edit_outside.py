@@ -182,13 +182,14 @@ def test_f5_a_border_fence_taken_out_gives_the_map_back_and_keeps_the_gaps_answe
     fenced = add_fence(open_top, GAP)
     (edge,) = open_edges(fenced)
     both = add_border(fenced, AddBorder(points=list(edge.points), ring=edge.ring))
-    for edited in (covers(both, both.covers[0]), covers(both)):
+    gap_fence, *border = both.covers
+    for edited in (covers(both, gap_fence), covers(both, *border), covers(both)):
         assert kept_outside(edited, both).outside == BASE.outside
     assert area(kept_outside(covers(both), both)) == area(open_top)
 
 
 def test_f6_the_users_own_cover_across_the_gap_is_read_as_before() -> None:
     drawn = kept_outside(covers(BASE, FENCE.model_copy(update={"fence": False})), BASE)
-    assert drawn.outside == []  # it takes no ground, as a wall over the point does
+    assert drawn.outside == []  # the gap drawn closed, as O4
     after = kept_outside(covers(drawn), drawn)
     assert after.outside == [] and off_and_barriers(after) == (JOINED, 0)  # as O7

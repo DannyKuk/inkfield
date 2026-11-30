@@ -87,15 +87,15 @@ Measured on the slanted test outline, 3.2 m gap called outside, then its fence a
 | F2 | X moved, the fence kept; a later save takes the fence out | kept both times | 3261, yes | dropped at the first save; 3040 after the second |
 | F3 | The fence dragged off the gap, into the map | kept | 3261, yes | dropped |
 | F4 | The fence cut to half its length, so the gap is open again | kept | 3261, yes | dropped |
-| F5 | A border fence (#414) taken out, the gap's fence kept; then both | kept | 3261, yes: the map as it was before any fence | dropped |
-| F6 | The user's own low cover across the gap (no flag), drawn in one save, taken out in the next | dropped at the first save (it takes no ground, as O2) | 3040, no: the ground joins the map, as O7 | the same |
+| F5 | A border fence (#414) taken out, the gap's fence kept; the gap's taken out, the border's kept; then both | kept | 3261, yes: the map as it was before any fence | dropped |
+| F6 | The user's own low cover across the gap (no flag), drawn in one save, taken out in the next | dropped at the first save (the gap drawn closed, as O4) | 3040, no: the ground joins the map, as O7 | the same |
 | F7 | No fence; the answer took ground and still does | kept (O1) | 3261, yes | the same |
 | F8 | Two fences on the gap: one taken out; then both | kept | 3261, yes | dropped |
 | F9 | The fence taken out and the slant moved: the region grows (299 cells) / shrinks (209) | dropped (O6) / kept (O5) | 3040, no / 3249, yes | dropped both |
 
-Where the ground joins the map (3040), it reaches the map's box, so the border's barrier (#414) stands on that open edge instead of at the gap. F5 is measured on the outline without its top wall (an open edge to fence); F7 is O1's test.
+Where the ground joins the map (3040), it reaches the map's box, so the border's barrier (#414) stands on that open edge instead of at the gap. F5 is measured on the outline without its top wall (an open edge to fence); F7 is O1's test. A save with nothing changed on a fenced map is now `no_change` (row 15); before, dropping the answer made it a change.
 
-Left open for the user: F6. A cover the user drew across an answered gap drops the answer as a wall over it does, so taking that cover out later joins the ground to the map unasked.
+Left open for the user: F6, where a cover the user drew across an answered gap drops the answer as closing the gap does, so taking that cover out later joins the ground to the map unasked; and F9's grown region, which joins the map unasked too (O6). Asking again would need a question after an edit, which the run doesn't have.
 
 ## Drawing from scratch
 

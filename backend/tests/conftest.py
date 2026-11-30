@@ -8,6 +8,7 @@ import pytest
 
 os.environ["MODEL_MODE"] = "replay"
 os.environ.pop("FIX_ROUNDS", None)  # the stub round unless a test asks for the real one
+os.environ.pop("SCENE_DRESSING", None)  # no props unless a test asks for them
 
 XDIST_WORKERS = int(os.environ.get("PYTEST_XDIST_WORKER_COUNT", "0"))
 

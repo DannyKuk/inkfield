@@ -32,7 +32,7 @@
 
 ## Solid props (#375)
 
-Decided by Claude while the user was away (2026-11-30), by what a player expects; the user may re-check it. A prop's body gets `-col` (`PROP_SOLID_PARTS` in `blender_build.py`), so an engine makes it a body as it does walls and cover; small decoration stays look-only, as trim does, so a player never snags on it.
+Decided while the user was away (delegated, 2026-11-30), by what a player expects; the user may re-check it. A prop's body gets `-col` (`PROP_SOLID_PARTS` in `blender_build.py`), so an engine makes it a body as it does walls and cover; small decoration stays look-only, as trim does, so a player never snags on it.
 
 | Prop | Solid part (`-col`) | Look-only | Why |
 |---|---|---|---|

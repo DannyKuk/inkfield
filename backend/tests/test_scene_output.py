@@ -20,6 +20,8 @@ from app.rules.map_area import map_area, open_gaps
 from app.scene.build import build_in_blender, scene_spec
 from app.scene.runner import BlenderNotFound, find_blender
 from app.scene.themes import THEMES
+from tests.record_scene_dressing import dress_sample
+from tests.replay import replay_settings
 
 FIXTURES = Path(__file__).parent / "fixtures"
 COLLISION_ONLY = {"barrier"}  # invisible parts on an opening: outside every drawn shape
@@ -333,3 +335,15 @@ def test_the_barrier_is_left_out_of_the_preview_render(built, tmp_path):
     with_barrier = np.asarray(Image.open(built("paper-sketch", "industrial")[1]).convert("RGB"))
     without = np.asarray(Image.open(tmp_path / "bare.png").convert("RGB"))
     assert np.array_equal(with_barrier, without)  # nothing visible is added at the gap
+
+
+def test_props_stand_in_the_glb_as_scenery_without_collision(blender, tmp_path):
+    props = dress_sample("digital", replay_settings(data_dir=tmp_path)).props
+    out = tmp_path / "dressed.glb"
+    build_in_blender(scene_spec(load_layout("digital-sketch"), "desert", props=props), out)
+    names = [n["name"] for n in read_gltf(out)[0]["nodes"] if "mesh" in n]
+    assert len(set(names)) == len(names)
+    kinds = {base_name(n) for n in names}
+    assert {"crate", "barrel", "lamp_pole"} <= kinds  # the recorded dressing has all three
+    solid = {"floor", "wall", "low_cover", "container"}
+    assert {n for n in names if n.endswith("-col")} == {n for n in names if base_name(n) in solid}

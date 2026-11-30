@@ -6,6 +6,7 @@ import { CoverShape, MARKERS, MarkerGlyph, WALL_M, WallLine, pointsAttr } from "
 import {
   click,
   endShape,
+  escape,
   moveDrag,
   press,
   reachFor,
@@ -17,7 +18,7 @@ import type { Draft, EditorState, Item, Point, View } from "@/lib/editor";
 import { gridPoint, wallEnds } from "@/lib/editor/snap";
 import { insideMap } from "@/lib/editor/geometry";
 import { eraseTarget } from "@/lib/editor/pick";
-import { toMetres, windowOf, zoomAt } from "@/lib/editor/view";
+import { panBy, toMetres, windowOf, zoomAt } from "@/lib/editor/view";
 import type { Viewport } from "@/lib/editor/view";
 import { cn } from "@/lib/utils";
 
@@ -111,6 +112,8 @@ export function EditorCanvas({
   const [panning, setPanning] = useState(false);
   const pan = useRef<Pan | null>(null);
   const space = useRef(false);
+  const over = useRef(false);
+  const swallowed = useRef(false);
 
   const d = shown(state);
   const size = d.size_m;
@@ -143,19 +146,41 @@ export function EditorCanvas({
     return () => svg.removeEventListener("wheel", onWheel);
   }, [size, viewport, onViewport]);
 
-  // Space held down turns a drag into a pan.
+  // Space held down turns a drag into a pan. Over the map it is the pan key only: it neither scrolls the page nor
+  // presses the focused button; elsewhere, and while typing, it is left alone.
   useEffect(() => {
-    const key = (down: boolean) => (event: KeyboardEvent) => {
-      if (event.code !== "Space") return;
-      space.current = down;
+    const typing = (target: EventTarget | null) =>
+      target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+    const onDown = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || typing(event.target)) return;
+      space.current = true;
+      if (over.current || pan.current) {
+        swallowed.current = true;
+        event.preventDefault();
+      }
     };
-    const onDown = key(true);
-    const onUp = key(false);
+    const onUp = (event: KeyboardEvent) => {
+      if (event.code !== "Space") return;
+      space.current = false;
+      if (swallowed.current) {
+        swallowed.current = false;
+        event.preventDefault();
+      }
+    };
+    const stop = () => {
+      space.current = false;
+      swallowed.current = false;
+    };
+    const onHidden = () => document.visibilityState === "hidden" && stop();
     window.addEventListener("keydown", onDown);
     window.addEventListener("keyup", onUp);
+    window.addEventListener("blur", stop);
+    document.addEventListener("visibilitychange", onHidden);
     return () => {
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
+      window.removeEventListener("blur", stop);
+      document.removeEventListener("visibilitychange", onHidden);
     };
   }, []);
 
@@ -229,11 +254,12 @@ export function EditorCanvas({
       const to = windowOf(size, from);
       const dx = ((event.clientX - x) / (rect.width || FALLBACK_PX)) * to.w;
       const dy = ((event.clientY - y) / (rect.height || FALLBACK_PX)) * to.h;
-      onViewport({ ...from, x: from.x - dx, y: from.y - dy });
+      onViewport(panBy(size, from, -dx, -dy));
       return;
     }
+    over.current = true;
     setHover({ at, view });
-    onCursor(landing(at, view));
+    onCursor(insideMap(at, size) ? at : null);
     if (state.drag) {
       const edit = moveDrag(state, at, view);
       onState(edit.state);
@@ -255,7 +281,16 @@ export function EditorCanvas({
     refuse(edit.refused, local);
   }
 
+  function onPointerCancel(event: ReactPointerEvent<SVGSVGElement>) {
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    pan.current = null;
+    setPanning(false);
+    setRefusal(null);
+    if (state.drag) onState(escape(state));
+  }
+
   function onPointerLeave() {
+    over.current = false;
     if (state.drag || pan.current) return;
     setHover(null);
     onCursor(null);
@@ -272,95 +307,98 @@ export function EditorCanvas({
 
   return (
     <div ref={wrapRef} className="relative">
-      <svg
-        ref={svgRef}
-        viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
-        style={{ aspectRatio: `${box.w} / ${box.h}` }}
-        role="group"
-        aria-label={`Map editor, ${size[0]} by ${size[1]} metres, ${d.walls.length} walls, ${d.covers.length} covers`}
-        className={cn(
-          "w-full touch-none rounded-lg border bg-muted/40 text-foreground select-none",
-          panning ? "cursor-grabbing" : state.tool === "select" ? "cursor-default" : "cursor-crosshair",
-        )}
-        data-testid="map-editor-canvas"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        onPointerLeave={onPointerLeave}
-        onContextMenu={(event) => {
-          event.preventDefault();
-          onState(endShape(state));
-        }}
-      >
-        <defs>
-          <pattern id="editor-grid" width={10} height={10} patternUnits="userSpaceOnUse">
-            <path d="M 10 0 H 0 V 10" className="fill-none stroke-border" strokeWidth={0.1} />
-          </pattern>
-        </defs>
-        <rect width={size[0]} height={size[1]} fill="url(#editor-grid)" pointerEvents="none" />
-        <rect width={size[0]} height={size[1]} className="fill-none stroke-border" strokeWidth={0.2} pointerEvents="none" />
+      {/* The border is on the wrapper, so the svg's box is exactly the area its viewBox maps onto. */}
+      <div className="overflow-hidden rounded-lg border bg-muted/40">
+        <svg
+          ref={svgRef}
+          viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
+          style={{ aspectRatio: `${box.w} / ${box.h}` }}
+          role="group"
+          aria-label={`Map editor, ${size[0]} by ${size[1]} metres, ${d.walls.length} walls, ${d.covers.length} covers`}
+          className={cn(
+            "block w-full touch-none text-foreground select-none",
+            panning ? "cursor-grabbing" : state.tool === "select" ? "cursor-default" : "cursor-crosshair",
+          )}
+          data-testid="map-editor-canvas"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerCancel}
+          onPointerLeave={onPointerLeave}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            onState(endShape(state));
+          }}
+        >
+          <defs>
+            <pattern id="editor-grid" width={10} height={10} patternUnits="userSpaceOnUse">
+              <path d="M 10 0 H 0 V 10" className="fill-none stroke-border" strokeWidth={0.1} />
+            </pattern>
+          </defs>
+          <rect width={size[0]} height={size[1]} fill="url(#editor-grid)" pointerEvents="none" />
+          <rect width={size[0]} height={size[1]} className="fill-none stroke-border" strokeWidth={0.2} pointerEvents="none" />
 
-        <g pointerEvents="none">
-          {d.covers.map((c, i) => (
-            <CoverShape key={`cover-${i}`} cover={c} />
-          ))}
-          {d.walls.map((w, i) => (
-            <WallLine key={`wall-${i}`} wall={w} />
-          ))}
-          {MARKERS.map((m) => {
-            const p = d.markers[m.key];
-            return p ? <MarkerGlyph key={m.key} marker={m} at={p} radius={markerR} /> : null;
-          })}
-        </g>
-
-        {state.tool === "select" && (
-          <g data-kind="handles" pointerEvents="none">
-            {wallEnds(d).map((e) => (
-              <circle key={`${e.wall}-${e.end}`} cx={e.p[0]} cy={e.p[1]} r={handleR} strokeWidth={0.15} className="fill-background stroke-foreground/70" />
+          <g pointerEvents="none">
+            {d.covers.map((c, i) => (
+              <CoverShape key={`cover-${i}`} cover={c} />
             ))}
-            {d.covers.flatMap((c, i) =>
-              c.points.map((p, j) => (
-                <circle key={`${i}-${j}`} cx={p[0]} cy={p[1]} r={handleR} strokeWidth={0.15} className="fill-background stroke-foreground/70" />
-              )),
-            )}
-          </g>
-        )}
-
-        {state.selection && (
-          <Highlight item={state.selection} d={d} radius={markerR} tone={state.drag?.refused ? "refuse" : "select"} />
-        )}
-        {erasing && <Highlight item={erasing} d={d} radius={markerR} tone="refuse" />}
-
-        {chain && (
-          <g data-kind="chain" pointerEvents="none">
-            <polyline points={pointsAttr(at ? [...chain, at] : chain)} strokeWidth={WALL_M} strokeLinecap="round" strokeLinejoin="round" strokeDasharray="0.8 0.6" className="fill-none stroke-foreground/50" />
-            {chain.map(([x, y], i) => (
-              <circle key={i} cx={x} cy={y} r={handleR} className="fill-ring" />
+            {d.walls.map((w, i) => (
+              <WallLine key={`wall-${i}`} wall={w} />
             ))}
+            {MARKERS.map((m) => {
+              const p = d.markers[m.key];
+              return p ? <MarkerGlyph key={m.key} marker={m} at={p} radius={markerR} /> : null;
+            })}
           </g>
-        )}
-        {cover && (
-          <g data-kind="cover-draft" pointerEvents="none">
-            <polyline points={pointsAttr(at ? [...cover, at] : cover)} strokeWidth={0.2} strokeLinejoin="round" strokeDasharray="0.6 0.4" className="fill-none stroke-foreground/70" />
-            {cover.map(([x, y], i) => (
-              <circle key={i} cx={x} cy={y} r={i === 0 ? handleR * 1.4 : handleR} className="fill-ring" />
-            ))}
-          </g>
-        )}
 
-        {at && placing && !state.drag && (
-          <g data-kind="snap-point" pointerEvents="none">
-            {marker && !hasMarker ? (
-              <g opacity={0.5}>
-                <MarkerGlyph marker={marker} at={at} radius={markerR} />
-              </g>
-            ) : (
-              <circle cx={at[0]} cy={at[1]} r={handleR} strokeWidth={0.15} className="fill-none stroke-ring" />
-            )}
-          </g>
-        )}
-      </svg>
+          {state.tool === "select" && (
+            <g data-kind="handles" pointerEvents="none">
+              {wallEnds(d).map((e) => (
+                <circle key={`${e.wall}-${e.end}`} cx={e.p[0]} cy={e.p[1]} r={handleR} strokeWidth={0.15} className="fill-background stroke-foreground/70" />
+              ))}
+              {d.covers.flatMap((c, i) =>
+                c.points.map((p, j) => (
+                  <circle key={`${i}-${j}`} cx={p[0]} cy={p[1]} r={handleR} strokeWidth={0.15} className="fill-background stroke-foreground/70" />
+                )),
+              )}
+            </g>
+          )}
+
+          {state.selection && (
+            <Highlight item={state.selection} d={d} radius={markerR} tone={state.drag?.refused ? "refuse" : "select"} />
+          )}
+          {erasing && <Highlight item={erasing} d={d} radius={markerR} tone="refuse" />}
+
+          {chain && (
+            <g data-kind="chain" pointerEvents="none">
+              <polyline points={pointsAttr(at ? [...chain, at] : chain)} strokeWidth={WALL_M} strokeLinecap="round" strokeLinejoin="round" strokeDasharray="0.8 0.6" className="fill-none stroke-foreground/50" />
+              {chain.map(([x, y], i) => (
+                <circle key={i} cx={x} cy={y} r={handleR} className="fill-ring" />
+              ))}
+            </g>
+          )}
+          {cover && (
+            <g data-kind="cover-draft" pointerEvents="none">
+              <polyline points={pointsAttr(at ? [...cover, at] : cover)} strokeWidth={0.2} strokeLinejoin="round" strokeDasharray="0.6 0.4" className="fill-none stroke-foreground/70" />
+              {cover.map(([x, y], i) => (
+                <circle key={i} cx={x} cy={y} r={i === 0 ? handleR * 1.4 : handleR} className="fill-ring" />
+              ))}
+            </g>
+          )}
+
+          {at && placing && !state.drag && (
+            <g data-kind="snap-point" pointerEvents="none">
+              {marker && !hasMarker ? (
+                <g opacity={0.5}>
+                  <MarkerGlyph marker={marker} at={at} radius={markerR} />
+                </g>
+              ) : (
+                <circle cx={at[0]} cy={at[1]} r={handleR} strokeWidth={0.15} className="fill-none stroke-ring" />
+              )}
+            </g>
+          )}
+        </svg>
+      </div>
       {refusal && (
         <div
           role="status"

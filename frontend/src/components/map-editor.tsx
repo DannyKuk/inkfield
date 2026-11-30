@@ -32,15 +32,15 @@ import {
 import type { Viewport } from "@/lib/editor/view";
 import type { Layout } from "@/lib/layout";
 
-const TOOLS: { tool: Tool; label: string; hint: string }[] = [
-  { tool: "select", label: "Select", hint: "Move or resize a wall end, a cover or a marker" },
-  { tool: "wall", label: "Wall", hint: "Click to start, click again for each wall. Click the last point twice to stop" },
-  { tool: "low", label: "Low", hint: "Low cover: click its corners, then click the first corner to close it" },
-  { tool: "full", label: "Full", hint: "Full cover: click its corners, then click the first corner to close it" },
-  { tool: "A", label: "A", hint: "Place spawn A" },
-  { tool: "B", label: "B", hint: "Place spawn B" },
-  { tool: "X", label: "X", hint: "Place the objective X" },
-  { tool: "erase", label: "Erase", hint: "Click a wall, a cover or a marker to remove it" },
+const TOOLS: { tool: Tool; label: string; name: string; hint: string }[] = [
+  { tool: "select", label: "Select", name: "Select", hint: "Move or resize a wall end, a cover or a marker" },
+  { tool: "wall", label: "Wall", name: "Wall", hint: "Click to start, click again for each wall. Click the last point twice to stop" },
+  { tool: "low", label: "Low", name: "Low cover", hint: "Low cover: click its corners, then click the first corner to close it" },
+  { tool: "full", label: "Full", name: "Full cover", hint: "Full cover: click its corners, then click the first corner to close it" },
+  { tool: "A", label: "A", name: "Spawn A", hint: "Place spawn A" },
+  { tool: "B", label: "B", name: "Spawn B", hint: "Place spawn B" },
+  { tool: "X", label: "X", name: "Objective X", hint: "Place the objective X" },
+  { tool: "erase", label: "Erase", name: "Erase", hint: "Click a wall, a cover or a marker to remove it" },
 ];
 
 /** The editor in place of the 2D map: tools, canvas with pan and zoom, status line. Saving comes in through `footer`. */
@@ -90,9 +90,9 @@ export function MapEditor({
               if (tool) setState(setTool(state, tool));
             }}
           >
-            {TOOLS.map(({ tool, label, hint }) => (
+            {TOOLS.map(({ tool, label, name, hint }) => (
               <Tooltip key={tool}>
-                <TooltipTrigger render={<ToggleGroupItem value={tool} />}>{label}</TooltipTrigger>
+                <TooltipTrigger render={<ToggleGroupItem value={tool} aria-label={name} />}>{label}</TooltipTrigger>
                 <TooltipContent>{hint}</TooltipContent>
               </Tooltip>
             ))}

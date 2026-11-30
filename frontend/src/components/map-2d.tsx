@@ -67,7 +67,7 @@ export function Map2d({
             width={w}
             height={h}
             fillOpacity={0.2 + 0.6 * Math.sqrt(share)}
-            className="fill-purple-600 dark:fill-purple-400"
+            className="fill-primary"
             pointerEvents="none"
           />
         ))}
@@ -194,9 +194,9 @@ export function MapLegend({ killZones = false }: { killZones?: boolean }) {
       {killZones && (
         <li className="flex items-center gap-1.5">
           <svg width="26" height="10" aria-hidden>
-            <rect x="1" y="1" width="8" height="8" fillOpacity="0.2" className="fill-purple-600 dark:fill-purple-400" />
-            <rect x="9" y="1" width="8" height="8" fillOpacity="0.45" className="fill-purple-600 dark:fill-purple-400" />
-            <rect x="17" y="1" width="8" height="8" fillOpacity="0.7" className="fill-purple-600 dark:fill-purple-400" />
+            <rect x="1" y="1" width="8" height="8" fillOpacity="0.2" className="fill-primary" />
+            <rect x="9" y="1" width="8" height="8" fillOpacity="0.45" className="fill-primary" />
+            <rect x="17" y="1" width="8" height="8" fillOpacity="0.7" className="fill-primary" />
           </svg>
           Kill zones (darker: more kills)
         </li>

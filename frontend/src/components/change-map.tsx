@@ -7,7 +7,7 @@ import { diffLayouts, uncoveredParts, type LayoutDiff, type MarkerKey } from "@/
 
 const LABELS: Record<MarkerKey, string> = { spawn_a: "A", spawn_b: "B", objective: "X" };
 const pointsAttr = (points: readonly Point[]) => points.map(([x, y]) => `${x},${y}`).join(" ");
-const OUTLINE = "stroke-fuchsia-600 dark:stroke-fuchsia-400";
+const OUTLINE = "stroke-primary";
 
 /** One map of a fix option; `before` outlines what the fix will change, `after` outlines what it did and fades what was there. */
 export function ChangeMap({ view, before, after }: { view: "before" | "after"; before: Layout; after: Layout }) {
@@ -78,7 +78,7 @@ function ChangeOutline({ view, diff, unit }: { view: "before" | "after"; diff: L
           strokeWidth={line * 2}
           strokeLinejoin="round"
           strokeDasharray={ghost ? undefined : `${line * 2} ${line * 1.5}`}
-          className={`fill-fuchsia-500/15 ${OUTLINE}`}
+          className={`fill-primary/15 ${OUTLINE}`}
         />
       ))}
       {shown.walls.map((wall, i) => (

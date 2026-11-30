@@ -28,6 +28,7 @@ Decided in #362 (part of #84). All tokens live in `frontend/src/app/globals.css`
 
 - **Paper and ink.** The background is a warm off-white (like a sketch pad), text is a very dark blue-violet ink. Dark mode is the same ink, deep, with paper-coloured text.
 - **One accent: ink indigo** (hue 275). Buttons, focus rings and the logo use it. It sits away from the colours that carry meaning in the map: red (must-rule broken), amber (should-rule), sky (spawn A), orange (spawn B), emerald (objective). No brand colour is red, amber, green or orange, so a status never looks like decoration.
+- **On the map**, the brand accent marks the app's own overlays: kill zones and the change rings on the fix-round cards use `primary`, not a separate purple or fuchsia. The colours that mean something stay Tailwind's (spawns, objective, red, amber via `should`); the ground tint in the outside question uses `should`.
 - The status colours themselves are unchanged. `--destructive` is darker in light mode so red text passes AA on paper.
 
 | Token | Light | Dark |

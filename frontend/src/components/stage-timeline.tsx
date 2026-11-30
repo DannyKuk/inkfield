@@ -88,7 +88,7 @@ export function StageTimeline({ events, state, error, onAnswerQuestion, stopping
               ) : (
                 <Card size="sm" className="h-full gap-2 px-3" data-status={stage.status}>
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-medium">
+                    <p className="font-heading text-sm font-medium">
                       <span className="text-muted-foreground">{i + 1}. </span>
                       {stage.name}
                     </p>

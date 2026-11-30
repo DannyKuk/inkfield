@@ -130,7 +130,7 @@ export function MapEditor({
   }, [draft, saving, dirty, asking, onSave]);
 
   return (
-    <section aria-label="Map editor" className="flex flex-col gap-3">
+    <section aria-label="Map editor" className="@container flex flex-col gap-3">
       <TooltipProvider>
         <div inert={saving} className="flex flex-wrap items-center justify-between gap-2">
           <ToggleGroup
@@ -185,7 +185,7 @@ export function MapEditor({
 
       {empty && <p className="text-sm text-muted-foreground">Pick a tool and click on the map to start.</p>}
 
-      <div inert={saving} className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div inert={saving} className="grid gap-3 @3xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex min-w-0 flex-col gap-3">
           <EditorCanvas
             state={state}

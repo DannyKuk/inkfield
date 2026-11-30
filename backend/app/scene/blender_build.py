@@ -17,6 +17,9 @@ WALL_TOP_M = 4.0  # frame the camera so walls this tall fit
 # Parts a player bumps into; Godot's `-col` suffix gives them collision on import.
 SOLID_PARTS = frozenset({"floor", "wall", "low_cover", "container"})
 
+# Invisible parts that only block walking; Godot keeps the collision of `-colonly`, not the mesh.
+COLLISION_ONLY_PARTS = frozenset({"barrier"})
+
 _mats: dict = {}
 _name_counts: dict = {}
 
@@ -38,10 +41,12 @@ def mat(m):
 
 
 def node_name(name):
-    """`wall`, `wall_001`, ...; solid parts end in `-col` (Blender's `.001` would hide it)."""
+    """`wall`, `wall_001`, ...; solid parts end in `-col`, collision-only ones in `-colonly`."""
     n = _name_counts.get(name, 0)
     _name_counts[name] = n + 1
     unique = name if n == 0 else f"{name}_{n:03d}"
+    if name in COLLISION_ONLY_PARTS:
+        return f"{unique}-colonly"
     return f"{unique}-col" if name in SOLID_PARTS else unique
 
 
@@ -54,6 +59,7 @@ def finish(name, bm, material, location=(0, 0, 0), rot_z=0.0):
     ob.location = location
     ob.rotation_euler = (0, 0, rot_z)
     me.materials.append(mat(material))
+    ob.hide_render = name.endswith("-colonly")  # the preview never shows it
     bpy.context.collection.objects.link(ob)
 
 

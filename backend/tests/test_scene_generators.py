@@ -284,7 +284,7 @@ def _geometry_digest(spec, theme):
     """Hash of every shape without its colours, plus which of the theme's materials each picked."""
     pool = [*theme.wall_panels, *theme.low_cover_items, *theme.full_cover_items]
     shapes = []
-    for p in spec.primitives:
+    for p in (p for p in spec.primitives if p.name != "barrier"):  # added to pinned scenes
         pick = pool.index(p.material) if p.material in pool else -1
         shapes.append({**p.model_dump(mode="json", exclude={"material"}), "pick": pick})
     blob = json.dumps({"shapes": shapes, "size_m": spec.size_m}).encode()

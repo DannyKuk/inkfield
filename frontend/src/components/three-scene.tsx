@@ -7,6 +7,7 @@ import { Box3, Vector3, type Object3D } from "three";
 import {
   markerPosition,
   orbitPose,
+  hideCollisionOnly,
   solids,
   walkCamera,
   walkPose,
@@ -126,7 +127,10 @@ export function WalkRig({
 // The Canvas, the lights and the camera controls; the toolbar and messages live in `ThreeViewer`.
 export default function ThreeScene({ model, sky, mode, onLockChange, lockRef }: SceneProps) {
   const box = useMemo(() => new Box3().setFromObject(model), [model]);
-  const blocks = useMemo(() => solids(model), [model]);
+  const blocks = useMemo(() => {
+    hideCollisionOnly(model);
+    return solids(model);
+  }, [model]);
   const spawn = useMemo(() => markerPosition(model, "spawn_a"), [model]);
 
   return (

@@ -231,7 +231,7 @@ def low_cover(theme: Theme, p: LowCoverParams, rng: random.Random) -> list[Primi
 
 
 FENCE_MAX_WIDTH_M = 0.6  # a wider strip is no railing
-FENCE_MIN_LENGTH_M = 1.0  # a shorter piece is a stub, built as a block
+FENCE_MIN_LENGTH_M = 0.5  # just over a fence's thickness: a shorter piece is a stub, a block
 _RECT_TOLERANCE_M = 0.01
 
 

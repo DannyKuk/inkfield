@@ -65,7 +65,7 @@ def rule(layout: Layout, rule_id: int):
 
 def test_the_paper_samples_wide_gap_gets_a_card_after_the_gaps():
     found = cards(sample("paper"))
-    gap, edge = found["options"]  # #260's 2.9 m gap first, then the 14.8 m top-left opening
+    gap, edge = found["options"]  # the 2.9 m gap first, then the 14.8 m top-left opening
     assert gap["actions"][0]["action"] == "add_fence"
     assert edge["label"] == (
         "Add a 15.1 m low fence along the open edge at (15.4, 11.7), 14.4 m from spawn A"

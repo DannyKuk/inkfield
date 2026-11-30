@@ -243,7 +243,7 @@ class _Candidate(NamedTuple):
 
 
 def _candidates(before: Layout) -> list[_Candidate]:
-    """#260's gaps first (widest first), then the open edges (longest first)."""
+    """The open gaps first (widest first), then the open edges (longest first)."""
     out = []
     for gap in openings(before):
         out.append(

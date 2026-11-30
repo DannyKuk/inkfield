@@ -78,7 +78,7 @@ class _Line:
 
 def open_edges(layout: Layout, config: Config | None = None) -> list[Edge]:
     """Every open edge on the box, longest first; found with the walls alone, so a fence along
-    one doesn't hide it. A closing gap (#260's) is not one: its ground off the map is in the box."""
+    one doesn't hide it. A closed gap is not one: its ground off the map lies in the box."""
     config = config or load_config()
     max_gap = config["map_area"]["max_gap_m"]
     on_map = map_area(layout, Grid.from_layout(layout), config)

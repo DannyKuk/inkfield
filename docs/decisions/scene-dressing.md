@@ -32,6 +32,14 @@ The checks run in this order; the first that fails is the reason:
 
 **Why these numbers.** 0.3 m leaves a visible gap, so a prop never reads as part of a wall or cover (a crate against low cover looks like bigger cover). It is also more than the bevels and the scene footprint test's 5 cm. 3 m keeps an opening visibly open: through it a player sees at least 3 m of open ground, so it reads as the edge the user drew, not a wall. Low props there are fine, because the view passes over them.
 
+## In code (#353)
+
+- `Placement(layout, theme)` builds the ground once per final layout (about a second, mostly `Arena`); `check(name, params)` returns a `Verdict`: `reason` (one of the seven codes, `None` when allowed) and a plain-English `text`. An unknown prop or out-of-range params raise, as `Generator.run` does; they are not an eighth reason. `check_placement` is the one-call form.
+- Numbers come from their source: reach from `PROP_REACH_M`, the floor margin and bag height from the theme, the built wall box from the theme's wall thickness and rail overhang (0.24 m each side, 0.2 m past each end).
+- **Open gap, read in code:** the closings that border ground off the map, found the way the map area finds the gaps of a cut-off region (`map_area._gaps` over the off-map cells), each gap once. There is no barrier code to reuse, so this is the reading; a slit between two pieces of ground on the map is not an open gap (S4).
+- **Edges:** a prop exactly at a limit (touching the floor's end, 0.3 m from a wall, a walk cell's side) is allowed; "within" means closer. A wall shorter than 5 cm gets no box, as the scene builds nothing for it. The theme is the one passed, else the layout's, else industrial.
+- **Sight sampling:** the footprint is sampled at its centre, 8 points at half the reach and 16 on its edge, with exact sight (no snapping; only the markers are snapped, as the rules stand them). The walk points those samples see are the candidates; a pair is refused only when the line between them passes within the reach of the centre and they see each other. No shapely: plain numpy.
+
 ## Cases
 
 Rows are tests for #353. Each prop is a tool call: name, params, centre (x, y) in metres; its turn doesn't matter (the footprint is a disc). Verdicts were checked against the real `Grid`, `map_area`, `Arena` and `Sight` with a throwaway script; the distances in "Why" are from the footprint's centre.

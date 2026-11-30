@@ -43,3 +43,24 @@ Decided by Claude while the user was away (2026-11-30), by what a player expects
 | lamp | `lamp_pole` | `lamp_base`, `lamp_arm`, `lamp_light` | walking through a 2–5 m post looks broken, and a 12 cm pole blocks no path; the 12 cm base is a step a controller should not catch on, the arm and light hang overhead |
 
 Props stand only where nobody walks (placement rule `walk_ground`), so solid props change no bot path or rule. A rock is concave-ish, which is fine: `-col` is a trimesh, not a convex hull. A Blender test checks the names on a dressed `.glb`.
+
+## A fence looks like a railing (#407)
+
+**Decision (2026-11-30, follow-up the user asked for with #260):** a cover marked `"fence": true` in the layout ([contract](../design.md#5-layout-contract)) is built as a railing: posts and rails in the theme's look, plus a hidden block of exactly the drawn footprint, 1 m high (`fence-colonly`), that holds the collision. Rules and bots never read the flag: the fence is low cover to them, as before, and the hidden block is the same shape the plain low block was, so an engine still can't walk through it. Only the fix round's fences set it (`add_fence`, `add_border`); the sketch reader, the editor and Luna never do.
+
+- **Railing only on a strip.** The footprint must be a rectangle (4 corners, both diagonals and their midpoints within 1 cm) no wider than 0.6 m (1.5 × a 0.4 m fence) and at least 1 m long. Anything else keeps the flag but builds as the plain low-cover block, so nothing sticks out of the drawn shape.
+- **Shape.** Along the rectangle's long centre line: square posts at both ends and evenly between them, at most `fence.post_spacing_m` apart, from the floor to 1 m; rails the whole length at the theme's heights, the top rail's top at 1 m. Posts and rails are no wider than the strip, so every part stays inside the footprint (the footprint test's 5 cm). They are look-only (no `-col`); the collision is the hidden block.
+- **Theme as data** (`Theme.fence`): industrial is a steel safety railing (dark posts, yellow rails, a kick plate at the floor); desert is a weathered timber fence (thick posts, three rough rails). No code checks a theme name.
+- **Seeds.** A railing draws no random numbers. A layout without a fence builds exactly as before (the pinned industrial hash holds); after a fence, later shapes get other seeds, as after any added shape.
+
+| Case | Footprint | Built as |
+|---|---|---|
+| #260 gap fence, straight or slanted | 0.398 m × gap, 4 corners | railing |
+| #414 border piece, any length, overlapping the next at a corner | 0.398 m × run | railing; the two end posts overlap at the corner |
+| Fence moved in the editor or by `move_cover` | same rectangle | railing (the flag moves with it) |
+| Fence resized by `resize_cover` ×1.5 | 0.6 m wide rectangle | railing; ×2 (0.8 m) is a plain block |
+| A fence corner dragged in the editor | not a rectangle | plain low block, flag kept |
+| A corner added (5 points) | not a rectangle | plain low block |
+| Fence raised to full by `set_cover_height` | full cover | full cover (a container); the flag stays but has no effect on full cover |
+| A piece under 1 m long (either way round) | a stub | plain low block |
+| A user's own low cover, no flag | any | plain low block, unchanged |

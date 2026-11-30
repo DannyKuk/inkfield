@@ -230,6 +230,88 @@ def low_cover(theme: Theme, p: LowCoverParams, rng: random.Random) -> list[Primi
     ]
 
 
+FENCE_MAX_WIDTH_M = 0.6  # a wider strip is no railing
+FENCE_MIN_LENGTH_M = 1.0  # a shorter piece is a stub, built as a block
+_RECT_TOLERANCE_M = 0.01
+
+
+def fence_line(points: list[Pt2]) -> tuple[Pt2, Pt2, float] | None:
+    """A rectangle's long centre line and its width (layout metres); None if not a rectangle."""
+    if len(points) != 4:
+        return None
+    p0, p1, p2, p3 = points
+    mid02 = ((p0[0] + p2[0]) / 2, (p0[1] + p2[1]) / 2)
+    mid13 = ((p1[0] + p3[0]) / 2, (p1[1] + p3[1]) / 2)
+    if math.dist(mid02, mid13) > _RECT_TOLERANCE_M:
+        return None
+    if abs(math.dist(p0, p2) - math.dist(p1, p3)) > _RECT_TOLERANCE_M:
+        return None
+
+    def mid(a: Pt2, b: Pt2) -> Pt2:
+        return ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+
+    if math.dist(p0, p1) >= math.dist(p1, p2):
+        return mid(p0, p3), mid(p1, p2), math.dist(p1, p2)
+    return mid(p0, p1), mid(p3, p2), math.dist(p0, p1)
+
+
+def fence(theme: Theme, p: LowCoverParams, rng: random.Random) -> list[Primitive]:
+    """An approved fence: a railing, with a hidden 1 m block of the footprint for collision.
+
+    A footprint that is not a narrow rectangle builds as plain low cover.
+    """
+    f = theme.fence
+    line = fence_line([tuple(q) for q in p.points])
+    if line is None or line[2] > FENCE_MAX_WIDTH_M:
+        return low_cover(theme, p, rng)
+    if math.dist(line[0], line[1]) < max(FENCE_MIN_LENGTH_M, 2 * f.post_m):
+        return low_cover(theme, p, rng)
+    (ax, ay), (bx, by), width = to_blender(line[0]), to_blender(line[1]), line[2]
+    length = math.hypot(bx - ax, by - ay)
+    ux, uy = (bx - ax) / length, (by - ay) / length
+    turn = math.atan2(uy, ux)
+
+    def along(u: float) -> Pt2:
+        return (ax + ux * u, ay + uy * u)
+
+    out: list[Primitive] = [
+        Prism(
+            name="fence",
+            material=f.post,
+            points=[to_blender(q) for q in p.points],
+            z0=0,
+            height=theme.low_cover_height_m,
+        )
+    ]
+    post = min(f.post_m, width)
+    n = max(2, math.ceil((length - f.post_m) / f.post_spacing_m) + 1)
+    for i in range(n):
+        x, y = along(f.post_m / 2 + i * (length - f.post_m) / (n - 1))
+        out.append(
+            Box(
+                name="fence_post",
+                material=f.post,
+                center=(x, y, theme.low_cover_height_m / 2),
+                size=(f.post_m, post, theme.low_cover_height_m),
+                rot_z=turn,
+                bevel=f.post_bevel_m,
+            )
+        )
+    x, y = along(length / 2)
+    for top, across, tall in f.rails:
+        out.append(
+            Box(
+                name="fence_rail",
+                material=f.rail,
+                center=(x, y, top - tall / 2),
+                size=(length, min(across, width), tall),
+                rot_z=turn,
+                bevel=f.rail_bevel_m,
+            )
+        )
+    return out
+
+
 def full_cover(theme: Theme, p: FullCoverParams, rng: random.Random) -> list[Primitive]:
     """Full-height block (container-like) with a roof plate. Blocks movement and sight."""
     height = p.height or theme.full_cover_height_m
@@ -320,6 +402,7 @@ GENERATORS: dict[str, Generator] = {
     for g in (
         Generator("wall", WallParams, wall),
         Generator("low_cover", LowCoverParams, low_cover),
+        Generator("fence", LowCoverParams, fence),
         Generator("full_cover", FullCoverParams, full_cover),
         Generator("marker", MarkerParams, marker),
         Generator("floor", FloorParams, floor),

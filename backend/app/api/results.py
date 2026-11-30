@@ -78,6 +78,7 @@ class PlaytestOut(BaseModel):
     round_s: float
     kill_zones: KillZonesOut
     near_x_m: float
+    capped: bool = False  # stopped at the bots' tick budget (fix-round options only)
     batches: list[BatchOut]
     fair: bool
 

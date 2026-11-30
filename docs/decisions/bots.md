@@ -110,7 +110,7 @@ Swapped shares and the mirrored map look the same (chi²/df 0.67–1.48 at 1000;
 
 - **On X:** a live bot whose cell centre is less than 4 m from the centre of X's cell (straight line) and sees that centre (full cover and walls block, low cover doesn't). A tick is 0.25 s; shots are applied before anyone is checked for X, and elimination is checked before capture.
 - **The clock:** a team's clock runs while it has a bot on X and the other team has none. When both teams are on X, neither clock runs, and both keep their value. A team with no bot on X drops its clock to 0. So at most one clock is above 0.
-- **Two radii:** `CONTEST_RADIUS_M` (6 m) only tells an anchor to leave its hold spot. It is bot behaviour, not a rule; contesting X uses the 4 m above.
+- **Two radii:** `CONTEST_RADIUS_M` (6 m) only tells an anchor to leave its hold spot. It is bot behaviour, not a rule; contesting X uses the 4 m above. (Gone since #358: the anchor now leaves on the hold clock.)
 
 | # | Situation | Outcome (`how`, winner) | Why | Today's code |
 |---|---|---|---|---|
@@ -159,3 +159,61 @@ Today's numbers are close to #323's (1.1 / 3.4 / 2.1 at 1000, 2.6 / 6.1 / 5.2 at
 - **Playtest stage** (4 × 1000 per side over 8 workers): 3.4 (planted), 6.4 (paper) and 7.6 (digital) CPU s more, so about +0.5 to +1 s. One worker's share of a batch (125 per side, fresh arena) agrees: digital 1.81 → 1.85 s of rounds (its cache cost doesn't grow at this size), paper 0.09 → 0.30 s, about +0.8 s over 4 batches.
 - **Limits:** a lower hit chance makes fights last longer with the bots standing still; it doesn't send bots to new cells. Bots that play for X (#358) will stand on cells near X that today's bots never reach, so the digital sample's cache cost may grow further (about 2.3 s per option at 1000 per side in this experiment). #358 re-measures with the real bots.
 - **Decided (2026-11-29):** keep the 90 s limit and add a cap on ticks per option in #358, so a map where most rounds time out can't break the 40 s budget. **Other options, if 40 s still doesn't hold:** screen at 500 rounds per side instead of 1000 (about halves the screening part); stop screening an option early once it is clearly out of the best few; use more workers (the machine has 14 cores, the pool takes 8). For timeouts (row 15): a shorter time limit helps only in proportion (60 s gives about 80 to 95 s in the worst case, still over 40 s); a cap on ticks per option, or stopping an option once most of its first rounds time out and reporting that the bots can't finish rounds on this map, would hold the budget.
+
+## Playing for X: slower fights, the anchor retakes X (2026-11-30, #358; confirmed by the user)
+
+**Decision:** fights get slower with distance and a bot takes one more hit, and the anchor leaves its spot only to retake X. The objective rules (§20.1: 4 m, 8 s, 90 s) stay, and so do the lanes and today's anchor spot. A fix-round option stops after a tick cap.
+
+- **Hit chance** 0.7 · e^(−d / 9 m), at least 0.06 (was 0.7 − d / 70, at least 0.12); **HP 4** (was 3). Cover, moving-shooter and moving-target factors unchanged. At 0 / 5 / 10 / 20 / 29 / 40 m: 0.70 / 0.40 / 0.23 / 0.08 / 0.06 / 0.06 (was 0.70 / 0.63 / 0.56 / 0.41 / 0.29 / 0.13). Two bots standing 10 m apart now kill each other in about 4 s instead of 1.4 s.
+- **The anchor leaves for X** only when it is its team's last bot, or when nobody of its team is on X and the enemy's clock has reached 4 s (half the capture time). Was: after 45 s, with 2 bots left, or with any bot within 6 m of X after 20 s. `CONTEST_RADIUS_M` is gone. An anchor that sees an enemy stands and shoots first, as every bot does.
+- **Tick cap per option:** `run(..., max_ticks=N)` plays the rounds in one process in pairs (one of each arrangement) and stops after the pair that reaches N ticks, so both halves stay equal and the result depends on the seed only. The result's `rounds` is what was played, and `capped` says it stopped early. A fix-round option passes N = 2 × rounds × 120 (`max_ticks_per_round` in `config/fix_rounds.toml`, 30 s of play a round on average). Ranking is unchanged (draws are left out of the shares); Luna's map text says when an option stopped early and how many of its rounds were draws at the time limit; the card carries `capped` (`docs/api.md`), and the UI will show it (#398).
+- **Not done:** an anchor spot that watches X from cover (it made the #149 cover cost its owner about 19 points; the #149 criterion moved to #397); a "keep walking" rule (the result flipped with its threshold); a "peek from a corner" factor (5 times the CPU without a table); staging.
+
+| # | Situation | Bot behaviour | Why | Test |
+|---|---|---|---|---|
+| 1 | The anchor's spot | Today's hold spot (unchanged) | The watch-from-cover spot was dropped | existing lane tests |
+| 2 | Anchor at its spot, teammates alive, nobody on X | Stays; shoots whoever it sees | Watching, not chasing | `test_the_anchor_leaves_its_spot_only_to_retake_x[watching]` |
+| 3 | B alone on X, B's clock 3.75 s, A has 3 bots left | A's anchor stays | Rushers retake first | `[B under half way]` |
+| 4 | Same, B's clock reaches 4 s at the end of a tick | A's anchor starts walking to X in the next tick's moves, unless it sees an enemy (then it shoots first) | Retake before B captures; the clock is settled after the moves | `[B half way]` (`retake()` only) |
+| 5 | B's clock at 5 s, paused because an A bot is on X | A's anchor stays | X is contested, not lost | `[A contests]` |
+| 6 | A's anchor is A's last bot | Walks to X | Only a capture or an elimination wins | `[last bot]` |
+| 7 | A rusher reaches X | Stops on X; leaves only by dying (unchanged) | Hold X to run the clock | `test_a_spawn_next_to_x_captures_at_7_75_s` |
+| 8 | A walking bot sees an enemy at any range | Stops and shoots (unchanged) | No "keep walking" rule | `test_bots_in_sight_stand_and_shoot` |
+| 9 | Shooter and target standing, no cover, at 0, 10, 29, 40 m | Hit chance 0.70, 0.23, 0.06, 0.06 per tick | The curve above | `test_hit_chance_falls_with_distance_to_a_floor` |
+| 10 | A bot is hit 3 times, then a 4th time; another is hit by two shooters in one tick | Lives, then dies; two hits count as two | HP 4 | `test_a_bot_survives_three_hits_and_dies_on_the_fourth` |
+| 11 | Mirrored map, a seed and the same seed from the other spawn | Mirror image of the round | Unchanged property | `test_mirrored_map_gives_no_spawn_an_edge` |
+| 12 | Every round times out (spawns in closed rooms), 100 rounds per side, cap 24000 ticks | 34 rounds per side (pairs of 2 × 360 ticks), `capped` | The pair that reaches the cap is the last | `test_the_tick_cap_stops_an_option_whose_rounds_time_out` |
+| 13 | Rounds stay under the cap | Same result as without a cap, `capped` false | The cap only stops | `test_the_tick_cap_changes_nothing_below_it` |
+| 14 | A walks a 1.6 km zigzag all round, B waits in a closed room (every round a timeout, bots moving and checking sight every tick), 20 rounds per side | Ticks played at most the cap plus one pair | The cap counts ticks, whatever a tick costs | `test_the_tick_cap_bounds_the_work_where_bots_walk_all_round` |
+| 15 | A capped option with decided rounds (spawns 48 m apart behind low covers, about 167 ticks a round) | Shares from the rounds played, the same as a shorter run on the same seeds; ranks as the same numbers uncapped | Ranking reads shares, not round counts | `test_a_capped_run_reports_the_rounds_it_played_and_ranks_by_them` |
+| 16 | Paper and digital samples, seed 0, 300 rounds per side | Median round at least 20 s | The goal of #358 | `test_a_median_round_lasts_at_least_20_s_on_the_samples` |
+
+**Measured** (1000 rounds per side, seed 0, seed 1 in brackets; spawn_a side; main → this change):
+
+| Map | Median round | Endings (of 2000) | Spawn_a side | Ticks per round |
+|---|---|---|---|---|
+| Paper sample | 5.25 → 22.75 s (22.75) | elimination 2000 → 2000 | 50.3 → 49.8% (49.8) | 23 → 98 |
+| Digital sample | 7.5 → 21.5 s (22.0) | elimination 2000 → 1749, capture 251 | 41.5 → 51.3% (51.0) | 32 → 90 |
+| Mirrored | 8.0 → 16.75 s | capture 0 → 1060 | 51.1 → 51.3% | 33 → 70 |
+| Mirrored, A's low cover removed | identical rounds to the mirrored map, as before (#397) | | | |
+| Planted, only B covered | 7.75 → 17.5 s | capture 0 → 454 | 13.0 → 18.6% | 32 → 73 |
+| Off-lane cover only on B | 8.0 → 16.75 s | capture 0 → 980 | 25.0 → 28.1% | 33 → 69 |
+| No cover on A | 11.0 → 23.4 s | capture 18 → 303 | 16.7 → 15.2% | 47 → 98 |
+| X near B | 9.75 → 19.25 s | capture 425 → 900 | 27.1 → 28.2% | 43 → 78 |
+| Open box, spawns 45 m apart in sight | 9.5 → 22.75 s | elimination 2000 → 2000 | 49.5 → 50.0% | 41 → 97 |
+
+- **Both samples reach 20 s, mainly because fights are slower, not because bots play for X:** on paper every round still ends by elimination; its spawns see each other at 29 m and most of the round is that standoff at the 0.06 floor. The digital sample ends 13% of its rounds by capture.
+- **Verdicts:** the digital sample changes from unfair (41.5%) to fair (51.3%, 51.0% on seed 1); paper stays fair; the planted maps stay far below 45% (the sanity tests pass). No round timed out on these maps.
+- **The tick loop** works out each pair's sight and distance once per tick instead of twice: the same rounds (checked on 1000 seeds on four maps), about 20% less CPU.
+
+**Speed.** A whole fix round's bot work, as `BotRound` plays it (rules check, fresh arena and rounds per option, 8 workers): two model calls of 15 options at 1000 rounds per side, then 3 re-tests at 4000. Wall time, load 5 to 7 on 14 cores (quiet):
+
+| Map | Fix round's bot work | Per option at 1000 / 4000 per side (CPU, one process) |
+|---|---|---|
+| Paper sample | 16.2 s | 2.2 / 6.7 s |
+| Digital sample | 26.7 s | 4.1 / 8.7 s |
+| All timeouts, bots stand (rooms), capped at 334 / 1334 rounds | 20.9 s | 2.7 / 9.3 s |
+| All timeouts, A walks all round (zigzag, row 14), capped at 334 / 1334 | 19.6 s | 2.6 / 8.3 s |
+| Every bot fights from the first tick (standoff, row 15: 167 ticks a round, 0.3% timeouts), capped at 719 / 2856 | 16.9 s | 2.1 / 7.7 s |
+
+Before this change, about 7 s (paper) and 20 s (digital) by the same arithmetic in #356, and 120 to 145 s on a map where every round times out. All are under 40 s with about 13 s to spare; the slowest is the digital sample, which the cap doesn't touch, so neither a lower cap nor screening at 500 rounds per side is needed. A capped option costs at most 2 × rounds × 120 ticks; the three capped maps above cost 8 to 11 µs a tick, whether bots stand, walk or fight. The 13 to 26 µs measured earlier in this work came from load 18 to 36 and cold sight caches (the digital sample); at 24 µs a tick a capped worker would need about 46 s, so a machine that busy is past the budget on any map, capped or not. The playtest stage's 4 × 1000 per side on the pool took 5.4 s (paper) and 16.8 s (digital) wall at load 22 to 32, and 600 + 600 rounds in one process 1.8 s and 3.4 s (the 10 s target holds; the serial timing test was not run here).

@@ -63,6 +63,7 @@ class PlaytestResult:
     round_s: float
     kill_zones: KillZones
     near_x_m: float = NEAR_X_M
+    capped: bool = False  # stopped at the tick cap: `rounds` is what was played
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -111,18 +112,44 @@ def _play_chunk(jobs: list[tuple[bool, int]]) -> list[RoundResult]:
 
 
 def run(
-    layout: Layout, rounds: int = 600, seed: int = 0, workers: int | None = None
+    layout: Layout,
+    rounds: int = 600,
+    seed: int = 0,
+    workers: int | None = None,
+    max_ticks: int | None = None,
 ) -> PlaytestResult:
     """Play `rounds` rounds as laid out and `rounds` with the sides swapped.
 
-    The result depends only on layout, rounds and seed, never on `workers`."""
+    With `max_ticks`, rounds are played in this process in pairs (one of each arrangement) and
+    stop after the pair that reaches it. The result depends only on layout, rounds, seed and
+    `max_ticks`, never on `workers`."""
     if rounds < 1:
         raise ValueError("rounds must be at least 1")
     normal_seeds, swapped_seeds = round_seeds(seed, rounds)
+    if max_ticks is not None:
+        normal, swapped = _play_capped(layout, normal_seeds, swapped_seeds, max_ticks)
+        return _summarise(layout, seed, normal, swapped, capped=len(normal) < rounds)
     jobs = [(False, s) for s in normal_seeds] + [(True, s) for s in swapped_seeds]
     results = _play(layout, jobs, workers)
     normal, swapped = results[:rounds], results[rounds:]
     return _summarise(layout, seed, normal, swapped)
+
+
+def _play_capped(
+    layout: Layout, normal_seeds: list[int], swapped_seeds: list[int], max_ticks: int
+) -> tuple[list[RoundResult], list[RoundResult]]:
+    arena = Arena(layout)
+    other = arena.swapped()
+    normal: list[RoundResult] = []
+    swapped: list[RoundResult] = []
+    ticks = 0
+    for a, b in zip(normal_seeds, swapped_seeds, strict=True):
+        if ticks >= max_ticks:
+            break
+        normal.append(play_round(arena, a))
+        swapped.append(play_round(other, b))
+        ticks += normal[-1].ticks + swapped[-1].ticks
+    return normal, swapped
 
 
 def _play(layout: Layout, jobs: list[tuple[bool, int]], workers: int | None) -> list[RoundResult]:
@@ -139,7 +166,11 @@ def _play(layout: Layout, jobs: list[tuple[bool, int]], workers: int | None) -> 
 
 
 def _summarise(
-    layout: Layout, seed: int, normal: list[RoundResult], swapped: list[RoundResult]
+    layout: Layout,
+    seed: int,
+    normal: list[RoundResult],
+    swapped: list[RoundResult],
+    capped: bool = False,
 ) -> PlaytestResult:
     x = layout.markers.objective
     zones = np.zeros(_zone_shape(layout), dtype=np.int64)
@@ -167,6 +198,7 @@ def _summarise(
         first_contact_s=float(np.mean(contacts)) if contacts else None,
         round_s=float(np.mean([r.t for r in both])),
         kill_zones=KillZones(KILL_ZONE_CELL_M, zones.shape[1], zones.shape[0], zones.tolist()),
+        capped=capped,
     )
 
 

@@ -9,12 +9,14 @@ from app.bots.arena import Arena, Lane, Point
 
 DT = 0.25  # s per tick
 SPEED = 5.0  # m/s
-HP = 3
+HP = 4
 TIME_LIMIT_S = 90.0
 SIGHT_RANGE_M = 50.0
 CAPTURE_RADIUS_M = 4.0
 CAPTURE_TIME_S = 8.0
-CONTEST_RADIUS_M = 6.0
+HIT_NEAR = 0.7  # hit chance per tick at point blank
+HIT_FALLOFF_M = 9.0  # it falls by e every this many metres
+HIT_FLOOR = 0.06
 ROLES = {
     "default": ["rush", "rush", "support", "flank", "anchor"],
     "rush": ["rush", "rush", "rush", "support", "flank"],
@@ -40,6 +42,11 @@ class RoundResult:
     kills: list[Kill]
     plans: dict[str, str]
     frames: list[list[tuple[str, Point, bool, str]]] | None = field(default=None, repr=False)
+
+    @property
+    def ticks(self) -> int:
+        """Ticks played: a round ends in the tick that starts at t; a timeout plays them all."""
+        return round(self.t / DT) + (self.how != "timeout")
 
 
 class Bot:
@@ -83,7 +90,7 @@ class Bot:
 
 
 def hit_chance(arena: Arena, shooter: Bot, target: Bot, d_m: float) -> float:
-    p = max(0.12, 0.7 - d_m / 70)
+    p = max(HIT_FLOOR, HIT_NEAR * math.exp(-d_m / HIT_FALLOFF_M))
     if arena.in_cover(target.cell, shooter.cell):
         p *= 0.55
     if shooter.moving:
@@ -108,20 +115,23 @@ def play_round(arena: Arena, seed: int, record: bool = False) -> RoundResult:
     t = 0.0
     first_contact = None
     winner, how = None, "timeout"
-    x = arena.x_xy
     while t < TIME_LIMIT_S:
         alive = [b for b in bots if b.hp > 0]
         # --- perception and shooting (simultaneous) ---
         dmg: list[Bot] = []
         engaged: set[int] = set()
+        seen_by: dict[int, list[tuple[float, Bot]]] = {b.id: [] for b in alive}
+        team_b = [e for e in alive if e.team == "B"]
+        for a in alive:
+            if a.team != "A":
+                continue
+            for e in team_b:  # each pair once: sight and distance are symmetric
+                d = math.dist(a.pos, e.pos)
+                if d < SIGHT_RANGE_M and arena.los(a.cell, e.cell):
+                    seen_by[a.id].append((d, e))
+                    seen_by[e.id].append((d, a))
         for b in alive:
-            vis = []
-            for e in alive:
-                if e.team == b.team:
-                    continue
-                d = math.dist(b.pos, e.pos)
-                if d < SIGHT_RANGE_M and arena.los(b.cell, e.cell):
-                    vis.append((d, e))
+            vis = seen_by[b.id]
             if not vis:
                 b.seen.clear()
                 continue
@@ -134,14 +144,9 @@ def play_round(arena: Arena, seed: int, record: bool = False) -> RoundResult:
             b.seen[e.id] = b.seen.get(e.id, 0.0) + DT
             if b.seen[e.id] >= b.react[e.id] and rng.random() < hit_chance(arena, b, e, d):
                 dmg.append(e)
-        for e in dmg:
-            e.hp -= 1
-        for e in {e.id: e for e in dmg}.values():
-            if e.hp <= 0:
-                kills.append(Kill(t, e.team, e.pos, e.role))
+        kills += [Kill(t, e.team, e.pos, e.role) for e in take_hits(dmg)]
         # --- movement ---
         alive = [b for b in bots if b.hp > 0]
-        contested = any(math.dist(b.pos, x) < CONTEST_RADIUS_M for b in alive)
         for b in alive:
             if b.id in engaged:
                 b.moving = False
@@ -149,8 +154,7 @@ def play_round(arena: Arena, seed: int, record: bool = False) -> RoundResult:
             if b.role == "anchor" and b.phase == "go" and b.at_end:
                 b.phase = "hold"
             if b.phase == "hold":
-                mates = sum(1 for o in alive if o.team == b.team)
-                if t > 45 or mates <= 2 or (contested and t > 20):
+                if retake(arena, b, alive, hold):
                     b.set_lane(arena.lanes[b.team]["hold_to_x"])
                     b.phase = "push"
                 else:
@@ -169,6 +173,22 @@ def play_round(arena: Arena, seed: int, record: bool = False) -> RoundResult:
     return RoundResult(
         winner, how, round(t, 2), first_contact, kills, plans, frames if record else None
     )
+
+
+def take_hits(hits: list[Bot]) -> list[Bot]:
+    """Each hit takes one HP (a bot hit twice in a tick loses two); the bots that died now."""
+    for bot in hits:
+        bot.hp -= 1
+    return [bot for bot in {b.id: b for b in hits}.values() if bot.hp <= 0]
+
+
+def retake(arena: Arena, anchor: Bot, alive: list[Bot], hold: dict[str, float]) -> bool:
+    """Does a holding anchor leave for X: its team's last bot, or X lost half way to a capture?"""
+    mates = [o for o in alive if o.team == anchor.team]
+    if len(mates) == 1:
+        return True
+    enemy = "B" if anchor.team == "A" else "A"
+    return hold[enemy] >= CAPTURE_TIME_S / 2 and not any(on_x(arena, o) for o in mates)
 
 
 def on_x(arena: Arena, bot: Bot) -> bool:

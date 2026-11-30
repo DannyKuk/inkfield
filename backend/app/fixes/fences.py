@@ -78,32 +78,34 @@ def touches_cover(layout: Layout, a: Point, b: Point) -> bool:
         pts = cover.points
         if point_in_polygon(mid[0], mid[1], pts):
             return True
-        for i, c in enumerate(pts):
-            d = pts[i - 1]
-            if (
-                _crosses(a, b, c, d)
-                or min(
-                    _point_segment(a, c, d),
-                    _point_segment(b, c, d),
-                    _point_segment(c, a, b),
-                    _point_segment(d, a, b),
-                )
-                <= TOUCH_M
-            ):
-                return True
+        if any(_apart(a, b, c, pts[i - 1]) <= TOUCH_M for i, c in enumerate(pts)):
+            return True
     return False
 
 
+def _apart(a: Point, b: Point, c: Point, d: Point) -> float:
+    """Metres between the segments a-b and c-d; 0 when they cross."""
+    if _crosses(a, b, c, d):
+        return 0.0
+    ends = (_point_segment(a, c, d), _point_segment(b, c, d))
+    return min(*ends, _point_segment(c, a, b), _point_segment(d, a, b))
+
+
 def openings(layout: Layout) -> list[Gap]:
-    """The open gaps with nothing in them yet, widest first."""
+    """The open gaps with nothing in them yet, widest first, each once."""
     if not layout.walls:
         return []
     config = load_rules_config()
     grid = Grid.from_layout(layout)
     on_map = map_area(layout, grid, config)
     gaps = open_gaps(layout, grid, ~on_map, config["map_area"]["max_gap_m"])
-    free = [g for g in gaps if not touches_cover(layout, *g)]
-    return sorted(free, key=lambda g: -math.dist(*g))
+    free = sorted((g for g in gaps if not touches_cover(layout, *g)), key=lambda g: -math.dist(*g))
+    # Both free ends of one opening close it, so it can come twice, the ends swapped.
+    kept: list[Gap] = []
+    for gap in free:
+        if all(_apart(*gap, *other) > TOUCH_M for other in kept):
+            kept.append(gap)
+    return kept
 
 
 def label(before: Layout, gap: Gap) -> str:
@@ -174,8 +176,8 @@ def fence_cards(
     playtest: Mapping[str, Any],
     play: Play | None = None,
 ) -> dict[str, Any]:
-    """The Openings step's question fields: a card per open gap (widest first, at most
-    `MAX_CARDS`) that passes the fix checks and adds no miss; `notes` say why a gap has none."""
+    """The Openings step's question fields: a card for each of the widest open gaps (at most
+    `MAX_CARDS`) that pass the fix checks and add no miss; `notes` say why a gap had none."""
     before = layout if isinstance(layout, Layout) else Layout.model_validate(layout)
     rules = [RuleResult(**r) for r in check_report["rules"]]
     failing = [r.id for r in rules if r.kind == "must" and not r.passed]
@@ -183,44 +185,47 @@ def fence_cards(
     failing_now = failing + ([] if current == len(failing) else [FAIRNESS_RULE_ID])
     play = play or bot_play(before, playtest, rules)
     notes: list[str] = []
-    tried: list[tuple[Gap, AddFence, Layout]] = []
-    gaps = openings(before)[:MAX_CARDS]
+    gaps = openings(before)
     measured = check(before) if gaps else []  # the checks compare the rules engine with itself
-    for gap in gaps:
-        fence = AddFence(a=gap[0], b=gap[1])
-        try:
-            after = add_fence(before, fence)
-            check_change(before, after, measured)
-        except ActionRefused as err:
-            notes.append(f"No fence at the {_where(before, gap)}: {err}")
-            continue
-        tried.append((gap, fence, after))
     options: list[dict[str, Any]] = []
-    played = play([after for _, _, after in tried]) if tried else []
-    for (gap, fence, after), (failing_after, result) in zip(tried, played, strict=True):
-        misses = goal_misses(failing_after, result)
-        if misses > current:
-            notes.append(
-                f"No fence at the {_where(before, gap)}: the map misses the goal more with it "
-                f"({current} → {misses})."
+    while gaps and len(options) < MAX_CARDS:
+        # Gaps are taken in turn, so a refused or hidden one lets a narrower one have a card.
+        batch: list[tuple[Gap, AddFence, Layout]] = []
+        while gaps and len(options) + len(batch) < MAX_CARDS:
+            gap = gaps.pop(0)
+            fence = AddFence(a=gap[0], b=gap[1])
+            try:
+                after = add_fence(before, fence)
+                check_change(before, after, measured)
+            except ActionRefused as err:
+                notes.append(f"No fence at the {_where(before, gap)}: {err}")
+                continue
+            batch.append((gap, fence, after))
+        played = play([after for _, _, after in batch]) if batch else []
+        for (gap, fence, after), (failing_after, result) in zip(batch, played, strict=True):
+            misses = goal_misses(failing_after, result)
+            if misses > current:
+                notes.append(
+                    f"No fence at the {_where(before, gap)}: the map misses the goal more with "
+                    f"it ({current} → {misses})."
+                )
+                continue
+            options.append(
+                {
+                    "id": f"fence_{len(options) + 1}",
+                    "label": label(before, gap),
+                    "cost": COST,
+                    "actions": [fence.model_dump(mode="json")],
+                    "before": before.model_dump(mode="json"),
+                    "after": after.model_dump(mode="json"),
+                    "normal": _side(_get(result, "normal")),
+                    "swapped": _side(_get(result, "swapped")),
+                    "kills_near_x": _get(result, "kills_near_x"),
+                    "capped": bool(_get(result, "capped", False)),
+                    "fixes": _fixes(after, result, failing_now),
+                    "reason": REASON,
+                }
             )
-            continue
-        options.append(
-            {
-                "id": f"fence_{len(options) + 1}",
-                "label": label(before, gap),
-                "cost": COST,
-                "actions": [fence.model_dump(mode="json")],
-                "before": before.model_dump(mode="json"),
-                "after": after.model_dump(mode="json"),
-                "normal": _side(_get(result, "normal")),
-                "swapped": _side(_get(result, "swapped")),
-                "kills_near_x": _get(result, "kills_near_x"),
-                "capped": bool(_get(result, "capped", False)),
-                "fixes": _fixes(after, result, failing_now),
-                "reason": REASON,
-            }
-        )
     return {"options": options, "notes": notes, "failing": failing_now}
 
 

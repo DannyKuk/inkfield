@@ -24,7 +24,7 @@ from app.layout import Layout
 from app.rules.base import check
 from app.rules.config import load_config
 from app.rules.grid import Grid
-from app.rules.map_area import cut_off_ground, map_area
+from app.rules.map_area import cut_off_ground, map_area, open_gaps
 from tests.test_map_area import SLANTED, sample
 from tests.test_map_area_question import ASKED, slant_gap
 from tests.test_rules_geometry import make
@@ -102,10 +102,17 @@ def test_the_fence_leaves_the_map_area_and_the_rules_as_they_were(name):
     on_map = map_area(layout, Grid.from_layout(layout), config)
     gaps = openings(layout)
     assert gaps
+    rules = {r.id: (r.passed, r.value) for r in check(layout)}
     for a, b in gaps:
         after = add_fence(layout, AddFence(a=a, b=b))
-        assert (map_area(after, Grid.from_layout(after), config) == on_map).all()
+        grid = Grid.from_layout(after)
+        fenced_on_map = map_area(after, grid, config)
+        assert (fenced_on_map == on_map).all()
+        assert {r.id: (r.passed, r.value) for r in check(after)} == rules
         assert openings(after) == [g for g in gaps if g != (a, b)]  # fenced: offered no more
+        # the barrier stays: the scene still finds the closing as an open gap
+        barrier = open_gaps(after, grid, ~fenced_on_map, config["map_area"]["max_gap_m"])
+        assert any({p for p in g} == {a, b} for g in barrier)
 
 
 def test_a_thicker_fence_would_bring_the_ground_behind_back_onto_the_map():
@@ -226,3 +233,40 @@ def test_the_question_takes_one_to_three_cards_and_no_stop():
     )
     with pytest.raises(ValidationError):
         openings_ask({"options": [], "notes": [], "failing": []})
+
+
+def test_an_opening_closed_from_both_its_ends_gets_one_card(monkeypatch: pytest.MonkeyPatch):
+    gap = ((8.4, 12.4), (10.107, 10.96))
+    twice = (gap, (gap[1], (8.4, 12.399999999999999)))  # the read's paper sample: float noise
+    monkeypatch.setattr("app.fixes.fences.open_gaps", lambda *_: twice)
+    assert openings(slanted()) == [gap]
+
+
+def test_a_refused_widest_gap_lets_the_next_one_have_the_card(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("app.fixes.fences.MAX_CARDS", 1)
+    layout = answered(ASKED["two-regions"][0])
+    layout = layout.model_copy(
+        update={"markers": layout.markers.model_copy(update={"objective": (36.0, 25.0)})}
+    )
+    found = cards(layout)  # X 3.7 m from the 3.9 m gap's middle: its fence breaks the keep-out
+    (card,) = found["options"]
+    assert card["label"].startswith("Add a low fence across the 3.6 m opening")
+    (note,) = found["notes"]
+    assert note.startswith("No fence at the 3.9 m opening") and "from X" in note
+
+
+def test_a_hidden_widest_gap_lets_the_next_one_have_the_card(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("app.fixes.fences.MAX_CARDS", 1)
+    plays: list[int] = []
+
+    def play(layouts):  # the first fence played makes the map unfair, the next one doesn't
+        plays.append(len(layouts))
+        return [(0, UNFAIR if len(plays) == 1 else FAIR) for _ in layouts]
+
+    layout = LAYOUTS["two-regions"]()
+    report = check_stage.check_layout(layout.model_dump(mode="json"))
+    passing = {**report, "rules": [{**r, "passed": True} for r in report["rules"]]}
+    found = fence_cards(layout, passing, FAIR, play)
+    (card,) = found["options"]
+    assert card["label"].startswith("Add a low fence across the 3.6 m opening")
+    assert plays == [1, 1] and found["notes"][0].startswith("No fence at the 3.9 m opening")

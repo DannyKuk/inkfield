@@ -19,9 +19,9 @@ Same prompt (v2) and ranking; the playtest stage and the fix round's re-test now
 | | 1 spawns | Move spawn B 2.5 m right and 1 m down (2) | none | 31.6 / 67.8 / 31.9 | 18.4 | 6, $0.0060 |
 | | 2 objective | skipped: no safe change | none | same | 18.4 | 10, $0.0063 |
 | | 3 obstacles | Two low covers on A's side, 1.3 x 1.3 m at (14, 29) and 1.6 x 1.6 m at (14, 35) (1) | none | 47.0 / 52.0 / 47.5 | 3.0 | 2, $0.0022 |
-| X closer to B | start | | none | 25.8 / 74.9 / 25.5 | 24.9 | |
-| | 1 spawns | Move spawn B 2 m left (3) | none | 37.5 / 62.3 / 37.6 | 12.5 | 9, $0.0070 |
-| | 2 objective | Move X 11.8 m left and 1.8 m up (3) | none | 50.6 / 49.0 / 50.8 | 1.0 | 6, $0.0043 |
+| X closer to B (since #357) | start | | none | 26.6 / 74.3 / 26.2 | 24.3 | |
+| | 1 spawns | Move spawn A 1 m down (2) | none | 31.2 / 69.7 / 30.7 | 19.7 | 9, $0.0067 |
+| | 2 objective | Move X 11.5 m left and 2.5 m up (3) | none | 49.3 / 51.6 / 48.9 | 1.6 | 5, $0.0025 |
 
 **Before → after (v2 at 1000 → 4000 rounds per side)**
 - Paper sample: rule 9 failed to the end (gap 3.0, scene with a note) → goal met in round 4 (every must rule passes, gap 1.3). Round 3 fixes rule 9 by shrinking cover 1; round 4 fixes rule 3 (spawn camping) with a 6.2 m wall near spawn A in place of wall 16. Round 1's card played 44.2% as laid out after approval in v2 → 48.9%.
@@ -30,6 +30,8 @@ Same prompt (v2) and ranking; the playtest stage and the fix round's re-test now
 - Requests 87 → 65.
 
 **Since #325** (a failing must rule may not get worse): no model request changed (no Luna re-record, $0). Paper round 3 shows 1 card instead of 2: two full covers near spawn A are refused, as rule 9 would go from 1 to 2 narrow passages. Another option reaches round 3's re-test, so one bot game was added to `bot_games.json`; nothing else changes.
+
+**Since #357** (on X needs sight of X, leaving X drops the hold clock): X closer to B ends some rounds by capture, so its numbers moved and its requests changed; X closer was re-recorded (14 new requests, **$0.009185** live on 2026-11-30), paper and no cover replay unchanged ($0). Before → after: start gap 24.9 → 24.3; round 1 Move spawn B 2 m left (3 cards), gap 12.5 → Move spawn A 1 m down (2 cards), gap 19.7; round 2 Move X 11.8 m left and 1.8 m up, gap 1.0 → Move X 11.5 m left and 2.5 m up (3 cards), gap 1.6, fair. Requests 15 → 14. The recordings only the old X closer run used were deleted.
 
 **Spend (live 2026-11-28):** paper $0.025130 (32 requests); no cover $0.014481 (18); X closer $0.011312 (15); total **$0.050923**. The v2 recordings that only the old runs used were deleted.
 

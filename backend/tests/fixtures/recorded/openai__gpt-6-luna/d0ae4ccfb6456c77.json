@@ -1,27 +1,27 @@
 {
-  "label": "openai__gpt-6-luna-7f08922a4dfac681",
+  "label": "openai__gpt-6-luna-d0ae4ccfb6456c77",
   "model": "openai/gpt-6-luna",
-  "key": "7f08922a4dfac681",
-  "seconds": 7.7,
+  "key": "d0ae4ccfb6456c77",
+  "seconds": 6.0,
   "usage": {
-    "prompt_tokens": 3167,
-    "completion_tokens": 679,
-    "total_tokens": 3846,
-    "cost": 0.000417785,
+    "prompt_tokens": 2495,
+    "completion_tokens": 433,
+    "total_tokens": 2928,
+    "cost": 0.00027024,
     "is_byok": false,
     "prompt_tokens_details": {
-      "cached_tokens": 2761,
-      "cache_write_tokens": 403,
+      "cached_tokens": 2244,
+      "cache_write_tokens": 248,
       "audio_tokens": 0,
       "video_tokens": 0
     },
     "cost_details": {
-      "upstream_inference_cost": 0.000417785,
-      "upstream_inference_prompt_cost": 7.8285e-05,
-      "upstream_inference_completions_cost": 0.0003395
+      "upstream_inference_cost": 0.00027024,
+      "upstream_inference_prompt_cost": 5.374e-05,
+      "upstream_inference_completions_cost": 0.0002165
     },
     "completion_tokens_details": {
-      "reasoning_tokens": 638,
+      "reasoning_tokens": 395,
       "image_tokens": 0,
       "audio_tokens": 0
     }
@@ -39,7 +39,7 @@
             "role": "system"
           },
           {
-            "content": "Round 1 may change the spawns (move a spawn). Allowed actions, with their parameters and change cost:\n- move_spawn (spawn, to): cost 1 + 1 per 4 m moved\n\nCode checks every fix and throws away one that breaks a limit:\n- A spawn, X or cover moves at most 12 m (20% of the map's longest side).\n- A moved spawn or X stays on open floor inside the map, at least 2 m from every wall face and cover edge. Walls are 0.4 m thick and listed by their centre lines, so keep at least 2.2 m from a wall's line.\n- Added, moved or resized cover and walls stay at least 4 m from both spawns and X.\n- Both spawns still reach X, and no must rule that passes now may fail after the fix.\n\nYou may call the check tools at most 5 times before you answer.\n\nPropose exactly 3 different fixes, each 1 to 3 actions. Start with a one-sentence diagnosis of the map's main problem. For each fix give a one-line reason in plain words that cites the rule ids it addresses, and those rule ids as numbers. In the answer and in the rule_check tool, an action has the same shape: points are objects with x and y in metres, and every field the action does not use is null.\n\nMap:\nMap 60 x 40 m, origin top-left, x right, y down.\nSpawn A (5, 20), spawn B (55, 20), objective X (54, 34).\nShortest walk to X: A 56.8 m, B 15.2 m\nGrid, 2 m per character: # wall or full cover, c low cover, . open, ~ outside the map.\n x 0    1    2    3    4    5  (tens of m)\n 0 ##############################\n 2 #............................#\n 4 #............................#\n 6 #............................#\n 8 #.........##......##.........#\n10 #.........##......##.........#\n12 #...##..................##...#\n14 #...##..................##...#\n16 #...##..................##...#\n18 #...##..................##...#\n20 #.A.##..................##.B.#\n22 #...##..................##...#\n24 #...##..................##...#\n26 #...##..................##...#\n28 #.........##......##......##.#\n30 #.........##......##.........#\n32 #............................#\n34 #..........................X.#\n36 #............................#\n38 ##############################\nWalls (centre lines, 0.4 m thick):\n  wall 0: (0, 0) -> (60, 0)\n  wall 1: (60, 0) -> (60, 40)\n  wall 2: (60, 40) -> (0, 40)\n  wall 3: (0, 40) -> (0, 0)\n  wall 4: (10, 13) -> (10, 27)\n  wall 5: (50, 13) -> (50, 27)\nCovers:\n  cover 0: full, x 21-23, y 9-11; 19.7 m from spawn A\n  cover 1: full, x 21-23, y 29-31; 19.7 m from spawn A\n  cover 2: full, x 37-39, y 9-11; 19.7 m from spawn B\n  cover 3: full, x 37-39, y 29-31; 19.7 m from spawn B\n  cover 4: full, x 52-56, y 28.5-29.5; 9.1 m from spawn B\nFailing rules:\n  rule 8 No extreme sightlines (suggest): 64.5 m, threshold 40 m at (56.2, 32.2) (0.2, 0.4)\n  rule 11 Similar timing to X (suggest): 73.2%, threshold 10% at (5, 20) (55, 20) (54, 34)\nPassing rules: 1, 2, 3, 4, 5, 6, 7, 9, 10\nCover by side: nearer spawn A 2 full; nearer spawn B 3 full.\nPlaytest, 4000 bot rounds per arrangement:\n  Spawn A's side wins 25.5% (95% CI 24.5%-26.4%); 50% is fair.\n  Team A at spawn A wins 25.8%, with the sides swapped 74.9%.\n  All three shares within 45-55%: no.\n  First contact after 1.6 s, round 10.6 s, 44.3% of kills within 8 m of X.\nKill zones:\n  around (10, 26) m: 35.2% of kills\n  around (50, 26) m: 15.7% of kills\n  around (58, 26) m: 9.6% of kills\n  around (58, 30) m: 8.9% of kills\n  around (54, 30) m: 6.1% of kills\n\nFixes the checks refused earlier in this round (do not repeat them):\nnone",
+            "content": "Round 2 may change the objective (move X). Allowed actions, with their parameters and change cost:\n- move_objective (to): cost 2 + 1 per 4 m moved\n\nCode checks every fix and throws away one that breaks a limit:\n- A spawn, X or cover moves at most 12 m (20% of the map's longest side).\n- A moved spawn or X stays on open floor inside the map, at least 2 m from every wall face and cover edge. Walls are 0.4 m thick and listed by their centre lines, so keep at least 2.2 m from a wall's line.\n- Added, moved or resized cover and walls stay at least 4 m from both spawns and X.\n- Both spawns still reach X, and no must rule that passes now may fail after the fix.\n\nYou may call the check tools at most 5 times before you answer.\n\nPropose exactly 3 different fixes, each 1 to 3 actions. Start with a one-sentence diagnosis of the map's main problem. For each fix give a one-line reason in plain words that cites the rule ids it addresses, and those rule ids as numbers. In the answer and in the rule_check tool, an action has the same shape: points are objects with x and y in metres, and every field the action does not use is null.\n\nMap:\nMap 60 x 40 m, origin top-left, x right, y down.\nSpawn A (5, 21), spawn B (55, 20), objective X (54, 34).\nShortest walk to X: A 55.8 m, B 15.2 m\nGrid, 2 m per character: # wall or full cover, c low cover, . open, ~ outside the map.\n x 0    1    2    3    4    5  (tens of m)\n 0 ##############################\n 2 #............................#\n 4 #............................#\n 6 #............................#\n 8 #.........##......##.........#\n10 #.........##......##.........#\n12 #...##..................##...#\n14 #...##..................##...#\n16 #...##..................##...#\n18 #...##..................##...#\n20 #.A.##..................##.B.#\n22 #...##..................##...#\n24 #...##..................##...#\n26 #...##..................##...#\n28 #.........##......##......##.#\n30 #.........##......##.........#\n32 #............................#\n34 #..........................X.#\n36 #............................#\n38 ##############################\nWalls (centre lines, 0.4 m thick):\n  wall 0: (0, 0) -> (60, 0)\n  wall 1: (60, 0) -> (60, 40)\n  wall 2: (60, 40) -> (0, 40)\n  wall 3: (0, 40) -> (0, 0)\n  wall 4: (10, 13) -> (10, 27)\n  wall 5: (50, 13) -> (50, 27)\nCovers:\n  cover 0: full, x 21-23, y 9-11; 20.2 m from spawn A\n  cover 1: full, x 21-23, y 29-31; 19.2 m from spawn A\n  cover 2: full, x 37-39, y 9-11; 19.7 m from spawn B\n  cover 3: full, x 37-39, y 29-31; 19.7 m from spawn B\n  cover 4: full, x 52-56, y 28.5-29.5; 9.1 m from spawn B\nFailing rules:\n  rule 8 No extreme sightlines (suggest): 64.5 m, threshold 40 m at (56.2, 32.2) (0.2, 0.4)\n  rule 11 Similar timing to X (suggest): 72.7%, threshold 10% at (5, 21) (55, 20) (54, 34)\nPassing rules: 1, 2, 3, 4, 5, 6, 7, 9, 10\nCover by side: nearer spawn A 2 full; nearer spawn B 3 full.\nPlaytest, 4000 bot rounds per arrangement:\n  Spawn A's side wins 30.7% (95% CI 29.7%-31.7%); 50% is fair.\n  Team A at spawn A wins 31.2%, with the sides swapped 69.7%.\n  All three shares within 45-55%: no.\n  First contact after 1.4 s, round 11 s, 43.7% of kills within 8 m of X.\nKill zones:\n  around (10, 26) m: 35.3% of kills\n  around (50, 26) m: 21.8% of kills\n  around (58, 26) m: 10.8% of kills\n  around (10, 30) m: 6.4% of kills\n  around (22, 22) m: 4.8% of kills\n\nFixes the checks refused earlier in this round (do not repeat them):\nnone",
             "role": "user"
           },
           {
@@ -51,41 +51,22 @@
                 "id": "call_1",
                 "function": {
                   "name": "rule_check",
-                  "arguments": "{\"actions\": \"[{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"a\\\",\\\"to\\\":{\\\"x\\\":16,\\\"y\\\":20}}]\"}"
+                  "arguments": "{\"actions\": \"[{\\\"action\\\":\\\"move_objective\\\",\\\"to\\\":{\\\"x\\\":43.5,\\\"y\\\":31.5}}]\"}"
                 }
               }
             ]
           },
           {
-            "content": "{\"failing_now\":[8,11],\"failing_after\":[3,5,7,8,11],\"fixed\":[],\"broken\":[3,5,7],\"rules\":[{\"id\":3,\"name\":\"No spawn camping\",\"kind\":\"must\",\"passed\":false,\"value\":1.6,\"was\":9.4,\"threshold\":5.0,\"unit\":\"s\",\"why\":\"An enemy from spawn B reaches a spot that sees spawn A in only 1.6 s (needs 5.0 s). Block that view with a wall or tall cover.\"},{\"id\":5,\"name\":\"X not visible from a spawn\",\"kind\":\"must\",\"passed\":false,\"value\":1.0,\"was\":0.0,\"threshold\":0.0,\"unit\":\"spawns that see X\",\"why\":\"X is in plain view from spawn A; block the line with a wall or tall cover.\"},{\"id\":7,\"name\":\"No long open crossings\",\"kind\":\"suggest\",\"passed\":false,\"value\":33.2,\"was\":9.5,\"threshold\":15.0,\"unit\":\"m\",\"why\":\"The walk from spawn A to X is open for 33.2 m (no cover within 3 m); keep it under 15 m.\"},{\"id\":8,\"name\":\"No extreme sightlines\",\"kind\":\"suggest\",\"passed\":false,\"value\":64.5,\"was\":64.5,\"threshold\":40.0,\"unit\":\"m\",\"why\":\"The walk from spawn B to X has a clear line of sight 64.5 m long; keep it under 40 m.\"},{\"id\":11,\"name\":\"Similar timing to X\",\"kind\":\"suggest\",\"passed\":false,\"value\":65.2,\"was\":73.2,\"threshold\":10.0,\"unit\":\"%\",\"why\":\"Spawn A walks to X in 8.8 s and spawn B in 3.0 s, a difference of 65.2% (limit 10.0%); spawn B is closer to X. Move X or a spawn so the walks even out.\"}]}",
+            "content": "{\"failing_now\":[8,11],\"failing_after\":[8,11],\"fixed\":[],\"broken\":[],\"rules\":[{\"id\":8,\"name\":\"No extreme sightlines\",\"kind\":\"suggest\",\"passed\":false,\"value\":57.5,\"was\":64.5,\"threshold\":40.0,\"unit\":\"m\",\"why\":\"The walk from spawn A to X has a clear line of sight 57.5 m long; keep it under 40 m.\"},{\"id\":11,\"name\":\"Similar timing to X\",\"kind\":\"suggest\",\"passed\":false,\"value\":59.3,\"was\":72.7,\"threshold\":10.0,\"unit\":\"%\",\"why\":\"Spawn A walks to X in 8.9 s and spawn B in 3.6 s, a difference of 59.3% (limit 10.0%); spawn B is closer to X. Move X or a spawn so the walks even out.\"}]}",
             "role": "tool",
             "tool_call_id": "call_1"
-          },
-          {
-            "content": null,
-            "role": "assistant",
-            "tool_calls": [
-              {
-                "type": "function",
-                "id": "call_2",
-                "function": {
-                  "name": "rule_check",
-                  "arguments": "{\"actions\": \"[{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"b\\\",\\\"to\\\":{\\\"x\\\":43,\\\"y\\\":20}}]\"}"
-                }
-              }
-            ]
-          },
-          {
-            "content": "{\"failing_now\":[8,11],\"failing_after\":[3,5,8,11],\"fixed\":[],\"broken\":[3,5],\"rules\":[{\"id\":3,\"name\":\"No spawn camping\",\"kind\":\"must\",\"passed\":false,\"value\":1.6,\"was\":9.4,\"threshold\":5.0,\"unit\":\"s\",\"why\":\"An enemy from spawn A reaches a spot that sees spawn B in only 1.6 s (needs 5.0 s). Block that view with a wall or tall cover.\"},{\"id\":5,\"name\":\"X not visible from a spawn\",\"kind\":\"must\",\"passed\":false,\"value\":1.0,\"was\":0.0,\"threshold\":0.0,\"unit\":\"spawns that see X\",\"why\":\"X is in plain view from spawn B; block the line with a wall or tall cover.\"},{\"id\":8,\"name\":\"No extreme sightlines\",\"kind\":\"suggest\",\"passed\":false,\"value\":63.8,\"was\":64.5,\"threshold\":40.0,\"unit\":\"m\",\"why\":\"The walk from spawn A to X has a clear line of sight 63.8 m long; keep it under 40 m.\"},{\"id\":11,\"name\":\"Similar timing to X\",\"kind\":\"suggest\",\"passed\":false,\"value\":67.4,\"was\":73.2,\"threshold\":10.0,\"unit\":\"%\",\"why\":\"Spawn A walks to X in 11.4 s and spawn B in 3.7 s, a difference of 67.4% (limit 10.0%); spawn B is closer to X. Move X or a spawn so the walks even out.\"}]}",
-            "role": "tool",
-            "tool_call_id": "call_2"
           }
         ],
         "max_completion_tokens": 12000,
         "response_format": {
           "type": "json_schema",
           "json_schema": {
-            "name": "Round1Answer",
+            "name": "Round2Answer",
             "schema": {
               "additionalProperties": false,
               "properties": {
@@ -128,24 +109,9 @@
                           "properties": {
                             "action": {
                               "enum": [
-                                "move_spawn"
+                                "move_objective"
                               ],
                               "type": "string"
-                            },
-                            "spawn": {
-                              "anyOf": [
-                                {
-                                  "enum": [
-                                    "a",
-                                    "b"
-                                  ],
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ],
-                              "description": "move_spawn: which spawn; else null"
                             },
                             "to": {
                               "anyOf": [
@@ -172,12 +138,11 @@
                                   "type": "null"
                                 }
                               ],
-                              "description": "move_spawn: the new point; else null"
+                              "description": "move_objective: the new point; else null"
                             }
                           },
                           "required": [
                             "action",
-                            "spawn",
                             "to"
                           ],
                           "type": "object"
@@ -213,7 +178,7 @@
             "type": "function",
             "function": {
               "name": "rule_check",
-              "description": "Check a proposal before you make it. Give \"actions\" as a JSON list of 1 to 3 actions as text (this round allows: move_spawn), in the same shape as the actions in your answer, for example [{\"action\": \"move_spawn\", \"spawn\": \"b\", \"to\": {\"x\": 52.7, \"y\": 18.7}}]; fields the action does not use may be left out or null. Returns the rules failing now and after, which got fixed or broken, and why each failing rule fails. Changes nothing.",
+              "description": "Check a proposal before you make it. Give \"actions\" as a JSON list of 1 to 3 actions as text (this round allows: move_objective), in the same shape as the actions in your answer, for example [{\"action\": \"move_spawn\", \"spawn\": \"b\", \"to\": {\"x\": 52.7, \"y\": 18.7}}]; fields the action does not use may be left out or null. Returns the rules failing now and after, which got fixed or broken, and why each failing rule fails. Changes nothing.",
               "parameters": {
                 "properties": {
                   "actions": {
@@ -310,7 +275,7 @@
     },
     "response": {
       "object": "chat.completion",
-      "created": 1795823440,
+      "created": 1796026793,
       "model": "openai/gpt-6-luna",
       "provider": "OpenAI",
       "system_fingerprint": null,
@@ -325,22 +290,22 @@
             "role": "assistant",
             "content": null,
             "refusal": null,
-            "reasoning": "**Evaluating spawn placement**\n\nIt looks like I'm assessing a situation where moving the spawn point near coordinates (0.2, 0.4) doesn't seem to impact the sightline globally. My main concern is about fairness and rule adjustments. The instructions suggest that the losing side should have equivalent cover, but moving the spawn alone doesn't fix the cover imbalance. There might be a better approach by relocating spawn A closer to the cover for balance \u2014 Side A has two full covers while Side B has less effective coverage.",
+            "reasoning": "**Evaluating potential moves**\n\nI\u2019m checking the rule system, which can assess up to five calls, and I\u2019ve already made one. I need to aim for a specific objective at (42,25) while keeping my move within a certain radius. Walking distances seem to average around A 47 and B 25, with a timing difference of 40. Since I can't resolve rule 11, I need to suggest three different potential moves that could improve the situation. One option is moving to (44,31) at a distance of 10.2.",
             "tool_calls": [
               {
                 "type": "function",
                 "index": 0,
-                "id": "call_3",
+                "id": "call_2",
                 "function": {
                   "name": "rule_check",
-                  "arguments": "{\"actions\":\"[{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"a\\\",\\\"to\\\":{\\\"x\\\":8,\\\"y\\\":20}}]\"}"
+                  "arguments": "{\"actions\":\"[{\\\"action\\\":\\\"move_objective\\\",\\\"to\\\":{\\\"x\\\":44,\\\"y\\\":28}}]\"}"
                 }
               }
             ],
             "reasoning_details": [
               {
                 "type": "reasoning.summary",
-                "summary": "**Evaluating spawn placement**\n\nIt looks like I'm assessing a situation where moving the spawn point near coordinates (0.2, 0.4) doesn't seem to impact the sightline globally. My main concern is about fairness and rule adjustments. The instructions suggest that the losing side should have equivalent cover, but moving the spawn alone doesn't fix the cover imbalance. There might be a better approach by relocating spawn A closer to the cover for balance \u2014 Side A has two full covers while Side B has less effective coverage.",
+                "summary": "**Evaluating potential moves**\n\nI\u2019m checking the rule system, which can assess up to five calls, and I\u2019ve already made one. I need to aim for a specific objective at (42,25) while keeping my move within a certain radius. Walking distances seem to average around A 47 and B 25, with a timing difference of 40. Since I can't resolve rule 11, I need to suggest three different potential moves that could improve the situation. One option is moving to (44,31) at a distance of 10.2.",
                 "format": "openai-responses-v1",
                 "index": 0
               },
@@ -348,41 +313,30 @@
                 "type": "reasoning.encrypted",
                 "format": "openai-responses-v1",
                 "index": 1
-              },
-              {
-                "type": "reasoning.summary",
-                "summary": "**Evaluating movement options**\n\nI'm analyzing the covers on the grid, where I notice there's an existing cover and some max distances to consider. It's interesting to think about moving point A to a new location, specifically (8,20), to get it closer to potential cover, but that doesn't seem to offer a substantial benefit. I realize I could propose three action candidates, even if they don't fix the main issue. I want to check the rules for legality up to five tool calls, with two already used.",
-                "format": "openai-responses-v1",
-                "index": 2
-              },
-              {
-                "type": "reasoning.encrypted",
-                "format": "openai-responses-v1",
-                "index": 3
               }
             ]
           }
         }
       ],
       "usage": {
-        "prompt_tokens": 3167,
-        "completion_tokens": 679,
-        "total_tokens": 3846,
-        "cost": 0.000417785,
+        "prompt_tokens": 2495,
+        "completion_tokens": 433,
+        "total_tokens": 2928,
+        "cost": 0.00027024,
         "is_byok": false,
         "prompt_tokens_details": {
-          "cached_tokens": 2761,
-          "cache_write_tokens": 403,
+          "cached_tokens": 2244,
+          "cache_write_tokens": 248,
           "audio_tokens": 0,
           "video_tokens": 0
         },
         "cost_details": {
-          "upstream_inference_cost": 0.000417785,
-          "upstream_inference_prompt_cost": 7.8285e-05,
-          "upstream_inference_completions_cost": 0.0003395
+          "upstream_inference_cost": 0.00027024,
+          "upstream_inference_prompt_cost": 5.374e-05,
+          "upstream_inference_completions_cost": 0.0002165
         },
         "completion_tokens_details": {
-          "reasoning_tokens": 638,
+          "reasoning_tokens": 395,
           "image_tokens": 0,
           "audio_tokens": 0
         }

@@ -244,7 +244,7 @@ The checks for drawing in the outside ground (#177, #180) read cells at points e
 **Rule.** A straight wall (pieces end to end that turn less than 20°, gaps at joints included) is sampled as one wall: evenly, every 0.25 m or less, from one end to the other. The room check reads only these points. Each piece keeps the wall's points that fall on it, and its own two ends, for the other checks and to cut the outline out of the drawing. A wall drawn whole samples as before.
 
 - **The number of steps** is counted the same way for a wall drawn whole and for a run of pieces: a length a rounding error over a whole number of steps (7.750000000000002 m) gets no extra step. Before the review a wall drawn whole got one (33 points 0.242 m apart against 32 at 0.25 m in two pieces), on about one wall in nine with 2-decimal end points along an axis.
-- **Each piece lies in exactly one straight wall**, whatever the order the walls come in. Two piece ends link when they run straight on and each is the other's nearest such end (a tie goes by where the pieces lie, not their order). Before, a stroke in line with a wall that starts within a wall's thickness of a joint could pull one piece into two runs, and the piece kept whichever came last. Known limit: an exact tie (three ends in line at one point, e.g. a stroke laid over a wall from a joint) is broken by position, so such a wall can split into two runs where drawn whole it is one; no question changed in the random checks (#324).
+- **Each piece lies in exactly one straight wall**, whatever the order the walls come in. Two piece ends link when they run straight on and each is the other's nearest such end (a tie goes by where the pieces lie, not their order). Before, a stroke in line with a wall that starts within a wall's thickness of a joint could pull one piece into two runs, and the piece kept whichever came last. An exact tie (three ends in line at one point) was broken by position; see #324 below.
 
 Sampling only the room check along the whole wall was not enough: on map 1048 (short end pieces on 30% of walls) the room check then found the same stretch as drawn whole, but the stretch it frees was cut back out of each piece at the piece's own points, so the question was lost. Code: `_Walls` (`linked`, `run`, `sampled`, `_lattice`), `_steps` and `_behind_rooms` in `app/rules/map_area.py`; tests in `backend/tests/test_map_area.py` (`test_a_random_map_with_short_end_pieces_is_asked_about_as_drawn_whole`, the rounding-error lengths, and the order of walls).
 
@@ -263,6 +263,47 @@ Sampling only the room check along the whole wall was not enough: on map 1048 (s
 | 11 | After both: rows 2 to 7 again | as above | | the same: 0 differ on every random check; the 2000 maps drawn whole equal main's |
 
 **Speed** (fresh `map_area`, same run as main): paper sample 6.0 ms (main 6.0), the random check's maps median 4.1 ms (4.3), in pieces 6.6 ms (6.8); random maps of 400 walls inside a 110 × 90 m outline 94 ms (92), the same cut into about 1100 uneven pieces 854 ms (801): each straight wall is walked once to share out its points. After the review fixes, same run as main: 88 ms (87) and 770 ms (754).
+
+## Ties where piece ends meet (#324)
+
+**Proposed, awaiting the user's confirmation.** Since #277 two piece ends join into one straight wall when each is the other's nearest straight-on end. An exact tie (several ends at one point, as with snapped coordinates) went to the far end with the smaller coordinates, so where three ends in line meet, the wall could split, and which way depended on where the drawing sits and which way it points.
+
+**Rule.** Two piece ends link when they run straight on (within a wall's thickness, turning less than 20°) and each is the other's first choice:
+1. the nearest end; ends within a micrometre of the nearest tie with it (rounding);
+2. of a tie, the piece that turns least from this one (equal up to rounding);
+3. then the piece that carries the wall farthest on: its far end farthest along this end's direction;
+4. still tied (the same stroke drawn twice, or a fork and its mirror image): the far end's coordinates, as before.
+5. Ends left without a partner then choose again among themselves, until no new pair links.
+
+**Why.** "Farthest on" is what drawn whole means: across a joint the wall goes on, while a stroke laid over it from the joint stops inside it. Then the run samples exactly the drawn-whole points. On probe 2 that is all 81 points. The chain A-B-C would count the overlaps twice (20.4 m of run) and keep 3 of the 81. "Least turn" comes first because a longer stroke leaving the joint at a shallow angle is not the wall (row 11). Step 5 keeps a second stroke whole when both strokes are cut at the same point (row 13): without it, both its ends pick the winning pair and are left over.
+
+Pieces are letters in the order given; metres, y down. "Main" is the grouping today. Every row was also run turned 37° and 123°, with strokes flipped and in other orders: the same grouping each time (row 14: the same geometry; row 19: mirror images swap).
+
+| # | Situation | Ends that link | Runs | Main | Why |
+|---|---|---|---|---|---|
+| 1 | Probe 1, → : A (0, 5)-(10, 5), B (10, 5)-(20, 5), C (10, 5)-(16, 5) | A's end, B's start | AB + C | AC + B | B and C tie at A's end and both run dead straight; B carries on to 20, C stops at 16 inside the wall. Drawn whole: a wall 0 to 20 and a stroke 10 to 16 |
+| 2 | Probe 1, ← : A (20, 5)-(10, 5), B (10, 5)-(0, 5), C (10, 5)-(4, 5) | A, B | AB + C | AB + C | as row 1 |
+| 3 | Probe 1, ↓ : A (5, 0)-(5, 10), B (5, 10)-(5, 20), C (5, 10)-(5, 16) | A, B | AB + C | AC + B | as row 1 |
+| 4 | Probe 1, ↑ : A (5, 20)-(5, 10), B (5, 10)-(5, 0), C (5, 10)-(5, 4) | A, B | AB + C | AB + C | as row 1 |
+| 5 | Probe 2, → : A (0, 5)-(10.1, 5), B (10, 5)-(10.3, 5), C (10.2, 5)-(20, 5) | A's end, C's start | AC + B | AB + C | at A's end B starts 0.1 back and C 0.1 on: a tie. C carries the wall to 20, B stops at 10.3. A and C are the wall 0 to 20 with a 0.1 m gap, sampled exactly as drawn whole; B is a 0.3 m piece lying over the joint, its own run (like a stroke laid over the wall). **Your call:** the other reading is one chain ABC (row 16) |
+| 6 | Probe 2, ← : A (20, 5)-(9.9, 5), B (10, 5)-(9.7, 5), C (9.8, 5)-(0, 5) | A, C | AC + B | AC + B | as row 5 |
+| 7 | Probe 2, ↓ : A (5, 0)-(5, 10.1), B (5, 10)-(5, 10.3), C (5, 10.2)-(5, 20) | A, C | AC + B | AB + C | as row 5 |
+| 8 | Probe 2, ↑ : A (5, 20)-(5, 9.9), B (5, 10)-(5, 9.7), C (5, 9.8)-(5, 0) | A, C | AC + B | AC + B | as row 5 |
+| 9 | T: row 1 and a stem D (10, 5)-(10, 12) | A, B | AB + C + D | as row 1 (AC + B + D) | the stem turns 90°: never a candidate |
+| 10 | L: A (0, 5)-(10, 5), D (10, 5)-(10, 15), and C (10, 5)-(16, 5) running on from the corner | A, C | AC + D | the same | a control: only one end runs straight on, no tie |
+| 11 | Shallow stroke: A and B as row 1, C 12 m from (10, 5) at 15°, to (21.59, 8.11) | A, B | AB + C | AC + B (2 of 3 placements) | C reaches farther along A (11.6 m against 10) but turns 15°; B runs dead straight. Drawn whole: a wall and a stroke leaving its middle |
+| 12 | The cost of row 11: A (0, 5)-(10, 5), B 10 m on at a 3° kink, to (19.99, 5.52), C (10, 5)-(13, 5) dead in line | A, C | AC + B | the same or AB + C | least turn wins, so a short stroke in line beats a wall that really kinks 3°. No drawn-whole twin (A and B are not one line). **Your call:** turns within a few degrees could count as equal, so reach decides (AB + C) |
+| 13 | Two strokes cut at one point: W (0, 5)-(20, 5) as A to 10 and B from 10; V (4, 5)-(16, 5) as C (4, 5)-(10, 5) and D (10, 5)-(16, 5) | A, B; then C, D | AB + CD | AD + B + C, or A + BC + D | first A and B (they carry farthest); C's and D's ends are left and pair in step 5. Both strokes whole, every drawn-whole point kept. Without step 5: AB + C + D |
+| 14 | The same stroke twice: A (0, 5)-(10, 5), B and B' both (10, 5)-(20, 5) | A and B or B' (by order) | AB + B', or AB' + B | the same | B and B' are the same line both ways; either way the same points |
+| 15 | Chain of 4 and a stroke at its middle joint: A (0, 5)-(5, 5), B to (10, 5), C to (15, 5), D to (20, 5); E (10, 5)-(13, 5) | A-B, B-C, C-D | ABCD + E | ABE + CD (→, ↓) | at B's end C carries on to 20 (its run) and E stops at 13 |
+| 16 | Limit: a chain of 4 tiny overlapping pieces: A (0, 5)-(10.1, 5), B (10, 5)-(10.3, 5), C (10.2, 5)-(10.5, 5), D (10.4, 5)-(20, 5) | A-C, B-D | AC + BD | ABD + C or ACD + B | from A's end C carries farther than B; from D's end B farther than C. Together the two runs keep every drawn-whole point, but a 1 m outline stretch across 10 to 10.5 is split between them (the room check, #180). Pieces under 0.4 m overlapping by exactly the gap on the other side; not seen in the random checks. Preferring the piece that starts first gives ABCD here and ABC in row 5, but breaks row 17 and loses 78 of 81 points in row 5 |
+| 17 | A short stroke starting before the joint: A (0, 5)-(10, 5), B (9.9, 5)-(12, 5), C (10.1, 5)-(20, 5) | A, C | AC + B | AB + C (→, ↓) | B and C tie at 0.1 m; C carries on to 20. Drawn whole: a wall 0 to 20 and a stroke 9.9 to 12 |
+| 18 | Just outside a tie: A and B as row 1, a stroke (10.05, 5)-(17.03, 5) (#277 row 10) | A, B | AB + C | the same | B is nearer (0 against 0.05 m): no tie, as before |
+| 19 | A fork and its mirror image: A (0, 5)-(10, 5), B and C each 10 m from (10, 5), at +10° and −10° | A with the one whose far end has the smaller coordinates | AC + B (here) | the same | equal turn and reach: nothing tells them apart, so a mirror image picks the other. Neither drawn whole is one wall with A |
+
+**Checks (quick, before building).**
+- #277's random checks, 3000 maps each (short end pieces on 30% and 80% of walls, exact or rounded end points; 2.5 m pieces): 0 differ from drawn whole, under main and under the rule. They never meet a tie, so they can't choose a rule; maps drawn whole: the questions and the maps with no answers and with every answer "outside" equal main's on all 3000.
+- A new check that does meet ties, 2000 maps: each wall over 2 m, by chance, cut at a point with a stroke laid over it from the joint, or through the joint and cut there too. Does each piece carry the points of the wall and stroke drawn whole? Main misses points on 1887 and 1992 of the 2000 maps. The rule misses none. Without step 5 it misses points on 9 and 1992 maps. The questions on these maps differ from drawn whole on 20 to 30 maps under any rule: the closings read a stroke over a wall as that wall running on (#252's limit), not the runs.
 
 ## Answers that clash (#253)
 

@@ -1,9 +1,10 @@
 "use client";
 
-import { LoaderCircle, Minus, Plus } from "lucide-react";
+import { LoaderCircle, Minus, Plus, Redo2, Undo2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { EditorCanvas } from "@/components/editor-canvas";
 import { EditorRules } from "@/components/editor-rules";
+import { ShortcutsDialog } from "@/components/shortcuts-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,11 +18,11 @@ import {
 import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { draftFrom, initEditor, setTool, toLayout } from "@/lib/editor";
+import { canRedo, canUndo, deleteSelected, draftFrom, escape, initEditor, redo, setTool, toLayout, undo } from "@/lib/editor";
 import type { EditorState, Point, Tool } from "@/lib/editor";
 import { sameDraft, sizeText } from "@/lib/editor/draft";
 import { GRID } from "@/lib/editor/geometry";
-import { isTyping, keyAction } from "@/lib/editor/keys";
+import { TOOL_KEYS, isTyping, keyAction, modifierName } from "@/lib/editor/keys";
 import { saveProblem } from "@/lib/editor/save-problem";
 import {
   MAX_ZOOM,
@@ -53,7 +54,7 @@ const TOOLS: { tool: Tool; label: string; name: string; hint: string }[] = [
   { tool: "erase", label: "Erase", name: "Erase", hint: "Click a wall, a cover or a marker to remove it" },
 ];
 
-/** The editor in place of the 2D map: tools, canvas with pan and zoom, status line. Saving comes in through `footer`. */
+/** The editor in place of the 2D map: tools, canvas with pan and zoom, rule results, status line and saving. */
 export function MapEditor({
   layout,
   onCancel,
@@ -78,6 +79,7 @@ export function MapEditor({
   const [viewport, setViewport] = useState<Viewport>(() => initialViewport(start.size_m));
   const [cursor, setCursor] = useState<Point | null>(null);
   const [asking, setAsking] = useState(false);
+  const [helping, setHelping] = useState(false);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [photoOn, setPhotoOn] = useState(true);
@@ -117,17 +119,33 @@ export function MapEditor({
     }
   }
 
+  const mod = modifierName();
+  const undoable = canUndo(state) && !state.drag;
+  const redoable = canRedo(state) && !state.drag;
+
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (keyAction(event) !== "save") return;
-      event.preventDefault(); // never the browser's own save dialog
-      if (!isTyping(event.target) && !asking) void save();
+      const action = keyAction(event);
+      if (!action) return;
+      if (action === "save") event.preventDefault(); // never the browser's own save dialog
+      if (isTyping(event.target) || asking || helping || saving) return;
+      if (action === "save") {
+        if (!event.repeat) void save();
+        return;
+      }
+      event.preventDefault();
+      if (action === "help") setHelping(true);
+      else if (action === "undo") setState(undo(state));
+      else if (action === "redo") setState(redo(state));
+      else if (action === "delete") setState(deleteSelected(state).state);
+      else if (action === "escape") setState(escape(state));
+      else if (!state.drag) setState(setTool(state, action.tool));
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // `save` reads the latest state through the values below
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft, saving, dirty, asking, onSave]);
+  }, [state, saving, dirty, asking, helping, onSave]);
 
   return (
     <section aria-label="Map editor" className="@container flex flex-col gap-3">
@@ -146,10 +164,30 @@ export function MapEditor({
             {TOOLS.map(({ tool, label, name, hint }) => (
               <Tooltip key={tool}>
                 <TooltipTrigger render={<ToggleGroupItem value={tool} aria-label={name} />}>{label}</TooltipTrigger>
-                <TooltipContent>{hint}</TooltipContent>
+                <TooltipContent>
+                  {name} ({TOOL_KEYS[tool]}): {hint}
+                </TooltipContent>
               </Tooltip>
             ))}
           </ToggleGroup>
+          <div className="flex items-center gap-1" role="group" aria-label="History">
+            <Tooltip>
+              <TooltipTrigger
+                render={<Button variant="outline" size="icon" aria-label="Undo" disabled={!undoable} onClick={() => setState(undo(state))} />}
+              >
+                <Undo2 />
+              </TooltipTrigger>
+              <TooltipContent>Undo ({mod} + Z)</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger
+                render={<Button variant="outline" size="icon" aria-label="Redo" disabled={!redoable} onClick={() => setState(redo(state))} />}
+              >
+                <Redo2 />
+              </TooltipTrigger>
+              <TooltipContent>Redo ({mod} + Shift + Z)</TooltipContent>
+            </Tooltip>
+          </div>
           {hasPhoto && (
             <div className="flex items-center gap-2" role="group" aria-label="Photo">
               <Toggle variant="outline" pressed={photoOn} onPressedChange={setPhotoOn} aria-label="Show the photo">
@@ -217,6 +255,9 @@ export function MapEditor({
         <Button variant="outline" disabled={saving} onClick={cancel}>
           Cancel
         </Button>
+        <Button variant="outline" onClick={() => setHelping(true)}>
+          Keyboard shortcuts <kbd className="ml-1 rounded border px-1 text-xs">?</kbd>
+        </Button>
         {onSave && (
           <Button disabled={!canSave} onClick={() => void save()}>
             {saving && <LoaderCircle className="animate-spin" aria-hidden />}
@@ -224,6 +265,8 @@ export function MapEditor({
           </Button>
         )}
       </div>
+
+      <ShortcutsDialog open={helping} onOpenChange={setHelping} />
 
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent showCloseButton={false} className="sm:max-w-md">

@@ -549,3 +549,113 @@ test("photo: nothing is asked for without a url", () => {
   render(<MapEditor layout={layout} onCancel={() => {}} />);
   expect(screen.queryByRole("group", { name: "Photo" })).not.toBeInTheDocument();
 });
+
+const press = (key: string, init: object = {}, target: Element | Window = window) =>
+  fireEvent.keyDown(target, { key, ...init });
+const pressed = (name: string) => document.querySelector(`[aria-label="${name}"]`)?.getAttribute("aria-pressed");
+const undoButton = () => screen.getByRole("button", { name: "Undo" });
+const redoButton = () => screen.getByRole("button", { name: "Redo" });
+
+test.each([
+  ["v", "Select"], ["w", "Wall"], ["l", "Low cover"], ["f", "Full cover"],
+  ["a", "Spawn A"], ["b", "Spawn B"], ["x", "Objective X"], ["e", "Erase"],
+])("keys: %s picks the %s tool", (key, name) => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  press(key === "v" ? "e" : "v"); // start on another tool
+  press(key);
+  expect(pressed(name)).toBe("true");
+});
+
+test("keys: Delete removes the selected item, Ctrl+Z brings it back, Ctrl+Shift+Z removes it again", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  pointer("pointerDown", 10, 10); // a wall end, with the Select tool
+  pointer("pointerUp", 10, 10);
+  press("Delete");
+  expect(kinds("wall")).toHaveLength(0);
+  press("z", { ctrlKey: true });
+  expect(kinds("wall")).toHaveLength(1);
+  press("Z", { metaKey: true, shiftKey: true });
+  expect(kinds("wall")).toHaveLength(0);
+});
+
+test("keys: Esc ends the wall chain in progress", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  press("w");
+  tap(50, 40);
+  press("Escape");
+  tap(60, 40); // starts a new chain: no wall yet
+  expect(kinds("wall")).toHaveLength(1);
+});
+
+test("keys: Undo and Redo buttons wait for something to undo or redo, and do it", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  expect(undoButton()).toBeDisabled();
+  expect(redoButton()).toBeDisabled();
+  eraseWall();
+  expect(undoButton()).toBeEnabled();
+  fireEvent.click(undoButton());
+  expect(kinds("wall")).toHaveLength(1);
+  expect(undoButton()).toBeDisabled();
+  expect(redoButton()).toBeEnabled();
+  fireEvent.click(redoButton());
+  expect(kinds("wall")).toHaveLength(0);
+});
+
+test("keys: letters are left alone while typing, with Ctrl or Alt, and with Shift", () => {
+  render(
+    <>
+      <input aria-label="Note" />
+      <MapEditor layout={layout} onCancel={() => {}} check={quiet} />
+    </>,
+  );
+  const note = screen.getByLabelText("Note");
+  press("w", {}, note);
+  expect(pressed("Wall")).toBe("false");
+  press("w", { altKey: true });
+  press("W", { shiftKey: true });
+  press("w", { ctrlKey: true });
+  expect(pressed("Wall")).toBe("false");
+  eraseWall();
+  press("z", { ctrlKey: true }, note);
+  expect(kinds("wall")).toHaveLength(0); // the text box keeps its own undo
+});
+
+test("keys: a tooltip names the tool and its key", async () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  fireEvent.focus(screen.getByRole("button", { name: "Low cover" }));
+  await vi.waitFor(() =>
+    expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent("Low cover (L)"),
+  );
+});
+
+test("keys: ? opens the shortcuts list, the keys wait while it is open, Close shuts it", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} onSave={async () => {}} />);
+  press("?", { shiftKey: true });
+  const dialog = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
+  expect(dialog).toHaveTextContent("Save and re-check");
+  expect(dialog).toHaveTextContent("Delete the selected item");
+  expect(dialog).toHaveTextContent("Show this list");
+  press("w");
+  expect(pressed("Wall")).toBe("false");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  press("w");
+  expect(pressed("Wall")).toBe("true");
+});
+
+test("keys: the Keyboard shortcuts button opens the same list", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  fireEvent.click(screen.getByRole("button", { name: /Keyboard shortcuts/ }));
+  expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeInTheDocument();
+});
+
+test("keys: nothing but the save key is read while a save is on its way", () => {
+  const onSave = vi.fn(() => new Promise<void>(() => {}));
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
+  eraseWall();
+  fireEvent.click(saveButton());
+  press("w");
+  press("z", { ctrlKey: true });
+  expect(pressed("Wall")).toBe("false");
+  expect(kinds("wall")).toHaveLength(0);
+});

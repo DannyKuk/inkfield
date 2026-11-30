@@ -166,3 +166,10 @@ Where the table is silent, the code does this. Each is a unit test.
 - **Timeline:** at an `edited` event the timeline resets `finished`, `stoppedAs` and `error`, puts Check to Scene back to not started (Read stays done) and counts fix rounds from there, so each pass has its own count.
 - **Base version:** the newest layout version when Edit map was pressed, sent as `base_version`; a stale one is the server's 409.
 - **Layout:** the rules panel sits beside the canvas only when the editor itself is 48 rem wide or more (a container query, not the screen width), because the editor lives in half of the run view; narrower, the panel goes under the canvas.
+
+## Keys and undo buttons (#340)
+
+- **Keys:** the table in ui.md screen 7. Letter keys pick a tool only with no Ctrl, Cmd, Alt or Shift held; Backspace also deletes the selected item (the Delete key on a Mac keyboard). Esc cancels a drag, then the shape in progress, then deselects. Everything is read in `lib/editor/keys.ts`, from one listener in the editor.
+- **Guards:** no key does anything while a text box has the focus, while the discard question or the shortcuts list is open, or while saving. Ctrl or Cmd + S still stops the browser's own save dialog in those cases. The photo slider does not count as a text box. A tool key is ignored while an item is being dragged.
+- **Buttons:** Undo and Redo sit next to the tools and are off when there is nothing to undo or redo (and during a drag). Tooltips read "Wall (W): ..." and "Undo (Ctrl + Z)"; a Mac shows Cmd. The "Keyboard shortcuts ?" button and the ? key open the same list, which names the platform's key.
+- **Not here:** the approval-strip keys (ui.md decision 6: 1 to 3, Enter, S) belong to the fix-round cards, not the editor.

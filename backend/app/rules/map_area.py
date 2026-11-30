@@ -152,8 +152,9 @@ def _box_line(
 ) -> tuple[float, float, float, float]:
     """Markers joined on the sheet (walls only) but not in the box: of the sides the smallest such
     marker's ground runs against, the one that frees it adding the least ground moves out a cell
-    at a time (all of them together if none does alone), then `WAY_OUT_M` on, so the way out is
-    no slit. A side stops at the sheet's edge."""
+    at a time, then `WAY_OUT_M` on, so the way out is no slit. If none frees it alone, they all
+    move out past the walls and the sides it then runs against are read again. A side stops at
+    the sheet's edge."""
     points = np.array([p for w in walls for p in w] + list(markers), float)
     line = np.concatenate([points.min(axis=0), points.max(axis=0)])
     blocked = np.zeros((max(1, ceil(size_m[1] / cell_m)), max(1, ceil(size_m[0] / cell_m))), bool)
@@ -161,17 +162,19 @@ def _box_line(
         _mark_capsule(blocked, cell_m, a, b, WALL_THICKNESS_M / 2)
     pen = _Pen(Grid(size_m, cell_m, blocked), markers)
     start = line
-    while (sides := pen.sides(line)) is not None:
+    while (sides := pen.sides(line)) is not None and sides.any():
         tries = [pen.free(line, one) for one in np.eye(4, dtype=bool) if (one & sides).any()]
-        tries = [t for t in tries if t is not None] or [pen.free(line, sides)]
-        if tries[0] is None:
-            break
-        line = min(tries, key=lambda t: t[1])[0]
+        tries = [t for t in tries if t is not None]
+        if tries:
+            line = min(tries, key=lambda t: t[1])[0]
+        else:  # past the walls the new strips are open ground: the sides it touches change
+            line = pen.moved(line, sides, _PAST_WALLS)
     moved = line != start
     return tuple(float(v) for v in np.where(moved, line + _OUT * WAY_OUT_M, line))
 
 
 _OUT = np.array([-1.0, -1.0, 1.0, 1.0])  # the way each of x0, y0, x1, y1 moves out
+_PAST_WALLS = 3  # cells moved past the box line: a wall's cells reach at most one in
 
 
 class _Pen:
@@ -182,19 +185,45 @@ class _Pen:
         self.cells = [sheet.nearest_walkable(p) for p in markers]
         self.want = self._joins(label(sheet.walkable)[0])
         self.room = np.array([0.0, 0.0, *sheet.size_m])
+        rows, cols = sheet.shape
+        self.xs, self.ys = (
+            (np.arange(cols) + 0.5) * sheet.cell_m,
+            (np.arange(rows) + 0.5) * sheet.cell_m,
+        )
 
     def _joins(self, labels: np.ndarray) -> list[bool]:
         ids = [int(labels[c]) if c is not None else 0 for c in self.cells]
         return [bool(ids[i]) and ids[i] == ids[j] for i in range(3) for j in range(i + 1, 3)]
 
-    def _labels(self, line: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        box = _box_cells(self.sheet, tuple(line + _OUT * MAP_MARGIN_M), self.markers)
-        return box, label(box & self.sheet.walkable)[0]
+    def _labels(self, line: np.ndarray) -> tuple[np.ndarray, np.ndarray, int]:
+        """The box's walk ground labelled, labelled only in its window: (labels, extent as
+        row0, row1, col0, col1, its cells)."""
+        x0, y0, x1, y1 = line + _OUT * MAP_MARGIN_M
+        c0, c1 = np.searchsorted(self.xs, x0, "left"), np.searchsorted(self.xs, x1, "right")
+        r0, r1 = np.searchsorted(self.ys, y0, "left"), np.searchsorted(self.ys, y1, "right")
+        own = [self.sheet.cell_of(p) for p in self.markers]
+        top, left = min(r0, *(r for r, _ in own)), min(c0, *(c for _, c in own))
+        bottom, right = max(r1, *(r + 1 for r, _ in own)), max(c1, *(c + 1 for _, c in own))
+        box = np.zeros((bottom - top, right - left), bool)
+        box[r0 - top : r1 - top, c0 - left : c1 - left] = True
+        for r, c in own:
+            box[r - top, c - left] = True  # a marker's own cell is always on the map
+        labels = np.zeros(self.sheet.shape, np.int32)
+        walk = box & self.sheet.walkable[top:bottom, left:right]
+        labels[top:bottom, left:right] = label(walk)[0]
+        rows, cols = np.nonzero(box)
+        extent = np.array(
+            [rows.min() + top, rows.max() + top, cols.min() + left, cols.max() + left]
+        )
+        return labels, extent, int(box.sum())
+
+    def _room(self, line: np.ndarray) -> np.ndarray:
+        return np.where(_OUT < 0, line > self.room, line < self.room)
 
     def sides(self, line: np.ndarray) -> np.ndarray | None:
         """None when the box pens nobody; else the sides with room that the smallest penned
         marker's ground runs against (x0, y0, x1, y1)."""
-        box, labels = self._labels(line)
+        labels, (r0, r1, c0, c1), _ = self._labels(line)
         joins = self._joins(labels)
         if joins == self.want:
             return None
@@ -207,31 +236,30 @@ class _Pen:
             for k in (i, j)
             if ids[k]
         }
-        room = np.where(_OUT < 0, line > self.room, line < self.room)
         if not short:
-            return room
+            return self._room(line)
         rows, cols = np.nonzero(labels == min(short, key=lambda i: ((labels == i).sum(), i)))
-        in_rows, in_cols = np.nonzero(box)
-        touched = np.array(
-            [
-                cols.min() == in_cols.min(),
-                rows.min() == in_rows.min(),
-                cols.max() == in_cols.max(),
-                rows.max() == in_rows.max(),
-            ]
-        )
-        return touched & room
+        touched = [cols.min() == c0, rows.min() == r0, cols.max() == c1, rows.max() == r1]
+        return np.array(touched) & self._room(line)
+
+    def moved(self, line: np.ndarray, sides: np.ndarray, cells: int) -> np.ndarray:
+        """These sides moved out `cells` cells, each stopping at the sheet's edge."""
+        for _ in range(cells):
+            line = np.where(sides & self._room(line), line + _OUT * self.sheet.cell_m, line)
+        return line
 
     def free(self, line: np.ndarray, sides: np.ndarray) -> tuple[np.ndarray, int] | None:
         """These sides moved out a cell at a time until two more markers join: the line and the
-        box's cells then; None if they reach the sheet's edge first."""
-        before = self._joins(self._labels(line)[1])
-        step = _OUT * self.sheet.cell_m
-        while (moving := sides & np.where(_OUT < 0, line > self.room, line < self.room)).any():
-            line = np.where(moving, line + step, line)
-            box, labels = self._labels(line)
+        box's cells then; None if they don't within `_PAST_WALLS` cells, where the strip is open
+        ground, or the sheet's edge."""
+        before = self._joins(self._labels(line)[0])
+        for _ in range(_PAST_WALLS):
+            if not (sides & self._room(line)).any():
+                return None
+            line = self.moved(line, sides, 1)
+            labels, _, size = self._labels(line)
             if self._joins(labels) != before:
-                return line, int(box.sum())
+                return line, size
         return None
 
 

@@ -29,7 +29,7 @@ def test_a_gap_the_map_area_closes_gets_one_barrier_on_its_closing_line():
     layout = paper()
     grid = Grid.from_layout(layout)
     config = load_config()
-    gaps = open_gaps(layout, grid, map_area(layout, grid, config), config["map_area"]["max_gap_m"])
+    gaps = open_gaps(layout, grid, ~map_area(layout, grid, config), config["map_area"]["max_gap_m"])
     found = barriers(layout)
     assert len(gaps) == len(found) == 1
     (a, b), box = gaps[0], found[0]

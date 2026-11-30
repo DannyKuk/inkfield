@@ -39,7 +39,7 @@ def scene_spec(layout: Layout, theme: str = "industrial", seed: int = 1) -> Scen
         grid = Grid.from_layout(layout)
         config = load_config()
         on_map = map_area(layout, grid, config)
-        for a, b in open_gaps(layout, grid, on_map, config["map_area"]["max_gap_m"]):
+        for a, b in open_gaps(layout, grid, ~on_map, config["map_area"]["max_gap_m"]):
             shapes.extend(edge_barrier(th, a, b))
     return SceneSpec(primitives=shapes, size_m=layout.size_m, sky=th.sky, lighting=th.lighting)
 

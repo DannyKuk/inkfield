@@ -4,7 +4,7 @@ import math
 from collections.abc import Callable, Mapping
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.fixes.actions import ActionRefused
 from app.fixes.cards import _place
@@ -59,8 +59,9 @@ def add_fence(layout: Layout, fence: AddFence) -> Layout:
     cover = {"points": fence_points(fence.a, fence.b), "height": "low"}
     try:
         return Layout.model_validate({**data, "covers": [*data["covers"], cover]})
-    except ValueError as err:
-        raise ActionRefused(f"the fence does not fit the map ({err})") from err
+    except ValidationError as err:
+        why = err.errors()[0]["msg"].removeprefix("Value error, ")
+        raise ActionRefused(f"the fence does not fit the map ({why})") from err
 
 
 def _crosses(a: Point, b: Point, c: Point, d: Point) -> bool:

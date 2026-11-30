@@ -31,12 +31,12 @@ Starting from an image takes png, jpg or heic up to 15 MB; a layout body up to 1
 | `id` | string | Run id (use it in URLs) |
 | `created`, `updated` | string | ISO 8601 time |
 | `status` | `queued`, `running`, `waiting`, `done`, `stalled`, `failed` | `waiting` = paused on `question`; `stalled` = a crash stopped it |
-| `stage` | string or null | Last finished stage: `read`, `check`, `playtest`, `propose_fixes`, `approve`, `apply`, `scene`; while waiting, the stage that asks: `read_question` (reading a sketch) or `approve` |
+| `stage` | string or null | Last finished stage: `read`, `check`, `playtest`, `propose_fixes`, `approve`, `apply`, `openings`, `approve_fence`, `apply_fence`, `scene`; while waiting, the stage that asks: `read_question` (reading a sketch), `approve` or `approve_fence` |
 | `cost_usd` | number | Model spend so far: every call on the run's ledger, also those of a stage that failed |
 | `error` | string or null | Set when `status` is `failed` |
 | `question` | Question or null | Set while `status` is `waiting` |
 | `layout` | Layout or null | Newest layout version |
-| `versions` | list of objects with `version`, `stage`, `note`, `round`, `option`, `cost` | One per layout change; the first is what was read. `stage` is `read`, `apply` or `edit` (saved from the editor, `note` "Edited"). A version made by `apply` names its fix `round`, the approved `option` id and its change `cost` (`note` is the option's label); the others have them null. An `apply` belongs to the pass that starts at the nearest `edit` before it (or at version 1) |
+| `versions` | list of objects with `version`, `stage`, `note`, `round`, `option`, `cost` | One per layout change; the first is what was read. `stage` is `read`, `apply`, `apply_fence` (a low fence from the Openings step: `option` and `cost` set, `round` null, `note` the card's label) or `edit` (saved from the editor, `note` "Edited"). A version made by `apply` names its fix `round`, the approved `option` id and its change `cost` (`note` is the option's label); the others have them null. An `apply` belongs to the pass that starts at the nearest `edit` before it (or at version 1) |
 | `stages` | list of Stage | Every stage run so far, oldest first |
 
 ### Stage

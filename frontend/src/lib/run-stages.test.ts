@@ -200,7 +200,12 @@ test("the Openings step after the rounds belongs to the fix stage", () => {
 test("a met goal with no fence still reads as no fix needed; a fence alone is a fix", () => {
   const met = [started("playtest"), finishedStage("playtest"), started("openings"), finishedStage("openings")];
   expect(fixOf([...met, started("scene")])).toMatchObject({ status: "skipped", note: "Not needed, the map met the goal" });
-  const fence = [...met, started("apply_fence"), finishedStage("apply_fence"), started("scene")];
+  // as the graph runs it: the fence, the rules and bots again, the step looks again, the scene
+  const again = [started("check"), finishedStage("check"), started("playtest"), finishedStage("playtest")];
+  const fence = [
+    ...[...met, started("approve_fence"), finishedStage("approve_fence"), started("apply_fence"), finishedStage("apply_fence")],
+    ...[...again, started("openings"), finishedStage("openings"), started("scene")],
+  ];
   expect(fixOf(fence)).toMatchObject({ status: "done", note: "A low fence added" });
 });
 

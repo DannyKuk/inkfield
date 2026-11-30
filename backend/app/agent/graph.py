@@ -215,6 +215,8 @@ def build_graph(
             settings.fix_rounds == "luna",
         )
         progress("openings", progress=1.0)
+        for note in found["notes"]:  # with no card left the step asks nothing: the log says why
+            log.info("openings: %s", note)
         return {"openings": found, "openings_pass": current_pass(state)}
 
     def approve_fence(state: PipelineState, config: RunnableConfig) -> PipelineState:

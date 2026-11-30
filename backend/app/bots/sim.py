@@ -114,14 +114,18 @@ def play_round(arena: Arena, seed: int, record: bool = False) -> RoundResult:
         # --- perception and shooting (simultaneous) ---
         dmg: list[Bot] = []
         engaged: set[int] = set()
+        seen_by: dict[int, list[tuple[float, Bot]]] = {b.id: [] for b in alive}
+        team_b = [e for e in alive if e.team == "B"]
+        for a in alive:
+            if a.team != "A":
+                continue
+            for e in team_b:  # each pair once: sight and distance are symmetric
+                d = math.dist(a.pos, e.pos)
+                if d < SIGHT_RANGE_M and arena.los(a.cell, e.cell):
+                    seen_by[a.id].append((d, e))
+                    seen_by[e.id].append((d, a))
         for b in alive:
-            vis = []
-            for e in alive:
-                if e.team == b.team:
-                    continue
-                d = math.dist(b.pos, e.pos)
-                if d < SIGHT_RANGE_M and arena.los(b.cell, e.cell):
-                    vis.append((d, e))
+            vis = seen_by[b.id]
             if not vis:
                 b.seen.clear()
                 continue

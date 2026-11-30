@@ -482,3 +482,19 @@ test("an edit made on the canvas: Cancel asks, Keep editing keeps it, Discard re
   expect(screen.getByRole("region", { name: "Rule results" })).toBeInTheDocument();
   vi.restoreAllMocks();
 });
+
+test("the editor traces the run's sheet picture, from <api>/runs/<id>/sketch.png", async () => {
+  // jsdom loads no pictures: a stand-in `Image` that loads at once.
+  class FakeImage {
+    onload: (() => void) | null = null;
+    set src(_: string) {
+      queueMicrotask(() => this.onload?.());
+    }
+  }
+  vi.stubGlobal("Image", FakeImage);
+  render(<MapPanel runId="r1" events={played} baseUrl="http://api.test/" />);
+  await screen.findByRole("region", { name: "Rule results" });
+  fireEvent.click(screen.getByRole("button", { name: "Edit map" }));
+  const photo = await screen.findByTestId("editor-photo");
+  expect(photo).toHaveAttribute("href", "http://api.test/runs/r1/sketch.png");
+});

@@ -95,7 +95,7 @@ def test_first_stretch_runs_every_stage_in_order_up_to_the_question(client: Test
     assert names[-1] == "question"
     assert set(names) == {"stage_started", "progress", "stage_finished", "question"}
 
-    stages = ["read", "check", "playtest", "propose_fixes"]
+    stages = ["check", "playtest", "propose_fixes"]
     by_stage = {s: [e["event"] for e in events if e["data"].get("stage") == s] for s in stages}
     for stage in stages:  # started, then progress, then finished
         assert by_stage[stage][0] == "stage_started"
@@ -109,6 +109,19 @@ def test_first_stretch_runs_every_stage_in_order_up_to_the_question(client: Test
     assert progress == sorted(progress) and progress[-1] == 1.0
     question = events[-1]["data"]
     assert question["round"] == 1 and question["interrupt_id"] and question["options"]
+
+
+def test_a_run_from_a_layout_is_not_read(client: TestClient) -> None:
+    run_id = start_run(client)
+    events = read_events(client, run_id, at_question)
+
+    assert all(e["data"].get("stage") != "read" for e in events)
+    assert events[0]["event"] == "stage_started" and events[0]["data"]["stage"] == "check"
+    run = client.get(f"/runs/{run_id}").json()
+    assert [(v["version"], v["stage"], v["note"]) for v in run["versions"]] == [
+        (1, "drawn", "Drawn")
+    ]
+    assert "read" not in [s["stage"] for s in run["stages"]]
 
 
 def test_events_arrive_while_the_run_is_still_working(
@@ -129,8 +142,8 @@ def test_events_arrive_while_the_run_is_still_working(
 
     events = read_events(client, start_run(client), release_once_check_has_started)
     assert [e["data"]["stage"] for e in events if e["event"] == "stage_started"][:2] == [
-        "read",
         "check",
+        "playtest",
     ]
     assert events[-1]["event"] == "question"
 
@@ -245,7 +258,7 @@ def test_error_event_when_a_node_raises(
     assert events[-1]["event"] == "error"
     assert events[-1]["data"]["stage"] == "check"
     assert "RuntimeError" in events[-1]["data"]["message"]
-    assert [e["data"]["stage"] for e in events if e["event"] == "stage_finished"] == ["read"]
+    assert [e["data"]["stage"] for e in events if e["event"] == "stage_finished"] == []
 
 
 def test_unknown_run_and_bad_last_event_id(client: TestClient) -> None:

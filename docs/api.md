@@ -8,7 +8,7 @@ JSON in and out, metres in layouts ([layout contract](design.md), schema in [lay
 
 | Method and path | Body | Answer |
 |---|---|---|
-| `POST /runs` | `multipart/form-data` with a file in `image`, or `application/json` `{"layout": Layout}` | 202 + Run |
+| `POST /runs` | `multipart/form-data` with a file in `image`, or `application/json` `{"layout": Layout}` (a drawn map: no reading, the run starts at `check`; the size caps apply, 422 `validation_error`, 413 over 1 MB) | 202 + Run |
 | `GET /runs/{id}` | none | 200 + Run |
 | `POST /runs/{id}/answer` | `{"interrupt_id": string, "answer": string}`, `Content-Type: application/json` (else 415 `unsupported_media_type`), at most 16 kB (else 413 `too_large`; room for the longest letters answer with its quotes escaped) | 202 + Run |
 | `POST /runs/{id}/layout` | `{"layout": Layout, "base_version": number}`, `application/json` (else 415), up to 1 MB | 202 + Run, or 409 `conflict`, 422 `no_change` ([saving an edit](#saving-an-edit-post-runsidlayout)) |
@@ -36,7 +36,7 @@ Starting from an image takes png, jpg or heic up to 15 MB; a layout body up to 1
 | `error` | string or null | Set when `status` is `failed` |
 | `question` | Question or null | Set while `status` is `waiting` |
 | `layout` | Layout or null | Newest layout version |
-| `versions` | list of objects with `version`, `stage`, `note`, `round`, `option`, `cost` | One per layout change; the first is what was read. `stage` is `read`, `apply`, `apply_fence` (a low fence from the Openings step: `option` and `cost` set, `round` null, `note` the card's label) or `edit` (saved from the editor, `note` "Edited"). A version made by `apply` names its fix `round`, the approved `option` id and its change `cost` (`note` is the option's label); the others have them null. An `apply` belongs to the pass that starts at the nearest `edit` before it (or at version 1) |
+| `versions` | list of objects with `version`, `stage`, `note`, `round`, `option`, `cost` | One per layout change; the first is what was read, or for a run started from a layout, the drawn map. `stage` is `read`, `drawn` (a run started from a layout: `note` "Drawn"), `apply`, `apply_fence` (a low fence from the Openings step: `option` and `cost` set, `round` null, `note` the card's label) or `edit` (saved from the editor, `note` "Edited"). A version made by `apply` names its fix `round`, the approved `option` id and its change `cost` (`note` is the option's label); the others have them null. An `apply` belongs to the pass that starts at the nearest `edit` before it (or at version 1) |
 | `stages` | list of Stage | Every stage run so far, oldest first |
 
 ### Stage
@@ -57,7 +57,7 @@ One entry each time a stage ran (`read` and the stages that ask run more than on
 
 `{interrupt_id, round, question, options, skip}`, plus `kind` on the questions asked while reading a sketch and on the fix-round question. `options` is a list of `{id, label, ...}` (extra fields depend on the question; those of a fix round are [below](#fix-round-question)). `skip` is the id that means "none of these". The `answer` is an option `id` or `skip` (a fix round also takes `stop` and `retry`), except for `letters` and `letter_wall` (below).
 
-While reading an uploaded sketch the run can ask first: `round` is 0, the run's `stage` is `read_question`, one question at a time. Nothing is read into a layout (`versions` stays empty) until every one is answered. Reading an upload sends `read` progress 0 then 1, and `read` can start again several times (after each Jev call and each answer); a run from a layout reads once.
+While reading an uploaded sketch the run can ask first: `round` is 0, the run's `stage` is `read_question`, one question at a time. Nothing is read into a layout (`versions` stays empty) until every one is answered. Reading an upload sends `read` progress 0 then 1, and `read` can start again several times (after each Jev call and each answer). A run started from a layout does not read: it has no `read` events or stage rows, version 1 is the layout as sent (`stage` `drawn`), and the first stage is `check`.
 
 | `kind` | When | Extra option fields | `answer` |
 |---|---|---|---|

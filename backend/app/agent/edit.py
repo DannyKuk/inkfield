@@ -35,32 +35,46 @@ def _within(inner: np.ndarray, outer: np.ndarray) -> bool:
     return not (inner[:rows, :cols] & ~outer[: inner.shape[0], : inner.shape[1]]).any()
 
 
-def _holds(edited: Layout, then: np.ndarray, ground: Callable[[Layout], np.ndarray]) -> bool:
-    """What `ground` takes, with the fences and without, lies within `then`; without, not empty."""
-    open_edited = unfenced(edited)
-    now = ground(open_edited)
-    if not (now.any() and _within(now, then)):
+def _holds(edited: Layout, base: Layout, ground: Callable[[Layout], np.ndarray]) -> bool:
+    """What `ground` takes on `edited` is not empty and lies within what it took on `base`, on
+    the maps as they are or, with the fences, within either and without them within the open."""
+    now, then = ground(edited), ground(base)
+    if now.any() and _within(now, then):
+        return True
+    open_edited, open_base = unfenced(edited), unfenced(base)
+    if open_edited is edited and open_base is base:
         return False
-    return open_edited is edited or _within(ground(edited), then)
+    now_open, then_open = ground(open_edited), ground(open_base)
+    if not (now_open.any() and _within(now_open, then_open)):
+        return False
+    return _within(now, _union(then, then_open))
+
+
+def _union(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Cells in either grid; both start top-left with the same cell size."""
+    out = np.zeros(np.maximum(a.shape, b.shape), bool)
+    out[: a.shape[0], : a.shape[1]] |= a
+    out[: b.shape[0], : b.shape[1]] |= b
+    return out
 
 
 def kept_outside(edited: Layout, base: Layout) -> Layout:
     """`edited` with only the points that were answered on `base` and take no ground there that
     they did not take on `base`; any other point is dropped, so its ground stays on the map.
 
-    Both maps are compared without their approved fences too: a fence shuts the ground its gap's
-    answer names, and taking the fence out must not hand that ground to the map unasked.
+    When that fails, both maps are compared without their approved fences too: a fence shuts the
+    ground its gap's answer names, and taking the fence out must not hand that ground to the map
+    unasked.
     Together the kept points may also take ground markers reach only through their regions; if
     that is more than the base's answers took together, every point is dropped."""
     answered = {tuple(p) for p in base.outside}
-    open_base = unfenced(base)
     kept = []
     for point in edited.outside:
         if tuple(point) not in answered:
             continue
-        if _holds(edited, taken(open_base, point), partial(taken, point=point)):
+        if _holds(edited, base, partial(taken, point=point)):
             kept.append(point)
     out = edited.model_copy(update={"outside": kept})
-    if kept and not _holds(out, lost(open_base), lost):
+    if kept and not _holds(out, base, lost):
         return edited.model_copy(update={"outside": []})
     return out

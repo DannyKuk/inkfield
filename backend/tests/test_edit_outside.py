@@ -11,7 +11,7 @@ from app.rules.border import open_edges
 from app.rules.grid import Grid
 from app.rules.map_area import map_area
 from app.scene.build import scene_spec
-from tests.test_map_area import SLANTED, SLANTED_LOST, answered, lost
+from tests.test_map_area import SLANTED, SLANTED_LOST, THREE_QUESTIONS, answered, lost
 from tests.test_rules_geometry import make
 
 WALLS = SLANTED["walls"]
@@ -135,6 +135,8 @@ SHRUNK = slanted([*WALLS[:2], ((45.0, 36.0), (7.0, 33.0)), WALLS[3]]).walls
 FENCE_CASES = {
     "F1 the fence taken out": (FENCED, covers(FENCED), True, OFF),
     "F3 the fence dragged off the gap": (FENCED, covers(FENCED, moved(FENCE, 20, -15)), True, OFF),
+    # dragged into the ground behind: the map area reads it as drawn there, as on main
+    "F3b the fence dragged outward": (FENCED, covers(FENCED, moved(FENCE, -1, 1)), True, JOINED),
     "F4 the fence cut to half": (FENCED, covers(FENCED, HALF), True, OFF),
     "F8 one of two fences taken out": (TWICE, covers(TWICE, TWICE.covers[0]), True, OFF),
     "F8 both fences taken out": (TWICE, covers(TWICE), True, OFF),
@@ -159,7 +161,7 @@ def test_an_approved_fence_does_not_change_what_the_answer_names(
 ) -> None:
     out = kept_outside(edited, base)
     assert out.outside == (BASE.outside if kept else [])
-    assert off_and_barriers(out) == (off, 1 if kept else 0)
+    assert off_and_barriers(out) == (off, 0 if off == JOINED else 1)  # joined: no gap barrier
 
 
 def test_f2_a_save_that_keeps_the_fence_keeps_the_answer_for_a_later_save() -> None:
@@ -193,3 +195,25 @@ def test_f6_the_users_own_cover_across_the_gap_is_read_as_before() -> None:
     assert drawn.outside == []  # the gap drawn closed, as O4
     after = kept_outside(covers(drawn), drawn)
     assert after.outside == [] and off_and_barriers(after) == (JOINED, 0)  # as O7
+
+
+THREE = answered(make(**THREE_QUESTIONS))
+
+
+@pytest.mark.parametrize(
+    "gap",
+    [AddFence(a=(33.07, 9.95), b=(29.34, 9.95)), AddFence(a=(44.48, 38.66), b=(44.48, 35.55))],
+    ids=["top gap", "right gap"],
+)
+def test_f10_one_gap_fenced_of_several_into_one_area_keeps_every_answer(gap: AddFence) -> None:
+    """With one of two gaps fenced, each answer behind them takes more than without the fence."""
+    fenced = add_fence(THREE, gap)
+    assert [int(taken(fenced, p).sum()) for p in fenced.outside] == [486, 64, 486]
+    assert kept_outside(fenced, fenced) == fenced  # an unchanged save is still no change
+    x, y = fenced.markers.objective
+    markers = fenced.markers.model_copy(update={"objective": (x - 0.3, y)})
+    nudged = kept_outside(fenced.model_copy(update={"markers": markers}), fenced)
+    removed = kept_outside(covers(nudged), nudged)
+    for out in (nudged, removed):
+        assert out.outside == THREE.outside
+        assert int((~map_area(out, Grid.from_layout(out))).sum()) == 11540

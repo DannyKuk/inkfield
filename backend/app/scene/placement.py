@@ -211,7 +211,7 @@ def _open_gaps(
     layout: Layout, grid: Grid, on_map: np.ndarray, max_gap_m: float
 ) -> tuple[np.ndarray, np.ndarray] | None:
     """Open gaps in the outline as segment ends; None when there are none."""
-    gaps = open_gaps(layout, grid, on_map, max_gap_m)
+    gaps = open_gaps(layout, grid, ~on_map, max_gap_m)
     if not gaps:
         return None
     return np.array([g[0] for g in gaps], float), np.array([g[1] for g in gaps], float)

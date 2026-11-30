@@ -101,6 +101,47 @@ def test_edge_cases_match() -> None:
             assert np.array_equal(new, old), (a, b, radius)
 
 
+def nudged(v: float, ulps: int) -> float:
+    for _ in range(abs(ulps)):
+        v = math.nextafter(v, math.inf if ulps > 0 else -math.inf)
+    return v
+
+
+@pytest.mark.parametrize("cell_m", [0.5, 0.1])
+def test_walls_on_a_band_edge_nudged_by_ulps_match(cell_m: float) -> None:
+    rnd = random.Random(11)
+    shape = (math.ceil(15 / cell_m), math.ceil(20 / cell_m))
+    for _ in range(600):
+        radius = rnd.choice([0.05, 0.15, 0.2, 0.3])
+        row = rnd.randrange(shape[0])
+        y = nudged(
+            rnd.choice([row * cell_m - radius, (row + 1) * cell_m + radius]), rnd.randint(-3, 3)
+        )
+        x = rnd.uniform(0, 20)
+        kind = rnd.choice(["sloped", "steep", "ulp_flat", "flat"])
+        if kind == "sloped":
+            turn, length = rnd.uniform(0.05, 1.5) * rnd.choice([-1, 1]), rnd.uniform(1, 20)
+            b = (x + length * math.cos(turn), y + length * math.sin(turn))
+        elif kind == "steep":
+            b = (x + rnd.uniform(-0.5, 0.5), y + rnd.choice([-1, 1]) * rnd.uniform(1, 10))
+        elif kind == "ulp_flat":
+            b = (x + rnd.uniform(-20, 20), nudged(y, rnd.choice([-3, -2, -1, 1, 2, 3])))
+        else:
+            b = (x + rnd.uniform(-20, 20), y)
+        a = (x, y)
+        if rnd.random() < 0.5:
+            a, b = b, a
+        new, old = both(shape, cell_m, a, b, radius)
+        assert np.array_equal(new, old), (a, b, radius)
+
+
+def test_a_nearly_flat_wall_on_a_band_edge_loses_no_cell() -> None:
+    a, b = (5.0, 8.299999999999997), (30.0, 8.300000000000002)
+    new, old = both((60, 80), CELL_M, a, b, 0.2)
+    assert old.sum() == 79
+    assert np.array_equal(new, old)
+
+
 @pytest.mark.parametrize("name", SAMPLES)
 def test_the_samples_give_the_same_grid(name: str) -> None:
     layout = Layout.model_validate(json.loads((FIXTURES / f"{name}.layout.json").read_text()))

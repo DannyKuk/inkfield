@@ -185,14 +185,16 @@ def _mark_capsule(
     row0, row1, col0, col1 = window
     rows = np.arange(row0, row1 + 1)
     # per row, the part of the segment within `radius` of the row; a cell is only a candidate
-    # when its columns reach that part's x range (one cell of slack each side keeps it a superset)
-    lo_y, hi_y = rows * cell_m - radius, (rows + 1) * cell_m + radius
+    # when its columns reach that part's x range; a cell of slack in y and in x keeps the band a
+    # superset, so a wall tilted by a few ulps on a band edge loses no cell to rounding
+    lo_y, hi_y = rows * cell_m - radius - cell_m, (rows + 1) * cell_m + radius + cell_m
     dy = b[1] - a[1]
     if dy == 0:
         t_lo, t_hi = np.zeros(len(rows)), np.ones(len(rows))
         keep = (lo_y <= a[1]) & (a[1] <= hi_y)
     else:
-        t1, t2 = (lo_y - a[1]) / dy, (hi_y - a[1]) / dy
+        with np.errstate(over="ignore"):  # a tilt of a few ulps divides to a huge t, clipped below
+            t1, t2 = (lo_y - a[1]) / dy, (hi_y - a[1]) / dy
         t_lo, t_hi = np.maximum(np.minimum(t1, t2), 0.0), np.minimum(np.maximum(t1, t2), 1.0)
         keep = t_lo <= t_hi
     x_lo = a[0] + (b[0] - a[0]) * t_lo

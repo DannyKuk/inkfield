@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { LayoutCheck, RuleResult } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import { MapEditor } from "./map-editor";
@@ -33,6 +33,20 @@ const kinds = (name: string) => document.querySelectorAll(`[data-kind="${name}"]
 beforeEach(() => {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(RECT);
 });
+
+afterEach(() => vi.unstubAllGlobals());
+
+// jsdom loads no pictures: a stand-in `Image` that answers at once.
+function picturesLoad(ok: boolean) {
+  class FakeImage {
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    set src(_: string) {
+      queueMicrotask(() => (ok ? this.onload : this.onerror)?.());
+    }
+  }
+  vi.stubGlobal("Image", FakeImage);
+}
 
 test("has the eight tools, Select first and chosen", () => {
   render(<MapEditor layout={layout} onCancel={() => {}} />);
@@ -366,4 +380,57 @@ test("live rules: a failed check says so and Try again asks again", async () => 
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("region", { name: "Rule results" })).toBeInTheDocument();
   expect(screen.queryByText("Rule check failed")).not.toBeInTheDocument();
+});
+
+const photo = () => screen.queryByTestId("editor-photo");
+
+test("photo: the picture covers the whole map, corner to corner in metres", async () => {
+  picturesLoad(true);
+  const tall: Layout = { ...layout, size_m: [80, 53.333] };
+  render(<MapEditor layout={tall} onCancel={() => {}} photoUrl="http://api.test/runs/r1/sketch.png" />);
+  const image = await screen.findByTestId("editor-photo");
+  expect(image).toHaveAttribute("href", "http://api.test/runs/r1/sketch.png");
+  expect(image).toHaveAttribute("x", "0");
+  expect(image).toHaveAttribute("y", "0");
+  expect(image).toHaveAttribute("width", "80");
+  expect(image).toHaveAttribute("height", "53.333");
+  expect(image).toHaveAttribute("preserveAspectRatio", "none");
+  expect(image).toHaveAttribute("pointer-events", "none");
+});
+
+test("photo: the slider sets its opacity and the switch hides it", async () => {
+  picturesLoad(true);
+  render(<MapEditor layout={layout} onCancel={() => {}} photoUrl="http://api.test/runs/r1/sketch.png" />);
+  await screen.findByTestId("editor-photo");
+  expect(photo()).toHaveAttribute("opacity", "0.4");
+  fireEvent.change(screen.getByRole("slider", { name: "Photo opacity" }), { target: { value: "70" } });
+  expect(photo()).toHaveAttribute("opacity", "0.7");
+  fireEvent.click(screen.getByRole("button", { name: "Show the photo" }));
+  expect(photo()).not.toBeInTheDocument();
+  expect(screen.getByRole("slider", { name: "Photo opacity" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Show the photo" }));
+  expect(photo()).toHaveAttribute("opacity", "0.7");
+});
+
+test("photo: a click on the map still lands where the cursor is", async () => {
+  picturesLoad(true);
+  render(<MapEditor layout={layout} onCancel={() => {}} photoUrl="http://api.test/runs/r1/sketch.png" />);
+  await screen.findByTestId("editor-photo");
+  fireEvent.click(screen.getByRole("button", { name: "Wall" }));
+  tap(50, 40);
+  tap(60, 40);
+  expect(kinds("wall")).toHaveLength(2);
+});
+
+test("photo: no controls and no picture when the run has none", async () => {
+  picturesLoad(false);
+  render(<MapEditor layout={layout} onCancel={() => {}} photoUrl="http://api.test/runs/r1/sketch.png" />);
+  await new Promise((done) => setTimeout(done, 10));
+  expect(photo()).not.toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: "Photo" })).not.toBeInTheDocument();
+});
+
+test("photo: nothing is asked for without a url", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} />);
+  expect(screen.queryByRole("group", { name: "Photo" })).not.toBeInTheDocument();
 });

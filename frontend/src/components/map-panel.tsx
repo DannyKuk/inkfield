@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CardDescription } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { Playtest, RunEvent, RunVersion } from "@/lib/api";
+import { createApi, type Playtest, type RunEvent, type RunVersion } from "@/lib/api";
 import { currentCheck, currentPlaytest, layoutProblem, rateText } from "@/lib/map-2d";
 import { deriveTimeline } from "@/lib/run-stages";
 import { useRunResults } from "@/lib/use-run-results";
@@ -106,7 +106,7 @@ export function MapPanel({
   const problem = layoutProblem(layout.data.layout);
   if (problem) return <Problem title="The map couldn't be drawn" text={problem} />;
 
-  if (editing) return <MapEditor layout={layout.data.layout} baseUrl={baseUrl} onCancel={() => setEditing(false)} />;
+  if (editing) return <MapEditor layout={layout.data.layout} baseUrl={baseUrl} photoUrl={createApi({ baseUrl }).sketchUrl(runId)} onCancel={() => setEditing(false)} />;
 
   const newest = layout.data.versions.reduce<RunVersion | null>(
     (top, v) => (!top || v.version > top.version ? v : top),

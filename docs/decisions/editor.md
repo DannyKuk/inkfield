@@ -150,3 +150,9 @@ Where the table is silent, the code does this. Each is a unit test.
 - **While waiting:** the last result stays, faded, until the new one arrives; if the check fails, an alert with Try again shows over the faded last result.
 - **Missing marker:** nothing is asked; the panel says "Place A, B and X to check the rules".
 - **Bots:** always "Bots: not run yet" in the editor; they run on Save and re-check.
+
+## Photo underneath (#344)
+
+- **Source:** `GET /runs/{id}/sketch.png`, the picture the reader read. It is stretched over the whole map, corner to corner: its top-left is (0, 0) m and its bottom-right is `size_m` (the reader saves it as wide as the map). It does not take clicks and sits under the grid.
+- **Controls:** a Photo switch and an opacity slider (5 to 100%, 40% to start). Off hides the picture and greys the slider. The choice is not kept between editor visits.
+- **No photo:** a run that did not start from a picture (a drawn map, a sample layout) answers 404; the editor then shows no switch, no slider and no picture.

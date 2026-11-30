@@ -131,6 +131,11 @@ test("checkLayout posts the layout as JSON to /check", async () => {
   expect(new Headers(init?.headers).get("Content-Type")).toBe("application/json");
 });
 
+test("sketchUrl is the full URL of the run's sheet picture", () => {
+  const { api } = stubApi(() => json({}));
+  expect(api.sketchUrl("abc 123")).toBe("http://api.test/runs/abc%20123/sketch.png");
+});
+
 test("a result that is not made yet is an ApiError not_ready", async () => {
   const { api } = stubApi(() =>
     json({ error: { code: "not_ready", message: "the scene of this run is not there yet" } }, 404),

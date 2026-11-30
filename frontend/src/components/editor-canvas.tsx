@@ -96,7 +96,10 @@ export function EditorCanvas({
   viewport,
   onViewport,
   onCursor,
+  photo,
 }: {
+  /** A picture drawn under the map, stretched over the whole of it. */
+  photo?: { url: string; opacity: number };
   state: EditorState;
   onState: (next: EditorState) => void;
   viewport: Viewport;
@@ -335,6 +338,19 @@ export function EditorCanvas({
               <path d="M 10 0 H 0 V 10" className="fill-none stroke-border" strokeWidth={0.1} />
             </pattern>
           </defs>
+          {photo && (
+            <image
+              href={photo.url}
+              x={0}
+              y={0}
+              width={size[0]}
+              height={size[1]}
+              preserveAspectRatio="none"
+              opacity={photo.opacity}
+              pointerEvents="none"
+              data-testid="editor-photo"
+            />
+          )}
           <rect width={size[0]} height={size[1]} fill="url(#editor-grid)" pointerEvents="none" />
           <rect width={size[0]} height={size[1]} className="fill-none stroke-border" strokeWidth={0.2} pointerEvents="none" />
 

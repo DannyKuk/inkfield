@@ -281,6 +281,8 @@ Added while building the round, not yet confirmed by the user:
 8. **After approval.** A new layout version (stage `apply_fence`, its note the label); rules and playtest run again, then the step looks again. No fix round starts again; if the new playtest misses the goal, the scene's note says so, as after round 4. Rules and bots read the fence as any low cover: it blocks walking, not sight, and bots take cover at it. Rule 9 never flags an open gap, whatever its width (the ground behind is off the map, so it is no way through), before or after. Skip leaves the map as it was.
 9. **Scene.** The map area is unchanged, so `open_gaps` still lists the closing and the scene keeps its invisible barrier inside the fence: a 1 m fence alone can be jumped in a game engine. Scene dressing keeps `near_gap` and `tall_near_opening`, so the view over the fence stays open; `near_cover` adds 0.3 m from the fence's outline. The fence is built as a plain low-cover block; a railing look is #407.
 
+**Edits (#346).** An edit starts a new pass: its rounds run first, then its own Openings step, which offers a gap again if the edited map has no fence there. An edit that keeps the fence offers nothing more. Known limit: taking an approved fence out in the editor drops that gap's "outside" answer (on the fenced map the answer took no walked ground, so the edit check can't keep it), and the ground behind joins the map with no barrier.
+
 **Not in the eval log:** the step adds a change the user approves; it changes nothing the reader, rules, map area or bots do.
 
 ### Cases

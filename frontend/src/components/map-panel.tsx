@@ -60,7 +60,8 @@ function BotsLine({ playtest }: { playtest: Playtest }) {
 function stageAfterLastFix(events: readonly RunEvent[], stage: string): boolean {
   const last = (key: string) =>
     events.findLastIndex((e) => e.event === "stage_finished" && e.data.stage === key);
-  return last(stage) > Math.max(last("apply"), events.findLastIndex((e) => e.event === "edited"));
+  const edited = events.findLastIndex((e) => e.event === "edited");
+  return last(stage) > Math.max(last("apply"), last("apply_fence"), edited);
 }
 
 /** The 2D panel: the map from the layout, with the rule results and kill zones on it once they match it. */

@@ -266,3 +266,17 @@ test("a second pass that needs no fix shows the fix stage as skipped, not the ro
     note: "Not needed, the map met the goal",
   });
 });
+
+test("an edit after an Openings step starts the count again; an Openings step after the edit counts in the new pass", () => {
+  const met = [started("check"), finishedStage("check"), started("playtest"), finishedStage("playtest")];
+  const fenced = [...met, started("openings"), finishedStage("openings"), started("apply_fence"), finishedStage("apply_fence")];
+  const done = [...fenced, started("scene"), finishedStage("scene"), { event: "finished", data: { status: "done", cost_usd: 0 } } as RunEvent];
+  expect(fixOf(done).note).toBe("A low fence added");
+  const edited: RunEvent = { event: "edited", data: { version: 3 } };
+  expect(fixOf([...done, edited, ...met, started("openings"), finishedStage("openings"), started("scene")])).toMatchObject({
+    status: "skipped",
+    note: "Not needed, the map met the goal",
+  });
+  const asking = [...done, edited, ...met, started("openings"), finishedStage("openings"), started("approve_fence"), question()];
+  expect(fixOf(asking).status).toBe("waiting");
+});

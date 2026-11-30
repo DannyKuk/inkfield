@@ -114,3 +114,17 @@ test("the Openings step: an approved fence names the version it made; keeping th
     { round: 2, kind: null, openings: true, outcome: "skipped", label: null, option: null, cost: null, version: null },
   ]);
 });
+
+test("an edit after the Openings step: the new pass's rounds and Openings follow in order", () => {
+  const fence: RunVersion = { version: 3, stage: "apply_fence", note: "Add a low fence across the 2.9 m opening", option: "fence_1", cost: 3 };
+  const edit: RunVersion = { version: 4, stage: "edit", note: "Edited" };
+  const firstPass = [...approved, row("approve_fence", 2, 2), row("apply_fence", 2, 3), row("scene", 2, 3)];
+  const secondPass = [row("approve", 1, 4), row("apply", 1, 4), row("approve_fence", 2, 4), row("scene", 2, 4)];
+  const entries = roundHistory(events, [...firstPass, ...secondPass], [...versions, fence, edit]);
+  expect(entries.map((e) => [e.openings ? "openings" : e.round, e.outcome])).toEqual([
+    [1, "approved"],
+    ["openings", "approved"],
+    [1, "skipped"],
+    ["openings", "skipped"],
+  ]);
+});

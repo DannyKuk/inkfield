@@ -109,6 +109,7 @@ export function deriveTimeline(events: readonly RunEvent[]): Timeline {
         stoppedAs = null;
         finished = false;
         roundsDone = 0;
+        fencesDone = 0;
         break;
       case "question":
         break;

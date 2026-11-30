@@ -74,14 +74,14 @@ export interface RunResults {
 
 /**
  * The run's layout and rule results, fetched when the stages that make them finish
- * (read and apply change the layout; check and playtest make the results) and again when one runs once more.
+ * (read, apply and apply_fence change the layout; check and playtest make the results) and again when one runs once more.
  */
 export function useRunResults(
   runId: string,
   events: readonly RunEvent[],
   baseUrl?: string,
 ): RunResults {
-  const layoutKey = finishedCount(events, ["read", "apply"]) + events.filter((e) => e.event === "edited").length;
+  const layoutKey = finishedCount(events, ["read", "apply", "apply_fence"]) + events.filter((e) => e.event === "edited").length;
   const checkKey = finishedCount(events, ["check"]);
   const layout = useLoad(runId, layoutKey > 0, layoutKey, async () => {
     const run = await createApi({ baseUrl }).getRun(runId);

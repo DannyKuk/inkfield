@@ -302,3 +302,81 @@ def test_no_openings_step_after_stop(settings: Settings) -> None:
     run = reply(settings, start_run(settings, calls), STOP, calls)
     assert (run.status, run.stage) == (RunStatus.DONE, "scene")
     assert "openings" not in calls.nodes
+
+
+def test_the_scene_after_a_fence_is_dressed_for_the_fenced_version(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    canned(monkeypatch, passing(), FAIR)
+    dressed: list[tuple[int, int]] = []
+
+    def dress_scene(run_id, layout, settings, layout_version):
+        dressed.append((layout_version, len(layout["covers"])))
+
+    monkeypatch.setattr("app.agent.scene_stage.dress_scene", dress_scene)
+    run = start_run(settings)
+    covers = len(run.question["options"][0]["before"]["covers"])
+    run = reply(settings, run, run.question["options"][0]["id"])
+    assert (run.status, run.stage) == (RunStatus.DONE, "scene")
+    assert dressed == [(2, covers + 1)]  # the memo's key is the fenced map's version
+
+
+def moved_x(layout: dict[str, Any]) -> dict[str, Any]:
+    """The map with X 0.3 m left: an edit that keeps the outline and the fence."""
+    x, y = layout["markers"]["objective"]
+    return {**layout, "markers": {**layout["markers"], "objective": [x - 0.3, y]}}
+
+
+def edit_and_go_on(settings: Settings, run_id: str, layout: dict[str, Any], base: int, calls=None):
+    async def body(runner):
+        await runner.save_edit(run_id, layout, base)
+        return await runner.run(run_id, None)
+
+    return with_runner(settings, body, calls)
+
+
+def test_an_openings_step_after_an_edit_offers_the_fence_of_the_new_pass(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    canned(monkeypatch, passing(), FAIR)
+    run = reply(settings, start_run(settings), SKIP)  # pass 0: the opening kept open
+    assert run.status is RunStatus.DONE
+    edited = moved_x(state_of(settings, run.id)["layout_versions"][0]["layout"])
+    calls = Calls()
+    run = edit_and_go_on(settings, run.id, edited, 1, calls)
+    assert calls.order == ["check", "playtest", "openings", "approve_fence"]
+    found = ask(run)
+    assert found["kind"] == "openings" and found["options"][0]["before"] == edited
+    run = reply(settings, run, found["options"][0]["id"])
+    stages = [v["stage"] for v in state_of(settings, run.id)["layout_versions"]]
+    assert (run.status, stages) == (RunStatus.DONE, ["read", "edit", "apply_fence"])
+    assert scene_of(settings, run.id)["layout_version"] == 3
+
+
+def test_an_edit_after_an_approved_fence_keeps_it_and_offers_nothing_more(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    canned(monkeypatch, passing(), FAIR)
+    run = start_run(settings)
+    run = reply(settings, run, run.question["options"][0]["id"])  # version 2: the fence
+    edited = moved_x(state_of(settings, run.id)["layout_versions"][-1]["layout"])
+    calls = Calls()
+    run = edit_and_go_on(settings, run.id, edited, 2, calls)
+    assert (run.status, calls.order) == (RunStatus.DONE, ["check", "playtest", "openings", "scene"])
+    assert scene_of(settings, run.id)["layout_version"] == 3
+
+
+def test_an_edit_runs_the_rounds_of_its_own_pass_before_the_openings_step(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def check(layout: dict[str, Any]) -> dict[str, Any]:  # the edited map misses rule 3
+        return MISSES_A_MUST_RULE if layout["markers"]["objective"][0] == 44.0 else passing()
+
+    monkeypatch.setattr("app.agent.stubs.check_layout", check)
+    monkeypatch.setattr("app.agent.stubs.playtest", lambda n: FAIR)
+    run = reply(settings, start_run(settings), SKIP)  # pass 0: goal met, opening kept open
+    assert run.status is RunStatus.DONE
+    edited = moved_x(state_of(settings, run.id)["layout_versions"][0]["layout"])
+    assert edited["markers"]["objective"][0] == 44.0
+    run = edit_and_go_on(settings, run.id, edited, 1)
+    assert (ask(run)["kind"], ask(run)["round"]) == ("fix_round", 1)  # not the old pass's step

@@ -598,3 +598,26 @@ test.each([
   if (enabled) expect(save).toBeEnabled();
   else expect(save).toBeDisabled();
 });
+
+test("a fence approved in the Openings step waits for its own bots and rule results", async () => {
+  const firstPass = [
+    ...[started("read"), finished("read"), finished("check"), finished("playtest")],
+    ...[finished("openings"), finished("approve_fence")],
+  ];
+  const view = render(<MapPanel runId="r1" events={firstPass} />);
+  await screen.findByRole("region", { name: "Bots" });
+
+  api.run = runBody(layoutV2, [1, 2]);
+  const fenced = [...firstPass, started("apply_fence"), finished("apply_fence"), started("check")];
+  view.rerender(<MapPanel runId="r1" events={fenced} />);
+  await waitFor(() => expect(document.querySelectorAll('[data-kind="wall"]')).toHaveLength(2));
+  expect(await screen.findByText("Waiting for the bots…")).toBeInTheDocument();
+  expect(screen.getByText("Checking rules…")).toBeInTheDocument();
+  expect(screen.queryByText("Rule results are out of date")).not.toBeInTheDocument();
+
+  api.check = checkOf(2);
+  api.playtest = playtestOf(2);
+  view.rerender(<MapPanel runId="r1" events={[...fenced, finished("check"), started("playtest"), finished("playtest")]} />);
+  expect(await screen.findByRole("region", { name: "Bots" })).toBeInTheDocument();
+  expect(screen.queryByText("Waiting for the bots…")).not.toBeInTheDocument();
+});

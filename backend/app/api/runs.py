@@ -1,4 +1,4 @@
-"""POST /runs (image or layout), GET /runs/{id}, POST /runs/{id}/answer, POST /check."""
+"""POST /runs (image or layout), GET /runs/{id}, POST /runs/{id}/answer and /layout, POST /check."""
 
 import asyncio
 import json
@@ -221,4 +221,34 @@ async def answer_run(run_id: str, request: Request) -> RunOut:
     runner = _runner(request)
     command = runner.resume_input(await runner.view(run_id), body.interrupt_id, body.answer)
     _drivers(request).start(run_id, command)
+    return await run_out(request, run_id)
+
+
+class EditIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    layout: Layout
+    base_version: int  # the version the editor opened: a newer one means the map changed since
+
+
+async def _edit_body(request: Request) -> EditIn:
+    kind = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if kind != "application/json":
+        raise ApiError(415, "unsupported_media_type", "send application/json with a 'layout'")
+    message = "the layout is larger than 1 MB"
+    raw = b"".join([c async for c in _capped_stream(request, MAX_JSON_BYTES, message)])
+    try:
+        return EditIn.model_validate_json(raw)
+    except ValidationError as error:
+        raise RequestValidationError(
+            error.errors(include_url=False, include_context=False, include_input=False)
+        ) from error
+
+
+@router.post("/runs/{run_id}/layout", status_code=202, response_model=RunOut)
+async def save_layout(run_id: str, request: Request) -> RunOut:
+    """Saves an edited layout as a new version and runs again from the rule checks."""
+    _runner(request).store.get(run_id)  # 404 before the body
+    body = await _edit_body(request)
+    layout = body.layout.model_dump(mode="json")
+    await _drivers(request).save_edit(run_id, layout, body.base_version)
     return await run_out(request, run_id)

@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.agent.runs import InvalidAnswer, RunConflict, RunNotFound
+from app.agent.runs import InvalidAnswer, NoChange, RunConflict, RunNotFound
 from app.uploads import UploadError
 
 UPLOAD_STATUS = {
@@ -61,6 +61,10 @@ def register_errors(app: FastAPI) -> None:
     @app.exception_handler(InvalidAnswer)
     async def _invalid_answer(_: Request, exc: InvalidAnswer) -> JSONResponse:
         return error_response(422, "invalid_answer", str(exc))
+
+    @app.exception_handler(NoChange)
+    async def _no_change(_: Request, exc: NoChange) -> JSONResponse:
+        return error_response(422, "no_change", str(exc))
 
     @app.exception_handler(UploadError)
     async def _upload(_: Request, exc: UploadError) -> JSONResponse:

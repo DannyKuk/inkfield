@@ -6,6 +6,7 @@
     approve: "retry" goes back to propose_fixes, "stop" on to the scene; a skip changes no map, so
     apply goes straight to the next round (or the scene after round 4) without playing again
     The scene of a map that misses the goal carries a note on what still fails.
+    A saved edit goes back in at check, as if `read` had just made it: a new pass from round 1.
 
 `read_question` and `approve` only ask and record: code above `interrupt()` runs again on
 resume, so bots and models get their own node before it.
@@ -32,6 +33,7 @@ from app.agent.state import (
     LayoutVersion,
     PipelineState,
     current_layout,
+    current_pass,
     current_version,
 )
 from app.fixes.outcome import LAST_ROUND, outcome_of
@@ -154,6 +156,7 @@ def build_graph(
         # the checkpoint before `approve` asks, and each answered call is kept while the round
         # runs, so neither a resume nor a round cut short pays for a call twice.
         real = settings.fix_rounds == "luna"
+        pass_no = current_pass(state)
         found, cost = await _to_the_end(
             fix_stage.propose_round if real else stubs.propose_round,
             config["configurable"]["thread_id"],
@@ -161,9 +164,10 @@ def build_graph(
             current_layout(state),
             state["check"],
             state["playtest"],
-            stubs.retries_of(state.get("approved", []), state["round"]),
+            stubs.retries_of(state.get("approved", []), state["round"], pass_no),
             on_event,
             settings,
+            pass_no,
             on_cancel=stop.set,
         )
         return {"fix_round": found, "cost_usd": cost}
@@ -174,14 +178,14 @@ def build_graph(
         # question and apply then finds no option, so its answered fix is skipped.
         found = state.get("fix_round") or INTERRUPTED
         answer = interrupt(fix_round_ask(state["round"], found))
-        entry = {"round": state["round"], "answer": answer}
+        entry = {"round": state["round"], "answer": answer, "pass": current_pass(state)}
         return {"approved": [*state.get("approved", []), entry]}
 
     def apply(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("apply", state, config)
         answer = state["approved"][-1]["answer"]
         out: PipelineState = {"round": state["round"] + 1}
-        options = state.get("fix_round", INTERRUPTED)["options"]
+        options = (state.get("fix_round") or INTERRUPTED)["options"]
         chosen = next((o for o in options if o["id"] == answer), None)
         if chosen:  # "skip" or an unknown id changes nothing
             versions = state["layout_versions"]
@@ -199,14 +203,18 @@ def build_graph(
 
     async def scene(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("scene", state, config)
-        folder = files_dir / config["configurable"]["thread_id"]
+        version = current_version(state)
+        # A folder per version: an earlier scene's files stay valid until this one is recorded.
+        subfolder = scene_stage.scene_folder(version)
+        folder = files_dir / config["configurable"]["thread_id"] / subfolder
         progress("scene", progress=0.0)
         built = await scene_stage.build_scene(current_layout(state), folder)
         progress("scene", progress=1.0)
         # Check and playtest describe the newest map: the scene follows a stop or the last round.
         left = outcome_of(state["check"], state["playtest"], LAST_ROUND)
         note = None if left.goal_met else left.message
-        return {"scene": {**built, "layout_version": current_version(state), "note": note}}
+        scene = {**built, "folder": subfolder, "layout_version": version, "note": note}
+        return {"scene": scene}
 
     def after_read(state: PipelineState) -> str:
         if state.get("read_again"):

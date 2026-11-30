@@ -90,7 +90,7 @@ class SceneThemeOut(BaseModel):
 
 
 class SceneOut(BaseModel):
-    layout_version: int  # the layout version the scene was built from
+    layout_version: int | None  # the layout version it was built from; None: not known
     theme: str  # the theme to show first
     themes: list[SceneThemeOut]  # every theme the scene was built in, `theme` first
     note: str | None  # what still fails, when the scene was built from a map that misses the goal
@@ -121,9 +121,10 @@ async def get_scene(run_id: str, request: Request) -> SceneOut:
     """The built scene: the theme to show first and the files of every theme."""
     built = await _produced(request, run_id, "scene", "scene")
     version = built.get("layout_version")
-    if version is None:  # built before scenes kept it: the scene is always built from the newest
-        state = await request.app.state.runner.state(run_id)
-        version = state["layout_versions"][-1]["version"]
+    if version is None:  # built before scenes kept it: from the newest, unless edited since
+        versions = (await request.app.state.runner.state(run_id))["layout_versions"]
+        if not any(v["stage"] == "edit" for v in versions):
+            version = versions[-1]["version"]
     base = f"/runs/{run_id}/scene"
     return SceneOut(
         layout_version=version,
@@ -144,11 +145,13 @@ async def get_scene(run_id: str, request: Request) -> SceneOut:
 async def _scene_file(
     request: Request, run_id: str, theme: str, name_of: Callable[[str], str], media_type: str
 ) -> FileResponse:
-    """Serves a file named from a known theme in the run's own folder, never a request path."""
-    await _produced(request, run_id, "scene", "scene")  # also checks the run exists
+    """Serves a file named from a known theme in the recorded scene's folder, never a request
+    path. A scene built before scenes had a folder each is in the run's own folder."""
+    built = await _produced(request, run_id, "scene", "scene")  # also checks the run exists
     if theme not in THEMES:
         raise ApiError(404, "not_found", "there is no scene in that theme")
-    path = request.app.state.settings.run_files_dir / run_id / name_of(theme)
+    folder = request.app.state.settings.run_files_dir / run_id / built.get("folder", "")
+    path = folder / name_of(theme)
     if not path.is_file():
         raise ApiError(404, "not_ready", "the scene file of this run is not there")
     return FileResponse(path, media_type=media_type)

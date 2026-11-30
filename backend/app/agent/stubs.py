@@ -113,6 +113,7 @@ def propose_round(
     retries: int,
     on_event: Callable[[dict[str, Any]], None],
     settings: Any = None,
+    pass_no: int = 0,
 ) -> tuple[dict[str, Any], float]:
     """`fix_stage.propose_round` from the fixture: no model, no bots, nothing spent."""
     found = fix_round(round_no, layout, check, playtest, retries)
@@ -121,8 +122,13 @@ def propose_round(
     return found, 0.0
 
 
-def retries_of(approved: list[dict[str, Any]], round_no: int) -> int:
-    return sum(1 for a in approved if a["round"] == round_no and a["answer"] == RETRY)
+def retries_of(approved: list[dict[str, Any]], round_no: int, pass_no: int = 0) -> int:
+    """The retries of this round in this pass (answers from before the pass kept a pass of 0)."""
+    return sum(
+        1
+        for a in approved
+        if a["round"] == round_no and a["answer"] == RETRY and a.get("pass", 0) == pass_no
+    )
 
 
 def fix_steps(round_no: int, options: int) -> list[dict[str, Any]]:

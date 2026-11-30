@@ -1,5 +1,6 @@
 """The scene stage: the newest layout built into a 3D scene (`.glb` and preview PNG) per theme."""
 
+import contextlib
 import logging
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,11 @@ def glb_name(theme: str) -> str:
 
 def preview_name(theme: str) -> str:
     return f"scene-{theme}.png"
+
+
+def scene_folder(version: int) -> str:
+    """The run's subfolder for the scene of one layout version."""
+    return f"scene-v{version}"
 
 
 class SceneBuildError(Exception):
@@ -53,6 +59,8 @@ async def build_scene(layout: dict[str, Any], folder: Path) -> dict[str, Any]:
         for name in names:
             (folder / glb_name(name)).unlink(missing_ok=True)
             (folder / preview_name(name)).unlink(missing_ok=True)
+        with contextlib.suppress(OSError):  # only once it is empty
+            folder.rmdir()
         if isinstance(error, BlenderError):
             log.warning("scene build failed: %s", error)
             raise SceneBuildError(_short(error)) from None

@@ -202,82 +202,70 @@ Lines that start with `:` are comments (here they mark what was cut, so the ids 
 
 ```text
 event: stage_started
-data: {"stage": "read"}
+data: {"stage": "check"}
 id: 1
 
 event: progress
-data: {"stage": "read", "progress": 1.0}
-id: 2
-
-event: stage_finished
-data: {"stage": "read"}
-id: 3
-
-event: stage_started
-data: {"stage": "check"}
-id: 4
-
-event: progress
 data: {"stage": "check", "progress": 0.0}
-id: 5
+id: 2
 
 event: progress
 data: {"stage": "check", "progress": 1.0}
-id: 6
+id: 3
 
 event: stage_finished
 data: {"stage": "check"}
-id: 7
+id: 4
 
 event: stage_started
 data: {"stage": "playtest"}
-id: 8
+id: 5
 
 event: progress
 data: {"stage": "playtest", "progress": 0.0}
-id: 9
+id: 6
 
 event: progress
 data: {"stage": "playtest", "progress": 0.3333333333333333}
-id: 10
+id: 7
 
 event: progress
 data: {"stage": "playtest", "progress": 0.6666666666666666}
-id: 11
+id: 8
 
 event: progress
 data: {"stage": "playtest", "progress": 1.0}
-id: 12
+id: 9
 
 event: stage_finished
 data: {"stage": "playtest"}
-id: 13
+id: 10
 
 event: stage_started
 data: {"stage": "propose_fixes"}
-id: 14
+id: 11
 
 event: progress
 data: {"stage": "propose_fixes", "progress": 0.0, "round": 1, "rounds": 4, "round_kind": "spawns", "phase": "ideas", "option": null, "options": null, "bot_rounds_done": null, "bot_rounds_total": null}
-id: 15
+id: 12
 
-: the bots test each option, then the best ones again (ids 16 to 20)
+: the bots test each option, then the best ones again (ids 13 to 17)
 
 event: progress
 data: {"stage": "propose_fixes", "progress": 1.0, "round": 1, "rounds": 4, "round_kind": "spawns", "phase": "retest", "option": 2, "options": 2, "bot_rounds_done": 2000, "bot_rounds_total": 2000}
-id: 21
+id: 18
 
 event: stage_finished
 data: {"stage": "propose_fixes"}
-id: 22
+id: 19
 
 event: stage_started
 data: {"stage": "approve"}
-id: 23
+id: 20
 
 event: question
 data: {"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "kind": "fix_round", "round": 1, "rounds": 4, "round_kind": "spawns", "question": "Which fix do you approve?", "escalation": "The map misses the goal: rule 3 still fails (An enemy from spawn B reaches a spot that sees spawn A in only 3.8 s (needs 5.0 s)); rule 12 still fails (the bots find it unfair: team A wins 62% with sides swapped, fair is 45-55%). Round 1 may change the spawns: move a spawn. Cost is from 1 per change.", "failing": [3, 12], "problem": null, "options": [{"id": "move_spawn_b", "label": "Move spawn B 4 m up", "cost": 2.0, "actions": [{"action": "move_spawn", "spawn": "b", "to": [50.0, 14.0]}], "before": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "after": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [50.0, 14.0], "objective": [32.3, 19.9]}}, "normal": {"a_win_rate": 0.52, "a_win_ci95": [0.48, 0.56]}, "swapped": {"a_win_rate": 0.49, "a_win_ci95": [0.45, 0.53]}, "kills_near_x": 0.38, "fixes": [3], "reason": "B moved up, away from the open lane to A, so A's view of B is shorter."}, {"id": "move_spawn_a", "label": "Move spawn A 5 m left", "cost": 2.25, "actions": [{"action": "move_spawn", "spawn": "a", "to": [10.0, 30.0]}], "before": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "after": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [10.0, 30.0], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "normal": {"a_win_rate": 0.55, "a_win_ci95": [0.51, 0.59]}, "swapped": {"a_win_rate": 0.51, "a_win_ci95": [0.47, 0.55]}, "kills_near_x": 0.31, "fixes": [3, 12], "reason": "A moved back from the middle, so the spawns are further apart."}], "skip": "skip", "stop": "stop", "retry": null}
-id: 24
+id: 21
 ```
 
 In the example the layouts of the question are cut down: `walls` and `covers` are left out (emptied); a real one carries the whole layout.
@@ -285,15 +273,15 @@ In the example the layouts of the question are cut down: `walls` and `covers` ar
 The client sends `POST /runs/{id}/answer` with `{"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "answer": "skip"}` and gets 202. The same stream goes on: `approve` starts again and finishes, and the next round asks at once (a `skip` changes no map, so no check or playtest runs; an approved fix is applied and then checked and played again, and the run ends early with the scene when the goal is met). Three more rounds ask in the same way (round 3 fails once and offers `retry`, round 4 finds no safe change). After the last `skip` the `openings` stage looks for open gaps (this map has none, so it asks nothing) and the scene is built:
 
 ```text
-: the other rounds, their questions and answers, the openings stage and the scene stage starting (ids 25 to 70)
+: the other rounds, their questions and answers, the openings stage and the scene stage starting (ids 22 to 67)
 
 event: stage_finished
 data: {"stage": "scene"}
-id: 71
+id: 68
 
 event: finished
 data: {"status": "done", "cost_usd": 0.0}
-id: 72
+id: 69
 ```
 
 ## Errors

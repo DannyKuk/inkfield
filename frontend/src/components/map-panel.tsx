@@ -15,6 +15,7 @@ import { deriveTimeline } from "@/lib/run-stages";
 import { useRunResults } from "@/lib/use-run-results";
 
 const EMPTY = "The map appears here once the sketch is read.";
+const LOADING_DRAWN = "Loading the map…";
 
 function Problem({ title, text, onRetry }: { title: string; text: string; onRetry?: () => void }) {
   return (
@@ -97,15 +98,16 @@ export function MapPanel({
         />
       );
     }
+    const text = stage("read") === "skipped" ? LOADING_DRAWN : EMPTY; // a drawn map has no sketch
     const reading = layout.loading || stage("read") === "running" || stage("read") === "waiting";
     return reading ? (
       <div className="flex flex-1 flex-col gap-2" role="status" aria-label="Loading the map">
         <Skeleton className="aspect-4/3 w-full" />
-        <CardDescription>{EMPTY}</CardDescription>
+        <CardDescription>{text}</CardDescription>
       </div>
     ) : (
       <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed p-6 text-center">
-        <CardDescription>{EMPTY}</CardDescription>
+        <CardDescription>{text}</CardDescription>
       </div>
     );
   }

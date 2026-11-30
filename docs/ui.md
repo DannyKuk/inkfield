@@ -7,6 +7,8 @@ Low-fi wireframes of the main flow that the app tickets (#76–#80) build agains
 ```mermaid
 flowchart LR
   S[Start<br/>upload or sample] --> R[Run view<br/>stages run live]
+  S -->|Draw a map| W[Draw page<br/>blank editor]
+  W -->|Save| R
   R -->|graph asks| Q[Question dialog<br/>letter or block/room]
   Q -->|answer| R
   R --> M[2D map<br/>rule results, playtest]
@@ -25,10 +27,10 @@ flowchart LR
 | 4 | 2D map with rule results | `/runs/[id]`, left panel | #79 |
 | 5 | 3D viewer | `/runs/[id]`, right panel | #80 |
 | 6 | Fix-round approval cards | `/runs/[id]`, bottom strip | #16 |
-| 7 | Map editor | `/runs/[id]`, replaces the 2D map panel | #17 |
+| 7 | Map editor | `/runs/[id]`, replaces the 2D map panel; `/draw`, a blank map with no run | #17 |
 
 **Decisions**
-- Two routes only: a start page and one run view per run. The run view fills in as stages finish (no page per stage); the run id in the URL makes it safe to reload.
+- Three routes only: a start page, a draw page (the editor on a blank map, no run yet) and one run view per run. The run view fills in as stages finish (no page per stage); the run id in the URL makes it safe to reload.
 - Questions are a modal dialog, because the run is paused until the user answers.
 - 2D and 3D sit side by side on wide screens and become Tabs below `md`.
 - No free-text field anywhere (design §8): letters, themes and answers are buttons.
@@ -84,11 +86,12 @@ Purpose: start a run from a photo of a sketch or one of the two samples.
 |  | [ Use this sample ]       |   | [ Use this sample ]       |     |
 |  +---------------------------+   +---------------------------+     |
 |                                                                    |
-|  Or draw in the browser: [ Draw a map ]  (later, #17: the editor)  |
+|  Or draw in the browser: [ Draw a map ]                            |
 +--------------------------------------------------------------------+
 ```
 
-- **Built (#76):** a sample is not a special case for the API: the app fetches `/samples/<name>.png` (byte copies of `docs/samples/`, in `frontend/public/samples/`) and posts it like an upload, so there is no sample endpoint. The file is checked in the browser first (type by MIME or file extension, since HEIC often has no MIME type; size). "Draw a map" waits for #17. "Uploading…" has a spinner, not a Progress bar: `fetch` reports no upload progress.
+- **Built (#76):** a sample is not a special case for the API: the app fetches `/samples/<name>.png` (byte copies of `docs/samples/`, in `frontend/public/samples/`) and posts it like an upload, so there is no sample endpoint. The file is checked in the browser first (type by MIME or file extension, since HEIC often has no MIME type; size). "Uploading…" has a spinner, not a Progress bar: `fetch` reports no upload progress.
+- **Draw a map (#347):** a Button that opens `/draw` (screen 7). It calls no server and is disabled while an upload starts.
 - **Components:** Card (drop zone with a dashed border, sample cards), Input `type=file` (hidden, opened by the Button), Button, Alert, Progress.
 - **Empty:** the page above (nothing chosen yet).
 - **Loading:** the chosen card shows Progress "Uploading…", all buttons disabled; on success it opens `/runs/[id]`.
@@ -111,6 +114,7 @@ Purpose: watch each stage happen, live from the SSE events.
 - **Components:** Badge (status per stage), Progress (running stage), Separator (connectors), Tooltip (full note and duration on hover), Button, Alert, Skeleton, Sonner. A horizontal row of these acts as the stepper; on narrow screens it scrolls sideways.
 - **Built (#77):** `deriveTimeline` (`src/lib/run-stages.ts`) turns the event list into stage states, so a reload rebuilds it from the replayed stream. Fix rounds covers the graph stages `propose_fixes`, `approve` and `apply`. A question puts the running stage in "Needs you" only while it is the newest event. A stage that runs again (round 2) goes back to Running. `finished` with a status other than `done` shows "stopped", never success. The events carry only a 0 to 1 progress, so a running stage shows a percentage; the notes in the wireframe ("12 walls", "380 of 600 rounds") need data the events don't have yet. "Connection lost, reconnecting…" is a plain status line, not a Sonner toast (no extra dependency for one line).
 - Stages: Read, Check, Playtest, Fix rounds, Scene. Fix rounds keeps its state when Check and Playtest run again after a fix: Running until the scene starts (Failed or Stopped if the run ends before), then Done ("2 rounds done"), or Skipped when the scene follows the playtest with no round.
+- **A drawn map (#347):** a run started from `/draw` never reads, so Read shows Skipped ("Not needed, you drew the map") as soon as Check starts.
 - **Waiting for you:** the stage shows (?) and a [ Answer question ] button that reopens the dialog. A pending question comes back after a reload.
 - **Empty:** all five stages "not started" (the run was just created).
 - **Loading:** first connect shows Skeleton blocks in place of the stages; a lost connection shows a Sonner toast "Connection lost, reconnecting…".
@@ -210,7 +214,7 @@ Purpose: see the map as it was read and what the rules (and bots) found.
   - **Kill zones and the bots line (#199):** the playtest result comes from `GET /runs/{id}/playtest` when Playtest finishes, and is drawn only when `playtest.layout_version` equals the newest layout version (like the rule results). Each map cell with kills is a purple square under the walls, shaded by kills against the busiest cell (square-root scale, so quiet cells still show); the legend gets "Kill zones (darker: more kills)". Between the legend and the rules, the bots line reads "Team A wins 52.0% (48.0-56.0%), with the sides swapped 49.0% (45.0-53.0%). 600 rounds each way." (one decimal, two for a rate that would read as exactly 45 or 55, so the number never contradicts the badge) with a fair / not fair badge (the backend's `fair`) and the "relative comparison" sentence. Until the newest playtest is in, a skeleton with "Waiting for the bots…"; a failed or out-of-date playtest gets an alert like the rule check. Always on, no toggle yet.
   - **Not built here:** the sketch underlay and the kill-zone toggle; the underlay needs the stored photo.
 - **Components:** Card (panel), Tooltip, Badge (must / suggest, pass / fail), ScrollArea (rule list), Skeleton, Alert. Later: Toggle for the sketch underneath and for kill zones (the underlay needs the stored photo).
-- **Empty:** before Read finishes: "The map appears here once the sketch is read."
+- **Empty:** before Read finishes: "The map appears here once the sketch is read." A drawn map has no Read: its layout is fetched when Check starts, with "Loading the map…" until it arrives.
 - **Loading:** Skeleton map while Read runs; after Read the map shows with "Checking rules…" in the list; the bots line shows Skeleton until Playtest finishes.
 - **Error:** Alert in the panel: "The map couldn't be drawn" (bad layout) or "Rule check failed"; the rest of the run view keeps working.
 
@@ -324,7 +328,7 @@ Stop fixing in the strip first asks the same confirm Dialog. It has no server ca
 
 Purpose: draw or fix walls, cover and the A, B, X markers over the photo, with the rules checked live. Edits go back into the pipeline as a new layout.
 
-**Way in (#17):** an [ Edit map ] button on the 2D map panel (screen 4) swaps the editor in for the panel (the editor has its own live rule list), and [ Draw a map ] to the start page (screen 1), which creates a run with an empty layout and opens the editor.
+**Way in (#17):** an [ Edit map ] button on the 2D map panel (screen 4) swaps the editor in for the panel (the editor has its own live rule list), and [ Draw a map ] on the start page (screen 1), which opens the editor on `/draw`. That page has no run: the blank map (80 × 60 m, [decisions/editor.md](decisions/editor.md#blank-map-and-missing-markers)) lives in the browser, and the first Save creates the run. It posts `POST /runs {layout}` and goes to `/runs/[id]`; a refused map (422) keeps the drawing and shows the reason. The button says [ Save ] there, not [ Save and re-check ], and Cancel goes back to the start page (after asking if there are edits). There is no approval to wait for, so the lock above never applies. The run skips Read: version 1 is the drawn map (stage `drawn`, note "Drawn"), the timeline shows Read as skipped, and the run starts at Check ([decisions/editor-runs.md](decisions/editor-runs.md#drawing-from-scratch)).
 
 **While an approval or a question waits (#390):** [ Edit map ] is disabled and a line beside it says why ("Approve or skip the round first" for a fix round, "Approve or keep the openings open first" for the openings step, "Answer the question first" for any other question). An editor that is already open keeps its edits, but [ Save and re-check ] (and Ctrl+S) is off with the same line beside it until the question is answered; Cancel still works.
 
@@ -366,7 +370,7 @@ Purpose: draw or fix walls, cover and the A, B, X markers over the photo, with t
 | Ctrl or Cmd + S | Save and re-check |
 | ? | Show this list |
 
-- **Empty:** a map with no walls: "Pick a tool and click on the map to start." A map from a sketch always has a layout from Read.
+- **Empty:** a map with no walls: "Pick a tool and click on the map to start." A map from a sketch always has a layout from Read. While A, B or X is missing, Save is off with "Place A, B and X first." beside it.
 - **Loading:** Skeleton while the layout and photo load; while saving, the buttons are disabled with a spinner until the re-check starts.
 - **Error:** Alert "Couldn't save the map. Your edits are kept, try again." A shape that breaks the layout (wall outside the map, a second A) is refused with a Tooltip at the cursor and not added. Cancel with unsaved edits asks "Discard your changes?".
 - Saving creates a new layout version; the original reading of the sketch stays available.

@@ -181,7 +181,7 @@ async def get_sketch(run_id: str, request: Request) -> FileResponse:
     state = await request.app.state.runner.state(run_id)  # also checks the run exists
     path = request.app.state.settings.run_files_dir / run_id / SKETCH_IMAGE
     if not path.is_file():
-        if state.get("layout") or state.get("layout_versions"):  # read over: no picture will come
+        if state.get("layout_versions"):  # read over: no picture will come
             raise ApiError(404, "not_found", "this run did not start from a sketch picture")
         raise ApiError(404, "not_ready", "the picture of this run is not there yet")
     return FileResponse(path, media_type="image/png")

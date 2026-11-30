@@ -18,6 +18,7 @@ from app.agent.trace import StageRun
 from app.llm.cost import BudgetExceeded, CallStore, ledger_for
 from app.main import create_app
 from app.settings import Settings
+from tests.test_api_events import sample_layout
 from tests.test_api_results import finish, start
 from tests.test_pipeline import answer, start_run, with_runner
 
@@ -58,6 +59,18 @@ def test_every_stage_run_is_traced_with_its_layout_version_and_round(settings: S
     starts = [datetime.fromisoformat(r.started) for r in rows]
     assert starts == sorted(starts)
     assert all(r.seconds >= 0 and r.cost_usd == 0 for r in rows)
+
+
+def test_a_drawn_run_traces_its_first_check_at_round_1_and_version_1(settings: Settings) -> None:
+    async def body(runner: PipelineRunner) -> str:
+        run_id, graph_input = runner.create(layout=sample_layout())
+        await runner.run(run_id, graph_input)
+        return run_id
+
+    run_id = with_runner(settings, body)
+    rows = trace(settings, run_id)
+    assert [r.stage for r in rows][:3] == ["check", "playtest", "propose_fixes"]  # no read
+    assert [(r.round, r.layout_version) for r in rows[:3]] == [(1, 1)] * 3
 
 
 def test_a_failed_stage_is_traced(settings: Settings) -> None:

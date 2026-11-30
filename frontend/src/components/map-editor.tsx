@@ -19,7 +19,7 @@ import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { canRedo, canUndo, deleteSelected, draftFrom, escape, initEditor, redo, setTool, toLayout, undo } from "@/lib/editor";
-import type { EditorState, Point, Tool } from "@/lib/editor";
+import type { Draft, EditorState, Point, Tool } from "@/lib/editor";
 import { sameDraft, sizeText } from "@/lib/editor/draft";
 import { GRID } from "@/lib/editor/geometry";
 import { TOOL_KEYS, isTyping, keyAction, keysBelongToEditor, modifierName } from "@/lib/editor/keys";
@@ -59,13 +59,15 @@ export function MapEditor({
   layout,
   onCancel,
   onSave,
+  saveLabel = "Save and re-check",
   restart,
   lockReason,
   baseUrl,
   check,
   photoUrl,
 }: {
-  layout: Layout;
+  /** A blank map has no markers yet, so it is a draft; Save stays off until A, B and X are placed. */
+  layout: Draft;
   /** The sheet picture to trace, as wide as the map; no controls show when it does not load. */
   photoUrl?: string;
   baseUrl?: string;
@@ -75,6 +77,8 @@ export function MapEditor({
   onCancel: () => void;
   /** Saves the map; a rejection keeps the editor open with the edits, and its reason is shown. */
   onSave?: (layout: Layout) => Promise<void>;
+  /** The Save button's words; "Saving…" shows while it works. */
+  saveLabel?: string;
   /** The run failed or stalled: saving an unchanged map restarts it, so Save stays on. */
   restart?: boolean;
   /** Why saving is off for now (an approval or a question waits); the edits stay and the user can go on. */
@@ -111,6 +115,7 @@ export function MapEditor({
   }
 
   const whole = toLayout(draft);
+  const saveNote = lockReason ?? (whole ? null : "Place A, B and X first.");
   const canSave = !!onSave && !!whole && (dirty || !!restart) && !saving && !lockReason;
 
   async function save() {
@@ -268,14 +273,14 @@ export function MapEditor({
         </Button>
         {onSave && (
           <div className="flex items-center gap-2">
-            {lockReason && (
+            {saveNote && (
               <span id="save-locked" className="text-xs text-muted-foreground">
-                {lockReason}
+                {saveNote}
               </span>
             )}
-            <Button disabled={!canSave} aria-describedby={lockReason ? "save-locked" : undefined} onClick={() => void save()}>
+            <Button disabled={!canSave} aria-describedby={saveNote ? "save-locked" : undefined} onClick={() => void save()}>
               {saving && <LoaderCircle className="animate-spin" aria-hidden />}
-              {saving ? "Saving…" : "Save and re-check"}
+              {saving ? "Saving…" : saveLabel}
             </Button>
           </div>
         )}

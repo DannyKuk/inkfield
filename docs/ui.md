@@ -355,7 +355,7 @@ Purpose: draw or fix walls, cover and the A, B, X markers over the photo, with t
 | V / W / L / F | Select / Wall / Low cover / Full cover |
 | A / B / X | Place spawn A / spawn B / objective X |
 | E | Erase |
-| Delete | Delete the selected item |
+| Delete (or Backspace) | Delete the selected item |
 | Ctrl or Cmd + Z / Shift + Z | Undo / Redo |
 | Space + drag, scroll | Pan, zoom |
 | Esc | Cancel the current shape; with nothing in progress, deselect |

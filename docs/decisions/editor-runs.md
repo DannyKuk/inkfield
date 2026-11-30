@@ -66,12 +66,34 @@ The read stage already applied block-or-room and letter-wall answers to version 
 
 How the code reads the points the rules above leave open:
 
-- **What a point takes:** the walked-to ground that goes when that point alone is the map's only `outside` answer (`lost_ground`), on the edited map and on the base version. Kept only when the first is not empty and lies within the second, cell by cell (both grids start top-left with the same cell size, so a changed `size_m` compares too). Then the kept points together: answers can also take ground that markers reach only through their regions (shared ground, which goes only when every way to it is outside). If all kept points together take any cell that the base's points together did not take on the base, every point is dropped. That is the simplest rule that keeps "no ground goes that the user didn't answer about"; it can drop an answer that alone was fine, which only costs ground staying on the map.
+- **What a point takes:** the walked-to ground that goes when that point alone is the map's only `outside` answer (`lost_ground`), on the edited map and on the base version. Kept only when the first is not empty and lies within the second, cell by cell (both grids start top-left with the same cell size, so a changed `size_m` compares too). With an approved fence the comparison changes: [below](#approved-fences-and-outside-answers-413). Then the kept points together: answers can also take ground that markers reach only through their regions (shared ground, which goes only when every way to it is outside). If all kept points together take any cell that the base's points together did not take on the base, every point is dropped. That is the simplest rule that keeps "no ground goes that the user didn't answer about"; it can drop an answer that alone was fine, which only costs ground staying on the map.
 - **A point that was not on the base version's list** is removed: it was never answered, so it took nothing there. The editor sends the points back unchanged, so this only drops points added or moved by hand.
 - **The O-table, measured with this code** on the slanted outline (`tests/test_edit_outside.py`): the cases keep or drop as the table says; the counts differ because the edits behind 139 and 474 are not written down. Moving the slant's left end 1 m left shrinks the region (209 cells, kept); moving it 1 m up grows it (299 cells, dropped).
 - **Passes:** the pass number is the count of `edit` versions so far (0 before any edit). Each fix-round answer in `approved` carries its `pass`; the retry count, the kept proposer calls (`fix_calls` gets a `pass` column, older rows are pass 0) and the ledger tag ("fix round 1 after edit 1") are per pass. Pass 0 keeps its old tags and keys, so recordings stay valid.
 - **When a save has happened:** once the checkpoint holds the new version. A refusal or a failed checkpoint write leaves nothing written (409, or a 500 with the run as it was). After it, the route answers 202 with the version; the row update and the `edited` event are tried again on a SQLite error (a locked file), a shutdown cancel waits for them, and the graph runs. A cancel that lands after the checkpoint write leaves the run `stalled` at `check` with its `edited` event, so a save with the new `base_version` restarts it.
 - **Holding the stream:** "busy" is the same test the route uses (`drivers.busy or runner.is_active`). The newest `finished` or `error` is held while it is true and sent once the driver task ends (its end wakes the readers), so a normal run's stream still ends on its own `finished`, a moment after the driver lets go.
+
+## Approved fences and `outside` answers (#413)
+
+**Decided while the user was away (delegated, 2026-11-30); for the user to re-check.** An approved fence (#260) shuts the ground behind its gap, so on the fenced map the gap's `outside` answer takes no walked ground. The edit check used to drop it on any save, and once the fence was taken out the ground behind joined the map with no barrier and no question.
+
+**The rule.** An approved fence never changes what an `outside` answer names. The save compares each point on both maps with their approved fences (`fence: true`) taken out, as well as on the maps as they are: kept when, without fences, it takes some ground and that ground lies within what it took on the base without fences, and with fences it takes nothing more than that. The points together are checked the same way. So taking a fence out, moving it or reshaping it keeps the answer while it still names that ground: the ground behind stays off the map and the gap keeps its barrier. Where it no longer does (the edit also grew the region), the answer goes as in O6, and nothing asks again: an edit never asks a question (confirmed decision 2 below). A cover the user drew (no flag) is not a fence and is read as before.
+
+Measured on the slanted test outline, 3.2 m gap called outside, then its fence approved (3261 cells off the map, the gap's barrier standing); `tests/test_edit_outside.py`, and the whole run in `tests/test_pipeline_routing.py`:
+
+| # | The edit (on the fenced map) | The answer | Cells off, barrier at the gap | Main before |
+|---|---|---|---|---|
+| F1 | The fence taken out | kept | 3261, yes (as before the fence) | dropped: 3040, no barrier |
+| F2 | X moved, the fence kept; a later save takes the fence out | kept both times | 3261, yes | dropped at the first save; 3040 after the second |
+| F3 | The fence dragged off the gap, into the map | kept | 3261, yes | dropped |
+| F4 | The fence cut to half its length, so the gap is open again | kept | 3261, yes | dropped |
+| F5 | A border fence (#414) taken out, the gap's fence kept; then both | kept | 3261, yes: the map as it was before any fence | dropped |
+| F6 | The user's own low cover across the gap (no flag), drawn in one save, taken out in the next | dropped at the first save (it takes no ground, as O2) | 3040, no: the ground joins the map, as O7 | the same |
+| F7 | No fence; the answer took ground and still does | kept (O1) | 3261, yes | the same |
+| F8 | Two fences on the gap: one taken out; then both | kept | 3261, yes | dropped |
+| F9 | The fence taken out and the slant moved: the region grows (299 cells) / shrinks (209) | dropped (O6) / kept (O5) | 3040, no / 3249, yes | dropped both |
+
+Left open for the user: F6. A cover the user drew across an answered gap drops the answer as a wall over it does, so taking that cover out later joins the ground to the map unasked.
 
 ## Drawing from scratch
 

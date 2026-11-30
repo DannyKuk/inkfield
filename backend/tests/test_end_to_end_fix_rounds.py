@@ -58,24 +58,19 @@ def test_the_paper_sample_goes_through_the_fix_rounds_to_the_scene(client: TestC
         assert client.post(f"/runs/{run['id']}/answer", json=body).status_code == 202
         run = settle(client, run["id"])
     assert run["status"] == "done", run["error"]
-    assert asked == [
-        (1, None, "option_1"),
-        (2, "no_safe_change", "skip"),
-        (3, None, "option_1"),
-        (4, None, "option_1"),
-    ]
+    assert asked == [(n, None, "option_1") for n in (1, 2, 3, 4)]
     approved = [(v["round"], v["option"], v["cost"]) for v in run["versions"]]
     assert approved == [
         (None, None, None),
-        (1, "option_1", 3.06),
-        (3, "option_1", 3.0),
-        (4, "option_1", 11.0),
+        (1, "option_1", 3.39),
+        (2, "option_1", 5.13),
+        (3, "option_1", 11.0),
+        (4, "option_1", 5.0),
     ]
     scene = client.get(f"/runs/{run['id']}/scene").json()
     assert scene["layout_version"] == run["versions"][-1]["version"]
     drawn = load_map("paper")
-    walls = run["layout"]["walls"]  # round 4 put a wall near spawn A in place of wall 16
-    assert len(walls) == len(drawn["walls"]) and drawn["walls"][16] not in walls
-    assert run["layout"]["covers"][1] != drawn["covers"][1]  # round 3 shrank cover 1
-    assert len(run["layout"]["covers"]) == len(drawn["covers"])
+    assert run["layout"]["walls"] == drawn["walls"]  # every round changed spawns, X or covers
+    covers = run["layout"]["covers"]  # round 3 added three covers, round 4 removed cover 1
+    assert len(covers) == len(drawn["covers"]) + 2 and drawn["covers"][1] not in covers
     assert scene["note"] is None  # every must rule passes and the play is fair

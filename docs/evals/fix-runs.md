@@ -4,7 +4,35 @@ Whole runs through the graph with real Luna answers, recorded once and replayed 
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
-## Playtest and re-test at 4000 rounds per side (#323), the recordings now replayed
+## Bots that play for X (#358), re-recorded 2026-11-30
+
+Same prompt (v2) and ranking; the bots now fight slower with distance, take 4 hits and play rounds of about 20 s ([playing for X](../decisions/bots.md#playing-for-x-slower-fights-the-anchor-retakes-x-2026-11-30-358-confirmed-by-the-user)). Every bot number in Luna's map text changed, so all three runs were re-recorded.
+
+| Map | Round | Approved (cards shown) | Failing must rules | Shares % | Gap | Requests, spend |
+|---|---|---|---|---|---|---|
+| Paper sample | start | | 1, 2, 3, 5, 9 | 50.2 / 50.6 / 49.8 | 0.6 | |
+| | 1 spawns | Move spawn A 5.1 m left and 8.1 m down (3) | 3, 5, 9 | 23.1 / 77.4 / 22.9 | 27.4 | 12, $0.0076 |
+| | 2 objective | Move X 11.3 m left and 5.4 m down (3) | 3, 9 | 81.2 / 17.5 / 81.9 | 32.5 | 6, $0.0039 |
+| | 3 obstacles | Full covers 0.9 x 0.6 m at (15.6, 29.8) near spawn A and 1.5 x 4.8 m at (41.8, 19.6) near spawn B, a low cover 2 x 1 m at (40, 34) near X (3) | 9 | 50.0 / 47.5 / 51.2 | 2.5 | 10, $0.0103 |
+| | 4 structure | Remove cover 1 (2) | none | 50.9 / 49.0 / 50.9 | 1.0 | 6, $0.0025 |
+| No cover on A's side | start | | none | 13.6 / 84.8 / 14.4 | 36.4 | |
+| | 1 spawns | Move spawn B 2 m right and 1 m down (1) | none | 19.4 / 80.6 / 19.4 | 30.6 | 6, $0.0054 |
+| | 2 objective | skipped: no safe change | none | same | 30.6 | 7, $0.0051 |
+| | 3 obstacles | skipped: no safe change | none | same | 30.6 | 8, $0.0063 |
+| | 4 structure | Remove covers 4, 5 and 6, on B's side (3) | none | 53.6 / 45.8 / 53.9 | 4.2 | 8, $0.0062 |
+| X closer to B | start | | none | 28.6 / 72.8 / 27.9 | 22.8 | |
+| | 1 spawns | Move spawn B 2 m up (3) | none | 45.5 / 56.6 / 44.5 | 6.6 | 7, $0.0059 |
+| | 2 objective | Move X 10 m left (3) | none | 45.7 / 53.1 / 46.3 | 4.3 | 3, $0.0022 |
+
+**Before → after (bots of #357 → playing for X)**
+- Paper sample: goal met in round 4 both times. Before: spawn B moved, round 2 skipped, cover 1 shrunk, a wall in place of wall 16. Now: spawn A and X move (they fix rules 1, 2 and 5 but make the play unfair, 23% and then 82% for spawn A's side, because fewer failing rules rank before fairness), round 3's covers fix rule 3 and bring the play back to fair, and removing cover 1 fixes rule 9. No wall changes.
+- No cover on A's side: start gap 33.7 → 36.4; fair in round 3 with two low covers on A's side → fair in round 4 by removing three of B's covers (gap 4.2; the objective and obstacle rounds found no safe change).
+- X closer to B: fair after round 2 both times (gap 1.6 → 4.3), now by moving spawn B and X instead of spawn A and X.
+- Requests 65 → 73. `bot_games.json` refreshed: 250 games, none capped (no option of these runs reached the tick cap).
+
+**Spend (live 2026-11-30):** paper $0.0203 plus $0.0040 for a first attempt that crashed after 6 requests (the recordings were kept and replayed); no cover $0.0229; X closer $0.0059 for round 1 (stopped by the record script's old cap) and $0.0022 for round 2; total about **$0.055**. The 64 recordings that only the old runs used were deleted.
+
+## Before: playtest and re-test at 4000 rounds per side (#323)
 
 Same prompt (v2) and ranking; the playtest stage and the fix round's re-test now play 4000 rounds per side instead of 1000 ([round counts](../decisions/bots.md#round-counts-4000-per-side-for-a-verdict-2026-11-27-323)). The bots' numbers feed Luna's map text, so every request changed and Luna's answers differ too: the runs below are not the v2 answers re-scored.
 

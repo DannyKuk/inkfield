@@ -38,16 +38,19 @@ const STAGES = [
     key: "fix",
     name: "Fix rounds",
     note: "Fixes you approve",
-    graph: ["propose_fixes", "approve", "apply"],
+    graph: ["propose_fixes", "approve", "apply", "openings", "approve_fence", "apply_fence"],
   },
   { key: "scene", name: "Scene", note: "Builds the 3D map", graph: ["scene"] },
 ] as const;
 
 // Graph stages in run order; a stage that starts again puts the ones after it back to not started.
-const ORDER = ["read", "check", "playtest", "propose_fixes", "approve", "apply", "scene"];
+const ORDER = [
+  ...["read", "check", "playtest", "propose_fixes", "approve", "apply"],
+  ...["openings", "approve_fence", "apply_fence", "scene"],
+];
 
 // The fix rounds loop back through check and playtest, so those restarts keep the rounds seen so far.
-const FIX_GRAPH: readonly string[] = ["propose_fixes", "approve", "apply"];
+const FIX_GRAPH: readonly string[] = ["propose_fixes", "approve", "apply", "openings", "approve_fence", "apply_fence"];
 
 // The read stage pauses under its own name while it asks; the timeline shows it as Read.
 const canon = (stage: string) => (stage === "read_question" ? "read" : stage);
@@ -62,6 +65,7 @@ export function deriveTimeline(events: readonly RunEvent[]): Timeline {
   let stoppedAs: RunStatus | null = null;
   let finished = false;
   let roundsDone = 0; // fix rounds that ended in an applied or skipped answer
+  let fencesDone = 0; // low fences the Openings step added
 
   for (const event of events) {
     switch (event.event) {
@@ -85,6 +89,7 @@ export function deriveTimeline(events: readonly RunEvent[]): Timeline {
         graph.set(canon(event.data.stage), { status: "done", progress: null });
         if (current === canon(event.data.stage)) current = null;
         if (event.data.stage === "apply") roundsDone += 1;
+        if (event.data.stage === "apply_fence") fencesDone += 1;
         break;
       case "error": {
         const stage = event.data.stage ? canon(event.data.stage) : current;
@@ -104,6 +109,7 @@ export function deriveTimeline(events: readonly RunEvent[]): Timeline {
         stoppedAs = null;
         finished = false;
         roundsDone = 0;
+        fencesDone = 0;
         break;
       case "question":
         break;
@@ -129,8 +135,10 @@ export function deriveTimeline(events: readonly RunEvent[]): Timeline {
       if (key === "fix") {
         // Between rounds the bots look at the new map; the rounds are not over until the scene starts.
         if (status === "done" && unfinished) status = error ? "failed" : stoppedAs ? "stopped" : "running";
-        if (status === "not_started" && graph.has("scene")) status = "skipped";
-        note = fixNote(status, roundsDone) ?? note;
+        // The Openings step alone, with no fence added, is no fix: the map met the goal.
+        const fixed = graph.has("propose_fixes") || fencesDone > 0;
+        if ((status === "not_started" || (status === "done" && !fixed)) && graph.has("scene")) status = "skipped";
+        note = fixNote(status, roundsDone, fencesDone > 0) ?? note;
       }
       return { key, name, note, status, progress: first("running")?.progress ?? null };
     }),
@@ -141,10 +149,10 @@ export function deriveTimeline(events: readonly RunEvent[]): Timeline {
   };
 }
 
-function fixNote(status: StageStatus, rounds: number): string | null {
+function fixNote(status: StageStatus, rounds: number, fenced = false): string | null {
   const done = `${rounds} ${rounds === 1 ? "round" : "rounds"} done`;
   if (status === "skipped") return "Not needed, the map met the goal";
-  if (status === "done") return rounds ? done : "No fix applied";
+  if (status === "done") return rounds ? done : fenced ? "A low fence added" : "No fix applied";
   if (rounds && (status === "running" || status === "waiting")) return `${done} so far`;
   if (rounds && (status === "failed" || status === "stopped")) return done;
   return null;

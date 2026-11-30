@@ -16,7 +16,7 @@ export interface RoundHistory {
   retry: () => void;
 }
 
-const ANSWER_STAGES = ["approve", "apply", "scene"];
+const ANSWER_STAGES = ["approve", "apply", "approve_fence", "apply_fence", "scene"];
 
 /** The answered fix rounds of a run, read from its stage log again each time an answer has taken effect. */
 export function useRoundHistory(runId: string, events: readonly RunEvent[], baseUrl?: string): RoundHistory {

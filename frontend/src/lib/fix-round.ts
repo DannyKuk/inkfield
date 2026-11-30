@@ -151,15 +151,26 @@ export function drawable(layout: unknown): layout is Layout {
 
 /** Whether a fix-round question has everything the cards read; if not, they must not be drawn. */
 export function cardsReady(question: Loose): boolean {
+  return (
+    typeof question.round === "number" &&
+    typeof question.rounds === "number" &&
+    typeof question.stop === "string" &&
+    optionsReady(question)
+  );
+}
+
+/** The same for the Openings question, which has no round and no stop. */
+export function openingsReady(question: Loose): boolean {
+  return Array.isArray(question.options) && question.options.length > 0 && optionsReady(question);
+}
+
+function optionsReady(question: Loose): boolean {
   const options = question.options;
   const failing = question.failing;
   return (
     Array.isArray(options) &&
-    typeof question.round === "number" &&
-    typeof question.rounds === "number" &&
     Array.isArray(failing) &&
     failing.every((n) => typeof n === "number") &&
-    typeof question.stop === "string" &&
     options.every((raw) => {
       const o = raw as Loose | null;
       return (

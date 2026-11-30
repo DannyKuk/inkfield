@@ -44,6 +44,16 @@ test("kind: a fix round with maps and numbers is cards; without them, or with no
   expect(ask([card], { rounds: undefined })).toBe("choice");
 });
 
+test("kind: the Openings question with fence cards is cards; without a card or the numbers, plain choices", () => {
+  const [card] = (fixture.round1 as unknown as { options: object[] }).options;
+  const ask = (options: object[], extra: object = {}) =>
+    questionKind({ ...question([]), kind: "openings", failing: [], stop: null, ...extra, options } as unknown as Question);
+  expect(ask([{ ...card, id: "fence_1" }])).toBe("openings");
+  expect(ask([])).toBe("choice");
+  expect(ask([{ ...card, normal: {} }])).toBe("choice");
+  expect(ask([card], { failing: undefined })).toBe("choice");
+});
+
 test("candidates read the reader's lean as a mark, ignoring anything else", () => {
   const list = candidates(
     question([

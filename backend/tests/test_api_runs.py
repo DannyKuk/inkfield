@@ -115,9 +115,11 @@ def test_answer_flow_to_done(client: TestClient) -> None:
     image = ("paper.png", PAPER.read_bytes(), "image/png")  # read with Jev's recorded answers
     run_id = client.post("/runs", files={"image": image}).json()["id"]
     run = settle(client, run_id)
-    asked = []
+    asked, cards = [], []
     while run["status"] == "waiting":
-        asked.append(run["question"]["round"])
+        asked.append(run["question"].get("round", run["question"]["kind"]))
+        if run["question"]["kind"] == "openings":
+            cards.append([o["label"][:41] for o in run["question"]["options"]])
         options = run["question"]["options"]
         option = options[0]["id"] if options else "skip"
         if run["question"].get("kind") == "letter_wall":  # its answer is JSON; skip keeps nothing
@@ -129,10 +131,23 @@ def test_answer_flow_to_done(client: TestClient) -> None:
         assert response.status_code == 202
         assert response.json()["status"] == "running"
         run = settle(client, run_id)
-    assert asked == [0, 0, 1, 2, 3, 4]  # letter walls, the ground behind the gap, four fix rounds
+    # letter walls, the ground behind the gap, four fix rounds, then a low fence across each of
+    # the read map's two openings, widest first: the step comes back for the one left
+    assert asked == [0, 0, 1, 2, 3, 4, "openings", "openings"]
+    # one card per opening: the bottom-left gap and a 2.2 m pen gap at the top-left corner, which
+    # the read leaves between the left wall's end and the top wall's start (both ends close it)
+    assert cards == [
+        ["Add a low fence across the 2.9 m opening ", "Add a low fence across the 2.2 m opening "],
+        ["Add a low fence across the 2.2 m opening "],
+    ]
     assert run["status"] == "done"
     assert run["question"] is None
-    assert len(run["versions"]) == 3  # round 3 failed and was skipped, round 4 had nothing
+    # round 3 failed and was skipped, round 4 had nothing
+    assert [v["stage"] for v in run["versions"]] == ["read", *["apply"] * 2, *["apply_fence"] * 2]
+    assert [v["note"][:41] for v in run["versions"][-2:]] == [
+        "Add a low fence across the 2.9 m opening ",
+        "Add a low fence across the 2.2 m opening ",
+    ]
 
 
 def test_answer_errors(client: TestClient) -> None:

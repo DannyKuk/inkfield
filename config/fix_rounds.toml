@@ -68,3 +68,8 @@ improve_points = 3.0  # a card with as many failing must rules is at least this 
 [budget]
 round_usd = 0.02  # model spend per try of a fix round, on the run's ledger; no new model call past it
 max_output_tokens = 12000  # per request, reasoning included: about 1.8x the largest answer seen
+
+[fence]  # the low fence code offers across an opening in the outline, after the fix rounds
+half_thickness_m = 0.199  # just under half a wall's 0.4 m: the fence stays inside the closing line
+max_cards = 3  # widest openings first; the step comes back for the rest
+cost = 3.0  # shown on the card, as for a low cover

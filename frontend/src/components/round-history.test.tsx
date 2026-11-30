@@ -110,3 +110,15 @@ test("variants that share a label show the approved one's cost", async () => {
   expect(item).toHaveTextContent("Move spawn B 4 m up");
   expect(item).toHaveTextContent("cost 2");
 });
+
+test("keeping the openings open is read again and listed as Openings, Kept open", async () => {
+  stages = [...twoRounds, row("approve_fence", 3, 2), row("scene", 3, 2)];
+  const view = render(<RoundHistory runId="r1" events={events} />);
+  await screen.findByRole("list", { name: "Rounds so far" });
+  const calls = fetchMock.mock.calls.length;
+  view.rerender(<RoundHistory runId="r1" events={[...events, finished("approve_fence")]} />);
+  await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(calls));
+  const items = within(await screen.findByRole("list", { name: "Rounds so far" })).getAllByRole("listitem");
+  expect(items.at(-1)).toHaveTextContent("Openings");
+  expect(items.at(-1)).toHaveTextContent("Kept open");
+});

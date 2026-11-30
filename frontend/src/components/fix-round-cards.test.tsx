@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { FixRoundQuestion } from "@/lib/api";
+import type { FixRoundQuestion, OpeningsQuestion } from "@/lib/api";
 import fixture from "@/lib/fix-round.fixture.json";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ChangeMap } from "./change-map";
@@ -18,7 +18,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function show(question: FixRoundQuestion, props: { sending?: boolean; failed?: boolean; runId?: string } = {}) {
+function show(question: FixRoundQuestion | OpeningsQuestion, props: { sending?: boolean; failed?: boolean; runId?: string } = {}) {
   const onAnswer = vi.fn();
   render(
     <Dialog open>
@@ -438,4 +438,63 @@ test("an opened gap reads as a gap: the pieces are outlined at wall width and th
   expect(ghost).toHaveLength(1);
   expect(Number(ghost[0].getAttribute("y1"))).toBeCloseTo(8);
   expect(Number(ghost[0].getAttribute("y2"))).toBeCloseTo(11);
+});
+
+// The Openings step after the rounds: one card per open gap, a low fence across it.
+const before = round1.options[0].before;
+const fencePoints: [[number, number], [number, number], [number, number], [number, number]] = [[12.29, 45.67], [9.89, 44.07], [10.11, 43.73], [12.51, 45.33]];
+const openings: OpeningsQuestion = {
+  interrupt_id: "o1",
+  kind: "openings",
+  round: 0,
+  question: "Show the map's edge with a low fence?",
+  skip: "skip",
+  escalation: "",
+  failing: [3],
+  problem: null,
+  stop: null,
+  retry: null,
+  options: [
+    {
+      ...round1.options[0],
+      id: "fence_1",
+      label: "Add a low fence across the 2.9 m opening at (11.2, 44.7), 20 m from spawn A",
+      cost: 3,
+      actions: [{ action: "add_fence", a: [12.4, 45.5], b: [10, 43.9] }],
+      after: { ...before, covers: [...before.covers, { points: fencePoints, height: "low" }] },
+      fixes: [],
+      reason: "Shows the map's edge at this opening; players still see out over the low fence.",
+    },
+  ],
+};
+
+test("the Openings step shows a fence card with its maps and numbers, and no Stop", () => {
+  show(openings);
+  expect(screen.getByText("Openings: show the map's edge with a low fence?")).toBeInTheDocument();
+  expect(screen.getByText(/Rule 3 still fails\. An opening stays open unless you approve its fence/)).toBeInTheDocument();
+  const [card] = cards();
+  expect(within(card).getByText(`Option 1: ${openings.options[0].label}`)).toBeInTheDocument();
+  expect(within(card).getAllByTestId("map-2d")).toHaveLength(2);
+  expect(within(card).getByText("no rule")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Stop fixing" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument(); // every gap has a card
+});
+
+test("approving the fence sends its id; keeping the openings open sends skip", () => {
+  const onAnswer = show(openings);
+  within(cards()[0]).getByRole("button", { name: /Approve/ }).click();
+  fireEvent.click(screen.getByRole("button", { name: /Keep the openings open/ }));
+  press("S");
+  expect(onAnswer.mock.calls).toEqual([["fence_1"], ["skip"], ["skip"]]);
+});
+
+test("a gap without a card is named in the Alert", () => {
+  show({ ...openings, escalation: "No fence at the 3.2 m opening at (7, 31.8): too close to X." });
+  expect(screen.getByRole("alert")).toHaveTextContent("No fence at the 3.2 m opening");
+});
+
+test("the question dialog shows the Openings question as wide cards", () => {
+  render(<QuestionDialog question={openings} open onOpenChange={() => {}} sending={false} failed={false} onAnswer={() => {}} />);
+  expect(cards()).toHaveLength(1);
+  expect(screen.getByRole("dialog")).toHaveClass("sm:max-w-5xl");
 });

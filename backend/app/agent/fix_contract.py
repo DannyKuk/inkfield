@@ -82,6 +82,20 @@ class FixRoundAsk(_Model):
         return self
 
 
+class OpeningsAsk(_Model):
+    """What the run waits on in the Openings step: a low fence per open gap, or keep them open."""
+
+    kind: Literal["openings"]
+    question: str
+    escalation: str  # why a gap has no card; empty when every gap has one
+    failing: list[int]
+    problem: None
+    options: list[FixOption] = Field(min_length=MIN_OPTIONS, max_length=MAX_OPTIONS)
+    skip: Literal["skip"]
+    stop: None
+    retry: None
+
+
 class FixProgress(_Model):
     """A `progress` event of `propose_fixes`; fields that do not apply to the phase are null."""
 
@@ -139,3 +153,22 @@ def fix_progress(round_no: int, phase: Phase, progress: float, **where: int) -> 
         bot_rounds_total=where.get("bot_rounds_total"),
     )
     return event.model_dump(mode="json")
+
+
+OPENINGS_QUESTION = "Show the map's edge with a low fence?"
+
+
+def openings_ask(found: dict[str, Any]) -> dict[str, Any]:
+    """The Openings step's interrupt payload from `fence_cards`, checked like a fix round's."""
+    ask = OpeningsAsk(
+        kind="openings",
+        question=OPENINGS_QUESTION,
+        escalation=" ".join(found["notes"]),
+        failing=found["failing"],
+        problem=None,
+        options=found["options"],
+        skip=SKIP,
+        stop=None,
+        retry=None,
+    )
+    return ask.model_dump(mode="json")

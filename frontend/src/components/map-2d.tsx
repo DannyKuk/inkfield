@@ -121,7 +121,7 @@ export function Map2d({
             y2={to[1]}
             strokeWidth={rule.id === selected ? 0.5 : 0.25}
             strokeDasharray="1 0.8"
-            className={rule.kind === "must" ? "stroke-destructive" : "stroke-amber-500"}
+            className={rule.kind === "must" ? "stroke-destructive" : "stroke-should"}
             pointerEvents="none"
           />
         ))}
@@ -191,7 +191,7 @@ export function Map2d({
                   className={
                     must
                       ? "fill-destructive stroke-background"
-                      : "fill-background stroke-amber-500"
+                      : "fill-background stroke-should"
                   }
                   strokeDasharray={must ? undefined : "0.5 0.35"}
                 />
@@ -266,7 +266,7 @@ export function MapLegend({ killZones = false }: { killZones?: boolean }) {
         Must rule failed
       </li>
       <li className="flex items-center gap-1.5">
-        <svg width="14" height="14" aria-hidden><circle cx="7" cy="7" r="5.5" strokeDasharray="2.5 2" strokeWidth="1.5" className="fill-background stroke-amber-500" /></svg>
+        <svg width="14" height="14" aria-hidden><circle cx="7" cy="7" r="5.5" strokeDasharray="2.5 2" strokeWidth="1.5" className="fill-background stroke-should" /></svg>
         Suggestion not met
       </li>
     </ul>

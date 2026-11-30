@@ -81,8 +81,37 @@ def cut_off_ground(layout: Layout, grid: Grid, config: Config | None = None) -> 
         x, y = grid.centre_of((int(cell[0]), int(cell[1])))
         point = (min(x, layout.size_m[0]), min(y, layout.size_m[1]))  # a partial last cell
         tint = region | shared
-        found.append(CutOff(tint, walked_m2, point, _gaps(grid, tint, walls, closings)))
+        gaps = open_gaps(layout, grid, tint, cfg["max_gap_m"], (walls, closings))
+        found.append(CutOff(tint, walked_m2, point, gaps))
     return sorted(found, key=lambda c: -c.walked_m2)
+
+
+def open_gaps(
+    layout: Layout,
+    grid: Grid,
+    region: np.ndarray,
+    max_gap_m: float,
+    setup: tuple[np.ndarray, list[Gap]] | None = None,
+) -> tuple[Gap, ...]:
+    """The closings with ground of `region` beside them, each once (`setup`: `_walls_closings`)."""
+    if not region.any():
+        return ()
+    walls, closings = setup or _walls_closings(layout, grid, max_gap_m)
+    return _gaps(grid, region, walls, closings)
+
+
+def _walls_closings(
+    layout: Layout, grid: Grid, max_gap_m: float, ends: _Ends | None = None
+) -> tuple[np.ndarray, list[Gap]]:
+    """The wall cells and the closings of the layout, as the map area reads them."""
+    walls = np.zeros(grid.shape, bool)
+    for w in layout.walls:
+        _mark_capsule(walls, grid.cell_m, w.a, w.b, WALL_THICKNESS_M / 2)
+    closings = [
+        ((float(a[0]), float(a[1])), (float(b[0]), float(b[1])))
+        for a, b in _closings(layout, max_gap_m, ends)
+    ]
+    return walls, closings
 
 
 def _box(layout: Layout, grid: Grid) -> np.ndarray:
@@ -195,15 +224,9 @@ def _outside_outline(
 ) -> tuple[np.ndarray, list[int], np.ndarray, list[Gap]]:
     """Empty ground in the box cut off from every marker by walls and closed gaps, at its edge:
     (labels, the ids that go, the walls, the closings)."""
-    walls = np.zeros(grid.shape, bool)
-    for w in layout.walls:
-        _mark_capsule(walls, grid.cell_m, w.a, w.b, WALL_THICKNESS_M / 2)
-    closed = walls.copy()
     ends = _wall_ends(layout)
-    closings = [
-        ((float(a[0]), float(a[1])), (float(b[0]), float(b[1])))
-        for a, b in _closings(layout, max_gap_m, ends)
-    ]
+    walls, closings = _walls_closings(layout, grid, max_gap_m, ends)
+    closed = walls.copy()
     for a, b in closings:
         _mark_capsule(closed, grid.cell_m, a, b, WALL_THICKNESS_M / 2)
     labels, _ = label(box & ~closed)

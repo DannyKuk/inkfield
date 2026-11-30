@@ -22,7 +22,7 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from app.layout import MAX_SIDE_M, Cover, Layout, Markers, Wall, over_a_cap
+from app.layout import MAX_SIDE_M, Cover, Layout, Markers, Wall
 from app.llm.cost import ledger_for
 from app.llm.decision import DecisionClient
 from app.reader import Reading
@@ -31,10 +31,12 @@ from app.reader.markers import (
     OTHER,
     Letter,
     MarkerQuestion,
+    ReadError,
     ask_letters,
     check_markers,
     lost_drawings,
     place_markers,
+    refuse_over_cap,
     skip_keeps,
 )
 from app.reader.outside import (
@@ -65,10 +67,6 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]  # the child imports `app` fro
 WORKER_ARGS = ("-m", "app.agent.read_worker")
 TIMEOUT_S = 60.0  # a sketch reads in about a second; random noise takes minutes
 STDERR_TAIL_BYTES = 2000  # of the child's stderr, kept for the log
-
-
-class ReadError(ValueError):
-    """The sketch cannot become a layout; the message is for the user."""
 
 
 def decision_client(run_id: str, settings: Settings) -> DecisionClient:
@@ -262,8 +260,11 @@ def _shapes(p: _Pass) -> dict[str, Any] | None:
             walls += [Wall(a=points[j - 1], b=point) for j, point in enumerate(points)]
             gone.add(area["cover"])
         elif area["kind"] == "walls" and answer == "block":  # filled, so nobody walks in
-            covers.append(Cover(points=[tuple(x) for x in area["outline"]], height="full"))
+            outline = [tuple(x) for x in area["outline"]]
+            covers.append(Cover.model_construct(points=outline, height="full"))  # checked below
     covers = [c for j, c in enumerate(covers) if j not in gone]
+    refuse_over_cap(walls, covers)
+    covers = [Cover(points=c.points, height=c.height) for c in covers]  # now checked in full
     p.placed = replace(p.placed, walls=walls, covers=covers)
     return None
 
@@ -394,11 +395,7 @@ async def read_image(image: Path) -> Reading:
             f"{reading.size_m[1]:g} m, and the most is {MAX_SIDE_M:g} m on a side."
             " Take the photo closer to square."
         )
-    if too_many := over_a_cap(reading.walls, reading.covers):
-        raise ReadError(
-            f"The sketch has too much in it to check: {too_many}. Draw fewer or straighter"
-            " lines (a wavy line is read as many short walls) and try again."
-        )
+    refuse_over_cap(reading.walls, reading.covers)
     return reading
 
 

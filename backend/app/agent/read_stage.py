@@ -67,6 +67,12 @@ TIMEOUT_S = 60.0  # a sketch reads in about a second; random noise takes minutes
 STDERR_TAIL_BYTES = 2000  # of the child's stderr, kept for the log
 
 
+TOO_MUCH = "The sketch has too much in it to check"
+TOO_MUCH_FIX = (
+    "Draw fewer or straighter lines (a wavy line is read as many short walls) and try again."
+)
+
+
 class ReadError(ValueError):
     """The sketch cannot become a layout; the message is for the user."""
 
@@ -262,8 +268,11 @@ def _shapes(p: _Pass) -> dict[str, Any] | None:
             walls += [Wall(a=points[j - 1], b=point) for j, point in enumerate(points)]
             gone.add(area["cover"])
         elif area["kind"] == "walls" and answer == "block":  # filled, so nobody walks in
-            covers.append(Cover(points=[tuple(x) for x in area["outline"]], height="full"))
+            outline = [tuple(x) for x in area["outline"]]
+            covers.append(Cover.model_construct(points=outline, height="full"))  # checked below
     covers = [c for j, c in enumerate(covers) if j not in gone]
+    if too_many := over_a_cap(walls, covers):
+        raise ReadError(f"{TOO_MUCH}: {too_many}. {TOO_MUCH_FIX}")
     p.placed = replace(p.placed, walls=walls, covers=covers)
     return None
 
@@ -395,10 +404,7 @@ async def read_image(image: Path) -> Reading:
             " Take the photo closer to square."
         )
     if too_many := over_a_cap(reading.walls, reading.covers):
-        raise ReadError(
-            f"The sketch has too much in it to check: {too_many}. Draw fewer or straighter"
-            " lines (a wavy line is read as many short walls) and try again."
-        )
+        raise ReadError(f"{TOO_MUCH}: {too_many}. {TOO_MUCH_FIX}")
     return reading
 
 

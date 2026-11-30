@@ -14,12 +14,13 @@ from PIL import Image, ImageDraw
 
 from app.agent import read_stage
 from app.agent.runs import RUNS_DB, PipelineRunner
-from app.layout import Layout
+from app.layout import MAX_COVER_POINTS, MAX_WALLS, Cover, Layout, Wall
 from app.llm.cost import CallStore, ledger_for
 from app.llm.decision import DecisionClient
 from app.main import create_app
 from app.reader import load_image, read_sketch
 from app.reader.markers import Letter, check_markers, read_markers
+from app.reader.sketch import Reading
 from app.settings import Settings
 from tests.replay import replay_settings
 from tests.test_api_runs import settle
@@ -507,3 +508,64 @@ def test_outside_answers_that_do_not_clash_ask_nothing_more():
     p = outside_pass(answers, memo)
     assert read_stage._outside(p) is None
     assert len(p.layout.outside) == 2
+
+
+def shapes_pass(reading: Reading, memo: dict[str, Any], answers: dict[str, str]) -> Any:
+    p = type("Pass", (), {})()
+    p.markers, p.placed, p.memo, p.answers, p.called = object(), reading, memo, answers, False
+    return p
+
+
+def a_reading(n_walls: int, covers: list[Cover]) -> Reading:
+    return Reading(
+        size_m=(80.0, 60.0),
+        walls=[Wall(a=(1.0, 1.0), b=(2.0, 2.0))] * n_walls,
+        covers=covers,
+        marker_candidates=[],
+        pixels=None,  # type: ignore[arg-type]
+    )
+
+
+def area_memo(kind: str, cover: int | None, outline: list[tuple[float, float]]) -> dict[str, Any]:
+    return {
+        "kind": kind,
+        "area_m2": 100.0,
+        "text": "?",
+        "cover": cover,
+        "outline": [list(x) for x in outline],
+        "suggestion": "room",
+        "probabilities": {},
+    }
+
+
+def ring(n: int) -> list[tuple[float, float]]:
+    return [(10.0 + i % 8, 10.0 + i // 8) for i in range(n)]
+
+
+def test_a_room_answer_that_makes_too_many_walls_fails_in_plain_words() -> None:
+    cover = Cover(points=ring(20), height="low")
+    p = shapes_pass(
+        a_reading(MAX_WALLS - 10, [cover]),
+        {"shapes": [area_memo("cover", 0, ring(20))]},
+        {"area:0": "room"},
+    )
+    with pytest.raises(read_stage.ReadError, match="too much in it to check: 160 walls"):
+        read_stage._shapes(p)
+
+
+def test_a_block_answer_with_too_many_corners_fails_in_plain_words() -> None:
+    p = shapes_pass(
+        a_reading(3, []),
+        {"shapes": [area_memo("walls", None, ring(MAX_COVER_POINTS + 1))]},
+        {"area:0": "block"},
+    )
+    with pytest.raises(read_stage.ReadError, match="corners on one cover"):
+        read_stage._shapes(p)
+
+
+def test_an_answer_within_the_caps_still_goes_through() -> None:
+    cover = Cover(points=ring(20), height="low")
+    memo = {"shapes": [area_memo("cover", 0, ring(20))]}
+    p = shapes_pass(a_reading(5, [cover]), memo, {"area:0": "room"})
+    assert read_stage._shapes(p) is None
+    assert len(p.placed.walls) == 25 and p.placed.covers == []

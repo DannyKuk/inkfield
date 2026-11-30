@@ -161,11 +161,11 @@ def slowest_at_the_caps() -> Layout:
     corners = [(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)]
     walls = [{"a": corners[i - 1], "b": corners[i]} for i in range(4)]
     for k in range(MAX_WALLS - 4):
-        o = 0.3 * k
+        o = 0.02 * k
         walls.append({"a": [10 + o, 2.0], "b": [248.0, 240.0 - o]})
     covers = []
     for k in range(MAX_COVERS):
-        o = 0.3 * k + 0.15
+        o = 0.02 * k + 0.01
         points = [[10 + o, 2.0], [248.0, 240.0 - o], [248.0, 240.1 - o], [10.1 + o, 2.0]]
         covers.append({"points": points, "height": "full"})
     markers = {"spawn_a": [15.0, 235.0], "spawn_b": [140.0, 235.0], "objective": [40.0, 180.0]}
@@ -188,5 +188,5 @@ def test_the_slowest_map_within_the_caps_plays_within_the_budget():
     layout = slowest_at_the_caps().model_dump(mode="json")
     start = time.perf_counter()
     report = asyncio.run(playtest_stage.playtest_layout(layout, 0, lambda _: None))
-    assert time.perf_counter() - start < playtest_stage.BUDGET_S  # about 35 s on a laptop
+    assert time.perf_counter() - start < playtest_stage.BUDGET_S  # about 44 s on a laptop
     assert report["rounds"] == playtest_stage.BATCHES * playtest_stage.ROUNDS_PER_BATCH

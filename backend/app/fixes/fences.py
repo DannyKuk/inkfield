@@ -260,6 +260,13 @@ def _candidates(before: Layout) -> list[_Candidate]:
     return out
 
 
+def _keeps_the_map(before: Layout, after: Layout) -> None:
+    """A border fence standing in ground off the map would bring it back (drawn in): refused."""
+    grid = Grid.from_layout(before)
+    if (map_area(after, grid) != map_area(before, grid)).any():
+        raise ActionRefused("the fence would bring ground outside the outline back onto the map")
+
+
 def _apply(layout: Layout, action: AddFence | AddBorder) -> Layout:
     return add_fence(layout, action) if isinstance(action, AddFence) else add_border(layout, action)
 
@@ -289,6 +296,8 @@ def fence_cards(
             cand = todo.pop(0)
             try:
                 after = _apply(before, cand.action)
+                if isinstance(cand.action, AddBorder):
+                    _keeps_the_map(before, after)
                 check_change(before, after, measured)
             except ActionRefused as err:
                 notes.append(f"No fence at the {cand.where}: {err}")

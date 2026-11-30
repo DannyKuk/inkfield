@@ -18,6 +18,7 @@ from app.fixes.fences import (
     borders,
     fence_cards,
     no_bots,
+    openings,
 )
 from app.layout import Layout, Wall
 from app.rules.base import check
@@ -275,5 +276,15 @@ def test_the_open_edges_of_a_map_at_the_caps_take_under_a_few_seconds():
     _open_edges.cache_clear()
     start = time.perf_counter()
     (edge,) = open_edges(big)
-    assert time.perf_counter() - start < 4  # about 0.5 s on a laptop (6.5 s with a walk per end)
+    assert time.perf_counter() - start < 4  # about 0.4 s on a laptop (6.3 s on the move graph)
     assert math.isclose(edge.length_m, 239.7, abs_tol=0.1)
+
+
+def test_two_holes_meeting_at_a_wall_tip_get_two_barriers_and_two_cards():
+    walls = [((5, 5), (20, 5)), ((23.5, 5), (45, 5)), ((45, 5), (45, 25)), ((45, 25), (5, 25))]
+    walls += [((5, 25), (5, 5)), ((21.5, 6.5), (21.5, 12))]  # its tip splits a 3.5 m gap in two
+    layout = make(size=(50.0, 30.0), walls=walls, a=(10, 15), b=(40, 15), x=(30, 20))
+    assert len(openings(layout)) == 2
+    assert barrier_count(layout) == 2
+    gaps = [o for o in cards(layout)["options"] if o["actions"][0]["action"] == "add_fence"]
+    assert len(gaps) == 2

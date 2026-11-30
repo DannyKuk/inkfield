@@ -94,6 +94,7 @@ Option (a card; every change is of the round's kind, [actions](decisions/fix-rou
 | `before`, `after` | Layout | The map as it is now and as it would be if approved |
 | `normal`, `swapped` | object | Team A's win share with the spawns as laid out and with the sides swapped, from the re-test: `a_win_rate` (0 to 1, null if no round was decided) and `a_win_ci95` (`[low, high]` or null), as in [Playtest](#playtest-get-runsidplaytest) |
 | `kills_near_x` | number or null | Share of kills near X (0 to 1) |
+| `capped` | boolean | The bots stopped at their time budget, so the re-test played fewer rounds (most of them draws at the 90 s limit) |
 | `fixes` | list of numbers | Ids of the rules that fail now and hold after the change |
 | `reason` | string | One plain sentence on why this change helps |
 

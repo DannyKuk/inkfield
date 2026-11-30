@@ -4,9 +4,11 @@ import math
 
 import pytest
 
+from app.agent.fix_contract import FixOption
 from app.bots import Arena, run
 from app.bots.sim import HP, Bot, hit_chance, play_round, retake
-from app.fixes import describe, rank
+from app.fixes import cards, describe, rank
+from app.fixes.actions import MoveSpawn
 from tests.test_bots_objective import FAR_A, FAR_B, X, bot_at, box
 
 ROOMS = [
@@ -86,9 +88,16 @@ def test_the_tick_cap_changes_nothing_below_it():
 
 def test_a_fix_round_option_is_capped():
     failing, result = rank._play(rooms().model_dump_json(), 200, 5)
-    assert result.capped and result.rounds < 200
-    text = "\n".join(describe._playtest(result.to_dict()))
-    assert "Stopped early" in text
-    assert "Stopped early" not in "\n".join(
-        describe._playtest({**result.to_dict(), "capped": False})
-    )
+    assert result.capped and result.rounds == 67  # 48000 ticks in pairs of 720
+    line = "  Stopped at the bots' time budget; 134 of 134 rounds ran to the time limit (draws)."
+    assert line in describe._playtest(result.to_dict())
+    assert line not in describe._playtest({**result.to_dict(), "capped": False})
+
+
+def test_a_capped_option_says_so_on_its_card():
+    layout = rooms()
+    failing, result = rank._play(layout.model_dump_json(), 50, 5)
+    move = MoveSpawn(action="move_spawn", spawn="b", to=(25.25, 11.25))
+    option = rank.Option(0, 0, [move], layout, 1.0, failing, result)
+    shown = FixOption.model_validate(cards.card(1, option, layout, [], "why"))
+    assert shown.capped

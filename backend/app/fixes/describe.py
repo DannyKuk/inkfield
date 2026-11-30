@@ -416,9 +416,7 @@ def _playtest(report: Mapping[str, Any] | None) -> list[str]:
     rounds = _num(report.get("rounds"))
     out = ["Playtest" + (f", {_f(rounds)} bot rounds per arrangement" if rounds else "") + ":"]
     if report.get("capped") is True:
-        out.append(
-            "  Stopped early: most rounds ran to the time limit (a draw, left out of shares)."
-        )
+        out.append(f"  Stopped at the bots' time budget; {_timeouts(normal, swapped)}")
     ci = report.get("spawn_a_win_ci95")
     ci_text = f" (95% CI {_pct(ci[0])}-{_pct(ci[1])})" if _is_point(ci) else ""
     out += [
@@ -441,6 +439,16 @@ def _playtest(report: Mapping[str, Any] | None) -> list[str]:
         if top:
             out += ["Kill zones:", *top]
     return out
+
+
+def _timeouts(normal: Mapping[str, Any], swapped: Mapping[str, Any]) -> str:
+    """How many of the rounds played ran to the time limit (a draw, left out of the shares)."""
+    ends = [side.get("endings") for side in (normal, swapped)]
+    if not all(isinstance(e, Mapping) for e in ends):
+        return "draws unknown."
+    played = sum(_num(v) or 0 for e in ends for v in e.values())
+    timeouts = sum(_num(e.get("timeout")) or 0 for e in ends)
+    return f"{_f(timeouts)} of {_f(played)} rounds ran to the time limit (draws)."
 
 
 def _proposals(proposals: Sequence[Mapping[str, Any]]) -> list[list[str]]:

@@ -166,7 +166,7 @@ Today's numbers are close to #323's (1.1 / 3.4 / 2.1 at 1000, 2.6 / 6.1 / 5.2 at
 
 - **Hit chance** 0.7 · e^(−d / 9 m), at least 0.06 (was 0.7 − d / 70, at least 0.12); **HP 4** (was 3). Cover, moving-shooter and moving-target factors unchanged. At 0 / 5 / 10 / 20 / 29 / 40 m: 0.70 / 0.40 / 0.23 / 0.08 / 0.06 / 0.06 (was 0.70 / 0.63 / 0.56 / 0.41 / 0.29 / 0.13). Two bots standing 10 m apart now kill each other in about 4 s instead of 1.4 s.
 - **The anchor leaves for X** only when it is its team's last bot, or when nobody of its team is on X and the enemy's clock has reached 4 s (half the capture time). Was: after 45 s, with 2 bots left, or with any bot within 6 m of X after 20 s. `CONTEST_RADIUS_M` is gone. An anchor that sees an enemy stands and shoots first, as every bot does.
-- **Tick cap per option:** `run(..., max_ticks=N)` plays the rounds in one process in pairs (one of each arrangement) and stops after the pair that reaches N ticks, so both halves stay equal and the result depends on the seed only. The result's `rounds` is what was played, and `capped` says it stopped early. A fix-round option passes N = 2 × rounds × 120 (`max_ticks_per_round` in `config/fix_rounds.toml`, 30 s of play a round on average). Ranking is unchanged (draws are left out of the shares); Luna's map text says when an option stopped early, the API carries `capped`, and the cards will show it (#398).
+- **Tick cap per option:** `run(..., max_ticks=N)` plays the rounds in one process in pairs (one of each arrangement) and stops after the pair that reaches N ticks, so both halves stay equal and the result depends on the seed only. The result's `rounds` is what was played, and `capped` says it stopped early. A fix-round option passes N = 2 × rounds × 120 (`max_ticks_per_round` in `config/fix_rounds.toml`, 30 s of play a round on average). Ranking is unchanged (draws are left out of the shares); Luna's map text says when an option stopped early and how many of its rounds were draws at the time limit; the card carries `capped` (`docs/api.md`), and the UI will show it (#398).
 - **Not done:** an anchor spot that watches X from cover (it made the #149 cover cost its owner about 19 points; the #149 criterion moved to #397); a "keep walking" rule (the result flipped with its threshold); a "peek from a corner" factor (5 times the CPU without a table); staging.
 
 | # | Situation | Bot behaviour | Why | Test |
@@ -174,7 +174,7 @@ Today's numbers are close to #323's (1.1 / 3.4 / 2.1 at 1000, 2.6 / 6.1 / 5.2 at
 | 1 | The anchor's spot | Today's hold spot (unchanged) | The watch-from-cover spot was dropped | existing lane tests |
 | 2 | Anchor at its spot, teammates alive, nobody on X | Stays; shoots whoever it sees | Watching, not chasing | `test_the_anchor_leaves_its_spot_only_to_retake_x[watching]` |
 | 3 | B alone on X, B's clock 3.75 s, A has 3 bots left | A's anchor stays | Rushers retake first | `[B under half way]` |
-| 4 | Same, B's clock reaches 4 s at the end of a tick | A's anchor starts walking to X in the next tick's moves | Retake before B captures; the clock is settled after the moves | `[B half way]` |
+| 4 | Same, B's clock reaches 4 s at the end of a tick | A's anchor starts walking to X in the next tick's moves, unless it sees an enemy (then it shoots first) | Retake before B captures; the clock is settled after the moves | `[B half way]` (`retake()` only) |
 | 5 | B's clock at 5 s, paused because an A bot is on X | A's anchor stays | X is contested, not lost | `[A contests]` |
 | 6 | A's anchor is A's last bot | Walks to X | Only a capture or an elimination wins | `[last bot]` |
 | 7 | A rusher reaches X | Stops on X; leaves only by dying (unchanged) | Hold X to run the clock | `test_a_spawn_next_to_x_captures_at_7_75_s` |
@@ -213,4 +213,4 @@ Today's numbers are close to #323's (1.1 / 3.4 / 2.1 at 1000, 2.6 / 6.1 / 5.2 at
 | X near B | 2.7 s | 8.1 s | 19.0 s |
 | All timeouts (rooms), capped | 3.2 s (334 rounds per side) | 10.6 s (1334) | 23.3 s (about 96 s without the cap, 120 to 145 s with today's bots) |
 
-All under the 40 s budget without screening at 500 rounds per side. The playtest stage's 4 × 1000 per side on the pool took 5.4 s (paper) and 16.8 s (digital) wall, and 600 + 600 rounds in one process 1.8 s and 3.4 s (the 10 s target holds).
+All under the 40 s budget without screening at 500 rounds per side. The fix-round column is arithmetic on the options' CPU (one worker running 4 options then a re-test), not a whole fix round timed; the serial 10 s playtest test was not run here. The playtest stage's 4 × 1000 per side on the pool took 5.4 s (paper) and 16.8 s (digital) wall, and 600 + 600 rounds in one process 1.8 s and 3.4 s (the 10 s target holds).

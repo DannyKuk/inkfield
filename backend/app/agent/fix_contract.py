@@ -46,6 +46,7 @@ class FixOption(_Model):
     normal: SideResult
     swapped: SideResult
     kills_near_x: float | None = Field(ge=0, le=1)
+    capped: bool = False  # the bots stopped at their tick budget
     fixes: list[int]
     reason: str
 

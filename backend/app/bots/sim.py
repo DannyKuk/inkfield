@@ -161,20 +161,37 @@ def play_round(arena: Arena, seed: int, record: bool = False) -> RoundResult:
             b.moving = b.i != before
         if record:
             frames.append([(b.team, b.pos, b.hp > 0, b.role) for b in bots])
-        # --- objective / elimination ---
-        alive_team = {k: [b for b in bots if b.hp > 0 and b.team == k] for k in "AB"}
-        if not alive_team["A"] or not alive_team["B"]:
-            winner = "A" if alive_team["A"] else ("B" if alive_team["B"] else None)
-            how = "elimination"
-            break
-        near = {k: any(math.dist(b.pos, x) < CAPTURE_RADIUS_M for b in alive_team[k]) for k in "AB"}
-        for k, o in (("A", "B"), ("B", "A")):
-            if near[k] and not near[o]:
-                hold[k] += DT
-        if hold["A"] >= CAPTURE_TIME_S or hold["B"] >= CAPTURE_TIME_S:
-            winner, how = ("A" if hold["A"] >= CAPTURE_TIME_S else "B"), "capture"
+        ended = settle(arena, bots, hold)
+        if ended:
+            winner, how = ended
             break
         t += DT
     return RoundResult(
         winner, how, round(t, 2), first_contact, kills, plans, frames if record else None
     )
+
+
+def on_x(arena: Arena, bot: Bot) -> bool:
+    """A live bot strictly within the capture radius of X's cell centre and seeing it."""
+    return (
+        bot.hp > 0
+        and math.dist(bot.pos, arena.x_xy) < CAPTURE_RADIUS_M
+        and arena.los(bot.cell, arena.x_index)
+    )
+
+
+def settle(arena: Arena, bots: list[Bot], hold: dict[str, float]) -> tuple[str | None, str] | None:
+    """End of a tick, after shots and moves: elimination first, then the hold clocks and capture."""
+    alive = {k: [b for b in bots if b.hp > 0 and b.team == k] for k in "AB"}
+    if not alive["A"] or not alive["B"]:
+        return ("A" if alive["A"] else ("B" if alive["B"] else None)), "elimination"
+    near = {k: any(on_x(arena, b) for b in alive[k]) for k in "AB"}
+    for k, o in (("A", "B"), ("B", "A")):
+        if not near[k]:
+            hold[k] = 0.0  # holding means staying
+        elif not near[o]:
+            hold[k] += DT  # a contest pauses both clocks
+    for k in "AB":
+        if hold[k] >= CAPTURE_TIME_S:
+            return k, "capture"
+    return None

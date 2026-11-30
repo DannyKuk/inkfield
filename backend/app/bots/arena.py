@@ -63,6 +63,7 @@ class Arena:
         self.sight = Sight.from_layout(layout, self.grid)
         self.centres = self.grid.centres.reshape(-1, 2)
         self.x_xy = self.xy(self.x)
+        self.x_index = self.index(self.x)
         self._los: dict[tuple[int, int], bool] = {}
         self._low = [
             np.asarray(c.points, dtype=np.float64) for c in layout.covers if c.height == "low"

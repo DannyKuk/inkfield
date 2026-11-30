@@ -74,14 +74,14 @@ def test_no_cover_on_a_is_fair_after_two_low_covers_on_a_side_in_round_3(tmp_pat
     assert done.cost_usd == pytest.approx(0.014481, abs=1e-6)
 
 
-def test_x_near_b_is_fair_after_moving_spawn_b_and_x(tmp_path):
+def test_x_near_b_is_fair_after_moving_spawn_a_and_x(tmp_path):
     done = run("x-near-b", tmp_path)
     steps = done.steps
-    assert [round(s.gap, 1) for s in steps] == [24.9, 12.5, 1.0]
-    assert steps[1].approved == "Move spawn B 2 m left"
-    assert steps[2].approved == "Move X 11.8 m left and 1.8 m up"
+    assert [round(s.gap, 1) for s in steps] == [24.3, 19.7, 1.6]
+    assert steps[1].approved == "Move spawn A 1 m down"
+    assert steps[2].approved == "Move X 11.5 m left and 2.5 m up"
     assert steps[-1].goal_met and in_band(steps[-1])  # no round 3 or 4
     assert load_map("x-near-b")["walls"] == steps[-1].layout["walls"]
     assert (done.status, done.note) == (RunStatus.DONE, None)
-    assert sum(s.requests for s in steps) == 15
-    assert done.cost_usd == pytest.approx(0.011312, abs=1e-6)
+    assert sum(s.requests for s in steps) == 14
+    assert done.cost_usd == pytest.approx(0.009185, abs=1e-6)

@@ -20,6 +20,8 @@ DOUBLE_M = 3.0  # a stroke this close alongside an outline wall is that outline 
 PARALLEL_DEG = 15.0
 OVERSHOOT_M = 3.0  # a wall running on this far past a corner is the corner drawn past
 STRAIGHT_DEG = 20.0  # pieces end to end that turn less than this are one straight run
+SAME_TURN_DEG = 5.0  # tied joint ends: pieces this close to the least turn count as straight
+TIE_M = 1e-6  # joint ends this close in distance or reach tie: rounding
 STEP_M = 0.25
 BESIDE_M = 0.75  # the cell this far from a wall's centre line is right beside it, clear of the wall
 MIN_OUTLINE_M = 1.0  # the outline must run on beside a room at least this far; a safety margin
@@ -468,14 +470,36 @@ class _Walls:
 
     @cached_property
     def linked(self) -> dict[int, int]:
-        """End to end: two ends that run straight on and are each other's nearest such end, so
-        every piece lies in one run whatever the order the walls come in."""
+        """End to end: two ends that run straight on and are each other's first choice; ends left
+        over choose again among themselves. Every piece lies in one run whatever the order."""
+        pairs: dict[int, int] = {}
+        ends = np.flatnonzero(self.onward.any(axis=1))
+        while True:
+            free = np.ones(len(self.apart), bool)
+            free[list(pairs)] = False
+            near = {int(e): self._choice(e, free) for e in ends if free[e]}
+            new = {e: k for e, k in near.items() if k is not None and near.get(k) == e}
+            if not new:
+                return pairs
+            pairs.update(new)
+
+    def _choice(self, end: int, free: np.ndarray) -> int | None:
+        """The free end this end would link to: the nearest; of a tie, a piece turning least (up
+        to `SAME_TURN_DEG`), then the one carrying the wall farthest on, then by coordinates."""
+        row = np.where(self.onward[end] & free, self.apart[end], np.inf)
+        ks = np.flatnonzero(np.isfinite(row))
+        if not ks.size:
+            return None
+        n = len(self.a)
+        ks = ks[row[ks] <= row[ks].min() + TIE_M]
+        turn = np.degrees(np.arcsin(np.clip(self.sin[end % n, ks % n], 0.0, 1.0)))
+        ks = ks[turn <= turn.min() + SAME_TURN_DEG]
         far = np.concatenate([self.b, self.a])  # the other end of each end's piece
-        near = {}
-        for end, row in enumerate(np.where(self.onward, self.apart, np.inf)):
-            if (ks := np.flatnonzero(np.isfinite(row))).size:
-                near[end] = int(min(ks, key=lambda k: (row[k], *far[k])))
-        return {e: k for e, k in near.items() if near.get(k) == e}
+        at = np.concatenate([self.a, self.b])[end]
+        outward = -self.unit[end] if end < n else self.unit[end - n]
+        reach = (far[ks] - at) @ outward
+        ks = ks[reach >= reach.max() - TIE_M]
+        return int(min(ks, key=lambda k: tuple(far[k])))
 
     def run(self, i: int) -> list[tuple[int, bool]]:
         """The straight run through wall i, end to end: (wall, whether the run goes a to b). The

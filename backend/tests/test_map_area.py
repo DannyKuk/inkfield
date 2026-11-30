@@ -1359,9 +1359,9 @@ def test_a_random_map_with_short_end_pieces_is_asked_about_as_drawn_whole(seed):
     assert_asked_as_drawn_whole(seed, short=0.8, exact=True)
 
 
-def samples(walls: list) -> dict[tuple, np.ndarray]:
+def samples(walls: list, size: tuple = (40.0, 20.0)) -> dict[tuple, np.ndarray]:
     """Each wall's sample points, by the wall."""
-    w = _Walls(make(size=(40.0, 20.0), walls=walls))
+    w = _Walls(make(size=size, walls=walls))
     return {wall: w.a[i] + w.t[i][:, None] * w.d[i] for i, wall in enumerate(walls)}
 
 
@@ -1383,6 +1383,146 @@ def test_a_piece_lies_in_one_straight_wall_whatever_the_order_walls_come_in():
         again = samples(order)
         assert all(np.array_equal(first[w], again[w]) for w in (a, b, c))
     assert len(first[a]) == 41  # every 0.25 m, as with b drawn on from it
+
+
+# --- ties where piece ends meet ---
+
+
+def along(*xs: tuple) -> list:
+    """Walls on the line y 5, from x to x."""
+    return [((float(x0), 5.0), (float(x1), 5.0)) for x0, x1 in xs]
+
+
+def at_angle(start: float, length: float, degrees: float) -> tuple:
+    """A wall from (start, 5) at this angle, y down."""
+    t = np.radians(degrees)
+    return (start, 5.0), (start + length * np.cos(t), 5.0 + length * np.sin(t))
+
+
+def placed(walls: list, how: str) -> list:
+    """The walls on a 60 m sheet: rightward as given, mirrored, down, up or turned 37 degrees."""
+    c, s = np.cos(np.radians(37.0)), np.sin(np.radians(37.0))
+    move = {
+        "right": lambda x, y: (x, y),
+        "left": lambda x, y: (20.0 - x, y),
+        "down": lambda x, y: (y, x),
+        "up": lambda x, y: (y, 20.0 - x),
+        "turned": lambda x, y: (c * x - s * y, s * x + c * y),
+    }[how]
+    return [tuple((p[0] + 20.0, p[1] + 20.0) for p in map(lambda q: move(*q), w)) for w in walls]
+
+
+def grouped(walls: list, backwards: bool = False) -> set[str]:
+    """The straight runs, each as the letters of its pieces in the order given; `backwards`: the
+    walls handed over last first."""
+    order = list(range(len(walls)))[:: -1 if backwards else 1]
+    w = _Walls(make(size=(60.0, 60.0), walls=[walls[k] for k in order]))
+    return {"".join(sorted("ABCDEF"[order[j]] for j, _ in w.run(i))) for i in range(len(walls))}
+
+
+TIE_ROWS = {
+    "probe-1": (along((0, 10), (10, 20), (10, 16)), {"AB", "C"}),
+    "probe-2": (along((0, 10.1), (10, 10.3), (10.2, 20)), {"AC", "B"}),
+    "t-stem": (
+        [*along((0, 10), (10, 20), (10, 16)), ((10.0, 5.0), (10.0, 12.0))],
+        {"AB", "C", "D"},
+    ),
+    "l-corner": ([*along((0, 10)), ((10.0, 5.0), (10.0, 15.0)), *along((10, 16))], {"AC", "B"}),
+    "stroke-at-15-degrees": ([*along((0, 10), (10, 20)), at_angle(10.0, 12.0, 15.0)], {"AB", "C"}),
+    "kink-of-3-degrees": (
+        [*along((0, 10)), at_angle(10.0, 10.0, 3.0), *along((10, 13))],
+        {"AB", "C"},
+    ),
+    "two-strokes-cut-at-one-point": (along((0, 10), (10, 20), (4, 10), (10, 16)), {"AB", "CD"}),
+    "chain-of-4-and-a-stroke": (
+        along((0, 5), (5, 10), (10, 15), (15, 20), (10, 13)),
+        {"ABCD", "E"},
+    ),
+    "tiny-overlapping-chain-of-4": (
+        along((0, 10.1), (10, 10.3), (10.2, 10.5), (10.4, 20)),
+        {"AC", "BD"},
+    ),
+    "stroke-starting-before-the-joint": (along((0, 10), (9.9, 12), (10.1, 20)), {"AC", "B"}),
+    "just-outside-a-tie": (along((0, 10), (10, 20), (10.05, 17.03)), {"AB", "C"}),
+}
+
+
+@pytest.mark.parametrize("how", ["right", "left", "down", "up", "turned"])
+@pytest.mark.parametrize("row", TIE_ROWS)
+def test_a_tie_at_a_joint_goes_to_the_piece_that_carries_the_wall_on(row, how, way):
+    walls, runs = TIE_ROWS[row]
+    assert grouped(way(placed(walls, how))) == runs
+    assert grouped(way(placed(walls, how)), backwards=True) == runs
+
+
+@pytest.mark.parametrize("how", ["right", "left", "down", "up", "turned"])
+def test_the_same_stroke_twice_joins_either_copy(how):
+    runs = grouped(placed(along((0, 10), (10, 20), (10, 20)), how))
+    assert runs in ({"AB", "C"}, {"AC", "B"})
+
+
+@pytest.mark.parametrize("how", ["right", "left", "down", "up", "turned"])
+def test_a_fork_and_its_mirror_image_join_one_side(how):
+    runs = grouped(
+        placed([*along((0, 10)), at_angle(10.0, 10.0, 10.0), at_angle(10.0, 10.0, -10.0)], how)
+    )
+    assert runs in ({"AB", "C"}, {"AC", "B"})
+
+
+@pytest.mark.parametrize(
+    "split, whole",
+    [
+        (along((0, 10), (10, 20), (10, 16)), along((0, 20), (10, 16))),
+        (along((0, 10.1), (10, 10.3), (10.2, 20)), along((0, 20))),
+        (
+            along((0, 10.07), (10.07, 20.3), (4.13, 10.07), (10.07, 16.71)),
+            along((0, 20.3), (4.13, 16.71)),
+        ),
+        (along((0, 10), (9.9, 12), (10.1, 20)), along((0, 20), (9.9, 12))),
+    ],
+    ids=["probe-1", "probe-2", "two-strokes-cut-at-one-point", "stroke-starting-before-the-joint"],
+)
+def test_pieces_meeting_in_a_tie_keep_the_points_of_the_walls_drawn_whole(split, whole):
+    assert_points_kept(split, whole)
+
+
+def assert_points_kept(split: list, whole: list, size: tuple = (40.0, 20.0)) -> None:
+    """Every sample point of the walls drawn whole is a sample point of the pieces."""
+    got = np.concatenate(list(samples(split, size).values()))
+    for wall, points in samples(whole, size).items():
+        apart = np.hypot(*(points[:, None, :] - got[None]).transpose(2, 0, 1)).min(axis=1)
+        assert apart.max() < 1e-9, wall
+
+
+def laid_from_joints(walls: list, seed: int, through: bool) -> tuple[list, list]:
+    """Each wall over 2 m, by chance, cut at a point with a stroke laid over it from there
+    (`through`: across the joint, cut there too); flipped and shuffled. (pieces, drawn whole)."""
+    rng = np.random.default_rng([seed, 7])
+    cut, whole = [], []
+    for wall in walls:
+        a, b = np.array(wall[0], float), np.array(wall[1], float)
+        if np.hypot(*(b - a)) < 2.0 or rng.random() < 0.5:
+            cut.append(wall)
+            whole.append(wall)
+            continue
+        joint = a + (b - a) * rng.uniform(0.2, 0.8)
+        ahead, back = (b, a) if rng.random() < 0.5 else (a, b)
+        tip = tuple(map(float, joint + (ahead - joint) * rng.uniform(0.2, 0.95)))
+        tail = tuple(map(float, joint + (back - joint) * rng.uniform(0.2, 0.95)))
+        j = tuple(map(float, joint))
+        strokes = [(tail, j), (j, tip)] if through else [(j, tip)]
+        whole += [wall, (tail, tip) if through else (j, tip)]
+        for p, q in [(wall[0], j), (j, wall[1]), *strokes]:
+            cut.append((q, p) if rng.random() < 0.5 else (p, q))
+    rng.shuffle(cut)
+    return cut, whole
+
+
+@pytest.mark.parametrize("through", [False, True], ids=["from-the-joint", "through-the-joint"])
+@pytest.mark.parametrize("seed", range(5))
+def test_a_random_map_with_strokes_laid_from_joints_keeps_the_points_drawn_whole(seed, through):
+    split, whole = laid_from_joints([(w.a, w.b) for w in loose_outline(seed).walls], seed, through)
+    assert_points_kept(split, whole, size=(70.0, 60.0))
 
 
 def test_a_stroke_and_a_wall_cut_where_they_cross_are_asked_about_as_drawn_whole():

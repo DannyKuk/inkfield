@@ -1,0 +1,309 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, expect, test, vi } from "vitest";
+import type { Layout } from "@/lib/layout";
+import { MapEditor } from "./map-editor";
+
+const layout: Layout = {
+  version: 1,
+  size_m: [80, 60],
+  walls: [{ a: [10, 10], b: [30, 10] }],
+  covers: [{ points: [[20, 15], [24, 15], [24, 19], [20, 19]], height: "low" }],
+  markers: { spawn_a: [18, 26], spawn_b: [47, 19], objective: [44, 29] },
+};
+
+// The canvas shows -2..82 by -2..62 m across 840 x 640 px: 10 px per metre.
+const RECT = { left: 0, top: 0, width: 840, height: 640, right: 840, bottom: 640, x: 0, y: 0, toJSON: () => ({}) };
+const px = (m: number) => (m + 2) * 10;
+const canvas = () => screen.getByTestId("map-editor-canvas");
+const pointer = (type: "pointerDown" | "pointerMove" | "pointerUp", x: number, y: number, init: object = {}) =>
+  fireEvent[type](canvas(), { clientX: px(x), clientY: px(y), button: 0, pointerId: 1, ...init });
+const tap = (x: number, y: number) => {
+  pointer("pointerDown", x, y);
+  pointer("pointerUp", x, y);
+};
+const client = (type: "pointerDown" | "pointerMove" | "pointerUp" | "pointerCancel", x: number, y: number, init: object = {}) =>
+  fireEvent[type](canvas(), { clientX: x, clientY: y, button: 0, pointerId: 1, ...init });
+const view = () => (canvas().getAttribute("viewBox") ?? "").split(" ").map(Number);
+const zoomIn = (times: number) => {
+  for (let i = 0; i < times; i++) fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+};
+const kinds = (name: string) => document.querySelectorAll(`[data-kind="${name}"]`);
+
+beforeEach(() => {
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(RECT);
+});
+
+test("has the eight tools, Select first and chosen", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} />);
+  const tools = within(screen.getByRole("group", { name: "Tools" })).getAllByRole("button");
+  expect(tools.map((t) => t.textContent)).toEqual(["Select", "Wall", "Low", "Full", "A", "B", "X", "Erase"]);
+  expect(tools.map((t) => t.getAttribute("aria-label"))).toEqual([
+    "Select", "Wall", "Low cover", "Full cover", "Spawn A", "Spawn B", "Objective X", "Erase",
+  ]);
+  for (const name of ["Low cover", "Full cover", "Spawn A", "Spawn B", "Objective X"]) {
+    expect(screen.getByRole("button", { name })).toBeInTheDocument();
+  }
+  expect(screen.getByRole("button", { name: "Select" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Wall" }));
+  expect(screen.getByRole("button", { name: "Wall" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Select" })).toHaveAttribute("aria-pressed", "false");
+});
+
+test("draws the map being edited", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} />);
+  expect(canvas()).toHaveAttribute("viewBox", "-2 -2 84 64");
+  expect(kinds("wall")).toHaveLength(1);
+  expect(kinds("cover-low")).toHaveLength(1);
+  expect(screen.getByRole("img", { name: "Objective X" })).toBeInTheDocument();
+});
+
+test("status line: cursor in metres, snap size, map size", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} />);
+  const status = screen.getByTestId("editor-status");
+  expect(status).toHaveTextContent("Cursor off the map");
+  expect(status).toHaveTextContent("snap 0.5 m");
+  expect(status).toHaveTextContent("Map 80 × 60 m");
+  pointer("pointerMove", 12.4, 8);
+  expect(status).toHaveTextContent("12.4 m, 8.0 m");
+  fireEvent.click(screen.getByRole("button", { name: "Wall" }));
+  pointer("pointerMove", 40.3, 20.2); // the cursor itself, not the snapped point
+  expect(status).toHaveTextContent("40.3 m, 20.2 m");
+  fireEvent.click(screen.getByRole("button", { name: "Erase" }));
+  pointer("pointerMove", 40.3, 20.2);
+  expect(status).toHaveTextContent("40.3 m, 20.2 m");
+  pointer("pointerMove", -1, 5); // in the margin, off the map
+  expect(status).toHaveTextContent("Cursor off the map");
+});
+
+test("the Wall tool adds a wall with two clicks", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: "Wall" }));
+  tap(50, 40);
+  expect(kinds("wall")).toHaveLength(1);
+  tap(60, 40);
+  expect(kinds("wall")).toHaveLength(2);
+});
+
+test("a second A is refused with the reason at the cursor; after erasing the first, A is placed", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} />);
+  const spawnA = () => screen.getByRole("img", { name: "Spawn A" }).querySelector("circle");
+  fireEvent.click(screen.getByRole("button", { name: "Spawn A" }));
+  tap(60, 40);
+  expect(screen.getByRole("status")).toHaveTextContent("There's already an A.");
+  expect(spawnA()).toHaveAttribute("cx", "18");
+  fireEvent.click(screen.getByRole("button", { name: "Erase" }));
+  tap(18, 26);
+  expect(screen.queryByRole("img", { name: "Spawn A" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Spawn A" }));
+  tap(60, 40);
+  expect(spawnA()).toHaveAttribute("cx", "60");
+});
+
+test("Erase removes what is under the cursor", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: "Erase" }));
+  tap(20, 10);
+  expect(kinds("wall")).toHaveLength(0);
+});
+
+test("Select drags a marker in one step", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} />);
+  pointer("pointerDown", 18, 26);
+  pointer("pointerMove", 25, 26);
+  pointer("pointerUp", 25, 26);
+  expect(screen.getByRole("img", { name: "Spawn A" }).querySelector("circle")).toHaveAttribute("cx", "25");
+});
+
+test("an empty map says how to start", () => {
+  render(<MapEditor layout={{ ...layout, walls: [], covers: [] }} onCancel={() => {}} />);
+  expect(screen.getByText("Pick a tool and click on the map to start.")).toBeInTheDocument();
+});
+
+test("zoom buttons and the wheel change the zoom, and the box follows", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} />);
+  const reset = screen.getByRole("button", { name: "Zoom to fit the whole map" });
+  expect(reset).toHaveTextContent("100%");
+  expect(screen.getByRole("button", { name: "Zoom out" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+  expect(reset).toHaveTextContent("125%");
+  expect(canvas().getAttribute("viewBox")).toMatch(/ 67\.2 51\.2$/); // 84 x 64 m seen at 125%
+  fireEvent.wheel(canvas(), { deltaY: -400, clientX: 420, clientY: 320 });
+  expect(Number.parseInt(reset.textContent ?? "", 10)).toBeGreaterThan(125);
+  fireEvent.click(reset);
+  expect(reset).toHaveTextContent("100%");
+});
+
+const spaceDrag = (from: [number, number], to: [number, number]) => {
+  fireEvent.keyDown(window, { code: "Space" });
+  client("pointerDown", ...from);
+  client("pointerMove", ...to);
+  client("pointerUp", ...to);
+  fireEvent.keyUp(window, { code: "Space" });
+};
+
+test("pan: Space and drag moves the window when zoomed in and draws nothing", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} />);
+  zoomIn(2);
+  const before = view();
+  spaceDrag([100, 100], [50, 50]);
+  const after = view();
+  expect(after[0]).toBeGreaterThan(before[0]);
+  expect(after[1]).toBeGreaterThan(before[1]);
+  expect(kinds("wall")).toHaveLength(1);
+});
+
+test("pan: a drag far past the edge stays within the map and its margin, zoomed or not", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} />);
+  spaceDrag([100, 100], [-5000, -5000]);
+  expect(canvas()).toHaveAttribute("viewBox", "-2 -2 84 64"); // 100%: nothing to move
+  zoomIn(3);
+  const [, , w, h] = view();
+  for (const [to, expected] of [
+    [[-5000, -5000], [82 - w, 62 - h]],
+    [[5000, 5000], [-2, -2]],
+  ] as const) {
+    spaceDrag([100, 100], [...to]);
+    expect(view()[0]).toBeCloseTo(expected[0]);
+    expect(view()[1]).toBeCloseTo(expected[1]);
+  }
+});
+
+test("pan: middle-button drag, and Select on empty ground, are held inside as well", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} />);
+  zoomIn(3);
+  const [, , w, h] = view();
+  client("pointerDown", 100, 100, { button: 1 });
+  client("pointerMove", -5000, -5000);
+  client("pointerUp", -5000, -5000);
+  expect(view()[0]).toBeCloseTo(82 - w);
+  expect(view()[1]).toBeCloseTo(62 - h);
+  client("pointerDown", 400, 300); // Select, nothing under it at this zoom
+  client("pointerMove", 5400, 5300);
+  client("pointerUp", 5400, 5300);
+  expect(view()[0]).toBeCloseTo(-2);
+  expect(view()[1]).toBeCloseTo(-2);
+});
+
+test("Space over the map does not scroll the page, off it or when typing it is left alone", () => {
+  render(
+    <>
+      <MapEditor layout={layout} onCancel={() => {}} />
+      <input aria-label="note" />
+    </>,
+  );
+  expect(fireEvent.keyDown(window, { code: "Space" })).toBe(true); // pointer not over the map
+  fireEvent.keyUp(window, { code: "Space" });
+  pointer("pointerMove", 20, 20);
+  expect(fireEvent.keyDown(window, { code: "Space" })).toBe(false);
+  expect(fireEvent.keyUp(window, { code: "Space" })).toBe(false); // so a focused button is not pressed
+  expect(fireEvent.keyDown(screen.getByLabelText("note"), { code: "Space" })).toBe(true);
+  fireEvent.keyUp(screen.getByLabelText("note"), { code: "Space" });
+  expect(fireEvent.keyUp(window, { code: "Space" })).toBe(true);
+});
+
+test("Space does not stay held when the window loses focus or is hidden", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: "Wall" }));
+  zoomIn(2);
+  const wallsAfter = (leave: () => void) => {
+    fireEvent.contextMenu(canvas()); // end the chain of the round before
+    fireEvent.keyDown(window, { code: "Space" });
+    leave();
+    const before = view();
+    client("pointerDown", 300, 300);
+    client("pointerUp", 300, 300);
+    expect(view()).toEqual(before); // no pan
+    client("pointerDown", 400, 300);
+    client("pointerUp", 400, 300);
+    return kinds("wall").length;
+  };
+  expect(wallsAfter(() => fireEvent.blur(window))).toBe(2); // the two clicks drew a wall
+  const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  expect(wallsAfter(() => fireEvent(document, new Event("visibilitychange")))).toBe(3);
+  hidden.mockRestore();
+});
+
+test("zoomed in, the status line and a click land on the right metres", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} />);
+  zoomIn(1); // 125% around the middle: 6.4, 4.4 at 12.5 px per metre
+  expect(canvas()).toHaveAttribute("viewBox", expect.stringMatching(/^6\.39\d* 4\.39\d* 67\.2 51\.2$/));
+  client("pointerMove", 170, 170);
+  expect(screen.getByTestId("editor-status")).toHaveTextContent("20.0 m, 18.0 m");
+  fireEvent.click(screen.getByRole("button", { name: "Erase" }));
+  client("pointerDown", 470, 307.5); // the X marker at 44, 29 on the map
+  client("pointerUp", 470, 307.5);
+  expect(screen.queryByRole("img", { name: "Objective X" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Objective X" }));
+  client("pointerDown", 100, 100); // 14.4, 12.4 snaps to 14.5, 12.5: its square starts a radius to the left
+  client("pointerUp", 100, 100);
+  expect(screen.getByRole("img", { name: "Objective X" }).querySelector("rect")).toHaveAttribute("x", expect.stringMatching(/^13\.1/));
+});
+
+test("after a pan, the status line and a click land on the right metres", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} />);
+  zoomIn(1);
+  spaceDrag([100, 100], [50, 50]); // 50 px at 12.5 px per metre: the window moves 4 m right and down
+  expect(view()[0]).toBeCloseTo(10.4);
+  expect(view()[1]).toBeCloseTo(8.4);
+  client("pointerMove", 170, 170);
+  expect(screen.getByTestId("editor-status")).toHaveTextContent("24.0 m, 22.0 m");
+  fireEvent.click(screen.getByRole("button", { name: "Wall" }));
+  client("pointerDown", 170, 170);
+  client("pointerUp", 170, 170);
+  client("pointerDown", 230, 170); // 28.8 m snaps to 29
+  client("pointerUp", 230, 170);
+  const added = kinds("wall")[1];
+  expect([added.getAttribute("x1"), added.getAttribute("y1"), added.getAttribute("x2"), added.getAttribute("y2")]).toEqual(["24", "22", "29", "22"]);
+});
+
+test("a cancelled pointer drops the drag instead of committing it", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} />);
+  const spawnA = () => screen.getByRole("img", { name: "Spawn A" }).querySelector("circle");
+  pointer("pointerDown", 18, 26);
+  pointer("pointerMove", 25, 26);
+  expect(spawnA()).toHaveAttribute("cx", "25"); // the preview follows
+  fireEvent.pointerCancel(canvas(), { clientX: px(25), clientY: px(26), pointerId: 1 });
+  expect(spawnA()).toHaveAttribute("cx", "18");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByText("Discard your changes?")).not.toBeInTheDocument(); // nothing was edited
+});
+
+test("the border is on a wrapper, so the svg box is what the viewBox maps onto", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} />);
+  expect(canvas()).not.toHaveClass("border");
+  expect(canvas().parentElement).toHaveClass("border");
+});
+
+test("Cancel with no edits leaves at once", () => {
+  const onCancel = vi.fn();
+  render(<MapEditor layout={layout} onCancel={onCancel} />);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(onCancel).toHaveBeenCalledOnce();
+  expect(screen.queryByText("Discard your changes?")).not.toBeInTheDocument();
+});
+
+test("Cancel with unsaved edits asks first; Keep editing stays, Discard leaves", () => {
+  const onCancel = vi.fn();
+  render(<MapEditor layout={layout} onCancel={onCancel} />);
+  fireEvent.click(screen.getByRole("button", { name: "Wall" }));
+  tap(50, 40);
+  tap(60, 40);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByText("Discard your changes?")).toBeInTheDocument();
+  expect(onCancel).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+  expect(onCancel).not.toHaveBeenCalled();
+  expect(kinds("wall")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+  expect(onCancel).toHaveBeenCalledOnce();
+});
+
+test("the footer hook gets the edited map and whether it changed", () => {
+  const footer = vi.fn(() => null);
+  render(<MapEditor layout={layout} onCancel={() => {}} footer={footer} />);
+  expect(footer).toHaveBeenLastCalledWith(expect.objectContaining({ walls: layout.walls }), false);
+  fireEvent.click(screen.getByRole("button", { name: "Erase" }));
+  tap(20, 10);
+  expect(footer).toHaveBeenLastCalledWith(expect.objectContaining({ walls: [] }), true);
+});

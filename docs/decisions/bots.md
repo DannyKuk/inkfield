@@ -217,3 +217,28 @@ Today's numbers are close to #323's (1.1 / 3.4 / 2.1 at 1000, 2.6 / 6.1 / 5.2 at
 | Every bot fights from the first tick (standoff, row 15: 167 ticks a round, 0.3% timeouts), capped at 719 / 2856 | 16.9 s | 2.1 / 7.7 s |
 
 Before this change, about 7 s (paper) and 20 s (digital) by the same arithmetic in #356, and 120 to 145 s on a map where every round times out. All are under 40 s with about 13 s to spare; the slowest is the digital sample, which the cap doesn't touch, so neither a lower cap nor screening at 500 rounds per side is needed. A capped option costs at most 2 × rounds × 120 ticks; the three capped maps above cost 8 to 11 µs a tick, whether bots stand, walk or fight. The 13 to 26 µs measured earlier in this work came from load 18 to 36 and cold sight caches (the digital sample); at 24 µs a tick a capped worker would need about 46 s, so a machine that busy is past the budget on any map, capped or not. The playtest stage's 4 × 1000 per side on the pool took 5.4 s (paper) and 16.8 s (digital) wall at load 22 to 32, and 600 + 600 rounds in one process 1.8 s and 3.4 s (the 10 s target holds; the serial timing test was not run here).
+
+## Playtest time at the size caps (2026-11-30, #384)
+
+**Decision:** no fewer rounds on big maps and no time budget. Measured, the rounds were not what cost time at the caps: the arena (an openness map and hold spots over 250,000 cells) and the first sight checks were, and each of the playtest's 4 batches started a new pool, so each of 8 workers built its arena and filled its sight cache 4 times. Now the batches share one pool, and the bots check sight faster with the same answers. The playtest of a map at the caps takes 10 to 12 s (was 293 s on the city map below; the samples about 1.5 s). Results are unchanged on every map.
+
+**What bounds it now:** a round lasts at most 360 ticks (the 90 s limit), so the stage plays at most 8000 × 360 ticks; the arena is built once per worker, 8 in parallel; and one sight check costs at most about 0.04 ms, since the caps bound the walls (150) and full-cover edges (400). The map where every round times out (the most ticks there can be) takes 11 s.
+
+- **One pool for all batches:** `runs(layout, rounds, seeds)` plays `run` for each seed in turn on one pool; each worker keeps its arena and sight cache from batch to batch. The playtest stage's child calls it once. Same results as one `run` per seed (the worker count never mattered).
+- **The bots' sight (`PairSight` in `arena.py`):** one pair is checked against all walls and cover edges at once as arrays (it was a loop over them); many targets (the openness map, hold spots) skip the blockers their sight lines can't reach (a line's box, grown by the blocker's radius plus 10⁻⁶ m, must meet the blocker's box). The arithmetic per blocker is the rules' `Sight` term for term, so no float rounds differently. The rules' `Sight` is not changed.
+- **Same results, checked:** the playtest stage's full report for the paper, digital and two planted samples, fix rounds 0 and 1 (4000 rounds per side each), is equal to main's. Against the rules' `Sight`: 10,000 pairs per map at the caps (random points and points on and just off every wall and cover end) with no difference, 300 rounds per caps map round for round, and the openness map and lanes of every map below; tests in `test_bots_big_maps.py` do the same on the samples and a crowded 60 x 40 m map.
+- **Fewer rounds would not have helped:** the city map at 4 × 250 rounds per side took 226 s on main (4 × 1000: 293 s).
+
+**Maps at the caps** (250 x 250 m, 150 walls, 100 covers of 4 corners; built by a throwaway script): *city*, an outline, 24 buildings with doorways, boxes in the streets, spawns in opposite corners, X in the middle (lanes 183 m, median round 52 s); *open*, an outline, 146 short walls and 100 small covers scattered, X in a third corner (lanes 231 m, median round 60 s, bots see each other late); *walls*, the layout of `test_a_layout_at_the_caps_checks_in_seconds` (150 crossing 80 m walls; its spawns are sealed in, so every round times out). The playtest stage as a run plays it (4 × 1000 per side, 8 workers), wall time and the children's CPU, machine load 3 to 7 on 14 cores:
+
+| Map | Playtest, main | Playtest, now | Arena build (CPU, one process), main → now | One new sight check, main → now |
+|---|---|---|---|---|
+| Paper sample | 4.5 s (34 CPU s) | 1.5 s (10 CPU s) | 0.5 → 0.2 s | 0.52 → 0.029 ms |
+| Digital sample | | 1.7 s (12 CPU s) | 0.8 → 0.3 s | 0.56 → 0.028 ms |
+| City | 293 s (2309 CPU s) | 10.1 s (79 CPU s) | 26.7 → 6.4 s | 3.7 → 0.033 ms |
+| Open | 212 s (1685 CPU s) | 12.0 s (94 CPU s) | 36.6 → 8.1 s | 5.1 → 0.041 ms |
+| Walls (every round a timeout) | 69 s (494 CPU s; load 8 to 15) | 11.1 s (87 CPU s) | 10.1 → 7.0 s | 3.4 → 0.033 ms |
+
+On main the first batch of the city map took 73 s and each later one as long; with one pool the first takes 8.6 s and the other three 0.5 s each.
+
+**A fix round at the caps is still over its 40 s:** the bots' work of a fix round (two model calls of 15 options at 1000 per side, 3 re-tests at 4000, 8 workers) takes 67 s (city), 79 s (open) and 62 s (walls), against 14 s for the paper sample; on main the city took 459 s. Each option is a new layout, so it builds its own arena and runs the rules check (about 6 to 8 s and 1 to 2 s at the caps), and the tick cap stops all three maps' options early (city 560 of 1000 rounds per side, walls 334). Left for a follow-up: an arena build costs ticks against the cap, fewer options screened on a big map, or a cheaper arena.

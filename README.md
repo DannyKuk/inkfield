@@ -10,6 +10,19 @@ It's for people who aren't level designers: the tool catches the traps they don'
 - **Build plan and tickets:** [docs/plan.md](docs/plan.md) · [roadmap board](https://github.com/users/DannyKuk/projects/5)
 - **Why it works (spike results):** [docs/spikes/](docs/spikes/README.md)
 
+## Open the exported map in an engine
+
+Press **Download .glb** in the 3D view, then drop the file into your engine. Tested in Godot 4.7 (screenshot below).
+
+- **Units:** metres (1 unit = 1 m). **Up** is +y.
+- **Origin:** the top-left corner of the sketch, on the floor. The map runs along +x (to the right) and +z (down the sketch, toward you); the floor reaches 4 m past the map on every side, so a few coordinates are negative.
+- **Collision:** the floor, walls, low cover and full cover are named `…-col`. Godot turns that into solid collision on import and drops the suffix. Rails, trim, roofs and the spawn and objective pads are look-only. Other engines ignore the suffix (not tested there); switch on their "generate colliders" import option.
+- **Markers:** the spawns and objective are flat pads named `spawn_a`, `spawn_b` and `objective`.
+
+![The exported map imported in Godot 4.7](docs/images/godot-import.png)
+
+Why `-col` and not `-colonly`: [docs/decisions/scene.md](docs/decisions/scene.md).
+
 ## Setup (development)
 
 ```bash

@@ -321,6 +321,8 @@ export function createApi({ baseUrl = apiBaseUrl(), fetch: fetchFn }: ApiOptions
     getCheck: (id: string) => call<Check>(`/runs/${encodeURIComponent(id)}/check`),
     /** Bot numbers of the last played layout; `not_ready` before the playtest ran. */
     getPlaytest: (id: string) => call<Playtest>(`/runs/${encodeURIComponent(id)}/playtest`),
+    /** Full URL of the sheet picture the reader read, as wide as the map; a 404 when the run has none. */
+    sketchUrl: (id: string) => `${root}/runs/${encodeURIComponent(id)}/sketch.png`,
     /** The built scene; `not_ready` until the scene stage is done. */
     getScene: (id: string) => call<Scene>(`/runs/${encodeURIComponent(id)}/scene`),
     /** Full URL of a scene file: load the `.glb` in the viewer, show the preview in an `<img>`. */

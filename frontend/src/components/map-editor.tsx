@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { draftFrom, initEditor, setTool } from "@/lib/editor";
@@ -35,6 +36,9 @@ import { createApi } from "@/lib/api";
 import type { LayoutCheck } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import { useLiveCheck } from "@/lib/use-live-check";
+import { usePhoto } from "@/lib/use-photo";
+
+const DEFAULT_PHOTO_OPACITY = 40; // percent
 
 const TOOLS: { tool: Tool; label: string; name: string; hint: string }[] = [
   { tool: "select", label: "Select", name: "Select", hint: "Move or resize a wall end, a cover or a marker" },
@@ -54,8 +58,11 @@ export function MapEditor({
   footer,
   baseUrl,
   check,
+  photoUrl,
 }: {
   layout: Layout;
+  /** The sheet picture to trace, as wide as the map; no controls show when it does not load. */
+  photoUrl?: string;
   baseUrl?: string;
   /** Rule check of a layout; defaults to the server's. Keep it the same function between renders. */
   check?: (layout: Layout, signal: AbortSignal) => Promise<LayoutCheck>;
@@ -69,6 +76,9 @@ export function MapEditor({
   const [viewport, setViewport] = useState<Viewport>(() => initialViewport(start.size_m));
   const [cursor, setCursor] = useState<Point | null>(null);
   const [asking, setAsking] = useState(false);
+  const [photoOn, setPhotoOn] = useState(true);
+  const [photoOpacity, setPhotoOpacity] = useState(DEFAULT_PHOTO_OPACITY);
+  const hasPhoto = usePhoto(photoUrl) === "ready";
 
   const draft = state.layout;
   const checkLayout = useMemo(() => check ?? createApi({ baseUrl }).checkLayout, [check, baseUrl]);
@@ -108,6 +118,25 @@ export function MapEditor({
               </Tooltip>
             ))}
           </ToggleGroup>
+          {hasPhoto && (
+            <div className="flex items-center gap-2" role="group" aria-label="Photo">
+              <Toggle variant="outline" pressed={photoOn} onPressedChange={setPhotoOn} aria-label="Show the photo">
+                Photo
+              </Toggle>
+              <input
+                type="range"
+                aria-label="Photo opacity"
+                min={5}
+                max={100}
+                step={5}
+                value={photoOpacity}
+                disabled={!photoOn}
+                onChange={(event) => setPhotoOpacity(Number(event.target.value))}
+                className="w-24 accent-foreground"
+              />
+              <span className="w-9 text-xs text-muted-foreground tabular-nums">{photoOn ? `${photoOpacity}%` : ""}</span>
+            </div>
+          )}
           <div className="flex items-center gap-1" role="group" aria-label="Zoom">
             <Button variant="outline" size="icon" aria-label="Zoom out" disabled={viewport.zoom <= MIN_ZOOM} onClick={() => zoomTo(viewport.zoom / ZOOM_STEP)}>
               <Minus />
@@ -126,7 +155,14 @@ export function MapEditor({
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex min-w-0 flex-col gap-3">
-          <EditorCanvas state={state} onState={setState} viewport={viewport} onViewport={setViewport} onCursor={setCursor} />
+          <EditorCanvas
+            state={state}
+            onState={setState}
+            viewport={viewport}
+            onViewport={setViewport}
+            onCursor={setCursor}
+            photo={hasPhoto && photoOn && photoUrl ? { url: photoUrl, opacity: photoOpacity / 100 } : undefined}
+          />
 
           <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums" data-testid="editor-status">
             <span aria-label="Cursor">{cursorText(cursor)}</span>

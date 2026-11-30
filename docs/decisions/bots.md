@@ -243,4 +243,24 @@ Before this change, about 7 s (paper) and 20 s (digital) by the same arithmetic 
 
 On main the first batch of the city map took 73 s and each later one as long; with one pool the first takes 8.6 s and the other three 0.5 s each.
 
-**A fix round at the caps is still over its 40 s:** the bots' work of a fix round (two model calls of 15 options at 1000 per side, 3 re-tests at 4000, 8 workers) takes 67 s (city), 79 s (open) and 62 s (walls), against 14 s for the paper sample; on main the city took 459 s. Each option is a new layout, so it builds its own arena and runs the rules check (about 6 to 8 s and 1 to 2 s at the caps), and the tick cap stops all three maps' options early (city 560 of 1000 rounds per side, walls 334). Left for a follow-up: an arena build costs ticks against the cap, fewer options screened on a big map, or a cheaper arena.
+**A fix round at the caps was still over its 40 s** after this change: 67 s (city), 79 s (open) and 62 s (walls), against 14 s for the paper sample; on main the city took 459 s. Taken up in [#404](#a-fix-rounds-bot-work-at-the-size-caps-2026-11-30-404).
+
+## A fix round's bot work at the size caps (2026-11-30, #404)
+
+**Decision:** a cheaper arena and no second rules check, with every result unchanged. No fewer options on a big map, no arena cost counted against the tick cap, no more workers: each of those changes results or the machine's share, and by the CPU sum below none is needed.
+
+- **What it cost** (CPU per option, one process, the #384 maps): the rules check 1.7 to 3.3 s, the arena 7.4 to 8.7 s, the capped rounds 1.6 to 2.6 s at 1000 per side and 7 to 8.5 s at 4000. A round plays 4 waves of options on 8 workers (2 calls of 15) and then the 3 re-tests side by side, so the arena and the check sat on the critical path five times.
+- **The arena's sight** (`PairSight._blocked_cells`): before the exact test, each blocker skips the cells its sight lines can't touch: outside the rectangle its box test keeps (the box test on cell centres splits into rows and columns), outside the cone from the probe to a circle around the blocker, or wholly on the probe's side of its line beyond its radius. The filters keep a margin (10⁻⁶ m and 10⁻⁹ relative) and only drop cells; the exact test on the rest is the same, so the answers are too. Hold spots test all blockers' boxes at once; the low-cover masks look only near each cover. Arena build 7.4 to 8.7 → 2.5 to 3.4 CPU s at the caps; the slowest map found (band) 41 → 19 s.
+- **No second rules check:** validation already runs every rule on each option (`validated`, `variants`), so the bots take its failing must rules, and a re-test takes the first play's. The pool no longer runs the check for a fix round's options (the fences' play still does).
+- **Same results, checked:** the arena (openness map, lanes, hold spots, cover masks), 12 `visible_cells` and 80 `visible_from` calls on city, open, walls, dense, band and both samples equal main's; a fix round of 2 × 3 cover moves (30 options) on city and open ranks the same options with the same playtests as main; the 261 recorded bot games of the recorded fix runs are identical, and those runs pass unchanged; tests compare the sight with the rules' `Sight` at the caps and the masks with the whole-grid formula.
+- **Not done here:** validation itself runs every rule on each version in the main process, one after another: about 3 s a version at the caps, 95 to 150 s for the city round above (loaded machine). That is outside the bots' work and a follow-up. A fix round on the band map still takes several minutes (an arena of about 19 s per option).
+
+**Measured** (wall, 8 workers, 14 cores, `BotRound` playing 15 + 15 options and 3 re-tests of one layout, as #384 timed it). Other agents' test runs loaded the machine the whole time (1-minute load in brackets, 13 to 36; a second main run went to load 100 and was dropped), so these are upper bounds, not a verdict; #384 measured 67 / 79 / 62 s:
+
+| Map | Main | Now, the check still in the pool (like for like) | Now, as a round plays it (2 runs) | Now, CPU critical path |
+|---|---|---|---|---|
+| City | 79.7 s (8 to 14) | 51.6 s (22 to 27) | 35.2 s (13 to 18), 41.0 s (19 to 20) | about 32 s |
+| Open | 88.3 s (14) | 61.9 s (22 to 29) | 41.1 s (13), 57.3 s (20 to 24) | about 33 s |
+| Walls (every round a timeout) | 81.7 s (14 to 26) | 43.1 s (23 to 27) | 56.8 s (13 to 30; its re-test 36.5 s as the load rose), 56.7 s (24 to 36) | about 26 s |
+
+The critical path is 2 calls × 2 waves × (arena + rounds at 1000 per side) + one re-test (arena + rounds at 4000), from the CPU per option with 8 free cores: city 4 × 5.3 + 11.1, open 4 × 5.6 + 10.6, walls 4 × 4.2 + 9.5 s (main by the same sum about 70 s). By that sum the 40 s holds with 8 cores free; on this loaded machine the best runs came to 35 s (city) and 41 s (open), and walls never ran at a low load. A quiet re-measure is still to do. If it misses, the next levers keep results too: split a re-test's rounds over the idle workers (3 re-tests leave 5 of 8 idle; about 4 s), or a faster tick (the rounds are now about half the work, 7 to 10 µs a tick).

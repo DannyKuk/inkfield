@@ -62,3 +62,12 @@ Known gap, not changed here: the should-rule amber outline on the map (`amber-50
 - **Body: Geist Sans, code: Geist Mono**, kept from the template: they read well at the small sizes the editor and rule badges need.
 
 `src/app/globals.contrast.test.ts` reads these tokens and fails if a key pair drops below AA, so the table cannot go stale silently.
+
+# Branding: logo and icon
+
+Decided in #361 (part of #84).
+
+- **Idea:** a sketch of a map becomes the mark: a slightly crooked outline (the drawn arena), one L-shaped wall and an X (the objective), in paper colour on an ink-indigo tile. It is what the user draws, so it says "your ink becomes the field" without words. It stays readable at 16 px.
+- **Files:** `frontend/public/logo-light.svg` and `logo-dark.svg` (literal palette colours, for README, showcase and video); `frontend/src/app/icon.svg` is the favicon and switches colours with the browser theme; `favicon.ico` (16, 32 and 48 px, light) is the fallback for browsers that ask for it.
+- **In the app:** `LogoMark` in `frontend/src/components/logo.tsx` is an inline copy that uses the theme tokens (`primary`, `primary-foreground`), so it follows the light/dark switch. The header shows the mark and the word Inkfield in the heading font.
+- **Keep in sync:** the path data is in four places (the two logo files, `icon.svg`, `logo.tsx`); change all of them together.

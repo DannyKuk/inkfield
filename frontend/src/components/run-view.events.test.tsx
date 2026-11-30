@@ -167,7 +167,7 @@ test("a malformed question does not take the page down", async () => {
   es.emit("stage_started", { stage: "read" }, 1);
   es.emit("question", { interrupt_id: "q1" }, 2);
   expect(await screen.findByRole("dialog")).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Map prototyper", hidden: true })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Inkfield", hidden: true })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Skip" })).not.toBeInTheDocument();
 });
 

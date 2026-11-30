@@ -41,7 +41,7 @@ The app shell from #36, filled in.
 
 ```
 +--------------------------------------------------------------------+
-| Map prototyper                         [ New map ]  [ Light/Dark ] |
+| Inkfield                               [ New map ]  [ Light/Dark ] |
 +--------------------------------------------------------------------+
 | (2) Stage timeline                                                 |
 +---------------------------------+----------------------------------+
@@ -66,7 +66,7 @@ Purpose: start a run from a photo of a sketch or one of the two samples.
 
 ```
 +--------------------------------------------------------------------+
-| Map prototyper                                      [ Light/Dark ] |
+| Inkfield                                            [ Light/Dark ] |
 +--------------------------------------------------------------------+
 |  Turn a sketch of a shooter map into a 3D map, playtested by bots. |
 |                                                                    |

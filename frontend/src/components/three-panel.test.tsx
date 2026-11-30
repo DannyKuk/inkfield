@@ -125,7 +125,7 @@ test("if WebGL fails, only the 3D panel shows a message and the 2D panel stays",
   render(<AppShell timeline={null} viewer={<ThreePanel runId="r1" events={[started, finished]} />} />);
   await waitFor(() => expect(screen.getByText(/3D view unavailable/)).toBeInTheDocument());
   expect(screen.getByText("The map appears here once the sketch is read.")).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Map prototyper" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Inkfield" })).toBeInTheDocument();
 });
 
 test("a scene with a note shows it above the viewer", async () => {

@@ -523,46 +523,43 @@ class _Walls:
         self.t = [np.linspace(0.0, 1.0, _steps(n) + 1) for n in self.length]
         # (walls, walls): the sine of the angle between two walls, either way round
         self.sin = np.abs(np.outer(self.unit[:, 0], self.unit[:, 1]) - np.outer(*self.unit.T[::-1]))
-        # per straight wall in pieces: each piece's samples' metres along it, and which are the
-        # wall's own samples (not a piece's end)
-        self.pieced: list[list[tuple[int, np.ndarray, np.ndarray]]] = []
+        # per straight wall in pieces: its own samples' metres along it, and per piece each
+        # sample's metres along it and which own sample it is (-1: the piece's end)
+        self.pieced: list[tuple[np.ndarray, list[tuple[int, np.ndarray, np.ndarray]]]] = []
         done: set[int] = set()
         for i in range(len(self.a)):  # pieces of a straight wall take that wall's samples, and ends
             if i not in done and len(run := self.run(i)) > 1:
                 done.update(j for j, _ in run)
                 corners, arc, along = self._lattice(run)
-                self.pieced.append([])
+                pieces = []
                 for k, (j, ahead) in enumerate(run):
                     lo, hi = arc[2 * k], arc[2 * k + 1]
-                    inner = along[(along > lo) & (along < hi)]
-                    t = np.concatenate([[0.0], (inner - lo) / max(hi - lo, 1e-12), [1.0]])
-                    on = np.abs(along[:, None] - [lo, hi]).min(axis=0) <= 1e-9
-                    own = np.concatenate([on[:1], np.ones(len(inner), bool), on[1:]])
-                    at = lo + t * (hi - lo)
+                    inside = np.flatnonzero((along > lo) & (along < hi))
+                    t = np.concatenate([[0.0], (along[inside] - lo) / max(hi - lo, 1e-12), [1.0]])
+                    near = np.abs(along[:, None] - [lo, hi])
+                    ends = np.where(near.min(axis=0) <= 1e-9, near.argmin(axis=0), -1)
+                    which = np.concatenate([ends[:1], inside, ends[1:]])
+                    at = np.concatenate([[lo], along[inside], [hi]])
                     self.t[j] = t if ahead else 1.0 - t[::-1]
-                    self.pieced[-1].append(
-                        (j, at if ahead else at[::-1], own if ahead else own[::-1])
-                    )
+                    pieces.append((j, at if ahead else at[::-1], which if ahead else which[::-1]))
+                self.pieced.append((along, pieces))
 
     def as_whole(self, loose: list[np.ndarray]) -> None:
-        """Mark in `loose` each piece end that lies between two of its straight wall's own samples
-        when either is marked: drawn whole, the wall is cut at its own samples."""
-        for run in self.pieced:
-            at = np.concatenate([a for _, a, _ in run])
-            own = np.concatenate([o for _, _, o in run])
-            off = np.concatenate([loose[j] for j, _, _ in run])
-            order = np.argsort(at[own], kind="stable")
-            marks, spots = off[own][order], at[own][order]
-            ends = np.flatnonzero(~own)
-            before = np.clip(np.searchsorted(spots, at[ends], side="right") - 1, 0, len(spots) - 1)
-            after = np.clip(np.searchsorted(spots, at[ends], side="left"), 0, len(spots) - 1)
-            off[ends] |= marks[before] | marks[after]
-            for j, part in zip(
-                (j for j, _, _ in run),
-                np.split(off, np.cumsum([len(a) for _, a, _ in run])[:-1]),
-                strict=True,
-            ):
-                loose[j] |= part
+        """Mark in `loose` each piece end whose straight wall's own samples either side of it
+        (the nearest, on a piece) are marked either one: drawn whole, the wall is cut there. An
+        end next to a sample in a gap at a joint is left as it is."""
+        for along, pieces in self.pieced:
+            seen, marked = np.zeros(len(along), bool), np.zeros(len(along), bool)
+            for j, _, which in pieces:
+                own = which >= 0
+                seen[which[own]] = True
+                np.logical_or.at(marked, which[own], loose[j][own])
+            for j, at, which in pieces:
+                for k in np.flatnonzero(which < 0):
+                    before = max(int(np.searchsorted(along, at[k], side="right")) - 1, 0)
+                    after = min(int(np.searchsorted(along, at[k], side="left")), len(along) - 1)
+                    if seen[before] and seen[after]:
+                        loose[j][k] |= marked[before] | marked[after]
 
     @cached_property
     def apart(self) -> np.ndarray:

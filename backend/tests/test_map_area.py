@@ -1529,6 +1529,37 @@ def test_a_random_map_cut_where_a_stroke_is_drawing_is_asked_about_as_drawn_whol
     assert_asked_as_drawn_whole(seed, short=0.3, exact=exact)
 
 
+def gapped(walls: list, seed: int) -> list:
+    """Each wall cut at 0 to 3 points, the pieces' inner ends pulled back 0.02 to 0.17 m."""
+    rng = np.random.default_rng([seed, 7])
+    out = []
+    for w in walls:
+        a, b = np.array(w[0], float), np.array(w[1], float)
+        length = np.hypot(*(b - a))
+        cuts = sorted(rng.uniform(0.1, 0.9, rng.integers(0, 4))) if length > 1.5 else []
+        ts = [0.0, *cuts, 1.0]
+        for t0, t1 in zip(ts, ts[1:], strict=False):
+            g0 = 0.0 if t0 == 0.0 else rng.uniform(0.02, 0.17) / length
+            g1 = 0.0 if t1 == 1.0 else rng.uniform(0.02, 0.17) / length
+            p, q = a + (b - a) * (t0 + g0), a + (b - a) * (t1 - g1)
+            if t1 - g1 <= t0 + g0:
+                continue
+            p, q = (q, p) if rng.random() < 0.5 else (p, q)
+            out.append((tuple(map(float, p)), tuple(map(float, q))))
+    rng.shuffle(out)
+    return out
+
+
+def test_a_piece_end_beside_a_gap_at_a_joint_is_left_as_drawn():
+    # the wall's samples either side of a piece end lie in the gaps: nothing to cut it by
+    whole = loose_outline(1508)
+    m = whole.markers
+    walls = gapped([(w.a, w.b) for w in whole.walls], 1508)
+    split = make(size=whole.size_m, walls=walls, a=m.spawn_a, b=m.spawn_b, x=m.objective)
+    grid = Grid.from_layout(whole)
+    assert cut_off_ground(split, grid) == cut_off_ground(whole, grid) == []
+
+
 def samples(walls: list, size: tuple = (40.0, 20.0)) -> dict[tuple, np.ndarray]:
     """Each wall's sample points, by the wall."""
     w = _Walls(make(size=size, walls=walls))

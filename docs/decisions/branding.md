@@ -58,7 +58,7 @@ Decided in #362 (part of #84). All tokens live in `frontend/src/app/globals.css`
 | ring on background (focus, needs 3) | 4.8 | 4.6 |
 | should-rule mark on background (needs 3) | 3.1 | 8.7 |
 
-The should-rule mark on the map (outline, badge, legend) uses the `should` token: Tailwind's amber-600 in light mode (3.1 on paper; amber-500 was 2.1) and amber-500 in dark mode (8.7). It stays amber and distinct from the must-rule red and spawn B's orange-600. Card and input borders are quiet (1.4 to 1.6), like the shadcn defaults.
+The should-rule mark on the map (outline, badge, legend) uses the `should` token: Tailwind's amber-600 in light mode (3.1 on paper; amber-500 was 2.1) and amber-500 in dark mode (8.7). It stays amber and distinct from the must-rule red and spawn B's orange (700 in light, 500 in dark). Card and input borders are quiet (1.4 to 1.6), like the shadcn defaults.
 
 ## Type
 

@@ -324,6 +324,7 @@ def fence_cards(
                     "swapped": _side(_get(result, "swapped")),
                     "kills_near_x": _get(result, "kills_near_x"),
                     "capped": bool(_get(result, "capped", False)),
+                    "rounds_played": _get(result, "rounds"),
                     "fixes": _fixes(after, result, failing_now),
                     "reason": cand.reason,
                 }

@@ -10,6 +10,7 @@ test("nothing pending: no lock", () => {
 
 test("a fix round says approve or skip; any other question says answer it", () => {
   expect(editLock(question("fix_round"))).toBe("Approve or skip the round first");
+  expect(editLock(question("openings"))).toBe("Approve or keep the openings open first");
   expect(editLock(question("letters"))).toBe("Answer the question first");
   expect(editLock(question())).toBe("Answer the question first");
 });

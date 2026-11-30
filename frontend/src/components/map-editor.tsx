@@ -59,6 +59,7 @@ export function MapEditor({
   layout,
   onCancel,
   onSave,
+  restart,
   baseUrl,
   check,
   photoUrl,
@@ -73,6 +74,8 @@ export function MapEditor({
   onCancel: () => void;
   /** Saves the map; a rejection keeps the editor open with the edits, and its reason is shown. */
   onSave?: (layout: Layout) => Promise<void>;
+  /** The run failed or stalled: saving an unchanged map restarts it, so Save stays on. */
+  restart?: boolean;
 }) {
   const [start] = useState(() => draftFrom(layout));
   const [state, setState] = useState<EditorState>(() => initEditor(start));
@@ -104,7 +107,7 @@ export function MapEditor({
   }
 
   const whole = toLayout(draft);
-  const canSave = !!onSave && !!whole && dirty && !saving;
+  const canSave = !!onSave && !!whole && (dirty || !!restart) && !saving;
 
   async function save() {
     if (!onSave || !whole || !canSave) return;
@@ -145,7 +148,7 @@ export function MapEditor({
     return () => window.removeEventListener("keydown", onKey);
     // `save` reads the latest state through the values below
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, saving, dirty, asking, helping, onSave]);
+  }, [state, saving, dirty, asking, helping, onSave, restart]);
 
   return (
     <section aria-label="Map editor" className="@container flex flex-col gap-3">

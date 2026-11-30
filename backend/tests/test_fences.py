@@ -201,6 +201,13 @@ def test_the_card_shows_the_bots_numbers_of_the_fence():
     assert 12 in found["failing"] and 12 in card["fixes"]  # fair with the fence
 
 
+def test_the_card_carries_the_rounds_the_bots_played_and_whether_they_stopped_early():
+    played = {**FAIR, "rounds": 34, "capped": True}
+    found = cards(slanted(), playtest=UNFAIR, play=lambda layouts: [(0, played) for _ in layouts])
+    (card,) = found["options"]
+    assert card["rounds_played"] == 34 and card["capped"] is True
+
+
 def test_rules_and_bots_read_an_approved_fence_as_low_cover():
     layout = slanted(x=(10.9, 28.63))  # X 5 m inside the gap
     ((a, b),) = openings(layout)

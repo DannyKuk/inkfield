@@ -366,6 +366,16 @@ function Numbers({ option, names }: { option: FixOption; names: ReadonlyMap<numb
             ))
           : "no rule"}
       </dd>
+      {option.capped && (
+        <>
+          <dt className="text-muted-foreground">Bot test</dt>
+          <dd data-testid="capped-note">
+            {option.rounds_played
+              ? `Tested on only ${option.rounds_played} rounds per side: the rounds ran long, so the bot test stopped early.`
+              : "Tested on fewer rounds: the rounds ran long, so the bot test stopped early."}
+          </dd>
+        </>
+      )}
     </dl>
   );
 }

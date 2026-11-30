@@ -70,10 +70,13 @@ export function MapPanel({
   events,
   baseUrl,
   onSaved,
+  lockReason,
 }: {
   runId: string;
   events: readonly RunEvent[];
   baseUrl?: string;
+  /** Why the map can't be edited now (an approval or a question waits); null or missing when it can. */
+  lockReason?: string | null;
   /** Called after an edit was saved and the run went on, so the event stream can be opened again. */
   onSaved?: () => void;
 }) {
@@ -119,6 +122,7 @@ export function MapPanel({
         photoUrl={api.sketchUrl(runId)}
         onCancel={() => setEditBase(null)}
         restart={!!timeline.error || !!timeline.stoppedAs}
+        lockReason={lockReason}
         onSave={async (edited) => {
           await api.saveLayout(runId, edited, editBase);
           setEditBase(null);
@@ -170,9 +174,22 @@ export function MapPanel({
         <p className="text-sm text-muted-foreground">
           {newest && newest.version > 1 ? `Map version ${newest.version}: ${newest.note}` : null}
         </p>
-        <Button variant="outline" size="sm" onClick={() => setEditBase(newest?.version ?? 1)}>
-          Edit map
-        </Button>
+        <div className="flex items-center gap-2">
+          {lockReason && (
+            <span id="edit-locked" className="text-xs text-muted-foreground">
+              {lockReason}
+            </span>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!!lockReason}
+            aria-describedby={lockReason ? "edit-locked" : undefined}
+            onClick={() => setEditBase(newest?.version ?? 1)}
+          >
+            Edit map
+          </Button>
+        </div>
       </div>
       <Map2d
         layout={layout.data.layout}

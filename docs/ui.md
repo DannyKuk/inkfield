@@ -324,7 +324,7 @@ Stop fixing in the strip first asks the same confirm Dialog. It has no server ca
 
 Purpose: draw or fix walls, cover and the A, B, X markers over the photo, with the rules checked live. Edits go back into the pipeline as a new layout.
 
-**Way in (#17):** an [ Edit map ] button on the 2D map panel (screen 4) swaps the editor in for the panel (the rule list goes with it until the editor shows its own, #342), and [ Draw a map ] to the start page (screen 1), which creates a run with an empty layout and opens the editor.
+**Way in (#17):** an [ Edit map ] button on the 2D map panel (screen 4) swaps the editor in for the panel (the editor has its own live rule list), and [ Draw a map ] to the start page (screen 1), which creates a run with an empty layout and opens the editor.
 
 ```
 +--------------------------------------------------------------------+
@@ -346,7 +346,7 @@ Purpose: draw or fix walls, cover and the A, B, X markers over the photo, with t
 
 - **Components:** ToggleGroup (tools, single choice), Button, Toggle (photo underlay on/off), Tooltip (tool name + key), Dialog (shortcuts, discard changes), Badge, ScrollArea (rule list), Alert. Canvas is SVG from the layout (design §5), same as screen 4.
 - **Tools:** Select (move or resize a wall end, cover or marker), Wall (click, click), Low cover and Full cover (click corners), A / B / X (click to place; only one of each), Erase. Positions snap to 0.5 m and are shown in metres. Snapping, joins, erasing and what gets refused: [decisions/editor.md](decisions/editor.md).
-- **Photo underlay:** the stored photo, faded, lined up with the map. Not shown for samples without a photo or a map drawn from scratch.
+- **Photo underlay:** the stored photo, faded, lined up with the map, with an on/off switch and an opacity slider. Not shown for samples without a photo or a map drawn from scratch.
 - **Live rule results:** same list as screen 4 (rule ids, must / suggest), re-checked a moment after each edit (rules are code and take milliseconds). Bots are not re-run while editing; the bots line says "Not run yet" until [ Save and re-check ].
 - **Undo:** [ Undo ] and [ Redo ] step through edits one at a time (a drag is one step).
 - **Keyboard shortcuts** (listed in a Dialog, also shown in Tooltips):
@@ -356,7 +356,7 @@ Purpose: draw or fix walls, cover and the A, B, X markers over the photo, with t
 | V / W / L / F | Select / Wall / Low cover / Full cover |
 | A / B / X | Place spawn A / spawn B / objective X |
 | E | Erase |
-| Delete | Delete the selected item |
+| Delete (or Backspace) | Delete the selected item |
 | Ctrl or Cmd + Z / Shift + Z | Undo / Redo |
 | Space + drag, scroll | Pan, zoom |
 | Esc | Cancel the current shape; with nothing in progress, deselect |

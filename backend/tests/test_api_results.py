@@ -147,6 +147,7 @@ def test_scene_files_are_served_with_their_content_types(client: TestClient) -> 
         "layout_version": 1,  # every answer was "skip"
         "theme": "industrial",
         "note": note,
+        "dressing": None,  # dressing is off by default
         "themes": [
             {
                 "name": name,

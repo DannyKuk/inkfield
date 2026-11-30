@@ -267,3 +267,39 @@ test("another run starts from nothing; unmount closes the connection; no run, no
   unmount();
   expect(third.closed).toBe(true);
 });
+
+test("reopen follows a finished run again: the replay is dropped and the new events come in", () => {
+  const { result } = renderHook(() => useRunEvents("r1"));
+  const first = latest();
+  act(() => first.emit("stage_started", { stage: "check" }, 1));
+  act(() => first.emit("finished", { status: "done", cost_usd: 0 }, 2));
+  expect(result.current.state).toBe("closed");
+
+  act(() => result.current.reopen());
+  const second = latest();
+  expect(second).not.toBe(first);
+  expect(first.closed).toBe(true);
+  expect(result.current.state).toBe("connecting");
+
+  // The server replays from the start; an old finished is only sent while nothing follows it.
+  act(() => second.emit("stage_started", { stage: "check" }, 1));
+  act(() => second.emit("finished", { status: "done", cost_usd: 0 }, 2));
+  expect(result.current.events).toHaveLength(2);
+  expect(result.current.state).not.toBe("closed");
+  expect(second.closed).toBe(false);
+
+  act(() => second.emit("edited", { version: 2 }, 3));
+  act(() => second.emit("stage_started", { stage: "check" }, 4));
+  expect(result.current.events.map((e) => e.event)).toEqual(["stage_started", "finished", "edited", "stage_started"]);
+  expect(result.current.ended).toBeNull();
+
+  act(() => second.emit("finished", { status: "done", cost_usd: 0 }, 5));
+  expect(second.closed).toBe(true);
+  expect(result.current.state).toBe("closed");
+});
+
+test("the stream listens for the edited event", () => {
+  const { result } = renderHook(() => useRunEvents("r1"));
+  act(() => latest().emit("edited", { version: 2 }, 1)); // reaches only a registered listener
+  expect(result.current.events).toEqual([{ id: 1, event: "edited", data: { version: 2 } }]);
+});

@@ -350,3 +350,55 @@ test("a question that was answered before the reload is not asked again", async 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(screen.queryAllByTestId("fix-card")).toHaveLength(0);
 });
+
+test("saving an edit opens the stream again, and the new pass shows on the timeline", async () => {
+  // The canvas shows -2..82 by -2..62 m across 840 x 640 px: 10 px per metre.
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
+    left: 0, top: 0, width: 840, height: 640, right: 840, bottom: 640, x: 0, y: 0, toJSON: () => ({}),
+  });
+  const layout = {
+    version: 1,
+    size_m: [80, 60],
+    walls: [{ a: [0, 0], b: [10, 0] }],
+    covers: [],
+    markers: { spawn_a: [18, 26], spawn_b: [47, 19], objective: [44, 29] },
+  };
+  const run = { id: "r1", layout, versions: [{ version: 1, stage: "read", note: "as read" }] };
+  fetchMock.mockReset().mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/layout")) return new Response(JSON.stringify(run), { status: 202 });
+    if (init?.method === "POST") return new Response(JSON.stringify({ passed: true, rules: [] }));
+    if (url.endsWith("/runs/r1")) return new Response(JSON.stringify(run));
+    return new Response(JSON.stringify({ error: { code: "not_ready", message: "no" } }), { status: 404 });
+  });
+
+  render(<RunView runId="r1" />);
+  const first = source();
+  const finishedRun = { status: "done", cost_usd: 0 };
+  first.emit("stage_started", { stage: "read" }, 1);
+  first.emit("stage_finished", { stage: "read" }, 2);
+  first.emit("stage_started", { stage: "check" }, 3);
+  first.emit("stage_finished", { stage: "check" }, 4);
+  first.emit("finished", finishedRun, 5);
+  expect(card("Check")).toHaveAttribute("data-status", "done");
+
+  fireEvent.click(await screen.findByRole("button", { name: "Edit map" }));
+  fireEvent.click(screen.getByRole("button", { name: "Wall" }));
+  for (const [x, y] of [[50, 40], [60, 40]]) {
+    const at = { clientX: (x + 2) * 10, clientY: (y + 2) * 10, button: 0, pointerId: 1 };
+    fireEvent.pointerDown(screen.getByTestId("map-editor-canvas"), at);
+    fireEvent.pointerUp(screen.getByTestId("map-editor-canvas"), at);
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Save and re-check" }));
+
+  await waitFor(() => expect(FakeEventSource.instances).toHaveLength(2));
+  const second = source();
+  expect(second).not.toBe(first);
+  // The server replays the log; what the page already shows is dropped, and the new pass follows.
+  second.emit("stage_started", { stage: "read" }, 1);
+  second.emit("edited", { version: 2 }, 6);
+  second.emit("stage_started", { stage: "check" }, 7);
+  expect(card("Check")).toHaveAttribute("data-status", "running");
+  expect(card("Read")).toHaveAttribute("data-status", "done");
+  expect(card("Playtest")).toHaveAttribute("data-status", "not_started");
+  vi.restoreAllMocks();
+});

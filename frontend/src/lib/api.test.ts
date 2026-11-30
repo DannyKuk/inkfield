@@ -119,6 +119,41 @@ test("getCheck, getPlaytest and getScene read the run's results", async () => {
   ]);
 });
 
+test("checkLayout posts the layout as JSON to /check", async () => {
+  const check = { passed: true, rules: [] };
+  const { api, fetchMock } = stubApi(() => json(check));
+  const layout = { version: 1, size_m: [80, 60], walls: [], covers: [], markers: {} } as unknown as Layout;
+  expect(await api.checkLayout(layout)).toEqual(check);
+  const [url, init] = fetchMock.mock.calls[0];
+  expect(url).toBe("http://api.test/check");
+  expect(init?.method).toBe("POST");
+  expect(JSON.parse(String(init?.body))).toEqual({ layout });
+  expect(new Headers(init?.headers).get("Content-Type")).toBe("application/json");
+});
+
+test("saveLayout posts the layout and the version the editor opened on", async () => {
+  const { api, fetchMock } = stubApi(() => json(run, 202));
+  const layout = { version: 1, size_m: [80, 60], walls: [], covers: [], markers: {} } as unknown as Layout;
+  expect(await api.saveLayout("abc123", layout, 3)).toEqual(run);
+  const [url, init] = fetchMock.mock.calls[0];
+  expect(url).toBe("http://api.test/runs/abc123/layout");
+  expect(init?.method).toBe("POST");
+  expect(JSON.parse(String(init?.body))).toEqual({ layout, base_version: 3 });
+  expect(new Headers(init?.headers).get("Content-Type")).toBe("application/json");
+});
+
+test("a refused save is an ApiError with the server's code", async () => {
+  const { api } = stubApi(() =>
+    json({ error: { code: "conflict", message: "the run is running" } }, 409),
+  );
+  await expect(api.saveLayout("abc123", {} as Layout, 1)).rejects.toMatchObject({ status: 409, code: "conflict" });
+});
+
+test("sketchUrl is the full URL of the run's sheet picture", () => {
+  const { api } = stubApi(() => json({}));
+  expect(api.sketchUrl("abc 123")).toBe("http://api.test/runs/abc%20123/sketch.png");
+});
+
 test("a result that is not made yet is an ApiError not_ready", async () => {
   const { api } = stubApi(() =>
     json({ error: { code: "not_ready", message: "the scene of this run is not there yet" } }, 404),

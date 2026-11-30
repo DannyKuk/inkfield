@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { ApiError, type LayoutCheck, type RuleResult } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import { MapEditor } from "./map-editor";
 
@@ -32,6 +33,20 @@ const kinds = (name: string) => document.querySelectorAll(`[data-kind="${name}"]
 beforeEach(() => {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(RECT);
 });
+
+afterEach(() => vi.unstubAllGlobals());
+
+// jsdom loads no pictures: a stand-in `Image` that answers at once.
+function picturesLoad(ok: boolean) {
+  class FakeImage {
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    set src(_: string) {
+      queueMicrotask(() => (ok ? this.onload : this.onerror)?.());
+    }
+  }
+  vi.stubGlobal("Image", FakeImage);
+}
 
 test("has the eight tools, Select first and chosen", () => {
   render(<MapEditor layout={layout} onCancel={() => {}} />);
@@ -299,11 +314,493 @@ test("Cancel with unsaved edits asks first; Keep editing stays, Discard leaves",
   expect(onCancel).toHaveBeenCalledOnce();
 });
 
-test("the footer hook gets the edited map and whether it changed", () => {
-  const footer = vi.fn(() => null);
-  render(<MapEditor layout={layout} onCancel={() => {}} footer={footer} />);
-  expect(footer).toHaveBeenLastCalledWith(expect.objectContaining({ walls: layout.walls }), false);
+const quiet = async () => ({ passed: true, rules: [] });
+const eraseWall = () => {
   fireEvent.click(screen.getByRole("button", { name: "Erase" }));
   tap(20, 10);
-  expect(footer).toHaveBeenLastCalledWith(expect.objectContaining({ walls: [] }), true);
+};
+const saveButton = () => screen.getByRole("button", { name: /Save and re-check|Saving/ });
+const ctrlS = (init: object = { ctrlKey: true }, target: Element | Window = window) =>
+  fireEvent.keyDown(target, { key: "s", ...init });
+
+test("save: the button waits for an edit, then sends the whole map as edited", async () => {
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
+  expect(saveButton()).toBeDisabled();
+  eraseWall();
+  expect(saveButton()).toBeEnabled();
+  fireEvent.click(saveButton());
+  expect(onSave).toHaveBeenCalledOnce();
+  expect(onSave.mock.calls[0][0]).toMatchObject({ walls: [], markers: layout.markers });
+});
+
+test("save: no button without a way to save", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  expect(screen.queryByRole("button", { name: /Save/ })).not.toBeInTheDocument();
+});
+
+test("save: an unchanged map can be saved to restart a failed or stalled run, by button and by Ctrl+S", async () => {
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} restart check={quiet} />);
+  expect(saveButton()).toBeEnabled();
+  fireEvent.click(saveButton());
+  expect(onSave).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(saveButton()).toHaveTextContent("Save and re-check"));
+  ctrlS();
+  expect(onSave).toHaveBeenCalledTimes(2);
+});
+
+test("save: an unchanged map is not sent on a run that is not restarting", () => {
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
+  expect(saveButton()).toBeDisabled();
+  ctrlS();
+  expect(onSave).not.toHaveBeenCalled();
+});
+
+test("save: it is off until A, B and X are placed", () => {
+  const { markers, ...rest } = layout;
+  const noX = { ...rest, markers: { spawn_a: markers.spawn_a, spawn_b: markers.spawn_b } } as Layout;
+  render(<MapEditor layout={noX} onCancel={() => {}} onSave={async () => {}} check={quiet} />);
+  eraseWall();
+  expect(saveButton()).toBeDisabled();
+});
+
+test("save: a spinner and a disabled editor while it is on its way", async () => {
+  let done: () => void = () => {};
+  const onSave = vi.fn(() => new Promise<void>((resolve) => (done = resolve)));
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
+  eraseWall();
+  fireEvent.click(saveButton());
+  expect(saveButton()).toBeDisabled();
+  expect(saveButton()).toHaveTextContent("Saving…");
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  ctrlS(); // a second save while one is on its way is not sent
+  expect(onSave).toHaveBeenCalledOnce();
+  done();
+  await vi.waitFor(() => expect(saveButton()).toHaveTextContent("Save and re-check"));
+});
+
+test("save: a failure says so, keeps the edits and the editor, and Save tries again", async () => {
+  const onSave = vi
+    .fn<(layout: Layout) => Promise<void>>()
+    .mockRejectedValueOnce(new ApiError(0, "network_error", "the server could not be reached"))
+    .mockResolvedValue(undefined);
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
+  eraseWall();
+  fireEvent.click(saveButton());
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("The map was not saved");
+  expect(alert).toHaveTextContent("The server could not be reached. Your edits are kept");
+  expect(kinds("wall")).toHaveLength(0);
+  expect(saveButton()).toBeEnabled();
+  fireEvent.click(saveButton());
+  await vi.waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  expect(onSave).toHaveBeenCalledTimes(2);
+});
+
+test("save: a refusal from the server is shown in plain words", async () => {
+  const onSave = async () => {
+    throw new ApiError(409, "conflict", "the map changed since you opened the editor");
+  };
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
+  eraseWall();
+  fireEvent.click(saveButton());
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "The map can't be saved now: the map changed since you opened the editor. Your edits are kept",
+  );
+});
+
+test("save: Ctrl+S and Cmd+S save and stop the browser's own dialog", () => {
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
+  expect(fireEvent.keyDown(window, { key: "s", ctrlKey: true })).toBe(false); // preventDefault was called
+  expect(onSave).not.toHaveBeenCalled(); // nothing to save yet
+  eraseWall();
+  expect(fireEvent.keyDown(window, { key: "s", metaKey: true })).toBe(false);
+  expect(onSave).toHaveBeenCalledOnce();
+});
+
+test("save: other S presses do not save", () => {
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
+  eraseWall();
+  ctrlS({});
+  ctrlS({ ctrlKey: true, shiftKey: true });
+  ctrlS({ ctrlKey: true, altKey: true });
+  expect(onSave).not.toHaveBeenCalled();
+});
+
+test("save: Ctrl+S is left alone while a text box has the focus", () => {
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
+  render(
+    <>
+      <input aria-label="Note" />
+      <MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />
+    </>,
+  );
+  eraseWall();
+  const note = screen.getByLabelText("Note");
+  note.focus();
+  ctrlS({ ctrlKey: true }, note);
+  expect(onSave).not.toHaveBeenCalled();
+  ctrlS({ ctrlKey: true }, screen.getByRole("button", { name: "Wall" }));
+  expect(onSave).toHaveBeenCalledOnce();
+});
+
+test("save: Ctrl+S does not save under the discard question", () => {
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
+  eraseWall();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  ctrlS();
+  expect(onSave).not.toHaveBeenCalled();
+});
+
+const rule = (id: number, passed: boolean): RuleResult => ({
+  id,
+  name: `Rule name ${id}`,
+  kind: "must",
+  passed,
+  value: null,
+  threshold: null,
+  unit: "",
+  explanation: `Why ${id}`,
+  location: [],
+});
+
+test("live rules: the rule list and the bots line show once the check answers", async () => {
+  const check = vi.fn<(layout: Layout) => Promise<LayoutCheck>>(async () => ({ passed: false, rules: [rule(2, false), rule(1, true)] }));
+  render(<MapEditor layout={layout} onCancel={() => {}} check={check} />);
+  const rules = await screen.findByRole("region", { name: "Rule results" });
+  expect(rules).toHaveTextContent("1 need work");
+  expect(rules).toHaveTextContent("Rule 2: Rule name 2");
+  expect(screen.getByText("Bots: not run yet")).toBeInTheDocument();
+  expect(check).toHaveBeenCalledTimes(1);
+  expect(check.mock.calls[0][0]).toMatchObject({ markers: layout.markers });
+});
+
+test("live rules: an edit is checked again a moment later", async () => {
+  const check = vi.fn<(layout: Layout) => Promise<LayoutCheck>>(async () => ({ passed: true, rules: [rule(1, true)] }));
+  render(<MapEditor layout={layout} onCancel={() => {}} check={check} />);
+  await screen.findByRole("region", { name: "Rule results" });
+  fireEvent.click(screen.getByRole("button", { name: "Wall" }));
+  tap(50, 40);
+  tap(60, 40);
+  expect(check).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(2));
+  expect(check.mock.calls[1][0].walls).toHaveLength(2);
+});
+
+test("live rules: until A, B and X are placed it says so and asks nothing", async () => {
+  const check = vi.fn(async () => ({ passed: true, rules: [] }));
+  const { markers, ...rest } = layout;
+  const noX = { ...rest, markers: { spawn_a: markers.spawn_a, spawn_b: markers.spawn_b } } as Layout;
+  render(<MapEditor layout={noX} onCancel={() => {}} check={check} />);
+  expect(screen.getByText("Place A, B and X to check the rules")).toBeInTheDocument();
+  expect(screen.getByText("Bots: not run yet")).toBeInTheDocument();
+  await new Promise((done) => setTimeout(done, 400));
+  expect(check).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Objective X" }));
+  tap(44, 29);
+  expect(screen.queryByText("Place A, B and X to check the rules")).not.toBeInTheDocument();
+  await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1));
+});
+
+test("live rules: a failed check says so and Try again asks again", async () => {
+  const check = vi.fn().mockRejectedValueOnce(new Error("down")).mockResolvedValue({ passed: true, rules: [rule(1, true)] });
+  render(<MapEditor layout={layout} onCancel={() => {}} check={check} />);
+  expect(await screen.findByText("Rule check failed")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("region", { name: "Rule results" })).toBeInTheDocument();
+  expect(screen.queryByText("Rule check failed")).not.toBeInTheDocument();
+});
+
+const photo = () => screen.queryByTestId("editor-photo");
+
+test("photo: the picture covers the whole map, corner to corner in metres", async () => {
+  picturesLoad(true);
+  const tall: Layout = { ...layout, size_m: [80, 53.333] };
+  render(<MapEditor layout={tall} onCancel={() => {}} photoUrl="http://api.test/runs/r1/sketch.png" />);
+  const image = await screen.findByTestId("editor-photo");
+  expect(image).toHaveAttribute("href", "http://api.test/runs/r1/sketch.png");
+  expect(image).toHaveAttribute("x", "0");
+  expect(image).toHaveAttribute("y", "0");
+  expect(image).toHaveAttribute("width", "80");
+  expect(image).toHaveAttribute("height", "53.333");
+  expect(image).toHaveAttribute("preserveAspectRatio", "none");
+  expect(image).toHaveAttribute("pointer-events", "none");
+});
+
+test("photo: the slider sets its opacity and the switch hides it", async () => {
+  picturesLoad(true);
+  render(<MapEditor layout={layout} onCancel={() => {}} photoUrl="http://api.test/runs/r1/sketch.png" />);
+  await screen.findByTestId("editor-photo");
+  expect(photo()).toHaveAttribute("opacity", "0.4");
+  fireEvent.change(screen.getByRole("slider", { name: "Photo opacity" }), { target: { value: "70" } });
+  expect(photo()).toHaveAttribute("opacity", "0.7");
+  fireEvent.click(screen.getByRole("button", { name: "Show the photo" }));
+  expect(photo()).not.toBeInTheDocument();
+  expect(screen.getByRole("slider", { name: "Photo opacity" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Show the photo" }));
+  expect(photo()).toHaveAttribute("opacity", "0.7");
+});
+
+test("photo: a click on the map still lands where the cursor is", async () => {
+  picturesLoad(true);
+  render(<MapEditor layout={layout} onCancel={() => {}} photoUrl="http://api.test/runs/r1/sketch.png" />);
+  await screen.findByTestId("editor-photo");
+  fireEvent.click(screen.getByRole("button", { name: "Wall" }));
+  tap(50, 40);
+  tap(60, 40);
+  expect(kinds("wall")).toHaveLength(2);
+});
+
+test("photo: no controls and no picture when the run has none", async () => {
+  picturesLoad(false);
+  render(<MapEditor layout={layout} onCancel={() => {}} photoUrl="http://api.test/runs/r1/sketch.png" />);
+  await new Promise((done) => setTimeout(done, 10));
+  expect(photo()).not.toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: "Photo" })).not.toBeInTheDocument();
+});
+
+test("photo: nothing is asked for without a url", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} />);
+  expect(screen.queryByRole("group", { name: "Photo" })).not.toBeInTheDocument();
+});
+
+const press = (key: string, init: object = {}, target: Element | Window = window) =>
+  fireEvent.keyDown(target, { key, ...init });
+const pressed = (name: string) => document.querySelector(`[aria-label="${name}"]`)?.getAttribute("aria-pressed");
+const undoButton = () => screen.getByRole("button", { name: "Undo" });
+const redoButton = () => screen.getByRole("button", { name: "Redo" });
+
+test.each([
+  ["v", "Select"], ["w", "Wall"], ["l", "Low cover"], ["f", "Full cover"],
+  ["a", "Spawn A"], ["b", "Spawn B"], ["x", "Objective X"], ["e", "Erase"],
+])("keys: %s picks the %s tool", (key, name) => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  press(key === "v" ? "e" : "v"); // start on another tool
+  press(key);
+  expect(pressed(name)).toBe("true");
+});
+
+test("keys: Delete removes the selected item, Ctrl+Z brings it back, Ctrl+Shift+Z removes it again", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  pointer("pointerDown", 10, 10); // a wall end, with the Select tool
+  pointer("pointerUp", 10, 10);
+  press("Delete");
+  expect(kinds("wall")).toHaveLength(0);
+  press("z", { ctrlKey: true });
+  expect(kinds("wall")).toHaveLength(1);
+  press("Z", { metaKey: true, shiftKey: true });
+  expect(kinds("wall")).toHaveLength(0);
+});
+
+test("keys: Esc ends the wall chain in progress", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  press("w");
+  tap(50, 40);
+  press("Escape");
+  tap(60, 40); // starts a new chain: no wall yet
+  expect(kinds("wall")).toHaveLength(1);
+});
+
+test("keys: Undo and Redo buttons wait for something to undo or redo, and do it", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  expect(undoButton()).toBeDisabled();
+  expect(redoButton()).toBeDisabled();
+  eraseWall();
+  expect(undoButton()).toBeEnabled();
+  fireEvent.click(undoButton());
+  expect(kinds("wall")).toHaveLength(1);
+  expect(undoButton()).toBeDisabled();
+  expect(redoButton()).toBeEnabled();
+  fireEvent.click(redoButton());
+  expect(kinds("wall")).toHaveLength(0);
+});
+
+test("keys: letters are left alone while typing, with Ctrl or Alt, and with Shift", () => {
+  render(
+    <>
+      <input aria-label="Note" />
+      <MapEditor layout={layout} onCancel={() => {}} check={quiet} />
+    </>,
+  );
+  const note = screen.getByLabelText("Note");
+  press("w", {}, note);
+  expect(pressed("Wall")).toBe("false");
+  press("w", { altKey: true });
+  press("W", { shiftKey: true });
+  press("w", { ctrlKey: true });
+  expect(pressed("Wall")).toBe("false");
+  eraseWall();
+  press("z", { ctrlKey: true }, note);
+  expect(kinds("wall")).toHaveLength(0); // the text box keeps its own undo
+});
+
+test("keys: a tooltip names the tool and its key", async () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  fireEvent.focus(screen.getByRole("button", { name: "Low cover" }));
+  await vi.waitFor(() =>
+    expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent("Low cover (L)"),
+  );
+});
+
+test("keys: ? opens the shortcuts list, the keys wait while it is open, Close shuts it", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} onSave={async () => {}} />);
+  press("?", { shiftKey: true });
+  const dialog = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
+  expect(dialog).toHaveTextContent("Save and re-check");
+  expect(dialog).toHaveTextContent("Delete the selected item");
+  expect(dialog).toHaveTextContent("Show this list");
+  press("w");
+  expect(pressed("Wall")).toBe("false");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  press("w");
+  expect(pressed("Wall")).toBe("true");
+});
+
+test("keys: the Keyboard shortcuts button opens the same list", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  fireEvent.click(screen.getByRole("button", { name: /Keyboard shortcuts/ }));
+  expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeInTheDocument();
+});
+
+test("keys: nothing but the save key is read while a save is on its way", () => {
+  const onSave = vi.fn(() => new Promise<void>(() => {}));
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
+  eraseWall();
+  fireEvent.click(saveButton());
+  press("w");
+  press("z", { ctrlKey: true });
+  expect(pressed("Wall")).toBe("false");
+  expect(kinds("wall")).toHaveLength(0);
+});
+
+const spawnAx = () => screen.getByRole("img", { name: "Spawn A" }).querySelector("circle")?.getAttribute("cx");
+
+test("keys: a tool key does nothing in the middle of a drag", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  pointer("pointerDown", 18, 26);
+  pointer("pointerMove", 25, 26);
+  press("w");
+  expect(pressed("Wall")).toBe("false");
+  expect(pressed("Select")).toBe("true");
+  pointer("pointerUp", 25, 26);
+  expect(spawnAx()).toBe("25");
+});
+
+test("keys: Esc cancels a drag, and with nothing in progress it deselects", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  pointer("pointerDown", 18, 26);
+  pointer("pointerMove", 25, 26);
+  expect(spawnAx()).toBe("25");
+  press("Escape");
+  expect(spawnAx()).toBe("18");
+  pointer("pointerUp", 25, 26);
+  expect(spawnAx()).toBe("18");
+  expect(undoButton()).toBeDisabled(); // a cancelled drag is no step
+
+  pointer("pointerDown", 10, 10); // select a wall end
+  pointer("pointerUp", 10, 10);
+  press("Escape");
+  press("Delete"); // nothing is selected any more
+  expect(kinds("wall")).toHaveLength(1);
+});
+
+test("keys: Undo and Redo buttons are off in the middle of a drag", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  eraseWall();
+  fireEvent.click(undoButton());
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  expect(redoButton()).toBeEnabled();
+  pointer("pointerDown", 18, 26);
+  pointer("pointerMove", 25, 26);
+  expect(undoButton()).toBeDisabled();
+  expect(redoButton()).toBeDisabled();
+  pointer("pointerUp", 25, 26);
+  expect(undoButton()).toBeEnabled();
+});
+
+test("keys: while the discard question is open no other key is read", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  eraseWall();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  press("w");
+  press("z", { ctrlKey: true });
+  press("?", { shiftKey: true });
+  expect(pressed("Wall")).toBe("false");
+  expect(kinds("wall")).toHaveLength(0);
+  expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).not.toBeInTheDocument();
+});
+
+test("keys: with the photo slider focused, letters and Delete still reach the editor", async () => {
+  picturesLoad(true);
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} photoUrl="http://api.test/runs/r1/sketch.png" />);
+  const slider = await screen.findByRole("slider", { name: "Photo opacity" });
+  slider.focus();
+  press("w", {}, slider);
+  expect(pressed("Wall")).toBe("true");
+  press("v", {}, slider);
+  pointer("pointerDown", 10, 10);
+  pointer("pointerUp", 10, 10);
+  press("Delete", {}, slider);
+  expect(kinds("wall")).toHaveLength(0);
+});
+
+test("keys: the listener goes away with the editor", () => {
+  const { unmount } = render(<MapEditor layout={layout} onCancel={() => {}} onSave={async () => {}} check={quiet} />);
+  expect(fireEvent.keyDown(window, { key: "s", ctrlKey: true })).toBe(false); // read: default prevented
+  unmount();
+  expect(fireEvent.keyDown(window, { key: "s", ctrlKey: true })).toBe(true); // nobody is listening
+});
+
+test("keys: keys that belong to another part of the page are left alone", () => {
+  render(
+    <>
+      <button>Walk</button>
+      <MapEditor layout={layout} onCancel={() => {}} check={quiet} />
+    </>,
+  );
+  const walk = screen.getByRole("button", { name: "Walk" });
+  press("w", {}, walk); // focus in the 3D panel
+  press("e", {}, walk);
+  press("Delete", {}, walk);
+  expect(pressed("Wall")).toBe("false");
+  expect(pressed("Erase")).toBe("false");
+  press("w", {}, document.body); // the page itself counts as the editor's
+  expect(pressed("Wall")).toBe("true");
+});
+
+test("keys: while the pointer is locked in the 3D view (walking with WASD) the editor reads nothing", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  pointer("pointerDown", 10, 10); // a selected wall end
+  pointer("pointerUp", 10, 10);
+  Object.defineProperty(document, "pointerLockElement", { configurable: true, get: () => document.body });
+  try {
+    for (const k of ["w", "a", "e", "f"]) press(k);
+    press("Delete");
+    press("Escape");
+    expect(pressed("Select")).toBe("true");
+    expect(kinds("wall")).toHaveLength(1);
+  } finally {
+    Reflect.deleteProperty(document, "pointerLockElement");
+  }
+  press("e"); // the lock is over
+  expect(pressed("Erase")).toBe("true");
+});
+
+test("keys: while another dialog of the page is open (a question) the editor reads nothing", () => {
+  render(
+    <>
+      <div role="dialog" aria-label="Which fix do you approve?" />
+      <MapEditor layout={layout} onCancel={() => {}} check={quiet} />
+    </>,
+  );
+  press("w");
+  press("Escape");
+  press("Delete");
+  expect(pressed("Wall")).toBe("false");
 });

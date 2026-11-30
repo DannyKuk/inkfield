@@ -155,12 +155,16 @@ export interface RuleResult {
   location: Point[];
 }
 
-export interface Check {
-  /** The layout version that was checked; compare with the run's newest `versions[].version`. */
-  layout_version: number;
+/** The rule results of a layout that is not a run. */
+export interface LayoutCheck {
   /** Every `must` rule holds. */
   passed: boolean;
   rules: RuleResult[];
+}
+
+export interface Check extends LayoutCheck {
+  /** The layout version that was checked; compare with the run's newest `versions[].version`. */
+  layout_version: number;
 }
 
 export type ConfidenceInterval = [number, number];
@@ -241,6 +245,8 @@ export type RunEvent = { id?: number } & (
   | { event: "question"; data: Question }
   | { event: "finished"; data: { status: RunStatus; cost_usd: number } }
   | { event: "error"; data: { stage: string | null; message: string } }
+  /** A saved edit: the run goes on from the rule check with this layout version. */
+  | { event: "edited"; data: { version: number } }
 );
 
 export const EVENT_NAMES = [
@@ -250,6 +256,7 @@ export const EVENT_NAMES = [
   "question",
   "finished",
   "error",
+  "edited",
 ] as const satisfies readonly RunEvent["event"][];
 
 export interface ErrorDetail {
@@ -316,11 +323,28 @@ export function createApi({ baseUrl = apiBaseUrl(), fetch: fetchFn }: ApiOptions
         JSON.stringify({ interrupt_id: interruptId, answer }),
         { "Content-Type": "application/json" },
       ),
+    /** Saves an edited layout as a new version and runs again from the rule check; 202 with the run. */
+    saveLayout: (id: string, layout: Layout, baseVersion: number) =>
+      post<Run>(
+        `/runs/${encodeURIComponent(id)}/layout`,
+        JSON.stringify({ layout, base_version: baseVersion }),
+        { "Content-Type": "application/json" },
+      ),
+    /** Rule results of a layout that is not a run; nothing is saved. */
+    checkLayout: (layout: Layout, signal?: AbortSignal) =>
+      call<LayoutCheck>("/check", {
+        method: "POST",
+        body: JSON.stringify({ layout }),
+        headers: { "Content-Type": "application/json" },
+        signal,
+      }),
     eventsUrl: (id: string) => `${root}/runs/${encodeURIComponent(id)}/events`,
     /** Rule results of the last checked layout; an `ApiError` `not_ready` before the check ran. */
     getCheck: (id: string) => call<Check>(`/runs/${encodeURIComponent(id)}/check`),
     /** Bot numbers of the last played layout; `not_ready` before the playtest ran. */
     getPlaytest: (id: string) => call<Playtest>(`/runs/${encodeURIComponent(id)}/playtest`),
+    /** Full URL of the sheet picture the reader read, as wide as the map; a 404 when the run has none. */
+    sketchUrl: (id: string) => `${root}/runs/${encodeURIComponent(id)}/sketch.png`,
     /** The built scene; `not_ready` until the scene stage is done. */
     getScene: (id: string) => call<Scene>(`/runs/${encodeURIComponent(id)}/scene`),
     /** Full URL of a scene file: load the `.glb` in the viewer, show the preview in an `<img>`. */

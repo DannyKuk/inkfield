@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, createApi, EVENT_NAMES, type Question, type RunEvent } from "@/lib/api";
 
 export type StreamState = "idle" | "connecting" | "open" | "reconnecting" | "closed" | "failed";
@@ -22,6 +22,8 @@ export interface RunEvents {
   ended: Extract<RunEvent, { event: "finished" | "error" }> | null;
   /** Why the stream cannot be followed, e.g. `run_not_found`. */
   error: ApiError | null;
+  /** Opens the stream again after the run ended; a saved edit starts it once more. */
+  reopen: () => void;
 }
 
 interface Snapshot {
@@ -39,6 +41,8 @@ export function useRunEvents(runId: string | null, options: RunEventsOptions = {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   // What the run has shown so far, kept across reconnects and effect re-runs for the same run.
   const log = useRef<{ runId: string; events: RunEvent[] }>({ runId: "", events: [] });
+  const [reopened, setReopened] = useState(0);
+  const reopen = useCallback(() => setReopened((n) => n + 1), []);
 
   useEffect(() => {
     if (!runId) return;
@@ -108,9 +112,11 @@ export function useRunEvents(runId: string | null, options: RunEventsOptions = {
       };
     }
 
-    if (isOver(log.current.events)) {
+    // The server replays from the start; what is already shown is dropped by `admit`.
+    if (isOver(log.current.events) && reopened === 0) {
       publish("closed");
     } else {
+      if (reopened > 0) publish("connecting");
       connect();
     }
     return () => {
@@ -118,7 +124,7 @@ export function useRunEvents(runId: string | null, options: RunEventsOptions = {
       clearTimeout(timer);
       source?.close();
     };
-  }, [runId, baseUrl, retryMs, maxRetryMs]);
+  }, [runId, baseUrl, retryMs, maxRetryMs, reopened]);
 
   const mine = snapshot && snapshot.runId === runId ? snapshot : null;
   return useMemo(() => {
@@ -130,8 +136,9 @@ export function useRunEvents(runId: string | null, options: RunEventsOptions = {
       question: last?.event === "question" ? last.data : null,
       ended: last?.event === "finished" || last?.event === "error" ? last : null,
       error: mine?.error ?? null,
+      reopen,
     };
-  }, [runId, mine]);
+  }, [runId, mine, reopen]);
 }
 
 function isOver(events: RunEvent[]): boolean {

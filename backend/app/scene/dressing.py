@@ -30,7 +30,7 @@ from app.settings import REPO_ROOT, Settings, get_settings
 
 CONFIG_PATH = REPO_ROOT / "config" / "scene_dressing.toml"
 TAG = "scene dressing"  # the ledger tag of the dressing's model calls
-_SETUP_FAULTS = (ReplayMiss, UnknownPrice, RecordingError, RecordingLeak)
+SETUP_FAULTS = (ReplayMiss, UnknownPrice, RecordingError, RecordingLeak)
 _MAX_TEXT = 200  # the longest error sent back to the model
 OVERLAP = "overlaps_prop"
 OVERLAP_TEXT = "It would overlap a prop placed earlier."
@@ -291,7 +291,7 @@ def dress(
             reply = bound.invoke(messages)
         except BudgetExceeded as err:  # the run's own cap: the request was never sent
             return result(stopped=str(err))
-        except _SETUP_FAULTS:  # not a model failure, and record mode may have billed: never hide
+        except SETUP_FAULTS:  # not a model failure, and record mode may have billed: never hide
             raise
         except Exception as err:  # its billed cost, if an answer came, is on the ledger
             sent += 1

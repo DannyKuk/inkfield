@@ -101,6 +101,15 @@ export function deriveTimeline(events: readonly RunEvent[]): Timeline {
         finished = event.data.status === "done";
         if (!finished) stoppedAs = event.data.status;
         break;
+      case "edited":
+        // A new pass starts at the rule check: Read stays as it was, the rest and the rounds start over.
+        for (const later of ORDER.slice(ORDER.indexOf("check"))) graph.delete(later);
+        current = null;
+        error = null;
+        stoppedAs = null;
+        finished = false;
+        roundsDone = 0;
+        break;
       case "question":
         break;
     }

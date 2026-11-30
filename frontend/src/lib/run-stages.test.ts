@@ -220,3 +220,49 @@ test("an error between rounds fails the fix stage, as it does the stage that was
   expect(timeline.stages[2].status).toBe("failed");
   expect(timeline.stages[3]).toMatchObject({ status: "failed", note: "1 round done" });
 });
+
+const edited: RunEvent = { event: "edited", data: { version: 3 } };
+const ended = (status: "done" | "stalled"): RunEvent => ({ event: "finished", data: { status, cost_usd: 0 } });
+const turn = round.slice(0, 6); // propose, approve, apply
+const firstPass = [
+  started("read"), finishedStage("read"),
+  started("check"), finishedStage("check"),
+  started("playtest"), finishedStage("playtest"),
+  ...turn,
+  started("scene"), finishedStage("scene"), ended("done"),
+];
+const secondChecks = [started("check"), finishedStage("check"), started("playtest"), finishedStage("playtest")];
+
+test("an edit starts a new pass: the run is no longer finished and check is what runs next", () => {
+  expect(deriveTimeline(firstPass).finished).toBe(true);
+  const timeline = deriveTimeline([...firstPass, edited]);
+  expect(timeline.finished).toBe(false);
+  expect(timeline.stages.map((s) => s.status)).toEqual(["done", "not_started", "not_started", "not_started", "not_started"]);
+  expect(statuses([...firstPass, edited, started("check")])).toEqual(["done", "running", "not_started", "not_started", "not_started"]);
+});
+
+test("an edit clears the error and the stop of the run before it", () => {
+  const broke: RunEvent = { event: "error", data: { stage: "scene", message: "Boom." } };
+  const before = [...firstPass.slice(0, -2), started("scene"), broke, ended("stalled")];
+  expect(deriveTimeline(before).error).not.toBeNull();
+  expect(deriveTimeline(before).stoppedAs).toBe("stalled");
+  const after = deriveTimeline([...before, edited, started("check")]);
+  expect(after.error).toBeNull();
+  expect(after.stoppedAs).toBeNull();
+  expect(after.stages[4].status).toBe("not_started");
+});
+
+test("fix rounds are counted per pass: the second pass starts at none", () => {
+  const second = [...firstPass, edited, ...secondChecks];
+  expect(fixOf(firstPass)).toMatchObject({ status: "done", note: "1 round done" });
+  expect(fixOf(second)).toMatchObject({ status: "not_started", note: "Fixes you approve" });
+  expect(fixOf([...second, ...turn])).toMatchObject({ status: "running", note: "1 round done so far" });
+  expect(fixOf([...second, ...turn, ...turn])).toMatchObject({ note: "2 rounds done so far" });
+});
+
+test("a second pass that needs no fix shows the fix stage as skipped, not the rounds of the first", () => {
+  expect(fixOf([...firstPass, edited, ...secondChecks, started("scene")])).toMatchObject({
+    status: "skipped",
+    note: "Not needed, the map met the goal",
+  });
+});

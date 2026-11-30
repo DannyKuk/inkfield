@@ -143,3 +143,33 @@ Where the table is silent, the code does this. Each is a unit test.
 - **Status line:** shows the cursor itself in metres at 0.1 m for every tool (not the snapped point, which is drawn on the map), "Cursor off the map" outside the map, the snap size and the map size.
 - **Refusals:** the reason shows in a tooltip next to the cursor for 2.5 seconds, and for as long as a drag is refused; a refused drag shows the item in red.
 
+
+## Live rule results (#342)
+
+- **When:** the rules are checked 300 ms after the last edit (the map as drawn, through `POST /check`), also once when the editor opens. A new edit cancels the wait and drops the answer to the older map, even one that is already on its way.
+- **While waiting:** the last result stays, faded, until the new one arrives; if the check fails, an alert with Try again shows over the faded last result.
+- **Missing marker:** nothing is asked; the panel says "Place A, B and X to check the rules".
+- **Bots:** always "Bots: not run yet" in the editor; they run on Save and re-check.
+
+## Photo underneath (#344)
+
+- **Source:** `GET /runs/{id}/sketch.png`, the picture the reader read. It is stretched over the whole map, corner to corner: its top-left is (0, 0) m and its bottom-right is `size_m` (the reader saves it as wide as the map). It does not take clicks and sits under the grid.
+- **Controls:** a Photo switch and an opacity slider (5 to 100%, 40% to start). Off hides the picture and greys the slider. The choice is not kept between editor visits.
+- **No photo:** a run that did not start from a picture (a drawn map, a sample layout) answers 404; the editor then shows no switch, no slider and no picture.
+
+## Save and re-check (#346)
+
+- **Button:** Save and re-check is on once the map has A, B and X and differs from how it opened. An unchanged map is sent only when the run failed or stalled, where saving is the way to restart it ([editor-runs.md](editor-runs.md) rows 8 and 9); on a finished run the server would refuse it as `no_change`, so the button stays off. While it is saving the button shows a spinner and "Saving…", Cancel is off and the tools and the canvas cannot be used, so nothing is edited that the save would drop.
+- **Keys:** Ctrl or Cmd + S saves. It always stops the browser's own save dialog, but only saves when the button would be on, no text box has the focus and the discard question is not open. All editor keys are read in `lib/editor/keys.ts`.
+- **Failure:** an alert says the map was not saved and why in plain words (server not reached, or the server's 409 reason, or a generic line); the editor stays open with every edit, and Save tries again.
+- **After a 202:** the editor closes, the panel reads the layout again (an `edited` event counts like a finished Apply) and the line above the map names the new version ("Map version 3: Edited"). The event stream, closed at the old `finished`, is opened again; the server replays from the start and the app drops what it already shows.
+- **Timeline:** at an `edited` event the timeline resets `finished`, `stoppedAs` and `error`, puts Check to Scene back to not started (Read stays done) and counts fix rounds from there, so each pass has its own count.
+- **Base version:** the newest layout version when Edit map was pressed, sent as `base_version`; a stale one is the server's 409.
+- **Layout:** the rules panel sits beside the canvas only when the editor itself is 48 rem wide or more (a container query, not the screen width), because the editor lives in half of the run view; narrower, the panel goes under the canvas.
+
+## Keys and undo buttons (#340)
+
+- **Keys:** the table in ui.md screen 7. Letter keys pick a tool only with no Ctrl, Cmd, Alt or Shift held; Backspace also deletes the selected item (the Delete key on a Mac keyboard). Esc cancels a drag, then the shape in progress, then deselects. Everything is read in `lib/editor/keys.ts`, from one listener in the editor.
+- **Guards:** no key does anything while a text box has the focus, while the discard question or the shortcuts list is open, or while saving. Ctrl or Cmd + S still stops the browser's own save dialog in those cases. The photo slider does not count as a text box. A tool key is ignored while an item is being dragged. The editor also reads nothing while the pointer is locked in the 3D view (WASD walks there), while any other dialog of the page is open (a fix question can open over the editor), or while the focus is in another panel; only focus inside the editor or on the page itself counts.
+- **Buttons:** Undo and Redo sit next to the tools and are off when there is nothing to undo or redo (and during a drag). Tooltips read "Wall (W): ..." and "Undo (Ctrl + Z)"; a Mac shows Cmd. The "Keyboard shortcuts ?" button and the ? key open the same list, which names the platform's key.
+- **Not here:** the approval-strip keys (ui.md decision 6: 1 to 3, Enter, S) belong to the fix-round cards, not the editor.

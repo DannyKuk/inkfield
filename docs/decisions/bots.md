@@ -180,10 +180,13 @@ Today's numbers are close to #323's (1.1 / 3.4 / 2.1 at 1000, 2.6 / 6.1 / 5.2 at
 | 7 | A rusher reaches X | Stops on X; leaves only by dying (unchanged) | Hold X to run the clock | `test_a_spawn_next_to_x_captures_at_7_75_s` |
 | 8 | A walking bot sees an enemy at any range | Stops and shoots (unchanged) | No "keep walking" rule | `test_bots_in_sight_stand_and_shoot` |
 | 9 | Shooter and target standing, no cover, at 0, 10, 29, 40 m | Hit chance 0.70, 0.23, 0.06, 0.06 per tick | The curve above | `test_hit_chance_falls_with_distance_to_a_floor` |
-| 10 | A bot takes its 4th hit | Dies | HP 4 | `test_a_bot_takes_four_hits`, `test_round_result_makes_sense` |
+| 10 | A bot is hit 3 times, then a 4th time; another is hit by two shooters in one tick | Lives, then dies; two hits count as two | HP 4 | `test_a_bot_survives_three_hits_and_dies_on_the_fourth` |
 | 11 | Mirrored map, a seed and the same seed from the other spawn | Mirror image of the round | Unchanged property | `test_mirrored_map_gives_no_spawn_an_edge` |
 | 12 | Every round times out (spawns in closed rooms), 100 rounds per side, cap 24000 ticks | 34 rounds per side (pairs of 2 × 360 ticks), `capped` | The pair that reaches the cap is the last | `test_the_tick_cap_stops_an_option_whose_rounds_time_out` |
 | 13 | Rounds stay under the cap | Same result as without a cap, `capped` false | The cap only stops | `test_the_tick_cap_changes_nothing_below_it` |
+| 14 | A walks a 1.6 km zigzag all round, B waits in a closed room (every round a timeout, bots moving and checking sight every tick), 20 rounds per side | Ticks played at most the cap plus one pair | The cap counts ticks, whatever a tick costs | `test_the_tick_cap_bounds_the_work_where_bots_walk_all_round` |
+| 15 | A capped option with decided rounds (spawns 48 m apart behind low covers, about 167 ticks a round) | Shares from the rounds played, the same as a shorter run on the same seeds; ranks as the same numbers uncapped | Ranking reads shares, not round counts | `test_a_capped_run_reports_the_rounds_it_played_and_ranks_by_them` |
+| 16 | Paper and digital samples, seed 0, 300 rounds per side | Median round at least 20 s | The goal of #358 | `test_a_median_round_lasts_at_least_20_s_on_the_samples` |
 
 **Measured** (1000 rounds per side, seed 0, seed 1 in brackets; spawn_a side; main → this change):
 
@@ -203,14 +206,14 @@ Today's numbers are close to #323's (1.1 / 3.4 / 2.1 at 1000, 2.6 / 6.1 / 5.2 at
 - **Verdicts:** the digital sample changes from unfair (41.5%) to fair (51.3%, 51.0% on seed 1); paper stays fair; the planted maps stay far below 45% (the sanity tests pass). No round timed out on these maps.
 - **The tick loop** works out each pair's sight and distance once per tick instead of twice: the same rounds (checked on 1000 seeds on four maps), about 20% less CPU.
 
-**Speed** (CPU time of one fix-round option as `rank` plays it: rules check, fresh arena, rounds; one process; load 22 to 35 on 14 cores while other agents ran, so provisional):
+**Speed.** A whole fix round's bot work, as `BotRound` plays it (rules check, fresh arena and rounds per option, 8 workers): two model calls of 15 options at 1000 rounds per side, then 3 re-tests at 4000. Wall time, load 5 to 7 on 14 cores (quiet):
 
-| Map | Option at 1000 per side | at 4000 | Fix round (4 × 1000 + 4000) |
-|---|---|---|---|
-| Paper sample | 2.6 s | 8.2 s | 18.7 s (was about 7) |
-| Digital sample | 4.9 s | 10.6 s | 30.1 s (was about 20) |
-| No cover on A | 2.8 s | 9.4 s | 20.7 s |
-| X near B | 2.7 s | 8.1 s | 19.0 s |
-| All timeouts (rooms), capped | 3.2 s (334 rounds per side) | 10.6 s (1334) | 23.3 s (about 96 s without the cap, 120 to 145 s with today's bots) |
+| Map | Fix round's bot work | Per option at 1000 / 4000 per side (CPU, one process) |
+|---|---|---|
+| Paper sample | 16.2 s | 2.2 / 6.7 s |
+| Digital sample | 26.7 s | 4.1 / 8.7 s |
+| All timeouts, bots stand (rooms), capped at 334 / 1334 rounds | 20.9 s | 2.7 / 9.3 s |
+| All timeouts, A walks all round (zigzag, row 14), capped at 334 / 1334 | 19.6 s | 2.6 / 8.3 s |
+| Every bot fights from the first tick (standoff, row 15: 167 ticks a round, 0.3% timeouts), capped at 719 / 2856 | 16.9 s | 2.1 / 7.7 s |
 
-All under the 40 s budget without screening at 500 rounds per side. The fix-round column is arithmetic on the options' CPU (one worker running 4 options then a re-test), not a whole fix round timed; the serial 10 s playtest test was not run here. The playtest stage's 4 × 1000 per side on the pool took 5.4 s (paper) and 16.8 s (digital) wall, and 600 + 600 rounds in one process 1.8 s and 3.4 s (the 10 s target holds).
+Before this change, about 7 s (paper) and 20 s (digital) by the same arithmetic in #356, and 120 to 145 s on a map where every round times out. All are under 40 s with about 13 s to spare; the slowest is the digital sample, which the cap doesn't touch, so neither a lower cap nor screening at 500 rounds per side is needed. A capped option costs at most 2 × rounds × 120 ticks; the three capped maps above cost 8 to 11 µs a tick, whether bots stand, walk or fight. The 13 to 26 µs measured earlier in this work came from load 18 to 36 and cold sight caches (the digital sample); at 24 µs a tick a capped worker would need about 46 s, so a machine that busy is past the budget on any map, capped or not. The playtest stage's 4 × 1000 per side on the pool took 5.4 s (paper) and 16.8 s (digital) wall at load 22 to 32, and 600 + 600 rounds in one process 1.8 s and 3.4 s (the 10 s target holds; the serial timing test was not run here).

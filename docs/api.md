@@ -164,7 +164,7 @@ The picture the reader read, for the editor to draw under the map: a PNG of the 
 
 ### Playtest (`GET /runs/{id}/playtest`)
 
-The bot numbers of the last playtest: `layout_version`, `rounds` (per arrangement), `normal` and `swapped` (one per arrangement, with `spawn`, `a_wins`, `b_wins`, `draws`, `a_win_rate`, `a_win_ci95`, `kills`, `kills_near_x`, `first_contact_s`, `first_contact_rounds`, `round_s`, `endings`), the pooled `spawn_a_win_rate`, `spawn_a_win_ci95`, `kills_near_x`, `first_contact_s`, `round_s`, `kill_zones` (`cell_m`, `cols`, `rows`, `counts`: kills per cell as `counts[row][col]`, origin top-left), `near_x_m`, `batches` (`seed`, `rounds`) and `fair` (all three win shares are in 45 to 55%). Win rates and shares are 0 to 1; a rate is null when no round was decided.
+The bot numbers of the last playtest: `layout_version`, `rounds` (per arrangement), `normal` and `swapped` (one per arrangement, with `spawn`, `a_wins`, `b_wins`, `draws`, `a_win_rate`, `a_win_ci95`, `kills`, `kills_near_x`, `first_contact_s`, `first_contact_rounds`, `round_s`, `endings`), the pooled `spawn_a_win_rate`, `spawn_a_win_ci95`, `kills_near_x`, `first_contact_s`, `round_s`, `kill_zones` (`cell_m`, `cols`, `rows`, `counts`: kills per cell as `counts[row][col]`, origin top-left), `near_x_m`, `capped` (the bots stopped at their tick budget, so `rounds` is what was played; only fix-round options are capped, so false here), `batches` (`seed`, `rounds`) and `fair` (all three win shares are in 45 to 55%). Win rates and shares are 0 to 1; a rate is null when no round was decided.
 
 ### Scene (`GET /runs/{id}/scene`)
 

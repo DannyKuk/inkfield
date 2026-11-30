@@ -144,11 +144,7 @@ def play_round(arena: Arena, seed: int, record: bool = False) -> RoundResult:
             b.seen[e.id] = b.seen.get(e.id, 0.0) + DT
             if b.seen[e.id] >= b.react[e.id] and rng.random() < hit_chance(arena, b, e, d):
                 dmg.append(e)
-        for e in dmg:
-            e.hp -= 1
-        for e in {e.id: e for e in dmg}.values():
-            if e.hp <= 0:
-                kills.append(Kill(t, e.team, e.pos, e.role))
+        kills += [Kill(t, e.team, e.pos, e.role) for e in take_hits(dmg)]
         # --- movement ---
         alive = [b for b in bots if b.hp > 0]
         for b in alive:
@@ -177,6 +173,13 @@ def play_round(arena: Arena, seed: int, record: bool = False) -> RoundResult:
     return RoundResult(
         winner, how, round(t, 2), first_contact, kills, plans, frames if record else None
     )
+
+
+def take_hits(hits: list[Bot]) -> list[Bot]:
+    """Each hit takes one HP (a bot hit twice in a tick loses two); the bots that died now."""
+    for bot in hits:
+        bot.hp -= 1
+    return [bot for bot in {b.id: b for b in hits}.values() if bot.hp <= 0]
 
 
 def retake(arena: Arena, anchor: Bot, alive: list[Bot], hold: dict[str, float]) -> bool:

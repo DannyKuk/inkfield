@@ -1522,6 +1522,13 @@ def test_a_random_map_with_short_end_pieces_is_asked_about_as_drawn_whole(seed):
     assert_asked_as_drawn_whole(seed, short=0.8, exact=True)
 
 
+# a piece's own end between the wall's samples cut the drawing there, not at the wall's sample
+@pytest.mark.parametrize("exact", [True, False])
+@pytest.mark.parametrize("seed", [3928, 4304])
+def test_a_random_map_cut_where_a_stroke_is_drawing_is_asked_about_as_drawn_whole(seed, exact):
+    assert_asked_as_drawn_whole(seed, short=0.3, exact=exact)
+
+
 def samples(walls: list, size: tuple = (40.0, 20.0)) -> dict[tuple, np.ndarray]:
     """Each wall's sample points, by the wall."""
     w = _Walls(make(size=size, walls=walls))

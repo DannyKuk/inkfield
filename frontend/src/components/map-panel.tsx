@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Map2d, MapLegend } from "@/components/map-2d";
+import { MapEditor } from "@/components/map-editor";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -154,6 +155,7 @@ export function MapPanel({
   const results = useRunResults(runId, events, baseUrl);
   const timeline = useMemo(() => deriveTimeline(events), [events]);
   const [picked, setPicked] = useState<number | null>(null);
+  const [editing, setEditing] = useState(false);
   const stage = (key: string) => timeline.stages.find((s) => s.key === key)?.status;
 
   const { layout } = results;
@@ -182,6 +184,8 @@ export function MapPanel({
 
   const problem = layoutProblem(layout.data.layout);
   if (problem) return <Problem title="The map couldn't be drawn" text={problem} />;
+
+  if (editing) return <MapEditor layout={layout.data.layout} onCancel={() => setEditing(false)} />;
 
   const newest = layout.data.versions.reduce<RunVersion | null>(
     (top, v) => (!top || v.version > top.version ? v : top),
@@ -221,11 +225,14 @@ export function MapPanel({
           onRetry={layout.retry}
         />
       )}
-      {newest && newest.version > 1 && (
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
-          Map version {newest.version}: {newest.note}
+          {newest && newest.version > 1 ? `Map version ${newest.version}: ${newest.note}` : null}
         </p>
-      )}
+        <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+          Edit map
+        </Button>
+      </div>
       <Map2d
         layout={layout.data.layout}
         rules={check?.rules}

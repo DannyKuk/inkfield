@@ -134,3 +134,12 @@ Where the table is silent, the code does this. Each is a unit test.
 - **Snapped onto a wall end outside the map:** refused as outside the map.
 - **Undo and redo:** during a half-drawn cover, undo drops the shape and touches no history; redo drops the shape or chain first, then redoes. During a drag both do nothing.
 - **Reason words:** "an A", "a B", "an X"; the map size prints with one decimal at most (80 × 53.3 m).
+
+## Canvas (#339)
+
+- **Zoom:** 100% shows the whole map with a margin of 1/40 of its longer side, so a point on the edge can be clicked. 100% to 800%; scroll zooms around the cursor, the Zoom buttons around the middle, and the percentage button goes back to 100%. The window never leaves the map and its margin.
+- **Pan:** hold Space and drag, or drag with the middle button; with the Select tool, pressing empty ground while zoomed in also drags the map along. Over the map Space only pans (it does not scroll the page or press a focused button); it stops counting as held when the window loses focus.
+- **When a tool acts:** on pointer down (a click draws at once). Right-click ends the chain or drops the unfinished cover.
+- **Status line:** shows the cursor itself in metres at 0.1 m for every tool (not the snapped point, which is drawn on the map), "Cursor off the map" outside the map, the snap size and the map size.
+- **Refusals:** the reason shows in a tooltip next to the cursor for 2.5 seconds, and for as long as a drag is refused; a refused drag shows the item in red.
+

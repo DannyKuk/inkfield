@@ -10,9 +10,9 @@ from scipy.sparse.csgraph import dijkstra
 
 from app.layout import Layout
 from app.rules.config import Config
-from app.rules.grid import Grid, point_in_polygon
+from app.rules.grid import WALL_THICKNESS_M, Grid, point_in_polygon
 from app.rules.map_area import map_area
-from app.rules.sight import Sight
+from app.rules.sight import _sight_hits
 
 COVER_REACH_M = 1.2  # a cell this close to a low cover (or inside it) is "next to cover"
 SHIELD_M = 1.5  # low cover on the line to the shooter within this distance shields a bot
@@ -60,7 +60,7 @@ class Arena:
         blocked |= outside  # clearing never reopens ground off the map
         self.grid = Grid(base.size_m, base.cell_m, blocked)
         self.blocked = blocked
-        self.sight = Sight.from_layout(layout, self.grid)
+        self.sight = PairSight(layout, self.grid)
         self.centres = self.grid.centres.reshape(-1, 2)
         self.x_xy = self.xy(self.x)
         self.x_index = self.index(self.x)
@@ -248,10 +248,128 @@ class Arena:
         def score(c: tuple[int, int]) -> float:
             p = np.array(self.xy(c))
             near = np.hypot(*(sample - p).T) < HOLD_SIGHT_RANGE_M
-            view = int(self.sight.visible_from(self.xy(c), sample[near]).sum())  # one call per spot
+            view = int(self.sight.visible_from(self.xy(c), sample[near]).sum())
             return view + 3 * self.cover[c] - 4 * self.open[c]
 
         return max(cand, key=score)
+
+
+class PairSight:
+    """`Sight`'s answers, faster: one pair against all blockers as arrays, and many targets
+    against only the blockers their sight lines could reach.
+
+    The arithmetic per blocker is `Sight`'s, term for term, so no float rounds differently."""
+
+    def __init__(self, layout: Layout, grid: Grid):
+        self.grid = grid
+        full = [c.points for c in layout.covers if c.height == "full"]
+        segs = [(w.a, w.b, WALL_THICKNESS_M / 2) for w in layout.walls]
+        segs += [(a, poly[i - 1], 0.0) for poly in full for i, a in enumerate(poly)]
+        ends = np.array([(*a, *b) for a, b, _ in segs], dtype=np.float64).reshape(-1, 4)
+        self._c, self._d = ends[:, :2], ends[:, 2:]
+        self._lo, self._hi = np.minimum(self._c, self._d), np.maximum(self._c, self._d)
+        self._radius = np.array([r for *_, r in segs], dtype=np.float64)
+        thick = self._radius > 0
+        self._tc, self._td = self._c[thick], self._d[thick]
+        self._r = np.array([r for *_, r in segs if r > 0], dtype=np.float64)
+        self._covers = full
+        boxes = [(np.min(p, axis=0), np.max(p, axis=0)) for p in map(np.asarray, full)]
+        self._box_lo = np.array([lo for lo, _ in boxes], dtype=np.float64).reshape(-1, 2) - 1e-6
+        self._box_hi = np.array([hi for _, hi in boxes], dtype=np.float64).reshape(-1, 2) + 1e-6
+
+    def visible(self, a: Point, b: Point) -> bool:
+        a, b = self.grid.standing_point(a), self.grid.standing_point(b)
+        if a is None or b is None:
+            return False
+        return not (self._in_full_cover(a) or self._in_full_cover(b) or self._blocked(a, b))
+
+    def visible_cells(self, origin: Point) -> np.ndarray:
+        """`Sight.visible_cells` on this grid."""
+        stand = self.grid.standing_point(origin)
+        if stand is None:
+            return np.zeros(self.grid.shape, bool)
+        return self._visible_from(stand, self.grid.centres.reshape(-1, 2)).reshape(self.grid.shape)
+
+    def visible_from(self, origin: Point, targets: np.ndarray) -> np.ndarray:
+        """`Sight.visible_from`, targets snapped the same way."""
+        targets = np.asarray(targets, dtype=np.float64).reshape(-1, 2)
+        stand = self.grid.standing_point(origin)
+        if stand is None:
+            return np.zeros(len(targets), bool)
+        targets, placed = self.grid.standing_points(targets)
+        seen = np.zeros(len(targets), bool)
+        seen[placed] = self._visible_from(stand, targets[placed])
+        return seen
+
+    def _visible_from(self, origin: Point, targets: np.ndarray) -> np.ndarray:
+        tx, ty = targets[:, 0], targets[:, 1]
+        if self._in_full_cover(origin):
+            return np.zeros(len(targets), bool)
+        blocked = np.zeros(len(targets), bool)
+        for poly, lo, hi in zip(self._covers, self._box_lo, self._box_hi, strict=True):
+            inside = np.flatnonzero((tx >= lo[0]) & (tx <= hi[0]) & (ty >= lo[1]) & (ty <= hi[1]))
+            blocked[inside] |= point_in_polygon(tx[inside], ty[inside], poly)
+        # a blocker can only touch a sight line whose box, grown by its radius, meets its own
+        x_lo, x_hi = np.minimum(origin[0], tx), np.maximum(origin[0], tx)
+        y_lo, y_hi = np.minimum(origin[1], ty), np.maximum(origin[1], ty)
+        blockers = zip(self._c, self._d, self._lo, self._hi, self._radius, strict=True)
+        for c, d, lo, hi, radius in blockers:
+            m = radius + 1e-6
+            todo = ~blocked & (x_hi >= lo[0] - m) & (x_lo <= hi[0] + m)
+            todo &= (y_hi >= lo[1] - m) & (y_lo <= hi[1] + m)
+            todo = np.flatnonzero(todo)
+            if len(todo):
+                ends = (float(c[0]), float(c[1])), (float(d[0]), float(d[1]))
+                blocked[todo] |= _sight_hits(origin, tx[todo], ty[todo], *ends, float(radius))
+        return ~blocked
+
+    def _in_full_cover(self, p: Point) -> bool:
+        near = np.flatnonzero(np.all((self._box_lo <= p) & (p <= self._box_hi), axis=1))
+        x, y = np.array([p[0]]), np.array([p[1]])
+        return any(point_in_polygon(x, y, self._covers[i])[0] for i in near)
+
+    def _blocked(self, a: Point, t: Point) -> bool:
+        (ax, ay), (tx, ty) = a, t
+        c0, c1, d0, d1 = self._c[:, 0], self._c[:, 1], self._d[:, 0], self._d[:, 1]
+        o1 = (d0 - c0) * (ay - c1) - (d1 - c1) * (ax - c0)
+        o2 = (d0 - c0) * (ty - c1) - (d1 - c1) * (tx - c0)
+        o3 = (tx - ax) * (c1 - ay) - (ty - ay) * (c0 - ax)
+        o4 = (tx - ax) * (d1 - ay) - (ty - ay) * (d0 - ax)
+        boxes = (
+            (max(ax, tx) >= self._lo[:, 0])
+            & (min(ax, tx) <= self._hi[:, 0])
+            & (max(ay, ty) >= self._lo[:, 1])
+            & (min(ay, ty) <= self._hi[:, 1])
+        )
+        if (boxes & (o1 * o2 <= 0) & (o3 * o4 <= 0)).any():
+            return True
+        if not len(self._r):
+            return False
+        c0, c1, d0, d1 = self._tc[:, 0], self._tc[:, 1], self._td[:, 0], self._td[:, 1]
+        near = _to_segments(ax, ay, c0, c1, d0, d1)
+        near = np.minimum(near, _to_segments(tx, ty, c0, c1, d0, d1))
+        near = np.minimum(near, _to_segment(c0, c1, ax, ay, tx, ty))
+        near = np.minimum(near, _to_segment(d0, d1, ax, ay, tx, ty))
+        return bool((near <= self._r).any())
+
+
+def _to_segments(px: float, py: float, c0, c1, d0, d1) -> np.ndarray:
+    """Distance from one point to each segment c-d."""
+    dx, dy = d0 - c0, d1 - c1
+    length2 = dx * dx + dy * dy
+    safe = np.where(length2 == 0, 1.0, length2)
+    t = np.where(length2 == 0, 0.0, np.clip(((px - c0) * dx + (py - c1) * dy) / safe, 0, 1))
+    return np.hypot(px - (c0 + t * dx), py - (c1 + t * dy))
+
+
+def _to_segment(px, py, ax: float, ay: float, tx: float, ty: float) -> np.ndarray:
+    """Distance from each point to the one segment a-t."""
+    dx, dy = tx - ax, ty - ay
+    length2 = dx * dx + dy * dy
+    if length2 == 0:
+        return np.hypot(px - ax, py - ay)
+    t = np.clip(((px - ax) * dx + (py - ay) * dy) / length2, 0, 1)
+    return np.hypot(px - (ax + t * dx), py - (ay + t * dy))
 
 
 def _cover_mask(layout: Layout, grid: Grid, reach: float = COVER_REACH_M) -> np.ndarray:

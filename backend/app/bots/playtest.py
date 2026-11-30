@@ -3,6 +3,7 @@
 import math
 import os
 from collections import Counter
+from collections.abc import Iterable, Iterator
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass
 
@@ -125,14 +126,51 @@ def run(
     `max_ticks`, never on `workers`."""
     if rounds < 1:
         raise ValueError("rounds must be at least 1")
-    normal_seeds, swapped_seeds = round_seeds(seed, rounds)
     if max_ticks is not None:
+        normal_seeds, swapped_seeds = round_seeds(seed, rounds)
         normal, swapped = _play_capped(layout, normal_seeds, swapped_seeds, max_ticks)
         return _summarise(layout, seed, normal, swapped, capped=len(normal) < rounds)
-    jobs = [(False, s) for s in normal_seeds] + [(True, s) for s in swapped_seeds]
-    results = _play(layout, jobs, workers)
-    normal, swapped = results[:rounds], results[rounds:]
-    return _summarise(layout, seed, normal, swapped)
+    results = runs(layout, rounds, [seed], workers)
+    try:
+        return next(results)
+    finally:
+        results.close()  # ends the pool now
+
+
+def runs(
+    layout: Layout, rounds: int, seeds: Iterable[int], workers: int | None = None
+) -> Iterator[PlaytestResult]:
+    """`run` for each seed in turn, on one pool: each worker builds its arena once for all seeds.
+
+    On a large map the arena and the first sight checks cost far more than the rounds."""
+    if rounds < 1:
+        raise ValueError("rounds must be at least 1")
+    n = workers if workers is not None else DEFAULT_WORKERS
+    if 2 * rounds < PARALLEL_MIN_ROUNDS or n <= 1:
+        arena = Arena(layout)  # local, so concurrent runs in threads never share state
+        other = arena.swapped()
+        for seed in seeds:
+            jobs = _jobs(rounds, seed)
+            yield _summarise(layout, seed, *_halves(_play_jobs(arena, other, jobs), rounds))
+        return
+    with ProcessPoolExecutor(
+        n, initializer=_init_worker, initargs=(layout.model_dump_json(),)
+    ) as ex:
+        for seed in seeds:
+            jobs = _jobs(rounds, seed)
+            size = max(1, math.ceil(len(jobs) / (n * CHUNKS_PER_WORKER)))
+            chunks = [jobs[i : i + size] for i in range(0, len(jobs), size)]
+            played = [r for part in ex.map(_play_chunk, chunks) for r in part]
+            yield _summarise(layout, seed, *_halves(played, rounds))
+
+
+def _jobs(rounds: int, seed: int) -> list[tuple[bool, int]]:
+    normal_seeds, swapped_seeds = round_seeds(seed, rounds)
+    return [(False, s) for s in normal_seeds] + [(True, s) for s in swapped_seeds]
+
+
+def _halves(results: list[RoundResult], rounds: int) -> tuple[list[RoundResult], list[RoundResult]]:
+    return results[:rounds], results[rounds:]
 
 
 def _play_capped(
@@ -150,19 +188,6 @@ def _play_capped(
         swapped.append(play_round(other, b))
         ticks += normal[-1].ticks + swapped[-1].ticks
     return normal, swapped
-
-
-def _play(layout: Layout, jobs: list[tuple[bool, int]], workers: int | None) -> list[RoundResult]:
-    n = workers if workers is not None else DEFAULT_WORKERS
-    if len(jobs) < PARALLEL_MIN_ROUNDS or n <= 1:
-        arena = Arena(layout)  # local, so concurrent runs in threads never share state
-        return _play_jobs(arena, arena.swapped(), jobs)
-    size = max(1, math.ceil(len(jobs) / (n * CHUNKS_PER_WORKER)))
-    chunks = [jobs[i : i + size] for i in range(0, len(jobs), size)]
-    with ProcessPoolExecutor(
-        n, initializer=_init_worker, initargs=(layout.model_dump_json(),)
-    ) as ex:
-        return [r for part in ex.map(_play_chunk, chunks) for r in part]
 
 
 def _summarise(

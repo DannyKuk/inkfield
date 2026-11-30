@@ -40,6 +40,18 @@ The checks run in this order; the first that fails is the reason:
 - **Edges:** a prop exactly at a limit (touching the floor's end, 0.3 m from a wall, a walk cell's side) is allowed; "within" means closer. A wall shorter than 5 cm gets no box, as the scene builds nothing for it. The theme is the one passed, else the layout's, else industrial.
 - **Sight sampling:** the footprint is sampled at its centre, 8 points at half the reach and 16 on its edge, with exact sight (no snapping; only the markers are snapped, as the rules stand them). The walk points those samples see are the candidates; a pair is refused only when the line between them passes within the reach of the centre and they see each other. No shapely: plain numpy.
 
+## Luna dresses the scene (#354)
+
+`dress(run_id, layout, theme)` in `scene/dressing.py` asks Luna (`prompts/scene_dressing.md`: the prompt loader allows only `[a-z0-9_]` in names, so an underscore, not a hyphen) for props. The prop tools are bound with strict schemas (`prop_tool_schemas()`); the layout generators (walls, cover, markers) never are, so the model cannot touch gameplay. The layout is only read.
+
+- **Each tool call:** `PROPS[name].run(theme, args)` (the tool limits), then `Placement.check`, then no overlap with a prop kept earlier (reach discs; reason `overlaps_prop`, kept here because it depends on the other props). Allowed: kept. Refused: dropped and answered `refused (<reason>): <text> Not placed.`. Out-of-range params, an unknown tool or unreadable arguments: answered `error: ...`, nothing placed.
+- **Turns:** up to 3 requests: the first places, the next ones answer the refusals. Refusals Luna can still act on are sent back to it; those in its last reply are dropped and listed in the result's `refused`, without another paid request. A reply without tool calls ends it, and so do a spent budget, a failed request or a model that cannot be set up (`stopped` says which). Numbers in `config/scene_dressing.toml`: 3 requests, 24 props, $0.02 per dressing, 12000 output tokens per request.
+- **Free ground hint:** code samples the floor every 2 m with a small low barrel and lists the 12 largest rectangles of allowed centres in the request. The allowed ground is almost all outside the outline, and working that out from wall lines alone is spatial reasoning Luna is weak at.
+- **Theme:** placements are checked for the shown theme (the layout's, else industrial). Both themes have the same floor margin and wall box and sandbags are never tall in either, so the props hold in both today; the scene stage builds them per theme.
+- **Cost:** every request goes on the run's ledger with the tag `scene dressing`; `Dressing.cost_usd` is that tag's spend during the call.
+- **Output:** `Dressing`: theme, kept `props` (`{name, params}`, params as the tool takes them), `refused` (`{name, params, reason}`; `bad_params`, `unknown_tool`, `too_many`, `bad_json` have no params), cost, requests, tool calls, `stopped` and Luna's closing words. Not wired into the scene stage yet.
+- **Recorded (2026-11-30):** both samples, 2 requests each, 24 props kept and none refused; digital $0.0018, paper $0.0024. Script: `tests/record_scene_dressing.py`; the refusal path is tested on fake answers.
+
 ## Cases
 
 Rows are tests for #353. Each prop is a tool call: name, params, centre (x, y) in metres; its turn doesn't matter (the footprint is a disc). Verdicts were checked against the real `Grid`, `map_area`, `Arena` and `Sight` with a throwaway script; the distances in "Why" are from the footprint's centre.

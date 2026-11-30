@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { forwardRef, useEffect, useImperativeHandle } from "react";
-import { Box3, PerspectiveCamera, Vector3 } from "three";
+import { Box3, BoxGeometry, Group, Mesh, PerspectiveCamera, Vector3 } from "three";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { WalkRig } from "./three-scene";
+import ThreeScene, { WalkRig } from "./three-scene";
 
 // jsdom has no WebGL. The r3f hooks give a fake camera and keep the frame callback, and the
 // pointer-lock controls bind their click like drei does: to the selector's elements, else the document.
@@ -14,6 +14,7 @@ const fake = vi.hoisted(() => ({
 }));
 
 vi.mock("@react-three/fiber", () => ({
+  Canvas: () => null,
   useThree: (pick: (state: unknown) => unknown) => pick({ camera: fake.camera, invalidate: () => {} }),
   useFrame: (callback: typeof fake.frame) => {
     fake.frame = callback;
@@ -138,4 +139,16 @@ test("a click anywhere else does not capture the mouse; the overlay's lock funct
   expect(onLockChange).toHaveBeenCalledWith(true);
   fake.controls!.onUnlock!();
   expect(onLockChange).toHaveBeenLastCalledWith(false);
+});
+
+test("the scene hides the collision-only parts of the model it is given", () => {
+  const model = new Group();
+  for (const name of ["wall", "barrier-colonly"]) {
+    const mesh = new Mesh(new BoxGeometry(1, 1, 1));
+    mesh.name = name;
+    model.add(mesh);
+  }
+  render(<ThreeScene model={model} sky="#ffffff" mode="orbit" onLockChange={() => {}} lockRef={{ current: null }} />);
+  expect(model.getObjectByName("barrier-colonly")?.visible).toBe(false);
+  expect(model.getObjectByName("wall")?.visible).toBe(true);
 });

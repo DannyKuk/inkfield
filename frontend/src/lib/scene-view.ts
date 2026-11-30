@@ -39,6 +39,13 @@ export function walkPose(box: Box3, spawn: Vector3 | null): Pose {
   return { position, target };
 }
 
+/** Hides the collision-only parts (`-colonly`): they still block the walker but are never drawn. */
+export function hideCollisionOnly(model: Object3D): void {
+  model.traverse((node) => {
+    if (node.name.endsWith("-colonly")) node.visible = false;
+  });
+}
+
 const NOT_SOLID = /^(floor|spawn_a|spawn_b|objective)/;
 
 /** The meshes a walker bumps into: everything but the floor and the markers on it. */

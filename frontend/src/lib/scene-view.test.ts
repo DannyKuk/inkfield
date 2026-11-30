@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { BoxGeometry, Box3, Group, Mesh, PerspectiveCamera, Vector3 } from "three";
 import {
   EYE_HEIGHT_M,
+  hideCollisionOnly,
   markerPosition,
   moveWalker,
   orbitPose,
@@ -81,6 +82,19 @@ describe("walking", () => {
     moveWalker(at, 2, -3, blocks); // along it still works, into it does not
     expect(at.x).toBeCloseTo(10);
     expect(at.z).toBeCloseTo(stopped);
+  });
+
+  test("a collision-only part is not drawn but still stops the walker", () => {
+    const model = map();
+    model.add(mesh("barrier-colonly", [20, 3.5, 0.4], [10, 1.75, 5]));
+    model.updateMatrixWorld(true);
+    hideCollisionOnly(model);
+    expect(model.getObjectByName("barrier-colonly")?.visible).toBe(false);
+    expect(model.getObjectByName("wall")?.visible).toBe(true);
+    const at = new Vector3(8, EYE_HEIGHT_M, 8);
+    moveWalker(at, 0, -3, solids(model)); // toward the barrier at z = 5.2
+    expect(at.z).toBeGreaterThan(5.2);
+    expect(at.z).toBeLessThan(5.7);
   });
 
   test("open floor lets the walker move the full step", () => {

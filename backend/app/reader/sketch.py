@@ -6,7 +6,7 @@ from dataclasses import dataclass, field, replace
 import cv2
 import numpy as np
 
-from app.layout import Cover, Layout, Markers, Wall
+from app.layout import MAX_COVER_POINTS, Cover, Layout, Markers, Wall
 from app.reader.close import close_open_shape
 from app.reader.ink import ink_layers
 from app.reader.join import DIRECTION_REACH, MIN_DIRECTION_PX, End, join_dashed_lines, stroke_ends
@@ -232,7 +232,10 @@ def to_metres(pixels: PixelReading, width_m: float = DEFAULT_WIDTH_M) -> Reading
         return round((x + 0.5) * scale, 3), round((y + 0.5) * scale, 3)
 
     def cover(shape: Shape) -> Cover:
-        return Cover(points=[m(x, y) for x, y in shape.points], height=shape.height)
+        points = [m(x, y) for x, y in shape.points]
+        if len(points) > MAX_COVER_POINTS:  # the read stage refuses it in plain words
+            return Cover.model_construct(points=points, height=shape.height)
+        return Cover(points=points, height=shape.height)
 
     return Reading(
         size_m=(width_m, round(height_px * scale, 3)),

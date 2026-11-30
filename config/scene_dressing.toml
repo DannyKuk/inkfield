@@ -1,0 +1,13 @@
+# Numbers for the scene dressing step. Distances are in metres.
+
+[dressing]
+max_turns = 3  # requests to the model: a first placement, then answers to the refusals
+max_props = 24  # props kept per scene; later calls get an error
+budget_usd = 0.02  # model spend per dressing, on the run's ledger; no new model call past it
+max_output_tokens = 12000  # per request, reasoning included
+
+[hint]  # free ground shown to the model, found with the placement check
+step_m = 2.0  # spacing of the sampled centres
+probe = "barrel"  # the prop checked at each sample: low, with a small reach
+max_areas = 12  # the largest rectangles listed
+min_cells = 2  # smaller rectangles are left out

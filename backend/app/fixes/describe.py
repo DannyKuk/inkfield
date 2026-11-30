@@ -415,6 +415,10 @@ def _playtest(report: Mapping[str, Any] | None) -> list[str]:
         return []
     rounds = _num(report.get("rounds"))
     out = ["Playtest" + (f", {_f(rounds)} bot rounds per arrangement" if rounds else "") + ":"]
+    if report.get("capped") is True:
+        out.append(
+            "  Stopped early: most rounds ran to the time limit (a draw, left out of shares)."
+        )
     ci = report.get("spawn_a_win_ci95")
     ci_text = f" (95% CI {_pct(ci[0])}-{_pct(ci[1])})" if _is_point(ci) else ""
     out += [

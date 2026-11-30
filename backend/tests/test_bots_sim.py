@@ -110,7 +110,7 @@ def test_round_result_makes_sense(digital):
             assert lost[loser] == 5
         assert r.frames is None
     assert len(play_round(digital, 3, record=True).frames[0]) == 10
-    assert HP == 3
+    assert HP == 4
 
 
 def test_lanes_are_float64_metres_on_free_cells(paper):

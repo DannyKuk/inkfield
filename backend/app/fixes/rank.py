@@ -19,6 +19,7 @@ from app.rules.base import RuleResult, check
 _CFG = load_config()["bots"]
 ROUNDS_PER_SIDE: int = _CFG["rounds_per_side"]
 RETEST_FACTOR: int = _CFG["retest_factor"]
+MAX_TICKS_PER_ROUND: int = _CFG["max_ticks_per_round"]
 SEED: int = _CFG["seed"]
 RETEST_BEST: int = _CFG["retest_best"]
 SAME_FAIRNESS_POINTS: float = _CFG["same_fairness_points"]
@@ -117,9 +118,12 @@ def meets_goal(option: Option) -> bool:
 
 
 def _play(layout_json: str, rounds: int, seed: int) -> tuple[int, PlaytestResult]:
-    """One option's failing must rules and playtest, run in a pool process."""
+    """One option's failing must rules and playtest, run in a pool process.
+
+    Capped at MAX_TICKS_PER_ROUND a round on average, so rounds that time out can't run long."""
     layout = Layout.model_validate_json(layout_json)
-    return failing_must(check(layout)), run(layout, rounds, seed, workers=1)
+    cap = 2 * rounds * MAX_TICKS_PER_ROUND
+    return failing_must(check(layout)), run(layout, rounds, seed, workers=1, max_ticks=cap)
 
 
 class BotRound:

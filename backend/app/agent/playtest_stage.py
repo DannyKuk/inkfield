@@ -84,6 +84,7 @@ def merge(parts: list[PlaytestResult]) -> PlaytestResult:
         round_s=_mean([(s.round_s, s.rounds) for s in sides]) or 0.0,
         kill_zones=KillZones(zones.cell_m, zones.cols, zones.rows, counts),
         near_x_m=parts[0].near_x_m,
+        capped=any(p.capped for p in parts),
     )
 
 

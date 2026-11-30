@@ -2637,7 +2637,8 @@
     "fixes": [
      12
     ],
-    "reason": "A low block gives cover on the way to X."
+    "reason": "A low block gives cover on the way to X.",
+    "capped": true
    }
   ],
   "skip": "skip",

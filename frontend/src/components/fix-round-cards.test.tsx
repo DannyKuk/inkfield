@@ -498,3 +498,11 @@ test("the question dialog shows the Openings question as wide cards", () => {
   expect(cards()).toHaveLength(1);
   expect(screen.getByRole("dialog")).toHaveClass("sm:max-w-5xl");
 });
+
+test("a capped option says its bot test ran on fewer rounds; the others say nothing", () => {
+  show(round3);
+  const notes = screen.queryAllByTestId("capped-note");
+  expect(notes).toHaveLength(1);
+  expect(notes[0]).toHaveTextContent("Tested on fewer rounds: most rounds ran out of time.");
+  expect(within(cards()[1]).getByTestId("capped-note")).toBeInTheDocument();
+});

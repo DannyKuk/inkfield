@@ -43,6 +43,8 @@ export interface FixOption extends QuestionOption {
   normal: SideResult;
   swapped: SideResult;
   kills_near_x: number | null;
+  /** The bot test stopped at the tick cap, so it played fewer rounds than asked. */
+  capped?: boolean;
   /** Ids of the rules that fail now and hold after the change. */
   fixes: number[];
   reason: string;

@@ -11,9 +11,12 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from PIL import Image
 
 from app.layout import Layout
-from app.rules.grid import WALL_THICKNESS_M
+from app.rules.config import load_config
+from app.rules.grid import WALL_THICKNESS_M, Grid
+from app.rules.map_area import map_area, open_gaps
 from app.scene.build import build_in_blender, scene_spec
 from app.scene.runner import BlenderNotFound, find_blender
 from app.scene.themes import THEMES
@@ -304,3 +307,29 @@ def test_the_closed_gap_has_an_invisible_barrier_on_its_line_in_the_glb(built):
     xz = tris[:, :, [0, 2]].reshape(-1, 2)  # layout (x, y)
     assert np.allclose(xz.mean(axis=0), [centre[0], -centre[1]], atol=0.05)
     assert tris[:, :, 1].max() == pytest.approx(size[2], abs=TOLERANCE_M)
+    # its two ends lie on the closing's two ends, and it is as thick as a wall
+    grid = Grid.from_layout(layout)
+    config = load_config()
+    ((a, b),) = open_gaps(
+        layout, grid, ~map_area(layout, grid, config), config["map_area"]["max_gap_m"]
+    )
+    a, b = np.array(a, float), np.array(b, float)
+    u = (b - a) / np.linalg.norm(b - a)
+    t = (xz - a) @ u
+    across = np.abs((xz - a) @ np.array([-u[1], u[0]]))
+    assert t.min() == pytest.approx(0, abs=TOLERANCE_M)
+    assert t.max() == pytest.approx(np.linalg.norm(b - a), abs=TOLERANCE_M)
+    assert across.max() == pytest.approx(THEMES["industrial"].wall_thickness_m / 2, abs=TOLERANCE_M)
+
+
+def test_the_barrier_is_left_out_of_the_preview_render(built, tmp_path):
+    layout = load_layout("paper-sketch")
+    spec = scene_spec(layout, "industrial")
+    bare = spec.model_copy(
+        update={"primitives": [p for p in spec.primitives if p.name != "barrier"]}
+    )
+    assert len(bare.primitives) == len(spec.primitives) - 1
+    build_in_blender(bare, None, tmp_path / "bare.png")
+    with_barrier = np.asarray(Image.open(built("paper-sketch", "industrial")[1]).convert("RGB"))
+    without = np.asarray(Image.open(tmp_path / "bare.png").convert("RGB"))
+    assert np.array_equal(with_barrier, without)  # nothing visible is added at the gap

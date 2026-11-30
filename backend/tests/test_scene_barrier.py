@@ -21,6 +21,14 @@ def paper() -> Layout:
     return Layout.model_validate_json((FIXTURES / "paper-sketch.layout.json").read_text())
 
 
+def assert_runs_along(rot_z: float, blender_dir: tuple[float, float]) -> None:
+    """The box's long side points along the closing (either way round)."""
+    dx, dy = blender_dir
+    cross = math.cos(rot_z) * dy - math.sin(rot_z) * dx
+    dot = math.cos(rot_z) * dx + math.sin(rot_z) * dy
+    assert math.isclose(cross, 0, abs_tol=1e-6) and abs(dot) > 0.99 * math.hypot(dx, dy)
+
+
 def barriers(layout: Layout):
     return [s for s in scene_spec(layout).primitives if s.name == "barrier"]
 
@@ -37,6 +45,7 @@ def test_a_gap_the_map_area_closes_gets_one_barrier_on_its_closing_line():
     assert math.isclose(box.center[0], (a[0] + b[0]) / 2, abs_tol=1e-6)
     assert math.isclose(-box.center[1], (a[1] + b[1]) / 2, abs_tol=1e-6)
     assert box.size[2] == INDUSTRIAL.wall_height_m  # as tall as a wall
+    assert_runs_along(box.rot_z, (b[0] - a[0], -(b[1] - a[1])))
 
 
 def test_without_the_outside_answer_nothing_is_closed_so_there_is_no_barrier():
@@ -54,6 +63,18 @@ def test_the_scene_never_changes_the_layout():
     before = layout.model_dump_json()
     scene_spec(layout)
     assert layout.model_dump_json() == before
+
+
+def test_the_barrier_turns_with_its_closing_whatever_the_direction():
+    for a, b in [
+        ((1, 1), (4, 1)),
+        ((1, 1), (1, 4)),
+        ((1, 1), (3, 3)),
+        ((3, 3), (1, 1)),
+        ((1, 5), (4, 2)),
+    ]:
+        (box,) = edge_barrier(INDUSTRIAL, a, b)
+        assert_runs_along(box.rot_z, (b[0] - a[0], -(b[1] - a[1])))
 
 
 def test_a_too_short_closing_makes_no_shape():

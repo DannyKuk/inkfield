@@ -58,6 +58,20 @@ class Props(BaseModel):
     rock_bevel_m: float
 
 
+class Fence(BaseModel):
+    """Look of an approved fence's railing in one theme."""
+
+    model_config = ConfigDict(frozen=True)
+
+    post: Material
+    post_m: float  # square post side; narrower if the strip is
+    post_spacing_m: float  # at most this far apart, centre to centre
+    post_bevel_m: float
+    rail: Material
+    rails: tuple[tuple[float, float, float], ...]  # each rail: top, width across, height (m)
+    rail_bevel_m: float
+
+
 class Theme(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -82,6 +96,7 @@ class Theme(BaseModel):
     low_cover_items: tuple[Material, ...]  # one is picked per block
     low_cover_height_m: float  # total height of low cover: ~1 m, blocks movement, not sight
     low_cover_bevel_m: float
+    fence: Fence
     full_cover_items: tuple[Material, ...]  # containers
     full_cover_height_m: float
     full_cover_bevel_m: float
@@ -124,6 +139,15 @@ INDUSTRIAL = Theme(
     ),
     low_cover_height_m=1.0,
     low_cover_bevel_m=0.0,
+    fence=Fence(  # steel safety railing: dark posts, yellow rails and kick plate
+        post=Material(rgb=(0.20, 0.22, 0.24), rough=0.4, metal=0.8),
+        post_m=0.08,
+        post_spacing_m=1.5,
+        post_bevel_m=0.01,
+        rail=Material(rgb=(0.95, 0.68, 0.05), rough=0.5, metal=0.3),
+        rails=((1.0, 0.06, 0.06), (0.55, 0.05, 0.05), (0.15, 0.03, 0.15)),
+        rail_bevel_m=0.01,
+    ),
     full_cover_items=(
         Material(rgb=(0.08, 0.30, 0.60), rough=0.45, metal=0.5),
         Material(rgb=(0.70, 0.15, 0.10), rough=0.45, metal=0.5),
@@ -210,6 +234,15 @@ DESERT = Theme(
     ),
     low_cover_height_m=1.0,
     low_cover_bevel_m=0.04,
+    fence=Fence(  # weathered timber: thick posts, three rough rails
+        post=Material(rgb=(0.26, 0.17, 0.10), rough=0.95),
+        post_m=0.14,
+        post_spacing_m=2.0,
+        post_bevel_m=0.02,
+        rail=Material(rgb=(0.36, 0.25, 0.15), rough=0.95),
+        rails=((0.95, 0.06, 0.12), (0.62, 0.06, 0.12), (0.29, 0.06, 0.12)),
+        rail_bevel_m=0.015,
+    ),
     full_cover_items=(
         Material(rgb=(0.78, 0.52, 0.34), rough=0.95),
         Material(rgb=(0.72, 0.46, 0.30), rough=0.95),

@@ -19,6 +19,7 @@ INDUSTRIAL = THEMES["industrial"]
 EXAMPLES = {
     "wall": {"a": [0, 0], "b": [10, 0]},
     "low_cover": {"points": [[2, 2], [6, 2], [6, 5], [2, 5]]},
+    "fence": {"points": [[2, 2], [6, 2], [6, 2.4], [2, 2.4]]},
     "full_cover": {"points": [[2, 2], [6, 2], [6, 5], [2, 5]]},
     "marker": {"kind": "objective", "x": 5, "y": 5},
     "floor": {"width": 40, "depth": 30},
@@ -134,6 +135,8 @@ def test_every_theme_builds_the_same_parts_from_data_alone(theme):
     assert min(s.size[2] for s in panels) >= 2.5  # blocks sight even with weathered tops
     (low,) = shapes["low_cover"]
     assert low.height == 1.0
+    assert {s.name for s in shapes["fence"]} == {"fence", "fence_post", "fence_rail"}
+    assert max(th.fence.post_bevel_m, th.fence.rail_bevel_m) <= 0.04
     container, roof = shapes["full_cover"]
     assert container.height >= 2.5
     assert th.full_cover_roof_inset_m > 0  # the roof stays inside the drawn footprint

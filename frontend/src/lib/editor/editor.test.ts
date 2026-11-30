@@ -478,6 +478,20 @@ describe("Dragging", () => {
     expect(r.state.layout.covers[0].points).toEqual([[18, 12], [30, 15], [30, 25]]);
   });
 
+  test("an approved fence keeps its fence flag when moved, reshaped and saved", () => {
+    const d = map({ covers: [{ points: [[9, 13.8], [15, 13.8], [15, 14.2], [9, 14.2]], height: "low", fence: true }] });
+    const moved = drag(ed(d, "select"), [12, 14], [[14, 16.1]]);
+    expect(moved.refused).toBeNull();
+    expect(moved.state.layout.covers[0].points[0]).toEqual([11, 15.8]);
+    expect(moved.state.layout.covers[0].fence).toBe(true);
+    const reshaped = drag(ed(d, "select"), [9, 13.8], [[8.2, 12.1]]);
+    expect(reshaped.refused).toBeNull();
+    expect(reshaped.state.layout.covers[0].points[0]).toEqual([8, 12]);
+    expect(reshaped.state.layout.covers[0].fence).toBe(true);
+    const saved = toLayout({ ...moved.state.layout, markers: { spawn_a: [1, 1], spawn_b: [2, 2], objective: [3, 3] } });
+    expect(saved?.covers[0].fence).toBe(true);
+  });
+
   test("a cover corner dragged onto another corner: refused (same spot)", () => {
     const d = map({ covers: [square(20, 20, 30, 30)] });
     const r = drag(ed(d, "select"), [30, 30], [[30.1, 20.1]]);

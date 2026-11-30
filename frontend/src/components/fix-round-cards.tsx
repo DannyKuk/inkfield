@@ -369,7 +369,11 @@ function Numbers({ option, names }: { option: FixOption; names: ReadonlyMap<numb
       {option.capped && (
         <>
           <dt className="text-muted-foreground">Bot test</dt>
-          <dd data-testid="capped-note">Tested on fewer rounds: most rounds ran out of time.</dd>
+          <dd data-testid="capped-note">
+            {option.rounds_played
+              ? `Tested on only ${option.rounds_played} rounds per side: most ran out of time.`
+              : "Tested on fewer rounds: most rounds ran out of time."}
+          </dd>
         </>
       )}
     </dl>

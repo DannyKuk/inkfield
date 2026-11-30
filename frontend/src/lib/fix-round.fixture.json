@@ -2638,7 +2638,8 @@
      12
     ],
     "reason": "A low block gives cover on the way to X.",
-    "capped": true
+    "capped": true,
+    "rounds_played": 34
    }
   ],
   "skip": "skip",

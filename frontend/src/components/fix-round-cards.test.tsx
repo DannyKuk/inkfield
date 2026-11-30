@@ -503,6 +503,12 @@ test("a capped option says its bot test ran on fewer rounds; the others say noth
   show(round3);
   const notes = screen.queryAllByTestId("capped-note");
   expect(notes).toHaveLength(1);
-  expect(notes[0]).toHaveTextContent("Tested on fewer rounds: most rounds ran out of time.");
+  expect(notes[0]).toHaveTextContent("Tested on only 34 rounds per side: most ran out of time.");
   expect(within(cards()[1]).getByTestId("capped-note")).toBeInTheDocument();
+});
+
+test("an older capped option without the rounds played still says it was a short test", () => {
+  const options = round3.options.map((o, i) => (i === 1 ? { ...o, rounds_played: undefined } : o));
+  show({ ...round3, options });
+  expect(screen.getByTestId("capped-note")).toHaveTextContent("Tested on fewer rounds: most rounds ran out of time.");
 });

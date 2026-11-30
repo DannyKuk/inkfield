@@ -47,6 +47,7 @@ class FixOption(_Model):
     swapped: SideResult
     kills_near_x: float | None = Field(ge=0, le=1)
     capped: bool = False  # the bots stopped at their tick budget
+    rounds_played: int | None = None  # bot rounds per arrangement
     fixes: list[int]
     reason: str
 

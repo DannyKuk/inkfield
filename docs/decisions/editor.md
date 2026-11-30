@@ -156,3 +156,13 @@ Where the table is silent, the code does this. Each is a unit test.
 - **Source:** `GET /runs/{id}/sketch.png`, the picture the reader read. It is stretched over the whole map, corner to corner: its top-left is (0, 0) m and its bottom-right is `size_m` (the reader saves it as wide as the map). It does not take clicks and sits under the grid.
 - **Controls:** a Photo switch and an opacity slider (5 to 100%, 40% to start). Off hides the picture and greys the slider. The choice is not kept between editor visits.
 - **No photo:** a run that did not start from a picture (a drawn map, a sample layout) answers 404; the editor then shows no switch, no slider and no picture.
+
+## Save and re-check (#346)
+
+- **Button:** Save and re-check is on once the map has A, B and X and differs from how it opened. An unchanged map is sent only when the run failed or stalled, where saving is the way to restart it ([editor-runs.md](editor-runs.md) rows 8 and 9); on a finished run the server would refuse it as `no_change`, so the button stays off. While it is saving the button shows a spinner and "Saving…", Cancel is off and the tools and the canvas cannot be used, so nothing is edited that the save would drop.
+- **Keys:** Ctrl or Cmd + S saves. It always stops the browser's own save dialog, but only saves when the button would be on, no text box has the focus and the discard question is not open. All editor keys are read in `lib/editor/keys.ts`.
+- **Failure:** an alert says the map was not saved and why in plain words (server not reached, or the server's 409 reason, or a generic line); the editor stays open with every edit, and Save tries again.
+- **After a 202:** the editor closes, the panel reads the layout again (an `edited` event counts like a finished Apply) and the line above the map names the new version ("Map version 3: Edited"). The event stream, closed at the old `finished`, is opened again; the server replays from the start and the app drops what it already shows.
+- **Timeline:** at an `edited` event the timeline resets `finished`, `stoppedAs` and `error`, puts Check to Scene back to not started (Read stays done) and counts fix rounds from there, so each pass has its own count.
+- **Base version:** the newest layout version when Edit map was pressed, sent as `base_version`; a stale one is the server's 409.
+- **Layout:** the rules panel sits beside the canvas only when the editor itself is 48 rem wide or more (a container query, not the screen width), because the editor lives in half of the run view; narrower, the panel goes under the canvas.

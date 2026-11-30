@@ -56,11 +56,11 @@ function BotsLine({ playtest }: { playtest: Playtest }) {
   );
 }
 
-// The stage finished after the newest fix was applied (else a new run of it is still to come).
+// The stage finished after the newest fix was applied or the map was edited (else a new run of it is still to come).
 function stageAfterLastFix(events: readonly RunEvent[], stage: string): boolean {
   const last = (key: string) =>
     events.findLastIndex((e) => e.event === "stage_finished" && e.data.stage === key);
-  return last(stage) > last("apply");
+  return last(stage) > Math.max(last("apply"), events.findLastIndex((e) => e.event === "edited"));
 }
 
 /** The 2D panel: the map from the layout, with the rule results and kill zones on it once they match it. */
@@ -68,15 +68,18 @@ export function MapPanel({
   runId,
   events,
   baseUrl,
+  onSaved,
 }: {
   runId: string;
   events: readonly RunEvent[];
   baseUrl?: string;
+  /** Called after an edit was saved and the run went on, so the event stream can be opened again. */
+  onSaved?: () => void;
 }) {
   const results = useRunResults(runId, events, baseUrl);
   const timeline = useMemo(() => deriveTimeline(events), [events]);
   const [picked, setPicked] = useState<number | null>(null);
-  const [editing, setEditing] = useState(false);
+  const [editBase, setEditBase] = useState<number | null>(null); // the layout version the editor opened on
   const stage = (key: string) => timeline.stages.find((s) => s.key === key)?.status;
 
   const { layout } = results;
@@ -106,7 +109,23 @@ export function MapPanel({
   const problem = layoutProblem(layout.data.layout);
   if (problem) return <Problem title="The map couldn't be drawn" text={problem} />;
 
-  if (editing) return <MapEditor layout={layout.data.layout} baseUrl={baseUrl} photoUrl={createApi({ baseUrl }).sketchUrl(runId)} onCancel={() => setEditing(false)} />;
+  if (editBase !== null) {
+    const api = createApi({ baseUrl });
+    return (
+      <MapEditor
+        layout={layout.data.layout}
+        baseUrl={baseUrl}
+        photoUrl={api.sketchUrl(runId)}
+        onCancel={() => setEditBase(null)}
+        restart={!!timeline.error || !!timeline.stoppedAs}
+        onSave={async (edited) => {
+          await api.saveLayout(runId, edited, editBase);
+          setEditBase(null);
+          onSaved?.();
+        }}
+      />
+    );
+  }
 
   const newest = layout.data.versions.reduce<RunVersion | null>(
     (top, v) => (!top || v.version > top.version ? v : top),
@@ -150,7 +169,7 @@ export function MapPanel({
         <p className="text-sm text-muted-foreground">
           {newest && newest.version > 1 ? `Map version ${newest.version}: ${newest.note}` : null}
         </p>
-        <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+        <Button variant="outline" size="sm" onClick={() => setEditBase(newest?.version ?? 1)}>
           Edit map
         </Button>
       </div>

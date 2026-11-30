@@ -71,6 +71,7 @@ export function deriveFixRound(events: readonly RunEvent[]): FixRoundView | null
         }
         break;
       case "question":
+      case "edited":
       case "error":
       case "finished":
         view = null;

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { LayoutCheck, RuleResult } from "@/lib/api";
+import { ApiError, type LayoutCheck, type RuleResult } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import { MapEditor } from "./map-editor";
 
@@ -314,13 +314,147 @@ test("Cancel with unsaved edits asks first; Keep editing stays, Discard leaves",
   expect(onCancel).toHaveBeenCalledOnce();
 });
 
-test("the footer hook gets the edited map and whether it changed", () => {
-  const footer = vi.fn(() => null);
-  render(<MapEditor layout={layout} onCancel={() => {}} footer={footer} />);
-  expect(footer).toHaveBeenLastCalledWith(expect.objectContaining({ walls: layout.walls }), false);
+const quiet = async () => ({ passed: true, rules: [] });
+const eraseWall = () => {
   fireEvent.click(screen.getByRole("button", { name: "Erase" }));
   tap(20, 10);
-  expect(footer).toHaveBeenLastCalledWith(expect.objectContaining({ walls: [] }), true);
+};
+const saveButton = () => screen.getByRole("button", { name: /Save and re-check|Saving/ });
+const ctrlS = (init: object = { ctrlKey: true }, target: Element | Window = window) =>
+  fireEvent.keyDown(target, { key: "s", ...init });
+
+test("save: the button waits for an edit, then sends the whole map as edited", async () => {
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
+  expect(saveButton()).toBeDisabled();
+  eraseWall();
+  expect(saveButton()).toBeEnabled();
+  fireEvent.click(saveButton());
+  expect(onSave).toHaveBeenCalledOnce();
+  expect(onSave.mock.calls[0][0]).toMatchObject({ walls: [], markers: layout.markers });
+});
+
+test("save: no button without a way to save", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  expect(screen.queryByRole("button", { name: /Save/ })).not.toBeInTheDocument();
+});
+
+test("save: an unchanged map can be saved to restart a failed or stalled run, by button and by Ctrl+S", async () => {
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} restart check={quiet} />);
+  expect(saveButton()).toBeEnabled();
+  fireEvent.click(saveButton());
+  expect(onSave).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(saveButton()).toHaveTextContent("Save and re-check"));
+  ctrlS();
+  expect(onSave).toHaveBeenCalledTimes(2);
+});
+
+test("save: an unchanged map is not sent on a run that is not restarting", () => {
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
+  expect(saveButton()).toBeDisabled();
+  ctrlS();
+  expect(onSave).not.toHaveBeenCalled();
+});
+
+test("save: it is off until A, B and X are placed", () => {
+  const { markers, ...rest } = layout;
+  const noX = { ...rest, markers: { spawn_a: markers.spawn_a, spawn_b: markers.spawn_b } } as Layout;
+  render(<MapEditor layout={noX} onCancel={() => {}} onSave={async () => {}} check={quiet} />);
+  eraseWall();
+  expect(saveButton()).toBeDisabled();
+});
+
+test("save: a spinner and a disabled editor while it is on its way", async () => {
+  let done: () => void = () => {};
+  const onSave = vi.fn(() => new Promise<void>((resolve) => (done = resolve)));
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
+  eraseWall();
+  fireEvent.click(saveButton());
+  expect(saveButton()).toBeDisabled();
+  expect(saveButton()).toHaveTextContent("Saving…");
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  ctrlS(); // a second save while one is on its way is not sent
+  expect(onSave).toHaveBeenCalledOnce();
+  done();
+  await vi.waitFor(() => expect(saveButton()).toHaveTextContent("Save and re-check"));
+});
+
+test("save: a failure says so, keeps the edits and the editor, and Save tries again", async () => {
+  const onSave = vi
+    .fn<(layout: Layout) => Promise<void>>()
+    .mockRejectedValueOnce(new ApiError(0, "network_error", "the server could not be reached"))
+    .mockResolvedValue(undefined);
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
+  eraseWall();
+  fireEvent.click(saveButton());
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("The map was not saved");
+  expect(alert).toHaveTextContent("The server could not be reached. Your edits are kept");
+  expect(kinds("wall")).toHaveLength(0);
+  expect(saveButton()).toBeEnabled();
+  fireEvent.click(saveButton());
+  await vi.waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  expect(onSave).toHaveBeenCalledTimes(2);
+});
+
+test("save: a refusal from the server is shown in plain words", async () => {
+  const onSave = async () => {
+    throw new ApiError(409, "conflict", "the map changed since you opened the editor");
+  };
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
+  eraseWall();
+  fireEvent.click(saveButton());
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "The map can't be saved now: the map changed since you opened the editor. Your edits are kept",
+  );
+});
+
+test("save: Ctrl+S and Cmd+S save and stop the browser's own dialog", () => {
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
+  expect(fireEvent.keyDown(window, { key: "s", ctrlKey: true })).toBe(false); // preventDefault was called
+  expect(onSave).not.toHaveBeenCalled(); // nothing to save yet
+  eraseWall();
+  expect(fireEvent.keyDown(window, { key: "s", metaKey: true })).toBe(false);
+  expect(onSave).toHaveBeenCalledOnce();
+});
+
+test("save: other S presses do not save", () => {
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
+  eraseWall();
+  ctrlS({});
+  ctrlS({ ctrlKey: true, shiftKey: true });
+  ctrlS({ ctrlKey: true, altKey: true });
+  expect(onSave).not.toHaveBeenCalled();
+});
+
+test("save: Ctrl+S is left alone while a text box has the focus", () => {
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
+  render(
+    <>
+      <input aria-label="Note" />
+      <MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />
+    </>,
+  );
+  eraseWall();
+  const note = screen.getByLabelText("Note");
+  note.focus();
+  ctrlS({ ctrlKey: true }, note);
+  expect(onSave).not.toHaveBeenCalled();
+  ctrlS({ ctrlKey: true }, screen.getByRole("button", { name: "Wall" }));
+  expect(onSave).toHaveBeenCalledOnce();
+});
+
+test("save: Ctrl+S does not save under the discard question", () => {
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={onSave} check={quiet} />);
+  eraseWall();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  ctrlS();
+  expect(onSave).not.toHaveBeenCalled();
 });
 
 const rule = (id: number, passed: boolean): RuleResult => ({

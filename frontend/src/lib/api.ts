@@ -233,6 +233,8 @@ export type RunEvent = { id?: number } & (
   | { event: "question"; data: Question }
   | { event: "finished"; data: { status: RunStatus; cost_usd: number } }
   | { event: "error"; data: { stage: string | null; message: string } }
+  /** A saved edit: the run goes on from the rule check with this layout version. */
+  | { event: "edited"; data: { version: number } }
 );
 
 export const EVENT_NAMES = [
@@ -242,6 +244,7 @@ export const EVENT_NAMES = [
   "question",
   "finished",
   "error",
+  "edited",
 ] as const satisfies readonly RunEvent["event"][];
 
 export interface ErrorDetail {
@@ -306,6 +309,13 @@ export function createApi({ baseUrl = apiBaseUrl(), fetch: fetchFn }: ApiOptions
       post<Run>(
         `/runs/${encodeURIComponent(id)}/answer`,
         JSON.stringify({ interrupt_id: interruptId, answer }),
+        { "Content-Type": "application/json" },
+      ),
+    /** Saves an edited layout as a new version and runs again from the rule check; 202 with the run. */
+    saveLayout: (id: string, layout: Layout, baseVersion: number) =>
+      post<Run>(
+        `/runs/${encodeURIComponent(id)}/layout`,
+        JSON.stringify({ layout, base_version: baseVersion }),
         { "Content-Type": "application/json" },
       ),
     /** Rule results of a layout that is not a run; nothing is saved. */

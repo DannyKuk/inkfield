@@ -1,13 +1,14 @@
 "use client";
 
 import { Map2d } from "@/components/map-2d";
+import { WALL_M } from "@/components/map-shapes";
 import type { Point } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import { diffLayouts, uncoveredParts, type LayoutDiff, type MarkerKey } from "@/lib/fix-round";
 
 const LABELS: Record<MarkerKey, string> = { spawn_a: "A", spawn_b: "B", objective: "X" };
 const pointsAttr = (points: readonly Point[]) => points.map(([x, y]) => `${x},${y}`).join(" ");
-const OUTLINE = "stroke-primary";
+const OUTLINE = "stroke-change";
 
 /** One map of a fix option; `before` outlines what the fix will change, `after` outlines what it did and fades what was there. */
 export function ChangeMap({ view, before, after }: { view: "before" | "after"; before: Layout; after: Layout }) {
@@ -78,22 +79,32 @@ function ChangeOutline({ view, diff, unit }: { view: "before" | "after"; diff: L
           strokeWidth={line * 2}
           strokeLinejoin="round"
           strokeDasharray={ghost ? undefined : `${line * 2} ${line * 1.5}`}
-          className={`fill-primary/15 ${OUTLINE}`}
+          className={`fill-change/15 ${OUTLINE}`}
         />
       ))}
       {shown.walls.map((wall, i) => (
-        <line
-          key={`wall-${i}`}
-          data-kind="change-wall"
-          x1={wall.a[0]}
-          y1={wall.a[1]}
-          x2={wall.b[0]}
-          y2={wall.b[1]}
-          strokeWidth={unit / 50}
-          strokeLinecap="butt"
-          strokeOpacity={0.7}
-          className={OUTLINE}
-        />
+        <g key={`wall-${i}`}>
+          {/* Wider than the wall on any map size, with the wall redrawn on top so it stays readable. */}
+          <line
+            data-kind="change-wall"
+            x1={wall.a[0]}
+            y1={wall.a[1]}
+            x2={wall.b[0]}
+            y2={wall.b[1]}
+            strokeWidth={Math.max(unit / 50, WALL_M * 2)}
+            strokeLinecap="butt"
+            className={OUTLINE}
+          />
+          <line
+            x1={wall.a[0]}
+            y1={wall.a[1]}
+            x2={wall.b[0]}
+            y2={wall.b[1]}
+            strokeWidth={WALL_M}
+            strokeLinecap="butt"
+            className="stroke-foreground"
+          />
+        </g>
       ))}
 
       {ghost && (

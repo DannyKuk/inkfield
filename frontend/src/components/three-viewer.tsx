@@ -170,7 +170,7 @@ export default function ThreeViewer({ runId, scene, layout = null }: { runId: st
         )}
 
         {model && mode === "orbit" && (
-          <p className="pointer-events-none absolute bottom-2 left-3 text-xs text-foreground/70">
+          <p className="pointer-events-none absolute bottom-2 left-3 rounded-md bg-background/90 px-2 py-1 text-xs text-foreground shadow">
             Orbit: drag to turn, scroll to zoom.
           </p>
         )}
@@ -184,7 +184,7 @@ export default function ThreeViewer({ runId, scene, layout = null }: { runId: st
           </button>
         )}
         {model && mode === "walk" && locked && (
-          <p className="pointer-events-none absolute bottom-2 left-3 text-xs text-foreground/70">
+          <p className="pointer-events-none absolute bottom-2 left-3 rounded-md bg-background/90 px-2 py-1 text-xs text-foreground shadow">
             WASD to move, mouse to look, Esc to stop.
           </p>
         )}

@@ -5,9 +5,9 @@ export const WALL_M = 0.4;
 export const pointsAttr = (points: readonly (readonly [number, number])[]) => points.map(([x, y]) => `${x},${y}`).join(" ");
 
 export const MARKERS = [
-  { key: "spawn_a", label: "A", name: "Spawn A", fill: "fill-sky-600 dark:fill-sky-500" },
-  { key: "spawn_b", label: "B", name: "Spawn B", fill: "fill-orange-600 dark:fill-orange-500" },
-  { key: "objective", label: "X", name: "Objective X", fill: "fill-emerald-600 dark:fill-emerald-500" },
+  { key: "spawn_a", label: "A", name: "Spawn A", fill: "fill-sky-700 dark:fill-sky-500" },
+  { key: "spawn_b", label: "B", name: "Spawn B", fill: "fill-orange-700 dark:fill-orange-500" },
+  { key: "objective", label: "X", name: "Objective X", fill: "fill-emerald-700 dark:fill-emerald-500" },
 ] as const;
 
 export function CoverShape({ cover }: { cover: Cover }) {
@@ -73,7 +73,7 @@ export function MarkerGlyph({
         dominantBaseline="central"
         fontSize={radius * 1.3}
         fontWeight={700}
-        className="fill-white"
+        className="fill-background"
         pointerEvents="none"
       >
         {label}

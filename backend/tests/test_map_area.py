@@ -272,7 +272,8 @@ def test_the_box_lets_out_a_marker_on_its_corner():
     assert joined_on_the_map(layout) == [True, True, True]
 
 
-def test_the_box_ignores_a_crate_in_the_way_out():
+def test_a_crate_past_the_box_edge_can_still_pen_a_marker():
+    # accepted limit: the box sees walls and markers only, so it stays put when a cover moves
     layout = without_walls(sample("digital"), NO_OUTLINE)
     crate = {"points": [(44.0, 7.0), (47.0, 7.0), (47.0, 10.5), (44.0, 10.5)], "height": "full"}
     crate = type(layout.covers[0]).model_validate(crate)
@@ -284,7 +285,18 @@ def test_the_box_ignores_a_crate_in_the_way_out():
     ]
     boxed = layout.model_copy(update={"covers": [*layout.covers, *crates]})
     assert box_line(boxed) == box_line(layout)
-    assert joined_on_the_map(boxed) == [False, True, False]  # B stays shut in, as drawn
+    assert joined_on_the_map(boxed) == [False, True, False]  # the box edge shuts B in
+    sheet, m = Grid.from_layout(boxed), boxed.markers
+    assert np.isfinite(distance_field(sheet, m.spawn_b)[sheet.cell_of(m.spawn_a)])  # round x 58
+
+
+def test_the_box_lets_a_spawn_out_of_a_pocket_its_one_side_cannot_free():
+    # a C opening right: its arms set the box's top, bottom and right; moving the right alone
+    # opens nothing until B's ground reaches the top and bottom past the arms' ends
+    c = [((30.0, 10.0), (40.0, 10.0)), ((30.0, 10.0), (30.0, 30.0)), ((30.0, 30.0), (40.0, 30.0))]
+    layout = make(size=(60.0, 40.0), walls=c, a=(10.0, 20.0), b=(35.0, 20.0), x=(15.0, 20.0))
+    assert box_line(layout) == pytest.approx((10.0, 7.0, 43.5, 30.0))
+    assert joined_on_the_map(layout) == [True, True, True]
 
 
 def test_the_box_side_on_the_sheets_edge_stays_and_another_moves():

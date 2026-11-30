@@ -16,9 +16,12 @@ from app.agent.history import StoredEvent
 from app.agent.runs import PipelineRunner, Run, RunStatus
 from app.layout import Layout
 from app.main import create_app
+from app.scene.build import scene_spec
+from app.scene.dressing import Dressing
 from app.scene.runner import BlenderFailed, BlenderNotFound, find_blender
 from app.scene.themes import THEMES
 from app.settings import Settings
+from tests.replay import replay_settings
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -77,6 +80,7 @@ def test_scene_files_are_stored_with_the_run(settings: Settings, fake_blender: l
         "folder": "scene-v1",
         "layout_version": 1,  # every answer was "skip"
         "note": state["scene"]["note"],  # the stub map misses the goal; the note has its own test
+        "dressing": None,  # off by default: no model call, no props
         "theme": "industrial",
         "themes": [
             {
@@ -202,6 +206,99 @@ def test_cancelling_a_run_in_the_scene_stage_stops_blender(
             assert (await runner.view(run_id)).status is RunStatus.STALLED
 
     asyncio.run(body())
+
+
+def dressed_settings(tmp_path: Path, **kw: Any) -> Settings:
+    """Replay mode with a placeholder key: the digital sample's dressing is recorded."""
+    return replay_settings(data_dir=tmp_path / "data", scene_dressing="luna", **kw)
+
+
+def prop_shapes(spec: Any, layout: dict[str, Any], theme: str) -> list[Any]:
+    """The shapes of `spec` that the layout alone does not build."""
+    bare = scene_spec(Layout.model_validate(layout), theme).primitives
+    assert spec.primitives[: len(bare)] == bare  # the layout's own shapes are unchanged
+    return spec.primitives[len(bare) :]
+
+
+def test_the_recorded_props_stand_in_every_theme(tmp_path: Path, fake_blender: list) -> None:
+    settings = dressed_settings(tmp_path)
+    layout = layout_with(None)
+    run, _, state = run_to_the_end(settings, layout)
+
+    assert run.status is RunStatus.DONE
+    assert state["scene"]["dressing"] == {"props": 24, "note": None}
+    assert run.cost_usd == pytest.approx(0.00184916)  # the recorded dressing's spend
+    shown, other = (
+        prop_shapes(spec, layout, t)
+        for (spec, _, _), t in zip(fake_blender, ("industrial", "desert"), strict=True)
+    )
+    assert len(shown) == len(other) > 24  # a prop is several shapes; the same ones in both themes
+    assert [s.name for s in shown] == [s.name for s in other]
+    assert shown != other  # each theme's own look
+
+
+def test_a_dressing_the_run_budget_stops_leaves_a_bare_scene(
+    tmp_path: Path, fake_blender: list, caplog: pytest.LogCaptureFixture
+) -> None:
+    layout = layout_with(None)
+    with caplog.at_level("WARNING", logger="app.agent.scene_stage"):
+        run, _, state = run_to_the_end(dressed_settings(tmp_path, run_budget_usd=0.0001), layout)
+
+    assert run.status is RunStatus.DONE  # the scene is built anyway
+    assert state["scene"]["dressing"]["props"] == 0
+    assert state["scene"]["dressing"]["note"].startswith("The scene has no props: ")
+    assert "scene dressing stopped" in caplog.text
+    assert [
+        prop_shapes(spec, layout, t)
+        for (spec, _, _), t in zip(fake_blender, ("industrial", "desert"), strict=True)
+    ] == [[], []]
+
+
+@pytest.mark.parametrize(
+    "failure", [RuntimeError("boom"), ValidationError.from_exception_data("x", [])]
+)
+def test_a_dressing_that_crashes_leaves_a_bare_scene(
+    tmp_path: Path, fake_blender: list, monkeypatch: pytest.MonkeyPatch, failure: Exception
+) -> None:
+    def crashes(*args: Any, **kwargs: Any) -> None:
+        raise failure
+
+    monkeypatch.setattr("app.agent.scene_stage.dress", crashes)
+    layout = layout_with(None)
+    run, _, state = run_to_the_end(dressed_settings(tmp_path), layout)
+
+    assert run.status is RunStatus.DONE
+    assert state["scene"]["dressing"] == {
+        "props": 0,
+        "note": f"The scene has no props: dressing failed ({type(failure).__name__}).",
+    }
+    assert len(fake_blender) == 2
+    assert prop_shapes(fake_blender[0][0], layout, "industrial") == []
+
+
+def test_an_answer_with_no_usable_prop_leaves_a_bare_scene(
+    tmp_path: Path, fake_blender: list, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refused = [{"name": "crate", "params": None, "reason": "bad_params"}]
+    monkeypatch.setattr(
+        "app.agent.scene_stage.dress",
+        lambda *a, **k: Dressing("industrial", [], refused, 0.001, 1, 1),
+    )
+    _, _, state = run_to_the_end(dressed_settings(tmp_path), layout_with(None))
+
+    assert state["scene"]["dressing"] == {
+        "props": 0,
+        "note": "The scene has no props: none could be placed.",
+    }
+
+
+def test_a_setup_fault_is_not_hidden_as_a_bare_scene(tmp_path: Path, fake_blender: list) -> None:
+    layout = layout_with(None)
+    layout["walls"] = layout["walls"][:-1]  # a map nobody recorded a dressing for
+    run, _, state = run_to_the_end(dressed_settings(tmp_path), layout)
+
+    assert run.status is RunStatus.FAILED and "ReplayMiss" in (run.error or "")
+    assert "scene" not in state and fake_blender == []
 
 
 @pytest.mark.blender

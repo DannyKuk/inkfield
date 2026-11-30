@@ -90,11 +90,17 @@ class SceneThemeOut(BaseModel):
     sky: str  # the theme's sky colour as sRGB hex, for the viewer's background
 
 
+class SceneDressingOut(BaseModel):
+    props: int  # how many props stand in the scene
+    note: str | None  # why there are none, when dressing was on and placed none
+
+
 class SceneOut(BaseModel):
     layout_version: int | None  # the layout version it was built from; None: not known
     theme: str  # the theme to show first
     themes: list[SceneThemeOut]  # every theme the scene was built in, `theme` first
     note: str | None  # what still fails, when the scene was built from a map that misses the goal
+    dressing: SceneDressingOut | None  # None: the scene was built without dressing
 
 
 async def _produced(request: Request, run_id: str, key: str, what: str) -> dict[str, Any]:
@@ -131,6 +137,7 @@ async def get_scene(run_id: str, request: Request) -> SceneOut:
         layout_version=version,
         theme=built["theme"],
         note=built.get("note"),
+        dressing=built.get("dressing"),
         themes=[
             SceneThemeOut(
                 name=t["name"],

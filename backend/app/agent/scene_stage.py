@@ -2,13 +2,16 @@
 
 import contextlib
 import logging
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from app.layout import Layout
 from app.scene.build import build_in_blender_async, scene_spec
+from app.scene.dressing import SETUP_FAULTS, dress
 from app.scene.runner import BlenderError, BlenderFailed, BlenderNotFound
 from app.scene.themes import THEMES
+from app.settings import Settings
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +35,40 @@ class SceneBuildError(Exception):
     """The scene could not be built; the message is short and safe to show in the UI."""
 
 
+@dataclass(frozen=True)
+class SceneProps:
+    """The props to build in every theme; empty when dressing is off or failed."""
+
+    props: list[dict[str, Any]] = field(default_factory=list)
+    cost_usd: float = 0.0
+    note: str | None = None  # why the scene has none, when dressing was on
+
+    def summary(self) -> dict[str, Any]:
+        return {"props": len(self.props), "note": self.note}
+
+
+def dress_scene(run_id: str, layout: dict[str, Any], settings: Settings) -> SceneProps | None:
+    """Luna's props for the scene, or none (with the reason) when dressing fails; blocks.
+
+    None when dressing is off. A setup fault (an unrecorded replay, an unpriced model) is raised.
+    """
+    if settings.scene_dressing != "luna":
+        return None
+    try:
+        dressing = dress(run_id, Layout.model_validate(layout), settings=settings)
+    except SETUP_FAULTS:
+        raise
+    except Exception as error:
+        log.exception("scene dressing failed")
+        return SceneProps(note=f"The scene has no props: dressing failed ({type(error).__name__}).")
+    if dressing.stopped:
+        log.warning("scene dressing stopped: %s", dressing.stopped)
+        note = f"The scene has no props: {dressing.stopped}."
+        return SceneProps(cost_usd=dressing.cost_usd, note=note)
+    note = None if dressing.props else "The scene has no props: none could be placed."
+    return SceneProps(dressing.props, dressing.cost_usd, note)
+
+
 def _short(error: BlenderError) -> str:
     """One line without Blender's output (paths, home folder); the full text goes to the log."""
     if isinstance(error, BlenderFailed):
@@ -41,8 +78,12 @@ def _short(error: BlenderError) -> str:
     return f"Blender stopped: {type(error).__name__}"
 
 
-async def build_scene(layout: dict[str, Any], folder: Path) -> dict[str, Any]:
+async def build_scene(
+    layout: dict[str, Any], folder: Path, props: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
     """Builds the scene in every theme into `folder`; returns the shown theme and the file names.
+
+    The same `props` stand in every theme, each built in that theme's look.
 
     The shown theme is the layout's own, else the default, and comes first in `themes`.
     A failed or cancelled build leaves no files.
@@ -53,7 +94,7 @@ async def build_scene(layout: dict[str, Any], folder: Path) -> dict[str, Any]:
     folder.mkdir(parents=True, exist_ok=True)
     try:
         for name in names:
-            spec = scene_spec(parsed, name)
+            spec = scene_spec(parsed, name, props=props or ())
             await build_in_blender_async(spec, folder / glb_name(name), folder / preview_name(name))
     except BaseException as error:  # a failure or a cancel: leave no half-written files behind
         for name in names:

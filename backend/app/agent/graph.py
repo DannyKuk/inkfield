@@ -208,13 +208,19 @@ def build_graph(
         subfolder = scene_stage.scene_folder(version)
         folder = files_dir / config["configurable"]["thread_id"] / subfolder
         progress("scene", progress=0.0)
-        built = await scene_stage.build_scene(current_layout(state), folder)
+        layout = current_layout(state)
+        # Luna's call blocks: off the event loop, and a cancel waits so its spend is booked.
+        dressed = await _to_the_end(
+            scene_stage.dress_scene, config["configurable"]["thread_id"], layout, settings
+        )
+        built = await scene_stage.build_scene(layout, folder, dressed.props if dressed else None)
         progress("scene", progress=1.0)
         # Check and playtest describe the newest map: the scene follows a stop or the last round.
         left = outcome_of(state["check"], state["playtest"], LAST_ROUND)
         note = None if left.goal_met else left.message
         scene = {**built, "folder": subfolder, "layout_version": version, "note": note}
-        return {"scene": scene}
+        scene["dressing"] = dressed.summary() if dressed else None
+        return {"scene": scene, "cost_usd": dressed.cost_usd if dressed else 0.0}
 
     def after_read(state: PipelineState) -> str:
         if state.get("read_again"):

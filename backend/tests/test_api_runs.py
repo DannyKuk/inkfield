@@ -135,7 +135,8 @@ def test_answer_flow_to_done(client: TestClient) -> None:
     # the read map's two openings, widest first: the step comes back for the one left
     assert asked == [0, 0, 1, 2, 3, 4, "openings", "openings"]
     # one card per opening: the bottom-left gap and a 2.2 m pen gap at the top-left corner, which
-    # the read leaves between the left wall's end and the top wall's start (both ends close it)
+    # the read leaves between the left wall's end and the top wall's start (both ends close it);
+    # the corner is one hole, so it has no open-edge card of its own
     assert cards == [
         ["Add a low fence across the 2.9 m opening ", "Add a low fence across the 2.2 m opening "],
         ["Add a low fence across the 2.2 m opening "],

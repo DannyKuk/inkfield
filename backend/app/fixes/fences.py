@@ -1,8 +1,10 @@
-"""A low fence across an opening in the outline: code offers it after the fix rounds."""
+"""A low fence across an opening in the outline, or along an open edge of the map: code offers
+it after the fix rounds."""
 
 import math
 from collections.abc import Callable, Mapping
-from typing import Any, Literal
+from itertools import pairwise
+from typing import Any, Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -20,6 +22,7 @@ from app.fixes.rank import (
 from app.fixes.validate import _point_segment, check_change
 from app.layout import Layout, Point
 from app.rules.base import RuleResult, check
+from app.rules.border import Edge, at_the_box, one_per_hole, open_edges
 from app.rules.config import load_config as load_rules_config
 from app.rules.grid import Grid, point_in_polygon
 from app.rules.map_area import Gap, map_area, open_gaps
@@ -31,6 +34,7 @@ COST: float = _CFG["cost"]
 SEED_OPENINGS = SEED + 5 * 100 + 50  # after round 4's seeds, like a re-test
 TOUCH_M = 0.05  # a cover this close to a closing line already stands in the opening
 REASON = "Shows the map's edge at this opening; players still see out over the low fence."
+BORDER_REASON = "Shows where the map ends; players still see out over the low fence."
 
 Play = Callable[[list[Layout]], list[tuple[int, Any]]]
 
@@ -42,6 +46,15 @@ class AddFence(BaseModel):
     action: Literal["add_fence"] = "add_fence"
     a: Point
     b: Point
+
+
+class AddBorder(BaseModel):
+    """A low fence along an open edge of the map: one piece per straight run of `points`."""
+
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["add_border"] = "add_border"
+    points: list[Point]
+    ring: bool = False
 
 
 def fence_points(a: Point, b: Point) -> list[Point]:
@@ -59,6 +72,33 @@ def add_fence(layout: Layout, fence: AddFence) -> Layout:
     cover = {"points": fence_points(fence.a, fence.b), "height": "low"}
     try:
         return Layout.model_validate({**data, "covers": [*data["covers"], cover]})
+    except ValidationError as err:
+        why = err.errors()[0]["msg"].removeprefix("Value error, ")
+        raise ActionRefused(f"the fence does not fit the map ({why})") from err
+
+
+def border_pieces(border: AddBorder) -> list[tuple[Point, Point]]:
+    """Each straight run, run on half a fence past a corner so the corner is closed."""
+    pts = [*border.points, border.points[0]] if border.ring else list(border.points)
+    runs = [(p, q) for p, q in pairwise(pts) if math.dist(p, q) > 1e-6]
+    h = HALF_THICKNESS_M
+    out = []
+    for i, (p, q) in enumerate(runs):
+        length = math.dist(p, q)
+        ux, uy = (q[0] - p[0]) / length, (q[1] - p[1]) / length
+        first, last = i == 0 and not border.ring, i == len(runs) - 1 and not border.ring
+        a = p if first else (p[0] - ux * h, p[1] - uy * h)
+        b = q if last else (q[0] + ux * h, q[1] + uy * h)
+        out.append((a, b))
+    return out
+
+
+def add_border(layout: Layout, border: AddBorder) -> Layout:
+    """The layout with the border fence as low covers, one per piece; refused if `Layout` is."""
+    data = layout.model_dump()
+    covers = [{"points": fence_points(a, b), "height": "low"} for a, b in border_pieces(border)]
+    try:
+        return Layout.model_validate({**data, "covers": [*data["covers"], *covers]})
     except ValidationError as err:
         why = err.errors()[0]["msg"].removeprefix("Value error, ")
         raise ActionRefused(f"the fence does not fit the map ({why})") from err
@@ -99,13 +139,7 @@ def openings(layout: Layout) -> list[Gap]:
     grid = Grid.from_layout(layout)
     on_map = map_area(layout, grid, config)
     gaps = open_gaps(layout, grid, ~on_map, config["map_area"]["max_gap_m"])
-    free = sorted((g for g in gaps if not touches_cover(layout, *g)), key=lambda g: -math.dist(*g))
-    # Both free ends of one opening close it, so it can come twice, the ends swapped.
-    kept: list[Gap] = []
-    for gap in free:
-        if all(_apart(*gap, *other) > TOUCH_M for other in kept):
-            kept.append(gap)
-    return kept
+    return one_per_hole([g for g in gaps if not touches_cover(layout, *g)])
 
 
 def label(before: Layout, gap: Gap) -> str:
@@ -114,6 +148,31 @@ def label(before: Layout, gap: Gap) -> str:
     width = f"{round(math.dist(*gap), 1) + 0.0:g}"
     place = _place((ax + bx) / 2, (ay + by) / 2, before.markers.model_dump())
     return f"Add a low fence across the {width} m opening {place}"
+
+
+def borders(layout: Layout) -> list[Edge]:
+    """The open edges the markers still walk out to (covers count), longest first."""
+    edges = open_edges(layout, load_rules_config())
+    if not edges:
+        return []
+    out = at_the_box(layout)
+    return [e for e in edges if any(out[cell] for cell in e.cells)]
+
+
+def border_label(before: Layout, edge: Edge) -> str:
+    """ "Add a 15.1 m low fence along the open edge at (15.7, 11.7), 14.4 m from spawn A"."""
+    length = f"{round(edge.length_m, 1) + 0.0:g}"
+    if edge.ring:
+        return f"Add a {length} m low fence round the whole map"
+    half, x, y = edge.length_m / 2, *edge.points[0]
+    for p, q in edge.segments:
+        d = math.dist(p, q)
+        if d >= half:
+            x, y = p[0] + (q[0] - p[0]) * half / d, p[1] + (q[1] - p[1]) * half / d
+            break
+        half -= d
+    place = _place(x, y, before.markers.model_dump())
+    return f"Add a {length} m low fence along the open edge {place}"
 
 
 def _side(side: Any) -> dict[str, Any]:
@@ -170,14 +229,56 @@ def no_bots(
     return play
 
 
+class _Candidate(NamedTuple):
+    label: str
+    where: str  # "2.9 m opening at ..." or "open edge at ..." for a note
+    action: AddFence | AddBorder
+    reason: str
+
+
+def _candidates(before: Layout) -> list[_Candidate]:
+    """The open gaps first (widest first), then the open edges (longest first)."""
+    out = []
+    for gap in openings(before):
+        out.append(
+            _Candidate(
+                label(before, gap), _where(before, gap), AddFence(a=gap[0], b=gap[1]), REASON
+            )
+        )
+    for edge in borders(before):
+        text = border_label(before, edge)
+        out.append(
+            _Candidate(
+                text,
+                text.removeprefix("Add a ")
+                .replace(" low fence along the", "", 1)
+                .replace(" low fence round the whole map", " edge round the whole map"),
+                AddBorder(points=list(edge.points), ring=edge.ring),
+                BORDER_REASON,
+            )
+        )
+    return out
+
+
+def _keeps_the_map(before: Layout, after: Layout) -> None:
+    """A border fence standing in ground off the map would bring it back (drawn in): refused."""
+    grid = Grid.from_layout(before)
+    if (map_area(after, grid) != map_area(before, grid)).any():
+        raise ActionRefused("the fence would bring ground outside the outline back onto the map")
+
+
+def _apply(layout: Layout, action: AddFence | AddBorder) -> Layout:
+    return add_fence(layout, action) if isinstance(action, AddFence) else add_border(layout, action)
+
+
 def fence_cards(
     layout: Layout | Mapping[str, Any],
     check_report: Mapping[str, Any],
     playtest: Mapping[str, Any],
     play: Play | None = None,
 ) -> dict[str, Any]:
-    """The Openings step's question fields: a card for each of the widest open gaps (at most
-    `MAX_CARDS`) that pass the fix checks and add no miss; `notes` say why a gap had none."""
+    """The Openings step's question fields: a card for each of the first gaps and open edges (at
+    most `MAX_CARDS`) that pass the fix checks and add no miss; `notes` say why one had none."""
     before = layout if isinstance(layout, Layout) else Layout.model_validate(layout)
     rules = [RuleResult(**r) for r in check_report["rules"]]
     failing = [r.id for r in rules if r.kind == "must" and not r.passed]
@@ -185,37 +286,38 @@ def fence_cards(
     failing_now = failing + ([] if current == len(failing) else [FAIRNESS_RULE_ID])
     play = play or bot_play(before, playtest, rules)
     notes: list[str] = []
-    gaps = openings(before)
-    measured = check(before) if gaps else []  # the checks compare the rules engine with itself
+    todo = _candidates(before)
+    measured = check(before) if todo else []  # the checks compare the rules engine with itself
     options: list[dict[str, Any]] = []
-    while gaps and len(options) < MAX_CARDS:
-        # Gaps are taken in turn, so a refused or hidden one lets a narrower one have a card.
-        batch: list[tuple[Gap, AddFence, Layout]] = []
-        while gaps and len(options) + len(batch) < MAX_CARDS:
-            gap = gaps.pop(0)
-            fence = AddFence(a=gap[0], b=gap[1])
+    while todo and len(options) < MAX_CARDS:
+        # Taken in turn, so a refused or hidden one lets the next have a card.
+        batch: list[tuple[_Candidate, Layout]] = []
+        while todo and len(options) + len(batch) < MAX_CARDS:
+            cand = todo.pop(0)
             try:
-                after = add_fence(before, fence)
+                after = _apply(before, cand.action)
+                if isinstance(cand.action, AddBorder):
+                    _keeps_the_map(before, after)
                 check_change(before, after, measured)
             except ActionRefused as err:
-                notes.append(f"No fence at the {_where(before, gap)}: {err}")
+                notes.append(f"No fence at the {cand.where}: {err}")
                 continue
-            batch.append((gap, fence, after))
-        played = play([after for _, _, after in batch]) if batch else []
-        for (gap, fence, after), (failing_after, result) in zip(batch, played, strict=True):
+            batch.append((cand, after))
+        played = play([after for _, after in batch]) if batch else []
+        for (cand, after), (failing_after, result) in zip(batch, played, strict=True):
             misses = goal_misses(failing_after, result)
             if misses > current:
                 notes.append(
-                    f"No fence at the {_where(before, gap)}: the map misses the goal more with "
+                    f"No fence at the {cand.where}: the map misses the goal more with "
                     f"it ({current} → {misses})."
                 )
                 continue
             options.append(
                 {
                     "id": f"fence_{len(options) + 1}",
-                    "label": label(before, gap),
+                    "label": cand.label,
                     "cost": COST,
-                    "actions": [fence.model_dump(mode="json")],
+                    "actions": [cand.action.model_dump(mode="json")],
                     "before": before.model_dump(mode="json"),
                     "after": after.model_dump(mode="json"),
                     "normal": _side(_get(result, "normal")),
@@ -223,7 +325,7 @@ def fence_cards(
                     "kills_near_x": _get(result, "kills_near_x"),
                     "capped": bool(_get(result, "capped", False)),
                     "fixes": _fixes(after, result, failing_now),
-                    "reason": REASON,
+                    "reason": cand.reason,
                 }
             )
     return {"options": options, "notes": notes, "failing": failing_now}
@@ -237,8 +339,10 @@ def applied(layout: Mapping[str, Any], option: Mapping[str, Any]) -> dict[str, A
     """The approved fence on `layout`; the approved `after` if that no longer comes out the same."""
     after = Layout.model_validate(option["after"]).model_dump(mode="json")
     try:
-        fence = AddFence.model_validate(option["actions"][0])
-        done = add_fence(Layout.model_validate(layout), fence).model_dump(mode="json")
+        raw = option["actions"][0]
+        action = AddBorder if raw.get("action") == "add_border" else AddFence
+        done = _apply(Layout.model_validate(layout), action.model_validate(raw))
+        done = done.model_dump(mode="json")
     except ActionRefused, ValueError:
         return after
     return done if done == after else after

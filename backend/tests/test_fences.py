@@ -138,7 +138,9 @@ def test_a_thicker_fence_would_bring_the_ground_behind_back_onto_the_map():
 )
 def test_no_open_gap_no_card(layout):
     assert openings(layout) == []
-    assert cards(layout) == {"options": [], "notes": [], "failing": cards(layout)["failing"]}
+    found = cards(layout)  # an open edge on the box may still get a border card (test_border)
+    assert all(o["actions"][0]["action"] == "add_border" for o in found["options"])
+    assert found["notes"] == []
 
 
 def test_two_gaps_give_two_cards_widest_first():

@@ -1,9 +1,10 @@
-"""The invisible barrier on an opening the map area closes."""
+"""The invisible barrier on an opening the map area closes (open edges: test_border)."""
 
 import math
 from pathlib import Path
 
 from app.layout import Layout
+from app.rules.border import open_edges
 from app.rules.config import load_config
 from app.rules.grid import Grid
 from app.rules.map_area import map_area, open_gaps
@@ -30,7 +31,10 @@ def assert_runs_along(rot_z: float, blender_dir: tuple[float, float]) -> None:
 
 
 def barriers(layout: Layout):
-    return [s for s in scene_spec(layout).primitives if s.name == "barrier"]
+    """The gaps' barriers: those of the open edges come after them."""
+    found = [s for s in scene_spec(layout).primitives if s.name == "barrier"]
+    edges = sum(len(e.segments) for e in open_edges(layout))
+    return found[: len(found) - edges]
 
 
 def test_a_gap_the_map_area_closes_gets_one_barrier_on_its_closing_line():

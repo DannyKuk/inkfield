@@ -211,7 +211,11 @@ def build_graph(
         layout = current_layout(state)
         # Luna's call blocks: off the event loop, and a cancel waits so its spend is booked.
         dressed = await _to_the_end(
-            scene_stage.dress_scene, config["configurable"]["thread_id"], layout, settings
+            scene_stage.dress_scene,
+            config["configurable"]["thread_id"],
+            layout,
+            settings,
+            version,
         )
         built = await scene_stage.build_scene(layout, folder, dressed.props if dressed else None)
         progress("scene", progress=1.0)

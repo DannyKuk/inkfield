@@ -2,10 +2,11 @@
 
 import contextlib
 import logging
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from app.agent.dressing_memo import memo_for
 from app.layout import Layout
 from app.scene.build import build_in_blender_async, scene_spec
 from app.scene.dressing import SETUP_FAULTS, dress
@@ -47,13 +48,19 @@ class SceneProps:
         return {"props": len(self.props), "note": self.note}
 
 
-def dress_scene(run_id: str, layout: dict[str, Any], settings: Settings) -> SceneProps | None:
+def dress_scene(
+    run_id: str, layout: dict[str, Any], settings: Settings, layout_version: int
+) -> SceneProps | None:
     """Luna's props for the scene, or none (with the reason) when dressing fails; blocks.
 
-    None when dressing is off. A setup fault (an unrecorded replay, an unpriced model) is raised.
+    None when dressing is off. A paid answer is kept per layout version, so a scene built again
+    (a failed or cut-short build, then a continue) reuses it. A setup fault is raised.
     """
     if settings.scene_dressing != "luna":
         return None
+    memo = memo_for(run_id, layout_version, settings)
+    if kept := memo.get():
+        return SceneProps(**kept)
     try:
         dressing = dress(run_id, Layout.model_validate(layout), settings=settings)
     except SETUP_FAULTS:
@@ -64,9 +71,13 @@ def dress_scene(run_id: str, layout: dict[str, Any], settings: Settings) -> Scen
     if dressing.stopped:
         log.warning("scene dressing stopped: %s", dressing.stopped)
         note = f"The scene has no props: {dressing.stopped.rstrip('.')}."
-        return SceneProps(cost_usd=dressing.cost_usd, note=note)
-    note = None if dressing.props else "The scene has no props: none could be placed."
-    return SceneProps(dressing.props, dressing.cost_usd, note)
+        found = SceneProps(cost_usd=dressing.cost_usd, note=note)
+    else:
+        note = None if dressing.props else "The scene has no props: none could be placed."
+        found = SceneProps(dressing.props, dressing.cost_usd, note)
+    if found.cost_usd > 0:  # an answer that cost nothing is asked again
+        memo.put(asdict(found))
+    return found
 
 
 def _short(error: BlenderError) -> str:

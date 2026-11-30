@@ -14,7 +14,9 @@ from pydantic import ValidationError
 
 from app.agent.history import StoredEvent
 from app.agent.runs import PipelineRunner, Run, RunStatus
+from app.agent.scene_stage import SceneBuildError
 from app.layout import Layout
+from app.llm.cost import CallStore
 from app.main import create_app
 from app.scene.build import scene_spec
 from app.scene.dressing import Dressing
@@ -235,6 +237,65 @@ def test_the_recorded_props_stand_in_every_theme(tmp_path: Path, fake_blender: l
     assert len(shown) == len(other) > 24  # a prop is several shapes; the same ones in both themes
     assert [s.name for s in shown] == [s.name for s in other]
     assert shown != other  # each theme's own look
+
+
+@pytest.mark.parametrize("how", ["fails", "is cancelled"])
+def test_a_build_that_fails_or_is_cut_short_does_not_pay_for_the_dressing_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    settings = dressed_settings(tmp_path)
+    layout = layout_with(None)
+    specs: list[Any] = []
+    broken = [True]
+    building = asyncio.Event()
+
+    async def build(spec: Any, glb: Path, preview: Path, **kwargs: Any) -> None:
+        specs.append(spec)
+        if broken[0]:
+            building.set()
+            if how == "fails":
+                raise BlenderNotFound("no Blender")
+            await asyncio.Event().wait()  # Blender "running" until the cancel
+        glb.write_bytes(b"glTF placeholder")
+        preview.write_bytes(b"png placeholder")
+
+    monkeypatch.setattr("app.agent.scene_stage.build_in_blender_async", build)
+
+    async def body() -> Any:
+        async with PipelineRunner.open(settings) as runner:
+            run_id, graph_input = runner.create(layout=layout)
+
+            async def drive(first: Any) -> Any:
+                run = await runner.run(run_id, first)
+                while run.status is RunStatus.WAITING:
+                    run = await runner.answer(run_id, run.question["interrupt_id"], "skip")
+                return run
+
+            if how == "fails":
+                with pytest.raises(SceneBuildError):
+                    await drive(graph_input)
+                assert (await runner.view(run_id)).status is RunStatus.FAILED
+            else:
+                task = asyncio.create_task(drive(graph_input))
+                await building.wait()
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await task
+                assert (await runner.view(run_id)).status is RunStatus.STALLED
+            broken[0] = False
+            run = await drive(None)  # a continue runs the scene node again
+            return run, await runner.state(run_id)
+
+    run, state = asyncio.run(body())
+
+    assert run.status is RunStatus.DONE
+    calls = CallStore(settings.runs_dir / "runs.sqlite").calls(run.id)
+    assert len(calls) == 2  # the recorded dressing's two requests, asked once
+    assert run.cost_usd == pytest.approx(0.00184916)
+    assert state["cost_usd"] == pytest.approx(0.00184916)  # counted once in the state too
+    assert state["scene"]["dressing"] == {"props": 24, "note": None}
+    assert len(prop_shapes(specs[0], layout, "industrial")) > 24  # the failed try had them too
+    assert specs[1].primitives == specs[0].primitives  # the same props, built again
 
 
 def test_a_dressing_the_run_budget_stops_leaves_a_bare_scene(

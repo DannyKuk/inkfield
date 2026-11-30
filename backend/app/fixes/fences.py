@@ -22,7 +22,7 @@ from app.fixes.rank import (
 from app.fixes.validate import _point_segment, check_change
 from app.layout import Layout, Point
 from app.rules.base import RuleResult, check
-from app.rules.border import Edge, open_edges
+from app.rules.border import Edge, at_the_box, one_per_hole, open_edges
 from app.rules.config import load_config as load_rules_config
 from app.rules.grid import Grid, point_in_polygon
 from app.rules.map_area import Gap, map_area, open_gaps
@@ -139,13 +139,7 @@ def openings(layout: Layout) -> list[Gap]:
     grid = Grid.from_layout(layout)
     on_map = map_area(layout, grid, config)
     gaps = open_gaps(layout, grid, ~on_map, config["map_area"]["max_gap_m"])
-    free = sorted((g for g in gaps if not touches_cover(layout, *g)), key=lambda g: -math.dist(*g))
-    # Both free ends of one opening close it, so it can come twice, the ends swapped.
-    kept: list[Gap] = []
-    for gap in free:
-        if all(_apart(*gap, *other) > TOUCH_M for other in kept):
-            kept.append(gap)
-    return kept
+    return one_per_hole([g for g in gaps if not touches_cover(layout, *g)])
 
 
 def label(before: Layout, gap: Gap) -> str:
@@ -157,12 +151,12 @@ def label(before: Layout, gap: Gap) -> str:
 
 
 def borders(layout: Layout) -> list[Edge]:
-    """The open edges with no fence along them yet, longest first."""
-    return [
-        e
-        for e in open_edges(layout, load_rules_config())
-        if not all(touches_cover(layout, a, b) for a, b in e.segments)
-    ]
+    """The open edges the markers still walk out to (covers count), longest first."""
+    edges = open_edges(layout, load_rules_config())
+    if not edges:
+        return []
+    out = at_the_box(layout)
+    return [e for e in edges if any(out[cell] for cell in e.cells)]
 
 
 def border_label(before: Layout, edge: Edge) -> str:

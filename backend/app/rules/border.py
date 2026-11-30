@@ -1,7 +1,11 @@
 """The map's open edges: where walk ground runs to the map area's box with no wall between."""
 
+import dataclasses
+import json
 import math
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from functools import lru_cache
 from itertools import pairwise
 
 import numpy as np
@@ -10,7 +14,15 @@ from scipy.ndimage import binary_dilation, label
 from app.layout import Layout
 from app.rules.config import Config, load_config
 from app.rules.grid import WALL_THICKNESS_M, Grid, _mark_capsule
-from app.rules.map_area import MAP_MARGIN_M, _box, _reached, _wall_ends, cut_off_ground, map_area
+from app.rules.map_area import (
+    MAP_MARGIN_M,
+    _box,
+    _reached,
+    _wall_ends,
+    cut_off_ground,
+    map_area,
+    open_gaps,
+)
 
 Point = tuple[float, float]
 
@@ -25,6 +37,7 @@ class Edge:
 
     points: tuple[Point, ...]
     ring: bool
+    cells: tuple[tuple[int, int], ...] = field(default=(), compare=False)  # its walk cells
 
     @property
     def length_m(self) -> float:
@@ -78,31 +91,50 @@ class _Line:
 
 def open_edges(layout: Layout, config: Config | None = None) -> list[Edge]:
     """Every open edge on the box, longest first; found with the walls alone, so a fence along
-    one doesn't hide it. A closed gap is not one: its ground off the map lies in the box."""
+    one doesn't hide it. A closed gap is not one, nor ground its closing already shuts off."""
     config = config or load_config()
+    return list(_open_edges(layout.model_dump_json(), json.dumps(config, sort_keys=True)))
+
+
+@lru_cache(maxsize=16)
+def _open_edges(layout_json: str, config_json: str) -> tuple[Edge, ...]:
+    """Cached per layout: the Openings step, the scene and the props each ask for the same map."""
+    config = json.loads(config_json)
     max_gap = config["map_area"]["max_gap_m"]
-    on_map = map_area(layout, Grid.from_layout(layout), config)
-    alone = layout.model_copy(update={"covers": []})
-    grid = Grid.from_layout(alone).with_blocked(~on_map)
-    line = _line(layout)
-    if layout.walls:
-        outside = ~_box(layout, grid)
-    else:
-        outside = np.zeros(grid.shape, bool)
+    alone = Layout.model_validate_json(layout_json).model_copy(update={"covers": []})
+    base = Grid.from_layout(alone)
+    on_map = map_area(alone, base, config)
+    grid = base.with_blocked(~on_map)
+    if alone.walls:  # a hole a gap's closing shuts is the gap's: one hole, one card, one barrier
+        shut = np.zeros(grid.shape, bool)
+        for a, b in open_gaps(alone, base, ~on_map, max_gap):
+            _mark_capsule(shut, grid.cell_m, a, b, WALL_THICKNESS_M / 2)
+        grid = grid.with_blocked(shut)
+    line = _line(alone)
+    outside = ~_box(alone, grid) if alone.walls else np.zeros(grid.shape, bool)
     beside = binary_dilation(np.pad(outside, 1, constant_values=True), np.ones((3, 3), bool))
     beside = beside[1:-1, 1:-1]
-    reached = _reached(layout, grid)
-    grid, reached, closings = _closings(layout, grid, reached, beside, line, max_gap, config)
-    cells = reached & beside
-    labels, n = label(cells, np.ones((3, 3), bool))
+    reached = _reached(alone, grid)
+    grid, reached, closings = _closings(alone, grid, reached, beside, line, max_gap, config)
+    labels, n = label(reached & beside, np.ones((3, 3), bool))
     edges = []
     for i in range(1, n + 1):
         rows, cols = np.nonzero(labels == i)
         centres = np.stack([(cols + 0.5) * grid.cell_m, (rows + 0.5) * grid.cell_m], axis=1)
-        edge = _edge(layout, line, centres, closings)
+        edge = _edge(alone, line, centres, closings)
         if edge is not None:
-            edges.append(edge)
-    return sorted(edges, key=lambda e: -e.length_m)
+            cells = tuple(zip(rows.tolist(), cols.tolist(), strict=True))
+            edges.append(dataclasses.replace(edge, cells=cells))
+    return tuple(sorted(edges, key=lambda e: -e.length_m))
+
+
+def at_the_box(layout: Layout) -> np.ndarray:
+    """(rows, cols) bool: cells the markers walk to (covers count) beside ground off the box."""
+    grid = Grid.from_layout(layout)
+    walk = _reached(layout, grid.with_blocked(~map_area(layout, grid)))
+    outside = ~_box(layout, grid) if layout.walls else np.zeros(grid.shape, bool)
+    beside = binary_dilation(np.pad(outside, 1, constant_values=True), np.ones((3, 3), bool))
+    return walk & beside[1:-1, 1:-1]
 
 
 def _line(layout: Layout) -> _Line:
@@ -128,30 +160,66 @@ def _closings(
     max_gap: float,
     config: Config,
 ) -> tuple[Grid, np.ndarray, list[tuple[Point, Point]]]:
-    """Close each free wall end within `max_gap` of the line to it when ground at the edge is then
-    reached no more: a strip behind the outline. Ground the user is asked about stays."""
+    """Close each free wall end within `max_gap` of the line to it, nearest first, when ground at
+    the edge is then reached no more: a strip behind the outline. Ground the user is asked about
+    stays. One labelling with every candidate shut; each try is a walk over its pieces."""
     if not layout.walls:
         return grid, reached, []
     ends = _wall_ends(layout)
-    asked = np.zeros(grid.shape, bool)
-    for cut in cut_off_ground(layout, Grid.from_layout(layout), config):
-        asked |= cut.region
     found: list[tuple[float, Point, Point]] = []
     for end in ends.ends[~ends.joined]:
         p = (float(end[0]), float(end[1]))
         s, d = line.project(p)
         if ON_LINE_M < d <= max_gap:
             found.append((d, p, line.at(s)))
-    closings = []
-    for _, p, foot in sorted(found):
+    if not found:
+        return grid, reached, []
+    found.sort()
+    marks = []
+    for _, p, foot in found:
         mark = np.zeros(grid.shape, bool)
         _mark_capsule(mark, grid.cell_m, p, foot, WALL_THICKNESS_M / 2)
-        after = _reached(layout, grid.with_blocked(mark))
-        lost = reached & ~after & ~mark
-        if (lost & beside).any() and not (lost & asked).any():
-            grid, reached = grid.with_blocked(mark), after
-            closings.append((p, foot))
-    return grid, reached, closings
+        marks.append(mark)
+    shut = np.logical_or.reduce(marks)
+    pieces, n = label(~grid.blocked & ~shut)
+    joins = [set(np.unique(pieces[binary_dilation(m) & ~shut]).tolist()) - {0} for m in marks]
+    closed = grid.with_blocked(shut)
+    m = layout.markers
+    cells = [closed.nearest_walkable(q) for q in (m.spawn_a, m.spawn_b, m.objective)]
+    starts = {int(pieces[c]) for c in cells if c is not None} - {0}
+    at_edge = np.bincount(pieces[beside], minlength=n + 1) > 0
+    asked: np.ndarray | None = None
+
+    def walk(open_marks: list[int]) -> set[int]:
+        seen, todo = set(starts), list(starts)
+        while todo:
+            i = todo.pop()
+            for k in open_marks:
+                if i in joins[k]:
+                    for j in joins[k] - seen:
+                        seen.add(j)
+                        todo.append(j)
+        return seen
+
+    kept: list[int] = []
+    now = walk(list(range(len(marks))))
+    for k in range(len(marks)):
+        after = walk([j for j in range(len(marks)) if j != k and j not in kept])
+        lost = [i for i in now - after if at_edge[i]]
+        if not lost:
+            continue
+        if asked is None:
+            region = np.zeros(grid.shape, bool)
+            for cut in cut_off_ground(layout, Grid.from_layout(layout), config):
+                region |= cut.region
+            asked = np.bincount(pieces[region], minlength=n + 1) > 0
+        if not any(asked[i] for i in now - after):
+            kept.append(k)
+            now = after
+    if not kept:
+        return grid, reached, []
+    grid = grid.with_blocked(np.logical_or.reduce([marks[k] for k in kept]))
+    return grid, _reached(layout, grid), [(found[k][1], found[k][2]) for k in kept]
 
 
 def _edge(
@@ -195,6 +263,28 @@ def _run_on(
         if any(_to_segment(p, a, b) <= WALL_THICKNESS_M / 2 for a, b in walls):
             return t, []
     return s + way * (MAP_MARGIN_M + 0.05), []
+
+
+def one_per_hole(gaps: Sequence[tuple[Point, Point]]) -> list[tuple[Point, Point]]:
+    """The gaps widest first, each opening once (both its free ends can close it)."""
+    kept: list[tuple[Point, Point]] = []
+    for gap in sorted(gaps, key=lambda g: -math.dist(*g)):
+        if all(_apart(*gap, *other) > ON_LINE_M for other in kept):
+            kept.append(gap)
+    return kept
+
+
+def _apart(a: Point, b: Point, c: Point, d: Point) -> float:
+    """Metres between the segments a-b and c-d; 0 when they cross."""
+
+    def side(p: Point, q: Point, r: Point) -> float:
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    if side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0:
+        return 0.0
+    return min(
+        _to_segment(a, c, d), _to_segment(b, c, d), _to_segment(c, a, b), _to_segment(d, a, b)
+    )
 
 
 def _to_segment(p: Point, a: Point, b: Point) -> float:

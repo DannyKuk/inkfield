@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from app.layout import Layout
-from app.rules.border import open_edges
+from app.rules.border import one_per_hole, open_edges
 from app.rules.config import load_config
 from app.rules.grid import Grid
 from app.rules.map_area import map_area, open_gaps
@@ -52,7 +52,7 @@ def scene_spec(
     if layout.walls:  # an opening the map area closes stays open to see through; it blocks walking
         grid = Grid.from_layout(layout)
         on_map = map_area(layout, grid, config)
-        for a, b in open_gaps(layout, grid, ~on_map, config["map_area"]["max_gap_m"]):
+        for a, b in one_per_hole(open_gaps(layout, grid, ~on_map, config["map_area"]["max_gap_m"])):
             shapes.extend(edge_barrier(th, a, b))
     for edge in open_edges(layout, config):  # every open edge holds, fenced or not
         for a, b in edge.segments:

@@ -276,6 +276,23 @@ def test_a_dressing_that_crashes_leaves_a_bare_scene(
     assert prop_shapes(fake_blender[0][0], layout, "industrial") == []
 
 
+def test_a_dressing_that_stopped_part_way_is_dropped_whole(
+    tmp_path: Path, fake_blender: list, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kept = [{"name": "crate", "params": {"x": 1, "y": 1}}]
+    stopped = Dressing("industrial", kept, [], 0.001, 1, 1, stopped="the model call failed (X).")
+    monkeypatch.setattr("app.agent.scene_stage.dress", lambda *a, **k: stopped)
+    layout = layout_with(None)
+    run, _, state = run_to_the_end(dressed_settings(tmp_path), layout)
+
+    assert run.status is RunStatus.DONE
+    assert state["scene"]["dressing"] == {
+        "props": 0,
+        "note": "The scene has no props: the model call failed (X).",  # one full stop
+    }
+    assert prop_shapes(fake_blender[0][0], layout, "industrial") == []
+
+
 def test_an_answer_with_no_usable_prop_leaves_a_bare_scene(
     tmp_path: Path, fake_blender: list, monkeypatch: pytest.MonkeyPatch
 ) -> None:

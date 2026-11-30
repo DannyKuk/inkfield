@@ -63,7 +63,7 @@ def dress_scene(run_id: str, layout: dict[str, Any], settings: Settings) -> Scen
         return SceneProps(note=f"The scene has no props: dressing failed ({type(error).__name__}).")
     if dressing.stopped:
         log.warning("scene dressing stopped: %s", dressing.stopped)
-        note = f"The scene has no props: {dressing.stopped}."
+        note = f"The scene has no props: {dressing.stopped.rstrip('.')}."
         return SceneProps(cost_usd=dressing.cost_usd, note=note)
     note = None if dressing.props else "The scene has no props: none could be placed."
     return SceneProps(dressing.props, dressing.cost_usd, note)

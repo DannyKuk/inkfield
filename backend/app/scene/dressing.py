@@ -274,7 +274,8 @@ def dress(
             notes=notes,
         )
 
-    system, request = dressing_prompt(layout, th, free_ground(layout, placement, th), max_props)
+    areas = free_ground(layout, placement, th)
+    system, request = dressing_prompt(layout, th, areas, max_props, max_turns)
     messages: list[BaseMessage] = [SystemMessage(system), HumanMessage(request)]
     try:
         llm = (llm_for or (lambda lg: make_llm(s, ledger=lg)))(ledger)

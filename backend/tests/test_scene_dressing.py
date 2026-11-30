@@ -195,6 +195,7 @@ def test_the_last_turn_is_checked_but_not_answered(cfg, placement):
     out, fake = run(cfg, placement, script, max_turns=2)
     assert len(fake.seen) == 2 and [p["name"] for p in out.props] == ["crate"]
     assert out.stopped is None and out.tool_calls == 2
+    assert "You have 2 replies" in fake.seen[0][1][1].content
 
 
 def test_spend_is_on_the_runs_ledger_under_the_dressing_tag(cfg, placement):

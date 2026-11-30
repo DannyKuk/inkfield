@@ -234,7 +234,7 @@ Before this change, about 7 s (paper) and 20 s (digital) by the same arithmetic 
 | Map | Playtest, main (load) | Playtest, now (load) | Arena build (CPU, one process), main → now | One new sight check, main → now |
 |---|---|---|---|---|
 | Paper sample | 4.5 s, 34 CPU s (3) | 1.5 s, 10 CPU s (4 to 5) | 0.5 → 0.2 s | 0.52 → 0.029 ms |
-| Digital sample | | 1.7 s, 12 CPU s (5) | 0.8 → 0.3 s | 0.56 → 0.028 ms |
+| Digital sample | 11.3 s, 87 CPU s (4 to 5) | 1.7 s, 12 CPU s (5) | 0.8 → 0.3 s | 0.56 → 0.028 ms |
 | City | 293 s, 2309 CPU s (3 to 9) | 10.1 s, 79 CPU s (5 to 6) | 26.7 → 6.4 s | 3.7 → 0.033 ms |
 | Open | 212 s, 1685 CPU s (15 to 10, partly beside a test run) | 12.0 s, 94 CPU s (6) | 36.6 → 8.1 s | 5.1 → 0.041 ms |
 | Walls (every round a timeout) | 57 s, 449 CPU s (3 to 7) | 11.1 s, 87 CPU s (6 to 7) | 10.1 → 7.0 s | 3.4 → 0.033 ms |

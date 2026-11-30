@@ -101,6 +101,8 @@ def test_schema_describes_the_contract() -> None:
     }
     assert "outside" not in schema["required"]  # optional: older layouts load unchanged
     assert schema["$defs"]["Cover"]["properties"]["height"]["enum"] == ["low", "full"]
+    assert schema["$defs"]["Cover"]["properties"]["fence"]["default"] is False
+    assert "fence" not in schema["$defs"]["Cover"]["required"]
     assert schema["$defs"]["Markers"]["required"] == ["spawn_a", "spawn_b", "objective"]
 
 
@@ -266,6 +268,26 @@ def test_height_and_theme_are_not_coerced(bad: object, as_json: bool) -> None:
         ("covers", 0, "height")
     ]
     assert error_locations(set_at(("theme",), bad), as_json=as_json) == [("theme",)]
+
+
+def test_a_fence_flag_is_optional_and_only_written_when_true() -> None:
+    plain = Layout.model_validate(DESIGN_EXAMPLE)
+    assert plain.covers[0].fence is False
+    assert "fence" not in plain.model_dump_json()  # layouts without fences stay byte-equal
+    fenced = Layout.model_validate(set_at(("covers", 0, "fence"), True))
+    assert fenced.covers[0].fence is True
+    assert fenced.model_dump(mode="json")["covers"][0]["fence"] is True
+    assert Layout.model_validate_json(fenced.model_dump_json()) == fenced
+    explicit = Layout.model_validate(set_at(("covers", 0, "fence"), False))
+    assert explicit.model_dump(mode="json") == plain.model_dump(mode="json")
+
+
+@pytest.mark.parametrize("as_json", [False, True])
+@pytest.mark.parametrize("bad", [1, 0, "true", None])
+def test_the_fence_flag_is_not_coerced(bad: object, as_json: bool) -> None:
+    assert error_locations(set_at(("covers", 0, "fence"), bad), as_json=as_json) == [
+        ("covers", 0, "fence")
+    ]
 
 
 def test_unknown_version_and_extra_keys_are_rejected() -> None:

@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from app.fixes.fences import AddBorder, AddFence, add_border, add_fence
 from app.layout import Layout
 from app.rules.border import open_edges
 from app.rules.config import load_config
@@ -25,11 +26,12 @@ from tests.record_scene_dressing import dress_sample
 from tests.replay import replay_settings
 
 FIXTURES = Path(__file__).parent / "fixtures"
-COLLISION_ONLY = {"barrier"}  # invisible parts on an opening: outside every drawn shape
+BARRIERS = {"barrier"}  # invisible parts on an opening: outside every drawn shape
+COLLISION_ONLY = BARRIERS | {"fence"}  # a fence's hidden block is its drawn footprint
 LAYOUT_SOLID = {"floor", "wall", "low_cover", "container"}
 PROP_SOLID = {"crate", "barrel", "sandbag", "rock", "lamp_pole"}
 PROP_LOOK_ONLY = {"crate_strap", "barrel_band", "lamp_base", "lamp_arm", "lamp_light"}
-SAMPLES = ["paper-sketch", "digital-sketch", "concave-covers"]
+SAMPLES = ["paper-sketch", "digital-sketch", "concave-covers", "fenced-paper"]
 TOLERANCE_M = 0.05
 BUDGET_S = 5.0
 
@@ -51,6 +53,14 @@ CONCAVE_COVERS = {
 def load_layout(sample: str) -> Layout:
     if sample == "concave-covers":
         return Layout.model_validate(CONCAVE_COVERS)
+    if sample == "fenced-paper":  # the gap's fence and the open edge's border, both approved
+        layout = load_layout("paper-sketch")
+        grid, config = Grid.from_layout(layout), load_config()
+        off_map = ~map_area(layout, grid, config)
+        gaps = open_gaps(layout, grid, off_map, config["map_area"]["max_gap_m"])
+        (edge,) = open_edges(layout, config)
+        layout = add_fence(layout, AddFence(a=gaps[0][0], b=gaps[0][1]))
+        return add_border(layout, AddBorder(points=list(edge.points), ring=edge.ring))
     return Layout.model_validate_json((FIXTURES / f"{sample}.layout.json").read_text())
 
 
@@ -255,14 +265,19 @@ def wall_rect(wall, thickness):
 @pytest.mark.parametrize("sample", SAMPLES)
 def test_wall_and_cover_footprints_match_the_layout_within_5_cm(built, sample, theme):
     layout = load_layout(sample)
-    nodes = [n for n in read_nodes(built(sample, theme)[0]) if n[0] not in COLLISION_ONLY]
+    nodes = [n for n in read_nodes(built(sample, theme)[0]) if n[0] not in BARRIERS]
     walls = [r for w in layout.walls if (r := wall_rect(w, WALL_THICKNESS_M)) is not None]
     low = [c.points for c in layout.covers if c.height == "low"]
     full = [c.points for c in layout.covers if c.height == "full"]
     # Solid parts must fill the drawn shape; every part, decoration too, must stay inside it.
     kinds = {
         "walls": (walls, {"wall"}, {"wall", "trim", "rail"}),
-        "low cover": (low, {"low_cover"}, {"low_cover"}),
+        # a fence is a hidden block of its footprint and a railing, a stub piece a plain block
+        "low cover": (
+            low,
+            {"low_cover", "fence"},
+            {"low_cover", "fence", "fence_post", "fence_rail"},
+        ),
         "full cover": (full, {"container"}, {"container", "roof"}),
     }
     errors = {}
@@ -280,6 +295,8 @@ def test_cover_heights_match_the_theme(built, sample, theme):
     nodes = read_nodes(built(sample, theme)[0])
     for name, height in (
         ("low_cover", th.low_cover_height_m),
+        ("fence", th.low_cover_height_m),
+        ("fence_post", th.low_cover_height_m),
         ("container", th.full_cover_height_m),
     ):
         tops = [t[:, :, 1].max() for n, t in nodes if n == name]

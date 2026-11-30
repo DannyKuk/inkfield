@@ -44,7 +44,8 @@ def scene_spec(
     for w in layout.walls:
         run("wall", {"a": w.a, "b": w.b})
     for c in layout.covers:
-        run("low_cover" if c.height == "low" else "full_cover", {"points": c.points})
+        kind = "full_cover" if c.height == "full" else "fence" if c.fence else "low_cover"
+        run(kind, {"points": c.points})
     for kind in ("spawn_a", "spawn_b", "objective"):
         x, y = getattr(layout.markers, kind)
         run("marker", {"kind": kind, "x": x, "y": y})

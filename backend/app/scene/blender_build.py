@@ -21,7 +21,7 @@ PROP_SOLID_PARTS = frozenset({"crate", "barrel", "sandbag", "rock", "lamp_pole"}
 SOLID_PARTS = LAYOUT_SOLID_PARTS | PROP_SOLID_PARTS
 
 # Invisible parts that only block walking; Godot keeps the collision of `-colonly`, not the mesh.
-COLLISION_ONLY_PARTS = frozenset({"barrier"})
+COLLISION_ONLY_PARTS = frozenset({"barrier", "fence"})
 
 _mats: dict = {}
 _name_counts: dict = {}

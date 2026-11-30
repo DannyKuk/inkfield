@@ -82,6 +82,8 @@ def test_a_border_fence_leaves_the_map_area_and_seals_the_walk():
     layout = sample("paper")
     (edge,) = open_edges(layout)
     after = add_border(layout, AddBorder(points=list(edge.points)))
+    new = after.covers[len(layout.covers) :]
+    assert new and all(c.fence and c.height == "low" for c in new)  # built as a railing
     grid = Grid.from_layout(layout)
     assert (map_area(after, grid) == map_area(layout, grid)).all()
     assert at_the_box(layout) > 0 and at_the_box(after) == 0  # nobody walks to the box any more

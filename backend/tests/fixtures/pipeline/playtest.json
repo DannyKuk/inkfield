@@ -1023,6 +1023,7 @@
    ]
   },
   "near_x_m": 8.0,
+  "capped": false,
   "batches": [
    {
     "seed": 4,
@@ -1761,6 +1762,7 @@
    ]
   },
   "near_x_m": 8.0,
+  "capped": false,
   "batches": [
    {
     "seed": 8,
@@ -2499,6 +2501,7 @@
    ]
   },
   "near_x_m": 8.0,
+  "capped": false,
   "batches": [
    {
     "seed": 12,

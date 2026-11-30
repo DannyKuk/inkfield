@@ -49,8 +49,8 @@ def small_batches(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def shape(value: Any) -> Any:
     """The keys of a result, nested; a list stands for its first item."""
-    if isinstance(value, dict):
-        return {k: shape(v) for k, v in value.items()}
+    if isinstance(value, dict):  # `endings` keys only the ways the rounds happened to end
+        return {k: None if k == "endings" else shape(v) for k, v in value.items()}
     if isinstance(value, list) and value and isinstance(value[0], dict):
         return [shape(value[0])]
     return None

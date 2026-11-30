@@ -12,7 +12,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import Field
 
 from app.layout import Layout
-from app.llm.cost import CostCallback, RunLedger, ledger_for
+from app.llm.cost import Call, CostCallback, RunLedger, ledger_for
 from app.llm.recording import ReplayMiss
 from app.prompts import load_prompt
 from app.scene.dressing import (
@@ -248,3 +248,40 @@ def test_the_request_holds_the_map_and_the_free_ground(placement):
     assert "80 × 60 m" in system and "x 0 to 84 and y 0 to 64" in system
     assert "- (23.2, 11.7) to (52.1, 12.8)" in request
     assert "Spawn A (18.1, 25.9)" in request and "- x 64 to 82, y 0 to 62" in request
+
+
+def test_refusals_in_the_last_reply_are_kept_in_the_result(cfg, placement):
+    out, fake = run(cfg, placement, [asks(BARREL, ON_FLOOR)], max_turns=1)
+    assert len(fake.seen) == 1 and [p["name"] for p in out.props] == ["barrel"]
+    assert out.refused == [{"name": "crate", "params": ON_FLOOR[1], "reason": "walk_ground"}]
+
+
+@pytest.mark.parametrize("where", ["llm_for", "bind_tools"])
+def test_a_model_that_cannot_be_set_up_stops_without_a_call(cfg, placement, where):
+    class NoTools(FakeLuna):
+        def bind_tools(self, tools, **kwargs):
+            raise NotImplementedError
+
+    def llm_for(ledger: RunLedger) -> BaseChatModel:
+        if where == "llm_for":
+            raise RuntimeError("no key")
+        return NoTools(script=[])
+
+    out = dress("run-1", PAPER, settings=cfg, llm_for=llm_for, placement=placement)
+    error = "RuntimeError" if where == "llm_for" else "NotImplementedError"
+    assert out.stopped == f"the model could not be set up ({error})"
+    assert (out.model_calls, out.props, out.cost_usd) == (0, [], 0)
+    assert ledger_for("run-1", cfg).store.calls("run-1") == []
+
+
+def test_the_runs_own_cap_stops_before_the_request_is_sent(tmp_path, placement):
+    cfg = Settings(
+        _env_file=None,
+        data_dir=tmp_path / "data",
+        openrouter_api_key="sk-test-FAKE",
+        run_budget_usd=0.01,
+    )
+    ledger_for("run-1", cfg).store.add("run-1", Call(LUNA, 1, 1, 0.01, 1.0, tag="fix round 1"))
+    out, fake = run(cfg, placement, [asks(BARREL)])
+    assert fake.seen == [] and out.model_calls == 0 and out.props == []
+    assert out.stopped is not None and "budget" in out.stopped and out.cost_usd == 0

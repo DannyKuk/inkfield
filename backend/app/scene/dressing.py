@@ -279,9 +279,9 @@ def dress(
     messages: list[BaseMessage] = [SystemMessage(system), HumanMessage(request)]
     try:
         llm = (llm_for or (lambda lg: make_llm(s, ledger=lg)))(ledger)
-    except Exception as err:  # e.g. a missing key or a provider not allowed here
+        bound = bind_tools(llm, prop_tool_schemas(), max_tokens=MAX_OUTPUT_TOKENS)
+    except Exception as err:  # a missing key, a provider not allowed here or without tools
         return result(stopped=f"the model could not be set up ({type(err).__name__})")
-    bound = bind_tools(llm, prop_tool_schemas(), max_tokens=MAX_OUTPUT_TOKENS)
     worst = _worst_request(ledger, s.model)
     for turn in range(max_turns):
         spent = ledger.store.total(run_id, TAG) - start

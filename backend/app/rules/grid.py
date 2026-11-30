@@ -146,13 +146,24 @@ def _window(
     blocked: np.ndarray, cell_m: float, lo: tuple[float, float], hi: tuple[float, float]
 ) -> tuple[int, int, np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None:
     """Rows and columns a bounding box touches: (row0, col0) and the x0, y0, x1, y1 of each cell."""
+    span = _window_rows(blocked, cell_m, lo, hi)
+    if span is None:
+        return None
+    row0, row1, col0, col1 = span
+    ys, xs = np.mgrid[row0 : row1 + 1, col0 : col1 + 1]
+    return row0, col0, xs * cell_m, ys * cell_m, (xs + 1) * cell_m, (ys + 1) * cell_m
+
+
+def _window_rows(
+    blocked: np.ndarray, cell_m: float, lo: tuple[float, float], hi: tuple[float, float]
+) -> tuple[int, int, int, int] | None:
+    """First and last row and column a bounding box touches, or None when it misses the grid."""
     rows, cols = blocked.shape
     col0, col1 = max(floor(lo[0] / cell_m), 0), min(floor(hi[0] / cell_m), cols - 1)
     row0, row1 = max(floor(lo[1] / cell_m), 0), min(floor(hi[1] / cell_m), rows - 1)
     if col0 > col1 or row0 > row1:
         return None
-    ys, xs = np.mgrid[row0 : row1 + 1, col0 : col1 + 1]
-    return row0, col0, xs * cell_m, ys * cell_m, (xs + 1) * cell_m, (ys + 1) * cell_m
+    return row0, row1, col0, col1
 
 
 def _mark_capsule(
@@ -162,7 +173,8 @@ def _mark_capsule(
     b: tuple[float, float],
     radius: float,
 ) -> None:
-    window = _window(
+    """Block every cell the segment passes within `radius` of, testing only cells in its band."""
+    window = _window_rows(
         blocked,
         cell_m,
         (min(a[0], b[0]) - radius, min(a[1], b[1]) - radius),
@@ -170,9 +182,39 @@ def _mark_capsule(
     )
     if window is None:
         return
-    row0, col0, x0, y0, x1, y1 = window
-    hit = _segment_box_distance(a, b, x0, y0, x1, y1) < radius
-    blocked[row0 : row0 + hit.shape[0], col0 : col0 + hit.shape[1]] |= hit
+    row0, row1, col0, col1 = window
+    rows = np.arange(row0, row1 + 1)
+    # per row, the part of the segment within `radius` of the row; a cell is only a candidate
+    # when its columns reach that part's x range; a cell of slack in y and in x keeps the band a
+    # superset, so a wall tilted by a few ulps on a band edge loses no cell to rounding
+    lo_y, hi_y = rows * cell_m - radius - cell_m, (rows + 1) * cell_m + radius + cell_m
+    dy = b[1] - a[1]
+    if dy == 0:
+        t_lo, t_hi = np.zeros(len(rows)), np.ones(len(rows))
+        keep = (lo_y <= a[1]) & (a[1] <= hi_y)
+    else:
+        with np.errstate(over="ignore"):  # a tilt of a few ulps divides to a huge t, clipped below
+            t1, t2 = (lo_y - a[1]) / dy, (hi_y - a[1]) / dy
+        t_lo, t_hi = np.maximum(np.minimum(t1, t2), 0.0), np.minimum(np.maximum(t1, t2), 1.0)
+        keep = t_lo <= t_hi
+    x_lo = a[0] + (b[0] - a[0]) * t_lo
+    x_hi = a[0] + (b[0] - a[0]) * t_hi
+    first = np.maximum(np.floor((np.minimum(x_lo, x_hi) - radius) / cell_m).astype(int) - 1, col0)
+    last = np.minimum(np.floor((np.maximum(x_lo, x_hi) + radius) / cell_m).astype(int) + 1, col1)
+    keep &= first <= last
+    rows, first, last = rows[keep], first[keep], last[keep]
+    if rows.size == 0:
+        return
+    count = last - first + 1
+    row = np.repeat(rows, count)
+    col = (
+        np.arange(count.sum())
+        - np.repeat(np.cumsum(count) - count, count)
+        + np.repeat(first, count)
+    )
+    x0, y0 = col * cell_m, row * cell_m
+    hit = _segment_box_distance(a, b, x0, y0, (col + 1) * cell_m, (row + 1) * cell_m) < radius
+    blocked[row[hit], col[hit]] = True
 
 
 def _mark_polygon(blocked: np.ndarray, cell_m: float, points: list[tuple[float, float]]) -> None:

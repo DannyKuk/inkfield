@@ -93,6 +93,8 @@ Measured on the slanted test outline, 3.2 m gap called outside, then its fence a
 | F8 | Two fences on the gap: one taken out; then both | kept | 3261, yes | dropped |
 | F9 | The fence taken out and the slant moved: the region grows (299 cells) / shrinks (209) | dropped (O6) / kept (O5) | 3040, no / 3249, yes | dropped both |
 
+Where the ground joins the map (3040), it reaches the map's box, so the border's barrier (#414) stands on that open edge instead of at the gap. F5 is measured on the outline without its top wall (an open edge to fence); F7 is O1's test.
+
 Left open for the user: F6. A cover the user drew across an answered gap drops the answer as a wall over it does, so taking that cover out later joins the ground to the map unasked.
 
 ## Drawing from scratch

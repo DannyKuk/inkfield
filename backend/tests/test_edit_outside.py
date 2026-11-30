@@ -5,7 +5,12 @@ import numpy as np
 import pytest
 
 from app.agent.edit import kept_outside, taken
-from app.layout import Layout
+from app.fixes.fences import AddBorder, AddFence, add_border, add_fence
+from app.layout import Cover, Layout
+from app.rules.border import open_edges
+from app.rules.grid import Grid
+from app.rules.map_area import map_area
+from app.scene.build import scene_spec
 from tests.test_map_area import SLANTED, SLANTED_LOST, answered, lost
 from tests.test_rules_geometry import make
 
@@ -93,3 +98,97 @@ def test_a_point_that_was_never_answered_is_dropped() -> None:
     unanswered = make(**SLANTED)
     edited = unanswered.model_copy(update={"outside": [POINT]})
     assert kept_outside(edited, unanswered).outside == []  # its ground was not asked about
+
+
+GAP = AddFence(a=(6.0, 30.5), b=(8.0, 33.0))
+FENCED = add_fence(BASE, GAP)
+(FENCE,) = FENCED.covers
+TWICE = add_fence(FENCED, GAP)
+OFF = 3261  # cells off the map with the gap answered, fenced or not
+JOINED = 3040  # the same once the ground behind the gap joins the map
+
+
+def covers(layout: Layout, *shapes: Cover) -> Layout:
+    return layout.model_copy(update={"covers": list(shapes)})
+
+
+def moved(cover: Cover, dx: float, dy: float) -> Cover:
+    return cover.model_copy(update={"points": [(x + dx, y + dy) for x, y in cover.points]})
+
+
+def off_and_barriers(layout: Layout) -> tuple[int, int]:
+    """Cells off the map, and the scene's barriers at the gap (not on an open edge)."""
+    off = int((~map_area(layout, Grid.from_layout(layout))).sum())
+    edges = sum(len(e.segments) for e in open_edges(layout))
+    return off, sum(s.name == "barrier" for s in scene_spec(layout).primitives) - edges
+
+
+def test_the_fence_shuts_the_ground_the_answer_names() -> None:
+    assert int(taken(FENCED, POINT).sum()) == 0
+    assert off_and_barriers(FENCED) == off_and_barriers(BASE) == (OFF, 1)
+
+
+HALF = add_fence(BASE, AddFence(a=(6.0, 30.5), b=(7.0, 31.75))).covers[-1]
+GROWN = slanted([*WALLS[:2], ((45.0, 36.0), (8.0, 32.0)), WALLS[3]]).walls
+SHRUNK = slanted([*WALLS[:2], ((45.0, 36.0), (7.0, 33.0)), WALLS[3]]).walls
+# Each row: the base, its edit, the answer kept or not, and cells off the map after the save.
+FENCE_CASES = {
+    "F1 the fence taken out": (FENCED, covers(FENCED), True, OFF),
+    "F3 the fence dragged off the gap": (FENCED, covers(FENCED, moved(FENCE, 20, -15)), True, OFF),
+    "F4 the fence cut to half": (FENCED, covers(FENCED, HALF), True, OFF),
+    "F8 one of two fences taken out": (TWICE, covers(TWICE, TWICE.covers[0]), True, OFF),
+    "F8 both fences taken out": (TWICE, covers(TWICE), True, OFF),
+    "F9 taken out, the region grows": (
+        FENCED,
+        covers(FENCED).model_copy(update={"walls": GROWN}),
+        False,
+        JOINED,
+    ),
+    "F9 taken out, the region shrinks": (
+        FENCED,
+        covers(FENCED).model_copy(update={"walls": SHRUNK}),
+        True,
+        3249,
+    ),
+}
+
+
+@pytest.mark.parametrize("base, edited, kept, off", FENCE_CASES.values(), ids=FENCE_CASES.keys())
+def test_an_approved_fence_does_not_change_what_the_answer_names(
+    base: Layout, edited: Layout, kept: bool, off: int
+) -> None:
+    out = kept_outside(edited, base)
+    assert out.outside == (BASE.outside if kept else [])
+    assert off_and_barriers(out) == (off, 1 if kept else 0)
+
+
+def test_f2_a_save_that_keeps_the_fence_keeps_the_answer_for_a_later_save() -> None:
+    x, y = FENCED.markers.objective
+    markers = FENCED.markers.model_copy(update={"objective": (x - 0.3, y)})
+    first = kept_outside(FENCED.model_copy(update={"markers": markers}), FENCED)
+    assert first.outside == BASE.outside
+    second = kept_outside(covers(first), first)
+    assert second.outside == BASE.outside and off_and_barriers(second) == (OFF, 1)
+    assert kept_outside(FENCED, FENCED) == FENCED  # an unchanged save is still no change
+
+
+def area(layout: Layout) -> bytes:
+    return map_area(layout, Grid.from_layout(layout)).tobytes()
+
+
+def test_f5_a_border_fence_taken_out_gives_the_map_back_and_keeps_the_gaps_answer() -> None:
+    open_top = answered(make(**{**SLANTED, "walls": WALLS[1:]}))
+    assert open_top.outside == BASE.outside
+    fenced = add_fence(open_top, GAP)
+    (edge,) = open_edges(fenced)
+    both = add_border(fenced, AddBorder(points=list(edge.points), ring=edge.ring))
+    for edited in (covers(both, both.covers[0]), covers(both)):
+        assert kept_outside(edited, both).outside == BASE.outside
+    assert area(kept_outside(covers(both), both)) == area(open_top)
+
+
+def test_f6_the_users_own_cover_across_the_gap_is_read_as_before() -> None:
+    drawn = kept_outside(covers(BASE, FENCE.model_copy(update={"fence": False})), BASE)
+    assert drawn.outside == []  # it takes no ground, as a wall over the point does
+    after = kept_outside(covers(drawn), drawn)
+    assert after.outside == [] and off_and_barriers(after) == (JOINED, 0)  # as O7

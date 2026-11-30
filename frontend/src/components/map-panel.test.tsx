@@ -429,3 +429,56 @@ test("a later playtest: the bots line and kill zones are fetched again for the n
   expect(within(bots).getByText("not fair")).toBeInTheDocument();
   expect(killCells()).toHaveLength(3);
 });
+
+test("Edit map swaps the editor in for the map and rules; Cancel with no edits brings them back", async () => {
+  render(<MapPanel runId="r1" events={played} />);
+  await screen.findByRole("region", { name: "Rule results" });
+  fireEvent.click(screen.getByRole("button", { name: "Edit map" }));
+  expect(screen.getByRole("region", { name: "Map editor" })).toBeInTheDocument();
+  expect(screen.queryByTestId("map-2d")).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Rule results" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(await screen.findByTestId("map-2d")).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Rule results" })).toBeInTheDocument();
+});
+
+test("no Edit map button before the map is there", () => {
+  render(<MapPanel runId="r1" events={[]} />);
+  expect(screen.queryByRole("button", { name: "Edit map" })).not.toBeInTheDocument();
+});
+
+test("an edit made on the canvas: Cancel asks, Keep editing keeps it, Discard returns to the original map", async () => {
+  // The canvas shows -2..82 by -2..62 m across 840 x 640 px: 10 px per metre.
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
+    left: 0, top: 0, width: 840, height: 640, right: 840, bottom: 640, x: 0, y: 0, toJSON: () => ({}),
+  });
+  const walls = () => document.querySelectorAll('[data-kind="wall"]');
+  const tap = (x: number, y: number) => {
+    const at = { clientX: (x + 2) * 10, clientY: (y + 2) * 10, button: 0, pointerId: 1 };
+    fireEvent.pointerDown(screen.getByTestId("map-editor-canvas"), at);
+    fireEvent.pointerUp(screen.getByTestId("map-editor-canvas"), at);
+  };
+
+  render(<MapPanel runId="r1" events={played} />);
+  await screen.findByRole("region", { name: "Rule results" });
+  expect(walls()).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Edit map" }));
+  fireEvent.click(screen.getByRole("button", { name: "Wall" }));
+  tap(50, 40);
+  tap(60, 40);
+  expect(walls()).toHaveLength(2);
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByText("Discard your changes?")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+  expect(screen.getByRole("region", { name: "Map editor" })).toBeInTheDocument();
+  expect(walls()).toHaveLength(2);
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+  expect(await screen.findByTestId("map-2d")).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Map editor" })).not.toBeInTheDocument();
+  expect(walls()).toHaveLength(1); // the original layout
+  expect(screen.getByRole("region", { name: "Rule results" })).toBeInTheDocument();
+  vi.restoreAllMocks();
+});

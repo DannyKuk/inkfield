@@ -296,3 +296,13 @@ Code: `find_clashes`, `clash_ask` and `settle_clashes` in `app/reader/outside.py
 3. "Keep all of that" changes only the "outside" answers that cut the region off (rule 2), never an unrelated one.
 
 **Speed.** The check runs only with two or more "outside" answers: one `cut_off_ground` and one `map_area` per "outside" answer per clash; on seed 1619 44 ms with the clash, 25 ms without; nothing with one "outside" answer.
+
+## An open gap stays open in the scene (#259)
+
+**Decision (user).** A gap in the outline stays open, as drawn, so the scenery outside can be seen through it. Where the map area closes a gap (the closing line from a free wall end to the nearest wall, with ground off the map beside it: `open_gaps` in `app/rules/map_area.py`), the scene and the `.glb` get an invisible barrier: players see through it but can't walk through it. A real wall or fence there is only ever a proposal the user approves, never added on its own. Nothing is added to the drawing or the layout JSON, and the bots already stay inside the map area.
+
+- **Where.** One barrier per closing that `open_gaps` returns, so it follows the user's "outside" answers: a gap with no answer is not closed and gets no barrier. Doors between rooms inside the outline are not closings with ground off the map beside them, so they get none.
+- **Shape.** A box on the closing line, as long as the closing, as thick and as tall as a theme wall (`edge_barrier` in `app/scene/generators.py`; it is not a model tool). It is added after every drawn part, so no other part's material pick moves.
+- **Name.** `barrier-colonly` (`barrier_001-colonly`, ...), Godot's collision-only suffix (see [scene.md](scene.md)): Godot keeps the collision and drops the mesh. Blender hides it from the preview render. It still sits in the `.glb`, so three.js and other tools would show it: the 3D viewer hides every `-colonly` node (`hideCollisionOnly` in `frontend/src/lib/scene-view.ts`) and still stops the walker at it.
+- **Checked in Godot 4.7.2** (paper sample, industrial): `barrier-colonly` imports as a `StaticBody3D` named `barrier` with one `CollisionShape3D` (a trimesh) and no `MeshInstance3D`; the other 102 `-col` meshes became bodies as before.
+- **Footprint test.** The scene footprint test skips collision-only parts: the barrier lies on the gap line, outside every drawn shape.

@@ -10,7 +10,7 @@ from PIL import Image
 
 from app.agent import read_stage
 from app.agent.runs import PipelineRunner, RunStatus
-from app.layout import MAX_WALLS
+from app.layout import MAX_COVER_POINTS, MAX_WALLS
 from app.settings import Settings
 from tests.test_pipeline_stages import alive_in_group, assert_group_ends
 
@@ -166,4 +166,38 @@ def test_a_reading_over_a_cap_fails_the_run_with_what_to_do(
         f"The sketch has too much in it to check: {MAX_WALLS + 1} walls, and a map can have at"
         f" most {MAX_WALLS}. Draw fewer or straighter lines (a wavy line is read as many short"
         " walls) and try again."
+    )
+
+
+# A traced shape with one corner more than a cover may have, built the way the reader builds it.
+TOO_MANY_CORNERS = (
+    "-c",
+    "import pickle, sys, numpy as np; from app.layout import MAX_COVER_POINTS;"
+    " from app.reader.parts import Shape; from app.reader.sketch import PixelReading, to_metres;"
+    " ring = [(10 + i % 8, 10 + i // 8) for i in range(MAX_COVER_POINTS + 1)];"
+    " p = PixelReading(size_px=(40, 30), ink=np.zeros((30, 40), bool));"
+    " p.covers.append(Shape(points=ring, height='low', outline=np.zeros((1, 1, 2))));"
+    " sys.stdout.buffer.write(pickle.dumps(to_metres(p)))",
+)
+
+
+def test_a_shape_over_the_corner_cap_fails_the_run_with_the_plain_message(
+    settings: Settings, upload: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(read_stage, "WORKER_ARGS", TOO_MANY_CORNERS)
+
+    async def go():
+        async with PipelineRunner.open(settings) as runner:
+            run_id, graph_input = runner.create(upload=str(upload))
+            with pytest.raises(read_stage.ReadError):
+                await runner.run(run_id, graph_input)
+            return await runner.view(run_id)
+
+    run = asyncio.run(go())
+    assert run.status is RunStatus.FAILED
+    assert "code 1" not in run.error
+    assert run.error.endswith(
+        f"The sketch has too much in it to check: {MAX_COVER_POINTS + 1} corners on one cover,"
+        f" and a map can have at most {MAX_COVER_POINTS}. Draw fewer or straighter lines (a wavy"
+        " line is read as many short walls) and try again."
     )

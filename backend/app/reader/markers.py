@@ -1,16 +1,31 @@
 """Jev reads the small cutouts as A, B, X or other: the only text on the sketch that is read."""
 
 import io
-from collections.abc import Collection
+from collections.abc import Collection, Sequence, Sized
 from dataclasses import dataclass, replace
 
 import numpy as np
 from PIL import Image
 
-from app.layout import Layout, Markers
+from app.layout import Cover, Layout, Markers, over_a_cap
 from app.llm.decision import AskUser, Choice, ChoiceAnswer, DecisionClient, Picture
 from app.prompts import load_prompt, prompt_options, prompt_sections
 from app.reader.sketch import Cutout, Reading
+
+TOO_MUCH = "The sketch has too much in it to check"
+TOO_MUCH_FIX = (
+    "Draw fewer or straighter lines (a wavy line is read as many short walls) and try again."
+)
+
+
+class ReadError(ValueError):
+    """The sketch cannot become a layout; the message is for the user."""
+
+
+def refuse_over_cap(walls: Sized, covers: Sequence[Cover]) -> None:
+    if too_many := over_a_cap(walls, covers):
+        raise ReadError(f"{TOO_MUCH}: {too_many}. {TOO_MUCH_FIX}")
+
 
 LETTERS = ("A", "B", "X")
 OTHER = "other"
@@ -150,6 +165,7 @@ def place_markers(
         if cutout.read_as == "marker" and not any(cutout is c for c in gone):
             covers += [cutout.fallback_cover] if cutout.fallback_cover else []
             walls += cutout.fallback_walls
+    refuse_over_cap(walls, covers)  # blobs give back what the reader never counted
     point = {name: reading.cutouts[i].position[:2] for name, i in at.items()}
     markers = Markers(spawn_a=point["A"], spawn_b=point["B"], objective=point["X"])
     return replace(reading, walls=walls, covers=covers, markers_confirmed=True), markers

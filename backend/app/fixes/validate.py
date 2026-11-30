@@ -33,23 +33,34 @@ def validate(
     before_results: list[RuleResult] | None = None,
 ) -> Layout:
     """The layout after the actions, or ActionRefused with the first failing step's reason."""
+    return validated(before, round_no, actions, before_results)[0]
+
+
+def validated(
+    before: Layout,
+    round_no: int,
+    actions: list[FixAction],
+    before_results: list[RuleResult] | None = None,
+) -> tuple[Layout, list[RuleResult]]:
+    """`validate`, with the rules' results on the layout after (as `check` gives them)."""
     check_round(before, round_no, actions)
     after = apply_actions(before, round_no, actions)  # refuses points outside size_m
-    check_change(before, after, before_results)
-    return after
+    return after, check_change(before, after, before_results)
 
 
 def check_change(
     before: Layout, after: Layout, before_results: list[RuleResult] | None = None
-) -> None:
-    """Steps 2-6 on what changed between two layouts; `before_results` saves a rules run."""
+) -> list[RuleResult]:
+    """Steps 2-6 on what changed between two layouts; `before_results` saves a rules run.
+
+    Returns the rules' results on `after`, as `check` gives them."""
     grid = Grid.from_layout(before)
     _check_called_outside(before, after, grid)
     _check_move_cap(before, after)
     _check_on_map(before, after, grid)
     _check_clearance(before, after)
     _check_keep_out(before, after)
-    _check_no_regression(before, after, before_results)
+    return _check_no_regression(before, after, before_results)
 
 
 def _m(value: float) -> str:
@@ -230,14 +241,16 @@ def _check_keep_out(before: Layout, after: Layout) -> None:
 
 def _check_no_regression(
     before: Layout, after: Layout, before_results: list[RuleResult] | None
-) -> None:
+) -> list[RuleResult]:
     ctx = RuleContext(after)
     for team, route in ctx.main_routes.items():
         if route is None:
             raise ActionRefused(f"spawn {team} can't walk to X after the change")
     had = {r.id: r for r in (before_results or check(before)) if r.kind == "must"}
+    results: list[RuleResult] = []
     for fn in load_rules().values():
         result = fn(ctx)
+        results.append(result)
         old = had.get(result.id)
         if old is None or result.passed:
             continue
@@ -256,6 +269,7 @@ def _check_no_regression(
                 f"rule {result.id} ({result.name}) fails before and gets worse after: "
                 f"{change}. {explanation}"
             )
+    return results
 
 
 def _share(ctx: RuleContext) -> float | None:

@@ -353,6 +353,27 @@ def test_a_playtest_that_takes_too_long_is_stopped(monkeypatch: pytest.MonkeyPat
 
 
 @pytest.mark.real_stages
+def test_a_playtest_over_its_time_fails_the_run_with_a_plain_message(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(playtest_stage, "TIMEOUT_S", 0.5)
+    settings = Settings(_env_file=None, data_dir=tmp_path / "data")
+
+    async def go() -> list[Any]:
+        async with PipelineRunner.open(settings) as runner:
+            run_id, graph_input = runner.create(layout=mirrored_json())
+            with pytest.raises(playtest_stage.PlaytestError):
+                await runner.run(run_id, graph_input)
+            view = await runner.view(run_id)
+            assert view.status is RunStatus.FAILED
+            return runner.history.after(run_id)
+
+    errors = [e.data for e in asyncio.run(go()) if e.event == "error"]
+    assert errors == [{"stage": "playtest", "message": f"PlaytestError: {playtest_stage.TOO_LONG}"}]
+    assert "smaller map" in playtest_stage.TOO_LONG
+
+
+@pytest.mark.real_stages
 @pytest.mark.parametrize(
     "script",
     [

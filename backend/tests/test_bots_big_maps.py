@@ -1,19 +1,22 @@
 """Large maps: the playtest builds each arena once, and the bots' sight answers as `Sight` does."""
 
+import asyncio
 import io
 import json
+import os
 import random
+import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from app.agent import playtest_worker
+from app.agent import playtest_stage, playtest_worker
 from app.bots import Arena, play_round, playtest, run, runs
 from app.bots import arena as arena_module
 from app.bots.arena import PairSight
-from app.layout import Layout
+from app.layout import MAX_ALL_COVER_POINTS, MAX_COVERS, MAX_SIDE_M, MAX_WALLS, Layout
 from app.rules.sight import Sight
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -149,3 +152,41 @@ def test_the_playtest_child_plays_its_batches_through_one_runs_call(monkeypatch,
     playtest_worker.main()
     lines = capsys.readouterr().out.splitlines()
     assert calls == [[7, 8]] and len(lines) == 2
+
+
+def slowest_at_the_caps() -> Layout:
+    """The slowest playtest found within the caps: an outline, then every wall and cover edge laid
+    nearly corner to corner in one band, so each one's box covers most of the map."""
+    side = MAX_SIDE_M
+    corners = [(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)]
+    walls = [{"a": corners[i - 1], "b": corners[i]} for i in range(4)]
+    for k in range(MAX_WALLS - 4):
+        o = 0.3 * k
+        walls.append({"a": [10 + o, 2.0], "b": [248.0, 240.0 - o]})
+    covers = []
+    for k in range(MAX_COVERS):
+        o = 0.3 * k + 0.15
+        points = [[10 + o, 2.0], [248.0, 240.0 - o], [248.0, 240.1 - o], [10.1 + o, 2.0]]
+        covers.append({"points": points, "height": "full"})
+    markers = {"spawn_a": [15.0, 235.0], "spawn_b": [140.0, 235.0], "objective": [40.0, 180.0]}
+    data = {"version": 1, "size_m": [side, side], "walls": walls, "covers": covers}
+    return Layout.model_validate({**data, "markers": markers})
+
+
+def test_the_slowest_map_fills_the_caps_and_stops_within_the_backstop():
+    layout = slowest_at_the_caps()
+    assert layout.size_m == (MAX_SIDE_M, MAX_SIDE_M)
+    assert (len(layout.walls), len(layout.covers)) == (MAX_WALLS, MAX_COVERS)
+    assert sum(len(c.points) for c in layout.covers) == MAX_ALL_COVER_POINTS
+    assert playtest_stage.TIMEOUT_S >= 3 * playtest_stage.BUDGET_S
+
+
+@pytest.mark.skipif(os.environ.get("CI") == "true", reason="timing depends on the machine")
+@pytest.mark.serial
+@pytest.mark.real_stages
+def test_the_slowest_map_within_the_caps_plays_within_the_budget():
+    layout = slowest_at_the_caps().model_dump(mode="json")
+    start = time.perf_counter()
+    report = asyncio.run(playtest_stage.playtest_layout(layout, 0, lambda _: None))
+    assert time.perf_counter() - start < playtest_stage.BUDGET_S  # about 35 s on a laptop
+    assert report["rounds"] == playtest_stage.BATCHES * playtest_stage.ROUNDS_PER_BATCH

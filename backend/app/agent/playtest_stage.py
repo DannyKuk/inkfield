@@ -24,9 +24,11 @@ ROUNDS_PER_BATCH = 1000  # per arrangement; the sides are swapped for as many ag
 FAIR_BAND = (0.45, 0.55)  # for each of the three win shares in `is_fair`
 BACKEND_DIR = Path(__file__).resolve().parents[2]  # the child imports `app` from here
 WORKER_ARGS = ("-m", "app.agent.playtest_worker")
-TIMEOUT_S = 900.0  # a backstop: a normal playtest takes seconds, even on a busy machine
+BUDGET_S = 60.0  # a playtest within the size caps on 8 workers; the slowest map found: 35 s
+TIMEOUT_S = 3 * BUDGET_S  # a backstop: only a broken or badly overloaded run trips it
 READ_GRACE_S = 10.0  # after the child is gone, its output must end within this
 STDERR_TAIL_BYTES = 2000  # of the child's stderr, kept for the log
+TOO_LONG = "The bots took too long on this map; a smaller map or fewer long walls plays faster"
 MAX_LINE_BYTES = 2**24  # one batch result per line; kill zones of a large map are tens of KB
 
 Progress = Callable[[float], None]
@@ -165,7 +167,7 @@ async def _play_batches(
             {reader, waiter}, timeout=TIMEOUT_S, return_when=asyncio.FIRST_COMPLETED
         )
         if not done:
-            problem = "The bots took too long"
+            problem = TOO_LONG
         elif reader in done and reader.exception():
             problem = str(reader.exception())
         else:

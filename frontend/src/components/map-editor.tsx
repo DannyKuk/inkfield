@@ -1,9 +1,10 @@
 "use client";
 
 import { Minus, Plus } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { EditorCanvas } from "@/components/editor-canvas";
+import { EditorRules } from "@/components/editor-rules";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -30,7 +31,10 @@ import {
   zoomText,
 } from "@/lib/editor/view";
 import type { Viewport } from "@/lib/editor/view";
+import { createApi } from "@/lib/api";
+import type { LayoutCheck } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
+import { useLiveCheck } from "@/lib/use-live-check";
 
 const TOOLS: { tool: Tool; label: string; name: string; hint: string }[] = [
   { tool: "select", label: "Select", name: "Select", hint: "Move or resize a wall end, a cover or a marker" },
@@ -48,8 +52,13 @@ export function MapEditor({
   layout,
   onCancel,
   footer,
+  baseUrl,
+  check,
 }: {
   layout: Layout;
+  baseUrl?: string;
+  /** Rule check of a layout; defaults to the server's. Keep it the same function between renders. */
+  check?: (layout: Layout, signal: AbortSignal) => Promise<LayoutCheck>;
   /** Called once the user has left the editor, after confirming if there were edits. */
   onCancel: () => void;
   /** Extra footer buttons, given the map as edited so far. */
@@ -62,6 +71,8 @@ export function MapEditor({
   const [asking, setAsking] = useState(false);
 
   const draft = state.layout;
+  const checkLayout = useMemo(() => check ?? createApi({ baseUrl }).checkLayout, [check, baseUrl]);
+  const live = useLiveCheck(draft, checkLayout);
   const dirty = !sameDraft(draft, start);
   const size = draft.size_m;
   const empty = draft.walls.length === 0 && draft.covers.length === 0;
@@ -113,14 +124,19 @@ export function MapEditor({
 
       {empty && <p className="text-sm text-muted-foreground">Pick a tool and click on the map to start.</p>}
 
-      <EditorCanvas state={state} onState={setState} viewport={viewport} onViewport={setViewport} onCursor={setCursor} />
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="flex min-w-0 flex-col gap-3">
+          <EditorCanvas state={state} onState={setState} viewport={viewport} onViewport={setViewport} onCursor={setCursor} />
 
-      <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums" data-testid="editor-status">
-        <span aria-label="Cursor">{cursorText(cursor)}</span>
-        <span>snap {GRID} m</span>
-        <span>Map {sizeText(draft)}</span>
-        {viewport.zoom > 1 && <span>Scroll to zoom, hold Space and drag to move</span>}
-      </p>
+          <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums" data-testid="editor-status">
+            <span aria-label="Cursor">{cursorText(cursor)}</span>
+            <span>snap {GRID} m</span>
+            <span>Map {sizeText(draft)}</span>
+            {viewport.zoom > 1 && <span>Scroll to zoom, hold Space and drag to move</span>}
+          </p>
+        </div>
+        <EditorRules live={live} onRetry={live.retry} />
+      </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button variant="outline" onClick={cancel}>

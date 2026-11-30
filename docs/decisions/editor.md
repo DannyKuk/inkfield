@@ -143,3 +143,10 @@ Where the table is silent, the code does this. Each is a unit test.
 - **Status line:** shows the cursor itself in metres at 0.1 m for every tool (not the snapped point, which is drawn on the map), "Cursor off the map" outside the map, the snap size and the map size.
 - **Refusals:** the reason shows in a tooltip next to the cursor for 2.5 seconds, and for as long as a drag is refused; a refused drag shows the item in red.
 
+
+## Live rule results (#342)
+
+- **When:** the rules are checked 300 ms after the last edit (the map as drawn, through `POST /check`), also once when the editor opens. A new edit cancels the wait and drops the answer to the older map, even one that is already on its way.
+- **While waiting:** the last result stays, faded, until the new one arrives; if the check fails, an alert with Try again shows over the faded last result.
+- **Missing marker:** nothing is asked; the panel says "Place A, B and X to check the rules".
+- **Bots:** always "Bots: not run yet" in the editor; they run on Save and re-check.

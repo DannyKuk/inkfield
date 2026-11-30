@@ -1,10 +1,10 @@
 "use client";
 
-import { Minus, Plus } from "lucide-react";
-import { useMemo, useState } from "react";
-import type { ReactNode } from "react";
+import { LoaderCircle, Minus, Plus } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { EditorCanvas } from "@/components/editor-canvas";
 import { EditorRules } from "@/components/editor-rules";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,10 +17,12 @@ import {
 import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { draftFrom, initEditor, setTool } from "@/lib/editor";
-import type { Draft, EditorState, Point, Tool } from "@/lib/editor";
+import { draftFrom, initEditor, setTool, toLayout } from "@/lib/editor";
+import type { EditorState, Point, Tool } from "@/lib/editor";
 import { sameDraft, sizeText } from "@/lib/editor/draft";
 import { GRID } from "@/lib/editor/geometry";
+import { isTyping, keyAction } from "@/lib/editor/keys";
+import { saveProblem } from "@/lib/editor/save-problem";
 import {
   MAX_ZOOM,
   MIN_ZOOM,
@@ -55,7 +57,7 @@ const TOOLS: { tool: Tool; label: string; name: string; hint: string }[] = [
 export function MapEditor({
   layout,
   onCancel,
-  footer,
+  onSave,
   baseUrl,
   check,
   photoUrl,
@@ -68,14 +70,16 @@ export function MapEditor({
   check?: (layout: Layout, signal: AbortSignal) => Promise<LayoutCheck>;
   /** Called once the user has left the editor, after confirming if there were edits. */
   onCancel: () => void;
-  /** Extra footer buttons, given the map as edited so far. */
-  footer?: (draft: Draft, dirty: boolean) => ReactNode;
+  /** Saves the map; a rejection keeps the editor open with the edits, and its reason is shown. */
+  onSave?: (layout: Layout) => Promise<void>;
 }) {
   const [start] = useState(() => draftFrom(layout));
   const [state, setState] = useState<EditorState>(() => initEditor(start));
   const [viewport, setViewport] = useState<Viewport>(() => initialViewport(start.size_m));
   const [cursor, setCursor] = useState<Point | null>(null);
   const [asking, setAsking] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const [photoOn, setPhotoOn] = useState(true);
   const [photoOpacity, setPhotoOpacity] = useState(DEFAULT_PHOTO_OPACITY);
   const hasPhoto = usePhoto(photoUrl) === "ready";
@@ -97,10 +101,38 @@ export function MapEditor({
     else onCancel();
   }
 
+  const whole = toLayout(draft);
+  const canSave = !!onSave && !!whole && dirty && !saving;
+
+  async function save() {
+    if (!onSave || !whole || !canSave) return;
+    setSaving(true);
+    setProblem(null);
+    try {
+      await onSave(whole);
+    } catch (error) {
+      setProblem(saveProblem(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (keyAction(event) !== "save") return;
+      event.preventDefault(); // never the browser's own save dialog
+      if (!isTyping(event.target) && !asking) void save();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // `save` reads the latest state through the values below
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, saving, dirty, asking, onSave]);
+
   return (
     <section aria-label="Map editor" className="flex flex-col gap-3">
       <TooltipProvider>
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div inert={saving} className="flex flex-wrap items-center justify-between gap-2">
           <ToggleGroup
             aria-label="Tools"
             variant="outline"
@@ -153,7 +185,7 @@ export function MapEditor({
 
       {empty && <p className="text-sm text-muted-foreground">Pick a tool and click on the map to start.</p>}
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div inert={saving} className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex min-w-0 flex-col gap-3">
           <EditorCanvas
             state={state}
@@ -174,11 +206,23 @@ export function MapEditor({
         <EditorRules live={live} onRetry={live.retry} />
       </div>
 
+      {problem && (
+        <Alert variant="destructive">
+          <AlertTitle>The map was not saved</AlertTitle>
+          <AlertDescription>{problem}</AlertDescription>
+        </Alert>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button variant="outline" onClick={cancel}>
+        <Button variant="outline" disabled={saving} onClick={cancel}>
           Cancel
         </Button>
-        {footer?.(draft, dirty)}
+        {onSave && (
+          <Button disabled={!canSave} onClick={() => void save()}>
+            {saving && <LoaderCircle className="animate-spin" aria-hidden />}
+            {saving ? "Saving…" : "Save and re-check"}
+          </Button>
+        )}
       </div>
 
       <Dialog open={asking} onOpenChange={setAsking}>

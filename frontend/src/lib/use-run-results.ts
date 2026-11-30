@@ -81,7 +81,7 @@ export function useRunResults(
   events: readonly RunEvent[],
   baseUrl?: string,
 ): RunResults {
-  const layoutKey = finishedCount(events, ["read", "apply"]);
+  const layoutKey = finishedCount(events, ["read", "apply"]) + events.filter((e) => e.event === "edited").length;
   const checkKey = finishedCount(events, ["check"]);
   const layout = useLoad(runId, layoutKey > 0, layoutKey, async () => {
     const run = await createApi({ baseUrl }).getRun(runId);

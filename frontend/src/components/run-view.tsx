@@ -54,7 +54,7 @@ export function RunView({ runId }: { runId: string }) {
             {fixRound && <FixProgress view={fixRound} stopping={stop.requested} onStop={stop.request} onKeep={stop.cancel} />}
           </div>
         }
-        map={<MapPanel runId={runId} events={run.events} />}
+        map={<MapPanel runId={runId} events={run.events} onSaved={run.reopen} />}
         viewer={<ThreePanel runId={runId} events={run.events} />}
         history={<RoundHistory runId={runId} events={run.events} />}
       />

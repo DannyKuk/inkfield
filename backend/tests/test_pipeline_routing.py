@@ -52,6 +52,13 @@ def skip_to(settings: Settings, round_no: int, calls: Calls | None = None) -> An
     return run
 
 
+def past_openings(settings: Settings, run: Any, calls: Calls | None = None) -> Any:
+    """Keeps the openings open: after the rounds the paper sample's gap gets a fence card."""
+    while run.status is RunStatus.WAITING and run.question["kind"] == "openings":
+        run = reply(settings, run, SKIP, calls)
+    return run
+
+
 def scene_of(settings: Settings, run_id: str) -> dict[str, Any]:
     return state_of(settings, run_id)["scene"]
 
@@ -73,7 +80,7 @@ def test_a_failing_suggest_rule_does_not_start_a_round(
     check = passing()
     check["rules"][3] = {**check["rules"][3], "kind": "suggest", "passed": False}
     canned(monkeypatch, check, FAIR)
-    run = start_run(settings)
+    run = past_openings(settings, start_run(settings))
     assert (run.status, run.stage) == (RunStatus.DONE, "scene")
     assert scene_of(settings, run.id)["note"] is None
 
@@ -86,14 +93,14 @@ def test_the_rounds_start_when_the_bots_find_it_unfair_and_the_rules_pass(
     assert ask(run)["failing"] == [12]
 
 
-def test_a_met_goal_goes_straight_to_the_scene(
+def test_a_met_goal_goes_through_the_openings_step_to_the_scene(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     canned(monkeypatch, passing(), FAIR)
     calls = Calls()
-    run = start_run(settings, calls)
+    run = start_run(settings, calls, "digital-sketch")
     assert (run.status, run.stage) == (RunStatus.DONE, "scene")
-    assert calls.order == ["read", "check", "playtest", "scene"]
+    assert calls.order == ["read", "check", "playtest", "openings", "scene"]  # no open gap
     assert scene_of(settings, run.id)["note"] is None  # nothing left to say
 
 
@@ -110,7 +117,7 @@ def test_a_fix_that_meets_the_goal_ends_the_rounds(
     monkeypatch.setattr("app.agent.stubs.playtest", lambda n: UNFAIR if n == 1 else FAIR)
     calls = Calls()
     run = start_run(settings, calls)
-    run = reply(settings, run, "move_spawn_b", calls)
+    run = past_openings(settings, reply(settings, run, "move_spawn_b", calls), calls)
     assert (run.status, run.stage) == (RunStatus.DONE, "scene")
     assert calls.nodes["propose_fixes"] == 1  # round 2 was never asked
     assert scene_of(settings, run.id)["layout_version"] == 2
@@ -134,7 +141,7 @@ def test_skip_after_round_4_builds_the_scene_with_a_note(settings: Settings) -> 
     calls = Calls()
     run = skip_to(settings, 4, calls)
     assert ask(run)["problem"] == "no_safe_change"
-    run = reply(settings, run, SKIP, calls)
+    run = past_openings(settings, reply(settings, run, SKIP, calls), calls)
     assert (run.status, run.stage) == (RunStatus.DONE, "scene")
     assert calls.nodes["scene"] == 1 and calls.nodes["propose_fixes"] == 4
     scene = scene_of(settings, run.id)
@@ -161,6 +168,7 @@ def test_a_fix_in_round_4_is_checked_then_the_scene_is_built_with_a_note(
     run = reply(settings, run, SKIP, calls)
     assert ask(run)["round"] == 4 and ask(run)["options"]
     run = reply(settings, run, ask(run)["options"][0]["id"], calls)
+    run = past_openings(settings, run, calls)
     assert (run.status, run.stage) == (RunStatus.DONE, "scene")
     assert calls.nodes["playtest"] == 2  # the fix was played again, then no round 5
     scene = scene_of(settings, run.id)
@@ -227,10 +235,70 @@ def test_no_safe_change_offers_skip_and_stop_only(settings: Settings) -> None:
         with pytest.raises(InvalidAnswer):
             reply(settings, run, wrong)
     assert ask(with_runner(settings, lambda r: r.view(run.id)))["round"] == 4
-    assert reply(settings, run, SKIP).status is RunStatus.DONE
+    assert past_openings(settings, reply(settings, run, SKIP)).status is RunStatus.DONE
 
 
 def test_retry_cannot_be_chosen_again_after_it_worked(settings: Settings) -> None:
     run = reply(settings, skip_to(settings, 3), RETRY)
     with pytest.raises(InvalidAnswer):
         reply(settings, run, RETRY)
+
+
+def test_an_approved_fence_makes_a_new_version_and_the_rules_and_bots_run_again(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    canned(monkeypatch, passing(), FAIR)
+    calls = Calls()
+    run = start_run(settings, calls)  # the goal is met: no fix round, the paper sample's gap
+    found = ask(run)
+    assert (found["kind"], found["stop"], found["retry"]) == ("openings", None, None)
+    (card,) = found["options"]
+    assert card["label"].startswith("Add a low fence across the 2.9 m opening")
+    run = reply(settings, run, card["id"], calls)
+    assert (run.status, run.stage) == (RunStatus.DONE, "scene")
+    assert calls.order == [
+        *("read", "check", "playtest", "openings", "approve_fence"),
+        "approve_fence",  # it asks again on resume, and takes the answer
+        *("apply_fence", "check", "playtest", "openings", "scene"),  # no gap left: no question
+    ]
+    state = state_of(settings, run.id)
+    first, fenced = state["layout_versions"]
+    assert fenced == {
+        "version": 2,
+        "stage": "apply_fence",
+        "note": card["label"],
+        "layout": card["after"],
+        "option": "fence_1",
+        "cost": 3.0,
+    }
+    assert fenced["layout"]["covers"] == [*first["layout"]["covers"], card["after"]["covers"][-1]]
+    assert [state[s]["layout_version"] for s in ("check", "playtest", "scene")] == [2, 2, 2]
+
+
+def test_keeping_the_opening_open_changes_nothing(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    canned(monkeypatch, passing(), FAIR)
+    calls = Calls()
+    run = reply(settings, start_run(settings, calls), SKIP, calls)
+    assert (run.status, run.stage) == (RunStatus.DONE, "scene")
+    assert calls.order[-2:] == ["approve_fence", "scene"] and calls.nodes["check"] == 1
+    assert [v["version"] for v in state_of(settings, run.id)["layout_versions"]] == [1]
+    assert scene_of(settings, run.id)["layout_version"] == 1
+
+
+def test_a_fence_answer_must_be_a_card_or_skip(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    canned(monkeypatch, passing(), FAIR)
+    run = start_run(settings)
+    for wrong in (STOP, RETRY, "option_1"):
+        with pytest.raises(InvalidAnswer):
+            reply(settings, run, wrong)
+
+
+def test_no_openings_step_after_stop(settings: Settings) -> None:
+    calls = Calls()
+    run = reply(settings, start_run(settings, calls), STOP, calls)
+    assert (run.status, run.stage) == (RunStatus.DONE, "scene")
+    assert "openings" not in calls.nodes

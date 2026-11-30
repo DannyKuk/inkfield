@@ -1,10 +1,12 @@
 """The pipeline as a LangGraph graph.
 
     read <-> read_question (while the sketch leaves something unclear; read -> read after Jev)
-    read -> check -> playtest -> scene (when the goal is met, or the 4 rounds are used up)
+    read -> check -> playtest -> openings (when the goal is met, or the 4 rounds are used up)
     else propose_fixes -> approve -> apply -> check -> playtest ...
     approve: "retry" goes back to propose_fixes, "stop" on to the scene; a skip changes no map, so
     apply goes straight to the next round (or the scene after round 4) without playing again
+    openings -> approve_fence -> apply_fence -> check -> playtest -> openings, for the open gaps
+    left; with no card, or a skip, on to the scene. No fix round starts again in this step.
     The scene of a map that misses the goal carries a note on what still fails.
     A saved edit goes back in at check, as if `read` had just made it: a new pass from round 1.
 
@@ -27,7 +29,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 
 from app.agent import check_stage, fix_stage, playtest_stage, read_stage, scene_stage, stubs
-from app.agent.fix_contract import RETRY, STOP, fix_round_ask
+from app.agent.fix_contract import RETRY, STOP, fix_round_ask, openings_ask
 from app.agent.state import (
     MAX_FIX_ROUNDS,
     LayoutVersion,
@@ -36,6 +38,7 @@ from app.agent.state import (
     current_pass,
     current_version,
 )
+from app.fixes import fences
 from app.fixes.outcome import LAST_ROUND, outcome_of
 from app.settings import Settings, get_settings
 
@@ -201,6 +204,38 @@ def build_graph(
             out["layout_versions"] = [*versions, new]
         return out
 
+    async def openings(state: PipelineState, config: RunnableConfig) -> PipelineState:
+        seen("openings", state, config)
+        progress("openings", progress=0.0)
+        found = await _to_the_end(  # the bots block: off the event loop
+            fix_stage.openings_round,
+            current_layout(state),
+            state["check"],
+            state["playtest"],
+            settings.fix_rounds == "luna",
+        )
+        progress("openings", progress=1.0)
+        return {"openings": found, "openings_pass": current_pass(state)}
+
+    def approve_fence(state: PipelineState, config: RunnableConfig) -> PipelineState:
+        seen("approve_fence", state, config)
+        return {"fence_answer": interrupt(openings_ask(state["openings"]))}
+
+    def apply_fence(state: PipelineState, config: RunnableConfig) -> PipelineState:
+        seen("apply_fence", state, config)
+        options = state["openings"]["options"]
+        chosen = next(o for o in options if o["id"] == state["fence_answer"])
+        versions = state["layout_versions"]
+        new: LayoutVersion = {
+            "version": versions[-1]["version"] + 1,
+            "stage": "apply_fence",
+            "note": chosen["label"],
+            "layout": fences.applied(current_layout(state), chosen),
+            "option": chosen["id"],
+            "cost": chosen["cost"],
+        }
+        return {"layout_versions": [*versions, new]}
+
     async def scene(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("scene", state, config)
         version = current_version(state)
@@ -228,22 +263,35 @@ def build_graph(
     def after_apply(state: PipelineState) -> str:
         if state["layout_versions"][-1].get("round") == state["round"] - 1:
             return "check"  # a fix was applied: rules and bots look at the new map
-        return "propose_fixes" if state["round"] <= MAX_FIX_ROUNDS else "scene"
+        return "propose_fixes" if state["round"] <= MAX_FIX_ROUNDS else "openings"
 
     def after_playtest(state: PipelineState) -> str:
+        if state.get("openings_pass") == current_pass(state):
+            return "openings"  # a fence was applied: no fix round starts again
         left = outcome_of(state["check"], state["playtest"], state["round"] - 1)
-        return "propose_fixes" if left.next_round else "scene"
+        return "propose_fixes" if left.next_round else "openings"
+
+    def after_openings(state: PipelineState) -> str:
+        return "approve_fence" if state["openings"]["options"] else "scene"
+
+    def after_approve_fence(state: PipelineState) -> str:
+        ids = [o["id"] for o in state["openings"]["options"]]
+        return "apply_fence" if state["fence_answer"] in ids else "scene"
 
     g = StateGraph(PipelineState)
-    for node in (read, read_question, check, playtest, propose_fixes, approve, apply, scene):
+    nodes = (read, read_question, check, playtest, propose_fixes, approve, apply)
+    for node in (*nodes, openings, approve_fence, apply_fence, scene):
         g.add_node(node.__name__, node)
     g.add_edge(START, "read")
     g.add_conditional_edges("read", after_read, ["read", "read_question", "check"])
     g.add_edge("read_question", "read")
     g.add_edge("check", "playtest")
-    g.add_conditional_edges("playtest", after_playtest, ["scene", "propose_fixes"])
+    g.add_conditional_edges("playtest", after_playtest, ["openings", "propose_fixes"])
     g.add_edge("propose_fixes", "approve")
     g.add_conditional_edges("approve", after_approve, ["propose_fixes", "scene", "apply"])
-    g.add_conditional_edges("apply", after_apply, ["check", "propose_fixes", "scene"])
+    g.add_conditional_edges("apply", after_apply, ["check", "propose_fixes", "openings"])
+    g.add_conditional_edges("openings", after_openings, ["approve_fence", "scene"])
+    g.add_conditional_edges("approve_fence", after_approve_fence, ["apply_fence", "scene"])
+    g.add_edge("apply_fence", "check")
     g.add_edge("scene", END)
     return g.compile(checkpointer=checkpointer)

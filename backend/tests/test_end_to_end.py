@@ -19,7 +19,10 @@ from app.scene.runner import BlenderNotFound, find_blender
 from app.settings import Settings
 
 PAPER = Path(__file__).resolve().parents[2] / "docs" / "samples" / "paper-sketch.png"
-FLOW = ["read", "read_question", "check", "playtest", "propose_fixes", "approve", "apply", "scene"]
+FLOW = [
+    *("read", "read_question", "check", "playtest", "propose_fixes", "approve", "apply"),
+    *("openings", "approve_fence", "scene"),
+]
 
 
 @pytest.fixture
@@ -49,7 +52,7 @@ def reply(client: TestClient, run: dict[str, Any], answer: str) -> dict[str, Any
 
 def paper_to_scene(client: TestClient) -> dict[str, Any]:
     """Uploads the sample, keeps no wall under a letter, drops the ground behind its gap, approves
-    one fix, skips the rest."""
+    one fix, skips the rest and keeps the opening open."""
     upload = {"image": ("paper-sketch.png", PAPER.read_bytes(), "image/png")}
     response = client.post("/runs", files=upload)
     assert response.status_code == 202, response.text

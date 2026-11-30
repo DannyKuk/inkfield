@@ -86,6 +86,9 @@ async def _fix_run(layout, settings, may_start, say) -> FixRun:
         say(steps[0].line())
         while run.question:
             ask = run.question
+            if ask["kind"] == "openings":  # the recorded runs keep the openings open
+                run = await runner.answer(run_id, ask["interrupt_id"], ask["skip"])
+                continue
             n, best = ask["round"], (ask["options"] or [None])[0]
             go_on = n == MAX_FIX_ROUNDS or may_start(n + 1)
             choice = "stop" if not go_on else best["id"] if best else "skip"

@@ -1,9 +1,11 @@
-"""The fix stages: a fix round for `propose_fixes`, and the approved option's layout for `apply`."""
+"""The fix stages: a fix round, the approved option's layout, and the Openings step's cards."""
 
 import logging
 from collections.abc import Mapping
 from typing import Any
 
+from app.agent import check_stage
+from app.fixes import fences
 from app.fixes.actions import ActionRefused, apply_actions, parse_actions
 from app.fixes.memo import memo_for
 from app.fixes.propose import LlmFor
@@ -11,6 +13,7 @@ from app.fixes.rank import ROUNDS_PER_SIDE
 from app.fixes.round import Events, run_fix_round
 from app.layout import Layout
 from app.llm.factory import make_llm
+from app.rules.base import RuleResult
 from app.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -58,6 +61,22 @@ def propose_round(
         pass_no=pass_no,
     )
     return found.found(), found.cost_usd
+
+
+def openings_round(
+    layout: dict[str, Any], check: Mapping[str, Any], playtest: Mapping[str, Any], bots: bool
+) -> dict[str, Any]:
+    """The Openings step's cards; `bots` False (the stub mode) shows the current playtest."""
+    before = Layout.model_validate(layout)
+    rules = [RuleResult(**r) for r in check["rules"]]
+    play = (
+        fences.bot_play(
+            before, playtest, rules, rounds_per_side=BOT_ROUNDS_PER_SIDE, workers=WORKERS
+        )
+        if bots
+        else fences.no_bots(playtest, lambda lay: check_stage.check_layout(lay))
+    )
+    return fences.fence_cards(before, check, playtest, play)
 
 
 def applied(layout: dict[str, Any], round_no: int, option: Mapping[str, Any]) -> dict[str, Any]:

@@ -11,6 +11,9 @@ STAGES = (
     "propose_fixes",
     "approve",
     "apply",
+    "openings",
+    "approve_fence",
+    "apply_fence",
     "scene",
 )
 MAX_FIX_ROUNDS = 4  # spawns, objective, obstacles, structure
@@ -18,7 +21,7 @@ MAX_FIX_ROUNDS = 4  # spawns, objective, obstacles, structure
 
 class LayoutVersion(TypedDict):
     version: int  # 1, 2, ...
-    stage: str  # the stage that made it: "read", "apply" or "edit" (saved from the editor)
+    stage: str  # the stage that made it: "read", "apply", "apply_fence" or "edit" (the editor)
     note: str  # one line: what changed
     layout: dict[str, Any]
     round: NotRequired[int]  # made by "apply": the fix round, the approved option and its cost
@@ -40,6 +43,9 @@ class PipelineState(TypedDict, total=False):
     playtest: dict[str, Any]  # bot results
     fix_round: dict[str, Any] | None  # the question's {"options", "problem", "escalation", ...}
     approved: list[dict[str, Any]]  # one entry per answer: {"round", "answer", "pass"}
+    openings: dict[str, Any]  # the Openings step's {"options", "notes", "failing"}
+    openings_pass: int  # the pass the Openings step started in; no fix round after it
+    fence_answer: str  # the Openings question's answer: a fence's id or "skip"
     scene: dict[str, Any]
     cost_usd: Annotated[float, operator.add]  # every node adds its model spend
 

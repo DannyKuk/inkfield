@@ -121,6 +121,8 @@ def test_one_round_is_proposed_approved_and_applied(settings: Settings, round_pa
 
     chosen = ask["options"][0]
     run = answer(settings, run.id, ask["interrupt_id"], chosen["id"], calls)  # a restarted server
+    assert run.question["kind"] == "openings"  # the goal is met: a fence across the gap?
+    run = answer(settings, run.id, run.question["interrupt_id"], "skip", calls)
     assert (run.status, run.stage) == (RunStatus.DONE, "scene")
     assert calls.nodes["propose_fixes"] == 1  # the resume did not run the round again
     assert len(round_parts.luna.seen) == 1 and run.cost_usd == pytest.approx(TURN_COST)
@@ -150,6 +152,9 @@ def test_the_api_shows_the_approved_option_on_its_version(settings: Settings, ro
         run = settle(client, run_id)
         option = run["question"]["options"][1]
         body = {"interrupt_id": run["question"]["interrupt_id"], "answer": option["id"]}
+        assert client.post(f"/runs/{run_id}/answer", json=body).status_code == 202
+        run = settle(client, run_id)
+        body = {"interrupt_id": run["question"]["interrupt_id"], "answer": "skip"}  # no fence
         assert client.post(f"/runs/{run_id}/answer", json=body).status_code == 202
         run = settle(client, run_id)
     assert run["status"] == "done"

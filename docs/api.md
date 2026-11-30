@@ -98,6 +98,10 @@ Option (a card; every change is of the round's kind, [actions](decisions/fix-rou
 | `fixes` | list of numbers | Ids of the rules that fail now and hold after the change |
 | `reason` | string | One plain sentence on why this change helps |
 
+### Openings question
+
+After the fix rounds (the goal met, or round 4 done; not after `stop`) the run waits on a question with `kind` `openings` (the run's `stage` is `approve_fence`) when the outline has an open gap: a closing the map area closes, with ground called outside behind it. Each card is a low fence across one gap, widest first, at most 3: the same fields as a fix-round Option, with `actions` `[{"action": "add_fence", "a", "b"}]` (the closing) and `id` `fence_1`, `fence_2`, ... `escalation` says in one line why a gap has no card (empty when each has one); `failing` as above; `problem`, `stop` and `retry` are null. Answer a card's `id` (the fence is added, the rules and bots run again, and the step comes back for the gaps left) or `skip` (the openings stay open, the scene is built). With no card the step asks nothing ([decision](decisions/fix-rounds.md#a-low-fence-across-an-opening-260)).
+
 | `answer` | When | What happens |
 |---|---|---|
 | an option `id` | `problem` is null | The layout becomes the option's `after` (a new version, stage `apply`); the checks and the playtest run again, and the next round asks if the goal is still missed |
@@ -277,18 +281,18 @@ id: 24
 
 In the example the layouts of the question are cut down: `walls` and `covers` are left out (emptied); a real one carries the whole layout.
 
-The client sends `POST /runs/{id}/answer` with `{"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "answer": "skip"}` and gets 202. The same stream goes on: `approve` starts again and finishes, and the next round asks at once (a `skip` changes no map, so no check or playtest runs; an approved fix is applied and then checked and played again, and the run ends early with the scene when the goal is met). Three more rounds ask in the same way (round 3 fails once and offers `retry`, round 4 finds no safe change). After the last `skip` the scene is built:
+The client sends `POST /runs/{id}/answer` with `{"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "answer": "skip"}` and gets 202. The same stream goes on: `approve` starts again and finishes, and the next round asks at once (a `skip` changes no map, so no check or playtest runs; an approved fix is applied and then checked and played again, and the run ends early with the scene when the goal is met). Three more rounds ask in the same way (round 3 fails once and offers `retry`, round 4 finds no safe change). After the last `skip` the `openings` stage looks for open gaps (this map has none, so it asks nothing) and the scene is built:
 
 ```text
-: the other rounds, their questions and answers, and the scene stage starting (ids 25 to 66)
+: the other rounds, their questions and answers, the openings stage and the scene stage starting (ids 25 to 70)
 
 event: stage_finished
 data: {"stage": "scene"}
-id: 67
+id: 71
 
 event: finished
 data: {"status": "done", "cost_usd": 0.0}
-id: 68
+id: 72
 ```
 
 ## Errors

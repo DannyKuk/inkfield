@@ -250,7 +250,8 @@ def test_rule9_a_gap_in_the_outline_that_leads_off_the_map_is_no_passage(gap):
 
 def test_rule9_a_gap_in_the_outline_to_ground_still_on_the_map_counts():
     r = run_rule(9, slanted_outline(1.4, outside=False))  # markers walk the wedge until asked
-    assert r.value == 1.0 and r.location == [(20.0, 4.0)]
+    # and the gap's end is 0.7 m from the open edge above: a slit like one against a wall
+    assert r.value == 2.0 and r.location == [(19.1, 3.5), (20.0, 4.0)]
 
 
 def test_rule9_a_gap_in_a_straight_outline_at_the_sheet_edge_is_no_passage():

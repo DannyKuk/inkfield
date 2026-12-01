@@ -113,6 +113,35 @@
 - **Result:** `value` = the largest sealed area in m² (0.0 if none) against the threshold; `location` a floor cell centre inside each flagged area; the explanation carries the question for the user ("room with a missing door, or a solid block?"). With both spawns buried in cover the rule fails with `value = None`, as rules 1, 2 and 5 do.
 - **Speed:** on the samples rule 9 takes 0.2 to 2 ms (map grid built) and rule 10 2 to 3 ms; a 150-piece outline (the wall cap) takes ~3 ms for rule 9 and ~20 ms for rule 10 (obstacles and strips are filed in 4 m squares, so there is no all-pairs scan); 182 narrow doors take ~0.1 s and a field of 88 crates ~0.2 s (the 0.1 m grid covers only the ground within reach of a narrow gap; most gaps are decided by its regions, without a walk). The reach grid for shallow bends adds ~1.5 ms on a 40 x 30 m map and ~5 ms on 80 x 60 m, only when a counted gap lies at bends (never on the samples).
 
+### Rule 9 against an open map edge (#419)
+
+**Decision (user, 2026-12-01):** rule 9 counts every open edge as if a wall stood on it. The wall is on the line where the scene's invisible barrier stands (the border fence's line from [fix-rounds.md](fix-rounds.md#a-border-round-every-map-414), 0.4 m thick like the barrier). A narrow gap between a wall or cover and that line is judged like a gap against a wall: the same 2 m minimum, the same 10 m detour test, the same nook test. Fenced or not, the count is the same, so approving a border fence never moves rule 9.
+
+- **Which face (choice 1):** the barrier's face, the line ± 0.2 m, the same face a fence has. The box edge is 0.2 m further out; measuring to it would make a fence change the count.
+- **#260's closed gaps count too (choice 2):** their closing has the same barrier, so it is a wall for rule 9 as well (row 10).
+- **New failures are accepted (choice 3):** maps with open edges may get one more failing must rule (rows 8–9), and the fix rounds deal with it. That slit is real in the game: players squeeze between the cover and the barrier.
+- **Maps without an outline (choice 4):** rule 9 uses whatever line `open_edges` finds. #416 and #417 move that line; their eval rows show it (case 8 below changed with #417).
+- **A fence on the line is the line.** An approved fence (a `fence` cover) whose middle line lies on a barrier line (within half a wall) is left out, and the wall on the line stands for it. With both, case 11 read 4 passages instead of 3: an extra gap at (9.4, 28.9) between two nearly identical faces.
+- **How the code applies it:** `held` in `rule_passage_width.py` adds a wall on every segment of `barrier_lines` (`border.py`: one per closed gap, as the scene builds, then every open edge's segments) and drops the fences on them, before the obstacles are built. The map area and grids are the layout's own; the scene's barriers come from the same `barrier_lines`.
+- **Speed:** each rule 9 check now finds the open edges and closed gaps (`open_edges` is cached per layout, but every fix-round variant is a new layout): 1–19 ms on the samples and #414's variants, about 0.4 s at the caps. The caps test layout's whole check went 3.6 → 3.8 s on a loaded machine.
+
+**Cases** (measured 2026-12-01 with the built rule; "fenced": every open edge and closed gap with its approved fence; tests in `test_rule9_open_edge.py`):
+
+| # | Map | Before | After | Why |
+|---|---|---|---|---|
+| 1 | The 4 samples as drawn (paper 1 passage, digital and both planted maps 0); #414 cases 2–6 | unchanged | unchanged | No new passage. The paper sample's only open edge is the 15.1 m top-left one |
+| 2 | U open at the top; a 16 m cover along the open side, 1.5 / 1.9 / 1.95 / 2.0 m clear of the barrier's face | 0 | 1 / 1 / 0 / 0 | A lane: walking round the cover is more than 10 m longer. Widths round to 0.1 m, as against a wall, so 1.95 passes. Fenced and with a wall on the line: the same |
+| 3 | A 1 m or 3 m crate (1 m deep), 1.0 or 1.5 m from the face | 0 | 0 | You can walk round it, as beside a wall |
+| 4 | A box corner (outline on two sides, open on two); a 2 m crate 1.0 or 1.5 m from both open sides | 0 | 1 (one marker, beside the crate) | Like a crate in a room corner (rule 9 already gives 1 there) |
+| 5 | A 10 m cover along the outline's wall into the corner with the open edge, 1.2 m from each | 1 | 1 | Already one passage against the wall; the edge doesn't add a second (marker at (5.8, 6.4)) |
+| 6 | A wall from the outline that stops 1.5 m short of the open edge's face, a marker on each side | 0 | 1 (1.5 m) | The only way between the two halves is a slit at the edge |
+| 7 | No walls: a 10 m cover 1.2 m from the sheet's edge line's face | 0 | 1 (1.2 m) | The ring round the sheet is an open edge too |
+| 8 | #414 case 7 (paper without walls 0, 1, 7) / case 11 (paper, the ground behind the 2.9 m gap answered "part of the map") | 1 / 1 | 3 / 3 | Case 7: 0.6 m beside cover 0 at (20.4, 14.4), and a slit under the slanted bottom wall at (45.7, 47.3). Case 11: 1.2 m at wall 5's end (9.2, 43.9), and (45.7, 47.3). Fenced: the same |
+| 9 | #414 case 8b (paper without walls 0–7) / case 8 (digital without walls 4–10) | 0 / 0 | 1 / 0 | 8b: 1.0 m at (16.1, 19.0), fenced the same. Case 8 gave 1 (1.7 m at (53.0, 28.9)) in the draft of 2026-11-30; since #417 the box moves out round spawn B and the right edge's line is at x 56.6, so that slit is gone |
+| 10 | #260's closed gap (the slanted outline, 3.2 m gap called outside); a 5 m cover 1.2 m inside the closing | 0 | 1 (1.2 m) | #260's fence there gave 1 before, so that fence was refused; now both give 1 |
+
+Rows 2–7 and 10 are tests with made-up layouts; rows 1, 8 and 9 with the samples; case 11 also with every fence on its line.
+
 ## Running all rules
 
 `app.rules.base.check(layout)` runs every rule in rule-number order on one shared context, so grids and sight fields are built once. It takes about 30 ms on both samples (the first call included), checked by a test that asserts the first call and the best of 3 warm calls under 200 ms.

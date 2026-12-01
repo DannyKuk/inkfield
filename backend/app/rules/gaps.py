@@ -1,6 +1,6 @@
 """Narrow gaps between walls and covers, for rule 9."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import combinations
 from math import cos, floor, hypot, radians
 
@@ -8,7 +8,8 @@ import numpy as np
 
 from app.layout import Layout
 from app.rules.base import RuleContext
-from app.rules.grid import WALL_THICKNESS_M, point_in_polygon
+from app.rules.grid import EDGE_TOLERANCE_M, WALL_THICKNESS_M, point_in_polygon
+from app.rules.merged import merge
 
 Point = tuple[float, float]
 Edge = tuple[float, float, float, float]
@@ -29,6 +30,10 @@ class Obstacle:
     polygon: list[Point] | None
     box: tuple[float, float, float, float]  # x0, y0, x1, y1 of the edges
     bends: tuple[Point, ...] = ()  # a wall's ends where it runs on into the next piece
+    inner: tuple[Point, ...] = ()  # ends of its centre lines that lie inside it: no corner
+    # a wall with fences: each run's edges, and each fence's with its own outline
+    parts: tuple[tuple[tuple[int, ...], tuple[Point, ...] | None], ...] = ()
+    shapes: tuple[tuple[Point, ...], ...] = ()  # each fence with the closed gap behind it
 
 
 @dataclass(frozen=True)
@@ -56,9 +61,7 @@ def find_gaps(ctx: RuleContext, within_m: float, index: Index | None = None) -> 
             second = items[j]
             if box_gap(first.box, second.box) >= within_m + first.radius + second.radius:
                 continue
-            gap = _narrowest_open(first, second, within_m, index, (i, j))
-            if gap is not None:
-                gaps.append(gap)
+            gaps += _pair_gaps(first, second, within_m, index, (i, j))
     seen: set[frozenset] = set()
     unique = []
     for gap in gaps:  # one door measured from two pairs of walls gives the same gap twice
@@ -69,13 +72,76 @@ def find_gaps(ctx: RuleContext, within_m: float, index: Index | None = None) -> 
     return unique
 
 
+def _pair_gaps(
+    first: Obstacle, second: Obstacle, within_m: float, index: Index, ids: tuple[int, int]
+) -> list[Gap]:
+    """The narrowest open gap between two obstacles; for a wall with fences, one per part (its
+    runs, each fence), so a fence closes only what its own face closes."""
+    if not first.parts and not second.parts:
+        gap = _narrowest_open(first, second, within_m, index, ids)
+        return [] if gap is None else [gap]
+    found = []
+    for one, mine in _parts(first):
+        for two, theirs in _parts(second):
+            gap = _narrowest_open(one, two, within_m, index, ids, (first, second), (mine, theirs))
+            if gap is not None:
+                found.append(gap)
+    return found
+
+
+def _parts(item: Obstacle) -> list[tuple[Obstacle, tuple[int, ...]]]:
+    """Each part with the edges of the whole it stands for; a fence by its own outline, so its
+    corners are square as drawn."""
+    if not item.parts:
+        return [(item, tuple(range(len(item.edges))))]
+    out = []
+    for ks, outline in item.parts:
+        if outline is None:
+            out.append((replace(item, edges=[item.edges[k] for k in ks]), ks))
+        else:
+            pts = list(outline)
+            out.append((_obstacle([(*pts[k - 1], *p) for k, p in enumerate(pts)], 0.0, pts), ks))
+    return out
+
+
 def obstacles(layout: Layout) -> list[Obstacle]:
+    """One per straight run of wall, with the approved fences along it, then one per cover."""
     items = []
-    walls, bends = merged_walls([(w.a, w.b) for w in layout.walls])
-    for a, b in walls:
-        here = tuple(p for p in (a, b) if p in bends)
-        items.append(_obstacle([(*a, *b)], WALL_THICKNESS_M / 2, None, here))
+    pieces = [(w.a, w.b) for w in layout.walls]
+    walls, bends = merged_walls(pieces)
+    fences = [c for c in layout.covers if c.fence]
+    along, left = merge(pieces, walls, bends, [list(c.points) for c in fences])
+    for k, wall in enumerate(walls):
+        runs = [(*wall[0], *wall[1])]
+        here = tuple(p for p in wall if p in bends)
+        extra = [along[k]] if k in along else []
+        if not extra:
+            items.append(_obstacle(runs, WALL_THICKNESS_M / 2, None, here))
+        else:
+            edges = [*runs, *(e for m in extra for e in m.edges)]
+            turns = (*here, *(p for m in extra for p in m.bends))
+            # a fence's corners at a shallow bend it follows are that bend's
+            near = WALL_THICKNESS_M / 2 + JOIN_M
+            turns += tuple(
+                c
+                for m in extra
+                for outline in m.fences
+                for c in outline
+                if any(hypot(c[0] - b[0], c[1] - b[1]) <= near for b in m.bends)
+            )
+            inner = tuple(p for m in extra for p in m.inner)
+            parts, at = [((k,), None) for k in range(len(runs))], len(runs)
+            for m in extra:
+                for size, outline in zip(m.sizes, m.fences, strict=True):
+                    parts.append((tuple(range(at, at + size)), tuple(outline)))
+                    at += size
+            shapes = tuple(tuple(x) for m in extra for x in m.shapes)
+            item = _obstacle(edges, WALL_THICKNESS_M / 2, None, turns, inner, tuple(parts))
+            items.append(replace(item, shapes=shapes))
+    kept = {id(fences[f]) for f in left}
     for cover in layout.covers:
+        if cover.fence and id(cover) not in kept:
+            continue  # read with the wall it lies along
         pts = list(cover.points)
         edges = [(*pts[k - 1], *p) for k, p in enumerate(pts)]
         items.append(_obstacle(edges, 0.0, pts))
@@ -164,11 +230,17 @@ def _straight_runs(points: list[Point]) -> list[tuple[Point, Point]]:
 
 
 def _obstacle(
-    edges: list[Edge], radius: float, polygon: list[Point] | None, bends: tuple[Point, ...] = ()
+    edges: list[Edge],
+    radius: float,
+    polygon: list[Point] | None,
+    bends: tuple[Point, ...] = (),
+    inner: tuple[Point, ...] = (),
+    parts: tuple[tuple[int, ...], ...] = (),
 ) -> Obstacle:
     xs = [e[k] for e in edges for k in (0, 2)]
     ys = [e[k] for e in edges for k in (1, 3)]
-    return Obstacle(edges, radius, polygon, (min(xs), min(ys), max(xs), max(ys)), bends)
+    box = (min(xs), min(ys), max(xs), max(ys))
+    return Obstacle(edges, radius, polygon, box, bends, inner, parts)
 
 
 class Index:
@@ -176,6 +248,7 @@ class Index:
 
     def __init__(self, items: list[Obstacle]):
         self.items = items
+        self.solids = [solids(item) for item in items]
         self.squares: dict[tuple[int, int], list[int]] = {}
         for n, item in enumerate(items):
             x0, y0, x1, y1 = item.box
@@ -209,7 +282,9 @@ class Index:
         """Is the point on (or within float slack of) an obstacle?"""
         x, y = point
         for n in self.near_box((x - TOUCH_M, y - TOUCH_M, x + TOUCH_M, y + TOUCH_M)):
-            if n not in skip and _on_obstacle(self.items[n], x, y):
+            if n in skip:
+                continue
+            if any(_on_obstacle(part, x, y) for part in self.solids[n]):
                 return True
         return False
 
@@ -223,18 +298,35 @@ class Index:
         q = (b[0] - ux * TOUCH_M, b[1] - uy * TOUCH_M)
         box = (min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]), max(p[1], q[1]))
         for n in self.near_box(box):
-            item = self.items[n]
-            if n in skip or box_gap(item.box, box) > item.radius:
+            if n in skip or box_gap(self.items[n].box, box) > self.items[n].radius:
                 continue
-            if item.polygon is None:
-                if any(_segments_apart(p, q, e) < item.radius - TOUCH_M for e in item.edges):
+            for item in self.solids[n]:
+                if item.polygon is None:
+                    if any(_segments_apart(p, q, e) < item.radius - TOUCH_M for e in item.edges):
+                        return True
+                elif _through(p, q, item):
                     return True
-            elif any(crossing((*p, *q), e) for e in item.edges) or any(
-                bool(point_in_polygon(np.float64(x), np.float64(y), item.polygon))
-                for x, y in (p, q)
-            ):
-                return True
         return False
+
+
+def solids(item: Obstacle) -> list[Obstacle]:
+    """What stands: a wall's runs, and each fence along it as drawn (square ends) with the closed
+    gap behind it."""
+    if not item.shapes:
+        return [item]
+    runs = [item.edges[k] for ks, outline in item.parts if outline is None for k in ks]
+    out = [replace(item, edges=runs, parts=(), shapes=())]
+    for shape in item.shapes:
+        pts = list(shape)
+        out.append(_obstacle([(*pts[k - 1], *p) for k, p in enumerate(pts)], 0.0, pts))
+    return out
+
+
+def _through(p: Point, q: Point, item: Obstacle) -> bool:
+    """Does the segment p-q run through a polygon obstacle?"""
+    return any(crossing((*p, *q), e) for e in item.edges) or any(
+        bool(point_in_polygon(np.float64(x), np.float64(y), item.polygon)) for x, y in (p, q)
+    )
 
 
 def _segments_apart(p: Point, q: Point, e: Edge) -> float:
@@ -266,14 +358,23 @@ def box_gap(a: tuple, b: tuple) -> float:
 
 
 def _narrowest_open(
-    first: Obstacle, second: Obstacle, within_m: float, index: Index, ids: tuple[int, int]
+    first: Obstacle,
+    second: Obstacle,
+    within_m: float,
+    index: Index,
+    ids: tuple[int, int],
+    whole: tuple[Obstacle, Obstacle] | None = None,
+    own: tuple[tuple[int, ...], tuple[int, ...]] = ((), ()),
 ) -> Gap | None:
-    """The narrowest gap between two obstacles that is not plugged; None if they touch."""
+    """The narrowest gap between two obstacles (or parts of `whole`) that is not plugged; None
+    if they touch."""
+    outer = whole or (first, second)
     if _overlap(first, second):
         return None
     options = _endpoint_distances(first, second)
     reach = first.radius + second.radius
-    if options[0][0] - reach <= 0:
+    # the true nearest, not the first sorted (ties go leftmost); a touch within float noise too
+    if min(d for d, _, _ in options) - reach <= EDGE_TOLERANCE_M:
         return None  # they touch: closed
     for dist, p, q in options:
         width = dist - reach
@@ -283,9 +384,47 @@ def _narrowest_open(
         a = (p[0] + unit[0] * first.radius, p[1] + unit[1] * first.radius)
         b = (q[0] - unit[0] * second.radius, q[1] - unit[1] * second.radius)
         gap = Gap(width, a, b)
-        if not index.covers_point(gap.middle, skip=ids) and not index.crosses(a, b, skip=ids):
+        if (
+            not index.covers_point(gap.middle, skip=ids)
+            and not index.crosses(a, b, skip=ids)
+            and not _hidden(outer[0], own[0], first, a, b)
+            and not _hidden(outer[1], own[1], second, b, a)
+            and not _plugs(outer[0], own[0], gap.middle)
+            and not _plugs(outer[1], own[1], gap.middle)
+        ):
             return gap  # not plugged or cut through by a third wall or cover
     return None
+
+
+def _others(item: Obstacle, mine: tuple[int, ...]) -> list[Obstacle]:
+    """The wall's parts other than the one a gap is measured from."""
+    return [part for part, ks in _parts(item) if ks != mine] if item.parts else []
+
+
+def _plugs(item: Obstacle, mine: tuple[int, ...], middle: Point) -> bool:
+    """Does another part of the wall (a fence along it) stand on the gap's middle, as a third
+    obstacle there would?"""
+    return any(_on_obstacle(part, *middle) for part in _others(item, mine))
+
+
+def _hidden(item: Obstacle, mine: tuple[int, ...], own: Obstacle, end: Point, other: Point) -> bool:
+    """Does a gap from one part of a wall run through another part (a fence along it), as it
+    would through a third wall or cover, or back through its own fence?"""
+    length = hypot(other[0] - end[0], other[1] - end[1])
+    if not item.parts or length <= 2 * TOUCH_M:
+        return False
+    ux, uy = (other[0] - end[0]) / length, (other[1] - end[1]) / length
+    p = (end[0] + ux * TOUCH_M, end[1] + uy * TOUCH_M)
+    q = (other[0] - ux * TOUCH_M, other[1] - uy * TOUCH_M)
+    if own.polygon is not None and _through(p, q, own):
+        return True
+    for part in _others(item, mine):
+        if part.polygon is None:
+            if any(_segments_apart(p, q, e) < part.radius - TOUCH_M for e in part.edges):
+                return True
+        elif _through(p, q, part):
+            return True
+    return False
 
 
 def apart(first: Obstacle, second: Obstacle) -> float:

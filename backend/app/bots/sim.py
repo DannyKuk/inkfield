@@ -23,6 +23,8 @@ ROLES = {
     "split": ["rush", "support", "flank", "flank", "anchor"],
 }
 LANE_OF = {"rush": 0, "support": 1, "flank": 2, "anchor": "hold"}
+_STEP = SPEED * DT
+_SPREAD = 1.15 - 0.85  # as `uniform(0.85, 1.15)` computes it: a + (b - a) * random()
 
 
 @dataclass(frozen=True)
@@ -57,6 +59,8 @@ class Bot:
         "lane",
         "along",
         "i",
+        "cell",
+        "pos",
         "hp",
         "seen",
         "react",
@@ -65,28 +69,23 @@ class Bot:
     )
 
     def __init__(self, i: int, team: str, role: str, lane: Lane):
-        self.id, self.team, self.role, self.lane = i, team, role, lane
-        self.along, self.i = 0.0, 0  # metres walked on the lane, and the cell that is
+        self.id, self.team, self.role = i, team, role
+        self.set_lane(lane)
         self.hp, self.seen, self.react, self.moving, self.phase = HP, {}, {}, True, "go"
-
-    @property
-    def cell(self) -> int:
-        return self.lane.cells[self.i]
-
-    @property
-    def pos(self) -> Point:
-        return self.lane.xy[self.i]
 
     @property
     def at_end(self) -> bool:
         return self.i >= len(self.lane.cells) - 1
 
     def set_lane(self, lane: Lane) -> None:
-        self.lane, self.along, self.i = lane, 0.0, 0
+        self.lane, self.along, self.i = lane, 0.0, 0  # metres walked on the lane, and the cell
+        self.cell, self.pos = lane.cells[0], lane.xy[0]
 
     def advance(self, metres: float) -> None:
-        self.along = min(self.lane.length_m, self.along + metres)
-        self.i = bisect_right(self.lane.along_m, self.along) - 1
+        lane = self.lane
+        self.along = min(lane.along_m[-1], self.along + metres)
+        i = self.i = bisect_right(lane.along_m, self.along) - 1
+        self.cell, self.pos = lane.cells[i], lane.xy[i]
 
 
 def hit_chance(arena: Arena, shooter: Bot, target: Bot, d_m: float) -> float:
@@ -115,6 +114,7 @@ def play_round(arena: Arena, seed: int, record: bool = False) -> RoundResult:
     t = 0.0
     first_contact = None
     winner, how = None, "timeout"
+    los, seen_cells, rnd = arena.los, arena.seen_cells, rng.random
     while t < TIME_LIMIT_S:
         alive = [b for b in bots if b.hp > 0]
         # --- perception and shooting (simultaneous) ---
@@ -125,28 +125,37 @@ def play_round(arena: Arena, seed: int, record: bool = False) -> RoundResult:
         for a in alive:
             if a.team != "A":
                 continue
+            a_pos, a_cell, a_seen = a.pos, a.cell, seen_by[a.id]
             for e in team_b:  # each pair once: sight and distance are symmetric
-                d = math.dist(a.pos, e.pos)
-                if d < SIGHT_RANGE_M and arena.los(a.cell, e.cell):
-                    seen_by[a.id].append((d, e))
-                    seen_by[e.id].append((d, a))
+                d = math.dist(a_pos, e.pos)
+                if d < SIGHT_RANGE_M:
+                    e_cell = e.cell
+                    key = (a_cell, e_cell) if a_cell <= e_cell else (e_cell, a_cell)
+                    seen = seen_cells.get(key)
+                    if seen is None:
+                        seen = los(a_cell, e_cell)
+                    if seen:
+                        a_seen.append((d, e))
+                        seen_by[e.id].append((d, a))
         for b in alive:
             vis = seen_by[b.id]
             if not vis:
-                b.seen.clear()
+                if b.seen:
+                    b.seen.clear()
                 continue
             engaged.add(b.id)
             if first_contact is None:
                 first_contact = t
-            d, e = min(vis, key=lambda v: v[0])
+            d, e = min(vis, key=_first) if len(vis) > 1 else vis[0]
             if e.id not in b.react:
                 b.react[e.id] = max(0.1, rng.gauss(0.35, 0.1)) + (0.25 if b.moving else 0.0)
             b.seen[e.id] = b.seen.get(e.id, 0.0) + DT
             if b.seen[e.id] >= b.react[e.id] and rng.random() < hit_chance(arena, b, e, d):
                 dmg.append(e)
-        kills += [Kill(t, e.team, e.pos, e.role) for e in take_hits(dmg)]
+        if dmg:
+            kills += [Kill(t, e.team, e.pos, e.role) for e in take_hits(dmg)]
+            alive = [b for b in bots if b.hp > 0]
         # --- movement ---
-        alive = [b for b in bots if b.hp > 0]
         for b in alive:
             if b.id in engaged:
                 b.moving = False
@@ -160,9 +169,15 @@ def play_round(arena: Arena, seed: int, record: bool = False) -> RoundResult:
                 else:
                     b.moving = False
                     continue
-            before = b.i
-            b.advance(SPEED * DT * rng.uniform(0.85, 1.15))
-            b.moving = b.i != before
+            # `advance` by `SPEED * DT * rng.uniform(0.85, 1.15)`, written out: it runs most
+            lane, before = b.lane, b.i
+            b.along = min(lane.along_m[-1], b.along + _STEP * (0.85 + _SPREAD * rnd()))
+            i = bisect_right(lane.along_m, b.along) - 1
+            if i != before:
+                b.i, b.cell, b.pos = i, lane.cells[i], lane.xy[i]
+                b.moving = True
+            else:
+                b.moving = False
         if record:
             frames.append([(b.team, b.pos, b.hp > 0, b.role) for b in bots])
         ended = settle(arena, bots, hold)
@@ -173,6 +188,10 @@ def play_round(arena: Arena, seed: int, record: bool = False) -> RoundResult:
     return RoundResult(
         winner, how, round(t, 2), first_contact, kills, plans, frames if record else None
     )
+
+
+def _first(seen: tuple[float, Bot]) -> float:
+    return seen[0]
 
 
 def take_hits(hits: list[Bot]) -> list[Bot]:
@@ -193,19 +212,30 @@ def retake(arena: Arena, anchor: Bot, alive: list[Bot], hold: dict[str, float]) 
 
 def on_x(arena: Arena, bot: Bot) -> bool:
     """A live bot strictly within the capture radius of X's cell centre and seeing it."""
-    return (
-        bot.hp > 0
-        and math.dist(bot.pos, arena.x_xy) < CAPTURE_RADIUS_M
-        and arena.los(bot.cell, arena.x_index)
-    )
+    return bot.hp > 0 and _near_x(arena, bot)
+
+
+def _near_x(arena: Arena, bot: Bot) -> bool:
+    """`on_x` but for being alive; a bot's point is its cell's centre, so it goes by cell."""
+    near = arena.near_x.get(bot.cell)
+    if near is None:
+        near = arena.near_x[bot.cell] = math.dist(
+            bot.pos, arena.x_xy
+        ) < CAPTURE_RADIUS_M and arena.los(bot.cell, arena.x_index)
+    return near
 
 
 def settle(arena: Arena, bots: list[Bot], hold: dict[str, float]) -> tuple[str | None, str] | None:
     """End of a tick, after shots and moves: elimination first, then the hold clocks and capture."""
-    alive = {k: [b for b in bots if b.hp > 0 and b.team == k] for k in "AB"}
-    if not alive["A"] or not alive["B"]:
-        return ("A" if alive["A"] else ("B" if alive["B"] else None)), "elimination"
-    near = {k: any(on_x(arena, b) for b in alive[k]) for k in "AB"}
+    near = {"A": False, "B": False}
+    left = {"A": False, "B": False}
+    for b in bots:
+        if b.hp > 0:
+            left[b.team] = True
+            if not near[b.team] and _near_x(arena, b):
+                near[b.team] = True
+    if not left["A"] or not left["B"]:
+        return ("A" if left["A"] else ("B" if left["B"] else None)), "elimination"
     for k, o in (("A", "B"), ("B", "A")):
         if not near[k]:
             hold[k] = 0.0  # holding means staying

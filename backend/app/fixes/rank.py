@@ -1,20 +1,26 @@
 """Bots play a fix round's options, rank them, and re-test the best on fresh seeds."""
 
+import math
 from collections.abc import Callable, Sequence
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
 from dataclasses import dataclass, replace
+from multiprocessing.shared_memory import SharedMemory
 from typing import Any, Protocol
 
+import numpy as np
+
 from app.bots import PlaytestResult, run
-from app.bots.playtest import DEFAULT_WORKERS
-from app.fixes.actions import ActionRefused, FixAction
+from app.bots.arena import OpenCounts, count_probes, probe_count
+from app.bots.playtest import DEFAULT_WORKERS, Pairs, capped_prefix, play_pairs, summarise
+from app.fixes.actions import ActionRefused, FixAction, apply_actions, check_round
 from app.fixes.config import load_config
 from app.fixes.cost import change_cost
 from app.fixes.outcome import goal_is_met, goal_misses
-from app.fixes.validate import validated
-from app.fixes.variants import variants
+from app.fixes.validate import check_change, validated
+from app.fixes.variants import candidates, variants
 from app.layout import Layout
 from app.rules.base import RuleResult, check
+from app.rules.grid import CELL_M, Grid
 
 _CFG = load_config()["bots"]
 ROUNDS_PER_SIDE: int = _CFG["rounds_per_side"]
@@ -27,6 +33,9 @@ IMPROVE_POINTS: float = _CFG["improve_points"]
 _EPS = 1e-9  # 3 points apart in a share of 0.5 must not miss the band by float noise
 _SEED_STEP = 100  # per round, so no two rounds share seeds
 _RETEST_OFFSET = 50  # the re-test's seeds differ from the first play's
+_MIN_PART = 50  # pairs: a smaller part costs more in its arena than it saves
+_ROOM = 1.1  # parts cover this much more than a first play predicts, so a re-test rarely runs on
+_LARGE_MAP_CELLS = 100_000  # smaller maps: openness maps and validation are quick in place
 
 
 class Scored(Protocol):
@@ -46,6 +55,7 @@ class Option:
     cost: float
     failing: int  # failing must rules
     playtest: PlaytestResult
+    rules: list[RuleResult] | None = None  # the rules' results on `layout`, from validation
 
     @property
     def gap(self) -> float:
@@ -130,6 +140,69 @@ def _play(
     return failing, run(layout, rounds, seed, workers=1, max_ticks=cap)
 
 
+Counted = tuple[str, str]  # the map's JSON and the shared memory its openness counts are in
+_counts: tuple[Counted, OpenCounts] | None = None  # in a pool process: the round's map's
+
+
+def _count_part(before_json: str, name: str, first: int, last: int) -> None:
+    """Counts some probes' blockers of the map's openness maps into the shared counts."""
+    layout = Layout.model_validate_json(before_json)
+    part = count_probes(layout, first, last)
+    shared = SharedMemory(name, track=False)
+    try:
+        shape = part.shape[1:]
+        counts = np.ndarray((probe_count(shape), *shape), np.int16, buffer=shared.buf)
+        counts[first:last] = part
+        del counts
+    finally:
+        shared.close()
+
+
+def _counted_ok(future: Future) -> bool:
+    return future.done() and not future.cancelled() and future.exception() is None
+
+
+def _counts_for(counted: Counted) -> OpenCounts:
+    global _counts
+    if _counts is None or _counts[0] != counted:
+        before_json, name = counted
+        layout = Layout.model_validate_json(before_json)
+        shared = SharedMemory(name, track=False)
+        try:
+            shape = Grid.from_layout(layout).shape
+            view = np.ndarray((probe_count(shape), *shape), np.int16, buffer=shared.buf)
+            counts = view.copy()
+            del view
+        finally:
+            shared.close()
+        _counts = (counted, OpenCounts(layout, counts))
+    return _counts[1]
+
+
+def _play_part(
+    layout_json: str,
+    rounds: int,
+    seed: int,
+    part: tuple[int, int, float],
+    failing: int | None,
+    counted: Counted | None = None,
+) -> tuple[int | None, Pairs]:
+    """Pairs `start` to `stop` of `_play`'s capped run, stopping at `max_ticks` of their own, in
+    a pool process; the first part checks the rules unless the failing count is given. With the
+    round's map, the arena counts only the blockers the option changed for its openness map."""
+    layout = Layout.model_validate_json(layout_json)
+    start, stop, max_ticks = part
+    if start == 0 and failing is None:
+        failing = failing_must(check(layout))
+    counts = _counts_for(counted) if counted else None
+    return failing, play_pairs(layout, rounds, seed, start, stop, max_ticks, counts)
+
+
+def _splits(n: int, workers: int) -> list[int]:
+    """Parts per option: idle workers share the options' rounds, one option to a worker."""
+    return [1] * n if n >= workers else [workers // n + (i < workers % n) for i in range(n)]
+
+
 class BotRound:
     """The bots' work for one fix round: `test` the options of each model call, then `retest`.
 
@@ -157,7 +230,12 @@ class BotRound:
         self.options: list[Option] = []
         self.proposals = 0
         self._failing: dict[str, int] = {}  # by layout JSON, from validation: no second check
+        self._pairs: dict[str, float] = {}  # by layout JSON: pairs a play needed per round asked
         self._pool: ProcessPoolExecutor | None = None
+        self._shared: SharedMemory | None = None  # the workers' openness counts of `before`
+        self._counting: list[Future] = []
+        cells = math.ceil(before.size_m[0] / CELL_M) * math.ceil(before.size_m[1] / CELL_M)
+        self._large = self.workers > 1 and cells >= _LARGE_MAP_CELLS
 
     def __enter__(self) -> BotRound:
         return self
@@ -169,6 +247,36 @@ class BotRound:
         if self._pool:
             self._pool.shutdown(wait=False, cancel_futures=True)
             self._pool = None
+        if self._shared:
+            self._shared.close()
+            self._shared.unlink()
+            self._shared = None
+
+    def warm(self) -> None:
+        """On a large map, the workers share counting its blockers for the openness maps while
+        the first model call runs; the first options wait for all the counts."""
+        if self._shared or not self._large:
+            return
+        shape = Grid.from_layout(self.before).shape
+        n = probe_count(shape)
+        self._shared = SharedMemory(create=True, size=n * shape[0] * shape[1] * 2)
+        pool, text = self._start(), self.before.model_dump_json()
+        self._counting = [
+            pool.submit(_count_part, text, self._shared.name, i * n // k, (i + 1) * n // k)
+            for k in [min(n, self.workers)]
+            for i in range(k)
+        ]
+
+    @property
+    def _counted(self) -> Counted | None:
+        """The counts for the workers once all are in, else None: options then build their own."""
+        done = self._counting and all(_counted_ok(f) for f in self._counting)
+        return (self.before.model_dump_json(), self._shared.name) if done else None  # type: ignore[union-attr]
+
+    def _start(self) -> ProcessPoolExecutor:
+        if self._pool is None:
+            self._pool = ProcessPoolExecutor(self.workers)
+        return self._pool
 
     @property
     def goal_met(self) -> bool:
@@ -184,34 +292,64 @@ class BotRound:
         A refused proposal is dropped whole, with its variants. Layouts already played in this
         round (the same change proposed twice) are not played again."""
         refusals: list[str | None] = []
-        todo: list[tuple[int, int, list[FixAction], Layout, float]] = []
+        todo: list[tuple[int, int, list[FixAction], Layout, float, list[RuleResult]]] = []
         seen = {o.layout.model_dump_json() for o in self.options}
+        before, round_no, before_results = self.before, self.round_no, self.before_results
+        check = self._checked(proposals) if self._large else None
         for actions in proposals:
             number = self.proposals
             self.proposals += 1
             try:
-                first, rules = validated(self.before, self.round_no, actions, self.before_results)
-                if first == self.before:
+                first, rules = validated(before, round_no, actions, before_results, check)
+                if first == before:
                     raise ActionRefused("changes nothing")
             except ActionRefused as error:
                 refusals.append(str(error))
                 continue
             versions = [(actions, first, rules)]
             refusals.append(None)
-            versions += variants(self.before, self.round_no, actions, self.before_results)
+            versions += variants(before, round_no, actions, before_results, check=check)
             for version, (acts, layout, rules) in enumerate(versions):
                 key = layout.model_dump_json()
                 if key not in seen:
                     seen.add(key)
                     self._failing[key] = failing_must(rules)
-                    todo.append((number, version, acts, layout, change_cost(self.before, acts)))
+                    todo.append((number, version, acts, layout, change_cost(before, acts), rules))
         layouts = [t[3] for t in todo]
         played = self._play("testing", layouts, self._first_seed, self.rounds_per_side, on_progress)
         self.options += [
-            Option(n, v, acts, layout, cost, failing, result)
-            for (n, v, acts, layout, cost), (failing, result) in zip(todo, played, strict=True)
+            Option(n, v, acts, layout, cost, failing, result, rules)
+            for (n, v, acts, layout, cost, rules), (failing, result) in zip(
+                todo, played, strict=True
+            )
         ]
         return refusals
+
+    def _checked(self, proposals: list[list[FixAction]]) -> Callable[..., list[RuleResult]]:
+        """Starts the rules check of every version the proposals may play in the pool, and
+        returns a `check_change` that reads them; validation then picks the versions as before.
+
+        Some are checked for nothing: variants of a refused proposal, or past the ones kept."""
+        pool = self._start()
+        futures: dict[str, Future] = {}
+        args = (self.before, self.round_no)
+        for actions in [*proposals, *(v for p in proposals for v in candidates(p))]:
+            try:
+                check_round(*args, actions)
+                after = apply_actions(*args, actions)
+            except Exception:  # validation raises it again where it matters
+                continue
+            key = after.model_dump_json()
+            if key not in futures:
+                futures[key] = pool.submit(check_change, self.before, after, self.before_results)
+
+        def check(before, after, before_results) -> list[RuleResult]:
+            future = futures.get(after.model_dump_json())
+            if future is None or before is not self.before:
+                return check_change(before, after, before_results)
+            return future.result()
+
+        return check
 
     def ranked(self) -> list[Option]:
         return rank(self.options)
@@ -266,13 +404,61 @@ class BotRound:
             for i, job in enumerate(jobs):
                 results[i] = _play(*job)
                 report(i + 1)
-        elif jobs:
-            if self._pool is None:
-                self._pool = ProcessPoolExecutor(self.workers)
-            futures = {self._pool.submit(_play, *job): i for i, job in enumerate(jobs)}
-            for finished, future in enumerate(as_completed(futures), 1):
-                results[futures[future]] = future.result()
+        else:
+            self._start()
+            for finished, i, result in self._play_parts(jobs, layouts):
+                results[i] = result
                 report(finished)
-        for text, (failing, _) in zip(texts, results, strict=True):  # type: ignore[misc]
+        for text, (failing, result) in zip(texts, results, strict=True):  # type: ignore[misc]
             self._failing[text] = failing  # a re-test of the same layout needs no second check
+            if result.capped:
+                self._pairs[text] = result.rounds / rounds
         return results  # type: ignore[return-value]
+
+    def _play_parts(self, jobs: list[tuple[str, int, int, int | None]], layouts: list[Layout]):
+        """Yields (options finished, index, result) as options finish; idle workers split an
+        option's seeds into consecutive parts, and the result is the one a single play gives."""
+        assert self._pool is not None
+        rounds = jobs[0][1]
+        cap = 2 * rounds * MAX_TICKS_PER_ROUND
+        parts: list[list[Pairs | None]] = []
+        ends: list[int] = []  # the last seed the parts cover, per option
+        failing: list[int | None] = [None] * len(jobs)
+        pending: dict[Future, tuple[int, int]] = {}
+        # The counting runs first on every worker, so this costs little; a cancelled one never ends.
+        wait([f for f in self._counting if not f.cancelled()])
+        counted = self._counted
+
+        def submit(i: int, start: int, stop: int, max_ticks: float) -> None:
+            text, _, seed, known = jobs[i]
+            part = (start, stop, max_ticks)
+            future = self._start().submit(_play_part, text, rounds, seed, part, known, counted)
+            pending[future] = (i, len(parts[i]))
+            parts[i].append(None)
+
+        for i, k in enumerate(_splits(len(jobs), self.workers)):
+            share = self._pairs.get(jobs[i][0])
+            end = rounds if share is None else min(rounds, math.ceil(share * rounds * _ROOM))
+            k = max(1, min(k, end // _MIN_PART))
+            parts.append([])
+            ends.append(end)
+            for j in range(k):
+                submit(i, end * j // k, end * (j + 1) // k, cap)
+        finished = 0
+        while pending:
+            done, _ = wait(pending, return_when=FIRST_COMPLETED)
+            for future in done:
+                i, j = pending.pop(future)
+                got, parts[i][j] = future.result()
+                if j == 0:
+                    failing[i] = got
+                if any(p is None for p in parts[i]):
+                    continue
+                normal, swapped, ticks = capped_prefix(parts[i], cap)  # type: ignore[arg-type]
+                if ticks < cap and ends[i] < rounds:  # the parts ran out before the cap
+                    submit(i, ends[i], rounds, cap - ticks)
+                    ends[i] = rounds
+                    continue
+                finished += 1
+                result = summarise(layouts[i], jobs[i][2], rounds, normal, swapped)
+                yield finished, i, (failing[i], result)

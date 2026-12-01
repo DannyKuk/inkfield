@@ -1,6 +1,7 @@
 """Small, deterministic variants of a proposal, kept only if they pass validation."""
 
 import math
+from collections.abc import Callable
 
 from pydantic import ValidationError
 
@@ -104,9 +105,10 @@ def variants(
     actions: list[FixAction],
     before_results: list[RuleResult] | None = None,
     max_variants: int = MAX_VARIANTS,
+    check: Callable[..., list[RuleResult]] | None = None,
 ) -> list[tuple[list[FixAction], Layout, list[RuleResult]]]:
     """Up to `max_variants` distinct, valid versions besides the original, with their layouts and
-    the rules' results on them."""
+    the rules' results on them; `check` as in `validated`."""
     seen = {_key(actions)}
     kept: list[tuple[list[FixAction], Layout, list[RuleResult]]] = []
     for version in candidates(actions):
@@ -117,7 +119,7 @@ def variants(
             continue
         seen.add(key)
         try:
-            after, rules = validated(before, round_no, version, before_results)
+            after, rules = validated(before, round_no, version, before_results, check)
         except ActionRefused:
             continue
         if after == before:

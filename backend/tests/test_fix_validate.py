@@ -302,12 +302,15 @@ def test_a_gap_too_wide_to_close_leaves_the_ground_behind_it_on_the_map():
 @pytest.mark.parametrize(
     ("round_no", "raw", "reason"),
     [
-        (2, move_x([30.0, 8.0]), "X at (30.0, 8.0) is outside the drawn map"),
-        (1, move_b([57.0, 20.0]), "spawn B at (57.0, 20.0) is outside the drawn map"),
+        (2, move_x([30.0, 5.0]), "X at (30.0, 5.0) is outside the drawn map"),
+        (1, move_b([59.5, 20.0]), "spawn B at (59.5, 20.0) is outside the drawn map"),
     ],
 )
-def test_without_a_closed_outline_the_map_ends_at_the_walls_and_markers(round_no, raw, reason):
-    run(OPEN, 2, move_x([30.0, 12.0]))
+def test_without_a_closed_outline_the_map_ends_4_m_past_the_markers(round_no, raw, reason):
+    # the wall is far from the left, top and right, so the map reaches 4.2 m past X (30, 10) and
+    # B (55, 20): top 5.8, right 59.2, plus the box's 0.2 m margin
+    run(OPEN, 2, move_x([30.0, 5.5]))
+    run(OPEN, 1, move_b([59.0, 20.0]))
     assert refusal(OPEN, round_no, raw) == reason
 
 
@@ -330,7 +333,9 @@ def test_clearance_is_measured_to_the_wall_face_and_two_metres_is_enough():
 
 def test_an_unmoved_marker_keeps_its_drawn_place():
     near_wall = with_markers(OPEN, spawn_a=(30.0, 28.8))  # 1 m from the wall's face
-    run(near_wall, 1, move_b([50.0, 20.0]))
+    run(
+        near_wall, 1, move_b([55.0, 16.0])
+    )  # sideways: 5 m towards A worsens rule 1 on the grown map
 
 
 def test_move_cap_is_a_share_of_the_longest_side():

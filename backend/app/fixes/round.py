@@ -7,7 +7,7 @@ from typing import Any
 from app.agent.fix_contract import MAX_OPTIONS, MIN_OPTIONS, Problem, fix_progress
 from app.agent.playtest_stage import is_fair
 from app.fixes.answer import Proposal, RoundLimits
-from app.fixes.cards import card
+from app.fixes.cards import card, rules_of
 from app.fixes.describe import _action as action_text
 from app.fixes.memo import CallMemo
 from app.fixes.outcome import Outcome, outcome_from_rules
@@ -63,7 +63,7 @@ def _measured(round_no: int, option: Option) -> dict[str, Any]:
     return {
         "round": round_no,
         "actions": [a.model_dump(mode="json", exclude_none=True) for a in option.actions],
-        "check": [r.to_dict() for r in check(option.layout)],
+        "check": [r.to_dict() for r in rules_of(option)],
         "playtest": {**option.playtest.to_dict(), "fair": is_fair(option.playtest)},
     }
 
@@ -130,6 +130,7 @@ def run_fix_round(
     with BotRound(
         before, round_no, playtest, rules, rounds_per_side=rounds_per_side, workers=workers
     ) as bots:
+        bots.warm()
         for n in range(CALLS):
             emit("ideas", _IDEAS[n])
             got = memo.get(n) if memo else None

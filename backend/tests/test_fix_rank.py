@@ -1,13 +1,19 @@
 import json
 import os
 import time
+from concurrent.futures import Future, wait
+from contextlib import nullcontext
 from dataclasses import dataclass, replace
+from multiprocessing.shared_memory import SharedMemory
 from pathlib import Path
 
 import pytest
 
 from app.bots import run
+from app.fixes import cards as cards_module
 from app.fixes import rank as rank_module
+from app.fixes import round as round_module
+from app.fixes import validate as validate_module
 from app.fixes.actions import parse_actions
 from app.fixes.rank import BotProgress, BotRound, failing_must, gap, improves, meets_goal, rank
 from app.layout import Layout
@@ -28,7 +34,8 @@ class Scored:
 
     @property
     def misses(self) -> int:
-        return self.failing + (self.gap > 5)  # the band is 45-55%, so fair is a gap of 5 or less
+        # fair is a gap of 5 or less (the band is 45-55%); more than 15 is far and counts twice
+        return self.failing + (self.gap > 5) + (self.gap > 15)
 
 
 def order(*options):
@@ -48,10 +55,11 @@ def test_r1_within_three_points_the_cheaper_option_wins():
 
 
 def test_r2_an_unfair_play_counts_as_one_more_failing_rule():
-    p, q = Scored("P", 1, 20, 3), Scored("Q", 2, 1, 1.5)
+    p, q = Scored("P", 1, 10, 3), Scored("Q", 2, 1, 1.5)
     assert (p.misses, q.misses) == (2, 2)
     assert order(p, q) == ["Q", "P"]  # as many misses, and Q is fairer
     assert order(Scored("P", 1, 4, 3), q) == ["P", "Q"]  # a fair P has one miss fewer
+    assert order(Scored("P", 1, 20, 3), q) == ["Q", "P"]  # far counts two: P has one miss more
 
 
 def test_r3_more_than_three_points_less_fair_loses_to_a_dearer_option():
@@ -85,8 +93,9 @@ def test_options_outside_the_band_follow_by_gap_and_groups_by_failing_count():
 
 
 def test_fewer_misses_improves_whatever_the_gap_and_more_never_does():
-    assert improves(Scored("x", 0, 40, 1), current_misses=2, current_gap=5)
-    assert not improves(Scored("x", 1, 40, 1), current_misses=2, current_gap=5)  # 1 + unfair
+    assert improves(Scored("x", 0, 14, 1), current_misses=2, current_gap=5)
+    assert not improves(Scored("x", 0, 40, 1), current_misses=2, current_gap=5)  # 0 + far
+    assert not improves(Scored("x", 1, 14, 1), current_misses=2, current_gap=5)  # 1 + unfair
     assert not improves(Scored("x", 3, 0, 1), current_misses=2, current_gap=40)
 
 
@@ -133,6 +142,70 @@ def test_f7_suggest_rules_never_rank():
     current = Scored("now", 0, 8, 0)
     p, q = Scored("P", 0, 2, 4), Scored("Q", 0, 2.5, 5)  # P fails suggest rule 7: not counted
     assert shown(current, q, p) == ["P", "Q"]
+
+
+# The far-from-fair cases (rows 1 to 10 of the table), through the real rule: Option.misses reads
+# goal_misses on a playtest. Each is (failing must rules, gap in points, cost).
+
+
+def real_option(base, proposal, failing, gap_points, cost):
+    share = 0.5 + gap_points / 100
+    play = with_shares(base, share, share, share)
+    return rank_module.Option(proposal, 0, [], PAPER, cost, failing, play)
+
+
+def real_shown(base, current, **options):
+    """The cards, best first, for the current map (failing, gap) and the named options."""
+    now = real_option(base, 0, current[0], current[1], 0)
+    made = {n: real_option(base, i, *o) for i, (n, o) in enumerate(options.items())}
+    names = {o.proposal: n for n, o in made.items()}
+    kept = [o for o in made.values() if improves(o, now.misses, now.gap)]
+    return [names[o.proposal] for o in rank(kept)]
+
+
+def test_far_row_1_two_rules_fixed_for_a_far_play_is_no_gain(base):
+    option = real_option(base, 0, 3, 27.3, 1.7)
+    assert option.misses == 5  # 3 + 2, as many as the current map's 5 + 0
+    assert real_shown(base, (5, 0.6), move_a=(3, 27.3, 1.7)) == []
+
+
+def test_far_row_2_fairer_option_first_when_both_miss_four(base):
+    p, q = real_option(base, 0, 2, 32.5, 5.1), real_option(base, 1, 3, 9.3, 5.6)
+    assert (p.misses, q.misses) == (4, 4)
+    assert real_shown(base, (3, 27.4), P=(2, 32.5, 5.1), Q=(3, 9.3, 5.6)) == ["Q", "P"]
+
+
+def test_far_row_3_far_to_far_still_improves_on_fewer_misses(base):
+    # a limit of the rule: far on one side to far on the other counts the same
+    assert real_shown(base, (3, 27.4), P=(2, 32.5, 5.1)) == ["P"]
+
+
+def test_far_row_4_unfair_but_not_far_still_counts_one(base):
+    assert real_option(base, 0, 0, 8, 2).misses == 1
+    assert real_shown(base, (1, 0), fixes_rule_3=(0, 8, 2)) == []
+
+
+def test_far_row_5_three_rules_for_a_far_play_still_shown_after_fewer_misses(base):
+    options = {"fixes 3": (1, 25, 3), "fixes 2": (2, 4, 3)}
+    assert [real_option(base, 0, *o[:2], 0).misses for o in options.values()] == [3, 2]
+    assert real_shown(base, (4, 0), **options) == ["fixes 2", "fixes 3"]
+
+
+def test_far_row_6_far_to_less_far_with_three_points_gained_is_shown(base):
+    assert real_option(base, 0, 0, 36.4, 0).misses == real_option(base, 0, 0, 31.4, 0).misses == 2
+    assert real_shown(base, (0, 36.4), B=(0, 31.4, 1)) == ["B"]
+    assert real_shown(base, (0, 36.4), B=(0, 34.4, 1)) == []  # under 3 points fairer
+
+
+def test_far_row_7_far_toward_fair_improves(base):
+    assert real_option(base, 0, 0, 22.8, 0).misses == 2  # far
+    assert real_option(base, 0, 0, 6.0, 0).misses == 1  # unfair, no longer far
+    assert real_shown(base, (0, 22.8), B_up=(0, 6.0, 1)) == ["B_up"]
+
+
+def test_far_row_9_suggest_rules_never_count_and_a_far_play_is_not_shown_for_them(base):
+    # the option fixes only suggest rule 7: no failing must rule, and a far play of 18 points
+    assert real_shown(base, (0, 0), fixes_suggest_7=(0, 18, 1)) == []
 
 
 def test_ranking_keeps_the_input_order_for_ties():
@@ -347,7 +420,7 @@ def test_calls_are_ranked_together(base, fake):
     with bot_round(base) as bots:
         bots.test(FOUR[:1])
         first = len(bots.options)
-        script[:] = [(3, 0.5)] * first + [(1, 0.8)]  # the second call's first option: fewer failing
+        script[:] = [(3, 0.5)] * first + [(1, 0.6)]  # the second call's first option: fewer failing
         bots.test(FOUR[1:2])
     assert bots.ranked()[0].proposal == 1
     assert bots.proposals == 2
@@ -373,6 +446,119 @@ def test_the_worker_count_does_not_change_the_numbers(base):
     assert [(o.failing, o.playtest) for o in one.options] == [
         (o.failing, o.playtest) for o in two.options
     ]
+
+
+@pytest.mark.parametrize(
+    ("ticks", "share"),
+    [
+        (10, None),  # capped part way, parts over all the seeds
+        (10, 0.1),  # capped, the parts cover too few: the rest plays on
+        (10, 0.5),  # capped, the parts cover enough
+        (10**6, None),  # never capped
+    ],
+)
+def test_an_option_split_over_idle_workers_plays_as_one_worker(base, monkeypatch, ticks, share):
+    """Also with the workers' openness counts of the map, as a round on a large map plays."""
+    monkeypatch.setattr(rank_module, "MAX_TICKS_PER_ROUND", ticks)
+    monkeypatch.setattr(rank_module, "_MIN_PART", 5)
+    monkeypatch.setattr(rank_module, "_LARGE_MAP_CELLS", 0)
+    layouts = [PAPER, Layout.model_validate(PAPER.model_dump() | {"walls": PAPER.walls[1:]})]
+    played = []
+    for workers in (1, 3):
+        with bot_round(base, rounds_per_side=60, workers=workers) as bots:
+            bots.warm()
+            for counting in bots._counting:
+                counting.result()
+            assert (bots._counted is not None) == (workers > 1)
+            if share is not None:
+                bots._pairs = {lay.model_dump_json(): share for lay in layouts}
+            played.append(bots._play("retest", layouts, 7, 60, None))
+    assert played[0] == played[1]
+    assert {r.capped for _, r in played[0]} == {ticks == 10}
+
+
+def checked_in_a_worker(before, after, before_results=None):
+    """`check_change`, refusing to run in the test's own process (the pool's runs it elsewhere)."""
+    assert os.getpid() != int(os.environ["CHECKS_STAY_OUT_OF"]), "a check ran in the main process"
+    return validate_module.check_change(before, after, before_results)
+
+
+def test_on_a_large_map_validation_runs_in_the_pool_with_the_same_outcome(base, monkeypatch):
+    """Refusals, versions and their rules as when validated in place; none checked in place."""
+    monkeypatch.setattr(rank_module, "_LARGE_MAP_CELLS", 0)
+    monkeypatch.setenv("CHECKS_STAY_OUT_OF", str(os.getpid()))
+    monkeypatch.setattr(rank_module, "check_change", checked_in_a_worker)
+
+    def move(by):
+        return parse_actions(3, [{"action": "move_cover", "index": 0, "by": by}])
+
+    grow = parse_actions(3, [{"action": "resize_cover", "index": 1, "factor": 1.2}])
+    proposals = [move([1.0, 0.5]), move([30.0, 0.0]), grow, move([1.0, 0.5])]
+    seen = []
+    for workers in (2, 1):
+        if workers == 1:
+            monkeypatch.undo()
+        with BotRound(PAPER, 3, base, PAPER_CHECK, rounds_per_side=10, workers=workers) as bots:
+            assert bots._large == (workers > 1)
+            refusals = bots.test(proposals)
+            played = [(o.proposal, o.version, o.actions, o.layout, o.failing) for o in bots.options]
+            rules = [[r.to_dict() for r in o.rules] for o in bots.options]
+            seen.append((refusals, played, rules))
+    assert seen[0] == seen[1]
+    assert seen[0][0][0] is None and "moves" in seen[0][0][1] and seen[0][0][3] is None
+    assert 0 in {o.proposal for o in bots.options} and len(bots.options) > 3
+    for option in bots.options:
+        assert option.rules == check(option.layout)
+
+
+def test_measured_and_cards_take_the_rules_from_validation(base, monkeypatch):
+    with bot_round(base) as bots:
+        bots.test([move_b([52.7, 18.7])])
+    option = bots.options[0]
+    monkeypatch.setattr(cards_module, "check", lambda *_: pytest.fail("ran the rules again"))
+    assert round_module._measured(1, option)["check"] == [r.to_dict() for r in option.rules]
+    assert cards_module.fixes(option, [2, 5]) == [2, 5]  # B 6 m right fixes rules 2 and 5
+    monkeypatch.undo()
+    assert cards_module.fixes(replace(option, rules=None), [2, 5]) == [2, 5]
+
+
+@pytest.mark.parametrize("how", ["closed", "error inside", "closed while counting"])
+def test_the_shared_counts_are_removed_when_the_round_closes(base, monkeypatch, how):
+    monkeypatch.setattr(rank_module, "_LARGE_MAP_CELLS", 0)
+    with pytest.raises(RuntimeError) if how == "error inside" else nullcontext():
+        with bot_round(base, workers=2) as bots:
+            bots.warm()
+            name = bots._shared.name
+            if how != "closed while counting":
+                wait(bots._counting)
+            if how == "error inside":
+                raise RuntimeError("the round failed")
+    with pytest.raises(FileNotFoundError):
+        SharedMemory(name, track=False)
+
+
+@pytest.mark.parametrize("why", ["failed", "cancelled"])
+def test_without_the_counts_options_build_their_own_openness_maps(base, monkeypatch, why):
+    monkeypatch.setattr(rank_module, "_LARGE_MAP_CELLS", 0)
+    layouts = [PAPER, Layout.model_validate(PAPER.model_dump() | {"walls": PAPER.walls[1:]})]
+    with bot_round(base, rounds_per_side=20, workers=1) as one:
+        alone = one._play("retest", layouts, 7, 20, None)
+    with bot_round(base, rounds_per_side=20, workers=3) as bots:
+        bots.warm()
+        wait(bots._counting)
+        lost = Future()
+        if why == "failed":
+            lost.set_exception(RuntimeError("counting failed"))
+        else:
+            lost.cancel()
+        bots._counting.append(lost)
+        assert bots._counted is None
+        assert bots._play("retest", layouts, 7, 20, None) == alone
+
+
+def test_idle_workers_share_the_options_and_busy_ones_do_not():
+    assert rank_module._splits(3, 8) == [3, 3, 2]
+    assert rank_module._splits(8, 8) == [1] * 8 and rank_module._splits(15, 8) == [1] * 15
 
 
 @pytest.mark.skipif(os.environ.get("CI") == "true", reason="timing depends on the machine")

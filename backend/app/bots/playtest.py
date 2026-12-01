@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass
 
 import numpy as np
 
-from app.bots.arena import Arena
+from app.bots.arena import Arena, OpenCounts
 from app.bots.sim import RoundResult, play_round
 from app.layout import Layout
 
@@ -127,9 +127,9 @@ def run(
     if rounds < 1:
         raise ValueError("rounds must be at least 1")
     if max_ticks is not None:
-        normal_seeds, swapped_seeds = round_seeds(seed, rounds)
-        normal, swapped = _play_capped(layout, normal_seeds, swapped_seeds, max_ticks)
-        return _summarise(layout, seed, normal, swapped, capped=len(normal) < rounds)
+        part = play_pairs(layout, rounds, seed, 0, rounds, max_ticks)
+        normal, swapped, _ = capped_prefix([part], max_ticks)
+        return summarise(layout, seed, rounds, normal, swapped)
     results = runs(layout, rounds, [seed], workers)
     try:
         return next(results)
@@ -173,21 +173,56 @@ def _halves(results: list[RoundResult], rounds: int) -> tuple[list[RoundResult],
     return results[:rounds], results[rounds:]
 
 
-def _play_capped(
-    layout: Layout, normal_seeds: list[int], swapped_seeds: list[int], max_ticks: int
-) -> tuple[list[RoundResult], list[RoundResult]]:
-    arena = Arena(layout)
+Pairs = tuple[list[RoundResult], list[RoundResult]]
+
+
+def play_pairs(
+    layout: Layout,
+    rounds: int,
+    seed: int,
+    start: int,
+    stop: int,
+    max_ticks: float,
+    counts: OpenCounts | None = None,
+) -> Pairs:
+    """Pairs `start` to `stop` of a capped run's seeds, stopping once their own ticks reach
+    `max_ticks`: the ticks before `start` only add to that, so the run stops no later."""
+    normal_seeds, swapped_seeds = round_seeds(seed, rounds)
+    arena = Arena(layout, counts=counts)
     other = arena.swapped()
     normal: list[RoundResult] = []
     swapped: list[RoundResult] = []
     ticks = 0
-    for a, b in zip(normal_seeds, swapped_seeds, strict=True):
+    for a, b in zip(normal_seeds[start:stop], swapped_seeds[start:stop], strict=True):
         if ticks >= max_ticks:
             break
         normal.append(play_round(arena, a))
         swapped.append(play_round(other, b))
         ticks += normal[-1].ticks + swapped[-1].ticks
     return normal, swapped
+
+
+def capped_prefix(parts: list[Pairs], max_ticks: float) -> tuple[list, list, int]:
+    """The pairs a capped run plays, from consecutive parts: up to the pair that reaches
+    `max_ticks`, or all of them if they end before; with their ticks."""
+    normal: list[RoundResult] = []
+    swapped: list[RoundResult] = []
+    ticks = 0
+    for part in parts:
+        for a, b in zip(*part, strict=True):
+            if ticks >= max_ticks:
+                return normal, swapped, ticks
+            normal.append(a)
+            swapped.append(b)
+            ticks += a.ticks + b.ticks
+    return normal, swapped, ticks
+
+
+def summarise(
+    layout: Layout, seed: int, rounds: int, normal: list[RoundResult], swapped: list[RoundResult]
+) -> PlaytestResult:
+    """A capped run's result from the pairs it played."""
+    return _summarise(layout, seed, normal, swapped, capped=len(normal) < rounds)
 
 
 def _summarise(

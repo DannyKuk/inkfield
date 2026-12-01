@@ -4,6 +4,24 @@ Whole runs through the graph with real Luna answers, recorded once and replayed 
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
+## A far play counts two misses (#402), paper re-recorded 2026-12-01
+
+A play more than 15 points from 50% counts two misses, not one ([rule](../decisions/fix-rounds.md#a-play-far-from-fair-counts-as-two-misses-decided-2026-12-01-402)). The two planted maps replay unchanged (same cards, $0). The paper run's round 1 had one card, whose play was 23% for spawn A's side; with the rule it has none, so rounds 2 to 4 started from a different map and were re-recorded.
+
+| Round | Approved (cards shown) | Failing must rules | Shares % | Gap | Requests, spend |
+|---|---|---|---|---|---|
+| start | | 1, 2, 3, 5, 9 | 50.2 / 50.6 / 49.8 | 0.6 | |
+| 1 spawns | skipped: no safe change | 1, 2, 3, 5, 9 | same | 0.6 | 12, $0.0076 (replayed) |
+| 2 objective | skipped: no safe change | 1, 2, 3, 5, 9 | same | 0.6 | 5, $0.0055 |
+| 3 obstacles | Shrink cover 1 to 50% (2) | 1, 2, 3, 5 | 51.3 / 49.1 / 51.1 | 1.3 | 11, $0.0104 |
+| 4 structure | skipped: no safe change | 1, 2, 3, 5 | same | 1.3 | 10, $0.0109 |
+
+**Before → after (paper sample):** goal met in round 4 (spawn A and X moved to far-off plays, covers added, cover 1 removed) → **the goal is not met**: rules 1, 2, 3 and 5 still fail after round 4 and the scene is built from that map with a note. Rule 9 is fixed by shrinking cover 1, and the play stays fair (gap 1.3). Every move of a spawn or X that fixes rules 1, 2 and 5 played 27 or more points from fair, and the covers and walls Luna tried in rounds 3 and 4 fixed no other rule within the 3 allowed to count as a gain. This is the trade-off the rule's decision named: no far play, at the price of an unfinished map. Requests 34 → 38.
+
+**Spend (live 2026-12-01):** 26 live requests, **$0.026737** (round 1's 12 requests replayed); run ledger $0.034361 with them. The 22 recordings that only the old paper run used were deleted; `bot_games.json` gained the games of the new rounds and of the end-to-end test's path (round 3 and the two fences).
+
+**Re-recorded for #419 (live 2026-12-01):** rule 9 reads the fenced maps of round 4 differently, so its prompts changed: 8 live requests, **$0.009406** (rounds 1–3 replayed). Same outcome, the same cards and approvals; run ledger $0.035531 over 40 requests. 6 recordings the run no longer uses are removed.
+
 ## Bots that play for X (#358), re-recorded 2026-11-30
 
 Same prompt (v2) and ranking; the bots now fight slower with distance, take 4 hits and play rounds of about 20 s ([playing for X](../decisions/bots.md#playing-for-x-slower-fights-the-anchor-retakes-x-2026-11-30-358-confirmed-by-the-user)). Every bot number in Luna's map text changed, so all three runs were re-recorded.
@@ -60,6 +78,8 @@ Same prompt (v2) and ranking; the playtest stage and the fix round's re-test now
 **Since #325** (a failing must rule may not get worse): no model request changed (no Luna re-record, $0). Paper round 3 shows 1 card instead of 2: two full covers near spawn A are refused, as rule 9 would go from 1 to 2 narrow passages. Another option reaches round 3's re-test, so one bot game was added to `bot_games.json`; nothing else changes.
 
 **Since #357** (on X needs sight of X, leaving X drops the hold clock): X closer to B ends some rounds by capture, so its numbers moved and its requests changed; X closer was re-recorded (14 new requests, **$0.009185** live on 2026-11-30), paper and no cover replay unchanged ($0). Before → after: start gap 24.9 → 24.3; round 1 Move spawn B 2 m left (3 cards), gap 12.5 → Move spawn A 1 m down (2 cards), gap 19.7; round 2 Move X 11.8 m left and 1.8 m up, gap 1.0 → Move X 11.5 m left and 2.5 m up (3 cards), gap 1.6, fair. Requests 15 → 14. The recordings only the old X closer run used were deleted.
+
+**Since #416** (the map grows at fully open sides): no model request changed, all three runs replay ($0); `bot_games.json` refreshed for the new code. A first rule that grew any side a marker faced over open ground changed the paper run's round 1 (Luna's tries of spawn A above the box and inside the open top-left grew the map); its re-record ($0.030994, 35 live requests) no longer met the goal and was discarded.
 
 **Spend (live 2026-11-28):** paper $0.025130 (32 requests); no cover $0.014481 (18); X closer $0.011312 (15); total **$0.050923**. The v2 recordings that only the old runs used were deleted.
 

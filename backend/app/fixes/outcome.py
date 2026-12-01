@@ -8,8 +8,11 @@ from typing import Any
 
 from app.agent.playtest_stage import FAIR_BAND, is_fair
 from app.bots import PlaytestResult
+from app.fixes.config import load_config
 from app.rules.base import RuleResult
 
+FAR_POINTS: float = load_config()["fairness"]["far_points"]
+_EPS = 1e-9  # a share of 0.65 is 15 points from 0.5, not 15.000000000000002
 LAST_ROUND = 4
 FAIRNESS_RULE_ID = 12  # the goal's fairness part, named like a rule in the UI
 REASONS_CAP = 2  # failing rules that get their own reason, so the line stays short
@@ -56,6 +59,10 @@ def _in_band(s: FairShare) -> bool:
     return s.rate is not None and FAIR_BAND[0] <= s.rate <= FAIR_BAND[1]
 
 
+def _is_far(rate: float | None) -> bool:
+    return rate is None or abs(rate - 0.5) * 100 > FAR_POINTS + _EPS
+
+
 def _percent(rate: float) -> str:
     """Whole-number-looking percent, rounded away from the band so it never reads as fair."""
     pct = round(rate * 100, 6)
@@ -82,7 +89,8 @@ def _bots_text(unfair: list[FairShare]) -> str:
         detail = f"no round was decided {worst.label}"
     else:
         detail = f"team A wins {_percent(worst.rate)} {worst.label}, fair is {lo}-{hi}%"
-    return f"rule {FAIRNESS_RULE_ID} still fails (the bots find it unfair: {detail})"
+    how = "far from fair" if _is_far(worst.rate) else "unfair"
+    return f"rule {FAIRNESS_RULE_ID} still fails (the bots find it {how}: {detail})"
 
 
 def _failing_text(rules: list[FailingRule], unfair: list[FairShare]) -> str:
@@ -119,8 +127,13 @@ def _shares(playtest: PlaytestResult | Mapping[str, Any]) -> PlaytestResult:
 
 
 def goal_misses(failing_musts: int, playtest: PlaytestResult | Mapping[str, Any]) -> int:
-    """How far from the goal: the failing must rules, plus one (rule 12) for an unfair play."""
-    return failing_musts + (0 if is_fair(_shares(playtest)) else 1)
+    """How far from the goal: the failing must rules, plus rule 12 once for an unfair play and
+    twice for one more than `FAR_POINTS` from 50%."""
+    shares = _shares(playtest)
+    if is_fair(shares):
+        return failing_musts
+    rates = (shares.normal.a_win_rate, shares.swapped.a_win_rate, shares.spawn_a_win_rate)
+    return failing_musts + (2 if any(_is_far(r) for r in rates) else 1)
 
 
 def goal_is_met(failing_musts: int, playtest: PlaytestResult | Mapping[str, Any]) -> bool:

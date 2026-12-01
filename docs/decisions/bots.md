@@ -288,3 +288,23 @@ The load swung from 11 to 69 during these runs, so only the direction is safe: t
 **Quiet machine:** TO FILL IN (the main session measures the same runs on a quiet machine).
 
 **Not done here:** validation of each option in the main process (95 to 160 s a round at the caps) is #432; band is #434.
+
+## A whole fix round at the size caps: validation in the pool (2026-12-01, #432)
+
+**Decision:** on a map of 100,000 cells or more, a round checks the rules of each option in the pool, and nothing checks them a second time. Validation picks the options exactly as before; only where the rules run changes.
+
+- **In the pool** (`BotRound._checked`): before validation, each call's proposals and all their candidate variants are applied in the main process (round rules and `apply_actions`, both quick), and the rules check (`check_change`: the bounds, keep-out and the rules engine before against after) of every distinct result starts in the pool. Validation and `variants` then run as before, reading each check's result or refusal from the pool. Some checks are for nothing (variants of a refused proposal, candidates past the 4 kept); at the caps they cost CPU on idle workers, not time. Smaller maps validate in place, as before (a check there takes tens of milliseconds).
+- **No second check:** an option keeps its rules' results from validation (`Option.rules`); the measured results call 2 sees (`round._measured`) and the cards' fixed rules (`cards.fixes`) read them instead of running every rule again.
+- **Same results, checked:** a test validates proposals (one refused, variants, a repeat) in place and in the pool: the same refusals, options and rule results, equal to `check`; the 261 recorded bot games are identical and the recorded fix runs pass unchanged (their prompts include the measured results); a whole round (`run_fix_round` with two stored answers of 3 cover moves each, no model call) on city, open and dense gives the same options, refusals, escalation and measured results as main.
+
+**Measured under load:** a whole round, `run_fix_round` with two stored answers (3 cover moves each, their variants, 30 options; no model call), after 15 s standing in for the first model call; wall time without those 15 s, 1-minute load in brackets, main and branch one after the other:
+
+| Map | Main (#404's main) | Now (with #404) |
+|---|---|---|
+| City | 62.6 s (22 to 16) | 16.0 s (17 to 13) |
+| Open | 165.9 s (10 to 18) | 38.2 s (16 to 20) |
+| Dense | 116.4 s (14 to 5) | 31.6 s (4 to 8) |
+
+On city an option met the goal on its first play, so there was no second call. Band can't run a whole round: the rules check stops with an error on that map (a division by zero in the gap measure), filed as a follow-up.
+
+**Quiet machine:** TO FILL IN (the main session measures the same runs on a quiet machine).

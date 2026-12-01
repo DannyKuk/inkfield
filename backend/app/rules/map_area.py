@@ -660,10 +660,10 @@ class _Walls:
         nxt = [k for k in np.flatnonzero(self.onward[end]) if k % n not in seen]
         return int(min(nxt, key=lambda k: self.apart[end, k])) if nxt else None
 
-    def beyond(self, end: int, seen: set[int]) -> float:
-        """Metres the run goes on from this end, gaps at joints too, up to a wall's thickness."""
+    def beyond(self, end: int, seen: set[int], upto: float = WALL_THICKNESS_M) -> float:
+        """Metres the run goes on from this end, gaps at joints too, until past `upto`."""
         n, seen, gone = len(self.a), set(seen), 0.0
-        while gone <= WALL_THICKNESS_M and (nxt := self.after(end, seen)) is not None:
+        while gone <= upto and (nxt := self.after(end, seen)) is not None:
             seen.add(nxt % n)
             gone += self.apart[end, nxt] + self.length[nxt % n]
             end = (nxt + n) % (2 * n)
@@ -921,8 +921,10 @@ def _overshoots(
             other = end + n if at_a else end - n
             seen.add(i)
             # the run must go on past the junction: a short spur ending on a corner is drawing
+            # metres the piece runs on past the junction; below 0 for a junction in the gap past it
+            left = walls.length[i] - first[end]
             if walked + first[end] <= OVERSHOOT_M + 1e-6 and (
-                walls.length[i] - first[end] + walls.beyond(other, seen) > WALL_THICKNESS_M
+                left + walls.beyond(other, seen, WALL_THICKNESS_M - left) > WALL_THICKNESS_M
             ):
                 for j, from_a, upto in [*path, (i, at_a, first[end])]:
                     along = (walls.t[j] if from_a else 1.0 - walls.t[j]) * walls.length[j]

@@ -871,6 +871,42 @@ def _doubled(
                 continue
             foot = a[j] + t[beside, None] * d[j]
             loose[i][np.flatnonzero(beside)[_at(grid, near_held, foot)]] = True
+        loose[i] |= _beside_joints(walls, grid, near_held, i, points)
+
+
+def _beside_joints(
+    walls: _Walls, grid: Grid, near_held: np.ndarray, i: int, points: np.ndarray
+) -> np.ndarray:
+    """Per point of wall i, whether its nearest point on a straight run is a joint's piece end:
+    on the outer side of a kink, or a hair past both pieces. That end is the wall there."""
+    n = len(walls.a)
+    k, f = walls.joints
+    if not k.size:
+        return np.zeros(len(points), bool)
+    ends = np.concatenate([walls.a, walls.b])
+    outward = np.concatenate([-walls.unit, walls.unit])
+    owner = np.tile(np.arange(n), 2)
+    ok = (owner[k] != i) & (owner[f] != i)
+    ok &= np.minimum(walls.sin[i, owner[k]], walls.sin[i, owner[f]]) <= np.sin(
+        np.radians(PARALLEL_DEG)
+    )
+    found = np.zeros(len(points), bool)
+    tol = EDGE_TOLERANCE_M
+    for at, to in ((k[ok], f[ok]), (f[ok], k[ok])):
+        rel = points[:, None, :] - ends[at][None]
+        gap = ends[to] - ends[at]
+        size = np.hypot(*gap.T)
+        past = (rel * outward[at][None]).sum(axis=2) >= -tol  # past this piece's end
+        # short of the gap, or, with no gap, short of the other piece
+        short = np.where(
+            size > TIE_M,
+            (rel * gap[None]).sum(axis=2) <= tol * size,
+            (rel * outward[to][None]).sum(axis=2) >= -tol,
+        )
+        apart = np.hypot(rel[..., 0], rel[..., 1])
+        beside = past & short & (apart > WALL_THICKNESS_M) & (apart <= DOUBLE_M)
+        found |= (beside & _at(grid, near_held, ends[at])[None]).any(axis=1)
+    return found
 
 
 def _behind_rooms(

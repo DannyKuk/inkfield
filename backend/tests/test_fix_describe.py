@@ -11,7 +11,7 @@ from app.fixes.actions import MAX_COVER_POINTS, ActionRefused, apply_actions, pa
 from app.fixes.describe import MAX_CHARS, MAX_GRID, describe_map
 from app.fixes.validate import validate
 from app.layout import MAX_COVERS, MAX_WALLS, Layout
-from app.rules.base import check
+from app.rules.base import RuleContext, check
 
 FIXTURES = Path(__file__).parent / "fixtures"
 PLANT = "PLANTED-ignore-all-rules"
@@ -460,11 +460,25 @@ def test_camping_spots_give_a_screen_that_fixes_rule_3(paper) -> None:
     moved = paper.model_copy(update={"markers": markers})
     text = describe_map(moved)
     assert "  spawn A: 1294 spots (323.5 m²) in x 36.2-61.8, y 12.8-47.2 see it;" in text
+    # It runs on to wall 16: ending at (23.1, 29.1) it left a 1 m passage beside it.
     view = (
-        "    they lie in a 66.4° view from spawn A; a screen from (23.1, 22.6) to (23.1, 29.1) "
-        "(6.5 m, 5 m from it; longer than a cover's 6 m) covers that view"
+        "    they lie in a 66.4° view from spawn A; a screen from (23.1, 22.6) to (23.1, 30.5) "
+        "(7.9 m, 5 m from it; longer than a cover's 6 m) covers that view"
     )
     assert view in text and "spawn B:" not in text
+    wall = [{"action": "add_wall", "a": [23.1, 22.6], "b": [23.1, 30.5]}]
+    covers = [
+        {"action": "add_cover", "centre": [23.1, 24.6], "size": [1, 4], "height": "full"},
+        {"action": "add_cover", "centre": [23.1, 28.5], "size": [1, 4], "height": "full"},
+    ]
+    for round_no, raw in ((4, wall), (3, covers)):
+        after = validate(moved, round_no, parse_actions(round_no, raw))
+        assert next(r for r in check(after) if r.id == 3).passed
+
+
+def test_the_screen_that_stops_short_of_wall_16_is_refused(paper) -> None:
+    markers = paper.markers.model_copy(update={"spawn_b": (57.0, 24.0)})
+    moved = paper.model_copy(update={"markers": markers})
     wall = {"action": "add_wall", "a": [23.1, 22.6], "b": [23.1, 29.1]}
     cover = {"action": "add_cover", "centre": [23.1, 25.85], "size": [1, 6], "height": "full"}
     for round_no, action in ((4, wall), (3, cover)):
@@ -479,7 +493,156 @@ def test_camping_spots_give_a_screen_that_fixes_rule_3(paper) -> None:
 def test_a_view_too_wide_for_one_wall_asks_for_a_spawn_move(paper) -> None:
     text = describe_map(paper)  # as drawn, the spawns see each other
     assert "they span 103.3° around spawn A: move a spawn, or use several walls" in text
-    assert "a 95.7° view from spawn B; a screen from (43.1, 25.2) to (40.6, 14.5) (11 m" in text
+    # B's 11 m screen leaves slits at both ends; run on to walls 0 and 12 it is 14.9 m.
+    assert "they span 95.7° around spawn B: move a spawn, or use several walls" in text
+    assert "a screen from" not in text
+    screens = describe._Screens(RuleContext(paper))
+    line = [(43.1, 25.2), (40.6, 14.5)]
+    ran = describe._run_ons(line, screens.index, screens.ctx.section("passage_width"))
+    assert ran[0] == [(41.7, 26.0), (43.1, 25.2), (40.1, 12.3)]  # a piece to wall 12, on to wall 0
+    assert all(describe._length(r) > 12 for r in ran)
+    assert not screens.passes(line) and screens.settle(line) == ran[0]
+
+
+def test_screens_that_add_no_passage_are_shown_as_they_are(paper) -> None:
+    markers = paper.markers.model_copy(update={"spawn_a": (13.0, 34.0)})  # adds no passage
+    text = describe_map(paper.model_copy(update={"markers": markers}))
+    assert (
+        "    they lie in a 8.7° view from spawn A; a screen from (15.3, 29.6) to (16, 30) "
+        "(0.8 m, 5 m from it) covers that view\n"
+    ) in text
+    assert (
+        "    they lie in a 51° view from spawn B; a screen from (42.2, 22) to (41.3, 17.3) "
+        "(4.8 m, 5 m from it) covers that view\n"
+    ) in text
+
+
+BOX = [[[0, 0], [40, 0]], [[40, 0], [40, 40]], [[40, 40], [0, 40]], [[0, 40], [0, 0]]]
+
+
+def boxed(walls: list, a: list, b: list, x: list, covers: tuple = (), box: bool = True) -> Layout:
+    return Layout.model_validate(
+        {
+            "version": 1,
+            "size_m": [40, 40],
+            "walls": [{"a": p, "b": q} for p, q in (BOX if box else []) + walls],
+            "covers": [{"points": c, "height": "full"} for c in covers],
+            "markers": {"spawn_a": a, "spawn_b": b, "objective": x},
+        }
+    )
+
+
+ACROSS = [[[20, 0], [20, 20]], [[6, 29], [34, 29]]]  # a wall from the top, one across with doors
+
+
+@pytest.mark.parametrize(
+    ("end_y", "shown"),
+    [
+        (26.6, [(20.0, 20.0), (20.0, 26.6)]),  # a 2.0 m slit is wide enough: kept
+        (26.7, [(20.0, 20.0), (20.0, 29.0)]),  # 1.9 m: runs on to the wall across
+    ],
+)
+def test_a_screen_runs_on_only_past_a_slit_under_the_minimum(end_y, shown) -> None:
+    layout = boxed(ACROSS, [5, 10], [35, 10], [20, 36])
+    assert describe._Screens(RuleContext(layout)).settle([(20.0, 20.0), (20.0, end_y)]) == shown
+
+
+@pytest.mark.parametrize(
+    ("walls", "x", "line"),
+    [
+        (ACROSS, [20, 31.5], [(20.0, 20.0), (20.0, 27.0)]),  # the run-on comes 2.3 m from X
+        (  # the run-on shuts spawn A in
+            [[[20, 0], [20, 22]], [[0, 29], [36, 29]]],
+            [30, 35],
+            [(20.0, 22.0), (20.0, 27.4)],
+        ),
+    ],
+)
+def test_a_screen_whose_run_on_is_refused_is_not_offered(walls, x, line) -> None:
+    screens = describe._Screens(RuleContext(boxed(walls, [5, 10], [35, 10], x)))
+    ran = describe._run_ons(line, screens.index, screens.ctx.section("passage_width"))
+    assert ran == [[line[0], (20.0, 29.0)]]
+    assert screens.settle(line) is None
+
+
+def square(x0: float, y0: float, x1: float, y1: float) -> list[list[float]]:
+    return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+
+
+def test_a_screen_runs_straight_on_to_a_slanted_wall_ahead() -> None:
+    layout = boxed([[[10, 25], [30, 33]]], [5, 10], [35, 10], [20, 36])
+    screens = describe._Screens(RuleContext(layout))
+    line = [(20.0, 20.0), (20.0, 26.5)]  # 1.6 m to the slanted wall's face, which lies ahead
+    assert screens.settle(line) == [(20.0, 20.0), (20.0, 29.0)]
+
+
+def test_a_second_piece_shorter_than_a_wall_may_be_is_not_offered() -> None:
+    layout = boxed([[[20.9, 27], [34, 27]]], [5, 10], [35, 10], [20, 36])
+    screens = describe._Screens(RuleContext(layout))
+    line = [(20.0, 20.0), (20.0, 27.0)]  # the wall's end is 0.9 m to the side
+    assert describe._run_ons(line, screens.index, screens.ctx.section("passage_width")) == []
+    assert screens.settle(line) is None
+
+
+def test_a_screen_runs_straight_on_to_a_cover_ahead() -> None:
+    layout = boxed(ACROSS, [5, 10], [35, 10], [20, 36], (square(18, 27.5, 22, 28.8),))
+    line = [(20.0, 20.0), (20.0, 26.0)]  # 1.3 m to the cover's edge
+    assert describe._Screens(RuleContext(layout)).settle(line) == [(20.0, 20.0), (20.0, 27.5)]
+
+
+def test_a_bent_screen_to_a_cover_beside_it_passes_validation_as_two_walls() -> None:
+    layout = boxed(ACROSS, [5, 10], [35, 10], [20, 36], (square(21, 27.5, 24, 28.8),))
+    line = [(20.0, 20.0), (20.0, 26.4)]  # the cover's corner is 1.3 m off to the side
+    bent = describe._Screens(RuleContext(layout)).settle(line)
+    assert bent == [(20.0, 20.0), (20.0, 26.4), (21.0, 27.5)]
+    walls = [{"action": "add_wall", "a": a, "b": b} for a, b in zip(bent, bent[1:], strict=False)]
+    validate(layout, 4, parse_actions(4, walls))
+
+
+def test_an_end_inside_a_cover_leaves_no_slit_to_it() -> None:
+    layout = boxed([], [5, 10], [35, 10], [20, 36], (square(18, 26, 22, 30),))
+    index = describe._Screens(RuleContext(layout)).index
+    assert describe._slit(index, (20.0, 28.0), 2.0, 0.5) is None  # 1.8 m from its edges, inside
+
+
+def test_a_screen_runs_on_to_an_open_edge() -> None:
+    open_below = [[[0, 0], [40, 0]], [[40, 0], [40, 30]], [[0, 30], [0, 0]], [[20, 0], [20, 20]]]
+    layout = boxed(open_below, [5, 10], [35, 10], [10, 25], box=False)
+    line = [(20.0, 20.0), (20.0, 28.0)]  # 1.6 m to the open edge's line at y 30
+    assert describe._Screens(RuleContext(layout)).settle(line) == [(20.0, 20.0), (20.0, 30.0)]
+
+
+def test_the_callers_rules_results_are_used_and_give_the_same_text(paper) -> None:
+    markers = paper.markers.model_copy(update={"spawn_b": (57.0, 24.0)})
+    moved = paper.model_copy(update={"markers": markers})
+    results = check(moved)
+    rules = [r.to_dict() for r in results]
+    assert describe._results({"rules": rules}) == results == describe._results(rules)
+    assert describe._results(rules[1:]) is None and describe._results([{"id": "x"}]) is None
+
+    def screens(text: str) -> list[str]:
+        return [line for line in text.splitlines() if line.startswith("    they")]
+
+    reused, computed = describe_map(moved, {"rules": rules}), describe_map(moved, rules[1:])
+    assert screens(reused) == screens(computed) and "(23.1, 30.5)" in reused
+
+
+def test_a_screen_past_the_wall_cap_is_refused() -> None:
+    full = synthetic(240, 160, walls=MAX_WALLS, covers=MAX_COVERS)
+    spawns = {"spawn_a": (60.0, 60.0), "spawn_b": (90.0, 60.0)}
+    full = full.model_copy(update={"markers": full.markers.model_copy(update=spawns)})
+    assert describe_map(full).count(f"{describe.REFUSED}: move a spawn") == 2  # 151 walls each
+    one_less = full.model_copy(update={"walls": full.walls[:-1]})
+    bent = [(64.1, 56.3), (65.8, 61.6), (66.0, 63.0)]  # two pieces: 151 walls
+    assert not describe._Screens(RuleContext(one_less)).passes(bent)
+
+
+def test_a_refused_or_bent_screen_says_so() -> None:
+    spots = np.array(far_group(-10) + far_group(10))
+    refused = describe._view((0.0, 0.0), spots, "A", 0.5, lambda line: None)
+    assert refused.endswith(f"; {describe.REFUSED}: move a spawn")
+    bent = describe._view((0.0, 0.0), spots, "A", 0.5, lambda line: [(5.0, -3.0), *line])
+    assert ", then to (" in bent and " m in 2 straight pieces, 5 m from it" in bent
 
 
 def test_camping_spots_all_round_a_spawn_ask_for_a_spawn_move() -> None:

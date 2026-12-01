@@ -26,27 +26,28 @@ def in_band(step: Step) -> bool:
     return all(0.45 <= s <= 0.55 for s in step.shares)
 
 
-def test_paper_ends_with_rules_1_2_3_and_5_failing_as_a_far_play_is_no_gain(tmp_path):
+def test_paper_ends_with_only_rule_3_failing(tmp_path):
     done = run("paper", tmp_path)
     steps, drawn = done.steps, load_map("paper")
-    assert [s.failing for s in steps] == [[1, 2, 3, 5, 9]] * 3 + [[1, 2, 3, 5]] * 2
-    # Every spawn or X move that fixes rules 1, 2 and 5 plays 27 or more points from fair: it
-    # counts two misses, so rounds 1 and 2 have no card and the spawns and X stay.
-    assert steps[1].problem == steps[2].problem == "no_safe_change"
-    assert steps[1].approved is steps[2].approved is None
-    assert steps[1].layout["markers"] == steps[2].layout["markers"] == drawn["markers"]
+    assert [s.failing for s in steps] == [[1, 2, 3, 5, 9], [3, 9], [3, 9], [3], [3]]
+    # Round 1: moving spawn B fixes rules 1, 2 and 5; its far play counts two misses, still fewer.
+    assert steps[1].approved == "Move spawn B 13.3 m right and 5.3 m down"
+    assert len(steps[1].cards) == 1 and round(steps[1].gap, 1) == 28.2
+    # Round 2: moving X brings the play back to fair.
+    assert steps[2].approved == "Move X 0.3 m left and 2.9 m down" and len(steps[2].cards) == 3
+    assert in_band(steps[2])
     # Round 3: shrinking cover 1 fixes rule 9 and the play stays fair.
-    assert steps[3].approved == "Shrink cover 1 to 50%" and len(steps[3].cards) == 2
+    assert steps[3].approved == "Shrink cover 1 to 60%" and len(steps[3].cards) == 2
     assert in_band(steps[3])
-    assert [round(s * 100, 1) for s in steps[3].shares] == [51.3, 49.1, 51.1]
-    # Round 4 finds nothing for rule 1 (it needs walls) and the scene is built as it is.
+    assert [round(s * 100, 1) for s in steps[3].shares] == [48.8, 50.3, 49.2]
+    # Round 4 finds nothing safe for rule 3 and the scene is built as it is.
     assert steps[4].problem == "no_safe_change" and steps[4].approved is None
     assert not steps[4].goal_met
     assert all(s.layout["walls"] == drawn["walls"] for s in steps)
     assert done.status == RunStatus.DONE
-    assert done.note and done.note.startswith("No more rounds: rule 1 still fails")
-    assert sum(s.requests for s in steps) == 40
-    assert done.cost_usd == pytest.approx(0.035531, abs=1e-6)
+    assert done.note and done.note.startswith("No more rounds: rule 3 still fails")
+    assert sum(s.requests for s in steps) == 37
+    assert done.cost_usd == pytest.approx(0.025738, abs=1e-6)
 
 
 def test_no_cover_on_a_is_fair_after_removing_three_of_bs_covers_in_round_4(tmp_path):

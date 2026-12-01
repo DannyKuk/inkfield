@@ -226,10 +226,10 @@ Columns: failing must rules + play misses (gap in points).
 
 **Recorded runs (re-checked offline, then re-recorded 2026-12-01):** the planted maps (no cover on A, X closer to B) pick the same cards in every round with the rule. Paper round 1 shows no card (`no_safe_change`); round 2 on the old round 1 map would rank Move X 14.3 m left and 0.6 m up first, and rounds 3 and 4 on the old history pick the same cards. Without a round 1 card the paper run's rounds 2 to 4 start from a different map, so it was re-recorded (26 live requests, $0.026737; [fix runs](../evals/fix-runs.md)).
 
-**The paper sample no longer meets the goal under this rule.** Rounds 1 and 2 have no card (every spawn or X move that fixes rules 1, 2 and 5 plays 27 or more points from fair), round 3 shrinks cover 1 (rule 9 fixed, fair at gap 1.3), round 4 has no card, and the scene is built with rules 1, 2, 3 and 5 still failing; before, the run met the goal in round 4. This is the trade-off the draft named (open choice 3): rule 1 compares the spawn-to-spawn walk with the longest walk and most likely needs walls, which round 4 did not find.
+**The paper sample no longer meets the goal under this rule** (the outcome at #402's time; since #334's re-record round 1 moves spawn B far off, fixing rules 1, 2 and 5 as case 5 allows, and the run ends with only rule 3 failing, [fix runs](../evals/fix-runs.md)). Rounds 1 and 2 have no card (every spawn or X move that fixes rules 1, 2 and 5 plays 27 or more points from fair), round 3 shrinks cover 1 (rule 9 fixed, fair at gap 1.3), round 4 has no card, and the scene is built with rules 1, 2, 3 and 5 still failing; before, the run met the goal in round 4. This is the trade-off the draft named (open choice 3): rule 1 compares the spawn-to-spawn walk with the longest walk and most likely needs walls, which round 4 did not find.
 
 **Consequences**
-- On the paper sample the rules, not the bots, start the rounds. Before #402 fixing the rules first could make the map far less fair for a round (case 1), which round 2 (X) then moved the other way; now a fix that swings the bots far off is no gain, so the spawns and X stay and the paper sample ends with rules 1, 2, 3 and 5 failing. The spike's 18 m move would give spawn A's team 100%.
+- On the paper sample the rules, not the bots, start the rounds. Before #402 fixing the rules first could make the map far less fair for a round (case 1), which round 2 (X) then moved the other way; now a fix that swings the bots far off is no gain, so the spawns and X stay and the paper sample ends with rules 1, 2, 3 and 5 failing (at #402's time; superseded by #334's re-record, where a far move that fixes three rules is a gain). The spike's 18 m move would give spawn A's team 100%.
 - Rule 9 there can be fixed only by changing cover (round 3), so the run reaches round 3 even when spawns and X are fixed.
 - Model calls take 12–70 s; the UI shows live progress per round.
 
@@ -421,3 +421,39 @@ The draft's measurements behind choices 2 and 3 (2026-11-30, before #419; not te
 | D1 | Case 7's top edge before #419, holes tried one at a time | No hole order tracks the problem: each 4 m piece passes alone. Dropping the 2 pieces beside cover 0 gives a valid 58.9 m fence; so does dropping one piece 14 m away (x 34.6–38.6): the 0.6 m slit is still there, but rule 9 stops counting it. On the bottom edge every single hole is refused | Choice 2: never cut for a rule check; build after #419 |
 | D2 | One 4 m hole at every place on #414 cases 2, 3, 7, 11, 8b, against rule 1 | Never worse than no fence: past the line is off the map, so a hole only gives back what the fence takes. Lowest share with a hole against none: 46.5 vs 46.5% (case 2), 27.5 vs 27.4% (case 7), 42.9 vs 42.9% (case 8b) | Choice 3: a card with holes is never worse than the map now |
 | D3 | A cut that removes a closing to a wall end (#414 case 5's strip behind the slanted wall) | The strip stays on the map, as with no fence: worse than the whole fence (rule 1 45.5% → 31.7%), the same as now | Choice 3: validation compares with the map now, so the card is allowed |
+
+## The camping-spot screen is checked before it is suggested (#334)
+
+**Decision (user, 2026-12-01, the recommended option for each open choice):** the map text never suggests a screen that validation refuses. Code: `_Screens` and `_run_ons` in `app/fixes/describe.py`; tests in `test_fix_describe.py`. No prompt change.
+
+### The rule
+
+1. **Check.** Code draws the suggested screen straight into the layout as walls, at any length (it isn't an action, so the 1–12 m limit doesn't apply), with its points rounded to 0.1 m as printed, and runs validation's `check_change` on it (keep-out 4 m from spawns and X, no regression of a must rule, both spawns still walk to X). So a screen that adds a narrow passage (rule 9) or shuts ground in is refused, and so is one that takes the layout past its 150 walls, as the `add_wall` actions would be. Distance alone is not used: it would also change screens that add no passage.
+2. **Run on.** If it is refused, each end that leaves a gap rule 9 calls narrow (0.5 to under 2.0 m, rounded to 0.1 m, from the screen's 0.2 m end cap to a wall's face, a cover's edge or an open edge's line, as rule 9 sees them) runs on to the nearest such obstacle. Straight on when the line continued meets it (to the wall's centre line, the cover's edge or the edge's line), at any distance within the 12 m cap; otherwise, or when straight on is refused, with a second piece to its nearest point. A second piece shorter than a wall may be (`add_wall.min_length_m`, 1 m) is not offered: Luna couldn't build it as a wall. The choices are checked straight on first; the first that passes is shown.
+3. **Fallback.** Run on longer than a wall may be (12 m): the text says "move a spawn, or use several walls", as it does for any screen over 12 m. Still refused, or no end to run on: "a screen there would leave a narrow passage or be refused by validation: move a spawn". Shortening the screen to keep 2 m is not offered: it no longer hides the spots.
+4. **Text.** A screen that passes as given reads as before. A run-on one gives its new points; with a second piece: "a screen from (a) to (b), then to (c) (L m in 2 straight pieces, 5 m from it)".
+
+**Open edges** (#419): rule 9 counts a slit to an open edge, so validation refuses it, and the run-on looks at the same obstacles as rule 9 (the barrier lines added as walls): the screen runs on to the edge's line.
+
+**Cost:** the rules results the caller passes in (the round's own) stand in for the check before, when they hold every rule; otherwise they are computed once per map text.
+
+**Follow-up:** a screen with a piece at both ends needs all 3 actions.
+
+### Cases
+
+Measured on 2026-11-30 and 2026-12-01 with `check` and `check_change`. The tests cover rows 1–3 and 5–12.
+
+| # | Map, screen | Rule 3 | Rule 9 | Validation | Shown |
+|---|---|---|---|---|---|
+| 1 | Paper after round 1 (B at (57, 24)): the old screen (23.1, 22.6)–(23.1, 29.1), 6.5 m, as a wall / as a 1 × 6 m full cover | 1.9 → 5.3 / 5.1 s, passes | 1 → 2: a 1.0 m slit at (23.0, 29.8) to wall 16 | Refused | Not as it is |
+| 2 | **Run on to wall 16:** (23.1, 22.6)–(23.1, 30.5), 7.9 m, as a wall | → 5.3 s, passes | 1 → 1 | Valid | **This screen**, "longer than a cover's 6 m" |
+| 3 | The same line as two 1 × 4 m full covers | → 5.4 s, passes | 1 → 1 | Valid | Works as cover too |
+| 4 | Shortened to keep 2 m (ends at y 28.0: 2.1 m), or shifted 1 m up | → 4.1–4.3 s, fails | 1 → 1 at 2.1 m; 1 → 2 otherwise | Valid at 2.1 m, else refused | Not offered: it doesn't fix rule 3 |
+| 5 | Paper as drawn, spawn B's 11 m screen (43.1, 25.2)–(40.6, 14.5) | 0 → 1.5 s, fails | 1 → 3: slits to wall 0 and wall 12 | Refused | Straight on to wall 0 at (40.1, 12.3), a second piece to wall 12 at (41.7, 26.0): 14.9 m, over 12 m: "move a spawn, or use several walls" |
+| 6 | Paper with A at (13, 34) (the recorded runs before #334's re-record): A's 0.8 m and B's 4.8 m screens | still fail | 1 → 1 | Valid | Unchanged |
+| 7 | Run-on refused: 2.3 m from X; or it shuts spawn A in (40 × 40 box) | – | – | Refused | "move a spawn" |
+| 8 | A U open below (40 × 40), screen (20, 20)–(20, 28), 1.6 m from the open edge's line at y 30 | – | +1 | Refused | Runs on to the line: (20, 20)–(20, 30) |
+| 9 | A slit of exactly 2.0 m / 1.9 m (40 × 40 box) | – | no change / +1 | Valid / refused | Kept / runs on to the wall |
+| 10 | Box with a slanted wall (10, 25)–(30, 33), screen (20, 20)–(20, 26.5) | – | +1 | Refused | Straight on to (20, 29), 9 m (not bent to the wall's nearest point) |
+| 11 | Box, wall (20.9, 27)–(34, 27) beside the screen's end (20, 27) | – | +1 | Refused | The second piece would be 0.9 m: "move a spawn" |
+| 12 | Box with a full cover: ahead (x 18–22) / beside (x 21–24), y 27.5–28.8 | – | +1 | Refused | Straight on to its edge (20, 27.5) / bent to its corner (21, 27.5), both pieces valid as `add_wall`. An end inside a cover leaves no slit to it |

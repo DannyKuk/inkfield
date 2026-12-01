@@ -126,16 +126,49 @@ def test_no_walls_gives_one_ring_round_the_sheet():
     assert len(Layout.model_validate(card["after"]).covers) == len(layout.covers) + 4
 
 
-def test_no_outline_refused_by_the_keep_out_still_gets_its_barriers():
+def test_no_outline_grows_the_map_so_one_fence_fits_its_whole_edge():
     layout = without(sample("digital"), [4, 5, 6, 7, 8, 9, 10])
     found = cards(layout)
+    # the box grew 4.2 m past A and B, so the fence keeps out of their 4 m everywhere
     assert [o["label"] for o in found["options"]] == [
-        "Add a 51.2 m low fence along the open edge at (18.8, 9.8), 16.9 m from X"
+        "Add a 157.4 m low fence along the open edge at (57.1, 17.6), 8.2 m from spawn B"
     ]
-    assert any("from spawn B" in n and "stay 4 m" in n for n in found["notes"])
+    assert found["notes"] == []
     segments = sum(len(e.segments) for e in open_edges(layout))
     barriers = [s for s in scene_spec(layout).primitives if s.name == "barrier"]
     assert segments >= 3 and len(barriers) == segments
+
+
+def moved(layout: Layout, **markers) -> Layout:
+    return layout.model_copy(update={"markers": layout.markers.model_copy(update=markers)})
+
+
+@pytest.mark.parametrize(
+    "layout, label",
+    [
+        (  # B outside the outline's right wall: the right grows 4.2 m past it
+            moved(sample("paper"), spawn_b=(64.7, 18.7)),
+            "Add a 109.2 m low fence along the open edge at (60, 9.2), 10.6 m from spawn B",
+        ),
+        (  # a C opening right, A on the box's left: the left grows 4.2 m past it
+            make(
+                size=(60.0, 40.0),
+                walls=[((30, 10), (40, 10)), ((30, 10), (30, 30)), ((30, 30), (40, 30))],
+                a=(10, 20),
+                b=(35, 20),
+                x=(15, 20),
+            ),
+            "Add a 111.1 m low fence along the open edge at (14.3, 7), 13 m from X",
+        ),
+        (  # the left side missing, A 2.6 m in from it: A now walks round wall 3's end too
+            moved(without(sample("paper"), [5, 6, 7]), spawn_a=(15.0, 25.9)),
+            "Add a 49.2 m low fence along the open edge at (10, 23.3), 5.6 m from spawn A",
+        ),
+    ],
+    ids=["spawn-outside-the-outline", "c-opening", "a-near-the-missing-left"],
+)
+def test_a_marker_on_an_open_side_gets_room_for_its_border_fence(layout, label):
+    assert label in [o["label"] for o in borders_of(cards(layout))]
 
 
 @pytest.mark.parametrize(
@@ -255,7 +288,8 @@ def test_a_hole_a_gaps_closing_shuts_is_the_gaps_card_and_barrier_only():
         ([0, 1], ["Add a 55 m low fence along the open edge"], []),  # case 2: a U open at the top
         ([5, 6, 7], ["Add a 44.3 m low fence along the open edge"], []),  # case 3: no left side
         ([0, 1, 7], [], ["66.7 m open edge", "55 m open edge"]),  # case 7: unequal arms
-        (list(range(8)), ["Add a 48.8 m low fence along the open edge"], ["48.1 m"]),  # case 8b
+        # case 8b: the top-left (grown past A) is refused at wall 9's free end, 3.5 m from B
+        (list(range(8)), ["Add a 48.8 m low fence along the open edge"], ["58.5 m"]),
     ],
     ids=["case-2", "case-3", "case-7", "case-8b"],
 )

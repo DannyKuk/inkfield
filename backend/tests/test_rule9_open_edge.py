@@ -643,3 +643,14 @@ def test_a_gap_from_a_fences_end_in_line_is_no_door(d):
     layout = at_gap_top(21.5, 5.299 + d, 22.5, 6.299 + d, d)
     assert passages(layout) == passages(as_covers(layout))
     assert passages(layout)[0] == 2
+
+
+def test_a_gap_beside_a_fences_end_is_not_plugged_past_it():
+    # loose(84), border fences 0.6 m in, a crate just past a fence's end at y 8.55: the narrowest
+    # gap from the next barrier line to the crate, 0.16 m past that end, is no gap through the
+    # fence, so the slit beside the crate reads as the nook it is, as with a plain cover
+    layout = nudged(borders_only(loose(84)), 0.6, (25, 15))
+    data = layout.model_dump()
+    data["covers"].append({"points": rect(6.9, 8.6, 7.9, 9.6), "height": "low"})
+    layout = Layout.model_validate(data)
+    assert passages(layout) == passages(as_covers(layout)) == (1, [(26.9, 6.9)])

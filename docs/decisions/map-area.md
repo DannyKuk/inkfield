@@ -413,7 +413,7 @@ Code: `find_clashes`, `clash_ask` and `settle_clashes` in `app/reader/outside.py
 
 1. **Penned in.** Two markers are joined on the whole sheet (walls only) but not inside the box. Covers don't count, so the box is still a function of walls and markers, and the border (`open_edges`, which looks at the walls alone) sees the same box.
 2. **The fix.** The penned ground is the smallest marker ground that lacks a join it has on the sheet. Of the box sides it runs against, the one side that frees it with the least ground added moves out, one walk cell (0.5 m) at a time, until it joins. A side that hasn't freed it 3 cells out never will alone: past the walls' cells the new strip is open ground. If no side frees it alone, those sides all move 3 cells out, and the sides its ground now runs against are read again (row 13). Repeat while a marker is still penned. Every side that moved then moves 2 m more (rule 9's narrowest passage), so the way round the wall end is not a slit between the wall and the map's edge. A side stops at the sheet's edge. Ties go left, top, right, bottom.
-3. **Nothing else moves.** A box that pens no marker stays exactly as it was; the outline check, the outside question and the border fence's line (#414) all start from the grown box. Ground off the box that no marker needs stays off (growing the map round the markers is #416, not this). One side, not all it touches, so outside regions stay apart where they can (row 12).
+3. **Nothing else moves.** A box that pens no marker stays exactly as it was; the outline check, the outside question and the border fence's line (#414) all start from the grown box. Ground off the box that no marker needs stays off. Since #416 (below) the box first grows round markers that face open ground, and this check runs on the grown box. One side, not all it touches, so outside regions stay apart where they can (row 12).
 
 | # | Layout | Penned? | What the box does |
 |---|---|---|---|
@@ -436,6 +436,51 @@ Code: `find_clashes`, `clash_ask` and `settle_clashes` in `app/reader/outside.py
 **Speed.** `box_line` is cached per walls and markers, and each side is tried at most 3 cells out, labelling only the box's own cells. Uncached, best of 5: 1–2 ms on the samples and rows 1 and 13; on a 250 × 250 m sheet with one wall and a small box (review's worst cases: (20, 10)-(20, 40) with B at (22, 25); (150, 50)-(150, 200) with B at (152, 120)) 1.9 and 1.4 ms; at the caps (150 walls) 12 ms with no pen and 21 ms with a marker penned in a corner. A first version walked each side out one cell at a time to the sheet's edge, labelling the whole sheet each step: 372 and 199 ms on the review's cases.
 
 Code: `box_line` and `_Pen` in `app/rules/map_area.py` (used by `_box` and by the border's line); tests `test_the_box_*` in `backend/tests/test_map_area.py`, one per row (row 12: the move-cap tests in `test_fix_validate.py`).
+
+**Since #416** the box grows first (next section). On rows 1, 12 and 13 a marker faces open ground. Row 1's B now walks out before the pen check, so the pen moves nothing there: the box is 4.2 m past B and A. On rows 12 and 13 the pen still moves the top, and the right (row 12) or left (row 13) also grows 4.2 m. Both now get a border card (109.2 m and 111.1 m). The tests give each row's new box.
+
+## The map grows round markers on open ground (#416)
+
+**Problem.** On a map with walls but no outline, the box runs through a spawn or right next to it. #414's border fence must keep 4 m from spawns and X, so it is refused there, and the invisible barrier stands against the spawn. On the digital sample without walls 4–10, the fence round the right and bottom was refused 0.5 m from B, and the line ran through spawn A.
+
+**Decision (2026-12-01, the user left it to Claude):** the draft in the issue, with the recommended option for every open choice.
+
+**Rule.**
+
+1. **When a side moves.** A spawn or X is less than 4.2 m from a side of the box (the 4 m keep-out plus half a fence), and it faces open ground: no wall, and no closing (a gap of 4 m or less), crosses the straight line from it square to that side. An outline wall or a pen gap blocks that line, so a closed outline never moves. Any wall blocks it, so a short wall between a marker and an open side also stops the growth (accepted, as #417's row 9).
+2. **How far.** The side moves out until every such marker is 4.2 m from it. If a wall then sits less than 2.4 m inside the new line, the side goes on to 2.4 m past the outermost wall, so wall and fence leave 2 m clear between them (rule 9's narrowest). The other sides stay put.
+3. **The sheet.** If the sheet's edge stops any side short, nothing grows: no fence fits there anyway.
+4. **Order.** Growing comes first; #417's pen check then runs on the grown box.
+5. **The grown ground is map ground.** The map area, the rules, the bots, the outside question and the border's line and barrier all read the grown box. The barrier moves out with it.
+6. **No walls.** Unchanged: the map is the whole sheet.
+
+Ground reached round a wall end that touched the old box joins the map (row 8). It is real in the game once the barrier moves, and #414's closing at that end leaves it off once the fence is approved.
+
+**Cases.** Measured on 2026-12-01 with the rules engine and the Openings cards (`fence_cards`, bots stubbed, as `test_border.py` does). No bots were played. "Walk" is the ground the markers walk to. Rows 5–9 are made-up variants.
+
+| # | Map | Before | After | Why |
+|---|---|---|---|---|
+| 1 | The 4 samples as drawn; the digital sample with A 2 m from the bottom wall | – | Unchanged | Every marker near a side has the outline wall in between. No fixture or recording changes |
+| 2 | #414 cases 2–5, 7 and 11; no walls (case 6) | – | Unchanged | No marker is within 4.2 m of an open side; with no walls the map is the sheet |
+| 3 | #414 case 8 (digital without walls 4–10) | 2 edges. 51.2 m card; 89.5 m refused 0.5 m from B. Walk 1099 m² | Top 9.8 → 6.3, right 56.6 → 57.1, bottom 34.7 → 38.9. One edge, one **157.4 m card**, 8.2 m from B. Walk 1481 m². Rule 1 passes (57.2 → 53.6 m, limit 39.3); suggest rules 6 and 11 fail → pass, 7 still passes (10.2 → 8.3 m) | The whole border fits |
+| 4 | #414 case 8b (paper without walls 0–7) | 48.8 m card; top-left refused 2.5 m from A | Left 15.4 → 13.0, top 17.2 → 14.5. Walk 931 → 1158 m², no rule flips. The same 48.8 m card; the top-left (58.5 m) is refused at the closing to wall 9's free end, 3.5 m from B | The line now clears A; the wall end near B is #418's |
+| 5 | Case 3 with B 1.5 m from the sheet's top | No card | Unchanged | Rule 3: no fence fits there anyway |
+| 6 | 100 × 12 m sheet: A (8, 6), B (92, 6), X (50, 9), walls at x 30 and 70 | 39.6 m card; 137.7 m refused 1.8 m from B | Unchanged | Rule 3. Growing anyway joins the edges into one ring, refused 2.6 m from X, and the 39.6 m card is lost |
+| 7 | Paper without walls 0–1, B at (59, 16), 3.3 m from the right wall | 55 m top refused, 3.4 m from B | Only the top moves (12.4 → 10.0). Still refused, 3.8 m from B at wall 2's free end | The right wall blocks B's line to the right side. #418's |
+| 8 | Paper without walls 5–7 (left side missing), A at (15, 25.9) | 44.3 m edge refused, 2.4 m from A | Left 12.4 → 10.0. A **49.2 m card**, 5.6 m from A. Walk 1506 → 1665 m². Rule 1 fails both ways | A now walks round wall 3's end under the bottom wall (the paragraph above) |
+| 9 | Slanted test outline (3.2 m gap), X in the gap's mouth at (9, 31.5) | No card | Unchanged | The closing blocks X's line to the left side |
+| 10 | #417 rows 12 and 13 | Edge refused, 0 m from B / A | Right 64.7 → 68.9 / left 10.0 → 5.8. Cards: **109.2 m / 111.1 m** | #417 frees the marker; #416 gives it room |
+| 11 | 120 random maps with no outline (14 walls in the middle 50 × 30 m of an 80 × 60 m sheet, markers among them) | – | The box grows on 99. Keep-out refusals 139 → 8 (a wall in front of the marker, or a wall end near it). Fence offered 6604 → 12868 m. Less fence on 9 (rule 9 refuses a longer joined edge). **Rule 1 pass → fail on 4** | Rule 1's limit is 60% of the longest walk, which grows; those 4 passed by 0.4–2.7 m |
+| 12 | 150 `random_map` maps (25 walls), markers moved in to (10, 30), (70, 30), (40, 30) | – | The box grows on 47. Keep-out refusals 54 → 5. Fence offered 17864 → 20500 m. Rule 1 pass → fail on 1 | Walls reach near the sheet's edge, so fewer maps grow |
+| 13 | Paper sample, a fix round moves A to (18.1, 10.1), above the open top-left (Luna's try in the recorded paper run) | Rule 1's limit 58.1 m | Top 11.7 → 5.9; rule 1's limit 58.9 m | A faces the open top. The recorded paper run is re-recorded for it |
+
+**Other tickets.** #418 (fence the parts of an edge that fit): case 8b's top-left is now refused at wall 9's closing near B, not at the line near A, so #418's row 1 changes; row 7 (a wall end 3.8 m from a spawn) is #418's too. #419 (rule 9 at an open edge): case 8b's 1.0 m slit at (16.1, 19.0) goes with the grown left side; the 2.4 m clearance keeps the outermost walls from making new slits at the line, but an inner wall end near a side still can.
+
+**Choices not taken.** Every side within 4.2 m of a marker (not just the ones it faces): on row 7 the right side pulled in a strip behind the outline wall and rule 1 went pass → fail. The whole box 4.2 m out: the ground round an outline joined the map (walk 1592 → 2560 m² on one variant). 4.0 m left the fence 3.8 m away, refused on every map tried. Without the 2.4 m clearance, 22 of the 99 grown maps got less fence than before (slits at the new line); with it, 9. Growing as far as the sheet allows lost row 6's card. Moving only the fence's line, not the map, left the barrier through the spawn or let players walk on ground no rule checks.
+
+**Speed.** Growing is a few segment tests per marker, plus the closings when a marker is near a side, inside the cached `box_line`. Uncached, best of 5: 0.3 ms on case 3 (`box_line` 1.2 ms), nothing on the samples, 2.4 ms at the caps (150 walls, a spawn near the open side; `box_line` 13 ms).
+
+Code: `_grown` in `app/rules/map_area.py`, called from `_box_line` before the pen check; the closings use the rules config's `max_gap_m`. Tests: the growth tests in `backend/tests/test_map_area.py`, the border cards in `test_border.py` (case 8, case 8b, rows 8 and 10), row 8's ground in `test_map_area_question.py`.
 
 ## Float noise at a cell edge (#428)
 

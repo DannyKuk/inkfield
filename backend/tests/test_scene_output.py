@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from app.fixes.fences import AddBorder, AddFence, add_border, add_fence
 from app.layout import Layout
 from app.rules.border import open_edges
 from app.rules.config import load_config
@@ -25,8 +26,12 @@ from tests.record_scene_dressing import dress_sample
 from tests.replay import replay_settings
 
 FIXTURES = Path(__file__).parent / "fixtures"
-COLLISION_ONLY = {"barrier"}  # invisible parts on an opening: outside every drawn shape
-SAMPLES = ["paper-sketch", "digital-sketch", "concave-covers"]
+BARRIERS = {"barrier"}  # invisible parts on an opening: outside every drawn shape
+COLLISION_ONLY = BARRIERS | {"fence"}  # a fence's hidden block is its drawn footprint
+LAYOUT_SOLID = {"floor", "wall", "low_cover", "container"}
+PROP_SOLID = {"crate", "barrel", "sandbag", "rock", "lamp_pole"}
+PROP_LOOK_ONLY = {"crate_strap", "barrel_band", "lamp_base", "lamp_arm", "lamp_light"}
+SAMPLES = ["paper-sketch", "digital-sketch", "concave-covers", "fenced-paper"]
 TOLERANCE_M = 0.05
 BUDGET_S = 5.0
 
@@ -48,6 +53,14 @@ CONCAVE_COVERS = {
 def load_layout(sample: str) -> Layout:
     if sample == "concave-covers":
         return Layout.model_validate(CONCAVE_COVERS)
+    if sample == "fenced-paper":  # the gap's fence and the open edge's border, both approved
+        layout = load_layout("paper-sketch")
+        grid, config = Grid.from_layout(layout), load_config()
+        off_map = ~map_area(layout, grid, config)
+        gaps = open_gaps(layout, grid, off_map, config["map_area"]["max_gap_m"])
+        (edge,) = open_edges(layout, config)
+        layout = add_fence(layout, AddFence(a=gaps[0][0], b=gaps[0][1]))
+        return add_border(layout, AddBorder(points=list(edge.points), ring=edge.ring))
     return Layout.model_validate_json((FIXTURES / f"{sample}.layout.json").read_text())
 
 
@@ -252,14 +265,19 @@ def wall_rect(wall, thickness):
 @pytest.mark.parametrize("sample", SAMPLES)
 def test_wall_and_cover_footprints_match_the_layout_within_5_cm(built, sample, theme):
     layout = load_layout(sample)
-    nodes = [n for n in read_nodes(built(sample, theme)[0]) if n[0] not in COLLISION_ONLY]
+    nodes = [n for n in read_nodes(built(sample, theme)[0]) if n[0] not in BARRIERS]
     walls = [r for w in layout.walls if (r := wall_rect(w, WALL_THICKNESS_M)) is not None]
     low = [c.points for c in layout.covers if c.height == "low"]
     full = [c.points for c in layout.covers if c.height == "full"]
     # Solid parts must fill the drawn shape; every part, decoration too, must stay inside it.
     kinds = {
         "walls": (walls, {"wall"}, {"wall", "trim", "rail"}),
-        "low cover": (low, {"low_cover"}, {"low_cover"}),
+        # a fence is a hidden block of its footprint and a railing, a stub piece a plain block
+        "low cover": (
+            low,
+            {"low_cover", "fence"},
+            {"low_cover", "fence", "fence_post", "fence_rail"},
+        ),
         "full cover": (full, {"container"}, {"container", "roof"}),
     }
     errors = {}
@@ -277,6 +295,8 @@ def test_cover_heights_match_the_theme(built, sample, theme):
     nodes = read_nodes(built(sample, theme)[0])
     for name, height in (
         ("low_cover", th.low_cover_height_m),
+        ("fence", th.low_cover_height_m),
+        ("fence_post", th.low_cover_height_m),
         ("container", th.full_cover_height_m),
     ):
         tops = [t[:, :, 1].max() for n, t in nodes if n == name]
@@ -289,7 +309,7 @@ def test_solid_parts_end_in_col_and_every_node_name_is_unique(built, sample):
     names = [n["name"] for n in gltf["nodes"] if "mesh" in n]
     assert len(set(names)) == len(names)
     for name in names:
-        solid = base_name(name) in {"floor", "wall", "low_cover", "container"}
+        solid = base_name(name) in LAYOUT_SOLID
         assert name.endswith("-col") == solid, name
         assert name.endswith("-colonly") == (base_name(name) in COLLISION_ONLY), name
     for marker in ("spawn_a", "spawn_b", "objective"):
@@ -351,7 +371,7 @@ def test_the_barriers_are_left_out_of_the_preview_render(built, tmp_path):
     assert np.array_equal(with_barrier, without)  # nothing visible is added at the gap or edge
 
 
-def test_props_stand_in_the_glb_as_scenery_without_collision(blender, tmp_path):
+def test_the_recorded_dressing_has_solid_prop_bodies_in_the_glb(blender, tmp_path):
     props = dress_sample("digital", replay_settings(data_dir=tmp_path)).props
     out = tmp_path / "dressed.glb"
     build_in_blender(scene_spec(load_layout("digital-sketch"), "desert", props=props), out)
@@ -359,5 +379,39 @@ def test_props_stand_in_the_glb_as_scenery_without_collision(blender, tmp_path):
     assert len(set(names)) == len(names)
     kinds = {base_name(n) for n in names}
     assert {"crate", "barrel", "lamp_pole"} <= kinds  # the recorded dressing has all three
-    solid = {"floor", "wall", "low_cover", "container"}
+    solid = LAYOUT_SOLID | PROP_SOLID
     assert {n for n in names if n.endswith("-col")} == {n for n in names if base_name(n) in solid}
+
+
+EVERY_PROP = [
+    ("crate", {"size": 1.0}, ("plain", "banded", "stacked")),
+    ("barrel", {"radius": 0.3, "height": 0.9}, ("plain", "banded", "pair")),
+    ("sandbag_stack", {"length": 2.0, "layers": 2}, ("straight", "curved")),
+    ("lamp", {"height": 3.0}, ("post", "arm")),
+    ("rock", {"radius": 0.8}, ("boulder", "slab", "cluster")),
+]
+
+
+def test_every_prop_body_ends_in_col_and_its_decoration_does_not(blender, tmp_path):
+    props = [
+        {
+            "name": name,
+            "params": {
+                "x": 5.0 + 4 * i,
+                "y": 5.0 + 4 * j,
+                "rotation_deg": 30.0,
+                **size,
+                "variant": v,
+            },
+        }
+        for i, (name, size, variants) in enumerate(EVERY_PROP)
+        for j, v in enumerate(variants)
+    ]
+    layout = Layout.model_validate({**CONCAVE_COVERS, "walls": [], "covers": []})
+    out = tmp_path / "props.glb"
+    build_in_blender(scene_spec(layout, "industrial", props=props), out)
+    names = [n["name"] for n in read_gltf(out)[0]["nodes"] if "mesh" in n]
+    by_kind = {base_name(n) for n in names}
+    assert PROP_SOLID | PROP_LOOK_ONLY <= by_kind
+    for name in names:
+        assert name.endswith("-col") == (base_name(name) in LAYOUT_SOLID | PROP_SOLID), name

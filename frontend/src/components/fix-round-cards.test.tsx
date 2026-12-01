@@ -498,3 +498,17 @@ test("the question dialog shows the Openings question as wide cards", () => {
   expect(cards()).toHaveLength(1);
   expect(screen.getByRole("dialog")).toHaveClass("sm:max-w-5xl");
 });
+
+test("a capped option says its bot test ran on fewer rounds; the others say nothing", () => {
+  show(round3);
+  const notes = screen.queryAllByTestId("capped-note");
+  expect(notes).toHaveLength(1);
+  expect(notes[0]).toHaveTextContent("Tested on only 34 rounds per side: the rounds ran long, so the bot test stopped early.");
+  expect(within(cards()[1]).getByTestId("capped-note")).toBeInTheDocument();
+});
+
+test("an older capped option without the rounds played still says it was a short test", () => {
+  const options = round3.options.map((o, i) => (i === 1 ? { ...o, rounds_played: undefined } : o));
+  show({ ...round3, options });
+  expect(screen.getByTestId("capped-note")).toHaveTextContent("Tested on fewer rounds: the rounds ran long, so the bot test stopped early.");
+});

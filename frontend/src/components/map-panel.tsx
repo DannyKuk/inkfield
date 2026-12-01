@@ -15,6 +15,7 @@ import { deriveTimeline } from "@/lib/run-stages";
 import { useRunResults } from "@/lib/use-run-results";
 
 const EMPTY = "The map appears here once the sketch is read.";
+const LOADING_DRAWN = "Loading the map…";
 
 function Problem({ title, text, onRetry }: { title: string; text: string; onRetry?: () => void }) {
   return (
@@ -70,10 +71,13 @@ export function MapPanel({
   events,
   baseUrl,
   onSaved,
+  lockReason,
 }: {
   runId: string;
   events: readonly RunEvent[];
   baseUrl?: string;
+  /** Why the map can't be edited now (an approval or a question waits); null or missing when it can. */
+  lockReason?: string | null;
   /** Called after an edit was saved and the run went on, so the event stream can be opened again. */
   onSaved?: () => void;
 }) {
@@ -94,15 +98,16 @@ export function MapPanel({
         />
       );
     }
+    const text = stage("read") === "skipped" ? LOADING_DRAWN : EMPTY; // a drawn map has no sketch
     const reading = layout.loading || stage("read") === "running" || stage("read") === "waiting";
     return reading ? (
       <div className="flex flex-1 flex-col gap-2" role="status" aria-label="Loading the map">
         <Skeleton className="aspect-4/3 w-full" />
-        <CardDescription>{EMPTY}</CardDescription>
+        <CardDescription>{text}</CardDescription>
       </div>
     ) : (
       <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed p-6 text-center">
-        <CardDescription>{EMPTY}</CardDescription>
+        <CardDescription>{text}</CardDescription>
       </div>
     );
   }
@@ -119,6 +124,7 @@ export function MapPanel({
         photoUrl={api.sketchUrl(runId)}
         onCancel={() => setEditBase(null)}
         restart={!!timeline.error || !!timeline.stoppedAs}
+        lockReason={lockReason}
         onSave={async (edited) => {
           await api.saveLayout(runId, edited, editBase);
           setEditBase(null);
@@ -170,9 +176,22 @@ export function MapPanel({
         <p className="text-sm text-muted-foreground">
           {newest && newest.version > 1 ? `Map version ${newest.version}: ${newest.note}` : null}
         </p>
-        <Button variant="outline" size="sm" onClick={() => setEditBase(newest?.version ?? 1)}>
-          Edit map
-        </Button>
+        <div className="flex items-center gap-2">
+          {lockReason && (
+            <span id="edit-locked" className="text-xs text-muted-foreground">
+              {lockReason}
+            </span>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!!lockReason}
+            aria-describedby={lockReason ? "edit-locked" : undefined}
+            onClick={() => setEditBase(newest?.version ?? 1)}
+          >
+            Edit map
+          </Button>
+        </div>
       </div>
       <Map2d
         layout={layout.data.layout}

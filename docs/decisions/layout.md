@@ -7,6 +7,7 @@
 - **"Exactly one of each marker"** is kept by the shape: a keyed object with three required single points. Two of one marker (a list of points, an extra key) is rejected. Two identical keys in raw JSON text are collapsed by every JSON parser before the model sees them, so that case can't be caught here.
 - "Points inside `size_m`" is a code check; it isn't in the JSON Schema (the schema only has types, `low`/`full`, and the required keys).
 - **`outside` (optional, 2026-11-26, #182):** a point in each piece of ground behind a closed gap that the user called outside the map; missing or empty means no such answer, so layouts without it load unchanged. Only the map area reads it ([map-area.md](map-area.md)).
+- **`fence` on a cover (optional, 2026-11-30, #407):** `true` marks a fence the fix round's Openings step added (`add_fence`, `add_border`); a JSON boolean, never coerced. Default false, and then left out when the layout is written, so every layout, recording and recorded run without fences is byte-for-byte the same. Only the scene reads it ([railing](scene.md#a-fence-looks-like-a-railing-407)); rules and bots see low cover. The editor and fix actions keep it when the cover is moved, reshaped or raised.
 - No other geometry rules (zero-length walls, self-crossing covers): those belong to the map rules (design §6) and the sketch reader.
 
 ## Sample fixtures

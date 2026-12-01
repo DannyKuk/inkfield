@@ -37,6 +37,10 @@ export interface Cover {
    */
   points: [[number, number], [number, number], [number, number], ...[number, number][]];
   height: "low" | "full";
+  /**
+   * An approved fence: the scene builds a railing; rules and bots see low cover.
+   */
+  fence?: boolean;
 }
 /**
  * Exactly one of each: the keys are required and each holds a single point.

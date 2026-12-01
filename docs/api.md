@@ -8,7 +8,7 @@ JSON in and out, metres in layouts ([layout contract](design.md), schema in [lay
 
 | Method and path | Body | Answer |
 |---|---|---|
-| `POST /runs` | `multipart/form-data` with a file in `image`, or `application/json` `{"layout": Layout}` | 202 + Run |
+| `POST /runs` | `multipart/form-data` with a file in `image`, or `application/json` `{"layout": Layout}` (a drawn map: no reading, the run starts at `check`; the size caps apply, 422 `validation_error`, 413 over 1 MB) | 202 + Run |
 | `GET /runs/{id}` | none | 200 + Run |
 | `POST /runs/{id}/answer` | `{"interrupt_id": string, "answer": string}`, `Content-Type: application/json` (else 415 `unsupported_media_type`), at most 16 kB (else 413 `too_large`; room for the longest letters answer with its quotes escaped) | 202 + Run |
 | `POST /runs/{id}/layout` | `{"layout": Layout, "base_version": number}`, `application/json` (else 415), up to 1 MB | 202 + Run, or 409 `conflict`, 422 `no_change` ([saving an edit](#saving-an-edit-post-runsidlayout)) |
@@ -36,7 +36,7 @@ Starting from an image takes png, jpg or heic up to 15 MB; a layout body up to 1
 | `error` | string or null | Set when `status` is `failed` |
 | `question` | Question or null | Set while `status` is `waiting` |
 | `layout` | Layout or null | Newest layout version |
-| `versions` | list of objects with `version`, `stage`, `note`, `round`, `option`, `cost` | One per layout change; the first is what was read. `stage` is `read`, `apply`, `apply_fence` (a low fence from the Openings step: `option` and `cost` set, `round` null, `note` the card's label) or `edit` (saved from the editor, `note` "Edited"). A version made by `apply` names its fix `round`, the approved `option` id and its change `cost` (`note` is the option's label); the others have them null. An `apply` belongs to the pass that starts at the nearest `edit` before it (or at version 1) |
+| `versions` | list of objects with `version`, `stage`, `note`, `round`, `option`, `cost` | One per layout change; the first is what was read, or for a run started from a layout, the drawn map. `stage` is `read`, `drawn` (a run started from a layout: `note` "Drawn"), `apply`, `apply_fence` (a low fence from the Openings step: `option` and `cost` set, `round` null, `note` the card's label) or `edit` (saved from the editor, `note` "Edited"). A version made by `apply` names its fix `round`, the approved `option` id and its change `cost` (`note` is the option's label); the others have them null. An `apply` belongs to the pass that starts at the nearest `edit` before it (or at version 1) |
 | `stages` | list of Stage | Every stage run so far, oldest first |
 
 ### Stage
@@ -57,7 +57,7 @@ One entry each time a stage ran (`read` and the stages that ask run more than on
 
 `{interrupt_id, round, question, options, skip}`, plus `kind` on the questions asked while reading a sketch and on the fix-round question. `options` is a list of `{id, label, ...}` (extra fields depend on the question; those of a fix round are [below](#fix-round-question)). `skip` is the id that means "none of these". The `answer` is an option `id` or `skip` (a fix round also takes `stop` and `retry`), except for `letters` and `letter_wall` (below).
 
-While reading an uploaded sketch the run can ask first: `round` is 0, the run's `stage` is `read_question`, one question at a time. Nothing is read into a layout (`versions` stays empty) until every one is answered. Reading an upload sends `read` progress 0 then 1, and `read` can start again several times (after each Jev call and each answer); a run from a layout reads once.
+While reading an uploaded sketch the run can ask first: `round` is 0, the run's `stage` is `read_question`, one question at a time. Nothing is read into a layout (`versions` stays empty) until every one is answered. Reading an upload sends `read` progress 0 then 1, and `read` can start again several times (after each Jev call and each answer). A run started from a layout does not read: it has no `read` events or stage rows, version 1 is the layout as sent (`stage` `drawn`), and the first stage is `check`.
 
 | `kind` | When | Extra option fields | `answer` |
 |---|---|---|---|
@@ -94,7 +94,8 @@ Option (a card; every change is of the round's kind, [actions](decisions/fix-rou
 | `before`, `after` | Layout | The map as it is now and as it would be if approved |
 | `normal`, `swapped` | object | Team A's win share with the spawns as laid out and with the sides swapped, from the re-test: `a_win_rate` (0 to 1, null if no round was decided) and `a_win_ci95` (`[low, high]` or null), as in [Playtest](#playtest-get-runsidplaytest) |
 | `kills_near_x` | number or null | Share of kills near X (0 to 1) |
-| `capped` | boolean | The bots stopped at their time budget, so the re-test played fewer rounds (most of them draws at the 90 s limit) |
+| `capped` | boolean | The bots stopped at their time budget because the rounds ran long, so the re-test played fewer rounds |
+| `rounds_played` | number or null | Bot rounds per arrangement the re-test played; a capped option has fewer than asked |
 | `fixes` | list of numbers | Ids of the rules that fail now and hold after the change |
 | `reason` | string | One plain sentence on why this change helps |
 
@@ -201,82 +202,70 @@ Lines that start with `:` are comments (here they mark what was cut, so the ids 
 
 ```text
 event: stage_started
-data: {"stage": "read"}
+data: {"stage": "check"}
 id: 1
 
 event: progress
-data: {"stage": "read", "progress": 1.0}
-id: 2
-
-event: stage_finished
-data: {"stage": "read"}
-id: 3
-
-event: stage_started
-data: {"stage": "check"}
-id: 4
-
-event: progress
 data: {"stage": "check", "progress": 0.0}
-id: 5
+id: 2
 
 event: progress
 data: {"stage": "check", "progress": 1.0}
-id: 6
+id: 3
 
 event: stage_finished
 data: {"stage": "check"}
-id: 7
+id: 4
 
 event: stage_started
 data: {"stage": "playtest"}
-id: 8
+id: 5
 
 event: progress
 data: {"stage": "playtest", "progress": 0.0}
-id: 9
+id: 6
 
 event: progress
 data: {"stage": "playtest", "progress": 0.3333333333333333}
-id: 10
+id: 7
 
 event: progress
 data: {"stage": "playtest", "progress": 0.6666666666666666}
-id: 11
+id: 8
 
 event: progress
 data: {"stage": "playtest", "progress": 1.0}
-id: 12
+id: 9
 
 event: stage_finished
 data: {"stage": "playtest"}
-id: 13
+id: 10
 
 event: stage_started
 data: {"stage": "propose_fixes"}
-id: 14
+id: 11
 
 event: progress
 data: {"stage": "propose_fixes", "progress": 0.0, "round": 1, "rounds": 4, "round_kind": "spawns", "phase": "ideas", "option": null, "options": null, "bot_rounds_done": null, "bot_rounds_total": null}
-id: 15
+id: 12
 
-: the bots test each option, then the best ones again (ids 16 to 20)
+: the bots test each option, then the best ones again (ids 13 to 17)
 
 event: progress
 data: {"stage": "propose_fixes", "progress": 1.0, "round": 1, "rounds": 4, "round_kind": "spawns", "phase": "retest", "option": 2, "options": 2, "bot_rounds_done": 2000, "bot_rounds_total": 2000}
-id: 21
+id: 18
 
 event: stage_finished
 data: {"stage": "propose_fixes"}
-id: 22
+id: 19
 
 event: stage_started
 data: {"stage": "approve"}
-id: 23
+id: 20
 
 event: question
 data: {"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "kind": "fix_round", "round": 1, "rounds": 4, "round_kind": "spawns", "question": "Which fix do you approve?", "escalation": "The map misses the goal: rule 3 still fails (An enemy from spawn B reaches a spot that sees spawn A in only 3.8 s (needs 5.0 s)); rule 12 still fails (the bots find it unfair: team A wins 62% with sides swapped, fair is 45-55%). Round 1 may change the spawns: move a spawn. Cost is from 1 per change.", "failing": [3, 12], "problem": null, "options": [{"id": "move_spawn_b", "label": "Move spawn B 4 m up", "cost": 2.0, "actions": [{"action": "move_spawn", "spawn": "b", "to": [50.0, 14.0]}], "before": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "after": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [50.0, 14.0], "objective": [32.3, 19.9]}}, "normal": {"a_win_rate": 0.52, "a_win_ci95": [0.48, 0.56]}, "swapped": {"a_win_rate": 0.49, "a_win_ci95": [0.45, 0.53]}, "kills_near_x": 0.38, "fixes": [3], "reason": "B moved up, away from the open lane to A, so A's view of B is shorter."}, {"id": "move_spawn_a", "label": "Move spawn A 5 m left", "cost": 2.25, "actions": [{"action": "move_spawn", "spawn": "a", "to": [10.0, 30.0]}], "before": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "after": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [10.0, 30.0], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "normal": {"a_win_rate": 0.55, "a_win_ci95": [0.51, 0.59]}, "swapped": {"a_win_rate": 0.51, "a_win_ci95": [0.47, 0.55]}, "kills_near_x": 0.31, "fixes": [3, 12], "reason": "A moved back from the middle, so the spawns are further apart."}], "skip": "skip", "stop": "stop", "retry": null}
-id: 24
+id: 21
 ```
 
 In the example the layouts of the question are cut down: `walls` and `covers` are left out (emptied); a real one carries the whole layout.
@@ -284,15 +273,15 @@ In the example the layouts of the question are cut down: `walls` and `covers` ar
 The client sends `POST /runs/{id}/answer` with `{"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "answer": "skip"}` and gets 202. The same stream goes on: `approve` starts again and finishes, and the next round asks at once (a `skip` changes no map, so no check or playtest runs; an approved fix is applied and then checked and played again, and the run ends early with the scene when the goal is met). Three more rounds ask in the same way (round 3 fails once and offers `retry`, round 4 finds no safe change). After the last `skip` the `openings` stage looks for open gaps (this map has none, so it asks nothing) and the scene is built:
 
 ```text
-: the other rounds, their questions and answers, the openings stage and the scene stage starting (ids 25 to 70)
+: the other rounds, their questions and answers, the openings stage and the scene stage starting (ids 22 to 67)
 
 event: stage_finished
 data: {"stage": "scene"}
-id: 71
+id: 68
 
 event: finished
 data: {"status": "done", "cost_usd": 0.0}
-id: 72
+id: 69
 ```
 
 ## Errors

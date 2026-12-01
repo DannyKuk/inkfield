@@ -16,9 +16,10 @@ from app.reader.outside import (
     find_clashes,
     find_outside_questions,
 )
+from app.rules import map_area as map_area_module
 from app.rules.base import RuleContext
 from app.rules.config import load_config
-from app.rules.grid import Grid
+from app.rules.grid import WALL_THICKNESS_M, Grid, _mark_capsule
 from app.rules.map_area import (
     Point,
     _box,
@@ -1599,6 +1600,24 @@ def test_a_random_map_with_small_gaps_at_the_joints_is_asked_about_as_drawn_whol
     assert_asked_as_drawn_whole(seed, split=gapped)
 
 
+@pytest.mark.parametrize("seed", [3690, 3870, 4250])
+def test_with_the_cell_beside_each_gap_filled_the_map_is_asked_about_as_drawn_whole(
+    seed, monkeypatch
+):
+    # what is left is the walk grid's cell; on 4250 the drawing must run across the gap too
+    walls_closings = map_area_module._walls_closings
+
+    def filled(layout, grid, max_gap_m, ends=None):
+        walls, closings = walls_closings(layout, grid, max_gap_m, ends)
+        a, d, _ = _Walls(layout).segments
+        for p, v in zip(a[len(layout.walls) :], d[len(layout.walls) :], strict=True):
+            _mark_capsule(walls, grid.cell_m, tuple(p), tuple(p + v), WALL_THICKNESS_M / 2)
+        return walls, closings
+
+    monkeypatch.setattr(map_area_module, "_walls_closings", filled)
+    assert_asked_as_drawn_whole(seed, split=gapped)
+
+
 def slant_with_gap(at: float, gap: float) -> list:
     """SLANTED with its bottom wall cut `at` (0 to 1) along it, `gap` m between the pieces."""
     top, right, (a, b), left = SLANTED["walls"]
@@ -1640,6 +1659,25 @@ def test_pieces_meeting_a_rounding_error_apart_leave_no_gap_to_close_to():
     walls = [((0.0, 0.0), (5.0, 0.0)), ((float(np.nextafter(5.0, 6.0)), 0.0), (10.0, 0.0))]
     ends = _wall_ends(make(size=(20.0, 10.0), walls=[*walls, ((3.0, 3.0), (3.0, 6.0))]))
     assert len(ends.runs) == 4 and np.isinf(ends.dist[:, 3:]).all()
+
+
+def test_a_stroke_across_a_joint_a_rounding_error_apart_is_not_the_wall_drawn_twice():
+    # such a gap has no direction: read as wall, a stroke at right angles to it ran alongside it
+    top, right, (a, b), left = SLANTED["walls"]
+    a, b = np.array(a), np.array(b)
+    along = (b - a) / np.hypot(*(b - a))
+    joint, normal = (a + b) / 2, np.array([along[1], -along[0]])
+    base = joint - 0.5 * along
+    stroke = (tuple(map(float, base + 1.8 * normal)), tuple(map(float, base + 6.0 * normal)))
+    asked = []
+    for gap in (0.0, 2.4e-13):
+        pieces = [
+            (tuple(a), tuple(map(float, joint))),
+            (tuple(map(float, joint + gap * along)), tuple(b)),
+        ]
+        layout = make(**dict(SLANTED, size=(50.0, 45.0), walls=[top, right, *pieces, left, stroke]))
+        asked.append(cut_off_ground(layout, Grid.from_layout(layout)))
+    assert asked == [[], []]
 
 
 def samples(walls: list, size: tuple = (40.0, 20.0)) -> dict[tuple, np.ndarray]:

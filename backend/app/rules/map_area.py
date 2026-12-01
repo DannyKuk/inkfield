@@ -795,6 +795,17 @@ def _drawing(
         ):
             a, b = walls.a[i] + t[start] * walls.d[i], walls.a[i] + t[stop - 1] * walls.d[i]
             pieces.append(((float(a[0]), float(a[1])), (float(b[0]), float(b[1]))))
+    # the drawing runs on across the gap at a joint when it reaches both piece ends, as drawn whole
+    n, ends = len(walls.a), np.concatenate([walls.a, walls.b])
+    kept = np.concatenate(
+        [[not loose[i][0] for i in range(n)], [not loose[i][-1] for i in range(n)]]
+    )
+    kept &= np.isin(np.tile(np.arange(n), 2), chosen)
+    for k, f in zip(*walls.joints, strict=True):
+        if kept[k] and kept[f] and np.hypot(*(ends[f] - ends[k])) > TIE_M:
+            pieces.append(
+                ((float(ends[k][0]), float(ends[k][1])), (float(ends[f][0]), float(ends[f][1])))
+            )
     return pieces
 
 
@@ -811,6 +822,7 @@ def _doubled(
         near = (lo <= hi[i] + DOUBLE_M).all(axis=1) & (hi >= lo[i] - DOUBLE_M).all(axis=1)
         sin = np.abs(walls.unit[i, 0] * unit[:, 1] - walls.unit[i, 1] * unit[:, 0])
         near &= (sin <= np.sin(np.radians(PARALLEL_DEG))) & (of != i)
+        near[len(walls.a) :] &= size[len(walls.a) :] > TIE_M  # a rounding error is no gap
         points = walls.a[i] + walls.t[i][:, None] * walls.d[i]
         for j in np.flatnonzero(near):
             rel = points - a[j]

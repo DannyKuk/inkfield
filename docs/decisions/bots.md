@@ -239,9 +239,9 @@ Mirrored map, spawn_a share, 500 rounds per side, seed 0:
 
 ## A doorway cover moves the other team's anchor (2026-12-01, #429; accepted limit, confirmed by the user 2026-12-01)
 
-**Decision:** no bot change; an accepted limit. A low cover that blocks ground on a route can move the other team's anchor to another hold spot, and that can swing the share by up to 13 points although nobody fights behind the cover. A fix round reads that swing as the cover's effect. No score change tried removed it beyond one map (see "Tried, not built" below).
+**Decision:** no bot change; an accepted limit. A low cover that blocks ground on a route can move the other team's anchor to another hold spot, and that swung the share by 13–14 points on the doorway placements measured, although nobody fights behind the cover. A fix round reads that swing as the cover's effect. No score change tried removed it beyond one map (see "Tried, not built" below).
 
-**Map:** `mirrored()` without its two side low covers, plus a 2 x 2 m low cover at x 18–20, y 21–23, in the doorway A's rushers use, 15 m from X. Spawn_a share, 500 rounds per side, seeds 0–4 pooled: **51.5% [50.1, 52.9] without the cover, 38.4% [37.1, 39.8] with it** (seed 0: 50.9% and 39.1%). The same cover at x 20–22 gives #397's 39.6% on seed 0 (37.2% pooled). So the plain mirrored map stays at 45–55% only without the doorway cover; that is the limit.
+**Map:** `mirrored()` without its two side low covers, plus a 2 x 2 m low cover at x 18–20, y 21–23, in the doorway A's rushers use, 15 m from X. Spawn_a share, 500 rounds per side, seeds 0–4 pooled: **51.5% [50.1, 52.9] without the cover, 38.4% [37.1, 39.8] with it** (seed 0: 50.9% and 39.1%). The same cover at x 20–22 gives #397's 39.6% on seed 0 (37.2% [35.8, 38.5] pooled). So the plain mirrored map stays at 45–55% only without the doorway cover; that is the limit.
 
 **Cause (traced): the route, not sight.** The bots' sight ignores low cover; the cover only blocks ground.
 - A's rush lane, the route B's hold spot is scored against, moves from y 22.25 to y 20.75 inside A's spawn room to pass the cover (49 → 50 cells, 28.6 → 28.9 m).

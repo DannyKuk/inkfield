@@ -226,10 +226,10 @@ Columns: failing must rules + play misses (gap in points).
 
 **Recorded runs (re-checked offline, then re-recorded 2026-12-01):** the planted maps (no cover on A, X closer to B) pick the same cards in every round with the rule. Paper round 1 shows no card (`no_safe_change`); round 2 on the old round 1 map would rank Move X 14.3 m left and 0.6 m up first, and rounds 3 and 4 on the old history pick the same cards. Without a round 1 card the paper run's rounds 2 to 4 start from a different map, so it was re-recorded (26 live requests, $0.026737; [fix runs](../evals/fix-runs.md)).
 
-**The paper sample no longer meets the goal under this rule.** Rounds 1 and 2 have no card (every spawn or X move that fixes rules 1, 2 and 5 plays 27 or more points from fair), round 3 shrinks cover 1 (rule 9 fixed, fair at gap 1.3), round 4 has no card, and the scene is built with rules 1, 2, 3 and 5 still failing; before, the run met the goal in round 4. This is the trade-off the draft named (open choice 3): rule 1 compares the spawn-to-spawn walk with the longest walk and most likely needs walls, which round 4 did not find.
+**The paper sample no longer meets the goal under this rule** (the outcome at #402's time; since #334's re-record round 1 moves spawn B far off, fixing rules 1, 2 and 5 as case 5 allows, and the run ends with only rule 3 failing, [fix runs](../evals/fix-runs.md)). Rounds 1 and 2 have no card (every spawn or X move that fixes rules 1, 2 and 5 plays 27 or more points from fair), round 3 shrinks cover 1 (rule 9 fixed, fair at gap 1.3), round 4 has no card, and the scene is built with rules 1, 2, 3 and 5 still failing; before, the run met the goal in round 4. This is the trade-off the draft named (open choice 3): rule 1 compares the spawn-to-spawn walk with the longest walk and most likely needs walls, which round 4 did not find.
 
 **Consequences**
-- On the paper sample the rules, not the bots, start the rounds. Before #402 fixing the rules first could make the map far less fair for a round (case 1), which round 2 (X) then moved the other way; now a fix that swings the bots far off is no gain, so the spawns and X stay and the paper sample ends with rules 1, 2, 3 and 5 failing. The spike's 18 m move would give spawn A's team 100%.
+- On the paper sample the rules, not the bots, start the rounds. Before #402 fixing the rules first could make the map far less fair for a round (case 1), which round 2 (X) then moved the other way; now a fix that swings the bots far off is no gain, so the spawns and X stay and the paper sample ends with rules 1, 2, 3 and 5 failing (at #402's time; superseded by #334's re-record, where a far move that fixes three rules is a gain). The spike's 18 m move would give spawn A's team 100%.
 - Rule 9 there can be fixed only by changing cover (round 3), so the run reaches round 3 even when spawns and X are fixed.
 - Model calls take 12–70 s; the UI shows live progress per round.
 
@@ -408,7 +408,7 @@ Measured on 2026-11-30 and 2026-12-01 with `check` and `check_change`. The tests
 | 3 | The same line as two 1 × 4 m full covers | → 5.4 s, passes | 1 → 1 | Valid | Works as cover too |
 | 4 | Shortened to keep 2 m (ends at y 28.0: 2.1 m), or shifted 1 m up | → 4.1–4.3 s, fails | 1 → 1 at 2.1 m; 1 → 2 otherwise | Valid at 2.1 m, else refused | Not offered: it doesn't fix rule 3 |
 | 5 | Paper as drawn, spawn B's 11 m screen (43.1, 25.2)–(40.6, 14.5) | 0 → 1.5 s, fails | 1 → 3: slits to wall 0 and wall 12 | Refused | Straight on to wall 0 at (40.1, 12.3), a second piece to wall 12 at (41.7, 26.0): 14.9 m, over 12 m: "move a spawn, or use several walls" |
-| 6 | Paper with A at (13, 34) (the recorded runs): A's 0.8 m and B's 4.8 m screens | still fail | 1 → 1 | Valid | Unchanged |
+| 6 | Paper with A at (13, 34) (the recorded runs before #334's re-record): A's 0.8 m and B's 4.8 m screens | still fail | 1 → 1 | Valid | Unchanged |
 | 7 | Run-on refused: 2.3 m from X; or it shuts spawn A in (40 × 40 box) | – | – | Refused | "move a spawn" |
 | 8 | A U open below (40 × 40), screen (20, 20)–(20, 28), 1.6 m from the open edge's line at y 30 | – | +1 | Refused | Runs on to the line: (20, 20)–(20, 30) |
 | 9 | A slit of exactly 2.0 m / 1.9 m (40 × 40 box) | – | no change / +1 | Valid / refused | Kept / runs on to the wall |

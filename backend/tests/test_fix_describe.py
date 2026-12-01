@@ -505,7 +505,7 @@ def test_a_view_too_wide_for_one_wall_asks_for_a_spawn_move(paper) -> None:
 
 
 def test_screens_that_add_no_passage_are_shown_as_they_are(paper) -> None:
-    markers = paper.markers.model_copy(update={"spawn_a": (13.0, 34.0)})  # a recorded run's map
+    markers = paper.markers.model_copy(update={"spawn_a": (13.0, 34.0)})  # adds no passage
     text = describe_map(paper.model_copy(update={"markers": markers}))
     assert (
         "    they lie in a 8.7° view from spawn A; a screen from (15.3, 29.6) to (16, 30) "

@@ -27,6 +27,8 @@ class Merged:
     edges: list[Edge] = field(default_factory=list)  # centre lines, read like a drawn wall's
     bends: list[Point] = field(default_factory=list)  # their joins over the wall's shallow bends
     inner: list[Point] = field(default_factory=list)  # ends under the shape: no corner
+    sizes: list[int] = field(default_factory=list)  # how many of the edges each fence gave
+    fences: list[list[Point]] = field(default_factory=list)  # and its own outline
 
 
 def merge(
@@ -34,25 +36,17 @@ def merge(
     walls: list[tuple[Point, Point]],
     bends: set[Point],
     fences: list[list[Point]],
-) -> tuple[dict[int, Merged], list[int], list[int]]:
-    """For each wall (a straight run of `pieces` as drawn), what the fences along it add; the
-    fences that stay covers of their own; and for each wall, the wall whose obstacle it is part of
-    (walls a fence lies beside together, as a V of two lines from one end, are one shape). A fence
-    inside a piece's or a run's footprint adds nothing."""
+) -> tuple[dict[int, Merged], list[int]]:
+    """For each wall (a straight run of `pieces` as drawn), what the fences along it add; and the
+    fences that stay covers of their own. A fence inside a piece's or a run's footprint adds
+    nothing."""
     ends = [p for wall in walls for p in wall]
     merged: dict[int, Merged] = {}
     left = []
-    group = list(range(len(walls)))
-
-    def root(k: int) -> int:
-        while group[k] != k:
-            k = group[k]
-        return k
-
     for f, points in enumerate(fences):
         if any(_inside(points, _Frame(p, q)) for p, q in [*pieces, *walls]):
             continue
-        best, beside = None, []
+        best = None
         for k, (p, q) in enumerate(walls):
             frame = _Frame(p, q)
             if frame.length < 1e-9 or not frame.near(points):
@@ -65,8 +59,6 @@ def merge(
                 continue  # it crosses the wall's line, or runs on mostly past its end, aside
             if not _along(points, frame) or not _near(st, frame.length, CLOSED_M):
                 continue
-            if overlap >= (max(ss) - min(ss)) / 2:
-                beside.append(k)
             rank = (_near(st, frame.length, 0.0), overlap)  # touching first, then the most beside
             if best is None or rank > best[0]:
                 best = (rank, k, frame, st)
@@ -74,11 +66,10 @@ def merge(
             left.append(f)
             continue
         _, k, frame, st = best
-        for other in beside:
-            group[root(other)] = root(k)
         joined = [sum(hypot(e[0] - j[0], e[1] - j[1]) <= END_M for e in ends) > 1 for j in walls[k]]
-        _twin(st, frame, joined, bends, merged.setdefault(k, Merged()))
-    return merged, left, [root(k) for k in range(len(walls))]
+        _twin(st, frame, joined, bends, out := merged.setdefault(k, Merged()))
+        out.fences.append(points)
+    return merged, left
 
 
 class _Frame:
@@ -163,11 +154,11 @@ def _twin(
     bends: set[Point],
     out: Merged,
 ) -> None:
-    """The fence as centre lines a wall's thickness covers, its ends half a wall in from the
-    fence's (so the round ends stop where the fence does), or at the wall's end when it is near."""
+    """The fence as centre lines a wall's thickness covers, from end to end (gaps to it are measured
+    to its own outline), or to the wall's end when it is near."""
     ss = [s for s, _ in st]
     lo_s, hi_s = min(ss), max(ss)
-    a, b = lo_s + R, hi_s - R
+    a, b = lo_s, hi_s
     ends = (0.0, frame.length)
     if -PAST_M <= lo_s <= END_M:  # it reaches the wall's end: it ends where the wall does
         a = 0.0
@@ -193,6 +184,7 @@ def _twin(
         pairs = list(zip(face, back, strict=True))
         lines += [[(s, b + (f - b) * k / steps) for (s, f), (_, b) in pairs] for k in range(steps)]
         lines += [[b, f] for b, f in ((back[0], face[0]), (back[-1], face[-1])) if b != f]
+    first = len(out.edges)
     for line in lines:
         pts = [frame.world(s, t) for s, t in line]
         out.edges += [(*x, *y) for x, y in zip(pts, pts[1:], strict=False)] or [(*pts[0], *pts[0])]
@@ -210,6 +202,7 @@ def _twin(
                     out.inner += [x, wall_end] if abs(t) <= ON_M else [x]
             elif not end or (abs(t) <= ON_M and 0 < s < frame.length):
                 out.inner.append(x)
+    out.sizes.append(len(out.edges) - first)
 
 
 def _across(st: list[tuple[float, float]], s: float) -> tuple[float, float]:

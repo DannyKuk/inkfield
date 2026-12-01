@@ -11,7 +11,7 @@ from app.layout import Layout, Point
 from app.rules.base import RuleContext, run_rule
 from app.rules.border import open_edges
 from app.rules.gaps import build_index, find_gaps, obstacles
-from app.rules.passages import at_bends
+from app.rules.passages import _strips, at_bends
 from app.rules.rule_passage_width import held
 from tests.test_border import without
 from tests.test_border_reference import loose
@@ -513,3 +513,80 @@ def test_a_fence_beside_a_long_line_and_a_short_one_leaves_far_lanes_as_they_wer
     # one shape with it, its fence's face cuts no lane 8 m away
     moved = fence_moved(fenced(loose(408)), (14.31, 6.01), (16.88, 6.36), d, (25, 15))
     assert passages(loose(408))[0] == passages(moved)[0] == 0
+
+
+def as_covers(layout: Layout) -> Layout:
+    """The layout with every approved fence a plain cover, read on the fence-free lines."""
+    data = layout.model_dump()
+    for cover in data["covers"]:
+        cover.pop("fence", None)
+    return Layout.model_validate(data)
+
+
+GAP_TOP = [*U_TOP, ((5, 5), (24, 5)), ((27, 5), (45, 5))]  # the top open over 3 m only
+LANE_WALL = ((10, 6.5), (40, 6.5))  # 1.1 m from the top's face: a 30 m lane
+
+
+@pytest.mark.parametrize("d", [0.7, 0.75, 0.8])
+def test_a_fence_closing_a_lane_leaves_the_rest_of_the_lane(d):
+    # the 3 m edge's fence moved in to a closed gap off the lane's wall: two lanes, as with any
+    # cover there, not none
+    layout = nudged(fenced(u_top(walls=[*GAP_TOP, LANE_WALL])), d, (25, 20))
+    plain = passages(as_covers(layout))
+    assert plain[0] == 2 and passages(layout) == plain
+
+
+def test_a_short_fence_on_a_wall_shuts_its_own_stretch_of_a_lane_only():
+    layout = u_top(walls=[*CLOSED, LANE_WALL])
+    data = layout.model_dump()
+    fence = rect(37.5, 5.2, 38.5, 5.95)  # on the top wall's face, 0.35 m short of the lane's wall
+    data["covers"] = [{"points": fence, "height": "low", "fence": True}]
+    fenced_layout = Layout.model_validate(data)
+    plain = passages(as_covers(fenced_layout))
+    assert plain[0] >= 1 and passages(fenced_layout) == plain
+
+
+def test_a_gap_from_a_fences_corner_beside_a_lane_is_the_lanes():
+    # loose(272) with its cover, every fence 0.6 m in: the 1.8 m gap from a fence's corner to the
+    # cover's corner opens onto the lane under the cover, as it does with the fences as covers;
+    # the fence's 0.23 m end is no door's jamb
+    layout = nudged(fenced(with_cover(loose(272), 272)), 0.6, (25, 15))
+    assert passages(layout) == passages(as_covers(layout))
+    assert passages(layout)[0] == 5
+
+
+@pytest.mark.parametrize("d", [0.1, 0.3])
+def test_a_lanes_mouth_beside_a_fences_face_reads_as_beside_a_wall(d):
+    # loose(279) with its cover: border fences moved in read as a wall drawn at their face does,
+    # the 1.3 m mouth at (13.5, 6.3) one with the lane along the cover (as plain covers: two)
+    layout = nudged(borders_only(with_cover(loose(279), 279)), d, (25, 15))
+    assert passages(layout) == (1, [(6.9, 6.9)])
+
+
+def test_a_cluster_of_floor_in_one_row_reads_without_error():
+    # loose(158), border fences 0.9 m in: the cells a cluster of gaps cuts off lie in one row
+    layout = nudged(borders_only(loose(158)), 0.9, (25, 15))
+    assert passages(layout) == passages(as_covers(layout))
+    assert passages(layout)[0] == 4
+
+
+def test_a_fence_far_along_a_wall_leaves_a_short_door_short():
+    # a 1.5 m wall 1.1 m off the top wall, a fence on the top wall 20 m away: walking round the
+    # short wall stays easy, with the fence as without it
+    layout = u_top(walls=[*CLOSED, ((10, 6.5), (11.5, 6.5))])
+    data = layout.model_dump()
+    data["covers"] = [{"points": rect(30, 5.2, 31, 5.6), "height": "low", "fence": True}]
+    fenced_layout = Layout.model_validate(data)
+    assert passages(fenced_layout) == passages(as_covers(fenced_layout)) == passages(layout)
+    index = build_index(obstacles(fenced_layout))
+    floors = [s for s in _strips(index, 2.0, 0.5) if s.width < 1.2]
+    assert floors and all(10 - 0.01 <= s.s0 and s.s1 <= 11.5 + 0.01 for s in floors)
+
+
+def test_two_gaps_from_one_fence_corner_are_one_door_as_a_covers():
+    # loose(56), the wall end across the channel snapped to (9.0, 8.0): the old fence's corner
+    # opens 0.95 m onto the wall below and 1.1 m onto the bend, one door as with a plain cover
+    for layout in (borders_only(loose(56)), fenced(loose(56))):
+        moved = moved_wall_end(layout, OTHER_END, (9.0, 8.0))
+        assert passages(moved) == passages(as_covers(moved))
+        assert passages(moved)[0] == 2

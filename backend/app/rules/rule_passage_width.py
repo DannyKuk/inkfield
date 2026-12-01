@@ -4,7 +4,7 @@ from math import ceil, floor, hypot
 
 import numpy as np
 from scipy import ndimage
-from scipy.spatial import ConvexHull
+from scipy.spatial import ConvexHull, QhullError
 
 from app.layout import Layout, Wall
 from app.rules.base import RuleContext, RuleResult, rule
@@ -327,7 +327,10 @@ class WalkTest:
                 ):
                     parts.append(np.array([self._local(q) for q in item.polygon]))
         xy = np.concatenate(parts)
-        hull = ConvexHull(xy)
+        try:
+            hull = ConvexHull(xy)
+        except QhullError:  # cells in one row or column: no area, so joggle them
+            hull = ConvexHull(xy, qhull_options="QJ")
         (x0, y0), (x1, y1) = xy.min(axis=0) - ROUND_M, xy.max(axis=0) + ROUND_M
         r0, c0, r1, c1 = self._cells(x0, y0, x1, y1)
         rr, cc = np.mgrid[r0:r1, c0:c1]

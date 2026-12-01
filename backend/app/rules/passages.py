@@ -353,8 +353,8 @@ def _uncut(
 
 
 def _in_front(edges: list[Edge], side: Edge, u: Point, v: Point, floor: float) -> list[tuple]:
-    """The s-ranges where another centre line of the side's own wall stands more than `CUT_M`
-    nearer the strip's floor than the side's line: the face there is that one's."""
+    """The s-ranges where another centre line of the side's own wall (a fence along it) stands
+    more than `CUT_M` nearer the strip's floor than the side's line: the face there is its."""
     sa, la = side[0] * u[0] + side[1] * u[1], side[0] * v[0] + side[1] * v[1]
     sb, lb = side[2] * u[0] + side[3] * u[1], side[2] * v[0] + side[3] * v[1]
     if abs(sb - sa) < 1e-9:
@@ -367,8 +367,9 @@ def _in_front(edges: list[Edge], side: Edge, u: Point, v: Point, floor: float) -
         ends = [(x * u[0] + y * u[1], x * v[0] + y * v[1]) for x, y in (e[:2], e[2:])]
         ahead = [(s, way * (t - la - (lb - la) * (s - sa) / (sb - sa))) for s, t in ends]
         part = _clip(*ahead, CUT_M, float("inf"))
-        if part is not None:
-            out.append((min(part), max(part)))
+        if part is None:
+            continue
+        out.append((min(part), max(part)))
     return out
 
 
@@ -819,6 +820,10 @@ def _vertices(index: Index, p: Point) -> set[tuple]:
             for vx, vy in ((e[0], e[1]), (e[2], e[3])):
                 if hypot(x - vx, y - vy) <= item.radius + ON_M and (vx, vy) not in item.inner:
                     found.add((n, round(vx, 3), round(vy, 3)))
+        for _, outline in item.parts:  # a fence along a wall: its own corners, as a cover's
+            for vx, vy in outline or ():
+                if hypot(x - vx, y - vy) <= ON_M:
+                    found.add((n, round(vx, 3), round(vy, 3)))
     return found
 
 
@@ -840,11 +845,13 @@ def _in_line_at(index: Index, gap: Gap) -> set[tuple]:
             item = index.items[n]
             if item.polygon is not None:
                 continue
-            for e in item.edges:  # a fence along a wall ends it where the fence does
+            fence = {k for ks, outline in item.parts if outline is not None for k in ks}
+            for k, e in enumerate(item.edges):  # a fence along a wall ends it where the fence does
                 v, w = (e[0], e[1]), (e[2], e[3])
+                shortest = 2 * item.radius if k in fence else POST_M  # a fence's end, not a line
                 for (vx, vy), (wx, wy) in ((v, w), (w, v)):
                     run = hypot(wx - vx, wy - vy)
-                    if run < POST_M or hypot(x - vx, y - vy) > item.radius + ON_M:
+                    if run < shortest or hypot(x - vx, y - vy) > item.radius + ON_M:
                         continue  # a tiny post has no line of its own
                     if (vx, vy) not in item.inner and (
                         (wx - vx) * d[0] + (wy - vy) * d[1]

@@ -129,8 +129,10 @@ def test_no_walls_gives_one_ring_round_the_sheet():
 def test_no_outline_refused_by_the_keep_out_still_gets_its_barriers():
     layout = without(sample("digital"), [4, 5, 6, 7, 8, 9, 10])
     found = cards(layout)
-    assert found["options"] == []
-    assert any("from spawn A" in n and "stay 4 m" in n for n in found["notes"])
+    assert [o["label"] for o in found["options"]] == [
+        "Add a 51.2 m low fence along the open edge at (18.8, 9.8), 16.9 m from X"
+    ]
+    assert any("from spawn B" in n and "stay 4 m" in n for n in found["notes"])
     segments = sum(len(e.segments) for e in open_edges(layout))
     barriers = [s for s in scene_spec(layout).primitives if s.name == "barrier"]
     assert segments >= 3 and len(barriers) == segments

@@ -19,6 +19,7 @@ from app.rules.map_area import (
     _box,
     _reached,
     _wall_ends,
+    box_line,
     cut_off_ground,
     map_area,
     open_gaps,
@@ -147,10 +148,7 @@ def _line(layout: Layout) -> _Line:
     """The fence's line: through the outermost wall end or marker, kept a fence inside the sheet."""
     width, depth = layout.size_m
     if layout.walls:
-        m = layout.markers
-        pts = [p for w in layout.walls for p in (w.a, w.b)] + [m.spawn_a, m.spawn_b, m.objective]
-        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-        x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
+        x0, y0, x1, y1 = box_line(layout)
     else:
         x0, y0, x1, y1 = 0.0, 0.0, width, depth
     lo = MAP_MARGIN_M

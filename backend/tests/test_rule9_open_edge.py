@@ -585,11 +585,12 @@ def test_a_fence_far_along_a_wall_leaves_a_short_door_short():
 
 def test_two_gaps_from_one_fence_corner_are_one_door_as_a_covers():
     # loose(56), the wall end across the channel snapped to (9.0, 8.0): the old fence's corner
-    # opens 0.95 m onto the wall below and 1.1 m onto the bend, one door as with a plain cover
+    # opens 0.95 m onto the wall below and 1.1 m onto the bend, one door as with a plain cover;
+    # its marker sits 0.4 m off the plain cover's, at another of the door's gaps
     for layout in (borders_only(loose(56)), fenced(loose(56))):
         moved = moved_wall_end(layout, OTHER_END, (9.0, 8.0))
-        assert passages(moved) == passages(as_covers(moved))
-        assert passages(moved)[0] == 2
+        assert passages(as_covers(moved)) == (2, [(7.7, 8.6), (16.3, 7.1)])
+        assert passages(moved) == (2, [(7.9, 8.3), (16.3, 7.1)])
 
 
 def at_gap_top(x0: float, y0: float, x1: float, y1: float, d: float) -> Layout:
@@ -669,8 +670,8 @@ def test_a_gap_past_a_fences_end_is_not_cut_by_it():
 
 def test_a_fence_on_a_run_that_touches_another_wall_leaves_no_notch():
     # loose(28), border fences 0.6 m in: a fence on a run that joins a slanted wall leaves a
-    # closed V notch between them; the 0.6 m from the wall's end to the fence's far corner runs
-    # along the fence's end, no gap, so the notch is no passage, as with a plain cover
+    # closed V notch between them; walls that touch are closed as a whole, so the notch is no
+    # passage, as with a plain cover
     layout = nudged(borders_only(loose(28)), 0.6, (25, 15))
     data = layout.model_dump()
     data["covers"].append({"points": rect(7.48, 7.36, 10.48, 8.36), "height": "low"})

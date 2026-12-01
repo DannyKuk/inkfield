@@ -113,7 +113,7 @@ Left open for the user: F3b, a fence dragged into the ground behind it brings th
 | E1 | Approve, no edits | Save off (nothing to save anyway) | the message shows; Save off; Cancel closes at once, Edit map opens version n+1 | n+1, after Edit map again |
 | E2 | Approve, with edits | Save off | the message shows, the edits stay on screen, Save and Ctrl+S off; Cancel asks to discard, then Edit map opens version n+1 | n+1, the edits redrawn by hand |
 | E3 | Skip, with edits | Save off | no new version: Save comes on | n, the edits as drawn |
-| E4 | Approve, but the fix is not applied (the run ends `failed` before a new version) | Save off | no new version: Save comes on, and saving restarts the run (row 8) | n |
+| E4 | Approve, but the fix is not applied (no new version) | Save off, also while it asks again | the editor is not stale: Save comes on once the run is `done`, `failed` or `stalled` (a crashed run's stream ends on a `stalled` `finished`) | n |
 
 Stop during the fix rounds builds the scene and ends the run, so Save comes on then; a fix applied before the stop still makes the editor stale (E2). Tested at the page level in `frontend/src/components/run-view.events.test.tsx` (Skip and Approve, through the real event flow).
 

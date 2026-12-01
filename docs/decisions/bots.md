@@ -290,7 +290,7 @@ How often: of 36 placements of a 2 x 2 m cover around that doorway (x 18–23, y
 | A's new, B's old | 47.4% |
 | both old | 51.3% (as before) |
 
-**The reading depends on the grid.** The whole drawing moved by a few centimetres (walls, covers, markers), seed 0, 1000 per side, before and after 28f1f39:
+**The reading depends on the grid.** The whole drawing moved by 10 to 40 cm (walls, covers, markers), seed 0, 1000 per side, before and after 28f1f39:
 
 | Moved by (x, y) m | 0, 0 | 0.1, 0 | 0, 0.1 | 0.1, 0.1 | 0.2, 0 | 0, 0.2 | 0.25, 0.25 | 0.3, 0.1 | 0.1, 0.3 | 0.4, 0.4 | Mean |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -298,10 +298,10 @@ How often: of 36 placements of a 2 x 2 m cover around that doorway (x 18–23, y
 | Digital, main | 43.1 | 45.9 | 50.4 | 52.1 | 46.4 | 53.0 | 52.2 | 52.3 | 52.4 | 48.4 | 49.6 |
 | Paper, main | 49.8 | 49.8 | 49.7 | 49.7 | | 49.8 | 49.8 | | | | |
 
-- On main, moves of 10 cm swing digital by up to 10 points (before 28f1f39 by about 5). 28f1f39 changed the three readings with y not moved, where walls touch cell lines exactly (and 0.1, 0.1 by 0.1 point). Paper's rounds end in the spawns' standoff, so its lanes matter little.
+- On main, moves of 10 to 40 cm spread digital over about 10 points (43.1–53.0; before 28f1f39 about 5, 48.4–53.7); the largest step between two moves 10 cm apart is 7.3 points (0, 0 → 0, 0.1), before 2.6 (0, 0.1 → 0, 0.2). 28f1f39 changed the three readings with y not moved, where walls touch cell lines exactly (and 0.1, 0.1 by 0.1 point). Paper's rounds end in the spawns' standoff, so its lanes matter little.
 - The playtest stage (4 × 1000 per side, seeds 0–3 and 4–7), spawn_a side pooled: 50.4% and 49.3% before, 44.5% and 42.9% on main, below 45%.
 
-**No code bug found:** 28f1f39 decides an exact touch the same way every time (its purpose), and a cell a wall only touches is free ground; the bots then read a map 2 cells larger and pick slightly different flank lanes. What makes that matter is that one fixed flank lane per team, picked on 0.5 m cells, decides where every flanker walks in every round, so a half-metre shift of that lane moves the share by 4 to 6 points: the same kind of limit as the doorway cover above. Whether 43% is acceptable as this map's reading is the user's call.
+**No code bug found:** 28f1f39 decides an exact touch the same way every time (its purpose), and a cell a wall only touches is free ground; the bots then read a map 2 cells larger and pick slightly different flank lanes. What makes that matter is that one fixed flank lane per team, picked on 0.5 m cells, decides where every flanker walks in every round, so a half-metre shift of that lane moves the share by 4 to 6 points: the same kind of limit as the doorway cover above. The user accepted 43% as this map's reading on today's bots.
 
 **Checked:** the recorded fix runs (paper, no cover on A, X near B) don't include the digital sample; `test_fix_runs_recorded.py` and `test_bot_games.py` pass on main. No behaviour changed here, so no eval row and no re-record.
 

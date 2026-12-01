@@ -370,7 +370,7 @@ Measured on 2026-11-30 on the samples and variants with walls removed (wall numb
 
 ### Cases
 
-Measured on 2026-11-30 and 2026-12-01 with `check` and `check_change`. Row 8 is given, not measured. The tests cover rows 1–7 and 9.
+Measured on 2026-11-30 and 2026-12-01 with `check` and `check_change`. Row 8 is given, not measured. The tests cover rows 1–3, 5–7 and 9.
 
 | # | Map, screen | Rule 3 | Rule 9 | Validation | Shown |
 |---|---|---|---|---|---|

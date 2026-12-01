@@ -80,8 +80,6 @@ def _pair_gaps(
     if not first.parts and not second.parts:
         gap = _narrowest_open(first, second, within_m, index, ids)
         return [] if gap is None else [gap]
-    if any(_touch(a, b) for a in solids(first) for b in solids(second)):
-        return []  # touching anywhere: closed as a whole, as two walls are
     found = []
     for one, mine in _parts(first):
         for two, theirs in _parts(second):
@@ -393,9 +391,22 @@ def _narrowest_open(
             and not _hidden(outer[1], own[1], second, b, a)
             and not _plugs(outer[0], own[0], gap.middle)
             and not _plugs(outer[1], own[1], gap.middle)
+            and not (whole and _alongside((first, second), gap))
         ):
             return gap  # not plugged or cut through by a third wall or cover
     return None
+
+
+def _alongside(ends: tuple[Obstacle, Obstacle], gap: Gap) -> bool:
+    """Does the gap run along one of its own ends (its middle nearer it than half its width)?"""
+    x, y = gap.middle
+    for item in ends:
+        inside = point_in_polygon(np.float64(x), np.float64(y), item.polygon or [])
+        if item.polygon is not None and bool(inside):
+            return True
+        if min(to_edge(x, y, e)[0] for e in item.edges) - item.radius < gap.width / 2 - TOUCH_M:
+            return True
+    return False
 
 
 def _others(item: Obstacle, mine: tuple[int, ...]) -> list[Obstacle]:
@@ -457,14 +468,6 @@ def to_edge(px: float, py: float, e: Edge) -> tuple[float, float, float]:
     t = 0.0 if length2 == 0 else min(max(((px - e[0]) * dx + (py - e[1]) * dy) / length2, 0.0), 1.0)
     fx, fy = e[0] + t * dx, e[1] + t * dy
     return hypot(px - fx, py - fy), fx, fy
-
-
-def _touch(first: Obstacle, second: Obstacle) -> bool:
-    """Do the two touch or overlap, give or take float noise?"""
-    if _overlap(first, second):
-        return True
-    nearest = min(d for d, _, _ in _endpoint_distances(first, second))
-    return nearest - first.radius - second.radius <= EDGE_TOLERANCE_M
 
 
 def _overlap(first: Obstacle, second: Obstacle) -> bool:

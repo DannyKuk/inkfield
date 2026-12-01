@@ -9,13 +9,14 @@ import numpy as np
 from app.layout import Layout
 from app.rules.base import RuleContext
 from app.rules.grid import WALL_THICKNESS_M, point_in_polygon
+from app.rules.merged import merge
 
 Point = tuple[float, float]
 Edge = tuple[float, float, float, float]
 
 BUCKET_M = 4.0  # size of the lookup squares
 TOUCH_M = 0.05  # float slack when asking "is this point on that obstacle"
-INSIDE_M = 0.005  # a point this far past a face is inside the obstacle
+INSIDE_M = 0.005  # a gap end this far inside its own obstacle's other parts is no gap end
 JOIN_M = 0.01  # wall ends this close are joined
 STRAIGHT_M = 0.08  # joins this close to one line are one wall drawn a little crooked
 TURN_COS = cos(radians(45))  # pieces that turn more than this at a join are two walls
@@ -30,6 +31,7 @@ class Obstacle:
     polygon: list[Point] | None
     box: tuple[float, float, float, float]  # x0, y0, x1, y1 of the edges
     bends: tuple[Point, ...] = ()  # a wall's ends where it runs on into the next piece
+    inner: tuple[Point, ...] = ()  # ends of its centre lines that lie inside it: no corner
 
 
 @dataclass(frozen=True)
@@ -71,12 +73,25 @@ def find_gaps(ctx: RuleContext, within_m: float, index: Index | None = None) -> 
 
 
 def obstacles(layout: Layout) -> list[Obstacle]:
+    """One per straight run of wall, with the approved fences along it, then one per cover."""
     items = []
-    walls, bends = merged_walls([(w.a, w.b) for w in layout.walls])
-    for a, b in walls:
+    pieces = [(w.a, w.b) for w in layout.walls]
+    walls, bends = merged_walls(pieces)
+    fences = [c for c in layout.covers if c.fence]
+    along, left = merge(pieces, walls, bends, [list(c.points) for c in fences])
+    for k, (a, b) in enumerate(walls):
         here = tuple(p for p in (a, b) if p in bends)
-        items.append(_obstacle([(*a, *b)], WALL_THICKNESS_M / 2, None, here))
+        extra = along.get(k)
+        if extra is None:
+            items.append(_obstacle([(*a, *b)], WALL_THICKNESS_M / 2, None, here))
+        else:
+            edges = [(*a, *b), *extra.edges]
+            shape = (*here, *extra.bends), tuple(extra.inner)
+            items.append(_obstacle(edges, WALL_THICKNESS_M / 2, None, *shape))
+    kept = {id(fences[f]) for f in left}
     for cover in layout.covers:
+        if cover.fence and id(cover) not in kept:
+            continue  # read with the wall it lies along
         pts = list(cover.points)
         edges = [(*pts[k - 1], *p) for k, p in enumerate(pts)]
         items.append(_obstacle(edges, 0.0, pts))
@@ -165,19 +180,22 @@ def _straight_runs(points: list[Point]) -> list[tuple[Point, Point]]:
 
 
 def _obstacle(
-    edges: list[Edge], radius: float, polygon: list[Point] | None, bends: tuple[Point, ...] = ()
+    edges: list[Edge],
+    radius: float,
+    polygon: list[Point] | None,
+    bends: tuple[Point, ...] = (),
+    inner: tuple[Point, ...] = (),
 ) -> Obstacle:
     xs = [e[k] for e in edges for k in (0, 2)]
     ys = [e[k] for e in edges for k in (1, 3)]
-    return Obstacle(edges, radius, polygon, (min(xs), min(ys), max(xs), max(ys)), bends)
+    return Obstacle(edges, radius, polygon, (min(xs), min(ys), max(xs), max(ys)), bends, inner)
 
 
 class Index:
     """Obstacles filed in 4 m squares, so a lookup only sees what is nearby."""
 
-    def __init__(self, items: list[Obstacle], held: frozenset[int] = frozenset()):
+    def __init__(self, items: list[Obstacle]):
         self.items = items
-        self.held = held  # the map's edge: walls on the barrier's lines and fences on them
         self.squares: dict[tuple[int, int], list[int]] = {}
         for n, item in enumerate(items):
             x0, y0, x1, y1 = item.box
@@ -212,24 +230,6 @@ class Index:
         x, y = point
         for n in self.near_box((x - TOUCH_M, y - TOUCH_M, x + TOUCH_M, y + TOUCH_M)):
             if n not in skip and _on_obstacle(self.items[n], x, y):
-                return True
-        return False
-
-    def held_inside(self, point: Point, skip: tuple[int, ...] = ()) -> bool:
-        """Is the point past the face of a third obstacle of the map's edge? Two of its faces a
-        few cm apart would otherwise give the same gap twice."""
-        if not self.held:
-            return False
-        x, y = point
-        for n in self.near_box((x, y, x, y)):
-            if n in skip or n not in self.held:
-                continue
-            item = self.items[n]
-            gap = min(to_edge(x, y, e)[0] for e in item.edges)
-            if item.polygon is None:
-                if gap < item.radius - INSIDE_M:
-                    return True
-            elif gap > INSIDE_M and point_in_polygon(np.float64(x), np.float64(y), item.polygon):
                 return True
         return False
 
@@ -306,11 +306,19 @@ def _narrowest_open(
         if (
             not index.covers_point(gap.middle, skip=ids)
             and not index.crosses(a, b, skip=ids)
-            and not index.held_inside(a, skip=ids)
-            and not index.held_inside(b, skip=ids)
+            and not _buried(first, a)
+            and not _buried(second, b)
         ):
             return gap  # not plugged or cut through by a third wall or cover
     return None
+
+
+def _buried(item: Obstacle, point: Point) -> bool:
+    """Does a point on one centre line's face lie inside another of the same wall (a wall with a
+    fence along it): that face is hidden."""
+    if item.polygon is not None or len(item.edges) == 1:
+        return False
+    return any(to_edge(*point, e)[0] < item.radius - INSIDE_M for e in item.edges)
 
 
 def apart(first: Obstacle, second: Obstacle) -> float:

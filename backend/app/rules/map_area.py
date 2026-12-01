@@ -15,10 +15,13 @@ from app.rules.config import Config, load_config
 from app.rules.grid import (
     CELL_M,
     EDGE_TOLERANCE_M,
+    STRAIGHT_DEG,
     WALL_THICKNESS_M,
     Grid,
     _mark_capsule,
     _mark_polygon,
+    mark_walls,
+    onward,
 )
 from app.rules.paths import components
 
@@ -33,7 +36,6 @@ OUTLINE_REACH_M = 2.0  # a wall this close to the markers' ground can be the out
 DOUBLE_M = 3.0  # a stroke this close alongside an outline wall is that outline drawn twice
 PARALLEL_DEG = 15.0
 OVERSHOOT_M = 3.0  # a wall running on this far past a corner is the corner drawn past
-STRAIGHT_DEG = 20.0  # pieces end to end that turn less than this are one straight run
 SAME_TURN_DEG = 5.0  # tied joint ends: pieces this close to the least turn count as straight
 TIE_M = 1e-6  # joint ends this close in distance or reach tie: rounding
 STEP_M = 0.25
@@ -121,8 +123,7 @@ def _walls_closings(
 ) -> tuple[np.ndarray, list[Gap]]:
     """The wall cells and the closings of the layout, as the map area reads them."""
     walls = np.zeros(grid.shape, bool)
-    for w in layout.walls:
-        _mark_capsule(walls, grid.cell_m, w.a, w.b, WALL_THICKNESS_M / 2)
+    mark_walls(walls, grid.cell_m, [(w.a, w.b) for w in layout.walls])
     closings = [
         ((float(a[0]), float(a[1])), (float(b[0]), float(b[1])))
         for a, b in _closings(layout, max_gap_m, ends)
@@ -176,8 +177,7 @@ def _box_line(
     points = np.array([p for w in walls for p in w] + list(markers), float)
     line = _grown(np.concatenate([points.min(axis=0), points.max(axis=0)]), walls, markers, size_m)
     blocked = np.zeros((max(1, ceil(size_m[1] / cell_m)), max(1, ceil(size_m[0] / cell_m))), bool)
-    for a, b in walls:
-        _mark_capsule(blocked, cell_m, a, b, WALL_THICKNESS_M / 2)
+    mark_walls(blocked, cell_m, list(walls))
     pen = _Pen(Grid(size_m, cell_m, blocked), markers)
     start = line
     while (sides := pen.sides(line)) is not None and sides.any():
@@ -666,10 +666,7 @@ class _Walls:
     @cached_property
     def onward(self) -> np.ndarray:
         """(ends, ends): two walls that meet end to end and run straight on."""
-        owner = np.tile(np.arange(len(self.a)), 2)
-        outward = np.concatenate([-self.unit, self.unit])
-        straight = -(outward @ outward.T) >= np.cos(np.radians(STRAIGHT_DEG))
-        return straight & (self.apart <= WALL_THICKNESS_M) & (owner[:, None] != owner[None])
+        return onward(self.a, self.b)
 
     @cached_property
     def joints(self) -> tuple[np.ndarray, np.ndarray]:

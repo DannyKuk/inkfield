@@ -305,7 +305,7 @@ The load swung from 11 to 69 during these runs, so only the direction is safe: t
 | Open | 165.9 s (10 to 18) | 38.2 s (16 to 20) |
 | Dense | 116.4 s (14 to 5) | 31.6 s (4 to 8) |
 
-On city an option met the goal on its first play, so there was no second call. Band can't run a whole round: the rules check stops with an error on that map (a division by zero in the gap measure), filed as a follow-up.
+On city an option met the goal on its first play, so there was no second call. Band can't run a whole round: the rules check stops with an error on that map (a division by zero in `rules/gaps.py`, `_narrowest_open`), on main too; a follow-up for the rules.
 
 **Quiet machine:** TO FILL IN (the main session measures the same runs on a quiet machine).
 

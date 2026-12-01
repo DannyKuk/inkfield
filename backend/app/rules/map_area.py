@@ -896,7 +896,9 @@ def _beside_joints(
         rel = points[:, None, :] - ends[at][None]
         gap = ends[to] - ends[at]
         size = np.hypot(*gap.T)
-        past = (rel * outward[at][None]).sum(axis=2) >= -tol  # past this piece's end
+        # pieces that run back over each other leave no wedge between them
+        past = ((gap * outward[at]).sum(axis=1) >= -TIE_M)[None]
+        past = past & ((rel * outward[at][None]).sum(axis=2) >= -tol)  # past this piece's end
         # short of the gap, or, with no gap, short of the other piece
         short = np.where(
             size > TIE_M,

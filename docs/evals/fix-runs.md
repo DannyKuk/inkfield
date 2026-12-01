@@ -61,6 +61,8 @@ Same prompt (v2) and ranking; the playtest stage and the fix round's re-test now
 
 **Since #357** (on X needs sight of X, leaving X drops the hold clock): X closer to B ends some rounds by capture, so its numbers moved and its requests changed; X closer was re-recorded (14 new requests, **$0.009185** live on 2026-11-30), paper and no cover replay unchanged ($0). Before → after: start gap 24.9 → 24.3; round 1 Move spawn B 2 m left (3 cards), gap 12.5 → Move spawn A 1 m down (2 cards), gap 19.7; round 2 Move X 11.8 m left and 1.8 m up, gap 1.0 → Move X 11.5 m left and 2.5 m up (3 cards), gap 1.6, fair. Requests 15 → 14. The recordings only the old X closer run used were deleted.
 
+**Since #416** (the map grows at fully open sides): no model request changed, all three runs replay ($0); `bot_games.json` refreshed for the new code. A first rule that grew any side a marker faced over open ground changed the paper run's round 1 (Luna's tries of spawn A above the box and inside the open top-left grew the map); its re-record ($0.030994, 35 live requests) no longer met the goal and was discarded.
+
 **Spend (live 2026-11-28):** paper $0.025130 (32 requests); no cover $0.014481 (18); X closer $0.011312 (15); total **$0.050923**. The v2 recordings that only the old runs used were deleted.
 
 ## Before: prompt v2 and fairness in the ranking (#309), 1000 rounds per side

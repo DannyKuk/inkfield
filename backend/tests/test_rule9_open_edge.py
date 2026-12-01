@@ -7,8 +7,11 @@ import pytest
 
 from app.fixes.fences import AddBorder, AddFence, add_border, add_fence, openings
 from app.layout import Layout, Point
-from app.rules.base import run_rule
+from app.rules.base import RuleContext, run_rule
 from app.rules.border import open_edges
+from app.rules.gaps import build_index, find_gaps, obstacles
+from app.rules.passages import at_bends
+from app.rules.rule_passage_width import held
 from tests.test_border import without
 from tests.test_border_reference import loose
 from tests.test_fences import slanted
@@ -146,6 +149,25 @@ def test_fenced_or_not_the_count_is_the_same(layout, count):
     assert passages(fenced(layout))[0] == count
 
 
+def read(layout: Layout) -> list:
+    return obstacles(held(RuleContext(layout)))
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [
+        sample("paper"),
+        sample("paper").model_copy(update={"outside": []}),
+        without(sample("paper"), [0, 1, 7]),
+        without(sample("paper"), list(range(8))),
+    ],
+    ids=["paper", "case-11", "case-7", "case-8b"],
+)
+def test_a_fence_on_its_line_leaves_the_obstacles_as_they_were(layout):
+    assert any(c.fence for c in fenced(layout).covers)
+    assert read(fenced(layout)) == read(layout)
+
+
 def test_a_fence_on_the_line_is_the_edge_itself():
     layout = sample("paper").model_copy(update={"outside": []})  # the gap's ground kept
     assert [round(e.length_m, 1) for e in open_edges(layout)][0] == 86.7
@@ -160,11 +182,12 @@ def borders_only(layout: Layout) -> Layout:
     return layout
 
 
-@pytest.mark.parametrize("seed, count", [(56, 1), (59, 1)])
+@pytest.mark.parametrize("seed, count", [(56, 1), (59, 1), (63, 0), (101, 2)])
 def test_a_border_fence_moves_neither_the_grid_nor_the_lines(seed, count):
     layout = loose(seed)  # the fence shifts the map area by a few cells and adds a closing
     for variant in (layout, borders_only(layout), fenced(layout)):
         assert passages(variant)[0] == count
+        assert read(variant) == read(layout)  # 63: a 0.26 m piece on a crooked wall's end
 
 
 KEPT = sample("paper").model_copy(update={"outside": []})  # the gap's ground kept: 3 passages
@@ -217,7 +240,7 @@ def nudged(layout: Layout, d: float, toward: Point) -> Layout:
     return Layout.model_validate(data)
 
 
-@pytest.mark.parametrize("d", [0.0, 0.001, 0.011, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5])
+@pytest.mark.parametrize("d", [0.0, 0.001, 0.011, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 0.6])
 def test_a_fence_moved_inward_along_the_edge_is_the_barrier_moved_out(d):
     # no lane runs along that edge: its face moving in by d adds no passage either
     assert passages(nudged(fenced(KEPT), d, (35, 30)))[0] == 3
@@ -245,7 +268,7 @@ def test_a_fence_run_on_past_the_lines_end_adds_no_passage():
 @pytest.mark.parametrize("clear", [1.8, 1.95, 2.1, 2.3, 2.5])
 def test_a_fence_past_the_footprint_narrows_a_lane_by_its_own_face(clear):
     layout = fenced(u_top(rect(17, FACE + clear, 33, FACE + clear + 1)))
-    for k in range(0, 51, 2):
+    for k in range(61):  # past 0.4 m the fence leaves the footprint: a cover of its own
         d = k / 100
         result = run_rule(9, nudged(layout, d, (25, 20)))
         real = round(FACE + clear - max(FACE, 5.0 + HALF + d), 1)  # to the fence's face
@@ -261,3 +284,121 @@ def test_a_fence_dragged_inward_is_measured_as_drawn():
             cover["points"] = [(x, y + 0.24) for x, y in cover["points"]]
     count, where = passages(Layout.model_validate(data))
     assert count == 1 and where == [(17.0, 6.4)]  # 1.91 m from the fence's face
+
+
+@pytest.mark.parametrize("d, count", [(0.0, 0), (0.001, 0), (0.002, 0), (0.01, 1), (0.02, 1)])
+def test_a_fence_a_few_mm_out_is_on_its_line_and_1_cm_out_narrows_the_lane(d, count):
+    layout = fenced(u_top(rect(17, FACE + 1.95, 33, FACE + 2.95)))  # 1.95 m: just wide enough
+    assert passages(nudged(layout, d, (25, 20)))[0] == count
+
+
+@pytest.mark.parametrize("x", [8.65, 8.7, 8.8, 9.0, 9.5])
+def test_a_fence_corner_dragged_into_a_wedge_is_the_barriers_face(x):
+    # the 1.2-1.7 m gap from the slanted wall's bend at (10.5, 28.9) stays a bend's gap
+    count, where = passages(fence_corner(fenced(KEPT), (8.599, 13.95), (x, 14.0)))
+    assert count == 3 and all(math.dist(p, (9.5, 28.9)) > 1.0 for p in where)
+
+
+LOOSE_END = (7.12959434028655, 8.2688993772603)  # loose(56): the slanted wall's top end
+OTHER_END = (8.628081473250111, 8.293923594625701)  # the end of the wall across the channel
+
+
+def moved_wall_end(layout: Layout, at: Point, to: Point) -> Layout:
+    data = layout.model_dump()
+    for wall in data["walls"]:
+        for k in ("a", "b"):
+            if math.dist(wall[k], at) < 1e-6:
+                wall[k] = to
+    return Layout.model_validate(data)
+
+
+@pytest.mark.parametrize(
+    "at, to, count",
+    [
+        (LOOSE_END, (7.0, 8.0), 2),
+        (LOOSE_END, (6.5, 8.0), 2),
+        (LOOSE_END, (7.0, 9.0), 3),
+        (LOOSE_END, (6.5, 9.0), 3),
+        (OTHER_END, (6.5, 8.0), 2),  # the old fence runs on in line past the slanted wall's end
+    ],
+)
+def test_a_fence_an_edit_leaves_off_its_line_counts_each_slit_once(at, to, count):
+    # the old fence now stands 0.13-0.6 m off the moved line (or with no line left under it),
+    # its end in the channel's mouth: each slit beside it is one passage
+    assert passages(moved_wall_end(loose(56), at, to))[0] == 1
+    for layout in (borders_only(loose(56)), fenced(loose(56))):
+        found, where = passages(moved_wall_end(layout, at, to))
+        assert found == count
+        assert all(math.dist(p, q) > 0.5 for i, p in enumerate(where) for q in where[i + 1 :])
+
+
+@pytest.mark.parametrize("d", [0.02, 0.05, 0.1])
+def test_fences_moved_inward_keep_the_channels_mouth_between_two_bends(d):
+    for layout in (borders_only(loose(56)), fenced(loose(56))):
+        assert passages(nudged(layout, d, (25, 15)))[0] == 1
+
+
+@pytest.mark.parametrize("y0, y1", [(10.101, 10.499), (10.501, 10.899)])
+def test_a_gap_to_a_walls_face_behind_its_fence_is_no_gap(y0, y1):
+    # the wall's face at y 10.2 lies under the fence (10.1-10.5) or behind it (10.5-10.9, a
+    # closed gap away); posts touching the two gaps to the fence's face plug them, so the next
+    # ones run to the wall's face behind the fence
+    post = (y1 + 11.3) / 2
+    posts = [((x, post - 0.05), (x, post + 0.05)) for x in (8.23, 11.77)]
+    layout = make(
+        size=(20.0, 20.0),
+        walls=[((0, 10), (20, 10)), ((8, 11.5), (12, 11.5)), *posts],
+        a=(2, 15),
+        b=(18, 15),
+        x=(10, 18),
+    )
+    data = layout.model_dump()
+    data["covers"] = [{"points": rect(5, y0, 15, y1), "height": "low", "fence": True}]
+    layout = Layout.model_validate(data)
+    index = build_index(obstacles(layout))
+    gaps = find_gaps(RuleContext(layout), 2.0, index)
+    assert all(min(g.a[1], g.b[1]) > y1 - 0.05 for g in gaps if 8 <= g.middle[0] <= 12)
+
+
+@pytest.mark.parametrize("fence", [None, rect(5, 9.821, 10, 10.219)], ids=["none", "2cm-out"])
+def test_a_fences_end_a_few_cm_off_its_wall_makes_no_corner(fence):
+    # a gap from a shallow bend at (9.8, 11.2) to the wall's face, beside the fence's end, is a
+    # bend's gap with the fence as without it
+    bent = [((0, 10), (20, 10)), ((7, 11.5), (9.8, 11.2)), ((9.8, 11.2), (12.6, 11.5))]
+    layout = make(size=(20.0, 20.0), walls=bent, a=(2, 15), b=(18, 15), x=(10, 18))
+    if fence is not None:
+        data = layout.model_dump()
+        data["covers"] = [{"points": fence, "height": "low", "fence": True}]
+        layout = Layout.model_validate(data)
+    index = build_index(obstacles(layout))
+    gaps = find_gaps(RuleContext(layout), 2.0, index)
+    gap = next(g for g in gaps if 9.7 < g.middle[0] < 9.9)
+    assert at_bends(index, gap)
+
+
+@pytest.mark.parametrize("fence", [None, rect(5, 9.801, 10.5, 10.199)], ids=["none", "on-past-end"])
+def test_a_fence_run_on_past_a_walls_free_end_hides_that_end(fence):
+    # the wall ends at x 10, the fence 0.5 m further: a gap from the bend at (10, 11.2) down to
+    # the wall's top is a bend's gap, as against a wall drawn on to 10.5
+    walls = [((0, 10), (10.5 if fence is None else 10, 10))]
+    bent = [((7, 11.5), (10, 11.2)), ((10, 11.2), (13, 11.5))]
+    layout = make(size=(20.0, 20.0), walls=[*walls, *bent], a=(2, 15), b=(18, 15), x=(10, 18))
+    if fence is not None:
+        data = layout.model_dump()
+        data["covers"] = [{"points": fence, "height": "low", "fence": True}]
+        layout = Layout.model_validate(data)
+    index = build_index(obstacles(layout))
+    gaps = find_gaps(RuleContext(layout), 2.0, index)
+    gap = next(g for g in gaps if 9.9 < g.middle[0] < 10.1)
+    assert at_bends(index, gap)
+
+
+def test_a_slightly_turned_fence_ending_at_its_walls_end_reads_its_own_face():
+    # the wall turns 0.5 degrees off the fence; the fence's end faces cut the wall's ends at a
+    # slant, so its face is read off them, not on them
+    layout = make(size=(20.0, 20.0), walls=[((0, 10), (10, 10.087))], a=(2, 15), b=(18, 15))
+    data = layout.model_dump()
+    data["covers"] = [{"points": rect(0, 10.1, 10, 10.498), "height": "low", "fence": True}]
+    (wall,) = [o for o in obstacles(Layout.model_validate(data)) if o.polygon is None]
+    assert len(wall.edges) == 2  # the wall and one line for the fence
+    assert all(abs(y - (10.498 - 0.2)) < 0.005 for y in wall.edges[1][1::2])

@@ -306,19 +306,26 @@ def _narrowest_open(
         if (
             not index.covers_point(gap.middle, skip=ids)
             and not index.crosses(a, b, skip=ids)
-            and not _buried(first, a)
-            and not _buried(second, b)
+            and not _hidden(first, a, b)
+            and not _hidden(second, b, a)
         ):
             return gap  # not plugged or cut through by a third wall or cover
     return None
 
 
-def _buried(item: Obstacle, point: Point) -> bool:
-    """Does a point on one centre line's face lie inside another of the same wall (a wall with a
-    fence along it): that face is hidden."""
+def _hidden(item: Obstacle, end: Point, other: Point) -> bool:
+    """Does a gap from one centre line's face start inside another of the same wall (a wall with
+    a fence along it), or run through one: that face is hidden behind the fence's."""
     if item.polygon is not None or len(item.edges) == 1:
         return False
-    return any(to_edge(*point, e)[0] < item.radius - INSIDE_M for e in item.edges)
+    length = hypot(other[0] - end[0], other[1] - end[1])
+    step = ((other[0] - end[0]) / length, (other[1] - end[1]) / length) if length else (0.0, 0.0)
+    start = (end[0] + step[0] * TOUCH_M, end[1] + step[1] * TOUCH_M)
+    return any(
+        to_edge(*end, e)[0] < item.radius - INSIDE_M
+        or _segments_apart(start, other, e) < item.radius - TOUCH_M
+        for e in item.edges
+    )
 
 
 def apart(first: Obstacle, second: Obstacle) -> float:

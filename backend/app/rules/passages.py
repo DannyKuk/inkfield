@@ -285,7 +285,7 @@ def _strip(
         lo, hi, sides = l1 + r1, l2 - r2, ((i, e1), (j, e2))
     else:
         lo, hi, sides = l2 + r2, l1 - r1, ((j, e2), (i, e1))
-    pieces = _uncut(index, (i, j), u, v, s0, s1, lo, hi, (e1, e2))
+    pieces = _uncut(index, (i, j), u, v, s0, s1, lo, hi)
     return [Strip(u, v, p0, p1, lo, hi, sides, width) for p0, p1 in pieces]
 
 
@@ -317,21 +317,15 @@ def _where_narrow(s0: float, s1: float, c0: float, c1: float, min_m: float, shut
     return s0, s1
 
 
-def _uncut(
-    index: Index, own: tuple, u: Point, v: Point, s0, s1, lo, hi, sides: tuple = ()
-) -> list[tuple]:
-    """[s0, s1] less the stretches where a third wall or cover reaches into the strip, or another
-    centre line of a side's own wall (a fence along it) does."""
+def _uncut(index: Index, own: tuple, u: Point, v: Point, s0, s1, lo, hi) -> list[tuple]:
+    """[s0, s1] less the stretches where a third wall or cover reaches into the strip."""
     corners = [(s * u[0] + t * v[0], s * u[1] + t * v[1]) for s in (s0, s1) for t in (lo, hi)]
     xs, ys = [p[0] for p in corners], [p[1] for p in corners]
     cuts = []
     for n in index.near_box((min(xs) - 0.4, min(ys) - 0.4, max(xs) + 0.4, max(ys) + 0.4)):
-        item = index.items[n]
         if n in own:
-            if item.polygon is None and len(item.edges) > 1:
-                side = sides[own.index(n)]
-                cuts += _in_front(item.edges, side, u, v, (lo + hi) / 2)
             continue
+        item = index.items[n]
         r = item.radius
         for e in item.edges:
             a = (e[0] * u[0] + e[1] * u[1], e[0] * v[0] + e[1] * v[1])
@@ -350,26 +344,6 @@ def _uncut(
     if start <= s1 and (start < s1 or not cuts):
         pieces.append((start, s1))
     return pieces
-
-
-def _in_front(edges: list[Edge], side: Edge, u: Point, v: Point, floor: float) -> list[tuple]:
-    """The s-ranges where another centre line of the side's own wall stands more than `CUT_M`
-    nearer the strip's floor than the side's line: the face there is that one's."""
-    sa, la = side[0] * u[0] + side[1] * u[1], side[0] * v[0] + side[1] * v[1]
-    sb, lb = side[2] * u[0] + side[3] * u[1], side[2] * v[0] + side[3] * v[1]
-    if abs(sb - sa) < 1e-9:
-        return []
-    way = 1.0 if (la + lb) / 2 < floor else -1.0
-    out = []
-    for e in edges:
-        if e == side:
-            continue
-        ends = [(x * u[0] + y * u[1], x * v[0] + y * v[1]) for x, y in (e[:2], e[2:])]
-        ahead = [(s, way * (t - la - (lb - la) * (s - sa) / (sb - sa))) for s, t in ends]
-        part = _clip(*ahead, CUT_M, float("inf"))
-        if part is not None:
-            out.append((min(part), max(part)))
-    return out
 
 
 def _clip(a: Point, b: Point, lo: float, hi: float) -> tuple[float, float] | None:
@@ -840,16 +814,13 @@ def _in_line_at(index: Index, gap: Gap) -> set[tuple]:
             item = index.items[n]
             if item.polygon is not None:
                 continue
-            for e in item.edges:
-                v, w = (e[0], e[1]), (e[2], e[3])
-                for (vx, vy), (wx, wy) in ((v, w), (w, v)):
-                    run = hypot(wx - vx, wy - vy)
-                    if run < POST_M or hypot(x - vx, y - vy) > item.radius + ON_M:
-                        continue  # a tiny post has no line of its own
-                    if (vx, vy) in item.inner:
-                        continue
-                    if ((wx - vx) * d[0] + (wy - vy) * d[1]) / run >= IN_LINE:
-                        found.add((n, round(vx, 3), round(vy, 3)))
+            e = item.edges[0]
+            for (vx, vy), (wx, wy) in (((e[0], e[1]), (e[2], e[3])), ((e[2], e[3]), (e[0], e[1]))):
+                run = hypot(wx - vx, wy - vy)
+                if run < POST_M or hypot(x - vx, y - vy) > item.radius + ON_M:
+                    continue  # a tiny post has no line of its own
+                if ((wx - vx) * d[0] + (wy - vy) * d[1]) / run >= IN_LINE:
+                    found.add((n, round(vx, 3), round(vy, 3)))
     return found
 
 

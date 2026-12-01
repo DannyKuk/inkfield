@@ -3,18 +3,20 @@
 from dataclasses import dataclass, field
 from math import cos, hypot, radians
 
+from app.rules.config import load_config
 from app.rules.grid import WALL_THICKNESS_M
 
 Point = tuple[float, float]
 Edge = tuple[float, float, float, float]
 
 R = WALL_THICKNESS_M / 2
+# nearer than a closed gap: nobody fits between a fence and its wall, so they are one shape
+CLOSED_M = load_config()["passage_width"]["closed_below_m"]
 PAST_M = R + 0.01  # the footprint runs this far past a wall's ends (a border fence's overhang)
 NOISE_M = 0.001  # a fence this little past the footprint is inside it
 ON_M = 0.03  # a fence end this close to the wall's line is no corner
 END_M = 0.01  # a fence's line this close to a wall's end is at that end
 ALONG_COS = cos(radians(15))  # a fence turned further than this from a wall is its own
-SHORT_M = 1.0  # unless it is this short along the wall: then which way it runs says nothing
 
 
 @dataclass
@@ -48,12 +50,15 @@ def merge(
                 continue
             st = [frame.local(x) for x in points]
             ss = [s for s, _ in st]
+            ts = [t for _, t in st]
             overlap = min(max(ss), frame.length) - max(min(ss), 0.0)
-            if overlap < (max(ss) - min(ss)) / 2:
-                continue  # it crosses the wall's end or runs mostly past it
-            along = max(ss) - min(ss) <= SHORT_M or _along(points, frame)
-            if along and _touches(st, frame.length) and (best is None or overlap > best[0]):
-                best = (overlap, k, frame, st)
+            if overlap < (max(ss) - min(ss)) / 2 and max(map(abs, ts)) > R + CLOSED_M:
+                continue  # it crosses the wall's line, or runs on mostly past its end, aside
+            if not _along(points, frame) or not _near(st, frame.length, CLOSED_M):
+                continue
+            rank = (_near(st, frame.length, 0.0), overlap)  # touching first, then the most beside
+            if best is None or rank > best[0]:
+                best = (rank, k, frame, st)
         if best is None:
             left.append(f)
             continue
@@ -85,7 +90,7 @@ class _Frame:
 
     def near(self, points: list[Point]) -> bool:
         xs, ys = [x for x, _ in points], [y for _, y in points]
-        pad = PAST_M + R
+        pad = PAST_M + R + CLOSED_M
         return (
             min(xs) <= max(self.p[0], self.q[0]) + pad
             and max(xs) >= min(self.p[0], self.q[0]) - pad
@@ -104,10 +109,10 @@ def _inside(points: list[Point], frame: _Frame) -> bool:
     )
 
 
-def _touches(st: list[tuple[float, float]], length: float) -> bool:
-    """Does the fence reach the wall's footprint at all?"""
-    piece = st
-    for axis, cut, way in ((0, -PAST_M, 1), (0, length + PAST_M, -1), (1, -R, 1), (1, R, -1)):
+def _near(st: list[tuple[float, float]], length: float, within: float) -> bool:
+    """Does the fence come within `within` of the wall's footprint?"""
+    piece, s0, s1, t = st, -PAST_M - within, length + PAST_M + within, R + within
+    for axis, cut, way in ((0, s0, 1), (0, s1, -1), (1, -t, 1), (1, t, -1)):
         piece = _clip(piece, axis, cut, way)
         if not piece:
             return False
@@ -158,21 +163,19 @@ def _twin(
     if a > b:
         a = b = (a + b) / 2
     cuts = {a, b, *(s for s in (*ss, *ends) if a + END_M < s < b - END_M)}
-    tops, bottoms = [], []
     span = (lo_s + R, hi_s - R) if hi_s - lo_s > 2 * R else ((lo_s + hi_s) / 2,) * 2
-    for s in sorted(cuts):
-        lo, hi = _across(st, min(max(s, span[0]), span[1]))  # off the fence's end faces
-        mid = (lo + hi) / 2
-        tops.append((s, max(hi - R, mid)))
-        bottoms.append((s, min(lo + R, mid)))
-    lines = [tops]
-    if any(top[1] - bottom[1] > 1e-6 for top, bottom in zip(tops, bottoms, strict=True)):
-        lines.append(bottoms)
-        lines += [
-            [bottom, top]
-            for bottom, top in ((bottoms[0], tops[0]), (bottoms[-1], tops[-1]))
-            if top[1] - bottom[1] > 1e-6
-        ]  # the ends closed
+    across = [(s, *_across(st, min(max(s, span[0]), span[1]))) for s in sorted(cuts)]
+    # the face away from the wall's line is the fence's own, to the mm: it is the one that shows
+    way = 1 if sum(lo + hi for _, lo, hi in across) >= 0 else -1
+    face = [(s, hi - R if way > 0 else lo + R) for s, lo, hi in across]
+    back = [
+        (s, min(lo + R, f) if way > 0 else max(hi - R, f))
+        for (s, lo, hi), (_, f) in zip(across, face, strict=True)
+    ]
+    lines = [face]
+    if any(abs(f - b) > 1e-6 for (_, f), (_, b) in zip(face, back, strict=True)):
+        lines.append(back)  # a fence thicker than a wall: both its faces, its ends closed
+        lines += [[b, f] for b, f in ((back[0], face[0]), (back[-1], face[-1])) if b != f]
     for line in lines:
         pts = [frame.world(s, t) for s, t in line]
         out.edges += [(*x, *y) for x, y in zip(pts, pts[1:], strict=False)] or [(*pts[0], *pts[0])]

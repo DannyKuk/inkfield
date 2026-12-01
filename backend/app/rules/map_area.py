@@ -897,6 +897,11 @@ def _beside_joints(
     pairs &= np.minimum(walls.sin[i, owner[k]], walls.sin[i, owner[f]]) <= np.sin(
         np.radians(PARALLEL_DEG)
     )
+    # each piece runs on past the other's end: two ends facing away within a run are no joint
+    ends, outward = np.concatenate([walls.a, walls.b]), np.concatenate([-walls.unit, walls.unit])
+    far = (np.concatenate([k, f]) + n) % (2 * n)
+    on = ((ends[far] - ends[np.concatenate([f, k])]) * outward[np.concatenate([f, k])]).sum(axis=1)
+    pairs &= (on[: len(k)] > 0) & (on[len(k) :] > 0)
     for r in np.unique(walls.runs[owner[k[pairs]]]):
         nearest = dist[:, (run == r) & ~mine].min(axis=1)
         for j in np.flatnonzero(pairs & (walls.runs[owner[k]] == r)):

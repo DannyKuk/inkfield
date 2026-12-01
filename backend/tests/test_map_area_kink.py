@@ -6,7 +6,7 @@ import pytest
 from app.reader.outside import find_outside_questions
 from app.rules.grid import Grid
 from app.rules.map_area import _beside_joints, _doubled, _Walls
-from tests.test_map_area import SLANTED, answered, lost
+from tests.test_map_area import SLANTED, answered, assert_asked_as_drawn_whole, lost
 from tests.test_rules_geometry import make
 
 P, Q = np.array([45.0, 36.0]), np.array([8.0, 33.0])  # SLANTED's bottom wall
@@ -125,3 +125,13 @@ def test_a_stroke_facing_an_exact_joint_is_beside_it_whatever_the_rounding():
     t = [float((sample - a[j]) @ d[j] / np.hypot(*d[j]) ** 2) for j in (2, 3)]
     assert t[0] > 1.0 and t[1] < 0.0  # the case is real: past both pieces
     assert left_as_drawing(walls) == 0
+
+
+@pytest.mark.parametrize(
+    "seed, short, exact",
+    [(5751, 0.3, False), (1814, 0.8, True), (5338, 0.8, True), (5443, 0.8, True)],
+)
+def test_ends_facing_away_in_a_wall_in_pieces_are_no_joint(seed, short, exact):
+    # a short end piece and the piece before it: their outer ends lie under 0.4 m apart facing
+    # opposite ways, but neither piece runs past the other's end, so the wall's free end is no joint
+    assert_asked_as_drawn_whole(seed, short=short, exact=exact)

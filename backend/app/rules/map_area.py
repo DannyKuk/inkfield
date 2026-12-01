@@ -11,10 +11,19 @@ from scipy.sparse.csgraph import connected_components
 
 from app.layout import Layout
 from app.rules.config import Config, load_config
-from app.rules.grid import CELL_M, WALL_THICKNESS_M, Grid, _mark_capsule, _mark_polygon
+from app.rules.grid import (
+    CELL_M,
+    EDGE_TOLERANCE_M,
+    WALL_THICKNESS_M,
+    Grid,
+    _mark_capsule,
+    _mark_polygon,
+)
 from app.rules.paths import components
 
 MAP_MARGIN_M = 0.2  # half a wall thickness
+# a cell centre on the box's edge, give or take float noise, is in the box
+_BOX_MARGIN_M = MAP_MARGIN_M + EDGE_TOLERANCE_M
 WAY_OUT_M = 2.0  # a box side moved to free a marker goes this much further: rule 9's narrowest way
 JOIN_BEHIND_DEG = 30.0  # a closing may point this far behind square to the wall end
 OUTLINE_REACH_M = 2.0  # a wall this close to the markers' ground can be the outline between them
@@ -123,7 +132,12 @@ def _box(layout: Layout, grid: Grid) -> np.ndarray:
     m = layout.markers
     markers = (m.spawn_a, m.spawn_b, m.objective)
     lo_x, lo_y, hi_x, hi_y = box_line(layout, grid.cell_m)
-    bounds = (lo_x - MAP_MARGIN_M, lo_y - MAP_MARGIN_M, hi_x + MAP_MARGIN_M, hi_y + MAP_MARGIN_M)
+    bounds = (
+        lo_x - _BOX_MARGIN_M,
+        lo_y - _BOX_MARGIN_M,
+        hi_x + _BOX_MARGIN_M,
+        hi_y + _BOX_MARGIN_M,
+    )
     return _box_cells(grid, bounds, markers)
 
 
@@ -198,7 +212,7 @@ class _Pen:
     def _labels(self, line: np.ndarray) -> tuple[np.ndarray, np.ndarray, int]:
         """The box's walk ground labelled, labelled only in its window: (labels, extent as
         row0, row1, col0, col1, its cells)."""
-        x0, y0, x1, y1 = line + _OUT * MAP_MARGIN_M
+        x0, y0, x1, y1 = line + _OUT * _BOX_MARGIN_M
         c0, c1 = np.searchsorted(self.xs, x0, "left"), np.searchsorted(self.xs, x1, "right")
         r0, r1 = np.searchsorted(self.ys, y0, "left"), np.searchsorted(self.ys, y1, "right")
         own = [self.sheet.cell_of(p) for p in self.markers]

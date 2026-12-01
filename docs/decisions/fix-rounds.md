@@ -359,7 +359,7 @@ Measured on 2026-11-30 on the samples and variants with walls removed (wall numb
 
 ### The rule
 
-1. **Cut at the keep-out (choice 1).** The fence is cut where it comes within 4 m of a spawn or X. A hole is only as long as the keep-out needs (the fence's middle line kept 4 m plus half its thickness from the marker), not fixed pieces of about 4 m. The invisible barrier holds the holes either way.
+1. **Cut at the keep-out (choice 1).** The fence is cut where it comes within 4 m of a spawn or X. A hole is only as long as the keep-out needs (the fence's middle line kept 4 m plus half its thickness from the marker), not fixed pieces of about 4 m. A marker near the half fence each piece runs on past a corner opens that corner too (a 2 mm hole, so neither piece runs on): a fuzz of 12 000 random edges and markers leaves no cut fence nearer than 4.009 m to a marker. The invisible barrier holds the holes either way.
 2. **Leftovers.** A leftover run of any length is kept when it closes a wall end (it reaches an end of the edge that meets a wall), so the ground behind goes off the walk as the whole fence intends. Any other leftover under 1 m is dropped (`short_run_m`).
 3. **One check.** The rest is checked once as a whole, with the same checks as a whole fence (`_keeps_the_map`, `check_change`, then the bots). If it passes it gets one card; if not, no card, and the barrier alone holds the edge, as before. Rule checks never choose what to cut (choice 2).
 4. **Card (choice 3).** Shown even when a rule is worse than with the whole fence: validation compares with the map now, so it is never worse than that. Label: "Add 34.5 m of low fence along the 48.1 m open edge at (25.9, 17.2), 11.7 m from spawn A; open within 4 m of spawn A and B". A card is hidden only when the bots count one more miss, as for #414.
@@ -383,6 +383,9 @@ Measured on 2026-12-01 with #419, the rules engine and `check_change` (bots not 
 | 8 | Less than 4 m left (a small corner map, all three markers near the edge) | – | No card; note "less than 4 m of it stays 4 m from each spawn and X" | Choice 4 (test) |
 | 9 | #260's corner door at 110° (test outline), its open edge | Refused: keep-out (B) | 1 card, cut at B: 61.2 of 69.6 m | The gap's own fence is still refused (rule 1) |
 | 10 | A spawn 4.205 m from the line: the whole fence's face 4.006 m away | Valid, whole | Valid, whole | Cut only when the whole fence breaks the keep-out, as validation measures it (test) |
+| 11 | A corner the fence turns at, spawn A 4.24 m from it on the outside of the turn | – | The corner is opened; the fence keeps 4.1 m from A | Before, the half fence past the corner came 3.96 m from A and validation refused the card (test) |
+| 12 | A slanted edge, A 2 m off its line | – | One hole of 2·√(4.209² − 2²) = 7.4 m | Test |
+| 13 | A, B and X each within 4 m of an edge | – | Three holes; label "…; open within 4 m of spawn A, B and X" | Test |
 
 The draft's measurements behind choices 2 and 3 (2026-11-30, before #419; not tests):
 

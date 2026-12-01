@@ -239,11 +239,16 @@ def keep_out_holes(layout: Layout, edge: Edge) -> tuple[list[tuple[float, float]
                         found.append((at + lo, at + hi))
                         mine = True
             at += d
+        for s, ends in _corner_overhangs(edge):
+            if min(_point_segment(m, *e) for e in ends) < reach:
+                found += [(s - ROUND_M, s + ROUND_M), (s - ROUND_M + at, s + ROUND_M + at)]
+                mine = True
         if mine:
             names.append(name)
     if not found:
         return [], []
     length = edge.length_m
+    found = [(max(a, 0.0), min(b, length)) for a, b in found if b > 0 and a < length]
     holes = _merged(found)
     short = [
         (a, b)
@@ -255,6 +260,27 @@ def keep_out_holes(layout: Layout, edge: Edge) -> tuple[list[tuple[float, float]
         past = [(0.0, b - length) for a, b in holes if b > length]
         holes = _merged([(a, min(b, length)) for a, b in holes] + past)
     return [(round(a, 3), round(b, 3)) for a, b in holes], names
+
+
+def _corner_overhangs(edge: Edge) -> list[tuple[float, list[tuple[Point, Point]]]]:
+    """Each corner a fence turns at, metres along the line, with the half fence each piece runs
+    on past it (`_pieces`): a marker near those needs the corner open too."""
+    segs = edge.segments
+    h = HALF_THICKNESS_M
+    out = []
+    at = 0.0
+    for i, (p, q) in enumerate(segs):
+        at += math.dist(p, q)
+        if i == len(segs) - 1 and not edge.ring:
+            break
+        r = segs[(i + 1) % len(segs)][1]
+        d0, d1 = math.dist(p, q), math.dist(q, r)
+        if d0 < 1e-9 or d1 < 1e-9:
+            continue
+        on = (q[0] + (q[0] - p[0]) / d0 * h, q[1] + (q[1] - p[1]) / d0 * h)
+        back = (q[0] - (r[0] - q[0]) / d1 * h, q[1] - (r[1] - q[1]) / d1 * h)
+        out.append((at % edge.length_m, [(q, on), (q, back)]))
+    return out
 
 
 def _merged(spans: list[tuple[float, float]]) -> list[tuple[float, float]]:

@@ -1,21 +1,27 @@
 """A border fence cut at the keep-out: the parts of an open edge that fit get one card."""
 
+import json
 import math
 
 import pytest
 
 from app.fixes.fences import (
+    HALF_THICKNESS_M,
     AddBorder,
+    _in_keep_out,
     add_border,
     applied,
     border_pieces,
     borders,
+    cut_label,
+    fence_points,
     keep_out_holes,
     kept_runs,
 )
 from app.fixes.validate import _cover_gap
-from app.layout import Layout
+from app.layout import Cover, Layout
 from app.rules.base import run_rule
+from app.rules.border import Edge
 from app.rules.grid import Grid
 from app.rules.map_area import _reached, map_area
 from tests.test_border import borders_of, cards, without
@@ -58,6 +64,9 @@ def test_case_8b_top_left_edge_is_fenced_outside_the_keep_out():
     assert any(math.dist(a, (15.8, 30.4)) < 0.01 for a, _ in border_pieces(AddBorder(**action)))
     assert round(walk_m2(layout)) == 931 and round(walk_m2(after)) == 838
     assert run_rule(9, after).value == run_rule(9, layout).value == 1  # the slit counts either way
+    # the card's JSON replays to its own after (`applied` alone falls back to `after`)
+    replayed = add_border(layout, AddBorder.model_validate(json.loads(json.dumps(action))))
+    assert replayed.model_dump(mode="json") == cut["after"]
     assert applied(layout.model_dump(mode="json"), cut) == cut["after"]
 
 
@@ -114,3 +123,38 @@ def test_a_whole_fence_just_clear_of_the_keep_out_is_not_cut():
     layout = u_top(a=(25.0, 5.0 + 4.205), b=(40.0, 15.0))  # the fence's face 4.006 m from A
     (card,) = borders_of(cards(layout))
     assert card["label"].startswith("Add a 39.") and "holes" not in card["actions"][0]
+
+
+def pieces_gap(layout: Layout, border: AddBorder) -> float:
+    covers = [Cover(points=fence_points(a, b), height="low") for a, b in border_pieces(border)]
+    return nearest(layout, covers)
+
+
+def test_a_marker_beside_a_corner_the_fence_turns_at_opens_the_corner():
+    # A is 4.24 m from the corner (20, 10) but nearer the half fence each piece runs on past it
+    layout = make(size=(40.0, 30.0), a=(23.0, 13.0), b=(5.0, 12.0), x=(30.0, 25.0))
+    edge = Edge(points=((0.0, 10.0), (20.0, 10.0), (20.0, 0.0)), ring=False)
+    assert _in_keep_out(layout, AddBorder(points=list(edge.points)))
+    holes, names = keep_out_holes(layout, edge)
+    assert names == ["spawn A", "spawn B"] and any(a < 20.0 < b for a, b in holes)
+    assert 4.0 <= pieces_gap(layout, AddBorder(points=list(edge.points), holes=holes)) < 4.2
+
+
+def test_a_slanted_edge_gets_a_hole_as_long_as_the_keep_out_needs():
+    layout = make(size=(40.0, 30.0), a=(12.8, 7.6), b=(35.0, 25.0), x=(30.0, 5.0))
+    edge = Edge(points=((2.0, 2.0), (22.0, 17.0)), ring=False)  # A is 2 m off the line
+    holes, names = keep_out_holes(layout, edge)
+    reach = 4.0 + HALF_THICKNESS_M + 0.01
+    ((a, b),) = holes
+    assert names == ["spawn A"]
+    assert math.isclose(b - a, 2 * math.sqrt(reach**2 - 2.0**2), abs_tol=0.002)
+    assert 4.0 <= pieces_gap(layout, AddBorder(points=list(edge.points), holes=holes)) < 4.2
+
+
+def test_x_and_both_spawns_named_when_all_three_cut_the_fence():
+    layout = u_top(a=(10.0, 8.0), b=(25.0, 8.0), x=(40.0, 8.0))
+    (edge,) = borders(layout)
+    holes, names = keep_out_holes(layout, edge)
+    assert names == ["spawn A", "spawn B", "X"] and len(holes) == 3
+    assert cut_label(layout, edge, holes, names).endswith("; open within 4 m of spawn A, B and X")
+    assert 4.0 <= pieces_gap(layout, AddBorder(points=list(edge.points), holes=holes)) < 4.2

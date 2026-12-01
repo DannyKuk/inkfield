@@ -106,10 +106,12 @@ def crates_sharing_an_edge(left_y: float) -> dict:
     }
 
 
-# the left corners an ulp apart sort first (ties go leftmost) and the wall plugs them; the next
-# candidate, the right corner where they meet exactly, divided by zero
-@pytest.mark.parametrize("left_y", [11.0, math.nextafter(11.0, math.inf)])
-def test_crates_that_touch_with_a_corner_an_ulp_off_are_closed(left_y: float) -> None:
+# the left corners up to 1e-6 m apart sort first (ties go leftmost) and the wall plugs them; the
+# next candidate, the right corner where they meet exactly, divided by zero
+@pytest.mark.parametrize(
+    "left_y", [11.0, math.nextafter(11.0, math.inf), 11 + 2e-9, 11 + 1e-7, 11 + 4e-7]
+)
+def test_crates_that_touch_with_a_corner_a_little_off_are_closed(left_y: float) -> None:
     layout = Layout.model_validate(crates_sharing_an_edge(left_y))
     assert len(check(layout)) == 11
     result = run_rule(9, layout)
@@ -146,4 +148,30 @@ FACE = WALL_THICKNESS_M / 2
 def test_touching_is_closed_within_float_noise(first, second, width) -> None:
     index = gaps.build_index([first, second])
     gap = gaps._narrowest_open(first, second, 2.0, index, (0, 1))
+    assert (gap if gap is None else round(gap.width, 6)) == width
+
+
+def u_round_a_triangle(tip_y: float) -> list[gaps.Obstacle]:
+    """A U whose floor is at y 3, a triangle in it with its tip at `tip_y`, a post over the tip."""
+    u = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (1.0, 3.0),
+        (4.0, 3.0),
+        (4.0, 0.0),
+        (5.0, 0.0),
+        (5.0, 4.0),
+        (0.0, 4.0),
+    ]
+    tri = [(2.0, 1.0), (3.0, 1.0), (2.5, tip_y)]
+    shapes = [gaps._obstacle([(*q[k - 1], *v) for k, v in enumerate(q)], 0.0, q) for q in (u, tri)]
+    return [*shapes, wall((2.5, 3.0), (2.5, 3.0))]
+
+
+# known limit: a pair that touches, within float noise too, is closed as a whole, so the 1.0 m
+# slit beside the triangle's base is not measured
+@pytest.mark.parametrize(("tip_y", "width"), [(3.0, None), (3.0 - 1e-10, None), (3.0 - 1e-7, 1.0)])
+def test_a_touch_closes_the_other_openings_of_the_pair(tip_y: float, width) -> None:
+    items = u_round_a_triangle(tip_y)
+    gap = gaps._narrowest_open(items[0], items[1], 2.0, gaps.build_index(items), (0, 1))
     assert (gap if gap is None else round(gap.width, 6)) == width

@@ -119,6 +119,15 @@ test("while Read runs: a skeleton, the same text", () => {
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
+test("a drawn map: events start at the check, the map loads at once with Edit map and no sketch text", async () => {
+  api.run = { id: "r1", layout: layoutV1, versions: [{ version: 1, stage: "drawn", note: "Drawn" }] };
+  render(<MapPanel runId="r1" events={[started("check")]} />);
+  expect(screen.getByText("Loading the map…")).toBeInTheDocument();
+  expect(screen.queryByText(/sketch/)).not.toBeInTheDocument();
+  expect(await screen.findByTestId("map-2d")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Edit map" })).toBeInTheDocument();
+});
+
 test("after Read the map is drawn and the rules are still being checked", async () => {
   render(<MapPanel runId="r1" events={[started("read"), finished("read"), started("check")]} />);
   expect(await screen.findByTestId("map-2d")).toBeInTheDocument();

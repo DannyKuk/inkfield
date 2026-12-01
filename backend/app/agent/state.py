@@ -21,7 +21,7 @@ MAX_FIX_ROUNDS = 4  # spawns, objective, obstacles, structure
 
 class LayoutVersion(TypedDict):
     version: int  # 1, 2, ...
-    stage: str  # the stage that made it: "read", "apply", "apply_fence" or "edit" (the editor)
+    stage: str  # the stage that made it: "read", "drawn", "apply", "apply_fence" or "edit"
     note: str  # one line: what changed
     layout: dict[str, Any]
     round: NotRequired[int]  # made by "apply": the fix round, the approved option and its cost
@@ -30,9 +30,8 @@ class LayoutVersion(TypedDict):
 
 
 class PipelineState(TypedDict, total=False):
-    sketch: str  # with no upload or layout: the sample "read" returns (under tests/fixtures)
+    sketch: str  # with no upload or versions: the sample "read" returns (under tests/fixtures)
     upload: str  # path of the stored, metadata-free image: "read" reads it
-    layout: dict[str, Any]  # a layout the user supplied: "read" takes it as version 1
     reader: dict[str, Any]  # Jev's answers while reading, so no call is made twice
     read_answers: dict[str, str]  # the user's answers while reading, by question key
     read_question: dict[str, Any] | None  # the next question while reading: {"key", "ask"}

@@ -76,7 +76,7 @@ def round_parts(monkeypatch: pytest.MonkeyPatch, fair_play) -> SimpleNamespace:
     def luna(settings: Settings):
         return lambda ledger: parts.luna.model_copy(update={"callbacks": [CostCallback(ledger)]})
 
-    def bots(layout_json: str, rounds: int, seed: int):
+    def bots(layout_json: str, rounds: int, seed: int, failing: int | None = None):
         parts.plays.append(layout_json)
         if parts.play:
             parts.play()
@@ -159,7 +159,7 @@ def test_the_api_shows_the_approved_option_on_its_version(settings: Settings, ro
         run = settle(client, run_id)
     assert run["status"] == "done"
     assert run["versions"] == [
-        {"version": 1, "stage": "read", "note": "as read", "round": None, "option": None,
+        {"version": 1, "stage": "drawn", "note": "Drawn", "round": None, "option": None,
          "cost": None},
         {"version": 2, "stage": "apply", "note": option["label"], "round": 1,
          "option": "option_2", "cost": option["cost"]},

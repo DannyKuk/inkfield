@@ -97,9 +97,7 @@ def build_graph(
     async def read(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("read", state, config)
         out: PipelineState = {"read_question": None, "read_again": False, "cost_usd": 0.0}
-        if state.get("layout"):
-            layout = state["layout"]
-        elif state.get("upload"):
+        if state.get("upload"):
             progress("read", progress=0.0)  # only a real read takes long enough to show it
             run_id = config["configurable"]["thread_id"]
             reading = await read_stage.read_image(Path(state["upload"]))
@@ -263,6 +261,9 @@ def build_graph(
         scene["dressing"] = dressed.summary() if dressed else None
         return {"scene": scene, "cost_usd": dressed.cost_usd if dressed else 0.0}
 
+    def at_start(state: PipelineState) -> str:
+        return "check" if state.get("layout_versions") else "read"  # a drawn map is not read
+
     def after_read(state: PipelineState) -> str:
         if state.get("read_again"):
             return "read"
@@ -294,7 +295,7 @@ def build_graph(
     nodes = (read, read_question, check, playtest, propose_fixes, approve, apply)
     for node in (*nodes, openings, approve_fence, apply_fence, scene):
         g.add_node(node.__name__, node)
-    g.add_edge(START, "read")
+    g.add_conditional_edges(START, at_start, ["read", "check"])
     g.add_conditional_edges("read", after_read, ["read", "read_question", "check"])
     g.add_edge("read_question", "read")
     g.add_edge("check", "playtest")

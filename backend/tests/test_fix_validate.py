@@ -206,7 +206,8 @@ def test_rule_1_on_the_paper_sample_b_moved_towards_a_is_refused():
 # | spawn A on the answered outside point, 22 m away | refused before the move cap |
 # | spawn A 13 m to (5.5, 30), left of the outer wall | refused: the same ground |
 # | X 25 m to (30, 50), below the bottom wall | refused: the same ground |
-# | B 18 m beyond the right wall (case 2) / 39 m to (70, 50) | not called outside: move cap |
+# | B 18 m beyond the right wall (case 2) / 30 m to (25, 40) | not called outside: move cap |
+# | B 39 m to (70, 50): the box lets it walk to that ground | refused: called outside |
 # | X moved into the middle of a 6 x 6 m cover | stands on cover 0 |
 # | moved X exactly 2 m from a wall face / 1.99 m | valid / refused |
 # | an unmoved spawn 1 m from a wall | not checked |
@@ -233,7 +234,12 @@ def test_rule_1_on_the_paper_sample_b_moved_towards_a_is_refused():
             "spawn A at (5.5, 30.0) stands on ground called outside the map",
         ),
         (2, move_x([30.0, 50.0]), "X at (30.0, 50.0) stands on ground called outside the map"),
-        (1, move_b([70.0, 50.0]), "spawn B moves 39.02 m; a move is at most 16 m"),
+        (
+            1,
+            move_b([70.0, 50.0]),
+            "spawn B at (70.0, 50.0) stands on ground called outside the map",
+        ),
+        (1, move_b([25.0, 40.0]), "spawn B moves 30.41 m; a move is at most 16 m"),
     ],
 )
 def test_ground_called_outside_is_refused_before_the_move_cap(round_no, raw, reason):
@@ -421,3 +427,17 @@ def test_given_before_results_skip_the_rules_run_on_the_old_layout(monkeypatch):
     monkeypatch.setattr(validate_module, "check", lambda *_: pytest.fail("ran the rules again"))
     after = validate(PAPER, 1, parse_actions(1, [move_b([52.7, 18.7])]), results)
     assert after.markers.spawn_b == (52.7, 18.7)
+
+
+@pytest.mark.parametrize(
+    ("round_no", "raw"),
+    [
+        (1, move_b([52.7, 18.7])),
+        (3, {"action": "add_cover", "centre": [30.0, 20.0], "size": [2.0, 1.0], "height": "low"}),
+    ],
+)
+def test_validated_gives_the_rules_results_check_gives_on_the_layout_after(round_no, raw):
+    after, results = validate_module.validated(PAPER, round_no, parse_actions(round_no, [raw]))
+    assert after == run(PAPER, round_no, raw)
+    assert results == check(after)
+    assert results == check(Layout.model_validate_json(after.model_dump_json()))

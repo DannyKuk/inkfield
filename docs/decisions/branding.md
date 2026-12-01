@@ -28,6 +28,9 @@ Decided in #362 (part of #84). All tokens live in `frontend/src/app/globals.css`
 
 - **Paper and ink.** The background is a warm off-white (like a sketch pad), text is a very dark blue-violet ink. Dark mode is the same ink, deep, with paper-coloured text.
 - **One accent: ink indigo** (hue 275). Buttons, focus rings and the logo use it. It sits away from the colours that carry meaning in the map: red (must-rule broken), amber (should-rule), sky (spawn A), orange (spawn B), emerald (objective). No brand colour is red, amber, green or orange, so a status never looks like decoration.
+- **On the map**, two more tokens carry the app's own overlays, so they never share the wall ink's hue (275): `--zone` (purple, hue 312) for kill zones and `--change` (magenta, hue 340) for the change highlight on the fix-round cards. Contrast, checked by the test: a wall over the busiest zone cell (opacity 0.8) 4.7 light, 4.9 dark; the change stroke against the wall ink 3.9 / 3.6, the map 4.2 / 3.9, the page 4.3 / 4.5. The wall stays drawn on top of a highlighted wall, and the highlight is at least twice the wall's width on any map size.
+- **Letters on the map:** the must-rule number is `background` on `destructive` (5.9 light, 6.6 dark); the A, B, X letters are `background` on spawn A/B and objective fills: the 700 shades in light mode, the 500 shades in dark (all 5.0 to 7.5). The ground tint in the outside question uses `should`.
+- **3D hints** sit on a `background/90` chip, since the sky follows the scene, not the theme.
 - The status colours themselves are unchanged. `--destructive` is darker in light mode so red text passes AA on paper.
 
 | Token | Light | Dark |
@@ -55,7 +58,7 @@ Decided in #362 (part of #84). All tokens live in `frontend/src/app/globals.css`
 | ring on background (focus, needs 3) | 4.8 | 4.6 |
 | should-rule mark on background (needs 3) | 3.1 | 8.7 |
 
-The should-rule mark on the map (outline, badge, legend) uses the `should` token: Tailwind's amber-600 in light mode (3.1 on paper; amber-500 was 2.1) and amber-500 in dark mode (8.7). It stays amber and distinct from the must-rule red and spawn B's orange-600. Card and input borders are quiet (1.4 to 1.6), like the shadcn defaults.
+The should-rule mark on the map (outline, badge, legend) uses the `should` token: Tailwind's amber-600 in light mode (3.1 on paper; amber-500 was 2.1) and amber-500 in dark mode (8.7). It stays amber and distinct from the must-rule red and spawn B's orange (700 in light, 500 in dark). Card and input borders are quiet (1.4 to 1.6), like the shadcn defaults.
 
 ## Type
 

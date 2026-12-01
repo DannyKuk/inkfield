@@ -39,11 +39,10 @@ MARKERS = dict(a=(30.0, 20.0), b=(40.0, 30.0), x=(35.0, 25.0))  # east of every 
 SHEET = (60.0, 60.0)
 
 
-def corner_door(bottom_y: float, b: tuple[float, float] = (40.0, 26.0)) -> Layout:
-    """A wall down x 10, a 3.2 m door at the corner, then a wall at 110° whose wedge is cut off.
-    B stays over 4.2 m above the wall's end, so the box's bottom doesn't grow past it."""
+def corner_door(bottom_y: float) -> Layout:
+    """A wall down x 10, a 3.2 m door at the corner, then a wall at 110° whose wedge is cut off."""
     walls = [((10.0, 10.0), (10.0, 27.0)), ((11.0, 30.0), (25.0, bottom_y))]
-    return make(size=SHEET, walls=walls, **dict(MARKERS, b=b))
+    return make(size=SHEET, walls=walls, **MARKERS)
 
 
 def slant_gap(gap_m: float) -> Layout:
@@ -244,13 +243,6 @@ def test_an_outside_point_on_the_markers_ground_does_nothing():
     layout = Layout.model_validate({**make(**SLANTED).model_dump(), "outside": [SLANTED["x"]]})
     assert lost(layout) == 0
     assert len(find_outside_questions(layout)) == 1
-
-
-def test_ground_round_a_wall_end_on_the_old_box_joins_the_map_when_the_box_grows():
-    # B 3 m above the wall's end: the bottom grows past it, and the wedge is walked round that end
-    layout = corner_door(33.0, b=(40.0, 30.0))
-    assert find_outside_questions(layout) == []
-    assert lost(answer_all(layout, "outside")) == 0
 
 
 def test_slivers_size_comes_from_config():

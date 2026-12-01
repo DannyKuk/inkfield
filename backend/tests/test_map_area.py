@@ -24,7 +24,6 @@ from app.rules.map_area import (
     Point,
     _box,
     _closings,
-    _crossing,
     _grown,
     _wall_ends,
     _Walls,
@@ -182,19 +181,18 @@ def joined_on_the_map(layout: Layout) -> list[bool]:
 NO_OUTLINE = [4, 5, 6, 7, 8, 9, 10]  # the digital sample's outline: B left in the corner of an L
 
 
-def test_growing_lets_a_spawn_out_of_the_corner_the_box_pens():
+def test_the_box_lets_a_spawn_out_of_the_corner_it_pens():
     layout = without_walls(sample("digital"), NO_OUTLINE)
-    x0, _, _, _ = plain_line(layout)
-    # B (52.9, 10.5) faces the open top and right, A (13, 34.7) the bottom: 4.2 m past each, so
-    # B walks out round both ends of the L and the pen check has nothing left to move
-    assert box_line(layout) == pytest.approx((x0, 10.5 - 4.2, 52.9 + 4.2, 34.7 + 4.2))
+    x0, y0, x1, y1 = plain_line(layout)
+    # the right side adds less ground than the top: a cell, then 2 m
+    assert box_line(layout) == pytest.approx((x0, y0, x1 + 2.5, y1))
     assert joined_on_the_map(layout) == [True, True, True]
 
 
 def test_the_box_lets_out_the_smaller_side_of_a_wall_across_it():
     wall = [((20.0, 5.0), (20.0, 25.0))]  # its ends set the box's top and bottom
     layout = make(size=(40.0, 30.0), walls=wall, a=(10.0, 15.0), b=(30.0, 15.0), x=(14.0, 15.0))
-    # A and B grow the left and right 4.2 m; then A's side, a cell smaller than B's; the top
+    # A and B grow the open left and right 4.2 m; then A's side, a cell smaller than B's; the top
     # first of equals: two cells (the wall ends on a cell line), then 2 m
     assert box_line(layout) == pytest.approx((10.0 - 4.2, 5.0 - 3.0, 30.0 + 4.2, 25.0))
     assert joined_on_the_map(layout) == [True, True, True]
@@ -206,6 +204,7 @@ def test_the_box_lets_out_the_smaller_side_of_a_wall_across_it():
     [
         ("digital", []),
         ("paper", []),
+        ("paper", [0, 1, 2, 3, 4, 5, 6, 7]),
         ("digital", [4, 5]),
         ("paper", [0, 1, 7]),
         ("paper", [3, 4]),
@@ -226,8 +225,7 @@ def test_the_box_leaves_a_spawn_sealed_in_a_room():
         ((25.0, 25.0), (30.0, 25.0)),
     ]
     layout = make(size=(40.0, 30.0), walls=room, a=(10.0, 10.0), b=(30.0, 20.0), x=(20.0, 20.0))
-    x0, y0, x1, y1 = plain_line(layout)
-    assert box_line(layout) == pytest.approx((x0, y0, x1 + 4.2, y1))  # B grows the right alone
+    assert box_line(layout) == plain_line(layout)
 
 
 def test_the_box_leaves_markers_a_wall_across_the_sheet_parts():
@@ -268,7 +266,7 @@ def test_the_box_leaves_a_longer_way_round():
 
 def test_the_box_lets_out_a_marker_on_its_corner():
     # B at the box's corner, on a cell line: its own cell is on the map, its neighbours were not;
-    # the sheet ends 1.2 m short of the grown bottom, so nothing grows
+    # the sheet ends short of the grown bottom, so nothing grows
     layout = make(
         size=(40.0, 28.0),
         walls=[((20.0, 5.0), (20.0, 20.0))],
@@ -283,8 +281,7 @@ def test_the_box_lets_out_a_marker_on_its_corner():
 def test_a_crate_past_the_box_edge_can_still_pen_a_marker():
     # accepted limit: the box sees walls and markers only, so it stays put when a cover moves
     layout = without_walls(sample("digital"), NO_OUTLINE)
-    # past the grown top (6.3) and right (57.1); the box grows for walls and markers only
-    crate = {"points": [(44.0, 5.0), (47.0, 5.0), (47.0, 10.5), (44.0, 10.5)], "height": "full"}
+    crate = {"points": [(44.0, 7.0), (47.0, 7.0), (47.0, 10.5), (44.0, 10.5)], "height": "full"}
     crate = type(layout.covers[0]).model_validate(crate)
     crates = [
         crate,
@@ -312,7 +309,9 @@ def test_the_box_side_on_the_sheets_edge_stays_and_another_moves():
     corner = [((32.0, 0.0), (32.0, 12.0)), ((32.0, 12.0), (39.0, 12.0))]
     layout = make(size=(40.0, 30.0), walls=corner, a=(5.0, 25.0), b=(36.0, 5.0), x=(15.0, 20.0))
     x0, y0, x1, y1 = plain_line(layout)
-    assert box_line(layout) == pytest.approx((x0, y0, 40.0 + 2.0, y1))  # past the sheet: all of it
+    # A grows the open left and bottom; the right, set by the wall, only moves for the pen: past
+    # the sheet, all of it
+    assert box_line(layout) == pytest.approx((x0 - 4.2, y0, 40.0 + 2.0, y1 + 4.2))
     assert joined_on_the_map(layout) == [True, True, True]
 
 
@@ -322,27 +321,26 @@ def test_the_box_moves_one_side_for_a_spawn_outside_the_outline():
         update={"markers": paper.markers.model_copy(update={"spawn_b": (64.7, 18.7)})}
     )
     x0, y0, x1, y1 = plain_line(layout)
-    # B's open right grows 4.2 m; the top alone frees B
-    assert box_line(layout) == pytest.approx((x0, y0 - 2.5, x1 + 4.2, y1))
+    assert box_line(layout) == pytest.approx((x0, y0 - 2.5, x1, y1))  # the top alone frees B
     grid = Grid.from_layout(layout)
     assert not map_area(layout, grid)[grid.cell_of(layout.outside[0])]  # still called outside
 
 
-# --- growing the box round markers that face open ground ---
+# --- growing the box at fully open sides ---
 
 LOW_WALL = [((15.0, 30.0), (25.0, 30.0))]  # one wall; it sets the box's bottom
 
 
-def test_a_side_a_marker_faces_over_open_ground_grows_to_4_2_m_from_it():
+def test_a_fully_open_side_grows_to_4_2_m_from_the_marker_on_it():
     layout = make(size=(40.0, 40.0), walls=LOW_WALL, a=(10.0, 20.0), b=(30.0, 20.0), x=(20.0, 10.0))
-    # A, X and B are on the left, top and right; every marker is 10 m from the bottom: it stays
+    # the wall is 5 m inside the left, top and right: those grow; it runs along the bottom
     assert box_line(layout) == pytest.approx((10.0 - 4.2, 10.0 - 4.2, 30.0 + 4.2, 30.0))
 
 
-def test_a_grown_side_clears_the_outermost_wall_by_2_4_m():
+def test_a_side_with_a_wall_within_4_2_m_of_it_never_grows():
     layout = make(size=(40.0, 40.0), walls=LOW_WALL, a=(12.0, 28.0), b=(30.0, 20.0), x=(20.0, 10.0))
-    # A wants the bottom at 32.2, past the wall's end; 30 + 2.4 leaves 2 m between wall and fence
-    assert box_line(layout) == pytest.approx((12.0 - 4.2, 10.0 - 4.2, 30.0 + 4.2, 30.0 + 2.4))
+    # the wall is 3 m inside the left and on the bottom, though A is near both
+    assert box_line(layout) == pytest.approx((12.0, 10.0 - 4.2, 30.0 + 4.2, 30.0))
 
 
 @pytest.mark.parametrize(
@@ -355,31 +353,12 @@ def test_a_grown_side_clears_the_outermost_wall_by_2_4_m():
                 "markers": sample("digital").markers.model_copy(update={"spawn_a": (13.0, 36.0)})
             }
         ),
-        make(  # A 1 m inside a closed room
-            size=(40.0, 30.0),
-            walls=[((5.0, 5.0), (35.0, 5.0)), ((35.0, 5.0), (35.0, 25.0))]
-            + [((35.0, 25.0), (5.0, 25.0)), ((5.0, 25.0), (5.0, 5.0))],
-            a=(6.0, 15.0),
-            b=(34.0, 15.0),
-            x=(20.0, 6.0),
-        ),
-        make(**dict(SLANTED, x=(9.0, 31.5))),  # X in the gap's mouth: the closing is in the way
-        make(  # the room's left wall in pieces, a 0.3 m gap at the joint in line with A
-            size=(40.0, 30.0),
-            walls=[((5.0, 5.0), (35.0, 5.0)), ((35.0, 5.0), (35.0, 25.0))]
-            + [
-                ((35.0, 25.0), (5.0, 25.0)),
-                ((5.0, 25.0), (5.0, 15.15)),
-                ((5.0, 14.85), (5.0, 5.0)),
-            ],
-            a=(7.0, 15.0),
-            b=(30.0, 20.0),
-            x=(20.0, 10.0),
-        ),
+        make(**dict(SLANTED, x=(9.0, 31.5))),  # X in the gap's mouth
+        without_walls(sample("paper"), [0, 1, 2, 3, 4, 5, 6, 7]),
     ],
-    ids=["digital", "paper", "digital-a-near-bottom", "closed-room", "x-in-a-gap", "joint-gap"],
+    ids=["digital", "paper", "digital-a-near-bottom", "x-in-a-gap", "paper-no-0-7"],
 )
-def test_a_closed_outline_never_moves(layout):
+def test_a_side_a_wall_runs_along_never_moves(layout):
     assert box_line(layout) == plain_line(layout)
 
 
@@ -395,26 +374,10 @@ def test_a_wall_in_pieces_with_a_gap_at_the_joint_grows_as_drawn_whole():
 
 
 @pytest.mark.parametrize("side", [5.8, 6.3, 7.1, 8.8, 9.3])
-def test_a_marker_exactly_4_2_m_from_a_side_never_grows_it(side):
-    # A 4.2 m right of a wall end that sets the left side, give or take float noise
-    walls = [((side, 2.0), (side, 4.0)), ((20.0, 5.0), (20.0, 12.0))]
-    a = (round(side + 4.2, 1), 15.0)
-    layout = make(size=(40.0, 30.0), walls=walls, a=a, b=(30.0, 20.0), x=(25.0, 15.0))
-    assert box_line(layout)[0] == side
-
-
-def test_a_marker_a_rounding_error_under_4_2_m_from_a_side_never_grows_it():
-    # 31.1 + 4.2 lands a bit past 35.3: without the tolerance the right grew to 37.7
-    walls = [((35.3, 2.0), (35.3, 4.0))]
-    layout = make(size=(60.0, 40.0), walls=walls, a=(10.0, 15.0), b=(31.1, 20.0), x=(25.0, 15.0))
-    assert box_line(layout)[2] == 35.3
-
-
-def test_a_wall_along_the_line_to_a_side_blocks_it_and_one_beyond_it_does_not():
-    # walls (0, 0)-(0, 2) and (0, 5)-(0, 7), both on the line x = 0
-    a, b = np.array([[0.0, 0.0], [0.0, 5.0]]), np.array([[0.0, 2.0], [0.0, 7.0]])
-    assert _crossing((0.0, 1.0), (0.0, 4.0), a, b).tolist() == [True, False]
-    assert _crossing((0.0, 1.0), (0.0, 1.0), a, b).tolist() == [True, False]  # a marker on it
+def test_a_wall_4_2_m_inside_a_side_leaves_it_open_give_or_take_float_noise(side):
+    walls = [((round(side + 4.2, 1), 5.0), (round(side + 4.2, 1), 25.0))]
+    layout = make(size=(40.0, 30.0), walls=walls, a=(side, 15.0), b=(35.0, 15.0), x=(30.0, 20.0))
+    assert box_line(layout)[0] == pytest.approx(side - 4.2)
 
 
 @pytest.mark.parametrize("a_x, left", [(4.3, 4.3), (4.5, 4.5 - 4.2)])
@@ -427,9 +390,9 @@ def test_a_side_grown_past_the_fences_line_on_the_sheet_grows_none(a_x, left):
 
 
 def test_the_sheet_stopping_one_side_short_grows_none():
-    # X 3 m from the sheet's top wants the bottom at 13.2 on a 12 m sheet; A's left would fit
+    # B 3 m from the sheet's right edge wants the right at 96.2; A's left would fit
     layout = make(
-        size=(100.0, 12.0),
+        size=(95.0, 12.0),
         walls=[((30.0, 4.0), (30.0, 8.0)), ((70.0, 4.0), (70.0, 8.0))],
         a=(8.0, 6.0),
         b=(92.0, 6.0),
@@ -443,20 +406,22 @@ def test_no_walls_grows_nothing_and_the_map_is_the_sheet():
     m = layout.markers
     line = np.array(plain_line(layout))
     markers = (m.spawn_a, m.spawn_b, m.objective)
-    assert np.array_equal(_grown(line, (), markers, layout.size_m, 4.0), line)
+    assert np.array_equal(_grown(line, (), markers, layout.size_m), line)
     assert map_area(layout, Grid.from_layout(layout)).all()
 
 
-def test_a_spawn_moved_above_the_paper_samples_open_top_left_grows_the_map():
-    # a fix round's move: A above the box's top, in the open top-left edge
+@pytest.mark.parametrize(
+    "markers, limit",
+    [({"spawn_a": (18.1, 10.1)}, 58.1), ({"spawn_a": (14.0, 14.0), "spawn_b": (58.0, 38.0)}, 41.4)],
+    ids=["above-the-box", "inside-the-open-top-left"],
+)
+def test_the_recorded_paper_runs_spawn_moves_leave_the_map_as_drawn(markers, limit):
+    # two of Luna's tries in a fix round: the walls run along the paper sample's top
     paper = sample("paper")
-    moved = paper.model_copy(
-        update={"markers": paper.markers.model_copy(update={"spawn_a": (18.1, 10.1)})}
-    )
-    x0, _, x1, y1 = plain_line(moved)
-    assert box_line(moved) == pytest.approx((x0, 10.1 - 4.2, x1, y1))
+    moved = paper.model_copy(update={"markers": paper.markers.model_copy(update=markers)})
+    assert box_line(moved) == plain_line(moved)
     (spawns,) = [r for r in check(moved) if r.id == 1]
-    assert spawns.threshold == pytest.approx(58.9, abs=0.05)  # 58.1 before the box grew
+    assert spawns.threshold == pytest.approx(limit, abs=0.05)
 
 
 def answered(layout: Layout) -> Layout:

@@ -111,8 +111,8 @@ def _open_edges(layout_json: str, config_json: str) -> tuple[Edge, ...]:
         for a, b in open_gaps(alone, base, ~on_map, max_gap):
             _mark_capsule(shut, grid.cell_m, a, b, WALL_THICKNESS_M / 2)
         grid = grid.with_blocked(shut)
-    line = _line(alone, max_gap)
-    outside = ~_box(alone, grid, max_gap) if alone.walls else np.zeros(grid.shape, bool)
+    line = _line(alone)
+    outside = ~_box(alone, grid) if alone.walls else np.zeros(grid.shape, bool)
     beside = binary_dilation(np.pad(outside, 1, constant_values=True), np.ones((3, 3), bool))
     beside = beside[1:-1, 1:-1]
     reached = _reach(alone, grid)
@@ -144,11 +144,11 @@ def at_the_box(layout: Layout) -> np.ndarray:
     return walk & beside[1:-1, 1:-1]
 
 
-def _line(layout: Layout, max_gap_m: float | None = None) -> _Line:
+def _line(layout: Layout) -> _Line:
     """The fence's line: through the outermost wall end or marker, kept a fence inside the sheet."""
     width, depth = layout.size_m
     if layout.walls:
-        x0, y0, x1, y1 = box_line(layout, max_gap_m=max_gap_m)
+        x0, y0, x1, y1 = box_line(layout)
     else:
         x0, y0, x1, y1 = 0.0, 0.0, width, depth
     lo = MAP_MARGIN_M

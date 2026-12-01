@@ -10,7 +10,7 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 
 from app.fixes.config import load_config as load_fix_config
-from app.layout import Layout, Wall
+from app.layout import Layout
 from app.rules.config import Config, load_config
 from app.rules.grid import (
     CELL_M,
@@ -26,9 +26,8 @@ MAP_MARGIN_M = 0.2  # half a wall thickness
 # a cell centre on the box's edge, give or take float noise, is in the box
 _BOX_MARGIN_M = MAP_MARGIN_M + EDGE_TOLERANCE_M
 WAY_OUT_M = 2.0  # a box side moved to free a marker goes this much further: rule 9's narrowest way
-# a side a marker faces over open ground keeps it this far away: the keep-out plus half a fence
+# a fully open side keeps a marker this far away: the keep-out plus half a fence
 GROW_M = load_fix_config()["validation"]["keep_out_m"] + MAP_MARGIN_M
-CLEAR_M = WAY_OUT_M + 2 * MAP_MARGIN_M  # a grown side past the outermost wall: 2 m to the fence
 JOIN_BEHIND_DEG = 30.0  # a closing may point this far behind square to the wall end
 OUTLINE_REACH_M = 2.0  # a wall this close to the markers' ground can be the outline between them
 DOUBLE_M = 3.0  # a stroke this close alongside an outline wall is that outline drawn twice
@@ -59,10 +58,10 @@ def map_area(layout: Layout, grid: Grid, config: Config | None = None) -> np.nda
     """(rows, cols) bool, True = on the map; no walls: all of it. `config`: the rules config."""
     if not layout.walls:
         return np.ones(grid.shape, bool)
-    cfg = (config or load_config())["map_area"]
-    box = _box(layout, grid, cfg["max_gap_m"])
+    box = _box(layout, grid)
     off, shown = np.zeros(grid.shape, bool), np.zeros(grid.shape, bool)
     outside = [grid.cell_of(p) for p in layout.outside]
+    cfg = (config or load_config())["map_area"]
     for region, walked, shared in _regions(layout, grid, box, cfg)[0]:
         if not walked.any() or any(region[cell] for cell in outside):
             off |= region
@@ -77,8 +76,7 @@ def lost_ground(layout: Layout, grid: Grid, config: Config | None = None) -> np.
     if not layout.walls:
         return np.zeros(grid.shape, bool)
     on_map = _reached(layout, grid.with_blocked(~map_area(layout, grid, config)))
-    box = _box(layout, grid, (config or load_config())["map_area"]["max_gap_m"])
-    return _reached(layout, grid.with_blocked(~box)) & ~on_map
+    return _reached(layout, grid.with_blocked(~_box(layout, grid))) & ~on_map
 
 
 def cut_off_ground(layout: Layout, grid: Grid, config: Config | None = None) -> list[CutOff]:
@@ -88,8 +86,7 @@ def cut_off_ground(layout: Layout, grid: Grid, config: Config | None = None) -> 
     cfg = (config or load_config())["map_area"]
     outside = [grid.cell_of(p) for p in layout.outside]
     found = []
-    box = _box(layout, grid, cfg["max_gap_m"])
-    regions, walls, closings = _regions(layout, grid, box, cfg)
+    regions, walls, closings = _regions(layout, grid, _box(layout, grid), cfg)
     for region, walked, shared in regions:
         own_m2 = float(walked.sum()) * grid.cell_m**2
         if not walked.any() or own_m2 < cfg["min_ask_m2"] or any(region[c] for c in outside):
@@ -133,11 +130,11 @@ def _walls_closings(
     return walls, closings
 
 
-def _box(layout: Layout, grid: Grid, max_gap_m: float | None = None) -> np.ndarray:
+def _box(layout: Layout, grid: Grid) -> np.ndarray:
     """Cells whose centre is in the box round walls and markers (plus the margin)."""
     m = layout.markers
     markers = (m.spawn_a, m.spawn_b, m.objective)
-    lo_x, lo_y, hi_x, hi_y = box_line(layout, grid.cell_m, max_gap_m)
+    lo_x, lo_y, hi_x, hi_y = box_line(layout, grid.cell_m)
     bounds = (
         lo_x - _BOX_MARGIN_M,
         lo_y - _BOX_MARGIN_M,
@@ -147,17 +144,12 @@ def _box(layout: Layout, grid: Grid, max_gap_m: float | None = None) -> np.ndarr
     return _box_cells(grid, bounds, markers)
 
 
-def box_line(
-    layout: Layout, cell_m: float = CELL_M, max_gap_m: float | None = None
-) -> tuple[float, float, float, float]:
-    """(x0, y0, x1, y1): the bounding box of walls and markers, grown round markers on open
-    ground and moved out where it pens one in. `max_gap_m`: the rules config's by default."""
+def box_line(layout: Layout, cell_m: float = CELL_M) -> tuple[float, float, float, float]:
+    """(x0, y0, x1, y1): the bounding box of walls and markers, moved out where it pens one in."""
     m = layout.markers
     walls = tuple((tuple(w.a), tuple(w.b)) for w in layout.walls)
     markers = (tuple(m.spawn_a), tuple(m.spawn_b), tuple(m.objective))
-    if max_gap_m is None:
-        max_gap_m = load_config()["map_area"]["max_gap_m"]
-    return _box_line(walls, markers, tuple(layout.size_m), cell_m, max_gap_m)
+    return _box_line(walls, markers, tuple(layout.size_m), cell_m)
 
 
 def _box_cells(
@@ -173,20 +165,16 @@ def _box_cells(
 
 @lru_cache(maxsize=64)
 def _box_line(
-    walls: tuple[Gap, ...],
-    markers: tuple[Point, ...],
-    size_m: Point,
-    cell_m: float,
-    max_gap_m: float,
+    walls: tuple[Gap, ...], markers: tuple[Point, ...], size_m: Point, cell_m: float
 ) -> tuple[float, float, float, float]:
     """The box grown round the markers (`_grown`). Then markers joined on the sheet (walls only)
-    but not in the box: of the sides the smallest such marker's ground runs against, the one that
-    frees it adding the least ground moves out a cell at a time, then `WAY_OUT_M` on, so the way
-    out is no slit. If none frees it alone, they all move out past the walls and the sides it then
-    runs against are read again. A side stops at the sheet's edge."""
+    but not in the box: of the sides the smallest such
+    marker's ground runs against, the one that frees it adding the least ground moves out a cell
+    at a time, then `WAY_OUT_M` on, so the way out is no slit. If none frees it alone, they all
+    move out past the walls and the sides it then runs against are read again. A side stops at
+    the sheet's edge."""
     points = np.array([p for w in walls for p in w] + list(markers), float)
-    line = np.concatenate([points.min(axis=0), points.max(axis=0)])
-    line = _grown(line, walls, markers, size_m, max_gap_m)
+    line = _grown(np.concatenate([points.min(axis=0), points.max(axis=0)]), walls, markers, size_m)
     blocked = np.zeros((max(1, ceil(size_m[1] / cell_m)), max(1, ceil(size_m[0] / cell_m))), bool)
     for a, b in walls:
         _mark_capsule(blocked, cell_m, a, b, WALL_THICKNESS_M / 2)
@@ -208,64 +196,26 @@ _PAST_WALLS = 3  # cells moved past the box line: a wall's cells reach at most o
 
 
 def _grown(
-    line: np.ndarray,
-    walls: tuple[Gap, ...],
-    markers: tuple[Point, ...],
-    size_m: Point,
-    max_gap_m: float,
+    line: np.ndarray, walls: tuple[Gap, ...], markers: tuple[Point, ...], size_m: Point
 ) -> np.ndarray:
-    """Each side a marker is less than `GROW_M` from, with no wall or closing across the straight
-    line square to it, moved out to `GROW_M` from it and at least `CLEAR_M` past the walls. If
-    the sheet stops any side short of the fence's line, none moves: no fence fits there."""
+    """Each fully open side (no wall within `GROW_M` inside it) that a marker is less than
+    `GROW_M` from, moved out to `GROW_M` from it. If the fence's line, half a fence inside the
+    sheet, stops a moving side short, none moves: no fence fits there."""
     if not walls:
         return line
     # distances are signed outward, so further out is always larger
+    ends = np.array([p for w in walls for p in w], float)
+    walls_out = _OUT * np.concatenate([ends.min(axis=0), ends.max(axis=0)])
+    open_side = _OUT * line - walls_out >= GROW_M - EDGE_TOLERANCE_M
     want = _OUT * (np.array(markers, float)[:, [0, 1, 0, 1]] + _OUT * GROW_M)
-    near = want > _OUT * line + EDGE_TOLERANCE_M
+    near = (want > _OUT * line + EDGE_TOLERANCE_M) & open_side
     if not near.any():
         return line
-    plain = Layout.model_construct(walls=[Wall.model_construct(a=a, b=b) for a, b in walls])
-    ends = _wall_ends(plain)
-    # an end within a wall's thickness of a wall is joined to it: the bit between is wall too
-    k, w = np.nonzero(ends.touch[:, : len(walls)])
-    joins = [(ends.ends[i], ends.nearest[i, j]) for i, j in zip(k, w, strict=True)]
-    stops = [*walls, *joins, *_closings(plain, max_gap_m, ends)]
-    a, b = np.array([s[0] for s in stops], float), np.array([s[1] for s in stops], float)
-    out = _OUT * line
-    for (x, y), wants, faces in zip(markers, want, near, strict=True):
-        feet = ((line[0], y), (x, line[1]), (line[2], y), (x, line[3]))
-        for side in np.flatnonzero(faces):
-            if not _crossing((x, y), feet[side], a, b).any():
-                out[side] = max(out[side], wants[side])
-    moved = out != _OUT * line
-    if not moved.any():
-        return line
-    points = np.array([p for w in walls for p in w], float)
-    walls_out = _OUT * np.concatenate([points.min(axis=0), points.max(axis=0)])
-    out = np.where(moved, np.maximum(out, walls_out + CLEAR_M), out)
-    # the fence's line keeps half a fence inside the sheet
+    out = np.maximum(_OUT * line, np.where(near, want, -np.inf).max(axis=0))
     room = _OUT * np.array([0.0, 0.0, *size_m]) - MAP_MARGIN_M
-    if (moved & (out > room + EDGE_TOLERANCE_M)).any():
+    if ((out != _OUT * line) & (out > room + EDGE_TOLERANCE_M)).any():
         return line
     return _OUT * out
-
-
-def _crossing(p: Point, q: Point, a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """Per segment a-b, whether segment p-q meets it (touching and lying along it count)."""
-    p_, q_ = np.asarray(p, float), np.asarray(q, float)
-
-    def turn(u: np.ndarray, v: np.ndarray, w: np.ndarray) -> np.ndarray:
-        return (v[..., 0] - u[..., 0]) * (w[..., 1] - u[..., 1]) - (v[..., 1] - u[..., 1]) * (
-            w[..., 0] - u[..., 0]
-        )
-
-    d1, d2 = turn(a, b, p_), turn(a, b, q_)
-    d3, d4 = turn(p_, q_, a), turn(p_, q_, b)
-    meet = (d1 * d2 <= 0) & (d3 * d4 <= 0)
-    in_line = (d1 == 0) & (d2 == 0) & (d3 == 0) & (d4 == 0)
-    lo, hi = np.minimum(a, b), np.maximum(a, b)
-    overlap = (np.maximum(lo, np.minimum(p_, q_)) <= np.minimum(hi, np.maximum(p_, q_))).all(axis=1)
-    return meet & (~in_line | overlap)
 
 
 class _Pen:

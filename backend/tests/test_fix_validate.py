@@ -307,8 +307,8 @@ def test_a_gap_too_wide_to_close_leaves_the_ground_behind_it_on_the_map():
     ],
 )
 def test_without_a_closed_outline_the_map_ends_4_m_past_the_markers(round_no, raw, reason):
-    # X (30, 10) and B (55, 20) face open ground: the map reaches 4.2 m past them (top 5.8, right
-    # 59.2), plus the box's 0.2 m margin
+    # the wall is far from the left, top and right, so the map reaches 4.2 m past X (30, 10) and
+    # B (55, 20): top 5.8, right 59.2, plus the box's 0.2 m margin
     run(OPEN, 2, move_x([30.0, 5.5]))
     run(OPEN, 1, move_b([59.0, 20.0]))
     assert refusal(OPEN, round_no, raw) == reason

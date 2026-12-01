@@ -248,6 +248,7 @@ class Index:
 
     def __init__(self, items: list[Obstacle]):
         self.items = items
+        self.solids = [solids(item) for item in items]
         self.squares: dict[tuple[int, int], list[int]] = {}
         for n, item in enumerate(items):
             x0, y0, x1, y1 = item.box
@@ -283,7 +284,7 @@ class Index:
         for n in self.near_box((x - TOUCH_M, y - TOUCH_M, x + TOUCH_M, y + TOUCH_M)):
             if n in skip:
                 continue
-            if _on_obstacle(self.items[n], x, y):
+            if any(_on_obstacle(part, x, y) for part in self.solids[n]):
                 return True
         return False
 
@@ -297,18 +298,28 @@ class Index:
         q = (b[0] - ux * TOUCH_M, b[1] - uy * TOUCH_M)
         box = (min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]), max(p[1], q[1]))
         for n in self.near_box(box):
-            item = self.items[n]
-            if n in skip or box_gap(item.box, box) > item.radius:
+            if n in skip or box_gap(self.items[n].box, box) > self.items[n].radius:
                 continue
-            if item.polygon is None:
-                if any(_segments_apart(p, q, e) < item.radius - TOUCH_M for e in item.edges):
+            for item in self.solids[n]:
+                if item.polygon is None:
+                    if any(_segments_apart(p, q, e) < item.radius - TOUCH_M for e in item.edges):
+                        return True
+                elif _through(p, q, item):
                     return True
-            elif any(crossing((*p, *q), e) for e in item.edges) or any(
-                bool(point_in_polygon(np.float64(x), np.float64(y), item.polygon))
-                for x, y in (p, q)
-            ):
-                return True
         return False
+
+
+def solids(item: Obstacle) -> list[Obstacle]:
+    """What stands: a wall's runs, and each fence along it as drawn (square ends) with the closed
+    gap behind it."""
+    if not item.shapes:
+        return [item]
+    runs = [item.edges[k] for ks, outline in item.parts if outline is None for k in ks]
+    out = [replace(item, edges=runs, parts=(), shapes=())]
+    for shape in item.shapes:
+        pts = list(shape)
+        out.append(_obstacle([(*pts[k - 1], *p) for k, p in enumerate(pts)], 0.0, pts))
+    return out
 
 
 def _through(p: Point, q: Point, item: Obstacle) -> bool:

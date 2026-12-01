@@ -164,18 +164,17 @@ class WalkTest:
             oy + base.shape[0] * FINE_M + 0.4,
         )
         for n in sorted(index.near_box(box)):
-            item = index.items[n]
-            if item.polygon is None:
-                for e in _runs(item):
-                    for sheet in (base, self.walls):
-                        _mark_capsule(
-                            sheet, FINE_M, self._local(e[:2]), self._local(e[2:]), item.radius
-                        )
-                for shape in item.shapes:
-                    for sheet in (base, self.walls):
-                        _mark_polygon(sheet, FINE_M, [self._local(p) for p in shape])
-            else:
-                _mark_polygon(base, FINE_M, [self._local(p) for p in item.polygon])
+            if index.items[n].polygon is not None:
+                _mark_polygon(base, FINE_M, [self._local(p) for p in index.items[n].polygon])
+                continue
+            for item in index.solids[n]:  # a wall's, its fences too
+                for sheet in (base, self.walls):
+                    if item.polygon is not None:
+                        _mark_polygon(sheet, FINE_M, [self._local(p) for p in item.polygon])
+                        continue
+                    for e in item.edges:
+                        a, b = self._local(e[:2]), self._local(e[2:])
+                        _mark_capsule(sheet, FINE_M, a, b, item.radius)
         for gap in seams:
             self._shut(base, gap)
         self.base = base
@@ -450,13 +449,6 @@ class WalkTest:
         tied = np.flatnonzero(apart <= apart.min() + TOL)
         k = int(tied[np.lexsort((cols[tied], rows[tied]))[0]])
         return x[k] - at[1] * FINE_M, y[k] - at[0] * FINE_M
-
-
-def _runs(item) -> list:
-    """A wall's own edges, without the lines of the fences along it."""
-    if not item.parts:
-        return item.edges
-    return [item.edges[k] for ks, outline in item.parts if outline is None for k in ks]
 
 
 def _dominant(labels: np.ndarray, near: np.ndarray) -> int:

@@ -456,9 +456,11 @@ Both ends of a capsule (end − radius on a lower cell line, end + radius on an 
 |---|---|
 | `_mark_polygon` (covers); `_box` and `_Pen._labels` (the box) | fixed, above |
 | `_mark_capsule` (walls, closings, shut gaps) | fixed in #428 |
-| A point's cell: `Grid.cell_of`, `standing_points`; the free cell `nearest_walkable` picks for a buried marker | fixed: a marker on a cell line moved by an ulp changed rules 1, 5, 7, 8 and 11 on random maps (rule 11 passed on one, failed on the other) |
-| Rule 9's windows (`WalkTest`, `_sides`, `_walk`, `_touching`, `_slots`, `_round_adds`, via `first_cell` / `end_cell`), its bands (`_sides`, `_touching`, `_slots`), the side's cell nearest a gap (`_nearest`) and `Reach`'s steps along a gap | fixed: the walk test's window edge and the nearest cell changed rule 9's count under ulps |
-| `_window`, `_window_rows`, the capsule's band, `nearest_walkable`'s reach, the `gaps` buckets | fine: each is a superset and every cell or item in it gets the exact test |
+| A point's cell: `Grid.cell_of`, `standing_points`; the free cell `nearest_walkable` picks for a buried marker, and its 1.5 m limit | fixed: a marker on a cell line moved by an ulp changed rules 1, 5, 7, 8 and 11 on random maps (rule 11 passed on one, failed on the other); a free cell 1.4999999999999996 m away was found and one ulp further (1.5000000000000007 m) was not |
+| Rule 9: the walk test's window (`WalkTest`), the side's cell nearest a gap (`_nearest`) and the bands beside a gap in `_sides` | fixed: each changed rule 9's count or the walk test's window under ulps (tests in `test_rule9_edge_noise.py`) |
+| Rule 9: the windows of `_sides`, `_walk` and `_round_adds` (`_cells`) | fixed, but no map found where it changes a result: their edge is labelled and walked to, so it can matter; `_cells` takes the same cells as `floor` / `ceil` except for an edge within 1e-9 m of a cell line (or where dividing by 0.1 m rounds, as 1.2 / 0.1 = 11.999999999999998), and there it takes the exact edge's cells. Unit test only |
+| Rule 9: the windows of `_touching` and `_slots`, their bands, `Reach`'s steps along a gap | not changed: the windows are supersets (the band lies a cell inside); the bands and steps are the same kind as the box, but moving 2000 maps by ulps gave the same rule 9 with or without a tolerance there |
+| `_window`, `_window_rows`, the capsule's band, `nearest_walkable`'s window, the `gaps` buckets | fine: each is a superset and every cell or item in it gets the exact test |
 | Sheet size: `ceil(size / cell)` in `Grid.from_layout` and `_box_line` | fine: a sheet size, not a drawn position |
 | `_at` in the joint code (wall samples' cells) | fine, measured: no change under ulps (below); not touched |
 | A cell centre inside a cover (`point_in_polygon`): sight targets, the reader's closed outlines, the bots' arena | fine, measured for rules (below); the reader and the bots were not measured |

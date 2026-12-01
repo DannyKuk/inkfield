@@ -158,6 +158,10 @@ def _count_part(before_json: str, name: str, first: int, last: int) -> None:
         shared.close()
 
 
+def _counted_ok(future: Future) -> bool:
+    return future.done() and not future.cancelled() and future.exception() is None
+
+
 def _counts_for(counted: Counted) -> OpenCounts:
     global _counts
     if _counts is None or _counts[0] != counted:
@@ -266,7 +270,7 @@ class BotRound:
     @property
     def _counted(self) -> Counted | None:
         """The counts for the workers once all are in, else None: options then build their own."""
-        done = self._counting and all(f.done() and not f.exception() for f in self._counting)
+        done = self._counting and all(_counted_ok(f) for f in self._counting)
         return (self.before.model_dump_json(), self._shared.name) if done else None  # type: ignore[union-attr]
 
     def _start(self) -> ProcessPoolExecutor:

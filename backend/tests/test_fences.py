@@ -173,9 +173,11 @@ def test_a_fence_near_x_is_refused_by_the_keep_out_and_gets_no_card():
     assert "2.8 m from X; changed cover and walls stay 4 m from each spawn and X" in note
 
 
-def test_a_fence_that_shifts_a_must_rule_the_wrong_way_gets_no_card():
+def test_a_gap_fence_that_shifts_a_must_rule_the_wrong_way_leaves_only_the_border_card():
     found = cards(answered(ASKED["corner-door-110"][0]))
-    assert found["options"] == []
+    # the gap gets none; the open edge round the box, grown 4.2 m past B, gets its own
+    assert [o["actions"][0]["action"] for o in found["options"]] == ["add_border"]
+    assert found["notes"][0].startswith("No fence at the 3.2 m opening")
     assert "rule 1 (Spawns far apart) fails before and gets worse after" in found["notes"][0]
 
 

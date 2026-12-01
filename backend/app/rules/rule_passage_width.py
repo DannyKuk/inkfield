@@ -1,6 +1,6 @@
 """Rule 9: passages wide enough (a way you must pass through is wide enough or closed)."""
 
-from math import hypot
+from math import ceil, floor, hypot
 
 import numpy as np
 from scipy import ndimage
@@ -85,7 +85,7 @@ class Reach:
         or the grid has no floor on the gap (it can't tell)."""
         if not self.reached:
             return True
-        steps = max(end_cell(gap.width, FINE_M / 2), 1)
+        steps = max(ceil(gap.width / (FINE_M / 2)), 1)
         labels = set()
         for k in range(steps + 1):
             t = k / steps
@@ -229,15 +229,13 @@ class WalkTest:
         mx, my = self._local(gap.middle)
         half = gap.width / 2 + SIDE_M + FINE_M
         rows, cols = self.labels.shape
-        r0, c0 = max(first_cell(my - half, FINE_M), 0), max(first_cell(mx - half, FINE_M), 0)
-        r1, c1 = min(end_cell(my + half, FINE_M), rows), min(end_cell(mx + half, FINE_M), cols)
+        r0, c0 = max(floor((my - half) / FINE_M), 0), max(floor((mx - half) / FINE_M), 0)
+        r1, c1 = min(ceil((my + half) / FINE_M), rows), min(ceil((mx + half) / FINE_M), cols)
         rr, cc = np.mgrid[r0:r1, c0:c1]
         x, y = (cc + 0.5) * FINE_M - mx, (rr + 0.5) * FINE_M - my
         length = hypot(gap.b[0] - gap.a[0], gap.b[1] - gap.a[1])
         dx, dy = (gap.b[0] - gap.a[0]) / length, (gap.b[1] - gap.a[1]) / length
-        # a centre on a band's edge, give or take float noise, is in it
-        along, out = np.abs(x * dx + y * dy), np.abs(x * -dy + y * dx)
-        beside = (along <= gap.width / 2 + TOL) & (out <= SIDE_M + TOL)
+        beside = (np.abs(x * dx + y * dy) <= gap.width / 2) & (np.abs(x * -dy + y * dx) <= SIDE_M)
         found = self.labels[r0:r1, c0:c1][beside]
         return {int(n) for n in np.unique(found[found > 0])}
 
@@ -276,8 +274,8 @@ class WalkTest:
         rows, cols = mask.shape
         for slot in slots:
             xs, ys = zip(*(self._local(p) for p in slot.corners()), strict=True)
-            r0, c0 = max(first_cell(min(ys), FINE_M), 0), max(first_cell(min(xs), FINE_M), 0)
-            r1, c1 = min(end_cell(max(ys), FINE_M), rows), min(end_cell(max(xs), FINE_M), cols)
+            r0, c0 = max(floor(min(ys) / FINE_M), 0), max(floor(min(xs) / FINE_M), 0)
+            r1, c1 = min(ceil(max(ys) / FINE_M), rows), min(ceil(max(xs) / FINE_M), cols)
             if r1 <= r0 or c1 <= c0:
                 continue
             rr, cc = np.mgrid[r0:r1, c0:c1]
@@ -285,8 +283,8 @@ class WalkTest:
             y = (rr + 0.5) * FINE_M + self.origin[1]
             s = x * slot.u[0] + y * slot.u[1]
             t = x * slot.v[0] + y * slot.v[1]
-            on = (s >= slot.s0 - TOL) & (s <= slot.s1 + TOL)
-            mask[r0:r1, c0:c1] |= on & (t >= slot.lo - TOL) & (t <= slot.hi + TOL)
+            on = (s >= slot.s0) & (s <= slot.s1)
+            mask[r0:r1, c0:c1] |= on & (t >= slot.lo) & (t <= slot.hi)
         return mask
 
     def _round_adds(self, cells, gaps: list[Gap], entries: list[Gap], index) -> float:
@@ -305,9 +303,7 @@ class WalkTest:
         xy = np.concatenate(parts)
         hull = ConvexHull(xy)
         (x0, y0), (x1, y1) = xy.min(axis=0) - ROUND_M, xy.max(axis=0) + ROUND_M
-        r0, c0 = max(first_cell(y0, FINE_M), 0), max(first_cell(x0, FINE_M), 0)
-        r1 = min(end_cell(y1, FINE_M), self.shut.shape[0])
-        c1 = min(end_cell(x1, FINE_M), self.shut.shape[1])
+        r0, c0, r1, c1 = self._cells(x0, y0, x1, y1)
         rr, cc = np.mgrid[r0:r1, c0:c1]
         at = np.stack([(cc - c0 + 0.5) * FINE_M, (rr - r0 + 0.5) * FINE_M], axis=-1)
         corner = np.array([c0 * FINE_M, r0 * FINE_M])
@@ -346,6 +342,13 @@ class WalkTest:
             return True  # shutting the narrow gaps cuts ground off
         return self._walk(gap, plus, minus) > self.detour_m
 
+    def _cells(self, x0: float, y0: float, x1: float, y1: float) -> tuple[int, int, int, int]:
+        """r0, c0, r1, c1 of the fine cells a window takes in. Its edge is labelled and walked to,
+        so an edge on a cell line, give or take float noise, takes in what the exact one does."""
+        rows, cols = self.base.shape
+        r0, c0 = max(first_cell(y0, FINE_M), 0), max(first_cell(x0, FINE_M), 0)
+        return r0, c0, min(end_cell(y1, FINE_M), rows), min(end_cell(x1, FINE_M), cols)
+
     def _local(self, p) -> tuple[float, float]:
         return p[0] - self.origin[0], p[1] - self.origin[1]
 
@@ -361,9 +364,7 @@ class WalkTest:
         reach = gap.width / 2 + self.nook_m
         half = max(reach, gap.width / 2 + DEEP_M) + 3 * FINE_M
         mx, my = self._local(gap.middle)
-        rows, cols = self.base.shape
-        r0, c0 = max(first_cell(my - half, FINE_M), 0), max(first_cell(mx - half, FINE_M), 0)
-        r1, c1 = min(end_cell(my + half, FINE_M), rows), min(end_cell(mx + half, FINE_M), cols)
+        r0, c0, r1, c1 = self._cells(mx - half, my - half, mx + half, my + half)
         alone = self.base[r0:r1, c0:c1].copy()
         self._shut(alone, gap, (c0 * FINE_M, r0 * FINE_M))
         regions, _ = ndimage.label(~alone)
@@ -397,9 +398,9 @@ class WalkTest:
         """The walk from beside the gap's middle on one side to beside it on the other, less the
         step across: the same points whatever the gap's width."""
         mx, my = self._local(gap.middle)
-        r0 = max(first_cell(my - self.reach, FINE_M), 0)
-        c0 = max(first_cell(mx - self.reach, FINE_M), 0)
-        r1, c1 = end_cell(my + self.reach, FINE_M), end_cell(mx + self.reach, FINE_M)
+        r0, c0, r1, c1 = self._cells(
+            mx - self.reach, my - self.reach, mx + self.reach, my + self.reach
+        )
         window = self.shut[r0:r1, c0:c1]
         grid = Grid((window.shape[1] * FINE_M, window.shape[0] * FINE_M), FINE_M, window)
         start, end = (self._nearest(side, (mx, my), (r0, c0)) for side in (plus, minus))

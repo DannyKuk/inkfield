@@ -95,12 +95,13 @@ def test_a_cover_narrower_than_a_cell_blocks_the_cell_it_lies_in() -> None:
 
 @pytest.mark.parametrize("ulps", [0, -1, 1, -3, 3])
 def test_a_cover_against_a_wall_blocks_the_same_cells_under_float_noise(ulps: int) -> None:
-    edge = nudged(11.0, ulps)  # the wall's band ends on the 11.0 line, the cover starts there
+    # the wall's band ends on the 11.0 line, the cover starts there and runs on past the wall's end
+    edge = nudged(11.0, ulps)
     layout = Layout.model_validate(
         {
             "version": 1,
             "size_m": [20.0, 15.0],
-            "walls": [{"a": [10.8, 2.0], "b": [10.8, 12.0]}],
+            "walls": [{"a": [10.8, 2.0], "b": [10.8, 5.0]}],
             "covers": [
                 {"points": [[edge, 4.2], [12.3, 4.2], [12.3, 6.8], [edge, 6.8]], "height": "full"}
             ],
@@ -109,4 +110,5 @@ def test_a_cover_against_a_wall_blocks_the_same_cells_under_float_noise(ulps: in
     )
     blocked = Grid.from_layout(layout).blocked
     assert set(np.nonzero(blocked.any(axis=0))[0]) == {21, 22, 23, 24}
+    assert set(np.nonzero(blocked[:, 21])[0]) == set(range(3, 11))  # the wall's cells only
     assert set(np.nonzero(blocked[:, 22])[0]) == set(range(8, 14))

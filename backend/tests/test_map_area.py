@@ -403,6 +403,13 @@ def test_a_marker_exactly_4_2_m_from_a_side_never_grows_it(side):
     assert box_line(layout)[0] == side
 
 
+def test_a_marker_a_rounding_error_under_4_2_m_from_a_side_never_grows_it():
+    # 31.1 + 4.2 lands a bit past 35.3: without the tolerance the right grew to 37.7
+    walls = [((35.3, 2.0), (35.3, 4.0))]
+    layout = make(size=(60.0, 40.0), walls=walls, a=(10.0, 15.0), b=(31.1, 20.0), x=(25.0, 15.0))
+    assert box_line(layout)[2] == 35.3
+
+
 def test_a_wall_along_the_line_to_a_side_blocks_it_and_one_beyond_it_does_not():
     # walls (0, 0)-(0, 2) and (0, 5)-(0, 7), both on the line x = 0
     a, b = np.array([[0.0, 0.0], [0.0, 5.0]]), np.array([[0.0, 2.0], [0.0, 7.0]])

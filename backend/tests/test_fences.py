@@ -196,6 +196,28 @@ def test_a_fence_that_adds_a_miss_is_hidden():
     ]
 
 
+def shares(normal: float, swapped: float, pooled: float) -> dict:
+    return {
+        **FAIR,
+        "normal": {**FAIR["normal"], "a_win_rate": normal},
+        "swapped": {**FAIR["swapped"], "a_win_rate": swapped},
+        "spawn_a_win_rate": pooled,
+    }
+
+
+def test_a_fence_that_takes_an_unfair_play_to_a_far_one_is_hidden():
+    layout = slanted()
+    report = check_stage.check_layout(layout.model_dump(mode="json"))
+    rules = [{**r, "passed": True} for r in report["rules"]]
+    report = {**report, "rules": rules}
+    now = shares(0.6, 0.5, 0.55)  # unfair, one miss
+    found = fence_cards(layout, report, now, lambda ls: [(0, shares(0.7, 0.5, 0.6)) for _ in ls])
+    assert found["options"] == []
+    assert found["notes"][0].endswith("the map misses the goal more with it (1 → 2).")
+    same = fence_cards(layout, report, now, lambda ls: [(0, shares(0.64, 0.5, 0.57)) for _ in ls])
+    assert len(same["options"]) == 1  # still unfair, not far: no miss added
+
+
 def test_the_card_shows_the_bots_numbers_of_the_fence():
     found = cards(slanted(), playtest=UNFAIR, play=lambda layouts: [(0, FAIR) for _ in layouts])
     (card,) = found["options"]

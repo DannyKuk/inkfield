@@ -877,37 +877,35 @@ def _doubled(
 def _beside_joints(
     walls: _Walls, grid: Grid, near_held: np.ndarray, i: int, points: np.ndarray
 ) -> np.ndarray:
-    """Per point of wall i, whether its nearest point on a straight run is a joint's piece end:
-    on the outer side of a kink, or a hair past both pieces. That end is the wall there."""
+    """Per point of wall i, whether the nearest point of another straight run (its pieces and
+    gaps) is at a joint, on the gap or a piece's end there, as on the outer side of a kink or
+    beside a piece set off to the side: the joint is the wall there."""
     n = len(walls.a)
     k, f = walls.joints
+    found = np.zeros(len(points), bool)
     if not k.size:
-        return np.zeros(len(points), bool)
-    ends = np.concatenate([walls.a, walls.b])
-    outward = np.concatenate([-walls.unit, walls.unit])
+        return found
     owner = np.tile(np.arange(n), 2)
-    ok = (owner[k] != i) & (owner[f] != i)
-    ok &= np.minimum(walls.sin[i, owner[k]], walls.sin[i, owner[f]]) <= np.sin(
+    a, d, of = walls.segments
+    mine = (of == i) | (np.concatenate([np.arange(n), owner[f]]) == i)
+    rel = points[:, None, :] - a[None]
+    t = np.clip((rel * d[None]).sum(axis=2) / np.maximum((d**2).sum(axis=1), 1e-24), 0.0, 1.0)
+    dist = np.hypot(*(rel - t[..., None] * d[None]).transpose(2, 0, 1))  # (points, segments)
+    run = walls.runs[of]
+    # the stroke runs alongside the pieces at the joint, whichever way the gap between them runs
+    pairs = (owner[k] != i) & (owner[f] != i) & (walls.runs[owner[k]] != walls.runs[i])
+    pairs &= np.minimum(walls.sin[i, owner[k]], walls.sin[i, owner[f]]) <= np.sin(
         np.radians(PARALLEL_DEG)
     )
-    found = np.zeros(len(points), bool)
-    tol = EDGE_TOLERANCE_M
-    for at, to in ((k[ok], f[ok]), (f[ok], k[ok])):
-        rel = points[:, None, :] - ends[at][None]
-        gap = ends[to] - ends[at]
-        size = np.hypot(*gap.T)
-        # pieces that run back over each other leave no wedge between them
-        past = ((gap * outward[at]).sum(axis=1) >= -TIE_M)[None]
-        past = past & ((rel * outward[at][None]).sum(axis=2) >= -tol)  # past this piece's end
-        # short of the gap, or, with no gap, short of the other piece
-        short = np.where(
-            size > TIE_M,
-            (rel * gap[None]).sum(axis=2) <= tol * size,
-            (rel * outward[to][None]).sum(axis=2) >= -tol,
-        )
-        apart = np.hypot(rel[..., 0], rel[..., 1])
-        beside = past & short & (apart > WALL_THICKNESS_M) & (apart <= DOUBLE_M)
-        found |= (beside & _at(grid, near_held, ends[at])[None]).any(axis=1)
+    for r in np.unique(walls.runs[owner[k[pairs]]]):
+        nearest = dist[:, (run == r) & ~mine].min(axis=1)
+        for j in np.flatnonzero(pairs & (walls.runs[owner[k]] == r)):
+            to_gap = dist[:, n + j]
+            beside = (to_gap <= nearest + EDGE_TOLERANCE_M) & (to_gap > WALL_THICKNESS_M)
+            beside &= to_gap <= DOUBLE_M
+            if beside.any():
+                foot = a[n + j] + t[beside, n + j][:, None] * d[n + j]
+                found[np.flatnonzero(beside)[_at(grid, near_held, foot)]] = True
     return found
 
 

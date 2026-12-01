@@ -331,19 +331,21 @@ The gapped-joint check (each wall cut at 0 to 3 points, each inner end pulled ba
 
 **Cases.** SLANTED with a stroke drawn again 0.8, 1.6 or 2.5 m outside its bottom wall (#177's doubled rows) or 0.8 m inside; the bottom wall cut at 33 points from 10% to 90% along it, a gap at the cut. "Differ": cut points where the question or the loss after "outside" differs from the wall drawn whole (255, 394 and 481 cells out; 223 in).
 
-| # | Gap at the joint | A joint? | Expected | Main: differ of 33 (0.8 / 1.6 / 2.5 out) |
-|---|---|---|---|---|
-| 1 | 0.04 m, straight on | yes | as drawn whole | 3 / 4 / 5 |
-| 2 | 0.2 m | yes | as drawn whole | 11 / 26 / 22 |
-| 3 | 0.34 m, the check's largest | yes | as drawn whole | 14 / 33 / 28 |
-| 4 | 0.39 m | yes | as drawn whole | 15 / 33 / 28 |
-| 5 | 0.41 or 0.45 m | no: over a wall's thickness, two strokes | as main: a closing crosses it, nothing beside the gap | 15 / 33 / 28 |
-| 6 | Any of these, the stroke 0.8 m inside | either | as drawn whole | 0 |
-| 7 | 0.3 m, the second piece turned 25° (a corner) | no straight run | as the corner drawn joined | 0 (1.6 out) |
-| 8 | 0.3 m, the second piece turned 2° either way | yes | as the kinked wall drawn joined | 26 and 26 (1.6 out) |
-| 9 | Cause 2: a cell beside the gap | yes | as drawn whole | one cell more on 4 of 6000 maps |
-| 10 | Cause 3: 0.40 to 0.52 m left by a dropped piece | no | as main | 6 of 6000 maps differ |
-| 11 | Cause 4: a free end's nearest point on a straight wall in the gap, ahead | yes | closed to the foot in the gap, as drawn whole | 1 of 6000 maps |
+| # | Gap at the joint | A joint? | Expected | Main: differ of 33 (0.8 / 1.6 / 2.5 out) | After |
+|---|---|---|---|---|---|
+| 1 | 0.04 m, straight on | yes | as drawn whole | 3 / 4 / 5 | 0 / 0 / 0 |
+| 2 | 0.2 m | yes | as drawn whole | 11 / 26 / 22 | 0 / 0 / 0 |
+| 3 | 0.34 m, the check's largest | yes | as drawn whole | 14 / 33 / 28 | 0 / 0 / 0 |
+| 4 | 0.39 m | yes | as drawn whole | 15 / 33 / 28 | 0 / 0 / 0 |
+| 5 | 0.41 or 0.45 m | no: over a wall's thickness, two strokes | as main: a closing crosses it, nothing beside the gap | 15 / 33 / 28 | as main |
+| 6 | Any of these, the stroke 0.8 m inside | either | as drawn whole | 0 | 0 |
+| 7 | 0.3 m, the second piece turned 25° (a corner) | no straight run | as the corner drawn joined | 0 (1.6 out) | 0 |
+| 8 | 0.3 m, the second piece turned 2° either way | yes | as the kinked wall drawn joined | 26 and 26 (1.6 out) | 14 and 0: on the outer side of a kink a sample's foot lies on neither piece, joined or with a gap, so which samples fall there is chance. A limit of the doubled-line check at kinks, not of gaps (follow-up) |
+| 9 | Cause 2: a cell beside the gap | yes | as drawn whole | one cell more on 4 of 6000 maps | open: the walk grid (`grid.py`), for the user |
+| 10 | Cause 3: 0.40 to 0.52 m left by a dropped piece | no | as main | 6 of 6000 maps differ | as main; open for the user |
+| 11 | Cause 4: a free end's nearest point on a straight wall in the gap, ahead | yes | closed to the foot in the gap, as drawn whole | 1 of 6000 maps | 1 (below) |
+
+**Checks** (6000 maps each): pieces with small gaps at the joints 34 differ → 11 (1048, 1884, 3402, 3690, 3801, 4040, 4515, 4719, 5042, 5049, 5809: causes 2 to 4); short end pieces on 30% and 80% of walls, exact and rounded end points, and 2.5 m pieces: 0 → 0; maps drawn whole: the questions and the maps with no answers and with every answer "outside" equal main's on all 6000. The 4 samples' rules results, map areas and recorded fix runs are unchanged. Speed: `cut_off_ground` on 300 gapped maps, median 8.7 ms against 8.2 to 8.7 ms on main (whole maps 5.4 to 5.6 against 5.2 to 5.9). Code: `_doubled` and `_Walls.segments` in `app/rules/map_area.py`; tests `test_a_random_map_with_small_gaps_at_the_joints_is_asked_about_as_drawn_whole` (the first 20 maps and the 23 of cause 1) and `test_a_stroke_beside_a_gap_at_an_outline_joint_is_that_outline_drawn_twice` (rows 2 to 4).
 
 ## Answers that clash (#253)
 

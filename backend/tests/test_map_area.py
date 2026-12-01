@@ -1509,11 +1509,12 @@ def test_a_corner_past_a_kinked_joint_still_counts(way):
     assert lost(answered(layout)) == 529
 
 
-def assert_asked_as_drawn_whole(seed: int, **cut) -> None:
-    """Random map `seed` cut unevenly gets exactly the questions of the map drawn whole."""
+def assert_asked_as_drawn_whole(seed: int, split=None, **cut) -> None:
+    """Random map `seed` cut unevenly (or by `split`) gets exactly the questions of the map drawn
+    whole."""
     whole = loose_outline(seed)
     m = whole.markers
-    walls = unevenly([(w.a, w.b) for w in whole.walls], seed, **cut)
+    walls = (split or unevenly)([(w.a, w.b) for w in whole.walls], seed, **cut)
     split = make(size=whole.size_m, walls=walls, a=m.spawn_a, b=m.spawn_b, x=m.objective)
     grid = Grid.from_layout(whole)
     asked, expected = cut_off_ground(split, grid), cut_off_ground(whole, grid)
@@ -1570,6 +1571,40 @@ def test_a_piece_end_beside_a_gap_at_a_joint_is_left_as_drawn():
     split = make(size=whole.size_m, walls=walls, a=m.spawn_a, b=m.spawn_b, x=m.objective)
     grid = Grid.from_layout(whole)
     assert cut_off_ground(split, grid) == cut_off_ground(whole, grid) == []
+
+
+# the first 20 maps, then maps where a stroke's sample faced a gap in the outline at a joint
+@pytest.mark.parametrize(
+    "seed",
+    [
+        *range(20),
+        *(198, 242, 392, 996, 1205, 1529, 2158, 2237, 2256, 2362, 2387, 2728),
+        *(3429, 3471, 3562, 4197, 4226, 4475, 4930, 5076, 5182, 5395, 5805),
+    ],
+)
+def test_a_random_map_with_small_gaps_at_the_joints_is_asked_about_as_drawn_whole(seed):
+    assert_asked_as_drawn_whole(seed, split=gapped)
+
+
+def slant_with_gap(at: float, gap: float) -> list:
+    """SLANTED with its bottom wall cut `at` (0 to 1) along it, `gap` m between the pieces."""
+    top, right, (a, b), left = SLANTED["walls"]
+    a, b = np.array(a), np.array(b)
+    mid, half = a + (b - a) * at, (b - a) / np.hypot(*(b - a)) * gap / 2
+    p, q = (tuple(map(float, mid - half)), tuple(map(float, mid + half)))
+    return [top, right, (tuple(a), p), (q, tuple(b)), left]
+
+
+@pytest.mark.parametrize("apart, gap", [(0.8, 0.2), (1.6, 0.2), (1.6, 0.34), (2.5, 0.39)])
+def test_a_stroke_beside_a_gap_at_an_outline_joint_is_that_outline_drawn_twice(apart, gap, way):
+    # its samples facing the gap are beside the wall drawn whole: drawn twice, not drawing
+    stroke = doubled(apart)[4:]
+    kw = dict(SLANTED, size=(50.0, 45.0))
+    drawn_whole = lost(answered(make(**dict(kw, walls=way(doubled(apart))))))
+    for at in (0.15, 0.3, 0.45, 0.6, 0.75, 0.9):
+        layout = make(**dict(kw, walls=way(slant_with_gap(at, gap) + stroke)))
+        assert len(find_outside_questions(layout)) == 1
+        assert lost(answered(layout)) == drawn_whole
 
 
 def samples(walls: list, size: tuple = (40.0, 20.0)) -> dict[tuple, np.ndarray]:

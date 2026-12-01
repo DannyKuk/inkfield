@@ -604,6 +604,22 @@ class _Walls:
         return straight & (self.apart <= WALL_THICKNESS_M) & (owner[:, None] != owner[None])
 
     @cached_property
+    def joints(self) -> tuple[np.ndarray, np.ndarray]:
+        """Each pair of ends that meet and run straight on, once: (ends, the ends they meet)."""
+        k, f = np.nonzero(np.triu(self.onward))
+        return k, f
+
+    @cached_property
+    def segments(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """The pieces, then the gap at each joint, which is wall too as drawn whole: (starts,
+        vectors, the piece each belongs to)."""
+        n = len(self.a)
+        ends = np.concatenate([self.a, self.b])
+        k, f = self.joints
+        a, d = np.concatenate([self.a, ends[k]]), np.concatenate([self.d, ends[f] - ends[k]])
+        return a, d, np.concatenate([np.arange(n), k % n])
+
+    @cached_property
     def runs(self) -> np.ndarray:
         """A label per wall: pieces end to end that run straight on share one."""
         n = len(self.a)
@@ -758,21 +774,25 @@ def _drawing(
 def _doubled(
     walls: _Walls, grid: Grid, near_held: np.ndarray, loose: list[np.ndarray], which: np.ndarray
 ) -> None:
-    """Mark the stretches of these walls that run alongside an outline wall: it drawn twice."""
-    lo, hi = np.minimum(walls.a, walls.b), np.maximum(walls.a, walls.b)
+    """Mark the stretches of these walls that run alongside an outline wall: it drawn twice. The
+    gap at a joint is that wall too."""
+    a, d, of = walls.segments
+    size = np.hypot(*d.T)
+    unit = d / np.maximum(size, 1e-12)[:, None]
+    lo, hi = np.minimum(a, a + d), np.maximum(a, a + d)
     for i in which:
         near = (lo <= hi[i] + DOUBLE_M).all(axis=1) & (hi >= lo[i] - DOUBLE_M).all(axis=1)
-        near &= walls.sin[i] <= np.sin(np.radians(PARALLEL_DEG))
-        near[i] = False
+        sin = np.abs(walls.unit[i, 0] * unit[:, 1] - walls.unit[i, 1] * unit[:, 0])
+        near &= (sin <= np.sin(np.radians(PARALLEL_DEG))) & (of != i)
         points = walls.a[i] + walls.t[i][:, None] * walls.d[i]
         for j in np.flatnonzero(near):
-            rel = points - walls.a[j]
-            t = rel @ walls.d[j] / max(walls.length[j] ** 2, 1e-12)
-            apart = np.abs(rel[:, 0] * walls.unit[j, 1] - rel[:, 1] * walls.unit[j, 0])
+            rel = points - a[j]
+            t = rel @ d[j] / max(size[j] ** 2, 1e-12)
+            apart = np.abs(rel[:, 0] * unit[j, 1] - rel[:, 1] * unit[j, 0])
             beside = (t >= 0) & (t <= 1) & (apart > WALL_THICKNESS_M) & (apart <= DOUBLE_M)
             if not beside.any():
                 continue
-            foot = walls.a[j] + t[beside, None] * walls.d[j]
+            foot = a[j] + t[beside, None] * d[j]
             loose[i][np.flatnonzero(beside)[_at(grid, near_held, foot)]] = True
 
 
@@ -836,10 +856,8 @@ def _overshoots(
     n = len(walls.a)
     ends = np.concatenate([walls.a, walls.b])
     owner = np.tile(np.arange(n), 2)
-    # segments: the pieces, then the gap at each joint, which is wall too as drawn whole
-    k, f = np.nonzero(np.triu(walls.onward))
-    a, d = np.concatenate([walls.a, ends[k]]), np.concatenate([walls.d, ends[f] - ends[k]])
-    of = np.concatenate([np.arange(n), owner[k]])  # the piece each segment belongs to
+    k, f = walls.joints
+    a, d, of = walls.segments
     size = np.hypot(*d.T)
     rel = ends[:, None, :] - a[None]
     raw = (rel * d[None]).sum(axis=2) / np.maximum(size**2, 1e-12)

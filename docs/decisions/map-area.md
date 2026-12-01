@@ -358,7 +358,60 @@ The gapped-joint check (each wall cut at 0 to 3 points, each inner end pulled ba
 **Decided (2026-12-01).**
 - Cause 2 is a known limit for now: the map area reads the walk grid, and filling the gap at a joint there (tried in the map area alone: the map area and the walk grid then disagree on that cell) is a change to `grid.py` that every rule and the bots read. Follow-up #446 (the walk grid fills a small gap at a wall joint), done below.
 - Cause 3: the joint stays at a wall's thickness; the check was corrected.
-- Kinks (row 8): the doubled-line check finds no foot on the outer side of a kink, joined or with a gap. A follow-up.
+- Kinks (row 8): the doubled-line check finds no foot on the outer side of a kink, joined or with a gap. A follow-up, done in #447 (below).
+
+## The walk grid fills a small gap at a joint (#446)
+
+**Decision (confirmed by the user 2026-12-01).** The gap between two wall ends that make a joint (ends within a wall's thickness, 0.4 m, turning less than 20°: the joint rule above, and each the other's nearest such end) is wall. The walk grid marks the straight line between the two ends as wall, 0.4 m thick, as it marks a wall. The map area's own wall cells (`_walls_closings`, and the walls the box's pen reads) use the same marking, so the map area and the walk grid agree, and the bots walk on it too. Before, each piece was marked on its own: a cell corner within 0.2 m of the wall drawn whole but over 0.2 m from both piece ends stayed open (cause 2 above). Code: `mark_walls` and `onward` in `app/rules/grid.py` (`TIE_M` moved there too) (`_Walls.onward` reads the same `onward`); tests in `backend/tests/test_rules_grid_joint_gap.py` and the gapped seeds in `backend/tests/test_map_area.py`.
+
+**Cases.** "Placements": the wall moved 0 to 0.5 m along and across in 250 steps; "differ": placements where the pieces block other cells than the wall drawn whole (1 cell, up to 2 at a right-angle corner).
+
+| # | Case | Main | After | Why |
+|---|---|---|---|---|
+| 1 | Wall at 0°, gap 0.04 to 0.39 m | 0 of 250 differ | 0 | the band of a 0° wall reaches past the gap |
+| 2 | Slanted 10°, 30°, 45°, gap 0.04 m | 0 | 0 | the ends' discs cover the gap |
+| 3 | Slanted, gap 0.2 / 0.34 / 0.39 m | up to 11 / 32 / 43 of 250 | 0 | the cell corner near the gap's middle is wall drawn whole |
+| 4 | Gap 0.41 m or more | 12 to 49 of 250 | as main | not a joint: two strokes |
+| 5 | Pieces a rounding error apart | 0 | 0 | nothing to fill |
+| 6 | Kinked joint, 2° to 19°, gap 0.2 or 0.34 m | 0 to 13 of 250 against the kink drawn joined | the straight line between the ends filled; about as often a cell off the joined kink (45° wall, 10° kink, 0.34 m: 7 → 7) | the user's choice: the line the map area's other gap checks use. Running both pieces on to where their lines meet would match a joined kink but not the map area |
+| 7 | Corner (25° or 90°) with a gap | up to 2 cells at the outer corner | as main | not a joint |
+| 8 | A cover with its corner 0.3 m off a 0.34 m gap | 2 of 250 | 0: the cover plus the wall drawn whole | |
+| 9 | A wall ending 0.3 m short of a cover | | as main | a cover is not a wall |
+| 10 | A stroke at 15° ending 0.25 m from a piece end in the gap, the other piece's end 0.248 m away (random map 1337); a stroke ending 0.28 to 0.4 m from a cut in a wall in 2.5 m pieces (914, 1302, 1559, 5683) | | not filled to the stroke: the cells of the wall drawn whole | the piece end's nearest straight-on end is the other piece's. Filling every pair within 0.4 m (as the confirmed table first said) blocked one cell more than drawn whole on these 5 maps, with no question changed; changed in review of the random checks |
+
+**Checks** (6000 maps, #427's corrected gapped check, each map on its own walk grid): questions differ from drawn whole on 5 → 0 (1695, 2064, 3690, 3870, 4250; on the drawn-whole map's grid it was the 3 known seeds); the maps with no answers and with every answer "outside" differ on 14 → 0; the walk grid differs on 251 → 0. Each wall in 2.5 m pieces and short end pieces on 30% and 80% of walls (exact end points on 80%): 0 maps differ before and after, walk grid included. Maps drawn whole: walk grid, questions, maps and closings unchanged on all 6000. The 4 samples: walk grid, map area, questions, closings and open edges unchanged, so the recorded fix runs replay as before.
+
+**Who reads it.** Everything built on `Grid.from_layout`: the rules, the bots' walking, the map area, and rule 9's walk test (`Reach`, which builds its own 0.1 m grid with it). On rule 9's 0.1 m grid the fill changes cells on 1031 of 1500 gapped maps and on 3 maps drawn whole (55, 797, 1022), but no rule 9 result on 2000 + 2000 maps against marking each piece on its own (measured in review); kept, so rule 9 walks the same walls as everything else. Rule 9's own gap finding (`gaps.py`), sight rays and the bots' sight capsules still read walls per piece: capsules under 0.4 m apart overlap there, so nothing passes through a joint gap; only the notch beside it differs.
+
+**Known limits.**
+- Whether two ends exactly 0.4 m apart are a joint is decided by float noise (`apart <= 0.4`, no tolerance), as for the joint rule everywhere and for a wall end on a gap (#452). It now decides walk-grid cells too: measured in review, on 10 of 50 axis-aligned and 12 of 50 slanted joints exactly 0.4 m apart the reading flips with the rounding, and on 1 of 50 slanted ones the walk grid differs from a gap a hair shorter. Kept: a tolerance there would change maps drawn whole.
+- A stroke whose end runs straight on to a piece end, nearer than the other piece's end, is joined to it instead, and the real gap is not filled (a 10° wall, a 0.3 m stroke: 6 of 250 placements a cell off drawn whole, 4 on main). Not seen in the random checks.
+
+## A stroke outside a kink is the outline drawn twice (#447)
+
+**Decision (confirmed by the user 2026-12-01).** A stroke's sample is also beside the outline wall when the nearest point of the wall's straight run (all its pieces and the gaps at its joints) lies at a joint: on the gap between the two piece ends, or on one of those ends. It must be 0.4 to 3 m away, the stroke within 15° of either piece there (whichever way the gap itself runs), that point near the markers' ground. On the outer side of a kink the sample's foot falls past the end of both pieces (and of the gap's line), so it counted for neither, joined or with a gap (#427 row 8); at an exact straight joint, float noise put the foot 2e-16 past both pieces; with the second piece set off 0.1 to 0.3 m to the side, or starting 0.1 to 0.3 m back over the first, the gap runs across the wall and failed the 15° test. "The nearest point" holds within 1e-9 m. Only joints of a straight run (turning less than 20°) count: past a corner the stroke stays drawing (#177). A joint is two ends where each piece runs on past the other's end; two ends that face away from each other (a short end piece and the piece before it, their outer ends under 0.4 m apart) are no joint, so the wall's free end never counts. Code: `_beside_joints` in `app/rules/map_area.py`, called from `_doubled`; tests in `backend/tests/test_map_area_kink.py`.
+
+Found in review: a first version tested a wedge past each piece end instead of the nearest point, which missed joints set off to the side or overlapping and wrongly marked samples at overlapping joints; testing the nearest point directly fixed both. Testing it on all joint pairs then misread a wall's free end as a joint on 4 random maps with short end pieces (5751, 1814, 5338, 5443; ends facing away), fixed by the rule above.
+
+**Cases.** SLANTED's bottom wall kinked at 33 points from 10% to 90% along it, the kink pushed out (the outside of the map is its outer side), a straight 4 m stroke outside it, half the turn off each piece, its middle facing the kink. Counts are cut points where the doubled-line check leaves at least one of the stroke's samples as drawing.
+
+| # | Kink | Stroke out | Main: joined / 0.3 m gap | After |
+|---|---|---|---|---|
+| 1 | 0° (straight) | 0.8 / 1.6 / 2.5 m | 5 / 1 / 1 of 33 (float noise at the joint); gap 0 | 0 |
+| 2 | 2° out | 0.8 / 1.6 / 2.5 | 33 each; gap 0 | 0 |
+| 3 | 5° out | 0.8 / 1.6 / 2.5 | 33 each; gap 0 / 0 / 33 | 0 |
+| 4 | 10° out | 0.8 / 1.6 / 2.5 | 33 each; gap 0 / 33 / 33 | 0 |
+| 5 | 15°, 19° out | 0.8 / 1.6 / 2.5 | 33 each, joined and gap | 0 |
+| 6 | 2°, 10° in (the stroke on the inner side) | any | 0 | 0 |
+| 7 | 25° (a corner) | any | 33 each, 1 to 5 samples | as main: the user's choice, a corner is no straight run |
+| 8 | 5° to 19° out, 0.2 m gap, the second piece 0.1 or 0.3 m to the side (towards the stroke) | 0.8 / 1.6 / 2.5 | 33 each (review) | 0 |
+| 9 | 5° to 19° out, joined, the second piece 0.2 m to the side | 0.8 / 1.6 / 2.5 | | 0 |
+| 10 | 5° to 19° out, the second piece starting 0.2 or 0.3 m back over the first (also 0.2 m to the side) | 0.8 / 1.6 / 2.5 | 33 each at 15° and 19°, 2.5 m (review) | 0 |
+| 11 | The stroke 30° off both pieces, or 0.3 m from the outline, at any of these joints | | | not marked by the joint |
+
+At the question level, with the stroke 0.8 m out, main kept the outside without asking at 1 to 5 of 33 cut points for each kink from 0° to 19° joined, and at 3 of 33 for 15° and 19° with a gap (1.6 m out: up to 2, joined); after, every kink under 20° is asked about at all 33, joined or with a gap. The 25° corner is asked about as on main.
+
+**Checks** (6000 maps each, against #446): pieces with gaps at the joints, short end pieces on 30% and 80% of walls, every wall in 2.5 m pieces: the questions, maps and closings are the same on every map, in pieces and drawn whole. Two new checks draw joints the others don't: each cut's next piece set 0.05 to 0.25 m to one side, and also starting 0.05 to 0.15 m back over the last piece. The question changes on 13 and 2 of those maps; on each, every newly marked sample has the outline's nearest point at a joint's piece end, 0.5 to 2.9 m away, the stroke 3° to 13° off the pieces (traced on 4). The kink cases above, rows 1 to 10, at all 33 cut points: no sample left as drawing and none kept without a question under 20°. The 4 samples are unchanged; the bots' recorded games are re-recorded for the new code and every game is the same.
 
 ## The walk grid fills a small gap at a joint (#446)
 

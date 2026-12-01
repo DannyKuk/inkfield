@@ -871,6 +871,47 @@ def _doubled(
                 continue
             foot = a[j] + t[beside, None] * d[j]
             loose[i][np.flatnonzero(beside)[_at(grid, near_held, foot)]] = True
+        loose[i] |= _beside_joints(walls, grid, near_held, i, points)
+
+
+def _beside_joints(
+    walls: _Walls, grid: Grid, near_held: np.ndarray, i: int, points: np.ndarray
+) -> np.ndarray:
+    """Per point of wall i, whether the nearest point of another straight run (its pieces and
+    gaps) is at a joint, on the gap or a piece's end there, as on the outer side of a kink or
+    beside a piece set off to the side: the joint is the wall there."""
+    n = len(walls.a)
+    k, f = walls.joints
+    found = np.zeros(len(points), bool)
+    if not k.size:
+        return found
+    owner = np.tile(np.arange(n), 2)
+    a, d, of = walls.segments
+    mine = (of == i) | (np.concatenate([np.arange(n), owner[f]]) == i)
+    rel = points[:, None, :] - a[None]
+    t = np.clip((rel * d[None]).sum(axis=2) / np.maximum((d**2).sum(axis=1), 1e-24), 0.0, 1.0)
+    dist = np.hypot(*(rel - t[..., None] * d[None]).transpose(2, 0, 1))  # (points, segments)
+    run = walls.runs[of]
+    # the stroke runs alongside the pieces at the joint, whichever way the gap between them runs
+    pairs = (owner[k] != i) & (owner[f] != i) & (walls.runs[owner[k]] != walls.runs[i])
+    pairs &= np.minimum(walls.sin[i, owner[k]], walls.sin[i, owner[f]]) <= np.sin(
+        np.radians(PARALLEL_DEG)
+    )
+    # each piece runs on past the other's end: two ends facing away within a run are no joint
+    ends, outward = np.concatenate([walls.a, walls.b]), np.concatenate([-walls.unit, walls.unit])
+    far = (np.concatenate([k, f]) + n) % (2 * n)
+    on = ((ends[far] - ends[np.concatenate([f, k])]) * outward[np.concatenate([f, k])]).sum(axis=1)
+    pairs &= (on[: len(k)] > 0) & (on[len(k) :] > 0)
+    for r in np.unique(walls.runs[owner[k[pairs]]]):
+        nearest = dist[:, (run == r) & ~mine].min(axis=1)
+        for j in np.flatnonzero(pairs & (walls.runs[owner[k]] == r)):
+            to_gap = dist[:, n + j]
+            beside = (to_gap <= nearest + EDGE_TOLERANCE_M) & (to_gap > WALL_THICKNESS_M)
+            beside &= to_gap <= DOUBLE_M
+            if beside.any():
+                foot = a[n + j] + t[beside, n + j][:, None] * d[n + j]
+                found[np.flatnonzero(beside)[_at(grid, near_held, foot)]] = True
+    return found
 
 
 def _behind_rooms(

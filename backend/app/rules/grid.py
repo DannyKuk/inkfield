@@ -54,10 +54,11 @@ class Grid:
         return Grid(self.size_m, self.cell_m, self.blocked | extra)
 
     def cell_of(self, point: tuple[float, float]) -> tuple[int, int]:
-        """(row, col) of the cell holding a point; points outside are clamped to the edge."""
+        """(row, col) of the cell holding a point; points outside are clamped to the edge. A point
+        on a cell line, give or take float noise, is in the cell past it."""
         rows, cols = self.shape
-        row = min(max(floor(point[1] / self.cell_m), 0), rows - 1)
-        col = min(max(floor(point[0] / self.cell_m), 0), cols - 1)
+        row = min(max(floor((point[1] + EDGE_TOLERANCE_M) / self.cell_m), 0), rows - 1)
+        col = min(max(floor((point[0] + EDGE_TOLERANCE_M) / self.cell_m), 0), cols - 1)
         return row, col
 
     def centre_of(self, cell: tuple[int, int]) -> tuple[float, float]:
@@ -87,8 +88,9 @@ class Grid:
             return None
         centres = self.centres[r0 + rr, c0 + cc]
         dist = np.hypot(centres[:, 0] - point[0], centres[:, 1] - point[1])
-        best = int(np.argmin(dist))
-        if dist[best] > max_dist_m:
+        # centres as near as each other give or take float noise: the first one, not the rounding
+        best = int(np.flatnonzero(dist <= dist.min() + EDGE_TOLERANCE_M)[0])
+        if dist[best] > max_dist_m + EDGE_TOLERANCE_M:  # at the limit within noise still counts
             return None
         return r0 + int(rr[best]), c0 + int(cc[best])
 
@@ -109,8 +111,8 @@ class Grid:
         unchanged; `placed` is False where no free cell is near enough (that row stays as given)."""
         points = np.array(points, dtype=np.float64).reshape(-1, 2)
         rows, cols = self.shape
-        row = np.clip(np.floor(points[:, 1] / self.cell_m).astype(int), 0, rows - 1)
-        col = np.clip(np.floor(points[:, 0] / self.cell_m).astype(int), 0, cols - 1)
+        index = np.floor((points + EDGE_TOLERANCE_M) / self.cell_m).astype(int)
+        row, col = np.clip(index[:, 1], 0, rows - 1), np.clip(index[:, 0], 0, cols - 1)
         placed = np.ones(len(points), bool)
         for i in np.nonzero(self.blocked[row, col])[0]:
             stand = self.standing_point((points[i, 0], points[i, 1]), max_dist_m)
@@ -143,6 +145,16 @@ class Grid:
         return csr_matrix(
             (np.concatenate(cost), (np.concatenate(src), np.concatenate(dst))), shape=(n, n)
         )
+
+
+def first_cell(v: float, cell_m: float) -> int:
+    """The first cell a window from `v` takes in; a cell line within float noise counts as hit."""
+    return floor((v + EDGE_TOLERANCE_M) / cell_m)
+
+
+def end_cell(v: float, cell_m: float) -> int:
+    """One past the last cell a window up to `v` takes in, by the same reading."""
+    return ceil((v - EDGE_TOLERANCE_M) / cell_m)
 
 
 def _window(
@@ -229,8 +241,11 @@ def _mark_polygon(blocked: np.ndarray, cell_m: float, points: list[tuple[float, 
         return
     row0, col0, x0, y0, x1, y1 = window
     hit = point_in_polygon((x0 + x1) / 2, (y0 + y1) / 2, points)  # cell inside the polygon
-    for i, a in enumerate(points):  # an edge runs through the cell
-        hit |= _segment_crosses_box(a, points[i - 1], x0, y0, x1, y1)
+    # an edge runs through the cell shrunk by the tolerance, so float noise on a cell line or
+    # corner never adds or drops a cell
+    tol = EDGE_TOLERANCE_M
+    for i, a in enumerate(points):
+        hit |= _segment_crosses_box(a, points[i - 1], x0 + tol, y0 + tol, x1 - tol, y1 - tol)
     blocked[row0 : row0 + hit.shape[0], col0 : col0 + hit.shape[1]] |= hit
 
 

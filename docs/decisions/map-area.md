@@ -441,7 +441,7 @@ Code: `box_line` and `_Pen` in `app/rules/map_area.py` (used by `_box` and by th
 
 **Problem.** Map 4304 (#400) closes a gap to a foot at y 24.7 in pieces and 24.699999999999996 drawn whole. A wall is a capsule of radius 0.2 m; 24.7 − 0.2 lands on the 24.5 cell line, so the row above it was blocked for one foot and not the other (5 cells against 10): the band of rows came from the rounded 24.5, while the distance test on the row past it gave 0.1999999999999993 < 0.2. A last-bit difference should not add or take away a row of blocked cells.
 
-**Rule.** A capsule (any wall, closing or shut gap on the 0.5 m or 0.1 m grid) blocks a cell when the segment comes nearer to the cell than its radius minus 1e-9 m (`EDGE_TOLERANCE_M` in `app/rules/grid.py`). So a wall that only touches a cell (distance equal to the radius, give or take float noise) never blocks it; real geometry is thinned by at most 1e-9 m, never fattened. **This makes capsules stable only.** Covers (`_mark_polygon` / `_segment_crosses_box`) still change their blocked cells under float noise at a cell line: a cover rectangle from (8, 5) to (x, 8) on the 0.5 m grid marks 36 cells at x = 11.0 and 10.999999999999998, but 42 at 11.000000000000002. They are left out because every cover goes through that code, and a change there needs its own sweep of samples and random maps; follow-up #443 covers it. (Rule chosen by the agent from the ticket; not yet confirmed by the user.)
+**Rule.** A capsule (any wall, closing or shut gap on the 0.5 m or 0.1 m grid) blocks a cell when the segment comes nearer to the cell than its radius minus 1e-9 m (`EDGE_TOLERANCE_M` in `app/rules/grid.py`). So a wall that only touches a cell (distance equal to the radius, give or take float noise) never blocks it; real geometry is thinned by at most 1e-9 m, never fattened. Covers and the map's box follow the same idea (#443, below): what the exact case decides holds within 1e-9 m. (Rule chosen by the agent from the ticket; not yet confirmed by the user.)
 
 | # | Distance from segment to cell | Before | After |
 |---|---|---|---|
@@ -457,3 +457,56 @@ Both ends of a capsule (end − radius on a lower cell line, end + radius on an 
 **Why thinning, not fattening.** Either direction is stable; they differ on walls whose band exactly touches a cell line, which main decided by rounding (common with coordinates rounded to 0.01 m, such as a wall at x 10.8, whose band ends on the 11.0 line). Measured on the 6000 loose outlines of the pieces checks, maps drawn whole against main: thinning changes the questions of 19 (9 gain a question, 10 grow a region by one to five cells; the wall that touched a cell line is one cell thinner there), fattening by the same 1e-9 m changes 68 and adds a gapped map that differs in pieces (34 → 35). With thinning the samples' rules results, map areas and recorded fix runs are unchanged; only the digital sample's walk grid loses 2 cells (1156 → 1154).
 
 **Checks** (6000 maps each): pieces against drawn whole, short end pieces on 30% and 80% of walls, exact and rounded end points: 0 differ before and after; pieces with gaps at the joints: 34 → 34 maps (#427). Code: `_mark_capsule` in `app/rules/grid.py`; tests `test_float_noise_at_a_cell_edge_*` in `backend/tests/test_rules_grid_capsule.py`.
+
+### Covers (#443)
+
+**Problem.** Covers had the same noise. A rectangle from (8, 5) to (x, 8) marked 36 cells at x = 11.0 and 10.999999999999998, but 42 at 11.000000000000002. A slanted edge through cell corners blocked cells it only touches at a corner, or not, by rounding: the digital sample's cover 0 (edge x + y = 50, from (39.9, 10.1) to (37.1, 12.9)) blocked 2 such cells.
+
+**Rule.** A cover blocks a cell when it reaches more than 1e-9 m into it: the cell's centre is inside the cover, or an edge runs through the cell shrunk by 1e-9 m on every side (`_mark_polygon`). A cover that only touches a cell, along a side or at a corner, give or take float noise, never blocks it; covers are thinned by at most 1e-9 m at a cell line, never fattened, as walls are. A cover however thin still blocks the cell it lies in. (The wall rule measures the 1e-9 m inside the wall, this one inside the cell; they differ only on overlaps under about 2e-9 m.) Rule chosen by the agent; not yet confirmed by the user.
+
+| # | Case (0.5 m grid; tests also run the 0.1 m grid, both axes, both sides) | Main | After |
+|---|---|---|---|
+| 1 | edge exactly on a cell line: (8, 5) to (11.0, 8) | 36 cells | 36 |
+| 2 | that edge one ulp short / past (10.999999999999998 / 11.000000000000002) | 36 / 42 | 36 / 36 |
+| 3 | 1e-12 short / past | 36 / 42 | 36 / 36 |
+| 4 | 1e-9 short / past: the tolerance itself | 36 / 42 | float rounding decides (36 / 36 here); not tested |
+| 5 | 1e-6 short / past | 36 / 42 | 36 / 42: it reaches into the next column |
+| 6 | slanted edge x − y = 5 through cell corners: triangle (9.1, 4.1), (11.9, 6.9), (9.1, 6.9), moved 0, ±4e-15, ±1e-12 | 21 or 26 cells; on the 0.1 m grid 407 or 434 | 21; 406: the cells it overlaps |
+| 7 | narrower than a cell: 0.3 m inside one cell; exactly one cell on its lines; that cell ±1e-12; 5e-10 m wide inside a cell | 1; 1; 3; 1 cells | 1; 1; 1; 1 |
+| 8 | against a wall: wall at x 10.8 (its band ends on the 11.0 line), cover from 11.0 (±1 to 3 ulps) to 12.3 | wall column 21, cover columns 22–24 | the same under every nudge |
+
+**Checks.** The samples' rules results, map areas and cut-off ground are unchanged; the digital sample's walk grid loses cover 0's 2 corner cells (1154 → 1152). 2000 random maps (`random_map` in the rules tests: 40 walls, 12 boxes at 0.01 m) and 2000 with the boxes snapped to 0.5 m: the 0.5 m grid, map areas and cut-off ground are unchanged. Rule 9 copies covers onto its 0.1 m grid shifted to a window, so corners on 0.1 m lines carry noise there: its count of narrow gaps changes on 8 of the 2000, and on 10 with rule 9's own fixes below (7 lose one, 3 gain one; all fail before and after; the same 10 with the markers inside). Exact: every cell where main and after differ on 500 of those maps, and every cell near 400 random slanted covers on 0.05 m coordinates on both grids (305 000 cells), checked against the overlap area in exact decimal maths: after matches it on all, main was wrong on 567. Code: `_mark_polygon` in `app/rules/grid.py`; tests in `backend/tests/test_rules_grid_cover.py`.
+
+### The map's box (#443)
+
+**Problem.** A cell is in the box when its centre is on or inside the box line plus the 0.2 m margin. A wall end at x 10.45 puts the box's left side on the centre 10.25: that column was in at 10.45 and 10.449999999999998 but out at 10.450000000000001 (30 cells on a 40 × 30 m sheet). Ends at .05, .45, .55 and .95 do this. The pen (`_Pen._labels`, #417) reads the box the same way.
+
+**Rule.** A centre on the box's edge, give or take 1e-9 m, is in the box: the margin is 0.2 m + 1e-9 m in both `_box` and `_Pen`. This keeps main's answer for the exact case (`>=` and `<=`). Walls were thinned (#428); the box is widened, because thinning it would take a column off maps drawn on 0.05 m (measured below). Rule chosen by the agent; not yet confirmed by the user.
+
+| # | Case | Main | After |
+|---|---|---|---|
+| 1 | a side plus the margin exactly on a centre (ends at x 10.45 or 10.95; a bottom at y 20.05 or 20.55) | in | in |
+| 2 | the same end ±1 to 3 ulps | in or out, by rounding | in |
+| 3 | 1e-6 past the centre | out | out |
+
+**Why widening.** The exact case is in. Measured against main: widening changes nothing on the samples or on 4000 random maps (`random_map` with the markers inside, 2000 at 0.01 m and 2000 with walls at 0.05 m); narrowing by 1e-9 m instead takes a row or column off the box of 105 of the 2000 at 0.01 m and 443 of the 2000 at 0.05 m, changing rules results on 100 and 409. Code: `_BOX_MARGIN_M` in `app/rules/map_area.py`; tests in `backend/tests/test_map_area_box_noise.py`.
+
+### Other places that turn floor positions into cells (#443)
+
+**Rule**, the same reading everywhere: what the exact case decides holds within 1e-9 m. A point on a cell line is in the cell past it (as `floor` gives for the exact value); a window from or to a cell line takes in the same cells as for the exact value; a centre on a band's edge is in or out as the exact comparison says; cells as near as each other within 1e-9 m go to the first one, not to the rounding.
+
+| Where | Verdict |
+|---|---|
+| `_mark_polygon` (covers); `_box` and `_Pen._labels` (the box) | fixed, above |
+| `_mark_capsule` (walls, closings, shut gaps) | fixed in #428 |
+| A point's cell: `Grid.cell_of`, `standing_points`; the free cell `nearest_walkable` picks for a buried marker, and its 1.5 m limit | fixed: a marker on a cell line moved by an ulp changed rules 1, 5, 7, 8 and 11 on random maps (rule 11 passed on one, failed on the other); a free cell 1.4999999999999996 m away was found and one ulp further (1.5000000000000007 m) was not |
+| Rule 9: the walk test's window (`WalkTest`), the side's cell nearest a gap (`_nearest`) and the bands beside a gap in `_sides` | fixed: each changed rule 9's count or the walk test's window under ulps (tests in `test_rule9_edge_noise.py`) |
+| Rule 9: the windows of `_sides`, `_walk` and `_round_adds` (`_cells`) | fixed, but no map found where it changes a result: their edge is labelled and walked to, so it can matter; `_cells` takes the same cells as `floor` / `ceil` except for an edge within 1e-9 m of a cell line (or where dividing by 0.1 m rounds, as 1.2 / 0.1 = 11.999999999999998), and there it takes the exact edge's cells. Unit test only |
+| Rule 9: the windows of `_touching` and `_slots`, their bands, `Reach`'s steps along a gap | not changed: the windows are supersets (the band lies a cell inside); the bands and steps are the same kind as the box, but moving 2000 maps by ulps gave the same rule 9 with or without a tolerance there |
+| `_window`, `_window_rows`, the capsule's band, `nearest_walkable`'s window, the `gaps` buckets | fine: each is a superset and every cell or item in it gets the exact test |
+| Sheet size: `ceil(size / cell)` in `Grid.from_layout` and `_box_line` | fine: a sheet size, not a drawn position |
+| `_at` in the joint code (wall samples' cells) | fine, measured: no change under ulps (below); not touched |
+| A cell centre inside a cover (`point_in_polygon`): sight targets, the reader's closed outlines, the bots' arena | fine, measured for rules (below); the reader and the bots were not measured |
+| Kill zones, the text map for the model, the reader's pictures | fine: statistics and pictures, not rules geometry |
+
+**Measured** by moving every wall end, cover corner and marker of a map by 1 to 3 ulps (seeded) and comparing with the map as drawn: the 4 samples; 750 random maps (`random_map`), 750 with the markers inside (on cell lines), 750 with covers on 0.5 m and walls on 0.05 m. Walk grid, box, map area and cut-off ground: identical on all. Rules: identical on the samples; rule 9 still differs on 60, 61 and 110 of the 750, all from how it finds gaps, not from cells: two parallel faces are as near along a stretch and an ulp moves the gap's middle along it, or a width on 0.05 m rounds to 0.1 m either way. Sight rules 2, 3 and 5 differ on at most 10 maps, 1 random and the rest snapped (not traced; sight casts rays, it doesn't read cells). Both are follow-ups.

@@ -112,9 +112,9 @@ def test_ground_the_user_kept_is_not_closed_off():
     edges = open_edges(layout)
     round_it = max(edges, key=lambda e: e.length_m)
     assert (10.0, 43.9) not in round_it.points  # no closing to wall 5's end into the kept ground
-    found = cards(layout)
-    assert [o["label"][:13] for o in borders_of(found)] == ["Add a 15.1 m "]
-    assert any("86.7 m open edge" in n and "rule 9" in n for n in found["notes"])
+    found = cards(layout)  # the slits under the slanted walls count before too: rule 9 3 → 3
+    assert [o["label"][:13] for o in borders_of(found)] == ["Add a 86.7 m ", "Add a 15.1 m "]
+    assert found["notes"] == []
 
 
 def test_no_walls_gives_one_ring_round_the_sheet():
@@ -230,7 +230,7 @@ def test_a_users_cover_on_the_line_leaves_the_edge_its_card_while_it_is_still_op
 def test_an_approved_fence_keeps_the_edges_and_barriers_of_kept_ground_and_refused_edges():
     for layout in (
         sample("paper").model_copy(update={"outside": []}),  # case 11: the ground kept
-        without(sample("paper"), [0, 1, 7]),  # case 7: both edges refused
+        without(sample("paper"), [0, 1, 7]),  # case 7: both edges
     ):
         edges = open_edges(layout)
         fenced = layout
@@ -262,7 +262,7 @@ def test_a_hole_a_gaps_closing_shuts_is_the_gaps_card_and_barrier_only():
     [
         ([0, 1], ["Add a 55 m low fence along the open edge"], []),  # case 2: a U open at the top
         ([5, 6, 7], ["Add a 44.3 m low fence along the open edge"], []),  # case 3: no left side
-        ([0, 1, 7], [], ["66.7 m open edge", "55 m open edge"]),  # case 7: unequal arms
+        ([0, 1, 7], ["Add a 66.7 m low", "Add a 55 m low"], []),  # case 7: rule 9 3 → 3
         (list(range(8)), ["Add a 48.8 m low fence along the open edge"], ["48.1 m"]),  # case 8b
     ],
     ids=["case-2", "case-3", "case-7", "case-8b"],
@@ -275,9 +275,7 @@ def test_the_tables_open_sides(walls, expected, refused):
     notes = [n for n in found["notes"] if "open edge" in n]
     assert len(notes) == len(refused)
     for note, where in zip(notes, refused, strict=True):
-        assert where in note
-        assert ("rule 9" in note) == (walls == [0, 1, 7])  # case 7: slits; case 8b: keep-out
-        assert ("stay 4 m" in note) == (walls != [0, 1, 7])
+        assert where in note and "stay 4 m" in note  # case 8b: the keep-out
 
 
 @pytest.mark.serial

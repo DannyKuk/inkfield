@@ -45,8 +45,8 @@ def test_paper_ends_with_rules_1_2_3_and_5_failing_as_a_far_play_is_no_gain(tmp_
     assert all(s.layout["walls"] == drawn["walls"] for s in steps)
     assert done.status == RunStatus.DONE
     assert done.note and done.note.startswith("No more rounds: rule 1 still fails")
-    assert sum(s.requests for s in steps) == 38
-    assert done.cost_usd == pytest.approx(0.034361, abs=1e-6)
+    assert sum(s.requests for s in steps) == 40
+    assert done.cost_usd == pytest.approx(0.035531, abs=1e-6)
 
 
 def test_no_cover_on_a_is_fair_after_removing_three_of_bs_covers_in_round_4(tmp_path):

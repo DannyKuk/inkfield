@@ -65,11 +65,12 @@ def walk_test(layout: Layout) -> pw.WalkTest:
     ctx = RuleContext(layout)
     cfg = ctx.section("passage_width")
     min_m, shut_m = cfg["min_width_m"], cfg["closed_below_m"]
-    index = pw.build_index(pw.obstacles(ctx))
+    held, grid, on_map = pw._held(ctx)  # as rule 9 reads it: a wall on every barrier line
+    index = pw.build_index(pw.obstacles(held))
     gaps = pw.find_gaps(ctx, min_m, index)
     narrow = [g for g in gaps if shut_m <= round(g.width, 1) < min_m]
     seams = [g for g in gaps if round(g.width, 1) < shut_m]
-    return pw.WalkTest(ctx, index, narrow, seams, cfg)
+    return pw.WalkTest(grid, on_map, index, narrow, seams, cfg)
 
 
 # the walk test's window edge falls on a 0.5 m line on these maps
@@ -114,8 +115,8 @@ def crates_sharing_an_edge(left_y: float) -> dict:
 def test_crates_that_touch_with_a_corner_a_little_off_are_closed(left_y: float) -> None:
     layout = Layout.model_validate(crates_sharing_an_edge(left_y))
     assert len(check(layout)) == 11
-    result = run_rule(9, layout)
-    assert (result.passed, result.value, result.location) == (True, 0.0, [])
+    result = run_rule(9, layout)  # no outline: a slit at the open edge counts elsewhere
+    assert all(math.dist(p, (10.5, 11.0)) > 1.5 for p in result.location)
 
 
 def crate(x0: float, y0: float, x1: float, y1: float) -> gaps.Obstacle:

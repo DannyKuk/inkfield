@@ -38,6 +38,7 @@ def turned(layout: Layout) -> Layout:
     d["walls"] = [{"a": swap(w["a"]), "b": swap(w["b"])} for w in d["walls"]]
     d["covers"] = [{**c, "points": [swap(p) for p in c["points"]]} for c in d["covers"]]
     d["markers"] = {k: swap(v) for k, v in d["markers"].items()}
+    d["outside"] = [swap(p) for p in d["outside"]]
     return Layout.model_validate(d)
 
 
@@ -99,6 +100,7 @@ def shifted(layout: Layout) -> Layout:
     d["walls"] = [{"a": move(w["a"]), "b": move(w["b"])} for w in d["walls"]]
     d["covers"] = [{**c, "points": [move(p) for p in c["points"]]} for c in d["covers"]]
     d["markers"] = {k: move(v) for k, v in d["markers"].items()}
+    d["outside"] = [move(p) for p in d["outside"]]
     return Layout.model_validate(d)
 
 

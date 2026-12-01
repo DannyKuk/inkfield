@@ -312,3 +312,25 @@ The CPU includes each worker counting the whole map once: on walls and dense tha
 **Under load** (other agents' tests beside it, same benchmarks, 30 changes): city 31.3 → 18.8 s, open 30.6 → 15.7 s, walls 26.5 → 14.5 s, dense 54.4 → 16.5 s, band 154.0 → 84.8 s. A real round of 2 × 3 cover moves with their variants (30 options, validated) also ranks the same with the same playtests as main, its bots at 26.5 s on city, 27.4 s on open and 31.7 s on dense (main 51.4, 35.5 and 49.4 s, loaded); walls has no real round (its spawns are sealed in, so every change is refused).
 
 **Not done here:** validation of each option in the main process (95 to 160 s a round at the caps) is #432; band is #434.
+
+## A whole fix round at the size caps: validation in the pool (2026-12-01, #432)
+
+#432 moved the rules check of each option into the bots' pool and reuses its results for the measured results and the cards; together with #404 under it, that made a whole fix round at the size caps about 3.4 to 4.9 times faster than main (city 53.2 → 15.6 s, open 142.4 → 29.1 s, dense 117.1 → 28.7 s), quiet machine, because the 30 or so checks of about 3 s each now run on 8 workers side by side instead of one after another in the main process, none runs twice, and #404 makes the bots' part faster. There is no whole-round run of #404 alone, so the two are not split here.
+
+**Decision:** on a map of 100,000 cells or more, a round checks the rules of each option in the pool, and nothing checks them a second time. Validation picks the options exactly as before; only where the rules run changes.
+
+- **In the pool** (`BotRound._checked`): before validation, each call's proposals and all their candidate variants are applied in the main process (round rules and `apply_actions`, both quick), and the rules check (`check_change`: the bounds, keep-out and the rules engine before against after) of every distinct result starts in the pool. Validation and `variants` then run as before, reading each check's result or refusal from the pool. Some checks are for nothing (variants of a refused proposal, candidates past the 4 kept); at the caps they cost CPU on idle workers, not time. Smaller maps validate in place, as before (a check there takes tens of milliseconds).
+- **No second check:** an option keeps its rules' results from validation (`Option.rules`); the measured results call 2 sees (`round._measured`) and the cards' fixed rules (`cards.fixes`) read them instead of running every rule again.
+- **Same results, checked:** a test validates proposals (one refused, variants, a repeat) in place and in the pool: the same refusals, options and rule results, equal to `check`; the 261 recorded bot games are identical and the recorded fix runs pass unchanged (their prompts include the measured results); a whole round (`run_fix_round` with two stored answers of 3 cover moves each, no model call) on city, open and dense gives the same options, refusals, escalation and measured results as main.
+
+**Quiet machine** (2026-12-01, one run at a time, nothing else heavy running; main = f040cfa, this branch at a1f1c98, which has #404 under it): a whole round, `run_fix_round` with two stored answers (3 cover moves each, their variants, 30 options; no model call), wall time after the 15 s standing in for the first model call; all three result files (cards, refusals, escalation, measured results) byte-identical to main's:
+
+| Map | Main | #432 |
+|---|---|---|
+| City | 53.2 s | 15.6 s |
+| Open | 142.4 s | 29.1 s |
+| Dense | 117.1 s | 28.7 s |
+
+On city an option met the goal on its first play, so there was no second call. Walls has no quiet whole-round number: every cover move there is refused (its spawns are sealed in, so no spawn walks to X), so the script found no valid proposal to start from; with refused proposals allowed it took 0.8 s on main and 0.5 s on this branch (loaded), the same 6 refusals. Band's whole round was not measured (the run covered city, open and dense); its rules check used to stop with an error on that map, fixed in [#457](https://github.com/DannyKuk/map-prototyper/issues/457), which both measured versions contain.
+
+**Under load** (other agents' tests beside it): city 62.6 → 16.0 s, open 165.9 → 38.2 s, dense 116.4 → 31.6 s.

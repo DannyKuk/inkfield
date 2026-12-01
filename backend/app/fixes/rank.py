@@ -9,15 +9,15 @@ from typing import Any, Protocol
 from app.bots import PlaytestResult, run
 from app.bots.arena import OpenCounts
 from app.bots.playtest import DEFAULT_WORKERS, Pairs, capped_prefix, play_pairs, summarise
-from app.fixes.actions import ActionRefused, FixAction
+from app.fixes.actions import ActionRefused, FixAction, apply_actions, check_round
 from app.fixes.config import load_config
 from app.fixes.cost import change_cost
 from app.fixes.outcome import goal_is_met, goal_misses
-from app.fixes.validate import validated
-from app.fixes.variants import variants
+from app.fixes.validate import check_change, validated
+from app.fixes.variants import candidates, variants
 from app.layout import Layout
 from app.rules.base import RuleResult, check
-from app.rules.grid import Grid
+from app.rules.grid import CELL_M
 
 _CFG = load_config()["bots"]
 ROUNDS_PER_SIDE: int = _CFG["rounds_per_side"]
@@ -32,7 +32,7 @@ _SEED_STEP = 100  # per round, so no two rounds share seeds
 _RETEST_OFFSET = 50  # the re-test's seeds differ from the first play's
 _MIN_PART = 50  # pairs: a smaller part costs more in its arena than it saves
 _ROOM = 1.1  # parts cover this much more than a first play predicts, so a re-test rarely runs on
-_COUNTS_MIN_CELLS = 100_000  # smaller maps build their openness map faster than the counts
+_LARGE_MAP_CELLS = 100_000  # smaller maps: openness maps and validation are quick in place
 
 
 class Scored(Protocol):
@@ -52,6 +52,7 @@ class Option:
     cost: float
     failing: int  # failing must rules
     playtest: PlaytestResult
+    rules: list[RuleResult] | None = None  # the rules' results on `layout`, from validation
 
     @property
     def gap(self) -> float:
@@ -200,6 +201,8 @@ class BotRound:
         self._pairs: dict[str, float] = {}  # by layout JSON: pairs a play needed per round asked
         self._pool: ProcessPoolExecutor | None = None
         self._counted: str | None = None  # the map's JSON once the workers count its blockers
+        cells = math.ceil(before.size_m[0] / CELL_M) * math.ceil(before.size_m[1] / CELL_M)
+        self._large = self.workers > 1 and cells >= _LARGE_MAP_CELLS
 
     def __enter__(self) -> BotRound:
         return self
@@ -215,8 +218,7 @@ class BotRound:
     def warm(self) -> None:
         """Starts the workers on a large map and has each count its blockers for the openness
         maps, while the first model call runs."""
-        cells = Grid.from_layout(self.before).blocked.size
-        if self.workers <= 1 or self._counted or cells < _COUNTS_MIN_CELLS:
+        if self._counted or not self._large:
             return
         self._counted = self.before.model_dump_json()
         pool = self._start()
@@ -242,34 +244,64 @@ class BotRound:
         A refused proposal is dropped whole, with its variants. Layouts already played in this
         round (the same change proposed twice) are not played again."""
         refusals: list[str | None] = []
-        todo: list[tuple[int, int, list[FixAction], Layout, float]] = []
+        todo: list[tuple[int, int, list[FixAction], Layout, float, list[RuleResult]]] = []
         seen = {o.layout.model_dump_json() for o in self.options}
+        before, round_no, before_results = self.before, self.round_no, self.before_results
+        check = self._checked(proposals) if self._large else None
         for actions in proposals:
             number = self.proposals
             self.proposals += 1
             try:
-                first, rules = validated(self.before, self.round_no, actions, self.before_results)
-                if first == self.before:
+                first, rules = validated(before, round_no, actions, before_results, check)
+                if first == before:
                     raise ActionRefused("changes nothing")
             except ActionRefused as error:
                 refusals.append(str(error))
                 continue
             versions = [(actions, first, rules)]
             refusals.append(None)
-            versions += variants(self.before, self.round_no, actions, self.before_results)
+            versions += variants(before, round_no, actions, before_results, check=check)
             for version, (acts, layout, rules) in enumerate(versions):
                 key = layout.model_dump_json()
                 if key not in seen:
                     seen.add(key)
                     self._failing[key] = failing_must(rules)
-                    todo.append((number, version, acts, layout, change_cost(self.before, acts)))
+                    todo.append((number, version, acts, layout, change_cost(before, acts), rules))
         layouts = [t[3] for t in todo]
         played = self._play("testing", layouts, self._first_seed, self.rounds_per_side, on_progress)
         self.options += [
-            Option(n, v, acts, layout, cost, failing, result)
-            for (n, v, acts, layout, cost), (failing, result) in zip(todo, played, strict=True)
+            Option(n, v, acts, layout, cost, failing, result, rules)
+            for (n, v, acts, layout, cost, rules), (failing, result) in zip(
+                todo, played, strict=True
+            )
         ]
         return refusals
+
+    def _checked(self, proposals: list[list[FixAction]]) -> Callable[..., list[RuleResult]]:
+        """Starts the rules check of every version the proposals may play in the pool, and
+        returns a `check_change` that reads them; validation then picks the versions as before.
+
+        Some are checked for nothing: variants of a refused proposal, or past the ones kept."""
+        pool = self._start()
+        futures: dict[str, Future] = {}
+        args = (self.before, self.round_no)
+        for actions in [*proposals, *(v for p in proposals for v in candidates(p))]:
+            try:
+                check_round(*args, actions)
+                after = apply_actions(*args, actions)
+            except Exception:  # validation raises it again where it matters
+                continue
+            key = after.model_dump_json()
+            if key not in futures:
+                futures[key] = pool.submit(check_change, self.before, after, self.before_results)
+
+        def check(before, after, before_results) -> list[RuleResult]:
+            future = futures.get(after.model_dump_json())
+            if future is None or before is not self.before:
+                return check_change(before, after, before_results)
+            return future.result()
+
+        return check
 
     def ranked(self) -> list[Option]:
         return rank(self.options)

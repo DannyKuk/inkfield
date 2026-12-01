@@ -7,7 +7,10 @@ from pathlib import Path
 import pytest
 
 from app.bots import run
+from app.fixes import cards as cards_module
 from app.fixes import rank as rank_module
+from app.fixes import round as round_module
+from app.fixes import validate as validate_module
 from app.fixes.actions import parse_actions
 from app.fixes.rank import BotProgress, BotRound, failing_must, gap, improves, meets_goal, rank
 from app.layout import Layout
@@ -388,7 +391,7 @@ def test_an_option_split_over_idle_workers_plays_as_one_worker(base, monkeypatch
     """Also with the workers' openness counts of the map, as a round on a large map plays."""
     monkeypatch.setattr(rank_module, "MAX_TICKS_PER_ROUND", ticks)
     monkeypatch.setattr(rank_module, "_MIN_PART", 5)
-    monkeypatch.setattr(rank_module, "_COUNTS_MIN_CELLS", 0)
+    monkeypatch.setattr(rank_module, "_LARGE_MAP_CELLS", 0)
     layouts = [PAPER, Layout.model_validate(PAPER.model_dump() | {"walls": PAPER.walls[1:]})]
     played = []
     for workers in (1, 3):
@@ -400,6 +403,51 @@ def test_an_option_split_over_idle_workers_plays_as_one_worker(base, monkeypatch
             played.append(bots._play("retest", layouts, 7, 60, None))
     assert played[0] == played[1]
     assert {r.capped for _, r in played[0]} == {ticks == 10}
+
+
+def checked_in_a_worker(before, after, before_results=None):
+    """`check_change`, refusing to run in the test's own process (the pool's runs it elsewhere)."""
+    assert os.getpid() != int(os.environ["CHECKS_STAY_OUT_OF"]), "a check ran in the main process"
+    return validate_module.check_change(before, after, before_results)
+
+
+def test_on_a_large_map_validation_runs_in_the_pool_with_the_same_outcome(base, monkeypatch):
+    """Refusals, versions and their rules as when validated in place; none checked in place."""
+    monkeypatch.setattr(rank_module, "_LARGE_MAP_CELLS", 0)
+    monkeypatch.setenv("CHECKS_STAY_OUT_OF", str(os.getpid()))
+    monkeypatch.setattr(rank_module, "check_change", checked_in_a_worker)
+
+    def move(by):
+        return parse_actions(3, [{"action": "move_cover", "index": 0, "by": by}])
+
+    grow = parse_actions(3, [{"action": "resize_cover", "index": 1, "factor": 1.2}])
+    proposals = [move([1.0, 0.5]), move([30.0, 0.0]), grow, move([1.0, 0.5])]
+    seen = []
+    for workers in (2, 1):
+        if workers == 1:
+            monkeypatch.undo()
+        with BotRound(PAPER, 3, base, PAPER_CHECK, rounds_per_side=10, workers=workers) as bots:
+            assert bots._large == (workers > 1)
+            refusals = bots.test(proposals)
+            played = [(o.proposal, o.version, o.actions, o.layout, o.failing) for o in bots.options]
+            rules = [[r.to_dict() for r in o.rules] for o in bots.options]
+            seen.append((refusals, played, rules))
+    assert seen[0] == seen[1]
+    assert seen[0][0][0] is None and "moves" in seen[0][0][1] and seen[0][0][3] is None
+    assert 0 in {o.proposal for o in bots.options} and len(bots.options) > 3
+    for option in bots.options:
+        assert option.rules == check(option.layout)
+
+
+def test_measured_and_cards_take_the_rules_from_validation(base, monkeypatch):
+    with bot_round(base) as bots:
+        bots.test([move_b([52.7, 18.7])])
+    option = bots.options[0]
+    monkeypatch.setattr(cards_module, "check", lambda *_: pytest.fail("ran the rules again"))
+    assert round_module._measured(1, option)["check"] == [r.to_dict() for r in option.rules]
+    assert cards_module.fixes(option, [2, 5]) == [2, 5]  # B 6 m right fixes rules 2 and 5
+    monkeypatch.undo()
+    assert cards_module.fixes(replace(option, rules=None), [2, 5]) == [2, 5]
 
 
 def test_idle_workers_share_the_options_and_busy_ones_do_not():

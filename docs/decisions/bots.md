@@ -307,7 +307,7 @@ On main the first batch of the city map took 73 s and each later one as long; wi
 | Dense | 31.9 s, 190 CPU s | 16.9 s, 197 CPU s | 31.9 s, 190 CPU s | 17.2 s, 200 CPU s |
 | Band | 122.7 s, 806 CPU s | 80.6 s, 743 CPU s | 123.3 s, 812 CPU s | 83.6 s, 764 CPU s |
 
-The CPU includes each worker counting the whole map once: on walls and dense that is more CPU than main spends, on band about 45 CPU s a worker before its first option (#434 shares the counting). The first part of #404 measured main's city at 48 to 53 s "quiet" on the same benchmark; #435's own script on today's main gives 33 s, so that gap came from the machine at the time, not the code or the benchmark.
+The CPU includes each worker counting the whole map once: on walls and dense that is more CPU than main spends, on band about 45 CPU s a worker before its first option (#434 shares the counting). The first part of #404 read 48 to 53 s quiet for city on its own branch (main then read 79.7 s, loaded); that branch is in today's main, which reads 29.1 s here on the same benchmark, so the machine ran slower then.
 
 **Under load** (other agents' tests beside it, same benchmarks, 30 changes): city 31.3 → 18.8 s, open 30.6 → 15.7 s, walls 26.5 → 14.5 s, dense 54.4 → 16.5 s, band 154.0 → 84.8 s. A real round of 2 × 3 cover moves with their variants (30 options, validated) also ranks the same with the same playtests as main, its bots at 26.5 s on city, 27.4 s on open and 31.7 s on dense (main 51.4, 35.5 and 49.4 s, loaded); walls has no real round (its spawns are sealed in, so every change is refused).
 

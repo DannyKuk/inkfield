@@ -304,7 +304,8 @@ The load swung from 11 to 69 during these runs, so only the direction is safe: t
 | City | 62.6 s (22 to 16) | 16.0 s (17 to 13) |
 | Open | 165.9 s (10 to 18) | 38.2 s (16 to 20) |
 | Dense | 116.4 s (14 to 5) | 31.6 s (4 to 8) |
+| Walls (6 cover moves, every one refused) | 0.8 s (6 to 5) | 0.5 s (5 to 5) |
 
-On city an option met the goal on its first play, so there was no second call. Band can't run a whole round: the rules check stops with an error on that map (a division by zero in `rules/gaps.py`, `_narrowest_open`), on main too; a follow-up for the rules.
+On city an option met the goal on its first play, so there was no second call. On walls every change is refused before the rules run (its spawns are sealed in, so no spawn walks to X), so the round has no option to play and each pooled check ends at once; the 6 refusals are the same as main's. Band can't run a whole round: the rules check stops with an error on that map (a division by zero in `rules/gaps.py`, `_narrowest_open`), on main too: [#457](https://github.com/DannyKuk/map-prototyper/issues/457).
 
 **Quiet machine:** TO FILL IN (the main session measures the same runs on a quiet machine).

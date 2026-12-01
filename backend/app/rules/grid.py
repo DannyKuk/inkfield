@@ -12,6 +12,7 @@ from app.layout import Layout
 CELL_M = 0.5
 WALL_THICKNESS_M = 0.4
 STRAIGHT_DEG = 20.0  # pieces end to end that turn less than this are one straight run
+TIE_M = 1e-6  # joint ends this close in distance or reach tie: rounding
 # a capsule blocks a cell only when it comes this much nearer than its radius, so float noise on
 # a cell line never adds or drops a row
 EDGE_TOLERANCE_M = 1e-9
@@ -160,14 +161,19 @@ def onward(a: np.ndarray, b: np.ndarray) -> np.ndarray:
 
 
 def mark_walls(blocked: np.ndarray, cell_m: float, walls: list) -> None:
-    """Block each wall's cells and the gap at each joint, which is wall as drawn whole."""
+    """Block each wall's cells and the gap at each joint, which is wall as drawn whole. A joint's
+    two ends are each other's nearest straight-on end, so a stroke ending beside a joint (a cut
+    in another wall) is not joined across to it."""
     for a, b in walls:
         _mark_capsule(blocked, cell_m, a, b, WALL_THICKNESS_M / 2)
     if len(walls) < 2:
         return
     a, b = (np.array([w[k] for w in walls], float) for k in (0, 1))
     ends = np.concatenate([a, b])
-    for k, f in zip(*np.nonzero(np.triu(onward(a, b))), strict=True):
+    apart = np.hypot(*(ends[:, None, :] - ends[None]).transpose(2, 0, 1))
+    apart = np.where(onward(a, b), apart, np.inf)
+    first = apart <= apart.min(axis=1, keepdims=True) + TIE_M  # ties fill every tied pair
+    for k, f in zip(*np.nonzero(np.triu(first & first.T & np.isfinite(apart))), strict=True):
         if (ends[k] != ends[f]).any():
             _mark_capsule(blocked, cell_m, tuple(ends[k]), tuple(ends[f]), WALL_THICKNESS_M / 2)
 

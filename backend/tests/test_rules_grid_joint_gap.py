@@ -5,7 +5,7 @@ import pytest
 
 from app.rules.grid import CELL_M, WALL_THICKNESS_M, Grid, _mark_capsule, _mark_polygon
 from app.rules.map_area import _walls_closings
-from tests.test_map_area import gapped, loose_outline
+from tests.test_map_area import gapped, in_pieces, loose_outline
 from tests.test_rules_geometry import make
 
 SHEET = (30.0, 30.0)
@@ -107,14 +107,26 @@ def test_a_wall_ending_short_of_a_cover_is_no_joint():
     assert np.array_equal(blocked(wall, [cover]), marked(wall, [cover]))
 
 
-def test_a_stroke_running_into_the_gap_straight_on_is_a_joint_too():
-    # random map 1337: a stroke at 15 degrees ends 0.25 m from a piece end in the gap
+def test_a_stroke_ending_beside_a_joint_is_not_joined_across_to_it():
+    # random map 1337: a stroke at 15 degrees ends 0.25 m from a piece end in the gap, the other
+    # piece's end 0.248 m away; filled to the stroke too, a cell drawn whole leaves open was wall
     wall = [((54.56, 6.3), (47.914, 6.3)), ((47.666, 6.3), (44.3, 6.3))]
     stroke = ((45.61, 5.93), (47.79, 6.52))
-    layout = make(size=(70.0, 60.0), walls=[*wall, stroke])
-    gaps = [((47.914, 6.3), (47.666, 6.3)), (stroke[1], (47.914, 6.3))]
-    filled = marked([*wall, stroke, *gaps], size=(70.0, 60.0))
-    assert np.array_equal(Grid.from_layout(layout).blocked, filled)
+    pieces = make(size=(70.0, 60.0), walls=[*wall, stroke])
+    whole = make(size=(70.0, 60.0), walls=[((54.56, 6.3), (44.3, 6.3)), stroke])
+    filled = marked([*wall, stroke, ((47.914, 6.3), (47.666, 6.3))], size=(70.0, 60.0))
+    assert np.array_equal(Grid.from_layout(pieces).blocked, filled)
+    assert np.array_equal(filled, Grid.from_layout(whole).blocked)
+    across = marked([*wall, stroke, (stroke[1], (47.914, 6.3))], size=(70.0, 60.0))
+    assert not np.array_equal(across | filled, filled)  # the case is real
+
+
+@pytest.mark.parametrize("seed", [914, 1302, 1559, 5683])
+def test_a_stroke_ending_by_a_cut_in_a_wall_in_short_pieces_blocks_the_cells_drawn_whole(seed):
+    # each wall in 2.5 m pieces: a stroke's end lies straight on, under 0.4 m, from a cut
+    whole = loose_outline(seed)
+    split = make(size=whole.size_m, walls=in_pieces([(w.a, w.b) for w in whole.walls]))
+    assert np.array_equal(Grid.from_layout(split).blocked, Grid.from_layout(whole).blocked)
 
 
 @pytest.mark.parametrize("seed", [1695, 2064, 3690, 3870, 4250])

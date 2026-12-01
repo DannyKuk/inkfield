@@ -264,3 +264,27 @@ On main the first batch of the city map took 73 s and each later one as long; wi
 | Walls (every round a timeout) | 81.7 s (14 to 26) | **44.9 s** (9 to 8), **45.6 s** (7 to 6) | 56.8 s (13 to 30), 56.7 s (24 to 36) | 43.1 s (27 to 23) |
 
 **All three maps are still over 40 s on the quiet machine:** city 48 to 53 s, open 58 s, walls 45 to 46 s, down from 80 to 88 s on main. The estimate that put them at 26 to 33 s summed the CPU of one option in one process (city: arena 2.3 s and rounds 2.1 s at 1000 per side, 9.7 s for a re-test, quiet). Eight options side by side each run about twice as slowly: the workers' CPU for a city round is 270 to 304 s against about 160 s for the same options one at a time. The loaded runs that came in lower are noise in the other direction. Not tuned further here; what would keep results: split a re-test's rounds over the idle workers (3 re-tests leave 5 of 8 idle; the re-test is 12 to 15 s of the round), a faster tick (rounds are now about half the work), or a further cheaper arena; what would change results or the budget: fewer options screened on a big map, or arena cost counted against the tick cap.
+
+## A fix round's bot work under 40 s at the size caps (2026-12-01, #404)
+
+**Decision:** three more changes that leave every result unchanged: idle workers share an option's seeds, a faster tick, and openness maps counted from the round's map. Scope: city, open, walls and dense (band is #434).
+
+- **Idle workers share an option** (`BotRound._play_parts`): with fewer options than workers (the 3 re-tests on 8 workers), each option's seeds go to 2 or 3 workers in consecutive parts, and the result keeps the pairs a single play would: in seed order, up to the pair that reaches the tick cap. A part stops once its own ticks reach the cap (the ticks before it only add to that). A re-test's parts cover 1.1 times the pairs its first play needed; if that falls short, the rest plays on with the cap left.
+- **A faster tick** (`sim.py`): a bot keeps its point and cell instead of looking them up, "within reach of X and seeing it" is cached per cell, the sight cache is read in the loop, and the step along the lane is written out. Every random draw comes in the same order with the same arithmetic, so rounds are the same. About 20 to 30% less CPU for the rounds.
+- **Openness maps counted** (`OpenCounts` in `arena.py`): on a map of 100,000 cells or more, `BotRound.warm()` starts the workers when the round starts, and each counts, for each probe of the openness map, how many walls, cover edges and full covers hide each cell from it (2.7 to 8.4 CPU s once per worker; this runs while the first model call does). An option's openness map then counts only the blockers its change took away or added (up to 64; more and it is built whole): a cell is hidden when its count is above zero, which is what `PairSight._blocked_cells` decides. City: 1.5 CPU s → about 0.02 s an option.
+- **Same results, checked:** 200 seeded rounds per arrangement (with frames every 50) and capped plays at 1000 and 4000 per side on the paper and digital samples, city, open, walls, dense and band equal main's; a real fix round of 2 × 3 cover moves with variants (30 options) on city, open and dense ranks the same options with the same playtests and cards as main; the 261 recorded bot games are identical (only the code fingerprint changed); tests compare parts with a whole capped run (cap reached inside a part, on a part's last pair, on the last pair, never), an option split over idle workers (with the counts) with one worker, and openness maps from counts with whole ones on both samples and a crowded map (walls and full covers gone, added, doubled, moved, made low or full).
+
+**Measured under load** (other agents' tests beside it; 1-minute load at start and end in brackets; main and branch one after the other). Wall time of the pool's work (`BotRound._play`), 8 workers, 15 s idle after `warm()` as a stand-in for the first model call. *Real round*: 2 calls of 3 cover moves with their variants (30 distinct options) and the re-tests, as `bench_real` in #404 played it; walls has none (its spawns are sealed in, so every change is refused). *Same layout*: 2 × 15 copies of the map and 3 re-tests, as #384 and the first part of #404 timed it (there the counts find nothing changed, so it flatters the openness map; the CPU includes the workers' counting):
+
+| Map | Real round, main | Real round, now | Same layout, main | Same layout, now |
+|---|---|---|---|---|
+| City | 51.4 s (37 to 25) | 26.5 s (23 to 21) | 63.0 s, 210 CPU s (34 to 41) | 50.9 s, 173 CPU s (41 to 53) |
+| Open | 35.5 s (17 to 11) | 27.4 s (15 to 38) | 67.7 s, 218 CPU s (53 to 56) | 35.5 s, 145 CPU s (63 to 69) |
+| Walls | — | — | 53.5 s, 186 CPU s (69 to 49) | 31.7 s, 202 CPU s (49 to 51) |
+| Dense | 49.4 s (33 to 30) | 31.7 s (21 to 36) | not measured | not measured |
+
+The load swung from 11 to 69 during these runs, so only the direction is safe: the bots' work fell by a fifth to a half on every map, and on the real round it was 27 to 32 s on city, open and dense.
+
+**Quiet machine:** TO FILL IN (the main session measures the same runs on a quiet machine).
+
+**Not done here:** validation of each option in the main process (95 to 160 s a round at the caps) is #432; band is #434.

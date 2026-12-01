@@ -334,7 +334,7 @@ The gapped-joint check (each wall cut at 0 to 3 points, each inner end pulled ba
 
 **Rule (cause 4).** The same for the closings (#217): a free end's nearest point may lie in the gap at a joint of a straight wall (a foot strictly between the two piece ends), and a joint is skipped when the straight wall, gaps included, comes nearer. So a free end closes to the foot in the gap when that is ahead and nearest, as drawn whole. Pieces meeting a rounding error apart (a micrometre or less) leave no gap: almost every foot would fall within it, and its joint could never be skipped. This reads #257's "the gap is part of the wall" into #217's closing rule; it is its own commit and can be dropped without the doubled-line fix.
 
-**Known limit.** An end that sits on the gap itself (within 0.4 m of it but more than 0.4 m from both piece ends, so about 0.36 to 0.4 m off a wall with a gap over 0.3 m) is joined drawn whole and free in pieces: it gets a short closing to the foot in the gap, which seals the same ground. Not seen in the random checks. Main has it too (the free end closes to a piece end instead); accepted as a known limit, follow-up #452.
+**Known limit.** An end that sits on the gap itself (within 0.4 m of it but more than 0.4 m from both piece ends, so about 0.36 to 0.4 m off a wall with a gap over 0.3 m) is joined drawn whole and free in pieces: it gets a short closing to the foot in the gap, which seals the same ground. Not seen in the random checks. Main has it too (the free end closes to a piece end instead); accepted as a known limit, follow-up #452 (fixed, below).
 
 **Cases.** SLANTED with a stroke drawn again 0.8, 1.6 or 2.5 m outside its bottom wall (#177's doubled rows) or 0.8 m inside; the bottom wall cut at 33 points from 10% to 90% along it, a gap at the cut. "Differ": cut points where the question or the loss after "outside" differs from the wall drawn whole (255, 394 and 481 cells out; 223 in).
 
@@ -402,6 +402,27 @@ The gapped-joint check (each wall cut at 0 to 3 points, each inner end pulled ba
 At the question level, with the stroke 0.8 m out, main kept the outside without asking at 1 to 5 of 33 cut points for each kink from 0° to 19° joined, and at 3 of 33 for 15° and 19° with a gap (1.6 m out: up to 2, joined); after, every kink under 20° is asked about at all 33, joined or with a gap. The 25° corner is asked about as on main.
 
 **Checks** (6000 maps each, against #446): pieces with gaps at the joints, short end pieces on 30% and 80% of walls, every wall in 2.5 m pieces: the questions, maps and closings are the same on every map, in pieces and drawn whole, so no random map has a stroke facing a joint's wedge where it matters. The 4 samples are unchanged.
+
+## A wall end on the gap at a joint is joined (#452)
+
+**Decision (confirmed by the user 2026-12-01).** A wall's end within a wall's thickness (0.4 m) of the gap at another wall's joint is joined, as it is when that wall is drawn whole: the gap is that wall too, as the closings (#217, #427) already read it. The same test as for a piece: the end sits on the gap's line between the two piece ends, and an end of the same straight wall lying behind it doesn't count; the joint's own two ends never count (they are its pieces). A gap of a rounding error is no gap. Fixed in `_wall_ends` (`app/rules/map_area.py`), so everything that reads `joined` gets it: the map area's closings, `border.py`'s closings and `_overshoots`; `border.py` is not changed. Before, such an end (about 0.36 to 0.4 m off a wall with a gap over 0.3 m) read as free in pieces and got a closing of 0.35 to 0.4 m to the foot in the gap, which sealed the same ground (the known limit in #427). Tests in `backend/tests/test_map_area_joint_end.py`.
+
+**Cases.** A 20 m wall cut at its middle with a gap; a 5 m stem whose end sits along the wall from the gap's middle and off across it. Drawn whole, the end is joined when it is 0.4 m or less off the wall.
+
+| # | Gap | End (along, off) | Main: pieces | After | Drawn whole |
+|---|---|---|---|---|---|
+| 1 | 0.04 m | middle, 0.35 to 0.39 | joined | joined | joined |
+| 2 | 0.2 / 0.3 m | middle, 0.39 | free, closed 0.39 m to the foot in the gap | joined | joined |
+| 3 | 0.34 m | middle, 0.37 / 0.39 | free | joined | joined |
+| 4 | 0.39 m | middle, 0.35 to 0.39; 0.1 m along, 0.39 | free | joined | joined |
+| 5 | 0.2 to 0.34 m | 0.1 m along, 0.35 to 0.39 | joined (within 0.4 m of a piece end) | joined | joined |
+| 6 | 0.34 m | middle, 0.39; stem at 45°, 135°, 160°; wall at 37°; stem on the other side | free | joined | joined |
+| 7 | any | 0.41 off | free | free | free |
+| 8 | any | exactly 0.4 off | free | free | free: 10.4 − 10.0 is 0.4000000000000004 (the same comparison as for walls; a tolerance would change maps drawn whole) |
+| 9 | 0.41 m | middle, 0.35 to 0.39 | free | free | joined: over a wall's thickness the pieces are two strokes (#427) |
+| 10 | SLANTED, the right wall 1 to 2.5 m past the bottom corner ending 0.37 or 0.39 m from a stroke drawn again under the slant, a 0.34 m gap in that stroke at the end's foot | | 4 closings, the same questions, loss and open edges as drawn whole | 3 closings, as drawn whole | 3 |
+
+**Checks** (6000 maps each, against #447): pieces with gaps at the joints, short end pieces on 30% and 80% of walls, every wall in 2.5 m pieces: the questions, maps and closings are the same on every map, in pieces and drawn whole (no random map has an end on a joint gap). The 4 samples are unchanged.
 
 ## Answers that clash (#253)
 

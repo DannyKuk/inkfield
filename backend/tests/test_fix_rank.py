@@ -1,7 +1,10 @@
 import json
 import os
 import time
+from concurrent.futures import Future, wait
+from contextlib import nullcontext
 from dataclasses import dataclass, replace
+from multiprocessing.shared_memory import SharedMemory
 from pathlib import Path
 
 import pytest
@@ -397,6 +400,8 @@ def test_an_option_split_over_idle_workers_plays_as_one_worker(base, monkeypatch
     for workers in (1, 3):
         with bot_round(base, rounds_per_side=60, workers=workers) as bots:
             bots.warm()
+            for counting in bots._counting:
+                counting.result()
             assert (bots._counted is not None) == (workers > 1)
             if share is not None:
                 bots._pairs = {lay.model_dump_json(): share for lay in layouts}
@@ -448,6 +453,40 @@ def test_measured_and_cards_take_the_rules_from_validation(base, monkeypatch):
     assert cards_module.fixes(option, [2, 5]) == [2, 5]  # B 6 m right fixes rules 2 and 5
     monkeypatch.undo()
     assert cards_module.fixes(replace(option, rules=None), [2, 5]) == [2, 5]
+
+
+@pytest.mark.parametrize("how", ["closed", "error inside", "closed while counting"])
+def test_the_shared_counts_are_removed_when_the_round_closes(base, monkeypatch, how):
+    monkeypatch.setattr(rank_module, "_LARGE_MAP_CELLS", 0)
+    with pytest.raises(RuntimeError) if how == "error inside" else nullcontext():
+        with bot_round(base, workers=2) as bots:
+            bots.warm()
+            name = bots._shared.name
+            if how != "closed while counting":
+                wait(bots._counting)
+            if how == "error inside":
+                raise RuntimeError("the round failed")
+    with pytest.raises(FileNotFoundError):
+        SharedMemory(name, track=False)
+
+
+@pytest.mark.parametrize("why", ["failed", "cancelled"])
+def test_without_the_counts_options_build_their_own_openness_maps(base, monkeypatch, why):
+    monkeypatch.setattr(rank_module, "_LARGE_MAP_CELLS", 0)
+    layouts = [PAPER, Layout.model_validate(PAPER.model_dump() | {"walls": PAPER.walls[1:]})]
+    with bot_round(base, rounds_per_side=20, workers=1) as one:
+        alone = one._play("retest", layouts, 7, 20, None)
+    with bot_round(base, rounds_per_side=20, workers=3) as bots:
+        bots.warm()
+        wait(bots._counting)
+        lost = Future()
+        if why == "failed":
+            lost.set_exception(RuntimeError("counting failed"))
+        else:
+            lost.cancel()
+        bots._counting.append(lost)
+        assert bots._counted is None
+        assert bots._play("retest", layouts, 7, 20, None) == alone
 
 
 def test_idle_workers_share_the_options_and_busy_ones_do_not():

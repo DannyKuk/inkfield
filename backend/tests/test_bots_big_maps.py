@@ -226,6 +226,19 @@ def test_the_openness_map_from_counts_is_the_one_built_whole(name):
         assert whole.lanes == counted.lanes, what
 
 
+@pytest.mark.parametrize("name", MAPS)
+def test_pairs_seen_at_once_are_seen_as_one_by_one(name):
+    layout = MAPS[name]()
+    arena = Arena(layout)
+    points = probe_points(layout, arena, 40)
+    origins, targets = np.array(points[:120]), np.array(points[::3])
+    pairs = np.random.default_rng(5).random((len(origins), len(targets))) < 0.7
+    seen = arena.sight.visible_pairs(origins, targets, pairs)
+    for i, origin in enumerate(points[:120]):
+        one = arena.sight.visible_from(origin, targets)
+        assert np.array_equal(seen[i], one & pairs[i]), i
+
+
 def test_changed_blockers_count_repeats():
     assert _changed(["a", "b", "b", "c"], ["b", "c", "c", "d"]) == ([0, 1], [1, 3])
     assert _changed([], ["a"]) == ([], [0]) and _changed(["a"], ["a"]) == ([], [])

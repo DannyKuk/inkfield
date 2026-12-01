@@ -4,10 +4,13 @@ import math
 from collections.abc import Callable, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
 from dataclasses import dataclass, replace
+from multiprocessing.shared_memory import SharedMemory
 from typing import Any, Protocol
 
+import numpy as np
+
 from app.bots import PlaytestResult, run
-from app.bots.arena import OpenCounts
+from app.bots.arena import OpenCounts, count_probes, probe_count
 from app.bots.playtest import DEFAULT_WORKERS, Pairs, capped_prefix, play_pairs, summarise
 from app.fixes.actions import ActionRefused, FixAction, apply_actions, check_round
 from app.fixes.config import load_config
@@ -17,7 +20,7 @@ from app.fixes.validate import check_change, validated
 from app.fixes.variants import candidates, variants
 from app.layout import Layout
 from app.rules.base import RuleResult, check
-from app.rules.grid import CELL_M
+from app.rules.grid import CELL_M, Grid
 
 _CFG = load_config()["bots"]
 ROUNDS_PER_SIDE: int = _CFG["rounds_per_side"]
@@ -137,13 +140,42 @@ def _play(
     return failing, run(layout, rounds, seed, workers=1, max_ticks=cap)
 
 
-_counts: tuple[str, OpenCounts] | None = None  # in a pool process: the round's map's
+Counted = tuple[str, str]  # the map's JSON and the shared memory its openness counts are in
+_counts: tuple[Counted, OpenCounts] | None = None  # in a pool process: the round's map's
 
 
-def _counts_for(before_json: str) -> OpenCounts:
+def _count_part(before_json: str, name: str, first: int, last: int) -> None:
+    """Counts some probes' blockers of the map's openness maps into the shared counts."""
+    layout = Layout.model_validate_json(before_json)
+    part = count_probes(layout, first, last)
+    shared = SharedMemory(name, track=False)
+    try:
+        shape = part.shape[1:]
+        counts = np.ndarray((probe_count(shape), *shape), np.int16, buffer=shared.buf)
+        counts[first:last] = part
+        del counts
+    finally:
+        shared.close()
+
+
+def _counted_ok(future: Future) -> bool:
+    return future.done() and not future.cancelled() and future.exception() is None
+
+
+def _counts_for(counted: Counted) -> OpenCounts:
     global _counts
-    if _counts is None or _counts[0] != before_json:
-        _counts = (before_json, OpenCounts(Layout.model_validate_json(before_json)))
+    if _counts is None or _counts[0] != counted:
+        before_json, name = counted
+        layout = Layout.model_validate_json(before_json)
+        shared = SharedMemory(name, track=False)
+        try:
+            shape = Grid.from_layout(layout).shape
+            view = np.ndarray((probe_count(shape), *shape), np.int16, buffer=shared.buf)
+            counts = view.copy()
+            del view
+        finally:
+            shared.close()
+        _counts = (counted, OpenCounts(layout, counts))
     return _counts[1]
 
 
@@ -153,7 +185,7 @@ def _play_part(
     seed: int,
     part: tuple[int, int, float],
     failing: int | None,
-    before_json: str | None = None,
+    counted: Counted | None = None,
 ) -> tuple[int | None, Pairs]:
     """Pairs `start` to `stop` of `_play`'s capped run, stopping at `max_ticks` of their own, in
     a pool process; the first part checks the rules unless the failing count is given. With the
@@ -162,7 +194,7 @@ def _play_part(
     start, stop, max_ticks = part
     if start == 0 and failing is None:
         failing = failing_must(check(layout))
-    counts = _counts_for(before_json) if before_json else None
+    counts = _counts_for(counted) if counted else None
     return failing, play_pairs(layout, rounds, seed, start, stop, max_ticks, counts)
 
 
@@ -200,7 +232,8 @@ class BotRound:
         self._failing: dict[str, int] = {}  # by layout JSON, from validation: no second check
         self._pairs: dict[str, float] = {}  # by layout JSON: pairs a play needed per round asked
         self._pool: ProcessPoolExecutor | None = None
-        self._counted: str | None = None  # the map's JSON once the workers count its blockers
+        self._shared: SharedMemory | None = None  # the workers' openness counts of `before`
+        self._counting: list[Future] = []
         cells = math.ceil(before.size_m[0] / CELL_M) * math.ceil(before.size_m[1] / CELL_M)
         self._large = self.workers > 1 and cells >= _LARGE_MAP_CELLS
 
@@ -214,16 +247,31 @@ class BotRound:
         if self._pool:
             self._pool.shutdown(wait=False, cancel_futures=True)
             self._pool = None
+        if self._shared:
+            self._shared.close()
+            self._shared.unlink()
+            self._shared = None
 
     def warm(self) -> None:
-        """Starts the workers on a large map and has each count its blockers for the openness
-        maps, while the first model call runs."""
-        if self._counted or not self._large:
+        """On a large map, the workers share counting its blockers for the openness maps while
+        the first model call runs; the first options wait for all the counts."""
+        if self._shared or not self._large:
             return
-        self._counted = self.before.model_dump_json()
-        pool = self._start()
-        for _ in range(self.workers):
-            pool.submit(_counts_for, self._counted)
+        shape = Grid.from_layout(self.before).shape
+        n = probe_count(shape)
+        self._shared = SharedMemory(create=True, size=n * shape[0] * shape[1] * 2)
+        pool, text = self._start(), self.before.model_dump_json()
+        self._counting = [
+            pool.submit(_count_part, text, self._shared.name, i * n // k, (i + 1) * n // k)
+            for k in [min(n, self.workers)]
+            for i in range(k)
+        ]
+
+    @property
+    def _counted(self) -> Counted | None:
+        """The counts for the workers once all are in, else None: options then build their own."""
+        done = self._counting and all(_counted_ok(f) for f in self._counting)
+        return (self.before.model_dump_json(), self._shared.name) if done else None  # type: ignore[union-attr]
 
     def _start(self) -> ProcessPoolExecutor:
         if self._pool is None:
@@ -377,13 +425,14 @@ class BotRound:
         ends: list[int] = []  # the last seed the parts cover, per option
         failing: list[int | None] = [None] * len(jobs)
         pending: dict[Future, tuple[int, int]] = {}
+        # The counting runs first on every worker, so this costs little; a cancelled one never ends.
+        wait([f for f in self._counting if not f.cancelled()])
+        counted = self._counted
 
         def submit(i: int, start: int, stop: int, max_ticks: float) -> None:
             text, _, seed, known = jobs[i]
             part = (start, stop, max_ticks)
-            future = self._start().submit(
-                _play_part, text, rounds, seed, part, known, self._counted
-            )
+            future = self._start().submit(_play_part, text, rounds, seed, part, known, counted)
             pending[future] = (i, len(parts[i]))
             parts[i].append(None)
 

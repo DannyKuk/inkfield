@@ -227,6 +227,7 @@ def test_the_slowest_map_fills_the_caps_and_stops_within_the_backstop():
 
 
 @pytest.mark.skipif(os.environ.get("CI") == "true", reason="timing depends on the machine")
+@pytest.mark.budget
 @pytest.mark.serial
 @pytest.mark.real_stages
 def test_the_slowest_map_within_the_caps_plays_within_the_budget():

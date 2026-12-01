@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Runs the CI checks locally before every push, because CI is paused (docs/decisions/ci.md).
-# Secret scan always; backend or frontend checks only when the pushed commits touch them.
+# Secret scan always; backend or frontend checks only when the pushed commits touch them
+# (the backend also when they touch a path in .githooks/budget-paths).
 # Checks the pushed commit: in the worktree that has it checked out, else in a temporary worktree.
-# Skip once: git push --no-verify
+# Skip once: git push --no-verify. Run the bots' time-budget tests anyway: MAP_PROTOTYPER_BUDGET=run git push
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 check="$root/scripts/check.sh"
@@ -27,12 +28,21 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   else
     base=$(git merge-base "$local_sha" origin/main 2>/dev/null || true)
   fi
+  budget=run # the bots' time-budget tests: .githooks/budget-paths lists what they time
   if [[ -n $base ]]; then changed=$(git diff --name-only "$base" "$local_sha")
   else changed=$'backend/\nfrontend/' # unknown base: check everything
   fi
+  budget_hit=0
+  grep -qE "$(grep -vE '^(#|$)' "$root/.githooks/budget-paths")" <<<"$changed" && budget_hit=1
+  if [[ -n $base && $budget_hit == 0 && ${MAP_PROTOTYPER_BUDGET:-} != run ]]; then
+    budget=skip
+  fi
   parts=(secrets)
-  # config/ and prompts/ feed the backend tests' recordings and bot results
-  grep -qE '^(backend|config|prompts)/' <<<"$changed" && parts+=(backend)
+  # config/ and prompts/ feed the backend tests' recordings and bot results; a budget path or
+  # forcing the budget tests also runs the backend part
+  if grep -qE '^(backend|config|prompts)/' <<<"$changed" || [[ $budget_hit == 1 || ${MAP_PROTOTYPER_BUDGET:-} == run ]]; then
+    parts+=(backend)
+  fi
   grep -q '^frontend/' <<<"$changed" && parts+=(frontend)
 
   dir=$(worktree_at "$local_sha")
@@ -45,7 +55,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   fi
 
   echo "pre-push: ${local_ref#refs/heads/}: scripts/check.sh ${parts[*]}" >&2
-  (cd "$dir" && "$check" "${parts[@]}")
+  (cd "$dir" && MAP_PROTOTYPER_BUDGET=$budget "$check" "${parts[@]}")
 
   if [[ -n $tmp ]]; then git -C "$root" worktree remove --force "$tmp"; tmp=""; fi
 done

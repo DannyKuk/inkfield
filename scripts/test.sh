@@ -33,6 +33,8 @@ while [[ $# -gt 0 ]]; do
     *) args+=("$1"); shift ;;
   esac
 done
+# The hook sets MAP_PROTOTYPER_BUDGET=skip for a push that changes nothing the `budget` tests time.
+[[ ${MAP_PROTOTYPER_BUDGET:-run} == skip ]] && expr=${expr:+($expr) and }"not budget"
 mark() { if [[ -n $expr ]]; then echo "($expr) and $1"; else echo "$1"; fi; }
 
 # Exit code 5 means a pass selected no tests (e.g. a file with no serial tests): fine, unless

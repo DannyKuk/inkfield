@@ -327,7 +327,7 @@ function OutsideForm({ question, sending, failed, onAnswer }: FormProps) {
           {questionNote(question) ?? "Outside leaves it off the map; nothing you drew changes."}
         </DialogDescription>
       </DialogHeader>
-      {area && <AreaOutline area={area} label="The ground behind the gap" tint="fill-amber-400/60 stroke-amber-600" />}
+      {area && <AreaOutline area={area} label="The ground behind the gap" tint="fill-should/30 stroke-should" />}
       <SendError failed={failed} />
       <DialogFooter className="sm:flex-wrap">
         {question.options.map((option) => (

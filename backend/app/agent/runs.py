@@ -355,8 +355,9 @@ class PipelineRunner:
     ) -> tuple[str, dict[str, Any]]:
         """A new run: its row and the graph input. Nothing runs until `events(run_id, input)`."""
         graph_input: dict[str, Any] = {"sketch": sketch}
-        if layout is not None:
-            graph_input["layout"] = layout
+        if layout is not None:  # a drawn map: version 1, so the graph starts at the check
+            first = {"version": 1, "stage": "drawn", "note": "Drawn", "layout": layout}
+            graph_input |= {"layout_versions": [first], "round": 1, "approved": []}
         if upload is not None:
             graph_input["upload"] = upload
         return self.store.create().id, graph_input
@@ -380,6 +381,8 @@ class PipelineRunner:
             self._fits(run, snap, graph_input)
             self.store.update(run_id, status=RunStatus.RUNNING, error=None)
             where.follow(snap.values)
+            if isinstance(graph_input, dict):
+                where.follow(graph_input)
             stream = self.graph.astream(
                 graph_input,
                 _config(run_id),

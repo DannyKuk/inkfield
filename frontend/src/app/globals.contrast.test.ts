@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "vitest";
+import { MARKERS } from "@/components/map-shapes";
 
 type Oklch = [number, number, number];
 
@@ -16,7 +17,10 @@ function tokens(selector: string): Record<string, Oklch> {
   return out;
 }
 
-function luminance([L, C, h]: Oklch): number {
+type Rgb = [number, number, number];
+
+// Gamma-encoded and rounded to 8 bits like a browser; out-of-gamut colours are clipped.
+function toRgb([L, C, h]: Oklch): Rgb {
   const a = C * Math.cos((h * Math.PI) / 180);
   const b = C * Math.sin((h * Math.PI) / 180);
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
@@ -27,19 +31,26 @@ function luminance([L, C, h]: Oklch): number {
     -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
     -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
   ].map((x) => Math.min(1, Math.max(0, x)));
-  // Gamma-encode, round to 8 bits like a browser, then back to linear for WCAG.
-  const [r, g, bl] = linear.map((x) => {
-    const enc = x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055;
-    const c = Math.round(enc * 255) / 255;
+  return linear.map((x) => Math.round((x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055) * 255)) as Rgb;
+}
+
+function luminance(rgb: Rgb): number {
+  const [r, g, bl] = rgb.map((v) => {
+    const c = v / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
   return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
 }
 
-function ratio(a: Oklch, b: Oklch): number {
+function ratioRgb(a: Rgb, b: Rgb): number {
   const [x, y] = [luminance(a), luminance(b)];
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
+
+const ratio = (a: Oklch, b: Oklch) => ratioRgb(toRgb(a), toRgb(b));
+
+// `top` at `alpha` over `bottom`, mixed in encoded sRGB like a browser composites.
+const over = (top: Rgb, bottom: Rgb, alpha: number): Rgb => top.map((v, i) => Math.round(v * alpha + bottom[i] * (1 - alpha))) as Rgb;
 
 const pairs: [string, string, number][] = [
   ["foreground", "background", 4.5],
@@ -60,6 +71,38 @@ for (const [name, selector] of [["light", ":root"], ["dark", ".dark"]] as const)
       expect(t[fg], `--${fg} missing`).toBeDefined();
       expect(t[bg], `--${bg} missing`).toBeDefined();
       expect(ratio(t[fg], t[bg]), `${fg} on ${bg}`).toBeGreaterThanOrEqual(min);
+    }
+  });
+}
+
+// The map's own layers. Tailwind's palette shades the markers use, as oklch.
+const palette: Record<string, Oklch> = {
+  "sky-700": [0.5, 0.134, 242.749],
+  "sky-500": [0.685, 0.169, 237.323],
+  "orange-700": [0.553, 0.195, 38.402],
+  "orange-500": [0.705, 0.213, 47.604],
+  "emerald-700": [0.508, 0.118, 165.612],
+  "emerald-500": [0.696, 0.17, 162.48],
+};
+const ZONE_MAX_OPACITY = 0.8; // 0.2 + 0.6 at the busiest cell, as map-2d draws it
+
+for (const [name, selector, dark] of [["light", ":root", false], ["dark", ".dark", true]] as const) {
+  test(`${name} map layers keep 3:1 against the walls and the map`, () => {
+    const t = tokens(selector);
+    const mapBackground = over(toRgb(t.muted), toRgb(t.card), 0.4); // bg-muted/40 on the card
+    const wall = toRgb(t.foreground);
+    const busiest = over(toRgb(t.zone), mapBackground, ZONE_MAX_OPACITY);
+    expect(ratioRgb(wall, busiest), "wall over the busiest kill zone").toBeGreaterThanOrEqual(3);
+    expect(ratioRgb(toRgb(t.zone), mapBackground), "zone on the map").toBeGreaterThanOrEqual(3);
+    for (const [other, label] of [[wall, "wall ink"], [mapBackground, "map"], [toRgb(t.background), "page"]] as const) {
+      expect(ratioRgb(toRgb(t.change), other), `change highlight on the ${label}`).toBeGreaterThanOrEqual(3);
+    }
+    // The letter on a failed-rule badge and on each marker is read as text.
+    expect(ratio(t.background, t.destructive), "number on the must badge").toBeGreaterThanOrEqual(4.5);
+    for (const { name: marker, fill } of MARKERS) {
+      const shade = fill.split(" ").find((c) => c.startsWith(dark ? "dark:fill-" : "fill-"))?.replace(/^(dark:)?fill-/, "");
+      expect(palette[shade ?? ""], `${marker} fill ${shade} is not in the test palette`).toBeDefined();
+      expect(ratio(t.background, palette[shade!]), `letter on ${marker}`).toBeGreaterThanOrEqual(4.5);
     }
   });
 }

@@ -74,14 +74,18 @@ export interface RunResults {
 
 /**
  * The run's layout and rule results, fetched when the stages that make them finish
- * (read, apply and apply_fence change the layout; check and playtest make the results) and again when one runs once more.
+ * (read, apply and apply_fence change the layout, a drawn map has it from the start; check and playtest make the results) and again when one runs once more.
  */
 export function useRunResults(
   runId: string,
   events: readonly RunEvent[],
   baseUrl?: string,
 ): RunResults {
-  const layoutKey = finishedCount(events, ["read", "apply", "apply_fence"]) + events.filter((e) => e.event === "edited").length;
+  // A drawn map is never read: its layout (version 1) is there once the check starts.
+  const startedStage = (stage: string) => events.some((e) => e.event === "stage_started" && e.data.stage === stage);
+  const drawn = startedStage("check") && !startedStage("read");
+  const edits = events.filter((e) => e.event === "edited").length;
+  const layoutKey = finishedCount(events, ["read", "apply", "apply_fence"]) + edits + (drawn ? 1 : 0);
   const checkKey = finishedCount(events, ["check"]);
   const layout = useLoad(runId, layoutKey > 0, layoutKey, async () => {
     const run = await createApi({ baseUrl }).getRun(runId);

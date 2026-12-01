@@ -8,7 +8,7 @@ export function blankDraft(): Draft {
   return { version: 1, size_m: [...BLANK_SIZE], walls: [], covers: [], markers: {}, theme: null, outside: [] };
 }
 
-export function draftFrom(layout: Layout): Draft {
+export function draftFrom(layout: Draft): Draft {
   return layout;
 }
 

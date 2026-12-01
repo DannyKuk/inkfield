@@ -17,7 +17,7 @@ from app.fixes.actions import (
     ShortenWall,
 )
 from app.fixes.config import load_config
-from app.fixes.validate import validate
+from app.fixes.validate import validated
 from app.layout import Layout, Point
 from app.rules.base import RuleResult
 
@@ -104,10 +104,11 @@ def variants(
     actions: list[FixAction],
     before_results: list[RuleResult] | None = None,
     max_variants: int = MAX_VARIANTS,
-) -> list[tuple[list[FixAction], Layout]]:
-    """Up to `max_variants` distinct, valid versions besides the original, with their layouts."""
+) -> list[tuple[list[FixAction], Layout, list[RuleResult]]]:
+    """Up to `max_variants` distinct, valid versions besides the original, with their layouts and
+    the rules' results on them."""
     seen = {_key(actions)}
-    kept: list[tuple[list[FixAction], Layout]] = []
+    kept: list[tuple[list[FixAction], Layout, list[RuleResult]]] = []
     for version in candidates(actions):
         if len(kept) >= max_variants:
             break
@@ -116,10 +117,10 @@ def variants(
             continue
         seen.add(key)
         try:
-            after = validate(before, round_no, version, before_results)
+            after, rules = validated(before, round_no, version, before_results)
         except ActionRefused:
             continue
         if after == before:
             continue
-        kept.append((version, after))
+        kept.append((version, after, rules))
     return kept

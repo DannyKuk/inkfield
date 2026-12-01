@@ -17,6 +17,7 @@ from app.bots import Arena, play_round, playtest, run, runs
 from app.bots import arena as arena_module
 from app.bots.arena import PairSight
 from app.layout import MAX_ALL_COVER_POINTS, MAX_COVERS, MAX_SIDE_M, MAX_WALLS, Layout
+from app.rules.grid import Grid
 from app.rules.sight import Sight
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -77,6 +78,37 @@ def test_pair_sight_answers_as_sight(name):
         assert np.array_equal(
             pair.visible_from(origin, targets), sight.visible_from(origin, targets)
         )
+
+
+@pytest.mark.parametrize("name", MAPS)
+def test_many_targets_skip_the_box_table_and_answer_the_same(name, monkeypatch):
+    layout = MAPS[name]()
+    arena = Arena(layout)
+    pair, sight = PairSight(layout, arena.grid), Sight.from_layout(layout, arena.grid)
+    points = probe_points(layout, arena, 100)
+    targets = np.array(points)
+    monkeypatch.setattr(arena_module, "_BOX_TABLE_MAX", 0)
+    for origin in points[::25]:
+        assert np.array_equal(
+            pair.visible_from(origin, targets), sight.visible_from(origin, targets)
+        )
+
+
+@pytest.mark.parametrize("name", MAPS)
+@pytest.mark.parametrize("reach", [arena_module.COVER_REACH_M, arena_module.SHIELD_M])
+def test_the_cover_mask_near_each_cover_is_the_one_over_the_whole_grid(name, reach):
+    layout = MAPS[name]()
+    grid = Arena(layout).grid
+    xs, ys = grid.centres[..., 0], grid.centres[..., 1]
+    whole = np.zeros(grid.shape, bool)
+    for cover in layout.covers:
+        if cover.height == "low":
+            whole |= arena_module.point_in_polygon(xs, ys, cover.points)
+            for i, a in enumerate(cover.points):
+                dist = arena_module._segment_distance(xs, ys, a, cover.points[i - 1])
+                whole |= dist <= reach
+    assert whole.any() == any(c.height == "low" for c in layout.covers)
+    assert np.array_equal(arena_module._cover_mask(layout, grid, reach), whole)
 
 
 class SightOnly(PairSight):
@@ -171,6 +203,19 @@ def slowest_at_the_caps() -> Layout:
     markers = {"spawn_a": [15.0, 235.0], "spawn_b": [140.0, 235.0], "objective": [40.0, 180.0]}
     data = {"version": 1, "size_m": [side, side], "walls": walls, "covers": covers}
     return Layout.model_validate({**data, "markers": markers})
+
+
+@pytest.mark.parametrize("name", ["slowest", "crossing walls"])
+def test_pair_sight_sees_the_cells_sight_sees_at_the_caps(name):
+    from tests.test_check_bounds import at_the_caps
+
+    layout = slowest_at_the_caps() if name == "slowest" else Layout.model_validate(at_the_caps())
+    grid = Grid.from_layout(layout)
+    pair, sight = PairSight(layout, grid), Sight.from_layout(layout, grid)
+    rnd = random.Random(3)
+    origins = [layout.markers.objective, (rnd.uniform(0, 250), rnd.uniform(0, 250))]
+    for origin in origins[: 1 if name == "slowest" else 2]:  # the rules' Sight is slow there
+        assert np.array_equal(pair.visible_cells(origin), sight.visible_cells(origin))
 
 
 def test_the_slowest_map_fills_the_caps_and_stops_within_the_backstop():

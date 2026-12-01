@@ -199,7 +199,7 @@ def test_row5_a_running_run_is_refused_and_goes_on(client: TestClient, gated_pla
     assert error["message"] == "the run is running"
     gated_playtest.release.set()
     run = settle(client, run_id)
-    assert (run["status"], kinds(run)) == ("waiting", [(1, "read")])
+    assert (run["status"], kinds(run)) == ("waiting", [(1, "drawn")])
 
 
 def test_row5_busy_also_covers_the_moment_after_the_driver_let_go(settings: Settings) -> None:
@@ -229,7 +229,7 @@ def test_row6_a_fix_round_question_is_answered_first(client: TestClient) -> None
     assert error["message"] == "answer the fix-round question first"
     after = client.get(f"/runs/{run_id}").json()
     assert after["question"]["interrupt_id"] == run["question"]["interrupt_id"]
-    assert kinds(after) == [(1, "read")]
+    assert kinds(after) == [(1, "drawn")]
 
 
 # -- taken: done, failed, stalled (rows 7 to 9, 12) -------------------------------------------
@@ -242,7 +242,7 @@ def test_row7_a_done_run_runs_again_from_check(client: TestClient) -> None:
     assert response.status_code == 202, response.text
     out = response.json()
     assert out["status"] == "running"
-    assert kinds(out) == [(1, "read"), (2, "edit")]
+    assert kinds(out) == [(1, "drawn"), (2, "edit")]
     assert out["versions"][1] == {
         "version": 2, "stage": "edit", "note": "Edited", "round": None, "option": None,
         "cost": None,
@@ -275,7 +275,7 @@ def test_row8_a_failed_run_with_a_layout_restarts_at_check(
     assert (run["status"], run["error"], kinds(run)) == (
         "waiting",
         None,
-        [(1, "read"), (2, "edit")],
+        [(1, "drawn"), (2, "edit")],
     )
     new = [s["stage"] for s in run["stages"][failed_stages:]]
     assert new[0] == "check"  # the failed playtest is not retried before it
@@ -307,7 +307,7 @@ def test_row9_a_stalled_run_with_a_layout_drops_its_pending_node(settings: Setti
                 1,
             )
             state = await runner.state(run_id)
-            assert [v["stage"] for v in state["layout_versions"]] == ["read", "edit"]
+            assert [v["stage"] for v in state["layout_versions"]] == ["drawn", "edit"]
             assert state["playtest"]["layout_version"] == 2
 
     gate = threading.Event()
@@ -331,7 +331,7 @@ def test_row12_get_right_after_a_save_says_running(client: TestClient, gated_pla
     gated_playtest.closed = True
     assert save(client, run_id, edited(), 1).status_code == 202
     run = client.get(f"/runs/{run_id}").json()
-    assert (run["status"], kinds(run)) == ("running", [(1, "read"), (2, "edit")])
+    assert (run["status"], kinds(run)) == ("running", [(1, "drawn"), (2, "edit")])
     gated_playtest.release.set()
     assert settle(client, run_id)["status"] == "waiting"
 
@@ -355,7 +355,7 @@ def test_row10_two_saves_together_make_one_version(settings: Settings) -> None:
             assert 2 in outcomes
             await asyncio.gather(*drivers._tasks.values())
             versions = (await runner.state(run_id))["layout_versions"]
-            assert [(v["version"], v["stage"]) for v in versions] == [(1, "read"), (2, "edit")]
+            assert [(v["version"], v["stage"]) for v in versions] == [(1, "drawn"), (2, "edit")]
             with pytest.raises(RunConflict, match="answer the fix-round question first"):
                 await drivers.save_edit(run_id, edited(edited()), 1)
 
@@ -369,7 +369,7 @@ def test_row10_two_saves_over_http_one_202_one_409(client: TestClient) -> None:
         sent = [pool.submit(save, client, run_id, layout, 1) for layout in layouts]
         codes = sorted(f.result().status_code for f in sent)
     assert codes == [202, 409]
-    assert kinds(settle(client, run_id)) == [(1, "read"), (2, "edit")]
+    assert kinds(settle(client, run_id)) == [(1, "drawn"), (2, "edit")]
 
 
 def test_row11_a_save_and_an_answer_together(settings: Settings) -> None:
@@ -392,7 +392,7 @@ def test_row11_a_save_and_an_answer_together(settings: Settings) -> None:
                 run = await runner.view(run_id)
                 assert (run.status, run.question["round"]) == (RunStatus.WAITING, 2)
                 versions = (await runner.state(run_id))["layout_versions"]
-                assert [v["stage"] for v in versions] == ["read"]
+                assert [v["stage"] for v in versions] == ["drawn"]
 
     asyncio.run(body())
 
@@ -405,7 +405,7 @@ def test_row11_over_http_the_answer_wins_either_way(client: TestClient) -> None:
         answered = pool.submit(client.post, f"/runs/{run_id}/answer", json=body)
         assert (saved.result().status_code, answered.result().status_code) == (409, 202)
     run = settle(client, run_id)
-    assert (run["question"]["round"], kinds(run)) == (2, [(1, "read")])
+    assert (run["question"]["round"], kinds(run)) == (2, [(1, "drawn")])
 
 
 # -- refused: the body and the map (rows 13 to 16) -------------------------------------------
@@ -418,7 +418,7 @@ def test_row13_a_stale_base_version_is_refused(client: TestClient) -> None:
     error = assert_error(save(client, run_id, edited(edited()), 1), 409, "conflict")
     assert error["message"] == "the map changed since you opened the editor"
     assert_error(save(client, run_id, edited(edited()), 3), 409, "conflict")  # not a version
-    assert kinds(client.get(f"/runs/{run_id}").json()) == [(1, "read"), (2, "edit")]
+    assert kinds(client.get(f"/runs/{run_id}").json()) == [(1, "drawn"), (2, "edit")]
 
 
 def test_row14_a_layout_that_breaks_the_contract(client: TestClient) -> None:
@@ -437,7 +437,7 @@ def test_row14_a_layout_that_breaks_the_contract(client: TestClient) -> None:
         415,
         "unsupported_media_type",
     )
-    assert kinds(client.get(f"/runs/{run_id}").json()) == [(1, "read")]
+    assert kinds(client.get(f"/runs/{run_id}").json()) == [(1, "drawn")]
 
 
 def test_row14_a_body_over_a_megabyte(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -452,7 +452,7 @@ def test_row15_an_unchanged_map_on_a_done_run(client: TestClient) -> None:
     # an `outside` point nobody answered is dropped on save, so this is the same map too
     stray = {**sample_layout(), "outside": [[1.0, 1.0]]}
     assert_error(save(client, run_id, stray, 1), 422, "no_change")
-    assert kinds(client.get(f"/runs/{run_id}").json()) == [(1, "read")]
+    assert kinds(client.get(f"/runs/{run_id}").json()) == [(1, "drawn")]
 
 
 def test_row16_no_such_run(client: TestClient) -> None:

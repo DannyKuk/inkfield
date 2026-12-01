@@ -124,6 +124,7 @@ export function deriveTimeline(events: readonly RunEvent[]): Timeline {
   }
 
   const unfinished = !graph.has("scene") && !finished;
+  const drawn = !graph.has("read") && graph.has("check"); // a drawn map starts at the check
   return {
     stages: STAGES.map(({ key, name, note: plain, graph: parts }) => {
       const seen = parts.flatMap((part) => graph.get(part) ?? []);
@@ -132,6 +133,10 @@ export function deriveTimeline(events: readonly RunEvent[]): Timeline {
       let status: StageStatus =
         (["failed", "waiting", "stopped", "running"] as const).find(first) ??
         (seen.length ? "done" : "not_started");
+      if (key === "read" && drawn) {
+        status = "skipped";
+        note = "Not needed, you drew the map";
+      }
       if (key === "fix") {
         // Between rounds the bots look at the new map; the rounds are not over until the scene starts.
         if (status === "done" && unfinished) status = error ? "failed" : stoppedAs ? "stopped" : "running";

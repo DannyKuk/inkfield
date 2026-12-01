@@ -89,7 +89,10 @@ def test_create_from_layout_runs_to_the_first_question(client: TestClient) -> No
     assert run["question"]["interrupt_id"]
     assert run["layout"]["size_m"] == layout["size_m"]  # the supplied layout is version 1
     assert run["layout"]["markers"] == layout["markers"]
-    assert [v["version"] for v in run["versions"]] == [1]
+    assert [(v["version"], v["stage"], v["note"]) for v in run["versions"]] == [
+        (1, "drawn", "Drawn")
+    ]
+    assert "read" not in [s["stage"] for s in run["stages"]]  # a drawn map is not read
 
 
 def test_create_from_image_stores_it_without_metadata(

@@ -20,6 +20,8 @@ A play more than 15 points from 50% counts two misses, not one ([rule](../decisi
 
 **Spend (live 2026-12-01):** 26 live requests, **$0.026737** (round 1's 12 requests replayed); run ledger $0.034361 with them. The 22 recordings that only the old paper run used were deleted; `bot_games.json` gained the games of the new rounds and of the end-to-end test's path (round 3 and the two fences).
 
+**Re-recorded for #419 (live 2026-12-01):** rule 9 reads the fenced maps of round 4 differently, so its prompts changed: 8 live requests, **$0.009406** (rounds 1–3 replayed). Same outcome, the same cards and approvals; run ledger $0.035531 over 40 requests. 6 recordings the run no longer uses are removed.
+
 ## Bots that play for X (#358), re-recorded 2026-11-30
 
 Same prompt (v2) and ranking; the bots now fight slower with distance, take 4 hits and play rounds of about 20 s ([playing for X](../decisions/bots.md#playing-for-x-slower-fights-the-anchor-retakes-x-2026-11-30-358-confirmed-by-the-user)). Every bot number in Luna's map text changed, so all three runs were re-recorded.

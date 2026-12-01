@@ -15,10 +15,14 @@ from app.rules.config import Config, load_config
 from app.rules.grid import (
     CELL_M,
     EDGE_TOLERANCE_M,
+    STRAIGHT_DEG,
+    TIE_M,
     WALL_THICKNESS_M,
     Grid,
     _mark_capsule,
     _mark_polygon,
+    mark_walls,
+    onward,
 )
 from app.rules.paths import components
 
@@ -33,9 +37,7 @@ OUTLINE_REACH_M = 2.0  # a wall this close to the markers' ground can be the out
 DOUBLE_M = 3.0  # a stroke this close alongside an outline wall is that outline drawn twice
 PARALLEL_DEG = 15.0
 OVERSHOOT_M = 3.0  # a wall running on this far past a corner is the corner drawn past
-STRAIGHT_DEG = 20.0  # pieces end to end that turn less than this are one straight run
 SAME_TURN_DEG = 5.0  # tied joint ends: pieces this close to the least turn count as straight
-TIE_M = 1e-6  # joint ends this close in distance or reach tie: rounding
 STEP_M = 0.25
 BESIDE_M = 0.75  # the cell this far from a wall's centre line is right beside it, clear of the wall
 MIN_OUTLINE_M = 1.0  # the outline must run on beside a room at least this far; a safety margin
@@ -121,8 +123,7 @@ def _walls_closings(
 ) -> tuple[np.ndarray, list[Gap]]:
     """The wall cells and the closings of the layout, as the map area reads them."""
     walls = np.zeros(grid.shape, bool)
-    for w in layout.walls:
-        _mark_capsule(walls, grid.cell_m, w.a, w.b, WALL_THICKNESS_M / 2)
+    mark_walls(walls, grid.cell_m, [(w.a, w.b) for w in layout.walls])
     closings = [
         ((float(a[0]), float(a[1])), (float(b[0]), float(b[1])))
         for a, b in _closings(layout, max_gap_m, ends)
@@ -176,8 +177,7 @@ def _box_line(
     points = np.array([p for w in walls for p in w] + list(markers), float)
     line = _grown(np.concatenate([points.min(axis=0), points.max(axis=0)]), walls, markers, size_m)
     blocked = np.zeros((max(1, ceil(size_m[1] / cell_m)), max(1, ceil(size_m[0] / cell_m))), bool)
-    for a, b in walls:
-        _mark_capsule(blocked, cell_m, a, b, WALL_THICKNESS_M / 2)
+    mark_walls(blocked, cell_m, list(walls))
     pen = _Pen(Grid(size_m, cell_m, blocked), markers)
     start = line
     while (sides := pen.sides(line)) is not None and sides.any():
@@ -436,7 +436,7 @@ class _Ends:
     nearest: np.ndarray  # (ends, targets, 2) the nearest point on it
     dist: np.ndarray  # (ends, targets) metres to it; its own wall inf, a gap inf but within it
     ahead: np.ndarray  # (ends, targets) it lies ahead of the end, or a little behind square
-    touch: np.ndarray  # (ends, targets) the end sits on that wall: joined there; never a gap
+    touch: np.ndarray  # (ends, targets) the end sits on that wall or gap: joined there
     runs: np.ndarray  # (targets,) a label per straight wall, a gap its pieces'
 
     @property
@@ -468,6 +468,10 @@ def _wall_ends(layout: Layout) -> _Ends:
     g_raw, g_nearest, g_dist, g_along = _feet(ends, outward, ends[k], ends[f] - ends[k])
     ahead = np.concatenate([along >= square, g_along >= behind_square * g_dist], axis=1)
     tie = np.hypot(*(ends[f] - ends[k]).T) <= TIE_M  # pieces meeting a rounding error apart
+    # an end on the gap sits on that wall, as on a piece; the joint's own two ends are its pieces
+    g_touch = (g_dist <= WALL_THICKNESS_M) & ~tie[None]
+    g_touch &= (g_along >= behind_square * g_dist - 1e-9) | (runs[owner][:, None] != runs[owner[k]])
+    g_touch[k, np.arange(len(k))] = g_touch[f, np.arange(len(k))] = False
     g_dist[(g_raw <= 0.0) | (g_raw >= 1.0) | tie[None]] = np.inf
     return _Ends(
         ends,
@@ -476,7 +480,7 @@ def _wall_ends(layout: Layout) -> _Ends:
         np.concatenate([nearest, g_nearest], axis=1),
         np.concatenate([dist, g_dist], axis=1),
         ahead,
-        np.concatenate([touch, np.zeros(g_dist.shape, bool)], axis=1),
+        np.concatenate([touch, g_touch], axis=1),
         np.concatenate([runs, runs[owner[k]]]),
     )
 
@@ -666,10 +670,7 @@ class _Walls:
     @cached_property
     def onward(self) -> np.ndarray:
         """(ends, ends): two walls that meet end to end and run straight on."""
-        owner = np.tile(np.arange(len(self.a)), 2)
-        outward = np.concatenate([-self.unit, self.unit])
-        straight = -(outward @ outward.T) >= np.cos(np.radians(STRAIGHT_DEG))
-        return straight & (self.apart <= WALL_THICKNESS_M) & (owner[:, None] != owner[None])
+        return onward(self.a, self.b)
 
     @cached_property
     def joints(self) -> tuple[np.ndarray, np.ndarray]:
@@ -874,6 +875,47 @@ def _doubled(
                 continue
             foot = a[j] + t[beside, None] * d[j]
             loose[i][np.flatnonzero(beside)[_at(grid, near_held, foot)]] = True
+        loose[i] |= _beside_joints(walls, grid, near_held, i, points)
+
+
+def _beside_joints(
+    walls: _Walls, grid: Grid, near_held: np.ndarray, i: int, points: np.ndarray
+) -> np.ndarray:
+    """Per point of wall i, whether the nearest point of another straight run (its pieces and
+    gaps) is at a joint, on the gap or a piece's end there, as on the outer side of a kink or
+    beside a piece set off to the side: the joint is the wall there."""
+    n = len(walls.a)
+    k, f = walls.joints
+    found = np.zeros(len(points), bool)
+    if not k.size:
+        return found
+    owner = np.tile(np.arange(n), 2)
+    a, d, of = walls.segments
+    mine = (of == i) | (np.concatenate([np.arange(n), owner[f]]) == i)
+    rel = points[:, None, :] - a[None]
+    t = np.clip((rel * d[None]).sum(axis=2) / np.maximum((d**2).sum(axis=1), 1e-24), 0.0, 1.0)
+    dist = np.hypot(*(rel - t[..., None] * d[None]).transpose(2, 0, 1))  # (points, segments)
+    run = walls.runs[of]
+    # the stroke runs alongside the pieces at the joint, whichever way the gap between them runs
+    pairs = (owner[k] != i) & (owner[f] != i) & (walls.runs[owner[k]] != walls.runs[i])
+    pairs &= np.minimum(walls.sin[i, owner[k]], walls.sin[i, owner[f]]) <= np.sin(
+        np.radians(PARALLEL_DEG)
+    )
+    # each piece runs on past the other's end: two ends facing away within a run are no joint
+    ends, outward = np.concatenate([walls.a, walls.b]), np.concatenate([-walls.unit, walls.unit])
+    far = (np.concatenate([k, f]) + n) % (2 * n)
+    on = ((ends[far] - ends[np.concatenate([f, k])]) * outward[np.concatenate([f, k])]).sum(axis=1)
+    pairs &= (on[: len(k)] > 0) & (on[len(k) :] > 0)
+    for r in np.unique(walls.runs[owner[k[pairs]]]):
+        nearest = dist[:, (run == r) & ~mine].min(axis=1)
+        for j in np.flatnonzero(pairs & (walls.runs[owner[k]] == r)):
+            to_gap = dist[:, n + j]
+            beside = (to_gap <= nearest + EDGE_TOLERANCE_M) & (to_gap > WALL_THICKNESS_M)
+            beside &= to_gap <= DOUBLE_M
+            if beside.any():
+                foot = a[n + j] + t[beside, n + j][:, None] * d[n + j]
+                found[np.flatnonzero(beside)[_at(grid, near_held, foot)]] = True
+    return found
 
 
 def _behind_rooms(

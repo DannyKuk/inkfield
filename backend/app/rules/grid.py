@@ -11,6 +11,8 @@ from app.layout import Layout
 
 CELL_M = 0.5
 WALL_THICKNESS_M = 0.4
+STRAIGHT_DEG = 20.0  # pieces end to end that turn less than this are one straight run
+TIE_M = 1e-6  # joint ends this close in distance or reach tie: rounding
 # a capsule blocks a cell only when it comes this much nearer than its radius, so float noise on
 # a cell line never adds or drops a row
 EDGE_TOLERANCE_M = 1e-9
@@ -35,8 +37,7 @@ class Grid:
         width, depth = layout.size_m
         rows, cols = max(1, ceil(depth / cell_m)), max(1, ceil(width / cell_m))
         blocked = np.zeros((rows, cols), bool)
-        for wall in layout.walls:
-            _mark_capsule(blocked, cell_m, wall.a, wall.b, WALL_THICKNESS_M / 2)
+        mark_walls(blocked, cell_m, [(w.a, w.b) for w in layout.walls])
         for cover in layout.covers:  # low and full both block movement
             _mark_polygon(blocked, cell_m, cover.points)
         return cls((width, depth), cell_m, blocked)
@@ -145,6 +146,36 @@ class Grid:
         return csr_matrix(
             (np.concatenate(cost), (np.concatenate(src), np.concatenate(dst))), shape=(n, n)
         )
+
+
+def onward(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """(ends, ends), a ends then b ends: two walls that meet end to end and run straight on."""
+    n = len(a)
+    d = b - a
+    unit = d / np.maximum(np.hypot(*d.T), 1e-12)[:, None]
+    ends, outward = np.concatenate([a, b]), np.concatenate([-unit, unit])
+    apart = np.hypot(*(ends[:, None, :] - ends[None]).transpose(2, 0, 1))
+    straight = -(outward @ outward.T) >= np.cos(np.radians(STRAIGHT_DEG))
+    owner = np.tile(np.arange(n), 2)
+    return straight & (apart <= WALL_THICKNESS_M) & (owner[:, None] != owner[None])
+
+
+def mark_walls(blocked: np.ndarray, cell_m: float, walls: list) -> None:
+    """Block each wall's cells and the gap at each joint, which is wall as drawn whole. A joint's
+    two ends are each other's nearest straight-on end, so a stroke ending beside a joint (a cut
+    in another wall) is not joined across to it."""
+    for a, b in walls:
+        _mark_capsule(blocked, cell_m, a, b, WALL_THICKNESS_M / 2)
+    if len(walls) < 2:
+        return
+    a, b = (np.array([w[k] for w in walls], float) for k in (0, 1))
+    ends = np.concatenate([a, b])
+    apart = np.hypot(*(ends[:, None, :] - ends[None]).transpose(2, 0, 1))
+    apart = np.where(onward(a, b), apart, np.inf)
+    first = apart <= apart.min(axis=1, keepdims=True) + TIE_M  # ties fill every tied pair
+    for k, f in zip(*np.nonzero(np.triu(first & first.T & np.isfinite(apart))), strict=True):
+        if (ends[k] != ends[f]).any():
+            _mark_capsule(blocked, cell_m, tuple(ends[k]), tuple(ends[f]), WALL_THICKNESS_M / 2)
 
 
 def first_cell(v: float, cell_m: float) -> int:

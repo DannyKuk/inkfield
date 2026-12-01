@@ -317,6 +317,34 @@ Pieces are letters in the order given; metres, y down. "Main" is the grouping be
 
 **Checks** (6000 maps each, with and without the rule): short end pieces on 30% of walls, exact or rounded end points: 2 differ → 0; on 80% of walls, exact or rounded: 0 → 0; every wall in 2.5 m pieces: 0 → 0. Maps drawn whole: the questions, and the maps with no answers and with every answer "outside", equal on all 6000. #324's maps with strokes laid from joints (2000, from and through the joint): 16 and 24 differ from drawn whole with or without the rule (#252's known limit, above). Pieces with gaps at the joints (each wall cut at 0 to 3 points, inner ends pulled back 0.02 to 0.17 m), 2000: the same 8 maps differ with and without the rule; those 8 are #427 (gapped joints), and map 4304's closing foot rounded across a cell line is #428 (float noise at a cell edge). The 6000-map check takes about 80 s on 8 processes (`cut_off_ground` on each map in pieces and drawn whole), as before.
 
+## Small gaps at joints (#427)
+
+The gapped-joint check (each wall cut at 0 to 3 points, each inner end pulled back 0.02 to 0.17 m, so gaps of 0.04 to 0.34 m: still one straight wall by the joint rule, ends within a wall's thickness of 0.4 m turning less than 20°) differs from the same map drawn whole on 8 of 2000 maps and 34 of 6000 on main (after #428). Each map was traced to the first step that differs.
+
+**Causes.**
+1. **Doubled lines (23 maps).** The check for a stroke drawn alongside the outline (#177) looks for the outline wall beside each of the stroke's samples piece by piece. A sample whose foot on the outline falls in the gap at a joint is beside no piece, so it stays drawing; drawn whole it is the outline drawn twice. One sample is enough: grown by a cell it covers ink beside the outside ground, the region counts as drawn in and is not asked about. Map 242: a stroke from (4.2, 16.51) to (3.41, 12.36) runs beside the left wall; its sample at (3.64, 13.58) faces a gap; drawn whole 49 m² is asked about, in pieces nothing. Maps 198, 242, 392, 996, 1205, 1529, 2158, 2237, 2256, 2362, 2387, 2728, 3429, 3471, 3562, 4197, 4226, 4475, 4930, 5076, 5182, 5395, 5805.
+2. **A wall cell beside the gap (4 maps: 1048, 3402, 3690, 5809).** A cell within 0.2 m of the wall drawn whole but more than 0.2 m from both piece ends at the gap is wall drawn whole and open in pieces. This is the walk grid itself (`grid.py` marks each piece on its own), so the region is one cell bigger.
+3. **A piece dropped (6 maps: 1884, 3801, 4515, 4719, 5042, 5049).** The check drops a piece when two cuts lie closer than their pulled-back ends, which leaves 0.40 to 0.52 m between the pieces left: more than a wall's thickness, so by the joint rule two strokes with free ends, closed across. Outside the 0.04 to 0.34 m this issue is about.
+4. **A closing's foot in the gap (1 map: 4040).** Drawn whole, the free end at (22.73, 40.07) closes 1.137 m to a stroke, the foot in what becomes a 0.23 m gap and just inside the 30° a closing may point behind square. In pieces the two piece ends lie 1.14158 m (behind square) and 1.14164 m (ahead); the joint rule (#217) skips the ahead one because its straight wall comes nearer, and the end closes 2.78 m to another wall. The same shift (a closing to a piece end instead of the foot in the gap) moves closings on 198, 392 and 1529 without changing a question.
+
+**Rule (cause 1).** The gap at a joint is part of the wall for the doubled-line check too, as it already is for the corner check (#257): a stroke's sample whose foot falls in the gap between two pieces that run straight on is beside the outline wall there. What counts as a joint is unchanged.
+
+**Cases.** SLANTED with a stroke drawn again 0.8, 1.6 or 2.5 m outside its bottom wall (#177's doubled rows) or 0.8 m inside; the bottom wall cut at 33 points from 10% to 90% along it, a gap at the cut. "Differ": cut points where the question or the loss after "outside" differs from the wall drawn whole (255, 394 and 481 cells out; 223 in).
+
+| # | Gap at the joint | A joint? | Expected | Main: differ of 33 (0.8 / 1.6 / 2.5 out) |
+|---|---|---|---|---|
+| 1 | 0.04 m, straight on | yes | as drawn whole | 3 / 4 / 5 |
+| 2 | 0.2 m | yes | as drawn whole | 11 / 26 / 22 |
+| 3 | 0.34 m, the check's largest | yes | as drawn whole | 14 / 33 / 28 |
+| 4 | 0.39 m | yes | as drawn whole | 15 / 33 / 28 |
+| 5 | 0.41 or 0.45 m | no: over a wall's thickness, two strokes | as main: a closing crosses it, nothing beside the gap | 15 / 33 / 28 |
+| 6 | Any of these, the stroke 0.8 m inside | either | as drawn whole | 0 |
+| 7 | 0.3 m, the second piece turned 25° (a corner) | no straight run | as the corner drawn joined | 0 (1.6 out) |
+| 8 | 0.3 m, the second piece turned 2° either way | yes | as the kinked wall drawn joined | 26 and 26 (1.6 out) |
+| 9 | Cause 2: a cell beside the gap | yes | as drawn whole | one cell more on 4 of 6000 maps |
+| 10 | Cause 3: 0.40 to 0.52 m left by a dropped piece | no | as main | 6 of 6000 maps differ |
+| 11 | Cause 4: a free end's nearest point on a straight wall in the gap, ahead | yes | closed to the foot in the gap, as drawn whole | 1 of 6000 maps |
+
 ## Answers that clash (#253)
 
 Some regions are reached only through two other asked regions. When both are answered "outside", the first is cut off whatever its own answer, so "part of the map" doesn't hold. Before, it went without a word.

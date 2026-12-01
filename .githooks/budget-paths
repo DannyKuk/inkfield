@@ -2,6 +2,8 @@
 # One extended regex per line, matched against repo-relative paths. When unsure, add the path.
 # The bots, and the modules they import (rules grid, sight, paths, map_area, config; layout; themes)
 ^backend/app/bots/
+# Package inits on the import chain
+^backend/app/(agent/|scene/)?__init__\.py$
 # Fix rounds: rank, variants and the rule checks they run
 ^backend/app/fixes/
 ^backend/app/rules/
@@ -13,7 +15,9 @@
 ^config/(rules|fix_rounds)\.toml$
 # The tests themselves and their helpers
 ^backend/tests/(test_bots_big_maps|test_fix_rank|conftest|timing|bot_games)\.py$
+# The maps the budget tests time
+^backend/tests/fixtures/(paper|digital)-sketch\.layout\.json$
 # A numpy or scipy bump changes speed
 ^backend/(pyproject\.toml|uv\.lock)$
 # The scripts that decide whether they run
-^(\.githooks/budget-paths|scripts/test\.sh)$
+^(\.githooks/budget-paths|scripts/test\.sh|backend/tests/test_budget_paths\.py)$

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs the CI checks locally before every push, because CI is paused (docs/decisions/ci.md).
-# Secret scan always; backend or frontend checks only when the pushed commits touch them.
+# Secret scan always; backend or frontend checks only when the pushed commits touch them
+# (the backend also when they touch a path in .githooks/budget-paths).
 # Checks the pushed commit: in the worktree that has it checked out, else in a temporary worktree.
 # Skip once: git push --no-verify. Run the bots' time-budget tests anyway: MAP_PROTOTYPER_BUDGET=run git push
 set -euo pipefail
@@ -31,13 +32,17 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   if [[ -n $base ]]; then changed=$(git diff --name-only "$base" "$local_sha")
   else changed=$'backend/\nfrontend/' # unknown base: check everything
   fi
-  if [[ -n $base && ${MAP_PROTOTYPER_BUDGET:-} != run ]] \
-    && ! grep -qE "$(grep -vE '^(#|$)' "$root/.githooks/budget-paths")" <<<"$changed"; then
+  budget_hit=0
+  grep -qE "$(grep -vE '^(#|$)' "$root/.githooks/budget-paths")" <<<"$changed" && budget_hit=1
+  if [[ -n $base && $budget_hit == 0 && ${MAP_PROTOTYPER_BUDGET:-} != run ]]; then
     budget=skip
   fi
   parts=(secrets)
-  # config/ and prompts/ feed the backend tests' recordings and bot results
-  grep -qE '^(backend|config|prompts)/' <<<"$changed" && parts+=(backend)
+  # config/ and prompts/ feed the backend tests' recordings and bot results; a budget path or
+  # forcing the budget tests also runs the backend part
+  if grep -qE '^(backend|config|prompts)/' <<<"$changed" || [[ $budget_hit == 1 || ${MAP_PROTOTYPER_BUDGET:-} == run ]]; then
+    parts+=(backend)
+  fi
   grep -q '^frontend/' <<<"$changed" && parts+=(frontend)
 
   dir=$(worktree_at "$local_sha")

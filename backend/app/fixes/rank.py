@@ -1,12 +1,13 @@
 """Bots play a fix round's options, rank them, and re-test the best on fresh seeds."""
 
+import math
 from collections.abc import Callable, Sequence
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
 from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 from app.bots import PlaytestResult, run
-from app.bots.playtest import DEFAULT_WORKERS
+from app.bots.playtest import DEFAULT_WORKERS, Pairs, capped_prefix, play_pairs, summarise
 from app.fixes.actions import ActionRefused, FixAction
 from app.fixes.config import load_config
 from app.fixes.cost import change_cost
@@ -27,6 +28,8 @@ IMPROVE_POINTS: float = _CFG["improve_points"]
 _EPS = 1e-9  # 3 points apart in a share of 0.5 must not miss the band by float noise
 _SEED_STEP = 100  # per round, so no two rounds share seeds
 _RETEST_OFFSET = 50  # the re-test's seeds differ from the first play's
+_MIN_PART = 50  # pairs: a smaller part costs more in its arena than it saves
+_ROOM = 1.1  # parts cover this much more than a first play predicts, so a re-test rarely runs on
 
 
 class Scored(Protocol):
@@ -130,6 +133,23 @@ def _play(
     return failing, run(layout, rounds, seed, workers=1, max_ticks=cap)
 
 
+def _play_part(
+    layout_json: str, rounds: int, seed: int, part: tuple[int, int, float], failing: int | None
+) -> tuple[int | None, Pairs]:
+    """Pairs `start` to `stop` of `_play`'s capped run, stopping at `max_ticks` of their own, in
+    a pool process; the first part checks the rules unless the failing count is given."""
+    layout = Layout.model_validate_json(layout_json)
+    start, stop, max_ticks = part
+    if start == 0 and failing is None:
+        failing = failing_must(check(layout))
+    return failing, play_pairs(layout, rounds, seed, start, stop, max_ticks)
+
+
+def _splits(n: int, workers: int) -> list[int]:
+    """Parts per option: idle workers share the options' rounds, one option to a worker."""
+    return [1] * n if n >= workers else [workers // n + (i < workers % n) for i in range(n)]
+
+
 class BotRound:
     """The bots' work for one fix round: `test` the options of each model call, then `retest`.
 
@@ -157,6 +177,7 @@ class BotRound:
         self.options: list[Option] = []
         self.proposals = 0
         self._failing: dict[str, int] = {}  # by layout JSON, from validation: no second check
+        self._pairs: dict[str, float] = {}  # by layout JSON: pairs a play needed per round asked
         self._pool: ProcessPoolExecutor | None = None
 
     def __enter__(self) -> BotRound:
@@ -266,13 +287,59 @@ class BotRound:
             for i, job in enumerate(jobs):
                 results[i] = _play(*job)
                 report(i + 1)
-        elif jobs:
+        else:
             if self._pool is None:
                 self._pool = ProcessPoolExecutor(self.workers)
-            futures = {self._pool.submit(_play, *job): i for i, job in enumerate(jobs)}
-            for finished, future in enumerate(as_completed(futures), 1):
-                results[futures[future]] = future.result()
+            for finished, i, result in self._play_parts(jobs, layouts):
+                results[i] = result
                 report(finished)
-        for text, (failing, _) in zip(texts, results, strict=True):  # type: ignore[misc]
+        for text, (failing, result) in zip(texts, results, strict=True):  # type: ignore[misc]
             self._failing[text] = failing  # a re-test of the same layout needs no second check
+            if result.capped:
+                self._pairs[text] = result.rounds / rounds
         return results  # type: ignore[return-value]
+
+    def _play_parts(self, jobs: list[tuple[str, int, int, int | None]], layouts: list[Layout]):
+        """Yields (options finished, index, result) as options finish; idle workers split an
+        option's seeds into consecutive parts, and the result is the one a single play gives."""
+        assert self._pool is not None
+        rounds = jobs[0][1]
+        cap = 2 * rounds * MAX_TICKS_PER_ROUND
+        parts: list[list[Pairs | None]] = []
+        ends: list[int] = []  # the last seed the parts cover, per option
+        failing: list[int | None] = [None] * len(jobs)
+        pending: dict[Future, tuple[int, int]] = {}
+
+        def submit(i: int, start: int, stop: int, max_ticks: float) -> None:
+            text, _, seed, known = jobs[i]
+            part = (start, stop, max_ticks)
+            future = self._pool.submit(_play_part, text, rounds, seed, part, known)  # type: ignore[union-attr]
+            pending[future] = (i, len(parts[i]))
+            parts[i].append(None)
+
+        for i, k in enumerate(_splits(len(jobs), self.workers)):
+            share = self._pairs.get(jobs[i][0])
+            end = rounds if share is None else min(rounds, math.ceil(share * rounds * _ROOM))
+            k = max(1, min(k, end // _MIN_PART))
+            parts.append([])
+            ends.append(end)
+            for j in range(k):
+                submit(i, end * j // k, end * (j + 1) // k, cap)
+        finished = 0
+        while pending:
+            done, _ = wait(pending, return_when=FIRST_COMPLETED)
+            for future in done:
+                i, j = pending.pop(future)
+                got, parts[i][j] = future.result()
+                if j == 0:
+                    failing[i] = got
+                if any(p is None for p in parts[i]):
+                    continue
+                normal, swapped, ticks = capped_prefix(parts[i], cap)  # type: ignore[arg-type]
+                if ticks < cap and ends[i] < rounds:  # the parts ran out before the cap
+                    submit(i, ends[i], rounds, cap - ticks)
+                    ends[i] = rounds
+                    continue
+                finished += 1
+                result = summarise(layouts[i], jobs[i][2], rounds, normal, swapped)
+                yield finished, i, (failing[i], result)

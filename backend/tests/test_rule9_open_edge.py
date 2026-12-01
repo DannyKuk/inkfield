@@ -654,3 +654,14 @@ def test_a_gap_beside_a_fences_end_is_not_plugged_past_it():
     data["covers"].append({"points": rect(6.9, 8.6, 7.9, 9.6), "height": "low"})
     layout = Layout.model_validate(data)
     assert passages(layout) == passages(as_covers(layout)) == (1, [(26.9, 6.9)])
+
+
+def test_a_gap_past_a_fences_end_is_not_cut_by_it():
+    # loose(30), border fences 0.6 m in, a 0.5 m crate by a fence's end: the gaps on either side
+    # of the crate run past the fence's end, not through it; both count, as with a plain cover
+    layout = nudged(borders_only(loose(30)), 0.6, (25, 15))
+    data = layout.model_dump()
+    data["covers"].append({"points": rect(21.6, 6.86, 22.1, 7.36), "height": "low"})
+    layout = Layout.model_validate(data)
+    assert passages(layout) == passages(as_covers(layout))
+    assert passages(layout)[0] == 3

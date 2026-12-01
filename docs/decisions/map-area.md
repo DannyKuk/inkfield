@@ -393,3 +393,20 @@ Code: `find_clashes`, `clash_ask` and `settle_clashes` in `app/reader/outside.py
 **Speed.** `box_line` is cached per walls and markers, and each side is tried at most 3 cells out, labelling only the box's own cells. Uncached, best of 5: 1–2 ms on the samples and rows 1 and 13; on a 250 × 250 m sheet with one wall and a small box (review's worst cases: (20, 10)-(20, 40) with B at (22, 25); (150, 50)-(150, 200) with B at (152, 120)) 1.9 and 1.4 ms; at the caps (150 walls) 12 ms with no pen and 21 ms with a marker penned in a corner. A first version walked each side out one cell at a time to the sheet's edge, labelling the whole sheet each step: 372 and 199 ms on the review's cases.
 
 Code: `box_line` and `_Pen` in `app/rules/map_area.py` (used by `_box` and by the border's line); tests `test_the_box_*` in `backend/tests/test_map_area.py`, one per row (row 12: the move-cap tests in `test_fix_validate.py`).
+
+## Float noise at a cell edge (#428)
+
+**Problem.** Map 4304 (#400) closes a gap to a foot at y 24.7 in pieces and 24.699999999999996 drawn whole. A wall is a capsule of radius 0.2 m; 24.7 − 0.2 lands on the 24.5 cell line, so the row above it was blocked for one foot and not the other (5 cells against 10): the band of rows came from the rounded 24.5, while the distance test on the row past it gave 0.1999999999999993 < 0.2. A last-bit difference should not add or take away a row of blocked cells.
+
+**Rule.** A capsule (any wall, closing or shut gap on the 0.5 m or 0.1 m grid) blocks a cell when the segment comes nearer to the cell than its radius minus 1e-9 m (`EDGE_TOLERANCE_M` in `app/rules/grid.py`). So a wall that only touches a cell (distance equal to the radius, give or take float noise) never blocks it; real geometry is thinned by at most 1e-9 m, never fattened. Covers (`_mark_polygon`) are unchanged.
+
+| # | Distance from segment to cell | Before | After |
+|---|---|---|---|
+| 1 | exactly the radius (touches the cell's edge) | not blocked, or blocked when rounding gave a hair less | not blocked |
+| 2 | radius − 4e-15 (map 4304's foot, either value) | blocked or not, by which side of the line the rounding fell and whether the band reached the row | not blocked |
+| 3 | radius + 4e-15 | not blocked | not blocked |
+| 4 | radius − 1e-6 | blocked | blocked |
+| 5 | radius + 1e-6 | not blocked | not blocked |
+| 6 | 0 (runs through the cell) | blocked | blocked |
+
+Both ends of a capsule (end − radius on a lower cell line, end + radius on an upper one) and both axes follow the same rule, on both grids. Code: `_mark_capsule` in `app/rules/grid.py`; tests `test_float_noise_at_a_cell_edge_*` in `backend/tests/test_rules_grid_capsule.py`.

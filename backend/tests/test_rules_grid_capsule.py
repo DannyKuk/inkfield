@@ -12,6 +12,7 @@ import pytest
 from app.layout import Layout
 from app.rules.grid import (
     CELL_M,
+    EDGE_TOLERANCE_M,
     WALL_THICKNESS_M,
     Grid,
     _mark_capsule,
@@ -35,7 +36,7 @@ def whole_box(blocked: np.ndarray, cell_m: float, a, b, radius: float) -> None:
     if window is None:
         return
     row0, col0, x0, y0, x1, y1 = window
-    hit = _segment_box_distance(a, b, x0, y0, x1, y1) < radius
+    hit = _segment_box_distance(a, b, x0, y0, x1, y1) < radius - EDGE_TOLERANCE_M
     blocked[row0 : row0 + hit.shape[0], col0 : col0 + hit.shape[1]] |= hit
 
 
@@ -138,7 +139,10 @@ def test_walls_on_a_band_edge_nudged_by_ulps_match(cell_m: float) -> None:
 def test_a_nearly_flat_wall_on_a_band_edge_loses_no_cell() -> None:
     a, b = (5.0, 8.299999999999997), (30.0, 8.300000000000002)
     new, old = both((60, 80), CELL_M, a, b, 0.2)
-    assert old.sum() == 79
+    assert old.sum() == 52  # touching the 8.5 line within float noise doesn't block row 17
+    assert np.array_equal(new, old)
+    new, old = both((60, 80), CELL_M, a, b, 0.2 + 1e-7)
+    assert old.sum() == 104  # reaching past it does, along the whole wall
     assert np.array_equal(new, old)
 
 
@@ -165,3 +169,32 @@ def test_long_diagonals_are_not_priced_by_their_box() -> None:
         return best
 
     assert cpu(_mark_capsule) * 5 < cpu(whole_box)  # about 40 times in practice
+
+
+@pytest.mark.parametrize("foot", [24.7, 24.699999999999996])
+def test_float_noise_at_a_cell_edge_marks_the_same_cells(foot: float) -> None:
+    grid = np.zeros((80, 80), bool)
+    _mark_capsule(grid, CELL_M, (10.25, foot), (12.25, foot), 0.2)
+    assert grid.sum() == 5 and set(np.nonzero(grid)[0]) == {49}
+
+
+@pytest.mark.parametrize("cell_m", [CELL_M, 0.1])
+@pytest.mark.parametrize("axis", [0, 1])
+@pytest.mark.parametrize("side", [-1, 1])
+@pytest.mark.parametrize(
+    ("gap", "blocked"),
+    [(0.0, False), (-4e-15, False), (4e-15, False), (-1e-6, True), (1e-6, False)],
+)
+def test_float_noise_at_a_cell_edge_follows_the_table(cell_m, axis, side, gap, blocked) -> None:
+    radius, line = 0.2, 40 * cell_m  # the cell line between index 39 and 40
+    # the wall's end sits `radius + gap` from the line, the wall running away from it
+    end = line - side * (radius + gap)
+    far = end - side * 3.0
+    a, b = (end, 5.25), (far, 5.25)
+    if axis == 1:
+        a, b = (5.25, end), (5.25, far)
+    grid = np.zeros((200, 200), bool)
+    _mark_capsule(grid, cell_m, a, b, radius)
+    beyond = 40 if side == 1 else 39  # the cell across the line from the wall
+    cells = grid[beyond, :] if axis == 1 else grid[:, beyond]
+    assert cells.any() == blocked

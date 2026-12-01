@@ -11,6 +11,9 @@ from app.layout import Layout
 
 CELL_M = 0.5
 WALL_THICKNESS_M = 0.4
+# a capsule blocks a cell only when it comes this much nearer than its radius, so float noise on
+# a cell line never adds or drops a row
+EDGE_TOLERANCE_M = 1e-9
 
 _DIAGONAL = 2**0.5
 # (d_row, d_col, cost factor): the 8 moves
@@ -173,7 +176,8 @@ def _mark_capsule(
     b: tuple[float, float],
     radius: float,
 ) -> None:
-    """Block every cell the segment passes within `radius` of, testing only cells in its band."""
+    """Block every cell the segment passes within `radius` (less the tolerance) of, testing only
+    cells in its band."""
     window = _window_rows(
         blocked,
         cell_m,
@@ -213,7 +217,8 @@ def _mark_capsule(
         + np.repeat(first, count)
     )
     x0, y0 = col * cell_m, row * cell_m
-    hit = _segment_box_distance(a, b, x0, y0, (col + 1) * cell_m, (row + 1) * cell_m) < radius
+    distance = _segment_box_distance(a, b, x0, y0, (col + 1) * cell_m, (row + 1) * cell_m)
+    hit = distance < radius - EDGE_TOLERANCE_M
     blocked[row[hit], col[hit]] = True
 
 

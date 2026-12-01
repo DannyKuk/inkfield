@@ -68,6 +68,8 @@ class Arena:
         self.x_xy = self.xy(self.x)
         self.x_index = self.index(self.x)
         self._los: dict[tuple[int, int], bool] = {}
+        self.seen_cells = self._los  # read-only for the rounds: (lower, higher) cell -> sight
+        self.near_x: dict[int, bool] = {}  # by cell: within capture reach of X and seeing it
         self._low = [
             np.asarray(c.points, dtype=np.float64) for c in layout.covers if c.height == "low"
         ]

@@ -6,11 +6,16 @@ The stub round and canned check and playtest reports; nothing calls a model.
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 from app.agent import stubs
 from app.agent.fix_contract import RETRY, SKIP, STOP
 from app.agent.runs import InvalidAnswer, RunStatus
+from app.layout import Layout
+from app.rules.config import load_config
+from app.rules.grid import Grid
+from app.rules.map_area import map_area, open_gaps
 from app.settings import Settings
 from tests.test_pipeline import Calls, answer, start_run, state_of, with_runner
 
@@ -370,6 +375,29 @@ def test_an_edit_after_an_approved_fence_keeps_it_and_offers_nothing_more(
     run = edit_and_go_on(settings, run.id, edited, 3, calls)
     assert (run.status, calls.order) == (RunStatus.DONE, ["check", "playtest", "openings", "scene"])
     assert scene_of(settings, run.id)["layout_version"] == 4
+
+
+def test_an_edit_that_takes_the_approved_fence_out_keeps_the_ground_behind_off_the_map(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    canned(monkeypatch, passing(), FAIR)
+    run = start_run(settings)
+    card = run.question["options"][0]
+    run = reply(settings, run, card["id"])  # version 2: the gap's fence
+    run = reply(settings, run, run.question["options"][0]["id"])  # version 3: the edge's
+    first, _, fenced = [v["layout"] for v in state_of(settings, run.id)["layout_versions"]]
+    gap_fence = card["after"]["covers"][-1]
+    unfenced = {**fenced, "covers": [c for c in fenced["covers"] if c != gap_fence]}
+    assert len(unfenced["covers"]) == len(fenced["covers"]) - 1  # the edge's fence stays
+    run = edit_and_go_on(settings, run.id, unfenced, 3)
+    assert [o["label"] for o in run.question["options"]] == [card["label"]]  # offered again
+    edited = Layout.model_validate(state_of(settings, run.id)["layout_versions"][-1]["layout"])
+    assert edited.outside == Layout.model_validate(first).outside
+    grid, max_gap = Grid.from_layout(edited), load_config()["map_area"]["max_gap_m"]
+    on_map = map_area(edited, grid)
+    assert (on_map == map_area(Layout.model_validate(first), grid)).all()
+    closing = (card["actions"][0]["a"], card["actions"][0]["b"])  # where the barrier stands
+    assert any(np.allclose(gap, closing) for gap in open_gaps(edited, grid, ~on_map, max_gap))
 
 
 def test_an_edit_runs_the_rounds_of_its_own_pass_before_the_openings_step(

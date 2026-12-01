@@ -233,9 +233,82 @@ Mirrored map, spawn_a share, 500 rounds per side, seed 0:
 | 3 | #149's off-lane cover, 1 x 1 m, 4.4 m from X, only on A's side (only B's: 27.6%; both: 51.5%; neither: 50.9%) | 73.8% | Helps its owner (`test_cover_off_the_lanes_on_a_side_moves_its_share_up`) |
 | 4 | A cover seeing X from both sides, on the mirror line | 50.6% | 45-55% |
 | 5 | Cover far from X or off the fights | As row 2 | No change |
-| 6 | Cover in the doorway A's rushers use, 15 m from X | 39.6% | The cover's shield never applied; it moved B's anchor spot (5 m from X instead of 10 m). Followed in #429 |
+| 6 | Cover in the doorway A's rushers use, 15 m from X | 39.6% | The cover's shield never applied; it moved B's anchor spot (5 m from X instead of 10 m). Traced in #429 (below) |
 | 7 | A map with no X | | Can't happen: the objective is required |
 | 8 | X inside a full cover or wall | | Nobody is ever on X (§20.1); the cover rule is unchanged |
+
+## A doorway cover moves the other team's anchor (2026-12-01, #429; accepted limit, confirmed by the user 2026-12-01)
+
+**Decision:** no bot change; an accepted limit. A low cover that blocks ground on a route can move the other team's anchor to another hold spot, and that swung the share by 13–14 points on the doorway placements measured, although nobody fights behind the cover. A fix round reads that swing as the cover's effect. No score change tried removed it beyond one map (see "Tried, not built" below).
+
+**Map:** `mirrored()` without its two side low covers, plus a 2 x 2 m low cover at x 18–20, y 21–23, in the doorway A's rushers use, 15 m from X. Spawn_a share, 500 rounds per side, seeds 0–4 pooled: **51.5% [50.1, 52.9] without the cover, 38.4% [37.1, 39.8] with it** (seed 0: 50.9% and 39.1%). The same cover at x 20–22 gives #397's 39.6% on seed 0 (37.2% [35.8, 38.5] pooled). So the plain mirrored map stays at 45–55% only without the doorway cover; that is the limit.
+
+**Cause (traced): the route, not sight.** The bots' sight ignores low cover; the cover only blocks ground.
+- A's rush lane, the route B's hold spot is scored against, moves from y 22.25 to y 20.75 inside A's spawn room to pass the cover (49 → 50 cells, 28.6 → 28.9 m).
+- Through the doorway, B's spots then see more of it: the usual spot (39.75, 34.25), 10 m from X, sees 29 of 50 cells (was 23 of 49); the spot (35.25, 30.75), 5 m from X, sees 30. The one extra cell is (16.25, 20.75), 4 m inside A's spawn room.
+- The score is cells seen + 3 next to low cover − 4 × openness. Without the cover the two spots tie on cells and the openness gap (0.125 points) decides; with it, that one cell decides (today's sampling: 15 against 14 of 25 samples, a gap of 0.875).
+- The spot alone carries the swing: B forced to its usual spot on the map with the cover gives 51.1% and 48.1% (seeds 0, 1); B forced to the 5 m spot without the cover 39.7% and 42.1%.
+- A second, smaller cliff: the score samples every (cells ÷ 25)th lane cell, so at 50 cells it samples half of them. It is not the cause here (scoring every cell gives the same move), but it moves spots by itself.
+
+How often: of 36 placements of a 2 x 2 m cover around that doorway (x 18–23, y 17–24), 8 move an anchor's spot today (5 when every lane cell is scored). On the samples, a 2 x 2 m low cover beside a rush lane (every 3 m, four sides) moves the other team's anchor 10 of 48 times on paper and 9 of 52 on digital; the share effect there was not measured.
+
+**What a cover no bot fights behind should change about the anchor's spot.** Mirrored map, B's spot; "margin 1" is the tie margin below.
+
+| # | Case | Should | Today | Margin 1 |
+|---|---|---|---|---|
+| 1 | No cover | (39.75, 34.25), 10 m from X | yes | yes |
+| 2 | Doorway cover; A's route moves 1.5 m inside its spawn room | No change: the ground near X to watch is the same | Moves to 5 m; 38.4% | No change; 49.1% [47.7, 50.5] |
+| 3 | Doorway covers on both sides | Mirrored, no change | Both anchors move to 5 m (mirrored) | No change |
+| 4 | `mirrored()`'s side covers, 13 m from X | No change | No change | No change |
+| 5 | 1 x 1 m low cover next to B's spot | May move next to it (+3: anchors like cover) | Moves 0.5 m to (39.75, 34.75) | Same |
+| 6 | Cover closing the doorway (x 19–21, y 17–23); A takes another way | May move: A's way in changed | (30.75, 36.25) | (38.25, 37.25) |
+| 7 | Paper or digital, a low cover beside a rush lane | No change unless the lane moves far | Moves 10/48, 9/52 | Moves 10/48, 8/52 |
+
+**Tried, not built** (throwaway scripts, no model calls):
+- **A tie margin:** spots within a margin of the best score count as equal and the anchor takes the one nearest 10 m from X. Margin 1 fixes the doorway case (49.1% against 51.5%) but only by 0.125 points, and barely helps on the samples (10 → 10 of 48, 9 → 8 of 52); margin 3 moves no spot of the 36 but also moves the plain map's anchors. Every margin moves anchor spots on all four fixture maps, so the recorded fix runs would need a live re-record.
+- **Scoring the anchor differently:** hit chance by distance, all three enemy lanes, only the lane near X, samples by metres, the lane widened to a 2 m band. None fixes the doorway case; 5 to 12 of 36 placements still move a spot.
+
+**Seen on the way, not fixed here:** the digital sample reads 43.1% on today's main (seed 0, 1000 per side) against the 51.3% #358 recorded; traced in [the next section](#the-digital-sample-reads-43-not-51-2026-12-01-477-confirmed-by-the-user-2026-12-01).
+
+## The digital sample reads 43%, not 51% (2026-12-01, #477; confirmed by the user 2026-12-01)
+
+**Decision:** keep the wall cell-edge rule (#428) and record 43% as the digital sample's reading on today's bots; it depends on where walls fall on the 0.5 m grid. Steadier bots under sub-cell moves are #480.
+
+**Finding:** before 28f1f39 the digital sample read fair at every grid alignment tried (48.4–53.7%). On main, the drawing as drawn, where some walls touch cell lines exactly, reads 43.1% (seed 0, 1000 per side), and the playtest stage pools it to 44.5% and 42.9% (seeds 0–3, 4–7), below the fair band. Paper doesn't move.
+
+**The commit:** 28f1f39, "a wall that only touches a cell no longer blocks it" ([map area](map-area.md#float-noise-at-a-cell-edge-428)). Found by bisecting main's first-parent commits from #358's merge (2609b17), seed 0, 1000 rounds per side: 2609b17 and the 3 commits tested between it and 28f1f39 (the last one its parent) read 51.3%; 28f1f39, the commit after it and main read 43.1%. On today's main with that tolerance set back to 0 in the process, digital reads 51.3% again, so nothing later adds to it.
+
+**Why (traced):**
+- The change frees 2 cells of the digital sample, each touched by a wall's edge exactly: x 54.0–54.5, y 19.0–19.5 and x 34.5–35.0, y 29.5–30.0. Nothing else in the arena changes: the same openness map, rush and careful lanes, hold spots and walk lengths.
+- Each team's flank lane (the route that avoids ground within 4 m of its rush lane) now runs through one of them. A's flank lane walks 0.5 m further north along a wall for about 3.5 m near (33, 30); B's turns the corner near (54, 19) one cell sooner and runs up to about 1.8 m from its old line down to (48, 24). Both are one cell shorter.
+- The lanes carry the whole swing. On 28f1f39's code with the old flank lanes put back (seed 0, 1000 per side):
+
+| Flank lanes | Spawn_a side |
+|---|---|
+| both new (main) | 43.1% |
+| A's old, B's new | 48.8% |
+| A's new, B's old | 47.4% |
+| both old | 51.3% (as before) |
+
+**The reading depends on the grid.** The whole drawing moved by 10 to 40 cm (walls, covers, markers), seed 0, 1000 per side, before and after 28f1f39:
+
+| Moved by (x, y) m | 0, 0 | 0.1, 0 | 0, 0.1 | 0.1, 0.1 | 0.2, 0 | 0, 0.2 | 0.25, 0.25 | 0.3, 0.1 | 0.1, 0.3 | 0.4, 0.4 | Mean |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Digital, before | 51.3 | 53.7 | 50.4 | 52.0 | 51.5 | 53.0 | 52.2 | 52.3 | 52.4 | 48.4 | 51.7 |
+| Digital, main | 43.1 | 45.9 | 50.4 | 52.1 | 46.4 | 53.0 | 52.2 | 52.3 | 52.4 | 48.4 | 49.6 |
+| Paper, main | 49.8 | 49.8 | 49.7 | 49.7 | | 49.8 | 49.8 | | | | |
+
+- On main, moves of 10 to 40 cm spread digital over about 10 points (43.1–53.0; before 28f1f39 about 5, 48.4–53.7); the largest step between two moves 10 cm apart is 7.3 points (0, 0 → 0, 0.1), before 2.6 (0, 0.1 → 0, 0.2). 28f1f39 changed the three readings with y not moved, where walls touch cell lines exactly (and 0.1, 0.1 by 0.1 point). Paper's rounds end in the spawns' standoff, so its lanes matter little.
+- The playtest stage (4 × 1000 per side, seeds 0–3 and 4–7), spawn_a side pooled: 50.4% and 49.3% before, 44.5% and 42.9% on main, below 45%.
+
+**No code bug found:** 28f1f39 decides an exact touch the same way every time (its purpose), and a cell a wall only touches is free ground; the bots then read a map 2 cells larger and pick slightly different flank lanes. What makes that matter is that one fixed flank lane per team, picked on 0.5 m cells, decides where every flanker walks in every round, so a half-metre shift of that lane moves the share by 4 to 6 points: the same kind of limit as the doorway cover above. The user accepted 43% as this map's reading on today's bots.
+
+**Checked:** the recorded fix runs (paper, no cover on A, X near B) don't include the digital sample; `test_fix_runs_recorded.py` and `test_bot_games.py` pass on main. No behaviour changed here, so no eval row and no re-record.
+
+**Options the user chose from** (option 1 chosen; option 3 is #480):
+1. Keep 28f1f39's rule and accept 43% as the digital sample's reading on today's bots, noting it is sensitive to the grid. No code change.
+2. Change the exact-touch rule back to blocking (map area): digital returns to 51.3%, but #428 measured that this direction changes the questions of 68 rather than 19 of 6000 random outlines and adds a map that differs in pieces.
+3. Make the bots steadier under sub-cell moves: play each option on a few grid offsets and pool them, or pick flank lanes per round among near-equal routes. This changes every seeded game, so the three recorded fix runs need a live re-record (73 Luna requests, about $0.06 last time) and a time check against the 40 s fix-round budget.
 
 ## Playtest time at the size caps (2026-11-30, #384)
 

@@ -519,6 +519,8 @@ Both ends of a capsule (end − radius on a lower cell line, end + radius on an 
 
 **Why thinning, not fattening.** Either direction is stable; they differ on walls whose band exactly touches a cell line, which main decided by rounding (common with coordinates rounded to 0.01 m, such as a wall at x 10.8, whose band ends on the 11.0 line). Measured on the 6000 loose outlines of the pieces checks, maps drawn whole against main: thinning changes the questions of 19 (9 gain a question, 10 grow a region by one to five cells; the wall that touched a cell line is one cell thinner there), fattening by the same 1e-9 m changes 68 and adds a gapped map that differs in pieces (34 → 35). With thinning the samples' rules results, map areas and recorded fix runs are unchanged; only the digital sample's walk grid loses 2 cells (1156 → 1154).
 
+**Effect on the bots (found later, #477).** Those 2 freed cells move both teams' flank lanes by one cell, and the digital sample's spawn_a share drops 51.3% → 43.1% (seed 0, 1000 per side); recorded as the map's reading on today's bots, see [bots](bots.md#the-digital-sample-reads-43-not-51-2026-12-01-477-confirmed-by-the-user-2026-12-01).
+
 **Checks** (6000 maps each): pieces against drawn whole, short end pieces on 30% and 80% of walls, exact and rounded end points: 0 differ before and after; pieces with gaps at the joints: 34 → 34 maps (#427). Code: `_mark_capsule` in `app/rules/grid.py`; tests `test_float_noise_at_a_cell_edge_*` in `backend/tests/test_rules_grid_capsule.py`.
 
 ### Covers (#443)

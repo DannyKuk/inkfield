@@ -6,6 +6,7 @@ from math import cos, floor, hypot, radians
 
 import numpy as np
 
+from app.layout import Layout
 from app.rules.base import RuleContext
 from app.rules.grid import WALL_THICKNESS_M, point_in_polygon
 
@@ -43,7 +44,7 @@ class Gap:
 
 def find_gaps(ctx: RuleContext, within_m: float, index: Index | None = None) -> list[Gap]:
     """The narrowest open gap under `within_m` for every pair of obstacles that are close."""
-    index = index or build_index(obstacles(ctx))
+    index = index or build_index(obstacles(ctx.layout))
     items = index.items
     gaps = []
     for i, first in enumerate(items):
@@ -68,13 +69,13 @@ def find_gaps(ctx: RuleContext, within_m: float, index: Index | None = None) -> 
     return unique
 
 
-def obstacles(ctx: RuleContext) -> list[Obstacle]:
+def obstacles(layout: Layout) -> list[Obstacle]:
     items = []
-    walls, bends = merged_walls([(w.a, w.b) for w in ctx.layout.walls])
+    walls, bends = merged_walls([(w.a, w.b) for w in layout.walls])
     for a, b in walls:
         here = tuple(p for p in (a, b) if p in bends)
         items.append(_obstacle([(*a, *b)], WALL_THICKNESS_M / 2, None, here))
-    for cover in ctx.layout.covers:
+    for cover in layout.covers:
         pts = list(cover.points)
         edges = [(*pts[k - 1], *p) for k, p in enumerate(pts)]
         items.append(_obstacle(edges, 0.0, pts))

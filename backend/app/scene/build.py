@@ -7,10 +7,10 @@ from pathlib import Path
 from typing import Any
 
 from app.layout import Layout
-from app.rules.border import one_per_hole, open_edges
+from app.rules.border import barrier_lines
 from app.rules.config import load_config
 from app.rules.grid import Grid
-from app.rules.map_area import map_area, open_gaps
+from app.rules.map_area import map_area
 from app.scene.generators import GENERATORS, edge_barrier
 from app.scene.primitives import Primitive, SceneSpec
 from app.scene.props import PROPS
@@ -50,14 +50,10 @@ def scene_spec(
         x, y = getattr(layout.markers, kind)
         run("marker", {"kind": kind, "x": x, "y": y})
     config = load_config()
-    if layout.walls:  # an opening the map area closes stays open to see through; it blocks walking
-        grid = Grid.from_layout(layout)
-        on_map = map_area(layout, grid, config)
-        for a, b in one_per_hole(open_gaps(layout, grid, ~on_map, config["map_area"]["max_gap_m"])):
-            shapes.extend(edge_barrier(th, a, b))
-    for edge in open_edges(layout, config):  # every open edge holds, fenced or not
-        for a, b in edge.segments:
-            shapes.extend(edge_barrier(th, a, b))
+    grid = Grid.from_layout(layout)
+    # a closed opening stays open to see through and every open edge holds, fenced or not
+    for a, b in barrier_lines(layout, grid, map_area(layout, grid, config), config):
+        shapes.extend(edge_barrier(th, a, b))
     for prop in props:
         shapes.extend(PROPS[prop["name"]].run(th, prop["params"], seed=seed + len(shapes)))
     return SceneSpec(primitives=shapes, size_m=layout.size_m, sky=th.sky, lighting=th.lighting)

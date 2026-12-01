@@ -135,6 +135,15 @@ def _open_edges(layout_json: str, config_json: str) -> tuple[Edge, ...]:
     return tuple(sorted(edges, key=lambda e: -e.length_m))
 
 
+def barrier_lines(
+    layout: Layout, grid: Grid, on_map: np.ndarray, config: Config
+) -> list[tuple[Point, Point]]:
+    """Where the scene's invisible barrier stands: each closed gap's closing, then every open
+    edge's segments. `grid` and `on_map`: the layout's walk grid and map area."""
+    lines = [*one_per_hole(open_gaps(layout, grid, ~on_map, config["map_area"]["max_gap_m"]))]
+    return lines + [seg for e in open_edges(layout, config) for seg in e.segments]
+
+
 def at_the_box(layout: Layout) -> np.ndarray:
     """(rows, cols) bool: cells the markers walk to (covers count) beside ground off the box."""
     grid = Grid.from_layout(layout)

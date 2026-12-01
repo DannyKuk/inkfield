@@ -6,9 +6,11 @@ import numpy as np
 from scipy import ndimage
 from scipy.spatial import ConvexHull
 
+from app.layout import Layout, Point, Wall
 from app.rules.base import RuleContext, RuleResult, rule
+from app.rules.border import barrier_lines
 from app.rules.gaps import TOUCH_M, Gap, build_index, find_gaps, obstacles, to_edge
-from app.rules.grid import Grid, _mark_capsule, _mark_polygon
+from app.rules.grid import WALL_THICKNESS_M, Grid, _mark_capsule, _mark_polygon
 from app.rules.passages import across_lanes, at_bends, closed_up, cover_slots, one_per_passage
 from app.rules.paths import distance_field
 
@@ -20,6 +22,7 @@ DEEP_M = 0.5  # and the floor this close is where the walk round starts
 SHUT_M = 0.05  # half the thickness of the line that shuts a gap
 ROUND_M = 2.0  # a walk round a cluster of covers stays this close to it
 NEAR_M = 0.4  # a pocket this close to `min_width_m` on the grid is measured exactly
+ON_LINE_STEP_M = 0.5  # a fence's middle line is tested this often along it
 
 
 @rule(9)
@@ -27,7 +30,8 @@ def passage_width(ctx: RuleContext) -> RuleResult:
     cfg = ctx.section("passage_width")
     min_m, shut_m = cfg["min_width_m"], cfg["closed_below_m"]
     # Widths are rounded to 0.1 m first so the shown numbers always match the verdict.
-    index = build_index(obstacles(ctx))
+    layout = held(ctx)
+    index = build_index(obstacles(layout))
     gaps = find_gaps(ctx, min_m, index)
     narrow = [g for g in gaps if shut_m <= round(g.width, 1) < min_m]
     quiet: frozenset[int] = frozenset()
@@ -42,7 +46,7 @@ def passage_width(ctx: RuleContext) -> RuleResult:
         )
         bends = [k for k, g in enumerate(narrow) if at_bends(index, g)]
         if bends:  # a shallow bend beside floor nobody walks to is no passage on its own
-            reach = Reach(ctx)
+            reach = Reach(layout)
             quiet = frozenset(k for k in bends if not reach.walked(narrow[k]))
     passages = one_per_passage(narrow, index, min_m, shut_m, quiet)
     where = [(round(g.where[0], 1), round(g.where[1], 1)) for g in passages]
@@ -61,14 +65,40 @@ def passage_width(ctx: RuleContext) -> RuleResult:
     return RuleResult(9, NAME, cfg["type"], False, float(len(passages)), 0.0, UNIT, text, where)
 
 
+def held(ctx: RuleContext) -> Layout:
+    """The layout with a wall on every line the invisible barrier holds, so a slit against an open
+    edge counts like one against a wall. A fence on such a line is that line: two faces a few cm
+    apart would read as a gap of their own."""
+    lines = barrier_lines(ctx.layout, ctx.grid, ctx.on_map, ctx.config)
+    if not lines:
+        return ctx.layout
+    covers = [c for c in ctx.layout.covers if not (c.fence and _on_lines(c.points, lines))]
+    walls = [*ctx.layout.walls, *(Wall(a=a, b=b) for a, b in lines)]
+    return ctx.layout.model_copy(update={"walls": walls, "covers": covers})
+
+
+def _on_lines(points: list[Point], lines: list[tuple[Point, Point]]) -> bool:
+    """Does the fence's middle line lie on the lines (within half a wall, its corners' overhang)?"""
+    if len(points) != 4:
+        return False
+    (a0, a1), (b0, b1) = (points[0], points[3]), (points[1], points[2])
+    a, b = ((a0[0] + a1[0]) / 2, (a0[1] + a1[1]) / 2), ((b0[0] + b1[0]) / 2, (b0[1] + b1[1]) / 2)
+    steps = max(ceil(hypot(b[0] - a[0], b[1] - a[1]) / ON_LINE_STEP_M), 1)
+    for k in range(steps + 1):
+        x, y = a[0] + (b[0] - a[0]) * k / steps, a[1] + (b[1] - a[1]) * k / steps
+        if min(to_edge(x, y, (*p, *q))[0] for p, q in lines) > WALL_THICKNESS_M / 2 + TOUCH_M:
+            return False
+    return True
+
+
 class Reach:
     """The floor a spawn can walk to, on a fine grid of the walls alone (covers never seal floor
     off): an opening of any width the grid leaves open lets them through."""
 
-    def __init__(self, ctx: RuleContext):
-        self.grid = Grid.from_layout(ctx.layout.model_copy(update={"covers": []}), FINE_M)
+    def __init__(self, layout: Layout):
+        self.grid = Grid.from_layout(layout.model_copy(update={"covers": []}), FINE_M)
         self.labels, _ = ndimage.label(self.grid.walkable)
-        m = ctx.layout.markers
+        m = layout.markers
         cells = [self.grid.nearest_walkable(p) for p in (m.spawn_a, m.spawn_b)]
         self.reached = {int(self.labels[c]) for c in cells if c is not None}
 

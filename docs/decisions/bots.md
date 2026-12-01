@@ -307,7 +307,7 @@ On main the first batch of the city map took 73 s and each later one as long; wi
 | Dense | 31.9 s, 190 CPU s | 16.9 s, 197 CPU s | 31.9 s, 190 CPU s | 17.2 s, 200 CPU s |
 | Band | 122.7 s, 806 CPU s | 80.6 s, 743 CPU s | 123.3 s, 812 CPU s | 83.6 s, 764 CPU s |
 
-The CPU includes each worker counting the whole map once: on walls and dense that is more CPU than main spends, on band about 45 CPU s a worker before its first option (#434 shares the counting). The first part of #404 measured main's city at 48 to 53 s "quiet" on the same benchmark; #435's own script on today's main gives 33 s, so that gap came from the machine at the time, not the code or the benchmark.
+The CPU includes each worker counting the whole map once: on walls and dense that is more CPU than main spends, on band about 45 CPU s a worker before its first option (#434 shares the counting). The first part of #404 read 48 to 53 s quiet for city on its own branch (main then read 79.7 s, loaded); that branch is in today's main, which reads 29.1 s here on the same benchmark, so the machine ran slower then.
 
 **Under load** (other agents' tests beside it, same benchmarks, 30 changes): city 31.3 → 18.8 s, open 30.6 → 15.7 s, walls 26.5 → 14.5 s, dense 54.4 → 16.5 s, band 154.0 → 84.8 s. A real round of 2 × 3 cover moves with their variants (30 options, validated) also ranks the same with the same playtests as main, its bots at 26.5 s on city, 27.4 s on open and 31.7 s on dense (main 51.4, 35.5 and 49.4 s, loaded); walls has no real round (its spawns are sealed in, so every change is refused).
 
@@ -315,7 +315,7 @@ The CPU includes each worker counting the whole map once: on walls and dense tha
 
 ## A whole fix round at the size caps: validation in the pool (2026-12-01, #432)
 
-#432 moved the rules check of each option into the bots' pool and reuses its results for the measured results and the cards, which made a whole fix round at the size caps about 3.4 to 4.9 times faster than main (city 53.2 → 15.6 s, open 142.4 → 29.1 s, dense 117.1 → 28.7 s), quiet machine, with #404 under it, because the 30 or so checks of about 3 s each now run on 8 workers side by side instead of one after another in the main process, and none runs twice.
+#432 moved the rules check of each option into the bots' pool and reuses its results for the measured results and the cards; together with #404 under it, that made a whole fix round at the size caps about 3.4 to 4.9 times faster than main (city 53.2 → 15.6 s, open 142.4 → 29.1 s, dense 117.1 → 28.7 s), quiet machine, because the 30 or so checks of about 3 s each now run on 8 workers side by side instead of one after another in the main process, none runs twice, and #404 makes the bots' part faster. There is no whole-round run of #404 alone, so the two are not split here.
 
 **Decision:** on a map of 100,000 cells or more, a round checks the rules of each option in the pool, and nothing checks them a second time. Validation picks the options exactly as before; only where the rules run changes.
 
@@ -331,7 +331,7 @@ The CPU includes each worker counting the whole map once: on walls and dense tha
 | Open | 142.4 s | 29.1 s |
 | Dense | 117.1 s | 28.7 s |
 
-On city an option met the goal on its first play, so there was no second call. Walls has no quiet whole-round number: every cover move there is refused (its spawns are sealed in, so no spawn walks to X), so the script found no valid proposal to start from; with refused proposals allowed it took 0.8 s on main and 0.5 s on this branch (loaded), the same 6 refusals. Band can't run a whole round: the rules check stopped with an error on that map (a division by zero in `rules/gaps.py`, `_narrowest_open`), fixed in [#457](https://github.com/DannyKuk/map-prototyper/issues/457).
+On city an option met the goal on its first play, so there was no second call. Walls has no quiet whole-round number: every cover move there is refused (its spawns are sealed in, so no spawn walks to X), so the script found no valid proposal to start from; with refused proposals allowed it took 0.8 s on main and 0.5 s on this branch (loaded), the same 6 refusals. Band's whole round was not measured (the run covered city, open and dense); its rules check used to stop with an error on that map, fixed in [#457](https://github.com/DannyKuk/map-prototyper/issues/457), which both measured versions contain.
 
 **Under load** (other agents' tests beside it): city 62.6 → 16.0 s, open 165.9 → 38.2 s, dense 116.4 → 31.6 s.
 

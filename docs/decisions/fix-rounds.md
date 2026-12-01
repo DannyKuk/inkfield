@@ -352,3 +352,34 @@ Measured on 2026-11-30 on the samples and variants with walls removed (wall numb
 | 13 | A cover already along the whole line (an approved fence) | | none | The edge and its barrier stay; no card |
 | 14 | Paper, a tall lamp 2.5 m behind the top-left edge (16, 9.5) | | | Refused (`tall_near_opening`), fenced or not |
 | 15 | Stop in round 2 | | none | No Openings step; the barriers hold every open edge |
+
+## The camping-spot screen is checked before it is suggested (#334)
+
+**Decision (user, 2026-12-01, the recommended option for each open choice):** the map text never suggests a screen that validation refuses. Code: `_Screens` and `_run_on` in `app/fixes/describe.py`; tests in `test_fix_describe.py`. No prompt change.
+
+### The rule
+
+1. **Check.** Code draws the suggested screen straight into the layout as walls, at any length (it isn't an action, so the 1–12 m limit doesn't apply), with its points rounded to 0.1 m as printed, and runs validation's `check_change` on it (keep-out 4 m from spawns and X, no regression of a must rule, both spawns still walk to X). So a screen that adds a narrow passage (rule 9) or shuts ground in is refused. Distance alone is not used: it would also change screens that add no passage.
+2. **Run on.** If it is refused, each end that leaves a gap rule 9 calls narrow (0.5 to under 2.0 m, rounded to 0.1 m, from the screen's 0.2 m end cap to a wall's face or a cover's edge) runs on to the nearest such wall or cover: straight on when the line continued meets it with a gap under 2 m (to the wall's centre line or the cover's edge), otherwise with a second piece to its nearest point. Then it is checked again, once.
+3. **Fallback.** Run on longer than a wall may be (12 m): the text says "move a spawn, or use several walls", as it does for any screen over 12 m. Still refused, or no end to run on: "a screen there would leave a narrow passage or be refused by validation: move a spawn". Shortening the screen to keep 2 m is not offered: it no longer hides the spots.
+4. **Text.** A screen that passes as given reads as before. A run-on one gives its new points; with a second piece: "a screen from (a) to (b), then to (c) (L m in 2 straight pieces, 5 m from it)".
+
+**Open edges** (#419): the check calls validation, so once rule 9 counts an open edge, a screen that leaves a slit to one is refused. Running on to the edge's line needs the edge among the obstacles the run-on looks at (`gaps.obstacles`); checked when #419 merges.
+
+**Follow-up:** a second piece under 1 m can't be an `add_wall` (only a cover), and a screen with a piece at both ends needs all 3 actions.
+
+### Cases
+
+Measured on 2026-11-30 and 2026-12-01 with `check` and `check_change`. Row 8 is given, not measured. The tests cover rows 1–7 and 9.
+
+| # | Map, screen | Rule 3 | Rule 9 | Validation | Shown |
+|---|---|---|---|---|---|
+| 1 | Paper after round 1 (B at (57, 24)): the old screen (23.1, 22.6)–(23.1, 29.1), 6.5 m, as a wall / as a 1 × 6 m full cover | 1.9 → 5.3 / 5.1 s, passes | 1 → 2: a 1.0 m slit at (23.0, 29.8) to wall 16 | Refused | Not as it is |
+| 2 | **Run on to wall 16:** (23.1, 22.6)–(23.1, 30.5), 7.9 m, as a wall | → 5.3 s, passes | 1 → 1 | Valid | **This screen**, "longer than a cover's 6 m" |
+| 3 | The same line as two 1 × 4 m full covers | → 5.4 s, passes | 1 → 1 | Valid | Works as cover too |
+| 4 | Shortened to keep 2 m (ends at y 28.0: 2.1 m), or shifted 1 m up | → 4.1–4.3 s, fails | 1 → 1 at 2.1 m; 1 → 2 otherwise | Valid at 2.1 m, else refused | Not offered: it doesn't fix rule 3 |
+| 5 | Paper as drawn, spawn B's 11 m screen (43.1, 25.2)–(40.6, 14.5) | 0 → 1.5 s, fails | 1 → 3: slits to wall 0 and wall 12 | Refused | Straight on to wall 0 at (40.1, 12.3), a second piece to wall 12 at (41.7, 26.0): 14.9 m, over 12 m: "move a spawn, or use several walls" |
+| 6 | Paper with A at (13, 34) (the recorded runs): A's 0.8 m and B's 4.8 m screens | still fail | 1 → 1 | Valid | Unchanged |
+| 7 | Run-on refused: 2.3 m from X; or it shuts spawn A in (40 × 40 box) | – | – | Refused | "move a spawn" |
+| 8 | An end within 2 m of an open edge (after #419) | – | +1 with #419 | Refused | Runs on to the line, if the edge is among the obstacles |
+| 9 | A slit of exactly 2.0 m / 1.9 m (40 × 40 box) | – | no change / +1 | Valid / refused | Kept / runs on to the wall |

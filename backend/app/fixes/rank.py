@@ -11,7 +11,7 @@ from app.fixes.actions import ActionRefused, FixAction
 from app.fixes.config import load_config
 from app.fixes.cost import change_cost
 from app.fixes.outcome import goal_is_met, goal_misses
-from app.fixes.validate import validate
+from app.fixes.validate import validated
 from app.fixes.variants import variants
 from app.layout import Layout
 from app.rules.base import RuleResult, check
@@ -117,13 +117,17 @@ def meets_goal(option: Option) -> bool:
     return goal_is_met(option.failing, option.playtest)
 
 
-def _play(layout_json: str, rounds: int, seed: int) -> tuple[int, PlaytestResult]:
-    """One option's failing must rules and playtest, run in a pool process.
+def _play(
+    layout_json: str, rounds: int, seed: int, failing: int | None = None
+) -> tuple[int, PlaytestResult]:
+    """One option's failing must rules (checked here unless given) and playtest, in a pool process.
 
     Capped at MAX_TICKS_PER_ROUND a round on average, so rounds that time out can't run long."""
     layout = Layout.model_validate_json(layout_json)
     cap = 2 * rounds * MAX_TICKS_PER_ROUND
-    return failing_must(check(layout)), run(layout, rounds, seed, workers=1, max_ticks=cap)
+    if failing is None:
+        failing = failing_must(check(layout))
+    return failing, run(layout, rounds, seed, workers=1, max_ticks=cap)
 
 
 class BotRound:
@@ -152,6 +156,7 @@ class BotRound:
         self.workers = DEFAULT_WORKERS if workers is None else workers
         self.options: list[Option] = []
         self.proposals = 0
+        self._failing: dict[str, int] = {}  # by layout JSON, from validation: no second check
         self._pool: ProcessPoolExecutor | None = None
 
     def __enter__(self) -> BotRound:
@@ -185,19 +190,20 @@ class BotRound:
             number = self.proposals
             self.proposals += 1
             try:
-                first = validate(self.before, self.round_no, actions, self.before_results)
+                first, rules = validated(self.before, self.round_no, actions, self.before_results)
                 if first == self.before:
                     raise ActionRefused("changes nothing")
             except ActionRefused as error:
                 refusals.append(str(error))
                 continue
-            versions = [(actions, first)]
+            versions = [(actions, first, rules)]
             refusals.append(None)
             versions += variants(self.before, self.round_no, actions, self.before_results)
-            for version, (acts, layout) in enumerate(versions):
+            for version, (acts, layout, rules) in enumerate(versions):
                 key = layout.model_dump_json()
                 if key not in seen:
                     seen.add(key)
+                    self._failing[key] = failing_must(rules)
                     todo.append((number, version, acts, layout, change_cost(self.before, acts)))
         layouts = [t[3] for t in todo]
         played = self._play("testing", layouts, self._first_seed, self.rounds_per_side, on_progress)
@@ -253,7 +259,8 @@ class BotRound:
         if not layouts:
             return []
         report(0)
-        jobs = [(lay.model_dump_json(), rounds, seed) for lay in layouts]
+        texts = [lay.model_dump_json() for lay in layouts]
+        jobs = [(text, rounds, seed, self._failing.get(text)) for text in texts]
         results: list[tuple[int, PlaytestResult] | None] = [None] * n
         if self.workers <= 1:
             for i, job in enumerate(jobs):
@@ -266,4 +273,6 @@ class BotRound:
             for finished, future in enumerate(as_completed(futures), 1):
                 results[futures[future]] = future.result()
                 report(finished)
+        for text, (failing, _) in zip(texts, results, strict=True):  # type: ignore[misc]
+            self._failing[text] = failing  # a re-test of the same layout needs no second check
         return results  # type: ignore[return-value]

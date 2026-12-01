@@ -190,7 +190,7 @@ def fake(base, monkeypatch):
     calls: list[tuple[int, int]] = []
     script: list[tuple[int, float]] = []
 
-    def play(layout_json, rounds, seed):
+    def play(layout_json, rounds, seed, failing=None):
         failing, share = script[len(calls)] if len(calls) < len(script) else (3, 0.5)
         calls.append((rounds, seed))
         return failing, with_shares(base, share, share, share)
@@ -241,6 +241,17 @@ def test_a_layout_played_before_is_not_played_again(base, fake):
     assert refusals == [None]
     assert len(bots.options) == len(calls) == count
     assert bots.proposals == 2
+
+
+def test_the_bots_reuse_the_rules_results_of_validation_and_the_first_play(base, monkeypatch):
+    with bot_round(base) as bots:
+        monkeypatch.setattr(rank_module, "check", lambda *_: pytest.fail("ran the rules again"))
+        bots.test([move_b([52.7, 18.7])])
+        again = bots.retest()
+        monkeypatch.undo()
+        assert len(bots.options) >= 2
+        for option in [*bots.options, *again]:
+            assert option.failing == failing_must(check(option.layout))
 
 
 def test_progress_reports_phase_option_and_rounds(base, fake):

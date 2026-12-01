@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ApiError, type LayoutCheck, type RuleResult } from "@/lib/api";
+import type { Draft } from "@/lib/editor";
 import type { Layout } from "@/lib/layout";
 import { MapEditor } from "./map-editor";
 
@@ -356,6 +357,26 @@ test("save: an unchanged map is not sent on a run that is not restarting", () =>
   expect(saveButton()).toBeDisabled();
   ctrlS();
   expect(onSave).not.toHaveBeenCalled();
+});
+
+test("save: a blank map says to place A, B and X first, then saves with the given words", async () => {
+  const onSave = vi.fn<(layout: Layout) => Promise<void>>(async () => {});
+  const save = () => screen.getByRole("button", { name: "Save" });
+  const blank = { version: 1, size_m: [80, 60], walls: [], covers: [], markers: {}, theme: null, outside: [] } as Draft;
+  render(<MapEditor layout={blank} onCancel={() => {}} onSave={onSave} saveLabel="Save" check={quiet} />);
+  expect(screen.getByText("Pick a tool and click on the map to start.")).toBeInTheDocument();
+  expect(save()).toHaveTextContent("Save");
+  expect(save()).toBeDisabled();
+  expect(screen.getByText("Place A, B and X first.")).toBeInTheDocument();
+  for (const [name, x, y] of [["Spawn A", 10, 10], ["Spawn B", 60, 40], ["Objective X", 30, 25]] as const) {
+    fireEvent.click(screen.getByRole("button", { name }));
+    tap(x, y);
+  }
+  expect(screen.queryByText("Place A, B and X first.")).not.toBeInTheDocument();
+  expect(save()).toBeEnabled();
+  fireEvent.click(save());
+  expect(onSave).toHaveBeenCalledOnce();
+  expect(onSave.mock.calls[0][0]).toMatchObject({ size_m: [80, 60], markers: { spawn_a: [10, 10], spawn_b: [60, 40], objective: [30, 25] } });
 });
 
 test("save: it is off until A, B and X are placed", () => {

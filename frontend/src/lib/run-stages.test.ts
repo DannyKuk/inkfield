@@ -164,7 +164,7 @@ test("the fix stage is done once the scene starts after rounds", () => {
   expect(fixOf(events)).toMatchObject({ status: "done", note: "2 rounds done" });
   const done: RunEvent = { event: "finished", data: { status: "done", cost_usd: 0 } };
   expect(statuses([...events, finishedStage("scene"), done])).toEqual([
-    "not_started",
+    "skipped", // no read events: the fixture starts at the check
     "done",
     "done",
     "done",
@@ -279,4 +279,18 @@ test("an edit after an Openings step starts the count again; an Openings step af
   });
   const asking = [...done, edited, ...met, started("openings"), finishedStage("openings"), started("approve_fence"), question()];
   expect(fixOf(asking).status).toBe("waiting");
+});
+
+test("a drawn map's run starts at the check and shows Read as skipped", () => {
+  const timeline = deriveTimeline([started("check"), progress("check", 0.5)]);
+  expect(timeline.stages[0]).toMatchObject({ status: "skipped", note: "Not needed, you drew the map" });
+  expect(timeline.stages[1].status).toBe("running");
+  const later = deriveTimeline([started("check"), finishedStage("check"), started("playtest")]);
+  expect(later.stages[0].status).toBe("skipped");
+});
+
+test("Read is not skipped before the check starts, or when it ran", () => {
+  expect(statuses([])[0]).toBe("not_started");
+  expect(statuses([started("read")])[0]).toBe("running");
+  expect(statuses([started("read"), finishedStage("read"), started("check")])[0]).toBe("done");
 });

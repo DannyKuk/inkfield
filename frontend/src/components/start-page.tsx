@@ -60,7 +60,7 @@ export function StartPage() {
     <div className="flex min-h-screen flex-col">
       <SiteHeader />
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-4 sm:px-6 sm:py-8">
-        <p className="text-lg text-muted-foreground">
+        <p className="font-heading text-xl leading-snug tracking-tight text-foreground">
           Turn a sketch of a shooter map into a 3D map, playtested by bots.
         </p>
 
@@ -149,6 +149,13 @@ export function StartPage() {
               </Card>
             ))}
           </div>
+        </section>
+
+        <section aria-label="Draw a map" className="flex flex-wrap items-center gap-3">
+          <h2 className="font-medium">Or draw in the browser</h2>
+          <Button variant="outline" onClick={() => router.push("/draw")} disabled={busy !== null}>
+            Draw a map
+          </Button>
         </section>
       </main>
     </div>

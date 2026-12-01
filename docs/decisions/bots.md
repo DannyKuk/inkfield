@@ -308,3 +308,25 @@ The load swung from 11 to 69 during these runs, so only the direction is safe: t
 On city an option met the goal on its first play, so there was no second call. Band can't run a whole round: the rules check stops with an error on that map (a division by zero in the gap measure), filed as a follow-up.
 
 **Quiet machine:** TO FILL IN (the main session measures the same runs on a quiet machine).
+
+## A fix round's bot work on the band and dense maps (2026-12-01, #434)
+
+**Decision:** three more changes to the arena and its counting, every result unchanged: under load dense fits the 40 s and band comes to about 40 s (the quiet numbers are to come).
+
+- **Full covers once per arena:** which cells lie inside a full cover is the same from every probe, so `PairSight` works it out once (`_inside`) instead of once per probe of the openness map. On the band map the 100 thin full covers each span the whole map: its openness map took 14.9 → 9.9 CPU s.
+- **Hold spots in one go** (`PairSight.visible_pairs`): the hold spot's score counts what each candidate sees of the enemy's lane; all candidate and lane-point pairs now meet each blocker at once instead of one candidate at a time, with the same arithmetic per pair (numpy's `hypot` gives the same bits on arrays and one by one). Band 3.8 → 0.4 CPU s, city 0.5 → 0.03 s.
+- **The workers share the counting:** `warm()` splits the openness counts' probes over the workers, each counts its share into one shared memory block, and options use the counts once all are in (until then an option builds its openness map whole, with the same answer). Band: about 40 CPU s of counting, 5 to 6 s on 8 workers instead of 40 s on each.
+- **Same results, checked:** 200 seeded rounds per arrangement and capped plays on the samples, city, open, walls, dense and band equal main's; a real fix round of 2 × 3 cover moves with variants (30 options) on city, open and dense ranks the same options with the same playtests and cards as main (its bots took 22.9, 21.8 and 15.6 s under load); the 261 recorded bot games are identical; a test compares the pairs seen at once with `visible_from` one by one on both samples and a crowded map; the split test now waits for the shared counts.
+
+**Measured under load** (fix round's bot work, 8 workers, as #404 timed it, 15 s idle after `warm()`; 1-minute load in brackets). *Same layout*: 2 × 15 copies and 3 re-tests; *30 changes*: 30 different cover moves (not validated: the band map's rules check stops with an error, see below), then the first 3 re-tested:
+
+| Map | Same layout, main | Same layout, now | 30 changes, main | 30 changes, now |
+|---|---|---|---|---|
+| Band | 175.8 s, 854 CPU s (13 to 28) | 41.5 s, 264 CPU s (28 to 39) | 154.0 s, 862 CPU s (19 to 23) | 39.2 s, 316 CPU s (23 to 21) |
+| Dense | 31.8 s, 189 CPU s (40 to 22) | 17.5 s, 97 CPU s (21 to 21) | 54.4 s, 232 CPU s (39 to 48) | 18.8 s, 108 CPU s (48 to 40) |
+
+Under load band came in at 39 to 42 s, at the budget's edge; dense at 18 to 19 s. Many of the 30 moved covers lie off the bots' paths, so their plays match the map's.
+
+**Quiet machine:** TO FILL IN (the main session measures the same runs on a quiet machine). If band stays over 40 s there, the limit goes to the user: it is the slowest map found, built to be slow.
+
+**Not here:** a real fix round on the band map stops before the bots: the rules check fails on it (a division by zero in `rules/gaps.py`, `_narrowest_open`), on main too. That is a rules bug for its own issue.

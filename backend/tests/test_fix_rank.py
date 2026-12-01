@@ -396,6 +396,8 @@ def test_an_option_split_over_idle_workers_plays_as_one_worker(base, monkeypatch
     for workers in (1, 3):
         with bot_round(base, rounds_per_side=60, workers=workers) as bots:
             bots.warm()
+            for counting in bots._counting:
+                counting.result()
             assert (bots._counted is not None) == (workers > 1)
             if share is not None:
                 bots._pairs = {lay.model_dump_json(): share for lay in layouts}

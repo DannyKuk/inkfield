@@ -315,7 +315,7 @@ On city an option met the goal on its first play, so there was no second call. B
 
 - **Full covers once per arena:** which cells lie inside a full cover is the same from every probe, so `PairSight` works it out once (`_inside`) instead of once per probe of the openness map. On the band map the 100 thin full covers each span the whole map: its openness map took 14.9 → 9.9 CPU s.
 - **Hold spots in one go** (`PairSight.visible_pairs`): the hold spot's score counts what each candidate sees of the enemy's lane; all candidate and lane-point pairs now meet each blocker at once instead of one candidate at a time, with the same arithmetic per pair (numpy's `hypot` gives the same bits on arrays and one by one). Band 3.8 → 0.4 CPU s, city 0.5 → 0.03 s.
-- **The workers share the counting:** `warm()` splits the openness counts' probes over the workers, each counts its share into one shared memory block, and the first options wait until all are in (the counting is first in every worker's queue anyway; if it fails, options build their openness maps whole, with the same answer). Band: about 40 CPU s of counting, 5 to 6 s on 8 workers instead of 40 s on each.
+- **The workers share the counting:** `warm()` splits the openness counts' probes over the workers, each counts its share into one shared memory block, and the first options wait until all are in (the counting is first in every worker's queue anyway; if it fails, options build their openness maps whole, with the same answer). From `warm()` until all counts are in (8 workers, load 13, with the pool's start): band 9.1 s, dense 1.7 s, city 0.8 s; with each worker counting everything (#404), band would take about 45 CPU s on each.
 - **Same results, checked:** 200 seeded rounds per arrangement and capped plays on the samples, city, open, walls, dense and band equal main's; a real fix round of 2 × 3 cover moves with variants (30 options) on city, open and dense ranks the same options with the same playtests and cards as main (its bots took 22.9, 21.8 and 15.6 s under load); the 261 recorded bot games are identical; a test compares the pairs seen at once with `visible_from` one by one on both samples and a crowded map; the split test now waits for the shared counts.
 
 **Measured under load** (fix round's bot work, 8 workers, as #404 timed it, 15 s idle after `warm()`; 1-minute load in brackets). *Same layout*: 2 × 15 copies and 3 re-tests; *30 changes*: 30 different cover moves (not validated: the band map's rules check stops with an error, see below), then the first 3 re-tested:
@@ -325,8 +325,20 @@ On city an option met the goal on its first play, so there was no second call. B
 | Band | 175.8 s, 854 CPU s (13 to 28) | 41.5 s, 264 CPU s (28 to 39) | 154.0 s, 862 CPU s (19 to 23) | 39.2 s, 316 CPU s (23 to 21) |
 | Dense | 31.8 s, 189 CPU s (40 to 22) | 17.5 s, 97 CPU s (21 to 21) | 54.4 s, 232 CPU s (39 to 48) | 18.8 s, 108 CPU s (48 to 40) |
 
-Under load band came in at 39 to 42 s, at the budget's edge; dense at 18 to 19 s. Many of the 30 moved covers lie off the bots' paths, so their plays match the map's.
+Under load band came in at 39 to 42 s, at the budget's edge; dense at 18 to 19 s.
 
-**Quiet machine:** TO FILL IN (the main session measures the same runs on a quiet machine). If band stays over 40 s there, the limit goes to the user: it is the slowest map found, built to be slow.
+**All three changes together, against main** (the branch's tip; 30 changes; load 7 to 13, the quietest of these runs; full results hashed and equal to main's on every map):
+
+| Map | Main, 15 s before | Now, 15 s before | Now, no time before the first options |
+|---|---|---|---|
+| City | 31.3 s, 176 CPU s | 13.9 s, 101 CPU s | 14.0 s, 100 CPU s |
+| Open | 30.6 s, 184 CPU s | 11.3 s, 84 CPU s | 16.4 s, 118 CPU s |
+| Walls | 26.5 s, 153 CPU s | 8.8 s, 69 CPU s | 11.3 s, 82 CPU s |
+| Dense | not run | not run | 16.1 s, 116 CPU s |
+| Band | 154.0 s, 862 CPU s (load 19 to 23) | 44.3 s, 296 CPU s (load 12 to 23) | 42.8 s, 318 CPU s |
+
+"No time before" is a round whose first answer comes from the memo, with no model call to count behind (the open and walls runs before the first options waited for the counts). A whole round on dense with an unfair map, so the re-tests give 3 cards: main 138.5 s, now 23.8 s, same cards, fixed rules and measured results; the 30-option round there ranks the same with the same 3 cards. Many of the 30 moved covers lie off the bots' paths, so their plays match the map's.
+
+**Quiet machine:** TO FILL IN (the main session measures the same runs on a quiet machine). **Band stays at about 40 to 44 s** under load: a limit for the user to confirm (it is the slowest map found, built to be slow: every wall and cover edge spans the map), or a further lever that changes no result. Its arena is now about 2.6 CPU s an option (openness 0.3, hold spots 0.4, grid, map area and fields 1.9); most of the rest is its rounds, whose new sight checks each meet all 550 walls and cover edges spanning the map.
 
 **Not here:** a real fix round on the band map stops before the bots: the rules check fails on it (a division by zero in `rules/gaps.py`, `_narrowest_open`), on main too. That is a rules bug for its own issue.

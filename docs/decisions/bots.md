@@ -337,7 +337,7 @@ On city an option met the goal on its first play, so there was no second call. W
 
 ## A fix round's bot work on the band and dense maps (2026-12-01, #434)
 
-#434 works out the cells inside full covers once per arena, scores hold spots with all pairs at once and splits the openness counting over the workers, which, with #404 under it, made a fix round's bot work at the size caps about 2.3 to 3.9 times faster than main (band 123.3 → 33.6 s, dense 31.9 → 11.5 s, walls 25.7 → 7.9 s, open 30.5 → 11.3 s, city 29.1 → 12.7 s), quiet machine, because band's 100 thin covers no longer get tested again for every probe, a hold spot no longer meets every blocker one candidate at a time, and each worker counts an eighth of the map instead of all of it before its first option. All five maps now fit the 40 s.
+#434 works out the cells inside full covers once per arena, scores hold spots with all pairs at once and splits the openness counting over the workers, which made a fix round's bot work at the size caps about 1.2 to 2.5 times faster than #404 (city 15.3 → 12.7 s, open 13.4 → 11.3 s, walls 13.8 → 7.9 s, dense 17.2 → 11.5 s, band 83.6 → 33.6 s), quiet machine, because band's 100 thin covers no longer get tested again for every probe, a hold spot no longer meets every blocker one candidate at a time, and each worker counts an eighth of the map instead of all of it before its first option. With #404 that is about 2.3 to 3.7 times faster than main (city 29.1 → 12.7 s, open 30.5 → 11.3 s, walls 25.7 → 7.9 s, dense 31.9 → 11.5 s, band 123.3 → 33.6 s); on city and open most of it is #404's. All five maps now fit the 40 s.
 
 **Decision:** three more changes to the arena and its counting, every result unchanged.
 
@@ -358,6 +358,6 @@ On city an option met the goal on its first play, so there was no second call. W
 
 Band's arena is now about 2.6 CPU s an option (openness 0.3, hold spots 0.4, grid, map area and fields 1.9); most of the rest is its rounds, whose new sight checks each meet all 550 walls and cover edges spanning the map.
 
-**Under load** (other agents' tests beside it, 30 changes, this branch): band 154.0 → 39.2 s, dense 54.4 → 18.8 s; with no time before the first options (a round whose first answer comes from the memo): city 14.0 s, open 16.4 s, walls 11.3 s, dense 16.1 s, band 42.8 s. A whole round on dense with an unfair map, so the re-tests give 3 cards: main 138.5 s, this branch 23.8 s (loaded), the same cards, fixed rules and measured results.
+**Under load** (other agents' tests beside it, 30 changes, this branch's tip): band 154.0 → 44.3 s; with no time before the first options (a round whose first answer comes from the memo): city 14.0 s, open 16.4 s, walls 11.3 s, dense 16.1 s, band 42.8 s. A whole round on dense with an unfair map, so the re-tests give 3 cards: main 138.5 s, this branch 23.8 s (loaded), the same cards, fixed rules and measured results.
 
 **Not here:** a real fix round on the band map stopped before the bots: the rules check failed on it (a division by zero in `rules/gaps.py`, `_narrowest_open`), fixed in [#457](https://github.com/DannyKuk/map-prototyper/issues/457).

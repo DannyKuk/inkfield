@@ -498,9 +498,10 @@ def test_a_view_too_wide_for_one_wall_asks_for_a_spawn_move(paper) -> None:
     assert "a screen from" not in text
     screens = describe._Screens(RuleContext(paper))
     line = [(43.1, 25.2), (40.6, 14.5)]
-    ran = describe._run_on(line, screens.index, screens.ctx.section("passage_width"))
-    assert ran == [(41.7, 26.0), (43.1, 25.2), (40.1, 12.3)]  # a piece to wall 12, on to wall 0
-    assert not screens.passes(line) and screens.settle(line) == ran
+    ran = describe._run_ons(line, screens.index, screens.ctx.section("passage_width"))
+    assert ran[0] == [(41.7, 26.0), (43.1, 25.2), (40.1, 12.3)]  # a piece to wall 12, on to wall 0
+    assert all(describe._length(r) > 12 for r in ran)
+    assert not screens.passes(line) and screens.settle(line) == ran[0]
 
 
 def test_screens_that_add_no_passage_are_shown_as_they_are(paper) -> None:
@@ -519,13 +520,13 @@ def test_screens_that_add_no_passage_are_shown_as_they_are(paper) -> None:
 BOX = [[[0, 0], [40, 0]], [[40, 0], [40, 40]], [[40, 40], [0, 40]], [[0, 40], [0, 0]]]
 
 
-def boxed(walls: list, a: list, b: list, x: list) -> Layout:
+def boxed(walls: list, a: list, b: list, x: list, covers: tuple = (), box: bool = True) -> Layout:
     return Layout.model_validate(
         {
             "version": 1,
             "size_m": [40, 40],
-            "walls": [{"a": p, "b": q} for p, q in BOX + walls],
-            "covers": [],
+            "walls": [{"a": p, "b": q} for p, q in (BOX if box else []) + walls],
+            "covers": [{"points": c, "height": "full"} for c in covers],
             "markers": {"spawn_a": a, "spawn_b": b, "objective": x},
         }
     )
@@ -559,9 +560,71 @@ def test_a_screen_runs_on_only_past_a_slit_under_the_minimum(end_y, shown) -> No
 )
 def test_a_screen_whose_run_on_is_refused_is_not_offered(walls, x, line) -> None:
     screens = describe._Screens(RuleContext(boxed(walls, [5, 10], [35, 10], x)))
-    ran = describe._run_on(line, screens.index, screens.ctx.section("passage_width"))
-    assert ran == [line[0], (20.0, 29.0)]
+    ran = describe._run_ons(line, screens.index, screens.ctx.section("passage_width"))
+    assert ran == [[line[0], (20.0, 29.0)]]
     assert screens.settle(line) is None
+
+
+def square(x0: float, y0: float, x1: float, y1: float) -> list[list[float]]:
+    return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+
+
+def test_a_screen_runs_straight_on_to_a_slanted_wall_ahead() -> None:
+    layout = boxed([[[10, 25], [30, 33]]], [5, 10], [35, 10], [20, 36])
+    screens = describe._Screens(RuleContext(layout))
+    line = [(20.0, 20.0), (20.0, 26.5)]  # 1.6 m to the slanted wall's face, which lies ahead
+    assert screens.settle(line) == [(20.0, 20.0), (20.0, 29.0)]
+
+
+def test_a_second_piece_shorter_than_a_wall_may_be_is_not_offered() -> None:
+    layout = boxed([[[20.9, 27], [34, 27]]], [5, 10], [35, 10], [20, 36])
+    screens = describe._Screens(RuleContext(layout))
+    line = [(20.0, 20.0), (20.0, 27.0)]  # the wall's end is 0.9 m to the side
+    assert describe._run_ons(line, screens.index, screens.ctx.section("passage_width")) == []
+    assert screens.settle(line) is None
+
+
+def test_a_screen_runs_straight_on_to_a_cover_ahead() -> None:
+    layout = boxed(ACROSS, [5, 10], [35, 10], [20, 36], (square(18, 27.5, 22, 28.8),))
+    line = [(20.0, 20.0), (20.0, 26.0)]  # 1.3 m to the cover's edge
+    assert describe._Screens(RuleContext(layout)).settle(line) == [(20.0, 20.0), (20.0, 27.5)]
+
+
+def test_a_bent_screen_to_a_cover_beside_it_passes_validation_as_two_walls() -> None:
+    layout = boxed(ACROSS, [5, 10], [35, 10], [20, 36], (square(21, 27.5, 24, 28.8),))
+    line = [(20.0, 20.0), (20.0, 26.4)]  # the cover's corner is 1.3 m off to the side
+    bent = describe._Screens(RuleContext(layout)).settle(line)
+    assert bent == [(20.0, 20.0), (20.0, 26.4), (21.0, 27.5)]
+    walls = [{"action": "add_wall", "a": a, "b": b} for a, b in zip(bent, bent[1:], strict=False)]
+    validate(layout, 4, parse_actions(4, walls))
+
+
+def test_an_end_inside_a_cover_leaves_no_slit_to_it() -> None:
+    layout = boxed([], [5, 10], [35, 10], [20, 36], (square(18, 26, 22, 30),))
+    index = describe._Screens(RuleContext(layout)).index
+    assert describe._slit(index, (20.0, 28.0), 2.0, 0.5) is None  # 1.8 m from its edges, inside
+
+
+def test_a_screen_runs_on_to_an_open_edge() -> None:
+    open_below = [[[0, 0], [40, 0]], [[40, 0], [40, 30]], [[0, 30], [0, 0]], [[20, 0], [20, 20]]]
+    layout = boxed(open_below, [5, 10], [35, 10], [10, 25], box=False)
+    line = [(20.0, 20.0), (20.0, 28.0)]  # 1.6 m to the open edge's line at y 30
+    assert describe._Screens(RuleContext(layout)).settle(line) == [(20.0, 20.0), (20.0, 30.0)]
+
+
+def test_the_callers_rules_results_are_used_and_give_the_same_text(paper) -> None:
+    markers = paper.markers.model_copy(update={"spawn_b": (57.0, 24.0)})
+    moved = paper.model_copy(update={"markers": markers})
+    results = check(moved)
+    rules = [r.to_dict() for r in results]
+    assert describe._results({"rules": rules}) == results == describe._results(rules)
+    assert describe._results(rules[1:]) is None and describe._results([{"id": "x"}]) is None
+
+    def screens(text: str) -> list[str]:
+        return [line for line in text.splitlines() if line.startswith("    they")]
+
+    reused, computed = describe_map(moved, {"rules": rules}), describe_map(moved, rules[1:])
+    assert screens(reused) == screens(computed) and "(23.1, 30.5)" in reused
 
 
 def test_a_refused_or_bent_screen_says_so() -> None:

@@ -3,6 +3,7 @@
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from functools import cache
+from itertools import product
 from math import ceil, dist, isfinite
 from typing import Any
 
@@ -16,6 +17,7 @@ from app.rules.base import RuleContext, RuleResult, load_rules
 from app.rules.gaps import Index, Obstacle, build_index, obstacles, to_edge
 from app.rules.grid import CELL_M, WALL_THICKNESS_M, Grid, point_in_polygon
 from app.rules.paths import distance_field
+from app.rules.rule_passage_width import held
 
 MAX_CHARS = 12000  # the whole text, about 3k tokens
 MAX_GRID = 60  # characters per side of the ASCII grid
@@ -54,6 +56,7 @@ WALLS_TITLE = f"Walls (centre lines, {WALL_THICKNESS_M:g} m thick)"
 SCREEN_M = load_config()["validation"]["keep_out_m"] + 1.0  # just past a spawn's keep-out
 MAX_COVER_SIDE_M = load_config()["add_cover"]["max_side_m"]
 MAX_WALL_M = load_config()["add_wall"]["max_length_m"]
+MIN_WALL_M = load_config()["add_wall"]["min_length_m"]
 REFUSED = "a screen there would leave a narrow passage or be refused by validation"
 
 RuleNames = dict[int, tuple[str, str | None]]
@@ -69,9 +72,9 @@ def describe_map(
     """Text for the proposer. `check`: the rules report or its list of rules; `playtest`: the
     playtest report; `proposals`: earlier ones, oldest first, each {"round", "actions", "check",
     "playtest"} with the measured results of that proposal (missing: not played)."""
-    ctx = RuleContext(layout)
+    ctx = RuleContext(layout.model_copy(update={"theme": None}))  # the text never reads it
     head, grid = _head(layout, ctx), _grid(layout, ctx)
-    rules = [*_rules(_rules_of(check)), *_camping(ctx), *_cover_sides(layout)]
+    rules = [*_rules(_rules_of(check)), *_camping(ctx, _results(check)), *_cover_sides(layout)]
     body = [*rules, *_playtest(playtest)]
     room = MAX_CHARS - _size([*head, *grid, *body]) - 200
     earlier = _fit_groups(_proposals(_items(proposals)), "Earlier proposals", room // 2)
@@ -260,7 +263,18 @@ def _cover_sides(layout: Layout) -> list[str]:
     return ["Cover by side: " + "; ".join(parts) + "."]
 
 
-def _camping(ctx: RuleContext) -> list[str]:
+def _results(check: Any) -> list[RuleResult] | None:
+    """The caller's rules results as validation takes them, when they are every rule's."""
+    rules = check.get("rules") if isinstance(check, Mapping) else check
+    try:
+        results = [RuleResult(**r) for r in _items(rules)]
+        complete = sorted(r.id for r in results) == list(load_rules())
+    except TypeError:
+        return None
+    return results if complete else None
+
+
+def _camping(ctx: RuleContext, before: list[RuleResult] | None = None) -> list[str]:
     """Where rule 3 fails: spots that see a spawn and that the enemy walks to too soon."""
     cfg = ctx.section("spawn_camping")
     m = ctx.layout.markers
@@ -268,7 +282,7 @@ def _camping(ctx: RuleContext) -> list[str]:
     if ctx.unplaced(a=m.spawn_a, b=m.spawn_b):
         return []
     grid, out = ctx.map_grid, []
-    settle = _Screens(ctx).settle
+    settle = _Screens(ctx, before).settle
     for victim, enemy in (("A", "B"), ("B", "A")):
         seen = ctx.sight.visible_cells(spawns[victim], grid) & grid.walkable
         seconds = distance_field(grid, spawns[enemy]) / cfg["speed_m_s"]
@@ -351,25 +365,24 @@ def _length(line: Line) -> float:
 class _Screens:
     """Checks a suggested screen as validation checks a fix, drawn as walls at any length."""
 
-    def __init__(self, ctx: RuleContext):
+    def __init__(self, ctx: RuleContext, before: list[RuleResult] | None = None):
         self.ctx = ctx
-        self._before: list[RuleResult] | None = None
+        self._before = before
         self._index: Index | None = None
 
     def settle(self, line: Line) -> Line | None:
-        """The screen as given, else run on to what its ends leave a slit to; None when that is
-        refused too. A run-on longer than a wall may be comes back unchecked."""
+        """The screen as given, else the first run-on that passes; None when every one is refused.
+        When every run-on is longer than a wall may be, the first comes back unchecked."""
         if self.passes(line):
             return line
-        ran = _run_on(line, self.index, self.ctx.section("passage_width"))
-        if ran == line:
-            return None
-        if _length(ran) > MAX_WALL_M:
-            return ran
-        return ran if self.passes(ran) else None
+        options = _run_ons(line, self.index, self.ctx.section("passage_width"))
+        fits = [o for o in options if _length(o) <= MAX_WALL_M]
+        if options and not fits:
+            return options[0]
+        return next((o for o in fits if self.passes(o)), None)
 
     def passes(self, line: Line) -> bool:
-        layout = self.ctx.layout.model_copy(update={"theme": None})  # the text never reads it
+        layout = self.ctx.layout
         walls = [*layout.walls, *(Wall(a=p, b=q) for p, q in zip(line, line[1:], strict=False))]
         if self._before is None:
             self._before = [fn(self.ctx) for fn in load_rules().values()]
@@ -382,31 +395,39 @@ class _Screens:
     @property
     def index(self) -> Index:
         if self._index is None:
-            self._index = build_index(obstacles(self.ctx))
+            self._index = build_index(obstacles(held(self.ctx)))  # open edges as rule 9 sees them
         return self._index
 
 
-def _run_on(line: Line, index: Index, cfg: Mapping[str, Any]) -> Line:
-    """Each end that leaves a slit runs on to that obstacle: straight on when it lies ahead, else
-    with a second piece to its nearest point."""
-    out = list(line)
-    for first in (True, False):
-        end, back = (out[0], out[1]) if first else (out[-1], out[-2])
+def _run_ons(line: Line, index: Index, cfg: Mapping[str, Any]) -> list[Line]:
+    """The screen with each end that leaves a slit run on to that obstacle, straight-on choices
+    first: straight on where the line continued meets it, else a second piece to its nearest
+    point (at least a wall's minimum length). None when an end has neither."""
+    first: list[tuple[Point, bool] | None] = [None]
+    last: list[tuple[Point, bool] | None] = [None]
+    for at_start, choices in ((True, first), (False, last)):
+        end, back = (line[0], line[1]) if at_start else (line[-1], line[-2])
         item = _slit(index, end, cfg["min_width_m"], cfg["closed_below_m"])
         if item is None:
             continue
+        choices.clear()
         length = dist(end, back)
         way = ((end[0] - back[0]) / length, (end[1] - back[1]) / length)
-        hit = _ahead(item, end, way)
-        # Ahead: the gap straight on is itself narrower than a passage may be.
-        if hit is not None and hit - item.radius - WALL_THICKNESS_M / 2 < cfg["min_width_m"]:
-            new, extra = _tenth((end[0] + way[0] * hit, end[1] + way[1] * hit)), False
-        else:
-            new, extra = _tenth(min(to_edge(*end, e) for e in item.edges)[1:]), True
-        if first:
-            out = [new, *out] if extra else [new, *out[1:]]
-        else:
-            out = [*out, new] if extra else [*out[:-1], new]
+        if (hit := _ahead(item, end, way)) is not None:
+            choices.append((_tenth((end[0] + way[0] * hit, end[1] + way[1] * hit)), False))
+        near = _tenth(min(to_edge(*end, e) for e in item.edges)[1:])
+        if dist(end, near) >= MIN_WALL_M and (near, False) not in choices:
+            choices.append((near, True))
+    if first == last == [None]:
+        return []
+    out = []
+    for start, stop in product(first, last):
+        new = list(line)
+        if start is not None:
+            new = [start[0], *new] if start[1] else [start[0], *new[1:]]
+        if stop is not None:
+            new = [*new, stop[0]] if stop[1] else [*new[:-1], stop[0]]
+        out.append(new)
     return out
 
 

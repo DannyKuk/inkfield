@@ -268,15 +268,15 @@ How often: of 36 placements of a 2 x 2 m cover around that doorway (x 18–23, y
 - **A tie margin:** spots within a margin of the best score count as equal and the anchor takes the one nearest 10 m from X. Margin 1 fixes the doorway case (49.1% against 51.5%) but only by 0.125 points, and barely helps on the samples (10 → 10 of 48, 9 → 8 of 52); margin 3 moves no spot of the 36 but also moves the plain map's anchors. Every margin moves anchor spots on all four fixture maps, so the recorded fix runs would need a live re-record.
 - **Scoring the anchor differently:** hit chance by distance, all three enemy lanes, only the lane near X, samples by metres, the lane widened to a 2 m band. None fixes the doorway case; 5 to 12 of 36 placements still move a spot.
 
-**Seen on the way, not fixed here:** the digital sample reads 43.1% on today's main (seed 0, 1000 per side) against the 51.3% #358 recorded; traced in [the next section](#the-digital-sample-reads-43-not-51-2026-12-01-477).
+**Seen on the way, not fixed here:** the digital sample reads 43.1% on today's main (seed 0, 1000 per side) against the 51.3% #358 recorded; traced in [the next section](#the-digital-sample-reads-43-not-51-2026-12-01-477-confirmed-by-the-user-2026-12-01).
 
-## The digital sample reads 43%, not 51% (2026-12-01, #477)
+## The digital sample reads 43%, not 51% (2026-12-01, #477; confirmed by the user 2026-12-01)
 
-**Status:** traced, no code change yet; what to do needs the user's call (options at the end). Not yet confirmed by the user.
+**Decision:** keep the wall cell-edge rule (#428) and record 43% as the digital sample's reading on today's bots; it depends on where walls fall on the 0.5 m grid. Steadier bots under sub-cell moves are #480.
 
 **Finding:** before 28f1f39 the digital sample read fair at every grid alignment tried (48.4–53.7%). On main, the drawing as drawn, where some walls touch cell lines exactly, reads 43.1% (seed 0, 1000 per side), and the playtest stage pools it to 44.5% and 42.9% (seeds 0–3, 4–7), below the fair band. Paper doesn't move.
 
-**The commit:** 28f1f39, "a wall that only touches a cell no longer blocks it" ([map area](map-area.md#float-noise-at-a-cell-edge-428)), a rule itself not yet confirmed by the user. Found by bisecting main's first-parent commits from #358's merge (2609b17), seed 0, 1000 rounds per side: 2609b17 and the 3 commits tested between it and 28f1f39 (the last one its parent) read 51.3%; 28f1f39, the commit after it and main read 43.1%. On today's main with that tolerance set back to 0 in the process, digital reads 51.3% again, so nothing later adds to it.
+**The commit:** 28f1f39, "a wall that only touches a cell no longer blocks it" ([map area](map-area.md#float-noise-at-a-cell-edge-428)). Found by bisecting main's first-parent commits from #358's merge (2609b17), seed 0, 1000 rounds per side: 2609b17 and the 3 commits tested between it and 28f1f39 (the last one its parent) read 51.3%; 28f1f39, the commit after it and main read 43.1%. On today's main with that tolerance set back to 0 in the process, digital reads 51.3% again, so nothing later adds to it.
 
 **Why (traced):**
 - The change frees 2 cells of the digital sample, each touched by a wall's edge exactly: x 54.0–54.5, y 19.0–19.5 and x 34.5–35.0, y 29.5–30.0. Nothing else in the arena changes: the same openness map, rush and careful lanes, hold spots and walk lengths.
@@ -305,7 +305,7 @@ How often: of 36 placements of a 2 x 2 m cover around that doorway (x 18–23, y
 
 **Checked:** the recorded fix runs (paper, no cover on A, X near B) don't include the digital sample; `test_fix_runs_recorded.py` and `test_bot_games.py` pass on main. No behaviour changed here, so no eval row and no re-record.
 
-**Options (for the user):**
+**Options the user chose from** (option 1 chosen; option 3 is #480):
 1. Keep 28f1f39's rule and accept 43% as the digital sample's reading on today's bots, noting it is sensitive to the grid. No code change.
 2. Change the exact-touch rule back to blocking (map area): digital returns to 51.3%, but #428 measured that this direction changes the questions of 68 rather than 19 of 6000 random outlines and adds a map that differs in pieces.
 3. Make the bots steadier under sub-cell moves: play each option on a few grid offsets and pool them, or pick flank lanes per round among near-equal routes. This changes every seeded game, so the three recorded fix runs need a live re-record (73 Luna requests, about $0.06 last time) and a time check against the 40 s fix-round budget.

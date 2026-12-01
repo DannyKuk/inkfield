@@ -58,34 +58,37 @@ def test_the_paper_sample_goes_through_the_fix_rounds_to_the_scene(client: TestC
         assert client.post(f"/runs/{run['id']}/answer", json=body).status_code == 202
         run = settle(client, run["id"])
     assert run["status"] == "done", run["error"]
-    # rounds 1, 2 and 4 have no card (a far play is no gain, rule 1 needs walls) and are skipped;
-    # round 3 shrinks cover 1. After round 4 the Openings step offers a low fence across the gap,
-    # then one along the open top-left edge; each approved, the rules and bots look at the map again
+    # rounds 1 to 3 move spawn B, then X, and shrink cover 1; round 4 has no card and is skipped.
+    # After round 4 the Openings step offers a low fence across the gap, then one along the open
+    # top-left edge; each approved, the rules and bots look at the map again
     openings = [("openings", None, "fence_1")] * 2
-    skipped = "no_safe_change", "skip"
     assert asked == [
-        (1, *skipped),
-        (2, *skipped),
+        (1, None, "option_1"),
+        (2, None, "option_1"),
         (3, None, "option_1"),
-        (4, *skipped),
+        (4, "no_safe_change", "skip"),
         *openings,
     ]
     approved = [(v["round"], v["option"], v["cost"]) for v in run["versions"]]
     assert approved == [
         (None, None, None),
+        (1, "option_1", 4.58),
+        (2, "option_1", 2.73),
         (3, "option_1", 3.0),
         (None, "fence_1", 3.0),
         (None, "fence_1", 3.0),
     ]
+    assert run["versions"][1]["note"] == "Move spawn B 13.3 m right and 5.3 m down"
     assert run["versions"][-2]["note"].startswith("Add a low fence across the 2.9 m opening")
     assert run["versions"][-1]["note"].startswith("Add a 15.1 m low fence along the open edge")
     scene = client.get(f"/runs/{run['id']}/scene").json()
     assert scene["layout_version"] == run["versions"][-1]["version"]
     drawn = load_map("paper")
     assert run["layout"]["walls"] == drawn["walls"]  # no round changed a wall
-    assert run["layout"]["markers"] == drawn["markers"]  # nor a spawn or X
+    markers = {"spawn_a": [18.1, 25.9], "spawn_b": [60.0, 24.0], "objective": [44.0, 32.5]}
+    assert run["layout"]["markers"] == markers
     covers = run["layout"]["covers"]  # round 3 shrank cover 1; the two fences add 3 low covers
     assert len(covers) == len(drawn["covers"]) + 3 and covers[-1]["height"] == "low"
-    # the paper sample no longer meets the goal: rules 1, 2, 3 and 5 still fail
-    assert scene["note"].startswith("No more rounds: rule 1 still fails")
-    assert "rule 5 still fails" in scene["note"] and "rule 9" not in scene["note"]
+    # the paper sample still misses the goal: only rule 3 fails
+    assert scene["note"].startswith("No more rounds: rule 3 still fails")
+    assert "rule 1" not in scene["note"] and "rule 9" not in scene["note"]

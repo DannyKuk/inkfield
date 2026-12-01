@@ -4,6 +4,22 @@ Whole runs through the graph with real Luna answers, recorded once and replayed 
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
+## The camping-spot screen is checked (#334), paper re-recorded 2026-12-01
+
+The map text suggests only a screen that validation accepts ([rule](../decisions/fix-rounds.md#the-camping-spot-screen-is-checked-before-it-is-suggested-334)). On the paper sample as drawn, spawn B's 11 m screen left slits at both ends and now reads "move a spawn", so the paper run's first request changed and the whole run was re-recorded, with the single proposer call (`record_fix_round`). The two planted maps replay unchanged ($0).
+
+| Round | Approved (cards shown) | Failing must rules | Shares % | Gap | Requests, spend |
+|---|---|---|---|---|---|
+| start | | 1, 2, 3, 5, 9 | 50.2 / 50.6 / 49.8 | 0.6 | |
+| 1 spawns | Move spawn B 13.3 m right and 5.3 m down (1) | 3, 9 | 21.8 / 78.0 / 21.9 | 28.2 | 7, $0.0056 |
+| 2 objective | Move X 0.3 m left and 2.9 m down (3) | 3, 9 | 49.8 / 49.9 / 50.0 | 0.2 | 6, $0.0043 |
+| 3 obstacles | Shrink cover 1 to 60% (2) | 3 | 48.8 / 50.3 / 49.2 | 1.2 | 12, $0.0084 |
+| 4 structure | skipped: no safe change | 3 | same | 1.2 | 12, $0.0073 |
+
+**Before → after (paper sample):** rules 1, 2, 3 and 5 still fail after round 4 → **only rule 3 fails** (an enemy from spawn B reaches a spot that sees spawn A in 2.0 s), and the play is fair (gap 1.2). Round 1's spawn B move fixes rules 1, 2 and 5; its far play counts two misses, so 4 against 5 before, and round 2's X move brings it back to fair. Round 3's second card puts two full covers along the screen beside spawn A (and shrinks cover 1); the first card is approved. The goal is still not met. Requests 40 → 37.
+
+**Spend (live 2026-12-01):** paper run 37 live requests, **$0.025738**; proposer call 2 requests, **$0.002465**; total **$0.028203**. The recordings that only the old paper run and the old proposer call used were deleted; `bot_games.json` gained the games of the new rounds and of the end-to-end test's path (rounds 1–3 and the two fences).
+
 ## A far play counts two misses (#402), paper re-recorded 2026-12-01
 
 A play more than 15 points from 50% counts two misses, not one ([rule](../decisions/fix-rounds.md#a-play-far-from-fair-counts-as-two-misses-decided-2026-12-01-402)). The two planted maps replay unchanged (same cards, $0). The paper run's round 1 had one card, whose play was 23% for spawn A's side; with the rule it has none, so rounds 2 to 4 started from a different map and were re-recorded.

@@ -409,4 +409,8 @@ Code: `box_line` and `_Pen` in `app/rules/map_area.py` (used by `_box` and by th
 | 5 | radius + 1e-6 | not blocked | not blocked |
 | 6 | 0 (runs through the cell) | blocked | blocked |
 
-Both ends of a capsule (end − radius on a lower cell line, end + radius on an upper one) and both axes follow the same rule, on both grids. Code: `_mark_capsule` in `app/rules/grid.py`; tests `test_float_noise_at_a_cell_edge_*` in `backend/tests/test_rules_grid_capsule.py`.
+Both ends of a capsule (end − radius on a lower cell line, end + radius on an upper one) and both axes follow the same rule, on both grids.
+
+**Why thinning, not fattening.** Either direction is stable; they differ on walls whose band exactly touches a cell line, which main decided by rounding (common with coordinates rounded to 0.01 m, such as a wall at x 10.8, whose band ends on the 11.0 line). Measured on the 6000 loose outlines of the pieces checks, maps drawn whole against main: thinning changes the questions of 19 (9 gain a question, 10 grow a region by one to five cells; the wall that touched a cell line is one cell thinner there), fattening by the same 1e-9 m changes 68 and adds a gapped map that differs in pieces (34 → 35). With thinning the samples' rules results, map areas and recorded fix runs are unchanged; only the digital sample's walk grid loses 2 cells (1156 → 1154).
+
+**Checks** (6000 maps each): pieces against drawn whole, short end pieces on 30% and 80% of walls, exact and rounded end points: 0 differ before and after; pieces with gaps at the joints: the same 34 maps before and after (#427). Code: `_mark_capsule` in `app/rules/grid.py`; tests `test_float_noise_at_a_cell_edge_*` in `backend/tests/test_rules_grid_capsule.py`.

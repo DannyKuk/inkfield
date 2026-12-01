@@ -105,8 +105,10 @@ Left open for the user: F3b, a fence dragged into the ground behind it brings th
 
 **The rule.** An `outside` answer names the ground behind its gap as the walls draw it; no cover changes that, the user's own or a fence.
 
-- **Each answer** is kept when it passes the O-table check on the maps as they are, or when, with every cover taken out of both maps, it takes some ground and that lies within what it took on the base without covers.
-- **All answers together**, on the edited map as it is, take nothing the base's answers together did not take on the base, with or without its covers. If they do, every answer goes, as before. (#413's per-answer check on the map as it is moved here: with one of two gaps shut, each answer alone takes the ground behind both, which the answers together already took.)
+- **Each answer** is kept when, with every cover taken out of both maps, it takes some ground and that lies within what it took on the base without covers (the O-table check, on the walls alone). With no covers on either map this is the O-table check itself.
+- **All answers together** take nothing the base's answers together did not take: without covers on both maps, and on the edited map as it is against the base with or without its covers. If they do, every answer goes, as before. (The check on the map as it is is made here, not per answer: with one of two gaps shut, each answer alone takes the ground behind both, which the answers together already took.)
+
+So a cover never lets an answer take more: without covers, each answer and the answers together stay within what they took on the base without covers, save after save, and taking a cover out can't hand the map ground nobody was asked about. This also closes the same hole for approved fences, which #413 compared without fences only when the check as it is failed (C11).
 
 The choices built:
 
@@ -128,8 +130,9 @@ Measured on the slanted outline (3.2 m gap answered outside: 3261 cells off with
 | C8 | Gap drawn closed with a wall (O4) → the wall taken out; or a wall end at the gap moved 0.5 m | dropped; the ground joins the map | the same (choice 3) |
 | C9 | **F9:** cover across → taken out with the slant moved: grows (299) / shrinks (209) | dropped both; 3040 | grows: dropped, 3040 (choice 3); shrinks: kept, 3249 |
 | C10 | Answer "part of the map": cover across → taken out (*given, not measured*) | nothing stored | the same |
+| C11 | Room S above the slant, with a door into the answered ground and one into the map: a crate (or an approved fence) in the first door → a wall shuts the second, so S is reached only through the answered ground → the crate taken out | own crate: kept, then dropped at the third save, 3040; fence: kept every save, S (108 cells, never asked about) goes off the map: 3369 off | dropped at the second save, as without the crate; S stays on the map: 3040 |
 
-A cover can't hide a grown region for a later save: with the slant moved to grow the region (78 new cells) or the wall end at the gap moved 0.5 m (2 new cells), no cover drawn in the same save kept the answer. Tried: 1404 squares × 2 wall edits (1, 2 and 3.5 m, low and full, on a 1 m grid over the gap and the ground behind), and a cover on each new cell, over all of them and one cell wider, low and full, with or without a cover across the gap (336). Probed on the slanted outline only. A cover drawn and undone before Save never reaches the server: the editor sends only the final map.
+A cover drawn and undone before Save never reaches the server: the editor sends only the final map.
 
 ## An editor open while a fix round is answered (#421)
 

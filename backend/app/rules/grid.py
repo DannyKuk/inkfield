@@ -229,8 +229,11 @@ def _mark_polygon(blocked: np.ndarray, cell_m: float, points: list[tuple[float, 
         return
     row0, col0, x0, y0, x1, y1 = window
     hit = point_in_polygon((x0 + x1) / 2, (y0 + y1) / 2, points)  # cell inside the polygon
-    for i, a in enumerate(points):  # an edge runs through the cell
-        hit |= _segment_crosses_box(a, points[i - 1], x0, y0, x1, y1)
+    # an edge runs through the cell shrunk by the tolerance, so float noise on a cell line or
+    # corner never adds or drops a cell
+    tol = EDGE_TOLERANCE_M
+    for i, a in enumerate(points):
+        hit |= _segment_crosses_box(a, points[i - 1], x0 + tol, y0 + tol, x1 - tol, y1 - tol)
     blocked[row0 : row0 + hit.shape[0], col0 : col0 + hit.shape[1]] |= hit
 
 

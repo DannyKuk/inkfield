@@ -218,6 +218,25 @@ Today's numbers are close to #323's (1.1 / 3.4 / 2.1 at 1000, 2.6 / 6.1 / 5.2 at
 
 Before this change, about 7 s (paper) and 20 s (digital) by the same arithmetic in #356, and 120 to 145 s on a map where every round times out. All are under 40 s with about 13 s to spare; the slowest is the digital sample, which the cap doesn't touch, so neither a lower cap nor screening at 500 rounds per side is needed. A capped option costs at most 2 × rounds × 120 ticks; the three capped maps above cost 8 to 11 µs a tick, whether bots stand, walk or fight. The 13 to 26 µs measured earlier in this work came from load 18 to 36 and cold sight caches (the digital sample); at 24 µs a tick a capped worker would need about 46 s, so a machine that busy is past the budget on any map, capped or not. The playtest stage's 4 × 1000 per side on the pool took 5.4 s (paper) and 16.8 s (digital) wall at load 22 to 32, and 600 + 600 rounds in one process 1.8 s and 3.4 s (the 10 s target holds; the serial timing test was not run here).
 
+## Cover near X (2026-12-01, #397; confirmed by the user)
+
+**Decision:** no bot change. Cover helps whoever fights behind it: a bot gets the shield when a low cover lies between it and the shooter, at its spot or within a 3 m walk (#149). Bots don't leave their spot or lane to reach cover, so a cover helps a team only where its bots already fight. On the mirrored map every kill in 300 traced rounds was within 15 m of X.
+
+**Accepted limit:** a cover that only looks over X from 13 m or more, where no fight reaches, changes nothing (0 of 79,194 shots used its shield). Making the anchor hold X from cover was costed in #358 (it lost its owner 19 points) and not built.
+
+Mirrored map, spawn_a share, 500 rounds per side, seed 0:
+
+| # | Case | Today | Rule |
+|---|---|---|---|
+| 1 | Plain map, both low covers | 50.9% | 45-55% |
+| 2 | Only A's cover, 13 m from X, "only looks over X" | 50.9%, the same rounds as row 1 | No change (accepted limit) |
+| 3 | #149's off-lane cover, 1 x 1 m, 4.4 m from X, only on A's side (only B's: 27.6%; both: 51.5%; neither: 50.9%) | 73.8% | Helps its owner (`test_cover_off_the_lanes_on_a_side_moves_its_share_up`) |
+| 4 | A cover seeing X from both sides, on the mirror line | 50.6% | 45-55% |
+| 5 | Cover far from X or off the fights | As row 2 | No change |
+| 6 | Cover in the doorway A's rushers use, 15 m from X | 39.6% | The cover's shield never applied; it moved B's anchor spot (5 m from X instead of 10 m). Followed in #429 |
+| 7 | A map with no X | | Can't happen: the objective is required |
+| 8 | X inside a full cover or wall | | Nobody is ever on X (§20.1); the cover rule is unchanged |
+
 ## Playtest time at the size caps (2026-11-30, #384)
 
 **Decision:** a time budget. The playtest of a map within the size caps takes at most 90 s wall on this machine with 8 workers (`BUDGET_S` in `playtest_stage.py`), about twice the slowest map found (44 s). The stage's backstop `TIMEOUT_S` drops from 900 s to 270 s (3 times the budget, room for a busy machine): a run that trips it fails with "The bots took too long on this map; a smaller map or fewer long walls plays faster", which the UI shows under "Playtest stopped with an error". No fewer rounds on big maps: measured, the rounds were not what cost time. The arena (an openness map and hold spots over 250,000 cells) and the first sight checks were, and each of the playtest's 4 batches started a new pool, so each of 8 workers built its arena and filled its sight cache 4 times. Two changes that leave every result unchanged brought the five maps at the caps below to 10 to 44 s (the four measured on main took 57 to 293 s; the samples now about 1.5 s): the batches share one pool, and the bots check sight faster with the same answers.

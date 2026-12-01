@@ -1,5 +1,6 @@
 """Validate a fix before any bot plays it; the first broken step is the one-line reason."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
 from math import hypot, isfinite
@@ -41,11 +42,14 @@ def validated(
     round_no: int,
     actions: list[FixAction],
     before_results: list[RuleResult] | None = None,
+    check: Callable[..., list[RuleResult]] | None = None,
 ) -> tuple[Layout, list[RuleResult]]:
-    """`validate`, with the rules' results on the layout after (as `check` gives them)."""
+    """`validate`, with the rules' results on the layout after (as `check` gives them).
+
+    `check` stands in for `check_change`, e.g. one that reads results already worked out."""
     check_round(before, round_no, actions)
     after = apply_actions(before, round_no, actions)  # refuses points outside size_m
-    return after, check_change(before, after, before_results)
+    return after, (check or check_change)(before, after, before_results)
 
 
 def check_change(

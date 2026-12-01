@@ -8,7 +8,7 @@ import numpy as np
 
 from app.layout import Layout
 from app.rules.base import RuleContext
-from app.rules.grid import WALL_THICKNESS_M, point_in_polygon
+from app.rules.grid import EDGE_TOLERANCE_M, WALL_THICKNESS_M, point_in_polygon
 from app.rules.merged import merge
 
 Point = tuple[float, float]
@@ -293,12 +293,13 @@ def _narrowest_open(
         return None
     options = _endpoint_distances(first, second)
     reach = first.radius + second.radius
-    if options[0][0] - reach <= 0:
+    # the true nearest, not the first sorted (ties go leftmost); a touch within float noise too
+    if min(d for d, _, _ in options) - reach <= EDGE_TOLERANCE_M:
         return None  # they touch: closed
     for dist, p, q in options:
         width = dist - reach
-        if width >= within_m or dist == 0:
-            return None  # too wide, or touching: a tie with the first, which rounded off
+        if width >= within_m:
+            return None
         unit = ((q[0] - p[0]) / dist, (q[1] - p[1]) / dist)
         a = (p[0] + unit[0] * first.radius, p[1] + unit[1] * first.radius)
         b = (q[0] - unit[0] * second.radius, q[1] - unit[1] * second.radius)

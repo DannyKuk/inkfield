@@ -10,6 +10,7 @@ from app.layout import Layout
 from app.rules.base import run_rule
 from app.rules.border import open_edges
 from tests.test_border import without
+from tests.test_border_reference import loose
 from tests.test_fences import slanted
 from tests.test_map_area import sample
 from tests.test_rules_geometry import make
@@ -33,11 +34,11 @@ def u_top(*covers: list[list[float]], walls=U_TOP) -> Layout:
 
 
 def fenced(layout: Layout) -> Layout:
-    """Every open edge and closed gap with its approved fence."""
-    for edge in open_edges(layout):
-        layout = add_border(layout, AddBorder(points=list(edge.points), ring=edge.ring))
+    """Every closed gap and open edge with its approved fence, in the Openings step's order."""
     for a, b in openings(layout):
         layout = add_fence(layout, AddFence(a=a, b=b))
+    for edge in open_edges(layout):
+        layout = add_border(layout, AddBorder(points=list(edge.points), ring=edge.ring))
     return layout
 
 
@@ -133,9 +134,9 @@ def test_a_closed_gaps_closing_counts_like_an_open_edge():
         (sample("digital"), 0),
         (planted("no-cover-a"), 0),
         (planted("x-near-b"), 0),
-        (without(sample("paper"), [0, 1, 7]), 3),  # #414 case 7
-        (without(sample("paper"), list(range(8))), 1),  # #414 case 8b
-        (sample("paper").model_copy(update={"outside": []}), 3),  # #414 case 11
+        (without(sample("paper"), [0, 1, 7]), 3),  # arms of unequal length
+        (without(sample("paper"), list(range(8))), 1),  # no outline
+        (sample("paper").model_copy(update={"outside": []}), 3),  # the gap's ground kept
     ],
     ids=["paper", "digital", "planted-a", "planted-x", "case-7", "case-8b", "case-11"],
 )
@@ -145,8 +146,65 @@ def test_fenced_or_not_the_count_is_the_same(layout, count):
 
 
 def test_a_fence_on_the_line_is_the_edge_itself():
-    layout = sample("paper").model_copy(update={"outside": []})  # case 11, its 86.7 m edge
+    layout = sample("paper").model_copy(update={"outside": []})  # the gap's ground kept
     assert [round(e.length_m, 1) for e in open_edges(layout)][0] == 86.7
     count, where = passages(fenced(layout))
     assert count == 3
     assert all(math.dist(p, (9.4, 28.9)) > 1.0 for p in where)  # no gap between the two faces
+
+
+def borders_only(layout: Layout) -> Layout:
+    for edge in open_edges(layout):
+        layout = add_border(layout, AddBorder(points=list(edge.points), ring=edge.ring))
+    return layout
+
+
+@pytest.mark.parametrize("seed, count", [(56, 1), (59, 1)])
+def test_a_border_fence_moves_neither_the_grid_nor_the_lines(seed, count):
+    layout = loose(seed)  # the fence shifts the map area by a few cells and adds a closing
+    for variant in (layout, borders_only(layout), fenced(layout)):
+        assert passages(variant)[0] == count
+
+
+def moved_end(layout: Layout) -> Layout:
+    """The slanted wall's end at (8.4, 12.4) moved to (8.4, 12.8), so the edge moves too."""
+    data = layout.model_dump()
+    for wall in data["walls"]:
+        for k in ("a", "b"):
+            if math.dist(wall[k], (8.4, 12.4)) < 1e-6:
+                wall[k] = (8.4, 12.8)
+    return Layout.model_validate(data)
+
+
+def test_a_fence_partly_off_the_line_keeps_only_that_part():
+    layout = sample("paper").model_copy(update={"outside": []})
+    assert passages(moved_end(layout))[0] == passages(moved_end(fenced(layout)))[0] == 3
+
+
+def test_a_fence_run_on_past_the_lines_end_adds_no_passage():
+    layout = fenced(sample("paper").model_copy(update={"outside": []}))
+    data = layout.model_dump()
+    for cover in data["covers"]:
+        p = cover["points"]
+        if (
+            cover.get("fence")
+            and math.dist(((p[1][0] + p[2][0]) / 2, (p[1][1] + p[2][1]) / 2), (8.4, 13.95)) < 0.3
+        ):
+            ux, uy = p[1][0] - p[0][0], p[1][1] - p[0][1]
+            length = math.hypot(ux, uy)
+            for k in (1, 2):
+                p[k] = (p[k][0] + ux / length * 0.3, p[k][1] + uy / length * 0.3)
+            break
+    else:
+        raise AssertionError("no fence piece ends at (8.4, 13.95)")
+    assert passages(Layout.model_validate(data))[0] == 3
+
+
+def test_a_fence_dragged_inward_is_measured_as_drawn():
+    layout = fenced(u_top(rect(17, FACE + 2.15, 33, FACE + 3.15)))  # 2.15 m: wide enough
+    data = layout.model_dump()
+    for cover in data["covers"]:
+        if cover.get("fence"):
+            cover["points"] = [(x, y + 0.24) for x, y in cover["points"]]
+    count, where = passages(Layout.model_validate(data))
+    assert count == 1 and where == [(17.0, 6.4)]  # 1.91 m from the fence's face

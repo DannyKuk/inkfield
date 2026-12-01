@@ -144,51 +144,68 @@ def test_f7_suggest_rules_never_rank():
     assert shown(current, q, p) == ["P", "Q"]
 
 
-# The far-from-fair cases (rows 1 to 10 of the table): (failing must rules, gap in points, cost).
+# The far-from-fair cases (rows 1 to 10 of the table), through the real rule: Option.misses reads
+# goal_misses on a playtest. Each is (failing must rules, gap in points, cost).
 
 
-def test_far_row_1_two_rules_fixed_for_a_far_play_is_no_gain():
-    current = Scored("now", 5, 0.6, 0)
-    option = Scored("move A", 3, 27.3, 1.7)  # 3 + 2 = 5, as many misses and not fairer
-    assert shown(current, option) == []
+def real_option(base, proposal, failing, gap_points, cost):
+    share = 0.5 + gap_points / 100
+    play = with_shares(base, share, share, share)
+    return rank_module.Option(proposal, 0, [], PAPER, cost, failing, play)
 
 
-def test_far_row_2_fairer_option_first_when_both_miss_four():
-    p, q = Scored("P", 2, 32.5, 5.1), Scored("Q", 3, 9.3, 5.6)
+def real_shown(base, current, **options):
+    """The cards, best first, for the current map (failing, gap) and the named options."""
+    now = real_option(base, 0, current[0], current[1], 0)
+    made = {n: real_option(base, i, *o) for i, (n, o) in enumerate(options.items())}
+    names = {o.proposal: n for n, o in made.items()}
+    kept = [o for o in made.values() if improves(o, now.misses, now.gap)]
+    return [names[o.proposal] for o in rank(kept)]
+
+
+def test_far_row_1_two_rules_fixed_for_a_far_play_is_no_gain(base):
+    option = real_option(base, 0, 3, 27.3, 1.7)
+    assert option.misses == 5  # 3 + 2, as many as the current map's 5 + 0
+    assert real_shown(base, (5, 0.6), move_a=(3, 27.3, 1.7)) == []
+
+
+def test_far_row_2_fairer_option_first_when_both_miss_four(base):
+    p, q = real_option(base, 0, 2, 32.5, 5.1), real_option(base, 1, 3, 9.3, 5.6)
     assert (p.misses, q.misses) == (4, 4)
-    assert shown(Scored("now", 3, 27.4, 0), p, q) == ["Q", "P"]
+    assert real_shown(base, (3, 27.4), P=(2, 32.5, 5.1), Q=(3, 9.3, 5.6)) == ["Q", "P"]
 
 
-def test_far_row_3_far_to_far_still_improves_on_fewer_misses():
-    p = Scored("P", 2, 32.5, 5.1)  # far to far on the other side: a limit of the rule
-    assert shown(Scored("now", 3, 27.4, 0), p) == ["P"]
+def test_far_row_3_far_to_far_still_improves_on_fewer_misses(base):
+    # a limit of the rule: far on one side to far on the other counts the same
+    assert real_shown(base, (3, 27.4), P=(2, 32.5, 5.1)) == ["P"]
 
 
-def test_far_row_4_unfair_but_not_far_still_counts_one():
-    option = Scored("fixes rule 3", 0, 8, 2)
-    assert option.misses == 1
-    assert shown(Scored("now", 1, 0, 0), option) == []
+def test_far_row_4_unfair_but_not_far_still_counts_one(base):
+    assert real_option(base, 0, 0, 8, 2).misses == 1
+    assert real_shown(base, (1, 0), fixes_rule_3=(0, 8, 2)) == []
 
 
-def test_far_row_5_three_rules_for_a_far_play_still_shown_after_fewer_misses():
-    current = Scored("now", 4, 0, 0)
-    far, near = Scored("fixes 3", 1, 25, 3), Scored("fixes 2", 2, 4, 3)
-    assert shown(current, far, near) == ["fixes 2", "fixes 3"]
+def test_far_row_5_three_rules_for_a_far_play_still_shown_after_fewer_misses(base):
+    options = {"fixes 3": (1, 25, 3), "fixes 2": (2, 4, 3)}
+    assert [real_option(base, 0, *o[:2], 0).misses for o in options.values()] == [3, 2]
+    assert real_shown(base, (4, 0), **options) == ["fixes 2", "fixes 3"]
 
 
-def test_far_row_6_far_to_less_far_with_three_points_gained_is_shown():
-    current = Scored("now", 0, 36.4, 0)
-    assert shown(current, Scored("B", 0, 31.4, 1)) == ["B"]
-    assert shown(current, Scored("B", 0, 34.4, 1)) == []  # under 3 points fairer
+def test_far_row_6_far_to_less_far_with_three_points_gained_is_shown(base):
+    assert real_option(base, 0, 0, 36.4, 0).misses == real_option(base, 0, 0, 31.4, 0).misses == 2
+    assert real_shown(base, (0, 36.4), B=(0, 31.4, 1)) == ["B"]
+    assert real_shown(base, (0, 36.4), B=(0, 34.4, 1)) == []  # under 3 points fairer
 
 
-def test_far_row_7_far_toward_fair_improves():
-    assert shown(Scored("now", 0, 22.8, 0), Scored("B up", 0, 6.0, 1)) == ["B up"]
+def test_far_row_7_far_toward_fair_improves(base):
+    assert real_option(base, 0, 0, 22.8, 0).misses == 2  # far
+    assert real_option(base, 0, 0, 6.0, 0).misses == 1  # unfair, no longer far
+    assert real_shown(base, (0, 22.8), B_up=(0, 6.0, 1)) == ["B_up"]
 
 
-def test_far_row_9_suggest_rules_never_count_and_a_far_play_is_not_shown_for_them():
-    current = Scored("now", 0, 0, 0)
-    assert shown(current, Scored("fixes suggest 7", 0, 18, 1)) == []
+def test_far_row_9_suggest_rules_never_count_and_a_far_play_is_not_shown_for_them(base):
+    # the option fixes only suggest rule 7: no failing must rule, and a far play of 18 points
+    assert real_shown(base, (0, 0), fixes_suggest_7=(0, 18, 1)) == []
 
 
 def test_ranking_keeps_the_input_order_for_ties():

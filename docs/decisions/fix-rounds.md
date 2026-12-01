@@ -224,7 +224,7 @@ Columns: failing must rules + play misses (gap in points).
 | 9 | Fair; only suggest rule 7 fails | Fixes rule 7, gap 18 | Not shown | Not shown | Suggest rules never count |
 | 10 | Any | An option with no decided round (every round timed out, `capped`) | Gap 50, unfair: 1 | Far: 2 | A test with no result can't win on fairness |
 
-**Recorded runs re-checked (replayed, no model call):** with the rule, the planted maps (no cover on A, X closer to B) pick the same cards in every round, and paper round 1 shows no card (`no_safe_change`; its 12 requests replay). Paper rounds 2 to 4 start from a different map, so their requests are new: the paper run was re-recorded (results in [fix runs](../evals/fix-runs.md)).
+**Recorded runs re-checked (replayed, no model call):** with the rule, the planted maps (no cover on A, X closer to B) pick the same cards in every round, and paper round 1 shows no card (`no_safe_change`; its 12 requests replay). Paper round 2 replayed with the rule, on the recorded round 1 map, ranks Move X 14.3 m left and 0.6 m up first and the recorded 11.3 m left and 5.4 m down second; rounds 3 and 4 on the recorded history pick the same cards. Without a round 1 card, rounds 2 to 4 start from a different map and need new requests, so the paper run is re-recorded (results in [fix runs](../evals/fix-runs.md)).
 
 **Consequences**
 - On the paper sample the rules, not the bots, start the rounds; fixing the rules first can make the map less fair for a round (case 1), which round 2 (X) then fixes. The spike's 18 m move would now give spawn A's team 100%.

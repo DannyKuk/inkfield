@@ -436,7 +436,7 @@ class _Ends:
     nearest: np.ndarray  # (ends, targets, 2) the nearest point on it
     dist: np.ndarray  # (ends, targets) metres to it; its own wall inf, a gap inf but within it
     ahead: np.ndarray  # (ends, targets) it lies ahead of the end, or a little behind square
-    touch: np.ndarray  # (ends, targets) the end sits on that wall: joined there; never a gap
+    touch: np.ndarray  # (ends, targets) the end sits on that wall or gap: joined there
     runs: np.ndarray  # (targets,) a label per straight wall, a gap its pieces'
 
     @property
@@ -468,6 +468,10 @@ def _wall_ends(layout: Layout) -> _Ends:
     g_raw, g_nearest, g_dist, g_along = _feet(ends, outward, ends[k], ends[f] - ends[k])
     ahead = np.concatenate([along >= square, g_along >= behind_square * g_dist], axis=1)
     tie = np.hypot(*(ends[f] - ends[k]).T) <= TIE_M  # pieces meeting a rounding error apart
+    # an end on the gap sits on that wall, as on a piece; the joint's own two ends are its pieces
+    g_touch = (g_dist <= WALL_THICKNESS_M) & ~tie[None]
+    g_touch &= (g_along >= behind_square * g_dist - 1e-9) | (runs[owner][:, None] != runs[owner[k]])
+    g_touch[k, np.arange(len(k))] = g_touch[f, np.arange(len(k))] = False
     g_dist[(g_raw <= 0.0) | (g_raw >= 1.0) | tie[None]] = np.inf
     return _Ends(
         ends,
@@ -476,7 +480,7 @@ def _wall_ends(layout: Layout) -> _Ends:
         np.concatenate([nearest, g_nearest], axis=1),
         np.concatenate([dist, g_dist], axis=1),
         ahead,
-        np.concatenate([touch, np.zeros(g_dist.shape, bool)], axis=1),
+        np.concatenate([touch, g_touch], axis=1),
         np.concatenate([runs, runs[owner[k]]]),
     )
 

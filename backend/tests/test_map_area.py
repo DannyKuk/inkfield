@@ -23,6 +23,7 @@ from app.rules.map_area import (
     Point,
     _box,
     _closings,
+    _wall_ends,
     _Walls,
     box_line,
     cut_off_ground,
@@ -1622,6 +1623,13 @@ def test_a_free_end_is_closed_to_the_foot_in_the_gap_at_a_joint(cut, way):
         c for c in closings_of(way([((0.0, 10.0), (10.0, 10.0)), *other])) if c[0] == (10.0, 10.0)
     ]
     assert np.allclose(end, foot, atol=1e-3)
+
+
+def test_pieces_meeting_a_rounding_error_apart_leave_no_gap_to_close_to():
+    # a gap of an ulp would read nearly every foot as within it, so its joint could never be skipped
+    walls = [((0.0, 0.0), (5.0, 0.0)), ((float(np.nextafter(5.0, 6.0)), 0.0), (10.0, 0.0))]
+    ends = _wall_ends(make(size=(20.0, 10.0), walls=[*walls, ((3.0, 3.0), (3.0, 6.0))]))
+    assert len(ends.runs) == 4 and np.isinf(ends.dist[:, 3:]).all()
 
 
 def samples(walls: list, size: tuple = (40.0, 20.0)) -> dict[tuple, np.ndarray]:

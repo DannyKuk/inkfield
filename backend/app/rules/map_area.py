@@ -426,7 +426,8 @@ def _wall_ends(layout: Layout) -> _Ends:
     k, f = joints.T
     g_raw, g_nearest, g_dist, g_along = _feet(ends, outward, ends[k], ends[f] - ends[k])
     ahead = np.concatenate([along >= square, g_along >= behind_square * g_dist], axis=1)
-    g_dist[(g_raw <= 0.0) | (g_raw >= 1.0)] = np.inf
+    tie = np.hypot(*(ends[f] - ends[k]).T) <= TIE_M  # pieces meeting a rounding error apart
+    g_dist[(g_raw <= 0.0) | (g_raw >= 1.0) | tie[None]] = np.inf
     return _Ends(
         ends,
         owner,

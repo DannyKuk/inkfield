@@ -16,13 +16,15 @@ from app.reader.outside import (
     find_clashes,
     find_outside_questions,
 )
+from app.rules import map_area as map_area_module
 from app.rules.base import RuleContext
 from app.rules.config import load_config
-from app.rules.grid import Grid
+from app.rules.grid import WALL_THICKNESS_M, Grid, _mark_capsule
 from app.rules.map_area import (
     Point,
     _box,
     _closings,
+    _wall_ends,
     _Walls,
     box_line,
     cut_off_ground,
@@ -1509,11 +1511,12 @@ def test_a_corner_past_a_kinked_joint_still_counts(way):
     assert lost(answered(layout)) == 529
 
 
-def assert_asked_as_drawn_whole(seed: int, **cut) -> None:
-    """Random map `seed` cut unevenly gets exactly the questions of the map drawn whole."""
+def assert_asked_as_drawn_whole(seed: int, split=None, **cut) -> None:
+    """Random map `seed` cut unevenly (or by `split`) gets exactly the questions of the map drawn
+    whole."""
     whole = loose_outline(seed)
     m = whole.markers
-    walls = unevenly([(w.a, w.b) for w in whole.walls], seed, **cut)
+    walls = (split or unevenly)([(w.a, w.b) for w in whole.walls], seed, **cut)
     split = make(size=whole.size_m, walls=walls, a=m.spawn_a, b=m.spawn_b, x=m.objective)
     grid = Grid.from_layout(whole)
     asked, expected = cut_off_ground(split, grid), cut_off_ground(whole, grid)
@@ -1542,20 +1545,23 @@ def test_a_random_map_cut_where_a_stroke_is_drawing_is_asked_about_as_drawn_whol
 
 
 def gapped(walls: list, seed: int) -> list:
-    """Each wall cut at 0 to 3 points, the pieces' inner ends pulled back 0.02 to 0.17 m."""
+    """Each wall cut at 0 to 3 points, the pieces' inner ends pulled back 0.02 to 0.17 m. Cuts
+    under 0.4 m from an end or another cut are left out, so no piece is lost to the gaps."""
     rng = np.random.default_rng([seed, 7])
     out = []
     for w in walls:
         a, b = np.array(w[0], float), np.array(w[1], float)
         length = np.hypot(*(b - a))
-        cuts = sorted(rng.uniform(0.1, 0.9, rng.integers(0, 4))) if length > 1.5 else []
-        ts = [0.0, *cuts, 1.0]
+        drawn = sorted(rng.uniform(0.1, 0.9, rng.integers(0, 4))) if length > 1.5 else []
+        ts = [0.0]
+        for t in drawn:
+            if (t - ts[-1]) * length >= 0.4 and (1.0 - t) * length >= 0.4:
+                ts.append(t)
+        ts.append(1.0)
         for t0, t1 in zip(ts, ts[1:], strict=False):
             g0 = 0.0 if t0 == 0.0 else rng.uniform(0.02, 0.17) / length
             g1 = 0.0 if t1 == 1.0 else rng.uniform(0.02, 0.17) / length
             p, q = a + (b - a) * (t0 + g0), a + (b - a) * (t1 - g1)
-            if t1 - g1 <= t0 + g0:
-                continue
             p, q = (q, p) if rng.random() < 0.5 else (p, q)
             out.append((tuple(map(float, p)), tuple(map(float, q))))
     rng.shuffle(out)
@@ -1570,6 +1576,108 @@ def test_a_piece_end_beside_a_gap_at_a_joint_is_left_as_drawn():
     split = make(size=whole.size_m, walls=walls, a=m.spawn_a, b=m.spawn_b, x=m.objective)
     grid = Grid.from_layout(whole)
     assert cut_off_ground(split, grid) == cut_off_ground(whole, grid) == []
+
+
+# the first 20 maps; then maps asked otherwise before: a stroke's sample facing a gap in the
+# outline at a joint, a free end's nearest point in such a gap (4073), a crossing in the gap past
+# a piece's end (2012); last, maps where the walk grid leaves a cell beside a gap open
+CELL_BESIDE_A_GAP = "the walk grid marks each piece on its own: a cell beside the gap stays open"
+
+
+@pytest.mark.parametrize(
+    "seed",
+    [
+        *range(20),
+        *(260, 996, 1205, 1959, 2012, 2158, 2520, 2728, 3394, 3471),
+        *(4073, 4226, 4475, 4930, 5076, 5182, 5395, 5475, 5709, 5805),
+        *(
+            pytest.param(s, marks=pytest.mark.xfail(reason=CELL_BESIDE_A_GAP, strict=True))
+            for s in (3690, 3870, 4250)
+        ),
+    ],
+)
+def test_a_random_map_with_small_gaps_at_the_joints_is_asked_about_as_drawn_whole(seed):
+    assert_asked_as_drawn_whole(seed, split=gapped)
+
+
+@pytest.mark.parametrize("seed", [3690, 3870, 4250])
+def test_with_the_cell_beside_each_gap_filled_the_map_is_asked_about_as_drawn_whole(
+    seed, monkeypatch
+):
+    # what is left is the walk grid's cell; on 4250 the drawing must run across the gap too
+    walls_closings = map_area_module._walls_closings
+
+    def filled(layout, grid, max_gap_m, ends=None):
+        walls, closings = walls_closings(layout, grid, max_gap_m, ends)
+        a, d, _ = _Walls(layout).segments
+        for p, v in zip(a[len(layout.walls) :], d[len(layout.walls) :], strict=True):
+            _mark_capsule(walls, grid.cell_m, tuple(p), tuple(p + v), WALL_THICKNESS_M / 2)
+        return walls, closings
+
+    monkeypatch.setattr(map_area_module, "_walls_closings", filled)
+    assert_asked_as_drawn_whole(seed, split=gapped)
+
+
+def slant_with_gap(at: float, gap: float) -> list:
+    """SLANTED with its bottom wall cut `at` (0 to 1) along it, `gap` m between the pieces."""
+    top, right, (a, b), left = SLANTED["walls"]
+    a, b = np.array(a), np.array(b)
+    mid, half = a + (b - a) * at, (b - a) / np.hypot(*(b - a)) * gap / 2
+    p, q = (tuple(map(float, mid - half)), tuple(map(float, mid + half)))
+    return [top, right, (tuple(a), p), (q, tuple(b)), left]
+
+
+@pytest.mark.parametrize("apart, gap", [(0.8, 0.2), (1.6, 0.2), (1.6, 0.34), (2.5, 0.39)])
+def test_a_stroke_beside_a_gap_at_an_outline_joint_is_that_outline_drawn_twice(apart, gap, way):
+    # its samples facing the gap are beside the wall drawn whole: drawn twice, not drawing
+    stroke = doubled(apart)[4:]
+    kw = dict(SLANTED, size=(50.0, 45.0))
+    drawn_whole = lost(answered(make(**dict(kw, walls=way(doubled(apart))))))
+    for at in (0.15, 0.3, 0.45, 0.6, 0.75, 0.9):
+        layout = make(**dict(kw, walls=way(slant_with_gap(at, gap) + stroke)))
+        assert len(find_outside_questions(layout)) == 1
+        assert lost(answered(layout)) == drawn_whole
+
+
+@pytest.mark.parametrize("cut", [False, True], ids=["drawn-whole", "gap-at-the-foot"])
+def test_a_free_end_is_closed_to_the_foot_in_the_gap_at_a_joint(cut, way):
+    # the foot lies 28 degrees behind square, within the 30 allowed; in pieces the nearer piece
+    # end lies past 30 and the other one's joint was skipped since that straight wall comes nearer
+    angle = np.radians(118.0)
+    foot = np.array([10.0 + 2.0 * np.cos(angle), 10.0 + 2.0 * np.sin(angle)])
+    along = np.array([-np.sin(angle), np.cos(angle)])
+    at = lambda s: tuple(map(float, foot + s * along))  # noqa: E731
+    other = [(at(-4.0), at(-0.15)), (at(0.1), at(2.5))] if cut else [(at(-4.0), at(2.5))]
+    [(_, end)] = [
+        c for c in closings_of(way([((0.0, 10.0), (10.0, 10.0)), *other])) if c[0] == (10.0, 10.0)
+    ]
+    assert np.allclose(end, foot, atol=1e-3)
+
+
+def test_pieces_meeting_a_rounding_error_apart_leave_no_gap_to_close_to():
+    # a gap of an ulp would read nearly every foot as within it, so its joint could never be skipped
+    walls = [((0.0, 0.0), (5.0, 0.0)), ((float(np.nextafter(5.0, 6.0)), 0.0), (10.0, 0.0))]
+    ends = _wall_ends(make(size=(20.0, 10.0), walls=[*walls, ((3.0, 3.0), (3.0, 6.0))]))
+    assert len(ends.runs) == 4 and np.isinf(ends.dist[:, 3:]).all()
+
+
+def test_a_stroke_across_a_joint_a_rounding_error_apart_is_not_the_wall_drawn_twice():
+    # such a gap has no direction: read as wall, a stroke at right angles to it ran alongside it
+    top, right, (a, b), left = SLANTED["walls"]
+    a, b = np.array(a), np.array(b)
+    along = (b - a) / np.hypot(*(b - a))
+    joint, normal = (a + b) / 2, np.array([along[1], -along[0]])
+    base = joint - 0.5 * along
+    stroke = (tuple(map(float, base + 1.8 * normal)), tuple(map(float, base + 6.0 * normal)))
+    asked = []
+    for gap in (0.0, 2.4e-13):
+        pieces = [
+            (tuple(a), tuple(map(float, joint))),
+            (tuple(map(float, joint + gap * along)), tuple(b)),
+        ]
+        layout = make(**dict(SLANTED, size=(50.0, 45.0), walls=[top, right, *pieces, left, stroke]))
+        asked.append(cut_off_ground(layout, Grid.from_layout(layout)))
+    assert asked == [[], []]
 
 
 def samples(walls: list, size: tuple = (40.0, 20.0)) -> dict[tuple, np.ndarray]:

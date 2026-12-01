@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from app.fixes.fences import AddBorder, AddFence, add_border, add_fence, openings
-from app.layout import Layout
+from app.layout import Layout, Point
 from app.rules.base import run_rule
 from app.rules.border import open_edges
 from tests.test_border import without
@@ -19,6 +19,7 @@ pytestmark = pytest.mark.real_stages
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FACE = 5.2  # the top edge's line is y = 5, its barrier's face 0.2 m inside
+HALF = 0.199  # a fence's half thickness
 U_TOP = [((5, 5), (5, 25)), ((5, 25), (45, 25)), ((45, 25), (45, 5))]  # a U open at the top
 CLOSED = [*U_TOP, ((5, 5), (45, 5))]  # the same U with a wall on the open side
 CORNER = [((5, 5), (5, 25)), ((5, 25), (45, 25))]  # open at the top and on the right
@@ -166,19 +167,60 @@ def test_a_border_fence_moves_neither_the_grid_nor_the_lines(seed, count):
         assert passages(variant)[0] == count
 
 
-def moved_end(layout: Layout) -> Layout:
-    """The slanted wall's end at (8.4, 12.4) moved to (8.4, 12.8), so the edge moves too."""
+KEPT = sample("paper").model_copy(update={"outside": []})  # the gap's ground kept: 3 passages
+
+
+def moved_end(layout: Layout, to: Point = (8.4, 12.8)) -> Layout:
+    """The slanted wall's end at (8.4, 12.4) moved, so the edge's line moves too."""
     data = layout.model_dump()
     for wall in data["walls"]:
         for k in ("a", "b"):
             if math.dist(wall[k], (8.4, 12.4)) < 1e-6:
-                wall[k] = (8.4, 12.8)
+                wall[k] = to
     return Layout.model_validate(data)
 
 
-def test_a_fence_partly_off_the_line_keeps_only_that_part():
-    layout = sample("paper").model_copy(update={"outside": []})
-    assert passages(moved_end(layout))[0] == passages(moved_end(fenced(layout)))[0] == 3
+@pytest.mark.parametrize("to", [(8.4, 12.8), (8.5, 12.5), (8.5, 12.0), (8.5, 13.0), (8.3, 12.4)])
+def test_a_fence_left_inside_the_barriers_footprint_by_an_edit_changes_nothing(to):
+    # the line moves up to 0.1 m; the fence (8.201-8.599) stays inside the 0.4 m footprint
+    assert passages(moved_end(KEPT, to))[0] == passages(moved_end(fenced(KEPT), to))[0] == 3
+
+
+def fence_corner(layout: Layout, at: Point, to: Point) -> Layout:
+    data = layout.model_dump()
+    for cover in data["covers"]:
+        for k, q in enumerate(cover["points"]):
+            if cover.get("fence") and math.dist(q, at) < 1e-6:
+                cover["points"][k] = to
+    return Layout.model_validate(data)
+
+
+@pytest.mark.parametrize("at, to", [((8.599, 13.95), (8.5, 14.0)), ((8.201, 13.95), (8.0, 14.0))])
+def test_a_fence_corner_dragged_inside_the_footprint_changes_nothing(at, to):
+    assert passages(fence_corner(fenced(KEPT), at, to))[0] == 3
+
+
+def nudged(layout: Layout, d: float, toward: Point) -> Layout:
+    """Every fence moved `d` m across its length, toward a point on the map."""
+    data = layout.model_dump()
+    for cover in data["covers"]:
+        if not cover.get("fence"):
+            continue
+        p = cover["points"]
+        ux, uy = p[1][0] - p[0][0], p[1][1] - p[0][1]
+        length = math.hypot(ux, uy)
+        nx, ny = -uy / length, ux / length
+        mx, my = sum(q[0] for q in p) / 4, sum(q[1] for q in p) / 4
+        if (toward[0] - mx) * nx + (toward[1] - my) * ny < 0:
+            nx, ny = -nx, -ny
+        cover["points"] = [(q[0] + nx * d, q[1] + ny * d) for q in p]
+    return Layout.model_validate(data)
+
+
+@pytest.mark.parametrize("d", [0.0, 0.001, 0.011, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5])
+def test_a_fence_moved_inward_along_the_edge_is_the_barrier_moved_out(d):
+    # no lane runs along that edge: its face moving in by d adds no passage either
+    assert passages(nudged(fenced(KEPT), d, (35, 30)))[0] == 3
 
 
 def test_a_fence_run_on_past_the_lines_end_adds_no_passage():
@@ -198,6 +240,17 @@ def test_a_fence_run_on_past_the_lines_end_adds_no_passage():
     else:
         raise AssertionError("no fence piece ends at (8.4, 13.95)")
     assert passages(Layout.model_validate(data))[0] == 3
+
+
+@pytest.mark.parametrize("clear", [1.8, 1.95, 2.1, 2.3, 2.5])
+def test_a_fence_past_the_footprint_narrows_a_lane_by_its_own_face(clear):
+    layout = fenced(u_top(rect(17, FACE + clear, 33, FACE + clear + 1)))
+    for k in range(0, 51, 2):
+        d = k / 100
+        result = run_rule(9, nudged(layout, d, (25, 20)))
+        real = round(FACE + clear - max(FACE, 5.0 + HALF + d), 1)  # to the fence's face
+        assert result.value == (1 if real < 2.0 else 0), (d, result.explanation)
+        assert result.passed or f"only {real:.1f} m" in result.explanation
 
 
 def test_a_fence_dragged_inward_is_measured_as_drawn():

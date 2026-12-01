@@ -32,8 +32,9 @@ SHUT_M = 0.05  # half the thickness of the line that shuts a gap
 ROUND_M = 2.0  # a walk round a cluster of covers stays this close to it
 TOL = EDGE_TOLERANCE_M
 NEAR_M = 0.4  # a pocket this close to `min_width_m` on the grid is measured exactly
-ON_LINE_M = 0.01  # a fence's middle line this close to a barrier line lies on it
-PAST_END_M = WALL_THICKNESS_M / 2 + ON_LINE_M  # a border fence runs on past a corner
+ON_LINE_M = 0.01  # a fence part under half this thick past the footprint, or a shorter wall: none
+PAST_END_M = WALL_THICKNESS_M / 2 + ON_LINE_M  # the footprint past a line's end
+SIDE_PROBE_M = 0.5  # this far either side of a barrier line tells which side the map is on
 
 
 @rule(9)
@@ -41,8 +42,9 @@ def passage_width(ctx: RuleContext) -> RuleResult:
     cfg = ctx.section("passage_width")
     min_m, shut_m = cfg["min_width_m"], cfg["closed_below_m"]
     # Widths are rounded to 0.1 m first so the shown numbers always match the verdict.
-    layout, grid, on_map = _held(ctx)
+    layout, grid, on_map, moved = _held(ctx)
     index = build_index(obstacles(layout))
+    index.held = _edge_ids(index, layout, moved)
     gaps = find_gaps(ctx, min_m, index)
     narrow = [g for g in gaps if shut_m <= round(g.width, 1) < min_m]
     quiet: frozenset[int] = frozenset()
@@ -83,24 +85,82 @@ def held(ctx: RuleContext) -> Layout:
     return _held(ctx)[0]
 
 
-def _held(ctx: RuleContext) -> tuple[Layout, Grid, np.ndarray]:
-    """`held`, with the walk grid and map area of the layout less the fence parts on the lines.
-    The lines are found without fences first: a border fence moves the map area by a few cells
-    and can add a closing. A fence part left off the lines is read as drawn."""
+def _held(
+    ctx: RuleContext,
+) -> tuple[Layout, Grid, np.ndarray, list[tuple[Point, Point]]]:
+    """`held`, with the walk grid and map area of the layout less the fence parts in the
+    barrier's footprint, and the barrier's walls moved out to a fence's face. The lines are found
+    without fences first: a border fence moves the map area by a few cells and can add a
+    closing."""
     base, grid, on_map = ctx.layout, ctx.grid, ctx.on_map
     if any(c.fence for c in base.covers):
         base = base.model_copy(update={"covers": [c for c in base.covers if not c.fence]})
         grid, on_map = _grid_and_map(base, ctx)
     lines = barrier_lines(base, grid, on_map, ctx.config)
     if not lines:
-        return ctx.layout, ctx.grid, ctx.on_map
-    covers = [part for c in ctx.layout.covers for part in _off_lines(c, lines)]
+        return ctx.layout, ctx.grid, ctx.on_map, []
+    covers: list[Cover] = []
+    faces: list[tuple[int, float, float, float]] = []
+    sides = _map_sides(lines, grid, on_map)
+    for cover in ctx.layout.covers:
+        kept, along = _off_lines(cover, lines, sides)
+        covers += kept
+        faces += along
     if any(c.fence for c in covers):
         base = ctx.layout.model_copy(update={"covers": covers})
         grid, on_map = _grid_and_map(base, ctx)
-        lines = barrier_lines(base, grid, on_map, ctx.config)
-    walls = [*base.walls, *(Wall(a=a, b=b) for a, b in lines)]
-    return base.model_copy(update={"walls": walls}), grid, on_map
+    plain, moved = _barrier_walls(lines, faces)
+    walls = [*base.walls, *(Wall(a=a, b=b) for a, b in [*plain, *moved])]
+    return base.model_copy(update={"walls": walls}), grid, on_map, moved
+
+
+def _barrier_walls(
+    lines: list[tuple[Point, Point]], faces: list[tuple[int, float, float, float]]
+) -> tuple[list[tuple[Point, Point]], list[tuple[Point, Point]]]:
+    """A wall on each line, and the ones moved out to a fence's face where the fence sticks out
+    past it: one face only, as two a few cm apart would read as a gap of their own."""
+    out, moved = [], []
+    for i, (p, q) in enumerate(lines):
+        length = hypot(q[0] - p[0], q[1] - p[1])
+        u = ((q[0] - p[0]) / length, (q[1] - p[1]) / length) if length > 1e-9 else (0.0, 0.0)
+        n = (-u[1], u[0])
+
+        def at(k: float, off: float = 0.0) -> Point:
+            return (p[0] + u[0] * k + n[0] * off, p[1] + u[1] * k + n[1] * off)  # noqa: B023
+
+        mine = sorted((s0, s1, mid) for j, s0, s1, mid in faces if j == i)
+        start = 0.0
+        for s0, s1, mid in mine:
+            a, b = max(s0, 0.0), min(s1, length)
+            if a > start:
+                out.append((at(start), at(a)))
+            start = max(start, b)
+            # joined back to the line at both ends, so a wall end it met stays joined
+            moved += [(at(a), at(a, mid)), (at(a, mid), at(b, mid)), (at(b, mid), at(b))]
+        if start < length or not mine:
+            out.append((at(start), at(length)))
+    real = [(a, b) for a, b in out if hypot(b[0] - a[0], b[1] - a[1]) > ON_LINE_M]
+    return real, [(a, b) for a, b in moved if hypot(b[0] - a[0], b[1] - a[1]) > ON_LINE_M]
+
+
+def _edge_ids(index, layout: Layout, moved: list[tuple[Point, Point]]) -> frozenset[int]:
+    """What a fence adds to the map's edge: the walls moved out to its face, and its parts left."""
+    fences = [list(c.points) for c in layout.covers if c.fence]
+    out = set()
+    for n, item in enumerate(index.items):
+        if item.polygon is not None:
+            if item.polygon in fences:
+                out.add(n)
+        elif any(
+            all(
+                to_edge(x, y, (*a, *b))[0] <= ON_LINE_M
+                for e in item.edges
+                for x, y in (e[:2], e[2:])
+            )
+            for a, b in moved
+        ):
+            out.add(n)
+    return frozenset(out)
 
 
 def _grid_and_map(layout: Layout, ctx: RuleContext) -> tuple[Grid, np.ndarray]:
@@ -108,54 +168,133 @@ def _grid_and_map(layout: Layout, ctx: RuleContext) -> tuple[Grid, np.ndarray]:
     return grid, map_area(layout, grid, ctx.config)
 
 
-def _off_lines(cover: Cover, lines: list[tuple[Point, Point]]) -> list[Cover]:
-    """The fence's parts off the barrier lines, each a fence of its own; any other cover as it is.
-    On a line means its middle line within `ON_LINE_M` across and `PAST_END_M` past an end."""
-    if not cover.fence or len(cover.points) != 4:
-        return [cover]
-    p0, p1, p2, p3 = cover.points
-    a, b = ((p0[0] + p3[0]) / 2, (p0[1] + p3[1]) / 2), ((p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2)
-    side = ((p3[0] - p0[0]) / 2, (p3[1] - p0[1]) / 2)
-    on = []
+def _map_sides(
+    lines: list[tuple[Point, Point]], grid: Grid, on_map: np.ndarray
+) -> list[int | None]:
+    """For each line, which way across it (+1 or -1 along its left normal) the map lies; None
+    when the map is on both sides or neither."""
+    width, depth = grid.size_m
+    out: list[int | None] = []
     for p, q in lines:
         length = hypot(q[0] - p[0], q[1] - p[1])
         if length < 1e-9:
+            out.append(None)
             continue
-        vx, vy = (q[0] - p[0]) / length, (q[1] - p[1]) / length
-        across = [abs((e[0] - p[0]) * vy - (e[1] - p[1]) * vx) for e in (a, b)]
-        if max(across) > ON_LINE_M:
-            continue
-        sa, sb = ((e[0] - p[0]) * vx + (e[1] - p[1]) * vy for e in (a, b))
-        if abs(sb - sa) < 1e-9:
-            if -PAST_END_M <= sa <= length + PAST_END_M:
-                on.append((0.0, 1.0))
-            continue
-        t0, t1 = sorted(((-PAST_END_M - sa) / (sb - sa), (length + PAST_END_M - sa) / (sb - sa)))
-        if max(t0, 0.0) < min(t1, 1.0):
-            on.append((max(t0, 0.0), min(t1, 1.0)))
-    if not on:
-        return [cover]
-    kept, at = [], 0.0
-    for t0, t1 in sorted(on):
-        if t0 > at:
-            kept.append((at, t0))
-        at = max(at, t1)
-    kept.append((at, 1.0))
-    along = hypot(b[0] - a[0], b[1] - a[1])
-    out = []
-    for t0, t1 in kept:
-        if (t1 - t0) * along <= ON_LINE_M:
-            continue
-        ends = [(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) for t in (t0, t1)]
-        (ax, ay), (bx, by) = ends
-        points = [
-            (ax - side[0], ay - side[1]),
-            (bx - side[0], by - side[1]),
-            (bx + side[0], by + side[1]),
-            (ax + side[0], ay + side[1]),
-        ]
-        out.append(cover.model_copy(update={"points": points}))
+        n = (-(q[1] - p[1]) / length, (q[0] - p[0]) / length)
+        mid = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
+        ways = []
+        for way in (1, -1):
+            x, y = mid[0] + way * n[0] * SIDE_PROBE_M, mid[1] + way * n[1] * SIDE_PROBE_M
+            if 0 <= x < width and 0 <= y < depth and on_map[grid.cell_of((x, y))]:
+                ways.append(way)
+        out.append(ways[0] if len(ways) == 1 else None)
     return out
+
+
+def _off_lines(
+    cover: Cover, lines: list[tuple[Point, Point]], sides: list[int | None]
+) -> tuple[list[Cover], list[tuple[int, float, float, float]]]:
+    """A fence read against the barrier's footprint (each line ± half a wall across, and half a
+    wall past its ends, where a border fence runs on past a corner). A part inside it, or past
+    it off the map, is the barrier. A part along a line that sticks out past it on the map side
+    moves the barrier's wall out to the fence's face, so it reads as a wall, as the barrier does
+    (returned as (line, from, to, offset)); a part sticking out at an angle stays a fence with its
+    own faces. Any other cover as it is."""
+    if not cover.fence:
+        return [cover], []
+    first = [(float(x), float(y)) for x, y in cover.points]
+    thick = hypot(first[3][0] - first[0][0], first[3][1] - first[0][1]) if len(first) == 4 else 0.0
+    pieces, faces = [first], []
+    half = WALL_THICKNESS_M / 2
+    for i, ((p, q), way) in enumerate(zip(lines, sides, strict=True)):
+        length = hypot(q[0] - p[0], q[1] - p[1])
+        if length < 1e-9:
+            continue
+        u = ((q[0] - p[0]) / length, (q[1] - p[1]) / length)
+        n = (-u[1], u[0])
+        out = []
+        for piece in pieces:
+            if not _touches(piece, u, n, p, length, half):
+                out.append(piece)
+                continue
+            for planes in ([(u, p, -PAST_END_M, -1)], [(u, p, length + PAST_END_M, 1)]):
+                if _solid(part := _clipped(piece, planes)):
+                    out.append(part)
+            beside = _clipped(piece, [(u, p, -PAST_END_M, 1), (u, p, length + PAST_END_M, -1)])
+            for side in (1, -1) if way is None else (way,):
+                part = _clipped(beside, [(n, p, side * half, side)])
+                if not _solid(part):
+                    continue
+                t = [side * ((x - p[0]) * n[0] + (y - p[1]) * n[1]) for x, y in beside]
+                if max(t) - min(t) > thick + ON_LINE_M:
+                    out.append(part)  # at an angle: a fence of its own
+                    continue
+                along = [(x - p[0]) * u[0] + (y - p[1]) * u[1] for x, y in beside]
+                faces.append((i, min(along), max(along), side * (max(t) - half)))
+        pieces = out
+    if pieces == [first] and not faces:
+        return [cover], []
+    return [cover.model_copy(update={"points": piece}) for piece in pieces], faces
+
+
+def _clipped(piece: list[Point], planes) -> list[Point]:
+    for axis, at, cut, way in planes:
+        piece = _clip(piece, axis, at, cut, way)
+    return piece
+
+
+def _solid(piece: list[Point]) -> bool:
+    """More than a sliver: at least half of `ON_LINE_M` thick."""
+    area = _area(piece)
+    return area > 0 and 2 * area / _perimeter(piece) >= ON_LINE_M / 2
+
+
+def _touches(piece, u, n, p, length, half) -> bool:
+    """Does the piece reach into the footprint's box at all?"""
+    s = [(x - p[0]) * u[0] + (y - p[1]) * u[1] for x, y in piece]
+    t = [(x - p[0]) * n[0] + (y - p[1]) * n[1] for x, y in piece]
+    return (
+        max(s) > -PAST_END_M and min(s) < length + PAST_END_M and max(t) > -half and min(t) < half
+    )
+
+
+def _clip(piece: list[Point], axis, at: Point, cut: float, way: int) -> list[Point]:
+    """The convex piece's part where way * (distance along `axis` from `at` - cut) >= 0."""
+    if not piece:
+        return piece
+
+    def side(pt: Point) -> float:
+        return way * ((pt[0] - at[0]) * axis[0] + (pt[1] - at[1]) * axis[1] - cut)
+
+    out = []
+    for k, cur in enumerate(piece):
+        prev = piece[k - 1]
+        a, b = side(prev), side(cur)
+        if (a >= 0) != (b >= 0):
+            t = a / (a - b)
+            out.append((prev[0] + (cur[0] - prev[0]) * t, prev[1] + (cur[1] - prev[1]) * t))
+        if b >= 0:
+            out.append(cur)
+    return out
+
+
+def _area(piece: list[Point]) -> float:
+    if len(piece) < 3:
+        return 0.0
+    return (
+        abs(
+            sum(
+                a[0] * b[1] - b[0] * a[1] for a, b in zip(piece, piece[1:] + piece[:1], strict=True)
+            )
+        )
+        / 2
+    )
+
+
+def _perimeter(piece: list[Point]) -> float:
+    return sum(
+        hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(piece, piece[1:] + piece[:1], strict=True)
+    )
 
 
 class Reach:

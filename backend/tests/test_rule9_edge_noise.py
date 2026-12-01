@@ -63,7 +63,7 @@ def walk_test(layout: Layout) -> pw.WalkTest:
     ctx = RuleContext(layout)
     cfg = ctx.section("passage_width")
     min_m, shut_m = cfg["min_width_m"], cfg["closed_below_m"]
-    held, grid, on_map = pw._held(ctx)  # as rule 9 reads it: a wall on every barrier line
+    held, grid, on_map, _ = pw._held(ctx)  # as rule 9 reads it: a wall on every barrier line
     index = pw.build_index(pw.obstacles(held))
     gaps = pw.find_gaps(ctx, min_m, index)
     narrow = [g for g in gaps if shut_m <= round(g.width, 1) < min_m]

@@ -15,6 +15,7 @@ Edge = tuple[float, float, float, float]
 
 BUCKET_M = 4.0  # size of the lookup squares
 TOUCH_M = 0.05  # float slack when asking "is this point on that obstacle"
+INSIDE_M = 0.005  # a point this far past a face is inside the obstacle
 JOIN_M = 0.01  # wall ends this close are joined
 STRAIGHT_M = 0.08  # joins this close to one line are one wall drawn a little crooked
 TURN_COS = cos(radians(45))  # pieces that turn more than this at a join are two walls
@@ -174,8 +175,9 @@ def _obstacle(
 class Index:
     """Obstacles filed in 4 m squares, so a lookup only sees what is nearby."""
 
-    def __init__(self, items: list[Obstacle]):
+    def __init__(self, items: list[Obstacle], held: frozenset[int] = frozenset()):
         self.items = items
+        self.held = held  # the map's edge: walls on the barrier's lines and fences on them
         self.squares: dict[tuple[int, int], list[int]] = {}
         for n, item in enumerate(items):
             x0, y0, x1, y1 = item.box
@@ -210,6 +212,24 @@ class Index:
         x, y = point
         for n in self.near_box((x - TOUCH_M, y - TOUCH_M, x + TOUCH_M, y + TOUCH_M)):
             if n not in skip and _on_obstacle(self.items[n], x, y):
+                return True
+        return False
+
+    def held_inside(self, point: Point, skip: tuple[int, ...] = ()) -> bool:
+        """Is the point past the face of a third obstacle of the map's edge? Two of its faces a
+        few cm apart would otherwise give the same gap twice."""
+        if not self.held:
+            return False
+        x, y = point
+        for n in self.near_box((x, y, x, y)):
+            if n in skip or n not in self.held:
+                continue
+            item = self.items[n]
+            gap = min(to_edge(x, y, e)[0] for e in item.edges)
+            if item.polygon is None:
+                if gap < item.radius - INSIDE_M:
+                    return True
+            elif gap > INSIDE_M and point_in_polygon(np.float64(x), np.float64(y), item.polygon):
                 return True
         return False
 
@@ -283,7 +303,12 @@ def _narrowest_open(
         a = (p[0] + unit[0] * first.radius, p[1] + unit[1] * first.radius)
         b = (q[0] - unit[0] * second.radius, q[1] - unit[1] * second.radius)
         gap = Gap(width, a, b)
-        if not index.covers_point(gap.middle, skip=ids) and not index.crosses(a, b, skip=ids):
+        if (
+            not index.covers_point(gap.middle, skip=ids)
+            and not index.crosses(a, b, skip=ids)
+            and not index.held_inside(a, skip=ids)
+            and not index.held_inside(b, skip=ids)
+        ):
             return gap  # not plugged or cut through by a third wall or cover
     return None
 

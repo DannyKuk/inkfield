@@ -846,12 +846,13 @@ def _in_line_at(index: Index, gap: Gap) -> set[tuple]:
             if item.polygon is not None:
                 continue
             fence = {k for ks, outline in item.parts if outline is not None for k in ks}
-            for k, e in enumerate(item.edges):  # a fence along a wall ends it where the fence does
+            for k, e in enumerate(item.edges):
+                if k in fence:
+                    continue  # a fence's square end is no jamb, as a cover's corner is none
                 v, w = (e[0], e[1]), (e[2], e[3])
-                shortest = 2 * item.radius if k in fence else POST_M  # a fence's end, not a line
                 for (vx, vy), (wx, wy) in ((v, w), (w, v)):
                     run = hypot(wx - vx, wy - vy)
-                    if run < shortest or hypot(x - vx, y - vy) > item.radius + ON_M:
+                    if run < POST_M or hypot(x - vx, y - vy) > item.radius + ON_M:
                         continue  # a tiny post has no line of its own
                     if (vx, vy) not in item.inner and (
                         (wx - vx) * d[0] + (wy - vy) * d[1]

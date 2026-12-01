@@ -33,6 +33,7 @@ class Obstacle:
     inner: tuple[Point, ...] = ()  # ends of its centre lines that lie inside it: no corner
     # a wall with fences: each run's edges, and each fence's with its own outline
     parts: tuple[tuple[tuple[int, ...], tuple[Point, ...] | None], ...] = ()
+    shapes: tuple[tuple[Point, ...], ...] = ()  # each fence with the closed gap behind it
 
 
 @dataclass(frozen=True)
@@ -134,7 +135,9 @@ def obstacles(layout: Layout) -> list[Obstacle]:
                 for size, outline in zip(m.sizes, m.fences, strict=True):
                     parts.append((tuple(range(at, at + size)), tuple(outline)))
                     at += size
-            items.append(_obstacle(edges, WALL_THICKNESS_M / 2, None, turns, inner, tuple(parts)))
+            shapes = tuple(tuple(x) for m in extra for x in m.shapes)
+            item = _obstacle(edges, WALL_THICKNESS_M / 2, None, turns, inner, tuple(parts))
+            items.append(replace(item, shapes=shapes))
     kept = {id(fences[f]) for f in left}
     for cover in layout.covers:
         if cover.fence and id(cover) not in kept:

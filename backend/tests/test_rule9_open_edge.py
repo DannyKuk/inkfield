@@ -590,3 +590,56 @@ def test_two_gaps_from_one_fence_corner_are_one_door_as_a_covers():
         moved = moved_wall_end(layout, OTHER_END, (9.0, 8.0))
         assert passages(moved) == passages(as_covers(moved))
         assert passages(moved)[0] == 2
+
+
+def at_gap_top(x0: float, y0: float, x1: float, y1: float, d: float) -> Layout:
+    """A low cover by the 3 m edge's fence (x 24-27), the fence moved `d` m in."""
+    return nudged(fenced(u_top(rect(x0, y0, x1, y1), walls=GAP_TOP)), d, (25, 20))
+
+
+@pytest.mark.parametrize(
+    "x0, x1, d, count",
+    [
+        (28, 31, 0.65, 1),  # a gap from the fence's corner is no door: one lane under the cover
+        (20, 23, 0.65, 2),
+        (23, 24, 0.55, 1),  # the 0.9 m slit under the crate, beside the fence's end
+        (23, 24, 0.6, 1),
+        (27, 28, 0.55, 1),
+        (27, 28, 0.6, 1),
+        (27, 28, 0.65, 1),
+    ],
+)
+def test_a_cover_beside_a_fences_end_reads_as_beside_a_plain_cover(x0, x1, d, count):
+    # the fence ends square at its own ends: nothing of it reaches past them
+    layout = at_gap_top(x0, 6.1, x1, 7.1, d)
+    assert passages(layout) == passages(as_covers(layout))
+    assert passages(layout)[0] == count
+
+
+@pytest.mark.parametrize("x0", [26.8, 23.2])
+@pytest.mark.parametrize("d", [0.55, 0.6, 0.65])
+def test_a_crate_over_a_fences_end_leaves_a_nook(x0, d):
+    # the 0.2 m gap behind the fence and the 0.3 m one over it are closed: the 0.8 m under the
+    # crate is a nook at either end, as with the fence and its closed gap one plain cover
+    layout = at_gap_top(x0, 6.1, x0 + 1, 7.1, d)
+    data = as_covers(layout).model_dump()
+    (fence,) = [c for c in data["covers"] if max(p[1] for p in c["points"]) < 6]
+    fence["points"] = rect(24, 5.2, 27, max(p[1] for p in fence["points"]))
+    assert passages(layout) == passages(Layout.model_validate(data)) == (0, [])
+
+
+@pytest.mark.parametrize("y0", [6.499, 6.799])
+def test_floor_between_a_fences_face_and_a_crate_is_beside_a_wall(y0):
+    # the fence is the wall's: the floor over it is no cluster between covers to walk round
+    layout = at_gap_top(26, y0, 27, y0 + 1, 0.6)
+    assert passages(layout) == passages(as_covers(layout))
+    assert passages(layout)[0] == 2
+
+
+@pytest.mark.parametrize("d", [0.45, 0.6, 0.75])
+def test_a_gap_from_a_fences_end_in_line_is_no_door(d):
+    # the 1.5 m gap from the fence's corner runs within 15 degrees of it: a cover's corner, so the
+    # slit under the crate stays a passage of its own
+    layout = at_gap_top(21.5, 5.299 + d, 22.5, 6.299 + d, d)
+    assert passages(layout) == passages(as_covers(layout))
+    assert passages(layout)[0] == 2

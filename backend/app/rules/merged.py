@@ -29,6 +29,7 @@ class Merged:
     inner: list[Point] = field(default_factory=list)  # ends under the shape: no corner
     sizes: list[int] = field(default_factory=list)  # how many of the edges each fence gave
     fences: list[list[Point]] = field(default_factory=list)  # and its own outline
+    shapes: list[list[Point]] = field(default_factory=list)  # and with the closed gap behind it
 
 
 def merge(
@@ -172,6 +173,12 @@ def _twin(
     # the face away from the wall's line is the fence's own, to the mm: it is the one that shows
     way = 1 if sum(lo + hi for _, lo, hi in across) >= 0 else -1
     face = [(s, hi - R if way > 0 else lo + R) for s, lo, hi in across]
+    # as drawn, square ends, down to the wall's face: what the walk test marks (a line's round
+    # cap would reach past the fence's end)
+    rims = [(s, *_across(st, s)) for s in sorted(set(ss))]
+    top = [(s, hi if way > 0 else lo) for s, lo, hi in rims]
+    bottom = [(s, min(lo, R) if way > 0 else max(hi, -R)) for s, lo, hi in reversed(rims)]
+    out.shapes.append([frame.world(s, t) for s, t in [*top, *bottom]])
     # it reaches back to the wall's face: a closed gap between them is no floor
     back = [
         (s, min(min(lo, R) + R, f) if way > 0 else max(max(hi, -R) - R, f))

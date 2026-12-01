@@ -2,6 +2,7 @@
 
 import copy
 import math
+from collections import Counter
 from dataclasses import dataclass
 from functools import cached_property
 
@@ -43,10 +44,16 @@ class Lane:
 
 
 class Arena:
-    """Everything a round reads; build once per layout. Rounds only add to a sight cache."""
+    """Everything a round reads; build once per layout. Rounds only add to a sight cache.
 
-    def __init__(self, layout: Layout, config: Config | None = None):
+    `counts` from a layout with mostly the same walls and covers make the openness map faster,
+    with the same answers."""
+
+    def __init__(
+        self, layout: Layout, config: Config | None = None, counts: OpenCounts | None = None
+    ):
         self.layout = layout
+        self._counts = counts
         base = Grid.from_layout(layout)
         self.rows, self.cols = base.shape
         outside = ~map_area(layout, base, config)
@@ -68,6 +75,8 @@ class Arena:
         self.x_xy = self.xy(self.x)
         self.x_index = self.index(self.x)
         self._los: dict[tuple[int, int], bool] = {}
+        self.seen_cells = self._los  # read-only for the rounds: (lower, higher) cell -> sight
+        self.near_x: dict[int, bool] = {}  # by cell: within capture reach of X and seeing it
         self._low = [
             np.asarray(c.points, dtype=np.float64) for c in layout.covers if c.height == "low"
         ]
@@ -195,17 +204,13 @@ class Arena:
     @cached_property
     def open(self) -> np.ndarray:
         """Share of a symmetric probe pattern each cell can see (0 = hidden, 1 = wide open)."""
-        R, C = self.rows - 1, self.cols - 1
-        base = [
-            (round(R * fy), round(C * fx)) for fy in (0.15, 0.35) for fx in (0.08, 0.2, 0.32, 0.44)
-        ]
-        probes = {
-            (y, x) for y, x in base for y, x in ((y, x), (y, C - x), (R - y, x), (R - y, C - x))
-        }
-        probes = sorted(p for p in probes if not self.blocked[p])
+        probes = [p for p in _probes(self.rows, self.cols) if not self.blocked[p]]
+        seen = self.sight.visible_cells
+        if self._counts is not None and (diff := self._counts.diff(self.sight)) is not None:
+            seen = lambda origin: self._counts.visible(origin, self.sight, diff)  # noqa: E731
         vis = np.zeros((self.rows, self.cols))
         for p in probes:
-            vis += self.sight.visible_cells(self.xy(p))
+            vis += seen(self.xy(p))
         return vis / max(1, len(probes))
 
     def _prepare(self) -> None:
@@ -247,14 +252,100 @@ class Arena:
         cand = cand[:: max(1, len(cand) // HOLD_CANDIDATES)]  # deterministic thinning
         step = max(1, len(enemy_lane.cells) // HOLD_LANE_SAMPLES)
         sample = np.array(enemy_lane.xy[::step])
+        spots = np.array([self.xy(c) for c in cand])
+        near = np.stack([np.hypot(*(sample - p).T) < HOLD_SIGHT_RANGE_M for p in spots])
+        views = self.sight.visible_pairs(spots, sample, near).sum(axis=1)
 
-        def score(c: tuple[int, int]) -> float:
-            p = np.array(self.xy(c))
-            near = np.hypot(*(sample - p).T) < HOLD_SIGHT_RANGE_M
-            view = int(self.sight.visible_from(self.xy(c), sample[near]).sum())
-            return view + 3 * self.cover[c] - 4 * self.open[c]
+        def score(k: int) -> float:
+            c = cand[k]
+            return int(views[k]) + 3 * self.cover[c] - 4 * self.open[c]
 
-        return max(cand, key=score)
+        return cand[max(range(len(cand)), key=score)]
+
+
+def _probes(rows: int, cols: int) -> list[tuple[int, int]]:
+    """The openness map's probe cells: a symmetric pattern, sorted."""
+    R, C = rows - 1, cols - 1
+    base = [(round(R * fy), round(C * fx)) for fy in (0.15, 0.35) for fx in (0.08, 0.2, 0.32, 0.44)]
+    return sorted(
+        {(y, x) for y, x in base for y, x in ((y, x), (y, C - x), (R - y, x), (R - y, C - x))}
+    )
+
+
+_MAX_DIFF = 64  # walls and cover edges changed, beyond which counting them costs about as much
+
+
+class OpenCounts:
+    """For one layout, how many walls, cover edges and full covers hide each cell from each
+    probe of the openness map. A layout with mostly the same blockers counts only those that
+    differ: a cell is hidden when its count is above zero, as `PairSight` decides it."""
+
+    def __init__(self, layout: Layout, counts: np.ndarray | None = None):
+        """`counts`: `count_probes` of all the probes, if already counted."""
+        grid = Grid.from_layout(layout)
+        self.sight = PairSight(layout, grid)
+        self.shape, self.cell_m = grid.shape, grid.cell_m
+        probes = _probes(*grid.shape)
+        if counts is None:
+            counts = _count(self.sight, probes)
+        self.counts = dict(zip(probes, counts, strict=True))
+
+    def diff(self, sight: PairSight) -> tuple[list[int], list[int], list[int], list[int]] | None:
+        """(blockers gone, covers gone) by index here and (new blockers, new covers) by index in
+        `sight`; None when the grids differ or too much changed."""
+        if (sight.grid.shape, sight.grid.cell_m) != (self.shape, self.cell_m):
+            return None
+        gone, new = _changed(self.sight._keys(), sight._keys())
+        gone_covers, new_covers = _changed(self.sight._cover_keys(), sight._cover_keys())
+        if len(gone) + len(new) > _MAX_DIFF:
+            return None
+        return gone, gone_covers, new, new_covers
+
+    def visible(self, origin: Point, sight: PairSight, diff) -> np.ndarray:
+        """`sight.visible_cells(origin)` for a probe's cell centre."""
+        stand = sight.grid.standing_point(origin)
+        probe = sight.grid.cell_of(origin)
+        if stand != origin or probe not in self.counts:
+            return sight.visible_cells(origin)
+        if sight._in_full_cover(stand):
+            return np.zeros(sight.grid.shape, bool)
+        gone, gone_covers, new, new_covers = diff
+        count = self.counts[probe] - self.sight.counts(stand, gone, gone_covers)
+        return (count + sight.counts(stand, new, new_covers)) == 0
+
+
+def probe_count(shape: tuple[int, int]) -> int:
+    return len(_probes(*shape))
+
+
+def count_probes(layout: Layout, first: int, last: int) -> np.ndarray:
+    """`OpenCounts`' counts for probes `first` to `last`, so workers can share the counting."""
+    grid = Grid.from_layout(layout)
+    return _count(PairSight(layout, grid), _probes(*grid.shape)[first:last])
+
+
+def _count(sight: PairSight, probes: list[tuple[int, int]]) -> np.ndarray:
+    everything = range(len(sight._radius))
+    out = np.zeros((len(probes), *sight.grid.shape), np.int16)
+    for i, p in enumerate(probes):
+        out[i] = sight.counts(sight.grid.centre_of(p), everything)
+    return out
+
+
+def _changed(before: list, after: list) -> tuple[list[int], list[int]]:
+    """Indices of the items only `before` has and of those only `after` has, counting repeats."""
+
+    def extra(items: list, other: list) -> list[int]:
+        left = Counter(items)
+        left.subtract(other)
+        out = []
+        for i, key in enumerate(items):
+            if left[key] > 0:
+                left[key] -= 1
+                out.append(i)
+        return out
+
+    return extra(before, after), extra(after, before)
 
 
 class PairSight:
@@ -311,6 +402,42 @@ class PairSight:
         seen[placed] = self._visible_from(stand, targets[placed])
         return seen
 
+    def visible_pairs(self, origins: np.ndarray, targets: np.ndarray, pairs: np.ndarray):
+        """(m, n) bool: `visible_from(origins[i], targets)[j]` where `pairs[i, j]`, else False;
+        all pairs against each blocker at once, with `visible_from`'s arithmetic."""
+        targets, placed = self.grid.standing_points(targets)
+        tx, ty = targets[:, 0], targets[:, 1]
+        inside = np.zeros(len(targets), bool)
+        for poly, lo, hi in zip(self._covers, self._box_lo, self._box_hi, strict=True):
+            at = np.flatnonzero((tx >= lo[0]) & (tx <= hi[0]) & (ty >= lo[1]) & (ty <= hi[1]))
+            inside[at] |= point_in_polygon(tx[at], ty[at], poly)
+        ok = pairs & (placed & ~inside)[None, :]
+        stands = np.zeros((len(origins), 2))
+        for i, origin in enumerate(origins):
+            stand = self.grid.standing_point((float(origin[0]), float(origin[1])))
+            if stand is None or self._in_full_cover(stand):
+                ok[i] = False
+            else:
+                stands[i] = stand
+        i, j = np.nonzero(ok)
+        ox, oy, px, py = stands[i, 0], stands[i, 1], tx[j], ty[j]
+        x_lo, x_hi = np.minimum(ox, px), np.maximum(ox, px)
+        y_lo, y_hi = np.minimum(oy, py), np.maximum(oy, py)
+        blocked = np.zeros(len(i), bool)
+        for k, (lo, hi, radius) in enumerate(zip(self._lo, self._hi, self._radius, strict=True)):
+            m = radius + 1e-6
+            todo = ~blocked & (x_hi >= lo[0] - m) & (x_lo <= hi[0] + m)
+            todo = np.flatnonzero(todo & (y_hi >= lo[1] - m) & (y_lo <= hi[1] + m))
+            if len(todo):
+                c, d = self._c[k], self._d[k]
+                ends = (float(c[0]), float(c[1])), (float(d[0]), float(d[1]))
+                origin = (ox[todo], oy[todo])
+                hit = _sight_hits(origin, px[todo], py[todo], *ends, float(radius))  # type: ignore[arg-type]
+                blocked[todo] |= hit
+        seen = np.zeros(ok.shape, bool)
+        seen[i, j] = ~blocked
+        return seen
+
     def _visible_from(self, origin: Point, targets: np.ndarray) -> np.ndarray:
         tx, ty = targets[:, 0], targets[:, 1]
         if self._in_full_cover(origin):
@@ -349,12 +476,7 @@ class PairSight:
         `_may_hit` keeps; the exact test on them is the same."""
         xs = self.grid.centres[0, :, 0]
         ys = self.grid.centres[:, 0, 1]
-        blocked = np.zeros(self.grid.shape, bool)
-        for poly, lo, hi in zip(self._covers, self._box_lo, self._box_hi, strict=True):
-            rows, cols = _span((ys >= lo[1]) & (ys <= hi[1])), _span((xs >= lo[0]) & (xs <= hi[0]))
-            if rows and cols:
-                sub = self.grid.centres[rows, cols]
-                blocked[rows, cols] |= point_in_polygon(sub[..., 0], sub[..., 1], poly)
+        blocked = self._inside > 0
         x_lo, x_hi = np.minimum(origin[0], xs), np.maximum(origin[0], xs)
         y_lo, y_hi = np.minimum(origin[1], ys), np.maximum(origin[1], ys)
         for k, (lo, hi, radius) in enumerate(zip(self._lo, self._hi, self._radius, strict=True)):
@@ -370,6 +492,52 @@ class PairSight:
             if len(r):
                 blocked[r, c] = self._hits(k, origin, xs[c], ys[r])
         return blocked
+
+    @cached_property
+    def _inside(self) -> np.ndarray:
+        """How many full covers each cell centre is inside: the same from every origin."""
+        return self._inside_of(range(len(self._covers)))
+
+    def _inside_of(self, covers) -> np.ndarray:
+        xs = self.grid.centres[0, :, 0]
+        ys = self.grid.centres[:, 0, 1]
+        out = np.zeros(self.grid.shape, np.int16)
+        for i in covers:
+            poly, lo, hi = self._covers[i], self._box_lo[i], self._box_hi[i]
+            rows, cols = _span((ys >= lo[1]) & (ys <= hi[1])), _span((xs >= lo[0]) & (xs <= hi[0]))
+            if rows and cols:
+                sub = self.grid.centres[rows, cols]
+                out[rows, cols] += point_in_polygon(sub[..., 0], sub[..., 1], poly)
+        return out
+
+    def counts(self, origin: Point, blockers, covers=None) -> np.ndarray:
+        """(rows, cols) int16: how many of these blockers and full covers (all of them if None)
+        hide each cell centre from `origin`; `_blocked_cells` is where all count above zero."""
+        xs = self.grid.centres[0, :, 0]
+        ys = self.grid.centres[:, 0, 1]
+        out = self._inside.copy() if covers is None else self._inside_of(covers)
+        x_lo, x_hi = np.minimum(origin[0], xs), np.maximum(origin[0], xs)
+        y_lo, y_hi = np.minimum(origin[1], ys), np.maximum(origin[1], ys)
+        for k in blockers:
+            lo, hi, m = self._lo[k], self._hi[k], self._radius[k] + 1e-6
+            cols = _span((x_hi >= lo[0] - m) & (x_lo <= hi[0] + m))
+            rows = _span((y_hi >= lo[1] - m) & (y_lo <= hi[1] + m))
+            if not (rows and cols):
+                continue
+            r, c = (a.ravel() for a in np.mgrid[rows, cols])
+            if (keep := self._may_hit(k, origin, xs[c], ys[r])) is not None:
+                r, c = r[keep], c[keep]
+            if len(r):
+                out[r, c] += self._hits(k, origin, xs[c], ys[r])
+        return out
+
+    def _keys(self) -> list[tuple[float, ...]]:
+        """Each wall and cover edge as its ends and radius, to tell two layouts' apart."""
+        rows = np.column_stack([self._c, self._d, self._radius])
+        return [tuple(row) for row in rows.tolist()]
+
+    def _cover_keys(self) -> list[tuple]:
+        return [tuple(map(tuple, poly)) for poly in self._covers]
 
     def _may_hit(self, k: int, origin: Point, tx: np.ndarray, ty: np.ndarray) -> np.ndarray | None:
         """Targets whose sight line may touch blocker k, with room for rounding; None keeps all.

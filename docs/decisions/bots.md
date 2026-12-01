@@ -233,9 +233,82 @@ Mirrored map, spawn_a share, 500 rounds per side, seed 0:
 | 3 | #149's off-lane cover, 1 x 1 m, 4.4 m from X, only on A's side (only B's: 27.6%; both: 51.5%; neither: 50.9%) | 73.8% | Helps its owner (`test_cover_off_the_lanes_on_a_side_moves_its_share_up`) |
 | 4 | A cover seeing X from both sides, on the mirror line | 50.6% | 45-55% |
 | 5 | Cover far from X or off the fights | As row 2 | No change |
-| 6 | Cover in the doorway A's rushers use, 15 m from X | 39.6% | The cover's shield never applied; it moved B's anchor spot (5 m from X instead of 10 m). Followed in #429 |
+| 6 | Cover in the doorway A's rushers use, 15 m from X | 39.6% | The cover's shield never applied; it moved B's anchor spot (5 m from X instead of 10 m). Traced in #429 (below) |
 | 7 | A map with no X | | Can't happen: the objective is required |
 | 8 | X inside a full cover or wall | | Nobody is ever on X (§20.1); the cover rule is unchanged |
+
+## A doorway cover moves the other team's anchor (2026-12-01, #429; accepted limit, confirmed by the user 2026-12-01)
+
+**Decision:** no bot change; an accepted limit. A low cover that blocks ground on a route can move the other team's anchor to another hold spot, and that swung the share by 13–14 points on the doorway placements measured, although nobody fights behind the cover. A fix round reads that swing as the cover's effect. No score change tried removed it beyond one map (see "Tried, not built" below).
+
+**Map:** `mirrored()` without its two side low covers, plus a 2 x 2 m low cover at x 18–20, y 21–23, in the doorway A's rushers use, 15 m from X. Spawn_a share, 500 rounds per side, seeds 0–4 pooled: **51.5% [50.1, 52.9] without the cover, 38.4% [37.1, 39.8] with it** (seed 0: 50.9% and 39.1%). The same cover at x 20–22 gives #397's 39.6% on seed 0 (37.2% [35.8, 38.5] pooled). So the plain mirrored map stays at 45–55% only without the doorway cover; that is the limit.
+
+**Cause (traced): the route, not sight.** The bots' sight ignores low cover; the cover only blocks ground.
+- A's rush lane, the route B's hold spot is scored against, moves from y 22.25 to y 20.75 inside A's spawn room to pass the cover (49 → 50 cells, 28.6 → 28.9 m).
+- Through the doorway, B's spots then see more of it: the usual spot (39.75, 34.25), 10 m from X, sees 29 of 50 cells (was 23 of 49); the spot (35.25, 30.75), 5 m from X, sees 30. The one extra cell is (16.25, 20.75), 4 m inside A's spawn room.
+- The score is cells seen + 3 next to low cover − 4 × openness. Without the cover the two spots tie on cells and the openness gap (0.125 points) decides; with it, that one cell decides (today's sampling: 15 against 14 of 25 samples, a gap of 0.875).
+- The spot alone carries the swing: B forced to its usual spot on the map with the cover gives 51.1% and 48.1% (seeds 0, 1); B forced to the 5 m spot without the cover 39.7% and 42.1%.
+- A second, smaller cliff: the score samples every (cells ÷ 25)th lane cell, so at 50 cells it samples half of them. It is not the cause here (scoring every cell gives the same move), but it moves spots by itself.
+
+How often: of 36 placements of a 2 x 2 m cover around that doorway (x 18–23, y 17–24), 8 move an anchor's spot today (5 when every lane cell is scored). On the samples, a 2 x 2 m low cover beside a rush lane (every 3 m, four sides) moves the other team's anchor 10 of 48 times on paper and 9 of 52 on digital; the share effect there was not measured.
+
+**What a cover no bot fights behind should change about the anchor's spot.** Mirrored map, B's spot; "margin 1" is the tie margin below.
+
+| # | Case | Should | Today | Margin 1 |
+|---|---|---|---|---|
+| 1 | No cover | (39.75, 34.25), 10 m from X | yes | yes |
+| 2 | Doorway cover; A's route moves 1.5 m inside its spawn room | No change: the ground near X to watch is the same | Moves to 5 m; 38.4% | No change; 49.1% [47.7, 50.5] |
+| 3 | Doorway covers on both sides | Mirrored, no change | Both anchors move to 5 m (mirrored) | No change |
+| 4 | `mirrored()`'s side covers, 13 m from X | No change | No change | No change |
+| 5 | 1 x 1 m low cover next to B's spot | May move next to it (+3: anchors like cover) | Moves 0.5 m to (39.75, 34.75) | Same |
+| 6 | Cover closing the doorway (x 19–21, y 17–23); A takes another way | May move: A's way in changed | (30.75, 36.25) | (38.25, 37.25) |
+| 7 | Paper or digital, a low cover beside a rush lane | No change unless the lane moves far | Moves 10/48, 9/52 | Moves 10/48, 8/52 |
+
+**Tried, not built** (throwaway scripts, no model calls):
+- **A tie margin:** spots within a margin of the best score count as equal and the anchor takes the one nearest 10 m from X. Margin 1 fixes the doorway case (49.1% against 51.5%) but only by 0.125 points, and barely helps on the samples (10 → 10 of 48, 9 → 8 of 52); margin 3 moves no spot of the 36 but also moves the plain map's anchors. Every margin moves anchor spots on all four fixture maps, so the recorded fix runs would need a live re-record.
+- **Scoring the anchor differently:** hit chance by distance, all three enemy lanes, only the lane near X, samples by metres, the lane widened to a 2 m band. None fixes the doorway case; 5 to 12 of 36 placements still move a spot.
+
+**Seen on the way, not fixed here:** the digital sample reads 43.1% on today's main (seed 0, 1000 per side) against the 51.3% #358 recorded; traced in [the next section](#the-digital-sample-reads-43-not-51-2026-12-01-477-confirmed-by-the-user-2026-12-01).
+
+## The digital sample reads 43%, not 51% (2026-12-01, #477; confirmed by the user 2026-12-01)
+
+**Decision:** keep the wall cell-edge rule (#428) and record 43% as the digital sample's reading on today's bots; it depends on where walls fall on the 0.5 m grid. Steadier bots under sub-cell moves are #480.
+
+**Finding:** before 28f1f39 the digital sample read fair at every grid alignment tried (48.4–53.7%). On main, the drawing as drawn, where some walls touch cell lines exactly, reads 43.1% (seed 0, 1000 per side), and the playtest stage pools it to 44.5% and 42.9% (seeds 0–3, 4–7), below the fair band. Paper doesn't move.
+
+**The commit:** 28f1f39, "a wall that only touches a cell no longer blocks it" ([map area](map-area.md#float-noise-at-a-cell-edge-428)). Found by bisecting main's first-parent commits from #358's merge (2609b17), seed 0, 1000 rounds per side: 2609b17 and the 3 commits tested between it and 28f1f39 (the last one its parent) read 51.3%; 28f1f39, the commit after it and main read 43.1%. On today's main with that tolerance set back to 0 in the process, digital reads 51.3% again, so nothing later adds to it.
+
+**Why (traced):**
+- The change frees 2 cells of the digital sample, each touched by a wall's edge exactly: x 54.0–54.5, y 19.0–19.5 and x 34.5–35.0, y 29.5–30.0. Nothing else in the arena changes: the same openness map, rush and careful lanes, hold spots and walk lengths.
+- Each team's flank lane (the route that avoids ground within 4 m of its rush lane) now runs through one of them. A's flank lane walks 0.5 m further north along a wall for about 3.5 m near (33, 30); B's turns the corner near (54, 19) one cell sooner and runs up to about 1.8 m from its old line down to (48, 24). Both are one cell shorter.
+- The lanes carry the whole swing. On 28f1f39's code with the old flank lanes put back (seed 0, 1000 per side):
+
+| Flank lanes | Spawn_a side |
+|---|---|
+| both new (main) | 43.1% |
+| A's old, B's new | 48.8% |
+| A's new, B's old | 47.4% |
+| both old | 51.3% (as before) |
+
+**The reading depends on the grid.** The whole drawing moved by 10 to 40 cm (walls, covers, markers), seed 0, 1000 per side, before and after 28f1f39:
+
+| Moved by (x, y) m | 0, 0 | 0.1, 0 | 0, 0.1 | 0.1, 0.1 | 0.2, 0 | 0, 0.2 | 0.25, 0.25 | 0.3, 0.1 | 0.1, 0.3 | 0.4, 0.4 | Mean |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Digital, before | 51.3 | 53.7 | 50.4 | 52.0 | 51.5 | 53.0 | 52.2 | 52.3 | 52.4 | 48.4 | 51.7 |
+| Digital, main | 43.1 | 45.9 | 50.4 | 52.1 | 46.4 | 53.0 | 52.2 | 52.3 | 52.4 | 48.4 | 49.6 |
+| Paper, main | 49.8 | 49.8 | 49.7 | 49.7 | | 49.8 | 49.8 | | | | |
+
+- On main, moves of 10 to 40 cm spread digital over about 10 points (43.1–53.0; before 28f1f39 about 5, 48.4–53.7); the largest step between two moves 10 cm apart is 7.3 points (0, 0 → 0, 0.1), before 2.6 (0, 0.1 → 0, 0.2). 28f1f39 changed the three readings with y not moved, where walls touch cell lines exactly (and 0.1, 0.1 by 0.1 point). Paper's rounds end in the spawns' standoff, so its lanes matter little.
+- The playtest stage (4 × 1000 per side, seeds 0–3 and 4–7), spawn_a side pooled: 50.4% and 49.3% before, 44.5% and 42.9% on main, below 45%.
+
+**No code bug found:** 28f1f39 decides an exact touch the same way every time (its purpose), and a cell a wall only touches is free ground; the bots then read a map 2 cells larger and pick slightly different flank lanes. What makes that matter is that one fixed flank lane per team, picked on 0.5 m cells, decides where every flanker walks in every round, so a half-metre shift of that lane moves the share by 4 to 6 points: the same kind of limit as the doorway cover above. The user accepted 43% as this map's reading on today's bots.
+
+**Checked:** the recorded fix runs (paper, no cover on A, X near B) don't include the digital sample; `test_fix_runs_recorded.py` and `test_bot_games.py` pass on main. No behaviour changed here, so no eval row and no re-record.
+
+**Options the user chose from** (option 1 chosen; option 3 is #480):
+1. Keep 28f1f39's rule and accept 43% as the digital sample's reading on today's bots, noting it is sensitive to the grid. No code change.
+2. Change the exact-touch rule back to blocking (map area): digital returns to 51.3%, but #428 measured that this direction changes the questions of 68 rather than 19 of 6000 random outlines and adds a map that differs in pieces.
+3. Make the bots steadier under sub-cell moves: play each option on a few grid offsets and pool them, or pick flank lanes per round among near-equal routes. This changes every seeded game, so the three recorded fix runs need a live re-record (73 Luna requests, about $0.06 last time) and a time check against the 40 s fix-round budget.
 
 ## Playtest time at the size caps (2026-11-30, #384)
 
@@ -283,3 +356,81 @@ On main the first batch of the city map took 73 s and each later one as long; wi
 | Walls (every round a timeout) | 81.7 s (14 to 26) | **44.9 s** (9 to 8), **45.6 s** (7 to 6) | 56.8 s (13 to 30), 56.7 s (24 to 36) | 43.1 s (27 to 23) |
 
 **All three maps are still over 40 s on the quiet machine:** city 48 to 53 s, open 58 s, walls 45 to 46 s, down from 80 to 88 s on main. The estimate that put them at 26 to 33 s summed the CPU of one option in one process (city: arena 2.3 s and rounds 2.1 s at 1000 per side, 9.7 s for a re-test, quiet). Eight options side by side each run about twice as slowly: the workers' CPU for a city round is 270 to 304 s against about 160 s for the same options one at a time. The loaded runs that came in lower are noise in the other direction. Not tuned further here; what would keep results: split a re-test's rounds over the idle workers (3 re-tests leave 5 of 8 idle; the re-test is 12 to 15 s of the round), a faster tick (rounds are now about half the work), or a further cheaper arena; what would change results or the budget: fewer options screened on a big map, or arena cost counted against the tick cap.
+
+## A fix round's bot work under 40 s at the size caps (2026-12-01, #404)
+
+#404 changed three things in the bots' pool (re-tests split over idle workers, a faster tick, openness maps counted from the round's map), which made a fix round's bot work at the size caps about 1.9 to 2.3 times faster on city, open, walls and dense (city 29.1 → 15.3 s, open 30.5 → 13.4 s, walls 25.7 → 13.8 s, dense 31.9 → 17.2 s) and about 1.5 times on band (123.3 → 83.6 s), quiet machine, because the 3 re-tests no longer leave 5 of 8 workers idle, each tick does less work, and an option counts only the blockers it changed instead of building its openness map again.
+
+**Decision:** three more changes that leave every result unchanged: idle workers share an option's seeds, a faster tick, and openness maps counted from the round's map. Scope: city, open, walls and dense (band is #434).
+
+- **Idle workers share an option** (`BotRound._play_parts`): with fewer options than workers (the 3 re-tests on 8 workers), each option's seeds go to 2 or 3 workers in consecutive parts, and the result keeps the pairs a single play would: in seed order, up to the pair that reaches the tick cap. A part stops once its own ticks reach the cap (the ticks before it only add to that). A re-test's parts cover 1.1 times the pairs its first play needed; if that falls short, the rest plays on with the cap left.
+- **A faster tick** (`sim.py`): a bot keeps its point and cell instead of looking them up, "within reach of X and seeing it" is cached per cell, the sight cache is read in the loop, and the step along the lane is written out. Every random draw comes in the same order with the same arithmetic, so rounds are the same. About 20 to 30% less CPU for the rounds.
+- **Openness maps counted** (`OpenCounts` in `arena.py`): on a map of 100,000 cells or more, `BotRound.warm()` starts the workers when the round starts, and each counts, for each probe of the openness map, how many walls, cover edges and full covers hide each cell from it (2.7 to 8.4 CPU s once per worker; this runs while the first model call does). An option's openness map then counts only the blockers its change took away or added (up to 64; more and it is built whole): a cell is hidden when its count is above zero, which is what `PairSight._blocked_cells` decides. City: 1.5 CPU s → about 0.02 s an option.
+- **Same results, checked:** 200 seeded rounds per arrangement (with frames every 50) and capped plays at 1000 and 4000 per side on the paper and digital samples, city, open, walls, dense and band equal main's; a real fix round of 2 × 3 cover moves with variants (30 options) on city, open and dense ranks the same options with the same playtests and cards as main; the 261 recorded bot games are identical (only the code fingerprint changed); tests compare parts with a whole capped run (cap reached inside a part, on a part's last pair, on the last pair, never), an option split over idle workers (with the counts) with one worker, and openness maps from counts with whole ones on both samples and a crowded map (walls and full covers gone, added, doubled, moved, made low or full).
+
+**Two benchmarks.** Both time the pool's work (`BotRound._play`) of a fix round as #384 laid it out: 2 calls of 15 options at 1000 rounds per side, then 3 re-tests at 4000, 8 workers, 15 s idle after `warm()` standing in for the first model call, failing counts given as validation gives them. *Same layout*: the 30 options are copies of the map (#384 and the first part of #404). *30 changes*: each option moves one cover by up to 3 m (not validated, so it runs on every map); every option's layout differs from the map, but on walls, dense and band the moved covers lie off every path the bots walk (their lanes and rounds stay the same, the openness maps change), so there the plays equal the same layout's and only the arena work differs. *30 changes* is the realistic one: a round's options are all different changes, and on copies the openness counts find nothing changed.
+
+**Quiet machine** (2026-12-01, one run at a time, nothing else heavy running, main = f040cfa and this branch at bbb5fd1 interleaved per map; wall time and the workers' CPU; every result hash equal to main's):
+
+| Map | Same layout, main | Same layout, #404 | 30 changes, main | 30 changes, #404 |
+|---|---|---|---|---|
+| City | 29.1 s, 173 CPU s | 15.1 s, 140 CPU s | 29.1 s, 172 CPU s | 15.3 s, 141 CPU s |
+| Open | 30.5 s, 183 CPU s | 13.2 s, 120 CPU s | 30.5 s, 182 CPU s | 13.4 s, 121 CPU s |
+| Walls | 25.8 s, 153 CPU s | 13.7 s, 168 CPU s | 25.7 s, 153 CPU s | 13.8 s, 169 CPU s |
+| Dense | 31.9 s, 190 CPU s | 16.9 s, 197 CPU s | 31.9 s, 190 CPU s | 17.2 s, 200 CPU s |
+| Band | 122.7 s, 806 CPU s | 80.6 s, 743 CPU s | 123.3 s, 812 CPU s | 83.6 s, 764 CPU s |
+
+The CPU includes each worker counting the whole map once: on walls and dense that is more CPU than main spends, on band about 45 CPU s a worker before its first option (#434 shares the counting). The first part of #404 read 48 to 53 s quiet for city on its own branch (main then read 79.7 s, loaded); that branch is in today's main, which reads 29.1 s here on the same benchmark, so the machine ran slower then.
+
+**Under load** (other agents' tests beside it, same benchmarks, 30 changes): city 31.3 → 18.8 s, open 30.6 → 15.7 s, walls 26.5 → 14.5 s, dense 54.4 → 16.5 s, band 154.0 → 84.8 s. A real round of 2 × 3 cover moves with their variants (30 options, validated) also ranks the same with the same playtests as main, its bots at 26.5 s on city, 27.4 s on open and 31.7 s on dense (main 51.4, 35.5 and 49.4 s, loaded); walls has no real round (its spawns are sealed in, so every change is refused).
+
+**Not done here:** validation of each option in the main process (95 to 160 s a round at the caps) is #432; band is #434.
+
+## A whole fix round at the size caps: validation in the pool (2026-12-01, #432)
+
+#432 moved the rules check of each option into the bots' pool and reuses its results for the measured results and the cards; together with #404 under it, that made a whole fix round at the size caps about 3.4 to 4.9 times faster than main (city 53.2 → 15.6 s, open 142.4 → 29.1 s, dense 117.1 → 28.7 s), quiet machine, because the 30 or so checks of about 3 s each now run on 8 workers side by side instead of one after another in the main process, none runs twice, and #404 makes the bots' part faster. There is no whole-round run of #404 alone, so the two are not split here.
+
+**Decision:** on a map of 100,000 cells or more, a round checks the rules of each option in the pool, and nothing checks them a second time. Validation picks the options exactly as before; only where the rules run changes.
+
+- **In the pool** (`BotRound._checked`): before validation, each call's proposals and all their candidate variants are applied in the main process (round rules and `apply_actions`, both quick), and the rules check (`check_change`: the bounds, keep-out and the rules engine before against after) of every distinct result starts in the pool. Validation and `variants` then run as before, reading each check's result or refusal from the pool. Some checks are for nothing (variants of a refused proposal, candidates past the 4 kept); at the caps they cost CPU on idle workers, not time. Smaller maps validate in place, as before (a check there takes tens of milliseconds).
+- **No second check:** an option keeps its rules' results from validation (`Option.rules`); the measured results call 2 sees (`round._measured`) and the cards' fixed rules (`cards.fixes`) read them instead of running every rule again.
+- **Same results, checked:** a test validates proposals (one refused, variants, a repeat) in place and in the pool: the same refusals, options and rule results, equal to `check`; the 261 recorded bot games are identical and the recorded fix runs pass unchanged (their prompts include the measured results); a whole round (`run_fix_round` with two stored answers of 3 cover moves each, no model call) on city, open and dense gives the same options, refusals, escalation and measured results as main.
+
+**Quiet machine** (2026-12-01, one run at a time, nothing else heavy running; main = f040cfa, this branch at a1f1c98, which has #404 under it): a whole round, `run_fix_round` with two stored answers (3 cover moves each, their variants, 30 options; no model call), wall time after the 15 s standing in for the first model call; all three result files (cards, refusals, escalation, measured results) byte-identical to main's:
+
+| Map | Main | #432 |
+|---|---|---|
+| City | 53.2 s | 15.6 s |
+| Open | 142.4 s | 29.1 s |
+| Dense | 117.1 s | 28.7 s |
+
+On city an option met the goal on its first play, so there was no second call. Walls has no quiet whole-round number: every cover move there is refused (its spawns are sealed in, so no spawn walks to X), so the script found no valid proposal to start from; with refused proposals allowed it took 0.8 s on main and 0.5 s on this branch (loaded), the same 6 refusals. Band's whole round was not measured (the run covered city, open and dense); its rules check used to stop with an error on that map, fixed in [#457](https://github.com/DannyKuk/map-prototyper/issues/457), which both measured versions contain.
+
+**Under load** (other agents' tests beside it): city 62.6 → 16.0 s, open 165.9 → 38.2 s, dense 116.4 → 31.6 s.
+
+## A fix round's bot work on the band and dense maps (2026-12-01, #434)
+
+#434 works out the cells inside full covers once per arena, scores hold spots with all pairs at once and splits the openness counting over the workers, which made a fix round's bot work at the size caps about 1.2 to 2.5 times faster than #404 (city 15.3 → 12.7 s, open 13.4 → 11.3 s, walls 13.8 → 7.9 s, dense 17.2 → 11.5 s, band 83.6 → 33.6 s), quiet machine, because band's 100 thin covers no longer get tested again for every probe, a hold spot no longer meets every blocker one candidate at a time, and each worker counts an eighth of the map instead of all of it before its first option. With #404 that is about 2.3 to 3.7 times faster than main (city 29.1 → 12.7 s, open 30.5 → 11.3 s, walls 25.7 → 7.9 s, dense 31.9 → 11.5 s, band 123.3 → 33.6 s); on city and open most of it is #404's. All five maps now fit the 40 s.
+
+**Decision:** three more changes to the arena and its counting, every result unchanged.
+
+- **Full covers once per arena:** which cells lie inside a full cover is the same from every probe, so `PairSight` works it out once (`_inside`) instead of once per probe of the openness map. On the band map the 100 thin full covers each span the whole map: its openness map took 14.9 → 9.9 CPU s.
+- **Hold spots in one go** (`PairSight.visible_pairs`): the hold spot's score counts what each candidate sees of the enemy's lane; all candidate and lane-point pairs now meet each blocker at once instead of one candidate at a time, with the same arithmetic per pair (numpy's `hypot` gives the same bits on arrays and one by one). Band 3.8 → 0.4 CPU s, city 0.5 → 0.03 s.
+- **The workers share the counting:** `warm()` splits the openness counts' probes over the workers, each counts its share into one shared memory block, and the first options wait until all are in (the counting is first in every worker's queue anyway; if it fails, options build their openness maps whole, with the same answer). From `warm()` until all counts are in (8 workers, with the pool's start, quiet): band 8.8 s, dense 1.6 s, city 0.8 s; with each worker counting everything (#404), band would take about 45 CPU s on each.
+- **Same results, checked:** 200 seeded rounds per arrangement and capped plays on the samples, city, open, walls, dense and band equal main's; a real fix round of 2 × 3 cover moves with variants (30 options) on city, open and dense ranks the same options with the same playtests and cards as main (its bots took 22.9, 21.8 and 15.6 s under load); the 261 recorded bot games are identical; a test compares the pairs seen at once with `visible_from` one by one on both samples and a crowded map; the split test now waits for the shared counts.
+
+**Quiet machine** (2026-12-01, the two benchmarks of #404's section, one run at a time, nothing else heavy running, main = f040cfa, #404 = bbb5fd1 and this branch at 4967756 interleaved per map; wall time and the workers' CPU; every result hash equal to main's). On walls, dense and band the 30 moved covers lie off the bots' paths, so there the plays equal the same layout's and only the arena work differs:
+
+| Map | Same layout, main | Same layout, #404 | Same layout, #434 | 30 changes, main | 30 changes, #404 | 30 changes, #434 |
+|---|---|---|---|---|---|---|
+| City | 29.1 s, 173 CPU s | 15.1 s, 140 CPU s | 12.4 s, 94 CPU s | 29.1 s, 172 CPU s | 15.3 s, 141 CPU s | 12.7 s, 95 CPU s |
+| Open | 30.5 s, 183 CPU s | 13.2 s, 120 CPU s | 11.0 s, 83 CPU s | 30.5 s, 182 CPU s | 13.4 s, 121 CPU s | 11.3 s, 84 CPU s |
+| Walls | 25.8 s, 153 CPU s | 13.7 s, 168 CPU s | 7.7 s, 65 CPU s | 25.7 s, 153 CPU s | 13.8 s, 169 CPU s | 7.9 s, 66 CPU s |
+| Dense | 31.9 s, 190 CPU s | 16.9 s, 197 CPU s | 11.4 s, 91 CPU s | 31.9 s, 190 CPU s | 17.2 s, 200 CPU s | 11.5 s, 93 CPU s |
+| Band | 122.7 s, 806 CPU s | 80.6 s, 743 CPU s | 31.3 s, 296 CPU s | 123.3 s, 812 CPU s | 83.6 s, 764 CPU s | 33.6 s, 314 CPU s |
+
+Band's arena is now about 2.6 CPU s an option (openness 0.3, hold spots 0.4, grid, map area and fields 1.9); most of the rest is its rounds, whose new sight checks each meet all 550 walls and cover edges spanning the map.
+
+**Under load** (other agents' tests beside it, 30 changes, this branch's tip): band 154.0 → 44.3 s; with no time before the first options (a round whose first answer comes from the memo): city 14.0 s, open 16.4 s, walls 11.3 s, dense 16.1 s, band 42.8 s. A whole round on dense with an unfair map, so the re-tests give 3 cards: main 138.5 s, this branch 23.8 s (loaded), the same cards, fixed rules and measured results.
+
+**Not here:** a real fix round on the band map stopped before the bots: the rules check failed on it (a division by zero in `rules/gaps.py`, `_narrowest_open`), fixed in [#457](https://github.com/DannyKuk/map-prototyper/issues/457).

@@ -9,7 +9,7 @@ from app.fixes.actions import FixAction
 from app.fixes.outcome import FAIRNESS_RULE_ID
 from app.fixes.rank import Option
 from app.layout import Layout, Point
-from app.rules.base import check
+from app.rules.base import RuleResult, check
 
 
 def _m(value: float) -> str:
@@ -119,9 +119,14 @@ def _side(side: SideResult) -> dict[str, Any]:
     return {"a_win_rate": side.a_win_rate, "a_win_ci95": list(ci) if ci else None}
 
 
+def rules_of(option: Option) -> list[RuleResult]:
+    """The rules' results on the option, from its validation when it has them."""
+    return check(option.layout) if option.rules is None else option.rules
+
+
 def fixes(option: Option, failing_now: list[int]) -> list[int]:
     """The ids in `failing_now` (must rules, 12 for fairness) that hold after the change."""
-    holds = {r.id for r in check(option.layout) if r.passed}
+    holds = {r.id for r in rules_of(option) if r.passed}
     if is_fair(option.playtest):
         holds.add(FAIRNESS_RULE_ID)
     return [i for i in failing_now if i in holds]

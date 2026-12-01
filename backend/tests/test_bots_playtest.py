@@ -11,7 +11,15 @@ from pathlib import Path
 import pytest
 
 from app.bots import Arena, play_round, run
-from app.bots.playtest import KILL_ZONE_CELL_M, NEAR_X_M, round_seeds, wilson
+from app.bots.playtest import (
+    KILL_ZONE_CELL_M,
+    NEAR_X_M,
+    capped_prefix,
+    play_pairs,
+    round_seeds,
+    summarise,
+    wilson,
+)
 from app.layout import Layout
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -143,6 +151,39 @@ def test_worker_count_does_not_change_the_result(paper):
     serial = run(paper, rounds=60, seed=3, workers=1)
     assert run(paper, rounds=60, seed=3, workers=2) == serial
     assert run(paper, rounds=60, seed=3, workers=3) == serial
+
+
+class Ticks:
+    def __init__(self, ticks: int):
+        self.ticks = ticks
+
+
+def pairs(*ticks: int) -> tuple[list[Ticks], list[Ticks]]:
+    return [Ticks(t) for t in ticks], [Ticks(0) for _ in ticks]
+
+
+@pytest.mark.parametrize(
+    ("cap", "kept", "ticks"),
+    [
+        (25, 3, 30),  # reached inside the second part: the pair that reaches it is the last
+        (20, 2, 20),  # reached on the last pair of the first part
+        (60, 5, 60),  # reached on the very last pair
+        (100, 5, 60),  # never reached: every pair
+    ],
+)
+def test_the_capped_prefix_of_parts_is_the_pairs_a_capped_run_plays(cap, kept, ticks):
+    normal, swapped, got = capped_prefix([pairs(10, 10), pairs(10, 10, 20)], cap)
+    assert [r.ticks for r in normal] == [10, 10, 10, 10, 20][:kept]
+    assert len(swapped) == kept and got == ticks
+
+
+@pytest.mark.parametrize(("cap", "capped"), [(400, True), (1500, True), (10**9, False)])
+def test_a_capped_run_played_in_parts_is_the_run(paper, cap, capped):
+    whole = run(paper, rounds=40, seed=3, workers=1, max_ticks=cap)
+    bound = [play_pairs(paper, 40, 3, a, b, cap) for a, b in ((0, 13), (13, 27), (27, 40))]
+    normal, swapped, _ = capped_prefix(bound, cap)
+    assert summarise(paper, 3, 40, normal, swapped) == whole
+    assert whole.capped == capped
 
 
 def test_round_seeds_are_distinct_and_stable():

@@ -1,6 +1,7 @@
 """Rule 9 against an open map edge: the invisible barrier's line counts like a wall."""
 
 import math
+import random
 from pathlib import Path
 
 import pytest
@@ -240,7 +241,7 @@ def nudged(layout: Layout, d: float, toward: Point) -> Layout:
     return Layout.model_validate(data)
 
 
-@pytest.mark.parametrize("d", [0.0, 0.001, 0.011, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 0.6])
+@pytest.mark.parametrize("d", [0.0, 0.001, 0.011, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 0.6, 0.85])
 def test_a_fence_moved_inward_along_the_edge_is_the_barrier_moved_out(d):
     # no lane runs along that edge: its face moving in by d adds no passage either
     assert passages(nudged(fenced(KEPT), d, (35, 30)))[0] == 3
@@ -268,7 +269,7 @@ def test_a_fence_run_on_past_the_lines_end_adds_no_passage():
 @pytest.mark.parametrize("clear", [1.8, 1.95, 2.1, 2.3, 2.5])
 def test_a_fence_past_the_footprint_narrows_a_lane_by_its_own_face(clear):
     layout = fenced(u_top(rect(17, FACE + clear, 33, FACE + clear + 1)))
-    for k in range(61):  # past 0.4 m the fence leaves the footprint: a cover of its own
+    for k in range(101):  # past 0.9 m the fence is more than a closed gap off: its own cover
         d = k / 100
         result = run_rule(9, nudged(layout, d, (25, 20)))
         real = round(FACE + clear - max(FACE, 5.0 + HALF + d), 1)  # to the fence's face
@@ -402,3 +403,60 @@ def test_a_slightly_turned_fence_ending_at_its_walls_end_reads_its_own_face():
     (wall,) = [o for o in obstacles(Layout.model_validate(data)) if o.polygon is None]
     assert len(wall.edges) == 2  # the wall and one line for the fence
     assert all(abs(y - (10.498 - 0.2)) < 0.005 for y in wall.edges[1][1::2])
+
+
+def test_a_fence_more_than_a_closed_gap_off_its_wall_is_a_cover_of_its_own():
+    # 0.95 m in, each fence stands 0.55 m off the barrier's face: a slit behind it, as behind
+    # any cover
+    assert passages(nudged(fenced(KEPT), 0.95, (35, 30)))[0] == 7
+
+
+def with_cover(layout: Layout, seed: int) -> Layout:
+    """A 6 m x 1 m cover 1.2-2.1 m inside a random open edge's segment longer than 7 m."""
+    rng = random.Random(seed)
+    segs = [s for e in open_edges(layout) for s in e.segments if math.dist(*s) > 7]
+    p, q = rng.choice(segs)
+    length = math.dist(p, q)
+    u = ((q[0] - p[0]) / length, (q[1] - p[1]) / length)
+    n = (-u[1], u[0])
+    mid = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
+    if (25 - mid[0]) * n[0] + (15 - mid[1]) * n[1] < 0:
+        n = (-n[0], -n[1])
+    d = 0.2 + rng.uniform(1.0, 1.9)
+    s0 = rng.uniform(0, length - 6)
+    a = (p[0] + u[0] * s0 + n[0] * d, p[1] + u[1] * s0 + n[1] * d)
+    b = (a[0] + u[0] * 6, a[1] + u[1] * 6)
+    pts = [a, b, (b[0] + n[0], b[1] + n[1]), (a[0] + n[0], a[1] + n[1])]
+    data = layout.model_dump()
+    data["covers"] = [*data["covers"], {"points": pts, "height": "low"}]
+    return Layout.model_validate(data)
+
+
+@pytest.mark.parametrize(
+    "seed, cover, d, count",
+    [
+        (269, True, 0.6, 2),  # a lane beside the merged shape is cut where its face hides
+        (174, False, 0.6, 1),  # two gaps from a fence's end are one door
+        (143, False, 0.6, 1),  # the closed gap behind a fence is no floor
+    ],
+)
+def test_border_fences_moved_far_in_read_as_one_shape_with_the_barrier(seed, cover, d, count):
+    layout = with_cover(loose(seed), seed) if cover else loose(seed)
+    assert passages(nudged(borders_only(layout), d, (25, 15)))[0] == count
+
+
+def test_fence_covers_touching_at_a_corner_leave_no_gap():
+    # 0.95 m in, two border pieces meet exactly at one corner and a hair apart at another
+    assert passages(nudged(borders_only(loose(224)), 0.95, (25, 15)))[0] >= 0
+
+
+@pytest.mark.parametrize("d", [0.45, 0.5, 0.6])
+def test_a_short_fence_a_closed_gap_off_the_edge_leaves_one_lane(d):
+    # an 8 m fence in the middle of the 16 m lane, its back 0.05-0.2 m off the barrier's face
+    layout = u_top(rect(17, FACE + 1.8, 33, FACE + 2.8))
+    data = layout.model_dump()
+    fence = rect(21, 5 - HALF + d, 29, 5 + HALF + d)
+    data["covers"] = [*data["covers"], {"points": fence, "height": "low", "fence": True}]
+    result = run_rule(9, Layout.model_validate(data))
+    real = round(FACE + 1.8 - (5 + HALF + d), 1)
+    assert result.value == 1 and f"only {real:.1f} m" in result.explanation

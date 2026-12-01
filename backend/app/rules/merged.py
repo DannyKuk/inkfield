@@ -1,7 +1,7 @@
 """Approved fences read as one shape with the wall they lie along, for rule 9."""
 
 from dataclasses import dataclass, field
-from math import cos, hypot, radians
+from math import ceil, cos, hypot, radians
 
 from app.rules.config import load_config
 from app.rules.grid import WALL_THICKNESS_M
@@ -168,13 +168,17 @@ def _twin(
     # the face away from the wall's line is the fence's own, to the mm: it is the one that shows
     way = 1 if sum(lo + hi for _, lo, hi in across) >= 0 else -1
     face = [(s, hi - R if way > 0 else lo + R) for s, lo, hi in across]
+    # it reaches back to the wall's face: a closed gap between them is no floor
     back = [
-        (s, min(lo + R, f) if way > 0 else max(hi - R, f))
+        (s, min(min(lo, R) + R, f) if way > 0 else max(max(hi, -R) - R, f))
         for (s, lo, hi), (_, f) in zip(across, face, strict=True)
     ]
     lines = [face]
-    if any(abs(f - b) > 1e-6 for (_, f), (_, b) in zip(face, back, strict=True)):
-        lines.append(back)  # a fence thicker than a wall: both its faces, its ends closed
+    gaps = [abs(f - b) for (_, f), (_, b) in zip(face, back, strict=True)]
+    if max(gaps) > 1e-6:  # thicker than a wall: both faces, lines between, the ends closed
+        steps = ceil(max(gaps) / (2 * R))
+        pairs = list(zip(face, back, strict=True))
+        lines += [[(s, b + (f - b) * k / steps) for (s, f), (_, b) in pairs] for k in range(steps)]
         lines += [[b, f] for b, f in ((back[0], face[0]), (back[-1], face[-1])) if b != f]
     for line in lines:
         pts = [frame.world(s, t) for s, t in line]

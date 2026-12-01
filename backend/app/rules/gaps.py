@@ -297,8 +297,8 @@ def _narrowest_open(
         return None  # they touch: closed
     for dist, p, q in options:
         width = dist - reach
-        if width >= within_m:
-            return None
+        if width >= within_m or dist == 0:
+            return None  # too wide, or touching: a tie with the first, which rounded off
         unit = ((q[0] - p[0]) / dist, (q[1] - p[1]) / dist)
         a = (p[0] + unit[0] * first.radius, p[1] + unit[1] * first.radius)
         b = (q[0] - unit[0] * second.radius, q[1] - unit[1] * second.radius)

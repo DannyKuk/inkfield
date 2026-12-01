@@ -16,10 +16,9 @@ from app.reader.outside import (
     find_clashes,
     find_outside_questions,
 )
-from app.rules import map_area as map_area_module
 from app.rules.base import RuleContext, check
 from app.rules.config import load_config
-from app.rules.grid import WALL_THICKNESS_M, Grid, _mark_capsule
+from app.rules.grid import Grid
 from app.rules.map_area import (
     Point,
     _box,
@@ -1617,13 +1616,13 @@ def test_a_corner_past_a_kinked_joint_still_counts(way):
 
 def assert_asked_as_drawn_whole(seed: int, split=None, **cut) -> None:
     """Random map `seed` cut unevenly (or by `split`) gets exactly the questions of the map drawn
-    whole."""
+    whole, each on its own walk grid."""
     whole = loose_outline(seed)
     m = whole.markers
     walls = (split or unevenly)([(w.a, w.b) for w in whole.walls], seed, **cut)
     split = make(size=whole.size_m, walls=walls, a=m.spawn_a, b=m.spawn_b, x=m.objective)
-    grid = Grid.from_layout(whole)
-    asked, expected = cut_off_ground(split, grid), cut_off_ground(whole, grid)
+    asked = cut_off_ground(split, Grid.from_layout(split))
+    expected = cut_off_ground(whole, Grid.from_layout(whole))
     assert [c.walked_m2 for c in asked] == [c.walked_m2 for c in expected]
     for c, e in zip(asked, expected, strict=True):
         assert np.array_equal(c.region, e.region) and c.point == e.point
@@ -1684,41 +1683,18 @@ def test_a_piece_end_beside_a_gap_at_a_joint_is_left_as_drawn():
 
 # the first 20 maps; then maps asked otherwise before: a stroke's sample facing a gap in the
 # outline at a joint, a free end's nearest point in such a gap (4073), a crossing in the gap past
-# a piece's end (2012); last, maps where the walk grid leaves a cell beside a gap open
-CELL_BESIDE_A_GAP = "the walk grid marks each piece on its own: a cell beside the gap stays open"
-
-
+# a piece's end (2012); last, maps where the walk grid left a cell beside a gap open (on 4250 the
+# drawing must run across the gap too), and a stroke running into a gap straight on (1337)
 @pytest.mark.parametrize(
     "seed",
     [
         *range(20),
         *(260, 996, 1205, 1959, 2012, 2158, 2520, 2728, 3394, 3471),
         *(4073, 4226, 4475, 4930, 5076, 5182, 5395, 5475, 5709, 5805),
-        *(
-            pytest.param(s, marks=pytest.mark.xfail(reason=CELL_BESIDE_A_GAP, strict=True))
-            for s in (3690, 3870, 4250)
-        ),
+        *(1695, 2064, 3690, 3870, 4250, 1337),
     ],
 )
 def test_a_random_map_with_small_gaps_at_the_joints_is_asked_about_as_drawn_whole(seed):
-    assert_asked_as_drawn_whole(seed, split=gapped)
-
-
-@pytest.mark.parametrize("seed", [3690, 3870, 4250])
-def test_with_the_cell_beside_each_gap_filled_the_map_is_asked_about_as_drawn_whole(
-    seed, monkeypatch
-):
-    # what is left is the walk grid's cell; on 4250 the drawing must run across the gap too
-    walls_closings = map_area_module._walls_closings
-
-    def filled(layout, grid, max_gap_m, ends=None):
-        walls, closings = walls_closings(layout, grid, max_gap_m, ends)
-        a, d, _ = _Walls(layout).segments
-        for p, v in zip(a[len(layout.walls) :], d[len(layout.walls) :], strict=True):
-            _mark_capsule(walls, grid.cell_m, tuple(p), tuple(p + v), WALL_THICKNESS_M / 2)
-        return walls, closings
-
-    monkeypatch.setattr(map_area_module, "_walls_closings", filled)
     assert_asked_as_drawn_whole(seed, split=gapped)
 
 

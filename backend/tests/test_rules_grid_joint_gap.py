@@ -78,17 +78,41 @@ def test_pieces_a_rounding_error_apart_block_the_wall_drawn_whole():
 
 @pytest.mark.parametrize("turn", [2.0, -10.0, 19.0])
 def test_the_gap_at_a_kinked_joint_is_filled_along_the_line_between_the_ends(turn):
-    for v, u1, u2, _ in list(placements(30.0, turn))[::10]:
+    differ = 0
+    for v, u1, u2, _ in placements(30.0, turn):
         pieces = split(v, u1, u2, 0.34)
         between = (pieces[0][1], pieces[1][0])
         assert np.array_equal(blocked(pieces), marked([*pieces, between]))
+        differ += not np.array_equal(marked(pieces), marked([*pieces, between]))
+    assert differ  # the case is real: unfilled, some placement leaves a cell open
 
 
 @pytest.mark.parametrize("turn", [25.0, 90.0])
 def test_a_gap_at_a_corner_is_not_a_joint_and_stays_as_drawn(turn):
-    for v, u1, u2, _ in list(placements(45.0, turn))[::10]:
+    differ = 0
+    for v, u1, u2, _ in placements(45.0, turn):
         pieces = split(v, u1, u2, 0.34)
         assert np.array_equal(blocked(pieces), marked(pieces))
+        differ += not np.array_equal(
+            marked(pieces), marked([*pieces, (pieces[0][1], pieces[1][0])])
+        )
+    # at 90 degrees the ends' discs already cover the line between them
+    assert differ or turn == 90.0  # the case is real: filled, a placement would block a cell
+
+
+@pytest.mark.parametrize("off", [0.0, 1e-4])
+def test_ends_tied_for_nearest_both_fill_and_a_nearer_one_alone(off):
+    # two pieces start 0.38 m on and 0.1 m either side of a wall's end: a tie fills both gaps
+    differ = 0
+    for v, u, _, n in placements(30.0):
+        a = (pt(v - 5 * u), pt(v))
+        b = (pt(v + 0.38 * u + 0.1 * n), pt(v + 5 * u + 0.1 * n))
+        c = (pt(v + (0.38 + off) * u - 0.1 * n), pt(v + 5 * u - 0.1 * n))
+        both = marked([a, b, c, (a[1], b[0]), (a[1], c[0])])
+        nearer = marked([a, b, c, (a[1], b[0])])
+        assert np.array_equal(blocked([a, b, c]), nearer if off else both)
+        differ += not np.array_equal(both, nearer)
+    assert differ  # the case is real
 
 
 @pytest.mark.parametrize("deg", [30.0, 45.0])

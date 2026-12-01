@@ -425,7 +425,8 @@ class BotRound:
         ends: list[int] = []  # the last seed the parts cover, per option
         failing: list[int | None] = [None] * len(jobs)
         pending: dict[Future, tuple[int, int]] = {}
-        wait(self._counting)  # the counting runs first on every worker, so this costs little
+        # The counting runs first on every worker, so this costs little; a cancelled one never ends.
+        wait([f for f in self._counting if not f.cancelled()])
         counted = self._counted
 
         def submit(i: int, start: int, stop: int, max_ticks: float) -> None:

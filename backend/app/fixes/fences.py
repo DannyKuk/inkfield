@@ -6,7 +6,7 @@ from collections.abc import Callable, Mapping
 from itertools import pairwise
 from typing import Any, Literal, NamedTuple
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.fixes.actions import ActionRefused
 from app.fixes.cards import _place
@@ -19,18 +19,23 @@ from app.fixes.rank import (
     BotProgress,
     BotRound,
 )
-from app.fixes.validate import _point_segment, check_change
-from app.layout import Layout, Point
+from app.fixes.validate import _EPS, MARKER_NAMES, _cover_gap, _point_segment, check_change
+from app.layout import Cover, Layout, Point
 from app.rules.base import RuleResult, check
 from app.rules.border import Edge, at_the_box, one_per_hole, open_edges
 from app.rules.config import load_config as load_rules_config
-from app.rules.grid import Grid, point_in_polygon
+from app.rules.grid import WALL_THICKNESS_M, Grid, point_in_polygon
 from app.rules.map_area import Gap, map_area, open_gaps
 
 _CFG = load_config()["fence"]
 HALF_THICKNESS_M: float = _CFG["half_thickness_m"]
 MAX_CARDS: int = _CFG["max_cards"]
 COST: float = _CFG["cost"]
+SHORT_RUN_M: float = _CFG["short_run_m"]
+MIN_CUT_M: float = _CFG["min_cut_m"]
+KEEP_OUT_M: float = load_config()["validation"]["keep_out_m"]
+KEEP_SLACK_M = 0.01  # past the keep-out, so the fence's corners rounded to 1 mm stay out too
+ROUND_M = 0.001  # holes are kept to the millimetre: a run shorter than this is none
 SEED_OPENINGS = SEED + 5 * 100 + 50  # after round 4's seeds, like a re-test
 TOUCH_M = 0.05  # a cover this close to a closing line already stands in the opening
 REASON = "Shows the map's edge at this opening; players still see out over the low fence."
@@ -49,12 +54,15 @@ class AddFence(BaseModel):
 
 
 class AddBorder(BaseModel):
-    """A low fence along an open edge of the map: one piece per straight run of `points`."""
+    """A low fence along an open edge of the map: one piece per straight run of `points`, left open
+    on each of `holes` ((from, to) in metres along the line from its first point)."""
 
     model_config = ConfigDict(extra="forbid")
     action: Literal["add_border"] = "add_border"
     points: list[Point]
     ring: bool = False
+    # Left out of the JSON when empty, so whole fences' cards stay as they were.
+    holes: list[tuple[float, float]] = Field(default_factory=list, exclude_if=lambda h: not h)
 
 
 def fence_points(a: Point, b: Point) -> list[Point]:
@@ -79,18 +87,64 @@ def add_fence(layout: Layout, fence: AddFence) -> Layout:
 
 def border_pieces(border: AddBorder) -> list[tuple[Point, Point]]:
     """Each straight run, run on half a fence past a corner so the corner is closed."""
-    pts = [*border.points, border.points[0]] if border.ring else list(border.points)
+    if not border.holes:
+        return _pieces(border.points, border.ring)
+    out = []
+    for s0, s1 in kept_runs(_length(border.points, border.ring), border.ring, border.holes):
+        out += _pieces(_stretch(border.points, border.ring, s0, s1), ring=False)
+    return out
+
+
+def _pieces(points: list[Point], ring: bool) -> list[tuple[Point, Point]]:
+    pts = [*points, points[0]] if ring else list(points)
     runs = [(p, q) for p, q in pairwise(pts) if math.dist(p, q) > 1e-6]
     h = HALF_THICKNESS_M
     out = []
     for i, (p, q) in enumerate(runs):
         length = math.dist(p, q)
         ux, uy = (q[0] - p[0]) / length, (q[1] - p[1]) / length
-        first, last = i == 0 and not border.ring, i == len(runs) - 1 and not border.ring
+        first, last = i == 0 and not ring, i == len(runs) - 1 and not ring
         a = p if first else (p[0] - ux * h, p[1] - uy * h)
         b = q if last else (q[0] + ux * h, q[1] + uy * h)
         out.append((a, b))
     return out
+
+
+def _length(points: list[Point], ring: bool) -> float:
+    pts = [*points, points[0]] if ring else list(points)
+    return sum(math.dist(p, q) for p, q in pairwise(pts))
+
+
+def _stretch(points: list[Point], ring: bool, s0: float, s1: float) -> list[Point]:
+    """The line from s0 to s1 metres along it (on a ring s1 may run past one lap)."""
+    pts = [*points, *points, points[0]] if ring else list(points)
+    out: list[Point] = []
+    at = 0.0
+    for p, q in pairwise(pts):
+        d = math.dist(p, q)
+        if d > 1e-9 and at + d > s0 and at < s1:
+            for s in (max(s0, at), min(s1, at + d)):
+                t = (s - at) / d
+                point = (round(p[0] + (q[0] - p[0]) * t, 3), round(p[1] + (q[1] - p[1]) * t, 3))
+                if not out or math.dist(out[-1], point) > 1e-6:
+                    out.append(point)
+        at += d
+    return out
+
+
+def kept_runs(
+    length: float, ring: bool, holes: list[tuple[float, float]]
+) -> list[tuple[float, float]]:
+    """The stretches of a line `length` long between its holes (on a ring, one may wrap past 0)."""
+    holes = sorted(holes)
+    if not holes:
+        return [(0.0, length)]
+    if ring:
+        ends = [h[1] for h in holes]
+        starts = [h[0] for h in holes[1:]] + [holes[0][0] + length]
+        return [(a, b) for a, b in zip(ends, starts, strict=True) if b - a > ROUND_M]
+    bounds = [0.0, *(v for h in holes for v in h), length]
+    return [(a, b) for a, b in zip(bounds[::2], bounds[1::2], strict=True) if b - a > ROUND_M]
 
 
 def add_border(layout: Layout, border: AddBorder) -> Layout:
@@ -162,6 +216,77 @@ def borders(layout: Layout) -> list[Edge]:
     return [e for e in edges if any(out[cell] for cell in e.cells)]
 
 
+def keep_out_holes(layout: Layout, edge: Edge) -> tuple[list[tuple[float, float]], list[str]]:
+    """Where the edge's fence comes within the keep-out of a spawn or X: the holes along its line,
+    each as long as the keep-out needs, then leftover runs under `SHORT_RUN_M` that close no
+    wall end; and the markers that cut it."""
+    reach = KEEP_OUT_M + HALF_THICKNESS_M + KEEP_SLACK_M
+    found: list[tuple[float, float]] = []
+    names: list[str] = []
+    for key, name in MARKER_NAMES.items():
+        m = getattr(layout.markers, key)
+        at, mine = 0.0, False
+        for p, q in edge.segments:
+            d = math.dist(p, q)
+            if d > 1e-9:
+                ux, uy = (q[0] - p[0]) / d, (q[1] - p[1]) / d
+                along = (m[0] - p[0]) * ux + (m[1] - p[1]) * uy
+                off = abs((m[0] - p[0]) * -uy + (m[1] - p[1]) * ux)
+                if off < reach:
+                    half = math.sqrt(reach**2 - off**2)
+                    lo, hi = max(along - half, 0.0), min(along + half, d)
+                    if lo < hi:
+                        found.append((at + lo, at + hi))
+                        mine = True
+            at += d
+        if mine:
+            names.append(name)
+    if not found:
+        return [], []
+    length = edge.length_m
+    holes = _merged(found)
+    short = [
+        (a, b)
+        for a, b in kept_runs(length, edge.ring, holes)
+        if b - a < SHORT_RUN_M and not _closes(layout, edge, (a, b), length)
+    ]
+    holes = _merged(holes + short)
+    if edge.ring:  # a hole past the lap's end goes on from 0
+        past = [(0.0, b - length) for a, b in holes if b > length]
+        holes = _merged([(a, min(b, length)) for a, b in holes] + past)
+    return [(round(a, 3), round(b, 3)) for a, b in holes], names
+
+
+def _merged(spans: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    out: list[tuple[float, float]] = []
+    for a, b in sorted(spans):
+        if out and a <= out[-1][1] + 1e-9:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
+
+
+def _closes(layout: Layout, edge: Edge, run: tuple[float, float], length: float) -> bool:
+    """Does the run reach an end of the edge that meets a wall (it closes that wall end)?"""
+    if edge.ring:
+        return False
+    ends = [edge.points[0]] if run[0] <= 1e-6 else []
+    ends += [edge.points[-1]] if run[1] >= length - 1e-6 else []
+    return any(
+        _point_segment(p, w.a, w.b) <= WALL_THICKNESS_M / 2 + TOUCH_M
+        for p in ends
+        for w in layout.walls
+    )
+
+
+def _names(names: list[str]) -> str:
+    """ "spawn A", "spawn A and B", "spawn A, B and X"."""
+    short = [n.removeprefix("spawn ") for n in names]
+    short[0] = names[0]
+    return short[0] if len(short) == 1 else f"{', '.join(short[:-1])} and {short[-1]}"
+
+
 def border_label(before: Layout, edge: Edge) -> str:
     """ "Add a 15.1 m low fence along the open edge at (15.7, 11.7), 14.4 m from spawn A"."""
     length = f"{round(edge.length_m, 1) + 0.0:g}"
@@ -176,6 +301,27 @@ def border_label(before: Layout, edge: Edge) -> str:
         half -= d
     place = _place(x, y, before.markers.model_dump())
     return f"Add a {length} m low fence along the open edge {place}"
+
+
+def cut_label(
+    before: Layout, edge: Edge, holes: list[tuple[float, float]], names: list[str]
+) -> str:
+    """ "Add 34.5 m of low fence along the 48.1 m open edge at ...; open within 4 m of spawn A"."""
+    kept = sum(b - a for a, b in kept_runs(edge.length_m, edge.ring, holes))
+    return (
+        f"Add {round(kept, 1) + 0.0:g} m of low fence along the {_edge_where(before, edge)}; "
+        f"open within {KEEP_OUT_M:g} m of {_names(names)}"
+    )
+
+
+def _edge_where(before: Layout, edge: Edge) -> str:
+    """ "48.1 m open edge at (25.9, 17.2), 11.7 m from spawn A", or "... round the whole map"."""
+    return (
+        border_label(before, edge)
+        .removeprefix("Add a ")
+        .replace(" low fence along the", "", 1)
+        .replace(" low fence round the whole map", " edge round the whole map")
+    )
 
 
 def _side(side: Any) -> dict[str, Any]:
@@ -249,17 +395,14 @@ def _candidates(before: Layout) -> list[_Candidate]:
             )
         )
     for edge in borders(before):
-        text = border_label(before, edge)
-        out.append(
-            _Candidate(
-                text,
-                text.removeprefix("Add a ")
-                .replace(" low fence along the", "", 1)
-                .replace(" low fence round the whole map", " edge round the whole map"),
-                AddBorder(points=list(edge.points), ring=edge.ring),
-                BORDER_REASON,
-            )
-        )
+        where = _edge_where(before, edge)
+        whole = AddBorder(points=list(edge.points), ring=edge.ring)
+        holes, names = keep_out_holes(before, edge) if _in_keep_out(before, whole) else ([], [])
+        if not holes:
+            out.append(_Candidate(border_label(before, edge), where, whole, BORDER_REASON))
+            continue
+        cut = whole.model_copy(update={"holes": holes})
+        out.append(_Candidate(cut_label(before, edge, holes, names), where, cut, BORDER_REASON))
     return out
 
 
@@ -268,6 +411,32 @@ def _keeps_the_map(before: Layout, after: Layout) -> None:
     grid = Grid.from_layout(before)
     if (map_area(after, grid) != map_area(before, grid)).any():
         raise ActionRefused("the fence would bring ground outside the outline back onto the map")
+
+
+def _in_keep_out(layout: Layout, border: AddBorder) -> bool:
+    """Does a piece of the fence come within the keep-out of a spawn or X (validation's measure)?"""
+    m = layout.markers
+    covers = [Cover(points=fence_points(a, b), height="low") for a, b in border_pieces(border)]
+    return any(
+        _cover_gap(p, c) < KEEP_OUT_M - _EPS
+        for p in (m.spawn_a, m.spawn_b, m.objective)
+        for c in covers
+    )
+
+
+def _enough_left(border: AddBorder) -> None:
+    """A cut fence with less than `MIN_CUT_M` left is refused."""
+    runs = kept_runs(_length(border.points, border.ring), border.ring, border.holes)
+    if sum(b - a for a, b in runs) < MIN_CUT_M:
+        raise ActionRefused(
+            f"less than {MIN_CUT_M:g} m of it stays {KEEP_OUT_M:g} m from each spawn and X"
+        )
+
+
+def _fenced(before: Layout, after: Layout) -> bool:
+    """Every piece the fence adds is already there (approved before)."""
+    have = [c.points for c in before.covers if c.fence]
+    return all(c.points in have for c in after.covers[len(before.covers) :])
 
 
 def _apply(layout: Layout, action: AddFence | AddBorder) -> Layout:
@@ -298,8 +467,12 @@ def fence_cards(
         while todo and len(options) + len(batch) < MAX_CARDS:
             cand = todo.pop(0)
             try:
+                if isinstance(cand.action, AddBorder) and cand.action.holes:
+                    _enough_left(cand.action)
                 after = _apply(before, cand.action)
                 if isinstance(cand.action, AddBorder):
+                    if cand.action.holes and _fenced(before, after):
+                        continue  # its runs are already fenced: only the holes are open
                     _keeps_the_map(before, after)
                 check_change(before, after, measured)
             except ActionRefused as err:

@@ -73,3 +73,5 @@ max_output_tokens = 12000  # per request, reasoning included: about 1.8x the lar
 half_thickness_m = 0.199  # just under half a wall's 0.4 m: the fence stays inside the closing line
 max_cards = 3  # widest openings first; the step comes back for the rest
 cost = 3.0  # shown on the card, as for a low cover
+short_run_m = 1.0  # a cut border fence drops a shorter run, unless it closes a wall end
+min_cut_m = 4.0  # a cut border fence with less than this left gets no card

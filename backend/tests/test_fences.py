@@ -175,7 +175,7 @@ def test_a_fence_near_x_is_refused_by_the_keep_out_and_gets_no_card():
 
 def test_a_fence_that_shifts_a_must_rule_the_wrong_way_gets_no_card():
     found = cards(answered(ASKED["corner-door-110"][0]))
-    assert found["options"] == []
+    assert [o["actions"][0]["action"] for o in found["options"]] == ["add_border"]  # cut at B
     assert "rule 1 (Spawns far apart) fails before and gets worse after" in found["notes"][0]
 
 

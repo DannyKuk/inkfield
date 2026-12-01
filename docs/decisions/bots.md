@@ -237,9 +237,11 @@ Mirrored map, spawn_a share, 500 rounds per side, seed 0:
 | 7 | A map with no X | | Can't happen: the objective is required |
 | 8 | X inside a full cover or wall | | Nobody is ever on X (§20.1); the cover rule is unchanged |
 
-## A doorway cover moves the other team's anchor (2026-12-01, #429; draft, waiting for the user)
+## A doorway cover moves the other team's anchor (2026-12-01, #429; accepted limit, confirmed by the user 2026-12-01)
 
-**Map:** `mirrored()` without its two side low covers, plus a 2 x 2 m low cover at x 18–20, y 21–23, in the doorway A's rushers use, 15 m from X. Spawn_a share, 500 rounds per side, seeds 0–4 pooled: **51.5% [50.1, 52.9] without the cover, 38.4% [37.1, 39.8] with it** (seed 0: 50.9% and 39.1%). The same cover at x 20–22 gives #397's 39.6% on seed 0 (37.2% pooled).
+**Decision:** no bot change; an accepted limit. A low cover that blocks ground on a route can move the other team's anchor to another hold spot, and that can swing the share by up to 13 points although nobody fights behind the cover. A fix round reads that swing as the cover's effect. No score change tried removed it beyond one map (see "Tried, not built" below).
+
+**Map:** `mirrored()` without its two side low covers, plus a 2 x 2 m low cover at x 18–20, y 21–23, in the doorway A's rushers use, 15 m from X. Spawn_a share, 500 rounds per side, seeds 0–4 pooled: **51.5% [50.1, 52.9] without the cover, 38.4% [37.1, 39.8] with it** (seed 0: 50.9% and 39.1%). The same cover at x 20–22 gives #397's 39.6% on seed 0 (37.2% pooled). So the plain mirrored map stays at 45–55% only without the doorway cover; that is the limit.
 
 **Cause (traced): the route, not sight.** The bots' sight ignores low cover; the cover only blocks ground.
 - A's rush lane, the route B's hold spot is scored against, moves from y 22.25 to y 20.75 inside A's spawn room to pass the cover (49 → 50 cells, 28.6 → 28.9 m).
@@ -250,7 +252,7 @@ Mirrored map, spawn_a share, 500 rounds per side, seed 0:
 
 How often: of 36 placements of a 2 x 2 m cover around that doorway (x 18–23, y 17–24), 8 move an anchor's spot today (5 when every lane cell is scored). On the samples, a 2 x 2 m low cover beside a rush lane (every 3 m, four sides) moves the other team's anchor 10 of 48 times on paper and 9 of 52 on digital; the share effect there was not measured.
 
-**What a cover no bot fights behind should change about the anchor's spot.** Mirrored map, B's spot; "margin 1" is option 2 below.
+**What a cover no bot fights behind should change about the anchor's spot.** Mirrored map, B's spot; "margin 1" is the tie margin below.
 
 | # | Case | Should | Today | Margin 1 |
 |---|---|---|---|---|
@@ -262,13 +264,11 @@ How often: of 36 placements of a 2 x 2 m cover around that doorway (x 18–23, y
 | 6 | Cover closing the doorway (x 19–21, y 17–23); A takes another way | May move: A's way in changed | (30.75, 36.25) | (38.25, 37.25) |
 | 7 | Paper or digital, a low cover beside a rush lane | No change unless the lane moves far | Moves 10/48, 9/52 | Moves 10/48, 8/52 |
 
-**Options (the user's call: each changes what the anchor values):**
-1. **Accept as a limit (recommended).** No change. A low cover on a route can swing the share by up to 13 points through the other anchor's spot, and a fix round reads that as the cover's effect. No tested score change removes it beyond this one map.
-2. **A tie margin.** Spots within a margin of the best score count as equal; of those the anchor takes the one nearest 10 m from X, the middle of its 5–15 m ring. This mostly switches off the openness term among near-best spots. With today's sampling the margin is in samples (one sample is two lane cells at 50 cells or more).
-   - Margin 1: the doorway case 49.1% against 51.5% without the cover (seeds 0–4); it passes by 0.125. 8 → 2 of 36 placements move a spot (covers at x 19.5–21.5 and x 20–22, y 21–23: B moves 1.6 m to (39.25, 35.75), 51.0% and 49.9% pooled). The samples hardly improve (10 → 10 of 48, 9 → 8 of 52).
-   - Margin 0.5 / 2 / 3: 5, 2 and 0 of 36 move a spot. Margin 3 also moves the plain map's anchors to (22.25, 37.25) and (38.25, 37.25), 51.9% without the cover and 49.5% with it, and on the samples 4 of 48 and 7 of 52.
-   - Every margin moves anchor spots on all four fixture maps. At margin 1 (seed 0, 500 per side): digital 43.2 → 46.7% (today's main), the planted maps ±1.3 points, paper the same. The recorded fix runs assert exact shares, so they would most likely change and need a live re-record (not run; about $0.06 last time).
-3. **Score the anchor differently** (hit chance by distance, all three enemy lanes, only the lane near X, samples by metres, the lane widened to a 2 m band). Tested: none fixes the doorway case, and 5 to 12 of 36 placements still move a spot.
+**Tried, not built** (throwaway scripts, no model calls):
+- **A tie margin:** spots within a margin of the best score count as equal and the anchor takes the one nearest 10 m from X. Margin 1 fixes the doorway case (49.1% against 51.5%) but only by 0.125 points, and barely helps on the samples (10 → 10 of 48, 9 → 8 of 52); margin 3 moves no spot of the 36 but also moves the plain map's anchors. Every margin moves anchor spots on all four fixture maps, so the recorded fix runs would need a live re-record.
+- **Scoring the anchor differently:** hit chance by distance, all three enemy lanes, only the lane near X, samples by metres, the lane widened to a 2 m band. None fixes the doorway case; 5 to 12 of 36 placements still move a spot.
+
+**Seen on the way, not fixed here:** the digital sample reads 43.1% on today's main (seed 0, 1000 per side) against the 51.3% #358 recorded; filed as its own issue.
 
 ## Playtest time at the size caps (2026-11-30, #384)
 

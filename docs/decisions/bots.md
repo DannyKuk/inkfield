@@ -233,9 +233,38 @@ Mirrored map, spawn_a share, 500 rounds per side, seed 0:
 | 3 | #149's off-lane cover, 1 x 1 m, 4.4 m from X, only on A's side (only B's: 27.6%; both: 51.5%; neither: 50.9%) | 73.8% | Helps its owner (`test_cover_off_the_lanes_on_a_side_moves_its_share_up`) |
 | 4 | A cover seeing X from both sides, on the mirror line | 50.6% | 45-55% |
 | 5 | Cover far from X or off the fights | As row 2 | No change |
-| 6 | Cover in the doorway A's rushers use, 15 m from X | 39.6% | The cover's shield never applied; it moved B's anchor spot (5 m from X instead of 10 m). Followed in #429 |
+| 6 | Cover in the doorway A's rushers use, 15 m from X | 39.6% | The cover's shield never applied; it moved B's anchor spot (5 m from X instead of 10 m). Traced in #429 (below) |
 | 7 | A map with no X | | Can't happen: the objective is required |
 | 8 | X inside a full cover or wall | | Nobody is ever on X (§20.1); the cover rule is unchanged |
+
+## A doorway cover moves the other team's anchor (2026-12-01, #429; draft, waiting for the user)
+
+**Map:** `mirrored()` without its two side low covers, plus a 2 x 2 m low cover at x 18–20, y 21–23, in the doorway A's rushers use, 15 m from X. Spawn_a share, 500 rounds per side, seeds 0–4 pooled: **51.5% [50.1, 52.9] without the cover, 38.4% [37.1, 39.8] with it** (seed 0: 50.9% and 39.1%; #397 measured 39.6% with a placement it did not record, same anchor spot).
+
+**Cause (traced): the route, not sight.** The bots' sight ignores low cover; the cover only blocks ground.
+- A's rush lane, the route B's hold spot is scored against, moves from y 22.25 to y 20.75 inside A's spawn room to pass the cover (49 → 50 cells, 28.6 → 28.9 m).
+- Through the doorway, B's spots then see more of it: the usual spot (39.75, 34.25), 10 m from X, sees 29 of 50 cells (was 23 of 49); the spot (35.25, 30.75), 5 m from X, sees 30. The one extra cell is (16.25, 20.75), 4 m inside A's spawn room.
+- The score is cells seen + 3 next to low cover − 4 × openness. Without the cover the two spots tie on cells and the openness gap (0.125 points) decides; with it, that one cell decides.
+- The spot alone carries the swing: B forced to its usual spot on the map with the cover gives 51.1% and 48.1% (seeds 0, 1); B forced to the 5 m spot without the cover 39.7% and 42.1%.
+- A second, smaller cliff: the score samples every (cells ÷ 25)th lane cell, so at 50 cells it samples half of them. It is not the cause here (scoring every cell gives the same move), but it moves spots by itself.
+
+Of 36 placements of a 2 x 2 m cover around that doorway (x 18–23, y 17–24), 8 move an anchor's spot today, 5 when every lane cell is scored.
+
+**What a cover no bot fights behind should change about the anchor's spot.** B's spot; "margin" is option 2 below.
+
+| # | Case | Should | Today | Margin |
+|---|---|---|---|---|
+| 1 | No cover | (39.75, 34.25), 10 m from X | yes | yes |
+| 2 | Doorway cover; A's route moves 1.5 m inside its spawn room | No change: the ground near X to watch is the same | Moves to 5 m; 38.4% | No change; 49.1% [47.7, 50.5] |
+| 3 | Doorway covers on both sides | Mirrored, no change | Both anchors move to 5 m (mirrored) | No change |
+| 4 | `mirrored()`'s side covers, 13 m from X | No change | No change | No change |
+| 5 | 1 x 1 m low cover next to B's spot | May move next to it (+3: anchors like cover) | Moves 0.5 m to (39.75, 34.75) | Same |
+| 6 | Cover closing the doorway (x 19–21, y 17–23); A takes another way | May move: A's way in changed | (30.75, 36.25) | (38.25, 37.25) |
+
+**Options (the user's call: each changes what the anchor values):**
+1. **Accept as a limit.** No change. A fix round that puts a low cover on a route can swing the share by about 12 points through the other anchor's spot, and that reads as the cover's effect.
+2. **A tie margin (recommended).** Spots within one lane cell of the best score count as equal; of those, the anchor takes the one nearest 10 m from X, the middle of its 5–15 m ring. Measured: the doorway case 49.1% against 51.5% without the cover (seeds 0–4), the plain map unchanged, 8 → 2 of 36 placements move a spot. It moves anchor spots on all four fixture maps (seed 0, 500 per side: digital 43.2 → 46.7%, the planted maps ±1.3 points, paper the same), so the recorded fix runs need a live re-record (about $0.06 last time). Spots at the edge of the margin can still flip.
+3. **Score the anchor differently** (hit chance by distance, all three enemy lanes, only the lane near X, samples by metres). Tested: none fixes the doorway case, and 5 to 12 of 36 placements still move a spot.
 
 ## Playtest time at the size caps (2026-11-30, #384)
 

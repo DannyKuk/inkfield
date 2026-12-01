@@ -224,10 +224,12 @@ Columns: failing must rules + play misses (gap in points).
 | 9 | Fair; only suggest rule 7 fails | Fixes rule 7, gap 18 | Not shown | Not shown | Suggest rules never count |
 | 10 | Any | An option with no decided round (every round timed out, `capped`) | Gap 50, unfair: 1 | Far: 2 | A test with no result can't win on fairness |
 
-**Recorded runs re-checked (replayed, no model call):** with the rule, the planted maps (no cover on A, X closer to B) pick the same cards in every round, and paper round 1 shows no card (`no_safe_change`; its 12 requests replay). Paper round 2 replayed with the rule, on the recorded round 1 map, ranks Move X 14.3 m left and 0.6 m up first and the recorded 11.3 m left and 5.4 m down second; rounds 3 and 4 on the recorded history pick the same cards. Without a round 1 card, rounds 2 to 4 start from a different map and need new requests, so the paper run is re-recorded (results in [fix runs](../evals/fix-runs.md)).
+**Recorded runs (re-checked offline, then re-recorded 2026-12-01):** the planted maps (no cover on A, X closer to B) pick the same cards in every round with the rule. Paper round 1 shows no card (`no_safe_change`); round 2 on the old round 1 map would rank Move X 14.3 m left and 0.6 m up first, and rounds 3 and 4 on the old history pick the same cards. Without a round 1 card the paper run's rounds 2 to 4 start from a different map, so it was re-recorded (26 live requests, $0.026737; [fix runs](../evals/fix-runs.md)).
+
+**The paper sample no longer meets the goal under this rule.** Rounds 1 and 2 have no card (every spawn or X move that fixes rules 1, 2 and 5 plays 27 or more points from fair), round 3 shrinks cover 1 (rule 9 fixed, fair at gap 1.3), round 4 has no card, and the scene is built with rules 1, 2, 3 and 5 still failing; before, the run met the goal in round 4. This is the trade-off the draft named (open choice 3): rule 1 compares the spawn-to-spawn walk with the longest walk and most likely needs walls, which round 4 did not find.
 
 **Consequences**
-- On the paper sample the rules, not the bots, start the rounds; fixing the rules first can make the map less fair for a round (case 1), which round 2 (X) then fixes. The spike's 18 m move would now give spawn A's team 100%.
+- On the paper sample the rules, not the bots, start the rounds. Before #402 fixing the rules first could make the map far less fair for a round (case 1), which round 2 (X) then moved the other way; now a fix that swings the bots far off is no gain, so the spawns and X stay and the paper sample ends with rules 1, 2, 3 and 5 failing. The spike's 18 m move would give spawn A's team 100%.
 - Rule 9 there can be fixed only by changing cover (round 3), so the run reaches round 3 even when spawns and X are fixed.
 - Model calls take 12–70 s; the UI shows live progress per round.
 

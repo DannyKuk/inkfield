@@ -4,6 +4,22 @@ Whole runs through the graph with real Luna answers, recorded once and replayed 
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
+## A far play counts two misses (#402), paper re-recorded 2026-12-01
+
+A play more than 15 points from 50% counts two misses, not one ([rule](../decisions/fix-rounds.md#a-play-far-from-fair-counts-as-two-misses-decided-2026-12-01-402)). The two planted maps replay unchanged (same cards, $0). The paper run's round 1 had one card, whose play was 23% for spawn A's side; with the rule it has none, so rounds 2 to 4 started from a different map and were re-recorded.
+
+| Round | Approved (cards shown) | Failing must rules | Shares % | Gap | Requests, spend |
+|---|---|---|---|---|---|
+| start | | 1, 2, 3, 5, 9 | 50.2 / 50.6 / 49.8 | 0.6 | |
+| 1 spawns | skipped: no safe change | 1, 2, 3, 5, 9 | same | 0.6 | 12, $0.0076 (replayed) |
+| 2 objective | skipped: no safe change | 1, 2, 3, 5, 9 | same | 0.6 | 5, $0.0055 |
+| 3 obstacles | Shrink cover 1 to 50% (2) | 1, 2, 3, 5 | 51.3 / 49.1 / 51.1 | 1.3 | 11, $0.0104 |
+| 4 structure | skipped: no safe change | 1, 2, 3, 5 | same | 1.3 | 10, $0.0109 |
+
+**Before → after (paper sample):** goal met in round 4 (spawn A and X moved to far-off plays, covers added, cover 1 removed) → **the goal is not met**: rules 1, 2, 3 and 5 still fail after round 4 and the scene is built from that map with a note. Rule 9 is fixed by shrinking cover 1, and the play stays fair (gap 1.3). Every move of a spawn or X that fixes rules 1, 2 and 5 played 27 or more points from fair, and the covers and walls Luna tried in rounds 3 and 4 fixed no other rule within the 3 allowed to count as a gain. This is the trade-off the rule's decision named: no far play, at the price of an unfinished map. Requests 34 → 38.
+
+**Spend (live 2026-12-01):** 26 live requests, **$0.026737** (round 1's 12 requests replayed); run ledger $0.034361 with them. The 22 recordings that only the old paper run used were deleted; `bot_games.json` gained the games of the new rounds.
+
 ## Bots that play for X (#358), re-recorded 2026-11-30
 
 Same prompt (v2) and ranking; the bots now fight slower with distance, take 4 hits and play rounds of about 20 s ([playing for X](../decisions/bots.md#playing-for-x-slower-fights-the-anchor-retakes-x-2026-11-30-358-confirmed-by-the-user)). Every bot number in Luna's map text changed, so all three runs were re-recorded.

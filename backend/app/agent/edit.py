@@ -32,47 +32,39 @@ def _within(inner: np.ndarray, outer: np.ndarray) -> bool:
     return not (inner[:rows, :cols] & ~outer[: inner.shape[0], : inner.shape[1]]).any()
 
 
-def _union(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """Cells in either grid; both start top-left with the same cell size."""
-    out = np.zeros(np.maximum(a.shape, b.shape), bool)
-    out[: a.shape[0], : a.shape[1]] |= a
-    out[: b.shape[0], : b.shape[1]] |= b
-    return out
-
-
-def _names_its_ground(edited: Layout, base: Layout, point: Point) -> bool:
+def _names_its_ground(edited: Layout, asked: Layout, point: Point) -> bool:
     """With every cover taken out of both maps, the point takes some ground and that lies within
-    what it took on `base`."""
+    what it took on `asked`."""
     now = taken(uncovered(edited), point)
-    return bool(now.any()) and _within(now, taken(uncovered(base), point))
+    return bool(now.any()) and _within(now, taken(uncovered(asked), point))
 
 
-def _takes_nothing_new(out: Layout, base: Layout) -> bool:
-    """The kept points together take nothing the base's points together did not take: without
-    covers on both maps, and on `out` as it is against `base` with or without its covers."""
-    open_out, open_base = uncovered(out), uncovered(base)
-    if open_out is out and open_base is base:
-        return _within(lost(out), lost(base))
-    then_open = lost(open_base)
-    if not _within(lost(open_out), then_open):
+def _takes_nothing_new(out: Layout, asked: Layout) -> bool:
+    """The kept points together take nothing the answers together did not take on `asked`: on
+    the maps as they are, and with every cover taken out of both."""
+    if not _within(lost(out), lost(asked)):
         return False
-    now, then = lost(out), lost(base)
-    return _within(now, then) or _within(now, _union(then, then_open))
+    open_out, open_asked = uncovered(out), uncovered(asked)
+    if open_out is out and open_asked is asked:
+        return True
+    return _within(lost(open_out), lost(open_asked))
 
 
-def kept_outside(edited: Layout, base: Layout) -> Layout:
-    """`edited` with only the points that were answered on `base` and still name the ground they
-    named there; any other point is dropped, so its ground stays on the map.
+def kept_outside(edited: Layout, base: Layout, asked: Layout | None = None) -> Layout:
+    """`edited` with only the points still answered on `base` that name no ground beyond what
+    they named on `asked`, the map the question was asked on (`base` by default); any other
+    point is dropped, so its ground stays on the map.
 
     A cover never changes what an answer names: one across its gap shuts that ground, and taking
     the cover out must not hand that ground to the map unasked.
     Together the kept points may also take ground markers reach only through their regions; if
-    they take anything the base's answers did not, every point is dropped."""
+    they take anything the answers did not take on `asked`, every point is dropped."""
+    asked = base if asked is None else asked
     answered = {tuple(p) for p in base.outside}
     kept = [
-        p for p in edited.outside if tuple(p) in answered and _names_its_ground(edited, base, p)
+        p for p in edited.outside if tuple(p) in answered and _names_its_ground(edited, asked, p)
     ]
     out = edited.model_copy(update={"outside": kept})
-    if kept and not _takes_nothing_new(out, base):
+    if kept and not _takes_nothing_new(out, asked):
         return edited.model_copy(update={"outside": []})
     return out

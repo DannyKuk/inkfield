@@ -159,7 +159,7 @@ FENCE_CASES = {
 def test_an_approved_fence_does_not_change_what_the_answer_names(
     base: Layout, edited: Layout, kept: bool, off: int
 ) -> None:
-    out = kept_outside(edited, base)
+    out = kept_outside(edited, base, BASE)
     assert out.outside == (BASE.outside if kept else [])
     assert off_and_barriers(out) == (off, 0 if off == JOINED else 1)  # joined: no gap barrier
 
@@ -167,11 +167,11 @@ def test_an_approved_fence_does_not_change_what_the_answer_names(
 def test_f2_a_save_that_keeps_the_fence_keeps_the_answer_for_a_later_save() -> None:
     x, y = FENCED.markers.objective
     markers = FENCED.markers.model_copy(update={"objective": (x - 0.3, y)})
-    first = kept_outside(FENCED.model_copy(update={"markers": markers}), FENCED)
+    first = kept_outside(FENCED.model_copy(update={"markers": markers}), FENCED, BASE)
     assert first.outside == BASE.outside
-    second = kept_outside(covers(first), first)
+    second = kept_outside(covers(first), first, BASE)
     assert second.outside == BASE.outside and off_and_barriers(second) == (OFF, 1)
-    assert kept_outside(FENCED, FENCED) == FENCED  # an unchanged save is still no change
+    assert kept_outside(FENCED, FENCED, BASE) == FENCED  # an unchanged save is still no change
 
 
 def area(layout: Layout) -> bytes:
@@ -186,8 +186,8 @@ def test_f5_a_border_fence_taken_out_gives_the_map_back_and_keeps_the_gaps_answe
     both = add_border(fenced, AddBorder(points=list(edge.points), ring=edge.ring))
     gap_fence, *border = both.covers
     for edited in (covers(both, gap_fence), covers(both, *border), covers(both)):
-        assert kept_outside(edited, both).outside == BASE.outside
-    assert area(kept_outside(covers(both), both)) == area(open_top)
+        assert kept_outside(edited, both, open_top).outside == BASE.outside
+    assert area(kept_outside(covers(both), both, open_top)) == area(open_top)
 
 
 OWN = FENCE.model_copy(update={"fence": False})  # the user's own low cover across the gap
@@ -212,8 +212,8 @@ def test_the_users_own_cover_does_not_change_what_the_answer_names(cover: Cover,
     drawn = kept_outside(covers(BASE, cover), BASE)
     assert drawn.outside == BASE.outside
     assert off_and_barriers(drawn) == (off, 0 if off == JOINED else 1)
-    assert kept_outside(drawn, drawn) == drawn  # an unchanged save is still no change
-    after = kept_outside(covers(drawn), drawn)
+    assert kept_outside(drawn, drawn, BASE) == drawn  # an unchanged save is still no change
+    after = kept_outside(covers(drawn), drawn, BASE)
     assert after.outside == BASE.outside and off_and_barriers(after) == (OFF, 1)
 
 
@@ -221,9 +221,9 @@ def test_f6_a_save_between_drawing_the_cover_and_taking_it_out_keeps_the_answer(
     drawn = kept_outside(covers(BASE, OWN), BASE)
     x, y = drawn.markers.objective
     markers = drawn.markers.model_copy(update={"objective": (x - 0.3, y)})
-    nudged = kept_outside(drawn.model_copy(update={"markers": markers}), drawn)
-    cut = kept_outside(covers(nudged, HALF.model_copy(update={"fence": False})), nudged)
-    after = kept_outside(covers(cut), cut)
+    nudged = kept_outside(drawn.model_copy(update={"markers": markers}), drawn, BASE)
+    cut = kept_outside(covers(nudged, HALF.model_copy(update={"fence": False})), nudged, BASE)
+    after = kept_outside(covers(cut), cut, BASE)
     for out in (drawn, nudged, cut, after):
         assert out.outside == BASE.outside and off_and_barriers(out) == (OFF, 1)
 
@@ -234,7 +234,7 @@ def test_f9_the_users_cover_taken_out_while_the_region_changes(
 ) -> None:
     """A region that grows still drops the answer: the grown ground was never asked about."""
     drawn = kept_outside(covers(BASE, OWN), BASE)
-    out = kept_outside(covers(drawn).model_copy(update={"walls": grown}), drawn)
+    out = kept_outside(covers(drawn).model_copy(update={"walls": grown}), drawn, BASE)
     assert out.outside == (BASE.outside if kept else [])
     assert off_and_barriers(out) == (off, 0 if off == JOINED else 1)
 
@@ -242,7 +242,7 @@ def test_f9_the_users_cover_taken_out_while_the_region_changes(
 def test_a_cover_does_not_hide_a_region_that_grows() -> None:
     edited = covers(BASE.model_copy(update={"walls": GROWN}), OWN)
     assert kept_outside(edited, BASE).outside == []  # drawn with the slant moved
-    assert kept_outside(edited, covers(BASE, OWN)).outside == []  # the cover already there
+    assert kept_outside(edited, covers(BASE, OWN), BASE).outside == []  # the cover already there
 
 
 def _on_slant(x: float) -> tuple[float, float]:
@@ -274,11 +274,59 @@ def test_a_cover_does_not_hide_ground_a_wall_edit_joins_to_the_answered_region(
     assert base.outside == BASE.outside and int(taken(base, POINT).sum()) == SLANTED_LOST
     crate = kept_outside(covers(base, IN_DA.model_copy(update={"fence": fence})), base)
     assert crate.outside == BASE.outside
-    shut = kept_outside(crate.model_copy(update={"walls": D0_SHUT}), crate)
+    shut = kept_outside(crate.model_copy(update={"walls": D0_SHUT}), crate, base)
     assert shut.outside == [] and off_and_barriers(shut)[0] == JOINED
-    out = kept_outside(covers(shut), shut)
+    out = kept_outside(covers(shut), shut, base)
     assert out.outside == [] and off_and_barriers(out)[0] == JOINED
     assert kept_outside(base.model_copy(update={"walls": D0_SHUT}), base).outside == []
+
+
+def test_a_cover_standing_when_asked_names_the_ground_the_question_showed() -> None:
+    """Read with d0 walled and a crate in dA: the question shows 221 cells and room S sealed,
+    so taking the crate out must not take S (108 cells) off the map."""
+    asked = answered(
+        covers(make(**{**SLANTED, "walls": ROOM_S}), IN_DA).model_copy(update={"walls": D0_SHUT})
+    )
+    assert asked.outside == BASE.outside and int(taken(asked, POINT).sum()) == SLANTED_LOST
+    assert kept_outside(asked, asked, asked) == asked  # an unchanged save is still no change
+    x, y = asked.markers.objective
+    markers = asked.markers.model_copy(update={"objective": (x - 0.3, y)})
+    nudged = kept_outside(asked.model_copy(update={"markers": markers}), asked, asked)
+    assert nudged.outside == BASE.outside and off_and_barriers(nudged)[0] == OFF
+    out = kept_outside(covers(nudged), nudged, asked)
+    assert out.outside == [] and off_and_barriers(out)[0] == JOINED
+
+
+def test_a_crate_that_plugs_the_rooms_door_drops_the_answer() -> None:
+    """With d0 plugged by a crate, S is reached only through the answered ground."""
+    base = answered(make(**{**SLANTED, "walls": ROOM_S}))
+    plug = Cover(points=[(21.5, 27.5), (24.5, 27.5), (24.5, 28.5), (21.5, 28.5)], height="low")
+    assert int(taken(covers(base, plug), POINT).sum()) > SLANTED_LOST
+    out = kept_outside(covers(base, plug), base)
+    assert out.outside == [] and off_and_barriers(out)[0] == JOINED
+
+
+def test_answers_asked_with_a_cover_standing_that_take_shared_ground_once_it_is_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Shared ground (cell 2) the cover shut when the question was asked goes with neither
+    answer alone but with both together, so taking the cover out drops both."""
+    p, q = (1.0, 1.0), (3.0, 1.0)
+    crate = Cover(points=[(10.0, 10.0), (11.0, 10.0), (11.0, 11.0)], height="low")
+    asked = make(size=(20.0, 20.0)).model_copy(update={"outside": [p, q], "covers": [crate]})
+
+    def lost_ground(layout: Layout, grid) -> np.ndarray:  # cell 0: p's region, 1: q's, 2: shared
+        cells = np.zeros((1, 3), bool)
+        for i, point in enumerate((p, q)):
+            cells[0, i] = point in layout.outside
+        cells[0, 2] = len(layout.outside) == 2 and not layout.covers
+        return cells
+
+    monkeypatch.setattr("app.agent.edit.lost_ground", lost_ground)
+    assert kept_outside(asked, asked, asked).outside == [p, q]  # unchanged: both kept
+    out = covers(asked)
+    assert kept_outside(out.model_copy(update={"outside": [p]}), asked, asked).outside == [p]
+    assert kept_outside(out, asked, asked).outside == []  # together they take cell 2
 
 
 def test_answers_that_together_take_new_shared_ground_without_covers_are_all_dropped(
@@ -317,11 +365,11 @@ def test_f10_one_gap_fenced_of_several_into_one_area_keeps_every_answer(gap: Add
     """With one of two gaps fenced, each answer behind them takes more than without the fence."""
     fenced = add_fence(THREE, gap)
     assert [int(taken(fenced, p).sum()) for p in fenced.outside] == [486, 64, 486]
-    assert kept_outside(fenced, fenced) == fenced  # an unchanged save is still no change
+    assert kept_outside(fenced, fenced, THREE) == fenced  # an unchanged save is still no change
     x, y = fenced.markers.objective
     markers = fenced.markers.model_copy(update={"objective": (x - 0.3, y)})
-    nudged = kept_outside(fenced.model_copy(update={"markers": markers}), fenced)
-    removed = kept_outside(covers(nudged), nudged)
+    nudged = kept_outside(fenced.model_copy(update={"markers": markers}), fenced, THREE)
+    removed = kept_outside(covers(nudged), nudged, THREE)
     for out in (nudged, removed):
         assert out.outside == THREE.outside
         assert int((~map_area(out, Grid.from_layout(out))).sum()) == 11540
@@ -336,7 +384,7 @@ def test_the_users_cover_across_one_of_several_gaps_keeps_every_answer(gap: AddF
     """Each answer alone then takes the ground behind both gaps; together they took it already."""
     cover = add_fence(THREE, gap).covers[-1].model_copy(update={"fence": False})
     drawn = kept_outside(covers(THREE, cover), THREE)
-    removed = kept_outside(covers(drawn), drawn)
+    removed = kept_outside(covers(drawn), drawn, THREE)
     for out in (drawn, removed):
         assert out.outside == THREE.outside
         assert int((~map_area(out, Grid.from_layout(out))).sum()) == 11540

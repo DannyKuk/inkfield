@@ -9,7 +9,7 @@ import numpy as np
 from app.layout import Layout
 from app.rules.base import RuleContext
 from app.rules.grid import EDGE_TOLERANCE_M, WALL_THICKNESS_M, point_in_polygon
-from app.rules.merged import CLOSED_M, merge
+from app.rules.merged import merge
 
 Point = tuple[float, float]
 Edge = tuple[float, float, float, float]
@@ -369,7 +369,6 @@ def _narrowest_open(
     """The narrowest gap between two obstacles (or parts of `whole`) that is not plugged; None
     if they touch."""
     outer = whole or (first, second)
-    walled = [p for p, w in zip((first, second), outer, strict=True) if w.parts]
     if _overlap(first, second):
         return None
     options = _endpoint_distances(first, second)
@@ -392,20 +391,18 @@ def _narrowest_open(
             and not _hidden(outer[1], own[1], second, b, a)
             and not _plugs(outer[0], own[0], gap.middle)
             and not _plugs(outer[1], own[1], gap.middle)
-            and not _alongside(walled, gap)
+            and not (whole and _alongside((first, second), gap))
         ):
             return gap  # not plugged or cut through by a third wall or cover
     return None
 
 
-def _alongside(ends: list[Obstacle], gap: Gap) -> bool:
-    """Does the gap run along its own part of a wall with fences (its middle nearer that part
-    than half its width)? A closed one shuts whichever way it runs."""
-    if gap.width <= CLOSED_M:
-        return False
+def _alongside(ends: tuple[Obstacle, Obstacle], gap: Gap) -> bool:
+    """Does the gap run along one of its own ends (its middle nearer it than half its width)?"""
     x, y = gap.middle
     for item in ends:
-        if item.polygon is not None and _through((x, y), (x, y), item):
+        inside = point_in_polygon(np.float64(x), np.float64(y), item.polygon or [])
+        if item.polygon is not None and bool(inside):
             return True
         if min(to_edge(x, y, e)[0] for e in item.edges) - item.radius < gap.width / 2 - TOUCH_M:
             return True

@@ -667,17 +667,6 @@ def test_a_gap_past_a_fences_end_is_not_cut_by_it():
     assert passages(layout)[0] == 3
 
 
-def test_a_closed_gap_along_a_fences_end_still_shuts():
-    # loose(25), border fences 0.3 m in, a 3 m cover past a fence's end: the 0.34 m seam from the
-    # fence's end runs along it, but a closed gap shuts whichever way it runs
-    layout = nudged(borders_only(loose(25)), 0.3, (25, 15))
-    data = layout.model_dump()
-    data["covers"].append({"points": rect(11.54, 6.05, 14.54, 7.05), "height": "low"})
-    layout = Layout.model_validate(data)
-    assert passages(layout) == passages(as_covers(layout))
-    assert passages(layout)[0] == 2
-
-
 def test_a_fence_on_a_run_that_touches_another_wall_leaves_no_notch():
     # loose(28), border fences 0.6 m in: a fence on a run that joins a slanted wall leaves a
     # closed V notch between them; the 0.6 m from the wall's end to the fence's far corner runs

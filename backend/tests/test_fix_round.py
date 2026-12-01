@@ -79,7 +79,7 @@ def bots(base, monkeypatch):
     score: list[Any] = [lambda layout: (5, 0.6), None]
     plays: list[Layout] = []
 
-    def play(layout_json, rounds, seed):
+    def play(layout_json, rounds, seed, failing=None):
         layout = Layout.model_validate_json(layout_json)
         plays.append(layout)
         failing, share = score[0](layout)

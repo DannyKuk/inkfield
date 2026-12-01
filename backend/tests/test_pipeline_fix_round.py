@@ -76,7 +76,7 @@ def round_parts(monkeypatch: pytest.MonkeyPatch, fair_play) -> SimpleNamespace:
     def luna(settings: Settings):
         return lambda ledger: parts.luna.model_copy(update={"callbacks": [CostCallback(ledger)]})
 
-    def bots(layout_json: str, rounds: int, seed: int):
+    def bots(layout_json: str, rounds: int, seed: int, failing: int | None = None):
         parts.plays.append(layout_json)
         if parts.play:
             parts.play()

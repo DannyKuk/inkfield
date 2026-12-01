@@ -10,8 +10,9 @@ Point = tuple[float, float]
 Edge = tuple[float, float, float, float]
 
 R = WALL_THICKNESS_M / 2
-# nearer than a closed gap: nobody fits between a fence and its wall, so they are one shape
-CLOSED_M = load_config()["passage_width"]["closed_below_m"]
+# nearer than a closed gap (rule 9 rounds widths to 0.1 m first): nobody fits between a fence
+# and its wall, so they are one shape
+CLOSED_M = load_config()["passage_width"]["closed_below_m"] - 0.05 - 1e-9
 PAST_M = R + 0.01  # the footprint runs this far past a wall's ends (a border fence's overhang)
 NOISE_M = 0.001  # a fence this little past the footprint is inside it
 ON_M = 0.03  # a fence end this close to the wall's line is no corner
@@ -33,17 +34,25 @@ def merge(
     walls: list[tuple[Point, Point]],
     bends: set[Point],
     fences: list[list[Point]],
-) -> tuple[dict[int, Merged], list[int]]:
-    """For each wall (a straight run of `pieces` as drawn), what the fences along it add; and the
-    fences that stay covers of their own. A fence inside a piece's or a run's footprint adds
-    nothing."""
+) -> tuple[dict[int, Merged], list[int], list[int]]:
+    """For each wall (a straight run of `pieces` as drawn), what the fences along it add; the
+    fences that stay covers of their own; and for each wall, the wall whose obstacle it is part of
+    (walls a fence lies beside together, as a V of two lines from one end, are one shape). A fence
+    inside a piece's or a run's footprint adds nothing."""
     ends = [p for wall in walls for p in wall]
     merged: dict[int, Merged] = {}
     left = []
+    group = list(range(len(walls)))
+
+    def root(k: int) -> int:
+        while group[k] != k:
+            k = group[k]
+        return k
+
     for f, points in enumerate(fences):
         if any(_inside(points, _Frame(p, q)) for p, q in [*pieces, *walls]):
             continue
-        best = None
+        best, beside = None, []
         for k, (p, q) in enumerate(walls):
             frame = _Frame(p, q)
             if frame.length < 1e-9 or not frame.near(points):
@@ -56,6 +65,8 @@ def merge(
                 continue  # it crosses the wall's line, or runs on mostly past its end, aside
             if not _along(points, frame) or not _near(st, frame.length, CLOSED_M):
                 continue
+            if overlap >= (max(ss) - min(ss)) / 2:
+                beside.append(k)
             rank = (_near(st, frame.length, 0.0), overlap)  # touching first, then the most beside
             if best is None or rank > best[0]:
                 best = (rank, k, frame, st)
@@ -63,9 +74,11 @@ def merge(
             left.append(f)
             continue
         _, k, frame, st = best
+        for other in beside:
+            group[root(other)] = root(k)
         joined = [sum(hypot(e[0] - j[0], e[1] - j[1]) <= END_M for e in ends) > 1 for j in walls[k]]
         _twin(st, frame, joined, bends, merged.setdefault(k, Merged()))
-    return merged, left
+    return merged, left, [root(k) for k in range(len(walls))]
 
 
 class _Frame:

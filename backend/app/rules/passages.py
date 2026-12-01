@@ -329,7 +329,8 @@ def _uncut(
         item = index.items[n]
         if n in own:
             if item.polygon is None and len(item.edges) > 1:
-                cuts += _in_front(item.edges, sides[own.index(n)], u, v, (lo + hi) / 2)
+                ahead = _in_front(item.edges, sides[own.index(n)], u, v, (lo + hi) / 2)
+                cuts += [(c0, c1) for c0, c1 in ahead if c1 > s0 and c0 < s1]
             continue
         r = item.radius
         for e in item.edges:

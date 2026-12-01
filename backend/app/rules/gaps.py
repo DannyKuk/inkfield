@@ -73,21 +73,27 @@ def find_gaps(ctx: RuleContext, within_m: float, index: Index | None = None) -> 
 
 
 def obstacles(layout: Layout) -> list[Obstacle]:
-    """One per straight run of wall, with the approved fences along it, then one per cover."""
+    """One per straight run of wall, with the approved fences along it (runs one fence lies beside
+    are one), then one per cover."""
     items = []
     pieces = [(w.a, w.b) for w in layout.walls]
     walls, bends = merged_walls(pieces)
     fences = [c for c in layout.covers if c.fence]
-    along, left = merge(pieces, walls, bends, [list(c.points) for c in fences])
-    for k, (a, b) in enumerate(walls):
-        here = tuple(p for p in (a, b) if p in bends)
-        extra = along.get(k)
-        if extra is None:
-            items.append(_obstacle([(*a, *b)], WALL_THICKNESS_M / 2, None, here))
+    along, left, group = merge(pieces, walls, bends, [list(c.points) for c in fences])
+    members: dict[int, list[int]] = {}
+    for k, top in enumerate(group):
+        members.setdefault(top, []).append(k)
+    for ks in sorted(members.values()):
+        runs = [(*walls[k][0], *walls[k][1]) for k in ks]
+        here = tuple(p for k in ks for p in walls[k] if p in bends)
+        extra = [along[k] for k in ks if k in along]
+        if not extra and len(ks) == 1:
+            items.append(_obstacle(runs, WALL_THICKNESS_M / 2, None, here))
         else:
-            edges = [(*a, *b), *extra.edges]
-            shape = (*here, *extra.bends), tuple(extra.inner)
-            items.append(_obstacle(edges, WALL_THICKNESS_M / 2, None, *shape))
+            edges = [*runs, *(e for m in extra for e in m.edges)]
+            turns = (*here, *(p for m in extra for p in m.bends))
+            inner = tuple(p for m in extra for p in m.inner)
+            items.append(_obstacle(edges, WALL_THICKNESS_M / 2, None, turns, inner))
     kept = {id(fences[f]) for f in left}
     for cover in layout.covers:
         if cover.fence and id(cover) not in kept:

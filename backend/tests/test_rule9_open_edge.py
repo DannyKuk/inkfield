@@ -241,7 +241,7 @@ def nudged(layout: Layout, d: float, toward: Point) -> Layout:
     return Layout.model_validate(data)
 
 
-@pytest.mark.parametrize("d", [0.0, 0.001, 0.011, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 0.6, 0.85])
+@pytest.mark.parametrize("d", [0.0, 0.001, 0.011, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 0.6, 0.84])
 def test_a_fence_moved_inward_along_the_edge_is_the_barrier_moved_out(d):
     # no lane runs along that edge: its face moving in by d adds no passage either
     assert passages(nudged(fenced(KEPT), d, (35, 30)))[0] == 3
@@ -405,10 +405,16 @@ def test_a_slightly_turned_fence_ending_at_its_walls_end_reads_its_own_face():
     assert all(abs(y - (10.498 - 0.2)) < 0.005 for y in wall.edges[1][1::2])
 
 
-def test_a_fence_more_than_a_closed_gap_off_its_wall_is_a_cover_of_its_own():
-    # 0.95 m in, each fence stands 0.55 m off the barrier's face: a slit behind it, as behind
-    # any cover
-    assert passages(nudged(fenced(KEPT), 0.95, (35, 30)))[0] == 7
+@pytest.mark.parametrize("d, count", [(0.85, 6), (0.86, 7), (0.95, 7)])
+def test_a_fence_more_than_a_closed_gap_off_its_wall_is_a_cover_of_its_own(d, count):
+    # from 0.85 m in, each fence stands 0.451 m or more off the barrier's face: a slit rule 9
+    # doesn't call closed, so it reads as behind any cover
+    layout = nudged(fenced(KEPT), d, (35, 30))
+    data = layout.model_dump()
+    for cover in data["covers"]:
+        cover.pop("fence", None)
+    assert passages(layout) == passages(Layout.model_validate(data))
+    assert passages(layout)[0] == count
 
 
 def with_cover(layout: Layout, seed: int) -> Layout:
@@ -446,8 +452,10 @@ def test_border_fences_moved_far_in_read_as_one_shape_with_the_barrier(seed, cov
 
 
 def test_fence_covers_touching_at_a_corner_leave_no_gap():
-    # 0.95 m in, two border pieces meet exactly at one corner and a hair apart at another
-    assert passages(nudged(borders_only(loose(224)), 0.95, (25, 15)))[0] >= 0
+    # 0.95 m in, two border pieces meet exactly at (15.601, 5.815) and a hair apart at another
+    # corner; the one passage is a 0.55 m slit behind a fence elsewhere
+    count, where = passages(nudged(borders_only(loose(224)), 0.95, (25, 15)))
+    assert (count, where) == (1, [(26.2, 5.5)])
 
 
 @pytest.mark.parametrize("d", [0.45, 0.5, 0.6])
@@ -460,3 +468,48 @@ def test_a_short_fence_a_closed_gap_off_the_edge_leaves_one_lane(d):
     result = run_rule(9, Layout.model_validate(data))
     real = round(FACE + 1.8 - (5 + HALF + d), 1)
     assert result.value == 1 and f"only {real:.1f} m" in result.explanation
+
+
+def fence_moved(layout: Layout, a: Point, b: Point, d: float, toward: Point) -> Layout:
+    """The one fence along a-b moved `d` m across its length, toward a point on the map."""
+    data = layout.model_dump()
+    (cover,) = [
+        c
+        for c in data["covers"]
+        if c.get("fence")
+        and all(min(math.dist(m, a), math.dist(m, b)) < 0.05 for m in fence_ends(c["points"]))
+    ]
+    p = cover["points"]
+    ux, uy = p[1][0] - p[0][0], p[1][1] - p[0][1]
+    length = math.hypot(ux, uy)
+    nx, ny = -uy / length, ux / length
+    mx, my = sum(q[0] for q in p) / 4, sum(q[1] for q in p) / 4
+    if (toward[0] - mx) * nx + (toward[1] - my) * ny < 0:
+        nx, ny = -nx, -ny
+    cover["points"] = [(q[0] + nx * d, q[1] + ny * d) for q in p]
+    return Layout.model_validate(data)
+
+
+def fence_ends(p: list) -> list[Point]:
+    return [
+        ((p[0][0] + p[3][0]) / 2, (p[0][1] + p[3][1]) / 2),
+        ((p[1][0] + p[2][0]) / 2, (p[1][1] + p[2][1]) / 2),
+    ]
+
+
+@pytest.mark.parametrize("d", [0.1, 0.2, 0.3])
+def test_two_barrier_lines_from_one_end_and_the_fence_beside_both_are_one_shape(d):
+    # loose(236): a closing to (17.991, 6.309) and an edge to (18.078, 6.551), both from
+    # (20.505, 5.673), 0.26 m apart at their far ends; the edge's fence moved in lies beside both
+    layout = fenced(loose(236))
+    assert passages(loose(236)) == passages(layout) == (2, [(32.8, 6.7), (17.5, 7.3)])
+    moved = fence_moved(layout, (20.505, 5.673), (18.078, 6.551), d, (25, 15))
+    assert passages(moved)[0] == 2
+
+
+@pytest.mark.parametrize("d", [0.1, 0.2, 0.3])
+def test_a_fence_beside_a_long_line_and_a_short_one_leaves_far_lanes_as_they_were(d):
+    # loose(408): the slanted line (14.31, 6.01)-(16.88, 6.36) runs beside the 11 m top line;
+    # one shape with it, its fence's face cuts no lane 8 m away
+    moved = fence_moved(fenced(loose(408)), (14.31, 6.01), (16.88, 6.36), d, (25, 15))
+    assert passages(loose(408))[0] == passages(moved)[0] == 0

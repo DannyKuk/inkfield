@@ -99,6 +99,24 @@ Where the ground joins the map (3040), it reaches the map's box, so the border's
 
 Left open for the user: F3b, a fence dragged into the ground behind it brings that ground back (as on main); F6, where a cover the user drew across an answered gap drops the answer as closing the gap does, so taking that cover out later joins the ground to the map unasked; and F9's grown region, which joins the map unasked too (O6). Asking again would need a question after an edit, which the run doesn't have.
 
+## An editor open while a fix round is answered (#421)
+
+**Decided while the user was away (delegated, 2026-12-01); for the user to re-check.** The editor's Save used to turn on again at the first event after an answer, while the run was still running, so a save got 409 ("the run is running", then "the map changed since you opened the editor" once the fix was applied), and the edits could never be saved.
+
+**The rule.** The editor follows the server's rule 1 above, and never changes the map on its own:
+
+1. Save (and Ctrl+S) is off while the run is running, with "Save once the run has finished or stopped" beside it; while a question waits, the question's line shows instead (#390). Save comes on once the run is `done`, `failed` or `stalled`.
+2. When the run has a newer layout version than the one the editor opened on (an applied fix), Save is off for good in that editor, with "The map changed since you opened the editor" beside it, and a plain message above it: the fix was applied, these edits can't be saved on it, they stay on screen, and Cancel then Edit map opens the new map. Nothing is re-applied onto the fixed map: the user redraws what they still want there.
+
+| # | With the editor open | While the run goes on | Once the run has finished | Saved on |
+|---|---|---|---|---|
+| E1 | Approve, no edits | Save off (nothing to save anyway) | the message shows; Save off; Cancel closes at once, Edit map opens version n+1 | n+1, after Edit map again |
+| E2 | Approve, with edits | Save off | the message shows, the edits stay on screen, Save and Ctrl+S off; Cancel asks to discard, then Edit map opens version n+1 | n+1, the edits redrawn by hand |
+| E3 | Skip, with edits | Save off | no new version: Save comes on | n, the edits as drawn |
+| E4 | Approve, but the fix is not applied (no new version) | Save off, also while it asks again | the editor is not stale: Save comes on once the run is `done`, `failed` or `stalled` (a crashed run's stream ends on a `stalled` `finished`) | n |
+
+Stop during the fix rounds builds the scene and ends the run, so Save comes on then; a fix applied before the stop still makes the editor stale (E2). Tested at the page level in `frontend/src/components/run-view.events.test.tsx` (Skip and Approve, through the real event flow).
+
 ## Drawing from scratch
 
 ui.md decision 8 (confirmed): a drawn map skips Read and starts at the rule checks.

@@ -351,7 +351,8 @@ test("a question that was answered before the reload is not asked again", async 
   expect(screen.queryAllByTestId("fix-card")).toHaveLength(0);
 });
 
-test("an editor that was open when a fix round asks cannot save until it is answered", async () => {
+// The editor opened while round 1 is proposed (version 1), with one wall drawn; the approval then arrives.
+async function editWhileAsked() {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
     left: 0, top: 0, width: 840, height: 640, right: 840, bottom: 640, x: 0, y: 0, toJSON: () => ({}),
   });
@@ -362,15 +363,21 @@ test("an editor that was open when a fix round asks cannot save until it is answ
     covers: [],
     markers: { spawn_a: [18, 26], spawn_b: [47, 19], objective: [44, 29] },
   };
-  const run = { id: "r1", layout, versions: [{ version: 1, stage: "read", note: "as read" }] };
+  const server = { run: { id: "r1", layout, versions: [{ version: 1, stage: "read", note: "as read" }] } };
   fetchMock.mockReset().mockImplementation(async (url: string, init?: RequestInit) => {
-    if (url.endsWith("/layout") || url.endsWith("/answer")) return new Response(JSON.stringify(run), { status: 202 });
+    if (url.endsWith("/layout") || url.endsWith("/answer")) return new Response(JSON.stringify(server.run), { status: 202 });
     if (init?.method === "POST") return new Response(JSON.stringify({ passed: true, rules: [] }));
-    if (url.endsWith("/runs/r1")) return new Response(JSON.stringify(run));
+    if (url.endsWith("/runs/r1")) return new Response(JSON.stringify(server.run));
     return new Response(JSON.stringify({ error: { code: "not_ready", message: "no" } }), { status: 404 });
   });
-  const saves = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/layout"));
-  const saveButton = () => screen.getByRole("button", { name: "Save and re-check" });
+  const drawWall = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Wall" }));
+    for (const [x, y] of [[50, 40], [60, 40]]) {
+      const at = { clientX: (x + 2) * 10, clientY: (y + 2) * 10, button: 0, pointerId: 1 };
+      fireEvent.pointerDown(screen.getByTestId("map-editor-canvas"), at);
+      fireEvent.pointerUp(screen.getByTestId("map-editor-canvas"), at);
+    }
+  };
 
   render(<RunView runId="r1" />);
   const es = source();
@@ -378,15 +385,11 @@ test("an editor that was open when a fix round asks cannot save until it is answ
   es.emit("stage_finished", { stage: "read" }, 2);
   es.emit("stage_started", { stage: "propose_fixes" }, 3);
   fireEvent.click(await screen.findByRole("button", { name: "Edit map" }));
-  fireEvent.click(screen.getByRole("button", { name: "Wall" }));
-  for (const [x, y] of [[50, 40], [60, 40]]) {
-    const at = { clientX: (x + 2) * 10, clientY: (y + 2) * 10, button: 0, pointerId: 1 };
-    fireEvent.pointerDown(screen.getByTestId("map-editor-canvas"), at);
-    fireEvent.pointerUp(screen.getByTestId("map-editor-canvas"), at);
-  }
-  expect(saveButton()).toBeEnabled();
+  drawWall();
+  expect(saveButton()).toBeDisabled(); // the run is running: the server would refuse
+  expect(saveButton()).toHaveAccessibleDescription("Save once the run has finished or stopped");
 
-  es.emit("question", fixQuestion("q1"), 4); // the approval arrives while the editor is open
+  es.emit("question", fixQuestion("q1"), 4);
   fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(saveButton()).toBeDisabled();
@@ -394,12 +397,62 @@ test("an editor that was open when a fix round asks cannot save until it is answ
   fireEvent.click(saveButton());
   fireEvent.keyDown(window, { key: "s", ctrlKey: true });
   expect(saves()).toHaveLength(0);
-
   fireEvent.click(screen.getByRole("button", { name: "Answer question" }));
+  return { es, server, drawWall };
+}
+
+const saves = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/layout"));
+const saveButton = () => screen.getByRole("button", { name: "Save and re-check" });
+const finishedRun = { status: "done", cost_usd: 0 };
+
+test("skip with the editor open: Save stays off while the run goes on, then saves on the same version", async () => {
+  const { es } = await editWhileAsked();
   fireEvent.click(await screen.findByRole("button", { name: "Skip this round" }));
   await waitFor(() => expect(answers()).toHaveLength(1));
-  es.emit("stage_started", { stage: "propose_fixes" }, 5); // answered: the question is no longer the newest event
+  es.emit("stage_started", { stage: "propose_fixes" }, 5); // answered, but the run is still running
+  expect(saveButton()).toBeDisabled();
+  expect(saveButton()).toHaveAccessibleDescription("Save once the run has finished or stopped");
+  es.emit("finished", finishedRun, 6);
   await waitFor(() => expect(saveButton()).toBeEnabled());
+  fireEvent.click(saveButton());
+  await waitFor(() => expect(saves()).toHaveLength(1));
+  expect(JSON.parse(String(saves()[0][1]!.body)).base_version).toBe(1);
+  await waitFor(() => expect(FakeEventSource.instances).toHaveLength(2)); // saved: the stream opens again
+  vi.restoreAllMocks();
+});
+
+test("approve with the editor open: once the fix lands, the edits stay visible but can't be saved; the new version can", async () => {
+  const { es, server, drawWall } = await editWhileAsked();
+  fireEvent.click((await screen.findAllByRole("button", { name: "Approve" }))[0]);
+  await waitFor(() => expect(answers()).toHaveLength(1));
+  es.emit("stage_started", { stage: "apply" }, 5);
+  expect(saveButton()).toBeDisabled();
+  expect(saveButton()).toHaveAccessibleDescription("Save once the run has finished or stopped");
+
+  server.run = {
+    ...server.run,
+    layout: { ...server.run.layout, version: 2, markers: { ...server.run.layout.markers, objective: [40, 29] } },
+    versions: [...server.run.versions, { version: 2, stage: "apply", note: "Round 1: Move X" }],
+  };
+  es.emit("stage_finished", { stage: "apply" }, 6);
+  expect(await screen.findByText("A fix was applied", { exact: false })).toBeInTheDocument();
+  es.emit("finished", finishedRun, 7);
+  expect(saveButton()).toBeDisabled(); // the run is done, but the editor is on version 1
+  expect(saveButton()).toHaveAccessibleDescription("The map changed since you opened the editor");
+  fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+  expect(screen.getAllByTestId("map-editor-canvas")).toHaveLength(1); // the edits are still on screen
+  expect(saves()).toHaveLength(0);
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Edit map" }));
+  expect(screen.queryByText("A fix was applied", { exact: false })).not.toBeInTheDocument();
+  drawWall();
+  await waitFor(() => expect(saveButton()).toBeEnabled());
+  fireEvent.click(saveButton());
+  await waitFor(() => expect(saves()).toHaveLength(1));
+  expect(JSON.parse(String(saves()[0][1]!.body)).base_version).toBe(2);
+  await waitFor(() => expect(FakeEventSource.instances).toHaveLength(2)); // saved: the stream opens again
   vi.restoreAllMocks();
 });
 

@@ -85,6 +85,7 @@ const playtestOf = (layout_version: number, fair = true): Playtest => ({
 });
 const killCells = () => document.querySelectorAll('[data-kind="kill-zone"]');
 const played = [started("read"), finished("read"), finished("check"), finished("playtest")];
+const done: RunEvent[] = [...played, { event: "finished", data: { status: "done", cost_usd: 0 } }]; // only a finished run can be saved
 const runBody = (layout: Layout, versions: number[]) => ({
   id: "r1",
   layout,
@@ -555,7 +556,7 @@ test("Save and re-check sends the edit on the version it opened, closes the edit
     fireEvent.pointerUp(screen.getByTestId("map-editor-canvas"), at);
   };
   const onSaved = vi.fn();
-  const view = render(<MapPanel runId="r1" events={played} baseUrl="http://api.test" onSaved={onSaved} />);
+  const view = render(<MapPanel runId="r1" events={done} baseUrl="http://api.test" onSaved={onSaved} />);
   await screen.findByRole("region", { name: "Rule results" });
   fireEvent.click(screen.getByRole("button", { name: "Edit map" }));
   fireEvent.click(screen.getByRole("button", { name: "Wall" }));
@@ -595,7 +596,7 @@ test("a failed save keeps the editor open with the edit", async () => {
   );
   vi.stubGlobal("fetch", failing);
   const onSaved = vi.fn();
-  render(<MapPanel runId="r1" events={played} onSaved={onSaved} />);
+  render(<MapPanel runId="r1" events={done} onSaved={onSaved} />);
   await screen.findByRole("region", { name: "Rule results" });
   fireEvent.click(screen.getByRole("button", { name: "Edit map" }));
   fireEvent.click(screen.getByRole("button", { name: "Erase" }));

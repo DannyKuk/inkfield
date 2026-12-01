@@ -16,6 +16,8 @@ import { useRunResults } from "@/lib/use-run-results";
 
 const EMPTY = "The map appears here once the sketch is read.";
 const LOADING_DRAWN = "Loading the map…";
+const RUNNING = "Save once the run has finished or stopped";
+const STALE = "The map changed since you opened the editor";
 
 function Problem({ title, text, onRetry }: { title: string; text: string; onRetry?: () => void }) {
   return (
@@ -115,29 +117,44 @@ export function MapPanel({
   const problem = layoutProblem(layout.data.layout);
   if (problem) return <Problem title="The map couldn't be drawn" text={problem} />;
 
-  if (editBase !== null) {
-    const api = createApi({ baseUrl });
-    return (
-      <MapEditor
-        layout={layout.data.layout}
-        baseUrl={baseUrl}
-        photoUrl={api.sketchUrl(runId)}
-        onCancel={() => setEditBase(null)}
-        restart={!!timeline.error || !!timeline.stoppedAs}
-        lockReason={lockReason}
-        onSave={async (edited) => {
-          await api.saveLayout(runId, edited, editBase);
-          setEditBase(null);
-          onSaved?.();
-        }}
-      />
-    );
-  }
-
   const newest = layout.data.versions.reduce<RunVersion | null>(
     (top, v) => (!top || v.version > top.version ? v : top),
     null,
   );
+
+  if (editBase !== null) {
+    const api = createApi({ baseUrl });
+    // A newer version (an applied fix) means these edits can never be saved; the user reopens on it instead.
+    const stale = !!newest && newest.version > editBase;
+    const running = !timeline.finished && !timeline.error && !timeline.stoppedAs;
+    const saveLock = stale ? STALE : (lockReason ?? (running ? RUNNING : null));
+    return (
+      <div className="flex flex-col gap-3">
+        {stale && (
+          <Alert>
+            <AlertTitle>{STALE}</AlertTitle>
+            <AlertDescription>
+              A fix was applied, so these edits can&apos;t be saved on it. They stay here for you to look at. To
+              edit the new map, press Cancel, then Edit map.
+            </AlertDescription>
+          </Alert>
+        )}
+        <MapEditor
+          layout={layout.data.layout}
+          baseUrl={baseUrl}
+          photoUrl={api.sketchUrl(runId)}
+          onCancel={() => setEditBase(null)}
+          restart={!!timeline.error || !!timeline.stoppedAs}
+          lockReason={saveLock}
+          onSave={async (edited) => {
+            await api.saveLayout(runId, edited, editBase);
+            setEditBase(null);
+            onSaved?.();
+          }}
+        />
+      </div>
+    );
+  }
   const check = currentCheck(results.check.data, layout.data.versions);
   // A check made on an older layout is waiting to be redone: no markers until it is.
   const checkFailed = stage("check") === "failed" || (results.check.failed && !check);

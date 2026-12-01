@@ -35,6 +35,18 @@ def only_b_has_off_lane_cover() -> Layout:
     return Layout.model_validate(data)
 
 
+def off_lane_cover_for(sides: str) -> Layout:
+    """The mirrored map with the off-lane low cover kept for the sides named ("A", "B" or "")."""
+    data = mirrored(OFF_LANE_COVER).model_dump()
+    keep = {"A": lambda x: x < 30, "B": lambda x: x > 30}
+    data["covers"] = [
+        c
+        for c in data["covers"]
+        if c["height"] == "full" or any(keep[s](min(x for x, _ in c["points"])) for s in sides)
+    ]
+    return Layout.model_validate(data)
+
+
 @pytest.fixture(scope="module")
 def fair():
     return run(mirrored(), rounds=FAIR_ROUNDS, seed=SEED)
@@ -72,6 +84,12 @@ def test_cover_off_the_lanes_counts_in_a_fight():
     assert arena.in_cover(b_spot, a_shooter) and not arena.in_cover(b_spot, east)
     result = run(layout, rounds=OFF_LANE_ROUNDS, seed=SEED, workers=1)
     assert result.spawn_a_win_ci95[1] < 0.45
+
+
+def test_cover_off_the_lanes_on_a_side_moves_its_share_up():
+    only_a = run(off_lane_cover_for("A"), rounds=OFF_LANE_ROUNDS, seed=SEED, workers=1)
+    neither = run(off_lane_cover_for(""), rounds=OFF_LANE_ROUNDS, seed=SEED, workers=1)
+    assert only_a.spawn_a_win_ci95[0] > neither.spawn_a_win_ci95[1]  # intervals apart
 
 
 def test_low_cover_shields_only_from_the_front():

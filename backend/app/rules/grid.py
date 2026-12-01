@@ -90,7 +90,7 @@ class Grid:
         dist = np.hypot(centres[:, 0] - point[0], centres[:, 1] - point[1])
         # centres as near as each other give or take float noise: the first one, not the rounding
         best = int(np.flatnonzero(dist <= dist.min() + EDGE_TOLERANCE_M)[0])
-        if dist[best] > max_dist_m:
+        if dist[best] > max_dist_m + EDGE_TOLERANCE_M:  # at the limit within noise still counts
             return None
         return r0 + int(rr[best]), c0 + int(cc[best])
 

@@ -43,3 +43,12 @@ def test_a_buried_point_on_a_cell_line_stands_in_the_same_free_cell(ulps: int) -
 def test_a_window_edge_on_a_cell_line_takes_the_same_cells(ulps: int) -> None:
     assert first_cell(nudged(5.0, ulps), 0.5) == 10 and end_cell(nudged(5.0, ulps), 0.5) == 10
     assert first_cell(nudged(0.3, ulps), 0.1) == 3 and end_cell(nudged(0.3, ulps), 0.1) == 3
+
+
+@pytest.mark.parametrize("ulps", [-1, 0, 1])
+def test_a_free_cell_at_the_reach_limit_is_found_under_float_noise(ulps: int) -> None:
+    grid = Grid((20.0, 20.0), 0.5, np.ones((40, 40), bool))
+    grid.blocked[23, 23] = False  # centre (11.75, 11.75): 0.9 across and 1.2 down, 1.5 m away
+    point = (nudged(10.85, ulps), 10.55)  # 1.4999999999999996 or 1.5000000000000007 away
+    assert grid.nearest_walkable(point) == (23, 23)
+    assert grid.standing_points(np.array([point]))[1].all()

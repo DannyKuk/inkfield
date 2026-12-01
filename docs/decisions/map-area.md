@@ -358,7 +358,7 @@ The gapped-joint check (each wall cut at 0 to 3 points, each inner end pulled ba
 **Decided (2026-12-01).**
 - Cause 2 is a known limit for now: the map area reads the walk grid, and filling the gap at a joint there (tried in the map area alone: the map area and the walk grid then disagree on that cell) is a change to `grid.py` that every rule and the bots read. Follow-up #446 (the walk grid fills a small gap at a wall joint), done below.
 - Cause 3: the joint stays at a wall's thickness; the check was corrected.
-- Kinks (row 8): the doubled-line check finds no foot on the outer side of a kink, joined or with a gap. A follow-up.
+- Kinks (row 8): the doubled-line check finds no foot on the outer side of a kink, joined or with a gap. A follow-up, done in #447 (below).
 
 ## The walk grid fills a small gap at a joint (#446)
 
@@ -382,6 +382,26 @@ The gapped-joint check (each wall cut at 0 to 3 points, each inner end pulled ba
 **Checks** (6000 maps, #427's corrected gapped check, each map on its own walk grid): questions differ from drawn whole on 5 → 0 (1695, 2064, 3690, 3870, 4250; on the drawn-whole map's grid it was the 3 known seeds); the maps with no answers and with every answer "outside" differ on 14 → 0; the walk grid differs on 251 → 0. Each wall in 2.5 m pieces and short end pieces on 30% and 80% of walls (exact end points on 80%): 0 maps differ before and after, walk grid included. Maps drawn whole: walk grid, questions, maps and closings unchanged on all 6000. The 4 samples: walk grid, map area, questions, closings and open edges unchanged, so the recorded fix runs replay as before.
 
 **Not touched:** rule 9's 0.1 m grid, `gaps.py`, sight rays and the bots' sight capsules read walls per piece. Capsules under 0.4 m apart overlap there, so nothing passes through a joint gap; only the notch beside it differs.
+
+## A stroke outside a kink is the outline drawn twice (#447)
+
+**Decision (confirmed by the user 2026-12-01).** A stroke's sample is also beside the outline wall when its nearest point on the wall's straight run is a joint's piece end: 0.4 to 3 m from it, the stroke within 15° of either piece there, that end near the markers' ground. On the outer side of a kink the sample's foot falls past the end of both pieces (and of the gap's line), so it counted for neither, joined or with a gap (#427 row 8); at an exact straight joint, float noise put the foot 2e-16 past both pieces. "Past a piece's end" and "short of the gap" hold within 1e-9 m. Only joints of a straight run (turning less than 20°) count: past a corner the stroke stays drawing (#177). Two pieces that run back over each other at a joint leave no wedge (found by the corner test with gapped short pieces: a piece's ends 0.3 m apart running back made a stroke of the same wall beside itself). Code: `_beside_joints` in `app/rules/map_area.py`, called from `_doubled`; tests in `backend/tests/test_map_area_kink.py`.
+
+**Cases.** SLANTED's bottom wall kinked at 33 points from 10% to 90% along it, the kink pushed out (the outside of the map is its outer side), a straight 4 m stroke outside it, half the turn off each piece, its middle facing the kink. Counts are cut points where the doubled-line check leaves at least one of the stroke's samples as drawing.
+
+| # | Kink | Stroke out | Main: joined / 0.3 m gap | After |
+|---|---|---|---|---|
+| 1 | 0° (straight) | 0.8 / 1.6 / 2.5 m | 5 / 1 / 1 of 33 (float noise at the joint); gap 0 | 0 |
+| 2 | 2° out | 0.8 / 1.6 / 2.5 | 33 each; gap 0 | 0 |
+| 3 | 5° out | 0.8 / 1.6 / 2.5 | 33 each; gap 0 / 0 / 33 | 0 |
+| 4 | 10° out | 0.8 / 1.6 / 2.5 | 33 each; gap 0 / 33 / 33 | 0 |
+| 5 | 15°, 19° out | 0.8 / 1.6 / 2.5 | 33 each, joined and gap | 0 |
+| 6 | 2°, 10° in (the stroke on the inner side) | any | 0 | 0 |
+| 7 | 25° (a corner) | any | 33 each, 1 to 5 samples | as main: the user's choice, a corner is no straight run |
+
+At the question level, with the stroke 0.8 m out, main kept the outside without asking at 1 to 5 of 33 cut points for each kink from 0° to 19° joined, and at 3 of 33 for 15° and 19° with a gap (1.6 m out: up to 2, joined); after, every kink under 20° is asked about at all 33, joined or with a gap. The 25° corner is asked about as on main.
+
+**Checks** (6000 maps each, against #446): pieces with gaps at the joints, short end pieces on 30% and 80% of walls, every wall in 2.5 m pieces: the questions, maps and closings are the same on every map, in pieces and drawn whole, so no random map has a stroke facing a joint's wedge where it matters. The 4 samples are unchanged.
 
 ## Answers that clash (#253)
 

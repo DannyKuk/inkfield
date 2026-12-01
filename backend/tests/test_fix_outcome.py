@@ -145,5 +145,37 @@ def test_an_unfair_play_counts_as_one_more_miss_for_results_and_reports():
     report = {**shares, "spawn_a_win_rate": 0.5}
     assert goal_misses(2, play()) == 2 and goal_misses(2, play(0.6)) == 3
     assert goal_misses(0, report) == 1 and not goal_is_met(0, report)
-    assert goal_misses(0, play(pooled=None)) == 1  # no decided round is not fair
+    assert goal_misses(0, play(pooled=None)) == 2  # no decided round is not fair, and far
     assert goal_is_met(0, play(0.45, 0.55, 0.5))  # the band's edges are fair
+
+
+def test_a_play_more_than_fifteen_points_from_fair_counts_as_two_misses():
+    assert goal_misses(0, play(0.5, 0.5, 0.6)) == 1  # unfair, not far
+    assert goal_misses(0, play(0.5, 0.5, 0.7)) == 2  # 20 points
+    assert goal_misses(3, play(0.5, 0.5, 0.2)) == 5  # far on the other side too
+    assert goal_misses(0, play(0.81, 0.5, 0.5)) == 2  # any one of the three shares
+
+
+def test_row_8_the_point_estimate_decides_at_the_line():
+    assert goal_misses(0, play(0.5, 0.5, 0.646)) == 1  # 14.6 points: not far
+    assert goal_misses(0, play(0.5, 0.5, 0.65)) == 1  # exactly 15 is not more than 15
+    assert goal_misses(0, play(0.5, 0.5, 0.35)) == 1  # nor from the other side
+    assert goal_misses(0, play(0.5, 0.5, 0.654)) == 2  # 15.4 points
+
+
+def test_row_10_no_decided_round_is_far():
+    assert goal_misses(0, play(pooled=None)) == 2
+    assert goal_misses(1, play(None, None, None)) == 3
+
+
+def test_the_playtest_report_reads_the_same():
+    report = {"normal": {"a_win_rate": 0.5}, "swapped": {"a_win_rate": 0.5}}
+    assert goal_misses(0, {**report, "spawn_a_win_rate": 0.7}) == 2
+
+
+def test_the_message_says_far_from_fair_only_for_a_far_worst_share():
+    far = round_outcome(PASSING, play(0.5, 0.3, 0.4), rounds_done=1)
+    near = round_outcome(PASSING, play(0.5, 0.4, 0.45), rounds_done=1)
+    assert "the bots find it far from fair: team A wins 30% with sides swapped" in far.message
+    assert "the bots find it unfair: team A wins 40% with sides swapped" in near.message
+    assert far.failing_ids == [12] and near.failing_ids == [12]  # still one rule 12

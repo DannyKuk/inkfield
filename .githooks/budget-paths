@@ -1,0 +1,19 @@
+# Paths whose change can move the time of the bots' time-budget tests (pytest marker `budget`).
+# One extended regex per line, matched against repo-relative paths. When unsure, add the path.
+# The bots, and the modules they import (rules grid, sight, paths, map_area, config; layout; themes)
+^backend/app/bots/
+# Fix rounds: rank, variants and the rule checks they run
+^backend/app/fixes/
+^backend/app/rules/
+^backend/app/layout\.py$
+^backend/app/scene/themes\.py$
+# The playtest and fix stages that call the bots
+^backend/app/agent/(playtest_stage|playtest_worker|fix_stage|fix_contract)\.py$
+# Bot, rules and fix-round settings
+^config/(rules|fix_rounds)\.toml$
+# The tests themselves and their helpers
+^backend/tests/(test_bots_big_maps|test_fix_rank|conftest|timing|bot_games)\.py$
+# A numpy or scipy bump changes speed
+^backend/(pyproject\.toml|uv\.lock)$
+# The scripts that decide whether they run
+^(\.githooks/budget-paths|scripts/test\.sh)$

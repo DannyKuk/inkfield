@@ -376,6 +376,7 @@ def test_the_worker_count_does_not_change_the_numbers(base):
 
 
 @pytest.mark.skipif(os.environ.get("CI") == "true", reason="timing depends on the machine")
+@pytest.mark.budget
 @pytest.mark.serial
 def test_one_rounds_bot_work_on_the_paper_sample_stays_under_forty_seconds(base):
     """Two calls of 3 proposals with their variants at 1000 rounds per side, 3 re-tests at 4000."""

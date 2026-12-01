@@ -355,7 +355,7 @@ Measured on 2026-11-30 with the rules engine, `validate`/`check_change`, the bot
 
 **Speed:** the closing search is the plain one: nearest wall end first, one walk per end with that closing shut. Two changes can't alter its answer, and a test runs it against the plain search on 300 random loose outlines (closings, walk and grid the same): a walk is a 4-connected labelling, the same areas as the move graph because a walk never cuts a corner; and a closing over ground nobody reaches isn't walked, since shutting cells off the walked ground can't cut any of it off. At the caps (250 × 250 m, 150 walls, 147 ends near the line) `open_edges` takes 0.4 s, against 6.3 s on the move graph and 2.0 s for the map's rules check; a timing test guards it. It is cached per layout, as the Openings step, the scene and the props each ask. (A first speed-up that labelled once with every closing shut differed on 49 of 300 random maps and was dropped.)
 
-**Follow-ups:** fence the parts of an edge that fit (#418); rule 9 against an open edge (#419, built: [rules.md](rules.md#rule-9-against-an-open-map-edge-419)); grow the map round the markers when there is no outline (#416, done: at fully open sides only, [map-area.md](map-area.md#the-map-grows-at-fully-open-sides-416)); the box can shut a spawn into a corner (#417).
+**Follow-ups:** fence the parts of an edge that fit (#418, built: [below](#the-parts-of-an-open-edge-that-fit-418)); rule 9 against an open edge (#419, built: [rules.md](rules.md#rule-9-against-an-open-map-edge-419)); grow the map round the markers when there is no outline (#416, done: at fully open sides only, [map-area.md](map-area.md#the-map-grows-at-fully-open-sides-416)); the box can shut a spawn into a corner (#417).
 
 ### Cases
 
@@ -370,8 +370,8 @@ Measured on 2026-11-30 on the samples and variants with walls removed (wall numb
 | 5 | Paper without walls 3–4: the bottom missing, ground round wall 5's end behind the slanted left wall | the bottom and the strip; the top-left as case 1 | 2: along the bottom, up the left side, closed 1.6 m to wall 5's end (10, 43.9); case 1's | Valid. Rule 1's limit 59.5 → 41.4 m, as the paper sample drawn. Strictly along the box: a 1.2 m slit at wall 5's end |
 | 6 | No walls (the second sample's covers and markers) | the sheet's edge | 1 ring, 248.4 m | Valid. Walk 3513 → 3389 m², rule 1's limit 58.8 → 57.9 m, no rule flips |
 | 7 | Paper without walls 0, 1 and 7: arms of unequal length | top and upper left; the bottom strip | 2: the whole fence on each, 66.7 m and 55 m | Since #419 valid: the top passes cover 0 at 0.6 m and the bottom leaves a slit, but rule 9 counts both before too (3 → 3). Before #419: refused (rule 9, 1 → 2) |
-| 8 | The second sample without walls 4–10 (no outline) | 2 stretches, split by walls touching the box (3 before #417 let B out of its corner) | 1: the top and upper left, 51.2 m | The other, round the right and bottom, is refused by the keep-out (0.5 m from B; it runs through spawn A). Barrier only there |
-| 8b | Paper without walls 0–7 (no outline) | 2 stretches | 1: the bottom and right, 48.8 m | Valid, walk 931 → 891 m². The top and left: 2.5 m from A, refused, barrier only |
+| 8 | The second sample without walls 4–10 (no outline) | 2 stretches, split by walls touching the box (3 before #417 let B out of its corner) | 1: the top and upper left, 51.2 m; since #418 also the other, cut | The other, round the right and bottom (89.5 m), came 0.5 m from B and runs through spawn A: refused by the keep-out. Since #418 it is cut there: 70.5 m, open within 4 m of A and B |
+| 8b | Paper without walls 0–7 (no outline) | 2 stretches | 1: the bottom and right, 48.8 m; since #418 also the top and left, cut | Valid, walk 931 → 891 m². The top and left: 2.5 m from A, refused, barrier only; since #418 cut at the keep-out (row 1 below) |
 | 9 | The second sample as drawn, both planted maps | none | none | Closed outlines (the planted ones on the sheet's edge) |
 | 10 | Paper sample as drawn | the 2.9 m gap and the top-left | 2: the gap first | After approving the gap's fence the step comes back with the edge (routing test) |
 | 11 | Paper sample with the ground behind the 2.9 m gap answered "part of the map" | round that ground; the top-left | 2: round the kept ground, 86.7 m (since #419), then the top-left (case 1) | Round the kept ground: no closing into it; along the box, 86.7 m: since #419 valid, its card first (the slits under the slanted walls count before too, rule 9 3 → 3); before #419 refused (rule 9, 1 → 3) |
@@ -379,3 +379,45 @@ Measured on 2026-11-30 on the samples and variants with walls removed (wall numb
 | 13 | A cover already along the whole line (an approved fence) | | none | The edge and its barrier stay; no card |
 | 14 | Paper, a tall lamp 2.5 m behind the top-left edge (16, 9.5) | | | Refused (`tall_near_opening`), fenced or not |
 | 15 | Stop in round 2 | | none | No Openings step; the barriers hold every open edge |
+
+## The parts of an open edge that fit (#418)
+
+**Decision (user, 2026-12-01):** when a border fence comes within the keep-out of a spawn or X, the parts of the edge that fit are fenced. It comes after #419, so rule 9 counts a slit at the edge before and after alike, and only the keep-out is left to cut for. Code: `keep_out_holes`, `kept_runs` and `cut_label` in `app/fixes/fences.py`; tests in `test_border_cut.py`.
+
+### The rule
+
+1. **Cut at the keep-out (choice 1).** The fence is cut where it comes within 4 m of a spawn or X. A hole is only as long as the keep-out needs (the fence's middle line kept 4 m plus half its thickness from the marker), not fixed pieces of about 4 m. A marker near the half fence each piece runs on past a corner opens that corner too (a 2 mm hole, so neither piece runs on): a fuzz of 12 000 random edges and markers leaves no cut fence nearer than 4.009 m to a marker. The invisible barrier holds the holes either way.
+2. **Leftovers.** A leftover run of any length is kept when it closes a wall end (it reaches an end of the edge that meets a wall), so the ground behind goes off the walk as the whole fence intends. Any other leftover under 1 m is dropped (`short_run_m`).
+3. **One check.** The rest is checked once as a whole, with the same checks as a whole fence (`_keeps_the_map`, `check_change`, then the bots). If it passes it gets one card; if not, no card, and the barrier alone holds the edge, as before. Rule checks never choose what to cut (choice 2).
+4. **Card (choice 3).** Shown even when a rule is worse than with the whole fence: validation compares with the map now, so it is never worse than that. Label: "Add 34.5 m of low fence along the 48.1 m open edge at (25.9, 17.2), 11.7 m from spawn A; open within 4 m of spawn A and B". A card is hidden only when the bots count one more miss, as for #414.
+5. **Smallest card (choice 4).** No card when less than 4 m of fence is left (`min_cut_m`); the note says so.
+6. **The action.** `add_border` with `holes`: (from, to) in metres along the edge's line. Each run between holes is a fence of its own, run on half a fence past a corner as before; its ends at a hole are not. Left out of the card's JSON when there are none, so whole fences' cards are as before.
+7. **Once approved.** The holes still let the markers walk out, so the edge stays open. A cut fence whose pieces are all on the map already gets no card again.
+
+### Cases
+
+Measured on 2026-12-01 with #419, the rules engine and `check_change` (bots not played; the tests use the stub mode). Cases 7 and 11 of #414 get their whole fence since #419.
+
+| # | Map | Before | After | Why |
+|---|---|---|---|---|
+| 1 | #414 case 8b, top-left edge (48.1 m; passes spawn A at 2.5 m and B at 1.3 m) | Refused: keep-out | 1 card: 34.5 m in 2 runs, open on the left side at y 22.7–29.1 (beside A) and from x 42.8 to the end (beside B). Walk 931 → 838 m² | The 1.6 m run that closes wall 17's end is kept. The fence keeps 4.08 m from A and 4.14 m from B (the draft's 34.3 m cut a little more) |
+| 2 | #414 case 7, both edges | Refused: rule 9, 1 → 2 | The whole fence, 1 card per edge, nothing cut | #419: rule 9 3 → 3 |
+| 3 | #414 case 11, 86.7 m edge | Refused: rule 9, 1 → 3 | The whole fence | #419: rule 9 3 → 3 |
+| 4 | #414 case 5 | Valid: the whole fence | Unchanged | Nothing to cut |
+| 5 | #414 case 8 (digital without walls 4–10), the 89.5 m edge round the right and bottom | Refused: keep-out | 1 card: 70.5 m, open within 4 m of spawn A and B | The draft expected no card while spawn B couldn't walk to X; #417 fixed that, so the cut passes |
+| 6 | A U open at the top, A 3.5 m and B 3.5 m below the line, 5.3 m apart | – | The 0.5 m run at the left wall's end is kept, the 0.6 m run between the two holes is dropped | Choice 1's leftovers (test) |
+| 7 | A ring (no walls) with A 2.3 m from its first corner | – | The hole runs across the ring's start; 2 runs, both ways round | Test |
+| 8 | Less than 4 m left (a small corner map, all three markers near the edge) | – | No card; note "less than 4 m of it stays 4 m from each spawn and X" | Choice 4 (test) |
+| 9 | #260's corner door at 110° (test outline), its open edge | 1 card, the whole 78 m fence | Unchanged | Since #416 the box grows 4.2 m past B, so nothing comes within the keep-out (before #416 it was cut at B: 61.2 of 69.6 m). The gap's own fence is still refused (rule 1) |
+| 10 | A spawn 4.205 m from the line: the whole fence's face 4.006 m away | Valid, whole | Valid, whole | Cut only when the whole fence breaks the keep-out, as validation measures it (test) |
+| 11 | A corner the fence turns at, spawn A 4.24 m from it on the outside of the turn | – | The corner is opened; the fence keeps 4.1 m from A | Before, the half fence past the corner came 3.96 m from A and validation refused the card (test) |
+| 12 | A slanted edge, A 2 m off its line | – | One hole of 2·√(4.209² − 2²) = 7.4 m | Test |
+| 13 | A, B and X each within 4 m of an edge | – | Three holes; label "…; open within 4 m of spawn A, B and X" | Test |
+
+The draft's measurements behind choices 2 and 3 (2026-11-30, before #419; not tests):
+
+| # | Map | Result | Why it mattered |
+|---|---|---|---|
+| D1 | Case 7's top edge before #419, holes tried one at a time | No hole order tracks the problem: each 4 m piece passes alone. Dropping the 2 pieces beside cover 0 gives a valid 58.9 m fence; so does dropping one piece 14 m away (x 34.6–38.6): the 0.6 m slit is still there, but rule 9 stops counting it. On the bottom edge every single hole is refused | Choice 2: never cut for a rule check; build after #419 |
+| D2 | One 4 m hole at every place on #414 cases 2, 3, 7, 11, 8b, against rule 1 | Never worse than no fence: past the line is off the map, so a hole only gives back what the fence takes. Lowest share with a hole against none: 46.5 vs 46.5% (case 2), 27.5 vs 27.4% (case 7), 42.9 vs 42.9% (case 8b) | Choice 3: a card with holes is never worse than the map now |
+| D3 | A cut that removes a closing to a wall end (#414 case 5's strip behind the slanted wall) | The strip stays on the map, as with no fence: worse than the whole fence (rule 1 45.5% → 31.7%), the same as now | Choice 3: validation compares with the map now, so the card is allowed |

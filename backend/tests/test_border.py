@@ -126,13 +126,15 @@ def test_no_walls_gives_one_ring_round_the_sheet():
     assert len(Layout.model_validate(card["after"]).covers) == len(layout.covers) + 4
 
 
-def test_no_outline_refused_by_the_keep_out_still_gets_its_barriers():
+def test_no_outline_cut_at_the_keep_out_still_gets_its_barriers():
     layout = without(sample("digital"), [4, 5, 6, 7, 8, 9, 10])
     found = cards(layout)
     assert [o["label"] for o in found["options"]] == [
-        "Add a 51.2 m low fence along the open edge at (18.8, 9.8), 16.9 m from X"
+        "Add 70.5 m of low fence along the 89.5 m open edge at (48.7, 34.7), 22.1 m from X; "
+        "open within 4 m of spawn A and B",
+        "Add a 51.2 m low fence along the open edge at (18.8, 9.8), 16.9 m from X",
     ]
-    assert any("from spawn B" in n and "stay 4 m" in n for n in found["notes"])
+    assert found["notes"] == []
     segments = sum(len(e.segments) for e in open_edges(layout))
     barriers = [s for s in scene_spec(layout).primitives if s.name == "barrier"]
     assert segments >= 3 and len(barriers) == segments
@@ -258,24 +260,21 @@ def test_a_hole_a_gaps_closing_shuts_is_the_gaps_card_and_barrier_only():
 
 
 @pytest.mark.parametrize(
-    "walls, expected, refused",
+    "walls, expected",
     [
-        ([0, 1], ["Add a 55 m low fence along the open edge"], []),  # case 2: a U open at the top
-        ([5, 6, 7], ["Add a 44.3 m low fence along the open edge"], []),  # case 3: no left side
-        ([0, 1, 7], ["Add a 66.7 m low", "Add a 55 m low"], []),  # case 7: rule 9 3 → 3
-        (list(range(8)), ["Add a 48.8 m low fence along the open edge"], ["48.1 m"]),  # case 8b
+        ([0, 1], ["Add a 55 m low fence along the open edge"]),  # case 2: a U open at the top
+        ([5, 6, 7], ["Add a 44.3 m low fence along the open edge"]),  # case 3: no left side
+        ([0, 1, 7], ["Add a 66.7 m low", "Add a 55 m low"]),  # case 7: rule 9 3 → 3
+        (list(range(8)), ["Add a 48.8 m low", "Add 34.5 m of low"]),  # case 8b: cut at the keep-out
     ],
     ids=["case-2", "case-3", "case-7", "case-8b"],
 )
-def test_the_tables_open_sides(walls, expected, refused):
+def test_the_tables_open_sides(walls, expected):
     found = cards(without(sample("paper"), walls))
     assert [o["label"][: len(e)] for o, e in zip(borders_of(found), expected, strict=True)] == [
         *expected
     ]
-    notes = [n for n in found["notes"] if "open edge" in n]
-    assert len(notes) == len(refused)
-    for note, where in zip(notes, refused, strict=True):
-        assert where in note and "stay 4 m" in note  # case 8b: the keep-out
+    assert not [n for n in found["notes"] if "open edge" in n]
 
 
 @pytest.mark.serial

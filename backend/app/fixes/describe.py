@@ -8,11 +8,12 @@ from math import ceil, dist, isfinite
 from typing import Any
 
 import numpy as np
+from pydantic import ValidationError
 
 from app.fixes.actions import MAX_COVER_POINTS, ActionRefused
 from app.fixes.config import load_config
 from app.fixes.validate import check_change
-from app.layout import Layout, Point, Wall
+from app.layout import Layout, Point, Wall, over_a_cap
 from app.rules.base import RuleContext, RuleResult, load_rules
 from app.rules.gaps import Index, Obstacle, build_index, obstacles, to_edge
 from app.rules.grid import CELL_M, WALL_THICKNESS_M, Grid, point_in_polygon
@@ -384,11 +385,13 @@ class _Screens:
     def passes(self, line: Line) -> bool:
         layout = self.ctx.layout
         walls = [*layout.walls, *(Wall(a=p, b=q) for p, q in zip(line, line[1:], strict=False))]
+        if over_a_cap(walls, layout.covers) is not None:
+            return False  # as the add_wall actions would be refused
         if self._before is None:
             self._before = [fn(self.ctx) for fn in load_rules().values()]
         try:
             check_change(layout, layout.model_copy(update={"walls": walls}), self._before)
-        except ActionRefused:
+        except ActionRefused, ValidationError:
             return False
         return True
 

@@ -627,6 +627,16 @@ def test_the_callers_rules_results_are_used_and_give_the_same_text(paper) -> Non
     assert screens(reused) == screens(computed) and "(23.1, 30.5)" in reused
 
 
+def test_a_screen_past_the_wall_cap_is_refused() -> None:
+    full = synthetic(240, 160, walls=MAX_WALLS, covers=MAX_COVERS)
+    spawns = {"spawn_a": (60.0, 60.0), "spawn_b": (90.0, 60.0)}
+    full = full.model_copy(update={"markers": full.markers.model_copy(update=spawns)})
+    assert describe_map(full).count(f"{describe.REFUSED}: move a spawn") == 2  # 151 walls each
+    one_less = full.model_copy(update={"walls": full.walls[:-1]})
+    bent = [(64.1, 56.3), (65.8, 61.6), (66.0, 63.0)]  # two pieces: 151 walls
+    assert not describe._Screens(RuleContext(one_less)).passes(bent)
+
+
 def test_a_refused_or_bent_screen_says_so() -> None:
     spots = np.array(far_group(-10) + far_group(10))
     refused = describe._view((0.0, 0.0), spots, "A", 0.5, lambda line: None)

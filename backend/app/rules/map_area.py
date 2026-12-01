@@ -16,6 +16,7 @@ from app.rules.grid import (
     CELL_M,
     EDGE_TOLERANCE_M,
     STRAIGHT_DEG,
+    TIE_M,
     WALL_THICKNESS_M,
     Grid,
     _mark_capsule,
@@ -37,7 +38,6 @@ DOUBLE_M = 3.0  # a stroke this close alongside an outline wall is that outline 
 PARALLEL_DEG = 15.0
 OVERSHOOT_M = 3.0  # a wall running on this far past a corner is the corner drawn past
 SAME_TURN_DEG = 5.0  # tied joint ends: pieces this close to the least turn count as straight
-TIE_M = 1e-6  # joint ends this close in distance or reach tie: rounding
 STEP_M = 0.25
 BESIDE_M = 0.75  # the cell this far from a wall's centre line is right beside it, clear of the wall
 MIN_OUTLINE_M = 1.0  # the outline must run on beside a room at least this far; a safety margin

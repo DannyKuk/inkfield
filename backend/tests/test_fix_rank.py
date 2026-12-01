@@ -385,12 +385,16 @@ def test_the_worker_count_does_not_change_the_numbers(base):
     ],
 )
 def test_an_option_split_over_idle_workers_plays_as_one_worker(base, monkeypatch, ticks, share):
+    """Also with the workers' openness counts of the map, as a round on a large map plays."""
     monkeypatch.setattr(rank_module, "MAX_TICKS_PER_ROUND", ticks)
     monkeypatch.setattr(rank_module, "_MIN_PART", 5)
+    monkeypatch.setattr(rank_module, "_COUNTS_MIN_CELLS", 0)
     layouts = [PAPER, Layout.model_validate(PAPER.model_dump() | {"walls": PAPER.walls[1:]})]
     played = []
     for workers in (1, 3):
         with bot_round(base, rounds_per_side=60, workers=workers) as bots:
+            bots.warm()
+            assert (bots._counted is not None) == (workers > 1)
             if share is not None:
                 bots._pairs = {lay.model_dump_json(): share for lay in layouts}
             played.append(bots._play("retest", layouts, 7, 60, None))

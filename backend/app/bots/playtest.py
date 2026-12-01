@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass
 
 import numpy as np
 
-from app.bots.arena import Arena
+from app.bots.arena import Arena, OpenCounts
 from app.bots.sim import RoundResult, play_round
 from app.layout import Layout
 
@@ -177,12 +177,18 @@ Pairs = tuple[list[RoundResult], list[RoundResult]]
 
 
 def play_pairs(
-    layout: Layout, rounds: int, seed: int, start: int, stop: int, max_ticks: float
+    layout: Layout,
+    rounds: int,
+    seed: int,
+    start: int,
+    stop: int,
+    max_ticks: float,
+    counts: OpenCounts | None = None,
 ) -> Pairs:
     """Pairs `start` to `stop` of a capped run's seeds, stopping once their own ticks reach
     `max_ticks`: the ticks before `start` only add to that, so the run stops no later."""
     normal_seeds, swapped_seeds = round_seeds(seed, rounds)
-    arena = Arena(layout)
+    arena = Arena(layout, counts=counts)
     other = arena.swapped()
     normal: list[RoundResult] = []
     swapped: list[RoundResult] = []

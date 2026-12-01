@@ -130,6 +130,7 @@ def run_fix_round(
     with BotRound(
         before, round_no, playtest, rules, rounds_per_side=rounds_per_side, workers=workers
     ) as bots:
+        bots.warm()
         for n in range(CALLS):
             emit("ideas", _IDEAS[n])
             got = memo.get(n) if memo else None

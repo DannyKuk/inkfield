@@ -15,7 +15,7 @@ import pytest
 from app.agent import playtest_stage, playtest_worker
 from app.bots import Arena, play_round, playtest, run, runs
 from app.bots import arena as arena_module
-from app.bots.arena import PairSight
+from app.bots.arena import OpenCounts, PairSight, _changed
 from app.layout import MAX_ALL_COVER_POINTS, MAX_COVERS, MAX_SIDE_M, MAX_WALLS, Layout
 from app.rules.grid import Grid
 from app.rules.sight import Sight
@@ -184,6 +184,51 @@ def test_the_playtest_child_plays_its_batches_through_one_runs_call(monkeypatch,
     playtest_worker.main()
     lines = capsys.readouterr().out.splitlines()
     assert calls == [[7, 8]] and len(lines) == 2
+
+
+def changes(layout: Layout) -> dict[str, Layout]:
+    """Fix-round-like changes: blockers gone, new, moved, made low or full, and none at all."""
+    data = layout.model_dump(mode="json")
+    w, h = layout.size_m
+    wall = {"a": [w / 2, h / 3], "b": [w / 2 + 6, h / 3]}
+    full = next((i for i, c in enumerate(data["covers"]) if c["height"] == "full"), 0)
+
+    def edit(fn) -> Layout:
+        copy = json.loads(json.dumps(data))
+        fn(copy)
+        return Layout.model_validate(copy)
+
+    def move(d):
+        d["covers"][full]["points"] = [[x + 1.5, y - 1.0] for x, y in d["covers"][full]["points"]]
+
+    def flip(d):
+        d["covers"][0]["height"] = "low" if d["covers"][0]["height"] == "full" else "full"
+
+    return {
+        "same": layout,
+        "wall gone": edit(lambda d: d["walls"].pop(0)),
+        "wall added": edit(lambda d: d["walls"].append(wall)),
+        "wall twice": edit(lambda d: d["walls"].append(d["walls"][0])),
+        "cover moved": edit(move),
+        "cover made low or full": edit(flip),
+        "cover gone": edit(lambda d: d["covers"].pop(full)),
+    }
+
+
+@pytest.mark.parametrize("name", MAPS)
+def test_the_openness_map_from_counts_is_the_one_built_whole(name):
+    base = MAPS[name]()
+    counts = OpenCounts(base)
+    for what, layout in changes(base).items():
+        whole, counted = Arena(layout), Arena(layout, counts=counts)
+        assert counts.diff(counted.sight) is not None
+        assert np.array_equal(whole.open, counted.open), what
+        assert whole.lanes == counted.lanes, what
+
+
+def test_changed_blockers_count_repeats():
+    assert _changed(["a", "b", "b", "c"], ["b", "c", "c", "d"]) == ([0, 1], [1, 3])
+    assert _changed([], ["a"]) == ([], [0]) and _changed(["a"], ["a"]) == ([], [])
 
 
 def slowest_at_the_caps() -> Layout:

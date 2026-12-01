@@ -6,11 +6,12 @@ import numpy as np
 from scipy import ndimage
 from scipy.spatial import ConvexHull
 
-from app.layout import Layout, Point, Wall
+from app.layout import Cover, Layout, Point, Wall
 from app.rules.base import RuleContext, RuleResult, rule
 from app.rules.border import barrier_lines
 from app.rules.gaps import TOUCH_M, Gap, build_index, find_gaps, obstacles, to_edge
 from app.rules.grid import WALL_THICKNESS_M, Grid, _mark_capsule, _mark_polygon
+from app.rules.map_area import map_area
 from app.rules.passages import across_lanes, at_bends, closed_up, cover_slots, one_per_passage
 from app.rules.paths import distance_field
 
@@ -22,7 +23,8 @@ DEEP_M = 0.5  # and the floor this close is where the walk round starts
 SHUT_M = 0.05  # half the thickness of the line that shuts a gap
 ROUND_M = 2.0  # a walk round a cluster of covers stays this close to it
 NEAR_M = 0.4  # a pocket this close to `min_width_m` on the grid is measured exactly
-ON_LINE_STEP_M = 0.5  # a fence's middle line is tested this often along it
+ON_LINE_M = 0.01  # a fence's middle line this close to a barrier line lies on it
+PAST_END_M = WALL_THICKNESS_M / 2 + ON_LINE_M  # a border fence runs on past a corner
 
 
 @rule(9)
@@ -30,14 +32,14 @@ def passage_width(ctx: RuleContext) -> RuleResult:
     cfg = ctx.section("passage_width")
     min_m, shut_m = cfg["min_width_m"], cfg["closed_below_m"]
     # Widths are rounded to 0.1 m first so the shown numbers always match the verdict.
-    layout = held(ctx)
+    layout, grid, on_map = _held(ctx)
     index = build_index(obstacles(layout))
     gaps = find_gaps(ctx, min_m, index)
     narrow = [g for g in gaps if shut_m <= round(g.width, 1) < min_m]
     quiet: frozenset[int] = frozenset()
     if narrow:
         seams = [g for g in gaps if round(g.width, 1) < shut_m]
-        test = WalkTest(ctx, index, narrow, seams, cfg)
+        test = WalkTest(grid, on_map, index, narrow, seams, cfg)
         test.drop_clusters(narrow, index, min_m, shut_m)
         lanes = across_lanes(narrow, index, min_m, shut_m)
         narrow = sorted(
@@ -69,26 +71,82 @@ def held(ctx: RuleContext) -> Layout:
     """The layout with a wall on every line the invisible barrier holds, so a slit against an open
     edge counts like one against a wall. A fence on such a line is that line: two faces a few cm
     apart would read as a gap of their own."""
-    lines = barrier_lines(ctx.layout, ctx.grid, ctx.on_map, ctx.config)
+    return _held(ctx)[0]
+
+
+def _held(ctx: RuleContext) -> tuple[Layout, Grid, np.ndarray]:
+    """`held`, with the walk grid and map area of the layout less the fence parts on the lines.
+    The lines are found without fences first: a border fence moves the map area by a few cells
+    and can add a closing. A fence part left off the lines is read as drawn."""
+    base, grid, on_map = ctx.layout, ctx.grid, ctx.on_map
+    if any(c.fence for c in base.covers):
+        base = base.model_copy(update={"covers": [c for c in base.covers if not c.fence]})
+        grid, on_map = _grid_and_map(base, ctx)
+    lines = barrier_lines(base, grid, on_map, ctx.config)
     if not lines:
-        return ctx.layout
-    covers = [c for c in ctx.layout.covers if not (c.fence and _on_lines(c.points, lines))]
-    walls = [*ctx.layout.walls, *(Wall(a=a, b=b) for a, b in lines)]
-    return ctx.layout.model_copy(update={"walls": walls, "covers": covers})
+        return ctx.layout, ctx.grid, ctx.on_map
+    covers = [part for c in ctx.layout.covers for part in _off_lines(c, lines)]
+    if any(c.fence for c in covers):
+        base = ctx.layout.model_copy(update={"covers": covers})
+        grid, on_map = _grid_and_map(base, ctx)
+        lines = barrier_lines(base, grid, on_map, ctx.config)
+    walls = [*base.walls, *(Wall(a=a, b=b) for a, b in lines)]
+    return base.model_copy(update={"walls": walls}), grid, on_map
 
 
-def _on_lines(points: list[Point], lines: list[tuple[Point, Point]]) -> bool:
-    """Does the fence's middle line lie on the lines (within half a wall, its corners' overhang)?"""
-    if len(points) != 4:
-        return False
-    (a0, a1), (b0, b1) = (points[0], points[3]), (points[1], points[2])
-    a, b = ((a0[0] + a1[0]) / 2, (a0[1] + a1[1]) / 2), ((b0[0] + b1[0]) / 2, (b0[1] + b1[1]) / 2)
-    steps = max(ceil(hypot(b[0] - a[0], b[1] - a[1]) / ON_LINE_STEP_M), 1)
-    for k in range(steps + 1):
-        x, y = a[0] + (b[0] - a[0]) * k / steps, a[1] + (b[1] - a[1]) * k / steps
-        if min(to_edge(x, y, (*p, *q))[0] for p, q in lines) > WALL_THICKNESS_M / 2 + TOUCH_M:
-            return False
-    return True
+def _grid_and_map(layout: Layout, ctx: RuleContext) -> tuple[Grid, np.ndarray]:
+    grid = Grid.from_layout(layout)
+    return grid, map_area(layout, grid, ctx.config)
+
+
+def _off_lines(cover: Cover, lines: list[tuple[Point, Point]]) -> list[Cover]:
+    """The fence's parts off the barrier lines, each a fence of its own; any other cover as it is.
+    On a line means its middle line within `ON_LINE_M` across and `PAST_END_M` past an end."""
+    if not cover.fence or len(cover.points) != 4:
+        return [cover]
+    p0, p1, p2, p3 = cover.points
+    a, b = ((p0[0] + p3[0]) / 2, (p0[1] + p3[1]) / 2), ((p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2)
+    side = ((p3[0] - p0[0]) / 2, (p3[1] - p0[1]) / 2)
+    on = []
+    for p, q in lines:
+        length = hypot(q[0] - p[0], q[1] - p[1])
+        if length < 1e-9:
+            continue
+        vx, vy = (q[0] - p[0]) / length, (q[1] - p[1]) / length
+        across = [abs((e[0] - p[0]) * vy - (e[1] - p[1]) * vx) for e in (a, b)]
+        if max(across) > ON_LINE_M:
+            continue
+        sa, sb = ((e[0] - p[0]) * vx + (e[1] - p[1]) * vy for e in (a, b))
+        if abs(sb - sa) < 1e-9:
+            if -PAST_END_M <= sa <= length + PAST_END_M:
+                on.append((0.0, 1.0))
+            continue
+        t0, t1 = sorted(((-PAST_END_M - sa) / (sb - sa), (length + PAST_END_M - sa) / (sb - sa)))
+        if max(t0, 0.0) < min(t1, 1.0):
+            on.append((max(t0, 0.0), min(t1, 1.0)))
+    if not on:
+        return [cover]
+    kept, at = [], 0.0
+    for t0, t1 in sorted(on):
+        if t0 > at:
+            kept.append((at, t0))
+        at = max(at, t1)
+    kept.append((at, 1.0))
+    along = hypot(b[0] - a[0], b[1] - a[1])
+    out = []
+    for t0, t1 in kept:
+        if (t1 - t0) * along <= ON_LINE_M:
+            continue
+        ends = [(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) for t in (t0, t1)]
+        (ax, ay), (bx, by) = ends
+        points = [
+            (ax - side[0], ay - side[1]),
+            (bx - side[0], by - side[1]),
+            (bx + side[0], by + side[1]),
+            (ax + side[0], ay + side[1]),
+        ]
+        out.append(cover.model_copy(update={"points": points}))
+    return out
 
 
 class Reach:
@@ -127,21 +185,23 @@ class WalkTest:
     extra around a gap? All are shut together so two narrow doors don't vouch for each other.
     Walked on a fine grid of the exact walls and covers, cut to the map, with seams shut."""
 
-    def __init__(self, ctx: RuleContext, index, narrow: list[Gap], seams: list[Gap], cfg: dict):
+    def __init__(
+        self, grid: Grid, on_map: np.ndarray, index, narrow: list[Gap], seams: list[Gap], cfg: dict
+    ):
         self.detour_m, self.nook_m = cfg["detour_m"], cfg["nook_m"]
         self.reach = self.detour_m / 2 + DEEP_M + 1.0  # a walk round a gap stays this close
-        coarse = ctx.grid.cell_m
+        coarse = grid.cell_m
         step = round(coarse / FINE_M)
         xs = [g.middle[0] for g in narrow]
         ys = [g.middle[1] for g in narrow]
-        rows, cols = ctx.grid.shape
+        rows, cols = grid.shape
         # the area the tests can reach, on whole coarse cells so the map's outline lines up
         cr0 = max(floor((min(ys) - self.reach) / coarse), 0)
         cr1 = min(ceil((max(ys) + self.reach) / coarse), rows)
         cc0 = max(floor((min(xs) - self.reach) / coarse), 0)
         cc1 = min(ceil((max(xs) + self.reach) / coarse), cols)
         self.origin = (cc0 * coarse, cr0 * coarse)
-        on_map, blocked = ctx.on_map[cr0:cr1, cc0:cc1], ctx.grid.blocked[cr0:cr1, cc0:cc1]
+        on_map, blocked = on_map[cr0:cr1, cc0:cc1], grid.blocked[cr0:cr1, cc0:cc1]
         up = lambda m: np.repeat(np.repeat(m, step, axis=0), step, axis=1)  # noqa: E731
         base = up(~on_map & ~blocked)
         # open floor away from the map's edge: a free cell with the map all round it

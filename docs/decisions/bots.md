@@ -272,9 +272,11 @@ How often: of 36 placements of a 2 x 2 m cover around that doorway (x 18–23, y
 
 ## The digital sample reads 43%, not 51% (2026-12-01, #477)
 
-**Decision:** recorded, no code change. The digital sample's share depends on where its walls sit against the 0.5 m cell lines; on main it reads 43.1% (seed 0, 1000 per side), and the playtest stage pools it to 44.5%, just under the fair band. Neither 43% nor #358's 51.3% is a steady reading of this map. Paper doesn't move.
+**Status:** traced, no code change yet; what to do needs the user's call (options at the end). Not yet confirmed by the user.
 
-**The commit:** 28f1f39, "a wall that only touches a cell no longer blocks it" ([map area](map-area.md#float-noise-at-a-cell-edge-428)). Found by bisecting main's first-parent commits from #358's merge (2609b17), seed 0, 1000 rounds per side: every commit before it reads 51.3%, every commit from it on 43.1%. On today's main with that tolerance set back to 0 in the process, digital reads 51.3% again, so nothing later adds to it.
+**Finding:** before 28f1f39 the digital sample read fair at every grid alignment tried (48.4–53.7%). On main, the drawing as drawn, where some walls touch cell lines exactly, reads 43.1% (seed 0, 1000 per side), and the playtest stage pools it to 44.5% and 42.9% (seeds 0–3, 4–7), below the fair band. Paper doesn't move.
+
+**The commit:** 28f1f39, "a wall that only touches a cell no longer blocks it" ([map area](map-area.md#float-noise-at-a-cell-edge-428)), a rule itself not yet confirmed by the user. Found by bisecting main's first-parent commits from #358's merge (2609b17), seed 0, 1000 rounds per side: 2609b17 and the 3 commits tested between it and 28f1f39 (the last one its parent) read 51.3%; 28f1f39, the commit after it and main read 43.1%. On today's main with that tolerance set back to 0 in the process, digital reads 51.3% again, so nothing later adds to it.
 
 **Why (traced):**
 - The change frees 2 cells of the digital sample, each touched by a wall's edge exactly: x 54.0–54.5, y 19.0–19.5 and x 34.5–35.0, y 29.5–30.0. Nothing else in the arena changes: the same openness map, rush and careful lanes, hold spots and walk lengths.
@@ -296,14 +298,17 @@ How often: of 36 placements of a 2 x 2 m cover around that doorway (x 18–23, y
 | Digital, main | 43.1 | 45.9 | 50.4 | 52.1 | 46.4 | 53.0 | 52.2 | 52.3 | 52.4 | 48.4 | 49.6 |
 | Paper, main | 49.8 | 49.8 | 49.7 | 49.7 | | 49.8 | 49.8 | | | | |
 
-- Moves of 10 cm swing digital by up to 10 points. 28f1f39 changed the three readings with y not moved, where walls touch cell lines exactly (and 0.1, 0.1 by 0.1 point). Paper's rounds end in the spawns' standoff, so its lanes matter little.
-- The playtest stage (4 × 1000 per side, seeds 0–3 and 4–7), spawn_a side pooled: 50.4% and 49.3% before, 44.5% and 42.9% on main. The app's verdict for the digital sample turns from fair to unfair.
+- On main, moves of 10 cm swing digital by up to 10 points (before 28f1f39 by about 5). 28f1f39 changed the three readings with y not moved, where walls touch cell lines exactly (and 0.1, 0.1 by 0.1 point). Paper's rounds end in the spawns' standoff, so its lanes matter little.
+- The playtest stage (4 × 1000 per side, seeds 0–3 and 4–7), spawn_a side pooled: 50.4% and 49.3% before, 44.5% and 42.9% on main, below 45%.
 
-**Not a bug in either part:** 28f1f39 decides an exact touch the same way every time (its purpose); the bots then read a slightly different map and pick slightly different flank lanes. The cause is that one fixed flank lane per team, picked on 0.5 m cells, decides where every flanker walks in every round, so a half-metre shift of that lane moves the share by 4 to 6 points. This is the same kind of limit as the doorway cover above: a tiny change in the ground moves a lane or a spot all bots use.
+**No code bug found:** 28f1f39 decides an exact touch the same way every time (its purpose), and a cell a wall only touches is free ground; the bots then read a map 2 cells larger and pick slightly different flank lanes. What makes that matter is that one fixed flank lane per team, picked on 0.5 m cells, decides where every flanker walks in every round, so a half-metre shift of that lane moves the share by 4 to 6 points: the same kind of limit as the doorway cover above. Whether 43% is acceptable as this map's reading is the user's call.
 
 **Checked:** the recorded fix runs (paper, no cover on A, X near B) don't include the digital sample; `test_fix_runs_recorded.py` and `test_bot_games.py` pass on main. No behaviour changed here, so no eval row and no re-record.
 
-**Open (needs a rule):** whether the bots' share should hold steady under sub-cell moves, and how; for example, play each option on a few grid offsets and pool them, or pick flank lanes per round among near-equal routes. Either changes every seeded game, so the recorded fix runs would need a live re-record.
+**Options (for the user):**
+1. Keep 28f1f39's rule and accept 43% as the digital sample's reading on today's bots, noting it is sensitive to the grid. No code change.
+2. Change the exact-touch rule back to blocking (map area): digital returns to 51.3%, but #428 measured that this direction changes the questions of 68 rather than 19 of 6000 random outlines and adds a map that differs in pieces.
+3. Make the bots steadier under sub-cell moves: play each option on a few grid offsets and pool them, or pick flank lanes per round among near-equal routes. This changes every seeded game, so the three recorded fix runs need a live re-record (73 Luna requests, about $0.06 last time) and a time check against the 40 s fix-round budget.
 
 ## Playtest time at the size caps (2026-11-30, #384)
 

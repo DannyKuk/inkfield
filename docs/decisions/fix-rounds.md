@@ -328,7 +328,7 @@ Measured on 2026-11-30 with the rules engine, `validate`/`check_change`, the bot
 
 **Speed:** the closing search is the plain one: nearest wall end first, one walk per end with that closing shut. Two changes can't alter its answer, and a test runs it against the plain search on 300 random loose outlines (closings, walk and grid the same): a walk is a 4-connected labelling, the same areas as the move graph because a walk never cuts a corner; and a closing over ground nobody reaches isn't walked, since shutting cells off the walked ground can't cut any of it off. At the caps (250 × 250 m, 150 walls, 147 ends near the line) `open_edges` takes 0.4 s, against 6.3 s on the move graph and 2.0 s for the map's rules check; a timing test guards it. It is cached per layout, as the Openings step, the scene and the props each ask. (A first speed-up that labelled once with every closing shut differed on 49 of 300 random maps and was dropped.)
 
-**Follow-ups:** fence the parts of an edge that fit (#418); rule 9 against an open edge (#419); grow the map round the markers when there is no outline (#416); the box can shut a spawn into a corner (#417).
+**Follow-ups:** fence the parts of an edge that fit (#418); rule 9 against an open edge (#419); grow the map round the markers when there is no outline (#416, done: at fully open sides only, [map-area.md](map-area.md#the-map-grows-at-fully-open-sides-416)); the box can shut a spawn into a corner (#417).
 
 ### Cases
 

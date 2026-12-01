@@ -9,6 +9,7 @@ from scipy.ndimage import binary_dilation, binary_erosion, distance_transform_ed
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 
+from app.fixes.config import load_config as load_fix_config
 from app.layout import Layout
 from app.rules.config import Config, load_config
 from app.rules.grid import (
@@ -25,6 +26,8 @@ MAP_MARGIN_M = 0.2  # half a wall thickness
 # a cell centre on the box's edge, give or take float noise, is in the box
 _BOX_MARGIN_M = MAP_MARGIN_M + EDGE_TOLERANCE_M
 WAY_OUT_M = 2.0  # a box side moved to free a marker goes this much further: rule 9's narrowest way
+# a fully open side keeps a marker this far away: the keep-out plus half a fence
+GROW_M = load_fix_config()["validation"]["keep_out_m"] + MAP_MARGIN_M
 JOIN_BEHIND_DEG = 30.0  # a closing may point this far behind square to the wall end
 OUTLINE_REACH_M = 2.0  # a wall this close to the markers' ground can be the outline between them
 DOUBLE_M = 3.0  # a stroke this close alongside an outline wall is that outline drawn twice
@@ -164,13 +167,14 @@ def _box_cells(
 def _box_line(
     walls: tuple[Gap, ...], markers: tuple[Point, ...], size_m: Point, cell_m: float
 ) -> tuple[float, float, float, float]:
-    """Markers joined on the sheet (walls only) but not in the box: of the sides the smallest such
+    """The box grown round the markers (`_grown`). Then markers joined on the sheet (walls only)
+    but not in the box: of the sides the smallest such
     marker's ground runs against, the one that frees it adding the least ground moves out a cell
     at a time, then `WAY_OUT_M` on, so the way out is no slit. If none frees it alone, they all
     move out past the walls and the sides it then runs against are read again. A side stops at
     the sheet's edge."""
     points = np.array([p for w in walls for p in w] + list(markers), float)
-    line = np.concatenate([points.min(axis=0), points.max(axis=0)])
+    line = _grown(np.concatenate([points.min(axis=0), points.max(axis=0)]), walls, markers, size_m)
     blocked = np.zeros((max(1, ceil(size_m[1] / cell_m)), max(1, ceil(size_m[0] / cell_m))), bool)
     for a, b in walls:
         _mark_capsule(blocked, cell_m, a, b, WALL_THICKNESS_M / 2)
@@ -189,6 +193,29 @@ def _box_line(
 
 _OUT = np.array([-1.0, -1.0, 1.0, 1.0])  # the way each of x0, y0, x1, y1 moves out
 _PAST_WALLS = 3  # cells moved past the box line: a wall's cells reach at most one in
+
+
+def _grown(
+    line: np.ndarray, walls: tuple[Gap, ...], markers: tuple[Point, ...], size_m: Point
+) -> np.ndarray:
+    """Each fully open side (no wall within `GROW_M` inside it) that a marker is less than
+    `GROW_M` from, moved out to `GROW_M` from it. If the fence's line, half a fence inside the
+    sheet, stops a moving side short, none moves: no fence fits there."""
+    if not walls:
+        return line
+    # distances are signed outward, so further out is always larger
+    ends = np.array([p for w in walls for p in w], float)
+    walls_out = _OUT * np.concatenate([ends.min(axis=0), ends.max(axis=0)])
+    open_side = _OUT * line - walls_out >= GROW_M - EDGE_TOLERANCE_M
+    want = _OUT * (np.array(markers, float)[:, [0, 1, 0, 1]] + _OUT * GROW_M)
+    near = (want > _OUT * line + EDGE_TOLERANCE_M) & open_side
+    if not near.any():
+        return line
+    out = np.maximum(_OUT * line, np.where(near, want, -np.inf).max(axis=0))
+    room = _OUT * np.array([0.0, 0.0, *size_m]) - MAP_MARGIN_M
+    if ((out != _OUT * line) & (out > room + EDGE_TOLERANCE_M)).any():
+        return line
+    return _OUT * out
 
 
 class _Pen:

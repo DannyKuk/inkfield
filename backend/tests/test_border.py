@@ -138,6 +138,14 @@ def test_no_outline_refused_by_the_keep_out_still_gets_its_barriers():
     assert segments >= 3 and len(barriers) == segments
 
 
+def test_a_marker_on_a_fully_open_side_gets_room_for_its_border_fence():
+    # a C opening right; A on the box's left, 20 m from the walls: the left grows 4.2 m past it
+    c = [((30, 10), (40, 10)), ((30, 10), (30, 30)), ((30, 30), (40, 30))]
+    layout = make(size=(60.0, 40.0), walls=c, a=(10, 20), b=(35, 20), x=(15, 20))
+    labels = [o["label"] for o in borders_of(cards(layout))]
+    assert labels == ["Add a 111.1 m low fence along the open edge at (14.3, 7), 13 m from X"]
+
+
 @pytest.mark.parametrize(
     "name", ["digital-sketch", "planted-no-cover-a", "planted-x-near-b"]
 )  # closed outlines; the planted ones on the sheet's edge

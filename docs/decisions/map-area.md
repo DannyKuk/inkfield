@@ -432,7 +432,7 @@ At the question level, with the stroke 0.8 m out, main kept the outside without 
 | 9 | 0.41 m | middle, 0.35 to 0.39 | free | free | joined: over a wall's thickness the pieces are two strokes (#427) |
 | 10 | SLANTED, the right wall 1 to 2.5 m past the bottom corner ending 0.37 or 0.39 m from a stroke drawn again under the slant, a 0.34 m gap in that stroke at the end's foot | | 4 closings, the same questions, loss and open edges as drawn whole | 3 closings, as drawn whole | 3 |
 
-**Checks** (6000 maps each, against #447): pieces with gaps at the joints, short end pieces on 30% and 80% of walls, every wall in 2.5 m pieces: the questions, maps and closings are the same on every map, in pieces and drawn whole (no random map has an end on a joint gap). The 4 samples are unchanged.
+**Checks** (6000 maps each, against #447): pieces with gaps at the joints, short end pieces on 30% and 80% of walls, every wall in 2.5 m pieces, and #447's pieces set to the side and overlapping: the questions, maps and closings are the same on every map, in pieces and drawn whole (no random map has an end on a joint gap). The 4 samples are unchanged; the bots' recorded games are re-recorded for the new code and every game is the same.
 
 ## Answers that clash (#253)
 

@@ -245,6 +245,66 @@ def test_a_cover_does_not_hide_a_region_that_grows() -> None:
     assert kept_outside(edited, covers(BASE, OWN)).outside == []  # the cover already there
 
 
+def _on_slant(x: float) -> tuple[float, float]:
+    return (x, 33.0 + 3.0 * (x - 8.0) / 37.0)
+
+
+# Room S above the slant: door dA (x 22-24) in the slant to the answered ground, door d0 on top.
+ROOM_S = [
+    *WALLS[:2],
+    ((45.0, 36.0), _on_slant(24.0)),
+    (_on_slant(22.0), (8.0, 33.0)),
+    WALLS[3],
+    ((20.0, 28.0), _on_slant(20.0)),
+    ((26.0, 28.0), _on_slant(26.0)),
+    ((20.0, 28.0), (22.0, 28.0)),
+    ((24.0, 28.0), (26.0, 28.0)),
+]
+D0_SHUT = slanted([*ROOM_S, ((22.0, 28.0), (24.0, 28.0))]).walls
+IN_DA = Cover(points=[(21.0, 33.0), (25.0, 33.0), (25.0, 34.5), (21.0, 34.5)], height="low")
+
+
+@pytest.mark.parametrize("fence", [False, True], ids=["own crate", "approved fence"])
+def test_a_cover_does_not_hide_ground_a_wall_edit_joins_to_the_answered_region(
+    fence: bool,
+) -> None:
+    """Room S, once d0 is shut, is reached only through the answered ground: without the cover
+    in dA the answer would take it too, so it is dropped and S stays on the map."""
+    base = answered(make(**{**SLANTED, "walls": ROOM_S}))
+    assert base.outside == BASE.outside and int(taken(base, POINT).sum()) == SLANTED_LOST
+    crate = kept_outside(covers(base, IN_DA.model_copy(update={"fence": fence})), base)
+    assert crate.outside == BASE.outside
+    shut = kept_outside(crate.model_copy(update={"walls": D0_SHUT}), crate)
+    assert shut.outside == [] and off_and_barriers(shut)[0] == JOINED
+    out = kept_outside(covers(shut), shut)
+    assert out.outside == [] and off_and_barriers(out)[0] == JOINED
+    assert kept_outside(base.model_copy(update={"walls": D0_SHUT}), base).outside == []
+
+
+def test_answers_that_together_take_new_shared_ground_without_covers_are_all_dropped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """As the shared-ground test, but a cover shuts the new shared ground (cell 2) on the map as
+    it is: taking the cover out later would hand it over unasked."""
+    p, q = (1.0, 1.0), (3.0, 1.0)
+    crate = Cover(points=[(10.0, 10.0), (11.0, 10.0), (11.0, 11.0)], height="low")
+    base = make(size=(20.0, 20.0)).model_copy(update={"outside": [p, q], "covers": [crate]})
+    edit = base.model_copy(update={"theme": "desert"})
+
+    def lost_ground(layout: Layout, grid) -> np.ndarray:  # cell 0: p's region, 1: q's, 2: shared
+        cells = np.zeros((1, 3), bool)
+        for i, point in enumerate((p, q)):
+            cells[0, i] = point in layout.outside
+        both = layout.theme == "desert" and len(layout.outside) == 2
+        cells[0, 2] = both and not layout.covers
+        return cells
+
+    monkeypatch.setattr("app.agent.edit.lost_ground", lost_ground)
+    assert kept_outside(edit.model_copy(update={"outside": [p]}), base).outside == [p]  # alone
+    assert kept_outside(edit, base).outside == []  # together, without the cover: cell 2
+    assert kept_outside(base, base).outside == [p, q]
+
+
 THREE = answered(make(**THREE_QUESTIONS))
 
 

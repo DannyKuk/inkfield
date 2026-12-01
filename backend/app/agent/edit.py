@@ -41,26 +41,23 @@ def _union(a: np.ndarray, b: np.ndarray) -> np.ndarray:
 
 
 def _names_its_ground(edited: Layout, base: Layout, point: Point) -> bool:
-    """The point takes some ground within what it took on `base`, on the maps as they are or with
-    every cover taken out of both."""
-    now = taken(edited, point)
-    if now.any() and _within(now, taken(base, point)):
-        return True
-    open_edited, open_base = uncovered(edited), uncovered(base)
-    if open_edited is edited and open_base is base:
-        return False
-    now_open = taken(open_edited, point)
-    return bool(now_open.any()) and _within(now_open, taken(open_base, point))
+    """With every cover taken out of both maps, the point takes some ground and that lies within
+    what it took on `base`."""
+    now = taken(uncovered(edited), point)
+    return bool(now.any()) and _within(now, taken(uncovered(base), point))
 
 
 def _takes_nothing_new(out: Layout, base: Layout) -> bool:
-    """The kept points together take nothing the base's points together did not take on `base`,
-    with or without its covers."""
+    """The kept points together take nothing the base's points together did not take: without
+    covers on both maps, and on `out` as it is against `base` with or without its covers."""
+    open_out, open_base = uncovered(out), uncovered(base)
+    if open_out is out and open_base is base:
+        return _within(lost(out), lost(base))
+    then_open = lost(open_base)
+    if not _within(lost(open_out), then_open):
+        return False
     now, then = lost(out), lost(base)
-    if _within(now, then):
-        return True
-    open_base = uncovered(base)
-    return open_base is not base and _within(now, _union(then, lost(open_base)))
+    return _within(now, then) or _within(now, _union(then, then_open))
 
 
 def kept_outside(edited: Layout, base: Layout) -> Layout:

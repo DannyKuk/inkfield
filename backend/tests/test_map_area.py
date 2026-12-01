@@ -1573,13 +1573,15 @@ def test_a_piece_end_beside_a_gap_at_a_joint_is_left_as_drawn():
     assert cut_off_ground(split, grid) == cut_off_ground(whole, grid) == []
 
 
-# the first 20 maps, then maps where a stroke's sample faced a gap in the outline at a joint
+# the first 20 maps, then maps where a stroke's sample faced a gap in the outline at a joint, and
+# one where a free end's nearest point lay in such a gap
 @pytest.mark.parametrize(
     "seed",
     [
         *range(20),
         *(198, 242, 392, 996, 1205, 1529, 2158, 2237, 2256, 2362, 2387, 2728),
         *(3429, 3471, 3562, 4197, 4226, 4475, 4930, 5076, 5182, 5395, 5805),
+        4040,
     ],
 )
 def test_a_random_map_with_small_gaps_at_the_joints_is_asked_about_as_drawn_whole(seed):
@@ -1605,6 +1607,21 @@ def test_a_stroke_beside_a_gap_at_an_outline_joint_is_that_outline_drawn_twice(a
         layout = make(**dict(kw, walls=way(slant_with_gap(at, gap) + stroke)))
         assert len(find_outside_questions(layout)) == 1
         assert lost(answered(layout)) == drawn_whole
+
+
+@pytest.mark.parametrize("cut", [False, True], ids=["drawn-whole", "gap-at-the-foot"])
+def test_a_free_end_is_closed_to_the_foot_in_the_gap_at_a_joint(cut, way):
+    # the foot lies 28 degrees behind square, within the 30 allowed; in pieces the nearer piece
+    # end lies past 30 and the other one's joint was skipped since that straight wall comes nearer
+    angle = np.radians(118.0)
+    foot = np.array([10.0 + 2.0 * np.cos(angle), 10.0 + 2.0 * np.sin(angle)])
+    along = np.array([-np.sin(angle), np.cos(angle)])
+    at = lambda s: tuple(map(float, foot + s * along))  # noqa: E731
+    other = [(at(-4.0), at(-0.15)), (at(0.1), at(2.5))] if cut else [(at(-4.0), at(2.5))]
+    [(_, end)] = [
+        c for c in closings_of(way([((0.0, 10.0), (10.0, 10.0)), *other])) if c[0] == (10.0, 10.0)
+    ]
+    assert np.allclose(end, foot, atol=1e-3)
 
 
 def samples(walls: list, size: tuple = (40.0, 20.0)) -> dict[tuple, np.ndarray]:

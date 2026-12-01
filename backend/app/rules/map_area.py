@@ -386,16 +386,17 @@ def _outside_outline(
 
 @dataclass(frozen=True)
 class _Ends:
-    """Each wall end (a ends, then b ends) against each wall: where it sits and what it touches."""
+    """Each wall end (a ends, then b ends) against each wall, then each gap at a joint: where it
+    sits and what it touches."""
 
     ends: np.ndarray  # (ends, 2)
     owner: np.ndarray  # (ends,) its wall
-    raw: np.ndarray  # (ends, walls) the foot along the wall, unclipped, 0 to 1 on it
-    nearest: np.ndarray  # (ends, walls, 2) the nearest point on the wall
-    dist: np.ndarray  # (ends, walls) metres to it; its own wall inf
-    ahead: np.ndarray  # (ends, walls) it lies ahead of the end, or a little behind square
-    touch: np.ndarray  # (ends, walls) the end sits on that wall: joined there
-    runs: np.ndarray  # (walls,) a label per straight wall
+    raw: np.ndarray  # (ends, targets) the foot along the wall or gap, unclipped, 0 to 1 on it
+    nearest: np.ndarray  # (ends, targets, 2) the nearest point on it
+    dist: np.ndarray  # (ends, targets) metres to it; its own wall inf, a gap inf but within it
+    ahead: np.ndarray  # (ends, targets) it lies ahead of the end, or a little behind square
+    touch: np.ndarray  # (ends, targets) the end sits on that wall: joined there; never a gap
+    runs: np.ndarray  # (targets,) a label per straight wall, a gap its pieces'
 
     @property
     def joined(self) -> np.ndarray:
@@ -409,24 +410,46 @@ def _wall_ends(layout: Layout) -> _Ends:
     n = len(a)
     ends = np.concatenate([a, b])
     owner = np.tile(np.arange(n), 2)
-    d = b - a
-    length2 = np.maximum((d**2).sum(axis=1), 1e-12)
-    raw = ((ends[:, None, :] - a[None]) * d[None]).sum(axis=2) / length2
-    t = np.clip(raw, 0.0, 1.0)
-    nearest = a[None] + t[..., None] * d[None]
-    dist = np.hypot(*(ends[:, None, :] - nearest).transpose(2, 0, 1))
     # a closing runs on past the end (or a little behind square), never back along its own stroke
     outward = np.concatenate([a - b, b - a])
     outward /= np.maximum(np.hypot(*outward.T), 1e-12)[:, None]
-    along = ((nearest - ends[:, None, :]) * outward[:, None, :]).sum(axis=2)
-    square = -np.sin(np.radians(JOIN_BEHIND_DEG)) * dist
+    raw, nearest, dist, along = _feet(ends, outward, a, b - a)
+    behind_square = -np.sin(np.radians(JOIN_BEHIND_DEG))
+    square = behind_square * dist
     dist[np.arange(len(ends)), owner] = np.inf
     touch = dist <= WALL_THICKNESS_M  # (ends, walls): the wall end sits on that wall
-    runs = _straight_runs(ends, outward, owner, touch)
+    runs, joints = _straight_runs(ends, outward, owner, touch)
     # a short last piece lies on its own straight wall behind it: its own stroke, not a join
     behind = along < square - 1e-9  # pieces meeting exactly sit a rounding error apart
     touch &= ~behind | (runs[owner][:, None] != runs[None])
-    return _Ends(ends, owner, raw, nearest, dist, along >= square, touch, runs)
+    # the gap at a joint is that straight wall too, as drawn whole: a foot within it counts
+    k, f = joints.T
+    g_raw, g_nearest, g_dist, g_along = _feet(ends, outward, ends[k], ends[f] - ends[k])
+    ahead = np.concatenate([along >= square, g_along >= behind_square * g_dist], axis=1)
+    g_dist[(g_raw <= 0.0) | (g_raw >= 1.0)] = np.inf
+    return _Ends(
+        ends,
+        owner,
+        np.concatenate([raw, g_raw], axis=1),
+        np.concatenate([nearest, g_nearest], axis=1),
+        np.concatenate([dist, g_dist], axis=1),
+        ahead,
+        np.concatenate([touch, np.zeros(g_dist.shape, bool)], axis=1),
+        np.concatenate([runs, runs[owner[k]]]),
+    )
+
+
+def _feet(
+    ends: np.ndarray, outward: np.ndarray, a: np.ndarray, d: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Per end and segment a + t d: the foot's t unclipped, the nearest point, metres to it, and
+    metres it lies on along the end's outward direction."""
+    length2 = np.maximum((d**2).sum(axis=1), 1e-12)
+    raw = ((ends[:, None, :] - a[None]) * d[None]).sum(axis=2) / length2
+    nearest = a[None] + np.clip(raw, 0.0, 1.0)[..., None] * d[None]
+    dist = np.hypot(*(ends[:, None, :] - nearest).transpose(2, 0, 1))
+    along = ((nearest - ends[:, None, :]) * outward[:, None, :]).sum(axis=2)
+    return raw, nearest, dist, along
 
 
 def _closings(
@@ -453,9 +476,9 @@ def _skip_joints(
     max_gap_m: float,
 ) -> None:
     """Rule out, in `to`, each free end's nearest wall while that nearest point is the wall's end
-    on a straight wall (all its pieces) that comes nearer. The joint is a point of the nearer wall
-    too, so a wall in pieces closes as the same wall drawn whole."""
-    n = len(runs)
+    on a straight wall (all its pieces and gaps) that comes nearer. The joint is a point of the
+    nearer wall too, so a wall in pieces closes as the same wall drawn whole."""
+    n = len(owner) // 2
     order = np.argsort(runs, kind="stable")
     starts = np.flatnonzero(np.diff(np.concatenate([[-1], runs[order]])))
     while rows.size:
@@ -475,8 +498,9 @@ def _skip_joints(
 
 def _straight_runs(
     ends: np.ndarray, outward: np.ndarray, owner: np.ndarray, touch: np.ndarray
-) -> np.ndarray:
-    """A label per wall: pieces end to end that run straight on share one."""
+) -> tuple[np.ndarray, np.ndarray]:
+    """A label per wall: pieces end to end that run straight on share one; and each such joint's
+    two ends, (joints, 2)."""
     n = touch.shape[1]
     joint, other = np.nonzero(touch)
     meet = other[:, None] + [0, n]
@@ -489,7 +513,9 @@ def _straight_runs(
     onward &= ((ends[own_far, None] - ends[meet]) * outward[meet]).sum(axis=2) > 0
     pairs = onward.any(axis=1)
     graph = csr_matrix((np.ones(pairs.sum()), (owner[joint[pairs]], other[pairs])), shape=(n, n))
-    return connected_components(graph)[1]
+    row, col = np.nonzero(onward)
+    joints = np.unique(np.sort(np.stack([joint[row], meet[row, col]], axis=1), axis=1), axis=0)
+    return connected_components(graph)[1], joints.reshape(-1, 2)
 
 
 def _drawn_in(

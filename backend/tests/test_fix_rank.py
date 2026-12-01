@@ -10,6 +10,7 @@ from app.bots import run
 from app.fixes import cards as cards_module
 from app.fixes import rank as rank_module
 from app.fixes import round as round_module
+from app.fixes import validate as validate_module
 from app.fixes.actions import parse_actions
 from app.fixes.rank import BotProgress, BotRound, failing_must, gap, improves, meets_goal, rank
 from app.layout import Layout
@@ -404,9 +405,17 @@ def test_an_option_split_over_idle_workers_plays_as_one_worker(base, monkeypatch
     assert {r.capped for _, r in played[0]} == {ticks == 10}
 
 
+def checked_in_a_worker(before, after, before_results=None):
+    """`check_change`, refusing to run in the test's own process (the pool's runs it elsewhere)."""
+    assert os.getpid() != int(os.environ["CHECKS_STAY_OUT_OF"]), "a check ran in the main process"
+    return validate_module.check_change(before, after, before_results)
+
+
 def test_on_a_large_map_validation_runs_in_the_pool_with_the_same_outcome(base, monkeypatch):
-    """Refusals, versions and their rules as when validated in place."""
+    """Refusals, versions and their rules as when validated in place; none checked in place."""
     monkeypatch.setattr(rank_module, "_LARGE_MAP_CELLS", 0)
+    monkeypatch.setenv("CHECKS_STAY_OUT_OF", str(os.getpid()))
+    monkeypatch.setattr(rank_module, "check_change", checked_in_a_worker)
 
     def move(by):
         return parse_actions(3, [{"action": "move_cover", "index": 0, "by": by}])
@@ -414,7 +423,9 @@ def test_on_a_large_map_validation_runs_in_the_pool_with_the_same_outcome(base, 
     grow = parse_actions(3, [{"action": "resize_cover", "index": 1, "factor": 1.2}])
     proposals = [move([1.0, 0.5]), move([30.0, 0.0]), grow, move([1.0, 0.5])]
     seen = []
-    for workers in (1, 2):
+    for workers in (2, 1):
+        if workers == 1:
+            monkeypatch.undo()
         with BotRound(PAPER, 3, base, PAPER_CHECK, rounds_per_side=10, workers=workers) as bots:
             assert bots._large == (workers > 1)
             refusals = bots.test(proposals)

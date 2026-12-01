@@ -1,8 +1,5 @@
 """A saved edit: the `outside` answers that still hold on the edited map."""
 
-from collections.abc import Callable
-from functools import partial
-
 import numpy as np
 
 from app.layout import Layout, Point
@@ -20,11 +17,11 @@ def taken(layout: Layout, point: Point) -> np.ndarray:
     return lost(layout.model_copy(update={"outside": [point]}))
 
 
-def unfenced(layout: Layout) -> Layout:
-    """`layout` without its approved fences: the ground an answer names behind a fenced gap."""
-    if not any(c.fence for c in layout.covers):
+def uncovered(layout: Layout) -> Layout:
+    """`layout` without its covers: the ground an answer names, as the walls draw it."""
+    if not layout.covers:
         return layout
-    return layout.model_copy(update={"covers": [c for c in layout.covers if not c.fence]})
+    return layout.model_copy(update={"covers": []})
 
 
 def _within(inner: np.ndarray, outer: np.ndarray) -> bool:
@@ -35,21 +32,6 @@ def _within(inner: np.ndarray, outer: np.ndarray) -> bool:
     return not (inner[:rows, :cols] & ~outer[: inner.shape[0], : inner.shape[1]]).any()
 
 
-def _holds(edited: Layout, base: Layout, ground: Callable[[Layout], np.ndarray]) -> bool:
-    """What `ground` takes on `edited` is not empty and lies within what it took on `base`, on
-    the maps as they are or, with the fences, within either and without them within the open."""
-    now, then = ground(edited), ground(base)
-    if now.any() and _within(now, then):
-        return True
-    open_edited, open_base = unfenced(edited), unfenced(base)
-    if open_edited is edited and open_base is base:
-        return False
-    now_open, then_open = ground(open_edited), ground(open_base)
-    if not (now_open.any() and _within(now_open, then_open)):
-        return False
-    return _within(now, _union(then, then_open))
-
-
 def _union(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     """Cells in either grid; both start top-left with the same cell size."""
     out = np.zeros(np.maximum(a.shape, b.shape), bool)
@@ -58,23 +40,42 @@ def _union(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return out
 
 
-def kept_outside(edited: Layout, base: Layout) -> Layout:
-    """`edited` with only the points that were answered on `base` and take no ground there that
-    they did not take on `base`; any other point is dropped, so its ground stays on the map.
+def _names_its_ground(edited: Layout, base: Layout, point: Point) -> bool:
+    """The point takes some ground within what it took on `base`, on the maps as they are or with
+    every cover taken out of both."""
+    now = taken(edited, point)
+    if now.any() and _within(now, taken(base, point)):
+        return True
+    open_edited, open_base = uncovered(edited), uncovered(base)
+    if open_edited is edited and open_base is base:
+        return False
+    now_open = taken(open_edited, point)
+    return bool(now_open.any()) and _within(now_open, taken(open_base, point))
 
-    When that fails, both maps are compared without their approved fences too: a fence shuts the
-    ground its gap's answer names, and taking the fence out must not hand that ground to the map
-    unasked.
+
+def _takes_nothing_new(out: Layout, base: Layout) -> bool:
+    """The kept points together take nothing the base's points together did not take on `base`,
+    with or without its covers."""
+    now, then = lost(out), lost(base)
+    if _within(now, then):
+        return True
+    open_base = uncovered(base)
+    return open_base is not base and _within(now, _union(then, lost(open_base)))
+
+
+def kept_outside(edited: Layout, base: Layout) -> Layout:
+    """`edited` with only the points that were answered on `base` and still name the ground they
+    named there; any other point is dropped, so its ground stays on the map.
+
+    A cover never changes what an answer names: one across its gap shuts that ground, and taking
+    the cover out must not hand that ground to the map unasked.
     Together the kept points may also take ground markers reach only through their regions; if
-    that is more than the base's answers took together, every point is dropped."""
+    they take anything the base's answers did not, every point is dropped."""
     answered = {tuple(p) for p in base.outside}
-    kept = []
-    for point in edited.outside:
-        if tuple(point) not in answered:
-            continue
-        if _holds(edited, base, partial(taken, point=point)):
-            kept.append(point)
+    kept = [
+        p for p in edited.outside if tuple(p) in answered and _names_its_ground(edited, base, p)
+    ]
     out = edited.model_copy(update={"outside": kept})
-    if kept and not _holds(out, base, lost):
+    if kept and not _takes_nothing_new(out, base):
         return edited.model_copy(update={"outside": []})
     return out

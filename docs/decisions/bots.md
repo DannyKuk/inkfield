@@ -286,6 +286,8 @@ On main the first batch of the city map took 73 s and each later one as long; wi
 
 ## A fix round's bot work under 40 s at the size caps (2026-12-01, #404)
 
+#404 changed three things in the bots' pool (re-tests split over idle workers, a faster tick, openness maps counted from the round's map), which made a fix round's bot work at the size caps about 1.9 to 2.3 times faster on city, open, walls and dense (city 29.1 → 15.3 s, open 30.5 → 13.4 s, walls 25.7 → 13.8 s, dense 31.9 → 17.2 s) and about 1.5 times on band (123.3 → 83.6 s), quiet machine, because the 3 re-tests no longer leave 5 of 8 workers idle, each tick does less work, and an option counts only the blockers it changed instead of building its openness map again.
+
 **Decision:** three more changes that leave every result unchanged: idle workers share an option's seeds, a faster tick, and openness maps counted from the round's map. Scope: city, open, walls and dense (band is #434).
 
 - **Idle workers share an option** (`BotRound._play_parts`): with fewer options than workers (the 3 re-tests on 8 workers), each option's seeds go to 2 or 3 workers in consecutive parts, and the result keeps the pairs a single play would: in seed order, up to the pair that reaches the tick cap. A part stops once its own ticks reach the cap (the ticks before it only add to that). A re-test's parts cover 1.1 times the pairs its first play needed; if that falls short, the rest plays on with the cap left.
@@ -293,29 +295,21 @@ On main the first batch of the city map took 73 s and each later one as long; wi
 - **Openness maps counted** (`OpenCounts` in `arena.py`): on a map of 100,000 cells or more, `BotRound.warm()` starts the workers when the round starts, and each counts, for each probe of the openness map, how many walls, cover edges and full covers hide each cell from it (2.7 to 8.4 CPU s once per worker; this runs while the first model call does). An option's openness map then counts only the blockers its change took away or added (up to 64; more and it is built whole): a cell is hidden when its count is above zero, which is what `PairSight._blocked_cells` decides. City: 1.5 CPU s → about 0.02 s an option.
 - **Same results, checked:** 200 seeded rounds per arrangement (with frames every 50) and capped plays at 1000 and 4000 per side on the paper and digital samples, city, open, walls, dense and band equal main's; a real fix round of 2 × 3 cover moves with variants (30 options) on city, open and dense ranks the same options with the same playtests and cards as main; the 261 recorded bot games are identical (only the code fingerprint changed); tests compare parts with a whole capped run (cap reached inside a part, on a part's last pair, on the last pair, never), an option split over idle workers (with the counts) with one worker, and openness maps from counts with whole ones on both samples and a crowded map (walls and full covers gone, added, doubled, moved, made low or full).
 
-**Two benchmarks.** Both time the pool's work (`BotRound._play`) of a fix round as #384 laid it out: 2 calls of 15 options at 1000 rounds per side, then 3 re-tests at 4000, 8 workers, 15 s idle after `warm()` standing in for the first model call, failing counts given as validation gives them. *Same layout*: the 30 options are copies of the map (#384 and the first part of #404). *30 changes*: each option moves one cover by up to 3 m (not validated, so it runs on every map). The second is the yardstick: a round's options are all different changes, and on copies the openness counts find nothing changed, so same layout flatters them. Neither benchmark dominates the other otherwise: same-layout city read 50.9 s on this branch at load 41 to 53 and 15.2 s at load 9 to 11; main read 63.0 s at load 34 to 41 and 30.1 s at load 4 to 5. The machine's load, not the benchmark, made the difference.
+**Two benchmarks.** Both time the pool's work (`BotRound._play`) of a fix round as #384 laid it out: 2 calls of 15 options at 1000 rounds per side, then 3 re-tests at 4000, 8 workers, 15 s idle after `warm()` standing in for the first model call, failing counts given as validation gives them. *Same layout*: the 30 options are copies of the map (#384 and the first part of #404). *30 changes*: each option moves one cover by up to 3 m (not validated, so it runs on every map); every option's layout differs from the map, but on walls, dense and band the moved covers lie off every path the bots walk (their lanes and rounds stay the same, the openness maps change), so there the plays equal the same layout's and only the arena work differs. *30 changes* is the realistic one: a round's options are all different changes, and on copies the openness counts find nothing changed.
 
-**Measured under load** (other agents' tests beside it; wall time, the workers' CPU, the 1-minute load at start and end; main and branch one after the other; every option's results hashed and equal to main's on city, open and walls, and to #434's on dense and band, whose seeded games equal main's). The CPU here includes each worker counting the whole map once:
-
-| Map | Same layout, main | Same layout, #404 | 30 changes, main | 30 changes, #404 |
-|---|---|---|---|---|
-| City | 30.1 s, 174 CPU s (4 to 5) | 15.2 s, 144 CPU s (11 to 9) | 31.3 s, 176 CPU s (7 to 8) | 18.8 s, 162 CPU s (27 to 25) |
-| Open | 67.7 s, 218 CPU s (53 to 56) | 13.2 s, 120 CPU s (9 to 8) | 30.6 s, 184 CPU s (10 to 8) | 15.7 s, 131 CPU s (24 to 17) |
-| Walls | 53.5 s, 186 CPU s (69 to 49) | 13.5 s, 166 CPU s (7 to 7) | 26.5 s, 153 CPU s (7 to 7) | 14.5 s, 176 CPU s (17 to 15) |
-| Dense | 31.8 s, 189 CPU s (40 to 22) | 20.9 s, 201 CPU s (11 to 11) | 54.4 s, 232 CPU s (39 to 48) | 16.5 s, 197 CPU s (15 to 12) |
-| Band | 175.8 s, 854 CPU s (13 to 28) | 89.1 s, 771 CPU s (11 to 13) | 154.0 s, 862 CPU s (19 to 23) | 84.8 s, 773 CPU s (12 to 11) |
-
-Band is #434: here every worker counts the band map whole (about 45 CPU s) before its first option. A real round of 2 × 3 cover moves with their variants (30 options, validated) also ranks the same with the same playtests as main, its bots at 26.5 s on city, 27.4 s on open and 31.7 s on dense (main 51.4, 35.5 and 49.4 s, loaded); walls has no real round (its spawns are sealed in, so every change is refused).
-
-**Quiet machine:** TO FILL IN, both benchmarks, main and #404, every map:
+**Quiet machine** (2026-12-01, one run at a time, nothing else heavy running, main = f040cfa and this branch at bbb5fd1 interleaved per map; wall time and the workers' CPU; every result hash equal to main's):
 
 | Map | Same layout, main | Same layout, #404 | 30 changes, main | 30 changes, #404 |
 |---|---|---|---|---|
-| City | TO FILL IN | TO FILL IN | TO FILL IN | TO FILL IN |
-| Open | TO FILL IN | TO FILL IN | TO FILL IN | TO FILL IN |
-| Walls | TO FILL IN | TO FILL IN | TO FILL IN | TO FILL IN |
-| Dense | TO FILL IN | TO FILL IN | TO FILL IN | TO FILL IN |
-| Band | TO FILL IN | TO FILL IN | TO FILL IN | TO FILL IN |
+| City | 29.1 s, 173 CPU s | 15.1 s, 140 CPU s | 29.1 s, 172 CPU s | 15.3 s, 141 CPU s |
+| Open | 30.5 s, 183 CPU s | 13.2 s, 120 CPU s | 30.5 s, 182 CPU s | 13.4 s, 121 CPU s |
+| Walls | 25.8 s, 153 CPU s | 13.7 s, 168 CPU s | 25.7 s, 153 CPU s | 13.8 s, 169 CPU s |
+| Dense | 31.9 s, 190 CPU s | 16.9 s, 197 CPU s | 31.9 s, 190 CPU s | 17.2 s, 200 CPU s |
+| Band | 122.7 s, 806 CPU s | 80.6 s, 743 CPU s | 123.3 s, 812 CPU s | 83.6 s, 764 CPU s |
+
+The CPU includes each worker counting the whole map once: on walls and dense that is more CPU than main spends, on band about 45 CPU s a worker before its first option (#434 shares the counting). The first part of #404 measured main's city at 48 to 53 s "quiet" on the same benchmark; #435's own script on today's main gives 33 s, so that gap came from the machine at the time, not the code or the benchmark.
+
+**Under load** (other agents' tests beside it, same benchmarks, 30 changes): city 31.3 → 18.8 s, open 30.6 → 15.7 s, walls 26.5 → 14.5 s, dense 54.4 → 16.5 s, band 154.0 → 84.8 s. A real round of 2 × 3 cover moves with their variants (30 options, validated) also ranks the same with the same playtests as main, its bots at 26.5 s on city, 27.4 s on open and 31.7 s on dense (main 51.4, 35.5 and 49.4 s, loaded); walls has no real round (its spawns are sealed in, so every change is refused).
 
 **Not done here:** validation of each option in the main process (95 to 160 s a round at the caps) is #432; band is #434.
 

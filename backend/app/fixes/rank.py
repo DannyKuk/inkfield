@@ -254,7 +254,7 @@ class BotRound:
 
     def warm(self) -> None:
         """On a large map, the workers share counting its blockers for the openness maps while
-        the first model call runs; options use the counts once they are all in."""
+        the first model call runs; the first options wait for all the counts."""
         if self._shared or not self._large:
             return
         shape = Grid.from_layout(self.before).shape
@@ -425,6 +425,7 @@ class BotRound:
         ends: list[int] = []  # the last seed the parts cover, per option
         failing: list[int | None] = [None] * len(jobs)
         pending: dict[Future, tuple[int, int]] = {}
+        wait(self._counting)  # the counting runs first on every worker, so this costs little
         counted = self._counted
 
         def submit(i: int, start: int, stop: int, max_ticks: float) -> None:

@@ -364,11 +364,43 @@ def test_a_grown_side_clears_the_outermost_wall_by_2_4_m():
             x=(20.0, 6.0),
         ),
         make(**dict(SLANTED, x=(9.0, 31.5))),  # X in the gap's mouth: the closing is in the way
+        make(  # the room's left wall in pieces, a 0.3 m gap at the joint in line with A
+            size=(40.0, 30.0),
+            walls=[((5.0, 5.0), (35.0, 5.0)), ((35.0, 5.0), (35.0, 25.0))]
+            + [
+                ((35.0, 25.0), (5.0, 25.0)),
+                ((5.0, 25.0), (5.0, 15.15)),
+                ((5.0, 14.85), (5.0, 5.0)),
+            ],
+            a=(7.0, 15.0),
+            b=(30.0, 20.0),
+            x=(20.0, 10.0),
+        ),
     ],
-    ids=["digital", "paper", "digital-a-near-bottom", "closed-room", "x-in-a-gap"],
+    ids=["digital", "paper", "digital-a-near-bottom", "closed-room", "x-in-a-gap", "joint-gap"],
 )
 def test_a_closed_outline_never_moves(layout):
     assert box_line(layout) == plain_line(layout)
+
+
+def test_a_wall_in_pieces_with_a_gap_at_the_joint_grows_as_drawn_whole():
+    # a U open at the top; its left wall in two pieces 0.3 m apart, A 2 m inside, in line with them
+    right = [((5.0, 35.0), (45.0, 35.0)), ((45.0, 35.0), (45.0, 5.0))]
+    pieces = [((5.0, 12.0), (5.0, 24.85)), ((5.0, 25.15), (5.0, 35.0)), *right]
+    whole = [((5.0, 12.0), (5.0, 35.0)), *right]
+    kw = dict(size=(60.0, 45.0), a=(7.0, 25.0), b=(40.0, 25.0), x=(25.0, 20.0))
+    cut, drawn = make(walls=pieces, **kw), make(walls=whole, **kw)
+    assert box_line(cut) == box_line(drawn) == plain_line(drawn)
+    assert [(r.passed, r.value) for r in check(cut)] == [(r.passed, r.value) for r in check(drawn)]
+
+
+@pytest.mark.parametrize("side", [5.8, 6.3, 7.1, 8.8, 9.3])
+def test_a_marker_exactly_4_2_m_from_a_side_never_grows_it(side):
+    # A 4.2 m right of a wall end that sets the left side, give or take float noise
+    walls = [((side, 2.0), (side, 4.0)), ((20.0, 5.0), (20.0, 12.0))]
+    a = (round(side + 4.2, 1), 15.0)
+    layout = make(size=(40.0, 30.0), walls=walls, a=a, b=(30.0, 20.0), x=(25.0, 15.0))
+    assert box_line(layout)[0] == side
 
 
 def test_a_wall_along_the_line_to_a_side_blocks_it_and_one_beyond_it_does_not():
@@ -376,6 +408,15 @@ def test_a_wall_along_the_line_to_a_side_blocks_it_and_one_beyond_it_does_not():
     a, b = np.array([[0.0, 0.0], [0.0, 5.0]]), np.array([[0.0, 2.0], [0.0, 7.0]])
     assert _crossing((0.0, 1.0), (0.0, 4.0), a, b).tolist() == [True, False]
     assert _crossing((0.0, 1.0), (0.0, 1.0), a, b).tolist() == [True, False]  # a marker on it
+
+
+@pytest.mark.parametrize("a_x, left", [(4.3, 4.3), (4.5, 4.5 - 4.2)])
+def test_a_side_grown_past_the_fences_line_on_the_sheet_grows_none(a_x, left):
+    # the fence's line keeps 0.2 m inside the sheet: A at 4.3 wants the left at 0.1, so nothing
+    # grows; at 4.5 the left reaches 0.3 and grows
+    walls = [((20.0, 5.0), (20.0, 12.0))]
+    layout = make(size=(40.0, 30.0), walls=walls, a=(a_x, 20.0), b=(30.0, 20.0), x=(25.0, 15.0))
+    assert box_line(layout)[0] == pytest.approx(left)
 
 
 def test_the_sheet_stopping_one_side_short_grows_none():

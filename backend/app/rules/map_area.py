@@ -216,30 +216,36 @@ def _grown(
 ) -> np.ndarray:
     """Each side a marker is less than `GROW_M` from, with no wall or closing across the straight
     line square to it, moved out to `GROW_M` from it and at least `CLEAR_M` past the walls. If
-    the sheet stops any side short, none moves: no fence fits there anyway."""
+    the sheet stops any side short of the fence's line, none moves: no fence fits there."""
     if not walls:
         return line
     # distances are signed outward, so further out is always larger
     want = _OUT * (np.array(markers, float)[:, [0, 1, 0, 1]] + _OUT * GROW_M)
-    near = want > _OUT * line
+    near = want > _OUT * line + EDGE_TOLERANCE_M
     if not near.any():
         return line
     plain = Layout.model_construct(walls=[Wall.model_construct(a=a, b=b) for a, b in walls])
-    stops = [*walls, *_closings(plain, max_gap_m)]
+    ends = _wall_ends(plain)
+    # an end within a wall's thickness of a wall is joined to it: the bit between is wall too
+    k, w = np.nonzero(ends.touch[:, : len(walls)])
+    joins = [(ends.ends[i], ends.nearest[i, j]) for i, j in zip(k, w, strict=True)]
+    stops = [*walls, *joins, *_closings(plain, max_gap_m, ends)]
     a, b = np.array([s[0] for s in stops], float), np.array([s[1] for s in stops], float)
     out = _OUT * line
     for (x, y), wants, faces in zip(markers, want, near, strict=True):
         feet = ((line[0], y), (x, line[1]), (line[2], y), (x, line[3]))
-        for k in np.flatnonzero(faces):
-            if not _crossing((x, y), feet[k], a, b).any():
-                out[k] = max(out[k], wants[k])
+        for side in np.flatnonzero(faces):
+            if not _crossing((x, y), feet[side], a, b).any():
+                out[side] = max(out[side], wants[side])
     moved = out != _OUT * line
     if not moved.any():
         return line
-    ends = np.array([p for w in walls for p in w], float)
-    walls_out = _OUT * np.concatenate([ends.min(axis=0), ends.max(axis=0)])
+    points = np.array([p for w in walls for p in w], float)
+    walls_out = _OUT * np.concatenate([points.min(axis=0), points.max(axis=0)])
     out = np.where(moved, np.maximum(out, walls_out + CLEAR_M), out)
-    if (out > _OUT * np.array([0.0, 0.0, *size_m])).any():
+    # the fence's line keeps half a fence inside the sheet
+    room = _OUT * np.array([0.0, 0.0, *size_m]) - MAP_MARGIN_M
+    if (moved & (out > room + EDGE_TOLERANCE_M)).any():
         return line
     return _OUT * out
 

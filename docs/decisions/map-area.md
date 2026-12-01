@@ -447,9 +447,9 @@ Code: `box_line` and `_Pen` in `app/rules/map_area.py` (used by `_box` and by th
 
 **Rule.**
 
-1. **When a side moves.** A spawn or X is less than 4.2 m from a side of the box (the 4 m keep-out plus half a fence), and it faces open ground: no wall, and no closing (a gap of 4 m or less), crosses the straight line from it square to that side. An outline wall or a pen gap blocks that line, so a closed outline never moves. Any wall blocks it, so a short wall between a marker and an open side also stops the growth (accepted, as #417's row 9).
+1. **When a side moves.** A spawn or X is less than 4.2 m from a side of the box (the 4 m keep-out plus half a fence), and it faces open ground: no wall, and no closing (a gap of 4 m or less), crosses the straight line from it square to that side. An outline wall or a pen gap blocks that line, and so does the gap where a wall end touches another wall (within a wall's thickness, as at a joint between pieces, which the walk grid shuts too), so a closed outline never moves, drawn whole or in pieces. "Less than" allows for float noise (1e-9 m, as #428): a marker exactly 4.2 m away never moves its side. Any wall blocks it, so a short wall between a marker and an open side also stops the growth (accepted, as #417's row 9).
 2. **How far.** The side moves out until every such marker is 4.2 m from it. If a wall then sits less than 2.4 m inside the new line, the side goes on to 2.4 m past the outermost wall, so wall and fence leave 2 m clear between them (rule 9's narrowest). The other sides stay put.
-3. **The sheet.** If the sheet's edge stops any side short, nothing grows: no fence fits there anyway.
+3. **The sheet.** If the fence's line (0.2 m inside the sheet's edge, as #414 puts it) stops any side that moves short, nothing grows: no fence fits there anyway.
 4. **Order.** Growing comes first; #417's pen check then runs on the grown box.
 5. **The grown ground is map ground.** The map area, the rules, the bots, the outside question and the border's line and barrier all read the grown box. The barrier moves out with it.
 6. **No walls.** Unchanged: the map is the whole sheet.
@@ -478,9 +478,11 @@ Ground reached round a wall end that touched the old box joins the map (row 8). 
 
 **Choices not taken.** Every side within 4.2 m of a marker (not just the ones it faces): on row 7 the right side pulled in a strip behind the outline wall and rule 1 went pass → fail. The whole box 4.2 m out: the ground round an outline joined the map (walk 1592 → 2560 m² on one variant). 4.0 m left the fence 3.8 m away, refused on every map tried. Without the 2.4 m clearance, 22 of the 99 grown maps got less fence than before (slits at the new line); with it, 9. Growing as far as the sheet allows lost row 6's card. Moving only the fence's line, not the map, left the barrier through the spawn or let players walk on ground no rule checks.
 
-**Speed.** Growing is a few segment tests per marker, plus the closings when a marker is near a side, inside the cached `box_line`. Uncached, best of 5: 0.3 ms on case 3 (`box_line` 1.2 ms), nothing on the samples, 2.4 ms at the caps (150 walls, a spawn near the open side; `box_line` 13 ms).
+**Review fixes** (joint gaps, the fence's line at the sheet, the custom gap, float noise at 4.2 m): every number above re-measured, none changed.
 
-Code: `_grown` in `app/rules/map_area.py`, called from `_box_line` before the pen check; the closings use the rules config's `max_gap_m`. Tests: the growth tests in `backend/tests/test_map_area.py`, the border cards in `test_border.py` (case 8, case 8b, rows 8 and 10), row 8's ground in `test_map_area_question.py`.
+**Speed.** Growing is a few segment tests per marker, plus the closings when a marker is near a side, inside the cached `box_line`. Uncached, best of 5: 0.3–0.4 ms on case 3 (`box_line` 1.2–1.6 ms), nothing on the samples, 2.4–3.4 ms at the caps (150 walls, a spawn near the open side; `box_line` 13–18 ms; two runs on a busy machine).
+
+Code: `_grown` in `app/rules/map_area.py`, called from `_box_line` before the pen check; the closings use the rules config's `max_gap_m`, passed on by `map_area` and the border's `open_edges` (a custom gap moves the map and the fence's line together). Tests: the growth tests in `backend/tests/test_map_area.py`, the border cards in `test_border.py` (case 8, case 8b, rows 8 and 10), row 8's ground in `test_map_area_question.py`.
 
 ## Float noise at a cell edge (#428)
 

@@ -24,12 +24,13 @@ from app.layout import Layout, Wall
 from app.rules.base import check
 from app.rules.border import _open_edges, open_edges
 from app.rules.border import at_the_box as walls_and_covers_at_the_box
+from app.rules.config import load_config
 from app.rules.grid import Grid
-from app.rules.map_area import map_area
+from app.rules.map_area import box_line, map_area
 from app.scene.build import scene_spec
 from app.scene.placement import Placement
 from tests.test_fences import answered
-from tests.test_map_area import sample
+from tests.test_map_area import SLANTED, sample
 from tests.test_rules_geometry import make
 
 pytestmark = pytest.mark.real_stages  # the real rules engine for every check
@@ -169,6 +170,17 @@ def moved(layout: Layout, **markers) -> Layout:
 )
 def test_a_marker_on_an_open_side_gets_room_for_its_border_fence(layout, label):
     assert label in [o["label"] for o in borders_of(cards(layout))]
+
+
+def test_a_custom_gap_size_moves_the_map_and_the_fences_line_together():
+    # with gaps up to 2 m closed, SLANTED's 3.2 m gap stays open: X in its mouth grows the left
+    cfg = load_config()
+    cfg["map_area"]["max_gap_m"] = 2.0
+    layout = make(**dict(SLANTED, x=(9.0, 31.5)))
+    (edge,) = open_edges(layout, cfg)
+    assert min(x for x, _ in edge.points) == box_line(layout, max_gap_m=2.0)[0] == 2.6
+    grid = Grid.from_layout(layout)
+    assert map_area(layout, grid, cfg)[grid.cell_of((3.0, 20.0))]
 
 
 @pytest.mark.parametrize(

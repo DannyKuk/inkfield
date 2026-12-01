@@ -507,7 +507,8 @@ class PipelineRunner:
         versions = snap.values.get("layout_versions", [])
         refuse_edit(run, versions, base_version, self.is_active(run_id))
         base = Layout.model_validate(versions[-1]["layout"])
-        edited = await asyncio.to_thread(kept_outside, Layout.model_validate(layout), base)
+        asked = Layout.model_validate(versions[0]["layout"])  # where the read asked its questions
+        edited = await asyncio.to_thread(kept_outside, Layout.model_validate(layout), base, asked)
         new_layout = edited.model_dump(mode="json")
         if run.status is RunStatus.DONE and new_layout == base.model_dump(mode="json"):
             raise NoChange("the map is the same as the newest version")

@@ -7,6 +7,101 @@ from app.rules.grid import EDGE_TOLERANCE_M, WALL_THICKNESS_M, Grid, point_in_po
 
 Point = tuple[float, float]
 
+# a point touching a wall or full cover sees as one this far off it; a tinier step would leave
+# grazing lines a hair clear, back in float noise
+STAND_OFF_M = 1e-3
+
+
+class StandOff:
+    """Moves a point that touches a wall's face or a full cover's edge straight off it."""
+
+    def __init__(self, walls: list[tuple[Point, Point]], full_covers: list[list[Point]], radius):
+        segs = [(a, b, radius, (0.0, 0.0)) for a, b in walls]
+        for poly in full_covers:
+            # shoelace sign: which side of each edge is outside
+            turn = sum(
+                x0 * y1 - x1 * y0
+                for (x0, y0), (x1, y1) in zip(poly[-1:] + poly[:-1], poly, strict=True)
+            )
+            for i, a in enumerate(poly):
+                b = poly[i - 1]
+                dx, dy = b[0] - a[0], b[1] - a[1]
+                length = np.hypot(dx, dy)
+                out = (0.0, 0.0) if length == 0 else (-dy / length, dx / length)
+                segs.append((a, b, 0.0, tuple(np.copysign(1.0, turn) * v for v in out)))
+        ends = np.array([(*a, *b) for a, b, *_ in segs], dtype=np.float64).reshape(-1, 4)
+        self._c, self._d = ends[:, :2], ends[:, 2:]
+        self._r = np.array([s[2] for s in segs], dtype=np.float64)
+        self._out = np.array([s[3] for s in segs], dtype=np.float64).reshape(-1, 2)
+        reach = (self._r + EDGE_TOLERANCE_M)[:, None]
+        self._lo = np.minimum(self._c, self._d) - reach
+        self._hi = np.maximum(self._c, self._d) + reach
+        self._covers = full_covers
+        self._cache: dict[Point, Point] = {}
+
+    def point(self, p: Point) -> Point:
+        key = (p[0], p[1])
+        if key not in self._cache:
+            q = self.points(np.array([key]))[0]
+            self._cache[key] = key if (q == key).all() else (float(q[0]), float(q[1]))
+        return self._cache[key]
+
+    def points(self, pts: np.ndarray) -> np.ndarray:
+        """(n, 2): each point within 1e-9 m of a blocker's surface, outside or in, moved
+        `STAND_OFF_M` along the sum of the touched surfaces' outward directions; a point the
+        move leaves touching or inside a blocker (a seam, a slit) stays."""
+        pts = np.array(pts, dtype=np.float64).reshape(-1, 2)
+        i, k = self._near(pts)
+        gap, nx, ny = self._gap(pts[i], k)
+        touch = np.abs(gap) <= EDGE_TOLERANCE_M
+        if not touch.any():
+            return pts
+        i, nx, ny = i[touch], nx[touch], ny[touch]
+        move = np.unique(i)
+        way = np.stack([np.bincount(i, nx, len(pts)), np.bincount(i, ny, len(pts))], axis=1)[move]
+        length = np.hypot(*way.T)
+        move, way, length = move[length > 1e-6], way[length > 1e-6], length[length > 1e-6]
+        moved = pts[move] + STAND_OFF_M * way / length[:, None]
+        clear = self._clear(moved)
+        pts[move[clear]] = moved[clear]
+        return pts
+
+    def _near(self, pts: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """(point, blocker) index pairs whose point lies in the blocker's box grown by its reach."""
+        order = np.argsort(pts[:, 0], kind="stable")
+        xs = pts[order, 0]
+        first = np.searchsorted(xs, self._lo[:, 0], "left")
+        count = np.maximum(np.searchsorted(xs, self._hi[:, 0], "right") - first, 0)
+        k = np.repeat(np.arange(len(count)), count)
+        at = np.arange(count.sum()) + np.repeat(first - np.cumsum(count) + count, count)
+        i = order[at]
+        keep = (pts[i, 1] >= self._lo[k, 1]) & (pts[i, 1] <= self._hi[k, 1])
+        return i[keep], k[keep]
+
+    def _gap(self, pts: np.ndarray, k: np.ndarray):
+        """Distance from each point to its blocker's surface (negative inside a wall), and the
+        outward direction there."""
+        c, d = self._c[k], self._d[k]
+        dx, dy = d[:, 0] - c[:, 0], d[:, 1] - c[:, 1]
+        length2 = dx * dx + dy * dy
+        safe = np.where(length2 == 0, 1.0, length2)
+        t = (pts[:, 0] - c[:, 0]) * dx + (pts[:, 1] - c[:, 1]) * dy
+        t = np.where(length2 == 0, 0.0, np.clip(t / safe, 0, 1))
+        ex, ey = pts[:, 0] - (c[:, 0] + t * dx), pts[:, 1] - (c[:, 1] + t * dy)
+        dist = np.hypot(ex, ey)
+        wall, safe = self._r[k] > 0, np.where(dist == 0, 1.0, dist)
+        nx = np.where(wall, ex / safe, self._out[k, 0])
+        ny = np.where(wall, ey / safe, self._out[k, 1])
+        return dist - self._r[k], nx, ny
+
+    def _clear(self, pts: np.ndarray) -> np.ndarray:
+        i, k = self._near(pts)
+        bad = np.zeros(len(pts), bool)
+        bad[i[self._gap(pts[i], k)[0] <= EDGE_TOLERANCE_M]] = True
+        for poly in self._covers:
+            bad |= point_in_polygon(pts[:, 0], pts[:, 1], poly)
+        return ~bad
+
 
 class Sight:
     """The sight blockers of one layout. Build it with `Sight.from_layout`."""
@@ -24,6 +119,7 @@ class Sight:
         self._segments = [(a, b, wall_radius) for a, b in walls]
         for poly in full_covers:
             self._segments += [(a, poly[i - 1], 0.0) for i, a in enumerate(poly)]
+        self.stand_off = StandOff(walls, full_covers, wall_radius)
 
     @classmethod
     def from_layout(cls, layout: Layout, grid: Grid | None = None) -> Sight:
@@ -44,7 +140,8 @@ class Sight:
         )
 
     def _stand(self, point: Point) -> Point | None:
-        return point if self.grid is None else self.grid.standing_point(point)
+        point = point if self.grid is None else self.grid.standing_point(point)
+        return None if point is None else self.stand_off.point(point)
 
     def visible(self, a: Point, b: Point) -> bool:
         """Can a and b see each other?"""
@@ -55,16 +152,16 @@ class Sight:
 
     def visible_from(self, origin: Point, targets: np.ndarray) -> np.ndarray:
         """(n,) bool: which of the (n, 2) target points the origin can see. Origin and targets are
-        snapped exactly like `visible` does (only points in blocked cells move)."""
+        snapped and stood off blockers exactly like `visible` does."""
         targets = np.asarray(targets, dtype=np.float64).reshape(-1, 2)
         origin = self._stand(origin)
         if origin is None:
             return np.zeros(len(targets), bool)
         if self.grid is None:
-            return self._visible_from(origin, targets)
+            return self._visible_from(origin, self.stand_off.points(targets))
         targets, placed = self.grid.standing_points(targets)
         seen = np.zeros(len(targets), bool)
-        seen[placed] = self._visible_from(origin, targets[placed])
+        seen[placed] = self._visible_from(origin, self.stand_off.points(targets[placed]))
         return seen
 
     def _visible_from(self, origin: Point, targets: np.ndarray) -> np.ndarray:
@@ -83,8 +180,8 @@ class Sight:
         return ~blocked
 
     def visible_cells(self, origin: Point, grid: Grid | None = None) -> np.ndarray:
-        """(rows, cols) bool: grid cells whose centre the origin can see. The origin is snapped; the
-        cell centres are used as they are (a centre inside a wall or full cover is never seen)."""
+        """(rows, cols) bool: grid cells whose centre the origin can see. The origin is snapped and
+        stood off; the cell centres are used as they are (one on or in a blocker is never seen)."""
         grid = grid or self.grid
         if grid is None:
             raise ValueError("visible_cells needs a grid")

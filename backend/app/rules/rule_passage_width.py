@@ -50,15 +50,14 @@ def passage_width(ctx: RuleContext) -> RuleResult:
         lanes = across_lanes(narrow, index, min_m, shut_m)
         narrow = sorted(
             (g for g, lane in zip(narrow, lanes, strict=True) if test.way_through(g, lane)),
-            key=lambda g: g.width,
+            key=lambda g: (round(g.width, 6), round(g.middle[0], 6), round(g.middle[1], 6)),
         )
         bends = [k for k, g in enumerate(narrow) if at_bends(index, g)]
         if bends:  # a shallow bend beside floor nobody walks to is no passage on its own
             reach = Reach(layout)
             quiet = frozenset(k for k in bends if not reach.walked(narrow[k]))
     passages = one_per_passage(narrow, index, min_m, shut_m, quiet)
-    # a marker shows where the exact drawing puts it, whatever the ulps (not rounded half up)
-    where = [(round(round(g.where[0], 9), 1), round(round(g.where[1], 9), 1)) for g in passages]
+    where = [(round(g.where[0], 1), round(g.where[1], 1)) for g in passages]
     if not passages:
         text = f"Every passage is at least {min_m:.1f} m wide, or closed."
         return RuleResult(9, NAME, cfg["type"], True, 0.0, 0.0, UNIT, text, where)

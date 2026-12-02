@@ -269,6 +269,7 @@ def _strip(
     s0, s1 = max(min(a1, b1), min(a2, b2)), min(max(a1, b1), max(a2, b2))
     if s1 < s0 - 1e-9 or a2 == b2:
         return []
+    s1 = max(s1, s0)  # ends that meet within float noise meet: a strip of no length
     across = lambda s: la + (lb - la) * (s - a2) / (b2 - a2) - l1  # noqa: E731
     d0, d1 = across(s0), across(s1)
     if d0 * d1 <= 0:
@@ -638,7 +639,7 @@ def _lanes(chains: list[Chain], strips: list[Strip], index: Index) -> list[Lane]
     for members in sets.groups():
         length = sum(chains[c].s1 - chains[c].s0 + chains[c].past for c in members)
         mine = [corner for c, corner in corners if c in members]
-        lanes.append(Lane(members, length >= LANE_M - ROUND, mine))
+        lanes.append(Lane(members, length >= LANE_M - ROUND - EDGE_TOLERANCE_M, mine))
     return lanes
 
 

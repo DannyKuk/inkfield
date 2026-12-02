@@ -1,6 +1,6 @@
 ---
 name: fix_round
-version: "2"
+version: "3"
 model: openai/gpt-6-luna
 ---
 ## system
@@ -27,6 +27,7 @@ Code checks every fix and throws away one that breaks a limit:
 - A spawn, X or cover moves at most {move_cap_m} m ({move_cap_share} of the map's longest side).
 - A moved spawn or X stays on open floor inside the map, at least {clearance_m} m from every wall face and cover edge. Walls are {wall_thickness_m} m thick and listed by their centre lines, so keep at least {wall_line_m} m from a wall's line.
 - Added, moved or resized cover and walls stay at least {keep_out_m} m from both spawns and X.
+- Walls and covers leave the ground the map text marks as outside the map as it is: don't widen its gap, don't open or remove its outline walls, and don't draw into it.
 - Both spawns still reach X, and no must rule that passes now may fail after the fix.
 
 You may call the check tools at most {tool_calls} times before you answer.

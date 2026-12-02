@@ -8,6 +8,7 @@ from app.agent import stubs
 from app.agent.edit import kept_outside, taken
 from app.bots import run
 from app.fixes import rank as rank_module
+from app.fixes import validate as validate_module
 from app.fixes.actions import ActionRefused, apply_actions, parse_actions
 from app.fixes.fences import AddFence, add_fence
 from app.fixes.rank import BotRound
@@ -198,3 +199,53 @@ def test_a_fix_that_brings_answered_ground_back_onto_the_map_is_refused(
     assert refusal(before, *raw, asked=BASE, round_no=round_no) == BACK
     on_main = apply_actions(before, round_no, parse_actions(round_no, raw))
     assert off(on_main) < 3261  # main: the ground called outside joined the map at the fix
+
+
+CLOSED = "the change would close off ground called outside the map"
+
+
+def test_a_wall_across_the_answered_gap_is_refused() -> None:
+    """A6: the map stays the same, but the answer would name nothing and a save would drop it."""
+    raw = [add_wall([8.0, 33.0], [6.0, 30.5])]
+    assert refusal(BASE, *raw) == CLOSED
+    on_main = apply_actions(BASE, 4, parse_actions(4, raw))
+    assert off(on_main) == 3261 and kept_outside(on_main, on_main, BASE).outside == []
+
+
+def every_wall_action(layout: Layout) -> list[list[dict]]:
+    out: list[list[dict]] = []
+    for i, w in enumerate(layout.walls):
+        length = ((w.b[0] - w.a[0]) ** 2 + (w.b[1] - w.a[1]) ** 2) ** 0.5
+        out += [[shorten(i, end, by)] for end in "ab" for by in (0.5, 1.0, 2.0) if by < length]
+        for share in (0.25, 0.5, 0.75):
+            out += [
+                [gap(i, share * length, width)]
+                for width in (1.0, 3.0, 5.0)
+                if min(share, 1 - share) * length - width / 2 >= 0.5
+            ]
+        out.append([remove_wall(i)])
+    return out
+
+
+def valid(layout: Layout, raws: list[list[dict]]) -> dict[str, Layout]:
+    out = {}
+    for raw in raws:
+        try:
+            out[str(raw)] = fix(layout, *raw)
+        except ActionRefused:
+            pass
+    return out
+
+
+def test_every_valid_wall_action_survives_an_unchanged_save(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every shorten, gap and removal on the slanted outline: refused, or kept by the next save."""
+    raws = every_wall_action(BASE)
+    now = valid(BASE, raws)
+    assert all(survives_a_save(after, BASE) for after in now.values())
+    monkeypatch.setattr(validate_module, "_check_outside_answers", lambda *_: None)
+    on_main = valid(BASE, raws)
+    # main: 5 more were valid, 3 growing the answer and 2 bringing its ground back; none survives
+    assert set(now) < set(on_main) and len(on_main) - len(now) == 5
+    assert not any(survives_a_save(on_main[k], BASE) for k in set(on_main) - set(now))

@@ -30,6 +30,7 @@ _EPS = 1e-6
 _ON_WALL_M = 0.05  # a wall end this close to an old wall's line is a piece of that wall
 _GROWS = "the change would take ground off the map beyond what was called outside"
 _BACK = "the change would bring ground called outside back onto the map"
+_CLOSED = "the change would close off ground called outside the map"
 
 
 def validate(
@@ -109,17 +110,19 @@ def _check_called_outside(before: Layout, after: Layout, grid: Grid) -> None:
 
 def _check_outside_answers(before: Layout, after: Layout, asked: Layout, grid: Grid) -> None:
     """Each `outside` answer, alone and together, names no ground beyond what it named on `asked`,
-    the map the questions were asked on, measured as an editor save measures it; and the ground it
-    names that is off the map stays off."""
+    the map the questions were asked on, measured as an editor save measures it; the ground it
+    names that is off the map stays off; and it still names some ground, or a save drops it."""
     if not after.outside:
         return
     open_after = uncovered(after)
     named = _named(asked.model_dump_json())
+    names_some = True
     for point in after.outside:
         now = taken(open_after, point)
         then = named.get(tuple(point))
         if now.any() and (then is None or not within(now, then)):
             raise ActionRefused(_GROWS)
+        names_some &= bool(now.any())
     if not takes_nothing_new(after, asked):
         raise ActionRefused(_GROWS)
     ground = np.zeros(grid.shape, bool)
@@ -129,6 +132,8 @@ def _check_outside_answers(before: Layout, after: Layout, asked: Layout, grid: G
             ground[:rows, :cols] |= then[:rows, :cols]
     if (ground & ~map_area(before, grid) & map_area(after, grid)).any():
         raise ActionRefused(_BACK)
+    if not names_some:
+        raise ActionRefused(_CLOSED)
 
 
 @lru_cache(maxsize=4)

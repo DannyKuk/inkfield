@@ -104,6 +104,9 @@ Added while building, decided by the main session for the user: how it reads in 
 - **Refused, not handled as the editor does:** dropping the answer when the fix is applied would make the applied map differ from the card (O6: 3266 cells off on the card, 3040 after the drop).
 - **Measured against the map as read** (version 1), as the editor does: the fix round gets it from the graph. Against the version before, removing an approved fence would be refused (the fenced map takes no walked ground). The Openings step and the map text's wall suggestions compare with the version before: a fence only adds a cover, and every version lies within the map as read, so that is only ever stricter.
 - **Ground called outside coming back** (a choice, for the user to confirm): a fix is refused when ground an answer names (on the map as read, covers out) is off the map before it and on the map after it: the outline opened past the 4 m closing, an outline wall removed, or a wall or cover drawn into that ground, which the map area then reads as drawn in. Reason: "the change would bring ground called outside back onto the map". This widens the Openings border fence's refusal (and a marker's, above) to every fix; on main such a fix put that ground back on the map at the fix itself.
+- **An answer closed off** (a choice, for the user to confirm): a fix after which an answer names no ground at all, with every cover taken out, is refused: "the change would close off ground called outside the map". A wall across the answered gap leaves the map as it was (nobody walks there), but the next save drops the answer, so it isn't `no_change`, and a later edit reopening the gap would bring the ground back unasked. A fence across the gap is a cover, so it keeps the answer.
+
+The order is: grows, back onto the map, closed off; all after keep-out and before the rules, so a fix the rules refused on main may now give one of these reasons first.
 
 Measured on the slanted outline (3.2 m gap answered: 221 cells; 3261 off the map, 3040 once that ground joins it) and `THREE_QUESTIONS`; `tests/test_fix_outside.py`:
 
@@ -118,6 +121,7 @@ Measured on the slanted outline (3.2 m gap answered: 221 cells; 3261 off the map
 | T1–T4 | `THREE_QUESTIONS`: shorten wall 5, remove wall 4, 9 or 11 | one answer alone takes another's ground | valid; the save keeps 1 or 2 of 3 | refused |
 | A4 | a 5 m gap in the slant; the slant removed (also behind the fence) | joins the map | valid, 3040 at the fix | refused: back onto the map |
 | A7, A8 | a wall from the slant's free end into that ground (to y 36–39), a wall inside it; round 3: a crate in it | drawn in | valid, 3040 down to 2560 | refused: back onto the map |
+| A6 | a new wall across the gap | closed: names nothing | valid, 3261; the next save drops the answer, not `no_change` | refused: closed off |
 | A11 | no answer at all | – | valid | the same: the check returns at once |
 
 #### A failing rule that gets worse

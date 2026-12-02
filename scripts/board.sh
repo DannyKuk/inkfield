@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sets an issue's Status (and optionally Area and Size) on the "Map prototyper roadmap" board (project 5),
-# adding the issue first if it isn't on the board. Done is set by GitHub when the issue closes.
-#   scripts/board.sh <issue#> <Backlog|Ready|In progress|In review> [area] [S|M|L]
+# adding the issue first if it isn't on the board. Done is set by GitHub when the issue closes, or here if a card stays in another status.
+#   scripts/board.sh <issue#> <Backlog|Ready|In progress|In review|Done> [area] [S|M|L]
 #   areas: "Sketch reading" Rules Bots Agent Scene "Editor and UI" Evals "Showcase and docs" Infra
 set -euo pipefail
 
@@ -14,7 +14,7 @@ AREA_FIELD=PVTSSF_lAHOBqTJc84BtKd4zhrVOS4
 SIZE_FIELD=PVTSSF_lAHOBqTJc84BtKd4zhrVOTk
 
 if [[ $# -lt 2 ]]; then
-  echo "usage: scripts/board.sh <issue#> <Backlog|Ready|In progress|In review> [area] [S|M|L]" >&2
+  echo "usage: scripts/board.sh <issue#> <Backlog|Ready|In progress|In review|Done> [area] [S|M|L]" >&2
   exit 2
 fi
 issue=$1
@@ -24,6 +24,7 @@ case $2 in
   Ready) status=450d1a28 ;;
   "In progress") status=1a4f2aa3 ;;
   "In review") status=fddee04e ;;
+  Done) status=fc98324f ;;
   *) echo "unknown status '$2'" >&2; exit 2 ;;
 esac
 

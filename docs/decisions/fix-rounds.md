@@ -73,6 +73,7 @@ Added while building validation (2026-11-27), not yet confirmed by the user: how
 - **Changed walls** are every wall that isn't one of the layout before unchanged: a new wall, the piece left by `shorten_wall` and both pieces left by `open_gap`, like a shrunk cover. A new wall's length (1–12 m) is checked when the action is read.
 - **Names** in a reason are those of the layout the fix was made on: a piece is named by the wall it came from ("changed wall 9"), a new wall or cover by its place ("the new wall (44.3, 31)–(44.3, 34)", "the new cover at (44.3, 32.6)").
 - **Walk to X** is required after the change, whatever before.
+- **Snap** (#505): a proposal refused at step 4 or 5 may still be played at the nearest valid spot, within 3 m ([below](#a-refused-spot-snaps-to-the-nearest-valid-one-505)). Validation itself is unchanged.
 
 #### On the map
 
@@ -273,7 +274,7 @@ Columns: failing must rules + play misses (gap in points).
 
 ## Proposer prompt, answer schema and proposal check (2026-11-27)
 
-- **Prompt:** `prompts/fix_round.md`, sections `## system` and `## request`, filled by `fix_round_prompt()` in `app/fixes/answer.py`. Code fills the rule list (ids and names from the rule modules, plus 12 "Fair playtest"), the round, its actions with parameters, change cost and size limits (from `config/fix_rounds.toml`), the move cap in metres, clearances, the tool-call budget, the map text (`describe_map`) and the refusals of earlier calls in the round. Move cap, clearances and the tool budget come in as `RoundLimits`, which defaults to `[validation]` and `[tools].max_calls`, the numbers validation and the check tools use. The prompt says indices mean the lists as the map text shows them (before the fix's changes) and that a wall, or a cover removed with `remove_cover`, may be named by only one action per fix, as `check_round` enforces.
+- **Prompt:** `prompts/fix_round.md`, sections `## system` and `## request`, filled by `fix_round_prompt()` in `app/fixes/answer.py`. Code fills the rule list (ids and names from the rule modules, plus 12 "Fair playtest"), the round, its actions with parameters, change cost and size limits (from `config/fix_rounds.toml`), the move cap in metres, clearances, the tool-call budget, the map text (`describe_map`), the refusals of earlier calls in the round and, since version 4 (#509), the `{past_fixes}` slot after the map: approved fixes of other runs from the fix memory, empty by default, so with no past fixes the request is the same as version 3's byte for byte ([fix memory](fix-memory.md#settled-while-building-the-lookup-509)). Move cap, clearances and the tool budget come in as `RoundLimits`, which defaults to `[validation]` and `[tools].max_calls`, the numbers validation and the check tools use. The prompt says indices mean the lists as the map text shows them (before the fix's changes) and that a wall, or a cover removed with `remove_cover`, may be named by only one action per fix, as `check_round` enforces.
 - **Changes from the spike prompts:** one round at a time with only its actions (the spike merged rounds 1 and 2); costs and "prefer the smallest change" from the staged spike that fixed the paper map; the move cap and the 4 m keep-out stated (the spike moved B 18 m); 1–3 actions (was 1–2); all 12 rule ids instead of 4 hard-coded ones, with fairness citable as rule 12 (an only-unfair map had no id to cite); the title field is gone (the card shows the reason); rule results and playtest are part of `{map}` now; refusals are passed back so call 2 doesn't repeat them.
 - **Version 2 (2026-11-27, #309),** for what the recorded runs show Luna missing ([fix runs](../evals/fix-runs.md)): the marker clearance is to a wall's face, and the prompt says walls are 0.4 m thick and listed by centre line, so 2.2 m from the line (Luna put spawns exactly 2 m from the line). Two short paragraphs say how to fix spawn camping (hide the spawn from every camping spot at once, with a screen near the spawn along the line the map text gives, not a blocker in mid-map) and an unfair map whose rules pass (compare the cover by side and mirror the winner's cover for the loser). The map text gives the numbers both need ([map description](fix-map-description.md)). All fix-round recordings were re-recorded with version 2 ($0.070216) and the version 1 ones deleted; results before and after in [fix runs](../evals/fix-runs.md).
 - **Schema:** `answer_schema(round)` per round: `diagnosis`, exactly 3 `proposals`, each `reason`, `rule_ids` (an enum of the known ids, at least 1) and 1–3 `actions`. An action is one flat object, like the spike's: `action` is an enum of the round's kinds and every parameter of the round is required and nullable. Points are `{x, y}`, a size `{width, depth}`. Only the JSON-schema keywords the spike's recorded strict request used (a test checks), so no `oneOf`, `const` or tuple items.
@@ -489,3 +490,54 @@ Measured on 2026-11-30 and 2026-12-01 with `check` and `check_change`. The tests
 | 10 | Box with a slanted wall (10, 25)–(30, 33), screen (20, 20)–(20, 26.5) | – | +1 | Refused | Straight on to (20, 29), 9 m (not bent to the wall's nearest point) |
 | 11 | Box, wall (20.9, 27)–(34, 27) beside the screen's end (20, 27) | – | +1 | Refused | The second piece would be 0.9 m: "move a spawn" |
 | 12 | Box with a full cover: ahead (x 18–22) / beside (x 21–24), y 27.5–28.8 | – | +1 | Refused | Straight on to its edge (20, 27.5) / bent to its corner (21, 27.5), both pieces valid as `add_wall`. An end inside a cover leaves no slit to it |
+
+## A refused spot snaps to the nearest valid one (#505)
+
+**Decision (user, 2026-12-02):** Luna kept proposing spots that validation refuses, although the prompt states the limits. Code now moves such a spot to the nearest one validation accepts, within 3 m (`snap_max_m` in `[validation]`), and the card says so. There is no prompt change. Moves over the cap are left to `rule_check` (#511). Code: `app/fixes/snap.py`, called by `BotRound.test`. Tests: `test_fix_snap.py`. Measured in phase 1 on the recorded runs: of 14 refusals, 11 broke clearance, cover, keep-out or the move cap, and for 7 of them Luna had run `rule_check` on that spot and got a clean reply.
+
+### The rule
+
+1. **When.** Only a refusal for a moved spawn or X that stands on a wall or cover, or is under 2 m from one, or for a new cover or wall under 4 m from a spawn or X. Never for the move cap, off the map, ground called outside, a moved or resized existing cover, a rule made worse, or anything else. An accepted proposal is never changed.
+2. **Nearest valid spot.** The refused action moves as a whole: a spawn's or X's `to`, a new cover's centre or points, both ends of a new wall. Sizes and directions stay as asked. Shifts go on a 0.1 m grid, nearest first, ties by y then x, up to 3 m. The first shift wins when the whole proposal passes all of validation, rules included: the spot that only clears 4 m may make rule 9 worse. When two actions are refused (both spawns), each moves in turn. The other actions stay as asked.
+3. **Not behind a wall.** The walk from the asked spot to the snapped one is at most 1.5 × the straight line + 1 m. A spot inside a cover walks from the nearest open cell.
+4. **Same aim.** The snapped proposal fails exactly the same must rules as the proposal as asked (applied without validation).
+5. **Variants.** The snapped proposal is version 0. Its usual variants play only if they pass guards 2–4 too, measured against the action as Luna asked it: the element at most 3 m from the spot asked, no wall between, the same failing must rules. So a spawn snapped 2.7 m off a cover doesn't also play 1 m further on (3.7 m).
+6. **The card** adds what code moved: the element's whole shift from the spot asked, in the snap's words, e.g. "Move spawn B 11.3 m right and 4 m down (2.7 m off cover 1, to keep 2 m clear)". A variant's own change shows in its action, not in the note: a wall made 1 m longer still reads "0.2 m away from spawn B", because a wall's shift is the smaller of its two ends' moves. A variant that moves a spawn 1 m on reads its total, e.g. "2.9 m off cover 1". The second call's earlier results show the actions as played.
+7. **Limits, counted, never timed,** so a busy machine snaps exactly as a quiet one and the recorded runs replay. Per refused action at most 50 spots are checked without the rules and 8 with them (`snap_spot_checks`, `snap_rule_runs`). A round's searches share 16 rules checks across both calls (`snap_round_rule_runs`). The recorded snaps needed at most 4 per action and 4 per round. Past a limit the proposal is refused as today, with validation's reason. The snap's own reason, for logs and tests, is "no valid spot found within the search budget".
+8. **No snap on a large map** (100,000 cells or more, where validation moves to the bots' pool): a refused proposal is refused as today. One rules check there can take 12.5 s, so no search fits the 40 s a round's bot work may take. Valid proposals and their variants are validated in the pool as before.
+
+A proposal that can't be snapped is refused with validation's reason, as before.
+
+**Cost at the size caps (2026-12-02, load 6 to 14, not a quiet machine).** One fix round's bot work as `BotRound` plays it: 2 calls of 3 spawn B moves (in each call 1 or 2 of them 0.6 to 1.9 m from a wall, so refused for clearance), 1000 rounds per side, then the 3 re-tests at 4000. Both maps are large, so with rule 8 snap-on equals snap-off by construction. The measurements that led to the rule, with an earlier version that snapped there inside a 5 s time budget:
+- *at_the_caps* (250 m, 150 crossing 80 m walls): 1.8 → 6.5 s. No move there passes validation, so nothing is played, and every search stopped at the time budget.
+- *slowest_at_the_caps* (the band): 55.7 → 71.6 s. Two spots snapped, 0.1 and 0.2 m off wall 3. Their search took 13.5 s, one rules check of 12.5 s; the rest was the two snapped proposals played as options. This map is over the 40 s even without the snap.
+
+A time budget would make the result depend on the machine, so large maps don't snap at all. Measured again with rule 8: *at_the_caps* 1.8 s, the same as snap-off.
+
+The paper sample's recorded snaps take 0.25 s each (the cover beside X 0.7 s).
+
+
+### Cases
+
+| Case | Source | Proposed → nearest valid | Snap? | Why |
+|---|---|---|---|---|
+| Spawn B 1.45 m from wall 8 | paper round 1, recorded | (57.5, 29.5) → (57.5, 30.1), 0.6 m | yes | short, same room, same rules |
+| Spawn B on cover 1 (alone, or with A at (13, 40)) | paper round 1, recorded | (58, 20) → (58, 22.7), 2.7 m | yes | walk 1.7 m; same rules; A stays as asked |
+| X 0.33 m from wall 14 | paper round 2, recorded | (36, 32) → (36, 33.7), 1.7 m | yes | same rules |
+| New full cover 2.11 m from X | paper round 3, recorded | centre (46, 26) → 2.02 m | yes | the 1.93 m spot clears X but makes rule 9 worse |
+| New wall 3.82 m from spawn B | paper round 4, recorded | 0.2 m down | yes | same rules |
+| Spawn A 1.2 m from wall 19, nearly at the cap | paper round 1, recorded | (17, 41.5) → (13.7, 41.2), 3.31 m | no | over 3 m; with B too, the same |
+| X moved 24 m, cap 12 m | X near B round 2, recorded | – | no | move cap |
+| X makes rule 5 worse | paper round 2, recorded | – | no | a rule made worse |
+| Spawn A 0.57 m from a wall | constructed, paper | (19, 31) → (19, 28), 3 m | no | behind the wall: walk 10.1 m |
+| Spawn B 1.5 m from a wall | constructed, paper | (57, 17) → (54.7, 15.4), 2.8 m | no | rules [3, 9] → [1, 2, 3, 9] |
+| Spawn A on ground called outside | constructed, paper | – | no | ground called outside |
+| Spawn B on wall 11 at (39, 26.1) | constructed, paper | – | no | nothing valid within 3 m |
+
+**On the recordings (replay):** paper refusals 11 → 5 (spawn A over 3 m from a valid spot, alone and with B, and 3 rules made worse); X near B 3 → 3 (move cap); no cover on A 0 → 0. The 43 accepted proposals are unchanged. The paper run's second request of round 1 changes, so the run needs re-recording, about $0.033, after the user's OK. Until then its recorded-run test and the end-to-end test are marked as expected to fail.
+
+## `rule_check` names the limit a proposal breaks (#511)
+
+**Decision (2026-12-02; the user chose the tool reporting validation's own reason with no hint, the name `breaks` came out of review):** `rule_check` replied clean to spots that validation then refused (7 of the 11 refusals in the recorded runs had been checked first). Its reply now adds a `breaks` line, validation's own one-line reason, when the checked actions break a spot limit: on or under 2 m from a wall or cover, a new cover or wall under 4 m from a spawn or X, a move over the cap (also off the map and the `outside` answers). It reads the first reason validation gives (`check_spots` on the map the questions were asked on), so the tool and a later refusal say the same words. **Why `breaks`, not `refused`:** the round may still move a spot that is close enough ([snap](#a-refused-spot-snaps-to-the-nearest-valid-one-505)), so the proposal is not always refused; on the paper run 3 of 4 spot cases snap. The line states a fact that holds either way: this is the limit the spot breaks. A spot that is the wrong one, or too far to snap, is refused. No hint, no nearest spot and no snapping in the tool. The reply is otherwise unchanged and the tool's description text too. A rule made worse is still shown by the rules in the reply, not as `breaks`. Code: `FixTools.rule_check`. Tests: `test_fix_tools.py`, and `asked` reaching the tool in `test_fix_propose.py` and `test_fix_round.py`.
+
+**On the recordings (replay, re-recorded 2026-12-02):** 10 of the paper run's 26 `rule_check` replies and 2 of X near B's 15 carry `breaks`, none of no cover on A's 37. Validation then refuses 0 proposals in all three runs (paper 5 → 0, X near B 3 → 0). Only 3 recordings changed ([fix runs](../evals/fix-runs.md)).

@@ -33,6 +33,32 @@ _BACK = "the change would bring ground called outside back onto the map"
 _CLOSED = "the change would close off ground called outside the map"
 
 
+class SpotRefused(ActionRefused):
+    """A moved spawn or X on or too near a wall or cover, or a changed shape too near a marker."""
+
+    def __init__(
+        self,
+        message: str,
+        kind: str,  # "on", "clearance" or "keep_out"
+        need: float,
+        *,
+        marker: str,
+        name: str,  # what the spot keeps away from: "wall 8", "cover 1", "spawn B"
+        shape: Wall | Cover | None = None,  # a new shape refused for keep-out; else None
+    ):
+        super().__init__(message)
+        self.kind, self.need, self.marker, self.name, self.shape = kind, need, marker, name, shape
+
+    def __reduce__(self):
+        # A pool worker sends it back pickled; by default __init__ would get the message only.
+        fields = {"marker": self.marker, "name": self.name, "shape": self.shape}
+        return _spot_refused, (str(self), self.kind, self.need, fields)
+
+
+def _spot_refused(message: str, kind: str, need: float, fields: dict) -> SpotRefused:
+    return SpotRefused(message, kind, need, **fields)
+
+
 def validate(
     before: Layout,
     round_no: int,
@@ -68,6 +94,12 @@ def check_change(
 
     `asked` is the map the `outside` questions were asked on (`before` by default).
     Returns the rules' results on `after`, as `check` gives them."""
+    check_spots(before, after, asked)
+    return _check_no_regression(before, after, before_results)
+
+
+def check_spots(before: Layout, after: Layout, asked: Layout | None = None) -> None:
+    """Steps 2-5 and the `outside` answers: every check but the rules run."""
     grid = Grid.from_layout(before)
     _check_called_outside(before, after, grid)
     _check_move_cap(before, after)
@@ -78,7 +110,6 @@ def check_change(
     _check_outside_answers(before, after, asked)
     _check_answered_ground_stays_off(before, after, asked, grid)
     _check_answers_name_ground(before, after, asked)
-    return _check_no_regression(before, after, before_results)
 
 
 def _m(value: float) -> str:
@@ -312,11 +343,17 @@ def _check_clearance(before: Layout, after: Layout) -> None:
     for key, _, to in moved:
         gap, name = min(((s.gap(to), s.name) for s in shapes), default=(float("inf"), ""))
         if gap <= 0:
-            raise ActionRefused(f"{MARKER_NAMES[key]} stands on {name}")
+            raise SpotRefused(
+                f"{MARKER_NAMES[key]} stands on {name}", "on", need, marker=key, name=name
+            )
         if gap < need - _EPS:
-            raise ActionRefused(
+            raise SpotRefused(
                 f"{MARKER_NAMES[key]} is {_m(gap)} m from {name}; "
-                f"a moved spawn or X needs {_m(need)} m"
+                f"a moved spawn or X needs {_m(need)} m",
+                "clearance",
+                need,
+                marker=key,
+                name=name,
             )
 
 
@@ -329,9 +366,14 @@ def _check_keep_out(before: Layout, after: Layout) -> None:
         for key in MARKER_NAMES:
             gap = s.gap(getattr(after.markers, key))
             if gap < need - _EPS:
-                raise ActionRefused(
+                raise SpotRefused(
                     f"{s.label} is {_m(gap)} m from {MARKER_NAMES[key]}; "
-                    f"changed cover and walls stay {_m(need)} m from each spawn and X"
+                    f"changed cover and walls stay {_m(need)} m from each spawn and X",
+                    "keep_out",
+                    need,
+                    marker=key,
+                    name=MARKER_NAMES[key],
+                    shape=s.shape if s.name.startswith("the new ") else None,
                 )
 
 

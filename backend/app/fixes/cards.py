@@ -139,7 +139,7 @@ def card(
     play = option.playtest
     return {
         "id": f"option_{number}",
-        "label": label(before, option.actions),
+        "label": label(before, option.actions) + (f" ({option.snapped})" if option.snapped else ""),
         "cost": round(option.cost, 2),
         "actions": [a.model_dump(mode="json", exclude_none=True) for a in option.actions],
         "before": before.model_dump(mode="json"),

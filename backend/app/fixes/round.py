@@ -159,6 +159,7 @@ def run_fix_round(
                 llm_for=llm_for,
                 try_no=try_no,
                 pass_no=pass_no,
+                asked=asked,
                 past_fixes=past_fixes,
             )
             if memo and got.stopped is None:  # a stopped call is asked again on a rerun

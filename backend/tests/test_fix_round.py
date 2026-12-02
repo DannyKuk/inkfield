@@ -17,7 +17,7 @@ from app.llm.cost import CostCallback, RunLedger, ledger_for
 from app.rules.base import check
 from app.settings import Settings
 from tests.test_fix_answer import answer, proposal, spawn_move
-from tests.test_fix_propose import TURN_COST, FakeLuna, said
+from tests.test_fix_propose import RULE_CHECK, TURN_COST, FakeLuna, asks, said
 
 PAPER = Layout.model_validate(
     json.loads((Path(__file__).parent / "fixtures" / "paper-sketch.layout.json").read_text())
@@ -135,6 +135,18 @@ def test_goal_met_after_call_1_makes_no_second_call(cfg, current, bots):
     assert out.goal_met and out.problem is None and out.stopped is None
     assert len(out.options) == 3
     assert out.cost_usd == pytest.approx(TURN_COST)
+
+
+def test_the_map_the_outside_questions_were_asked_on_reaches_the_rule_check_tool(
+    cfg, current, bots, monkeypatch
+):
+    score, _ = bots
+    score[0] = lambda layout: (0, 0.5)
+    seen = []
+    monkeypatch.setattr("app.fixes.tools.check_spots", lambda *args: seen.append(args))
+    asked = PAPER.model_copy(update={"outside": []})
+    fix_round(cfg, current, [asks(RULE_CHECK), said(THREE_GOOD)], asked=asked)
+    assert len(seen) == 1 and seen[0][2] is asked
 
 
 def test_goal_met_on_the_first_play_but_not_the_retest_is_no_safe_change(cfg, current, bots):
@@ -263,7 +275,8 @@ def test_two_unreadable_answers_are_a_round_that_couldnt_finish(cfg, current, bo
 
 def test_everything_refused_on_its_merits_is_no_safe_change(cfg, current, bots):
     _, plays = bots
-    refused = answer(proposal(spawn_move("b", 64.7, 18.7)), proposal(spawn_move("b", 50, 20)))
+    # The move cap, and B on wall 11 with no valid spot within the 3 m a snap may move it.
+    refused = answer(proposal(spawn_move("b", 64.7, 18.7)), proposal(spawn_move("b", 39, 26.1)))
     out, _, _ = fix_round(cfg, current, [said(refused), said("not json")])
     assert plays == [] and len(out.refusals) == 2
     assert out.problem == "no_safe_change"

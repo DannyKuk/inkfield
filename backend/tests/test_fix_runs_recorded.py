@@ -9,8 +9,11 @@ from pathlib import Path
 import pytest
 
 from app.agent.runs import RunStatus
+from app.memory.service import FixMemory
+from app.memory.store import FixStore
 from tests.fix_runs import FixRun, Step, fix_run, load_map
 from tests.replay import replay_settings
+from tests.test_fix_memory import FakeEmbedder, chroma_cannot_embed  # noqa: F401
 
 pytestmark = [
     pytest.mark.real_stages,
@@ -83,3 +86,13 @@ def test_x_near_b_is_fair_after_moving_spawn_a_and_x(tmp_path):
     assert (done.status, done.note) == (RunStatus.DONE, None)
     assert sum(s.requests for s in steps) == 21
     assert done.cost_usd == pytest.approx(X_NEAR_B_COST, abs=1e-6)
+
+
+def test_x_near_b_replays_unchanged_with_memory_on_and_an_empty_store(tmp_path):
+    folder = tmp_path / "fix-memory"
+    memory = FixMemory(folder, FakeEmbedder)
+    done = run("x-near-b", tmp_path, memory=memory)
+    assert sum(s.requests for s in done.steps) == 21  # every request is the recorded one
+    assert done.cost_usd == pytest.approx(X_NEAR_B_COST, abs=1e-6)
+    # Round 1's fix is stored mid-run; the lookup before round 2 changes no request.
+    assert FixStore(folder, FakeEmbedder()).count() == 2

@@ -1,0 +1,169 @@
+"""A fix never moves the ground an `outside` answer names: an editor save would keep the answer."""
+
+from functools import partial
+
+import pytest
+
+from app.agent import stubs
+from app.agent.edit import kept_outside, taken
+from app.bots import run
+from app.fixes import rank as rank_module
+from app.fixes.actions import ActionRefused, apply_actions, parse_actions
+from app.fixes.fences import AddFence, add_fence
+from app.fixes.rank import BotRound
+from app.fixes.validate import check_change, validated
+from app.layout import Layout
+from app.rules.grid import Grid
+from app.rules.map_area import map_area
+from app.settings import Settings
+from tests.test_map_area import SLANTED, THREE_QUESTIONS, answered
+from tests.test_pipeline import answer, start_run, state_of
+from tests.test_rules_geometry import make
+
+BASE = answered(make(**SLANTED))  # the 3.2 m gap called outside: the answer takes 221 cells
+(POINT,) = BASE.outside
+THREE = answered(make(**THREE_QUESTIONS))  # 3 answers, two gaps into one area
+FENCED = add_fence(BASE, AddFence(a=(6.0, 30.5), b=(8.0, 33.0)))
+GROWS = "the change would take ground off the map beyond what was called outside"
+
+
+def shorten(index: int, end: str, by: float) -> dict:
+    return {"action": "shorten_wall", "index": index, "end": end, "by_m": by}
+
+
+def gap(index: int, at: float, width: float) -> dict:
+    return {"action": "open_gap", "index": index, "at_m": at, "width_m": width}
+
+
+def add_wall(a, b) -> dict:
+    return {"action": "add_wall", "a": a, "b": b}
+
+
+def remove_wall(index: int) -> dict:
+    return {"action": "remove_wall", "index": index}
+
+
+def fix(before: Layout, *raw: dict, asked: Layout | None = None, round_no: int = 4) -> Layout:
+    """The layout after, validated against the map the questions were asked on."""
+    check = partial(check_change, asked=asked or before)
+    return validated(before, round_no, parse_actions(round_no, list(raw)), None, check)[0]
+
+
+def refusal(before: Layout, *raw: dict, asked: Layout | None = None, round_no: int = 4) -> str:
+    with pytest.raises(ActionRefused) as err:
+        fix(before, *raw, asked=asked, round_no=round_no)
+    return str(err.value)
+
+
+def off(layout: Layout) -> int:
+    return int((~map_area(layout, Grid.from_layout(layout))).sum())
+
+
+def survives_a_save(after: Layout, asked: Layout) -> bool:
+    """An editor save with nothing changed keeps every answer and the map area."""
+    saved = kept_outside(after, after, asked)
+    grid = Grid.from_layout(after)
+    same_area = (map_area(saved, grid) == map_area(after, grid)).all()
+    return saved.outside == after.outside and bool(same_area)
+
+
+# The example cases (the answer takes 221 cells; 3261 off the map, 3040 once that ground joins it).
+# | # | Fix | The answer's ground | Expected |
+# | A1 | O6: shorten the slant 1 m at the gap | 221 → 226 | refused (main: the save hands it back) |
+# | A2 | shorten the left wall 0.5 m at the gap | 221 → 223 | refused |
+# | A3 | a 2 m gap in the slant, still closed | 221 | valid |
+# | A9 | a new wall far from the gap / the top wall removed | 221 | valid |
+# | A12 | the openings fence across the gap | 221 (a cover) | valid |
+# | A13 | that fence removed | 221 | valid, measured against the map as read |
+# | A14 | fenced map: shorten the slant 1 m at the gap | 221 → 226 | refused |
+# | A15 | after an edit shrank it to 209: shorten the slant 1 m | 215, within 221 | valid |
+# | A11 | no answer: shorten the slant 1 m | – | valid, as on main |
+# | T1–T4 | THREE_QUESTIONS: shorten wall 5, remove 4, 9 or 11 | one answer grows | refused |
+GROWING = {
+    "A1 O6: the slant shortened at the gap": (BASE, [shorten(2, "b", 1.0)], 226),
+    "A1 by 0.5 m": (BASE, [shorten(2, "b", 0.5)], 224),
+    "A2 the left wall shortened at the gap": (BASE, [shorten(3, "a", 0.5)], 223),
+    "A14 the fenced gap widened": (FENCED, [shorten(2, "b", 1.0)], 226),
+}
+
+
+@pytest.mark.parametrize(("before", "raw", "cells"), GROWING.values(), ids=GROWING.keys())
+def test_a_fix_that_grows_an_answered_region_is_refused(before, raw, cells) -> None:
+    assert refusal(before, *raw, asked=BASE) == GROWS
+    on_main = apply_actions(before, 4, parse_actions(4, raw))  # main took it
+    assert int(taken(on_main.model_copy(update={"covers": []}), POINT).sum()) == cells
+    assert not survives_a_save(on_main, BASE)  # and the next save handed the ground back
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [[shorten(5, "b", 1.0)], [remove_wall(4)], [remove_wall(9)], [remove_wall(11)]],
+    ids=["T1 shorten 5", "T4 remove 4", "T3 remove 9", "T2 remove 11"],
+)
+def test_one_of_three_answers_growing_alone_is_refused(raw) -> None:
+    assert refusal(THREE, *raw) == GROWS
+
+
+KEEPING = {
+    "A3 a 2 m gap in the slant": (BASE, [gap(2, 18.0, 2.0)]),
+    "A9 a new wall far from the gap": (BASE, [add_wall([20.0, 15.0], [30.0, 15.0])]),
+    "A9 the top wall removed": (BASE, [remove_wall(0)]),
+    "A13 the fence removed": (FENCED, [{"action": "remove_cover", "index": 0}]),
+}
+
+
+@pytest.mark.parametrize(("before", "raw"), KEEPING.values(), ids=KEEPING.keys())
+def test_a_fix_that_keeps_the_answered_ground_is_valid(before, raw) -> None:
+    after = fix(before, *raw, asked=BASE)
+    assert after.outside == BASE.outside and off(after) == off(BASE) == 3261
+    assert survives_a_save(after, BASE)
+
+
+def test_the_openings_fence_keeps_the_answer() -> None:
+    check_change(BASE, FENCED)
+    assert survives_a_save(FENCED, BASE) and off(FENCED) == 3261
+
+
+def test_after_a_shrinking_edit_a_fix_may_grow_back_within_what_was_asked() -> None:
+    walls = [*SLANTED["walls"][:2], ((45.0, 36.0), (7.0, 33.0)), SLANTED["walls"][3]]
+    edit = make(**{**SLANTED, "walls": walls}).model_copy(update={"outside": BASE.outside})
+    shrunk = kept_outside(edit, BASE)
+    assert int(taken(shrunk, POINT).sum()) == 209
+    after = fix(shrunk, shorten(2, "b", 1.0), asked=BASE)
+    assert int(taken(after, POINT).sum()) == 215 and survives_a_save(after, BASE)
+    # 211 cells, fewer than 221, but some beside the left wall that the question didn't show
+    assert refusal(shrunk, shorten(3, "a", 1.0), asked=BASE) == GROWS
+
+
+def test_with_no_answer_nothing_changes() -> None:
+    plain = make(**SLANTED)
+    after = fix(plain, shorten(2, "b", 1.0))
+    assert after.outside == [] and off(after) == off(plain)
+
+
+def test_a_round_measures_against_the_map_as_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    current = run(FENCED, rounds=2, seed=0, workers=1)
+    monkeypatch.setattr(rank_module, "_play", lambda *_a, **_k: (0, current))
+    remove = parse_actions(4, [{"action": "remove_cover", "index": 0}])
+    with BotRound(FENCED, 4, current, rounds_per_side=1, workers=1, asked=BASE) as bots:
+        assert bots.test([remove, parse_actions(4, [shorten(2, "b", 1.0)])]) == [None, GROWS]
+    with BotRound(FENCED, 4, current, rounds_per_side=1, workers=1) as bots:
+        assert bots.test([remove]) == [GROWS]  # against the fenced map the ground is new
+
+
+def test_the_graph_hands_the_round_the_map_as_read(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = Settings(_env_file=None, data_dir=tmp_path / "data")
+    seen: list = []
+    real = stubs.propose_round
+
+    def propose_round(*args):
+        seen.append(args[-1])
+        return real(*args)
+
+    monkeypatch.setattr(stubs, "propose_round", propose_round)
+    started = start_run(settings)
+    answer(settings, started.id, started.question["interrupt_id"], "move_spawn_b")  # round 2
+    versions = state_of(settings, started.id)["layout_versions"]
+    assert len(versions) == 2 and seen == [versions[0]["layout"]] * 2

@@ -5,6 +5,9 @@ from dataclasses import dataclass
 from functools import lru_cache
 from math import hypot, isfinite
 
+import numpy as np
+
+from app.agent.edit import taken, takes_nothing_new, uncovered, within
 from app.fixes.actions import ActionRefused, FixAction, apply_actions, check_round
 from app.fixes.config import load_config
 from app.layout import Cover, Layout, Point, Wall
@@ -25,6 +28,7 @@ _WORSE = {
 MARKER_NAMES = {"spawn_a": "spawn A", "spawn_b": "spawn B", "objective": "X"}
 _EPS = 1e-6
 _ON_WALL_M = 0.05  # a wall end this close to an old wall's line is a piece of that wall
+_GROWS = "the change would take ground off the map beyond what was called outside"
 
 
 def validate(
@@ -53,10 +57,14 @@ def validated(
 
 
 def check_change(
-    before: Layout, after: Layout, before_results: list[RuleResult] | None = None
+    before: Layout,
+    after: Layout,
+    before_results: list[RuleResult] | None = None,
+    asked: Layout | None = None,
 ) -> list[RuleResult]:
     """Steps 2-6 on what changed between two layouts; `before_results` saves a rules run.
 
+    `asked` is the map the `outside` questions were asked on (`before` by default).
     Returns the rules' results on `after`, as `check` gives them."""
     grid = Grid.from_layout(before)
     _check_called_outside(before, after, grid)
@@ -64,6 +72,7 @@ def check_change(
     _check_on_map(before, after, grid)
     _check_clearance(before, after)
     _check_keep_out(before, after)
+    _check_outside_answers(after, before if asked is None else asked)
     return _check_no_regression(before, after, before_results)
 
 
@@ -95,6 +104,29 @@ def _check_called_outside(before: Layout, after: Layout, grid: Grid) -> None:
             raise ActionRefused(
                 f"{MARKER_NAMES[key]} at {to} stands on ground called outside the map"
             )
+
+
+def _check_outside_answers(after: Layout, asked: Layout) -> None:
+    """Each `outside` answer, alone and together, names no ground beyond what it named on `asked`,
+    the map the questions were asked on, measured as an editor save measures it."""
+    if not after.outside:
+        return
+    open_after = uncovered(after)
+    named = _named(asked.model_dump_json())
+    for point in after.outside:
+        now = taken(open_after, point)
+        then = named.get(tuple(point))
+        if now.any() and (then is None or not within(now, then)):
+            raise ActionRefused(_GROWS)
+    if not takes_nothing_new(after, asked):
+        raise ActionRefused(_GROWS)
+
+
+@lru_cache(maxsize=4)
+def _named(layout_json: str) -> dict[tuple[float, float], np.ndarray]:
+    """The ground each `outside` point takes alone, covers out; a round checks many options."""
+    layout = uncovered(Layout.model_validate_json(layout_json))
+    return {tuple(p): taken(layout, p) for p in layout.outside}
 
 
 def _check_on_map(before: Layout, after: Layout, grid: Grid) -> None:

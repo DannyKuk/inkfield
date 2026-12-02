@@ -7,8 +7,9 @@ import pytest
 
 from app.layout import Layout
 from app.rules import passages
+from app.rules import rule_passage_width as pw
 from app.rules.base import run_rule
-from tests.rule9_cases import CASES
+from tests.rule9_cases import CASES, OUTLINE
 from tests.test_rule9_edge_noise import snapped
 from tests.test_rules_sightlines import random_map
 
@@ -91,3 +92,35 @@ def test_lanes_are_the_same_after_float_noise(
     noisy = read(on_sheet(d, random.Random(key)), monkeypatch)
     assert plain[0] == count
     assert noisy == plain
+
+
+def test_a_sheet_whose_size_is_not_on_a_nanometre_reads_as_drawn() -> None:
+    d = {
+        "version": 1,
+        "size_m": [39.9999999996, 30.0],
+        "walls": [{"a": [5.0, 10.0], "b": [39.9999999996, 10.0]}],
+        "covers": [],
+        "markers": {"spawn_a": [3.0, 3.0], "spawn_b": [35.0, 25.0], "objective": [20.0, 20.0]},
+    }
+    assert run_rule(9, Layout.model_validate(d)).value == 0
+
+
+def test_markers_are_the_drawn_readings_when_rounding_moves_the_input(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # a 1.2 m door and a 1.4 m slit, every end off the nanometre grid
+    k = 1e-11
+    walls = [((1.0, 13.0), (14.0 + k, 13.0)), ((15.2 + 3 * k, 13.0), (39.0, 13.0 - k))]
+    walls += [((20.0 - k, 13.0), (20.0 - k, 20.6 + k)), ((20.0, 22.0 + 7 * k), (20.0, 29.0))]
+    d = {
+        "version": 1,
+        "size_m": [40.0, 30.0],
+        "walls": [{"a": list(a), "b": list(b)} for a, b in OUTLINE + walls],
+        "covers": [],
+        "markers": {"spawn_a": [3.0, 3.0], "spawn_b": [37.0, 27.0], "objective": [10.0, 2.0]},
+    }
+    plain = run_rule(9, Layout.model_validate(d))
+    monkeypatch.setattr(pw, "_as_drawn", lambda ctx: ctx)
+    raw = run_rule(9, Layout.model_validate(d))
+    assert plain.value == raw.value == 2
+    assert plain.location == raw.location

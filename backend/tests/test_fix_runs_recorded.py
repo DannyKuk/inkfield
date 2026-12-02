@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 
 from app.agent.runs import RunStatus
-from app.llm.recording import ReplayMiss
 from tests.fix_runs import FixRun, Step, fix_run, load_map
 from tests.replay import replay_settings
 
@@ -23,32 +22,34 @@ def run(name: str, tmp_path: Path, **kw) -> FixRun:
     return fix_run(load_map(name), replay_settings(data_dir=tmp_path / "data"), **kw)
 
 
-PAPER_COST, NO_COVER_COST, X_NEAR_B_COST = 0.033430, 0.021881, 0.012497
+PAPER_COST, NO_COVER_COST, X_NEAR_B_COST = 0.028980, 0.021881, 0.012497
 
 
 def in_band(step: Step) -> bool:
     return all(0.45 <= s <= 0.55 for s in step.shares)
 
 
-# A snapped spawn in round 1's first call changes the second call's request: re-record the run.
-@pytest.mark.xfail(raises=ReplayMiss, strict=True, reason="needs the paper run re-recorded")
-def test_paper_fixes_rule_9_and_stays_fair_but_rules_1_2_3_and_5_still_fail(tmp_path):
+def test_paper_moves_spawn_b_and_x_and_screens_spawn_a_leaving_only_rule_3(tmp_path):
     done = run("paper", tmp_path)
     steps, drawn = done.steps, load_map("paper")
-    assert [s.failing for s in steps] == [[1, 2, 3, 5, 9]] * 3 + [[1, 2, 3, 5]] * 2
-    # Rounds 1 and 2 (spawns, X) find nothing that validation and the bots accept.
-    assert steps[1].problem == steps[2].problem == "no_safe_change"
-    # Round 3: shrinking cover 1 fixes rule 9 and the play stays fair.
-    assert steps[3].approved == "Shrink cover 1 to 50%" and len(steps[3].cards) == 3
+    assert [s.failing for s in steps] == [[1, 2, 3, 5, 9], [3, 9], [3, 9], [3], [3]]
+    # Round 1: moving spawn B fixes rules 1, 2 and 5 but plays far from fair.
+    assert steps[1].approved == "Move spawn B 6.8 m right and 5.8 m down"
+    assert [round(s * 100, 1) for s in steps[1].shares] == [10.5, 88.9, 10.8]
+    # Round 2: moving X brings the play back near fair.
+    assert steps[2].approved == "Move X 0.3 m left and 4.4 m down"
+    # Round 3: two thin full covers screen spawn A and cover 1 shrinks, which fixes rule 9.
+    assert steps[3].approved.startswith("Add a full cover 0.5 x 4 m at (23.1, 23.5)")
+    assert steps[3].approved.endswith("shrink cover 1 to 70%") and len(steps[3].cards) == 3
     assert in_band(steps[3])
-    assert [round(s * 100, 1) for s in steps[3].shares] == [51.4, 49.1, 51.2]
+    assert [round(s * 100, 1) for s in steps[3].shares] == [50.2, 51.1, 49.6]
     # Round 4 finds nothing safe and the scene is built as it is.
     assert steps[4].problem == "no_safe_change" and steps[4].approved is None
     assert not steps[4].goal_met
     assert all(s.layout["walls"] == drawn["walls"] for s in steps)
     assert done.status == RunStatus.DONE
-    assert done.note and done.note.startswith("No more rounds: rule 1 still fails")
-    assert sum(s.requests for s in steps) == 39
+    assert done.note and done.note.startswith("No more rounds: rule 3 still fails")
+    assert sum(s.requests for s in steps) == 40
     assert done.cost_usd == pytest.approx(PAPER_COST, abs=1e-6)
 
 

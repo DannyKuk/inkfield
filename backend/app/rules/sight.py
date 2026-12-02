@@ -1,5 +1,7 @@
 """Exact line of sight against the layout's geometry: walls and full covers block, low cover not."""
 
+from itertools import combinations
+
 import numpy as np
 
 from app.layout import Layout
@@ -52,8 +54,9 @@ class StandOff:
 
     def points(self, pts: np.ndarray) -> np.ndarray:
         """(n, 2): each point within 1e-9 m of a blocker's surface, outside or in, moved
-        `STAND_OFF_M` along the sum of the touched surfaces' outward directions; a point the
-        move leaves touching or inside a blocker (a seam, a slit) stays."""
+        `STAND_OFF_M` along the sum of the touched surfaces' outward directions. Where that way
+        is blocked (two blockers pressed together), along the one sum of fewer of them that is
+        clear; a point with no way out, or two (a seam, a slit), stays."""
         pts = np.array(pts, dtype=np.float64).reshape(-1, 2)
         blob = pts.tobytes()
         if blob != self._last[0]:
@@ -70,11 +73,33 @@ class StandOff:
         move = np.unique(i)
         way = np.stack([np.bincount(i, nx, len(pts)), np.bincount(i, ny, len(pts))], axis=1)[move]
         length = np.hypot(*way.T)
-        move, way, length = move[length > 1e-6], way[length > 1e-6], length[length > 1e-6]
-        moved = pts[move] + STAND_OFF_M * way / length[:, None]
-        clear = self._clear(moved)
+        moved = pts[move] + STAND_OFF_M * way / np.where(length > 1e-6, length, 1.0)[:, None]
+        clear = (length > 1e-6) & self._clear(pts[move], moved)
+        normals = np.stack([nx, ny], axis=1)
+        for j in np.flatnonzero(~clear):
+            out = self._way_out(pts[move[j]], normals[i == move[j]])
+            if out is not None:
+                moved[j], clear[j] = out, True
         pts[move[clear]] = moved[clear]
         return pts
+
+    def _way_out(self, p: np.ndarray, normals: np.ndarray) -> np.ndarray | None:
+        """The step along the one clear sum of the most touched surfaces' directions short of all;
+        None when none is clear or two different ones are (pinched between two open sides)."""
+        if len(normals) > 6:
+            return None
+        for size in range(len(normals) - 1, 0, -1):
+            found: list[np.ndarray] = []
+            for pick in combinations(range(len(normals)), size):
+                way = normals[list(pick)].sum(axis=0)
+                length = float(np.hypot(*way))
+                if length <= 1e-6 or any(np.abs(way / length - f).max() < 1e-9 for f in found):
+                    continue
+                if self._clear(p[None], (p + STAND_OFF_M * way / length)[None])[0]:
+                    found.append(way / length)
+            if found:
+                return p + STAND_OFF_M * found[0] if len(found) == 1 else None
+        return None
 
     def _near(self, pts: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """(point, blocker) index pairs whose point lies in the blocker's box grown by its reach."""
@@ -104,12 +129,19 @@ class StandOff:
         ny = np.where(wall, ey / safe, self._out[k, 1])
         return dist - self._r[k], nx, ny
 
-    def _clear(self, pts: np.ndarray) -> np.ndarray:
-        i, k = self._near(pts)
-        bad = np.zeros(len(pts), bool)
-        bad[i[self._gap(pts[i], k)[0] <= EDGE_TOLERANCE_M]] = True
+    def _clear(self, starts: np.ndarray, ends: np.ndarray) -> np.ndarray:
+        """Does each step, from just past its start, keep clear of every blocker all the way?"""
+        sx, sy = (starts + 1e-3 * (ends - starts)).T  # 1e-6 m out: past the surface it touches
+        ex, ey = ends.T
+        lo, hi = np.minimum(starts, ends).min(axis=0), np.maximum(starts, ends).max(axis=0)
+        near = (self._hi[:, 0] >= lo[0]) & (self._lo[:, 0] <= hi[0])
+        near &= (self._hi[:, 1] >= lo[1]) & (self._lo[:, 1] <= hi[1])
+        bad = np.zeros(len(ends), bool)
+        for k in np.flatnonzero(near):
+            c, d = (float(v) for v in self._c[k]), (float(v) for v in self._d[k])
+            bad |= _sight_hits((sx, sy), ex, ey, tuple(c), tuple(d), float(self._r[k]))  # type: ignore[arg-type]
         for poly in self._covers:
-            bad |= point_in_polygon(pts[:, 0], pts[:, 1], poly)
+            bad |= point_in_polygon(ex, ey, poly)
         return ~bad
 
 

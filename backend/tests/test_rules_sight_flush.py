@@ -65,6 +65,22 @@ CASES = {
         [(16.0, 16.0), (18.0, 13.0)],
         [(4.0, 4.0), (14.0, 10.0)],
     ),
+    "crate pressed against a crate": (
+        [],
+        [CRATE, (rect(12.0, 8.0, 16.0, 10.0), "full")],
+        (12.0, 10.0),
+        (12.0007, 10.0007),
+        [(17.0, 16.0)],
+        [(4.0, 10.0), (14.0, 4.0)],
+    ),
+    "crate pressed against a wall face": (
+        [FACE],
+        [(rect(8.0, 10.0, 12.0, 12.0), "full")],
+        (12.0, 10.0),
+        (12.0007, 10.0007),
+        [(17.0, 16.0)],
+        [(4.0, 16.0), (12.0, 4.0)],
+    ),
     "round end": (
         [END],
         [],
@@ -102,6 +118,18 @@ def test_a_marker_pinched_between_two_crates_sees_nothing() -> None:
     assert not any(
         sight.visible((12.0, 10.0), p) for p in [(12.0, 16.0), (12.0, 4.0), (19.0, 10.0)]
     )
+
+
+def test_a_marker_in_a_slit_thinner_than_the_step_sees_nothing() -> None:
+    sliver = (rect(8.0, 10.0002, 12.0, 10.0005), "full")  # 0.3 mm thick, 0.2 mm off the face
+    sight = Sight.exact(make(size=(20.0, 20.0), walls=[FACE], covers=[sliver]))
+    assert not any(sight.visible((10.0, 10.0), p) for p in [(14.0, 16.0), (10.0, 16.0)])
+
+
+def test_a_marker_where_two_crates_meet_corner_to_corner_sees_nothing() -> None:
+    other = (rect(12.0, 12.0, 16.0, 16.0), "full")
+    sight = Sight.exact(make(size=(20.0, 20.0), covers=[CRATE, other]))
+    assert not any(sight.visible((12.0, 12.0), p) for p in [(16.0, 8.0), (8.0, 16.0)])
 
 
 def test_a_marker_just_inside_a_wall_still_sees_nothing() -> None:

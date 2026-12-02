@@ -5,7 +5,7 @@ import random
 
 import pytest
 
-from app.fixes.fences import borders, openings
+from app.fixes.fences import AddBorder, _candidates, borders, openings
 from app.layout import Layout
 from app.rules.base import RuleContext, run_rule
 from app.rules.border import barrier_lines, box_corners, open_edges
@@ -123,16 +123,24 @@ def test_the_fence_cards_read_as_drawn_under_float_noise(key) -> None:
     d = tie_map(key)
     plain, noisy = Layout.model_validate(d), Layout.model_validate(nudged(d, random.Random(key)))
     found, drawn = borders(noisy), borders(plain)
-    assert [(e.ring, e.cells) for e in found] == [(e.ring, e.cells) for e in drawn]
-    same_with_own_points([e.points for e in found], [e.points for e in drawn], noisy)
+    assert [(e.ring, e.cells, e.length_m) for e in found] == [
+        (e.ring, e.cells, e.length_m) for e in drawn
+    ]
+    same_with_own_points(stored(noisy), stored(plain), noisy)
     same_with_own_points(openings(noisy), openings(plain), noisy)
+
+
+def stored(layout: Layout) -> list[list]:
+    """The points each border card's fence would store."""
+    found = [c.action for c in _candidates(layout) if isinstance(c.action, AddBorder)]
+    return [list(map(tuple, a.points)) for a in found]
 
 
 def test_a_border_card_stores_a_wall_end_with_many_decimals_as_drawn() -> None:
     end = (36.00000000012345, 3.50000000034567)
     layout = Layout.model_validate(u_open_at_the_top(((38.0, 5.0), end)))
-    (edge,) = borders(layout)
-    assert end in edge.points
+    (points,) = stored(layout)
+    assert end in points
 
 
 def test_a_wall_on_the_edge_of_a_sheet_sized_to_ten_decimals_is_read() -> None:

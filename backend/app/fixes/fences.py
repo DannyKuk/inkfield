@@ -1,7 +1,6 @@
 """A low fence across an opening in the outline, or along an open edge of the map: code offers
 it after the fix rounds."""
 
-import dataclasses
 import math
 from collections.abc import Callable, Mapping
 from itertools import pairwise
@@ -235,12 +234,7 @@ def borders(layout: Layout) -> list[Edge]:
     if not edges:
         return []
     out = at_the_box(layout)
-    own = [p for w in layout.walls for p in (w.a, w.b)] + box_corners(layout)
-    return [
-        dataclasses.replace(e, points=tuple(_own(p, own) for p in e.points))
-        for e in edges
-        if any(out[cell] for cell in e.cells)
-    ]
+    return [e for e in edges if any(out[cell] for cell in e.cells)]
 
 
 def keep_out_holes(layout: Layout, edge: Edge) -> tuple[list[tuple[float, float]], list[str]]:
@@ -447,10 +441,13 @@ def _candidates(before: Layout) -> list[_Candidate]:
                 label(before, gap), _where(before, gap), AddFence(a=gap[0], b=gap[1]), REASON
             )
         )
+    own = [p for w in before.walls for p in (w.a, w.b)] + box_corners(before)
     for edge in borders(before):
         where = _edge_where(before, edge)
-        whole = AddBorder(points=list(edge.points), ring=edge.ring)
-        holes, names = keep_out_holes(before, edge) if _in_keep_out(before, whole) else ([], [])
+        read = AddBorder(points=list(edge.points), ring=edge.ring)
+        holes, names = keep_out_holes(before, edge) if _in_keep_out(before, read) else ([], [])
+        # read on the rounded copy; the fence stores the layout's own points
+        whole = read.model_copy(update={"points": [_own(p, own) for p in edge.points]})
         if not holes:
             out.append(_Candidate(border_label(before, edge), where, whole, BORDER_REASON))
             continue

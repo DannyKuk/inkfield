@@ -469,7 +469,7 @@ The draft's measurements behind choices 2 and 3 (2026-11-30, before #419; not te
 
 **Cost:** the rules results the caller passes in (the round's own) stand in for the check before, when they hold every rule; otherwise they are computed once per map text.
 
-**Follow-up:** a screen with a piece at both ends needs all 3 actions.
+**Three-piece screens are accepted (#448, user, 2026-12-02).** A screen with a run-on piece at each end is three add_wall actions, all of a proposal's `max_actions = 3`. Measured on 1104 maps (the 4 samples as drawn, each sample with 150 random spawn placements, 500 random maps), 686 camping screens were shown: 643 (93.7 %) in one piece, 33 (4.8 %) in two, 10 (1.5 %) in three; the three-piece ones are in 0.9 % of the maps, and none is in a sample as drawn or in a recorded fix run (16 map texts, 2 different screens, both one piece). None of the 10 had a passing two-piece screen, so preferring one bend would change nothing. A three-piece screen takes one proposal's three actions, not the whole round: each round still has several proposals. The map text is unchanged.
 
 ### Cases
 

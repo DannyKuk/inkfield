@@ -4,6 +4,27 @@ Whole runs through the graph with real Luna answers, recorded once and replayed 
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
+## `rule_check` names the limit a proposal breaks (#511), paper, X near B and the proposer call re-recorded 2026-12-02
+
+A `rule_check` reply now adds a `breaks` line when the checked actions break a spot limit ([rule](../decisions/fix-rounds.md#rule_check-names-the-limit-a-proposal-breaks-511)). Every request after the first such reply changes, so the paper run, the X near B run and the proposer call were re-recorded. No cover on A has no such reply and replays unchanged ($0).
+
+In the new recordings 10 of the paper run's 26 `rule_check` replies carry `breaks` (move cap 2, on a wall or cover 2, clearance 6) and 2 of X near B's 15 (move cap). Validation refuses none of the proposals (paper 5 → 0, X near B 3 → 0), and one paper proposal is snapped and played.
+
+| Round | Approved (cards shown) | Failing must rules | Shares % | Gap | Requests, spend |
+|---|---|---|---|---|---|
+| start | | 1, 2, 3, 5, 9 | 50.2 / 50.6 / 49.8 | 0.6 | |
+| 1 spawns | Move spawn A 5.1 m left and 14.1 m down, move spawn B 6.3 m right and 2.7 m up (3) | 3, 9 | 24.6 / 74.4 / 25.1 | 25.4 | 11, $0.0072 |
+| 2 objective | Move X 10.8 m left (3) | 3, 9 | 53.5 / 47.3 / 53.1 | 3.5 | 9, $0.0044 |
+| 3 obstacles | Add a full cover 0.8 × 1.9 m at (48, 16.8), 5 m from spawn B, shrink cover 1 to 50% (3) | none | 53.3 / 46.2 / 53.5 | 3.8 | 3, $0.0026 |
+
+**Before → after (paper sample):** after round 4 only rule 3 failed and the goal was not met (#505) → **no must rule fails and the goal is met in round 3**; the play is fair (gap 3.8, all three shares in 45–55%), and there is no round 4. Requests 40 → 23.
+
+**X near B:** goal met in round 2 as before. Round 1 moves spawn A 1.5 m right and 1 m down (gap 33.9 → 10.2); round 2 moves X 10 m left and 4.5 m up (gap 2.3 → 0.4). Requests 21 → 18.
+
+**No cover on A:** unchanged (25 requests, $0.021881).
+
+**Spend (live 2026-12-02):** proposer call 2 requests **$0.003340**; paper 22 live requests **$0.013365** (the run's ledger is $0.014112 over 23 requests: one request replayed); X near B 9 live requests **$0.004714** (ledger $0.009597 over 18). Total **$0.021419** (approved estimate about $0.05, cap $0.08). The 52 recordings no test uses any more were deleted, and `bot_games.json` was recorded again for the recorded runs.
+
 ## A refused spot snaps to the nearest valid one (#505), paper re-recorded 2026-12-02
 
 A proposal refused because its spawn or X stands on, or within 2 m of, a wall or cover, or because a new cover or wall comes within 4 m of a marker, now plays at the nearest spot that passes validation, up to 3 m away ([rule](../decisions/fix-rounds.md#a-refused-spot-snaps-to-the-nearest-valid-one-505)). The paper run's round 1 changed in its first call, so the whole run was re-recorded. The two planted maps and the proposer call replay unchanged ($0).

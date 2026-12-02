@@ -118,19 +118,21 @@ def propose(
     llm_for: LlmFor | None = None,
     try_no: int = 0,
     pass_no: int = 0,
+    asked: Layout | None = None,
     past_fixes: Sequence[str] = (),
 ) -> Proposed:
     """One proposer call; model output and failed requests come back as notes or `stopped`.
 
     `check`, `playtest`, `earlier` as `describe_map` takes them; `refused`: the round's refusals;
     `try_no`: the retries of the round so far, whose spend `budget_usd` counts alone (per pass:
-    `pass_no` is the edits saved so far); `past_fixes`: the memory's lines for the prompt.
+    `pass_no` is the edits saved so far); `past_fixes`: the memory's lines for the prompt;
+    `asked`: the map the `outside` questions were asked on.
     """
     s = settings or get_settings()
     limits = limits or RoundLimits()
     ledger = ledger_for(run_id, s, tag=round_tag(round_no, try_no, pass_no))
     start = round_spent(ledger)
-    tools = FixTools(layout, round_no, limits.tool_calls)
+    tools = FixTools(layout, round_no, limits.tool_calls, asked)
     sent = 0
 
     def result(answer: Any = None, stopped: str | None = None) -> Proposed:

@@ -24,6 +24,7 @@ from app.rules.map_area import (
     map_area,
     open_gaps,
 )
+from app.rules.snap import snapped
 
 Point = tuple[float, float]
 
@@ -94,7 +95,8 @@ def open_edges(layout: Layout, config: Config | None = None) -> list[Edge]:
     """Every open edge on the box, longest first; found with the walls alone, so a fence along
     one doesn't hide it. A closed gap is not one, nor ground its closing already shuts off."""
     config = config or load_config()
-    return list(_open_edges(layout.model_dump_json(), json.dumps(config, sort_keys=True)))
+    key = snapped(layout).model_dump_json()
+    return list(_open_edges(key, json.dumps(config, sort_keys=True)))
 
 
 @lru_cache(maxsize=16)
@@ -140,6 +142,7 @@ def barrier_lines(
 ) -> list[tuple[Point, Point]]:
     """Where the scene's invisible barrier stands: each closed gap's closing, then every open
     edge's segments. `grid` and `on_map`: the layout's walk grid and map area."""
+    layout = snapped(layout)
     lines = [*one_per_hole(open_gaps(layout, grid, ~on_map, config["map_area"]["max_gap_m"]))]
     return lines + [seg for e in open_edges(layout, config) for seg in e.segments]
 
@@ -151,6 +154,11 @@ def at_the_box(layout: Layout) -> np.ndarray:
     outside = ~_box(layout, grid) if layout.walls else np.zeros(grid.shape, bool)
     beside = binary_dilation(np.pad(outside, 1, constant_values=True), np.ones((3, 3), bool))
     return walk & beside[1:-1, 1:-1]
+
+
+def box_corners(layout: Layout) -> list[Point]:
+    """The corners of the fence's line, from the layout as it is."""
+    return list(_line(layout).corners)
 
 
 def _line(layout: Layout) -> _Line:

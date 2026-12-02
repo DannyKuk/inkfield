@@ -7,6 +7,7 @@ from weakref import WeakKeyDictionary
 import numpy as np
 
 from app.rules.gaps import Edge, Gap, Index, Point, apart, box_gap, free_run, to_edge
+from app.rules.grid import point_in_polygon
 
 LANE_M = 2.0  # sides at least this long make a lane; shorter ones a door
 SIDE_OPEN_M = 4.0  # a lane carries on past an opening up to this wide on one side
@@ -600,7 +601,7 @@ def _carries_on(a: Strip, b: Strip, index: Index) -> bool:
     for side in (0, 1):
         f_side = first.sides[side if not (flip and not ahead) else 1 - side]
         s_side = second.sides[side if not (flip and ahead) else 1 - side]
-        if f_side[0] == s_side[0]:
+        if f_side[0] == s_side[0] and _runs_on(index, f_side, s_side, u):
             continue  # the same wall or cover runs on: closed
         f_end = max(_along(f_side[1], u))
         s_start = min(_along(s_side[1], u))
@@ -615,6 +616,23 @@ def _carries_on(a: Strip, b: Strip, index: Index) -> bool:
         if both >= CROSS_OPEN_M - ROUND:
             return False  # a cross street: open on both sides for 2 m or more
     return True
+
+
+def _runs_on(index: Index, one: tuple[int, Edge], two: tuple[int, Edge], u: Point) -> bool:
+    """Does the obstacle's face run on between two of its edges, not round a pocket in a cover?"""
+    item = index.items[one[0]]
+    if item.polygon is None:
+        return True
+    e = one[1]
+    mid = (max(_along(e, u)) + min(_along(two[1], u))) / 2
+    a = _along(e, u)
+    if abs(a[1] - a[0]) < 1e-9:
+        return True
+    t = (mid - a[0]) / (a[1] - a[0])
+    x, y = e[0] + (e[2] - e[0]) * t, e[1] + (e[3] - e[1]) * t
+    if point_in_polygon(np.float64(x), np.float64(y), item.polygon):
+        return True
+    return min(to_edge(x, y, f)[0] for f in item.edges) <= ON_M
 
 
 def _along(e: Edge, u: Point) -> tuple[float, float]:

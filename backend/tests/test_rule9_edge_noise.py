@@ -169,10 +169,13 @@ def u_round_a_triangle(tip_y: float) -> list[gaps.Obstacle]:
     return [*shapes, wall((2.5, 3.0), (2.5, 3.0))]
 
 
-# known limit: a pair that touches, within float noise too, is closed as a whole, so the 1.0 m
-# slit beside the triangle's base is not measured
-@pytest.mark.parametrize(("tip_y", "width"), [(3.0, None), (3.0 - 1e-10, None), (3.0 - 1e-7, 1.0)])
-def test_a_touch_closes_the_other_openings_of_the_pair(tip_y: float, width) -> None:
+# the touch (or a seam a hair off it, plugged by the post) closes the pair at the tip; the
+# 1.0 m slits beside the triangle's base are still measured, one each side
+@pytest.mark.parametrize("tip_y", [3.0, 3.0 - 1e-10, 3.0 - 1e-7])
+def test_a_touch_leaves_the_slits_elsewhere_between_the_pair(tip_y: float) -> None:
     items = u_round_a_triangle(tip_y)
-    gap = gaps._narrowest_open(items[0], items[1], 2.0, gaps.build_index(items), (0, 1))
-    assert (gap if gap is None else round(gap.width, 6)) == width
+    found = gaps._open_gaps(items[0], items[1], 2.0, 0.5, gaps.build_index(items), (0, 1))
+    assert sorted((round(g.width, 6), round(g.middle[0], 6)) for g in found) == [
+        (1.0, 1.5),
+        (1.0, 3.5),
+    ]

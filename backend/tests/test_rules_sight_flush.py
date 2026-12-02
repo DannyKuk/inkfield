@@ -1,5 +1,7 @@
 """A marker flush against a wall or full cover sees away from it, as one 1 mm off it does."""
 
+import math
+
 import numpy as np
 import pytest
 
@@ -13,6 +15,10 @@ FACE = ((2.0, 9.8), (18.0, 9.8))  # face at y 10.0
 SHORT = ((2.0, 9.8), (12.0, 9.8))
 CORNER = [((7.8, 9.8), (18.0, 9.8)), ((7.8, 9.8), (7.8, 18.0))]
 END = ((10.0, 2.0), (10.0, 9.8))  # round end reaches y 10.0
+WOUND_BACK = (rect(8.0, 8.0, 12.0, 12.0)[::-1], "full")
+SLANT = ((2.0, 2.0), (12.0, 12.0))
+SIDE = 0.2 / math.sqrt(2)  # the slanted wall's face is this far off its line in x and in y
+L_COVER = ([[8.0, 8.0], [16.0, 8.0], [16.0, 12.0], [12.0, 12.0], [12.0, 16.0], [8.0, 16.0]], "full")
 
 # (walls, covers, flush point, the same 1 mm off, seen from it, hidden from it)
 CASES = {
@@ -34,6 +40,30 @@ CASES = {
         (12.0007, 12.0007),
         [(16.0, 16.0), (4.0, 12.0)],
         [(4.0, 11.9)],
+    ),
+    "crate wound the other way": (
+        [],
+        [WOUND_BACK],
+        (12.0, 10.0),
+        (12.001, 10.0),
+        [(16.0, 10.0)],
+        [(4.0, 10.0)],
+    ),
+    "slanted wall face": (
+        [SLANT],
+        [],
+        (7.0 - SIDE, 7.0 + SIDE),
+        (7.0 - SIDE - 0.0007, 7.0 + SIDE + 0.0007),
+        [(2.0, 12.0), (1.0, 3.0)],
+        [(12.0, 2.0)],
+    ),
+    "inner corner of an L-shaped cover": (
+        [],
+        [L_COVER],
+        (12.0, 12.0),
+        (12.0007, 12.0007),
+        [(16.0, 16.0), (18.0, 13.0)],
+        [(4.0, 4.0), (14.0, 10.0)],
     ),
     "round end": (
         [END],

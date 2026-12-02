@@ -38,6 +38,7 @@ class StandOff:
         self._hi = np.maximum(self._c, self._d) + reach
         self._covers = full_covers
         self._cache: dict[Point, Point] = {}
+        self._last: tuple[bytes, np.ndarray] = (b"", np.zeros((0, 2)))  # callers repeat targets
 
     def point(self, p: Point) -> Point:
         key = (p[0], p[1])
@@ -54,6 +55,12 @@ class StandOff:
         `STAND_OFF_M` along the sum of the touched surfaces' outward directions; a point the
         move leaves touching or inside a blocker (a seam, a slit) stays."""
         pts = np.array(pts, dtype=np.float64).reshape(-1, 2)
+        blob = pts.tobytes()
+        if blob != self._last[0]:
+            self._last = (blob, self._moved(pts))
+        return self._last[1].copy()
+
+    def _moved(self, pts: np.ndarray) -> np.ndarray:
         i, k = self._near(pts)
         gap, nx, ny = self._gap(pts[i], k)
         touch = np.abs(gap) <= EDGE_TOLERANCE_M

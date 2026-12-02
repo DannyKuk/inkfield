@@ -549,23 +549,30 @@ def _on_slot(point: tuple[float, float], slot) -> bool:
 
 
 def side_by_side(narrow: list[Gap], index, shut_m: float) -> list[tuple[int, int]]:
-    """Pairs of gaps that lie side by side across one opening: within 15 degrees of parallel,
-    each end within a wall's thickness of the other's, on the same obstacle or on two that
-    touch or close up (a wall drawn as strokes side by side gives one gap per stroke)."""
-    under = [(_under(index, g.a), _under(index, g.b)) for g in narrow]
+    """Pairs of gaps that lie side by side across one opening, as a wall drawn as strokes side by
+    side gives one gap per stroke: within 15 degrees of parallel, each end within a wall's
+    thickness of the other's and both ends about as far apart (not a V), on the same obstacle
+    or two that touch or close up, not on the same two (two corners of one cover are no row)."""
+    under = [({_owner(index, g.a)}, {_owner(index, g.b)}) for g in narrow]
     out = []
     for k, g in enumerate(narrow):
         for j in range(k + 1, len(narrow)):
             h = narrow[j]
-            for (p, q), (s, t) in (((g.a, g.b), (h.a, h.b)), ((g.a, g.b), (h.b, h.a))):
-                if hypot(*_minus(p, s)) > WALL_M or hypot(*_minus(q, t)) > WALL_M:
+            for flip in (False, True):
+                s, t = (h.b, h.a) if flip else (h.a, h.b)
+                apart_a, apart_b = hypot(*_minus(g.a, s)), hypot(*_minus(g.b, t))
+                if max(apart_a, apart_b) > WALL_M:
                     continue
-                u, v = _minus(q, p), _minus(t, s)
+                if min(apart_a, apart_b) < max(apart_a, apart_b) / 2:
+                    break  # a V from one end, not the same opening moved over
+                u, v = _minus(g.b, g.a), _minus(t, s)
                 cross = abs(u[0] * v[1] - u[1] * v[0]) / (hypot(*u) * hypot(*v))
-                ends = (under[j][0], under[j][1]) if s == h.a else (under[j][1], under[j][0])
-                if cross <= ROW_TURN and all(
-                    _joined(index, mine, theirs, shut_m)
-                    for mine, theirs in zip(under[k], ends, strict=True)
+                ends = under[j][::-1] if flip else under[j]
+                pairs = list(zip(under[k], ends, strict=True))
+                if (
+                    cross <= ROW_TURN
+                    and all(_joined(index, m, n, shut_m) for m, n in pairs)
+                    and any(m != n for m, n in pairs)
                 ):
                     out.append((k, j))
                 break
@@ -573,12 +580,19 @@ def side_by_side(narrow: list[Gap], index, shut_m: float) -> list[tuple[int, int
 
 
 def _joined(index, mine: set[int], theirs: set[int], shut_m: float) -> bool:
-    """Is some obstacle of one set the same as, or closed up with, one of the other?"""
-    return any(
-        n == m or round(apart(index.items[n], index.items[m]), 1) < shut_m
-        for n in mine
-        for m in theirs
+    """Do the two sets share an obstacle, or hold two that touch or close up?"""
+    return bool(mine & theirs) or any(
+        round(apart(index.items[n], index.items[m]), 1) < shut_m for n in mine for m in theirs
     )
+
+
+def _owner(index, point: tuple[float, float]) -> int:
+    """The obstacle whose face the point lies on (the nearest face)."""
+    x, y = point
+    near = index.near_box((x - TOUCH_M, y - TOUCH_M, x + TOUCH_M, y + TOUCH_M))
+    items = index.items
+    face = lambda n: min(to_edge(x, y, e)[0] for e in items[n].edges) - items[n].radius  # noqa: E731
+    return min(sorted(near), key=face, default=-1)
 
 
 def _groups(count: int, pairs: list[tuple[int, int]]) -> list[int]:

@@ -1627,6 +1627,56 @@ CASES.append(
         covers=[rect(22.4, 1.2, 23.2, 2.9)],
     )
 )
+CASES.append(
+    Case(
+        "strokes-20x0.1-cover-1.0",
+        "walls drawn as strokes",
+        "the 20-stroke wall with a cover 1.0 m past its end: the opening and the slot behind it are"
+        " one door, as beside one stroke",
+        [((20.0 + k * 0.1, 29.0), (20.0 + k * 0.1, 3.0)) for k in range(20)],
+        [(19.7, 1.1, 23.2, 3.2)],
+        covers=[rect(23.1, 1.2, 23.9, 2.9)],
+    )
+)
+# Side-by-side gaps that are separate openings stay apart: not the same obstacles at both ends.
+_GAP_WALL = [((20.0, 1.0), (20.0, 12.0)), ((20.0, 18.0), (20.0, 29.0))]
+CASES += [
+    Case(
+        "row-guard-three-crates",
+        "walls drawn as strokes",
+        "three crates in a wall's 6 m opening: four doors, each its own",
+        _GAP_WALL,
+        [door(20.0, 17.4), door(19.6, 14.4), door(19.6, 15.9), door(20.0, 12.7)],
+        covers=[
+            rect(19.6, 13.2, 20.4, 13.9),
+            rect(19.6, 14.9, 20.4, 15.4),
+            rect(19.6, 16.4, 20.4, 16.9),
+        ],
+    ),
+    Case(
+        "row-guard-double-door-post",
+        "walls drawn as strokes",
+        "a double door either side of a 0.3 m post: two doors",
+        [((20.0, 1.0), (20.0, 14.0)), ((20.0, 16.5), (20.0, 29.0))],
+        [door(20.0, 14.6), door(20.0, 15.9)],
+        covers=[rect(19.85, 15.1, 20.15, 15.4)],
+    ),
+    Case(
+        "row-guard-two-corridors",
+        "walls drawn as strokes",
+        "two corridors through a thick wall band, a 0.3 m cover between them: two passages",
+        [
+            ((1.0, 12.0), (19.0, 12.0)),
+            ((1.0, 16.0), (19.0, 16.0)),
+            ((19.0, 12.0), (19.0, 16.0)),
+            ((21.9, 12.0), (39.0, 12.0)),
+            ((21.9, 16.0), (39.0, 16.0)),
+            ((21.9, 12.0), (21.9, 16.0)),
+        ],
+        [(19.0, 11.0, 20.3, 17.0), (20.4, 11.0, 21.9, 17.0)],
+        covers=[rect(20.2, 11.8, 20.5, 16.2)],
+    ),
+]
 # The same strokes as a wall 1.5 or 3 m long: walking round its far end adds 5.9 or 8.9 m, under
 # 10 m, so no stroke count gives a marker, as one stroke gives none.
 for _n, _step, _long in [(1, 0.0, 3.0), (146, 0.02, 3.0), (12, 0.15, 3.0), (60, 0.1, 1.5)]:

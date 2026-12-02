@@ -11,6 +11,9 @@ move_cap_fraction = 0.2  # a spawn, X or cover moves at most this share of the m
 marker_clearance_m = 2.0  # a moved spawn or X from every wall face and cover edge
 keep_out_m = 4.0  # changed cover and walls from every spawn and X
 snap_max_m = 3.0  # a spot refused for clearance or keep-out moves at most this far to a valid one
+snap_spot_checks = 50  # spots per refused action checked without the rules; past them, no snap
+snap_rule_runs = 8  # of those, spots that reach the rules check
+snap_budget_s = 5.0  # seconds a round may spend looking for snaps; past them, refused as before
 
 [validation.worse_by]  # a must rule failing before and after may move this much further from passing
 spawn_distance = 0.01  # rule 1: share of the longest walk (0.01 = 1 point)

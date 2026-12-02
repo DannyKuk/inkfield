@@ -49,6 +49,15 @@ class SpotRefused(ActionRefused):
         super().__init__(message)
         self.kind, self.need, self.marker, self.name, self.shape = kind, need, marker, name, shape
 
+    def __reduce__(self):
+        # A pool worker sends it back pickled; by default __init__ would get the message only.
+        fields = {"marker": self.marker, "name": self.name, "shape": self.shape}
+        return _spot_refused, (str(self), self.kind, self.need, fields)
+
+
+def _spot_refused(message: str, kind: str, need: float, fields: dict) -> SpotRefused:
+    return SpotRefused(message, kind, need, **fields)
+
 
 def validate(
     before: Layout,

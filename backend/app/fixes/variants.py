@@ -106,9 +106,10 @@ def variants(
     before_results: list[RuleResult] | None = None,
     max_variants: int = MAX_VARIANTS,
     check: Callable[..., list[RuleResult]] | None = None,
+    keep: Callable[[list[FixAction], list[RuleResult]], bool] | None = None,
 ) -> list[tuple[list[FixAction], Layout, list[RuleResult]]]:
     """Up to `max_variants` distinct, valid versions besides the original, with their layouts and
-    the rules' results on them; `check` as in `validated`."""
+    the rules' results on them; `check` as in `validated`. `keep` may drop a valid version."""
     seen = {_key(actions)}
     kept: list[tuple[list[FixAction], Layout, list[RuleResult]]] = []
     for version in candidates(actions):
@@ -122,7 +123,7 @@ def variants(
             after, rules = validated(before, round_no, version, before_results, check)
         except ActionRefused:
             continue
-        if after == before:
+        if after == before or (keep and not keep(version, rules)):
             continue
         kept.append((version, after, rules))
     return kept

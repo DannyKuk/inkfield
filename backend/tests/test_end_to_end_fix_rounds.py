@@ -45,8 +45,12 @@ def settle(client: TestClient, run_id: str) -> dict[str, Any]:
     raise AssertionError("run did not settle")
 
 
+class NeedsReRecord(Exception):
+    """The run stopped on a request no recording answers."""
+
+
 # It follows the paper run, which a snap in round 1 changed: re-record it with the run.
-@pytest.mark.xfail(raises=AssertionError, strict=True, reason="needs the paper run re-recorded")
+@pytest.mark.xfail(raises=NeedsReRecord, strict=True, reason="needs the paper run re-recorded")
 def test_the_paper_sample_goes_through_the_fix_rounds_to_the_scene(client: TestClient) -> None:
     response = client.post("/runs", json={"layout": load_map("paper")})
     assert response.status_code == 202, response.text
@@ -59,6 +63,8 @@ def test_the_paper_sample_goes_through_the_fix_rounds_to_the_scene(client: TestC
         body = {"interrupt_id": ask["interrupt_id"], "answer": best}
         assert client.post(f"/runs/{run['id']}/answer", json=body).status_code == 202
         run = settle(client, run["id"])
+    if run["status"] == "failed" and (run["error"] or "").startswith("ReplayMiss"):
+        raise NeedsReRecord(run["error"])
     assert run["status"] == "done", run["error"]
     # rounds 1 and 2 find no safe change; round 3 shrinks cover 1; round 4 has no card. After
     # round 4 the Openings step offers a low fence across the gap, then one along the open

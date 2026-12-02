@@ -1,10 +1,12 @@
 """A refused spawn, X or new cover or wall moved to the nearest spot validation accepts."""
 
+import time
 from collections.abc import Callable
-from dataclasses import dataclass
-from functools import cache
-from math import dist, hypot, isfinite
+from dataclasses import dataclass, replace
+from functools import cache, lru_cache
+from math import dist, hypot, inf, isfinite
 
+import numpy as np
 from pydantic import ValidationError
 
 from app.fixes.actions import (
@@ -18,11 +20,7 @@ from app.fixes.actions import (
     check_round,
 )
 from app.fixes.config import load_config
-from app.fixes.validate import (
-    SpotRefused,
-    check_change,
-    check_spots,
-)
+from app.fixes.validate import SpotRefused, check_change, check_spots
 from app.layout import Cover, Layout, Point, Wall
 from app.rules.base import RuleContext, RuleResult, check
 from app.rules.grid import WALL_THICKNESS_M, Grid, point_in_polygon
@@ -31,35 +29,57 @@ from app.rules.paths import walk_distance
 
 _CFG = load_config()["validation"]
 SNAP_MAX_M: float = _CFG["snap_max_m"]
+SNAP_BUDGET_S: float = _CFG["snap_budget_s"]
+SPOT_CHECKS: int = _CFG["snap_spot_checks"]
+RULE_RUNS: int = _CFG["snap_rule_runs"]
 _STEP_M = 0.1
-_RULE_RUNS = 20  # spots per action that reach the rules check; past them, no snap
 _EPS = 1e-6
-_NOT_SPOT = "not a spot refusal"
-_TOO_FAR = f"no valid spot within {SNAP_MAX_M:g} m"
+NOT_SPOT = "not a spot refusal"
+TOO_FAR = f"no valid spot within {SNAP_MAX_M:g} m"
+OUT_OF_BUDGET = "no valid spot found within the search budget"
 
-Check = Callable[[Layout, Layout, list[RuleResult] | None], list[RuleResult]]
+Version = tuple[list[FixAction], Layout, list[RuleResult]]
+
+
+class _OutOfBudget(Exception):
+    pass
 
 
 @dataclass(frozen=True)
 class Snapped:
-    """The proposal with its refused actions moved, the layout and rules after, and the note."""
+    """The proposal with its refused actions moved, the layout and rules after, and what moved."""
 
     actions: list[FixAction]
     layout: Layout
     rules: list[RuleResult]
     asked: list[FixAction]
     why: dict[int, str]  # action index -> "off cover 1, to keep 2 m clear"
+    asked_failing: list[int]  # must rules failing on the proposal as asked
 
     @property
     def note(self) -> str:
         return self.note_for(self.actions)
 
     def note_for(self, actions: list[FixAction]) -> str:
-        """What code moved in these actions (the snap or a variant of it), from the asked spots."""
-        return "; ".join(
-            f"{_m(dist(spot(self.asked[i]), spot(actions[i])))} m {why}"
-            for i, why in self.why.items()
-        )
+        """What code moved, each element's whole shift from the spot asked."""
+        return "; ".join(f"{_m(self.shift(i, actions))} m {why}" for i, why in self.why.items())
+
+    def shift(self, i: int, actions: list[FixAction]) -> float:
+        """How far action i's element lies from where it was asked; a wall's change of length
+        is the wall's own, not a shift."""
+        asked, now = self.asked[i], actions[i]
+        if isinstance(asked, AddWall) and isinstance(now, AddWall):
+            return min(dist(asked.a, now.a), dist(asked.b, now.b))
+        return dist(spot(asked), spot(now))
+
+    def accepts(self, before: Layout, actions: list[FixAction], rules: list[RuleResult]) -> bool:
+        """The snap's guards on a version of the snapped proposal, from the actions asked."""
+        for i in self.why:
+            if self.shift(i, actions) > SNAP_MAX_M + _EPS:
+                return False
+            if _behind_a_wall(before, spot(self.asked[i]), spot(actions[i])):
+                return False
+        return _failing(rules) == self.asked_failing
 
 
 def _m(value: float) -> str:
@@ -77,8 +97,26 @@ def spot(act: FixAction) -> Point:
     return ((act.a[0] + act.b[0]) / 2, (act.a[1] + act.b[1]) / 2)
 
 
+def _failing(results: list[RuleResult]) -> list[int]:
+    return sorted(r.id for r in results if r.kind == "must" and not r.passed)
+
+
+@lru_cache(maxsize=2)
+def _walk_grid(layout_json: str) -> Grid:
+    return RuleContext(Layout.model_validate_json(layout_json)).map_grid
+
+
+def _walk(before: Layout, a: Point, b: Point) -> float:
+    return walk_distance(_walk_grid(before.model_dump_json()), a, b)
+
+
+def _behind_a_wall(before: Layout, a: Point, b: Point) -> bool:
+    walk = _walk(before, a, b)
+    return not isfinite(walk) or walk > 1.5 * dist(a, b) + 1.0 + _EPS
+
+
 @cache
-def _offsets() -> tuple[tuple[float, float, float], ...]:
+def _offsets() -> tuple[tuple[float, float], ...]:
     """Shifts on a 0.1 m grid within the bound, nearest first; ties by y, then x."""
     n = round(SNAP_MAX_M / _STEP_M)
     out = []
@@ -87,7 +125,7 @@ def _offsets() -> tuple[tuple[float, float, float], ...]:
             dx, dy = i * _STEP_M, j * _STEP_M
             if 0 < (d := hypot(dx, dy)) <= SNAP_MAX_M + _EPS:
                 out.append((round(d, 9), dy, dx))
-    return tuple((dx, dy, d) for d, dy, dx in sorted(out))
+    return tuple((dx, dy) for _, dy, dx in sorted(out))
 
 
 def _r(value: float) -> float:
@@ -151,8 +189,16 @@ def _outline_gap(p: Point, pts: list[Point]) -> float:
     return min(_seg_gap(p, pts[i - 1], pts[i]) for i in range(len(pts)))
 
 
+@lru_cache(maxsize=2)
+def _on_map(layout_json: str) -> tuple[Grid, np.ndarray]:
+    layout = Layout.model_validate_json(layout_json)
+    grid = Grid.from_layout(layout)
+    return grid, map_area(layout, grid)
+
+
 def _quick(before: Layout, act: FixAction, err: SpotRefused) -> Callable[[FixAction], bool]:
     """A cheap test every valid version of the action passes; the rest is validation's."""
+    need = err.need - _EPS
     if isinstance(act, MoveSpawn | MoveObjective):
         key = f"spawn_{act.spawn}" if isinstance(act, MoveSpawn) else "objective"
         frm = getattr(before.markers, key)
@@ -160,8 +206,7 @@ def _quick(before: Layout, act: FixAction, err: SpotRefused) -> Callable[[FixAct
         half = WALL_THICKNESS_M / 2
         walls = [(w.a, w.b) for w in before.walls]
         covers = [c.points for c in before.covers]
-        grid = Grid.from_layout(before)
-        on_map = map_area(before, grid)
+        grid, on_map = _on_map(before.model_dump_json())
         width, depth = before.size_m
 
         def ok(version: FixAction) -> bool:
@@ -170,7 +215,6 @@ def _quick(before: Layout, act: FixAction, err: SpotRefused) -> Callable[[FixAct
                 return False
             if hypot(p[0] - frm[0], p[1] - frm[1]) > cap + _EPS or not on_map[grid.cell_of(p)]:
                 return False
-            need = err.need - _EPS
             return all(_seg_gap(p, a, b) - half >= need for a, b in walls) and all(
                 _outline_gap(p, c) >= need for c in covers
             )
@@ -179,11 +223,9 @@ def _quick(before: Layout, act: FixAction, err: SpotRefused) -> Callable[[FixAct
     markers = list(before.markers.model_dump().values())
 
     def clear(version: FixAction) -> bool:
-        need = err.need - _EPS
         if isinstance(version, AddWall):
-            return all(
-                _seg_gap(m, version.a, version.b) - WALL_THICKNESS_M / 2 >= need for m in markers
-            )
+            half = WALL_THICKNESS_M / 2
+            return all(_seg_gap(m, version.a, version.b) - half >= need for m in markers)
         return all(_outline_gap(m, version.outline()) >= need for m in markers)  # type: ignore[union-attr]
 
     return clear
@@ -197,33 +239,40 @@ def _nearest(
     err: SpotRefused,
     done: set[int],
     validate: Callable[[Layout], list[RuleResult]],
-    asked_layout: Layout | None,
+    asked: Layout | None,
+    until: float,
 ) -> tuple[list[FixAction], Layout | None, list[RuleResult] | SpotRefused] | None:
     """The nearest shift of action i that validation accepts, or that leaves only a spot refusal
-    of another action still to move; None within the bound."""
+    of another action still to move; None within the bound. Raises _OutOfBudget past the caps."""
     quick = _quick(before, actions[i], err)
-    runs = 0
-    for dx, dy, _ in _offsets():
+    spot_checks = rule_runs = 0
+    took = 0.0  # the last rules check's seconds: one that can't end in time isn't started
+    for dx, dy in _offsets():
         version = _shifted(actions[i], dx, dy)
         if version is None or not quick(version):
             continue
+        if spot_checks >= SPOT_CHECKS or time.time() > until:
+            raise _OutOfBudget
+        spot_checks += 1
         trial = [*actions[:i], version, *actions[i + 1 :]]
         try:
             check_round(before, round_no, trial)
             after = apply_actions(before, round_no, trial)
-            check_spots(before, after, asked_layout)
+            check_spots(before, after, asked)
         except SpotRefused as later:
             if (j := _culprit(trial, later)) is not None and j != i and j not in done:
                 return trial, None, later
             continue
         except ActionRefused:
             continue
-        if runs >= _RULE_RUNS:
-            return None
-        runs += 1
+        if rule_runs >= RULE_RUNS or time.time() + took > until:
+            raise _OutOfBudget
+        rule_runs += 1
+        start = time.time()
         try:
             return trial, after, validate(after)
         except ActionRefused:
+            took = time.time() - start
             continue
     return None
 
@@ -234,37 +283,43 @@ def snap(
     actions: list[FixAction],
     refused: ActionRefused,
     before_results: list[RuleResult] | None = None,
-    check_fn: Check | None = None,
     asked: Layout | None = None,
+    until: float = inf,
+    aim: bool = True,
 ) -> Snapped | str:
     """The proposal with each action refused for clearance, standing on a wall or cover, or
     keep-out moved to its nearest valid spot, or why not.
 
     The move is at most `snap_max_m`, walks round no wall, and leaves the same must rules failing
-    as the proposal as asked. `check_fn` stands in for `check_change` as in `validated`."""
+    as the proposal as asked. `asked` is the map the `outside` questions were asked on; the search
+    stops at `until` (time.time()) and after a set number of spots per action. `aim` False
+    leaves the last guard to the caller (`same_aim`)."""
     results = before_results if before_results is not None else check(before)
-    run = check_fn or (lambda b, a, r: check_change(b, a, r, asked))
     current, err, why = list(actions), refused, {}
     layout: Layout | None = None
     rules: list[RuleResult] = []
     while layout is None:
         if not isinstance(err, SpotRefused):
-            return _NOT_SPOT
+            return NOT_SPOT
         i = _culprit(current, err)
         if i is None or i in why:
-            return _NOT_SPOT
-        found = _nearest(
-            before,
-            round_no,
-            current,
-            i,
-            err,
-            set(why),
-            lambda after: run(before, after, results),
-            asked,
-        )
+            return NOT_SPOT
+        try:
+            found = _nearest(
+                before,
+                round_no,
+                current,
+                i,
+                err,
+                set(why),
+                lambda after: check_change(before, after, results, asked),
+                asked,
+                until,
+            )
+        except _OutOfBudget:
+            return OUT_OF_BUDGET
         if found is None:
-            return _TOO_FAR
+            return TOO_FAR
         current, layout, got = found
         why[i] = (
             f"off {err.name}" if err.kind == "on" else f"away from {err.name}"
@@ -273,18 +328,23 @@ def snap(
             err = got
         else:
             rules = got
-    grid = RuleContext(before).map_grid
     for i in why:
         a, b = spot(actions[i]), spot(current[i])
-        walk, line = walk_distance(grid, a, b), dist(a, b)
-        if not isfinite(walk) or walk > 1.5 * line + 1.0 + _EPS:
+        if _behind_a_wall(before, a, b):
+            walk = _walk(before, a, b)
             shown = "no walk" if not isfinite(walk) else f"walk {_m(walk)} m"
-            return f"the nearest valid spot is behind a wall ({shown} for {_m(line)} m)"
-    as_asked = _failing(check(apply_actions(before, round_no, actions)))
-    if (now := _failing(rules)) != as_asked:
-        return f"the nearest valid spot changes the failing must rules: {as_asked} → {now}"
-    return Snapped(current, layout, rules, list(actions), why)
+            return f"the nearest valid spot is behind a wall ({shown} for {_m(dist(a, b))} m)"
+    found = Snapped(current, layout, rules, list(actions), why, [])
+    return same_aim(found, failing_as_asked(before, round_no, actions)) if aim else found
 
 
-def _failing(results: list[RuleResult]) -> list[int]:
-    return sorted(r.id for r in results if r.kind == "must" and not r.passed)
+def failing_as_asked(before: Layout, round_no: int, actions: list[FixAction]) -> list[int]:
+    """The must rules failing on the proposal as asked, applied without validation."""
+    return _failing(check(apply_actions(before, round_no, actions)))
+
+
+def same_aim(found: Snapped, asked_failing: list[int]) -> Snapped | str:
+    """The snap when it fails the same must rules as the proposal as asked, else why not."""
+    if (now := _failing(found.rules)) != asked_failing:
+        return f"the nearest valid spot changes the failing must rules: {asked_failing} → {now}"
+    return replace(found, asked_failing=asked_failing)

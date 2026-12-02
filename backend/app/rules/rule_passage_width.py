@@ -1,7 +1,7 @@
 """Rule 9: passages wide enough (a way you must pass through is wide enough or closed)."""
 
 from decimal import ROUND_HALF_UP, Decimal
-from math import ceil, floor, hypot
+from math import ceil, floor, hypot, radians, sin
 
 import numpy as np
 from scipy import ndimage
@@ -10,7 +10,7 @@ from scipy.spatial import ConvexHull, QhullError
 from app.layout import Layout, Wall
 from app.rules.base import RuleContext, RuleResult, rule
 from app.rules.border import barrier_lines
-from app.rules.gaps import TOUCH_M, Gap, build_index, find_gaps, obstacles, rounded, to_edge
+from app.rules.gaps import TOUCH_M, Gap, apart, build_index, find_gaps, obstacles, rounded, to_edge
 from app.rules.grid import (
     EDGE_TOLERANCE_M,
     Grid,
@@ -32,6 +32,9 @@ SHUT_M = 0.05  # half the thickness of the line that shuts a gap
 ROUND_M = 2.0  # a walk round a cluster of covers stays this close to it
 TOL = EDGE_TOLERANCE_M
 NEAR_M = 0.4  # a pocket this close to `min_width_m` on the grid is measured exactly
+WALL_M = 0.4  # side-by-side gaps' ends this close are one opening (strokes that overlap)
+ROW_TURN = sin(radians(15))  # and their lines run within 15 degrees of each other
+ROW_PAD_M = 0.25  # a marker this close to a row's opening is the row's
 
 
 @rule(9)
@@ -46,18 +49,27 @@ def passage_width(ctx: RuleContext) -> RuleResult:
     quiet: frozenset[int] = frozenset()
     if narrow:
         seams = [g for g in gaps if rounded(g.width) < shut_m]
-        test = WalkTest(grid, on_map, index, narrow, seams, cfg)
+        pairs = side_by_side(narrow, index, shut_m)
+        rows = _groups(len(narrow), pairs)
+        test = WalkTest(grid, on_map, index, narrow, seams, cfg, pairs)
         test.drop_clusters(narrow, index, min_m, shut_m)
         lanes = across_lanes(narrow, index, min_m, shut_m)
-        narrow = sorted(
-            (g for g, lane in zip(narrow, lanes, strict=True) if test.way_through(g, lane)),
-            key=lambda g: (round(g.width, 6), round(g.middle[0], 6), round(g.middle[1], 6)),
-        )
+        through = [test.way_through(g, lane) for g, lane in zip(narrow, lanes, strict=True)]
+        counted = {rows[k] for k, yes in enumerate(through) if yes}
+        # a row of gaps is one opening measured from each stroke: every member goes on together
+        members = [k for k in range(len(narrow)) if rows[k] in counted]
+        own = [narrow[k] for k in members if through[k]]  # members that are a way through alone
+        rows = [rows[k] for k in members]
+        narrow = [narrow[k] for k in members]
         bends = [k for k, g in enumerate(narrow) if at_bends(index, g)]
         if bends:  # a shallow bend beside floor nobody walks to is no passage on its own
             reach = Reach(layout)
-            quiet = frozenset(k for k in bends if not reach.walked(narrow[k]))
+            lone = {k for k in bends if not reach.walked(narrow[k])}
+            # a row is quiet only when every member is
+            quiet = frozenset(k for k in lone if all(j in lone for j in _members(rows, rows[k])))
     passages = one_per_passage(narrow, index, min_m, shut_m, quiet)
+    if narrow:
+        passages = _one_per_row(passages, narrow, rows, own)
     where = [(shown(g.where[0]), shown(g.where[1])) for g in passages]
     if not passages:
         text = f"Every passage is at least {min_m:.1f} m wide, or closed."
@@ -137,7 +149,14 @@ class WalkTest:
     Walked on a fine grid of the exact walls and covers, cut to the map, with seams shut."""
 
     def __init__(
-        self, grid: Grid, on_map: np.ndarray, index, narrow: list[Gap], seams: list[Gap], cfg: dict
+        self,
+        grid: Grid,
+        on_map: np.ndarray,
+        index,
+        narrow: list[Gap],
+        seams: list[Gap],
+        cfg: dict,
+        pairs: list[tuple[int, int]] | None = None,
     ):
         self.detour_m, self.nook_m = cfg["detour_m"], cfg["nook_m"]
         self.reach = self.detour_m / 2 + DEEP_M + 1.0  # a walk round a gap stays this close
@@ -188,6 +207,10 @@ class WalkTest:
         self.shut = base.copy()
         for gap in narrow:
             self._shut(self.shut, gap)
+        for k, j in pairs or ():  # the floor between side-by-side gaps is their opening's
+            g, h = narrow[k], narrow[j]
+            near, far = (h.a, h.b) if hypot(*_minus(g.a, h.a)) <= WALL_M else (h.b, h.a)
+            _mark_polygon(self.shut, FINE_M, [self._local(p) for p in (g.a, g.b, far, near)])
         self.labels, _ = ndimage.label(~self.shut)
         # floor left past a wall on the map's edge (its 0.5 m cells straddle the wall) is outside
         touches = np.unique(self.labels[(ndimage.binary_dilation(outside) | edge) & ~self.shut])
@@ -401,6 +424,61 @@ class WalkTest:
         within half its width plus `nook_m` of its middle (a corner of hand-drawn pieces)."""
         reach = gap.width / 2 + self.nook_m
         half = max(reach, gap.width / 2 + DEEP_M) + 3 * FINE_M
+        (rr, cc), regions, near, along, across = self._around(gap, half)
+        span = np.abs(along) <= gap.width / 2 + FINE_M + TOL
+        far = near > reach + TOL
+        far[0, :] = far[-1, :] = far[:, 0] = far[:, -1] = True
+        shut = self.shut[rr, cc]
+        out = []
+        for sign in (1, -1):
+            out_m = sign * across
+            # a centre on the gap's line, give or take float noise, is on neither side
+            band = span & (out_m > TOL) & (out_m <= SIDE_M + TOL) & (regions > 0)
+            if not (band & (np.abs(along) <= gap.width / 2 + TOL)).any():
+                return None  # no floor beside it on that side, only round an end's corner
+            mine = regions == _dominant(regions[band], near[band])
+            if not lane and not (mine & far).any():
+                return None  # a nook
+            deep = span & (out_m > TOL) & (out_m <= DEEP_M + TOL) & mine & ~shut
+            if not deep.any():
+                past = self._past(gap, sign, lane)
+                if past is None:
+                    return None
+                out.append(past)
+                continue
+            labels = self.labels[rr[deep], cc[deep]]
+            out.append(((rr[deep], cc[deep]), _dominant(labels, near[deep])))
+        return out
+
+    def _past(self, gap: Gap, sign: int, lane: bool):
+        """The side's floor past the other gaps' shut lines that cover all of it (side-by-side
+        strokes give a row of gaps): from the first free floor straight across on, up to `DEEP_M`
+        deep. Only through floor between the gap's ends, so never round a wall or cover; a nook
+        as `_sides` tells one, measured from where that floor starts."""
+        (rr, cc), regions, near, along, across = self._around(gap, self.reach)
+        out_m = sign * across
+        side = (regions > 0) & (np.abs(along) <= gap.width / 2 + TOL) & (out_m > TOL)
+        parts, _ = ndimage.label(side)
+        band = side & (out_m <= SIDE_M + TOL)
+        if not band.any():
+            return None
+        free = (parts == _dominant(parts[band], near[band])) & ~self.shut[rr, cc]
+        if not free.any():
+            return None
+        start = out_m[free].min()
+        deep = free & (out_m <= start + DEEP_M + TOL)
+        far = np.hypot(along, out_m - start) > gap.width / 2 + self.nook_m + TOL
+        far[0, :] = far[-1, :] = far[:, 0] = far[:, -1] = True
+        beyond = np.isin(regions, np.unique(regions[deep])) & ~self.shut[rr, cc]
+        if not lane and not (beyond & far).any():
+            return None
+        labels = self.labels[rr[deep], cc[deep]]
+        return (rr[deep], cc[deep]), _dominant(labels, near[deep])
+
+    def _around(self, gap: Gap, half: float):
+        """The window within `half` of the gap's middle: its cells, the regions with this gap
+        alone shut (and the seams), each cell's distance from the middle, and how far along and
+        across the gap's line it lies."""
         mx, my = self._local(gap.middle)
         r0, c0, r1, c1 = self._cells(mx - half, my - half, mx + half, my + half)
         alone = self.base[r0:r1, c0:c1].copy()
@@ -408,29 +486,9 @@ class WalkTest:
         regions, _ = ndimage.label(~alone)
         rr, cc = np.mgrid[r0:r1, c0:c1]
         x, y = (cc + 0.5) * FINE_M - mx, (rr + 0.5) * FINE_M - my
-        near = np.hypot(x, y)
-        far = near > reach + TOL
-        far[0, :] = far[-1, :] = far[:, 0] = far[:, -1] = True
         length = hypot(gap.b[0] - gap.a[0], gap.b[1] - gap.a[1])
         dx, dy = (gap.b[0] - gap.a[0]) / length, (gap.b[1] - gap.a[1]) / length
-        span = np.abs(x * dx + y * dy) <= gap.width / 2 + FINE_M + TOL
-        across = x * -dy + y * dx
-        out = []
-        for sign in (1, -1):
-            out_m = sign * across
-            # a centre on the gap's line, give or take float noise, is on neither side
-            band = span & (out_m > TOL) & (out_m <= SIDE_M + TOL) & (regions > 0)
-            if not band.any():
-                return None  # no floor on that side: nothing is passed through
-            mine = regions == _dominant(regions[band], near[band])
-            if not lane and not (mine & far).any():
-                return None  # a nook
-            deep = span & (out_m > TOL) & (out_m <= DEEP_M + TOL) & mine & ~self.shut[r0:r1, c0:c1]
-            if not deep.any():
-                return None
-            labels = self.labels[rr[deep], cc[deep]]
-            out.append(((rr[deep], cc[deep]), _dominant(labels, near[deep])))
-        return out
+        return (rr, cc), regions, np.hypot(x, y), x * dx + y * dy, x * -dy + y * dx
 
     def _walk(self, gap: Gap, plus, minus) -> float:
         """The walk from beside the gap's middle on one side to beside it on the other, less the
@@ -442,9 +500,9 @@ class WalkTest:
         window = self.shut[r0:r1, c0:c1]
         grid = Grid((window.shape[1] * FINE_M, window.shape[0] * FINE_M), FINE_M, window)
         start, end = (self._nearest(side, (mx, my), (r0, c0)) for side in (plus, minus))
-        field = distance_field(grid, start, self.detour_m + 2 * DEEP_M + 1.0)
-        walk = float(field[grid.cell_of(end)])
-        return walk - hypot(start[0] - end[0], start[1] - end[1])
+        step = hypot(start[0] - end[0], start[1] - end[1])  # past a row of gaps, metres apart
+        field = distance_field(grid, start, self.detour_m + step + 1.0)
+        return float(field[grid.cell_of(end)]) - step
 
     @staticmethod
     def _nearest(side, middle, at) -> tuple[float, float]:
@@ -497,6 +555,114 @@ def _on_slot(point: tuple[float, float], slot) -> bool:
     s = point[0] * slot.u[0] + point[1] * slot.u[1]
     t = point[0] * slot.v[0] + point[1] * slot.v[1]
     return slot.s0 - FINE_M <= s <= slot.s1 + FINE_M and slot.lo - FINE_M <= t <= slot.hi + FINE_M
+
+
+def side_by_side(narrow: list[Gap], index, shut_m: float) -> list[tuple[int, int]]:
+    """Pairs of gaps that lie side by side across one opening, as a wall drawn as strokes side by
+    side gives one gap per stroke: within 15 degrees of parallel, each end within a wall's
+    thickness of the other's and both ends about as far apart (not a V), on the same obstacle
+    or two that touch or close up, not on the same two (two corners of one cover are no row)."""
+    under = [({_owner(index, g.a)}, {_owner(index, g.b)}) for g in narrow]
+    out = []
+    for k, g in enumerate(narrow):
+        for j in range(k + 1, len(narrow)):
+            h = narrow[j]
+            for flip in (False, True):
+                s, t = (h.b, h.a) if flip else (h.a, h.b)
+                apart_a, apart_b = hypot(*_minus(g.a, s)), hypot(*_minus(g.b, t))
+                if max(apart_a, apart_b) > WALL_M:
+                    continue
+                if min(apart_a, apart_b) < max(apart_a, apart_b) / 2:
+                    break  # a V from one end, not the same opening moved over
+                u, v = _minus(g.b, g.a), _minus(t, s)
+                cross = abs(u[0] * v[1] - u[1] * v[0]) / (hypot(*u) * hypot(*v))
+                ends = under[j][::-1] if flip else under[j]
+                pairs = list(zip(under[k], ends, strict=True))
+                if (
+                    cross <= ROW_TURN
+                    and all(_joined(index, m, n, shut_m) for m, n in pairs)
+                    and any(m != n for m, n in pairs)
+                ):
+                    out.append((k, j))
+                break
+    return out
+
+
+def _joined(index, mine: set[int], theirs: set[int], shut_m: float) -> bool:
+    """Do the two sets share an obstacle, or hold two that touch or close up?"""
+    return bool(mine & theirs) or any(
+        rounded(apart(index.items[n], index.items[m])) < shut_m for n in mine for m in theirs
+    )
+
+
+def _members(rows: list[int], row: int) -> list[int]:
+    return [k for k, r in enumerate(rows) if r == row]
+
+
+def _one_per_row(passages: list, narrow: list[Gap], rows: list[int], own: list[Gap]) -> list:
+    """At most one marker in each row's opening (the area its members span): the one on a member
+    that is a way through alone, else the narrowest."""
+    rows_of = []
+    for passage in passages:
+        rows_of.append(
+            next(
+                (
+                    r
+                    for r in sorted(set(rows))
+                    if len(_members(rows, r)) > 1 and _in_row(passage.where, narrow, rows, r)
+                ),
+                None,
+            )
+        )
+
+    def off(passage) -> float:
+        return min(hypot(*_minus(passage.where, g.middle)) for g in own) if own else 0.0
+
+    best: dict[int, int] = {}
+    for k, row in enumerate(rows_of):  # narrowest first, so a tie keeps the narrowest
+        if row is None:
+            continue
+        if row not in best or off(passages[k]) < off(passages[best[row]]) - TOL:
+            best[row] = k
+    return [p for k, p in enumerate(passages) if rows_of[k] is None or best[rows_of[k]] == k]
+
+
+def _in_row(point: tuple[float, float], narrow: list[Gap], rows: list[int], row: int) -> bool:
+    """Does the point lie within `ROW_PAD_M` of the polygon round a row's members' ends?"""
+    ends = np.array([p for k in _members(rows, row) for p in (narrow[k].a, narrow[k].b)])
+    try:
+        hull = ConvexHull(ends)
+    except QhullError:  # members in one line: no area, so joggle them
+        hull = ConvexHull(ends, qhull_options="QJ")
+    return bool((hull.equations[:, :2] @ np.array(point) + hull.equations[:, 2] <= ROW_PAD_M).all())
+
+
+def _owner(index, point: tuple[float, float]) -> int:
+    """The obstacle whose face the point lies on (the nearest face)."""
+    x, y = point
+    near = index.near_box((x - TOUCH_M, y - TOUCH_M, x + TOUCH_M, y + TOUCH_M))
+    items = index.items
+    face = lambda n: min(to_edge(x, y, e)[0] for e in items[n].edges) - items[n].radius  # noqa: E731
+    return min(sorted(near), key=face, default=-1)
+
+
+def _groups(count: int, pairs: list[tuple[int, int]]) -> list[int]:
+    """For each of `count` items, the smallest item joined to it through `pairs`."""
+    group = list(range(count))
+
+    def root(n: int) -> int:
+        while group[n] != n:
+            n = group[n]
+        return n
+
+    for k, j in pairs:
+        a, b = sorted((root(k), root(j)))
+        group[b] = a
+    return [root(n) for n in range(count)]
+
+
+def _minus(p, q) -> tuple[float, float]:
+    return p[0] - q[0], p[1] - q[1]
 
 
 def _under(index, point: tuple[float, float]) -> set[int]:

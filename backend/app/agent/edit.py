@@ -24,7 +24,7 @@ def uncovered(layout: Layout) -> Layout:
     return layout.model_copy(update={"covers": []})
 
 
-def _within(inner: np.ndarray, outer: np.ndarray) -> bool:
+def within(inner: np.ndarray, outer: np.ndarray) -> bool:
     """Every cell of `inner` is in `outer`; both grids start top-left with the same cell size."""
     rows, cols = outer.shape
     if inner[rows:, :].any() or inner[:, cols:].any():
@@ -36,18 +36,18 @@ def _names_its_ground(edited: Layout, asked: Layout, point: Point) -> bool:
     """With every cover taken out of both maps, the point takes some ground and that lies within
     what it took on `asked`."""
     now = taken(uncovered(edited), point)
-    return bool(now.any()) and _within(now, taken(uncovered(asked), point))
+    return bool(now.any()) and within(now, taken(uncovered(asked), point))
 
 
 def _takes_nothing_new(out: Layout, asked: Layout) -> bool:
     """The kept points together take nothing the answers together did not take on `asked`: on
     the maps as they are, and with every cover taken out of both."""
-    if not _within(lost(out), lost(asked)):
+    if not within(lost(out), lost(asked)):
         return False
     open_out, open_asked = uncovered(out), uncovered(asked)
     if open_out is out and open_asked is asked:
         return True
-    return _within(lost(open_out), lost(open_asked))
+    return within(lost(open_out), lost(open_asked))
 
 
 def kept_outside(edited: Layout, base: Layout, asked: Layout | None = None) -> Layout:

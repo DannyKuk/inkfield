@@ -1,6 +1,7 @@
 """Narrow gaps between walls and covers, for rule 9."""
 
 from dataclasses import dataclass, replace
+from functools import cached_property
 from itertools import combinations
 from math import ceil, cos, floor, hypot, radians, sin
 
@@ -19,6 +20,8 @@ TOUCH_M = 0.05  # float slack when asking "is this point on that obstacle"
 JOIN_M = 0.01  # wall ends this close are joined
 STRAIGHT_M = 0.08  # joins this close to one line are one wall drawn a little crooked
 TURN_COS = cos(radians(45))  # pieces that turn more than this at a join are two walls
+NOISE_M = 1e-9  # measured at once, a face this close to the limit is measured again one by one
+MANY_SQUARES = 64  # a lookup over more squares than this scans the items' spans instead
 SQUARE_SIN = sin(radians(15))  # a slit's faces within 15 degrees of square to it
 SAME_FLOOR_M = 0.05  # slits with floor no wider than this past them between are one opening
 
@@ -286,11 +289,15 @@ class Index:
             (n, e): part for n, parts in enumerate(self.faces) for part in parts for e in part.edges
         }
         self.squares: dict[tuple[int, int], list[int]] = {}
+        spans = []
         for n, item in enumerate(items):
             x0, y0, x1, y1 = item.box
             pad = item.radius
+            spans.append(self._span(x0 - pad, y0 - pad, x1 + pad, y1 + pad))
             for key in self._keys(x0 - pad, y0 - pad, x1 + pad, y1 + pad):
                 self.squares.setdefault(key, []).append(n)
+        self.spans = np.array(spans, dtype=np.int64).reshape(-1, 4)  # squares each one is filed in
+        self._squares: dict = {}
 
     @staticmethod
     def _keys(x0: float, y0: float, x1: float, y1: float):
@@ -302,11 +309,58 @@ class Index:
         """The part of obstacle n that the edge belongs to."""
         return self._face.get((n, edge), self.items[n])
 
+    @staticmethod
+    def _span(x0: float, y0: float, x1: float, y1: float) -> tuple[int, int, int, int]:
+        return (
+            floor(x0 / BUCKET_M),
+            floor(y0 / BUCKET_M),
+            floor(x1 / BUCKET_M),
+            floor(y1 / BUCKET_M),
+        )
+
+    def near(self, box: tuple[float, float, float, float]) -> np.ndarray:
+        """`near_box` as a mask over the obstacles."""
+        kx0, ky0, kx1, ky1 = self._span(*box)
+        s = self.spans
+        hit = (s[:, 0] <= kx1) & (s[:, 2] >= kx0) & (s[:, 1] <= ky1) & (s[:, 3] >= ky0)
+        return hit & (kx0 <= kx1 and ky0 <= ky1)
+
+    @cached_property
+    def edge_table(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Every obstacle's edges with its owner and radius, as arrays."""
+        own = [n for n, item in enumerate(self.items) for _ in item.edges]
+        edges = [e for item in self.items for e in item.edges]
+        radii = [item.radius for item in self.items for _ in item.edges]
+        return np.array(own, dtype=np.int64), np.array(edges, float).reshape(-1, 4), np.array(radii)
+
+    @cached_property
+    def solid_table(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """`edge_table` of what stands: each fence by its own outline, nothing past its ends."""
+        rows = [
+            (n, e, part.radius)
+            for n, parts in enumerate(self.solids)
+            for part in parts
+            for e in part.edges
+        ]
+        own = np.array([n for n, _, _ in rows], dtype=np.int64)
+        return (
+            own,
+            np.array([e for _, e, _ in rows], float).reshape(-1, 4),
+            np.array([r for *_, r in rows]),
+        )
+
     def near_box(self, box: tuple[float, float, float, float]) -> set[int]:
-        found: set[int] = set()
-        for key in self._keys(*box):
-            found.update(self.squares.get(key, ()))
-        return found
+        kx0, ky0, kx1, ky1 = self._span(*box)
+        if (kx1 - kx0 + 1) * (ky1 - ky0 + 1) <= MANY_SQUARES:
+            found: set[int] = set()
+            for key in self._keys(*box):
+                found.update(self.squares.get(key, ()))
+            return found
+        # a box over many squares: the items filed in any of them, added in the order the squares
+        # would add them (the first square each shares with the box), so the set iterates alike
+        ns = np.flatnonzero(self.near(box))
+        first_x, first_y = np.maximum(self.spans[ns, 0], kx0), np.maximum(self.spans[ns, 1], ky0)
+        return set(ns[np.lexsort((ns, first_y, first_x))].tolist())
 
     def within(self, point: Point, distance: float) -> bool:
         """Is some obstacle's face closer to the point than `distance`?"""
@@ -319,14 +373,80 @@ class Index:
         return False
 
     def covers_point(self, point: Point, skip: tuple[int, ...] = ()) -> bool:
-        """Is the point on (or within float slack of) an obstacle?"""
+        """Is the point on (or within float slack of) an obstacle? Asked for every gap candidate,
+        so a square's faces and polygons are measured at once; a face within `NOISE_M` of the
+        limit is measured again one by one, as `_on_obstacle` does."""
         x, y = point
-        for n in self.near_box((x - TOUCH_M, y - TOUCH_M, x + TOUCH_M, y + TOUCH_M)):
-            if n in skip:
+        for key in self._keys(x - TOUCH_M, y - TOUCH_M, x + TOUCH_M, y + TOUCH_M):
+            sq = self._square(key)
+            if sq is None:
                 continue
-            if any(_on_obstacle(part, x, y) for part in self.solids[n]):
+            own, ax, ay, dx, dy, inv, lo2, hi2, edges, radii, poly = sq
+            px, py = x - ax, y - ay
+            t = np.clip((px * dx + py * dy) * inv, 0.0, 1.0)
+            qx, qy = px - t * dx, py - t * dy
+            d2 = qx * qx + qy * qy
+            if any(n not in skip for n in own[d2 < lo2].tolist()):
                 return True
+            for k in np.flatnonzero((d2 >= lo2) & (d2 <= hi2)).tolist():
+                if own[k] not in skip and to_edge(x, y, edges[k])[0] <= radii[k] + TOUCH_M:
+                    return True
+            if poly is not None:  # the even-odd test of `point_in_polygon`, every polygon at once
+                which, xi, yi, xj, yj, count = poly
+                yy = np.float64(y)
+                crosses = (yi > yy) != (yj > yy)
+                crosses &= np.float64(x) < (xj - xi) * (yy - yi) / (yj - yi) + xi
+                inside = np.bincount(which[crosses], minlength=len(count)) % 2 == 1
+                if any(n not in skip for n in count[inside].tolist()):
+                    return True
         return False
+
+    def _square(self, key: tuple[int, int]):
+        """A square's faces (owner, start, run, 1 / length squared, the limit squared just under
+        and over) and polygon edges, for `covers_point`."""
+        if key not in self._squares:
+            own, edges, radii, polys = [], [], [], []
+            for n in self.squares.get(key, ()):
+                for part in self.solids[n]:
+                    own += [n] * len(part.edges)
+                    edges += part.edges
+                    radii += [part.radius] * len(part.edges)
+                    if part.polygon is not None:
+                        polys.append((n, part.polygon))
+            if not edges:
+                self._squares[key] = None
+                return None
+            e = np.array(edges, float)
+            dx, dy = e[:, 2] - e[:, 0], e[:, 3] - e[:, 1]
+            length2 = dx * dx + dy * dy
+            inv = np.divide(1.0, length2, out=np.zeros_like(length2), where=length2 > 0)
+            limit = np.array(radii) + TOUCH_M
+            lo2 = np.maximum(limit - NOISE_M, 0.0) ** 2
+            poly = None
+            if polys:
+                rows = [
+                    (k, *pts[i], *pts[i - 1])
+                    for k, (_, pts) in enumerate(polys)
+                    for i in range(len(pts))
+                    if pts[i][1] != pts[i - 1][1]
+                ]
+                arr = np.array(rows, float).reshape(-1, 5)
+                count = np.array([n for n, _ in polys], dtype=np.int64)
+                poly = (arr[:, 0].astype(np.int64), *arr[:, 1:].T, count)
+            self._squares[key] = (
+                np.array(own, dtype=np.int64),
+                e[:, 0],
+                e[:, 1],
+                dx,
+                dy,
+                inv,
+                lo2,
+                (limit + NOISE_M) ** 2,
+                edges,
+                radii,
+                poly,
+            )
+        return self._squares[key]
 
     def crosses(self, a: Point, b: Point, skip: tuple[int, ...] = ()) -> bool:
         """Does the line a-b run through a third obstacle (not just touch one)?"""

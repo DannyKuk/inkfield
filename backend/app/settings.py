@@ -68,6 +68,7 @@ class Settings(BaseSettings):
     recordings_dir: Path = REPO_ROOT / "backend" / "tests" / "fixtures" / "recorded"
     run_budget_usd: float = Field(default=0.25, gt=0)  # a run makes no new call once it spent this
     fix_rounds: Literal["stub", "luna"] = "stub"  # stub: fixture options, no model call or bots
+    fix_memory: Literal["on", "off"] = "on"  # approved fixes kept locally; off without the model
     scene_dressing: Literal["off", "luna"] = "off"  # off: the scene has no props, no model call
     blender_path: Path | None = None  # None: use `blender` from PATH
     app_env: Literal["development", "test", "production"] = "development"
@@ -83,6 +84,11 @@ class Settings(BaseSettings):
     def runs_dir(self) -> Path:
         """Pipeline runs: the runs table and the graph checkpoints (two SQLite files)."""
         return self.data_dir / "runs"
+
+    @property
+    def fix_memory_dir(self) -> Path:
+        """The fix memory's ChromaDB store."""
+        return self.data_dir / "fix-memory"
 
     @property
     def run_files_dir(self) -> Path:

@@ -285,7 +285,7 @@ def test_a_shown_line_reads_problem_fix_after(store) -> None:
     )
 
 
-def test_the_lines_say_which_map_and_never_a_coordinate_or_index(store, records) -> None:
+def test_a_line_has_one_row_and_no_coordinates_in_its_fix(store, records) -> None:
     for rec in records.values():
         line = lookup.shown_line(rec)
         assert "\n" not in line and "(" not in line.split("Fix:")[1].split("After:")[0]
@@ -372,6 +372,7 @@ def test_an_embedder_error_gives_no_lines_and_one_log_line(
     memory = seeded(tmp_path, {**records, "twin": twin}, Broken)  # a tie asks for the embedding
     with caplog.at_level(logging.WARNING, logger="app.memory"):
         got = lines(memory, X_NEAR_B, [], 38.0, 2)
+        assert lines(memory, X_NEAR_B, [], 38.0, 2) == []  # not looked up again, not said again
     assert got == []
     said = [r.getMessage() for r in caplog.records if r.name.startswith("app.memory")]
     assert said == ["fix memory: no past fixes shown (RuntimeError: model gone)"]
@@ -386,7 +387,7 @@ def test_a_store_that_cannot_be_opened_gives_no_lines(tmp_path) -> None:
 
 def test_the_service_leaves_out_the_maps_it_is_told_to(tmp_path, records) -> None:
     own = record.map_id(PAPER.model_dump(mode="json"))
-    memory = seeded(tmp_path, records)
-    memory.exclude_map_ids = frozenset({own})
+    seeded(tmp_path, records)
+    memory = FixMemory(tmp_path / "fix-memory", FakeEmbedder, exclude_map_ids=[own])
     assert lines(memory, PAPER, [3, 9], 49.0, 3) == []
-    assert lines(seeded(tmp_path, records), PAPER, [3, 9], 49.0, 3)
+    assert lines(FixMemory(tmp_path / "fix-memory", FakeEmbedder), PAPER, [3, 9], 49.0, 3)

@@ -51,6 +51,7 @@ class FixMemory:
         self.exclude_map_ids = frozenset(exclude_map_ids)
         self._store: FixStore | None = None
         self._off = store_dir is None
+        self._said: set[str] = set()
         self._lock = threading.Lock()
 
     @classmethod
@@ -77,7 +78,9 @@ class FixMemory:
     def _open(self) -> FixStore | None:
         """The store, its embedder loaded on first use and kept."""
         with self._lock:
-            if self._store is None and not self._off and self.store_dir is not None:
+            if self._off:
+                return None
+            if self._store is None and self.store_dir is not None:
                 embedder = _Lazy(self._make or OnnxBgeM3, self._turn_off)
                 self._store = FixStore(self.store_dir, embedder)
             return self._store
@@ -129,7 +132,11 @@ class FixMemory:
             problem = problem_of(Layout.model_validate(layout), check, playtest, round_no)
             found = lookup.pick(store, problem, round_no, run_id, self.exclude_map_ids)
         except Exception as error:
-            log.warning("fix memory: no past fixes shown (%s: %s)", type(error).__name__, error)
+            reason = f"{type(error).__name__}: {error}"
+            # The same reason on every round is said once
+            level = logging.DEBUG if reason in self._said else logging.WARNING
+            self._said.add(reason)
+            log.log(level, "fix memory: no past fixes shown (%s)", reason)
             return []
         if found:
             log.info("fix memory: showing %s", ", ".join(r["id"] for r in found))

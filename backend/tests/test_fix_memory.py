@@ -409,6 +409,8 @@ def test_without_the_model_memory_is_off_with_one_log_line(
         assert memory.begin(**known()) is None
         assert memory.begin(**known()) is None
         assert memory.keep({"id": "run1:0:3"}, {}, {}) is False
+        asked = dict(run_id="n", round_no=3, layout=NO_COVER_A.model_dump(mode="json"))
+        assert memory.similar(**asked, check=report_of(NO_COVER_A), playtest=play(0.2)) == []
     said = [r.getMessage() for r in caplog.records if r.name.startswith("app.memory")]
     assert said == [
         "fix memory is off: BAAI/bge-m3 is not fetched (python -m scripts.fetch_bge_m3)"

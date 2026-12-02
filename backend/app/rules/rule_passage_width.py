@@ -1,6 +1,6 @@
 """Rule 9: passages wide enough (a way you must pass through is wide enough or closed)."""
 
-from math import ceil, floor, hypot
+from math import ceil, floor, hypot, radians, sin
 
 import numpy as np
 from scipy import ndimage
@@ -9,7 +9,7 @@ from scipy.spatial import ConvexHull, QhullError
 from app.layout import Layout, Wall
 from app.rules.base import RuleContext, RuleResult, rule
 from app.rules.border import barrier_lines
-from app.rules.gaps import TOUCH_M, Gap, build_index, find_gaps, obstacles, to_edge
+from app.rules.gaps import TOUCH_M, Gap, apart, build_index, find_gaps, obstacles, to_edge
 from app.rules.grid import (
     EDGE_TOLERANCE_M,
     Grid,
@@ -31,6 +31,8 @@ SHUT_M = 0.05  # half the thickness of the line that shuts a gap
 ROUND_M = 2.0  # a walk round a cluster of covers stays this close to it
 TOL = EDGE_TOLERANCE_M
 NEAR_M = 0.4  # a pocket this close to `min_width_m` on the grid is measured exactly
+WALL_M = 0.4  # side-by-side gaps' ends this close are one opening (strokes that overlap)
+ROW_TURN = sin(radians(15))  # and their lines run within 15 degrees of each other
 
 
 @rule(9)
@@ -45,13 +47,21 @@ def passage_width(ctx: RuleContext) -> RuleResult:
     quiet: frozenset[int] = frozenset()
     if narrow:
         seams = [g for g in gaps if round(g.width, 1) < shut_m]
-        test = WalkTest(grid, on_map, index, narrow, seams, cfg)
+        pairs = side_by_side(narrow, index, shut_m)
+        rows = _groups(len(narrow), pairs)
+        test = WalkTest(grid, on_map, index, narrow, seams, cfg, pairs)
         test.drop_clusters(narrow, index, min_m, shut_m)
         lanes = across_lanes(narrow, index, min_m, shut_m)
-        narrow = sorted(
-            (g for g, lane in zip(narrow, lanes, strict=True) if test.way_through(g, lane)),
-            key=lambda g: g.width,
-        )
+        counted = {
+            rows[k]
+            for k, (g, lane) in enumerate(zip(narrow, lanes, strict=True))
+            if test.way_through(g, lane)
+        }
+        # a row of gaps is one opening measured from each stroke: its narrowest gap stands for it
+        first: dict[int, Gap] = {}
+        for k, g in sorted(enumerate(narrow), key=lambda kg: _rank(kg[1])):
+            first.setdefault(rows[k], g)
+        narrow = sorted((first[r] for r in counted), key=lambda g: g.width)
         bends = [k for k, g in enumerate(narrow) if at_bends(index, g)]
         if bends:  # a shallow bend beside floor nobody walks to is no passage on its own
             reach = Reach(layout)
@@ -130,7 +140,14 @@ class WalkTest:
     Walked on a fine grid of the exact walls and covers, cut to the map, with seams shut."""
 
     def __init__(
-        self, grid: Grid, on_map: np.ndarray, index, narrow: list[Gap], seams: list[Gap], cfg: dict
+        self,
+        grid: Grid,
+        on_map: np.ndarray,
+        index,
+        narrow: list[Gap],
+        seams: list[Gap],
+        cfg: dict,
+        pairs: list[tuple[int, int]] | None = None,
     ):
         self.detour_m, self.nook_m = cfg["detour_m"], cfg["nook_m"]
         self.reach = self.detour_m / 2 + DEEP_M + 1.0  # a walk round a gap stays this close
@@ -181,6 +198,10 @@ class WalkTest:
         self.shut = base.copy()
         for gap in narrow:
             self._shut(self.shut, gap)
+        for k, j in pairs or ():  # the floor between side-by-side gaps is their opening's
+            g, h = narrow[k], narrow[j]
+            near, far = (h.a, h.b) if hypot(*_minus(g.a, h.a)) <= WALL_M else (h.b, h.a)
+            _mark_polygon(self.shut, FINE_M, [self._local(p) for p in (g.a, g.b, far, near)])
         self.labels, _ = ndimage.label(~self.shut)
         # floor left past a wall on the map's edge (its 0.5 m cells straddle the wall) is outside
         touches = np.unique(self.labels[(ndimage.binary_dilation(outside) | edge) & ~self.shut])
@@ -470,9 +491,9 @@ class WalkTest:
         window = self.shut[r0:r1, c0:c1]
         grid = Grid((window.shape[1] * FINE_M, window.shape[0] * FINE_M), FINE_M, window)
         start, end = (self._nearest(side, (mx, my), (r0, c0)) for side in (plus, minus))
-        field = distance_field(grid, start, self.detour_m + 2 * DEEP_M + 1.0)
-        walk = float(field[grid.cell_of(end)])
-        return walk - hypot(start[0] - end[0], start[1] - end[1])
+        step = hypot(start[0] - end[0], start[1] - end[1])  # past a row of gaps, metres apart
+        field = distance_field(grid, start, self.detour_m + step + 1.0)
+        return float(field[grid.cell_of(end)]) - step
 
     @staticmethod
     def _nearest(side, middle, at) -> tuple[float, float]:
@@ -525,6 +546,62 @@ def _on_slot(point: tuple[float, float], slot) -> bool:
     s = point[0] * slot.u[0] + point[1] * slot.u[1]
     t = point[0] * slot.v[0] + point[1] * slot.v[1]
     return slot.s0 - FINE_M <= s <= slot.s1 + FINE_M and slot.lo - FINE_M <= t <= slot.hi + FINE_M
+
+
+def side_by_side(narrow: list[Gap], index, shut_m: float) -> list[tuple[int, int]]:
+    """Pairs of gaps that lie side by side across one opening: within 15 degrees of parallel,
+    each end within a wall's thickness of the other's, on the same obstacle or on two that
+    touch or close up (a wall drawn as strokes side by side gives one gap per stroke)."""
+    under = [(_under(index, g.a), _under(index, g.b)) for g in narrow]
+    out = []
+    for k, g in enumerate(narrow):
+        for j in range(k + 1, len(narrow)):
+            h = narrow[j]
+            for (p, q), (s, t) in (((g.a, g.b), (h.a, h.b)), ((g.a, g.b), (h.b, h.a))):
+                if hypot(*_minus(p, s)) > WALL_M or hypot(*_minus(q, t)) > WALL_M:
+                    continue
+                u, v = _minus(q, p), _minus(t, s)
+                cross = abs(u[0] * v[1] - u[1] * v[0]) / (hypot(*u) * hypot(*v))
+                ends = (under[j][0], under[j][1]) if s == h.a else (under[j][1], under[j][0])
+                if cross <= ROW_TURN and all(
+                    _joined(index, mine, theirs, shut_m)
+                    for mine, theirs in zip(under[k], ends, strict=True)
+                ):
+                    out.append((k, j))
+                break
+    return out
+
+
+def _joined(index, mine: set[int], theirs: set[int], shut_m: float) -> bool:
+    """Is some obstacle of one set the same as, or closed up with, one of the other?"""
+    return any(
+        n == m or round(apart(index.items[n], index.items[m]), 1) < shut_m
+        for n in mine
+        for m in theirs
+    )
+
+
+def _groups(count: int, pairs: list[tuple[int, int]]) -> list[int]:
+    """For each of `count` items, the smallest item joined to it through `pairs`."""
+    group = list(range(count))
+
+    def root(n: int) -> int:
+        while group[n] != n:
+            n = group[n]
+        return n
+
+    for k, j in pairs:
+        a, b = sorted((root(k), root(j)))
+        group[b] = a
+    return [root(n) for n in range(count)]
+
+
+def _minus(p, q) -> tuple[float, float]:
+    return p[0] - q[0], p[1] - q[1]
+
+
+def _rank(gap: Gap) -> tuple:
+    return round(gap.width, 2), round(gap.middle[0], 2), round(gap.middle[1], 2)
 
 
 def _under(index, point: tuple[float, float]) -> set[int]:

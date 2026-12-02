@@ -1604,7 +1604,7 @@ CASES += [
 
 # A wall across the map drawn as side-by-side strokes, 1.6 m short of the top wall: its gaps lie
 # in a row, whose shut lines cover each other's floor once the row is 0.5 m or wider.
-for _n, _step in [(10, 0.05), (20, 0.1), (146, 0.02)]:
+for _n, _step in [(10, 0.05), (20, 0.1), (146, 0.02), (4, 0.15), (8, 0.12), (20, 0.15)]:
     _right = 20.0 + (_n - 1) * _step
     CASES.append(
         Case(
@@ -1627,6 +1627,19 @@ CASES.append(
         covers=[rect(22.4, 1.2, 23.2, 2.9)],
     )
 )
+# The same strokes as a wall 1.5 or 3 m long: walking round its far end adds 5.9 or 8.9 m, under
+# 10 m, so no stroke count gives a marker, as one stroke gives none.
+for _n, _step, _long in [(1, 0.0, 3.0), (146, 0.02, 3.0), (12, 0.15, 3.0), (60, 0.1, 1.5)]:
+    CASES.append(
+        Case(
+            f"strokes-walk-round-{_n}x{_step}",
+            "walls drawn as strokes",
+            f"a {_long} m wall drawn as {_n} strokes {_step} m apart, 1.6 m short of the top wall:"
+            " the way round its far end is short",
+            [((20.0 + k * _step, 3.0 + _long), (20.0 + k * _step, 3.0)) for k in range(_n)],
+            [],
+        )
+    )
 
 
 # Rows the rule still gets wrong, run as expected failures.

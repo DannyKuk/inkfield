@@ -70,6 +70,8 @@ def find_gaps(ctx: RuleContext, within_m: float, index: Index | None = None) -> 
             if box_gap(first.box, second.box) >= within_m + first.radius + second.radius:
                 continue
             gaps += _pair_gaps(first, second, within_m, shut_m, index, (i, j))
+    for item in items:  # a notch between a wall's run and its fence: a seam, shut like any other
+        gaps += _fence_seams(item, shut_m)
     seen: set[frozenset] = set()
     unique = []
     for gap in gaps:  # one door measured from two pairs of walls gives the same gap twice
@@ -97,6 +99,24 @@ def _pair_gaps(
         for two, theirs in _parts(second):
             whole = (first, second)
             found += _open_gaps(one, two, within_m, shut_m, index, ids, whole, (mine, theirs))
+    return found
+
+
+def _fence_seams(item: Obstacle, shut_m: float) -> list[Gap]:
+    """The seams between the parts of a wall with fences (its run, each fence): under `shut_m`, not
+    touching."""
+    if not item.parts:
+        return []
+    found = []
+    for (one, _), (two, _) in combinations(_parts(item), 2):
+        if _overlap(one, two):
+            continue
+        dist, p, q = _endpoint_distances(one, two)[0]
+        if (
+            EDGE_TOLERANCE_M < dist - one.radius - two.radius
+            and rounded(dist - one.radius - two.radius) < shut_m
+        ):
+            found.append(_gap(one, two, dist, p, q))
     return found
 
 

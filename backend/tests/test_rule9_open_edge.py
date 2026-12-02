@@ -695,6 +695,18 @@ def test_a_strip_from_a_fences_end_is_cut_by_its_walls_run():
     assert passages(layout) == passages(as_covers(layout)) == (2, [(6.3, 5.6), (27.9, 6.1)])
 
 
+def test_a_seam_between_a_walls_end_and_its_fence_is_shut():
+    # loose(91), border fences 0.9 m in, a 0.5 m crate: a fence merged in line past the slanted
+    # wall's end leaves a 0.28 m notch at the end; shut as a seam, as with a plain cover, so the
+    # 0.5 m slit beside it leads nowhere and the lane along the top keeps its marker
+    layout = nudged(borders_only(loose(91)), 0.9, (25, 15))
+    data = layout.model_dump()
+    data["covers"].append({"points": rect(6.4674, 7.5564, 6.9674, 8.0564), "height": "low"})
+    layout = Layout.model_validate(data)
+    assert passages(layout) == passages(as_covers(layout))
+    assert passages(layout)[0] == 4
+
+
 def test_a_fences_long_face_joins_no_lanes_its_centre_line_leaves_apart():
     # loose(1250) with its cover, border fences 0.7 m in: only a fence's square ends are read
     # from its outline, so the lane beside the cover and the short floor under it stay two

@@ -44,16 +44,18 @@ def test_a_line_along_a_walls_face_is_blocked(ulps: int) -> None:
 
 
 @pytest.mark.parametrize("ulps", ULPS)
-def test_a_marker_on_a_walls_face_sees_nothing(ulps: int) -> None:
+def test_a_marker_on_a_walls_face_sees_away_from_it(ulps: int) -> None:
     wall = ((0.0, 3.8), (10.0, 3.8))  # face at y 4.0
-    assert not sees(walls=[wall], a=(5.0, moved(4.0, ulps)), b=(8.0, 9.0))
+    assert sees(walls=[wall], a=(5.0, moved(4.0, ulps)), b=(8.0, 9.0))
+    assert not sees(walls=[wall], a=(5.0, moved(4.0, ulps)), b=(8.0, 1.0))
     assert sees(walls=[wall], a=(5.0, 4.0 + 1e-6), b=(8.0, 9.0))
 
 
 @pytest.mark.parametrize("ulps", ULPS)
-def test_a_marker_on_a_covers_edge_sees_nothing(ulps: int) -> None:
+def test_a_marker_on_a_covers_edge_sees_away_from_it(ulps: int) -> None:
     box = rect(2.0, 2.0, 4.0, 4.0)
-    assert not sees(covers=[box], a=(moved(4.0, ulps), 3.0), b=(9.0, 8.0))
+    assert sees(covers=[box], a=(moved(4.0, ulps), 3.0), b=(9.0, 8.0))
+    assert not sees(covers=[box], a=(moved(4.0, ulps), 3.0), b=(1.0, 3.0))
     assert sees(covers=[box], a=(4.0 + 1e-6, 3.0), b=(9.0, 8.0))
 
 
@@ -66,11 +68,12 @@ def test_a_line_through_a_cover_corner_is_blocked(ulps: int, corner_ulps: int) -
 
 
 @pytest.mark.parametrize("ulps", ULPS)
-def test_a_target_on_a_cover_corner_is_not_seen(ulps: int) -> None:
+def test_a_target_on_a_cover_corner_is_seen_from_outside_only(ulps: int) -> None:
     box = rect(4.0, 4.0, 6.0, 6.0)
     corner = (moved(6.0, ulps), moved(4.0, -ulps))
-    assert not sees(covers=[box], a=(9.0, 1.0), b=corner)
-    assert sees(covers=[box], a=(9.0, 1.0), b=(6.0 + 1e-6, 4.0 - 1e-6))
+    assert sees(covers=[box], a=(9.0, 1.0), b=corner)
+    assert sees(covers=[box], a=(3.0, 4.0), b=corner)  # along its side, as from 1 mm off
+    assert not sees(covers=[box], a=(1.0, 9.0), b=corner)
 
 
 INSIDE = {"spawn_a": [30.0, 25.0], "spawn_b": [50.0, 35.0], "objective": [40.0, 30.0]}

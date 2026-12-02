@@ -275,3 +275,10 @@ def shifted(layout: Layout, d: float) -> Layout:
 def test_floor_nobody_reaches_is_the_same_when_the_map_moves_5_cm() -> None:
     layout = random_map(40, 27, covers=12)
     assert run_rule(9, shifted(layout, 0.05)).value == run_rule(9, layout).value == 12
+
+
+def test_floor_past_the_barrier_lines_lets_nobody_round_to_a_gap() -> None:
+    # random map 42 moved 5 cm: floor left past the barrier lines must not carry the walls alone
+    # round the map to the gap at the bottom edge, through a crack 8 m away
+    result = run_rule(9, shifted(random_map(40, 42, covers=12), 0.05))
+    assert result.value == 14 and (22.7, 59.4) in result.location

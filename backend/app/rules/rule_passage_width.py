@@ -162,10 +162,21 @@ class ShutIn:
     about."""
 
     def __init__(self, layout: Layout, grid: Grid, on_map: np.ndarray, seams: list[Gap]):
+        fine = Grid.from_layout(layout, FINE_M).shape
+        off = np.zeros(fine, bool)  # no way round off the map
         step = round(grid.cell_m / FINE_M)
-        off = np.repeat(np.repeat(~on_map, step, axis=0), step, axis=1)  # no way round off the map
+        up = np.repeat(np.repeat(~on_map, step, axis=0), step, axis=1)[: fine[0], : fine[1]]
+        off[: up.shape[0], : up.shape[1]] = up
+        bare = layout.model_copy(update={"covers": []})
+        # floor past the barrier lines: what touches the map's edge with no spawn in it, once the
+        # walls, the barrier lines and every closed seam shut the map in
+        g, labels, reached = _floor(bare, off, seams)
+        edge = ndimage.binary_dilation(off) | ~np.pad(np.ones((fine[0] - 2, fine[1] - 2), bool), 1)
+        past = set(np.unique(labels[edge & ~g.blocked]).tolist()) - reached
+        if reached:
+            off |= np.isin(labels, sorted(past)) & ~g.blocked
         self.all = _floor(layout, off, seams)
-        self.walls = _floor(layout.model_copy(update={"covers": []}), off, [])
+        self.walls = _floor(bare, off, [])
 
     def beside(self, gap: Gap) -> bool:
         """Does the gap have floor on a side that no spawn reaches but the walls alone let in?"""
@@ -178,9 +189,7 @@ class ShutIn:
 def _floor(layout: Layout, off: np.ndarray, seams: list[Gap]):
     """A 0.1 m grid of the layout cut to the map with `seams` shut, its regions and the regions a
     spawn stands in."""
-    blocked = Grid.from_layout(layout, FINE_M).blocked
-    rows, cols = blocked.shape
-    blocked[: off.shape[0], : off.shape[1]] |= off[:rows, :cols]
+    blocked = Grid.from_layout(layout, FINE_M).blocked | off
     for gap in seams:
         _mark_capsule(blocked, FINE_M, gap.a, gap.b, SHUT_M)
     grid = Grid(layout.size_m, FINE_M, blocked)

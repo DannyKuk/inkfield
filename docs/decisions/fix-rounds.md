@@ -124,6 +124,8 @@ Measured on the slanted outline (3.2 m gap answered: 221 cells; 3261 off the map
 | A6 | a new wall across the gap | closed: names nothing | valid, 3261; the next save drops the answer, not `no_change` | refused: closed off |
 | A11 | no answer at all | – | valid | the same: the check returns at once |
 
+Sweep: every shorten (0.5, 1, 2 m), gap (1, 3, 5 m at ¼, ½, ¾) and removal of every wall, on the answered slanted outline / `THREE_QUESTIONS` / the paper sample. Valid on main: 57 / 56 / 154, of which an unchanged save then changed 5 / 10 / 11 (answer dropped, ground back on the map). After: 52 / 46 / 143 valid, exactly those taken out, and no save changes any of them.
+
 #### A failing rule that gets worse
 
 Decided with the user 2026-11-27 (#325): a fix is refused when a must rule fails before and after and its number moves further from passing by more than a small tolerance. Refused, not ranked down; must rules only. Before #325 only a rule that passed before counted, so paper round 3's cover went through with a new 1.3 m passage.

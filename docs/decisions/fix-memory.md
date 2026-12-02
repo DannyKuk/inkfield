@@ -1,13 +1,13 @@
 # Fix memory: what a stored fix holds and what counts as similar
 
-**Draft (2026-12-02, #507).** The example table is still to confirm with the user. Builds: #508 (store), #509 (lookup and prompt), #510 (eval). Evidence: [spike](../spikes/2026-12-fix-memory/).
+**Decided 2026-12-02 (#507), example table confirmed by the user.** Builds: #508 (store), #509 (lookup and prompt), #510 (eval). Evidence: [spike](../spikes/2026-12-fix-memory/).
 
 **In short**
 1. Each fix-round card the user approves is stored once the playtest after it has run. A record holds the problem before the fix, the fix in words without coordinates or indices, and what the check and bots measured after it.
 2. Two problems are similar when they are in the same round and the past fix cured something that fails now: a must rule, or a side cause (X nearer the winning side, more cover on the winning side). Code decides this, not the embedding.
 3. At most 3 are shown: fixes that helped, from other runs, one per kind of fix. When nothing matches, the request is byte-identical to today's.
 4. The store is ChromaDB under `DATA_DIR/fix-memory`. bge-m3 runs through ONNX Runtime (no torch), fetched once by a script, offline at run time. It is the last tie-break.
-5. Eval: seed the store from the three recorded runs ($0). Then run mirrored variants of the two planted maps with memory off and on, 3 times each. About $0.18 in Luna (recommended), or $0.35 with the paper map.
+5. Eval: seed the store from the three recorded runs ($0). Then run mirrored variants of the two planted maps with memory off and on, 3 times each. About $0.18 in Luna (the user's choice; $0.35 with the paper map).
 
 ## Experiment (this machine, 2026-12-02)
 
@@ -100,7 +100,7 @@ Ranking is done in code over Chroma's `get(where=...)` result, not with Chroma's
 - Docker (#30), not tested on Linux: bake the 2.29 GB `onnx/` folder into the image or mount the cache, and set `HF_HUB_OFFLINE=1`. The wheels resolve for manylinux x86_64 and aarch64 on 3.14.
 - The store holds only numbers and code-made words from the user's maps. Records carry `run_id`, so deleting a run can delete its records.
 
-## Example cases (to confirm with the user)
+## Example cases (confirmed by the user, 2026-12-02)
 
 Run with the spike's store, the 38 hand-typed approved fixes, with other runs of the same map allowed. #509's tests recompute these cases from real records.
 
@@ -184,11 +184,12 @@ All runs are reported, not just means. Three runs per arm can show a large effec
 
 Cap it at $0.25 (or $0.40 with paper) through the record script's cap. Runs with memory may be cheaper if they finish sooner. The user approves the cost before #510 runs.
 
-## Questions for the user
+## Decisions
 
-1. **Keep bge-m3?** It decided no order in the 9 cases; code made every choice.
-   - Recommended: keep it as the last tie-break. It is the user's choice, costs about 45 ms a lookup with ONNX, and needs no torch.
-   - Alternative: drop it. Each record then gets a constant 1-dimensional vector, so Chroma never embeds by itself (tested). There is no 2.3 GB model to fetch or bake into Docker (#30), and memory never turns off for a missing model.
-2. **The same drawing in another run:** show its earlier approved fixes in the app? Recommended: yes in the app, since it is the strongest hint a user can get, but never in the eval.
-3. **Memory on by default** once the model is fetched? Recommended: on. Tests and recorded runs always run with it off or with an empty store.
-4. **Eval scope:** the two planted variants for about $0.18 (recommended), or with the paper map for about $0.35?
+Confirmed by the user, 2026-12-02:
+1. **bge-m3 stays, as the last tie-break.** Code filters and ranks first. Without the fetched model, memory is off rather than falling back to Chroma's own embedding.
+2. **Eval scope:** the two planted variants, about $0.18 (cap $0.25). The paper map is out.
+
+Defaults taken without a separate question (the user can change them):
+3. **The same drawing in another run:** its earlier approved fixes are shown in the app, never in the eval.
+4. **Memory is on by default** once the model is fetched. Tests and recorded runs run with it off or with an empty store.

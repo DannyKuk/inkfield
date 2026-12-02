@@ -42,7 +42,10 @@ class StandOff:
     def point(self, p: Point) -> Point:
         key = (p[0], p[1])
         if key not in self._cache:
-            q = self.points(np.array([key]))[0]
+            x, y = key
+            lo, hi = self._lo, self._hi
+            near = (lo[:, 0] <= x) & (x <= hi[:, 0]) & (lo[:, 1] <= y) & (y <= hi[:, 1])
+            q = self.points(np.array([key]))[0] if near.any() else np.array(key)
             self._cache[key] = key if (q == key).all() else (float(q[0]), float(q[1]))
         return self._cache[key]
 

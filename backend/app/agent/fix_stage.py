@@ -1,7 +1,7 @@
 """The fix stages: a fix round, the approved option's layout, and the Openings step's cards."""
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from app.agent import check_stage
@@ -42,11 +42,12 @@ def propose_round(
     settings: Settings,
     pass_no: int = 0,
     asked: dict[str, Any] | None = None,
+    past_fixes: Sequence[str] = (),
 ) -> tuple[dict[str, Any], float]:
     """What the round found (the question's fields; each card has its actions and `after`) and
     its model spend. Answered calls are kept per pass (`pass_no`: edits saved so far) and try
     (`retries` so far), so a rerun reuses them. `asked`: the map as read, where the `outside`
-    questions were asked."""
+    questions were asked. `past_fixes`: the memory's lines for the prompt."""
     found = run_fix_round(
         run_id,
         round_no,
@@ -62,6 +63,7 @@ def propose_round(
         try_no=retries,
         pass_no=pass_no,
         asked=asked,
+        past_fixes=past_fixes,
     )
     return found.found(), found.cost_usd
 

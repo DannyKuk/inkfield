@@ -25,6 +25,7 @@ npm-debug.log*
 out/
 /runs/
 data/runs/
+fix-memory/
 *.blend1
 
 # Uploaded sketches and photos stay local: they can carry GPS/location metadata.

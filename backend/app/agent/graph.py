@@ -40,6 +40,7 @@ from app.agent.state import (
 )
 from app.fixes import fences
 from app.fixes.outcome import LAST_ROUND, outcome_of
+from app.memory.service import FixMemory
 from app.settings import Settings, get_settings
 
 log = logging.getLogger(__name__)
@@ -83,9 +84,11 @@ def build_graph(
     files_dir: Path,
     on_run: NodeHook | None = None,
     settings: Settings | None = None,
+    memory: FixMemory | None = None,
 ) -> CompiledStateGraph:
     """`files_dir/<run id>/` is where a stage keeps the files it makes."""
     settings = settings or get_settings()
+    memory = memory or FixMemory.from_settings(settings)
 
     def seen(node: str, state: PipelineState, config: RunnableConfig) -> None:
         if on_run:
@@ -142,7 +145,13 @@ def build_graph(
         report = await playtest_stage.playtest_layout(
             current_layout(state), state["round"], lambda done: progress("playtest", progress=done)
         )
-        return {"playtest": {**report, "layout_version": current_version(state)}}
+        out: PipelineState = {"playtest": {**report, "layout_version": current_version(state)}}
+        if pending := state.get("fix_memory"):  # the playtest after an approved fix: store it
+            out["fix_memory"] = None
+            made = pending["version"]
+            if made == current_version(state) == state["check"].get("layout_version"):
+                await asyncio.to_thread(memory.keep, pending, state["check"], out["playtest"])
+        return out
 
     async def propose_fixes(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("propose_fixes", state, config)
@@ -158,9 +167,22 @@ def build_graph(
         # runs, so neither a resume nor a round cut short pays for a call twice.
         real = settings.fix_rounds == "luna"
         pass_no = current_pass(state)
+        run_id = config["configurable"]["thread_id"]
+        past = (
+            await asyncio.to_thread(
+                memory.similar,
+                run_id=run_id,
+                round_no=state["round"],
+                layout=current_layout(state),
+                check=state["check"],
+                playtest=state["playtest"],
+            )
+            if real
+            else []
+        )
         found, cost = await _to_the_end(
             fix_stage.propose_round if real else stubs.propose_round,
-            config["configurable"]["thread_id"],
+            run_id,
             state["round"],
             current_layout(state),
             state["check"],
@@ -170,6 +192,7 @@ def build_graph(
             settings,
             pass_no,
             state["layout_versions"][0]["layout"],  # where the read asked its questions
+            *([past] if real else []),
             on_cancel=stop.set,
         )
         return {"fix_round": found, "cost_usd": cost}
@@ -201,6 +224,19 @@ def build_graph(
                 "cost": chosen["cost"],
             }
             out["layout_versions"] = [*versions, new]
+            known = memory.begin(
+                run_id=config["configurable"]["thread_id"],
+                pass_no=current_pass(state),
+                round_no=state["round"],
+                first_layout=versions[0]["layout"],
+                layout=current_layout(state),
+                check=state["check"],
+                playtest=state["playtest"],
+                card=chosen,
+                version=new["version"],
+            )
+            if known:
+                out["fix_memory"] = known
         return out
 
     async def openings(state: PipelineState, config: RunnableConfig) -> PipelineState:

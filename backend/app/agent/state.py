@@ -42,6 +42,7 @@ class PipelineState(TypedDict, total=False):
     playtest: dict[str, Any]  # bot results
     fix_round: dict[str, Any] | None  # the question's {"options", "problem", "escalation", ...}
     approved: list[dict[str, Any]]  # one entry per answer: {"round", "answer", "pass"}
+    fix_memory: dict[str, Any] | None  # the applied card's record so far, till the next playtest
     openings: dict[str, Any]  # the Openings step's {"options", "notes", "failing"}
     openings_pass: int  # the pass the Openings step started in; no fix round after it
     fence_answer: str  # the Openings question's answer: a fence's id or "skip"

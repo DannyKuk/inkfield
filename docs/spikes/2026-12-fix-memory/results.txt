@@ -1,0 +1,139 @@
+## timing.py (Apple M4 Pro, CPU, 2026-12-02)
+python 3.14.7, chromadb 1.5.9
+import 1.9 s, model load 0.8 s, device cpu
+embed 50 texts in one batch: 1.70 s, dim 1024
+chroma add 50: 0.012 s
+lookup: embed median 58 ms (max 75), chroma query median 0.7 ms
+store on disk: 1.0 MB
+
+=== cases ===
+
+C1 mirrored no-cover, round 3
+  text: Round 3: cover. Play: far from fair, the losing side wins 12.0% (gap 38.0 points). Cover by side: losing side none; winning side 8 low. Walk to X: losing side 33 m, winning side 33.3 m. Failing must rules: none.
+  embedding only:      N-now-3-pad r3 sim 0.998; N-v1-3 r3 sim 0.998; N-now-3 r3 sim 0.998
+  filter + embedding:  P-bx-3-pad r3 sim 0.942; P-bx-3 r3 sim 0.942
+  score spread over all 50: max 0.998, median 0.865, min 0.762
+
+C2 X near the winner, round 2
+  text: Round 2: objective. Play: unfair, the losing side wins 38.0% (gap 12.0 points). Cover by side: losing side 2 full; winning side 3 full. Walk to X: losing side 52 m, winning side 14 m. Failing must rules: none.
+  embedding only:      X-now-2-pad r2 sim 0.997; X-now-2 r2 sim 0.997; X-bx-2 r2 sim 0.997
+  filter + embedding:  P-scr-2 r2 sim 0.931; P-scr-2-pad r2 sim 0.930; P-bx-2-pad r2 sim 0.919
+  score spread over all 50: max 0.997, median 0.860, min 0.765
+
+C3 narrow passage, round 3, fair
+  text: Round 3: cover. Play: fair, gap 1.0 points. Cover by side: spawn A 1 low; spawn B 1 low. Walk to X: spawn A 29.7 m, spawn B 12 m. Failing must rules: 3 No spawn camping (the enemy reaches a spot that sees a spawn in 2 s, needs 5 s); 9 Passages wide enough (a 1.7 m passage between a cover and a wall, needs 2 m).
+  embedding only:      P-v1-3 r3 sim 0.999 NOT-HELPED; P-v2-3 r3 sim 0.999; P-scr-3-pad r3 sim 0.999
+  filter + embedding:  (none)
+  score spread over all 50: max 0.999, median 0.888, min 0.777
+
+C4 spawns close and seen, round 1, fair
+  text: Round 1: spawns. Play: fair, gap 0.5 points. Cover by side: spawn A 1 low; spawn B 1 low. Walk to X: spawn A 29.7 m, spawn B 12 m. Failing must rules: 1 Spawns far apart (spawn-to-spawn walk 0.4 of the longest, needs 0.6); 2 Spawns can't see each other (the spawns see each other); 3 No spawn camping (the enemy reaches a spot that sees a spawn in 2 s, needs 5 s); 5 X not visible from a spawn (X is seen from a spawn); 9 Passages wide enough (a 1.7 m passage between a cover and a wall, needs 2 m).
+  embedding only:      P-bx-1 r1 sim 1.000 NOT-HELPED; P-scr-1 r1 sim 1.000; P-v2-1 r1 sim 1.000
+  filter + embedding:  (none)
+  score spread over all 50: max 1.000, median 0.899, min 0.752
+
+C5 spawn camping only, round 4, fair
+  text: Round 4: structure. Play: fair, gap 1.0 points. Cover by side: spawn A 1 low; spawn B 1 low. Walk to X: spawn A 29.7 m, spawn B 12 m. Failing must rules: 3 No spawn camping (the enemy reaches a spot that sees a spawn in 2 s, needs 5 s).
+  embedding only:      P-4k-4 r4 sim 1.000; P-v1-4 r4 sim 0.998; P-bx-4 r4 sim 0.942
+  filter + embedding:  (none)
+  score spread over all 50: max 1.000, median 0.858, min 0.765
+
+C6 sealed area only, round 1, fair
+  text: Round 1: spawns. Play: fair, gap 0.0 points. Cover by side: spawn A 1 low; spawn B 1 low. Walk to X: spawn A 29.7 m, spawn B 12 m. Failing must rules: 10 No sealed areas (a closed area nobody reaches).
+  embedding only:      P-v2-1 r1 sim 0.953; P-v1-1 r1 sim 0.953; P-scr-1 r1 sim 0.952
+  filter + embedding:  (none)
+  score spread over all 50: max 0.953, median 0.885, min 0.770
+
+C7 no-cover, round 1, far
+  text: Round 1: spawns. Play: far from fair, the losing side wins 12.0% (gap 38.0 points). Cover by side: losing side none; winning side 8 low. Walk to X: losing side 33.3 m, winning side 33 m. Failing must rules: none.
+  embedding only:      N-v2-1 r1 sim 0.998; N-4k-1 r1 sim 0.998; N-bx-1 r1 sim 0.998
+  filter + embedding:  X-now-1-pad r1 sim 0.991; X-now-1 r1 sim 0.991; X-4k-1 r1 sim 0.990
+  score spread over all 50: max 0.998, median 0.867, min 0.825
+
+C8 paper round 2 as now, fair
+  text: Round 2: objective. Play: fair, gap 0.2 points. Cover by side: spawn A 1 low; spawn B 1 low. Walk to X: spawn A 29.7 m, spawn B 12 m. Failing must rules: 1 Spawns far apart (spawn-to-spawn walk 0.4 of the longest, needs 0.6); 2 Spawns can't see each other (the spawns see each other); 3 No spawn camping (the enemy reaches a spot that sees a spawn in 2 s, needs 5 s); 5 X not visible from a spawn (X is seen from a spawn); 9 Passages wide enough (a 1.7 m passage between a cover and a wall, needs 2 m).
+  embedding only:      P-v2-2 r2 sim 0.973 NOT-HELPED; P-bx-1 r1 sim 0.944 NOT-HELPED; P-scr-1 r1 sim 0.944
+  filter + embedding:  (none)
+  score spread over all 50: max 0.973, median 0.849, min 0.743
+
+C9 X near the winner, round 1
+  text: Round 1: spawns. Play: far from fair, the losing side wins 20.0% (gap 30.0 points). Cover by side: losing side 2 full; winning side 3 full. Walk to X: losing side 52 m, winning side 14 m. Failing must rules: none.
+  embedding only:      X-v2-1 r1 sim 0.998; X-v1-1 r1 sim 0.998; X-now-1-pad r1 sim 0.997
+  filter + embedding:  N-v2-1 r1 sim 0.990; N-4k-1 r1 sim 0.990; N-bx-1 r1 sim 0.990
+  score spread over all 50: max 0.998, median 0.872, min 0.816
+
+## onnx_check.py
+snapshot (download if missing) 0.2 s -> ~/.cache/huggingface/hub/models--BAAI--bge-m3/snapshots/5617a9f61b028005a4858fdac845db406aefb181
+onnx folder 2.29 GB
+onnx load 0.7 s; inputs ['input_ids', 'attention_mask']; outputs ['token_embeddings', 'sentence_embedding']
+embed 38 in one batch 2.13 s
+one text median 45 ms
+cosine ONNX vs sentence-transformers: min 1.0000
+
+## cases.py app (other runs of the same map allowed)
+not helped (stored, never shown): ['P-bx-1', 'P-v2-2', 'P-v1-3']
+
+C1 mirrored no-cover, round 3  tags ['cover_with_winner']
+  shown: N-4k-3 [add 2 low covers 1.3 and 1.6 m near the losing side's spawn] fixed ['cover_with_winner'] cos 0.996; N-v2-3 [add 3 low covers 2 x 2 m near the losing side's spawn, mirrored from the winning side] fixed ['cover_with_winner'] cos 0.996; N-now-3 [add 2 low covers 1.6 m near the losing side's spawn and one 2 m near X] fixed ['cover_with_winner'] cos 0.997
+  also matched, not shown: ['N-v1-3']
+
+C2 X near the winner, round 2  tags ['x_nearer_winner']
+  shown: X-4k-2 [move X 11.8 m towards the losing side] fixed ['x_nearer_winner'] cos 0.981
+  dropped as the same kind of fix: ['X-v2-2', 'X-v1-2', 'X-now-2', 'P-scr-2']
+
+C3 narrow passage, round 3, fair  tags ['rule_3', 'rule_9']
+  shown: P-4k-3 [shrink the cover beside the narrow passage to 70%] fixed ['rule_9'] cos 0.999; P-v2-3 [add a full cover 0.5 x 5.8 m 4.4 m from the camped spawn along the screen] fixed ['rule_3'] cos 0.999; P-bx-3 [add full covers near both spawns and a low cover near X] fixed ['rule_3'] cos 0.952
+  dropped as the same kind of fix: ['P-scr-3', 'P-far-3', 'P-now-3']
+  kept out, did not help: ['P-v1-3']
+
+C4 spawns close and seen, round 1, fair  tags ['rule_1', 'rule_2', 'rule_3', 'rule_5', 'rule_9']
+  shown: P-v1-1 [move spawn B 11.6 m away from spawn A] fixed ['rule_1', 'rule_2', 'rule_5'] cos 1.000
+  dropped as the same kind of fix: ['P-4k-1', 'P-v2-1', 'P-scr-1']
+  kept out, did not help: ['P-bx-1']
+
+C5 spawn camping only, round 4, fair  tags ['rule_3']
+  shown: P-4k-4 [add a 6.2 m wall 5 m from the camped spawn along the screen, remove a wall] fixed ['rule_3'] cos 1.000
+
+C6 sealed area only, round 1, fair  tags ['rule_10']
+  shown: (none)
+
+C7 no-cover, round 1, far  tags ['cover_with_winner']
+  shown: N-v2-1 [move the winning side's spawn 2.7 m] fixed ['cover_with_winner'] cos 0.998
+  dropped as the same kind of fix: ['N-4k-1', 'N-bx-1']
+
+C8 paper round 2 as now, fair  tags ['rule_1', 'rule_2', 'rule_3', 'rule_5', 'rule_9']
+  shown: P-bx-2 [move X 12.5 m towards the losing side] fixed ['rule_5'] cos 0.931
+
+C9 X near the winner, round 1  tags ['x_nearer_winner']
+  shown: X-now-1 [move the losing side's spawn 1.8 m] fixed ['x_nearer_winner'] cos 0.997; X-bx-1 [move the winning side's spawn 2 m] fixed ['x_nearer_winner'] cos 0.996
+  dropped as the same kind of fix: ['X-v1-1', 'X-v2-1', 'X-4k-1']
+
+## cases.py loo (the same map kept out)
+not helped (stored, never shown): ['P-bx-1', 'P-v2-2', 'P-v1-3']
+
+C1 mirrored no-cover, round 3  tags ['cover_with_winner']
+  shown: (none)
+
+C2 X near the winner, round 2  tags ['x_nearer_winner']
+  shown: P-scr-2 [move X 2.9 m towards the losing side] fixed ['x_nearer_winner'] cos 0.934
+
+C3 narrow passage, round 3, fair  tags ['rule_3', 'rule_9']
+  shown: (none)
+
+C4 spawns close and seen, round 1, fair  tags ['rule_1', 'rule_2', 'rule_3', 'rule_5', 'rule_9']
+  shown: (none)
+
+C5 spawn camping only, round 4, fair  tags ['rule_3']
+  shown: (none)
+
+C6 sealed area only, round 1, fair  tags ['rule_10']
+  shown: (none)
+
+C7 no-cover, round 1, far  tags ['cover_with_winner']
+  shown: (none)
+
+C8 paper round 2 as now, fair  tags ['rule_1', 'rule_2', 'rule_3', 'rule_5', 'rule_9']
+  shown: (none)
+
+C9 X near the winner, round 1  tags ['x_nearer_winner']
+  shown: (none)

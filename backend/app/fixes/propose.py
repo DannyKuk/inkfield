@@ -119,12 +119,14 @@ def propose(
     try_no: int = 0,
     pass_no: int = 0,
     asked: Layout | None = None,
+    past_fixes: Sequence[str] = (),
 ) -> Proposed:
     """One proposer call; model output and failed requests come back as notes or `stopped`.
 
     `check`, `playtest`, `earlier` as `describe_map` takes them; `refused`: the round's refusals;
     `try_no`: the retries of the round so far, whose spend `budget_usd` counts alone (per pass:
-    `pass_no` is the edits saved so far). `asked`: the map the `outside` questions were asked on.
+    `pass_no` is the edits saved so far); `past_fixes`: the memory's lines for the prompt;
+    `asked`: the map the `outside` questions were asked on.
     """
     s = settings or get_settings()
     limits = limits or RoundLimits()
@@ -149,7 +151,7 @@ def propose(
     if start >= budget_usd:
         return result(stopped=_budget_reason(start, budget_usd))
     map_text = describe_map(layout, check, playtest, earlier)
-    system, request = fix_round_prompt(round_no, layout, map_text, limits, refused)
+    system, request = fix_round_prompt(round_no, layout, map_text, limits, refused, past_fixes)
     messages: list[BaseMessage] = [SystemMessage(system), HumanMessage(request)]
     by_name = {t.name: t for t in tools.tools}
     schema = response_format(round_no)

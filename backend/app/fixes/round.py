@@ -1,6 +1,6 @@
 """One fix round: up to two proposer calls, the bots on every option, then the re-tested cards."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -93,6 +93,7 @@ def run_fix_round(
     try_no: int = 0,
     pass_no: int = 0,
     asked: Layout | Mapping[str, Any] | None = None,
+    past_fixes: Sequence[str] = (),
 ) -> FixRound:
     """Call 1, bots; call 2 with call 1's results unless an option met the goal; re-test the best.
 
@@ -101,7 +102,7 @@ def run_fix_round(
     `memo` keeps each answered call, and a call it already holds is not made again.
     `try_no`: the retries of this round so far; each try has its own budget, and so does each
     pass (`pass_no`: the edits saved so far). `asked`: the map the `outside` questions were asked
-    on (`layout` by default)."""
+    on (`layout` by default). `past_fixes`: the memory's lines, shown in both calls."""
     before = layout if isinstance(layout, Layout) else Layout.model_validate(layout)
     if asked is not None and not isinstance(asked, Layout):
         asked = Layout.model_validate(asked)
@@ -159,6 +160,7 @@ def run_fix_round(
                 try_no=try_no,
                 pass_no=pass_no,
                 asked=asked,
+                past_fixes=past_fixes,
             )
             if memo and got.stopped is None:  # a stopped call is asked again on a rerun
                 memo.put(n, got)

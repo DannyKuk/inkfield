@@ -4,7 +4,7 @@ import json
 import re
 import sys
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from functools import cache
 from typing import Annotated, Any, Literal
@@ -368,12 +368,19 @@ def fix_round_prompt(
     map_text: str,
     limits: RoundLimits,
     refused: Iterable[str] = (),
+    past_fixes: Sequence[str] = (),
 ) -> tuple[str, str]:
     """(system, request) for one proposer call; `map_text` from `describe_map`, `refused` from
-    `CheckedAnswer.refusals` of earlier calls in this round."""
+    `CheckedAnswer.refusals` of earlier calls in this round, `past_fixes` the memory's lines (none:
+    the request has no section for them)."""
     area, may, _ = ROUNDS[round_no]
     names = _rule_names()
     notes = [one_line(n, NOTE_CHARS) for n in refused][-MAX_REFUSED:]
+    past = ""  # the block has its own line breaks, so no past fixes leave the request as it was
+    if past_fixes:
+        past = "\n" + load_prompt("fix_memory").render(
+            fixes="\n".join(f"- {p}" for p in past_fixes)
+        )
     text = load_prompt("fix_round").render(
         rules="\n".join(f"{i}. {names[i]}" for i in known_rule_ids()),
         round=round_no,
@@ -389,6 +396,7 @@ def fix_round_prompt(
         proposals=PROPOSALS,
         max_actions=MAX_ACTIONS,
         map=map_text,
+        past_fixes=past,
         refused="\n".join(f"- {n}" for n in notes if n) or "none",
     )
     sections = prompt_sections(text)

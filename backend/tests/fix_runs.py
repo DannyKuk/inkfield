@@ -11,6 +11,7 @@ from app.agent.runs import PipelineRunner, RunStatus
 from app.agent.state import MAX_FIX_ROUNDS
 from app.fixes.propose import round_tag
 from app.fixes.rank import gap
+from app.memory.service import FixMemory
 from app.settings import Settings
 from tests.bot_games import bot_games
 
@@ -78,8 +79,8 @@ def _step(round_no: int, state: dict[str, Any]) -> Step:
     return step
 
 
-async def _fix_run(layout, settings, may_start, say) -> FixRun:
-    async with PipelineRunner.open(settings) as runner:
+async def _fix_run(layout, settings, may_start, say, memory) -> FixRun:
+    async with PipelineRunner.open(settings, memory=memory) as runner:
         run_id, graph_input = runner.create(layout=layout)
         run = await runner.run(run_id, graph_input)
         steps = [_step(0, await runner.state(run_id))]
@@ -112,9 +113,10 @@ def fix_run(
     *,
     may_start: Callable[[int], bool] = lambda _: True,
     say: Callable[[str], None] = lambda _: None,
+    memory: FixMemory | None = None,
 ) -> FixRun:
     """The graph from the layout to the scene, with `FIX_ROUNDS=luna` in `settings` and the real
     stages. `may_start(n)` False before round n stops the run there instead. The bots' games are
     read from the recorded fixture, and played for real on a miss."""
     with bot_games():
-        return asyncio.run(_fix_run(layout, settings, may_start, say))
+        return asyncio.run(_fix_run(layout, settings, may_start, say, memory))

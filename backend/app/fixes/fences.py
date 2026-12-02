@@ -191,6 +191,11 @@ def _apart(a: Point, b: Point, c: Point, d: Point) -> float:
 
 def openings(layout: Layout) -> list[Gap]:
     """The open gaps with nothing in them yet, widest first, each once."""
+    return [own for _, own in _openings(layout)]
+
+
+def _openings(layout: Layout) -> list[tuple[Gap, Gap]]:
+    """Each open gap as read on the rounded copy, and with the layout's own end points."""
     if not layout.walls:
         return []
     config = load_rules_config()
@@ -201,17 +206,20 @@ def openings(layout: Layout) -> list[Gap]:
     gaps = open_gaps(read, grid, ~on_map, max_gap)
     kept = one_per_hole([g for g in gaps if not touches_cover(read, *g)])
     drawn = open_gaps(layout, grid, ~on_map, max_gap)
-    return [_as_drawn(g, drawn, layout) for g in kept]
+    return [(g, _as_drawn(g, drawn, layout)) for g in kept]
 
 
 def _as_drawn(gap: Gap, drawn: list[Gap], layout: Layout) -> Gap:
     """The gap with the layout's own end points, which a fence across it stores."""
-    for a, b in drawn:
-        for x, y in ((a, b), (b, a)):
-            if math.dist(x, gap[0]) <= TIE_M and math.dist(y, gap[1]) <= TIE_M:
-                return (x, y)
+    same = (
+        (x, y)
+        for a, b in drawn
+        for x, y in ((a, b), (b, a))
+        if math.dist(x, gap[0]) <= TIE_M and math.dist(y, gap[1]) <= TIE_M
+    )
+    a, b = next(same, gap)
     own = [p for w in layout.walls for p in (w.a, w.b)]
-    return (_own(gap[0], own), _own(gap[1], own))
+    return (_own(a, own), _own(b, own))  # a foot on another wall's end is that end
 
 
 def _own(p: Point, own: list[Point]) -> Point:
@@ -433,26 +441,25 @@ class _Candidate(NamedTuple):
 
 
 def _candidates(before: Layout) -> list[_Candidate]:
-    """The open gaps first (widest first), then the open edges (longest first)."""
+    """The open gaps first (widest first), then the open edges (longest first). Each is read and
+    worded on the rounded copy; its fence stores the layout's own points."""
+    seen = snapped(before)
     out = []
-    for gap in openings(before):
+    for read, gap in _openings(before):
         out.append(
-            _Candidate(
-                label(before, gap), _where(before, gap), AddFence(a=gap[0], b=gap[1]), REASON
-            )
+            _Candidate(label(seen, read), _where(seen, read), AddFence(a=gap[0], b=gap[1]), REASON)
         )
     own = [p for w in before.walls for p in (w.a, w.b)] + box_corners(before)
     for edge in borders(before):
-        where = _edge_where(before, edge)
+        where = _edge_where(seen, edge)
         read = AddBorder(points=list(edge.points), ring=edge.ring)
-        holes, names = keep_out_holes(before, edge) if _in_keep_out(before, read) else ([], [])
-        # read on the rounded copy; the fence stores the layout's own points
+        holes, names = keep_out_holes(seen, edge) if _in_keep_out(seen, read) else ([], [])
         whole = read.model_copy(update={"points": [_own(p, own) for p in edge.points]})
         if not holes:
-            out.append(_Candidate(border_label(before, edge), where, whole, BORDER_REASON))
+            out.append(_Candidate(border_label(seen, edge), where, whole, BORDER_REASON))
             continue
         cut = whole.model_copy(update={"holes": holes})
-        out.append(_Candidate(cut_label(before, edge, holes, names), where, cut, BORDER_REASON))
+        out.append(_Candidate(cut_label(seen, edge, holes, names), where, cut, BORDER_REASON))
     return out
 
 

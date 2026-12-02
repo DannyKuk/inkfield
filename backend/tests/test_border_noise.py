@@ -151,3 +151,29 @@ def test_a_wall_on_the_edge_of_a_sheet_sized_to_ten_decimals_is_read() -> None:
     layout = Layout.model_validate(d)
     assert len(borders(layout)) == 1
     assert run_rule(9, layout).value == 0
+
+
+def card_points(action) -> list:
+    if isinstance(action, AddBorder):
+        return list(map(tuple, action.points))
+    return [tuple(action.a), tuple(action.b)]
+
+
+# ties at 0.05 m on a gap's width or middle, a gap's foot on another wall's end, a marker's
+# distance on .x5: every card reads and is worded as drawn, and stores the layout's own points
+@pytest.mark.parametrize(
+    "key",
+    "s10-0 s10-1 s1-1 i1-1 s505-1 s14-1 s20-0 s20-1 s21-0 s23-1 s15-0 s21-1 s23-0 s469-1 i21-0 "
+    "i21-1 i23-0 i469-0 i469-1 r11-0 r17-1 r382-0".split(),
+)
+def test_every_fence_card_reads_as_drawn_under_float_noise(key) -> None:
+    d = tie_map(key)
+    plain, noisy = Layout.model_validate(d), Layout.model_validate(nudged(d, random.Random(key)))
+    found, drawn = _candidates(noisy), _candidates(plain)
+    assert [(c.label, c.where) for c in found] == [(c.label, c.where) for c in drawn]
+    for c, e in zip(found, drawn, strict=True):
+        holes = [getattr(x.action, "holes", []) for x in (c, e)]
+        assert [v for h in holes[0] for v in h] == pytest.approx([v for h in holes[1] for v in h])
+    same_with_own_points(
+        [card_points(c.action) for c in found], [card_points(c.action) for c in drawn], noisy
+    )

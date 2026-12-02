@@ -8,6 +8,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from app.bots import Arena, play_round, run
@@ -246,18 +247,48 @@ def test_kills_are_where_they_happen_on_the_drawing(paper):
         assert arena.xy(arena.grid.cell_of(there)) == pytest.approx(there)
 
 
+def test_frames_are_where_the_bots_are_on_the_drawing(paper):
+    offset = PLACEMENTS[1]
+    arena = Arena(placed(paper, offset), offset=offset)
+    frames = play_round(arena, 3, record=True).frames
+    assert frames
+    for frame in frames:
+        for _team, pos, _alive, _role in frame:  # a cell centre of the moved drawing, moved back
+            there = (pos[0] + offset[0], pos[1] + offset[1])
+            assert arena.xy(arena.grid.cell_of(there)) == pytest.approx(there)
+
+
+@pytest.mark.parametrize(
+    "name", ["paper-sketch", "digital-sketch", "planted-no-cover-a", "planted-x-near-b"]
+)
+def test_the_first_placement_plays_as_drawn(name):
+    layout = Layout.model_validate_json((FIXTURES / f"{name}.layout.json").read_text())
+    assert PLACEMENTS[0] == (0.0, 0.0)
+    drawn, first = Arena(layout), Arena(placed(layout, PLACEMENTS[0]), offset=PLACEMENTS[0])
+    rows, cols = drawn.blocked.shape
+    assert first.blocked.shape == (rows + 1, cols + 1)
+    assert np.array_equal(first.blocked[:rows, :cols], drawn.blocked)
+    assert first.blocked[rows].all() and first.blocked[:, cols].all()  # the extra cell is off
+    assert np.array_equal(first.open[:rows, :cols], drawn.open)
+    for team in "AB":
+        for key, lane in drawn.lanes[team].items():
+            assert first.lanes[team][key].xy == lane.xy
+    for a, b in ((drawn, first), (drawn.swapped(), first.swapped())):
+        assert all(play_round(a, s) == play_round(b, s) for s in range(40))
+
+
 def test_a_large_map_plays_as_drawn(monkeypatch):
     built = []
 
     class Built:
-        def __init__(self, layout, counts=None, offset=(0.0, 0.0)):
+        def __init__(self, layout, counts=None, offset=None):
             built.append((layout.size_m, offset))
 
     monkeypatch.setattr("app.bots.playtest.Arena", Built)
     side = math.ceil(math.sqrt(PLACED_MAX_CELLS)) * 0.5
     big = load("paper").model_copy(update={"size_m": (side, side)})
     arenas(big)
-    assert built == [((side, side), (0.0, 0.0))]
+    assert built == [((side, side), None)]
     built.clear()
     small = load("paper").model_copy(update={"size_m": (side - 1, side - 1)})
     arenas(small)

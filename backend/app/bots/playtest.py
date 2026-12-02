@@ -2,7 +2,8 @@
 
 import math
 import os
-from collections import Counter
+import threading
+from collections import Counter, OrderedDict
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass
@@ -102,6 +103,31 @@ def arenas(layout: Layout, counts: OpenCounts | None = None) -> list[Arena]:
     if math.ceil(w / CELL_M) * math.ceil(h / CELL_M) >= PLACED_MAX_CELLS:
         return [Arena(layout, counts=counts)]
     return [Arena(placed(layout, p), offset=p) for p in PLACEMENTS]
+
+
+_KEPT = 4  # layouts whose arenas a process keeps for later parts of the same option
+_kept = threading.local()  # per thread, so concurrent runs never share an arena
+
+
+def _kept_arenas(layout: Layout, counts: OpenCounts | None) -> tuple[list[Arena], list[Arena]]:
+    """`arenas` and their swapped ones, kept for a few layouts: an option's parts often meet again.
+
+    Kept arenas only carry warmer sight caches, which never change a round."""
+    if counts is not None:  # a large map's arena is built from the round's counts
+        played = arenas(layout, counts)
+        return played, [a.swapped() for a in played]
+    kept = getattr(_kept, "arenas", None)
+    if kept is None:
+        kept = _kept.arenas = OrderedDict()
+    key = layout.model_dump_json()
+    if key in kept:
+        kept.move_to_end(key)
+        return kept[key]
+    played = arenas(layout)
+    kept[key] = played, [a.swapped() for a in played]
+    while len(kept) > _KEPT:
+        kept.popitem(last=False)
+    return kept[key]
 
 
 # set only inside pool worker processes
@@ -205,8 +231,7 @@ def play_pairs(
     """Pairs `start` to `stop` of a capped run's seeds, stopping once their own ticks reach
     `max_ticks`: the ticks before `start` only add to that, so the run stops no later."""
     normal_seeds, swapped_seeds = round_seeds(seed, rounds)
-    played = arenas(layout, counts)
-    other = [a.swapped() for a in played]
+    played, other = _kept_arenas(layout, counts)
     normal: list[RoundResult] = []
     swapped: list[RoundResult] = []
     ticks = 0

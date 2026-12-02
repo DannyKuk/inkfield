@@ -22,7 +22,7 @@ DEFAULT_WORKERS = min(os.cpu_count() or 1, 8)  # processes when `workers` is not
 # Each axis at four quarter-cell positions, so a reading doesn't hang on where walls meet the grid.
 _QUARTERS = ((0, 0), (0.25, 0.5), (0.5, 0.75), (0.75, 0.25))
 PLACEMENTS = tuple((x * CELL_M, y * CELL_M) for x, y in _QUARTERS)
-PLACED_MAX_CELLS = 25_000  # a larger map plays as drawn: four arenas cost too much time there
+PLACED_MAX_CELLS = 40_000  # a larger map plays as drawn: four arenas cost too much time there
 
 Interval = tuple[float, float]
 

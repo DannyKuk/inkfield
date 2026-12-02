@@ -24,7 +24,7 @@ from app.bots.playtest import (
     summarise,
     wilson,
 )
-from app.layout import Layout, Wall
+from app.layout import MAX_SIDE_M, Layout, Wall
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -254,7 +254,7 @@ def test_a_large_map_plays_as_drawn(monkeypatch):
             built.append((layout.size_m, offset))
 
     monkeypatch.setattr("app.bots.playtest.Arena", Built)
-    side = math.sqrt(PLACED_MAX_CELLS) * 0.5
+    side = math.ceil(math.sqrt(PLACED_MAX_CELLS)) * 0.5
     big = load("paper").model_copy(update={"size_m": (side, side)})
     arenas(big)
     assert built == [((side, side), (0.0, 0.0))]
@@ -262,6 +262,26 @@ def test_a_large_map_plays_as_drawn(monkeypatch):
     small = load("paper").model_copy(update={"size_m": (side - 1, side - 1)})
     arenas(small)
     assert built == [((side - 0.5, side - 0.5), p) for p in PLACEMENTS]
+
+
+def test_a_thin_sheet_at_the_side_cap_plays_on_its_placements():
+    w, h = MAX_SIDE_M, 20.0
+    corners = [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)]
+    layout = Layout.model_validate(
+        {
+            "version": 1,
+            "size_m": [w, h],
+            "walls": [{"a": corners[i - 1], "b": corners[i]} for i in range(4)],
+            "covers": [],
+            "markers": {
+                "spawn_a": [5.0, 10.0],
+                "spawn_b": [245.0, 10.0],
+                "objective": [125.0, 10.0],
+            },
+        }
+    )
+    assert [a.layout.size_m for a in arenas(layout)] == [(w + 0.5, h + 0.5)] * len(PLACEMENTS)
+    assert run(layout, rounds=4, seed=0).rounds == 4
 
 
 def test_the_digital_sample_reads_alike_when_moved_less_than_a_cell():

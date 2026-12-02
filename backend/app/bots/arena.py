@@ -273,21 +273,28 @@ class Arena:
 
 
 def placed(layout: Layout, offset: Point) -> Layout:
-    """The drawing moved by `offset` (under a cell) on a sheet a cell larger: nothing leaves it."""
+    """The drawing moved by `offset` (under a cell) on a sheet a cell larger: nothing leaves it.
+
+    Not validated again: the sheet may pass the size cap by that cell."""
     dx, dy = offset
 
-    def move(p) -> list[float]:
-        return [p[0] + dx, p[1] + dy]
+    def move(p: Point) -> Point:
+        return p[0] + dx, p[1] + dy
 
-    d = layout.model_dump()
-    d["size_m"] = [layout.size_m[0] + CELL_M, layout.size_m[1] + CELL_M]
-    for wall in d["walls"]:
-        wall["a"], wall["b"] = move(wall["a"]), move(wall["b"])
-    for cover in d["covers"]:
-        cover["points"] = [move(p) for p in cover["points"]]
-    d["markers"] = {k: move(p) for k, p in d["markers"].items()}
-    d["outside"] = [move(p) for p in d["outside"]]
-    return Layout.model_validate(d)
+    m = layout.markers
+    return layout.model_copy(
+        update={
+            "size_m": (layout.size_m[0] + CELL_M, layout.size_m[1] + CELL_M),
+            "walls": [w.model_copy(update={"a": move(w.a), "b": move(w.b)}) for w in layout.walls],
+            "covers": [
+                c.model_copy(update={"points": [move(p) for p in c.points]}) for c in layout.covers
+            ],
+            "markers": m.model_copy(
+                update={k: move(getattr(m, k)) for k in ("spawn_a", "spawn_b", "objective")}
+            ),
+            "outside": [move(p) for p in layout.outside],
+        }
+    )
 
 
 def _probes(rows: int, cols: int) -> list[tuple[int, int]]:

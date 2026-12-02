@@ -32,6 +32,6 @@ paths = ['''\.env\.example$''']
 description = "Request hashes in recorded model answers"
 targetRules = ["generic-api-key"]
 condition = "AND"
-paths = ['''^backend/tests/fixtures/recorded/''']
+paths = ['''^backend/tests/fixtures/(memory_eval/)?recorded/''']
 regexTarget = "line"
 regexes = ['''^\s*"key": "[0-9a-f]{16}",$''']

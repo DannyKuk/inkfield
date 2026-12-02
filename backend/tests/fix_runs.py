@@ -13,6 +13,7 @@ from app.fixes.propose import round_tag
 from app.fixes.rank import gap
 from app.memory.service import FixMemory
 from app.settings import Settings
+from tests.bot_games import PATH as BOT_GAMES_PATH
 from tests.bot_games import bot_games
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -114,9 +115,12 @@ def fix_run(
     may_start: Callable[[int], bool] = lambda _: True,
     say: Callable[[str], None] = lambda _: None,
     memory: FixMemory | None = None,
+    games: Path = BOT_GAMES_PATH,
+    record_games: bool | None = None,
 ) -> FixRun:
     """The graph from the layout to the scene, with `FIX_ROUNDS=luna` in `settings` and the real
     stages. `may_start(n)` False before round n stops the run there instead. The bots' games are
-    read from the recorded fixture, and played for real on a miss."""
-    with bot_games():
+    read from the recorded fixture (`games`), and played for real on a miss; `record_games` True
+    saves those."""
+    with bot_games(games, record_games):
         return asyncio.run(_fix_run(layout, settings, may_start, say, memory))

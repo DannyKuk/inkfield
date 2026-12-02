@@ -22,6 +22,7 @@ from app.rules.grid import (
 from app.rules.map_area import map_area
 from app.rules.passages import across_lanes, at_bends, closed_up, cover_slots, one_per_passage
 from app.rules.paths import distance_field
+from app.rules.snap import snapped
 
 NAME = "Passages wide enough"
 UNIT = "narrow gaps"
@@ -40,6 +41,7 @@ BESIDE_M = (0.15, 0.25, 0.35)  # floor this far off a gap's line is right beside
 
 @rule(9)
 def passage_width(ctx: RuleContext) -> RuleResult:
+    ctx = _as_drawn(ctx)
     cfg = ctx.section("passage_width")
     min_m, shut_m = cfg["min_width_m"], cfg["closed_below_m"]
     # Widths are rounded to 0.1 m first so the shown numbers always match the verdict.
@@ -90,6 +92,13 @@ def passage_width(ctx: RuleContext) -> RuleResult:
         )
     text += f"widen it to at least {min_m:.1f} m or close it with a wall."
     return RuleResult(9, NAME, cfg["type"], False, float(len(passages)), 0.0, UNIT, text, where)
+
+
+def _as_drawn(ctx: RuleContext) -> RuleContext:
+    """The context on the layout rounded to 1e-9 m, so float noise reads as the drawing; the same
+    context when nothing moves. Rule 9 returns only positions it measures, never the layout's."""
+    layout = snapped(ctx.layout)
+    return ctx if layout == ctx.layout else RuleContext(layout, ctx.config)
 
 
 def shown(value: float) -> float:

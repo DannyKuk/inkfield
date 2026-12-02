@@ -244,7 +244,8 @@ def test_every_valid_wall_action_survives_an_unchanged_save(
     raws = every_wall_action(BASE)
     now = valid(BASE, raws)
     assert all(survives_a_save(after, BASE) for after in now.values())
-    monkeypatch.setattr(validate_module, "_check_outside_answers", lambda *_: None)
+    for check in ("outside_answers", "answered_ground_stays_off", "answers_name_ground"):
+        monkeypatch.setattr(validate_module, f"_check_{check}", lambda *_: None)
     on_main = valid(BASE, raws)
     # main: 5 more were valid, 3 growing the answer and 2 bringing its ground back; none survives
     assert set(now) < set(on_main) and len(on_main) - len(now) == 5

@@ -74,7 +74,10 @@ def check_change(
     _check_on_map(before, after, grid)
     _check_clearance(before, after)
     _check_keep_out(before, after)
-    _check_outside_answers(before, after, before if asked is None else asked, grid)
+    asked = before if asked is None else asked
+    _check_outside_answers(after, asked)
+    _check_answered_ground_stays_off(before, after, asked, grid)
+    _check_answers_name_ground(after, asked)
     return _check_no_regression(before, after, before_results)
 
 
@@ -108,23 +111,29 @@ def _check_called_outside(before: Layout, after: Layout, grid: Grid) -> None:
             )
 
 
-def _check_outside_answers(before: Layout, after: Layout, asked: Layout, grid: Grid) -> None:
+def _check_outside_answers(after: Layout, asked: Layout) -> None:
     """Each `outside` answer, alone and together, names no ground beyond what it named on `asked`,
-    the map the questions were asked on, measured as an editor save measures it; the ground it
-    names that is off the map stays off; and it still names some ground, or a save drops it."""
+    the map the questions were asked on, measured as an editor save measures it."""
     if not after.outside:
         return
     open_after = uncovered(after)
     named = _named(asked.model_dump_json())
-    names_some = True
     for point in after.outside:
         now = taken(open_after, point)
         then = named.get(tuple(point))
         if now.any() and (then is None or not within(now, then)):
             raise ActionRefused(_GROWS)
-        names_some &= bool(now.any())
     if not takes_nothing_new(after, asked):
         raise ActionRefused(_GROWS)
+
+
+def _check_answered_ground_stays_off(
+    before: Layout, after: Layout, asked: Layout, grid: Grid
+) -> None:
+    """Ground an `outside` answer names (on `asked`, covers out) that is off the map stays off."""
+    if not after.outside:
+        return
+    named = _named(asked.model_dump_json())
     ground = np.zeros(grid.shape, bool)
     for point in after.outside:
         if (then := named.get(tuple(point))) is not None:
@@ -132,8 +141,19 @@ def _check_outside_answers(before: Layout, after: Layout, asked: Layout, grid: G
             ground[:rows, :cols] |= then[:rows, :cols]
     if (ground & ~map_area(before, grid) & map_area(after, grid)).any():
         raise ActionRefused(_BACK)
-    if not names_some:
-        raise ActionRefused(_CLOSED)
+
+
+def _check_answers_name_ground(after: Layout, asked: Layout) -> None:
+    """Each `outside` answer that named ground on `asked` still names some, covers out; else a
+    save would drop it."""
+    if not after.outside:
+        return
+    named = _named(asked.model_dump_json())
+    open_after = uncovered(after)
+    for point in after.outside:
+        then = named.get(tuple(point))
+        if then is not None and then.any() and not taken(open_after, point).any():
+            raise ActionRefused(_CLOSED)
 
 
 @lru_cache(maxsize=4)

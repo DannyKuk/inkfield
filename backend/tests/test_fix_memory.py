@@ -5,6 +5,8 @@ import hashlib
 import json
 import logging
 import math
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -428,3 +430,30 @@ def test_memory_is_off_by_setting_and_for_stub_fix_rounds(tmp_path: Path) -> Non
     assert not memory(fix_rounds="stub", fix_memory="on").enabled  # a fixture card is no fix
     on = memory(fix_rounds="luna", fix_memory="on")
     assert on.enabled and on.store_dir == tmp_path.resolve() / "fix-memory"
+
+
+def test_two_runs_reaching_the_first_embedding_together_load_the_model_once(
+    tmp_path: Path,
+) -> None:
+    made: list[FakeEmbedder] = []
+
+    def slow() -> FakeEmbedder:
+        time.sleep(0.2)  # long enough for the second thread to arrive
+        made.append(FakeEmbedder())
+        return made[-1]
+
+    from app.memory.service import _Lazy
+
+    lazy = _Lazy(slow, lambda: None)
+    start = threading.Barrier(2)
+
+    def go() -> None:
+        start.wait()
+        lazy.embed(["a problem"])
+
+    threads = [threading.Thread(target=go) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(made) == 1

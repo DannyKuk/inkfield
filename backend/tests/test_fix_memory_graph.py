@@ -58,12 +58,20 @@ def memory(tmp_path: Path) -> Memory:
     return Memory(tmp_path / "fix-memory")
 
 
-def drive(settings: Settings, memory: FixMemory | None, *answers: str) -> Any:
-    """Starts a run on the paper sample and gives each answer in turn; the last run view."""
+def drive(
+    settings: Settings,
+    memory: FixMemory | None,
+    *answers: str,
+    created: Callable[[str], None] | None = None,
+) -> Any:
+    """Starts a run on the paper sample and gives each answer in turn; the last run view.
+    `created(run_id)` is called before the run starts."""
 
     async def go() -> Any:
         async with PipelineRunner.open(settings, memory=memory) as runner:
             run_id, graph_input = runner.create(layout=PAPER.model_dump(mode="json"))
+            if created:
+                created(run_id)
             run = await runner.run(run_id, graph_input)
             for value in answers:
                 if value == "option":
@@ -221,18 +229,18 @@ def test_a_run_resumed_after_a_failed_playtest_stores_its_card_once(
 # -- the lookup: past fixes in the round's request ----------------------------------------------
 
 
-def old_fix(folder: Path) -> dict[str, Any]:
-    """A helped round 1 fix of another run for this problem, stored in `folder`."""
+def old_fix(folder: Path, run_id: str = "old", spawn: str = "b") -> dict[str, Any]:
+    """A helped round 1 fix of a run for this problem, stored in `folder`."""
     drawn = PAPER.model_dump(mode="json")
     pending = units.record.begin(
-        run_id="old",
+        run_id=run_id,
         pass_no=0,
         round_no=1,
         first_layout=drawn,
         layout=drawn,
         check=rounds.rules_check(PAPER),
         playtest=rounds.PLAYTESTS[0],
-        card=units.card(PAPER, [{"action": "move_spawn", "spawn": "b", "to": [52.7, 18.7]}], 1),
+        card=units.card(PAPER, [{"action": "move_spawn", "spawn": spawn, "to": [52.7, 18.7]}], 1),
         version=2,
     )
     passing = {"rules": [{**r, "passed": True} for r in rounds.rules_check(PAPER)["rules"]]}
@@ -275,3 +283,23 @@ def test_a_store_that_fails_leaves_the_request_as_it_was(
     with caplog.at_level(logging.WARNING, logger="app.memory"):
         got = first_request(settings, round_parts, FixMemory(tmp_path / "broken", FakeEmbedder))
     assert got == off and "no past fixes shown" in caplog.text
+
+
+def test_a_run_never_sees_its_own_earlier_fix_for_the_same_round(
+    settings: Settings, round_parts, memory: Memory
+) -> None:
+    """The run's id reaches the lookup: its own stored fix for round 1 is left out."""
+    other = old_fix(memory.folder, "other", "b")
+    own: list[dict[str, Any]] = []
+    round_parts.luna.seen.clear()
+    drive(
+        settings,
+        memory.memory,
+        "option",
+        "skip",
+        created=lambda run_id: own.append(old_fix(memory.folder, run_id, "a")),
+    )
+    request = round_parts.luna.seen[0][1][1].content
+    assert lookup.shown_line(other) in request
+    assert own[0]["fix"]["text"] != other["fix"]["text"]
+    assert own[0]["fix"]["text"] not in request

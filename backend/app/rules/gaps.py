@@ -344,7 +344,8 @@ class Index:
             if any(n not in skip for n in own[d2 < lo2].tolist()):
                 return True
             for k in np.flatnonzero((d2 >= lo2) & (d2 <= hi2)).tolist():
-                if own[k] not in skip and to_edge(x, y, edges[k])[0] <= radii[k] + TOUCH_M:
+                limit = radii[k] + TOUCH_M + EDGE_TOLERANCE_M
+                if own[k] not in skip and to_edge(x, y, edges[k])[0] <= limit:
                     return True
             if poly is not None:  # the even-odd test of `point_in_polygon`, every polygon at once
                 which, xi, yi, xj, yj, count = poly
@@ -375,7 +376,7 @@ class Index:
             dx, dy = e[:, 2] - e[:, 0], e[:, 3] - e[:, 1]
             length2 = dx * dx + dy * dy
             inv = np.divide(1.0, length2, out=np.zeros_like(length2), where=length2 > 0)
-            limit = np.array(radii) + TOUCH_M
+            limit = np.array(radii) + (TOUCH_M + EDGE_TOLERANCE_M)  # as `_on_obstacle`
             lo2 = np.maximum(limit - NOISE_M, 0.0) ** 2
             poly = None
             if polys:

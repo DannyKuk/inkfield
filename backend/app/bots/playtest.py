@@ -23,7 +23,10 @@ DEFAULT_WORKERS = min(os.cpu_count() or 1, 8)  # processes when `workers` is not
 # Each axis at four quarter-cell positions, so a reading doesn't hang on where walls meet the grid.
 _QUARTERS = ((0, 0), (0.25, 0.5), (0.5, 0.75), (0.75, 0.25))
 PLACEMENTS = tuple((x * CELL_M, y * CELL_M) for x, y in _QUARTERS)
-PLACED_MAX_CELLS = 40_000  # a larger map plays as drawn: four arenas cost too much time there
+# A larger map plays as drawn: four arenas would cost too much time. An arena's sight work grows
+# with its cells times its walls and cover edges, its grid and fields with its cells.
+PLACED_MAX_CELLS = 40_000
+PLACED_MAX_SIGHT = 5_000_000  # cells times walls and cover edges
 
 Interval = tuple[float, float]
 
@@ -96,11 +99,18 @@ def round_seeds(seed: int, rounds: int) -> tuple[list[int], list[int]]:
     return normal, swapped
 
 
+def placeable(layout: Layout) -> bool:
+    """Is the map small enough to play at the placements?"""
+    w, h = layout.size_m
+    cells = math.ceil(w / CELL_M) * math.ceil(h / CELL_M)
+    edges = len(layout.walls) + sum(len(c.points) for c in layout.covers)
+    return cells < PLACED_MAX_CELLS and cells * edges < PLACED_MAX_SIGHT
+
+
 def arenas(layout: Layout, counts: OpenCounts | None = None) -> list[Arena]:
     """The arenas a playtest plays on, pair `i` of its rounds on `i % len`: the drawing at each of
-    the placements, or as drawn on a map of PLACED_MAX_CELLS cells or more."""
-    w, h = layout.size_m
-    if math.ceil(w / CELL_M) * math.ceil(h / CELL_M) >= PLACED_MAX_CELLS:
+    the placements, or as drawn on a map too large for them (`placeable`)."""
+    if not placeable(layout):
         return [Arena(layout, counts=counts)]
     return [Arena(placed(layout, p), offset=p) for p in PLACEMENTS]
 

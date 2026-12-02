@@ -25,6 +25,7 @@ from app.agent.state import LayoutVersion, PipelineState
 from app.agent.trace import Outcome, StageLog, StageRun
 from app.layout import Layout
 from app.llm.cost import CallStore
+from app.memory.service import FixMemory
 from app.settings import Settings, get_settings
 
 log = logging.getLogger(__name__)
@@ -253,14 +254,17 @@ class PipelineRunner:
     @classmethod
     @asynccontextmanager
     async def open(
-        cls, settings: Settings | None = None, on_run: NodeHook | None = None
+        cls,
+        settings: Settings | None = None,
+        on_run: NodeHook | None = None,
+        memory: FixMemory | None = None,
     ) -> AsyncIterator[PipelineRunner]:
         """Opens the runs table and the checkpointer in `<data_dir>/runs/`, compiles the graph."""
         settings = settings or get_settings()
         folder = settings.runs_dir
         store = RunStore(folder / RUNS_DB)
         async with AsyncSqliteSaver.from_conn_string(str(folder / CHECKPOINTS_DB)) as saver:
-            yield cls(build_graph(saver, settings.run_files_dir, on_run, settings), store)
+            yield cls(build_graph(saver, settings.run_files_dir, on_run, settings, memory), store)
 
     def is_active(self, run_id: str) -> bool:
         """True while a driver in this process runs the graph for this run."""
@@ -523,6 +527,7 @@ class PipelineRunner:
             "layout_versions": [*versions, new],
             "round": 1,
             "fix_round": None,
+            "fix_memory": None,  # an edit between a fix and its playtest: that fix is not stored
             "read_question": None,
             "read_again": False,
         }

@@ -23,6 +23,7 @@ ENV_NAMES = [
     "MODEL_MODE",
     "RUN_BUDGET_USD",
     "FIX_ROUNDS",
+    "FIX_MEMORY",
     "SCENE_DRESSING",
     "BLENDER_PATH",
     "APP_ENV",

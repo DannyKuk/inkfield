@@ -394,20 +394,11 @@ class WalkTest:
         within half its width plus `nook_m` of its middle (a corner of hand-drawn pieces)."""
         reach = gap.width / 2 + self.nook_m
         half = max(reach, gap.width / 2 + DEEP_M) + 3 * FINE_M
-        mx, my = self._local(gap.middle)
-        r0, c0, r1, c1 = self._cells(mx - half, my - half, mx + half, my + half)
-        alone = self.base[r0:r1, c0:c1].copy()
-        self._shut(alone, gap, (c0 * FINE_M, r0 * FINE_M))
-        regions, _ = ndimage.label(~alone)
-        rr, cc = np.mgrid[r0:r1, c0:c1]
-        x, y = (cc + 0.5) * FINE_M - mx, (rr + 0.5) * FINE_M - my
-        near = np.hypot(x, y)
+        (rr, cc), regions, near, along, across = self._around(gap, half)
+        span = np.abs(along) <= gap.width / 2 + FINE_M + TOL
         far = near > reach + TOL
         far[0, :] = far[-1, :] = far[:, 0] = far[:, -1] = True
-        length = hypot(gap.b[0] - gap.a[0], gap.b[1] - gap.a[1])
-        dx, dy = (gap.b[0] - gap.a[0]) / length, (gap.b[1] - gap.a[1]) / length
-        span = np.abs(x * dx + y * dy) <= gap.width / 2 + FINE_M + TOL
-        across = x * -dy + y * dx
+        shut = self.shut[rr, cc]
         out = []
         for sign in (1, -1):
             out_m = sign * across
@@ -418,12 +409,56 @@ class WalkTest:
             mine = regions == _dominant(regions[band], near[band])
             if not lane and not (mine & far).any():
                 return None  # a nook
-            deep = span & (out_m > TOL) & (out_m <= DEEP_M + TOL) & mine & ~self.shut[r0:r1, c0:c1]
+            deep = span & (out_m > TOL) & (out_m <= DEEP_M + TOL) & mine & ~shut
             if not deep.any():
-                return None
+                past = self._past(gap, sign, lane)
+                if past is None:
+                    return None
+                out.append(past)
+                continue
             labels = self.labels[rr[deep], cc[deep]]
             out.append(((rr[deep], cc[deep]), _dominant(labels, near[deep])))
         return out
+
+    def _past(self, gap: Gap, sign: int, lane: bool):
+        """The side's floor past the other gaps' shut lines that cover all of it (side-by-side
+        strokes give a row of gaps): from the first free floor straight across on, up to `DEEP_M`
+        deep. Only through floor between the gap's ends, so never round a wall or cover; a nook
+        as `_sides` tells one, measured from where that floor starts."""
+        (rr, cc), regions, near, along, across = self._around(gap, self.reach)
+        out_m = sign * across
+        side = (regions > 0) & (np.abs(along) <= gap.width / 2 + TOL) & (out_m > TOL)
+        parts, _ = ndimage.label(side)
+        band = side & (out_m <= SIDE_M + TOL)
+        if not band.any():
+            return None
+        free = (parts == _dominant(parts[band], near[band])) & ~self.shut[rr, cc]
+        if not free.any():
+            return None
+        start = out_m[free].min()
+        deep = free & (out_m <= start + DEEP_M + TOL)
+        far = np.hypot(along, out_m - start) > gap.width / 2 + self.nook_m + TOL
+        far[0, :] = far[-1, :] = far[:, 0] = far[:, -1] = True
+        beyond = np.isin(regions, np.unique(regions[deep])) & ~self.shut[rr, cc]
+        if not lane and not (beyond & far).any():
+            return None
+        labels = self.labels[rr[deep], cc[deep]]
+        return (rr[deep], cc[deep]), _dominant(labels, near[deep])
+
+    def _around(self, gap: Gap, half: float):
+        """The window within `half` of the gap's middle: its cells, the regions with this gap
+        alone shut (and the seams), each cell's distance from the middle, and how far along and
+        across the gap's line it lies."""
+        mx, my = self._local(gap.middle)
+        r0, c0, r1, c1 = self._cells(mx - half, my - half, mx + half, my + half)
+        alone = self.base[r0:r1, c0:c1].copy()
+        self._shut(alone, gap, (c0 * FINE_M, r0 * FINE_M))
+        regions, _ = ndimage.label(~alone)
+        rr, cc = np.mgrid[r0:r1, c0:c1]
+        x, y = (cc + 0.5) * FINE_M - mx, (rr + 0.5) * FINE_M - my
+        length = hypot(gap.b[0] - gap.a[0], gap.b[1] - gap.a[1])
+        dx, dy = (gap.b[0] - gap.a[0]) / length, (gap.b[1] - gap.a[1]) / length
+        return (rr, cc), regions, np.hypot(x, y), x * dx + y * dy, x * -dy + y * dx
 
     def _walk(self, gap: Gap, plus, minus) -> float:
         """The walk from beside the gap's middle on one side to beside it on the other, less the

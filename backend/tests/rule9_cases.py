@@ -1602,6 +1602,32 @@ CASES += [
     ),
 ]
 
+# A wall across the map drawn as side-by-side strokes, 1.6 m short of the top wall: its gaps lie
+# in a row, whose shut lines cover each other's floor once the row is 0.5 m or wider.
+for _n, _step in [(10, 0.05), (20, 0.1), (146, 0.02)]:
+    _right = 20.0 + (_n - 1) * _step
+    CASES.append(
+        Case(
+            f"strokes-{_n}x{_step}",
+            "walls drawn as strokes",
+            f"a wall across the map drawn as {_n} strokes {_step} m apart, 1.6 m short of the"
+            " top wall: one way between the spawns",
+            [((20.0 + k * _step, 29.0), (20.0 + k * _step, 3.0)) for k in range(_n)],
+            [(19.7, 1.1, _right + 0.3, 2.9)],
+        )
+    )
+CASES.append(
+    Case(
+        "strokes-20x0.1-plugged",
+        "walls drawn as strokes",
+        "the 20-stroke wall with a cover across the opening 0.3 m past its end: the row's far"
+        " side is a crack, as beside one stroke",
+        [((20.0 + k * 0.1, 29.0), (20.0 + k * 0.1, 3.0)) for k in range(20)],
+        [],
+        covers=[rect(22.4, 1.2, 23.2, 2.9)],
+    )
+)
+
 
 # Rows the rule still gets wrong, run as expected failures.
 MAIN_WRONG: dict[str, str] = {}

@@ -1676,6 +1676,21 @@ CASES += [
         [(19.0, 11.0, 20.3, 17.0), (20.4, 11.0, 21.9, 17.0)],
         covers=[rect(20.2, 11.8, 20.5, 16.2)],
     ),
+    Case(
+        "row-guard-v",
+        "walls drawn as strokes",
+        "gaps from one wall end to two touching crates fan out in a V: no row, two doors",
+        _GAP_WALL[:1] + [((20.0, 16.0), (20.0, 29.0))],
+        [door(20.0, 12.8), door(20.0, 15.2)],
+        covers=[rect(19.0, 13.4, 20.0, 14.4), rect(20.0, 13.6, 21.0, 14.6)],
+    ),
+    Case(
+        "row-guard-turned-20",
+        "walls drawn as strokes",
+        "two strokes 0.1 m apart at their foot, 20 degrees apart: one door, as one stroke",
+        [((20.0, 29.0), (20.0, 3.0)), ((29.46, 29.0), (20.1, 3.0))],
+        [(19.7, 1.1, 20.4, 2.9)],
+    ),
 ]
 # The same strokes as a wall 1.5 or 3 m long: walking round its far end adds 5.9 or 8.9 m, under
 # 10 m, so no stroke count gives a marker, as one stroke gives none.

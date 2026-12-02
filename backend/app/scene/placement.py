@@ -14,6 +14,7 @@ from app.rules.grid import Grid, point_in_polygon
 from app.rules.map_area import map_area, open_gaps
 from app.rules.paths import components
 from app.rules.sight import Sight
+from app.rules.snap import snapped
 from app.scene.generators import _Params
 from app.scene.props import PROP_REACH_M, PROPS
 from app.scene.themes import THEMES, Theme
@@ -220,7 +221,7 @@ def _open_gaps(
     layout: Layout, grid: Grid, on_map: np.ndarray, max_gap_m: float
 ) -> tuple[np.ndarray, np.ndarray] | None:
     """Open gaps in the outline as segment ends; None when there are none."""
-    gaps = open_gaps(layout, grid, ~on_map, max_gap_m)
+    gaps = open_gaps(snapped(layout), grid, ~on_map, max_gap_m)
     if not gaps:
         return None
     return np.array([g[0] for g in gaps], float), np.array([g[1] for g in gaps], float)

@@ -4,6 +4,7 @@ import random
 
 import pytest
 
+from app.fixes.fences import borders, openings
 from app.layout import Layout
 from app.rules.base import RuleContext, run_rule
 from app.rules.border import barrier_lines, open_edges
@@ -89,3 +90,12 @@ def test_an_edge_on_a_tie_ends_where_drawn_under_float_noise(name, walls, expect
     same_after_noise(d, f"{name}-{t}")
     (edge,) = open_edges(Layout.model_validate(d))
     assert [(round(x, 3), round(y, 3)) for x, y in edge.points] == expected
+
+
+# the 4 m gap stays a gap for the gap's card as for its barrier, so no hole goes without either
+@pytest.mark.parametrize("key", ["r469-0", "r251-0"])
+def test_the_openings_and_border_cards_read_as_drawn_under_float_noise(key) -> None:
+    d = random_map(40, int(key[1:].split("-")[0]), covers=12).model_dump(mode="json")
+    plain, noisy = Layout.model_validate(d), Layout.model_validate(nudged(d, random.Random(key)))
+    assert openings(noisy) == openings(plain)
+    assert borders(noisy) == borders(plain)

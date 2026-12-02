@@ -4,7 +4,7 @@ from functools import partial
 
 import pytest
 
-from app.agent import stubs
+from app.agent import fix_stage, stubs
 from app.agent.edit import kept_outside, taken
 from app.bots import run
 from app.fixes import rank as rank_module
@@ -14,9 +14,14 @@ from app.fixes.fences import AddFence, add_fence
 from app.fixes.rank import BotRound
 from app.fixes.validate import check_change, validated
 from app.layout import Layout
+from app.llm.cost import CostCallback
+from app.rules.base import check
 from app.rules.grid import Grid
 from app.rules.map_area import map_area
 from app.settings import Settings
+from tests.test_fix_answer import answer as fix_answer
+from tests.test_fix_answer import proposal
+from tests.test_fix_propose import FakeLuna, said
 from tests.test_map_area import SLANTED, THREE_QUESTIONS, answered
 from tests.test_pipeline import answer, start_run, state_of
 from tests.test_rules_geometry import make
@@ -244,9 +249,64 @@ def test_every_valid_wall_action_survives_an_unchanged_save(
     raws = every_wall_action(BASE)
     now = valid(BASE, raws)
     assert all(survives_a_save(after, BASE) for after in now.values())
-    for check in ("outside_answers", "answered_ground_stays_off", "answers_name_ground"):
-        monkeypatch.setattr(validate_module, f"_check_{check}", lambda *_: None)
+    for step in ("outside_answers", "answered_ground_stays_off", "answers_name_ground"):
+        monkeypatch.setattr(validate_module, f"_check_{step}", lambda *_: None)
     on_main = valid(BASE, raws)
     # main: 5 more were valid, 3 growing the answer and 2 bringing its ground back; none survives
     assert set(now) < set(on_main) and len(on_main) - len(now) == 5
     assert not any(survives_a_save(on_main[k], BASE) for k in set(on_main) - set(now))
+
+
+def test_an_unrelated_fix_is_not_blamed_for_ground_before_already_took() -> None:
+    """A version that already took more than was asked (O6, a fix approved on main) still takes a
+    fix elsewhere, but not one that takes more again."""
+    o6 = apply_actions(BASE, 4, parse_actions(4, [shorten(2, "b", 0.5)]))
+    assert int(taken(o6, POINT).sum()) == 224
+    after = fix(o6, add_wall([20.0, 15.0], [30.0, 15.0]), asked=BASE)
+    assert int(taken(after, POINT).sum()) == 224
+    assert refusal(o6, shorten(2, "b", 0.5), asked=BASE) == GROWS  # 224 → 226
+    wider = apply_actions(BASE, 4, parse_actions(4, [shorten(2, "b", 1.0)]))  # 226
+    assert fix(wider, add_wall([20.0, 15.0], [30.0, 15.0]), asked=BASE).walls[-1].a == (20.0, 15.0)
+
+
+REMOVE_FENCE = {"action": "remove_cover", "index": 0}
+
+
+def luna_for(fake: FakeLuna):
+    return lambda settings: (
+        lambda ledger: fake.model_copy(update={"callbacks": [CostCallback(ledger)]})
+    )
+
+
+@pytest.mark.parametrize("as_read", [True, False], ids=["as read", "the version before"])
+def test_the_real_round_measures_against_the_map_as_read(
+    tmp_path, monkeypatch: pytest.MonkeyPatch, as_read: bool
+) -> None:
+    """A13 through `propose_round` and `run_fix_round`: the fence removed in a later round."""
+    current = run(FENCED, rounds=2, seed=0, workers=1)
+    reply = fix_answer(
+        proposal(REMOVE_FENCE, ids=[1]),
+        proposal(shorten(2, "b", 1.0), ids=[1]),
+        proposal(add_wall({"x": 20.0, "y": 15.0}, {"x": 30.0, "y": 15.0}), ids=[1]),
+    )
+    monkeypatch.setattr(fix_stage, "luna", luna_for(FakeLuna(script=[said(reply)] * 2)))
+    monkeypatch.setattr(fix_stage, "WORKERS", 1)
+    monkeypatch.setattr(fix_stage, "BOT_ROUNDS_PER_SIDE", 2)
+    monkeypatch.setattr(rank_module, "_play", lambda *_a, **_k: (0, current))
+    settings = Settings(_env_file=None, data_dir=tmp_path / "data", openrouter_api_key="sk-FAKE")
+    report = {"passed": False, "rules": [r.to_dict() for r in check(FENCED)]}
+    playtest = {**current.to_dict(), "fair": False, "batches": [], "layout_version": 1}
+    found, _ = fix_stage.propose_round(
+        "run-455",
+        4,
+        FENCED.model_dump(mode="json"),
+        report,
+        playtest,
+        0,
+        lambda event: None,
+        settings,
+        0,
+        BASE.model_dump(mode="json") if as_read else None,
+    )
+    removes = [o for o in found["options"] if o["actions"] == [REMOVE_FENCE]]
+    assert bool(removes) == as_read  # against the fenced map its removal takes new ground

@@ -7,7 +7,7 @@ from math import hypot, isfinite
 
 import numpy as np
 
-from app.agent.edit import taken, takes_nothing_new, uncovered, within
+from app.agent.edit import lost, taken, uncovered, within
 from app.fixes.actions import ActionRefused, FixAction, apply_actions, check_round
 from app.fixes.config import load_config
 from app.layout import Cover, Layout, Point, Wall
@@ -75,9 +75,9 @@ def check_change(
     _check_clearance(before, after)
     _check_keep_out(before, after)
     asked = before if asked is None else asked
-    _check_outside_answers(after, asked)
+    _check_outside_answers(before, after, asked)
     _check_answered_ground_stays_off(before, after, asked, grid)
-    _check_answers_name_ground(after, asked)
+    _check_answers_name_ground(before, after, asked)
     return _check_no_regression(before, after, before_results)
 
 
@@ -111,20 +111,44 @@ def _check_called_outside(before: Layout, after: Layout, grid: Grid) -> None:
             )
 
 
-def _check_outside_answers(after: Layout, asked: Layout) -> None:
+def _check_outside_answers(before: Layout, after: Layout, asked: Layout) -> None:
     """Each `outside` answer, alone and together, names no ground beyond what it named on `asked`,
-    the map the questions were asked on, measured as an editor save measures it."""
+    the map the questions were asked on, measured as an editor save measures it. Ground `before`
+    already took beyond that is not the change's doing, so it is allowed too."""
     if not after.outside:
         return
     open_after = uncovered(after)
-    named = _named(asked.model_dump_json())
+    named, had = _named(asked.model_dump_json()), _named(before.model_dump_json())
     for point in after.outside:
         now = taken(open_after, point)
-        then = named.get(tuple(point))
-        if now.any() and (then is None or not within(now, then)):
+        if now.any() and not within(now, _union(named.get(tuple(point)), had.get(tuple(point)))):
             raise ActionRefused(_GROWS)
-    if not takes_nothing_new(after, asked):
+    (asked_lost, asked_open), (before_lost, before_open) = (
+        _lost(asked.model_dump_json()),
+        _lost(before.model_dump_json()),
+    )
+    if not within(lost(after), _union(asked_lost, before_lost)):
         raise ActionRefused(_GROWS)
+    if not within(lost(open_after), _union(asked_open, before_open)):
+        raise ActionRefused(_GROWS)
+
+
+def _union(a: np.ndarray | None, b: np.ndarray | None) -> np.ndarray:
+    """Cells in either grid (None: no cells); both start top-left with the same cell size."""
+    grids = [g for g in (a, b) if g is not None]
+    if not grids:
+        return np.zeros((0, 0), bool)
+    out = np.zeros(np.max([g.shape for g in grids], axis=0), bool)
+    for g in grids:
+        out[: g.shape[0], : g.shape[1]] |= g
+    return out
+
+
+@lru_cache(maxsize=4)
+def _lost(layout_json: str) -> tuple[np.ndarray, np.ndarray]:
+    """What the `outside` points take together, as drawn and with every cover taken out."""
+    layout = Layout.model_validate_json(layout_json)
+    return lost(layout), lost(uncovered(layout))
 
 
 def _check_answered_ground_stays_off(
@@ -143,20 +167,22 @@ def _check_answered_ground_stays_off(
         raise ActionRefused(_BACK)
 
 
-def _check_answers_name_ground(after: Layout, asked: Layout) -> None:
-    """Each `outside` answer that named ground on `asked` still names some, covers out; else a
-    save would drop it."""
+def _check_answers_name_ground(before: Layout, after: Layout, asked: Layout) -> None:
+    """Each `outside` answer that named ground on `asked` and `before` still names some, covers
+    out; else a save would drop it."""
     if not after.outside:
         return
-    named = _named(asked.model_dump_json())
+    named, had = _named(asked.model_dump_json()), _named(before.model_dump_json())
     open_after = uncovered(after)
     for point in after.outside:
-        then = named.get(tuple(point))
-        if then is not None and then.any() and not taken(open_after, point).any():
+        then, was = named.get(tuple(point)), had.get(tuple(point))
+        if then is None or was is None or not (then.any() and was.any()):
+            continue
+        if not taken(open_after, point).any():
             raise ActionRefused(_CLOSED)
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=8)
 def _named(layout_json: str) -> dict[tuple[float, float], np.ndarray]:
     """The ground each `outside` point takes alone, covers out; a round checks many options."""
     layout = uncovered(Layout.model_validate_json(layout_json))

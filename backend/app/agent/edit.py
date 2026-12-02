@@ -39,7 +39,7 @@ def _names_its_ground(edited: Layout, asked: Layout, point: Point) -> bool:
     return bool(now.any()) and within(now, taken(uncovered(asked), point))
 
 
-def takes_nothing_new(out: Layout, asked: Layout) -> bool:
+def _takes_nothing_new(out: Layout, asked: Layout) -> bool:
     """The kept points together take nothing the answers together did not take on `asked`: on
     the maps as they are, and with every cover taken out of both."""
     if not within(lost(out), lost(asked)):
@@ -65,6 +65,6 @@ def kept_outside(edited: Layout, base: Layout, asked: Layout | None = None) -> L
         p for p in edited.outside if tuple(p) in answered and _names_its_ground(edited, asked, p)
     ]
     out = edited.model_copy(update={"outside": kept})
-    if kept and not takes_nothing_new(out, asked):
+    if kept and not _takes_nothing_new(out, asked):
         return edited.model_copy(update={"outside": []})
     return out

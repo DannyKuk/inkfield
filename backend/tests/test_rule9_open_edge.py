@@ -665,3 +665,27 @@ def test_a_gap_past_a_fences_end_is_not_cut_by_it():
     layout = Layout.model_validate(data)
     assert passages(layout) == passages(as_covers(layout))
     assert passages(layout)[0] == 3
+
+
+NOTCH_CRATES = [
+    [(7.482, 7.359), (10.482, 7.359), (10.482, 8.359), (7.482, 8.359)],
+    [
+        (9.931077978976932, 6.606641930721601),
+        (9.938789827483209, 6.106701406866397),
+        (10.438730351338414, 6.114413255372674),
+        (10.431018502832137, 6.614353779227878),
+    ],
+]
+
+
+@pytest.mark.parametrize("crate, count", [(NOTCH_CRATES[0], 4), (NOTCH_CRATES[1], 2)])
+def test_a_gap_along_a_fences_end_face_is_no_passage(crate, count):
+    # loose(28), border fences 0.6 m in: the 0.6 m gap from a wall's end to the far corner of the
+    # fence ending against the slanted wall runs along the fence's end face; on the fence's side
+    # there is floor only round its corner, so nothing is passed through, as with a plain cover
+    layout = nudged(borders_only(loose(28)), 0.6, (25, 15))
+    data = layout.model_dump()
+    data["covers"].append({"points": crate, "height": "low"})
+    layout = Layout.model_validate(data)
+    assert passages(layout) == passages(as_covers(layout))
+    assert passages(layout)[0] == count and (9.3, 6.8) not in passages(layout)[1]

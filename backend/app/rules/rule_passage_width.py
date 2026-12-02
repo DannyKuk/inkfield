@@ -404,8 +404,8 @@ class WalkTest:
             out_m = sign * across
             # a centre on the gap's line, give or take float noise, is on neither side
             band = span & (out_m > TOL) & (out_m <= SIDE_M + TOL) & (regions > 0)
-            if not band.any():
-                return None  # no floor on that side: nothing is passed through
+            if not (band & (np.abs(along) <= gap.width / 2 + TOL)).any():
+                return None  # no floor beside it on that side, only round an end's corner
             mine = regions == _dominant(regions[band], near[band])
             if not lane and not (mine & far).any():
                 return None  # a nook

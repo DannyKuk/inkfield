@@ -760,6 +760,15 @@ def test_a_gap_through_a_crate_is_no_passage():
     assert count == 3 and (8.7, 7.5) not in where
 
 
+def test_a_slit_into_a_nook_by_a_fences_end_is_no_passage():
+    # loose(169), border fences 0.6 m in, a 3 x 1 m crate: the 0.5 m slit at (6.4, 7.6) leads into
+    # a pocket 0.4 m deep that seams close; the fence's end is no lane, so it is a nook
+    x0, x1, y0, y1 = 6.688288070026822, 7.688288070026822, 6.054797113140303, 9.054797113140303
+    crate = [(x0, y1), (x0, y0), (x1, y0), (x1, y1)]
+    layout = with_crate(nudged(borders_only(loose(169)), 0.6, (25, 15)), crate)
+    assert passages(layout) == passages(as_covers(layout)) == (0, [])
+
+
 def test_a_gap_along_a_plain_covers_face_is_no_passage():
     # loose(12), border fences 0.9 m in and read as plain covers: the 0.9 m gap at (15.2, 6.1)
     # runs down a cover's face; on the cover's side there is floor only past the gap's ends

@@ -455,7 +455,7 @@ def test_fence_covers_touching_at_a_corner_leave_no_gap():
     # 0.95 m in, two border pieces meet exactly at (15.601, 5.815) and a hair apart at another
     # corner; the one passage is a 0.55 m slit behind a fence elsewhere
     count, where = passages(nudged(borders_only(loose(224)), 0.95, (25, 15)))
-    assert (count, where) == (1, [(26.2, 5.5)])
+    assert (count, where) == (1, [(26.3, 5.5)])  # 26.25 shows half up
 
 
 @pytest.mark.parametrize("d", [0.45, 0.5, 0.6])

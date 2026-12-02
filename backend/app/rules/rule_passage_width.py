@@ -33,6 +33,7 @@ TOL = EDGE_TOLERANCE_M
 NEAR_M = 0.4  # a pocket this close to `min_width_m` on the grid is measured exactly
 WALL_M = 0.4  # side-by-side gaps' ends this close are one opening (strokes that overlap)
 ROW_TURN = sin(radians(15))  # and their lines run within 15 degrees of each other
+ROW_PAD_M = 0.25  # a marker this close to a row's opening is the row's
 
 
 @rule(9)
@@ -52,21 +53,22 @@ def passage_width(ctx: RuleContext) -> RuleResult:
         test = WalkTest(grid, on_map, index, narrow, seams, cfg, pairs)
         test.drop_clusters(narrow, index, min_m, shut_m)
         lanes = across_lanes(narrow, index, min_m, shut_m)
-        counted = {
-            rows[k]
-            for k, (g, lane) in enumerate(zip(narrow, lanes, strict=True))
-            if test.way_through(g, lane)
-        }
-        # a row of gaps is one opening measured from each stroke: its narrowest gap stands for it
-        first: dict[int, Gap] = {}
-        for k, g in sorted(enumerate(narrow), key=lambda kg: _rank(kg[1])):
-            first.setdefault(rows[k], g)
-        narrow = sorted((first[r] for r in counted), key=lambda g: g.width)
+        through = [test.way_through(g, lane) for g, lane in zip(narrow, lanes, strict=True)]
+        counted = {rows[k] for k, yes in enumerate(through) if yes}
+        # a row of gaps is one opening measured from each stroke: every member goes on together
+        members = [k for k in range(len(narrow)) if rows[k] in counted]
+        own = [narrow[k] for k in members if through[k]]  # members that are a way through alone
+        rows = [rows[k] for k in members]
+        narrow = [narrow[k] for k in members]
         bends = [k for k, g in enumerate(narrow) if at_bends(index, g)]
         if bends:  # a shallow bend beside floor nobody walks to is no passage on its own
             reach = Reach(layout)
-            quiet = frozenset(k for k in bends if not reach.walked(narrow[k]))
+            lone = {k for k in bends if not reach.walked(narrow[k])}
+            # a row is quiet only when every member is
+            quiet = frozenset(k for k in lone if all(j in lone for j in _members(rows, rows[k])))
     passages = one_per_passage(narrow, index, min_m, shut_m, quiet)
+    if narrow:
+        passages = _one_per_row(passages, narrow, rows, own)
     where = [(round(g.where[0], 1), round(g.where[1], 1)) for g in passages]
     if not passages:
         text = f"Every passage is at least {min_m:.1f} m wide, or closed."
@@ -586,6 +588,48 @@ def _joined(index, mine: set[int], theirs: set[int], shut_m: float) -> bool:
     )
 
 
+def _members(rows: list[int], row: int) -> list[int]:
+    return [k for k, r in enumerate(rows) if r == row]
+
+
+def _one_per_row(passages: list, narrow: list[Gap], rows: list[int], own: list[Gap]) -> list:
+    """At most one marker in each row's opening (the area its members span): the one on a member
+    that is a way through alone, else the narrowest."""
+    rows_of = []
+    for passage in passages:
+        rows_of.append(
+            next(
+                (
+                    r
+                    for r in sorted(set(rows))
+                    if len(_members(rows, r)) > 1 and _in_row(passage.where, narrow, rows, r)
+                ),
+                None,
+            )
+        )
+
+    def off(passage) -> float:
+        return min(hypot(*_minus(passage.where, g.middle)) for g in own) if own else 0.0
+
+    best: dict[int, int] = {}
+    for k, row in enumerate(rows_of):  # narrowest first, so a tie keeps the narrowest
+        if row is None:
+            continue
+        if row not in best or off(passages[k]) < off(passages[best[row]]) - TOL:
+            best[row] = k
+    return [p for k, p in enumerate(passages) if rows_of[k] is None or best[rows_of[k]] == k]
+
+
+def _in_row(point: tuple[float, float], narrow: list[Gap], rows: list[int], row: int) -> bool:
+    """Does the point lie within `ROW_PAD_M` of the polygon round a row's members' ends?"""
+    ends = np.array([p for k in _members(rows, row) for p in (narrow[k].a, narrow[k].b)])
+    try:
+        hull = ConvexHull(ends)
+    except QhullError:  # members in one line: no area, so joggle them
+        hull = ConvexHull(ends, qhull_options="QJ")
+    return bool((hull.equations[:, :2] @ np.array(point) + hull.equations[:, 2] <= ROW_PAD_M).all())
+
+
 def _owner(index, point: tuple[float, float]) -> int:
     """The obstacle whose face the point lies on (the nearest face)."""
     x, y = point
@@ -612,10 +656,6 @@ def _groups(count: int, pairs: list[tuple[int, int]]) -> list[int]:
 
 def _minus(p, q) -> tuple[float, float]:
     return p[0] - q[0], p[1] - q[1]
-
-
-def _rank(gap: Gap) -> tuple:
-    return round(gap.width, 2), round(gap.middle[0], 2), round(gap.middle[1], 2)
 
 
 def _under(index, point: tuple[float, float]) -> set[int]:

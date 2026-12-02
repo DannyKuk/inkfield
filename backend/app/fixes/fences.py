@@ -24,8 +24,9 @@ from app.layout import Cover, Layout, Point
 from app.rules.base import RuleResult, check
 from app.rules.border import Edge, at_the_box, one_per_hole, open_edges
 from app.rules.config import load_config as load_rules_config
-from app.rules.grid import WALL_THICKNESS_M, Grid, point_in_polygon
+from app.rules.grid import TIE_M, WALL_THICKNESS_M, Grid, point_in_polygon
 from app.rules.map_area import Gap, map_area, open_gaps
+from app.rules.snap import snapped
 
 _CFG = load_config()["fence"]
 HALF_THICKNESS_M: float = _CFG["half_thickness_m"]
@@ -195,8 +196,27 @@ def openings(layout: Layout) -> list[Gap]:
     config = load_rules_config()
     grid = Grid.from_layout(layout)
     on_map = map_area(layout, grid, config)
-    gaps = open_gaps(layout, grid, ~on_map, config["map_area"]["max_gap_m"])
-    return one_per_hole([g for g in gaps if not touches_cover(layout, *g)])
+    max_gap = config["map_area"]["max_gap_m"]
+    read = snapped(layout)  # which gaps there are, as the barrier reads them
+    gaps = open_gaps(read, grid, ~on_map, max_gap)
+    kept = one_per_hole([g for g in gaps if not touches_cover(read, *g)])
+    drawn = open_gaps(layout, grid, ~on_map, max_gap)
+    return [_as_drawn(g, drawn, layout) for g in kept]
+
+
+def _as_drawn(gap: Gap, drawn: list[Gap], layout: Layout) -> Gap:
+    """The gap with the layout's own end points, which a fence across it stores."""
+    for a, b in drawn:
+        for x, y in ((a, b), (b, a)):
+            if math.dist(x, gap[0]) <= TIE_M and math.dist(y, gap[1]) <= TIE_M:
+                return (x, y)
+    ends = [p for w in layout.walls for p in (w.a, w.b)]
+
+    def own(p: Point) -> Point:
+        return min(ends, key=lambda e: math.dist(e, p)) if ends else p
+
+    a, b = (own(p) if math.dist(own(p), p) <= TIE_M else p for p in gap)
+    return (a, b)
 
 
 def label(before: Layout, gap: Gap) -> str:

@@ -1,16 +1,18 @@
 """Open edges and barrier lines are the drawing's when a map moves by a few ulps."""
 
+import math
 import random
 
 import pytest
 
-from app.fixes.fences import borders
+from app.fixes.fences import borders, openings
 from app.layout import Layout
 from app.rules.base import RuleContext, run_rule
 from app.rules.border import barrier_lines, open_edges
 from app.rules.grid import Grid
 from app.rules.map_area import map_area
 from tests.test_rule9_edge_noise import nudged
+from tests.test_rule9_edge_noise import snapped as snapped_map
 from tests.test_rules_sightlines import random_map
 
 
@@ -92,9 +94,29 @@ def test_an_edge_on_a_tie_ends_where_drawn_under_float_noise(name, walls, expect
     assert [(round(x, 3), round(y, 3)) for x, y in edge.points] == expected
 
 
-# the border cards' edges: a 4 m gap or a 0.4 m joint read as drawn
-@pytest.mark.parametrize("key", ["r469-0", "r251-0"])
-def test_the_border_cards_read_as_drawn_under_float_noise(key) -> None:
-    d = random_map(40, int(key[1:].split("-")[0]), covers=12).model_dump(mode="json")
+INSIDE = {"spawn_a": [30.0, 25.0], "spawn_b": [50.0, 35.0], "objective": [40.0, 30.0]}
+
+
+def tie_map(key: str) -> dict:
+    """random_map's seed as drawn (r), snapped (s) or with the markers inside (i)."""
+    seed = int(key[1:].split("-")[0])
+    if key[0] == "s":
+        return snapped_map(seed)
+    d = random_map(40, seed, covers=12).model_dump(mode="json")
+    return d | {"markers": INSIDE} if key[0] == "i" else d
+
+
+# a gap exactly 4 m long (r469, s469, i469) or an end 0.4 m from a wall (r251): the fence cards'
+# gaps and edges read as drawn, and a gap's card keeps the layout's own end points
+@pytest.mark.parametrize("key", ["r469-0", "s469-0", "i469-2", "r251-0"])
+def test_the_fence_cards_read_as_drawn_under_float_noise(key) -> None:
+    d = tie_map(key)
     plain, noisy = Layout.model_validate(d), Layout.model_validate(nudged(d, random.Random(key)))
     assert borders(noisy) == borders(plain)
+    found, drawn = openings(noisy), openings(plain)
+    assert len(found) == len(drawn)
+    for (a, b), (c, e) in zip(found, drawn, strict=True):
+        assert max(math.dist(a, c), math.dist(b, e)) < 1e-9
+    ends = [p for w in noisy.walls for p in (w.a, w.b)]
+    for p in (p for gap in found for p in gap):
+        assert all(p == e for e in ends if math.dist(p, e) < 1e-6)  # the stored point is its own

@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from app.layout import Layout
-from app.llm.recording import Cassette, ReplayMiss, request_key
+from app.llm.recording import Cassette, RecordingLeak, ReplayMiss, request_key
 from app.memory.problem import cover_counts
 from app.memory.record import map_id
 from app.memory.service import FixMemory
@@ -134,6 +134,33 @@ def test_an_error_answer_is_not_saved(tmp_path, status):
     transport = ev.EvalTransport(Cassette(tmp_path), tally, live=True, worst=0.01, inner=inner)
     assert transport.handle_request(request_of(NEW)).status_code == status
     assert list(tmp_path.rglob("*.json")) == [] and tally.spent == 0.0
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"error": {"message": "provider down", "code": 502}},  # no choices
+        {**answer(), "error": {"message": "rate limited"}},  # choices and an error
+        {"usage": {"cost": 0.002}},  # no choices
+    ],
+)
+def test_an_error_object_in_a_200_is_not_saved(tmp_path, body):
+    tally, inner = ev.Tally(cap=0.25), Inner(200, body)
+    transport = ev.EvalTransport(Cassette(tmp_path), tally, live=True, worst=0.01, inner=inner)
+    transport.handle_request(request_of(NEW))
+    assert list(tmp_path.rglob("*.json")) == [] and tally.spent == 0.0 and not tally.stopped
+    assert ev.paid_before(tmp_path, strict=True) == 0.0  # a later live run is not refused
+
+
+def test_a_paid_answer_that_cannot_be_saved_is_still_counted(tmp_path):
+    leaky = {**answer(0.002), "note": "sk-secret-value"}
+    tally, inner = ev.Tally(cap=0.25), Inner(200, leaky)
+    cassette = Cassette(tmp_path, ["sk-secret-value"])
+    transport = ev.EvalTransport(cassette, tally, live=True, worst=0.01, inner=inner)
+    with pytest.raises(RecordingLeak):
+        transport.handle_request(request_of(NEW))
+    assert tally.spent == pytest.approx(0.002) and tally.stopped
+    assert list(tmp_path.rglob("*.json")) == []
 
 
 def test_an_error_answer_already_recorded_is_not_replayed(tmp_path):

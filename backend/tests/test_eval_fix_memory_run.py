@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from app.agent.runs import RunStatus
 from app.fixes.actions import parse_actions
+from app.fixes.propose import _budget_reason
 from app.memory import lookup
 from app.memory.fix_text import fix_line
 from app.memory.problem import Roles
@@ -149,16 +150,34 @@ def test_a_run_that_never_meets_the_goal_counts_five_rounds():
     assert out["rounds_to_goal"] == ev.NEVER and not out["goal_met"] and out["misses_end"] == 2
 
 
-def test_a_round_that_ended_on_a_failed_call_makes_the_run_not_comparable():
-    stopped = fake_round(stopped="the model call failed (APIError)")  # call 2 failed after call 1
-    steps = [step(0, SHARES), step(1, FAIR, approved="x", requests=3)]
-    out = ev.summarise("m", "on", 1, run_of(*steps), tally_with({1: note_of(stopped)}), "m/on/1")
+def summed(found: Any, step1: Step) -> dict[str, Any]:
+    done = run_of(step(0, SHARES), step1)
+    return ev.summarise("m", "on", 1, done, tally_with({1: note_of(found)}), "m/on/1")
+
+
+@pytest.mark.parametrize(
+    "stopped",
+    [
+        "the model call failed (APIError)",  # call 2 failed after call 1 gave cards
+        "the model could not be set up (ProviderRefused)",
+        "a kind of stop not known yet",
+    ],
+)
+def test_an_error_stop_makes_the_run_not_comparable(stopped):
+    out = summed(fake_round(stopped=stopped), step(1, FAIR, approved="x", requests=3))
     assert out["valid"] is False and out["failed_rounds"] == [1]
-    steps = [step(0, SHARES), step(1, SHARES, problem="failed", requests=1)]
-    out = ev.summarise(
-        "m", "on", 1, run_of(*steps), tally_with({1: note_of(fake_round())}), "m/on/1"
-    )
-    assert out["valid"] is False and out["failed_rounds"] == [1]
+
+
+def test_a_budget_stop_is_an_ordinary_outcome():
+    reason = _budget_reason(0.0212, 0.02)  # the product's own words for it
+    out = summed(fake_round(stopped=reason), step(1, FAIR, approved="x", requests=9))
+    assert out["valid"] is True and out["failed_rounds"] == []
+    assert out["budget_stopped_rounds"] == [1]
+
+
+def test_a_round_with_no_readable_proposal_is_an_ordinary_outcome():
+    out = summed(fake_round(calls=[], options=[]), step(1, SHARES, problem="failed", requests=2))
+    assert out["valid"] is True and out["failed_rounds"] == []
 
 
 def test_the_table_names_each_run_the_means_and_what_was_paid():

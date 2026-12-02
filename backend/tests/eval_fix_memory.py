@@ -24,7 +24,7 @@ import httpx
 
 from app.agent import fix_stage, scene_stage
 from app.fixes.outcome import FAR_POINTS
-from app.fixes.propose import MAX_OUTPUT_TOKENS, ROUND_BUDGET_USD
+from app.fixes.propose import BUDGET_STOP, MAX_OUTPUT_TOKENS, ROUND_BUDGET_USD
 from app.fixes.rank import gap as play_gap
 from app.layout import Layout
 from app.llm.cost import load_prices, load_reserve, price_of
@@ -140,6 +140,11 @@ class CostMissing(RuntimeError):
     """A paid answer without `usage.cost`: the spend cannot be counted, so the eval stops."""
 
 
+def _is_answer(body: Any) -> bool:
+    """A completion: it has `choices` and no `error` (a provider can send an error with a 200)."""
+    return isinstance(body, dict) and "choices" in body and "error" not in body
+
+
 def _ok(record: Mapping[str, Any]) -> bool:
     return 200 <= record["http"]["status"] < 300
 
@@ -181,14 +186,22 @@ class EvalTransport(httpx.BaseTransport):
         seconds = time.monotonic() - started
         if not 200 <= response.status_code < 300:
             return response  # a 429 or a 5xx is not this request's answer: not saved
-        answer = json.loads(response.content)
-        self.cassette.record(request.url.path, body, response.status_code, answer, seconds)
-        cost = (answer.get("usage") or {}).get("cost") if isinstance(answer, dict) else None
+        try:
+            answer = json.loads(response.content)
+        except ValueError:
+            return response  # a 2xx that is not JSON is no answer either
+        if not _is_answer(answer):
+            return response  # an error object in a 200 is not this request's answer: not saved
+        cost = (answer.get("usage") or {}).get("cost")
+        self.tally.book(seconds, float(cost or 0.0))  # counted first: the cap holds if saving fails
+        try:
+            self.cassette.record(request.url.path, body, response.status_code, answer, seconds)
+        except Exception as error:
+            self.tally.broken = f"the paid answer {key} could not be saved ({type(error).__name__})"
+            raise
         if cost is None:
-            self.tally.book(seconds)
             self.tally.broken = f"the paid answer {key} has no usage.cost"
             raise CostMissing(self.tally.broken)
-        self.tally.book(seconds, float(cost))
         print(f"  live request: ${float(cost):.6f}, total ${self.tally.spent:.6f}", flush=True)
         return response
 
@@ -313,6 +326,12 @@ def misses_of(step) -> int:
     return len(step.failing) + (2 if step.gap > FAR_POINTS + 1e-9 else 1)
 
 
+def error_stop(stopped: str | None) -> bool:
+    """A call ended without an answer for any reason but the round's budget (which the product
+    does too); a stop of a kind not known yet counts as an error."""
+    return stopped is not None and stopped != "" and not stopped.startswith(BUDGET_STOP)
+
+
 def summarise(
     name: str, arm: str, repeat: int, done: FixRun, tally: Tally, start_label: str
 ) -> dict[str, Any]:
@@ -338,13 +357,15 @@ def summarise(
         if goal is None and step.goal_met:
             goal = step.round
     last = done.steps[-1]
-    failed = [r["round"] for r in rounds if r["problem"] == "failed" or r.get("stopped")]
+    failed = [r["round"] for r in rounds if error_stop(r.get("stopped"))]
+    budget = [r["round"] for r in rounds if r.get("stopped") and r["round"] not in failed]
     return {
         "map": name,
         "arm": arm,
         "repeat": repeat,
         "valid": not failed and not tally.stopped,
-        "failed_rounds": failed,  # a call or a request failed there: the run is not comparable
+        "failed_rounds": failed,  # an error stopped a call there: the run is not comparable
+        "budget_stopped_rounds": budget,  # the round's budget ran out: an ordinary outcome
         "status": str(done.status),
         "rounds_to_goal": goal if goal is not None else NEVER,
         "goal_met": goal is not None,

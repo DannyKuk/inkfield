@@ -114,6 +114,7 @@ def propose_round(
     on_event: Callable[[dict[str, Any]], None],
     settings: Any = None,
     pass_no: int = 0,
+    asked: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], float]:
     """`fix_stage.propose_round` from the fixture: no model, no bots, nothing spent."""
     found = fix_round(round_no, layout, check, playtest, retries)

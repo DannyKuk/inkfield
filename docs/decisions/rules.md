@@ -203,3 +203,35 @@ Sweeps (2026-12-01): 1500 random loose outlines, as drawn and with a 6 m cover n
 ## Running all rules
 
 `app.rules.base.check(layout)` runs every rule in rule-number order on one shared context, so grids and sight fields are built once. It takes about 30 ms on both samples (the first call included), checked by a test that asserts the first call and the best of 3 warm calls under 200 ms.
+
+## Sight within float noise (#450)
+
+**Problem.** After #443, rules 2, 3 and 5 still changed when every wall end, cover corner and marker of a map moved by 1 to 3 ulps: on 8 of 2250 random maps with one seed for the move, 15 over three seeds (9 per seed) (750 `random_map`, 750 with the markers inside, 750 snapped: covers on 0.5 m, walls on 0.05 m; the check from [map area](map-area.md#float-noise-at-a-cell-edge-428)). Traced on all 15: each is a sight line that touches a blocker exactly as drawn. Touching counts as blocked ([rules geometry](rules-geometry.md)), but an ulp leaves the line a hair clear, or float rounding does so on the drawn map itself.
+
+| Cause | Maps (rule that changed) |
+|---|---|
+| A line grazing a wall at 0.2 m from its centre line, at its round end or along its face (spawn to X along y 30, a wall ending at y 29.8 or running along y 30.2) | random 251 (5), random 233 (5) |
+| A marker on a wall's face, 0.2 m from its centre line | snapped 193 (2, 5), 269 (2, 5) |
+| A marker on a full cover's edge (a spawn, or X) | snapped 168 (3, 5), 209 (2, 5), 253 (5), 580 (2, 5), 682 (5) |
+| A line through a full cover's corner (spawn to spawn or X, or to a cell for rule 3) | snapped 648 (2, 5), 268 (2, 5), 253 (3), 393 (3), 668 (3); inside 556 (5) |
+| X on a full cover's corner | snapped 332 (5) |
+
+None is a true tie that any tolerance only moves: each is an exact touch, and the exact answer is known (blocked).
+
+**Rule.** A sight line is blocked when it comes within a blocker's radius plus 1e-9 m (`EDGE_TOLERANCE_M`): a wall's 0.2 m, a full cover's edge 0 m. Touching counts, as before, and now also when float noise leaves up to 1e-9 m between them. Blockers are fattened by 1e-9 m for sight, never thinned, so every exact answer stays (a line along a cover's side or through its corner is blocked, as the geometry tests pin). Walls and covers on the walk grid are thinned instead (#428, #443): there the exact case is "not blocked". (Rule chosen by the agent; confirmed by the user 2026-12-02.)
+
+| # | Case (`Sight.exact`; tests in `test_rules_sight_noise.py`) | Main | After |
+|---|---|---|---|
+| 1 | A line along y 4.0 past a wall ending at y 3.8 (touches its round end), or along a wall's face; the line or the end ±1 to 3 ulps | seen or blocked by rounding (as drawn: seen, 4.0 − 3.8 rounds to 0.20000000000000018) | blocked |
+| 2 | A marker on a wall's face (y 4.0, the wall along y 3.8), looking away; ±1 to 3 ulps | seen as drawn, either way moved | blocked |
+| 3 | A marker on a cover's side, looking away; ±1 to 3 ulps | blocked as drawn, either way moved | blocked |
+| 4 | A line through a cover's corner, the cover on one side; the line or the corner ±1 to 3 ulps | blocked as drawn, either way moved | blocked |
+| 5 | A target on a cover's corner, the line outside the cover; ±1 to 3 ulps | blocked as drawn, either way moved | blocked |
+| 6 | Each of these 1e-6 m clear | seen | seen |
+| 7 | 1e-6 m into the wall or cover | blocked | blocked |
+
+**A consequence to confirm.** A marker exactly on a wall's face or a tall cover's side sees nothing in any direction, so rules 2 and 5 pass on it. That was main's answer for the exact case too; now it no longer flips with float noise. Whether a marker flush against a crate should see away from it is a separate question (#490).
+
+**The bots.** `PairSight` in the bots' arena answers a single pair with its own copy of the test (`_blocked`); it now takes the same 1e-9 m for walls and cover edges. Its cell and many-target answers call `_sight_hits`. Before that mirror, the bots' pair answer differed from the rules' on 7 of the 8 traced maps moved by ulps, and `test_pair_sight_answers_as_sight` failed on the digital sample (its probes stand exactly 0.2 m off wall ends). Measured after it: the digital and paper samples play the same (seed 0, 1000 per side: spawn A 43.1% and 49.8%, every number of the reading equal before and after); the recorded fix runs' 252 bot games are equal to main's; the pair test costs the same CPU time (4000 pairs: 5.5 s on the band cap map, 0.1 s on `crowded`, 0.04 s on the digital sample, before and after).
+
+**Checks.** The same 2250 maps, each moved with 3 seeds: main differs on 15 maps (9 per seed), after on 0; the bots' pair answer equals the rules' on the 15 maps moved. The maps as drawn, main against after: rules 2, 3 and 5 unchanged on all 2250, the 4 samples, `crowded` (bots tests) and the walls and band cap maps. Seen cells (every marker's `visible_cells`): on 750 of the random maps (250 of each kind) 6881 cells change, all from seen to hidden, and each agrees with exact decimal maths (the line touches a blocker exactly). On 300 of them, 97% of the changed cells are blocked for walking (a centre on a wall's face or a cover's edge); 70 are walkable, on 22 maps, and none changes a rule. The digital sample: 3 cells on cover 0's slanted edge, walk-blocked. The recorded fix runs replay unchanged with the bots played for real (bot games re-recorded: the same results). Code: `_sight_hits` in `app/rules/sight.py`, `PairSight._blocked` in `app/bots/arena.py`; tests in `backend/tests/test_rules_sight_noise.py`.

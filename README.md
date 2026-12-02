@@ -41,6 +41,8 @@ uv sync
 uv run uvicorn app.main:app --reload   # http://localhost:8000/health
 ```
 
+Fix memory (optional): `uv run python -m scripts.fetch_bge_m3` fetches the 2.3 GB embedding model once; without it the memory is off (`FIX_MEMORY=off` turns it off too).
+
 Checks: `uv run ruff format --check . && uv run ruff check . && ../scripts/test.sh` (tests run in parallel, one run at a time per machine)
 
 ### Frontend

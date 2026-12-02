@@ -67,10 +67,8 @@ class FixMemory:
     def begin(self, **known: Any) -> dict[str, Any] | None:
         """The pending record of a card being applied (see `record.begin`); None when memory
         is off or the numbers could not be made."""
-        if not self._ready():
-            return None
         try:
-            return record.begin(**known)
+            return record.begin(**known) if self._ready() else None
         except Exception as error:
             log.warning("fix memory: no record made (%s: %s)", type(error).__name__, error)
             return None

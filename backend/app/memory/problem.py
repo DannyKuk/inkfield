@@ -79,11 +79,10 @@ def cover_counts(layout: Layout) -> dict[str, dict[str, int]]:
     return counts
 
 
-def walks_to_x(layout: Layout) -> tuple[dict[str, float | None], float]:
-    """The shortest walk to X from each spawn, and rule 11's limit on how far apart they may be."""
-    ctx = RuleContext(layout)
-    walks = {n: None if r is None else round(r.length_m, 1) for n, r in ctx.main_routes.items()}
-    return walks, ctx.section("timing_to_x")["max_difference"]
+def walks_to_x(layout: Layout) -> dict[str, float | None]:
+    """The shortest walk to X from each spawn."""
+    routes = RuleContext(layout).main_routes
+    return {n: None if r is None else round(r.length_m, 1) for n, r in routes.items()}
 
 
 def cause_tags(
@@ -92,8 +91,9 @@ def cause_tags(
     unfair: bool,
     covers: dict[str, dict[str, int]],
     walks: dict[str, float | None],
-    limit: float,
+    x_over: bool,
 ) -> list[str]:
+    """`x_over`: rule 11 fails, the two walks to X differ by more than its limit."""
     tags = [f"rule_{i}" for i in failing]
     if not unfair:
         return tags
@@ -101,7 +101,7 @@ def cause_tags(
     if loser:
         win = "B" if loser == "A" else "A"
         far, near = walks.get(loser), walks.get(win)
-        if far and near and (far - near) / far > limit + EPS:
+        if x_over and far and near and far > near:
             side.append("x_nearer_winner")
         if sum(covers[win].values()) - sum(covers[loser].values()) >= COVER_GAP:
             side.append("cover_with_winner")
@@ -111,6 +111,10 @@ def cause_tags(
 def _count_text(counts: dict[str, int]) -> str:
     parts = [f"{counts[h]} {h}" for h in ("low", "full") if counts[h]]
     return " and ".join(parts) or "none"
+
+
+def _walk_text(metres: float | None) -> str:
+    return "none" if metres is None else f"{f(metres)} m"
 
 
 def _rule_text(rule: Mapping[str, Any]) -> str:
@@ -149,16 +153,19 @@ def problem_of(
     how = band(playtest)
     loser = losing_side(playtest)
     covers = cover_counts(layout)
-    walks, limit = walks_to_x(layout)
-    tags = cause_tags([r["id"] for r in musts], loser, how != "fair", covers, walks, limit)
+    walks = walks_to_x(layout)
+    rule_11 = next((r for r in check["rules"] if r["id"] == 11), None)
+    x_over = rule_11 is not None and rule_11["value"] is not None and not rule_11["passed"]
+    tags = cause_tags([r["id"] for r in musts], loser, how != "fair", covers, walks, x_over)
     roles = Roles(loser)
     width, depth = layout.size_m
     order = ("B", "A") if loser == "B" else ("A", "B")  # the loser first, so mirrors read alike
     cover = ", ".join(f"{roles.side(s)} {_count_text(covers[s])}" for s in order)
+    walk = ", ".join(f"{roles.side(s)} {_walk_text(walks[s])}" for s in order)
     rule_text = "must rules failed: " + ", ".join(_rule_text(r) for r in musts) if musts else None
     text = (
         f"Round {round_no}, {f(width)} x {f(depth)} m: {_play_text(play, roles, how)}; "
-        f"cover by side: {cover}; {rule_text or 'no must rule failed'}."
+        f"cover by side: {cover}; walk to X: {walk}; {rule_text or 'no must rule failed'}."
     )
     return {
         "rules": rules,

@@ -110,15 +110,16 @@ def test_cause_tags_of_a_problem(layout: Layout, share: float, tags: list[str]) 
     assert problem_of(layout, report_of(layout), play(share), 3)["tags"] == tags
 
 
-def test_side_causes_come_from_walks_and_cover_counts() -> None:
+def test_side_causes_come_from_rule_11_walks_and_cover_counts() -> None:
     cover = {"A": {"low": 0, "full": 0}, "B": {"low": 1, "full": 1}}
-    walks = {"A": 30.0, "B": 27.0}
-    assert cause_tags([], "A", True, cover, walks, 0.1) == ["cover_with_winner"]  # 10%: not over
-    walks["B"] = 26.9
-    assert cause_tags([], "A", True, cover, walks, 0.1) == ["x_nearer_winner", "cover_with_winner"]
+    walks = {"A": 30.0, "B": 27.0}  # the loser (A) walks further
+    assert cause_tags([], "A", True, cover, walks, False) == ["cover_with_winner"]  # rule 11 holds
+    assert cause_tags([], "A", True, cover, walks, True) == ["x_nearer_winner", "cover_with_winner"]
+    assert cause_tags([], "B", True, cover, walks, True) == ["unfair_other"]  # B walks less
     cover["B"]["full"] = 0  # one cover more is not two
-    assert cause_tags([], "A", True, cover, walks, 0.1) == ["x_nearer_winner"]
-    assert cause_tags([3], None, True, cover, walks, 0.1) == ["rule_3", "unfair_other"]
+    assert cause_tags([], "A", True, cover, walks, True) == ["x_nearer_winner"]
+    assert cause_tags([3], None, True, cover, walks, True) == ["rule_3", "unfair_other"]
+    assert cause_tags([3], "A", False, cover, walks, True) == ["rule_3"]  # a fair play: no side
 
 
 def mirror(layout: Layout) -> Layout:
@@ -140,18 +141,20 @@ def test_a_mirrored_problem_reads_the_same() -> None:
     a = problem_of(NO_COVER_A, report_of(NO_COVER_A), play(0.2), 3)
     assert a["text"] == (
         "Round 3, 60 x 40 m: the losing side won 20% (far); cover by side: the losing side none, "
-        "the winning side 8 low; no must rule failed."
+        "the winning side 8 low; walk to X: the losing side 33.3 m, the winning side 33 m; "
+        "no must rule failed."
     )
     mirrored = mirror(NO_COVER_A)
     b = problem_of(mirrored, report_of(mirrored), play(0.8), 3)  # now spawn B is the one without
     assert (a["losing_side"], b["losing_side"]) == ("A", "B")
-    assert b["text"] == a["text"] and b["tags"] == a["tags"]
+    head = lambda text: text.split("; walk to X")[0]  # noqa: E731  (the walks differ by a grid cell)
+    assert head(b["text"]) == head(a["text"]) and b["tags"] == a["tags"]
 
 
 def test_a_failing_rule_reads_with_its_numbers_and_a_fair_play_by_spawn() -> None:
     text = problem_of(PAPER, report_of(PAPER), play(0.5), 1)["text"]
     assert text.startswith("Round 1, 80 x 60 m: the play is fair (spawn A won 50%); cover by side")
-    assert "spawn A 1 low, spawn B 1 low" in text
+    assert "spawn A 1 low, spawn B 1 low; walk to X: spawn A 29.5 m, spawn B 12 m;" in text
     assert "rule 3 (0 s against 5 s)" in text
 
 

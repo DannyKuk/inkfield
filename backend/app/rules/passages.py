@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from math import cos, hypot, radians, sin
+from weakref import WeakKeyDictionary
 
 import numpy as np
 
@@ -232,6 +233,27 @@ def _rank(gap: Gap) -> tuple:
 
 
 def _strips(index: Index, min_m: float, shut_m: float, way: float = SAME_WAY) -> list[Strip]:
+    """The strips whose sides turn at most `way` from each other; built once per index (lanes and
+    slots ask for them several times a check) at the slots' turn and kept to `way`; a wider turn
+    is built on its own."""
+    if way > SLOT_WAY:
+        return _all_strips(index, min_m, shut_m, way)
+    built = _STRIPS.setdefault(index, {})
+    if (min_m, shut_m) not in built:
+        built[min_m, shut_m] = _all_strips(index, min_m, shut_m, SLOT_WAY)
+    return [s for s in built[min_m, shut_m] if _turn(s) <= way]
+
+
+_STRIPS: WeakKeyDictionary = WeakKeyDictionary()
+
+
+def _turn(strip: Strip) -> float:
+    """How far the strip's sides turn from each other, as `_strip` measures it."""
+    (u, _), (u2, _) = (_unit(e) for _, e in strip.sides)
+    return abs(u[0] * u2[1] - u[1] * u2[0])
+
+
+def _all_strips(index: Index, min_m: float, shut_m: float, way: float) -> list[Strip]:
     items = index.items
     out: list[Strip] = []
     for i, first in enumerate(items):
@@ -328,23 +350,14 @@ def _uncut(
     corners = [(s * u[0] + t * v[0], s * u[1] + t * v[1]) for s in (s0, s1) for t in (lo, hi)]
     xs, ys = [p[0] for p in corners], [p[1] for p in corners]
     cuts = []
-    for n in index.near_box((min(xs) - 0.4, min(ys) - 0.4, max(xs) + 0.4, max(ys) + 0.4)):
+    near = index.near((min(xs) - 0.4, min(ys) - 0.4, max(xs) + 0.4, max(ys) + 0.4))
+    for n in own:
         item = index.items[n]
-        if n in own:
-            if item.polygon is None and len(item.edges) > 1:
-                ahead = _in_front(item.edges, sides[own.index(n)], u, v, (lo + hi) / 2)
-                cuts += [(c0, c1) for c0, c1 in ahead if c1 > s0 and c0 < s1]
-            continue
-        r = item.radius
-        for e in item.edges:
-            a = (e[0] * u[0] + e[1] * u[1], e[0] * v[0] + e[1] * v[1])
-            b = (e[2] * u[0] + e[3] * u[1], e[2] * v[0] + e[3] * v[1])
-            part = _clip(a, b, lo + CUT_M - r, hi - CUT_M + r)
-            if part is None:
-                continue
-            c0, c1 = min(part) - r, max(part) + r
-            if c1 > s0 and c0 < s1:
-                cuts.append((c0, c1))
+        if near[n] and item.polygon is None and len(item.edges) > 1:
+            ahead = _in_front(item.edges, sides[own.index(n)], u, v, (lo + hi) / 2)
+            cuts += [(c0, c1) for c0, c1 in ahead if c1 > s0 and c0 < s1]
+        near[n] = False
+    cuts += _reach_in(index, near, u, v, (s0, s1, lo, hi))
     pieces, start = [], s0
     for c0, c1 in sorted(cuts):
         if c0 > start:
@@ -353,6 +366,28 @@ def _uncut(
     if start <= s1 and (start < s1 or not cuts):
         pieces.append((start, s1))
     return pieces
+
+
+def _reach_in(index: Index, near: np.ndarray, u: Point, v: Point, strip: tuple) -> list[tuple]:
+    """The s-ranges where the edges of the `near` obstacles reach more than `CUT_M` into the
+    strip, each widened by its radius: `_clip` on every edge at once, the same sums in order."""
+    s0, s1, lo, hi = strip
+    own, e, r = index.edge_table
+    keep = near[own]
+    e, r = e[keep], r[keep]
+    sa, la = e[:, 0] * u[0] + e[:, 1] * u[1], e[:, 0] * v[0] + e[:, 1] * v[1]
+    sb, lb = e[:, 2] * u[0] + e[:, 3] * u[1], e[:, 2] * v[0] + e[:, 3] * v[1]
+    low, high = lo + CUT_M - r, hi - CUT_M + r
+    flat = la == lb
+    with np.errstate(divide="ignore", invalid="ignore"):  # a flat edge's t is unused
+        ta, tb = (low - la) / (lb - la), (high - la) / (lb - la)
+        t0, t1 = np.maximum(np.minimum(ta, tb), 0.0), np.minimum(np.maximum(ta, tb), 1.0)
+        p0 = np.where(flat, sa, sa + (sb - sa) * t0)
+        p1 = np.where(flat, sb, sa + (sb - sa) * t1)
+    hit = (low <= high) & np.where(flat, (low <= la) & (la <= high), t0 <= t1)
+    c0, c1 = np.minimum(p0, p1) - r, np.maximum(p0, p1) + r
+    hit &= (c1 > s0) & (c0 < s1)
+    return list(zip(c0[hit].tolist(), c1[hit].tolist(), strict=True))
 
 
 def _in_front(edges: list[Edge], side: Edge, u: Point, v: Point, floor: float) -> list[tuple]:

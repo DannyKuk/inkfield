@@ -1602,6 +1602,110 @@ CASES += [
     ),
 ]
 
+# A wall across the map drawn as side-by-side strokes, 1.6 m short of the top wall: its gaps lie
+# in a row, whose shut lines cover each other's floor once the row is 0.5 m or wider.
+for _n, _step in [(10, 0.05), (20, 0.1), (146, 0.02), (4, 0.15), (8, 0.12), (20, 0.15)]:
+    _right = 20.0 + (_n - 1) * _step
+    CASES.append(
+        Case(
+            f"strokes-{_n}x{_step}",
+            "walls drawn as strokes",
+            f"a wall across the map drawn as {_n} strokes {_step} m apart, 1.6 m short of the"
+            " top wall: one way between the spawns",
+            [((20.0 + k * _step, 29.0), (20.0 + k * _step, 3.0)) for k in range(_n)],
+            [(19.7, 1.1, _right + 0.3, 2.9)],
+        )
+    )
+CASES.append(
+    Case(
+        "strokes-20x0.1-plugged",
+        "walls drawn as strokes",
+        "the 20-stroke wall with a cover across the opening 0.3 m past its end: the row's far"
+        " side is a crack, as beside one stroke",
+        [((20.0 + k * 0.1, 29.0), (20.0 + k * 0.1, 3.0)) for k in range(20)],
+        [],
+        covers=[rect(22.4, 1.2, 23.2, 2.9)],
+    )
+)
+CASES.append(
+    Case(
+        "strokes-20x0.1-cover-1.0",
+        "walls drawn as strokes",
+        "the 20-stroke wall with a cover 1.0 m past its end: the opening and the slot behind it are"
+        " one door, as beside one stroke",
+        [((20.0 + k * 0.1, 29.0), (20.0 + k * 0.1, 3.0)) for k in range(20)],
+        [(19.7, 1.1, 23.2, 3.2)],
+        covers=[rect(23.1, 1.2, 23.9, 2.9)],
+    )
+)
+# Side-by-side gaps that are separate openings stay apart: not the same obstacles at both ends.
+_GAP_WALL = [((20.0, 1.0), (20.0, 12.0)), ((20.0, 18.0), (20.0, 29.0))]
+CASES += [
+    Case(
+        "row-guard-three-crates",
+        "walls drawn as strokes",
+        "three crates in a wall's 6 m opening: four doors, each its own",
+        _GAP_WALL,
+        [door(20.0, 17.4), door(19.6, 14.4), door(19.6, 15.9), door(20.0, 12.7)],
+        covers=[
+            rect(19.6, 13.2, 20.4, 13.9),
+            rect(19.6, 14.9, 20.4, 15.4),
+            rect(19.6, 16.4, 20.4, 16.9),
+        ],
+    ),
+    Case(
+        "row-guard-double-door-post",
+        "walls drawn as strokes",
+        "a double door either side of a 0.3 m post: two doors",
+        [((20.0, 1.0), (20.0, 14.0)), ((20.0, 16.5), (20.0, 29.0))],
+        [door(20.0, 14.6), door(20.0, 15.9)],
+        covers=[rect(19.85, 15.1, 20.15, 15.4)],
+    ),
+    Case(
+        "row-guard-two-corridors",
+        "walls drawn as strokes",
+        "two corridors through a thick wall band, a 0.3 m cover between them: two passages",
+        [
+            ((1.0, 12.0), (19.0, 12.0)),
+            ((1.0, 16.0), (19.0, 16.0)),
+            ((19.0, 12.0), (19.0, 16.0)),
+            ((21.9, 12.0), (39.0, 12.0)),
+            ((21.9, 16.0), (39.0, 16.0)),
+            ((21.9, 12.0), (21.9, 16.0)),
+        ],
+        [(19.0, 11.0, 20.3, 17.0), (20.4, 11.0, 21.9, 17.0)],
+        covers=[rect(20.2, 11.8, 20.5, 16.2)],
+    ),
+    Case(
+        "row-guard-v",
+        "walls drawn as strokes",
+        "gaps from one wall end to two touching crates fan out in a V: no row, two doors",
+        _GAP_WALL[:1] + [((20.0, 16.0), (20.0, 29.0))],
+        [door(20.0, 12.8), door(20.0, 15.2)],
+        covers=[rect(19.0, 13.4, 20.0, 14.4), rect(20.0, 13.6, 21.0, 14.6)],
+    ),
+    Case(
+        "row-guard-turned-20",
+        "walls drawn as strokes",
+        "two strokes 0.1 m apart at their foot, 20 degrees apart: one door, as one stroke",
+        [((20.0, 29.0), (20.0, 3.0)), ((29.46, 29.0), (20.1, 3.0))],
+        [(19.7, 1.1, 20.4, 2.9)],
+    ),
+]
+# The same strokes as a wall 1.5 or 3 m long: walking round its far end adds 5.9 or 8.9 m, under
+# 10 m, so no stroke count gives a marker, as one stroke gives none.
+for _n, _step, _long in [(1, 0.0, 3.0), (146, 0.02, 3.0), (12, 0.15, 3.0), (60, 0.1, 1.5)]:
+    CASES.append(
+        Case(
+            f"strokes-walk-round-{_n}x{_step}",
+            "walls drawn as strokes",
+            f"a {_long} m wall drawn as {_n} strokes {_step} m apart, 1.6 m short of the top wall:"
+            " the way round its far end is short",
+            [((20.0 + k * _step, 3.0 + _long), (20.0 + k * _step, 3.0)) for k in range(_n)],
+            [],
+        )
+    )
+
 
 # --- two obstacles that touch or close to a seam, with a slit elsewhere -------------------------
 

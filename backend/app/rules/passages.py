@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from math import cos, hypot, radians, sin
 
 from app.rules.gaps import Edge, Gap, Index, Point, apart, box_gap, free_run, rounded, to_edge
+from app.rules.grid import EDGE_TOLERANCE_M
 
 LANE_M = 2.0  # sides at least this long make a lane; shorter ones a door
 SIDE_OPEN_M = 4.0  # a lane carries on past an opening up to this wide on one side
@@ -300,7 +301,7 @@ def _outward(polygon: list[Point], e: Edge, v: Point) -> float:
 
 def _where_narrow(s0: float, s1: float, c0: float, c1: float, min_m: float, shut_m: float):
     """The part of [s0, s1] where the clear width (c0 at s0, c1 at s1, linear) is narrow."""
-    lo, hi = shut_m - ROUND, min_m - ROUND
+    lo, hi = shut_m - ROUND - EDGE_TOLERANCE_M, min_m - ROUND - EDGE_TOLERANCE_M  # as widths round
     if s1 - s0 <= 1e-9:
         return (s0, s1) if lo <= c0 < hi else (1.0, 0.0)
     for limit, keep_below in ((hi, True), (lo, False)):
@@ -343,11 +344,11 @@ def _uncut(
             if c1 > s0 and c0 < s1:
                 cuts.append((c0, c1))
     pieces, start = [], s0
-    for c0, c1 in sorted(cuts):
-        if c0 > start:
+    for c0, c1 in sorted(cuts):  # a cut within float noise of a piece's end leaves none
+        if c0 > start + EDGE_TOLERANCE_M:
             pieces.append((start, c0))
         start = max(start, c1)
-    if start <= s1 and (start < s1 or not cuts):
+    if not cuts or start < s1 - EDGE_TOLERANCE_M:
         pieces.append((start, s1))
     return pieces
 

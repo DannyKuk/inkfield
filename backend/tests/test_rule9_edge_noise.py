@@ -62,6 +62,16 @@ def test_rule9_is_the_same_after_float_noise(seed: int) -> None:
     assert (noisy.passed, noisy.value) == (plain.passed, plain.value)
 
 
+# 167: a strip's width exactly 0.45 m read as a seam or not; 313: a cut ending an ulp short of a
+# strip's end left a strip of no length that joined two doors into a lane
+@pytest.mark.parametrize(("seed", "draw"), [(167, 0), (313, 1)])
+def test_rule9_groups_the_same_after_float_noise(seed: int, draw: int) -> None:
+    d = random_map(40, seed, covers=12).model_dump(mode="json")
+    plain = run_rule(9, Layout.model_validate(d))
+    noisy = run_rule(9, Layout.model_validate(nudged(d, random.Random(f"r{seed}-{draw}"))))
+    assert noisy.value == plain.value
+
+
 def walk_test(layout: Layout) -> pw.WalkTest:
     ctx = RuleContext(layout)
     cfg = ctx.section("passage_width")

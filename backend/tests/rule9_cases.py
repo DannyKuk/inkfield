@@ -1512,11 +1512,11 @@ CASES += [
     Case(
         "bend-behind-seam",
         "shallow bends",
-        "a 15 cm bend into the strip below the closet, whose bottom wall leaves a 0.4 m gap: an"
-        " opening of any width lets people in, so the knee keeps its marker",
+        "a 15 cm bend into the strip below the closet, whose bottom wall leaves a 0.4 m gap: a"
+        " closed seam, so nobody reaches the strip and the knee is no passage",
         bent_closet([(8.0, -0.15)])[:-1]
         + [((20.0, 12.0), (20.6, 12.0)), ((21.4, 12.0), (22.0, 12.0))],
-        [*CLOSET_DOORS, door(21.1, 19.4)],
+        CLOSET_DOORS,
     ),
     Case(
         "bend-sealed-wall-in",
@@ -1924,8 +1924,156 @@ CASES += [
 ]
 
 
+# --- floor nobody reaches --------------------------------------------------------------------
+
+POCKET_FACE = 1.2  # the outline's top wall face: a U standing on it shuts in a 3 x 1 m pocket
+
+
+def pocket_u(left: float = 0.0, right: float = 0.0, vertex: bool = True) -> list[Point]:
+    """A U-shaped cover x 16-21 on the top wall's face, its arms `left` and `right` m short of
+    it, with an extra point on the pocket's floor."""
+    y = POCKET_FACE
+    floor = [(18.5, y + 1.0)] if vertex else []
+    return [
+        (16, y + left),
+        (17, y + left),
+        (17, y + 1.0),
+        *floor,
+        (20, y + 1.0),
+        (20, y + right),
+        (21, y + right),
+        (21, y + 2.0),
+        (16, y + 2.0),
+    ]
+
+
+def slit_into_strip(crate_long: float) -> tuple[list[Wall], list[list[Point]]]:
+    """A 0.65 m slit from a corridor between a wall and a crate into a pocket under a 0.4 m
+    cover, closed by a 0.2 m gap between wall pieces and a 0.25 m strip up to the crate's top."""
+    walls = [((9.6, 1.0), (9.6, 3.0)), ((9.6, 3.6), (9.6, 12.0))]
+    return walls, [rect(9.8, 1.2, 10.2, 3.0), rect(10.45, 1.8, 11.45, 1.8 + crate_long)]
+
+
+_Y = POCKET_FACE
+CASES += [
+    Case(
+        "sealed-u",
+        "floor nobody reaches",
+        "a U-shaped cover with both arms on the wall: a sealed 3 x 1 m pocket, no gap in it",
+        [],
+        [],
+        covers=[pocket_u(vertex=False)],
+    ),
+    Case(
+        "sealed-u-vertex",
+        "floor nobody reaches",
+        "the same U with an extra point on the pocket's floor: the 1.0 m gap from it to the wall"
+        " has floor nobody reaches on both sides",
+        [],
+        [],
+        covers=[pocket_u()],
+    ),
+    Case(
+        "sealed-u-pieces-vertex",
+        "floor nobody reaches",
+        "the U drawn in three pieces, the floor piece with the extra point",
+        [],
+        [],
+        covers=[
+            rect(16, _Y, 17, _Y + 1.0),
+            [(16, _Y + 1), (17, _Y + 1), (18.5, _Y + 1), (20, _Y + 1), (21, _Y + 1)]
+            + [(21, _Y + 2), (16, _Y + 2)],
+            rect(20, _Y, 21, _Y + 1.0),
+        ],
+    ),
+    Case(
+        "sealed-big-pocket",
+        "floor nobody reaches",
+        "a U 8.5 x 3 m inside on the wall with a 2 x 1 m crate in it: no gap in sealed floor"
+        " counts, whatever its size",
+        [],
+        [],
+        covers=[
+            [(12, _Y), (13, _Y), (13, _Y + 3), (21.5, _Y + 3), (21.5, _Y), (22.5, _Y)]
+            + [(22.5, _Y + 4), (12, _Y + 4)],
+            rect(16.5, _Y + 1.5, 18.5, _Y + 2.5),
+        ],
+    ),
+    Case(
+        "sealed-u-slit-0.45",
+        "floor nobody reaches",
+        "the right arm 0.45 m short of the wall (0.5 m, a slit): the pocket is a dead end people"
+        " reach, the slit its door",
+        [],
+        [(19.9, _Y - 0.1, 21.1, _Y + 0.6)],
+        covers=[pocket_u(right=0.45)],
+    ),
+    Case(
+        "sealed-u-arms-off-0.6",
+        "floor nobody reaches",
+        "both arms 0.6 m short of the wall: the pocket is reached through both slits, as on main",
+        [],
+        [(15.9, _Y - 0.1, 17.1, _Y + 0.7)],
+        covers=[pocket_u(left=0.6, right=0.6)],
+    ),
+    Case(
+        "sealed-u-door",
+        "floor nobody reaches",
+        "the U's floor with a 1.0 m door (two L covers): the pocket is reached through it",
+        [],
+        [door(18.5, _Y + 1.0), (17.9, _Y, 18.1, _Y + 1.0)],
+        covers=[
+            [(16, _Y), (17, _Y), (17, _Y + 1), (18, _Y + 1), (18, _Y + 2), (16, _Y + 2)],
+            [(19, _Y + 1), (20, _Y + 1), (20, _Y), (21, _Y), (21, _Y + 2), (19, _Y + 2)],
+        ],
+    ),
+    Case(
+        "sealed-u-seam-0.4",
+        "floor nobody reaches",
+        "the right arm 0.4 m short of the wall, the left on it: a closed seam, so a sealed pocket",
+        [],
+        [],
+        covers=[pocket_u(right=0.4)],
+    ),
+    Case(
+        "sealed-u-arms-off-0.4",
+        "floor nobody reaches",
+        "both arms 0.4 m short of the wall: two closed seams, so a sealed pocket",
+        [],
+        [],
+        covers=[pocket_u(left=0.4, right=0.4)],
+    ),
+    Case(
+        "sealed-slit-into-strip",
+        "floor nobody reaches",
+        "a 0.65 m slit into a 0.6 m pocket under a cover, past which a 0.25 m strip runs on: a"
+        " nook",
+        slit_into_strip(3.0)[0],
+        [],
+        covers=slit_into_strip(3.0)[1],
+    ),
+    Case(
+        "sealed-slit-into-strip-lane",
+        "floor nobody reaches",
+        "the same with a 5 m crate, so the corridor is a lane: still a nook",
+        slit_into_strip(5.0)[0],
+        [],
+        covers=slit_into_strip(5.0)[1],
+    ),
+]
+
+_SEAM_LIMIT = (
+    "a second place under 0.5 m between the same two obstacles is not shut, so the walk grid"
+    " leaves a 0.25 to 0.4 m slot open and the floor behind it counts as reached"
+)
+
 # Rows the rule still gets wrong, run as expected failures.
-MAIN_WRONG: dict[str, str] = {}
+MAIN_WRONG: dict[str, str] = {
+    "sealed-u-seam-0.4": _SEAM_LIMIT,
+    "sealed-u-arms-off-0.4": _SEAM_LIMIT,
+    "sealed-slit-into-strip": _SEAM_LIMIT,
+    "sealed-slit-into-strip-lane": _SEAM_LIMIT,
+}
 # Rows right as drawn whose turned, reversed, shuffled or shifted drawing fails.
 TURNED_WRONG: dict[str, str] = {}
 

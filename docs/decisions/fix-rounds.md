@@ -59,7 +59,7 @@ Added while building round 4 (2026-11-27), not yet confirmed by the user; tune i
 Every proposal and variant, in this order; the first failure is the one-line reason shown to Luna and in logs:
 
 1. **Round:** only the round's actions; every index exists.
-2. **Bounds:** every point inside `size_m` (edges allowed); a moved spawn or X stands on the map: inside the drawn outline and not on ground the user called outside (decided 2026-11-27, below; the outline part is checked right after step 3).
+2. **Bounds:** every point inside `size_m` (edges allowed); a moved spawn or X stands on the map: inside the drawn outline and not on ground the user called outside (decided 2026-11-27, below; the outline part is checked right after step 3); and no change makes an `outside` answer name ground its question didn't show ([#455, below](#outside-answers-stay-as-asked-455); checked after step 5).
 3. **Move cap** as above.
 4. **Marker clearance:** a moved spawn or X is at least 2 m from every wall face and cover edge. Only moved markers are checked; the user's own placement stays as drawn.
 5. **Keep-out:** added, moved or resized cover and walls stay at least 4 m from every spawn and X (only the changed shapes are checked).
@@ -94,6 +94,38 @@ Added while building, decided by the main session for the user: how it reads in 
 | Limit: the same, spawn B (55, 20) moved along the box's right edge to (55, 25) | Refused, though B never left the box: the box takes a cell by its centre, and B's new cell is centred at 55.25, past 55.2. Only a marker's own cell is always on the map |
 | No walls at all | Valid anywhere in `size_m`: nothing is drawn to be outside of, and nothing can be called outside |
 | B on wall 0's centre line, (46.7, 12.6) | A wall's cells are on the map, so clearance refuses it: "spawn B stands on wall 0". A point in a wall's outer half may read as outside the drawn map instead (0.5 m cells); refused either way |
+
+#### Outside answers stay as asked (#455)
+
+**The table's cases were confirmed by the user (2026-12-02, the recommended options; [#455](https://github.com/DannyKuk/map-prototyper/issues/455#issuecomment-7339357470)); measuring against the map as read (A15) was decided while building, as the editor does ([#455](https://github.com/DannyKuk/map-prototyper/issues/455#issuecomment-7340081493)).** A fix version kept its `outside` points whatever the walls did, and an editor save measures them against the map as read ([editor runs](editor-runs.md#every-cover-and-outside-answers-431)). So a fix that grew an answered region (O6: the slant shortened 1 m at the gap) took 5 cells the question never showed, and the next save, even with nothing changed, dropped the answer and handed all 226 cells back to the map; that save wasn't `no_change` either.
+
+**The rule.** A fix is refused when an editor save would drop an answer because of it: an answer that, with every cover taken out, takes ground beyond what it took on the map as read; or answers that together take anything they didn't take there, as they are or with every cover taken out (`kept_outside`'s own measures). Reason: "the change would take ground off the map beyond what was called outside". So an approved fix survives an unchanged save as `no_change`, and the card's map is the map the user gets.
+
+- **Refused, not handled as the editor does:** dropping the answer when the fix is applied would make the applied map differ from the card (O6: 3266 cells off on the card, 3040 after the drop).
+- **Measured against the map as read** (version 1), as the editor does (decided while building, not in the confirmed table): the fix round gets it from the graph. Against the version before, removing an approved fence would be refused (the fenced map takes no walked ground). The Openings step and the map text's wall suggestions compare with the version before: a fence only adds a cover, and every version lies within the map as read, so that is only ever stricter. Ground the version before already took beyond the map as read (a fix approved before this check) is allowed too, so an unrelated fix isn't refused for it, but nothing more.
+- **Ground called outside coming back** (confirmed): a fix is refused when ground an answer names (on the map as read, covers out) is off the map before it and on the map after it: the outline opened past the 4 m closing, an outline wall removed, or a wall or cover drawn into that ground, which the map area then reads as drawn in. Reason: "the change would bring ground called outside back onto the map". This widens the Openings border fence's refusal (and a marker's, above) to every fix; on main such a fix put that ground back on the map at the fix itself.
+- **An answer closed off** (confirmed): a fix after which an answer that named ground on the map as read names none at all, with every cover taken out, is refused: "the change would close off ground called outside the map". A wall across the answered gap leaves the map as it was (nobody walks there), but the next save drops the answer, so it isn't `no_change`, and a later edit reopening the gap would bring the ground back unasked. A fence across the gap is a cover, so it keeps the answer.
+
+The order is: grows, back onto the map, closed off; all after keep-out and before the rules, so a fix the rules refused on main may now give one of these reasons first.
+
+Measured on the slanted outline (3.2 m gap answered: 221 cells; 3261 off the map, 3040 once that ground joins it) and `THREE_QUESTIONS`; `tests/test_fix_outside.py`:
+
+| # | Fix | The answer's ground | Main | After |
+|---|---|---|---|---|
+| A1 | O6: shorten the slant 1 m (or 0.5 m) at the gap | 221 → 226 (224) | valid; the next save hands it back, 3040 | refused |
+| A2 | shorten the left wall 0.5 m at the gap | 221 → 223 | valid; the same | refused |
+| A3, A9 | a 2 m gap in the slant (still closed), a wall far away, the top wall removed | 221 | valid, kept | the same |
+| A12, A13 | the Openings fence across the gap; that fence removed in a later round | 221 | valid, kept | the same |
+| A14 | fenced map: shorten the slant 1 m at the gap | 221 → 226 | valid | refused |
+| A15 | after an edit shrank it to 209: shorten the slant 1 m / shorten the left wall 1 m (decided while building) | 215, within 221 / 211, partly beside the left wall | valid, kept / valid, dropped at the next save | valid / refused |
+| A16 | the version before is O6 approved on main (the slant 0.5 m shorter, 224): a wall far away / the slant 0.5 m shorter again | 224 / 226 | valid / valid | valid / refused |
+| T1–T4 | `THREE_QUESTIONS`: shorten wall 5, remove wall 4, 9 or 11 | one answer alone takes another's ground | valid; the save keeps 1 or 2 of 3 | refused |
+| A4 | a 5 m gap in the slant; the slant removed (also behind the fence) | joins the map | valid, 3040 at the fix | refused: back onto the map |
+| A7, A8 | a wall from the slant's free end into that ground (to y 36–39), a wall inside it; round 3: a crate in it | drawn in | valid, 3040 down to 2560 | refused: back onto the map |
+| A6 | a new wall across the gap | closed: names nothing | valid, 3261; the next save drops the answer, not `no_change` | refused: closed off |
+| A11 | no answer at all | – | valid | the same: the check returns at once |
+
+Sweep: every shorten (0.5, 1, 2 m), gap (1, 3, 5 m at ¼, ½, ¾) and removal of every wall, on the answered slanted outline / `THREE_QUESTIONS` / the paper sample. Valid on main: 57 / 56 / 154, of which an unchanged save then changed 5 / 10 / 11 (answer dropped, ground back on the map). After: 52 / 46 / 143 valid, exactly those taken out, and no save changes any of them. Rounds 1–3 on the slanted outline and the paper sample (every spawn and X move on a 2 m grid inside the move cap, each cover moved 1–3 m or resized ×0.8 / ×1.2, a 1 m crate on a 4 m grid): 46 / 80 / 101 and 50 / 71 / 285 valid, unchanged; a crate in the answered ground was already refused by rule 1 there, and now gets the back-onto-the-map reason first. (An editor save keeps the answer under such a crate, C7; a fix doesn't place one.)
 
 #### A failing rule that gets worse
 

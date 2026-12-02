@@ -208,6 +208,13 @@ All runs are reported, not just means. Three runs per arm can show a large effec
 
 Cap it at $0.25 (or $0.40 with paper) through the record script's cap. Runs with memory may be cheaper if they finish sooner. The user approves the cost before #510 runs.
 
+## Eval run (#510)
+
+Result: [fix memory eval](../evals/fix-memory.md). Changes to the design above:
+- **The seed has 7 fixes, not 5.** After #505 and #511 the paper run reaches the goal, so it adds three; the seed replays paper 23, no cover on A 25 and X near B 18 requests.
+- **Only the variant's own `map_id` is left out.** The originals are the seed, so leaving them out would show nothing by construction. The eval is the easy case.
+- **Spend is capped across invocations:** what earlier invocations paid (from their recordings and an `unsaved_costs.jsonl` for billed answers that were not saved) counts against the $0.25.
+
 ## Decisions
 
 Confirmed by the user, 2026-12-02:

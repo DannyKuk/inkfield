@@ -22,7 +22,7 @@ from app.fixes.rank import (
 from app.fixes.validate import _EPS, MARKER_NAMES, _cover_gap, _point_segment, check_change
 from app.layout import Cover, Layout, Point
 from app.rules.base import RuleResult, check
-from app.rules.border import Edge, at_the_box, one_per_hole, open_edges
+from app.rules.border import Edge, at_the_box, box_corners, one_per_hole, open_edges
 from app.rules.config import load_config as load_rules_config
 from app.rules.grid import TIE_M, WALL_THICKNESS_M, Grid, point_in_polygon
 from app.rules.map_area import Gap, map_area, open_gaps
@@ -210,13 +210,14 @@ def _as_drawn(gap: Gap, drawn: list[Gap], layout: Layout) -> Gap:
         for x, y in ((a, b), (b, a)):
             if math.dist(x, gap[0]) <= TIE_M and math.dist(y, gap[1]) <= TIE_M:
                 return (x, y)
-    ends = [p for w in layout.walls for p in (w.a, w.b)]
+    own = [p for w in layout.walls for p in (w.a, w.b)]
+    return (_own(gap[0], own), _own(gap[1], own))
 
-    def own(p: Point) -> Point:
-        return min(ends, key=lambda e: math.dist(e, p)) if ends else p
 
-    a, b = (own(p) if math.dist(own(p), p) <= TIE_M else p for p in gap)
-    return (a, b)
+def _own(p: Point, own: list[Point]) -> Point:
+    """`p` read on the rounded copy, as the layout's own point within 1e-6 m (else as it is)."""
+    near = min(own, key=lambda e: math.dist(e, p)) if own else p
+    return near if math.dist(near, p) <= TIE_M else p
 
 
 def label(before: Layout, gap: Gap) -> str:
@@ -440,10 +441,13 @@ def _candidates(before: Layout) -> list[_Candidate]:
                 label(before, gap), _where(before, gap), AddFence(a=gap[0], b=gap[1]), REASON
             )
         )
+    own = [p for w in before.walls for p in (w.a, w.b)] + box_corners(before)
     for edge in borders(before):
         where = _edge_where(before, edge)
-        whole = AddBorder(points=list(edge.points), ring=edge.ring)
-        holes, names = keep_out_holes(before, edge) if _in_keep_out(before, whole) else ([], [])
+        read = AddBorder(points=list(edge.points), ring=edge.ring)
+        holes, names = keep_out_holes(before, edge) if _in_keep_out(before, read) else ([], [])
+        # read on the rounded copy; the fence stores the layout's own points
+        whole = read.model_copy(update={"points": [_own(p, own) for p in edge.points]})
         if not holes:
             out.append(_Candidate(border_label(before, edge), where, whole, BORDER_REASON))
             continue

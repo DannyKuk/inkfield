@@ -5,10 +5,10 @@ import random
 
 import pytest
 
-from app.fixes.fences import borders, openings
+from app.fixes.fences import AddBorder, _candidates, borders, openings
 from app.layout import Layout
 from app.rules.base import RuleContext, run_rule
-from app.rules.border import barrier_lines, open_edges
+from app.rules.border import barrier_lines, box_corners, open_edges
 from app.rules.grid import Grid
 from app.rules.map_area import map_area
 from tests.test_rule9_edge_noise import nudged
@@ -106,17 +106,48 @@ def tie_map(key: str) -> dict:
     return d | {"markers": INSIDE} if key[0] == "i" else d
 
 
+def same_with_own_points(found: list, drawn: list, layout: Layout) -> None:
+    """Point lists equal within 1e-9 m; a point near a wall end or box corner is exactly it."""
+    assert [len(f) for f in found] == [len(d) for d in drawn]
+    for f, d in zip(found, drawn, strict=True):
+        assert max(math.dist(p, q) for p, q in zip(f, d, strict=True)) < 1e-9
+    own = [p for w in layout.walls for p in (w.a, w.b)] + box_corners(layout)
+    for p in (p for f in found for p in f):
+        assert all(p == e for e in own if math.dist(p, e) < 1e-6)  # stored as the layout's own
+
+
 # a gap exactly 4 m long (r469, s469, i469) or an end 0.4 m from a wall (r251): the fence cards'
-# gaps and edges read as drawn, and a gap's card keeps the layout's own end points
+# gaps and edges read as drawn, with the layout's own end points
 @pytest.mark.parametrize("key", ["r469-0", "s469-0", "i469-2", "r251-0"])
 def test_the_fence_cards_read_as_drawn_under_float_noise(key) -> None:
     d = tie_map(key)
     plain, noisy = Layout.model_validate(d), Layout.model_validate(nudged(d, random.Random(key)))
-    assert borders(noisy) == borders(plain)
-    found, drawn = openings(noisy), openings(plain)
-    assert len(found) == len(drawn)
-    for (a, b), (c, e) in zip(found, drawn, strict=True):
-        assert max(math.dist(a, c), math.dist(b, e)) < 1e-9
-    ends = [p for w in noisy.walls for p in (w.a, w.b)]
-    for p in (p for gap in found for p in gap):
-        assert all(p == e for e in ends if math.dist(p, e) < 1e-6)  # the stored point is its own
+    found, drawn = borders(noisy), borders(plain)
+    assert [(e.ring, e.cells, e.length_m) for e in found] == [
+        (e.ring, e.cells, e.length_m) for e in drawn
+    ]
+    same_with_own_points(stored(noisy), stored(plain), noisy)
+    same_with_own_points(openings(noisy), openings(plain), noisy)
+
+
+def stored(layout: Layout) -> list[list]:
+    """The points each border card's fence would store."""
+    found = [c.action for c in _candidates(layout) if isinstance(c.action, AddBorder)]
+    return [list(map(tuple, a.points)) for a in found]
+
+
+def test_a_border_card_stores_a_wall_end_with_many_decimals_as_drawn() -> None:
+    end = (36.00000000012345, 3.50000000034567)
+    layout = Layout.model_validate(u_open_at_the_top(((38.0, 5.0), end)))
+    (points,) = stored(layout)
+    assert end in points
+
+
+def test_a_wall_on_the_edge_of_a_sheet_sized_to_ten_decimals_is_read() -> None:
+    w = 39.9999999996
+    d = u_open_at_the_top() | {"size_m": [w, 30.0]}
+    d["walls"][1]["b"] = [w, 28.0]
+    d["walls"][2] = {"a": [w, 28.0], "b": [w, 6.0]}
+    layout = Layout.model_validate(d)
+    assert len(borders(layout)) == 1
+    assert run_rule(9, layout).value == 0

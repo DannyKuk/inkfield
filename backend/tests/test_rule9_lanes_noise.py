@@ -102,7 +102,8 @@ def test_a_sheet_whose_size_is_not_on_a_nanometre_reads_as_drawn() -> None:
         "covers": [],
         "markers": {"spawn_a": [3.0, 3.0], "spawn_b": [35.0, 25.0], "objective": [20.0, 20.0]},
     }
-    assert run_rule(9, Layout.model_validate(d)).value == 0
+    result = run_rule(9, Layout.model_validate(d))  # as main: the slit by the open left edge
+    assert (result.value, result.location) == (1, [(4.0, 10.0)])
 
 
 def test_markers_are_the_drawn_readings_when_rounding_moves_the_input(

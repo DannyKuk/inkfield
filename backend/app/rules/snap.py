@@ -12,7 +12,8 @@ def snap(v: float) -> float:
 
 
 def snapped(layout: Layout) -> Layout:
-    """A copy with every wall end, cover corner, marker and outside point rounded to 1e-9 m."""
+    """A copy with the sheet size and every wall end, cover corner, marker and outside point
+    rounded to 1e-9 m."""
 
     def pt(p: Point) -> Point:
         return (snap(p[0]), snap(p[1]))
@@ -20,6 +21,7 @@ def snapped(layout: Layout) -> Layout:
     m = layout.markers
     return layout.model_copy(
         update={
+            "size_m": pt(layout.size_m),  # alike, so a point on the sheet's edge stays on it
             "walls": [w.model_copy(update={"a": pt(w.a), "b": pt(w.b)}) for w in layout.walls],
             "covers": [
                 c.model_copy(update={"points": [pt(q) for q in c.points]}) for c in layout.covers

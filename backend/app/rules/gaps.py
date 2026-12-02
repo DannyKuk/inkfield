@@ -543,18 +543,17 @@ def _faces_close(first: Obstacle, p: Point, second: Obstacle, q: Point, shut_m: 
 
 
 def _through_either(gap: Gap, first: Obstacle, second: Obstacle) -> bool:
-    """Does the gap, less its ends, run through one of its own two obstacles?"""
+    """Does the gap, less its ends, run through or along one of its own two obstacles?"""
     length = hypot(gap.b[0] - gap.a[0], gap.b[1] - gap.a[1])
     ux, uy = (gap.b[0] - gap.a[0]) / length, (gap.b[1] - gap.a[1]) / length
     p = (gap.a[0] + ux * TOUCH_M, gap.a[1] + uy * TOUCH_M)
     q = (gap.b[0] - ux * TOUCH_M, gap.b[1] - uy * TOUCH_M)
-    for item in (first, second):
-        if item.polygon is not None:
-            if _through(p, q, item):
-                return True
-        elif any(_segments_apart(p, q, e) < item.radius - TOUCH_M for e in item.edges):
-            return True
-    return False
+    # half the end trim: a slit square to a face clears it by about TOUCH_M past its end
+    return any(
+        (item.polygon is not None and _through(p, q, item))
+        or any(_segments_apart(p, q, e) < item.radius + TOUCH_M / 2 for e in item.edges)
+        for item in (first, second)
+    )
 
 
 def _others(item: Obstacle, mine: tuple[int, ...]) -> list[Obstacle]:

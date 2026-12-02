@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, replace
 from itertools import combinations
-from math import cos, floor, hypot, radians
+from math import ceil, cos, floor, hypot, radians, sin
 
 import numpy as np
 
@@ -19,7 +19,8 @@ TOUCH_M = 0.05  # float slack when asking "is this point on that obstacle"
 JOIN_M = 0.01  # wall ends this close are joined
 STRAIGHT_M = 0.08  # joins this close to one line are one wall drawn a little crooked
 TURN_COS = cos(radians(45))  # pieces that turn more than this at a join are two walls
-SQUARE_COS = cos(radians(15))  # a slit's faces within 15 degrees of square to it
+SQUARE_SIN = sin(radians(15))  # a slit's faces within 15 degrees of square to it
+SAME_FLOOR_M = 0.05  # slits with floor no wider than this past them between are one opening
 
 
 @dataclass(frozen=True)
@@ -495,21 +496,47 @@ def _slits(
         if rounded(width) < shut_m:
             continue
         gap = _gap(first, second, dist, p, q)
-        room = width / 2 * SQUARE_COS - EDGE_TOLERANCE_M
-        if min(_clearance(first, gap.middle), _clearance(second, gap.middle)) < room:
-            continue  # it runs along a face or into a corner: not the narrowest place there
+        unit = ((q[0] - p[0]) / dist, (q[1] - p[1]) / dist)
+        if not (_square(first, p, unit) and _square(second, q, (-unit[0], -unit[1]))):
+            continue  # a face at its end runs on toward the other: not the narrowest place there
         if _faces_close(first, p, second, q, shut_m):
             continue  # a wedge into the place where they close
-        if any(
-            all(_apart_from(gap.middle, g.middle, k) for k in (first, second))
-            for g in [*known, *found]
-        ):
-            continue  # the same opening as a narrower one: open floor between their middles
+        if any(_one_floor(gap, g, first, second) for g in [*known, *found]):
+            continue  # the same opening as a narrower one
         if not _through_either(gap, first, second) and _is_open(
             gap, first, second, index, ids, outer, own
         ):
             found.append(gap)
     return found
+
+
+def _square(item: Obstacle, p: Point, unit: Point) -> bool:
+    """Does every face at p turn away from the way across, or run within 15 degrees of square?"""
+    for e in item.edges:
+        if to_edge(*p, e)[0] > EDGE_TOLERANCE_M:
+            continue
+        for x, y in (e[:2], e[2:]):
+            length = hypot(x - p[0], y - p[1])
+            if (
+                length > EDGE_TOLERANCE_M
+                and ((x - p[0]) * unit[0] + (y - p[1]) * unit[1]) / length > SQUARE_SIN
+            ):
+                return False
+    return True
+
+
+def _one_floor(gap: Gap, other: Gap, first: Obstacle, second: Obstacle) -> bool:
+    """Do two slits lie on one stretch of narrow floor: from one middle to the other, the floor
+    across is nowhere wider than the wider slit (a pocket between them makes two doors)?"""
+    (ax, ay), (bx, by) = gap.middle, other.middle
+    widest = max(gap.width, other.width) + SAME_FLOOR_M
+    steps = max(ceil(hypot(bx - ax, by - ay) / 0.05), 1)
+    for k in range(steps + 1):
+        pt = (ax + (bx - ax) * k / steps, ay + (by - ay) * k / steps)
+        one, two = _clearance(first, pt), _clearance(second, pt)
+        if one <= 0.0 or two <= 0.0 or one + two > widest:
+            return False
+    return True
 
 
 def _clearance(item: Obstacle, point: Point) -> float:
@@ -532,13 +559,6 @@ def _faces_close(first: Obstacle, p: Point, second: Obstacle, q: Point, shut_m: 
         for e in mine
         for f in theirs
     )
-
-
-def _apart_from(a: Point, b: Point, item: Obstacle) -> bool:
-    """Does the line a-b keep clear of the obstacle (more than float slack from its face)?"""
-    if item.polygon is not None and _through(a, b, item):
-        return False
-    return all(_segments_apart(a, b, e) - item.radius > TOUCH_M for e in item.edges)
 
 
 def _through_either(gap: Gap, first: Obstacle, second: Obstacle) -> bool:

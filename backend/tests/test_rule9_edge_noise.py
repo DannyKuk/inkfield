@@ -60,16 +60,36 @@ def test_rule9_is_the_same_after_float_noise(seed: int) -> None:
     plain = run_rule(9, Layout.model_validate(d))
     noisy = run_rule(9, Layout.model_validate(nudged(d, random.Random(f"snap-{seed}"))))
     assert (noisy.passed, noisy.value) == (plain.passed, plain.value)
+    assert same_places(noisy.location, plain.location)
 
 
-# 167: a strip's width exactly 0.45 m read as a seam or not; 313: a cut ending an ulp short of a
-# strip's end left a strip of no length that joined two doors into a lane
-@pytest.mark.parametrize(("seed", "draw"), [(167, 0), (313, 1)])
-def test_rule9_groups_the_same_after_float_noise(seed: int, draw: int) -> None:
-    d = random_map(40, seed, covers=12).model_dump(mode="json")
+def same_places(found: list, expected: list) -> bool:
+    """One marker for each, each within 0.1 m: a shown position rounds to 0.1 m either way."""
+    left = list(expected)
+    for p in found:
+        near = [q for q in left if math.dist(p, q) <= 0.1 * math.sqrt(2) + 1e-9]
+        if not near:
+            return False
+        left.remove(min(near, key=lambda q: math.dist(p, q)))
+    return not left
+
+
+# r167: a strip's width exactly 0.45 m read as a seam or not; r313: a cut ending an ulp short of a
+# strip's end left a strip of no length; s96: two edges' ends meeting an ulp apart made a strip of
+# no length or none; i296: a lane exactly 1.95 m long read as 2 m or not
+@pytest.mark.parametrize("key", ["r167-0", "r313-1", "s96-0", "i296-0"])
+def test_rule9_groups_the_same_after_float_noise(key: str) -> None:
+    seed = int(key[1:].split("-")[0])
+    if key[0] == "s":
+        d = snapped(seed)
+    else:
+        d = random_map(40, seed, covers=12).model_dump(mode="json")
+    if key[0] == "i":
+        d["markers"] = {"spawn_a": [30.0, 25.0], "spawn_b": [50.0, 35.0], "objective": [40.0, 30.0]}
     plain = run_rule(9, Layout.model_validate(d))
-    noisy = run_rule(9, Layout.model_validate(nudged(d, random.Random(f"r{seed}-{draw}"))))
+    noisy = run_rule(9, Layout.model_validate(nudged(d, random.Random(key))))
     assert noisy.value == plain.value
+    assert same_places(noisy.location, plain.location)
 
 
 def walk_test(layout: Layout) -> pw.WalkTest:

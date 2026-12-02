@@ -1611,6 +1611,16 @@ SLITS = [door(17.5, 11.0), door(19.5, 11.0)]
 FACE_WALL: Wall = ((10.0, 15.0), (30.0, 15.0))  # its face at y 14.8
 BRACKET = [(14, 10), (22, 10), (22, 14.8), (21, 14.8), (21, 11), (15, 11), (15, 13.8), (14, 13.8)]
 BRACKET_DOOR = (13.9, 13.7, 15.1, 14.9)
+TILTED = [(18.2852, 10.5949), (20.1037, 10.9635), (19.7012, 12.9491), (17.8827, 12.5805)]
+TILTED_U = [(15.25, 10), (16.25, 10), (16.25, 12.9491), (20.45, 12.9491), (20.45, 10), (21.45, 10)]
+TILTED_U += [(21.45, 13.9491), (15.25, 13.9491)]
+COMB = [(14, 10), (26, 10), (26, 14.8), (25, 14.8), (25, 11), (20.5, 11), (20.5, 13.8)]
+COMB += [(19.5, 13.8), (19.5, 11), (15, 11), (15, 13.8), (14, 13.8)]
+COMB_PIECES = [
+    [(14, 10), (19.5, 10), (19.5, 11), (15, 11), (15, 13.8), (14, 13.8)],
+    rect(19.5, 10, 20.5, 13.8),
+    [(20.5, 10), (26, 10), (26, 14.8), (25, 14.8), (25, 11), (20.5, 11)],
+]
 HOOK = [(11, 18), (16.2, 18), (16.2, 22), (15.2, 22), (15.2, 19), (11, 19)]
 HOOK_SLOT = (10.9, 18.9, 15.3, 19.9)
 
@@ -1655,6 +1665,14 @@ CASES += [
         covers=[U_COVER, triangle(12.7)],
     ),
     Case(
+        "touch-u-triangle-0.8",
+        "touching",
+        "the tip 0.8 m off the floor: open at its narrowest, one gap for the pair, as before",
+        [],
+        [],
+        covers=[U_COVER, triangle(12.2)],
+    ),
+    Case(
         "touch-u-triangle-pieces",
         "touching",
         "the U drawn in three pieces, the tip on the floor piece",
@@ -1681,9 +1699,9 @@ CASES += [
     Case(
         "touch-u-crate-turned",
         "touching",
-        "the crate turned 5 degrees on one corner: slots 0.8 to 1.2 m",
+        "the crate turned 5 degrees on one corner: the left slot is narrowest by the floor, a nook",
         [],
-        [(16.9, 10.5, 18.0, 11.4), (19.0, 10.5, 20.1, 11.4)],
+        [(19.0, 10.5, 20.1, 11.4)],
         covers=[U_COVER, turn(rect(18, 11, 19, 13), 5, (19, 13))],
     ),
     Case(
@@ -1736,6 +1754,30 @@ CASES += [
             [(14, 10), (21, 10), (21, 11), (15, 11), (15, 13.8), (14, 13.8)],
             rect(21, 10, 22, 14.8),
         ],
+    ),
+    Case(
+        "touch-tilted-crate",
+        "touching",
+        "a crate standing tilted on one corner in a U: its 1.6 m slot is narrowest by the floor",
+        [],
+        [door(17.07, 12.58)],
+        covers=[TILTED_U, TILTED],
+    ),
+    Case(
+        "touch-comb",
+        "touching",
+        "a comb on a wall: the right leg touches it, the left and middle legs stop 1.0 m short",
+        [FACE_WALL],
+        [BRACKET_DOOR, (19.4, 13.7, 20.6, 14.9)],
+        covers=[COMB],
+    ),
+    Case(
+        "touch-comb-pieces",
+        "touching",
+        "the comb drawn as three pieces: two doors in a row",
+        [FACE_WALL],
+        [BRACKET_DOOR, (19.4, 13.7, 20.6, 14.9)],
+        covers=COMB_PIECES,
     ),
     Case(
         "touch-wall-end-hook",

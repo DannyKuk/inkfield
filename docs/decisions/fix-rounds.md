@@ -73,6 +73,7 @@ Added while building validation (2026-11-27), not yet confirmed by the user: how
 - **Changed walls** are every wall that isn't one of the layout before unchanged: a new wall, the piece left by `shorten_wall` and both pieces left by `open_gap`, like a shrunk cover. A new wall's length (1–12 m) is checked when the action is read.
 - **Names** in a reason are those of the layout the fix was made on: a piece is named by the wall it came from ("changed wall 9"), a new wall or cover by its place ("the new wall (44.3, 31)–(44.3, 34)", "the new cover at (44.3, 32.6)").
 - **Walk to X** is required after the change, whatever before.
+- **Snap** (#505): a proposal refused at step 4 or 5 may still be played at the nearest valid spot, within 3 m ([below](#a-refused-spot-snaps-to-the-nearest-valid-one-505)). Validation itself is unchanged.
 
 #### On the map
 
@@ -489,3 +490,34 @@ Measured on 2026-11-30 and 2026-12-01 with `check` and `check_change`. The tests
 | 10 | Box with a slanted wall (10, 25)–(30, 33), screen (20, 20)–(20, 26.5) | – | +1 | Refused | Straight on to (20, 29), 9 m (not bent to the wall's nearest point) |
 | 11 | Box, wall (20.9, 27)–(34, 27) beside the screen's end (20, 27) | – | +1 | Refused | The second piece would be 0.9 m: "move a spawn" |
 | 12 | Box with a full cover: ahead (x 18–22) / beside (x 21–24), y 27.5–28.8 | – | +1 | Refused | Straight on to its edge (20, 27.5) / bent to its corner (21, 27.5), both pieces valid as `add_wall`. An end inside a cover leaves no slit to it |
+
+## A refused spot snaps to the nearest valid one (#505)
+
+**Decision (user, 2026-12-02):** Luna kept proposing spots that validation refuses, although the prompt states the limits. Code now moves such a spot to the nearest one validation accepts, within 3 m (`snap_max_m` in `[validation]`), and the card says so. There is no prompt change. Moves over the cap are left to `rule_check` (#511). Code: `app/fixes/snap.py`, called by `BotRound.test`. Tests: `test_fix_snap.py`. Measured in phase 1 on the recorded runs: of 14 refusals, 11 broke clearance, cover, keep-out or the move cap, and for 7 of them Luna had run `rule_check` on that spot and got a clean reply.
+
+### The rule
+
+1. **When.** Only a refusal for a moved spawn or X that stands on a wall or cover, or is under 2 m from one, or for a new cover or wall under 4 m from a spawn or X. Never for the move cap, off the map, ground called outside, a moved or resized existing cover, a rule made worse, or anything else. An accepted proposal is never changed.
+2. **Nearest valid spot.** The refused action moves as a whole: a spawn's or X's `to`, a new cover's centre or points, both ends of a new wall. Sizes and directions stay as asked. Shifts go on a 0.1 m grid, nearest first, ties by y then x, up to 3 m. The first shift wins when the whole proposal passes all of validation, rules included: the spot that only clears 4 m may make rule 9 worse. When two actions are refused (both spawns), each moves in turn. The other actions stay as asked. At most 20 spots per action reach the rules check.
+3. **Not behind a wall.** The walk from the asked spot to the snapped one is at most 1.5 × the straight line + 1 m. A spot inside a cover walks from the nearest open cell.
+4. **Same aim.** The snapped proposal fails exactly the same must rules as the proposal as asked (applied without validation).
+5. **Played as any proposal.** The snapped proposal is version 0, with its usual variants. The card's label adds what code moved, measured from the asked spot, e.g. "Move spawn B 11.3 m right and 4 m down (2.7 m off cover 1, to keep 2 m clear)". The second call's earlier results show the actions as played. A proposal that can't be snapped is refused with validation's reason, as before.
+
+### Cases
+
+| Case | Source | Proposed → nearest valid | Snap? | Why |
+|---|---|---|---|---|
+| Spawn B 1.45 m from wall 8 | paper round 1, recorded | (57.5, 29.5) → (57.5, 30.1), 0.6 m | yes | short, same room, same rules |
+| Spawn B on cover 1 (alone, or with A at (13, 40)) | paper round 1, recorded | (58, 20) → (58, 22.7), 2.7 m | yes | walk 1.7 m; same rules; A stays as asked |
+| X 0.33 m from wall 14 | paper round 2, recorded | (36, 32) → (36, 33.7), 1.7 m | yes | same rules |
+| New full cover 2.11 m from X | paper round 3, recorded | centre (46, 26) → 2.02 m | yes | the 1.93 m spot clears X but makes rule 9 worse |
+| New wall 3.82 m from spawn B | paper round 4, recorded | 0.2 m down | yes | same rules |
+| Spawn A 1.2 m from wall 19, nearly at the cap | paper round 1, recorded | (17, 41.5) → (13.7, 41.2), 3.31 m | no | over 3 m; with B too, the same |
+| X moved 24 m, cap 12 m | X near B round 2, recorded | – | no | move cap |
+| X makes rule 5 worse | paper round 2, recorded | – | no | a rule made worse |
+| Spawn A 0.57 m from a wall | constructed, paper | (19, 31) → (19, 28), 3 m | no | behind the wall: walk 10.1 m |
+| Spawn B 1.5 m from a wall | constructed, paper | (57, 17) → (54.7, 15.4), 2.8 m | no | rules [3, 9] → [1, 2, 3, 9] |
+| Spawn A on ground called outside | constructed, paper | – | no | ground called outside |
+| Spawn B on wall 11 at (39, 26.1) | constructed, paper | – | no | nothing valid within 3 m |
+
+**On the recordings (replay):** paper refusals 11 → 5 (spawn A over 3 m from a valid spot, alone and with B, and 3 rules made worse); X near B 3 → 3 (move cap); no cover on A 0 → 0. The 43 accepted proposals are unchanged. The paper run's second request of round 1 changes, so the run needs re-recording, about $0.033, after the user's OK. Until then its recorded-run test and the end-to-end test are marked as expected to fail.

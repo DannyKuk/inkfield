@@ -455,7 +455,7 @@ def test_fence_covers_touching_at_a_corner_leave_no_gap():
     # 0.95 m in, two border pieces meet exactly at (15.601, 5.815) and a hair apart at another
     # corner; the one passage is a 0.55 m slit behind a fence elsewhere
     count, where = passages(nudged(borders_only(loose(224)), 0.95, (25, 15)))
-    assert (count, where) == (1, [(26.2, 5.5)])
+    assert (count, where) == (1, [(26.3, 5.5)])  # 26.25 shows half up
 
 
 @pytest.mark.parametrize("d", [0.45, 0.5, 0.6])
@@ -665,3 +665,136 @@ def test_a_gap_past_a_fences_end_is_not_cut_by_it():
     layout = Layout.model_validate(data)
     assert passages(layout) == passages(as_covers(layout))
     assert passages(layout)[0] == 3
+
+
+@pytest.mark.parametrize(
+    "seed, x0, y0, count",
+    [
+        (108, 7.7267, 6.6062, 1),  # gaps to the slanted wall, a short fence's end and the top fence
+        (196, 26.4457, 7.7605, 3),  # a gap from the next wall's start passes just outside a fence
+    ],
+)
+def test_gaps_round_a_crate_by_a_fences_end_group_as_with_a_plain_cover(seed, x0, y0, count):
+    # border fences 0.6 m in, a 0.5 m crate by a fence's end: the lanes read the fence by its
+    # outline too, square ends and all, as the gaps do, so the crate's gaps make one short door
+    layout = nudged(borders_only(loose(seed)), 0.6, (25, 15))
+    data = layout.model_dump()
+    data["covers"].append({"points": rect(x0, y0, x0 + 0.5, y0 + 0.5), "height": "low"})
+    layout = Layout.model_validate(data)
+    assert passages(layout) == passages(as_covers(layout))
+    assert passages(layout)[0] == count
+
+
+def test_a_strip_from_a_fences_end_is_cut_by_its_walls_run():
+    # loose(137), border fences 0.1 m in, a 0.5 m crate: the 1 m between two fences' square ends
+    # is crossed by a barrier's run, as with plain covers, so it carries no lane on to the crate
+    layout = nudged(borders_only(loose(137)), 0.1, (25, 15))
+    data = layout.model_dump()
+    data["covers"].append({"points": rect(27.874, 6.774, 28.374, 7.274), "height": "low"})
+    layout = Layout.model_validate(data)
+    assert passages(layout) == passages(as_covers(layout)) == (2, [(6.3, 5.6), (27.9, 6.1)])
+
+
+def test_a_seam_between_a_walls_end_and_its_fence_is_shut():
+    # loose(91), border fences 0.9 m in, a 0.5 m crate: a fence merged in line past the slanted
+    # wall's end leaves a 0.28 m notch at the end; shut as a seam, as with a plain cover, so the
+    # 0.5 m slit beside it leads nowhere and the lane along the top keeps its marker
+    layout = nudged(borders_only(loose(91)), 0.9, (25, 15))
+    data = layout.model_dump()
+    data["covers"].append({"points": rect(6.4674, 7.5564, 6.9674, 8.0564), "height": "low"})
+    layout = Layout.model_validate(data)
+    assert passages(layout) == passages(as_covers(layout))
+    assert passages(layout)[0] == 4
+
+
+def test_a_fences_long_face_joins_no_lanes_its_centre_line_leaves_apart():
+    # loose(1250) with its cover, border fences 0.7 m in: only a fence's square ends are read
+    # from its outline, so the lane beside the cover and the short floor under it stay two
+    layout = nudged(borders_only(with_cover(loose(1250), 1250)), 0.7, (25, 15))
+    assert passages(layout) == passages(as_covers(layout)) == (2, [(6.9, 14.0), (8.9, 9.1)])
+
+
+NOTCH_CRATES = [
+    [(7.482, 7.359), (10.482, 7.359), (10.482, 8.359), (7.482, 8.359)],
+    [
+        (9.931077978976932, 6.606641930721601),
+        (9.938789827483209, 6.106701406866397),
+        (10.438730351338414, 6.114413255372674),
+        (10.431018502832137, 6.614353779227878),
+    ],
+]
+
+
+@pytest.mark.parametrize("crate, count", [(NOTCH_CRATES[0], 4), (NOTCH_CRATES[1], 2)])
+def test_a_gap_along_a_fences_end_face_is_no_passage(crate, count):
+    # loose(28), border fences 0.6 m in: the 0.6 m gap from a wall's end to the far corner of the
+    # fence ending against the slanted wall runs along the fence's end face; on the fence's side
+    # there is floor only round its corner, so nothing is passed through, as with a plain cover
+    layout = nudged(borders_only(loose(28)), 0.6, (25, 15))
+    data = layout.model_dump()
+    data["covers"].append({"points": crate, "height": "low"})
+    layout = Layout.model_validate(data)
+    assert passages(layout) == passages(as_covers(layout))
+    assert passages(layout)[0] == count and (9.3, 6.8) not in passages(layout)[1]
+
+
+def with_crate(layout: Layout, crate: list) -> Layout:
+    data = layout.model_dump()
+    data["covers"].append({"points": crate, "height": "low"})
+    return Layout.model_validate(data)
+
+
+def test_a_gap_through_a_crate_is_no_passage():
+    # loose(75), border fences 0.3 m in and read as plain covers, a 3 x 1 m crate: the 1.4 m gap
+    # at (8.7, 7.5) runs through the crate, with floor only past its two ends
+    crate = [
+        (8.37995406636044, 9.009182318866548),
+        (8.394825447406507, 6.00921917875536),
+        (9.394813160776904, 6.014176305770715),
+        (9.379941779730837, 9.014139445881904),
+    ]
+    layout = as_covers(with_crate(nudged(borders_only(loose(75)), 0.3, (25, 15)), crate))
+    count, where = passages(layout)
+    assert count == 3 and (8.7, 7.5) not in where
+
+
+def test_a_gap_along_a_plain_covers_face_is_no_passage():
+    # loose(12), border fences 0.9 m in and read as plain covers: the 0.9 m gap at (15.2, 6.1)
+    # runs down a cover's face; on the cover's side there is floor only past the gap's ends
+    layout = as_covers(nudged(borders_only(loose(12)), 0.9, (25, 15)))
+    assert (15.2, 6.1) not in passages(layout)[1]
+
+
+def test_a_row_at_a_bend_keeps_the_door_into_a_walled_triangle():
+    # loose(184), border fences 0.1 m in and read as plain covers, a 1 m crate: two side-by-side
+    # gaps into a walled triangle are one row; the bends test must see both, or the door is lost
+    layout = as_covers(nudged(borders_only(loose(184)), 0.1, (25, 15)))
+    data = layout.model_dump()
+    crate = [
+        (9.568316581344309, 6.625771955384264),
+        (9.568316581344309, 5.625771955384264),
+        (10.568316581344309, 5.625771955384264),
+        (10.568316581344309, 6.625771955384264),
+    ]
+    data["covers"].append({"points": crate, "height": "low"})
+    count, where = passages(Layout.model_validate(data))
+    assert count == 2 and any(math.dist(p, (8.2, 7.1)) <= 0.3 for p in where)
+
+
+GUARD_CASES = [
+    # two doors 1.4 m apart whose gaps fan out from one end (a V): no row
+    (51, 0.3, [(9.4455, 6.4069), (9.9455, 6.4069), (9.9455, 6.9069), (9.4455, 6.9069)], 2),
+    # two gaps between the same two obstacles at both ends: no row, the door at (27.8, 5.9) stays
+    (250, 0.1, [(27.7596, 6.1607), (28.2596, 6.1607), (28.2596, 6.6607), (27.7596, 6.6607)], 5),
+]
+
+
+@pytest.mark.parametrize("seed, d, crate, count", GUARD_CASES)
+@pytest.mark.parametrize("plain", [False, True])
+def test_side_by_side_guards_keep_separate_doors(seed, d, crate, count, plain):
+    # every reading (fenced, plain covers, both wall readings) gives this count
+    layout = nudged(borders_only(loose(seed)), d, (25, 15))
+    data = layout.model_dump()
+    data["covers"].append({"points": crate, "height": "low"})
+    layout = Layout.model_validate(data)
+    assert passages(as_covers(layout) if plain else layout)[0] == count

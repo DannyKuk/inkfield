@@ -1,11 +1,148 @@
 """Exact line of sight against the layout's geometry: walls and full covers block, low cover not."""
 
+from itertools import combinations
+
 import numpy as np
 
 from app.layout import Layout
-from app.rules.grid import WALL_THICKNESS_M, Grid, point_in_polygon
+from app.rules.grid import EDGE_TOLERANCE_M, WALL_THICKNESS_M, Grid, point_in_polygon
 
 Point = tuple[float, float]
+
+# a point touching a wall or full cover sees as one this far off it; a tinier step would leave
+# grazing lines a hair clear, back in float noise
+STAND_OFF_M = 1e-3
+
+
+class StandOff:
+    """Moves a point that touches a wall's face or a full cover's edge straight off it."""
+
+    def __init__(self, walls: list[tuple[Point, Point]], full_covers: list[list[Point]], radius):
+        segs = [(a, b, radius, (0.0, 0.0)) for a, b in walls]
+        for poly in full_covers:
+            # shoelace sign: which side of each edge is outside
+            turn = sum(
+                x0 * y1 - x1 * y0
+                for (x0, y0), (x1, y1) in zip(poly[-1:] + poly[:-1], poly, strict=True)
+            )
+            for i, a in enumerate(poly):
+                b = poly[i - 1]
+                dx, dy = b[0] - a[0], b[1] - a[1]
+                length = np.hypot(dx, dy)
+                out = (0.0, 0.0) if length == 0 else (-dy / length, dx / length)
+                segs.append((a, b, 0.0, tuple(np.copysign(1.0, turn) * v for v in out)))
+        ends = np.array([(*a, *b) for a, b, *_ in segs], dtype=np.float64).reshape(-1, 4)
+        self._c, self._d = ends[:, :2], ends[:, 2:]
+        self._r = np.array([s[2] for s in segs], dtype=np.float64)
+        self._out = np.array([s[3] for s in segs], dtype=np.float64).reshape(-1, 2)
+        reach = (self._r + EDGE_TOLERANCE_M)[:, None]
+        self._lo = np.minimum(self._c, self._d) - reach
+        self._hi = np.maximum(self._c, self._d) + reach
+        self._covers = full_covers
+        self._cache: dict[Point, Point] = {}
+        self._last: tuple[bytes, np.ndarray] = (b"", np.zeros((0, 2)))  # callers repeat targets
+
+    def point(self, p: Point) -> Point:
+        key = (p[0], p[1])
+        if key not in self._cache:
+            x, y = key
+            lo, hi = self._lo, self._hi
+            near = (lo[:, 0] <= x) & (x <= hi[:, 0]) & (lo[:, 1] <= y) & (y <= hi[:, 1])
+            q = self.points(np.array([key]))[0] if near.any() else np.array(key)
+            self._cache[key] = key if (q == key).all() else (float(q[0]), float(q[1]))
+        return self._cache[key]
+
+    def points(self, pts: np.ndarray) -> np.ndarray:
+        """(n, 2): each point within 1e-9 m of a blocker's surface, outside or in, moved
+        `STAND_OFF_M` along the sum of the touched surfaces' outward directions. Where that way
+        is blocked (two blockers pressed together), along the one sum of fewer of them that is
+        clear; a point with no way out, or two (a seam, a slit), stays."""
+        pts = np.array(pts, dtype=np.float64).reshape(-1, 2)
+        blob = pts.tobytes()
+        if blob != self._last[0]:
+            self._last = (blob, self._moved(pts))
+        return self._last[1].copy()
+
+    def _moved(self, pts: np.ndarray) -> np.ndarray:
+        i, k = self._near(pts)
+        gap, nx, ny = self._gap(pts[i], k)
+        touch = np.abs(gap) <= EDGE_TOLERANCE_M
+        if not touch.any():
+            return pts
+        i, nx, ny = i[touch], nx[touch], ny[touch]
+        move = np.unique(i)
+        way = np.stack([np.bincount(i, nx, len(pts)), np.bincount(i, ny, len(pts))], axis=1)[move]
+        length = np.hypot(*way.T)
+        moved = pts[move] + STAND_OFF_M * way / np.where(length > 1e-6, length, 1.0)[:, None]
+        clear = (length > 1e-6) & self._clear(pts[move], moved)
+        normals = np.stack([nx, ny], axis=1)
+        for j in np.flatnonzero(~clear):
+            out = self._way_out(pts[move[j]], normals[i == move[j]])
+            if out is not None:
+                moved[j], clear[j] = out, True
+        pts[move[clear]] = moved[clear]
+        return pts
+
+    def _way_out(self, p: np.ndarray, normals: np.ndarray) -> np.ndarray | None:
+        """The step along the one clear sum of the most touched surfaces' directions short of all;
+        None when none is clear or two different ones are (pinched between two open sides)."""
+        if len(normals) > 6:
+            return None
+        for size in range(len(normals) - 1, 0, -1):
+            found: list[np.ndarray] = []
+            for pick in combinations(range(len(normals)), size):
+                way = normals[list(pick)].sum(axis=0)
+                length = float(np.hypot(*way))
+                if length <= 1e-6 or any(np.abs(way / length - f).max() < 1e-9 for f in found):
+                    continue
+                if self._clear(p[None], (p + STAND_OFF_M * way / length)[None])[0]:
+                    found.append(way / length)
+            if found:
+                return p + STAND_OFF_M * found[0] if len(found) == 1 else None
+        return None
+
+    def _near(self, pts: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """(point, blocker) index pairs whose point lies in the blocker's box grown by its reach."""
+        order = np.argsort(pts[:, 0], kind="stable")
+        xs = pts[order, 0]
+        first = np.searchsorted(xs, self._lo[:, 0], "left")
+        count = np.maximum(np.searchsorted(xs, self._hi[:, 0], "right") - first, 0)
+        k = np.repeat(np.arange(len(count)), count)
+        at = np.arange(count.sum()) + np.repeat(first - np.cumsum(count) + count, count)
+        i = order[at]
+        keep = (pts[i, 1] >= self._lo[k, 1]) & (pts[i, 1] <= self._hi[k, 1])
+        return i[keep], k[keep]
+
+    def _gap(self, pts: np.ndarray, k: np.ndarray):
+        """Distance from each point to its blocker's surface (negative inside a wall), and the
+        outward direction there."""
+        c, d = self._c[k], self._d[k]
+        dx, dy = d[:, 0] - c[:, 0], d[:, 1] - c[:, 1]
+        length2 = dx * dx + dy * dy
+        safe = np.where(length2 == 0, 1.0, length2)
+        t = (pts[:, 0] - c[:, 0]) * dx + (pts[:, 1] - c[:, 1]) * dy
+        t = np.where(length2 == 0, 0.0, np.clip(t / safe, 0, 1))
+        ex, ey = pts[:, 0] - (c[:, 0] + t * dx), pts[:, 1] - (c[:, 1] + t * dy)
+        dist = np.hypot(ex, ey)
+        wall, safe = self._r[k] > 0, np.where(dist == 0, 1.0, dist)
+        nx = np.where(wall, ex / safe, self._out[k, 0])
+        ny = np.where(wall, ey / safe, self._out[k, 1])
+        return dist - self._r[k], nx, ny
+
+    def _clear(self, starts: np.ndarray, ends: np.ndarray) -> np.ndarray:
+        """Does each step, from just past its start, keep clear of every blocker all the way?"""
+        sx, sy = (starts + 1e-3 * (ends - starts)).T  # 1e-6 m out: past the surface it touches
+        ex, ey = ends.T
+        lo, hi = np.minimum(starts, ends).min(axis=0), np.maximum(starts, ends).max(axis=0)
+        near = (self._hi[:, 0] >= lo[0]) & (self._lo[:, 0] <= hi[0])
+        near &= (self._hi[:, 1] >= lo[1]) & (self._lo[:, 1] <= hi[1])
+        bad = np.zeros(len(ends), bool)
+        for k in np.flatnonzero(near):
+            c, d = (float(v) for v in self._c[k]), (float(v) for v in self._d[k])
+            bad |= _sight_hits((sx, sy), ex, ey, tuple(c), tuple(d), float(self._r[k]))  # type: ignore[arg-type]
+        for poly in self._covers:
+            bad |= point_in_polygon(ex, ey, poly)
+        return ~bad
 
 
 class Sight:
@@ -24,6 +161,7 @@ class Sight:
         self._segments = [(a, b, wall_radius) for a, b in walls]
         for poly in full_covers:
             self._segments += [(a, poly[i - 1], 0.0) for i, a in enumerate(poly)]
+        self.stand_off = StandOff(walls, full_covers, wall_radius)
 
     @classmethod
     def from_layout(cls, layout: Layout, grid: Grid | None = None) -> Sight:
@@ -44,7 +182,8 @@ class Sight:
         )
 
     def _stand(self, point: Point) -> Point | None:
-        return point if self.grid is None else self.grid.standing_point(point)
+        point = point if self.grid is None else self.grid.standing_point(point)
+        return None if point is None else self.stand_off.point(point)
 
     def visible(self, a: Point, b: Point) -> bool:
         """Can a and b see each other?"""
@@ -55,16 +194,16 @@ class Sight:
 
     def visible_from(self, origin: Point, targets: np.ndarray) -> np.ndarray:
         """(n,) bool: which of the (n, 2) target points the origin can see. Origin and targets are
-        snapped exactly like `visible` does (only points in blocked cells move)."""
+        snapped and stood off blockers exactly like `visible` does."""
         targets = np.asarray(targets, dtype=np.float64).reshape(-1, 2)
         origin = self._stand(origin)
         if origin is None:
             return np.zeros(len(targets), bool)
         if self.grid is None:
-            return self._visible_from(origin, targets)
+            return self._visible_from(origin, self.stand_off.points(targets))
         targets, placed = self.grid.standing_points(targets)
         seen = np.zeros(len(targets), bool)
-        seen[placed] = self._visible_from(origin, targets[placed])
+        seen[placed] = self._visible_from(origin, self.stand_off.points(targets[placed]))
         return seen
 
     def _visible_from(self, origin: Point, targets: np.ndarray) -> np.ndarray:
@@ -83,8 +222,8 @@ class Sight:
         return ~blocked
 
     def visible_cells(self, origin: Point, grid: Grid | None = None) -> np.ndarray:
-        """(rows, cols) bool: grid cells whose centre the origin can see. The origin is snapped; the
-        cell centres are used as they are (a centre inside a wall or full cover is never seen)."""
+        """(rows, cols) bool: grid cells whose centre the origin can see. The origin is snapped and
+        stood off; the cell centres are used as they are (one on or in a blocker is never seen)."""
         grid = grid or self.grid
         if grid is None:
             raise ValueError("visible_cells needs a grid")
@@ -95,9 +234,10 @@ class Sight:
 
 
 def _sight_hits(a: Point, tx, ty, c: Point, d: Point, radius: float) -> np.ndarray:
-    """Does segment a-(tx, ty) come within `radius` of segment c-d (touching counts)?"""
+    """Does segment a-(tx, ty) come within `radius` of segment c-d? Touching counts, also when
+    float noise leaves a hair (`EDGE_TOLERANCE_M`) between them."""
     # Closed segment intersection: bounding boxes overlap and each segment straddles the other.
-    o1 = _side(a, c, d)  # scalar: which side of c-d the origin is on
+    o1 = _side(a, c, d)  # which side of c-d the origin is on
     o2 = _side_many(tx, ty, c, d)
     o3 = (tx - a[0]) * (c[1] - a[1]) - (ty - a[1]) * (c[0] - a[0])
     o4 = (tx - a[0]) * (d[1] - a[1]) - (ty - a[1]) * (d[0] - a[0])
@@ -108,12 +248,23 @@ def _sight_hits(a: Point, tx, ty, c: Point, d: Point, radius: float) -> np.ndarr
         & (np.minimum(a[1], ty) <= max(c[1], d[1]))
     )
     hit = boxes & (o1 * o2 <= 0) & (o3 * o4 <= 0)
-    if radius <= 0:
-        return hit
-    near = np.minimum(_point_segment(a[0], a[1], c, d), _point_segment(tx, ty, c, d))
-    near = np.minimum(near, _point_to_many(c, a, tx, ty))
-    near = np.minimum(near, _point_to_many(d, a, tx, ty))
-    return hit | (near <= radius)
+    reach = radius + EDGE_TOLERANCE_M
+    ax, ay = np.broadcast_to(a[0], np.shape(tx)), np.broadcast_to(a[1], np.shape(ty))
+    # only a line whose box comes within reach of c-d's box can come within reach of c-d
+    todo = (
+        ~hit
+        & (np.maximum(ax, tx) >= min(c[0], d[0]) - reach)
+        & (np.minimum(ax, tx) <= max(c[0], d[0]) + reach)
+        & (np.maximum(ay, ty) >= min(c[1], d[1]) - reach)
+        & (np.minimum(ay, ty) <= max(c[1], d[1]) + reach)
+    )
+    if todo.any():
+        sx, sy, px, py = ax[todo], ay[todo], tx[todo], ty[todo]
+        near = np.minimum(_point_segment(sx, sy, c, d), _point_segment(px, py, c, d))
+        near = np.minimum(near, _point_to_many(c, (sx, sy), px, py))
+        near = np.minimum(near, _point_to_many(d, (sx, sy), px, py))
+        hit[todo] = near <= reach
+    return hit
 
 
 def _side(p: Point, c: Point, d: Point) -> float:
@@ -132,7 +283,7 @@ def _point_segment(px, py, c: Point, d: Point):
     return np.hypot(px - (c[0] + t * dx), py - (c[1] + t * dy))
 
 
-def _point_to_many(p: Point, a: Point, tx, ty):
+def _point_to_many(p: Point, a, tx, ty):
     """Distance from the fixed point p to each segment a-(tx, ty)."""
     dx, dy = tx - a[0], ty - a[1]
     length2 = dx * dx + dy * dy

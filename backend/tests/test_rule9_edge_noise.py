@@ -52,13 +52,39 @@ def nudged(d: dict, rnd: random.Random) -> dict:
 
 
 # 159, 239, 322: a side's cell nearest the gap was picked by rounding; 484: a cell centre on a
-# gap's line fell on one side or the other by rounding
-@pytest.mark.parametrize("seed", [159, 239, 322, 484])
+# gap's line fell on one side or the other by rounding; 2, 6, 13, 14, 23: a width on a 0.05 m
+# boundary or a tie along parallel faces read either way
+@pytest.mark.parametrize("seed", [159, 239, 322, 484, 2, 6, 13, 14, 23])
 def test_rule9_is_the_same_after_float_noise(seed: int) -> None:
     d = snapped(seed)
     plain = run_rule(9, Layout.model_validate(d))
     noisy = run_rule(9, Layout.model_validate(nudged(d, random.Random(f"snap-{seed}"))))
     assert (noisy.passed, noisy.value) == (plain.passed, plain.value)
+    assert same_places(noisy.location, plain.location)
+
+
+def same_places(found: list, expected: list) -> bool:
+    """The same markers, exactly: an ulp never moves a shown position."""
+    return sorted(found) == sorted(expected)
+
+
+# r167: a strip's width exactly 0.45 m read as a seam or not; r313: a cut ending an ulp short of a
+# strip's end left a strip of no length; s96: two edges' ends meeting an ulp apart made a strip of
+# no length or none; i296: a lane exactly 1.95 m long read as 2 m or not; r566: a gap 0.15 m from a
+# wall's centre line read as through it or not
+@pytest.mark.parametrize("key", ["r167-0", "r313-1", "r566-1", "s96-0", "i296-0"])
+def test_rule9_groups_the_same_after_float_noise(key: str) -> None:
+    seed = int(key[1:].split("-")[0])
+    if key[0] == "s":
+        d = snapped(seed)
+    else:
+        d = random_map(40, seed, covers=12).model_dump(mode="json")
+    if key[0] == "i":
+        d["markers"] = {"spawn_a": [30.0, 25.0], "spawn_b": [50.0, 35.0], "objective": [40.0, 30.0]}
+    plain = run_rule(9, Layout.model_validate(d))
+    noisy = run_rule(9, Layout.model_validate(nudged(d, random.Random(key))))
+    assert noisy.value == plain.value
+    assert same_places(noisy.location, plain.location)
 
 
 def walk_test(layout: Layout) -> pw.WalkTest:
@@ -169,10 +195,61 @@ def u_round_a_triangle(tip_y: float) -> list[gaps.Obstacle]:
     return [*shapes, wall((2.5, 3.0), (2.5, 3.0))]
 
 
-# known limit: a pair that touches, within float noise too, is closed as a whole, so the 1.0 m
-# slit beside the triangle's base is not measured
-@pytest.mark.parametrize(("tip_y", "width"), [(3.0, None), (3.0 - 1e-10, None), (3.0 - 1e-7, 1.0)])
-def test_a_touch_closes_the_other_openings_of_the_pair(tip_y: float, width) -> None:
+# the touch (or a seam a hair off it, plugged by the post) closes the pair at the tip; the
+# 1.0 m slits beside the triangle's base are still measured, one each side
+@pytest.mark.parametrize("tip_y", [3.0, 3.0 - 1e-10, 3.0 - 1e-7])
+def test_a_touch_leaves_the_slits_elsewhere_between_the_pair(tip_y: float) -> None:
     items = u_round_a_triangle(tip_y)
+    found = gaps._open_gaps(items[0], items[1], 2.0, 0.5, gaps.build_index(items), (0, 1))
+    assert sorted((round(g.width, 6), round(g.middle[0], 6)) for g in found) == [
+        (1.0, 1.5),
+        (1.0, 3.5),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("value", "digits", "expect"),
+    [
+        (1.95, 1, 2.0),  # halfway goes up: 1.95 m passes as 2.0
+        (0.45, 1, 0.5),  # narrow, not closed
+        (1.05, 1, 1.1),
+        (22.55, 1, 22.6),
+        (1.235, 2, 1.24),
+        (1.94, 1, 1.9),
+        (1.96, 1, 2.0),
+        (0.44, 1, 0.4),
+    ],
+)
+@pytest.mark.parametrize("ulps", [-3, -1, 0, 1, 3])
+def test_a_rounding_within_float_noise_of_halfway_goes_up(value, digits, expect, ulps) -> None:
+    assert gaps.rounded(nudged_value(value, ulps), digits) == expect
+
+
+def lane(x: float, ulps: int) -> list[gaps.Obstacle]:
+    """Two upright parallel walls, the right one at `x` with its ends moved across by `ulps`."""
+    right = (nudged_value(x, ulps), 5.0), (nudged_value(x, -ulps), 15.0)
+    return [wall((10.0, 5.0), (10.0, 15.0)), wall(*right)]
+
+
+# the gap along a stretch of upright parallel faces is the topmost, whatever the ulps
+@pytest.mark.parametrize("ulps", [-3, -2, -1, 0, 1, 2, 3])
+def test_parallel_faces_give_the_same_gap_after_float_noise(ulps: int) -> None:
+    items = lane(11.9, ulps)
     gap = gaps._narrowest_open(items[0], items[1], 2.0, gaps.build_index(items), (0, 1))
-    assert (gap if gap is None else round(gap.width, 6)) == width
+    assert gap is not None
+    assert (round(gap.middle[1], 6), round(gap.width, 6)) == (5.0, 1.5)
+
+
+# a gap of exactly 2.0 m is at the limit: no gap, however the width computes
+@pytest.mark.parametrize("ulps", [-3, -1, 0, 1, 3])
+def test_a_gap_of_two_metres_is_at_the_limit_after_float_noise(ulps: int) -> None:
+    items = lane(nudged_value(12.4, ulps), 0)
+    assert gaps._narrowest_open(items[0], items[1], 2.0, gaps.build_index(items), (0, 1)) is None
+
+
+@pytest.mark.parametrize(
+    ("value", "expect"), [(1.45, 1.5), (10.25, 10.3), (22.55, 22.6), (1.44, 1.4)]
+)
+@pytest.mark.parametrize("ulps", [-3, -1, 0, 1, 3])
+def test_a_markers_shown_position_is_the_same_after_float_noise(value, expect, ulps) -> None:
+    assert pw.shown(nudged_value(value, ulps)) == expect

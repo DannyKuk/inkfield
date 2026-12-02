@@ -2,8 +2,12 @@
 
 from dataclasses import dataclass
 from math import cos, hypot, radians, sin
+from weakref import WeakKeyDictionary
 
-from app.rules.gaps import Edge, Gap, Index, Point, apart, box_gap, free_run, to_edge
+import numpy as np
+
+from app.rules.gaps import Edge, Gap, Index, Point, apart, box_gap, free_run, rounded, to_edge
+from app.rules.grid import EDGE_TOLERANCE_M, point_in_polygon
 
 LANE_M = 2.0  # sides at least this long make a lane; shorter ones a door
 SIDE_OPEN_M = 4.0  # a lane carries on past an opening up to this wide on one side
@@ -19,6 +23,7 @@ ROUND = 0.05  # numbers are compared after rounding to 0.1 m
 BEND_ON_M = 1.0  # a corner may reach this far past both stretches' ends (a cut-off corner)
 BEND_BACK_M = 0.3  # or start this far before them (the stretches overlap at a sharp kink)
 OPEN_M = 4.0  # floor this deep past a stretch's end is a room, not a bend's corner
+END_M = 0.45  # a fence's outline edge this short is its square end
 POST_M = 0.1  # a wall shorter than this is a post: its direction says nothing
 
 
@@ -103,7 +108,7 @@ def one_per_passage(
     groups = [short.get(g) for g in rest]
     floor = [floors.get(n, []) for n in groups]
     passages += _doors([gaps[g] for g in rest], groups, floor, [g in quiet for g in rest], index)
-    return sorted(passages, key=lambda p: (round(p.width, 2), p.where))
+    return sorted(passages, key=lambda p: (rounded(p.width, 2), p.where))
 
 
 def across_lanes(gaps: list[Gap], index: Index, min_m: float, shut_m: float) -> list[bool]:
@@ -178,7 +183,7 @@ def _facing(index: Index, strip: Strip, min_m: float) -> float:
     """How far the two sides face each other across narrow floor, measured along each side (the
     shorter): a slot between covers drawn a little turned is as long as the covers."""
     (i, e1), (j, e2) = strip.sides
-    r = index.items[i].radius + index.items[j].radius
+    r = index.face(i, e1).radius + index.face(j, e2).radius
     return min(_near_part(e1, e2, min_m + r), _near_part(e2, e1, min_m + r))
 
 
@@ -211,7 +216,7 @@ def closed_up(index: Index, shut_m: float) -> list[int]:
         box = (first.box[0] - pad, first.box[1] - pad, first.box[2] + pad, first.box[3] + pad)
         for j in sorted(index.near_box(box)):
             second = items[j]
-            if j > i and second.polygon is not None and round(apart(first, second), 1) < shut_m:
+            if j > i and second.polygon is not None and rounded(apart(first, second)) < shut_m:
                 group[root(i)] = root(j)
     return [root(k) for k in range(len(items))]
 
@@ -222,13 +227,34 @@ def _box(points: list[Point]) -> tuple[float, float, float, float]:
 
 
 def _rank(gap: Gap) -> tuple:
-    return round(gap.width, 2), round(gap.middle[0], 2), round(gap.middle[1], 2)
+    return rounded(gap.width, 2), rounded(gap.middle[0], 2), rounded(gap.middle[1], 2)
 
 
 # --- strips: narrow floor between two facing edges -------------------------------------------
 
 
 def _strips(index: Index, min_m: float, shut_m: float, way: float = SAME_WAY) -> list[Strip]:
+    """The strips whose sides turn at most `way` from each other; built once per index (lanes and
+    slots ask for them several times a check) at the slots' turn and kept to `way`; a wider turn
+    is built on its own."""
+    if way > SLOT_WAY:
+        return _all_strips(index, min_m, shut_m, way)
+    built = _STRIPS.setdefault(index, {})
+    if (min_m, shut_m) not in built:
+        built[min_m, shut_m] = _all_strips(index, min_m, shut_m, SLOT_WAY)
+    return [s for s in built[min_m, shut_m] if _turn(s) <= way]
+
+
+_STRIPS: WeakKeyDictionary = WeakKeyDictionary()
+
+
+def _turn(strip: Strip) -> float:
+    """How far the strip's sides turn from each other, as `_strip` measures it."""
+    (u, _), (u2, _) = (_unit(e) for _, e in strip.sides)
+    return abs(u[0] * u2[1] - u[1] * u2[0])
+
+
+def _all_strips(index: Index, min_m: float, shut_m: float, way: float) -> list[Strip]:
     items = index.items
     out: list[Strip] = []
     for i, first in enumerate(items):
@@ -238,10 +264,25 @@ def _strips(index: Index, min_m: float, shut_m: float, way: float = SAME_WAY) ->
             second = items[j]
             if j <= i or box_gap(first.box, second.box) >= min_m + first.radius + second.radius:
                 continue
-            for e1 in first.edges:
-                for e2 in second.edges:
+            for e1 in _faces(index, i):
+                for e2 in _faces(index, j):
                     out += _strip(index, (i, e1), (j, e2), min_m, shut_m, way)
     return out
+
+
+def _faces(index: Index, n: int) -> list[Edge]:
+    """Its edges, and the square end of each fence along a wall: its centre lines end round."""
+    item = index.items[n]
+    return [
+        *item.edges,
+        *(
+            e
+            for p in index.faces[n]
+            if p.polygon is not item.polygon
+            for e in p.edges
+            if hypot(e[2] - e[0], e[3] - e[1]) <= END_M
+        ),
+    ]
 
 
 def _unit(e: Edge) -> tuple[Point, float]:
@@ -266,16 +307,17 @@ def _strip(
     s0, s1 = max(min(a1, b1), min(a2, b2)), min(max(a1, b1), max(a2, b2))
     if s1 < s0 - 1e-9 or a2 == b2:
         return []
+    s1 = max(s1, s0)  # ends that meet within float noise meet: a strip of no length
     across = lambda s: la + (lb - la) * (s - a2) / (b2 - a2) - l1  # noqa: E731
     d0, d1 = across(s0), across(s1)
     if d0 * d1 <= 0:
         return []
     sign = 1.0 if d0 > 0 else -1.0
-    items = index.items
-    r1, r2 = items[i].radius, items[j].radius
+    r1, r2 = index.face(i, e1).radius, index.face(j, e2).radius
     for n, e, toward in ((i, e1, sign), (j, e2, -sign)):
-        if items[n].polygon is not None and toward * _outward(items[n].polygon, e, v) <= 0:
-            return []  # the other edge is behind this cover's face
+        face = index.face(n, e).polygon
+        if face is not None and toward * _outward(face, e, v) <= 0:
+            return []  # the other edge is behind this cover's (or fence's) face
     s0, s1 = _where_narrow(s0, s1, abs(d0) - r1 - r2, abs(d1) - r1 - r2, min_m, shut_m)
     if s1 < s0:
         return []
@@ -300,7 +342,7 @@ def _outward(polygon: list[Point], e: Edge, v: Point) -> float:
 
 def _where_narrow(s0: float, s1: float, c0: float, c1: float, min_m: float, shut_m: float):
     """The part of [s0, s1] where the clear width (c0 at s0, c1 at s1, linear) is narrow."""
-    lo, hi = shut_m - ROUND, min_m - ROUND
+    lo, hi = shut_m - ROUND - EDGE_TOLERANCE_M, min_m - ROUND - EDGE_TOLERANCE_M  # as widths round
     if s1 - s0 <= 1e-9:
         return (s0, s1) if lo <= c0 < hi else (1.0, 0.0)
     for limit, keep_below in ((hi, True), (lo, False)):
@@ -325,31 +367,47 @@ def _uncut(
     corners = [(s * u[0] + t * v[0], s * u[1] + t * v[1]) for s in (s0, s1) for t in (lo, hi)]
     xs, ys = [p[0] for p in corners], [p[1] for p in corners]
     cuts = []
-    for n in index.near_box((min(xs) - 0.4, min(ys) - 0.4, max(xs) + 0.4, max(ys) + 0.4)):
+    near = index.near((min(xs) - 0.4, min(ys) - 0.4, max(xs) + 0.4, max(ys) + 0.4))
+    for n in own:
         item = index.items[n]
-        if n in own:
-            if item.polygon is None and len(item.edges) > 1:
-                ahead = _in_front(item.edges, sides[own.index(n)], u, v, (lo + hi) / 2)
-                cuts += [(c0, c1) for c0, c1 in ahead if c1 > s0 and c0 < s1]
-            continue
-        r = item.radius
-        for e in item.edges:
-            a = (e[0] * u[0] + e[1] * u[1], e[0] * v[0] + e[1] * v[1])
-            b = (e[2] * u[0] + e[3] * u[1], e[2] * v[0] + e[3] * v[1])
-            part = _clip(a, b, lo + CUT_M - r, hi - CUT_M + r)
-            if part is None:
-                continue
-            c0, c1 = min(part) - r, max(part) + r
-            if c1 > s0 and c0 < s1:
-                cuts.append((c0, c1))
+        side = sides[own.index(n)]
+        if near[n] and item.polygon is None and len(item.edges) > 1:
+            ahead = _in_front(item.edges, side, u, v, (lo + hi) / 2)
+            cuts += [(c0, c1) for c0, c1 in ahead if c1 > s0 and c0 < s1]
+        if item.polygon is not None or index.face(n, side).polygon is None:
+            near[n] = False  # from a fence's square end, its wall's run cuts as a third one would
+    cuts += _reach_in(index, near, u, v, (s0, s1, lo, hi))
     pieces, start = [], s0
-    for c0, c1 in sorted(cuts):
-        if c0 > start:
+    for c0, c1 in sorted(cuts):  # a cut within float noise of a piece's end leaves none
+        if c0 > start + EDGE_TOLERANCE_M:
             pieces.append((start, c0))
         start = max(start, c1)
-    if start <= s1 and (start < s1 or not cuts):
+    if not cuts or start < s1 - EDGE_TOLERANCE_M:
         pieces.append((start, s1))
     return pieces
+
+
+def _reach_in(index: Index, near: np.ndarray, u: Point, v: Point, strip: tuple) -> list[tuple]:
+    """The s-ranges where the edges of the `near` obstacles reach more than `CUT_M` into the
+    strip, each widened by its radius: `_clip` on every edge at once, the same sums in order. A
+    fence stands as drawn: nothing of it past its ends."""
+    s0, s1, lo, hi = strip
+    own, e, r = index.solid_table
+    keep = near[own]
+    e, r = e[keep], r[keep]
+    sa, la = e[:, 0] * u[0] + e[:, 1] * u[1], e[:, 0] * v[0] + e[:, 1] * v[1]
+    sb, lb = e[:, 2] * u[0] + e[:, 3] * u[1], e[:, 2] * v[0] + e[:, 3] * v[1]
+    low, high = lo + CUT_M - r, hi - CUT_M + r
+    flat = la == lb
+    with np.errstate(divide="ignore", invalid="ignore"):  # a flat edge's t is unused
+        ta, tb = (low - la) / (lb - la), (high - la) / (lb - la)
+        t0, t1 = np.maximum(np.minimum(ta, tb), 0.0), np.minimum(np.maximum(ta, tb), 1.0)
+        p0 = np.where(flat, sa, sa + (sb - sa) * t0)
+        p1 = np.where(flat, sb, sa + (sb - sa) * t1)
+    hit = (low <= high) & np.where(flat, (low <= la) & (la <= high), t0 <= t1)
+    c0, c1 = np.minimum(p0, p1) - r, np.maximum(p0, p1) + r
+    hit &= (c1 > s0) & (c0 < s1)
+    return list(zip(c0[hit].tolist(), c1[hit].tolist(), strict=True))
 
 
 def _in_front(edges: list[Edge], side: Edge, u: Point, v: Point, floor: float) -> list[tuple]:
@@ -521,7 +579,7 @@ def _past(chain: Chain, strip: Strip, way: int, index: Index) -> float:
             near = min(way * a for a in _along(f, u))
             if near >= start - ROUND and (resume is None or near < resume[0]):
                 resume = (near, _unit(f)[1])
-    radius = index.items[n].radius
+    radius = index.face(n, e).radius
     if resume is None or resume[1] < LANE_M - ROUND:
         return 0.0
     if resume[0] - start - 2 * radius > SIDE_OPEN_M + ROUND or reach[side] > resume[0]:
@@ -563,11 +621,11 @@ def _carries_on(a: Strip, b: Strip, index: Index) -> bool:
     for side in (0, 1):
         f_side = first.sides[side if not (flip and not ahead) else 1 - side]
         s_side = second.sides[side if not (flip and ahead) else 1 - side]
-        if f_side[0] == s_side[0]:
+        if f_side[0] == s_side[0] and _runs_on(index, f_side, s_side, u):
             continue  # the same wall or cover runs on: closed
         f_end = max(_along(f_side[1], u))
         s_start = min(_along(s_side[1], u))
-        r = index.items[f_side[0]].radius, index.items[s_side[0]].radius
+        r = index.face(*f_side).radius, index.face(*s_side).radius
         start, stop = f_end + r[0], s_start - r[1]
         if stop > start:
             if stop - start > SIDE_OPEN_M + ROUND:
@@ -578,6 +636,23 @@ def _carries_on(a: Strip, b: Strip, index: Index) -> bool:
         if both >= CROSS_OPEN_M - ROUND:
             return False  # a cross street: open on both sides for 2 m or more
     return True
+
+
+def _runs_on(index: Index, one: tuple[int, Edge], two: tuple[int, Edge], u: Point) -> bool:
+    """Does the obstacle's face run on between two of its edges, not round a pocket in a cover?"""
+    item = index.items[one[0]]
+    if item.polygon is None:
+        return True
+    e = one[1]
+    mid = (max(_along(e, u)) + min(_along(two[1], u))) / 2
+    a = _along(e, u)
+    if abs(a[1] - a[0]) < 1e-9:
+        return True
+    t = (mid - a[0]) / (a[1] - a[0])
+    x, y = e[0] + (e[2] - e[0]) * t, e[1] + (e[3] - e[1]) * t
+    if point_in_polygon(np.float64(x), np.float64(y), item.polygon):
+        return True
+    return min(to_edge(x, y, f)[0] for f in item.edges) <= ON_M
 
 
 def _along(e: Edge, u: Point) -> tuple[float, float]:
@@ -618,7 +693,7 @@ def _lanes(chains: list[Chain], strips: list[Strip], index: Index) -> list[Lane]
     for members in sets.groups():
         length = sum(chains[c].s1 - chains[c].s0 + chains[c].past for c in members)
         mine = [corner for c, corner in corners if c in members]
-        lanes.append(Lane(members, length >= LANE_M - ROUND, mine))
+        lanes.append(Lane(members, length >= LANE_M - ROUND - EDGE_TOLERANCE_M, mine))
     return lanes
 
 
@@ -677,7 +752,7 @@ def _across(gap: Gap, members: list[int], strips: list[Strip], chains: list[Chai
 
 
 def _touches(p: Point, sides: list[tuple[int, Edge]], index: Index) -> bool:
-    return any(to_edge(*p, e)[0] <= index.items[n].radius + ON_M for n, e in sides)
+    return any(to_edge(*p, e)[0] <= index.face(n, e).radius + ON_M for n, e in sides)
 
 
 def _in_corner(p: Point, lane: Lane) -> bool:

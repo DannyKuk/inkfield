@@ -11,9 +11,9 @@ from scipy.sparse.csgraph import dijkstra
 
 from app.layout import Layout
 from app.rules.config import Config
-from app.rules.grid import CELL_M, WALL_THICKNESS_M, Grid, point_in_polygon
+from app.rules.grid import CELL_M, EDGE_TOLERANCE_M, WALL_THICKNESS_M, Grid, point_in_polygon
 from app.rules.map_area import map_area
-from app.rules.sight import _sight_hits
+from app.rules.sight import StandOff, _sight_hits
 
 COVER_REACH_M = 1.2  # a cell this close to a low cover (or inside it) is "next to cover"
 SHIELD_M = 1.5  # low cover on the line to the shooter within this distance shields a bot
@@ -419,23 +419,25 @@ class PairSight:
         # and each blocker's line: a sight line wholly on one side, beyond the radius, misses it
         along = (self._d - self._c) / np.where(length == 0, 1.0, length)[:, None]
         self._normal = np.stack([-along[:, 1], along[:, 0]], axis=1)
-        thick = self._radius > 0
-        self._tc, self._td = self._c[thick], self._d[thick]
-        self._r = np.array([r for *_, r in segs if r > 0], dtype=np.float64)
         self._covers = full
         boxes = [(np.min(p, axis=0), np.max(p, axis=0)) for p in map(np.asarray, full)]
         self._box_lo = np.array([lo for lo, _ in boxes], dtype=np.float64).reshape(-1, 2) - 1e-6
         self._box_hi = np.array([hi for _, hi in boxes], dtype=np.float64).reshape(-1, 2) + 1e-6
+        self._off = StandOff([(w.a, w.b) for w in layout.walls], full, WALL_THICKNESS_M / 2)
+
+    def _stand(self, p: Point) -> Point | None:
+        p = self.grid.standing_point(p)
+        return None if p is None else self._off.point(p)
 
     def visible(self, a: Point, b: Point) -> bool:
-        a, b = self.grid.standing_point(a), self.grid.standing_point(b)
+        a, b = self._stand(a), self._stand(b)
         if a is None or b is None:
             return False
         return not (self._in_full_cover(a) or self._in_full_cover(b) or self._blocked(a, b))
 
     def visible_cells(self, origin: Point) -> np.ndarray:
         """`Sight.visible_cells` on this grid."""
-        stand = self.grid.standing_point(origin)
+        stand = self._stand(origin)
         if stand is None or self._in_full_cover(stand):
             return np.zeros(self.grid.shape, bool)
         return ~self._blocked_cells(stand)
@@ -443,18 +445,19 @@ class PairSight:
     def visible_from(self, origin: Point, targets: np.ndarray) -> np.ndarray:
         """`Sight.visible_from`, targets snapped the same way."""
         targets = np.asarray(targets, dtype=np.float64).reshape(-1, 2)
-        stand = self.grid.standing_point(origin)
+        stand = self._stand(origin)
         if stand is None:
             return np.zeros(len(targets), bool)
         targets, placed = self.grid.standing_points(targets)
         seen = np.zeros(len(targets), bool)
-        seen[placed] = self._visible_from(stand, targets[placed])
+        seen[placed] = self._visible_from(stand, self._off.points(targets[placed]))
         return seen
 
     def visible_pairs(self, origins: np.ndarray, targets: np.ndarray, pairs: np.ndarray):
         """(m, n) bool: `visible_from(origins[i], targets)[j]` where `pairs[i, j]`, else False;
         all pairs against each blocker at once, with `visible_from`'s arithmetic."""
         targets, placed = self.grid.standing_points(targets)
+        targets = self._off.points(targets)
         tx, ty = targets[:, 0], targets[:, 1]
         inside = np.zeros(len(targets), bool)
         for poly, lo, hi in zip(self._covers, self._box_lo, self._box_hi, strict=True):
@@ -463,7 +466,7 @@ class PairSight:
         ok = pairs & (placed & ~inside)[None, :]
         stands = np.zeros((len(origins), 2))
         for i, origin in enumerate(origins):
-            stand = self.grid.standing_point((float(origin[0]), float(origin[1])))
+            stand = self._stand((float(origin[0]), float(origin[1])))
             if stand is None or self._in_full_cover(stand):
                 ok[i] = False
             else:
@@ -637,14 +640,14 @@ class PairSight:
         )
         if (boxes & (o1 * o2 <= 0) & (o3 * o4 <= 0)).any():
             return True
-        if not len(self._r):
+        if not len(self._radius):
             return False
-        c0, c1, d0, d1 = self._tc[:, 0], self._tc[:, 1], self._td[:, 0], self._td[:, 1]
+        c0, c1, d0, d1 = self._c[:, 0], self._c[:, 1], self._d[:, 0], self._d[:, 1]
         near = _to_segments(ax, ay, c0, c1, d0, d1)
         near = np.minimum(near, _to_segments(tx, ty, c0, c1, d0, d1))
         near = np.minimum(near, _to_segment(c0, c1, ax, ay, tx, ty))
         near = np.minimum(near, _to_segment(d0, d1, ax, ay, tx, ty))
-        return bool((near <= self._r).any())
+        return bool((near <= self._radius + EDGE_TOLERANCE_M).any())
 
 
 def _to_segments(px: float, py: float, c0, c1, d0, d1) -> np.ndarray:

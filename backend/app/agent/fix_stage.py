@@ -41,10 +41,12 @@ def propose_round(
     on_event: Events,
     settings: Settings,
     pass_no: int = 0,
+    asked: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], float]:
     """What the round found (the question's fields; each card has its actions and `after`) and
     its model spend. Answered calls are kept per pass (`pass_no`: edits saved so far) and try
-    (`retries` so far), so a rerun reuses them."""
+    (`retries` so far), so a rerun reuses them. `asked`: the map as read, where the `outside`
+    questions were asked."""
     found = run_fix_round(
         run_id,
         round_no,
@@ -59,6 +61,7 @@ def propose_round(
         memo=memo_for(run_id, round_no, retries, settings, pass_no),
         try_no=retries,
         pass_no=pass_no,
+        asked=asked,
     )
     return found.found(), found.cost_usd
 

@@ -187,8 +187,25 @@ def at_the_caps(side: float = 250.0) -> dict[str, Any]:
 
 @pytest.mark.serial
 @pytest.mark.real_stages
-def test_a_layout_at_the_caps_checks_in_seconds() -> None:
-    layout = at_the_caps()
+@pytest.mark.parametrize("name", ["crossing walls", "band"])
+def test_a_layout_at_the_caps_checks_in_seconds(name: str) -> None:
+    from tests.test_bots_big_maps import slowest_at_the_caps
+
+    if name == "band":
+        layout = slowest_at_the_caps().model_dump(mode="json")
+    else:
+        layout = at_the_caps()
     start = time.perf_counter()
     check_stage.check_layout(layout)
-    assert time.perf_counter() - start < 15  # about 3 s on a laptop
+    assert time.perf_counter() - start < 15  # about 3 s on a laptop; band about 9 s
+
+
+@pytest.mark.real_stages
+def test_rule9_on_the_band_cap_map_reads_both_ends() -> None:
+    # each end of the band leaves a 1.6 m gap to the outline, a row of one gap per wall; shutting
+    # them cuts the far triangle off
+    from app.rules.base import run_rule
+    from tests.test_bots_big_maps import slowest_at_the_caps
+
+    result = run_rule(9, slowest_at_the_caps())
+    assert (result.value, result.location) == (2.0, [(10.0, 1.0), (249.0, 237.1)])

@@ -1602,6 +1602,327 @@ CASES += [
     ),
 ]
 
+# A wall across the map drawn as side-by-side strokes, 1.6 m short of the top wall: its gaps lie
+# in a row, whose shut lines cover each other's floor once the row is 0.5 m or wider.
+for _n, _step in [(10, 0.05), (20, 0.1), (146, 0.02), (4, 0.15), (8, 0.12), (20, 0.15)]:
+    _right = 20.0 + (_n - 1) * _step
+    CASES.append(
+        Case(
+            f"strokes-{_n}x{_step}",
+            "walls drawn as strokes",
+            f"a wall across the map drawn as {_n} strokes {_step} m apart, 1.6 m short of the"
+            " top wall: one way between the spawns",
+            [((20.0 + k * _step, 29.0), (20.0 + k * _step, 3.0)) for k in range(_n)],
+            [(19.7, 1.1, _right + 0.3, 2.9)],
+        )
+    )
+CASES.append(
+    Case(
+        "strokes-20x0.1-plugged",
+        "walls drawn as strokes",
+        "the 20-stroke wall with a cover across the opening 0.3 m past its end: the row's far"
+        " side is a crack, as beside one stroke",
+        [((20.0 + k * 0.1, 29.0), (20.0 + k * 0.1, 3.0)) for k in range(20)],
+        [],
+        covers=[rect(22.4, 1.2, 23.2, 2.9)],
+    )
+)
+CASES.append(
+    Case(
+        "strokes-20x0.1-cover-1.0",
+        "walls drawn as strokes",
+        "the 20-stroke wall with a cover 1.0 m past its end: the opening and the slot behind it are"
+        " one door, as beside one stroke",
+        [((20.0 + k * 0.1, 29.0), (20.0 + k * 0.1, 3.0)) for k in range(20)],
+        [(19.7, 1.1, 23.2, 3.2)],
+        covers=[rect(23.1, 1.2, 23.9, 2.9)],
+    )
+)
+# Side-by-side gaps that are separate openings stay apart: not the same obstacles at both ends.
+_GAP_WALL = [((20.0, 1.0), (20.0, 12.0)), ((20.0, 18.0), (20.0, 29.0))]
+CASES += [
+    Case(
+        "row-guard-three-crates",
+        "walls drawn as strokes",
+        "three crates in a wall's 6 m opening: four doors, each its own",
+        _GAP_WALL,
+        [door(20.0, 17.4), door(19.6, 14.4), door(19.6, 15.9), door(20.0, 12.7)],
+        covers=[
+            rect(19.6, 13.2, 20.4, 13.9),
+            rect(19.6, 14.9, 20.4, 15.4),
+            rect(19.6, 16.4, 20.4, 16.9),
+        ],
+    ),
+    Case(
+        "row-guard-double-door-post",
+        "walls drawn as strokes",
+        "a double door either side of a 0.3 m post: two doors",
+        [((20.0, 1.0), (20.0, 14.0)), ((20.0, 16.5), (20.0, 29.0))],
+        [door(20.0, 14.6), door(20.0, 15.9)],
+        covers=[rect(19.85, 15.1, 20.15, 15.4)],
+    ),
+    Case(
+        "row-guard-two-corridors",
+        "walls drawn as strokes",
+        "two corridors through a thick wall band, a 0.3 m cover between them: two passages",
+        [
+            ((1.0, 12.0), (19.0, 12.0)),
+            ((1.0, 16.0), (19.0, 16.0)),
+            ((19.0, 12.0), (19.0, 16.0)),
+            ((21.9, 12.0), (39.0, 12.0)),
+            ((21.9, 16.0), (39.0, 16.0)),
+            ((21.9, 12.0), (21.9, 16.0)),
+        ],
+        [(19.0, 11.0, 20.3, 17.0), (20.4, 11.0, 21.9, 17.0)],
+        covers=[rect(20.2, 11.8, 20.5, 16.2)],
+    ),
+    Case(
+        "row-guard-v",
+        "walls drawn as strokes",
+        "gaps from one wall end to two touching crates fan out in a V: no row, two doors",
+        _GAP_WALL[:1] + [((20.0, 16.0), (20.0, 29.0))],
+        [door(20.0, 12.8), door(20.0, 15.2)],
+        covers=[rect(19.0, 13.4, 20.0, 14.4), rect(20.0, 13.6, 21.0, 14.6)],
+    ),
+    Case(
+        "row-guard-turned-20",
+        "walls drawn as strokes",
+        "two strokes 0.1 m apart at their foot, 20 degrees apart: one door, as one stroke",
+        [((20.0, 29.0), (20.0, 3.0)), ((29.46, 29.0), (20.1, 3.0))],
+        [(19.7, 1.1, 20.4, 2.9)],
+    ),
+]
+# The same strokes as a wall 1.5 or 3 m long: walking round its far end adds 5.9 or 8.9 m, under
+# 10 m, so no stroke count gives a marker, as one stroke gives none.
+for _n, _step, _long in [(1, 0.0, 3.0), (146, 0.02, 3.0), (12, 0.15, 3.0), (60, 0.1, 1.5)]:
+    CASES.append(
+        Case(
+            f"strokes-walk-round-{_n}x{_step}",
+            "walls drawn as strokes",
+            f"a {_long} m wall drawn as {_n} strokes {_step} m apart, 1.6 m short of the top wall:"
+            " the way round its far end is short",
+            [((20.0 + k * _step, 3.0 + _long), (20.0 + k * _step, 3.0)) for k in range(_n)],
+            [],
+        )
+    )
+
+
+# --- two obstacles that touch or close to a seam, with a slit elsewhere -------------------------
+
+U_COVER = [(16, 10), (17, 10), (17, 13), (20, 13), (20, 10), (21, 10), (21, 14), (16, 14)]
+U_PIECES = [rect(16, 10, 17, 13), rect(16, 13, 21, 14), rect(20, 10, 21, 13)]
+SLITS = [door(17.5, 11.0), door(19.5, 11.0)]
+FACE_WALL: Wall = ((10.0, 15.0), (30.0, 15.0))  # its face at y 14.8
+BRACKET = [(14, 10), (22, 10), (22, 14.8), (21, 14.8), (21, 11), (15, 11), (15, 13.8), (14, 13.8)]
+BRACKET_DOOR = (13.9, 13.7, 15.1, 14.9)
+TILTED = [(18.2852, 10.5949), (20.1037, 10.9635), (19.7012, 12.9491), (17.8827, 12.5805)]
+TILTED_U = [(15.25, 10), (16.25, 10), (16.25, 12.9491), (20.45, 12.9491), (20.45, 10), (21.45, 10)]
+TILTED_U += [(21.45, 13.9491), (15.25, 13.9491)]
+COMB = [(14, 10), (26, 10), (26, 14.8), (25, 14.8), (25, 11), (20.5, 11), (20.5, 13.8)]
+COMB += [(19.5, 13.8), (19.5, 11), (15, 11), (15, 13.8), (14, 13.8)]
+COMB_PIECES = [
+    [(14, 10), (19.5, 10), (19.5, 11), (15, 11), (15, 13.8), (14, 13.8)],
+    rect(19.5, 10, 20.5, 13.8),
+    [(20.5, 10), (26, 10), (26, 14.8), (25, 14.8), (25, 11), (20.5, 11)],
+]
+HOOK = [(11, 18), (16.2, 18), (16.2, 22), (15.2, 22), (15.2, 19), (11, 19)]
+HOOK_SLOT = (10.9, 18.9, 15.3, 19.9)
+
+
+def triangle(tip_y: float) -> list[Point]:
+    return [(18, 11), (19, 11), (18.5, tip_y)]
+
+
+def leaning(deg: float) -> list[Point]:
+    """A 3 x 1 m crate with its bottom right corner on FACE_WALL's face, turned `deg` up off it."""
+    return turn(rect(17, 13.8, 20, 14.8), -deg, (20, 14.8))
+
+
+def lowered(points: list[Point], d: float, right_of: float = -1.0) -> list[Point]:
+    """Points on y 14.8 (right of `right_of`) moved up by `d`."""
+    return [(x, y - d if y > 14.79 and x > right_of else y) for x, y in points]
+
+
+CASES += [
+    Case(
+        "touch-u-triangle",
+        "touching",
+        "a U-shaped cover with a triangle whose tip touches its floor: a 1.0 m slit each side",
+        [],
+        SLITS,
+        covers=[U_COVER, triangle(13.0)],
+    ),
+    Case(
+        "touch-u-triangle-1mm",
+        "touching",
+        "the same with the tip 1 mm off the floor: a seam, read like the touch",
+        [],
+        SLITS,
+        covers=[U_COVER, triangle(12.999)],
+    ),
+    Case(
+        "touch-u-triangle-seam",
+        "touching",
+        "the same with the tip 0.3 m off the floor",
+        [],
+        SLITS,
+        covers=[U_COVER, triangle(12.7)],
+    ),
+    Case(
+        "touch-u-triangle-0.8",
+        "touching",
+        "the tip 0.8 m off the floor: open at its narrowest, one gap for the pair, as before",
+        [],
+        [],
+        covers=[U_COVER, triangle(12.2)],
+    ),
+    Case(
+        "touch-u-triangle-pieces",
+        "touching",
+        "the U drawn in three pieces, the tip on the floor piece",
+        [],
+        SLITS,
+        covers=[*U_PIECES, triangle(13.0)],
+    ),
+    Case(
+        "touch-u-crate",
+        "touching",
+        "the U with a 1 x 2 m crate standing on its floor: two dead-end slots",
+        [],
+        SLITS,
+        covers=[U_COVER, rect(18, 11, 19, 13)],
+    ),
+    Case(
+        "touch-u-crate-1mm",
+        "touching",
+        "the crate 1 mm off the floor",
+        [],
+        SLITS,
+        covers=[U_COVER, rect(18, 11, 19, 12.999)],
+    ),
+    Case(
+        "touch-u-crate-turned",
+        "touching",
+        "the crate turned 5 degrees on one corner: the left slot is narrowest by the floor, a nook",
+        [],
+        [(19.0, 10.5, 20.1, 11.4)],
+        covers=[U_COVER, turn(rect(18, 11, 19, 13), 5, (19, 13))],
+    ),
+    Case(
+        "touch-wedge-10",
+        "touching",
+        "a 3 m crate leaning on a wall at 10 degrees: a wedge into the touch, no slit",
+        [FACE_WALL],
+        [],
+        covers=[leaning(10)],
+    ),
+    Case(
+        "touch-wedge-20",
+        "touching",
+        "the same at 20 degrees",
+        [FACE_WALL],
+        [],
+        covers=[leaning(20)],
+    ),
+    Case(
+        "touch-wedge-1mm",
+        "touching",
+        "the 10 degree crate 1 mm off the wall",
+        [FACE_WALL],
+        [],
+        covers=[[(x, y - 0.001) for x, y in leaning(10)]],
+    ),
+    Case(
+        "touch-bracket-room",
+        "touching",
+        "a bracket on a wall, one arm touching it, the other 1.0 m short: a room's only door",
+        [FACE_WALL],
+        [BRACKET_DOOR],
+        covers=[BRACKET],
+    ),
+    Case(
+        "touch-bracket-room-1mm",
+        "touching",
+        "the touching arm 1 mm off the wall",
+        [FACE_WALL],
+        [BRACKET_DOOR],
+        covers=[lowered(BRACKET, 0.001, 20.5)],
+    ),
+    Case(
+        "touch-bracket-room-pieces",
+        "touching",
+        "the touching arm drawn as its own cover",
+        [FACE_WALL],
+        [BRACKET_DOOR],
+        covers=[
+            [(14, 10), (21, 10), (21, 11), (15, 11), (15, 13.8), (14, 13.8)],
+            rect(21, 10, 22, 14.8),
+        ],
+    ),
+    Case(
+        "touch-tilted-crate",
+        "touching",
+        "a crate standing tilted on one corner in a U: its 1.6 m slot is narrowest by the floor",
+        [],
+        [door(17.07, 12.58)],
+        covers=[TILTED_U, TILTED],
+    ),
+    Case(
+        "touch-comb",
+        "touching",
+        "a comb on a wall: the right leg touches it, the left and middle legs stop 1.0 m short",
+        [FACE_WALL],
+        [BRACKET_DOOR, (19.4, 13.7, 20.6, 14.9)],
+        covers=[COMB],
+    ),
+    Case(
+        "touch-comb-pieces",
+        "touching",
+        "the comb drawn as three pieces: two doors in a row",
+        [FACE_WALL],
+        [BRACKET_DOOR, (19.4, 13.7, 20.6, 14.9)],
+        covers=COMB_PIECES,
+    ),
+    Case(
+        "touch-wall-end-hook",
+        "touching",
+        "a wall's end on a hook whose arm runs back along it 0.8 m off: a dead-end slot",
+        [((5.0, 20.0), (15.0, 20.0))],
+        [HOOK_SLOT],
+        covers=[HOOK],
+    ),
+    Case(
+        "touch-wall-end-hook-1mm",
+        "touching",
+        "the wall 1 mm short of the hook",
+        [((5.0, 20.0), (14.999, 20.0))],
+        [HOOK_SLOT],
+        covers=[HOOK],
+    ),
+    Case(
+        "touch-wall-end-hook-pieces",
+        "touching",
+        "the hook's arm drawn as its own cover",
+        [((5.0, 20.0), (15.0, 20.0))],
+        [HOOK_SLOT],
+        covers=[rect(11, 18, 15.2, 19), rect(15.2, 18, 16.2, 22)],
+    ),
+    Case(
+        "touch-crate-at-wall-end",
+        "touching",
+        "a crate at a wall's end, and two crates touching at a corner and along a face: no slit",
+        [((5.0, 20.0), (15.0, 20.0))],
+        [],
+        covers=[
+            rect(15.2, 19, 16.2, 21),
+            rect(25, 15, 26, 16),
+            rect(26, 16, 27, 17),
+            rect(30, 15, 31, 16),
+            rect(31, 15.5, 32, 16.5),
+        ],
+    ),
+]
+
 
 # Rows the rule still gets wrong, run as expected failures.
 MAIN_WRONG: dict[str, str] = {}

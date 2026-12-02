@@ -59,7 +59,7 @@ def passage_width(ctx: RuleContext) -> RuleResult:
         reach = None
         if any(through):
             reach = Reach(layout)
-            shut_in = ShutIn(layout, grid, on_map, seams, reach)
+            shut_in = ShutIn(layout, seams, reach)
             through = [
                 yes and not shut_in.beside(g) for g, yes in zip(narrow, through, strict=True)
             ]
@@ -154,10 +154,11 @@ class Reach:
 
 
 class ShutIn:
-    """The floor a spawn can walk to among walls, covers and fences, on the map, with closed seams
-    shut: a gap with floor nobody reaches on one side is no passage."""
+    """The floor a spawn can walk to among walls, covers and fences with closed seams shut: a gap
+    with floor nobody reaches on one side is no passage. Like `Reach`, it ignores the map area,
+    so what the map's edge shuts in is judged the same by both."""
 
-    def __init__(self, layout: Layout, grid: Grid, on_map: np.ndarray, seams: list[Gap], walls):
+    def __init__(self, layout: Layout, seams: list[Gap], walls):
         self.walls = walls  # `Reach`, the walls alone
         fine = Grid.from_layout(layout, FINE_M)
         blocked = fine.blocked.copy()

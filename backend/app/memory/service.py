@@ -4,29 +4,51 @@ Neither call ever raises: a memory problem is logged and the run goes on."""
 
 import logging
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
 from typing import Any
 
-from app.memory import record
+from app.layout import Layout
+from app.memory import lookup, record
 from app.memory.embedder import Embedder, ModelMissing, OnnxBgeM3, cached_folder
+from app.memory.problem import problem_of
 from app.memory.store import FixStore
 from app.settings import Settings
 
 log = logging.getLogger(__name__)
 
 
+class _Lazy:
+    """The embedder, made at the first text it is asked to embed; a failed make turns memory off."""
+
+    def __init__(self, make: Callable[[], Embedder], failed: Callable[[], None]) -> None:
+        self._make, self._failed = make, failed
+        self._made: Embedder | None = None
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        if self._made is None:
+            try:
+                self._made = self._make()
+            except Exception:
+                self._failed()  # a model that does not load is not tried again
+                raise
+        return self._made.embed(texts)
+
+
 class FixMemory:
     """`embedder` makes the embedder on first use; without it the cached bge-m3 is used, and
-    memory is off, with one log line, when the model was never fetched."""
+    memory is off, with one log line, when the model was never fetched. `exclude_map_ids`: maps
+    whose fixes a lookup never shows (the eval's own maps)."""
 
     def __init__(
         self,
         store_dir: Path | None,
         embedder: Callable[[], Embedder] | None = None,
+        exclude_map_ids: Collection[str] = (),
     ) -> None:
         self.store_dir = store_dir
         self._make = embedder
+        self.exclude_map_ids = frozenset(exclude_map_ids)
         self._store: FixStore | None = None
         self._off = store_dir is None
         self._lock = threading.Lock()
@@ -56,13 +78,12 @@ class FixMemory:
         """The store, its embedder loaded on first use and kept."""
         with self._lock:
             if self._store is None and not self._off and self.store_dir is not None:
-                try:
-                    embedder = (self._make or OnnxBgeM3)()
-                except Exception:
-                    self._off = True  # a model that does not load is not tried again
-                    raise
+                embedder = _Lazy(self._make or OnnxBgeM3, self._turn_off)
                 self._store = FixStore(self.store_dir, embedder)
             return self._store
+
+    def _turn_off(self) -> None:
+        self._off = True
 
     def begin(self, **known: Any) -> dict[str, Any] | None:
         """The pending record of a card being applied (see `record.begin`); None when memory
@@ -88,3 +109,28 @@ class FixMemory:
             return False
         log.info("fix memory: stored %s", pending["id"])
         return True
+
+    def similar(
+        self,
+        *,
+        run_id: str,
+        round_no: int,
+        layout: Mapping[str, Any],
+        check: Mapping[str, Any],
+        playtest: Mapping[str, Any],
+    ) -> list[str]:
+        """The lines for the prompt: past fixes that fit this round's problem; [] when memory is
+        off, the store is empty or anything fails (said in the log)."""
+        try:
+            if not self._ready() or self.store_dir is None or not self.store_dir.exists():
+                return []
+            if (store := self._open()) is None:
+                return []
+            problem = problem_of(Layout.model_validate(layout), check, playtest, round_no)
+            found = lookup.pick(store, problem, round_no, run_id, self.exclude_map_ids)
+        except Exception as error:
+            log.warning("fix memory: no past fixes shown (%s: %s)", type(error).__name__, error)
+            return []
+        if found:
+            log.info("fix memory: showing %s", ", ".join(r["id"] for r in found))
+        return [lookup.shown_line(r) for r in found]

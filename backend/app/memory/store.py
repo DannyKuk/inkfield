@@ -2,7 +2,7 @@
 
 import json
 import threading
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -73,6 +73,27 @@ class FixStore:
             documents=[text],
             metadatas=[metadata_of(record)],
         )
+
+    def helped(
+        self, round_no: int, run_id: str, exclude_map_ids: Collection[str] = ()
+    ) -> list[dict[str, Any]]:
+        """The records of fixes that helped in this round, from other runs and not from the
+        excluded maps, in no fixed order."""
+        where: list[dict[str, Any]] = [
+            {"round": round_no},
+            {"helped": True},
+            {"run_id": {"$ne": run_id}},
+        ]
+        if exclude_map_ids:
+            where.append({"map_id": {"$nin": sorted(exclude_map_ids)}})
+        found = self._open().get(where={"$and": where}, include=["metadatas"])
+        return [json.loads(meta["record"]) for meta in found["metadatas"]]
+
+    def vectors(self, record_ids: list[str]) -> dict[str, list[float]]:
+        found = self._open().get(ids=record_ids, include=["embeddings"])
+        return {
+            i: [float(x) for x in v] for i, v in zip(found["ids"], found["embeddings"], strict=True)
+        }
 
     def get(self, record_id: str) -> dict[str, Any] | None:
         found = self._open().get(ids=[record_id], include=["metadatas"])

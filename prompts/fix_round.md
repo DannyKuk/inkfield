@@ -1,6 +1,6 @@
 ---
 name: fix_round
-version: "3"
+version: "4"
 model: openai/gpt-6-luna
 ---
 ## system
@@ -36,6 +36,6 @@ Propose exactly {proposals} different fixes, each 1 to {max_actions} actions. St
 
 Map:
 {map}
-
+{past_fixes}
 Fixes the checks refused earlier in this round (do not repeat them):
 {refused}

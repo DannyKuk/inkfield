@@ -112,6 +112,18 @@ The code is `backend/app/memory/`. Choices the sections above leave open:
 - **What #509 filters on**, as flat Chroma metadata: `round`, `helped`, `run_id`, `map_id`, `cause_<tag>`, `fixed_<tag>` (all true), `action_kinds`, `misses_before`, `misses_after`, `gap_before`, `gap_after`. The whole record is in `record` (JSON), the embedded text in the document.
 - **Fetching the model:** `cd backend && uv run python -m scripts.fetch_bge_m3`.
 
+## Settled while building the lookup (#509)
+
+The code is `backend/app/memory/lookup.py`, `FixMemory.similar` and the `fix_memory` prompt. Choices the sections above leave open:
+- **Nothing to show means no section at all**, not the word "none": the slot renders as an empty string and the request is byte-identical to the one without memory. A test compares the request with an empty store, a store that fails and memory off; the recorded runs replay unchanged.
+- **One kind of fix** is the fix line with its numbers masked: the same moves, cover heights, place words and role words. "Add 2 low covers 1.6 x 1.6 m, 9 m from the losing side's spawn" and "add 3 low covers 2 x 2 m, 9 m from the losing side's spawn" are one kind; a cover near X, a full cover or a second clause is another. This is what the example table needs (row 1 shows three cover fixes, rows 2 and 4 one move each).
+- **Chroma filters** on `round`, `helped`, `run_id` (not this run) and `map_id` (not the excluded maps); the tag check and the ranking run in code on the stored record. The embedding is asked for only when records tie on all four code keys, and the model loads at that first embedding, not at the first lookup. A missing store folder is not created and loads nothing.
+- **Once per round, before call 1**, in `propose_fixes`; both calls of the round get the same lines. A retry looks up again.
+- **The eval's own maps** are left out with `FixMemory(..., exclude_map_ids=...)`; the app leaves it empty, so the same drawing in another run is shown.
+- **A failing lookup** (store, model, numbers) gives no section and one warning line, and the round goes on.
+- **The "After:" line** names the side that lost before the fix, the band when the play is not fair, and the must rules still failing: "After: the losing side won 81.9% (far); must rules still failing: rule 3, rule 9."
+- **Prompt files:** the section's wording is `prompts/fix_memory.md`; `prompts/fix_round.md` (now version 4) has the `{past_fixes}` slot in its request, after the map. The version is not part of the recording key (the request body is), so no re-record is needed.
+
 ## Example cases (confirmed by the user, 2026-12-02)
 
 Run with the spike's store, the 38 hand-typed approved fixes, with other runs of the same map allowed. #509's tests recompute these cases from real records.

@@ -13,6 +13,7 @@ import pytest
 
 from app.agent.playtest_stage import PlaytestError
 from app.agent.runs import PipelineRunner, RunStatus
+from app.memory import lookup
 from app.memory.service import FixMemory
 from app.memory.store import FixStore
 from app.settings import Settings
@@ -215,3 +216,62 @@ def test_a_run_resumed_after_a_failed_playtest_stores_its_card_once(
     run_id, state = after_failed_playtest(settings, memory.memory, resume)
     assert memory.stored() == [f"{run_id}:0:1"] and state["fix_memory"] is None
     assert memory.made == 1
+
+
+# -- the lookup: past fixes in the round's request ----------------------------------------------
+
+
+def old_fix(folder: Path) -> dict[str, Any]:
+    """A helped round 1 fix of another run for this problem, stored in `folder`."""
+    drawn = PAPER.model_dump(mode="json")
+    pending = units.record.begin(
+        run_id="old",
+        pass_no=0,
+        round_no=1,
+        first_layout=drawn,
+        layout=drawn,
+        check=rounds.rules_check(PAPER),
+        playtest=rounds.PLAYTESTS[0],
+        card=units.card(PAPER, [{"action": "move_spawn", "spawn": "b", "to": [52.7, 18.7]}], 1),
+        version=2,
+    )
+    passing = {"rules": [{**r, "passed": True} for r in rounds.rules_check(PAPER)["rules"]]}
+    done = units.record.finish(pending, passing, units.play(0.5))
+    FixStore(folder, FakeEmbedder()).upsert(done)
+    return done
+
+
+def first_request(settings: Settings, round_parts, memory: FixMemory | None) -> list[str]:
+    round_parts.luna.seen.clear()
+    drive(settings, memory, "option", "skip")
+    return [m.content for m in round_parts.luna.seen[0][1]]
+
+
+def test_the_request_is_the_same_with_an_empty_store_and_with_memory_off(
+    settings: Settings, round_parts, memory: Memory
+) -> None:
+    off = first_request(settings, round_parts, FixMemory(None))
+    empty = first_request(settings, round_parts, memory.memory)
+    assert empty == off and "hints only" not in empty[1]
+
+
+def test_a_past_fix_of_another_run_is_in_the_request_once_the_store_has_one(
+    settings: Settings, round_parts, memory: Memory
+) -> None:
+    off = first_request(settings, round_parts, FixMemory(None))
+    done = old_fix(memory.folder)
+    got = first_request(settings, round_parts, memory.memory)
+    assert got[0] == off[0]  # the system text is untouched
+    assert "Fixes that helped other maps in this round" in got[1]
+    assert f"- {lookup.shown_line(done)}" in got[1]
+    assert len(round_parts.luna.seen) == 1  # the goal was met: no second call
+
+
+def test_a_store_that_fails_leaves_the_request_as_it_was(
+    settings: Settings, round_parts, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    off = first_request(settings, round_parts, FixMemory(None))
+    (tmp_path / "broken").write_text("not a store")
+    with caplog.at_level(logging.WARNING, logger="app.memory"):
+        got = first_request(settings, round_parts, FixMemory(tmp_path / "broken", FakeEmbedder))
+    assert got == off and "no past fixes shown" in caplog.text

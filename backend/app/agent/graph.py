@@ -167,9 +167,22 @@ def build_graph(
         # runs, so neither a resume nor a round cut short pays for a call twice.
         real = settings.fix_rounds == "luna"
         pass_no = current_pass(state)
+        run_id = config["configurable"]["thread_id"]
+        past = (
+            await asyncio.to_thread(
+                memory.similar,
+                run_id=run_id,
+                round_no=state["round"],
+                layout=current_layout(state),
+                check=state["check"],
+                playtest=state["playtest"],
+            )
+            if real
+            else []
+        )
         found, cost = await _to_the_end(
             fix_stage.propose_round if real else stubs.propose_round,
-            config["configurable"]["thread_id"],
+            run_id,
             state["round"],
             current_layout(state),
             state["check"],
@@ -179,6 +192,7 @@ def build_graph(
             settings,
             pass_no,
             state["layout_versions"][0]["layout"],  # where the read asked its questions
+            *([past] if real else []),
             on_cancel=stop.set,
         )
         return {"fix_round": found, "cost_usd": cost}

@@ -16,8 +16,8 @@ from app.bots.arena import placed
 from app.bots.playtest import (
     KILL_ZONE_CELL_M,
     NEAR_X_M,
+    PLACED_MAX_BLOCKERS,
     PLACED_MAX_CELLS,
-    PLACED_MAX_SIGHT,
     PLACEMENTS,
     arenas,
     capped_prefix,
@@ -297,12 +297,22 @@ def test_a_large_map_plays_as_drawn(monkeypatch):
     assert built == [((side - 0.5, side - 0.5), p) for p in PLACEMENTS]
 
 
-def test_a_map_with_much_sight_work_plays_as_drawn(paper):
-    cells = 160 * 120
-    edges = len(paper.walls) + sum(len(c.points) for c in paper.covers)
-    assert placeable(paper) and cells * edges < PLACED_MAX_SIGHT
-    walls = paper.walls * math.ceil(PLACED_MAX_SIGHT / cells / len(paper.walls))
-    assert not placeable(paper.model_copy(update={"walls": walls}))
+def test_a_map_over_the_blocker_cap_plays_as_drawn(paper, monkeypatch):
+    def with_blockers(n: int) -> Layout:
+        edges = len(paper.walls) + sum(len(c.points) for c in paper.covers)
+        return paper.model_copy(update={"walls": paper.walls + paper.walls[:1] * (n - edges)})
+
+    built = []
+    monkeypatch.setattr(
+        "app.bots.playtest.Arena", lambda layout, counts=None, offset=None: built.append(offset)
+    )
+    assert placeable(with_blockers(PLACED_MAX_BLOCKERS))
+    arenas(with_blockers(PLACED_MAX_BLOCKERS))
+    assert built == list(PLACEMENTS)
+    built.clear()
+    assert not placeable(with_blockers(PLACED_MAX_BLOCKERS + 1))
+    arenas(with_blockers(PLACED_MAX_BLOCKERS + 1))
+    assert built == [None]
 
 
 def test_a_thin_sheet_at_the_side_cap_plays_on_its_placements():

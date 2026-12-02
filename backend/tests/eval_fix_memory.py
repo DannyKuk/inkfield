@@ -29,7 +29,7 @@ from app.fixes.rank import gap as play_gap
 from app.layout import Layout
 from app.llm.cost import load_prices, load_reserve, price_of
 from app.llm.factory import make_llm
-from app.llm.recording import Cassette, ReplayMiss, record_transport, replay_transport, request_key
+from app.llm.recording import Cassette, ReplayMiss, replay_transport, request_key
 from app.memory.fix_text import fix_line
 from app.memory.lookup import NUMBER
 from app.memory.problem import Roles, problem_of
@@ -49,6 +49,7 @@ VARIANTS = {"no-cover-b": "no-cover-a", "x-near-a": "x-near-b"}  # variant -> or
 ARMS = ("off", "on")  # off first: the on arm replays what the two arms share
 NEVER = 5  # rounds to the goal when it is never met
 CAP_USD = 0.25
+LUNA = "openai/gpt-6-luna"
 
 
 def flip(value: float, width: float) -> float:
@@ -104,7 +105,9 @@ class Tally:
     """What the eval spends and sees, over every run; `spent` is the live Luna spend."""
 
     cap: float
-    spent: float = 0.0
+    prior: float = 0.0  # what earlier invocations paid, from their recordings
+    spent: float = field(init=False)  # prior + this invocation's: what the cap is held against
+    broken: str | None = None  # a paid answer that cannot be counted: nothing more is sent
     needed: list[str] = field(default_factory=list)  # keys of requests that had no recording
     capped: bool = False
     label: str = ""
@@ -114,9 +117,12 @@ class Tally:
     seconds: dict[tuple[str, int], float] = field(default_factory=dict)
     notes: dict[tuple[str, int], Note] = field(default_factory=dict)
 
+    def __post_init__(self) -> None:
+        self.spent = self.prior
+
     @property
     def stopped(self) -> bool:
-        return bool(self.needed) or self.capped
+        return bool(self.needed) or self.capped or self.broken is not None
 
     def book(self, seconds: float, cost: float = 0.0) -> None:
         k = (self.label, self.round_no)
@@ -130,32 +136,60 @@ class CapReached(Exception):
     """The next request could push the live spend past the cap; it is not sent."""
 
 
-class EvalTransport(httpx.BaseTransport):
-    """Replays a recorded request; sends and records a new one only when live, within the cap."""
+class CostMissing(RuntimeError):
+    """A paid answer without `usage.cost`: the spend cannot be counted, so the eval stops."""
 
-    def __init__(self, cassette: Cassette, tally: Tally, live: bool, worst: float) -> None:
+
+def _ok(record: Mapping[str, Any]) -> bool:
+    return 200 <= record["http"]["status"] < 300
+
+
+class EvalTransport(httpx.BaseTransport):
+    """Replays a recorded 2xx answer; sends a new request and saves its 2xx answer only when
+    live, within the cap. An error answer is never saved and never replayed."""
+
+    def __init__(
+        self,
+        cassette: Cassette,
+        tally: Tally,
+        live: bool,
+        worst: float,
+        inner: httpx.BaseTransport | None = None,
+    ) -> None:
         self.cassette, self.tally, self.live, self.worst = cassette, tally, live, worst
-        self.replay, self.record = replay_transport(cassette), record_transport(cassette)
+        self.replay = replay_transport(cassette)
+        self.inner = inner or httpx.HTTPTransport()
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
         key = request_key(body)
-        if found := self.cassette.get(key):
+        if (found := self.cassette.get(key)) and _ok(found):
             self.tally.book(float(found.get("seconds") or 0.0))
             return self.replay.handle_request(request)
         if not self.live:
             if key not in self.tally.needed:
                 self.tally.needed.append(key)
             raise ReplayMiss(key, str(body.get("model")), self.cassette.folder)
+        if self.tally.broken is not None:
+            raise CostMissing(self.tally.broken)
         if self.tally.spent + self.worst > self.tally.cap:
             self.tally.capped = True
             raise CapReached(f"${self.tally.spent:.4f} spent, cap ${self.tally.cap}")
         started = time.monotonic()
-        response = self.record.handle_request(request)
-        usage = (json.loads(response.content) or {}).get("usage") or {}
-        cost = float(usage.get("cost") or 0.0)
-        self.tally.book(time.monotonic() - started, cost)
-        print(f"  live request: ${cost:.6f}, total ${self.tally.spent:.6f}", flush=True)
+        response = self.inner.handle_request(request)
+        response.read()
+        seconds = time.monotonic() - started
+        if not 200 <= response.status_code < 300:
+            return response  # a 429 or a 5xx is not this request's answer: not saved
+        answer = json.loads(response.content)
+        self.cassette.record(request.url.path, body, response.status_code, answer, seconds)
+        cost = (answer.get("usage") or {}).get("cost") if isinstance(answer, dict) else None
+        if cost is None:
+            self.tally.book(seconds)
+            self.tally.broken = f"the paid answer {key} has no usage.cost"
+            raise CostMissing(self.tally.broken)
+        self.tally.book(seconds, float(cost))
+        print(f"  live request: ${float(cost):.6f}, total ${self.tally.spent:.6f}", flush=True)
         return response
 
 
@@ -222,14 +256,11 @@ def shown_kinds(lines: list[str]) -> set[str]:
     return {NUMBER.sub("#", m.group(1)) for line in lines if (m := FIX_LINE_TAIL.search(line))}
 
 
-def kind_of_actions(note: Note, round_no: int, actions: list[Any]) -> str | None:
+def kind_of_actions(note: Note, round_no: int, actions: list[Any]) -> str:
     """The kind of fix a list of actions is, in the words a record would have."""
-    try:
-        before = Layout.model_validate(note.layout)
-        loser = problem_of(before, note.check, note.playtest, round_no)["losing_side"]
-        return NUMBER.sub("#", fix_line(before, actions, note.check, Roles(loser)))
-    except Exception:
-        return None
+    before = Layout.model_validate(note.layout)
+    loser = problem_of(before, note.check, note.playtest, round_no)["losing_side"]
+    return NUMBER.sub("#", fix_line(before, actions, note.check, Roles(loser)))
 
 
 def round_facts(note: Note | None, round_no: int, approved: dict | None) -> dict[str, Any]:
@@ -307,13 +338,13 @@ def summarise(
         if goal is None and step.goal_met:
             goal = step.round
     last = done.steps[-1]
-    failed = [r["round"] for r in rounds if r["problem"] == "failed"]
+    failed = [r["round"] for r in rounds if r["problem"] == "failed" or r.get("stopped")]
     return {
         "map": name,
         "arm": arm,
         "repeat": repeat,
         "valid": not failed and not tally.stopped,
-        "failed_rounds": failed,
+        "failed_rounds": failed,  # a call or a request failed there: the run is not comparable
         "status": str(done.status),
         "rounds_to_goal": goal if goal is not None else NEVER,
         "goal_met": goal is not None,
@@ -334,6 +365,17 @@ def worst_request(settings: Settings) -> float:
     return max(load_reserve(), price_of(settings.model, 3000, MAX_OUTPUT_TOKENS, load_prices()))
 
 
+def incomplete(name: str, arm: str, repeat: int, why: str, start: Any) -> dict[str, Any]:
+    return {
+        "map": name,
+        "arm": arm,
+        "repeat": repeat,
+        "valid": False,
+        "stopped": why,
+        "start": start,
+    }
+
+
 def one_run(
     name: str,
     arm: str,
@@ -350,7 +392,7 @@ def one_run(
     round_worst = ROUND_BUDGET_USD + transport.worst  # the cap is checked before each request
 
     def may_start(n: int) -> bool:
-        if tally.needed:
+        if tally.needed or tally.broken is not None:
             return False
         if transport.live and tally.spent + round_worst > tally.cap:
             tally.capped = True
@@ -358,6 +400,8 @@ def one_run(
             return False
         return True
 
+    if not may_start(1):
+        return incomplete(name, arm, repeat, "cap" if tally.capped else "no recording", None)
     GAMES.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp, luna_through(transport):
         update = {"data_dir": Path(tmp), "fix_rounds": "luna"}
@@ -372,14 +416,8 @@ def one_run(
                 record_games=True,
             )
         except ReplayMiss:  # the run needs a request that is not recorded: it ends here
-            return {
-                "map": name,
-                "arm": arm,
-                "repeat": repeat,
-                "valid": False,
-                "stopped": "no recording",
-                "start": start_of(tally.notes[label, 1]) if (label, 1) in tally.notes else None,
-            }
+            note = tally.notes.get((label, 1))
+            return incomplete(name, arm, repeat, "no recording", start_of(note) if note else None)
     return summarise(name, arm, repeat, done, tally, label)
 
 
@@ -419,8 +457,29 @@ def settings_for(live: bool, folder: Path) -> Settings:
     if live:
         if os.environ.get("MODEL_MODE") != "record":
             raise SystemExit("--live makes paid calls: also set MODEL_MODE=record")
-        return Settings().model_copy(update={"recordings_dir": folder})
+        pinned = {  # the environment never moves a paid call off Luna, nor adds one
+            "recordings_dir": folder,
+            "scene_dressing": "off",
+            "llm_provider": "openrouter",
+            "model": LUNA,
+        }
+        return Settings().model_copy(update=pinned)
     return replay_settings(recordings_dir=folder)
+
+
+def paid_before(recordings: Path, strict: bool) -> float:
+    """What the recordings under `recordings` cost: every earlier invocation's paid answers.
+    `strict`: a saved answer without `usage.cost` is an error, not a free one."""
+    total = 0.0
+    for path in sorted(recordings.rglob("*.json")):
+        record = json.loads(path.read_text())
+        if not (isinstance(record, dict) and "key" in record and _ok(record)):
+            continue
+        cost = (record.get("usage") or {}).get("cost")
+        if cost is None and strict:
+            raise RuntimeError(f"{path.name} has no usage.cost: its spend cannot be counted")
+        total += float(cost or 0.0)
+    return round(total, 9)
 
 
 def cassette_for(settings: Settings) -> Cassette:
@@ -439,7 +498,8 @@ def run_eval(
 ) -> dict[str, Any]:
     _no_variant_in_seed()
     seeded = seed(store, embedder, say)
-    tally = Tally(cap)
+    prior = paid_before(recordings, strict=live)
+    tally = Tally(cap, prior=prior)
     runs: list[dict[str, Any]] = []
     with watching(tally), no_blender():
         for repeat in range(1, repeats + 1):  # one recordings folder per repeat, both arms in it
@@ -467,12 +527,15 @@ def run_eval(
     if tally.needed:
         stop = f"stopped: no recording for request {tally.needed[0]} (in {runs[-1]['map']}, "
         stop += f"{runs[-1]['arm']}, repeat {runs[-1]['repeat']}); run with --live to record it"
+    elif tally.broken:
+        stop = f"stopped: {tally.broken}"
     elif tally.capped:
         stop = f"stopped: the ${cap} cap would be passed (${tally.spent:.4f} spent)"
     return {
         "mode": "live" if live else "replay",
         "cap_usd": cap,
-        "live_spend_usd": round(tally.spent, 6),
+        "paid_total_usd": round(tally.spent, 6),  # every invocation's: the real bill
+        "paid_this_invocation_usd": round(tally.spent - prior, 6),
         "stopped": stop,
         "seed": seeded,
         "runs": runs,
@@ -485,32 +548,42 @@ def _mean(values: list[float]) -> float:
 
 def markdown(result: Mapping[str, Any]) -> str:
     rows = [
-        "| Map | Memory | Repeat | Rounds to goal | Misses at end | Requests | Spend | Luna s |"
-        " Refusals | Call 1 found a card | Shown, round by round |",
-        "|---|---|---|---|---|---|---|---|---|---|---|",
+        f"Luna paid: ${result['paid_total_usd']:.4f} in all invocations "
+        f"(${result['paid_this_invocation_usd']:.4f} in this one), cap ${result['cap_usd']}. "
+        "Spend is what the run's requests cost; paid is what was billed live.",
+        "",
+        "| Map | Memory | Repeat | Rounds to goal | Misses at end | Requests | Spend | Paid |"
+        " Luna s | Refusals | Call 1 found a card | Shown, round by round |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in result["runs"]:
         if "rounds" not in r:
-            rows.append(f"| {r['map']} | {r['arm']} | {r['repeat']} | no recording | | | | | | | |")
+            why = f"stopped: {r['stopped']}"
+            rows.append(f"| {r['map']} | {r['arm']} | {r['repeat']} | {why} | | | | | | | | |")
             continue
         rounds = r["rounds"]
         found = ", ".join(str(x["round"]) for x in rounds if x.get("call1_found_card")) or "-"
         shown = " ".join(str(x.get("shown", 0)) for x in rounds)
         goal = r["rounds_to_goal"] if r["goal_met"] else f"{NEVER} (never)"
-        flag = "" if r["valid"] else " (incomplete)"
+        flag = "" if r["valid"] else f" (not comparable: round {r['failed_rounds']} failed)"
         rows.append(
             f"| {r['map']} | {r['arm']} | {r['repeat']} | {goal}{flag} | {r['misses_end']} | "
-            f"{r['requests']} | ${r['spend_usd']:.4f} | {r['luna_seconds']} | {r['refusals']} | "
-            f"{found} | {shown or '-'} |"
+            f"{r['requests']} | ${r['spend_usd']:.4f} | ${r['live_usd']:.4f} | "
+            f"{r['luna_seconds']} | {r['refusals']} | {found} | {shown or '-'} |"
         )
-    rows += ["", "| Map | Memory | Runs | Requests | Spend | Rounds to goal | Refusals |"]
+    rows += [
+        "",
+        "| Map | Memory | Comparable runs | Requests | Spend | Rounds to goal | Refusals |",
+    ]
     rows += ["|---|---|---|---|---|---|---|"]
     for name in VARIANTS:
         for arm in ARMS:
-            got = [r for r in result["runs"] if r["map"] == name and r["arm"] == arm and r["valid"]]
-            if got:
+            every = [r for r in result["runs"] if r["map"] == name and r["arm"] == arm]
+            got = [r for r in every if r["valid"]]
+            if every:
                 rows.append(
-                    f"| {name} | {arm} | {len(got)} | {_mean([r['requests'] for r in got])} | "
+                    f"| {name} | {arm} | {len(got)} of {len(every)} | "
+                    f"{_mean([r['requests'] for r in got])} | "
                     f"${_mean([r['spend_usd'] for r in got]):.4f} | "
                     f"{_mean([r['rounds_to_goal'] for r in got])} | "
                     f"{_mean([r['refusals'] for r in got])} |"
@@ -587,7 +660,10 @@ def main(argv: list[str] | None = None) -> int:
     out = args.out or (EVAL_DIR if args.live else work)
     write_results(result, out)
     print(markdown(result))
-    print(f"live spend ${result['live_spend_usd']:.6f} of ${args.cap} | results in {out}")
+    print(
+        f"paid ${result['paid_total_usd']:.6f} in all invocations, "
+        f"${result['paid_this_invocation_usd']:.6f} in this one, cap ${args.cap} | results in {out}"
+    )
     if result["stopped"]:
         print(result["stopped"])
         return 2

@@ -63,39 +63,128 @@ def test_the_seed_runs_memory_writes_and_never_looks_up(tmp_path):
     assert isinstance(memory, FixMemory) and memory.enabled
 
 
-def recorded_request() -> dict:
-    folder = Path(__file__).parent / "fixtures" / "recorded"
-    return json.loads(next(folder.rglob("*.json")).read_text())["http"]["request"]
-
-
 def request_of(body: dict) -> httpx.Request:
     return httpx.Request("POST", "https://x.test/chat", content=json.dumps(body).encode())
 
 
+NEW = {"model": "openai/gpt-6-luna", "messages": [{"role": "user", "content": "new"}]}
+
+
+def answer(cost: float | None = 0.002) -> dict:
+    usage = {} if cost is None else {"cost": cost}
+    return {"choices": [{"message": {"role": "assistant", "content": "ok"}}], "usage": usage}
+
+
+class Inner(httpx.BaseTransport):
+    """What the provider says; counts the requests it gets."""
+
+    def __init__(self, status: int = 200, body: dict | None = None) -> None:
+        self.status, self.body, self.sent = status, body if body is not None else answer(), 0
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        self.sent += 1
+        return httpx.Response(self.status, json=self.body, request=request)
+
+
+def keep(folder: Path, body: dict, status: int = 200, cost: float | None = 0.002) -> None:
+    usage = {} if cost is None else {"cost": cost}
+    Cassette(folder).put(
+        {
+            "key": request_key(body),
+            "model": body["model"],
+            "seconds": 1.5,
+            "usage": usage,
+            "http": {"status": status, "request": {"path": "/chat", "body": body}, "response": {}},
+        }
+    )
+
+
 def test_a_recorded_request_replays_and_a_missing_one_is_noted_not_sent(tmp_path):
-    folder = Path(__file__).parent / "fixtures" / "recorded"
+    keep(tmp_path, {"model": "m", "messages": []})
     tally = ev.Tally(cap=0.25)
-    transport = ev.EvalTransport(Cassette(folder), tally, live=False, worst=0.01)
-    transport.handle_request(request_of(recorded_request()["body"]))
-    assert tally.spent == 0.0 and tally.needed == []
-    other = {"model": "openai/gpt-6-luna", "messages": [{"role": "user", "content": "new"}]}
+    transport = ev.EvalTransport(Cassette(tmp_path), tally, live=False, worst=0.01, inner=Inner())
+    transport.handle_request(request_of({"model": "m", "messages": []}))
+    assert tally.spent == 0.0 and tally.needed == [] and tally.seconds[("", 0)] == 1.5
     with pytest.raises(ReplayMiss):
-        transport.handle_request(request_of(other))
-    assert tally.needed == [request_key(other)]
+        transport.handle_request(request_of(NEW))
+    assert tally.needed == [request_key(NEW)] and transport.inner.sent == 0
 
 
 def test_a_live_request_past_the_cap_is_not_sent(tmp_path):
-    tally = ev.Tally(cap=0.05, spent=0.045)
-    transport = ev.EvalTransport(Cassette(tmp_path), tally, live=True, worst=0.01)
+    tally = ev.Tally(cap=0.05, prior=0.045)
+    inner = Inner()
+    transport = ev.EvalTransport(Cassette(tmp_path), tally, live=True, worst=0.01, inner=inner)
     with pytest.raises(ev.CapReached):
-        transport.handle_request(request_of({"model": "m", "messages": []}))
-    assert tally.capped and tally.spent == 0.045
+        transport.handle_request(request_of(NEW))
+    assert tally.capped and tally.spent == 0.045 and inner.sent == 0
+
+
+def test_a_live_answer_is_saved_counted_and_then_replayed(tmp_path):
+    tally, inner = ev.Tally(cap=0.25), Inner()
+    transport = ev.EvalTransport(Cassette(tmp_path), tally, live=True, worst=0.01, inner=inner)
+    transport.handle_request(request_of(NEW))
+    assert tally.spent == pytest.approx(0.002) and inner.sent == 1
+    transport.handle_request(request_of(NEW))  # the same request again is not paid for
+    assert tally.spent == pytest.approx(0.002) and inner.sent == 1
+
+
+@pytest.mark.parametrize("status", [429, 500, 503])
+def test_an_error_answer_is_not_saved(tmp_path, status):
+    tally, inner = ev.Tally(cap=0.25), Inner(status, {"error": "busy"})
+    transport = ev.EvalTransport(Cassette(tmp_path), tally, live=True, worst=0.01, inner=inner)
+    assert transport.handle_request(request_of(NEW)).status_code == status
+    assert list(tmp_path.rglob("*.json")) == [] and tally.spent == 0.0
+
+
+def test_an_error_answer_already_recorded_is_not_replayed(tmp_path):
+    keep(tmp_path, NEW, status=429, cost=None)
+    replay = ev.EvalTransport(Cassette(tmp_path), ev.Tally(cap=1), False, 0.01, inner=Inner())
+    with pytest.raises(ReplayMiss):
+        replay.handle_request(request_of(NEW))
+    live = ev.EvalTransport(Cassette(tmp_path), ev.Tally(cap=1), True, 0.01, inner=Inner())
+    live.handle_request(request_of(NEW))  # asked again, and now the good answer is kept
+    assert Cassette(tmp_path).get(request_key(NEW))["http"]["status"] == 200
+
+
+def test_a_paid_answer_without_a_cost_stops_the_eval(tmp_path):
+    tally, inner = ev.Tally(cap=0.25), Inner(body=answer(cost=None))
+    transport = ev.EvalTransport(Cassette(tmp_path), tally, live=True, worst=0.01, inner=inner)
+    with pytest.raises(ev.CostMissing):
+        transport.handle_request(request_of(NEW))
+    assert tally.stopped and "usage.cost" in tally.broken
+    other = {**NEW, "messages": []}
+    with pytest.raises(ev.CostMissing):
+        transport.handle_request(request_of(other))
+    assert inner.sent == 1  # nothing more is sent
+
+
+def test_what_earlier_invocations_paid_counts_against_the_cap(tmp_path):
+    keep(tmp_path / "rep1", NEW, cost=0.1)
+    keep(tmp_path / "rep2", {**NEW, "messages": []}, cost=0.12)
+    keep(tmp_path / "rep2", {**NEW, "messages": [1]}, status=429, cost=0.5)  # an error: free
+    assert ev.paid_before(tmp_path, strict=True) == pytest.approx(0.22)
+    assert ev.paid_before(tmp_path / "none", strict=True) == 0.0
+    keep(tmp_path / "rep3", {**NEW, "messages": [2]}, cost=None)
+    with pytest.raises(RuntimeError, match="usage.cost"):
+        ev.paid_before(tmp_path, strict=True)
+    assert ev.paid_before(tmp_path, strict=False) == pytest.approx(0.22)
 
 
 def test_the_live_mode_needs_record_mode(monkeypatch, tmp_path):
     monkeypatch.setenv("MODEL_MODE", "replay")
     with pytest.raises(SystemExit):
         ev.settings_for(True, tmp_path)
+
+
+def test_the_live_settings_pin_luna_and_no_scene_dressing(monkeypatch, tmp_path):
+    monkeypatch.setenv("MODEL_MODE", "record")
+    monkeypatch.setenv("SCENE_DRESSING", "luna")
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("MODEL", "some/other-model")
+    settings = ev.settings_for(True, tmp_path)
+    assert settings.model_mode == "record" and settings.recordings_dir == tmp_path
+    assert (settings.scene_dressing, settings.llm_provider) == ("off", "openrouter")
+    assert settings.model == "openai/gpt-6-luna"
 
 
 def test_the_eval_recordings_are_outside_the_tests_recordings():

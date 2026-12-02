@@ -8,6 +8,8 @@ Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = th
 
 The bots now play each map at 4 sub-cell placements and pool the rounds ([bots](../decisions/bots.md#four-placements-of-the-drawing-pooled-2026-12-02-480)), so every seeded game changed, and the proposer prompt is `fix_round` v3 (#491). Recorded together with the rest of the batch merged (#455, #448, #450, #461, #483, #459, #490, #460, #449, #482), so the changes below are not #480's alone; #455 refuses fixes that would change ground called outside, which the paper sample has.
 
+**Why the paper run now misses the goal (checked 2026-12-02, replay only):** every proposal of rounds 1, 2 and 4 was scored again with the placements forced off (played as drawn). The refusals, the misses and the cards are the same either way, and no spawn or X move becomes a card; shares differ only on far-unfair wall options. So the new outcome comes from Luna's new answers (spawns refused by validation, X moves that fix no rule), not from the placements.
+
 **Before → after:**
 - **Paper:** only rule 3 failed after round 4 (spawn B moved, X moved, cover 1 shrunk to 60%, fair, gap 1.2) → **rules 1, 2, 3 and 5 still fail** (rounds 1 and 2 have no safe change; round 3 shrinks cover 1 to 50%, which fixes rule 9; fair, gap 1.4). Requests 36 → 39. The goal was met in neither.
 - **No cover on A:** as drawn gap 36.4 → 40.6 (spawn A side 14.4 → 9.6%); goal met in round 4 either way: remove covers 4 to 6 → round 3 adds 3 low covers (gap 20.5), round 4 adds two walls of 8 and 9 m (gap 1.5). Requests 29 → 25.

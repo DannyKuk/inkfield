@@ -76,8 +76,9 @@ def same_places(found: list, expected: list) -> bool:
 
 # r167: a strip's width exactly 0.45 m read as a seam or not; r313: a cut ending an ulp short of a
 # strip's end left a strip of no length; s96: two edges' ends meeting an ulp apart made a strip of
-# no length or none; i296: a lane exactly 1.95 m long read as 2 m or not
-@pytest.mark.parametrize("key", ["r167-0", "r313-1", "s96-0", "i296-0"])
+# no length or none; i296: a lane exactly 1.95 m long read as 2 m or not; r566: a gap 0.15 m from a
+# wall's centre line read as through it or not
+@pytest.mark.parametrize("key", ["r167-0", "r313-1", "r566-1", "s96-0", "i296-0"])
 def test_rule9_groups_the_same_after_float_noise(key: str) -> None:
     seed = int(key[1:].split("-")[0])
     if key[0] == "s":

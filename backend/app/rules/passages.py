@@ -822,26 +822,12 @@ def at_bends(index: Index, gap: Gap) -> bool:
 
 
 def _wall_ends(index: Index, gap: Gap) -> bool:
-    """Does the gap run from one wall's end to another wall's end (a fence's corner is none)?"""
-    ends = [_run_ends(index, p) for p in (gap.a, gap.b)]
+    """Does the gap run from one wall's end to another wall's end?"""
+    ends = [
+        {n for n, *_ in _vertices(index, p) if index.items[n].polygon is None}
+        for p in (gap.a, gap.b)
+    ]
     return bool(ends[0]) and bool(ends[1]) and ends[0] != ends[1]
-
-
-def _run_ends(index: Index, p: Point) -> set[int]:
-    """The walls whose run (not a fence along it) ends at this gap end."""
-    x, y = p
-    found = set()
-    for n in index.near_box((x - 0.5, y - 0.5, x + 0.5, y + 0.5)):
-        item = index.items[n]
-        if item.polygon is not None:
-            continue
-        fence = {k for ks, outline in item.parts if outline is not None for k in ks}
-        for k, e in enumerate(item.edges):
-            for vx, vy in ((e[0], e[1]), (e[2], e[3])):
-                if k not in fence and (vx, vy) not in item.inner:
-                    if hypot(x - vx, y - vy) <= item.radius + ON_M:
-                        found.add(n)
-    return found
 
 
 def _vertices(index: Index, p: Point) -> set[tuple]:

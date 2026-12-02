@@ -4,7 +4,9 @@ from pathlib import Path
 import pytest
 from langchain_core.utils.function_calling import convert_to_openai_tool
 
+from app.fixes.actions import ActionRefused, parse_actions
 from app.fixes.tools import MAX_CALLS, FixTools
+from app.fixes.validate import validate
 from app.layout import Layout
 from app.rules.sight import Sight
 
@@ -57,6 +59,29 @@ def test_rule_check_reports_what_a_move_fixes(tools):
     assert fixed["passed"] is True and "why" not in fixed
     failing = next(r for r in out["rules"] if r["id"] == 1)
     assert failing["why"] and len(failing["why"]) <= 200
+
+
+# Actions validation refused in the recorded paper run, plus a move over the cap.
+REFUSED = {
+    "clearance": (1, {"action": "move_spawn", "spawn": "b", "to": [57.5, 29.5]}),
+    "on cover": (1, {"action": "move_spawn", "spawn": "b", "to": [58, 20]}),
+    "on wall": (2, {"action": "move_objective", "to": [39.0, 26.1]}),
+    "keep-out": (3, {"action": "add_cover", "centre": [46, 26], "size": [3, 3], "height": "full"}),
+    "move cap": (2, {"action": "move_objective", "to": [10, 10]}),
+}
+
+
+@pytest.mark.parametrize(("round_no", "action"), REFUSED.values(), ids=REFUSED)
+def test_rule_check_says_what_validation_would_refuse(round_no, action):
+    with pytest.raises(ActionRefused) as why:
+        validate(PAPER, round_no, parse_actions(round_no, [action]))
+    out = json.loads(FixTools(PAPER, round_no).rule_check(js(action)))
+    assert out["refused"] == str(why.value) and len(out["refused"]) <= 200
+    assert {"failing_now", "failing_after", "fixed", "broken", "rules"} <= set(out)
+
+
+def test_rule_check_stays_quiet_when_validation_accepts(tools):
+    assert "refused" not in json.loads(tools.rule_check(js(MOVE_B)))
 
 
 def test_rule_check_takes_the_answers_action_shape(tools):

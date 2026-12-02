@@ -535,3 +535,7 @@ The paper sample's recorded snaps take 0.25 s each (the cover beside X 0.7 s).
 | Spawn B on wall 11 at (39, 26.1) | constructed, paper | – | no | nothing valid within 3 m |
 
 **On the recordings (replay):** paper refusals 11 → 5 (spawn A over 3 m from a valid spot, alone and with B, and 3 rules made worse); X near B 3 → 3 (move cap); no cover on A 0 → 0. The 43 accepted proposals are unchanged. The paper run's second request of round 1 changes, so the run needs re-recording, about $0.033, after the user's OK. Until then its recorded-run test and the end-to-end test are marked as expected to fail.
+
+## `rule_check` says when validation would refuse the checked proposal (#511)
+
+**Decision (user, 2026-12-02):** `rule_check` replied clean to spots that validation then refused (7 of the 11 refusals in the recorded runs had been checked first). Its reply now adds a `refused` line, validation's own one-line reason, when the checked actions would be refused by a spot check: on or under 2 m from a wall or cover, a new cover or wall under 4 m from a spawn or X, a move over the cap (also off the map and the `outside` answers). It reads the first reason validation gives (`check_spots` on the map the questions were asked on), so the tool and the later refusal say the same words. No hint and no nearest spot; the snap stays at validation. The reply is otherwise unchanged and the tool's description text too. A rule made worse is still shown by the rules in the reply, not as `refused`. Code: `FixTools.rule_check`. Tests: `test_fix_tools.py`.

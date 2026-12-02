@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from app.fixes.actions import ROUND_KINDS, ActionRefused, apply_actions, parse_actions
 from app.fixes.answer import plain_action
 from app.fixes.config import load_config
+from app.fixes.validate import check_spots
 from app.layout import Layout, Point
 from app.prompts import load_prompt
 from app.rules.base import RuleContext, RuleResult, load_rules
@@ -68,8 +69,15 @@ class FixTools:
     Every bad input comes back as a short `error:` or `refused:` string, never an exception.
     """
 
-    def __init__(self, layout: Layout, round_no: int, max_calls: int | None = None):
+    def __init__(
+        self,
+        layout: Layout,
+        round_no: int,
+        max_calls: int | None = None,
+        asked: Layout | None = None,
+    ):
         self.layout = layout
+        self.asked = asked
         self.round_no = round_no
         self.max_calls = MAX_CALLS if max_calls is None else max_calls
         self.calls = 0
@@ -142,16 +150,18 @@ class FixTools:
         broken = [i for i in after if before[i].passed and not after[i].passed]
         failing = [i for i in after if not after[i].passed]
         shown = sorted({*fixed, *broken, *failing})
-        return json.dumps(
-            {
-                "failing_now": [i for i in before if not before[i].passed],
-                "failing_after": failing,
-                "fixed": fixed,
-                "broken": broken,
-                "rules": [_rule_entry(after[i], before[i]) for i in shown],
-            },
-            separators=(",", ":"),
-        )
+        report: dict[str, Any] = {
+            "failing_now": [i for i in before if not before[i].passed],
+            "failing_after": failing,
+            "fixed": fixed,
+            "broken": broken,
+            "rules": [_rule_entry(after[i], before[i]) for i in shown],
+        }
+        try:  # the spot checks validation runs before the rules
+            check_spots(self.layout, after_layout, self.asked)
+        except ActionRefused as err:
+            report["refused"] = _clip(str(err))
+        return json.dumps(report, separators=(",", ":"))
 
     def line_of_sight(self, from_x: Any, from_y: Any, to_x: Any, to_y: Any) -> str:
         if (out := self._spend()) is not None:

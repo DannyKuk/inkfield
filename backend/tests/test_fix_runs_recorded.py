@@ -71,6 +71,8 @@ def test_no_cover_on_a_is_fair_after_adding_covers_and_two_walls(tmp_path):
     assert done.cost_usd == pytest.approx(NO_COVER_COST, abs=1e-6)
 
 
+# A rule_check reply now carries validation's refusal: re-record the run.
+@pytest.mark.xfail(raises=ReplayMiss, strict=True, reason="needs the X near B run re-recorded")
 def test_x_near_b_is_fair_after_moving_spawn_a_and_x(tmp_path):
     done = run("x-near-b", tmp_path)
     steps = done.steps

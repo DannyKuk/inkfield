@@ -29,6 +29,7 @@ MARKER_NAMES = {"spawn_a": "spawn A", "spawn_b": "spawn B", "objective": "X"}
 _EPS = 1e-6
 _ON_WALL_M = 0.05  # a wall end this close to an old wall's line is a piece of that wall
 _GROWS = "the change would take ground off the map beyond what was called outside"
+_BACK = "the change would bring ground called outside back onto the map"
 
 
 def validate(
@@ -72,7 +73,7 @@ def check_change(
     _check_on_map(before, after, grid)
     _check_clearance(before, after)
     _check_keep_out(before, after)
-    _check_outside_answers(after, before if asked is None else asked)
+    _check_outside_answers(before, after, before if asked is None else asked, grid)
     return _check_no_regression(before, after, before_results)
 
 
@@ -106,9 +107,10 @@ def _check_called_outside(before: Layout, after: Layout, grid: Grid) -> None:
             )
 
 
-def _check_outside_answers(after: Layout, asked: Layout) -> None:
+def _check_outside_answers(before: Layout, after: Layout, asked: Layout, grid: Grid) -> None:
     """Each `outside` answer, alone and together, names no ground beyond what it named on `asked`,
-    the map the questions were asked on, measured as an editor save measures it."""
+    the map the questions were asked on, measured as an editor save measures it; and the ground it
+    names that is off the map stays off."""
     if not after.outside:
         return
     open_after = uncovered(after)
@@ -120,6 +122,13 @@ def _check_outside_answers(after: Layout, asked: Layout) -> None:
             raise ActionRefused(_GROWS)
     if not takes_nothing_new(after, asked):
         raise ActionRefused(_GROWS)
+    ground = np.zeros(grid.shape, bool)
+    for point in after.outside:
+        if (then := named.get(tuple(point))) is not None:
+            rows, cols = min(then.shape[0], grid.shape[0]), min(then.shape[1], grid.shape[1])
+            ground[:rows, :cols] |= then[:rows, :cols]
+    if (ground & ~map_area(before, grid) & map_area(after, grid)).any():
+        raise ActionRefused(_BACK)
 
 
 @lru_cache(maxsize=4)

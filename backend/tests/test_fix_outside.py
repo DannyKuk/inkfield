@@ -167,3 +167,34 @@ def test_the_graph_hands_the_round_the_map_as_read(
     answer(settings, started.id, started.question["interrupt_id"], "move_spawn_b")  # round 2
     versions = state_of(settings, started.id)["layout_versions"]
     assert len(versions) == 2 and seen == [versions[0]["layout"]] * 2
+
+
+BACK = "the change would bring ground called outside back onto the map"
+# | A4 | a 5 m gap in the slant, or the slant removed (also fenced) | joins the map | refused |
+# | A7, A8 | a wall from the slant's end into that ground, or one inside it | drawn in | refused |
+# | A7c | round 3: a crate in that ground | drawn in while it stands | refused |
+JOINING = {
+    "A4 a 5 m gap in the slant": (BASE, 4, [gap(2, 27.84, 5.0)]),
+    "A4 the slant removed": (BASE, 4, [remove_wall(2)]),
+    "A4 the slant removed behind the fence": (FENCED, 4, [remove_wall(2)]),
+    "A7 a wall from the slant's end into that ground": (
+        BASE,
+        4,
+        [add_wall([8.0, 33.0], [8.0, 37.0])],
+    ),
+    "A8 a wall inside that ground": (BASE, 4, [add_wall([20.0, 34.5], [20.0, 38.5])]),
+    "A7c a crate in that ground": (
+        BASE,
+        3,
+        [{"action": "add_cover", "centre": [15.0, 35.0], "size": [1.0, 1.0], "height": "low"}],
+    ),
+}
+
+
+@pytest.mark.parametrize(("before", "round_no", "raw"), JOINING.values(), ids=JOINING.keys())
+def test_a_fix_that_brings_answered_ground_back_onto_the_map_is_refused(
+    before, round_no, raw
+) -> None:
+    assert refusal(before, *raw, asked=BASE, round_no=round_no) == BACK
+    on_main = apply_actions(before, round_no, parse_actions(round_no, raw))
+    assert off(on_main) < 3261  # main: the ground called outside joined the map at the fix

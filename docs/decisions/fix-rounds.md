@@ -103,7 +103,7 @@ Added while building, decided by the main session for the user: how it reads in 
 
 - **Refused, not handled as the editor does:** dropping the answer when the fix is applied would make the applied map differ from the card (O6: 3266 cells off on the card, 3040 after the drop).
 - **Measured against the map as read** (version 1), as the editor does: the fix round gets it from the graph. Against the version before, removing an approved fence would be refused (the fenced map takes no walked ground). The Openings step and the map text's wall suggestions compare with the version before: a fence only adds a cover, and every version lies within the map as read, so that is only ever stricter.
-- **An answer that takes nothing after the fix** (its ground joins the map, is drawn in, or is closed off) is not this check: see the cases.
+- **Ground called outside coming back** (a choice, for the user to confirm): a fix is refused when ground an answer names (on the map as read, covers out) is off the map before it and on the map after it: the outline opened past the 4 m closing, an outline wall removed, or a wall or cover drawn into that ground, which the map area then reads as drawn in. Reason: "the change would bring ground called outside back onto the map". This widens the Openings border fence's refusal (and a marker's, above) to every fix; on main such a fix put that ground back on the map at the fix itself.
 
 Measured on the slanted outline (3.2 m gap answered: 221 cells; 3261 off the map, 3040 once that ground joins it) and `THREE_QUESTIONS`; `tests/test_fix_outside.py`:
 
@@ -116,6 +116,8 @@ Measured on the slanted outline (3.2 m gap answered: 221 cells; 3261 off the map
 | A14 | fenced map: shorten the slant 1 m at the gap | 221 → 226 | valid | refused |
 | A15 | after an edit shrank it to 209: shorten the slant 1 m / shorten the left wall 1 m | 215, within 221 / 211, partly beside the left wall | valid, kept / valid, dropped at the next save | valid / refused |
 | T1–T4 | `THREE_QUESTIONS`: shorten wall 5, remove wall 4, 9 or 11 | one answer alone takes another's ground | valid; the save keeps 1 or 2 of 3 | refused |
+| A4 | a 5 m gap in the slant; the slant removed (also behind the fence) | joins the map | valid, 3040 at the fix | refused: back onto the map |
+| A7, A8 | a wall from the slant's free end into that ground (to y 36–39), a wall inside it; round 3: a crate in it | drawn in | valid, 3040 down to 2560 | refused: back onto the map |
 | A11 | no answer at all | – | valid | the same: the check returns at once |
 
 #### A failing rule that gets worse

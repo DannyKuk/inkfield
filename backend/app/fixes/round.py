@@ -92,6 +92,7 @@ def run_fix_round(
     memo: CallMemo | None = None,
     try_no: int = 0,
     pass_no: int = 0,
+    asked: Layout | Mapping[str, Any] | None = None,
 ) -> FixRound:
     """Call 1, bots; call 2 with call 1's results unless an option met the goal; re-test the best.
 
@@ -99,8 +100,11 @@ def run_fix_round(
     (`check_report` None: checked here). `on_event` gets each `propose_fixes` progress event.
     `memo` keeps each answered call, and a call it already holds is not made again.
     `try_no`: the retries of this round so far; each try has its own budget, and so does each
-    pass (`pass_no`: the edits saved so far)."""
+    pass (`pass_no`: the edits saved so far). `asked`: the map the `outside` questions were asked
+    on (`layout` by default)."""
     before = layout if isinstance(layout, Layout) else Layout.model_validate(layout)
+    if asked is not None and not isinstance(asked, Layout):
+        asked = Layout.model_validate(asked)
     rules = [RuleResult(**r) for r in check_report["rules"]] if check_report else check(before)
     outcome = outcome_from_rules(rules, playtest, round_no - 1)
 
@@ -128,7 +132,13 @@ def run_fix_round(
     numbered: list[Proposal] = []  # by the bots' proposal number, over both calls
     stopped = None
     with BotRound(
-        before, round_no, playtest, rules, rounds_per_side=rounds_per_side, workers=workers
+        before,
+        round_no,
+        playtest,
+        rules,
+        rounds_per_side=rounds_per_side,
+        workers=workers,
+        asked=asked,
     ) as bots:
         bots.warm()
         for n in range(CALLS):

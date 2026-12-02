@@ -94,7 +94,30 @@ def open_edges(layout: Layout, config: Config | None = None) -> list[Edge]:
     """Every open edge on the box, longest first; found with the walls alone, so a fence along
     one doesn't hide it. A closed gap is not one, nor ground its closing already shuts off."""
     config = config or load_config()
-    return list(_open_edges(layout.model_dump_json(), json.dumps(config, sort_keys=True)))
+    key = snapped(layout).model_dump_json()
+    return list(_open_edges(key, json.dumps(config, sort_keys=True)))
+
+
+def snapped(layout: Layout) -> Layout:
+    """Every coordinate rounded to 1e-9 m: a drawn one rounds to itself, its float noise back to
+    it, so the edges and barriers of a map moved by a few ulps are the drawing's."""
+
+    def pt(p: Point) -> Point:
+        return (round(p[0], 9), round(p[1], 9))
+
+    m = layout.markers
+    return layout.model_copy(
+        update={
+            "walls": [w.model_copy(update={"a": pt(w.a), "b": pt(w.b)}) for w in layout.walls],
+            "covers": [
+                c.model_copy(update={"points": [pt(q) for q in c.points]}) for c in layout.covers
+            ],
+            "markers": m.model_copy(
+                update={k: pt(getattr(m, k)) for k in ("spawn_a", "spawn_b", "objective")}
+            ),
+            "outside": [pt(q) for q in layout.outside],
+        }
+    )
 
 
 @lru_cache(maxsize=16)
@@ -140,6 +163,7 @@ def barrier_lines(
 ) -> list[tuple[Point, Point]]:
     """Where the scene's invisible barrier stands: each closed gap's closing, then every open
     edge's segments. `grid` and `on_map`: the layout's walk grid and map area."""
+    layout = snapped(layout)
     lines = [*one_per_hole(open_gaps(layout, grid, ~on_map, config["map_area"]["max_gap_m"]))]
     return lines + [seg for e in open_edges(layout, config) for seg in e.segments]
 

@@ -344,10 +344,12 @@ def _uncut(
     for n in index.near_box((min(xs) - 0.4, min(ys) - 0.4, max(xs) + 0.4, max(ys) + 0.4)):
         item = index.items[n]
         if n in own:
+            side = sides[own.index(n)]
             if item.polygon is None and len(item.edges) > 1:
-                ahead = _in_front(item.edges, sides[own.index(n)], u, v, (lo + hi) / 2)
+                ahead = _in_front(item.edges, side, u, v, (lo + hi) / 2)
                 cuts += [(c0, c1) for c0, c1 in ahead if c1 > s0 and c0 < s1]
-            continue
+            if item.polygon is not None or index.face(n, side).polygon is None:
+                continue  # from a fence's square end, its wall's run cuts as a third one would
         for solid in index.solids[n]:  # a fence as drawn: nothing of it past its ends
             r = solid.radius
             for e in solid.edges:

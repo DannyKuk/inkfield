@@ -685,6 +685,16 @@ def test_gaps_round_a_crate_by_a_fences_end_group_as_with_a_plain_cover(seed, x0
     assert passages(layout)[0] == count
 
 
+def test_a_strip_from_a_fences_end_is_cut_by_its_walls_run():
+    # loose(137), border fences 0.1 m in, a 0.5 m crate: the 1 m between two fences' square ends
+    # is crossed by a barrier's run, as with plain covers, so it carries no lane on to the crate
+    layout = nudged(borders_only(loose(137)), 0.1, (25, 15))
+    data = layout.model_dump()
+    data["covers"].append({"points": rect(27.874, 6.774, 28.374, 7.274), "height": "low"})
+    layout = Layout.model_validate(data)
+    assert passages(layout) == passages(as_covers(layout)) == (2, [(6.3, 5.6), (27.9, 6.1)])
+
+
 def test_a_fences_long_face_joins_no_lanes_its_centre_line_leaves_apart():
     # loose(1250) with its cover, border fences 0.7 m in: only a fence's square ends are read
     # from its outline, so the lane beside the cover and the short floor under it stay two

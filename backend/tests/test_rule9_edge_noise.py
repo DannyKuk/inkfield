@@ -52,8 +52,9 @@ def nudged(d: dict, rnd: random.Random) -> dict:
 
 
 # 159, 239, 322: a side's cell nearest the gap was picked by rounding; 484: a cell centre on a
-# gap's line fell on one side or the other by rounding
-@pytest.mark.parametrize("seed", [159, 239, 322, 484])
+# gap's line fell on one side or the other by rounding; 2, 6, 13, 14, 23: a width on a 0.05 m
+# boundary or a tie along parallel faces read either way
+@pytest.mark.parametrize("seed", [159, 239, 322, 484, 2, 6, 13, 14, 23])
 def test_rule9_is_the_same_after_float_noise(seed: int) -> None:
     d = snapped(seed)
     plain = run_rule(9, Layout.model_validate(d))
@@ -179,3 +180,43 @@ def test_a_touch_leaves_the_slits_elsewhere_between_the_pair(tip_y: float) -> No
         (1.0, 1.5),
         (1.0, 3.5),
     ]
+
+
+@pytest.mark.parametrize(
+    ("value", "digits", "expect"),
+    [
+        (1.95, 1, 2.0),  # halfway goes up: 1.95 m passes as 2.0
+        (0.45, 1, 0.5),  # narrow, not closed
+        (1.05, 1, 1.1),
+        (22.55, 1, 22.6),
+        (1.235, 2, 1.24),
+        (1.94, 1, 1.9),
+        (1.96, 1, 2.0),
+        (0.44, 1, 0.4),
+    ],
+)
+@pytest.mark.parametrize("ulps", [-3, -1, 0, 1, 3])
+def test_a_rounding_within_float_noise_of_halfway_goes_up(value, digits, expect, ulps) -> None:
+    assert gaps.rounded(nudged_value(value, ulps), digits) == expect
+
+
+def lane(x: float, ulps: int) -> list[gaps.Obstacle]:
+    """Two upright parallel walls, the right one at `x` with its ends moved across by `ulps`."""
+    right = (nudged_value(x, ulps), 5.0), (nudged_value(x, -ulps), 15.0)
+    return [wall((10.0, 5.0), (10.0, 15.0)), wall(*right)]
+
+
+# the gap along a stretch of upright parallel faces is the topmost, whatever the ulps
+@pytest.mark.parametrize("ulps", [-3, -2, -1, 0, 1, 2, 3])
+def test_parallel_faces_give_the_same_gap_after_float_noise(ulps: int) -> None:
+    items = lane(11.9, ulps)
+    gap = gaps._narrowest_open(items[0], items[1], 2.0, gaps.build_index(items), (0, 1))
+    assert gap is not None
+    assert (round(gap.middle[1], 6), round(gap.width, 6)) == (5.0, 1.5)
+
+
+# a gap of exactly 2.0 m is at the limit: no gap, however the width computes
+@pytest.mark.parametrize("ulps", [-3, -1, 0, 1, 3])
+def test_a_gap_of_two_metres_is_at_the_limit_after_float_noise(ulps: int) -> None:
+    items = lane(nudged_value(12.4, ulps), 0)
+    assert gaps._narrowest_open(items[0], items[1], 2.0, gaps.build_index(items), (0, 1)) is None

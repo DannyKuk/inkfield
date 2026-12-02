@@ -9,7 +9,7 @@ from scipy.spatial import ConvexHull, QhullError
 from app.layout import Layout, Wall
 from app.rules.base import RuleContext, RuleResult, rule
 from app.rules.border import barrier_lines
-from app.rules.gaps import TOUCH_M, Gap, build_index, find_gaps, obstacles, to_edge
+from app.rules.gaps import TOUCH_M, Gap, build_index, find_gaps, obstacles, rounded, to_edge
 from app.rules.grid import (
     EDGE_TOLERANCE_M,
     Grid,
@@ -41,10 +41,10 @@ def passage_width(ctx: RuleContext) -> RuleResult:
     layout, grid, on_map = _held(ctx)
     index = build_index(obstacles(layout))
     gaps = find_gaps(ctx, min_m, index)
-    narrow = [g for g in gaps if shut_m <= round(g.width, 1) < min_m]
+    narrow = [g for g in gaps if shut_m <= rounded(g.width) < min_m]
     quiet: frozenset[int] = frozenset()
     if narrow:
-        seams = [g for g in gaps if round(g.width, 1) < shut_m]
+        seams = [g for g in gaps if rounded(g.width) < shut_m]
         test = WalkTest(grid, on_map, index, narrow, seams, cfg)
         test.drop_clusters(narrow, index, min_m, shut_m)
         lanes = across_lanes(narrow, index, min_m, shut_m)
@@ -57,17 +57,18 @@ def passage_width(ctx: RuleContext) -> RuleResult:
             reach = Reach(layout)
             quiet = frozenset(k for k in bends if not reach.walked(narrow[k]))
     passages = one_per_passage(narrow, index, min_m, shut_m, quiet)
-    where = [(round(g.where[0], 1), round(g.where[1], 1)) for g in passages]
+    # a marker shows where the exact drawing puts it, whatever the ulps (not rounded half up)
+    where = [(round(round(g.where[0], 9), 1), round(round(g.where[1], 9), 1)) for g in passages]
     if not passages:
         text = f"Every passage is at least {min_m:.1f} m wide, or closed."
         return RuleResult(9, NAME, cfg["type"], True, 0.0, 0.0, UNIT, text, where)
-    first = passages[0]
+    first = rounded(passages[0].width)
     if len(passages) == 1:
-        text = f"A passage near ({where[0][0]}, {where[0][1]}) is only {first.width:.1f} m wide; "
+        text = f"A passage near ({where[0][0]}, {where[0][1]}) is only {first:.1f} m wide; "
     else:
         text = (
             f"{len(passages)} passages are narrower than {min_m:.1f} m; the narrowest, "
-            f"near ({where[0][0]}, {where[0][1]}), is only {first.width:.1f} m wide; "
+            f"near ({where[0][0]}, {where[0][1]}), is only {first:.1f} m wide; "
         )
     text += f"widen it to at least {min_m:.1f} m or close it with a wall."
     return RuleResult(9, NAME, cfg["type"], False, float(len(passages)), 0.0, UNIT, text, where)

@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from math import cos, hypot, radians, sin
 
-from app.rules.gaps import Edge, Gap, Index, Point, apart, box_gap, free_run, to_edge
+from app.rules.gaps import Edge, Gap, Index, Point, apart, box_gap, free_run, rounded, to_edge
 
 LANE_M = 2.0  # sides at least this long make a lane; shorter ones a door
 SIDE_OPEN_M = 4.0  # a lane carries on past an opening up to this wide on one side
@@ -103,7 +103,7 @@ def one_per_passage(
     groups = [short.get(g) for g in rest]
     floor = [floors.get(n, []) for n in groups]
     passages += _doors([gaps[g] for g in rest], groups, floor, [g in quiet for g in rest], index)
-    return sorted(passages, key=lambda p: (round(p.width, 2), p.where))
+    return sorted(passages, key=lambda p: (rounded(p.width, 2), p.where))
 
 
 def across_lanes(gaps: list[Gap], index: Index, min_m: float, shut_m: float) -> list[bool]:
@@ -211,7 +211,7 @@ def closed_up(index: Index, shut_m: float) -> list[int]:
         box = (first.box[0] - pad, first.box[1] - pad, first.box[2] + pad, first.box[3] + pad)
         for j in sorted(index.near_box(box)):
             second = items[j]
-            if j > i and second.polygon is not None and round(apart(first, second), 1) < shut_m:
+            if j > i and second.polygon is not None and rounded(apart(first, second)) < shut_m:
                 group[root(i)] = root(j)
     return [root(k) for k in range(len(items))]
 
@@ -222,7 +222,7 @@ def _box(points: list[Point]) -> tuple[float, float, float, float]:
 
 
 def _rank(gap: Gap) -> tuple:
-    return round(gap.width, 2), round(gap.middle[0], 2), round(gap.middle[1], 2)
+    return rounded(gap.width, 2), rounded(gap.middle[0], 2), rounded(gap.middle[1], 2)
 
 
 # --- strips: narrow floor between two facing edges -------------------------------------------

@@ -43,8 +43,8 @@ from tests.replay import replay_settings
 
 EVAL_DIR = FIXTURES / "memory_eval"  # outside fixtures/recorded: the tests never index it
 GAMES = EVAL_DIR / "bot_games.json"  # the variants' bot games, apart from the tests' fixture
-SEEDS = {"paper": 39, "no-cover-a": 25, "x-near-b": 21}  # the recorded runs' Luna requests
-SEED_RECORDS = 5
+SEEDS = {"paper": 23, "no-cover-a": 25, "x-near-b": 18}  # the recorded runs' Luna requests
+SEED_RECORDS = 7
 VARIANTS = {"no-cover-b": "no-cover-a", "x-near-a": "x-near-b"}  # variant -> original
 ARMS = ("off", "on")  # off first: the on arm replays what the two arms share
 NEVER = 5  # rounds to the goal when it is never met
@@ -485,8 +485,10 @@ def seed(store: Path, embedder: Callable[[], Any] | None, say: Callable[[str], N
     assert len(helped) == SEED_RECORDS == len(records["ids"]), (
         f"{len(helped)} helped of {len(records['ids'])} stored, expected {SEED_RECORDS}"
     )
-    say(f"seed store: {len(helped)} approved fixes: " + ", ".join(sorted(r["id"] for r in helped)))
-    return {"records": sorted(r["id"] for r in helped), "starts": starts}
+    names = {map_id(load_map(n)): n for n in SEEDS}
+    labels = sorted(f"{names[r['map_id']]} round {r['round']}" for r in helped)
+    say(f"seed store: {len(helped)} approved fixes: " + ", ".join(labels))
+    return {"records": labels, "starts": starts}
 
 
 class _Plain:

@@ -137,30 +137,40 @@ def test_an_error_answer_is_not_saved(tmp_path, status):
 
 
 @pytest.mark.parametrize(
-    "body",
+    ("body", "billed"),
     [
-        {"error": {"message": "provider down", "code": 502}},  # no choices
-        {**answer(), "error": {"message": "rate limited"}},  # choices and an error
-        {"usage": {"cost": 0.002}},  # no choices
+        ({"error": {"message": "provider down", "code": 502}}, 0.0),  # no choices, no bill
+        ({**answer(), "error": {"message": "rate limited"}}, 0.002),  # choices, an error, a bill
+        ({"usage": {"cost": 0.002}}, 0.002),  # no choices, a bill
     ],
 )
-def test_an_error_object_in_a_200_is_not_saved(tmp_path, body):
+def test_an_error_object_in_a_200_is_not_saved_but_its_bill_counts(tmp_path, body, billed):
+    ledger = tmp_path / ev.UNSAVED
     tally, inner = ev.Tally(cap=0.25), Inner(200, body)
-    transport = ev.EvalTransport(Cassette(tmp_path), tally, live=True, worst=0.01, inner=inner)
+    transport = ev.EvalTransport(
+        Cassette(tmp_path), tally, live=True, worst=0.01, inner=inner, ledger=ledger
+    )
     transport.handle_request(request_of(NEW))
-    assert list(tmp_path.rglob("*.json")) == [] and tally.spent == 0.0 and not tally.stopped
-    assert ev.paid_before(tmp_path, strict=True) == 0.0  # a later live run is not refused
+    assert list(tmp_path.rglob("*.json")) == [] and not tally.stopped
+    assert tally.spent == pytest.approx(billed)
+    assert ev.paid_before(tmp_path, strict=True) == pytest.approx(billed)  # the next run sees it
+    assert ledger.is_file() == bool(billed)
 
 
-def test_a_paid_answer_that_cannot_be_saved_is_still_counted(tmp_path):
+def test_a_paid_answer_that_cannot_be_saved_is_counted_and_written_to_the_ledger(tmp_path, capsys):
+    ledger = tmp_path / ev.UNSAVED
     leaky = {**answer(0.002), "note": "sk-secret-value"}
     tally, inner = ev.Tally(cap=0.25), Inner(200, leaky)
     cassette = Cassette(tmp_path, ["sk-secret-value"])
-    transport = ev.EvalTransport(cassette, tally, live=True, worst=0.01, inner=inner)
+    transport = ev.EvalTransport(cassette, tally, live=True, worst=0.01, inner=inner, ledger=ledger)
     with pytest.raises(RecordingLeak):
         transport.handle_request(request_of(NEW))
-    assert tally.spent == pytest.approx(0.002) and tally.stopped
+    assert tally.spent == pytest.approx(0.002) and tally.stopped and "not be saved" in tally.broken
     assert list(tmp_path.rglob("*.json")) == []
+    assert "live request: $0.002000" in capsys.readouterr().out  # said before the save
+    assert json.loads(ledger.read_text())["cost"] == 0.002
+    assert ev.paid_before(tmp_path, strict=True) == pytest.approx(0.002)
+    assert "sk-secret-value" not in ledger.read_text()
 
 
 def test_an_error_answer_already_recorded_is_not_replayed(tmp_path):

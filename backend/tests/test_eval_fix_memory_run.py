@@ -1,5 +1,6 @@
 """The fix-memory eval's reading of a run and the order it runs in: small fakes, no model."""
 
+import json
 import re
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,6 +12,7 @@ from pydantic import ValidationError
 from app.agent.runs import RunStatus
 from app.fixes.actions import parse_actions
 from app.fixes.propose import _budget_reason
+from app.llm.recording import RecordingLeak
 from app.memory import lookup
 from app.memory.fix_text import fix_line
 from app.memory.problem import Roles
@@ -301,3 +303,49 @@ def test_a_run_does_not_start_when_the_cap_leaves_no_room_for_a_round(tmp_path, 
         lambda _: None,
     )
     assert out["stopped"] == "cap" and out["valid"] is False and tally.capped
+
+
+def test_a_save_that_fails_inside_a_run_ends_it_with_the_totals(tmp_path, monkeypatch):
+    def breaks(layout, settings, **kw):
+        tally.broken = "the paid answer abc could not be saved (RecordingLeak)"
+        raise RecordingLeak("a secret is in the answer")
+
+    monkeypatch.setattr(ev, "fix_run", breaks)
+    tally = ev.Tally(cap=0.25)
+    transport = ev.EvalTransport(ev.Cassette(tmp_path), tally, True, 0.0063, inner=Inner())
+    out = ev.one_run(
+        "x-near-a",
+        "off",
+        1,
+        ev.variant_map("x-near-a"),
+        FixMemory(None),
+        replay_settings(),
+        transport,
+        tally,
+        lambda _: None,
+    )
+    assert out["valid"] is False and "could not be saved" in out["stopped"]
+    assert tally.stopped
+
+
+def test_a_crash_still_leaves_the_results_with_what_was_paid(tmp_path, monkeypatch, plan):
+    def crashes(name, arm, repeat, layout, memory, settings, transport, tally, say):
+        tally.book(1.0, 0.03)
+        raise RecordingLeak("a secret is in the answer")
+
+    monkeypatch.setattr(ev, "one_run", crashes)
+    out = tmp_path / "out"
+    with pytest.raises(RecordingLeak):
+        run_all(tmp_path, out=out)
+    saved = json.loads((out / "results.json").read_text())
+    assert saved["paid_total_usd"] == pytest.approx(0.03)
+    assert saved["stopped"] == "crashed: RecordingLeak"
+    assert "Luna paid: $0.0300" in (out / "results.md").read_text()
+
+
+def test_the_unsaved_costs_ledger_is_counted_by_the_next_invocation(tmp_path, plan):
+    (tmp_path / "rec").mkdir()
+    (tmp_path / "rec" / ev.UNSAVED).write_text('{"key": "k", "cost": 0.004, "why": "x"}\n')
+    result = run_all(tmp_path, live=True, repeats=1)
+    assert plan[0]["spent"] == pytest.approx(0.004)
+    assert result["paid_total_usd"] == pytest.approx(0.004)

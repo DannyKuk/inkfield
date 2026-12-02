@@ -50,6 +50,7 @@ ARMS = ("off", "on")  # off first: the on arm replays what the two arms share
 NEVER = 5  # rounds to the goal when it is never met
 CAP_USD = 0.25
 LUNA = "openai/gpt-6-luna"
+UNSAVED = "unsaved_costs.jsonl"  # under the recordings: what was billed for an answer not saved
 
 
 def flip(value: float, width: float) -> float:
@@ -160,10 +161,19 @@ class EvalTransport(httpx.BaseTransport):
         live: bool,
         worst: float,
         inner: httpx.BaseTransport | None = None,
+        ledger: Path | None = None,
     ) -> None:
         self.cassette, self.tally, self.live, self.worst = cassette, tally, live, worst
+        self.ledger = ledger
         self.replay = replay_transport(cassette)
         self.inner = inner or httpx.HTTPTransport()
+
+    def _unsaved(self, key: str, cost: float, why: str) -> None:
+        """Appends a billed cost that no recording holds, so a later run still counts it."""
+        if self.ledger is not None and cost:
+            self.ledger.parent.mkdir(parents=True, exist_ok=True)
+            with self.ledger.open("a") as out:
+                out.write(json.dumps({"key": key, "cost": cost, "why": why}) + "\n")
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
@@ -190,19 +200,27 @@ class EvalTransport(httpx.BaseTransport):
             answer = json.loads(response.content)
         except ValueError:
             return response  # a 2xx that is not JSON is no answer either
+        usage = answer.get("usage") if isinstance(answer, dict) else None
+        cost = usage.get("cost") if isinstance(usage, dict) else None
         if not _is_answer(answer):
-            return response  # an error object in a 200 is not this request's answer: not saved
-        cost = (answer.get("usage") or {}).get("cost")
+            # An error object in a 200 is not this request's answer: not saved. A bill on it counts.
+            if cost:
+                self.tally.book(seconds, float(cost))
+                self._unsaved(key, float(cost), "billed, not an answer")
+                print(f"  billed, not an answer: ${float(cost):.6f}", flush=True)
+            return response
         self.tally.book(seconds, float(cost or 0.0))  # counted first: the cap holds if saving fails
+        if cost is not None:
+            print(f"  live request: ${float(cost):.6f}, total ${self.tally.spent:.6f}", flush=True)
         try:
             self.cassette.record(request.url.path, body, response.status_code, answer, seconds)
         except Exception as error:
             self.tally.broken = f"the paid answer {key} could not be saved ({type(error).__name__})"
+            self._unsaved(key, float(cost or 0.0), "billed, not saved")
             raise
         if cost is None:
             self.tally.broken = f"the paid answer {key} has no usage.cost"
             raise CostMissing(self.tally.broken)
-        print(f"  live request: ${float(cost):.6f}, total ${self.tally.spent:.6f}", flush=True)
         return response
 
 
@@ -436,9 +454,16 @@ def one_run(
                 games=GAMES,
                 record_games=True,
             )
-        except ReplayMiss:  # the run needs a request that is not recorded: it ends here
+        except Exception as error:
+            if tally.broken is not None:  # a paid answer could not be saved or counted
+                return incomplete(name, arm, repeat, tally.broken, None)
+            if not isinstance(error, ReplayMiss):
+                raise
+            # A request with no recording: the run ends here
             note = tally.notes.get((label, 1))
             return incomplete(name, arm, repeat, "no recording", start_of(note) if note else None)
+    if tally.broken is not None:
+        return incomplete(name, arm, repeat, tally.broken, None)
     return summarise(name, arm, repeat, done, tally, label)
 
 
@@ -500,6 +525,9 @@ def paid_before(recordings: Path, strict: bool) -> float:
         if cost is None and strict:
             raise RuntimeError(f"{path.name} has no usage.cost: its spend cannot be counted")
         total += float(cost or 0.0)
+    ledger = recordings / UNSAVED
+    if ledger.is_file():
+        total += sum(json.loads(line)["cost"] for line in ledger.read_text().splitlines() if line)
     return round(total, 9)
 
 
@@ -516,34 +544,55 @@ def run_eval(
     cap: float,
     embedder: Callable[[], Any] | None,
     say: Callable[[str], None],
+    out: Path | None = None,
 ) -> dict[str, Any]:
+    """Every run in order. `out`: where the results go, also when a crash ends the eval."""
     _no_variant_in_seed()
     seeded = seed(store, embedder, say)
     prior = paid_before(recordings, strict=live)
     tally = Tally(cap, prior=prior)
     runs: list[dict[str, Any]] = []
-    with watching(tally), no_blender():
-        for repeat in range(1, repeats + 1):  # one recordings folder per repeat, both arms in it
-            settings = settings_for(live, recordings / f"rep{repeat}")
-            transport = EvalTransport(cassette_for(settings), tally, live, worst_request(settings))
-            for name in VARIANTS:
-                layout = variant_map(name)
-                for arm in ARMS:
-                    memory = (
-                        Frozen(store, embedder, exclude_map_ids={map_id(layout)})
-                        if arm == "on"
-                        else FixMemory(None)
-                    )
-                    say(f"{name} / memory {arm} / repeat {repeat}")
-                    runs.append(
-                        one_run(name, arm, repeat, layout, memory, settings, transport, tally, say)
-                    )
+
+    def result(stop: str | None) -> dict[str, Any]:
+        return {
+            "mode": "live" if live else "replay",
+            "cap_usd": cap,
+            "paid_total_usd": round(tally.spent, 6),  # every invocation's: the real bill
+            "paid_this_invocation_usd": round(tally.spent - prior, 6),
+            "stopped": stop,
+            "seed": seeded,
+            "runs": runs,
+        }
+
+    try:
+        with watching(tally), no_blender():
+            for repeat in range(1, repeats + 1):  # one recordings folder per repeat
+                settings = settings_for(live, recordings / f"rep{repeat}")
+                cassette = cassette_for(settings)
+                transport = EvalTransport(
+                    cassette, tally, live, worst_request(settings), ledger=recordings / UNSAVED
+                )
+                for name in VARIANTS:
+                    layout = variant_map(name)
+                    for arm in ARMS:
+                        memory = (
+                            Frozen(store, embedder, exclude_map_ids={map_id(layout)})
+                            if arm == "on"
+                            else FixMemory(None)
+                        )
+                        say(f"{name} / memory {arm} / repeat {repeat}")
+                        args = (name, arm, repeat, layout, memory, settings, transport, tally, say)
+                        runs.append(one_run(*args))
+                        if tally.stopped:
+                            break
                     if tally.stopped:
                         break
                 if tally.stopped:
                     break
-            if tally.stopped:
-                break
+    except BaseException as error:  # what was paid is on disk even when the eval crashes
+        if out is not None:
+            write_results(result(f"crashed: {type(error).__name__}"), out)
+        raise
     stop = None
     if tally.needed:
         stop = f"stopped: no recording for request {tally.needed[0]} (in {runs[-1]['map']}, "
@@ -552,15 +601,7 @@ def run_eval(
         stop = f"stopped: {tally.broken}"
     elif tally.capped:
         stop = f"stopped: the ${cap} cap would be passed (${tally.spent:.4f} spent)"
-    return {
-        "mode": "live" if live else "replay",
-        "cap_usd": cap,
-        "paid_total_usd": round(tally.spent, 6),  # every invocation's: the real bill
-        "paid_this_invocation_usd": round(tally.spent - prior, 6),
-        "stopped": stop,
-        "seed": seeded,
-        "runs": runs,
-    }
+    return result(stop)
 
 
 def _mean(values: list[float]) -> float:
@@ -677,8 +718,8 @@ def main(argv: list[str] | None = None) -> int:
         same = preview(work / "fix-memory-again", None, lambda _: None) == shown
         print(f"seeded twice: the same past fixes shown in every round: {same}")
         return 0 if same else 1
-    result = run_eval(store, args.recordings, args.repeats, args.live, args.cap, None, say)
     out = args.out or (EVAL_DIR if args.live else work)
+    result = run_eval(store, args.recordings, args.repeats, args.live, args.cap, None, say, out)
     write_results(result, out)
     print(markdown(result))
     print(

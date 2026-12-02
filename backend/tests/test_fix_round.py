@@ -263,7 +263,8 @@ def test_two_unreadable_answers_are_a_round_that_couldnt_finish(cfg, current, bo
 
 def test_everything_refused_on_its_merits_is_no_safe_change(cfg, current, bots):
     _, plays = bots
-    refused = answer(proposal(spawn_move("b", 64.7, 18.7)), proposal(spawn_move("b", 50, 20)))
+    # The move cap, and B on wall 11 with no valid spot within the 3 m a snap may move it.
+    refused = answer(proposal(spawn_move("b", 64.7, 18.7)), proposal(spawn_move("b", 39, 26.1)))
     out, _, _ = fix_round(cfg, current, [said(refused), said("not json")])
     assert plays == [] and len(out.refusals) == 2
     assert out.problem == "no_safe_change"

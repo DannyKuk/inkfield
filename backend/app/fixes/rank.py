@@ -16,6 +16,7 @@ from app.fixes.actions import ActionRefused, FixAction, apply_actions, check_rou
 from app.fixes.config import load_config
 from app.fixes.cost import change_cost
 from app.fixes.outcome import goal_is_met, goal_misses
+from app.fixes.snap import Snapped, snap
 from app.fixes.validate import check_change, validated
 from app.fixes.variants import candidates, variants
 from app.layout import Layout
@@ -56,6 +57,7 @@ class Option:
     failing: int  # failing must rules
     playtest: PlaytestResult
     rules: list[RuleResult] | None = None  # the rules' results on `layout`, from validation
+    snapped: str | None = None  # what code moved off a refused spot, e.g. "2.7 m off cover 1, ..."
 
     @property
     def gap(self) -> float:
@@ -291,23 +293,30 @@ class BotRound:
     def test(self, proposals: list[list[FixAction]], on_progress: Progress | None = None):
         """Validate, vary and play the proposals; returns each one's refusal, None if it was played.
 
-        A refused proposal is dropped whole, with its variants. Layouts already played in this
+        A refused proposal is dropped whole, with its variants, unless `snap` moves its refused
+        spots to valid ones: then the snapped proposal plays. Layouts already played in this
         round (the same change proposed twice) are not played again."""
         refusals: list[str | None] = []
-        todo: list[tuple[int, int, list[FixAction], Layout, float, list[RuleResult]]] = []
+        todo: list[
+            tuple[int, int, list[FixAction], Layout, float, list[RuleResult], str | None]
+        ] = []
         seen = {o.layout.model_dump_json() for o in self.options}
         before, round_no, before_results = self.before, self.round_no, self.before_results
         check = self._checked(proposals) if self._large else self._check
         for actions in proposals:
             number = self.proposals
             self.proposals += 1
+            moved: Snapped | None = None
             try:
                 first, rules = validated(before, round_no, actions, before_results, check)
                 if first == before:
                     raise ActionRefused("changes nothing")
             except ActionRefused as error:
-                refusals.append(str(error))
-                continue
+                got = snap(before, round_no, actions, error, before_results, check, self.asked)
+                if not isinstance(got, Snapped):
+                    refusals.append(str(error))
+                    continue
+                moved, actions, first, rules = got, got.actions, got.layout, got.rules
             versions = [(actions, first, rules)]
             refusals.append(None)
             versions += variants(before, round_no, actions, before_results, check=check)
@@ -316,12 +325,15 @@ class BotRound:
                 if key not in seen:
                     seen.add(key)
                     self._failing[key] = failing_must(rules)
-                    todo.append((number, version, acts, layout, change_cost(before, acts), rules))
+                    note = moved.note_for(acts) if moved else None
+                    todo.append(
+                        (number, version, acts, layout, change_cost(before, acts), rules, note)
+                    )
         layouts = [t[3] for t in todo]
         played = self._play("testing", layouts, self._first_seed, self.rounds_per_side, on_progress)
         self.options += [
-            Option(n, v, acts, layout, cost, failing, result, rules)
-            for (n, v, acts, layout, cost, rules), (failing, result) in zip(
+            Option(n, v, acts, layout, cost, failing, result, rules, note)
+            for (n, v, acts, layout, cost, rules, note), (failing, result) in zip(
                 todo, played, strict=True
             )
         ]

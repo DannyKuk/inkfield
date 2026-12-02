@@ -178,7 +178,7 @@ def _facing(index: Index, strip: Strip, min_m: float) -> float:
     """How far the two sides face each other across narrow floor, measured along each side (the
     shorter): a slot between covers drawn a little turned is as long as the covers."""
     (i, e1), (j, e2) = strip.sides
-    r = index.items[i].radius + index.items[j].radius
+    r = index.face(i, e1).radius + index.face(j, e2).radius
     return min(_near_part(e1, e2, min_m + r), _near_part(e2, e1, min_m + r))
 
 
@@ -238,10 +238,19 @@ def _strips(index: Index, min_m: float, shut_m: float, way: float = SAME_WAY) ->
             second = items[j]
             if j <= i or box_gap(first.box, second.box) >= min_m + first.radius + second.radius:
                 continue
-            for e1 in first.edges:
-                for e2 in second.edges:
+            for e1 in _faces(index, i):
+                for e2 in _faces(index, j):
                     out += _strip(index, (i, e1), (j, e2), min_m, shut_m, way)
     return out
+
+
+def _faces(index: Index, n: int) -> list[Edge]:
+    """Its edges, and each fence along a wall by its own outline too (square ends)."""
+    item = index.items[n]
+    return [
+        *item.edges,
+        *(e for p in index.faces[n] if p.polygon is not item.polygon for e in p.edges),
+    ]
 
 
 def _unit(e: Edge) -> tuple[Point, float]:
@@ -271,11 +280,11 @@ def _strip(
     if d0 * d1 <= 0:
         return []
     sign = 1.0 if d0 > 0 else -1.0
-    items = index.items
-    r1, r2 = items[i].radius, items[j].radius
+    r1, r2 = index.face(i, e1).radius, index.face(j, e2).radius
     for n, e, toward in ((i, e1, sign), (j, e2, -sign)):
-        if items[n].polygon is not None and toward * _outward(items[n].polygon, e, v) <= 0:
-            return []  # the other edge is behind this cover's face
+        face = index.face(n, e).polygon
+        if face is not None and toward * _outward(face, e, v) <= 0:
+            return []  # the other edge is behind this cover's (or fence's) face
     s0, s1 = _where_narrow(s0, s1, abs(d0) - r1 - r2, abs(d1) - r1 - r2, min_m, shut_m)
     if s1 < s0:
         return []
@@ -332,16 +341,17 @@ def _uncut(
                 ahead = _in_front(item.edges, sides[own.index(n)], u, v, (lo + hi) / 2)
                 cuts += [(c0, c1) for c0, c1 in ahead if c1 > s0 and c0 < s1]
             continue
-        r = item.radius
-        for e in item.edges:
-            a = (e[0] * u[0] + e[1] * u[1], e[0] * v[0] + e[1] * v[1])
-            b = (e[2] * u[0] + e[3] * u[1], e[2] * v[0] + e[3] * v[1])
-            part = _clip(a, b, lo + CUT_M - r, hi - CUT_M + r)
-            if part is None:
-                continue
-            c0, c1 = min(part) - r, max(part) + r
-            if c1 > s0 and c0 < s1:
-                cuts.append((c0, c1))
+        for solid in index.solids[n]:  # a fence as drawn: nothing of it past its ends
+            r = solid.radius
+            for e in solid.edges:
+                a = (e[0] * u[0] + e[1] * u[1], e[0] * v[0] + e[1] * v[1])
+                b = (e[2] * u[0] + e[3] * u[1], e[2] * v[0] + e[3] * v[1])
+                part = _clip(a, b, lo + CUT_M - r, hi - CUT_M + r)
+                if part is None:
+                    continue
+                c0, c1 = min(part) - r, max(part) + r
+                if c1 > s0 and c0 < s1:
+                    cuts.append((c0, c1))
     pieces, start = [], s0
     for c0, c1 in sorted(cuts):
         if c0 > start:
@@ -521,7 +531,7 @@ def _past(chain: Chain, strip: Strip, way: int, index: Index) -> float:
             near = min(way * a for a in _along(f, u))
             if near >= start - ROUND and (resume is None or near < resume[0]):
                 resume = (near, _unit(f)[1])
-    radius = index.items[n].radius
+    radius = index.face(n, e).radius
     if resume is None or resume[1] < LANE_M - ROUND:
         return 0.0
     if resume[0] - start - 2 * radius > SIDE_OPEN_M + ROUND or reach[side] > resume[0]:
@@ -567,7 +577,7 @@ def _carries_on(a: Strip, b: Strip, index: Index) -> bool:
             continue  # the same wall or cover runs on: closed
         f_end = max(_along(f_side[1], u))
         s_start = min(_along(s_side[1], u))
-        r = index.items[f_side[0]].radius, index.items[s_side[0]].radius
+        r = index.face(*f_side).radius, index.face(*s_side).radius
         start, stop = f_end + r[0], s_start - r[1]
         if stop > start:
             if stop - start > SIDE_OPEN_M + ROUND:
@@ -677,7 +687,7 @@ def _across(gap: Gap, members: list[int], strips: list[Strip], chains: list[Chai
 
 
 def _touches(p: Point, sides: list[tuple[int, Edge]], index: Index) -> bool:
-    return any(to_edge(*p, e)[0] <= index.items[n].radius + ON_M for n, e in sides)
+    return any(to_edge(*p, e)[0] <= index.face(n, e).radius + ON_M for n, e in sides)
 
 
 def _in_corner(p: Point, lane: Lane) -> bool:
@@ -802,12 +812,26 @@ def at_bends(index: Index, gap: Gap) -> bool:
 
 
 def _wall_ends(index: Index, gap: Gap) -> bool:
-    """Does the gap run from one wall's end to another wall's end?"""
-    ends = [
-        {n for n, *_ in _vertices(index, p) if index.items[n].polygon is None}
-        for p in (gap.a, gap.b)
-    ]
+    """Does the gap run from one wall's end to another wall's end (a fence's corner is none)?"""
+    ends = [_run_ends(index, p) for p in (gap.a, gap.b)]
     return bool(ends[0]) and bool(ends[1]) and ends[0] != ends[1]
+
+
+def _run_ends(index: Index, p: Point) -> set[int]:
+    """The walls whose run (not a fence along it) ends at this gap end."""
+    x, y = p
+    found = set()
+    for n in index.near_box((x - 0.5, y - 0.5, x + 0.5, y + 0.5)):
+        item = index.items[n]
+        if item.polygon is not None:
+            continue
+        fence = {k for ks, outline in item.parts if outline is not None for k in ks}
+        for k, e in enumerate(item.edges):
+            for vx, vy in ((e[0], e[1]), (e[2], e[3])):
+                if k not in fence and (vx, vy) not in item.inner:
+                    if hypot(x - vx, y - vy) <= item.radius + ON_M:
+                        found.add(n)
+    return found
 
 
 def _vertices(index: Index, p: Point) -> set[tuple]:

@@ -665,3 +665,21 @@ def test_a_gap_past_a_fences_end_is_not_cut_by_it():
     layout = Layout.model_validate(data)
     assert passages(layout) == passages(as_covers(layout))
     assert passages(layout)[0] == 3
+
+
+@pytest.mark.parametrize(
+    "seed, x0, y0, count",
+    [
+        (108, 7.7267, 6.6062, 1),  # gaps to the slanted wall, a short fence's end and the top fence
+        (196, 26.4457, 7.7605, 3),  # a gap from the next wall's start passes just outside a fence
+    ],
+)
+def test_gaps_round_a_crate_by_a_fences_end_group_as_with_a_plain_cover(seed, x0, y0, count):
+    # border fences 0.6 m in, a 0.5 m crate by a fence's end: the lanes read the fence by its
+    # outline too, square ends and all, as the gaps do, so the crate's gaps make one short door
+    layout = nudged(borders_only(loose(seed)), 0.6, (25, 15))
+    data = layout.model_dump()
+    data["covers"].append({"points": rect(x0, y0, x0 + 0.5, y0 + 0.5), "height": "low"})
+    layout = Layout.model_validate(data)
+    assert passages(layout) == passages(as_covers(layout))
+    assert passages(layout)[0] == count

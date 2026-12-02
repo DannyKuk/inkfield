@@ -259,6 +259,11 @@ class Index:
     def __init__(self, items: list[Obstacle]):
         self.items = items
         self.solids = [solids(item) for item in items]
+        # each face as drawn: a wall's runs, and each fence along it by its own outline
+        self.faces = [[part for part, _ in _parts(item)] for item in items]
+        self._face = {
+            (n, e): part for n, parts in enumerate(self.faces) for part in parts for e in part.edges
+        }
         self.squares: dict[tuple[int, int], list[int]] = {}
         for n, item in enumerate(items):
             x0, y0, x1, y1 = item.box
@@ -271,6 +276,10 @@ class Index:
         for ix in range(floor(x0 / BUCKET_M), floor(x1 / BUCKET_M) + 1):
             for iy in range(floor(y0 / BUCKET_M), floor(y1 / BUCKET_M) + 1):
                 yield ix, iy
+
+    def face(self, n: int, edge: Edge) -> Obstacle:
+        """The part of obstacle n that the edge belongs to."""
+        return self._face.get((n, edge), self.items[n])
 
     def near_box(self, box: tuple[float, float, float, float]) -> set[int]:
         found: set[int] = set()

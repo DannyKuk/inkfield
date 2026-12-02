@@ -205,7 +205,7 @@ Sweeps (2026-12-01): 1500 random loose outlines, as drawn and with a 6 m cover n
 
 None is a true tie that any tolerance only moves: each is an exact touch, and the exact answer is known (blocked).
 
-**Rule.** A sight line is blocked when it comes within a blocker's radius plus 1e-9 m (`EDGE_TOLERANCE_M`): a wall's 0.2 m, a full cover's edge 0 m. Touching counts, as before, and now also when float noise leaves up to 1e-9 m between them. Blockers are fattened by 1e-9 m for sight, never thinned, so every exact answer stays (a line along a cover's side or through its corner is blocked, as the geometry tests pin). Walls and covers on the walk grid are thinned instead (#428, #443): there the exact case is "not blocked". (Rule chosen by the agent; not yet confirmed by the user.)
+**Rule.** A sight line is blocked when it comes within a blocker's radius plus 1e-9 m (`EDGE_TOLERANCE_M`): a wall's 0.2 m, a full cover's edge 0 m. Touching counts, as before, and now also when float noise leaves up to 1e-9 m between them. Blockers are fattened by 1e-9 m for sight, never thinned, so every exact answer stays (a line along a cover's side or through its corner is blocked, as the geometry tests pin). Walls and covers on the walk grid are thinned instead (#428, #443): there the exact case is "not blocked". (Rule chosen by the agent; confirmed by the user 2026-12-02.)
 
 | # | Case (`Sight.exact`; tests in `test_rules_sight_noise.py`) | Main | After |
 |---|---|---|---|
@@ -217,7 +217,7 @@ None is a true tie that any tolerance only moves: each is an exact touch, and th
 | 6 | Each of these 1e-6 m clear | seen | seen |
 | 7 | 1e-6 m into the wall or cover | blocked | blocked |
 
-**A consequence to confirm.** A marker exactly on a wall's face or a tall cover's side sees nothing in any direction, so rules 2 and 5 pass on it. That was main's answer for the exact case too; now it no longer flips with float noise. Whether a marker flush against a crate should see away from it is a separate question (proposed follow-up).
+**A consequence to confirm.** A marker exactly on a wall's face or a tall cover's side sees nothing in any direction, so rules 2 and 5 pass on it. That was main's answer for the exact case too; now it no longer flips with float noise. Whether a marker flush against a crate should see away from it is a separate question (#490).
 
 **The bots.** `PairSight` in the bots' arena answers a single pair with its own copy of the test (`_blocked`); it now takes the same 1e-9 m for walls and cover edges. Its cell and many-target answers call `_sight_hits`. Before that mirror, the bots' pair answer differed from the rules' on 7 of the 8 traced maps moved by ulps, and `test_pair_sight_answers_as_sight` failed on the digital sample (its probes stand exactly 0.2 m off wall ends). Measured after it: the digital and paper samples play the same (seed 0, 1000 per side: spawn A 43.1% and 49.8%, every number of the reading equal before and after); the recorded fix runs' 252 bot games are equal to main's; the pair test costs the same CPU time (4000 pairs: 5.5 s on the band cap map, 0.1 s on `crowded`, 0.04 s on the digital sample, before and after).
 

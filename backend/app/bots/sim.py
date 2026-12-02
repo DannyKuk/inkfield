@@ -31,7 +31,7 @@ _SPREAD = 1.15 - 0.85  # as `uniform(0.85, 1.15)` computes it: a + (b - a) * ran
 class Kill:
     t: float
     victim: str  # team that lost the bot
-    pos: Point  # metres
+    pos: Point  # metres, on the drawing
     role: str
 
 
@@ -153,7 +153,7 @@ def play_round(arena: Arena, seed: int, record: bool = False) -> RoundResult:
             if b.seen[e.id] >= b.react[e.id] and rng.random() < hit_chance(arena, b, e, d):
                 dmg.append(e)
         if dmg:
-            kills += [Kill(t, e.team, e.pos, e.role) for e in take_hits(dmg)]
+            kills += [Kill(t, e.team, arena.drawn(e.pos), e.role) for e in take_hits(dmg)]
             alive = [b for b in bots if b.hp > 0]
         # --- movement ---
         for b in alive:
@@ -179,7 +179,7 @@ def play_round(arena: Arena, seed: int, record: bool = False) -> RoundResult:
             else:
                 b.moving = False
         if record:
-            frames.append([(b.team, b.pos, b.hp > 0, b.role) for b in bots])
+            frames.append([(b.team, arena.drawn(b.pos), b.hp > 0, b.role) for b in bots])
         ended = settle(arena, bots, hold)
         if ended:
             winner, how = ended

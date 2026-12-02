@@ -160,9 +160,9 @@ def test_the_playtest_builds_one_arena_and_one_pool_for_all_its_batches(monkeypa
     """A map at the size caps takes about 30 s to build an arena: once a batch was 4 times that."""
     paper = load("paper")
     built = []
-    monkeypatch.setattr(playtest, "Arena", lambda layout: built.append(1) or Arena(layout))
+    monkeypatch.setattr(playtest, "Arena", lambda *a, **kw: built.append(1) or Arena(*a, **kw))
     assert len(list(runs(paper, 20, [1, 2, 3, 4], workers=1))) == 4
-    assert len(built) == 1
+    assert len(built) == len(playtest.PLACEMENTS)
 
     monkeypatch.setattr(playtest, "ProcessPoolExecutor", CountedPool)
     CountedPool.made = 0

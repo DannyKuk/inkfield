@@ -11,7 +11,7 @@ from scipy.sparse.csgraph import dijkstra
 
 from app.layout import Layout
 from app.rules.config import Config
-from app.rules.grid import WALL_THICKNESS_M, Grid, point_in_polygon
+from app.rules.grid import CELL_M, WALL_THICKNESS_M, Grid, point_in_polygon
 from app.rules.map_area import map_area
 from app.rules.sight import _sight_hits
 
@@ -47,12 +47,17 @@ class Arena:
     """Everything a round reads; build once per layout. Rounds only add to a sight cache.
 
     `counts` from a layout with mostly the same walls and covers make the openness map faster,
-    with the same answers."""
+    with the same answers. `offset`: the layout is the drawing moved by it (see `placed`)."""
 
     def __init__(
-        self, layout: Layout, config: Config | None = None, counts: OpenCounts | None = None
+        self,
+        layout: Layout,
+        config: Config | None = None,
+        counts: OpenCounts | None = None,
+        offset: Point = (0.0, 0.0),
     ):
         self.layout = layout
+        self.offset = offset
         self._counts = counts
         base = Grid.from_layout(layout)
         self.rows, self.cols = base.shape
@@ -95,6 +100,10 @@ class Arena:
         return other
 
     # cells and points
+    def drawn(self, p: Point) -> Point:
+        """A point of this arena where it lies on the drawing."""
+        return p[0] - self.offset[0], p[1] - self.offset[1]
+
     def index(self, cell: tuple[int, int]) -> int:
         return cell[0] * self.cols + cell[1]
 
@@ -261,6 +270,24 @@ class Arena:
             return int(views[k]) + 3 * self.cover[c] - 4 * self.open[c]
 
         return cand[max(range(len(cand)), key=score)]
+
+
+def placed(layout: Layout, offset: Point) -> Layout:
+    """The drawing moved by `offset` (under a cell) on a sheet a cell larger: nothing leaves it."""
+    dx, dy = offset
+
+    def move(p) -> list[float]:
+        return [p[0] + dx, p[1] + dy]
+
+    d = layout.model_dump()
+    d["size_m"] = [layout.size_m[0] + CELL_M, layout.size_m[1] + CELL_M]
+    for wall in d["walls"]:
+        wall["a"], wall["b"] = move(wall["a"]), move(wall["b"])
+    for cover in d["covers"]:
+        cover["points"] = [move(p) for p in cover["points"]]
+    d["markers"] = {k: move(p) for k, p in d["markers"].items()}
+    d["outside"] = [move(p) for p in d["outside"]]
+    return Layout.model_validate(d)
 
 
 def _probes(rows: int, cols: int) -> list[tuple[int, int]]:

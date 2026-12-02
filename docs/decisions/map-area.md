@@ -651,16 +651,16 @@ The last one changed the cases row `bend-walked-corridor-1.0-50cm-into` from 1 t
 
 **Limits.** A shape that reads two ways as drawn still does (#522). A cover filling a strip without an edge inside it doesn't cut the strip (#523). The near-tie limit above (a drawn point within 5e-10 m of a tie) applies to rule 9 too. Rebuilding the grid and map area costs a little when the drawing or its sheet size isn't on 1e-9 m (cap maps: band 7.4 → 7.7 s, crossing walls 0.9 → 1.1 s, under the lock); a drawing already on 1e-9 m reuses the shared context.
 
-**Measured** (3 nudges per map, every wall end, cover corner and marker 1 to 3 ulps, never off the sheet; barrier lines found, not pinned). Main → after, under nudges, as draws whose lanes / count / markers differ from the map as drawn:
+**Measured** (3 nudges per map, every wall end, cover corner and marker 1 to 3 ulps, never off the sheet; barrier lines found, not pinned). Draws whose lanes / count / markers differ from the map as drawn, on main (`df8424f`), after #496 alone, and after #500:
 
-| Maps | Main | After |
-|---|---|---|
-| random, 750 | 29 / 6 / 7 | 0 / 0 / 0 |
-| snapped, 750 | 164 / 23 / 41 | 0 / 0 / 0 |
-| markers inside, 750 | 60 / 9 / 13 | 0 / 0 / 0 |
-| rule 9 cases, 281 | 14 / 2 / 2 | 0 / 0 / 0 |
-| samples, 4 | 0 / 0 / 0 | 0 / 0 / 0 |
-| cap maps (city, open, dense, walls, band) | 2 / 0 / 0 | 0 / 0 / 0 |
-| loose outlines, 1500 | 0 / 0 / 0 | 0 / 0 / 0 |
+| Maps | Main | After #496 | After #500 |
+|---|---|---|---|
+| random, 750 | 29 / 6 / 7 | 8 / 0 / 0 | 0 / 0 / 0 |
+| snapped, 750 | 164 / 23 / 41 | 54 / 3 / 3 | 0 / 0 / 0 |
+| markers inside, 750 | 60 / 9 / 13 | 27 / 1 / 2 | 0 / 0 / 0 |
+| rule 9 cases, 281 | 14 / 2 / 2 | 14 / 2 / 2 | 0 / 0 / 0 |
+| samples, 4 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| cap maps (city, open, dense, walls, band) | 2 / 0 / 0 | 2 / 0 / 0 | 0 / 0 / 0 |
+| loose outlines, 1500 | 0 / 0 / 0 | not run | 0 / 0 / 0 |
 
-As drawn, against main, lanes, counts and markers are identical on all of these. That includes 158 cases rows, the cap maps and the loose outlines, whose coordinates the rounding moves. Tests in `backend/tests/test_rule9_lanes_noise.py`.
+The two cases #496 left untraced are fixed: i402's marker (a lane) and `bend-walked-corridor-1.0-50cm-into` (walls ordered by tied coordinates). As drawn, against main, lanes, counts and markers are identical on all of these. That includes 158 cases rows, the cap maps and the loose outlines, whose coordinates the rounding moves. Tests in `backend/tests/test_rule9_lanes_noise.py`.

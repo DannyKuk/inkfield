@@ -665,3 +665,38 @@ def test_a_gap_past_a_fences_end_is_not_cut_by_it():
     layout = Layout.model_validate(data)
     assert passages(layout) == passages(as_covers(layout))
     assert passages(layout)[0] == 3
+
+
+def test_a_row_at_a_bend_keeps_the_door_into_a_walled_triangle():
+    # loose(184), border fences 0.1 m in and read as plain covers, a 1 m crate: two side-by-side
+    # gaps into a walled triangle are one row; the bends test must see both, or the door is lost
+    layout = as_covers(nudged(borders_only(loose(184)), 0.1, (25, 15)))
+    data = layout.model_dump()
+    crate = [
+        (9.568316581344309, 6.625771955384264),
+        (9.568316581344309, 5.625771955384264),
+        (10.568316581344309, 5.625771955384264),
+        (10.568316581344309, 6.625771955384264),
+    ]
+    data["covers"].append({"points": crate, "height": "low"})
+    count, where = passages(Layout.model_validate(data))
+    assert count == 2 and any(math.dist(p, (8.2, 7.1)) <= 0.3 for p in where)
+
+
+GUARD_CASES = [
+    # two doors 1.4 m apart whose gaps fan out from one end (a V): no row
+    (51, 0.3, [(9.4455, 6.4069), (9.9455, 6.4069), (9.9455, 6.9069), (9.4455, 6.9069)], 2),
+    # two gaps between the same two obstacles at both ends: no row, the door at (27.8, 5.9) stays
+    (250, 0.1, [(27.7596, 6.1607), (28.2596, 6.1607), (28.2596, 6.6607), (27.7596, 6.6607)], 5),
+]
+
+
+@pytest.mark.parametrize("seed, d, crate, count", GUARD_CASES)
+@pytest.mark.parametrize("plain", [False, True])
+def test_side_by_side_guards_keep_separate_doors(seed, d, crate, count, plain):
+    # every reading (fenced, plain covers, both wall readings) gives this count
+    layout = nudged(borders_only(loose(seed)), d, (25, 15))
+    data = layout.model_dump()
+    data["covers"].append({"points": crate, "height": "low"})
+    layout = Layout.model_validate(data)
+    assert passages(as_covers(layout) if plain else layout)[0] == count

@@ -11,7 +11,7 @@ from scipy.sparse.csgraph import dijkstra
 
 from app.layout import Layout
 from app.rules.config import Config
-from app.rules.grid import WALL_THICKNESS_M, Grid, point_in_polygon
+from app.rules.grid import EDGE_TOLERANCE_M, WALL_THICKNESS_M, Grid, point_in_polygon
 from app.rules.map_area import map_area
 from app.rules.sight import _sight_hits
 
@@ -370,9 +370,6 @@ class PairSight:
         # and each blocker's line: a sight line wholly on one side, beyond the radius, misses it
         along = (self._d - self._c) / np.where(length == 0, 1.0, length)[:, None]
         self._normal = np.stack([-along[:, 1], along[:, 0]], axis=1)
-        thick = self._radius > 0
-        self._tc, self._td = self._c[thick], self._d[thick]
-        self._r = np.array([r for *_, r in segs if r > 0], dtype=np.float64)
         self._covers = full
         boxes = [(np.min(p, axis=0), np.max(p, axis=0)) for p in map(np.asarray, full)]
         self._box_lo = np.array([lo for lo, _ in boxes], dtype=np.float64).reshape(-1, 2) - 1e-6
@@ -588,14 +585,14 @@ class PairSight:
         )
         if (boxes & (o1 * o2 <= 0) & (o3 * o4 <= 0)).any():
             return True
-        if not len(self._r):
+        if not len(self._radius):
             return False
-        c0, c1, d0, d1 = self._tc[:, 0], self._tc[:, 1], self._td[:, 0], self._td[:, 1]
+        c0, c1, d0, d1 = self._c[:, 0], self._c[:, 1], self._d[:, 0], self._d[:, 1]
         near = _to_segments(ax, ay, c0, c1, d0, d1)
         near = np.minimum(near, _to_segments(tx, ty, c0, c1, d0, d1))
         near = np.minimum(near, _to_segment(c0, c1, ax, ay, tx, ty))
         near = np.minimum(near, _to_segment(d0, d1, ax, ay, tx, ty))
-        return bool((near <= self._r).any())
+        return bool((near <= self._radius + EDGE_TOLERANCE_M).any())
 
 
 def _to_segments(px: float, py: float, c0, c1, d0, d1) -> np.ndarray:

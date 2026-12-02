@@ -218,8 +218,10 @@ class BotRound:
         *,
         rounds_per_side: int = ROUNDS_PER_SIDE,
         workers: int | None = None,
+        asked: Layout | None = None,
     ):
         self.before = before
+        self.asked = before if asked is None else asked  # where the `outside` questions were asked
         self.round_no = round_no
         self.before_results = before_results if before_results is not None else check(before)
         self.current_misses = goal_misses(failing_must(self.before_results), current)
@@ -295,7 +297,7 @@ class BotRound:
         todo: list[tuple[int, int, list[FixAction], Layout, float, list[RuleResult]]] = []
         seen = {o.layout.model_dump_json() for o in self.options}
         before, round_no, before_results = self.before, self.round_no, self.before_results
-        check = self._checked(proposals) if self._large else None
+        check = self._checked(proposals) if self._large else self._check
         for actions in proposals:
             number = self.proposals
             self.proposals += 1
@@ -341,15 +343,20 @@ class BotRound:
                 continue
             key = after.model_dump_json()
             if key not in futures:
-                futures[key] = pool.submit(check_change, self.before, after, self.before_results)
+                futures[key] = pool.submit(
+                    check_change, self.before, after, self.before_results, self.asked
+                )
 
         def check(before, after, before_results) -> list[RuleResult]:
             future = futures.get(after.model_dump_json())
             if future is None or before is not self.before:
-                return check_change(before, after, before_results)
+                return self._check(before, after, before_results)
             return future.result()
 
         return check
+
+    def _check(self, before, after, before_results) -> list[RuleResult]:
+        return check_change(before, after, before_results, self.asked)
 
     def ranked(self) -> list[Option]:
         return rank(self.options)

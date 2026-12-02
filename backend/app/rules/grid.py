@@ -267,17 +267,50 @@ def _mark_capsule(
 
 def _mark_polygon(blocked: np.ndarray, cell_m: float, points: list[tuple[float, float]]) -> None:
     xs, ys = [p[0] for p in points], [p[1] for p in points]
-    window = _window(blocked, cell_m, (min(xs), min(ys)), (max(xs), max(ys)))
-    if window is None:
+    span = _window_rows(blocked, cell_m, (min(xs), min(ys)), (max(xs), max(ys)))
+    if span is None:
         return
-    row0, col0, x0, y0, x1, y1 = window
+    row0, row1, col0, col1 = span
+    # per row, only the columns the polygon's part in that row reaches (a cell of slack each way):
+    # a long thin slanted cover's box is mostly empty
+    rows = np.arange(row0, row1 + 1)
+    lo_y, hi_y = rows * cell_m - cell_m, (rows + 1) * cell_m + cell_m
+    x_lo, x_hi = np.full(len(rows), np.inf), np.full(len(rows), -np.inf)
+    for i, a in enumerate(points):
+        b = points[i - 1]
+        dy = b[1] - a[1]
+        if dy == 0:
+            t_lo, t_hi = np.zeros(len(rows)), np.ones(len(rows))
+            keep = (lo_y <= a[1]) & (a[1] <= hi_y)
+        else:
+            t1, t2 = (lo_y - a[1]) / dy, (hi_y - a[1]) / dy
+            t_lo, t_hi = np.maximum(np.minimum(t1, t2), 0.0), np.minimum(np.maximum(t1, t2), 1.0)
+            keep = t_lo <= t_hi
+        ends = (a[0] + (b[0] - a[0]) * t_lo, a[0] + (b[0] - a[0]) * t_hi)
+        x_lo = np.where(keep, np.minimum(x_lo, np.minimum(*ends)), x_lo)
+        x_hi = np.where(keep, np.maximum(x_hi, np.maximum(*ends)), x_hi)
+    keep = x_lo <= x_hi
+    first = np.maximum(np.floor(np.where(keep, x_lo, 0) / cell_m).astype(int) - 1, col0)
+    last = np.minimum(np.floor(np.where(keep, x_hi, 0) / cell_m).astype(int) + 1, col1)
+    keep &= first <= last
+    rows, first, last = rows[keep], first[keep], last[keep]
+    if rows.size == 0:
+        return
+    count = last - first + 1
+    row = np.repeat(rows, count)
+    col = (
+        np.arange(count.sum())
+        - np.repeat(np.cumsum(count) - count, count)
+        + np.repeat(first, count)
+    )
+    x0, y0, x1, y1 = col * cell_m, row * cell_m, (col + 1) * cell_m, (row + 1) * cell_m
     hit = point_in_polygon((x0 + x1) / 2, (y0 + y1) / 2, points)  # cell inside the polygon
     # an edge runs through the cell shrunk by the tolerance, so float noise on a cell line or
     # corner never adds or drops a cell
     tol = EDGE_TOLERANCE_M
     for i, a in enumerate(points):
         hit |= _segment_crosses_box(a, points[i - 1], x0 + tol, y0 + tol, x1 - tol, y1 - tol)
-    blocked[row0 : row0 + hit.shape[0], col0 : col0 + hit.shape[1]] |= hit
+    blocked[row[hit], col[hit]] = True
 
 
 def point_in_polygon(px: np.ndarray, py: np.ndarray, points: list[tuple[float, float]]):

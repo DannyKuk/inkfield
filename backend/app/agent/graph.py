@@ -169,6 +169,7 @@ def build_graph(
             on_event,
             settings,
             pass_no,
+            state["layout_versions"][0]["layout"],  # where the read asked its questions
             on_cancel=stop.set,
         )
         return {"fix_round": found, "cost_usd": cost}

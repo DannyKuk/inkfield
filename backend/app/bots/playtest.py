@@ -2,22 +2,30 @@
 
 import math
 import os
-from collections import Counter
+import threading
+from collections import Counter, OrderedDict
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass
 
 import numpy as np
 
-from app.bots.arena import Arena, OpenCounts
+from app.bots.arena import Arena, OpenCounts, placed
 from app.bots.sim import RoundResult, play_round
 from app.layout import Layout
+from app.rules.grid import CELL_M
 
 NEAR_X_M = 8.0  # a kill this close to the objective counts as "near X"
 KILL_ZONE_CELL_M = 2.0
 PARALLEL_MIN_ROUNDS = 100  # fewer rounds in total run in this process
 CHUNKS_PER_WORKER = 4
 DEFAULT_WORKERS = min(os.cpu_count() or 1, 8)  # processes when `workers` is not given
+# Each axis at four quarter-cell positions, so a reading doesn't hang on where walls meet the grid.
+_QUARTERS = ((0, 0), (0.25, 0.5), (0.5, 0.75), (0.75, 0.25))
+PLACEMENTS = tuple((x * CELL_M, y * CELL_M) for x, y in _QUARTERS)
+# A larger map plays as drawn: four arenas per option would cost a fix round too much time.
+PLACED_MAX_CELLS = 40_000
+PLACED_MAX_BLOCKERS = 150  # walls and cover edges
 
 Interval = tuple[float, float]
 
@@ -90,26 +98,68 @@ def round_seeds(seed: int, rounds: int) -> tuple[list[int], list[int]]:
     return normal, swapped
 
 
+def placeable(layout: Layout) -> bool:
+    """Is the map small enough to play at the placements?"""
+    w, h = layout.size_m
+    cells = math.ceil(w / CELL_M) * math.ceil(h / CELL_M)
+    blockers = len(layout.walls) + sum(len(c.points) for c in layout.covers)
+    return cells < PLACED_MAX_CELLS and blockers <= PLACED_MAX_BLOCKERS
+
+
+def arenas(layout: Layout, counts: OpenCounts | None = None) -> list[Arena]:
+    """The arenas a playtest plays on, pair `i` of its rounds on `i % len`: the drawing at each of
+    the placements, or as drawn on a map too large for them (`placeable`)."""
+    if not placeable(layout):
+        return [Arena(layout, counts=counts)]
+    return [Arena(placed(layout, p), offset=p) for p in PLACEMENTS]
+
+
+_KEPT = 4  # layouts whose arenas a process keeps for later parts of the same option
+_kept = threading.local()  # per thread, so concurrent runs never share an arena
+
+
+def _kept_arenas(layout: Layout, counts: OpenCounts | None) -> tuple[list[Arena], list[Arena]]:
+    """`arenas` and their swapped ones, kept for a few layouts: an option's parts often meet again.
+
+    Kept arenas only carry warmer sight caches, which never change a round."""
+    if counts is not None:  # a large map's arena is built from the round's counts
+        played = arenas(layout, counts)
+        return played, [a.swapped() for a in played]
+    kept = getattr(_kept, "arenas", None)
+    if kept is None:
+        kept = _kept.arenas = OrderedDict()
+    key = layout.model_dump_json()
+    if key in kept:
+        kept.move_to_end(key)
+        return kept[key]
+    played = arenas(layout)
+    kept[key] = played, [a.swapped() for a in played]
+    while len(kept) > _KEPT:
+        kept.popitem(last=False)
+    return kept[key]
+
+
 # set only inside pool worker processes
-_arena: Arena | None = None
-_arena_swapped: Arena | None = None
+_arenas: list[Arena] = []
+_arenas_swapped: list[Arena] = []
+
+Job = tuple[bool, int, int]  # swapped, pair index, round seed
 
 
 def _init_worker(layout_json: str) -> None:
-    global _arena, _arena_swapped
-    _arena = Arena(Layout.model_validate_json(layout_json))
-    _arena_swapped = _arena.swapped()
+    global _arenas, _arenas_swapped
+    _arenas = arenas(Layout.model_validate_json(layout_json))
+    _arenas_swapped = [a.swapped() for a in _arenas]
 
 
-def _play_jobs(
-    arena: Arena, swapped_arena: Arena, jobs: list[tuple[bool, int]]
-) -> list[RoundResult]:
-    return [play_round(swapped_arena if swapped else arena, s) for swapped, s in jobs]
+def _play_jobs(played: list[Arena], swapped: list[Arena], jobs: list[Job]) -> list[RoundResult]:
+    n = len(played)
+    return [play_round((swapped if sw else played)[i % n], s) for sw, i, s in jobs]
 
 
-def _play_chunk(jobs: list[tuple[bool, int]]) -> list[RoundResult]:
-    assert _arena is not None and _arena_swapped is not None
-    return _play_jobs(_arena, _arena_swapped, jobs)
+def _play_chunk(jobs: list[Job]) -> list[RoundResult]:
+    assert _arenas and _arenas_swapped
+    return _play_jobs(_arenas, _arenas_swapped, jobs)
 
 
 def run(
@@ -147,11 +197,11 @@ def runs(
         raise ValueError("rounds must be at least 1")
     n = workers if workers is not None else DEFAULT_WORKERS
     if 2 * rounds < PARALLEL_MIN_ROUNDS or n <= 1:
-        arena = Arena(layout)  # local, so concurrent runs in threads never share state
-        other = arena.swapped()
+        played = arenas(layout)  # local, so concurrent runs in threads never share state
+        other = [a.swapped() for a in played]
         for seed in seeds:
             jobs = _jobs(rounds, seed)
-            yield _summarise(layout, seed, *_halves(_play_jobs(arena, other, jobs), rounds))
+            yield _summarise(layout, seed, *_halves(_play_jobs(played, other, jobs), rounds))
         return
     with ProcessPoolExecutor(
         n, initializer=_init_worker, initargs=(layout.model_dump_json(),)
@@ -164,9 +214,11 @@ def runs(
             yield _summarise(layout, seed, *_halves(played, rounds))
 
 
-def _jobs(rounds: int, seed: int) -> list[tuple[bool, int]]:
+def _jobs(rounds: int, seed: int) -> list[Job]:
     normal_seeds, swapped_seeds = round_seeds(seed, rounds)
-    return [(False, s) for s in normal_seeds] + [(True, s) for s in swapped_seeds]
+    return [(False, i, s) for i, s in enumerate(normal_seeds)] + [
+        (True, i, s) for i, s in enumerate(swapped_seeds)
+    ]
 
 
 def _halves(results: list[RoundResult], rounds: int) -> tuple[list[RoundResult], list[RoundResult]]:
@@ -188,16 +240,16 @@ def play_pairs(
     """Pairs `start` to `stop` of a capped run's seeds, stopping once their own ticks reach
     `max_ticks`: the ticks before `start` only add to that, so the run stops no later."""
     normal_seeds, swapped_seeds = round_seeds(seed, rounds)
-    arena = Arena(layout, counts=counts)
-    other = arena.swapped()
+    played, other = _kept_arenas(layout, counts)
     normal: list[RoundResult] = []
     swapped: list[RoundResult] = []
     ticks = 0
-    for a, b in zip(normal_seeds[start:stop], swapped_seeds[start:stop], strict=True):
+    for i in range(start, min(stop, rounds)):
         if ticks >= max_ticks:
             break
-        normal.append(play_round(arena, a))
-        swapped.append(play_round(other, b))
+        k = i % len(played)
+        normal.append(play_round(played[k], normal_seeds[i]))
+        swapped.append(play_round(other[k], swapped_seeds[i]))
         ticks += normal[-1].ticks + swapped[-1].ticks
     return normal, swapped
 

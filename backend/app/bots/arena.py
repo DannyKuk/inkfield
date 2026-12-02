@@ -11,7 +11,7 @@ from scipy.sparse.csgraph import dijkstra
 
 from app.layout import Layout
 from app.rules.config import Config
-from app.rules.grid import EDGE_TOLERANCE_M, WALL_THICKNESS_M, Grid, point_in_polygon
+from app.rules.grid import CELL_M, EDGE_TOLERANCE_M, WALL_THICKNESS_M, Grid, point_in_polygon
 from app.rules.map_area import map_area
 from app.rules.sight import StandOff, _sight_hits
 
@@ -47,16 +47,25 @@ class Arena:
     """Everything a round reads; build once per layout. Rounds only add to a sight cache.
 
     `counts` from a layout with mostly the same walls and covers make the openness map faster,
-    with the same answers."""
+    with the same answers. `offset`: the layout is the drawing moved by it on a sheet a cell larger
+    (see `placed`); ground and probes then follow the drawing's own sheet."""
 
     def __init__(
-        self, layout: Layout, config: Config | None = None, counts: OpenCounts | None = None
+        self,
+        layout: Layout,
+        config: Config | None = None,
+        counts: OpenCounts | None = None,
+        offset: Point | None = None,
     ):
         self.layout = layout
+        self.offset = offset or (0.0, 0.0)
         self._counts = counts
         base = Grid.from_layout(layout)
         self.rows, self.cols = base.shape
+        self.drawn_shape = (self.rows - 1, self.cols - 1) if offset is not None else base.shape
         outside = ~map_area(layout, base, config)
+        if offset is not None:
+            outside |= ~self._on_drawn_sheet(base)
         blocked = base.blocked | outside  # True = cannot stand there
         self.cover = _cover_mask(layout, base)  # True = next to low cover
         self.spawn = {
@@ -94,7 +103,18 @@ class Arena:
         other.static_path_m = {"A": self.static_path_m["B"], "B": self.static_path_m["A"]}
         return other
 
+    def _on_drawn_sheet(self, grid: Grid) -> np.ndarray:
+        """(rows, cols) bool: cell centres on the drawing's own grid, moved by the offset."""
+        rows, cols = self.drawn_shape
+        x = grid.centres[..., 0] - self.offset[0]
+        y = grid.centres[..., 1] - self.offset[1]
+        return (x >= 0) & (x < cols * grid.cell_m) & (y >= 0) & (y < rows * grid.cell_m)
+
     # cells and points
+    def drawn(self, p: Point) -> Point:
+        """A point of this arena where it lies on the drawing."""
+        return p[0] - self.offset[0], p[1] - self.offset[1]
+
     def index(self, cell: tuple[int, int]) -> int:
         return cell[0] * self.cols + cell[1]
 
@@ -203,15 +223,19 @@ class Arena:
     # lanes
     @cached_property
     def open(self) -> np.ndarray:
-        """Share of a symmetric probe pattern each cell can see (0 = hidden, 1 = wide open)."""
-        probes = [p for p in _probes(self.rows, self.cols) if not self.blocked[p]]
+        """Share of a symmetric probe pattern each cell can see (0 = hidden, 1 = wide open).
+
+        The pattern is the drawing's, moved with it: a placement moves the probes by its offset."""
+        dx, dy = self.offset
+        origins = [(x + dx, y + dy) for x, y in map(self.xy, _probes(*self.drawn_shape))]
+        origins = [o for o in origins if not self.blocked[self.grid.cell_of(o)]]
         seen = self.sight.visible_cells
         if self._counts is not None and (diff := self._counts.diff(self.sight)) is not None:
             seen = lambda origin: self._counts.visible(origin, self.sight, diff)  # noqa: E731
         vis = np.zeros((self.rows, self.cols))
-        for p in probes:
-            vis += seen(self.xy(p))
-        return vis / max(1, len(probes))
+        for origin in origins:
+            vis += seen(origin)
+        return vis / max(1, len(origins))
 
     def _prepare(self) -> None:
         base = np.ones((self.rows, self.cols))
@@ -261,6 +285,31 @@ class Arena:
             return int(views[k]) + 3 * self.cover[c] - 4 * self.open[c]
 
         return cand[max(range(len(cand)), key=score)]
+
+
+def placed(layout: Layout, offset: Point) -> Layout:
+    """The drawing moved by `offset` (under a cell) on a sheet a cell larger: nothing leaves it.
+
+    Not validated again: the sheet may pass the size cap by that cell."""
+    dx, dy = offset
+
+    def move(p: Point) -> Point:
+        return p[0] + dx, p[1] + dy
+
+    m = layout.markers
+    return layout.model_copy(
+        update={
+            "size_m": (layout.size_m[0] + CELL_M, layout.size_m[1] + CELL_M),
+            "walls": [w.model_copy(update={"a": move(w.a), "b": move(w.b)}) for w in layout.walls],
+            "covers": [
+                c.model_copy(update={"points": [move(p) for p in c.points]}) for c in layout.covers
+            ],
+            "markers": m.model_copy(
+                update={k: move(getattr(m, k)) for k in ("spawn_a", "spawn_b", "objective")}
+            ),
+            "outside": [move(p) for p in layout.outside],
+        }
+    )
 
 
 def _probes(rows: int, cols: int) -> list[tuple[int, int]]:

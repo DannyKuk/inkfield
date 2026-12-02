@@ -8,25 +8,44 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from app.bots import Arena, play_round, run
+from app.bots.arena import placed
 from app.bots.playtest import (
     KILL_ZONE_CELL_M,
     NEAR_X_M,
+    PLACED_MAX_BLOCKERS,
+    PLACED_MAX_CELLS,
+    PLACEMENTS,
+    arenas,
     capped_prefix,
+    placeable,
     play_pairs,
     round_seeds,
     summarise,
     wilson,
 )
-from app.layout import Layout
+from app.layout import MAX_SIDE_M, Layout, Wall
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def load(name: str) -> Layout:
     return Layout.model_validate_json((FIXTURES / f"{name}-sketch.layout.json").read_text())
+
+
+def played(layout: Layout, seed: int, rounds: int):
+    """A run's rounds one by one, as laid out then swapped: pair i on arena i % len."""
+    normal, swapped = round_seeds(seed, rounds)
+    ours = arenas(layout)
+    theirs = [a.swapped() for a in ours]
+    return [
+        play_round(on[i % len(on)], s)
+        for on, seeds in ((ours, normal), (theirs, swapped))
+        for i, s in enumerate(seeds)
+    ]
 
 
 @pytest.fixture(scope="module")
@@ -78,26 +97,17 @@ def test_kill_zones_cover_every_kill(result, paper):
 
 def test_kills_are_binned_by_position(paper):
     r = run(paper, rounds=20, seed=1)
-    arena = Arena(paper)
     expect = [[0] * r.kill_zones.cols for _ in range(r.kill_zones.rows)]
-    normal, swapped = round_seeds(1, 20)
-    for a, seeds in ((arena, normal), (arena.swapped(), swapped)):
-        for s in seeds:
-            for k in play_round(a, s).kills:
-                expect[int(k.pos[1] // KILL_ZONE_CELL_M)][int(k.pos[0] // KILL_ZONE_CELL_M)] += 1
+    for x in played(paper, 1, 20):
+        for k in x.kills:
+            expect[int(k.pos[1] // KILL_ZONE_CELL_M)][int(k.pos[0] // KILL_ZONE_CELL_M)] += 1
     assert r.kill_zones.counts == expect
 
 
 def test_near_x_and_first_contact_are_recomputed_from_rounds():
     layout = load("digital")
     r = run(layout, rounds=40, seed=2)
-    arena = Arena(layout)
-    normal, swapped = round_seeds(2, 40)
-    rounds = [
-        play_round(a, s)
-        for a, seeds in ((arena, normal), (arena.swapped(), swapped))
-        for s in seeds
-    ]
+    rounds = played(layout, 2, 40)
     kills = [k for x in rounds for k in x.kills]
     near = sum(math.dist(k.pos, layout.markers.objective) <= NEAR_X_M for k in kills)
     contacts = [x.first_contact for x in rounds if x.first_contact is not None]
@@ -203,6 +213,136 @@ def test_swapped_arena_matches_one_built_from_swapped_spawns(name):
     swapped, built = Arena(layout).swapped(), Arena(flipped)
     assert swapped.lanes == built.lanes
     assert all(play_round(swapped, s) == play_round(built, s) for s in range(20))
+
+
+def moved(layout: Layout, dx: float, dy: float) -> Layout:
+    d = layout.model_dump()
+    for w in d["walls"]:
+        w["a"], w["b"] = [w["a"][0] + dx, w["a"][1] + dy], [w["b"][0] + dx, w["b"][1] + dy]
+    for c in d["covers"]:
+        c["points"] = [[x + dx, y + dy] for x, y in c["points"]]
+    d["markers"] = {k: [x + dx, y + dy] for k, (x, y) in d["markers"].items()}
+    d["outside"] = [[x + dx, y + dy] for x, y in d["outside"]]
+    return Layout.model_validate(d)
+
+
+def test_placed_moves_everything_on_a_sheet_a_cell_larger(paper):
+    dx, dy = PLACEMENTS[3]
+    p = placed(paper, (dx, dy))
+    assert p.size_m == (paper.size_m[0] + 0.5, paper.size_m[1] + 0.5)
+    assert p.walls[0].a == (paper.walls[0].a[0] + dx, paper.walls[0].a[1] + dy)
+    x, y = paper.covers[0].points[1]
+    assert p.covers[0].points[1] == (x + dx, y + dy)
+    assert p.markers.objective == (paper.markers.objective[0] + dx, paper.markers.objective[1] + dy)
+    assert p.outside == [(x + dx, y + dy) for x, y in paper.outside]
+    edge = paper.model_copy(update={"walls": [Wall(a=(80.0, 0.0), b=(80.0, 60.0))]})
+    assert placed(edge, (dx, dy)).walls[0].a == (80.0 + dx, dy)  # on the sheet's edge, still inside
+
+
+def test_kills_are_where_they_happen_on_the_drawing(paper):
+    offset = PLACEMENTS[1]
+    arena = Arena(placed(paper, offset), offset=offset)
+    kills = [k for s in range(10) for k in play_round(arena, s).kills]
+    assert kills
+    for k in kills:  # a cell centre of the moved drawing, moved back
+        there = (k.pos[0] + offset[0], k.pos[1] + offset[1])
+        assert arena.xy(arena.grid.cell_of(there)) == pytest.approx(there)
+
+
+def test_frames_are_where_the_bots_are_on_the_drawing(paper):
+    offset = PLACEMENTS[1]
+    arena = Arena(placed(paper, offset), offset=offset)
+    frames = play_round(arena, 3, record=True).frames
+    assert frames
+    for frame in frames:
+        for _team, pos, _alive, _role in frame:  # a cell centre of the moved drawing, moved back
+            there = (pos[0] + offset[0], pos[1] + offset[1])
+            assert arena.xy(arena.grid.cell_of(there)) == pytest.approx(there)
+
+
+@pytest.mark.parametrize(
+    "name", ["paper-sketch", "digital-sketch", "planted-no-cover-a", "planted-x-near-b"]
+)
+def test_the_first_placement_plays_as_drawn(name):
+    layout = Layout.model_validate_json((FIXTURES / f"{name}.layout.json").read_text())
+    assert PLACEMENTS[0] == (0.0, 0.0)
+    drawn, first = Arena(layout), Arena(placed(layout, PLACEMENTS[0]), offset=PLACEMENTS[0])
+    rows, cols = drawn.blocked.shape
+    assert first.blocked.shape == (rows + 1, cols + 1)
+    assert np.array_equal(first.blocked[:rows, :cols], drawn.blocked)
+    assert first.blocked[rows].all() and first.blocked[:, cols].all()  # the extra cell is off
+    assert np.array_equal(first.open[:rows, :cols], drawn.open)
+    for team in "AB":
+        for key, lane in drawn.lanes[team].items():
+            assert first.lanes[team][key].xy == lane.xy
+    for a, b in ((drawn, first), (drawn.swapped(), first.swapped())):
+        assert all(play_round(a, s) == play_round(b, s) for s in range(40))
+
+
+def test_a_large_map_plays_as_drawn(monkeypatch):
+    built = []
+
+    class Built:
+        def __init__(self, layout, counts=None, offset=None):
+            built.append((layout.size_m, offset))
+
+    monkeypatch.setattr("app.bots.playtest.Arena", Built)
+    side = math.ceil(math.sqrt(PLACED_MAX_CELLS)) * 0.5
+    big = load("paper").model_copy(update={"size_m": (side, side)})
+    arenas(big)
+    assert built == [((side, side), None)]
+    built.clear()
+    small = load("paper").model_copy(update={"size_m": (side - 1, side - 1)})
+    arenas(small)
+    assert built == [((side - 0.5, side - 0.5), p) for p in PLACEMENTS]
+
+
+def test_a_map_over_the_blocker_cap_plays_as_drawn(paper, monkeypatch):
+    def with_blockers(n: int) -> Layout:
+        edges = len(paper.walls) + sum(len(c.points) for c in paper.covers)
+        return paper.model_copy(update={"walls": paper.walls + paper.walls[:1] * (n - edges)})
+
+    built = []
+    monkeypatch.setattr(
+        "app.bots.playtest.Arena", lambda layout, counts=None, offset=None: built.append(offset)
+    )
+    assert placeable(with_blockers(PLACED_MAX_BLOCKERS))
+    arenas(with_blockers(PLACED_MAX_BLOCKERS))
+    assert built == list(PLACEMENTS)
+    built.clear()
+    assert not placeable(with_blockers(PLACED_MAX_BLOCKERS + 1))
+    arenas(with_blockers(PLACED_MAX_BLOCKERS + 1))
+    assert built == [None]
+
+
+def test_a_thin_sheet_at_the_side_cap_plays_on_its_placements():
+    w, h = MAX_SIDE_M, 20.0
+    corners = [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)]
+    layout = Layout.model_validate(
+        {
+            "version": 1,
+            "size_m": [w, h],
+            "walls": [{"a": corners[i - 1], "b": corners[i]} for i in range(4)],
+            "covers": [],
+            "markers": {
+                "spawn_a": [5.0, 10.0],
+                "spawn_b": [245.0, 10.0],
+                "objective": [125.0, 10.0],
+            },
+        }
+    )
+    assert [a.layout.size_m for a in arenas(layout)] == [(w + 0.5, h + 0.5)] * len(PLACEMENTS)
+    assert run(layout, rounds=4, seed=0).rounds == 4
+
+
+def test_the_digital_sample_reads_alike_when_moved_less_than_a_cell():
+    """As drawn it read 44.5%, moved 0.2 m down 53.4%, 0.3 by 0.4 m 43.2% (4000 per side)."""
+    digital = load("digital")
+    shares = [
+        run(moved(digital, dx, dy), rounds=500, seed=0, workers=2).spawn_a_win_rate
+        for dx, dy in ((0, 0), (0, 0.2), (0.3, 0.4))
+    ]
+    assert max(shares) - min(shares) < 0.05
 
 
 def test_rounds_must_be_positive(paper):

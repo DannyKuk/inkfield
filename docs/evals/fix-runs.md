@@ -4,6 +4,35 @@ Whole runs through the graph with real Luna answers, recorded once and replayed 
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
+## Four placements of the drawing (#480) and the outside-answer line (#491), all re-recorded 2026-12-02
+
+The bots now play each map at 4 sub-cell placements and pool the rounds ([bots](../decisions/bots.md#four-placements-of-the-drawing-pooled-2026-12-02-480)), so every seeded game changed, and the proposer prompt is `fix_round` v3 (#491). Recorded together with the rest of the batch merged (#455, #448, #450, #461, #483, #459, #490, #460, #449, #482), so the changes below are not #480's alone; #455 refuses fixes that would change ground called outside, which the paper sample has.
+
+**Why the paper run now misses the goal (checked 2026-12-02, replay only):** every proposal of rounds 1, 2 and 4 was scored again with the placements forced off (played as drawn). The refusals, the misses and the cards are the same either way, and no spawn or X move becomes a card; shares differ only on far-unfair wall options. So the new outcome comes from Luna's new answers (spawns refused by validation, X moves that fix no rule), not from the placements.
+
+**Before → after:**
+- **Paper:** only rule 3 failed after round 4 (spawn B moved, X moved, cover 1 shrunk to 60%, fair, gap 1.2) → **rules 1, 2, 3 and 5 still fail** (rounds 1 and 2 have no safe change; round 3 shrinks cover 1 to 50%, which fixes rule 9; fair, gap 1.4). Requests 36 → 39. The goal was met in neither.
+- **No cover on A:** as drawn gap 36.4 → 40.6 (spawn A side 14.4 → 9.6%); goal met in round 4 either way: remove covers 4 to 6 → round 3 adds 3 low covers (gap 20.5), round 4 adds two walls of 8 and 9 m (gap 1.5). Requests 29 → 25.
+- **X near B:** as drawn gap 22.8 → 33.9; goal met in round 2 either way: move spawn B 2 m up, then X 10 m left (gap 4.3) → move spawn A 1.5 m right and 1 m down (gap 10.2), then X 10.5 m left and 0.5 m up (gap 2.3). Requests 10 → 21.
+
+| Map | Round | Approved (cards shown) | Failing must rules | Shares % | Gap | Requests, spend |
+|---|---|---|---|---|---|---|
+| Paper | start | | 1, 2, 3, 5, 9 | 50.2 / 50.6 / 49.8 | 0.6 | |
+| | 1, 2 | skipped: no safe change | same | same | 0.6 | 11 and 6, $0.0116 |
+| | 3 | Shrink cover 1 to 50% (3) | 1, 2, 3, 5 | 51.4 / 49.1 / 51.2 | 1.4 | 12, $0.0113 |
+| | 4 | skipped: no safe change | same | same | 1.4 | 10, $0.0106 |
+| No cover on A | start | | none | 9.4 / 90.1 / 9.6 | 40.6 | |
+| | 1, 2 | skipped: no safe change | none | same | 40.6 | 6 and 9, $0.0102 |
+| | 3 | Add 2 low covers 1.6 m near spawn A and one 2 m near X (2) | none | 29.5 / 70.5 / 29.5 | 20.5 | 7, $0.0074 |
+| | 4 | Add a 9 m and an 8 m wall (2) | none | 50.0 / 51.5 / 49.3 | 1.5 | 3, $0.0042 |
+| X near B | start | | none | 16.2 / 83.9 / 16.2 | 33.9 | |
+| | 1 | Move spawn A 1.5 m right and 1 m down (3) | none | 39.8 / 59.6 / 40.1 | 10.2 | 12, $0.0074 |
+| | 2 | Move X 10.5 m left and 0.5 m up (3) | none | 49.4 / 52.3 / 48.5 | 2.3 | 9, $0.0050 |
+
+The end-to-end test follows the paper run: rounds 1, 2 and 4 skipped, round 3 and the two Openings fences approved; the markers stay as drawn.
+
+**Spend (live 2026-12-02):** paper 39 requests **$0.033430**, no cover on A 25 requests **$0.021881**, X near B 21 requests **$0.012497**, proposer call 2 requests **$0.004086**; total **$0.071894** (approved about $0.07, cap $0.12). The 85 recordings no run uses any more were deleted; `bot_games.json` refreshed.
+
 ## Markers shown stable under float noise (#449, #482), paper re-recorded 2026-12-02
 
 Rule 9's markers are shown rounded half up after a 1e-9 m snap ([rule](../decisions/rules.md)), so a few marker positions in the paper run's map text moved one 0.1 m step and round 3's first three requests changed. The two planted maps and the proposer call replay unchanged ($0).

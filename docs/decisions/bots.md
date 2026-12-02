@@ -310,6 +310,48 @@ How often: of 36 placements of a 2 x 2 m cover around that doorway (x 18–23, y
 2. Change the exact-touch rule back to blocking (map area): digital returns to 51.3%, but #428 measured that this direction changes the questions of 68 rather than 19 of 6000 random outlines and adds a map that differs in pieces.
 3. Make the bots steadier under sub-cell moves: play each option on a few grid offsets and pool them, or pick flank lanes per round among near-equal routes. This changes every seeded game, so the three recorded fix runs need a live re-record (73 Luna requests, about $0.06 last time) and a time check against the 40 s fix-round budget.
 
+## Four placements of the drawing, pooled (2026-12-02, #480)
+
+**Decision:** on a map under both lines below, every playtest (the stage, a fix round's options and re-tests) plays the drawing at 4 sub-cell placements and pools the rounds. Each placement is the drawing moved on a sheet one cell larger (`placed` in `arena.py`), so nothing leaves the sheet, also not a wall on its edge. The placements are (0, 0), (¼, ½), (½, ¾) and (¾, ¼) of a cell: each axis sits at all 4 quarter-cell positions once. Pair *i* of a run's rounds plays on placement *i* mod 4 (`playtest.arenas`), so the seeds, the tick cap, the parts a fix round splits over idle workers and the worker count all work as before. Kill and frame positions are moved back onto the drawing. A larger map plays as drawn, as before.
+
+- **The lines** (`playtest.placeable`): under 40,000 cells (confirmed by the user) and at most 150 walls and cover edges (a cap set from the timings below, chosen with the user over a cells-times-edges line, which a 47 × 47 m map with every blocker passed at 42–45 s).
+- **A placement differs from the drawing only by the sub-cell move:** a cell whose centre, moved back, lies off the drawing's own grid is off the map, and the openness map's probe pattern is the drawing's, moved with it (a first version took the larger sheet's pattern, so the probe rows moved and the openness map differed by up to 0.37). Placement (0, 0) is the drawing as drawn: a test checks on the four fixtures that its ground, openness map and lanes are the same and that it plays the same 40 rounds on each side.
+- **Arenas kept across parts:** a process keeps the arenas of its last 4 layouts, so another part of an option it already played (its re-test, or a second part of a split re-test) doesn't build them again. Kept arenas only have warmer sight caches, which never change a round.
+
+**Why:** a reading should not hang on where walls fall on the 0.5 m grid. Moving the whole drawing by 0 to 0.4 m (25 moves, 4 × 1000 per side) spread the digital sample over 43.2–53.7% (sd 3.2 points, against 0.56 from the round count). The flank lanes carry part of that, the anchors' hold spots another part, and the rest is sight and cover read from cell centres: with every lane and both hold spots of the 53.4% move put into the drawing as drawn, it read 48.4%, not 53.4%. So choosing among several flank lanes per round can't fix it, and measured, it didn't (8 noisy flank routes per team: 43.5–53.3%). Pooling over placements averages over where the grid falls, whatever the bots read from it.
+
+**Example cases** (posted on #480; spawn_a side, 4 × 1000 per side, 25 moves of 0 to 0.4 m; the planted maps moved on a sheet one cell larger, since their walls lie on the sheet's edge):
+
+| Map | Before: range (sd) | After: range (sd) |
+|---|---|---|
+| Digital sample | 43.2–53.7 (3.2); as drawn 44.5 | 48.4–51.6 (0.8) |
+| Paper sample | 49.8–49.9 | 49.8–49.9 (its rounds end at the spawns) |
+| X near B after fix round 1 (recorded run) | 22.1–46.4 (8.0): a row of cells along the bottom wall that the wall only touches at y + 0.2 m frees, and B's hold spot moves 1 m | 38.3–43.0 (1.4) |
+| No cover on A after fix round 4 (recorded run) | 48.8–53.6 (1.2) | 49.0–51.3 (0.7) |
+
+Tried (as a prototype): 2 placements on the diagonal (46.8–52.7%) and 5 (47.4–50.4%); 4 is the cheapest that keeps digital within about 3 points.
+
+**The digital sample's verdict changes:** as drawn, the playtest stage's spawn_a side reads 49.1% and 47.7% (seeds 0–3 / 4–7) instead of 44.5% and 42.9%, and team A as laid out / swapped 49.3 / 51.2% and 47.3 / 51.8%, all inside the fair band; #477's 43% came from this sensitivity. Paper as drawn: 49.9%, unchanged.
+
+**Cost and the cap:** each option, and each part of a re-test split over idle workers, builds 4 arenas instead of 1; below 100,000 cells there are no shared openness counts. At these sizes the cost follows the number of walls and cover edges more than the cells. A fix round's bot work, as #404 timed it (2 calls of 15 options at 1000 per side, then 3 re-tests at 4000 split over 8 workers; each option moves spawn B a little), at the placements, under the machine-wide lock (load 7–13), not a quiet machine. *band*: walls and thin full covers spanning the map corner to corner (the slowest sight work found); *short*: 2 m walls and 1 × 1 m low covers on a lattice; *covers*: low covers first; *sealed*: band with spawn B boxed in.
+
+| Sheet | Layout | 100 | 150 | 200 | 300 | 550 |
+|---|---|---|---|---|---|---|
+| 30 × 30 m | band | 8.7 s | 10.4 s | 13.5 s | 19.0 s | 33.3 s |
+| 30 × 30 m | sealed | | | 11.5 s | | |
+| 47 × 47 m | band | 13.3 s | 15.8 s | 18.9 s | 25.3 s | 41.4 s |
+| 47 × 47 m | short | | | 13.8 s | 14.6 s | 64.5 s |
+| 47 × 47 m | covers | | 12.4 s | 10.6 s | 19.3 s | |
+| 47 × 47 m | sealed | | 14.3 s | | | |
+| 80 × 113 m (portrait page) | band | 20.0 s | **25.7 s** | 30.1 s | | |
+| 99.5 × 99.5 m | band | | 25.1 s | 29.7 s | | |
+| 99.5 × 99.5 m | short | | | 19.7 s | 21.6 s | 27.3 s |
+| 99.5 × 99.5 m | covers | | 15.6 s | | | |
+
+The cap is 150: the worst case found at or under it is 25.7 s (band on a portrait page), against 30.1 s at 200 and up to 64.5 s at 550. The samples have 30 walls and cover edges each (the planted maps 26 and 38), so a sketch about five times as busy still plays at the placements; the digital sample's bot work is 8.3 s as drawn, 9.6 s at the placements. Maps at the size caps play as drawn, so their 40 s fix round and 90 s playtest are unchanged.
+
+**Limit:** a map past either line (for example 100 × 100 m, or a sketch with more than 150 walls and cover edges) still reads with the grid's sensitivity.
+
 ## Playtest time at the size caps (2026-11-30, #384)
 
 **Decision:** a time budget. The playtest of a map within the size caps takes at most 90 s wall on this machine with 8 workers (`BUDGET_S` in `playtest_stage.py`), about twice the slowest map found (44 s). The stage's backstop `TIMEOUT_S` drops from 900 s to 270 s (3 times the budget, room for a busy machine): a run that trips it fails with "The bots took too long on this map; a smaller map or fewer long walls plays faster", which the UI shows under "Playtest stopped with an error". No fewer rounds on big maps: measured, the rounds were not what cost time. The arena (an openness map and hold spots over 250,000 cells) and the first sight checks were, and each of the playtest's 4 batches started a new pool, so each of 8 workers built its arena and filled its sight cache 4 times. Two changes that leave every result unchanged brought the five maps at the caps below to 10 to 44 s (the four measured on main took 57 to 293 s; the samples now about 1.5 s): the batches share one pool, and the bots check sight faster with the same answers.

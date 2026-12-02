@@ -36,6 +36,7 @@ NEAR_M = 0.4  # a pocket this close to `min_width_m` on the grid is measured exa
 WALL_M = 0.4  # side-by-side gaps' ends this close are one opening (strokes that overlap)
 ROW_TURN = sin(radians(15))  # and their lines run within 15 degrees of each other
 ROW_PAD_M = 0.25  # a marker this close to a row's opening is the row's
+BESIDE_M = (0.15, 0.25, 0.35)  # floor this far off a gap's line is right beside it
 
 
 @rule(9)
@@ -57,6 +58,11 @@ def passage_width(ctx: RuleContext) -> RuleResult:
         test.drop_clusters(narrow, index, min_m, shut_m)
         lanes = across_lanes(narrow, index, min_m, shut_m)
         through = [test.way_through(g, lane) for g, lane in zip(narrow, lanes, strict=True)]
+        if any(through):
+            shut_in = ShutIn(layout, grid, on_map, seams)
+            through = [
+                yes and not shut_in.beside(g) for g, yes in zip(narrow, through, strict=True)
+            ]
         counted = {rows[k] for k, yes in enumerate(through) if yes}
         # a row of gaps is one opening measured from each stroke: every member goes on together
         members = [k for k in range(len(narrow)) if rows[k] in counted]
@@ -147,6 +153,67 @@ class Reach:
             if not self.grid.blocked[cell]:
                 labels.add(int(self.labels[cell]))
         return not labels or bool(labels & self.reached)
+
+
+class ShutIn:
+    """The floor a spawn can walk to on the map among walls, covers and fences with closed seams
+    shut: a gap with floor nobody reaches on one side is no passage. Floor that the walls and the
+    map's edge alone shut in counts as reached: a room with a missing door, which rule 10 asks
+    about."""
+
+    def __init__(self, layout: Layout, grid: Grid, on_map: np.ndarray, seams: list[Gap]):
+        fine = Grid.from_layout(layout, FINE_M).shape
+        off = np.zeros(fine, bool)  # no way round off the map
+        step = round(grid.cell_m / FINE_M)
+        up = np.repeat(np.repeat(~on_map, step, axis=0), step, axis=1)[: fine[0], : fine[1]]
+        off[: up.shape[0], : up.shape[1]] = up
+        bare = layout.model_copy(update={"covers": []})
+        # floor past the barrier lines: what touches the map's edge with no spawn in it, once the
+        # walls, the barrier lines and every closed seam shut the map in
+        g, labels, reached = _floor(bare, off, seams)
+        edge = ndimage.binary_dilation(off) | ~np.pad(np.ones((fine[0] - 2, fine[1] - 2), bool), 1)
+        past = set(np.unique(labels[edge & ~g.blocked]).tolist()) - reached
+        if reached:
+            off |= np.isin(labels, sorted(past)) & ~g.blocked
+        self.all = _floor(layout, off, seams)
+        self.walls = _floor(bare, off, [])
+
+    def beside(self, gap: Gap) -> bool:
+        """Does the gap have floor on a side that no spawn reaches but the walls alone let in?"""
+        return any(
+            not _beside(*self.all, gap, sign) and _beside(*self.walls, gap, sign)
+            for sign in (1, -1)
+        )
+
+
+def _floor(layout: Layout, off: np.ndarray, seams: list[Gap]):
+    """A 0.1 m grid of the layout cut to the map with `seams` shut, its regions and the regions a
+    spawn stands in."""
+    blocked = Grid.from_layout(layout, FINE_M).blocked | off
+    for gap in seams:
+        _mark_capsule(blocked, FINE_M, gap.a, gap.b, SHUT_M)
+    grid = Grid(layout.size_m, FINE_M, blocked)
+    labels, _ = ndimage.label(~blocked)
+    m = layout.markers
+    cells = [grid.nearest_walkable(p) for p in (m.spawn_a, m.spawn_b)]
+    return grid, labels, {int(labels[c]) for c in cells if c is not None}
+
+
+def _beside(grid: Grid, labels: np.ndarray, reached: set[int], gap: Gap, sign: int) -> bool:
+    """Is any floor cell just beside the gap, on the side `sign` points to, in a reached region?
+    Yes when neither spawn stands anywhere or that side has no floor on the grid (it can't tell)."""
+    if not reached:
+        return True
+    length = hypot(gap.b[0] - gap.a[0], gap.b[1] - gap.a[1])
+    nx, ny = -(gap.b[1] - gap.a[1]) / length * sign, (gap.b[0] - gap.a[0]) / length * sign
+    found = set()
+    for t in np.linspace(0.1, 0.9, 9):
+        x, y = gap.a[0] + (gap.b[0] - gap.a[0]) * t, gap.a[1] + (gap.b[1] - gap.a[1]) * t
+        for out in BESIDE_M:
+            cell = grid.cell_of((x + nx * out, y + ny * out))
+            if not grid.blocked[cell]:
+                found.add(int(labels[cell]))
+    return not found or bool(found & reached)
 
 
 # --- is it a way you must go through ---------------------------------------------------------

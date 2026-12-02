@@ -113,8 +113,10 @@ def test_without_walls_the_ring_round_the_sheet_is_an_open_edge():
     assert passages(fenced(layout))[0] == 1
 
 
-def test_a_closed_gaps_closing_counts_like_an_open_edge():
-    (a, b) = ((6.0, 30.5), (8.0, 33.0))  # the 3.2 m gap called outside
+def closing_lane(start: float) -> Layout:
+    """The slanted outline's 3.2 m gap called outside, with a cover 1.2 m inside its closing that
+    runs from `start` to 2.5 m along it, from the gap's middle."""
+    (a, b) = ((6.0, 30.5), (8.0, 33.0))
     length = math.dist(a, b)
     u = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
     n = (u[1], -u[0])  # into the room
@@ -124,12 +126,23 @@ def test_a_closed_gaps_closing_counts_like_an_open_edge():
         return [mid[0] + u[0] * s + n[0] * t, mid[1] + u[1] * s + n[1] * t]
 
     near, far = 0.2 + 1.2, 0.2 + 2.2
-    cover = [at(-2.5, near), at(2.5, near), at(2.5, far), at(-2.5, far)]
+    cover = [at(start, near), at(2.5, near), at(2.5, far), at(start, far)]
     data = slanted().model_dump()
-    layout = Layout.model_validate({**data, "covers": [{"points": cover, "height": "low"}]})
+    return Layout.model_validate({**data, "covers": [{"points": cover, "height": "low"}]})
+
+
+def test_a_closed_gaps_closing_counts_like_an_open_edge():
+    layout = closing_lane(-1.0)  # the lane between the cover and the closing is open at its top
     result = run_rule(9, layout)
     assert result.value == 1 and "1.2 m" in result.explanation
     assert passages(fenced(layout))[0] == 1
+
+
+def test_a_lane_by_a_closing_that_seams_shut_at_both_ends_is_no_passage():
+    # a 5 m cover: seams close both ends of the lane between it and the closing, so nobody reaches
+    # the lane's floor
+    layout = closing_lane(-2.5)
+    assert passages(layout) == passages(fenced(layout)) == (0, [])
 
 
 @pytest.mark.parametrize(
@@ -243,8 +256,9 @@ def nudged(layout: Layout, d: float, toward: Point) -> Layout:
 
 @pytest.mark.parametrize("d", [0.0, 0.001, 0.011, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 0.6, 0.84])
 def test_a_fence_moved_inward_along_the_edge_is_the_barrier_moved_out(d):
-    # no lane runs along that edge: its face moving in by d adds no passage either
-    assert passages(nudged(fenced(KEPT), d, (35, 30)))[0] == 3
+    # no lane runs along that edge: its face moving in by d adds no passage either; at 0.84 m the
+    # left fence closes off the strip between it and the wall, and nobody reaches the gap in it
+    assert passages(nudged(fenced(KEPT), d, (35, 30)))[0] == (2 if d == 0.84 else 3)
 
 
 def test_a_fence_run_on_past_the_lines_end_adds_no_passage():
@@ -405,7 +419,7 @@ def test_a_slightly_turned_fence_ending_at_its_walls_end_reads_its_own_face():
     assert all(abs(y - (10.498 - 0.2)) < 0.005 for y in wall.edges[1][1::2])
 
 
-@pytest.mark.parametrize("d, count", [(0.85, 6), (0.86, 7), (0.95, 7)])
+@pytest.mark.parametrize("d, count", [(0.85, 5), (0.86, 6), (0.95, 6)])
 def test_a_fence_more_than_a_closed_gap_off_its_wall_is_a_cover_of_its_own(d, count):
     # from 0.85 m in, each fence stands 0.451 m or more off the barrier's face: a slit rule 9
     # doesn't call closed, so it reads as behind any cover
@@ -756,6 +770,15 @@ def test_a_gap_through_a_crate_is_no_passage():
     layout = as_covers(with_crate(nudged(borders_only(loose(75)), 0.3, (25, 15)), crate))
     count, where = passages(layout)
     assert count == 3 and (8.7, 7.5) not in where
+
+
+def test_a_slit_into_a_nook_by_a_fences_end_is_no_passage():
+    # loose(169), border fences 0.6 m in, a 3 x 1 m crate: the 0.5 m slit at (6.4, 7.6) leads into
+    # a pocket 0.4 m deep that seams close; the fence's end is no lane, so it is a nook
+    x0, x1, y0, y1 = 6.688288070026822, 7.688288070026822, 6.054797113140303, 9.054797113140303
+    crate = [(x0, y1), (x0, y0), (x1, y0), (x1, y1)]
+    layout = with_crate(nudged(borders_only(loose(169)), 0.6, (25, 15)), crate)
+    assert passages(layout) == passages(as_covers(layout)) == (0, [])
 
 
 def test_a_gap_along_a_plain_covers_face_is_no_passage():

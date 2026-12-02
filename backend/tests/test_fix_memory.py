@@ -141,20 +141,29 @@ def test_a_mirrored_problem_reads_the_same() -> None:
     a = problem_of(NO_COVER_A, report_of(NO_COVER_A), play(0.2), 3)
     assert a["text"] == (
         "Round 3, 60 x 40 m: the losing side won 20% (far); cover by side: the losing side none, "
-        "the winning side 8 low; walk to X: the losing side 33.3 m, the winning side 33 m; "
-        "no must rule failed."
+        "the winning side 8 low; X is about as near for both sides; no must rule failed."
     )
     mirrored = mirror(NO_COVER_A)
     b = problem_of(mirrored, report_of(mirrored), play(0.8), 3)  # now spawn B is the one without
     assert (a["losing_side"], b["losing_side"]) == ("A", "B")
-    head = lambda text: text.split("; walk to X")[0]  # noqa: E731  (the walks differ by a grid cell)
-    assert head(b["text"]) == head(a["text"]) and b["tags"] == a["tags"]
+    assert a["walk_to_x_m"]["A"] != b["walk_to_x_m"]["B"]  # the grid sees a cell's difference...
+    assert b["text"] == a["text"] and b["tags"] == a["tags"]  # ...the line does not
+
+
+def test_the_line_says_which_side_x_is_nearer_when_rule_11_fails() -> None:
+    a = problem_of(X_NEAR_B, report_of(X_NEAR_B), play(0.2), 3)
+    assert "the winning side 3 full; X is nearer the winning side;" in a["text"]
+    mirrored = mirror(X_NEAR_B)
+    b = problem_of(mirrored, report_of(mirrored), play(0.8), 3)
+    assert b["text"] == a["text"]
+    fair = problem_of(X_NEAR_B, report_of(X_NEAR_B), play(0.5), 3)["text"]
+    assert "X is nearer spawn B;" in fair
 
 
 def test_a_failing_rule_reads_with_its_numbers_and_a_fair_play_by_spawn() -> None:
     text = problem_of(PAPER, report_of(PAPER), play(0.5), 1)["text"]
     assert text.startswith("Round 1, 80 x 60 m: the play is fair (spawn A won 50%); cover by side")
-    assert "spawn A 1 low, spawn B 1 low; walk to X: spawn A 29.5 m, spawn B 12 m;" in text
+    assert "spawn A 1 low, spawn B 1 low; X is nearer spawn B;" in text
     assert "rule 3 (0 s against 5 s)" in text
 
 

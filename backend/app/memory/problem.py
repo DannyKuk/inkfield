@@ -113,8 +113,15 @@ def _count_text(counts: dict[str, int]) -> str:
     return " and ".join(parts) or "none"
 
 
-def _walk_text(metres: float | None) -> str:
-    return "none" if metres is None else f"{f(metres)} m"
+def _x_text(walks: dict[str, float | None], x_over: bool, roles: Roles) -> str:
+    """X by side as a relation a grid cell can't flip: rule 11's result, not the metres."""
+    a, b = walks.get("A"), walks.get("B")
+    if a is None or b is None:
+        return "X is not reachable from both spawns"
+    if not x_over or a == b:
+        return "X is about as near for both " + ("sides" if roles.loser else "spawns")
+    nearer = "B" if a > b else "A"
+    return f"X is nearer {roles.side(nearer)}"
 
 
 def _rule_text(rule: Mapping[str, Any]) -> str:
@@ -161,11 +168,11 @@ def problem_of(
     width, depth = layout.size_m
     order = ("B", "A") if loser == "B" else ("A", "B")  # the loser first, so mirrors read alike
     cover = ", ".join(f"{roles.side(s)} {_count_text(covers[s])}" for s in order)
-    walk = ", ".join(f"{roles.side(s)} {_walk_text(walks[s])}" for s in order)
     rule_text = "must rules failed: " + ", ".join(_rule_text(r) for r in musts) if musts else None
     text = (
         f"Round {round_no}, {f(width)} x {f(depth)} m: {_play_text(play, roles, how)}; "
-        f"cover by side: {cover}; walk to X: {walk}; {rule_text or 'no must rule failed'}."
+        f"cover by side: {cover}; {_x_text(walks, x_over, roles)}; "
+        f"{rule_text or 'no must rule failed'}."
     )
     return {
         "rules": rules,

@@ -106,7 +106,7 @@ The code is `backend/app/memory/`. Choices the sections above leave open:
 - **Only real fix rounds are stored.** With `FIX_ROUNDS=stub` the cards are fixtures, so memory is off. `FIX_MEMORY=off` turns it off too.
 - **The losing side comes from the pooled share** and only when it is outside the fair band. An unfair play with the pooled share in the band (team A wins both arrangements) reads by spawn letter and gets `unfair_other`.
 - **`x_nearer_winner`** is rule 11's result: it fails and the losing side's walk is the longer one. The walks only name the side.
-- **The problem line also holds the walk to X by side** ("walk to X: the losing side 33.3 m, the winning side 33 m"), after the cover. A mirrored map reads the same except for walks, which differ by up to a grid cell.
+- **The problem line holds the walk to X as a relation, not metres:** "X is nearer the winning side" when rule 11 fails, else "X is about as near for both sides" (by spawn letter when no side lost). A grid cell can't flip it, so a mirrored map reads the same (tested on the whole line). The metres stay in the record's `walk_to_x_m`.
 - **Fixed side tags** are only those the problem had, when the play got at least 3 points fairer.
 - **The place words** "beside the narrow passage" (rule 9) and "along the camping screen" (rule 3) are used for a shape within 2 m of that failing rule's spot.
 - **What #509 filters on**, as flat Chroma metadata: `round`, `helped`, `run_id`, `map_id`, `cause_<tag>`, `fixed_<tag>` (all true), `action_kinds`, `misses_before`, `misses_after`, `gap_before`, `gap_after`. The whole record is in `record` (JSON), the embedded text in the document.

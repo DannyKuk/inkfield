@@ -527,6 +527,7 @@ class PipelineRunner:
             "layout_versions": [*versions, new],
             "round": 1,
             "fix_round": None,
+            "fix_memory": None,  # an edit between a fix and its playtest: that fix is not stored
             "read_question": None,
             "read_again": False,
         }

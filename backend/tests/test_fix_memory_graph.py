@@ -5,11 +5,13 @@ with a fake embedder and a temp store: no model, no download."""
 
 import asyncio
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from app.agent.playtest_stage import PlaytestError
 from app.agent.runs import PipelineRunner, RunStatus
 from app.memory.service import FixMemory
 from app.memory.store import FixStore
@@ -126,3 +128,90 @@ def test_with_memory_off_the_run_is_as_before(
     run, state = drive(settings, FixMemory(None), "option", "skip")  # the default under tests too
     assert run.status == RunStatus.DONE and "fix_memory" not in state
     assert not (settings.data_dir / "fix-memory").exists()
+
+
+def stalled_playtest(monkeypatch: pytest.MonkeyPatch, broken: list[bool]) -> None:
+    """The playtest of the map after a fix fails while `broken[0]`; round 1's goes through."""
+    from app.agent import playtest_stage
+
+    real = playtest_stage.playtest_layout
+
+    async def playtest_layout(layout, round_no, on_progress):
+        if broken[0] and round_no > 1:
+            raise playtest_stage.PlaytestError("the bots stopped")
+        return await real(layout, round_no, on_progress)
+
+    monkeypatch.setattr("app.agent.playtest_stage.playtest_layout", playtest_layout)
+
+
+def after_failed_playtest(settings: Settings, memory: FixMemory, then: Callable) -> Any:
+    """Approves round 1, whose playtest fails; `then(runner, run_id, state)` runs on that run."""
+
+    async def go() -> Any:
+        async with PipelineRunner.open(settings, memory=memory) as runner:
+            run_id, graph_input = runner.create(layout=PAPER.model_dump(mode="json"))
+            run = await runner.run(run_id, graph_input)
+            with pytest.raises(PlaytestError):
+                await runner.answer(run_id, run.question["interrupt_id"], "option_1")
+            assert (await runner.view(run_id)).status == RunStatus.FAILED
+            state = await runner.state(run_id)
+            assert state["fix_memory"]["id"] == f"{run_id}:0:1"  # kept until a playtest follows
+            return run_id, await then(runner, run_id, state)
+
+    return asyncio.run(go())
+
+
+def test_an_edit_after_a_failed_playtest_drops_the_pending_record(
+    settings: Settings, round_parts, memory: Memory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    broken = [True]
+    stalled_playtest(monkeypatch, broken)
+    edited = {**PAPER.model_dump(mode="json"), "theme": "desert"}
+
+    async def edit_and_go_on(runner: PipelineRunner, run_id: str, state: dict) -> dict:
+        broken[0] = False
+        assert await runner.save_edit(run_id, edited, 2) == 3
+        assert (await runner.state(run_id))["fix_memory"] is None  # cleared by the save
+        await runner.run(run_id, None)
+        return await runner.state(run_id)
+
+    _, state = after_failed_playtest(settings, memory.memory, edit_and_go_on)
+    assert memory.stored() == [] and state["fix_memory"] is None
+
+
+def test_a_stale_pending_record_is_not_stored_for_another_version(
+    settings: Settings, round_parts, memory: Memory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The guard on its own: the old record is put back after the save."""
+    broken = [True]
+    stalled_playtest(monkeypatch, broken)
+    edited = {**PAPER.model_dump(mode="json"), "theme": "desert"}
+
+    async def edit_leaving_it(runner: PipelineRunner, run_id: str, state: dict) -> dict:
+        broken[0] = False
+        await runner.save_edit(run_id, edited, 2)
+        config = {"configurable": {"thread_id": run_id}}
+        await runner.graph.aupdate_state(
+            config, {"fix_memory": state["fix_memory"]}, as_node="read"
+        )
+        await runner.run(run_id, None)
+        return await runner.state(run_id)
+
+    _, state = after_failed_playtest(settings, memory.memory, edit_leaving_it)
+    assert memory.stored() == [] and state["fix_memory"] is None
+
+
+def test_a_run_resumed_after_a_failed_playtest_stores_its_card_once(
+    settings: Settings, round_parts, memory: Memory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    broken = [True]
+    stalled_playtest(monkeypatch, broken)
+
+    async def resume(runner: PipelineRunner, run_id: str, state: dict) -> dict:
+        broken[0] = False
+        await runner.run(run_id, None)  # the playtest runs, the record is stored
+        return await runner.state(run_id)
+
+    run_id, state = after_failed_playtest(settings, memory.memory, resume)
+    assert memory.stored() == [f"{run_id}:0:1"] and state["fix_memory"] is None
+    assert memory.made == 1

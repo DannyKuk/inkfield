@@ -246,16 +246,19 @@ def test_a_round_shares_its_rules_checks_and_past_them_refuses_as_before():
     assert snap(PAPER, 3, near_x, err, results(PAPER), runs=RuleRuns(left=1)) == OUT_OF_BUDGET
 
 
-def test_on_a_large_map_nothing_snaps_and_refused_variants_come_back_from_the_pool(monkeypatch):
+@pytest.mark.parametrize("workers", [1, 2])
+def test_on_a_large_map_nothing_snaps_and_refused_variants_come_back_from_the_pool(
+    monkeypatch, workers
+):
     """A proposal refused for clearance, and a valid one whose variant 1 m up is refused for it
-    in a pool worker."""
+    (in a pool worker when there are several); whatever the worker count, nothing snaps."""
     monkeypatch.setattr(rank_module, "_LARGE_MAP_CELLS", 0)
     monkeypatch.setattr(rank_module, "snap", lambda *_: pytest.fail("snapped on a large map"))
     by_wall, clear = (parse_actions(1, [spawn("b", p)]) for p in ([57.5, 29.5], [57.5, 30.1]))
-    with BotRound(PAPER, 1, CURRENT, results(PAPER), rounds_per_side=4, workers=2) as bots:
-        assert bots._large
+    with BotRound(PAPER, 1, CURRENT, results(PAPER), rounds_per_side=4, workers=workers) as bots:
+        assert bots._large == (workers > 1)
         refusals = bots.test([by_wall, clear])
         played = {(o.proposal, o.version): o.actions[0].to for o in bots.options}
     assert refusals == ["spawn B is 1.45 m from wall 8; a moved spawn or X needs 2 m", None]
     assert played[(1, 0)] == (57.5, 30.1)
-    assert (57.5, 29.1) not in played.values()  # the variant 1 m up, refused in the pool
+    assert (57.5, 29.1) not in played.values()  # the variant 1 m up, refused

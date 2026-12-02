@@ -240,7 +240,8 @@ class BotRound:
         self._counting: list[Future] = []
         self._runs = RuleRuns()  # the rules checks left for the round's snap searches
         cells = math.ceil(before.size_m[0] / CELL_M) * math.ceil(before.size_m[1] / CELL_M)
-        self._large = self.workers > 1 and cells >= _LARGE_MAP_CELLS
+        self._snaps_off = cells >= _LARGE_MAP_CELLS  # a rules check there can take seconds
+        self._large = self.workers > 1 and self._snaps_off
 
     def __enter__(self) -> BotRound:
         return self
@@ -312,7 +313,7 @@ class BotRound:
                 if first == before:
                     raise ActionRefused("changes nothing")
             except SpotRefused as error:
-                if not self._large:  # a rules check there can take seconds: no snap search
+                if not self._snaps_off:
                     to_snap[k] = (actions, error)
                 found.append(str(error))
                 continue

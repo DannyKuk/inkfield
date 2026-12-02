@@ -1,7 +1,6 @@
 """Bots play a fix round's options, rank them, and re-test the best on fresh seeds."""
 
 import math
-import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
 from dataclasses import dataclass, replace
@@ -17,7 +16,7 @@ from app.fixes.actions import ActionRefused, FixAction, apply_actions, check_rou
 from app.fixes.config import load_config
 from app.fixes.cost import change_cost
 from app.fixes.outcome import goal_is_met, goal_misses
-from app.fixes.snap import SNAP_BUDGET_S, Snapped, Version, failing_as_asked, same_aim, snap
+from app.fixes.snap import RuleRuns, Snapped, Version, snap
 from app.fixes.validate import SpotRefused, check_change, validated
 from app.fixes.variants import candidates, variants
 from app.layout import Layout
@@ -239,7 +238,7 @@ class BotRound:
         self._pool: ProcessPoolExecutor | None = None
         self._shared: SharedMemory | None = None  # the workers' openness counts of `before`
         self._counting: list[Future] = []
-        self._snap_until: float | None = None  # time.time() when the round's snap budget ends
+        self._runs = RuleRuns()  # the rules checks left for the round's snap searches
         cells = math.ceil(before.size_m[0] / CELL_M) * math.ceil(before.size_m[1] / CELL_M)
         self._large = self.workers > 1 and cells >= _LARGE_MAP_CELLS
 
@@ -313,7 +312,8 @@ class BotRound:
                 if first == before:
                     raise ActionRefused("changes nothing")
             except SpotRefused as error:
-                to_snap[k] = (actions, error)
+                if not self._large:  # a rules check there can take seconds: no snap search
+                    to_snap[k] = (actions, error)
                 found.append(str(error))
                 continue
             except ActionRefused as error:
@@ -354,56 +354,19 @@ class BotRound:
     def _snaps(
         self, refused: dict[int, tuple[list[FixAction], SpotRefused]]
     ) -> dict[int, tuple[Snapped | str, list[Version]]]:
-        """Each refused proposal's snap, and its variants that pass the snap's guards, within the
-        round's snap budget; on a large map in the pool, one search to a worker."""
-        if not refused:
-            return {}
-        if self._snap_until is None:
-            self._snap_until = time.time() + SNAP_BUDGET_S
-        before, round_no = self.before, self.round_no
-        args = (self.before_results, self.asked, self._snap_until)
-        if self._large:
-            # The search and the check of the proposal as asked run side by side.
-            pool = self._start()
-            aims = {
-                k: pool.submit(failing_as_asked, before, round_no, acts)
-                for k, (acts, _) in refused.items()
-            }
-            futures = {
-                k: pool.submit(snap, before, round_no, acts, err, *args, False)
-                for k, (acts, err) in refused.items()
-            }
-            got = {k: f.result() for k, f in futures.items()}
-            got = {
-                k: same_aim(g, aims[k].result()) if isinstance(g, Snapped) else g
-                for k, g in got.items()
-            }
-            for future in aims.values():
-                future.cancel()
-        else:
-            got = {
-                k: snap(before, round_no, acts, err, *args) for k, (acts, err) in refused.items()
-            }
-        moved = [g for g in got.values() if isinstance(g, Snapped)]
-        if not moved or time.time() > self._snap_until:  # out of time: the snaps play alone
-            return {k: (g, []) for k, g in got.items()}
-        check = self._checked([g.actions for g in moved]) if self._large else self._check
-        return {
-            k: (g, []) if not isinstance(g, Snapped) else (g, self._snap_variants(g, check))
-            for k, g in got.items()
-        }
-
-    def _snap_variants(
-        self, moved: Snapped, check: Callable[..., list[RuleResult]]
-    ) -> list[Version]:
-        return variants(
-            self.before,
-            self.round_no,
-            moved.actions,
-            self.before_results,
-            check=check,
-            keep=lambda acts, rules: moved.accepts(self.before, acts, rules),
-        )
+        """Each refused proposal's snap, and its variants that pass the snap's guards."""
+        out: dict[int, tuple[Snapped | str, list[Version]]] = {}
+        before, round_no, results = self.before, self.round_no, self.before_results
+        for k, (acts, err) in refused.items():
+            got = snap(before, round_no, acts, err, results, self.asked, self._runs)
+            vary = []
+            if isinstance(got, Snapped):
+                keep = lambda a, r, got=got: got.accepts(before, a, r)  # noqa: E731
+                vary = variants(
+                    before, round_no, got.actions, results, check=self._check, keep=keep
+                )
+            out[k] = (got, vary)
+        return out
 
     def _checked(self, proposals: list[list[FixAction]]) -> Callable[..., list[RuleResult]]:
         """Starts the rules check of every version the proposals may play in the pool, and

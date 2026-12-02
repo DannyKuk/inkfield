@@ -1,9 +1,7 @@
 """A refused spawn, X or new cover or wall snapped to the nearest spot validation accepts."""
 
 import json
-import os
 import pickle
-import time
 from math import dist
 from pathlib import Path
 
@@ -14,7 +12,7 @@ import app.fixes.snap as snap_module
 from app.fixes.actions import ActionRefused, apply_actions, parse_actions
 from app.fixes.cards import card
 from app.fixes.rank import BotRound
-from app.fixes.snap import OUT_OF_BUDGET, Snapped, snap
+from app.fixes.snap import OUT_OF_BUDGET, RuleRuns, Snapped, snap
 from app.fixes.validate import SpotRefused, validated
 from app.layout import Layout
 from app.rules.base import check
@@ -225,75 +223,39 @@ def test_variants_of_a_snap_pass_its_guards_and_the_note_is_the_whole_shift(case
         assert notes and set(notes) == {"0.2 m away from spawn B, to keep 4 m clear"}
 
 
-def test_the_search_stops_at_its_caps_and_its_time(monkeypatch):
+def test_the_search_stops_at_its_counts(monkeypatch):
     actions, err = refused_by(PAPER, 3, COVER_BY_X)  # its snap takes 4 spots and 4 rule runs
     assert isinstance(snap(PAPER, 3, actions, err, results(PAPER)), Snapped)
-    assert snap(PAPER, 3, actions, err, results(PAPER), until=0.0) == OUT_OF_BUDGET
     monkeypatch.setattr(snap_module, "RULE_RUNS", 3)
     assert snap(PAPER, 3, actions, err, results(PAPER)) == OUT_OF_BUDGET
-    monkeypatch.setattr(snap_module, "RULE_RUNS", 20)
+    monkeypatch.setattr(snap_module, "RULE_RUNS", 8)
     monkeypatch.setattr(snap_module, "SPOT_CHECKS", 3)
     assert snap(PAPER, 3, actions, err, results(PAPER)) == OUT_OF_BUDGET
 
 
-def test_snaps_that_end_past_the_budget_play_without_variants(monkeypatch):
-    actions, err = refused_by(PAPER, 1, spawn("b", [58.0, 20.0]))
-    with BotRound(PAPER, 1, CURRENT, results(PAPER), workers=1) as bots:
-        assert bots._snaps({0: (actions, err)})[0][1]  # in time: variants too
-    real = snap_module.snap
-
-    def slow(*args):  # finds its snap, and ends past the round's budget
-        got = real(*args[:-1])
-        time.sleep(0.2)
-        return got
-
-    monkeypatch.setattr(rank_module, "snap", slow)
-    monkeypatch.setattr(rank_module, "SNAP_BUDGET_S", 0.1)
-    with BotRound(PAPER, 1, CURRENT, results(PAPER), workers=1) as bots:
-        got, vary = bots._snaps({0: (actions, err)})[0]
-    assert isinstance(got, Snapped) and vary == []
+def test_a_round_shares_its_rules_checks_and_past_them_refuses_as_before():
+    cover = parse_actions(3, [COVER_BY_X])
+    near_x = parse_actions(3, [{**COVER_BY_X, "centre": [46.0, 26.5]}])
+    with BotRound(PAPER, 3, CURRENT, results(PAPER), rounds_per_side=4, workers=1) as bots:
+        bots._runs = RuleRuns(left=5)
+        refusals = bots.test([cover, near_x])  # the first takes 4 of the 5
+    assert refusals[0] is None
+    assert refusals[1].startswith("the new cover at (46, 26.5) is ")
+    assert bots._runs.left == 0
+    _, err = refused_by(PAPER, 3, {**COVER_BY_X, "centre": [46.0, 26.5]})
+    assert snap(PAPER, 3, near_x, err, results(PAPER), runs=RuleRuns(left=1)) == OUT_OF_BUDGET
 
 
-def test_a_round_past_its_snap_budget_refuses_as_before(monkeypatch):
-    monkeypatch.setattr(rank_module, "SNAP_BUDGET_S", -1.0)
-    on_cover = parse_actions(1, [spawn("b", [58.0, 20.0])])
-    with BotRound(PAPER, 1, CURRENT, results(PAPER), rounds_per_side=4, workers=1) as bots:
-        assert bots.test([on_cover]) == ["spawn B stands on cover 1"]
-
-
-def test_on_a_large_map_snaps_and_refused_variants_go_through_the_pool(monkeypatch):
-    """A snapped proposal, and a valid one whose variant 1 m up is refused for clearance."""
+def test_on_a_large_map_nothing_snaps_and_refused_variants_come_back_from_the_pool(monkeypatch):
+    """A proposal refused for clearance, and a valid one whose variant 1 m up is refused for it
+    in a pool worker."""
+    monkeypatch.setattr(rank_module, "_LARGE_MAP_CELLS", 0)
+    monkeypatch.setattr(rank_module, "snap", lambda *_: pytest.fail("snapped on a large map"))
     by_wall, clear = (parse_actions(1, [spawn("b", p)]) for p in ([57.5, 29.5], [57.5, 30.1]))
-    seen = []
-    for workers in (2, 1):
-        monkeypatch.setattr(rank_module, "_LARGE_MAP_CELLS", 0 if workers > 1 else 10**9)
-        with BotRound(
-            PAPER, 1, CURRENT, results(PAPER), rounds_per_side=4, workers=workers
-        ) as bots:
-            assert bots._large == (workers > 1)
-            refusals = bots.test([by_wall, clear])
-            played = [(o.proposal, o.version, o.actions, o.snapped) for o in bots.options]
-        seen.append((refusals, played))
-    assert seen[0] == seen[1]
-    assert seen[0][0] == [None, None]
-    assert (
-        0,
-        0,
-        parse_actions(1, [spawn("b", [57.5, 30.1])]),
-        "0.6 m away from wall 8, to keep 2 m clear",
-    ) in seen[0][1]
-
-
-@pytest.mark.skipif(os.environ.get("CI") == "true", reason="timing depends on the machine")
-@pytest.mark.budget
-@pytest.mark.serial
-def test_a_search_with_no_snap_at_the_caps_stops_at_the_budget():
-    """Spawn B 0.66 m from a wall on a map at every cap; no spot nearby passes the rules."""
-    from tests.test_check_bounds import at_the_caps
-
-    layout = Layout.model_validate(at_the_caps())
-    actions, err = refused_by(layout, 1, spawn("b", [244.0, 247.0]))
-    start = time.time()
-    got = snap(layout, 1, actions, err, results(layout), until=start + snap_module.SNAP_BUDGET_S)
-    assert got == OUT_OF_BUDGET
-    assert time.time() - start < snap_module.SNAP_BUDGET_S + 1  # one rules check here is 0.3 s
+    with BotRound(PAPER, 1, CURRENT, results(PAPER), rounds_per_side=4, workers=2) as bots:
+        assert bots._large
+        refusals = bots.test([by_wall, clear])
+        played = {(o.proposal, o.version): o.actions[0].to for o in bots.options}
+    assert refusals == ["spawn B is 1.45 m from wall 8; a moved spawn or X needs 2 m", None]
+    assert played[(1, 0)] == (57.5, 30.1)
+    assert (57.5, 29.1) not in played.values()  # the variant 1 m up, refused in the pool

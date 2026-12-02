@@ -138,6 +138,8 @@ Measured on the slanted outline (3.2 m gap answered outside: 3261 cells off with
 
 A cover drawn and undone before Save never reaches the server: the editor sends only the final map.
 
+Fix rounds keep the same guarantee since #455: a fix that would make a save drop an answer is refused, measured against the same map as read ([fix rounds](fix-rounds.md#outside-answers-stay-as-asked-455)).
+
 ## An editor open while a fix round is answered (#421)
 
 **Decided while the user was away (delegated, 2026-12-01); for the user to re-check.** The editor's Save used to turn on again at the first event after an answer, while the run was still running, so a save got 409 ("the run is running", then "the map changed since you opened the editor" once the fix was applied), and the edits could never be saved.

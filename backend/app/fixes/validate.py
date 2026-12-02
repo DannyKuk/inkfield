@@ -5,6 +5,9 @@ from dataclasses import dataclass
 from functools import lru_cache
 from math import hypot, isfinite
 
+import numpy as np
+
+from app.agent.edit import lost, taken, uncovered, within
 from app.fixes.actions import ActionRefused, FixAction, apply_actions, check_round
 from app.fixes.config import load_config
 from app.layout import Cover, Layout, Point, Wall
@@ -25,6 +28,9 @@ _WORSE = {
 MARKER_NAMES = {"spawn_a": "spawn A", "spawn_b": "spawn B", "objective": "X"}
 _EPS = 1e-6
 _ON_WALL_M = 0.05  # a wall end this close to an old wall's line is a piece of that wall
+_GROWS = "the change would take ground off the map beyond what was called outside"
+_BACK = "the change would bring ground called outside back onto the map"
+_CLOSED = "the change would close off ground called outside the map"
 
 
 def validate(
@@ -53,10 +59,14 @@ def validated(
 
 
 def check_change(
-    before: Layout, after: Layout, before_results: list[RuleResult] | None = None
+    before: Layout,
+    after: Layout,
+    before_results: list[RuleResult] | None = None,
+    asked: Layout | None = None,
 ) -> list[RuleResult]:
     """Steps 2-6 on what changed between two layouts; `before_results` saves a rules run.
 
+    `asked` is the map the `outside` questions were asked on (`before` by default).
     Returns the rules' results on `after`, as `check` gives them."""
     grid = Grid.from_layout(before)
     _check_called_outside(before, after, grid)
@@ -64,6 +74,10 @@ def check_change(
     _check_on_map(before, after, grid)
     _check_clearance(before, after)
     _check_keep_out(before, after)
+    asked = before if asked is None else asked
+    _check_outside_answers(before, after, asked)
+    _check_answered_ground_stays_off(before, after, asked, grid)
+    _check_answers_name_ground(before, after, asked)
     return _check_no_regression(before, after, before_results)
 
 
@@ -95,6 +109,84 @@ def _check_called_outside(before: Layout, after: Layout, grid: Grid) -> None:
             raise ActionRefused(
                 f"{MARKER_NAMES[key]} at {to} stands on ground called outside the map"
             )
+
+
+def _check_outside_answers(before: Layout, after: Layout, asked: Layout) -> None:
+    """Each `outside` answer, alone and together, names no ground beyond what it named on `asked`,
+    the map the questions were asked on, measured as an editor save measures it. Ground `before`
+    already took beyond that is not the change's doing, so it is allowed too."""
+    if not after.outside:
+        return
+    open_after = uncovered(after)
+    named, had = _named(asked.model_dump_json()), _named(before.model_dump_json())
+    for point in after.outside:
+        now = taken(open_after, point)
+        if now.any() and not within(now, _union(named.get(tuple(point)), had.get(tuple(point)))):
+            raise ActionRefused(_GROWS)
+    (asked_lost, asked_open), (before_lost, before_open) = (
+        _lost(asked.model_dump_json()),
+        _lost(before.model_dump_json()),
+    )
+    if not within(lost(after), _union(asked_lost, before_lost)):
+        raise ActionRefused(_GROWS)
+    if not within(lost(open_after), _union(asked_open, before_open)):
+        raise ActionRefused(_GROWS)
+
+
+def _union(a: np.ndarray | None, b: np.ndarray | None) -> np.ndarray:
+    """Cells in either grid (None: no cells); both start top-left with the same cell size."""
+    grids = [g for g in (a, b) if g is not None]
+    if not grids:
+        return np.zeros((0, 0), bool)
+    out = np.zeros(np.max([g.shape for g in grids], axis=0), bool)
+    for g in grids:
+        out[: g.shape[0], : g.shape[1]] |= g
+    return out
+
+
+@lru_cache(maxsize=4)
+def _lost(layout_json: str) -> tuple[np.ndarray, np.ndarray]:
+    """What the `outside` points take together, as drawn and with every cover taken out."""
+    layout = Layout.model_validate_json(layout_json)
+    return lost(layout), lost(uncovered(layout))
+
+
+def _check_answered_ground_stays_off(
+    before: Layout, after: Layout, asked: Layout, grid: Grid
+) -> None:
+    """Ground an `outside` answer names (on `asked`, covers out) that is off the map stays off."""
+    if not after.outside:
+        return
+    named = _named(asked.model_dump_json())
+    ground = np.zeros(grid.shape, bool)
+    for point in after.outside:
+        if (then := named.get(tuple(point))) is not None:
+            rows, cols = min(then.shape[0], grid.shape[0]), min(then.shape[1], grid.shape[1])
+            ground[:rows, :cols] |= then[:rows, :cols]
+    if (ground & ~map_area(before, grid) & map_area(after, grid)).any():
+        raise ActionRefused(_BACK)
+
+
+def _check_answers_name_ground(before: Layout, after: Layout, asked: Layout) -> None:
+    """Each `outside` answer that named ground on `asked` and `before` still names some, covers
+    out; else a save would drop it."""
+    if not after.outside:
+        return
+    named, had = _named(asked.model_dump_json()), _named(before.model_dump_json())
+    open_after = uncovered(after)
+    for point in after.outside:
+        then, was = named.get(tuple(point)), had.get(tuple(point))
+        if then is None or was is None or not (then.any() and was.any()):
+            continue
+        if not taken(open_after, point).any():
+            raise ActionRefused(_CLOSED)
+
+
+@lru_cache(maxsize=8)
+def _named(layout_json: str) -> dict[tuple[float, float], np.ndarray]:
+    """The ground each `outside` point takes alone, covers out; a round checks many options."""
+    layout = uncovered(Layout.model_validate_json(layout_json))
+    return {tuple(p): taken(layout, p) for p in layout.outside}
 
 
 def _check_on_map(before: Layout, after: Layout, grid: Grid) -> None:

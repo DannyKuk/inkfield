@@ -3,7 +3,7 @@
 import numpy as np
 
 from app.layout import Layout
-from app.rules.grid import WALL_THICKNESS_M, Grid, point_in_polygon
+from app.rules.grid import EDGE_TOLERANCE_M, WALL_THICKNESS_M, Grid, point_in_polygon
 
 Point = tuple[float, float]
 
@@ -95,9 +95,10 @@ class Sight:
 
 
 def _sight_hits(a: Point, tx, ty, c: Point, d: Point, radius: float) -> np.ndarray:
-    """Does segment a-(tx, ty) come within `radius` of segment c-d (touching counts)?"""
+    """Does segment a-(tx, ty) come within `radius` of segment c-d? Touching counts, also when
+    float noise leaves a hair (`EDGE_TOLERANCE_M`) between them."""
     # Closed segment intersection: bounding boxes overlap and each segment straddles the other.
-    o1 = _side(a, c, d)  # scalar: which side of c-d the origin is on
+    o1 = _side(a, c, d)  # which side of c-d the origin is on
     o2 = _side_many(tx, ty, c, d)
     o3 = (tx - a[0]) * (c[1] - a[1]) - (ty - a[1]) * (c[0] - a[0])
     o4 = (tx - a[0]) * (d[1] - a[1]) - (ty - a[1]) * (d[0] - a[0])
@@ -108,12 +109,23 @@ def _sight_hits(a: Point, tx, ty, c: Point, d: Point, radius: float) -> np.ndarr
         & (np.minimum(a[1], ty) <= max(c[1], d[1]))
     )
     hit = boxes & (o1 * o2 <= 0) & (o3 * o4 <= 0)
-    if radius <= 0:
-        return hit
-    near = np.minimum(_point_segment(a[0], a[1], c, d), _point_segment(tx, ty, c, d))
-    near = np.minimum(near, _point_to_many(c, a, tx, ty))
-    near = np.minimum(near, _point_to_many(d, a, tx, ty))
-    return hit | (near <= radius)
+    reach = radius + EDGE_TOLERANCE_M
+    ax, ay = np.broadcast_to(a[0], np.shape(tx)), np.broadcast_to(a[1], np.shape(ty))
+    # only a line whose box comes within reach of c-d's box can come within reach of c-d
+    todo = (
+        ~hit
+        & (np.maximum(ax, tx) >= min(c[0], d[0]) - reach)
+        & (np.minimum(ax, tx) <= max(c[0], d[0]) + reach)
+        & (np.maximum(ay, ty) >= min(c[1], d[1]) - reach)
+        & (np.minimum(ay, ty) <= max(c[1], d[1]) + reach)
+    )
+    if todo.any():
+        sx, sy, px, py = ax[todo], ay[todo], tx[todo], ty[todo]
+        near = np.minimum(_point_segment(sx, sy, c, d), _point_segment(px, py, c, d))
+        near = np.minimum(near, _point_to_many(c, (sx, sy), px, py))
+        near = np.minimum(near, _point_to_many(d, (sx, sy), px, py))
+        hit[todo] = near <= reach
+    return hit
 
 
 def _side(p: Point, c: Point, d: Point) -> float:
@@ -132,7 +144,7 @@ def _point_segment(px, py, c: Point, d: Point):
     return np.hypot(px - (c[0] + t * dx), py - (c[1] + t * dy))
 
 
-def _point_to_many(p: Point, a: Point, tx, ty):
+def _point_to_many(p: Point, a, tx, ty):
     """Distance from the fixed point p to each segment a-(tx, ty)."""
     dx, dy = tx - a[0], ty - a[1]
     length2 = dx * dx + dy * dy

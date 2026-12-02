@@ -277,7 +277,12 @@ def test_a_build_that_fails_or_is_cut_short_does_not_pay_for_the_dressing_again(
                 assert (await runner.view(run_id)).status is RunStatus.FAILED
             else:
                 task = asyncio.create_task(drive(graph_input))
-                await building.wait()
+                waiting = asyncio.ensure_future(building.wait())
+                await asyncio.wait({task, waiting}, return_when=asyncio.FIRST_COMPLETED)
+                if task.done():  # the run ended before the build, e.g. a missing recording
+                    waiting.cancel()
+                    task.result()
+                    pytest.fail("the run ended before the scene was built")
                 task.cancel()
                 with pytest.raises(asyncio.CancelledError):
                     await task

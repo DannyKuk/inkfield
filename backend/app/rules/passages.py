@@ -233,7 +233,10 @@ def _rank(gap: Gap) -> tuple:
 
 def _strips(index: Index, min_m: float, shut_m: float, way: float = SAME_WAY) -> list[Strip]:
     """The strips whose sides turn at most `way` from each other; built once per index (lanes and
-    slots ask for them several times a check) at the widest turn asked for, then kept to `way`."""
+    slots ask for them several times a check) at the slots' turn and kept to `way`; a wider turn
+    is built on its own."""
+    if way > SLOT_WAY:
+        return _all_strips(index, min_m, shut_m, way)
     built = _STRIPS.setdefault(index, {})
     if (min_m, shut_m) not in built:
         built[min_m, shut_m] = _all_strips(index, min_m, shut_m, SLOT_WAY)

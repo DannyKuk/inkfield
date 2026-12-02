@@ -683,3 +683,10 @@ def test_gaps_round_a_crate_by_a_fences_end_group_as_with_a_plain_cover(seed, x0
     layout = Layout.model_validate(data)
     assert passages(layout) == passages(as_covers(layout))
     assert passages(layout)[0] == count
+
+
+def test_a_fences_long_face_joins_no_lanes_its_centre_line_leaves_apart():
+    # loose(1250) with its cover, border fences 0.7 m in: only a fence's square ends are read
+    # from its outline, so the lane beside the cover and the short floor under it stay two
+    layout = nudged(borders_only(with_cover(loose(1250), 1250)), 0.7, (25, 15))
+    assert passages(layout) == passages(as_covers(layout)) == (2, [(6.9, 14.0), (8.9, 9.1)])

@@ -19,6 +19,7 @@ ROUND = 0.05  # numbers are compared after rounding to 0.1 m
 BEND_ON_M = 1.0  # a corner may reach this far past both stretches' ends (a cut-off corner)
 BEND_BACK_M = 0.3  # or start this far before them (the stretches overlap at a sharp kink)
 OPEN_M = 4.0  # floor this deep past a stretch's end is a room, not a bend's corner
+END_M = 0.45  # a fence's outline edge this short is its square end
 POST_M = 0.1  # a wall shorter than this is a post: its direction says nothing
 
 
@@ -245,11 +246,17 @@ def _strips(index: Index, min_m: float, shut_m: float, way: float = SAME_WAY) ->
 
 
 def _faces(index: Index, n: int) -> list[Edge]:
-    """Its edges, and each fence along a wall by its own outline too (square ends)."""
+    """Its edges, and the square end of each fence along a wall: its centre lines end round."""
     item = index.items[n]
     return [
         *item.edges,
-        *(e for p in index.faces[n] if p.polygon is not item.polygon for e in p.edges),
+        *(
+            e
+            for p in index.faces[n]
+            if p.polygon is not item.polygon
+            for e in p.edges
+            if hypot(e[2] - e[0], e[3] - e[1]) <= END_M
+        ),
     ]
 
 

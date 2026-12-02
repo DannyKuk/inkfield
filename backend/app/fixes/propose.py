@@ -63,9 +63,12 @@ def round_spent(ledger: RunLedger) -> float:
     return ledger.store.total(ledger.run_id, ledger.tag)
 
 
+BUDGET_STOP = "This round's model budget is used up"  # starts every budget stop's reason
+
+
 def _budget_reason(spent: float, budget: float) -> str:
     return (
-        f"This round's model budget is used up (${spent:.4f} of ${budget:.4f} spent), so no new "
+        f"{BUDGET_STOP} (${spent:.4f} of ${budget:.4f} spent), so no new "
         "call was made. Raise round_usd in config/fix_rounds.toml to allow more."
     )
 

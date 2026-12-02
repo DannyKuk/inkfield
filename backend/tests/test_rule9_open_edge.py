@@ -113,8 +113,10 @@ def test_without_walls_the_ring_round_the_sheet_is_an_open_edge():
     assert passages(fenced(layout))[0] == 1
 
 
-def test_a_closed_gaps_closing_counts_like_an_open_edge():
-    (a, b) = ((6.0, 30.5), (8.0, 33.0))  # the 3.2 m gap called outside
+def closing_lane(start: float) -> Layout:
+    """The slanted outline's 3.2 m gap called outside, with a cover 1.2 m inside its closing that
+    runs from `start` to 2.5 m along it, from the gap's middle."""
+    (a, b) = ((6.0, 30.5), (8.0, 33.0))
     length = math.dist(a, b)
     u = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
     n = (u[1], -u[0])  # into the room
@@ -124,13 +126,23 @@ def test_a_closed_gaps_closing_counts_like_an_open_edge():
         return [mid[0] + u[0] * s + n[0] * t, mid[1] + u[1] * s + n[1] * t]
 
     near, far = 0.2 + 1.2, 0.2 + 2.2
-    # open at its top end: a lane shut at both ends by seams would be floor nobody reaches
-    cover = [at(-1.0, near), at(2.5, near), at(2.5, far), at(-1.0, far)]
+    cover = [at(start, near), at(2.5, near), at(2.5, far), at(start, far)]
     data = slanted().model_dump()
-    layout = Layout.model_validate({**data, "covers": [{"points": cover, "height": "low"}]})
+    return Layout.model_validate({**data, "covers": [{"points": cover, "height": "low"}]})
+
+
+def test_a_closed_gaps_closing_counts_like_an_open_edge():
+    layout = closing_lane(-1.0)  # the lane between the cover and the closing is open at its top
     result = run_rule(9, layout)
     assert result.value == 1 and "1.2 m" in result.explanation
     assert passages(fenced(layout))[0] == 1
+
+
+def test_a_lane_by_a_closing_that_seams_shut_at_both_ends_is_no_passage():
+    # a 5 m cover: seams close both ends of the lane between it and the closing, so nobody reaches
+    # the lane's floor
+    layout = closing_lane(-2.5)
+    assert passages(layout) == passages(fenced(layout)) == (0, [])
 
 
 @pytest.mark.parametrize(

@@ -253,3 +253,25 @@ def test_a_gap_of_two_metres_is_at_the_limit_after_float_noise(ulps: int) -> Non
 @pytest.mark.parametrize("ulps", [-3, -1, 0, 1, 3])
 def test_a_markers_shown_position_is_the_same_after_float_noise(value, expect, ulps) -> None:
     assert pw.shown(nudged_value(value, ulps)) == expect
+
+
+@pytest.mark.parametrize("seed, count", [(27, 12), (42, 13), (161, 14), (226, 14)])
+def test_floor_walls_and_the_maps_edge_shut_in_keeps_its_passages(seed: int, count: int) -> None:
+    # a corner pocket between walls and the map's edge is a walled room, however a crack far
+    # along the outline lets the margin round to it
+    assert run_rule(9, random_map(40, seed, covers=12)).value == count
+
+
+def shifted(layout: Layout, d: float) -> Layout:
+    data = layout.model_dump(mode="json")
+    move = lambda p: [p[0] + d, p[1] + d]  # noqa: E731
+    data["walls"] = [{**w, "a": move(w["a"]), "b": move(w["b"])} for w in data["walls"]]
+    data["covers"] = [{**c, "points": [move(p) for p in c["points"]]} for c in data["covers"]]
+    data["markers"] = {k: move(v) for k, v in data["markers"].items()}
+    data["outside"] = [move(p) for p in data["outside"]]
+    return Layout.model_validate(data)
+
+
+def test_floor_nobody_reaches_is_the_same_when_the_map_moves_5_cm() -> None:
+    layout = random_map(40, 27, covers=12)
+    assert run_rule(9, shifted(layout, 0.05)).value == run_rule(9, layout).value == 12

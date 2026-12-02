@@ -56,10 +56,8 @@ def passage_width(ctx: RuleContext) -> RuleResult:
         test.drop_clusters(narrow, index, min_m, shut_m)
         lanes = across_lanes(narrow, index, min_m, shut_m)
         through = [test.way_through(g, lane) for g, lane in zip(narrow, lanes, strict=True)]
-        reach = None
         if any(through):
-            reach = Reach(layout)
-            shut_in = ShutIn(layout, seams, reach)
+            shut_in = ShutIn(layout, grid, on_map, seams)
             through = [
                 yes and not shut_in.beside(g) for g, yes in zip(narrow, through, strict=True)
             ]
@@ -71,7 +69,7 @@ def passage_width(ctx: RuleContext) -> RuleResult:
         narrow = [narrow[k] for k in members]
         bends = [k for k, g in enumerate(narrow) if at_bends(index, g)]
         if bends:  # a shallow bend beside floor nobody walks to is no passage on its own
-            reach = reach or Reach(layout)
+            reach = Reach(layout)
             lone = {k for k in bends if not reach.walked(narrow[k])}
             # a row is quiet only when every member is
             quiet = frozenset(k for k in lone if all(j in lone for j in _members(rows, rows[k])))
@@ -147,44 +145,47 @@ class Reach:
                 labels.add(int(self.labels[cell]))
         return not labels or bool(labels & self.reached)
 
-    def side(self, gap: Gap, sign: int) -> bool:
-        """Does a spawn walk to the floor right beside the gap on one side? Yes when neither spawn
-        stands anywhere, or that side has no floor on the grid."""
-        return not self.reached or _beside(self.grid, self.labels, self.reached, gap, sign)
-
 
 class ShutIn:
-    """The floor a spawn can walk to among walls, covers and fences with closed seams shut: a gap
-    with floor nobody reaches on one side is no passage. Like `Reach`, it ignores the map area,
-    so what the map's edge shuts in is judged the same by both."""
+    """The floor a spawn can walk to on the map among walls, covers and fences with closed seams
+    shut: a gap with floor nobody reaches on one side is no passage. Floor that the walls and the
+    map's edge alone shut in counts as reached: a room with a missing door, which rule 10 asks
+    about."""
 
-    def __init__(self, layout: Layout, seams: list[Gap], walls):
-        self.walls = walls  # `Reach`, the walls alone
-        fine = Grid.from_layout(layout, FINE_M)
-        blocked = fine.blocked.copy()
-        for gap in seams:
-            _mark_capsule(blocked, FINE_M, gap.a, gap.b, SHUT_M)
-        self.grid = Grid(fine.size_m, FINE_M, blocked)
-        self.labels, _ = ndimage.label(~blocked)
-        m = layout.markers
-        cells = [self.grid.nearest_walkable(p) for p in (m.spawn_a, m.spawn_b)]
-        self.reached = {int(self.labels[c]) for c in cells if c is not None}
+    def __init__(self, layout: Layout, grid: Grid, on_map: np.ndarray, seams: list[Gap]):
+        step = round(grid.cell_m / FINE_M)
+        off = np.repeat(np.repeat(~on_map, step, axis=0), step, axis=1)  # no way round off the map
+        self.all = _floor(layout, off, seams)
+        self.walls = _floor(layout.model_copy(update={"covers": []}), off, [])
 
     def beside(self, gap: Gap) -> bool:
-        """Does the gap have floor nobody reaches on a side? Floor the walls alone shut in counts
-        as reached: a room with a missing door, which rule 10 asks about."""
-        if not self.reached:
-            return False
+        """Does the gap have floor on a side that no spawn reaches but the walls alone let in?"""
         return any(
-            not _beside(self.grid, self.labels, self.reached, gap, sign)
-            and self.walls.side(gap, sign)
+            not _beside(*self.all, gap, sign) and _beside(*self.walls, gap, sign)
             for sign in (1, -1)
         )
 
 
+def _floor(layout: Layout, off: np.ndarray, seams: list[Gap]):
+    """A 0.1 m grid of the layout cut to the map with `seams` shut, its regions and the regions a
+    spawn stands in."""
+    blocked = Grid.from_layout(layout, FINE_M).blocked
+    rows, cols = blocked.shape
+    blocked[: off.shape[0], : off.shape[1]] |= off[:rows, :cols]
+    for gap in seams:
+        _mark_capsule(blocked, FINE_M, gap.a, gap.b, SHUT_M)
+    grid = Grid(layout.size_m, FINE_M, blocked)
+    labels, _ = ndimage.label(~blocked)
+    m = layout.markers
+    cells = [grid.nearest_walkable(p) for p in (m.spawn_a, m.spawn_b)]
+    return grid, labels, {int(labels[c]) for c in cells if c is not None}
+
+
 def _beside(grid: Grid, labels: np.ndarray, reached: set[int], gap: Gap, sign: int) -> bool:
     """Is any floor cell just beside the gap, on the side `sign` points to, in a reached region?
-    Yes when that side has no floor on the grid (it can't tell)."""
+    Yes when neither spawn stands anywhere or that side has no floor on the grid (it can't tell)."""
+    if not reached:
+        return True
     length = hypot(gap.b[0] - gap.a[0], gap.b[1] - gap.a[1])
     nx, ny = -(gap.b[1] - gap.a[1]) / length * sign, (gap.b[0] - gap.a[0]) / length * sign
     found = set()

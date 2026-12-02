@@ -1,4 +1,4 @@
-"""Approved fixes from docs/evals/fix-runs.md (all recorded versions) as memory items, plus query cases."""
+"""Approved fixes of every recorded fix run, typed in by hand, as memory items; plus query cases."""
 
 ROUND = {1: "spawns", 2: "objective", 3: "cover", 4: "structure"}
 NAME = {
@@ -29,30 +29,30 @@ RAW = [
     ("N-now-4", "nocover", 4, [], 29.5, "add a 9 m and an 8 m wall between the winning side's covers and the middle", [], 49.3),
     ("X-now-1", "xnearb", 1, [], 16.2, "move the losing side's spawn 1.8 m", [], 40.1),
     ("X-now-2", "xnearb", 2, [], 40.1, "move X 10.5 m towards the losing side", [], 48.5),
-    # #334
-    ("P-334-1", "paper", 1, [1, 2, 3, 5, 9], 49.8, "move spawn B 14.3 m away from spawn A", [3, 9], 21.9),
-    ("P-334-2", "paper", 2, [3, 9], 21.9, "move X 2.9 m towards the losing side", [3, 9], 50.0),
-    ("P-334-3", "paper", 3, [3, 9], 50.0, "shrink the cover beside the narrow passage to 60%", [3], 49.2),
-    # #402
-    ("P-402-3", "paper", 3, [1, 2, 3, 5, 9], 49.8, "shrink the cover beside the narrow passage to 50%", [1, 2, 3, 5], 51.1),
-    # #358
-    ("P-358-1", "paper", 1, [1, 2, 3, 5, 9], 49.8, "move spawn A 9.6 m away from spawn B", [3, 5, 9], 22.9),
-    ("P-358-2", "paper", 2, [3, 5, 9], 22.9, "move X 12.5 m towards the losing side", [3, 9], 81.9),
-    ("P-358-3", "paper", 3, [3, 9], 81.9, "add full covers near both spawns and a low cover near X", [9], 51.2),
-    ("P-358-4", "paper", 4, [9], 51.2, "remove the cover beside the narrow passage", [], 50.9),
-    ("N-358-1", "nocover", 1, [], 14.4, "move the winning side's spawn 2.2 m", [], 19.4),
-    ("N-358-4", "nocover", 4, [], 19.4, "remove 3 low covers near the winning side's spawn", [], 53.9),
-    ("X-358-1", "xnearb", 1, [], 27.9, "move the winning side's spawn 2 m", [], 44.5),
-    ("X-358-2", "xnearb", 2, [], 44.5, "move X 10 m towards the losing side", [], 46.3),
-    # #323
-    ("P-323-1", "paper", 1, [1, 2, 3, 5, 9], 51.9, "move spawn B 8.3 m away from spawn A", [3, 9], 49.1),
-    ("P-323-3", "paper", 3, [3, 9], 49.1, "shrink the cover beside the narrow passage to 70%", [3], 49.0),
-    ("P-323-4", "paper", 4, [3], 49.0, "add a 6.2 m wall 5 m from the camped spawn along the screen, remove a wall", [], 51.1),
-    ("N-323-1", "nocover", 1, [], 16.8, "move the winning side's spawn 2.7 m", [], 31.9),
-    ("N-323-3", "nocover", 3, [], 31.9, "add 2 low covers 1.3 and 1.6 m near the losing side's spawn", [], 47.5),
-    ("X-323-1", "xnearb", 1, [], 26.2, "move the losing side's spawn 1 m", [], 30.7),
-    ("X-323-2", "xnearb", 2, [], 30.7, "move X 11.8 m towards the losing side", [], 48.9),
-    # v2 (#309)
+    # camping screen checked (2026-12-01)
+    ("P-scr-1", "paper", 1, [1, 2, 3, 5, 9], 49.8, "move spawn B 14.3 m away from spawn A", [3, 9], 21.9),
+    ("P-scr-2", "paper", 2, [3, 9], 21.9, "move X 2.9 m towards the losing side", [3, 9], 50.0),
+    ("P-scr-3", "paper", 3, [3, 9], 50.0, "shrink the cover beside the narrow passage to 60%", [3], 49.2),
+    # a far play counts two misses (2026-12-01)
+    ("P-far-3", "paper", 3, [1, 2, 3, 5, 9], 49.8, "shrink the cover beside the narrow passage to 50%", [1, 2, 3, 5], 51.1),
+    # bots that play for X (2026-11-30)
+    ("P-bx-1", "paper", 1, [1, 2, 3, 5, 9], 49.8, "move spawn A 9.6 m away from spawn B", [3, 5, 9], 22.9),
+    ("P-bx-2", "paper", 2, [3, 5, 9], 22.9, "move X 12.5 m towards the losing side", [3, 9], 81.9),
+    ("P-bx-3", "paper", 3, [3, 9], 81.9, "add full covers near both spawns and a low cover near X", [9], 51.2),
+    ("P-bx-4", "paper", 4, [9], 51.2, "remove the cover beside the narrow passage", [], 50.9),
+    ("N-bx-1", "nocover", 1, [], 14.4, "move the winning side's spawn 2.2 m", [], 19.4),
+    ("N-bx-4", "nocover", 4, [], 19.4, "remove 3 low covers near the winning side's spawn", [], 53.9),
+    ("X-bx-1", "xnearb", 1, [], 27.9, "move the winning side's spawn 2 m", [], 44.5),
+    ("X-bx-2", "xnearb", 2, [], 44.5, "move X 10 m towards the losing side", [], 46.3),
+    # 4000 rounds per side (2026-11-28)
+    ("P-4k-1", "paper", 1, [1, 2, 3, 5, 9], 51.9, "move spawn B 8.3 m away from spawn A", [3, 9], 49.1),
+    ("P-4k-3", "paper", 3, [3, 9], 49.1, "shrink the cover beside the narrow passage to 70%", [3], 49.0),
+    ("P-4k-4", "paper", 4, [3], 49.0, "add a 6.2 m wall 5 m from the camped spawn along the screen, remove a wall", [], 51.1),
+    ("N-4k-1", "nocover", 1, [], 16.8, "move the winning side's spawn 2.7 m", [], 31.9),
+    ("N-4k-3", "nocover", 3, [], 31.9, "add 2 low covers 1.3 and 1.6 m near the losing side's spawn", [], 47.5),
+    ("X-4k-1", "xnearb", 1, [], 26.2, "move the losing side's spawn 1 m", [], 30.7),
+    ("X-4k-2", "xnearb", 2, [], 30.7, "move X 11.8 m towards the losing side", [], 48.9),
+    # prompt v2 (2026-11-27)
     ("P-v2-1", "paper", 1, [1, 2, 3, 5, 9], 52.5, "move spawn B 14 m away from spawn A", [3, 9], 46.8),
     ("P-v2-2", "paper", 2, [3, 9], 46.8, "move X 0.8 m", [3, 9], 48.5),
     ("P-v2-3", "paper", 3, [3, 9], 48.5, "add a full cover 0.5 x 5.8 m 4.4 m from the camped spawn along the screen", [9], 47.3),
@@ -60,7 +60,7 @@ RAW = [
     ("N-v2-3", "nocover", 3, [], 31.9, "add 3 low covers 2 x 2 m near the losing side's spawn, mirrored from the winning side", [], 54.6),
     ("X-v2-1", "xnearb", 1, [], 25.6, "move the winning side's spawn 2 m", [], 31.5),
     ("X-v2-2", "xnearb", 2, [], 31.5, "move X 11.2 m towards the losing side", [], 51.4),
-    # v1
+    # prompt v1
     ("P-v1-1", "paper", 1, [1, 2, 3, 5, 9], 52.5, "move spawn B 11.6 m away from spawn A", [3, 9], 49.9),
     ("P-v1-3", "paper", 3, [3, 9], 49.9, "add a low cover 2 x 2 m, shrink the cover beside the narrow passage to 50%", [3], 44.1),
     ("P-v1-4", "paper", 4, [3], 46.0, "add a 4.8 m wall", [3], 50.0),

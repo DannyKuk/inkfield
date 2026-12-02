@@ -25,6 +25,7 @@ import httpx
 from app.agent import fix_stage, scene_stage
 from app.fixes.outcome import FAR_POINTS
 from app.fixes.propose import MAX_OUTPUT_TOKENS, ROUND_BUDGET_USD
+from app.fixes.rank import gap as play_gap
 from app.layout import Layout
 from app.llm.cost import load_prices, load_reserve, price_of
 from app.llm.factory import make_llm
@@ -262,6 +263,19 @@ def _parse(round_no: int, actions: list[dict[str, Any]]) -> list[Any]:
     return parse_actions(round_no, actions)
 
 
+def start_of(note: Note) -> dict[str, Any]:
+    """The map as drawn, from what round 1 was given: the bots' start numbers."""
+    play, rules = note.playtest, note.check["rules"]
+    failing = [r["id"] for r in rules if r["kind"] == "must" and not r["passed"]]
+    shares = [play["normal"]["a_win_rate"], play["swapped"]["a_win_rate"], play["spawn_a_win_rate"]]
+    return {
+        "failing_must": failing,
+        "shares_pct": [round(x * 100, 1) for x in shares],
+        "gap": round(play_gap(play), 1),
+        "fair": play["fair"],
+    }
+
+
 def misses_of(step) -> int:
     if step.fair:
         return len(step.failing)
@@ -293,7 +307,6 @@ def summarise(
         if goal is None and step.goal_met:
             goal = step.round
     last = done.steps[-1]
-    start = done.steps[0]
     failed = [r["round"] for r in rounds if r["problem"] == "failed"]
     return {
         "map": name,
@@ -312,7 +325,7 @@ def summarise(
         "luna_seconds": round(sum(r["luna_seconds"] for r in rounds), 1),
         "refusals": sum(r.get("refusals", 0) for r in rounds),
         "change_cost": round(sum(r.get("change_cost") or 0 for r in rounds), 2),
-        "start": {"gap": round(start.gap, 1), "failing": start.failing, "line": start.line()},
+        "start": start_of(tally.notes[start_label, 1]) if (start_label, 1) in tally.notes else None,
         "rounds": rounds,
     }
 
@@ -345,12 +358,6 @@ def one_run(
             return False
         return True
 
-    first: list[str] = []
-
-    def told(line: str) -> None:
-        first.append(line)
-        say(f"  {line}")
-
     GAMES.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp, luna_through(transport):
         update = {"data_dir": Path(tmp), "fix_rounds": "luna"}
@@ -359,7 +366,7 @@ def one_run(
                 layout,
                 settings.model_copy(update=update),
                 may_start=may_start,
-                say=told,
+                say=lambda line: say(f"  {line}"),
                 memory=memory,
                 games=GAMES,
                 record_games=True,
@@ -371,7 +378,7 @@ def one_run(
                 "repeat": repeat,
                 "valid": False,
                 "stopped": "no recording",
-                "start": {"line": first[0] if first else None},
+                "start": start_of(tally.notes[label, 1]) if (label, 1) in tally.notes else None,
             }
     return summarise(name, arm, repeat, done, tally, label)
 
@@ -572,7 +579,10 @@ def main(argv: list[str] | None = None) -> int:
         seed(store, None, say)
         shown = preview(store, None, say)
         print(json.dumps({k: v["start"] for k, v in shown.items()}, indent=2))
-        return 0
+        seed(work / "fix-memory-again", None, say)
+        same = preview(work / "fix-memory-again", None, lambda _: None) == shown
+        print(f"seeded twice: the same past fixes shown in every round: {same}")
+        return 0 if same else 1
     result = run_eval(store, args.recordings, args.repeats, args.live, args.cap, None, say)
     out = args.out or (EVAL_DIR if args.live else work)
     write_results(result, out)

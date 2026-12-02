@@ -61,7 +61,7 @@ def test_rule_check_reports_what_a_move_fixes(tools):
     assert failing["why"] and len(failing["why"]) <= 200
 
 
-# Actions validation refused in the recorded paper run, plus a move over the cap.
+# Limits the recorded paper run's proposals broke (the round may snap some), plus the move cap.
 REFUSED = {
     "clearance": (1, {"action": "move_spawn", "spawn": "b", "to": [57.5, 29.5]}),
     "on cover": (1, {"action": "move_spawn", "spawn": "b", "to": [58, 20]}),
@@ -72,16 +72,16 @@ REFUSED = {
 
 
 @pytest.mark.parametrize(("round_no", "action"), REFUSED.values(), ids=REFUSED)
-def test_rule_check_says_what_validation_would_refuse(round_no, action):
+def test_rule_check_says_which_limit_the_proposal_breaks(round_no, action):
     with pytest.raises(ActionRefused) as why:
         validate(PAPER, round_no, parse_actions(round_no, [action]))
     out = json.loads(FixTools(PAPER, round_no).rule_check(js(action)))
-    assert out["refused"] == str(why.value) and len(out["refused"]) <= 200
+    assert out["breaks"] == str(why.value) and len(out["breaks"]) <= 200
     assert {"failing_now", "failing_after", "fixed", "broken", "rules"} <= set(out)
 
 
 def test_rule_check_stays_quiet_when_validation_accepts(tools):
-    assert "refused" not in json.loads(tools.rule_check(js(MOVE_B)))
+    assert "breaks" not in json.loads(tools.rule_check(js(MOVE_B)))
 
 
 def test_rule_check_asks_validation_on_the_map_the_outside_questions_were_asked(monkeypatch):

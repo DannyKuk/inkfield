@@ -147,6 +147,14 @@ def test_a_tool_call_is_run_and_its_result_fed_back(cfg):
     assert out.cost_usd == pytest.approx(2 * TURN_COST)
 
 
+def test_the_asked_map_reaches_the_rule_check_tool(cfg, monkeypatch):
+    seen = []
+    monkeypatch.setattr("app.fixes.tools.check_spots", lambda *args: seen.append(args))
+    asked = PAPER.model_copy(update={"outside": []})
+    run(cfg, FakeLuna(script=[asks(RULE_CHECK), said(VALID_ROUND_1)]), asked=asked)
+    assert len(seen) == 1 and seen[0][2] is asked
+
+
 def test_an_unknown_tool_is_answered_too(cfg):
     fake = FakeLuna(script=[asks(("delete_map", {}), SIGHT), said(VALID_ROUND_1)])
     out, fake = run(cfg, fake)

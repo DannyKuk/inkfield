@@ -160,7 +160,7 @@ class FixTools:
         try:  # the spot checks validation runs before the rules
             check_spots(self.layout, after_layout, self.asked)
         except ActionRefused as err:
-            report["refused"] = _clip(str(err))
+            report["breaks"] = _clip(str(err))
         return json.dumps(report, separators=(",", ":"))
 
     def line_of_sight(self, from_x: Any, from_y: Any, to_x: Any, to_y: Any) -> str:

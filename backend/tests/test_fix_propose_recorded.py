@@ -17,7 +17,7 @@ from tests.replay import replay_settings
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
-# The tool call is a spot validation refuses and its reply now says so: re-record the call.
+# The tool call is a spot that breaks a limit and its reply now says so: re-record the call.
 @pytest.mark.xfail(raises=ReplayMiss, strict=True, reason="needs the proposer call re-recorded")
 def test_the_recorded_call_replays_with_two_requests_one_tool_call_and_three_proposals(tmp_path):
     paper = Layout.model_validate_json((FIXTURES / "paper-sketch.layout.json").read_text())

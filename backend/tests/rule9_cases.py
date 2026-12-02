@@ -1603,6 +1603,181 @@ CASES += [
 ]
 
 
+# --- two obstacles that touch or close to a seam, with a slit elsewhere -------------------------
+
+U_COVER = [(16, 10), (17, 10), (17, 13), (20, 13), (20, 10), (21, 10), (21, 14), (16, 14)]
+U_PIECES = [rect(16, 10, 17, 13), rect(16, 13, 21, 14), rect(20, 10, 21, 13)]
+SLITS = [door(17.5, 11.0), door(19.5, 11.0)]
+FACE_WALL: Wall = ((10.0, 15.0), (30.0, 15.0))  # its face at y 14.8
+BRACKET = [(14, 10), (22, 10), (22, 14.8), (21, 14.8), (21, 11), (15, 11), (15, 13.8), (14, 13.8)]
+BRACKET_DOOR = (13.9, 13.7, 15.1, 14.9)
+HOOK = [(11, 18), (16.2, 18), (16.2, 22), (15.2, 22), (15.2, 19), (11, 19)]
+HOOK_SLOT = (10.9, 18.9, 15.3, 19.9)
+
+
+def triangle(tip_y: float) -> list[Point]:
+    return [(18, 11), (19, 11), (18.5, tip_y)]
+
+
+def leaning(deg: float) -> list[Point]:
+    """A 3 x 1 m crate with its bottom right corner on FACE_WALL's face, turned `deg` up off it."""
+    return turn(rect(17, 13.8, 20, 14.8), -deg, (20, 14.8))
+
+
+def lowered(points: list[Point], d: float, right_of: float = -1.0) -> list[Point]:
+    """Points on y 14.8 (right of `right_of`) moved up by `d`."""
+    return [(x, y - d if y > 14.79 and x > right_of else y) for x, y in points]
+
+
+CASES += [
+    Case(
+        "touch-u-triangle",
+        "touching",
+        "a U-shaped cover with a triangle whose tip touches its floor: a 1.0 m slit each side",
+        [],
+        SLITS,
+        covers=[U_COVER, triangle(13.0)],
+    ),
+    Case(
+        "touch-u-triangle-1mm",
+        "touching",
+        "the same with the tip 1 mm off the floor: a seam, read like the touch",
+        [],
+        SLITS,
+        covers=[U_COVER, triangle(12.999)],
+    ),
+    Case(
+        "touch-u-triangle-seam",
+        "touching",
+        "the same with the tip 0.3 m off the floor",
+        [],
+        SLITS,
+        covers=[U_COVER, triangle(12.7)],
+    ),
+    Case(
+        "touch-u-triangle-pieces",
+        "touching",
+        "the U drawn in three pieces, the tip on the floor piece",
+        [],
+        SLITS,
+        covers=[*U_PIECES, triangle(13.0)],
+    ),
+    Case(
+        "touch-u-crate",
+        "touching",
+        "the U with a 1 x 2 m crate standing on its floor: two dead-end slots",
+        [],
+        SLITS,
+        covers=[U_COVER, rect(18, 11, 19, 13)],
+    ),
+    Case(
+        "touch-u-crate-1mm",
+        "touching",
+        "the crate 1 mm off the floor",
+        [],
+        SLITS,
+        covers=[U_COVER, rect(18, 11, 19, 12.999)],
+    ),
+    Case(
+        "touch-u-crate-turned",
+        "touching",
+        "the crate turned 5 degrees on one corner: slots 0.8 to 1.2 m",
+        [],
+        [(16.9, 10.5, 18.0, 11.4), (19.0, 10.5, 20.1, 11.4)],
+        covers=[U_COVER, turn(rect(18, 11, 19, 13), 5, (19, 13))],
+    ),
+    Case(
+        "touch-wedge-10",
+        "touching",
+        "a 3 m crate leaning on a wall at 10 degrees: a wedge into the touch, no slit",
+        [FACE_WALL],
+        [],
+        covers=[leaning(10)],
+    ),
+    Case(
+        "touch-wedge-20",
+        "touching",
+        "the same at 20 degrees",
+        [FACE_WALL],
+        [],
+        covers=[leaning(20)],
+    ),
+    Case(
+        "touch-wedge-1mm",
+        "touching",
+        "the 10 degree crate 1 mm off the wall",
+        [FACE_WALL],
+        [],
+        covers=[[(x, y - 0.001) for x, y in leaning(10)]],
+    ),
+    Case(
+        "touch-bracket-room",
+        "touching",
+        "a bracket on a wall, one arm touching it, the other 1.0 m short: a room's only door",
+        [FACE_WALL],
+        [BRACKET_DOOR],
+        covers=[BRACKET],
+    ),
+    Case(
+        "touch-bracket-room-1mm",
+        "touching",
+        "the touching arm 1 mm off the wall",
+        [FACE_WALL],
+        [BRACKET_DOOR],
+        covers=[lowered(BRACKET, 0.001, 20.5)],
+    ),
+    Case(
+        "touch-bracket-room-pieces",
+        "touching",
+        "the touching arm drawn as its own cover",
+        [FACE_WALL],
+        [BRACKET_DOOR],
+        covers=[
+            [(14, 10), (21, 10), (21, 11), (15, 11), (15, 13.8), (14, 13.8)],
+            rect(21, 10, 22, 14.8),
+        ],
+    ),
+    Case(
+        "touch-wall-end-hook",
+        "touching",
+        "a wall's end on a hook whose arm runs back along it 0.8 m off: a dead-end slot",
+        [((5.0, 20.0), (15.0, 20.0))],
+        [HOOK_SLOT],
+        covers=[HOOK],
+    ),
+    Case(
+        "touch-wall-end-hook-1mm",
+        "touching",
+        "the wall 1 mm short of the hook",
+        [((5.0, 20.0), (14.999, 20.0))],
+        [HOOK_SLOT],
+        covers=[HOOK],
+    ),
+    Case(
+        "touch-wall-end-hook-pieces",
+        "touching",
+        "the hook's arm drawn as its own cover",
+        [((5.0, 20.0), (15.0, 20.0))],
+        [HOOK_SLOT],
+        covers=[rect(11, 18, 15.2, 19), rect(15.2, 18, 16.2, 22)],
+    ),
+    Case(
+        "touch-crate-at-wall-end",
+        "touching",
+        "a crate at a wall's end, and two crates touching at a corner and along a face: no slit",
+        [((5.0, 20.0), (15.0, 20.0))],
+        [],
+        covers=[
+            rect(15.2, 19, 16.2, 21),
+            rect(25, 15, 26, 16),
+            rect(26, 16, 27, 17),
+            rect(30, 15, 31, 16),
+            rect(31, 15.5, 32, 16.5),
+        ],
+    ),
+]
+
+
 # Rows the rule still gets wrong, run as expected failures.
 MAIN_WRONG: dict[str, str] = {}
 # Rows right as drawn whose turned, reversed, shuffled or shifted drawing fails.

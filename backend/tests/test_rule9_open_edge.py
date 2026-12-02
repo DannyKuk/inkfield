@@ -716,3 +716,19 @@ def test_a_gap_along_a_plain_covers_face_is_no_passage():
     # runs down a cover's face; on the cover's side there is floor only past the gap's ends
     layout = as_covers(nudged(borders_only(loose(12)), 0.9, (25, 15)))
     assert (15.2, 6.1) not in passages(layout)[1]
+
+
+def test_a_row_at_a_bend_keeps_the_door_into_a_walled_triangle():
+    # loose(184), border fences 0.1 m in and read as plain covers, a 1 m crate: two side-by-side
+    # gaps into a walled triangle are one row; the bends test must see both, or the door is lost
+    layout = as_covers(nudged(borders_only(loose(184)), 0.1, (25, 15)))
+    data = layout.model_dump()
+    crate = [
+        (9.568316581344309, 6.625771955384264),
+        (9.568316581344309, 5.625771955384264),
+        (10.568316581344309, 5.625771955384264),
+        (10.568316581344309, 6.625771955384264),
+    ]
+    data["covers"].append({"points": crate, "height": "low"})
+    count, where = passages(Layout.model_validate(data))
+    assert count == 2 and any(math.dist(p, (8.2, 7.1)) <= 0.3 for p in where)

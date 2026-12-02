@@ -90,5 +90,5 @@ def test_x_near_b_replays_unchanged_with_memory_on_and_an_empty_store(tmp_path):
     done = run("x-near-b", tmp_path, memory=memory)
     assert sum(s.requests for s in done.steps) == 21  # every request is the recorded one
     assert done.cost_usd == pytest.approx(X_NEAR_B_COST, abs=1e-6)
-    # Round 2 looked up with round 1's fix in the store: the run's own fixes are not shown.
+    # Round 1's fix is stored mid-run; the lookup before round 2 changes no request.
     assert FixStore(folder, FakeEmbedder()).count() == 2

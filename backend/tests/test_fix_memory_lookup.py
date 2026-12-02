@@ -1,4 +1,4 @@
-"""Which past fixes are shown: the doc's example cases, recomputed from records made by code, on a
+"""Which past fixes are shown: nine example problems, recomputed from records made by code, on a
 temp store and a fake embedder (no model is loaded or fetched)."""
 
 import logging
@@ -68,7 +68,7 @@ def shrink(factor: float) -> dict[str, Any]:
     return {"action": "resize_cover", "index": 1, "factor": factor}
 
 
-FIXES = [  # newest first, as the doc's cases name them: map, version, round
+FIXES = [  # newest first; names are map, prompt version, round
     Fix("N-now-3", 3, ([], 9.6), [add(14, 20, 1.6), add(5, 29, 1.6), add(30, 24, 2)], ([], 29.5)),
     Fix("N-4k-3", 3, ([], 31.9), [add(14, 20, 1.3), add(5, 29, 1.6)], ([], 47.5)),
     Fix("N-v2-3", 3, ([], 31.9), [add(14, 20, 2), add(5, 29, 2), add(9, 24, 2)], ([], 54.6)),

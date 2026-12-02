@@ -24,15 +24,21 @@ class _Lazy:
     def __init__(self, make: Callable[[], Embedder], failed: Callable[[], None]) -> None:
         self._make, self._failed = make, failed
         self._made: Embedder | None = None
+        self._lock = threading.Lock()  # runs share one memory: the model loads once
+
+    def _embedder(self) -> Embedder:
+        if self._made is None:
+            with self._lock:
+                if self._made is None:
+                    try:
+                        self._made = self._make()
+                    except Exception:
+                        self._failed()  # a model that does not load is not tried again
+                        raise
+        return self._made
 
     def embed(self, texts: list[str]) -> list[list[float]]:
-        if self._made is None:
-            try:
-                self._made = self._make()
-            except Exception:
-                self._failed()  # a model that does not load is not tried again
-                raise
-        return self._made.embed(texts)
+        return self._embedder().embed(texts)
 
 
 class FixMemory:

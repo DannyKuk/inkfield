@@ -2,26 +2,26 @@
   "label": "openai__gpt-6-luna-5428b6901b48c4be",
   "model": "openai/gpt-6-luna",
   "key": "5428b6901b48c4be",
-  "seconds": 16.1,
+  "seconds": 14.3,
   "usage": {
     "prompt_tokens": 3293,
-    "completion_tokens": 2033,
-    "total_tokens": 5326,
-    "cost": 0.001301205,
+    "completion_tokens": 1782,
+    "total_tokens": 5075,
+    "cost": 0.00130255,
     "is_byok": false,
     "prompt_tokens_details": {
-      "cached_tokens": 1103,
-      "cache_write_tokens": 2187,
+      "cached_tokens": 0,
+      "cache_write_tokens": 3290,
       "audio_tokens": 0,
       "video_tokens": 0
     },
     "cost_details": {
-      "upstream_inference_cost": 0.001301205,
-      "upstream_inference_prompt_cost": 0.000284705,
-      "upstream_inference_completions_cost": 0.0010165
+      "upstream_inference_cost": 0.00130255,
+      "upstream_inference_prompt_cost": 0.00041155,
+      "upstream_inference_completions_cost": 0.000891
     },
     "completion_tokens_details": {
-      "reasoning_tokens": 1969,
+      "reasoning_tokens": 1718,
       "image_tokens": 0,
       "audio_tokens": 0
     }
@@ -272,7 +272,7 @@
     },
     "response": {
       "object": "chat.completion",
-      "created": 1796221708,
+      "created": 1796233975,
       "model": "openai/gpt-6-luna",
       "provider": "OpenAI",
       "system_fingerprint": null,
@@ -287,7 +287,7 @@
             "role": "assistant",
             "content": null,
             "refusal": null,
-            "reasoning": "**Planning action proposals**\n\nI need to respond with an exact JSON schema that includes three proposals, each with 1-3 actions. I can only use rule_check once before my answer, and I can utilize move_spawn. Each proposal should feature distinct fixes targeting failures. I might need to test actions through rules but have to ensure the rule_check compiles actions correctly. I'll devise moves that solve multiple issues such as camping, distance, visibility, and timing effectively.**Analyzing visibility and spawns**\n\nI need to improve visibility by repositioning B to eliminate huge camping spots where the enemy can reach. Moving spawns into safe locations behind walls could help achieve this. For Spawn A, I need to consider its current position at (18, 25.9) and how it can be moved to avoid being seen from broad angles. I could move it to (12, 25) or maybe (13, 22), ensuring it\u2019s within safe distances from walls and not too exposed to enemy sightlines.**Repositioning spawns**\n\nI need to move the spawn into a protected spot in the bottom-left corridor, somewhere around coordinates (x17, y36), making sure it\u2019s shielded by walls. The map structure matters here since A must be hidden from view. For spawn B, I could relocate it to the upper right behind walls 9 and 8, potentially around (56, 18). I need to make sure that B is clear of A and X, while also checking viability using the tool for constraints.",
+            "reasoning": null,
             "tool_calls": [
               {
                 "type": "function",
@@ -295,14 +295,13 @@
                 "id": "call_1",
                 "function": {
                   "name": "rule_check",
-                  "arguments": "{\"actions\":\"[{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"a\\\",\\\"to\\\":{\\\"x\\\":13.8,\\\"y\\\":38}},{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"b\\\",\\\"to\\\":{\\\"x\\\":55,\\\"y\\\":32}}]\"}"
+                  "arguments": "{\"actions\":\"[{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"a\\\",\\\"to\\\":{\\\"x\\\":12.5,\\\"y\\\":18}},{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"b\\\",\\\"to\\\":{\\\"x\\\":58,\\\"y\\\":30}}]\"}"
                 }
               }
             ],
             "reasoning_details": [
               {
-                "type": "reasoning.summary",
-                "summary": "**Planning action proposals**\n\nI need to respond with an exact JSON schema that includes three proposals, each with 1-3 actions. I can only use rule_check once before my answer, and I can utilize move_spawn. Each proposal should feature distinct fixes targeting failures. I might need to test actions through rules but have to ensure the rule_check compiles actions correctly. I'll devise moves that solve multiple issues such as camping, distance, visibility, and timing effectively.**Analyzing visibility and spawns**\n\nI need to improve visibility by repositioning B to eliminate huge camping spots where the enemy can reach. Moving spawns into safe locations behind walls could help achieve this. For Spawn A, I need to consider its current position at (18, 25.9) and how it can be moved to avoid being seen from broad angles. I could move it to (12, 25) or maybe (13, 22), ensuring it\u2019s within safe distances from walls and not too exposed to enemy sightlines.**Repositioning spawns**\n\nI need to move the spawn into a protected spot in the bottom-left corridor, somewhere around coordinates (x17, y36), making sure it\u2019s shielded by walls. The map structure matters here since A must be hidden from view. For spawn B, I could relocate it to the upper right behind walls 9 and 8, potentially around (56, 18). I need to make sure that B is clear of A and X, while also checking viability using the tool for constraints.",
+                "type": "reasoning.encrypted",
                 "format": "openai-responses-v1",
                 "index": 0
               },
@@ -320,17 +319,6 @@
                 "type": "reasoning.encrypted",
                 "format": "openai-responses-v1",
                 "index": 3
-              },
-              {
-                "type": "reasoning.summary",
-                "summary": "**Evaluating movement options**\n\nI see that Rule3 spots something within 5 from the enemy. If I move A deep lower left and B to the right side, it might eliminate those spots. I need to check the potential of both moves using a tool. Let's see if moving A to coordinates (13.8, 38) and B to (55, 32) works as proposed. This should give me more clarity on the situation!",
-                "format": "openai-responses-v1",
-                "index": 4
-              },
-              {
-                "type": "reasoning.encrypted",
-                "format": "openai-responses-v1",
-                "index": 5
               }
             ]
           }
@@ -338,23 +326,23 @@
       ],
       "usage": {
         "prompt_tokens": 3293,
-        "completion_tokens": 2033,
-        "total_tokens": 5326,
-        "cost": 0.001301205,
+        "completion_tokens": 1782,
+        "total_tokens": 5075,
+        "cost": 0.00130255,
         "is_byok": false,
         "prompt_tokens_details": {
-          "cached_tokens": 1103,
-          "cache_write_tokens": 2187,
+          "cached_tokens": 0,
+          "cache_write_tokens": 3290,
           "audio_tokens": 0,
           "video_tokens": 0
         },
         "cost_details": {
-          "upstream_inference_cost": 0.001301205,
-          "upstream_inference_prompt_cost": 0.000284705,
-          "upstream_inference_completions_cost": 0.0010165
+          "upstream_inference_cost": 0.00130255,
+          "upstream_inference_prompt_cost": 0.00041155,
+          "upstream_inference_completions_cost": 0.000891
         },
         "completion_tokens_details": {
-          "reasoning_tokens": 1969,
+          "reasoning_tokens": 1718,
           "image_tokens": 0,
           "audio_tokens": 0
         }

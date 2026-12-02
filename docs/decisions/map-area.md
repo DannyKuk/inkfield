@@ -634,3 +634,33 @@ Both ends of a capsule (end − radius on a lower cell line, end + radius on an 
 **Limits.** A coordinate with more than 9 decimals moves under 5e-10 m, in what these readers see: on 1500 loose outlines (full-precision coordinates) 3 drawn maps' barrier points move under 1e-6 m (one closed gap is listed the other way round), rule 9 unchanged. One within about 1e-14 m of a rounding midpoint can still flip (none in 6750 nudged maps). A tie is still decided by rounding the drawn numbers, so the same shape can read two ways: a wall end exactly as far from the top and right sides closes to the top in one drawing and to nothing in another (r43; a tie rule is #520). The map area itself, rule 9's own gap finding and the fence cards' gaps (`openings` in `fences.py`, whose ends become the fence's stored points) read the layout unrounded. So a gap exactly 4 m long, nudged by ulps, can be a gap for its barrier but not for its card: the hole then gets neither a gap card nor a border card (r469, s469, i469 under a nudge; drawn maps never).
 
 **Measured** (3 nudges per map, against main as drawn): barrier lines differ under nudges on 351, 749, 453 → 0, 0, 0 of 750 maps; rule 9's count 3, 12, 5 → 0, 2, 1 (s382, s723, i161: the lanes, #500), a marker alone 1, 8, 4 → 0, 0, 1 (i402, lines identical, not traced; the same on main); the cases row `bend-walked-corridor-1.0-50cm-into` reads differently under one nudge before and after, lines identical (not traced); the paper sample's lines moved under all 3 nudges → none; the fence cards (stub bots) of 8 tie maps (r43, r251, r469, s382, s469, s505, s620, i469) differed under a nudge on 7 → 3 (the three 4 m gaps, above), the same as drawn on all. As drawn: lines, rule 9 counts and markers unchanged on all 2250 maps, the 4 samples, the 281 rule 9 cases rows and the cap maps (city, open, dense, walls, band: 0, 4, 49, 207, 2, the same under nudges before and after). Tests in `backend/tests/test_border_noise.py` and `backend/tests/test_snap.py`.
+
+### Rule 9 reads the rounded layout (#500)
+
+**Problem.** After #449 and #496, rule 9 still read 1 to 3 ulps differently through its lanes. 4 of 6750 nudged maps changed the count (s382 twice, s723, i161), and many more changed a lane without changing the count. Six causes were traced, each an exact tie on the drawing that an ulp broke:
+- an opening exactly 4.05 m wide beside a lane (`_carries_on`);
+- a cover edge exactly 0.05 m into a strip (`_reach_in`; flat as drawn, tilted by 1e-15 when nudged);
+- the floor behind a door ending exactly where the door's wall resumes, or 0.15 m off its line (`_past`);
+- a cut that only touches a strip of no length;
+- a wall of no length that gets a direction when nudged;
+- walls ordered by raw coordinates (`merged_walls`), so a tie at x 0.5 reorders them and a strip takes its direction from the other side.
+
+The last one changed the cases row `bend-walked-corridor-1.0-50cm-into` from 1 to 2 under two nudges.
+
+**Rule.** Rule 9 reads `snapped(layout)` from its first line, through a new context when the rounded layout differs (`_as_drawn` in `rule_passage_width.py`). The walk grid, map area, barrier lines, gaps, walk test, strips, chains and lanes all come from the rounded copy, so every tie is decided on the drawn numbers. A tolerance per comparison was tried first. It also fixed the noise, but it moved drawn lanes on 3 maps (s670, s685, s111) where float rounding had already decided a tie. Rounding keeps every drawn answer; those three ties are #522. Rule 9 returns only positions it measures (passage markers, shown to 0.1 m after snapping to 1e-9 m), never the layout's own points, so nothing returned or stored is rounded. (Chosen by the main session from the example cases; the rule is the user's.)
+
+**Limits.** A shape that reads two ways as drawn still does (#522). A cover filling a strip without an edge inside it doesn't cut the strip (#523). Rebuilding the grid and map area costs a little when the drawing isn't on 1e-9 m (cap maps: band 7.4 → 7.7 s, crossing walls 0.9 → 1.1 s, under the lock); a drawing already on 1e-9 m reuses the shared context.
+
+**Measured** (3 nudges per map, every wall end, cover corner and marker 1 to 3 ulps, never off the sheet; barrier lines found, not pinned). Main → after, under nudges, as draws whose lanes / count / markers differ from the map as drawn:
+
+| Maps | Main | After |
+|---|---|---|
+| random, 750 | 29 / 6 / 7 | 0 / 0 / 0 |
+| snapped, 750 | 164 / 23 / 41 | 0 / 0 / 0 |
+| markers inside, 750 | 60 / 9 / 13 | 0 / 0 / 0 |
+| rule 9 cases, 281 | 14 / 2 / 2 | 0 / 0 / 0 |
+| samples, 4 | 0 / 0 / 0 | 0 / 0 / 0 |
+| cap maps (city, open, dense, walls, band) | 2 / 0 / 0 | 0 / 0 / 0 |
+| loose outlines, 1500 | 0 / 0 / 0 | 0 / 0 / 0 |
+
+As drawn, against main, lanes, counts and markers are identical on all of these. That includes 158 cases rows, the cap maps and the loose outlines, whose coordinates the rounding moves. Tests in `backend/tests/test_rule9_lanes_noise.py`.

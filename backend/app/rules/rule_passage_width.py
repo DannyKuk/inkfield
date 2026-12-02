@@ -1,5 +1,6 @@
 """Rule 9: passages wide enough (a way you must pass through is wide enough or closed)."""
 
+from decimal import ROUND_HALF_UP, Decimal
 from math import ceil, floor, hypot
 
 import numpy as np
@@ -57,7 +58,7 @@ def passage_width(ctx: RuleContext) -> RuleResult:
             reach = Reach(layout)
             quiet = frozenset(k for k in bends if not reach.walked(narrow[k]))
     passages = one_per_passage(narrow, index, min_m, shut_m, quiet)
-    where = [(round(g.where[0], 1), round(g.where[1], 1)) for g in passages]
+    where = [(shown(g.where[0]), shown(g.where[1])) for g in passages]
     if not passages:
         text = f"Every passage is at least {min_m:.1f} m wide, or closed."
         return RuleResult(9, NAME, cfg["type"], True, 0.0, 0.0, UNIT, text, where)
@@ -71,6 +72,12 @@ def passage_width(ctx: RuleContext) -> RuleResult:
         )
     text += f"widen it to at least {min_m:.1f} m or close it with a wall."
     return RuleResult(9, NAME, cfg["type"], False, float(len(passages)), 0.0, UNIT, text, where)
+
+
+def shown(value: float) -> float:
+    """A marker's coordinate to 0.1 m, half up in decimal after snapping off float noise, so an ulp
+    never moves it."""
+    return float(Decimal(repr(round(value, 9))).quantize(Decimal("0.1"), ROUND_HALF_UP))
 
 
 def held(ctx: RuleContext) -> Layout:

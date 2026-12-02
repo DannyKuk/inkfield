@@ -64,14 +64,8 @@ def test_rule9_is_the_same_after_float_noise(seed: int) -> None:
 
 
 def same_places(found: list, expected: list) -> bool:
-    """One marker for each, each within 0.1 m: a shown position rounds to 0.1 m either way."""
-    left = list(expected)
-    for p in found:
-        near = [q for q in left if math.dist(p, q) <= 0.1 * math.sqrt(2) + 1e-9]
-        if not near:
-            return False
-        left.remove(min(near, key=lambda q: math.dist(p, q)))
-    return not left
+    """The same markers, exactly: an ulp never moves a shown position."""
+    return sorted(found) == sorted(expected)
 
 
 # r167: a strip's width exactly 0.45 m read as a seam or not; r313: a cut ending an ulp short of a
@@ -251,3 +245,11 @@ def test_parallel_faces_give_the_same_gap_after_float_noise(ulps: int) -> None:
 def test_a_gap_of_two_metres_is_at_the_limit_after_float_noise(ulps: int) -> None:
     items = lane(nudged_value(12.4, ulps), 0)
     assert gaps._narrowest_open(items[0], items[1], 2.0, gaps.build_index(items), (0, 1)) is None
+
+
+@pytest.mark.parametrize(
+    ("value", "expect"), [(1.45, 1.5), (10.25, 10.3), (22.55, 22.6), (1.44, 1.4)]
+)
+@pytest.mark.parametrize("ulps", [-3, -1, 0, 1, 3])
+def test_a_markers_shown_position_is_the_same_after_float_noise(value, expect, ulps) -> None:
+    assert pw.shown(nudged_value(value, ulps)) == expect

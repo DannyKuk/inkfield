@@ -4,6 +4,29 @@ Whole runs through the graph with real Luna answers, recorded once and replayed 
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
+## A refused spot snaps to the nearest valid one (#505), paper re-recorded 2026-12-02
+
+A proposal refused because its spawn or X stands on, or within 2 m of, a wall or cover, or because a new cover or wall comes within 4 m of a marker, now plays at the nearest spot that passes validation, up to 3 m away ([rule](../decisions/fix-rounds.md#a-refused-spot-snaps-to-the-nearest-valid-one-505)). The paper run's round 1 changed in its first call, so the whole run was re-recorded. The two planted maps and the proposer call replay unchanged ($0).
+
+**Snaps in the new run:**
+- Round 1: spawn B 1.45 m from wall 8 moves 0.6 m, to (57.5, 30.1), and plays as an option. Spawn A at (17, 41.5), asked twice, is still refused: its nearest valid spot is 3.3 m away.
+- Round 2: two X moves 1.84 and 1.95 m from wall 13 move 0.2 and 0.1 m.
+- Rounds 3 and 4: nothing refused.
+
+So validation refusals in the paper run went 11 → 2. No snapped proposal became the approved card.
+
+| Round | Approved (cards shown) | Failing must rules | Shares % | Gap | Requests, spend |
+|---|---|---|---|---|---|
+| start | | 1, 2, 3, 5, 9 | 50.2 / 50.6 / 49.8 | 0.6 | |
+| 1 spawns | Move spawn B 6.8 m right and 5.8 m down (3) | 3, 9 | 10.5 / 88.9 / 10.8 | 39.5 | 8, $0.0063 |
+| 2 objective | Move X 0.3 m left and 4.4 m down (3) | 3, 9 | 54.7 / 46.0 / 54.4 | 4.7 | 10, $0.0062 |
+| 3 obstacles | Add 2 full covers, 0.5 × 4 m, at (23.1, 23.5) and (23.1, 28.6) beside spawn A, shrink cover 1 to 70% (3) | 3 | 50.2 / 51.1 / 49.6 | 1.1 | 12, $0.0087 |
+| 4 structure | skipped: no safe change | 3 | same | 1.1 | 10, $0.0078 |
+
+**Before → after (paper sample):** rules 1, 2, 3 and 5 still failed after round 4 (only rule 9 fixed; rounds 1 and 2 had no safe change) → **only rule 3 fails**: an enemy from spawn B reaches a spot that sees spawn A in 3.6 s (needs 5.0 s). The play is fair (gap 1.1). Round 1's spawn B move fixes rules 1, 2 and 5 but plays far from fair. Round 2's X move brings it back near fair. Round 3's two thin full covers screen spawn A, and shrinking cover 1 fixes rule 9. This is as good as before #480 (only rule 3 failed), but the goal is still not met. Requests 39 → 40.
+
+**Spend (live 2026-12-02):** 35 live requests, **$0.025493** (approved estimate about $0.033, cap $0.08). The run's ledger is $0.028980 over 40 requests: 5 requests of round 1's first call replayed from the earlier recording. The recordings no test uses any more were deleted, and `bot_games.json` was recorded again from scratch for the three runs and the end-to-end test.
+
 ## Four placements of the drawing (#480) and the outside-answer line (#491), all re-recorded 2026-12-02
 
 The bots now play each map at 4 sub-cell placements and pool the rounds ([bots](../decisions/bots.md#four-placements-of-the-drawing-pooled-2026-12-02-480)), so every seeded game changed, and the proposer prompt is `fix_round` v3 (#491). Recorded together with the rest of the batch merged (#455, #448, #450, #461, #483, #459, #490, #460, #449, #482), so the changes below are not #480's alone; #455 refuses fixes that would change ground called outside, which the paper sample has.

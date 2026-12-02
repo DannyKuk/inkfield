@@ -156,6 +156,11 @@ def at_the_box(layout: Layout) -> np.ndarray:
     return walk & beside[1:-1, 1:-1]
 
 
+def box_corners(layout: Layout) -> list[Point]:
+    """The corners of the fence's line, from the layout as it is."""
+    return list(_line(layout).corners)
+
+
 def _line(layout: Layout) -> _Line:
     """The fence's line: through the outermost wall end or marker, kept a fence inside the sheet."""
     width, depth = layout.size_m

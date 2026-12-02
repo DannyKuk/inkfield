@@ -4,6 +4,14 @@ Whole runs through the graph with real Luna answers, recorded once and replayed 
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
+## Markers shown stable under float noise (#449, #482), paper re-recorded 2026-12-02
+
+Rule 9's markers are shown rounded half up after a 1e-9 m snap ([rule](../decisions/rules.md)), so a few marker positions in the paper run's map text moved one 0.1 m step and round 3's first three requests changed. The two planted maps and the proposer call replay unchanged ($0).
+
+**Before → after (paper sample):** the same run: the same cards and approvals in every round, only rule 3 fails after round 4, the play is fair (gap 1.2). Requests 37 → 36.
+
+**Spend (live 2026-12-02):** 3 live requests, **$0.002431**. The three old recordings of those requests stay in the folder unused; `bot_games.json` refreshed for the new rounds.
+
 ## The camping-spot screen is checked (#334), paper re-recorded 2026-12-01
 
 The map text suggests only a screen that validation accepts ([rule](../decisions/fix-rounds.md#the-camping-spot-screen-is-checked-before-it-is-suggested-334)). On the paper sample as drawn, spawn B's 11 m screen left slits at both ends and now reads "move a spawn", so the paper run's first request changed and the whole run was re-recorded, with the single proposer call (`record_fix_round`). The two planted maps replay unchanged ($0).

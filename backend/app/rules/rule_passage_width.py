@@ -1,5 +1,6 @@
 """Rule 9: passages wide enough (a way you must pass through is wide enough or closed)."""
 
+from decimal import ROUND_HALF_UP, Decimal
 from math import ceil, floor, hypot, radians, sin
 
 import numpy as np
@@ -9,7 +10,7 @@ from scipy.spatial import ConvexHull, QhullError
 from app.layout import Layout, Wall
 from app.rules.base import RuleContext, RuleResult, rule
 from app.rules.border import barrier_lines
-from app.rules.gaps import TOUCH_M, Gap, apart, build_index, find_gaps, obstacles, to_edge
+from app.rules.gaps import TOUCH_M, Gap, apart, build_index, find_gaps, obstacles, rounded, to_edge
 from app.rules.grid import (
     EDGE_TOLERANCE_M,
     Grid,
@@ -44,10 +45,10 @@ def passage_width(ctx: RuleContext) -> RuleResult:
     layout, grid, on_map = _held(ctx)
     index = build_index(obstacles(layout))
     gaps = find_gaps(ctx, min_m, index)
-    narrow = [g for g in gaps if shut_m <= round(g.width, 1) < min_m]
+    narrow = [g for g in gaps if shut_m <= rounded(g.width) < min_m]
     quiet: frozenset[int] = frozenset()
     if narrow:
-        seams = [g for g in gaps if round(g.width, 1) < shut_m]
+        seams = [g for g in gaps if rounded(g.width) < shut_m]
         pairs = side_by_side(narrow, index, shut_m)
         rows = _groups(len(narrow), pairs)
         test = WalkTest(grid, on_map, index, narrow, seams, cfg, pairs)
@@ -69,20 +70,26 @@ def passage_width(ctx: RuleContext) -> RuleResult:
     passages = one_per_passage(narrow, index, min_m, shut_m, quiet)
     if narrow:
         passages = _one_per_row(passages, narrow, rows, own)
-    where = [(round(g.where[0], 1), round(g.where[1], 1)) for g in passages]
+    where = [(shown(g.where[0]), shown(g.where[1])) for g in passages]
     if not passages:
         text = f"Every passage is at least {min_m:.1f} m wide, or closed."
         return RuleResult(9, NAME, cfg["type"], True, 0.0, 0.0, UNIT, text, where)
-    first = passages[0]
+    first = rounded(passages[0].width)
     if len(passages) == 1:
-        text = f"A passage near ({where[0][0]}, {where[0][1]}) is only {first.width:.1f} m wide; "
+        text = f"A passage near ({where[0][0]}, {where[0][1]}) is only {first:.1f} m wide; "
     else:
         text = (
             f"{len(passages)} passages are narrower than {min_m:.1f} m; the narrowest, "
-            f"near ({where[0][0]}, {where[0][1]}), is only {first.width:.1f} m wide; "
+            f"near ({where[0][0]}, {where[0][1]}), is only {first:.1f} m wide; "
         )
     text += f"widen it to at least {min_m:.1f} m or close it with a wall."
     return RuleResult(9, NAME, cfg["type"], False, float(len(passages)), 0.0, UNIT, text, where)
+
+
+def shown(value: float) -> float:
+    """A marker's coordinate to 0.1 m, half up in decimal after snapping off float noise, so an ulp
+    never moves it."""
+    return float(Decimal(repr(round(value, 9))).quantize(Decimal("0.1"), ROUND_HALF_UP))
 
 
 def held(ctx: RuleContext) -> Layout:
@@ -584,7 +591,7 @@ def side_by_side(narrow: list[Gap], index, shut_m: float) -> list[tuple[int, int
 def _joined(index, mine: set[int], theirs: set[int], shut_m: float) -> bool:
     """Do the two sets share an obstacle, or hold two that touch or close up?"""
     return bool(mine & theirs) or any(
-        round(apart(index.items[n], index.items[m]), 1) < shut_m for n in mine for m in theirs
+        rounded(apart(index.items[n], index.items[m])) < shut_m for n in mine for m in theirs
     )
 
 

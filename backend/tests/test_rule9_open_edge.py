@@ -455,7 +455,7 @@ def test_fence_covers_touching_at_a_corner_leave_no_gap():
     # 0.95 m in, two border pieces meet exactly at (15.601, 5.815) and a hair apart at another
     # corner; the one passage is a 0.55 m slit behind a fence elsewhere
     count, where = passages(nudged(borders_only(loose(224)), 0.95, (25, 15)))
-    assert (count, where) == (1, [(26.2, 5.5)])
+    assert (count, where) == (1, [(26.3, 5.5)])  # 26.25 shows half up
 
 
 @pytest.mark.parametrize("d", [0.45, 0.5, 0.6])
@@ -665,6 +665,53 @@ def test_a_gap_past_a_fences_end_is_not_cut_by_it():
     layout = Layout.model_validate(data)
     assert passages(layout) == passages(as_covers(layout))
     assert passages(layout)[0] == 3
+
+
+@pytest.mark.parametrize(
+    "seed, x0, y0, count",
+    [
+        (108, 7.7267, 6.6062, 1),  # gaps to the slanted wall, a short fence's end and the top fence
+        (196, 26.4457, 7.7605, 3),  # a gap from the next wall's start passes just outside a fence
+    ],
+)
+def test_gaps_round_a_crate_by_a_fences_end_group_as_with_a_plain_cover(seed, x0, y0, count):
+    # border fences 0.6 m in, a 0.5 m crate by a fence's end: the lanes read the fence by its
+    # outline too, square ends and all, as the gaps do, so the crate's gaps make one short door
+    layout = nudged(borders_only(loose(seed)), 0.6, (25, 15))
+    data = layout.model_dump()
+    data["covers"].append({"points": rect(x0, y0, x0 + 0.5, y0 + 0.5), "height": "low"})
+    layout = Layout.model_validate(data)
+    assert passages(layout) == passages(as_covers(layout))
+    assert passages(layout)[0] == count
+
+
+def test_a_strip_from_a_fences_end_is_cut_by_its_walls_run():
+    # loose(137), border fences 0.1 m in, a 0.5 m crate: the 1 m between two fences' square ends
+    # is crossed by a barrier's run, as with plain covers, so it carries no lane on to the crate
+    layout = nudged(borders_only(loose(137)), 0.1, (25, 15))
+    data = layout.model_dump()
+    data["covers"].append({"points": rect(27.874, 6.774, 28.374, 7.274), "height": "low"})
+    layout = Layout.model_validate(data)
+    assert passages(layout) == passages(as_covers(layout)) == (2, [(6.3, 5.6), (27.9, 6.1)])
+
+
+def test_a_seam_between_a_walls_end_and_its_fence_is_shut():
+    # loose(91), border fences 0.9 m in, a 0.5 m crate: a fence merged in line past the slanted
+    # wall's end leaves a 0.28 m notch at the end; shut as a seam, as with a plain cover, so the
+    # 0.5 m slit beside it leads nowhere and the lane along the top keeps its marker
+    layout = nudged(borders_only(loose(91)), 0.9, (25, 15))
+    data = layout.model_dump()
+    data["covers"].append({"points": rect(6.4674, 7.5564, 6.9674, 8.0564), "height": "low"})
+    layout = Layout.model_validate(data)
+    assert passages(layout) == passages(as_covers(layout))
+    assert passages(layout)[0] == 4
+
+
+def test_a_fences_long_face_joins_no_lanes_its_centre_line_leaves_apart():
+    # loose(1250) with its cover, border fences 0.7 m in: only a fence's square ends are read
+    # from its outline, so the lane beside the cover and the short floor under it stay two
+    layout = nudged(borders_only(with_cover(loose(1250), 1250)), 0.7, (25, 15))
+    assert passages(layout) == passages(as_covers(layout)) == (2, [(6.9, 14.0), (8.9, 9.1)])
 
 
 NOTCH_CRATES = [

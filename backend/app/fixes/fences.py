@@ -26,7 +26,6 @@ from app.rules.border import Edge, at_the_box, one_per_hole, open_edges
 from app.rules.config import load_config as load_rules_config
 from app.rules.grid import WALL_THICKNESS_M, Grid, point_in_polygon
 from app.rules.map_area import Gap, map_area, open_gaps
-from app.rules.snap import snapped
 
 _CFG = load_config()["fence"]
 HALF_THICKNESS_M: float = _CFG["half_thickness_m"]
@@ -196,7 +195,7 @@ def openings(layout: Layout) -> list[Gap]:
     config = load_rules_config()
     grid = Grid.from_layout(layout)
     on_map = map_area(layout, grid, config)
-    gaps = open_gaps(snapped(layout), grid, ~on_map, config["map_area"]["max_gap_m"])
+    gaps = open_gaps(layout, grid, ~on_map, config["map_area"]["max_gap_m"])
     return one_per_hole([g for g in gaps if not touches_cover(layout, *g)])
 
 

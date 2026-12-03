@@ -10,6 +10,7 @@ import { createApi, type RunEvent, type Scene } from "@/lib/api";
 import { modelLayout, type ModelPreview } from "@/lib/card-preview";
 import { currentCheck, currentPlaytest, currentScene } from "@/lib/map-2d";
 import { deriveTimeline } from "@/lib/run-stages";
+import { usePreviewBarriers } from "@/lib/use-preview-barriers";
 import { useRunResults } from "@/lib/use-run-results";
 
 // three.js needs the browser (WebGL, window), so the viewer is never rendered on the server.
@@ -109,6 +110,7 @@ export function ThreePanel({
   const playtest = currentPlaytest(results.playtest.data, versions);
   const check = currentCheck(results.check.data, versions);
   const barriers = check?.barriers ?? null;
+  const shownBarriers = usePreviewBarriers(preview?.layout ?? null, barriers);
   // The layout can move on (an edit) after the scene was fetched; an older scene is not shown then.
   // Only versions just fetched can say so: a pending or failed refresh may still hold older ones.
   const settled = !results.layout.loading && !results.layout.failed;
@@ -179,8 +181,8 @@ export function ThreePanel({
           runId={runId}
           scene={scene ?? null}
           layout={modelLayout(layout, preview)}
-          // The barriers, rule notes and kill zones belong to the map as it is, not to the change.
-          barriers={preview ? null : barriers}
+          // The rule notes and kill zones belong to the map as it is, not to the change; the barriers follow it.
+          barriers={shownBarriers}
           rules={preview ? null : (check?.rules ?? null)}
           pickedRule={pickedRule}
           onPickRule={onPickRule}

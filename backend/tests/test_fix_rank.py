@@ -343,6 +343,19 @@ def test_progress_reports_phase_option_and_rounds(base, fake):
     assert retest[-1].bot_rounds_done == retest[-1].bot_rounds_total == 24 * 4
 
 
+def test_idle_workers_report_each_finished_part_not_only_each_option(base):
+    seen: list[BotProgress] = []
+    with bot_round(base, rounds_per_side=120, workers=8) as bots:
+        bots.test([move_b([52.7, 18.7])], seen.append)
+        options = len(bots.options)
+    done = [p.bot_rounds_done for p in seen]
+    total = 240 * options
+    assert done == sorted(done) and done[0] == 0 and done[-1] == total
+    assert {p.bot_rounds_total for p in seen} == {total}
+    assert len(done) > options + 1  # parts of an option, between its start and its end
+    assert all(p.option is None for p in seen)  # side by side: no single option is in play
+
+
 def test_the_retest_uses_fresh_seeds_and_its_numbers_are_the_cards(base, fake):
     calls, script = fake
     with bot_round(base) as bots:

@@ -15,7 +15,15 @@ _BARE = re.compile(rf"\(\s*({_LIST})\s*\)")  # "(4, 7, 12)": a citation only if 
 _NEGATIVE = re.compile(
     r"\b(?:not|no|never|nor|neither|cannot|can't|can’t|won't|won’t|doesn't|doesn’t|don't"
     r"|don’t|isn't|isn’t|unlikely|alone|unresolved|unfixed|remains?|still\s+fails?"
-    r"|leaves?\b.*\bfailing)\b",
+    r"|leaves?\b.*\bfailing|still\s+needs?|only\s+an?|limited|partial|partially|insufficient"
+    r"|fails?\s+to)\b",
+    re.IGNORECASE,
+)
+_BRACKET = re.compile(r"\([^)]*\)")  # a rule name in brackets ("Spawns can't see") is no doubt
+# Words that report a result: once the rules they name are taken out, the claim is not true.
+_RESULT = re.compile(
+    r"\b(?:fix(?:es|ed|ing)?|resolv(?:es|ed|ing)|produc(?:es|ed|ing)|balanced|clear(?:s|ed)"
+    r"|meets?|met|pass(?:es|ed)|solv(?:es|ed)|brings?\b.*\bwithin)\b",
     re.IGNORECASE,
 )
 _FAIRNESS = re.compile(
@@ -72,7 +80,8 @@ _MIN_WORDS = 3  # a claim cut shorter than this ("this targets") says nothing
 def _without(text: str, drop: set[int], known: Collection[int]) -> str | None:
     """`text` with the ids in `drop` taken out of its citations. A citation left empty goes when
     the clause reads without it (a bracket, a "; rule 7" tail, a "Rule 11:" head, an aim at the
-    end: "to address rule 4"); else the clause goes (None)."""
+    end: "to address rule 4"); else the clause goes (None). It goes too when what is left still
+    reports a result, or speaks of fair play with rule 12 taken out."""
 
     def rules(m: re.Match[str]) -> str:
         ids = _numbers(m.group(2))
@@ -92,6 +101,10 @@ def _without(text: str, drop: set[int], known: Collection[int]) -> str | None:
 
     out = _LOOSE.sub("", _BARE.sub(bare, _RULES.sub(rules, text)))
     if _GONE in out or len(out.split()) < _MIN_WORDS:
+        return None
+    if drop and not cited(out, known) and _RESULT.search(out):
+        return None  # "produced a fair playtest" stays false without its "(rule 12)"
+    if FAIRNESS_RULE_ID in drop and _FAIRNESS.search(out):
         return None
     return out
 
@@ -120,7 +133,8 @@ def clauses(sentence: str, known: Collection[int]) -> list[Clause]:
     for text, sep in zip(texts, seps, strict=True):
         ids = frozenset(cited(text, known))
         fair = FAIRNESS_RULE_ID not in ids and bool(_FAIRNESS.search(text))
-        out.append(Clause(text, sep, ids, bool(_NEGATIVE.search(text)), fair))
+        negative = bool(_NEGATIVE.search(_BRACKET.sub("", text)))
+        out.append(Clause(text, sep, ids, negative, fair))
     return out
 
 

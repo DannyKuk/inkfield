@@ -9,7 +9,7 @@ Code: `app/fixes/card_text.py`, called from `cards.card()` after the re-test, on
 - **What is measured.** A rule *holds after* when it passes on the option (12: the re-test is fair). A rule is *fixed* when it fails now and holds after: the card's chips (must rules and 12) and the suggest rules it clears (they have no chip, but their lines show; see [fix-card-lines](fix-card-lines.md)).
 - **Clauses.** The reason is cut into sentences, then clauses at `;`, `, but`, `, though`, `, while`, `, yet`, and a dash. A bare tail ("; rules 11 and 12") stays with the clause before it.
 - **Citations.** "rule 4", "rules 4, 7 and 12", "Rule 11:", or a bracket of rule ids only ("(4, 7)"; "(48, 16.8)" is not). A number followed by a unit is not an id.
-- **Denials.** A clause with "not", "no", "cannot", "won't", "unlikely", "alone", "remains", "unresolved", "still fails" and the like. "without" is not a denial ("without breaking rule 3").
+- **Denials.** A clause with "not", "no", "cannot", "won't", "unlikely", "alone", "remains", "unresolved", "still fails", "still needs", and hedges ("only a", "limited", "partial", "fails to"). "without" is not a denial ("without breaking rule 3"), and words in brackets don't count, so a rule's name ("Aims at rule 2 (Spawns can't see each other)") is no doubt.
 - **Fairness words** ("fair", "imbalance" not after "timing"/"arrival", "one-sided", "balance the sides", "win rate/share/skew/split") count as rule 12 in a denial only. In a claim they are the aim, not a claim of the chip.
 
 | Clause | Measured | Result |
@@ -20,6 +20,10 @@ Code: `app/fixes/card_text.py`, called from `cards.card()` after the re-test, on
 | a claim whose citation is left empty elsewhere: "a low-cost rule 12 experiment while preserving rules 3, 5, and 11" | 12 unfair | the clause goes |
 | a claim on rules that pass now and after: "it preserves rules 3, 5, and 11" | they still pass | kept |
 | a claim left under 3 words ("this targets") | | the clause goes |
+| a claim that reports a result and loses all its citations: "produced a fair playtest, addressing rules 11 and 12"; "fixes the missing X cover (rule 4)" | they fail after | the clause goes (fixes, resolves, produced, balanced, clears, meets, passes, brings ... within) |
+| a claim that loses rule 12 and speaks of fair play: "balanced the timing and produced a fair playtest, addressing rules 11 and 12" | 11 cleared, 12 unfair | the clause goes |
+| a hedge: "it is only a limited response to the win-rate problem (rules 11, 12)", "a partial remedy for rule 12" | 12 fixed | the clause goes |
+| code's own reason for an answer without one: "Aims at rule 2 (Spawns can't see each other)" | 2 fixed / not | kept / goes |
 | a denial citing a fixed rule: "objective movement alone is unlikely to correct rule 12" (the walkthrough) | 12 fixed | the clause goes |
 | a denial citing a fixed rule among others: "it does not fix rules 4, 7 or 8" | 4 fixed | the clause goes (its words may name the fixed rule) |
 | a denial citing rules that are not fixed: "rule 8 remains unresolved" | 8 still fails | kept |
@@ -31,7 +35,7 @@ Code: `app/fixes/card_text.py`, called from `cards.card()` after the re-test, on
 
 After the cut, a sentence that lost its first clause starts with a capital ("It " is added before "will", "cannot", "does" and the like), and one that lost its last clause ends with a full stop. When nothing is left, the reason is made from the chips ("Fixes rules 4 and 12."), or is empty when the card fixes nothing; the card then shows no reason line (its "Fixes no rule" line says it).
 
-The rule was run over the 188 recorded reasons with random outcomes: 20 of 403 checks left nothing, mostly reasons that cite only rules the option did not fix.
+The rule was run over the 188 recorded reasons, three random outcomes each: 53 of 564 left nothing, mostly reasons that cite only rules the option did not fix. A test runs the same sweep and checks no clause left contradicts the outcome; two slices were read by eye (12 fixed: what still speaks of 12 or fair play; 12 not fixed: what says fair or balance), which added "still needs" and the hedges.
 
 ## Covers and walls by place
 
@@ -49,7 +53,9 @@ A shape's place is seen from the nearest marker (spawn A, spawn B, X; a tie goes
 | a wall whose nearest point to X is 4 m above it | the wall above X (a wall's tie: its middle, "the wall at (40, 12)") |
 | a diagonal: 5 m right and 5 m up from spawn A | the low cover above-right of spawn A |
 | an index not on the map | a cover / a wall |
-| "cover 2 m wide", "a 2 m wall 4 m from X" | unchanged: a size, not an index |
+| "cover 2 m wide", "a 2 m wall 4 m from X", "a full cover 1 x 4 m" | unchanged: a size, not an index |
+| "the screen covers 3 of the spots", "walls 5 and 6 m long", "to cover 2 spots" | unchanged: a plural needs a list, and a count of spots or cells is no index |
+| "cover #2" | named like "cover 2" |
 | "covers 1 and 2", "covers 5-7" | each named: "the low cover right of X and the full cover above spawn B" |
 | "changed cover 1" (a snap note) | the changed low cover right of X |
 

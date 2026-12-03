@@ -102,8 +102,9 @@ class Places:
 
         def named(m: re.Match[str]) -> str:
             one: Callable[[int], str] = self.wall if m.group(2).lower() == "wall" else self.cover
-            if (indices := _indices(m.group(3))) is None:
-                return m.group(0)
+            indices = _indices(m.group(4))
+            if indices is None or (m.group(3) and len(indices) < 2):
+                return m.group(0)  # "covers 3 of the spots" is a verb, "walls 5 and 6 m" a size
             names = [one(i) for i in indices]
             if m.group(1):
                 names = [n.replace("the ", "the changed ", 1) for n in names]
@@ -112,11 +113,11 @@ class Places:
         return _SHAPES.sub(named, text)
 
 
-_UNIT = r"(?:%|°|x\b|(?:c?m|km|s|metres?|meters?|seconds?)\b)"
-_INDEX = rf"\d{{1,3}}(?!\d)(?!\.\d)(?!\s*{_UNIT})"
+_UNIT = r"(?:%|°|x\b|(?:c?m|km|s|metres?|meters?|seconds?|spots?|cells?|of|more|players?|sides?)\b)"
+_INDEX = rf"#?\d{{1,3}}(?!\d)(?!\.\d)(?!\s*{_UNIT})"
 _ITEM = rf"{_INDEX}(?:\s*[-–]\s*{_INDEX})?"
 _SHAPES = re.compile(
-    rf"\b(changed\s+)?(cover|wall)s?\s+({_ITEM}(?:\s*(?:,\s*(?:and|or)?|and|or|&)\s*{_ITEM})*)",
+    rf"\b(changed\s+)?(cover|wall)(s?)\s+({_ITEM}(?:\s*(?:,\s*(?:and|or)?|and|or|&)\s*{_ITEM})*)",
     re.IGNORECASE,
 )
 MAX_RANGE = 6  # a longer "covers 1-40" is not expanded

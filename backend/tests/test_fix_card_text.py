@@ -156,6 +156,50 @@ CASES = [
         "Moves X 2 m toward (48, 16.8) for rule 7.",
     ),
     ("This targets rule 12.", set(), set(), ""),
+    (  # a result reported without its rule is still not true
+        "This move balanced the X timing and produced a fair playtest, addressing rules 11 and 12.",
+        set(),
+        set(),
+        "",
+    ),
+    (
+        "This move balanced the X timing and produced a fair playtest, addressing rules 11 and 12.",
+        {11},
+        {11},
+        "",
+    ),
+    (
+        "Full cover by X fixes the missing X cover (rule 4).",
+        set(),
+        set(),
+        "",
+    ),
+    (
+        "A full cover by X fixes the missing cover and shortens the crossing (rules 4, 7).",
+        {4},
+        {4},
+        "A full cover by X fixes the missing cover and shortens the crossing (rule 4).",
+    ),
+    (  # a hedge doubts
+        "A small shift of B nudges it closer to X, though it is only a limited response to the "
+        "timing and win-rate problems (rules 11, 12).",
+        {12},
+        {12},
+        "A small shift of B nudges it closer to X.",
+    ),
+    (
+        "Shift X toward B to counter B's disadvantage; this is a partial remedy for rule 12.",
+        {12},
+        {12},
+        "Shift X toward B to counter B's disadvantage.",
+    ),
+    (  # the reason code makes for an answer without one: the rule's name is no doubt
+        "Aims at rule 2 (Spawns can't see each other)",
+        {2},
+        {2},
+        "Aims at rule 2 (Spawns can't see each other).",
+    ),
+    ("Aims at rule 2 (Spawns can't see each other)", set(), set(), ""),
 ]
 
 
@@ -364,6 +408,10 @@ def test_the_sample_maps_give_every_cover_and_wall_its_own_name():
         ("cover 9 and wall 3", "a cover and a wall"),
         ("wall 0 by 2 m", "the wall above X by 2 m"),
         ("covers 1-40", "covers 1-40"),
+        ("the screen covers 3 of the spots", "the screen covers 3 of the spots"),
+        ("walls 5 and 6 m long", "walls 5 and 6 m long"),
+        ("a wall to cover 2 spots", "a wall to cover 2 spots"),
+        ("cover #0 and wall #0", "the low cover right of X and the wall above X"),
     ],
 )
 def test_text_names_covers_and_walls_by_place(text, shown):

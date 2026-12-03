@@ -60,11 +60,11 @@ export function MarkerGlyph({
           width={radius * 2}
           height={radius * 2}
           rx={radius * 0.25}
-          className={`${fill} stroke-background`}
+          className={`${fill} stroke-card`}
           strokeWidth={0.2}
         />
       ) : (
-        <circle cx={x} cy={y} r={radius} className={`${fill} stroke-background`} strokeWidth={0.2} />
+        <circle cx={x} cy={y} r={radius} className={`${fill} stroke-card`} strokeWidth={0.2} />
       )}
       <text
         x={x}
@@ -73,7 +73,7 @@ export function MarkerGlyph({
         dominantBaseline="central"
         fontSize={radius * 1.3}
         fontWeight={700}
-        className="fill-background"
+        className="fill-on-mark"
         pointerEvents="none"
       >
         {label}

@@ -4,20 +4,23 @@ import { expect, test } from "vitest";
 import { MARKERS } from "@/components/map-shapes";
 
 type Oklch = [number, number, number];
+type Rgb = [number, number, number];
 
 const css = readFileSync(path.join(__dirname, "globals.css"), "utf8");
 
-function tokens(selector: string): Record<string, Oklch> {
+// Tokens are written as hex or oklch; both come back as 8-bit sRGB.
+function tokens(selector: string): Record<string, Rgb> {
   const start = css.indexOf(`${selector} {`);
   const body = css.slice(start, css.indexOf("}", start));
-  const out: Record<string, Oklch> = {};
+  const out: Record<string, Rgb> = {};
+  for (const m of body.matchAll(/--([a-z-]+):\s*#([0-9a-f]{6});/g)) {
+    out[m[1]] = [0, 2, 4].map((i) => parseInt(m[2].slice(i, i + 2), 16)) as Rgb;
+  }
   for (const m of body.matchAll(/--([a-z-]+):\s*oklch\(([\d.]+)\s+([\d.]+)\s+([\d.]+)\)/g)) {
-    out[m[1]] = [Number(m[2]), Number(m[3]), Number(m[4])];
+    out[m[1]] = toRgb([Number(m[2]), Number(m[3]), Number(m[4])]);
   }
   return out;
 }
-
-type Rgb = [number, number, number];
 
 // Gamma-encoded and rounded to 8 bits like a browser; out-of-gamut colours are clipped.
 function toRgb([L, C, h]: Oklch): Rgb {
@@ -42,26 +45,42 @@ function luminance(rgb: Rgb): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
 }
 
-function ratioRgb(a: Rgb, b: Rgb): number {
+function ratio(a: Rgb, b: Rgb): number {
   const [x, y] = [luminance(a), luminance(b)];
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-const ratio = (a: Oklch, b: Oklch) => ratioRgb(toRgb(a), toRgb(b));
-
 // `top` at `alpha` over `bottom`, mixed in encoded sRGB like a browser composites.
 const over = (top: Rgb, bottom: Rgb, alpha: number): Rgb => top.map((v, i) => Math.round(v * alpha + bottom[i] * (1 - alpha))) as Rgb;
 
+// Text needs 4.5; marks and edges that are not text need 3.
 const pairs: [string, string, number][] = [
   ["foreground", "background", 4.5],
   ["foreground", "card", 4.5],
-  ["muted-foreground", "muted", 4.5],
+  ["foreground", "muted", 4.5],
+  ["card", "foreground", 4.5], // tooltip
   ["muted-foreground", "background", 4.5],
+  ["muted-foreground", "card", 4.5],
+  ["muted-foreground", "muted", 4.5],
+  ["muted-foreground", "accent", 4.5],
   ["primary-foreground", "primary", 4.5],
+  ["primary", "background", 4.5], // links and handwritten notes
+  ["primary", "card", 4.5],
+  ["secondary-foreground", "secondary", 4.5],
   ["accent-foreground", "accent", 4.5],
   ["destructive", "background", 4.5],
+  ["destructive", "card", 4.5],
+  ["destructive", "tint-must", 4.5],
+  ["foreground", "tint-must", 4.5],
+  ["muted-foreground", "tint-must", 4.5],
+  ["foreground", "tint-should", 4.5],
+  ["muted-foreground", "tint-should", 4.5],
+  ["ok", "card", 4.5],
   ["ring", "background", 3],
+  ["ring", "card", 3],
   ["should", "background", 3],
+  ["should", "card", 3],
+  ["should", "tint-should", 3],
 ];
 
 for (const [name, selector] of [["light", ":root"], ["dark", ".dark"]] as const) {
@@ -89,20 +108,21 @@ const ZONE_MAX_OPACITY = 0.8; // 0.2 + 0.6 at the busiest cell, as map-2d draws 
 for (const [name, selector, dark] of [["light", ":root", false], ["dark", ".dark", true]] as const) {
   test(`${name} map layers keep 3:1 against the walls and the map`, () => {
     const t = tokens(selector);
-    const mapBackground = over(toRgb(t.muted), toRgb(t.card), 0.4); // bg-muted/40 on the card
-    const wall = toRgb(t.foreground);
-    const busiest = over(toRgb(t.zone), mapBackground, ZONE_MAX_OPACITY);
-    expect(ratioRgb(wall, busiest), "wall over the busiest kill zone").toBeGreaterThanOrEqual(3);
-    expect(ratioRgb(toRgb(t.zone), mapBackground), "zone on the map").toBeGreaterThanOrEqual(3);
-    for (const [other, label] of [[wall, "wall ink"], [mapBackground, "map"], [toRgb(t.background), "page"]] as const) {
-      expect(ratioRgb(toRgb(t.change), other), `change highlight on the ${label}`).toBeGreaterThanOrEqual(3);
+    const mapBackground = over(t.muted, t.card, 0.4); // bg-muted/40 on the card
+    const wall = t.foreground;
+    const busiest = over(t.zone, mapBackground, ZONE_MAX_OPACITY);
+    expect(ratio(wall, busiest), "wall over the busiest kill zone").toBeGreaterThanOrEqual(3);
+    expect(ratio(t.zone, mapBackground), "zone on the map").toBeGreaterThanOrEqual(3);
+    expect(ratio(t.should, mapBackground), "should mark on the map").toBeGreaterThanOrEqual(3);
+    for (const [other, label] of [[wall, "wall ink"], [mapBackground, "map"], [t.background, "page"]] as const) {
+      expect(ratio(t.change, other), `change highlight on the ${label}`).toBeGreaterThanOrEqual(3);
     }
     // The letter on a failed-rule badge and on each marker is read as text.
-    expect(ratio(t.background, t.destructive), "number on the must badge").toBeGreaterThanOrEqual(4.5);
+    expect(ratio(t["on-mark"], t.destructive), "number on the must badge").toBeGreaterThanOrEqual(4.5);
     for (const { name: marker, fill } of MARKERS) {
       const shade = fill.split(" ").find((c) => c.startsWith(dark ? "dark:fill-" : "fill-"))?.replace(/^(dark:)?fill-/, "");
       expect(palette[shade ?? ""], `${marker} fill ${shade} is not in the test palette`).toBeDefined();
-      expect(ratio(t.background, palette[shade!]), `letter on ${marker}`).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(t["on-mark"], toRgb(palette[shade!])), `letter on ${marker}`).toBeGreaterThanOrEqual(4.5);
     }
   });
 }

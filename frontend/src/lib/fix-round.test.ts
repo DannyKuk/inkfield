@@ -171,6 +171,9 @@ test.each([
   ["just out of the band keeps its digits", { normal: side(0.5), swapped: side(0.5), spawn_a_win_rate: 0.5504 }, "Bots: leans A, 55.04%"],
   ["nothing measured", { normal: side(null), swapped: side(null), spawn_a_win_rate: null }, "Bots: not measured"],
   ["fair", { normal: side(0.5), swapped: side(0.52), spawn_a_win_rate: 0.51 }, null],
+  ["one arrangement undecided", { normal: side(0.5), swapped: side(null), spawn_a_win_rate: 0.5 }, "Bots: not measured with sides swapped"],
+  ["the other undecided", { normal: side(null), swapped: side(0.5), spawn_a_win_rate: 0.5 }, "Bots: not measured as laid out"],
+  ["one undecided, the other unfair", { normal: side(null), swapped: side(0.62), spawn_a_win_rate: 0.52 }, "Bots: team A wins 62.0%"],
 ])("the rule 12 chip's numbers: %s", (_, today, text) => {
   expect(botsShare(today)).toBe(text);
 });

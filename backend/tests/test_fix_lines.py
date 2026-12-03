@@ -61,6 +61,15 @@ def test_rule_5_is_a_line_from_each_spawn_that_sees_x():
     assert all(x["kind"] == "sight" and x["options"] == ["both"] for x in got)
 
 
+def test_rule_5_draws_the_line_of_the_one_spawn_a_card_hides_x_from():
+    now = make()  # both spawns see X
+    left = make([((8, 20), (16, 20))])  # hides X from A only: rule 5 still fails
+    assert 5 in failing(left)
+    found = lanes(now, checked(now), [card("left", left), card("both", make([SPLIT, SHELF]))])
+    got = [(x["points"][0], x["options"]) for x in found if x["rule"] == 5]
+    assert got == [(list(A), ["left", "both"]), (list(B), ["both"])]
+
+
 def test_rule_8_is_the_long_line_of_the_check():
     now = make()
     rules = checked(now)

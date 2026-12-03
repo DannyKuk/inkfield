@@ -1,6 +1,6 @@
 # Fix cards: the line each change is about
 
-**Decided (2026-12-03, #549; the simplest reading of "as the rule 8 sight line is drawn today").** A fix card draws, on its **Now** map, the line of each of rules 2, 5, 8 and 11 that the option **clears**: the rule fails on the map as it is and passes on the option's After. Sight lines are dashed, walks dotted, in the suggestion colour, with a dot at each end that is not a marker, and a caption under the map. The After map draws none, as for rule 8 before.
+**Decided (2026-12-03, #549; the simplest reading of "as the rule 8 sight line is drawn today").** A fix card draws, on its **Now** map, the line of each of rules 2, 5, 8 and 11 that the option **clears**: the rule fails on the map as it is and passes on the option's After (rule 5 per spawn: a spawn that sees X now and not on After). Sight lines are dashed, walks dotted, in the suggestion colour, with a dot at each end that is not a marker, and a caption under the map. The After map draws none, as for rule 8 before.
 
 Why "clears" and not the card's `fixes`: `fixes` lists only must rules and 12, and rules 8 and 11 are suggest rules, so a filter on `fixes` would never draw them (rule 8's line, filtered that way, never showed). So a card can show "Fixes 3" and still draw the walks to X when its move also evens them out. A rule 11 that gets better but still fails draws nothing.
 
@@ -11,7 +11,7 @@ The backend sends them on the question (`lanes`), made from the current map and 
 | Rule | `location` of the failing check (unchanged) | Line on Now | Caption |
 |---|---|---|---|
 | 2 Spawns can't see each other | `[A, B]` | A straight line A to B | The dashed line is where the spawns see each other. |
-| 5 X not visible from a spawn | `[X, A]`, `[X, B]` or `[X, A, B]`: X, then each spawn that sees it | One straight line from each seeing spawn to X (two when both see it) | The dashed line is where a spawn sees X. |
+| 5 X not visible from a spawn | `[X, A]`, `[X, B]` or `[X, A, B]`: X, then each spawn that sees it | One straight line from each seeing spawn to X, drawn on a card when that spawn no longer sees X on its After, even if the other still does (Now `[X, A, B]`, After `[X, B]`: A's line only) | The dashed line is where a spawn sees X. |
 | 8 No extreme sightlines | `[start, end]` of the longest line | That line (as before) | The dashed line is the long sight line this fix blocks. |
 | 11 Similar timing to X | `[A, B, X]` (points only) | The two walks, A to X and B to X: the shortest walks on the map's walk grid, the same grid rule 11 measures (`main_routes`), corners only | The dotted lines are the walks to X this fix evens out. |
 
@@ -28,6 +28,7 @@ The question also carries `today`: the current playtest's `normal`, `swapped`, `
 | pooled spawn A share 0.69 | Bots: leans A, 69.0% |
 | pooled spawn A share 0.30 | Bots: leans B, 70.0% (the leaning side's share) |
 | pooled in band, team A wins 0.60 as laid out and 0.58 swapped | Bots: team A wins 60.0% (the share furthest from 50%, as in the escalation line) |
+| in band, but with sides swapped no round was decided | Bots: not measured with sides swapped (or "as laid out") |
 | no rate measured | Bots: not measured |
 
 The green "Fixes 12" chip on a card keeps its name only. The Kills near X hover adds "Today: 31%." (or "Today: not measured.").

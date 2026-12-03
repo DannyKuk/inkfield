@@ -25,10 +25,11 @@ test("every slot is shown once, in reading order: stages, model, tray, plan, bot
   expect(screen.getByRole("main")).toHaveAttribute("data-layout", "tray");
 });
 
-test("without a tray the model fills the view", () => {
+test("without a tray the model fills the view below the stage strip", () => {
   render(<AppShell {...slots} />);
   expect(screen.getByRole("main")).toHaveAttribute("data-layout", "model");
-  expect(screen.getByRole("region", { name: "3D model" })).toHaveClass("wide:absolute");
+  // Below the strip, in its own layer, so the model's controls stay clear of the strip and the sheets.
+  expect(screen.getByRole("region", { name: "3D model" })).toHaveClass("isolate", "wide:[grid-area:2/1/3/-1]");
 });
 
 test("a takeover keeps the stages and hides the rest without unmounting it", () => {

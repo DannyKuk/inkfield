@@ -17,15 +17,36 @@ export function themeLabel(name: string): string {
   return THEME_LABELS[name] ?? name.charAt(0).toUpperCase() + name.slice(1).replace(/[-_]+/g, " ");
 }
 
-/** The model is y-up and layout (x, y) is glTF (x, z): the map's bottom edge faces +z. */
-export function orbitPose(box: Box3): Pose {
+export const FOV_DEG = 55;
+const HALF_FOV_TAN = Math.tan((FOV_DEG * Math.PI) / 360);
+
+/** How far back a camera stands so a width of `width` metres (plus a margin) fits across the view. */
+function fitWidth(width: number, aspect: number): number {
+  return (1.1 * width) / 2 / (HALF_FOV_TAN * Math.max(aspect, 0.1));
+}
+
+/**
+ * The model is y-up and layout (x, y) is glTF (x, z): the map's bottom edge faces +z.
+ * A narrow view (`aspect` = width / height) steps back until the map's width fits.
+ */
+export function orbitPose(box: Box3, aspect = 16 / 9): Pose {
   const size = box.getSize(new Vector3());
   const target = box.getCenter(new Vector3());
   target.y = 0;
-  const distance = 0.95 * Math.max(size.x, size.z, 1);
+  const distance = Math.max(0.95 * Math.max(size.x, size.z, 1), fitWidth(size.x, aspect));
   const lift = Math.sin(0.9) * distance;
   const back = Math.cos(0.9) * distance;
   return { position: new Vector3(target.x, lift, target.z + back), target };
+}
+
+/** Straight down on the middle of the map, high enough to see all of it in a view of this `aspect`. */
+export function topPose(box: Box3, aspect = 16 / 9): Pose {
+  const size = box.getSize(new Vector3());
+  const target = box.getCenter(new Vector3());
+  target.y = 0;
+  const height = Math.max((1.1 * Math.max(size.z, 1)) / 2 / HALF_FOV_TAN, fitWidth(size.x, aspect));
+  // A hair toward +z, so the map's top edge is at the top of the screen.
+  return { position: new Vector3(target.x, height, target.z + 0.01), target };
 }
 
 /** Eye height at the spawn (or the middle of the map), looking at the middle of the map. */
@@ -46,9 +67,9 @@ export function hideCollisionOnly(model: Object3D): void {
   });
 }
 
-const NOT_SOLID = /^(floor|spawn_a|spawn_b|objective)/;
+const NOT_SOLID = /^(floor|spawn_a|spawn_b|objective|ink_edges|kill_zones)/;
 
-/** The meshes a walker bumps into: everything but the floor and the markers on it. */
+/** The meshes a walker bumps into: everything but the floor, the markers on it and the drawn lines. */
 export function solids(model: Object3D): Object3D[] {
   model.updateMatrixWorld(true);
   const found: Object3D[] = [];
@@ -84,6 +105,12 @@ export function moveWalker(position: Vector3, dx: number, dz: number, blocks: Ob
 }
 
 const heading = new Vector3();
+
+/** Keeps a walker on the model's ground: the ink model has no barriers at the map's open edges. */
+export function keepInside(position: Vector3, box: Box3): void {
+  position.x = Math.min(Math.max(position.x, box.min.x), box.max.x);
+  position.z = Math.min(Math.max(position.z, box.min.z), box.max.z);
+}
 
 /** Walks the camera `ahead` and `side` (-1, 0 or 1) for `seconds`, along where it looks, at eye height. */
 export function walkCamera(camera: Camera, ahead: number, side: number, seconds: number, blocks: Object3D[]) {

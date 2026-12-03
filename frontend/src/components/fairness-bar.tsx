@@ -1,7 +1,7 @@
+import { FAIR_BAND, ratePercent as percent } from "@/lib/map-2d";
 import { cn } from "@/lib/utils";
 
-/** Rule 12: every win share within 45-55% is fair. */
-export const FAIR_BAND: readonly [number, number] = [0.45, 0.55];
+export { FAIR_BAND, percent };
 
 export type Fairness = "Fair" | "Leans A" | "Leans B";
 
@@ -14,12 +14,6 @@ export function fairness(rate: number | null): Fairness | null {
 }
 
 const tenth = (n: number) => (n * 100).toFixed(1);
-
-/** One decimal, or two where one would read as exactly 45 or 55 and disagree with the word. */
-export function percent(rate: number): string {
-  const one = tenth(rate);
-  return one === "45.0" || one === "55.0" ? (rate * 100).toFixed(2) : one;
-}
 
 const clip = (share: number) => Math.min(100, Math.max(0, share * 100));
 const at = (share: number) => `${clip(share)}%`;

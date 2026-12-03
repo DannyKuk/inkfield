@@ -32,7 +32,7 @@ test("says what Inkfield does, and shows a photo, both samples and Draw a map to
   expect(screen.getByText("PNG, JPG, HEIC")).toBeInTheDocument();
   expect(screen.getByText("up to 15 MB")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Use the whiteboard sketch sample" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Use the digital sketch sample" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Use the tablet sketch sample" })).toBeInTheDocument();
 });
 
 test("Draw a map sits in the header, the hero and the row of ways in, and opens the editor page", () => {
@@ -69,7 +69,7 @@ test("a chosen photo is posted as an image and opens the run", async () => {
   fetchMock.mockResolvedValue(json({ id: "run 7" }, 202));
   render(<StartPage />);
   chooseFile(new File(["x"], "sketch.png", { type: "image/png" }));
-  expect(await screen.findByText("Uploading…")).toBeInTheDocument();
+  expect(await screen.findByText("Uploading sketch.png…")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Choose photo" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Upload a photo" })).toBeDisabled();
   await waitFor(() => expect(push).toHaveBeenCalledWith("/runs/run%207"));
@@ -108,6 +108,16 @@ test("a sample is fetched from the app and posted as an image", async () => {
   expect(fetchMock.mock.calls[0][0]).toBe("/samples/whiteboard-sketch.png");
   const image = (fetchMock.mock.calls[1][1].body as FormData).get("image") as File;
   expect(image.name).toBe("whiteboard-sketch.png");
+});
+
+test("a started sample shows its file name while it uploads and the other ways in are off", async () => {
+  fetchMock
+    .mockResolvedValueOnce(new Response(new Blob(["png bytes"], { type: "image/png" })))
+    .mockImplementationOnce(() => new Promise(() => {}));
+  render(<StartPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Use the tablet sketch sample" }));
+  expect(await screen.findByText("Uploading tablet-sketch.png…")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Use the whiteboard sketch sample" })).toBeDisabled();
 });
 
 test("a failed upload shows an error and Try again starts it once more", async () => {

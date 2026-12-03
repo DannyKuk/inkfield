@@ -20,20 +20,22 @@ export function StartPage() {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<Source | null>(null);
+  const [busyName, setBusyName] = useState("");
   // A failed start can be tried again; a refused file cannot (choose another).
   const [error, setError] = useState<{ message: string; retry?: () => void } | null>(null);
   const [dragging, setDragging] = useState(false);
 
-  async function start(source: Source, getImage: () => Promise<File>) {
+  async function start(source: Source, name: string, getImage: () => Promise<File>) {
     setError(null);
     setBusy(source);
+    setBusyName(name);
     try {
       const run = await createApi().createRunFromImage(await getImage());
       router.push(`/runs/${encodeURIComponent(run.id)}`);
     } catch (failed) {
       setError({
         message: startErrorMessage(failed),
-        retry: canRetry(failed) ? () => void start(source, getImage) : undefined,
+        retry: canRetry(failed) ? () => void start(source, name, getImage) : undefined,
       });
       setBusy(null);
     }
@@ -47,11 +49,11 @@ export function StartPage() {
       setError({ message: refused });
       return;
     }
-    void start("upload", async () => file);
+    void start("upload", file.name, async () => file);
   }
 
   function startSample(sample: (typeof SAMPLES)[number]) {
-    void start(sample.id, async () => {
+    void start(sample.id, `${sample.id}.png`, async () => {
       const response = await fetch(sample.src);
       if (!response.ok) throw new Error("sample not found");
       return new File([await response.blob()], `${sample.id}.png`, { type: "image/png" });
@@ -125,11 +127,11 @@ export function StartPage() {
             className={cn(
               SHEET,
               "flex items-center gap-2.5 border-dashed py-2.5 pr-2.5 pl-4 shadow-none sm:col-span-2 lg:col-span-1",
-              busy === "upload" && "border-solid border-primary",
+              busy !== null && "border-solid border-primary",
             )}
           >
-            {busy === "upload" ? (
-              <Uploading className="mr-auto" />
+            {busy !== null ? (
+              <Uploading name={busyName} className="mr-auto" />
             ) : (
               <span className="mr-auto text-[13.5px] text-muted-foreground">Or drop a photo anywhere on this page</span>
             )}
@@ -163,7 +165,6 @@ export function StartPage() {
                 <small className="block font-mono text-[11px] text-muted-foreground">sample</small>
                 <b className="block text-sm leading-tight font-semibold">{sample.name}</b>
               </div>
-              {busy === sample.id && <Uploading />}
               <Button
                 variant="outline"
                 size="sm"
@@ -221,11 +222,11 @@ export function StartPage() {
   );
 }
 
-function Uploading({ className }: { className?: string }) {
+function Uploading({ name, className }: { name: string; className?: string }) {
   return (
     <p role="status" className={cn("flex items-center gap-2 text-sm font-medium", className)}>
       <Loader2 className="size-4 animate-spin text-primary" aria-hidden />
-      Uploading…
+      Uploading {name}…
     </p>
   );
 }

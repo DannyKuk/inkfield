@@ -209,26 +209,29 @@ export function MapPanel({
   return (
     <>
       {sheet(
-        <>
-          <div className="flex flex-col gap-2 p-3.5">
-            {layout.failed && (
-              <Problem title="The map couldn't be refreshed" text="The map shown may be out of date." onRetry={layout.retry} />
-            )}
-            {newest && newest.version > 1 && (
-              <p className="text-sm">
-                <span className="font-semibold">Map v{newest.version}</span>{" "}
-                <span className="text-muted-foreground">{newest.note}</span>
-              </p>
-            )}
-            {drawing}
-            {lockReason && (
-              <p className="text-xs text-muted-foreground">
-                <span id="edit-locked">{lockReason}</span> to edit the map.
-              </p>
-            )}
+        // When the sheet is wide (the plan in the model's place), map and rules sit side by side.
+        <div className="@container">
+          <div className="@3xl:grid @3xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+            <div className="flex flex-col gap-2 p-3.5 @3xl:[&_svg[data-testid=map-2d]]:max-h-[70vh]">
+              {layout.failed && (
+                <Problem title="The map couldn't be refreshed" text="The map shown may be out of date." onRetry={layout.retry} />
+              )}
+              {newest && newest.version > 1 && (
+                <p className="text-sm">
+                  <span className="font-semibold">Map v{newest.version}</span>{" "}
+                  <span className="text-muted-foreground">{newest.note}</span>
+                </p>
+              )}
+              {drawing}
+              {lockReason && (
+                <p className="text-xs text-muted-foreground">
+                  <span id="edit-locked">{lockReason}</span> to edit the map.
+                </p>
+              )}
+            </div>
+            <div className="border-t @3xl:border-t-0 @3xl:border-l">{rules}</div>
           </div>
-          <div className="border-t">{rules}</div>
-        </>,
+        </div>,
         undefined,
         tools,
       )}

@@ -20,6 +20,7 @@ from langgraph.types import Command
 from app.agent.edit import kept_outside
 from app.agent.graph import NodeHook, build_graph
 from app.agent.history import EDITED, EventLog
+from app.agent.plain_errors import plain_message
 from app.agent.read_stage import ANSWER_CHECKS
 from app.agent.state import LayoutVersion, PipelineState
 from app.agent.trace import Outcome, StageLog, StageRun
@@ -424,7 +425,8 @@ class PipelineRunner:
         except Exception as error:
             if running:
                 self._end_stage(run_id, running, where, "failed")
-            message = f"{type(error).__name__}: {error}"
+            log.exception("run %s failed in stage %s", run_id, stage)
+            message = plain_message(error)
             self.store.update(run_id, status=RunStatus.FAILED, error=message)
             self._record(run_id, "error", {"stage": stage, "message": message})
             raise

@@ -1,27 +1,27 @@
 {
-  "label": "openai__gpt-6-luna-7b85984b805e9def",
+  "label": "openai__gpt-6-luna-c34afab45cce4838",
   "model": "openai/gpt-6-luna",
-  "key": "7b85984b805e9def",
-  "seconds": 5.3,
+  "key": "c34afab45cce4838",
+  "seconds": 4.7,
   "usage": {
-    "prompt_tokens": 4290,
-    "completion_tokens": 600,
-    "total_tokens": 4890,
-    "cost": 0.00053154,
+    "prompt_tokens": 4280,
+    "completion_tokens": 409,
+    "total_tokens": 4689,
+    "cost": 0.00061258,
     "is_byok": false,
     "prompt_tokens_details": {
-      "cached_tokens": 2649,
-      "cache_write_tokens": 1638,
+      "cached_tokens": 1103,
+      "cache_write_tokens": 3174,
       "audio_tokens": 0,
       "video_tokens": 0
     },
     "cost_details": {
-      "upstream_inference_cost": 0.00053154,
-      "upstream_inference_prompt_cost": 0.00023154,
-      "upstream_inference_completions_cost": 0.0003
+      "upstream_inference_cost": 0.00061258,
+      "upstream_inference_prompt_cost": 0.00040808,
+      "upstream_inference_completions_cost": 0.0002045
     },
     "completion_tokens_details": {
-      "reasoning_tokens": 473,
+      "reasoning_tokens": 282,
       "image_tokens": 0,
       "audio_tokens": 0
     }
@@ -83,7 +83,7 @@
             "tool_call_id": "call_2"
           },
           {
-            "content": "{\"failing_now\":[4,7,8],\"failing_after\":[2,3,4,5,7,8,11],\"fixed\":[],\"broken\":[2,3,5,11],\"rules\":[{\"id\":2,\"name\":\"Spawns can't see each other\",\"kind\":\"must\",\"passed\":false,\"value\":1.0,\"was\":0.0,\"threshold\":0.0,\"unit\":\"can see\",\"why\":\"The two spawns can see each other; put a wall or tall cover between them.\"},{\"id\":3,\"name\":\"No spawn camping\",\"kind\":\"must\",\"passed\":false,\"value\":0.0,\"was\":9.4,\"threshold\":5.0,\"unit\":\"s\",\"why\":\"An enemy from spawn B reaches a spot that sees spawn A in only 0.0 s (needs 5.0 s). Block that view with a wall or tall cover.\"},{\"id\":4,\"name\":\"X has cover\",\"kind\":\"suggest\",\"passed\":false,\"value\":0.0,\"was\":0.0,\"threshold\":1.0,\"unit\":\"covers near X\",\"why\":\"No cover is within 8 m of X on foot that both spawns can reach.\"},{\"id\":5,\"name\":\"X not visible from a spawn\",\"kind\":\"must\",\"passed\":false,\"value\":2.0,\"was\":0.0,\"threshold\":0.0,\"unit\":\"spawns that see X\",\"why\":\"X is in plain view from spawn A and spawn B; block the line with a wall or tall cover.\"},{\"id\":7,\"name\":\"No long open crossings\",\"kind\":\"suggest\",\"passed\":false,\"value\":17.0,\"was\":20.6,\"threshold\":15.0,\"unit\":\"m\",\"why\":\"The walk from spawn A to X is open for 17.0 m (no cover within 3 m); keep it under 15 m.\"},{\"id\":8,\"name\":\"No extreme sightlines\",\"kind\":\"suggest\",\"passed\":false,\"value\":63.4,\"was\":56.6,\"threshold\":40.0,\"unit\":\"m\",\"why\":\"The walk from spawn B to X has a clear line of sight 63.4 m long; keep it under 40 m.\"},{\"id\":11,\"name\":\"Similar timing to X\",\"kind\":\"suggest\",\"passed\":false,\"value\":43.3,\"was\":0.9,\"threshold\":10.0,\"unit\":\"%\",\"why\":\"Spawn A walks to X in 3.4 s and spawn B in 6.0 s, a difference of 43.3% (limit 10.0%); spawn A is closer to X. Move X or a spawn so the walks even out.\"}]}",
+            "content": "{\"failing_now\":[4,7,8],\"failing_after\":[2,3,4,5,7,8,11],\"fixed\":[],\"broken\":[2,3,5,11],\"rules\":[{\"id\":2,\"name\":\"Spawns can't see each other\",\"kind\":\"must\",\"passed\":false,\"value\":1.0,\"was\":0.0,\"threshold\":0.0,\"unit\":\"can see\",\"why\":\"The two spawns can see each other; put a wall or tall cover between them.\"},{\"id\":3,\"name\":\"No spawn camping\",\"kind\":\"must\",\"passed\":false,\"value\":0.0,\"was\":9.4,\"threshold\":5.0,\"unit\":\"s\",\"why\":\"An enemy sees spawn A right from spawn B (needs 5.0 s). Block that view with a wall or tall cover.\"},{\"id\":4,\"name\":\"X has cover\",\"kind\":\"suggest\",\"passed\":false,\"value\":0.0,\"was\":0.0,\"threshold\":1.0,\"unit\":\"covers near X\",\"why\":\"No cover is within 8 m of X on foot that both spawns can reach.\"},{\"id\":5,\"name\":\"X not visible from a spawn\",\"kind\":\"must\",\"passed\":false,\"value\":2.0,\"was\":0.0,\"threshold\":0.0,\"unit\":\"spawns that see X\",\"why\":\"X is in plain view from spawn A and spawn B; block the line with a wall or tall cover.\"},{\"id\":7,\"name\":\"No long open crossings\",\"kind\":\"suggest\",\"passed\":false,\"value\":17.0,\"was\":20.6,\"threshold\":15.0,\"unit\":\"m\",\"why\":\"The walk from spawn A to X is open for 17.0 m (no cover within 3 m); keep it under 15 m.\"},{\"id\":8,\"name\":\"No extreme sightlines\",\"kind\":\"suggest\",\"passed\":false,\"value\":63.4,\"was\":56.6,\"threshold\":40.0,\"unit\":\"m\",\"why\":\"The walk from spawn B to X has a clear line of sight 63.4 m long; keep it under 40 m.\"},{\"id\":11,\"name\":\"Similar timing to X\",\"kind\":\"suggest\",\"passed\":false,\"value\":43.3,\"was\":0.9,\"threshold\":10.0,\"unit\":\"%\",\"why\":\"Spawn A walks to X in 3.4 s and spawn B in 6.0 s, a difference of 43.3% (limit 10.0%); spawn A is closer to X. Move X or a spawn so the walks even out.\"}]}",
             "role": "tool",
             "tool_call_id": "call_3"
           }
@@ -317,7 +317,7 @@
     },
     "response": {
       "object": "chat.completion",
-      "created": 1796221145,
+      "created": 1796307790,
       "model": "openai/gpt-6-luna",
       "provider": "OpenAI",
       "system_fingerprint": null,
@@ -332,7 +332,7 @@
             "role": "assistant",
             "content": null,
             "refusal": null,
-            "reasoning": "**Evaluating adjustments**\n\nI'm considering moving B to y22 and y18, which increases the distance by 2. There's also a 6% timing difference within 10, and I'm wondering if this might adjust the spawn away from the cover pattern. It seems negligible right now. I should check positions B 55,22 and A 7,20, and also B 53,20 to see how everything lines up. There\u2019s quite a bit to think through here!",
+            "reasoning": null,
             "tool_calls": [
               {
                 "type": "function",
@@ -340,7 +340,7 @@
                 "id": "call_4",
                 "function": {
                   "name": "rule_check",
-                  "arguments": "{\"actions\": \"[{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"b\\\",\\\"to\\\":{\\\"x\\\":53,\\\"y\\\":20}}]\"}"
+                  "arguments": "{\"actions\": \"[{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"b\\\",\\\"to\\\":{\\\"x\\\":55,\\\"y\\\":22}}]\"}"
                 }
               },
               {
@@ -349,7 +349,7 @@
                 "id": "call_5",
                 "function": {
                   "name": "rule_check",
-                  "arguments": "{\"actions\": \"[{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"b\\\",\\\"to\\\":{\\\"x\\\":55,\\\"y\\\":22}}]\"}"
+                  "arguments": "{\"actions\": \"[{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"b\\\",\\\"to\\\":{\\\"x\\\":55,\\\"y\\\":18}}]\"}"
                 }
               },
               {
@@ -358,45 +358,39 @@
                 "id": "call_6",
                 "function": {
                   "name": "rule_check",
-                  "arguments": "{\"actions\": \"[{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"a\\\",\\\"to\\\":{\\\"x\\\":7,\\\"y\\\":20}}]\"}"
+                  "arguments": "{\"actions\": \"[{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"b\\\",\\\"to\\\":{\\\"x\\\":57,\\\"y\\\":22}}]\"}"
                 }
               }
             ],
             "reasoning_details": [
               {
-                "type": "reasoning.summary",
-                "summary": "**Evaluating adjustments**\n\nI'm considering moving B to y22 and y18, which increases the distance by 2. There's also a 6% timing difference within 10, and I'm wondering if this might adjust the spawn away from the cover pattern. It seems negligible right now. I should check positions B 55,22 and A 7,20, and also B 53,20 to see how everything lines up. There\u2019s quite a bit to think through here!",
-                "format": "openai-responses-v1",
-                "index": 0
-              },
-              {
                 "type": "reasoning.encrypted",
                 "format": "openai-responses-v1",
-                "index": 1
+                "index": 0
               }
             ]
           }
         }
       ],
       "usage": {
-        "prompt_tokens": 4290,
-        "completion_tokens": 600,
-        "total_tokens": 4890,
-        "cost": 0.00053154,
+        "prompt_tokens": 4280,
+        "completion_tokens": 409,
+        "total_tokens": 4689,
+        "cost": 0.00061258,
         "is_byok": false,
         "prompt_tokens_details": {
-          "cached_tokens": 2649,
-          "cache_write_tokens": 1638,
+          "cached_tokens": 1103,
+          "cache_write_tokens": 3174,
           "audio_tokens": 0,
           "video_tokens": 0
         },
         "cost_details": {
-          "upstream_inference_cost": 0.00053154,
-          "upstream_inference_prompt_cost": 0.00023154,
-          "upstream_inference_completions_cost": 0.0003
+          "upstream_inference_cost": 0.00061258,
+          "upstream_inference_prompt_cost": 0.00040808,
+          "upstream_inference_completions_cost": 0.0002045
         },
         "completion_tokens_details": {
-          "reasoning_tokens": 473,
+          "reasoning_tokens": 282,
           "image_tokens": 0,
           "audio_tokens": 0
         }

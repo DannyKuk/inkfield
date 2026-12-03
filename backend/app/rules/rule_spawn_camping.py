@@ -46,6 +46,9 @@ def spawn_camping(ctx: RuleContext) -> RuleResult:
     if passed:
         text = f"{who} needs at least {seconds:.1f} s to reach {spot_text} (limit {minimum:.1f} s)."
     else:
-        text = f"{who} reaches {spot_text} in only {seconds:.1f} s (needs {minimum:.1f} s)."
+        if seconds == 0:
+            text = f"An enemy sees spawn {victim} right from spawn {enemy} (needs {minimum:.1f} s)."
+        else:
+            text = f"{who} reaches {spot_text} in only {seconds:.1f} s (needs {minimum:.1f} s)."
         text += " Block that view with a wall or tall cover."
     return result(passed, seconds, text, [spawns[victim], spot])

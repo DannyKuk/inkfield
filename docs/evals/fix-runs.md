@@ -4,6 +4,12 @@ Whole runs through the graph with real Luna answers, recorded once and replayed 
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
+## Rule 3 at 0 s says "right from spawn B" (#556), X near B and no cover on A re-recorded 2026-12-03
+
+The rule's own sentence changed at 0 s ("An enemy sees spawn A right from spawn B (needs 5.0 s)" for "... reaches a spot that sees spawn A in only 0.0 s"), so each request that carried the old sentence got a new key. The paper run never carried it and replays unchanged. Only the missing requests were paid for: 14 for X near B, 2 for no cover on A; 19 recordings no longer asked for were deleted (12 that carried the old sentence, 7 that only the old runs requested).
+
+Luna answers differ from run to run, so X near B went another way: round 1 now has no safe change (spawn A was moved before), round 2 moves X 9 m left (10 m left and 4.5 m up before). Gaps 33.9 / 10.2 / 0.4 → 33.9 / 33.9 / 1.7, still fair in round 2, goal met, 18 → 15 requests, $0.0096 → $0.0099. No cover on A has the same cards, approvals and gaps; 25 requests, $0.0219 → $0.0222. Live spend $0.0110.
+
 ## `rule_check` names the limit a proposal breaks (#511), paper, X near B and the proposer call re-recorded 2026-12-02
 
 A `rule_check` reply now adds a `breaks` line when the checked actions break a spot limit ([rule](../decisions/fix-rounds.md#rule_check-names-the-limit-a-proposal-breaks-511)). Every request after the first such reply changes, so the paper run, the X near B run and the proposer call were re-recorded. No cover on A has no such reply and replays unchanged ($0).

@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { createApi, type RunEvent, type RunVersion, type Scene } from "@/lib/api";
-import { currentCheck, currentScene, plainRuleWords } from "@/lib/map-2d";
+import { currentCheck, currentScene } from "@/lib/map-2d";
 import { deriveTimeline } from "@/lib/run-stages";
 import {
   canOpen,
@@ -170,7 +170,7 @@ function CheckFound({ results }: { results: RunResults }) {
                   {rule.kind}
                 </Badge>
               </span>
-              <span className="text-muted-foreground">{plainRuleWords(rule.explanation)}</span>
+              <span className="text-muted-foreground">{rule.explanation}</span>
             </li>
           ))}
         </ul>

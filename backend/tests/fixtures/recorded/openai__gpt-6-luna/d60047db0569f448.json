@@ -1,27 +1,27 @@
 {
-  "label": "openai__gpt-6-luna-65bf7fa76cf360e1",
+  "label": "openai__gpt-6-luna-d60047db0569f448",
   "model": "openai/gpt-6-luna",
-  "key": "65bf7fa76cf360e1",
-  "seconds": 12.3,
+  "key": "d60047db0569f448",
+  "seconds": 9.9,
   "usage": {
-    "prompt_tokens": 4441,
-    "completion_tokens": 1146,
-    "total_tokens": 5587,
-    "cost": 0.000673225,
+    "prompt_tokens": 3586,
+    "completion_tokens": 843,
+    "total_tokens": 4429,
+    "cost": 0.000528585,
     "is_byok": false,
     "prompt_tokens_details": {
-      "cached_tokens": 3955,
-      "cache_write_tokens": 483,
+      "cached_tokens": 2966,
+      "cache_write_tokens": 617,
       "audio_tokens": 0,
       "video_tokens": 0
     },
     "cost_details": {
-      "upstream_inference_cost": 0.000673225,
-      "upstream_inference_prompt_cost": 0.000100225,
-      "upstream_inference_completions_cost": 0.000573
+      "upstream_inference_cost": 0.000528585,
+      "upstream_inference_prompt_cost": 0.000107085,
+      "upstream_inference_completions_cost": 0.0004215
     },
     "completion_tokens_details": {
-      "reasoning_tokens": 1084,
+      "reasoning_tokens": 802,
       "image_tokens": 0,
       "audio_tokens": 0
     }
@@ -57,7 +57,7 @@
             ]
           },
           {
-            "content": "{\"failing_now\":[8,11],\"failing_after\":[1,2,3,5,7,8,11],\"fixed\":[],\"broken\":[1,2,3,5,7],\"rules\":[{\"id\":1,\"name\":\"Spawns far apart\",\"kind\":\"must\",\"passed\":false,\"value\":26.0,\"was\":60.0,\"threshold\":44.7,\"unit\":\"m\",\"why\":\"The spawns are only 26.0 m apart on foot; they should be at least 44.7 m (60% of the longest walk, 74.4 m).\"},{\"id\":2,\"name\":\"Spawns can't see each other\",\"kind\":\"must\",\"passed\":false,\"value\":1.0,\"was\":0.0,\"threshold\":0.0,\"unit\":\"can see\",\"why\":\"The two spawns can see each other; put a wall or tall cover between them.\"},{\"id\":3,\"name\":\"No spawn camping\",\"kind\":\"must\",\"passed\":false,\"value\":0.0,\"was\":9.4,\"threshold\":5.0,\"unit\":\"s\",\"why\":\"An enemy from spawn B reaches a spot that sees spawn A in only 0.0 s (needs 5.0 s). Block that view with a wall or tall cover.\"},{\"id\":5,\"name\":\"X not visible from a spawn\",\"kind\":\"must\",\"passed\":false,\"value\":2.0,\"was\":0.0,\"threshold\":0.0,\"unit\":\"spawns that see X\",\"why\":\"X is in plain view from spawn A and spawn B; block the line with a wall or tall cover.\"},{\"id\":7,\"name\":\"No long open crossings\",\"kind\":\"suggest\",\"passed\":false,\"value\":32.2,\"was\":9.5,\"threshold\":15.0,\"unit\":\"m\",\"why\":\"The walk from spawn A to X is open for 32.2 m (no cover within 3 m); keep it under 15 m.\"},{\"id\":8,\"name\":\"No extreme sightlines\",\"kind\":\"suggest\",\"passed\":false,\"value\":63.8,\"was\":64.5,\"threshold\":40.0,\"unit\":\"m\",\"why\":\"The walk from spawn A to X has a clear line of sight 63.8 m long; keep it under 40 m.\"},{\"id\":11,\"name\":\"Similar timing to X\",\"kind\":\"suggest\",\"passed\":false,\"value\":56.6,\"was\":73.2,\"threshold\":10.0,\"unit\":\"%\",\"why\":\"Spawn A walks to X in 8.6 s and spawn B in 3.7 s, a difference of 56.6% (limit 10.0%); spawn B is closer to X. Move X or a spawn so the walks even out.\"}]}",
+            "content": "{\"failing_now\":[8,11],\"failing_after\":[1,2,3,5,7,8,11],\"fixed\":[],\"broken\":[1,2,3,5,7],\"rules\":[{\"id\":1,\"name\":\"Spawns far apart\",\"kind\":\"must\",\"passed\":false,\"value\":26.0,\"was\":60.0,\"threshold\":44.7,\"unit\":\"m\",\"why\":\"The spawns are only 26.0 m apart on foot; they should be at least 44.7 m (60% of the longest walk, 74.4 m).\"},{\"id\":2,\"name\":\"Spawns can't see each other\",\"kind\":\"must\",\"passed\":false,\"value\":1.0,\"was\":0.0,\"threshold\":0.0,\"unit\":\"can see\",\"why\":\"The two spawns can see each other; put a wall or tall cover between them.\"},{\"id\":3,\"name\":\"No spawn camping\",\"kind\":\"must\",\"passed\":false,\"value\":0.0,\"was\":9.4,\"threshold\":5.0,\"unit\":\"s\",\"why\":\"An enemy sees spawn A right from spawn B (needs 5.0 s). Block that view with a wall or tall cover.\"},{\"id\":5,\"name\":\"X not visible from a spawn\",\"kind\":\"must\",\"passed\":false,\"value\":2.0,\"was\":0.0,\"threshold\":0.0,\"unit\":\"spawns that see X\",\"why\":\"X is in plain view from spawn A and spawn B; block the line with a wall or tall cover.\"},{\"id\":7,\"name\":\"No long open crossings\",\"kind\":\"suggest\",\"passed\":false,\"value\":32.2,\"was\":9.5,\"threshold\":15.0,\"unit\":\"m\",\"why\":\"The walk from spawn A to X is open for 32.2 m (no cover within 3 m); keep it under 15 m.\"},{\"id\":8,\"name\":\"No extreme sightlines\",\"kind\":\"suggest\",\"passed\":false,\"value\":63.8,\"was\":64.5,\"threshold\":40.0,\"unit\":\"m\",\"why\":\"The walk from spawn A to X has a clear line of sight 63.8 m long; keep it under 40 m.\"},{\"id\":11,\"name\":\"Similar timing to X\",\"kind\":\"suggest\",\"passed\":false,\"value\":56.6,\"was\":73.2,\"threshold\":10.0,\"unit\":\"%\",\"why\":\"Spawn A walks to X in 8.6 s and spawn B in 3.7 s, a difference of 56.6% (limit 10.0%); spawn B is closer to X. Move X or a spawn so the walks even out.\"}]}",
             "role": "tool",
             "tool_call_id": "call_1"
           },
@@ -70,53 +70,15 @@
                 "id": "call_2",
                 "function": {
                   "name": "rule_check",
-                  "arguments": "{\"actions\": \"[{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"b\\\",\\\"to\\\":{\\\"x\\\":55,\\\"y\\\":8}}]\"}"
+                  "arguments": "{\"actions\": \"[{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"a\\\",\\\"to\\\":{\\\"x\\\":15,\\\"y\\\":10}},{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"b\\\",\\\"to\\\":{\\\"x\\\":55,\\\"y\\\":8}}]\"}"
                 }
               }
             ]
           },
           {
-            "content": "{\"failing_now\":[8,11],\"failing_after\":[3,7,8,11],\"fixed\":[],\"broken\":[3,7],\"rules\":[{\"id\":3,\"name\":\"No spawn camping\",\"kind\":\"must\",\"passed\":false,\"value\":1.8,\"was\":9.4,\"threshold\":5.0,\"unit\":\"s\",\"why\":\"An enemy from spawn A reaches a spot that sees spawn B in only 1.8 s (needs 5.0 s). Block that view with a wall or tall cover.\"},{\"id\":7,\"name\":\"No long open crossings\",\"kind\":\"suggest\",\"passed\":false,\"value\":17.5,\"was\":9.5,\"threshold\":15.0,\"unit\":\"m\",\"why\":\"The walk from spawn B to X is open for 17.5 m (no cover within 3 m); keep it under 15 m.\"},{\"id\":8,\"name\":\"No extreme sightlines\",\"kind\":\"suggest\",\"passed\":false,\"value\":64.5,\"was\":64.5,\"threshold\":40.0,\"unit\":\"m\",\"why\":\"The walk from spawn B to X has a clear line of sight 64.5 m long; keep it under 40 m.\"},{\"id\":11,\"name\":\"Similar timing to X\",\"kind\":\"suggest\",\"passed\":false,\"value\":52.1,\"was\":73.2,\"threshold\":10.0,\"unit\":\"%\",\"why\":\"Spawn A walks to X in 11.4 s and spawn B in 5.4 s, a difference of 52.1% (limit 10.0%); spawn B is closer to X. Move X or a spawn so the walks even out.\"}]}",
+            "content": "{\"failing_now\":[8,11],\"failing_after\":[1,3,5,7,8,11],\"fixed\":[],\"broken\":[1,3,5,7],\"rules\":[{\"id\":1,\"name\":\"Spawns far apart\",\"kind\":\"must\",\"passed\":false,\"value\":40.8,\"was\":60.0,\"threshold\":44.7,\"unit\":\"m\",\"why\":\"The spawns are only 40.8 m apart on foot; they should be at least 44.7 m (60% of the longest walk, 74.4 m).\"},{\"id\":3,\"name\":\"No spawn camping\",\"kind\":\"must\",\"passed\":false,\"value\":0.3,\"was\":9.4,\"threshold\":5.0,\"unit\":\"s\",\"why\":\"An enemy from spawn A reaches a spot that sees spawn B in only 0.3 s (needs 5.0 s). Block that view with a wall or tall cover.\"},{\"id\":5,\"name\":\"X not visible from a spawn\",\"kind\":\"must\",\"passed\":false,\"value\":1.0,\"was\":0.0,\"threshold\":0.0,\"unit\":\"spawns that see X\",\"why\":\"X is in plain view from spawn A; block the line with a wall or tall cover.\"},{\"id\":7,\"name\":\"No long open crossings\",\"kind\":\"suggest\",\"passed\":false,\"value\":27.7,\"was\":9.5,\"threshold\":15.0,\"unit\":\"m\",\"why\":\"The walk from spawn A to X is open for 27.7 m (no cover within 3 m); keep it under 15 m.\"},{\"id\":8,\"name\":\"No extreme sightlines\",\"kind\":\"suggest\",\"passed\":false,\"value\":64.5,\"was\":64.5,\"threshold\":40.0,\"unit\":\"m\",\"why\":\"The walk from spawn B to X has a clear line of sight 64.5 m long; keep it under 40 m.\"},{\"id\":11,\"name\":\"Similar timing to X\",\"kind\":\"suggest\",\"passed\":false,\"value\":44.3,\"was\":73.2,\"threshold\":10.0,\"unit\":\"%\",\"why\":\"Spawn A walks to X in 9.8 s and spawn B in 5.4 s, a difference of 44.3% (limit 10.0%); spawn B is closer to X. Move X or a spawn so the walks even out.\"}],\"breaks\":\"spawn A moves 14.14 m; a move is at most 12 m (20% of the longest side)\"}",
             "role": "tool",
             "tool_call_id": "call_2"
-          },
-          {
-            "content": null,
-            "role": "assistant",
-            "tool_calls": [
-              {
-                "type": "function",
-                "id": "call_3",
-                "function": {
-                  "name": "rule_check",
-                  "arguments": "{\"actions\": \"[{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"b\\\",\\\"to\\\":{\\\"x\\\":55,\\\"y\\\":8}},{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"a\\\",\\\"to\\\":{\\\"x\\\":5,\\\"y\\\":8}}]\"}"
-                }
-              }
-            ]
-          },
-          {
-            "content": "{\"failing_now\":[8,11],\"failing_after\":[2,3,5,7,8,11],\"fixed\":[],\"broken\":[2,3,5,7],\"rules\":[{\"id\":2,\"name\":\"Spawns can't see each other\",\"kind\":\"must\",\"passed\":false,\"value\":1.0,\"was\":0.0,\"threshold\":0.0,\"unit\":\"can see\",\"why\":\"The two spawns can see each other; put a wall or tall cover between them.\"},{\"id\":3,\"name\":\"No spawn camping\",\"kind\":\"must\",\"passed\":false,\"value\":0.0,\"was\":9.4,\"threshold\":5.0,\"unit\":\"s\",\"why\":\"An enemy from spawn B reaches a spot that sees spawn A in only 0.0 s (needs 5.0 s). Block that view with a wall or tall cover.\"},{\"id\":5,\"name\":\"X not visible from a spawn\",\"kind\":\"must\",\"passed\":false,\"value\":1.0,\"was\":0.0,\"threshold\":0.0,\"unit\":\"spawns that see X\",\"why\":\"X is in plain view from spawn A; block the line with a wall or tall cover.\"},{\"id\":7,\"name\":\"No long open crossings\",\"kind\":\"suggest\",\"passed\":false,\"value\":29.2,\"was\":9.5,\"threshold\":15.0,\"unit\":\"m\",\"why\":\"The walk from spawn A to X is open for 29.2 m (no cover within 3 m); keep it under 15 m.\"},{\"id\":8,\"name\":\"No extreme sightlines\",\"kind\":\"suggest\",\"passed\":false,\"value\":64.5,\"was\":64.5,\"threshold\":40.0,\"unit\":\"m\",\"why\":\"The walk from spawn B to X has a clear line of sight 64.5 m long; keep it under 40 m.\"},{\"id\":11,\"name\":\"Similar timing to X\",\"kind\":\"suggest\",\"passed\":false,\"value\":54.4,\"was\":73.2,\"threshold\":10.0,\"unit\":\"%\",\"why\":\"Spawn A walks to X in 12.0 s and spawn B in 5.4 s, a difference of 54.4% (limit 10.0%); spawn B is closer to X. Move X or a spawn so the walks even out.\"}]}",
-            "role": "tool",
-            "tool_call_id": "call_3"
-          },
-          {
-            "content": null,
-            "role": "assistant",
-            "tool_calls": [
-              {
-                "type": "function",
-                "id": "call_4",
-                "function": {
-                  "name": "rule_check",
-                  "arguments": "{\"actions\": \"[{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"a\\\",\\\"to\\\":{\\\"x\\\":12.2,\\\"y\\\":12}}]\"}"
-                }
-              }
-            ]
-          },
-          {
-            "content": "{\"failing_now\":[8,11],\"failing_after\":[3,5,7,8,11],\"fixed\":[],\"broken\":[3,5,7],\"rules\":[{\"id\":3,\"name\":\"No spawn camping\",\"kind\":\"must\",\"passed\":false,\"value\":1.5,\"was\":9.4,\"threshold\":5.0,\"unit\":\"s\",\"why\":\"An enemy from spawn B reaches a spot that sees spawn A in only 1.5 s (needs 5.0 s). Block that view with a wall or tall cover.\"},{\"id\":5,\"name\":\"X not visible from a spawn\",\"kind\":\"must\",\"passed\":false,\"value\":1.0,\"was\":0.0,\"threshold\":0.0,\"unit\":\"spawns that see X\",\"why\":\"X is in plain view from spawn A; block the line with a wall or tall cover.\"},{\"id\":7,\"name\":\"No long open crossings\",\"kind\":\"suggest\",\"passed\":false,\"value\":27.5,\"was\":9.5,\"threshold\":15.0,\"unit\":\"m\",\"why\":\"The walk from spawn A to X is open for 27.5 m (no cover within 3 m); keep it under 15 m.\"},{\"id\":8,\"name\":\"No extreme sightlines\",\"kind\":\"suggest\",\"passed\":false,\"value\":64.5,\"was\":64.5,\"threshold\":40.0,\"unit\":\"m\",\"why\":\"The walk from spawn B to X has a clear line of sight 64.5 m long; keep it under 40 m.\"},{\"id\":11,\"name\":\"Similar timing to X\",\"kind\":\"suggest\",\"passed\":false,\"value\":70.2,\"was\":73.2,\"threshold\":10.0,\"unit\":\"%\",\"why\":\"Spawn A walks to X in 10.2 s and spawn B in 3.0 s, a difference of 70.2% (limit 10.0%); spawn B is closer to X. Move X or a spawn so the walks even out.\"}]}",
-            "role": "tool",
-            "tool_call_id": "call_4"
           }
         ],
         "max_completion_tokens": 12000,
@@ -348,7 +310,7 @@
     },
     "response": {
       "object": "chat.completion",
-      "created": 1796221514,
+      "created": 1796307603,
       "model": "openai/gpt-6-luna",
       "provider": "OpenAI",
       "system_fingerprint": null,
@@ -363,22 +325,22 @@
             "role": "assistant",
             "content": null,
             "refusal": null,
-            "reasoning": "**Evaluating spawn adjustments**\n\nI\u2019m considering whether to move both spawns up to 12 individually to balance them. A rule check indicated that both moving toward the center might break something important. Maybe moving A toward X and B away could help slightly, but I'm noticing a significant distance difference. The max shift is capped at 12, and it's challenging to stay within those limits while addressing the issue. I should propose three different fixes to maintain fair play, noting that adjustments could ensure better balance during this round.**Assessing movement limitations**\n\nI can't make moves that could cause passing rules to fail. I need to suggest fixes that won't have any effect in that area. I'm looking for exactly three unique fixes, each involving 1-3 actions. After rule checking the moves and their impacts, I realized potential moves for A or B might not meet the requirements without breaking existing rules. Moving either A or B within the southern side seems to be the best option, but I\u2019ll need to confirm the allowed moves first.",
+            "reasoning": "**Formulating proposals for fixes**\n\nI need to create three proposals with different actions focused on move_spawn. Recommendations should align with rules while checking for candidate moves that can address rule 11 and 8. It's crucial to preserve must-passing actions. For timing, I believe moving entity A closer to X, from (5,20) to something like (17,31), can work while keeping spawns apart. Plus, there's a need to tackle the imbalance since A is losing cover, although movement won't be meaningful this round. I need to ensure all proposals target rules 8 and 11, ideally checking for validity.**Analyzing spawn moves**\n\nI\u2019m looking at moving spawn A towards X, possibly to (14,24), which puts it 10.3 away. Calculating the timing difference, the current walk is about 56.8 compared to 15.2. If I bring A closer, the walking path would potentially be around 45\u2014still a 66% difference, leaving rule 11 unmet. As for B, if it moves away from X to perhaps (46,20), there might be some terrain issues. I need to decide my next steps carefully and see if moving both spawns is feasible.**Evaluating sightline issues**\n\nIt looks like neither approach fully resolves the issues I'm facing. I also need to consider rule 8, specifically regarding sightlines. If I move B to y=8, the long sightline stays at 64.5. Moving A closer to the X side might help, but that still retains a 64.5 Line of Sight from spawn to X. I\u2019m thinking of moving A to around (15,20) to potentially cut down on extreme sightlines by utilizing the walls for obstruction. I need to clarify these details further.",
             "tool_calls": [
               {
                 "type": "function",
                 "index": 0,
-                "id": "call_5",
+                "id": "call_3",
                 "function": {
                   "name": "rule_check",
-                  "arguments": "{\"actions\":\"[{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"a\\\",\\\"to\\\":{\\\"x\\\":5,\\\"y\\\":32}},{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"b\\\",\\\"to\\\":{\\\"x\\\":55,\\\"y\\\":18}}]\"}"
+                  "arguments": "{\"actions\":\"[{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"a\\\",\\\"to\\\":{\\\"x\\\":14,\\\"y\\\":22}}]\"}"
                 }
               }
             ],
             "reasoning_details": [
               {
                 "type": "reasoning.summary",
-                "summary": "**Evaluating spawn adjustments**\n\nI\u2019m considering whether to move both spawns up to 12 individually to balance them. A rule check indicated that both moving toward the center might break something important. Maybe moving A toward X and B away could help slightly, but I'm noticing a significant distance difference. The max shift is capped at 12, and it's challenging to stay within those limits while addressing the issue. I should propose three different fixes to maintain fair play, noting that adjustments could ensure better balance during this round.**Assessing movement limitations**\n\nI can't make moves that could cause passing rules to fail. I need to suggest fixes that won't have any effect in that area. I'm looking for exactly three unique fixes, each involving 1-3 actions. After rule checking the moves and their impacts, I realized potential moves for A or B might not meet the requirements without breaking existing rules. Moving either A or B within the southern side seems to be the best option, but I\u2019ll need to confirm the allowed moves first.",
+                "summary": "**Formulating proposals for fixes**\n\nI need to create three proposals with different actions focused on move_spawn. Recommendations should align with rules while checking for candidate moves that can address rule 11 and 8. It's crucial to preserve must-passing actions. For timing, I believe moving entity A closer to X, from (5,20) to something like (17,31), can work while keeping spawns apart. Plus, there's a need to tackle the imbalance since A is losing cover, although movement won't be meaningful this round. I need to ensure all proposals target rules 8 and 11, ideally checking for validity.**Analyzing spawn moves**\n\nI\u2019m looking at moving spawn A towards X, possibly to (14,24), which puts it 10.3 away. Calculating the timing difference, the current walk is about 56.8 compared to 15.2. If I bring A closer, the walking path would potentially be around 45\u2014still a 66% difference, leaving rule 11 unmet. As for B, if it moves away from X to perhaps (46,20), there might be some terrain issues. I need to decide my next steps carefully and see if moving both spawns is feasible.**Evaluating sightline issues**\n\nIt looks like neither approach fully resolves the issues I'm facing. I also need to consider rule 8, specifically regarding sightlines. If I move B to y=8, the long sightline stays at 64.5. Moving A closer to the X side might help, but that still retains a 64.5 Line of Sight from spawn to X. I\u2019m thinking of moving A to around (15,20) to potentially cut down on extreme sightlines by utilizing the walls for obstruction. I need to clarify these details further.",
                 "format": "openai-responses-v1",
                 "index": 0
               },
@@ -389,7 +351,7 @@
               },
               {
                 "type": "reasoning.summary",
-                "summary": "**Evaluating move strategies**\n\nI need to think about maintaining all passes, especially if I want to consider moving B Camp away from X toward the north. This could break rule 3 at 12m, but maybe a small move could prevent that. I'm pondering three distinct small moves that respect rules 8, 11, and 12. The instructions hint towards spawn camping and need for fairness, but only spawn moves are allowed. The user has asked for three fixes, so I\u2019ll explore plausible alternatives while avoiding rule violations.**Considering move options**\n\nI need to evaluate whether moving B east is the right choice. The map area restricts that direction, so I could think about moving B up or down instead. Currently, B is at y20 and X is at y34. Moving B up could avoid spawning camping, as enemies arrive quickly. But I need to keep in mind the wall at x=10, which blocks my path. I could also consider moving A toward X, but again, the wall creates limitations. Ensuring visibility for X while minimizing distance is crucial.**Evaluating possible moves**\n\nIt seems like rule 5 makes X visible from spawn A, so I might need to check one or two actions left, considering I've already used four. I can test moving A to (5,32) and combining it with moving B to (55,8), but that might break rule 3. Instead, I could try moving A south and B slightly north to reduce the risk. I should assess the distances, since A's initial position is 56.8, and if I move to (5,32), it might drop to around 48. There\u2019s still that distance to consider with B at (55,16).",
+                "summary": "**Evaluating moves**\n\nI'm checking the combined move for A to (14,22) and considering B's risky move to (55,8), which might affect visibility. I'm wondering if this action gives A a better position. It's crucial to assess the risks involved, particularly with visibility and how it could break camping tactics. I need to think through my options carefully to make the best decision. So much to consider here!",
                 "format": "openai-responses-v1",
                 "index": 2
               },
@@ -397,35 +359,30 @@
                 "type": "reasoning.encrypted",
                 "format": "openai-responses-v1",
                 "index": 3
-              },
-              {
-                "type": "reasoning.encrypted",
-                "format": "openai-responses-v1",
-                "index": 4
               }
             ]
           }
         }
       ],
       "usage": {
-        "prompt_tokens": 4441,
-        "completion_tokens": 1146,
-        "total_tokens": 5587,
-        "cost": 0.000673225,
+        "prompt_tokens": 3586,
+        "completion_tokens": 843,
+        "total_tokens": 4429,
+        "cost": 0.000528585,
         "is_byok": false,
         "prompt_tokens_details": {
-          "cached_tokens": 3955,
-          "cache_write_tokens": 483,
+          "cached_tokens": 2966,
+          "cache_write_tokens": 617,
           "audio_tokens": 0,
           "video_tokens": 0
         },
         "cost_details": {
-          "upstream_inference_cost": 0.000673225,
-          "upstream_inference_prompt_cost": 0.000100225,
-          "upstream_inference_completions_cost": 0.000573
+          "upstream_inference_cost": 0.000528585,
+          "upstream_inference_prompt_cost": 0.000107085,
+          "upstream_inference_completions_cost": 0.0004215
         },
         "completion_tokens_details": {
-          "reasoning_tokens": 1084,
+          "reasoning_tokens": 802,
           "image_tokens": 0,
           "audio_tokens": 0
         }

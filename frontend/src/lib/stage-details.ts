@@ -14,7 +14,6 @@ import {
 import type { Layout } from "@/lib/layout";
 import { fairness } from "@/components/fairness-bar";
 import { costText, ROUND_NAMES } from "@/lib/fix-round";
-import { plainRuleWords } from "@/lib/map-2d";
 import { allFenced, FENCE_ALL, type RoundEntry } from "@/lib/round-history";
 import { themeLabel } from "@/lib/scene-view";
 
@@ -69,7 +68,7 @@ export function readFound(layout: Layout, events: readonly RunEvent[]): ReadFoun
     const q = event.data;
     if (q.kind === "fix_round" || q.kind === "openings" || seen.has(q.interrupt_id)) continue;
     seen.add(q.interrupt_id);
-    questions.push(plainRuleWords(q.question));
+    questions.push(q.question);
   }
   return {
     walls: layout.walls.length,
@@ -277,7 +276,7 @@ export function fixRoundLines(entries: readonly RoundEntry[], events: readonly R
     const round = entry.openings ? "Openings" : `Round ${entry.round}`;
     const kind = entry.openings || !entry.kind ? null : ROUND_NAMES[entry.kind];
     const key = `${entry.round}.${i}`;
-    const lead = question?.escalation ? plainRuleWords(question.escalation) : null;
+    const lead = question?.escalation ?? null;
     if (entry.outcome === "approved") {
       const option = entry.option ? question?.options.find((o) => o.id === entry.option) : undefined;
       const all = entry.openings && entry.option === FENCE_ALL;
@@ -285,8 +284,8 @@ export function fixRoundLines(entries: readonly RoundEntry[], events: readonly R
         key,
         round,
         kind,
-        choice: all ? allFenced(entry.label) : plainRuleWords(entry.label ?? "A change was approved"),
-        why: option?.reason ? plainRuleWords(option.reason) : null,
+        choice: all ? allFenced(entry.label) : entry.label ?? "A change was approved",
+        why: option?.reason ?? null,
         about: null,
         detail: option?.reason ? null : lead,
         cost: entry.cost === null ? null : costText(entry.cost),
@@ -317,6 +316,6 @@ export function sceneFound(scene: Scene, versions: readonly RunVersion[]): Scene
     current: scene.layout_version === (newest(versions) || scene.layout_version),
     themes: scene.themes.map((t) => themeLabel(t.name)),
     first: themeLabel(scene.theme),
-    note: scene.note ? plainRuleWords(scene.note) : null,
+    note: scene.note || null,
   };
 }

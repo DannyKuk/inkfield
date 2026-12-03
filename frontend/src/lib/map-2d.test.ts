@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Check, Playtest, RuleResult } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
-import { currentCheck, currentScene, currentPlaytest, KILL_OPACITY, killCells, killOpacity, layoutProblem, newestVersion, plainRuleWords, planRuleMarks, rateText, ruleExplanation, ruleNote, sortRules } from "./map-2d";
+import { currentCheck, currentScene, currentPlaytest, KILL_OPACITY, killCells, killOpacity, layoutProblem, newestVersion, planRuleMarks, rateText, ruleExplanation, ruleNote, sortRules } from "./map-2d";
 
 const rule = (id: number, over: Partial<RuleResult> = {}): RuleResult => ({
   id,
@@ -163,18 +163,9 @@ test("a rate just outside the fair band never reads as inside it", () => {
   expect(rateText(0.5504, null)).toBe("55.04%"); // would be "55.0%" with one decimal
 });
 
-test("rule 3 at 0 s says the enemy sees the spawn right from its own; other times and rules keep their words", () => {
-  const camp = (value: number, explanation: string) => rule(3, { value, unit: "s", explanation });
-  expect(
-    ruleExplanation(camp(0, "An enemy from spawn B reaches a spot that sees spawn A in only 0.0 s (needs 5.0 s). Block that view with a wall or tall cover.")),
-  ).toBe("An enemy sees spawn A right from spawn B (needs 5.0 s). Block that view with a wall or tall cover.");
-  const later = "An enemy from spawn A reaches a spot that sees spawn B in only 3.8 s (needs 5.0 s).";
-  expect(ruleExplanation(camp(3.8, later))).toBe(later);
-  expect(ruleExplanation(rule(8, { explanation: "in only 0.0 s" }))).toBe("in only 0.0 s");
-  // Also where the sentence is quoted inside a longer text, such as a fix round's escalation.
-  expect(plainRuleWords("rule 3 still fails (An enemy from spawn A reaches a spot that sees spawn B in only 0.0 s (needs 5.0 s))")).toBe(
-    "rule 3 still fails (An enemy sees spawn B right from spawn A (needs 5.0 s))",
-  );
+test("a rule's explanation is the server's sentence, rule 3 at 0 s included", () => {
+  const words = "An enemy sees spawn A right from spawn B (needs 5.0 s). Block that view with a wall or tall cover.";
+  expect(ruleExplanation(rule(3, { value: 0, unit: "s", explanation: words }))).toBe(words);
 });
 
 test("a picked rule's note: its value with a metre, second or percent unit, else its number", () => {

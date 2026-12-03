@@ -26,7 +26,6 @@ import {
   ruleTip,
   type RuleInfo,
 } from "@/lib/fix-round";
-import { plainRuleWords } from "@/lib/map-2d";
 import { FENCE_ALL } from "@/lib/round-history";
 import { cn } from "@/lib/utils";
 
@@ -202,7 +201,7 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer, onPr
           {question.escalation && (
             <Alert>
               <InfoIcon aria-hidden />
-              <AlertDescription>{plainRuleWords(question.escalation)}</AlertDescription>
+              <AlertDescription>{question.escalation}</AlertDescription>
             </Alert>
           )}
           {problem ? (
@@ -239,7 +238,7 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer, onPr
             </ul>
           ) : (
             <Alert>
-              <AlertDescription>{plainRuleWords(question.question)}</AlertDescription>
+              <AlertDescription>{question.question}</AlertDescription>
             </Alert>
           )}
           <SendError failed={failed} />
@@ -307,7 +306,7 @@ function RuleChip({
   const info = rules.info.get(id);
   const name = rules.names.get(id);
   const shown = look === "kind" ? (info?.kind ?? "must") : look;
-  const tip = [ruleTip(id, rules.names), info?.explanation && plainRuleWords(info.explanation), note].filter(Boolean).join(". ");
+  const tip = [ruleTip(id, rules.names), info?.explanation, note].filter(Boolean).join(". ");
   return (
     <Tooltip>
       <TooltipTrigger
@@ -443,7 +442,7 @@ function OptionCard({
               </figcaption>
             ))}
         </figure>
-        <p className="hand-note break-words text-base">{plainRuleWords(option.reason)}</p>
+        <p className="hand-note break-words text-base">{option.reason}</p>
         <Fixes option={option} rules={rules} />
         <div className="flex flex-col gap-2">
           <FairnessBar label="Team A wins" {...bar(option.normal)} />

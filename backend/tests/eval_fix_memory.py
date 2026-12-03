@@ -43,8 +43,8 @@ from tests.replay import replay_settings
 
 EVAL_DIR = FIXTURES / "memory_eval"  # outside fixtures/recorded: the tests never index it
 GAMES = EVAL_DIR / "bot_games.json"  # the variants' bot games, apart from the tests' fixture
-SEEDS = {"paper": 23, "no-cover-a": 25, "x-near-b": 18}  # the recorded runs' Luna requests
-SEED_RECORDS = 7
+SEEDS = {"paper": 23, "no-cover-a": 25, "x-near-b": 15}  # the recorded runs' Luna requests
+SEED_RECORDS = 6
 VARIANTS = {"no-cover-b": "no-cover-a", "x-near-a": "x-near-b"}  # variant -> original
 ARMS = ("off", "on")  # off first: the on arm replays what the two arms share
 NEVER = 5  # rounds to the goal when it is never met

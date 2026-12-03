@@ -75,6 +75,8 @@ def test_rule3_fails_when_an_enemy_reaches_a_view_of_a_spawn_quickly():
 def test_rule3_fails_in_the_open_where_the_spawns_see_each_other():
     r = run_rule(3, make())
     assert not r.passed and r.value == 0.0
+    assert r.explanation.startswith("An enemy sees spawn ") and "right from spawn" in r.explanation
+    assert "0.0 s" not in r.explanation
 
 
 def test_rule3_gives_the_same_verdict_with_the_spawns_swapped():

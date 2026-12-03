@@ -1,59 +1,158 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { Mesh, Object3D } from "three";
+import { Download, Maximize, Minimize } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { Object3D } from "three";
 import ThreeScene, { type ViewMode } from "@/components/three-scene";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { createApi, type Scene } from "@/lib/api";
+import { createApi, type KillZones, type Scene } from "@/lib/api";
+import { buildInkModel, buildKillZones, disposeModel, readInkPalette, type InkPalette } from "@/lib/ink-model";
 import type { Layout } from "@/lib/layout";
 import { loadModel } from "@/lib/load-model";
+import { layoutProblem } from "@/lib/map-2d";
 import { themeLabel } from "@/lib/scene-view";
+import { cn } from "@/lib/utils";
 
+export const INK = "ink";
+// The scene stage builds these; their buttons show, switched off, until it has.
+const COMING_THEMES = ["industrial", "desert"];
 const DEFAULT_SKY = "#d4d8dd";
 const WALK_HINT = "Walk: click to start. WASD to move, mouse to look, Esc to stop.";
+const HINTS: Record<ViewMode, string> = {
+  orbit: "Drag to orbit, scroll to zoom. Walk puts you at spawn A.",
+  top: "Top view: drag to turn, scroll to zoom.",
+  walk: "WASD to move, mouse to look, Esc to stop.",
+};
+const CHIP = "rounded-sm border border-foreground bg-card text-foreground shadow-sheet-sm";
+const SHEET = "border border-foreground bg-card text-card-foreground shadow-sheet";
 
-function dispose(model: Object3D) {
-  model.traverse((node) => {
-    const mesh = node as Mesh;
-    if (!mesh.isMesh) return;
-    mesh.geometry.dispose();
-    for (const material of [mesh.material].flat()) material.dispose();
-  });
+/** The page's ink colours, read again when the light/dark class on the page changes. */
+function useInkPalette(): InkPalette {
+  const [palette, setPalette] = useState(readInkPalette);
+  useEffect(() => {
+    const observer = new MutationObserver(() =>
+      setPalette((was) => {
+        const now = readInkPalette();
+        return JSON.stringify(now) === JSON.stringify(was) ? was : now;
+      }),
+    );
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+  return palette;
 }
 
-/** The toolbar, the loaded `.glb` of the chosen theme and the messages around it. */
-export default function ThreeViewer({ runId, scene, layout = null }: { runId: string; scene: Scene; layout?: Layout | null }) {
-  const [theme, setTheme] = useState(scene.theme);
+/** Fullscreen for one element; `supported` is false where the browser has none (iPhone Safari). */
+function useFullscreen(interrupt: unknown) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [full, setFull] = useState(false);
+  const [supported] = useState(() => typeof document !== "undefined" && !!document.fullscreenEnabled);
+  useEffect(() => {
+    // Esc leaves fullscreen without the button, so follow the browser.
+    const follow = () => setFull(!!ref.current && document.fullscreenElement === ref.current);
+    document.addEventListener("fullscreenchange", follow);
+    return () => document.removeEventListener("fullscreenchange", follow);
+  }, []);
+  // Dialogs open outside the viewer, where fullscreen would hide them.
+  useEffect(() => {
+    if (ref.current && document.fullscreenElement === ref.current) document.exitFullscreen?.()?.catch(() => {});
+  }, [interrupt]);
+  const toggle = () => {
+    const done = full ? document.exitFullscreen?.() : ref.current?.requestFullscreen?.();
+    done?.catch(() => {}); // refused (not from a click, or blocked): the view just stays as it is
+  };
+  return { ref, full, supported, toggle };
+}
+
+/** The look switch, camera, kill zones and fullscreen over the model: ink from the layout, or a theme's `.glb`. */
+export default function ThreeViewer({
+  runId,
+  scene = null,
+  layout = null,
+  killZones = null,
+  notice = null,
+  interrupt,
+}: {
+  runId: string;
+  /** The themed scenes; null until the scene stage has built them for this layout. */
+  scene?: Scene | null;
+  /** The map the ink model is drawn from. */
+  layout?: Layout | null;
+  killZones?: KillZones | null;
+  /** A sheet over the model (the scene is building, failed or out of date); the model stays usable under it. */
+  notice?: ReactNode;
+  /** Leaves fullscreen whenever it changes, so a question that opens can be seen. */
+  interrupt?: unknown;
+}) {
+  const [look, setLook] = useState(INK);
+  const [before, setBefore] = useState<string | null>(null); // stays on screen while the next look loads
   const [mode, setMode] = useState<ViewMode>("orbit");
   const [locked, setLocked] = useState(false);
+  const [showZones, setShowZones] = useState(true);
   const [loaded, setLoaded] = useState<Record<string, Object3D>>({});
   const [progress, setProgress] = useState<number | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null); // the file (version and theme) that failed
   const [attempt, setAttempt] = useState(0);
   const [saveError, setSaveError] = useState<string | null>(null);
   const cache = useRef<Record<string, Object3D>>({});
   const lockRef = useRef<(() => void) | null>(null);
+  const { ref: fullscreenRef, full, supported: canFullscreen, toggle: toggleFullscreen } = useFullscreen(interrupt);
+  const palette = useInkPalette();
+
+  const drawable = !!layout && !layoutProblem(layout);
+  const themes = scene?.themes ?? [];
+  const looks = [...(drawable ? [INK] : []), ...themes.map((t) => t.name)];
+  const shown = looks.includes(look) ? look : (looks[0] ?? null);
+  const themed = shown !== null && shown !== INK;
+  // A scene rebuilt for a newer layout has the same file names, so files are kept per layout version.
+  const version = scene?.layout_version ?? null;
+  const fileKey = (name: string) => `${version}/${name}`;
+
+  const ink = useMemo(() => (layout && !layoutProblem(layout) ? buildInkModel(layout, palette) : null), [layout, palette]);
+  useEffect(
+    () => () => {
+      if (ink) disposeModel(ink);
+    },
+    [ink],
+  );
+
+  const size = layout?.size_m;
+  const zones = useMemo(
+    () =>
+      killZones
+        ? buildKillZones(killZones, size ?? [killZones.cols * killZones.cell_m, killZones.rows * killZones.cell_m], palette.zone)
+        : null,
+    [killZones, size, palette.zone],
+  );
+  useEffect(
+    () => () => {
+      if (zones) disposeModel(zones);
+    },
+    [zones],
+  );
 
   useEffect(() => {
-    if (cache.current[theme]) return;
-    let stale = false; // a result that comes after leaving this theme is not shown
-    const { done, cancel } = loadModel(createApi().sceneFileUrl(runId, theme, "glb"), (fraction) => {
+    const key = `${version}/${shown}`;
+    if (!themed || cache.current[key]) return;
+    let stale = false; // a result that comes after leaving this look is not shown
+    const { done, cancel } = loadModel(createApi().sceneFileUrl(runId, shown, "glb"), (fraction) => {
       if (!stale) setProgress(fraction);
     });
     done.then(
       (model) => {
         if (stale) return;
-        cache.current[theme] = model;
+        cache.current[key] = model;
         setLoaded({ ...cache.current });
-        setFailed((was) => (was === theme ? null : was));
+        setFailed((was) => (was === key ? null : was));
         setProgress(null);
       },
       () => {
         if (stale) return;
-        setFailed(theme);
+        setFailed(key);
         setProgress(null);
       },
     );
@@ -61,23 +160,33 @@ export default function ThreeViewer({ runId, scene, layout = null }: { runId: st
       stale = true;
       cancel();
     };
-  }, [runId, theme, attempt]);
+  }, [runId, shown, themed, version, attempt]);
+
+  useEffect(() => {
+    for (const key of Object.keys(cache.current)) {
+      if (key.startsWith(`${version}/`)) continue;
+      disposeModel(cache.current[key]);
+      delete cache.current[key];
+    }
+  }, [version]);
 
   useEffect(() => {
     const models = cache.current;
-    return () => Object.values(models).forEach(dispose);
+    return () => Object.values(models).forEach(disposeModel);
   }, []);
 
-  // While another theme downloads, the model already on screen stays.
-  const shownTheme = loaded[theme] ? theme : Object.keys(loaded)[0];
-  const model = shownTheme ? loaded[shownTheme] : null;
-  const loading = !loaded[theme] && failed !== theme;
+  const modelOf = (name: string | null) => (name === INK ? ink : name ? (loaded[fileKey(name)] ?? null) : null);
+  const onScreen = modelOf(shown) ? shown : modelOf(before) ? before : themes.find((t) => loaded[fileKey(t.name)])?.name ?? null;
+  const model = modelOf(onScreen);
+  const loading = themed && !loaded[fileKey(shown)] && failed !== fileKey(shown);
+  const sky = onScreen === INK ? null : (themes.find((t) => t.name === onScreen)?.sky ?? DEFAULT_SKY);
 
-  function chooseTheme(next: string) {
+  function chooseLook(next: string) {
     setSaveError(null);
-    setFailed(null); // coming back to a theme that failed tries it again
+    setFailed(null); // coming back to a look that failed tries it again
     setProgress(null);
-    setTheme(next);
+    setBefore(onScreen);
+    setLook(next);
   }
 
   function save(blob: Blob, name: string) {
@@ -95,11 +204,12 @@ export default function ThreeViewer({ runId, scene, layout = null }: { runId: st
 
   // The API is on another origin, where a plain link can't set the file name.
   async function downloadGlb() {
+    if (!themed) return;
     setSaveError(null);
     try {
-      const response = await fetch(createApi().sceneFileUrl(runId, theme, "glb"));
+      const response = await fetch(createApi().sceneFileUrl(runId, shown, "glb"));
       if (!response.ok) throw new Error(String(response.status));
-      save(await response.blob(), `${runId}-${theme}.glb`);
+      save(await response.blob(), `${runId}-${shown}.glb`);
     } catch {
       setSaveError("The .glb couldn't be downloaded. Try again.");
     }
@@ -111,110 +221,143 @@ export default function ThreeViewer({ runId, scene, layout = null }: { runId: st
     setMode(next);
   }
 
+  const lookNames = [...(drawable ? [INK] : []), ...(scene ? themes.map((t) => t.name) : COMING_THEMES)];
+
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b p-2">
+    <div
+      ref={fullscreenRef}
+      data-look={onScreen ?? "none"}
+      // Not through cn: tailwind-merge takes bg-graph for a colour and drops bg-background.
+      className={`relative h-full min-h-64 overflow-hidden ${onScreen === INK || !model ? "bg-background bg-graph" : "bg-muted"}`}
+    >
+      {/* Absolute box: the Canvas needs a parent with a definite size. */}
+      {model && (
+        <div className="absolute inset-0">
+          <ThreeScene
+            model={model}
+            overlay={showZones ? zones : null}
+            sky={sky}
+            mode={mode}
+            onLockChange={setLocked}
+            lockRef={lockRef}
+          />
+        </div>
+      )}
+
+      {model && mode === "walk" && !locked && (
+        <button
+          type="button"
+          onClick={() => lockRef.current?.()}
+          className="absolute inset-0 flex items-end justify-center bg-foreground/10 p-4 text-center"
+        >
+          <span className={cn(CHIP, "px-3 py-2 text-sm")}>{WALK_HINT}</span>
+        </button>
+      )}
+      {model && !(mode === "walk" && !locked) && (
+        <p className={cn(CHIP, "pointer-events-none absolute bottom-3 left-1/2 max-w-[calc(100%-1.5rem)] -translate-x-1/2 px-2 py-1 text-center text-xs")}>
+          {HINTS[mode]}
+        </p>
+      )}
+
+      {/* The controls float over the model; only the controls themselves take clicks. */}
+      <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-wrap items-start gap-2 [&>*]:pointer-events-auto">
         <ToggleGroup
           variant="outline"
+          size="sm"
+          spacing={0}
           aria-label="Camera"
+          className="bg-card shadow-sheet-sm"
           value={[mode]}
           onValueChange={(value) => value[0] && chooseMode(value[0] as ViewMode)}
         >
           <ToggleGroupItem value="orbit">Orbit</ToggleGroupItem>
           <ToggleGroupItem value="walk">Walk</ToggleGroupItem>
+          <ToggleGroupItem value="top">Top</ToggleGroupItem>
         </ToggleGroup>
-        {scene.themes.length > 1 && (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            Theme
-            <ToggleGroup
-              variant="outline"
-              aria-label="Theme"
-              value={[theme]}
-              onValueChange={(value) => value[0] && chooseTheme(value[0])}
-            >
-              {scene.themes.map((t) => (
-                <ToggleGroupItem key={t.name} value={t.name}>
-                  {themeLabel(t.name)}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </div>
+        {lookNames.length > 1 && (
+          <ToggleGroup
+            variant="outline"
+            size="sm"
+            spacing={0}
+            aria-label="Look"
+            className="bg-card shadow-sheet-sm"
+            value={shown ? [shown] : []}
+            onValueChange={(value) => value[0] && chooseLook(value[0])}
+          >
+            {lookNames.map((name) => (
+              <ToggleGroupItem
+                key={name}
+                value={name}
+                disabled={name !== INK && !scene}
+                title={name !== INK && !scene ? "Ready when the Scene stage has built it" : undefined}
+              >
+                {themeLabel(name)}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
         )}
-        <div className="ml-auto flex items-center gap-2">
-          <Button size="sm" variant="outline" disabled={!loaded[theme]} onClick={downloadGlb}>
-            Download .glb
-          </Button>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {zones && (
+            <Toggle
+              variant="outline"
+              size="sm"
+              className="bg-card shadow-sheet-sm"
+              pressed={showZones}
+              onPressedChange={setShowZones}
+            >
+              Kill zones
+            </Toggle>
+          )}
+          {themed && (
+            <Button size="sm" variant="outline" disabled={!loaded[fileKey(shown)]} onClick={downloadGlb}>
+              <Download data-icon="inline-start" />
+              Download .glb
+            </Button>
+          )}
           <Button size="sm" variant="outline" disabled={!layout} onClick={downloadLayout}>
+            <Download data-icon="inline-start" />
             Download layout JSON
           </Button>
+          {canFullscreen && (
+            <Button size="sm" variant="outline" onClick={toggleFullscreen}>
+              {full ? <Minimize data-icon="inline-start" /> : <Maximize data-icon="inline-start" />}
+              {full ? "Exit fullscreen" : "Fullscreen"}
+            </Button>
+          )}
         </div>
         {saveError && (
-          <p role="alert" className="w-full text-sm text-destructive">
+          <p role="alert" className={cn(CHIP, "w-full px-2 py-1 text-sm text-destructive")}>
             {saveError}
           </p>
         )}
       </div>
 
-      <div className="relative min-h-64 flex-1 overflow-hidden bg-muted">
-        {/* Absolute box: the Canvas needs a parent with a definite size. */}
-        {model && (
-          <div className="absolute inset-0">
-            <ThreeScene
-              model={model}
-              sky={scene.themes.find((t) => t.name === shownTheme)?.sky ?? DEFAULT_SKY}
-              mode={mode}
-              onLockChange={setLocked}
-              lockRef={lockRef}
-            />
-          </div>
-        )}
-
-        {model && mode === "orbit" && (
-          <p className="pointer-events-none absolute bottom-2 left-3 rounded-md bg-background/90 px-2 py-1 text-xs text-foreground shadow">
-            Orbit: drag to turn, scroll to zoom.
-          </p>
-        )}
-        {model && mode === "walk" && !locked && (
-          <button
-            type="button"
-            onClick={() => lockRef.current?.()}
-            className="absolute inset-0 flex items-end justify-center bg-black/20 p-4 text-center"
-          >
-            <span className="rounded-md bg-background/90 px-3 py-2 text-sm shadow">{WALK_HINT}</span>
-          </button>
-        )}
-        {model && mode === "walk" && locked && (
-          <p className="pointer-events-none absolute bottom-2 left-3 rounded-md bg-background/90 px-2 py-1 text-xs text-foreground shadow">
-            WASD to move, mouse to look, Esc to stop.
-          </p>
-        )}
-
+      <div className="pointer-events-none absolute inset-x-0 top-14 z-10 flex flex-col items-center gap-2 px-4 [&>*]:pointer-events-auto">
         {loading && (
-          <div className="absolute inset-x-4 top-4 z-10 rounded-md border bg-background/90 p-3 shadow">
+          <div className={cn(SHEET, "w-full max-w-sm p-3")}>
             <Progress value={progress === null ? null : Math.round(progress * 100)}>
-              <span className="text-sm">Loading model…</span>
+              <span className="text-sm font-medium">Loading the {themeLabel(shown)} model…</span>
             </Progress>
           </div>
         )}
-        {failed === theme && !loaded[theme] && (
-          <div className="absolute inset-x-4 top-4 z-10">
-            <Alert variant="destructive">
-              <AlertTitle>The model {"didn't"} load</AlertTitle>
-              <AlertDescription>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setFailed(null);
-                    setAttempt((n) => n + 1);
-                  }}
-                >
-                  Try again
-                </Button>
-              </AlertDescription>
-            </Alert>
-          </div>
+        {themed && failed === fileKey(shown) && !loaded[fileKey(shown)] && (
+          <Alert variant="destructive" className="w-full max-w-sm">
+            <AlertTitle>The model {"didn't"} load</AlertTitle>
+            <AlertDescription>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setFailed(null);
+                  setAttempt((n) => n + 1);
+                }}
+              >
+                Try again
+              </Button>
+            </AlertDescription>
+          </Alert>
         )}
+        {notice}
       </div>
     </div>
   );

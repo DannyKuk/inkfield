@@ -1,5 +1,6 @@
 """What fix cards draw beside their numbers: the lines of the rules a card clears, today's play."""
 
+import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -31,30 +32,51 @@ def _walks(layout: Layout) -> list[list[list[float]]]:
     return [_corners(r.points) for r in routes if r is not None and len(r.points) >= 2]
 
 
-def _lines(rule: Mapping[str, Any], layout: Layout) -> list[tuple[str, list[list[float]]]]:
-    """A failing rule's lines as (kind, points); rule 5's location is X, then each seeing spawn."""
+def _spawn(point: list[float], layout: Layout) -> str:
+    """Which spawn stands at `point`: rule 5's location lists the seeing spawns by place."""
+    m = layout.markers
+    return "A" if math.dist(point, m.spawn_a) <= math.dist(point, m.spawn_b) else "B"
+
+
+def _lines(rule: Mapping[str, Any], layout: Layout) -> list[tuple[str, str, list[list[float]]]]:
+    """A failing rule's lines as (key, kind, points); rule 5 has one per seeing spawn ("5A")."""
     where = [_point(p) for p in rule.get("location") or []]
+    key = str(rule["id"])
     match rule["id"]:
         case 2 | 8 if len(where) == 2:
-            return [("sight", where)]
+            return [(key, "sight", where)]
         case 5 if len(where) >= 2:
-            return [("sight", [spawn, where[0]]) for spawn in where[1:]]
+            return [(key + _spawn(s, layout), "sight", [s, where[0]]) for s in where[1:]]
         case 11:
-            return [("walk", walk) for walk in _walks(layout)]
+            return [(key, "walk", walk) for walk in _walks(layout)]
     return []
 
 
-def _cleared(after: Mapping[str, Any], ids: set[int]) -> set[int]:
-    """The rules among `ids` that pass on `after`."""
+def _unseeing(ctx: RuleContext) -> set[str]:
+    """The spawns that can't see X, as rule 5 looks; none when a marker is buried."""
+    m = ctx.layout.markers
+    if ctx.unplaced(a=m.spawn_a, b=m.spawn_b, x=m.objective):
+        return set()
+    spawns = (("A", m.spawn_a), ("B", m.spawn_b))
+    return {name for name, spawn in spawns if not ctx.sight.visible(spawn, m.objective)}
+
+
+def _cleared(after: Mapping[str, Any], ids: set[int]) -> set[str]:
+    """The line keys `after` clears: a rule among `ids` that passes, or for rule 5 a spawn that
+    no longer sees X ("5A"), so hiding X from one of two spawns still counts."""
     ctx, rules = RuleContext(Layout.model_validate(after)), load_rules()
-    return {i for i in ids if rules[i](ctx).passed}
+    keys = {str(i) for i in ids - {5} if rules[i](ctx).passed}
+    if 5 in ids:
+        keys |= {f"5{name}" for name in _unseeing(ctx)}
+    return keys
 
 
 def lanes(
     layout: Mapping[str, Any], check: Mapping[str, Any], options: Sequence[Mapping[str, Any]]
 ) -> list[dict[str, Any]]:
     """Each line of a measured, failing rule 2, 5, 8 or 11 that a card clears: `{rule, kind
-    ("sight" or "walk"), points, options}`, `options` the ids of the cards whose `after` passes."""
+    ("sight" or "walk"), points, options}`, `options` the ids of the cards whose `after` passes
+    the rule (rule 5: where that line's spawn no longer sees X)."""
     failing = [
         r
         for r in check.get("rules", [])
@@ -67,12 +89,9 @@ def lanes(
     now = Layout.model_validate(layout)
     out = []
     for rule in failing:
-        by = [oid for oid, passes in cleared.items() if rule["id"] in passes]
-        if by:
-            out += [
-                {"rule": rule["id"], "kind": kind, "points": points, "options": by}
-                for kind, points in _lines(rule, now)
-            ]
+        for key, kind, points in _lines(rule, now):
+            if by := [oid for oid, keys in cleared.items() if key in keys]:
+                out.append({"rule": rule["id"], "kind": kind, "points": points, "options": by})
     return out
 
 

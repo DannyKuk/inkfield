@@ -159,11 +159,15 @@ export function botsShare(today: Pick<TodayPlay, "normal" | "swapped" | "spawn_a
   if (!today) return null;
   const pooled = today.spawn_a_win_rate;
   if (outOfBand(pooled)) return pooled > 0.5 ? `Bots: leans A, ${percent(pooled)}` : `Bots: leans B, ${percent(1 - pooled)}`;
-  const worst = [today.normal?.a_win_rate ?? null, today.swapped?.a_win_rate ?? null]
-    .filter(outOfBand)
-    .sort((p, q) => Math.abs(q - 0.5) - Math.abs(p - 0.5))[0];
+  const normal = today.normal?.a_win_rate ?? null;
+  const swapped = today.swapped?.a_win_rate ?? null;
+  const worst = [normal, swapped].filter(outOfBand).sort((p, q) => Math.abs(q - 0.5) - Math.abs(p - 0.5))[0];
   if (worst !== undefined) return `Bots: team A wins ${percent(worst)}`;
-  return pooled === null ? "Bots: not measured" : null;
+  // An arrangement with no decided round fails the goal too: say which one has no number.
+  if (pooled === null || (normal === null && swapped === null)) return "Bots: not measured";
+  if (normal === null) return "Bots: not measured as laid out";
+  if (swapped === null) return "Bots: not measured with sides swapped";
+  return null;
 }
 
 /** Kills near X as a whole percent; null when it was not measured. */

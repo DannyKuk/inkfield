@@ -83,7 +83,7 @@ At the end of each fix round the run waits on a question with `kind` `fix_round`
 | `failing` | list of numbers | Ids of the rules that still fail before this round, for "Rules 2 and 5 still fail" and the tooltips; 12 is the bots' fairness goal |
 | `problem` | `no_safe_change`, `failed` or null | Null: the round has 1 to 3 `options`. Otherwise it has none; the `question` text says which |
 | `options` | list of Option | The cards, best first |
-| `lanes` | list | The lines the cards draw on their Now map: `{rule, kind, points, options}` per line of a failing rule 2, 5, 8 or 11 that a card clears; `kind` `sight` (a straight line, two points) or `walk` (a walk to X, its corners), `points` in metres, `options` the ids of the cards whose `after` passes the rule ([decision](decisions/fix-card-lines.md)); empty when no card clears one |
+| `lanes` | list | The lines the cards draw on their Now map: `{rule, kind, points, options}` per line of a failing rule 2, 5, 8 or 11 that a card clears; `kind` `sight` (a straight line, two points) or `walk` (a walk to X, its corners), `points` in metres, `options` the ids of the cards whose `after` passes the rule, for rule 5 where that line's spawn no longer sees X ([decision](decisions/fix-card-lines.md)); empty when no card clears one |
 | `today` | object or null | The bots' numbers on the map as it is: `normal` and `swapped` (as on an Option), the pooled `spawn_a_win_rate` and `kills_near_x`; null on a question asked before it was added |
 | `stop` | string | The answer id that ends the fix rounds (`stop`) |
 | `retry` | string or null | The answer id that runs the round again (`retry`); set only when `problem` is `failed` |

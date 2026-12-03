@@ -12,6 +12,7 @@ import { StageDetails } from "@/components/stage-details";
 import { StageTimeline } from "@/components/stage-timeline";
 import { ThreePanel } from "@/components/three-panel";
 import { WatchRound } from "@/components/watch-round";
+import type { ModelPreview } from "@/lib/card-preview";
 import { createApi, type FixRoundQuestion, type OpeningsQuestion } from "@/lib/api";
 import { editLock } from "@/lib/editor/edit-lock";
 import { deriveFixRound } from "@/lib/fix-progress";
@@ -31,6 +32,7 @@ export function RunView({ runId }: { runId: string }) {
   const [failed, setFailed] = useState<string | null>(null);
   const [openStage, setOpenStage] = useState<string | null>(null); // the stage whose details are open
   const [editBase, setEditBase] = useState<number | null>(null); // the layout version the editor opened on
+  const [preview, setPreview] = useState<ModelPreview | null>(null); // the fix card the 3D model shows After of
 
   async function answer(interruptId: string, text: string): Promise<boolean> {
     setSent(interruptId);
@@ -98,12 +100,13 @@ export function RunView({ runId }: { runId: string }) {
                 stop.cancel(); // the user's own answer replaces the kept click
                 void answer(trayQuestion.interrupt_id, text);
               }}
+              onPreview={setPreview}
             />
           ) : fixRound ? (
             <FixProgress view={fixRound} stopping={stop.requested} onStop={stop.request} onKeep={stop.cancel} />
           ) : undefined
         }
-        viewer={<ThreePanel runId={runId} events={run.events} />}
+        viewer={<ThreePanel runId={runId} events={run.events} preview={trayQuestion ? preview : null} />}
         plan={<MapPanel events={run.events} results={results} lockReason={lockReason} onEdit={startEdit} />}
         bots={<BotsPanel events={run.events} results={results} />}
         history={<RoundHistory runId={runId} events={run.events} />}

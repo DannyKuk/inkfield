@@ -7,6 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { createApi, type RunEvent, type Scene } from "@/lib/api";
+import { modelLayout, type ModelPreview } from "@/lib/card-preview";
 import { currentPlaytest, currentScene } from "@/lib/map-2d";
 import { deriveTimeline } from "@/lib/run-stages";
 import { useRunResults } from "@/lib/use-run-results";
@@ -83,7 +84,16 @@ function useScene(runId: string, ready: boolean) {
 const SHEET = "w-full max-w-sm border border-foreground bg-card p-3 text-left text-sm shadow-sheet";
 
 /** The 3D map of a run: the ink model from the layout once the map is read, the themed scenes once built. */
-export function ThreePanel({ runId, events }: { runId: string; events: readonly RunEvent[] }) {
+export function ThreePanel({
+  runId,
+  events,
+  preview = null,
+}: {
+  runId: string;
+  events: readonly RunEvent[];
+  /** A fix card's After layout to show on the ink model instead of the map as it is. */
+  preview?: ModelPreview | null;
+}) {
   const timeline = deriveTimeline(events);
   const stage = timeline.stages.find((s) => s.key === "scene")?.status;
   const fetched = useScene(runId, stage === "done");
@@ -161,10 +171,16 @@ export function ThreePanel({ runId, events }: { runId: string; events: readonly 
         <ThreeViewer
           runId={runId}
           scene={scene ?? null}
-          layout={layout}
-          killZones={playtest?.kill_zones ?? null}
+          layout={modelLayout(layout, preview)}
+          // The kill zones were played on the map as it is, not on the change.
+          killZones={preview ? null : (playtest?.kill_zones ?? null)}
           notice={
             <>
+              {preview && (
+                <p role="status" className="border border-foreground bg-card px-2 py-1 text-sm shadow-sheet-sm">
+                  After: {preview.label}
+                </p>
+              )}
               {refresh}
               {notice}
             </>

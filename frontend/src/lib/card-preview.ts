@@ -1,0 +1,49 @@
+import type { Layout } from "@/lib/layout";
+
+/** The card under the pointer and the card holding focus; either may be none. */
+export interface CardPointer {
+  hovered: string | null;
+  focused: string | null;
+}
+
+export const NO_CARD: CardPointer = { hovered: null, focused: null };
+
+export type CardEvent =
+  | { type: "enter" | "focus"; id: string }
+  | { type: "leave" | "blur"; id: string };
+
+/** The next pointer state; leaving or blurring a card clears it only if that card is the one held. */
+export function pointAt(state: CardPointer, event: CardEvent): CardPointer {
+  switch (event.type) {
+    case "enter":
+      return { ...state, hovered: event.id };
+    case "focus":
+      return { ...state, focused: event.id };
+    case "leave":
+      return state.hovered === event.id ? { ...state, hovered: null } : state;
+    case "blur":
+      return state.focused === event.id ? { ...state, focused: null } : state;
+  }
+}
+
+/** What the 3D model shows instead of the map as it is: one card's After layout. */
+export interface ModelPreview {
+  id: string;
+  label: string;
+  layout: Layout;
+}
+
+/** The hovered card wins over the focused one; no card held, no preview (the model shows Now). */
+export function previewOf(
+  state: CardPointer,
+  options: readonly { id: string; label: string; after: Layout }[],
+): ModelPreview | null {
+  const id = state.hovered ?? state.focused;
+  const option = id === null ? undefined : options.find((o) => o.id === id);
+  return option ? { id: option.id, label: option.label, layout: option.after } : null;
+}
+
+/** The layout the ink model draws: the previewed card's After, else the map as it is. */
+export function modelLayout(now: Layout | null, preview: ModelPreview | null | undefined): Layout | null {
+  return preview?.layout ?? now;
+}

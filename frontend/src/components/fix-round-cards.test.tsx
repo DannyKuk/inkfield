@@ -169,6 +169,28 @@ test("the kills hover says today's share when the question carries it", async ()
   await waitFor(() => expect(tip()).toHaveTextContent("Lower means X is less of a death trap. Today: 31%."));
 });
 
+test("hovering or focusing a card previews its After on the model; leaving shows Now again", () => {
+  const onPreview = vi.fn();
+  const { unmount } = render(<FixRoundCards question={round1} sending={false} failed={false} onAnswer={vi.fn()} onPreview={onPreview} />);
+  const last = () => onPreview.mock.calls.at(-1)?.[0];
+  expect(last()).toBeNull();
+  fireEvent.mouseEnter(cards()[1]);
+  expect(last()).toEqual({ id: "move_spawn_a", label: round1.options[1].label, layout: round1.options[1].after });
+  fireEvent.mouseLeave(cards()[1]);
+  expect(last()).toBeNull();
+  const approve = within(cards()[0]).getByRole("button", { name: /Approve/ });
+  act(() => approve.focus());
+  expect(last()?.id).toBe("move_spawn_b");
+  const calls = onPreview.mock.calls.length;
+  act(() => within(cards()[0]).getByRole("button", { name: "Now" }).focus()); // still on the same card
+  expect(onPreview.mock.calls.length).toBe(calls);
+  act(() => (document.activeElement as HTMLElement).blur());
+  expect(last()).toBeNull();
+  fireEvent.mouseEnter(cards()[0]);
+  unmount(); // the question answered: the model goes back to the map as it is
+  expect(last()).toBeNull();
+});
+
 test("cards sit side by side from md and stack below it", () => {
   show(round1);
   expect(cards()[0].closest("ul")).toHaveAttribute("data-columns", "2");

@@ -44,6 +44,7 @@ class RoundResult:
     kills: list[Kill]
     plans: dict[str, str]
     frames: list[list[tuple[str, Point, bool, str]]] | None = field(default=None, repr=False)
+    shots: list[list[tuple[int, int, bool]]] | None = field(default=None, repr=False)  # per tick
 
     @property
     def ticks(self) -> int:
@@ -110,6 +111,8 @@ def play_round(arena: Arena, seed: int, record: bool = False) -> RoundResult:
             bots[-1].advance(rng.randint(0, 3) * arena.grid.cell_m)  # small spawn spread
     kills: list[Kill] = []
     frames: list = []
+    shots: list = []
+    fired: list[tuple[int, int, bool]] = []
     hold = {"A": 0.0, "B": 0.0}
     t = 0.0
     first_contact = None
@@ -150,8 +153,12 @@ def play_round(arena: Arena, seed: int, record: bool = False) -> RoundResult:
             if e.id not in b.react:
                 b.react[e.id] = max(0.1, rng.gauss(0.35, 0.1)) + (0.25 if b.moving else 0.0)
             b.seen[e.id] = b.seen.get(e.id, 0.0) + DT
-            if b.seen[e.id] >= b.react[e.id] and rng.random() < hit_chance(arena, b, e, d):
-                dmg.append(e)
+            if b.seen[e.id] >= b.react[e.id]:
+                hit = rng.random() < hit_chance(arena, b, e, d)
+                if record:
+                    fired.append((b.id, e.id, hit))
+                if hit:
+                    dmg.append(e)
         if dmg:
             kills += [Kill(t, e.team, arena.drawn(e.pos), e.role) for e in take_hits(dmg)]
             alive = [b for b in bots if b.hp > 0]
@@ -180,13 +187,22 @@ def play_round(arena: Arena, seed: int, record: bool = False) -> RoundResult:
                 b.moving = False
         if record:
             frames.append([(b.team, arena.drawn(b.pos), b.hp > 0, b.role) for b in bots])
+            shots.append(fired)
+            fired = []
         ended = settle(arena, bots, hold)
         if ended:
             winner, how = ended
             break
         t += DT
     return RoundResult(
-        winner, how, round(t, 2), first_contact, kills, plans, frames if record else None
+        winner,
+        how,
+        round(t, 2),
+        first_contact,
+        kills,
+        plans,
+        frames if record else None,
+        shots if record else None,
     )
 
 

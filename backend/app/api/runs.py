@@ -15,7 +15,7 @@ from app.agent import check_stage
 from app.agent.read_stage import MAX_LETTERS_ANSWER
 from app.agent.runs import PipelineRunner, Run, RunStatus
 from app.agent.trace import Outcome
-from app.api import results
+from app.api import results, rounds
 from app.api.drivers import RunDrivers
 from app.api.errors import ApiError
 from app.api.results import LayoutCheckOut
@@ -24,6 +24,7 @@ from app.uploads import MAX_UPLOAD_BYTES, store_upload
 
 router = APIRouter()
 router.include_router(results.router)
+router.include_router(rounds.router)
 
 MAX_JSON_BYTES = 1024 * 1024
 # The letters answer is JSON inside JSON, so its quotes are escaped twice: 1.5x plus framing.

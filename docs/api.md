@@ -16,6 +16,8 @@ JSON in and out, metres in layouts ([layout contract](design.md), schema in [lay
 | `GET /runs/{id}/check` | none | 200 + Check, or 404 `not_ready` |
 | `POST /check` | `application/json` `{"layout": Layout}` (else 415 `unsupported_media_type`), up to 1 MB | 200 + Check without `layout_version`; nothing is saved. At most 2 checks run at once and 4 wait; more get 503 `busy` (try again shortly) |
 | `GET /runs/{id}/playtest` | none | 200 + Playtest, or 404 `not_ready` |
+| `GET /runs/{id}/rounds` | none | 200 + Rounds, or 404 `not_ready` ([watching a round](#watching-a-round-get-runsidrounds)) |
+| `GET /runs/{id}/rounds/{round}/frames` | none | 200 + Frames, or 404 `not_ready`, `not_found` |
 | `GET /runs/{id}/scene` | none | 200 + Scene, or 404 `not_ready` |
 | `GET /runs/{id}/scene/{theme}.glb` | none | 200, `model/gltf-binary`, or 404 `not_ready`, `not_found` |
 | `GET /runs/{id}/scene/{theme}.png` | none | 200, `image/png`, or 404 `not_ready`, `not_found` |
@@ -170,6 +172,12 @@ The picture the reader read, for the editor to draw under the map: a PNG of the 
 ### Playtest (`GET /runs/{id}/playtest`)
 
 The bot numbers of the last playtest: `layout_version`, `rounds` (per arrangement), `normal` and `swapped` (one per arrangement, with `spawn`, `a_wins`, `b_wins`, `draws`, `a_win_rate`, `a_win_ci95`, `kills`, `kills_near_x`, `first_contact_s`, `first_contact_rounds`, `round_s`, `endings`), the pooled `spawn_a_win_rate`, `spawn_a_win_ci95`, `kills_near_x`, `first_contact_s`, `round_s`, `kill_zones` (`cell_m`, `cols`, `rows`, `counts`: kills per cell as `counts[row][col]`, origin top-left), `near_x_m`, `capped` (the bots stopped at their tick budget, so `rounds` is what was played; only fix-round options are capped, so false here), `batches` (`seed`, `rounds`) and `fair` (all three win shares are in 45 to 55%). Win rates and shares are 0 to 1; a rate is null when no round was decided.
+
+### Watching a round (`GET /runs/{id}/rounds`)
+
+Plays rounds of the last playtest again, from its first batch's seed, so what you watch is a round the numbers counted. No model call, no rerun of the playtest; both calls run on the same small pool as `POST /check` (503 `busy` when it is full). `GET /runs/{id}/rounds` answers `layout_version` (the version played) and `rounds`: the first rounds of that seed won by each side, up to two a side, one of each first (fewer when a side wins none of the first 24); each has `id` (`normal-3`: the arrangement and the pair number, `swapped-3` has the sides swapped), `winner` (`spawn_a`, `spawn_b`, or null for a draw: the spawn marker the winning team started at), `how` (`elimination`, `capture`, `timeout`), `seconds` and `kills`.
+
+`GET /runs/{id}/rounds/{round}/frames` plays one of those (any id of the batch, `normal-0` to `swapped-999`) and answers `id`, `layout_version`, `winner`, `how`, `seconds`, `plans` (by spawn side: `default`, `rush` or `split`), `times` (the second of each frame), `bots` (ten, in a fixed order: `side` is the spawn marker it started at, `role`, `died` the first frame it is dead in or null), `frames` (`frames[k][i]` is `[x, y]` of bot `i` in frame `k`, metres, layout contract, 0.1 m), `shots` (`frame`, `shooter` and `target` as bot indices, `hit`; one per pair in a frame) and `kills` (`frame`, `bot`, `pos`). A round has up to 360 ticks of 0.25 s; the answer has at most 200 frames, so a long round is sampled at every second tick or so and an event lands in the first frame that shows its result. The same id gives the same frames. An id that is not in the batch is a 404 `not_found`.
 
 ### Scene (`GET /runs/{id}/scene`)
 

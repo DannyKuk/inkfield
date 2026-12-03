@@ -25,11 +25,11 @@ function fitWidth(width: number, aspect: number): number {
   return (1.1 * width) / 2 / (HALF_FOV_TAN * Math.max(aspect, 0.1));
 }
 
-// The left column the model keeps free, where the Plan sheet floats: this wide plus an 8 px gap on each side.
+// The notes list docks top-left (where the Rules list is not on screen): at most this wide, in a column with an 8 px gap on each side.
 export const NOTE_LIST_PX = 200;
 export const NOTE_COLUMN_PX = NOTE_LIST_PX + 16;
 
-/** The left column kept free of the model for the Plan sheet, in pixels; none on a panel too narrow to spare it. */
+/** The left column kept free of the model for the notes list, in pixels; none on a panel too narrow to spare it. */
 export function noteColumn(width: number): number {
   return width >= 2 * NOTE_COLUMN_PX ? NOTE_COLUMN_PX : 0;
 }

@@ -11,9 +11,10 @@ import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { createApi, type KillZones, type Point, type RuleResult, type Scene } from "@/lib/api";
 import { buildInkModel, buildKillZones, disposeModel } from "@/lib/ink-model";
-import { DotLayer } from "@/components/ink-notes";
+import { DotLayer, NoteList } from "@/components/ink-notes";
 import { useReportClearance } from "@/lib/model-clearance";
-import { inkDots, type InkDot } from "@/lib/ink-notes";
+import { inkDots, inkNoteLines, type InkDot, type InkNoteLine } from "@/lib/ink-notes";
+import { useWide } from "@/lib/use-wide";
 import { useRuleLight } from "@/lib/rule-light";
 import type { Layout } from "@/lib/layout";
 import { loadModel } from "@/lib/load-model";
@@ -98,9 +99,9 @@ export default function ThreeViewer({
   /** The map's open-edge lines from the rule check (of the same layout version), drawn as fences the walker stops at. */
   barriers?: [Point, Point][] | null;
   killZones?: KillZones | null;
-  /** The rule results of the same layout version: each failed rule with a place gets a dot on the model. */
+  /** The rule results of the same layout version: each failed rule with a place gets a dot on the model (and a line on the notes list where the Rules list is not on screen). */
   rules?: RuleResult[] | null;
-  /** The rule picked in the rules sheet, and what a click on a dot does (the sheet's own pick). */
+  /** The rule picked in the rules sheet, and what a click on a dot or line does (the sheet's own pick). */
   pickedRule?: number | null;
   onPickRule?: (id: number) => void;
   /** A sheet over the model (the scene is building, failed or out of date); the model stays usable under it. */
@@ -209,6 +210,7 @@ export default function ThreeViewer({
     [sketchFloor],
   );
 
+  const notes = useMemo<InkNoteLine[]>(() => (rules && size ? inkNoteLines(rules) : []), [rules, size]);
   const dots = useMemo<InkDot[]>(() => (rules && size ? inkDots(rules, size) : []), [rules, size]);
   const dotBoxes = useRef(new Map<string, HTMLElement>());
   // Not while walking: the camera is then in the map, and a dot would stand in the way.
@@ -216,7 +218,11 @@ export default function ThreeViewer({
   // Rules are gone for a moment (a card's After preview, a check pending after an edit): keep the last answer so the model stays put.
   const [hadDots, setHadDots] = useState(false);
   if (rules && size && hadDots !== dots.length > 0) setHadDots(dots.length > 0);
-  const dotsMayShow = showNotes && mode !== "walk" && (rules && size ? dots.length > 0 : hadDots);
+  // The notes list stands in for the Rules list where that is not on screen: fullscreen, and a window too narrow for the sheets to float.
+  const wide = useWide();
+  const listDocked = full || !wide;
+  const shownNotes = listDocked && shownDots.length > 0 ? notes : [];
+  const listMayShow = listDocked && showNotes && mode !== "walk" && (rules && size ? dots.length > 0 : hadDots);
   // The tallest the toolbar has been: it loses a row while a card preview hides Notes and Kill zones, and the model must not move.
   const [tallestToolbar, setTallestToolbar] = useState(toolbarPx);
   if (toolbarPx > tallestToolbar) setTallestToolbar(toolbarPx);
@@ -290,7 +296,7 @@ export default function ThreeViewer({
             dots={shownDots}
             dotBoxes={dotBoxes}
             frame={frame}
-            notesShown={dotsMayShow}
+            notesShown={listMayShow}
             sky={sky}
             mode={mode}
             onLockChange={setLocked}
@@ -302,6 +308,16 @@ export default function ThreeViewer({
       {model && shownDots.length > 0 && (
         <DotLayer dots={shownDots} picked={pickedRule} lit={lit} onPick={onPickRule} onLight={setLit} boxes={dotBoxes} />
       )}
+      {/* Docked top-left under the toolbar, in the column the camera keeps free; it stays put while orbiting. */}
+      {model && shownNotes.length > 0 && (
+        <div
+          className="pointer-events-none absolute bottom-11 left-2 z-20 flex max-h-[40%] flex-col"
+          style={{ top: toolbarPx + 16 }}
+        >
+          <NoteList lines={shownNotes} picked={pickedRule} lit={lit} onPick={onPickRule} onLight={setLit} />
+        </div>
+      )}
+
       {model && mode === "walk" && !locked && (
         <button
           type="button"

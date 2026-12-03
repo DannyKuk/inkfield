@@ -46,7 +46,10 @@ const RULES = [rule(1, {}), rule(2, { passed: true }), rule(3, { location: [] })
 beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 const dotButtons = () => screen.queryAllByRole("button", { name: /is here/ });
 const scene = () => screen.getByTestId("scene");
@@ -56,7 +59,7 @@ test("no notes list is docked on the model, and only failed rules with a place g
   expect(screen.queryByTestId("note-list")).not.toBeInTheDocument();
   expect(screen.queryByRole("list", { name: "Failed rules on the model" })).not.toBeInTheDocument();
   expect(dotButtons().map((d) => d.textContent)).toEqual(["1"]);
-  expect(scene()).toHaveAttribute("data-shown", "true");
+  expect(scene()).toHaveAttribute("data-shown", "false"); // no shift for a list that is not there
   expect(scene()).toHaveAttribute("data-column", "true");
 });
 
@@ -89,9 +92,9 @@ test("a dot lights its rule in the shared light, and a lit rule lights its dots"
   expect(litDots()).toEqual(["5", "5", "5"]);
   fireEvent.blur(row);
 
-  fireEvent.pointerEnter(screen.getAllByRole("button", { name: "Rule 5 is here (must)" })[0]);
+  fireEvent.pointerEnter(screen.getAllByRole("button", { name: /^Rule 5 is here \(must\)/ })[0]);
   expect(row).toHaveAttribute("data-lit", "true");
-  fireEvent.pointerLeave(screen.getAllByRole("button", { name: "Rule 5 is here (must)" })[0]);
+  fireEvent.pointerLeave(screen.getAllByRole("button", { name: /^Rule 5 is here \(must\)/ })[0]);
   expect(row).toHaveAttribute("data-lit", "false");
 });
 
@@ -132,10 +135,10 @@ test("every failed rule has a dot at its own spot, and a click on it picks the r
   const { rerender } = render(<ThreeViewer runId="r1" layout={LAYOUT} rules={far} onPickRule={onPickRule} />);
   expect(dotButtons().map((d) => d.textContent)).toEqual(["1", "4"]); // rule 4 has two points: one dot between them
   expect(scene()).toHaveAttribute("data-dots", "2");
-  fireEvent.click(screen.getByRole("button", { name: "Rule 1 is here (must)" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Rule 1 is here \(must\)/ }));
   expect(onPickRule).toHaveBeenCalledWith(1);
   rerender(<ThreeViewer runId="r1" layout={LAYOUT} rules={far} pickedRule={1} onPickRule={onPickRule} />);
-  expect(screen.getByRole("button", { name: "Rule 1 is here (must)" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: /^Rule 1 is here \(must\)/ })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("the camera keeps the toolbar's band (under its measured height) and the hint's band free", () => {
@@ -144,6 +147,7 @@ test("the camera keeps the toolbar's band (under its measured height) and the hi
 });
 
 test("the model stays put while rules are away for a moment: a card's After preview, or a check pending after an edit", () => {
+  narrow();
   const { rerender } = render(<ThreeViewer runId="r1" layout={LAYOUT} rules={RULES} />);
   expect(scene()).toHaveAttribute("data-shown", "true");
   rerender(<ThreeViewer runId="r1" layout={LAYOUT} rules={null} />); // hovering a fix card
@@ -158,6 +162,7 @@ test("the model stays put while rules are away for a moment: a card's After prev
 });
 
 test("before any rules have come there is no column shift; the Notes switch and walking take it away", () => {
+  narrow();
   const { rerender } = render(<ThreeViewer runId="r1" layout={LAYOUT} rules={null} />);
   expect(scene()).toHaveAttribute("data-shown", "false");
   rerender(<ThreeViewer runId="r1" layout={LAYOUT} rules={RULES} />);
@@ -198,4 +203,50 @@ test("the top band keeps the tallest toolbar seen, so the model stays put when a
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+// Where the Rules list is not on screen (a narrow window), one handwritten list stands in for it.
+function narrow() {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+}
+
+test("in a narrow window the notes list is docked under the toolbar, one line per failed rule, musts first", () => {
+  narrow();
+  try {
+    const mixed = [rule(7, { kind: "suggest" }), rule(3, {}), rule(1, { kind: "suggest" })];
+    render(<ThreeViewer runId="r1" layout={LAYOUT} rules={mixed} />);
+    const dock = screen.getByTestId("note-list").parentElement!;
+    expect(dock).toHaveClass("absolute", "left-2", "bottom-11", "z-20");
+    expect(screen.getAllByRole("listitem").map((l) => l.textContent)).toEqual(["3. Name 3", "1. Name 1", "7. Name 7"]);
+    expect(scene()).toHaveAttribute("data-shown", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Notes" }));
+    expect(screen.queryByTestId("note-list")).not.toBeInTheDocument();
+    expect(scene()).toHaveAttribute("data-shown", "false");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("a line picks its rule and lights its dots; a dot lights its line", () => {
+  narrow();
+  try {
+    const onPickRule = vi.fn();
+    render(<ThreeViewer runId="r1" layout={LAYOUT} rules={[rule(5, { location: [[5, 50], [20, 50], [35, 50]] })]} onPickRule={onPickRule} />);
+    const line = screen.getByRole("button", { name: /^Rule 5:/ });
+    fireEvent.click(line);
+    expect(onPickRule).toHaveBeenCalledWith(5);
+    fireEvent.pointerEnter(line);
+    expect(dotButtons().map((d) => d.dataset.lit)).toEqual(["true", "true", "true"]);
+    fireEvent.pointerLeave(line);
+    fireEvent.pointerEnter(dotButtons()[0]);
+    expect(line).toHaveAttribute("data-lit", "true");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("on a wide window the model keeps no column shift tied to the dots", () => {
+  render(<ThreeViewer runId="r1" layout={LAYOUT} rules={RULES} />);
+  expect(scene()).toHaveAttribute("data-shown", "false");
+  expect(screen.queryByTestId("note-list")).not.toBeInTheDocument();
 });

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { inkDots } from "./ink-notes";
+import { inkDots, inkNoteLines } from "./ink-notes";
 import type { RuleResult } from "./api";
 
 const rule = (id: number, over: Partial<RuleResult> = {}): RuleResult => ({
@@ -17,6 +17,15 @@ const rule = (id: number, over: Partial<RuleResult> = {}): RuleResult => ({
 
 const SIZE: [number, number] = [80, 60];
 
+test("a failed rule with a place gets a line, named for the rule", () => {
+  expect(inkNoteLines([rule(3, { location: [[12, 8]] })])).toEqual([{ id: 3, text: "3. Rule 3 name", kind: "must" }]);
+});
+
+test("passing rules and rules with no place (so no dot) get none", () => {
+  expect(inkNoteLines([rule(1, { passed: true }), rule(2, { location: [] })])).toEqual([]);
+  expect(inkNoteLines(undefined)).toEqual([]);
+});
+
 // The paper sketch's failing rules and where they stand (from its rule check).
 const PAPER = [
   rule(1, { location: [[18.1, 25.9], [46.7, 18.7]] }),
@@ -29,6 +38,20 @@ const PAPER = [
   rule(11, { kind: "suggest", location: [[18.1, 25.9], [46.7, 18.7], [44.3, 29.6]] }),
   rule(6, { passed: true, location: [[18.1, 25.9]] }),
 ];
+
+test("on the paper sketch the list has one line per failed rule, musts first, then by number", () => {
+  const lines = inkNoteLines(PAPER);
+  expect(lines.map((l) => [l.id, l.kind])).toEqual([
+    [1, "must"],
+    [2, "must"],
+    [3, "must"],
+    [5, "must"],
+    [9, "must"],
+    [4, "suggest"],
+    [8, "suggest"],
+    [11, "suggest"],
+  ]);
+});
 
 test("each failed rule has a dot at its own spot, where the 2D map puts its badge", () => {
   const dots = inkDots(

@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, type MutableRefObject } from "react";
-import { DOT_PX, type InkDot } from "@/lib/ink-notes";
+import { DOT_PX, type InkDot, type InkNoteLine } from "@/lib/ink-notes";
+import { NOTE_LIST_PX } from "@/lib/scene-view";
 import { cn } from "@/lib/utils";
 
 const Z_DOT = 1;
 const Z_DOT_LIT = 2;
 
-/** What a dot tells the viewer when the pointer or focus is on it (a rule id), or leaves it (null). */
+/** What a line or dot tells the viewer when the pointer or focus is on it (a rule id), or leaves it (null). */
 type Light = (id: number | null) => void;
 
 // Orbit would take the press as a drag start.
@@ -22,6 +23,59 @@ function lightHandlers(id: number, onLight?: Light) {
   };
 }
 
+/**
+ * The handwritten notes as one list on a paper card, only where the Rules list is not on screen (fullscreen, a narrow window): a line per failed rule (a coloured bar: red must, amber
+ * suggest). Each line is a button; pointing at it or focusing it lights its dots, clicking picks the rule.
+ */
+export function NoteList({
+  lines,
+  picked,
+  lit = null,
+  onPick,
+  onLight,
+}: {
+  lines: readonly InkNoteLine[];
+  picked: number | null;
+  /** The rule whose dot the pointer or focus is on. */
+  lit?: number | null;
+  onPick?: (id: number) => void;
+  onLight?: Light;
+}) {
+  return (
+    <ul
+      aria-label="Failed rules on the model"
+      data-testid="note-list"
+      className="pointer-events-auto max-h-full w-max overflow-y-auto border-2 border-foreground bg-card shadow-sheet-sm"
+      style={{ maxWidth: NOTE_LIST_PX }}
+    >
+      {lines.map((line) => (
+        <li key={line.id}>
+          <button
+            type="button"
+            aria-pressed={line.id === picked}
+            aria-label={`Rule ${line.id}: ${line.text.replace(/^\d+\.\s*/, "")} (${line.kind})`}
+            title={line.text}
+            data-note={line.id}
+            data-lit={line.id === lit}
+            className={cn(
+              "hand-note block w-full cursor-pointer truncate border-l-4 px-1.5 py-px text-left text-xs leading-snug outline-none",
+              "focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset",
+              line.kind === "must" ? "border-destructive" : "border-should",
+              (line.id === lit || line.id === picked) && "bg-accent",
+              line.id === picked && "underline",
+            )}
+            onClick={() => onPick?.(line.id)}
+            onPointerDown={keepPress}
+            {...lightHandlers(line.id, onLight)}
+          >
+            {line.text}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** A rule's own spot: a numbered dot like the 2D map's badge (solid red for a must, dashed amber for a suggestion). */
 export function RuleDot({
   dot,
@@ -32,7 +86,7 @@ export function RuleDot({
 }: {
   dot: InkDot;
   picked: boolean;
-  /** Its rule in the Rules list has the pointer or focus. */
+  /** Its rule in the Rules list (or on the notes list) has the pointer or focus. */
   lit?: boolean;
   onPick?: (id: number) => void;
   onLight?: Light;
@@ -42,7 +96,8 @@ export function RuleDot({
     <button
       type="button"
       aria-pressed={picked}
-      aria-label={`Rule ${dot.id} is here (${dot.kind})`}
+      aria-label={`Rule ${dot.id} is here (${dot.kind}): ${dot.name}`}
+      title={`${dot.id}. ${dot.name}`}
       data-dot={dot.id}
       data-must={must}
       data-lit={lit}

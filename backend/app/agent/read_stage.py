@@ -61,7 +61,9 @@ ROUND = 0  # questions while reading come before the first fix round
 THUMB_PX = 96  # longest side of a cutout picture in a question
 CONTEXT_PX = 200  # longest side of the wider picture of a letter in the wall question
 CONTEXT_PAD = 2.0  # that picture reaches this many mark-sizes past the mark on every side
-OUTLINE = (55, 48, 163)  # the mark's box in that picture
+OUTLINE = (214, 20, 120)  # the mark's box in that picture
+OUTLINE_HALO = (255, 255, 255)  # a white edge round the box for dark crops
+OUTLINE_WIDTH = 4
 MAX_LETTERS_ANSWER = 10_000  # characters; a pick per mark is about 12
 WALL_PICKS = ("letter", "keep")  # per letter mark: just the letter, or keep the wall drawn there
 WALL_QUESTION = "Was a wall drawn under any of these letters?"
@@ -150,7 +152,10 @@ def _context_image(reading: Reading, index: int) -> str | None:
     size = (max(1, round(picture.width * scale)), max(1, round(picture.height * scale)))
     picture = picture.resize(size, Image.LANCZOS)
     box = [(x - left) * scale, (y - top) * scale, (x + w - left) * scale, (y + h - top) * scale]
-    ImageDraw.Draw(picture).rectangle(box, outline=OUTLINE, width=2)
+    draw = ImageDraw.Draw(picture)
+    halo = [box[0] - 2, box[1] - 2, box[2] + 2, box[3] + 2]
+    draw.rectangle(halo, outline=OUTLINE_HALO, width=OUTLINE_WIDTH + 4)
+    draw.rectangle(box, outline=OUTLINE, width=OUTLINE_WIDTH)
     out = io.BytesIO()
     picture.save(out, "JPEG", quality=70)  # a photo: a PNG of it is ten times the size
     return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()

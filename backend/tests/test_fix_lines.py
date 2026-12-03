@@ -1,0 +1,154 @@
+"""The lines a fix card draws (rules 2, 5, 8 and 11) and today's numbers, on hand-built maps."""
+
+import math
+from typing import Any
+
+import pytest
+
+from app.agent.fix_contract import fix_round_ask, openings_ask
+from app.fixes.lines import lanes, today, with_lines
+from app.layout import Layout
+from app.rules.base import check
+
+A, B = (5.0, 15.0), (35.0, 15.0)
+SPLIT = ((20, 5), (20, 20))  # between the spawns: they can't see each other
+SHELF = ((8, 20), (32, 20))  # between the spawns and X below it
+
+
+def make(walls=(), a=A, b=B, x=(20.0, 25.0)) -> dict[str, Any]:
+    return Layout.model_validate(
+        {
+            "version": 1,
+            "size_m": [40.0, 30.0],
+            "walls": [{"a": list(p), "b": list(q)} for p, q in walls],
+            "covers": [],
+            "markers": {"spawn_a": list(a), "spawn_b": list(b), "objective": list(x)},
+        }
+    ).model_dump(mode="json")
+
+
+def checked(layout: dict[str, Any]) -> dict[str, Any]:
+    return {"rules": [r.to_dict() for r in check(Layout.model_validate(layout))]}
+
+
+def card(option_id: str, after: dict[str, Any]) -> dict[str, Any]:
+    return {"id": option_id, "after": after}
+
+
+def failing(layout: dict[str, Any]) -> set[int]:
+    return {r["id"] for r in checked(layout)["rules"] if not r["passed"]}
+
+
+def test_the_maps_fail_and_pass_as_the_cases_need():
+    assert {2, 5} <= failing(make())
+    assert 2 not in failing(make([SPLIT])) and 5 in failing(make([SPLIT]))
+    assert not {2, 5} & failing(make([SPLIT, SHELF]))
+    assert 11 in failing(make(x=(10.0, 25.0))) and 11 not in failing(make())
+
+
+def test_rule_2_is_the_line_between_the_spawns_for_the_cards_that_block_it():
+    now = make()
+    got = lanes(now, checked(now), [card("wall", make([SPLIT])), card("none", now)])
+    assert {"rule": 2, "kind": "sight", "points": [list(A), list(B)], "options": ["wall"]} in got
+    assert all(lane["options"] != ["none"] for lane in got)
+
+
+def test_rule_5_is_a_line_from_each_spawn_that_sees_x():
+    now = make()
+    found = lanes(now, checked(now), [card("both", make([SPLIT, SHELF]))])
+    got = [x for x in found if x["rule"] == 5]
+    assert [x["points"] for x in got] == [[list(A), [20.0, 25.0]], [list(B), [20.0, 25.0]]]
+    assert all(x["kind"] == "sight" and x["options"] == ["both"] for x in got)
+
+
+def test_rule_8_is_the_long_line_of_the_check():
+    now = make()
+    rules = checked(now)
+    rule8 = next(r for r in rules["rules"] if r["id"] == 8)
+    rule8.update(passed=False, value=60.0, location=[[1.0, 2.0], [31.0, 2.0]])
+    blocked = make([((10, 0), (10, 5))])
+    got = [x for x in lanes(now, rules, [card("cut", blocked)]) if x["rule"] == 8]
+    line = [[1.0, 2.0], [31.0, 2.0]]
+    assert got == [{"rule": 8, "kind": "sight", "points": line, "options": ["cut"]}]
+
+
+def test_rule_11_is_both_walks_to_x_kept_to_their_corners():
+    now = make([SHELF], x=(10.0, 25.0))  # A walks round the shelf's left end, B the long way
+    after = make([SHELF], x=(20.0, 25.0))
+    walks = [x for x in lanes(now, checked(now), [card("move_x", after)]) if x["rule"] == 11]
+    assert [w["kind"] for w in walks] == ["walk", "walk"]
+    assert all(w["options"] == ["move_x"] for w in walks)
+    for walk, spawn in zip(walks, (A, B), strict=True):
+        start, end = walk["points"][0], walk["points"][-1]
+        assert math.dist(start, spawn) < 0.5 and math.dist(end, (10.0, 25.0)) < 0.5
+        assert 3 <= len(walk["points"]) < 40  # turns round the shelf, not every grid cell
+
+
+def test_no_line_for_a_rule_that_passes_cannot_be_measured_or_no_card_clears():
+    open_map = make()
+    assert lanes(open_map, checked(open_map), []) == []
+    assert lanes(open_map, checked(open_map), [card("same", open_map)]) == []
+    hidden = make([SPLIT, SHELF])
+    assert lanes(hidden, checked(hidden), [card("open", open_map)]) == []
+    rules = checked(open_map)
+    for rule in rules["rules"]:  # as when a marker sits in a wall: nothing measured
+        rule["value"] = None
+    assert lanes(open_map, rules, [card("w", make([SPLIT, SHELF]))]) == []
+
+
+PLAYTEST = {
+    "normal": {"a_win_rate": 0.7, "a_win_ci95": [0.66, 0.74], "a_wins": 700},
+    "swapped": {"a_win_rate": 0.32, "a_win_ci95": [0.28, 0.36], "kills": 9},
+    "spawn_a_win_rate": 0.69,
+    "kills_near_x": 0.31,
+    "rounds": 1000,
+}
+
+
+def test_today_is_the_current_play_without_the_rest_of_the_report():
+    assert today(PLAYTEST) == {
+        "normal": {"a_win_rate": 0.7, "a_win_ci95": [0.66, 0.74]},
+        "swapped": {"a_win_rate": 0.32, "a_win_ci95": [0.28, 0.36]},
+        "spawn_a_win_rate": 0.69,
+        "kills_near_x": 0.31,
+    }
+
+
+@pytest.fixture
+def option() -> dict[str, Any]:
+    side = {"a_win_rate": 0.5, "a_win_ci95": [0.46, 0.54]}
+    return {
+        "id": "option_1",
+        "label": "Add a wall",
+        "cost": 5.0,
+        "actions": [{"action": "add_wall", "a": [20, 5], "b": [20, 20]}],
+        "before": make(),
+        "after": make([SPLIT]),
+        "normal": side,
+        "swapped": side,
+        "kills_near_x": 0.2,
+        "fixes": [2],
+        "reason": "The wall hides the spawns from each other.",
+    }
+
+
+def test_the_fix_round_question_carries_the_lines_and_today(option):
+    found = {"options": [option], "problem": None, "escalation": "Rule 2 fails.", "failing": [2]}
+    ask = fix_round_ask(1, with_lines(found, make(), checked(make()), PLAYTEST))
+    line = [[5.0, 15.0], [35.0, 15.0]]
+    assert {"rule": 2, "kind": "sight", "points": line, "options": ["option_1"]} in ask["lanes"]
+    assert ask["today"]["spawn_a_win_rate"] == 0.69 and ask["today"]["kills_near_x"] == 0.31
+
+
+def test_a_question_without_them_still_asks(option):
+    found = {"options": [option], "problem": None, "escalation": "Rule 2 fails.", "failing": [2]}
+    ask = fix_round_ask(1, found)  # an old checkpoint's round
+    assert ask["lanes"] == [] and ask["today"] is None
+    fences = openings_ask({"options": [option], "notes": [], "failing": [2]})
+    assert fences["lanes"] == [] and fences["today"] is None
+
+
+def test_the_lines_and_numbers_stay_out_of_the_cards(option):
+    found = {"options": [option], "problem": None, "escalation": "", "failing": [2]}
+    out = with_lines(found, make(), checked(make()), PLAYTEST)
+    assert out["options"] == [option] and set(out) == {*found, "lanes", "today"}

@@ -451,24 +451,31 @@ function OptionCard({
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-3">
-        <ToggleGroup
-          aria-label={`Option ${index} map`}
-          value={[view]}
-          onValueChange={([next]) => next && setView(next as "before" | "after")}
-          spacing={0}
-        >
-          {(["before", "after"] as const).map((v) => (
-            <ToggleGroupItem
-              key={v}
-              value={v}
-              variant="outline"
-              size="sm"
-              className="aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
-            >
-              {v === "before" ? "Now" : "After"}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        <div className="flex items-center justify-between gap-2">
+          <ToggleGroup
+            aria-label={`Option ${index} map`}
+            value={[view]}
+            onValueChange={([next]) => next && setView(next as "before" | "after")}
+            spacing={0}
+          >
+            {(["before", "after"] as const).map((v) => (
+              <ToggleGroupItem
+                key={v}
+                value={v}
+                variant="outline"
+                size="sm"
+                className="aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
+              >
+                {v === "before" ? "Now" : "After"}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          {onShowOnMap && (
+            <Button variant="outline" size="sm" disabled={sending} onClick={onShowOnMap}>
+              Show on map
+            </Button>
+          )}
+        </div>
         <figure className="flex flex-col gap-1">
           <ChangeMap view={view} before={option.before} after={option.after} lanes={lines} />
           {view === "before" &&
@@ -486,17 +493,12 @@ function OptionCard({
         </div>
         <Numbers option={option} killsToday={killsToday} />
       </CardContent>
-      <CardFooter className="mt-auto flex-col items-stretch gap-2">
+      <CardFooter className="mt-auto">
         <Button ref={approveRef} onBlur={onBlur} className="w-full" aria-keyshortcuts={selected ? "Enter" : undefined} disabled={sending} onClick={onApprove}>
           {sending && <Loader2 className="animate-spin" aria-hidden />}
           Approve
           <Key>{selected ? "Enter" : index}</Key>
         </Button>
-        {onShowOnMap && (
-          <Button variant="outline" className="w-full" disabled={sending} onClick={onShowOnMap}>
-            Show on map
-          </Button>
-        )}
       </CardFooter>
     </Card>
   );

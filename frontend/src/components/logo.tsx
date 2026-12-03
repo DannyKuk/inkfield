@@ -21,8 +21,8 @@ export function LogoMark({ className }: { className?: string }) {
 export function Logo() {
   return (
     <span className="flex items-center gap-2">
-      <LogoMark className="size-7 shrink-0" />
-      <span className="font-heading text-xl font-semibold tracking-tight">Inkfield</span>
+      <LogoMark className="size-6.5 shrink-0" />
+      <span className="font-heading text-lg leading-none font-bold tracking-tight">Inkfield</span>
     </span>
   );
 }

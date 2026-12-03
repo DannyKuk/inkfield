@@ -146,3 +146,13 @@ test.each([
   else expect(save).toBeDisabled();
 });
 
+test("the editor has a tool bar, the canvas, the rules and a marked spot for the 3D preview", async () => {
+  render(<MapPanel runId="r1" events={done} />);
+  await screen.findByRole("region", { name: "Rule results" });
+  fireEvent.click(screen.getByRole("button", { name: "Edit map" }));
+  expect(screen.getByRole("toolbar", { name: "Editor tools" })).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Rules" })).toHaveTextContent("Bots: not run yet. They play after Save and re-check.");
+  expect(screen.getByRole("region", { name: "3D preview" })).toBeInTheDocument();
+  expect(screen.getByTestId("editor-status")).toHaveTextContent("editing map v1");
+});
+

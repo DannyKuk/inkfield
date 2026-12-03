@@ -37,7 +37,7 @@ const NAME: Record<DetailKey, string> = {
 };
 
 function Label({ children }: { children: React.ReactNode }) {
-  return <h3 className="font-mono text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{children}</h3>;
+  return <h3 className="font-mono text-[0.6875rem] font-semibold tracking-wider text-muted-foreground uppercase">{children}</h3>;
 }
 
 function Fold({ summary, children }: { summary: string; children: React.ReactNode }) {
@@ -166,7 +166,7 @@ function CheckFound({ results }: { results: RunResults }) {
                 <span className="sr-only">Rule </span>
                 <span className="font-mono text-xs font-medium text-muted-foreground">{rule.id}</span>
                 <span className="sr-only">:</span> {rule.name}
-                <Badge variant={rule.kind === "must" ? "destructive" : "should"} className="font-mono text-[10px] uppercase">
+                <Badge variant={rule.kind === "must" ? "destructive" : "should"} className="font-mono text-[0.625rem] uppercase">
                   {rule.kind}
                 </Badge>
               </span>
@@ -256,7 +256,7 @@ function FixFound({ runId, events, results, note }: { runId: string; events: rea
       <ol className="flex flex-col">
         {lines.map((line) => (
           <li key={line.key} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 border-t border-dashed py-2 first:border-t-0 first:pt-0 text-sm">
-            <span className="font-mono text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+            <span className="font-mono text-[0.6875rem] font-semibold tracking-wider text-muted-foreground uppercase">
               {line.round}
             </span>
             <span className="flex flex-col gap-0.5">

@@ -139,7 +139,7 @@
 /* A small ruled label: mono capitals in pencil. */
 @utility eyebrow {
   font-family: var(--font-geist-mono);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -155,6 +155,12 @@
   }
   html {
     @apply font-sans;
+  }
+  /* From 1280 px the type and every rem width grow with the window, up to 19px. */
+  @media (min-width: 80rem) {
+    html {
+      font-size: clamp(16px, calc(16px + (100vw - 1280px) * 0.006), 19px);
+    }
   }
   h1,
   h2,

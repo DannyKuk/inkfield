@@ -24,6 +24,7 @@ from app.fixes.answer import (
 )
 from app.fixes.config import load_config
 from app.fixes.describe import describe_map
+from app.fixes.steps import asking_line, thinking_line, tool_line
 from app.fixes.tools import FixTools
 from app.layout import Layout
 from app.llm.cost import BudgetExceeded, RunLedger, UnknownPrice, ledger_for, price_of
@@ -39,6 +40,9 @@ _UNKNOWN_TOOL = "error: no such tool; use rule_check, line_of_sight or walking_d
 _TOOL_FAILED = "error: the tool failed on this input"
 
 LlmFor = Callable[[RunLedger], BaseChatModel]
+OnStep = Callable[
+    [str, float], None
+]  # a line for the user, and how much of the tool budget is used
 
 
 def round_tag(round_no: int, try_no: int = 0, pass_no: int = 0) -> str:
@@ -123,13 +127,15 @@ def propose(
     pass_no: int = 0,
     asked: Layout | None = None,
     past_fixes: Sequence[str] = (),
+    on_step: OnStep | None = None,
 ) -> Proposed:
     """One proposer call; model output and failed requests come back as notes or `stopped`.
 
     `check`, `playtest`, `earlier` as `describe_map` takes them; `refused`: the round's refusals;
     `try_no`: the retries of the round so far, whose spend `budget_usd` counts alone (per pass:
     `pass_no` is the edits saved so far); `past_fixes`: the memory's lines for the prompt;
-    `asked`: the map the `outside` questions were asked on.
+    `asked`: the map the `outside` questions were asked on; `on_step` gets a plain-words line
+    before each request and each tool call (it must not raise: the call is billed by then).
     """
     s = settings or get_settings()
     limits = limits or RoundLimits()
@@ -163,6 +169,10 @@ def propose(
     except Exception as err:  # e.g. a missing key or a provider not allowed here
         return result(stopped=f"the model could not be set up ({type(err).__name__})")
 
+    def step(line: str, used: int | None = None) -> None:
+        if on_step:
+            on_step(line, min(1.0, (tools.calls if used is None else used) / tools.max_calls))
+
     worst = _worst_request(ledger, s.model)
     for turn in range(limits.tool_calls + 1):  # each tool turn spends a call, or the cap ends it
         spent = round_spent(ledger)
@@ -175,6 +185,7 @@ def propose(
             or spent + next_cost >= budget_usd
         )
         forced = {"tool_choice": "none"} if last else {}
+        step(thinking_line(last) if turn else asking_line(bool(earlier)))
         try:
             bound = bind_tools(
                 llm, tools.tools, response_format=schema, max_tokens=MAX_OUTPUT_TOKENS, **forced
@@ -193,5 +204,8 @@ def propose(
         if last or not reply.tool_calls:
             return result(answer=reply.text)
         messages.append(reply)
+        for i, call in enumerate(reply.tool_calls):
+            line = tool_line(call.get("name") or "", call.get("args"), layout, round_no)
+            step(line, tools.calls + i + 1)
         messages += [_run_tool(by_name, call) for call in reply.tool_calls]
     return result(answer=None)  # not reached: the last turn always returns

@@ -560,3 +560,21 @@ The paper sample's recorded snaps take 0.25 s each (the cover beside X 0.7 s).
 **Decision (2026-12-02; the user chose the tool reporting validation's own reason with no hint, the name `breaks` came out of review):** `rule_check` replied clean to spots that validation then refused (7 of the 11 refusals in the recorded runs had been checked first). Its reply now adds a `breaks` line, validation's own one-line reason, when the checked actions break a spot limit: on or under 2 m from a wall or cover, a new cover or wall under 4 m from a spawn or X, a move over the cap (also off the map and the `outside` answers). It reads the first reason validation gives (`check_spots` on the map the questions were asked on), so the tool and a later refusal say the same words. **Why `breaks`, not `refused`:** the round may still move a spot that is close enough ([snap](#a-refused-spot-snaps-to-the-nearest-valid-one-505)), so the proposal is not always refused; on the paper run 3 of 4 spot cases snap. The line states a fact that holds either way: this is the limit the spot breaks. A spot that is the wrong one, or too far to snap, is refused. No hint, no nearest spot and no snapping in the tool. The reply is otherwise unchanged and the tool's description text too. A rule made worse is still shown by the rules in the reply, not as `breaks`. Code: `FixTools.rule_check`. Tests: `test_fix_tools.py`, and `asked` reaching the tool in `test_fix_propose.py` and `test_fix_round.py`.
 
 **On the recordings (replay, re-recorded 2026-12-02):** 10 of the paper run's 26 `rule_check` replies and 2 of X near B's 15 carry `breaks`, none of no cover on A's 37. Validation then refuses 0 proposals in all three runs (paper 5 → 0, X near B 3 → 0). Only 3 recordings changed ([fix runs](../evals/fix-runs.md)).
+
+## The panel says what the agent is doing (#585)
+
+**Decision (2026-12-03):** while a round works, the `propose_fixes` progress events carry a `line` (null when none): a plain-words line built by code, no model call and no model text. Lines come from the agent's tool calls (`Checking: shrink the cover in the top left to 60%`, `Checking: can near spawn A see the top right?`), a request starting (`Asking the agent for ideas`, `Asking the agent again, now with what the bots measured`), each idea the agent returns (`Idea: move spawn B 4 m up`) and the bots' counts (`Bots have played 2 of 3`). The panel keeps the newest four and marks the last; the line that stays shows how many seconds it has been there. The bar keeps real counts: the ideas steps now fill with the tool calls used (of the cap), the bots steps with finished options. Code: `app/fixes/steps.py`, `propose(on_step=)`, `run_fix_round`.
+
+**Place rule:** a point is "near spawn A/B or X" within 6 m of one, else the ninth of the map it is in (3 x 3 over the map size, y down): top left, top, top right, left, the middle, right, bottom left, bottom, bottom right. Covers and walls are named by their centre's place, never by index; an index not on the map reads "a cover" or "a wall". A bad or unknown tool call gets a generic line.
+
+| Case | Line |
+|---|---|
+| (5, 5) on 80 x 60 m | the top left |
+| (30, 35) | the middle |
+| (18, 25), spawn A at (18.1, 25.9) | near spawn A |
+| shrink cover 0 (centre in the top left) to 60% | shrink the cover in the top left to 60% |
+| move spawn B from (46.7, 18.7) to (46.7, 14.7) | move spawn B 4 m up |
+| remove cover 9 on a map with 2 | remove a cover |
+| `rule_check` with unreadable JSON | Checking one of the agent's ideas against the rules |
+
+**Limit:** an event can only be sent between steps, so a single model request (12 to 70 s) or the bots playing a phase (events per finished option) still shows one line for that long; the seconds beside the newest line show it is alive. A stop met inside a model call is held until the call's answer is kept, so no paid answer is lost. A rerun that reuses a kept answer says so.

@@ -132,6 +132,7 @@ The two states with no cards are questions too, not errors: the run stays `waiti
 | `phase` | `ideas`, `testing`, `retest` | The agent proposes changes; the bots play each option; the best options are played again on fresh seeds with the sides swapped |
 | `option`, `options` | number or null | "Option 2 of 3" while `testing` or `retest`: the option being played (finished + 1) |
 | `bot_rounds_done`, `bot_rounds_total` | number or null | Bot rounds done and planned in this phase (`testing` or `retest`), all options together |
+| `line` | text or null | A new plain-words line of what the agent is doing, built by code from its tool calls, ideas and the bots' counts (e.g. "Checking: shrink the cover in the top left to 60%"); null when the event has no new line. The client keeps the newest few. Older stored events have no `line` key |
 
 **Stop.** While the round works there is no call to stop it: the app keeps the click and answers the next fix-round question with `stop`. The round still runs to its end first (its model calls and bots, up to a couple of minutes) and its model spend still happens.
 
@@ -259,13 +260,13 @@ data: {"stage": "propose_fixes"}
 id: 11
 
 event: progress
-data: {"stage": "propose_fixes", "progress": 0.0, "round": 1, "rounds": 4, "round_kind": "spawns", "phase": "ideas", "option": null, "options": null, "bot_rounds_done": null, "bot_rounds_total": null}
+data: {"stage": "propose_fixes", "progress": 0.0, "round": 1, "rounds": 4, "round_kind": "spawns", "phase": "ideas", "option": null, "options": null, "bot_rounds_done": null, "bot_rounds_total": null, "line": "Asking the agent for ideas"}
 id: 12
 
 : the bots test each option, then the best ones again (ids 13 to 17)
 
 event: progress
-data: {"stage": "propose_fixes", "progress": 1.0, "round": 1, "rounds": 4, "round_kind": "spawns", "phase": "retest", "option": 2, "options": 2, "bot_rounds_done": 2000, "bot_rounds_total": 2000}
+data: {"stage": "propose_fixes", "progress": 1.0, "round": 1, "rounds": 4, "round_kind": "spawns", "phase": "retest", "option": 2, "options": 2, "bot_rounds_done": 2000, "bot_rounds_total": 2000, "line": "Re-test: 2 of 2 played again"}
 id: 18
 
 event: stage_finished

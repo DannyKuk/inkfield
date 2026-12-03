@@ -69,3 +69,21 @@ test("an error or the end of the run ends it", () => {
   expect(deriveFixRound([...events, { event: "error", data: { message: "x", stage: "propose_fixes" } }])).toBeNull();
   expect(deriveFixRound([...events, { event: "finished", data: { status: "stalled" } } as RunEvent])).toBeNull();
 });
+
+test("each new line is kept, newest last, only the newest few, and an event with no line keeps them", () => {
+  const lined = (line: string | null | undefined) => progress({ line });
+  const names = ["one", "two", "three", "four", "five"];
+  const events = [started("propose_fixes"), ...names.map((n) => lined(n)), lined(null), progress({})];
+  expect(deriveFixRound(events.slice(0, 3))).toMatchObject({ lines: ["one", "two"], lineCount: 2 });
+  expect(deriveFixRound(events)).toMatchObject({ lines: ["two", "three", "four", "five"], lineCount: 5 });
+});
+
+test("a repeated line counts again, so the newest line is told apart", () => {
+  const events = [started("propose_fixes"), progress({ line: "Checking: move X 3 m left" }), progress({ line: "Checking: move X 3 m left" })];
+  expect(deriveFixRound(events)).toMatchObject({ lineCount: 2 });
+});
+
+test("a retry starts with no lines", () => {
+  const events = [started("propose_fixes"), progress({ line: "old" }), finished("propose_fixes"), started("approve"), question];
+  expect(deriveFixRound([...events, started("approve"), started("propose_fixes")])).toMatchObject({ lines: [], lineCount: 0 });
+});

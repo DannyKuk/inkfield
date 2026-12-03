@@ -11,13 +11,13 @@ from langchain_core.language_models import BaseChatModel
 from app.agent.fix_contract import FixProgress, fix_round_ask
 from app.bots import run
 from app.fixes import rank as rank_module
-from app.fixes.round import FixRound, run_fix_round
+from app.fixes.round import NOTHING_PLAYED, REUSED, FixRound, run_fix_round
 from app.layout import Layout
 from app.llm.cost import CostCallback, RunLedger, ledger_for
 from app.rules.base import check
 from app.settings import Settings
 from tests.test_fix_answer import answer, proposal, spawn_move
-from tests.test_fix_propose import RULE_CHECK, TURN_COST, FakeLuna, asks, said
+from tests.test_fix_propose import RULE_CHECK, SIGHT, TURN_COST, FakeLuna, asks, said
 
 PAPER = Layout.model_validate(
     json.loads((Path(__file__).parent / "fixtures" / "paper-sketch.layout.json").read_text())
@@ -287,7 +287,12 @@ def test_a_failed_first_call_plays_nothing(cfg, current, bots):
     out, _, events = fix_round(cfg, current, [ValueError("boom")])
     assert out.problem == "failed" and out.stopped == "the model call failed (ValueError)"
     assert plays == [] and len(out.calls) == 1
-    assert [(e["phase"], e["progress"]) for e in events] == [("ideas", 0.0), ("ideas", 1.0)]
+    assert [(e["phase"], e["progress"]) for e in events] == [
+        ("ideas", 0.0),
+        ("ideas", 0.0),
+        ("ideas", 1.0),
+    ]
+    assert [e["line"] for e in events] == [None, "Asking the agent for ideas", NOTHING_PLAYED]
 
 
 def test_progress_runs_ideas_testing_ideas_testing_retest_and_rises(cfg, current, bots):
@@ -313,7 +318,8 @@ def test_goal_met_skips_call_2s_ideas(cfg, current, bots):
     score, _ = bots
     score[0] = lambda layout: (0, 0.5)
     _, _, events = fix_round(cfg, current, [said(THREE_GOOD)])
-    assert [e["phase"] for e in events].count("ideas") == 1
+    ideas = [e for e in events if e["phase"] == "ideas"]
+    assert all(e["progress"] <= 0.2 for e in ideas)  # call 2's span starts at 0.4
     assert events[-1]["phase"] == "retest" and events[-1]["progress"] == 1.0
 
 
@@ -337,3 +343,84 @@ def test_a_retry_after_a_spent_budget_runs_on_its_own_budget(cfg, current, bots)
 def test_a_retry_that_spends_its_budget_after_playing_is_no_safe_change(cfg, current, bots):
     out, _, _ = fix_round(cfg, current, [said(THREE_GOOD)], budget_usd=TURN_COST, try_no=1)
     assert out.stopped and out.problem == "no_safe_change"
+
+
+def lines_of(events: list[dict]) -> list[str]:
+    return [e["line"] for e in events if e["line"]]
+
+
+def test_the_round_says_what_it_is_doing_in_order(cfg, current, bots):
+    score, _ = bots
+    score[0] = by_spawn_b
+    _, _, events = fix_round(cfg, current, [said(CALL_1), said(CALL_2)])
+    lines = lines_of(events)
+    assert lines[0] == "Asking the agent for ideas"
+    assert "Idea: move spawn B 6 m right" in lines
+    assert "Asking the agent again, now with what the bots measured" in lines
+    assert lines.index("Bots are playing 3 options side by side") < lines.index(
+        "Asking the agent again, now with what the bots measured"
+    )
+    assert lines[-1] == "Re-test: 3 of 3 played again"
+    assert any(line.startswith("Playing the best 3 options again") for line in lines)
+    for event in events:
+        FixProgress.model_validate(event)
+
+
+def test_tool_calls_show_as_lines_and_move_the_bar_inside_the_ideas_span(cfg, current, bots):
+    score, _ = bots
+    score[0] = lambda layout: (0, 0.5)
+    script = [asks(RULE_CHECK, SIGHT), said(THREE_GOOD)]
+    _, fake, events = fix_round(cfg, current, script)
+    checks = [e for e in events if e["line"] and e["line"].startswith("Checking")]
+    assert [e["line"] for e in checks] == [
+        "Checking: move spawn B 6 m right",
+        "Checking: can near spawn A see near spawn B?",
+    ]
+    assert 0 < checks[0]["progress"] < checks[1]["progress"] <= 0.2
+    assert len(fake.seen) == 2  # the lines add no request
+
+
+def test_a_kept_answer_is_not_asked_again_and_says_so(cfg, current, bots):
+    from app.fixes.memo import CallMemo
+
+    score, _ = bots
+    score[0] = lambda layout: (0, 0.5)
+    memo = CallMemo(cfg.data_dir / "memo.db", "run-1", 1, 0)
+    fix_round(cfg, current, [said(THREE_GOOD)], memo=memo)
+    _, fake, events = fix_round(cfg, current, [], memo=memo)
+    assert fake.seen == [] and REUSED in lines_of(events)
+
+
+def test_a_stop_met_while_the_agent_works_still_keeps_its_answer(cfg, current, bots):
+    from app.fixes.memo import CallMemo
+
+    memo = CallMemo(cfg.data_dir / "memo.db", "run-1", 1, 0)
+    score, _ = bots
+    score[0] = lambda layout: (0, 0.5)
+    fake = FakeLuna(script=[asks(RULE_CHECK), said(THREE_GOOD)])
+
+    class Stopped(Exception):
+        pass
+
+    def stop_on_a_check(event: dict) -> None:
+        if event["line"] and event["line"].startswith("Checking"):
+            raise Stopped
+
+    def llm_for(ledger: RunLedger) -> BaseChatModel:
+        return fake.model_copy(update={"callbacks": [CostCallback(ledger)]})
+
+    with pytest.raises(Stopped):
+        run_fix_round(
+            "run-1",
+            1,
+            PAPER.model_dump(mode="json"),
+            PAPER_CHECK,
+            current,
+            on_event=stop_on_a_check,
+            settings=cfg,
+            llm_for=llm_for,
+            memo=memo,
+            rounds_per_side=ROUNDS,
+            workers=1,
+        )
+    assert len(fake.seen) == 2 and memo.get(0) is not None  # both requests were paid and kept

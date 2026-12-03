@@ -120,6 +120,8 @@ export interface FixProgress {
   options: number | null;
   bot_rounds_done: number | null;
   bot_rounds_total: number | null;
+  /** A new plain-words line of what the agent is doing; null or absent (older runs) when none. */
+  line?: string | null;
 }
 
 export interface RunVersion {

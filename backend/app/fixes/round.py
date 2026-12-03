@@ -13,19 +13,24 @@ from app.fixes.memo import CallMemo
 from app.fixes.outcome import Outcome, outcome_from_rules
 from app.fixes.propose import ROUND_BUDGET_USD, LlmFor, Proposed, propose, round_spent, round_tag
 from app.fixes.rank import ROUNDS_PER_SIDE, BotProgress, BotRound, Option
+from app.fixes.steps import bots_line, idea_line
 from app.layout import Layout
 from app.llm.cost import ledger_for
 from app.rules.base import RuleResult, check
 from app.settings import Settings, get_settings
 
 CALLS = 2  # proposer calls per round; the second sees the first one's measured results
-# Share of the round's progress bar where each step starts: call 1's ideas, its testing, call 2's
-# ideas, its testing, the re-test. A skipped call 2 jumps ahead, so progress only rises.
-_IDEAS = (0.0, 0.45)
-_TESTING = ((0.05, 0.45), (0.5, 0.85))
+# Share of the round's progress bar each step spans: call 1's ideas, its testing, call 2's ideas,
+# its testing, the re-test. A skipped call 2 jumps ahead, so progress only rises. The ideas span
+# fills with the agent's tool calls used, up to this share of it (the answer comes after).
+_IDEAS = ((0.0, 0.2), (0.4, 0.65))
+_TESTING = ((0.2, 0.4), (0.65, 0.85))
 _RETEST = (0.85, 1.0)
+_TOOLS_SHARE = 0.9
 
 Events = Callable[[dict[str, Any]], None]
+REUSED = "Using the agent's earlier answer"
+NOTHING_PLAYED = "No idea could be tested"
 
 
 @dataclass(frozen=True)
@@ -109,9 +114,9 @@ def run_fix_round(
     rules = [RuleResult(**r) for r in check_report["rules"]] if check_report else check(before)
     outcome = outcome_from_rules(rules, playtest, round_no - 1)
 
-    def emit(phase: str, progress: float, **where: int) -> None:
+    def emit(phase: str, progress: float, line: str | None = None, **where: int) -> None:
         if on_event:
-            on_event(fix_progress(round_no, phase, round(progress, 3), **where))  # type: ignore[arg-type]
+            on_event(fix_progress(round_no, phase, round(progress, 3), line, **where))  # type: ignore[arg-type]
 
     def bots_progress(span: tuple[float, float]) -> Callable[[BotProgress], None]:
         def report(p: BotProgress) -> None:
@@ -119,6 +124,7 @@ def run_fix_round(
             emit(
                 p.phase,
                 span[0] + (span[1] - span[0]) * done,
+                bots_line(p.phase, p.bot_rounds_done * p.options // p.bot_rounds_total, p.options),
                 option=p.option,
                 options=p.options,
                 bot_rounds_done=p.bot_rounds_done,
@@ -132,6 +138,19 @@ def run_fix_round(
     earlier: list[dict[str, Any]] = []
     numbered: list[Proposal] = []  # by the bots' proposal number, over both calls
     stopped = None
+    held: list[Exception] = []  # a stop met inside a model call, raised once the call is kept
+
+    def agent_step(span: tuple[float, float]) -> Callable[[str, float], None]:
+        def step(line: str, used: float) -> None:
+            if held:
+                return
+            try:
+                emit("ideas", span[0] + (span[1] - span[0]) * _TOOLS_SHARE * used, line)
+            except Exception as err:  # raising here would drop an answer already paid for
+                held.append(err)
+
+        return step
+
     with BotRound(
         before,
         round_no,
@@ -143,8 +162,10 @@ def run_fix_round(
     ) as bots:
         bots.warm()
         for n in range(CALLS):
-            emit("ideas", _IDEAS[n])
+            emit("ideas", _IDEAS[n][0])
             got = memo.get(n) if memo else None
+            if got:
+                emit("ideas", _IDEAS[n][0], REUSED)
             got = got or propose(
                 run_id,
                 round_no,
@@ -161,9 +182,12 @@ def run_fix_round(
                 pass_no=pass_no,
                 asked=asked,
                 past_fixes=past_fixes,
+                on_step=agent_step(_IDEAS[n]),
             )
             if memo and got.stopped is None:  # a stopped call is asked again on a rerun
                 memo.put(n, got)
+            if held:
+                raise held[0]
             calls.append(got)
             if got.stopped:
                 stopped = got.stopped
@@ -171,6 +195,8 @@ def run_fix_round(
             refusals += got.refusals
             first = len(numbered)
             numbered += got.proposals
+            for p in got.proposals:
+                emit("ideas", _IDEAS[n][1], idea_line(p.actions, before))
             tested = bots.test([p.actions for p in got.proposals], bots_progress(_TESTING[n]))
             for p, why in zip(got.proposals, tested, strict=True):
                 if why:
@@ -182,7 +208,7 @@ def run_fix_round(
         played_any = bool(bots.options)
         best = bots.retest(bots_progress(_RETEST)) if played_any else []
     if not played_any:
-        emit("ideas", 1.0)  # nothing was played: the ideas are all there is
+        emit("ideas", 1.0, NOTHING_PLAYED)  # nothing was played: the ideas are all there is
     failing_now = outcome.failing_ids
     cards = [
         card(i, o, before, failing_now, numbered[o.proposal].reason)

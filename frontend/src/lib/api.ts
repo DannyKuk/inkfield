@@ -164,6 +164,8 @@ export interface LayoutCheck {
   /** Every `must` rule holds. */
   passed: boolean;
   rules: RuleResult[];
+  /** Lines where the themed scenes stand their invisible wall (map edges); none for a closed outline. */
+  barriers?: [Point, Point][];
 }
 
 export interface Check extends LayoutCheck {

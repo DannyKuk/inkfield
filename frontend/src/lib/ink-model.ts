@@ -33,6 +33,8 @@ export const WALL_HEIGHT_M = 3.5;
 export const WALL_THICKNESS_M = 0.4;
 export const LOW_COVER_M = 1.0;
 export const FULL_COVER_M = 2.6;
+export const BARRIER_HEIGHT_M = 1.2;
+export const BARRIER_THICKNESS_M = 0.12;
 const FLOOR_MARGIN_M = 2;
 const FLOOR_DEPTH_M = 0.1;
 const MARKER_RADIUS_M = 2;
@@ -110,10 +112,10 @@ function prism(points: readonly Point[], height: number): ExtrudeGeometry {
 }
 
 /** A wall's footprint: the segment widened to the wall's thickness and lengthened by half of it at each end. */
-export function wallFootprint(a: Point, b: Point): Point[] | null {
+export function wallFootprint(a: Point, b: Point, thickness = WALL_THICKNESS_M): Point[] | null {
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
   if (length < 0.05) return null;
-  const half = WALL_THICKNESS_M / 2;
+  const half = thickness / 2;
   const [ux, uy] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
   const [nx, ny] = [-uy * half, ux * half];
   const [sx, sy] = [a[0] - ux * half, a[1] - uy * half];
@@ -186,9 +188,10 @@ const MARKER_KINDS = [
 
 /**
  * The layout as a pen drawing: flat paper fills with ink edges, and a disc, pin and letter per marker.
+ * `barriers` are the open-edge lines from the check results, drawn as low fences.
  * Node names follow the scene stage's files (`floor`, `wall`, `spawn_a`, ...), so the camera and walk code work on both.
  */
-export function buildInkModel(layout: Drawable, palette: InkPalette): Group {
+export function buildInkModel(layout: Drawable, palette: InkPalette, barriers: readonly (readonly [Point, Point])[] = []): Group {
   const model = new Group();
   model.name = "ink";
   const fill = (color: string) =>
@@ -217,6 +220,14 @@ export function buildInkModel(layout: Drawable, palette: InkPalette): Group {
     const full = cover.height === "full";
     const mesh = new Mesh(prism(cover.points, full ? FULL_COVER_M : LOW_COVER_M), [paper, side]);
     mesh.name = full ? "full_cover" : cover.fence ? "fence" : "low_cover";
+    add(mesh);
+  }
+  // The map's open edges: a low fence the walker stops at, as at the themed scenes' invisible wall.
+  for (const [a, b] of barriers) {
+    const footprint = wallFootprint(a, b, BARRIER_THICKNESS_M);
+    if (!footprint) continue;
+    const mesh = new Mesh(prism(footprint, BARRIER_HEIGHT_M), [paper, side]);
+    mesh.name = "barrier";
     add(mesh);
   }
   model.add(fatLines(edges, palette.ink, "ink_edges"));

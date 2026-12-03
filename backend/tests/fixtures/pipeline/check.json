@@ -1,5 +1,6 @@
 {
  "passed": false,
+ "barriers": [],
  "rules": [
   {
    "id": 1,

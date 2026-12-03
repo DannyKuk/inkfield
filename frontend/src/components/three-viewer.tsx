@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { createApi, type KillZones, type Scene } from "@/lib/api";
+import { createApi, type KillZones, type Point, type Scene } from "@/lib/api";
 import { buildInkModel, buildKillZones, disposeModel } from "@/lib/ink-model";
 import type { Layout } from "@/lib/layout";
 import { loadModel } from "@/lib/load-model";
@@ -58,6 +58,7 @@ export default function ThreeViewer({
   runId,
   scene = null,
   layout = null,
+  barriers = null,
   killZones = null,
   notice = null,
   interrupt,
@@ -67,6 +68,8 @@ export default function ThreeViewer({
   scene?: Scene | null;
   /** The map the ink model is drawn from. */
   layout?: Layout | null;
+  /** The map's open-edge lines from the rule check (of the same layout version), drawn as fences the walker stops at. */
+  barriers?: [Point, Point][] | null;
   killZones?: KillZones | null;
   /** A sheet over the model (the scene is building, failed or out of date); the model stays usable under it. */
   notice?: ReactNode;
@@ -97,7 +100,7 @@ export default function ThreeViewer({
   const version = scene?.layout_version ?? null;
   const fileKey = (name: string) => `${version}/${name}`;
 
-  const ink = useMemo(() => (layout && !layoutProblem(layout) ? buildInkModel(layout, palette) : null), [layout, palette]);
+  const ink = useMemo(() => (layout && !layoutProblem(layout) ? buildInkModel(layout, palette, barriers ?? []) : null), [layout, palette, barriers]);
   useEffect(
     () => () => {
       if (ink) disposeModel(ink);

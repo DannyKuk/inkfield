@@ -25,7 +25,7 @@ function fitWidth(width: number, aspect: number): number {
   return (1.1 * width) / 2 / (HALF_FOV_TAN * Math.max(aspect, 0.1));
 }
 
-// The notes list docks top-left: at most this wide, in a column with an 8 px gap on each side.
+// The notes list docks top-left (where the Rules list is not on screen): at most this wide, in a column with an 8 px gap on each side.
 export const NOTE_LIST_PX = 200;
 export const NOTE_COLUMN_PX = NOTE_LIST_PX + 16;
 

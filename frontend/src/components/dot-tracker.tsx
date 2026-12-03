@@ -44,7 +44,7 @@ export function DotTracker({ dots, boxes }: { dots: readonly InkDot[]; boxes: Mu
 
 /**
  * Shifts the camera's picture without moving the camera (so orbiting still turns about the model): centred in the
- * panel minus the toolbar and hint bands, and minus the notes column while `columnShown`.
+ * panel minus the toolbar and hint bands, and minus the notes list's column while `columnShown`.
  */
 export function ViewOffset({ frame, columnShown }: { frame: { top: number; bottom: number }; columnShown: boolean }) {
   const camera = useThree((state) => state.camera) as PerspectiveCamera;

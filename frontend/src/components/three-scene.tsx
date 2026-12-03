@@ -31,9 +31,9 @@ export interface SceneProps {
   /** The failed rules' own spots: their boxes (page elements, by key) are moved onto them each frame. */
   dots?: readonly InkDot[];
   dotBoxes?: MutableRefObject<Map<string, HTMLElement>>;
-  /** The run view's toolbar and hint bands (px): the default camera keeps them and the notes column free of the model. */
+  /** The run view's toolbar and hint bands (px): the default camera keeps them and the left column free of the model. */
   frame?: { top: number; bottom: number };
-  /** The notes list may be on screen: the model is centred right of its column. */
+  /** The notes list may be on screen (fullscreen, a narrow window): the model is centred right of its column. */
   notesShown?: boolean;
   /** Background colour (sRGB hex); null keeps the canvas clear, so the page behind shows. */
   sky: string | null;

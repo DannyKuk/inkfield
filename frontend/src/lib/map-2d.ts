@@ -166,6 +166,18 @@ export function planRuleMarks(
   return { badges, lines };
 }
 
+/** Kill-zone cell opacity from the quietest to the busiest cell, light enough for the walls to read over it. */
+export const KILL_OPACITY = { min: 0.1, max: 0.5 } as const;
+
+export const killOpacity = (share: number) => KILL_OPACITY.min + (KILL_OPACITY.max - KILL_OPACITY.min) * Math.sqrt(share);
+
+/** The short handwritten note at a picked rule's mark, such as "52.3 m". */
+export function ruleNote(rule: RuleResult): string {
+  if (rule.value === null || !["m", "s", "%"].includes(rule.unit)) return `rule ${rule.id}`;
+  const value = Number.isInteger(rule.value) ? String(rule.value) : rule.value.toFixed(1);
+  return rule.unit === "%" ? `rule ${rule.id}: ${value}%` : `rule ${rule.id}: ${value} ${rule.unit}`;
+}
+
 /** The sentence a marker's tooltip and the list item show. */
 export function ruleText(rule: RuleResult): string {
   return `Rule ${rule.id} (${rule.kind}): ${rule.name}. ${rule.explanation}`;

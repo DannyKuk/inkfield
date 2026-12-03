@@ -104,7 +104,8 @@ test("Save and re-check sends the edit on the version it opened, closes the edit
     ],
   };
   view.rerender(<MapPanel runId="r1" events={[...played, { event: "edited", data: { version: 2 } }]} baseUrl="http://api.test" />);
-  expect(await screen.findByText("Map version 2: Edited")).toBeInTheDocument();
+  expect(await screen.findByText("Map v2")).toBeInTheDocument();
+  expect(screen.getByText("Edited")).toBeInTheDocument();
   vi.restoreAllMocks();
 });
 

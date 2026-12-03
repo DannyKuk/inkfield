@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { Cover, Wall } from "@/lib/layout";
 
 export const WALL_M = 0.4;
@@ -10,18 +11,67 @@ export const MARKERS = [
   { key: "objective", label: "X", name: "Objective X", fill: "fill-emerald-700 dark:fill-emerald-500" },
 ] as const;
 
+type Pt = readonly [number, number];
+
+/** A fence's rail: the centre line along its footprint's longest edge, and posts at most 2.5 m apart. */
+export function fenceRail(points: readonly Pt[]): { from: Pt; to: Pt; posts: Pt[] } {
+  let d: Pt = [1, 0];
+  let longest = 0;
+  points.forEach((p, i) => {
+    const q = points[(i + 1) % points.length];
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (len > longest) [longest, d] = [len, [(q[0] - p[0]) / len, (q[1] - p[1]) / len]];
+  });
+  const n: Pt = [-d[1], d[0]];
+  const along = points.map(([x, y]) => x * d[0] + y * d[1]);
+  const across = points.reduce((sum, [x, y]) => sum + x * n[0] + y * n[1], 0) / points.length;
+  const at = (t: number): Pt => [d[0] * t + n[0] * across, d[1] * t + n[1] * across];
+  const [lo, hi] = [Math.min(...along), Math.max(...along)];
+  const gaps = Math.max(1, Math.ceil((hi - lo) / 2.5));
+  return { from: at(lo), to: at(hi), posts: Array.from({ length: gaps + 1 }, (_, i) => at(lo + ((hi - lo) * i) / gaps)) };
+}
+
+/** Full cover is solid ink, low cover is hatched, an approved fence is a rail with posts. */
 export function CoverShape({ cover }: { cover: Cover }) {
+  const hatch = `hatch-${useId().replace(/:/g, "")}`;
+  if (cover.fence) {
+    const { from, to, posts } = fenceRail(cover.points);
+    return (
+      <g data-kind={`cover-${cover.height}`} data-fence="true">
+        <line x1={from[0]} y1={from[1]} x2={to[0]} y2={to[1]} strokeWidth={0.22} className="stroke-foreground" />
+        {posts.map(([x, y], i) => (
+          <rect key={i} x={x - 0.3} y={y - 0.3} width={0.6} height={0.6} className="fill-foreground" />
+        ))}
+      </g>
+    );
+  }
+  if (cover.height === "full") {
+    return (
+      <polygon
+        data-kind="cover-full"
+        points={pointsAttr(cover.points)}
+        strokeWidth={0.2}
+        strokeLinejoin="round"
+        className="fill-foreground stroke-foreground"
+      />
+    );
+  }
   return (
-    <polygon
-      data-kind={`cover-${cover.height}`}
-      points={pointsAttr(cover.points)}
-      strokeWidth={0.2}
-      strokeLinejoin="round"
-      className={
-        cover.height === "full" ? "fill-foreground/45 stroke-foreground" : "fill-foreground/10 stroke-foreground/70"
-      }
-      strokeDasharray={cover.height === "full" ? undefined : "0.6 0.4"}
-    />
+    <>
+      <defs>
+        <pattern id={hatch} width={0.9} height={0.9} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <line x1={0} y1={0} x2={0} y2={0.9} strokeWidth={0.16} className="stroke-foreground/70" />
+        </pattern>
+      </defs>
+      <polygon
+        data-kind="cover-low"
+        points={pointsAttr(cover.points)}
+        fill={`url(#${hatch})`}
+        strokeWidth={0.2}
+        strokeLinejoin="round"
+        className="stroke-foreground"
+      />
+    </>
   );
 }
 

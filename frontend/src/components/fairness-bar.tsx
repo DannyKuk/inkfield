@@ -49,7 +49,7 @@ export function FairnessBar({
         <span className="flex items-baseline gap-1.5">
           {word ? (
             <>
-              <span className={cn("hand-note text-base", word === "Fair" ? "text-ok" : "text-primary")}>{word}</span>
+              <span className={cn("font-hand text-base leading-tight font-bold", word === "Fair" ? "text-ok" : "text-primary")}>{word}</span>
               <span className="font-semibold tabular-nums">{percent(rate!)}%</span>
               {range && <span className="text-xs text-muted-foreground tabular-nums">{range}</span>}
             </>

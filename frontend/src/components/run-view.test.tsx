@@ -27,7 +27,7 @@ test("shell shows the header, the five stages, the model and the plan sheet", ()
   for (const stage of ["Read", "Check", "Playtest", "Fix rounds", "Scene"]) {
     expect(screen.getByText(stage)).toBeInTheDocument();
   }
-  expect(screen.getByRole("region", { name: "2D map" })).toHaveTextContent("The map appears here once the sketch is read.");
+  expect(screen.getByRole("region", { name: "Plan and rules" })).toHaveTextContent("The map appears here once the sketch is read.");
   expect(screen.getByRole("region", { name: "3D model" })).toContainElement(screen.getByText("3D test scene"));
   expect(screen.queryByRole("note")).not.toBeInTheDocument();
   expect(screen.getByRole("main")).toHaveAttribute("data-layout", "model");
@@ -39,7 +39,7 @@ test("without WebGL the model is never mounted and the plan takes its place with
   expect(screen.queryByText("3D test scene")).not.toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "3D model" })).not.toBeInTheDocument();
   expect(screen.getByRole("note")).toHaveTextContent("The 3D model needs WebGL");
-  expect(screen.getByRole("region", { name: "2D map" })).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Plan and rules" })).toBeInTheDocument();
   expect(screen.getByRole("main")).toHaveAttribute("data-webgl", "off");
 });
 

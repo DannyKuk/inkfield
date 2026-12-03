@@ -560,3 +560,23 @@ The paper sample's recorded snaps take 0.25 s each (the cover beside X 0.7 s).
 **Decision (2026-12-02; the user chose the tool reporting validation's own reason with no hint, the name `breaks` came out of review):** `rule_check` replied clean to spots that validation then refused (7 of the 11 refusals in the recorded runs had been checked first). Its reply now adds a `breaks` line, validation's own one-line reason, when the checked actions break a spot limit: on or under 2 m from a wall or cover, a new cover or wall under 4 m from a spawn or X, a move over the cap (also off the map and the `outside` answers). It reads the first reason validation gives (`check_spots` on the map the questions were asked on), so the tool and a later refusal say the same words. **Why `breaks`, not `refused`:** the round may still move a spot that is close enough ([snap](#a-refused-spot-snaps-to-the-nearest-valid-one-505)), so the proposal is not always refused; on the paper run 3 of 4 spot cases snap. The line states a fact that holds either way: this is the limit the spot breaks. A spot that is the wrong one, or too far to snap, is refused. No hint, no nearest spot and no snapping in the tool. The reply is otherwise unchanged and the tool's description text too. A rule made worse is still shown by the rules in the reply, not as `breaks`. Code: `FixTools.rule_check`. Tests: `test_fix_tools.py`, and `asked` reaching the tool in `test_fix_propose.py` and `test_fix_round.py`.
 
 **On the recordings (replay, re-recorded 2026-12-02):** 10 of the paper run's 26 `rule_check` replies and 2 of X near B's 15 carry `breaks`, none of no cover on A's 37. Validation then refuses 0 proposals in all three runs (paper 5 → 0, X near B 3 → 0). Only 3 recordings changed ([fix runs](../evals/fix-runs.md)).
+
+## Options that differ only in the amount and play the same make one card (#588)
+
+**Why:** in a live run on the whiteboard sample, round 3 showed "Shrink cover 2 to 50%", "to 75%" and "to 80%" with the same numbers to the last digit. Each shrink is applied: the three After maps differ, and the mini map draws each one's own (cover 2 is 1.3, 1.9 and 2.0 m wide, a few pixels apart on an 80 m map). The bots play them the same because low cover 2 stands behind X, away from every lane: no bot comes within 5 m of its centre, and the map with cover 2 removed plays the same rounds. Every option of a round plays on the same seeds, so the three re-tests (seed 1350, 4000 rounds per side) are identical, and replaying them gives the live run's numbers (52.9% / 46.2%). The shrink has no bug.
+
+**Rule (2026-12-03):** before the cards are made, a re-tested option is dropped when an earlier one in rank order changes the same things (the same action kinds on the same cover, wall or spawn, in the same order) by another amount, and has exactly the same bot results (every number of the play), failing must rules count, change cost to 2 decimals, as the card shows it, and fixed rules. The first in rank order stays, so the top card never changes. A new cover or wall has no target, so two of them differ only in where and how big. Code: `distinct` in `app/fixes/cards.py`, called where `run_fix_round` makes the cards.
+
+### Cases
+
+| # | Options | Same play, cost, fixes? | Cards |
+|---|---|---|---|
+| D1 | Shrink cover 2 to 50%, 75%, 80% (whiteboard round 3) | yes | one: the first in rank order |
+| D2 | Shrink cover 2 to 50% and 75% | play differs in any number | two |
+| D3 | Shrink cover 2 and move cover 2 | yes | two: different actions |
+| D4 | Shrink cover 2 and shrink cover 3 | yes | two: different covers |
+| D5 | Shrink cover 2 to 50% and 75% | cost or failing count differs | two |
+| D6 | Shrink cover 2 to 50% and 75% | the fixed rules differ | two |
+| D7 | Spawn B 6 m right, and 5.9 m right and 1 m down | yes (costs 2.5 and 2.496: 2.5 to 2 decimals, as the card shows it) | one: the one ranked first |
+
+Follow-up: [#589](https://github.com/DannyKuk/map-prototyper/issues/589) (confirmed 2026-12-03): near-duplicates merge before the re-test, so the freed place goes to the next idea.

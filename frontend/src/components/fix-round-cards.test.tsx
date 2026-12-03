@@ -339,6 +339,14 @@ test("the escalation line shows above the cards and above the problem", () => {
   expect(screen.getByText(round1.escalation).compareDocumentPosition(problem) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
+test("the numbers behind the short line sit behind a Details fold", () => {
+  show({ ...round1, escalation: "Rules 3 and 12 still fail.", escalation_details: "Rule 3 still fails (3.8 s); rule 12 still fails (62%)." });
+  const details = screen.getByText("Details").closest("details");
+  expect(details).not.toBeNull();
+  expect(details).not.toHaveAttribute("open");
+  expect(screen.getByText(/62%/)).toBeInTheDocument();
+});
+
 // Keys. jsdom does not turn Enter into a click, so Enter is checked as focus on Approve (the native click).
 const press = (key: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(document.body, { key, ...init });
 

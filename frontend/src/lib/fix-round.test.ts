@@ -6,6 +6,8 @@ import type { Layout } from "@/lib/layout";
 import fixture from "./fix-round.fixture.json";
 import {
   botsShare,
+  withBotsRule,
+  ROUND_NAMES,
   cardLanes,
   costText,
   COST_TIP,
@@ -245,4 +247,21 @@ test("the change-cost hover quotes the base costs of the fix-round config", () =
   const wall = span(["add_wall", "shorten_wall", "open_gap", "remove_wall"]);
   expect(COST_TIP).toContain(`spawn ${value("move_spawn")}, X ${value("move_objective")}, cover ${cover}, wall ${wall}.`);
   expect(COST_TIP).toContain(`adds 1 for every ${value("metres_per_point")} m moved`);
+});
+
+test("rule 12 joins the rules as a failing must rule when the bots find the map unfair", () => {
+  const unfair = { fair: false, normal: { a_win_rate: 0.62 }, swapped: { a_win_rate: 0.6 }, spawn_a_win_rate: 0.61 } as never;
+  const fair = { fair: true, normal: { a_win_rate: 0.5 }, swapped: { a_win_rate: 0.5 }, spawn_a_win_rate: 0.5 } as never;
+  const listed = withBotsRule([], unfair);
+  expect(listed).toHaveLength(1);
+  expect(listed[0]).toMatchObject({ id: 12, kind: "must", passed: false });
+  expect(listed[0].explanation).toContain("leans A");
+  expect(withBotsRule([], fair)).toEqual([]);
+  expect(withBotsRule([], null)).toEqual([]);
+});
+
+test("each round has one name, in the loading title too", async () => {
+  const { KIND_NAME } = await import("@/lib/fix-progress");
+  expect(KIND_NAME).toBe(ROUND_NAMES);
+  expect(ROUND_NAMES.obstacles).toBe("Obstacles");
 });

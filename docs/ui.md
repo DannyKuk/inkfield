@@ -310,13 +310,14 @@ Purpose: after each fix round, pick one of 1-3 bot-checked options, skip, or sto
   - **Problem states** come from `problem`, not from an empty `options` list. "This round couldn't finish" (red Alert): Try again and Skip. "No safe change found in this round": Skip only, no Stop. The header says "The map stays as it was." in both; only `S` works there.
   - **Reload:** a pending approval comes back by itself: the events replay, and a question that is the newest event opens its dialog (cards or problem state), answered with the same `interrupt_id`. Covered by tests in `run-view.events.test.tsx`.
 - **Approve:** the layout changes, the rules and the playtest re-run, and the next round starts if the goal (rules met, rule 12) is still missed. **Skip:** the round ends with no change; the agent moves on to the next round. **Stop:** Dialog "Keep the map as it is now?" ends fix rounds.
-- **Escalation message** (when the cheaper rounds could not reach the goal), an Alert above the cards:
+- **Escalation message** (when the cheaper rounds could not reach the goal), an Alert above the cards: one short line, the numbers behind it in a Details fold (`escalation_details`). The rounds are named Spawns, Objective, Obstacles, Structure everywhere. Rule 12 shows in the Rules list, failing, when the bots find the map unfair:
 
 ```
 +--------------------------------------------------------------------+
-| (i) Moving spawns and X wasn't enough: rule 5 still fails (X is    |
-|     seen from spawn A). Round 3 may change cover: add, shrink or   |
-|     move it. Cost is 3-4 per change.                               |
+| (i) Moving spawns and X wasn't enough: rules 5 and 12 still fail.  |
+|     Round 3 may change cover: add, shrink or move cover. Cost is   |
+|     3-4 per change.                                                |
+|     > Details  (the numbers behind each rule, folded)              |
 +--------------------------------------------------------------------+
 ```
 
@@ -435,7 +436,7 @@ Built from the Ink studio mockups (tabs "Questions" and "Fix rounds"); where thi
 
 - **Every question is pick, then Send.** Outside, room or block, and the plain choices show cards; nothing is sent until Send answer, and nothing is preselected (the reader's lean is only a hint). Each card draws what the answer does. The letter questions already worked this way. The skip stays a separate button.
 - **Dialog header:** a small eyebrow line, the title, one quiet sentence and a rule under it (`DialogHead`), also on the Stop fixing and shortcuts dialogs. Esc or the close button hides the dialog; the run stays paused and the stage strip shows Answer question.
-- **Letter or wall:** two example drawings first (just the letter, keep the wall), then each letter as a wider picture of the sketch with the letter's box drawn on it, the two buttons, and what the map gets. The picture is a small JPEG the server cuts round each mark (`context_image`); an older server sends only the tight cutout and that is shown instead. "Which mark is which?" shows the same wider picture for each mark. Each mark also gets a small "on the map" picture: the reading's walls with a ring at the mark. Lanes a move changes are #549.
+- **Letter or wall:** two example drawings first (just the letter, keep the wall), then each letter as a wider picture of the sketch with the letter's box drawn on it (thick magenta, white edge), the two buttons, and what the map gets. The picture is a small JPEG the server cuts round each mark (`context_image`); an older server sends only the tight cutout and that is shown instead. "Which mark is which?" shows the same wider picture for each mark. Each mark also gets a small "on the map" picture: the reading's walls with a ring at the mark. Lanes a move changes are #549.
 - **Fix rounds open in a dialog over the model** ([#583](#run-view-the-map-stays-big-583-586); first built as a tray docked under the model, which shrank it). The dialog holds a sheet: title, the rules that still fail as chips (red solid for a must rule, amber dashed for a suggestion; hover for the rule's name and the check's words), the escalation line, the cards, then "Nothing on your map changes until you approve" with Skip and Stop fixing. The working round (progress) is a small card floating over the map before the cards.
 - **A card** has the option's name, a Now/After switch over one map (After first), the reason in handwriting, the rules it fixes as green chips, the two win rates as fairness bars, then Kills near X and Change cost, each with a hover. The Now map draws the line of each rule the option clears (rules 2, 5 and 8: the sight line, dashed; rule 11: the two walks to X, dotted), with a caption ([decision](decisions/fix-card-lines.md)). The failing rule 12 chip says today's share ("Bots: leans A, 69.0%") and the Kills hover today's kills ("Today: 31%."). Hovering or focusing a card shows its After on the ink model above, with "After: <name>"; leaving shows Now. Clicking a card does nothing; keys stay: 1-4 pick, Enter approves the picked card, S skips.
 - **The keys are global while the cards are open**, so they pause while the model has the pointer (S is walk back); a hidden dialog has no cards, so S and 1-3 do nothing then. A round's question that arrives while the editor is open opens over it, as before.

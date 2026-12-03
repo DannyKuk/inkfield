@@ -62,6 +62,7 @@ def test_d1_the_live_runs_round_3_re_test_makes_one_card(shrinks):
         for n, o in enumerate(shrinks):
             cost = change_cost(WHITEBOARD, o.actions)
             bots.options.append(replace(o, proposal=n, cost=cost, rules=None))
+        bots.best = lambda: bots.options  # as before the near-duplicate merge
         again = bots.retest()
     assert [o.playtest.rounds for o in again] == [4000] * 3
     assert again[0].playtest == again[1].playtest == again[2].playtest

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, expect, test, vi } from "vitest";
 import type { RunEvent } from "@/lib/api";
 import { done, finished, setupMapApi, started } from "./map-panel.fixtures";
+import fixture from "@/lib/fix-round.fixture.json";
 import { RunView } from "./run-view";
 
 vi.mock("@/components/three-panel", () => ({ ThreePanel: () => <div>3D test scene</div> }));
@@ -17,14 +18,52 @@ const follow = (events: RunEvent[]) => {
 
 beforeEach(() => follow([]));
 
-test("an open panel sits after the fix progress, so it never covers its Stop fixing button", async () => {
+const strip = () => within(screen.getByRole("navigation", { name: "Stages" }));
+const fixAsk = { ...fixture.round1, interrupt_id: "q1" };
+const askEvents = (): RunEvent[] => [
+  started("read"),
+  finished("read"),
+  started("check"),
+  finished("check"),
+  finished("playtest"),
+  started("propose_fixes"),
+  finished("propose_fixes"),
+  started("approve"),
+  { event: "question", data: fixAsk } as RunEvent,
+];
+
+test("while a fix round works the panel can't open: its Stop fixing button stays reachable", () => {
   follow([started("read"), finished("read"), started("check"), finished("check"), finished("playtest"), started("propose_fixes")]);
   render(<RunView runId="r1" />);
-  fireEvent.click(screen.getByRole("button", { name: /^Check/ }));
-  const panel = await screen.findByRole("region", { name: "Check details" });
-  const progress = screen.getByLabelText("Fix round progress", { selector: "[data-slot=card]" });
   expect(screen.getByRole("button", { name: "Stop fixing" })).toBeInTheDocument();
-  expect(progress.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(strip().queryAllByRole("button")).toHaveLength(0);
+  expect(screen.queryByRole("region", { name: /details$/ })).not.toBeInTheDocument();
+});
+
+test("a panel open when a fix round starts closes, and does not come back when the round ends", async () => {
+  const before: RunEvent[] = [started("read"), finished("read"), started("check"), finished("check"), finished("playtest")];
+  follow(before);
+  const { rerender } = render(<RunView runId="r1" />);
+  fireEvent.click(strip().getByRole("button", { name: /^Check/ }));
+  expect(await screen.findByRole("region", { name: "Check details" })).toBeInTheDocument();
+
+  follow([...before, started("propose_fixes")]);
+  rerender(<RunView runId="r1" />);
+  expect(screen.queryByRole("region", { name: "Check details" })).not.toBeInTheDocument();
+
+  follow(before);
+  rerender(<RunView runId="r1" />);
+  expect(screen.queryByRole("region", { name: "Check details" })).not.toBeInTheDocument();
+  expect(strip().getByRole("button", { name: /^Check/ })).toHaveAttribute("aria-expanded", "false");
+});
+
+test("with the round's cards in the tray the stages stay plain and no panel covers them", async () => {
+  follow(askEvents());
+  run.current.question = fixAsk;
+  render(<RunView runId="r1" />);
+  expect(await screen.findAllByTestId("fix-card")).toHaveLength(2);
+  expect(strip().queryAllByRole("button")).toHaveLength(0);
+  expect(screen.queryByRole("region", { name: /details$/ })).not.toBeInTheDocument();
 });
 
 test("starting to edit closes the panel, and the stages stay plain while editing", async () => {

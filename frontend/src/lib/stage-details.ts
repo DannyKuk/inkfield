@@ -13,7 +13,7 @@ import {
 } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import { fairness } from "@/components/fairness-bar";
-import { costText, ROUND_NAMES, stillFailing } from "@/lib/fix-round";
+import { costText, ROUND_NAMES } from "@/lib/fix-round";
 import { plainRuleWords } from "@/lib/map-2d";
 import { allFenced, FENCE_ALL, type RoundEntry } from "@/lib/round-history";
 import { themeLabel } from "@/lib/scene-view";
@@ -113,6 +113,13 @@ export function checkFound(check: Check, versions: readonly RunVersion[]): Check
     passing,
     total: check.rules.length,
   };
+}
+
+/** "Rule 3 still fails", "Rules 3 and 12 still fail"; empty for none. */
+function stillFailing(ids: readonly number[]): string {
+  if (!ids.length) return "";
+  if (ids.length === 1) return `Rule ${ids[0]} still fails`;
+  return `Rules ${ids.slice(0, -1).join(", ")} and ${ids.at(-1)} still fail`;
 }
 
 const list = (items: string[]) => (items.length < 3 ? items.join(" and ") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { CheckIcon, CircleIcon, LoaderCircleIcon } from "lucide-react";
 import { StopFixingDialog } from "@/components/stop-fixing-dialog";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Sheet } from "@/components/sheet";
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
 import { KIND_NAME, type FixPhase, type FixRoundView } from "@/lib/fix-progress";
 
@@ -49,61 +49,58 @@ export function FixProgress({
   const [confirming, setConfirming] = useState(false);
 
   return (
-    <Card size="sm" aria-label="Fix round progress" className="gap-3 px-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <h2 className="text-sm font-medium">{title}</h2>
-        {view.round !== null && (
-          <p className="text-xs text-muted-foreground">
-            {view.round - 1} of {view.rounds} rounds done
-          </p>
-        )}
+    <Sheet
+      title={title}
+      meta={view.round !== null ? `${view.round - 1} of ${view.rounds} rounds done` : undefined}
+      className="w-full"
+    >
+      <div className="flex flex-col gap-3 p-3.5">
+        <ol className="grid gap-3 sm:grid-cols-3">
+          {PHASES.map((phase, i) => {
+            const state: StepState = i < at ? "done" : i === at ? "active" : "waiting";
+            const text = detail(view, phase.key, state);
+            return (
+              <li
+                key={phase.key}
+                data-phase={phase.key}
+                data-state={state}
+                aria-current={state === "active" ? "step" : undefined}
+                className="flex items-start gap-2 text-sm"
+              >
+                {state === "done" ? (
+                  <CheckIcon className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden />
+                ) : state === "active" ? (
+                  <LoaderCircleIcon className="mt-0.5 size-4 shrink-0 animate-spin text-primary" aria-hidden />
+                ) : (
+                  <CircleIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                )}
+                <span className={state === "waiting" ? "text-muted-foreground" : "font-medium"}>
+                  {phase.name}
+                  {text && <span className="block text-xs font-normal text-muted-foreground">{text}</span>}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+
+        <Progress value={percent} aria-label="Fix round progress">
+          <ProgressLabel className="sr-only">Round progress</ProgressLabel>
+          <ProgressValue className="ml-0 text-xs" />
+        </Progress>
       </div>
 
-      <ol className="grid gap-2 sm:grid-cols-3">
-        {PHASES.map((phase, i) => {
-          const state: StepState = i < at ? "done" : i === at ? "active" : "waiting";
-          const text = detail(view, phase.key, state);
-          return (
-            <li
-              key={phase.key}
-              data-phase={phase.key}
-              data-state={state}
-              aria-current={state === "active" ? "step" : undefined}
-              className="flex items-start gap-2 text-sm"
-            >
-              {state === "done" ? (
-                <CheckIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-              ) : state === "active" ? (
-                <LoaderCircleIcon className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
-              ) : (
-                <CircleIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-              )}
-              <span className={state === "waiting" ? "text-muted-foreground" : undefined}>
-                {phase.name}
-                {text && <span className="block text-xs text-muted-foreground">{text}</span>}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-
-      <Progress value={percent} aria-label="Fix round progress">
-        <ProgressLabel className="sr-only">Round progress</ProgressLabel>
-        <ProgressValue className="ml-0 text-xs" />
-      </Progress>
-
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p role="status" className="text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3.5 py-2.5">
+        <p role="status" className={stopping ? "hand-note text-sm" : "text-sm text-muted-foreground"}>
           {stopping
             ? "Stopping after this round. It still runs to its end."
             : "The options appear together when the round is done."}
         </p>
         {stopping ? (
-          <Button size="sm" variant="outline" onClick={onKeep}>
+          <Button variant="outline" onClick={onKeep}>
             Keep fixing
           </Button>
         ) : (
-          <Button size="sm" variant="outline" onClick={() => setConfirming(true)}>
+          <Button variant="outline" onClick={() => setConfirming(true)}>
             Stop fixing
           </Button>
         )}
@@ -116,6 +113,6 @@ export function FixProgress({
           onStop();
         }}
       />
-    </Card>
+    </Sheet>
   );
 }

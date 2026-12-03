@@ -1,14 +1,8 @@
 "use client";
 
+import { DialogHead } from "@/components/dialog-head";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 
 /** Asks before fix rounds end; Cancel leaves everything as it was. */
 export function StopFixingDialog({
@@ -23,10 +17,10 @@ export function StopFixingDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton={false} className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Keep the map as it is now?</DialogTitle>
-          <DialogDescription>No more fix rounds run. The 3D scene is built from the map as it is now.</DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          title="Keep the map as it is now?"
+          description="No more fix rounds run. The 3D scene is built from the map as it is now."
+        />
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel

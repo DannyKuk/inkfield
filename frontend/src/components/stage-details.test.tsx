@@ -354,3 +354,16 @@ test("fix rounds: a failed stage log says so, with Try again", async () => {
   expect(alert).toHaveTextContent("The rounds couldn't be loaded");
   expect(within(alert).getByRole("button", { name: "Try again" })).toBeInTheDocument();
 });
+
+test("fix rounds: once the stage log is in and no round was approved (Stop at round 1), it says so instead of loading", async () => {
+  api.stages = [
+    { stage: "approve", round: 1, layout_version: 1, outcome: "asked" },
+    { stage: "approve", round: 1, layout_version: 1, outcome: "done" },
+  ];
+  // The scene is still building: its row is not in the log yet, so the history has no entry.
+  const events = [...done("read", "check", "playtest", "propose_fixes", "approve"), started("scene")];
+  render(<Harness events={events} first="fix" />);
+  const body = await found("Fix rounds");
+  expect(await within(body).findByText("No round was approved.")).toBeInTheDocument();
+  expect(within(body).queryByText("Loading the rounds…")).not.toBeInTheDocument();
+});

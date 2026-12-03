@@ -257,7 +257,8 @@ function FixFound({ runId, events, results, note }: { runId: string; events: rea
   return (
     <>
       <p className="text-sm font-semibold">{note}</p>
-      {lines.length === 0 && <Wait>Loading the rounds…</Wait>}
+      {lines.length === 0 &&
+        (history.loaded ? <p className="text-sm text-muted-foreground">No round was approved.</p> : <Wait>Loading the rounds…</Wait>)}
       <ol className="flex flex-col">
         {lines.map((line) => (
           <li key={line.key} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 border-t border-dashed py-2 first:border-t-0 first:pt-0 text-sm">

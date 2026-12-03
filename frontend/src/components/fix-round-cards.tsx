@@ -26,7 +26,13 @@ interface FixRoundCardsProps {
   onAnswer: (answer: string) => void;
 }
 
-const COLUMNS = { 1: "md:grid-cols-1", 2: "md:grid-cols-2", 3: "md:grid-cols-3", 4: "md:grid-cols-2" } as const;
+// Cards stay map-sized: one or two options do not stretch across the tray.
+const COLUMNS = {
+  1: "md:grid-cols-[minmax(0,24rem)]",
+  2: "md:grid-cols-[repeat(2,minmax(0,24rem))]",
+  3: "md:grid-cols-3",
+  4: "md:grid-cols-[repeat(2,minmax(0,24rem))]",
+} as const;
 
 interface Rules {
   names: ReadonlyMap<number, string>;
@@ -172,7 +178,10 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
               <AlertDescription>{problem.text}</AlertDescription>
             </Alert>
           ) : cards ? (
-            <ul className={`grid items-stretch gap-3 ${COLUMNS[Math.min(options.length, 4) as 1 | 2 | 3 | 4]}`}>
+            <ul
+              data-columns={Math.min(options.length, 4)}
+              className={`grid items-stretch gap-3 ${COLUMNS[Math.min(options.length, 4) as 1 | 2 | 3 | 4]}`}
+            >
               {options.map((option, i) => (
                 <li key={option.id} className="flex min-w-0">
                   <OptionCard

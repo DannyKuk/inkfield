@@ -22,13 +22,13 @@ function Entry({ entry }: { entry: RoundEntry }) {
   return (
     <li
       data-round={entry.round}
-      className="grid grid-cols-[3.5rem_1fr_auto] items-baseline gap-x-3 border-b border-dashed px-3.5 py-2 text-sm last:border-b-0"
+      className="grid grid-cols-[4.75rem_1fr_auto] items-baseline gap-x-3 border-b border-dashed px-3.5 py-2 text-sm last:border-b-0"
     >
       <span className="eyebrow">{entry.openings ? "Fences" : `Round ${entry.round}`}</span>
       <span>
         {what && <b className="font-semibold">{what}</b>}
         {approved ? (
-          !all && entry.label && ` ${entry.label}`
+          !all && entry.label && `${what ? ": " : ""}${entry.label}`
         ) : (
           <span className="text-muted-foreground">
             {what && ": "}

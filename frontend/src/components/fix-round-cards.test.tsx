@@ -106,20 +106,21 @@ test("the Now map draws the long sight line a fix is for", async () => {
 
 test("cards sit side by side from md and stack below it", () => {
   show(round1);
-  expect(cards()[0].closest("ul")).toHaveClass("md:grid-cols-2", "grid");
+  expect(cards()[0].closest("ul")).toHaveAttribute("data-columns", "2");
+  expect(cards()[0].closest("ul")).toHaveClass("grid");
 });
 
 test("three options sit in three columns", () => {
   const three = { ...round1, options: [...round1.options, { ...round1.options[0], id: "third", label: "Move spawn B 2 m down" }] };
   show(three);
   expect(cards()).toHaveLength(3);
-  expect(cards()[0].closest("ul")).toHaveClass("md:grid-cols-3");
+  expect(cards()[0].closest("ul")).toHaveAttribute("data-columns", "3");
 });
 
 test("one good option is one card in one column, with the keys hint for 1", () => {
   const onAnswer = show({ ...round1, options: [round1.options[0]] });
   expect(cards()).toHaveLength(1);
-  expect(cards()[0].closest("ul")).toHaveClass("md:grid-cols-1");
+  expect(cards()[0].closest("ul")).toHaveAttribute("data-columns", "1");
   expect(screen.getByText(/Keys: 1 to pick an option/)).toBeInTheDocument();
   fireEvent.click(within(cards()[0]).getByRole("button", { name: "Approve" }));
   expect(onAnswer).toHaveBeenCalledWith(round1.options[0].id);

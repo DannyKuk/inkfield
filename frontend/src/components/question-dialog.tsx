@@ -381,7 +381,7 @@ function LetterWallForm({ question, sending, failed, onAnswer }: FormProps) {
       </ul>
       <ul className="flex flex-col gap-3">
         {marks.map((m) => (
-          <li key={m.id} className="grid grid-cols-[9rem_1fr_auto] items-center gap-3">
+          <li key={m.id} className="grid grid-cols-[11rem_1fr_auto] items-center gap-3">
             <Crop src={m.contextImage || m.image} alt={`The ${m.letter} and the sketch round it`} />
             <div className="flex flex-col items-start gap-2">
               <span className="font-heading text-sm font-semibold">The {m.letter}</span>

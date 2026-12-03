@@ -32,6 +32,16 @@ def in_band(step: Step) -> bool:
     return all(0.45 <= s <= 0.55 for s in step.shares)
 
 
+def assert_says_what_it_does(done: FixRun) -> None:
+    """The replayed rounds sent plain-words lines: the agent's request, its ideas, the bots."""
+    lines = done.lines
+    assert lines and all(isinstance(line, str) and line for line in lines)
+    assert any(line.startswith("Asking the agent for ideas") for line in lines)
+    assert any(line.startswith("Idea: ") for line in lines)
+    assert any(line.startswith("Bots ") for line in lines)
+    assert any(line.startswith("Re-test") for line in lines)
+
+
 def test_paper_moves_both_spawns_and_x_and_meets_the_goal_in_round_3(tmp_path):
     done = run("paper", tmp_path)
     steps, drawn = done.steps, load_map("paper")
@@ -53,6 +63,7 @@ def test_paper_moves_both_spawns_and_x_and_meets_the_goal_in_round_3(tmp_path):
     assert all(s.layout["walls"] == drawn["walls"] for s in steps)
     assert (done.status, done.note) == (RunStatus.DONE, None)
     assert sum(s.requests for s in steps) == 23
+    assert_says_what_it_does(done)
     assert done.cost_usd == pytest.approx(PAPER_COST, abs=1e-6)
 
 

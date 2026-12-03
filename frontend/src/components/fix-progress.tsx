@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckIcon, CircleIcon, LoaderCircleIcon } from "lucide-react";
 import { StopFixingDialog } from "@/components/stop-fixing-dialog";
 import { Button } from "@/components/ui/button";
@@ -20,11 +20,26 @@ function detail(view: FixRoundView, phase: FixPhase, state: StepState): string {
   }
   if (state !== "active") return ""; // the option counter belongs to the phase that is running
   const parts = [];
+  // One after another there is a number; side by side (no number) the options are counted.
   if (view.option && view.options) parts.push(`option ${view.option} of ${view.options}`);
+  else if (view.options) parts.push(`${view.options} ${view.options === 1 ? "option" : "options"}`);
   if (view.botDone !== null && view.botTotal) parts.push(`${view.botDone} of ${view.botTotal} bot rounds`);
-  // The bots play the options side by side, so the count moves each time an option finishes.
-  if (view.botDone === 0) parts.push("counts up as each option finishes");
+  // The bots play the options side by side, so the count moves each time a part of an option finishes.
+  if (view.botDone === 0) parts.push("counts up after each finished part");
   return parts.join(", ");
+}
+
+const SHOW_SECONDS_AFTER = 5;
+
+/** Seconds since this line arrived; it is keyed by the line, so a new line starts it again. */
+function Waited() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return seconds >= SHOW_SECONDS_AFTER ? <span className="ml-1 text-xs tabular-nums">{seconds} s</span> : null;
 }
 
 /** What the working fix round is doing, with Stop fixing. */
@@ -82,6 +97,28 @@ export function FixProgress({
             );
           })}
         </ol>
+
+        {view.lines.length > 0 && (
+          <ul aria-label="What the agent is doing" aria-live="polite" className="flex flex-col gap-1 text-sm">
+            {view.lines.map((line, i) => {
+              const newest = i === view.lines.length - 1;
+              return (
+                <li
+                  key={view.lineCount - view.lines.length + i}
+                  data-newest={newest ? "true" : undefined}
+                  className={newest ? "font-medium" : "text-muted-foreground"}
+                >
+                  {line}
+                  {newest && (
+                    <span aria-hidden="true" className="text-muted-foreground">
+                      <Waited key={view.lineCount} />
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
 
         <Progress value={percent} aria-label="Fix round progress">
           <ProgressLabel className="sr-only">Round progress</ProgressLabel>

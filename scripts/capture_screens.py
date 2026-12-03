@@ -30,7 +30,7 @@ def slug(text: str) -> str:
 
 
 def answer_tray(page: Page, out: Path, flow: str, seen: set[str]) -> bool:
-    """Fix rounds and the Openings step wait in the tray under the model: save it once, then approve."""
+    """Fix rounds and the Openings step wait in a dialog over the model: save it once, then approve."""
     skip = page.get_by_role("button", name=re.compile("Skip this round|Keep the openings open"))
     if not skip.count():
         return False

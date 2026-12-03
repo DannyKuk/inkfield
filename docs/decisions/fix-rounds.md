@@ -603,6 +603,26 @@ Also in the tests: one out-of-band bar clearly out and the other borderline is n
 
 Rejected: a clear card ranked before a borderline one (changes which card comes first, so recorded runs could approve another card), and counting a borderline fair play as one miss (reverses #323, makes the goal harder to reach and costs more Luna spend). A borderline card can still rank first by cost (row 1).
 
+## The panel says what the agent is doing (#585)
+
+**Decision (2026-12-03):** while a round works, the `propose_fixes` progress events carry a `line` (null when none): a plain-words line built by code, no model call and no model text. Lines come from the agent's tool calls (`Checking: shrink the cover in the top left to 60%`, `Checking: can near spawn A see the top right?`), a request starting (`Asking the agent for ideas: waiting for its answer (usually 10 to 60 s)`), each idea the agent returns (`Idea: move spawn B 4 m up`) and the bots' counts after each finished part of an option (`Bots playing 3 options · 2,000 of 6,000 rounds` when the options play side by side, as they do with more than one worker; `Bots playing option 2 of 3 · …` only when they go one after another). The panel keeps the newest four and marks the last; the line that stays shows how many seconds it has been there. The bar keeps real counts: the ideas steps now fill with the tool calls used (of the cap), the bots steps with finished options. Code: `app/fixes/steps.py`, `propose(on_step=)`, `run_fix_round`.
+
+**Place rule:** a point is "near spawn A/B or X" within 6 m of one, else the ninth of the map it is in (3 x 3 over the map size, y down): top left, top, top right, left, the middle, right, bottom left, bottom, bottom right. Covers and walls are named by their centre's place, never by index; an index not on the map reads "a cover" or "a wall". A bad or unknown tool call gets a generic line.
+
+| Case | Line |
+|---|---|
+| (5, 5) on 80 x 60 m | the top left |
+| (30, 35) | the middle |
+| (18, 25), spawn A at (18.1, 25.9) | near spawn A |
+| shrink cover 0 (centre in the top left) to 60% | shrink the cover in the top left to 60% |
+| move spawn B from (46.7, 18.7) to (46.7, 14.7) | move spawn B 4 m up |
+| remove cover 9 on a map with 2 | remove a cover |
+| `rule_check` with unreadable JSON | Checking one of the agent's ideas against the rules |
+
+**Limit (accepted):** a single model request (12 to 70 s) can't be split into steps, so its line says plainly that the agent is being waited for and how long that usually takes, and the seconds beside the newest line show it is alive. This is the only gap longer than about 15 s; the bots now report after each finished part of an option (idle workers split an option's seeds into parts), so the testing and re-test counts move more often than once per option. The line and the event's `option` name no single option while they play side by side. A stop met inside a model call is held until the call's answer is kept, so no paid answer is lost. A rerun that reuses a kept answer says so.
+
+**The seconds counter** counts from when the newest line reached this browser (the client's own clock, reset on each new line), never from an event's age: a page opened or refreshed mid-round replays the older events at once and starts at 0 s.
+
 ## Options that differ only in the amount and play the same make one card (#588)
 
 **Why:** in a live run on the whiteboard sample, round 3 showed "Shrink cover 2 to 50%", "to 75%" and "to 80%" with the same numbers to the last digit. Each shrink is applied: the three After maps differ, and the mini map draws each one's own (cover 2 is 1.3, 1.9 and 2.0 m wide, a few pixels apart on an 80 m map). The bots play them the same because low cover 2 stands behind X, away from every lane: no bot comes within 5 m of its centre, and the map with cover 2 removed plays the same rounds. Every option of a round plays on the same seeds, so the three re-tests (seed 1350, 4000 rounds per side) are identical, and replaying them gives the live run's numbers (52.9% / 46.2%). The shrink has no bug.

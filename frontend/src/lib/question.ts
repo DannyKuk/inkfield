@@ -77,8 +77,8 @@ export function questionKind(question: Question): QuestionKind {
   return "choice";
 }
 
-/** Fix rounds and the Openings step sit in the tray under the model; every other question is a dialog. */
-export function inTray(question: Question): boolean {
+/** Fix rounds and the Openings step show cards; they open in a wide dialog that can be hidden. */
+export function hasCards(question: Question): boolean {
   const kind = questionKind(question);
   return kind === "fix_round" || kind === "openings";
 }

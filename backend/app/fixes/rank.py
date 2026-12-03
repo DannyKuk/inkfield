@@ -70,10 +70,11 @@ class Option:
 
 @dataclass(frozen=True)
 class BotProgress:
-    """Where the bots are: `option` is the one being played, rounds are the phase's."""
+    """Where the bots are: rounds are the phase's, `option` the one being played, or None when
+    the options play side by side."""
 
     phase: str  # "testing" or "retest"
-    option: int
+    option: int | None
     options: int
     bot_rounds_done: int
     bot_rounds_total: int
@@ -436,12 +437,10 @@ class BotRound:
     ) -> list[tuple[int, PlaytestResult]]:
         n, per_option = len(layouts), 2 * rounds
 
-        def report(finished: int) -> None:
+        def report(done: int) -> None:
             if on_progress:
-                total = n * per_option
-                on_progress(
-                    BotProgress(phase, min(finished + 1, n), n, finished * per_option, total)
-                )
+                option = None if self.workers > 1 else min(done // per_option + 1, n)
+                on_progress(BotProgress(phase, option, n, done, n * per_option))
 
         if not layouts:
             return []
@@ -452,28 +451,46 @@ class BotRound:
         if self.workers <= 1:
             for i, job in enumerate(jobs):
                 results[i] = _play(*job)
-                report(i + 1)
+                report((i + 1) * per_option)
         else:
             self._start()
-            for finished, i, result in self._play_parts(jobs, layouts):
+            for _, i, result in self._play_parts(jobs, layouts, report):
                 results[i] = result
-                report(finished)
         for text, (failing, result) in zip(texts, results, strict=True):  # type: ignore[misc]
             self._failing[text] = failing  # a re-test of the same layout needs no second check
             if result.capped:
                 self._pairs[text] = result.rounds / rounds
         return results  # type: ignore[return-value]
 
-    def _play_parts(self, jobs: list[tuple[str, int, int, int | None]], layouts: list[Layout]):
+    def _play_parts(
+        self,
+        jobs: list[tuple[str, int, int, int | None]],
+        layouts: list[Layout],
+        on_games: Callable[[int], None] | None = None,
+    ):
         """Yields (options finished, index, result) as options finish; idle workers split an
-        option's seeds into consecutive parts, and the result is the one a single play gives."""
+        option's seeds into consecutive parts, and the result is the one a single play gives.
+        `on_games` gets the games played so far, all options together, after each finished part."""
         assert self._pool is not None
         rounds = jobs[0][1]
         cap = 2 * rounds * MAX_TICKS_PER_ROUND
         parts: list[list[Pairs | None]] = []
         ends: list[int] = []  # the last seed the parts cover, per option
         failing: list[int | None] = [None] * len(jobs)
-        pending: dict[Future, tuple[int, int]] = {}
+        pending: dict[Future, tuple[int, int, int]] = {}  # option, part, pairs it plays
+        played = [0] * len(jobs)  # pairs of finished parts, per option
+        whole: set[int] = set()  # options whose result is out
+        per_option = 2 * rounds
+
+        def tick() -> None:
+            if on_games:
+                on_games(
+                    sum(
+                        per_option if i in whole else 2 * min(n, rounds)
+                        for i, n in enumerate(played)
+                    )
+                )
+
         # The counting runs first on every worker, so this costs little; a cancelled one never ends.
         wait([f for f in self._counting if not f.cancelled()])
         counted = self._counted
@@ -482,7 +499,7 @@ class BotRound:
             text, _, seed, known = jobs[i]
             part = (start, stop, max_ticks)
             future = self._start().submit(_play_part, text, rounds, seed, part, known, counted)
-            pending[future] = (i, len(parts[i]))
+            pending[future] = (i, len(parts[i]), stop - start)
             parts[i].append(None)
 
         for i, k in enumerate(_splits(len(jobs), self.workers)):
@@ -497,17 +514,22 @@ class BotRound:
         while pending:
             done, _ = wait(pending, return_when=FIRST_COMPLETED)
             for future in done:
-                i, j = pending.pop(future)
+                i, j, pairs = pending.pop(future)
                 got, parts[i][j] = future.result()
+                played[i] += pairs
                 if j == 0:
                     failing[i] = got
                 if any(p is None for p in parts[i]):
+                    tick()
                     continue
                 normal, swapped, ticks = capped_prefix(parts[i], cap)  # type: ignore[arg-type]
                 if ticks < cap and ends[i] < rounds:  # the parts ran out before the cap
                     submit(i, ends[i], rounds, cap - ticks)
                     ends[i] = rounds
+                    tick()
                     continue
                 finished += 1
+                whole.add(i)
+                tick()
                 result = summarise(layouts[i], jobs[i][2], rounds, normal, swapped)
                 yield finished, i, (failing[i], result)

@@ -8,6 +8,7 @@ from typing import Any
 from app.agent.fix_contract import RETRY, Phase, fix_progress
 from app.fixes.actions import ActionRefused, apply_actions, parse_actions
 from app.fixes.outcome import outcome_of
+from app.fixes.steps import asking_line, bots_line
 from app.fixes.validate import check_spots
 from app.layout import Layout
 
@@ -162,6 +163,7 @@ def fix_steps(round_no: int, options: int) -> list[dict[str, Any]]:
                 round_no,
                 name,
                 round(first + (last - first) * finished / options, 3),
+                bots_line(name, min(finished + 1, options), options, finished * BOT_ROUNDS, total),
                 option=min(finished + 1, options),
                 options=options,
                 bot_rounds_done=finished * BOT_ROUNDS,
@@ -171,9 +173,12 @@ def fix_steps(round_no: int, options: int) -> list[dict[str, Any]]:
         ]
 
     if not options:  # nothing to test: the ideas are all there is
-        return [fix_progress(round_no, "ideas", 0.0), fix_progress(round_no, "ideas", 1.0)]
+        return [
+            fix_progress(round_no, "ideas", 0.0, asking_line(False)),
+            fix_progress(round_no, "ideas", 1.0),
+        ]
     return [
-        fix_progress(round_no, "ideas", 0.0),
+        fix_progress(round_no, "ideas", 0.0, asking_line(False)),
         *phase("testing", 0.2, 0.8),
         *phase("retest", 0.8, 1.0),
     ]

@@ -207,8 +207,7 @@ export function EditorCanvas({
     switch (state.tool) {
       case "wall":
         return snapPoint(d, at, view);
-      case "low":
-      case "full":
+      case "cover":
         return snapPoint(d, at, view, { first: state.cover?.[0] });
       case "A":
       case "B":
@@ -306,7 +305,6 @@ export function EditorCanvas({
   const cover = state.cover;
   const handleR = reach * 0.4;
   const marker = MARKERS.find((m) => m.label === state.tool);
-  const hasMarker = marker && d.markers[marker.key] !== undefined;
 
   return (
     <div ref={wrapRef} className="relative">
@@ -404,8 +402,8 @@ export function EditorCanvas({
 
           {at && placing && !state.drag && (
             <g data-kind="snap-point" pointerEvents="none">
-              {marker && !hasMarker ? (
-                <g opacity={0.5}>
+              {marker ? (
+                <g opacity={0.5} aria-hidden="true">
                   <MarkerGlyph marker={marker} at={at} radius={markerR} />
                 </g>
               ) : (

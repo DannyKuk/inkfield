@@ -2,10 +2,10 @@ import { describe, expect, test } from "vitest";
 import { blankDraft, missingMarkers, toLayout } from "./draft";
 import { findJoint } from "./joint";
 import { snapPoint } from "./snap";
-import { canRedo, click, deleteSelected, endShape, escape, initEditor, moveDrag, press, redo, release, setTool, shown, undo } from "./state";
+import { canRedo, click, deleteSelected, endShape, escape, initEditor, moveDrag, press, redo, release, setHeight, setTool, shown, undo } from "./state";
 import type { Edit, EditorState } from "./state";
 import { reachFor } from "./types";
-import type { Draft, Point, Tool } from "./types";
+import type { Draft, Height, Point, Tool } from "./types";
 
 const view = { reach: reachFor(10) }; // an 80 m map in an 800 px panel
 const zoomed = { reach: reachFor(20) }; // 200% zoom
@@ -17,7 +17,11 @@ const square = (x0: number, y0: number, x1: number, y1: number): Draft["covers"]
   height: "full",
 });
 
-const ed = (d: Draft, tool: Tool) => initEditor(d, tool);
+/** "low" and "full" stand for the Cover tool with that height. */
+type ToolOrHeight = Tool | Height;
+const pick = (s: EditorState, tool: ToolOrHeight): EditorState =>
+  tool === "low" || tool === "full" ? setHeight(setTool(s, "cover"), tool) : setTool(s, tool);
+const ed = (d: Draft, tool: ToolOrHeight) => pick(initEditor(d), tool);
 
 /** Clicks the points in turn; returns the last edit and every refusal on the way. */
 function clicks(s: EditorState, pts: Point[], v = view): { edit: Edit; refusals: (string | null)[] } {
@@ -328,8 +332,98 @@ describe("Wall chains", () => {
   });
 });
 
+describe("Wall Low (fence lines)", () => {
+  const fenceTool = () => setHeight(ed(map(), "wall"), "low");
+
+  test("Wall is Full until Low is picked; a full wall is a wall", () => {
+    expect(initEditor(map(), "wall").heights.wall).toBe("full");
+    const { edit } = clicks(ed(map(), "wall"), [[10, 10], [20, 10]]);
+    expect(edit.state.layout.walls).toHaveLength(1);
+    expect(edit.state.layout.covers).toEqual([]);
+  });
+
+  test("a click after the first adds a low cover with fence, the same corners as the fix rounds' fence", () => {
+    const { edit } = clicks(fenceTool(), [[10, 10], [20, 10]]);
+    expect(edit.state.layout.walls).toEqual([]);
+    expect(edit.state.layout.covers).toEqual([
+      { points: [[10, 9.801], [20, 9.801], [20, 10.199], [10, 10.199]], height: "low", fence: true },
+    ]);
+    expect(edit.state.chain).toEqual([[10, 10], [20, 10]]);
+  });
+
+  test("a slanted fence has the corners the backend gives it", () => {
+    const { edit } = clicks(fenceTool(), [[10, 10], [20, 20]]);
+    expect(edit.state.layout.covers[0].points).toEqual([[10.141, 9.859], [20.141, 19.859], [19.859, 20.141], [9.859, 10.141]]);
+    const back = clicks(fenceTool(), [[30.5, 12], [24, 18.5]]).edit.state.layout.covers[0].points;
+    expect(back).toEqual([[30.641, 12.141], [24.141, 18.641], [23.859, 18.359], [30.359, 11.859]]);
+  });
+
+  test("each fence is one undo step; undo during a chain removes the last one", () => {
+    const { edit } = clicks(fenceTool(), [[10, 10], [20, 10], [20, 20]]);
+    expect(edit.state.layout.covers).toHaveLength(2);
+    expect(edit.state.past).toHaveLength(2);
+    const back = undo(edit.state);
+    expect(back.chain).toBeNull();
+    expect(back.layout.covers).toHaveLength(1);
+  });
+
+  test("the next fence runs on half a fence past the corner, so the corner is closed", () => {
+    const { edit } = clicks(fenceTool(), [[10, 10], [20, 10], [20, 20]]);
+    expect(edit.state.layout.covers[1].points).toEqual([[20.199, 9.801], [20.199, 20], [19.801, 20], [19.801, 9.801]]);
+  });
+
+  test("a fence along the map edge is held inside the map", () => {
+    const { edit } = clicks(fenceTool(), [[0, 0], [30, 0]]);
+    expect(edit.state.layout.covers[0].points).toEqual([[0, 0], [30, 0], [30, 0.199], [0, 0.199]]);
+  });
+
+  test("a wall end in reach wins over the grid, as for a wall", () => {
+    const d = map({ walls: [wall([10.3, 10], [10.3, 20])] });
+    const s = setHeight(ed(d, "wall"), "low");
+    const { edit } = clicks(s, [[10.2, 20.1], [30, 20]]);
+    expect(edit.state.chain?.[0]).toEqual([10.3, 20]);
+  });
+
+  test("a fence over a marker is refused, with the cover words", () => {
+    const d = map({ markers: { spawn_a: [15, 10] } });
+    const { edit, refusals } = clicks(setHeight(ed(d, "wall"), "low"), [[10, 10], [20, 10]]);
+    expect(refusals[1]).toBe("That would put A inside a cover.");
+    expect(edit.state.layout.covers).toEqual([]);
+    expect(edit.state.past).toHaveLength(0);
+  });
+
+  test("closing a chain of 3 fences ends it, as for walls; a fold-back is refused", () => {
+    const { edit } = clicks(fenceTool(), [[10, 10], [20, 10], [20, 20], [10, 10]]);
+    expect(edit.state.chain).toBeNull();
+    expect(edit.state.layout.covers).toHaveLength(3);
+    const fold = clicks(fenceTool(), [[10, 10], [20, 10], [10, 10]]);
+    expect(fold.refusals[2]).toBe("That wall would lie on top of the last one.");
+  });
+
+  test("changing Full / Low ends the chain; each tool keeps its own choice", () => {
+    const mid = clicks(ed(map(), "wall"), [[10, 10], [20, 10]]).edit.state;
+    const low = setHeight(mid, "low");
+    expect(low.chain).toBeNull();
+    expect(low.heights).toEqual({ wall: "low", cover: "full" });
+    expect(setTool(low, "cover").heights.cover).toBe("full");
+    expect(setHeight(low, "low")).toBe(low);
+  });
+
+  test("Low from a tool with no choice becomes Cover with Low", () => {
+    const s = setHeight(initEditor(map(), "A"), "low");
+    expect(s.tool).toBe("cover");
+    expect(s.heights).toEqual({ wall: "full", cover: "low" });
+  });
+
+  test("a fence is erased like a cover", () => {
+    const { edit } = clicks(fenceTool(), [[10, 10], [20, 10]]);
+    const erased = click(setTool(edit.state, "erase"), [15, 10], view).state;
+    expect(erased.layout.covers).toEqual([]);
+  });
+});
+
 describe("Cover shapes", () => {
-  const draw = (pts: Point[], tool: Tool = "low", d: Draft = map()) => clicks(ed(d, tool), pts);
+  const draw = (pts: Point[], tool: ToolOrHeight = "low", d: Draft = map()) => clicks(ed(d, tool), pts);
 
   test("each click adds a corner; the first corner with 3 or more closes it as one step", () => {
     const { edit } = draw([[10, 10], [20, 10], [20, 20]]);
@@ -388,7 +482,7 @@ describe("Cover shapes", () => {
   test("Esc or another tool drops the unfinished shape", () => {
     const s = draw([[10, 10], [20, 10]]).edit.state;
     expect(escape(s).cover).toBeNull();
-    expect(setTool(s, "full").cover).toBeNull();
+    expect(pick(s, "full").cover).toBeNull();
   });
 
   test("Low and Full: same rules, only height differs", () => {
@@ -679,16 +773,37 @@ describe("Erasing", () => {
 describe("Refused, with the words shown", () => {
   const markers = { spawn_a: [10, 30], spawn_b: [20, 30], objective: [30, 30] } as Draft["markers"];
 
-  test("a second A, B or X", () => {
+  test("A, B or X with that marker already placed moves it", () => {
     const d = map({ markers });
-    expect(click(ed(d, "A"), [50, 50], view).refused).toBe("There's already an A. Use Select to move it.");
-    expect(click(ed(d, "B"), [50, 50], view).refused).toBe("There's already a B. Use Select to move it.");
-    expect(click(ed(d, "X"), [50, 50], view).refused).toBe("There's already an X. Use Select to move it.");
+    const a = click(ed(d, "A"), [50, 50], view);
+    expect(a.refused).toBeNull();
+    expect(a.state.layout.markers).toEqual({ ...markers, spawn_a: [50, 50] });
+    expect(click(ed(d, "B"), [50.2, 50], view).state.layout.markers.spawn_b).toEqual([50, 50]);
+    expect(click(ed(d, "X"), [50, 50.3], view).state.layout.markers.objective).toEqual([50, 50.5]);
   });
 
-  test("a second A outside the map: the second A is the reason (it is checked first)", () => {
+  test("moving a marker is one undo step, and undo puts it back", () => {
     const d = map({ markers });
-    expect(click(ed(d, "A"), [200, 10], view).refused).toBe("There's already an A. Use Select to move it.");
+    const moved = click(ed(d, "A"), [50, 50], view).state;
+    expect(moved.past).toHaveLength(1);
+    expect(undo(moved).layout.markers).toEqual(markers);
+  });
+
+  test("a click on the marker's own spot changes nothing and is no undo step", () => {
+    const d = map({ markers });
+    const r = click(ed(d, "A"), [10.1, 30.1], view);
+    expect(r.refused).toBeNull();
+    expect(r.state.layout).toBe(d);
+    expect(r.state.past).toHaveLength(0);
+  });
+
+  test("moving a marker keeps the placing checks: outside, inside a wall, inside a cover", () => {
+    const d = map({ markers, walls: [wall([40, 10], [50, 10])], covers: [square(60, 10, 64, 14)] });
+    const s = ed(d, "A");
+    expect(click(s, [200, 10], view).refused).toBe("That's outside the map (80 × 60 m).");
+    expect(click(s, [45, 10], view).refused).toBe("A can't stand inside a wall.");
+    expect(click(s, [62, 12], view).refused).toBe("A can't stand inside a cover.");
+    expect(click(s, [45, 10], view).state.layout).toBe(d);
   });
 
   test("outside the map beats a marker spot problem", () => {
@@ -799,7 +914,7 @@ describe("Undo and redo", () => {
   test("every finished edit is one step: wall, closed cover, marker, drag, erase", () => {
     let s = ed(map(), "wall");
     s = clicks(s, [[10, 10], [20, 10]]).edit.state;
-    s = clicks(setTool(s, "low"), [[30, 10], [40, 10], [40, 20], [30, 10]]).edit.state;
+    s = clicks(pick(s, "low"), [[30, 10], [40, 10], [40, 20], [30, 10]]).edit.state;
     s = click(setTool(s, "A"), [60, 40], view).state;
     s = drag(setTool(s, "select"), [60, 40], [[61, 40], [62, 41], [63, 41]]).state;
     s = click(setTool(s, "erase"), [15, 10], view).state;
@@ -870,7 +985,7 @@ describe("Undo and redo", () => {
 
   test("undo while a cover is half drawn drops the shape and keeps the layout", () => {
     const placed = click(ed(map(), "A"), [10, 10], view).state;
-    const open = clicks(setTool(placed, "low"), [[30, 30], [40, 30]]).edit.state;
+    const open = clicks(pick(placed, "low"), [[30, 30], [40, 30]]).edit.state;
     const u = undo(open);
     expect(u.cover).toBeNull();
     expect(u.layout).toBe(open.layout);
@@ -883,7 +998,7 @@ describe("Undo and redo", () => {
     const r = redo(chain);
     expect(r.chain).toBeNull();
     expect(r.layout.markers.spawn_a).toEqual([10, 10]);
-    const cover = click(setTool(undone, "low"), [30, 30], view).state;
+    const cover = click(pick(undone, "low"), [30, 30], view).state;
     expect(redo(cover).cover).toBeNull();
   });
 

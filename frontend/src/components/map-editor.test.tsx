@@ -49,14 +49,16 @@ function picturesLoad(ok: boolean) {
   vi.stubGlobal("Image", FakeImage);
 }
 
-test("has the eight tools, Select first and chosen", () => {
+test("has the seven tools, Select first and chosen, and a Full / Low choice beside them", () => {
   render(<MapEditor layout={layout} onCancel={() => {}} />);
   const tools = within(screen.getByRole("group", { name: "Tools" })).getAllByRole("button");
-  expect(tools.map((t) => t.textContent)).toEqual(["Select", "Wall", "Low", "Full", "A", "B", "X", "Erase"]);
+  expect(tools.map((t) => t.textContent)).toEqual(["Select", "Wall", "Cover", "A", "B", "X", "Erase"]);
   expect(tools.map((t) => t.getAttribute("aria-label"))).toEqual([
-    "Select", "Wall", "Low cover", "Full cover", "Spawn A", "Spawn B", "Objective X", "Erase",
+    "Select", "Wall", "Cover", "Spawn A", "Spawn B", "Objective X", "Erase",
   ]);
-  for (const name of ["Low cover", "Full cover", "Spawn A", "Spawn B", "Objective X"]) {
+  const heights = within(screen.getByRole("group", { name: "Height" })).getAllByRole("button");
+  expect(heights.map((h) => h.textContent)).toEqual(["Full", "Low"]);
+  for (const name of ["Cover", "Spawn A", "Spawn B", "Objective X"]) {
     expect(screen.getByRole("button", { name })).toBeInTheDocument();
   }
   expect(screen.getByRole("button", { name: "Select" })).toHaveAttribute("aria-pressed", "true");
@@ -100,13 +102,19 @@ test("the Wall tool adds a wall with two clicks", () => {
   expect(kinds("wall")).toHaveLength(2);
 });
 
-test("a second A is refused with the reason at the cursor; after erasing the first, A is placed", () => {
+test("the A tool with A on the map moves it, in one undo step; a bad spot is refused with the reason", () => {
   render(<MapEditor layout={layout} onCancel={() => {}} />);
   const spawnA = () => screen.getByRole("img", { name: "Spawn A" }).querySelector("circle");
   fireEvent.click(screen.getByRole("button", { name: "Spawn A" }));
-  tap(60, 40);
-  expect(screen.getByRole("status")).toHaveTextContent("There's already an A.");
+  tap(15, 10); // on the wall
+  expect(screen.getByRole("status")).toHaveTextContent("A can't stand inside a wall.");
   expect(spawnA()).toHaveAttribute("cx", "18");
+  tap(60, 40);
+  expect(spawnA()).toHaveAttribute("cx", "60");
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  expect(spawnA()).toHaveAttribute("cx", "18");
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Erase" }));
   tap(18, 26);
   expect(screen.queryByRole("img", { name: "Spawn A" })).not.toBeInTheDocument();
@@ -672,13 +680,56 @@ const undoButton = () => screen.getByRole("button", { name: "Undo" });
 const redoButton = () => screen.getByRole("button", { name: "Redo" });
 
 test.each([
-  ["v", "Select"], ["w", "Wall"], ["l", "Low cover"], ["f", "Full cover"],
+  ["v", "Select"], ["w", "Wall"], ["c", "Cover"],
   ["a", "Spawn A"], ["b", "Spawn B"], ["x", "Objective X"], ["e", "Erase"],
 ])("keys: %s picks the %s tool", (key, name) => {
   render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
   press(key === "v" ? "e" : "v"); // start on another tool
   press(key);
   expect(pressed(name)).toBe("true");
+});
+
+test("keys: L and F pick Low and Full for Wall or Cover; from another tool they pick Cover", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
+  const height = () => within(screen.getByRole("group", { name: "Height" })).getAllByRole("button").map((b) => b.getAttribute("aria-pressed"));
+  expect(height()).toEqual(["false", "false"]); // Select has no choice
+  press("l");
+  expect(pressed("Cover")).toBe("true");
+  expect(height()).toEqual(["false", "true"]);
+  press("w");
+  expect(height()).toEqual(["true", "false"]); // Wall keeps its own choice
+  press("l");
+  expect(pressed("Wall")).toBe("true");
+  expect(height()).toEqual(["false", "true"]);
+  press("f");
+  expect(height()).toEqual(["true", "false"]);
+});
+
+test("Wall with Low draws a fence: a low cover with the fence flag, not a wall", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: "Wall" }));
+  fireEvent.click(screen.getByRole("button", { name: "Low" }));
+  expect(pressed("Wall")).toBe("true");
+  expect(pressed("Low")).toBe("true");
+  tap(50, 40);
+  tap(60, 40);
+  expect(kinds("wall")).toHaveLength(1); // only the one that was there
+  expect(kinds("cover-low")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "Full" }));
+  tap(50, 45);
+  tap(60, 45);
+  expect(kinds("wall")).toHaveLength(2);
+});
+
+test("Cover with Low or Full draws that height", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: "Cover" }));
+  for (const [name, kind] of [["Full", "cover-full"], ["Low", "cover-low"]] as const) {
+    fireEvent.click(screen.getByRole("button", { name }));
+    const before = kinds(kind).length;
+    for (const [x, y] of [[50, 40], [56, 40], [56, 46], [50, 40]]) tap(x, y);
+    expect(kinds(kind)).toHaveLength(before + 1);
+  }
 });
 
 test("keys: Delete removes the selected item, Ctrl+Z brings it back, Ctrl+Shift+Z removes it again", () => {
@@ -737,9 +788,9 @@ test("keys: letters are left alone while typing, with Ctrl or Alt, and with Shif
 
 test("keys: a tooltip names the tool and its key", async () => {
   render(<MapEditor layout={layout} onCancel={() => {}} check={quiet} />);
-  fireEvent.focus(screen.getByRole("button", { name: "Low cover" }));
+  fireEvent.focus(screen.getByRole("button", { name: "Cover" }));
   await vi.waitFor(() =>
-    expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent("Low cover (L)"),
+    expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent("Cover (C)"),
   );
 });
 

@@ -2,6 +2,7 @@ import type { Cover } from "@/lib/layout";
 import { dragPreview } from "./drag";
 import type { Preview } from "./drag";
 import { markerAt, sameDraft } from "./draft";
+import { fencePoints } from "./fence";
 import { foldsBack, insideMap, same } from "./geometry";
 import { eraseTarget, pickItem } from "./pick";
 import {
@@ -15,7 +16,7 @@ import {
 } from "./rules";
 import { gridPoint, snapPoint } from "./snap";
 import { MARKER_KEY } from "./types";
-import type { Draft, Item, MarkerName, Point, Tool, View } from "./types";
+import type { Draft, Height, HeightTool, Item, MarkerName, Point, Tool, View } from "./types";
 
 export interface Drag {
   item: Item;
@@ -29,6 +30,8 @@ export interface EditorState {
   /** The map as committed; while a drag is on, draw `drag.preview` instead (see `shown`). */
   layout: Draft;
   tool: Tool;
+  /** Full or Low, kept for each tool that has the choice. */
+  heights: Record<HeightTool, Height>;
   /** Points of the wall chain in progress; walls added so far = length - 1. */
   chain: Point[] | null;
   /** Corners of the cover being drawn. */
@@ -49,7 +52,7 @@ const ok = (state: EditorState): Edit => ({ state, refused: null });
 const refuse = (state: EditorState, reason: string): Edit => ({ state, refused: reason });
 
 export function initEditor(layout: Draft, tool: Tool = "select"): EditorState {
-  return { layout, tool, chain: null, cover: null, selection: null, drag: null, past: [], future: [] };
+  return { layout, tool, heights: { wall: "full", cover: "full" }, chain: null, cover: null, selection: null, drag: null, past: [], future: [] };
 }
 
 /** The map to draw: the drag preview while dragging, else the committed layout. */
@@ -68,9 +71,10 @@ const outside = (s: EditorState, p: Point) => !insideMap(p, s.layout.size_m);
 
 function clickMarker(s: EditorState, name: MarkerName, cursor: Point): Edit {
   const d = s.layout;
-  if (markerAt(d, name)) return refuse(s, REASON.second(name));
   if (outside(s, cursor)) return refuse(s, REASON.outside(d));
   const p = gridPoint(d, cursor);
+  const old = markerAt(d, name);
+  if (old && same(old, p)) return ok(s);
   const reason = markerSpotReason(d, name, p);
   if (reason) return refuse(s, reason);
   return ok(commit(s, { ...d, markers: { ...d.markers, [MARKER_KEY[name]]: p } }));
@@ -87,11 +91,21 @@ function clickWall(s: EditorState, cursor: Point, view: View): Edit {
   if (same(p, last)) return ok({ ...s, chain: null });
   const walls = chain.length - 1;
   if (walls > 0 && foldsBack(last, chain[walls - 1], p)) return refuse(s, REASON.onLastWall);
+  const closing = walls >= 2 && same(p, chain[0]);
+  const next = { chain: closing ? null : [...chain, p] };
+  if (s.heights.wall === "low") {
+    const points = fencePoints(last, p, d.size_m, walls > 0, closing);
+    const problem = coverProblems(points)[0];
+    if (problem) return refuse(s, coverProblemReason(problem));
+    const covered = markerUnderCover(d, points);
+    if (covered) return refuse(s, REASON.coverOverMarker(covered));
+    const fence = { points: points as Cover["points"], height: "low" as const, fence: true };
+    return ok(commit(s, { ...d, covers: [...d.covers, fence] }, next));
+  }
   const wall = { a: last, b: p };
   const marker = markerUnderWall(d, wall);
   if (marker) return refuse(s, REASON.wallOverMarker(marker));
-  const closing = walls >= 2 && same(p, chain[0]);
-  return ok(commit(s, { ...d, walls: [...d.walls, wall] }, { chain: closing ? null : [...chain, p] }));
+  return ok(commit(s, { ...d, walls: [...d.walls, wall] }, next));
 }
 
 function clickCover(s: EditorState, cursor: Point, view: View): Edit {
@@ -107,7 +121,7 @@ function clickCover(s: EditorState, cursor: Point, view: View): Edit {
     if (problem) return refuse(s, coverProblemReason(problem));
     const marker = markerUnderCover(d, open);
     if (marker) return refuse(s, REASON.coverOverMarker(marker));
-    const height = s.tool === "low" ? "low" : "full";
+    const height = s.heights.cover;
     return ok(commit(s, { ...d, covers: [...d.covers, { points: open as Cover["points"], height }] }, { cover: null }));
   }
   if (open.some((q) => same(q, p))) return refuse(s, REASON.sameSpot);
@@ -143,8 +157,7 @@ export function click(s: EditorState, cursor: Point, view: View): Edit {
   switch (s.tool) {
     case "wall":
       return clickWall(s, cursor, view);
-    case "low":
-    case "full":
+    case "cover":
       return clickCover(s, cursor, view);
     case "A":
     case "B":
@@ -204,6 +217,13 @@ export function endShape(s: EditorState): EditorState {
 export function setTool(s: EditorState, tool: Tool): EditorState {
   if (tool === s.tool) return s;
   return { ...s, tool, chain: null, cover: null, drag: null, selection: tool === "select" ? s.selection : null };
+}
+
+/** Full or Low for the Wall or Cover tool; any other tool becomes Cover with it. */
+export function setHeight(s: EditorState, height: Height): EditorState {
+  const tool: HeightTool = s.tool === "wall" ? "wall" : "cover";
+  if (s.tool === tool && s.heights[tool] === height) return s;
+  return { ...setTool(s, tool), heights: { ...s.heights, [tool]: height }, chain: null, cover: null };
 }
 
 /** Undo: during a chain it ends the chain and removes its last wall; during a cover it drops the shape. */

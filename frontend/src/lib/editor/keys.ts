@@ -1,6 +1,6 @@
-import type { Tool } from "./types";
+import type { Height, Tool } from "./types";
 
-export type KeyAction = "save" | "undo" | "redo" | "delete" | "escape" | "help" | { tool: Tool };
+export type KeyAction = "save" | "undo" | "redo" | "delete" | "escape" | "help" | { tool: Tool } | { height: Height };
 
 type KeyPress = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey">;
 
@@ -10,13 +10,15 @@ const TYPED = new Set(["text", "search", "email", "url", "tel", "password", "num
 export const TOOL_KEYS: Record<Tool, string> = {
   select: "V",
   wall: "W",
-  low: "L",
-  full: "F",
+  cover: "C",
   A: "A",
   B: "B",
   X: "X",
   erase: "E",
 };
+
+/** The keys that pick Full or Low for the Wall or Cover tool; from any other tool they pick Cover. */
+export const HEIGHT_KEYS: Record<Height, string> = { low: "L", full: "F" };
 
 /** True while the focus is where letters are typed, so a shortcut must leave the key alone. */
 export function isTyping(target: EventTarget | null): boolean {
@@ -50,7 +52,9 @@ export function keyAction(event: KeyPress): KeyAction | null {
   if (event.key === "?") return "help";
   if (event.shiftKey) return null;
   const tool = (Object.keys(TOOL_KEYS) as Tool[]).find((t) => TOOL_KEYS[t].toLowerCase() === key);
-  return tool ? { tool } : null;
+  if (tool) return { tool };
+  const height = (Object.keys(HEIGHT_KEYS) as Height[]).find((h) => HEIGHT_KEYS[h].toLowerCase() === key);
+  return height ? { height } : null;
 }
 
 /** "Cmd" on a Mac, else "Ctrl", for text that names the key. */
@@ -62,7 +66,8 @@ export function modifierName(): string {
 /** The list the shortcuts dialog shows. */
 export function shortcutList(mod: string): { keys: string; action: string }[] {
   return [
-    { keys: "V / W / L / F", action: "Select / Wall / Low cover / Full cover" },
+    { keys: "V / W / C", action: "Select / Wall / Cover" },
+    { keys: "L / F", action: "Low / Full for Wall or Cover (from another tool: Cover)" },
     { keys: "A / B / X", action: "Place spawn A / spawn B / objective X" },
     { keys: "E", action: "Erase" },
     { keys: "Delete (or Backspace)", action: "Delete the selected item" },

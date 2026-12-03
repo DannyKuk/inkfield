@@ -12,6 +12,8 @@ interface Fetched {
 
 export interface RoundHistory {
   entries: RoundEntry[];
+  /** The stage log has been read at least once. */
+  loaded: boolean;
   failed: boolean;
   retry: () => void;
 }
@@ -49,5 +51,5 @@ export function useRoundHistory(runId: string, events: readonly RunEvent[], base
     () => (mine ? roundHistory(events, mine.stages, mine.versions) : []),
     [events, mine],
   );
-  return { entries, failed: failedKey === want, retry: () => setAttempt((n) => n + 1) };
+  return { entries, loaded: !!mine, failed: failedKey === want, retry: () => setAttempt((n) => n + 1) };
 }

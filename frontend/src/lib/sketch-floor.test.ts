@@ -1,5 +1,6 @@
 import { Texture, Vector3, type Mesh, type MeshBasicMaterial } from "three";
 import { afterEach, expect, test, vi } from "vitest";
+import { buildInkModel, buildKillZones, LIGHT_INK } from "./ink-model";
 import { buildSketchFloor, disposeSketchFloor, readSketchPref, writeSketchPref } from "./sketch-floor";
 
 afterEach(() => {
@@ -65,4 +66,20 @@ test("blocked storage reads as off and does not throw on a write", () => {
   });
   expect(readSketchPref("a")).toBe(false);
   expect(() => writeSketchPref("a", true)).not.toThrow();
+});
+
+test("the photo is drawn before the marker discs and the kill zones, so their fills show over it", () => {
+  const floor = buildSketchFloor(new Texture(), [40, 30]);
+  const model = buildInkModel(
+    { version: 1, size_m: [40, 30], walls: [], covers: [], markers: { spawn_a: [5, 5], spawn_b: [30, 20], objective: [20, 15] } },
+    LIGHT_INK,
+  );
+  const discs: Mesh[] = [];
+  model.traverse((node) => node.name.endsWith("_disc") && discs.push(node as Mesh));
+  expect(discs).toHaveLength(3);
+  const zones = buildKillZones({ cell_m: 2, cols: 2, rows: 1, counts: [[3, 1]] }, [40, 30], LIGHT_INK.zone)!;
+  for (const over of [...discs, zones]) {
+    expect((over.material as MeshBasicMaterial).transparent).toBe(true);
+    expect(floor.renderOrder).toBeLessThan(over.renderOrder);
+  }
 });

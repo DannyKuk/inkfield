@@ -369,7 +369,7 @@ def test_a_playtest_over_its_time_fails_the_run_with_a_plain_message(
             return runner.history.after(run_id)
 
     errors = [e.data for e in asyncio.run(go()) if e.event == "error"]
-    assert errors == [{"stage": "playtest", "message": f"PlaytestError: {playtest_stage.TOO_LONG}"}]
+    assert errors == [{"stage": "playtest", "message": playtest_stage.TOO_LONG}]
     assert "smaller map" in playtest_stage.TOO_LONG
 
 

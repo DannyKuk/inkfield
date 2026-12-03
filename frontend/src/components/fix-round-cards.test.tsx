@@ -488,6 +488,35 @@ test("approving the fence sends its id; keeping the openings open sends skip", (
   expect(onAnswer.mock.calls).toEqual([["fence_1"], ["skip"], ["skip"]]);
 });
 
+test("the card that fences every opening comes first, with every fence outlined after; key 4 picks the last of four", () => {
+  const fence = (id: string, shift: number) => ({
+    ...openings.options[0],
+    id,
+    after: { ...before, covers: [...before.covers, { points: fencePoints.map(([x, y]) => [x + shift, y]) as typeof fencePoints, height: "low" as const }] },
+  });
+  const singles = [fence("fence_1", 0), fence("fence_2", 20), fence("fence_3", 40)];
+  const every = {
+    ...openings.options[0],
+    id: "fence_all",
+    label: "Fence all openings",
+    cost: 9,
+    actions: singles.flatMap((s) => s.actions),
+    after: { ...before, covers: [...before.covers, ...singles.map((s) => s.after.covers.at(-1)!)] },
+  };
+  const onAnswer = show({ ...openings, options: [every, ...singles] });
+  const shown = cards();
+  expect(shown).toHaveLength(4);
+  expect(within(shown[0]).getByText("Option 1: Fence all openings")).toBeInTheDocument();
+  expect(within(shown[0]).getByText("9")).toBeInTheDocument();
+  const [now, later] = Array.from(shown[0].querySelectorAll('[data-testid="change-outline"]'));
+  expect(kinds(now, "change-cover")).toHaveLength(0);
+  expect(kinds(later, "change-cover")).toHaveLength(3);
+  press("4");
+  expect(shown[3]).toHaveAttribute("data-selected", "true");
+  within(shown[0]).getByRole("button", { name: /Approve/ }).click();
+  expect(onAnswer.mock.calls.at(-1)).toEqual(["fence_all"]);
+});
+
 test("a gap without a card is named in the Alert", () => {
   show({ ...openings, escalation: "No fence at the 3.2 m opening at (7, 31.8): too close to X." });
   expect(screen.getByRole("alert")).toHaveTextContent("No fence at the 3.2 m opening");

@@ -23,27 +23,55 @@ function chooseFile(file: File) {
   fireEvent.change(screen.getByTestId("file-input"), { target: { files: [file] } });
 }
 
-test("shows the drop zone and both samples", () => {
+test("says what Inkfield does, and shows a photo, both samples and Draw a map together", () => {
   render(<StartPage />);
-  expect(screen.getByText(/Drop a photo of your sketch here/)).toBeInTheDocument();
-  expect(screen.getByText("PNG, JPG or HEIC, up to 15 MB")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Your sketch, built and played." })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Upload a photo" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Choose photo" })).toBeInTheDocument();
+  expect(screen.getByText("Or drop a photo anywhere on this page")).toBeInTheDocument();
+  expect(screen.getByText("PNG, JPG, HEIC")).toBeInTheDocument();
+  expect(screen.getByText("up to 15 MB")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Use the whiteboard sketch sample" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Use the digital sketch sample" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Use the tablet sketch sample" })).toBeInTheDocument();
 });
 
-test("Draw a map opens the editor page without calling the server", () => {
+test("Draw a map sits in the header, the hero and the row of ways in, and opens the editor page", () => {
   render(<StartPage />);
-  fireEvent.click(screen.getByRole("button", { name: "Draw a map" }));
-  expect(push).toHaveBeenCalledWith("/draw");
+  const buttons = screen.getAllByRole("button", { name: "Draw a map" });
+  expect(buttons).toHaveLength(3);
+  for (const button of buttons) {
+    push.mockReset();
+    fireEvent.click(button);
+    expect(push).toHaveBeenCalledWith("/draw");
+  }
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("Upload a photo and Choose photo both open the file chooser", () => {
+  const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
+  render(<StartPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Upload a photo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Choose photo" }));
+  expect(click).toHaveBeenCalledTimes(2);
+  click.mockRestore();
+});
+
+test("dragging a file over the page shows the drop frame, and leaving hides it", () => {
+  const { container } = render(<StartPage />);
+  const page = container.firstElementChild!;
+  fireEvent.dragOver(page, { dataTransfer: { types: ["Files"], files: [] } });
+  expect(screen.getByText("Drop to read this sketch")).toBeInTheDocument();
+  fireEvent.dragLeave(page, { relatedTarget: null });
+  expect(screen.queryByText("Drop to read this sketch")).not.toBeInTheDocument();
 });
 
 test("a chosen photo is posted as an image and opens the run", async () => {
   fetchMock.mockResolvedValue(json({ id: "run 7" }, 202));
   render(<StartPage />);
   chooseFile(new File(["x"], "sketch.png", { type: "image/png" }));
-  expect(await screen.findByText("Uploading…")).toBeInTheDocument();
+  expect(await screen.findByText("Uploading sketch.png…")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Choose photo" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Upload a photo" })).toBeDisabled();
   await waitFor(() => expect(push).toHaveBeenCalledWith("/runs/run%207"));
   const [url, init] = fetchMock.mock.calls[0];
   expect(url).toMatch(/\/runs$/);
@@ -82,6 +110,16 @@ test("a sample is fetched from the app and posted as an image", async () => {
   expect(image.name).toBe("whiteboard-sketch.png");
 });
 
+test("a started sample shows its file name while it uploads and the other ways in are off", async () => {
+  fetchMock
+    .mockResolvedValueOnce(new Response(new Blob(["png bytes"], { type: "image/png" })))
+    .mockImplementationOnce(() => new Promise(() => {}));
+  render(<StartPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Use the tablet sketch sample" }));
+  expect(await screen.findByText("Uploading tablet-sketch.png…")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Use the whiteboard sketch sample" })).toBeDisabled();
+});
+
 test("a failed upload shows an error and Try again starts it once more", async () => {
   fetchMock.mockRejectedValueOnce(new TypeError("offline")).mockResolvedValueOnce(json({ id: "r3" }, 202));
   render(<StartPage />);
@@ -114,7 +152,7 @@ test("a server error that is not about the file can be tried again", async () =>
 test("a file dropped on the drop zone starts a run, and a wrong one is refused", async () => {
   fetchMock.mockResolvedValue(json({ id: "r9" }, 202));
   render(<StartPage />);
-  const zone = screen.getByText(/Drop a photo of your sketch here/).parentElement!;
+  const zone = screen.getByText("Or drop a photo anywhere on this page");
   fireEvent.drop(zone, { dataTransfer: { files: [new File(["x"], "notes.txt", { type: "text/plain" })] } });
   expect(screen.getByRole("alert")).toHaveTextContent("This file type isn't supported");
   expect(fetchMock).not.toHaveBeenCalled();

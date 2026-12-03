@@ -5,6 +5,7 @@ import { AppShell } from "./app-shell";
 import { ThreePanel } from "./three-panel";
 import type { KillZones, RunEvent, Scene } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
+import { PREVIEW_DELAY_MS } from "@/lib/use-preview-barriers";
 
 // jsdom has no WebGL: the viewer is a stand-in, and its own test covers what it does.
 vi.mock("@/lib/webgl", () => ({ useWebgl: () => true }));
@@ -70,13 +71,18 @@ interface Server {
   scenes?: (Scene | "fail")[];
   playtest?: { layout_version: number; kill_zones: KillZones } | null;
   check?: { layout_version: number; barriers?: unknown[]; rules?: { id: number }[] } | null;
+  /** The answer to POST /check of a previewed After layout. */
+  checkLayout?: { barriers: unknown[] } | "fail";
 }
 
 // The run has layout versions 1 and 2 unless a test says otherwise.
-function serve({ versions = [{ version: 1 }, { version: 2 }], layout = { version: 1 }, scenes = [], playtest = null, check = null }: Server) {
+function serve({ versions = [{ version: 1 }, { version: 2 }], layout = { version: 1 }, scenes = [], playtest = null, check = null, checkLayout }: Server) {
   const notFound = () => new Response(JSON.stringify({ error: { code: "not_ready", message: "no" } }), { status: 404 });
-  const fetchMock = vi.fn<typeof fetch>(async (input) => {
+  const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
     const url = String(input);
+    if (init?.method === "POST" && url.endsWith("/check")) {
+      return checkLayout && checkLayout !== "fail" ? new Response(JSON.stringify(checkLayout)) : notFound();
+    }
     if (url.endsWith("/runs/r1")) return new Response(JSON.stringify({ id: "r1", versions, layout }));
     if (url.endsWith("/scene")) {
       const next = scenes.shift();
@@ -311,7 +317,7 @@ test("a failed refresh doesn't call a newer scene out of date, and offers Try ag
   expect(screen.getByTestId("viewer")).toHaveTextContent("desert");
 });
 
-test("a fix card's preview swaps the layout for its After, without the Now map's zones, notes and barriers", async () => {
+test("a fix card's preview swaps the layout for its After, without the Now map's zones and notes", async () => {
   const kill_zones: KillZones = { cell_m: 2, cols: 2, rows: 1, counts: [[3, 1]] };
   const check = { layout_version: 2, barriers: FENCE, rules: [{ id: 2 }] };
   serve({ layout: { version: 2 }, playtest: { layout_version: 2, kill_zones }, check });
@@ -324,7 +330,6 @@ test("a fix card's preview swaps the layout for its After, without the Now map's
   expect(screen.getByTestId("layout-version")).toHaveTextContent("9");
   expect(screen.getByTestId("kill-zones")).toHaveTextContent("none");
   expect(screen.getByTestId("rules")).toHaveTextContent("none");
-  expect(screen.getByTestId("barriers")).toHaveTextContent("none");
   expect(screen.getByRole("status")).toHaveTextContent("After: Move spawn B 4 m up");
   rerender(<ThreePanel runId="r1" events={events} preview={null} />);
   expect(screen.getByTestId("layout-version")).toHaveTextContent("2");
@@ -332,6 +337,51 @@ test("a fix card's preview swaps the layout for its After, without the Now map's
   expect(screen.getByTestId("rules")).toHaveTextContent("2");
   expect(screen.getByTestId("barriers")).toHaveTextContent("1");
   expect(screen.queryByText(/After:/)).not.toBeInTheDocument();
+});
+
+const AFTER_FENCES = [FENCE[0], FENCE[0], FENCE[0]];
+
+async function previewOnMapWithFence(checkLayout: Server["checkLayout"]) {
+  const check = { layout_version: 2, barriers: FENCE, rules: [{ id: 2 }] };
+  const fetchMock = serve({ layout: { version: 2 }, check, checkLayout });
+  const events = [read, done("check")];
+  const preview = { id: "fence_all", label: "Fence all openings", layout: { version: 9 } as unknown as Layout };
+  const view = render(<ThreePanel runId="r1" events={events} />);
+  await waitFor(() => expect(screen.getByTestId("barriers")).toHaveTextContent("1"));
+  view.rerender(<ThreePanel runId="r1" events={events} preview={preview} />);
+  return { fetchMock, view, events, preview };
+}
+
+const checkPosts = (fetchMock: ReturnType<typeof serve>) =>
+  fetchMock.mock.calls.filter((c) => c[1]?.method === "POST" && String(c[0]).endsWith("/check"));
+
+test("a preview keeps the map's barriers at first, then draws the After layout's own", async () => {
+  const { fetchMock, view, events, preview } = await previewOnMapWithFence({ barriers: AFTER_FENCES });
+  expect(screen.getByTestId("barriers")).toHaveTextContent("1");
+  await waitFor(() => expect(screen.getByTestId("barriers")).toHaveTextContent("3"));
+  expect(checkPosts(fetchMock)).toHaveLength(1);
+  expect(JSON.parse(String(checkPosts(fetchMock)[0][1]?.body))).toEqual({ layout: preview.layout });
+
+  // Leaving the card shows Now's barriers again; pointing at it again asks nothing more.
+  view.rerender(<ThreePanel runId="r1" events={events} preview={null} />);
+  expect(screen.getByTestId("barriers")).toHaveTextContent("1");
+  view.rerender(<ThreePanel runId="r1" events={events} preview={preview} />);
+  expect(screen.getByTestId("barriers")).toHaveTextContent("3");
+  expect(checkPosts(fetchMock)).toHaveLength(1);
+});
+
+test("a preview whose check fails keeps the map's barriers", async () => {
+  const { fetchMock } = await previewOnMapWithFence("fail");
+  await waitFor(() => expect(checkPosts(fetchMock)).toHaveLength(1));
+  expect(screen.getByTestId("barriers")).toHaveTextContent("1");
+});
+
+test("pointing away before the delay is over asks nothing", async () => {
+  const { fetchMock, view, events } = await previewOnMapWithFence({ barriers: AFTER_FENCES });
+  view.rerender(<ThreePanel runId="r1" events={events} preview={null} />);
+  await new Promise((r) => setTimeout(r, PREVIEW_DELAY_MS * 2));
+  expect(checkPosts(fetchMock)).toHaveLength(0);
+  expect(screen.getByTestId("barriers")).toHaveTextContent("1");
 });
 
 test("the run's newest layout reaches the viewer", async () => {

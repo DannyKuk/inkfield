@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { FixRoundKind, RunEvent } from "@/lib/api";
-import type { RoundEntry } from "@/lib/round-history";
+import { allFenced, FENCE_ALL, type RoundEntry } from "@/lib/round-history";
 import { useRoundHistory } from "@/lib/use-round-history";
 
 const KIND: Record<FixRoundKind, string> = {
@@ -17,15 +17,16 @@ const KIND: Record<FixRoundKind, string> = {
 const cost = (n: number) => String(Number(n.toFixed(2)));
 
 function Entry({ entry }: { entry: RoundEntry }) {
+  const all = entry.openings && entry.outcome === "approved" && entry.option === FENCE_ALL;
   return (
     <li data-round={entry.round} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border p-2 text-sm">
       <span className="font-medium">
-        {entry.openings ? "Openings" : `Round ${entry.round}`}
+        {entry.openings ? (all ? `Openings: ${allFenced(entry.label)}` : "Openings") : `Round ${entry.round}`}
         {entry.kind && `: ${KIND[entry.kind]}`}
       </span>
       {entry.outcome === "approved" ? (
         <>
-          <span>{entry.label}</span>
+          {!all && <span>{entry.label}</span>}
           <Badge variant="secondary">{entry.cost === null ? "cost unknown" : `cost ${cost(entry.cost)}`}</Badge>
         </>
       ) : (

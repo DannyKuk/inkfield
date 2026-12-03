@@ -31,7 +31,7 @@ interface FixRoundCardsProps {
   onAnswer: (answer: string) => void;
 }
 
-const COLUMNS = { 1: "md:grid-cols-1", 2: "md:grid-cols-2", 3: "md:grid-cols-3" } as const;
+const COLUMNS = { 1: "md:grid-cols-1", 2: "md:grid-cols-2", 3: "md:grid-cols-3", 4: "md:grid-cols-2" } as const;
 
 // Rule names come from the run's rule check; one fetch, and the tips fall back to the id alone.
 function useRuleNames(runId: string | undefined) {
@@ -167,7 +167,7 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
           <AlertDescription>{problem.text}</AlertDescription>
         </Alert>
       ) : cards ? (
-        <ul className={`grid gap-3 ${COLUMNS[Math.min(options.length, 3) as 1 | 2 | 3]}`}>
+        <ul className={`grid gap-3 ${COLUMNS[Math.min(options.length, 4) as 1 | 2 | 3 | 4]}`}>
           {options.map((option, i) => (
             <li key={option.id} className="flex min-w-0">
               <OptionCard

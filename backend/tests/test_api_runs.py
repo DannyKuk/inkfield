@@ -123,7 +123,8 @@ def test_answer_flow_to_done(client: TestClient) -> None:
         asked.append(run["question"].get("round", run["question"]["kind"]))
         if run["question"]["kind"] == "openings":
             cards.append([o["label"][:41] for o in run["question"]["options"]])
-        options = run["question"]["options"]
+        # one fence at a time: the card that fences every opening is tested in the routing tests
+        options = [o for o in run["question"]["options"] if o["id"] != "fence_all"]
         option = options[0]["id"] if options else "skip"
         if run["question"].get("kind") == "letter_wall":  # its answer is JSON; skip keeps nothing
             option = "skip"
@@ -139,9 +140,14 @@ def test_answer_flow_to_done(client: TestClient) -> None:
     assert asked == [0, 0, 1, 2, 3, 4, "openings", "openings"]
     # one card per opening: the bottom-left gap and a 2.2 m pen gap at the top-left corner, which
     # the read leaves between the left wall's end and the top wall's start (both ends close it);
-    # the corner is one hole, so it has no open-edge card of its own
+    # the corner is one hole, so it has no open-edge card of its own. With two, a first card
+    # fences both at once
     assert cards == [
-        ["Add a low fence across the 2.9 m opening ", "Add a low fence across the 2.2 m opening "],
+        [
+            "Fence all openings",
+            "Add a low fence across the 2.9 m opening ",
+            "Add a low fence across the 2.2 m opening ",
+        ],
         ["Add a low fence across the 2.2 m opening "],
     ]
     assert run["status"] == "done"

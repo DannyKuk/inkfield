@@ -12,6 +12,7 @@ import pytest
 from app.agent import stubs
 from app.agent.fix_contract import RETRY, SKIP, STOP
 from app.agent.runs import InvalidAnswer, RunStatus
+from app.fixes.fences import ALL_ID
 from app.layout import Layout
 from app.rules.config import load_config
 from app.rules.grid import Grid
@@ -62,6 +63,11 @@ def past_openings(settings: Settings, run: Any, calls: Calls | None = None) -> A
     while run.status is RunStatus.WAITING and run.question["kind"] == "openings":
         run = reply(settings, run, SKIP, calls)
     return run
+
+
+def single(question: dict[str, Any]) -> dict[str, Any]:
+    """The first one-fence card, past the card that fences every opening at once."""
+    return next(o for o in question["options"] if o["id"] != ALL_ID)
 
 
 def scene_of(settings: Settings, run_id: str) -> dict[str, Any]:
@@ -259,7 +265,8 @@ def test_an_approved_fence_makes_a_new_version_and_the_rules_and_bots_run_again(
     run = start_run(settings, calls)  # the goal is met: no fix round, the paper sample's gap
     found = ask(run)
     assert (found["kind"], found["stop"], found["retry"]) == ("openings", None, None)
-    card, border = found["options"]  # the gap first, then the open top-left edge
+    every, card, border = found["options"]  # both at once, the gap, the open top-left edge
+    assert (every["id"], every["label"], every["cost"]) == ("fence_all", "Fence all openings", 6.0)
     assert card["label"].startswith("Add a low fence across the 2.9 m opening")
     assert border["label"].startswith("Add a 15.1 m low fence along the open edge")
     run = reply(settings, run, card["id"], calls)
@@ -283,6 +290,33 @@ def test_an_approved_fence_makes_a_new_version_and_the_rules_and_bots_run_again(
         "cost": 3.0,
     }
     assert fenced["layout"]["covers"] == [*first["layout"]["covers"], card["after"]["covers"][-1]]
+    assert [state[s]["layout_version"] for s in ("check", "playtest", "scene")] == [2, 2, 2]
+
+
+def test_fencing_all_openings_makes_one_version_and_ends_the_step(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    canned(monkeypatch, passing(), FAIR)
+    calls = Calls()
+    run = start_run(settings, calls)
+    every = ask(run)["options"][0]
+    assert every["id"] == ALL_ID and len(every["actions"]) == 2  # the gap and the open edge
+    run = reply(settings, run, ALL_ID, calls)
+    assert (run.status, run.stage) == (RunStatus.DONE, "scene")
+    assert calls.order[-6:] == [
+        *("approve_fence", "approve_fence", "apply_fence", "check", "playtest", "scene")
+    ]
+    state = state_of(settings, run.id)
+    assert state["layout_versions"][1:] == [
+        {
+            "version": 2,
+            "stage": "apply_fence",
+            "note": "Fence all openings",
+            "layout": every["after"],
+            "option": ALL_ID,
+            "cost": 6.0,
+        }
+    ]
     assert [state[s]["layout_version"] for s in ("check", "playtest", "scene")] == [2, 2, 2]
 
 
@@ -327,7 +361,7 @@ def test_the_scene_after_a_fence_is_dressed_for_the_fenced_version(
     monkeypatch.setattr("app.agent.scene_stage.dress_scene", dress_scene)
     run = start_run(settings)
     covers = len(run.question["options"][0]["before"]["covers"])
-    run = reply(settings, reply(settings, run, run.question["options"][0]["id"]), SKIP)
+    run = reply(settings, reply(settings, run, single(run.question)["id"]), SKIP)
     assert (run.status, run.stage) == (RunStatus.DONE, "scene")
     assert dressed == [(2, covers + 1)]  # the memo's key is the fenced map's version
 
@@ -358,10 +392,28 @@ def test_an_openings_step_after_an_edit_offers_the_fence_of_the_new_pass(
     assert calls.order == ["check", "playtest", "openings", "approve_fence"]
     found = ask(run)
     assert found["kind"] == "openings" and found["options"][0]["before"] == edited
-    run = reply(settings, reply(settings, run, found["options"][0]["id"]), SKIP)
+    run = reply(settings, reply(settings, run, single(found)["id"]), SKIP)
     stages = [v["stage"] for v in state_of(settings, run.id)["layout_versions"]]
     assert (run.status, stages) == (RunStatus.DONE, ["read", "edit", "apply_fence"])
     assert scene_of(settings, run.id)["layout_version"] == 3
+
+
+def test_an_edit_after_fencing_all_openings_starts_a_pass_that_offers_them_again(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    canned(monkeypatch, passing(), FAIR)
+    run = reply(settings, start_run(settings), ALL_ID)  # version 2: both fences, then the scene
+    assert run.status is RunStatus.DONE
+    kept = moved_x(state_of(settings, run.id)["layout_versions"][-1]["layout"])
+    calls = Calls()
+    run = edit_and_go_on(settings, run.id, kept, 2, calls)  # the fences stay: nothing to offer
+    assert (run.status, calls.order) == (RunStatus.DONE, ["check", "playtest", "openings", "scene"])
+    unfenced = moved_x(state_of(settings, run.id)["layout_versions"][0]["layout"])
+    calls = Calls()
+    run = edit_and_go_on(settings, run.id, unfenced, 3, calls)  # the fences taken out
+    assert calls.order == ["check", "playtest", "openings", "approve_fence"]
+    assert [o["id"] for o in ask(run)["options"]] == [ALL_ID, "fence_1", "fence_2"]
+    assert ask(run)["options"][0]["before"]["markers"] == unfenced["markers"]
 
 
 def test_an_edit_after_an_approved_fence_keeps_it_and_offers_nothing_more(
@@ -369,8 +421,8 @@ def test_an_edit_after_an_approved_fence_keeps_it_and_offers_nothing_more(
 ) -> None:
     canned(monkeypatch, passing(), FAIR)
     run = start_run(settings)
-    run = reply(settings, run, run.question["options"][0]["id"])  # version 2: the gap's fence
-    run = reply(settings, run, run.question["options"][0]["id"])  # version 3: the edge's
+    run = reply(settings, run, single(run.question)["id"])  # version 2: the gap's fence
+    run = reply(settings, run, single(run.question)["id"])  # version 3: the edge's
     assert run.status is RunStatus.DONE
     edited = moved_x(state_of(settings, run.id)["layout_versions"][-1]["layout"])
     calls = Calls()
@@ -384,9 +436,9 @@ def test_an_edit_that_takes_the_approved_fence_out_keeps_the_ground_behind_off_t
 ) -> None:
     canned(monkeypatch, passing(), FAIR)
     run = start_run(settings)
-    card = run.question["options"][0]
+    card = single(run.question)
     run = reply(settings, run, card["id"])  # version 2: the gap's fence
-    run = reply(settings, run, run.question["options"][0]["id"])  # version 3: the edge's
+    run = reply(settings, run, single(run.question)["id"])  # version 3: the edge's
     first, _, fenced = [v["layout"] for v in state_of(settings, run.id)["layout_versions"]]
     gap_fence = card["after"]["covers"][-1]
     unfenced = {**fenced, "covers": [c for c in fenced["covers"] if c != gap_fence]}

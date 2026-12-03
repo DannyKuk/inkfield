@@ -41,6 +41,9 @@ SEED_OPENINGS = SEED + 5 * 100 + 50  # after round 4's seeds, like a re-test
 TOUCH_M = 0.05  # a cover this close to a closing line already stands in the opening
 REASON = "Shows the map's edge at this opening; players still see out over the low fence."
 BORDER_REASON = "Shows where the map ends; players still see out over the low fence."
+ALL_ID = "fence_all"
+ALL_LABEL = "Fence all openings"
+ALL_REASON = "Shows the map's edge at every opening; players still see out over the low fences."
 
 Play = Callable[[list[Layout]], list[tuple[int, Any]]]
 
@@ -500,14 +503,59 @@ def _apply(layout: Layout, action: AddFence | AddBorder) -> Layout:
     return add_fence(layout, action) if isinstance(action, AddFence) else add_border(layout, action)
 
 
+def _alone(before: Layout, cand: _Candidate, measured: list[RuleResult]) -> Layout | None:
+    """The layout with this one fence, or None if its runs are already fenced; ActionRefused
+    as its card would be refused."""
+    if isinstance(cand.action, AddBorder) and cand.action.holes:
+        _enough_left(cand.action)
+    after = _apply(before, cand.action)
+    if isinstance(cand.action, AddBorder):
+        if cand.action.holes and _fenced(before, after):
+            return None  # only the holes are open
+        _keeps_the_map(before, after)
+    check_change(before, after, measured)
+    return after
+
+
+def _card(
+    id_: str,
+    label: str,
+    cost: float,
+    actions: list[AddFence | AddBorder],
+    before: Layout,
+    after: Layout,
+    result: Any,
+    failing_now: list[int],
+    reason: str,
+) -> dict[str, Any]:
+    return {
+        "id": id_,
+        "label": label,
+        "cost": cost,
+        "actions": [a.model_dump(mode="json") for a in actions],
+        "before": before.model_dump(mode="json"),
+        "after": after.model_dump(mode="json"),
+        "normal": _side(_get(result, "normal")),
+        "swapped": _side(_get(result, "swapped")),
+        "kills_near_x": _get(result, "kills_near_x"),
+        "capped": bool(_get(result, "capped", False)),
+        "rounds_played": _get(result, "rounds"),
+        "fixes": _fixes(after, result, failing_now),
+        "reason": reason,
+    }
+
+
 def fence_cards(
     layout: Layout | Mapping[str, Any],
     check_report: Mapping[str, Any],
     playtest: Mapping[str, Any],
     play: Play | None = None,
+    *,
+    with_all: bool = False,
 ) -> dict[str, Any]:
     """The Openings step's question fields: a card for each of the first gaps and open edges (at
-    most `MAX_CARDS`) that pass the fix checks and add no miss; `notes` say why one had none."""
+    most `MAX_CARDS`) that pass the fix checks and add no miss; `notes` say why one had none.
+    `with_all`: first a card with every fence that passes alone, when there are two or more."""
     before = layout if isinstance(layout, Layout) else Layout.model_validate(layout)
     rules = [RuleResult(**r) for r in check_report["rules"]]
     failing = [r.id for r in rules if r.kind == "must" and not r.passed]
@@ -515,28 +563,50 @@ def fence_cards(
     failing_now = failing + ([] if current == len(failing) else [FAIRNESS_RULE_ID])
     play = play or bot_play(before, playtest, rules)
     notes: list[str] = []
-    todo = _candidates(before)
-    measured = check(before) if todo else []  # the checks compare the rules engine with itself
+    candidates = _candidates(before)
+    # The checks compare the rules engine with itself.
+    measured = check(before) if candidates else []
+    alone: dict[int, Layout | None | ActionRefused] = {}
+
+    def checked(i: int) -> Layout | None | ActionRefused:
+        if i not in alone:
+            try:
+                alone[i] = _alone(before, candidates[i], measured)
+            except ActionRefused as err:
+                alone[i] = err
+                notes.append(f"No fence at the {candidates[i].where}: {err}")
+        return alone[i]
+
+    fenceable: list[_Candidate] = []
+    every: Layout | None = None  # the map with every fence
+    every_note: str | None = None
+    still_open = 0
+    if with_all:
+        got = [checked(i) for i in range(len(candidates))]
+        fenceable = [c for c, a in zip(candidates, got, strict=True) if isinstance(a, Layout)]
+        still_open = sum(after is not None for after in got)
+        if len(fenceable) >= 2:
+            fenced = _all_fenced(before, fenceable, measured)
+            if isinstance(fenced, str):
+                every_note = fenced
+            else:
+                every = fenced
+    every_played: tuple[int, Any] | None = None
+
+    todo = list(range(len(candidates)))
     options: list[dict[str, Any]] = []
     while todo and len(options) < MAX_CARDS:
         # Taken in turn, so a refused or hidden one lets the next have a card.
         batch: list[tuple[_Candidate, Layout]] = []
         while todo and len(options) + len(batch) < MAX_CARDS:
-            cand = todo.pop(0)
-            try:
-                if isinstance(cand.action, AddBorder) and cand.action.holes:
-                    _enough_left(cand.action)
-                after = _apply(before, cand.action)
-                if isinstance(cand.action, AddBorder):
-                    if cand.action.holes and _fenced(before, after):
-                        continue  # its runs are already fenced: only the holes are open
-                    _keeps_the_map(before, after)
-                check_change(before, after, measured)
-            except ActionRefused as err:
-                notes.append(f"No fence at the {cand.where}: {err}")
-                continue
-            batch.append((cand, after))
-        played = play([after for _, after in batch]) if batch else []
+            i = todo.pop(0)
+            if isinstance(after := checked(i), Layout):
+                batch.append((candidates[i], after))
+        # The map with every fence plays in the first batch, so the bots start once for both.
+        extra = [every] if every is not None and every_played is None and batch else []
+        played = play([after for _, after in batch] + extra) if batch else []
+        if extra:
+            every_played = played.pop()
         for (cand, after), (failing_after, result) in zip(batch, played, strict=True):
             misses = goal_misses(failing_after, result)
             if misses > current:
@@ -546,23 +616,63 @@ def fence_cards(
                 )
                 continue
             options.append(
-                {
-                    "id": f"fence_{len(options) + 1}",
-                    "label": cand.label,
-                    "cost": COST,
-                    "actions": [cand.action.model_dump(mode="json")],
-                    "before": before.model_dump(mode="json"),
-                    "after": after.model_dump(mode="json"),
-                    "normal": _side(_get(result, "normal")),
-                    "swapped": _side(_get(result, "swapped")),
-                    "kills_near_x": _get(result, "kills_near_x"),
-                    "capped": bool(_get(result, "capped", False)),
-                    "rounds_played": _get(result, "rounds"),
-                    "fixes": _fixes(after, result, failing_now),
-                    "reason": cand.reason,
-                }
+                _card(
+                    f"fence_{len(options) + 1}",
+                    cand.label,
+                    COST,
+                    [cand.action],
+                    before,
+                    after,
+                    result,
+                    failing_now,
+                    cand.reason,
+                )
             )
+    if every is not None:
+        if every_played is None:
+            (every_played,) = play([every])
+        failing_after, result = every_played
+        if (misses := goal_misses(failing_after, result)) > current:
+            every_note = (
+                "No fence for all openings at once: the map misses the goal more with "
+                f"them ({current} → {misses})."
+            )
+        else:
+            card = _card(
+                ALL_ID,
+                all_label(len(fenceable), still_open),
+                COST * len(fenceable),
+                [c.action for c in fenceable],
+                before,
+                every,
+                result,
+                failing_now,
+                ALL_REASON,
+            )
+            options.insert(0, card)
+    if every_note:
+        notes.append(every_note)
     return {"options": options, "notes": notes, "failing": failing_now}
+
+
+def all_label(fenced: int, openings: int) -> str:
+    return ALL_LABEL if fenced == openings else f"Fence {fenced} of the {openings} openings"
+
+
+def _all_fenced(
+    before: Layout, fenceable: list[_Candidate], measured: list[RuleResult]
+) -> Layout | str:
+    """The map with every fence, checked as one change; the note instead if refused."""
+    try:
+        after = before
+        for cand in fenceable:
+            after = _apply(after, cand.action)
+        if any(isinstance(c.action, AddBorder) for c in fenceable):
+            _keeps_the_map(before, after)
+        check_change(before, after, measured)
+    except ActionRefused as err:
+        return f"No fence for all openings at once: {err}"
+    return after
 
 
 def _where(before: Layout, gap: Gap) -> str:
@@ -570,13 +680,15 @@ def _where(before: Layout, gap: Gap) -> str:
 
 
 def applied(layout: Mapping[str, Any], option: Mapping[str, Any]) -> dict[str, Any]:
-    """The approved fence on `layout`; the approved `after` if that no longer comes out the same."""
+    """The approved fences on `layout`; the approved `after` if that no longer comes out the
+    same."""
     after = Layout.model_validate(option["after"]).model_dump(mode="json")
     try:
-        raw = option["actions"][0]
-        action = AddBorder if raw.get("action") == "add_border" else AddFence
-        done = _apply(Layout.model_validate(layout), action.model_validate(raw))
-        done = done.model_dump(mode="json")
+        done = Layout.model_validate(layout)
+        for raw in option["actions"]:
+            action = AddBorder if raw.get("action") == "add_border" else AddFence
+            done = _apply(done, action.model_validate(raw))
+        new = done.model_dump(mode="json")
     except ActionRefused, ValueError:
         return after
-    return done if done == after else after
+    return new if new == after else after

@@ -11,10 +11,12 @@ import {
   LOW_COVER_M,
   mixHex,
   readInkPalette,
+  BARRIER_HEIGHT_M,
+  BARRIER_THICKNESS_M,
   WALL_HEIGHT_M,
 } from "./ink-model";
 import type { Layout } from "./layout";
-import { markerPosition, solids } from "./scene-view";
+import { EYE_HEIGHT_M, markerPosition, moveWalker, solids } from "./scene-view";
 
 const LAYOUT: Layout = {
   version: 1,
@@ -113,6 +115,52 @@ describe("buildInkModel", () => {
     expect(solids(sample)).toHaveLength(layout.walls.length + layout.covers.length);
     const size = boxOf(named(sample, "floor")[0]).getSize(new Vector3());
     expect(size.x).toBeGreaterThan(layout.size_m[0]);
+  });
+});
+
+describe("barriers", () => {
+  const BARRIERS: [[number, number], [number, number]][] = [
+    [[0, 30], [40, 30]],
+    [[40, 0], [40, 0.01]], // too short to build
+    [[0, 0], [0, 30]],
+  ];
+  const withBarriers = () => {
+    const model = buildInkModel(LAYOUT, LIGHT_INK, BARRIERS);
+    model.updateMatrixWorld(true);
+    return model;
+  };
+
+  test("a map without any draws none", () => {
+    expect(named(buildInkModel(LAYOUT, LIGHT_INK), "barrier")).toHaveLength(0);
+  });
+
+  test("each line is a low thin fence on it, and a stub is skipped", () => {
+    const fences = named(withBarriers(), "barrier");
+    expect(fences).toHaveLength(2);
+    const bottom = boxOf(fences[0]);
+    expect(bottom.min.toArray().map((n) => +n.toFixed(3) + 0)).toEqual([-0.06, 0, 29.94]);
+    expect(bottom.max.toArray().map((n) => +n.toFixed(3))).toEqual([40.06, BARRIER_HEIGHT_M, 30.06]);
+    expect(BARRIER_HEIGHT_M).toBeLessThan(WALL_HEIGHT_M);
+    expect(BARRIER_THICKNESS_M).toBeLessThan(0.4);
+  });
+
+  test("the walker stops at a fence and cannot cross the map's edge", () => {
+    const blocks = solids(withBarriers());
+    expect(blocks.map((m) => m.name)).toContain("barrier");
+    const down = new Vector3(8, EYE_HEIGHT_M, 27);
+    moveWalker(down, 0, 10, blocks); // toward the fence at z = 30
+    expect(down.z).toBeLessThan(29.94);
+    expect(down.z).toBeGreaterThan(29.4);
+    const left = new Vector3(3, EYE_HEIGHT_M, 15);
+    moveWalker(left, -10, 0, blocks); // toward the fence at x = 0
+    expect(left.x).toBeGreaterThan(0.4);
+    expect(left.x).toBeLessThan(0.6);
+  });
+
+  test("without the fences the walker walks through the edge", () => {
+    const at = new Vector3(8, EYE_HEIGHT_M, 27);
+    moveWalker(at, 0, 10, solids(buildInkModel(LAYOUT, LIGHT_INK)));
+    expect(at.z).toBeCloseTo(37);
   });
 });
 

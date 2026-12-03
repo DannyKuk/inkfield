@@ -14,12 +14,20 @@ vi.mock("@/components/three-viewer", () => ({
     runId,
     scene,
     layout,
+    barriers,
+    rules,
+    pickedRule,
+    onPickRule,
     killZones,
     notice,
   }: {
     runId: string;
     scene: Scene | null;
     layout: { version: number } | null;
+    barriers: unknown[] | null;
+    rules: { id: number }[] | null;
+    pickedRule: number | null;
+    onPickRule?: (id: number) => void;
     killZones: KillZones | null;
     notice: ReactNode;
   }) => {
@@ -30,6 +38,10 @@ vi.mock("@/components/three-viewer", () => ({
           {runId} {scene ? `${scene.theme} ${scene.themes.map((t) => t.name).join(",")}` : "no-scene"}
         </div>
         <span data-testid="layout-version">{layout ? layout.version : "none"}</span>
+        <span data-testid="rules">{rules ? rules.map((r) => r.id).join(",") : "none"}</span>
+        <button onClick={() => onPickRule?.(7)}>pick 7</button>
+        <span data-testid="picked">{pickedRule ?? "none"}</span>
+        <span data-testid="barriers">{barriers ? barriers.length : "none"}</span>
         <span data-testid="kill-zones">{killZones ? killZones.counts.flat().join(",") : "none"}</span>
         {notice}
       </div>
@@ -57,10 +69,11 @@ interface Server {
   layout?: { version: number } | null;
   scenes?: (Scene | "fail")[];
   playtest?: { layout_version: number; kill_zones: KillZones } | null;
+  check?: { layout_version: number; barriers?: unknown[]; rules?: { id: number }[] } | null;
 }
 
 // The run has layout versions 1 and 2 unless a test says otherwise.
-function serve({ versions = [{ version: 1 }, { version: 2 }], layout = { version: 1 }, scenes = [], playtest = null }: Server) {
+function serve({ versions = [{ version: 1 }, { version: 2 }], layout = { version: 1 }, scenes = [], playtest = null, check = null }: Server) {
   const notFound = () => new Response(JSON.stringify({ error: { code: "not_ready", message: "no" } }), { status: 404 });
   const fetchMock = vi.fn<typeof fetch>(async (input) => {
     const url = String(input);
@@ -69,6 +82,7 @@ function serve({ versions = [{ version: 1 }, { version: 2 }], layout = { version
       const next = scenes.shift();
       return next === "fail" || next === undefined ? notFound() : new Response(JSON.stringify(next));
     }
+    if (url.endsWith("/check") && check) return new Response(JSON.stringify(check));
     if (url.endsWith("/playtest") && playtest) return new Response(JSON.stringify(playtest));
     return notFound();
   });
@@ -194,6 +208,40 @@ test("kill zones from an older layout are left out", async () => {
   expect(screen.getByTestId("kill-zones")).toHaveTextContent("none");
 });
 
+const FENCE = [[[0, 0], [5, 0]]];
+
+test("the map's barriers reach the viewer when the check was of the newest layout", async () => {
+  serve({ versions: [{ version: 1 }], check: { layout_version: 1, barriers: FENCE } });
+  render(<ThreePanel runId="r1" events={[read, done("check")]} />);
+  await waitFor(() => expect(screen.getByTestId("barriers")).toHaveTextContent("1"));
+});
+
+test("barriers of an older layout, or a check without any, are left out", async () => {
+  const fetchMock = serve({ versions: [{ version: 1 }, { version: 2 }], check: { layout_version: 1, barriers: FENCE } });
+  render(<ThreePanel runId="r1" events={[read, done("check")]} />);
+  await screen.findByTestId("viewer");
+  await waitFor(() => expect(fetchMock.mock.calls.some((c) => String(c[0]).endsWith("/check"))).toBe(true));
+  expect(screen.getByTestId("barriers")).toHaveTextContent("none");
+});
+
+test("the rule results of the newest layout reach the viewer for the notes, with the picked rule and the pick", async () => {
+  const onPickRule = vi.fn();
+  serve({ versions: [{ version: 1 }], check: { layout_version: 1, rules: [{ id: 2 }, { id: 5 }] } });
+  render(<ThreePanel runId="r1" events={[read, done("check")]} pickedRule={5} onPickRule={onPickRule} />);
+  await waitFor(() => expect(screen.getByTestId("rules")).toHaveTextContent("2,5"));
+  expect(screen.getByTestId("picked")).toHaveTextContent("5");
+  fireEvent.click(screen.getByRole("button", { name: "pick 7" }));
+  expect(onPickRule).toHaveBeenCalledWith(7);
+});
+
+test("rule results of an older layout give no notes", async () => {
+  const fetchMock = serve({ versions: [{ version: 1 }, { version: 2 }], check: { layout_version: 1, rules: [{ id: 2 }] } });
+  render(<ThreePanel runId="r1" events={[read, done("check")]} />);
+  await screen.findByTestId("viewer");
+  await waitFor(() => expect(fetchMock.mock.calls.some((c) => String(c[0]).endsWith("/check"))).toBe(true));
+  expect(screen.getByTestId("rules")).toHaveTextContent("none");
+});
+
 test("after an edit the scene of the older layout is put away until a new one is built", async () => {
   const versions = [{ version: 1 }, { version: 2 }];
   serve({ versions, scenes: [SCENE] });
@@ -263,20 +311,26 @@ test("a failed refresh doesn't call a newer scene out of date, and offers Try ag
   expect(screen.getByTestId("viewer")).toHaveTextContent("desert");
 });
 
-test("a fix card's preview swaps the layout for its After, without the kill zones, and says which", async () => {
+test("a fix card's preview swaps the layout for its After, without the Now map's zones, notes and barriers", async () => {
   const kill_zones: KillZones = { cell_m: 2, cols: 2, rows: 1, counts: [[3, 1]] };
-  serve({ layout: { version: 2 }, playtest: { layout_version: 2, kill_zones } });
+  const check = { layout_version: 2, barriers: FENCE, rules: [{ id: 2 }] };
+  serve({ layout: { version: 2 }, playtest: { layout_version: 2, kill_zones }, check });
   const events = [read, done("check"), done("playtest")];
   const after = { version: 9 } as unknown as Layout;
   const { rerender } = render(<ThreePanel runId="r1" events={events} />);
   await waitFor(() => expect(screen.getByTestId("kill-zones")).toHaveTextContent("3,1"));
+  await waitFor(() => expect(screen.getByTestId("rules")).toHaveTextContent("2"));
   rerender(<ThreePanel runId="r1" events={events} preview={{ id: "option_1", label: "Move spawn B 4 m up", layout: after }} />);
   expect(screen.getByTestId("layout-version")).toHaveTextContent("9");
   expect(screen.getByTestId("kill-zones")).toHaveTextContent("none");
+  expect(screen.getByTestId("rules")).toHaveTextContent("none");
+  expect(screen.getByTestId("barriers")).toHaveTextContent("none");
   expect(screen.getByRole("status")).toHaveTextContent("After: Move spawn B 4 m up");
   rerender(<ThreePanel runId="r1" events={events} preview={null} />);
   expect(screen.getByTestId("layout-version")).toHaveTextContent("2");
   expect(screen.getByTestId("kill-zones")).toHaveTextContent("3,1");
+  expect(screen.getByTestId("rules")).toHaveTextContent("2");
+  expect(screen.getByTestId("barriers")).toHaveTextContent("1");
   expect(screen.queryByText(/After:/)).not.toBeInTheDocument();
 });
 

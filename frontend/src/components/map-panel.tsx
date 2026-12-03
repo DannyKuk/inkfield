@@ -71,19 +71,25 @@ export function MapPanel({
   results,
   lockReason,
   onEdit,
+  picked: pickedFromOutside,
+  onPick: onPickOutside,
 }: {
   events: readonly RunEvent[];
   results: RunResults;
+  /** The picked rule, when the page keeps it (so the 3D notes can pick one too); with `onPick`. */
+  picked?: number | null;
+  onPick?: (id: number) => void;
   /** Why the map can't be edited now (an approval or a question waits); null or missing when it can. */
   lockReason?: string | null;
   /** Opens the editor on the given layout version. */
   onEdit?: (version: number) => void;
 }) {
   const { stage } = useStages(events);
-  const [picked, setPicked] = useState<number | null>(null);
+  const [ownPick, setOwnPick] = useState<number | null>(null);
+  const picked = onPickOutside ? (pickedFromOutside ?? null) : ownPick;
   const [zonesOn, setZonesOn] = useState(false);
   const [large, setLarge] = useState(false);
-  const pick = (id: number) => setPicked((now) => (now === id ? null : id));
+  const pick = onPickOutside ?? ((id: number) => setOwnPick((now) => (now === id ? null : id)));
 
   const { layout } = results;
   const sheet = (body: React.ReactNode, meta?: string, actions?: React.ReactNode) => (

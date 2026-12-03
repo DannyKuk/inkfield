@@ -8,6 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { WallLine } from "@/components/map-shapes";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { FixRoundQuestion, OpeningsQuestion, Question } from "@/lib/api";
@@ -17,6 +18,7 @@ import {
   encodeLetterAnswer,
   encodeWallAnswer,
   imageSrc,
+  letterMap,
   letterMarks,
   letterProblems,
   LETTERS,
@@ -216,8 +218,39 @@ function ChoiceCards({
 const MARK_PICK =
   "aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground";
 
+/** The map's walls, small, with a ring round where one mark sits. */
+function MarkOnMap({
+  map,
+  at,
+  radius,
+  label,
+}: {
+  map: NonNullable<ReturnType<typeof letterMap>>;
+  at: [number, number];
+  radius: number;
+  label: string;
+}) {
+  const [width, height] = map.size;
+  const ring = Math.max(radius * 1.6, Math.max(width, height) / 14);
+  return (
+    <figure className="flex flex-col gap-0.5" data-testid="mark-on-map">
+      <svg role="img" aria-label={label} viewBox={`0 0 ${width} ${height}`} className="h-auto w-full border bg-card">
+        <g className="[&_line]:[stroke-width:1.5px] [&_line]:[vector-effect:non-scaling-stroke]">
+          {map.walls.map(([a, b], i) => (
+            <WallLine key={i} wall={{ a, b }} />
+          ))}
+        </g>
+        <circle cx={at[0]} cy={at[1]} r={ring} className="fill-primary/20 stroke-primary" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+        <circle cx={at[0]} cy={at[1]} r={Math.max(radius * 0.5, ring / 5)} className="fill-primary" />
+      </svg>
+      <figcaption className="text-center text-xs text-muted-foreground">on the map</figcaption>
+    </figure>
+  );
+}
+
 function LetterForm({ question, sending, failed, onAnswer }: FormProps) {
   const found = candidates(question);
+  const map = letterMap(question);
   const [marks, setMarks] = useState<Record<string, Mark | undefined>>(() =>
     Object.fromEntries(found.map((c) => [c.id, c.read ?? undefined])),
   );
@@ -245,7 +278,7 @@ function LetterForm({ question, sending, failed, onAnswer }: FormProps) {
       />
       <ul className="flex flex-col gap-3">
         {found.map((c, i) => (
-          <li key={c.id} className="grid grid-cols-[11rem_1fr] items-center gap-3">
+          <li key={c.id} className={cn("grid items-center gap-3", map ? "grid-cols-[11rem_1fr_7rem]" : "grid-cols-[11rem_1fr]")}>
             <Crop src={c.contextImage || c.image} alt={`Mark ${i + 1} cut from your sketch`} />
             <div className="flex flex-col items-start gap-2">
               <ToggleGroup
@@ -274,6 +307,9 @@ function LetterForm({ question, sending, failed, onAnswer }: FormProps) {
                 </p>
               )}
             </div>
+            {map && c.at && (
+              <MarkOnMap map={map} at={c.at} radius={c.radius} label={`Where mark ${i + 1} is on the map`} />
+            )}
           </li>
         ))}
       </ul>

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { createApi, type RunEvent, type Scene } from "@/lib/api";
 import { modelLayout, type ModelPreview } from "@/lib/card-preview";
-import { currentPlaytest, currentScene } from "@/lib/map-2d";
+import { currentCheck, currentPlaytest, currentScene } from "@/lib/map-2d";
 import { deriveTimeline } from "@/lib/run-stages";
 import { useRunResults } from "@/lib/use-run-results";
 
@@ -87,10 +87,15 @@ const SHEET = "w-full max-w-sm border border-foreground bg-card p-3 text-left te
 export function ThreePanel({
   runId,
   events,
+  pickedRule = null,
+  onPickRule,
   preview = null,
 }: {
   runId: string;
   events: readonly RunEvent[];
+  /** The rule picked in the rules sheet; a click on a note in the model picks it there. */
+  pickedRule?: number | null;
+  onPickRule?: (id: number) => void;
   /** A fix card's After layout to show on the ink model instead of the map as it is. */
   preview?: ModelPreview | null;
 }) {
@@ -102,6 +107,8 @@ export function ThreePanel({
   const layout = results.layout.data?.layout ?? null;
   const versions = results.layout.data?.versions ?? [];
   const playtest = currentPlaytest(results.playtest.data, versions);
+  const check = currentCheck(results.check.data, versions);
+  const barriers = check?.barriers ?? null;
   // The layout can move on (an edit) after the scene was fetched; an older scene is not shown then.
   // Only versions just fetched can say so: a pending or failed refresh may still hold older ones.
   const settled = !results.layout.loading && !results.layout.failed;
@@ -172,7 +179,11 @@ export function ThreePanel({
           runId={runId}
           scene={scene ?? null}
           layout={modelLayout(layout, preview)}
-          // The kill zones were played on the map as it is, not on the change.
+          // The barriers, rule notes and kill zones belong to the map as it is, not to the change.
+          barriers={preview ? null : barriers}
+          rules={preview ? null : (check?.rules ?? null)}
+          pickedRule={pickedRule}
+          onPickRule={onPickRule}
           killZones={preview ? null : (playtest?.kill_zones ?? null)}
           notice={
             <>

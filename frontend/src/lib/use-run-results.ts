@@ -98,3 +98,9 @@ export function useRunResults(
   );
   return { layout, check, playtest };
 }
+
+/** The map as Read found it (version 1), asked for only where it is shown. */
+export function useReadLayout(runId: string, events: readonly RunEvent[], baseUrl?: string): Load<Layout> {
+  const key = finishedCount(events, ["read"]);
+  return useLoad(runId, key > 0, key, () => createApi({ baseUrl }).getLayoutVersion(runId, 1));
+}

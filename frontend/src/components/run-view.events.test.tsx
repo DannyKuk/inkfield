@@ -99,8 +99,8 @@ test("events fill the timeline; a read question asks, and the next one reopens t
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   es.emit("question", area("q2"), 4);
   expect(await screen.findByRole("heading", { name: "Is this a room or a solid block?" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Solid block" })).toBeEnabled();
-  expect(screen.getByRole("img", { name: "Outline of the area" })).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: /^Solid block/ })).toBeEnabled();
+  expect(screen.getAllByRole("img", { name: /: the area$/ })).toHaveLength(2);
 });
 
 test("a second question while the first was hidden or failed starts clean", async () => {
@@ -109,11 +109,12 @@ test("a second question while the first was hidden or failed starts clean", asyn
   const es = source();
   es.emit("stage_started", { stage: "read" }, 1);
   es.emit("question", area("q1"), 2);
-  fireEvent.click(await screen.findByRole("button", { name: "Solid block" }));
+  fireEvent.click(await screen.findByRole("radio", { name: /^Solid block/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
   expect(await screen.findByText("Couldn't send your answer. Try again.")).toBeInTheDocument();
   es.emit("question", area("q2"), 3);
   await waitFor(() => expect(screen.queryByText("Couldn't send your answer. Try again.")).not.toBeInTheDocument());
-  expect(screen.getByRole("button", { name: "Solid block" })).toBeEnabled();
+  expect(screen.getByRole("radio", { name: /^Solid block/ })).toBeEnabled();
 });
 
 test("a replayed stream (after a reload) rebuilds the timeline and reopens the pending question", async () => {
@@ -201,6 +202,7 @@ test("the strip follows the round and hands over to the question in one step", a
   );
   expect(screen.getByRole("heading", { name: "Fix round 1 of 4: Spawns" })).toBeInTheDocument();
   expect(screen.getByText("option 2 of 3, 400 of 600 bot rounds")).toBeInTheDocument();
+  expect(document.querySelector("main")).toHaveAttribute("data-layout", "tray"); // docked under the model, not in the strip
 
   es.emit("stage_finished", { stage: "propose_fixes" }, 3);
   es.emit("stage_started", { stage: "approve" }, 4);
@@ -208,8 +210,9 @@ test("the strip follows the round and hands over to the question in one step", a
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
   es.emit("question", fixQuestion("q1"), 5);
-  expect(await screen.findByRole("dialog")).toBeInTheDocument();
-  // The strip is gone: the title is the dialog's alone.
+  expect(await screen.findAllByTestId("fix-card")).toHaveLength(2); // in the tray, not a dialog
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  // The strip is gone: the title is the cards' alone.
   expect(screen.getAllByText("Fix round 1 of 4: Spawns")).toHaveLength(1);
 });
 
@@ -245,7 +248,7 @@ test("Keep fixing undoes the click, so the question is asked as usual", async ()
   expect(screen.getByRole("button", { name: "Stop fixing" })).toBeInTheDocument();
   expect(sessionStorage.getItem("stop-fixing:r1")).toBeNull();
   es.emit("question", fixQuestion("q1"), 3);
-  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  expect(await screen.findAllByTestId("fix-card")).toHaveLength(2);
   expect(answers()).toHaveLength(0);
 });
 
@@ -269,7 +272,7 @@ test("a refused stop answer (an old question replayed) keeps the click for the n
   es.emit("stage_started", { stage: "propose_fixes" }, 1);
   es.emit("question", fixQuestion("old"), 2);
   await waitFor(() => expect(answers()).toHaveLength(1));
-  await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getAllByTestId("fix-card")).toHaveLength(2));
   expect(sessionStorage.getItem("stop-fixing:r1")).toBe("1");
 });
 
@@ -281,22 +284,22 @@ test("if the stop answer cannot be sent, the user answers the question and the c
   es.emit("progress", fixProgress({}), 2);
   stopFixing();
   es.emit("question", fixQuestion("q1"), 3);
-  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  expect(await screen.findAllByTestId("fix-card")).toHaveLength(2);
   expect(answers()).toHaveLength(1);
 
-  // The user answers it themselves: the dialog stays open and shows it is sending.
+  // The user answers it themselves: the cards stay and show it is sending.
   fetchMock.mockReturnValueOnce(new Promise(() => {}));
   fireEvent.click(screen.getByRole("button", { name: "Skip this round" }));
   await waitFor(() => expect(answers()).toHaveLength(2));
   expect(JSON.parse(answers()[1][1].body)).toEqual({ interrupt_id: "q1", answer: "skip" });
-  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(screen.getAllByTestId("fix-card")).toHaveLength(2);
 
   // The next round is not stopped by the old click.
   es.emit("stage_started", { stage: "propose_fixes" }, 4);
   es.emit("progress", fixProgress({ round: 2 }), 5);
   expect(screen.getByRole("button", { name: "Stop fixing" })).toBeInTheDocument();
   es.emit("question", fixQuestion("q2"), 6);
-  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  expect(await screen.findAllByTestId("fix-card")).toHaveLength(2);
   expect(answers()).toHaveLength(2);
 });
 

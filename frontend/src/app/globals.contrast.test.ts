@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "vitest";
 import { MARKERS } from "@/components/map-shapes";
+import { KILL_OPACITY, killOpacity } from "@/lib/map-2d";
 
 type Oklch = [number, number, number];
 type Rgb = [number, number, number];
@@ -108,22 +109,22 @@ const palette: Record<string, Oklch> = {
   "emerald-700": [0.508, 0.118, 165.612],
   "emerald-500": [0.696, 0.17, 162.48],
 };
-const ZONE_MAX_OPACITY = 0.8; // 0.2 + 0.6 at the busiest cell, as map-2d draws it
 
 for (const [name, selector, dark] of [["light", ":root", false], ["dark", ".dark", true]] as const) {
   test(`${name} map layers keep 3:1 against the walls and the map`, () => {
     const t = tokens(selector);
-    const mapBackground = over(t.muted, t.card, 0.4); // bg-muted/40 on the card
+    const mapBackground = t.card; // the plan is drawn on the sheet itself
     const wall = t.foreground;
-    const busiest = over(t.zone, mapBackground, ZONE_MAX_OPACITY);
+    const busiest = over(t.zone, mapBackground, killOpacity(1));
+    expect(killOpacity(1)).toBe(KILL_OPACITY.max);
     expect(ratio(wall, busiest), "wall over the busiest kill zone").toBeGreaterThanOrEqual(3);
     expect(ratio(t.zone, mapBackground), "zone on the map").toBeGreaterThanOrEqual(3);
     expect(ratio(t.should, mapBackground), "should mark on the map").toBeGreaterThanOrEqual(3);
     for (const [other, label] of [[wall, "wall ink"], [mapBackground, "map"], [t.background, "page"]] as const) {
       expect(ratio(t.change, other), `change highlight on the ${label}`).toBeGreaterThanOrEqual(3);
     }
-    // The letter on a failed-rule badge and on each marker is read as text.
-    expect(ratio(t["on-mark"], t.destructive), "number on the must badge").toBeGreaterThanOrEqual(4.5);
+    // A failed rule is a coloured ring; the letter on each marker is read as text.
+    expect(ratio(t.destructive, mapBackground), "must ring on the map").toBeGreaterThanOrEqual(3);
     for (const { name: marker, fill } of MARKERS) {
       const shade = fill.split(" ").find((c) => c.startsWith(dark ? "dark:fill-" : "fill-"))?.replace(/^(dark:)?fill-/, "");
       expect(palette[shade ?? ""], `${marker} fill ${shade} is not in the test palette`).toBeDefined();

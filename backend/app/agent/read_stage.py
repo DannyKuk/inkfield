@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from app.layout import MAX_SIDE_M, Cover, Layout, Markers, Wall
 from app.llm.cost import ledger_for
@@ -59,6 +59,9 @@ SKIP = "skip"
 SKETCH_IMAGE = "sketch.png"  # in the run's folder: the image the reader read
 ROUND = 0  # questions while reading come before the first fix round
 THUMB_PX = 96  # longest side of a cutout picture in a question
+CONTEXT_PX = 200  # longest side of the wider picture of a letter in the wall question
+CONTEXT_PAD = 2.0  # that picture reaches this many mark-sizes past the mark on every side
+OUTLINE = (55, 48, 163)  # the mark's box in that picture
 MAX_LETTERS_ANSWER = 10_000  # characters; a pick per mark is about 12
 WALL_PICKS = ("letter", "keep")  # per letter mark: just the letter, or keep the wall drawn there
 WALL_QUESTION = "Was a wall drawn under any of these letters?"
@@ -131,9 +134,32 @@ def _thumbnail(image: np.ndarray) -> str:
     return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()
 
 
+def _context_image(reading: Reading, index: int) -> str | None:
+    """The sketch round a mark, wide enough to tell a wall near it from one under it, boxed."""
+    if reading.image is None:
+        return None
+    x, y, w, h = reading.cutouts[index].box_px
+    pad = max(w, h, 12) * CONTEXT_PAD
+    height, width = reading.image.shape[:2]
+    left, top = max(0, int(x - pad)), max(0, int(y - pad))
+    right, bottom = min(width, int(x + w + pad)), min(height, int(y + h + pad))
+    if right <= left or bottom <= top:
+        return None
+    picture = Image.fromarray(reading.image[top:bottom, left:right]).convert("RGB")
+    scale = min(1.0, CONTEXT_PX / max(picture.size))
+    size = (max(1, round(picture.width * scale)), max(1, round(picture.height * scale)))
+    picture = picture.resize(size, Image.LANCZOS)
+    box = [(x - left) * scale, (y - top) * scale, (x + w - left) * scale, (y + h - top) * scale]
+    ImageDraw.Draw(picture).rectangle(box, outline=OUTLINE, width=2)
+    out = io.BytesIO()
+    picture.save(out, "JPEG", quality=70)  # a photo: a PNG of it is ten times the size
+    return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()
+
+
 def _cutout_option(reading: Reading, index: int, read: str | None, lost: bool) -> dict[str, Any]:
     cutout = reading.cutouts[index]
     x, y, radius = cutout.position
+    wide = _context_image(reading, index)
     return {
         "id": f"c{index}",
         "label": f"Mark {index + 1}",
@@ -142,6 +168,7 @@ def _cutout_option(reading: Reading, index: int, read: str | None, lost: bool) -
         "position": [x, y],
         "radius": radius,
         "lost": lost,
+        **({"context_image": wide} if wide else {}),
     }
 
 

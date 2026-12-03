@@ -11,7 +11,7 @@ from pathlib import Path
 from playwright.sync_api import Page, sync_playwright
 
 BASE = "http://localhost:3000"
-ANSWERS = ("Try again", "Send answer", "Outside the map", "Solid block")  # first match wins
+TRAY_ANSWERS = ("Try again", "Skip this round", "Keep the openings open")  # when a round has no card to approve
 
 
 def shoot(page: Page, out: Path, name: str) -> None:
@@ -29,33 +29,74 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:40]
 
 
+def answer_tray(page: Page, out: Path, flow: str, seen: set[str]) -> bool:
+    """Fix rounds and the Openings step wait in the tray under the model: save it once, then approve."""
+    skip = page.get_by_role("button", name=re.compile("Skip this round|Keep the openings open"))
+    if not skip.count():
+        return False
+    tray = page.get_by_role("region").filter(has=skip)
+    title = tray.get_by_role("heading").first.inner_text()
+    if slug(title) not in seen:
+        seen.add(slug(title))
+        shoot(page, out, f"{flow}-{slug(title)}")
+        # The page scrolls inside its main area; a second picture from the top of the tray.
+        tray.first.evaluate("el => el.scrollIntoView({ block: 'start' })")
+        shoot(page, out, f"{flow}-{slug(title)}-tray")
+    approve = tray.get_by_role("button", name="Approve", exact=True)
+    if approve.count():
+        approve.first.click()
+        return True
+    for name in TRAY_ANSWERS:
+        button = tray.get_by_role("button", name=name, exact=True)
+        if button.count():
+            button.first.click()
+            return True
+    print("stuck on", title, flush=True)
+    return True
+
+
+def answer_dialog(page: Page, out: Path, flow: str, seen: set[str]) -> bool:
+    """A question dialog: save it once, pick a card if it has cards, then Send."""
+    dialog = page.get_by_role("dialog")
+    if not dialog.count():
+        return False
+    title = dialog.get_by_role("heading").first.inner_text()
+    if slug(title) not in seen:
+        seen.add(slug(title))
+        shoot(page, out, f"{flow}-{slug(title)}")
+    radios = dialog.get_by_role("radio")
+    if radios.count():
+        radios.first.click()
+    send = dialog.get_by_role("button", name="Send answer", exact=True)
+    if send.count():
+        send.click()
+        return True
+    print("stuck on", title, flush=True)
+    return False
+
+
+def scene_built(page: Page) -> bool:
+    """The run is done when the model can be downloaded, or its look switch is live (Ink has no download)."""
+    if page.get_by_role("button", name="Download .glb").count():
+        return True
+    look = page.get_by_role("button", name="Industrial").or_(page.get_by_role("radio", name="Industrial"))
+    return look.count() > 0 and look.first.is_enabled()
+
+
 def drive(page: Page, out: Path, flow: str) -> None:
-    """Answers each dialog with a fixed choice until the scene is built; saves new dialogs once."""
+    """Answers each question until the scene is built; saves every new one once."""
     seen: set[str] = set()
     for _ in range(40):
         page.wait_for_timeout(1500)
-        if page.get_by_role("button", name="Download .glb").count():
+        if scene_built(page):
             page.wait_for_timeout(4000)
             shoot(page, out, f"{flow}-done")
             page.get_by_role("button", name="Edit map").click()
             page.wait_for_timeout(2000)
             shoot(page, out, f"{flow}-editor")
             return
-        dialog = page.get_by_role("dialog")
-        if not dialog.count():
+        if not answer_tray(page, out, flow, seen) and not answer_dialog(page, out, flow, seen):
             continue
-        title = dialog.get_by_role("heading").first.inner_text()
-        if slug(title) not in seen:
-            seen.add(slug(title))
-            shoot(page, out, f"{flow}-{slug(title)}")
-            dialog = page.get_by_role("dialog")
-        buttons = [dialog.get_by_role("button", name=n, exact=True) for n in (*ANSWERS, "Approve")]
-        buttons.append(dialog.get_by_role("button", name=re.compile("Skip this round")))
-        button = next((b for b in buttons if b.count()), None)
-        if button is None:
-            print("stuck on", title, flush=True)
-            return
-        button.first.click()
     print("gave up", flow, flush=True)
 
 

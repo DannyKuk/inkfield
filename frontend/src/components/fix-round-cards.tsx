@@ -1,30 +1,25 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CircleAlertIcon, InfoIcon, Loader2 } from "lucide-react";
+import { CheckIcon, CircleAlertIcon, CircleHelpIcon, InfoIcon, Loader2 } from "lucide-react";
 import { ChangeMap } from "@/components/change-map";
+import { FairnessBar } from "@/components/fairness-bar";
+import { Sheet } from "@/components/sheet";
 import { StopFixingDialog } from "@/components/stop-fixing-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { createApi, type FixOption, type FixRoundQuestion, type OpeningsQuestion, type SideResult } from "@/lib/api";
-import { costText, killsText, ROUND_NAMES, ruleNames, ruleTip, stillFailing } from "@/lib/fix-round";
-import { rateText } from "@/lib/map-2d";
+import { costText, killsText, ROUND_NAMES, ruleInfo, ruleNames, ruleTip, sightLines, type RuleInfo } from "@/lib/fix-round";
+import { FENCE_ALL } from "@/lib/round-history";
+import { cn } from "@/lib/utils";
 
 interface FixRoundCardsProps {
   /** A fix round, or the Openings step after the rounds: the same cards, no Stop. */
   question: FixRoundQuestion | OpeningsQuestion;
-  /** The run, to look up rule names; without it the tooltips say just "Rule 5". */
+  /** The run, to look up rule names; without it the tips say just "Rule 5". */
   runId?: string;
   sending: boolean;
   failed: boolean;
@@ -33,23 +28,30 @@ interface FixRoundCardsProps {
 
 const COLUMNS = { 1: "md:grid-cols-1", 2: "md:grid-cols-2", 3: "md:grid-cols-3", 4: "md:grid-cols-2" } as const;
 
+interface Rules {
+  names: ReadonlyMap<number, string>;
+  info: ReadonlyMap<number, RuleInfo>;
+  /** The check's results, for the sight lines. */
+  all: Parameters<typeof sightLines>[1];
+}
+
 // Rule names come from the run's rule check; one fetch, and the tips fall back to the id alone.
-function useRuleNames(runId: string | undefined) {
-  const [names, setNames] = useState(() => ruleNames(null));
+function useRules(runId: string | undefined): Rules {
+  const [rules, setRules] = useState<Rules>(() => ({ names: ruleNames(null), info: ruleInfo(null), all: null }));
   useEffect(() => {
     if (!runId) return;
     let current = true;
     createApi()
       .getCheck(runId)
       .then(
-        (check) => current && setNames(ruleNames(check.rules)),
+        (check) => current && setRules({ names: ruleNames(check.rules), info: ruleInfo(check.rules), all: check.rules }),
         () => {},
       );
     return () => {
       current = false;
     };
   }, [runId]);
-  return names;
+  return rules;
 }
 
 const PROBLEMS = {
@@ -67,11 +69,13 @@ const TYPING = "input, textarea, select, [contenteditable='true'], [contentedita
 
 /** The keys: 1-3 pick an option and focus its Approve, so Enter is that button's own click; S skips. */
 function useRoundKeys({
+  root,
   count,
   paused,
   onPick,
   onSkip,
 }: {
+  root: React.RefObject<HTMLElement | null>;
   count: number;
   paused: boolean;
   onPick: (index: number) => void;
@@ -87,6 +91,8 @@ function useRoundKeys({
       if (paused || event.defaultPrevented || event.repeat) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if ((event.target as HTMLElement | null)?.closest?.(TYPING)) return;
+      // The tray is not modal: walking the model (S is back) and the editor over it keep their keys.
+      if (document.pointerLockElement || root.current?.closest("[hidden]")) return;
       if (event.key === "s" || event.key === "S") {
         event.preventDefault();
         onSkip();
@@ -97,7 +103,7 @@ function useRoundKeys({
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  }, [root]);
 }
 
 /** A shortcut hint; hidden from screen readers (the buttons carry aria-keyshortcuts) and on small screens. */
@@ -105,31 +111,33 @@ function Key({ children }: { children: ReactNode }) {
   return (
     <kbd
       aria-hidden
-      className="hidden rounded border bg-muted px-1 font-mono text-xs text-muted-foreground sm:inline"
+      className="hidden rounded-sm border border-current/40 px-1 font-mono text-[11px] leading-4 opacity-80 sm:inline"
     >
       {children}
     </kbd>
   );
 }
 
-/** The fix-round question as cards, one per option; approving sends the option's id. */
+/** The fix-round question as a tray of cards, one per option; approving sends the option's id. */
 export function FixRoundCards({ question, runId, sending, failed, onAnswer }: FixRoundCardsProps) {
-  const names = useRuleNames(runId);
-  const [enlarged, setEnlarged] = useState<string | null>(null);
+  const rules = useRules(runId);
   const [selected, setSelected] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const approveButtons = useRef(new Map<string, HTMLButtonElement>());
   const options = question.options;
-  const open = options.find((o) => o.id === enlarged) ?? null;
-  const failing = stillFailing(question.failing);
   const problem = question.problem ? PROBLEMS[question.problem] : null;
   const cards = !problem && options.length > 0;
   const openings = question.kind === "openings";
   const skipText = openings ? "Keep the openings open" : "Skip this round";
+  const title = openings
+    ? "Openings: close the map's edge with low fences?"
+    : `Fix round ${question.round} of ${question.rounds}: ${ROUND_NAMES[question.round_kind] ?? question.round_kind}`;
 
   useRoundKeys({
+    root,
     count: cards ? options.length : 0,
-    paused: sending || enlarged !== null || confirming,
+    paused: sending || confirming,
     onPick: (index) => {
       setSelected(options[index].id);
       approveButtons.current.get(options[index].id)?.focus();
@@ -139,82 +147,85 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
 
   return (
     <TooltipProvider>
-      <DialogHeader>
-        <DialogTitle>
-          {question.kind === "openings"
-            ? "Openings: show the map's edge with a low fence?"
-            : `Fix round ${question.round} of ${question.rounds}: ${ROUND_NAMES[question.round_kind] ?? question.round_kind}`}
-        </DialogTitle>
-        <DialogDescription>
-          {failing ? `${failing}. ` : ""}
-          {openings
-            ? "An opening stays open unless you approve its fence. Players still see out over it."
-            : cards
-              ? "Nothing changes until you approve an option."
-              : "The map stays as it was."}
-        </DialogDescription>
-      </DialogHeader>
-      {question.escalation && (
-        <Alert>
-          <InfoIcon aria-hidden />
-          <AlertDescription>{question.escalation}</AlertDescription>
-        </Alert>
-      )}
-      {problem ? (
-        <Alert variant={question.problem === "failed" ? "destructive" : "default"}>
-          <CircleAlertIcon aria-hidden />
-          <AlertTitle>{problem.title}</AlertTitle>
-          <AlertDescription>{problem.text}</AlertDescription>
-        </Alert>
-      ) : cards ? (
-        <ul className={`grid gap-3 ${COLUMNS[Math.min(options.length, 4) as 1 | 2 | 3 | 4]}`}>
-          {options.map((option, i) => (
-            <li key={option.id} className="flex min-w-0">
-              <OptionCard
-                option={option}
-                index={i + 1}
-                names={names}
-                sending={sending}
-                selected={selected === option.id}
-                approveRef={(el) => {
-                  if (el) approveButtons.current.set(option.id, el);
-                  else approveButtons.current.delete(option.id);
-                }}
-                onBlur={() => setSelected((now) => (now === option.id ? null : now))}
-                onEnlarge={() => setEnlarged(option.id)}
-                onApprove={() => onAnswer(option.id)}
-              />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <Alert>
-          <AlertDescription>{question.question}</AlertDescription>
-        </Alert>
-      )}
-      <SendError failed={failed} />
-      {cards && (
-        <p className="hidden text-center text-xs text-muted-foreground sm:block">
-          Keys: {options.length > 1 ? `1-${options.length}` : "1"} to pick an option, Enter to approve it, S to{" "}
-          {openings ? "keep the openings open" : "skip this round"}.
-        </p>
-      )}
-      <DialogFooter className="sm:justify-center">
-        {question.retry && (
-          <Button variant="outline" disabled={sending} onClick={() => onAnswer(question.retry as string)}>
-            Try again
-          </Button>
-        )}
-        <Button variant="outline" aria-keyshortcuts="S" disabled={sending} onClick={() => onAnswer(question.skip)}>
-          {skipText}
-          <Key>S</Key>
-        </Button>
-        {!problem && question.stop && (
-          <Button variant="ghost" disabled={sending} onClick={() => setConfirming(true)}>
-            Stop fixing
-          </Button>
-        )}
-      </DialogFooter>
+      <Sheet
+        title={title}
+        meta={problem ? "the map stays as it was" : `${options.length} ${options.length === 1 ? "option" : "options"}`}
+        className="w-full"
+      >
+        <div ref={root} className="flex flex-col gap-3 p-3.5">
+          <FailingRules ids={question.failing} rules={rules} />
+          {openings && (
+            <p className="text-sm text-muted-foreground">
+              An opening stays open unless you approve its fence. Players still see out over it.
+            </p>
+          )}
+          {question.escalation && (
+            <Alert>
+              <InfoIcon aria-hidden />
+              <AlertDescription>{question.escalation}</AlertDescription>
+            </Alert>
+          )}
+          {problem ? (
+            <Alert variant={question.problem === "failed" ? "destructive" : "default"}>
+              <CircleAlertIcon aria-hidden />
+              <AlertTitle>{problem.title}</AlertTitle>
+              <AlertDescription>{problem.text}</AlertDescription>
+            </Alert>
+          ) : cards ? (
+            <ul className={`grid items-stretch gap-3 ${COLUMNS[Math.min(options.length, 4) as 1 | 2 | 3 | 4]}`}>
+              {options.map((option, i) => (
+                <li key={option.id} className="flex min-w-0">
+                  <OptionCard
+                    option={option}
+                    index={i + 1}
+                    rules={rules}
+                    sending={sending}
+                    selected={selected === option.id}
+                    approveRef={(el) => {
+                      if (el) approveButtons.current.set(option.id, el);
+                      else approveButtons.current.delete(option.id);
+                    }}
+                    onBlur={() => setSelected((now) => (now === option.id ? null : now))}
+                    onApprove={() => onAnswer(option.id)}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Alert>
+              <AlertDescription>{question.question}</AlertDescription>
+            </Alert>
+          )}
+          <SendError failed={failed} />
+          {cards && (
+            <p className="hidden text-xs text-muted-foreground sm:block">
+              Keys: {options.length > 1 ? `1-${options.length}` : "1"} to pick an option, Enter to approve it, S to{" "}
+              {openings ? "keep the openings open" : "skip this round"}.
+            </p>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3.5 py-2.5">
+          <p className="text-sm text-muted-foreground">
+            {cards ? "Nothing on your map changes until you approve." : "Your map stays as it is."}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {question.retry && (
+              <Button disabled={sending} onClick={() => onAnswer(question.retry as string)}>
+                Try again
+              </Button>
+            )}
+            <Button variant="outline" aria-keyshortcuts="S" disabled={sending} onClick={() => onAnswer(question.skip)}>
+              {skipText}
+              <Key>S</Key>
+            </Button>
+            {!problem && question.stop && (
+              <Button variant="outline" disabled={sending} onClick={() => setConfirming(true)}>
+                Stop fixing
+              </Button>
+            )}
+          </div>
+        </div>
+      </Sheet>
 
       <StopFixingDialog
         open={confirming}
@@ -224,87 +235,149 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
           if (question.stop) onAnswer(question.stop);
         }}
       />
-
-      <Dialog open={open !== null} onOpenChange={(next) => !next && setEnlarged(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
-          {open && (
-            <>
-              <DialogHeader>
-                <DialogTitle className="break-words">{open.label}</DialogTitle>
-                <DialogDescription className="break-words">{open.reason}</DialogDescription>
-              </DialogHeader>
-              <Maps option={open} size="large" />
-              <Numbers option={open} names={names} />
-              <SendError failed={failed} />
-              <DialogFooter>
-                <Button disabled={sending} onClick={() => onAnswer(open.id)}>
-                  {sending && <Loader2 className="animate-spin" aria-hidden />}
-                  Approve
-                </Button>
-              </DialogFooter>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
     </TooltipProvider>
+  );
+}
+
+// A rule as a chip with its words on hover; `look` is the colour it reads in.
+const LOOKS = {
+  must: "border-destructive text-foreground",
+  suggest: "border-dashed border-should text-foreground",
+  ok: "border-ok text-foreground",
+} as const;
+
+function RuleChip({ id, rules, look }: { id: number; rules: Rules; look: keyof typeof LOOKS | "kind" }) {
+  const info = rules.info.get(id);
+  const name = rules.names.get(id);
+  const shown = look === "kind" ? (info?.kind ?? "must") : look;
+  const tip = [ruleTip(id, rules.names), info?.explanation].filter(Boolean).join(". ");
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            tabIndex={0}
+            data-rule={id}
+            className={cn(
+              "inline-flex cursor-help items-center gap-1.5 border bg-card px-1.5 py-0.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+              LOOKS[shown],
+            )}
+          />
+        }
+      >
+        {look === "ok" && <CheckIcon aria-hidden className="size-3 text-ok" />}
+        {name ? (
+          <>
+            <b className={cn("font-mono", look !== "ok" && (shown === "suggest" ? "text-should" : "text-destructive"))}>{id}</b>
+            {name}
+          </>
+        ) : (
+          `Rule ${id}`
+        )}
+      </TooltipTrigger>
+      <TooltipContent>{tip}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function FailingRules({ ids, rules }: { ids: readonly number[]; rules: Rules }) {
+  if (!ids.length) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="text-muted-foreground">Still failing:</span>
+      <ul aria-label="Rules that still fail" className="flex flex-wrap gap-2">
+        {ids.map((id) => (
+          <li key={id}>
+            <RuleChip id={id} rules={rules} look="kind" />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
 function OptionCard({
   option,
   index,
-  names,
+  rules,
   sending,
   selected,
   approveRef,
   onBlur,
-  onEnlarge,
   onApprove,
 }: {
   option: FixOption;
   index: number;
-  names: ReadonlyMap<number, string>;
+  rules: Rules;
   sending: boolean;
   selected: boolean;
   approveRef: (el: HTMLButtonElement | null) => void;
   /** The pick only stands while Enter really approves it, i.e. while Approve has focus. */
   onBlur: () => void;
-  onEnlarge: () => void;
   onApprove: () => void;
 }) {
+  const [view, setView] = useState<"before" | "after">("after");
+  const lines = sightLines(option.fixes, rules.all);
   return (
     <Card
       variant="plain"
       data-testid="fix-card"
       data-selected={selected}
-      className="w-full cursor-pointer transition-[border-color,box-shadow] hover:border-foreground hover:shadow-sheet-sm data-[selected=true]:ring-2 data-[selected=true]:ring-primary"
-      // A click anywhere on the card enlarges it, except on its own buttons and tips.
-      onClick={(event) => {
-        if (!(event.target as HTMLElement).closest("button, [data-no-enlarge]")) onEnlarge();
-      }}
+      className="w-full transition-[border-color,box-shadow] hover:border-foreground hover:shadow-sheet-sm data-[selected=true]:border-primary data-[selected=true]:ring-2 data-[selected=true]:ring-primary"
     >
       <CardHeader>
-        <CardTitle className="break-words">
-          Option {index}: {option.label}
+        <CardTitle className="flex items-start gap-2 break-words">
+          <span
+            aria-hidden
+            className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center border border-foreground font-mono text-xs"
+          >
+            {index}
+          </span>
+          <h3 className="min-w-0 flex-1">
+            <span className="sr-only">Option {index}: </span>
+            {option.label}
+          </h3>
+          {option.id === FENCE_ALL && <span className="hand-note shrink-0 text-sm">one click</span>}
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-3">
-        <button
-          type="button"
-          aria-label={`Enlarge option ${index}`}
-          onClick={onEnlarge}
-          className="rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        <ToggleGroup
+          aria-label={`Option ${index} map`}
+          value={[view]}
+          onValueChange={([next]) => next && setView(next as "before" | "after")}
+          spacing={0}
         >
-          <Maps option={option} size="small" />
-        </button>
-        <Numbers option={option} names={names} />
-        <p className="break-words text-muted-foreground">{option.reason}</p>
+          {(["before", "after"] as const).map((v) => (
+            <ToggleGroupItem
+              key={v}
+              value={v}
+              variant="outline"
+              size="sm"
+              className="aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
+            >
+              {v === "before" ? "Now" : "After"}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <figure className="flex flex-col gap-1">
+          <ChangeMap view={view} before={option.before} after={option.after} sightLines={lines} />
+          {view === "before" && lines.length > 0 && (
+            <figcaption className="text-xs text-muted-foreground">The dashed line is the long sight line this fix blocks.</figcaption>
+          )}
+        </figure>
+        <p className="hand-note break-words text-base">{option.reason}</p>
+        <Fixes option={option} rules={rules} />
+        <div className="flex flex-col gap-2">
+          <FairnessBar label="Team A wins" {...bar(option.normal)} />
+          <FairnessBar label="Sides swapped" {...bar(option.swapped)} />
+        </div>
+        <Numbers option={option} />
       </CardContent>
       <CardFooter className="mt-auto">
         <Button ref={approveRef} onBlur={onBlur} className="w-full" aria-keyshortcuts={selected ? "Enter" : undefined} disabled={sending} onClick={onApprove}>
           {sending && <Loader2 className="animate-spin" aria-hidden />}
           Approve
-          {selected && <Key>Enter</Key>}
+          <Key>{selected ? "Enter" : index}</Key>
         </Button>
       </CardFooter>
     </Card>
@@ -320,63 +393,74 @@ function SendError({ failed }: { failed: boolean }) {
   );
 }
 
-function Maps({ option, size }: { option: FixOption; size: "small" | "large" }) {
+const bar = (result: SideResult) => ({
+  rate: result.a_win_rate,
+  interval: (result.a_win_ci95?.every((n) => typeof n === "number") ? result.a_win_ci95 : null) as [number, number] | null,
+});
+
+function Fixes({ option, rules }: { option: FixOption; rules: Rules }) {
+  if (!option.fixes.length) {
+    return <p className="text-xs text-muted-foreground">Fixes no rule; it only moves the bots&apos; numbers.</p>;
+  }
   return (
-    <div className={size === "large" ? "grid gap-3 sm:grid-cols-2" : "grid grid-cols-2 gap-2"}>
-      {(["before", "after"] as const).map((view) => (
-        <figure key={view} className="flex flex-col gap-1">
-          <ChangeMap view={view} before={option.before} after={option.after} />
-          <figcaption className="text-xs text-muted-foreground">{view === "before" ? "Now" : "After"}</figcaption>
-        </figure>
-      ))}
+    <div className="flex flex-wrap items-center gap-2 text-xs">
+      <span className="text-muted-foreground">Fixes</span>
+      <ul aria-label="Rules this option fixes" className="flex flex-wrap gap-1.5">
+        {option.fixes.map((id) => (
+          <li key={id}>
+            <RuleChip id={id} rules={rules} look="ok" />
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
 
-const side = (result: SideResult) => rateText(result.a_win_rate, result.a_win_ci95);
-
-function Tip({ text, children }: { text: string; children: ReactNode }) {
+function Hint({ label, text }: { label: string; text: string }) {
   return (
     <Tooltip>
-      <TooltipTrigger render={<Badge variant="outline" tabIndex={0} data-no-enlarge="" />}>{children}</TooltipTrigger>
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            aria-label={label}
+            className="inline-flex align-middle text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          />
+        }
+      >
+        <CircleHelpIcon aria-hidden className="size-3.5" />
+      </TooltipTrigger>
       <TooltipContent>{text}</TooltipContent>
     </Tooltip>
   );
 }
 
-function Numbers({ option, names }: { option: FixOption; names: ReadonlyMap<number, string> }) {
+const KILLS_TIP = "Share of all kills within 8 m of X. Lower means X is less of a death trap.";
+const COST_TIP =
+  "How big the change is. Moving a spawn costs 1, plus 1 per 4 m moved; moving X costs 2; a cover costs 3 to 4; a wall 5 to 6. Lower is a smaller change.";
+
+function Numbers({ option }: { option: FixOption }) {
   return (
-    <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1">
-      <dt className="text-muted-foreground">Team A wins</dt>
-      <dd>{side(option.normal)}</dd>
-      <dt className="text-muted-foreground">Sides swapped</dt>
-      <dd>{side(option.swapped)}</dd>
-      <dt className="text-muted-foreground">Kills near X</dt>
-      <dd>{killsText(option.kills_near_x)}</dd>
-      <dt className="text-muted-foreground">Change cost</dt>
-      <dd>
-        <Tip text="How big the change is: moving a spawn costs least, walls most.">{costText(option.cost)}</Tip>
-      </dd>
-      <dt className="text-muted-foreground">Fixes</dt>
-      <dd className="flex flex-wrap gap-1">
-        {option.fixes.length
-          ? option.fixes.map((id) => (
-              <Tip key={id} text={ruleTip(id, names)}>
-                Rule {id}
-              </Tip>
-            ))
-          : "no rule"}
-      </dd>
+    <div className="flex flex-col gap-1.5 text-sm">
+      <p className="flex flex-wrap gap-x-4 gap-y-1">
+        <span className="inline-flex items-center gap-1">
+          <span className="text-muted-foreground">Kills near X</span>
+          <b className="tabular-nums">{killsText(option.kills_near_x)}</b>
+          <Hint label="About kills near X" text={KILLS_TIP} />
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="text-muted-foreground">Change cost</span>
+          <b className="tabular-nums">{costText(option.cost)}</b>
+          <Hint label="About the change cost" text={COST_TIP} />
+        </span>
+      </p>
       {option.capped && (
-        <>
-          <dt className="text-muted-foreground">Bot test</dt>
-          <dd data-testid="capped-note">
-            {option.rounds_played
-              ? `Tested on only ${option.rounds_played} rounds per side: the rounds ran long, so the bot test stopped early.`
-              : "Tested on fewer rounds: the rounds ran long, so the bot test stopped early."}
-          </dd>
-        </>
+        <p data-testid="capped-note" className="text-xs text-muted-foreground">
+          {option.rounds_played
+            ? `Tested on only ${option.rounds_played} rounds per side: the rounds ran long, so the bot test stopped early.`
+            : "Tested on fewer rounds: the rounds ran long, so the bot test stopped early."}
+        </p>
       )}
-    </dl>
+    </div>
   );
 }

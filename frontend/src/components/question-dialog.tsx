@@ -1,22 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
+import { DialogHead } from "@/components/dialog-head";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { FixRoundCards } from "@/components/fix-round-cards";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import type { FixRoundQuestion, OpeningsQuestion, Question } from "@/lib/api";
+import type { Question } from "@/lib/api";
 import {
   areaOf,
   candidates,
@@ -35,6 +28,7 @@ import {
   type Mark,
   type WallPick,
 } from "@/lib/question";
+import { cn } from "@/lib/utils";
 
 interface QuestionDialogProps {
   question: Question;
@@ -44,28 +38,16 @@ interface QuestionDialogProps {
   sending: boolean;
   failed: boolean;
   onAnswer: (answer: string) => void;
-  /** The run, for the rule names on the fix-round cards. */
-  runId?: string;
 }
 
-/** The run's question as a modal; it stays open until answered, Esc only hides it. */
-export function QuestionDialog({ question, open, onOpenChange, runId, ...rest }: QuestionDialogProps) {
+/** A question as a modal; it stays open until answered, Esc only hides it. Fix rounds sit in the tray instead. */
+export function QuestionDialog({ question, open, onOpenChange, ...rest }: QuestionDialogProps) {
   const kind = questionKind(question);
   return (
     <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
-      <DialogContent
-        showCloseButton={false}
-        className={`max-h-[90vh] overflow-y-auto ${kind === "fix_round" || kind === "openings" ? "sm:max-w-5xl" : "sm:max-w-xl"}`}
-      >
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         {/* The key gives each question fresh choices. */}
-        {kind === "fix_round" || kind === "openings" ? (
-          <FixRoundCards
-            key={question.interrupt_id}
-            question={question as FixRoundQuestion | OpeningsQuestion}
-            runId={runId}
-            {...rest}
-          />
-        ) : kind === "letters" ? (
+        {kind === "letters" ? (
           <LetterForm key={question.interrupt_id} question={question} {...rest} />
         ) : kind === "letter_wall" ? (
           <LetterWallForm key={question.interrupt_id} question={question} {...rest} />
@@ -83,6 +65,9 @@ export function QuestionDialog({ question, open, onOpenChange, runId, ...rest }:
 
 type FormProps = Pick<QuestionDialogProps, "question" | "sending" | "failed" | "onAnswer">;
 
+const READ = "Read · the run waits for you";
+const CHECK = "Check · the run waits for you";
+
 function SendError({ failed }: { failed: boolean }) {
   if (!failed) return null;
   return (
@@ -96,18 +81,53 @@ function Sending() {
   return <Loader2 className="animate-spin" aria-hidden />;
 }
 
+/** The bottom row of every question: what is still needed on the left, the skip and Send on the right. */
+function AnswerBar({
+  status,
+  canSend,
+  sending,
+  onSend,
+  extra,
+}: {
+  status: string;
+  canSend: boolean;
+  sending: boolean;
+  onSend: () => void;
+  extra?: ReactNode;
+}) {
+  return (
+    <DialogFooter className="items-center sm:justify-between">
+      <p className={cn("text-sm", canSend ? "text-ok" : "text-muted-foreground")} role="status">
+        {status}
+      </p>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {extra}
+        <Button disabled={!canSend || sending} onClick={onSend}>
+          {sending && <Sending />}
+          Send answer
+        </Button>
+      </div>
+    </DialogFooter>
+  );
+}
+
 // A picture with a skeleton until it has loaded.
-function Crop({ src, alt }: { src: string; alt: string }) {
+function Crop({ src, alt, className }: { src: string; alt: string; className?: string }) {
   const [loaded, setLoaded] = useState(false);
   if (!src) {
     return (
-      <div className="flex aspect-4/3 w-full items-center justify-center rounded-md border bg-muted text-xs text-muted-foreground">
+      <div
+        className={cn(
+          "flex aspect-4/3 w-full items-center justify-center border bg-muted text-xs text-muted-foreground",
+          className,
+        )}
+      >
         No picture
       </div>
     );
   }
   return (
-    <div className="relative aspect-4/3 w-full overflow-hidden rounded-md border bg-muted">
+    <div className={cn("relative aspect-4/3 w-full overflow-hidden border bg-muted", className)}>
       {!loaded && <Skeleton className="absolute inset-0" />}
       {/* A plain img: the picture comes from the server, any size. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -120,6 +140,61 @@ function Crop({ src, alt }: { src: string; alt: string }) {
     </div>
   );
 }
+
+interface Choice {
+  id: string;
+  label: string;
+  /** What picking it does, in a line. */
+  text?: string;
+  preview?: ReactNode;
+}
+
+/** Cards to pick one from: nothing is sent until Send, the same for every question. */
+function ChoiceCards({
+  label,
+  choices,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  choices: Choice[];
+  value: string | null;
+  onChange: (id: string) => void;
+  disabled: boolean;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className={cn("grid gap-3", choices.length > 1 && "sm:grid-cols-2")}>
+      {choices.map((choice) => (
+        <button
+          key={choice.id}
+          type="button"
+          role="radio"
+          aria-checked={value === choice.id}
+          disabled={disabled}
+          onClick={() => onChange(choice.id)}
+          className="flex min-w-0 flex-col gap-2 border bg-card p-3 text-left outline-none transition-[border-color,box-shadow] hover:border-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60 aria-checked:border-primary aria-checked:ring-2 aria-checked:ring-primary"
+        >
+          <span className="flex items-center gap-2 font-medium">
+            <span
+              aria-hidden
+              className={cn(
+                "size-3.5 shrink-0 rounded-full border border-foreground",
+                value === choice.id && "border-primary bg-primary shadow-[inset_0_0_0_2px_var(--card)]",
+              )}
+            />
+            {choice.label}
+          </span>
+          {choice.preview}
+          {choice.text && <span className="text-sm text-muted-foreground">{choice.text}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const MARK_PICK =
+  "aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground";
 
 function LetterForm({ question, sending, failed, onAnswer }: FormProps) {
   const found = candidates(question);
@@ -143,12 +218,11 @@ function LetterForm({ question, sending, failed, onAnswer }: FormProps) {
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>Which mark is which?</DialogTitle>
-        <DialogDescription>
-          We need exactly one A, one B and one X. Please check these.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead
+        eyebrow={READ}
+        title="Which mark is which?"
+        description="We need exactly one A, one B and one X. Pick a letter for each mark, then send."
+      />
       <ul className="flex flex-col gap-3">
         {found.map((c, i) => (
           <li key={c.id} className="grid grid-cols-[8rem_1fr] items-center gap-3">
@@ -159,20 +233,21 @@ function LetterForm({ question, sending, failed, onAnswer }: FormProps) {
                 value={marks[c.id] ? [marks[c.id] as Mark] : []}
                 onValueChange={([next]) => next && setMarks({ ...marks, [c.id]: next as Mark })}
                 disabled={sending}
+                spacing={0}
                 className="flex-wrap"
               >
                 {[...LETTERS, "other" as const].map((letter) => (
-                  <ToggleGroupItem
-                    key={letter}
-                    value={letter}
-                    variant="outline"
-                    className="aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-                  >
+                  <ToggleGroupItem key={letter} value={letter} variant="outline" className={MARK_PICK}>
                     {letter === "other" ? "Other" : letter}
                   </ToggleGroupItem>
                 ))}
               </ToggleGroup>
-              {c.read && <Badge variant="secondary">we read: {c.read === "other" ? "Other" : c.read}</Badge>}
+              {c.read && (
+                <span className="text-xs text-muted-foreground">
+                  we read: <b className="text-foreground">{c.read === "other" ? "Other" : c.read}</b>
+                  {marks[c.id] !== c.read && <span className="hand-note ml-1.5 text-sm">you changed it</span>}
+                </span>
+              )}
               {c.lost && (
                 <p className="text-xs text-muted-foreground">
                   Other leaves this small drawing out of the map.
@@ -183,24 +258,23 @@ function LetterForm({ question, sending, failed, onAnswer }: FormProps) {
         ))}
       </ul>
       <SendError failed={failed} />
-      <DialogFooter className="items-center sm:justify-between">
-        <p className="text-sm text-muted-foreground" role="status">
-          {status}
-        </p>
-        <Button disabled={!ready || sending} onClick={() => onAnswer(encodeLetterAnswer(marks))}>
-          {sending && <Sending />}
-          Send answer
-        </Button>
-      </DialogFooter>
+      <AnswerBar
+        status={status}
+        canSend={ready}
+        sending={sending}
+        onSend={() => onAnswer(encodeLetterAnswer(marks))}
+        extra={
+          stop && (
+            <Button variant="outline" disabled={sending} onClick={() => onAnswer(stop)}>
+              None of these are right
+            </Button>
+          )
+        }
+      />
       {stop && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-          <p className="text-xs text-muted-foreground">
-            If none of these are right, the run stops and you start a new map.
-          </p>
-          <Button variant="ghost" size="sm" disabled={sending} onClick={() => onAnswer(stop)}>
-            None of these are right
-          </Button>
-        </div>
+        <p className="text-xs text-muted-foreground">
+          If none of these are right, the run stops and you start a new map.
+        </p>
       )}
     </>
   );
@@ -211,6 +285,56 @@ const WALL_PICKS: { value: WallPick; label: string }[] = [
   { value: "keep", label: "Keep the wall" },
 ];
 
+const EXAMPLES: { pick: WallPick; title: string; text: string }[] = [
+  {
+    pick: "letter",
+    title: "Just the letter",
+    text: "The line is a stroke of the B. It goes; the marker stays.",
+  },
+  {
+    pick: "keep",
+    title: "Keep the wall",
+    text: "A wall runs out on both sides. The wall stays with the marker on it; you can tidy it in the editor.",
+  },
+];
+
+// Two drawings on paper: a line that is part of the letter, and a wall the letter was written on.
+function Example({ pick }: { pick: WallPick }) {
+  return (
+    <svg viewBox="0 0 160 80" role="img" aria-label={pick === "keep" ? "A wall under the letter" : "A line that is part of the letter"} className="w-full border bg-card">
+      {pick === "keep" ? (
+        <>
+          <line x1="8" y1="42" x2="152" y2="42" className="stroke-foreground" strokeWidth="4" strokeLinecap="round" />
+          <text x="80" y="42" textAnchor="middle" dominantBaseline="central" fontSize="34" fontWeight="700" className="fill-foreground font-hand">
+            A
+          </text>
+        </>
+      ) : (
+        <>
+          <line x1="58" y1="22" x2="58" y2="58" className="stroke-foreground" strokeWidth="4" strokeLinecap="round" />
+          <text x="82" y="42" textAnchor="middle" dominantBaseline="central" fontSize="34" fontWeight="700" className="fill-foreground font-hand">
+            B
+          </text>
+        </>
+      )}
+      <rect x="62" y="20" width="40" height="44" fill="none" className="stroke-primary" strokeWidth="1.5" strokeDasharray="4 3" />
+    </svg>
+  );
+}
+
+// What the map gets for a pick: the marker alone, or the marker on the wall.
+function MapGets({ pick }: { pick: WallPick }) {
+  return (
+    <figure className="flex flex-col items-center gap-0.5">
+      <svg viewBox="0 0 60 36" role="img" aria-label={pick === "keep" ? "The map gets a wall with the marker on it" : "The map gets the marker alone"} className="w-16 border bg-card">
+        {pick === "keep" && <line x1="4" y1="18" x2="56" y2="18" className="stroke-foreground" strokeWidth="2.5" strokeLinecap="round" />}
+        <circle cx="30" cy="18" r="5" className="fill-primary stroke-card" strokeWidth="1.5" />
+      </svg>
+      <figcaption className="text-[11px] text-muted-foreground">map gets</figcaption>
+    </figure>
+  );
+}
+
 // Was a wall drawn under a letter? Keeping it leaves the mark's lines on the map.
 function LetterWallForm({ question, sending, failed, onAnswer }: FormProps) {
   const marks = letterMarks(question);
@@ -220,71 +344,101 @@ function LetterWallForm({ question, sending, failed, onAnswer }: FormProps) {
   const stop = skipId(question);
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>{question.question || "Was a wall drawn under any of these letters?"}</DialogTitle>
-        <DialogDescription>
-          Keep the wall leaves every line of that mark on the map, with the marker on top. You can
-          remove the letter&apos;s lines in the editor.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead
+        eyebrow={READ}
+        title={question.question || "Was a wall drawn under any of these letters?"}
+        description="Some lines touch a letter. Tell us if a line is only part of the letter, or a wall the letter was written on."
+      />
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {EXAMPLES.map((example) => (
+          <li key={example.pick} className="flex flex-col gap-1.5 border border-dashed bg-muted/50 p-2.5">
+            <span className="eyebrow">Example</span>
+            <Example pick={example.pick} />
+            <b className="text-sm">{example.title}</b>
+            <span className="text-xs text-muted-foreground">{example.text}</span>
+          </li>
+        ))}
+      </ul>
       <ul className="flex flex-col gap-3">
         {marks.map((m) => (
-          <li key={m.id} className="grid grid-cols-[8rem_1fr] items-center gap-3">
-            <Crop src={m.image} alt={`The ${m.letter} cut from your sketch`} />
+          <li key={m.id} className="grid grid-cols-[9rem_1fr_auto] items-center gap-3">
+            <Crop src={m.contextImage || m.image} alt={`The ${m.letter} and the sketch round it`} />
             <div className="flex flex-col items-start gap-2">
-              <span className="text-sm font-medium">{m.letter}</span>
+              <span className="font-heading text-sm font-semibold">The {m.letter}</span>
               <ToggleGroup
                 aria-label={`Letter ${m.letter}`}
                 value={[picks[m.id]]}
                 onValueChange={([next]) => next && setPicks({ ...picks, [m.id]: next as WallPick })}
                 disabled={sending}
+                spacing={0}
                 className="flex-wrap"
               >
                 {WALL_PICKS.map((pick) => (
-                  <ToggleGroupItem
-                    key={pick.value}
-                    value={pick.value}
-                    variant="outline"
-                    className="aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-                  >
+                  <ToggleGroupItem key={pick.value} value={pick.value} variant="outline" className={MARK_PICK}>
                     {pick.label}
                   </ToggleGroupItem>
                 ))}
               </ToggleGroup>
             </div>
+            <MapGets pick={picks[m.id]} />
           </li>
         ))}
       </ul>
       <SendError failed={failed} />
-      <DialogFooter>
-        {stop && (
-          <Button variant="ghost" disabled={sending} onClick={() => onAnswer(stop)}>
-            Skip
-          </Button>
-        )}
-        <Button disabled={sending} onClick={() => onAnswer(encodeWallAnswer(picks))}>
-          {sending && <Sending />}
-          Send answer
-        </Button>
-      </DialogFooter>
+      <AnswerBar
+        status="The boxed part is the letter we found."
+        canSend
+        sending={sending}
+        onSend={() => onAnswer(encodeWallAnswer(picks))}
+        extra={
+          stop && (
+            <Button variant="ghost" disabled={sending} onClick={() => onAnswer(stop)}>
+              Skip
+            </Button>
+          )
+        }
+      />
     </>
   );
 }
+
+const PICK_ONE = "Pick one, then send.";
+
+const AREA_TEXT: Record<string, string> = {
+  room: "Walls on every side and an empty floor. It stays as drawn.",
+  block: "One solid block with the same outline. Nobody walks there.",
+};
 
 function AreaForm({ question, sending, failed, onAnswer }: FormProps) {
   const image = questionImage(question);
   const area = areaOf(question);
   const lean = suggestion(question);
   const stop = skipId(question);
+  const [pick, setPick] = useState<string | null>(null);
+  const choices: Choice[] = question.options.map((option) => ({
+    id: option.id,
+    label: option.label,
+    text: AREA_TEXT[option.id],
+    preview:
+      area && (option.id === "room" || option.id === "block") ? (
+        <AreaOutline
+          area={area}
+          label={`${option.label}: the area`}
+          tint={option.id === "block" ? "fill-foreground/80 stroke-foreground" : "fill-muted stroke-foreground"}
+          className="max-h-36"
+        />
+      ) : undefined,
+  }));
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>{question.question || "Is this a room or a solid block?"}</DialogTitle>
-        <DialogDescription>Nobody can walk into this area.</DialogDescription>
-      </DialogHeader>
+      <DialogHead
+        eyebrow={CHECK}
+        title={question.question || "Is this a room or a solid block?"}
+        description="Nobody can walk into this area."
+      />
       {image ? (
         <Crop src={image} alt="The area, cut from your sketch" />
-      ) : area ? (
+      ) : area && !choices.some((c) => c.preview) ? (
         <AreaOutline area={area} />
       ) : null}
       {lean && (
@@ -292,94 +446,103 @@ function AreaForm({ question, sending, failed, onAnswer }: FormProps) {
           We think it is a <Badge variant="secondary">{lean === "room" ? "room" : "solid block"}</Badge>
         </p>
       )}
+      <ChoiceCards label="Room or solid block" choices={choices} value={pick} onChange={setPick} disabled={sending} />
       <SendError failed={failed} />
-      <DialogFooter>
-        {question.options.map((option) => (
-          <Button
-            key={option.id}
-            variant={option.id === "room" ? "outline" : "default"}
-            disabled={sending}
-            onClick={() => onAnswer(option.id)}
-          >
-            {sending && <Sending />}
-            {option.label}
-          </Button>
-        ))}
-        {stop && (
-          <Button variant="ghost" disabled={sending} onClick={() => onAnswer(stop)}>
-            Leave it as drawn
-          </Button>
-        )}
-      </DialogFooter>
+      <AnswerBar
+        status={pick ? "Ready to send" : PICK_ONE}
+        canSend={pick !== null}
+        sending={sending}
+        onSend={() => pick && onAnswer(pick)}
+        extra={
+          stop && (
+            <Button variant="ghost" disabled={sending} onClick={() => onAnswer(stop)}>
+              Leave it as drawn
+            </Button>
+          )
+        }
+      />
     </>
   );
 }
+
+const OUTSIDE_TEXT: Record<string, string> = {
+  outside: "The tinted ground is dropped and the gaps become the map's edge. Nothing you drew changes.",
+  map: "Players can walk there. The gaps stay open; the Openings step may offer fences later.",
+};
 
 // Ground behind a closed gap: outside the map, or part of it?
 function OutsideForm({ question, sending, failed, onAnswer }: FormProps) {
   const area = areaOf(question);
   const stop = skipId(question);
+  const [pick, setPick] = useState<string | null>(null);
+  // The first sentence asks; what follows it is the detail.
+  const [, asked, rest] = /^([^?]*\?)\s*([\s\S]*)$/.exec(question.question) ?? [];
+  const title = asked || question.question || "Is the tinted ground outside the map?";
+  // Each card draws what its answer does; answers that clash share one picture of the ground.
+  const own = question.options.every((option) => option.id === "outside" || option.id === "map");
+  const choices: Choice[] = question.options.map((option) => ({
+    id: option.id,
+    label: option.label,
+    text: OUTSIDE_TEXT[option.id],
+    preview:
+      area && own ? (
+        <AreaOutline
+          area={area}
+          label={`${option.label}: the ground behind the gap`}
+          tint={option.id === "outside" ? "fill-muted-foreground/25 stroke-muted-foreground" : "fill-should/30 stroke-should"}
+          gaps={option.id === "map"}
+          className="max-h-40"
+        />
+      ) : undefined,
+  }));
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>{question.question || "Is the tinted ground outside the map?"}</DialogTitle>
-        <DialogDescription>
-          {questionNote(question) ?? "Outside leaves it off the map; nothing you drew changes."}
-        </DialogDescription>
-      </DialogHeader>
-      {area && <AreaOutline area={area} label="The ground behind the gap" tint="fill-should/30 stroke-should" />}
+      <DialogHead eyebrow={READ} title={title} description={questionNote(question) ?? rest ?? undefined} />
+      {area && !own && (
+        <AreaOutline area={area} label="The ground behind the gap" tint="fill-should/30 stroke-should" />
+      )}
+      <ChoiceCards label="Is the ground outside the map" choices={choices} value={pick} onChange={setPick} disabled={sending} />
       <SendError failed={failed} />
-      <DialogFooter className="sm:flex-wrap">
-        {question.options.map((option) => (
-          <Button
-            key={option.id}
-            variant={option.id === "outside" ? "default" : "outline"}
-            disabled={sending}
-            onClick={() => onAnswer(option.id)}
-          >
-            {sending && <Sending />}
-            {option.label}
-          </Button>
-        ))}
-        {stop && (
-          <Button variant="ghost" disabled={sending} onClick={() => onAnswer(stop)}>
-            Skip
-          </Button>
-        )}
-      </DialogFooter>
+      <AnswerBar
+        status={pick ? "Ready to send" : PICK_ONE}
+        canSend={pick !== null}
+        sending={sending}
+        onSend={() => pick && onAnswer(pick)}
+        extra={
+          stop && (
+            <Button variant="ghost" disabled={sending} onClick={() => onAnswer(stop)}>
+              Skip
+            </Button>
+          )
+        }
+      />
     </>
   );
 }
 
-// Any other question: one button per option and the "none of these" answer.
+// Any other question: one card per option and the "none of these" answer.
 function ChoiceForm({ question, sending, failed, onAnswer }: FormProps) {
   const stop = skipId(question);
+  const [pick, setPick] = useState<string | null>(null);
+  const choices = question.options.map((option) => ({ id: option.id, label: option.label }));
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>{question.question || "A question for you"}</DialogTitle>
-      </DialogHeader>
-      <div className="flex flex-col gap-2">
-        {question.options.map((option) => (
-          <Button
-            key={option.id}
-            variant="outline"
-            className="justify-start"
-            disabled={sending}
-            onClick={() => onAnswer(option.id)}
-          >
-            {option.label}
-          </Button>
-        ))}
-      </div>
+      <DialogHead eyebrow={CHECK} title={question.question || "A question for you"} />
+      <ChoiceCards label="Your answer" choices={choices} value={pick} onChange={setPick} disabled={sending} />
       <SendError failed={failed} />
-      {stop && (
-        <DialogFooter>
-          <Button variant="ghost" disabled={sending} onClick={() => onAnswer(stop)}>
-            Skip
-          </Button>
-        </DialogFooter>
-      )}
+      <AnswerBar
+        status={pick ? "Ready to send" : PICK_ONE}
+        canSend={pick !== null}
+        sending={sending}
+        onSend={() => pick && onAnswer(pick)}
+        extra={
+          stop && (
+            <Button variant="ghost" disabled={sending} onClick={() => onAnswer(stop)}>
+              Skip
+            </Button>
+          )
+        }
+      />
     </>
   );
 }
@@ -390,10 +553,15 @@ function AreaOutline({
   area,
   label = "Outline of the area",
   tint = "fill-primary/20 stroke-primary",
+  gaps = true,
+  className,
 }: {
   area: Area;
   label?: string;
   tint?: string;
+  /** Draw the dashed gaps; off for a picture of the ground once it is dropped from the map. */
+  gaps?: boolean;
+  className?: string;
 }) {
   const others = area.others ?? [];
   const shown = [...area.polygon, ...area.gaps.flat(), ...others.flatMap((o) => o.polygon)];
@@ -412,7 +580,7 @@ function AreaOutline({
         role="img"
         aria-label={label}
         viewBox={box.join(" ")}
-        className="max-h-60 w-full rounded-md border bg-muted"
+        className={cn("max-h-60 w-full border bg-muted", className)}
       >
         <polygon
           points={area.polygon.map((p) => p.join(",")).join(" ")}
@@ -439,7 +607,7 @@ function AreaOutline({
                 strokeWidth={box[2] / 80}
                 paintOrder="stroke"
               >
-                {size ?? `${Math.round(areaM2 ?? 0)}\u00a0m²`}
+                {size ?? `${Math.round(areaM2 ?? 0)} m²`}
               </text>
             )}
           </g>
@@ -457,25 +625,26 @@ function AreaOutline({
             strokeLinecap="round"
           />
         ))}
-        {area.gaps.map(([a, b], i) => (
-          <g key={`g${i}`} data-testid="gap" className="fill-none stroke-destructive">
-            <line
-              x1={a[0]}
-              y1={a[1]}
-              x2={b[0]}
-              y2={b[1]}
-              strokeWidth={box[2] / 60}
-              strokeDasharray={`${box[2] / 80} ${box[2] / 120}`}
-            />
-            {/* A ring, so a short gap on a big map is easy to find. */}
-            <circle
-              cx={(a[0] + b[0]) / 2}
-              cy={(a[1] + b[1]) / 2}
-              r={Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2, 0) + box[2] / 30}
-              strokeWidth={box[2] / 200}
-            />
-          </g>
-        ))}
+        {gaps &&
+          area.gaps.map(([a, b], i) => (
+            <g key={`g${i}`} data-testid="gap" className="fill-none stroke-destructive">
+              <line
+                x1={a[0]}
+                y1={a[1]}
+                x2={b[0]}
+                y2={b[1]}
+                strokeWidth={box[2] / 60}
+                strokeDasharray={`${box[2] / 80} ${box[2] / 120}`}
+              />
+              {/* A ring, so a short gap on a big map is easy to find. */}
+              <circle
+                cx={(a[0] + b[0]) / 2}
+                cy={(a[1] + b[1]) / 2}
+                r={Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2, 0) + box[2] / 30}
+                strokeWidth={box[2] / 200}
+              />
+            </g>
+          ))}
       </svg>
       {area.areaM2 !== undefined && (
         <figcaption className="text-sm text-muted-foreground">

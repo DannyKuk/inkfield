@@ -58,11 +58,11 @@ test("lists each round: kind, the option with its cost, or skipped", async () =>
   const list = await screen.findByRole("list", { name: "Rounds so far" });
   const items = within(list).getAllByRole("listitem");
   expect(items).toHaveLength(2);
-  expect(items[0]).toHaveTextContent("Round 1: Spawns");
+  expect(items[0]).toHaveTextContent(new RegExp("Round 1.*Spawns"));
   expect(items[0]).toHaveTextContent("Move spawn B 4 m up");
   expect(items[0]).toHaveTextContent("cost 2");
-  expect(items[1]).toHaveTextContent("Round 2: Objective");
-  expect(items[1]).toHaveTextContent("Skipped");
+  expect(items[1]).toHaveTextContent(new RegExp("Round 2.*Objective"));
+  expect(items[1]).toHaveTextContent("skipped");
   expect(items[1]).toHaveTextContent("no change");
 });
 
@@ -88,8 +88,8 @@ test("a stop reads \"Stopped fixing\"", async () => {
   stages = [row("approve", 1, 1), row("scene", 2, 1)];
   render(<RoundHistory runId="r1" events={[ask(1, "spawns", []), finished("approve"), finished("scene")]} />);
   const item = await screen.findByRole("listitem");
-  expect(item).toHaveTextContent("Round 1: Spawns");
-  expect(item).toHaveTextContent("Stopped fixing");
+  expect(item).toHaveTextContent(new RegExp("Round 1.*Spawns"));
+  expect(item).toHaveTextContent("stopped fixing");
   expect(item).toHaveTextContent("no change");
 });
 
@@ -114,7 +114,7 @@ test("keeping the openings open is read again and listed as Openings, Kept open"
   await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(calls));
   const items = within(await screen.findByRole("list", { name: "Rounds so far" })).getAllByRole("listitem");
   expect(items.at(-1)).toHaveTextContent("Openings");
-  expect(items.at(-1)).toHaveTextContent("Kept open");
+  expect(items.at(-1)).toHaveTextContent("kept open");
 });
 
 test('fencing every opening at once reads "Openings: all fenced" with its cost', async () => {
@@ -123,7 +123,7 @@ test('fencing every opening at once reads "Openings: all fenced" with its cost',
   versions = [...twoVersions, all];
   render(<RoundHistory runId="r1" events={[...events, finished("approve_fence"), finished("apply_fence")]} />);
   const items = within(await screen.findByRole("list", { name: "Rounds so far" })).getAllByRole("listitem");
-  expect(items.at(-1)).toHaveTextContent(/^Openings: all fencedcost 6$/);
+  expect(items.at(-1)).toHaveTextContent(/^FencesOpenings: all fencedcost 6$/);
 });
 
 test.each([

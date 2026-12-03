@@ -1,8 +1,7 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Sheet } from "@/components/sheet";
 import type { FixRoundKind, RunEvent } from "@/lib/api";
 import { allFenced, FENCE_ALL, type RoundEntry } from "@/lib/round-history";
 import { useRoundHistory } from "@/lib/use-round-history";
@@ -18,25 +17,28 @@ const cost = (n: number) => String(Number(n.toFixed(2)));
 
 function Entry({ entry }: { entry: RoundEntry }) {
   const all = entry.openings && entry.outcome === "approved" && entry.option === FENCE_ALL;
+  const approved = entry.outcome === "approved";
+  const what = entry.openings ? (all ? `Openings: ${allFenced(entry.label)}` : "Openings") : entry.kind ? KIND[entry.kind] : "";
   return (
-    <li data-round={entry.round} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border p-2 text-sm">
-      <span className="font-medium">
-        {entry.openings ? (all ? `Openings: ${allFenced(entry.label)}` : "Openings") : `Round ${entry.round}`}
-        {entry.kind && `: ${KIND[entry.kind]}`}
-      </span>
-      {entry.outcome === "approved" ? (
-        <>
-          {!all && <span>{entry.label}</span>}
-          <Badge variant="secondary">{entry.cost === null ? "cost unknown" : `cost ${cost(entry.cost)}`}</Badge>
-        </>
-      ) : (
-        <>
+    <li
+      data-round={entry.round}
+      className="grid grid-cols-[3.5rem_1fr_auto] items-baseline gap-x-3 border-b border-dashed px-3.5 py-2 text-sm last:border-b-0"
+    >
+      <span className="eyebrow">{entry.openings ? "Fences" : `Round ${entry.round}`}</span>
+      <span>
+        {what && <b className="font-semibold">{what}</b>}
+        {approved ? (
+          !all && entry.label && ` ${entry.label}`
+        ) : (
           <span className="text-muted-foreground">
-            {entry.openings ? "Kept open" : entry.outcome === "skipped" ? "Skipped" : "Stopped fixing"}
+            {what && ": "}
+            {entry.openings ? "kept open" : entry.outcome === "skipped" ? "skipped" : "stopped fixing"}
           </span>
-          <Badge variant="outline">no change</Badge>
-        </>
-      )}
+        )}
+      </span>
+      <span className="font-mono text-xs text-muted-foreground">
+        {approved ? (entry.cost === null ? "cost unknown" : `cost ${cost(entry.cost)}`) : "no change"}
+      </span>
     </li>
   );
 }
@@ -54,29 +56,22 @@ export function RoundHistory({
   const { entries, failed, retry } = useRoundHistory(runId, events, baseUrl);
   if (!entries.length && !failed) return null;
   return (
-    <section aria-label="Round history">
-      <Card size="sm">
-        <CardHeader>
-          <CardTitle>Round history</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-2">
-          {entries.length > 0 && (
-            <ol aria-label="Rounds so far" className="flex flex-col gap-1.5">
-              {entries.map((entry, i) => (
-                <Entry key={`${entry.round}.${i}`} entry={entry} />
-              ))}
-            </ol>
-          )}
-          {failed && (
-            <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
-              The history couldn&apos;t be loaded.
-              <Button variant="outline" size="sm" onClick={retry}>
-                Try again
-              </Button>
-            </p>
-          )}
-        </CardContent>
-      </Card>
-    </section>
+    <Sheet title="Round history">
+      {entries.length > 0 && (
+        <ol aria-label="Rounds so far" className="flex flex-col">
+          {entries.map((entry, i) => (
+            <Entry key={`${entry.round}.${i}`} entry={entry} />
+          ))}
+        </ol>
+      )}
+      {failed && (
+        <p className="flex flex-wrap items-center gap-2 px-3.5 py-2.5 text-sm text-muted-foreground" role="status">
+          The history couldn&apos;t be loaded.
+          <Button variant="outline" size="sm" onClick={retry}>
+            Try again
+          </Button>
+        </p>
+      )}
+    </Sheet>
   );
 }

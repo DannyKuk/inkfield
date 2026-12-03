@@ -79,12 +79,29 @@ export function ruleTip(id: number, names: ReadonlyMap<number, string>): string 
   return name ? `Rule ${id}: ${name}` : `Rule ${id}`;
 }
 
-/** "Rule 3 still fails", "Rules 3 and 12 still fail", "Rules 2, 5 and 12 still fail"; empty for none. */
-export function stillFailing(ids: readonly number[]): string {
-  if (!ids.length) return "";
-  if (ids.length === 1) return `Rule ${ids[0]} still fails`;
-  const head = ids.slice(0, -1).join(", ");
-  return `Rules ${head} and ${ids[ids.length - 1]} still fail`;
+export interface RuleInfo {
+  kind: "must" | "suggest";
+  explanation: string;
+}
+
+const GOAL_INFO: RuleInfo = { kind: "must", explanation: "Each side should win 45-55% of the bots' decided rounds." };
+
+/** Rule id to its kind and what the check said; the bots' goal is a must rule. */
+export function ruleInfo(rules: readonly Pick<RuleResult, "id" | "kind" | "explanation">[] | null | undefined): Map<number, RuleInfo> {
+  const info = new Map<number, RuleInfo>([[GOAL_RULE.id, GOAL_INFO]]);
+  for (const rule of rules ?? []) info.set(rule.id, { kind: rule.kind, explanation: rule.explanation });
+  return info;
+}
+
+const SIGHTLINE_RULE = 8;
+
+/** The long sight lines (start, end) of the rules a fix is for; the check marks rule 8 with its two ends. */
+export function sightLines(ids: readonly number[], rules: readonly Pick<RuleResult, "id" | "location">[] | null | undefined): [Point, Point][] {
+  return (rules ?? []).flatMap((rule) =>
+    rule.id === SIGHTLINE_RULE && ids.includes(rule.id) && rule.location?.length === 2
+      ? [[rule.location[0], rule.location[1]] as [Point, Point]]
+      : [],
+  );
 }
 
 /** Kills near X as a whole percent; null when it was not measured. */

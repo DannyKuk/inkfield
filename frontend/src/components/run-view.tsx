@@ -5,15 +5,16 @@ import { AppShell } from "@/components/app-shell";
 import { Sheet } from "@/components/sheet";
 import { EditTakeover } from "@/components/edit-takeover";
 import { FixProgress } from "@/components/fix-progress";
+import { FixRoundCards } from "@/components/fix-round-cards";
 import { BotsPanel, MapPanel } from "@/components/map-panel";
 import { QuestionDialog } from "@/components/question-dialog";
 import { RoundHistory } from "@/components/round-history";
 import { StageTimeline } from "@/components/stage-timeline";
 import { ThreePanel } from "@/components/three-panel";
-import { createApi } from "@/lib/api";
+import { createApi, type FixRoundQuestion, type OpeningsQuestion } from "@/lib/api";
 import { editLock } from "@/lib/editor/edit-lock";
 import { deriveFixRound } from "@/lib/fix-progress";
-import { normalizeQuestion } from "@/lib/question";
+import { inTray, normalizeQuestion } from "@/lib/question";
 import { useRunEvents } from "@/lib/use-run-events";
 import { useRunResults } from "@/lib/use-run-results";
 import { useStopFixing } from "@/lib/use-stop-fixing";
@@ -46,6 +47,8 @@ export function RunView({ runId }: { runId: string }) {
   const fixRound = deriveFixRound(run.events);
   const lockReason = editLock(question);
   const editing = editBase !== null && !!results.layout.data;
+  const trayQuestion = question && inTray(question) && !stop.hideQuestion ? question : null;
+  const dialogQuestion = question && !trayQuestion && !stop.hideQuestion ? question : null;
 
   return (
     <>
@@ -56,11 +59,27 @@ export function RunView({ runId }: { runId: string }) {
               events={run.events}
               state={run.state}
               error={run.error}
-              onAnswerQuestion={question && !stop.hideQuestion ? () => setHidden(null) : undefined}
+              onAnswerQuestion={dialogQuestion ? () => setHidden(null) : undefined}
               stopping={stop.hideQuestion}
             />
-            {fixRound && <FixProgress view={fixRound} stopping={stop.requested} onStop={stop.request} onKeep={stop.cancel} />}
           </>
+        }
+        tray={
+          trayQuestion ? (
+            <FixRoundCards
+              key={trayQuestion.interrupt_id}
+              question={trayQuestion as FixRoundQuestion | OpeningsQuestion}
+              runId={runId}
+              sending={sent === trayQuestion.interrupt_id}
+              failed={failed === trayQuestion.interrupt_id}
+              onAnswer={(text) => {
+                stop.cancel(); // the user's own answer replaces the kept click
+                void answer(trayQuestion.interrupt_id, text);
+              }}
+            />
+          ) : fixRound ? (
+            <FixProgress view={fixRound} stopping={stop.requested} onStop={stop.request} onKeep={stop.cancel} />
+          ) : undefined
         }
         viewer={<ThreePanel runId={runId} events={run.events} />}
         plan={
@@ -86,17 +105,16 @@ export function RunView({ runId }: { runId: string }) {
           ) : undefined
         }
       />
-      {question && !stop.hideQuestion && (
+      {dialogQuestion && (
         <QuestionDialog
-          question={question}
-          runId={runId}
-          open={hidden !== question.interrupt_id}
-          onOpenChange={(open) => setHidden(open ? null : question.interrupt_id)}
-          sending={sent === question.interrupt_id}
-          failed={failed === question.interrupt_id}
+          question={dialogQuestion}
+          open={hidden !== dialogQuestion.interrupt_id}
+          onOpenChange={(open) => setHidden(open ? null : dialogQuestion.interrupt_id)}
+          sending={sent === dialogQuestion.interrupt_id}
+          failed={failed === dialogQuestion.interrupt_id}
           onAnswer={(text) => {
             stop.cancel(); // the user's own answer replaces the kept click
-            void answer(question.interrupt_id, text);
+            void answer(dialogQuestion.interrupt_id, text);
           }}
         />
       )}

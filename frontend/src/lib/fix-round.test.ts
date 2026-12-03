@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { FixRoundQuestion } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import fixture from "./fix-round.fixture.json";
-import { costText, diffLayouts, killsText, ruleNames, ruleTip, stillFailing, uncoveredParts } from "./fix-round";
+import { costText, diffLayouts, killsText, ruleInfo, ruleNames, ruleTip, sightLines, uncoveredParts } from "./fix-round";
 
 const base: Layout = {
   version: 1,
@@ -96,11 +96,21 @@ test("rule names come from the check; the bots' goal is added; unknown ids stay 
   expect(ruleTip(5, ruleNames(null))).toBe("Rule 5");
 });
 
-test("the still-failing line reads for one, two and three rules", () => {
-  expect(stillFailing([])).toBe("");
-  expect(stillFailing([5])).toBe("Rule 5 still fails");
-  expect(stillFailing([3, 12])).toBe("Rules 3 and 12 still fail");
-  expect(stillFailing([2, 5, 12])).toBe("Rules 2, 5 and 12 still fail");
+test("rule info keeps the kind and the check's words; the bots' goal is a must rule", () => {
+  const info = ruleInfo([{ id: 8, kind: "suggest", explanation: "A long line." }]);
+  expect(info.get(8)).toEqual({ kind: "suggest", explanation: "A long line." });
+  expect(info.get(12)?.kind).toBe("must");
+  expect(ruleInfo(null).has(8)).toBe(false);
+});
+
+test("only rule 8 gives a sight line, and only when a fix is for it", () => {
+  const rules = [
+    { id: 8, location: [[1, 2], [30, 4]] as [number, number][] },
+    { id: 5, location: [[1, 2], [3, 4]] as [number, number][] },
+  ];
+  expect(sightLines([8], rules)).toEqual([[[1, 2], [30, 4]]]);
+  expect(sightLines([5], rules)).toEqual([]);
+  expect(sightLines([8], null)).toEqual([]);
 });
 
 test("the cost shows at most two decimals and no trailing zeros", () => {

@@ -210,7 +210,10 @@ def test_a_card_carries_the_contracts_fields(cfg, current, bots):
     assert card["reason"] == "Moves B out of A's sight (rules 2 and 5)."
     assert out.outcome.failing_ids == [1, 2, 3, 5, 9, 12]
     assert out.found()["failing"] == [1, 2, 3, 5, 9, 12]
-    assert out.found()["escalation"].startswith("The map misses the goal: rule 1 still fails")
+    assert out.found()["escalation"].startswith(
+        "The map misses the goal: rules 1, 2, 3, 5, 9 and 12 still fail."
+    )
+    assert "rule 1 still fails (" in out.found()["escalation_details"]
 
 
 def test_no_safe_change_after_two_calls(cfg, current, bots):

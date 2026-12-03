@@ -118,7 +118,8 @@ def fix_round(
     return {
         "options": options,
         "problem": problem,
-        "escalation": outcome.message,
+        "escalation": outcome.summary,
+        "escalation_details": outcome.message,
         "failing": outcome.failing_ids,
     }
 

@@ -177,3 +177,12 @@ def test_the_message_says_far_from_fair_only_for_a_far_worst_share():
     assert "the bots find it far from fair: team A wins 30% with sides swapped" in far.message
     assert "the bots find it unfair: team A wins 40% with sides swapped" in near.message
     assert far.failing_ids == [12] and near.failing_ids == [12]  # still one rule 12
+
+
+def test_the_summary_names_the_rules_and_leaves_the_numbers_to_the_message():
+    out = round_outcome([X_SEEN], play(0.7), rounds_done=1)
+    assert out.summary.startswith("Moving spawns wasn't enough: rules ")
+    assert out.summary.endswith(
+        "still fail. Round 2 may change the objective: move X. Cost is from 2 per change."
+    )
+    assert "(" not in out.summary and "(" in out.message

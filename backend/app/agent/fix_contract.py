@@ -79,6 +79,7 @@ class FixRoundAsk(_Model):
     round_kind: RoundKind
     question: str
     escalation: str = Field(min_length=1)
+    escalation_details: str = ""  # the same line with the numbers behind each rule
     failing: list[int]  # ids of the rules that still fail; 12 is the fairness goal
     problem: Problem | None
     options: list[FixOption]
@@ -157,6 +158,7 @@ def fix_round_ask(round_no: int, found: dict[str, Any]) -> dict[str, Any]:
         round_kind=ROUND_KINDS[round_no - 1],
         question=_QUESTIONS[found["problem"]],
         escalation=found["escalation"],
+        escalation_details=found.get("escalation_details", ""),
         failing=found["failing"],
         problem=found["problem"],
         options=found["options"],

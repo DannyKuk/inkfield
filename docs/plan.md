@@ -12,13 +12,14 @@ Deadline **16 Dec 2026**: hand-in (merge into the course submission repo) and th
 | M1 Walking skeleton | 2 Dec | Photo → layout → rules → bots → Blender scene → 3D view in the app, end to end, no fix rounds yet |
 | M2 Fix rounds | 6 Dec | The staged agent with the user's approval, explanations, change cost |
 | M3 Editor and scene | 9 Dec | Editing in the app, export, themes polished |
+| M3b Design pass | 8 Dec | A real UI/UX design from a walkthrough of the app; the look the showcase and video use |
 | M4 Evals and safety | 11 Dec | Dated eval reports, safety tests, ethics write-up |
 | M5 Showcase and hand-in | 15 Dec | README short form, review cheat sheet, video, showcase online, presentation, hand-in on the last day |
 
 ## Issue structure
 
 - The tickets below are **parent issues** (label `epic`). The work happens in their **sub-issues**: one concern, about one module, 2–4 checkable criteria, a PR of a few hundred lines at most. Small tickets let parallel agents run on cheaper models, in parallel, with easier reviews.
-- **Rolling planning:** M0 and M1 are split (#32–#80), M2 since 26 Nov (#223–#244), M3 since 28 Nov (#336–#363); the fix-round rules are in [`decisions/fix-rounds.md`](decisions/fix-rounds.md). Each later milestone is split when it starts, using what the earlier code taught us.
+- **Rolling planning:** M0 and M1 are split (#32–#80), M2 since 26 Nov (#223–#244), M3 since 28 Nov (#336–#363), M3b since 3 Dec (#464–#472, #529–#535 from the walkthrough); the fix-round rules are in [`decisions/fix-rounds.md`](decisions/fix-rounds.md). Each later milestone is split when it starts, using what the earlier code taught us.
 - A sub-issue starts as *Backlog* and moves to *Ready* when everything in its "Depends on" is merged. A parent closes when all its sub-issues are done.
 
 ## Tickets
@@ -60,6 +61,7 @@ Deadline **16 Dec 2026**: hand-in (merge into the course submission repo) and th
 | 31 | Hand-in: showcase entry, merge `main` into the submission repo, book the review (very last) | Showcase and docs | S | must | all musts | M5 |
 | 81 | UI design prototype (low-fi): wireframes of the main flow (#82), approval cards and editor (#83); works first, pretty later | Editor and UI | M | must | – | M0 |
 | 84 | Branding and visual pass: name, logo, colours, type as theme tokens; repo rename if the name changes | Showcase and docs | M | should | 13 | M3 |
+| 463 | Design pass: walkthrough, 2–3 directions, screens rebuilt, 3D look, stage details and a playtest replay | Editor and UI | L | should | 84 | M3b |
 
 ## Parallel lanes
 

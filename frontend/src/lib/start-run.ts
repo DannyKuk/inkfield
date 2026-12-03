@@ -30,6 +30,13 @@ function sizeError(name: string, bytes?: number): StartError {
   };
 }
 
+function pixelsError(name: string): StartError {
+  return {
+    title: "The photo has too many pixels.",
+    detail: `${name} is too large to read. Take the photo at a lower resolution, or crop it to the paper.`,
+  };
+}
+
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/heic", "image/heif"];
 const IMAGE_EXTENSION = /\.(png|jpe?g|heic|heif)$/i;
 
@@ -46,7 +53,8 @@ export function startErrorMessage(error: unknown, file?: { name: string; size?: 
   const name = file?.name ?? "The file";
   if (error instanceof ApiError) {
     if (error.code === "unsupported_type") return typeError(name);
-    if (error.code === "image_too_big" || error.code === "too_large") return sizeError(name, file?.size);
+    if (error.code === "image_too_big") return pixelsError(name);
+    if (error.code === "too_large") return sizeError(name, file?.size);
     if (error.code === "corrupt_image") {
       return { title: "This image couldn't be read.", detail: `${name} may be damaged. Try another photo of your sketch.` };
     }

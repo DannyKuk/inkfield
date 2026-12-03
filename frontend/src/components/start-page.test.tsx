@@ -145,6 +145,16 @@ test("a server refusal is explained in plain words", async () => {
   expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
 });
 
+test("a photo with too many pixels is not called a big file", async () => {
+  fetchMock.mockResolvedValue(json({ error: { code: "image_too_big", message: "pixels" } }, 413));
+  render(<StartPage />);
+  chooseFile(new File(["x"], "wide.png", { type: "image/png" }));
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("The photo has too many pixels.");
+  expect(alert).toHaveTextContent("wide.png is too large to read.");
+  expect(alert).not.toHaveTextContent("15 MB");
+});
+
 test("a server error that is not about the file can be tried again", async () => {
   fetchMock.mockResolvedValue(json({ error: { code: "http_error", message: "busy" } }, 503));
   render(<StartPage />);

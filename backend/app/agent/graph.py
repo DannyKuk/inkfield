@@ -317,6 +317,8 @@ def build_graph(
 
     def after_playtest(state: PipelineState) -> str:
         if state.get("openings_pass") == current_pass(state):
+            if state["layout_versions"][-1].get("option") == fences.ALL_ID:
+                return "scene"  # every opening fenced at once: the step is done
             return "openings"  # a fence was applied: no fix round starts again
         left = outcome_of(state["check"], state["playtest"], state["round"] - 1)
         return "propose_fixes" if left.next_round else "openings"
@@ -336,7 +338,7 @@ def build_graph(
     g.add_conditional_edges("read", after_read, ["read", "read_question", "check"])
     g.add_edge("read_question", "read")
     g.add_edge("check", "playtest")
-    g.add_conditional_edges("playtest", after_playtest, ["openings", "propose_fixes"])
+    g.add_conditional_edges("playtest", after_playtest, ["openings", "propose_fixes", "scene"])
     g.add_edge("propose_fixes", "approve")
     g.add_conditional_edges("approve", after_approve, ["propose_fixes", "scene", "apply"])
     g.add_conditional_edges("apply", after_apply, ["check", "propose_fixes", "openings"])

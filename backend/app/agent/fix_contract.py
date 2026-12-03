@@ -83,6 +83,10 @@ class FixRoundAsk(_Model):
         return self
 
 
+class FenceOption(FixOption):
+    actions: list[FixAction] = Field(min_length=1)  # the all-openings card has one per fence
+
+
 class OpeningsAsk(_Model):
     """What the run waits on in the Openings step: a low fence per open gap, or keep them open."""
 
@@ -91,7 +95,8 @@ class OpeningsAsk(_Model):
     escalation: str  # why a gap has no card; empty when every gap has one
     failing: list[int]
     problem: None
-    options: list[FixOption] = Field(min_length=MIN_OPTIONS, max_length=MAX_OPTIONS)
+    # The all-openings card first, then up to 3 single ones.
+    options: list[FenceOption] = Field(min_length=MIN_OPTIONS, max_length=MAX_OPTIONS + 1)
     skip: Literal["skip"]
     stop: None
     retry: None

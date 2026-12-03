@@ -81,7 +81,7 @@ def openings_round(
         if bots
         else fences.no_bots(playtest, lambda lay: check_stage.check_layout(lay))
     )
-    return fences.fence_cards(before, check, playtest, play)
+    return fences.fence_cards(before, check, playtest, play, with_all=True)
 
 
 def applied(layout: dict[str, Any], round_no: int, option: Mapping[str, Any]) -> dict[str, Any]:

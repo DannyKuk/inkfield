@@ -34,7 +34,7 @@ export function Map2d({
 }) {
   const [width, height] = layout.size_m;
   const unit = Math.max(width, height);
-  const badgeR = unit / 64;
+  const badgeR = unit / 54;
   const spawnR = (unit / 60) * markerScale;
   const grid = 10;
   const { spawn_a, spawn_b, objective } = layout.markers;

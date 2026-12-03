@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Check, Playtest, RuleResult } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
-import { currentCheck, currentScene, currentPlaytest, killCells, layoutProblem, newestVersion, planRuleMarks, rateText, sortRules } from "./map-2d";
+import { currentCheck, currentScene, currentPlaytest, KILL_OPACITY, killCells, killOpacity, layoutProblem, newestVersion, planRuleMarks, rateText, ruleExplanation, ruleNote, sortRules } from "./map-2d";
 
 const rule = (id: number, over: Partial<RuleResult> = {}): RuleResult => ({
   id,
@@ -160,4 +160,28 @@ test("a rate just outside the fair band never reads as 45 or 55", () => {
   expect(rateText(0.448, null)).toBe("44.8%");
   expect(rateText(0.55, null)).toBe("55.00%");
   expect(rateText(0.5504, null)).toBe("55.04%"); // would be "55.0%" with one decimal
+});
+
+test("rule 3 at 0 s says the enemy sees the spawn right from its own; other times and rules keep their words", () => {
+  const camp = (value: number, explanation: string) => rule(3, { value, unit: "s", explanation });
+  expect(
+    ruleExplanation(camp(0, "An enemy from spawn B reaches a spot that sees spawn A in only 0.0 s (needs 5.0 s). Block that view with a wall or tall cover.")),
+  ).toBe("An enemy sees spawn A right from spawn B (needs 5.0 s). Block that view with a wall or tall cover.");
+  const later = "An enemy from spawn A reaches a spot that sees spawn B in only 3.8 s (needs 5.0 s).";
+  expect(ruleExplanation(camp(3.8, later))).toBe(later);
+  expect(ruleExplanation(rule(8, { explanation: "in only 0.0 s" }))).toBe("in only 0.0 s");
+});
+
+test("a picked rule's note: its value with a metre, second or percent unit, else its number", () => {
+  expect(ruleNote(rule(8, { value: 52.34, unit: "m" }))).toBe("rule 8: 52.3 m");
+  expect(ruleNote(rule(3, { value: 0, unit: "s" }))).toBe("rule 3: 0 s");
+  expect(ruleNote(rule(11, { value: 25.4, unit: "%" }))).toBe("rule 11: 25.4%");
+  expect(ruleNote(rule(2, { value: 1, unit: "can see" }))).toBe("rule 2");
+  expect(ruleNote(rule(6, { value: null, unit: "m" }))).toBe("rule 6");
+});
+
+test("kill-zone opacity runs from the quietest to the busiest cell", () => {
+  expect(killOpacity(0)).toBe(KILL_OPACITY.min);
+  expect(killOpacity(1)).toBe(KILL_OPACITY.max);
+  expect(killOpacity(0.25)).toBeGreaterThan(killOpacity(0.1));
 });

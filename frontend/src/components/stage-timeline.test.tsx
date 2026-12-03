@@ -132,3 +132,38 @@ test("the fix stage reads Skipped when no round was needed and Done after rounds
   expect(card("Fix rounds")).toHaveAttribute("data-status", "done");
   expect(card("Fix rounds")).toHaveTextContent("1 round done");
 });
+
+// The pencil note under a name, without the screen-reader sentence.
+const shortNote = (name: string) => card(name).querySelector("[aria-hidden].font-mono")?.textContent;
+
+test("each stage has a short pencil note under its name", () => {
+  const events: RunEvent[] = [
+    started("read"),
+    finished("read"),
+    started("check"),
+    finished("check"),
+    started("playtest"),
+    { event: "progress", data: { stage: "playtest", progress: 0.63 } },
+  ];
+  const { rerender } = render(<StageTimeline events={events} state="open" />);
+  expect(shortNote("Read")).toBe("done");
+  expect(shortNote("Playtest")).toBe("63%");
+  expect(shortNote("Scene")).toBe("");
+  const asked: RunEvent[] = [
+    ...events,
+    finished("playtest"),
+    started("approve"),
+    { event: "question", data: { interrupt_id: "q", round: 1, question: "?", options: [], skip: "skip" } },
+  ];
+  rerender(<StageTimeline events={asked} state="open" onAnswerQuestion={() => {}} />);
+  expect(shortNote("Fix rounds")).toBe("needs you");
+  expect(screen.getByText("the run waits for one answer")).toHaveClass("hand-note");
+  rerender(<StageTimeline events={asked} state="open" stopping />);
+  expect(shortNote("Fix rounds")).toBe("stopping");
+});
+
+test("a drawn map's Read is skipped, in pencil", () => {
+  render(<StageTimeline events={[started("check")]} state="open" />);
+  expect(card("Read")).toHaveAttribute("data-status", "skipped");
+  expect(shortNote("Read")).toBe("not needed");
+});

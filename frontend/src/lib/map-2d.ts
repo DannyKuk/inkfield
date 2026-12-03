@@ -178,7 +178,16 @@ export function ruleNote(rule: RuleResult): string {
   return rule.unit === "%" ? `rule ${rule.id}: ${value}%` : `rule ${rule.id}: ${value} ${rule.unit}`;
 }
 
+// Rule 3 at 0 s means the enemy sees the spawn from its own spawn; "in only 0.0 s" hides that.
+const CAMP_AT_ZERO = /^An enemy from spawn ([AB]) reaches a spot that sees spawn ([AB]) in only 0\.0 s/;
+
+/** A rule's explanation in plain words for the page. */
+export function ruleExplanation(rule: RuleResult): string {
+  if (rule.id === 3) return rule.explanation.replace(CAMP_AT_ZERO, "An enemy sees spawn $2 right from spawn $1");
+  return rule.explanation;
+}
+
 /** The sentence a marker's tooltip and the list item show. */
 export function ruleText(rule: RuleResult): string {
-  return `Rule ${rule.id} (${rule.kind}): ${rule.name}. ${rule.explanation}`;
+  return `Rule ${rule.id} (${rule.kind}): ${rule.name}. ${ruleExplanation(rule)}`;
 }

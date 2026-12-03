@@ -3,7 +3,7 @@
 import { Check, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { Check as CheckResult, RuleResult } from "@/lib/api";
-import { sortRules } from "@/lib/map-2d";
+import { ruleExplanation, sortRules } from "@/lib/map-2d";
 import { cn } from "@/lib/utils";
 
 // A ticked or crossed box, coloured by how much the rule matters.
@@ -46,7 +46,7 @@ export function RuleItem({
           </Badge>
         )}
       </span>
-      <span className="pl-5.5 text-muted-foreground">{rule.explanation}</span>
+      <span className="pl-5.5 text-muted-foreground">{ruleExplanation(rule)}</span>
     </>
   );
   const box = "flex w-full flex-col gap-0.5 px-3.5 py-2 text-left text-sm";
@@ -56,7 +56,7 @@ export function RuleItem({
         <button
           type="button"
           aria-pressed={picked}
-          aria-label={`Rule ${rule.id}: ${rule.name}${rule.passed ? "" : ` (${rule.kind})`}. ${rule.explanation}`}
+          aria-label={`Rule ${rule.id}: ${rule.name}${rule.passed ? "" : ` (${rule.kind})`}. ${ruleExplanation(rule)}`}
           onClick={() => onPick(rule.id)}
           data-rule={rule.id}
           className={cn(

@@ -420,6 +420,20 @@ The user's answers on the Ink studio mockups. They replace #98 decisions 1 and 2
 5. **Without WebGL:** the 2D plan becomes the run view's background, with a short note that 3D needs WebGL.
 6. **Kept as drawn:** kill zones off by default on the plan (on for the model), the empty graph-paper table before Read, and the plain failure messages per kind (#532).
 
+## Question dialogs and the fix tray (#470)
+
+Built from the Ink studio mockups (tabs "Questions" and "Fix rounds"); where this differs from the wireframes of screens 3 and 6 above, this wins.
+
+- **Every question is pick, then Send.** Outside, room or block, and the plain choices show cards; nothing is sent until Send answer, and nothing is preselected (the reader's lean is only a hint). Each card draws what the answer does. The letter questions already worked this way. The skip stays a separate button.
+- **Dialog header:** a small eyebrow line, the title, one quiet sentence and a rule under it (`DialogHead`), also on the Stop fixing and shortcuts dialogs. Esc or the close button hides the dialog; the run stays paused and the stage strip shows Answer question.
+- **Letter or wall:** two example drawings first (just the letter, keep the wall), then each letter as a wider picture of the sketch with the letter's box drawn on it, the two buttons, and what the map gets. The picture is a small JPEG the server cuts round each mark (`context_image`); an older server sends only the tight cutout and that is shown instead. "Which mark is which?" shows the same wider picture for each mark. Known gap: the "on the map" preview per mark in the mockup is not built (#550). Lanes a move changes are #549.
+- **Fix rounds sit in a tray under the model**, not in a dialog, so the plan and rules stay in view. The tray is a sheet: title, the rules that still fail as chips (red solid for a must rule, amber dashed for a suggestion; hover for the rule's name and the check's words), the escalation line, the cards, then "Nothing on your map changes until you approve" with Skip and Stop fixing. The same sheet shows the working round (progress) before the cards.
+- **A card** has the option's name, a Now/After switch over one map (After first), the reason in handwriting, the rules it fixes as green chips, the two win rates as fairness bars, then Kills near X and Change cost, each with a hover. The sight line of rule 8 is drawn on the Now map when the option fixes it. Clicking a card does nothing; keys stay: 1-4 pick, Enter approves the picked card, S skips.
+- **The keys are global while the tray is up**, so they pause while the model has the pointer (S is walk back) and while the editor covers the tray. A round's question that arrives while the editor is open shows as a dialog over it, as before.
+- **Nothing is docked while no round is running:** the mockup's "not started" and "no fixes needed" lines are not drawn, because a docked tray shrinks the model for the whole run.
+- **Round history** is a sheet: round, what it did, cost, one dashed row each.
+- **Hover facts:** Kills near X is the share of kills within 8 m of X (the bot test's `NEAR_X_M`); the cost line quotes the base costs in `config/fix_rounds.toml` (a test pins the text to them). Change both texts if those numbers change.
+
 ### Start and draw pages (#468)
 
 - **Start:** a headline and the ink model of the whiteboard sample with the photo it was drawn from (`hero-model.tsx`, the same 80 × 60 m map as the sample), then one row of ways in: drop or choose a photo, the two samples, Draw a map. On a 1440 × 900 laptop all three ways, and Draw a map in the header and the hero, are above the fold. The whole page takes a dropped file and shows a dashed frame while one is dragged over. Upload and samples start a run as before.

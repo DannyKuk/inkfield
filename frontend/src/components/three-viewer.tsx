@@ -31,7 +31,7 @@ const CHIP = "rounded-sm border border-foreground bg-card text-foreground shadow
 const SHEET = "border border-foreground bg-card text-card-foreground shadow-sheet";
 
 /** The page's ink colours, read again when the light/dark class on the page changes. */
-function useInkPalette(): InkPalette {
+export function useInkPalette(): InkPalette {
   const [palette, setPalette] = useState(readInkPalette);
   useEffect(() => {
     const observer = new MutationObserver(() =>

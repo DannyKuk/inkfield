@@ -10,6 +10,7 @@ import { RoundHistory } from "@/components/round-history";
 import { StageDetails } from "@/components/stage-details";
 import { StageTimeline } from "@/components/stage-timeline";
 import { ThreePanel } from "@/components/three-panel";
+import { WatchRound } from "@/components/watch-round";
 import { createApi } from "@/lib/api";
 import { editLock } from "@/lib/editor/edit-lock";
 import { deriveFixRound } from "@/lib/fix-progress";
@@ -68,6 +69,7 @@ export function RunView({ runId }: { runId: string }) {
               results={results}
               open={openStage}
               onClose={() => setOpenStage(null)}
+              watchRound={<WatchRound runId={runId} results={results} interrupt={question?.interrupt_id} />}
             />
             {fixRound && <FixProgress view={fixRound} stopping={stop.requested} onStop={stop.request} onKeep={stop.cancel} />}
           </>

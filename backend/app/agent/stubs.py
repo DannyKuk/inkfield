@@ -1,4 +1,4 @@
-"""Stub stage results read from the test fixtures: no model, no rules, no bots."""
+"""Stub stage results read from the test fixtures: no model, no rules run, no bots."""
 
 import json
 from collections.abc import Callable
@@ -6,7 +6,9 @@ from pathlib import Path
 from typing import Any
 
 from app.agent.fix_contract import RETRY, Phase, fix_progress
+from app.fixes.actions import ActionRefused, apply_actions, parse_actions
 from app.fixes.outcome import outcome_of
+from app.fixes.validate import check_spots
 from app.layout import Layout
 
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
@@ -27,6 +29,9 @@ def sample_layout(name: str) -> dict[str, Any]:
     return layout.model_dump(mode="json")
 
 
+HOME = sample_layout("digital-sketch")["markers"]  # where the fixture's moves start from
+
+
 def check_layout(layout: dict[str, Any]) -> dict[str, Any]:
     return _fixture("check")
 
@@ -38,14 +43,18 @@ def playtest(round_no: int) -> dict[str, Any]:
 
 
 def _scaled(action: dict[str, Any], layout: dict[str, Any]) -> dict[str, Any]:
-    """The action with its points moved from the fixture's frame onto this map."""
+    """The action moved from the fixture's frame onto this map: a spawn or X moves by the same
+    offset from where it stands now, other points are scaled."""
     fx, fy = layout["size_m"][0] / FRAME[0], layout["size_m"][1] / FRAME[1]
 
     def point(p: list[float]) -> list[float]:
         return [round(p[0] * fx, 1), round(p[1] * fy, 1)]
 
     scaled = dict(action)
-    for key in ("to", "a", "b"):
+    if (marker := _marker(action)) is not None:
+        (x, y), (hx, hy), (tx, ty) = layout["markers"][marker], HOME[marker], action["to"]
+        scaled["to"] = [round(x + (tx - hx) * fx, 1), round(y + (ty - hy) * fy, 1)]
+    for key in ("a", "b"):
         if key in scaled:
             scaled[key] = point(scaled[key])
     if "points" in scaled:
@@ -53,32 +62,39 @@ def _scaled(action: dict[str, Any], layout: dict[str, Any]) -> dict[str, Any]:
     return scaled
 
 
-def _change(layout: dict[str, Any], action: dict[str, Any]) -> dict[str, Any]:
-    """`layout` with one action done; only the actions the sample options use."""
-    changed = {**layout, "markers": {**layout["markers"]}}
+def _marker(action: dict[str, Any]) -> str | None:
     match action["action"]:
         case "move_spawn":
-            changed["markers"][f"spawn_{action['spawn']}"] = action["to"]
+            return f"spawn_{action['spawn']}"
         case "move_objective":
-            changed["markers"]["objective"] = action["to"]
-        case "add_cover":
-            cover = {"points": action["points"], "height": action["height"]}
-            changed["covers"] = [*layout["covers"], cover]
-        case other:
-            raise ValueError(f"the stub does not do {other!r}")
-    return changed
+            return "objective"
+    return None
 
 
-def fix_options(round_no: int, layout: dict[str, Any]) -> list[dict[str, Any]]:
-    """The round's sample options with `before` and `after` made from `layout`."""
+def _checked(
+    round_no: int, layout: dict[str, Any], actions: list[dict[str, Any]], asked: Layout
+) -> dict[str, Any] | None:
+    """The layout after the actions, or None where a real proposal's spot checks refuse them."""
+    before = Layout.model_validate(layout)
+    try:
+        after = apply_actions(before, round_no, parse_actions(round_no, actions))
+        check_spots(before, after, asked)
+    except ActionRefused:
+        return None
+    return after.model_dump(mode="json")
+
+
+def fix_options(
+    round_no: int, layout: dict[str, Any], asked: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
+    """The round's sample options with `before` and `after` made from `layout`, less those the
+    spot checks refuse. `asked`: the map the `outside` questions were asked on."""
+    on = Layout.model_validate(layout if asked is None else asked)
     options = []
     for option in _fixture("fix-options")["rounds"][str(round_no)]["options"]:
-        after = layout
         actions = [_scaled(a, layout) for a in option["actions"]]
-        for action in actions:
-            after = _change(after, action)
-        after = Layout.model_validate(after).model_dump(mode="json")
-        options.append({**option, "actions": actions, "before": layout, "after": after})
+        if (after := _checked(round_no, layout, actions, on)) is not None:
+            options.append({**option, "actions": actions, "before": layout, "after": after})
     return options
 
 
@@ -88,6 +104,7 @@ def fix_round(
     check: dict[str, Any],
     playtest: dict[str, Any],
     retries: int = 0,
+    asked: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """What `propose_fixes` leaves for `approve`; `retries` is the earlier tries of this round."""
     outcome = outcome_of(check, playtest, round_no - 1)
@@ -95,7 +112,9 @@ def fix_round(
     problem = fixture.get("problem")
     if retries >= fixture.get("problem_tries", retries + 1):
         problem = None
-    options = [] if problem else fix_options(round_no, layout)
+    options = [] if problem else fix_options(round_no, layout, asked)
+    if not options and problem is None:
+        problem = "no_safe_change"
     return {
         "options": options,
         "problem": problem,
@@ -117,7 +136,7 @@ def propose_round(
     asked: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], float]:
     """`fix_stage.propose_round` from the fixture: no model, no bots, nothing spent."""
-    found = fix_round(round_no, layout, check, playtest, retries)
+    found = fix_round(round_no, layout, check, playtest, retries, asked)
     for event in fix_steps(round_no, len(found["options"])):
         on_event(event)
     return found, 0.0

@@ -163,7 +163,9 @@ def test_a_fix_in_round_4_is_checked_then_the_scene_is_built_with_a_note(
     def fixture(name: str) -> Any:
         data = real(name)
         if name == "fix-options":  # a card in round 4, which has none in the sample
-            data["rounds"]["4"] = data["rounds"]["1"]
+            wall = {"action": "add_wall", "a": [36.0, 26.0], "b": [40.0, 26.0]}
+            option = {**data["rounds"]["1"]["options"][0], "id": "add_wall", "actions": [wall]}
+            data["rounds"]["4"] = {"options": [option]}
         return data
 
     monkeypatch.setattr("app.agent.stubs._fixture", fixture)

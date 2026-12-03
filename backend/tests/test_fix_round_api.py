@@ -1,6 +1,7 @@
 """The fix-round question, its progress events and the answers, as the stub sends them."""
 
 import json
+import re
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,8 @@ from app.agent.fix_contract import (
     fix_round_ask,
 )
 from app.agent.state import MAX_FIX_ROUNDS
+from app.fixes.actions import ActionRefused, apply_actions, parse_actions
+from app.fixes.validate import check_spots
 from app.layout import Layout
 from app.main import create_app
 from app.settings import Settings
@@ -89,8 +92,99 @@ def test_stub_options_fit_any_map_size() -> None:
     for width, depth in ((80.0, 25.0), (50.0, 33.0), (20.0, 20.0), (200.0, 120.0)):
         layout = flat_layout(width, depth)
         for round_no in ASKED:
-            for option in stubs.fix_options(round_no, layout):
-                Layout.model_validate(option["after"])  # inside the map
+            options = stubs.fix_options(round_no, layout)
+            if (width, depth) != (200.0, 120.0):  # there the full cover is scaled past 6 m
+                assert [o["id"] for o in options] == [
+                    o["id"] for o in FIXTURE["rounds"][str(round_no)]["options"]
+                ]
+            for option in options:
+                after = Layout.model_validate(option["after"])  # inside the map
+                check_spots(Layout.model_validate(layout), after)
+
+
+def drawn_at(layout: dict[str, Any], marker: str, spot: list[float]) -> list[float]:
+    """The fixture's `to` that the stub moves `marker` to `spot` with on this map."""
+    fx, fy = (size / frame for size, frame in zip(layout["size_m"], stubs.FRAME, strict=True))
+    (x, y), (hx, hy) = layout["markers"][marker], stubs.HOME[marker]
+    return [hx + (spot[0] - x) / fx, hy + (spot[1] - y) / fy]
+
+
+# The walkthrough's round 1 on the paper sample: A past the outline, B on a wall.
+WALKTHROUGH = {
+    "a_outside": ("a", [10.0, 40.0], "spawn A at (10.0, 40.0) stands on ground called outside"),
+    "b_on_wall": ("b", [50.0, 18.7], "spawn B stands on wall 9"),
+}
+
+
+def walkthrough_round(
+    monkeypatch: pytest.MonkeyPatch, layout: dict[str, Any], *ids: str, keep: bool = False
+) -> None:
+    """Round 1 of the fixture offers the walkthrough's moves `ids` on `layout`, then its own
+    options if `keep`."""
+    template = FIXTURE["rounds"]["1"]["options"][0]
+    options = []
+    for id_ in ids:
+        spawn, spot, _ = WALKTHROUGH[id_]
+        move = {
+            "action": "move_spawn",
+            "spawn": spawn,
+            "to": drawn_at(layout, f"spawn_{spawn}", spot),
+        }
+        options.append({**template, "id": id_, "actions": [move]})
+    if keep:
+        options += FIXTURE["rounds"]["1"]["options"]
+    fixture = {"rounds": {**FIXTURE["rounds"], "1": {"options": options}}}
+    real = stubs._fixture
+    monkeypatch.setattr(stubs, "_fixture", lambda n: fixture if n == "fix-options" else real(n))
+
+
+@pytest.mark.parametrize("id_", list(WALKTHROUGH))
+def test_a_stub_option_the_spot_checks_refuse_is_left_out(
+    monkeypatch: pytest.MonkeyPatch, id_: str
+) -> None:
+    paper = stubs.sample_layout("paper-sketch")
+    walkthrough_round(monkeypatch, paper, id_, keep=True)
+    spawn, spot, why = WALKTHROUGH[id_]
+    options = stubs.fix_options(1, paper, paper)
+    assert [o["id"] for o in options] == ["move_spawn_b", "move_spawn_a"]
+    with pytest.raises(ActionRefused, match=re.escape(why)):  # what a real proposal is told
+        before = Layout.model_validate(paper)
+        move = [{"action": "move_spawn", "spawn": spawn, "to": spot}]
+        check_spots(before, apply_actions(before, 1, parse_actions(1, move)), before)
+
+
+def test_a_stub_round_with_every_option_refused_finds_no_safe_change(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paper = stubs.sample_layout("paper-sketch")
+    walkthrough_round(monkeypatch, paper, *WALKTHROUGH)
+    found = stubs.fix_round(1, paper, stubs.check_layout(paper), stubs.playtest(1), asked=paper)
+    assert (found["problem"], found["options"]) == ("no_safe_change", [])
+    ask = fix_round_ask(1, found)
+    assert (ask["question"], ask["retry"]) == ("No safe change found in this round", None)
+
+
+def test_a_run_asks_no_safe_change_when_the_stub_options_are_refused(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paper = stubs.sample_layout("paper-sketch")
+    walkthrough_round(monkeypatch, paper, *WALKTHROUGH)
+    ask = start(client, paper)["question"]
+    assert (ask["round"], ask["problem"], ask["options"]) == (1, "no_safe_change", [])
+
+
+def test_the_sample_options_pass_the_spot_checks_round_after_round() -> None:
+    for name in stubs.SAMPLES:
+        first = stubs.sample_layout(name)
+        layouts = [first]
+        for round_no in (1, 2, 3):
+            expected = [o["id"] for o in FIXTURE["rounds"][str(round_no)]["options"]]
+            reached = []
+            for layout in layouts:
+                options = stubs.fix_options(round_no, layout, first)
+                assert [o["id"] for o in options] == expected, (name, round_no)
+                reached += [o["after"] for o in options]
+            layouts += reached
 
 
 def test_a_fixture_option_has_exactly_the_documented_fields() -> None:

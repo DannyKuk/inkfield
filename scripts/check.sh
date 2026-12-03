@@ -51,6 +51,10 @@ frontend() {
     fi
     npm run lint && npm run typecheck && npm test && NEXT_TELEMETRY_DISABLED=1 npm run build
   )
+  # The no-prompt-text rule covers frontend code; a frontend-only push skips the backend part.
+  if grep -qs test_no_prompt_text_in_frontend backend/tests/test_prompts.py; then
+    (cd backend && uv run pytest -q -p no:cacheprovider tests/test_prompts.py::test_no_prompt_text_in_frontend)
+  fi
   echo "frontend: ok"
 }
 

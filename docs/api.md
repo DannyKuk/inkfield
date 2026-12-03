@@ -12,6 +12,7 @@ JSON in and out, metres in layouts ([layout contract](design.md), schema in [lay
 | `GET /runs/{id}` | none | 200 + Run |
 | `POST /runs/{id}/answer` | `{"interrupt_id": string, "answer": string}`, `Content-Type: application/json` (else 415 `unsupported_media_type`), at most 16 kB (else 413 `too_large`; room for the longest letters answer with its quotes escaped) | 202 + Run |
 | `POST /runs/{id}/layout` | `{"layout": Layout, "base_version": number}`, `application/json` (else 415), up to 1 MB | 202 + Run, or 409 `conflict`, 422 `no_change` ([saving an edit](#saving-an-edit-post-runsidlayout)) |
+| `GET /runs/{id}/layout/{version}` | none | 200 + Layout of that map version (1 is what Read found), or 404 `not_found` (unknown version), 404 `run_not_found`, 422 `validation_error` (version is not a number) |
 | `GET /runs/{id}/sketch.png` | none | 200, `image/png`, or 404 `not_ready`, `not_found` |
 | `GET /runs/{id}/check` | none | 200 + Check, or 404 `not_ready` |
 | `POST /check` | `application/json` `{"layout": Layout}` (else 415 `unsupported_media_type`), up to 1 MB | 200 + Check without `layout_version`; nothing is saved. At most 2 checks run at once and 4 wait; more get 503 `busy` (try again shortly) |

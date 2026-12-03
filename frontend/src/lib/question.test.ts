@@ -74,8 +74,8 @@ test("letter marks read the letter and whether skip keeps the wall, ignoring any
     ]),
   );
   expect(marks).toEqual([
-    { id: "c3", letter: "A", image: "i", skipKeeps: true },
-    { id: "c5", letter: "c5", image: "i", skipKeeps: false },
+    { id: "c3", letter: "A", image: "i", contextImage: "", skipKeeps: true },
+    { id: "c5", letter: "c5", image: "i", contextImage: "", skipKeeps: false },
   ]);
 });
 

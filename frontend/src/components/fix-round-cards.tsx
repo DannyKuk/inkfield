@@ -268,7 +268,7 @@ function RuleChip({ id, rules, look }: { id: number; rules: Rules; look: keyof t
         {look === "ok" && <CheckIcon aria-hidden className="size-3 text-ok" />}
         {name ? (
           <>
-            <b className={cn("font-mono", look !== "ok" && (shown === "suggest" ? "text-should" : "text-destructive"))}>{id}</b>
+            <b className={cn("font-mono", look !== "ok" && (shown === "suggest" ? "text-should" : "text-destructive"))}>{id}</b>{" "}
             {name}
           </>
         ) : (
@@ -333,8 +333,7 @@ function OptionCard({
           >
             {index}
           </span>
-          <h3 className="min-w-0 flex-1">
-            <span className="sr-only">Option {index}: </span>
+          <h3 aria-label={`Option ${index}: ${option.label}`} className="min-w-0 flex-1">
             {option.label}
           </h3>
           {option.id === FENCE_ALL && <span className="hand-note shrink-0 text-sm">one click</span>}

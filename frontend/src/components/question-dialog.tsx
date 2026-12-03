@@ -3,13 +3,14 @@
 import { useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { DialogHead } from "@/components/dialog-head";
+import { FixRoundCards } from "@/components/fix-round-cards";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import type { Question } from "@/lib/api";
+import type { FixRoundQuestion, OpeningsQuestion, Question } from "@/lib/api";
 import {
   areaOf,
   candidates,
@@ -38,16 +39,35 @@ interface QuestionDialogProps {
   sending: boolean;
   failed: boolean;
   onAnswer: (answer: string) => void;
+  /** The run, for the rule names on the fix-round cards. */
+  runId?: string;
 }
 
-/** A question as a modal; it stays open until answered, Esc only hides it. Fix rounds sit in the tray instead. */
-export function QuestionDialog({ question, open, onOpenChange, ...rest }: QuestionDialogProps) {
+/**
+ * A question as a modal; it stays open until answered, Esc only hides it.
+ * Fix rounds sit in the tray under the model; they come here only while the editor covers the tray.
+ */
+export function QuestionDialog({ question, open, onOpenChange, runId, ...rest }: QuestionDialogProps) {
   const kind = questionKind(question);
+  const cards = kind === "fix_round" || kind === "openings";
   return (
     <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent
+        showCloseButton={!cards}
+        className={cn(
+          "max-h-[90vh] overflow-y-auto sm:max-w-xl",
+          cards && "border-0 bg-transparent p-0 shadow-none sm:max-w-5xl",
+        )}
+      >
         {/* The key gives each question fresh choices. */}
-        {kind === "letters" ? (
+        {cards ? (
+          <FixRoundCards
+            key={question.interrupt_id}
+            question={question as FixRoundQuestion | OpeningsQuestion}
+            runId={runId}
+            {...rest}
+          />
+        ) : kind === "letters" ? (
           <LetterForm key={question.interrupt_id} question={question} {...rest} />
         ) : kind === "letter_wall" ? (
           <LetterWallForm key={question.interrupt_id} question={question} {...rest} />
@@ -483,7 +503,7 @@ function OutsideForm({ question, sending, failed, onAnswer }: FormProps) {
   const choices: Choice[] = question.options.map((option) => ({
     id: option.id,
     label: option.label,
-    text: OUTSIDE_TEXT[option.id],
+    text: own ? OUTSIDE_TEXT[option.id] : undefined,
     preview:
       area && own ? (
         <AreaOutline

@@ -97,12 +97,14 @@ test("a pending question opens the dialog and the answer is posted to the run", 
   vi.stubGlobal("fetch", fetchMock);
   run.current = waiting();
   render(<RunView runId="r 1" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Solid block" }));
+  fireEvent.click(await screen.findByRole("radio", { name: /^Solid block/ }));
+  expect(fetchMock).not.toHaveBeenCalled(); // pick first, then Send
+  fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
   expect(fetchMock).toHaveBeenCalledTimes(1);
   const [url, init] = fetchMock.mock.calls[0];
   expect(url).toMatch(/\/runs\/r%201\/answer$/);
   expect(JSON.parse(init.body)).toEqual({ interrupt_id: "q1", answer: "block" });
-  expect(await screen.findByRole("button", { name: "Solid block" })).toBeDisabled();
+  expect(await screen.findByRole("radio", { name: /^Solid block/ })).toBeDisabled();
   vi.unstubAllGlobals();
 });
 
@@ -110,9 +112,11 @@ test("a send that fails shows the error and lets the user try again", async () =
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
   run.current = waiting();
   render(<RunView runId="r1" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Solid block" }));
+  fireEvent.click(await screen.findByRole("radio", { name: /^Solid block/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
   expect(await screen.findByText("Couldn't send your answer. Try again.")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Solid block" })).toBeEnabled();
+  expect(screen.getByRole("radio", { name: /^Solid block/ })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Send answer" })).toBeEnabled();
   vi.unstubAllGlobals();
 });
 

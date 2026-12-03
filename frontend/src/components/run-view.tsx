@@ -47,7 +47,8 @@ export function RunView({ runId }: { runId: string }) {
   const fixRound = deriveFixRound(run.events);
   const lockReason = editLock(question);
   const editing = editBase !== null && !!results.layout.data;
-  const trayQuestion = question && inTray(question) && !stop.hideQuestion ? question : null;
+  // The editor covers the tray, so a round's question that arrives meanwhile opens as a dialog over it.
+  const trayQuestion = question && inTray(question) && !editing && !stop.hideQuestion ? question : null;
   const dialogQuestion = question && !trayQuestion && !stop.hideQuestion ? question : null;
 
   return (
@@ -108,6 +109,7 @@ export function RunView({ runId }: { runId: string }) {
       {dialogQuestion && (
         <QuestionDialog
           question={dialogQuestion}
+          runId={runId}
           open={hidden !== dialogQuestion.interrupt_id}
           onOpenChange={(open) => setHidden(open ? null : dialogQuestion.interrupt_id)}
           sending={sent === dialogQuestion.interrupt_id}

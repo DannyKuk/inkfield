@@ -12,6 +12,8 @@ export interface Candidate {
   id: string;
   /** The picture of the cutout. */
   image: string;
+  /** The sketch round the mark with the mark boxed; empty when the server sent none. */
+  contextImage: string;
   /** What the reader made of it, if it did. */
   read: Mark | null;
   /** A small drawing the map would lose unless it is one of the letters. */
@@ -81,6 +83,7 @@ export function candidates(question: Question): Candidate[] {
   return (Array.isArray(question.options) ? question.options : []).map((option) => ({
     id: option.id,
     image: asString(option.image),
+    contextImage: asString(option.context_image),
     read: asMark(option.read),
     lost: option.lost === true,
   }));

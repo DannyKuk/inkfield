@@ -297,6 +297,7 @@ def test_letters_pause_the_run_and_the_answer_resumes_it(client, monkeypatch) ->
     assert [o["read"] for o in options] == wrong
     assert all(o["image"].startswith("data:image/png;base64,") for o in options)
     assert all(len(o["image"]) < 6000 for o in options)  # kept small: it is stored per question
+    assert all(o["context_image"].startswith("data:image/jpeg;base64,") for o in options)
     assert all(len(o["position"]) == 2 and o["radius"] > 0 for o in options)
     assert [o["lost"] for o in options] == [x == "X" for x in labels]  # the paper X: 2 m, no shape
     assert run["versions"] == []  # nothing is read until the user answers

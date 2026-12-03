@@ -159,6 +159,7 @@ def _context_image(reading: Reading, index: int) -> str | None:
 def _cutout_option(reading: Reading, index: int, read: str | None, lost: bool) -> dict[str, Any]:
     cutout = reading.cutouts[index]
     x, y, radius = cutout.position
+    wide = _context_image(reading, index)
     return {
         "id": f"c{index}",
         "label": f"Mark {index + 1}",
@@ -167,6 +168,7 @@ def _cutout_option(reading: Reading, index: int, read: str | None, lost: bool) -
         "position": [x, y],
         "radius": radius,
         "lost": lost,
+        **({"context_image": wide} if wide else {}),
     }
 
 
@@ -265,13 +267,7 @@ def _letter_walls(p: _Pass) -> dict[str, Any] | None:
 def _wall_option(reading: Reading, letter: str, index: int, kept: set[int]) -> dict[str, Any]:
     option = _cutout_option(reading, index, letter, lost=False)
     del option["lost"]
-    wide = _context_image(reading, index)
-    return {
-        **option,
-        "label": letter,
-        "skip_keeps": index in kept,
-        **({"context_image": wide} if wide else {}),
-    }
+    return {**option, "label": letter, "skip_keeps": index in kept}
 
 
 def _shapes(p: _Pass) -> dict[str, Any] | None:

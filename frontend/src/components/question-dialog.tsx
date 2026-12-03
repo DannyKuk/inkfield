@@ -245,8 +245,8 @@ function LetterForm({ question, sending, failed, onAnswer }: FormProps) {
       />
       <ul className="flex flex-col gap-3">
         {found.map((c, i) => (
-          <li key={c.id} className="grid grid-cols-[8rem_1fr] items-center gap-3">
-            <Crop src={c.image} alt={`Mark ${i + 1} cut from your sketch`} />
+          <li key={c.id} className="grid grid-cols-[11rem_1fr] items-center gap-3">
+            <Crop src={c.contextImage || c.image} alt={`Mark ${i + 1} cut from your sketch`} />
             <div className="flex flex-col items-start gap-2">
               <ToggleGroup
                 aria-label={`Mark ${i + 1}`}
@@ -331,8 +331,8 @@ function Example({ pick }: { pick: WallPick }) {
         </>
       ) : (
         <>
-          <line x1="58" y1="22" x2="58" y2="58" className="stroke-foreground" strokeWidth="4" strokeLinecap="round" />
-          <text x="82" y="42" textAnchor="middle" dominantBaseline="central" fontSize="34" fontWeight="700" className="fill-foreground font-hand">
+          <line x1="69" y1="25" x2="69" y2="59" className="stroke-foreground" strokeWidth="4" strokeLinecap="round" />
+          <text x="87" y="42" textAnchor="middle" dominantBaseline="central" fontSize="30" fontWeight="700" className="fill-foreground font-hand">
             B
           </text>
         </>

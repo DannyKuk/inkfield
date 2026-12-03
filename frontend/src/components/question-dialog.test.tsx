@@ -109,6 +109,30 @@ test("letters: shows every cutout with what we read and stays disabled until one
   expect(screen.getByText("you changed it")).toBeInTheDocument();
 });
 
+test("letters: shows the wider picture of each mark when the server sent one, else the cutout", () => {
+  const wide = {
+    ...letters,
+    options: [{ ...letters.options[0], context_image: "data:image/jpeg;base64,WIDE" }, ...letters.options.slice(1)],
+  } as Question;
+  show(wide);
+  const pictures = screen.getAllByRole("img");
+  expect(pictures[0]).toHaveAttribute("src", "data:image/jpeg;base64,WIDE");
+  expect(pictures[1]).toHaveAttribute("src", "data:image/png;base64,BBBB");
+});
+
+test("the Just the letter example keeps the letter's stroke inside the dashed box", () => {
+  show(letterWall);
+  const drawing = screen.getByRole("img", { name: "A line that is part of the letter" });
+  const box = drawing.querySelector("rect")!;
+  const left = Number(box.getAttribute("x"));
+  const right = left + Number(box.getAttribute("width"));
+  const stroke = drawing.querySelector("line")!;
+  for (const x of [stroke.getAttribute("x1"), stroke.getAttribute("x2")]) {
+    expect(Number(x)).toBeGreaterThan(left);
+    expect(Number(x)).toBeLessThan(right);
+  }
+});
+
 test("letters: two of the same letter blocks sending", () => {
   show(letters4);
   expect(screen.getByText("More than one: A")).toBeInTheDocument();

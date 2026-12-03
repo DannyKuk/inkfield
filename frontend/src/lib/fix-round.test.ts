@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { expect, test } from "vitest";
 import type { FixRoundQuestion } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import fixture from "./fix-round.fixture.json";
-import { costText, diffLayouts, killsText, ruleInfo, ruleNames, ruleTip, sightLines, uncoveredParts } from "./fix-round";
+import { costText, COST_TIP, diffLayouts, killsText, ruleInfo, ruleNames, ruleTip, sightLines, uncoveredParts } from "./fix-round";
 
 const base: Layout = {
   version: 1,
@@ -161,4 +163,18 @@ test("uncovered parts: walls off the line are ignored, and a fully covered wall 
 test("kills near X is a whole percent, or says it was not measured", () => {
   expect(killsText(0.384)).toBe("38%");
   expect(killsText(null)).toBe("not measured");
+});
+
+test("the change-cost hover quotes the base costs of the fix-round config", () => {
+  const toml = readFileSync(path.join(__dirname, "../../../config/fix_rounds.toml"), "utf8");
+  const cost = toml.slice(toml.indexOf("[cost]"), toml.indexOf("[add_cover]"));
+  const value = (key: string) => Number(new RegExp(`^${key} = ([0-9.]+)`, "m").exec(cost)![1]);
+  const span = (keys: string[]) => {
+    const all = keys.map(value);
+    return `${Math.min(...all)} to ${Math.max(...all)}`;
+  };
+  const cover = span(["add_cover_low", "add_cover_full", "move_cover", "resize_cover", "set_cover_height", "remove_cover"]);
+  const wall = span(["add_wall", "shorten_wall", "open_gap", "remove_wall"]);
+  expect(COST_TIP).toContain(`spawn ${value("move_spawn")}, X ${value("move_objective")}, cover ${cover}, wall ${wall}.`);
+  expect(COST_TIP).toContain(`adds 1 for every ${value("metres_per_point")} m moved`);
 });

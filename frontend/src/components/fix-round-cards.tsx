@@ -12,7 +12,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { createApi, type FixOption, type FixRoundQuestion, type OpeningsQuestion, type SideResult } from "@/lib/api";
-import { costText, killsText, ROUND_NAMES, ruleInfo, ruleNames, ruleTip, sightLines, type RuleInfo } from "@/lib/fix-round";
+import { costText, COST_TIP, killsText, ROUND_NAMES, ruleInfo, ruleNames, ruleTip, sightLines, type RuleInfo } from "@/lib/fix-round";
 import { FENCE_ALL } from "@/lib/round-history";
 import { cn } from "@/lib/utils";
 
@@ -444,8 +444,6 @@ function Hint({ label, text }: { label: string; text: string }) {
 }
 
 const KILLS_TIP = "Share of all kills within 8 m of X. Lower means X is less of a death trap.";
-const COST_TIP =
-  "How big the change is. Moving a spawn costs 1, plus 1 per 4 m moved; moving X costs 2; a cover costs 3 to 4; a wall 5 to 6. Lower is a smaller change.";
 
 function Numbers({ option }: { option: FixOption }) {
   return (

@@ -64,6 +64,7 @@ test("candidates read the reader's lean as a mark, ignoring anything else", () =
     ]),
   );
   expect(list.map((c) => c.read)).toEqual(["A", "other", null, null]);
+  expect(candidates(question([{ id: "e", label: "", image: "i", context_image: "w" }]))[0].contextImage).toBe("w");
 });
 
 test("letter marks read the letter and whether skip keeps the wall, ignoring anything else", () => {

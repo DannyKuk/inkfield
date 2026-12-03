@@ -33,12 +33,15 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 export function howItWorks(key: DetailKey, ruleCount?: number): string {
   switch (key) {
     case "read":
+      // not-a-prompt: help text shown to the user
       return "Code finds the ink lines in your photo and turns them into walls, covers and marks. A small model only decides which mark is A, B or X, and the run asks you when it can't tell.";
     case "check":
       return `Code checks ${ruleCount ? `${ruleCount} map rules` : "the map rules"} in milliseconds, with no model. Must rules have to pass; suggestions are good practice. The bots' fairness goal is judged after Playtest.`;
     case "playtest":
+      // not-a-prompt: help text shown to the user
       return "Bots play short rounds on the map, first from spawn A, then with the sides swapped, on fixed seeds, so the same map always gives the same result. It compares versions of your map; it does not predict real players.";
     case "fix":
+      // not-a-prompt: help text shown to the user
       return "Each round may change one kind of thing, cheapest first: spawns, then X, then cover, then walls. A model proposes changes, code checks them, bots test the best ones, and you pick.";
     case "scene":
       return "Blender builds the 3D map from the newest version of the map, in every theme. Any theme can be downloaded as a .glb file.";

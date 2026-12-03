@@ -4,6 +4,8 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls, PointerLockControls } from "@react-three/drei";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Box3, Vector3, type Object3D } from "three";
+import { InkNoteLabels } from "@/components/ink-notes";
+import type { InkNote } from "@/lib/ink-notes";
 import {
   FOV_DEG,
   hideCollisionOnly,
@@ -24,6 +26,11 @@ export interface SceneProps {
   overlay?: Object3D | null;
   /** Lies on the floor under everything else and is never in the way: the sketch photo. */
   underlay?: Object3D | null;
+  /** Handwritten notes standing on the map; hidden while walking. */
+  notes?: readonly InkNote[];
+  /** The rule whose note is picked, and what a click on a note does. */
+  pickedNote?: number | null;
+  onPickNote?: (id: number) => void;
   /** Background colour (sRGB hex); null keeps the canvas clear, so the page behind shows. */
   sky: string | null;
   mode: ViewMode;
@@ -156,7 +163,7 @@ export function WalkRig({
 }
 
 // The Canvas, the lights and the camera controls; the toolbar and messages live in `ThreeViewer`.
-export default function ThreeScene({ model, overlay = null, underlay = null, sky, mode, redraw, onLockChange, lockRef }: SceneProps) {
+export default function ThreeScene({ model, overlay = null, underlay = null, notes = [], pickedNote = null, onPickNote, sky, mode, redraw, onLockChange, lockRef }: SceneProps) {
   const box = useMemo(() => new Box3().setFromObject(model), [model]);
   const blocks = useMemo(() => {
     hideCollisionOnly(model);
@@ -174,6 +181,7 @@ export default function ThreeScene({ model, overlay = null, underlay = null, sky
       <hemisphereLight args={["#ffffff", "#8c8c8c", 0.9]} />
       <directionalLight position={[40, 80, 60]} intensity={1.6} />
       <primitive object={model} />
+      {mode !== "walk" && notes.length > 0 && <InkNoteLabels notes={notes} picked={pickedNote} onPick={onPickNote} />}
       {underlay && <primitive object={underlay} />}
       {overlay && <primitive object={overlay} />}
       <Redraw model={model} overlay={overlay} underlay={underlay} sky={sky} tick={redraw} />

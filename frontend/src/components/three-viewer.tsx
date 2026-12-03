@@ -9,8 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { createApi, type KillZones, type Point, type Scene } from "@/lib/api";
+import { createApi, type KillZones, type Point, type RuleResult, type Scene } from "@/lib/api";
 import { buildInkModel, buildKillZones, disposeModel } from "@/lib/ink-model";
+import { inkNotes, type InkNote } from "@/lib/ink-notes";
 import type { Layout } from "@/lib/layout";
 import { loadModel } from "@/lib/load-model";
 import { layoutProblem } from "@/lib/map-2d";
@@ -62,6 +63,9 @@ export default function ThreeViewer({
   layout = null,
   barriers = null,
   killZones = null,
+  rules = null,
+  pickedRule = null,
+  onPickRule,
   notice = null,
   interrupt,
 }: {
@@ -73,6 +77,11 @@ export default function ThreeViewer({
   /** The map's open-edge lines from the rule check (of the same layout version), drawn as fences the walker stops at. */
   barriers?: [Point, Point][] | null;
   killZones?: KillZones | null;
+  /** The rule results of the same layout version: each failed rule with a place gets a handwritten note on the model. */
+  rules?: RuleResult[] | null;
+  /** The rule picked in the rules sheet, and what a click on a note does (the sheet's own pick). */
+  pickedRule?: number | null;
+  onPickRule?: (id: number) => void;
   /** A sheet over the model (the scene is building, failed or out of date); the model stays usable under it. */
   notice?: ReactNode;
   /** Leaves fullscreen whenever it changes, so a question that opens can be seen. */
@@ -84,6 +93,7 @@ export default function ThreeViewer({
   const [locked, setLocked] = useState(false);
   const [showZones, setShowZones] = useState(true);
   const [showSketch, setShowSketch] = useSketchPref(runId);
+  const [showNotes, setShowNotes] = useState(true);
   const [loaded, setLoaded] = useState<Record<string, Object3D>>({});
   const [progress, setProgress] = useState<number | null>(null);
   const [failed, setFailed] = useState<string | null>(null); // the file (version and theme) that failed
@@ -176,6 +186,8 @@ export default function ThreeViewer({
     [sketchFloor],
   );
 
+  const notes = useMemo<InkNote[]>(() => (rules && size ? inkNotes(rules, size) : []), [rules, size]);
+
   const modelOf = (name: string | null) => (name === INK ? ink : name ? (loaded[fileKey(name)] ?? null) : null);
   const onScreen = modelOf(shown) ? shown : modelOf(before) ? before : themes.find((t) => loaded[fileKey(t.name)])?.name ?? null;
   const model = modelOf(onScreen);
@@ -238,6 +250,9 @@ export default function ThreeViewer({
             model={model}
             overlay={showZones ? zones : null}
             underlay={onScreen === INK && showSketch ? sketchFloor : null}
+            notes={showNotes ? notes : []}
+            pickedNote={pickedRule}
+            onPickNote={onPickRule}
             sky={sky}
             mode={mode}
             onLockChange={setLocked}
@@ -308,6 +323,17 @@ export default function ThreeViewer({
               onPressedChange={setShowSketch}
             >
               Sketch
+            </Toggle>
+          )}
+          {notes.length > 0 && (
+            <Toggle
+              variant="outline"
+              size="sm"
+              className="bg-card shadow-sheet-sm"
+              pressed={showNotes}
+              onPressedChange={setShowNotes}
+            >
+              Notes
             </Toggle>
           )}
           {zones && (

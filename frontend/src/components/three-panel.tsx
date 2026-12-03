@@ -83,7 +83,18 @@ function useScene(runId: string, ready: boolean) {
 const SHEET = "w-full max-w-sm border border-foreground bg-card p-3 text-left text-sm shadow-sheet";
 
 /** The 3D map of a run: the ink model from the layout once the map is read, the themed scenes once built. */
-export function ThreePanel({ runId, events }: { runId: string; events: readonly RunEvent[] }) {
+export function ThreePanel({
+  runId,
+  events,
+  pickedRule = null,
+  onPickRule,
+}: {
+  runId: string;
+  events: readonly RunEvent[];
+  /** The rule picked in the rules sheet; a click on a note in the model picks it there. */
+  pickedRule?: number | null;
+  onPickRule?: (id: number) => void;
+}) {
   const timeline = deriveTimeline(events);
   const stage = timeline.stages.find((s) => s.key === "scene")?.status;
   const fetched = useScene(runId, stage === "done");
@@ -92,7 +103,8 @@ export function ThreePanel({ runId, events }: { runId: string; events: readonly 
   const layout = results.layout.data?.layout ?? null;
   const versions = results.layout.data?.versions ?? [];
   const playtest = currentPlaytest(results.playtest.data, versions);
-  const barriers = currentCheck(results.check.data, versions)?.barriers ?? null;
+  const check = currentCheck(results.check.data, versions);
+  const barriers = check?.barriers ?? null;
   // The layout can move on (an edit) after the scene was fetched; an older scene is not shown then.
   // Only versions just fetched can say so: a pending or failed refresh may still hold older ones.
   const settled = !results.layout.loading && !results.layout.failed;
@@ -164,6 +176,9 @@ export function ThreePanel({ runId, events }: { runId: string; events: readonly 
           scene={scene ?? null}
           layout={layout}
           barriers={barriers}
+          rules={check?.rules ?? null}
+          pickedRule={pickedRule}
+          onPickRule={onPickRule}
           killZones={playtest?.kill_zones ?? null}
           notice={
             <>

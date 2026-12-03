@@ -13,12 +13,16 @@ export function RunMap({
   baseUrl,
   onSaved,
   lockReason,
+  picked,
+  onPick,
 }: {
   runId: string;
   events: readonly RunEvent[];
   baseUrl?: string;
   onSaved?: () => void;
   lockReason?: string | null;
+  picked?: number | null;
+  onPick?: (id: number) => void;
 }) {
   const results = useRunResults(runId, events, baseUrl);
   const [editBase, setEditBase] = useState<number | null>(null);
@@ -38,7 +42,7 @@ export function RunMap({
   }
   return (
     <>
-      <MapPanel events={events} results={results} lockReason={lockReason} onEdit={setEditBase} />
+      <MapPanel events={events} results={results} lockReason={lockReason} onEdit={setEditBase} picked={picked} onPick={onPick} />
       <BotsPanel events={events} results={results} />
     </>
   );

@@ -81,8 +81,8 @@ Purpose: start a run from a photo of a sketch or one of the two samples.
 |                                                                    |
 |  Or try a sample                                                   |
 |  +---------------------------+   +---------------------------+     |
-|  | [thumb: paper-sketch.png] |   | [thumb: digital-sketch]   |     |
-|  | Paper sketch              |   | Digital sketch            |     |
+|  | [thumb: whiteboard-sketch]|   | [thumb: tablet-sketch]    |     |
+|  | Whiteboard sketch         |   | Digital sketch            |     |
 |  | [ Use this sample ]       |   | [ Use this sample ]       |     |
 |  +---------------------------+   +---------------------------+     |
 |                                                                    |
@@ -90,7 +90,7 @@ Purpose: start a run from a photo of a sketch or one of the two samples.
 +--------------------------------------------------------------------+
 ```
 
-- **Built (#76):** a sample is not a special case for the API: the app fetches `/samples/<name>.png` (byte copies of `docs/samples/`, in `frontend/public/samples/`) and posts it like an upload, so there is no sample endpoint. The file is checked in the browser first (type by MIME or file extension, since HEIC often has no MIME type; size). "Uploading…" has a spinner, not a Progress bar: `fetch` reports no upload progress.
+- **Built (#76):** a sample is not a special case for the API: the app fetches `/samples/<name>.png` (byte copies of `docs/samples/`, in `frontend/public/samples/`; the whiteboard and tablet pictures are drawn by `backend/scripts/make_samples.py`, the paper and first digital sketches stay as test fixtures) and posts it like an upload, so there is no sample endpoint. The file is checked in the browser first (type by MIME or file extension, since HEIC often has no MIME type; size). "Uploading…" has a spinner, not a Progress bar: `fetch` reports no upload progress.
 - **Draw a map (#347):** a Button that opens `/draw` (screen 7). It calls no server and is disabled while an upload starts.
 - **Components:** Card (drop zone with a dashed border, sample cards), Input `type=file` (hidden, opened by the Button), Button, Alert, Progress.
 - **Empty:** the page above (nothing chosen yet).

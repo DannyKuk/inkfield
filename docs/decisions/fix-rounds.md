@@ -561,7 +561,7 @@ The paper sample's recorded snaps take 0.25 s each (the cover beside X 0.7 s).
 
 **On the recordings (replay, re-recorded 2026-12-02):** 10 of the paper run's 26 `rule_check` replies and 2 of X near B's 15 carry `breaks`, none of no cover on A's 37. Validation then refuses 0 proposals in all three runs (paper 5 → 0, X near B 3 → 0). Only 3 recordings changed ([fix runs](../evals/fix-runs.md)).
 
-## A share near the fair line says borderline (#587) {#borderline}
+## A share near the fair line says borderline (#587)
 
 **Decision (user, 2026-12-03; reopens #323's "no third verdict" and #402 row 8 for the label only):** the UI draws the likely range, and a live card promised "Fair" where the re-test after approval said unfair. So a share near the band says **borderline**, and nothing else changes: the goal check, misses, ranking, "improves", the fence "hidden when more misses" test and the 35/65% far line stay on the point estimate. The map text Luna reads is not changed, so recorded runs replay unchanged at $0. Code: `is_borderline` and `is_borderline_bar` next to `is_fair` in `app/agent/playtest_stage.py`; the flag goes out with the playtest, the cards and the rule 12 message; the frontend only shows it.
 

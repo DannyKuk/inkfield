@@ -100,14 +100,18 @@ def _bots_text(unfair: list[FairShare], borderline: bool = False) -> str:
     return f"rule {FAIRNESS_RULE_ID} still fails (the bots find it {how}: {detail})"
 
 
-def _failing_text(rules: list[FailingRule], unfair: list[FairShare], borderline: bool) -> str:
+def _failing_text(
+    rules: list[FailingRule], unfair: list[FairShare], borderline: bool = False
+) -> str:
     parts = [_rule_text(r, i < REASONS_CAP) for i, r in enumerate(rules)]
     if unfair:
         parts.append(_bots_text(unfair, borderline))
     return "; ".join(parts)
 
 
-def _message(done: int, rules: list[FailingRule], unfair: list[FairShare], borderline: bool) -> str:
+def _message(
+    done: int, rules: list[FailingRule], unfair: list[FairShare], borderline: bool = False
+) -> str:
     what = _failing_text(rules, unfair, borderline)
     if done >= LAST_ROUND:
         return f"No more rounds: {what}. The scene is built from this map."

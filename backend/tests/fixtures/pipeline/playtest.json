@@ -19,7 +19,8 @@
    "round_s": 7.712,
    "endings": {
     "elimination": 1000
-   }
+   },
+   "borderline": false
   },
   "swapped": {
    "spawn": "spawn_b",
@@ -39,7 +40,8 @@
    "round_s": 7.63375,
    "endings": {
     "elimination": 1000
-   }
+   },
+   "borderline": false
   },
   "spawn_a_win_rate": 0.39835728952772076,
   "spawn_a_win_ci95": [
@@ -1042,7 +1044,8 @@
     "rounds": 250
    }
   ],
-  "fair": false
+  "fair": false,
+  "borderline": false
  },
  {
   "rounds": 1000,
@@ -1064,7 +1067,8 @@
    "round_s": 7.954,
    "endings": {
     "elimination": 1000
-   }
+   },
+   "borderline": false
   },
   "swapped": {
    "spawn": "spawn_b",
@@ -1084,7 +1088,8 @@
    "round_s": 7.95525,
    "endings": {
     "elimination": 1000
-   }
+   },
+   "borderline": false
   },
   "spawn_a_win_rate": 0.19236641221374046,
   "spawn_a_win_ci95": [
@@ -1781,7 +1786,8 @@
     "rounds": 250
    }
   ],
-  "fair": false
+  "fair": false,
+  "borderline": false
  },
  {
   "rounds": 1000,
@@ -1803,7 +1809,8 @@
    "round_s": 8.046,
    "endings": {
     "elimination": 1000
-   }
+   },
+   "borderline": false
   },
   "swapped": {
    "spawn": "spawn_b",
@@ -1823,7 +1830,8 @@
    "round_s": 8.04375,
    "endings": {
     "elimination": 1000
-   }
+   },
+   "borderline": false
   },
   "spawn_a_win_rate": 0.5002581311306143,
   "spawn_a_win_ci95": [
@@ -2520,6 +2528,7 @@
     "rounds": 250
    }
   ],
-  "fair": true
+  "fair": true,
+  "borderline": false
  }
 ]

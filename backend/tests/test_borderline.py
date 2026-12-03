@@ -29,7 +29,7 @@ def play(normal, swapped, pooled=None, rounds=4000) -> dict[str, Any]:
 
 MID = bar(0.52, 0.505, 0.535)  # clear of both edges
 
-# (case, play, borderline?) the example table of docs/decisions/fix-rounds.md
+# (case, play, borderline?) the example table of the decision
 CASES = [
     ("1 live card, swapped 46.2%", play(MID, bar(0.462, 0.447, 0.478)), True),
     ("2 re-test, swapped 44.9%", play(MID, bar(0.449, 0.434, 0.465)), True),

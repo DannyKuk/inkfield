@@ -88,12 +88,12 @@ export function StartPage() {
         </Button>
       </SiteHeader>
 
-      <main className="mx-auto grid w-full max-w-[1400px] flex-1 content-center items-center gap-x-8 gap-y-5 px-4 pb-6 sm:px-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.3fr)]">
+      <main className="mx-auto grid w-full max-w-[87.5rem] flex-1 content-center items-center gap-x-8 gap-y-5 px-4 pb-6 sm:px-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.3fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           <h2 className="font-heading text-[clamp(2.25rem,4.6vw,3.75rem)] leading-[0.98] font-extrabold tracking-tight text-balance">
             Your sketch, <em className="font-hand text-[1.04em] font-normal tracking-normal text-primary not-italic">built</em> and played.
           </h2>
-          <p className="max-w-[46ch] text-[15.5px] text-muted-foreground">
+          <p className="max-w-[46ch] text-[0.96875rem] text-muted-foreground">
             Photograph a shooter map you drew on paper, or draw one here. Inkfield draws it up in 3D, lets bots play it 8,000
             rounds (half with the sides swapped), and shows the smallest changes that make it fair. You approve each one.
           </p>
@@ -105,7 +105,7 @@ export function StartPage() {
               <Pencil /> Draw a map
             </Button>
           </div>
-          <ul className="grid w-max max-w-full grid-flow-col divide-x divide-foreground border border-foreground bg-card font-mono text-[11px] leading-snug">
+          <ul className="grid w-max max-w-full grid-flow-col divide-x divide-foreground border border-foreground bg-card font-mono text-[0.6875rem] leading-snug">
             <li className="px-2 py-1.5">PNG, JPG, HEIC</li>
             <li className="px-2 py-1.5">up to 15 MB</li>
             <li className="px-2 py-1.5">location data removed</li>
@@ -135,7 +135,7 @@ export function StartPage() {
             {busy !== null ? (
               <Uploading name={busyName} className="mr-auto" />
             ) : (
-              <span className="mr-auto text-[13.5px] text-muted-foreground">Or drop a photo anywhere on this page</span>
+              <span className="mr-auto text-[0.84375rem] text-muted-foreground">Or drop a photo anywhere on this page</span>
             )}
             <Button variant="outline" size="sm" onClick={() => input.current?.click()} disabled={busy !== null}>
               <Upload /> Choose photo
@@ -161,10 +161,10 @@ export function StartPage() {
               <img
                 src={sample.src}
                 alt={`${sample.name} of a shooter map`}
-                className="h-[54px] w-[76px] shrink-0 border object-cover"
+                className="h-[3.375rem] w-[4.75rem] shrink-0 border object-cover"
               />
               <div className="mr-auto min-w-0">
-                <small className="block font-mono text-[11px] text-muted-foreground">sample</small>
+                <small className="block font-mono text-[0.6875rem] text-muted-foreground">sample</small>
                 <b className="block text-sm leading-tight font-semibold">{sample.name}</b>
               </div>
               <Button
@@ -180,11 +180,11 @@ export function StartPage() {
           ))}
 
           <div className={cn(SHEET, "flex items-center gap-3 py-2 pr-3 pl-2.5", busy !== null && "opacity-50")}>
-            <svg viewBox="0 0 76 54" aria-hidden className="h-[54px] w-[76px] shrink-0 border bg-graph bg-[length:19px_19px]">
+            <svg viewBox="0 0 76 54" aria-hidden className="h-[3.375rem] w-[4.75rem] shrink-0 border bg-graph bg-[length:1.1875rem_1.1875rem]">
               <rect x="6" y="6" width="64" height="42" fill="none" stroke="var(--foreground)" strokeWidth="2" />
             </svg>
             <div className="mr-auto">
-              <small className="block font-mono text-[11px] text-muted-foreground">no photo?</small>
+              <small className="block font-mono text-[0.6875rem] text-muted-foreground">no photo?</small>
               <b className="block text-sm leading-tight font-semibold">Draw a map</b>
             </div>
             <Button variant="outline" size="icon-sm" onClick={draw} disabled={busy !== null} aria-label="Draw a map">

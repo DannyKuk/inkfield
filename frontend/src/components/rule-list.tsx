@@ -51,7 +51,7 @@ export function RuleItem({
           <span className="sr-only">:</span> {rule.name}
         </span>
         {!rule.passed && (
-          <Badge variant={rule.kind === "must" ? "destructive" : "should"} className="font-mono text-[10px] uppercase">
+          <Badge variant={rule.kind === "must" ? "destructive" : "should"} className="font-mono text-[0.625rem] uppercase">
             {rule.kind}
           </Badge>
         )}

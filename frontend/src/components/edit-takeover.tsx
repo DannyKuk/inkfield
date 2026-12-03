@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { MapEditor } from "@/components/map-editor";
+import { Sheet } from "@/components/sheet";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { createApi, type RunEvent } from "@/lib/api";
 import { newestVersion } from "@/lib/map-2d";
@@ -44,7 +45,7 @@ export function EditTakeover({
   const running = !timeline.finished && !timeline.error && !timeline.stoppedAs;
   const saveLock = stale ? STALE : (lockReason ?? (running ? RUNNING : null));
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex min-h-0 w-full flex-1 flex-col gap-3">
       {stale && (
         <Alert>
           <AlertTitle>{STALE}</AlertTitle>
@@ -61,6 +62,9 @@ export function EditTakeover({
         onCancel={onClose}
         restart={!!timeline.error || !!timeline.stoppedAs}
         lockReason={saveLock}
+        fill
+        statusNote={`editing map v${baseVersion}`}
+        preview={<PreviewSlot />}
         onSave={async (edited) => {
           await api.saveLayout(runId, edited, baseVersion);
           onClose();
@@ -68,5 +72,16 @@ export function EditTakeover({
         }}
       />
     </div>
+  );
+}
+
+// The live 3D preview of the edits goes here; until it exists the spot says so.
+function PreviewSlot() {
+  return (
+    <Sheet title="3D preview" meta="coming soon" label="3D preview" className="shadow-sheet">
+      <p className="p-3.5 text-sm text-muted-foreground">
+        A live 3D view of your edits will show here. The model of the saved map comes back when you leave the editor.
+      </p>
+    </Sheet>
   );
 }

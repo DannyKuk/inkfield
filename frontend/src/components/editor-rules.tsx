@@ -51,7 +51,7 @@ export function EditorRules({ live, onRetry, botsAfter }: { live: LiveCheck; onR
         {shown && (
           <div
             aria-busy={waiting}
-            className={cn("max-h-[26rem] overflow-y-auto [&_h3]:sr-only", (waiting || live.state === "failed") && "opacity-60")}
+            className={cn("[&_h3]:sr-only", (waiting || live.state === "failed") && "opacity-60")}
           >
             <RuleList check={shown} />
           </div>

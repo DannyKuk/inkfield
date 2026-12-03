@@ -18,6 +18,8 @@ export function DrawPage() {
         <MapEditor
           layout={blank}
           saveLabel="Save"
+          fill
+          statusNote="new map · not saved"
           onCancel={() => router.push("/")}
           onSave={async (drawn) => {
             const run = await createApi().createRunFromLayout(drawn);

@@ -49,15 +49,18 @@ function picturesLoad(ok: boolean) {
   vi.stubGlobal("Image", FakeImage);
 }
 
-test("has the seven tools, Select first and chosen, and a Full / Low choice beside them", () => {
+test("has the seven tools, Select first and chosen, and a Full / Low choice between Cover and the markers", () => {
   render(<MapEditor layout={layout} onCancel={() => {}} />);
-  const tools = within(screen.getByRole("group", { name: "Tools" })).getAllByRole("button");
-  expect(tools.map((t) => t.textContent)).toEqual(["Select", "Wall", "Cover", "A", "B", "X", "Erase"]);
-  expect(tools.map((t) => t.getAttribute("aria-label"))).toEqual([
-    "Select", "Wall", "Cover", "Spawn A", "Spawn B", "Objective X", "Erase",
-  ]);
-  const heights = within(screen.getByRole("group", { name: "Height" })).getAllByRole("button");
-  expect(heights.map((h) => h.textContent)).toEqual(["Full", "Low"]);
+  const names = (group: string) =>
+    within(screen.getByRole("group", { name: group })).getAllByRole("button").map((b) => b.getAttribute("aria-label"));
+  expect(names("Tools")).toEqual(["Select", "Wall", "Cover"]);
+  expect(names("Height")).toEqual(["Full", "Low"]);
+  expect(names("Markers and erase")).toEqual(["Spawn A", "Spawn B", "Objective X", "Erase"]);
+  // The tool bar reads in that order, so the keyboard does too.
+  const order = within(screen.getByRole("toolbar")).getAllByRole("button").map((b) => b.getAttribute("aria-label"));
+  expect(order.slice(0, 9)).toEqual(["Select", "Wall", "Cover", "Full", "Low", "Spawn A", "Spawn B", "Objective X", "Erase"]);
+  // The key chips are left out of the names.
+  expect(screen.getByRole("button", { name: "Wall" })).toHaveTextContent("WallW");
   for (const name of ["Cover", "Spawn A", "Spawn B", "Objective X"]) {
     expect(screen.getByRole("button", { name })).toBeInTheDocument();
   }
@@ -555,6 +558,35 @@ test("live rules: until A, B and X are placed it says so and asks nothing", asyn
   tap(44, 29);
   expect(screen.queryByText("Place A, B and X to check the rules")).not.toBeInTheDocument();
   await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1));
+});
+
+test.each([
+  ["a check that says some rules fail", async () => ({ passed: false, rules: [rule(2, false), rule(3, false), rule(1, true)] }), "2 need work · checked live"],
+  ["a check that says every rule holds", async () => ({ passed: true, rules: [rule(1, true)] }), "all hold · checked live"],
+  ["a check that has not answered yet", () => new Promise<LayoutCheck>(() => {}), "checking…"],
+  ["a check that fails", async () => { throw new Error("down"); }, "not checked"],
+])("live rules: the sheet header says what %s", async (_name, answer, meta) => {
+  render(<MapEditor layout={layout} onCancel={() => {}} check={answer as () => Promise<LayoutCheck>} />);
+  const header = screen.getByRole("region", { name: "Rules" }).querySelector("h2")?.parentElement;
+  await vi.waitFor(() => expect(header).toHaveTextContent(new RegExp(`Rules\\s*${meta}$`)));
+});
+
+test("live rules: the sheet header says it waits for A, B and X", () => {
+  const { markers, ...rest } = layout;
+  const noX = { ...rest, markers: { spawn_a: markers.spawn_a, spawn_b: markers.spawn_b } } as Layout;
+  render(<MapEditor layout={noX} onCancel={() => {}} check={async () => ({ passed: true, rules: [] })} />);
+  expect(screen.getByRole("region", { name: "Rules" }).querySelector("h2")?.parentElement).toHaveTextContent(/^Rules\s*waiting for A, B, X$/);
+});
+
+test("the Full / Low choice names what it draws and the keys are chips outside the button names", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} onSave={async () => {}} />);
+  expect(screen.queryByText("low wall = fence")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Wall" }));
+  expect(screen.getByText("full wall")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Low" }));
+  expect(screen.getByText("low wall = fence")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Low" })).toHaveTextContent("LowL");
+  expect(screen.getByRole("button", { name: "Save and re-check" })).toBeInTheDocument();
 });
 
 test("live rules: a failed check says so and Try again asks again", async () => {

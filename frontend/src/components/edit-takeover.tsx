@@ -62,6 +62,7 @@ export function EditTakeover({
         onCancel={onClose}
         restart={!!timeline.error || !!timeline.stoppedAs}
         lockReason={saveLock}
+        fill
         statusNote={`editing map v${baseVersion}`}
         preview={<PreviewSlot />}
         onSave={async (edited) => {

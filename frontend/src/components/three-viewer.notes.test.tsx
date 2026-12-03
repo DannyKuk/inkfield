@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ThreeViewer from "./three-viewer";
 import type { RuleResult } from "@/lib/api";
@@ -179,4 +179,37 @@ test("before any rules have come there is no column shift; the Notes switch and 
   fireEvent.click(screen.getByRole("button", { name: "Notes" }));
   fireEvent.click(screen.getByRole("button", { name: "Walk" }));
   expect(scene()).toHaveAttribute("data-shown", "false");
+});
+
+test("the top band keeps the tallest toolbar seen, so the model stays put when a card preview takes the toolbar down a row", () => {
+  let toolbarPx = 72; // two rows on a mid-width panel
+  const observers: (() => void)[] = [];
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private readonly callback: () => void) {}
+      observe() {
+        observers.push(this.callback);
+      }
+      disconnect() {}
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    () => ({ height: toolbarPx, width: 0, top: 0, left: 0, right: 0, bottom: toolbarPx, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect,
+  );
+  try {
+    const { rerender } = render(<ThreeViewer runId="r1" layout={LAYOUT} rules={RULES} />);
+    expect(scene()).toHaveAttribute("data-frame", "88,44");
+    // hovering a fix card: no rules, so no Notes switch, and the toolbar fits one row
+    toolbarPx = 32;
+    rerender(<ThreeViewer runId="r1" layout={LAYOUT} rules={null} />);
+    act(() => observers.forEach((measure) => measure()));
+    expect(scene()).toHaveAttribute("data-frame", "88,44");
+    rerender(<ThreeViewer runId="r1" layout={LAYOUT} rules={RULES} />);
+    expect(scene()).toHaveAttribute("data-frame", "88,44");
+    // the list itself sits right under the toolbar as it is now
+    expect(screen.getByTestId("note-list").parentElement!.style.top).toBe("48px");
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

@@ -217,7 +217,11 @@ export default function ThreeViewer({
   const [hadNotes, setHadNotes] = useState(false);
   if (rules && size && hadNotes !== notes.length > 0) setHadNotes(notes.length > 0);
   const listMayShow = showNotes && mode !== "walk" && (rules && size ? notes.length > 0 : hadNotes);
-  const frame = useMemo(() => ({ top: toolbarPx + 16, bottom: HINT_BAND_PX }), [toolbarPx]);
+  // The tallest the toolbar has been: it loses a row while a card preview hides Notes and Kill zones, and the model must not move.
+  const [tallestToolbar, setTallestToolbar] = useState(toolbarPx);
+  if (toolbarPx > tallestToolbar) setTallestToolbar(toolbarPx);
+  const frameTop = Math.max(toolbarPx, tallestToolbar) + 16;
+  const frame = useMemo(() => ({ top: frameTop, bottom: HINT_BAND_PX }), [frameTop]);
 
   const modelOf = (name: string | null) => (name === INK ? ink : name ? (loaded[fileKey(name)] ?? null) : null);
   const onScreen = modelOf(shown) ? shown : modelOf(before) ? before : themes.find((t) => loaded[fileKey(t.name)])?.name ?? null;

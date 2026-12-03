@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import { dotPlace } from "./dot-tracker";
 import { buildInkModel, disposeModel, LIGHT_INK } from "@/lib/ink-model";
 import type { Layout } from "@/lib/layout";
-import { FOV_DEG, framedPose, freeBands, NOTE_COLUMN_PX, NOTE_LIST_PX, noteColumn, pictureShift } from "@/lib/scene-view";
+import { fitsInside, FOV_DEG, framedPose, freeBands, NOTE_COLUMN_PX, NOTE_LIST_PX, noteColumn, pictureShift } from "@/lib/scene-view";
 
 // Looking straight down at the middle of an 80 x 60 map from 100 m up, in a 1000 x 600 view.
 function camera() {
@@ -116,6 +116,22 @@ test("at the default orbit and top views the paper sketch, walls and all, is cle
       const fill = Math.max((seen.right - seen.left) / (width - NOTE_COLUMN_PX), (seen.bottom - seen.top) / (height - FRAME.top - FRAME.bottom));
       expect(fill, name).toBeGreaterThan(0.6);
     }
+  }
+  disposeModel(model);
+});
+
+test("with a two-row toolbar on a mid-width panel the model still sits under the toolbar and above the hint", () => {
+  const model = buildInkModel(PAPER, LIGHT_INK);
+  const box = new Box3().setFromObject(model);
+  const twoRows = { top: 88, bottom: 44 };
+  for (const top of [false, true]) {
+    const bands = freeBands(760, 320, twoRows);
+    expect(bands).toEqual({ left: NOTE_COLUMN_PX, top: 88, bottom: 44 });
+    const pose = framedPose(box, 760, 320, bands, top);
+    expect(fitsInside(box, pose, 760, 320, bands), top ? "top" : "orbit").toBe(true);
+    // the one-row fit does not hold here: the far wall would be under the second row
+    const oneRow = freeBands(760, 320, FRAME);
+    expect(fitsInside(box, framedPose(box, 760, 320, oneRow, top), 760, 320, bands)).toBe(false);
   }
   disposeModel(model);
 });

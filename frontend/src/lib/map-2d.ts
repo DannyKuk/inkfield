@@ -52,19 +52,33 @@ export function killCells(zones: KillZones, size: readonly [number, number]): Ki
   return cells;
 }
 
+/** Rule 12: every win share within 45-55% is fair. */
+export const FAIR_BAND: readonly [number, number] = [0.45, 0.55];
+
 const tenth = (n: number) => (n * 100).toFixed(1);
-// The rate gets two decimals where one would read as exactly 45 or 55, so it agrees with the fair band.
-const percent = (n: number) => {
-  const one = tenth(n);
-  return one === "45.0" || one === "55.0" ? (n * 100).toFixed(2) : one;
-};
+
+/**
+ * A win rate in percent, one decimal. A rate outside the fair band gets more decimals until the number
+ * shown is outside it too, so "45.0" never stands next to "Leans B".
+ */
+export function ratePercent(rate: number): string {
+  const [lo, hi] = FAIR_BAND;
+  if (rate >= lo && rate <= hi) return tenth(rate);
+  for (let digits = 1; digits <= 6; digits++) {
+    const text = (rate * 100).toFixed(digits);
+    const shown = Number(text) / 100;
+    if (shown < lo || shown > hi) return text;
+  }
+  // Rounding away from the band, as a last resort.
+  return ((rate < lo ? Math.floor(rate * 1e8) : Math.ceil(rate * 1e8)) / 1e6).toFixed(6);
+}
 
 /** A win rate with its interval, such as "52.0% (48.1-56.0%)"; null when no round was decided. */
 export function rateText(rate: number | null, interval: readonly [number, number] | null): string {
   if (rate === null) return "no decided rounds";
   return interval
-    ? `${percent(rate)}% (${tenth(interval[0])}-${tenth(interval[1])}%)`
-    : `${percent(rate)}%`;
+    ? `${ratePercent(rate)}% (${tenth(interval[0])}-${tenth(interval[1])}%)`
+    : `${ratePercent(rate)}%`;
 }
 
 /** Why a layout cannot be drawn, or null. */
@@ -166,7 +180,32 @@ export function planRuleMarks(
   return { badges, lines };
 }
 
+/** Kill-zone cell opacity from the quietest to the busiest cell, light enough for the walls to read over it. */
+export const KILL_OPACITY = { min: 0.1, max: 0.5 } as const;
+
+export const killOpacity = (share: number) => KILL_OPACITY.min + (KILL_OPACITY.max - KILL_OPACITY.min) * Math.sqrt(share);
+
+/** The short handwritten note at a picked rule's mark, such as "52.3 m". */
+export function ruleNote(rule: RuleResult): string {
+  if (rule.value === null || !["m", "s", "%"].includes(rule.unit)) return `rule ${rule.id}`;
+  const value = Number.isInteger(rule.value) ? String(rule.value) : rule.value.toFixed(1);
+  return rule.unit === "%" ? `rule ${rule.id}: ${value}%` : `rule ${rule.id}: ${value} ${rule.unit}`;
+}
+
+// Rule 3 at 0 s means the enemy sees the spawn from its own spawn; "in only 0.0 s" hides that.
+const CAMP_AT_ZERO = /An enemy from spawn ([AB]) reaches a spot that sees spawn ([AB]) in only 0\.0 s/g;
+
+/** Rule sentences from the server in plain words, also where they are quoted inside a longer text. */
+export function plainRuleWords(text: string): string {
+  return text.replace(CAMP_AT_ZERO, "An enemy sees spawn $2 right from spawn $1");
+}
+
+/** A rule's explanation in plain words for the page. */
+export function ruleExplanation(rule: RuleResult): string {
+  return plainRuleWords(rule.explanation);
+}
+
 /** The sentence a marker's tooltip and the list item show. */
 export function ruleText(rule: RuleResult): string {
-  return `Rule ${rule.id} (${rule.kind}): ${rule.name}. ${rule.explanation}`;
+  return `Rule ${rule.id} (${rule.kind}): ${rule.name}. ${ruleExplanation(rule)}`;
 }

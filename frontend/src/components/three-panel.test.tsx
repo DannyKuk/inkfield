@@ -6,6 +6,7 @@ import { ThreePanel } from "./three-panel";
 import type { KillZones, RunEvent, Scene } from "@/lib/api";
 
 // jsdom has no WebGL: the viewer is a stand-in, and its own test covers what it does.
+vi.mock("@/lib/webgl", () => ({ useWebgl: () => true }));
 const viewer = vi.hoisted(() => ({ fail: false }));
 vi.mock("@/components/three-viewer", () => ({
   default: ({
@@ -162,9 +163,9 @@ test("if WebGL fails, only the 3D panel shows a message and the 2D panel stays",
   viewer.fail = true;
   serve({ scenes: [SCENE] });
   vi.spyOn(console, "error").mockImplementation(() => {}); // React logs the caught error
-  render(<AppShell timeline={null} viewer={<ThreePanel runId="r1" events={[read, started, finished]} />} />);
+  render(<AppShell timeline={null} plan={<p>2D plan</p>} viewer={<ThreePanel runId="r1" events={[read, started, finished]} />} />);
   await waitFor(() => expect(screen.getByText(/3D view unavailable/)).toBeInTheDocument());
-  expect(screen.getByText("The map appears here once the sketch is read.")).toBeInTheDocument();
+  expect(screen.getByText("2D plan")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Inkfield" })).toBeInTheDocument();
 });
 

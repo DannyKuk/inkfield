@@ -1,13 +1,13 @@
+import { Check, LoaderCircle, Minus, Square, X } from "lucide-react";
 import Link from "next/link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants, Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
+import { Progress, ProgressLabel } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ApiError, RunEvent } from "@/lib/api";
-import { deriveTimeline, type StageStatus } from "@/lib/run-stages";
+import { deriveTimeline, type StageStatus, type StageView } from "@/lib/run-stages";
 import type { StreamState } from "@/lib/use-run-events";
+import { cn } from "@/lib/utils";
 
 const LABEL: Record<StageStatus, string> = {
   not_started: "Not started",
@@ -17,16 +17,6 @@ const LABEL: Record<StageStatus, string> = {
   skipped: "Skipped",
   failed: "Failed",
   stopped: "Stopped",
-};
-
-const VARIANT: Record<StageStatus, "default" | "secondary" | "outline" | "destructive"> = {
-  not_started: "outline",
-  running: "default",
-  waiting: "default",
-  done: "secondary",
-  skipped: "outline",
-  failed: "destructive",
-  stopped: "destructive",
 };
 
 // Graph stage names in plain words, for the error message.
@@ -48,22 +38,69 @@ function NewMapLink() {
   );
 }
 
+// The dot on the ruled line: filled ink when done, a ring while it runs or waits, red when it failed.
+function Dot({ status }: { status: StageStatus }) {
+  const icon = "size-3 stroke-[3]";
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "relative z-10 grid size-5.5 place-items-center rounded-full border-[1.5px] bg-card",
+        status === "done" && "border-foreground bg-foreground text-card",
+        (status === "running" || status === "waiting") && "border-primary text-primary",
+        (status === "failed" || status === "stopped") && "border-destructive text-destructive",
+        status === "failed" && "bg-destructive text-card",
+        (status === "not_started" || status === "skipped") && "border-dashed border-muted-foreground text-muted-foreground",
+      )}
+    >
+      {status === "done" && <Check className={icon} />}
+      {status === "running" && <LoaderCircle className={cn(icon, "animate-spin motion-reduce:animate-none")} />}
+      {status === "waiting" && <span className="font-heading text-xs font-bold leading-none">?</span>}
+      {status === "failed" && <X className={icon} />}
+      {status === "stopped" && <Square className="size-2 fill-current" />}
+      {status === "skipped" && <Minus className={icon} />}
+    </span>
+  );
+}
+
+// The short pencil note under a stage's name; the full sentence is for screen readers and the tooltip.
+function shortNote(stage: StageView, stopping?: boolean): string {
+  const rounds = stage.key === "fix" && /round|fence|fix applied/.test(stage.note);
+  switch (stage.status) {
+    case "running":
+      if (rounds) return stage.note.replace(/ done so far$/, " so far").toLowerCase();
+      return stage.progress === null ? "running" : `${Math.round(stage.progress * 100)}%`;
+    case "waiting":
+      return stopping ? "stopping" : "needs you";
+    case "done":
+      return rounds ? stage.note.replace(/ done$/, "").toLowerCase() : "done";
+    case "skipped":
+      return "not needed";
+    case "failed":
+      return rounds ? `failed, ${stage.note.replace(/ done$/, "")}` : "failed";
+    case "stopped":
+      return "stopped";
+    default:
+      return "";
+  }
+}
+
 interface StageTimelineProps {
   events: readonly RunEvent[];
   state: StreamState;
   /** Why the run cannot be followed (e.g. it does not exist). */
   error?: ApiError | null;
-  /** Reopens the question dialog; shown on the stage that waits. */
+  /** Reopens the question dialog; shown under the strip while the run waits. */
   onAnswerQuestion?: () => void;
   /** The waiting question is being answered with Stop fixing; say so instead of asking. */
   stopping?: boolean;
 }
 
-/** The five stages with live status, drawn from the run's events. */
+/** The five stages on a ruled line, with live status drawn from the run's events. */
 export function StageTimeline({ events, state, error, onAnswerQuestion, stopping }: StageTimelineProps) {
   if (state === "failed") {
     return (
-      <Alert variant="destructive">
+      <Alert variant="destructive" className="max-w-xl">
         <AlertTitle>{"This run can't be shown"}</AlertTitle>
         <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
           {error?.code === "run_not_found" ? "We can't find this run." : "The server couldn't be reached."}
@@ -75,62 +112,97 @@ export function StageTimeline({ events, state, error, onAnswerQuestion, stopping
 
   const timeline = deriveTimeline(events);
   const connecting = events.length === 0 && (state === "connecting" || state === "idle");
+  const asking = timeline.questionPending && onAnswerQuestion;
+  const status = (key: string) => timeline.stages.find((s) => s.key === key)?.status;
+  // The first stage still to come, while nothing runs, waits or failed.
+  const busy = timeline.stages.some((s) => ["running", "waiting", "failed", "stopped"].includes(s.status));
+  const next = busy || timeline.finished ? -1 : timeline.stages.findIndex((s) => s.status === "not_started");
+  const drawn = status("read") === "skipped" && ["not_started", "running"].includes(status("playtest") ?? "");
 
   return (
-    <div className="flex flex-col gap-3">
-      <nav aria-label="Stages">
+    <div className="flex w-full max-w-xl flex-col items-center gap-2">
+      <nav aria-label="Stages" className="max-w-full border border-foreground bg-card shadow-sheet">
         {/* relative: the sr-only labels are absolute and would otherwise sit outside this scroll box */}
-        <ol className="relative flex gap-3 overflow-x-auto p-0.5">
+        <ol className="relative flex overflow-x-auto px-2 py-2.5">
           {timeline.stages.map((stage, i) => (
-            <li key={stage.key} className="min-w-40 flex-1">
+            <li
+              key={stage.key}
+              data-status={stage.status}
+              title={stage.note}
+              className={cn(
+                "relative flex w-23 shrink-0 flex-col items-center gap-0.5 px-1 text-center",
+                // The ruled line between two dots.
+                i > 0 && "before:absolute before:top-[11px] before:right-1/2 before:-left-1/2 before:h-px before:bg-foreground",
+              )}
+            >
               {connecting ? (
-                <Skeleton className="h-24 w-full" />
+                <>
+                  <Skeleton className="size-5.5 rounded-full" />
+                  <Skeleton className="mt-1 h-2.5 w-12" />
+                </>
               ) : (
-                <Card size="sm" className="h-full gap-2 px-3" data-status={stage.status}>
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="font-heading text-sm font-medium">
-                      <span className="text-muted-foreground">{i + 1}. </span>
-                      {stage.name}
-                    </p>
-                    <Badge variant={VARIANT[stage.status]}>
-                      {stopping && stage.status === "waiting" ? "Stopping" : LABEL[stage.status]}
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-muted-foreground">{stage.note}</p>
-                  {stage.status === "running" && (
+                <>
+                  <Dot status={stage.status} />
+                  <span
+                    className={cn(
+                      "mt-1 font-heading text-sm leading-tight font-semibold",
+                      (stage.status === "not_started" || stage.status === "skipped") && "font-medium text-muted-foreground",
+                    )}
+                  >
+                    {stage.name}
+                  </span>
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "font-mono text-[11px] leading-tight text-muted-foreground",
+                      stage.status === "waiting" && "font-semibold text-primary",
+                      (stage.status === "failed" || stage.status === "stopped") && "text-destructive",
+                    )}
+                  >
+                    {i === next ? "next" : shortNote(stage, stopping)}
+                  </span>
+                  <span className="sr-only">
+                    {stopping && stage.status === "waiting" ? "Stopping" : LABEL[stage.status]}. {stage.note}
+                  </span>
+                  {stage.status === "running" && stage.progress !== null && (
                     <Progress
-                      value={stage.progress === null ? null : Math.round(stage.progress * 100)}
+                      value={Math.round(stage.progress * 100)}
                       aria-label={`${stage.name} progress`}
+                      className="mt-0.5 w-16"
                     >
                       <ProgressLabel className="sr-only">{stage.name} progress</ProgressLabel>
-                      {stage.progress !== null && <ProgressValue className="ml-0 text-xs" />}
                     </Progress>
                   )}
-                  {stage.status === "waiting" && onAnswerQuestion && (
-                    <Button size="sm" onClick={onAnswerQuestion}>
-                      Answer question
-                    </Button>
-                  )}
-                </Card>
+                </>
               )}
             </li>
           ))}
         </ol>
       </nav>
 
-      {timeline.questionPending && onAnswerQuestion && !timeline.stages.some((x) => x.status === "waiting") && (
-        <Alert>
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            The run is waiting for your answer.
-            <Button size="sm" onClick={onAnswerQuestion}>
-              Answer question
-            </Button>
-          </AlertDescription>
-        </Alert>
+      {connecting && (
+        <p role="status" className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
+          <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
+          Connecting to the run…
+        </p>
+      )}
+      {!connecting && events.length === 0 && state !== "reconnecting" && (
+        <p className="text-sm text-muted-foreground">The run was just created. Read starts in a moment.</p>
+      )}
+      {drawn && <p className="text-sm text-muted-foreground">You drew this map, so there was nothing to read.</p>}
+
+      {asking && !stopping && (
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+          <span className="hand-note text-base">the run waits for one answer</span>
+          <Button size="sm" onClick={onAnswerQuestion}>
+            Answer question
+          </Button>
+        </div>
       )}
 
       {state === "reconnecting" && (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p role="status" className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
+          <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
           Connection lost, reconnecting…
         </p>
       )}

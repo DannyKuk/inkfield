@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { Badge } from "@/components/ui/badge";
 import type { Check as CheckResult, RuleResult } from "@/lib/api";
 import { ruleExplanation, sortRules } from "@/lib/map-2d";
+import { scrollWithin } from "@/lib/scroll-within";
 import { cn } from "@/lib/utils";
 
 // A ticked or crossed box, coloured by how much the rule matters.
@@ -35,7 +36,7 @@ export function RuleItem({
   const button = useRef<HTMLButtonElement>(null);
   // A rule picked from the 3D notes may be out of view in a long list.
   useEffect(() => {
-    if (picked) button.current?.scrollIntoView?.({ block: "nearest" });
+    if (picked) if (button.current) scrollWithin(button.current);
   }, [picked]);
   const body = (
     <>

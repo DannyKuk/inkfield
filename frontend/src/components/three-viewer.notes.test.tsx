@@ -4,7 +4,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ThreeViewer from "./three-viewer";
 import type { RuleResult } from "@/lib/api";
-import type { InkNote } from "@/lib/ink-notes";
 import type { Layout } from "@/lib/layout";
 
 vi.mock("@/lib/use-sketch-floor", async (original) => ({
@@ -12,23 +11,7 @@ vi.mock("@/lib/use-sketch-floor", async (original) => ({
   useSketchTexture: () => null,
 }));
 vi.mock("@/components/three-scene", () => ({
-  default: ({
-    notes,
-    pickedNote,
-    onPickNote,
-  }: {
-    notes: InkNote[];
-    pickedNote: number | null;
-    onPickNote?: (id: number) => void;
-  }) => (
-    <div data-testid="scene" data-picked={pickedNote ?? "none"}>
-      {notes.map((n) => (
-        <button key={n.id} onClick={() => onPickNote?.(n.id)}>
-          note {n.text}
-        </button>
-      ))}
-    </div>
-  ),
+  default: ({ notes }: { notes: unknown[] }) => <div data-testid="scene" data-tracked={notes.length} />,
 }));
 
 const LAYOUT: Layout = JSON.parse(
@@ -54,19 +37,34 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-test("each failed rule with a place gets a note on the model, and no other rule does", () => {
+const chips = () => screen.queryAllByRole("button", { name: /^Rule \d+:/ });
+
+test("each failed rule with a place gets a note on the model, and no other rule does; the scene keeps them on their spots", () => {
   render(<ThreeViewer runId="r1" layout={LAYOUT} rules={RULES} />);
-  expect(screen.getAllByRole("button", { name: /^note / })).toHaveLength(1);
-  expect(screen.getByRole("button", { name: "note 1. Name 1" })).toBeInTheDocument();
+  expect(chips()).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Rule 1: Name 1 (must)" })).toHaveTextContent("1. Name 1");
+  expect(screen.getByTestId("scene")).toHaveAttribute("data-tracked", "1");
 });
 
-test("a click on a note picks its rule, and the picked rule is told to the scene", () => {
+test("a click on a note picks its rule, and the picked one shows as picked", () => {
   const onPickRule = vi.fn();
   const { rerender } = render(<ThreeViewer runId="r1" layout={LAYOUT} rules={RULES} onPickRule={onPickRule} />);
-  fireEvent.click(screen.getByRole("button", { name: "note 1. Name 1" }));
+  const line = screen.getByRole("button", { name: /^Rule 1:/ });
+  expect(line).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(line);
   expect(onPickRule).toHaveBeenCalledWith(1);
   rerender(<ThreeViewer runId="r1" layout={LAYOUT} rules={RULES} pickedRule={1} onPickRule={onPickRule} />);
-  expect(screen.getByTestId("scene")).toHaveAttribute("data-picked", "1");
+  expect(screen.getByRole("button", { name: /^Rule 1:/ })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("rules close together share a note with a line each, and each line picks its own rule", () => {
+  const onPickRule = vi.fn();
+  const near = [rule(1, { location: [[10, 10]] }), rule(4, { kind: "suggest", location: [[12, 10]] })];
+  render(<ThreeViewer runId="r1" layout={LAYOUT} rules={near} onPickRule={onPickRule} />);
+  expect(chips()).toHaveLength(2);
+  expect(screen.getByTestId("scene")).toHaveAttribute("data-tracked", "1");
+  fireEvent.click(screen.getByRole("button", { name: /^Rule 4:/ }));
+  expect(onPickRule).toHaveBeenCalledWith(4);
 });
 
 test("the Notes switch hides and shows them; with nothing to say there is no switch", () => {
@@ -74,16 +72,25 @@ test("the Notes switch hides and shows them; with nothing to say there is no swi
   const toggle = screen.getByRole("button", { name: "Notes" });
   expect(toggle).toHaveAttribute("aria-pressed", "true");
   fireEvent.click(toggle);
-  expect(screen.queryByRole("button", { name: /^note / })).not.toBeInTheDocument();
+  expect(chips()).toHaveLength(0);
+  expect(screen.getByTestId("scene")).toHaveAttribute("data-tracked", "0");
   fireEvent.click(toggle);
-  expect(screen.getByRole("button", { name: /^note / })).toBeInTheDocument();
+  expect(chips()).toHaveLength(1);
 
   rerender(<ThreeViewer runId="r1" layout={LAYOUT} rules={[rule(2, { passed: true })]} />);
   expect(screen.queryByRole("button", { name: "Notes" })).not.toBeInTheDocument();
 });
 
+test("while walking there are no notes in the way", () => {
+  render(<ThreeViewer runId="r1" layout={LAYOUT} rules={RULES} />);
+  fireEvent.click(screen.getByRole("button", { name: "Walk" }));
+  expect(chips()).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "Orbit" }));
+  expect(chips()).toHaveLength(1);
+});
+
 test("without rule results there are no notes", () => {
   render(<ThreeViewer runId="r1" layout={LAYOUT} />);
-  expect(screen.queryByRole("button", { name: /^note / })).not.toBeInTheDocument();
+  expect(chips()).toHaveLength(0);
   expect(screen.queryByRole("button", { name: "Notes" })).not.toBeInTheDocument();
 });

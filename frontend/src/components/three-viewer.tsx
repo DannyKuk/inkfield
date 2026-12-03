@@ -11,6 +11,7 @@ import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { createApi, type KillZones, type Point, type RuleResult, type Scene } from "@/lib/api";
 import { buildInkModel, buildKillZones, disposeModel } from "@/lib/ink-model";
+import { InkNoteLayer } from "@/components/ink-notes";
 import { inkNotes, type InkNote } from "@/lib/ink-notes";
 import type { Layout } from "@/lib/layout";
 import { loadModel } from "@/lib/load-model";
@@ -187,6 +188,9 @@ export default function ThreeViewer({
   );
 
   const notes = useMemo<InkNote[]>(() => (rules && size ? inkNotes(rules, size) : []), [rules, size]);
+  const noteBoxes = useRef(new Map<string, HTMLElement>());
+  // Not while walking: the camera is then in the map, and a note would stand in the way.
+  const shownNotes = showNotes && mode !== "walk" ? notes : [];
 
   const modelOf = (name: string | null) => (name === INK ? ink : name ? (loaded[fileKey(name)] ?? null) : null);
   const onScreen = modelOf(shown) ? shown : modelOf(before) ? before : themes.find((t) => loaded[fileKey(t.name)])?.name ?? null;
@@ -250,15 +254,18 @@ export default function ThreeViewer({
             model={model}
             overlay={showZones ? zones : null}
             underlay={onScreen === INK && showSketch ? sketchFloor : null}
-            notes={showNotes ? notes : []}
-            pickedNote={pickedRule}
-            onPickNote={onPickRule}
+            notes={shownNotes}
+            noteBoxes={noteBoxes}
             sky={sky}
             mode={mode}
             onLockChange={setLocked}
             lockRef={lockRef}
           />
         </div>
+      )}
+
+      {model && shownNotes.length > 0 && (
+        <InkNoteLayer notes={shownNotes} picked={pickedRule} onPick={onPickRule} boxes={noteBoxes} />
       )}
 
       {model && mode === "walk" && !locked && (

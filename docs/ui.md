@@ -310,13 +310,14 @@ Purpose: after each fix round, pick one of 1-3 bot-checked options, skip, or sto
   - **Problem states** come from `problem`, not from an empty `options` list. "This round couldn't finish" (red Alert): Try again and Skip. "No safe change found in this round": Skip only, no Stop. The header says "The map stays as it was." in both; only `S` works there.
   - **Reload:** a pending approval comes back by itself: the events replay, and a question that is the newest event opens its dialog (cards or problem state), answered with the same `interrupt_id`. Covered by tests in `run-view.events.test.tsx`.
 - **Approve:** the layout changes, the rules and the playtest re-run, and the next round starts if the goal (rules met, rule 12) is still missed. **Skip:** the round ends with no change; the agent moves on to the next round. **Stop:** Dialog "Keep the map as it is now?" ends fix rounds.
-- **Escalation message** (when the cheaper rounds could not reach the goal), an Alert above the cards:
+- **Escalation message** (when the cheaper rounds could not reach the goal), an Alert above the cards: one short line, the numbers behind it in a Details fold (`escalation_details`). The rounds are named Spawns, Objective, Obstacles, Structure everywhere. Rule 12 shows in the Rules list, failing, when the bots find the map unfair:
 
 ```
 +--------------------------------------------------------------------+
-| (i) Moving spawns and X wasn't enough: rule 5 still fails (X is    |
-|     seen from spawn A). Round 3 may change cover: add, shrink or   |
-|     move it. Cost is 3-4 per change.                               |
+| (i) Moving spawns and X wasn't enough: rules 5 and 12 still fail.  |
+|     Round 3 may change cover: add, shrink or move cover. Cost is   |
+|     3-4 per change.                                                |
+|     > Details  (the numbers behind each rule, folded)              |
 +--------------------------------------------------------------------+
 ```
 

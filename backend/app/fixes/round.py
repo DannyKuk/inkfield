@@ -49,7 +49,8 @@ class FixRound:
         return {
             "options": self.options,
             "problem": self.problem,
-            "escalation": self.outcome.message,
+            "escalation": self.outcome.summary,
+            "escalation_details": self.outcome.message,
             "failing": self.outcome.failing_ids,
         }
 

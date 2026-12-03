@@ -42,7 +42,7 @@ def _question(layout: Layout, grid: Grid, cut: CutOff) -> OutsideQuestion:
     outline = _outline(grid, cut.region)
     gaps = "gaps" if len(cut.gaps) > 1 else "gap"
     text = "Is the tinted ground outside the map?"
-    text += f" Markers can walk through the dashed {gaps} to {cut.walked_m2:.0f} m² of ground."
+    text += f" Players can walk through the dashed {gaps} to {cut.walked_m2:.0f} m² of ground."
     return OutsideQuestion(
         cut.walked_m2, cut.point, outline, cut.gaps, text, _walls_near(layout, outline)
     )
@@ -168,7 +168,7 @@ def clash_ask(
     said = "said it is part of the map" if answers[clash.kept] == MAP else "skipped it"
     sizes, names = _sizes(questions, clash.by)
     note = (
-        f"You {said}, but markers can reach it only through ground you called outside: the "
+        f"You {said}, but players can reach it only through ground you called outside: the "
         + " and the ".join(names)
         + " (outlined). Skip leaves it off the map."
     )

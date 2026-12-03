@@ -277,7 +277,7 @@ def test_two_outside_answers_that_cut_off_a_region_kept_on_the_map_clash():
     ask = clash_ask(questions, CLASHING, Clash(0, (1, 2)))
     assert ask["kind"] == CLASH_KIND
     assert ask["question"] == "Your answers clash: is the tinted ground outside the map after all?"
-    assert ask["note"].startswith("You said it is part of the map, but markers can reach it only")
+    assert ask["note"].startswith("You said it is part of the map, but players can reach it only")
     assert "ground you called outside: the 51\u00a0m² and the 48\u00a0m² (outlined)" in ask["note"]
     assert [(o["id"], o["label"]) for o in ask["options"]] == [
         ("outside", "Outside the map"),

@@ -243,7 +243,13 @@ def _letters_question(p: _Pass, checked: MarkerQuestion, letters: list[Letter]) 
         for c in checked.candidates
     ]
     text = f"Which marks are A, B and X? {checked.reason}"
-    return _ask("letters", text, options, kind="letters")
+    on_map = {"size_m": list(p.reading.size_m), "walls": _wall_lines(p.reading.walls)}
+    return _ask("letters", text, options, kind="letters", **on_map)
+
+
+def _wall_lines(walls: list[Wall]) -> list[list[list[float]]]:
+    """The walls as `[[x, y], [x, y]]` pairs in metres, to the centimetre, for a small preview."""
+    return [[[round(c, 2) for c in w.a], [round(c, 2) for c in w.b]] for w in walls]
 
 
 def _letter_walls(p: _Pass) -> dict[str, Any] | None:

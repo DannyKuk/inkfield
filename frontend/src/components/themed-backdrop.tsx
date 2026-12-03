@@ -7,6 +7,7 @@ import { styleModel } from "@/lib/floor-texture";
 import { makeRoomLight } from "@/lib/room-light";
 import type { SceneLook } from "@/lib/scene-look";
 
+// not-a-prompt: GLSL shader
 const SKY_VERTEX = `
 varying vec3 vDir;
 void main() {
@@ -15,6 +16,7 @@ void main() {
 }`;
 
 // Tone mapping and colour space like the lit parts, so the horizon meets the fogged ground.
+// not-a-prompt: GLSL shader
 const SKY_FRAGMENT = `
 uniform vec3 top;
 uniform vec3 horizon;

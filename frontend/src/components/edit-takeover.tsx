@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo } from "react";
+import { EditorPreview } from "@/components/editor-preview-lazy";
 import { MapEditor } from "@/components/map-editor";
-import { Sheet } from "@/components/sheet";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { createApi, type RunEvent } from "@/lib/api";
 import { newestVersion } from "@/lib/map-2d";
@@ -64,7 +64,7 @@ export function EditTakeover({
         lockReason={saveLock}
         fill
         statusNote={`editing map v${baseVersion}`}
-        preview={<PreviewSlot />}
+        preview={(draft) => <EditorPreview draft={draft} />}
         onSave={async (edited) => {
           await api.saveLayout(runId, edited, baseVersion);
           onClose();
@@ -72,16 +72,5 @@ export function EditTakeover({
         }}
       />
     </div>
-  );
-}
-
-// The live 3D preview of the edits goes here; until it exists the spot says so.
-function PreviewSlot() {
-  return (
-    <Sheet title="3D preview" meta="coming soon" label="3D preview" className="shadow-sheet">
-      <p className="p-3.5 text-sm text-muted-foreground">
-        A live 3D view of your edits will show here. The model of the saved map comes back when you leave the editor.
-      </p>
-    </Sheet>
   );
 }

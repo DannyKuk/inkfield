@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import { createPortal } from "react-dom";
 import { Group, type Object3D } from "three";
 import ThreeScene, { type ViewMode } from "@/components/three-scene";
-import { useInkPalette } from "@/components/three-viewer";
+import { useInkPalette } from "@/lib/use-ink-palette";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Toggle } from "@/components/ui/toggle";

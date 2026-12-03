@@ -30,7 +30,15 @@ export function ChangeMap({
     <Map2d
       layout={layout}
       markerScale={1.8}
-      overlay={<ChangeOutline view={view} diff={diff} unit={unit} lanes={view === "before" ? lanes : []} />}
+      overlay={
+        <ChangeOutline
+          view={view}
+          diff={diff}
+          unit={unit}
+          lanes={view === "before" ? lanes : []}
+          markers={Object.values(before.markers) as Point[]}
+        />
+      }
     />
   );
 }
@@ -40,11 +48,14 @@ function ChangeOutline({
   diff,
   unit,
   lanes,
+  markers,
 }: {
   view: "before" | "after";
   diff: LayoutDiff;
   unit: number;
   lanes: readonly Lane[];
+  /** Where A, B and X stand now: a line ending there gets no dot over the letter. */
+  markers: readonly Point[];
 }) {
   const ring = unit / 12;
   const line = unit / 90;
@@ -56,7 +67,7 @@ function ChangeOutline({
   return (
     <g data-testid="change-outline" data-view={view} pointerEvents="none">
       {lanes.map(({ rule, kind, points }, i) => {
-        const ends = [points[0], points[points.length - 1]];
+        const ends = [points[0], points[points.length - 1]].filter(([x, y]) => markers.every(([mx, my]) => Math.hypot(x - mx, y - my) > 1));
         // A sight line is dashed, a walk dotted along its turns.
         const dash = kind === "walk" ? `${line * 0.5} ${line * 2}` : `${line * 4} ${line * 2}`;
         return (

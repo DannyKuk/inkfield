@@ -122,13 +122,14 @@ test("the Now map draws the long sight line a fix is for", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Now" }));
   await waitFor(() => expect(kinds(cards()[0], "sight-line")).toHaveLength(1));
   expect(screen.getByText(/long sight line this fix blocks/)).toBeInTheDocument();
+  expect(kinds(cards()[0], "sight-line")[0].querySelectorAll("circle")).toHaveLength(2); // its ends are mid-map
   fireEvent.click(screen.getByRole("button", { name: "After" }));
   expect(kinds(cards()[0], "sight-line")).toHaveLength(0);
 });
 
 test("the Now map draws the lines the question sends for this card: a sight line and the walks to X", () => {
   const lanes: FixRoundQuestion["lanes"] = [
-    { rule: 2, kind: "sight", points: [[13, 34.7], [52.9, 10.5]], options: ["move_spawn_b"] },
+    { rule: 2, kind: "sight", points: [[18.1, 25.9], [46.7, 18.7]], options: ["move_spawn_b"] },
     { rule: 11, kind: "walk", points: [[13, 34.7], [20, 25], [32.3, 19.9]], options: ["move_spawn_b"] },
     { rule: 11, kind: "walk", points: [[52.9, 10.5], [32.3, 19.9]], options: ["move_spawn_b"] },
     { rule: 5, kind: "sight", points: [[13, 34.7], [32.3, 19.9]], options: ["move_spawn_a"] },
@@ -139,6 +140,7 @@ test("the Now map draws the lines the question sends for this card: a sight line
   expect(kinds(cards()[0], "sight-line")).toHaveLength(1);
   expect(kinds(cards()[0], "walk-line")).toHaveLength(2);
   expect(kinds(cards()[0], "sight-line")[0]).toHaveAttribute("data-rule", "2");
+  expect(kinds(cards()[0], "sight-line")[0].querySelectorAll("circle")).toHaveLength(0); // its ends are A and B
   expect(first.getByText("The dashed line is where the spawns see each other.")).toBeInTheDocument();
   expect(first.getByText("The dotted lines are the walks to X this fix evens out.")).toBeInTheDocument();
   expect(first.queryByText(/a spawn sees X/)).not.toBeInTheDocument(); // the other card's line

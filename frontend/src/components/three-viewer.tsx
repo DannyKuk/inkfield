@@ -95,7 +95,7 @@ export default function ThreeViewer({
   const [showZones, setShowZones] = useState(true);
   const [loaded, setLoaded] = useState<Record<string, Object3D>>({});
   const [progress, setProgress] = useState<number | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null); // the file (version and theme) that failed
   const [attempt, setAttempt] = useState(0);
   const [saveError, setSaveError] = useState<string | null>(null);
   const cache = useRef<Record<string, Object3D>>({});
@@ -147,12 +147,12 @@ export default function ThreeViewer({
         if (stale) return;
         cache.current[key] = model;
         setLoaded({ ...cache.current });
-        setFailed((was) => (was === shown ? null : was));
+        setFailed((was) => (was === key ? null : was));
         setProgress(null);
       },
       () => {
         if (stale) return;
-        setFailed(shown);
+        setFailed(key);
         setProgress(null);
       },
     );
@@ -178,7 +178,7 @@ export default function ThreeViewer({
   const modelOf = (name: string | null) => (name === INK ? ink : name ? (loaded[fileKey(name)] ?? null) : null);
   const onScreen = modelOf(shown) ? shown : modelOf(before) ? before : themes.find((t) => loaded[fileKey(t.name)])?.name ?? null;
   const model = modelOf(onScreen);
-  const loading = themed && !loaded[fileKey(shown)] && failed !== shown;
+  const loading = themed && !loaded[fileKey(shown)] && failed !== fileKey(shown);
   const sky = onScreen === INK ? null : (themes.find((t) => t.name === onScreen)?.sky ?? DEFAULT_SKY);
 
   function chooseLook(next: string) {
@@ -340,7 +340,7 @@ export default function ThreeViewer({
             </Progress>
           </div>
         )}
-        {themed && failed === shown && !loaded[fileKey(shown)] && (
+        {themed && failed === fileKey(shown) && !loaded[fileKey(shown)] && (
           <Alert variant="destructive" className="w-full max-w-sm">
             <AlertTitle>The model {"didn't"} load</AlertTitle>
             <AlertDescription>

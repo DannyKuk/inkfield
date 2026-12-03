@@ -402,6 +402,20 @@ test("a scene rebuilt for a newer layout is downloaded again, not taken from bef
   expect(screen.getByTestId("scene")).toHaveTextContent("industrial.glb");
 });
 
+test("a download that failed for an older layout doesn't show its alert over the rebuilt scene's download", async () => {
+  const { rerender } = render(<ThreeViewer runId="r1" layout={LAYOUT} scene={SCENE} />);
+  fireEvent.click(button("Industrial"));
+  await settle(loads.list[0], "fail");
+  expect(screen.getByRole("alert")).toHaveTextContent("The model didn't load");
+
+  rerender(<ThreeViewer runId="r1" layout={LAYOUT} scene={{ ...SCENE, layout_version: 2 }} />);
+  expect(loads.list).toHaveLength(2);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.getByText("Loading the Industrial model…")).toBeInTheDocument();
+  await settle(loads.list[1]);
+  expect(screen.getByTestId("scene")).toHaveTextContent("industrial.glb");
+});
+
 test("a new question takes the viewer out of fullscreen, so its dialog can be seen", () => {
   const exit = vi.fn(async () => {});
   document.exitFullscreen = exit;

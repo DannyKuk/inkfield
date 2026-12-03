@@ -43,7 +43,7 @@ function OrbitRig({ box, top = false }: { box: Box3; top?: boolean }) {
   const invalidate = useThree((state) => state.invalidate);
   const aspect = useThree((state) => state.size.width / Math.max(state.size.height, 1));
   // Fixed at start, so a look switch keeps the view.
-  const [pose] = useState(() => (top ? topPose(box) : orbitPose(box, aspect)));
+  const [pose] = useState(() => (top ? topPose(box, aspect) : orbitPose(box, aspect)));
   const extent = Math.max(...box.getSize(new Vector3()).toArray());
 
   useLayoutEffect(() => {

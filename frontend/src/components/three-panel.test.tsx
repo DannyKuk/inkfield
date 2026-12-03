@@ -217,6 +217,50 @@ test("a scene fetched before the layout moved on is not handed over", async () =
   expect(screen.getByTestId("viewer")).toHaveTextContent("no-scene");
 });
 
+// Answers the run's GETs in turn (the last one repeats) and the scene with SCENE_3, built for layout version 3.
+function serveRuns(runs: ({ versions: { version: number }[] } | "fail")[]) {
+  const scene3 = { ...SCENE, layout_version: 3 };
+  const fetchMock = vi.fn<typeof fetch>(async (input) => {
+    const url = String(input);
+    if (url.endsWith("/runs/r1")) {
+      const next = runs.length > 1 ? runs.shift()! : runs[0];
+      return next === "fail"
+        ? new Response(JSON.stringify({ error: { code: "internal", message: "no" } }), { status: 500 })
+        : new Response(JSON.stringify({ id: "r1", layout: { version: 1 }, ...next }));
+    }
+    if (url.endsWith("/scene")) return new Response(JSON.stringify(scene3));
+    return new Response(JSON.stringify({ error: { code: "not_ready", message: "no" } }), { status: 404 });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+test("a map that couldn't be loaded offers Try again, which loads it", async () => {
+  serveRuns(["fail", { versions: [{ version: 1 }] }]);
+  render(<ThreePanel runId="r1" events={[read]} />);
+  expect(await screen.findByText("The map couldn't be loaded.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByTestId("viewer")).toHaveTextContent("no-scene");
+});
+
+test("a failed refresh doesn't call a newer scene out of date, and offers Try again", async () => {
+  serveRuns([{ versions: [{ version: 1 }, { version: 2 }] }, "fail", { versions: [{ version: 1 }, { version: 2 }, { version: 3 }] }]);
+  const { rerender } = render(<ThreePanel runId="r1" events={[read]} />);
+  await screen.findByTestId("viewer");
+
+  // A fix moves the map to version 3, but fetching it fails: the panel still holds versions 1 and 2.
+  rerender(<ThreePanel runId="r1" events={[read, done("apply")]} />);
+  expect(await screen.findByText("The map couldn't be refreshed")).toBeInTheDocument();
+
+  rerender(<ThreePanel runId="r1" events={[read, done("apply"), started, finished]} />);
+  await waitFor(() => expect(screen.getByTestId("viewer")).toHaveTextContent("desert"));
+  expect(screen.queryByText(/earlier version of the map/)).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(screen.queryByText("The map couldn't be refreshed")).not.toBeInTheDocument());
+  expect(screen.getByTestId("viewer")).toHaveTextContent("desert");
+});
+
 test("the run's newest layout reaches the viewer", async () => {
   serve({ layout: { version: 7 }, scenes: [SCENE] });
   render(<ThreePanel runId="r1" events={[read, started, finished]} />);

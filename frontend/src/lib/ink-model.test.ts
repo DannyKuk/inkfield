@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { Box3, Vector3, type BufferGeometry, type Mesh, type MeshBasicMaterial, type Object3D } from "three";
+import { Box3, Color, Vector3, type BufferGeometry, type Mesh, type MeshBasicMaterial, type Object3D } from "three";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   buildInkModel,
@@ -126,6 +126,8 @@ describe("buildKillZones", () => {
     expect(color.itemSize).toBe(4);
     expect(color.getW(0)).toBeCloseTo(0.8); // the busiest cell
     expect(color.getW(6)).toBeCloseTo(0.5); // a quarter of it
+    // Stored linear, so it renders as the token's sRGB colour.
+    expect(new Color().setRGB(color.getX(0), color.getY(0), color.getZ(0)).getHexString()).toBe("a3329b");
     expect(position.getY(0)).toBeGreaterThan(0);
     expect(new Box3().setFromBufferAttribute(position as never).max.x).toBe(4);
   });

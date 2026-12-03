@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { BoxGeometry, Box3, Group, Mesh, PerspectiveCamera, Vector3 } from "three";
 import {
   EYE_HEIGHT_M,
+  FOV_DEG,
   hideCollisionOnly,
   keepInside,
   markerPosition,
@@ -74,9 +75,26 @@ describe("camera poses", () => {
   test("top looks straight down on the middle, with the map's top edge up", () => {
     const { position, target } = topPose(box);
     expect([position.x, target.x]).toEqual([target.x, 20]);
-    expect(position.y).toBeGreaterThan(60);
     expect(position.z - target.z).toBeGreaterThan(0);
     expect(position.z - target.z).toBeLessThan(0.1);
+  });
+
+  // Half the floor seen from height h: h * tan(fov / 2) up and down, times the aspect across.
+  const seen = (height: number, aspect: number) => {
+    const half = height * Math.tan((FOV_DEG * Math.PI) / 360);
+    return { across: 2 * half * aspect, along: 2 * half };
+  };
+
+  test.each([16 / 9, 1, 0.6])("top sees the whole map in a view of aspect %d", (aspect) => {
+    const { position } = topPose(box, aspect);
+    const view = seen(position.y, aspect);
+    const size = box.getSize(new Vector3());
+    expect(view.across).toBeGreaterThanOrEqual(size.x);
+    expect(view.along).toBeGreaterThanOrEqual(size.z);
+  });
+
+  test("a narrow view puts the top camera higher", () => {
+    expect(topPose(box, 0.6).position.y).toBeGreaterThan(topPose(box, 16 / 9).position.y);
   });
 
   test("a walker is kept on the model's ground", () => {

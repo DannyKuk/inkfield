@@ -39,9 +39,9 @@ function Table({ children, role }: { children?: ReactNode; role?: "alert" }) {
   return (
     <div role={role} className="flex h-full items-center justify-center bg-background bg-graph p-6 text-center">
       {children && (
-        <p className="rounded-sm border border-foreground bg-card px-3 py-2 text-sm text-foreground shadow-sheet-sm">
+        <div className="flex flex-col items-center gap-2 rounded-sm border border-foreground bg-card px-3 py-2 text-sm text-foreground shadow-sheet-sm">
           {children}
-        </p>
+        </div>
       )}
     </div>
   );
@@ -93,7 +93,9 @@ export function ThreePanel({ runId, events }: { runId: string; events: readonly 
   const versions = results.layout.data?.versions ?? [];
   const playtest = currentPlaytest(results.playtest.data, versions);
   // The layout can move on (an edit) after the scene was fetched; an older scene is not shown then.
-  const scene = fetched.scene && versions.length ? currentScene(fetched.scene, versions) : fetched.scene;
+  // Only versions just fetched can say so: a pending or failed refresh may still hold older ones.
+  const settled = !results.layout.loading && !results.layout.failed;
+  const scene = fetched.scene && settled && versions.length ? currentScene(fetched.scene, versions) : fetched.scene;
   const questions = events.filter((e) => e.event === "question").length;
 
   let notice: ReactNode = null;
@@ -140,6 +142,19 @@ export function ThreePanel({ runId, events }: { runId: string; events: readonly 
     );
   }
 
+  const refresh = results.layout.failed && (
+    <Alert variant="destructive" className="max-w-sm">
+      <TriangleAlert />
+      <AlertTitle>{"The map couldn't be refreshed"}</AlertTitle>
+      <AlertDescription>
+        <p>The model shown may be out of date.</p>
+        <Button size="sm" variant="outline" onClick={results.layout.retry}>
+          Try again
+        </Button>
+      </AlertDescription>
+    </Alert>
+  );
+
   const body =
     layout || scene ? (
       <SceneErrorBoundary>
@@ -148,12 +163,28 @@ export function ThreePanel({ runId, events }: { runId: string; events: readonly 
           scene={scene ?? null}
           layout={layout}
           killZones={playtest?.kill_zones ?? null}
-          notice={notice}
+          notice={
+            <>
+              {refresh}
+              {notice}
+            </>
+          }
           interrupt={questions}
         />
       </SceneErrorBoundary>
     ) : (
-      <Table>{results.layout.failed ? "The map couldn't be loaded." : "The model appears here once the map is read."}</Table>
+      <Table>
+        {results.layout.failed ? (
+          <>
+            <p>{"The map couldn't be loaded."}</p>
+            <Button size="sm" variant="outline" onClick={results.layout.retry}>
+              Try again
+            </Button>
+          </>
+        ) : (
+          <p>The model appears here once the map is read.</p>
+        )}
+      </Table>
     );
 
   return (

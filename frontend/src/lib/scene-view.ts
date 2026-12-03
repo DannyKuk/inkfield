@@ -18,6 +18,12 @@ export function themeLabel(name: string): string {
 }
 
 export const FOV_DEG = 55;
+const HALF_FOV_TAN = Math.tan((FOV_DEG * Math.PI) / 360);
+
+/** How far back a camera stands so a width of `width` metres (plus a margin) fits across the view. */
+function fitWidth(width: number, aspect: number): number {
+  return (1.1 * width) / 2 / (HALF_FOV_TAN * Math.max(aspect, 0.1));
+}
 
 /**
  * The model is y-up and layout (x, y) is glTF (x, z): the map's bottom edge faces +z.
@@ -27,20 +33,20 @@ export function orbitPose(box: Box3, aspect = 16 / 9): Pose {
   const size = box.getSize(new Vector3());
   const target = box.getCenter(new Vector3());
   target.y = 0;
-  const fitWidth = (1.1 * size.x) / 2 / (Math.tan((FOV_DEG * Math.PI) / 360) * Math.max(aspect, 0.1));
-  const distance = Math.max(0.95 * Math.max(size.x, size.z, 1), fitWidth);
+  const distance = Math.max(0.95 * Math.max(size.x, size.z, 1), fitWidth(size.x, aspect));
   const lift = Math.sin(0.9) * distance;
   const back = Math.cos(0.9) * distance;
   return { position: new Vector3(target.x, lift, target.z + back), target };
 }
 
-/** Straight down on the middle of the map, high enough to see all of it. */
-export function topPose(box: Box3): Pose {
+/** Straight down on the middle of the map, high enough to see all of it in a view of this `aspect`. */
+export function topPose(box: Box3, aspect = 16 / 9): Pose {
   const size = box.getSize(new Vector3());
   const target = box.getCenter(new Vector3());
   target.y = 0;
+  const height = Math.max((1.1 * Math.max(size.z, 1)) / 2 / HALF_FOV_TAN, fitWidth(size.x, aspect));
   // A hair toward +z, so the map's top edge is at the top of the screen.
-  return { position: new Vector3(target.x, 1.1 * Math.max(size.x, size.z, 1), target.z + 0.01), target };
+  return { position: new Vector3(target.x, height, target.z + 0.01), target };
 }
 
 /** Eye height at the spawn (or the middle of the map), looking at the middle of the map. */

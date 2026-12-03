@@ -2,6 +2,7 @@ import {
   BoxGeometry,
   BufferGeometry,
   CanvasTexture,
+  Color,
   CylinderGeometry,
   DoubleSide,
   EdgesGeometry,
@@ -254,7 +255,8 @@ export function buildKillZones(zones: KillZones, size: readonly [number, number]
   if (!cells.length) return null;
   const positions: number[] = [];
   const colors: number[] = [];
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
+  // Vertex colours are linear, like a material's colour after three.js converts it.
+  const { r, g, b } = new Color(color);
   const lift = 0.02;
   for (const cell of cells) {
     const [x0, z0, x1, z1] = [cell.x, cell.y, cell.x + cell.w, cell.y + cell.h];

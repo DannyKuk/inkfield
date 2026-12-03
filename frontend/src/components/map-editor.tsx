@@ -183,8 +183,8 @@ export function MapEditor({
   lockReason?: string | null;
   /** A short fact for the status line, such as the map version being edited. */
   statusNote?: string;
-  /** The side panel under the rules, where the live 3D preview goes. */
-  preview?: ReactNode;
+  /** The side panel under the rules, where the live 3D preview goes; a function gets the draft as it is now. */
+  preview?: ReactNode | ((draft: Draft) => ReactNode);
   /** The editor sits in a page that has a set height: the map scales to the space left, and Save stays in view. */
   fill?: boolean;
 }) {
@@ -430,7 +430,7 @@ export function MapEditor({
           className={cn("flex min-w-0 flex-col gap-3 *:shrink-0", fill && "wide:min-h-0 wide:overflow-y-auto")}
         >
           <EditorRules live={live} onRetry={live.retry} botsAfter={saveLabel} />
-          {preview}
+          {typeof preview === "function" ? preview(draft) : preview}
         </div>
       </div>
 

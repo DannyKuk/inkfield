@@ -3,6 +3,14 @@ import { expect, test, vi } from "vitest";
 import type { RunEvent } from "@/lib/api";
 import { RunMap as MapPanel, api, done, fetchMock, layoutV2, played, runBody, setupMapApi } from "./map-panel.fixtures";
 
+// jsdom has no WebGL: the scene is a stand-in that counts the walls of the model it was given.
+vi.mock("@/components/three-scene", () => ({
+  default: ({ model }: { model: { children: { name: string }[] } }) => (
+    <div data-testid="preview-scene">{model.children.filter((c) => c.name === "wall").length} walls</div>
+  ),
+}));
+vi.mock("@/lib/webgl", () => ({ useWebgl: () => true }));
+
 setupMapApi();
 
 test("Edit map swaps the editor in for the map and rules; Cancel with no edits brings them back", async () => {
@@ -147,13 +155,38 @@ test.each([
   else expect(save).toBeDisabled();
 });
 
-test("the editor has a tool bar, the canvas, the rules and a marked spot for the 3D preview", async () => {
+test("the editor has a tool bar, the canvas, the rules and the live 3D preview", async () => {
   render(<MapPanel runId="r1" events={done} />);
   await screen.findByRole("region", { name: "Rule results" });
   fireEvent.click(screen.getByRole("button", { name: "Edit map" }));
   expect(screen.getByRole("toolbar", { name: "Editor tools" })).toBeInTheDocument();
   expect(screen.getByRole("region", { name: "Rules" })).toHaveTextContent("Bots: not run yet. They play after Save and re-check.");
   expect(screen.getByRole("region", { name: "3D preview" })).toBeInTheDocument();
+  expect(await screen.findByTestId("preview-scene")).toHaveTextContent("1 walls");
   expect(screen.getByTestId("editor-status")).toHaveTextContent("editing map v1");
 });
 
+
+test("the 3D preview follows an edit on the canvas, and Cancel leaves no preview behind", async () => {
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
+    left: 0, top: 0, width: 840, height: 640, right: 840, bottom: 640, x: 0, y: 0, toJSON: () => ({}),
+  });
+  const tap = (x: number, y: number) => {
+    const at = { clientX: (x + 2) * 10, clientY: (y + 2) * 10, button: 0, pointerId: 1 };
+    fireEvent.pointerDown(screen.getByTestId("map-editor-canvas"), at);
+    fireEvent.pointerUp(screen.getByTestId("map-editor-canvas"), at);
+  };
+  render(<MapPanel runId="r1" events={done} />);
+  await screen.findByRole("region", { name: "Rule results" });
+  fireEvent.click(screen.getByRole("button", { name: "Edit map" }));
+  expect(await screen.findByTestId("preview-scene")).toHaveTextContent("1 walls");
+  fireEvent.click(screen.getByRole("button", { name: "Wall" }));
+  tap(50, 40);
+  tap(60, 40);
+  await waitFor(() => expect(screen.getByTestId("preview-scene")).toHaveTextContent("2 walls"));
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+  expect(await screen.findByTestId("map-2d")).toBeInTheDocument();
+  expect(screen.queryByTestId("preview-scene")).not.toBeInTheDocument();
+  vi.restoreAllMocks();
+});

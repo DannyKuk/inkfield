@@ -10,11 +10,12 @@ import { Progress } from "@/components/ui/progress";
 import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { createApi, type KillZones, type Scene } from "@/lib/api";
-import { buildInkModel, buildKillZones, disposeModel, readInkPalette, type InkPalette } from "@/lib/ink-model";
+import { buildInkModel, buildKillZones, disposeModel } from "@/lib/ink-model";
 import type { Layout } from "@/lib/layout";
 import { loadModel } from "@/lib/load-model";
 import { layoutProblem } from "@/lib/map-2d";
 import { themeLabel } from "@/lib/scene-view";
+import { useInkPalette } from "@/lib/use-ink-palette";
 import { cn } from "@/lib/utils";
 
 export const INK = "ink";
@@ -29,22 +30,6 @@ const HINTS: Record<ViewMode, string> = {
 };
 const CHIP = "rounded-sm border border-foreground bg-card text-foreground shadow-sheet-sm";
 const SHEET = "border border-foreground bg-card text-card-foreground shadow-sheet";
-
-/** The page's ink colours, read again when the light/dark class on the page changes. */
-function useInkPalette(): InkPalette {
-  const [palette, setPalette] = useState(readInkPalette);
-  useEffect(() => {
-    const observer = new MutationObserver(() =>
-      setPalette((was) => {
-        const now = readInkPalette();
-        return JSON.stringify(now) === JSON.stringify(was) ? was : now;
-      }),
-    );
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    return () => observer.disconnect();
-  }, []);
-  return palette;
-}
 
 /** Fullscreen for one element; `supported` is false where the browser has none (iPhone Safari). */
 function useFullscreen(interrupt: unknown) {

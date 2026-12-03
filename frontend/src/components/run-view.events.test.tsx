@@ -6,6 +6,7 @@ import { RunView } from "./run-view";
 // The real events hook and timeline, with only the browser's EventSource and fetch replaced.
 vi.mock("@/components/three-panel", () => ({ ThreePanel: () => <div>3D test scene</div> }));
 vi.mock("@/lib/webgl", () => ({ useWebgl: () => true }));
+vi.mock("@/components/three-scene", () => ({ default: () => <div>Editor preview scene</div> })); // no WebGL in jsdom
 
 class FakeEventSource {
   static instances: FakeEventSource[] = [];

@@ -441,3 +441,32 @@ test("a fence approved in the Openings step waits for its own bots and rule resu
   expect(await screen.findByRole("region", { name: "Bots" })).toBeInTheDocument();
   expect(screen.queryByText("Waiting for the bots…")).not.toBeInTheDocument();
 });
+
+test("the plan opened large has Kill zones and Edit map in its title row, sharing the sheet's state", async () => {
+  render(<MapPanel runId="r1" events={played} />);
+  await screen.findByRole("region", { name: "Bots" });
+  fireEvent.click(screen.getByRole("button", { name: "Open the plan large" }));
+  const large = await screen.findByRole("dialog");
+  fireEvent.click(within(large).getByRole("button", { name: "Kill zones" }));
+  expect(within(large).getByRole("button", { name: "Kill zones" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(large).getAllByTestId("map-2d")[0].querySelectorAll('[data-kind="kill-zone"]')).toHaveLength(2);
+  fireEvent.keyDown(large, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.getByRole("button", { name: "Kill zones" })).toHaveAttribute("aria-pressed", "true"); // the small sheet too
+  expect(killCells()).toHaveLength(2);
+
+  fireEvent.click(screen.getByRole("button", { name: "Open the plan large" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Edit map" }));
+  expect(await screen.findByRole("region", { name: "Map editor" })).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+test("in the large plan, Edit map is off with the reason while the run waits", async () => {
+  const reason = "Approve or skip the round first";
+  render(<MapPanel runId="r1" events={played} lockReason={reason} />);
+  await screen.findByRole("region", { name: "Rule results" });
+  fireEvent.click(screen.getByRole("button", { name: "Open the plan large" }));
+  const edit = within(await screen.findByRole("dialog")).getByRole("button", { name: "Edit map" });
+  expect(edit).toBeDisabled();
+  expect(edit).toHaveAccessibleDescription(reason);
+});

@@ -155,10 +155,11 @@ test("win rates read as a percentage with the interval, one decimal", () => {
   expect(rateText(null, null)).toBe("no decided rounds");
 });
 
-test("a rate just outside the fair band never reads as 45 or 55", () => {
+test("a rate just outside the fair band never reads as inside it", () => {
   expect(rateText(0.552, null)).toBe("55.2%");
   expect(rateText(0.448, null)).toBe("44.8%");
-  expect(rateText(0.55, null)).toBe("55.00%");
+  expect(rateText(0.55, null)).toBe("55.0%"); // on the edge is fair
+  expect(rateText(1795 / 3989, null)).toBe("44.999%"); // just under the band never reads as 45.0 or 45.00
   expect(rateText(0.5504, null)).toBe("55.04%"); // would be "55.0%" with one decimal
 });
 

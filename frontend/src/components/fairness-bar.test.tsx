@@ -16,12 +16,26 @@ test.each([
   expect(fairness(rate)).toBe(word);
 });
 
-test("one decimal, two only where one would read as the band's edge", () => {
+test("one decimal; outside the band, more until the number is outside it too, so it never contradicts the word", () => {
   expect(percent(0.531)).toBe("53.1");
   expect(percent(0.5)).toBe("50.0");
-  expect(percent(0.55004)).toBe("55.00");
+  expect(percent(0.55)).toBe("55.0"); // on the edge is fair
+  expect(percent(0.45)).toBe("45.0");
+  expect(percent(0.549996)).toBe("55.0"); // fair, and 55.0 is fair too
+  expect(percent(0.55004)).toBe("55.004");
   expect(percent(0.5504)).toBe("55.04");
   expect(percent(0.4496)).toBe("44.96");
+  expect(percent(1795 / 3989)).toBe("44.999"); // 0.449987
+  for (const rate of [1795 / 3989, 0.55004, 0.5500001, 0.4499999, 0.44999999999]) {
+    const shown = Number(percent(rate)) / 100;
+    expect(fairness(shown), `${rate} shown as ${percent(rate)}`).toBe(fairness(rate));
+  }
+});
+
+test("a rate just outside the band shows a number outside it next to its word", () => {
+  render(<FairnessBar label="Team A wins" rate={1795 / 3989} interval={[0.434, 0.465]} />);
+  expect(screen.getByText("Leans B")).toBeInTheDocument();
+  expect(screen.getByText("44.999%")).toBeInTheDocument();
 });
 
 const part = (name: string) => document.querySelector(`[data-part="${name}"]`) as HTMLElement;

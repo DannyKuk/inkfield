@@ -11,7 +11,9 @@ vi.mock("@/lib/use-sketch-floor", async (original) => ({
   useSketchTexture: () => null,
 }));
 vi.mock("@/components/three-scene", () => ({
-  default: ({ notes }: { notes: unknown[] }) => <div data-testid="scene" data-tracked={notes.length} />,
+  default: ({ notes, dots }: { notes: unknown[]; dots: unknown[] }) => (
+    <div data-testid="scene" data-tracked={notes.length} data-dots={dots.length} />
+  ),
 }));
 
 const LAYOUT: Layout = JSON.parse(
@@ -93,4 +95,31 @@ test("without rule results there are no notes", () => {
   render(<ThreeViewer runId="r1" layout={LAYOUT} />);
   expect(chips()).toHaveLength(0);
   expect(screen.queryByRole("button", { name: "Notes" })).not.toBeInTheDocument();
+});
+
+const dotButtons = () => screen.queryAllByRole("button", { name: /is here/ });
+
+test("every failed rule has a dot at its own spot, apart from the chip, and a click on it picks the rule", () => {
+  const onPickRule = vi.fn();
+  const far = [rule(1, { location: [[5, 5]] }), rule(4, { kind: "suggest", location: [[6, 5], [60, 40]] })];
+  const { rerender } = render(<ThreeViewer runId="r1" layout={LAYOUT} rules={far} onPickRule={onPickRule} />);
+  expect(dotButtons().map((d) => d.textContent)).toEqual(["1", "4"]); // rule 4 has two points: one dot between them
+  expect(screen.getByTestId("scene")).toHaveAttribute("data-dots", "2");
+  fireEvent.click(screen.getByRole("button", { name: "Rule 1 is here (must)" }));
+  expect(onPickRule).toHaveBeenCalledWith(1);
+  rerender(<ThreeViewer runId="r1" layout={LAYOUT} rules={far} pickedRule={1} onPickRule={onPickRule} />);
+  expect(screen.getByRole("button", { name: "Rule 1 is here (must)" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("dots go with the notes: hidden by the Notes switch and while walking", () => {
+  render(<ThreeViewer runId="r1" layout={LAYOUT} rules={RULES} />);
+  expect(dotButtons()).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Notes" }));
+  expect(dotButtons()).toHaveLength(0);
+  expect(screen.getByTestId("scene")).toHaveAttribute("data-dots", "0");
+  fireEvent.click(screen.getByRole("button", { name: "Notes" }));
+  fireEvent.click(screen.getByRole("button", { name: "Walk" }));
+  expect(dotButtons()).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "Orbit" }));
+  expect(dotButtons()).toHaveLength(1);
 });

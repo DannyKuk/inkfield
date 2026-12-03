@@ -3,7 +3,7 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, type MutableRefObject } from "react";
 import { Vector3, type Camera } from "three";
-import { LINE_HEIGHT_PX, PIN_PX, type InkNote } from "@/lib/ink-notes";
+import { LINE_HEIGHT_PX, PIN_PX, type InkDot, type InkNote } from "@/lib/ink-notes";
 
 const TOP_PX = 56; // the toolbar
 const BOTTOM_PX = 6; // a chip may cover the hint under the model
@@ -38,15 +38,24 @@ export function notePlace(note: InkNote, camera: Camera, size: { width: number; 
 /** Moves the note boxes onto their spots each frame; the boxes themselves are page elements. */
 export function NoteTracker({
   notes,
+  dots = [],
   boxes,
 }: {
   notes: readonly InkNote[];
+  dots?: readonly InkDot[];
   boxes: MutableRefObject<Map<string, HTMLElement>>;
 }) {
   const invalidate = useThree((state) => state.invalidate);
   // The boxes appear after the scene's first frame; ask for another so they are placed.
-  useEffect(() => invalidate(), [invalidate, notes]);
+  useEffect(() => invalidate(), [invalidate, notes, dots]);
   useFrame(({ camera, size }) => {
+    for (const dot of dots) {
+      const box = boxes.current.get(dot.key);
+      if (!box) continue;
+      const place = notePlace({ key: dot.key, x: dot.x, y: dot.y, lines: [] }, camera, size);
+      box.style.transform = `translate(${place.x}px, ${place.y}px)`;
+      box.style.visibility = place.behind ? "hidden" : "visible";
+    }
     for (const note of notes) {
       const box = boxes.current.get(note.key);
       if (!box) continue;

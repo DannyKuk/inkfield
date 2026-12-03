@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import { InkNoteLayer, NoteChip } from "./ink-notes";
-import type { InkNote } from "@/lib/ink-notes";
+import { InkNoteLayer, NoteChip, RuleDot } from "./ink-notes";
+import type { InkDot, InkNote } from "@/lib/ink-notes";
 
 const NOTE: InkNote = {
   key: "2-4",
@@ -88,4 +88,59 @@ test("a box placed by the scene keeps its place when the pick changes", () => {
   boxes.current.get("9")!.style.transform = "translate(120px, 80px)";
   rerender(layer(9, boxes));
   expect(boxes.current.get("9")!.style.transform).toBe("translate(120px, 80px)");
+});
+
+const DOT: InkDot = { key: "dot-9-0", id: 9, kind: "must", x: 50, y: 20 };
+const SOFT: InkDot = { key: "dot-4-0", id: 4, kind: "suggest", x: 40, y: 30 };
+
+test("a dot is the rule's number in a badge like the 2D map's: solid red for a must, dashed amber for a suggestion", () => {
+  render(
+    <>
+      <RuleDot dot={DOT} picked={false} />
+      <RuleDot dot={SOFT} picked={false} />
+    </>,
+  );
+  const must = screen.getByRole("button", { name: "Rule 9 is here (must)" });
+  expect(must).toHaveTextContent("9");
+  expect(must).toHaveClass("border-destructive", "bg-card", "font-mono");
+  expect(must).not.toHaveClass("border-dashed");
+  expect(screen.getByRole("button", { name: "Rule 4 is here (suggest)" })).toHaveClass("border-should", "border-dashed");
+});
+
+test("clicking a dot picks its rule; a picked dot is tinted and says so", () => {
+  const onPick = vi.fn();
+  const { rerender } = render(<RuleDot dot={DOT} picked={false} onPick={onPick} />);
+  fireEvent.click(screen.getByRole("button"));
+  expect(onPick).toHaveBeenCalledWith(9);
+  rerender(<RuleDot dot={DOT} picked onPick={onPick} />);
+  const dot = screen.getByRole("button");
+  expect(dot).toHaveAttribute("aria-pressed", "true");
+  expect(dot).toHaveClass("bg-tint-must", "ring-destructive");
+});
+
+test("pressing a dot does not start an orbit drag", () => {
+  const outer = vi.fn();
+  render(
+    <div onPointerDown={outer}>
+      <RuleDot dot={DOT} picked={false} />
+    </div>,
+  );
+  fireEvent.pointerDown(screen.getByRole("button"));
+  expect(outer).not.toHaveBeenCalled();
+});
+
+test("dots are handed to the scene by key like the notes, stand over the chips, and the picked one over the others", () => {
+  const boxes = { current: new Map<string, HTMLElement>() };
+  const view = (picked: number | null) => <InkNoteLayer notes={[NOTE, OTHER]} dots={[DOT, SOFT]} picked={picked} boxes={boxes} />;
+  const { rerender, unmount } = render(view(null));
+  expect([...boxes.current.keys()].sort()).toEqual(["2-4", "9", "dot-4-0", "dot-9-0"]);
+  const z = (key: string) => Number(boxes.current.get(key)!.style.zIndex);
+  expect(z("dot-9-0")).toBeGreaterThan(Math.max(z("2-4"), z("9")));
+  expect(z("dot-9-0")).toBe(z("dot-4-0"));
+  rerender(view(9));
+  expect(z("dot-9-0")).toBeGreaterThan(z("dot-4-0"));
+  rerender(view(4));
+  expect(z("dot-4-0")).toBeGreaterThan(z("dot-9-0"));
+  unmount();
+  expect(boxes.current.size).toBe(0);
 });

@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, type MutableRefObject } from "react";
-import { CHIP_WIDTH_PX, LINE_HEIGHT_PX, PIN_PX, type InkNote } from "@/lib/ink-notes";
+import { CHIP_WIDTH_PX, DOT_PX, LINE_HEIGHT_PX, PIN_PX, type InkDot, type InkNote } from "@/lib/ink-notes";
 import { cn } from "@/lib/utils";
 
 const Z_BASE = 5;
 const Z_PICKED = 9; // the picked note over its neighbours; the layer itself stays under the toolbar
+const Z_DOT = 12; // dots over the chips: they say where a rule is
+const Z_DOT_PICKED = 14;
 
 /**
  * A paper chip with one handwritten line per failed rule (a coloured bar: red must, amber suggest) and a
@@ -56,17 +58,48 @@ export function NoteChip({
   );
 }
 
+/** A rule's own spot: a numbered dot like the 2D map's badge (solid red for a must, dashed amber for a suggestion). */
+export function RuleDot({ dot, picked, onPick }: { dot: InkDot; picked: boolean; onPick?: (id: number) => void }) {
+  const must = dot.kind === "must";
+  return (
+    <button
+      type="button"
+      aria-pressed={picked}
+      aria-label={`Rule ${dot.id} is here (${dot.kind})`}
+      data-dot={dot.id}
+      data-must={must}
+      className={cn(
+        "pointer-events-auto grid -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full border-[1.5px] font-mono text-[9px] leading-none font-semibold text-foreground outline-none",
+        "focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        must ? "border-destructive" : "border-dashed border-should",
+        picked ? (must ? "bg-tint-must" : "bg-tint-should") : "bg-card",
+        picked && "ring-2 ring-offset-1",
+        picked && (must ? "ring-destructive" : "ring-should"),
+      )}
+      style={{ width: DOT_PX, height: DOT_PX }}
+      onClick={() => onPick?.(dot.id)}
+      // Orbit would take the press as a drag start.
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      {dot.id}
+    </button>
+  );
+}
+
 /**
  * The notes over the model, as page elements (not drawn by WebGL): readable at any turn and zoom, in both themes.
  * Each box is put on its spot by the scene each frame (`boxes` holds them by key); until then it waits off screen.
  */
 export function InkNoteLayer({
   notes,
+  dots = [],
   picked,
   onPick,
   boxes,
 }: {
   notes: readonly InkNote[];
+  /** Each failed rule's own spot. */
+  dots?: readonly InkDot[];
   picked: number | null;
   onPick?: (id: number) => void;
   boxes: MutableRefObject<Map<string, HTMLElement>>;
@@ -92,6 +125,16 @@ export function InkNoteLayer({
           }}
         >
           <NoteChip note={note} picked={picked} onPick={onPick} />
+        </div>
+      ))}
+      {dots.map((dot) => (
+        <div
+          key={dot.key}
+          ref={register(dot.key)}
+          className="absolute top-0 left-0"
+          style={{ transform: "translate(-9999px, -9999px)", zIndex: dot.id === picked ? Z_DOT_PICKED : Z_DOT }}
+        >
+          <RuleDot dot={dot} picked={dot.id === picked} onPick={onPick} />
         </div>
       ))}
     </div>

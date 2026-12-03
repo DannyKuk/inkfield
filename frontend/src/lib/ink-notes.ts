@@ -1,5 +1,5 @@
 import type { Point, RuleResult } from "@/lib/api";
-import { sortRules } from "@/lib/map-2d";
+import { planRuleMarks, sortRules } from "@/lib/map-2d";
 import { FOV_DEG } from "@/lib/scene-view";
 
 /** One failed rule's line on a note. */
@@ -61,11 +61,11 @@ export function inkNotes(
 
   const clusters = sortRules((rules ?? []).filter((r) => !r.passed && r.location?.length)).map((rule) => {
     const [x, y] = anchor(rule.location, size);
-    return { spots: [[x, y]] as Point[], x, y, lines: [{ id: rule.id, text: `${rule.id}. ${rule.name}`, kind: rule.kind }] };
+    return { spots: [[x, y]] as Point[], x, y, rules: [rule] };
   });
 
   // A chip stands up from its spot: its height is its lines and its pin.
-  const height = (c: (typeof clusters)[number]) => noteHeightM(c.lines.length, size);
+  const height = (c: (typeof clusters)[number]) => noteHeightM(c.rules.length, size);
   for (let merged = true; merged; ) {
     merged = false;
     outer: for (let i = 0; i < clusters.length; i++) {
@@ -75,7 +75,7 @@ export function inkNotes(
         const overlap = Math.abs(a.x - b.x) < widthM && a.y - height(a) < b.y && b.y - height(b) < a.y;
         if (!overlap) continue;
         a.spots.push(...b.spots);
-        a.lines.push(...b.lines);
+        a.rules.push(...b.rules);
         a.x = a.spots.reduce((sum, s) => sum + s[0], 0) / a.spots.length;
         a.y = a.spots.reduce((sum, s) => sum + s[1], 0) / a.spots.length;
         clusters.splice(j, 1);
@@ -84,5 +84,36 @@ export function inkNotes(
       }
     }
   }
-  return clusters.map(({ x, y, lines }) => ({ key: lines.map((l) => l.id).join("-"), x, y, lines }));
+  // However the merges went, a chip reads as the sheet does: musts first, then by number.
+  return clusters.map(({ x, y, rules: members }) => {
+    const lines = sortRules(members).map((r) => ({ id: r.id, text: `${r.id}. ${r.name}`, kind: r.kind }));
+    return { key: lines.map((l) => l.id).join("-"), x, y, lines };
+  });
+}
+
+/** A failed rule's own spot, drawn as a numbered dot like the 2D map's badge. */
+export interface InkDot {
+  key: string;
+  id: number;
+  kind: RuleResult["kind"];
+  x: number;
+  y: number;
+}
+
+export const DOT_PX = 16;
+
+/**
+ * One dot per place of each failed rule, where the 2D map puts its badge (one point, that point; two, the middle;
+ * three or more, each), moved apart so dots do not sit on each other. A note's pin may point at the middle of
+ * several rules; the dots say where each one is.
+ */
+export function inkDots(rules: readonly RuleResult[] | undefined, size: readonly [number, number]): InkDot[] {
+  const radiusM = (DOT_PX / 2) * metresPerPixel(size);
+  return planRuleMarks(rules ?? [], radiusM, { size }).badges.map(({ rule, at }, i) => ({
+    key: `dot-${rule.id}-${i}`,
+    id: rule.id,
+    kind: rule.kind,
+    x: at[0],
+    y: at[1],
+  }));
 }

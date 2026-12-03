@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
+import { Sheet } from "@/components/sheet";
+import { EditTakeover } from "@/components/edit-takeover";
 import { FixProgress } from "@/components/fix-progress";
-import { MapPanel } from "@/components/map-panel";
+import { BotsPanel, MapPanel } from "@/components/map-panel";
 import { QuestionDialog } from "@/components/question-dialog";
 import { RoundHistory } from "@/components/round-history";
 import { StageTimeline } from "@/components/stage-timeline";
@@ -13,16 +15,19 @@ import { editLock } from "@/lib/editor/edit-lock";
 import { deriveFixRound } from "@/lib/fix-progress";
 import { normalizeQuestion } from "@/lib/question";
 import { useRunEvents } from "@/lib/use-run-events";
+import { useRunResults } from "@/lib/use-run-results";
 import { useStopFixing } from "@/lib/use-stop-fixing";
 
-// One run: the timeline and panels fill in as its events arrive.
+// One run: the timeline and sheets fill in as its events arrive.
 export function RunView({ runId }: { runId: string }) {
   const run = useRunEvents(runId);
+  const results = useRunResults(runId, run.events);
   const question = run.question ? normalizeQuestion(run.question) : null;
   // Keyed by question id, so each new question starts open and unsent.
   const [hidden, setHidden] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [editBase, setEditBase] = useState<number | null>(null); // the layout version the editor opened on
 
   async function answer(interruptId: string, text: string): Promise<boolean> {
     setSent(interruptId);
@@ -39,12 +44,14 @@ export function RunView({ runId }: { runId: string }) {
 
   const stop = useStopFixing(runId, question, failed, answer);
   const fixRound = deriveFixRound(run.events);
+  const lockReason = editLock(question);
+  const editing = editBase !== null && !!results.layout.data;
 
   return (
     <>
       <AppShell
         timeline={
-          <div className="flex flex-col gap-3">
+          <>
             <StageTimeline
               events={run.events}
               state={run.state}
@@ -53,11 +60,31 @@ export function RunView({ runId }: { runId: string }) {
               stopping={stop.hideQuestion}
             />
             {fixRound && <FixProgress view={fixRound} stopping={stop.requested} onStop={stop.request} onKeep={stop.cancel} />}
-          </div>
+          </>
         }
-        map={<MapPanel runId={runId} events={run.events} onSaved={run.reopen} lockReason={editLock(question)} />}
         viewer={<ThreePanel runId={runId} events={run.events} />}
+        plan={
+          <Sheet title="Plan" label="2D map">
+            <div className="p-3.5">
+              <MapPanel events={run.events} results={results} lockReason={lockReason} onEdit={setEditBase} />
+            </div>
+          </Sheet>
+        }
+        bots={<BotsPanel events={run.events} results={results} />}
         history={<RoundHistory runId={runId} events={run.events} />}
+        takeover={
+          editing ? (
+            <EditTakeover
+              runId={runId}
+              events={run.events}
+              results={results}
+              baseVersion={editBase}
+              lockReason={lockReason}
+              onClose={() => setEditBase(null)}
+              onSaved={run.reopen}
+            />
+          ) : undefined
+        }
       />
       {question && !stop.hideQuestion && (
         <QuestionDialog

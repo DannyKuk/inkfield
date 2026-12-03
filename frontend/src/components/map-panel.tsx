@@ -1,23 +1,21 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Sheet } from "@/components/sheet";
 import { Map2d, MapLegend } from "@/components/map-2d";
-import { MapEditor } from "@/components/map-editor";
 import { RuleList } from "@/components/rule-list";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CardDescription } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { createApi, type Playtest, type RunEvent, type RunVersion } from "@/lib/api";
+import type { Playtest, RunEvent, RunVersion } from "@/lib/api";
 import { currentCheck, currentPlaytest, layoutProblem, rateText } from "@/lib/map-2d";
 import { deriveTimeline } from "@/lib/run-stages";
-import { useRunResults } from "@/lib/use-run-results";
+import type { RunResults } from "@/lib/use-run-results";
 
 const EMPTY = "The map appears here once the sketch is read.";
 const LOADING_DRAWN = "Loading the map…";
-const RUNNING = "Save once the run has finished or stopped";
-const STALE = "The map changed since you opened the editor";
 
 function Problem({ title, text, onRetry }: { title: string; text: string; onRetry?: () => void }) {
   return (
@@ -67,27 +65,27 @@ function stageAfterLastFix(events: readonly RunEvent[], stage: string): boolean 
   return last(stage) > Math.max(last("apply"), last("apply_fence"), edited);
 }
 
-/** The 2D panel: the map from the layout, with the rule results and kill zones on it once they match it. */
+function useStages(events: readonly RunEvent[]) {
+  const timeline = useMemo(() => deriveTimeline(events), [events]);
+  return { timeline, stage: (key: string) => timeline.stages.find((s) => s.key === key)?.status };
+}
+
+/** The plan sheet's content: the map from the layout, with the rule results on it once they match it. */
 export function MapPanel({
-  runId,
   events,
-  baseUrl,
-  onSaved,
+  results,
   lockReason,
+  onEdit,
 }: {
-  runId: string;
   events: readonly RunEvent[];
-  baseUrl?: string;
+  results: RunResults;
   /** Why the map can't be edited now (an approval or a question waits); null or missing when it can. */
   lockReason?: string | null;
-  /** Called after an edit was saved and the run went on, so the event stream can be opened again. */
-  onSaved?: () => void;
+  /** Opens the editor on the given layout version. */
+  onEdit?: (version: number) => void;
 }) {
-  const results = useRunResults(runId, events, baseUrl);
-  const timeline = useMemo(() => deriveTimeline(events), [events]);
+  const { stage } = useStages(events);
   const [picked, setPicked] = useState<number | null>(null);
-  const [editBase, setEditBase] = useState<number | null>(null); // the layout version the editor opened on
-  const stage = (key: string) => timeline.stages.find((s) => s.key === key)?.status;
 
   const { layout } = results;
   if (!layout.data) {
@@ -121,64 +119,13 @@ export function MapPanel({
     (top, v) => (!top || v.version > top.version ? v : top),
     null,
   );
-
-  if (editBase !== null) {
-    const api = createApi({ baseUrl });
-    // A newer version (an applied fix) means these edits can never be saved; the user reopens on it instead.
-    const stale = !!newest && newest.version > editBase;
-    const running = !timeline.finished && !timeline.error && !timeline.stoppedAs;
-    const saveLock = stale ? STALE : (lockReason ?? (running ? RUNNING : null));
-    return (
-      <div className="flex flex-col gap-3">
-        {stale && (
-          <Alert>
-            <AlertTitle>{STALE}</AlertTitle>
-            <AlertDescription>
-              A fix was applied, so these edits can&apos;t be saved on it. They stay here for you to look at. To
-              edit the new map, press Cancel, then Edit map.
-            </AlertDescription>
-          </Alert>
-        )}
-        <MapEditor
-          layout={layout.data.layout}
-          baseUrl={baseUrl}
-          photoUrl={api.sketchUrl(runId)}
-          onCancel={() => setEditBase(null)}
-          restart={!!timeline.error || !!timeline.stoppedAs}
-          lockReason={saveLock}
-          onSave={async (edited) => {
-            await api.saveLayout(runId, edited, editBase);
-            setEditBase(null);
-            onSaved?.();
-          }}
-        />
-      </div>
-    );
-  }
   const check = currentCheck(results.check.data, layout.data.versions);
   // A check made on an older layout is waiting to be redone: no markers until it is.
   const checkFailed = stage("check") === "failed" || (results.check.failed && !check);
   // Check is done and nothing is on its way, yet its results are for another layout: say so.
   const outOfDate =
     !check && !checkFailed && stageAfterLastFix(events, "check") && stage("check") === "done" && !results.check.loading && !layout.loading;
-
   const playtest = currentPlaytest(results.playtest.data, layout.data.versions);
-  const playtestFailed = stage("playtest") === "failed" || (results.playtest.failed && !playtest);
-  const playtestOutOfDate =
-    !playtest &&
-    !playtestFailed &&
-    stageAfterLastFix(events, "playtest") &&
-    stage("playtest") === "done" &&
-    !results.playtest.loading &&
-    !layout.loading;
-  // Bots are on their way: from the first rule check on, until the newest playtest has finished.
-  const botsComing =
-    results.playtest.loading ||
-    (!timeline.stoppedAs &&
-      !timeline.error &&
-      !timeline.finished &&
-      stage("check") !== "not_started" &&
-      !stageAfterLastFix(events, "playtest"));
 
   return (
     <div className="flex flex-col gap-3">
@@ -204,7 +151,7 @@ export function MapPanel({
             size="sm"
             disabled={!!lockReason}
             aria-describedby={lockReason ? "edit-locked" : undefined}
-            onClick={() => setEditBase(newest?.version ?? 1)}
+            onClick={() => onEdit?.(newest?.version ?? 1)}
           >
             Edit map
           </Button>
@@ -218,32 +165,6 @@ export function MapPanel({
         onSelect={(id) => setPicked((now) => (now === id ? null : id))}
       />
       <MapLegend killZones={!!playtest} />
-      {playtest ? (
-        <BotsLine playtest={playtest} />
-      ) : playtestOutOfDate && !layout.failed ? (
-        <Problem
-          title="Bot results are out of date"
-          text="They were made for an earlier version of the map."
-          onRetry={() => {
-            layout.retry();
-            results.playtest.retry();
-          }}
-        />
-      ) : playtestFailed ? (
-        <Problem
-          title="Bot playtest failed"
-          text="The bots could not test the map. It is shown without kill zones."
-          onRetry={results.playtest.failed ? results.playtest.retry : undefined}
-        />
-      ) : (
-        botsComing &&
-        !layout.failed && (
-          <div className="flex flex-col gap-2" role="status">
-            <p className="text-sm text-muted-foreground">Waiting for the bots…</p>
-            <Skeleton className="h-8 w-full" />
-          </div>
-        )
-      )}
       {check ? (
         <RuleList
           check={check}
@@ -274,5 +195,59 @@ export function MapPanel({
         )
       )}
     </div>
+  );
+}
+
+/** The bots sheet's content: the playtest of the newest layout, or why it isn't there yet; nothing before the map. */
+export function BotsPanel({ events, results }: { events: readonly RunEvent[]; results: RunResults }) {
+  const { timeline, stage } = useStages(events);
+  const { layout } = results;
+  if (!layout.data || layoutProblem(layout.data.layout)) return null;
+  const playtest = currentPlaytest(results.playtest.data, layout.data.versions);
+  const playtestFailed = stage("playtest") === "failed" || (results.playtest.failed && !playtest);
+  const outOfDate =
+    !playtest &&
+    !playtestFailed &&
+    stageAfterLastFix(events, "playtest") &&
+    stage("playtest") === "done" &&
+    !results.playtest.loading &&
+    !layout.loading;
+  // Bots are on their way: from the first rule check on, until the newest playtest has finished.
+  const botsComing =
+    results.playtest.loading ||
+    (!timeline.stoppedAs &&
+      !timeline.error &&
+      !timeline.finished &&
+      stage("check") !== "not_started" &&
+      !stageAfterLastFix(events, "playtest"));
+
+  const body = playtest ? (
+    <BotsLine playtest={playtest} />
+  ) : outOfDate && !layout.failed ? (
+    <Problem
+      title="Bot results are out of date"
+      text="They were made for an earlier version of the map."
+      onRetry={() => {
+        layout.retry();
+        results.playtest.retry();
+      }}
+    />
+  ) : playtestFailed ? (
+    <Problem
+      title="Bot playtest failed"
+      text="The bots could not test the map. It is shown without kill zones."
+      onRetry={results.playtest.failed ? results.playtest.retry : undefined}
+    />
+  ) : botsComing && !layout.failed ? (
+    <div className="flex flex-col gap-2" role="status">
+      <p className="text-sm text-muted-foreground">Waiting for the bots…</p>
+      <Skeleton className="h-8 w-full" />
+    </div>
+  ) : null;
+  if (!body) return null;
+  return (
+    <Sheet title="Bots" label={null} meta={playtest ? `${playtest.rounds} rounds` : undefined}>
+      <div className="p-3.5">{body}</div>
+    </Sheet>
   );
 }

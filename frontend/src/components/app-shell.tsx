@@ -1,113 +1,113 @@
 "use client";
 
-import { useState } from "react";
-import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
 import { SiteHeader } from "@/components/site-header";
+import { useWebgl } from "@/lib/webgl";
 import { cn } from "@/lib/utils";
 
-type PanelName = "2d" | "3d";
-
-// One map panel, wired to its tab by hand (id, aria-controls, aria-labelledby): Base UI's own
-// tab panel is inert when inactive, which would also disable it on wide screens where both show.
-// Below md only the chosen panel is shown; from md up both are.
-function Panel({
-  value,
-  title,
-  empty,
-  selected,
-  children,
-}: {
-  value: PanelName;
-  title: string;
-  empty: string;
-  selected: boolean;
-  children?: React.ReactNode;
-}) {
-  return (
-    <div
-      id={`panel-${value}`}
-      role="tabpanel"
-      aria-labelledby={`tab-${value}`}
-      className={cn("min-h-80 flex-col md:flex md:min-h-0", selected ? "flex" : "hidden")}
-    >
-      <Card className="flex-1">
-        <CardHeader>
-          <CardTitle>{title}</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-1 flex-col">
-          {children ?? (
-            <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed p-6 text-center">
-              <CardDescription>{empty}</CardDescription>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
-// The page layout the run view fills in; the timeline comes from the run view.
-// Below md the 2D and 3D panels share the space through tabs; each panel exists once.
+/**
+ * The run view: the model fills the screen and the sheets float over it.
+ * With a tray (fix rounds) the model shrinks and the tray docks under it; a takeover (the editor) replaces it all.
+ * Without WebGL the plan takes the model's place. Below 1100 px everything stacks in reading order.
+ */
 export function AppShell({
   timeline,
-  map,
   viewer,
+  plan,
+  bots,
   history,
+  tray,
+  takeover,
 }: {
+  /** The stage strip, top centre. */
   timeline: React.ReactNode;
-  map?: React.ReactNode;
+  /** The 3D model; it fills the run view and is never mounted without WebGL. */
   viewer?: React.ReactNode;
+  /** The plan and rules sheet, left. */
+  plan?: React.ReactNode;
+  /** The bots sheet, right. */
+  bots?: React.ReactNode;
+  /** Under the bots. */
   history?: React.ReactNode;
+  /** Docked under the model while set; the model makes room for it. */
+  tray?: React.ReactNode;
+  /** Replaces everything under the stage strip while set; the rest stays mounted, hidden, so it comes back as it was. */
+  takeover?: React.ReactNode;
 }) {
-  const [narrowPanel, setNarrowPanel] = useState<PanelName>("2d");
+  const webgl = useWebgl();
+  const docked = !!tray;
+  const away = !!takeover;
+  const layout = away
+    ? ""
+    : docked
+      ? webgl
+        ? "wide:grid wide:grid-cols-[22rem_minmax(0,1fr)] wide:grid-rows-[auto_minmax(20rem,45vh)_auto_1fr] wide:[grid-template-areas:'stages_stages'_'plan_model'_'plan_tray'_'bots_tray']"
+        : "wide:grid wide:grid-cols-[22rem_minmax(0,1fr)] wide:grid-rows-[auto_auto_1fr] wide:[grid-template-areas:'stages_stages'_'plan_tray'_'bots_tray']"
+      : webgl
+        ? "wide:grid wide:h-full wide:grid-cols-[22rem_minmax(0,1fr)_20rem] wide:grid-rows-[auto_minmax(0,1fr)] wide:overflow-hidden wide:[grid-template-areas:'stages_stages_stages'_'plan_._bots']"
+        : "wide:grid wide:h-full wide:grid-cols-[minmax(0,1fr)_20rem] wide:grid-rows-[auto_minmax(0,1fr)] wide:[grid-template-areas:'stages_stages'_'plan_bots']";
+  // Over the model a sheet only covers itself, so drags on the free space reach the model.
+  const float = "relative z-10 pointer-events-none *:pointer-events-auto";
+  const fill = docked ? "" : "wide:max-h-full wide:overflow-y-auto";
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex h-dvh flex-col">
       <SiteHeader>
         <Link href="/" className={buttonVariants({ variant: "outline" })}>
           New map
         </Link>
       </SiteHeader>
 
-      <main className="mx-auto flex w-full max-w-screen-2xl flex-1 flex-col gap-4 p-4 sm:px-6">
-        <section aria-label="Stage timeline">
+      <main
+        data-layout={away ? "takeover" : docked ? "tray" : "model"}
+        data-webgl={webgl ? "on" : "off"}
+        className={cn("relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:px-5", layout)}
+      >
+        <section
+          aria-label="Stage timeline"
+          className={cn(float, "flex flex-col items-center gap-3 wide:[grid-area:stages] wide:justify-self-center")}
+        >
           {timeline}
         </section>
 
-        <Tabs
-          className="flex-1 gap-4"
-          value={narrowPanel}
-          onValueChange={(value) => setNarrowPanel(value as PanelName)}
-        >
-          <TabsList className="w-full md:hidden">
-            <TabsTrigger value="2d" id="tab-2d" aria-controls="panel-2d">2D map</TabsTrigger>
-            <TabsTrigger value="3d" id="tab-3d" aria-controls="panel-3d">3D map</TabsTrigger>
-          </TabsList>
+        {takeover}
 
-          <div className="grid flex-1 gap-4 md:grid-cols-2">
-            <Panel
-              value="2d"
-              title="2D map"
-              empty="The map appears here once the sketch is read."
-              selected={narrowPanel === "2d"}
-            >
-              {map}
-            </Panel>
-            <Panel
-              value="3d"
-              title="3D map"
-              empty="The 3D map appears when the scene is built."
-              selected={narrowPanel === "3d"}
-            >
-              {viewer}
-            </Panel>
+        {webgl && (
+          <div
+            role="region"
+            aria-label="3D model"
+            hidden={away}
+            className={cn(
+              "relative flex h-[60vh] min-h-80 flex-col",
+              docked ? "wide:h-auto wide:min-h-0 wide:[grid-area:model]" : "wide:absolute wide:inset-0 wide:h-auto",
+            )}
+          >
+            {viewer}
           </div>
-        </Tabs>
+        )}
 
-        {history}
+        {tray && (
+          <div hidden={away} className={cn(float, "flex flex-col gap-4 wide:[grid-area:tray] wide:self-start")}>
+            {tray}
+          </div>
+        )}
+
+        <div hidden={away} className={cn(float, "flex flex-col gap-4 wide:[grid-area:plan] wide:self-start", fill)}>
+          {!webgl && (
+            <p role="note" className="border border-dashed bg-card px-3 py-2 text-sm text-muted-foreground">
+              The 3D model needs WebGL, which this browser can&apos;t start, so the plan is shown here instead.
+            </p>
+          )}
+          {plan}
+        </div>
+
+        {(bots || history) && (
+          <div hidden={away} className={cn(float, "flex flex-col gap-4 wide:[grid-area:bots] wide:self-start", fill)}>
+            {bots}
+            {history}
+          </div>
+        )}
       </main>
     </div>
   );

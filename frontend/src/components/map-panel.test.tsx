@@ -1,108 +1,24 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { Check, Playtest, RuleResult, RunEvent } from "@/lib/api";
-import type { Layout } from "@/lib/layout";
-import { MapPanel } from "./map-panel";
+import { expect, test } from "vitest";
+import type { RunEvent } from "@/lib/api";
+import {
+  RunMap as MapPanel,
+  api,
+  checkOf,
+  fetchMock,
+  finished,
+  killCells,
+  layoutV1,
+  layoutV2,
+  playtestOf,
+  played,
+  rule,
+  runBody,
+  setupMapApi,
+  started,
+} from "./map-panel.fixtures";
 
-const layoutV1: Layout = {
-  version: 1,
-  size_m: [80, 60],
-  walls: [{ a: [0, 0], b: [10, 0] }],
-  covers: [{ points: [[20, 15], [24, 15], [24, 19], [20, 19]], height: "low" }],
-  markers: { spawn_a: [18, 26], spawn_b: [47, 19], objective: [44, 29] },
-};
-const layoutV2: Layout = { ...layoutV1, walls: [...layoutV1.walls, { a: [10, 0], b: [10, 8] }] };
-
-const rule = (id: number, over: Partial<RuleResult> = {}): RuleResult => ({
-  id,
-  name: `Name ${id}`,
-  kind: "must",
-  passed: false,
-  value: 1,
-  threshold: 0,
-  unit: "m",
-  explanation: `Explanation ${id}.`,
-  location: [[30, 30]],
-  ...over,
-});
-const checkOf = (layout_version: number): Check => ({
-  layout_version,
-  passed: false,
-  rules: [
-    rule(2, { location: [[10, 40], [30, 40]] }),
-    rule(4, { kind: "suggest", location: [[60, 40]] }),
-    rule(1, { passed: true, location: [[5, 5]] }),
-  ],
-});
-
-const started = (stage: string): RunEvent => ({ event: "stage_started", data: { stage } });
-const finished = (stage: string): RunEvent => ({ event: "stage_finished", data: { stage } });
-
-// What the API answers right now; each test sets it.
-const api = {
-  run: null as unknown,
-  check: null as unknown,
-  playtest: null as unknown,
-  runStatus: 200,
-  checkStatus: 200,
-  playtestStatus: 200,
-};
-const fetchMock = vi.fn(async (url: string) => {
-  if (url.endsWith("/playtest")) return new Response(JSON.stringify(api.playtest), { status: api.playtestStatus });
-  const isCheck = url.endsWith("/check");
-  const status = isCheck ? api.checkStatus : api.runStatus;
-  return new Response(JSON.stringify(isCheck ? api.check : api.run), { status });
-});
-const side = (spawn: "spawn_a" | "spawn_b", rate: number, ci: [number, number]) => ({
-  spawn,
-  rounds: 600,
-  a_wins: 300,
-  b_wins: 300,
-  draws: 0,
-  a_win_rate: rate,
-  a_win_ci95: ci,
-  kills: 10,
-  kills_near_x: 0.3,
-  first_contact_s: 5,
-  first_contact_rounds: 600,
-  round_s: 30,
-  endings: {},
-});
-const playtestOf = (layout_version: number, fair = true): Playtest => ({
-  layout_version,
-  rounds: 600,
-  normal: side("spawn_a", 0.52, [0.48, 0.56]),
-  swapped: side("spawn_b", 0.49, [0.45, 0.53]),
-  spawn_a_win_rate: 0.5,
-  spawn_a_win_ci95: [0.47, 0.53],
-  kills_near_x: 0.3,
-  first_contact_s: 5,
-  round_s: 30,
-  kill_zones: { cell_m: 10, cols: 8, rows: 6, counts: [[0, 3, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0, 0]] },
-  near_x_m: 10,
-  batches: [{ seed: 0, rounds: 600 }],
-  fair,
-});
-const killCells = () => document.querySelectorAll('[data-kind="kill-zone"]');
-const played = [started("read"), finished("read"), finished("check"), finished("playtest")];
-const done: RunEvent[] = [...played, { event: "finished", data: { status: "done", cost_usd: 0 } }]; // only a finished run can be saved
-const runBody = (layout: Layout, versions: number[]) => ({
-  id: "r1",
-  layout,
-  versions: versions.map((version) => ({ version, stage: "x", note: "" })),
-});
-
-beforeEach(() => {
-  fetchMock.mockClear();
-  api.runStatus = 200;
-  api.checkStatus = 200;
-  api.playtestStatus = 200;
-  api.run = runBody(layoutV1, [1]);
-  api.check = checkOf(1);
-  api.playtest = playtestOf(1);
-  vi.stubGlobal("fetch", fetchMock);
-});
-afterEach(() => vi.unstubAllGlobals());
+setupMapApi();
 
 const markerIds = () =>
   [...document.querySelectorAll('[data-kind="rule-marker"]')].map((m) => m.getAttribute("data-rule"));
@@ -463,18 +379,6 @@ test("a later playtest: the bots line and kill zones are fetched again for the n
   expect(killCells()).toHaveLength(3);
 });
 
-test("Edit map swaps the editor in for the map and rules; Cancel with no edits brings them back", async () => {
-  render(<MapPanel runId="r1" events={played} />);
-  await screen.findByRole("region", { name: "Rule results" });
-  fireEvent.click(screen.getByRole("button", { name: "Edit map" }));
-  expect(screen.getByRole("region", { name: "Map editor" })).toBeInTheDocument();
-  expect(screen.queryByTestId("map-2d")).not.toBeInTheDocument();
-  expect(screen.queryByRole("region", { name: "Rule results" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(await screen.findByTestId("map-2d")).toBeInTheDocument();
-  expect(screen.getByRole("region", { name: "Rule results" })).toBeInTheDocument();
-});
-
 test("Edit map is off with the reason while an approval or a question waits", async () => {
   const reason = "Approve or skip the round first";
   const { rerender } = render(<MapPanel runId="r1" events={played} lockReason={reason} />);
@@ -492,135 +396,6 @@ test("Edit map is off with the reason while an approval or a question waits", as
 test("no Edit map button before the map is there", () => {
   render(<MapPanel runId="r1" events={[]} />);
   expect(screen.queryByRole("button", { name: "Edit map" })).not.toBeInTheDocument();
-});
-
-test("an edit made on the canvas: Cancel asks, Keep editing keeps it, Discard returns to the original map", async () => {
-  // The canvas shows -2..82 by -2..62 m across 840 x 640 px: 10 px per metre.
-  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
-    left: 0, top: 0, width: 840, height: 640, right: 840, bottom: 640, x: 0, y: 0, toJSON: () => ({}),
-  });
-  const walls = () => document.querySelectorAll('[data-kind="wall"]');
-  const tap = (x: number, y: number) => {
-    const at = { clientX: (x + 2) * 10, clientY: (y + 2) * 10, button: 0, pointerId: 1 };
-    fireEvent.pointerDown(screen.getByTestId("map-editor-canvas"), at);
-    fireEvent.pointerUp(screen.getByTestId("map-editor-canvas"), at);
-  };
-
-  render(<MapPanel runId="r1" events={played} />);
-  await screen.findByRole("region", { name: "Rule results" });
-  expect(walls()).toHaveLength(1);
-  fireEvent.click(screen.getByRole("button", { name: "Edit map" }));
-  fireEvent.click(screen.getByRole("button", { name: "Wall" }));
-  tap(50, 40);
-  tap(60, 40);
-  expect(walls()).toHaveLength(2);
-
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(screen.getByText("Discard your changes?")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
-  expect(screen.getByRole("region", { name: "Map editor" })).toBeInTheDocument();
-  expect(walls()).toHaveLength(2);
-
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  fireEvent.click(screen.getByRole("button", { name: "Discard" }));
-  expect(await screen.findByTestId("map-2d")).toBeInTheDocument();
-  expect(screen.queryByRole("region", { name: "Map editor" })).not.toBeInTheDocument();
-  expect(walls()).toHaveLength(1); // the original layout
-  expect(screen.getByRole("region", { name: "Rule results" })).toBeInTheDocument();
-  vi.restoreAllMocks();
-});
-
-test("the editor traces the run's sheet picture, from <api>/runs/<id>/sketch.png", async () => {
-  // jsdom loads no pictures: a stand-in `Image` that loads at once.
-  class FakeImage {
-    onload: (() => void) | null = null;
-    set src(_: string) {
-      queueMicrotask(() => this.onload?.());
-    }
-  }
-  vi.stubGlobal("Image", FakeImage);
-  render(<MapPanel runId="r1" events={played} baseUrl="http://api.test/" />);
-  await screen.findByRole("region", { name: "Rule results" });
-  fireEvent.click(screen.getByRole("button", { name: "Edit map" }));
-  const photo = await screen.findByTestId("editor-photo");
-  expect(photo).toHaveAttribute("href", "http://api.test/runs/r1/sketch.png");
-});
-
-test("Save and re-check sends the edit on the version it opened, closes the editor and shows the new version", async () => {
-  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
-    left: 0, top: 0, width: 840, height: 640, right: 840, bottom: 640, x: 0, y: 0, toJSON: () => ({}),
-  });
-  const tap = (x: number, y: number) => {
-    const at = { clientX: (x + 2) * 10, clientY: (y + 2) * 10, button: 0, pointerId: 1 };
-    fireEvent.pointerDown(screen.getByTestId("map-editor-canvas"), at);
-    fireEvent.pointerUp(screen.getByTestId("map-editor-canvas"), at);
-  };
-  const onSaved = vi.fn();
-  const view = render(<MapPanel runId="r1" events={done} baseUrl="http://api.test" onSaved={onSaved} />);
-  await screen.findByRole("region", { name: "Rule results" });
-  fireEvent.click(screen.getByRole("button", { name: "Edit map" }));
-  fireEvent.click(screen.getByRole("button", { name: "Wall" }));
-  tap(50, 40);
-  tap(60, 40);
-  fireEvent.click(screen.getByRole("button", { name: "Save and re-check" }));
-
-  await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
-  expect(screen.queryByRole("region", { name: "Map editor" })).not.toBeInTheDocument();
-  const post = fetchMock.mock.calls.find(([url]) => url.endsWith("/runs/r1/layout")) as unknown as [string, RequestInit];
-  expect(post[1].method).toBe("POST");
-  const body = JSON.parse(String(post[1].body));
-  expect(body.base_version).toBe(1);
-  expect(body.layout.walls).toHaveLength(2);
-
-  // The server stores the edit and its `edited` event; the panel fetches the layout again.
-  api.run = {
-    ...runBody(layoutV2, [1, 2]),
-    versions: [
-      { version: 1, stage: "read", note: "as read" },
-      { version: 2, stage: "edit", note: "Edited" },
-    ],
-  };
-  view.rerender(<MapPanel runId="r1" events={[...played, { event: "edited", data: { version: 2 } }]} baseUrl="http://api.test" />);
-  expect(await screen.findByText("Map version 2: Edited")).toBeInTheDocument();
-  vi.restoreAllMocks();
-});
-
-test("a failed save keeps the editor open with the edit", async () => {
-  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
-    left: 0, top: 0, width: 840, height: 640, right: 840, bottom: 640, x: 0, y: 0, toJSON: () => ({}),
-  });
-  const failing = vi.fn(async (url: string) =>
-    url.endsWith("/layout")
-      ? new Response(JSON.stringify({ error: { code: "conflict", message: "the run is running" } }), { status: 409 })
-      : fetchMock(url),
-  );
-  vi.stubGlobal("fetch", failing);
-  const onSaved = vi.fn();
-  render(<MapPanel runId="r1" events={done} onSaved={onSaved} />);
-  await screen.findByRole("region", { name: "Rule results" });
-  fireEvent.click(screen.getByRole("button", { name: "Edit map" }));
-  fireEvent.click(screen.getByRole("button", { name: "Erase" }));
-  const at = { clientX: 70, clientY: 20, button: 0, pointerId: 1 }; // the wall's middle, (5, 0) m
-  fireEvent.pointerDown(screen.getByTestId("map-editor-canvas"), at);
-  fireEvent.pointerUp(screen.getByTestId("map-editor-canvas"), at);
-  fireEvent.click(screen.getByRole("button", { name: "Save and re-check" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("the run is running");
-  expect(screen.getByRole("region", { name: "Map editor" })).toBeInTheDocument();
-  expect(onSaved).not.toHaveBeenCalled();
-  vi.restoreAllMocks();
-});
-
-test.each([
-  ["a finished run", { event: "finished", data: { status: "done", cost_usd: 0 } }, false],
-  ["a stalled run", { event: "finished", data: { status: "stalled", cost_usd: 0 } }, true],
-  ["a failed run", { event: "error", data: { stage: "scene", message: "Boom." } }, true],
-] as [string, RunEvent, boolean][])("an unchanged map can be saved on %s only to restart it", async (_name, end, enabled) => {
-  render(<MapPanel runId="r1" events={[...played, end]} />);
-  await screen.findByRole("region", { name: "Rule results" });
-  fireEvent.click(screen.getByRole("button", { name: "Edit map" }));
-  const save = screen.getByRole("button", { name: "Save and re-check" });
-  if (enabled) expect(save).toBeEnabled();
-  else expect(save).toBeDisabled();
 });
 
 test("a fence approved in the Openings step waits for its own bots and rule results", async () => {

@@ -62,7 +62,7 @@ export function AppShell({
       <main
         data-layout={away ? "takeover" : docked ? "tray" : "model"}
         data-webgl={webgl ? "on" : "off"}
-        className={cn("relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:px-5", layout)}
+        className={cn("relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 *:shrink-0 sm:px-5", layout)}
       >
         <section
           aria-label="Stage timeline"

@@ -63,6 +63,7 @@ The app shell from #36, filled in.
 - **Dialog titles:** `DialogTitle` uses `leading-snug` instead of shadcn's `leading-none`, so a long question or label that wraps keeps readable line spacing.
 - **Dark mode:** a `dark` class on `<html>`, the shadcn convention. A tiny script in `<head>` (`src/lib/theme.ts`) sets it before first paint from the saved choice, else the system setting; the header button toggles it and saves the choice in `localStorage`. No theme library: it is about 20 lines and avoids React 19 script warnings.
 - **3D loading (#37):** `three-panel.tsx` is a client component that loads the viewer (`three-viewer.tsx`, with `three-scene.tsx`: react-three-fiber `Canvas` + drei controls) with `next/dynamic` and `ssr: false`, so three.js never runs on the server and stays out of the first bundle. An error boundary shows "3D view unavailable" in this panel only if WebGL cannot start. jsdom has no WebGL: tests mock `Canvas` and only check that the panel loads and mounts it.
+- **Redesign (#469), the shell:** the 3D model fills the run view and the stages, the plan and rules, and the bots float over it as paper sheets (`Sheet` in `sheet.tsx`). `AppShell` slots: `timeline`, `viewer`, `plan`, `bots`, `history`, `tray` and `takeover`. A `tray` (fix rounds) shrinks the model and docks under it, beside the plan. A `takeover` (the editor) replaces everything under the stage strip; the rest stays mounted, hidden, so the picked rule and the model's camera are kept. The editing state lives in `RunView` (the plan's Edit map calls up into it). From 1100 px (`wide:`) the sheets float; below, everything stacks in reading order: stages, model, tray, plan and rules, bots, history. Without WebGL (`lib/webgl.ts`, asked once) the model is never mounted; the plan takes its place, large, with a note that 3D needs WebGL. This replaces the side-by-side 2D/3D panels and their tabs.
 
 ## 1. Upload and sample picker (#76)
 
@@ -121,6 +122,7 @@ Purpose: watch each stage happen, live from the SSE events.
 - **Empty:** all five stages "not started" (the run was just created).
 - **Loading:** first connect shows Skeleton blocks in place of the stages; a lost connection shows a Sonner toast "Connection lost, reconnecting…".
 - **Error:** the stage shows (x), and an Alert below the timeline gives the stage's error message in plain words, with [ New map ].
+- **Redesign (#469):** one ruled line in a sheet, top centre: a dot per stage (filled ink when done, a spinning ring while running, "?" when it needs you, red when failed, dashed when not started or skipped), the name, and a short pencil note in mono ("done", "63%", "needs you", "4 rounds", "not needed"). The full sentence is the tooltip and the screen-reader text. The events carry no durations, so the notes have no times. While the run waits: the handwritten line "the run waits for one answer" and Answer question under the strip. On a phone the strip scrolls sideways. The stages are not buttons yet (#534 adds the details sheet).
 
 ## 3. Question dialog (#78)
 
@@ -219,6 +221,13 @@ Purpose: see the map as it was read and what the rules (and bots) found.
 - **Empty:** before Read finishes: "The map appears here once the sketch is read." A drawn map has no Read: its layout is fetched when Check starts, with "Loading the map…" until it arrives.
 - **Loading:** Skeleton map while Read runs; after Read the map shows with "Checking rules…" in the list; the bots line shows Skeleton until Playtest finishes.
 - **Error:** Alert in the panel: "The map couldn't be drawn" (bad layout) or "Rule check failed"; the rest of the run view keeps working.
+- **Redesign (#469):** the plan is a drafting sheet, walls first and problems quiet.
+  - Failed rules are small numbered rings (red for must, dashed amber for a suggestion). Only the picked rule (click a ring or its row) draws its line and a handwritten note with its value ("rule 8: 47.6 m"); the others draw nothing more. The rule list is the sheet's lower half: a ticked or crossed box, the number in mono, the name, a MUST / SUGGEST badge, the passing rules folded ("8 rules pass").
+  - Full cover is solid ink, low cover hatched, an approved fence a rail with posts at most 2.5 m apart (legend "Fence (low)" when there is one).
+  - Kill zones are off by default behind a Kill zones toggle in the sheet's title row, and lighter (opacity 0.1 to 0.5, `KILL_OPACITY` in `lib/map-2d.ts`); the contrast test checks walls over the busiest cell with that value, light and dark.
+  - The bots get their own sheet: "Bots say: fair / leans A / leans B / not fair" and a `FairnessBar` (`fairness-bar.tsx`) per side: 0 to 100% with the 45-55% fair band, a 50% mark, the likely range as a grey band, a dot and a word. The word follows rule 12 on the rate alone, so 54.2% (52.6-55.7%) is Fair although its range misses 50%. One decimal everywhere, two only where one would read as exactly 45 or 55. The fix cards reuse the bar.
+  - The expand button opens the plan large (a dialog: map left, rules and bots right).
+  - Rule 3 at 0 s reads "An enemy sees spawn A right from spawn B" instead of "in only 0.0 s". The page rewrites the backend's sentence (`ruleExplanation`) rather than the backend changing it, because the recorded model answers are keyed on prompts that contain the old sentence.
 
 ## 5. 3D viewer with walk mode and theme switch (#80)
 

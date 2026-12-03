@@ -525,7 +525,7 @@ test("live rules: the rule list and the bots line show once the check answers", 
   const rules = await screen.findByRole("region", { name: "Rule results" });
   expect(rules).toHaveTextContent("1 need work");
   expect(rules).toHaveTextContent("Rule 2: Rule name 2");
-  expect(screen.getByText("Bots: not run yet")).toBeInTheDocument();
+  expect(screen.getByText(/Bots: not run yet\. They play after Save and re-check\./)).toBeInTheDocument();
   expect(check).toHaveBeenCalledTimes(1);
   expect(check.mock.calls[0][0]).toMatchObject({ markers: layout.markers });
 });
@@ -548,7 +548,7 @@ test("live rules: until A, B and X are placed it says so and asks nothing", asyn
   const noX = { ...rest, markers: { spawn_a: markers.spawn_a, spawn_b: markers.spawn_b } } as Layout;
   render(<MapEditor layout={noX} onCancel={() => {}} check={check} />);
   expect(screen.getByText("Place A, B and X to check the rules")).toBeInTheDocument();
-  expect(screen.getByText("Bots: not run yet")).toBeInTheDocument();
+  expect(screen.getByText(/Bots: not run yet\. They play after Save and re-check\./)).toBeInTheDocument();
   await new Promise((done) => setTimeout(done, 400));
   expect(check).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Objective X" }));

@@ -4,13 +4,14 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls, PointerLockControls } from "@react-three/drei";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import { Box3, Vector3, type Object3D } from "three";
-import { NoteTracker } from "@/components/note-tracker";
-import type { InkDot, InkNote } from "@/lib/ink-notes";
+import { DotTracker, ViewOffset } from "@/components/dot-tracker";
+import type { InkDot } from "@/lib/ink-notes";
 import {
   FOV_DEG,
   hideCollisionOnly,
   keepInside,
   markerPosition,
+  noteColumn,
   orbitPose,
   solids,
   topPose,
@@ -26,11 +27,13 @@ export interface SceneProps {
   overlay?: Object3D | null;
   /** Lies on the floor under everything else and is never in the way: the sketch photo. */
   underlay?: Object3D | null;
-  /** Notes to keep on their spots: their boxes (page elements, by key) are moved onto them each frame. */
-  notes?: readonly InkNote[];
-  /** The failed rules' own spots, kept the same way. */
+  /** The failed rules' own spots: their boxes (page elements, by key) are moved onto them each frame. */
   dots?: readonly InkDot[];
-  noteBoxes?: MutableRefObject<Map<string, HTMLElement>>;
+  dotBoxes?: MutableRefObject<Map<string, HTMLElement>>;
+  /** The default camera keeps the panel's left column free of the model, for the notes list. */
+  noteColumn?: boolean;
+  /** The notes list is on screen: the model is centred in the rest of the panel. */
+  notesShown?: boolean;
   /** Background colour (sRGB hex); null keeps the canvas clear, so the page behind shows. */
   sky: string | null;
   mode: ViewMode;
@@ -49,12 +52,13 @@ const BACK = ["KeyS", "ArrowDown"];
 const LEFT = ["KeyA", "ArrowLeft"];
 const RIGHT = ["KeyD", "ArrowRight"];
 
-export function OrbitRig({ box, top = false }: { box: Box3; top?: boolean }) {
+export function OrbitRig({ box, top = false, column = false }: { box: Box3; top?: boolean; column?: boolean }) {
   const camera = useThree((state) => state.camera);
   const invalidate = useThree((state) => state.invalidate);
-  const aspect = useThree((state) => state.size.width / Math.max(state.size.height, 1));
-  // Fixed at start, so a look switch keeps the view.
-  const [pose] = useState(() => (top ? topPose(box, aspect) : orbitPose(box, aspect)));
+  const kept = useThree((state) => (column ? noteColumn(state.size.width) : 0));
+  const aspect = useThree((state) => (state.size.width - kept) / Math.max(state.size.height, 1));
+  // Fixed at start, so a look switch keeps the view; it leaves the column free whether or not the notes have come yet.
+  const [pose] = useState(() => (top ? topPose(box, aspect) : orbitPose(box, aspect, kept > 0)));
   const extent = Math.max(...box.getSize(new Vector3()).toArray());
 
   useLayoutEffect(() => {
@@ -163,7 +167,7 @@ export function WalkRig({
 }
 
 // The Canvas, the lights and the camera controls; the toolbar and messages live in `ThreeViewer`.
-export default function ThreeScene({ model, overlay = null, underlay = null, notes = [], dots = [], noteBoxes, sky, mode, redraw, onLockChange, lockRef }: SceneProps) {
+export default function ThreeScene({ model, overlay = null, underlay = null, dots = [], dotBoxes, noteColumn: column = false, notesShown = false, sky, mode, redraw, onLockChange, lockRef }: SceneProps) {
   const box = useMemo(() => new Box3().setFromObject(model), [model]);
   const blocks = useMemo(() => {
     hideCollisionOnly(model);
@@ -181,12 +185,13 @@ export default function ThreeScene({ model, overlay = null, underlay = null, not
       <hemisphereLight args={["#ffffff", "#8c8c8c", 0.9]} />
       <directionalLight position={[40, 80, 60]} intensity={1.6} />
       <primitive object={model} />
-      {noteBoxes && (notes.length > 0 || dots.length > 0) && <NoteTracker notes={notes} dots={dots} boxes={noteBoxes} />}
+      {dotBoxes && dots.length > 0 && <DotTracker dots={dots} boxes={dotBoxes} />}
+      {column && <ViewOffset shift={notesShown && mode !== "walk"} />}
       {underlay && <primitive object={underlay} />}
       {overlay && <primitive object={overlay} />}
       <Redraw model={model} overlay={overlay} underlay={underlay} sky={sky} tick={redraw} />
       {mode !== "walk" ? (
-        <OrbitRig key={mode} box={box} top={mode === "top"} />
+        <OrbitRig key={mode} box={box} top={mode === "top"} column={column} />
       ) : (
         <WalkRig box={box} blocks={blocks} spawn={spawn} onLockChange={onLockChange} lockRef={lockRef} />
       )}

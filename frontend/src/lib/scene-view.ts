@@ -25,15 +25,26 @@ function fitWidth(width: number, aspect: number): number {
   return (1.1 * width) / 2 / (HALF_FOV_TAN * Math.max(aspect, 0.1));
 }
 
+// The notes list docks top-left: at most this wide, in a column with an 8 px gap on each side.
+export const NOTE_LIST_PX = 200;
+export const NOTE_COLUMN_PX = NOTE_LIST_PX + 16;
+
+/** The left column kept free of the model for the notes list, in pixels; none on a panel too narrow to spare it. */
+export function noteColumn(width: number): number {
+  return width >= 2 * NOTE_COLUMN_PX ? NOTE_COLUMN_PX : 0;
+}
+
 /**
  * The model is y-up and layout (x, y) is glTF (x, z): the map's bottom edge faces +z.
- * A narrow view (`aspect` = width / height) steps back until the map's width fits.
+ * A narrow view (`aspect` = width / height) steps back until the map's width fits; with `wholeNearEdge`, until
+ * its near edge and the walls on it fit too (they are closer to the camera, so drawn wider than the middle).
  */
-export function orbitPose(box: Box3, aspect = 16 / 9): Pose {
+export function orbitPose(box: Box3, aspect = 16 / 9, wholeNearEdge = false): Pose {
   const size = box.getSize(new Vector3());
   const target = box.getCenter(new Vector3());
   target.y = 0;
-  const distance = Math.max(0.95 * Math.max(size.x, size.z, 1), fitWidth(size.x, aspect));
+  const nearer = wholeNearEdge ? Math.cos(0.9) * (size.z / 2) + Math.sin(0.9) * size.y : 0;
+  const distance = Math.max(0.95 * Math.max(size.x, size.z, 1), fitWidth(size.x, aspect) + nearer);
   const lift = Math.sin(0.9) * distance;
   const back = Math.cos(0.9) * distance;
   return { position: new Vector3(target.x, lift, target.z + back), target };

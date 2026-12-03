@@ -2,8 +2,9 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { Children, forwardRef, isValidElement, useEffect, useImperativeHandle, type ReactNode } from "react";
 import { Box3, BoxGeometry, Group, Mesh, PerspectiveCamera, Vector3 } from "three";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { ViewOffset } from "./dot-tracker";
 import ThreeScene, { OrbitRig, WalkRig } from "./three-scene";
-import { orbitPose, topPose } from "@/lib/scene-view";
+import { NOTE_COLUMN_PX, orbitPose, topPose } from "@/lib/scene-view";
 
 // jsdom has no WebGL. The r3f hooks give a fake camera and canvas size and keep the frame callback; the
 // Canvas keeps its props (the scene tree) instead of drawing; the pointer-lock controls bind their click
@@ -236,4 +237,40 @@ test("Orbit and Top are separate rigs, so switching between them starts the new 
   rerender(scene({ mode: "walk" }));
   expect(rig()).toBeUndefined();
   expect(tree().some((n) => n.type === WalkRig)).toBe(true);
+});
+
+test("with a notes column the orbit and top rigs fit the model into the rest of the panel; too narrow, they keep none", () => {
+  fake.size = { width: 1030, height: 320 };
+  const { unmount } = render(<OrbitRig box={box} column />);
+  const free = (1030 - NOTE_COLUMN_PX) / 320;
+  expect(camera().position.toArray()).toEqual(orbitPose(box, free, true).position.toArray());
+  unmount();
+  render(<OrbitRig box={box} top column />);
+  expect(camera().position.toArray()).toEqual(topPose(box, free).position.toArray());
+  fake.camera = new PerspectiveCamera();
+  fake.size = { width: 400, height: 800 };
+  render(<OrbitRig box={box} column />);
+  expect(camera().position.toArray()).toEqual(orbitPose(box, 0.5).position.toArray());
+});
+
+test("with the notes shown the picture shifts right by half the column, and back when they hide", () => {
+  fake.size = { width: 1030, height: 320 };
+  const { rerender, unmount } = render(<ViewOffset shift />);
+  expect(camera().view).toMatchObject({ enabled: true, offsetX: -NOTE_COLUMN_PX / 2, fullWidth: 1030, width: 1030 });
+  rerender(<ViewOffset shift={false} />);
+  expect(camera().view?.enabled ?? false).toBe(false);
+  rerender(<ViewOffset shift />);
+  unmount();
+  expect(camera().view?.enabled ?? false).toBe(false);
+});
+
+test("only a scene with a notes column shifts its picture, and never while walking", () => {
+  const offset = () => tree().find((n) => n.type === ViewOffset);
+  const { rerender } = render(scene({ noteColumn: true, notesShown: true }));
+  expect(offset()?.props.shift).toBe(true);
+  expect(tree().find((n) => n.type === OrbitRig)?.props.column).toBe(true);
+  rerender(scene({ noteColumn: true, notesShown: true, mode: "walk" }));
+  expect(offset()?.props.shift).toBe(false);
+  rerender(scene({ notesShown: true }));
+  expect(offset()).toBeUndefined();
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { EditTakeover } from "@/components/edit-takeover";
 import { FixProgress } from "@/components/fix-progress";
@@ -8,6 +8,7 @@ import { FixRoundCards } from "@/components/fix-round-cards";
 import { BotsPanel, MapPanel } from "@/components/map-panel";
 import { QuestionDialog } from "@/components/question-dialog";
 import { RoundHistory } from "@/components/round-history";
+import { StageDetails } from "@/components/stage-details";
 import { StageTimeline } from "@/components/stage-timeline";
 import { ThreePanel } from "@/components/three-panel";
 import { createApi, type FixRoundQuestion, type OpeningsQuestion } from "@/lib/api";
@@ -27,6 +28,7 @@ export function RunView({ runId }: { runId: string }) {
   const [hidden, setHidden] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [openStage, setOpenStage] = useState<string | null>(null); // the stage whose details are open
   const [editBase, setEditBase] = useState<number | null>(null); // the layout version the editor opened on
 
   async function answer(interruptId: string, text: string): Promise<boolean> {
@@ -49,6 +51,15 @@ export function RunView({ runId }: { runId: string }) {
   // The editor covers the tray, so a round's question that arrives meanwhile opens as a dialog over it.
   const trayQuestion = question && inTray(question) && !editing && !stop.hideQuestion ? question : null;
   const dialogQuestion = question && !trayQuestion && !stop.hideQuestion ? question : null;
+  // The editor and the tray (Stop fixing, the cards) take the screen: the stage details close, and stay closed.
+  const trayShown = !!(trayQuestion || fixRound);
+  if ((editing || trayShown) && openStage !== null) setOpenStage(null);
+  const blocked = editing || trayShown;
+  const startEdit = (version: number) => {
+    setOpenStage(null);
+    setEditBase(version);
+  };
+  const closeStage = useCallback(() => setOpenStage(null), []);
 
   return (
     <>
@@ -61,7 +72,10 @@ export function RunView({ runId }: { runId: string }) {
               error={run.error}
               onAnswerQuestion={dialogQuestion ? () => setHidden(null) : undefined}
               stopping={stop.hideQuestion}
+              openStage={openStage}
+              onOpenStage={blocked ? undefined : setOpenStage}
             />
+            <StageDetails runId={runId} events={run.events} results={results} open={blocked ? null : openStage} onClose={closeStage} />
           </>
         }
         tray={
@@ -82,7 +96,7 @@ export function RunView({ runId }: { runId: string }) {
           ) : undefined
         }
         viewer={<ThreePanel runId={runId} events={run.events} />}
-        plan={<MapPanel events={run.events} results={results} lockReason={lockReason} onEdit={setEditBase} />}
+        plan={<MapPanel events={run.events} results={results} lockReason={lockReason} onEdit={startEdit} />}
         bots={<BotsPanel events={run.events} results={results} />}
         history={<RoundHistory runId={runId} events={run.events} />}
         takeover={

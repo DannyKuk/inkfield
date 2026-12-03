@@ -179,3 +179,31 @@ test("a run just created says Read is next; connecting says so", () => {
   rerender(<StageTimeline events={[started("read"), finished("read")]} state="open" />);
   expect(shortNote("Check")).toBe("next");
 });
+
+test("finished stages are buttons that open their details; the rest are plain", () => {
+  const onOpen = vi.fn();
+  const events: RunEvent[] = [started("read"), finished("read"), started("check")];
+  render(<StageTimeline events={events} state="open" openStage="read" onOpenStage={onOpen} />);
+  const read = screen.getByRole("button", { name: /^Read/ });
+  expect(read).toHaveAttribute("aria-expanded", "true");
+  expect(read).toHaveAttribute("aria-controls", "stage-details");
+  // Running and not started stages have no button.
+  expect(screen.getAllByRole("button")).toHaveLength(1);
+  fireEvent.click(read);
+  expect(onOpen).toHaveBeenCalledWith(null);
+});
+
+test("a closed finished stage opens on click and is not tied to a panel", () => {
+  const onOpen = vi.fn();
+  render(<StageTimeline events={[started("read"), finished("read")]} state="open" openStage={null} onOpenStage={onOpen} />);
+  const read = screen.getByRole("button", { name: /^Read/ });
+  expect(read).toHaveAttribute("aria-expanded", "false");
+  expect(read).not.toHaveAttribute("aria-controls");
+  fireEvent.click(read);
+  expect(onOpen).toHaveBeenCalledWith("read");
+});
+
+test("without a handler the stages stay plain", () => {
+  render(<StageTimeline events={[started("read"), finished("read")]} state="open" />);
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+});

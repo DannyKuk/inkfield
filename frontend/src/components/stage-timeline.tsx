@@ -6,6 +6,7 @@ import { Progress, ProgressLabel } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ApiError, RunEvent } from "@/lib/api";
 import { deriveTimeline, type StageStatus, type StageView } from "@/lib/run-stages";
+import { canOpen, STAGE_PANEL_ID, stageButtonId } from "@/lib/stage-details";
 import type { StreamState } from "@/lib/use-run-events";
 import { cn } from "@/lib/utils";
 
@@ -85,6 +86,35 @@ function shortNote(stage: StageView, stopping?: boolean): string {
   }
 }
 
+// A finished stage is a button that opens its details; the others are plain.
+function StageFace({
+  stage,
+  open,
+  onToggle,
+  children,
+}: {
+  stage: StageView;
+  open: boolean;
+  onToggle?: () => void;
+  children: React.ReactNode;
+}) {
+  const face = "flex w-full flex-col items-center gap-0.5 text-center";
+  if (!onToggle) return <div className={face}>{children}</div>;
+  return (
+    <button
+      type="button"
+      id={stageButtonId(stage.key)}
+      aria-expanded={open}
+      aria-controls={open ? STAGE_PANEL_ID : undefined}
+      onClick={onToggle}
+      onKeyDown={(e) => e.key === "Escape" && open && onToggle()}
+      className="group/stage flex w-full cursor-pointer flex-col items-center gap-0.5 rounded-sm text-center outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&[aria-expanded=true]_.font-heading]:underline [&:hover_.font-heading]:underline"
+    >
+      {children}
+    </button>
+  );
+}
+
 interface StageTimelineProps {
   events: readonly RunEvent[];
   state: StreamState;
@@ -94,10 +124,13 @@ interface StageTimelineProps {
   onAnswerQuestion?: () => void;
   /** The waiting question is being answered with Stop fixing; say so instead of asking. */
   stopping?: boolean;
+  /** The stage whose details are open; with `onOpenStage`, finished stages become buttons that open them. */
+  openStage?: string | null;
+  onOpenStage?: (key: string | null) => void;
 }
 
 /** The five stages on a ruled line, with live status drawn from the run's events. */
-export function StageTimeline({ events, state, error, onAnswerQuestion, stopping }: StageTimelineProps) {
+export function StageTimeline({ events, state, error, onAnswerQuestion, stopping, openStage, onOpenStage }: StageTimelineProps) {
   if (state === "failed") {
     return (
       <Alert variant="destructive" className="max-w-xl">
@@ -142,28 +175,34 @@ export function StageTimeline({ events, state, error, onAnswerQuestion, stopping
                 </>
               ) : (
                 <>
-                  <Dot status={stage.status} />
-                  <span
-                    className={cn(
-                      "mt-1 font-heading text-sm leading-tight font-semibold",
-                      (stage.status === "not_started" || stage.status === "skipped") && "font-medium text-muted-foreground",
-                    )}
+                  <StageFace
+                    stage={stage}
+                    open={openStage === stage.key}
+                    onToggle={onOpenStage && canOpen(stage.status) ? () => onOpenStage(openStage === stage.key ? null : stage.key) : undefined}
                   >
-                    {stage.name}
-                  </span>
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "font-mono text-[11px] leading-tight text-muted-foreground",
-                      stage.status === "waiting" && "font-semibold text-primary",
-                      (stage.status === "failed" || stage.status === "stopped") && "text-destructive",
-                    )}
-                  >
-                    {i === next ? "next" : shortNote(stage, stopping)}
-                  </span>
-                  <span className="sr-only">
-                    {stopping && stage.status === "waiting" ? "Stopping" : LABEL[stage.status]}. {stage.note}
-                  </span>
+                    <Dot status={stage.status} />
+                    <span
+                      className={cn(
+                        "mt-1 font-heading text-sm leading-tight font-semibold",
+                        (stage.status === "not_started" || stage.status === "skipped") && "font-medium text-muted-foreground",
+                      )}
+                    >
+                      {stage.name}
+                    </span>
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "font-mono text-[11px] leading-tight text-muted-foreground",
+                        stage.status === "waiting" && "font-semibold text-primary",
+                        (stage.status === "failed" || stage.status === "stopped") && "text-destructive",
+                      )}
+                    >
+                      {i === next ? "next" : shortNote(stage, stopping)}
+                    </span>
+                    <span className="sr-only">
+                      {stopping && stage.status === "waiting" ? "Stopping" : LABEL[stage.status]}. {stage.note}
+                    </span>
+                  </StageFace>
                   {stage.status === "running" && stage.progress !== null && (
                     <Progress
                       value={Math.round(stage.progress * 100)}

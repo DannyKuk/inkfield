@@ -16,9 +16,11 @@ export function ThemeToggle() {
 
   // Both icons are always rendered and CSS picks one, so server and client markup match.
   return (
-    <Button variant="outline" size="icon" onClick={toggle} aria-label="Switch between light and dark theme">
+    <Button variant="secondary" size="sm" onClick={toggle} aria-label="Switch between light and dark theme">
       <Sun className="hidden dark:block" />
       <Moon className="dark:hidden" />
+      <span className="dark:hidden">Dark</span>
+      <span className="hidden dark:inline">Light</span>
     </Button>
   );
 }

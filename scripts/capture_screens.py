@@ -100,7 +100,7 @@ def main() -> None:
                 shoot(page, out, "start")
             elif flow in ("whiteboard", "digital"):
                 page.goto(BASE)
-                page.get_by_role("button", name=f"Use the {flow} sketch sample").click()
+                page.get_by_role("button", name=f"Use the {'tablet' if flow == 'digital' else flow} sketch sample").click()
                 page.wait_for_url(re.compile("/runs/"))
                 drive(page, out, flow)
             else:

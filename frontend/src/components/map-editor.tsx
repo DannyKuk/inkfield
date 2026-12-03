@@ -1,7 +1,7 @@
 "use client";
 
 import { Eraser, Image as ImageIcon, Keyboard, LoaderCircle, Minus, MousePointer2, Plus, Redo2, Square, Undo2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { EditorCanvas } from "@/components/editor-canvas";
 import { EditorRules } from "@/components/editor-rules";
@@ -75,6 +75,8 @@ const MARKER_STYLE: Partial<Record<Tool, string>> = {
 
 const SHAPE_TOOLS = TOOLS.slice(0, 3);
 const PLACE_TOOLS = TOOLS.slice(3);
+
+const noSubscription = () => () => {};
 
 const SHEET = "border border-foreground bg-card text-card-foreground";
 const Divider = () => <span aria-hidden className="mx-1 h-6 w-px self-center bg-border" />;
@@ -152,9 +154,18 @@ export function MapEditor({
   statusNote,
   preview,
   fill,
+  untouchedHint,
+  cancelRef,
+  onSavingChange,
 }: {
   /** A blank map has no markers yet, so it is a draft; Save stays off until A, B and X are placed. */
   layout: Draft;
+  /** Called when a save starts and when it ends, for buttons elsewhere that must wait. */
+  onSavingChange?: (saving: boolean) => void;
+  /** Filled with the Cancel action (asks first when there are edits), for a button elsewhere on the page. */
+  cancelRef?: { current: (() => void) | null };
+  /** Shown until the first edit, for a map that starts with something drawn. */
+  untouchedHint?: string;
   /** The sheet picture to trace, as wide as the map; no controls show when it does not load. */
   photoUrl?: string;
   baseUrl?: string;
@@ -205,9 +216,15 @@ export function MapEditor({
   }
 
   function cancel() {
+    if (saving) return;
     if (dirty) setAsking(true);
     else onCancel();
   }
+
+  useEffect(() => {
+    if (cancelRef) cancelRef.current = cancel;
+  });
+  useEffect(() => onSavingChange?.(saving), [saving, onSavingChange]);
 
   const whole = toLayout(draft);
   const saveNote = lockReason ?? (whole ? null : "Place A, B and X first.");
@@ -226,7 +243,8 @@ export function MapEditor({
     }
   }
 
-  const mod = modifierName();
+  // The server cannot tell the platform, so the first client render agrees with it and the real name follows.
+  const mod = useSyncExternalStore(noSubscription, modifierName, () => "Ctrl");
   const heightTool = state.tool === "wall" || state.tool === "cover" ? state.tool : null;
   const undoable = canUndo(state) && !state.drag;
   const redoable = canRedo(state) && !state.drag;
@@ -367,7 +385,11 @@ export function MapEditor({
         </div>
       </TooltipProvider>
 
-      {empty && <p className="text-sm text-muted-foreground">Pick a tool and click on the map to start.</p>}
+      {(empty || (!dirty && untouchedHint)) && (
+        <p className="text-sm text-muted-foreground">
+          Pick a tool and click on the map to start.{!empty && !dirty && untouchedHint ? ` ${untouchedHint}` : ""}
+        </p>
+      )}
 
       <div
         inert={saving}

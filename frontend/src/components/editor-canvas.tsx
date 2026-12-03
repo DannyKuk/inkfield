@@ -309,7 +309,11 @@ export function EditorCanvas({
   return (
     <div ref={wrapRef} className="relative">
       {/* The border is on the wrapper, so the svg's box is exactly the area its viewBox maps onto. */}
-      <div className="overflow-hidden rounded-lg border bg-muted/40">
+      {/* Capped so the whole map fits the window height; the rest of the page takes about 15rem. */}
+      <div
+        className="mx-auto overflow-hidden rounded-lg border bg-muted/40"
+        style={{ maxWidth: `max(22rem, calc((100dvh - 15rem) * ${box.w / box.h}))` }}
+      >
         <svg
           ref={svgRef}
           viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}

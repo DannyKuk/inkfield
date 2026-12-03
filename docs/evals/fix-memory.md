@@ -4,7 +4,7 @@
 
 Design: [fix memory](../decisions/fix-memory.md#eval-design-510-29s-last-criterion). Code: `backend/tests/eval_fix_memory.py`. Recordings, bot games and the raw results: `backend/tests/fixtures/memory_eval/` (`results.json`, `results.md`).
 
-**Live spend: $0.127028** (168 requests; approved about $0.18, cap $0.25). Every run is recorded, so `uv run python -m tests.eval_fix_memory run` replays all 12 for $0 and reproduces every number here (only the Luna seconds differ, by under 0.5 s a run).
+**Live spend: $0.127028** (168 requests; approved about $0.18, cap $0.25). Every run was recorded, so `uv run python -m tests.eval_fix_memory run` replayed all 12 for $0 (only the Luna seconds differed, by under 0.5 s a run). **Since #556 that no longer reproduces these numbers:** they come from the old seed store (7 fixes; X near B is now 15 requests and 1 fix), and the rep2/rep3 recordings carry rule 3's old sentence, so reproducing them needs a live re-record.
 
 ## What was run
 

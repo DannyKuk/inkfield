@@ -37,9 +37,19 @@ function Problem({ title, text, onRetry }: { title: string; text: string; onRetr
   );
 }
 
-// A section of a sheet under a rule, with the sheet's padding.
-function Part({ children }: { children: React.ReactNode }) {
-  return <div className="border-t px-3.5 py-3">{children}</div>;
+// A section of a sheet under a rule, with the sheet's padding; with `rules`, under a Rules title row saying their state.
+function Part({ children, rules }: { children: React.ReactNode; rules?: string }) {
+  return (
+    <>
+      {rules && (
+        <div className="flex items-baseline justify-between px-3.5 py-2.5">
+          <h3 className="font-heading text-base font-semibold">Rules</h3>
+          <span className="font-mono text-xs text-muted-foreground">{rules}</span>
+        </div>
+      )}
+      <div className="border-t px-3.5 py-3">{children}</div>
+    </>
+  );
 }
 
 // The stage finished after the newest fix was applied or the map was edited (else a new run of it is still to come).
@@ -142,7 +152,7 @@ export function MapPanel({
   const rules = check ? (
     <RuleList check={check} picked={picked} onPick={pick} />
   ) : outOfDate && !layout.failed ? (
-    <Part>
+    <Part rules="out of date">
       <Problem
         title="Rule results are out of date"
         text="They were made for an earlier version of the map."
@@ -153,7 +163,7 @@ export function MapPanel({
       />
     </Part>
   ) : checkFailed ? (
-    <Part>
+    <Part rules="failed">
       <Problem
         title="Rule check failed"
         text="The rules could not be checked. The map is shown without them."
@@ -162,7 +172,7 @@ export function MapPanel({
     </Part>
   ) : (
     !layout.failed && (
-      <Part>
+      <Part rules="checking">
         <div className="flex flex-col gap-2" role="status">
           <p className="text-sm text-muted-foreground">Checking rules…</p>
           <Skeleton className="h-3 w-full" />

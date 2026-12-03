@@ -113,6 +113,11 @@ export function StageTimeline({ events, state, error, onAnswerQuestion, stopping
   const timeline = deriveTimeline(events);
   const connecting = events.length === 0 && (state === "connecting" || state === "idle");
   const asking = timeline.questionPending && onAnswerQuestion;
+  const status = (key: string) => timeline.stages.find((s) => s.key === key)?.status;
+  // The first stage still to come, while nothing runs, waits or failed.
+  const busy = timeline.stages.some((s) => ["running", "waiting", "failed", "stopped"].includes(s.status));
+  const next = busy || timeline.finished ? -1 : timeline.stages.findIndex((s) => s.status === "not_started");
+  const drawn = status("read") === "skipped" && ["not_started", "running"].includes(status("playtest") ?? "");
 
   return (
     <div className="flex w-full max-w-xl flex-col items-center gap-2">
@@ -154,7 +159,7 @@ export function StageTimeline({ events, state, error, onAnswerQuestion, stopping
                       (stage.status === "failed" || stage.status === "stopped") && "text-destructive",
                     )}
                   >
-                    {shortNote(stage, stopping)}
+                    {i === next ? "next" : shortNote(stage, stopping)}
                   </span>
                   <span className="sr-only">
                     {stopping && stage.status === "waiting" ? "Stopping" : LABEL[stage.status]}. {stage.note}
@@ -174,6 +179,17 @@ export function StageTimeline({ events, state, error, onAnswerQuestion, stopping
           ))}
         </ol>
       </nav>
+
+      {connecting && (
+        <p role="status" className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
+          <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
+          Connecting to the run…
+        </p>
+      )}
+      {!connecting && events.length === 0 && state !== "reconnecting" && (
+        <p className="text-sm text-muted-foreground">The run was just created. Read starts in a moment.</p>
+      )}
+      {drawn && <p className="text-sm text-muted-foreground">You drew this map, so there was nothing to read.</p>}
 
       {asking && !stopping && (
         <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">

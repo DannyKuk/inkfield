@@ -166,4 +166,16 @@ test("a drawn map's Read is skipped, in pencil", () => {
   render(<StageTimeline events={[started("check")]} state="open" />);
   expect(card("Read")).toHaveAttribute("data-status", "skipped");
   expect(shortNote("Read")).toBe("not needed");
+  expect(screen.getByText("You drew this map, so there was nothing to read.")).toBeInTheDocument();
+});
+
+test("a run just created says Read is next; connecting says so", () => {
+  const { rerender } = render(<StageTimeline events={[]} state="open" />);
+  expect(shortNote("Read")).toBe("next");
+  expect(shortNote("Check")).toBe("");
+  expect(screen.getByText("The run was just created. Read starts in a moment.")).toBeInTheDocument();
+  rerender(<StageTimeline events={[]} state="connecting" />);
+  expect(screen.getByRole("status")).toHaveTextContent("Connecting to the run…");
+  rerender(<StageTimeline events={[started("read"), finished("read")]} state="open" />);
+  expect(shortNote("Check")).toBe("next");
 });

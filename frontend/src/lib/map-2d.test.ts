@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Check, Playtest, RuleResult } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
-import { currentCheck, currentScene, currentPlaytest, KILL_OPACITY, killCells, killOpacity, layoutProblem, newestVersion, planRuleMarks, rateText, ruleExplanation, ruleNote, sortRules } from "./map-2d";
+import { currentCheck, currentScene, currentPlaytest, KILL_OPACITY, killCells, killOpacity, layoutProblem, newestVersion, plainRuleWords, planRuleMarks, rateText, ruleExplanation, ruleNote, sortRules } from "./map-2d";
 
 const rule = (id: number, over: Partial<RuleResult> = {}): RuleResult => ({
   id,
@@ -170,6 +170,10 @@ test("rule 3 at 0 s says the enemy sees the spawn right from its own; other time
   const later = "An enemy from spawn A reaches a spot that sees spawn B in only 3.8 s (needs 5.0 s).";
   expect(ruleExplanation(camp(3.8, later))).toBe(later);
   expect(ruleExplanation(rule(8, { explanation: "in only 0.0 s" }))).toBe("in only 0.0 s");
+  // Also where the sentence is quoted inside a longer text, such as a fix round's escalation.
+  expect(plainRuleWords("rule 3 still fails (An enemy from spawn A reaches a spot that sees spawn B in only 0.0 s (needs 5.0 s))")).toBe(
+    "rule 3 still fails (An enemy sees spawn B right from spawn A (needs 5.0 s))",
+  );
 });
 
 test("a picked rule's note: its value with a metre, second or percent unit, else its number", () => {

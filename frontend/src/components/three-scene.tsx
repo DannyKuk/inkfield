@@ -5,6 +5,7 @@ import { OrbitControls, PointerLockControls } from "@react-three/drei";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import { Box3, Vector3, type Object3D } from "three";
 import { DotTracker, ViewOffset } from "@/components/dot-tracker";
+import { ThemedBackdrop } from "@/components/themed-backdrop";
 import type { InkDot } from "@/lib/ink-notes";
 import {
   FOV_DEG,
@@ -19,6 +20,8 @@ import {
   walkCamera,
   walkPose,
 } from "@/lib/scene-view";
+import { sceneLook } from "@/lib/scene-look";
+import { useDarkMode } from "@/lib/use-dark-mode";
 
 export type ViewMode = "orbit" | "walk" | "top";
 
@@ -37,6 +40,8 @@ export interface SceneProps {
   notesShown?: boolean;
   /** Background colour (sRGB hex); null keeps the canvas clear, so the page behind shows. */
   sky: string | null;
+  /** The theme the model is built in (sets sky, lights and floor); null for the ink look. */
+  theme?: string | null;
   mode: ViewMode;
   /** Changes when something in `overlay` moved, so an on-demand frame is drawn. */
   redraw?: number;
@@ -87,15 +92,17 @@ function Redraw({
   underlay,
   sky,
   tick,
+  look,
 }: {
   model: Object3D;
   overlay: Object3D | null;
   underlay: Object3D | null;
   sky: string | null;
   tick?: number;
+  look: unknown;
 }) {
   const invalidate = useThree((state) => state.invalidate);
-  useEffect(() => invalidate(), [invalidate, model, overlay, underlay, sky, tick]);
+  useEffect(() => invalidate(), [invalidate, model, overlay, underlay, sky, tick, look]);
   return null;
 }
 
@@ -171,7 +178,9 @@ export function WalkRig({
 }
 
 // The Canvas, the lights and the camera controls; the toolbar and messages live in `ThreeViewer`.
-export default function ThreeScene({ model, overlay = null, underlay = null, dots = [], dotBoxes, frame, notesShown = false, sky, mode, redraw, onLockChange, lockRef }: SceneProps) {
+export default function ThreeScene({ model, overlay = null, underlay = null, dots = [], dotBoxes, frame, notesShown = false, sky, theme = null, mode, redraw, onLockChange, lockRef }: SceneProps) {
+  const dark = useDarkMode();
+  const look = useMemo(() => (theme ? sceneLook(theme, dark, sky) : null), [theme, dark, sky]);
   const box = useMemo(() => new Box3().setFromObject(model), [model]);
   const blocks = useMemo(() => {
     hideCollisionOnly(model);
@@ -184,16 +193,23 @@ export default function ThreeScene({ model, overlay = null, underlay = null, dot
       camera={{ fov: FOV_DEG, near: 0.1, far: 2000 }}
       gl={{ alpha: true, antialias: true }}
       frameloop={mode === "walk" ? "always" : "demand"}
+      shadows={look ? "percentage" : false}
     >
-      {sky && <color attach="background" args={[sky]} />}
-      <hemisphereLight args={["#ffffff", "#8c8c8c", 0.9]} />
-      <directionalLight position={[40, 80, 60]} intensity={1.6} />
+      {look ? (
+        <ThemedBackdrop look={look} model={model} box={box} />
+      ) : (
+        <>
+          {sky && <color attach="background" args={[sky]} />}
+          <hemisphereLight args={["#ffffff", "#8c8c8c", 0.9]} />
+          <directionalLight position={[40, 80, 60]} intensity={1.6} />
+        </>
+      )}
       <primitive object={model} />
       {dotBoxes && dots.length > 0 && <DotTracker dots={dots} boxes={dotBoxes} />}
       {frame && mode !== "walk" && <ViewOffset frame={frame} columnShown={notesShown} />}
       {underlay && <primitive object={underlay} />}
       {overlay && <primitive object={overlay} />}
-      <Redraw model={model} overlay={overlay} underlay={underlay} sky={sky} tick={redraw} />
+      <Redraw model={model} overlay={overlay} underlay={underlay} sky={sky} tick={redraw} look={look} />
       {mode !== "walk" ? (
         <OrbitRig key={mode} box={box} top={mode === "top"} frame={frame} />
       ) : (

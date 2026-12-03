@@ -298,6 +298,7 @@ export default function ThreeViewer({
             frame={frame}
             notesShown={listMayShow}
             sky={sky}
+            theme={onScreen === INK ? null : onScreen}
             mode={mode}
             onLockChange={setLocked}
             lockRef={lockRef}

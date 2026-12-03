@@ -61,6 +61,12 @@ The checks run in this order; the first that fails is the reason:
 - **A paid dressing is kept** (`scene_dressings` table in `runs.sqlite`, `agent/dressing_memo.py`, keyed by run and layout version), like the fix round's calls. A Blender failure or a cancel in the build fails or stalls the scene node, which runs again on a continue and reuses the kept answer, so it never pays twice and builds the same props; its cost counts in the state once, as no state was written before. An answer that cost nothing (a model that could not be set up, a refused request) is not kept and is asked again. A cancel during the dressing itself waits for it to end (up to 3 requests), as `dress` has no stop flag.
 - **Per scene:** a saved edit builds the scene again and dresses it again (another one or two requests, about $0.002).
 
+## Few props: a top-up in code (#594)
+
+A prop call takes no negative coordinate, so the floor margin left of and above the sheet can't be dressed, and the model sometimes places only a handful (a walkthrough run had two, in one corner). When it placed some but fewer than `top_up.min_props` (12, `config/scene_dressing.toml`), code adds the rest (`scene/top_up.py`): big props (a stacked crate, a 3 m sandbag stack, a 5 m lamp, a boulder, a barrel pair, a crate), one kind after the other, on the allowed ground farthest from every prop so far, each through the same `Placement.check` (the tall-prop rules included, so a tall one only stands where it is allowed) and the same overlap rule as a model's call; a kind that fits nowhere is skipped. No model call, same result every time, and it never runs when the model placed none or dressing is off. Added props are part of the kept answer, so they are the same in every theme and a scene built again.
+
+Props stay their real size, at the biggest the tool allows: the reach discs are the placement guarantee, so making them bigger only in the picture would break the clearances. On an 80 m map they are still small at the default camera; bigger ones would need the prompt to ask for them (a new recording). The viewer makes them readable with shadows and reflections instead ([scene.md](scene.md#viewer-looks-594)).
+
 ## Cases
 
 Rows are tests for #353. Each prop is a tool call: name, params, centre (x, y) in metres; its turn doesn't matter (the footprint is a disc). Verdicts were checked against the real `Grid`, `map_area`, `Arena` and `Sight` with a throwaway script; the distances in "Why" are from the footprint's centre.

@@ -11,3 +11,7 @@ step_m = 2.0  # spacing of the sampled centres
 probe = "barrel"  # the prop checked at each sample: low, with a small reach
 max_areas = 12  # the largest rectangles listed
 min_cells = 2  # smaller rectangles are left out
+
+[top_up]  # code adds low props when the model placed fewer than this, round the empty ground
+min_props = 12  # props wanted in a scene; none are added when the model placed none
+step_m = 2.0  # spacing of the candidate spots

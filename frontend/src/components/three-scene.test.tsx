@@ -1,21 +1,30 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { forwardRef, useEffect, useImperativeHandle } from "react";
+import { Children, forwardRef, isValidElement, useEffect, useImperativeHandle, type ReactNode } from "react";
 import { Box3, BoxGeometry, Group, Mesh, PerspectiveCamera, Vector3 } from "three";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import ThreeScene, { WalkRig } from "./three-scene";
+import ThreeScene, { OrbitRig, WalkRig } from "./three-scene";
+import { orbitPose, topPose } from "@/lib/scene-view";
 
-// jsdom has no WebGL. The r3f hooks give a fake camera and keep the frame callback, and the
-// pointer-lock controls bind their click like drei does: to the selector's elements, else the document.
+// jsdom has no WebGL. The r3f hooks give a fake camera and canvas size and keep the frame callback; the
+// Canvas keeps its props (the scene tree) instead of drawing; the pointer-lock controls bind their click
+// like drei does: to the selector's elements, else the document.
 const fake = vi.hoisted(() => ({
   camera: null as unknown,
+  size: { width: 800, height: 450 },
   frame: null as null | ((state: { camera: unknown }, delta: number) => void),
   lock: vi.fn(),
   controls: null as null | { onLock?: () => void; onUnlock?: () => void },
+  orbit: null as null | { maxPolarAngle?: number; target?: number[] },
+  canvas: null as null | { children?: unknown; gl?: { alpha?: boolean } },
 }));
 
 vi.mock("@react-three/fiber", () => ({
-  Canvas: () => null,
-  useThree: (pick: (state: unknown) => unknown) => pick({ camera: fake.camera, invalidate: () => {} }),
+  Canvas: (props: { children?: unknown; gl?: { alpha?: boolean } }) => {
+    fake.canvas = props;
+    return null;
+  },
+  useThree: (pick: (state: unknown) => unknown) =>
+    pick({ camera: fake.camera, size: fake.size, invalidate: () => {} }),
   useFrame: (callback: typeof fake.frame) => {
     fake.frame = callback;
   },
@@ -36,7 +45,10 @@ vi.mock("@react-three/drei", () => ({
     }, [props.selector]);
     return null;
   }),
-  OrbitControls: () => null,
+  OrbitControls: (props: { maxPolarAngle?: number; target?: number[] }) => {
+    fake.orbit = props;
+    return null;
+  },
 }));
 
 const box = new Box3(new Vector3(0, 0, 0), new Vector3(40, 3.5, 30));
@@ -61,6 +73,9 @@ const lockMouse = () => fake.controls!.onLock!();
 
 beforeEach(() => {
   fake.camera = new PerspectiveCamera();
+  fake.size = { width: 800, height: 450 };
+  fake.orbit = null;
+  fake.canvas = null;
   fake.lock.mockClear();
 });
 
@@ -151,4 +166,74 @@ test("the scene hides the collision-only parts of the model it is given", () => 
   render(<ThreeScene model={model} sky="#ffffff" mode="orbit" onLockChange={() => {}} lockRef={{ current: null }} />);
   expect(model.getObjectByName("barrier-colonly")?.visible).toBe(false);
   expect(model.getObjectByName("wall")?.visible).toBe(true);
+});
+
+test("walking never leaves the model's ground, even where no wall stops it", () => {
+  renderRig();
+  lockMouse();
+  press("KeyW"); // toward +x, with nothing in the way
+  for (let i = 0; i < 100; i++) frame(0.1); // 40 m of walking from x = 8
+  expect(camera().position.x).toBe(box.max.x);
+  expect(camera().position.y).toBeCloseTo(1.7);
+});
+
+test("the top rig looks straight down from high enough for the view's shape, and cannot tilt", () => {
+  fake.size = { width: 400, height: 800 }; // a tall, narrow view
+  render(<OrbitRig box={box} top />);
+  expect(fake.orbit!.maxPolarAngle).toBe(0);
+  expect(camera().position.toArray()).toEqual(topPose(box, 0.5).position.toArray());
+});
+
+test("the orbit rig tilts down to just above the floor and stands back for a narrow view", () => {
+  fake.size = { width: 400, height: 800 };
+  render(<OrbitRig box={box} />);
+  expect(fake.orbit!.maxPolarAngle).toBeCloseTo(Math.PI / 2 - 0.02);
+  expect(camera().position.toArray()).toEqual(orbitPose(box, 0.5).position.toArray());
+});
+
+// The scene tree the Canvas was given, flattened.
+function tree(): { type: unknown; key: string | null; props: Record<string, unknown> }[] {
+  const out: { type: unknown; key: string | null; props: Record<string, unknown> }[] = [];
+  const walk = (nodes: unknown) =>
+    Children.forEach(nodes as ReactNode, (node) => {
+      if (!isValidElement(node)) return;
+      const props = node.props as Record<string, unknown>;
+      out.push({ type: node.type, key: node.key, props });
+      walk(props.children);
+    });
+  walk(fake.canvas!.children);
+  return out;
+}
+
+const scene = (props: Partial<Parameters<typeof ThreeScene>[0]>) => (
+  <ThreeScene model={new Group()} sky={null} mode="orbit" onLockChange={() => {}} lockRef={{ current: null }} {...props} />
+);
+
+test("the overlay is drawn next to the model, and only when there is one", () => {
+  const model = new Group();
+  const overlay = new Group();
+  const { rerender } = render(scene({ model, overlay }));
+  const objects = () => tree().filter((n) => n.type === "primitive").map((n) => n.props.object);
+  expect(objects()).toEqual([model, overlay]);
+  rerender(scene({ model, overlay: null }));
+  expect(objects()).toEqual([model]);
+});
+
+test("without a sky the canvas stays clear, so the table behind shows; with one it is the background", () => {
+  const { rerender } = render(scene({ sky: null }));
+  expect(fake.canvas!.gl?.alpha).toBe(true);
+  expect(tree().some((n) => n.type === "color")).toBe(false);
+  rerender(scene({ sky: "#abcdef" }));
+  expect(tree().find((n) => n.type === "color")?.props.args).toEqual(["#abcdef"]);
+});
+
+test("Orbit and Top are separate rigs, so switching between them starts the new camera afresh", () => {
+  const { rerender } = render(scene({ mode: "orbit" }));
+  const rig = () => tree().find((n) => n.type === OrbitRig);
+  expect(rig()).toMatchObject({ key: "orbit", props: { top: false } });
+  rerender(scene({ mode: "top" }));
+  expect(rig()).toMatchObject({ key: "top", props: { top: true } });
+  rerender(scene({ mode: "walk" }));
+  expect(rig()).toBeUndefined();
+  expect(tree().some((n) => n.type === WalkRig)).toBe(true);
 });

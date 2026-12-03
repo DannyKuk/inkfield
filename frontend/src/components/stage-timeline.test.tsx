@@ -132,3 +132,50 @@ test("the fix stage reads Skipped when no round was needed and Done after rounds
   expect(card("Fix rounds")).toHaveAttribute("data-status", "done");
   expect(card("Fix rounds")).toHaveTextContent("1 round done");
 });
+
+// The pencil note under a name, without the screen-reader sentence.
+const shortNote = (name: string) => card(name).querySelector("[aria-hidden].font-mono")?.textContent;
+
+test("each stage has a short pencil note under its name", () => {
+  const events: RunEvent[] = [
+    started("read"),
+    finished("read"),
+    started("check"),
+    finished("check"),
+    started("playtest"),
+    { event: "progress", data: { stage: "playtest", progress: 0.63 } },
+  ];
+  const { rerender } = render(<StageTimeline events={events} state="open" />);
+  expect(shortNote("Read")).toBe("done");
+  expect(shortNote("Playtest")).toBe("63%");
+  expect(shortNote("Scene")).toBe("");
+  const asked: RunEvent[] = [
+    ...events,
+    finished("playtest"),
+    started("approve"),
+    { event: "question", data: { interrupt_id: "q", round: 1, question: "?", options: [], skip: "skip" } },
+  ];
+  rerender(<StageTimeline events={asked} state="open" onAnswerQuestion={() => {}} />);
+  expect(shortNote("Fix rounds")).toBe("needs you");
+  expect(screen.getByText("the run waits for one answer")).toHaveClass("hand-note");
+  rerender(<StageTimeline events={asked} state="open" stopping />);
+  expect(shortNote("Fix rounds")).toBe("stopping");
+});
+
+test("a drawn map's Read is skipped, in pencil", () => {
+  render(<StageTimeline events={[started("check")]} state="open" />);
+  expect(card("Read")).toHaveAttribute("data-status", "skipped");
+  expect(shortNote("Read")).toBe("not needed");
+  expect(screen.getByText("You drew this map, so there was nothing to read.")).toBeInTheDocument();
+});
+
+test("a run just created says Read is next; connecting says so", () => {
+  const { rerender } = render(<StageTimeline events={[]} state="open" />);
+  expect(shortNote("Read")).toBe("next");
+  expect(shortNote("Check")).toBe("");
+  expect(screen.getByText("The run was just created. Read starts in a moment.")).toBeInTheDocument();
+  rerender(<StageTimeline events={[]} state="connecting" />);
+  expect(screen.getByRole("status")).toHaveTextContent("Connecting to the run…");
+  rerender(<StageTimeline events={[started("read"), finished("read")]} state="open" />);
+  expect(shortNote("Check")).toBe("next");
+});

@@ -11,7 +11,18 @@ const pointsAttr = (points: readonly Point[]) => points.map(([x, y]) => `${x},${
 const OUTLINE = "stroke-change";
 
 /** One map of a fix option; `before` outlines what the fix will change, `after` outlines what it did and fades what was there. */
-export function ChangeMap({ view, before, after }: { view: "before" | "after"; before: Layout; after: Layout }) {
+export function ChangeMap({
+  view,
+  before,
+  after,
+  sightLines = [],
+}: {
+  view: "before" | "after";
+  before: Layout;
+  after: Layout;
+  /** Long sight lines the fix is for; drawn on the map as it is now, where they run. */
+  sightLines?: readonly (readonly [Point, Point])[];
+}) {
   const diff = diffLayouts(before, after);
   const layout = view === "before" ? before : after;
   const unit = Math.max(...layout.size_m);
@@ -19,12 +30,22 @@ export function ChangeMap({ view, before, after }: { view: "before" | "after"; b
     <Map2d
       layout={layout}
       markerScale={1.8}
-      overlay={<ChangeOutline view={view} diff={diff} unit={unit} />}
+      overlay={<ChangeOutline view={view} diff={diff} unit={unit} sightLines={view === "before" ? sightLines : []} />}
     />
   );
 }
 
-function ChangeOutline({ view, diff, unit }: { view: "before" | "after"; diff: LayoutDiff; unit: number }) {
+function ChangeOutline({
+  view,
+  diff,
+  unit,
+  sightLines,
+}: {
+  view: "before" | "after";
+  diff: LayoutDiff;
+  unit: number;
+  sightLines: readonly (readonly [Point, Point])[];
+}) {
   const ring = unit / 12;
   const line = unit / 90;
   const ghost = view === "after";
@@ -34,6 +55,14 @@ function ChangeOutline({ view, diff, unit }: { view: "before" | "after"; diff: L
   const shown = view === "before" ? gone : fresh;
   return (
     <g data-testid="change-outline" data-view={view} pointerEvents="none">
+      {sightLines.map(([a, b], i) => (
+        <g key={`sight-${i}`} data-kind="sight-line" className="stroke-should">
+          <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} strokeWidth={line * 1.5} strokeDasharray={`${line * 4} ${line * 2}`} />
+          {[a, b].map(([x, y], j) => (
+            <circle key={j} cx={x} cy={y} r={line * 2} className="fill-should" strokeWidth={0} />
+          ))}
+        </g>
+      ))}
       {diff.moved.map(({ key, from, to }) => {
         const [fx, fy] = from;
         const [tx, ty] = to;

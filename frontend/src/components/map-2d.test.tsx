@@ -49,8 +49,9 @@ test("draws the walls, both covers and the three markers from the layout", () =>
   expect(kinds("cover-low")).toHaveLength(1);
   expect(kinds("cover-full")).toHaveLength(1);
   expect(kinds("cover-low")[0]).toHaveAttribute("points", "20,15 24,15 24,19 20,19");
-  expect(kinds("cover-low")[0]).toHaveAttribute("stroke-dasharray"); // low and full differ by more than colour
-  expect(kinds("cover-full")[0]).not.toHaveAttribute("stroke-dasharray");
+  // Low and full differ by more than colour: low cover is hatched, full cover solid.
+  expect(kinds("cover-low")[0].getAttribute("fill")).toMatch(/^url\(#hatch-/);
+  expect(kinds("cover-full")[0]).not.toHaveAttribute("fill");
 
   expect(screen.getByRole("img", { name: "Spawn A" })).toHaveTextContent("A");
   expect(screen.getByRole("img", { name: "Spawn B" })).toHaveTextContent("B");
@@ -69,17 +70,40 @@ test("failed rules get numbered markers; must and suggest differ; passing rules 
     rule(4, { kind: "suggest", location: [[60, 40]] }),
     rule(6, { passed: true, kind: "suggest", location: [[60, 50]] }),
   ];
-  render(<Map2d layout={layout} rules={rules} />);
+  const { rerender } = render(<Map2d layout={layout} rules={rules} />);
   const markers = kinds("rule-marker");
   expect(markers).toHaveLength(2);
   expect(document.querySelector('[data-kind="rule-marker"][data-rule="2"]')).toHaveAttribute("data-must", "true");
   expect(document.querySelector('[data-kind="rule-marker"][data-rule="4"]')).toHaveAttribute("data-must", "false");
   expect(document.querySelector('[data-kind="rule-marker"][data-rule="6"]')).toBeNull();
-  // a two-point rule is drawn as a line between its points
+  // Calm until picked: no lines and no notes.
+  expect(kinds("rule-line")).toHaveLength(0);
+  expect(kinds("rule-note")).toHaveLength(0);
+
+  // A picked two-point rule draws the line between its points and a handwritten note.
+  rerender(<Map2d layout={layout} rules={rules} selected={2} />);
   const line = document.querySelector('[data-kind="rule-line"]');
   expect(line).toHaveAttribute("x1", "10");
   expect(line).toHaveAttribute("x2", "30");
   expect(line).toHaveAttribute("pointer-events", "none");
+  expect(kinds("rule-note")[0]).toHaveTextContent("rule 2: 1 m");
+  rerender(<Map2d layout={layout} rules={rules} selected={4} />);
+  expect(kinds("rule-line")).toHaveLength(0); // a one-point rule has no line
+  expect(kinds("rule-note")[0]).toHaveTextContent("rule 4: 1 m");
+});
+
+test("an approved fence is a rail along its long side, with posts at most 2.5 m apart", () => {
+  const fenced: Layout = {
+    ...layout,
+    covers: [{ points: [[10, 30], [20, 30], [20, 30.4], [10, 30.4]], height: "low", fence: true }],
+  };
+  render(<Map2d layout={fenced} />);
+  const fence = kinds("cover-low")[0];
+  expect(fence).toHaveAttribute("data-fence", "true");
+  const rail = fence.querySelector("line")!;
+  expect([rail.getAttribute("x1"), rail.getAttribute("x2")].map(Number).sort((a, b) => a - b)).toEqual([10, 20]);
+  expect(Number(rail.getAttribute("y1"))).toBeCloseTo(30.2);
+  expect(fence.querySelectorAll("rect")).toHaveLength(5); // 10 m in 4 gaps of 2.5 m
 });
 
 test("a marker's accessible name and tooltip carry the rule name and explanation", async () => {

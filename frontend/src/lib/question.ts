@@ -12,6 +12,8 @@ export interface Candidate {
   id: string;
   /** The picture of the cutout. */
   image: string;
+  /** The sketch round the mark with the mark boxed; empty when the server sent none. */
+  contextImage: string;
   /** What the reader made of it, if it did. */
   read: Mark | null;
   /** A small drawing the map would lose unless it is one of the letters. */
@@ -71,10 +73,17 @@ export function questionKind(question: Question): QuestionKind {
   return "choice";
 }
 
+/** Fix rounds and the Openings step sit in the tray under the model; every other question is a dialog. */
+export function inTray(question: Question): boolean {
+  const kind = questionKind(question);
+  return kind === "fix_round" || kind === "openings";
+}
+
 export function candidates(question: Question): Candidate[] {
   return (Array.isArray(question.options) ? question.options : []).map((option) => ({
     id: option.id,
     image: asString(option.image),
+    contextImage: asString(option.context_image),
     read: asMark(option.read),
     lost: option.lost === true,
   }));
@@ -107,6 +116,8 @@ export interface LetterMark {
   id: string;
   letter: string;
   image: string;
+  /** The sketch round the mark with the mark boxed; empty when the server sent none. */
+  contextImage: string;
   /** Skipping keeps this mark's wall: it is much bigger than the other two letters. */
   skipKeeps: boolean;
 }
@@ -116,6 +127,7 @@ export function letterMarks(question: Question): LetterMark[] {
     id: option.id,
     letter: asString(option.label) || option.id,
     image: asString(option.image),
+    contextImage: asString(option.context_image),
     skipKeeps: option.skip_keeps === true,
   }));
 }

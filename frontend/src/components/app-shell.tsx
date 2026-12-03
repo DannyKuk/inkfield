@@ -45,11 +45,16 @@ export function AppShell({
         ? "wide:grid wide:grid-cols-[22rem_minmax(0,1fr)] wide:grid-rows-[auto_minmax(20rem,45vh)_auto_1fr] wide:[grid-template-areas:'stages_stages'_'plan_model'_'plan_tray'_'bots_tray']"
         : "wide:grid wide:grid-cols-[22rem_minmax(0,1fr)] wide:grid-rows-[auto_auto_1fr] wide:[grid-template-areas:'stages_stages'_'plan_tray'_'bots_tray']"
       : webgl
-        ? "wide:grid wide:h-full wide:grid-cols-[22rem_minmax(0,1fr)_20rem] wide:grid-rows-[auto_minmax(0,1fr)] wide:overflow-hidden wide:[grid-template-areas:'stages_stages_stages'_'plan_._bots']"
+        ? "wide:grid wide:h-full wide:grid-cols-[minmax(17rem,22rem)_minmax(24rem,1fr)_minmax(16rem,20rem)] wide:grid-rows-[auto_minmax(0,1fr)] wide:overflow-hidden wide:[grid-template-areas:'stages_stages_stages'_'plan_._bots']"
         : "wide:grid wide:h-full wide:grid-cols-[minmax(0,1fr)_20rem] wide:grid-rows-[auto_minmax(0,1fr)] wide:[grid-template-areas:'stages_stages'_'plan_bots']";
   // Over the model a sheet only covers itself, so drags on the free space reach the model.
-  const float = "relative z-10 pointer-events-none *:pointer-events-auto";
-  const fill = docked ? "" : "wide:max-h-full wide:overflow-y-auto";
+  const float = "relative z-10 pointer-events-none *:pointer-events-auto *:shrink-0";
+  // Over the model the sheets start one control row down, so the model's toolbar stays clear of them.
+  const fill = docked
+    ? ""
+    : webgl
+      ? "wide:mt-12 wide:max-h-[calc(100%-3rem)] wide:overflow-y-auto"
+      : "wide:max-h-full wide:overflow-y-auto";
 
   return (
     <div className="flex h-dvh flex-col">
@@ -62,7 +67,7 @@ export function AppShell({
       <main
         data-layout={away ? "takeover" : docked ? "tray" : "model"}
         data-webgl={webgl ? "on" : "off"}
-        className={cn("relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:px-5", layout)}
+        className={cn("relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 *:shrink-0 sm:px-5", layout)}
       >
         <section
           aria-label="Stage timeline"
@@ -73,14 +78,17 @@ export function AppShell({
 
         {takeover}
 
+        {/* Its own layer, below the stage strip: the model's controls never run under the strip or over the sheets. */}
         {webgl && (
           <div
             role="region"
             aria-label="3D model"
             hidden={away}
             className={cn(
-              "relative flex h-[60vh] min-h-80 flex-col",
-              docked ? "wide:h-auto wide:min-h-0 wide:[grid-area:model]" : "wide:absolute wide:inset-0 wide:h-auto",
+              "relative isolate flex h-[60vh] min-h-80 flex-col",
+              docked
+                ? "wide:h-auto wide:min-h-0 wide:[grid-area:model]"
+                : "wide:-mx-5 wide:-mb-4 wide:h-auto wide:min-h-0 wide:[grid-area:2/1/3/-1]",
             )}
           >
             {viewer}

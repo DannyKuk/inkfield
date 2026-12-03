@@ -230,6 +230,27 @@ def test_a_lone_improving_option_is_shown_alone(cfg, current, bots):
     assert [c["label"] for c in out.options] == ["Move spawn B 6 m right"]
 
 
+def test_two_spots_for_spawn_b_that_play_the_same_make_one_card(cfg, current, bots):
+    score, _ = bots
+    proposed = {(52.7, 18.7), (52.6, 19.7), (18.0, 28.0)}  # both B spots: same cost and rules
+
+    def improves_as_proposed(layout: Layout) -> tuple[int, float]:
+        markers = {layout.markers.spawn_a, layout.markers.spawn_b}
+        return (3, 0.6) if markers & proposed else (5, 0.6)
+
+    score[0] = improves_as_proposed
+    script = answer(
+        proposal(spawn_move("b", 52.7, 18.7)),
+        proposal(spawn_move("b", 52.6, 19.7)),
+        proposal(spawn_move("a", 18.0, 28.0)),
+    )
+    out, _, _ = fix_round(cfg, current, [said(script)])
+    assert [c["label"] for c in out.options] == [
+        "Move spawn A 0.1 m left and 2.1 m down",
+        "Move spawn B 5.9 m right and 1 m down",  # cheaper than 6 m right by 0.004: it ranks first
+    ]
+
+
 def test_a_budget_stop_before_call_2_keeps_call_1s_cards(cfg, current, bots):
     score, _ = bots
     score[0] = lambda layout: (3, 0.6)

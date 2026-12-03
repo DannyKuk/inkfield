@@ -52,8 +52,31 @@ export interface FixOption extends QuestionOption {
   reason: string;
 }
 
+/** A line the cards draw on their Now map: a rule's sight line, or a walk to X. */
+export interface CardLane {
+  rule: number;
+  kind: "sight" | "walk";
+  points: Point[];
+  /** Ids of the cards whose change clears the rule. */
+  options: string[];
+}
+
+/** The bots' numbers on the map as it is now. */
+export interface TodayPlay {
+  normal: SideResult;
+  swapped: SideResult;
+  spawn_a_win_rate: number | null;
+  kills_near_x: number | null;
+}
+
+/** What the cards draw and compare with; a question asked before these were sent has neither. */
+interface CardContext {
+  lanes?: CardLane[];
+  today?: TodayPlay | null;
+}
+
 /** What the run waits on at the end of a fix round; answer with an option id, `skip`, `stop` or `retry`. */
-export interface FixRoundQuestion extends Question {
+export interface FixRoundQuestion extends Question, CardContext {
   kind: "fix_round";
   options: FixOption[];
   rounds: number;
@@ -70,7 +93,7 @@ export interface FixRoundQuestion extends Question {
 }
 
 /** The Openings step after the fix rounds: a low fence per open gap; answer a card's id or `skip`. */
-export interface OpeningsQuestion extends Question {
+export interface OpeningsQuestion extends Question, CardContext {
   kind: "openings";
   options: FixOption[];
   /** Why a gap has no card; empty when each has one. */

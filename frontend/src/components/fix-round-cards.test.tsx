@@ -126,6 +126,47 @@ test("the Now map draws the long sight line a fix is for", async () => {
   expect(kinds(cards()[0], "sight-line")).toHaveLength(0);
 });
 
+test("the Now map draws the lines the question sends for this card: a sight line and the walks to X", () => {
+  const lanes: FixRoundQuestion["lanes"] = [
+    { rule: 2, kind: "sight", points: [[13, 34.7], [52.9, 10.5]], options: ["move_spawn_b"] },
+    { rule: 11, kind: "walk", points: [[13, 34.7], [20, 25], [32.3, 19.9]], options: ["move_spawn_b"] },
+    { rule: 11, kind: "walk", points: [[52.9, 10.5], [32.3, 19.9]], options: ["move_spawn_b"] },
+    { rule: 5, kind: "sight", points: [[13, 34.7], [32.3, 19.9]], options: ["move_spawn_a"] },
+  ];
+  show({ ...round1, lanes });
+  const first = within(cards()[0]);
+  fireEvent.click(first.getByRole("button", { name: "Now" }));
+  expect(kinds(cards()[0], "sight-line")).toHaveLength(1);
+  expect(kinds(cards()[0], "walk-line")).toHaveLength(2);
+  expect(kinds(cards()[0], "sight-line")[0]).toHaveAttribute("data-rule", "2");
+  expect(first.getByText("The dashed line is where the spawns see each other.")).toBeInTheDocument();
+  expect(first.getByText("The dotted lines are the walks to X this fix evens out.")).toBeInTheDocument();
+  expect(first.queryByText(/a spawn sees X/)).not.toBeInTheDocument(); // the other card's line
+  fireEvent.click(first.getByRole("button", { name: "After" }));
+  expect(kinds(cards()[0], "walk-line")).toHaveLength(0);
+  expect(first.queryByText(/walks to X/)).not.toBeInTheDocument();
+});
+
+const today = {
+  normal: { a_win_rate: 0.7, a_win_ci95: [0.66, 0.74] as [number, number] },
+  swapped: { a_win_rate: 0.32, a_win_ci95: [0.28, 0.36] as [number, number] },
+  spawn_a_win_rate: 0.69,
+  kills_near_x: 0.31,
+};
+
+test("the failing rule 12 chip shows today's win share; a card's Fixes 12 chip does not", () => {
+  show({ ...round1, today });
+  const failing = screen.getByRole("list", { name: "Rules that still fail" });
+  expect(failing.querySelector('[data-rule="12"]')).toHaveTextContent("12 Bots say fair · Bots: leans A, 69.0%");
+  expect(cards()[1].querySelector('[data-rule="12"]')).toHaveTextContent(/^12 Bots say fair$/);
+});
+
+test("the kills hover says today's share when the question carries it", async () => {
+  show({ ...round1, today });
+  fireEvent.focus(within(cards()[0]).getByRole("button", { name: "About kills near X" }));
+  await waitFor(() => expect(tip()).toHaveTextContent("Lower means X is less of a death trap. Today: 31%."));
+});
+
 test("cards sit side by side from md and stack below it", () => {
   show(round1);
   expect(cards()[0].closest("ul")).toHaveAttribute("data-columns", "2");

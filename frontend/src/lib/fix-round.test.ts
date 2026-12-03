@@ -4,7 +4,20 @@ import { expect, test } from "vitest";
 import type { FixRoundQuestion } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import fixture from "./fix-round.fixture.json";
-import { costText, COST_TIP, diffLayouts, killsText, ruleInfo, ruleNames, ruleTip, sightLines, uncoveredParts } from "./fix-round";
+import {
+  botsShare,
+  cardLanes,
+  costText,
+  COST_TIP,
+  diffLayouts,
+  killsText,
+  laneCaptions,
+  ruleInfo,
+  ruleNames,
+  ruleTip,
+  sightLines,
+  uncoveredParts,
+} from "./fix-round";
 
 const base: Layout = {
   version: 1,
@@ -113,6 +126,58 @@ test("only rule 8 gives a sight line, and only when a fix is for it", () => {
   expect(sightLines([8], rules)).toEqual([[[1, 2], [30, 4]]]);
   expect(sightLines([5], rules)).toEqual([]);
   expect(sightLines([8], null)).toEqual([]);
+});
+
+const LANES = [
+  { rule: 2, kind: "sight", points: [[5, 15], [35, 15]], options: ["option_1"] },
+  { rule: 5, kind: "sight", points: [[5, 15], [20, 25]], options: ["option_1", "option_2"] },
+  { rule: 5, kind: "sight", points: [[35, 15], [20, 25]], options: ["option_1", "option_2"] },
+  { rule: 11, kind: "walk", points: [[5, 15], [8, 20], [20, 25]], options: ["option_2"] },
+];
+
+test("a card draws the question's lines of the rules it clears, and no other card's", () => {
+  const one = cardLanes({ id: "option_1", fixes: [2, 5] }, LANES, null);
+  expect(one.map((lane) => lane.rule)).toEqual([2, 5, 5]);
+  expect(one[0]).toEqual({ rule: 2, kind: "sight", points: [[5, 15], [35, 15]] });
+  const two = cardLanes({ id: "option_2", fixes: [5] }, LANES, null);
+  expect(two.map((lane) => [lane.rule, lane.kind, lane.points.length])).toEqual([[5, "sight", 2], [5, "sight", 2], [11, "walk", 3]]);
+  expect(cardLanes({ id: "option_3", fixes: [] }, LANES, null)).toEqual([]);
+});
+
+test("a malformed line is left out; a question without lines falls back to the check's rule 8", () => {
+  const broken = [{ rule: 2, kind: "sight", points: [[5, 15]], options: ["o"] }, { rule: 5, kind: "beam", points: [[0, 0], [1, 1]], options: ["o"] }, null];
+  expect(cardLanes({ id: "o", fixes: [2] }, broken, null)).toEqual([]);
+  const rules = [{ id: 8, location: [[1, 2], [30, 4]] as [number, number][] }];
+  expect(cardLanes({ id: "o", fixes: [8] }, undefined, rules)).toEqual([{ rule: 8, kind: "sight", points: [[1, 2], [30, 4]] }]);
+  expect(cardLanes({ id: "o", fixes: [8] }, [], rules)).toEqual([]); // the question says: none
+});
+
+test("each rule drawn gets one caption, in the order of its lines", () => {
+  const lanes = cardLanes({ id: "option_2", fixes: [] }, LANES, null);
+  expect(laneCaptions(lanes)).toEqual([
+    "The dashed line is where a spawn sees X.",
+    "The dotted lines are the walks to X this fix evens out.",
+  ]);
+  expect(laneCaptions([{ rule: 8, kind: "sight", points: [[0, 0], [1, 1]] }])).toEqual(["The dashed line is the long sight line this fix blocks."]);
+  expect(laneCaptions([])).toEqual([]);
+});
+
+const side = (rate: number | null) => ({ a_win_rate: rate, a_win_ci95: null });
+
+test.each([
+  ["pooled leans to A", { normal: side(0.7), swapped: side(0.32), spawn_a_win_rate: 0.69 }, "Bots: leans A, 69.0%"],
+  ["pooled leans to B: B's share", { normal: side(0.3), swapped: side(0.7), spawn_a_win_rate: 0.3 }, "Bots: leans B, 70.0%"],
+  ["pooled fair, team A wins both ways", { normal: side(0.6), swapped: side(0.58), spawn_a_win_rate: 0.51 }, "Bots: team A wins 60.0%"],
+  ["just out of the band keeps its digits", { normal: side(0.5), swapped: side(0.5), spawn_a_win_rate: 0.5504 }, "Bots: leans A, 55.04%"],
+  ["nothing measured", { normal: side(null), swapped: side(null), spawn_a_win_rate: null }, "Bots: not measured"],
+  ["fair", { normal: side(0.5), swapped: side(0.52), spawn_a_win_rate: 0.51 }, null],
+])("the rule 12 chip's numbers: %s", (_, today, text) => {
+  expect(botsShare(today)).toBe(text);
+});
+
+test("no today, no numbers on the rule 12 chip", () => {
+  expect(botsShare(undefined)).toBeNull();
+  expect(botsShare(null)).toBeNull();
 });
 
 test("the cost shows at most two decimals and no trailing zeros", () => {

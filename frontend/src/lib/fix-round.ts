@@ -1,6 +1,6 @@
-import type { FixRoundKind, Point, RuleResult } from "@/lib/api";
+import type { FixOption, FixRoundKind, Point, RuleResult, TodayPlay } from "@/lib/api";
 import type { Cover, Layout, Wall } from "@/lib/layout";
-import { layoutProblem } from "@/lib/map-2d";
+import { FAIR_BAND, layoutProblem, ratePercent } from "@/lib/map-2d";
 
 export type MarkerKey = "spawn_a" | "spawn_b" | "objective";
 
@@ -102,6 +102,68 @@ export function sightLines(ids: readonly number[], rules: readonly Pick<RuleResu
       ? [[rule.location[0], rule.location[1]] as [Point, Point]]
       : [],
   );
+}
+
+/** A line a card draws on its Now map. */
+export interface Lane {
+  rule: number;
+  kind: "sight" | "walk";
+  points: Point[];
+}
+
+/**
+ * The lines of the rules this card clears, from the question's `lanes`. A question without them
+ * (asked before they were sent) falls back to the rule 8 line of the check, for the rules it fixes.
+ */
+export function cardLanes(
+  option: Pick<FixOption, "id" | "fixes">,
+  lanes: unknown,
+  rules: readonly Pick<RuleResult, "id" | "location">[] | null | undefined,
+): Lane[] {
+  if (!Array.isArray(lanes)) {
+    return sightLines(option.fixes, rules).map(([a, b]) => ({ rule: SIGHTLINE_RULE, kind: "sight", points: [a, b] }));
+  }
+  return lanes.flatMap((raw) => {
+    const lane = raw as Loose | null;
+    const ok =
+      !!lane &&
+      typeof lane.rule === "number" &&
+      (lane.kind === "sight" || lane.kind === "walk") &&
+      Array.isArray(lane.points) &&
+      lane.points.length >= 2 &&
+      lane.points.every(isPoint) &&
+      Array.isArray(lane.options) &&
+      lane.options.includes(option.id);
+    return ok ? [{ rule: lane.rule as number, kind: lane.kind as Lane["kind"], points: lane.points as Point[] }] : [];
+  });
+}
+
+const LANE_CAPTIONS: Record<number, string> = {
+  2: "The dashed line is where the spawns see each other.",
+  5: "The dashed line is where a spawn sees X.",
+  8: "The dashed line is the long sight line this fix blocks.",
+  11: "The dotted lines are the walks to X this fix evens out.",
+};
+
+/** One caption per rule drawn, in the order the lines come. */
+export function laneCaptions(lanes: readonly Lane[]): string[] {
+  return [...new Set(lanes.map((lane) => lane.rule))].flatMap((rule) => (LANE_CAPTIONS[rule] ? [LANE_CAPTIONS[rule]] : []));
+}
+
+// Enough digits that a share just out of the band never reads as 55.0%.
+const percent = (share: number) => `${ratePercent(share)}%`;
+const outOfBand = (rate: number | null): rate is number => rate !== null && (rate < FAIR_BAND[0] || rate > FAIR_BAND[1]);
+
+/** Today's bots for the rule 12 chip: the side the pooled share leans to, else the share furthest from even. */
+export function botsShare(today: Pick<TodayPlay, "normal" | "swapped" | "spawn_a_win_rate"> | null | undefined): string | null {
+  if (!today) return null;
+  const pooled = today.spawn_a_win_rate;
+  if (outOfBand(pooled)) return pooled > 0.5 ? `Bots: leans A, ${percent(pooled)}` : `Bots: leans B, ${percent(1 - pooled)}`;
+  const worst = [today.normal?.a_win_rate ?? null, today.swapped?.a_win_rate ?? null]
+    .filter(outOfBand)
+    .sort((p, q) => Math.abs(q - 0.5) - Math.abs(p - 0.5))[0];
+  if (worst !== undefined) return `Bots: team A wins ${percent(worst)}`;
+  return pooled === null ? "Bots: not measured" : null;
 }
 
 /** Kills near X as a whole percent; null when it was not measured. */

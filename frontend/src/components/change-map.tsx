@@ -4,7 +4,7 @@ import { Map2d } from "@/components/map-2d";
 import { WALL_M } from "@/components/map-shapes";
 import type { Point } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
-import { diffLayouts, uncoveredParts, type LayoutDiff, type MarkerKey } from "@/lib/fix-round";
+import { diffLayouts, uncoveredParts, type Lane, type LayoutDiff, type MarkerKey } from "@/lib/fix-round";
 
 const LABELS: Record<MarkerKey, string> = { spawn_a: "A", spawn_b: "B", objective: "X" };
 const pointsAttr = (points: readonly Point[]) => points.map(([x, y]) => `${x},${y}`).join(" ");
@@ -15,13 +15,13 @@ export function ChangeMap({
   view,
   before,
   after,
-  sightLines = [],
+  lanes = [],
 }: {
   view: "before" | "after";
   before: Layout;
   after: Layout;
-  /** Long sight lines the fix is for; drawn on the map as it is now, where they run. */
-  sightLines?: readonly (readonly [Point, Point])[];
+  /** The sight lines and walks of the rules the fix clears; drawn on the map as it is now. */
+  lanes?: readonly Lane[];
 }) {
   const diff = diffLayouts(before, after);
   const layout = view === "before" ? before : after;
@@ -30,7 +30,7 @@ export function ChangeMap({
     <Map2d
       layout={layout}
       markerScale={1.8}
-      overlay={<ChangeOutline view={view} diff={diff} unit={unit} sightLines={view === "before" ? sightLines : []} />}
+      overlay={<ChangeOutline view={view} diff={diff} unit={unit} lanes={view === "before" ? lanes : []} />}
     />
   );
 }
@@ -39,12 +39,12 @@ function ChangeOutline({
   view,
   diff,
   unit,
-  sightLines,
+  lanes,
 }: {
   view: "before" | "after";
   diff: LayoutDiff;
   unit: number;
-  sightLines: readonly (readonly [Point, Point])[];
+  lanes: readonly Lane[];
 }) {
   const ring = unit / 12;
   const line = unit / 90;
@@ -55,14 +55,26 @@ function ChangeOutline({
   const shown = view === "before" ? gone : fresh;
   return (
     <g data-testid="change-outline" data-view={view} pointerEvents="none">
-      {sightLines.map(([a, b], i) => (
-        <g key={`sight-${i}`} data-kind="sight-line" className="stroke-should">
-          <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} strokeWidth={line * 1.5} strokeDasharray={`${line * 4} ${line * 2}`} />
-          {[a, b].map(([x, y], j) => (
-            <circle key={j} cx={x} cy={y} r={line * 2} className="fill-should" strokeWidth={0} />
-          ))}
-        </g>
-      ))}
+      {lanes.map(({ rule, kind, points }, i) => {
+        const ends = [points[0], points[points.length - 1]];
+        // A sight line is dashed, a walk dotted along its turns.
+        const dash = kind === "walk" ? `${line * 0.5} ${line * 2}` : `${line * 4} ${line * 2}`;
+        return (
+          <g key={`lane-${i}`} data-kind={`${kind}-line`} data-rule={rule} className="stroke-should">
+            <polyline
+              points={pointsAttr(points)}
+              fill="none"
+              strokeWidth={line * 1.5}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeDasharray={dash}
+            />
+            {ends.map(([x, y], j) => (
+              <circle key={j} cx={x} cy={y} r={line * 2} className="fill-should" strokeWidth={0} />
+            ))}
+          </g>
+        );
+      })}
       {diff.moved.map(({ key, from, to }) => {
         const [fx, fy] = from;
         const [tx, ty] = to;

@@ -38,7 +38,7 @@ from app.agent.state import (
     current_pass,
     current_version,
 )
-from app.fixes import fences
+from app.fixes import fences, lines
 from app.fixes.outcome import LAST_ROUND, outcome_of
 from app.memory.service import FixMemory
 from app.settings import Settings, get_settings
@@ -195,6 +195,9 @@ def build_graph(
             *([past] if real else []),
             on_cancel=stop.set,
         )
+        found = await asyncio.to_thread(
+            lines.with_lines, found, current_layout(state), state["check"], state["playtest"]
+        )
         return {"fix_round": found, "cost_usd": cost}
 
     def approve(state: PipelineState, config: RunnableConfig) -> PipelineState:
@@ -248,6 +251,9 @@ def build_graph(
             state["check"],
             state["playtest"],
             settings.fix_rounds == "luna",
+        )
+        found = await asyncio.to_thread(
+            lines.with_lines, found, current_layout(state), state["check"], state["playtest"]
         )
         progress("openings", progress=1.0)
         for note in found["notes"]:  # with no card left the step asks nothing: the log says why

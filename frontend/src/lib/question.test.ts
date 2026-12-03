@@ -5,6 +5,7 @@ import {
   areaOf,
   candidates,
   imageSrc,
+  letterMap,
   letterMarks,
   letterProblems,
   normalizeQuestion,
@@ -149,4 +150,21 @@ test("a malformed question becomes a total one", () => {
   const q = normalizeQuestion({ interrupt_id: "q", options: [{ id: "a" }], skip: "skip" });
   expect(q.options[0].label).toBe("a");
   expect(skipId(q)).toBe("skip");
+});
+
+test("candidates read where a mark sits and its size; letterMap reads the sheet and its walls", () => {
+  const [on, off] = candidates(
+    question([
+      { id: "a", label: "", image: "i", position: [12.5, 30], radius: 1.4 },
+      { id: "b", label: "", image: "i", position: "x", radius: -1 },
+    ]),
+  );
+  expect([on.at, on.radius]).toEqual([[12.5, 30], 1.4]);
+  expect([off.at, off.radius]).toEqual([null, 0]);
+
+  const walls = [[[0, 0], [80, 0]], "bad", [[1, 1]]];
+  expect(letterMap(question([], { size_m: [80, 60], walls }))).toEqual({ size: [80, 60], walls: [[[0, 0], [80, 0]]] });
+  expect(letterMap(question([], { size_m: [80, 60] }))).toEqual({ size: [80, 60], walls: [] });
+  expect(letterMap(question([], { walls }))).toBeNull();
+  expect(letterMap(question([], { size_m: [0, 60] }))).toBeNull();
 });

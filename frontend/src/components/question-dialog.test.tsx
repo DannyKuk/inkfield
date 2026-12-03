@@ -408,3 +408,35 @@ test("a fix round without maps and numbers still works as plain choices in the d
   expect(onAnswer).toHaveBeenCalledWith("move_spawn_b");
   expect(within(screen.getByRole("dialog")).queryByRole("heading", { name: /Fix round/ })).not.toBeInTheDocument();
 });
+
+// The reading's walls, so each mark can be shown where it sits.
+const onMap = {
+  ...letters,
+  kind: "letters",
+  size_m: [80, 60],
+  walls: [[[0, 0], [80, 0]], [[80, 0], [80, 60]], [[0, 0], [0, 60]]],
+  options: letters.options.map((o, i) => ({ ...o, position: [10 + i * 20, 12], radius: 1.5 })),
+} as Question;
+
+test("letters: every mark gets an on the map picture with the walls and a ring where it sits", () => {
+  show(onMap);
+  const pictures = screen.getAllByTestId("mark-on-map");
+  expect(pictures).toHaveLength(3);
+  expect(within(pictures[1]).getByRole("img", { name: "Where mark 2 is on the map" })).toBeInTheDocument();
+  expect(within(pictures[1]).getByText("on the map")).toBeInTheDocument();
+  expect(pictures[1].querySelectorAll('[data-kind="wall"]')).toHaveLength(3);
+  const ring = pictures[1].querySelector("circle")!;
+  expect([ring.getAttribute("cx"), ring.getAttribute("cy")]).toEqual(["30", "12"]);
+  expect(pictures[1].querySelector("svg")).toHaveAttribute("viewBox", "0 0 80 60");
+});
+
+test("letters: a question with no walls or a mark with no position still lists the marks", () => {
+  show(letters);
+  expect(screen.queryByTestId("mark-on-map")).toBeNull();
+  const noPosition = {
+    ...onMap,
+    options: [{ ...onMap.options[0], position: undefined }, ...onMap.options.slice(1)],
+  } as Question;
+  show(noPosition);
+  expect(screen.getAllByTestId("mark-on-map")).toHaveLength(2);
+});

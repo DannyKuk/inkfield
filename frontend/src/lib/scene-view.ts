@@ -106,7 +106,7 @@ export function moveWalker(position: Vector3, dx: number, dz: number, blocks: Ob
 
 const heading = new Vector3();
 
-/** Keeps a walker on the model's ground: the ink model has no barriers at the map's open edges. */
+/** Keeps a walker on the model's ground, for a model whose barriers are not known (yet). */
 export function keepInside(position: Vector3, box: Box3): void {
   position.x = Math.min(Math.max(position.x, box.min.x), box.max.x);
   position.z = Math.min(Math.max(position.z, box.min.z), box.max.z);

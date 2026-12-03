@@ -1,0 +1,40 @@
+# Fix cards: the line each change is about
+
+**Decided (2026-12-03, #549; the simplest reading of "as the rule 8 sight line is drawn today").** A fix card draws, on its **Now** map, the line of each of rules 2, 5, 8 and 11 that the option **clears**: the rule fails on the map as it is and passes on the option's After (rule 5 per spawn: a spawn that sees X now and not on After). Sight lines are dashed, walks dotted, in the suggestion colour, with a dot at each end that is not a marker, and a caption under the map. The After map draws none, as for rule 8 before.
+
+Why "clears" and not the card's `fixes`: `fixes` lists only must rules and 12, and rules 8 and 11 are suggest rules, so a filter on `fixes` would never draw them (rule 8's line, filtered that way, never showed). So a card can show "Fixes 3" and still draw the walks to X when its move also evens them out. A rule 11 that gets better but still fails draws nothing.
+
+## The lines
+
+The backend sends them on the question (`lanes`), made from the current map and its stored check. The frontend only draws; it works out no geometry.
+
+| Rule | `location` of the failing check (unchanged) | Line on Now | Caption |
+|---|---|---|---|
+| 2 Spawns can't see each other | `[A, B]` | A straight line A to B | The dashed line is where the spawns see each other. |
+| 5 X not visible from a spawn | `[X, A]`, `[X, B]` or `[X, A, B]`: X, then each spawn that sees it | One straight line from each seeing spawn to X, drawn on a card when that spawn no longer sees X on its After, even if the other still does (Now `[X, A, B]`, After `[X, B]`: A's line only) | The dashed line is where a spawn sees X. |
+| 8 No extreme sightlines | `[start, end]` of the longest line | That line (as before) | The dashed line is the long sight line this fix blocks. |
+| 11 Similar timing to X | `[A, B, X]` (points only) | The two walks, A to X and B to X: the shortest walks on the map's walk grid, the same grid rule 11 measures (`main_routes`), corners only | The dotted lines are the walks to X this fix evens out. |
+
+No line when no card clears the rule, when the rule passes now, when it could not be measured (`value` is null: a marker buried in a wall or cover, or rule 8's route problem), or for rule 11 when a spawn can't reach X (that walk only is left out). Two lines of one rule share one caption; a card that clears two of these rules shows both captions.
+
+`location` itself is not changed: rule results go into the proposer's prompt, and a change there would change recorded model calls and the rules' eval.
+
+## Today's numbers
+
+The question also carries `today`: the current playtest's `normal`, `swapped`, `spawn_a_win_rate` and `kills_near_x`, so the cards compare an option with the map as it is.
+
+| Today's play | Rule 12 chip in "Still failing" |
+|---|---|
+| pooled spawn A share 0.69 | Bots: leans A, 69.0% |
+| pooled spawn A share 0.30 | Bots: leans B, 70.0% (the leaning side's share) |
+| pooled in band, team A wins 0.60 as laid out and 0.58 swapped | Bots: team A wins 60.0% (the share furthest from 50%, as in the escalation line) |
+| in band, but with sides swapped no round was decided | Bots: not measured with sides swapped (or "as laid out") |
+| no rate measured | Bots: not measured |
+
+The green "Fixes 12" chip on a card keeps its name only. The Kills near X hover adds "Today: 31%." (or "Today: not measured.").
+
+Old questions (paused before this) have neither field: the cards fall back to the rule 8 line from the run's check and show no today numbers.
+
+## The change on the 3D model (#551)
+
+Hovering a card, or moving focus into it, swaps the layout the ink model is built from for that card's `after`; leaving it (pointer out, focus out) shows the map as it is again. The hovered card wins over the focused one, and leaving it falls back to the focused card. While a card is shown the model has no kill zones, rule notes or barriers (they belong to the map as it is, not to the change) and a note says "After: <card name>". The swap happens outside the viewer: `RunView` holds the previewed card and `ThreePanel` passes its layout in, so the viewer only sees a new `layout`. A themed scene is not changed; during the fix rounds the ink model is the one shown.

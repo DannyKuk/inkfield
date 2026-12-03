@@ -10,6 +10,8 @@ import { StageTimeline } from "./stage-timeline";
 const api = {
   versions: [{ version: 1, stage: "read", note: "as read" }] as { version: number; stage: string; note: string; [k: string]: unknown }[],
   layout: layoutV1,
+  /** Version 1, as Read found it. */
+  read: layoutV1,
   stages: [] as Partial<RunStage>[],
   check: checkOf(1) as unknown,
   playtest: playtestOf(1) as unknown,
@@ -33,6 +35,7 @@ const answer = async (input: string | URL | Request) => {
   const hit = (name: string) => url.endsWith(`/${name}`) || url.endsWith(`/${name}.glb`);
   if (api.fail.some((name) => hit(name))) return new Response("{}", { status: 500 });
   if (api.hold && url.endsWith("/runs/r1")) await api.hold;
+  if (/\/layout\/1$/.test(url)) return new Response(JSON.stringify(api.read));
   if (hit("check")) return new Response(JSON.stringify(api.check));
   if (hit("playtest")) return new Response(JSON.stringify(api.playtest));
   if (hit("scene")) return new Response(JSON.stringify(api.scene));
@@ -44,6 +47,7 @@ const fetchMock = vi.fn(answer);
 beforeEach(() => {
   api.versions = [{ version: 1, stage: "read", note: "as read" }];
   api.layout = layoutV1;
+  api.read = layoutV1;
   api.stages = [];
   api.check = checkOf(1);
   api.playtest = playtestOf(1);
@@ -94,14 +98,18 @@ test("read: no question asked says so", async () => {
   expect(await within(await panel("Read")).findByText(/No questions asked/)).toBeInTheDocument();
 });
 
-test("read: a changed map is flagged", async () => {
+test("read: counts stay those of version 1 after the map changed", async () => {
   api.layout = layoutV2;
   api.versions = [
     { version: 1, stage: "read", note: "" },
     { version: 2, stage: "apply", note: "" },
   ];
   render(<Harness events={done("read")} first="read" />);
-  expect(await within(await panel("Read")).findByText(/Counts are for the map now \(v2\)/)).toBeInTheDocument();
+  const body = await found("Read");
+  expect(await within(body).findByText("wall")).toBeInTheDocument();
+  expect(body).toHaveTextContent(`${layoutV1.walls.length}wall`);
+  expect(body).not.toHaveTextContent("Counts are for the map now");
+  expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/runs/r1/layout/1"))).toBe(true);
 });
 
 test("check: failing rules in plain words, passing ones folded", async () => {

@@ -55,15 +55,12 @@ export interface ReadFound {
   lowCovers: number;
   /** The marks the layout holds: A, B and X when each is there. */
   marks: string[];
-  /** The map has changed since Read made it (a fix or an edit), so the counts are for the map now. */
-  changed: boolean;
-  version: number;
   /** The questions the run asked while reading, in order. */
   questions: string[];
 }
 
-/** Version 1 is what Read made; the counts are for the newest layout, so a later version is flagged. */
-export function readFound(layout: Layout, versions: readonly RunVersion[], events: readonly RunEvent[]): ReadFound {
+/** The counts are for the layout Read made (version 1), whatever changed it since. */
+export function readFound(layout: Layout, events: readonly RunEvent[]): ReadFound {
   const seen = new Set<string>();
   const questions: string[] = [];
   for (const event of events) {
@@ -73,14 +70,11 @@ export function readFound(layout: Layout, versions: readonly RunVersion[], event
     seen.add(q.interrupt_id);
     questions.push(q.question);
   }
-  const top = newest(versions);
   return {
     walls: layout.walls.length,
     fullCovers: layout.covers.filter((c) => c.height === "full" && !c.fence).length,
     lowCovers: layout.covers.filter((c) => c.height === "low" && !c.fence).length,
     marks: (["A", "B", "X"] as const).filter((_, i) => !!layout.markers[(["spawn_a", "spawn_b", "objective"] as const)[i]]),
-    changed: top > 1,
-    version: top || 1,
     questions,
   };
 }

@@ -77,26 +77,22 @@ const v = (version: number, stage = "apply"): RunVersion => ({ version, stage, n
 
 test("read: counts, marks and the questions asked while reading", () => {
   const events = [asked("a", "Which mark is A?", "letters"), asked("a", "Which mark is A?", "letters"), asked("f", "Fix?", "fix_round")];
-  expect(readFound(layout, [v(1, "read")], events)).toEqual({
+  expect(readFound(layout, events)).toEqual({
     walls: 2,
     fullCovers: 1,
     lowCovers: 1, // the fence is not a cover Read found
     marks: ["A", "B", "X"], // as many as the layout holds
-    changed: false,
-    version: 1,
     questions: ["Which mark is A?"],
   });
 });
 
 test("read: lists only the marks the layout has", () => {
   const partial = { ...layout, markers: { spawn_a: [5, 5], objective: [40, 55] } } as unknown as Layout;
-  expect(readFound(partial, [v(1, "read")], []).marks).toEqual(["A", "X"]);
+  expect(readFound(partial, []).marks).toEqual(["A", "X"]);
 });
 
-test("read: no question asked, and a map changed since", () => {
-  const found = readFound(layout, [v(1, "read"), v(2)], []);
-  expect(found.questions).toEqual([]);
-  expect(found).toMatchObject({ changed: true, version: 2 });
+test("read: no question asked", () => {
+  expect(readFound(layout, []).questions).toEqual([]);
 });
 
 const rule = (id: number, over: Partial<Check["rules"][number]> = {}): Check["rules"][number] => ({

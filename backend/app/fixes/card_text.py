@@ -10,20 +10,26 @@ from app.fixes.outcome import FAIRNESS_RULE_ID
 _UNIT = r"(?:%|°|(?:c?m|km|s|metres?|meters?|seconds?|covers?|walls?|points?|pts|times|x)\b)"
 _ID = rf"\d{{1,3}}(?!\d)(?!\.\d)(?!\s*{_UNIT})"
 _LIST = rf"{_ID}(?:\s*(?:,\s*(?:and|or)?|and|or|&)\s*{_ID})*"
-_RULES = re.compile(rf"\b(rules?)\s+({_LIST})", re.IGNORECASE)
-_BARE = re.compile(rf"\(\s*({_LIST})\s*\)")  # "(4, 7, 12)": a citation only if all are rule ids
-_NEGATIVE = re.compile(
-    r"\b(?:not|no|never|nor|neither|cannot|can't|can’t|won't|won’t|doesn't|doesn’t|don't"
-    r"|don’t|isn't|isn’t|unlikely|alone|unresolved|unfixed|remains?|still\s+fails?"
-    r"|leaves?\b.*\bfailing|still\s+needs?|only\s+an?|limited|partial|partially|insufficient"
-    r"|fails?\s+to)\b",
+# One pass over both forms, so positions are those of the clause: "rules 4 and 7" or "(4, 7)".
+_CITE = re.compile(rf"\b(rules?)\s+({_LIST})|\(\s*({_LIST})\s*\)", re.IGNORECASE)
+_PLACE_WORD = re.compile(
+    r"\b(?:at|to|toward|towards|near|from|around|by|of|between|in|on)\s*$", re.IGNORECASE
+)
+_DENIAL = re.compile(
+    r"\b(?:not|never|nor|neither|cannot|can't|can’t|won't|won’t|doesn't|doesn’t|don't|don’t"
+    r"|isn't|isn’t|unlikely|unresolved|unfixed|still\s+fails?|still\s+needs?|leaves?\b.*\bfailing"
+    r"|remains?(?!\s+(?:clear|open|reachable|fair|balanced|within|intact|unchanged|passing"
+    r"|satisfied|safe|hidden|blocked|covered|even|equal))"
+    r"|only\s+an?|limited|partial|partially|insufficient|fails?\s+to)\b",
     re.IGNORECASE,
 )
-_BRACKET = re.compile(r"\([^)]*\)")  # a rule name in brackets ("Spawns can't see") is no doubt
-# Words that report a result: once the rules they name are taken out, the claim is not true.
 _RESULT = re.compile(
-    r"\b(?:fix(?:es|ed|ing)?|resolv(?:es|ed|ing)|produc(?:es|ed|ing)|balanced|clear(?:s|ed)"
-    r"|meets?|met|pass(?:es|ed)|solv(?:es|ed)|brings?\b.*\bwithin)\b",
+    r"\b(?:fix(?:es|ed|ing)?|resolv(?:es|ed|ing)|clear(?:s|ed|ing)?|solv(?:es|ed|ing)|meets?|met"
+    r"|pass(?:es|ed)|produc(?:es|ed|ing)|balanced|evens?|evened|no\s+longer|brings?\b.*\bwithin)\b",
+    re.IGNORECASE,
+)
+_KEEP = re.compile(
+    r"\b(?:preserv\w*|keep\w*|kept|retain\w*|maintain\w*|stays?|staying|without\s+breaking)\b",
     re.IGNORECASE,
 )
 _FAIRNESS = re.compile(
@@ -32,6 +38,7 @@ _FAIRNESS = re.compile(
     r"|win[- ](?:rates?|shares?|skew|split|balance|advantage))\b",
     re.IGNORECASE,
 )
+_BRACKET = re.compile(r"\([^)]*\)")  # a rule name in brackets ("Spawns can't see") is no doubt
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
 _SPLIT = re.compile(
     r"(\s*;\s*|,?\s+but\s+|,\s+(?:though|although|while|whereas|yet)\s+|\s+[—–]\s+)",
@@ -54,19 +61,43 @@ def _listed(ids: list[int]) -> str:
     return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
 
 
+def _ids(m: re.Match[str], known: Collection[int]) -> list[int] | None:
+    """A citation's ids, or None for a bracket that is not one: a number that is no rule, or a
+    point after a place word ("to (10, 8)")."""
+    if m.group(1):
+        return _numbers(m.group(2))
+    ids = _numbers(m.group(3))
+    if not set(ids) <= set(known):
+        return None
+    if len(ids) == 2 and _PLACE_WORD.search(m.string[: m.start()]):
+        return None
+    return ids
+
+
 def cited(text: str, known: Collection[int]) -> set[int]:
     """The rule ids a text names: "rule 4", "rules 4, 7 and 12", or a bare "(4, 7)"."""
-    found = {i for m in _RULES.finditer(text) for i in _numbers(m.group(2))}
-    for m in _BARE.finditer(text):
-        if set(bare := _numbers(m.group(1))) <= set(known):
-            found |= set(bare)
-    return found
+    return {i for m in _CITE.finditer(text) for i in _ids(m, known) or []}
+
+
+def denial_at(text: str) -> int:
+    """Where the clause's denial part starts (its length when it has none); bracketed words
+    don't count."""
+    plain = _BRACKET.sub(lambda m: " " * len(m.group()), text)
+    found = _DENIAL.search(plain)
+    return found.start() if found else len(text)
+
+
+def _reports(head: str) -> bool:
+    """The text's last result or keep word is a result word."""
+    result = [m.end() for m in _RESULT.finditer(head)]
+    keep = [m.end() for m in _KEEP.finditer(head)]
+    return bool(result) and (not keep or result[-1] > keep[-1])
 
 
 _GONE = "\x00"  # an emptied citation, until it is known to be one the clause can lose
 _END = r"(?=\s*[.!?]?\s*$)"
 _AIM = (
-    r"(?:,\s*|\s+and\s+|\s+)(?:addressing|targeting|fixing|aiming\s+at|address|fix|for|under"
+    r"(?:,\s*|\s+and\s+|\s+)(?:addressing|targeting|fixing|aiming\s+at|address|for|under"
     r"|in|toward|towards|to\s+(?:address|fix|target|correct|clear|help(?:\s+with)?))"
 )
 _LOOSE = re.compile(
@@ -77,45 +108,11 @@ _LOOSE = re.compile(
 _MIN_WORDS = 3  # a claim cut shorter than this ("this targets") says nothing
 
 
-def _without(text: str, drop: set[int], known: Collection[int]) -> str | None:
-    """`text` with the ids in `drop` taken out of its citations. A citation left empty goes when
-    the clause reads without it (a bracket, a "; rule 7" tail, a "Rule 11:" head, an aim at the
-    end: "to address rule 4"); else the clause goes (None). It goes too when what is left still
-    reports a result, or speaks of fair play with rule 12 taken out."""
-
-    def rules(m: re.Match[str]) -> str:
-        ids = _numbers(m.group(2))
-        left = [i for i in ids if i not in drop]
-        if left == ids:
-            return m.group(0)
-        if not left:
-            return _GONE
-        return f"{m.group(1)[:4]}{'s' if len(left) > 1 else ''} {_listed(left)}"
-
-    def bare(m: re.Match[str]) -> str:
-        ids = _numbers(m.group(1))
-        if not set(ids) <= set(known) or not set(ids) & drop:
-            return m.group(0)
-        left = [i for i in ids if i not in drop]
-        return f"({', '.join(str(i) for i in left)})" if left else f"({_GONE})"
-
-    out = _LOOSE.sub("", _BARE.sub(bare, _RULES.sub(rules, text)))
-    if _GONE in out or len(out.split()) < _MIN_WORDS:
-        return None
-    if drop and not cited(out, known) and _RESULT.search(out):
-        return None  # "produced a fair playtest" stays false without its "(rule 12)"
-    if FAIRNESS_RULE_ID in drop and _FAIRNESS.search(out):
-        return None
-    return out
-
-
 @dataclass(frozen=True)
 class Clause:
     text: str
     sep: str  # what joined it to the clause before ("" for a sentence's first)
     ids: frozenset[int]  # the rule ids it cites
-    negative: bool  # it doubts or denies
-    fairness: bool  # it speaks of fair play or the sides' balance without citing rule 12
 
 
 def clauses(sentence: str, known: Collection[int]) -> list[Clause]:
@@ -129,31 +126,61 @@ def clauses(sentence: str, known: Collection[int]) -> list[Clause]:
         else:
             texts.append(text)
             seps.append(sep)
-    out = []
-    for text, sep in zip(texts, seps, strict=True):
-        ids = frozenset(cited(text, known))
-        fair = FAIRNESS_RULE_ID not in ids and bool(_FAIRNESS.search(text))
-        negative = bool(_NEGATIVE.search(_BRACKET.sub("", text)))
-        out.append(Clause(text, sep, ids, negative, fair))
-    return out
+    return [
+        Clause(text, sep, frozenset(cited(text, known)))
+        for text, sep in zip(texts, seps, strict=True)
+    ]
 
 
 def kept(
-    clause: Clause,
-    known: Collection[int],
-    passes: Callable[[int], bool],
-    fixed: set[int],
+    clause: Clause, known: Collection[int], passes: Callable[[int], bool], fixed: set[int]
 ) -> str | None:
     """The clause as the card may show it, or None.
 
-    A claim keeps only the cited rules that hold after. A denial goes when a rule it cites is
-    fixed, when it speaks of fair play and rule 12 is fixed, and, citing no rule, when the card
-    fixes any rule (its words may name one)."""
-    if not clause.negative:
-        return _without(clause.text, {i for i in clause.ids if not passes(i)}, known)
-    if clause.ids & fixed or (clause.fairness and FAIRNESS_RULE_ID in fixed):
+    A clause whose words before its denial report or keep nothing is all denial. Its denial part
+    goes with the clause when it cites a fixed rule, speaks of fair play while
+    12 is fixed, or cites nothing while the card fixes a rule its claim part does not name. In
+    its claim part a rule after a result word must be fixed, any other must hold after; the
+    others are taken out of their citations. Fair-play words with a result word claim 12."""
+    text, start = clause.text, denial_at(clause.text)
+    if not (_RESULT.search(text[:start]) or _KEEP.search(text[:start])):
+        start = 0 if start < len(text) else start  # "rule 8 remains unresolved": all denial
+    head, tail = text[:start], text[start:]
+    if tail:
+        denied = cited(tail, known)
+        if denied & fixed or (_FAIRNESS.search(tail) and FAIRNESS_RULE_ID in fixed):
+            return None
+        if not denied and fixed - cited(head, known):
+            return None
+    dropped = False
+
+    def keep(m: re.Match[str]) -> str:
+        nonlocal dropped
+        ids = _ids(m, known)
+        if ids is None or m.start() >= start:
+            return m.group(0)
+        must_fix = _reports(text[: m.start()])
+        left = [i for i in ids if (i in fixed if must_fix else passes(i))]
+        if left == ids:
+            return m.group(0)
+        dropped = True
+        if m.group(1):
+            word = f"{m.group(1)[:4]}{'s' if len(left) > 1 else ''}"
+            return f"{word} {_listed(left)}" if left else _GONE
+        return f"({', '.join(str(i) for i in left)})" if left else f"({_GONE})"
+
+    out = _LOOSE.sub("", _CITE.sub(keep, text))
+    if _GONE in out or len(out.split()) < _MIN_WORDS:
         return None
-    return None if not clause.ids and fixed else clause.text
+    claim = out[: denial_at(out)]
+    if dropped and _reports(claim) and not cited(claim, known):
+        return None  # "fixes the missing X cover" is not true without its rule either
+    if _FAIRNESS.search(claim):  # fair-play words claim rule 12 when they report or keep
+        if _reports(claim) and FAIRNESS_RULE_ID not in fixed:
+            return None
+        if _KEEP.search(claim) and not passes(FAIRNESS_RULE_ID):
+            return None
+    return out
 
 
 def _start(text: str, first: bool) -> str:

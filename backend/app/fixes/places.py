@@ -97,27 +97,30 @@ class Places:
         return self.walls[index] if 0 <= index < len(self.walls) else "a wall"
 
     def text(self, text: str) -> str:
-        """`text` with "cover 2", "covers 1 and 2", "walls 5-7" or "changed wall 9" named by
-        place; "cover 2 m wide" is a size and stays."""
+        """`text` with "cover 2", "the covers 1 and 2", "walls 5-7" or "changed wall 9" named by
+        place; "cover 2 m wide" and "cover 1x4 m" are sizes and stay. A capital stays."""
 
         def named(m: re.Match[str]) -> str:
-            one: Callable[[int], str] = self.wall if m.group(2).lower() == "wall" else self.cover
-            indices = _indices(m.group(4))
-            if indices is None or (m.group(3) and len(indices) < 2):
+            one: Callable[[int], str] = self.wall if m.group(3).lower() == "wall" else self.cover
+            indices = _indices(m.group(5))
+            if indices is None or (m.group(4) and len(indices) < 2):
                 return m.group(0)  # "covers 3 of the spots" is a verb, "walls 5 and 6 m" a size
             names = [one(i) for i in indices]
-            if m.group(1):
+            if m.group(2):
                 names = [n.replace("the ", "the changed ", 1) for n in names]
-            return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+            out = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+            return out[:1].upper() + out[1:] if m.group(0)[:1].isupper() else out
 
         return _SHAPES.sub(named, text)
 
 
 _UNIT = r"(?:%|°|x\b|(?:c?m|km|s|metres?|meters?|seconds?|spots?|cells?|of|more|players?|sides?)\b)"
-_INDEX = rf"#?\d{{1,3}}(?!\d)(?!\.\d)(?!\s*{_UNIT})"
+_SIZE = rf"\s*(?:x\s*\d|[-–]\s*\d+(?:\.\d+)?\s*{_UNIT})"  # "1x4", "0-1 m": a size, no index
+_INDEX = rf"#?\d{{1,3}}(?!\d)(?!\.\d)(?!\s*{_UNIT})(?!{_SIZE})"
 _ITEM = rf"{_INDEX}(?:\s*[-–]\s*{_INDEX})?"
 _SHAPES = re.compile(
-    rf"\b(changed\s+)?(cover|wall)(s?)\s+({_ITEM}(?:\s*(?:,\s*(?:and|or)?|and|or|&)\s*{_ITEM})*)",
+    rf"\b(the\s+)?(changed\s+)?(cover|wall)(s?)\s+"
+    rf"({_ITEM}(?:\s*(?:,\s*(?:and|or)?|and|or|&)\s*{_ITEM})*)",
     re.IGNORECASE,
 )
 MAX_RANGE = 6  # a longer "covers 1-40" is not expanded

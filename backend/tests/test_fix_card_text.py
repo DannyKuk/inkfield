@@ -3,6 +3,7 @@ covers and walls by place."""
 
 import json
 import random
+import re
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +12,7 @@ import pytest
 from app.bots.playtest import KillZones, PlaytestResult, SideResult, wilson
 from app.fixes.actions import parse_actions
 from app.fixes.answer import known_rule_ids
-from app.fixes.card_text import checked, clauses
+from app.fixes.card_text import checked
 from app.fixes.cards import card
 from app.fixes.places import Places
 from app.fixes.rank import Option
@@ -200,6 +201,34 @@ CASES = [
         "Aims at rule 2 (Spawns can't see each other).",
     ),
     ("Aims at rule 2 (Spawns can't see each other)", set(), set(), ""),
+    ("This fixes rule 3.", {3}, set(), ""),  # 3 never failed: "Fixes no rule" stays true
+    ("It preserves rule 3 and moves B.", {3}, set(), "It preserves rule 3 and moves B."),
+    ("Moving B fixes rule 4 and does not touch rule 12.", set(), set(), ""),
+    (
+        "Moving B fixes rule 4 and does not touch rule 12.",
+        {4},
+        {4},
+        "Moving B fixes rule 4 and does not touch rule 12.",
+    ),
+    ("Moving B fixes rule 4 and does not touch rule 12.", {4, 12}, {4, 12}, ""),
+    ("A wall alone should fix rule 8.", set(), set(), ""),
+    ("A wall alone should fix rule 8.", {8}, {8}, "A wall alone should fix rule 8."),
+    ("The wall means spawns no longer see each other (rule 2).", set(), set(), ""),
+    ("This move produced a fair playtest.", set(), set(), ""),
+    ("This move produced a fair playtest.", {12}, {12}, "This move produced a fair playtest."),
+    ("This evens the win rates.", set(), set(), ""),
+    (
+        "Moves B to (10, 8) to shorten the walk to X.",
+        set(),
+        set(),
+        "Moves B to (10, 8) to shorten the walk to X.",
+    ),
+    (
+        "Moves X to (12, 4), which no longer exposes spawn A.",
+        set(),
+        set(),
+        "Moves X to (12, 4), which no longer exposes spawn A.",
+    ),
 ]
 
 
@@ -209,13 +238,13 @@ def test_each_case_of_the_decision_table(reason, holds, fixed, shown):
 
 
 def recorded_reasons() -> list[str]:
-    """The agent's recorded reasons that cite a rule, from every fixture."""
+    """Every reason the agent gave in the recorded fixtures."""
     found: set[str] = set()
 
     def walk(value: Any) -> None:
         if isinstance(value, dict):
             for key, item in value.items():
-                if key == "reason" and isinstance(item, str) and "rule" in item.lower():
+                if key == "reason" and isinstance(item, str):
                     found.add(item)
                 walk(item)
         elif isinstance(value, list):
@@ -232,24 +261,61 @@ def recorded_reasons() -> list[str]:
     return sorted(found)
 
 
-def test_no_recorded_reason_survives_with_a_contradiction():
-    reasons = recorded_reasons()
-    assert len(reasons) > 100
+# Reasons the recordings lack, of the kinds a review found kept while false.
+PLANTED = [
+    "Moving B fixes rule 4 and does not touch rule 12.",
+    "A wall alone should fix rule 8.",
+    "This fixes rule 3.",
+    "This move produced a fair playtest.",
+    "This evens the win rates; rule 7 remains unresolved.",
+    "Moves B to (10, 8) and fixes rule 7, though it cannot fix rule 12.",
+]
+
+# A plain reading of the shown text, kept apart from the code under test: a doubt word before a
+# result word makes it no claim.
+_DOUBT = (
+    r"\b(?:not|cannot|can't|won't|never|unlikely|fails? to|still (?:fails|needs?)|unresolved"
+    r"|remains?)\b"
+)
+_FIX_CLAIM = re.compile(r"\b(?:fix(?:es|ed)?|resolves?|clears?)\s+rules?\s+(\d+)", re.I)
+_FAIR_CLAIM = re.compile(
+    r"\b(?:produced|gives?|made|makes)\s+(?:a\s+)?fair\b|\bevens?\s+the\s+win|\bnow\s+fair\b", re.I
+)
+_DENIED = re.compile(rf"{_DOUBT}.*?\brules?\s+(\d+)", re.I)
+
+
+def contradictions(shown: str, fixed: set[int]) -> list[str]:
+    found = []
+    for piece in re.split(r"[.;,]\s+|\s+but\s+", shown):
+        doubt = re.search(_DOUBT, piece, re.I)
+        for m in _FIX_CLAIM.finditer(piece):
+            if not (doubt and doubt.start() < m.start()) and int(m.group(1)) not in fixed:
+                found.append(f"claims {m.group(0)!r}")
+        if _FAIR_CLAIM.search(piece) and not doubt and 12 not in fixed:
+            found.append("claims a fair play")
+        for m in _DENIED.finditer(piece):
+            if int(m.group(1)) in fixed:
+                found.append(f"denies rule {m.group(1)}")
+    return found
+
+
+def test_the_oracle_sees_what_a_review_found():
+    assert contradictions(PLANTED[0], set()) == ["claims 'fixes rule 4'"]
+    assert contradictions(PLANTED[3], set()) == ["claims a fair play"]
+    assert contradictions("It does not fix rule 12.", {12}) == ["denies rule 12"]
+
+
+def test_no_recorded_or_planted_reason_is_shown_with_a_contradiction():
+    reasons = recorded_reasons() + PLANTED
+    assert len(reasons) > 150
     rng = random.Random(590)
     failing_now = {4, 7, 8, 11, 12}
     for reason in reasons:
-        for _ in range(4):
+        for _ in range(6):
             holds = {i for i in KNOWN if i not in failing_now or rng.random() < 0.4}
             fixed = failing_now & holds
             shown = check(reason, holds, fixed)
-            for sentence in shown.split(". "):
-                for c in clauses(sentence, KNOWN):
-                    if c.negative:
-                        assert not c.ids & fixed, (reason, shown)
-                        assert not (c.fairness and 12 in fixed), (reason, shown)
-                        assert c.ids or not fixed, (reason, shown)
-                    else:
-                        assert c.ids <= holds, (reason, shown)
+            assert not contradictions(shown, fixed), (reason, sorted(fixed), shown)
 
 
 # --- The card ---------------------------------------------------------------------------------
@@ -302,7 +368,7 @@ def test_the_walkthrough_card_says_nothing_against_its_fixes_12_chip():
     )
     shown = a_card(reason, {11: False}, 500, {11: False})
     assert shown["fixes"] == [12]
-    assert shown["reason"] == "Moving X evens the walks to X."
+    assert shown["reason"] == "Fixes rule 12."  # "evens the walks" was rule 11's, still failing
 
 
 def test_a_card_that_fixes_nothing_keeps_its_true_doubts_only():
@@ -370,6 +436,12 @@ PLACES = [
     ("over spawn B", [square(55, 20, "full")], [], ["the full cover at spawn B"], []),
     ("a fence", [square(2.5, 20, fence=True)], [], ["the low fence left of spawn A"], []),
     ("a diagonal", [square(9, 16)], [], ["the low cover above-right of spawn A"], []),
+    ("below X", [square(30, 23.5)], [], ["the low cover below X"], []),
+    ("below-left of X", [square(27, 23)], [], ["the low cover below-left of X"], []),
+    ("below-right of B", [square(58, 23)], [], ["the low cover below-right of spawn B"], []),
+    ("as near A as X: A", [square(17.5, 20)], [], ["the low cover right of spawn A"], []),
+    ("0.4 m from X: at X", [square(30.9, 20)], [], ["the low cover at X"], []),
+    ("0.6 m from X: right of X", [square(31.1, 20)], [], ["the low cover right of X"], []),
     ("a wall above X", [], [((20, 16), (40, 16))], [], ["the wall above X"]),
     (
         "two walls with one name: their middles",
@@ -412,6 +484,14 @@ def test_the_sample_maps_give_every_cover_and_wall_its_own_name():
         ("walls 5 and 6 m long", "walls 5 and 6 m long"),
         ("a wall to cover 2 spots", "a wall to cover 2 spots"),
         ("cover #0 and wall #0", "the low cover right of X and the wall above X"),
+        ("Move the cover 0 left.", "Move the low cover right of X left."),
+        ("Cover 0 blocks the lane.", "The low cover right of X blocks the lane."),
+        (
+            "The covers 0 and 1 stay.",
+            "The low cover right of X and the full cover above spawn A stay.",
+        ),
+        ("a cover 1x4 m", "a cover 1x4 m"),
+        ("a cover 0-1 m high", "a cover 0-1 m high"),
     ],
 )
 def test_text_names_covers_and_walls_by_place(text, shown):

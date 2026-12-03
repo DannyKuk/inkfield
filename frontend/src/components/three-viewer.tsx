@@ -227,7 +227,8 @@ export default function ThreeViewer({
     <div
       ref={fullscreenRef}
       data-look={onScreen ?? "none"}
-      className={cn("relative h-full min-h-64 overflow-hidden", onScreen === INK || !model ? "bg-background bg-graph" : "bg-muted")}
+      // Not through cn: tailwind-merge takes bg-graph for a colour and drops bg-background.
+      className={`relative h-full min-h-64 overflow-hidden ${onScreen === INK || !model ? "bg-background bg-graph" : "bg-muted"}`}
     >
       {/* Absolute box: the Canvas needs a parent with a definite size. */}
       {model && (

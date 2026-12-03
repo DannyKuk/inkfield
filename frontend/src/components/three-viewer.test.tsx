@@ -175,6 +175,11 @@ test("Walk shows the hint, Top and Orbit each have their own", () => {
   expect(screen.queryByText(/Walk: click to start/)).not.toBeInTheDocument();
 });
 
+test("the ink look sits on the graph-paper table, which keeps its colour in fullscreen too", () => {
+  const { container } = render(<ThreeViewer runId="r1" layout={LAYOUT} />);
+  expect(container.firstElementChild).toHaveClass("bg-background", "bg-graph");
+});
+
 test("the hints sit on paper chips", () => {
   render(<ThreeViewer runId="r1" layout={LAYOUT} />);
   const hint = screen.getByText(/Drag to orbit/);

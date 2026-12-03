@@ -118,10 +118,18 @@ def test_one_round_is_proposed_approved_and_applied(settings: Settings, round_pa
     phases = [p["phase"] for p in progress if p["stage"] == "propose_fixes"]
     assert {"ideas", "testing", "retest"} <= set(phases)
     assert run.cost_usd == pytest.approx(TURN_COST)  # one proposer call: the goal was met
+    # The cards' lines and today's numbers come from the map as it is and its playtest.
+    assert ask["today"]["spawn_a_win_rate"] == PLAYTESTS[0]["spawn_a_win_rate"]
+    assert ask["today"]["kills_near_x"] == PLAYTESTS[0]["kills_near_x"]
+    ids = {o["id"] for o in ask["options"]}
+    assert all(
+        lane["rule"] in (2, 5, 8, 11) and set(lane["options"]) <= ids for lane in ask["lanes"]
+    )
 
     chosen = ask["options"][0]
     run = answer(settings, run.id, ask["interrupt_id"], chosen["id"], calls)  # a restarted server
     assert run.question["kind"] == "openings"  # the goal is met: a fence across the gap?
+    assert run.question["today"]["spawn_a_win_rate"] == PLAYTESTS[-1]["spawn_a_win_rate"]
     run = answer(settings, run.id, run.question["interrupt_id"], "skip", calls)
     assert (run.status, run.stage) == (RunStatus.DONE, "scene")
     assert calls.nodes["propose_fixes"] == 1  # the resume did not run the round again

@@ -1,6 +1,8 @@
 # Fix cards: the line each change is about
 
-**Decided (2026-12-03, #549; the simplest reading of "as the rule 8 sight line is drawn today").** A fix card draws, on its **Now** map, the line of each rule the option fixes: dashed, in the suggestion colour, with a dot at each end, and a caption under the map. The After map draws none, as for rule 8 before. Nothing is drawn for a rule the option does not fix.
+**Decided (2026-12-03, #549; the simplest reading of "as the rule 8 sight line is drawn today").** A fix card draws, on its **Now** map, the line of each of rules 2, 5, 8 and 11 that the option **clears**: the rule fails on the map as it is and passes on the option's After. Sight lines are dashed, walks dotted, in the suggestion colour, with a dot at each end that is not a marker, and a caption under the map. The After map draws none, as for rule 8 before.
+
+Why "clears" and not the card's `fixes`: `fixes` lists only must rules and 12, and rules 8 and 11 are suggest rules, so a filter on `fixes` would never draw them (rule 8's line, filtered that way, never showed). So a card can show "Fixes 3" and still draw the walks to X when its move also evens them out. A rule 11 that gets better but still fails draws nothing.
 
 ## The lines
 
@@ -13,7 +15,7 @@ The backend sends them on the question (`lanes`), made from the current map and 
 | 8 No extreme sightlines | `[start, end]` of the longest line | That line (as before) | The dashed line is the long sight line this fix blocks. |
 | 11 Similar timing to X | `[A, B, X]` (points only) | The two walks, A to X and B to X: the shortest walks on the map's walk grid, the same grid rule 11 measures (`main_routes`), corners only | The dotted lines are the walks to X this fix evens out. |
 
-No line when the rule passes now, when it could not be measured (`value` is null: a marker buried in a wall or cover, or rule 8's route problem), or for rule 11 when a spawn can't reach X (that walk only is left out). Two lines of one rule share one caption; a card that fixes two of these rules shows both captions.
+No line when no card clears the rule, when the rule passes now, when it could not be measured (`value` is null: a marker buried in a wall or cover, or rule 8's route problem), or for rule 11 when a spawn can't reach X (that walk only is left out). Two lines of one rule share one caption; a card that clears two of these rules shows both captions.
 
 `location` itself is not changed: rule results go into the proposer's prompt, and a change there would change recorded model calls and the rules' eval.
 

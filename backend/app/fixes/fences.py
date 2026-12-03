@@ -577,6 +577,22 @@ def fence_cards(
                 notes.append(f"No fence at the {candidates[i].where}: {err}")
         return alone[i]
 
+    fenceable: list[_Candidate] = []
+    every: Layout | None = None  # the map with every fence
+    every_note: str | None = None
+    still_open = 0
+    if with_all:
+        got = [checked(i) for i in range(len(candidates))]
+        fenceable = [c for c, a in zip(candidates, got, strict=True) if isinstance(a, Layout)]
+        still_open = sum(after is not None for after in got)
+        if len(fenceable) >= 2:
+            fenced = _all_fenced(before, fenceable, measured)
+            if isinstance(fenced, str):
+                every_note = fenced
+            else:
+                every = fenced
+    every_played: tuple[int, Any] | None = None
+
     todo = list(range(len(candidates)))
     options: list[dict[str, Any]] = []
     while todo and len(options) < MAX_CARDS:
@@ -586,7 +602,11 @@ def fence_cards(
             i = todo.pop(0)
             if isinstance(after := checked(i), Layout):
                 batch.append((candidates[i], after))
-        played = play([after for _, after in batch]) if batch else []
+        # The map with every fence plays in the first batch, so the bots start once for both.
+        extra = [every] if every is not None and every_played is None and batch else []
+        played = play([after for _, after in batch] + extra) if batch else []
+        if extra:
+            every_played = played.pop()
         for (cand, after), (failing_after, result) in zip(batch, played, strict=True):
             misses = goal_misses(failing_after, result)
             if misses > current:
@@ -608,16 +628,30 @@ def fence_cards(
                     cand.reason,
                 )
             )
-    if with_all:
-        got = [checked(i) for i in range(len(candidates))]
-        fenceable = [c for c, a in zip(candidates, got, strict=True) if isinstance(a, Layout)]
-        if len(fenceable) >= 2:
-            still_open = sum(after is not None for after in got)
-            every = _all_card(before, fenceable, still_open, measured, play, current, failing_now)
-            if isinstance(every, str):
-                notes.append(every)
-            else:
-                options.insert(0, every)
+    if every is not None:
+        if every_played is None:
+            (every_played,) = play([every])
+        failing_after, result = every_played
+        if (misses := goal_misses(failing_after, result)) > current:
+            every_note = (
+                "No fence for all openings at once: the map misses the goal more with "
+                f"them ({current} → {misses})."
+            )
+        else:
+            card = _card(
+                ALL_ID,
+                all_label(len(fenceable), still_open),
+                COST * len(fenceable),
+                [c.action for c in fenceable],
+                before,
+                every,
+                result,
+                failing_now,
+                ALL_REASON,
+            )
+            options.insert(0, card)
+    if every_note:
+        notes.append(every_note)
     return {"options": options, "notes": notes, "failing": failing_now}
 
 
@@ -625,16 +659,10 @@ def all_label(fenced: int, openings: int) -> str:
     return ALL_LABEL if fenced == openings else f"Fence {fenced} of the {openings} openings"
 
 
-def _all_card(
-    before: Layout,
-    fenceable: list[_Candidate],
-    still_open: int,
-    measured: list[RuleResult],
-    play: Play,
-    current: int,
-    failing_now: list[int],
-) -> dict[str, Any] | str:
-    """The card with every fence at once, played once; a note instead if refused or hidden."""
+def _all_fenced(
+    before: Layout, fenceable: list[_Candidate], measured: list[RuleResult]
+) -> Layout | str:
+    """The map with every fence, checked as one change; the note instead if refused."""
     try:
         after = before
         for cand in fenceable:
@@ -644,23 +672,7 @@ def _all_card(
         check_change(before, after, measured)
     except ActionRefused as err:
         return f"No fence for all openings at once: {err}"
-    ((failing_after, result),) = play([after])
-    if (misses := goal_misses(failing_after, result)) > current:
-        return (
-            "No fence for all openings at once: the map misses the goal more with "
-            f"them ({current} → {misses})."
-        )
-    return _card(
-        ALL_ID,
-        all_label(len(fenceable), still_open),
-        COST * len(fenceable),
-        [c.action for c in fenceable],
-        before,
-        after,
-        result,
-        failing_now,
-        ALL_REASON,
-    )
+    return after
 
 
 def _where(before: Layout, gap: Gap) -> str:

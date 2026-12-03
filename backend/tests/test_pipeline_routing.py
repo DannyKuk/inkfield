@@ -396,6 +396,24 @@ def test_an_openings_step_after_an_edit_offers_the_fence_of_the_new_pass(
     assert scene_of(settings, run.id)["layout_version"] == 3
 
 
+def test_an_edit_after_fencing_all_openings_starts_a_pass_that_offers_them_again(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    canned(monkeypatch, passing(), FAIR)
+    run = reply(settings, start_run(settings), ALL_ID)  # version 2: both fences, then the scene
+    assert run.status is RunStatus.DONE
+    kept = moved_x(state_of(settings, run.id)["layout_versions"][-1]["layout"])
+    calls = Calls()
+    run = edit_and_go_on(settings, run.id, kept, 2, calls)  # the fences stay: nothing to offer
+    assert (run.status, calls.order) == (RunStatus.DONE, ["check", "playtest", "openings", "scene"])
+    unfenced = moved_x(state_of(settings, run.id)["layout_versions"][0]["layout"])
+    calls = Calls()
+    run = edit_and_go_on(settings, run.id, unfenced, 3, calls)  # the fences taken out
+    assert calls.order == ["check", "playtest", "openings", "approve_fence"]
+    assert [o["id"] for o in ask(run)["options"]] == [ALL_ID, "fence_1", "fence_2"]
+    assert ask(run)["options"][0]["before"]["markers"] == unfenced["markers"]
+
+
 def test_an_edit_after_an_approved_fence_keeps_it_and_offers_nothing_more(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:

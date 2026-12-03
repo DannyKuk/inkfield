@@ -370,11 +370,11 @@ Measured on 2026-11-30 with the rules engine, `validate`/`check_change`, the bot
 
 ### One card fences every opening (#530)
 
-**Decision (user's request, 2026-12-03; the open questions are being confirmed):** designers usually close every opening, so that takes one click. Code: `fence_cards(..., with_all=True)` in `app/fixes/fences.py`, `after_playtest` in `app/agent/graph.py`; tests in `test_fences.py` and `test_pipeline_routing.py`.
+**Decision (user, 2026-12-03; the open questions below confirmed by the user the same day):** designers usually close every opening, so that takes one click. Code: `fence_cards(..., with_all=True)` in `app/fixes/fences.py`, `after_playtest` in `app/agent/graph.py`; tests in `test_fences.py` and `test_pipeline_routing.py`.
 
 1. **When.** Two or more fences of the step pass their checks alone (`check_change`, and for an open edge the map-area and cut-fence checks): gap fences and open-edge fences alike, also those past the 3 card slots. One fence: no such card, its own card does it. A fence refused alone is left out and its note says why.
 2. **Card.** First, before the single cards (which stay exactly as without it), so the step shows up to 4. Id `fence_all`, label "Fence all openings", or "Fence 2 of the 3 openings" when one was refused alone. Every fence as one action each, in the single cards' order; Now and After maps with every fence outlined. Change cost 3 per fence.
-3. **Checks and bots.** The map with every fence is checked as one change (`check_change`, and the map area if an open edge is in it), then the bots play it once at re-test size on the step's seeds, after the single cards (stub mode: the current playtest). Refused together, or more misses than the map now: no such card, and a note ("No fence for all openings at once: ...").
+3. **Checks and bots.** The map with every fence is checked as one change (`check_change`, and the map area if an open edge is in it), then the bots play it once at re-test size on the step's seeds, in the same bot batch as the first single cards, so the bots start once (stub mode: the current playtest). Refused together, or more misses than the map now: no such card, and a note ("No fence for all openings at once: ...").
 4. **After approval.** One layout version (stage `apply_fence`, option `fence_all`, note the label, cost 3 per fence); rules and playtest run again, then the scene: the step does not look again. Round history: "Openings: all fenced" ("2 of 3 fenced" when one was left out). An edit's pass offers the step again as before.
 
 | # | Map | Cards | Result |

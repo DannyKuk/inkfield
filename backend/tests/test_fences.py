@@ -349,7 +349,7 @@ def test_two_gaps_get_a_first_card_that_fences_both_in_one_change():
     assert every["actions"] == one["actions"] + two["actions"]
     added = every["after"]["covers"][len(layout.covers) :]
     assert added == [one["after"]["covers"][-1], two["after"]["covers"][-1]]
-    assert plays == [2, 1]  # the single cards, then the all-fenced map once
+    assert plays == [3]  # the single cards and the all-fenced map in one batch
     assert applied(layout.model_dump(mode="json"), every) == every["after"]
     assert found["notes"] == []
     assert all_cards(Layout.model_validate(every["after"]))["options"] == []  # nothing left
@@ -406,7 +406,7 @@ def test_fences_that_add_a_miss_together_get_no_card_for_all():
     passing = {**report, "rules": [{**r, "passed": True} for r in report["rules"]]}
 
     def play(layouts):  # the two fences alone keep it fair, both together don't
-        return [(0, UNFAIR if len(layouts) == 1 else FAIR) for _ in layouts]
+        return [(0, UNFAIR if both(layout, lay) else FAIR) for lay in layouts]
 
     found = fence_cards(layout, passing, FAIR, play, with_all=True)
     assert [o["id"] for o in found["options"]] == ["fence_1", "fence_2"]
@@ -416,19 +416,34 @@ def test_fences_that_add_a_miss_together_get_no_card_for_all():
 
 
 def test_the_card_for_all_shows_the_bots_numbers_of_the_all_fenced_map():
-    def play(layouts):  # the single cards are played together, the all-fenced map alone
-        return [(0, UNFAIR if len(layouts) > 1 else FAIR) for _ in layouts]
+    layout = LAYOUTS["two-regions"]()
 
-    every = all_cards(LAYOUTS["two-regions"](), playtest=UNFAIR, play=play)["options"][0]
+    def play(layouts):  # only the all-fenced map is fair
+        return [(0, FAIR if both(layout, lay) else UNFAIR) for lay in layouts]
+
+    every = all_cards(layout, playtest=UNFAIR, play=play)["options"][0]
     assert every["id"] == ALL_ID
     assert every["normal"]["a_win_rate"] == FAIR["normal"]["a_win_rate"]
     assert 12 in every["fixes"]  # fair with both fences
 
 
-def test_the_question_takes_a_card_for_all_and_three_single_ones():
-    every, one, _ = all_cards(LAYOUTS["two-regions"]())["options"]
-    many = {**every, "actions": every["actions"] * 2}  # more than a fix round's 3 actions
-    ask = openings_ask({"options": [many, one, one, one], "notes": [], "failing": []})
-    assert [o["id"] for o in ask["options"]] == [ALL_ID, "fence_1", "fence_1", "fence_1"]
+def test_the_question_takes_a_card_for_all_and_three_single_ones(monkeypatch: pytest.MonkeyPatch):
+    layout = LAYOUTS["two-regions"]()
+    third = fences._Candidate(
+        "a third", "2 m third opening", AddFence(a=(20.0, 8.0), b=(22.0, 8.0)), fences.REASON
+    )
+    real = fences._candidates
+    monkeypatch.setattr(fences, "_candidates", lambda before: [*real(before), third])
+    found = all_cards(layout)
+    ask = openings_ask(found)
+    assert [o["id"] for o in ask["options"]] == [ALL_ID, "fence_1", "fence_2", "fence_3"]
+    every, *singles = ask["options"]
+    assert every["actions"] == [s["actions"][0] for s in singles] and every["cost"] == 9.0
+    assert len({str(o["after"]) for o in ask["options"]}) == 4
     with pytest.raises(ValidationError):
-        openings_ask({"options": [many, one, one, one, one], "notes": [], "failing": []})
+        openings_ask({**found, "options": [*found["options"], found["options"][1]]})
+
+
+def both(before: Layout, layout: Layout) -> bool:
+    """The map with both of two-regions' fences."""
+    return len(layout.covers) - len(before.covers) == 2

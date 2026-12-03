@@ -65,3 +65,10 @@ Props stand only where nobody walks (placement rule `walk_ground`), so solid pro
 | Fence raised to full by `set_cover_height` | full cover | full cover (a container); the flag stays but has no effect on full cover |
 | A piece under 0.5 m long (either way round) | a stub | plain low block |
 | A user's own low cover, no flag | any | plain low block, unchanged |
+
+## The ink model (#472)
+
+- **Look switch: Ink / Industrial / Desert** (the user, 2026-12-03, in #466). Ink is the line-drawing look of the model and the default. It stays separate from the sketch theme (#458), which would be a themed scene following the pencil strokes.
+- **Ink is drawn in the browser from the layout, not by Blender.** It is there from the moment Read finishes, while the scene stage runs and when it fails; Blender only makes the themed scenes at the end. Drawing it costs nothing on the server and no file download, and the same code serves the editor preview (#531) and Watch a round (#535). `buildInkModel(layout, palette)` in `frontend/src/lib/ink-model.ts` takes a layout and the theme colours and returns a three.js group.
+- **Same shapes as the scene stage:** walls 0.4 m thick and 3.5 m high, half a thickness past each end; low cover and fences 1 m; full cover 2.6 m; layout `(x, y)` is three.js `(x, z)`, y up; node names as in the `.glb` (`floor`, `wall`, `spawn_a`, ...), so the camera, walk and spawn code work on both.
+- **Not drawn:** the map-area barriers at open edges (they come from the backend's rules); a walker is kept on the model's floor instead. Props and materials are the themed scenes' job.

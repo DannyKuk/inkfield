@@ -34,3 +34,7 @@ The question also carries `today`: the current playtest's `normal`, `swapped`, `
 The green "Fixes 12" chip on a card keeps its name only. The Kills near X hover adds "Today: 31%." (or "Today: not measured.").
 
 Old questions (paused before this) have neither field: the cards fall back to the rule 8 line from the run's check and show no today numbers.
+
+## The change on the 3D model (#551)
+
+Hovering a card, or moving focus into it, swaps the layout the ink model is built from for that card's `after`; leaving it (pointer out, focus out) shows the map as it is again. The hovered card wins over the focused one, and leaving it falls back to the focused card. While a card is shown the model has no kill zones, rule notes or barriers (they belong to the map as it is, not to the change) and a note says "After: <card name>". The swap happens outside the viewer: `RunView` holds the previewed card and `ThreePanel` passes its layout in, so the viewer only sees a new `layout`. A themed scene is not changed; during the fix rounds the ink model is the one shown.

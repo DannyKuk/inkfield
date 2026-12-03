@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AppShell } from "./app-shell";
 import { ThreePanel } from "./three-panel";
 import type { KillZones, RunEvent, Scene } from "@/lib/api";
+import type { Layout } from "@/lib/layout";
 
 // jsdom has no WebGL: the viewer is a stand-in, and its own test covers what it does.
 vi.mock("@/lib/webgl", () => ({ useWebgl: () => true }));
@@ -308,6 +309,29 @@ test("a failed refresh doesn't call a newer scene out of date, and offers Try ag
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(screen.queryByText("The map couldn't be refreshed")).not.toBeInTheDocument());
   expect(screen.getByTestId("viewer")).toHaveTextContent("desert");
+});
+
+test("a fix card's preview swaps the layout for its After, without the Now map's zones, notes and barriers", async () => {
+  const kill_zones: KillZones = { cell_m: 2, cols: 2, rows: 1, counts: [[3, 1]] };
+  const check = { layout_version: 2, barriers: FENCE, rules: [{ id: 2 }] };
+  serve({ layout: { version: 2 }, playtest: { layout_version: 2, kill_zones }, check });
+  const events = [read, done("check"), done("playtest")];
+  const after = { version: 9 } as unknown as Layout;
+  const { rerender } = render(<ThreePanel runId="r1" events={events} />);
+  await waitFor(() => expect(screen.getByTestId("kill-zones")).toHaveTextContent("3,1"));
+  await waitFor(() => expect(screen.getByTestId("rules")).toHaveTextContent("2"));
+  rerender(<ThreePanel runId="r1" events={events} preview={{ id: "option_1", label: "Move spawn B 4 m up", layout: after }} />);
+  expect(screen.getByTestId("layout-version")).toHaveTextContent("9");
+  expect(screen.getByTestId("kill-zones")).toHaveTextContent("none");
+  expect(screen.getByTestId("rules")).toHaveTextContent("none");
+  expect(screen.getByTestId("barriers")).toHaveTextContent("none");
+  expect(screen.getByRole("status")).toHaveTextContent("After: Move spawn B 4 m up");
+  rerender(<ThreePanel runId="r1" events={events} preview={null} />);
+  expect(screen.getByTestId("layout-version")).toHaveTextContent("2");
+  expect(screen.getByTestId("kill-zones")).toHaveTextContent("3,1");
+  expect(screen.getByTestId("rules")).toHaveTextContent("2");
+  expect(screen.getByTestId("barriers")).toHaveTextContent("1");
+  expect(screen.queryByText(/After:/)).not.toBeInTheDocument();
 });
 
 test("the run's newest layout reaches the viewer", async () => {

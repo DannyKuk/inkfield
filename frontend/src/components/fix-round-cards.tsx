@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { CheckIcon, CircleAlertIcon, CircleHelpIcon, InfoIcon, Loader2 } from "lucide-react";
 import { ChangeMap } from "@/components/change-map";
 import { FairnessBar } from "@/components/fairness-bar";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { NO_CARD, pointAt, previewOf, type CardEvent, type ModelPreview } from "@/lib/card-preview";
 import { createApi, type FixOption, type FixRoundQuestion, type OpeningsQuestion, type SideResult } from "@/lib/api";
 import {
   botsShare,
@@ -37,6 +38,8 @@ interface FixRoundCardsProps {
   sending: boolean;
   failed: boolean;
   onAnswer: (answer: string) => void;
+  /** Called with the card the pointer or focus is on (its After layout), or null to show the map as it is. */
+  onPreview?: (preview: ModelPreview | null) => void;
 }
 
 // Cards stay map-sized: one or two options do not stretch across the tray.
@@ -138,7 +141,7 @@ function Key({ children }: { children: ReactNode }) {
 }
 
 /** The fix-round question as a tray of cards, one per option; approving sends the option's id. */
-export function FixRoundCards({ question, runId, sending, failed, onAnswer }: FixRoundCardsProps) {
+export function FixRoundCards({ question, runId, sending, failed, onAnswer, onPreview }: FixRoundCardsProps) {
   const rules = useRules(runId);
   const [selected, setSelected] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -152,6 +155,24 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
   const title = openings
     ? "Openings: close the map's edge with low fences?"
     : `Fix round ${question.round} of ${question.rounds}: ${ROUND_NAMES[question.round_kind] ?? question.round_kind}`;
+
+  const [pointer, point] = useReducer(pointAt, NO_CARD);
+  const preview = cards ? previewOf(pointer, options) : null;
+  const previewKey = preview?.id ?? null;
+  const latestPreview = useRef(onPreview);
+  useEffect(() => {
+    latestPreview.current = onPreview;
+  });
+  useEffect(() => {
+    latestPreview.current?.(preview);
+    // Only a change of card is news; the same card's preview is not sent again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewKey]);
+  useEffect(() => () => latestPreview.current?.(null), []);
+  // A send disables Approve, and a disabled button may never blur: forget the focused card.
+  useEffect(() => {
+    if (sending) point({ type: "drop_focus" });
+  }, [sending]);
 
   useRoundKeys({
     root,
@@ -210,6 +231,7 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
                       else approveButtons.current.delete(option.id);
                     }}
                     onBlur={() => setSelected((now) => (now === option.id ? null : now))}
+                    onPoint={point}
                     onApprove={() => onAnswer(option.id)}
                   />
                 </li>
@@ -345,6 +367,7 @@ function OptionCard({
   approveRef,
   onBlur,
   onApprove,
+  onPoint,
 }: {
   option: FixOption;
   index: number;
@@ -359,6 +382,8 @@ function OptionCard({
   /** The pick only stands while Enter really approves it, i.e. while Approve has focus. */
   onBlur: () => void;
   onApprove: () => void;
+  /** Pointer and focus moving onto or off this card, for the 3D model's preview. */
+  onPoint: (event: CardEvent) => void;
 }) {
   const [view, setView] = useState<"before" | "after">("after");
   const lines = cardLanes(option, lanes, rules.all);
@@ -367,6 +392,13 @@ function OptionCard({
       variant="plain"
       data-testid="fix-card"
       data-selected={selected}
+      onMouseEnter={() => onPoint({ type: "enter", id: option.id })}
+      onMouseLeave={() => onPoint({ type: "leave", id: option.id })}
+      onFocus={() => onPoint({ type: "focus", id: option.id })}
+      onBlur={(event) => {
+        // Focus moving between the card's own buttons stays on the card.
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onPoint({ type: "blur", id: option.id });
+      }}
       className="w-full transition-[border-color,box-shadow] hover:border-foreground hover:shadow-sheet-sm data-[selected=true]:border-primary data-[selected=true]:ring-2 data-[selected=true]:ring-primary"
     >
       <CardHeader>

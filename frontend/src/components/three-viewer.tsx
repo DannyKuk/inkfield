@@ -15,7 +15,9 @@ import type { Layout } from "@/lib/layout";
 import { loadModel } from "@/lib/load-model";
 import { layoutProblem } from "@/lib/map-2d";
 import { themeLabel } from "@/lib/scene-view";
+import { buildSketchFloor, disposeSketchFloor } from "@/lib/sketch-floor";
 import { useInkPalette } from "@/lib/use-ink-palette";
+import { useSketchPref, useSketchTexture } from "@/lib/use-sketch-floor";
 import { cn } from "@/lib/utils";
 
 export const INK = "ink";
@@ -81,6 +83,7 @@ export default function ThreeViewer({
   const [mode, setMode] = useState<ViewMode>("orbit");
   const [locked, setLocked] = useState(false);
   const [showZones, setShowZones] = useState(true);
+  const [showSketch, setShowSketch] = useSketchPref(runId);
   const [loaded, setLoaded] = useState<Record<string, Object3D>>({});
   const [progress, setProgress] = useState<number | null>(null);
   const [failed, setFailed] = useState<string | null>(null); // the file (version and theme) that failed
@@ -163,6 +166,16 @@ export default function ThreeViewer({
     return () => Object.values(models).forEach(disposeModel);
   }, []);
 
+  // A run with no photo (a drawn map) has no texture, so no switch.
+  const sketch = useSketchTexture(drawable ? createApi().sketchUrl(runId) : undefined);
+  const sketchFloor = useMemo(() => (sketch && size ? buildSketchFloor(sketch, size) : null), [sketch, size]);
+  useEffect(
+    () => () => {
+      if (sketchFloor) disposeSketchFloor(sketchFloor);
+    },
+    [sketchFloor],
+  );
+
   const modelOf = (name: string | null) => (name === INK ? ink : name ? (loaded[fileKey(name)] ?? null) : null);
   const onScreen = modelOf(shown) ? shown : modelOf(before) ? before : themes.find((t) => loaded[fileKey(t.name)])?.name ?? null;
   const model = modelOf(onScreen);
@@ -224,6 +237,7 @@ export default function ThreeViewer({
           <ThreeScene
             model={model}
             overlay={showZones ? zones : null}
+            underlay={onScreen === INK && showSketch ? sketchFloor : null}
             sky={sky}
             mode={mode}
             onLockChange={setLocked}
@@ -285,6 +299,17 @@ export default function ThreeViewer({
           </ToggleGroup>
         )}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {onScreen === INK && sketchFloor && (
+            <Toggle
+              variant="outline"
+              size="sm"
+              className="bg-card shadow-sheet-sm"
+              pressed={showSketch}
+              onPressedChange={setShowSketch}
+            >
+              Sketch
+            </Toggle>
+          )}
           {zones && (
             <Toggle
               variant="outline"

@@ -10,8 +10,10 @@ from app.agent.dressing_memo import memo_for
 from app.layout import Layout
 from app.scene.build import build_in_blender_async, scene_spec
 from app.scene.dressing import SETUP_FAULTS, dress
+from app.scene.placement import Placement
 from app.scene.runner import BlenderError, BlenderFailed, BlenderNotFound
 from app.scene.themes import THEMES
+from app.scene.top_up import MIN_PROPS, top_up
 from app.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -61,8 +63,9 @@ def dress_scene(
     memo = memo_for(run_id, layout_version, settings)
     if kept := memo.get():
         return SceneProps(**kept)
+    parsed = Layout.model_validate(layout)
     try:
-        dressing = dress(run_id, Layout.model_validate(layout), settings=settings)
+        dressing = dress(run_id, parsed, settings=settings)
     except SETUP_FAULTS:
         raise
     except Exception:
@@ -74,10 +77,22 @@ def dress_scene(
         found = SceneProps(cost_usd=dressing.cost_usd, note=note)
     else:
         note = None if dressing.props else "The scene has no props: none could be placed."
-        found = SceneProps(dressing.props, dressing.cost_usd, note)
+        found = SceneProps(_topped_up(parsed, dressing.props), dressing.cost_usd, note)
     if found.cost_usd > 0:  # an answer that cost nothing is asked again
         memo.put(asdict(found))
     return found
+
+
+def _topped_up(layout: Layout, props: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The model's props plus a few more of code's, when it placed some but fewer than wanted."""
+    if not props or len(props) >= MIN_PROPS:
+        return props
+    try:
+        theme = THEMES[layout.theme or DEFAULT_THEME]
+        return props + top_up(layout, Placement(layout, theme), props, theme)
+    except Exception:
+        log.exception("scene top-up failed")
+        return props
 
 
 def _short(error: BlenderError) -> str:

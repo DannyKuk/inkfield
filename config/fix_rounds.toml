@@ -69,6 +69,10 @@ retest_best = 3  # the best options (best version of each proposal) played again
 same_fairness_points = 3.0  # options this close to the best gap count as equally fair
 improve_points = 3.0  # a card with as many failing must rules is at least this much fairer than the map
 
+[near]  # options this close in every change are one idea: the better ranked one is re-tested
+place_m = 1.5  # a moved spawn, X or cover, new cover centres, wall ends, gap centres
+size_m = 1.0  # sides of a new cover, width of a gap
+
 [fairness]
 far_points = 15.0  # a play more than this many points from 50% counts as two misses, not one
 

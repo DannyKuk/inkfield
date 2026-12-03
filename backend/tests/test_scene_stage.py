@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
+from app.agent import plain_errors
 from app.agent.history import StoredEvent
 from app.agent.runs import PipelineRunner, Run, RunStatus
 from app.agent.scene_stage import SceneBuildError
@@ -146,7 +147,7 @@ def test_a_missing_blender_fails_the_run_with_a_short_message(
     run, events, state = run_to_the_end(settings, layout_with(None))
 
     assert run.status is RunStatus.FAILED
-    assert "Blender was not found" in (run.error or "")
+    assert run.error == plain_errors.BLENDER_FAILED
     assert "/Users" not in (run.error or "")
     assert events[-1].event == "error" and events[-1].data["stage"] == "scene"
     assert "scene" not in state
@@ -165,7 +166,7 @@ def test_blender_output_stays_in_the_log_not_in_the_run(
     with caplog.at_level("WARNING", logger="app.agent.scene_stage"):
         run, events, _ = run_to_the_end(settings, layout_with(None))
 
-    assert run.error == "SceneBuildError: Blender exited with code 3"
+    assert run.error == plain_errors.BLENDER_FAILED
     assert events[-1].data == {"stage": "scene", "message": run.error}
     assert "/Users/someone/project" in caplog.text  # the full tail is kept server-side
     assert list((settings.run_files_dir / run.id).iterdir()) == []  # no half-written files
@@ -336,7 +337,7 @@ def test_a_dressing_that_crashes_leaves_a_bare_scene(
     assert run.status is RunStatus.DONE
     assert state["scene"]["dressing"] == {
         "props": 0,
-        "note": f"The scene has no props: dressing failed ({type(failure).__name__}).",
+        "note": "The scene has no props: dressing failed.",
     }
     assert len(fake_blender) == 2
     assert prop_shapes(fake_blender[0][0], layout, "industrial") == []
@@ -380,7 +381,7 @@ def test_a_setup_fault_is_not_hidden_as_a_bare_scene(tmp_path: Path, fake_blende
     layout["walls"] = layout["walls"][:-1]  # a map nobody recorded a dressing for
     run, _, state = run_to_the_end(dressed_settings(tmp_path), layout)
 
-    assert run.status is RunStatus.FAILED and "ReplayMiss" in (run.error or "")
+    assert run.status is RunStatus.FAILED and run.error == plain_errors.NOT_RECORDED
     assert "scene" not in state and fake_blender == []
 
 

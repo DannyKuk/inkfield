@@ -216,7 +216,7 @@ def test_a_spent_budget_stops_before_the_next_request(cfg, placement):
 def test_a_failed_request_stops_with_its_reason(cfg, placement):
     error = httpx.ConnectError("down")
     out, _ = run(cfg, placement, [asks(BARREL), error])
-    assert out.stopped == "the model call failed (ConnectError)"
+    assert out.stopped == "the model call failed"
     assert [p["name"] for p in out.props] == ["barrel"] and out.model_calls == 2
 
 
@@ -268,8 +268,8 @@ def test_a_model_that_cannot_be_set_up_stops_without_a_call(cfg, placement, wher
         return NoTools(script=[])
 
     out = dress("run-1", PAPER, settings=cfg, llm_for=llm_for, placement=placement)
-    error = "RuntimeError" if where == "llm_for" else "NotImplementedError"
-    assert out.stopped == f"the model could not be set up ({error})"
+
+    assert out.stopped == "the model could not be set up"
     assert (out.model_calls, out.props, out.cost_usd) == (0, [], 0)
     assert ledger_for("run-1", cfg).store.calls("run-1") == []
 

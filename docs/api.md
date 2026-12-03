@@ -168,7 +168,9 @@ The picture the reader read, for the editor to draw under the map: a PNG of the 
 | `unit` | string | `m`, `s`, `can see` ... |
 | `location` | list of `[x, y]` | Metres, layout contract: where to draw the marker on the map |
 
-`POST /check` runs the same rules on a layout that is not a run (the editor's unsaved map) and answers `passed` and `rules` as above, with no `layout_version`. A bad layout is a 422 `validation_error`, as for `POST /runs`. No run, file or cost is created.
+`barriers` lists the lines where the map area stops a walker at an open edge, as in the themed scenes: each `[[x, y], [x, y]]` in layout metres (empty when the map is closed, and for runs checked before the field existed); the 3D ink model draws them as low fences.
+
+`POST /check` runs the same rules on a layout that is not a run (the editor's unsaved map) and answers `passed`, `rules` and `barriers` as above, with no `layout_version`. A bad layout is a 422 `validation_error`, as for `POST /runs`. No run, file or cost is created.
 
 ### Playtest (`GET /runs/{id}/playtest`)
 

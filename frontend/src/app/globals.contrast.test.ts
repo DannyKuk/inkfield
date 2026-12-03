@@ -58,6 +58,8 @@ const pairs: [string, string, number][] = [
   ["foreground", "background", 4.5],
   ["foreground", "card", 4.5],
   ["foreground", "muted", 4.5],
+  ["foreground", "accent", 4.5], // hover and pressed states
+  ["popover-foreground", "popover", 4.5], // dialog text
   ["card", "foreground", 4.5], // tooltip
   ["muted-foreground", "background", 4.5],
   ["muted-foreground", "card", 4.5],
@@ -80,6 +82,7 @@ const pairs: [string, string, number][] = [
   ["primary", "accent", 4.5], // a selected choice
   ["ring", "background", 3],
   ["ring", "card", 3],
+  ["foreground", "grid-strong", 3], // progress indicator on its track
   ["should", "background", 3],
   ["should", "card", 3],
   ["should", "tint-should", 3],

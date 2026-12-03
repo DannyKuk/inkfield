@@ -274,9 +274,10 @@ function OptionCard({
 }) {
   return (
     <Card
+      variant="plain"
       data-testid="fix-card"
       data-selected={selected}
-      className="w-full cursor-pointer transition-shadow hover:ring-foreground/30 data-[selected=true]:ring-2 data-[selected=true]:ring-primary"
+      className="w-full cursor-pointer transition-[border-color,box-shadow] hover:border-foreground hover:shadow-sheet-sm data-[selected=true]:ring-2 data-[selected=true]:ring-primary"
       // A click anywhere on the card enlarges it, except on its own buttons and tips.
       onClick={(event) => {
         if (!(event.target as HTMLElement).closest("button, [data-no-enlarge]")) onEnlarge();

@@ -63,6 +63,9 @@ Decided in #362 (part of #84); updated in #467 for the Ink studio direction (bel
 | foreground on background | 14.2 | 15.8 |
 | foreground on card | 16.0 | 14.6 |
 | foreground on muted | 13.3 | 13.3 |
+| foreground on accent (hover, pressed) | 13.7 | 12.5 |
+| popover-foreground on popover (dialog) | 16.0 | 14.6 |
+| foreground on grid-strong (progress, needs 3) | 10.8 | 10.7 |
 | card on foreground (tooltip) | 16.0 | 14.6 |
 | muted-foreground on background | 4.9 | 7.5 |
 | muted-foreground on card | 5.5 | 6.9 |
@@ -136,7 +139,7 @@ The paper-model blend (A-led, cost M) was the lower-cost option; the user picked
 
 The shadcn/ui parts in `frontend/src/components/ui/` carry the look, so screens get it without new classes. Props and variants stay as they were; new ones are additive.
 
-- **Card:** `variant="sheet"` (default: ink edge, offset shadow) or `"plain"` (quiet line, no shadow) for a card inside a sheet.
+- **Card:** `variant="sheet"` (default: ink edge, offset shadow) or `"plain"` (quiet line, no shadow) for a card inside a sheet. The fix-round option cards in the dialog are plain; on hover their edge turns ink and lifts with a small shadow.
 - **Button:** square; `default` solid indigo, `outline` ink edge on paper, `secondary` quiet line on paper, `ghost` tint on hover, `destructive` red edge on paper, must tint on hover. Focus is a 2 px indigo outline.
 - **Badge:** square tags; adds `should` (dashed amber edge) and `ok`.
 - **Alert:** ink-edged sheet; `destructive` and the new `warning` use the must and should tints with a coloured icon.

@@ -13,9 +13,11 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+// The optical-size axis gives headings the display cut.
 const bricolage = Bricolage_Grotesque({
   variable: "--font-bricolage",
   subsets: ["latin"],
+  axes: ["opsz"],
 });
 
 // Handwritten notes; not a variable font, so the weights are named.

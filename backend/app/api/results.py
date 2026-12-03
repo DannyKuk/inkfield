@@ -32,6 +32,8 @@ class RuleOut(BaseModel):
 class LayoutCheckOut(BaseModel):
     passed: bool  # every "must" rule holds
     rules: list[RuleOut]
+    # lines in metres where the scene stands its invisible wall; the 3D view draws them as fences
+    barriers: list[tuple[Point, Point]] = []
 
 
 class CheckOut(LayoutCheckOut):

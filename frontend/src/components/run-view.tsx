@@ -31,6 +31,8 @@ export function RunView({ runId }: { runId: string }) {
   const [failed, setFailed] = useState<string | null>(null);
   const [openStage, setOpenStage] = useState<string | null>(null); // the stage whose details are open
   const [editBase, setEditBase] = useState<number | null>(null); // the layout version the editor opened on
+  const [pickedRule, setPickedRule] = useState<number | null>(null); // shared by the rules sheet, the 2D map and the 3D notes
+  const pickRule = useCallback((id: number) => setPickedRule((now) => (now === id ? null : id)), []);
 
   async function answer(interruptId: string, text: string): Promise<boolean> {
     setSent(interruptId);
@@ -103,8 +105,17 @@ export function RunView({ runId }: { runId: string }) {
             <FixProgress view={fixRound} stopping={stop.requested} onStop={stop.request} onKeep={stop.cancel} />
           ) : undefined
         }
-        viewer={<ThreePanel runId={runId} events={run.events} />}
-        plan={<MapPanel events={run.events} results={results} lockReason={lockReason} onEdit={startEdit} />}
+        viewer={<ThreePanel runId={runId} events={run.events} pickedRule={pickedRule} onPickRule={pickRule} />}
+        plan={
+          <MapPanel
+            events={run.events}
+            results={results}
+            lockReason={lockReason}
+            onEdit={startEdit}
+            picked={pickedRule}
+            onPick={pickRule}
+          />
+        }
         bots={<BotsPanel events={run.events} results={results} />}
         history={<RoundHistory runId={runId} events={run.events} />}
         takeover={

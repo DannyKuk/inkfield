@@ -9,13 +9,17 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { createApi, type KillZones, type Scene } from "@/lib/api";
+import { createApi, type KillZones, type Point, type RuleResult, type Scene } from "@/lib/api";
 import { buildInkModel, buildKillZones, disposeModel } from "@/lib/ink-model";
+import { InkNoteLayer } from "@/components/ink-notes";
+import { inkDots, inkNotes, type InkDot, type InkNote } from "@/lib/ink-notes";
 import type { Layout } from "@/lib/layout";
 import { loadModel } from "@/lib/load-model";
 import { layoutProblem } from "@/lib/map-2d";
 import { themeLabel } from "@/lib/scene-view";
+import { buildSketchFloor, disposeSketchFloor } from "@/lib/sketch-floor";
 import { useInkPalette } from "@/lib/use-ink-palette";
+import { useSketchPref, useSketchTexture } from "@/lib/use-sketch-floor";
 import { cn } from "@/lib/utils";
 
 export const INK = "ink";
@@ -58,7 +62,11 @@ export default function ThreeViewer({
   runId,
   scene = null,
   layout = null,
+  barriers = null,
   killZones = null,
+  rules = null,
+  pickedRule = null,
+  onPickRule,
   notice = null,
   interrupt,
 }: {
@@ -67,7 +75,14 @@ export default function ThreeViewer({
   scene?: Scene | null;
   /** The map the ink model is drawn from. */
   layout?: Layout | null;
+  /** The map's open-edge lines from the rule check (of the same layout version), drawn as fences the walker stops at. */
+  barriers?: [Point, Point][] | null;
   killZones?: KillZones | null;
+  /** The rule results of the same layout version: each failed rule with a place gets a handwritten note on the model. */
+  rules?: RuleResult[] | null;
+  /** The rule picked in the rules sheet, and what a click on a note does (the sheet's own pick). */
+  pickedRule?: number | null;
+  onPickRule?: (id: number) => void;
   /** A sheet over the model (the scene is building, failed or out of date); the model stays usable under it. */
   notice?: ReactNode;
   /** Leaves fullscreen whenever it changes, so a question that opens can be seen. */
@@ -78,6 +93,8 @@ export default function ThreeViewer({
   const [mode, setMode] = useState<ViewMode>("orbit");
   const [locked, setLocked] = useState(false);
   const [showZones, setShowZones] = useState(true);
+  const [showSketch, setShowSketch] = useSketchPref(runId);
+  const [showNotes, setShowNotes] = useState(true);
   const [loaded, setLoaded] = useState<Record<string, Object3D>>({});
   const [progress, setProgress] = useState<number | null>(null);
   const [failed, setFailed] = useState<string | null>(null); // the file (version and theme) that failed
@@ -97,7 +114,7 @@ export default function ThreeViewer({
   const version = scene?.layout_version ?? null;
   const fileKey = (name: string) => `${version}/${name}`;
 
-  const ink = useMemo(() => (layout && !layoutProblem(layout) ? buildInkModel(layout, palette) : null), [layout, palette]);
+  const ink = useMemo(() => (layout && !layoutProblem(layout) ? buildInkModel(layout, palette, barriers ?? []) : null), [layout, palette, barriers]);
   useEffect(
     () => () => {
       if (ink) disposeModel(ink);
@@ -160,6 +177,23 @@ export default function ThreeViewer({
     return () => Object.values(models).forEach(disposeModel);
   }, []);
 
+  // A run with no photo (a drawn map) has no texture, so no switch.
+  const sketch = useSketchTexture(drawable ? createApi().sketchUrl(runId) : undefined);
+  const sketchFloor = useMemo(() => (sketch && size ? buildSketchFloor(sketch, size) : null), [sketch, size]);
+  useEffect(
+    () => () => {
+      if (sketchFloor) disposeSketchFloor(sketchFloor);
+    },
+    [sketchFloor],
+  );
+
+  const notes = useMemo<InkNote[]>(() => (rules && size ? inkNotes(rules, size) : []), [rules, size]);
+  const dots = useMemo<InkDot[]>(() => (rules && size ? inkDots(rules, size) : []), [rules, size]);
+  const noteBoxes = useRef(new Map<string, HTMLElement>());
+  // Not while walking: the camera is then in the map, and a note would stand in the way.
+  const shownNotes = showNotes && mode !== "walk" ? notes : [];
+  const shownDots = showNotes && mode !== "walk" ? dots : [];
+
   const modelOf = (name: string | null) => (name === INK ? ink : name ? (loaded[fileKey(name)] ?? null) : null);
   const onScreen = modelOf(shown) ? shown : modelOf(before) ? before : themes.find((t) => loaded[fileKey(t.name)])?.name ?? null;
   const model = modelOf(onScreen);
@@ -221,12 +255,20 @@ export default function ThreeViewer({
           <ThreeScene
             model={model}
             overlay={showZones ? zones : null}
+            underlay={onScreen === INK && showSketch ? sketchFloor : null}
+            notes={shownNotes}
+            dots={shownDots}
+            noteBoxes={noteBoxes}
             sky={sky}
             mode={mode}
             onLockChange={setLocked}
             lockRef={lockRef}
           />
         </div>
+      )}
+
+      {model && shownNotes.length > 0 && (
+        <InkNoteLayer notes={shownNotes} dots={shownDots} picked={pickedRule} onPick={onPickRule} boxes={noteBoxes} />
       )}
 
       {model && mode === "walk" && !locked && (
@@ -282,6 +324,28 @@ export default function ThreeViewer({
           </ToggleGroup>
         )}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {onScreen === INK && sketchFloor && (
+            <Toggle
+              variant="outline"
+              size="sm"
+              className="bg-card shadow-sheet-sm"
+              pressed={showSketch}
+              onPressedChange={setShowSketch}
+            >
+              Sketch
+            </Toggle>
+          )}
+          {notes.length > 0 && (
+            <Toggle
+              variant="outline"
+              size="sm"
+              className="bg-card shadow-sheet-sm"
+              pressed={showNotes}
+              onPressedChange={setShowNotes}
+            >
+              Notes
+            </Toggle>
+          )}
           {zones && (
             <Toggle
               variant="outline"

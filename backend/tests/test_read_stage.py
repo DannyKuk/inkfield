@@ -300,6 +300,13 @@ def test_letters_pause_the_run_and_the_answer_resumes_it(client, monkeypatch) ->
     assert all(o["context_image"].startswith("data:image/jpeg;base64,") for o in options)
     assert all(len(o["position"]) == 2 and o["radius"] > 0 for o in options)
     assert [o["lost"] for o in options] == [x == "X" for x in labels]  # the paper X: 2 m, no shape
+    reading = read_sketch(np.asarray(paper()))
+    assert question["size_m"] == list(reading.size_m)
+    assert question["walls"] == [  # as read, in metres to the centimetre
+        [[round(c, 2) for c in w.a], [round(c, 2) for c in w.b]] for w in reading.walls
+    ]
+    assert question["walls"]
+    assert [o["position"] for o in options] == [list(c.position[:2]) for c in reading.cutouts]
     assert run["versions"] == []  # nothing is read until the user answers
 
     picks = {o["id"]: label for o, label in zip(options, labels, strict=True)}

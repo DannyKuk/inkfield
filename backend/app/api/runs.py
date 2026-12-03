@@ -1,4 +1,4 @@
-"""POST /runs (image or layout), GET /runs/{id}, POST /runs/{id}/answer and /layout, POST /check."""
+"""The run routes: start, read, answer, save a layout, read a layout version, check."""
 
 import asyncio
 import json
@@ -179,6 +179,16 @@ async def check_layout(request: Request) -> dict[str, Any]:
 @router.get("/runs/{run_id}", response_model=RunOut)
 async def get_run(run_id: str, request: Request) -> RunOut:
     return await run_out(request, run_id)
+
+
+@router.get("/runs/{run_id}/layout/{version}")
+async def get_layout_version(run_id: str, version: int, request: Request) -> dict[str, Any]:
+    """The layout of one map version of the run."""
+    state = await _runner(request).state(run_id)
+    for entry in state.get("layout_versions", []):
+        if entry["version"] == version:
+            return entry["layout"]
+    raise ApiError(404, "not_found", "this run has no such map version")
 
 
 async def _answer_body(request: Request) -> AnswerIn:

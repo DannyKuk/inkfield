@@ -87,7 +87,9 @@ def rule(rule_id: int, kind: str, passed: bool) -> RuleResult:
 def test_only_a_failed_must_rule_fails_the_check(
     monkeypatch: pytest.MonkeyPatch, results: list[RuleResult], passed: bool
 ) -> None:
-    monkeypatch.setattr(check_stage, "check", lambda layout: results)
+    monkeypatch.setattr(
+        check_stage, "load_rules", lambda: {r.id: lambda ctx, r=r: r for r in results}
+    )
     report = check_stage.check_layout(sample("digital-sketch"))
     assert report["passed"] is passed
     assert [r["id"] for r in report["rules"]] == [r.id for r in results]

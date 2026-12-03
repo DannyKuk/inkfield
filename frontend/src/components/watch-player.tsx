@@ -1,15 +1,17 @@
 "use client";
 
 import { Minimize, Pause, Play } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { Group, type Object3D } from "three";
 import ThreeScene, { type ViewMode } from "@/components/three-scene";
 import { useInkPalette } from "@/components/three-viewer";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import type { RoundFrames, RoundPick, SpawnSide } from "@/lib/api";
-import { buildInkModel, disposeModel, type InkPalette } from "@/lib/ink-model";
+import type { KillZones, RoundFrames, RoundPick, SpawnSide } from "@/lib/api";
+import { buildInkModel, buildKillZones, disposeModel, type InkPalette } from "@/lib/ink-model";
 import type { Layout } from "@/lib/layout";
 import { buildRoundOverlay } from "@/lib/round-overlay";
 import {
@@ -47,7 +49,7 @@ function useClock(round: RoundFrames) {
     if (!playing) return;
     let last = performance.now();
     let frame = requestAnimationFrame(function tick(now) {
-      const ms = Math.min(now - last, 100); // a hidden tab doesn't jump ahead
+      const ms = Math.min(Math.max(now - last, 0), 100); // a hidden tab doesn't jump ahead
       last = now;
       setState((was) => step(was, round, ms));
       frame = requestAnimationFrame(tick);
@@ -76,6 +78,7 @@ function Round({
   ink,
   palette,
   view,
+  zones,
   picks,
   picked,
   onPick,
@@ -84,12 +87,24 @@ function Round({
   ink: ReturnType<typeof buildInkModel>;
   palette: InkPalette;
   view: ViewMode;
+  /** Kill zones to draw under the bots, or null. */
+  zones: Object3D | null;
   picks: RoundPick[];
   picked: string;
   onPick: (id: string) => void;
 }) {
   const overlay = useMemo(() => buildRoundOverlay(round, palette), [round, palette]);
   useEffect(() => () => disposeModel(overlay.group), [overlay]);
+  // One stable object for the scene: the bots, and the zones when they are on.
+  const stage = useMemo(() => new Group(), []);
+  useLayoutEffect(() => {
+    stage.add(overlay.group);
+    if (zones) stage.add(zones);
+    return () => {
+      stage.remove(overlay.group);
+      if (zones) stage.remove(zones);
+    };
+  }, [stage, overlay, zones]);
   const clock = useClock(round);
   const { t, playing, speed } = clock.state;
   // Before the scene's effects: the frame it asks for must see the bots where they are now.
@@ -105,6 +120,12 @@ function Round({
   const left = { spawn_a: 0, spawn_b: 0 };
   round.bots.forEach((bot, i) => now.alive[i] && left[bot.side]++);
   const feed = useRef<HTMLOListElement>(null);
+  const play = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    // A round that arrives with focus still on the layer (or lost with the chip that was pressed) gets it on Play.
+    const at = document.activeElement;
+    if (!at || at === document.body || at === play.current?.closest("[role=dialog]")) play.current?.focus();
+  }, []);
   useEffect(() => {
     feed.current?.scrollTo?.({ top: feed.current.scrollHeight });
   }, [shown.length]);
@@ -112,7 +133,7 @@ function Round({
   return (
     <>
       <div className="absolute inset-0">
-        <ThreeScene model={ink} overlay={overlay.group} sky={null} mode={view} redraw={Math.round(t * 1000)} onLockChange={() => {}} lockRef={NO_LOCK} />
+        <ThreeScene model={ink} overlay={stage} sky={null} mode={view} redraw={Math.round(t * 1000) * 2 + (zones ? 1 : 0)} onLockChange={() => {}} lockRef={NO_LOCK} />
       </div>
 
       <section aria-label="Round so far" className={cn(SHEET, "pointer-events-auto absolute right-3 top-14 z-10 flex max-h-[40%] w-72 max-w-[calc(100%-1.5rem)] flex-col gap-1 p-3 text-sm")}>
@@ -136,10 +157,10 @@ function Round({
 
       <section aria-label="Replay controls" className={cn(SHEET, "absolute inset-x-3 bottom-3 z-10 mx-auto flex max-w-4xl flex-col gap-2 p-3")}>
         <div className="flex items-center gap-3">
-          <Button size="icon-sm" variant="outline" aria-label={playing ? "Pause" : ended ? "Play again" : "Play"} onClick={clock.toggle}>
+          <Button ref={play} size="icon-sm" variant="outline" aria-label={playing ? "Pause" : ended ? "Play again" : "Play"} onClick={clock.toggle}>
             {playing ? <Pause /> : <Play />}
           </Button>
-          <div className="relative h-6 grow">
+          <div className="relative h-6 grow rounded-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-solid has-[:focus-visible]:outline-ring">
             <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-muted" />
             <div className="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-primary" style={{ width: `${end ? (t / end) * 100 : 0}%` }} />
             {ticks.map((tick, i) => (
@@ -209,33 +230,69 @@ function LineText({ text, names, round, palette }: { text: string; names: string
 }
 
 /** Watching a round: fullscreen over the page, the ink model with the bots moving on it. */
-export default function WatchPlayer({ runId, layout, layoutVersion, onClose }: { runId: string; layout: Layout; layoutVersion: number; onClose: () => void }) {
+export default function WatchPlayer({
+  runId,
+  layout,
+  layoutVersion,
+  killZones,
+  returnFocus,
+  onClose,
+}: {
+  runId: string;
+  layout: Layout;
+  layoutVersion: number;
+  killZones: KillZones | null;
+  /** Gets focus back when the player closes. */
+  returnFocus: RefObject<HTMLElement | null>;
+  onClose: () => void;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const palette = useInkPalette();
   const ink = useMemo(() => buildInkModel(layout, palette), [layout, palette]);
   useEffect(() => () => disposeModel(ink), [ink]);
   const [view, setView] = useState<ViewMode>("orbit");
+  const [showZones, setShowZones] = useState(false);
+  const zones = useMemo(() => (killZones ? buildKillZones(killZones, layout.size_m, palette.zone) : null), [killZones, layout, palette.zone]);
+  useEffect(
+    () => () => {
+      if (zones) disposeModel(zones);
+    },
+    [zones],
+  );
   const watch = useWatchRound(runId);
 
   useEffect(() => {
     const element = root.current;
+    if (!element) return;
     let entered = false;
     // Esc leaves fullscreen without a keypress we could see, so follow the browser.
     const follow = () => {
       if (document.fullscreenElement === element) entered = true;
       else if (entered) onClose();
     };
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    // In the capture phase and stopped there: the panel this layer opened from must not also see the Esc.
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      onClose();
+    };
+    // The page behind is out of reach for keys, pointer and screen readers while this layer is open.
+    const behind = [...document.body.children].filter((node) => node !== element && !node.hasAttribute("inert"));
+    behind.forEach((node) => node.setAttribute("inert", ""));
     document.addEventListener("fullscreenchange", follow);
-    window.addEventListener("keydown", key);
-    // Refused (no support, or not from a click): the overlay still fills the page.
-    element?.requestFullscreen?.()?.catch(() => {});
+    window.addEventListener("keydown", key, true);
+    element.focus();
+    // Refused (no support, or not from a click): the layer still fills the page.
+    element.requestFullscreen?.()?.catch(() => {});
+    const back = returnFocus.current;
     return () => {
       document.removeEventListener("fullscreenchange", follow);
-      window.removeEventListener("keydown", key);
+      window.removeEventListener("keydown", key, true);
+      behind.forEach((node) => node.removeAttribute("inert"));
       if (document.fullscreenElement === element) document.exitFullscreen?.()?.catch(() => {});
+      back?.focus();
     };
-  }, [onClose]);
+  }, [onClose, returnFocus]);
 
   const note = watch.failure
     ? watch.failure === "rounds"
@@ -246,9 +303,9 @@ export default function WatchPlayer({ runId, layout, layoutVersion, onClose }: {
       : null;
 
   return createPortal(
-    <div ref={root} role="dialog" aria-label="Watch a round" className="fixed inset-0 z-50 overflow-hidden bg-background bg-graph">
+    <div ref={root} role="dialog" aria-modal="true" aria-label="Watch a round" tabIndex={-1} className="fixed inset-0 z-50 overflow-hidden bg-background bg-graph">
       {watch.round && watch.rounds && watch.picked && (
-        <Round key={watch.round.id} round={watch.round} ink={ink} palette={palette} view={view} picks={watch.rounds.rounds} picked={watch.picked} onPick={watch.pick} />
+        <Round key={watch.round.id} round={watch.round} ink={ink} palette={palette} view={view} zones={showZones ? zones : null} picks={watch.rounds.rounds} picked={watch.picked} onPick={watch.pick} />
       )}
 
       <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-wrap items-center gap-2 [&>*]:pointer-events-auto">
@@ -263,6 +320,11 @@ export default function WatchPlayer({ runId, layout, layoutVersion, onClose }: {
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
+        {zones && (
+          <Toggle variant="outline" size="sm" className="bg-card shadow-sheet-sm" pressed={showZones} onPressedChange={setShowZones}>
+            Kill zones
+          </Toggle>
+        )}
         <Button size="sm" variant="outline" className="ml-auto shadow-sheet-sm" onClick={onClose}>
           <Minimize data-icon="inline-start" />
           Exit fullscreen

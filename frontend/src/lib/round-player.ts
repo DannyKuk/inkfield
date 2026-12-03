@@ -110,7 +110,7 @@ export function roundLog(round: RoundFrames): LogLine[] {
   }
   for (const kill of round.kills) {
     const victim = round.bots[kill.bot];
-    const shot = round.shots.find((s) => s.hit && s.target === kill.bot && s.frame <= kill.frame && s.frame >= kill.frame - 1);
+    const shot = round.shots.find((s) => s.hit && s.target === kill.bot && s.frame === kill.frame);
     const t = round.times[kill.frame];
     lines.push({
       t,

@@ -44,3 +44,16 @@ test("sight lines are there for a shot's moment, hits apart from misses, then go
   expect(named(group, "sight_miss")).toHaveLength(0);
   expect(named(group, "sight_hit")).toHaveLength(0);
 });
+
+test("a bot that moves leaves a trail, and old trails are freed", () => {
+  const { group, update } = buildRoundOverlay(ROUND, LIGHT_INK);
+  update(0);
+  expect(named(group, "trail")).toHaveLength(0);
+  update(2);
+  expect(named(group, "trail")).toHaveLength(1); // A1 and B1 walked; one line holds them all
+  const before = group.children.length;
+  for (const t of [2.1, 2.2, 2.3]) update(t);
+  expect(group.children.length).toBe(before); // rebuilt, not piled up
+  update(4);
+  expect(named(group, "trail")).toHaveLength(1); // A1 still walks
+});

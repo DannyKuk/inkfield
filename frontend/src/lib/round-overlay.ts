@@ -9,6 +9,10 @@ const PUCK_HEIGHT_M = 1.8;
 const SIGHT_HEIGHT_M = 1.5;
 const MARK_HALF_M = 0.9;
 const STEPS = 24;
+const TRAIL_S = 2;
+const TRAIL_STEPS = 8;
+const TRAIL_PX = 1.6;
+const TRAIL_HEIGHT_M = 0.12;
 
 export interface RoundOverlay {
   /** The bots, sight lines and kill marks; add it over the ink model. */
@@ -60,8 +64,13 @@ export function buildRoundOverlay(round: RoundFrames, palette: InkPalette): Roun
     return cross;
   });
 
+  const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  // Per side, the colour at each step back in time: the newest is nearly solid, the oldest nearly paper.
+  const fade = (colour: string) =>
+    Array.from({ length: TRAIL_STEPS + 1 }, (_, k) => channels(mixHex(palette.paper, colour, 0.85 * (1 - k / TRAIL_STEPS))));
+  const trailColour = { spawn_a: fade(palette.spawnA), spawn_b: fade(palette.spawnB) };
   const miss = mixHex(palette.paper, palette.ink, 0.45);
-  let sight: Object3D[] = [];
+  let sight: Object3D[] = []; // rebuilt on every update: sight lines and trails
   const clearSight = () => {
     for (const line of sight) {
       group.remove(line);
@@ -69,6 +78,27 @@ export function buildRoundOverlay(round: RoundFrames, palette: InkPalette): Roun
     }
     sight = [];
   };
+
+  /** The last TRAIL_S seconds of each live bot as a line that fades into the paper. */
+  function trailLines(t: number, alive: boolean[]): LineSegments2 | null {
+    const samples = Array.from({ length: TRAIL_STEPS + 1 }, (_, j) => snapshotAt(round, Math.max(0, t - (TRAIL_S * j) / TRAIL_STEPS)));
+    const [positions, colors]: number[][] = [[], []];
+    round.bots.forEach((bot, i) => {
+      if (!alive[i]) return;
+      for (let k = 0; k < TRAIL_STEPS; k++) {
+        const [from, to] = [samples[k + 1].positions[i], samples[k].positions[i]];
+        if (from[0] === to[0] && from[1] === to[1]) continue;
+        positions.push(from[0], TRAIL_HEIGHT_M, from[1], to[0], TRAIL_HEIGHT_M, to[1]);
+        colors.push(...trailColour[bot.side][k + 1], ...trailColour[bot.side][k]);
+      }
+    });
+    if (!positions.length) return null;
+    const lines = width(fatLines(positions, "#ffffff", "trail"), TRAIL_PX); // white: the vertex colours are the colour
+    lines.geometry.setColors(colors);
+    (lines.material as unknown as { vertexColors: boolean }).vertexColors = true;
+    lines.material.needsUpdate = true;
+    return lines;
+  }
 
   return {
     group,
@@ -87,6 +117,8 @@ export function buildRoundOverlay(round: RoundFrames, palette: InkPalette): Roun
         const [from, to] = [now.positions[shot.shooter], now.positions[shot.target]];
         (shot.hit ? hits : misses).push(from[0], SIGHT_HEIGHT_M, from[1], to[0], SIGHT_HEIGHT_M, to[1]);
       }
+      const trails = trailLines(t, now.alive);
+      if (trails) sight.push(trails);
       if (misses.length) sight.push(width(fatLines(misses, miss, "sight_miss"), 1.2));
       if (hits.length) sight.push(width(fatLines(hits, palette.zone, "sight_hit"), 2.4));
       for (const line of sight) group.add(line);

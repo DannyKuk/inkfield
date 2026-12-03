@@ -3,15 +3,18 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { RoundFrames } from "@/lib/api";
 import { ROUND, ROUNDS } from "@/lib/round-player.fixture";
 import { useRunResults } from "@/lib/use-run-results";
-import { api, layoutV1, played, playtestOf, runBody } from "./map-panel.fixtures";
+import { api, checkOf, finished, layoutV1, played, playtestOf, runBody, started } from "./map-panel.fixtures";
+import { StageDetails } from "./stage-details";
 import { WatchRound } from "./watch-round";
+import type { RunEvent } from "@/lib/api";
 
 // jsdom has no WebGL: the scene is a stand-in that says which round's bots it was given.
-const scene = vi.hoisted(() => ({ overlay: [] as string[], redraw: [] as (number | undefined)[] }));
+const scene = vi.hoisted(() => ({ stage: null as { children: { name: string }[] } | null, redraw: [] as (number | undefined)[] }));
 vi.mock("@/components/three-scene", () => ({
-  default: ({ overlay, mode, redraw }: { overlay: { name: string } | null; mode: string; redraw?: number }) => {
+  default: ({ overlay, mode, redraw }: { overlay: { children: { name: string }[] } | null; mode: string; redraw?: number }) => {
     scene.redraw.push(redraw);
-    return <div data-testid="scene">{`${overlay?.name} ${mode}`}</div>;
+    scene.stage = overlay;
+    return <div data-testid="scene">{mode}</div>;
   },
 }));
 const webgl = vi.hoisted(() => ({ on: true }));
@@ -28,6 +31,7 @@ const fetchMock = vi.fn(async (input: string | URL | Request) => {
   const frames = /\/rounds\/([^/]+)\/frames$/.exec(url);
   if (frames) return new Response(JSON.stringify(answers.frames[frames[1]]));
   if (url.endsWith("/rounds")) return new Response(JSON.stringify(answers.rounds));
+  if (url.endsWith("/check")) return new Response(JSON.stringify(checkOf(1)));
   if (url.endsWith("/playtest")) return new Response(JSON.stringify(api.playtest));
   return new Response(JSON.stringify(api.run));
 });
@@ -78,7 +82,7 @@ test("without WebGL it says why a round can't be watched", async () => {
 
 test("it plays the first round from one frames call: the seeds, a timeline, the log and the speeds", async () => {
   const player = await open();
-  expect(await within(player).findByTestId("scene")).toHaveTextContent("round orbit");
+  expect(await within(player).findByTestId("scene")).toHaveTextContent("orbit");
   expect(within(player).getByText(/seed 0 · map v1/)).toBeInTheDocument();
   const seeds = within(player).getByRole("group", { name: "Round" });
   expect(within(seeds).getAllByRole("button").map((b) => b.textContent)).toEqual(["Seed 0 · A won", "Seed 1 · B won"]);
@@ -162,4 +166,57 @@ test("a playtest with no round to watch says so", async () => {
   const player = await open();
   expect(await within(player).findByText(/nothing to watch/)).toBeInTheDocument();
   answers.rounds = ROUNDS;
+});
+
+test("Kill zones are off at first and come under the bots when switched on", async () => {
+  const player = await open();
+  await within(player).findByTestId("scene");
+  const parts = () => scene.stage?.children.map((c) => c.name).join("+");
+  expect(parts()).toBe("round");
+  const zones = within(player).getByRole("button", { name: "Kill zones" });
+  expect(zones).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(zones);
+  expect(parts()).toBe("round+kill_zones");
+  fireEvent.click(zones);
+  expect(parts()).toBe("round");
+});
+
+test("no Kill zones toggle when the bots killed nobody", async () => {
+  api.playtest = { ...playtestOf(1), kill_zones: { cell_m: 10, cols: 2, rows: 2, counts: [[0, 0], [0, 0]] } };
+  const player = await open();
+  await within(player).findByTestId("scene");
+  expect(within(player).queryByRole("button", { name: "Kill zones" })).not.toBeInTheDocument();
+});
+
+test("focus goes into the layer, the page behind can't be reached, and closing gives focus back", async () => {
+  const player = await open();
+  const play = await within(player).findByRole("button", { name: "Pause" });
+  await waitFor(() => expect(play).toHaveFocus());
+  expect(player).toHaveAttribute("aria-modal", "true");
+  const behind = entry().closest("body > *") as HTMLElement;
+  expect(behind).toHaveAttribute("inert");
+  expect(behind).not.toContainElement(player);
+  fireEvent.click(within(player).getByRole("button", { name: "Exit fullscreen" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(behind).not.toHaveAttribute("inert");
+  expect(entry()).toHaveFocus();
+});
+
+test("Esc closes only the player: the Playtest sheet it opened from stays", async () => {
+  const events: RunEvent[] = [started("read"), finished("read"), started("check"), finished("check"), started("playtest"), finished("playtest")];
+  function Sheet() {
+    const results = useRunResults("r1", events);
+    return <StageDetails runId="r1" events={events} results={results} open="playtest" onClose={() => closed()} watchRound={<WatchRound runId="r1" results={results} />} />;
+  }
+  const closed = vi.fn();
+  render(<Sheet />);
+  await waitFor(() => expect(entry()).toBeEnabled());
+  fireEvent.click(entry());
+  const player = await screen.findByRole("dialog", { name: "Watch a round" });
+  await within(player).findByTestId("scene");
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(closed).not.toHaveBeenCalled();
+  expect(screen.getByRole("region", { name: "Playtest details" })).toBeInTheDocument();
+  expect(entry()).toHaveFocus();
 });

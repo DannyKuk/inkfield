@@ -84,6 +84,12 @@ test("the log has first contact, each kill with who shot it, and the end, in ord
   expect(log.at(-1)?.text).toBe("A wins this one at 0:04: the other side is out");
 });
 
+test("in crossfire the kill goes to the shooter whose hit landed in the death frame", () => {
+  // A2 hit B1 a frame earlier; A1 landed the hit that killed it.
+  const crossfire = { ...ROUND, shots: [{ frame: 2, shooter: 1, target: 2, hit: true }, ...ROUND.shots] };
+  expect(roundLog(crossfire).find((l) => l.kind === "kill")?.text).toBe("A1 takes out B1 (rush)");
+});
+
 test("the log up to a time is what has happened by then", () => {
   const log = roundLog(ROUND);
   expect(logUpTo(log, 1.9)).toEqual([]);

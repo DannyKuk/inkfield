@@ -163,7 +163,12 @@ export function activeShots(round: RoundFrames, t: number): RoundFrames["shots"]
 
 /** The chip for a round to pick: its seed number, and the side that won. */
 export function pickLabel(pick: RoundPick): string {
-  const [kind, number] = pick.id.split("-");
   const who = pick.winner ? `${letter(pick.winner)} won` : "draw";
-  return `Seed ${number}${kind === "swapped" ? " swapped" : ""} · ${who}`;
+  return `${seedOf(pick.id)} · ${who}`;
+}
+
+/** "Seed 3", or "Seed 3 swapped" for a round played with the sides swapped. */
+export function seedOf(id: string): string {
+  const [kind, number] = id.split("-");
+  return `Seed ${number}${kind === "swapped" ? " swapped" : ""}`;
 }

@@ -126,7 +126,7 @@ Purpose: watch each stage happen, live from the SSE events.
 - **Stage details (#534):** a finished (or skipped) stage is a button (`aria-expanded`, `aria-controls` while open) and opens a sheet under the strip (`StageDetails`): "How it works" (two lines, `howItWorks`) beside "What it found on this map", details in folds. At 1100 px and up the sheet floats over the plan and bots (the strip's section sits above them); below, it stacks under the strip. Esc or the close button closes it and puts focus back on the stage; opening does not move focus. It closes by itself when its stage runs again. No new model call: Read, Check, Playtest and Fix rounds use what the run view already fetched; Fix rounds reads the stage log again once (as the round history does) and Scene asks `GET /runs/{id}/scene`, both only when their panel opens. Failed and stopped stages do not open (their message is under the strip).
   - **Read:** wall, cover and mark counts of the newest layout (flagged "for the map now (vN)" once a fix or edit changed it), the questions asked while reading, or "No questions asked".
   - **Check:** the headline ("1 must rule fails, 2 suggestions not met; 8 pass."), the failing rules in plain words (`plainRuleWords`), the passing ones folded. A result for an older map says so.
-  - **Playtest:** the verdict (same call as the Bots sheet), rounds per side and in all, the two fairness bars, kill zones and round length folded. A spot under the folds is left for Watch a round (`watchRound`).
+  - **Playtest:** the verdict (same call as the Bots sheet), rounds per side and in all, the two fairness bars, kill zones and round length folded. Under the folds, Watch a round (#535, below).
   - **Fix rounds:** one line per answered round from the round history: the kind, the chosen option, its reason and cost, the rules it fixed; a skipped round says what it was about. The rules still failing at the end are folded.
   - **Scene:** the map version, the themes (the first shown first), the scene's note, and a download per theme.
   - **Kill zones in words** (only what the counts show): each kill is counted for the nearest mark (spawn A, spawn B, X); "Most kills (58%) happen closest to X." names the leader, or the marks that tie; "N% of kills happen within 8 m of X." is the bots' own share; the deadliest 2 m square is named by its centre, or "N squares tie". No kills: "No kills were recorded." Anything about wall ends or lanes needs geometry the numbers do not have, so it is not said.
@@ -426,6 +426,16 @@ The user's answers on the Ink studio mockups. They replace #98 decisions 1 and 2
 4. **Look switch:** Ink / Industrial / Desert. Ink is the model's line-drawing look, separate from the sketch theme (#458).
 5. **Without WebGL:** the 2D plan becomes the run view's background, with a short note that 3D needs WebGL.
 6. **Kept as drawn:** kill zones off by default on the plan (on for the model), the empty graph-paper table before Read, and the plain failure messages per kind (#532).
+
+### Watch a round (#535)
+
+- **Entry:** under the Playtest folds, "Watch a round". It is off, with a line saying why, when the map has changed since the bots played it (the frames are of the played version) or the browser has no WebGL.
+- **Fullscreen:** the button opens a layer over the page (and asks the browser for fullscreen where there is any). Esc, Exit fullscreen, or a question dialog opening closes it. The ink model fills the screen; Orbit and Top are the cameras (Walk is left out: a round is watched, not walked).
+- **On the model:** a puck per bot in its spawn's colour, moving between frames; a sight line for each shot, for half a second after it (a hit in the kill-zone magenta and thicker, a miss thin grey); a magenta cross where a bot fell; the fallen bot's puck goes.
+- **Sheet at the bottom:** play or pause (play at the end starts again), a timeline you can drag with a tick per kill in the colour of the side that scored, the time, a chip per round on offer ("Seed 0 · A won", "Seed 1 swapped · B won"), the bots left per side while playing and the outcome in words at the end, and the speeds ½×, 1×, 2×, 4×. "A" and "B" are the spawn markers; in a swapped round team A starts at spawn B.
+- **Log:** "This round" at the top right, a line per event up to the clock: first contact, each kill with who took it out, the end. Names are A1 to A5 and B1 to B5 in their side's colour.
+- **Rounds on offer:** the first rounds of the playtest's seed won by each side (two each when the first 24 have them). The frames come from one call (`GET /runs/{id}/rounds/{round}/frames`), once per round picked; the playtest is not run again. The round is replayed from its seed, so it is one the numbers counted.
+- **Long rounds:** the answer has at most 200 frames; a longer round is sampled and the player eases between frames, so the motion stays smooth.
 
 ### Start and draw pages (#468)
 

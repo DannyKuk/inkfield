@@ -22,6 +22,7 @@ import {
   outcomeLine,
   pickLabel,
   roundLog,
+  seedOf,
   seek,
   snapshotAt,
   start,
@@ -133,7 +134,7 @@ function Round({
         </ol>
       </section>
 
-      <section aria-label="Replay controls" className={cn(SHEET, "absolute inset-x-3 bottom-3 z-10 mx-auto flex max-w-3xl flex-col gap-2 p-3")}>
+      <section aria-label="Replay controls" className={cn(SHEET, "absolute inset-x-3 bottom-3 z-10 mx-auto flex max-w-4xl flex-col gap-2 p-3")}>
         <div className="flex items-center gap-3">
           <Button size="icon-sm" variant="outline" aria-label={playing ? "Pause" : ended ? "Play again" : "Play"} onClick={clock.toggle}>
             {playing ? <Pause /> : <Play />}
@@ -236,7 +237,6 @@ export default function WatchPlayer({ runId, layout, layoutVersion, onClose }: {
     };
   }, [onClose]);
 
-  const index = watch.picked?.split("-")[1];
   const note = watch.failure
     ? watch.failure === "rounds"
       ? "The rounds couldn't be loaded."
@@ -254,7 +254,7 @@ export default function WatchPlayer({ runId, layout, layoutVersion, onClose }: {
       <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-wrap items-center gap-2 [&>*]:pointer-events-auto">
         <h2 className={cn(CHIP, "px-2 py-1 text-sm font-semibold")}>
           Watch a round
-          {index !== undefined && <small className="ml-2 font-normal text-muted-foreground">seed {index} · map v{layoutVersion}</small>}
+          {watch.picked && <small className="ml-2 font-normal text-muted-foreground">{seedOf(watch.picked).toLowerCase()} · map v{layoutVersion}</small>}
         </h2>
         <ToggleGroup variant="outline" size="sm" spacing={0} aria-label="Camera" className="bg-card shadow-sheet-sm" value={[view]} onValueChange={(v) => v[0] && setView(v[0] as ViewMode)}>
           {VIEWS.map((mode) => (

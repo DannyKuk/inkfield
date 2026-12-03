@@ -4,9 +4,9 @@ import type { RoundFrames } from "@/lib/api";
 import { disposeModel, fatLines, mixHex, type InkPalette } from "@/lib/ink-model";
 import { activeShots, snapshotAt } from "@/lib/round-player";
 
-const PUCK_RADIUS_M = 0.8;
-const PUCK_HEIGHT_M = 1.4;
-const SIGHT_HEIGHT_M = 1.2;
+const PUCK_RADIUS_M = 1.1;
+const PUCK_HEIGHT_M = 1.8;
+const SIGHT_HEIGHT_M = 1.5;
 const MARK_HALF_M = 0.9;
 const STEPS = 24;
 

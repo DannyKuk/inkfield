@@ -23,218 +23,92 @@ KNOWN = known_rule_ids()
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
-def check(reason: str, holds: set[int], fixed: set[int]) -> str:
-    return checked(reason, KNOWN, lambda i: i in holds, fixed)
+def check(reason: str, fixed: set[int]) -> str:
+    return checked(reason, KNOWN, fixed)
 
 
-# (reason, rules that hold after, rules fixed, what the card shows): the decision's table
+# (reason, fixed, what the card shows): the decision's table
 CASES = [
     (
-        "Fixes rule 4 by covering X (rule 4).",
-        {4},
-        {4},
-        "Fixes rule 4 by covering X (rule 4).",
-    ),
-    (
-        "Add cover near X and give spawn B two low covers; this targets rules 4 and 12.",
-        {4},
-        {4},
-        "Add cover near X and give spawn B two low covers; this targets rule 4.",
-    ),
-    (
-        "A crossing wall targets the extreme sightline for rule 8.",
-        set(),
-        set(),
-        "A crossing wall targets the extreme sightline.",
-    ),
-    (
         "Add low cover near X to address its lack of cover (rule 4).",
-        set(),
-        set(),
-        "Add low cover near X to address its lack of cover.",
+        {4},
+        "Add low cover near X to address its lack of cover (rule 4).",
     ),
-    (
-        "Add cover at the objective to address rule 4.",
-        set(),
-        set(),
-        "Add cover at the objective.",
-    ),
-    (
-        "Rule 11: moving B a little north is a low-cost spawn-only adjustment.",
-        set(),
-        set(),
-        "Moving B a little north is a low-cost spawn-only adjustment.",
-    ),
-    (
-        "A small move toward X is a low-cost rule 12 experiment while preserving rules 3, 5, "
-        "and 11; it will not fix rule 7.",
-        {3, 5, 11},
-        set(),
-        "It will not fix rule 7.",
-    ),
-    (
-        "A smaller move tests a spawn; it preserves rules 3, 5, and 11.",
-        {3, 5, 11},
-        set(),
-        "A smaller move tests a spawn; it preserves rules 3, 5, and 11.",
-    ),
+    ("Add low cover near X to address its lack of cover (rule 4).", set(), ""),
+    ("Add cover at X and mirror cover on B's side to address rules 4, 7 and 12.", {4, 12}, ""),
     (  # the walkthrough's card 2, under a "Fixes 12" chip
-        "Moving X evens the walks, but objective movement alone is unlikely to correct rule 12.",
+        "Moving X closer to B, but objective movement alone is unlikely to correct rule 12.",
         {12},
-        {12},
-        "Moving X evens the walks.",
+        "Moving X closer to B.",
     ),
-    (
-        "A small B-side trial for rule 12; it does not fix rules 4, 7 or 8.",
-        {4, 12},
-        {4, 12},
-        "A small B-side trial for rule 12.",
-    ),
-    (
-        "Adds cover near X and breaks up the long crossing, addressing rules 4 and 7; rule 8 "
-        "remains unresolved.",
-        {4, 7},
-        {4, 7},
-        "Adds cover near X and breaks up the long crossing, addressing rules 4 and 7; rule 8 "
-        "remains unresolved.",
-    ),
-    (
-        "Adds cover near X and breaks up the long crossing, addressing rules 4 and 7; rule 8 "
-        "remains unresolved.",
-        {4, 7, 8},
-        {4, 7, 8},
-        "Adds cover near X and breaks up the long crossing, addressing rules 4 and 7.",
-    ),
-    (
-        "A different spawn-only trial for rule 12, though spawn movement alone is unlikely to "
-        "balance the sides.",
-        {12},
-        {12},
-        "A different spawn-only trial for rule 12.",
-    ),
-    (
-        "Move B toward X for rule 7; it cannot replace the missing mirrored cover.",
-        {7},
-        {7},
-        "Move B toward X for rule 7.",
-    ),
-    (
-        "A small move toward X helps B; it cannot replace the missing mirrored cover.",
-        set(),
-        set(),
-        "A small move toward X helps B; it cannot replace the missing mirrored cover.",
-    ),
-    (
-        "Move B slightly toward the middle to reduce A's win advantage.",
-        set(),
-        set(),
-        "Move B slightly toward the middle to reduce A's win advantage.",
-    ),
+    ("Objective movement alone is unlikely to correct rule 12.", set(), ""),
     (  # the walkthrough's rule 11, which no card fixed
-        "A small alternative move toward the midpoint should reduce the travel-time gap (rule 11).",
+        "A small move toward the midpoint should reduce the travel-time gap (rule 11).",
         set(),
+        "",
+    ),
+    ("This fixes rule 3.", set(), ""),
+    (
+        "A small move tests a spawn; it preserves rules 3, 5, and 11.",
         set(),
-        "A small alternative move toward the midpoint should reduce the travel-time gap.",
+        "A small move tests a spawn.",
+    ),
+    ("This does not break rule 3 and fixes rule 4.", {4}, ""),
+    ("It doesn't move the spawns and fixes rule 4.", {4}, ""),
+    ("It remains a small change that fixes rule 7.", {7}, ""),
+    ("It cannot hurt rule 3 and should produce a fair playtest.", {3, 12}, ""),
+    ("This move produced a fair playtest.", set(), ""),
+    ("This move produced a fair playtest.", {12}, "This move produced a fair playtest."),
+    (
+        "Move B slightly toward the middle to reduce A's win advantage.",
+        {12},
+        "Move B slightly toward the middle to reduce A's win advantage.",
+    ),
+    ("Move B slightly toward the middle to reduce A's win advantage.", set(), ""),
+    ("A wall alone should fix rule 8.", {8}, ""),
+    (
+        "Adds cover near X, addressing rules 4 and 7; rule 8 remains unresolved.",
+        {4, 7},
+        "Adds cover near X, addressing rules 4 and 7.",
+    ),
+    (
+        "A small move toward X helps B; it cannot replace the missing mirrored cover.",
+        {4},
+        "A small move toward X helps B; it cannot replace the missing mirrored cover.",
+    ),
+    (
+        "Moves B to (10, 8) to shorten the walk to X.",
+        set(),
+        "Moves B to (10, 8) to shorten the walk to X.",
+    ),
+    (
+        "Moves X 2 m toward (48, 16.8) for rule 7.",
+        {7},
+        "Moves X 2 m toward (48, 16.8) for rule 7.",
+    ),
+    ("Aims at rule 2 (Spawns can't see each other)", {2}, ""),
+    (
+        "A slight shift keeps timing similar (11), but cannot add X cover (4, 12).",
+        {11},
+        "A slight shift keeps timing similar (11).",
+    ),
+    (
+        "Rule 11: moving B a little north is a small adjustment.",
+        {11},
+        "Rule 11: moving B a little north is a small adjustment.",
     ),
     (
         "A small move of B toward X may reduce the timing gap (rule 11), but will not correct "
         "the cover imbalance (rule 12).",
         set(),
-        set(),
-        "A small move of B toward X may reduce the timing gap, but will not correct the cover "
-        "imbalance (rule 12).",
-    ),
-    (
-        "A slight shift should keep timing similar (11), but cannot add X cover (4, 12).",
-        {11, 4},
-        {4},
-        "A slight shift should keep timing similar (11).",
-    ),
-    (
-        "Moves X 2 m toward (48, 16.8) for rule 7.",
-        {7},
-        {7},
-        "Moves X 2 m toward (48, 16.8) for rule 7.",
-    ),
-    ("This targets rule 12.", set(), set(), ""),
-    (  # a result reported without its rule is still not true
-        "This move balanced the X timing and produced a fair playtest, addressing rules 11 and 12.",
-        set(),
-        set(),
         "",
-    ),
-    (
-        "This move balanced the X timing and produced a fair playtest, addressing rules 11 and 12.",
-        {11},
-        {11},
-        "",
-    ),
-    (
-        "Full cover by X fixes the missing X cover (rule 4).",
-        set(),
-        set(),
-        "",
-    ),
-    (
-        "A full cover by X fixes the missing cover and shortens the crossing (rules 4, 7).",
-        {4},
-        {4},
-        "A full cover by X fixes the missing cover and shortens the crossing (rule 4).",
-    ),
-    (  # a hedge doubts
-        "A small shift of B nudges it closer to X, though it is only a limited response to the "
-        "timing and win-rate problems (rules 11, 12).",
-        {12},
-        {12},
-        "A small shift of B nudges it closer to X.",
-    ),
-    (
-        "Shift X toward B to counter B's disadvantage; this is a partial remedy for rule 12.",
-        {12},
-        {12},
-        "Shift X toward B to counter B's disadvantage.",
-    ),
-    (  # the reason code makes for an answer without one: the rule's name is no doubt
-        "Aims at rule 2 (Spawns can't see each other)",
-        {2},
-        {2},
-        "Aims at rule 2 (Spawns can't see each other).",
-    ),
-    ("Aims at rule 2 (Spawns can't see each other)", set(), set(), ""),
-    ("This fixes rule 3.", {3}, set(), ""),  # 3 never failed: "Fixes no rule" stays true
-    ("It preserves rule 3 and moves B.", {3}, set(), "It preserves rule 3 and moves B."),
-    ("Moving B fixes rule 4 and does not touch rule 12.", set(), set(), ""),
-    (
-        "Moving B fixes rule 4 and does not touch rule 12.",
-        {4},
-        {4},
-        "Moving B fixes rule 4 and does not touch rule 12.",
-    ),
-    ("Moving B fixes rule 4 and does not touch rule 12.", {4, 12}, {4, 12}, ""),
-    ("A wall alone should fix rule 8.", set(), set(), ""),
-    ("A wall alone should fix rule 8.", {8}, {8}, "A wall alone should fix rule 8."),
-    ("The wall means spawns no longer see each other (rule 2).", set(), set(), ""),
-    ("This move produced a fair playtest.", set(), set(), ""),
-    ("This move produced a fair playtest.", {12}, {12}, "This move produced a fair playtest."),
-    ("This evens the win rates.", set(), set(), ""),
-    (
-        "Moves B to (10, 8) to shorten the walk to X.",
-        set(),
-        set(),
-        "Moves B to (10, 8) to shorten the walk to X.",
-    ),
-    (
-        "Moves X to (12, 4), which no longer exposes spawn A.",
-        set(),
-        set(),
-        "Moves X to (12, 4), which no longer exposes spawn A.",
     ),
 ]
 
 
-@pytest.mark.parametrize(("reason", "holds", "fixed", "shown"), CASES)
-def test_each_case_of_the_decision_table(reason, holds, fixed, shown):
-    assert check(reason, holds, fixed) == shown
+@pytest.mark.parametrize(("reason", "fixed", "shown"), CASES)
+def test_each_case_of_the_decision_table(reason, fixed, shown):
+    assert check(reason, fixed) == shown
 
 
 def recorded_reasons() -> list[str]:
@@ -261,8 +135,12 @@ def recorded_reasons() -> list[str]:
     return sorted(found)
 
 
-# Reasons the recordings lack, of the kinds a review found kept while false.
+# Reasons the recordings lack, of the kinds two reviews found kept while false.
 PLANTED = [
+    "This does not break rule 3 and fixes rule 4.",
+    "It doesn't move the spawns and fixes rule 4.",
+    "It remains a small change that fixes rule 7.",
+    "It cannot hurt rule 3 and should produce a fair playtest.",
     "Moving B fixes rule 4 and does not touch rule 12.",
     "A wall alone should fix rule 8.",
     "This fixes rule 3.",
@@ -271,38 +149,45 @@ PLANTED = [
     "Moves B to (10, 8) and fixes rule 7, though it cannot fix rule 12.",
 ]
 
-# A plain reading of the shown text, kept apart from the code under test: a doubt word before a
-# result word makes it no claim.
-_DOUBT = (
-    r"\b(?:not|cannot|can't|won't|never|unlikely|fails? to|still (?:fails|needs?)|unresolved"
-    r"|remains?)\b"
+# The decision read plainly, apart from the code under test: what is shown may name a rule only
+# if it is fixed, speak of fair play only if 12 is, and never doubt while it names one.
+_NUMBER = re.compile(r"\brules?\s+(\d+(?:\s*(?:,|and|or|&)\s*(?:and\s+)?\d+)*)", re.I)
+_BRACKET = re.compile(r"(\b\w+\s*)?\((\d+(?:,\s*\d+)*)\)")
+_PLACE = {"at", "to", "toward", "towards", "near", "from", "around", "by", "of", "between", "in"}
+_FAIR = re.compile(
+    r"\b(?:fair|unfair|evens?|balanced?|imbalance|one-sided|win rate|advantage)", re.I
 )
-_FIX_CLAIM = re.compile(r"\b(?:fix(?:es|ed)?|resolves?|clears?)\s+rules?\s+(\d+)", re.I)
-_FAIR_CLAIM = re.compile(
-    r"\b(?:produced|gives?|made|makes)\s+(?:a\s+)?fair\b|\bevens?\s+the\s+win|\bnow\s+fair\b", re.I
-)
-_DENIED = re.compile(rf"{_DOUBT}.*?\brules?\s+(\d+)", re.I)
+_DOUBTS = re.compile(r"n't\b|\b(?:not|no|never|cannot|unlikely|alone|remains?|still|only)\b", re.I)
+
+
+def _named(piece: str) -> set[int]:
+    found = {int(n) for m in _NUMBER.finditer(piece) for n in re.findall(r"\d+", m.group(1))}
+    for m in _BRACKET.finditer(piece):
+        ids = [int(n) for n in m.group(2).split(",")]
+        before = (m.group(1) or "").strip().lower()
+        if all(i in KNOWN for i in ids) and not (len(ids) == 2 and before in _PLACE):
+            found |= set(ids)
+    return found
 
 
 def contradictions(shown: str, fixed: set[int]) -> list[str]:
     found = []
-    for piece in re.split(r"[.;,]\s+|\s+but\s+", shown):
-        doubt = re.search(_DOUBT, piece, re.I)
-        for m in _FIX_CLAIM.finditer(piece):
-            if not (doubt and doubt.start() < m.start()) and int(m.group(1)) not in fixed:
-                found.append(f"claims {m.group(0)!r}")
-        if _FAIR_CLAIM.search(piece) and not doubt and 12 not in fixed:
-            found.append("claims a fair play")
-        for m in _DENIED.finditer(piece):
-            if int(m.group(1)) in fixed:
-                found.append(f"denies rule {m.group(1)}")
+    for piece in re.split(r"[.;]\s*|,\s+but\s+|,\s+though\s+", shown):
+        named = _named(piece)
+        if named - fixed:
+            found.append(f"names rules {sorted(named - fixed)}: {piece!r}")
+        if _FAIR.search(piece) and 12 not in fixed:
+            found.append(f"speaks of fair play: {piece!r}")
+        if (named or _FAIR.search(piece)) and _DOUBTS.search(piece):
+            found.append(f"doubts while naming a rule: {piece!r}")
     return found
 
 
-def test_the_oracle_sees_what_a_review_found():
-    assert contradictions(PLANTED[0], set()) == ["claims 'fixes rule 4'"]
-    assert contradictions(PLANTED[3], set()) == ["claims a fair play"]
-    assert contradictions("It does not fix rule 12.", {12}) == ["denies rule 12"]
+def test_the_oracle_sees_what_the_reviews_found():
+    assert contradictions(PLANTED[0], {4})  # rule 3, and "not"
+    assert contradictions(PLANTED[2], {7})  # "remains"
+    assert contradictions(PLANTED[7], set())  # fair, 12 not fixed
+    assert not contradictions("Moves B to (10, 8) to shorten the walk.", set())
 
 
 def test_no_recorded_or_planted_reason_is_shown_with_a_contradiction():
@@ -312,9 +197,8 @@ def test_no_recorded_or_planted_reason_is_shown_with_a_contradiction():
     failing_now = {4, 7, 8, 11, 12}
     for reason in reasons:
         for _ in range(6):
-            holds = {i for i in KNOWN if i not in failing_now or rng.random() < 0.4}
-            fixed = failing_now & holds
-            shown = check(reason, holds, fixed)
+            fixed = {i for i in failing_now if rng.random() < 0.4}
+            shown = check(reason, fixed)
             assert not contradictions(shown, fixed), (reason, sorted(fixed), shown)
 
 
@@ -368,22 +252,21 @@ def test_the_walkthrough_card_says_nothing_against_its_fixes_12_chip():
     )
     shown = a_card(reason, {11: False}, 500, {11: False})
     assert shown["fixes"] == [12]
-    assert shown["reason"] == "Fixes rule 12."  # "evens the walks" was rule 11's, still failing
+    assert shown["reason"] == "Fixes rule 12."  # rule 11 still fails, and "unlikely" doubts
 
 
-def test_a_card_that_fixes_nothing_keeps_its_true_doubts_only():
-    reason = "Shrinking cover 1 opens the passage (rule 9), though it cannot fix rule 3."
+def test_a_card_that_fixes_nothing_keeps_only_the_clauses_about_no_rule():
+    reason = "Shrinking cover 1 opens the passage, though it cannot fix rule 3."
     shown = a_card(reason, {3: False, 9: False}, 700, {3: False, 9: False})
     assert shown["fixes"] == []
-    assert shown["reason"] == (
-        "Shrinking the low cover right of spawn B opens the passage, though it cannot fix rule 3."
-    )
+    assert shown["reason"] == "Shrinking the low cover right of spawn B opens the passage."
 
 
-def test_a_cleared_suggest_rule_counts_as_fixed_for_a_doubt():
-    reason = "Moves X toward B for rule 12; rule 11 remains unresolved."
+def test_a_cleared_suggest_rule_counts_as_fixed():
+    reason = "Moves X toward B for rules 11 and 12; it keeps the spawns apart."
     shown = a_card(reason, {11: True}, 500, {11: False})
-    assert shown["reason"] == "Moves X toward B for rule 12."
+    assert shown["fixes"] == [12]  # 11 is a suggest rule: no chip, but cleared
+    assert shown["reason"] == reason
 
 
 def test_a_card_with_nothing_left_and_no_fix_shows_no_reason():

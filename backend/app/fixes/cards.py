@@ -163,8 +163,9 @@ def reason_text(
     failing_now: list[int],
     rules_now: Sequence[RuleResult] = (),
 ) -> str:
-    """The agent's reason as the card shows it: no clause that disagrees with the option's
-    measured results, covers and walls named by place. Nothing left: made from the chips."""
+    """The agent's reason as the card shows it: only clauses about rules the option fixed, with
+    no doubt in them, and clauses about no rule; covers and walls named by place. Nothing left:
+    made from the chips."""
     after = {r.id: r.passed for r in rules_of(option)}
     fair = is_fair(option.playtest)
 
@@ -172,7 +173,7 @@ def reason_text(
         return fair if rule_id == FAIRNESS_RULE_ID else after.get(rule_id, False)
 
     failed = set(failing_now) | {r.id for r in rules_now if not r.passed}
-    text = checked(reason, known_rule_ids(), passes, {i for i in failed if passes(i)})
+    text = checked(reason, known_rule_ids(), {i for i in failed if passes(i)})
     text = text or _fixes_text(fixes(option, failing_now))
     return one_line(Places(before).text(text), REASON_CHARS)
 

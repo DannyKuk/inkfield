@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { RunEvent } from "@/lib/api";
+import { allFenced } from "@/lib/round-history";
 import { RoundHistory } from "./round-history";
 
 const finished = (stage: string): RunEvent => ({ event: "stage_finished", data: { stage } });
@@ -30,24 +31,17 @@ let stages = [row("approve", 1, 1), row("apply", 1, 2), row("approve", 2, 2), ro
 const twoRounds = stages;
 
 let status = 200;
-const fetchMock = vi.fn(
-  async () =>
-    new Response(
-      JSON.stringify({
-        id: "r1",
-        stages,
-        versions: [
-          { version: 1, stage: "read", note: "as read" },
-          { version: 2, stage: "apply", note: "Move spawn B 4 m up", round: 1, option: "a", cost: 2 },
-        ],
-      }),
-      { status },
-    ),
-);
+const twoVersions: object[] = [
+  { version: 1, stage: "read", note: "as read" },
+  { version: 2, stage: "apply", note: "Move spawn B 4 m up", round: 1, option: "a", cost: 2 },
+];
+let versions = twoVersions;
+const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: "r1", stages, versions }), { status }));
 
 beforeEach(() => {
   status = 200;
   stages = twoRounds;
+  versions = twoVersions;
   fetchMock.mockClear();
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -121,4 +115,20 @@ test("keeping the openings open is read again and listed as Openings, Kept open"
   const items = within(await screen.findByRole("list", { name: "Rounds so far" })).getAllByRole("listitem");
   expect(items.at(-1)).toHaveTextContent("Openings");
   expect(items.at(-1)).toHaveTextContent("Kept open");
+});
+
+test('fencing every opening at once reads "Openings: all fenced" with its cost', async () => {
+  stages = [...twoRounds, row("approve_fence", 3, 2), row("apply_fence", 3, 3)];
+  const all = { version: 3, stage: "apply_fence", note: "Fence all openings", round: null, option: "fence_all", cost: 6 };
+  versions = [...twoVersions, all];
+  render(<RoundHistory runId="r1" events={[...events, finished("approve_fence"), finished("apply_fence")]} />);
+  const items = within(await screen.findByRole("list", { name: "Rounds so far" })).getAllByRole("listitem");
+  expect(items.at(-1)).toHaveTextContent(/^Openings: all fencedcost 6$/);
+});
+
+test.each([
+  ["Fence all openings", "all fenced"],
+  ["Fence 2 of the 3 openings", "2 of 3 fenced"],
+])("the card %s reads %s", (label, text) => {
+  expect(allFenced(label)).toBe(text);
 });

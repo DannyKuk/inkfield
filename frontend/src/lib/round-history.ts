@@ -2,6 +2,15 @@ import { isFixRoundQuestion, type FixRoundKind, type FixRoundQuestion, type RunE
 
 export type RoundOutcome = "approved" | "skipped" | "stopped";
 
+/** The Openings card that fences every opening at once. */
+export const FENCE_ALL = "fence_all";
+
+/** That card's line in the history: "all fenced", or "2 of 3 fenced" when some couldn't be. */
+export function allFenced(label: string | null): string {
+  const some = label?.match(/^Fence (\d+) of the (\d+) openings$/);
+  return some ? `${some[1]} of ${some[2]} fenced` : "all fenced";
+}
+
 export interface RoundEntry {
   round: number;
   /** What the round could change; null if its question was never seen. */

@@ -11,8 +11,8 @@ import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { createApi, type KillZones, type Point, type RuleResult, type Scene } from "@/lib/api";
 import { buildInkModel, buildKillZones, disposeModel } from "@/lib/ink-model";
-import { InkNoteLayer } from "@/components/ink-notes";
-import { inkDots, inkNotes, type InkDot, type InkNote } from "@/lib/ink-notes";
+import { DotLayer, NoteList } from "@/components/ink-notes";
+import { inkDots, inkNoteLines, type InkDot, type InkNoteLine } from "@/lib/ink-notes";
 import type { Layout } from "@/lib/layout";
 import { loadModel } from "@/lib/load-model";
 import { layoutProblem } from "@/lib/map-2d";
@@ -32,7 +32,8 @@ const HINTS: Record<ViewMode, string> = {
   top: "Top view: drag to turn, scroll to zoom.",
   walk: "WASD to move, mouse to look, Esc to stop.",
 };
-const CHIP = "rounded-sm border border-foreground bg-card text-foreground shadow-sheet-sm";
+const HINT_BAND_PX = 44; // the hint under the model and a gap; the notes list ends here too (bottom-11)
+const CHIP ="rounded-sm border border-foreground bg-card text-foreground shadow-sheet-sm";
 const SHEET = "border border-foreground bg-card text-card-foreground shadow-sheet";
 
 /** Fullscreen for one element; `supported` is false where the browser has none (iPhone Safari). */
@@ -57,6 +58,23 @@ function useFullscreen(interrupt: unknown) {
   return { ref, full, supported, toggle };
 }
 
+/** The height of an element in pixels, followed as it changes (a toolbar that wraps); `fallback` until measured. */
+function useHeight(fallback: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(fallback);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setHeight(el.getBoundingClientRect().height || fallback);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [fallback]);
+  return { ref, height };
+}
+
 /** The look switch, camera, kill zones and fullscreen over the model: ink from the layout, or a theme's `.glb`. */
 export default function ThreeViewer({
   runId,
@@ -78,9 +96,9 @@ export default function ThreeViewer({
   /** The map's open-edge lines from the rule check (of the same layout version), drawn as fences the walker stops at. */
   barriers?: [Point, Point][] | null;
   killZones?: KillZones | null;
-  /** The rule results of the same layout version: each failed rule with a place gets a handwritten note on the model. */
+  /** The rule results of the same layout version: each failed rule with a place gets a line on the notes list and a dot on the model. */
   rules?: RuleResult[] | null;
-  /** The rule picked in the rules sheet, and what a click on a note does (the sheet's own pick). */
+  /** The rule picked in the rules sheet, and what a click on a line or dot does (the sheet's own pick). */
   pickedRule?: number | null;
   onPickRule?: (id: number) => void;
   /** A sheet over the model (the scene is building, failed or out of date); the model stays usable under it. */
@@ -95,6 +113,7 @@ export default function ThreeViewer({
   const [showZones, setShowZones] = useState(true);
   const [showSketch, setShowSketch] = useSketchPref(runId);
   const [showNotes, setShowNotes] = useState(true);
+  const [lit, setLit] = useState<number | null>(null);
   const [loaded, setLoaded] = useState<Record<string, Object3D>>({});
   const [progress, setProgress] = useState<number | null>(null);
   const [failed, setFailed] = useState<string | null>(null); // the file (version and theme) that failed
@@ -104,6 +123,7 @@ export default function ThreeViewer({
   const lockRef = useRef<(() => void) | null>(null);
   const { ref: fullscreenRef, full, supported: canFullscreen, toggle: toggleFullscreen } = useFullscreen(interrupt);
   const palette = useInkPalette();
+  const { ref: toolbarRef, height: toolbarPx } = useHeight(32);
 
   const drawable = !!layout && !layoutProblem(layout);
   const themes = scene?.themes ?? [];
@@ -187,12 +207,21 @@ export default function ThreeViewer({
     [sketchFloor],
   );
 
-  const notes = useMemo<InkNote[]>(() => (rules && size ? inkNotes(rules, size) : []), [rules, size]);
+  const notes = useMemo<InkNoteLine[]>(() => (rules && size ? inkNoteLines(rules) : []), [rules, size]);
   const dots = useMemo<InkDot[]>(() => (rules && size ? inkDots(rules, size) : []), [rules, size]);
-  const noteBoxes = useRef(new Map<string, HTMLElement>());
-  // Not while walking: the camera is then in the map, and a note would stand in the way.
+  const dotBoxes = useRef(new Map<string, HTMLElement>());
+  // Not while walking: the camera is then in the map, and a dot would stand in the way.
   const shownNotes = showNotes && mode !== "walk" ? notes : [];
   const shownDots = showNotes && mode !== "walk" ? dots : [];
+  // Rules are gone for a moment (a card's After preview, a check pending after an edit): keep the last answer so the model stays put.
+  const [hadNotes, setHadNotes] = useState(false);
+  if (rules && size && hadNotes !== notes.length > 0) setHadNotes(notes.length > 0);
+  const listMayShow = showNotes && mode !== "walk" && (rules && size ? notes.length > 0 : hadNotes);
+  // The tallest the toolbar has been: it loses a row while a card preview hides Notes and Kill zones, and the model must not move.
+  const [tallestToolbar, setTallestToolbar] = useState(toolbarPx);
+  if (toolbarPx > tallestToolbar) setTallestToolbar(toolbarPx);
+  const frameTop = Math.max(toolbarPx, tallestToolbar) + 16;
+  const frame = useMemo(() => ({ top: frameTop, bottom: HINT_BAND_PX }), [frameTop]);
 
   const modelOf = (name: string | null) => (name === INK ? ink : name ? (loaded[fileKey(name)] ?? null) : null);
   const onScreen = modelOf(shown) ? shown : modelOf(before) ? before : themes.find((t) => loaded[fileKey(t.name)])?.name ?? null;
@@ -256,9 +285,10 @@ export default function ThreeViewer({
             model={model}
             overlay={showZones ? zones : null}
             underlay={onScreen === INK && showSketch ? sketchFloor : null}
-            notes={shownNotes}
             dots={shownDots}
-            noteBoxes={noteBoxes}
+            dotBoxes={dotBoxes}
+            frame={frame}
+            notesShown={listMayShow}
             sky={sky}
             mode={mode}
             onLockChange={setLocked}
@@ -267,8 +297,14 @@ export default function ThreeViewer({
         </div>
       )}
 
+      {model && shownDots.length > 0 && (
+        <DotLayer dots={shownDots} picked={pickedRule} lit={lit} onPick={onPickRule} onLight={setLit} boxes={dotBoxes} />
+      )}
+      {/* Docked top-left under the toolbar, in the column the camera keeps free; it stays put while orbiting. */}
       {model && shownNotes.length > 0 && (
-        <InkNoteLayer notes={shownNotes} dots={shownDots} picked={pickedRule} onPick={onPickRule} boxes={noteBoxes} />
+        <div className="pointer-events-none absolute bottom-11 left-2 z-20 flex flex-col" style={{ top: toolbarPx + 16 }}>
+          <NoteList lines={shownNotes} picked={pickedRule} lit={lit} onPick={onPickRule} onLight={setLit} />
+        </div>
       )}
 
       {model && mode === "walk" && !locked && (
@@ -287,7 +323,7 @@ export default function ThreeViewer({
       )}
 
       {/* The controls float over the model; only the controls themselves take clicks. */}
-      <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-wrap items-start gap-2 [&>*]:pointer-events-auto">
+      <div ref={toolbarRef} className="pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-wrap items-start gap-2 [&>*]:pointer-events-auto">
         <ToggleGroup
           variant="outline"
           size="sm"

@@ -1,65 +1,96 @@
 "use client";
 
 import { useCallback, type MutableRefObject } from "react";
-import { CHIP_WIDTH_PX, DOT_PX, LINE_HEIGHT_PX, PIN_PX, type InkDot, type InkNote } from "@/lib/ink-notes";
+import { DOT_PX, type InkDot, type InkNoteLine } from "@/lib/ink-notes";
+import { NOTE_LIST_PX } from "@/lib/scene-view";
 import { cn } from "@/lib/utils";
 
-const Z_BASE = 5;
-const Z_PICKED = 9; // the picked note over its neighbours; the layer itself stays under the toolbar
-const Z_DOT = 12; // dots over the chips: they say where a rule is
-const Z_DOT_PICKED = 14;
+const Z_DOT = 1;
+const Z_DOT_LIT = 2;
+
+/** What a line or dot tells the viewer when the pointer or focus is on it (a rule id), or leaves it (null). */
+type Light = (id: number | null) => void;
+
+// Orbit would take the press as a drag start.
+const keepPress = (e: { stopPropagation: () => void }) => e.stopPropagation();
+
+function lightHandlers(id: number, onLight?: Light) {
+  return {
+    onPointerEnter: () => onLight?.(id),
+    onPointerLeave: () => onLight?.(null),
+    onFocus: () => onLight?.(id),
+    onBlur: () => onLight?.(null),
+  };
+}
 
 /**
- * A paper chip with one handwritten line per failed rule (a coloured bar: red must, amber suggest) and a
- * pin down to the spot. Each line is a button, so it works with the keyboard too. Inside a `group` box
- * marked `data-flip="down"` the chip hangs below its spot instead of standing above it.
+ * The handwritten notes as one list on a paper card: a line per failed rule (a coloured bar: red must, amber
+ * suggest). Each line is a button; pointing at it or focusing it lights its dots, clicking picks the rule.
  */
-export function NoteChip({
-  note,
+export function NoteList({
+  lines,
   picked,
+  lit = null,
   onPick,
+  onLight,
 }: {
-  note: InkNote;
-  /** The picked rule's id, if it is one of this note's. */
+  lines: readonly InkNoteLine[];
   picked: number | null;
+  /** The rule whose dot the pointer or focus is on. */
+  lit?: number | null;
   onPick?: (id: number) => void;
+  onLight?: Light;
 }) {
   return (
-    <div className="flex -translate-x-1/2 -translate-y-full flex-col items-center group-data-[flip=down]:translate-y-0 group-data-[flip=down]:flex-col-reverse">
-      <div
-        className="pointer-events-auto overflow-y-auto border-2 border-foreground bg-card shadow-sheet-sm"
-        style={{ maxWidth: CHIP_WIDTH_PX + 40, maxHeight: "var(--note-max, none)" }}
-      >
-        {note.lines.map((line) => (
+    <ul
+      aria-label="Failed rules on the model"
+      data-testid="note-list"
+      className="pointer-events-auto max-h-full w-max overflow-y-auto border-2 border-foreground bg-card shadow-sheet-sm"
+      style={{ maxWidth: NOTE_LIST_PX }}
+    >
+      {lines.map((line) => (
+        <li key={line.id}>
           <button
-            key={line.id}
             type="button"
             aria-pressed={line.id === picked}
             aria-label={`Rule ${line.id}: ${line.text.replace(/^\d+\.\s*/, "")} (${line.kind})`}
+            title={line.text}
             data-note={line.id}
+            data-lit={line.id === lit}
             className={cn(
-              "hand-note block w-full cursor-pointer border-l-4 px-1.5 text-left text-xs leading-snug whitespace-nowrap outline-none",
+              "hand-note block w-full cursor-pointer truncate border-l-4 px-1.5 py-px text-left text-xs leading-snug outline-none",
               "focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset",
               line.kind === "must" ? "border-destructive" : "border-should",
-              line.id === picked && "bg-accent underline",
+              (line.id === lit || line.id === picked) && "bg-accent",
+              line.id === picked && "underline",
             )}
-            style={{ height: LINE_HEIGHT_PX }}
             onClick={() => onPick?.(line.id)}
-            // Orbit would take the press as a drag start.
-            onPointerDown={(e) => e.stopPropagation()}
+            onPointerDown={keepPress}
+            {...lightHandlers(line.id, onLight)}
           >
             {line.text}
           </button>
-        ))}
-      </div>
-      <span aria-hidden style={{ height: PIN_PX }} className="w-0 border-l-2 border-dashed border-foreground" />
-      <span aria-hidden className="size-2 rounded-full border-2 border-foreground bg-card" />
-    </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
 /** A rule's own spot: a numbered dot like the 2D map's badge (solid red for a must, dashed amber for a suggestion). */
-export function RuleDot({ dot, picked, onPick }: { dot: InkDot; picked: boolean; onPick?: (id: number) => void }) {
+export function RuleDot({
+  dot,
+  picked,
+  lit = false,
+  onPick,
+  onLight,
+}: {
+  dot: InkDot;
+  picked: boolean;
+  /** Its line in the list has the pointer or focus. */
+  lit?: boolean;
+  onPick?: (id: number) => void;
+  onLight?: Light;
+}) {
   const must = dot.kind === "must";
   return (
     <button
@@ -68,18 +99,20 @@ export function RuleDot({ dot, picked, onPick }: { dot: InkDot; picked: boolean;
       aria-label={`Rule ${dot.id} is here (${dot.kind})`}
       data-dot={dot.id}
       data-must={must}
+      data-lit={lit}
       className={cn(
-        "pointer-events-auto grid -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full border-[1.5px] font-mono text-[9px] leading-none font-semibold text-foreground outline-none",
+        "pointer-events-auto grid -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full border-[1.5px] font-mono text-[9px] leading-none font-semibold text-foreground outline-none transition-transform",
         "focus-visible:ring-[3px] focus-visible:ring-ring/50",
         must ? "border-destructive" : "border-dashed border-should",
-        picked ? (must ? "bg-tint-must" : "bg-tint-should") : "bg-card",
-        picked && "ring-2 ring-offset-1",
-        picked && (must ? "ring-destructive" : "ring-should"),
+        picked || lit ? (must ? "bg-tint-must" : "bg-tint-should") : "bg-card",
+        (picked || lit) && "ring-2 ring-offset-1",
+        (picked || lit) && (must ? "ring-destructive" : "ring-should"),
+        lit && "scale-125",
       )}
       style={{ width: DOT_PX, height: DOT_PX }}
       onClick={() => onPick?.(dot.id)}
-      // Orbit would take the press as a drag start.
-      onPointerDown={(e) => e.stopPropagation()}
+      onPointerDown={keepPress}
+      {...lightHandlers(dot.id, onLight)}
     >
       {dot.id}
     </button>
@@ -87,21 +120,22 @@ export function RuleDot({ dot, picked, onPick }: { dot: InkDot; picked: boolean;
 }
 
 /**
- * The notes over the model, as page elements (not drawn by WebGL): readable at any turn and zoom, in both themes.
+ * The dots over the model, as page elements (not drawn by WebGL): readable at any turn and zoom, in both themes.
  * Each box is put on its spot by the scene each frame (`boxes` holds them by key); until then it waits off screen.
  */
-export function InkNoteLayer({
-  notes,
-  dots = [],
+export function DotLayer({
+  dots,
   picked,
+  lit = null,
   onPick,
+  onLight,
   boxes,
 }: {
-  notes: readonly InkNote[];
-  /** Each failed rule's own spot. */
-  dots?: readonly InkDot[];
+  dots: readonly InkDot[];
   picked: number | null;
+  lit?: number | null;
   onPick?: (id: number) => void;
+  onLight?: Light;
   boxes: MutableRefObject<Map<string, HTMLElement>>;
 }) {
   const register = useCallback(
@@ -112,29 +146,18 @@ export function InkNoteLayer({
     [boxes],
   );
   return (
-    <div data-testid="ink-notes" className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
-      {notes.map((note) => (
-        <div
-          key={note.key}
-          ref={register(note.key)}
-          data-flip="up"
-          className="group absolute top-0 left-0"
-          style={{
-            transform: "translate(-9999px, -9999px)",
-            zIndex: note.lines.some((line) => line.id === picked) ? Z_PICKED : Z_BASE,
-          }}
-        >
-          <NoteChip note={note} picked={picked} onPick={onPick} />
-        </div>
-      ))}
+    <div data-testid="ink-dots" className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
       {dots.map((dot) => (
         <div
           key={dot.key}
           ref={register(dot.key)}
           className="absolute top-0 left-0"
-          style={{ transform: "translate(-9999px, -9999px)", zIndex: dot.id === picked ? Z_DOT_PICKED : Z_DOT }}
+          style={{
+            transform: "translate(-9999px, -9999px)",
+            zIndex: dot.id === picked || dot.id === lit ? Z_DOT_LIT : Z_DOT,
+          }}
         >
-          <RuleDot dot={dot} picked={dot.id === picked} onPick={onPick} />
+          <RuleDot dot={dot} picked={dot.id === picked} lit={dot.id === lit} onPick={onPick} onLight={onLight} />
         </div>
       ))}
     </div>

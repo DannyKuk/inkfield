@@ -1,4 +1,4 @@
-import { Box3, Raycaster, Vector3, type Camera, type Object3D } from "three";
+import { Box3, PerspectiveCamera, Raycaster, Vector3, type Camera, type Object3D } from "three";
 
 export const EYE_HEIGHT_M = 1.7;
 export const WALK_SPEED_MPS = 4;
@@ -23,6 +23,69 @@ const HALF_FOV_TAN = Math.tan((FOV_DEG * Math.PI) / 360);
 /** How far back a camera stands so a width of `width` metres (plus a margin) fits across the view. */
 function fitWidth(width: number, aspect: number): number {
   return (1.1 * width) / 2 / (HALF_FOV_TAN * Math.max(aspect, 0.1));
+}
+
+// The notes list docks top-left: at most this wide, in a column with an 8 px gap on each side.
+export const NOTE_LIST_PX = 200;
+export const NOTE_COLUMN_PX = NOTE_LIST_PX + 16;
+
+/** The left column kept free of the model for the notes list, in pixels; none on a panel too narrow to spare it. */
+export function noteColumn(width: number): number {
+  return width >= 2 * NOTE_COLUMN_PX ? NOTE_COLUMN_PX : 0;
+}
+
+/** Pixels along the panel's edges that the model keeps clear of: the notes column, the toolbar, the hint. */
+export interface Bands {
+  left: number;
+  top: number;
+  bottom: number;
+}
+
+/** The bands a panel this size can spare: the column if it is wide enough, the top and bottom if half its height stays free. */
+export function freeBands(width: number, height: number, wanted: { top: number; bottom: number }): Bands {
+  const roomy = height - wanted.top - wanted.bottom >= height / 2;
+  return { left: noteColumn(width), top: roomy ? wanted.top : 0, bottom: roomy ? wanted.bottom : 0 };
+}
+
+/** How far the picture moves (px, right and down) so the camera's target is in the middle of the free part. */
+export function pictureShift(bands: Bands, columnShown: boolean): { x: number; y: number } {
+  return { x: columnShown ? bands.left / 2 : 0, y: (bands.top - bands.bottom) / 2 };
+}
+
+const corner = new Vector3();
+
+/** Whether the whole box, seen from `pose` with the picture shifted for the column, is inside the panel minus its bands. */
+export function fitsInside(box: Box3, pose: Pose, width: number, height: number, bands: Bands): boolean {
+  const camera = new PerspectiveCamera(FOV_DEG, width / height, 0.1, 5000);
+  camera.position.copy(pose.position);
+  camera.lookAt(pose.target);
+  const shift = pictureShift(bands, true);
+  camera.setViewOffset(width, height, -shift.x, -shift.y, width, height);
+  camera.updateMatrixWorld();
+  for (const x of [box.min.x, box.max.x])
+    for (const y of [box.min.y, box.max.y])
+      for (const z of [box.min.z, box.max.z]) {
+        corner.set(x, y, z).project(camera);
+        const px = ((corner.x + 1) / 2) * width;
+        const py = ((1 - corner.y) / 2) * height;
+        if (px < bands.left || px > width || py < bands.top || py > height - bands.bottom) return false;
+      }
+  return true;
+}
+
+/**
+ * The default orbit or top pose for the run view: the usual pose, stepped back until the model, walls and all,
+ * is inside the panel minus its bands (with the picture shifted as `pictureShift` says).
+ */
+export function framedPose(box: Box3, width: number, height: number, bands: Bands, top = false): Pose {
+  const aspect = (width - bands.left) / Math.max(height, 1);
+  const start = top ? topPose(box, aspect) : orbitPose(box, aspect);
+  const away = start.position.clone().sub(start.target);
+  let pose = start;
+  for (let step = 1; step < 80 && !fitsInside(box, pose, width, height, bands); step++) {
+    pose = { target: start.target, position: start.target.clone().addScaledVector(away, 1.04 ** step) };
+  }
+  return pose;
 }
 
 /**

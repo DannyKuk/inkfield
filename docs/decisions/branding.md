@@ -22,50 +22,82 @@ Cleanest: Napkin Arena, Sketchground, Greyline. Mapsmith and Blockout are listed
 
 # Branding: colour and type
 
-Decided in #362 (part of #84). All tokens live in `frontend/src/app/globals.css`.
+Decided in #362 (part of #84); updated in #467 for the Ink studio direction (below). All tokens live in `frontend/src/app/globals.css`, written as the mockups' hex values.
 
 ## Palette
 
-- **Paper and ink.** The background is a warm off-white (like a sketch pad), text is a very dark blue-violet ink. Dark mode is the same ink, deep, with paper-coloured text.
-- **One accent: ink indigo** (hue 275). Buttons, focus rings and the logo use it. It sits away from the colours that carry meaning in the map: red (must-rule broken), amber (should-rule), sky (spawn A), orange (spawn B), emerald (objective). No brand colour is red, amber, green or orange, so a status never looks like decoration.
-- **On the map**, two more tokens carry the app's own overlays, so they never share the wall ink's hue (275): `--zone` (purple, hue 312) for kill zones and `--change` (magenta, hue 340) for the change highlight on the fix-round cards. Contrast, checked by the test: a wall over the busiest zone cell (opacity 0.8) 4.7 light, 4.9 dark; the change stroke against the wall ink 3.9 / 3.6, the map 4.2 / 3.9, the page 4.3 / 4.5. The wall stays drawn on top of a highlighted wall, and the highlight is at least twice the wall's width on any map size.
-- **Letters on the map:** the must-rule number is `background` on `destructive` (5.9 light, 6.6 dark); the A, B, X letters are `background` on spawn A/B and objective fills: the 700 shades in light mode, the 500 shades in dark (all 5.0 to 7.5). The ground tint in the outside question uses `should`.
+- **Ink on paper over a drafting table.** The page (`background`) is a cool grey table with a graph-paper grid (`bg-graph`: `grid` every 20 px, `grid-strong` every 100 px). Panels are paper sheets (`card`) with an ink edge (`foreground`) and a hard offset shadow (`shadow-sheet`, `-sm`, `-lg`), corners square (`--radius` 2 px). Text is a dark blue-violet ink; secondary text is pencil (`muted-foreground`). Dark mode is a blueprint lightbox: light ink on deep blue.
+- **One accent: ink indigo** (`primary`). Buttons, focus rings, the logo and handwritten notes use it; `accent` is its pale tint for hover and selection. It sits away from the colours that carry meaning: red (must-rule broken), amber (should-rule), sky (spawn A), orange (spawn B), emerald (objective). No brand colour is red, amber, green or orange, so a status never looks like decoration.
+- **Meaning tokens:** `destructive` (must), `should`, `ok` (a passing check), and their alert tints `tint-must`, `tint-should`. On the map, `--zone` (purple) for kill zones and `--change` (magenta) for the change highlight on the fix-round cards, so neither shares the wall ink's hue. `on-mark` is the letter on a spawn, objective or must badge.
+- **Two shades off the mockups**, so the checks below still pass: light `should` is `#c97006` (mockup `#d97706`: 2.76 on the new grey table, 2.89 on the map), and `change` is `#c72c82` light, `#e04a92` dark (mockup `#c0267a` / `#f0559c`: 2.97 / 2.71 against the wall ink). Same hues, slightly darker or lighter.
+- **The table is not paper any more.** Fills that mean "paper" on the map (marker halos, the should badge) use `card`, not `background`.
+- **Should badge:** dashed amber edge with ink text, since amber text is under 4.5 on paper.
 - **3D hints** sit on a `background/90` chip, since the sky follows the scene, not the theme.
-- The status colours themselves are unchanged. `--destructive` is darker in light mode so red text passes AA on paper.
 
 | Token | Light | Dark |
 |---|---|---|
-| background | `#fcfaf6` | `#11131d` |
-| foreground | `#16192b` | `#f1eee9` |
-| card | `#fffdfa` | `#191c29` |
-| primary | `#33379b` | `#a3b2fe` |
-| muted-foreground | `#595d6c` | `#a6aabb` |
+| background (table) | `#eceff3` | `#0d111c` |
+| foreground (ink) | `#1a1d3a` | `#e7ebf5` |
+| card, popover (sheet) | `#fbfcfd` | `#131a29` |
+| muted, secondary, grid | `#e2e8ef` | `#1a2234` |
+| grid-strong | `#c9d3df` | `#27324b` |
+| muted-foreground (pencil) | `#5f6779` | `#9aa3ba` |
+| primary, ring | `#33379b` | `#a3b2fe` |
+| primary-foreground | `#ffffff` | `#10132a` |
+| accent (tint) | `#e8eafb` | `#1d2546` |
+| border, input (quiet line) | `#cfd6df` | `#28324a` |
 | destructive | `#c2181d` | `#ff696d` |
-| ring | `#5965cd` | `#6977d3` |
+| should | `#c97006` | `#f59e0b` |
+| ok | `#047857` | `#10b981` |
+| zone | `#a3329b` | `#d55bd0` |
+| change | `#c72c82` | `#e04a92` |
+| on-mark | `#ffffff` | `#0c0d11` |
+| tint-must | `#fbe9e9` | `#33161d` |
+| tint-should | `#fdf3e2` | `#2f2414` |
+| scrim (dialog backdrop) | ink at 34 % | `#04060e` at 62 % |
 
 ## Contrast (WCAG 2.x, AA = 4.5 for text, 3 for UI parts)
 
 | Pair | Light | Dark |
 |---|---|---|
-| foreground on background | 16.7 | 16.0 |
-| foreground on card | 17.1 | 14.6 |
-| muted-foreground on background | 6.3 | 8.0 |
-| muted-foreground on muted | 5.8 | 6.3 |
-| primary-foreground on primary (button) | 9.3 | 9.0 |
-| accent-foreground on accent | 13.3 | 11.1 |
-| destructive on background (text) | 5.9 | 6.6 |
-| primary on background (links, icons) | 9.3 | 9.1 |
-| ring on background (focus, needs 3) | 4.8 | 4.6 |
-| should-rule mark on background (needs 3) | 3.1 | 8.7 |
+| foreground on background | 14.2 | 15.8 |
+| foreground on card | 16.0 | 14.6 |
+| foreground on muted | 13.3 | 13.3 |
+| card on foreground (tooltip) | 16.0 | 14.6 |
+| muted-foreground on background | 4.9 | 7.5 |
+| muted-foreground on card | 5.5 | 6.9 |
+| muted-foreground on muted | 4.6 | 6.3 |
+| muted-foreground on accent | 4.8 | 5.9 |
+| primary-foreground on primary (button) | 9.7 | 9.0 |
+| primary on background (links, notes) | 8.4 | 9.3 |
+| primary on card | 9.5 | 8.6 |
+| secondary-foreground on secondary | 13.3 | 13.3 |
+| accent-foreground on accent | 13.7 | 12.5 |
+| destructive on background | 5.3 | 6.7 |
+| destructive on card | 5.9 | 6.2 |
+| destructive on tint-must (button) | 5.2 | 5.9 |
+| foreground on tint-must (alert) | 14.0 | 13.8 |
+| muted-foreground on tint-must | 4.8 | 6.5 |
+| foreground on tint-should (alert) | 14.9 | 12.7 |
+| muted-foreground on tint-should | 5.2 | 6.0 |
+| ok on card | 5.3 | 6.9 |
+| ring on background (focus, needs 3) | 8.4 | 9.3 |
+| ring on card (needs 3) | 9.5 | 8.6 |
+| should on background (needs 3) | 3.1 | 8.8 |
+| should on card (needs 3) | 3.5 | 8.1 |
+| should on tint-should (needs 3) | 3.3 | 7.1 |
+| on-mark on destructive (must number) | 6.1 | 6.9 |
+| on-mark on spawn A / B / objective | 5.9 / 5.2 / 5.5 | 7.0 / 6.9 / 7.7 |
 
-The should-rule mark on the map (outline, badge, legend) uses the `should` token: Tailwind's amber-600 in light mode (3.1 on paper; amber-500 was 2.1) and amber-500 in dark mode (8.7). It stays amber and distinct from the must-rule red and spawn B's orange (700 in light, 500 in dark). Card and input borders are quiet (1.4 to 1.6), like the shadcn defaults.
+**On the map** (`bg-muted/40` on a card, needs 3): a wall over the busiest kill-zone cell (opacity 0.8) 3.9 light, 3.9 dark; the zone on the map 5.5 / 5.0; the should mark on the map 3.3 / 7.8; the change stroke against the wall ink 3.2 / 3.2, the map 4.6 / 4.5, the page 4.4 / 5.0. The wall stays drawn on top of a highlighted wall, and the highlight is at least twice the wall's width on any map size. Marker fills are the 700 shades in light mode and the 500 shades in dark. Quiet borders (`border`) are 1.4 on paper, like the shadcn defaults; sheet edges use the ink.
 
 ## Type
 
-- **Headings: Bricolage Grotesque** (Google font via `next/font`). It has some character at heading sizes without being loud, and is free and variable. It is used for `h1` to `h3` and shadcn's `font-heading` (card and dialog titles).
-- **Body: Geist Sans, code: Geist Mono**, kept from the template: they read well at the small sizes the editor and rule badges need.
+- **Headings: Bricolage Grotesque** (Google font via `next/font`), for `h1` to `h3` and `font-heading` (card and dialog titles).
+- **Body: Geist Sans, code and labels: Geist Mono**: they read well at the small sizes the editor and rule badges need. `eyebrow` is the small mono capital label (dialog eyebrows, tags).
+- **Notes: Kalam** (#467), a handwriting face for the notes written over the drawings (problem notes, "you changed it", the fairness word). `hand-note` is the style: Kalam bold in the accent.
 
-`src/app/globals.contrast.test.ts` reads these tokens and fails if a key pair drops below AA, so the table cannot go stale silently.
+`src/app/globals.contrast.test.ts` reads these tokens and fails if a pair drops below AA, so the tables cannot go stale silently.
 
 # Branding: logo and icon
 
@@ -73,7 +105,7 @@ Decided in #361 (part of #84).
 
 - **Idea:** a sketch of a map becomes the mark: a slightly crooked outline (the drawn arena), one L-shaped wall and an X (the objective), in paper colour on an ink-indigo tile. It is what the user draws, so it says "your ink becomes the field" without words. It stays readable at 16 px.
 - **Files:** `frontend/public/logo-light.svg` and `logo-dark.svg` (literal palette colours, for README, showcase and video); `frontend/src/app/icon.svg` is the favicon and switches colours with the browser theme; `favicon.ico` (16, 32 and 48 px, light) is the fallback for browsers that ask for it.
-- **In the app:** `LogoMark` in `frontend/src/components/logo.tsx` is an inline copy that uses the theme tokens (`primary`, `primary-foreground`), so it follows the light/dark switch. The header shows the mark and the word Inkfield in the heading font.
+- **In the app:** `LogoMark` in `frontend/src/components/logo.tsx` is an inline copy that uses the theme tokens (`primary`, `primary-foreground`), so it follows the light/dark switch. The header shows the mark and the word Inkfield in the heading font, on the table with no rule under it.
 - **Keep in sync:** the path data is in four places (the two logo files, `icon.svg`, `logo.tsx`); change all of them together.
 
 # Branding: design direction
@@ -97,3 +129,14 @@ Decided in #465 (part of #463). Four directions were mocked (start page and run 
 - Panels that never cover what matters, and a phone layout.
 
 The paper-model blend (A-led, cost M) was the lower-cost option; the user picked the bolder one.
+
+## Shared parts (#467)
+
+The shadcn/ui parts in `frontend/src/components/ui/` carry the look, so screens get it without new classes. Props and variants stay as they were; new ones are additive.
+
+- **Card:** `variant="sheet"` (default: ink edge, offset shadow) or `"plain"` (quiet line, no shadow) for a card inside a sheet.
+- **Button:** square; `default` solid indigo, `outline` ink edge on paper, `secondary` quiet line on paper, `ghost` tint on hover, `destructive` red edge on the must tint. Focus is a 2 px indigo outline.
+- **Badge:** square tags; adds `should` (dashed amber edge) and `ok`.
+- **Alert:** ink-edged sheet; `destructive` and the new `warning` use the must and should tints with a coloured icon.
+- **Dialog:** a sheet over the scrim (no blur), bold heading. **Tooltip:** ink with paper text. **Toggle:** pressed is inverted ink.
+- **Header:** sits on the table; the theme button shows "Dark" or "Light".

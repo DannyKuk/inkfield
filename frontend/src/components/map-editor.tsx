@@ -1,7 +1,8 @@
 "use client";
 
-import { LoaderCircle, Minus, Plus, Redo2, Undo2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Eraser, Image as ImageIcon, Keyboard, LoaderCircle, Minus, MousePointer2, Plus, Redo2, Square, Undo2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
 import { EditorCanvas } from "@/components/editor-canvas";
 import { EditorRules } from "@/components/editor-rules";
 import { ShortcutsDialog } from "@/components/shortcuts-dialog";
@@ -40,25 +41,106 @@ import type { LayoutCheck } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import { useLiveCheck } from "@/lib/use-live-check";
 import { usePhoto } from "@/lib/use-photo";
+import { cn } from "@/lib/utils";
 
 const DEFAULT_PHOTO_OPACITY = 40; // percent
 
-const TOOLS: { tool: Tool; label: string; name: string; hint: string }[] = [
-  { tool: "select", label: "Select", name: "Select", hint: "Move or resize a wall end, a cover or a marker" },
-  { tool: "wall", label: "Wall", name: "Wall", hint: "Click to start, click again for each wall. Click the last point twice to stop" },
-  { tool: "cover", label: "Cover", name: "Cover", hint: "Click its corners, then click the first corner to close it" },
+type Icon = React.ComponentType<{ "aria-hidden"?: boolean }>;
+
+const WallIcon: Icon = (props) => (
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" {...props}>
+    <path d="M3 3v10h10" />
+  </svg>
+);
+const CoverIcon: Icon = (props) => <Square fill="currentColor" {...props} />;
+
+const TOOLS: { tool: Tool; label: string; name: string; hint: string; icon?: Icon }[] = [
+  { tool: "select", label: "Select", name: "Select", hint: "Move or resize a wall end, a cover or a marker", icon: MousePointer2 },
+  { tool: "wall", label: "Wall", name: "Wall", hint: "Click to start, click again for each wall. Click the last point twice to stop", icon: WallIcon },
+  { tool: "cover", label: "Cover", name: "Cover", hint: "Click its corners, then click the first corner to close it", icon: CoverIcon },
   { tool: "A", label: "A", name: "Spawn A", hint: "Place or move spawn A" },
   { tool: "B", label: "B", name: "Spawn B", hint: "Place or move spawn B" },
   { tool: "X", label: "X", name: "Objective X", hint: "Place or move the objective X" },
-  { tool: "erase", label: "Erase", name: "Erase", hint: "Click a wall, a cover or a marker to remove it" },
+  { tool: "erase", label: "Erase", name: "Erase", hint: "Click a wall, a cover or a marker to remove it", icon: Eraser },
 ];
+
+// The markers wear their map colours; chosen, they get a ring instead of the ink fill.
+const MARKER =
+  "size-8 rounded-full border-0 px-0 font-bold text-on-mark hover:text-on-mark hover:aria-pressed:text-on-mark aria-pressed:ring-2 aria-pressed:ring-foreground aria-pressed:ring-offset-2 aria-pressed:ring-offset-card";
+const MARKER_STYLE: Partial<Record<Tool, string>> = {
+  A: cn(MARKER, "bg-sky-700 hover:not-aria-pressed:bg-sky-700 aria-pressed:bg-sky-700 dark:bg-sky-500 dark:hover:not-aria-pressed:bg-sky-500 dark:aria-pressed:bg-sky-500"),
+  B: cn(MARKER, "bg-orange-700 hover:not-aria-pressed:bg-orange-700 aria-pressed:bg-orange-700 dark:bg-orange-500 dark:hover:not-aria-pressed:bg-orange-500 dark:aria-pressed:bg-orange-500"),
+  X: cn(MARKER, "bg-emerald-700 hover:not-aria-pressed:bg-emerald-700 aria-pressed:bg-emerald-700 dark:bg-emerald-500 dark:hover:not-aria-pressed:bg-emerald-500 dark:aria-pressed:bg-emerald-500"),
+};
+
+const SHAPE_TOOLS = TOOLS.slice(0, 3);
+const PLACE_TOOLS = TOOLS.slice(3);
+
+const noSubscription = () => () => {};
+
+const SHEET = "border border-foreground bg-card text-card-foreground";
+const Divider = () => <span aria-hidden className="mx-1 h-6 w-px self-center bg-border" />;
+// The chip is left out of the button's name, so names stay "Wall", "Save" and so on.
+const Chip = ({ children }: { children: ReactNode }) => (
+  <kbd aria-hidden className="rounded-xs border border-current px-1 py-px font-mono text-[10px] leading-none opacity-75">
+    {children}
+  </kbd>
+);
 
 const HEIGHTS: { height: Height; label: string; hint: string }[] = [
   { height: "full", label: "Full", hint: "a wall, or a cover that blocks sight" },
   { height: "low", label: "Low", hint: "a fence line, or a cover players see over" },
 ];
 
-/** The editor in place of the 2D map: tools, canvas with pan and zoom, rule results, status line and saving. */
+// The chosen height wears the accent, so it reads as part of the Wall or Cover tool and not as an Erase option.
+const HEIGHT_STYLE =
+  "gap-1.5 px-2 text-[12.5px] aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground hover:aria-pressed:text-primary-foreground";
+
+function ToolGroup({
+  label,
+  tools,
+  tool,
+  onTool,
+}: {
+  label: string;
+  tools: typeof TOOLS;
+  tool: Tool;
+  onTool: (tool: Tool) => void;
+}) {
+  return (
+    <ToggleGroup
+      aria-label={label}
+      variant="outline"
+      spacing={1}
+      className="max-w-full flex-wrap"
+      value={tools.some((t) => t.tool === tool) ? [tool] : []}
+      onValueChange={(value) => {
+        const next = value[0] as Tool | undefined;
+        if (next) onTool(next);
+      }}
+    >
+      {tools.map(({ tool: id, label: text, name, hint, icon: Icon }) => (
+        <Tooltip key={id}>
+          <TooltipTrigger render={<ToggleGroupItem value={id} aria-label={name} className={MARKER_STYLE[id]} />}>
+            {Icon && <Icon aria-hidden />}
+            {text}
+            {Icon && <Chip>{TOOL_KEYS[id]}</Chip>}
+          </TooltipTrigger>
+          <TooltipContent>
+            {name} ({TOOL_KEYS[id]}): {hint}
+          </TooltipContent>
+        </Tooltip>
+      ))}
+    </ToggleGroup>
+  );
+}
+
+const HEIGHT_NOTE: Record<"wall" | "cover", Record<Height, string>> = {
+  wall: { full: "full wall", low: "low wall = fence" },
+  cover: { full: "tall cover", low: "low cover" },
+};
+
+/** The editor: tools, canvas with pan and zoom, rule results, status line and saving. */
 export function MapEditor({
   layout,
   onCancel,
@@ -69,6 +151,9 @@ export function MapEditor({
   baseUrl,
   check,
   photoUrl,
+  statusNote,
+  preview,
+  fill,
   untouchedHint,
   cancelRef,
   onSavingChange,
@@ -96,6 +181,12 @@ export function MapEditor({
   restart?: boolean;
   /** Why saving is off for now (an approval or a question waits); the edits stay and the user can go on. */
   lockReason?: string | null;
+  /** A short fact for the status line, such as the map version being edited. */
+  statusNote?: string;
+  /** The side panel under the rules, where the live 3D preview goes. */
+  preview?: ReactNode;
+  /** The editor sits in a page that has a set height: the map scales to the space left, and Save stays in view. */
+  fill?: boolean;
 }) {
   const [start] = useState(() => draftFrom(layout));
   const [state, setState] = useState<EditorState>(() => initEditor(start));
@@ -115,6 +206,8 @@ export function MapEditor({
   const live = useLiveCheck(draft, checkLayout);
   const dirty = !sameDraft(draft, start);
   const size = draft.size_m;
+  const shown = windowOf(size, viewport);
+  const aspect = shown.w / shown.h;
   const empty = draft.walls.length === 0 && draft.covers.length === 0;
 
   function zoomTo(zoom: number) {
@@ -150,7 +243,8 @@ export function MapEditor({
     }
   }
 
-  const mod = modifierName();
+  // The server cannot tell the platform, so the first client render agrees with it and the real name follows.
+  const mod = useSyncExternalStore(noSubscription, modifierName, () => "Ctrl");
   const heightTool = state.tool === "wall" || state.tool === "cover" ? state.tool : null;
   const undoable = canUndo(state) && !state.drag;
   const redoable = canRedo(state) && !state.drag;
@@ -183,50 +277,54 @@ export function MapEditor({
   }, [state, saving, dirty, asking, helping, onSave, restart, lockReason]);
 
   return (
-    <section ref={rootRef} aria-label="Map editor" className="@container flex flex-col gap-3">
+    <section
+      ref={rootRef}
+      aria-label="Map editor"
+      className={cn("@container flex flex-col gap-3", fill && "wide:min-h-0 wide:flex-1")}
+    >
       <TooltipProvider>
-        <div inert={saving} className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <ToggleGroup
-              aria-label="Tools"
-              variant="outline"
-              spacing={1}
-              value={[state.tool]}
-              onValueChange={(value) => {
-                const tool = value[0] as Tool | undefined;
-                if (tool) setState(setTool(state, tool));
-              }}
-            >
-              {TOOLS.map(({ tool, label, name, hint }) => (
-                <Tooltip key={tool}>
-                  <TooltipTrigger render={<ToggleGroupItem value={tool} aria-label={name} />}>{label}</TooltipTrigger>
-                  <TooltipContent>
-                    {name} ({TOOL_KEYS[tool]}): {hint}
-                  </TooltipContent>
-                </Tooltip>
-              ))}
-            </ToggleGroup>
-            <ToggleGroup
-              aria-label="Height"
-              variant="outline"
-              spacing={1}
-              disabled={heightTool === null}
-              value={heightTool ? [state.heights[heightTool]] : []}
-              onValueChange={(value) => {
-                const height = value[0] as Height | undefined;
-                if (height) setState(setHeight(state, height));
-              }}
-            >
-              {HEIGHTS.map(({ height, label, hint }) => (
-                <Tooltip key={height}>
-                  <TooltipTrigger render={<ToggleGroupItem value={height} aria-label={label} />}>{label}</TooltipTrigger>
-                  <TooltipContent>
-                    {label} ({HEIGHT_KEYS[height]}): {hint}
-                  </TooltipContent>
-                </Tooltip>
-              ))}
-            </ToggleGroup>
+        <div
+          inert={saving}
+          role="toolbar"
+          aria-label="Editor tools"
+          className={cn(SHEET, "flex flex-wrap items-center gap-x-3 gap-y-2 px-2.5 py-2 shadow-sheet-sm")}
+        >
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <ToolGroup label="Tools" tools={SHAPE_TOOLS} tool={state.tool} onTool={(t) => setState(setTool(state, t))} />
+              <ToggleGroup
+                aria-label="Height"
+                variant="outline"
+                spacing={0}
+                disabled={heightTool === null}
+                value={heightTool ? [state.heights[heightTool]] : []}
+                onValueChange={(value) => {
+                  const height = value[0] as Height | undefined;
+                  if (height) setState(setHeight(state, height));
+                }}
+              >
+                {HEIGHTS.map(({ height, label, hint }) => (
+                  <Tooltip key={height}>
+                    <TooltipTrigger
+                      render={<ToggleGroupItem value={height} aria-label={label} className={HEIGHT_STYLE} />}
+                    >
+                      {label}
+                      <Chip>{HEIGHT_KEYS[height]}</Chip>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {label} ({HEIGHT_KEYS[height]}): {hint}
+                    </TooltipContent>
+                  </Tooltip>
+                ))}
+              </ToggleGroup>
+              {heightTool && (
+                <span className="font-mono text-xs text-muted-foreground">{HEIGHT_NOTE[heightTool][state.heights[heightTool]]}</span>
+              )}
+            </div>
+            <Divider />
+            <ToolGroup label="Markers and erase" tools={PLACE_TOOLS} tool={state.tool} onTool={(t) => setState(setTool(state, t))} />
           </div>
+          <Divider />
           <div className="flex items-center gap-1" role="group" aria-label="History">
             <Tooltip>
               <TooltipTrigger
@@ -246,33 +344,42 @@ export function MapEditor({
             </Tooltip>
           </div>
           {hasPhoto && (
-            <div className="flex items-center gap-2" role="group" aria-label="Photo">
-              <Toggle variant="outline" pressed={photoOn} onPressedChange={setPhotoOn} aria-label="Show the photo">
-                Photo
-              </Toggle>
-              <input
-                type="range"
-                aria-label="Photo opacity"
-                min={5}
-                max={100}
-                step={5}
-                value={photoOpacity}
-                disabled={!photoOn}
-                onChange={(event) => setPhotoOpacity(Number(event.target.value))}
-                className="w-24 accent-foreground"
-              />
-              <span className="w-9 text-xs text-muted-foreground tabular-nums">{photoOn ? `${photoOpacity}%` : ""}</span>
-            </div>
+            <>
+              <Divider />
+              <div className="flex items-center gap-2" role="group" aria-label="Photo">
+                <Toggle variant="outline" pressed={photoOn} onPressedChange={setPhotoOn} aria-label="Show the photo">
+                  <ImageIcon aria-hidden />
+                  Photo
+                </Toggle>
+                <input
+                  type="range"
+                  aria-label="Photo opacity"
+                  min={5}
+                  max={100}
+                  step={5}
+                  value={photoOpacity}
+                  disabled={!photoOn}
+                  onChange={(event) => setPhotoOpacity(Number(event.target.value))}
+                  className="w-24 accent-primary"
+                />
+                <span className="w-9 font-mono text-xs text-muted-foreground tabular-nums">{photoOn ? `${photoOpacity}%` : ""}</span>
+              </div>
+            </>
           )}
+          <Divider />
           <div className="flex items-center gap-1" role="group" aria-label="Zoom">
             <Button variant="outline" size="icon" aria-label="Zoom out" disabled={viewport.zoom <= MIN_ZOOM} onClick={() => zoomTo(viewport.zoom / ZOOM_STEP)}>
               <Minus />
             </Button>
-            <Button variant="outline" aria-label="Zoom to fit the whole map" className="min-w-16 tabular-nums" onClick={() => setViewport(initialViewport(size))}>
+            <Button variant="outline" aria-label="Zoom to fit the whole map" className="min-w-16 font-mono text-xs tabular-nums" onClick={() => setViewport(initialViewport(size))}>
               {zoomText(viewport.zoom)}
             </Button>
             <Button variant="outline" size="icon" aria-label="Zoom in" disabled={viewport.zoom >= MAX_ZOOM} onClick={() => zoomTo(viewport.zoom * ZOOM_STEP)}>
               <Plus />
+            </Button>
+            <Button variant="outline" aria-label="Keyboard shortcuts" onClick={() => setHelping(true)}>
+              <Keyboard aria-hidden />
+              <kbd className="font-mono text-xs">?</kbd>
             </Button>
           </div>
         </div>
@@ -284,25 +391,47 @@ export function MapEditor({
         </p>
       )}
 
-      <div inert={saving} className="grid gap-3 @3xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="flex min-w-0 flex-col gap-3">
-          <EditorCanvas
-            state={state}
-            onState={setState}
-            viewport={viewport}
-            onViewport={setViewport}
-            onCursor={setCursor}
-            photo={hasPhoto && photoOn && photoUrl ? { url: photoUrl, opacity: photoOpacity / 100 } : undefined}
-          />
+      <div
+        inert={saving}
+        className={cn(
+          "grid gap-3 @3xl:grid-cols-[minmax(0,1fr)_21rem]",
+          fill ? "wide:min-h-[24rem] wide:flex-1 wide:grid-rows-[minmax(0,1fr)]" : "items-start",
+        )}
+      >
+        <div className={cn(SHEET, "flex min-w-0 flex-col gap-2 p-2 shadow-sheet")}>
+          {/* With `fill`, this box takes the height the layout leaves and the map scales to fit inside it. */}
+          <div className={cn("min-h-0", fill && "wide:flex-1 wide:[container-type:size]")}>
+            <div
+              style={{ "--aspect": aspect } as React.CSSProperties}
+              className={cn("mx-auto w-full", fill && "wide:w-[min(100cqw,calc((100cqh-2px)*var(--aspect)))]")}
+            >
+              <EditorCanvas
+                state={state}
+                onState={setState}
+                viewport={viewport}
+                onViewport={setViewport}
+                onCursor={setCursor}
+                photo={hasPhoto && photoOn && photoUrl ? { url: photoUrl, opacity: photoOpacity / 100 } : undefined}
+              />
+            </div>
+          </div>
 
-          <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums" data-testid="editor-status">
+          <p className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-muted-foreground tabular-nums" data-testid="editor-status">
             <span aria-label="Cursor">{cursorText(cursor)}</span>
             <span>snap {GRID} m</span>
             <span>Map {sizeText(draft)}</span>
+            {statusNote && <span>{statusNote}</span>}
             {viewport.zoom > 1 && <span>Scroll to zoom, hold Space and drag to move</span>}
           </p>
         </div>
-        <EditorRules live={live} onRetry={live.retry} />
+        {/* When the space is short the column scrolls as a whole; it takes focus so the keys can scroll it. */}
+        <div
+          {...(fill ? { tabIndex: 0, role: "region", "aria-label": "Rules and preview" } : {})}
+          className={cn("flex min-w-0 flex-col gap-3 *:shrink-0", fill && "wide:min-h-0 wide:overflow-y-auto")}
+        >
+          <EditorRules live={live} onRetry={live.retry} botsAfter={saveLabel} />
+          {preview}
+        </div>
       </div>
 
       {problem && (
@@ -312,23 +441,21 @@ export function MapEditor({
         </Alert>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className={cn(SHEET, "flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 shadow-sheet-sm")}>
         <Button variant="outline" disabled={saving} onClick={cancel}>
           Cancel
         </Button>
-        <Button variant="outline" onClick={() => setHelping(true)}>
-          Keyboard shortcuts <kbd className="ml-1 rounded border px-1 text-xs">?</kbd>
-        </Button>
         {onSave && (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             {saveNote && (
-              <span id="save-locked" className="text-xs text-muted-foreground">
+              <span id="save-locked" className="text-sm text-muted-foreground">
                 {saveNote}
               </span>
             )}
             <Button disabled={!canSave} aria-describedby={saveNote ? "save-locked" : undefined} onClick={() => void save()}>
               {saving && <LoaderCircle className="animate-spin" aria-hidden />}
               {saving ? "Saving…" : saveLabel}
+              {!saving && <Chip>{mod === "Cmd" ? "⌘S" : "Ctrl S"}</Chip>}
             </Button>
           </div>
         )}

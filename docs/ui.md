@@ -401,6 +401,8 @@ Purpose: draw or fix walls, cover and the A, B, X markers over the photo, with t
 - **Error:** Alert "Couldn't save the map. Your edits are kept, try again." A shape that breaks the layout (wall outside the map, a marker inside a wall) is refused with a Tooltip at the cursor and not added. Cancel with unsaved edits asks "Discard your changes?".
 - Saving creates a new layout version; the original reading of the sketch stays available.
 
+**Redesigned layout (#471):** in the run view the editor takes everything under the stage strip (`EditTakeover` in AppShell's `takeover` slot; the plan, 3D model and bots stay mounted but hidden, so Cancel brings them back as they were). Three paper sheets: a tool bar (tools, A / B / X as round markers in the map colours, Full / Low, undo and redo, photo, zoom, shortcuts), the canvas with its status line, and a footer with Cancel and Save. The side panel holds the Rules sheet (its meta says "n need work · checked live", with the bots line under the list) and below it a **3D preview** sheet. The preview is a marked placeholder ("coming soon") until the live preview is built (#531); `MapEditor` takes it as a `preview` prop, so the draw page shows no sheet until it passes one. The tool bar is one `role="toolbar"`; A / B / X, Wall, Cover and Erase keep their names, so keys and tests did not change. Handles on the canvas and the ghost marker letter use paper (`card`), not the page colour.
+
 ## Decided (2026-11-25, #98)
 
 The user's answers to the open questions of screens 6 and 7. They can change when #16 and #17 are built.

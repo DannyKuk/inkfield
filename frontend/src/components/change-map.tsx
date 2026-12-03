@@ -81,7 +81,7 @@ function ChangeOutline({
                 />
                 <g data-kind="ghost-marker" opacity={0.4}>
                   <circle cx={fx} cy={fy} r={unit / 33} className="fill-muted-foreground stroke-foreground" strokeWidth={line} />
-                  <text x={fx} y={fy} textAnchor="middle" dominantBaseline="central" fontSize={unit / 26} fontWeight={700} className="fill-background">
+                  <text x={fx} y={fy} textAnchor="middle" dominantBaseline="central" fontSize={unit / 26} fontWeight={700} className="fill-card">
                     {LABELS[key]}
                   </text>
                 </g>

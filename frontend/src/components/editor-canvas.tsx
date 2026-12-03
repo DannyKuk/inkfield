@@ -372,11 +372,11 @@ export function EditorCanvas({
           {state.tool === "select" && (
             <g data-kind="handles" pointerEvents="none">
               {wallEnds(d).map((e) => (
-                <circle key={`${e.wall}-${e.end}`} cx={e.p[0]} cy={e.p[1]} r={handleR} strokeWidth={0.15} className="fill-background stroke-foreground/70" />
+                <circle key={`${e.wall}-${e.end}`} cx={e.p[0]} cy={e.p[1]} r={handleR} strokeWidth={0.15} className="fill-card stroke-foreground/70" />
               ))}
               {d.covers.flatMap((c, i) =>
                 c.points.map((p, j) => (
-                  <circle key={`${i}-${j}`} cx={p[0]} cy={p[1]} r={handleR} strokeWidth={0.15} className="fill-background stroke-foreground/70" />
+                  <circle key={`${i}-${j}`} cx={p[0]} cy={p[1]} r={handleR} strokeWidth={0.15} className="fill-card stroke-foreground/70" />
                 )),
               )}
             </g>

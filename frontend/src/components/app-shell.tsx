@@ -48,7 +48,7 @@ export function AppShell({
         ? "wide:grid wide:h-full wide:grid-cols-[22rem_minmax(0,1fr)_20rem] wide:grid-rows-[auto_minmax(0,1fr)] wide:overflow-hidden wide:[grid-template-areas:'stages_stages_stages'_'plan_._bots']"
         : "wide:grid wide:h-full wide:grid-cols-[minmax(0,1fr)_20rem] wide:grid-rows-[auto_minmax(0,1fr)] wide:[grid-template-areas:'stages_stages'_'plan_bots']";
   // Over the model a sheet only covers itself, so drags on the free space reach the model.
-  const float = "relative z-10 pointer-events-none *:pointer-events-auto";
+  const float = "relative z-10 pointer-events-none *:pointer-events-auto *:shrink-0";
   const fill = docked ? "" : "wide:max-h-full wide:overflow-y-auto";
 
   return (

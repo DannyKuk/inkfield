@@ -276,6 +276,13 @@ test("an unfair map says so", async () => {
   expect(within(bots).getByText("not fair")).toBeInTheDocument();
 });
 
+test("an unfair map that clearly favours one spawn says which", async () => {
+  api.playtest = { ...playtestOf(1, false), spawn_a_win_rate: 0.69 };
+  render(<MapPanel runId="r1" events={played} />);
+  const bots = await screen.findByRole("region", { name: "Bots" });
+  expect(within(bots).getByText("leans A")).toBeInTheDocument();
+});
+
 test("before the playtest finishes: no kill zones, a skeleton for the bots line", async () => {
   render(<MapPanel runId="r1" events={[started("read"), finished("read"), finished("check"), started("playtest")]} />);
   await screen.findByRole("region", { name: "Rule results" });

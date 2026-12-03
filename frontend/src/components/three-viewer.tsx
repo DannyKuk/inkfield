@@ -12,6 +12,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { createApi, type KillZones, type Point, type RuleResult, type Scene } from "@/lib/api";
 import { buildInkModel, buildKillZones, disposeModel } from "@/lib/ink-model";
 import { DotLayer, NoteList } from "@/components/ink-notes";
+import { useReportClearance } from "@/lib/model-clearance";
 import { inkDots, inkNoteLines, type InkDot, type InkNoteLine } from "@/lib/ink-notes";
 import type { Layout } from "@/lib/layout";
 import { loadModel } from "@/lib/load-model";
@@ -222,6 +223,21 @@ export default function ThreeViewer({
   if (toolbarPx > tallestToolbar) setTallestToolbar(toolbarPx);
   const frameTop = Math.max(toolbarPx, tallestToolbar) + 16;
   const frame = useMemo(() => ({ top: frameTop, bottom: HINT_BAND_PX }), [frameTop]);
+  // The floating sheets start below the toolbar, and on the left below the notes list too; the list's height is kept while it is briefly gone.
+  const [notesEl, setNotesEl] = useState<HTMLDivElement | null>(null);
+  const [notesPx, setNotesPx] = useState(0);
+  useEffect(() => {
+    const list = notesEl?.firstElementChild;
+    if (!list) return;
+    const measure = () => setNotesPx(Math.round(list.getBoundingClientRect().height));
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [notesEl]);
+  const clearRight = frameTop;
+  useReportClearance(listMayShow && notesPx > 0 ? frameTop + notesPx + 8 : clearRight, clearRight);
 
   const modelOf = (name: string | null) => (name === INK ? ink : name ? (loaded[fileKey(name)] ?? null) : null);
   const onScreen = modelOf(shown) ? shown : modelOf(before) ? before : themes.find((t) => loaded[fileKey(t.name)])?.name ?? null;
@@ -302,7 +318,11 @@ export default function ThreeViewer({
       )}
       {/* Docked top-left under the toolbar, in the column the camera keeps free; it stays put while orbiting. */}
       {model && shownNotes.length > 0 && (
-        <div className="pointer-events-none absolute bottom-11 left-2 z-20 flex flex-col" style={{ top: toolbarPx + 16 }}>
+        <div
+          ref={setNotesEl}
+          className="pointer-events-none absolute bottom-11 left-2 z-20 flex max-h-[40%] flex-col"
+          style={{ top: toolbarPx + 16 }}
+        >
           <NoteList lines={shownNotes} picked={pickedRule} lit={lit} onPick={onPickRule} onLight={setLit} />
         </div>
       )}
@@ -323,7 +343,7 @@ export default function ThreeViewer({
       )}
 
       {/* The controls float over the model; only the controls themselves take clicks. */}
-      <div ref={toolbarRef} className="pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-wrap items-start gap-2 [&>*]:pointer-events-auto">
+      <div ref={toolbarRef} data-testid="model-toolbar" className="pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-wrap items-start gap-2 [&>*]:pointer-events-auto">
         <ToggleGroup
           variant="outline"
           size="sm"

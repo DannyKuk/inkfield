@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { EditTakeover } from "@/components/edit-takeover";
 import { FixProgress } from "@/components/fix-progress";
-import { FixRoundCards } from "@/components/fix-round-cards";
+import { FixRoundPill } from "@/components/fix-round-pill";
 import { BotsPanel, MapPanel } from "@/components/map-panel";
 import { QuestionDialog } from "@/components/question-dialog";
 import { RoundHistory } from "@/components/round-history";
@@ -16,7 +16,7 @@ import type { ModelPreview } from "@/lib/card-preview";
 import { createApi, type FixRoundQuestion, type OpeningsQuestion } from "@/lib/api";
 import { editLock } from "@/lib/editor/edit-lock";
 import { deriveFixRound } from "@/lib/fix-progress";
-import { inTray, normalizeQuestion } from "@/lib/question";
+import { hasCards, normalizeQuestion } from "@/lib/question";
 import { useRunEvents } from "@/lib/use-run-events";
 import { useRunResults } from "@/lib/use-run-results";
 import { useStopFixing } from "@/lib/use-stop-fixing";
@@ -33,6 +33,8 @@ export function RunView({ runId }: { runId: string }) {
   const [openStage, setOpenStage] = useState<string | null>(null); // the stage whose details are open
   const [editBase, setEditBase] = useState<number | null>(null); // the layout version the editor opened on
   const [preview, setPreview] = useState<ModelPreview | null>(null); // the fix card the 3D model shows After of
+  const [kept, setKept] = useState<{ question: string; preview: ModelPreview; index: number } | null>(null); // a card's After sent to the map from the dialog
+  const pillButton = useRef<HTMLButtonElement>(null);
   const [pickedRule, setPickedRule] = useState<number | null>(null); // shared by the rules sheet, the 2D map and the 3D notes
   const pickRule = useCallback((id: number) => setPickedRule((now) => (now === id ? null : id)), []);
 
@@ -53,13 +55,20 @@ export function RunView({ runId }: { runId: string }) {
   const fixRound = deriveFixRound(run.events);
   const lockReason = editLock(question);
   const editing = editBase !== null && !!results.layout.data;
-  // The editor covers the tray, so a round's question that arrives meanwhile opens as a dialog over it.
-  const trayQuestion = question && inTray(question) && !editing && !stop.hideQuestion ? question : null;
-  const dialogQuestion = question && !trayQuestion && !stop.hideQuestion ? question : null;
-  // The editor and the tray (Stop fixing, the cards) take the screen: the stage details close, and stay closed.
-  const trayShown = !!(trayQuestion || fixRound);
-  if ((editing || trayShown) && openStage !== null) setOpenStage(null);
-  const blocked = editing || trayShown;
+  const dialogQuestion = question && !stop.hideQuestion ? question : null;
+  const dialogShown = !!dialogQuestion && hidden !== dialogQuestion.interrupt_id;
+  const roundQuestion = dialogQuestion && hasCards(dialogQuestion) ? dialogQuestion : null;
+  // A round's cards, hidden to see the map, leave a pill on it that brings them back.
+  const hiddenRound = roundQuestion && !dialogShown ? roundQuestion : null;
+  const keptNow = hiddenRound && kept?.question === hiddenRound.interrupt_id ? kept : null;
+  const showOptions = () => {
+    setKept(null);
+    setHidden(null);
+  };
+  // The editor and the round (its card or its dialog) take the screen: the stage details close, and stay closed.
+  const roundShown = !!(roundQuestion || fixRound);
+  if ((editing || roundShown) && openStage !== null) setOpenStage(null);
+  const blocked = editing || roundShown;
   const startEdit = (version: number) => {
     setOpenStage(null);
     setEditBase(version);
@@ -75,7 +84,8 @@ export function RunView({ runId }: { runId: string }) {
               events={run.events}
               state={run.state}
               error={run.error}
-              onAnswerQuestion={dialogQuestion ? () => setHidden(null) : undefined}
+              // A hidden round leaves its own pill on the map, so the strip keeps its height; the editor covers the pill.
+              onAnswerQuestion={dialogQuestion && !(roundQuestion && !editing) ? showOptions : undefined}
               stopping={stop.hideQuestion}
               openStage={openStage}
               onOpenStage={blocked ? undefined : setOpenStage}
@@ -91,20 +101,14 @@ export function RunView({ runId }: { runId: string }) {
           </>
         }
         tray={
-          trayQuestion ? (
-            <FixRoundCards
-              key={trayQuestion.interrupt_id}
-              question={trayQuestion as FixRoundQuestion | OpeningsQuestion}
-              runId={runId}
-              sending={sent === trayQuestion.interrupt_id}
-              failed={failed === trayQuestion.interrupt_id}
-              onAnswer={(text) => {
-                stop.cancel(); // the user's own answer replaces the kept click
-                void answer(trayQuestion.interrupt_id, text);
-              }}
-              onPreview={setPreview}
+          hiddenRound ? (
+            <FixRoundPill
+              question={hiddenRound as FixRoundQuestion | OpeningsQuestion}
+              onShow={showOptions}
+              showing={keptNow?.index ?? null}
+              buttonRef={pillButton}
             />
-          ) : fixRound ? (
+          ) : fixRound && !dialogQuestion ? (
             <FixProgress view={fixRound} stopping={stop.requested} onStop={stop.request} onKeep={stop.cancel} />
           ) : undefined
         }
@@ -114,7 +118,7 @@ export function RunView({ runId }: { runId: string }) {
             events={run.events}
             pickedRule={pickedRule}
             onPickRule={pickRule}
-            preview={trayQuestion ? preview : null}
+            preview={keptNow?.preview ?? (roundQuestion && dialogShown ? preview : null)}
           />
         }
         plan={
@@ -147,14 +151,19 @@ export function RunView({ runId }: { runId: string }) {
         <QuestionDialog
           question={dialogQuestion}
           runId={runId}
-          open={hidden !== dialogQuestion.interrupt_id}
-          onOpenChange={(open) => setHidden(open ? null : dialogQuestion.interrupt_id)}
+          open={dialogShown}
+          onOpenChange={(open) => (open ? showOptions() : setHidden(dialogQuestion.interrupt_id))}
           sending={sent === dialogQuestion.interrupt_id}
           failed={failed === dialogQuestion.interrupt_id}
           onAnswer={(text) => {
             stop.cancel(); // the user's own answer replaces the kept click
             void answer(dialogQuestion.interrupt_id, text);
           }}
+          onPreview={setPreview}
+          onShowOnMap={
+            editing ? undefined : (shown, index) => setKept({ question: dialogQuestion.interrupt_id, preview: shown, index })
+          }
+          returnFocus={pillButton}
         />
       )}
     </>

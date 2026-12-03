@@ -1,7 +1,7 @@
 """Walks the app (both samples and the draw page) and saves every screen and dialog, light and dark.
 
 Backend with MODEL_MODE=replay FIX_ROUNDS=stub SCENE_DRESSING=off, frontend dev server, then:
-    uv run --with playwright python scripts/capture_screens.py <out-dir> [start,paper,digital,draw]
+    uv run --with playwright python scripts/capture_screens.py <out-dir> [start,whiteboard,digital,draw]
 """
 
 import re
@@ -87,7 +87,7 @@ def draw(page: Page, out: Path) -> None:
 
 def main() -> None:
     out = Path(sys.argv[1])
-    flows = sys.argv[2].split(",") if len(sys.argv) > 2 else ["start", "paper", "digital", "draw"]
+    flows = sys.argv[2].split(",") if len(sys.argv) > 2 else ["start", "whiteboard", "digital", "draw"]
     out.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
         # Software WebGL, so the 3D view renders headless.
@@ -98,7 +98,7 @@ def main() -> None:
             if flow == "start":
                 page.goto(BASE)
                 shoot(page, out, "start")
-            elif flow in ("paper", "digital"):
+            elif flow in ("whiteboard", "digital"):
                 page.goto(BASE)
                 page.get_by_role("button", name=f"Use the {flow} sketch sample").click()
                 page.wait_for_url(re.compile("/runs/"))

@@ -1,8 +1,10 @@
 """Records Jev's answers for both samples' cutouts.
 
-Run `MODEL_MODE=record uv run python -m tests.record_markers`; it prints the calls and their cost.
+Run `MODEL_MODE=record uv run python -m tests.record_markers [name ...]` (default: the two first
+samples); it prints the calls and their cost.
 """
 
+import sys
 import tempfile
 from pathlib import Path
 
@@ -20,7 +22,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         store = CallStore(Path(tmp) / "calls.sqlite")
         client = DecisionClient(settings, ledger=RunLedger(store, "record", 0.05))
-        for name in ("digital-sketch", "paper-sketch"):
+        for name in sys.argv[1:] or ("digital-sketch", "paper-sketch"):
             letters = ask_letters(read_sketch(load_image(SAMPLES / f"{name}.png")), client)
             print(name, [letter.label for letter in letters])
         calls = store.calls("record")

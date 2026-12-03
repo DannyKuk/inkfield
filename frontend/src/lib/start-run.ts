@@ -3,8 +3,8 @@ import { ApiError } from "@/lib/api";
 export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 
 export const SAMPLES = [
-  { id: "paper-sketch", name: "Paper sketch", src: "/samples/paper-sketch.png" },
-  { id: "digital-sketch", name: "Digital sketch", src: "/samples/digital-sketch.png" },
+  { id: "whiteboard-sketch", name: "Whiteboard sketch", src: "/samples/whiteboard-sketch.png" },
+  { id: "tablet-sketch", name: "Digital sketch", src: "/samples/tablet-sketch.png" },
 ] as const;
 
 const TYPE_ERROR = "This file type isn't supported (PNG, JPG or HEIC).";

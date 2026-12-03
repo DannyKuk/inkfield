@@ -27,7 +27,7 @@ test("shows the drop zone and both samples", () => {
   render(<StartPage />);
   expect(screen.getByText(/Drop a photo of your sketch here/)).toBeInTheDocument();
   expect(screen.getByText("PNG, JPG or HEIC, up to 15 MB")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Use the paper sketch sample" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Use the whiteboard sketch sample" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Use the digital sketch sample" })).toBeInTheDocument();
 });
 
@@ -75,11 +75,11 @@ test("a sample is fetched from the app and posted as an image", async () => {
     .mockResolvedValueOnce(new Response(new Blob(["png bytes"], { type: "image/png" })))
     .mockResolvedValueOnce(json({ id: "r2" }, 202));
   render(<StartPage />);
-  fireEvent.click(screen.getByRole("button", { name: "Use the paper sketch sample" }));
+  fireEvent.click(screen.getByRole("button", { name: "Use the whiteboard sketch sample" }));
   await waitFor(() => expect(push).toHaveBeenCalledWith("/runs/r2"));
-  expect(fetchMock.mock.calls[0][0]).toBe("/samples/paper-sketch.png");
+  expect(fetchMock.mock.calls[0][0]).toBe("/samples/whiteboard-sketch.png");
   const image = (fetchMock.mock.calls[1][1].body as FormData).get("image") as File;
-  expect(image.name).toBe("paper-sketch.png");
+  expect(image.name).toBe("whiteboard-sketch.png");
 });
 
 test("a failed upload shows an error and Try again starts it once more", async () => {

@@ -22,19 +22,21 @@ export function StartPage() {
   const [busy, setBusy] = useState<Source | null>(null);
   const [busyName, setBusyName] = useState("");
   // A failed start can be tried again; a refused file cannot (choose another).
-  const [error, setError] = useState<{ message: string; retry?: () => void } | null>(null);
+  const [error, setError] = useState<{ title: string; detail: string; retry?: () => void } | null>(null);
   const [dragging, setDragging] = useState(false);
 
   async function start(source: Source, name: string, getImage: () => Promise<File>) {
     setError(null);
     setBusy(source);
     setBusyName(name);
+    let sent: File | undefined;
     try {
-      const run = await createApi().createRunFromImage(await getImage());
+      sent = await getImage();
+      const run = await createApi().createRunFromImage(sent);
       router.push(`/runs/${encodeURIComponent(run.id)}`);
     } catch (failed) {
       setError({
-        message: startErrorMessage(failed),
+        ...startErrorMessage(failed, sent ?? { name }),
         retry: canRetry(failed) ? () => void start(source, name, getImage) : undefined,
       });
       setBusy(null);
@@ -46,7 +48,7 @@ export function StartPage() {
     if (!file) return;
     const refused = checkImageFile(file);
     if (refused) {
-      setError({ message: refused });
+      setError(refused);
       return;
     }
     void start("upload", file.name, async () => file);
@@ -194,7 +196,10 @@ export function StartPage() {
         {error && (
           <Alert variant="destructive" className="lg:col-span-full">
             <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-              {error.message}
+              <span>
+                <b className="block font-semibold text-foreground">{error.title}</b>
+                {error.detail}
+              </span>
               {error.retry && (
                 <Button variant="outline" size="sm" onClick={error.retry}>
                   Try again

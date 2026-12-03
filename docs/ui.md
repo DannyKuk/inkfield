@@ -98,7 +98,7 @@ Purpose: start a run from a photo of a sketch or one of the two samples. The ske
 - **Components:** Card (drop zone with a dashed border, sample cards), Input `type=file` (hidden, opened by the Button), Button, Alert, Progress.
 - **Empty:** the page above (nothing chosen yet).
 - **Loading:** the chosen card shows Progress "Uploading…", all buttons disabled; on success it opens `/runs/[id]`.
-- **Error:** Alert under the drop zone: "This file type isn't supported (PNG, JPG or HEIC)", "The file is larger than 15 MB", or "Upload failed. Check the connection and try again." with [ Try again ].
+- **Error:** Alert under the drop zone with a bold title and one detail line that names the file and the next step: wrong type ("This file type isn't supported." / "Use a PNG, JPG or HEIC photo of your sketch. sketch.pdf is a PDF file."), over 15 MB, too many pixels, a damaged image, or "The upload didn't go through." with [ Try again ].
 
 ## 2. Stage timeline (#77)
 

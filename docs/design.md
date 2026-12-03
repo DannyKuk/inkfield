@@ -16,7 +16,7 @@ Non-gamer version of the pitch: *an architect's sketch turned into a 3D model pl
 flowchart LR
   A[Photo or<br/>browser drawing] --> B[Read<br/>code + Jev]
   B --> C[Rule checks<br/>code, ms]
-  C --> D[Playtest<br/>bots, 600+ rounds]
+  C --> D[Playtest<br/>bots, 8,000 rounds]
   D --> E{Fair and<br/>rules met?}
   E -- no --> F[Fix rounds<br/>spawns → X → obstacles → structure]
   F -->|user approves| C

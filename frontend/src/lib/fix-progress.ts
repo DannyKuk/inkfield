@@ -1,3 +1,4 @@
+import { ROUND_NAMES } from "@/lib/fix-round";
 import type { FixProgress, FixRoundKind, RunEvent } from "@/lib/api";
 
 export type FixPhase = FixProgress["phase"];
@@ -25,12 +26,7 @@ export interface FixRoundView {
 /** How many lines the view keeps. */
 export const KEPT_LINES = 4;
 
-export const KIND_NAME: Record<FixRoundKind, string> = {
-  spawns: "Spawns",
-  objective: "Objective",
-  obstacles: "Cover",
-  structure: "Structure",
-};
+export const KIND_NAME = ROUND_NAMES;
 
 const isFixProgress = (data: { stage: string }): data is FixProgress => "phase" in data;
 

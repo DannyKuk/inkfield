@@ -201,7 +201,15 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer, onPr
           {question.escalation && (
             <Alert>
               <InfoIcon aria-hidden />
-              <AlertDescription>{question.escalation}</AlertDescription>
+              <AlertDescription>
+                {question.escalation}
+                {"escalation_details" in question && question.escalation_details && question.escalation_details !== question.escalation && (
+                  <details className="mt-1">
+                    <summary className="cursor-pointer text-xs underline-offset-2 hover:underline">Details</summary>
+                    <p className="mt-1">{question.escalation_details}</p>
+                  </details>
+                )}
+              </AlertDescription>
             </Alert>
           )}
           {problem ? (

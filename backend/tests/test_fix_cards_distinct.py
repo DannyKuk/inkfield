@@ -1,0 +1,96 @@
+"""Options that change the same things by another amount and play the same make one card."""
+
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from app.bots import run
+from app.fixes.actions import apply_actions, parse_actions
+from app.fixes.cards import distinct
+from app.fixes.cost import change_cost
+from app.fixes.rank import BotRound, Option
+from app.layout import Layout
+
+# The whiteboard sample before its round 3; low cover 2 sits behind X, where no bot walks.
+WHITEBOARD = Layout.model_validate(
+    json.loads((Path(__file__).parent / "fixtures" / "whiteboard-round-3.layout.json").read_text())
+)
+ROUNDS, SEED = 20, 1300
+
+
+def shrink(factor: float, index: int = 2) -> list:
+    return parse_actions(3, [{"action": "resize_cover", "index": index, "factor": factor}])
+
+
+def move(by: tuple[float, float]) -> list:
+    return parse_actions(3, [{"action": "move_cover", "index": 2, "by": list(by)}])
+
+
+def option(actions: list, cost: float = 3.0, failing: int = 0, playtest=None) -> Option:
+    layout = apply_actions(WHITEBOARD, 3, actions)
+    play = playtest or run(layout, ROUNDS, SEED, workers=1)
+    return Option(0, 0, actions, layout, cost, failing, play, rules=[])
+
+
+@pytest.fixture(scope="module")
+def shrinks() -> list[Option]:
+    return [option(shrink(f)) for f in (0.5, 0.75, 0.8)]
+
+
+def test_each_shrink_amount_gives_its_own_layout(shrinks):
+    covers = [o.layout.covers[2].points for o in shrinks]
+    assert covers[0] != covers[1] != covers[2] != covers[0]
+    assert [o.layout.covers[i] for o in shrinks for i in (0, 1, 3)] == [
+        WHITEBOARD.covers[i] for _ in shrinks for i in (0, 1, 3)
+    ]
+
+
+def test_the_bots_never_reach_cover_2_so_every_amount_plays_the_same(shrinks):
+    gone = WHITEBOARD.model_copy(update={"covers": WHITEBOARD.covers[:2] + WHITEBOARD.covers[3:]})
+    assert shrinks[0].playtest == shrinks[1].playtest == shrinks[2].playtest
+    assert run(gone, ROUNDS, SEED, workers=1) == shrinks[0].playtest
+
+
+def test_d1_shrinks_that_play_the_same_make_one_card_the_first(shrinks):
+    assert distinct(shrinks, [9]) == shrinks[:1]
+
+
+def test_d1_the_live_runs_round_3_re_test_makes_one_card(shrinks):
+    with BotRound(WHITEBOARD, 3, shrinks[0].playtest) as bots:
+        for n, o in enumerate(shrinks):
+            cost = change_cost(WHITEBOARD, o.actions)
+            bots.options.append(replace(o, proposal=n, cost=cost, rules=None))
+        again = bots.retest()
+    assert [o.playtest.rounds for o in again] == [4000] * 3
+    assert again[0].playtest == again[1].playtest == again[2].playtest
+    play = again[0].playtest
+    shown = [round(s * 100, 1) for s in (play.normal.a_win_rate, play.swapped.a_win_rate)]
+    assert shown == [52.9, 46.2]  # the three cards of the live run
+    assert [o.actions[0].factor for o in distinct(again, [9])] == [0.5]
+
+
+def test_d2_a_different_play_keeps_its_card(shrinks):
+    other = replace(shrinks[1], playtest=replace(shrinks[1].playtest, round_s=99.0))
+    assert distinct([shrinks[0], other], [9]) == [shrinks[0], other]
+
+
+def test_d3_another_action_on_the_same_cover_keeps_its_card(shrinks):
+    moved = option(move((0.0, -0.4)), playtest=shrinks[0].playtest)
+    assert distinct([shrinks[0], moved], [9]) == [shrinks[0], moved]
+
+
+def test_d4_the_same_action_on_another_cover_keeps_its_card(shrinks):
+    other = option(shrink(0.8, index=3), playtest=shrinks[0].playtest)
+    assert distinct([shrinks[0], other], [9]) == [shrinks[0], other]
+
+
+def test_d5_another_cost_or_failing_count_keeps_its_card(shrinks):
+    dearer, failing = replace(shrinks[1], cost=4.0), replace(shrinks[2], failing=1)
+    assert distinct([shrinks[0], dearer, failing], [9]) == [shrinks[0], dearer, failing]
+
+
+def test_d6_a_card_that_fixes_other_rules_keeps_its_card(shrinks):
+    checked = replace(shrinks[1], rules=None)  # checked again: rule 9 holds after the shrink
+    assert distinct([shrinks[0], checked], [9]) == [shrinks[0], checked]

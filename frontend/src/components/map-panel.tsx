@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Toggle } from "@/components/ui/toggle";
 import type { Check, Playtest, RunEvent, RunVersion } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
+import { withBotsRule } from "@/lib/fix-round";
 import { currentCheck, currentPlaytest, layoutProblem } from "@/lib/map-2d";
 import { deriveTimeline } from "@/lib/run-stages";
 import type { RunResults } from "@/lib/use-run-results";
@@ -156,7 +157,7 @@ export function MapPanel({
   const map = layout.data.layout;
 
   const rules = check ? (
-    <RuleList check={check} picked={picked} onPick={pick} />
+    <RuleList check={{ rules: withBotsRule(check.rules, playtest) }} picked={picked} onPick={pick} />
   ) : outOfDate && !layout.failed ? (
     <Part rules="out of date">
       <Problem

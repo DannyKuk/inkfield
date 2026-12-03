@@ -41,6 +41,10 @@ interface FixRoundCardsProps {
   onPreview?: (preview: ModelPreview | null) => void;
   /** Adds a button that hides the dialog the cards are in, to see the map. */
   onHide?: () => void;
+  /** Adds a Show on map button to each card: hides the dialog and keeps that card's After on the model. */
+  onShowOnMap?: (preview: ModelPreview, index: number) => void;
+  /** The id the sheet's title gets, so the dialog around it is named by it. */
+  titleId?: string;
 }
 
 // Cards stay map-sized: one or two options do not stretch across the sheet.
@@ -92,13 +96,11 @@ const TYPING = "input, textarea, select, [contenteditable='true'], [contentedita
 
 /** The keys: 1-3 pick an option and focus its Approve, so Enter is that button's own click; S skips. */
 function useRoundKeys({
-  root,
   count,
   paused,
   onPick,
   onSkip,
 }: {
-  root: React.RefObject<HTMLElement | null>;
   count: number;
   paused: boolean;
   onPick: (index: number) => void;
@@ -114,8 +116,8 @@ function useRoundKeys({
       if (paused || event.defaultPrevented || event.repeat) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if ((event.target as HTMLElement | null)?.closest?.(TYPING)) return;
-      // Walking the model (S is back) and the editor over the dialog keep their keys.
-      if (document.pointerLockElement || root.current?.closest("[hidden]")) return;
+      // Walking the model keeps its keys (S is walk back).
+      if (document.pointerLockElement) return;
       if (event.key === "s" || event.key === "S") {
         event.preventDefault();
         onSkip();
@@ -126,7 +128,7 @@ function useRoundKeys({
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [root]);
+  }, []);
 }
 
 /** A shortcut hint; hidden from screen readers (the buttons carry aria-keyshortcuts) and on small screens. */
@@ -142,11 +144,20 @@ function Key({ children }: { children: ReactNode }) {
 }
 
 /** The fix-round question as a sheet of cards, one per option; approving sends the option's id. */
-export function FixRoundCards({ question, runId, sending, failed, onAnswer, onPreview, onHide }: FixRoundCardsProps) {
+export function FixRoundCards({
+  question,
+  runId,
+  sending,
+  failed,
+  onAnswer,
+  onPreview,
+  onHide,
+  onShowOnMap,
+  titleId,
+}: FixRoundCardsProps) {
   const rules = useRules(runId);
   const [selected, setSelected] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
   const approveButtons = useRef(new Map<string, HTMLButtonElement>());
   const options = question.options;
   const problem = question.problem ? PROBLEMS[question.problem] : null;
@@ -176,7 +187,6 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer, onPr
   }, [sending]);
 
   useRoundKeys({
-    root,
     count: cards ? options.length : 0,
     paused: sending || confirming,
     onPick: (index) => {
@@ -200,9 +210,10 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer, onPr
           )
         }
         pinned
+        titleId={titleId}
         className="w-full"
       >
-        <div ref={root} className="flex flex-col gap-3 p-3.5">
+        <div className="flex flex-col gap-3 p-3.5">
           <FailingRules ids={question.failing} rules={rules} bots={botsShare(question.today)} />
           {openings && (
             <p className="text-sm text-muted-foreground">
@@ -251,6 +262,9 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer, onPr
                     onBlur={() => setSelected((now) => (now === option.id ? null : now))}
                     onPoint={point}
                     onApprove={() => onAnswer(option.id)}
+                    onShowOnMap={
+                      onShowOnMap && (() => onShowOnMap({ id: option.id, label: option.label, layout: option.after }, i + 1))
+                    }
                   />
                 </li>
               ))}
@@ -386,6 +400,7 @@ function OptionCard({
   onBlur,
   onApprove,
   onPoint,
+  onShowOnMap,
 }: {
   option: FixOption;
   index: number;
@@ -402,6 +417,8 @@ function OptionCard({
   onApprove: () => void;
   /** Pointer and focus moving onto or off this card, for the 3D model's preview. */
   onPoint: (event: CardEvent) => void;
+  /** Hides the dialog and keeps this card's After on the model; absent outside a dialog. */
+  onShowOnMap?: () => void;
 }) {
   const [view, setView] = useState<"before" | "after">("after");
   const lines = cardLanes(option, lanes, rules.all);
@@ -469,12 +486,17 @@ function OptionCard({
         </div>
         <Numbers option={option} killsToday={killsToday} />
       </CardContent>
-      <CardFooter className="mt-auto">
+      <CardFooter className="mt-auto flex-col items-stretch gap-2">
         <Button ref={approveRef} onBlur={onBlur} className="w-full" aria-keyshortcuts={selected ? "Enter" : undefined} disabled={sending} onClick={onApprove}>
           {sending && <Loader2 className="animate-spin" aria-hidden />}
           Approve
           <Key>{selected ? "Enter" : index}</Key>
         </Button>
+        {onShowOnMap && (
+          <Button variant="outline" className="w-full" disabled={sending} onClick={onShowOnMap}>
+            Show on map
+          </Button>
+        )}
       </CardFooter>
     </Card>
   );

@@ -415,18 +415,7 @@ test("while sending, keys do nothing", () => {
   expect(onAnswer).not.toHaveBeenCalled();
 });
 
-test("S walks back while the pointer is locked on the model, and cards under a hidden element are deaf", () => {
-  const onAnswer = vi.fn();
-  const view = render(
-    <div hidden>
-      <FixRoundCards question={round1} sending={false} failed={false} onAnswer={onAnswer} />
-    </div>,
-  );
-  press("s");
-  press("1");
-  expect(onAnswer).not.toHaveBeenCalled();
-  view.unmount();
-
+test("S walks back while the pointer is locked on the model", () => {
   show(round1);
   Object.defineProperty(document, "pointerLockElement", { configurable: true, value: document.body });
   try {
@@ -436,6 +425,21 @@ test("S walks back while the pointer is locked on the model, and cards under a h
     Reflect.deleteProperty(document, "pointerLockElement");
   }
   press("s");
+});
+
+test("with onShowOnMap each card has a Show on map button that hands over its After; without it none", () => {
+  const onShowOnMap = vi.fn();
+  const { unmount } = render(
+    <FixRoundCards question={round1} sending={false} failed={false} onAnswer={vi.fn()} onShowOnMap={onShowOnMap} />,
+  );
+  const buttons = screen.getAllByRole("button", { name: "Show on map" });
+  expect(buttons).toHaveLength(round1.options.length);
+  fireEvent.click(buttons[1]);
+  const second = round1.options[1];
+  expect(onShowOnMap).toHaveBeenCalledWith({ id: second.id, label: second.label, layout: second.after }, 2);
+  unmount();
+  show(round1);
+  expect(screen.queryByRole("button", { name: "Show on map" })).not.toBeInTheDocument();
 });
 
 test("in a problem state only S works", () => {

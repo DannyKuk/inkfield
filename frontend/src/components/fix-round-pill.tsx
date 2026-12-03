@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import type { FixRoundQuestion, OpeningsQuestion } from "@/lib/api";
 import { ROUND_NAMES } from "@/lib/fix-round";
@@ -6,15 +7,22 @@ import { ROUND_NAMES } from "@/lib/fix-round";
 export function FixRoundPill({
   question,
   onShow,
+  showing = null,
+  buttonRef,
 }: {
   question: FixRoundQuestion | OpeningsQuestion;
   onShow: () => void;
+  /** The number of the option whose After the map shows, if one was sent there. */
+  showing?: number | null;
+  /** Gets focus when the dialog hides. */
+  buttonRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const count = question.options.length;
   const title =
     question.kind === "openings"
       ? "Openings: fences for the map's edge"
       : `Fix round ${question.round} of ${question.rounds}: ${ROUND_NAMES[question.round_kind] ?? question.round_kind}`;
+  const note = showing !== null ? `Showing option ${showing} on the map` : count > 0 ? `${count} ${count === 1 ? "option" : "options"}` : null;
   return (
     <section
       aria-label="Fix round waiting for you"
@@ -22,9 +30,11 @@ export function FixRoundPill({
     >
       <p className="mr-auto text-sm">
         <b className="font-heading font-semibold">{title}</b>
-        {count > 0 && <span className="text-muted-foreground">{` · ${count} ${count === 1 ? "option" : "options"}`}</span>}
+        {note && <span className="text-muted-foreground">{` · ${note}`}</span>}
       </p>
-      <Button onClick={onShow}>{count > 0 ? "Show options" : "Show the round"}</Button>
+      <Button ref={buttonRef} onClick={onShow}>
+        {showing !== null ? "Back to options" : count > 0 ? "Show options" : "Show the round"}
+      </Button>
     </section>
   );
 }

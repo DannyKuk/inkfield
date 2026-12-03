@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { EditTakeover } from "@/components/edit-takeover";
 import { FixProgress } from "@/components/fix-progress";
@@ -33,6 +33,8 @@ export function RunView({ runId }: { runId: string }) {
   const [openStage, setOpenStage] = useState<string | null>(null); // the stage whose details are open
   const [editBase, setEditBase] = useState<number | null>(null); // the layout version the editor opened on
   const [preview, setPreview] = useState<ModelPreview | null>(null); // the fix card the 3D model shows After of
+  const [kept, setKept] = useState<{ question: string; preview: ModelPreview; index: number } | null>(null); // a card's After sent to the map from the dialog
+  const pillButton = useRef<HTMLButtonElement>(null);
   const [pickedRule, setPickedRule] = useState<number | null>(null); // shared by the rules sheet, the 2D map and the 3D notes
   const pickRule = useCallback((id: number) => setPickedRule((now) => (now === id ? null : id)), []);
 
@@ -58,6 +60,11 @@ export function RunView({ runId }: { runId: string }) {
   const roundQuestion = dialogQuestion && hasCards(dialogQuestion) ? dialogQuestion : null;
   // A round's cards, hidden to see the map, leave a pill on it that brings them back.
   const hiddenRound = roundQuestion && !dialogShown ? roundQuestion : null;
+  const keptNow = hiddenRound && kept?.question === hiddenRound.interrupt_id ? kept : null;
+  const showOptions = () => {
+    setKept(null);
+    setHidden(null);
+  };
   // The editor and the round (its card or its dialog) take the screen: the stage details close, and stay closed.
   const roundShown = !!(roundQuestion || fixRound);
   if ((editing || roundShown) && openStage !== null) setOpenStage(null);
@@ -95,7 +102,12 @@ export function RunView({ runId }: { runId: string }) {
         }
         tray={
           hiddenRound ? (
-            <FixRoundPill question={hiddenRound as FixRoundQuestion | OpeningsQuestion} onShow={() => setHidden(null)} />
+            <FixRoundPill
+              question={hiddenRound as FixRoundQuestion | OpeningsQuestion}
+              onShow={showOptions}
+              showing={keptNow?.index ?? null}
+              buttonRef={pillButton}
+            />
           ) : fixRound && !dialogQuestion ? (
             <FixProgress view={fixRound} stopping={stop.requested} onStop={stop.request} onKeep={stop.cancel} />
           ) : undefined
@@ -106,7 +118,7 @@ export function RunView({ runId }: { runId: string }) {
             events={run.events}
             pickedRule={pickedRule}
             onPickRule={pickRule}
-            preview={roundQuestion && dialogShown ? preview : null}
+            preview={keptNow?.preview ?? (roundQuestion && dialogShown ? preview : null)}
           />
         }
         plan={
@@ -148,6 +160,8 @@ export function RunView({ runId }: { runId: string }) {
             void answer(dialogQuestion.interrupt_id, text);
           }}
           onPreview={setPreview}
+          onShowOnMap={(shown, index) => setKept({ question: dialogQuestion.interrupt_id, preview: shown, index })}
+          returnFocus={pillButton}
         />
       )}
     </>

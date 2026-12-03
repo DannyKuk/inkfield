@@ -7,6 +7,7 @@ export function Sheet({
   actions,
   label,
   pinned = false,
+  titleId,
   className,
   children,
 }: {
@@ -19,6 +20,8 @@ export function Sheet({
   label?: string | null;
   /** The title row stays in view while a scrolling parent scrolls the sheet. */
   pinned?: boolean;
+  /** The title's id, for a dialog that is named by it. */
+  titleId?: string;
   className?: string;
   children?: React.ReactNode;
 }) {
@@ -28,7 +31,7 @@ export function Sheet({
       className={cn("flex min-h-0 flex-col border border-foreground bg-card text-card-foreground shadow-sheet", className)}
     >
       <div className={cn("flex min-h-11 items-center gap-2 border-b px-3.5 py-2", pinned && "sticky top-0 z-10 bg-card")}>
-        <h2 className="mr-auto font-heading text-base font-semibold">{title}</h2>
+        <h2 id={titleId} className="mr-auto font-heading text-base font-semibold">{title}</h2>
         {meta && <span className="font-mono text-xs text-muted-foreground">{meta}</span>}
         {actions}
       </div>

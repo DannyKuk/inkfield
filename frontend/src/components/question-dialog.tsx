@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { DialogHead } from "@/components/dialog-head";
 import { FixRoundCards } from "@/components/fix-round-cards";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { WallLine } from "@/components/map-shapes";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -46,16 +46,32 @@ interface QuestionDialogProps {
   runId?: string;
   /** The fix-round card the pointer is on, for the 3D model behind the dialog. */
   onPreview?: (preview: ModelPreview | null) => void;
+  /** A round's card asks to be shown on the model: the dialog hides and the page keeps that After on the map. */
+  onShowOnMap?: (preview: ModelPreview, index: number) => void;
+  /** Where focus goes when a round's dialog hides, e.g. the pill's button; null leaves it to the dialog. */
+  returnFocus?: React.RefObject<HTMLElement | null>;
 }
 
 /** A question as a modal; it stays open until answered, Esc only hides it. The round's cards are wide, under the header. */
-export function QuestionDialog({ question, open, onOpenChange, runId, onPreview, ...rest }: QuestionDialogProps) {
+export function QuestionDialog({
+  question,
+  open, onOpenChange,
+  runId,
+  onPreview,
+  onShowOnMap,
+  returnFocus,
+  ...rest
+}: QuestionDialogProps) {
+  const titleId = useId();
   const kind = questionKind(question);
   const cards = kind === "fix_round" || kind === "openings";
   return (
     <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
       <DialogContent
         showCloseButton={!cards}
+        // The cards' sheet has its own title row; it names the dialog.
+        aria-labelledby={cards ? titleId : undefined}
+        finalFocus={cards && returnFocus ? () => returnFocus.current ?? true : undefined}
         className={cn(
           "max-h-[90vh] overflow-y-auto sm:max-w-xl",
           cards && "top-22 max-h-[calc(100dvh-7rem)] -translate-y-0 border-0 bg-transparent p-0 shadow-none sm:max-w-[min(70rem,calc(100%-2rem))]",
@@ -63,14 +79,24 @@ export function QuestionDialog({ question, open, onOpenChange, runId, onPreview,
       >
         {/* The key gives each question fresh choices. */}
         {cards ? (
-          <FixRoundCards
-            key={question.interrupt_id}
-            question={question as FixRoundQuestion | OpeningsQuestion}
-            runId={runId}
-            onHide={() => onOpenChange(false)}
-            onPreview={onPreview}
-            {...rest}
-          />
+          <>
+            <DialogDescription className="sr-only">
+              Approve an option to change your map, skip this round, or hide this to see the map.
+            </DialogDescription>
+            <FixRoundCards
+              key={question.interrupt_id}
+              question={question as FixRoundQuestion | OpeningsQuestion}
+              runId={runId}
+              onHide={() => onOpenChange(false)}
+              onPreview={onPreview}
+              onShowOnMap={onShowOnMap && ((preview, index) => {
+                onShowOnMap(preview, index);
+                onOpenChange(false);
+              })}
+              titleId={titleId}
+              {...rest}
+            />
+          </>
         ) : kind === "letters" ? (
           <LetterForm key={question.interrupt_id} question={question} {...rest} />
         ) : kind === "letter_wall" ? (

@@ -56,6 +56,28 @@ test("a failing rule's chip explains itself on hover, with the check's words", a
   await waitFor(() => expect(tip()).toHaveTextContent("Rule 3: No spawn camping"));
 });
 
+const campAtZero = "An enemy from spawn B reaches a spot that sees spawn A in only 0.0 s (needs 5.0 s)";
+
+test("rule 3's sentence reads in plain words in the escalation, the chip hover and the reason", async () => {
+  expect(round1.escalation).toContain("in only 3.8 s"); // the fixture's own sentence is untouched
+  const zero = {
+    ...round1,
+    escalation: `The map misses the goal: rule 3 still fails (${campAtZero}).`,
+    options: [{ ...round1.options[0], reason: `Fixes it: ${campAtZero}.` }, round1.options[1]],
+  };
+  const withRule = { ...check, rules: [{ id: 3, name: "No spawn camping", kind: "must", explanation: `${campAtZero}.`, location: [] }] };
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(withRule), { status: 200 }));
+  show(zero, { runId: "r1" });
+  expect(screen.getByRole("alert")).toHaveTextContent("An enemy sees spawn A right from spawn B");
+  expect(screen.getByRole("alert")).not.toHaveTextContent("0.0 s");
+  expect(cards()[0]).toHaveTextContent("Fixes it: An enemy sees spawn A right from spawn B (needs 5.0 s).");
+  const list = screen.getByRole("list", { name: "Rules that still fail" });
+  await waitFor(() => expect(list.querySelector('[data-rule="3"]')).toHaveTextContent("3 No spawn camping"));
+  fireEvent.focus(list.querySelector('[data-rule="3"]')!);
+  await waitFor(() => expect(tip()).toHaveTextContent("An enemy sees spawn A right from spawn B"));
+  expect(tip()).not.toHaveTextContent("0.0 s");
+});
+
 test("one card per option with both win rates, kills near X, cost, fixes and the reason", () => {
   show(round1);
   expect(cards()).toHaveLength(2);

@@ -21,8 +21,11 @@ flowchart LR
   E -- no --> F[Fix rounds<br/>spawns → X → obstacles → structure]
   F -->|user approves| C
   E -- yes --> G[Scene<br/>Blender generators, theme]
-  G --> H[3D view, walk, export .glb]
+  G --> H[Themed 3D, walk, export .glb]
+  B -.-> I[Ink 3D model<br/>browser, from the layout]
 ```
+
+The 3D view shows the map from the moment Read finishes: an ink drawing made in the browser from the layout. The themed scenes (Industrial, Desert) come from the Blender scene stage at the end ([why](decisions/scene.md#the-ink-model-472)).
 
 | Stage | Who does it | Output |
 |---|---|---|

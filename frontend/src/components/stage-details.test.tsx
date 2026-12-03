@@ -109,7 +109,7 @@ test("check: failing rules in plain words, passing ones folded", async () => {
     layout_version: 1,
     passed: false,
     rules: [
-      rule(3, { explanation: "An enemy from spawn B reaches a spot that sees spawn A in only 0.0 s (needs 5.0 s)." }),
+      rule(3, { explanation: "An enemy sees spawn A right from spawn B (needs 5.0 s)." }),
       rule(1, { passed: true, name: "Spawns apart" }),
     ],
   };

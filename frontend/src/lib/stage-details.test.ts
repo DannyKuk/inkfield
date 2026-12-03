@@ -171,7 +171,7 @@ const entry = (over: Partial<RoundEntry>): RoundEntry => ({
   version: 2,
   ...over,
 });
-const option = { id: "a", reason: "An enemy from spawn B reaches a spot that sees spawn A in only 0.0 s", fixes: [3, 12] } as FixOption;
+const option = { id: "a", reason: "An enemy sees spawn A right from spawn B", fixes: [3, 12] } as FixOption;
 const fixQ = (round: number, options: FixOption[], escalation = "Rule 3 still fails.", failing = [3, 12]): RunEvent => ({
   event: "question",
   data: { interrupt_id: `q${round}`, round, question: "?", kind: "fix_round", round_kind: "spawns", options, escalation, failing, skip: "skip" } as never,
@@ -185,7 +185,7 @@ test("fix rounds: the choice, why (from the option) and what it fixed", () => {
       round: "Round 1",
       kind: "Spawns",
       choice: "Move spawn B 4 m up",
-      why: "An enemy sees spawn A right from spawn B", // plain words, never "0.0 s"
+      why: "An enemy sees spawn A right from spawn B",
       about: null,
       detail: null,
       cost: "2",

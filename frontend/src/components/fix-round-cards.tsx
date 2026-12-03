@@ -13,7 +13,6 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { createApi, type FixOption, type FixRoundQuestion, type OpeningsQuestion, type SideResult } from "@/lib/api";
 import { costText, COST_TIP, killsText, ROUND_NAMES, ruleInfo, ruleNames, ruleTip, sightLines, type RuleInfo } from "@/lib/fix-round";
-import { plainRuleWords } from "@/lib/map-2d";
 import { FENCE_ALL } from "@/lib/round-history";
 import { cn } from "@/lib/utils";
 
@@ -169,7 +168,7 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
           {question.escalation && (
             <Alert>
               <InfoIcon aria-hidden />
-              <AlertDescription>{plainRuleWords(question.escalation)}</AlertDescription>
+              <AlertDescription>{question.escalation}</AlertDescription>
             </Alert>
           )}
           {problem ? (
@@ -203,7 +202,7 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
             </ul>
           ) : (
             <Alert>
-              <AlertDescription>{plainRuleWords(question.question)}</AlertDescription>
+              <AlertDescription>{question.question}</AlertDescription>
             </Alert>
           )}
           <SendError failed={failed} />
@@ -260,7 +259,7 @@ function RuleChip({ id, rules, look }: { id: number; rules: Rules; look: keyof t
   const info = rules.info.get(id);
   const name = rules.names.get(id);
   const shown = look === "kind" ? (info?.kind ?? "must") : look;
-  const tip = [ruleTip(id, rules.names), info?.explanation && plainRuleWords(info.explanation)].filter(Boolean).join(". ");
+  const tip = [ruleTip(id, rules.names), info?.explanation].filter(Boolean).join(". ");
   return (
     <Tooltip>
       <TooltipTrigger
@@ -374,7 +373,7 @@ function OptionCard({
             <figcaption className="text-xs text-muted-foreground">The dashed line is the long sight line this fix blocks.</figcaption>
           )}
         </figure>
-        <p className="hand-note break-words text-base">{plainRuleWords(option.reason)}</p>
+        <p className="hand-note break-words text-base">{option.reason}</p>
         <Fixes option={option} rules={rules} />
         <div className="flex flex-col gap-2">
           <FairnessBar label="Team A wins" {...bar(option.normal)} />

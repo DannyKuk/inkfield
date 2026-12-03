@@ -5,20 +5,24 @@ import { OrbitControls, PointerLockControls } from "@react-three/drei";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Box3, Vector3, type Object3D } from "three";
 import {
+  hideCollisionOnly,
+  keepInside,
   markerPosition,
   orbitPose,
-  hideCollisionOnly,
   solids,
+  topPose,
   walkCamera,
   walkPose,
 } from "@/lib/scene-view";
 
-export type ViewMode = "orbit" | "walk";
+export type ViewMode = "orbit" | "walk" | "top";
 
 export interface SceneProps {
   model: Object3D;
-  /** Background colour (sRGB hex). */
-  sky: string;
+  /** Drawn on the model but never in the way: kill zones. */
+  overlay?: Object3D | null;
+  /** Background colour (sRGB hex); null keeps the canvas clear, so the page behind shows. */
+  sky: string | null;
   mode: ViewMode;
   onLockChange: (locked: boolean) => void;
   /** Filled in walk mode with a function that captures the mouse. */
@@ -33,10 +37,10 @@ const BACK = ["KeyS", "ArrowDown"];
 const LEFT = ["KeyA", "ArrowLeft"];
 const RIGHT = ["KeyD", "ArrowRight"];
 
-function OrbitRig({ box }: { box: Box3 }) {
+function OrbitRig({ box, top = false }: { box: Box3; top?: boolean }) {
   const camera = useThree((state) => state.camera);
   const invalidate = useThree((state) => state.invalidate);
-  const [pose] = useState(() => orbitPose(box)); // fixed at start, so a theme switch keeps the view
+  const [pose] = useState(() => (top ? topPose(box) : orbitPose(box))); // fixed at start, so a look switch keeps the view
   const extent = Math.max(...box.getSize(new Vector3()).toArray());
 
   useLayoutEffect(() => {
@@ -48,10 +52,17 @@ function OrbitRig({ box }: { box: Box3 }) {
     <OrbitControls
       makeDefault
       target={pose.target.toArray()}
-      maxPolarAngle={Math.PI / 2 - 0.02}
+      maxPolarAngle={top ? 0 : Math.PI / 2 - 0.02}
       maxDistance={extent * 3}
     />
   );
+}
+
+// Orbit renders on demand; a change of colours or overlay must ask for a frame.
+function Redraw({ model, overlay, sky }: { model: Object3D; overlay: Object3D | null; sky: string | null }) {
+  const invalidate = useThree((state) => state.invalidate);
+  useEffect(() => invalidate(), [invalidate, model, overlay, sky]);
+  return null;
 }
 
 export function WalkRig({
@@ -105,6 +116,7 @@ export function WalkRig({
       Math.min(delta, 0.1),
       blocks,
     );
+    keepInside(state.camera.position, box);
   });
 
   return (
@@ -125,7 +137,7 @@ export function WalkRig({
 }
 
 // The Canvas, the lights and the camera controls; the toolbar and messages live in `ThreeViewer`.
-export default function ThreeScene({ model, sky, mode, onLockChange, lockRef }: SceneProps) {
+export default function ThreeScene({ model, overlay = null, sky, mode, onLockChange, lockRef }: SceneProps) {
   const box = useMemo(() => new Box3().setFromObject(model), [model]);
   const blocks = useMemo(() => {
     hideCollisionOnly(model);
@@ -134,13 +146,19 @@ export default function ThreeScene({ model, sky, mode, onLockChange, lockRef }: 
   const spawn = useMemo(() => markerPosition(model, "spawn_a"), [model]);
 
   return (
-    <Canvas camera={{ fov: 55, near: 0.1, far: 2000 }} frameloop={mode === "walk" ? "always" : "demand"}>
-      <color attach="background" args={[sky]} />
+    <Canvas
+      camera={{ fov: 55, near: 0.1, far: 2000 }}
+      gl={{ alpha: true, antialias: true }}
+      frameloop={mode === "walk" ? "always" : "demand"}
+    >
+      {sky && <color attach="background" args={[sky]} />}
       <hemisphereLight args={["#ffffff", "#8c8c8c", 0.9]} />
       <directionalLight position={[40, 80, 60]} intensity={1.6} />
       <primitive object={model} />
-      {mode === "orbit" ? (
-        <OrbitRig box={box} />
+      {overlay && <primitive object={overlay} />}
+      <Redraw model={model} overlay={overlay} sky={sky} />
+      {mode !== "walk" ? (
+        <OrbitRig key={mode} box={box} top={mode === "top"} />
       ) : (
         <WalkRig box={box} blocks={blocks} spawn={spawn} onLockChange={onLockChange} lockRef={lockRef} />
       )}

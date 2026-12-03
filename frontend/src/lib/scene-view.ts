@@ -28,6 +28,15 @@ export function orbitPose(box: Box3): Pose {
   return { position: new Vector3(target.x, lift, target.z + back), target };
 }
 
+/** Straight down on the middle of the map, high enough to see all of it. */
+export function topPose(box: Box3): Pose {
+  const size = box.getSize(new Vector3());
+  const target = box.getCenter(new Vector3());
+  target.y = 0;
+  // A hair toward +z, so the map's top edge is at the top of the screen.
+  return { position: new Vector3(target.x, 1.1 * Math.max(size.x, size.z, 1), target.z + 0.01), target };
+}
+
 /** Eye height at the spawn (or the middle of the map), looking at the middle of the map. */
 export function walkPose(box: Box3, spawn: Vector3 | null): Pose {
   const centre = box.getCenter(new Vector3());
@@ -46,9 +55,9 @@ export function hideCollisionOnly(model: Object3D): void {
   });
 }
 
-const NOT_SOLID = /^(floor|spawn_a|spawn_b|objective)/;
+const NOT_SOLID = /^(floor|spawn_a|spawn_b|objective|ink_edges|kill_zones)/;
 
-/** The meshes a walker bumps into: everything but the floor and the markers on it. */
+/** The meshes a walker bumps into: everything but the floor, the markers on it and the drawn lines. */
 export function solids(model: Object3D): Object3D[] {
   model.updateMatrixWorld(true);
   const found: Object3D[] = [];
@@ -84,6 +93,12 @@ export function moveWalker(position: Vector3, dx: number, dz: number, blocks: Ob
 }
 
 const heading = new Vector3();
+
+/** Keeps a walker on the model's ground: the ink model has no barriers at the map's open edges. */
+export function keepInside(position: Vector3, box: Box3): void {
+  position.x = Math.min(Math.max(position.x, box.min.x), box.max.x);
+  position.z = Math.min(Math.max(position.z, box.min.z), box.max.z);
+}
 
 /** Walks the camera `ahead` and `side` (-1, 0 or 1) for `seconds`, along where it looks, at eye height. */
 export function walkCamera(camera: Camera, ahead: number, side: number, seconds: number, blocks: Object3D[]) {

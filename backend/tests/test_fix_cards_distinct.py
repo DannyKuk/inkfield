@@ -9,7 +9,8 @@ import pytest
 from app.bots import run
 from app.fixes.actions import apply_actions, parse_actions
 from app.fixes.cards import distinct
-from app.fixes.rank import Option
+from app.fixes.cost import change_cost
+from app.fixes.rank import BotRound, Option
 from app.layout import Layout
 
 # The whiteboard sample before its round 3; low cover 2 sits behind X, where no bot walks.
@@ -54,6 +55,20 @@ def test_the_bots_never_reach_cover_2_so_every_amount_plays_the_same(shrinks):
 
 def test_d1_shrinks_that_play_the_same_make_one_card_the_first(shrinks):
     assert distinct(shrinks, [9]) == shrinks[:1]
+
+
+def test_d1_the_live_runs_round_3_re_test_makes_one_card(shrinks):
+    with BotRound(WHITEBOARD, 3, shrinks[0].playtest) as bots:
+        for n, o in enumerate(shrinks):
+            cost = change_cost(WHITEBOARD, o.actions)
+            bots.options.append(replace(o, proposal=n, cost=cost, rules=None))
+        again = bots.retest()
+    assert [o.playtest.rounds for o in again] == [4000] * 3
+    assert again[0].playtest == again[1].playtest == again[2].playtest
+    play = again[0].playtest
+    shown = [round(s * 100, 1) for s in (play.normal.a_win_rate, play.swapped.a_win_rate)]
+    assert shown == [52.9, 46.2]  # the three cards of the live run
+    assert [o.actions[0].factor for o in distinct(again, [9])] == [0.5]
 
 
 def test_d2_a_different_play_keeps_its_card(shrinks):

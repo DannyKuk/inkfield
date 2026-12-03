@@ -563,9 +563,9 @@ The paper sample's recorded snaps take 0.25 s each (the cover beside X 0.7 s).
 
 ## Options that differ only in the amount and play the same make one card (#588)
 
-**Why:** in a live run on the whiteboard sample, round 3 showed "Shrink cover 2 to 50%", "to 75%" and "to 80%" with the same numbers to the last digit. Each shrink is applied: the three After maps differ, and the mini map draws each one's own (cover 2 is 1.3, 1.9 and 2.0 m wide, a few pixels apart on an 80 m map). The bots play them the same because low cover 2 stands behind X, away from every lane: no bot comes within 5 m of its centre, and the map with cover 2 removed plays the same rounds. Every option of a round plays on the same seeds, so the three re-tests are identical. The shrink has no bug.
+**Why:** in a live run on the whiteboard sample, round 3 showed "Shrink cover 2 to 50%", "to 75%" and "to 80%" with the same numbers to the last digit. Each shrink is applied: the three After maps differ, and the mini map draws each one's own (cover 2 is 1.3, 1.9 and 2.0 m wide, a few pixels apart on an 80 m map). The bots play them the same because low cover 2 stands behind X, away from every lane: no bot comes within 5 m of its centre, and the map with cover 2 removed plays the same rounds. Every option of a round plays on the same seeds, so the three re-tests (seed 1350, 4000 rounds per side) are identical, and replaying them gives the live run's numbers (52.9% / 46.2%). The shrink has no bug.
 
-**Rule (2026-12-03):** before the cards are made, a re-tested option is dropped when an earlier one in rank order changes the same things (the same action kinds on the same cover, wall or spawn, in the same order) by another amount, and has exactly the same bot results (every number of the play), failing must rules count, change cost and fixed rules. The first in rank order stays, so the top card never changes. A new cover or wall has no target, so two of them differ only in where and how big. Code: `distinct` in `app/fixes/cards.py`, called where `run_fix_round` makes the cards.
+**Rule (2026-12-03):** before the cards are made, a re-tested option is dropped when an earlier one in rank order changes the same things (the same action kinds on the same cover, wall or spawn, in the same order) by another amount, and has exactly the same bot results (every number of the play), failing must rules count, change cost to 2 decimals, as the card shows it, and fixed rules. The first in rank order stays, so the top card never changes. A new cover or wall has no target, so two of them differ only in where and how big. Code: `distinct` in `app/fixes/cards.py`, called where `run_fix_round` makes the cards.
 
 ### Cases
 
@@ -577,6 +577,6 @@ The paper sample's recorded snaps take 0.25 s each (the cover beside X 0.7 s).
 | D4 | Shrink cover 2 and shrink cover 3 | yes | two: different covers |
 | D5 | Shrink cover 2 to 50% and 75% | cost or failing count differs | two |
 | D6 | Shrink cover 2 to 50% and 75% | the fixed rules differ | two |
-| D7 | Spawn B 6 m right, and 5.9 m right and 1 m down | yes | one: the cheaper |
+| D7 | Spawn B 6 m right, and 5.9 m right and 1 m down | yes (costs 2.5 and 2.496: 2.5 to 2 decimals, as the card shows it) | one: the one ranked first |
 
-**Not done:** duplicates still take the re-test's 3 places before the merge, so a different proposal can miss the re-test. Dropping them before the re-test changes `app/fixes/rank.py`, which the recorded bot games fingerprint, and can change the cards the recorded runs approve.
+Follow-up: [#589](https://github.com/DannyKuk/map-prototyper/issues/589) (confirmed 2026-12-03): near-duplicates merge before the re-test, so the freed place goes to the next idea.

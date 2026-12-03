@@ -497,3 +497,24 @@ test("in the large plan, Edit map is off with the reason while the run waits", a
   expect(edit).toBeDisabled();
   expect(edit).toHaveAccessibleDescription(reason);
 });
+
+test("a borderline play: Bots say fair (borderline), and the bar that is close says Borderline", async () => {
+  const play = playtestOf(1);
+  api.playtest = {
+    ...play,
+    borderline: true,
+    swapped: { ...play.swapped, a_win_rate: 0.462, a_win_ci95: [0.447, 0.478], borderline: true },
+  };
+  render(<MapPanel runId="r1" events={played} />);
+  const bots = await screen.findByRole("region", { name: "Bots" });
+  expect(within(bots).getByText("fair (borderline)")).toBeInTheDocument();
+  const bars = [...bots.querySelectorAll("[data-fairness]")];
+  expect(bars.map((b) => b.getAttribute("data-fairness"))).toEqual(["Fair", "Borderline"]);
+});
+
+test("a failing borderline play says leans (borderline)", async () => {
+  api.playtest = { ...playtestOf(1, false), spawn_a_win_rate: 0.44, borderline: true };
+  render(<MapPanel runId="r1" events={played} />);
+  const bots = await screen.findByRole("region", { name: "Bots" });
+  expect(within(bots).getByText("leans B (borderline)")).toBeInTheDocument();
+});

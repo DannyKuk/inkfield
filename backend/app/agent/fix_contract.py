@@ -27,6 +27,7 @@ class SideResult(_Model):
 
     a_win_rate: float | None = Field(ge=0, le=1)
     a_win_ci95: tuple[float, float] | None
+    borderline: bool = False  # the likely range holds 45% or 55%; only for 4000 rounds per side
 
 
 class FixAction(BaseModel):
@@ -67,6 +68,7 @@ class FixOption(_Model):
     capped: bool = False  # the bots stopped at their tick budget
     rounds_played: int | None = None  # bot rounds per arrangement
     fixes: list[int]
+    borderline: bool = False  # another playtest could flip the card's fair verdict
     reason: str
 
 

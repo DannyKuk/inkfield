@@ -7,7 +7,7 @@ import os
 import signal
 import sys
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +22,10 @@ log = logging.getLogger(__name__)
 BATCHES = 4
 ROUNDS_PER_BATCH = 1000  # per arrangement; the sides are swapped for as many again
 FAIR_BAND = (0.45, 0.55)  # for each of the three win shares in `is_fair`
+BORDERLINE_ROUNDS = (
+    4000  # per arrangement; a shorter play's range is too wide to call anything borderline
+)
+_EDGE_EPS = 1e-9  # a range edge at 0.45 counts as touching it
 BACKEND_DIR = Path(__file__).resolve().parents[2]  # the child imports `app` from here
 WORKER_ARGS = ("-m", "app.agent.playtest_worker")
 BUDGET_S = 90.0  # a playtest within the size caps on 8 workers; the slowest map found: 44 s
@@ -90,12 +94,45 @@ def merge(parts: list[PlaytestResult]) -> PlaytestResult:
     )
 
 
-def is_fair(result: PlaytestResult) -> bool:
+def _get(play: Any, key: str) -> Any:
+    return play.get(key) if isinstance(play, Mapping) else getattr(play, key, None)
+
+
+def _rate(play: Any, arrangement: str) -> float | None:
+    return _get(_get(play, arrangement), "a_win_rate")
+
+
+def is_fair(result: Any) -> bool:
     """Team A's win share is in the band as laid out, with the sides swapped, and pooled.
 
-    Pooled alone would let a bot-side bias (team A winning 60% in both) pass as 50%."""
-    rates = (result.normal.a_win_rate, result.swapped.a_win_rate, result.spawn_a_win_rate)
+    Pooled alone would let a bot-side bias (team A winning 60% in both) pass as 50%.
+    `result` is a playtest result or its report."""
+    rates = (_rate(result, "normal"), _rate(result, "swapped"), _get(result, "spawn_a_win_rate"))
     return all(r is not None and FAIR_BAND[0] <= r <= FAIR_BAND[1] for r in rates)
+
+
+def is_borderline_bar(play: Any, arrangement: str) -> bool:
+    """The bar's likely range holds 45% or 55%, in a play long enough to trust the range."""
+    rounds = _get(play, "rounds")
+    if rounds is None or rounds < BORDERLINE_ROUNDS or _rate(play, arrangement) is None:
+        return False
+    interval = _get(_get(play, arrangement), "a_win_ci95")
+    return bool(interval) and any(
+        interval[0] - _EDGE_EPS <= edge <= interval[1] + _EDGE_EPS for edge in FAIR_BAND
+    )
+
+
+def is_borderline(play: Any) -> bool:
+    """Another playtest could flip the verdict: a fair play with a borderline bar, or an unfair
+    play whose every out-of-band bar is borderline. Pooled lies between the bars, so they decide."""
+    rates = {a: _rate(play, a) for a in ("normal", "swapped")}
+    if any(rate is None for rate in rates.values()):
+        return False
+    flags = {a: is_borderline_bar(play, a) for a in rates}
+    if is_fair(play):
+        return any(flags.values())
+    out = [flags[a] for a, rate in rates.items() if not FAIR_BAND[0] <= rate <= FAIR_BAND[1]]
+    return bool(out) and all(out)
 
 
 def _from_dict(data: dict[str, Any]) -> PlaytestResult:
@@ -209,5 +246,12 @@ async def playtest_layout(
     result = merge(await _play_batches(layout, seeds, on_progress))
     report = result.to_dict()
     del report["seed"]  # only the first batch's: the batches say them all
+    for arrangement in ("normal", "swapped"):
+        report[arrangement]["borderline"] = is_borderline_bar(result, arrangement)
     batches = [{"seed": s, "rounds": ROUNDS_PER_BATCH} for s in seeds]
-    return {**report, "batches": batches, "fair": is_fair(result)}
+    return {
+        **report,
+        "batches": batches,
+        "fair": is_fair(result),
+        "borderline": is_borderline(result),
+    }

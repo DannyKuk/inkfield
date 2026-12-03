@@ -206,7 +206,7 @@ export function playtestFound(playtest: Playtest, versions: readonly RunVersion[
         ? "Spawn B's side wins too often."
         : "Not fair from both sides.";
   return {
-    verdict,
+    verdict: playtest.borderline ? `${verdict} It is borderline: another playtest could say the opposite.` : verdict,
     roundsEach: playtest.rounds,
     roundsAll: playtest.rounds * 2,
     version: playtest.layout_version,

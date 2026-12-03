@@ -94,9 +94,9 @@ export function ruleInfo(rules: readonly Pick<RuleResult, "id" | "kind" | "expla
 }
 
 /** The rules plus rule 12 as a failing rule when the bots found the map unfair; the list as it was when they did not. */
-export function withBotsRule<R extends RuleResult>(rules: readonly R[], playtest: (Pick<TodayPlay, "normal" | "swapped" | "spawn_a_win_rate"> & { fair: boolean }) | null | undefined): (R | RuleResult)[] {
+export function withBotsRule<R extends RuleResult>(rules: readonly R[], playtest: (Pick<TodayPlay, "normal" | "swapped" | "spawn_a_win_rate"> & { fair: boolean; borderline?: boolean }) | null | undefined): (R | RuleResult)[] {
   if (!playtest || playtest.fair || rules.some((r) => r.id === GOAL_RULE.id)) return [...rules];
-  const bots = botsShare(playtest) ?? "Bots: unfair";
+  const bots = (botsShare(playtest) ?? "Bots: unfair") + (playtest.borderline ? " (borderline)" : "");
   const goal: RuleResult = {
     ...GOAL_RULE,
     kind: "must",
@@ -184,6 +184,23 @@ export function botsShare(today: Pick<TodayPlay, "normal" | "swapped" | "spawn_a
   if (pooled === null || (normal === null && swapped === null)) return "Bots: not measured";
   if (normal === null) return "Bots: not measured as laid out";
   if (swapped === null) return "Bots: not measured with sides swapped";
+  return null;
+}
+
+/** Hover text for a fair card whose range holds a band edge; null when the card is not borderline. */
+export function borderlineTip(option: Pick<FixOption, "normal" | "swapped" | "borderline">): string | null {
+  if (!option.borderline) return null;
+  const bars = [
+    ["as laid out", option.normal],
+    ["sides swapped", option.swapped],
+  ] as const;
+  for (const [where, side] of bars) {
+    const range = side?.a_win_ci95;
+    const rate = side?.a_win_rate;
+    if (!side?.borderline || !range || typeof rate !== "number") continue;
+    const edge = rate < 0.5 ? range[0] : range[1];
+    return `Fair on this test, but ${where} could be ${(edge * 100).toFixed(1)}%: another playtest may say unfair`;
+  }
   return null;
 }
 

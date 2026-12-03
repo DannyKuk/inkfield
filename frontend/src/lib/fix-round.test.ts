@@ -5,6 +5,7 @@ import type { FixRoundQuestion } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import fixture from "./fix-round.fixture.json";
 import {
+  borderlineTip,
   botsShare,
   withBotsRule,
   ROUND_NAMES,
@@ -249,6 +250,25 @@ test("the change-cost hover quotes the base costs of the fix-round config", () =
   expect(COST_TIP).toContain(`adds 1 for every ${value("metres_per_point")} m moved`);
 });
 
+const edge = (rate: number, ci: [number, number], borderline = false) => ({ a_win_rate: rate, a_win_ci95: ci, borderline });
+
+test("the rule 12 chip's borderline hover names the share that could flip", () => {
+  const swapped = edge(0.462, [0.447, 0.478], true);
+  expect(borderlineTip({ normal: edge(0.52, [0.505, 0.535]), swapped, borderline: true })).toBe(
+    "Fair on this test, but sides swapped could be 44.7%: another playtest may say unfair",
+  );
+  const normal = edge(0.542, [0.526, 0.557], true);
+  expect(borderlineTip({ normal, swapped: edge(0.5, [0.485, 0.515]), borderline: true })).toBe(
+    "Fair on this test, but as laid out could be 55.7%: another playtest may say unfair",
+  );
+});
+
+test("no borderline hover for a clear card or an older question", () => {
+  const clear = edge(0.5, [0.485, 0.515]);
+  expect(borderlineTip({ normal: clear, swapped: clear, borderline: false })).toBeNull();
+  expect(borderlineTip({ normal: clear, swapped: clear })).toBeNull();
+});
+
 test("rule 12 joins the rules as a failing must rule when the bots find the map unfair", () => {
   const unfair = { fair: false, normal: { a_win_rate: 0.62 }, swapped: { a_win_rate: 0.6 }, spawn_a_win_rate: 0.61 } as never;
   const fair = { fair: true, normal: { a_win_rate: 0.5 }, swapped: { a_win_rate: 0.5 }, spawn_a_win_rate: 0.5 } as never;
@@ -264,4 +284,9 @@ test("each round has one name, in the loading title too", async () => {
   const { KIND_NAME } = await import("@/lib/fix-progress");
   expect(KIND_NAME).toBe(ROUND_NAMES);
   expect(ROUND_NAMES.obstacles).toBe("Obstacles");
+});
+
+test("the rule 12 explanation says borderline when the failing play is", () => {
+  const near = { fair: false, borderline: true, normal: { a_win_rate: 0.52 }, swapped: { a_win_rate: 0.449 }, spawn_a_win_rate: 0.485 } as never;
+  expect(withBotsRule([], near)[0].explanation).toContain("(borderline)");
 });

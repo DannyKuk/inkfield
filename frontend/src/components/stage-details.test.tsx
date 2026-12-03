@@ -375,3 +375,12 @@ test("fix rounds: once the stage log is in and no round was approved (Stop at ro
   expect(await within(body).findByText("No round was approved.")).toBeInTheDocument();
   expect(within(body).queryByText("Loading the rounds…")).not.toBeInTheDocument();
 });
+
+test("playtest: a borderline play says so in the verdict and on the bar", async () => {
+  const play = playtestOf(1);
+  api.playtest = { ...play, borderline: true, normal: { ...play.normal, borderline: true } };
+  render(<Harness events={done("read", "check", "playtest")} first="playtest" />);
+  const body = await found("Playtest");
+  expect(await within(body).findByText(/It is borderline: another playtest could say the opposite/)).toBeInTheDocument();
+  expect(Array.from(body.querySelectorAll("[data-fairness]")).map((b) => b.getAttribute("data-fairness"))).toEqual(["Borderline", "Fair"]);
+});

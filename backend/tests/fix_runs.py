@@ -40,6 +40,8 @@ class Step:
     shares: tuple[float, float, float]  # team A as laid out, swapped, spawn A pooled
     fair: bool
     cards: list[str] = field(default_factory=list)
+    borderline: bool = False  # the playtest after the round could have said the opposite
+    card_borderline: list[bool] = field(default_factory=list)  # per card of the round
     approved: str | None = None
     problem: str | None = None
     requests: int = 0
@@ -78,6 +80,7 @@ def _step(round_no: int, state: dict[str, Any]) -> Step:
     shares = (play["normal"]["a_win_rate"], play["swapped"]["a_win_rate"], play["spawn_a_win_rate"])
     step = Step(round_no, state["layout_versions"][-1]["layout"], failing, shares, play["fair"])
     assert step.gap == gap(play)
+    step.borderline = play["borderline"]
     return step
 
 
@@ -99,6 +102,7 @@ async def _fix_run(layout, settings, may_start, say, memory) -> FixRun:
             step = _step(n, await runner.state(run_id))
             calls = [c for c in runner.calls.calls(run_id) if c.tag == round_tag(n)]
             step.cards = [o["label"] for o in ask["options"]]
+            step.card_borderline = [o["borderline"] for o in ask["options"]]
             step.approved = best["label"] if best and choice == best["id"] else None
             step.problem = ask["problem"]
             step.requests, step.cost_usd = len(calls), sum(c.cost_usd for c in calls)

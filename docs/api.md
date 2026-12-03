@@ -98,11 +98,12 @@ Option (a card; every change is of the round's kind, [actions](decisions/fix-rou
 | `cost` | number | Change cost: the sum of its actions' costs |
 | `actions` | list of objects | 1 to 3 changes, `{action, ...}` with that action's parameters in metres (`move_spawn`: `spawn` `a` or `b`, `to`), to outline what moved |
 | `before`, `after` | Layout | The map as it is now and as it would be if approved |
-| `normal`, `swapped` | object | Team A's win share with the spawns as laid out and with the sides swapped, from the re-test: `a_win_rate` (0 to 1, null if no round was decided) and `a_win_ci95` (`[low, high]` or null), as in [Playtest](#playtest-get-runsidplaytest) |
+| `normal`, `swapped` | object | Team A's win share with the spawns as laid out and with the sides swapped, from the re-test: `a_win_rate` (0 to 1, null if no round was decided) and `a_win_ci95` (`[low, high]` or null) and `borderline` (the range holds 45% or 55%), as in [Playtest](#playtest-get-runsidplaytest) |
 | `kills_near_x` | number or null | Share of kills near X (0 to 1) |
 | `capped` | boolean | The bots stopped at their time budget because the rounds ran long, so the re-test played fewer rounds |
 | `rounds_played` | number or null | Bot rounds per arrangement the re-test played; a capped option has fewer than asked |
 | `fixes` | list of numbers | Ids of the rules that fail now and hold after the change |
+| `borderline` | boolean | The re-test is fair or unfair, but another playtest could say the opposite (see [fix rounds](decisions/fix-rounds.md#a-share-near-the-fair-line-says-borderline-587)); a label, it changes no decision. Older questions lack it |
 | `reason` | string | One plain sentence on why this change helps |
 
 ### Openings question
@@ -178,7 +179,7 @@ The picture the reader read, for the editor to draw under the map: a PNG of the 
 
 ### Playtest (`GET /runs/{id}/playtest`)
 
-The bot numbers of the last playtest: `layout_version`, `rounds` (per arrangement), `normal` and `swapped` (one per arrangement, with `spawn`, `a_wins`, `b_wins`, `draws`, `a_win_rate`, `a_win_ci95`, `kills`, `kills_near_x`, `first_contact_s`, `first_contact_rounds`, `round_s`, `endings`), the pooled `spawn_a_win_rate`, `spawn_a_win_ci95`, `kills_near_x`, `first_contact_s`, `round_s`, `kill_zones` (`cell_m`, `cols`, `rows`, `counts`: kills per cell as `counts[row][col]`, origin top-left), `near_x_m`, `capped` (the bots stopped at their tick budget, so `rounds` is what was played; only fix-round options are capped, so false here), `batches` (`seed`, `rounds`) and `fair` (all three win shares are in 45 to 55%). Win rates and shares are 0 to 1; a rate is null when no round was decided.
+The bot numbers of the last playtest: `layout_version`, `rounds` (per arrangement), `normal` and `swapped` (one per arrangement, with `spawn`, `a_wins`, `b_wins`, `draws`, `a_win_rate`, `a_win_ci95`, `borderline`, `kills`, `kills_near_x`, `first_contact_s`, `first_contact_rounds`, `round_s`, `endings`), the pooled `spawn_a_win_rate`, `spawn_a_win_ci95`, `kills_near_x`, `first_contact_s`, `round_s`, `kill_zones` (`cell_m`, `cols`, `rows`, `counts`: kills per cell as `counts[row][col]`, origin top-left), `near_x_m`, `capped` (the bots stopped at their tick budget, so `rounds` is what was played; only fix-round options are capped, so false here), `batches` (`seed`, `rounds`) `fair` (all three win shares are in 45 to 55%) and `borderline` (another playtest could flip `fair`; a side's `borderline` is true when its `a_win_ci95` holds 45% or 55%; both only for 4000 rounds per side, else false). Win rates and shares are 0 to 1; a rate is null when no round was decided.
 
 ### Watching a round (`GET /runs/{id}/rounds`)
 

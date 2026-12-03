@@ -48,6 +48,7 @@ class SideOut(BaseModel):
     draws: int
     a_win_rate: float | None
     a_win_ci95: tuple[float, float] | None
+    borderline: bool = False  # the likely range holds 45% or 55% (plays of 4000 rounds per side)
     kills: int
     kills_near_x: float | None
     first_contact_s: float | None
@@ -83,6 +84,7 @@ class PlaytestOut(BaseModel):
     capped: bool = False  # stopped at the bots' tick budget (fix-round options only)
     batches: list[BatchOut]
     fair: bool
+    borderline: bool = False  # another playtest could say the opposite of `fair`
 
 
 class SceneThemeOut(BaseModel):

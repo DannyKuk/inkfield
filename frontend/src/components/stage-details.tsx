@@ -215,8 +215,8 @@ function PlaytestFound({ results, watch }: { results: RunResults; watch?: React.
       </p>
       {!found.current && <Stale version={found.version} />}
       <div className="flex flex-col gap-2.5">
-        <FairnessBar label="Team A wins" rate={data.normal.a_win_rate} interval={data.normal.a_win_ci95} />
-        <FairnessBar label="Sides swapped" rate={data.swapped.a_win_rate} interval={data.swapped.a_win_ci95} />
+        <FairnessBar label="Team A wins" rate={data.normal.a_win_rate} interval={data.normal.a_win_ci95} borderline={data.normal.borderline} />
+        <FairnessBar label="Sides swapped" rate={data.swapped.a_win_rate} interval={data.swapped.a_win_ci95} borderline={data.swapped.borderline} />
         <FairnessKey rounds={found.roundsEach} />
       </div>
       <Fold summary="Where the kills happen">

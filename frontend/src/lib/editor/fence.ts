@@ -15,11 +15,14 @@ export function fencePoints(a: Point, b: Point, size: readonly [number, number],
   const ux = (b[0] - a[0]) / length;
   const uy = (b[1] - a[1]) / length;
   const h = FENCE_HALF_M;
-  const from: Point = joinA ? [a[0] - ux * h, a[1] - uy * h] : a;
-  const to: Point = joinB ? [b[0] + ux * h, b[1] + uy * h] : b;
+  const hold = (v: number, max: number) => Math.min(Math.max(v, 0), max);
+  // held inside the map before widening, so a run-on at a map corner does not fold two corners onto one point
+  const grow = (p: Point, sign: number): Point => [hold(p[0] + sign * ux * h, size[0]), hold(p[1] + sign * uy * h, size[1])];
+  const from = joinA ? grow(a, -1) : a;
+  const to = joinB ? grow(b, 1) : b;
   const nx = -uy * h;
   const ny = ux * h;
-  const clamp = (v: number, max: number) => round3(Math.min(Math.max(v, 0), max));
+  const clamp = (v: number, max: number) => round3(hold(v, max));
   return [
     [from[0] - nx, from[1] - ny],
     [to[0] - nx, to[1] - ny],

@@ -377,6 +377,19 @@ describe("Wall Low (fence lines)", () => {
     expect(edit.state.layout.covers[0].points).toEqual([[0, 0], [30, 0], [30, 0.199], [0, 0.199]]);
   });
 
+  test("a piece that runs on from a map corner diagonally keeps four distinct corners", () => {
+    const { edit, refusals } = clicks(fenceTool(), [[0, 10], [0, 0], [10, 10]]);
+    expect(refusals).toEqual([null, null, null]);
+    expect(edit.state.layout.covers[1].points).toEqual([[0.141, 0], [10.141, 9.859], [9.859, 10.141], [0, 0.141]]);
+  });
+
+  test("a closing piece that ends at a map corner diagonally is accepted", () => {
+    const { edit, refusals } = clicks(fenceTool(), [[0, 0], [10, 0], [10, 10], [0, 0]]);
+    expect(refusals).toEqual([null, null, null, null]);
+    expect(edit.state.chain).toBeNull();
+    expect(edit.state.layout.covers[2].points).toEqual([[10, 10.281], [0, 0.141], [0.141, 0], [10.281, 10]]);
+  });
+
   test("a wall end in reach wins over the grid, as for a wall", () => {
     const d = map({ walls: [wall([10.3, 10], [10.3, 20])] });
     const s = setHeight(ed(d, "wall"), "low");

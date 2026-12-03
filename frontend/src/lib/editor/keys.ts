@@ -68,7 +68,7 @@ export function shortcutList(mod: string): { keys: string; action: string }[] {
   return [
     { keys: "V / W / C", action: "Select / Wall / Cover" },
     { keys: "L / F", action: "Low / Full for Wall or Cover (from another tool: Cover)" },
-    { keys: "A / B / X", action: "Place spawn A / spawn B / objective X" },
+    { keys: "A / B / X", action: "Place or move spawn A / spawn B / objective X" },
     { keys: "E", action: "Erase" },
     { keys: "Delete (or Backspace)", action: "Delete the selected item" },
     { keys: `${mod} + Z / ${mod} + Shift + Z`, action: "Undo / Redo" },

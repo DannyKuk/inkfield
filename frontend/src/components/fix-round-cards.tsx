@@ -199,6 +199,7 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer, onPr
             </Button>
           )
         }
+        pinned
         className="w-full"
       >
         <div ref={root} className="flex flex-col gap-3 p-3.5">
@@ -259,7 +260,7 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer, onPr
             </p>
           )}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3.5 py-2.5">
+        <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 border-t bg-card px-3.5 py-2.5">
           <p className="text-sm text-muted-foreground">
             {cards ? "Nothing on your map changes until you approve." : "Your map stays as it is."}
           </p>

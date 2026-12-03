@@ -76,6 +76,8 @@ const pairs: [string, string, number][] = [
   ["foreground", "tint-should", 4.5],
   ["muted-foreground", "tint-should", 4.5],
   ["ok", "card", 4.5],
+  ["ok", "background", 4.5],
+  ["primary", "accent", 4.5], // a selected choice
   ["ring", "background", 3],
   ["ring", "card", 3],
   ["should", "background", 3],

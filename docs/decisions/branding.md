@@ -30,7 +30,7 @@ Decided in #362 (part of #84); updated in #467 for the Ink studio direction (bel
 - **One accent: ink indigo** (`primary`). Buttons, focus rings, the logo and handwritten notes use it; `accent` is its pale tint for hover and selection. It sits away from the colours that carry meaning: red (must-rule broken), amber (should-rule), sky (spawn A), orange (spawn B), emerald (objective). No brand colour is red, amber, green or orange, so a status never looks like decoration.
 - **Meaning tokens:** `destructive` (must), `should`, `ok` (a passing check), and their alert tints `tint-must`, `tint-should`. On the map, `--zone` (purple) for kill zones and `--change` (magenta) for the change highlight on the fix-round cards, so neither shares the wall ink's hue. `on-mark` is the letter on a spawn, objective or must badge.
 - **Two shades off the mockups**, so the checks below still pass: light `should` is `#c97006` (mockup `#d97706`: 2.76 on the new grey table, 2.89 on the map), and `change` is `#c72c82` light, `#e04a92` dark (mockup `#c0267a` / `#f0559c`: 2.97 / 2.71 against the wall ink). Same hues, slightly darker or lighter.
-- **The table is not paper any more.** Fills that mean "paper" on the map (marker halos, the should badge) use `card`, not `background`.
+- **The table is not paper any more.** On the 2D map, the marker halos and the should badge now fill with `card`, not `background`; other `fill-background` uses (editor handles, the ghost marker on change maps) move with their screens.
 - **Should badge:** dashed amber edge with ink text, since amber text is under 4.5 on paper.
 - **3D hints** sit on a `background/90` chip, since the sky follows the scene, not the theme.
 
@@ -81,6 +81,8 @@ Decided in #362 (part of #84); updated in #467 for the Ink studio direction (bel
 | foreground on tint-should (alert) | 14.9 | 12.7 |
 | muted-foreground on tint-should | 5.2 | 6.0 |
 | ok on card | 5.3 | 6.9 |
+| ok on background | 4.8 | 7.4 |
+| primary on accent (selected choice) | 8.1 | 7.4 |
 | ring on background (focus, needs 3) | 8.4 | 9.3 |
 | ring on card (needs 3) | 9.5 | 8.6 |
 | should on background (needs 3) | 3.1 | 8.8 |
@@ -135,7 +137,7 @@ The paper-model blend (A-led, cost M) was the lower-cost option; the user picked
 The shadcn/ui parts in `frontend/src/components/ui/` carry the look, so screens get it without new classes. Props and variants stay as they were; new ones are additive.
 
 - **Card:** `variant="sheet"` (default: ink edge, offset shadow) or `"plain"` (quiet line, no shadow) for a card inside a sheet.
-- **Button:** square; `default` solid indigo, `outline` ink edge on paper, `secondary` quiet line on paper, `ghost` tint on hover, `destructive` red edge on the must tint. Focus is a 2 px indigo outline.
+- **Button:** square; `default` solid indigo, `outline` ink edge on paper, `secondary` quiet line on paper, `ghost` tint on hover, `destructive` red edge on paper, must tint on hover. Focus is a 2 px indigo outline.
 - **Badge:** square tags; adds `should` (dashed amber edge) and `ok`.
 - **Alert:** ink-edged sheet; `destructive` and the new `warning` use the must and should tints with a coloured icon.
 - **Dialog:** a sheet over the scrim (no blur), bold heading. **Tooltip:** ink with paper text. **Toggle:** pressed is inverted ink.

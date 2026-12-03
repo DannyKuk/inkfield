@@ -259,6 +259,17 @@ def test_row7_a_done_run_runs_again_from_check(client: TestClient) -> None:
     assert client.get(f"/runs/{run_id}/scene").json()["layout_version"] == 1  # until rebuilt
 
 
+def test_a_layout_of_any_version_is_served_and_an_unknown_one_is_404(client: TestClient) -> None:
+    run_id, _ = done_run(client)
+    layout = edited()
+    assert save(client, run_id, layout, 1).status_code == 202
+    settle(client, run_id)
+    assert client.get(f"/runs/{run_id}/layout/1").json() == sample_layout()
+    assert client.get(f"/runs/{run_id}/layout/2").json() == layout
+    assert_error(client.get(f"/runs/{run_id}/layout/3"), 404, "not_found")
+    assert_error(client.get("/runs/nope/layout/1"), 404, "run_not_found")
+
+
 def test_row8_a_failed_run_with_a_layout_restarts_at_check(
     client: TestClient, gated_playtest
 ) -> None:

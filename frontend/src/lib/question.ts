@@ -18,6 +18,10 @@ export interface Candidate {
   read: Mark | null;
   /** A small drawing the map would lose unless it is one of the letters. */
   lost: boolean;
+  /** Where the mark sits on the map in metres, when the server sent it. */
+  at: Point | null;
+  /** The mark's size on the map in metres. */
+  radius: number;
 }
 
 type Point = [number, number];
@@ -86,7 +90,17 @@ export function candidates(question: Question): Candidate[] {
     contextImage: asString(option.context_image),
     read: asMark(option.read),
     lost: option.lost === true,
+    at: isPoint(option.position) ? [option.position[0], option.position[1]] : null,
+    radius: typeof option.radius === "number" && option.radius > 0 ? option.radius : 0,
   }));
+}
+
+/** The reading's walls and sheet size in metres, for the "on the map" picture; null when the server sent no sheet. */
+export function letterMap(question: Question): { size: Point; walls: Segment[] } | null {
+  const raw = asRecord(question);
+  const size = raw.size_m;
+  if (!isPoint(size) || size[0] <= 0 || size[1] <= 0) return null;
+  return { size: [size[0], size[1]], walls: segments(raw.walls) };
 }
 
 function asMark(value: unknown): Mark | null {

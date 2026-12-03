@@ -415,6 +415,26 @@ def test_the_best_three_proposals_are_retested_with_their_best_version(base, fak
         assert [o for o in ranked if o.proposal == option.proposal][0] is option
 
 
+def test_a_near_duplicate_proposal_gives_its_retest_place_to_the_next_idea(base, fake):
+    near = [FOUR[0], move_b([52.9, 18.9]), FOUR[2], FOUR[3]]
+    with bot_round(base) as bots:
+        assert bots.test(near) == [None] * 4
+        best = bots.best()
+    ranked = [o.proposal for o in bots.ranked()]
+    kept = [o.proposal for o in best]
+    assert len(best) == 3 and {2, 3} <= set(kept)
+    assert (0 in kept) != (1 in kept)  # one of the pair, the better ranked
+    assert min((0, 1), key=ranked.index) in kept
+
+
+def test_only_near_duplicates_leave_one_option_never_none(base, fake):
+    only = [move_b([52.7 + d, 18.7]) for d in (0.0, 0.3, 0.6)]
+    with bot_round(base) as bots:
+        bots.test(only)
+        best = bots.best()
+    assert len(best) == 1 and best[0] is bots.ranked()[0]
+
+
 def test_calls_are_ranked_together(base, fake):
     calls, script = fake
     with bot_round(base) as bots:

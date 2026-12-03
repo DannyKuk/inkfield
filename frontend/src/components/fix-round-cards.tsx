@@ -14,6 +14,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { NO_CARD, pointAt, previewOf, type CardEvent, type ModelPreview } from "@/lib/card-preview";
 import { createApi, type FixOption, type FixRoundQuestion, type OpeningsQuestion, type SideResult } from "@/lib/api";
 import {
+  borderlineTip,
   botsShare,
   cardLanes,
   costText,
@@ -296,17 +297,20 @@ function RuleChip({
   rules,
   look,
   note,
+  borderline,
 }: {
   id: number;
   rules: Rules;
   look: keyof typeof LOOKS | "kind";
   /** A short line after the name, e.g. today's bots for rule 12. */
   note?: string | null;
+  /** Marks the chip borderline; this is its hover text. */
+  borderline?: string | null;
 }) {
   const info = rules.info.get(id);
   const name = rules.names.get(id);
   const shown = look === "kind" ? (info?.kind ?? "must") : look;
-  const tip = [ruleTip(id, rules.names), info?.explanation, note].filter(Boolean).join(". ");
+  const tip = [ruleTip(id, rules.names), info?.explanation, note, borderline].filter(Boolean).join(". ");
   return (
     <Tooltip>
       <TooltipTrigger
@@ -331,6 +335,7 @@ function RuleChip({
           `Rule ${id}`
         )}
         {note && <span className="text-muted-foreground">{` · ${note}`}</span>}
+        {borderline && <span className="font-semibold text-should">{" · borderline"}</span>}
       </TooltipTrigger>
       <TooltipContent>{tip}</TooltipContent>
     </Tooltip>
@@ -473,6 +478,7 @@ function SendError({ failed }: { failed: boolean }) {
 const bar = (result: SideResult) => ({
   rate: result.a_win_rate,
   interval: (result.a_win_ci95?.every((n) => typeof n === "number") ? result.a_win_ci95 : null) as [number, number] | null,
+  borderline: result.borderline === true,
 });
 
 function Fixes({ option, rules }: { option: FixOption; rules: Rules }) {
@@ -485,7 +491,7 @@ function Fixes({ option, rules }: { option: FixOption; rules: Rules }) {
       <ul aria-label="Rules this option fixes" className="flex flex-wrap gap-1.5">
         {option.fixes.map((id) => (
           <li key={id}>
-            <RuleChip id={id} rules={rules} look="ok" />
+            <RuleChip id={id} rules={rules} look="ok" borderline={id === BOTS_RULE ? borderlineTip(option) : null} />
           </li>
         ))}
       </ul>

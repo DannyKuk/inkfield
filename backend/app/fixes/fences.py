@@ -8,6 +8,7 @@ from typing import Any, Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from app.agent.playtest_stage import is_borderline, is_borderline_bar
 from app.fixes.actions import ActionRefused
 from app.fixes.cards import _place
 from app.fixes.config import load_config
@@ -382,11 +383,17 @@ def _edge_where(before: Layout, edge: Edge) -> str:
     )
 
 
-def _side(side: Any) -> dict[str, Any]:
+def _side(play: Any, arrangement: str) -> dict[str, Any]:
+    side = _get(play, arrangement)
     if isinstance(side, Mapping):
-        return {"a_win_rate": side["a_win_rate"], "a_win_ci95": side.get("a_win_ci95")}
-    ci = side.a_win_ci95
-    return {"a_win_rate": side.a_win_rate, "a_win_ci95": list(ci) if ci else None}
+        ci, rate = side.get("a_win_ci95"), side["a_win_rate"]
+    else:
+        ci, rate = side.a_win_ci95, side.a_win_rate
+    return {
+        "a_win_rate": rate,
+        "a_win_ci95": list(ci) if ci else None,
+        "borderline": is_borderline_bar(play, arrangement),
+    }
 
 
 def _get(play: Any, key: str, default: Any = None) -> Any:
@@ -535,12 +542,13 @@ def _card(
         "actions": [a.model_dump(mode="json") for a in actions],
         "before": before.model_dump(mode="json"),
         "after": after.model_dump(mode="json"),
-        "normal": _side(_get(result, "normal")),
-        "swapped": _side(_get(result, "swapped")),
+        "normal": _side(result, "normal"),
+        "swapped": _side(result, "swapped"),
         "kills_near_x": _get(result, "kills_near_x"),
         "capped": bool(_get(result, "capped", False)),
         "rounds_played": _get(result, "rounds"),
         "fixes": _fixes(after, result, failing_now),
+        "borderline": is_borderline(result),
         "reason": reason,
     }
 

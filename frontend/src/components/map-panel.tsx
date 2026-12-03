@@ -316,14 +316,15 @@ function PlanDrawing({
 function BotsSummary({ playtest }: { playtest: Playtest }) {
   // Unfair overall: say which spawn's side it leans to, when the pooled share shows it.
   const lean = fairness(playtest.spawn_a_win_rate);
-  const verdict = playtest.fair ? "fair" : lean && lean !== "Fair" ? lean.replace("Leans", "leans") : "not fair";
+  const word = playtest.fair ? "fair" : lean && lean !== "Fair" ? lean.replace("Leans", "leans") : "not fair";
+  const verdict = playtest.borderline ? `${word} (borderline)` : word;
   return (
     <section aria-label="Bots" className="flex flex-col gap-2.5 text-sm">
       <p className="font-semibold">
         Bots say: <span className={cn("font-hand text-base font-bold", playtest.fair ? "text-ok" : "text-primary")}>{verdict}</span>
       </p>
-      <FairnessBar label="Team A wins" rate={playtest.normal.a_win_rate} interval={playtest.normal.a_win_ci95} />
-      <FairnessBar label="Sides swapped" rate={playtest.swapped.a_win_rate} interval={playtest.swapped.a_win_ci95} />
+      <FairnessBar label="Team A wins" rate={playtest.normal.a_win_rate} interval={playtest.normal.a_win_ci95} borderline={playtest.normal.borderline} />
+      <FairnessBar label="Sides swapped" rate={playtest.swapped.a_win_rate} interval={playtest.swapped.a_win_ci95} borderline={playtest.swapped.borderline} />
       <p className="text-xs text-muted-foreground">
         50% is even; fair is 45-55% from both sides (rule 12). The grey band is where the true share likely sits
         after {playtest.rounds} rounds each way. A relative comparison, not a prediction about real players.

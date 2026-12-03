@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 export { FAIR_BAND, percent };
 
 export type Fairness = "Fair" | "Leans A" | "Leans B";
+export type BarWord = Fairness | "Borderline";
 
 /** The word for one win share of team A (0 to 1); null when no round was decided. */
 export function fairness(rate: number | null): Fairness | null {
@@ -11,6 +12,11 @@ export function fairness(rate: number | null): Fairness | null {
   if (rate > FAIR_BAND[1]) return "Leans A";
   if (rate < FAIR_BAND[0]) return "Leans B";
   return "Fair";
+}
+
+/** The bar's word: "Borderline" when its range holds 45% or 55%, else the share's own word. */
+export function barWord(rate: number | null, borderline?: boolean): BarWord | null {
+  return rate !== null && borderline ? "Borderline" : fairness(rate);
 }
 
 const tenth = (n: number) => (n * 100).toFixed(1);
@@ -27,14 +33,17 @@ export function FairnessBar({
   label,
   rate,
   interval,
+  borderline,
   className,
 }: {
   label: string;
   rate: number | null;
   interval?: readonly [number, number] | null;
+  /** The range holds 45% or 55%: the word says so instead of Fair or Leans. */
+  borderline?: boolean;
   className?: string;
 }) {
-  const word = fairness(rate);
+  const word = barWord(rate, borderline);
   const range = interval ? `likely ${tenth(interval[0])}-${tenth(interval[1])}%` : null;
   return (
     <div className={cn("flex flex-col gap-1", className)} data-fairness={word ?? "none"}>
@@ -43,7 +52,7 @@ export function FairnessBar({
         <span className="flex items-baseline gap-1.5">
           {word ? (
             <>
-              <span className={cn("font-hand text-base leading-tight font-bold", word === "Fair" ? "text-ok" : "text-primary")}>{word}</span>
+              <span className={cn("font-hand text-base leading-tight font-bold", word === "Fair" ? "text-ok" : word === "Borderline" ? "text-should" : "text-primary")}>{word}</span>
               <span className="font-semibold tabular-nums">{percent(rate!)}%</span>
               {range && <span className="text-xs text-muted-foreground tabular-nums">{range}</span>}
             </>

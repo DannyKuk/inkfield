@@ -634,3 +634,35 @@ test("an older capped option without the rounds played still says it was a short
   show({ ...round3, options });
   expect(screen.getByTestId("capped-note")).toHaveTextContent("Tested on fewer rounds: the rounds ran long, so the bot test stopped early.");
 });
+
+const side = (rate: number, ci: [number, number], borderline: boolean) => ({ a_win_rate: rate, a_win_ci95: ci, borderline });
+const borderlineCard = {
+  ...round1,
+  options: [
+    {
+      ...round1.options[1],
+      normal: side(0.52, [0.505, 0.535], false),
+      swapped: side(0.462, [0.447, 0.478], true),
+      borderline: true,
+    },
+    { ...round1.options[0], borderline: false },
+  ],
+} as FixRoundQuestion;
+
+test("a borderline card: the bar says Borderline and the rule 12 chip is marked with its hover", async () => {
+  show(borderlineCard);
+  const bars = Array.from(cards()[0].querySelectorAll("[data-fairness]"));
+  expect(bars.map((bar) => bar.getAttribute("data-fairness"))).toEqual(["Fair", "Borderline"]);
+  const chip = cards()[0].querySelector('[data-rule="12"]') as HTMLElement;
+  expect(chip).toHaveTextContent("12 Bots say fair · borderline");
+  fireEvent.focus(chip);
+  await waitFor(() =>
+    expect(tip()).toHaveTextContent("Fair on this test, but sides swapped could be 44.7%: another playtest may say unfair"),
+  );
+});
+
+test("a card that is not borderline has no mark", () => {
+  show(round1);
+  expect(cards()[1].querySelector('[data-rule="12"]')).not.toHaveTextContent("borderline");
+  expect(cards()[1]).not.toHaveTextContent("Borderline");
+});

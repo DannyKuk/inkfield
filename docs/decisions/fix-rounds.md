@@ -560,3 +560,45 @@ The paper sample's recorded snaps take 0.25 s each (the cover beside X 0.7 s).
 **Decision (2026-12-02; the user chose the tool reporting validation's own reason with no hint, the name `breaks` came out of review):** `rule_check` replied clean to spots that validation then refused (7 of the 11 refusals in the recorded runs had been checked first). Its reply now adds a `breaks` line, validation's own one-line reason, when the checked actions break a spot limit: on or under 2 m from a wall or cover, a new cover or wall under 4 m from a spawn or X, a move over the cap (also off the map and the `outside` answers). It reads the first reason validation gives (`check_spots` on the map the questions were asked on), so the tool and a later refusal say the same words. **Why `breaks`, not `refused`:** the round may still move a spot that is close enough ([snap](#a-refused-spot-snaps-to-the-nearest-valid-one-505)), so the proposal is not always refused; on the paper run 3 of 4 spot cases snap. The line states a fact that holds either way: this is the limit the spot breaks. A spot that is the wrong one, or too far to snap, is refused. No hint, no nearest spot and no snapping in the tool. The reply is otherwise unchanged and the tool's description text too. A rule made worse is still shown by the rules in the reply, not as `breaks`. Code: `FixTools.rule_check`. Tests: `test_fix_tools.py`, and `asked` reaching the tool in `test_fix_propose.py` and `test_fix_round.py`.
 
 **On the recordings (replay, re-recorded 2026-12-02):** 10 of the paper run's 26 `rule_check` replies and 2 of X near B's 15 carry `breaks`, none of no cover on A's 37. Validation then refuses 0 proposals in all three runs (paper 5 → 0, X near B 3 → 0). Only 3 recordings changed ([fix runs](../evals/fix-runs.md)).
+
+## A share near the fair line says borderline (#587) {#borderline}
+
+**Decision (user, 2026-12-03; reopens #323's "no third verdict" and #402 row 8 for the label only):** the UI draws the likely range, and a live card promised "Fair" where the re-test after approval said unfair. So a share near the band says **borderline**, and nothing else changes: the goal check, misses, ranking, "improves", the fence "hidden when more misses" test and the 35/65% far line stay on the point estimate. The map text Luna reads is not changed, so recorded runs replay unchanged at $0. Code: `is_borderline` and `is_borderline_bar` next to `is_fair` in `app/agent/playtest_stage.py`; the flag goes out with the playtest, the cards and the rule 12 message; the frontend only shows it.
+
+### The rule
+
+- A **bar** (team A's share as laid out, or with the sides swapped) is borderline when its likely range, the 95% range the bar draws, holds 45% or 55%. A range edge exactly on 45% or 55% counts.
+- A **play** is borderline when another playtest could flip its verdict. A fair play: either bar is borderline. An unfair play: every out-of-band bar is borderline, so none is clearly out. The pooled share lies between the two bars and is not drawn, so the two bars decide.
+- Only plays of **4000 rounds per side** get the label (`BORDERLINE_ROUNDS`): the playtest, the re-test and the fence plays. At 1000 per side (screening) the range is about ±3.1 points, so nearly every option near the band would be borderline. A capped play that played fewer rounds gets none.
+- No range, or no decided round on a side: no label.
+
+### What it shows
+
+| Where | Now | After |
+|---|---|---|
+| Bar word (Bots sheet, Playtest stage panel, cards) | Fair / Leans A / Leans B | **Borderline** on a borderline bar; number, range and dot stay |
+| "Bots say" | fair / leans B | fair (borderline) / leans B (borderline) |
+| Rule 12 chip on a card | Fixes 12 | Fixes 12, marked borderline; hover: "Fair on this test, but sides swapped could be 44.7%: another playtest may say unfair" |
+| Rule 12 message when it fails | the bots find it unfair: team A wins 44.9% ... | the bots find it unfair, but borderline: team A wins 44.9% ... |
+| Goal check, misses, ranking, "improves", fence hiding, far line | point estimate | unchanged |
+
+### Cases
+
+Ranges at 4000 per side; rows 4, 5, 7 and 8 use given numbers, not measured ones. These are the table of `test_borderline.py`.
+
+| # | Play | Now | After |
+|---|---|---|---|
+| 1 | Live card, whiteboard round 3: sides swapped 46.2% (44.7-47.8), the other shares in band | Fair, Fixes 12 | Borderline bar, chip "12 borderline", the card stays where it was |
+| 2 | Re-test after that approval: sides swapped 44.9% (43.4-46.5) | Leans B, rule 12 fails | Borderline bar, "leans B (borderline)". Still one miss, next round as before |
+| 3 | Paper recorded run, round 3 approved: 53.3 / 46.2 / 53.5%, swapped range about 44.7-47.7 | Fair, goal met | Goal still met, scene built; "fair (borderline)" |
+| 4 | 54.2% (52.6-55.7) | Fair | Borderline |
+| 5 | Range exactly touches an edge: 46.5% (45.0-48.0) | Fair | Borderline |
+| 6 | Just clear: 46.7% (45.2-48.2) | Fair | Fair. Limit: another playtest still says unfair about 1 time in 15 (row 1's 46.2%: about 1 in 7) |
+| 7 | Clearly out: 43.0% (41.5-44.5) | Leans B | Leans B, not borderline |
+| 8 | Near the far line: 35.3% (33.8-36.8) | Unfair, one miss | Same: the label is only about the 45-55 band |
+| 9 | Screening play, 1000 per side: 47.0% (43.9-50.1) | Ranked by the point estimate | Same, no label |
+| 10 | No decided round (all timed out) | "not measured", far | Same: no range, no label |
+
+Also in the tests: one out-of-band bar clearly out and the other borderline is not borderline; both out-of-band bars borderline is.
+
+Rejected: a clear card ranked before a borderline one (changes which card comes first, so recorded runs could approve another card), and counting a borderline fair play as one miss (reverses #323, makes the goal harder to reach and costs more Luna spend). A borderline card can still rank first by cost (row 1).

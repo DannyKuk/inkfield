@@ -5,6 +5,7 @@ import type { FixRoundQuestion } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import fixture from "./fix-round.fixture.json";
 import {
+  borderlineTip,
   botsShare,
   cardLanes,
   costText,
@@ -245,4 +246,23 @@ test("the change-cost hover quotes the base costs of the fix-round config", () =
   const wall = span(["add_wall", "shorten_wall", "open_gap", "remove_wall"]);
   expect(COST_TIP).toContain(`spawn ${value("move_spawn")}, X ${value("move_objective")}, cover ${cover}, wall ${wall}.`);
   expect(COST_TIP).toContain(`adds 1 for every ${value("metres_per_point")} m moved`);
+});
+
+const edge = (rate: number, ci: [number, number], borderline = false) => ({ a_win_rate: rate, a_win_ci95: ci, borderline });
+
+test("the rule 12 chip's borderline hover names the share that could flip", () => {
+  const swapped = edge(0.462, [0.447, 0.478], true);
+  expect(borderlineTip({ normal: edge(0.52, [0.505, 0.535]), swapped, borderline: true })).toBe(
+    "Fair on this test, but sides swapped could be 44.7%: another playtest may say unfair",
+  );
+  const normal = edge(0.542, [0.526, 0.557], true);
+  expect(borderlineTip({ normal, swapped: edge(0.5, [0.485, 0.515]), borderline: true })).toBe(
+    "Fair on this test, but as laid out could be 55.7%: another playtest may say unfair",
+  );
+});
+
+test("no borderline hover for a clear card or an older question", () => {
+  const clear = edge(0.5, [0.485, 0.515]);
+  expect(borderlineTip({ normal: clear, swapped: clear, borderline: false })).toBeNull();
+  expect(borderlineTip({ normal: clear, swapped: clear })).toBeNull();
 });

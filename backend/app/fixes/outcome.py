@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any
 
-from app.agent.playtest_stage import FAIR_BAND, is_fair
+from app.agent.playtest_stage import FAIR_BAND, is_borderline, is_fair
 from app.bots import PlaytestResult
 from app.fixes.config import load_config
 from app.rules.base import RuleResult
@@ -49,6 +49,7 @@ class Outcome:
     unfair: list[FairShare] = field(default_factory=list)  # the win shares outside the band
     next_round: int | None = None  # None: goal met, or the rounds are used up
     message: str = ""
+    borderline: bool = False  # the play fails the goal, but another playtest could pass it
 
     @property
     def failing_ids(self) -> list[int]:
@@ -82,26 +83,32 @@ def _rule_text(r: FailingRule, with_reason: bool) -> str:
     return f"rule {r.id} still fails ({detail})"
 
 
-def _bots_text(unfair: list[FairShare]) -> str:
+def _bots_text(unfair: list[FairShare], borderline: bool = False) -> str:
     worst = max(unfair, key=lambda s: 1.0 if s.rate is None else abs(s.rate - 0.5))
     lo, hi = (round(b * 100) for b in FAIR_BAND)
     if worst.rate is None:
         detail = f"no round was decided {worst.label}"
     else:
         detail = f"team A wins {_percent(worst.rate)} {worst.label}, fair is {lo}-{hi}%"
-    how = "far from fair" if _is_far(worst.rate) else "unfair"
+    how = (
+        "far from fair"
+        if _is_far(worst.rate)
+        else "unfair, but borderline"
+        if borderline
+        else "unfair"
+    )
     return f"rule {FAIRNESS_RULE_ID} still fails (the bots find it {how}: {detail})"
 
 
-def _failing_text(rules: list[FailingRule], unfair: list[FairShare]) -> str:
+def _failing_text(rules: list[FailingRule], unfair: list[FairShare], borderline: bool) -> str:
     parts = [_rule_text(r, i < REASONS_CAP) for i, r in enumerate(rules)]
     if unfair:
-        parts.append(_bots_text(unfair))
+        parts.append(_bots_text(unfair, borderline))
     return "; ".join(parts)
 
 
-def _message(done: int, rules: list[FailingRule], unfair: list[FairShare]) -> str:
-    what = _failing_text(rules, unfair)
+def _message(done: int, rules: list[FailingRule], unfair: list[FairShare], borderline: bool) -> str:
+    what = _failing_text(rules, unfair, borderline)
     if done >= LAST_ROUND:
         return f"No more rounds: {what}. The scene is built from this map."
     nxt = done + 1
@@ -115,13 +122,17 @@ def _message(done: int, rules: list[FailingRule], unfair: list[FairShare]) -> st
 
 
 def _shares(playtest: PlaytestResult | Mapping[str, Any]) -> PlaytestResult:
-    """A playtest report as the graph state keeps it, read like a result (only the shares)."""
+    """A playtest report as the graph state keeps it, read like a result (shares and ranges)."""
     if not isinstance(playtest, Mapping):
         return playtest
-    rate = SimpleNamespace
-    return rate(  # type: ignore[return-value]
-        normal=rate(a_win_rate=playtest["normal"]["a_win_rate"]),
-        swapped=rate(a_win_rate=playtest["swapped"]["a_win_rate"]),
+
+    def side(report: Mapping[str, Any]) -> SimpleNamespace:
+        return SimpleNamespace(a_win_rate=report["a_win_rate"], a_win_ci95=report.get("a_win_ci95"))
+
+    return SimpleNamespace(  # type: ignore[return-value]
+        rounds=playtest.get("rounds"),
+        normal=side(playtest["normal"]),
+        swapped=side(playtest["swapped"]),
         spawn_a_win_rate=playtest["spawn_a_win_rate"],
     )
 
@@ -162,7 +173,9 @@ def round_outcome(
     if met:
         return Outcome(True, message="The map is fair and every must rule passes.")
     nxt = rounds_done + 1 if rounds_done < LAST_ROUND else None
-    return Outcome(False, failing, unfair, nxt, _message(rounds_done, failing, unfair))
+    borderline = bool(unfair) and is_borderline(playtest)
+    message = _message(rounds_done, failing, unfair, borderline)
+    return Outcome(False, failing, unfair, nxt, message, borderline=borderline)
 
 
 def outcome_from_rules(

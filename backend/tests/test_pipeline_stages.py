@@ -226,7 +226,11 @@ def test_a_single_batch_is_what_the_bots_give_for_its_seed(monkeypatch: pytest.M
     assert report["batches"] == [{"seed": 5, "rounds": 6}]
     expected = run(mirrored(), rounds=6, seed=5).to_dict()
     del expected["seed"]
-    assert {k: v for k, v in report.items() if k not in ("batches", "fair")} == expected
+    for side in ("normal", "swapped"):
+        del report[side]["borderline"]
+    assert {k: v for k, v in report.items() if k not in ("batches", "fair", "borderline")} == (
+        expected
+    )
 
 
 @pytest.mark.real_stages

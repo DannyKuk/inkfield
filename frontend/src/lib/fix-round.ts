@@ -170,6 +170,23 @@ export function botsShare(today: Pick<TodayPlay, "normal" | "swapped" | "spawn_a
   return null;
 }
 
+/** Hover text for a fair card whose range holds a band edge; null when the card is not borderline. */
+export function borderlineTip(option: Pick<FixOption, "normal" | "swapped" | "borderline">): string | null {
+  if (!option.borderline) return null;
+  const bars = [
+    ["as laid out", option.normal],
+    ["sides swapped", option.swapped],
+  ] as const;
+  for (const [where, side] of bars) {
+    const range = side?.a_win_ci95;
+    const rate = side?.a_win_rate;
+    if (!side?.borderline || !range || typeof rate !== "number") continue;
+    const edge = rate < 0.5 ? range[0] : range[1];
+    return `Fair on this test, but ${where} could be ${(edge * 100).toFixed(1)}%: another playtest may say unfair`;
+  }
+  return null;
+}
+
 /** Kills near X as a whole percent; null when it was not measured. */
 export function killsText(share: number | null): string {
   return share === null ? "not measured" : `${Math.round(share * 100)}%`;

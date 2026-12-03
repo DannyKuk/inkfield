@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from app.agent.fix_contract import RETRY, Phase, fix_progress
+from app.agent.playtest_stage import is_borderline, is_borderline_bar
 from app.fixes.actions import ActionRefused, apply_actions, parse_actions
 from app.fixes.outcome import outcome_of
 from app.fixes.validate import check_spots
@@ -39,7 +40,11 @@ def check_layout(layout: dict[str, Any]) -> dict[str, Any]:
 def playtest(round_no: int) -> dict[str, Any]:
     """The sample playtest of that round: unfair, as in round 2, until the rounds are used up."""
     reports = _fixture("playtest")
-    return reports[min(round_no, 2) - 1] if round_no <= UNFAIR_ROUNDS else reports[-1]
+    report = reports[min(round_no, 2) - 1] if round_no <= UNFAIR_ROUNDS else reports[-1]
+    sides = {
+        a: {**report[a], "borderline": is_borderline_bar(report, a)} for a in ("normal", "swapped")
+    }
+    return {**report, **sides, "borderline": is_borderline(report)}
 
 
 def _scaled(action: dict[str, Any], layout: dict[str, Any]) -> dict[str, Any]:

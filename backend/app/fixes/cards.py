@@ -3,7 +3,8 @@
 import math
 from typing import Any
 
-from app.agent.playtest_stage import is_fair
+from app.agent.playtest_stage import is_borderline, is_borderline_bar, is_fair
+from app.bots import PlaytestResult
 from app.bots.playtest import SideResult
 from app.fixes.actions import FixAction
 from app.fixes.outcome import FAIRNESS_RULE_ID
@@ -114,9 +115,14 @@ def label(before: Layout, actions: list[FixAction]) -> str:
     return text[:1].upper() + text[1:]
 
 
-def _side(side: SideResult) -> dict[str, Any]:
+def _side(play: PlaytestResult, arrangement: str) -> dict[str, Any]:
+    side: SideResult = getattr(play, arrangement)
     ci = side.a_win_ci95
-    return {"a_win_rate": side.a_win_rate, "a_win_ci95": list(ci) if ci else None}
+    return {
+        "a_win_rate": side.a_win_rate,
+        "a_win_ci95": list(ci) if ci else None,
+        "borderline": is_borderline_bar(play, arrangement),
+    }
 
 
 def rules_of(option: Option) -> list[RuleResult]:
@@ -144,11 +150,12 @@ def card(
         "actions": [a.model_dump(mode="json", exclude_none=True) for a in option.actions],
         "before": before.model_dump(mode="json"),
         "after": option.layout.model_dump(mode="json"),
-        "normal": _side(play.normal),
-        "swapped": _side(play.swapped),
+        "normal": _side(play, "normal"),
+        "swapped": _side(play, "swapped"),
         "kills_near_x": play.kills_near_x,
         "capped": play.capped,
         "rounds_played": play.rounds,
         "fixes": fixes(option, failing_now),
+        "borderline": is_borderline(play),
         "reason": reason,
     }

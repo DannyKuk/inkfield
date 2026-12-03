@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { FairnessBar, FairnessKey, fairness, percent } from "./fairness-bar";
+import { FairnessBar, FairnessKey, barWord, fairness, percent } from "./fairness-bar";
 
 test.each([
   [0.5, "Fair"],
@@ -72,4 +72,24 @@ test("no decided rounds: no word, no dot, the band still there", () => {
 test("the key says what 50%, the fair band and the range mean", () => {
   render(<FairnessKey rounds={600} />);
   expect(screen.getByText(/50% is even\. Fair is 45-55%.*likely sits after 600 rounds\./)).toBeInTheDocument();
+});
+
+test("a borderline bar says Borderline instead of Fair or Leans, and keeps its number, range and dot", () => {
+  const { rerender } = render(<FairnessBar label="Sides swapped" rate={0.462} interval={[0.447, 0.478]} borderline />);
+  expect(screen.getByText("Borderline")).toBeInTheDocument();
+  expect(screen.queryByText("Fair")).not.toBeInTheDocument();
+  expect(screen.getByText("46.2%")).toBeInTheDocument();
+  expect(screen.getByText("likely 44.7-47.8%")).toBeInTheDocument();
+  expect(part("rate").style.left).toBe("46.2%");
+  rerender(<FairnessBar label="Sides swapped" rate={0.449} interval={[0.434, 0.465]} borderline />);
+  expect(screen.getByText("Borderline")).toBeInTheDocument();
+  expect(screen.queryByText("Leans B")).not.toBeInTheDocument();
+  rerender(<FairnessBar label="Sides swapped" rate={0.462} interval={[0.447, 0.478]} />);
+  expect(screen.getByText("Fair")).toBeInTheDocument();
+});
+
+test("a bar with no decided round is never borderline", () => {
+  expect(barWord(null, true)).toBeNull();
+  expect(barWord(0.5, true)).toBe("Borderline");
+  expect(barWord(0.5)).toBe("Fair");
 });

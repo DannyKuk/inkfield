@@ -24,6 +24,8 @@ export type FixRoundKind = "spawns" | "objective" | "obstacles" | "structure";
 export interface SideResult {
   a_win_rate: number | null;
   a_win_ci95: [number, number] | null;
+  /** The likely range holds 45% or 55%; absent in older runs. */
+  borderline?: boolean;
 }
 
 /** One change of a fix option: `action` plus that action's parameters in metres. */
@@ -49,6 +51,8 @@ export interface FixOption extends QuestionOption {
   rounds_played?: number | null;
   /** Ids of the rules that fail now and hold after the change. */
   fixes: number[];
+  /** Another playtest could flip the card's fair verdict; absent in older runs. */
+  borderline?: boolean;
   reason: string;
 }
 
@@ -208,6 +212,8 @@ export interface PlaytestSide {
   /** Null when every round was a draw. */
   a_win_rate: number | null;
   a_win_ci95: ConfidenceInterval | null;
+  /** The likely range holds 45% or 55%; only for 4000 rounds per side. */
+  borderline?: boolean;
   kills: number;
   kills_near_x: number | null;
   first_contact_s: number | null;
@@ -242,6 +248,8 @@ export interface Playtest {
   batches: { seed: number; rounds: number }[];
   /** All three win shares are in the fair band. */
   fair: boolean;
+  /** Another playtest could flip `fair`. */
+  borderline?: boolean;
 }
 
 export type SpawnSide = "spawn_a" | "spawn_b";

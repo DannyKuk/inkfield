@@ -357,6 +357,9 @@ export function createApi({ baseUrl = apiBaseUrl(), fetch: fetchFn }: ApiOptions
     createRunFromLayout: (layout: Layout) =>
       post<Run>("/runs", JSON.stringify({ layout }), { "Content-Type": "application/json" }),
     getRun: (id: string) => call<Run>(`/runs/${encodeURIComponent(id)}`),
+    /** The layout of one map version of the run (version 1 is what Read found). */
+    getLayoutVersion: (id: string, version: number) =>
+      call<Layout>(`/runs/${encodeURIComponent(id)}/layout/${version}`),
     answerRun: (id: string, interruptId: string, answer: string) =>
       post<Run>(
         `/runs/${encodeURIComponent(id)}/answer`,

@@ -25,7 +25,7 @@ import {
   type DetailKey,
 } from "@/lib/stage-details";
 import { useRoundHistory } from "@/lib/use-round-history";
-import type { RunResults } from "@/lib/use-run-results";
+import { useReadLayout, type RunResults } from "@/lib/use-run-results";
 import { themeLabel } from "@/lib/scene-view";
 
 const NAME: Record<DetailKey, string> = {
@@ -100,15 +100,12 @@ const Stale = ({ version }: { version: number }) => (
   <p className="text-xs text-muted-foreground">These are for map v{version}; the map has changed since.</p>
 );
 
-function ReadFound({ events, results }: { events: readonly RunEvent[]; results: RunResults }) {
-  const { layout } = results;
-  const found = useMemo(
-    () => (layout.data ? readFound(layout.data.layout, layout.data.versions, events) : null),
-    [layout.data, events],
-  );
+function ReadFound({ runId, events }: { runId: string; events: readonly RunEvent[] }) {
+  const read = useReadLayout(runId, events);
+  const found = useMemo(() => (read.data ? readFound(read.data, events) : null), [read.data, events]);
   if (!found) {
-    return layout.failed ? (
-      <Trouble title="The map couldn't be loaded" text="Check the connection and try again." onRetry={layout.retry} />
+    return read.failed ? (
+      <Trouble title="The map couldn't be loaded" text="Check the connection and try again." onRetry={read.retry} />
     ) : (
       <Wait />
     );
@@ -121,9 +118,6 @@ function ReadFound({ events, results }: { events: readonly RunEvent[]; results: 
         <Stat value={covers} label={covers === 1 ? "cover" : "covers"} />
         <Stat value={found.marks.join(" ")} label="one of each" />
       </div>
-      {found.changed && (
-        <p className="text-xs text-muted-foreground">Counts are for the map now (v{found.version}); fixes or edits changed it since Read.</p>
-      )}
       {covers > 0 && (
         <p className="text-sm text-muted-foreground">
           {found.fullCovers} full-height, {found.lowCovers} low.
@@ -453,7 +447,7 @@ export function StageDetails({
 
   let found: React.ReactNode;
   if (skipped) found = <Skipped stage={key} />;
-  else if (key === "read") found = <ReadFound events={events} results={results} />;
+  else if (key === "read") found = <ReadFound runId={runId} events={events} />;
   else if (key === "check") found = <CheckFound results={results} />;
   else if (key === "playtest") found = <PlaytestFound results={results} watch={watchRound} />;
   else if (key === "fix") found = <FixFound runId={runId} events={events} results={results} note={stage.note} />;

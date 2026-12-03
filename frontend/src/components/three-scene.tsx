@@ -22,6 +22,8 @@ export interface SceneProps {
   model: Object3D;
   /** Drawn on the model but never in the way: kill zones. */
   overlay?: Object3D | null;
+  /** Lies on the floor under everything else and is never in the way: the sketch photo. */
+  underlay?: Object3D | null;
   /** Background colour (sRGB hex); null keeps the canvas clear, so the page behind shows. */
   sky: string | null;
   mode: ViewMode;
@@ -64,9 +66,21 @@ export function OrbitRig({ box, top = false }: { box: Box3; top?: boolean }) {
 }
 
 // Orbit renders on demand; a change of colours or overlay must ask for a frame.
-function Redraw({ model, overlay, sky, tick }: { model: Object3D; overlay: Object3D | null; sky: string | null; tick?: number }) {
+function Redraw({
+  model,
+  overlay,
+  underlay,
+  sky,
+  tick,
+}: {
+  model: Object3D;
+  overlay: Object3D | null;
+  underlay: Object3D | null;
+  sky: string | null;
+  tick?: number;
+}) {
   const invalidate = useThree((state) => state.invalidate);
-  useEffect(() => invalidate(), [invalidate, model, overlay, sky, tick]);
+  useEffect(() => invalidate(), [invalidate, model, overlay, underlay, sky, tick]);
   return null;
 }
 
@@ -142,7 +156,7 @@ export function WalkRig({
 }
 
 // The Canvas, the lights and the camera controls; the toolbar and messages live in `ThreeViewer`.
-export default function ThreeScene({ model, overlay = null, sky, mode, redraw, onLockChange, lockRef }: SceneProps) {
+export default function ThreeScene({ model, overlay = null, underlay = null, sky, mode, redraw, onLockChange, lockRef }: SceneProps) {
   const box = useMemo(() => new Box3().setFromObject(model), [model]);
   const blocks = useMemo(() => {
     hideCollisionOnly(model);
@@ -160,8 +174,9 @@ export default function ThreeScene({ model, overlay = null, sky, mode, redraw, o
       <hemisphereLight args={["#ffffff", "#8c8c8c", 0.9]} />
       <directionalLight position={[40, 80, 60]} intensity={1.6} />
       <primitive object={model} />
+      {underlay && <primitive object={underlay} />}
       {overlay && <primitive object={overlay} />}
-      <Redraw model={model} overlay={overlay} sky={sky} tick={redraw} />
+      <Redraw model={model} overlay={overlay} underlay={underlay} sky={sky} tick={redraw} />
       {mode !== "walk" ? (
         <OrbitRig key={mode} box={box} top={mode === "top"} />
       ) : (

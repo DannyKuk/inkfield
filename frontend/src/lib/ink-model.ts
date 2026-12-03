@@ -126,7 +126,7 @@ export function wallFootprint(a: Point, b: Point): Point[] | null {
   ];
 }
 
-function fatLines(positions: number[], color: string, name: string): LineSegments2 {
+export function fatLines(positions: number[], color: string, name: string): LineSegments2 {
   const geometry = new LineSegmentsGeometry();
   geometry.setPositions(positions);
   const material = new LineMaterial({ color, linewidth: LINE_PX, toneMapped: false });

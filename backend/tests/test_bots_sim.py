@@ -364,3 +364,18 @@ def test_low_covers_that_overlap_or_touch_form_one_piece():
     ]
     labels = _pieces([np.asarray(s, dtype=np.float64) for s in shapes])
     assert [labels.index(k) for k in labels] == [0, 0, 0, 3, 3, 3, 6]
+
+
+def test_recording_a_round_does_not_change_it(digital: Arena) -> None:
+    for seed in range(4):
+        plain, kept = play_round(digital, seed), play_round(digital, seed, record=True)
+        assert (plain.winner, plain.how, plain.t, plain.kills) == (
+            kept.winner,
+            kept.how,
+            kept.t,
+            kept.kills,
+        )
+        assert kept.frames and kept.shots and len(kept.shots) == len(kept.frames)
+        assert plain.shots is None
+        hits = sum(hit for tick in kept.shots for _, _, hit in tick)
+        assert hits >= len(kept.kills)  # a kill takes HP hits

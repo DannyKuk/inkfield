@@ -25,6 +25,8 @@ export interface SceneProps {
   /** Background colour (sRGB hex); null keeps the canvas clear, so the page behind shows. */
   sky: string | null;
   mode: ViewMode;
+  /** Changes when something in `overlay` moved, so an on-demand frame is drawn. */
+  redraw?: number;
   onLockChange: (locked: boolean) => void;
   /** Filled in walk mode with a function that captures the mouse. */
   lockRef: RefObject<(() => void) | null>;
@@ -62,9 +64,9 @@ export function OrbitRig({ box, top = false }: { box: Box3; top?: boolean }) {
 }
 
 // Orbit renders on demand; a change of colours or overlay must ask for a frame.
-function Redraw({ model, overlay, sky }: { model: Object3D; overlay: Object3D | null; sky: string | null }) {
+function Redraw({ model, overlay, sky, tick }: { model: Object3D; overlay: Object3D | null; sky: string | null; tick?: number }) {
   const invalidate = useThree((state) => state.invalidate);
-  useEffect(() => invalidate(), [invalidate, model, overlay, sky]);
+  useEffect(() => invalidate(), [invalidate, model, overlay, sky, tick]);
   return null;
 }
 
@@ -140,7 +142,7 @@ export function WalkRig({
 }
 
 // The Canvas, the lights and the camera controls; the toolbar and messages live in `ThreeViewer`.
-export default function ThreeScene({ model, overlay = null, sky, mode, onLockChange, lockRef }: SceneProps) {
+export default function ThreeScene({ model, overlay = null, sky, mode, redraw, onLockChange, lockRef }: SceneProps) {
   const box = useMemo(() => new Box3().setFromObject(model), [model]);
   const blocks = useMemo(() => {
     hideCollisionOnly(model);
@@ -159,7 +161,7 @@ export default function ThreeScene({ model, overlay = null, sky, mode, onLockCha
       <directionalLight position={[40, 80, 60]} intensity={1.6} />
       <primitive object={model} />
       {overlay && <primitive object={overlay} />}
-      <Redraw model={model} overlay={overlay} sky={sky} />
+      <Redraw model={model} overlay={overlay} sky={sky} tick={redraw} />
       {mode !== "walk" ? (
         <OrbitRig key={mode} box={box} top={mode === "top"} />
       ) : (

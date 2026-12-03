@@ -11,6 +11,7 @@ import { RoundHistory } from "@/components/round-history";
 import { StageDetails } from "@/components/stage-details";
 import { StageTimeline } from "@/components/stage-timeline";
 import { ThreePanel } from "@/components/three-panel";
+import { WatchRound } from "@/components/watch-round";
 import { createApi, type FixRoundQuestion, type OpeningsQuestion } from "@/lib/api";
 import { editLock } from "@/lib/editor/edit-lock";
 import { deriveFixRound } from "@/lib/fix-progress";
@@ -75,7 +76,14 @@ export function RunView({ runId }: { runId: string }) {
               openStage={openStage}
               onOpenStage={blocked ? undefined : setOpenStage}
             />
-            <StageDetails runId={runId} events={run.events} results={results} open={blocked ? null : openStage} onClose={closeStage} />
+            <StageDetails
+              runId={runId}
+              events={run.events}
+              results={results}
+              open={blocked ? null : openStage}
+              onClose={closeStage}
+              watchRound={<WatchRound runId={runId} results={results} interrupt={question?.interrupt_id} />}
+            />
           </>
         }
         tray={

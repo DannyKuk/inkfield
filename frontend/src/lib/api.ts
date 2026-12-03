@@ -219,6 +219,42 @@ export interface Playtest {
   fair: boolean;
 }
 
+export type SpawnSide = "spawn_a" | "spawn_b";
+type Point2 = [number, number];
+
+/** A round the playtest played, offered to watch; `id` goes to `getRoundFrames`. */
+export interface RoundPick {
+  id: string;
+  /** The spawn marker the winning team started at; null for a draw. */
+  winner: SpawnSide | null;
+  how: "elimination" | "capture" | "timeout";
+  seconds: number;
+  kills: number;
+}
+
+export interface Rounds {
+  layout_version: number;
+  rounds: RoundPick[];
+}
+
+/** One round, frame by frame: where each of the ten bots stood, in metres on the drawing. */
+export interface RoundFrames {
+  id: string;
+  layout_version: number;
+  winner: SpawnSide | null;
+  how: RoundPick["how"];
+  seconds: number;
+  plans: Partial<Record<SpawnSide, string>>;
+  /** The second of each frame. */
+  times: number[];
+  bots: { side: SpawnSide; role: string; /** First frame it is dead in. */ died: number | null }[];
+  /** `frames[k][i]`: bot `i` in frame `k`. */
+  frames: Point2[][];
+  shots: { frame: number; shooter: number; target: number; hit: boolean }[];
+  /** `by`: the bot whose hit took its last HP. */
+  kills: { frame: number; bot: number; pos: Point2; by?: number | null }[];
+}
+
 export type SceneFile = "glb" | "preview";
 
 /** The scene in one theme; the paths are on the API (`sceneFileUrl` makes full URLs). */
@@ -347,6 +383,11 @@ export function createApi({ baseUrl = apiBaseUrl(), fetch: fetchFn }: ApiOptions
     getCheck: (id: string) => call<Check>(`/runs/${encodeURIComponent(id)}/check`),
     /** Bot numbers of the last played layout; `not_ready` before the playtest ran. */
     getPlaytest: (id: string) => call<Playtest>(`/runs/${encodeURIComponent(id)}/playtest`),
+    /** A few rounds of the last playtest to watch, a win for each side among them. */
+    getRounds: (id: string) => call<Rounds>(`/runs/${encodeURIComponent(id)}/rounds`),
+    /** One of those rounds, replayed from its seed; the same id gives the same frames. */
+    getRoundFrames: (id: string, round: string) =>
+      call<RoundFrames>(`/runs/${encodeURIComponent(id)}/rounds/${encodeURIComponent(round)}/frames`),
     /** Full URL of the sheet picture the reader read, as wide as the map; a 404 when the run has none. */
     sketchUrl: (id: string) => `${root}/runs/${encodeURIComponent(id)}/sketch.png`,
     /** The built scene; `not_ready` until the scene stage is done. */

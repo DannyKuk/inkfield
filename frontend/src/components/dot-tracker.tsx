@@ -4,7 +4,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, type MutableRefObject } from "react";
 import { Vector3, type Camera, type PerspectiveCamera } from "three";
 import type { InkDot } from "@/lib/ink-notes";
-import { noteColumn } from "@/lib/scene-view";
+import { freeBands, pictureShift } from "@/lib/scene-view";
 
 const point = new Vector3();
 
@@ -42,24 +42,23 @@ export function DotTracker({ dots, boxes }: { dots: readonly InkDot[]; boxes: Mu
   return null;
 }
 
-/** How far right the picture moves so the model is centred in the part of the panel the notes list leaves free. */
-export function viewShift(width: number, shift: boolean): number {
-  return shift ? noteColumn(width) / 2 : 0;
-}
-
-/** Shifts the camera's picture right by `viewShift` without moving the camera, so orbiting still turns about the model. */
-export function ViewOffset({ shift }: { shift: boolean }) {
+/**
+ * Shifts the camera's picture without moving the camera (so orbiting still turns about the model): centred in the
+ * panel minus the toolbar and hint bands, and minus the notes column while `columnShown`.
+ */
+export function ViewOffset({ frame, columnShown }: { frame: { top: number; bottom: number }; columnShown: boolean }) {
   const camera = useThree((state) => state.camera) as PerspectiveCamera;
   const width = useThree((state) => state.size.width);
   const height = useThree((state) => state.size.height);
   const invalidate = useThree((state) => state.invalidate);
+  const { top, bottom } = frame;
   useLayoutEffect(() => {
     if (!camera.isPerspectiveCamera) return;
-    const px = viewShift(width, shift);
-    if (px > 0) camera.setViewOffset(width, height, -px, 0, width, height);
+    const shift = pictureShift(freeBands(width, height, { top, bottom }), columnShown);
+    if (shift.x || shift.y) camera.setViewOffset(width, height, -shift.x, -shift.y, width, height);
     else camera.clearViewOffset();
     invalidate();
-  }, [camera, width, height, shift, invalidate]);
+  }, [camera, width, height, top, bottom, columnShown, invalidate]);
   useLayoutEffect(
     () => () => {
       if (camera.isPerspectiveCamera) camera.clearViewOffset();

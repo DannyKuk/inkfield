@@ -10,8 +10,9 @@ import {
   FOV_DEG,
   hideCollisionOnly,
   keepInside,
+  framedPose,
+  freeBands,
   markerPosition,
-  noteColumn,
   orbitPose,
   solids,
   topPose,
@@ -30,9 +31,9 @@ export interface SceneProps {
   /** The failed rules' own spots: their boxes (page elements, by key) are moved onto them each frame. */
   dots?: readonly InkDot[];
   dotBoxes?: MutableRefObject<Map<string, HTMLElement>>;
-  /** The default camera keeps the panel's left column free of the model, for the notes list. */
-  noteColumn?: boolean;
-  /** The notes list is on screen: the model is centred in the rest of the panel. */
+  /** The run view's toolbar and hint bands (px): the default camera keeps them and the notes column free of the model. */
+  frame?: { top: number; bottom: number };
+  /** The notes list may be on screen: the model is centred right of its column. */
   notesShown?: boolean;
   /** Background colour (sRGB hex); null keeps the canvas clear, so the page behind shows. */
   sky: string | null;
@@ -52,13 +53,16 @@ const BACK = ["KeyS", "ArrowDown"];
 const LEFT = ["KeyA", "ArrowLeft"];
 const RIGHT = ["KeyD", "ArrowRight"];
 
-export function OrbitRig({ box, top = false, column = false }: { box: Box3; top?: boolean; column?: boolean }) {
+export function OrbitRig({ box, top = false, frame }: { box: Box3; top?: boolean; frame?: { top: number; bottom: number } }) {
   const camera = useThree((state) => state.camera);
   const invalidate = useThree((state) => state.invalidate);
-  const kept = useThree((state) => (column ? noteColumn(state.size.width) : 0));
-  const aspect = useThree((state) => (state.size.width - kept) / Math.max(state.size.height, 1));
-  // Fixed at start, so a look switch keeps the view; it leaves the column free whether or not the notes have come yet.
-  const [pose] = useState(() => (top ? topPose(box, aspect) : orbitPose(box, aspect, kept > 0)));
+  const width = useThree((state) => state.size.width);
+  const height = useThree((state) => Math.max(state.size.height, 1));
+  // Fixed at start, so a look switch keeps the view; it keeps the bands free whether or not the notes have come yet.
+  const [pose] = useState(() => {
+    if (frame) return framedPose(box, width, height, freeBands(width, height, frame), top);
+    return top ? topPose(box, width / height) : orbitPose(box, width / height);
+  });
   const extent = Math.max(...box.getSize(new Vector3()).toArray());
 
   useLayoutEffect(() => {
@@ -167,7 +171,7 @@ export function WalkRig({
 }
 
 // The Canvas, the lights and the camera controls; the toolbar and messages live in `ThreeViewer`.
-export default function ThreeScene({ model, overlay = null, underlay = null, dots = [], dotBoxes, noteColumn: column = false, notesShown = false, sky, mode, redraw, onLockChange, lockRef }: SceneProps) {
+export default function ThreeScene({ model, overlay = null, underlay = null, dots = [], dotBoxes, frame, notesShown = false, sky, mode, redraw, onLockChange, lockRef }: SceneProps) {
   const box = useMemo(() => new Box3().setFromObject(model), [model]);
   const blocks = useMemo(() => {
     hideCollisionOnly(model);
@@ -186,12 +190,12 @@ export default function ThreeScene({ model, overlay = null, underlay = null, dot
       <directionalLight position={[40, 80, 60]} intensity={1.6} />
       <primitive object={model} />
       {dotBoxes && dots.length > 0 && <DotTracker dots={dots} boxes={dotBoxes} />}
-      {column && <ViewOffset shift={notesShown && mode !== "walk"} />}
+      {frame && mode !== "walk" && <ViewOffset frame={frame} columnShown={notesShown} />}
       {underlay && <primitive object={underlay} />}
       {overlay && <primitive object={overlay} />}
       <Redraw model={model} overlay={overlay} underlay={underlay} sky={sky} tick={redraw} />
       {mode !== "walk" ? (
-        <OrbitRig key={mode} box={box} top={mode === "top"} column={column} />
+        <OrbitRig key={mode} box={box} top={mode === "top"} frame={frame} />
       ) : (
         <WalkRig box={box} blocks={blocks} spawn={spawn} onLockChange={onLockChange} lockRef={lockRef} />
       )}

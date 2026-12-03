@@ -4,7 +4,7 @@ import { Box3, BoxGeometry, Group, Mesh, PerspectiveCamera, Vector3 } from "thre
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ViewOffset } from "./dot-tracker";
 import ThreeScene, { OrbitRig, WalkRig } from "./three-scene";
-import { NOTE_COLUMN_PX, orbitPose, topPose } from "@/lib/scene-view";
+import { framedPose, freeBands, NOTE_COLUMN_PX, orbitPose, topPose } from "@/lib/scene-view";
 
 // jsdom has no WebGL. The r3f hooks give a fake camera and canvas size and keep the frame callback; the
 // Canvas keeps its props (the scene tree) instead of drawing; the pointer-lock controls bind their click
@@ -239,38 +239,43 @@ test("Orbit and Top are separate rigs, so switching between them starts the new 
   expect(tree().some((n) => n.type === WalkRig)).toBe(true);
 });
 
-test("with a notes column the orbit and top rigs fit the model into the rest of the panel; too narrow, they keep none", () => {
+const FRAME = { top: 48, bottom: 44 };
+
+test("with the run view's frame the orbit and top rigs keep the column and bands free; without it they are as before", () => {
   fake.size = { width: 1030, height: 320 };
-  const { unmount } = render(<OrbitRig box={box} column />);
-  const free = (1030 - NOTE_COLUMN_PX) / 320;
-  expect(camera().position.toArray()).toEqual(orbitPose(box, free, true).position.toArray());
+  const bands = freeBands(1030, 320, FRAME);
+  const { unmount } = render(<OrbitRig box={box} frame={FRAME} />);
+  expect(camera().position.toArray()).toEqual(framedPose(box, 1030, 320, bands).position.toArray());
   unmount();
-  render(<OrbitRig box={box} top column />);
-  expect(camera().position.toArray()).toEqual(topPose(box, free).position.toArray());
+  fake.camera = new PerspectiveCamera();
+  render(<OrbitRig box={box} top frame={FRAME} />);
+  expect(camera().position.toArray()).toEqual(framedPose(box, 1030, 320, bands, true).position.toArray());
   fake.camera = new PerspectiveCamera();
   fake.size = { width: 400, height: 800 };
-  render(<OrbitRig box={box} column />);
+  render(<OrbitRig box={box} />);
   expect(camera().position.toArray()).toEqual(orbitPose(box, 0.5).position.toArray());
 });
 
-test("with the notes shown the picture shifts right by half the column, and back when they hide", () => {
+test("the picture shifts right by half the column while the list may show, and for the bands always; it is cleared on leaving", () => {
   fake.size = { width: 1030, height: 320 };
-  const { rerender, unmount } = render(<ViewOffset shift />);
-  expect(camera().view).toMatchObject({ enabled: true, offsetX: -NOTE_COLUMN_PX / 2, fullWidth: 1030, width: 1030 });
-  rerender(<ViewOffset shift={false} />);
+  const { rerender, unmount } = render(<ViewOffset frame={FRAME} columnShown />);
+  expect(camera().view).toMatchObject({ enabled: true, offsetX: -NOTE_COLUMN_PX / 2, offsetY: -2, fullWidth: 1030, width: 1030 });
+  rerender(<ViewOffset frame={FRAME} columnShown={false} />);
+  expect(camera().view).toMatchObject({ enabled: true, offsetX: -0, offsetY: -2 });
+  rerender(<ViewOffset frame={{ top: 44, bottom: 44 }} columnShown={false} />);
   expect(camera().view?.enabled ?? false).toBe(false);
-  rerender(<ViewOffset shift />);
+  rerender(<ViewOffset frame={FRAME} columnShown />);
   unmount();
   expect(camera().view?.enabled ?? false).toBe(false);
 });
 
-test("only a scene with a notes column shifts its picture, and never while walking", () => {
+test("only a scene with the run view's frame shifts its picture, and never while walking", () => {
   const offset = () => tree().find((n) => n.type === ViewOffset);
-  const { rerender } = render(scene({ noteColumn: true, notesShown: true }));
-  expect(offset()?.props.shift).toBe(true);
-  expect(tree().find((n) => n.type === OrbitRig)?.props.column).toBe(true);
-  rerender(scene({ noteColumn: true, notesShown: true, mode: "walk" }));
-  expect(offset()?.props.shift).toBe(false);
+  const { rerender } = render(scene({ frame: FRAME, notesShown: true }));
+  expect(offset()?.props).toMatchObject({ frame: FRAME, columnShown: true });
+  expect(tree().find((n) => n.type === OrbitRig)?.props.frame).toBe(FRAME);
+  rerender(scene({ frame: FRAME, notesShown: true, mode: "walk" }));
+  expect(offset()).toBeUndefined();
   rerender(scene({ notesShown: true }));
   expect(offset()).toBeUndefined();
 });

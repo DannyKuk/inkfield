@@ -32,7 +32,8 @@ const HINTS: Record<ViewMode, string> = {
   top: "Top view: drag to turn, scroll to zoom.",
   walk: "WASD to move, mouse to look, Esc to stop.",
 };
-const CHIP = "rounded-sm border border-foreground bg-card text-foreground shadow-sheet-sm";
+const HINT_BAND_PX = 44; // the hint under the model and a gap; the notes list ends here too (bottom-11)
+const CHIP ="rounded-sm border border-foreground bg-card text-foreground shadow-sheet-sm";
 const SHEET = "border border-foreground bg-card text-card-foreground shadow-sheet";
 
 /** Fullscreen for one element; `supported` is false where the browser has none (iPhone Safari). */
@@ -212,6 +213,11 @@ export default function ThreeViewer({
   // Not while walking: the camera is then in the map, and a dot would stand in the way.
   const shownNotes = showNotes && mode !== "walk" ? notes : [];
   const shownDots = showNotes && mode !== "walk" ? dots : [];
+  // Rules are gone for a moment (a card's After preview, a check pending after an edit): keep the last answer so the model stays put.
+  const [hadNotes, setHadNotes] = useState(false);
+  if (rules && size && hadNotes !== notes.length > 0) setHadNotes(notes.length > 0);
+  const listMayShow = showNotes && mode !== "walk" && (rules && size ? notes.length > 0 : hadNotes);
+  const frame = useMemo(() => ({ top: toolbarPx + 16, bottom: HINT_BAND_PX }), [toolbarPx]);
 
   const modelOf = (name: string | null) => (name === INK ? ink : name ? (loaded[fileKey(name)] ?? null) : null);
   const onScreen = modelOf(shown) ? shown : modelOf(before) ? before : themes.find((t) => loaded[fileKey(t.name)])?.name ?? null;
@@ -277,8 +283,8 @@ export default function ThreeViewer({
             underlay={onScreen === INK && showSketch ? sketchFloor : null}
             dots={shownDots}
             dotBoxes={dotBoxes}
-            noteColumn
-            notesShown={shownNotes.length > 0}
+            frame={frame}
+            notesShown={listMayShow}
             sky={sky}
             mode={mode}
             onLockChange={setLocked}

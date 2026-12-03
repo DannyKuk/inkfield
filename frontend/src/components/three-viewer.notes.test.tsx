@@ -11,8 +11,14 @@ vi.mock("@/lib/use-sketch-floor", async (original) => ({
   useSketchTexture: () => null,
 }));
 vi.mock("@/components/three-scene", () => ({
-  default: ({ dots, noteColumn, notesShown }: { dots: unknown[]; noteColumn?: boolean; notesShown?: boolean }) => (
-    <div data-testid="scene" data-dots={dots.length} data-column={String(!!noteColumn)} data-shown={String(!!notesShown)} />
+  default: ({ dots, frame, notesShown }: { dots: unknown[]; frame?: { top: number; bottom: number }; notesShown?: boolean }) => (
+    <div
+      data-testid="scene"
+      data-dots={dots.length}
+      data-column={String(!!frame)}
+      data-frame={frame ? `${frame.top},${frame.bottom}` : ""}
+      data-shown={String(!!notesShown)}
+    />
   ),
 }));
 
@@ -141,4 +147,36 @@ test("every failed rule has a dot at its own spot, and a click on it picks the r
   expect(onPickRule).toHaveBeenCalledWith(1);
   rerender(<ThreeViewer runId="r1" layout={LAYOUT} rules={far} pickedRule={1} onPickRule={onPickRule} />);
   expect(screen.getByRole("button", { name: "Rule 1 is here (must)" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the camera keeps the toolbar's band (under its measured height) and the hint's band free", () => {
+  render(<ThreeViewer runId="r1" layout={LAYOUT} rules={RULES} />);
+  expect(scene()).toHaveAttribute("data-frame", "48,44"); // jsdom measures nothing: one 32 px toolbar row
+});
+
+test("the model stays put while rules are away for a moment: a card's After preview, or a check pending after an edit", () => {
+  const { rerender } = render(<ThreeViewer runId="r1" layout={LAYOUT} rules={RULES} />);
+  expect(scene()).toHaveAttribute("data-shown", "true");
+  rerender(<ThreeViewer runId="r1" layout={LAYOUT} rules={null} />); // hovering a fix card
+  expect(lines()).toHaveLength(0);
+  expect(scene()).toHaveAttribute("data-shown", "true");
+  const edited: Layout = { ...LAYOUT, walls: LAYOUT.walls.slice(1) };
+  rerender(<ThreeViewer runId="r1" layout={edited} rules={null} />); // edited, its check not back yet
+  expect(scene()).toHaveAttribute("data-shown", "true");
+  rerender(<ThreeViewer runId="r1" layout={edited} rules={[rule(2, { passed: true })]} />); // the check: all passing
+  expect(scene()).toHaveAttribute("data-shown", "false");
+  rerender(<ThreeViewer runId="r1" layout={edited} rules={null} />);
+  expect(scene()).toHaveAttribute("data-shown", "false");
+});
+
+test("before any rules have come there is no column shift; the Notes switch and walking take it away", () => {
+  const { rerender } = render(<ThreeViewer runId="r1" layout={LAYOUT} rules={null} />);
+  expect(scene()).toHaveAttribute("data-shown", "false");
+  rerender(<ThreeViewer runId="r1" layout={LAYOUT} rules={RULES} />);
+  expect(scene()).toHaveAttribute("data-shown", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Notes" }));
+  expect(scene()).toHaveAttribute("data-shown", "false");
+  fireEvent.click(screen.getByRole("button", { name: "Notes" }));
+  fireEvent.click(screen.getByRole("button", { name: "Walk" }));
+  expect(scene()).toHaveAttribute("data-shown", "false");
 });

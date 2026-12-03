@@ -84,7 +84,7 @@ Purpose: start a run from a photo of a sketch or one of the two samples. The ske
 |  Or try a sample                                                   |
 |  +---------------------------+   +---------------------------+     |
 |  | [thumb: whiteboard-sketch]|   | [thumb: tablet-sketch]    |     |
-|  | Whiteboard sketch         |   | Digital sketch            |     |
+|  | Whiteboard sketch         |   | Tablet sketch             |     |
 |  | [ Use this sample ]       |   | [ Use this sample ]       |     |
 |  +---------------------------+   +---------------------------+     |
 |                                                                    |

@@ -171,45 +171,47 @@ export function MapEditor({
     <section ref={rootRef} aria-label="Map editor" className="@container flex flex-col gap-3">
       <TooltipProvider>
         <div inert={saving} className="flex flex-wrap items-center justify-between gap-2">
-          <ToggleGroup
-            aria-label="Tools"
-            variant="outline"
-            spacing={1}
-            value={[state.tool]}
-            onValueChange={(value) => {
-              const tool = value[0] as Tool | undefined;
-              if (tool) setState(setTool(state, tool));
-            }}
-          >
-            {TOOLS.map(({ tool, label, name, hint }) => (
-              <Tooltip key={tool}>
-                <TooltipTrigger render={<ToggleGroupItem value={tool} aria-label={name} />}>{label}</TooltipTrigger>
-                <TooltipContent>
-                  {name} ({TOOL_KEYS[tool]}): {hint}
-                </TooltipContent>
-              </Tooltip>
-            ))}
-          </ToggleGroup>
-          <ToggleGroup
-            aria-label="Height"
-            variant="outline"
-            spacing={1}
-            disabled={heightTool === null}
-            value={heightTool ? [state.heights[heightTool]] : []}
-            onValueChange={(value) => {
-              const height = value[0] as Height | undefined;
-              if (height) setState(setHeight(state, height));
-            }}
-          >
-            {HEIGHTS.map(({ height, label, hint }) => (
-              <Tooltip key={height}>
-                <TooltipTrigger render={<ToggleGroupItem value={height} aria-label={label} />}>{label}</TooltipTrigger>
-                <TooltipContent>
-                  {label} ({HEIGHT_KEYS[height]}): {hint}
-                </TooltipContent>
-              </Tooltip>
-            ))}
-          </ToggleGroup>
+          <div className="flex flex-wrap items-center gap-2">
+            <ToggleGroup
+              aria-label="Tools"
+              variant="outline"
+              spacing={1}
+              value={[state.tool]}
+              onValueChange={(value) => {
+                const tool = value[0] as Tool | undefined;
+                if (tool) setState(setTool(state, tool));
+              }}
+            >
+              {TOOLS.map(({ tool, label, name, hint }) => (
+                <Tooltip key={tool}>
+                  <TooltipTrigger render={<ToggleGroupItem value={tool} aria-label={name} />}>{label}</TooltipTrigger>
+                  <TooltipContent>
+                    {name} ({TOOL_KEYS[tool]}): {hint}
+                  </TooltipContent>
+                </Tooltip>
+              ))}
+            </ToggleGroup>
+            <ToggleGroup
+              aria-label="Height"
+              variant="outline"
+              spacing={1}
+              disabled={heightTool === null}
+              value={heightTool ? [state.heights[heightTool]] : []}
+              onValueChange={(value) => {
+                const height = value[0] as Height | undefined;
+                if (height) setState(setHeight(state, height));
+              }}
+            >
+              {HEIGHTS.map(({ height, label, hint }) => (
+                <Tooltip key={height}>
+                  <TooltipTrigger render={<ToggleGroupItem value={height} aria-label={label} />}>{label}</TooltipTrigger>
+                  <TooltipContent>
+                    {label} ({HEIGHT_KEYS[height]}): {hint}
+                  </TooltipContent>
+                </Tooltip>
+              ))}
+            </ToggleGroup>
+          </div>
           <div className="flex items-center gap-1" role="group" aria-label="History">
             <Tooltip>
               <TooltipTrigger

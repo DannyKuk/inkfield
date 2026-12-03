@@ -89,11 +89,14 @@ test("a HEIC photo with no type is accepted by its name", async () => {
 test("a file of the wrong type or size is refused without calling the server", () => {
   render(<StartPage />);
   chooseFile(new File(["x"], "notes.pdf", { type: "application/pdf" }));
-  expect(screen.getByRole("alert")).toHaveTextContent("This file type isn't supported (PNG, JPG or HEIC).");
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Use a PNG, JPG or HEIC photo of your sketch. notes.pdf is a PDF file.",
+  );
   const big = new File(["x"], "big.png", { type: "image/png" });
   Object.defineProperty(big, "size", { value: 16 * 1024 * 1024 });
   chooseFile(big);
-  expect(screen.getByRole("alert")).toHaveTextContent("The file is larger than 15 MB.");
+  expect(screen.getByRole("alert")).toHaveTextContent("The photo is larger than 15 MB.");
+  expect(screen.getByRole("alert")).toHaveTextContent("big.png is 16 MB.");
   expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
   expect(fetchMock).not.toHaveBeenCalled();
 });
@@ -125,7 +128,7 @@ test("a failed upload shows an error and Try again starts it once more", async (
   render(<StartPage />);
   chooseFile(new File(["x"], "sketch.jpg", { type: "image/jpeg" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Upload failed. Check the connection and try again.",
+    "The upload didn't go through.",
   );
   expect(screen.getByRole("button", { name: "Choose photo" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -137,7 +140,8 @@ test("a server refusal is explained in plain words", async () => {
   render(<StartPage />);
   chooseFile(new File(["x"], "sketch.png", { type: "image/png" }));
   const alert = await screen.findByRole("alert");
-  expect(alert).toHaveTextContent("This file type isn't supported");
+  expect(alert).toHaveTextContent("This file type isn't supported.");
+  expect(alert).toHaveTextContent("sketch.png isn't a photo the server can read.");
   expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
 });
 

@@ -66,7 +66,7 @@ The app shell from #36, filled in.
 
 ## 1. Upload and sample picker (#76)
 
-Purpose: start a run from a photo of a sketch or one of the two samples.
+Purpose: start a run from a photo of a sketch or one of the two samples. The sketch below is the first version; the current layout is in "Start and draw pages (#468)".
 
 ```
 +--------------------------------------------------------------------+

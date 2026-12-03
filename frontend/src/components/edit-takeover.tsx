@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { EditorPreview } from "@/components/editor-preview";
+import { EditorPreview } from "@/components/editor-preview-lazy";
 import { MapEditor } from "@/components/map-editor";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { createApi, type RunEvent } from "@/lib/api";

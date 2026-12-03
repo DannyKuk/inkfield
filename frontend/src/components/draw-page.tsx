@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { EditorPreview } from "@/components/editor-preview";
+import { EditorPreview } from "@/components/editor-preview-lazy";
 import { MapEditor } from "@/components/map-editor";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";

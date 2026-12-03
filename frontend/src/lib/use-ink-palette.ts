@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { readInkPalette, type InkPalette } from "@/lib/ink-model";
+import { LIGHT_INK, readInkPalette, type InkPalette } from "@/lib/ink-model";
 
 /** The page's ink colours, read again when the light/dark class on the page changes. */
 export function useInkPalette(): InkPalette {
-  const [palette, setPalette] = useState(readInkPalette);
+  const [palette, setPalette] = useState(() => (typeof document === "undefined" ? LIGHT_INK : readInkPalette()));
   useEffect(() => {
     const observer = new MutationObserver(() =>
       setPalette((was) => {

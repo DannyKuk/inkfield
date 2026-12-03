@@ -353,7 +353,7 @@ def test_idle_workers_report_each_finished_part_not_only_each_option(base):
     assert done == sorted(done) and done[0] == 0 and done[-1] == total
     assert {p.bot_rounds_total for p in seen} == {total}
     assert len(done) > options + 1  # parts of an option, between its start and its end
-    assert all(p.option == min(p.bot_rounds_done // 240 + 1, options) for p in seen)
+    assert all(p.option is None for p in seen)  # side by side: no single option is in play
 
 
 def test_the_retest_uses_fresh_seeds_and_its_numbers_are_the_cards(base, fake):

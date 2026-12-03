@@ -70,10 +70,11 @@ class Option:
 
 @dataclass(frozen=True)
 class BotProgress:
-    """Where the bots are: `option` is the one being played, rounds are the phase's."""
+    """Where the bots are: rounds are the phase's, `option` the one being played, or None when
+    the options play side by side."""
 
     phase: str  # "testing" or "retest"
-    option: int
+    option: int | None
     options: int
     bot_rounds_done: int
     bot_rounds_total: int
@@ -438,7 +439,7 @@ class BotRound:
 
         def report(done: int) -> None:
             if on_progress:
-                option = min(done // per_option + 1, n)
+                option = None if self.workers > 1 else min(done // per_option + 1, n)
                 on_progress(BotProgress(phase, option, n, done, n * per_option))
 
         if not layouts:

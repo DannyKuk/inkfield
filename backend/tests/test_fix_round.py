@@ -358,7 +358,9 @@ def test_the_round_says_what_it_is_doing_in_order(cfg, current, bots):
     assert lines[0] == asking_line(False)
     assert "Idea: move spawn B 6 m right" in lines
     assert asking_line(True) in lines
-    assert lines.index("Bots are playing 3 options side by side") < lines.index(asking_line(True))
+    assert lines.index("Bots are playing 3 options one after another") < lines.index(
+        asking_line(True)
+    )
     assert lines[-1] == "Re-test done: 3 options played again"
     assert any(line.startswith("Playing the best 3 options again") for line in lines)
     for event in events:

@@ -20,7 +20,9 @@ function detail(view: FixRoundView, phase: FixPhase, state: StepState): string {
   }
   if (state !== "active") return ""; // the option counter belongs to the phase that is running
   const parts = [];
+  // One after another there is a number; side by side (no number) the options are counted.
   if (view.option && view.options) parts.push(`option ${view.option} of ${view.options}`);
+  else if (view.options) parts.push(`${view.options} ${view.options === 1 ? "option" : "options"}`);
   if (view.botDone !== null && view.botTotal) parts.push(`${view.botDone} of ${view.botTotal} bot rounds`);
   // The bots play the options side by side, so the count moves each time an option finishes.
   if (view.botDone === 0) parts.push("counts up as each option finishes");
@@ -108,7 +110,7 @@ export function FixProgress({
                 >
                   {line}
                   {newest && (
-                    <span className="text-muted-foreground">
+                    <span aria-hidden="true" className="text-muted-foreground">
                       <Waited key={view.lineCount} />
                     </span>
                   )}

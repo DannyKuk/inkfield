@@ -169,9 +169,16 @@ def propose(
     except Exception as err:  # e.g. a missing key or a provider not allowed here
         return result(stopped=f"the model could not be set up ({type(err).__name__})")
 
+    top = 0.0  # the bar only rises: an uncounted call (an unknown tool) must not step it back
+
     def step(line: str, used: int | None = None) -> None:
+        nonlocal top
         if on_step:
-            on_step(line, min(1.0, (tools.calls if used is None else used) / tools.max_calls))
+            share = (
+                (tools.calls if used is None else used) / tools.max_calls if tools.max_calls else 0
+            )
+            top = max(top, min(1.0, share))
+            on_step(line, top)
 
     worst = _worst_request(ledger, s.model)
     for turn in range(limits.tool_calls + 1):  # each tool turn spends a call, or the cap ends it

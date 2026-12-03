@@ -130,7 +130,7 @@ The two states with no cards are questions too, not errors: the run stays `waiti
 |---|---|---|
 | `round`, `rounds`, `round_kind` | | As in the question, for "Fix round 2 of 4: Objective" |
 | `phase` | `ideas`, `testing`, `retest` | The agent proposes changes; the bots play each option; the best options are played again on fresh seeds with the sides swapped |
-| `option`, `options` | number or null | "Option 2 of 3" while `testing` or `retest`: the option being played (finished + 1) |
+| `option`, `options` | number or null | While `testing` or `retest`, `options` is how many options are played. `option` is the one being played ("option 2 of 3", finished + 1) only when the options go one after another; it is null when they play side by side (the usual case: "3 options"), because no single option is in play |
 | `bot_rounds_done`, `bot_rounds_total` | number or null | Bot rounds done and planned in this phase (`testing` or `retest`), all options together |
 | `line` | text or null | A new plain-words line of what the agent is doing, built by code from its tool calls, ideas and the bots' counts (e.g. "Checking: shrink the cover in the top left to 60%", "Bots playing option 2 of 3 · 2,000 of 6,000 rounds"); null when the event has no new line. The client keeps the newest few. Older stored events have no `line` key |
 

@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from app.fixes.actions import parse_actions
+from app.fixes.answer import RoundLimits
 from app.fixes.steps import (
     WAIT,
     asking_line,
@@ -156,9 +157,12 @@ def test_a_line_never_repeats_what_the_model_wrote():
 @pytest.mark.parametrize(
     ("phase", "option", "options", "done", "total", "text"),
     [
-        ("testing", 1, 3, 0, 6000, "Bots are playing 3 options side by side"),
+        ("testing", 1, 3, 0, 6000, "Bots are playing 3 options one after another"),
         ("testing", 2, 3, 2000, 6000, "Bots playing option 2 of 3 \u00b7 2,000 of 6,000 rounds"),
         ("testing", 3, 3, 6000, 6000, "Bots have played 3 options"),
+        ("testing", None, 3, 0, 6000, "Bots are playing 3 options side by side"),
+        ("testing", None, 3, 2000, 6000, "Bots playing 3 options \u00b7 2,000 of 6,000 rounds"),
+        ("retest", None, 2, 800, 3200, "Re-test of 2 options \u00b7 800 of 3,200 rounds"),
         ("retest", 1, 1, 0, 800, "Playing the best 1 option again on fresh seeds, sides swapped"),
         ("retest", 1, 2, 800, 3200, "Re-test option 1 of 2 \u00b7 800 of 3,200 rounds"),
         ("retest", 2, 2, 3200, 3200, "Re-test done: 2 options played again"),
@@ -204,3 +208,24 @@ def test_a_second_call_says_it_has_the_bots_results(cfg):
     fake = FakeLuna(script=[said(VALID_ROUND_1)])
     run(cfg, fake, earlier=earlier, on_step=lambda line, used: got.append(line))
     assert got == [asking_line(True)]
+
+
+def test_no_tool_calls_allowed_still_reports_the_request_line(cfg):
+    got: list[tuple[str, float]] = []
+    fake = FakeLuna(script=[said(VALID_ROUND_1)])
+    run(
+        cfg,
+        fake,
+        limits=RoundLimits(tool_calls=0),
+        on_step=lambda line, used: got.append((line, used)),
+    )
+    assert got == [(asking_line(False), 0.0)]
+
+
+def test_the_bar_never_steps_back_when_a_tool_is_unknown(cfg):
+    got: list[tuple[str, float]] = []
+    unknown = ("no_such_tool", {})
+    script = [asks(RULE_CHECK, unknown, SIGHT), asks(unknown, RULE_CHECK), said(VALID_ROUND_1)]
+    run(cfg, FakeLuna(script=script), on_step=lambda line, used: got.append((line, used)))
+    used = [u for _, u in got]
+    assert len(got) >= 8 and used == sorted(used) and used[-1] <= 1

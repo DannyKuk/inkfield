@@ -155,8 +155,9 @@ def idea_line(actions: Sequence[FixAction], layout: Layout) -> str:
     return f"Idea: {change_text(actions, layout)}"
 
 
-def bots_line(phase: str, option: int, options: int, done: int, total: int) -> str:
-    """The bots' line: `done` of `total` games played in the phase, `option` the one in play."""
+def bots_line(phase: str, option: int | None, options: int, done: int, total: int) -> str:
+    """The bots' line: `done` of `total` games played in the phase. `option` is the one in play
+    when the options go one after another, None when they play side by side."""
     count = "1 option" if options == 1 else f"{options} options"
     retest = phase == "retest"
     if done >= total:
@@ -164,7 +165,14 @@ def bots_line(phase: str, option: int, options: int, done: int, total: int) -> s
     if done == 0:
         if retest:
             return f"Playing the best {count} again on fresh seeds, sides swapped"
-        return f"Bots are playing {count} side by side"
+        how = "side by side" if option is None else "one after another"
+        return f"Bots are playing {count} {how}"
     games = f"{done:,} of {total:,} rounds"
+    if option is None:
+        return (
+            f"Re-test of {count} \u00b7 {games}"
+            if retest
+            else f"Bots playing {count} \u00b7 {games}"
+        )
     name = "Re-test option" if retest else "Bots playing option"
     return f"{name} {option} of {options} \u00b7 {games}"

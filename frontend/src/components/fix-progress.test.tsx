@@ -159,3 +159,25 @@ test("a page opened mid-round replays the older lines at once, and the counter s
     vi.useRealTimers();
   }
 });
+
+test("options that play side by side are counted, with no single option number", () => {
+  const together = { ...view, option: null, options: 3 };
+  render(<FixProgress view={together} stopping={false} onStop={() => {}} onKeep={() => {}} />);
+  expect(step("testing")).toHaveTextContent("3 options, 400 of 600 bot rounds");
+  expect(step("testing")).not.toHaveTextContent(/option \d of/);
+});
+
+test("the seconds counter is hidden from screen readers, so the live lines are not read every second", () => {
+  vi.useFakeTimers();
+  try {
+    const props = { stopping: false, onStop: () => {}, onKeep: () => {} };
+    render(<FixProgress view={{ ...working, lines: ["Asking the agent for ideas"], lineCount: 1 }} {...props} />);
+    act(() => void vi.advanceTimersByTime(7_000));
+    const counter = screen.getByText("7 s");
+    expect(counter.closest('[aria-hidden="true"]')).not.toBeNull();
+    const list = screen.getByRole("list", { name: "What the agent is doing" });
+    expect(list).toHaveAttribute("aria-live", "polite");
+  } finally {
+    vi.useRealTimers();
+  }
+});

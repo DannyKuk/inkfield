@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { RunEvent } from "@/lib/api";
 import {
   RunMap as MapPanel,
@@ -196,6 +196,19 @@ test("clicking a rule in the list picks it", async () => {
   fireEvent.click(item);
   expect(item).toHaveAttribute("aria-pressed", "true");
   fireEvent.click(item);
+  expect(item).toHaveAttribute("aria-pressed", "false");
+});
+
+test("when the page keeps the pick (the 3D notes share it), the list shows it and asks the page to change it", async () => {
+  const onPick = vi.fn();
+  const events = [finished("read"), finished("check")];
+  const { rerender } = render(<MapPanel runId="r1" events={events} picked={2} onPick={onPick} />);
+  const item = await screen.findByRole("button", { name: /^Rule 2:/ });
+  expect(item).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(item);
+  expect(onPick).toHaveBeenCalledWith(2);
+  expect(item).toHaveAttribute("aria-pressed", "true"); // the page decides
+  rerender(<MapPanel runId="r1" events={events} picked={null} onPick={onPick} />);
   expect(item).toHaveAttribute("aria-pressed", "false");
 });
 

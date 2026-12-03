@@ -14,6 +14,9 @@ vi.mock("@/components/three-viewer", () => ({
     scene,
     layout,
     barriers,
+    rules,
+    pickedRule,
+    onPickRule,
     killZones,
     notice,
   }: {
@@ -21,6 +24,9 @@ vi.mock("@/components/three-viewer", () => ({
     scene: Scene | null;
     layout: { version: number } | null;
     barriers: unknown[] | null;
+    rules: { id: number }[] | null;
+    pickedRule: number | null;
+    onPickRule?: (id: number) => void;
     killZones: KillZones | null;
     notice: ReactNode;
   }) => {
@@ -31,6 +37,9 @@ vi.mock("@/components/three-viewer", () => ({
           {runId} {scene ? `${scene.theme} ${scene.themes.map((t) => t.name).join(",")}` : "no-scene"}
         </div>
         <span data-testid="layout-version">{layout ? layout.version : "none"}</span>
+        <span data-testid="rules">{rules ? rules.map((r) => r.id).join(",") : "none"}</span>
+        <button onClick={() => onPickRule?.(7)}>pick 7</button>
+        <span data-testid="picked">{pickedRule ?? "none"}</span>
         <span data-testid="barriers">{barriers ? barriers.length : "none"}</span>
         <span data-testid="kill-zones">{killZones ? killZones.counts.flat().join(",") : "none"}</span>
         {notice}
@@ -59,7 +68,7 @@ interface Server {
   layout?: { version: number } | null;
   scenes?: (Scene | "fail")[];
   playtest?: { layout_version: number; kill_zones: KillZones } | null;
-  check?: { layout_version: number; barriers?: unknown[] } | null;
+  check?: { layout_version: number; barriers?: unknown[]; rules?: { id: number }[] } | null;
 }
 
 // The run has layout versions 1 and 2 unless a test says otherwise.
@@ -212,6 +221,24 @@ test("barriers of an older layout, or a check without any, are left out", async 
   await screen.findByTestId("viewer");
   await waitFor(() => expect(fetchMock.mock.calls.some((c) => String(c[0]).endsWith("/check"))).toBe(true));
   expect(screen.getByTestId("barriers")).toHaveTextContent("none");
+});
+
+test("the rule results of the newest layout reach the viewer for the notes, with the picked rule and the pick", async () => {
+  const onPickRule = vi.fn();
+  serve({ versions: [{ version: 1 }], check: { layout_version: 1, rules: [{ id: 2 }, { id: 5 }] } });
+  render(<ThreePanel runId="r1" events={[read, done("check")]} pickedRule={5} onPickRule={onPickRule} />);
+  await waitFor(() => expect(screen.getByTestId("rules")).toHaveTextContent("2,5"));
+  expect(screen.getByTestId("picked")).toHaveTextContent("5");
+  fireEvent.click(screen.getByRole("button", { name: "pick 7" }));
+  expect(onPickRule).toHaveBeenCalledWith(7);
+});
+
+test("rule results of an older layout give no notes", async () => {
+  const fetchMock = serve({ versions: [{ version: 1 }, { version: 2 }], check: { layout_version: 1, rules: [{ id: 2 }] } });
+  render(<ThreePanel runId="r1" events={[read, done("check")]} />);
+  await screen.findByTestId("viewer");
+  await waitFor(() => expect(fetchMock.mock.calls.some((c) => String(c[0]).endsWith("/check"))).toBe(true));
+  expect(screen.getByTestId("rules")).toHaveTextContent("none");
 });
 
 test("after an edit the scene of the older layout is put away until a new one is built", async () => {

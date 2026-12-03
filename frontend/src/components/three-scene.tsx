@@ -2,8 +2,10 @@
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls, PointerLockControls } from "@react-three/drei";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import { Box3, Vector3, type Object3D } from "three";
+import { NoteTracker } from "@/components/note-tracker";
+import type { InkDot, InkNote } from "@/lib/ink-notes";
 import {
   FOV_DEG,
   hideCollisionOnly,
@@ -24,6 +26,11 @@ export interface SceneProps {
   overlay?: Object3D | null;
   /** Lies on the floor under everything else and is never in the way: the sketch photo. */
   underlay?: Object3D | null;
+  /** Notes to keep on their spots: their boxes (page elements, by key) are moved onto them each frame. */
+  notes?: readonly InkNote[];
+  /** The failed rules' own spots, kept the same way. */
+  dots?: readonly InkDot[];
+  noteBoxes?: MutableRefObject<Map<string, HTMLElement>>;
   /** Background colour (sRGB hex); null keeps the canvas clear, so the page behind shows. */
   sky: string | null;
   mode: ViewMode;
@@ -156,7 +163,7 @@ export function WalkRig({
 }
 
 // The Canvas, the lights and the camera controls; the toolbar and messages live in `ThreeViewer`.
-export default function ThreeScene({ model, overlay = null, underlay = null, sky, mode, redraw, onLockChange, lockRef }: SceneProps) {
+export default function ThreeScene({ model, overlay = null, underlay = null, notes = [], dots = [], noteBoxes, sky, mode, redraw, onLockChange, lockRef }: SceneProps) {
   const box = useMemo(() => new Box3().setFromObject(model), [model]);
   const blocks = useMemo(() => {
     hideCollisionOnly(model);
@@ -174,6 +181,7 @@ export default function ThreeScene({ model, overlay = null, underlay = null, sky
       <hemisphereLight args={["#ffffff", "#8c8c8c", 0.9]} />
       <directionalLight position={[40, 80, 60]} intensity={1.6} />
       <primitive object={model} />
+      {noteBoxes && (notes.length > 0 || dots.length > 0) && <NoteTracker notes={notes} dots={dots} boxes={noteBoxes} />}
       {underlay && <primitive object={underlay} />}
       {overlay && <primitive object={overlay} />}
       <Redraw model={model} overlay={overlay} underlay={underlay} sky={sky} tick={redraw} />

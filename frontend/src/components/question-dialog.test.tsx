@@ -396,6 +396,7 @@ test("a fix round is a wide dialog with the cards, and Hide to see the map close
   expect(screen.getByRole("heading", { name: "Fix round 1 of 4: Spawns" })).toBeInTheDocument();
   expect(screen.getAllByTestId("fix-card")).toHaveLength(2);
   expect(screen.getByRole("dialog")).toHaveClass("sm:max-w-[min(70rem,calc(100%-2rem))]", "top-22");
+  expect(screen.getByRole("dialog").className).not.toMatch(/(^|\s)(sm|xl):max-w-(xl|2xl)(\s|$)/);
   fireEvent.click(screen.getByRole("button", { name: "Hide to see the map" }));
   expect(onOpenChange).toHaveBeenCalledWith(false);
   expect(onAnswer).not.toHaveBeenCalled();
@@ -444,4 +445,9 @@ test("letters: a question with no walls or a mark with no position still lists t
   } as Question;
   show(noPosition);
   expect(screen.getAllByTestId("mark-on-map")).toHaveLength(2);
+});
+
+test("a plain question widens from 1280 px, a fix round keeps its 70 rem width", () => {
+  show(area);
+  expect(screen.getByRole("dialog")).toHaveClass("sm:max-w-xl", "xl:max-w-2xl");
 });

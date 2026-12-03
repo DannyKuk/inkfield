@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 /**
  * The run view: the model fills the screen and the sheets float over it, in every stage.
  * A tray (the working fix round, or the hidden round's pill) floats at the bottom of the model; a takeover (the editor) replaces it all.
- * The sheets start below the model's toolbar and notes list. Without WebGL the plan takes the model's place.
+ * The sheets start below the model's toolbar. Without WebGL the plan takes the model's place.
  * Below 1100 px everything stacks in reading order.
  */
 export function AppShell({
@@ -50,7 +50,7 @@ export function AppShell({
         : "wide:grid wide:h-full wide:grid-cols-[minmax(0,1fr)_20rem] wide:grid-rows-[auto_minmax(0,1fr)] wide:[grid-template-areas:'stages_stages'_'plan_bots']";
   // Over the model a sheet only covers itself, so drags on the free space reach the model.
   const float = "relative z-10 pointer-events-none *:pointer-events-auto *:shrink-0";
-  // Over the model the sheets start below its toolbar (and, on the left, its notes list), whatever height those have.
+  // Over the model the sheets start below its toolbar, whatever height those have.
   const fill = (side: "left" | "right") =>
     webgl
       ? side === "left"

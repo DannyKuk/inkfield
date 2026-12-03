@@ -137,7 +137,7 @@ function Key({ children }: { children: ReactNode }) {
   return (
     <kbd
       aria-hidden
-      className="hidden rounded-sm border border-current/40 px-1 font-mono text-[11px] leading-4 opacity-80 sm:inline"
+      className="hidden rounded-sm border border-current/40 px-1 font-mono text-[0.6875rem] leading-4 opacity-80 sm:inline"
     >
       {children}
     </kbd>

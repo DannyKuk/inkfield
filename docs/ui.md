@@ -470,4 +470,4 @@ The 3D map fills the area under the stage strip in every stage, and its size nev
 
 ## Layout scales with the screen (#584)
 
-From 1280 px wide the root font size grows from 16 px to 19 px (full size at 1900 px). Sizes in rem follow it: type, the start page, the dialogs, the side sheets and their widths. Below 1280 px nothing changes. Type that was set in px (11 to 15.5 px in the start page, question dialogs and sheets) is now in rem so it follows. From 1280 px the question dialogs also open a step wider (42 rem) with larger crops and a larger "map gets" preview.
+From 1280 px wide the root font size grows from 16 px to 19 px (full size from about 1780 px). Sizes in rem follow it: type, the start page, the dialogs, the side sheets and their widths. Below 1280 px nothing changes. Type that was set in px (11 to 15.5 px in the start page, question dialogs and sheets) is now in rem so it follows. From 1280 px the question dialogs also open a step wider (42 rem) with larger crops and a larger "map gets" preview.

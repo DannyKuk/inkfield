@@ -73,8 +73,8 @@ export function QuestionDialog({
         aria-labelledby={cards ? titleId : undefined}
         finalFocus={cards && returnFocus ? () => returnFocus.current ?? true : undefined}
         className={cn(
-          "max-h-[90vh] overflow-y-auto sm:max-w-xl xl:max-w-2xl",
-          cards && "top-22 max-h-[calc(100dvh-7rem)] -translate-y-0 border-0 bg-transparent p-0 shadow-none sm:max-w-[min(70rem,calc(100%-2rem))]",
+          "max-h-[90vh] overflow-y-auto",
+          cards ? "top-22 max-h-[calc(100dvh-7rem)] -translate-y-0 border-0 bg-transparent p-0 shadow-none sm:max-w-[min(70rem,calc(100%-2rem))]" : "sm:max-w-xl xl:max-w-2xl",
         )}
       >
         {/* The key gives each question fresh choices. */}

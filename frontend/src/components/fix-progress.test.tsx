@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import type { FixRoundView } from "@/lib/fix-progress";
+import type { FixProgress as FixProgressEvent, RunEvent } from "@/lib/api";
+import { deriveFixRound, type FixRoundView } from "@/lib/fix-progress";
 import { FixProgress } from "./fix-progress";
 
 const view: FixRoundView = {
@@ -107,6 +108,53 @@ test("a line that stays shows how long it has been there, and a new line starts 
     expect(screen.getByText("23 s")).toBeInTheDocument();
     rerender(<FixProgress view={{ ...working, lines: ["Asking the agent for ideas", "Checking: move X 3 m left"], lineCount: 2 }} {...props} />);
     expect(screen.queryByText("23 s")).not.toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+const fixEvent = (line: string | null, progress = 0): RunEvent => ({
+  event: "progress",
+  data: {
+    stage: "propose_fixes",
+    progress,
+    round: 1,
+    rounds: 4,
+    round_kind: "spawns",
+    phase: "ideas",
+    option: null,
+    options: null,
+    bot_rounds_done: null,
+    bot_rounds_total: null,
+    line,
+  } satisfies FixProgressEvent,
+});
+
+function Round({ events }: { events: RunEvent[] }) {
+  const round = deriveFixRound(events);
+  return round && <FixProgress view={round} stopping={false} onStop={() => {}} onKeep={() => {}} />;
+}
+
+test("a page opened mid-round replays the older lines at once, and the counter starts from now", () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-12-03T10:00:00Z"));
+    const old: RunEvent[] = [
+      { event: "stage_started", data: { stage: "propose_fixes" } },
+      fixEvent("Asking the agent for ideas"),
+      fixEvent("Checking: move X 3 m left", 0.05),
+      fixEvent("The agent is reading the check", 0.1),
+    ];
+    vi.setSystemTime(new Date("2026-12-03T10:07:00Z")); // seven minutes after they were sent
+    const { rerender } = render(<Round events={old} />);
+    expect(screen.getByText("The agent is reading the check")).toHaveAttribute("data-newest", "true");
+    expect(screen.queryByText(/^\d+ s$/)).not.toBeInTheDocument(); // not 420 s
+    act(() => void vi.advanceTimersByTime(6_000));
+    expect(screen.getByText("6 s")).toBeInTheDocument();
+    rerender(<Round events={[...old, fixEvent("Checking: move spawn A 3 m left", 0.12)]} />);
+    expect(screen.queryByText(/^\d+ s$/)).not.toBeInTheDocument(); // a new line starts again
+    act(() => void vi.advanceTimersByTime(5_000));
+    expect(screen.getByText("5 s")).toBeInTheDocument();
   } finally {
     vi.useRealTimers();
   }

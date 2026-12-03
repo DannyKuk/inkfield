@@ -136,29 +136,35 @@ def _tool_line(name: str, args: Mapping[str, Any], layout: Layout, round_no: int
     return "Running a check"
 
 
+WAIT = "waiting for its answer (usually 10 to 60 s)"  # one request can't be split into steps
+
+
 def asking_line(again: bool) -> str:
-    return (
-        "Asking the agent again, now with what the bots measured"
-        if again
-        else "Asking the agent for ideas"
-    )
+    if again:
+        return f"Asking the agent again with what the bots measured: {WAIT}"
+    return f"Asking the agent for ideas: {WAIT}"
 
 
 def thinking_line(final: bool) -> str:
-    return "The agent is writing its proposals" if final else "The agent is reading the check"
+    if final:
+        return f"The agent is writing its proposals: {WAIT}"
+    return f"The agent is reading the check: {WAIT}"
 
 
 def idea_line(actions: Sequence[FixAction], layout: Layout) -> str:
     return f"Idea: {change_text(actions, layout)}"
 
 
-def bots_line(phase: str, finished: int, options: int) -> str:
-    """The bots' line after `finished` of `options` options are played in a phase."""
+def bots_line(phase: str, option: int, options: int, done: int, total: int) -> str:
+    """The bots' line: `done` of `total` games played in the phase, `option` the one in play."""
     count = "1 option" if options == 1 else f"{options} options"
-    if phase == "retest":
-        if finished == 0:
+    retest = phase == "retest"
+    if done >= total:
+        return f"Re-test done: {count} played again" if retest else f"Bots have played {count}"
+    if done == 0:
+        if retest:
             return f"Playing the best {count} again on fresh seeds, sides swapped"
-        return f"Re-test: {finished} of {options} played again"
-    if finished == 0:
         return f"Bots are playing {count} side by side"
-    return f"Bots have played {finished} of {options}"
+    games = f"{done:,} of {total:,} rounds"
+    name = "Re-test option" if retest else "Bots playing option"
+    return f"{name} {option} of {options} \u00b7 {games}"

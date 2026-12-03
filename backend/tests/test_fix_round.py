@@ -12,6 +12,7 @@ from app.agent.fix_contract import FixProgress, fix_round_ask
 from app.bots import run
 from app.fixes import rank as rank_module
 from app.fixes.round import NOTHING_PLAYED, REUSED, FixRound, run_fix_round
+from app.fixes.steps import asking_line
 from app.layout import Layout
 from app.llm.cost import CostCallback, RunLedger, ledger_for
 from app.rules.base import check
@@ -292,7 +293,7 @@ def test_a_failed_first_call_plays_nothing(cfg, current, bots):
         ("ideas", 0.0),
         ("ideas", 1.0),
     ]
-    assert [e["line"] for e in events] == [None, "Asking the agent for ideas", NOTHING_PLAYED]
+    assert [e["line"] for e in events] == [None, asking_line(False), NOTHING_PLAYED]
 
 
 def test_progress_runs_ideas_testing_ideas_testing_retest_and_rises(cfg, current, bots):
@@ -354,13 +355,11 @@ def test_the_round_says_what_it_is_doing_in_order(cfg, current, bots):
     score[0] = by_spawn_b
     _, _, events = fix_round(cfg, current, [said(CALL_1), said(CALL_2)])
     lines = lines_of(events)
-    assert lines[0] == "Asking the agent for ideas"
+    assert lines[0] == asking_line(False)
     assert "Idea: move spawn B 6 m right" in lines
-    assert "Asking the agent again, now with what the bots measured" in lines
-    assert lines.index("Bots are playing 3 options side by side") < lines.index(
-        "Asking the agent again, now with what the bots measured"
-    )
-    assert lines[-1] == "Re-test: 3 of 3 played again"
+    assert asking_line(True) in lines
+    assert lines.index("Bots are playing 3 options side by side") < lines.index(asking_line(True))
+    assert lines[-1] == "Re-test done: 3 options played again"
     assert any(line.startswith("Playing the best 3 options again") for line in lines)
     for event in events:
         FixProgress.model_validate(event)

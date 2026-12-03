@@ -162,7 +162,7 @@ def fix_steps(round_no: int, options: int) -> list[dict[str, Any]]:
                 round_no,
                 name,
                 round(first + (last - first) * finished / options, 3),
-                bots_line(name, finished, options),
+                bots_line(name, min(finished + 1, options), options, finished * BOT_ROUNDS, total),
                 option=min(finished + 1, options),
                 options=options,
                 bot_rounds_done=finished * BOT_ROUNDS,

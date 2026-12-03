@@ -6,7 +6,15 @@ from pathlib import Path
 import pytest
 
 from app.fixes.actions import parse_actions
-from app.fixes.steps import bots_line, change_text, place, tool_line
+from app.fixes.steps import (
+    WAIT,
+    asking_line,
+    bots_line,
+    change_text,
+    place,
+    thinking_line,
+    tool_line,
+)
 from app.layout import Layout
 from app.settings import Settings
 from tests.test_fix_answer import VALID_ROUND_1
@@ -146,16 +154,28 @@ def test_a_line_never_repeats_what_the_model_wrote():
 
 
 @pytest.mark.parametrize(
-    ("phase", "finished", "options", "text"),
+    ("phase", "option", "options", "done", "total", "text"),
     [
-        ("testing", 0, 3, "Bots are playing 3 options side by side"),
-        ("testing", 2, 3, "Bots have played 2 of 3"),
-        ("retest", 0, 1, "Playing the best 1 option again on fresh seeds, sides swapped"),
-        ("retest", 2, 3, "Re-test: 2 of 3 played again"),
+        ("testing", 1, 3, 0, 6000, "Bots are playing 3 options side by side"),
+        ("testing", 2, 3, 2000, 6000, "Bots playing option 2 of 3 \u00b7 2,000 of 6,000 rounds"),
+        ("testing", 3, 3, 6000, 6000, "Bots have played 3 options"),
+        ("retest", 1, 1, 0, 800, "Playing the best 1 option again on fresh seeds, sides swapped"),
+        ("retest", 1, 2, 800, 3200, "Re-test option 1 of 2 \u00b7 800 of 3,200 rounds"),
+        ("retest", 2, 2, 3200, 3200, "Re-test done: 2 options played again"),
     ],
 )
-def test_the_bots_line_counts_options(phase, finished, options, text):
-    assert bots_line(phase, finished, options) == text
+def test_the_bots_line_counts_options_and_rounds(phase, option, options, done, total, text):
+    assert bots_line(phase, option, options, done, total) == text
+
+
+def test_a_model_wait_says_so_plainly():
+    for line in (
+        asking_line(False),
+        asking_line(True),
+        thinking_line(False),
+        thinking_line(True),
+    ):
+        assert line.endswith("waiting for its answer (usually 10 to 60 s)") and WAIT in line
 
 
 @pytest.fixture
@@ -168,10 +188,10 @@ def test_propose_reports_a_line_before_each_request_and_tool_call(cfg):
     fake = FakeLuna(script=[asks(RULE_CHECK, SIGHT), said(VALID_ROUND_1)])
     run(cfg, fake, on_step=lambda line, used: got.append((line, used)))
     assert [line for line, _ in got] == [
-        "Asking the agent for ideas",
+        asking_line(False),
         "Checking: move spawn B 6 m right",
         "Checking: can near spawn A see near spawn B?",
-        "The agent is reading the check",
+        thinking_line(False),
     ]
     used = [u for _, u in got]
     assert used == sorted(used) and 0 <= used[0] and used[-1] <= 1
@@ -183,4 +203,4 @@ def test_a_second_call_says_it_has_the_bots_results(cfg):
     earlier = [{"round": 1, "actions": [], "check": [], "playtest": {}}]
     fake = FakeLuna(script=[said(VALID_ROUND_1)])
     run(cfg, fake, earlier=earlier, on_step=lambda line, used: got.append(line))
-    assert got == ["Asking the agent again, now with what the bots measured"]
+    assert got == [asking_line(True)]

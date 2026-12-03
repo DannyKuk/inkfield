@@ -124,7 +124,7 @@ def run_fix_round(
             emit(
                 p.phase,
                 span[0] + (span[1] - span[0]) * done,
-                bots_line(p.phase, p.bot_rounds_done * p.options // p.bot_rounds_total, p.options),
+                bots_line(p.phase, p.option, p.options, p.bot_rounds_done, p.bot_rounds_total),
                 option=p.option,
                 options=p.options,
                 bot_rounds_done=p.bot_rounds_done,

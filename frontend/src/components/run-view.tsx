@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
-import { Sheet } from "@/components/sheet";
 import { EditTakeover } from "@/components/edit-takeover";
 import { FixProgress } from "@/components/fix-progress";
 import { FixRoundCards } from "@/components/fix-round-cards";
@@ -83,13 +82,7 @@ export function RunView({ runId }: { runId: string }) {
           ) : undefined
         }
         viewer={<ThreePanel runId={runId} events={run.events} />}
-        plan={
-          <Sheet title="Plan" label="2D map">
-            <div className="p-3.5">
-              <MapPanel events={run.events} results={results} lockReason={lockReason} onEdit={setEditBase} />
-            </div>
-          </Sheet>
-        }
+        plan={<MapPanel events={run.events} results={results} lockReason={lockReason} onEdit={setEditBase} />}
         bots={<BotsPanel events={run.events} results={results} />}
         history={<RoundHistory runId={runId} events={run.events} />}
         takeover={

@@ -1,18 +1,36 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AppShell } from "./app-shell";
 import { ThreePanel } from "./three-panel";
-import type { RunEvent, Scene } from "@/lib/api";
+import type { KillZones, RunEvent, Scene } from "@/lib/api";
 
 // jsdom has no WebGL: the viewer is a stand-in, and its own test covers what it does.
+vi.mock("@/lib/webgl", () => ({ useWebgl: () => true }));
 const viewer = vi.hoisted(() => ({ fail: false }));
 vi.mock("@/components/three-viewer", () => ({
-  default: ({ runId, scene, layout }: { runId: string; scene: Scene; layout?: { version: number } | null }) => {
+  default: ({
+    runId,
+    scene,
+    layout,
+    killZones,
+    notice,
+  }: {
+    runId: string;
+    scene: Scene | null;
+    layout: { version: number } | null;
+    killZones: KillZones | null;
+    notice: ReactNode;
+  }) => {
     if (viewer.fail) throw new Error("WebGL is not available");
     return (
-      <div data-testid="viewer">
-        {runId} {scene.theme} {scene.themes.map((t) => t.name).join(",")}
+      <div>
+        <div data-testid="viewer">
+          {runId} {scene ? `${scene.theme} ${scene.themes.map((t) => t.name).join(",")}` : "no-scene"}
+        </div>
         <span data-testid="layout-version">{layout ? layout.version : "none"}</span>
+        <span data-testid="kill-zones">{killZones ? killZones.counts.flat().join(",") : "none"}</span>
+        {notice}
       </div>
     );
   },
@@ -27,27 +45,38 @@ const SCENE: Scene = {
   ],
 };
 
+const done = (stage: string): RunEvent => ({ event: "stage_finished", data: { stage } });
+const read = done("read");
 const started: RunEvent = { event: "stage_started", data: { stage: "scene" } };
-const finished: RunEvent = { event: "stage_finished", data: { stage: "scene" } };
+const finished = done("scene");
 const failed: RunEvent = { event: "error", data: { stage: "scene", message: "Blender exited with code 3" } };
 
-// The run has layout versions 1 and 2 unless a test says otherwise.
-function answers(...replies: (Scene | "fail")[]) {
-  return answersWith([{ version: 1 }, { version: 2 }], ...replies);
+interface Server {
+  versions?: { version: number }[];
+  layout?: { version: number } | null;
+  scenes?: (Scene | "fail")[];
+  playtest?: { layout_version: number; kill_zones: KillZones } | null;
 }
 
-function answersWith(versions: { version: number }[], ...replies: (Scene | "fail")[]) {
+// The run has layout versions 1 and 2 unless a test says otherwise.
+function serve({ versions = [{ version: 1 }, { version: 2 }], layout = { version: 1 }, scenes = [], playtest = null }: Server) {
+  const notFound = () => new Response(JSON.stringify({ error: { code: "not_ready", message: "no" } }), { status: 404 });
   const fetchMock = vi.fn<typeof fetch>(async (input) => {
-    if (String(input).endsWith("/runs/r1")) return new Response(JSON.stringify({ id: "r1", versions }));
-    const next = replies.shift();
-    if (next === "fail" || next === undefined) {
-      return new Response(JSON.stringify({ error: { code: "not_ready", message: "no" } }), { status: 404 });
+    const url = String(input);
+    if (url.endsWith("/runs/r1")) return new Response(JSON.stringify({ id: "r1", versions, layout }));
+    if (url.endsWith("/scene")) {
+      const next = scenes.shift();
+      return next === "fail" || next === undefined ? notFound() : new Response(JSON.stringify(next));
     }
-    return new Response(JSON.stringify(next));
+    if (url.endsWith("/playtest") && playtest) return new Response(JSON.stringify(playtest));
+    return notFound();
   });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 }
+
+const sceneCalls = (fetchMock: ReturnType<typeof serve>) =>
+  fetchMock.mock.calls.filter((c) => String(c[0]).endsWith("/scene")).length;
 
 beforeEach(() => {
   viewer.fail = false;
@@ -58,100 +87,183 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("before the scene stage it says the map comes later and asks for nothing", () => {
-  const fetchMock = answers(SCENE);
+test("before the map is read it shows the empty table and asks for nothing", () => {
+  const fetchMock = serve({});
   render(<ThreePanel runId="r1" events={[]} />);
   expect(screen.getByRole("group", { name: /3D view/ })).toBeInTheDocument();
-  expect(screen.getByText("The 3D map appears when the scene is built.")).toBeInTheDocument();
+  expect(screen.getByText("The model appears here once the map is read.")).toBeInTheDocument();
+  expect(screen.queryByTestId("viewer")).not.toBeInTheDocument();
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
-test("while the scene stage runs it shows a skeleton with a message", () => {
-  const fetchMock = answers(SCENE);
-  render(<ThreePanel runId="r1" events={[started]} />);
-  expect(screen.getByText("Building the 3D scene…")).toBeInTheDocument();
-  expect(fetchMock).not.toHaveBeenCalled();
+test("once the map is read the ink model opens, long before the scene stage", async () => {
+  const fetchMock = serve({});
+  render(<ThreePanel runId="r1" events={[read]} />);
+  expect(await screen.findByTestId("viewer")).toHaveTextContent("r1 no-scene");
+  expect(screen.getByTestId("layout-version")).toHaveTextContent("1");
+  expect(sceneCalls(fetchMock)).toBe(0);
 });
 
-test("when the scene stage fails it says so with the reason, and the viewer never loads", () => {
-  const fetchMock = answers(SCENE);
-  render(<ThreePanel runId="r1" events={[started, failed]} />);
+test("while the scene stage runs the ink model stays, with a note that the scene is building", async () => {
+  const fetchMock = serve({});
+  render(<ThreePanel runId="r1" events={[read, started]} />);
+  expect(await screen.findByTestId("viewer")).toHaveTextContent("no-scene");
+  expect(screen.getByRole("status")).toHaveTextContent("Building the 3D scene…");
+  expect(screen.getByRole("status")).toHaveTextContent("The ink model stays usable meanwhile.");
+  expect(sceneCalls(fetchMock)).toBe(0);
+});
+
+test("when the scene stage fails it says so with the reason, and the ink model keeps working", async () => {
+  const fetchMock = serve({});
+  render(<ThreePanel runId="r1" events={[read, started, failed]} />);
+  expect(await screen.findByTestId("viewer")).toHaveTextContent("no-scene");
   expect(screen.getByRole("alert")).toHaveTextContent("The 3D scene couldn't be built");
   expect(screen.getByRole("alert")).toHaveTextContent("Blender exited with code 3");
-  expect(fetchMock).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert")).toHaveTextContent("The ink model and the 2D map still work.");
+  expect(sceneCalls(fetchMock)).toBe(0);
 });
 
-test("when the scene is done it asks the API for the scene once and opens the viewer", async () => {
-  const fetchMock = answers(SCENE);
-  render(<ThreePanel runId="r1" events={[started, finished]} />);
-  expect(screen.getByText("Loading model…")).toBeInTheDocument();
-  expect(await screen.findByTestId("viewer")).toHaveTextContent("r1 desert desert,industrial");
-  expect(fetchMock).toHaveBeenCalledTimes(2);
-  expect(fetchMock.mock.calls.map((c) => String(c[0])).some((u) => /\/runs\/r1\/scene$/.test(u))).toBe(true);
+test("when the scene is done it asks for the scene once and hands it to the viewer", async () => {
+  const fetchMock = serve({ scenes: [SCENE] });
+  render(<ThreePanel runId="r1" events={[read, started, finished]} />);
+  await waitFor(() => expect(screen.getByTestId("viewer")).toHaveTextContent("r1 desert desert,industrial"));
+  expect(sceneCalls(fetchMock)).toBe(1);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
 test("a scene that was already done when the page opened loads the same way", async () => {
-  answers(SCENE);
-  render(<ThreePanel runId="r1" events={[started, finished, { event: "finished", data: { status: "done", cost_usd: 0 } }]} />);
-  expect(await screen.findByTestId("viewer")).toBeInTheDocument();
+  serve({ scenes: [SCENE] });
+  render(<ThreePanel runId="r1" events={[read, started, finished, { event: "finished", data: { status: "done", cost_usd: 0 } }]} />);
+  await waitFor(() => expect(screen.getByTestId("viewer")).toHaveTextContent("desert"));
 });
 
-test("a scene built from an older layout version is not shown", async () => {
-  answersWith([{ version: 1 }, { version: 2 }, { version: 3 }], SCENE);
-  render(<ThreePanel runId="r1" events={[started, finished]} />);
-  expect(await screen.findByText("The 3D map is for an earlier version of the map.")).toBeInTheDocument();
-  expect(screen.queryByTestId("viewer")).not.toBeInTheDocument();
+test("a scene built from an older layout version is not handed over, and the panel says why", async () => {
+  serve({ versions: [{ version: 1 }, { version: 2 }, { version: 3 }], scenes: [SCENE] });
+  render(<ThreePanel runId="r1" events={[read, started, finished]} />);
+  expect(await screen.findByText("The themed scenes are for an earlier version of the map.")).toBeInTheDocument();
+  expect(screen.getByTestId("viewer")).toHaveTextContent("no-scene");
 });
 
 test("a scene built from the newest layout version is shown", async () => {
-  answersWith([{ version: 2 }, { version: 1 }], SCENE);
-  render(<ThreePanel runId="r1" events={[started, finished]} />);
-  expect(await screen.findByTestId("viewer")).toBeInTheDocument();
+  serve({ versions: [{ version: 2 }, { version: 1 }], scenes: [SCENE] });
+  render(<ThreePanel runId="r1" events={[read, started, finished]} />);
+  await waitFor(() => expect(screen.getByTestId("viewer")).toHaveTextContent("desert"));
 });
 
 test("if the scene can't be fetched it offers Try again, which asks once more", async () => {
-  const fetchMock = answers("fail", SCENE);
-  render(<ThreePanel runId="r1" events={[started, finished]} />);
-  expect(await screen.findByText("The model didn't load")).toBeInTheDocument();
+  const fetchMock = serve({ scenes: ["fail", SCENE] });
+  render(<ThreePanel runId="r1" events={[read, started, finished]} />);
+  expect(await screen.findByText("The themed scenes didn't load")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByTestId("viewer")).toBeInTheDocument();
-  expect(fetchMock).toHaveBeenCalledTimes(4);
+  await waitFor(() => expect(screen.getByTestId("viewer")).toHaveTextContent("desert"));
+  expect(sceneCalls(fetchMock)).toBe(2);
 });
 
 test("if WebGL fails, only the 3D panel shows a message and the 2D panel stays", async () => {
   viewer.fail = true;
-  answers(SCENE);
+  serve({ scenes: [SCENE] });
   vi.spyOn(console, "error").mockImplementation(() => {}); // React logs the caught error
-  render(<AppShell timeline={null} viewer={<ThreePanel runId="r1" events={[started, finished]} />} />);
+  render(<AppShell timeline={null} plan={<p>2D plan</p>} viewer={<ThreePanel runId="r1" events={[read, started, finished]} />} />);
   await waitFor(() => expect(screen.getByText(/3D view unavailable/)).toBeInTheDocument());
-  expect(screen.getByText("The map appears here once the sketch is read.")).toBeInTheDocument();
+  expect(screen.getByText("2D plan")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Inkfield" })).toBeInTheDocument();
 });
 
-test("a scene with a note shows it above the viewer", async () => {
-  const note = "No more rounds: the goal was not met. The scene is built from this map.";
-  answers({ ...SCENE, note });
-  render(<ThreePanel runId="r1" events={[started, finished]} />);
-  expect(await screen.findByTestId("viewer")).toBeInTheDocument();
-  expect(screen.getByText(note)).toBeInTheDocument();
+test("the scene's note is not repeated above the view; the rules sheet has the failing rules", async () => {
+  const note = "No more rounds: rule 9 still fails. The scene is built from this map.";
+  serve({ scenes: [{ ...SCENE, note }] });
+  render(<ThreePanel runId="r1" events={[read, started, finished]} />);
+  await waitFor(() => expect(screen.getByTestId("viewer")).toHaveTextContent("desert"));
+  expect(screen.queryByText(note)).not.toBeInTheDocument();
 });
 
-test("a scene without a note shows no note line", async () => {
-  answers({ ...SCENE, note: null });
-  render(<ThreePanel runId="r1" events={[started, finished]} />);
-  expect(await screen.findByTestId("viewer")).toBeInTheDocument();
-  expect(screen.queryByText(/No more rounds/)).not.toBeInTheDocument();
+test("kill zones reach the viewer only when the bots played the newest layout", async () => {
+  const kill_zones: KillZones = { cell_m: 2, cols: 2, rows: 1, counts: [[3, 1]] };
+  serve({ playtest: { layout_version: 2, kill_zones } });
+  render(<ThreePanel runId="r1" events={[read, done("check"), done("playtest")]} />);
+  await waitFor(() => expect(screen.getByTestId("kill-zones")).toHaveTextContent("3,1"));
+});
+
+test("kill zones from an older layout are left out", async () => {
+  const kill_zones: KillZones = { cell_m: 2, cols: 2, rows: 1, counts: [[3, 1]] };
+  const fetchMock = serve({ playtest: { layout_version: 1, kill_zones } });
+  render(<ThreePanel runId="r1" events={[read, done("check"), done("playtest")]} />);
+  await screen.findByTestId("viewer");
+  await waitFor(() => expect(fetchMock.mock.calls.some((c) => String(c[0]).endsWith("/playtest"))).toBe(true));
+  expect(screen.getByTestId("kill-zones")).toHaveTextContent("none");
+});
+
+test("after an edit the scene of the older layout is put away until a new one is built", async () => {
+  const versions = [{ version: 1 }, { version: 2 }];
+  serve({ versions, scenes: [SCENE] });
+  const events = [read, started, finished];
+  const { rerender } = render(<ThreePanel runId="r1" events={events} />);
+  await waitFor(() => expect(screen.getByTestId("viewer")).toHaveTextContent("desert"));
+
+  versions.push({ version: 3 }); // the saved edit
+  rerender(<ThreePanel runId="r1" events={[...events, { event: "edited", data: { version: 3 } }]} />);
+  await waitFor(() => expect(screen.getByTestId("viewer")).toHaveTextContent("no-scene"));
+});
+
+test("a scene fetched before the layout moved on is not handed over", async () => {
+  const versions = [{ version: 1 }, { version: 2 }];
+  serve({ versions, scenes: [SCENE] });
+  const events = [read, started, finished];
+  const { rerender } = render(<ThreePanel runId="r1" events={events} />);
+  await waitFor(() => expect(screen.getByTestId("viewer")).toHaveTextContent("desert"));
+
+  versions.push({ version: 3 }); // a newer layout, while the scene stage still reads as done
+  rerender(<ThreePanel runId="r1" events={[...events, done("apply")]} />);
+  expect(await screen.findByText("The themed scenes are for an earlier version of the map.")).toBeInTheDocument();
+  expect(screen.getByTestId("viewer")).toHaveTextContent("no-scene");
+});
+
+// Answers the run's GETs in turn (the last one repeats) and the scene with SCENE_3, built for layout version 3.
+function serveRuns(runs: ({ versions: { version: number }[] } | "fail")[]) {
+  const scene3 = { ...SCENE, layout_version: 3 };
+  const fetchMock = vi.fn<typeof fetch>(async (input) => {
+    const url = String(input);
+    if (url.endsWith("/runs/r1")) {
+      const next = runs.length > 1 ? runs.shift()! : runs[0];
+      return next === "fail"
+        ? new Response(JSON.stringify({ error: { code: "internal", message: "no" } }), { status: 500 })
+        : new Response(JSON.stringify({ id: "r1", layout: { version: 1 }, ...next }));
+    }
+    if (url.endsWith("/scene")) return new Response(JSON.stringify(scene3));
+    return new Response(JSON.stringify({ error: { code: "not_ready", message: "no" } }), { status: 404 });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+test("a map that couldn't be loaded offers Try again, which loads it", async () => {
+  serveRuns(["fail", { versions: [{ version: 1 }] }]);
+  render(<ThreePanel runId="r1" events={[read]} />);
+  expect(await screen.findByText("The map couldn't be loaded.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByTestId("viewer")).toHaveTextContent("no-scene");
+});
+
+test("a failed refresh doesn't call a newer scene out of date, and offers Try again", async () => {
+  serveRuns([{ versions: [{ version: 1 }, { version: 2 }] }, "fail", { versions: [{ version: 1 }, { version: 2 }, { version: 3 }] }]);
+  const { rerender } = render(<ThreePanel runId="r1" events={[read]} />);
+  await screen.findByTestId("viewer");
+
+  // A fix moves the map to version 3, but fetching it fails: the panel still holds versions 1 and 2.
+  rerender(<ThreePanel runId="r1" events={[read, done("apply")]} />);
+  expect(await screen.findByText("The map couldn't be refreshed")).toBeInTheDocument();
+
+  rerender(<ThreePanel runId="r1" events={[read, done("apply"), started, finished]} />);
+  await waitFor(() => expect(screen.getByTestId("viewer")).toHaveTextContent("desert"));
+  expect(screen.queryByText(/earlier version of the map/)).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(screen.queryByText("The map couldn't be refreshed")).not.toBeInTheDocument());
+  expect(screen.getByTestId("viewer")).toHaveTextContent("desert");
 });
 
 test("the run's newest layout reaches the viewer", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof fetch>(async (input) =>
-      String(input).endsWith("/runs/r1")
-        ? new Response(JSON.stringify({ id: "r1", versions: [{ version: 1 }, { version: 2 }], layout: { version: 7 } }))
-        : new Response(JSON.stringify(SCENE)),
-    ),
-  );
-  render(<ThreePanel runId="r1" events={[started, finished]} />);
+  serve({ layout: { version: 7 }, scenes: [SCENE] });
+  render(<ThreePanel runId="r1" events={[read, started, finished]} />);
   expect(await screen.findByTestId("layout-version")).toHaveTextContent("7");
 });

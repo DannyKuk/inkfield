@@ -20,6 +20,7 @@ import {
 
 setupMapApi();
 
+const showZones = () => fireEvent.click(screen.getByRole("button", { name: "Kill zones on the plan" }));
 const markerIds = () =>
   [...document.querySelectorAll('[data-kind="rule-marker"]')].map((m) => m.getAttribute("data-rule"));
 
@@ -65,7 +66,7 @@ test("when Check finishes: markers on the map and the failing rules listed, must
   expect(list).toHaveTextContent("Explanation 2.");
   expect(within(list).getAllByText("must")).toHaveLength(1);
   expect(within(list).getAllByText("suggest")).toHaveLength(1);
-  expect(list).toHaveTextContent("1 rule holds");
+  expect(list).toHaveTextContent("1 rule passes");
   expect(markerIds().sort()).toEqual(["2", "4"]);
 });
 
@@ -172,7 +173,8 @@ test("a fix: the layout is fetched again, and the markers return when the new ch
   };
   view.rerender(<MapPanel runId="r1" events={[...before, started("apply"), finished("apply")]} />);
   await waitFor(() => expect(document.querySelectorAll('[data-kind="wall"]')).toHaveLength(2));
-  expect(screen.getByText("Map version 2: Move spawn B 4 m up")).toBeInTheDocument();
+  expect(screen.getByText("Map v2")).toBeInTheDocument();
+  expect(screen.getByText("Move spawn B 4 m up")).toBeInTheDocument();
   expect(markerIds()).toEqual([]); // the check on version 1 is out of date
   expect(screen.getByText("Checking rules…")).toBeInTheDocument();
 
@@ -200,7 +202,7 @@ test("clicking a rule in the list picks it", async () => {
 test("all rules holding says so", async () => {
   api.check = { layout_version: 1, passed: true, rules: [rule(1, { passed: true })] };
   render(<MapPanel runId="r1" events={[finished("read"), finished("check")]} />);
-  expect(await screen.findByText("All rules hold")).toBeInTheDocument();
+  expect(await screen.findByText("All rules pass")).toBeInTheDocument();
   expect(markerIds()).toEqual([]);
 });
 
@@ -247,13 +249,23 @@ test("a check that cannot be loaded shows 'Rule check failed' with Try again", a
   expect(await screen.findByRole("region", { name: "Rule results" })).toBeInTheDocument();
 });
 
-test("after the playtest: kill zones on the map, a legend entry and the bots line", async () => {
+test("after the playtest: fairness bars for both sides, and kill zones behind a toggle with their legend entry", async () => {
   render(<MapPanel runId="r1" events={played} />);
   const bots = await screen.findByRole("region", { name: "Bots" });
+  expect(within(bots).getByText("fair")).toBeInTheDocument(); // Bots say: fair
+  const bars = [...bots.querySelectorAll("[data-fairness]")];
+  expect(bars.map((b) => b.getAttribute("data-fairness"))).toEqual(["Fair", "Fair"]);
+  expect(bars[0]).toHaveTextContent("Team A wins");
+  expect(bars[0]).toHaveTextContent("52.0%likely 48.0-56.0%");
+  expect(bars[1]).toHaveTextContent("Sides swapped");
+  expect(bars[1]).toHaveTextContent("49.0%likely 45.0-53.0%");
+  expect(bots).toHaveTextContent("50% is even; fair is 45-55% from both sides");
+  expect(bots).toHaveTextContent("after 600 rounds each way. A relative comparison, not a prediction about real players.");
+
+  expect(killCells()).toHaveLength(0); // off by default, so the walls read first
+  expect(screen.queryByText("Kill zones (darker: more kills)")).not.toBeInTheDocument();
+  showZones();
   expect(killCells()).toHaveLength(2);
-  expect(bots).toHaveTextContent("Team A wins 52.0% (48.0-56.0%), with the sides swapped 49.0% (45.0-53.0%). 600 rounds each way.");
-  expect(within(bots).getByText("fair")).toBeInTheDocument();
-  expect(bots).toHaveTextContent("A relative comparison, not a prediction about real players.");
   expect(screen.getByText("Kill zones (darker: more kills)")).toBeInTheDocument();
 });
 
@@ -262,6 +274,13 @@ test("an unfair map says so", async () => {
   render(<MapPanel runId="r1" events={played} />);
   const bots = await screen.findByRole("region", { name: "Bots" });
   expect(within(bots).getByText("not fair")).toBeInTheDocument();
+});
+
+test("an unfair map that clearly favours one spawn says which", async () => {
+  api.playtest = { ...playtestOf(1, false), spawn_a_win_rate: 0.69 };
+  render(<MapPanel runId="r1" events={played} />);
+  const bots = await screen.findByRole("region", { name: "Bots" });
+  expect(within(bots).getByText("leans A")).toBeInTheDocument();
 });
 
 test("before the playtest finishes: no kill zones, a skeleton for the bots line", async () => {
@@ -295,6 +314,7 @@ test("a playtest that finished on an older layout says it is out of date, with T
   const alert = screen.getByText("Bot results are out of date").closest('[role="alert"]') as HTMLElement;
   fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("region", { name: "Bots" })).toBeInTheDocument();
+  showZones();
   expect(killCells()).toHaveLength(2);
 });
 
@@ -359,6 +379,7 @@ test("a later playtest: the bots line and kill zones are fetched again for the n
   const before = [started("read"), finished("read"), finished("check"), finished("playtest")];
   const view = render(<MapPanel runId="r1" events={before} />);
   await screen.findByRole("region", { name: "Bots" });
+  showZones();
   expect(killCells()).toHaveLength(2);
 
   api.run = runBody(layoutV2, [1, 2]);
@@ -419,4 +440,33 @@ test("a fence approved in the Openings step waits for its own bots and rule resu
   view.rerender(<MapPanel runId="r1" events={[...fenced, finished("check"), started("playtest"), finished("playtest")]} />);
   expect(await screen.findByRole("region", { name: "Bots" })).toBeInTheDocument();
   expect(screen.queryByText("Waiting for the bots…")).not.toBeInTheDocument();
+});
+
+test("the plan opened large has Kill zones and Edit map in its title row, sharing the sheet's state", async () => {
+  render(<MapPanel runId="r1" events={played} />);
+  await screen.findByRole("region", { name: "Bots" });
+  fireEvent.click(screen.getByRole("button", { name: "Open the plan large" }));
+  const large = await screen.findByRole("dialog");
+  fireEvent.click(within(large).getByRole("button", { name: "Kill zones on the plan" }));
+  expect(within(large).getByRole("button", { name: "Kill zones on the plan" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(large).getAllByTestId("map-2d")[0].querySelectorAll('[data-kind="kill-zone"]')).toHaveLength(2);
+  fireEvent.keyDown(large, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.getByRole("button", { name: "Kill zones on the plan" })).toHaveAttribute("aria-pressed", "true"); // the small sheet too
+  expect(killCells()).toHaveLength(2);
+
+  fireEvent.click(screen.getByRole("button", { name: "Open the plan large" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Edit map" }));
+  expect(await screen.findByRole("region", { name: "Map editor" })).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+test("in the large plan, Edit map is off with the reason while the run waits", async () => {
+  const reason = "Approve or skip the round first";
+  render(<MapPanel runId="r1" events={played} lockReason={reason} />);
+  await screen.findByRole("region", { name: "Rule results" });
+  fireEvent.click(screen.getByRole("button", { name: "Open the plan large" }));
+  const edit = within(await screen.findByRole("dialog")).getByRole("button", { name: "Edit map" });
+  expect(edit).toBeDisabled();
+  expect(edit).toHaveAccessibleDescription(reason);
 });

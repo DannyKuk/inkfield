@@ -1,9 +1,25 @@
 "use client";
 
+import { Check, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import type { Check, RuleResult } from "@/lib/api";
-import { sortRules } from "@/lib/map-2d";
+import type { Check as CheckResult, RuleResult } from "@/lib/api";
+import { ruleExplanation, sortRules } from "@/lib/map-2d";
 import { cn } from "@/lib/utils";
+
+// A ticked or crossed box, coloured by how much the rule matters.
+function Mark({ rule }: { rule: RuleResult }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "mt-0.5 grid size-3.5 shrink-0 place-items-center border-[1.5px]",
+        rule.passed ? "border-ok text-ok" : rule.kind === "must" ? "border-destructive text-destructive" : "border-should text-should",
+      )}
+    >
+      {rule.passed ? <Check className="size-2.5 stroke-[3.5]" /> : <X className="size-2.5 stroke-[3.5]" />}
+    </span>
+  );
+}
 
 export function RuleItem({
   rule,
@@ -17,32 +33,36 @@ export function RuleItem({
 }) {
   const body = (
     <>
-      <span className="flex flex-wrap items-center gap-2 font-medium">
-        <span>
-          Rule {rule.id}: {rule.name}
+      <span className="flex items-start gap-2">
+        <Mark rule={rule} />
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 font-semibold">
+          <span className="sr-only">Rule </span>
+          <span className="font-mono text-xs font-medium text-muted-foreground">{rule.id}</span>
+          <span className="sr-only">:</span> {rule.name}
         </span>
-        {rule.passed ? (
-          <Badge variant="secondary">holds</Badge>
-        ) : (
-          <Badge variant={rule.kind === "must" ? "destructive" : "outline"}>{rule.kind}</Badge>
+        {!rule.passed && (
+          <Badge variant={rule.kind === "must" ? "destructive" : "should"} className="font-mono text-[10px] uppercase">
+            {rule.kind}
+          </Badge>
         )}
       </span>
-      <span className="text-muted-foreground">{rule.explanation}</span>
+      <span className="pl-5.5 text-muted-foreground">{ruleExplanation(rule)}</span>
     </>
   );
-  const box = "flex w-full flex-col gap-0.5 rounded-lg border p-2 text-left text-sm";
+  const box = "flex w-full flex-col gap-0.5 px-3.5 py-2 text-left text-sm";
   return (
-    <li>
+    <li className="border-t first:border-t-0">
       {onPick ? (
         <button
           type="button"
           aria-pressed={picked}
+          aria-label={`Rule ${rule.id}: ${rule.name}${rule.passed ? "" : ` (${rule.kind})`}. ${ruleExplanation(rule)}`}
           onClick={() => onPick(rule.id)}
           data-rule={rule.id}
           className={cn(
             box,
-            "outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50",
-            picked && "border-ring bg-muted",
+            "outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset",
+            picked && "bg-accent",
           )}
         >
           {body}
@@ -56,38 +76,39 @@ export function RuleItem({
   );
 }
 
+/** The rules section of a sheet: a title row, the failing rules first, the passing ones folded. */
 export function RuleList({
   check,
   picked = null,
   onPick,
 }: {
-  check: Pick<Check, "rules">;
+  check: Pick<CheckResult, "rules">;
   picked?: number | null;
   onPick?: (id: number) => void;
 }) {
   const failing = sortRules(check.rules.filter((rule) => !rule.passed));
   const holding = sortRules(check.rules.filter((rule) => rule.passed));
   return (
-    <section aria-label="Rule results" className="flex flex-col gap-2">
-      <h3 className="flex flex-wrap items-baseline justify-between gap-2 text-sm font-medium">
+    <section aria-label="Rule results" className="flex flex-col">
+      <h3 className="flex flex-wrap items-baseline justify-between gap-2 px-3.5 py-2.5 font-heading text-base font-semibold">
         Rules
-        <span className="text-xs font-normal text-muted-foreground">
-          {failing.length ? `${failing.length} need work` : "All rules hold"}
+        <span className="font-mono text-xs font-normal text-muted-foreground">
+          {failing.length ? `${failing.length} need work` : "All rules pass"}
         </span>
       </h3>
       {failing.length > 0 && (
-        <ul className="flex flex-col gap-1.5">
+        <ul className="flex flex-col border-t">
           {failing.map((rule) => (
             <RuleItem key={rule.id} rule={rule} picked={picked === rule.id} onPick={onPick} />
           ))}
         </ul>
       )}
       {holding.length > 0 && (
-        <details className="text-sm">
-          <summary className="cursor-pointer text-muted-foreground">
-            {holding.length} {holding.length === 1 ? "rule holds" : "rules hold"}
+        <details className="border-t text-sm">
+          <summary className="cursor-pointer px-3.5 py-2">
+            {holding.length} {holding.length === 1 ? "rule passes" : "rules pass"}
           </summary>
-          <ul className="mt-1.5 flex flex-col gap-1.5">
+          <ul className="flex flex-col border-t">
             {holding.map((rule) => (
               <RuleItem key={rule.id} rule={rule} picked={picked === rule.id} onPick={onPick} />
             ))}

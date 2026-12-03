@@ -29,11 +29,12 @@ export function DrawPage() {
   const router = useRouter();
   const [blank] = useState(outlinedBlank);
   const cancel = useRef<(() => void) | null>(null);
+  const [saving, setSaving] = useState(false);
   return (
     <div className="flex min-h-screen flex-col">
       <SiteHeader>
         <span className="hidden font-mono text-xs text-muted-foreground sm:inline">new map · not saved</span>
-        <Button variant="ghost" size="sm" onClick={() => cancel.current?.()}>
+        <Button variant="ghost" size="sm" disabled={saving} onClick={() => cancel.current?.()}>
           Back to start
         </Button>
       </SiteHeader>
@@ -43,6 +44,7 @@ export function DrawPage() {
           saveLabel="Save"
           untouchedHint="The outline is already drawn: four walls, 80 × 60 m. Erase a side to leave it open."
           cancelRef={cancel}
+          onSavingChange={setSaving}
           onCancel={() => router.push("/")}
           onSave={async (drawn) => {
             const run = await createApi().createRunFromLayout(drawn);

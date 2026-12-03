@@ -107,3 +107,24 @@ test("Cancel on an untouched map goes back to the start page", () => {
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(push).toHaveBeenCalledWith("/");
 });
+
+test("Back to start is off while the drawing is being saved", async () => {
+  let finish: (response: Response) => void = () => {};
+  fetchMock.mockImplementation(
+    (url: string) =>
+      String(url).endsWith("/check")
+        ? Promise.resolve(json({ passed: true, rules: [] }))
+        : new Promise<Response>((resolve) => (finish = resolve)),
+  );
+  render(<DrawPage />);
+  place("Spawn A", 10, 10);
+  place("Spawn B", 60, 40);
+  place("Objective X", 30, 25);
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Back to start" })).toBeDisabled());
+  fireEvent.click(screen.getByRole("button", { name: "Back to start" }));
+  expect(push).not.toHaveBeenCalled();
+  finish(json({ id: "run 1" }, 202));
+  await waitFor(() => expect(push).toHaveBeenCalledWith("/runs/run%201"));
+  expect(push).toHaveBeenCalledTimes(1);
+});

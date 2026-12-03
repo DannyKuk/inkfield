@@ -71,9 +71,12 @@ export function MapEditor({
   photoUrl,
   untouchedHint,
   cancelRef,
+  onSavingChange,
 }: {
   /** A blank map has no markers yet, so it is a draft; Save stays off until A, B and X are placed. */
   layout: Draft;
+  /** Called when a save starts and when it ends, for buttons elsewhere that must wait. */
+  onSavingChange?: (saving: boolean) => void;
   /** Filled with the Cancel action (asks first when there are edits), for a button elsewhere on the page. */
   cancelRef?: { current: (() => void) | null };
   /** Shown until the first edit, for a map that starts with something drawn. */
@@ -120,6 +123,7 @@ export function MapEditor({
   }
 
   function cancel() {
+    if (saving) return;
     if (dirty) setAsking(true);
     else onCancel();
   }
@@ -127,6 +131,7 @@ export function MapEditor({
   useEffect(() => {
     if (cancelRef) cancelRef.current = cancel;
   });
+  useEffect(() => onSavingChange?.(saving), [saving, onSavingChange]);
 
   const whole = toLayout(draft);
   const saveNote = lockReason ?? (whole ? null : "Place A, B and X first.");

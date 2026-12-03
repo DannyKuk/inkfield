@@ -161,6 +161,7 @@ test("fix rounds: the choice, why (from the option) and what it fixed", () => {
       kind: "Spawns",
       choice: "Move spawn B 4 m up",
       why: "An enemy sees spawn A right from spawn B", // plain words, never "0.0 s"
+      about: null,
       cost: "2",
       fixes: [3, 12],
     },
@@ -176,7 +177,7 @@ test("fix rounds: a skip says what the round was about; a stop and kept openings
     ],
     [fixQ(1, [option], "Round 1 may change the spawns.")],
   );
-  expect(lines.map((l) => [l.round, l.kind, l.choice, l.why])).toEqual([
+  expect(lines.map((l) => [l.round, l.kind, l.choice, l.about])).toEqual([
     ["Round 1", "Spawns", "Skipped, nothing changed", "Round 1 may change the spawns."],
     ["Round 2", "Objective", "Stopped fixing here", null],
     ["Openings", null, "Kept the openings open", null],

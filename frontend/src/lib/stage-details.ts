@@ -217,8 +217,10 @@ export interface FixRoundLine {
   kind: string | null;
   /** The choice, in words. */
   choice: string;
-  /** Why: the option's reason when approved, else what the round was about. */
+  /** Why the option was picked: its reason. */
   why: string | null;
+  /** What the round was about, when there is no reason to give (a skipped round). */
+  about: string | null;
   cost: string | null;
   fixes: number[];
 }
@@ -262,7 +264,8 @@ export function fixRoundLines(entries: readonly RoundEntry[], events: readonly R
         round,
         kind,
         choice: all ? allFenced(entry.label) : plainRuleWords(entry.label ?? "A change was approved"),
-        why: option?.reason ? plainRuleWords(option.reason) : lead,
+        why: option?.reason ? plainRuleWords(option.reason) : null,
+        about: option?.reason ? null : lead,
         cost: entry.cost === null ? null : costText(entry.cost),
         fixes: option?.fixes ?? [],
       };
@@ -272,7 +275,7 @@ export function fixRoundLines(entries: readonly RoundEntry[], events: readonly R
       : entry.outcome === "skipped"
         ? "Skipped, nothing changed"
         : "Stopped fixing here";
-    return { key, round, kind, choice, why: lead, cost: null, fixes: [] };
+    return { key, round, kind, choice, why: null, about: lead, cost: null, fixes: [] };
   });
 }
 

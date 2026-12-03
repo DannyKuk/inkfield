@@ -258,6 +258,7 @@ function FixFound({ runId, events, results, note }: { runId: string; events: rea
                 {line.choice}
               </span>
               {line.why && <span className="text-muted-foreground">Why: {line.why}</span>}
+              {line.about && <span className="text-muted-foreground">The round: {line.about}</span>}
               {(line.cost !== null || line.fixes.length > 0) && (
                 <span className="text-xs text-muted-foreground">
                   {line.cost !== null && `Change cost ${line.cost}`}
@@ -422,11 +423,11 @@ export function StageDetails({
   const ruleCount = results.check.data?.rules.length;
   return (
     // At the wide layout the panel floats under the strip without pushing the sheets down.
-    <div className="relative z-20 w-full max-w-2xl wide:h-0 wide:max-w-none">
+    <div className="relative z-20 w-full max-w-2xl wide:h-0">
       <div
         id={STAGE_PANEL_ID}
         onKeyDown={(e) => e.key === "Escape" && close()}
-        className="mx-auto w-full max-w-2xl wide:absolute wide:inset-x-0 wide:top-0 wide:max-h-[calc(100dvh-14rem)] wide:overflow-y-auto"
+        className="mx-auto w-full max-w-2xl wide:absolute wide:top-0 wide:left-1/2 wide:w-2xl wide:max-w-[calc(100vw-2rem)] wide:max-h-[calc(100dvh-14rem)] wide:-translate-x-1/2 wide:overflow-y-auto"
       >
         <Sheet
           title={NAME[key]}

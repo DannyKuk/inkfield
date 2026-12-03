@@ -382,3 +382,29 @@ test("without a layout the layout download is off", () => {
   render(<ThreeViewer runId="r1" scene={SCENE} />);
   expect(button("Download layout JSON")).toBeDisabled();
 });
+
+test("a scene rebuilt for a newer layout is downloaded again, not taken from before", async () => {
+  const { rerender } = render(<ThreeViewer runId="r1" layout={LAYOUT} scene={SCENE} />);
+  fireEvent.click(button("Industrial"));
+  await settle(loads.list[0]);
+  expect(screen.getByTestId("scene")).toHaveTextContent("industrial.glb");
+
+  rerender(<ThreeViewer runId="r1" layout={LAYOUT} scene={{ ...SCENE, layout_version: 2 }} />);
+  expect(loads.list).toHaveLength(2);
+  expect(screen.getByText("Loading the Industrial model…")).toBeInTheDocument();
+  expect(screen.getByTestId("scene")).toHaveTextContent("ink clear"); // the old file is not shown
+  await settle(loads.list[1]);
+  expect(screen.getByTestId("scene")).toHaveTextContent("industrial.glb");
+});
+
+test("a new question takes the viewer out of fullscreen, so its dialog can be seen", () => {
+  const exit = vi.fn(async () => {});
+  document.exitFullscreen = exit;
+  const { container, rerender } = render(<ThreeViewer runId="r1" layout={LAYOUT} interrupt={0} />);
+  Object.defineProperty(document, "fullscreenElement", { configurable: true, value: container.firstElementChild });
+  rerender(<ThreeViewer runId="r1" layout={LAYOUT} interrupt={0} />);
+  expect(exit).not.toHaveBeenCalled();
+  rerender(<ThreeViewer runId="r1" layout={LAYOUT} interrupt={1} />);
+  expect(exit).toHaveBeenCalledTimes(1);
+  Object.defineProperty(document, "fullscreenElement", { configurable: true, value: null });
+});

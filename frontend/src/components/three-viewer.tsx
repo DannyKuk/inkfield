@@ -47,7 +47,7 @@ function useInkPalette(): InkPalette {
 }
 
 /** Fullscreen for one element; `supported` is false where the browser has none (iPhone Safari). */
-function useFullscreen() {
+function useFullscreen(interrupt: unknown) {
   const ref = useRef<HTMLDivElement>(null);
   const [full, setFull] = useState(false);
   const [supported] = useState(() => typeof document !== "undefined" && !!document.fullscreenEnabled);
@@ -57,6 +57,10 @@ function useFullscreen() {
     document.addEventListener("fullscreenchange", follow);
     return () => document.removeEventListener("fullscreenchange", follow);
   }, []);
+  // Dialogs open outside the viewer, where fullscreen would hide them.
+  useEffect(() => {
+    if (ref.current && document.fullscreenElement === ref.current) document.exitFullscreen?.()?.catch(() => {});
+  }, [interrupt]);
   const toggle = () => {
     const done = full ? document.exitFullscreen?.() : ref.current?.requestFullscreen?.();
     done?.catch(() => {}); // refused (not from a click, or blocked): the view just stays as it is
@@ -71,6 +75,7 @@ export default function ThreeViewer({
   layout = null,
   killZones = null,
   notice = null,
+  interrupt,
 }: {
   runId: string;
   /** The themed scenes; null until the scene stage has built them for this layout. */
@@ -80,6 +85,8 @@ export default function ThreeViewer({
   killZones?: KillZones | null;
   /** A sheet over the model (the scene is building, failed or out of date); the model stays usable under it. */
   notice?: ReactNode;
+  /** Leaves fullscreen whenever it changes, so a question that opens can be seen. */
+  interrupt?: unknown;
 }) {
   const [look, setLook] = useState(INK);
   const [before, setBefore] = useState<string | null>(null); // stays on screen while the next look loads
@@ -93,7 +100,7 @@ export default function ThreeViewer({
   const [saveError, setSaveError] = useState<string | null>(null);
   const cache = useRef<Record<string, Object3D>>({});
   const lockRef = useRef<(() => void) | null>(null);
-  const { ref: fullscreenRef, full, supported: canFullscreen, toggle: toggleFullscreen } = useFullscreen();
+  const { ref: fullscreenRef, full, supported: canFullscreen, toggle: toggleFullscreen } = useFullscreen(interrupt);
   const palette = useInkPalette();
 
   const drawable = !!layout && !layoutProblem(layout);
@@ -101,6 +108,9 @@ export default function ThreeViewer({
   const looks = [...(drawable ? [INK] : []), ...themes.map((t) => t.name)];
   const shown = looks.includes(look) ? look : (looks[0] ?? null);
   const themed = shown !== null && shown !== INK;
+  // A scene rebuilt for a newer layout has the same file names, so files are kept per layout version.
+  const version = scene?.layout_version ?? null;
+  const fileKey = (name: string) => `${version}/${name}`;
 
   const ink = useMemo(() => (layout && !layoutProblem(layout) ? buildInkModel(layout, palette) : null), [layout, palette]);
   useEffect(
@@ -126,7 +136,8 @@ export default function ThreeViewer({
   );
 
   useEffect(() => {
-    if (!themed || cache.current[shown]) return;
+    const key = `${version}/${shown}`;
+    if (!themed || cache.current[key]) return;
     let stale = false; // a result that comes after leaving this look is not shown
     const { done, cancel } = loadModel(createApi().sceneFileUrl(runId, shown, "glb"), (fraction) => {
       if (!stale) setProgress(fraction);
@@ -134,7 +145,7 @@ export default function ThreeViewer({
     done.then(
       (model) => {
         if (stale) return;
-        cache.current[shown] = model;
+        cache.current[key] = model;
         setLoaded({ ...cache.current });
         setFailed((was) => (was === shown ? null : was));
         setProgress(null);
@@ -149,17 +160,25 @@ export default function ThreeViewer({
       stale = true;
       cancel();
     };
-  }, [runId, shown, themed, attempt]);
+  }, [runId, shown, themed, version, attempt]);
+
+  useEffect(() => {
+    for (const key of Object.keys(cache.current)) {
+      if (key.startsWith(`${version}/`)) continue;
+      disposeModel(cache.current[key]);
+      delete cache.current[key];
+    }
+  }, [version]);
 
   useEffect(() => {
     const models = cache.current;
     return () => Object.values(models).forEach(disposeModel);
   }, []);
 
-  const modelOf = (name: string | null) => (name === INK ? ink : name ? (loaded[name] ?? null) : null);
-  const onScreen = modelOf(shown) ? shown : modelOf(before) ? before : themes.find((t) => loaded[t.name])?.name ?? null;
+  const modelOf = (name: string | null) => (name === INK ? ink : name ? (loaded[fileKey(name)] ?? null) : null);
+  const onScreen = modelOf(shown) ? shown : modelOf(before) ? before : themes.find((t) => loaded[fileKey(t.name)])?.name ?? null;
   const model = modelOf(onScreen);
-  const loading = themed && !loaded[shown] && failed !== shown;
+  const loading = themed && !loaded[fileKey(shown)] && failed !== shown;
   const sky = onScreen === INK ? null : (themes.find((t) => t.name === onScreen)?.sky ?? DEFAULT_SKY);
 
   function chooseLook(next: string) {
@@ -289,7 +308,7 @@ export default function ThreeViewer({
             </Toggle>
           )}
           {themed && (
-            <Button size="sm" variant="outline" disabled={!loaded[shown]} onClick={downloadGlb}>
+            <Button size="sm" variant="outline" disabled={!loaded[fileKey(shown)]} onClick={downloadGlb}>
               <Download data-icon="inline-start" />
               Download .glb
             </Button>
@@ -320,7 +339,7 @@ export default function ThreeViewer({
             </Progress>
           </div>
         )}
-        {themed && failed === shown && !loaded[shown] && (
+        {themed && failed === shown && !loaded[fileKey(shown)] && (
           <Alert variant="destructive" className="w-full max-w-sm">
             <AlertTitle>The model {"didn't"} load</AlertTitle>
             <AlertDescription>

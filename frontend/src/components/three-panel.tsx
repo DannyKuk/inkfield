@@ -86,11 +86,15 @@ const SHEET = "w-full max-w-sm border border-foreground bg-card p-3 text-left te
 export function ThreePanel({ runId, events }: { runId: string; events: readonly RunEvent[] }) {
   const timeline = deriveTimeline(events);
   const stage = timeline.stages.find((s) => s.key === "scene")?.status;
-  const { scene, failed, retry } = useScene(runId, stage === "done");
+  const fetched = useScene(runId, stage === "done");
+  const { failed, retry } = fetched;
   const results = useRunResults(runId, events);
   const layout = results.layout.data?.layout ?? null;
   const versions = results.layout.data?.versions ?? [];
   const playtest = currentPlaytest(results.playtest.data, versions);
+  // The layout can move on (an edit) after the scene was fetched; an older scene is not shown then.
+  const scene = fetched.scene && versions.length ? currentScene(fetched.scene, versions) : fetched.scene;
+  const questions = events.filter((e) => e.event === "question").length;
 
   let notice: ReactNode = null;
   if (stage === "running") {
@@ -145,6 +149,7 @@ export function ThreePanel({ runId, events }: { runId: string; events: readonly 
           layout={layout}
           killZones={playtest?.kill_zones ?? null}
           notice={notice}
+          interrupt={questions}
         />
       </SceneErrorBoundary>
     ) : (

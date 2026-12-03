@@ -192,6 +192,31 @@ test("kill zones from an older layout are left out", async () => {
   expect(screen.getByTestId("kill-zones")).toHaveTextContent("none");
 });
 
+test("after an edit the scene of the older layout is put away until a new one is built", async () => {
+  const versions = [{ version: 1 }, { version: 2 }];
+  serve({ versions, scenes: [SCENE] });
+  const events = [read, started, finished];
+  const { rerender } = render(<ThreePanel runId="r1" events={events} />);
+  await waitFor(() => expect(screen.getByTestId("viewer")).toHaveTextContent("desert"));
+
+  versions.push({ version: 3 }); // the saved edit
+  rerender(<ThreePanel runId="r1" events={[...events, { event: "edited", data: { version: 3 } }]} />);
+  await waitFor(() => expect(screen.getByTestId("viewer")).toHaveTextContent("no-scene"));
+});
+
+test("a scene fetched before the layout moved on is not handed over", async () => {
+  const versions = [{ version: 1 }, { version: 2 }];
+  serve({ versions, scenes: [SCENE] });
+  const events = [read, started, finished];
+  const { rerender } = render(<ThreePanel runId="r1" events={events} />);
+  await waitFor(() => expect(screen.getByTestId("viewer")).toHaveTextContent("desert"));
+
+  versions.push({ version: 3 }); // a newer layout, while the scene stage still reads as done
+  rerender(<ThreePanel runId="r1" events={[...events, done("apply")]} />);
+  expect(await screen.findByText("The themed scenes are for an earlier version of the map.")).toBeInTheDocument();
+  expect(screen.getByTestId("viewer")).toHaveTextContent("no-scene");
+});
+
 test("the run's newest layout reaches the viewer", async () => {
   serve({ layout: { version: 7 }, scenes: [SCENE] });
   render(<ThreePanel runId="r1" events={[read, started, finished]} />);

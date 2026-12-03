@@ -12,7 +12,7 @@ It's for people who aren't level designers: the tool catches the traps they don'
 
 ## Open the exported map in an engine
 
-Press **Download .glb** in the 3D view, then drop the file into your engine. Tested in Godot 4.7 (screenshot below).
+In the 3D view pick **Industrial** or **Desert** and press **Download .glb**, then drop the file into your engine. Tested in Godot 4.7 (screenshot below).
 
 - **Units:** metres (1 unit = 1 m). **Up** is +y.
 - **Origin:** the top-left corner of the sketch, on the floor. The map runs along +x (to the right) and +z (down the sketch, toward you); the floor reaches 4 m past the map on every side, so a few coordinates are negative.

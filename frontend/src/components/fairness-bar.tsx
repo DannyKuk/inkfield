@@ -83,7 +83,7 @@ export function FairnessBar({
           />
         )}
       </div>
-      <div aria-hidden className="relative h-3 font-mono text-[10px] leading-3 text-muted-foreground">
+      <div aria-hidden className="relative h-3 font-mono text-[0.625rem] leading-3 text-muted-foreground">
         <span className="absolute left-0">B wins</span>
         <span className="absolute -translate-x-1/2" style={{ left: at(FAIR_BAND[0]) }}>45</span>
         <span className="absolute -translate-x-1/2" style={{ left: at(0.5) }}>50</span>

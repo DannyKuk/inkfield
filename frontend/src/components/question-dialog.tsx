@@ -73,7 +73,7 @@ export function QuestionDialog({
         aria-labelledby={cards ? titleId : undefined}
         finalFocus={cards && returnFocus ? () => returnFocus.current ?? true : undefined}
         className={cn(
-          "max-h-[90vh] overflow-y-auto sm:max-w-xl",
+          "max-h-[90vh] overflow-y-auto sm:max-w-xl xl:max-w-2xl",
           cards && "top-22 max-h-[calc(100dvh-7rem)] -translate-y-0 border-0 bg-transparent p-0 shadow-none sm:max-w-[min(70rem,calc(100%-2rem))]",
         )}
       >
@@ -306,7 +306,7 @@ function LetterForm({ question, sending, failed, onAnswer }: FormProps) {
       />
       <ul className="flex flex-col gap-3">
         {found.map((c, i) => (
-          <li key={c.id} className={cn("grid items-center gap-3", map ? "grid-cols-[11rem_1fr_7rem]" : "grid-cols-[11rem_1fr]")}>
+          <li key={c.id} className={cn("grid items-center gap-3", map ? "grid-cols-[11rem_1fr_7rem] xl:grid-cols-[13rem_1fr_8rem]" : "grid-cols-[11rem_1fr] xl:grid-cols-[13rem_1fr]")}>
             <Crop src={c.contextImage || c.image} alt={`Mark ${i + 1} cut from your sketch`} />
             <div className="flex flex-col items-start gap-2">
               <ToggleGroup
@@ -410,11 +410,11 @@ function Example({ pick }: { pick: WallPick }) {
 function MapGets({ pick }: { pick: WallPick }) {
   return (
     <figure className="flex flex-col items-center gap-0.5">
-      <svg viewBox="0 0 60 36" role="img" aria-label={pick === "keep" ? "The map gets a wall with the marker on it" : "The map gets the marker alone"} className="w-16 border bg-card">
+      <svg viewBox="0 0 60 36" role="img" aria-label={pick === "keep" ? "The map gets a wall with the marker on it" : "The map gets the marker alone"} className="w-16 border bg-card xl:w-28">
         {pick === "keep" && <line x1="4" y1="18" x2="56" y2="18" className="stroke-foreground" strokeWidth="2.5" strokeLinecap="round" />}
         <circle cx="30" cy="18" r="5" className="fill-primary stroke-card" strokeWidth="1.5" />
       </svg>
-      <figcaption className="text-[11px] text-muted-foreground">map gets</figcaption>
+      <figcaption className="text-[0.6875rem] text-muted-foreground">map gets</figcaption>
     </figure>
   );
 }
@@ -445,7 +445,7 @@ function LetterWallForm({ question, sending, failed, onAnswer }: FormProps) {
       </ul>
       <ul className="flex flex-col gap-3">
         {marks.map((m) => (
-          <li key={m.id} className="grid grid-cols-[11rem_1fr_auto] items-center gap-3">
+          <li key={m.id} className="grid grid-cols-[11rem_1fr_auto] items-center gap-3 xl:grid-cols-[13rem_1fr_auto]">
             <Crop src={m.contextImage || m.image} alt={`The ${m.letter} and the sketch round it`} />
             <div className="flex flex-col items-start gap-2">
               <span className="font-heading text-sm font-semibold">The {m.letter}</span>

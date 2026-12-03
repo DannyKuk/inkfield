@@ -90,7 +90,8 @@ def _next_spot(
     gap = np.full(len(pts), np.inf)
     for x, y, reach in placed:
         gap = np.minimum(gap, np.hypot(pts[:, 0] - x, pts[:, 1] - y) - reach)
-    for k in np.argsort(-gap):
+    # rounded and stable, so a tie (two points at one distance) falls to the first in grid order
+    for k in np.argsort(-np.round(gap, 6), kind="stable"):
         if gap[k] < PROP_REACH_M[name]:
             return None  # every later point is closer to a prop than this kind allows
         params = {"x": float(pts[k][0]), "y": float(pts[k][1]), **base}

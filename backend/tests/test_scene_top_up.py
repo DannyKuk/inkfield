@@ -4,14 +4,15 @@ import json
 import math
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from app.agent import scene_stage
 from app.layout import Layout
-from app.scene.placement import Placement
+from app.scene.placement import Placement, Verdict
 from app.scene.props import PROP_REACH_M
 from app.scene.themes import THEMES
-from app.scene.top_up import MIN_PROPS, top_up
+from app.scene.top_up import MIN_PROPS, _next_spot, top_up
 
 FIXTURES = Path(__file__).parent / "fixtures"
 PAPER = Layout.model_validate(json.loads((FIXTURES / "paper-sketch.layout.json").read_text()))
@@ -84,3 +85,39 @@ def test_a_failing_top_up_keeps_the_models_props(monkeypatch, caplog):
     monkeypatch.setattr(scene_stage, "top_up", broken)
     assert scene_stage._topped_up(PAPER, [ONE]) == [ONE]
     assert "top-up failed" in caplog.text
+
+
+def test_the_paper_sample_is_topped_up_in_a_fixed_order_even_with_ties(placement):
+    # two grid points tie for the farthest ground here; stable order picks the same one everywhere
+    added = top_up(PAPER, placement, [ONE], THEME)
+    got = [(a["name"], a["params"]["x"], a["params"]["y"]) for a in added]
+    assert got == [
+        ("crate", 0.0, 0.0),
+        ("sandbag_stack", 66.0, 0.0),
+        ("lamp", 16.0, 62.0),
+        ("rock", 48.0, 50.0),
+        ("barrel", 32.0, 10.0),
+        ("crate", 0.0, 34.0),
+        ("crate", 80.0, 30.0),
+        ("sandbag_stack", 68.0, 46.0),
+        ("lamp", 40.0, 28.0),
+        ("rock", 0.0, 54.0),
+        ("barrel", 28.0, 48.0),
+    ]
+
+
+class _AnyGround:
+    def check(self, name, params):
+        return Verdict(None, "")
+
+
+CRATE = {"size": 1.0, "variant": "plain", "rotation_deg": 0.0}
+
+
+def test_equal_distance_ground_goes_to_the_first_point_in_grid_order():
+    placed = [(5.0, 0.0, 0.0)]
+    farther = np.array([[0.0, 0.0], [10.0, 0.0], [5.0, 8.0]])  # 5 m, 5 m and 8 m away
+    assert _next_spot(_AnyGround(), farther, placed, "crate", CRATE)["y"] == 8.0
+    tie = np.array([[0.0, 0.0], [10.0, 0.0]])
+    assert _next_spot(_AnyGround(), tie, placed, "crate", CRATE)["x"] == 0.0
+    assert _next_spot(_AnyGround(), tie[::-1], placed, "crate", CRATE)["x"] == 10.0

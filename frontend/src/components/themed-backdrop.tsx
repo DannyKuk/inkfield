@@ -2,9 +2,9 @@
 
 import { useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { Box3, BackSide, Color, DirectionalLight, PMREMGenerator, ShaderMaterial, Vector3, type Object3D, type Scene, type Texture, type WebGLRenderer } from "three";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { Box3, BackSide, Color, DirectionalLight, ShaderMaterial, Vector3, type Object3D, type Scene, type Texture, type WebGLRenderer } from "three";
 import { styleModel } from "@/lib/floor-texture";
+import { makeRoomLight } from "@/lib/room-light";
 import type { SceneLook } from "@/lib/scene-look";
 
 const SKY_VERTEX = `
@@ -87,6 +87,8 @@ function Sun({ look, box }: { look: SceneLook; box: Box3 }) {
   const sun = useMemo(() => new DirectionalLight(), []);
   const gl = useThree((state) => state.gl);
   const invalidate = useThree((state) => state.invalidate);
+  // A primitive is never disposed by the renderer: this frees the 2048 px shadow target.
+  useEffect(() => () => sun.dispose(), [sun]);
   useLayoutEffect(() => {
     aimSun(sun, look, box);
     holdShadows(gl, true);
@@ -115,14 +117,12 @@ function Reflections({ strength }: { strength: number }) {
     }
   }, [scene, strength, invalidate]);
   useEffect(() => {
-    const generator = new PMREMGenerator(gl);
-    const target = generator.fromScene(new RoomEnvironment(), 0.04);
-    setEnvironment(scene, target.texture, strengthRef.current);
+    const light = makeRoomLight(gl);
+    setEnvironment(scene, light.texture, strengthRef.current);
     invalidate();
     return () => {
       setEnvironment(scene, null, 1);
-      target.dispose();
-      generator.dispose();
+      light.dispose();
     };
   }, [gl, scene, invalidate]);
   return null;

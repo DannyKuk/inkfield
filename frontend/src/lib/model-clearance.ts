@@ -9,7 +9,7 @@ export const NO_CLEARANCE: Clearance = { left: 0, right: 0 };
 
 export const ClearanceContext = createContext<(clearance: Clearance) => void>(() => {});
 
-/** The model tells the shell where its toolbar and notes list end, so the floating sheets never cover them. */
+/** The model tells the shell where its toolbar ends, so the floating sheets never cover it. */
 export function useReportClearance(left: number, right: number) {
   const report = useContext(ClearanceContext);
   useEffect(() => {

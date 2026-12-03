@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { Badge } from "@/components/ui/badge";
 import type { Check as CheckResult, RuleResult } from "@/lib/api";
 import { ruleExplanation, sortRules } from "@/lib/map-2d";
+import { useRuleLight } from "@/lib/rule-light";
 import { scrollWithin } from "@/lib/scroll-within";
 import { cn } from "@/lib/utils";
 
@@ -34,7 +35,9 @@ export function RuleItem({
   onPick?: (id: number) => void;
 }) {
   const button = useRef<HTMLButtonElement>(null);
-  // A rule picked from the 3D notes may be out of view in a long list.
+  const { lit, setLit } = useRuleLight();
+  const lighted = lit === rule.id;
+  // A rule picked from a dot on the 3D model may be out of view in a long list.
   useEffect(() => {
     if (picked) if (button.current) scrollWithin(button.current);
   }, [picked]);
@@ -67,10 +70,15 @@ export function RuleItem({
           aria-label={`Rule ${rule.id}: ${rule.name}${rule.passed ? "" : ` (${rule.kind})`}. ${ruleExplanation(rule)}`}
           onClick={() => onPick(rule.id)}
           data-rule={rule.id}
+          data-lit={lighted}
+          onPointerEnter={() => setLit(rule.id)}
+          onPointerLeave={() => setLit(null)}
+          onFocus={() => setLit(rule.id)}
+          onBlur={() => setLit(null)}
           className={cn(
             box,
             "outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset",
-            picked && "bg-accent",
+            (picked || lighted) && "bg-accent",
           )}
         >
           {body}

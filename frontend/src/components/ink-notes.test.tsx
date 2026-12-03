@@ -1,74 +1,15 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import { DotLayer, NoteList, RuleDot } from "./ink-notes";
-import type { InkDot, InkNoteLine } from "@/lib/ink-notes";
-import { NOTE_LIST_PX } from "@/lib/scene-view";
+import { DotLayer, RuleDot } from "./ink-notes";
+import type { InkDot } from "@/lib/ink-notes";
 
-const LINES: InkNoteLine[] = [
-  { id: 2, text: "2. Spawns can't see each other", kind: "must" },
-  { id: 4, text: "4. X has cover", kind: "suggest" },
-];
-
-test("the notes are one list with a line per rule, each its own button in handwriting, named for its rule and kind", () => {
-  render(<NoteList lines={LINES} picked={null} />);
-  expect(screen.getByRole("list", { name: "Failed rules on the model" })).toBeInTheDocument();
-  expect(screen.getAllByRole("listitem")).toHaveLength(2);
-  const first = screen.getByRole("button", { name: "Rule 2: Spawns can't see each other (must)" });
-  expect(first).toHaveTextContent("2. Spawns can't see each other");
-  expect(first).toHaveClass("hand-note", "border-destructive");
-  expect(first).toHaveAttribute("aria-pressed", "false");
-  expect(screen.getByRole("button", { name: "Rule 4: X has cover (suggest)" })).toHaveClass("border-should");
-});
-
-test("the list keeps to its column: a long line is cut short, its whole text in the tooltip", () => {
-  render(<NoteList lines={LINES} picked={null} />);
-  expect(screen.getByTestId("note-list").style.maxWidth).toBe(`${NOTE_LIST_PX}px`);
-  expect(screen.getByTestId("note-list")).toHaveClass("max-h-full", "overflow-y-auto");
-  const line = screen.getByRole("button", { name: /^Rule 2:/ });
-  expect(line).toHaveClass("truncate");
-  expect(line).toHaveAttribute("title", "2. Spawns can't see each other");
-});
-
-test("clicking a line picks that rule; the picked line says so", () => {
-  const onPick = vi.fn();
-  const { rerender } = render(<NoteList lines={LINES} picked={null} onPick={onPick} />);
-  fireEvent.click(screen.getByRole("button", { name: /^Rule 4:/ }));
-  expect(onPick).toHaveBeenCalledWith(4);
-  rerender(<NoteList lines={LINES} picked={4} onPick={onPick} />);
-  expect(screen.getByRole("button", { name: /^Rule 4:/ })).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByRole("button", { name: /^Rule 2:/ })).toHaveAttribute("aria-pressed", "false");
-});
-
-test("pointing at or focusing a line lights its rule; leaving it puts the light out", () => {
-  const onLight = vi.fn();
-  render(<NoteList lines={LINES} picked={null} onLight={onLight} />);
-  const line = screen.getByRole("button", { name: /^Rule 4:/ });
-  fireEvent.pointerEnter(line);
-  expect(onLight).toHaveBeenLastCalledWith(4);
-  fireEvent.pointerLeave(line);
-  expect(onLight).toHaveBeenLastCalledWith(null);
-  fireEvent.focus(line);
-  expect(onLight).toHaveBeenLastCalledWith(4);
-  fireEvent.blur(line);
-  expect(onLight).toHaveBeenLastCalledWith(null);
-});
-
-test("a line lights up when its dot has the pointer", () => {
-  render(<NoteList lines={LINES} picked={null} lit={2} />);
-  expect(screen.getByRole("button", { name: /^Rule 2:/ })).toHaveAttribute("data-lit", "true");
-  expect(screen.getByRole("button", { name: /^Rule 2:/ })).toHaveClass("bg-accent");
-  expect(screen.getByRole("button", { name: /^Rule 4:/ })).toHaveAttribute("data-lit", "false");
-});
-
-test("pressing a line or a dot does not start an orbit drag", () => {
+test("pressing a dot does not start an orbit drag", () => {
   const outer = vi.fn();
   render(
     <div onPointerDown={outer}>
-      <NoteList lines={LINES} picked={null} />
       <RuleDot dot={DOT} picked={false} />
     </div>,
   );
-  fireEvent.pointerDown(screen.getByRole("button", { name: /^Rule 2:/ }));
   fireEvent.pointerDown(screen.getByRole("button", { name: /is here/ }));
   expect(outer).not.toHaveBeenCalled();
 });

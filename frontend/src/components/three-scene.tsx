@@ -33,7 +33,7 @@ export interface SceneProps {
   dotBoxes?: MutableRefObject<Map<string, HTMLElement>>;
   /** The run view's toolbar and hint bands (px): the default camera keeps them and the notes column free of the model. */
   frame?: { top: number; bottom: number };
-  /** The notes list may be on screen: the model is centred right of its column. */
+  /** Dots may be on screen: the model is centred right of the left column (where the Plan sheet floats). */
   notesShown?: boolean;
   /** Background colour (sRGB hex); null keeps the canvas clear, so the page behind shows. */
   sky: string | null;

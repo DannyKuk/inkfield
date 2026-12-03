@@ -210,6 +210,7 @@ export function MapEditor({
               aria-label="Tools"
               variant="outline"
               spacing={1}
+              className="max-w-full flex-wrap"
               value={[state.tool]}
               onValueChange={(value) => {
                 const tool = value[0] as Tool | undefined;

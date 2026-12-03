@@ -12,7 +12,19 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { createApi, type FixOption, type FixRoundQuestion, type OpeningsQuestion, type SideResult } from "@/lib/api";
-import { costText, COST_TIP, killsText, ROUND_NAMES, ruleInfo, ruleNames, ruleTip, sightLines, type RuleInfo } from "@/lib/fix-round";
+import {
+  botsShare,
+  cardLanes,
+  costText,
+  COST_TIP,
+  killsText,
+  laneCaptions,
+  ROUND_NAMES,
+  ruleInfo,
+  ruleNames,
+  ruleTip,
+  type RuleInfo,
+} from "@/lib/fix-round";
 import { plainRuleWords } from "@/lib/map-2d";
 import { FENCE_ALL } from "@/lib/round-history";
 import { cn } from "@/lib/utils";
@@ -38,8 +50,8 @@ const COLUMNS = {
 interface Rules {
   names: ReadonlyMap<number, string>;
   info: ReadonlyMap<number, RuleInfo>;
-  /** The check's results, for the sight lines. */
-  all: Parameters<typeof sightLines>[1];
+  /** The check's results, for the rule 8 line of a question that carries no lines. */
+  all: Parameters<typeof cardLanes>[2];
 }
 
 // Rule names come from the run's rule check; one fetch, and the tips fall back to the id alone.
@@ -160,7 +172,7 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
         className="w-full"
       >
         <div ref={root} className="flex flex-col gap-3 p-3.5">
-          <FailingRules ids={question.failing} rules={rules} />
+          <FailingRules ids={question.failing} rules={rules} bots={botsShare(question.today)} />
           {openings && (
             <p className="text-sm text-muted-foreground">
               An opening stays open unless you approve its fence. Players still see out over it.
@@ -189,6 +201,8 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer }: Fi
                     option={option}
                     index={i + 1}
                     rules={rules}
+                    lanes={question.lanes}
+                    killsToday={question.today ? question.today.kills_near_x : undefined}
                     sending={sending}
                     selected={selected === option.id}
                     approveRef={(el) => {
@@ -256,11 +270,22 @@ const LOOKS = {
   ok: "border-ok text-foreground",
 } as const;
 
-function RuleChip({ id, rules, look }: { id: number; rules: Rules; look: keyof typeof LOOKS | "kind" }) {
+function RuleChip({
+  id,
+  rules,
+  look,
+  note,
+}: {
+  id: number;
+  rules: Rules;
+  look: keyof typeof LOOKS | "kind";
+  /** A short line after the name, e.g. today's bots for rule 12. */
+  note?: string | null;
+}) {
   const info = rules.info.get(id);
   const name = rules.names.get(id);
   const shown = look === "kind" ? (info?.kind ?? "must") : look;
-  const tip = [ruleTip(id, rules.names), info?.explanation && plainRuleWords(info.explanation)].filter(Boolean).join(". ");
+  const tip = [ruleTip(id, rules.names), info?.explanation && plainRuleWords(info.explanation), note].filter(Boolean).join(". ");
   return (
     <Tooltip>
       <TooltipTrigger
@@ -284,13 +309,16 @@ function RuleChip({ id, rules, look }: { id: number; rules: Rules; look: keyof t
         ) : (
           `Rule ${id}`
         )}
+        {note && <span className="text-muted-foreground">{` · ${note}`}</span>}
       </TooltipTrigger>
       <TooltipContent>{tip}</TooltipContent>
     </Tooltip>
   );
 }
 
-function FailingRules({ ids, rules }: { ids: readonly number[]; rules: Rules }) {
+const BOTS_RULE = 12;
+
+function FailingRules({ ids, rules, bots }: { ids: readonly number[]; rules: Rules; bots: string | null }) {
   if (!ids.length) return null;
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -298,7 +326,7 @@ function FailingRules({ ids, rules }: { ids: readonly number[]; rules: Rules }) 
       <ul aria-label="Rules that still fail" className="flex flex-wrap gap-2">
         {ids.map((id) => (
           <li key={id}>
-            <RuleChip id={id} rules={rules} look="kind" />
+            <RuleChip id={id} rules={rules} look="kind" note={id === BOTS_RULE ? bots : null} />
           </li>
         ))}
       </ul>
@@ -310,6 +338,8 @@ function OptionCard({
   option,
   index,
   rules,
+  lanes,
+  killsToday,
   sending,
   selected,
   approveRef,
@@ -319,6 +349,10 @@ function OptionCard({
   option: FixOption;
   index: number;
   rules: Rules;
+  /** The question's lines; this card draws those of the rules it clears. */
+  lanes: unknown;
+  /** Kills near X on the map as it is; undefined when the question does not say. */
+  killsToday: number | null | undefined;
   sending: boolean;
   selected: boolean;
   approveRef: (el: HTMLButtonElement | null) => void;
@@ -327,7 +361,7 @@ function OptionCard({
   onApprove: () => void;
 }) {
   const [view, setView] = useState<"before" | "after">("after");
-  const lines = sightLines(option.fixes, rules.all);
+  const lines = cardLanes(option, lanes, rules.all);
   return (
     <Card
       variant="plain"
@@ -369,10 +403,13 @@ function OptionCard({
           ))}
         </ToggleGroup>
         <figure className="flex flex-col gap-1">
-          <ChangeMap view={view} before={option.before} after={option.after} sightLines={lines} />
-          {view === "before" && lines.length > 0 && (
-            <figcaption className="text-xs text-muted-foreground">The dashed line is the long sight line this fix blocks.</figcaption>
-          )}
+          <ChangeMap view={view} before={option.before} after={option.after} lanes={lines} />
+          {view === "before" &&
+            laneCaptions(lines).map((caption) => (
+              <figcaption key={caption} className="text-xs text-muted-foreground">
+                {caption}
+              </figcaption>
+            ))}
         </figure>
         <p className="hand-note break-words text-base">{plainRuleWords(option.reason)}</p>
         <Fixes option={option} rules={rules} />
@@ -380,7 +417,7 @@ function OptionCard({
           <FairnessBar label="Team A wins" {...bar(option.normal)} />
           <FairnessBar label="Sides swapped" {...bar(option.swapped)} />
         </div>
-        <Numbers option={option} />
+        <Numbers option={option} killsToday={killsToday} />
       </CardContent>
       <CardFooter className="mt-auto">
         <Button ref={approveRef} onBlur={onBlur} className="w-full" aria-keyshortcuts={selected ? "Enter" : undefined} disabled={sending} onClick={onApprove}>
@@ -446,14 +483,15 @@ function Hint({ label, text }: { label: string; text: string }) {
 
 const KILLS_TIP = "Share of all kills within 8 m of X. Lower means X is less of a death trap.";
 
-function Numbers({ option }: { option: FixOption }) {
+function Numbers({ option, killsToday }: { option: FixOption; killsToday: number | null | undefined }) {
+  const killsTip = killsToday === undefined ? KILLS_TIP : `${KILLS_TIP} Today: ${killsText(killsToday)}.`;
   return (
     <div className="flex flex-col gap-1.5 text-sm">
       <p className="flex flex-wrap gap-x-4 gap-y-1">
         <span className="inline-flex items-center gap-1">
           <span className="text-muted-foreground">Kills near X</span>
           <b className="tabular-nums">{killsText(option.kills_near_x)}</b>
-          <Hint label="About kills near X" text={KILLS_TIP} />
+          <Hint label="About kills near X" text={killsTip} />
         </span>
         <span className="inline-flex items-center gap-1">
           <span className="text-muted-foreground">Change cost</span>

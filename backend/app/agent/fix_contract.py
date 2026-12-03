@@ -36,6 +36,24 @@ class FixAction(BaseModel):
     action: str
 
 
+class Lane(_Model):
+    """A line a card draws on its Now map: a rule's sight line or a walk to X."""
+
+    rule: int
+    kind: Literal["sight", "walk"]
+    points: list[tuple[float, float]] = Field(min_length=2)
+    options: list[str] = Field(min_length=1)  # the cards whose change clears the rule
+
+
+class Today(_Model):
+    """The bots' numbers on the map as it is now."""
+
+    normal: SideResult
+    swapped: SideResult
+    spawn_a_win_rate: float | None = Field(ge=0, le=1)
+    kills_near_x: float | None = Field(ge=0, le=1)
+
+
 class FixOption(_Model):
     id: str
     label: str
@@ -64,6 +82,8 @@ class FixRoundAsk(_Model):
     failing: list[int]  # ids of the rules that still fail; 12 is the fairness goal
     problem: Problem | None
     options: list[FixOption]
+    lanes: list[Lane] = []
+    today: Today | None = None
     skip: Literal["skip"]
     stop: Literal["stop"]
     retry: Literal["retry"] | None
@@ -97,6 +117,8 @@ class OpeningsAsk(_Model):
     problem: None
     # The all-openings card first, then up to 3 single ones.
     options: list[FenceOption] = Field(min_length=MIN_OPTIONS, max_length=MAX_OPTIONS + 1)
+    lanes: list[Lane] = []
+    today: Today | None = None
     skip: Literal["skip"]
     stop: None
     retry: None
@@ -126,7 +148,8 @@ _QUESTIONS = {
 
 def fix_round_ask(round_no: int, found: dict[str, Any]) -> dict[str, Any]:
     """The interrupt payload of a fix round from what it found (`options`, `problem`,
-    `escalation`, `failing`), checked against the documented fields."""
+    `escalation`, `failing`, and `lanes` and `today` when set), checked against the documented
+    fields."""
     ask = FixRoundAsk(
         kind="fix_round",
         round=round_no,
@@ -137,6 +160,8 @@ def fix_round_ask(round_no: int, found: dict[str, Any]) -> dict[str, Any]:
         failing=found["failing"],
         problem=found["problem"],
         options=found["options"],
+        lanes=found.get("lanes", []),
+        today=found.get("today"),
         skip=SKIP,
         stop=STOP,
         retry=RETRY if found["problem"] == "failed" else None,
@@ -173,6 +198,8 @@ def openings_ask(found: dict[str, Any]) -> dict[str, Any]:
         failing=found["failing"],
         problem=None,
         options=found["options"],
+        lanes=found.get("lanes", []),
+        today=found.get("today"),
         skip=SKIP,
         stop=None,
         retry=None,

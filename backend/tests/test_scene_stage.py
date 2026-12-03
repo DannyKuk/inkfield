@@ -379,7 +379,7 @@ def test_a_sparse_dressing_is_topped_up_in_every_theme(
         prop_shapes(spec, layout, t)
         for (spec, _, _), t in zip(fake_blender, ("industrial", "desert"), strict=True)
     )
-    assert shown and [s.name for s in shown] == [s.name for s in other]
+    assert shown and {s.name for s in shown} == {s.name for s in other}  # bags differ in size
 
 
 def test_an_answer_with_no_usable_prop_leaves_a_bare_scene(

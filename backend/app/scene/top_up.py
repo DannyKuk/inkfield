@@ -1,4 +1,4 @@
-"""Top-up: low props added by code round the ground Luna left empty, when it placed only a few."""
+"""Top-up: props added by code round the ground Luna left empty, when it placed only a few."""
 
 import tomllib
 from collections.abc import Mapping, Sequence
@@ -17,14 +17,14 @@ with (REPO_ROOT / "config" / "scene_dressing.toml").open("rb") as _f:
 MIN_PROPS: int = _CONFIG["min_props"]
 STEP_M: float = _CONFIG["step_m"]
 
-# Low (top at most 1 m, so sight passes over), in turn: they never need the tall-prop rules.
+# Big enough to read from the default camera; the tall ones still pass the tall-prop rules.
 KINDS: tuple[tuple[str, dict[str, Any]], ...] = (
-    ("crate", {"size": 0.9, "variant": "plain"}),
-    ("barrel", {"radius": 0.35, "height": 0.9, "variant": "banded"}),
-    ("sandbag_stack", {"length": 2.0, "layers": 2, "variant": "straight"}),
-    ("barrel", {"radius": 0.3, "height": 0.8, "variant": "pair"}),
-    ("rock", {"radius": 0.9, "variant": "boulder"}),
-    ("crate", {"size": 0.9, "variant": "banded"}),
+    ("crate", {"size": 1.6, "variant": "stacked"}),
+    ("sandbag_stack", {"length": 3.0, "layers": 3, "variant": "straight"}),
+    ("lamp", {"height": 5.0, "variant": "post"}),
+    ("rock", {"radius": 1.5, "variant": "boulder"}),
+    ("barrel", {"radius": 0.45, "height": 1.2, "variant": "pair"}),
+    ("crate", {"size": 1.0, "variant": "plain"}),
 )
 
 
@@ -32,7 +32,7 @@ def _centres(layout: Layout, placement: Placement, theme: Theme) -> np.ndarray:
     """Grid points on the floor where the smallest kind is allowed."""
     width, depth = layout.size_m
     m = theme.floor_margin_m
-    name, base = KINDS[1]
+    name, base = KINDS[-1]
     xs = np.arange(0.0, width + m + 1e-9, STEP_M)  # a prop call takes no negative coordinate
     ys = np.arange(0.0, depth + m + 1e-9, STEP_M)
     pts = [
@@ -66,14 +66,16 @@ def top_up(
     placed = [(p["params"]["x"], p["params"]["y"], PROP_REACH_M[p["name"]]) for p in props]
     added: list[dict[str, Any]] = []
     for i in range(need):
-        name, base = KINDS[i % len(KINDS)]
-        spot = _next_spot(
-            placement, pts, placed, name, {**base, "rotation_deg": float((i * 67) % 360)}
-        )
-        if spot is None:
+        for turn in range(len(KINDS)):  # the next kind that fits somewhere
+            name, base = KINDS[(i + turn) % len(KINDS)]
+            rotation = float((i * 67) % 360)
+            spot = _next_spot(placement, pts, placed, name, {**base, "rotation_deg": rotation})
+            if spot:
+                added.append({"name": name, "params": spot})
+                placed.append((spot["x"], spot["y"], PROP_REACH_M[name]))
+                break
+        else:
             break
-        added.append({"name": name, "params": spot})
-        placed.append((spot["x"], spot["y"], PROP_REACH_M[name]))
     return added
 
 

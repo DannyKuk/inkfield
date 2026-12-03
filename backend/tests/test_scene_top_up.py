@@ -8,8 +8,8 @@ import pytest
 
 from app.agent import scene_stage
 from app.layout import Layout
-from app.scene.placement import TALL_M, Placement, prop_top_m
-from app.scene.props import PROP_REACH_M, PROPS
+from app.scene.placement import Placement
+from app.scene.props import PROP_REACH_M
 from app.scene.themes import THEMES
 from app.scene.top_up import MIN_PROPS, top_up
 
@@ -30,7 +30,7 @@ def placement() -> Placement:
 def test_a_sparse_dressing_is_topped_up_to_the_wanted_count(placement):
     added = top_up(PAPER, placement, [ONE], THEME)
     assert len(added) == MIN_PROPS - 1
-    assert [a["name"] for a in added[:3]] == ["crate", "barrel", "sandbag_stack"]
+    assert [a["name"] for a in added[:3]] == ["crate", "sandbag_stack", "lamp"]
 
 
 def test_every_added_prop_passes_the_placement_check_and_none_overlap(placement):
@@ -47,10 +47,9 @@ def test_every_added_prop_passes_the_placement_check_and_none_overlap(placement)
             )
 
 
-def test_added_props_are_low_so_no_sightline_rule_applies(placement):
-    for p in top_up(PAPER, placement, [ONE], THEME):
-        top = prop_top_m(p["name"], PROPS[p["name"]].params.model_validate(p["params"]), THEME)
-        assert top <= TALL_M
+def test_added_props_are_big_enough_to_read_from_far(placement):
+    added = top_up(PAPER, placement, [ONE], THEME)
+    assert {"lamp", "rock", "sandbag_stack"} <= {a["name"] for a in added}
 
 
 def test_added_props_spread_round_the_ground(placement):

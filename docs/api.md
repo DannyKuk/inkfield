@@ -133,7 +133,7 @@ The two states with no cards are questions too, not errors: the run stays `waiti
 | `phase` | `ideas`, `testing`, `retest` | The agent proposes changes; the bots play each option; the best options are played again on fresh seeds with the sides swapped |
 | `option`, `options` | number or null | While `testing` or `retest`, `options` is how many options are played. `option` is the one being played ("option 2 of 3", finished + 1) only when the options go one after another; it is null when they play side by side (the usual case: "3 options"), because no single option is in play |
 | `bot_rounds_done`, `bot_rounds_total` | number or null | Bot rounds done and planned in this phase (`testing` or `retest`), all options together |
-| `line` | text or null | A new plain-words line of what the agent is doing, built by code from its tool calls, ideas and the bots' counts (e.g. "Checking: shrink the cover in the top left to 60%", "Bots playing option 2 of 3 · 2,000 of 6,000 rounds"); null when the event has no new line. The client keeps the newest few. Older stored events have no `line` key |
+| `line` | text or null | A new plain-words line of what the agent is doing, built by code from its tool calls, ideas and the bots' counts (e.g. "Checking: shrink the cover in the top left to 60%", "Bots playing 3 options · 2,000 of 6,000 rounds"); null when the event has no new line. The client keeps the newest few. Older stored events have no `line` key |
 
 **Stop.** While the round works there is no call to stop it: the app keeps the click and answers the next fix-round question with `stop`. The round still runs to its end first (its model calls and bots, up to a couple of minutes) and its model spend still happens.
 

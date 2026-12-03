@@ -75,10 +75,10 @@ test("Stop fixing asks first; Cancel changes nothing", async () => {
   expect(screen.getByRole("button", { name: "Stop fixing" })).toBeInTheDocument();
 });
 
-test("a counter at 0 says why: it counts up as each option finishes", () => {
+test("a counter at 0 says why: it counts up after each finished part", () => {
   const retest = { ...view, phase: "retest", option: 1, botDone: 0, botTotal: 6000 } as const;
   render(<FixProgress view={retest} stopping={false} onStop={() => {}} onKeep={() => {}} />);
-  expect(step("retest")).toHaveTextContent("option 1 of 3, 0 of 6000 bot rounds, counts up as each option finishes");
+  expect(step("retest")).toHaveTextContent("option 1 of 3, 0 of 6000 bot rounds, counts up after each finished part");
 });
 
 const working = { ...view, phase: "ideas", ideas: null, option: null, options: null, botDone: null, botTotal: null } as const;

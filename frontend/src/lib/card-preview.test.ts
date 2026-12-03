@@ -38,6 +38,12 @@ test("a late leave or blur of another card does not clear the one held now", () 
   expect(shown({ type: "focus", id: "option_1" }, { type: "focus", id: "option_2" }, { type: "blur", id: "option_1" })).toBe(3);
 });
 
+test("dropping focus forgets the focused card and keeps the hovered one", () => {
+  expect(shown({ type: "focus", id: "option_1" }, { type: "drop_focus" })).toBe(1);
+  expect(shown({ type: "focus", id: "option_1" }, { type: "enter", id: "option_2" }, { type: "drop_focus" })).toBe(3);
+  expect(pointAt(NO_CARD, { type: "drop_focus" })).toBe(NO_CARD);
+});
+
 test("an id that is no card shows Now; no map yet stays none", () => {
   expect(shown({ type: "enter", id: "skip" })).toBe(1);
   expect(modelLayout(null, null)).toBeNull();

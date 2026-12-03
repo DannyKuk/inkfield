@@ -169,6 +169,10 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer, onPr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [previewKey]);
   useEffect(() => () => latestPreview.current?.(null), []);
+  // A send disables Approve, and a disabled button may never blur: forget the focused card.
+  useEffect(() => {
+    if (sending) point({ type: "drop_focus" });
+  }, [sending]);
 
   useRoundKeys({
     root,

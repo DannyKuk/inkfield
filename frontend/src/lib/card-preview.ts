@@ -10,9 +10,13 @@ export const NO_CARD: CardPointer = { hovered: null, focused: null };
 
 export type CardEvent =
   | { type: "enter" | "focus"; id: string }
-  | { type: "leave" | "blur"; id: string };
+  | { type: "leave" | "blur"; id: string }
+  | { type: "drop_focus" };
 
-/** The next pointer state; leaving or blurring a card clears it only if that card is the one held. */
+/**
+ * The next pointer state; leaving or blurring a card clears it only if that card is the one held.
+ * Dropping focus forgets the focused card, for when its button is disabled and may never blur.
+ */
 export function pointAt(state: CardPointer, event: CardEvent): CardPointer {
   switch (event.type) {
     case "enter":
@@ -23,6 +27,8 @@ export function pointAt(state: CardPointer, event: CardEvent): CardPointer {
       return state.hovered === event.id ? { ...state, hovered: null } : state;
     case "blur":
       return state.focused === event.id ? { ...state, focused: null } : state;
+    case "drop_focus":
+      return state.focused === null ? state : { ...state, focused: null };
   }
 }
 

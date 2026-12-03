@@ -191,6 +191,19 @@ test("hovering or focusing a card previews its After on the model; leaving shows
   expect(last()).toBeNull();
 });
 
+test("a send forgets the focused card, so a failed send leaves the model on Now", () => {
+  const onPreview = vi.fn();
+  const props = { question: round1, onAnswer: vi.fn(), onPreview };
+  const { rerender } = render(<FixRoundCards {...props} sending={false} failed={false} />);
+  const last = () => onPreview.mock.calls.at(-1)?.[0];
+  act(() => within(cards()[0]).getByRole("button", { name: /Approve/ }).focus());
+  expect(last()?.id).toBe("move_spawn_b");
+  rerender(<FixRoundCards {...props} sending failed={false} />); // Approve is disabled: no blur needed
+  expect(last()).toBeNull();
+  rerender(<FixRoundCards {...props} sending={false} failed />);
+  expect(last()).toBeNull();
+});
+
 test("cards sit side by side from md and stack below it", () => {
   show(round1);
   expect(cards()[0].closest("ul")).toHaveAttribute("data-columns", "2");

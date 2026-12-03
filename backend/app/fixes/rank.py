@@ -15,6 +15,7 @@ from app.bots.playtest import DEFAULT_WORKERS, Pairs, capped_prefix, play_pairs,
 from app.fixes.actions import ActionRefused, FixAction, apply_actions, check_round
 from app.fixes.config import load_config
 from app.fixes.cost import change_cost
+from app.fixes.near import near_duplicate
 from app.fixes.outcome import goal_is_met, goal_misses
 from app.fixes.snap import RuleRuns, Snapped, Version, snap
 from app.fixes.validate import SpotRefused, check_change, validated
@@ -405,12 +406,19 @@ class BotRound:
         return rank(self.options)
 
     def best(self) -> list[Option]:
-        """The best version of each proposal, best proposals first, at most `RETEST_BEST`."""
+        """The best version of each proposal, best first, at most `RETEST_BEST`, skipping a
+        proposal near-identical to a better one: its place goes to the next idea."""
         out: list[Option] = []
+        seen: set[int] = set()
         for option in self.ranked():
-            if all(option.proposal != o.proposal for o in out):
+            if option.proposal in seen:
+                continue
+            seen.add(option.proposal)
+            if not any(near_duplicate(option.actions, o.actions) for o in out):
                 out.append(option)
-        return out[:RETEST_BEST]
+            if len(out) == RETEST_BEST:
+                break
+        return out
 
     def retest(self, on_progress: Progress | None = None) -> list[Option]:
         """Play the best again, fresh seeds and more rounds; cards are those that improve, ranked.

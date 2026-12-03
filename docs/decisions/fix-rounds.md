@@ -17,7 +17,7 @@ A **round** is a kind of change, not a model call. Numbers marked *config* live 
 
 1. After the playtest: goal met → scene. Otherwise the next round starts: 1 Spawns, 2 Objective, 3 Obstacles, 4 Structure. Each kind runs once; after round 4 the scene is built with a note on what still fails.
 2. In a round, Luna is called **up to 2 times**. Call 1: 3 proposals → validate → variants → bots → rank. If no option meets the goal, call 2 sees call 1's measured results and proposes 3 more. Options of both calls are ranked together.
-3. The best 3 (best variant of each proposal) are re-tested on fresh seeds with sides swapped; the cards show the re-test numbers and are ranked again.
+3. The best 3 (best variant of each proposal, skipping a near-duplicate of a better one, [#589](#options-that-make-the-same-change-by-a-close-amount-are-one-card-589)) are re-tested on fresh seeds with sides swapped; the cards show the re-test numbers and are ranked again.
 4. A card is shown only if it **improves** on the current map: fewer misses (failing must rules, plus one when the play is unfair and two when it is far from fair, see "Best option"), or as many and at least 3 points fairer. 1–3 cards, even one (decided 2026-11-27, #294); none → "No safe change found in this round" (skip only).
 5. **Approve:** the layout changes, rules and playtest run again, next round if the goal is still missed. **Skip:** no change, next round. **Stop:** no more rounds, the scene is built from the current map.
 6. Moving to the next round shows an escalation message: the failing rule ids and numbers, and what the next round may change.
@@ -289,7 +289,7 @@ Columns: failing must rules + play misses (gap in points).
 
 ## Bot ranking and re-test (2026-11-27)
 
-- `app/fixes/rank.py`, numbers in `[bots]` of `config/fix_rounds.toml`. One `BotRound` per fix round: `test(proposals)` once per Luna call validates each proposal, adds its variants and plays every distinct layout at 1000 rounds per side (as laid out and swapped); a refused proposal is dropped whole, with its variants, and its reason is returned. `retest()` plays the best 3 (the best version of each proposal, options of both calls ranked together) again at 4000 rounds per side (`retest_factor` 4, see [bots](bots.md#round-counts-4000-per-side-for-a-verdict-2026-11-27-323)) and keeps those that improve on the current map. On a map of 100,000 cells or more the rules check of each option runs in the bots' pool and its results are reused for the measured results and the cards ([bots](bots.md#a-whole-fix-round-at-the-size-caps-validation-in-the-pool-2026-12-01-432)).
+- `app/fixes/rank.py`, numbers in `[bots]` of `config/fix_rounds.toml`. One `BotRound` per fix round: `test(proposals)` once per Luna call validates each proposal, adds its variants and plays every distinct layout at 1000 rounds per side (as laid out and swapped); a refused proposal is dropped whole, with its variants, and its reason is returned. `retest()` plays the best 3 (the best version of each proposal, skipping near-duplicates of a better one; options of both calls ranked together) again at 4000 rounds per side (`retest_factor` 4, see [bots](bots.md#round-counts-4000-per-side-for-a-verdict-2026-11-27-323)) and keeps those that improve on the current map. On a map of 100,000 cells or more the rules check of each option runs in the bots' pool and its results are reused for the measured results and the cards ([bots](bots.md#a-whole-fix-round-at-the-size-caps-validation-in-the-pool-2026-12-01-432)).
 - **Gap and rank:** gap is the worst of the three win shares' distance from 50% in points (a share with no decided round counts as 50). Ranking follows "Best option": fewest misses (failing must rules, one more for an unfair play, two for a far one), then options within 3 points of the group's best gap by change cost and gap, the rest by gap. "Within 3 points" includes exactly 3; the same 3 points decide "at least 3 points fairer" for a card. The current map's numbers are the playtest the run already has (1000 rounds in each of 4 batches, so 4000 per side), not played again.
 - **Fresh seeds:** testing uses seed `seed + 100 × round` and the re-test `seed + 100 × round + 50` (`seed` = 1000, away from the playtest stage's seeds), the same for every option, so options are compared on the same dice and the re-test is different dice. Each play already runs both arrangements of the sides (separate seeds), so the re-test's swapped numbers are fresh too. A re-test number is what a card shows, and the cards are ranked again by it.
 - **Speed:** an option takes about 1.1 s alone (0.55 s building the bots' arena, 0.5 s playing 2000 rounds) and a re-test 2.6 to 6 s depending on the map (8000 rounds), so options run in parallel, one per process of a pool, and the numbers never depend on the worker count. Measured on the paper sample on a 14-core Mac, 2 calls × 3 proposals with their variants (29 options) plus 3 re-tests: 7 s with 8 workers, 33 s with 1 (measured with re-tests at 1000 per side; 4000 adds about 1.5 to 3 s with workers).
@@ -599,4 +599,43 @@ The paper sample's recorded snaps take 0.25 s each (the cover beside X 0.7 s).
 | D6 | Shrink cover 2 to 50% and 75% | the fixed rules differ | two |
 | D7 | Spawn B 6 m right, and 5.9 m right and 1 m down | yes (costs 2.5 and 2.496: 2.5 to 2 decimals, as the card shows it) | one: the one ranked first |
 
-Follow-up: [#589](https://github.com/DannyKuk/map-prototyper/issues/589) (confirmed 2026-12-03): near-duplicates merge before the re-test, so the freed place goes to the next idea.
+Follow-up: [#589](#options-that-make-the-same-change-by-a-close-amount-are-one-card-589): near-duplicates merge before the re-test, so the freed place goes to the next idea. This exact-equal merge stays as the last step, on the re-tested options.
+
+## Options that make the same change by a close amount are one card (#589)
+
+**Why:** the live walkthrough (whiteboard sample) showed round 2 with three X moves of 1.9-2.5 m right and about 2.1 m up, and round 3 with three shrinks of one cover. Near-identical options are not a choice, and they used all three re-test places.
+
+**Decision (2026-12-03, confirmed by the user):** merge **before the re-test**, with the thresholds below. No model call: Luna's requests do not change, because the merge runs after both calls.
+
+**Rule.** Two options are **near-duplicates** when they make the same kinds of change to the same things and every pair of changes is close. "The same things" means the same spawn, X, cover or wall, with the same number of actions, paired in any order. Close means:
+- a moved spawn, X or cover ends within **1.5 m** of the other;
+- one cover is resized the same way (both shrink, or both grow);
+- a cover gets the same new height;
+- new covers have the same height, centres within 1.5 m and sides within **1 m**;
+- new walls have both ends within 1.5 m (either way round);
+- one wall is shortened at the same end, by any amount;
+- gaps in one wall have centres within 1.5 m and widths within 1 m;
+- the same cover or wall is removed.
+
+Options are compared as their cards would show them: the best version of each proposal, after snap. Going down the first-play ranking, an option is kept unless it is a near-duplicate of one already **kept**; the better-ranked one stays, and the next distinct proposal takes the re-test place. Chains are not merged: with X at P, P + 1.2 m and P + 2.4 m, the middle one is dropped and the third is compared with P only (2.4 m away), so it stays. Still 1-3 cards: the best option is always kept, so a round with only near-duplicates shows one card, never none.
+
+Numbers are in `[near]` of `config/fix_rounds.toml`, absolute metres, not a share of the map: rules and bots read metres (2 m clearance, 4 m keep-out) whether the map is 50 m or 250 m. 1.5 m comes from the variants: a version 1 m off is already "the same proposal", and 1.5 m also catches one proposal's variant landing near another's.
+
+Code: `near_duplicate` in `app/fixes/near.py`, used by `BotRound.best`. The exact-equal merge of #588 stays and still runs on the re-tested options.
+
+### Cases
+
+| # | Options, best ranked first | Cards |
+|---|---|---|
+| 1 | Round 2: move X (1.9 right, 2.1 up), (1.9, 2.2), (2.5, 2.1); ends 0.1-0.6 m apart | one (the first); the other two places go to the next distinct X moves, if played |
+| 2 | Round 3: shrink cover 1 to 50%, 75%, 80% | one, whichever ranks first |
+| 3 | Shrink cover 1 to 70%; grow cover 1 to 120% | two (opposite ways) |
+| 4 | X ends at P, P + 1.2 m, P + 2.4 m along a line | P and P + 2.4 m; the middle one is dropped |
+| 5 | Two X moves 1.2 m apart; the first fixes rule 5, the second does not | one, the rule 5 one: ranking puts fewer misses first, so the kept one never fixes less |
+| 6 | Move spawn A 3 m right; move spawn B 3 m right | two (different spawns) |
+| 7 | Move B 2 m right; move B 2.4 m right and move A 1 m up | two (the extra action) |
+| 8 | Low cover 2 x 2 m at (51, 30); low 2 x 2 at (52, 30.5); full 2 x 2 at (51, 30); low 2 x 5 at (51, 30) | the first two are one; the full cover (other height) and the 2 x 5 (a side 3 m longer) each get their own |
+| 9 | Round 4: 2 m gap in wall 9 at 10 m along; 2.5 m gap at 11 m; a new wall | one for the two gaps; the wall its own |
+| 10 | Six proposals that all shrink cover 1 (50% to 95%) | one; the round is not left empty. A shrink and a move of cover 1 are different kinds of change, so they stay two cards |
+
+Cases 1-10 are unit tests in `tests/test_fix_near.py` and `tests/test_fix_rank.py`.

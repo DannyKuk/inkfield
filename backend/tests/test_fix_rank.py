@@ -428,6 +428,48 @@ def test_the_best_three_proposals_are_retested_with_their_best_version(base, fak
         assert [o for o in ranked if o.proposal == option.proposal][0] is option
 
 
+def test_a_near_duplicate_proposal_gives_its_retest_place_to_the_next_idea(base, fake):
+    near = [FOUR[0], move_b([52.9, 18.9]), FOUR[2], FOUR[3]]
+    with bot_round(base) as bots:
+        assert bots.test(near) == [None] * 4
+        best = bots.best()
+    ranked = [o.proposal for o in bots.ranked()]
+    kept = [o.proposal for o in best]
+    assert len(best) == 3 and {2, 3} <= set(kept)
+    assert (0 in kept) != (1 in kept)  # one of the pair, the better ranked
+    assert min((0, 1), key=ranked.index) in kept
+
+
+def test_only_near_duplicates_leave_one_option_never_none(base, fake):
+    only = [move_b([52.7 + d, 18.7]) for d in (0.0, 0.3, 0.6)]
+    with bot_round(base) as bots:
+        bots.test(only)
+        best = bots.best()
+    assert len(best) == 1 and best[0] is bots.ranked()[0]
+
+
+def test_case_5_close_in_place_the_one_that_fixes_more_is_kept(base, fake, monkeypatch):
+    calls, script = fake
+    monkeypatch.setattr(rank_module, "variants", lambda *a, **k: [])
+    near = [move_b([52.7, 18.7]), move_b([53.9, 18.7]), FOUR[2]]  # the first two are 1.2 m apart
+    script[:] = [(4, 0.5), (2, 0.5), (4, 0.5)]  # the second fails fewer must rules
+    with bot_round(base) as bots:
+        assert bots.test(near) == [None] * 3
+        kept = [o.proposal for o in bots.best()]
+    assert kept == [1, 2]  # the better of the pair stays, the other is dropped
+
+
+def test_case_10_six_shrinks_of_one_cover_leave_one_card(base, fake):
+    shrinks = [
+        parse_actions(3, [{"action": "resize_cover", "index": 1, "factor": f}])
+        for f in (0.5, 0.6, 0.7, 0.8, 0.9, 0.95)
+    ]
+    with BotRound(PAPER, 3, base, PAPER_CHECK, rounds_per_side=12, workers=1) as bots:
+        assert bots.test(shrinks) == [None] * 6
+        best = bots.best()
+    assert len(best) == 1 and best[0] is bots.ranked()[0]
+
+
 def test_calls_are_ranked_together(base, fake):
     calls, script = fake
     with bot_round(base) as bots:

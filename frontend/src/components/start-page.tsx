@@ -94,8 +94,8 @@ export function StartPage() {
             Your sketch, <em className="font-hand text-[1.04em] font-normal tracking-normal text-primary not-italic">built</em> and played.
           </h2>
           <p className="max-w-[46ch] text-[15.5px] text-muted-foreground">
-            Photograph a shooter map you drew on paper, or draw one here. Inkfield draws it up in 3D, lets bots play it 600
-            times, and shows the smallest changes that make it fair. You approve each one.
+            Photograph a shooter map you drew on paper, or draw one here. Inkfield draws it up in 3D, lets bots play it 8,000
+            rounds (half with the sides swapped), and shows the smallest changes that make it fair. You approve each one.
           </p>
           <div className="flex flex-wrap gap-2.5">
             <Button size="lg" onClick={() => input.current?.click()} disabled={busy !== null}>

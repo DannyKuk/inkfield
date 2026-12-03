@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import type { FixRoundView } from "@/lib/fix-progress";
+import type { FixProgress as FixProgressEvent, RunEvent } from "@/lib/api";
+import { deriveFixRound, type FixRoundView } from "@/lib/fix-progress";
 import { FixProgress } from "./fix-progress";
 
 const view: FixRoundView = {
@@ -14,6 +15,8 @@ const view: FixRoundView = {
   botDone: 400,
   botTotal: 600,
   progress: 0.4,
+  lines: [],
+  lineCount: 0,
 };
 
 const step = (phase: string) => document.querySelector(`[data-phase="${phase}"]`) as HTMLElement;
@@ -72,8 +75,109 @@ test("Stop fixing asks first; Cancel changes nothing", async () => {
   expect(screen.getByRole("button", { name: "Stop fixing" })).toBeInTheDocument();
 });
 
-test("a counter at 0 says why: it counts up as each option finishes", () => {
+test("a counter at 0 says why: it counts up after each finished part", () => {
   const retest = { ...view, phase: "retest", option: 1, botDone: 0, botTotal: 6000 } as const;
   render(<FixProgress view={retest} stopping={false} onStop={() => {}} onKeep={() => {}} />);
-  expect(step("retest")).toHaveTextContent("option 1 of 3, 0 of 6000 bot rounds, counts up as each option finishes");
+  expect(step("retest")).toHaveTextContent("option 1 of 3, 0 of 6000 bot rounds, counts up after each finished part");
+});
+
+const working = { ...view, phase: "ideas", ideas: null, option: null, options: null, botDone: null, botTotal: null } as const;
+
+test("the newest lines of what the agent is doing are listed, the newest marked", () => {
+  const lines = ["Asking the agent for ideas", "Checking: shrink the cover in the top left to 60%"];
+  render(<FixProgress view={{ ...working, lines, lineCount: 2 }} stopping={false} onStop={() => {}} onKeep={() => {}} />);
+  const list = screen.getByRole("list", { name: "What the agent is doing" });
+  const items = within(list).getAllByRole("listitem");
+  expect(items.map((i) => i.textContent)).toEqual(lines);
+  expect(items[1]).toHaveAttribute("data-newest", "true");
+  expect(items[0]).not.toHaveAttribute("data-newest");
+});
+
+test("no list before the first line", () => {
+  render(<FixProgress view={working} stopping={false} onStop={() => {}} onKeep={() => {}} />);
+  expect(screen.queryByRole("list", { name: "What the agent is doing" })).not.toBeInTheDocument();
+});
+
+test("a line that stays shows how long it has been there, and a new line starts the count again", () => {
+  vi.useFakeTimers();
+  try {
+    const props = { stopping: false, onStop: () => {}, onKeep: () => {} };
+    const { rerender } = render(<FixProgress view={{ ...working, lines: ["Asking the agent for ideas"], lineCount: 1 }} {...props} />);
+    expect(screen.queryByText(/\d+ s$/)).not.toBeInTheDocument();
+    act(() => void vi.advanceTimersByTime(23_000));
+    expect(screen.getByText("23 s")).toBeInTheDocument();
+    rerender(<FixProgress view={{ ...working, lines: ["Asking the agent for ideas", "Checking: move X 3 m left"], lineCount: 2 }} {...props} />);
+    expect(screen.queryByText("23 s")).not.toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+const fixEvent = (line: string | null, progress = 0): RunEvent => ({
+  event: "progress",
+  data: {
+    stage: "propose_fixes",
+    progress,
+    round: 1,
+    rounds: 4,
+    round_kind: "spawns",
+    phase: "ideas",
+    option: null,
+    options: null,
+    bot_rounds_done: null,
+    bot_rounds_total: null,
+    line,
+  } satisfies FixProgressEvent,
+});
+
+function Round({ events }: { events: RunEvent[] }) {
+  const round = deriveFixRound(events);
+  return round && <FixProgress view={round} stopping={false} onStop={() => {}} onKeep={() => {}} />;
+}
+
+test("a page opened mid-round replays the older lines at once, and the counter starts from now", () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-12-03T10:00:00Z"));
+    const old: RunEvent[] = [
+      { event: "stage_started", data: { stage: "propose_fixes" } },
+      fixEvent("Asking the agent for ideas"),
+      fixEvent("Checking: move X 3 m left", 0.05),
+      fixEvent("The agent is reading the check", 0.1),
+    ];
+    vi.setSystemTime(new Date("2026-12-03T10:07:00Z")); // seven minutes after they were sent
+    const { rerender } = render(<Round events={old} />);
+    expect(screen.getByText("The agent is reading the check")).toHaveAttribute("data-newest", "true");
+    expect(screen.queryByText(/^\d+ s$/)).not.toBeInTheDocument(); // not 420 s
+    act(() => void vi.advanceTimersByTime(6_000));
+    expect(screen.getByText("6 s")).toBeInTheDocument();
+    rerender(<Round events={[...old, fixEvent("Checking: move spawn A 3 m left", 0.12)]} />);
+    expect(screen.queryByText(/^\d+ s$/)).not.toBeInTheDocument(); // a new line starts again
+    act(() => void vi.advanceTimersByTime(5_000));
+    expect(screen.getByText("5 s")).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("options that play side by side are counted, with no single option number", () => {
+  const together = { ...view, option: null, options: 3 };
+  render(<FixProgress view={together} stopping={false} onStop={() => {}} onKeep={() => {}} />);
+  expect(step("testing")).toHaveTextContent("3 options, 400 of 600 bot rounds");
+  expect(step("testing")).not.toHaveTextContent(/option \d of/);
+});
+
+test("the seconds counter is hidden from screen readers, so the live lines are not read every second", () => {
+  vi.useFakeTimers();
+  try {
+    const props = { stopping: false, onStop: () => {}, onKeep: () => {} };
+    render(<FixProgress view={{ ...working, lines: ["Asking the agent for ideas"], lineCount: 1 }} {...props} />);
+    act(() => void vi.advanceTimersByTime(7_000));
+    const counter = screen.getByText("7 s");
+    expect(counter.closest('[aria-hidden="true"]')).not.toBeNull();
+    const list = screen.getByRole("list", { name: "What the agent is doing" });
+    expect(list).toHaveAttribute("aria-live", "polite");
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -18,7 +18,8 @@ const follow = (events: RunEvent[]) => {
 
 beforeEach(() => follow([]));
 
-const strip = () => within(screen.getByRole("navigation", { name: "Stages" }));
+// A modal dialog hides the rest of the page from the accessibility tree.
+const strip = () => within(screen.getByRole("navigation", { name: "Stages", hidden: true }));
 const fixAsk = { ...fixture.round1, interrupt_id: "q1" };
 const askEvents = (): RunEvent[] => [
   started("read"),
@@ -57,7 +58,7 @@ test("a panel open when a fix round starts closes, and does not come back when t
   expect(strip().getByRole("button", { name: /^Check/ })).toHaveAttribute("aria-expanded", "false");
 });
 
-test("with the round's cards in the tray the stages stay plain and no panel covers them", async () => {
+test("with the round's cards open the stages stay plain and no panel covers them", async () => {
   follow(askEvents());
   run.current.question = fixAsk;
   render(<RunView runId="r1" />);

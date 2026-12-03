@@ -69,6 +69,7 @@ class FixRun:
     status: RunStatus
     note: str | None  # the scene's: null when the goal was met
     cost_usd: float  # the run's ledger
+    lines: list[str] = field(default_factory=list)  # the plain-words lines the rounds sent
 
 
 def _step(round_no: int, state: dict[str, Any]) -> Step:
@@ -105,7 +106,9 @@ async def _fix_run(layout, settings, may_start, say, memory) -> FixRun:
             say(step.line())
         state = await runner.state(run_id)
         note = (state.get("scene") or {}).get("note")
-        return FixRun(steps, run.status, note, run.cost_usd)
+        sent = runner.history.after(run_id)
+        lines = [e.data["line"] for e in sent if e.event == "progress" and e.data.get("line")]
+        return FixRun(steps, run.status, note, run.cost_usd, lines)
 
 
 def fix_run(

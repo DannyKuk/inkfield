@@ -343,6 +343,19 @@ def test_progress_reports_phase_option_and_rounds(base, fake):
     assert retest[-1].bot_rounds_done == retest[-1].bot_rounds_total == 24 * 4
 
 
+def test_idle_workers_report_each_finished_part_not_only_each_option(base):
+    seen: list[BotProgress] = []
+    with bot_round(base, rounds_per_side=120, workers=8) as bots:
+        bots.test([move_b([52.7, 18.7])], seen.append)
+        options = len(bots.options)
+    done = [p.bot_rounds_done for p in seen]
+    total = 240 * options
+    assert done == sorted(done) and done[0] == 0 and done[-1] == total
+    assert {p.bot_rounds_total for p in seen} == {total}
+    assert len(done) > options + 1  # parts of an option, between its start and its end
+    assert all(p.option is None for p in seen)  # side by side: no single option is in play
+
+
 def test_the_retest_uses_fresh_seeds_and_its_numbers_are_the_cards(base, fake):
     calls, script = fake
     with bot_round(base) as bots:
@@ -431,6 +444,28 @@ def test_only_near_duplicates_leave_one_option_never_none(base, fake):
     only = [move_b([52.7 + d, 18.7]) for d in (0.0, 0.3, 0.6)]
     with bot_round(base) as bots:
         bots.test(only)
+        best = bots.best()
+    assert len(best) == 1 and best[0] is bots.ranked()[0]
+
+
+def test_case_5_close_in_place_the_one_that_fixes_more_is_kept(base, fake, monkeypatch):
+    calls, script = fake
+    monkeypatch.setattr(rank_module, "variants", lambda *a, **k: [])
+    near = [move_b([52.7, 18.7]), move_b([53.9, 18.7]), FOUR[2]]  # the first two are 1.2 m apart
+    script[:] = [(4, 0.5), (2, 0.5), (4, 0.5)]  # the second fails fewer must rules
+    with bot_round(base) as bots:
+        assert bots.test(near) == [None] * 3
+        kept = [o.proposal for o in bots.best()]
+    assert kept == [1, 2]  # the better of the pair stays, the other is dropped
+
+
+def test_case_10_six_shrinks_of_one_cover_leave_one_card(base, fake):
+    shrinks = [
+        parse_actions(3, [{"action": "resize_cover", "index": 1, "factor": f}])
+        for f in (0.5, 0.6, 0.7, 0.8, 0.9, 0.95)
+    ]
+    with BotRound(PAPER, 3, base, PAPER_CHECK, rounds_per_side=12, workers=1) as bots:
+        assert bots.test(shrinks) == [None] * 6
         best = bots.best()
     assert len(best) == 1 and best[0] is bots.ranked()[0]
 

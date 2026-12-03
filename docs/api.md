@@ -80,7 +80,8 @@ At the end of each fix round the run waits on a question with `kind` `fix_round`
 |---|---|---|
 | `rounds` | number | How many rounds there are (4), for "round 2 of 4" |
 | `round_kind` | `spawns`, `objective`, `obstacles`, `structure` | The kind of change this round may make |
-| `escalation` | string | One plain line for the Alert above the cards, always set: what fails (rule ids with numbers), what was tried ("Moving spawns wasn't enough", or "The map misses the goal" before round 1) and what this round may change and cost |
+| `escalation` | string | One short line for the Alert above the cards, always set: which rules fail ("rules 3 and 12 still fail"), what was tried ("Moving spawns wasn't enough", or "The map misses the goal" before round 1) and what this round may change and cost |
+| `escalation_details` | string | The same line with the numbers behind each failing rule, shown on demand; empty on a question asked before it was added or on Openings |
 | `failing` | list of numbers | Ids of the rules that still fail before this round, for "Rules 2 and 5 still fail" and the tooltips; 12 is the bots' fairness goal |
 | `problem` | `no_safe_change`, `failed` or null | Null: the round has 1 to 3 `options`. Otherwise it has none; the `question` text says which |
 | `options` | list of Option | The cards, best first |
@@ -130,8 +131,9 @@ The two states with no cards are questions too, not errors: the run stays `waiti
 |---|---|---|
 | `round`, `rounds`, `round_kind` | | As in the question, for "Fix round 2 of 4: Objective" |
 | `phase` | `ideas`, `testing`, `retest` | The agent proposes changes; the bots play each option; the best options are played again on fresh seeds with the sides swapped |
-| `option`, `options` | number or null | "Option 2 of 3" while `testing` or `retest`: the option being played (finished + 1) |
+| `option`, `options` | number or null | While `testing` or `retest`, `options` is how many options are played. `option` is the one being played ("option 2 of 3", finished + 1) only when the options go one after another; it is null when they play side by side (the usual case: "3 options"), because no single option is in play |
 | `bot_rounds_done`, `bot_rounds_total` | number or null | Bot rounds done and planned in this phase (`testing` or `retest`), all options together |
+| `line` | text or null | A new plain-words line of what the agent is doing, built by code from its tool calls, ideas and the bots' counts (e.g. "Checking: shrink the cover in the top left to 60%", "Bots playing 3 options · 2,000 of 6,000 rounds"); null when the event has no new line. The client keeps the newest few. Older stored events have no `line` key |
 
 **Stop.** While the round works there is no call to stop it: the app keeps the click and answers the next fix-round question with `stop`. The round still runs to its end first (its model calls and bots, up to a couple of minutes) and its model spend still happens.
 
@@ -259,13 +261,13 @@ data: {"stage": "propose_fixes"}
 id: 11
 
 event: progress
-data: {"stage": "propose_fixes", "progress": 0.0, "round": 1, "rounds": 4, "round_kind": "spawns", "phase": "ideas", "option": null, "options": null, "bot_rounds_done": null, "bot_rounds_total": null}
+data: {"stage": "propose_fixes", "progress": 0.0, "round": 1, "rounds": 4, "round_kind": "spawns", "phase": "ideas", "option": null, "options": null, "bot_rounds_done": null, "bot_rounds_total": null, "line": "Asking the agent for ideas: waiting for its answer (usually 10 to 60 s)"}
 id: 12
 
 : the bots test each option, then the best ones again (ids 13 to 17)
 
 event: progress
-data: {"stage": "propose_fixes", "progress": 1.0, "round": 1, "rounds": 4, "round_kind": "spawns", "phase": "retest", "option": 2, "options": 2, "bot_rounds_done": 2000, "bot_rounds_total": 2000}
+data: {"stage": "propose_fixes", "progress": 1.0, "round": 1, "rounds": 4, "round_kind": "spawns", "phase": "retest", "option": 2, "options": 2, "bot_rounds_done": 2000, "bot_rounds_total": 2000, "line": "Re-test done: 2 options played again"}
 id: 18
 
 event: stage_finished
@@ -277,7 +279,7 @@ data: {"stage": "approve"}
 id: 20
 
 event: question
-data: {"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "kind": "fix_round", "round": 1, "rounds": 4, "round_kind": "spawns", "question": "Which fix do you approve?", "escalation": "The map misses the goal: rule 3 still fails (An enemy from spawn B reaches a spot that sees spawn A in only 3.8 s (needs 5.0 s)); rule 12 still fails (the bots find it unfair: team A wins 62% with sides swapped, fair is 45-55%). Round 1 may change the spawns: move a spawn. Cost is from 1 per change.", "failing": [3, 12], "problem": null, "options": [{"id": "move_spawn_b", "label": "Move spawn B 4 m up", "cost": 2.0, "actions": [{"action": "move_spawn", "spawn": "b", "to": [50.0, 14.0]}], "before": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "after": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [50.0, 14.0], "objective": [32.3, 19.9]}}, "normal": {"a_win_rate": 0.52, "a_win_ci95": [0.48, 0.56]}, "swapped": {"a_win_rate": 0.49, "a_win_ci95": [0.45, 0.53]}, "kills_near_x": 0.38, "fixes": [3], "reason": "B moved up, away from the open lane to A, so A's view of B is shorter."}, {"id": "move_spawn_a", "label": "Move spawn A 3 m left", "cost": 1.75, "actions": [{"action": "move_spawn", "spawn": "a", "to": [10.0, 34.7]}], "before": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "after": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [10.0, 34.7], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "normal": {"a_win_rate": 0.55, "a_win_ci95": [0.51, 0.59]}, "swapped": {"a_win_rate": 0.51, "a_win_ci95": [0.47, 0.55]}, "kills_near_x": 0.31, "fixes": [3, 12], "reason": "A moved back from the middle, so the spawns are further apart."}], "lanes": [], "today": {"normal": {"a_win_rate": 0.416, "a_win_ci95": [0.386, 0.447]}, "swapped": {"a_win_rate": 0.381, "a_win_ci95": [0.351, 0.411]}, "spawn_a_win_rate": 0.398, "kills_near_x": 0.015}, "skip": "skip", "stop": "stop", "retry": null}
+data: {"interrupt_id": "847b58b507cd3badecf8ad7e6fbde03d", "kind": "fix_round", "round": 1, "rounds": 4, "round_kind": "spawns", "question": "Which fix do you approve?", "escalation": "The map misses the goal: rules 3 and 12 still fail. Round 1 may change the spawns: move a spawn. Cost is from 1 per change.", "escalation_details": "The map misses the goal: rule 3 still fails (An enemy from spawn B reaches a spot that sees spawn A in only 3.8 s (needs 5.0 s)); rule 12 still fails (the bots find it unfair: team A wins 62% with sides swapped, fair is 45-55%). Round 1 may change the spawns: move a spawn. Cost is from 1 per change.", "failing": [3, 12], "problem": null, "options": [{"id": "move_spawn_b", "label": "Move spawn B 4 m up", "cost": 2.0, "actions": [{"action": "move_spawn", "spawn": "b", "to": [50.0, 14.0]}], "before": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "after": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [50.0, 14.0], "objective": [32.3, 19.9]}}, "normal": {"a_win_rate": 0.52, "a_win_ci95": [0.48, 0.56]}, "swapped": {"a_win_rate": 0.49, "a_win_ci95": [0.45, 0.53]}, "kills_near_x": 0.38, "fixes": [3], "reason": "B moved up, away from the open lane to A, so A's view of B is shorter."}, {"id": "move_spawn_a", "label": "Move spawn A 3 m left", "cost": 1.75, "actions": [{"action": "move_spawn", "spawn": "a", "to": [10.0, 34.7]}], "before": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [13.0, 34.7], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "after": {"version": 1, "size_m": [80.0, 45.0], "walls": [], "covers": [], "markers": {"spawn_a": [10.0, 34.7], "spawn_b": [52.9, 10.5], "objective": [32.3, 19.9]}}, "normal": {"a_win_rate": 0.55, "a_win_ci95": [0.51, 0.59]}, "swapped": {"a_win_rate": 0.51, "a_win_ci95": [0.47, 0.55]}, "kills_near_x": 0.31, "fixes": [3, 12], "reason": "A moved back from the middle, so the spawns are further apart."}], "lanes": [], "today": {"normal": {"a_win_rate": 0.416, "a_win_ci95": [0.386, 0.447]}, "swapped": {"a_win_rate": 0.381, "a_win_ci95": [0.351, 0.411]}, "spawn_a_win_rate": 0.398, "kills_near_x": 0.015}, "skip": "skip", "stop": "stop", "retry": null}
 id: 21
 ```
 

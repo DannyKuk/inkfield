@@ -93,6 +93,23 @@ export function ruleInfo(rules: readonly Pick<RuleResult, "id" | "kind" | "expla
   return info;
 }
 
+/** The rules plus rule 12 as a failing rule when the bots found the map unfair; the list as it was when they did not. */
+export function withBotsRule<R extends RuleResult>(rules: readonly R[], playtest: (Pick<TodayPlay, "normal" | "swapped" | "spawn_a_win_rate"> & { fair: boolean }) | null | undefined): (R | RuleResult)[] {
+  if (!playtest || playtest.fair || rules.some((r) => r.id === GOAL_RULE.id)) return [...rules];
+  const bots = botsShare(playtest) ?? "Bots: unfair";
+  const goal: RuleResult = {
+    ...GOAL_RULE,
+    kind: "must",
+    passed: false,
+    value: null,
+    threshold: null,
+    unit: "",
+    explanation: `${bots}. ${GOAL_INFO.explanation}`,
+    location: [],
+  };
+  return [...rules, goal];
+}
+
 const SIGHTLINE_RULE = 8;
 
 /** The long sight lines (start, end) of the rules a fix is for; the check marks rule 8 with its two ends. */

@@ -1,3 +1,4 @@
+import { ROUND_NAMES } from "@/lib/fix-round";
 import type { FixProgress, FixRoundKind, RunEvent } from "@/lib/api";
 
 export type FixPhase = FixProgress["phase"];
@@ -16,14 +17,16 @@ export interface FixRoundView {
   botTotal: number | null;
   /** 0 to 1 over the whole round. */
   progress: number;
+  /** The newest lines of what the agent is doing, oldest first. */
+  lines: string[];
+  /** Lines seen this round: it changes with each new line, even a repeated one. */
+  lineCount: number;
 }
 
-export const KIND_NAME: Record<FixRoundKind, string> = {
-  spawns: "Spawns",
-  objective: "Objective",
-  obstacles: "Cover",
-  structure: "Structure",
-};
+/** How many lines the view keeps. */
+export const KEPT_LINES = 4;
+
+export const KIND_NAME = ROUND_NAMES;
 
 const isFixProgress = (data: { stage: string }): data is FixProgress => "phase" in data;
 
@@ -48,6 +51,8 @@ export function deriveFixRound(events: readonly RunEvent[]): FixRoundView | null
             botDone: null,
             botTotal: null,
             progress: 0,
+            lines: [],
+            lineCount: 0,
           };
         } else if (event.data.stage !== "approve") {
           view = null;
@@ -67,6 +72,8 @@ export function deriveFixRound(events: readonly RunEvent[]): FixRoundView | null
             botDone: d.bot_rounds_done,
             botTotal: d.bot_rounds_total,
             progress: Math.min(1, Math.max(0, d.progress)),
+            lines: d.line ? [...view.lines, d.line].slice(-KEPT_LINES) : view.lines,
+            lineCount: d.line ? view.lineCount + 1 : view.lineCount,
           };
         }
         break;

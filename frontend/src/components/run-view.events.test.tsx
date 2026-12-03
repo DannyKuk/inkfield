@@ -4,7 +4,9 @@ import fixture from "@/lib/fix-round.fixture.json";
 import { RunView } from "./run-view";
 
 // The real events hook and timeline, with only the browser's EventSource and fetch replaced.
-vi.mock("@/components/three-panel", () => ({ ThreePanel: () => <div>3D test scene</div> }));
+vi.mock("@/components/three-panel", () => ({
+  ThreePanel: ({ preview }: { preview?: { label: string } | null }) => <div data-preview={preview?.label ?? ""}>3D test scene</div>,
+}));
 vi.mock("@/lib/webgl", () => ({ useWebgl: () => true }));
 vi.mock("@/components/three-scene", () => ({ default: () => <div>Editor preview scene</div> })); // no WebGL in jsdom
 
@@ -202,7 +204,7 @@ test("the strip follows the round and hands over to the question in one step", a
   );
   expect(screen.getByRole("heading", { name: "Fix round 1 of 4: Spawns" })).toBeInTheDocument();
   expect(screen.getByText("option 2 of 3, 400 of 600 bot rounds")).toBeInTheDocument();
-  expect(document.querySelector("main")).toHaveAttribute("data-layout", "tray"); // docked under the model, not in the strip
+  expect(document.querySelector("main")).toHaveAttribute("data-layout", "model"); // the model keeps its place under the floating card
 
   es.emit("stage_finished", { stage: "propose_fixes" }, 3);
   es.emit("stage_started", { stage: "approve" }, 4);
@@ -210,10 +212,143 @@ test("the strip follows the round and hands over to the question in one step", a
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
   es.emit("question", fixQuestion("q1"), 5);
-  expect(await screen.findAllByTestId("fix-card")).toHaveLength(2); // in the tray, not a dialog
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  // The strip is gone: the title is the cards' alone.
+  expect(await screen.findAllByTestId("fix-card")).toHaveLength(2); // in a dialog over the map
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  // The waiting card is gone: the title is the cards' alone.
   expect(screen.getAllByText("Fix round 1 of 4: Spawns")).toHaveLength(1);
+});
+
+const press = (key: string) => fireEvent.keyDown(document.body, { key });
+
+test("Hide to see the map leaves a pill on the map, and Show options brings the same cards back", async () => {
+  render(<RunView runId="r1" />);
+  const es = source();
+  es.emit("stage_started", { stage: "approve" }, 1);
+  es.emit("question", fixQuestion("q1"), 2);
+  expect(await screen.findAllByTestId("fix-card")).toHaveLength(2);
+  expect(screen.getByRole("button", { name: "Hide to see the map" })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Hide to see the map" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.queryAllByTestId("fix-card")).toHaveLength(0);
+  const pill = screen.getByRole("region", { name: "Fix round waiting for you" });
+  expect(pill).toHaveTextContent("Fix round 1 of 4: Spawns · 2 options");
+  // The strip keeps its height: no extra line under it for a round.
+  expect(screen.queryByRole("button", { name: "Answer question" })).not.toBeInTheDocument();
+
+  fireEvent.click(within(pill).getByRole("button", { name: "Show options" }));
+  expect(await screen.findAllByTestId("fix-card")).toHaveLength(2);
+  expect(screen.queryByRole("region", { name: "Fix round waiting for you" })).not.toBeInTheDocument();
+});
+
+const shownOnMap = () => screen.getByText("3D test scene").getAttribute("data-preview");
+const showRound = async (question: unknown = fixQuestion("q1")) => {
+  render(<RunView runId="r1" />);
+  const es = source();
+  es.emit("stage_started", { stage: "approve" }, 1);
+  es.emit("question", question, 2);
+  await screen.findByRole("dialog");
+  return es;
+};
+
+test("a card's After reaches the map only while the dialog is open: hover shows it, hiding ends it", async () => {
+  await showRound();
+  expect(shownOnMap()).toBe("");
+  const [first] = await screen.findAllByTestId("fix-card");
+  fireEvent.mouseEnter(first);
+  await waitFor(() => expect(shownOnMap()).toBe("Move spawn B 4 m up"));
+  fireEvent.click(screen.getByRole("button", { name: "Hide to see the map" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(shownOnMap()).toBe("");
+});
+
+test("Show on map hides the dialog and keeps that card's After on the map; Back to options clears it", async () => {
+  await showRound();
+  const buttons = await screen.findAllByRole("button", { name: "Show on map" });
+  fireEvent.click(buttons[1]);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  const pill = screen.getByRole("region", { name: "Fix round waiting for you" });
+  expect(pill).toHaveTextContent("Showing option 2 on the map");
+  expect(shownOnMap()).toBe(fixture.round1.options[1].label);
+
+  fireEvent.click(within(pill).getByRole("button", { name: "Back to options" }));
+  expect(await screen.findAllByTestId("fix-card")).toHaveLength(2);
+  expect(shownOnMap()).toBe("");
+  // Hidden again by Hide: the plain pill, nothing kept.
+  fireEvent.click(screen.getByRole("button", { name: "Hide to see the map" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.getByRole("button", { name: "Show options" })).toBeInTheDocument();
+  expect(shownOnMap()).toBe("");
+});
+
+test("hiding the dialog (button or Esc) puts focus on the pill's button", async () => {
+  await showRound();
+  fireEvent.click(screen.getByRole("button", { name: "Hide to see the map" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Show options" })).toHaveFocus());
+
+  fireEvent.click(screen.getByRole("button", { name: "Show options" }));
+  fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Show options" })).toHaveFocus());
+});
+
+test("the round's dialog is named by its title", async () => {
+  await showRound();
+  expect(screen.getByRole("dialog")).toHaveAccessibleName("Fix round 1 of 4: Spawns");
+  expect(screen.getByRole("dialog")).toHaveAccessibleDescription(/Approve an option/);
+});
+
+test("the pill names the Openings step, and a round with no options says Show the round", async () => {
+  const openings = {
+    ...fixQuestion("o1"),
+    kind: "openings",
+    round: 0,
+    options: [{ ...fixture.round1.options[0], id: "fence_1", label: "Add a low fence" }],
+  };
+  const first = await showRound(openings);
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.getByRole("region", { name: "Fix round waiting for you" })).toHaveTextContent(
+    "Openings: fences for the map's edge · 1 option",
+  );
+
+  const failed = { ...fixQuestion("q7"), options: [], problem: "failed", retry: "retry" };
+  first.emit("question", failed, 3);
+  fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  const pill = screen.getByRole("region", { name: "Fix round waiting for you" });
+  expect(pill).toHaveTextContent("Fix round 1 of 4: Spawns");
+  expect(pill).not.toHaveTextContent("option");
+  expect(within(pill).getByRole("button", { name: "Show the round" })).toBeInTheDocument();
+});
+
+test("a second question opens its dialog even though the first was hidden", async () => {
+  const es = await showRound();
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.getByRole("button", { name: "Show options" })).toBeInTheDocument();
+
+  es.emit("question", { ...fixQuestion("q2"), round: 2, round_kind: "objective" }, 3);
+  expect(await screen.findAllByTestId("fix-card")).toHaveLength(2);
+  expect(screen.getByRole("dialog")).toHaveAccessibleName("Fix round 2 of 4: Objective");
+  expect(screen.queryByRole("button", { name: "Show options" })).not.toBeInTheDocument();
+});
+
+test("Esc hides the round's dialog, and the keys 1-3 and S do nothing while the map is shown", async () => {
+  render(<RunView runId="r1" />);
+  const es = source();
+  es.emit("stage_started", { stage: "approve" }, 1);
+  es.emit("question", fixQuestion("q1"), 2);
+  fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  press("s");
+  press("1");
+  expect(answers()).toHaveLength(0);
+
+  fireEvent.click(screen.getByRole("button", { name: "Show options" }));
+  await screen.findAllByTestId("fix-card");
+  press("s");
+  await waitFor(() => expect(answers()).toHaveLength(1));
+  expect(JSON.parse(answers()[0][1].body)).toEqual({ interrupt_id: "q1", answer: "skip" });
 });
 
 test("Stop fixing waits for the round, then answers its question with stop and no dialog", async () => {
@@ -409,6 +544,19 @@ async function editWhileAsked() {
 const saves = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/layout"));
 const saveButton = () => screen.getByRole("button", { name: "Save and re-check" });
 const finishedRun = { status: "done", cost_usd: 0 };
+
+test("with the editor open the round's cards have no Show on map (the pill is covered), and the strip's Answer question reopens them", async () => {
+  await editWhileAsked();
+  expect(await screen.findAllByTestId("fix-card")).toHaveLength(2);
+  expect(screen.getByRole("button", { name: "Hide to see the map" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Show on map" })).not.toBeInTheDocument();
+  // Hide, then bring it back from the strip: still the plain cards, nothing kept on the map.
+  fireEvent.click(screen.getByRole("button", { name: "Hide to see the map" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole("button", { name: "Answer question" }));
+  expect(await screen.findAllByTestId("fix-card")).toHaveLength(2);
+  expect(shownOnMap()).toBe("");
+});
 
 test("skip with the editor open: Save stays off while the run goes on, then saves on the same version", async () => {
   const { es } = await editWhileAsked();

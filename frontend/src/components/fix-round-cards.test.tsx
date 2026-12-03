@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { FixRoundQuestion, OpeningsQuestion, Question } from "@/lib/api";
 import fixture from "@/lib/fix-round.fixture.json";
-import { inTray } from "@/lib/question";
+import { hasCards } from "@/lib/question";
 import { ChangeMap } from "./change-map";
 import { FixRoundCards } from "./fix-round-cards";
 
@@ -38,7 +38,7 @@ function show(question: FixRoundQuestion | OpeningsQuestion, props: { sending?: 
 const cards = () => screen.getAllByTestId("fix-card");
 const tip = () => document.querySelector('[data-slot="tooltip-content"]');
 
-test("the tray is a sheet with the round's title; the rules that still fail are chips", () => {
+test("the cards are a sheet with the round's title; the rules that still fail are chips", () => {
   show(round1);
   expect(screen.getByRole("heading", { name: "Fix round 1 of 4: Spawns" })).toBeInTheDocument();
   const failing = within(screen.getByRole("list", { name: "Rules that still fail" })).getAllByRole("listitem");
@@ -54,6 +54,18 @@ test("a failing rule's chip explains itself on hover, with the check's words", a
   await waitFor(() => expect(list.querySelector('[data-rule="3"]')).toHaveTextContent("3 No spawn camping"));
   fireEvent.focus(list.querySelector('[data-rule="3"]')!);
   await waitFor(() => expect(tip()).toHaveTextContent("Rule 3: No spawn camping"));
+});
+
+test("with onHide the sheet has a Hide to see the map button, and without it none", () => {
+  const onHide = vi.fn();
+  const { unmount } = render(
+    <FixRoundCards question={round1} sending={false} failed={false} onAnswer={vi.fn()} onHide={onHide} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Hide to see the map" }));
+  expect(onHide).toHaveBeenCalledTimes(1);
+  unmount();
+  show(round1);
+  expect(screen.queryByRole("button", { name: "Hide to see the map" })).not.toBeInTheDocument();
 });
 
 const campAtZero = "An enemy sees spawn A right from spawn B (needs 5.0 s)";
@@ -327,6 +339,14 @@ test("the escalation line shows above the cards and above the problem", () => {
   expect(screen.getByText(round1.escalation).compareDocumentPosition(problem) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
+test("the numbers behind the short line sit behind a Details fold", () => {
+  show({ ...round1, escalation: "Rules 3 and 12 still fail.", escalation_details: "Rule 3 still fails (3.8 s); rule 12 still fails (62%)." });
+  const details = screen.getByText("Details").closest("details");
+  expect(details).not.toBeNull();
+  expect(details).not.toHaveAttribute("open");
+  expect(screen.getByText(/62%/)).toBeInTheDocument();
+});
+
 // Keys. jsdom does not turn Enter into a click, so Enter is checked as focus on Approve (the native click).
 const press = (key: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(document.body, { key, ...init });
 
@@ -395,18 +415,7 @@ test("while sending, keys do nothing", () => {
   expect(onAnswer).not.toHaveBeenCalled();
 });
 
-test("the tray is not modal: S walks back while the model has the pointer, and the hidden tray under the editor is deaf", () => {
-  const onAnswer = vi.fn();
-  const view = render(
-    <div hidden>
-      <FixRoundCards question={round1} sending={false} failed={false} onAnswer={onAnswer} />
-    </div>,
-  );
-  press("s");
-  press("1");
-  expect(onAnswer).not.toHaveBeenCalled();
-  view.unmount();
-
+test("S walks back while the pointer is locked on the model", () => {
   show(round1);
   Object.defineProperty(document, "pointerLockElement", { configurable: true, value: document.body });
   try {
@@ -416,6 +425,21 @@ test("the tray is not modal: S walks back while the model has the pointer, and t
     Reflect.deleteProperty(document, "pointerLockElement");
   }
   press("s");
+});
+
+test("with onShowOnMap each card has a Show on map button that hands over its After; without it none", () => {
+  const onShowOnMap = vi.fn();
+  const { unmount } = render(
+    <FixRoundCards question={round1} sending={false} failed={false} onAnswer={vi.fn()} onShowOnMap={onShowOnMap} />,
+  );
+  const buttons = screen.getAllByRole("button", { name: "Show on map" });
+  expect(buttons).toHaveLength(round1.options.length);
+  fireEvent.click(buttons[1]);
+  const second = round1.options[1];
+  expect(onShowOnMap).toHaveBeenCalledWith({ id: second.id, label: second.label, layout: second.after }, 2);
+  unmount();
+  show(round1);
+  expect(screen.queryByRole("button", { name: "Show on map" })).not.toBeInTheDocument();
 });
 
 test("in a problem state only S works", () => {
@@ -435,10 +459,10 @@ test("the shortcut hints show; Skip announces its key", () => {
 });
 
 test("only fix-round and Openings questions go to the tray", () => {
-  expect(inTray(round1 as unknown as Question)).toBe(true);
+  expect(hasCards(round1 as unknown as Question)).toBe(true);
   const bare = { ...round1, options: round1.options.map(({ id, label }) => ({ id, label })) };
-  expect(inTray(bare as unknown as Question)).toBe(false); // plain choices stay a dialog
-  expect(inTray({ interrupt_id: "q", round: 0, question: "?", options: [], skip: "skip" })).toBe(false);
+  expect(hasCards(bare as unknown as Question)).toBe(false); // plain choices stay a dialog
+  expect(hasCards({ interrupt_id: "q", round: 0, question: "?", options: [], skip: "skip" })).toBe(false);
 });
 
 test("unknown null numbers read as not measured", () => {

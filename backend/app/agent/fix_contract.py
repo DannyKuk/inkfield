@@ -79,6 +79,7 @@ class FixRoundAsk(_Model):
     round_kind: RoundKind
     question: str
     escalation: str = Field(min_length=1)
+    escalation_details: str = ""  # the same line with the numbers behind each rule
     failing: list[int]  # ids of the rules that still fail; 12 is the fairness goal
     problem: Problem | None
     options: list[FixOption]
@@ -137,6 +138,7 @@ class FixProgress(_Model):
     options: int | None = Field(ge=1)
     bot_rounds_done: int | None = Field(ge=0)
     bot_rounds_total: int | None = Field(ge=1)
+    line: str | None  # a new plain-words line of what the agent is doing; null when none
 
 
 _QUESTIONS = {
@@ -157,6 +159,7 @@ def fix_round_ask(round_no: int, found: dict[str, Any]) -> dict[str, Any]:
         round_kind=ROUND_KINDS[round_no - 1],
         question=_QUESTIONS[found["problem"]],
         escalation=found["escalation"],
+        escalation_details=found.get("escalation_details", ""),
         failing=found["failing"],
         problem=found["problem"],
         options=found["options"],
@@ -169,7 +172,9 @@ def fix_round_ask(round_no: int, found: dict[str, Any]) -> dict[str, Any]:
     return ask.model_dump(mode="json")
 
 
-def fix_progress(round_no: int, phase: Phase, progress: float, **where: int) -> dict[str, Any]:
+def fix_progress(
+    round_no: int, phase: Phase, progress: float, line: str | None = None, **where: int
+) -> dict[str, Any]:
     """A `propose_fixes` progress event; `where` is `option`, `options`, `bot_rounds_*`."""
     event = FixProgress(
         stage="propose_fixes",
@@ -182,6 +187,7 @@ def fix_progress(round_no: int, phase: Phase, progress: float, **where: int) -> 
         options=where.get("options"),
         bot_rounds_done=where.get("bot_rounds_done"),
         bot_rounds_total=where.get("bot_rounds_total"),
+        line=line,
     )
     return event.model_dump(mode="json")
 

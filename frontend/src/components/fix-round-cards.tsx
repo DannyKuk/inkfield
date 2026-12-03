@@ -39,9 +39,15 @@ interface FixRoundCardsProps {
   onAnswer: (answer: string) => void;
   /** Called with the card the pointer or focus is on (its After layout), or null to show the map as it is. */
   onPreview?: (preview: ModelPreview | null) => void;
+  /** Adds a button that hides the dialog the cards are in, to see the map. */
+  onHide?: () => void;
+  /** Adds a Show on map button to each card: hides the dialog and keeps that card's After on the model. */
+  onShowOnMap?: (preview: ModelPreview, index: number) => void;
+  /** The id the sheet's title gets, so the dialog around it is named by it. */
+  titleId?: string;
 }
 
-// Cards stay map-sized: one or two options do not stretch across the tray.
+// Cards stay map-sized: one or two options do not stretch across the sheet.
 const COLUMNS = {
   1: "md:grid-cols-[minmax(0,24rem)]",
   2: "md:grid-cols-[repeat(2,minmax(0,24rem))]",
@@ -90,13 +96,11 @@ const TYPING = "input, textarea, select, [contenteditable='true'], [contentedita
 
 /** The keys: 1-3 pick an option and focus its Approve, so Enter is that button's own click; S skips. */
 function useRoundKeys({
-  root,
   count,
   paused,
   onPick,
   onSkip,
 }: {
-  root: React.RefObject<HTMLElement | null>;
   count: number;
   paused: boolean;
   onPick: (index: number) => void;
@@ -112,8 +116,8 @@ function useRoundKeys({
       if (paused || event.defaultPrevented || event.repeat) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if ((event.target as HTMLElement | null)?.closest?.(TYPING)) return;
-      // The tray is not modal: walking the model (S is back) and the editor over it keep their keys.
-      if (document.pointerLockElement || root.current?.closest("[hidden]")) return;
+      // Walking the model keeps its keys (S is walk back).
+      if (document.pointerLockElement) return;
       if (event.key === "s" || event.key === "S") {
         event.preventDefault();
         onSkip();
@@ -124,7 +128,7 @@ function useRoundKeys({
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [root]);
+  }, []);
 }
 
 /** A shortcut hint; hidden from screen readers (the buttons carry aria-keyshortcuts) and on small screens. */
@@ -139,12 +143,21 @@ function Key({ children }: { children: ReactNode }) {
   );
 }
 
-/** The fix-round question as a tray of cards, one per option; approving sends the option's id. */
-export function FixRoundCards({ question, runId, sending, failed, onAnswer, onPreview }: FixRoundCardsProps) {
+/** The fix-round question as a sheet of cards, one per option; approving sends the option's id. */
+export function FixRoundCards({
+  question,
+  runId,
+  sending,
+  failed,
+  onAnswer,
+  onPreview,
+  onHide,
+  onShowOnMap,
+  titleId,
+}: FixRoundCardsProps) {
   const rules = useRules(runId);
   const [selected, setSelected] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
   const approveButtons = useRef(new Map<string, HTMLButtonElement>());
   const options = question.options;
   const problem = question.problem ? PROBLEMS[question.problem] : null;
@@ -174,7 +187,6 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer, onPr
   }, [sending]);
 
   useRoundKeys({
-    root,
     count: cards ? options.length : 0,
     paused: sending || confirming,
     onPick: (index) => {
@@ -189,9 +201,19 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer, onPr
       <Sheet
         title={title}
         meta={problem ? "the map stays as it was" : `${options.length} ${options.length === 1 ? "option" : "options"}`}
+        actions={
+          onHide && (
+            <Button variant="outline" size="sm" aria-keyshortcuts="Escape" onClick={onHide}>
+              Hide to see the map
+              <Key>Esc</Key>
+            </Button>
+          )
+        }
+        pinned
+        titleId={titleId}
         className="w-full"
       >
-        <div ref={root} className="flex flex-col gap-3 p-3.5">
+        <div className="flex flex-col gap-3 p-3.5">
           <FailingRules ids={question.failing} rules={rules} bots={botsShare(question.today)} />
           {openings && (
             <p className="text-sm text-muted-foreground">
@@ -201,7 +223,15 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer, onPr
           {question.escalation && (
             <Alert>
               <InfoIcon aria-hidden />
-              <AlertDescription>{question.escalation}</AlertDescription>
+              <AlertDescription>
+                {question.escalation}
+                {"escalation_details" in question && question.escalation_details && question.escalation_details !== question.escalation && (
+                  <details className="mt-1">
+                    <summary className="cursor-pointer text-xs underline-offset-2 hover:underline">Details</summary>
+                    <p className="mt-1">{question.escalation_details}</p>
+                  </details>
+                )}
+              </AlertDescription>
             </Alert>
           )}
           {problem ? (
@@ -232,6 +262,9 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer, onPr
                     onBlur={() => setSelected((now) => (now === option.id ? null : now))}
                     onPoint={point}
                     onApprove={() => onAnswer(option.id)}
+                    onShowOnMap={
+                      onShowOnMap && (() => onShowOnMap({ id: option.id, label: option.label, layout: option.after }, i + 1))
+                    }
                   />
                 </li>
               ))}
@@ -249,7 +282,7 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer, onPr
             </p>
           )}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3.5 py-2.5">
+        <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 border-t bg-card px-3.5 py-2.5">
           <p className="text-sm text-muted-foreground">
             {cards ? "Nothing on your map changes until you approve." : "Your map stays as it is."}
           </p>
@@ -367,6 +400,7 @@ function OptionCard({
   onBlur,
   onApprove,
   onPoint,
+  onShowOnMap,
 }: {
   option: FixOption;
   index: number;
@@ -383,6 +417,8 @@ function OptionCard({
   onApprove: () => void;
   /** Pointer and focus moving onto or off this card, for the 3D model's preview. */
   onPoint: (event: CardEvent) => void;
+  /** Hides the dialog and keeps this card's After on the model; absent outside a dialog. */
+  onShowOnMap?: () => void;
 }) {
   const [view, setView] = useState<"before" | "after">("after");
   const lines = cardLanes(option, lanes, rules.all);
@@ -415,24 +451,31 @@ function OptionCard({
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-3">
-        <ToggleGroup
-          aria-label={`Option ${index} map`}
-          value={[view]}
-          onValueChange={([next]) => next && setView(next as "before" | "after")}
-          spacing={0}
-        >
-          {(["before", "after"] as const).map((v) => (
-            <ToggleGroupItem
-              key={v}
-              value={v}
-              variant="outline"
-              size="sm"
-              className="aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
-            >
-              {v === "before" ? "Now" : "After"}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        <div className="flex items-center justify-between gap-2">
+          <ToggleGroup
+            aria-label={`Option ${index} map`}
+            value={[view]}
+            onValueChange={([next]) => next && setView(next as "before" | "after")}
+            spacing={0}
+          >
+            {(["before", "after"] as const).map((v) => (
+              <ToggleGroupItem
+                key={v}
+                value={v}
+                variant="outline"
+                size="sm"
+                className="aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
+              >
+                {v === "before" ? "Now" : "After"}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          {onShowOnMap && (
+            <Button variant="outline" size="sm" disabled={sending} onClick={onShowOnMap}>
+              Show on map
+            </Button>
+          )}
+        </div>
         <figure className="flex flex-col gap-1">
           <ChangeMap view={view} before={option.before} after={option.after} lanes={lines} />
           {view === "before" &&

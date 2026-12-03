@@ -49,6 +49,7 @@ class Outcome:
     unfair: list[FairShare] = field(default_factory=list)  # the win shares outside the band
     next_round: int | None = None  # None: goal met, or the rounds are used up
     message: str = ""
+    summary: str = ""  # the same line without the numbers in brackets
 
     @property
     def failing_ids(self) -> list[int]:
@@ -100,8 +101,17 @@ def _failing_text(rules: list[FailingRule], unfair: list[FairShare]) -> str:
     return "; ".join(parts)
 
 
-def _message(done: int, rules: list[FailingRule], unfair: list[FairShare]) -> str:
-    what = _failing_text(rules, unfair)
+def _short_failing(rules: list[FailingRule], unfair: list[FairShare]) -> str:
+    ids = [r.id for r in rules] + ([FAIRNESS_RULE_ID] if unfair else [])
+    if len(ids) == 1:
+        return f"rule {ids[0]} still fails"
+    return f"rules {', '.join(map(str, ids[:-1]))} and {ids[-1]} still fail"
+
+
+def _message(
+    done: int, rules: list[FailingRule], unfair: list[FairShare], short: bool = False
+) -> str:
+    what = _short_failing(rules, unfair) if short else _failing_text(rules, unfair)
     if done >= LAST_ROUND:
         return f"No more rounds: {what}. The scene is built from this map."
     nxt = done + 1
@@ -160,9 +170,12 @@ def round_outcome(
     met = goal_is_met(len(failing), playtest)
     unfair = [] if met or is_fair(playtest) else [s for s in shares if not _in_band(s)]
     if met:
-        return Outcome(True, message="The map is fair and every must rule passes.")
+        said = "The map is fair and every must rule passes."
+        return Outcome(True, message=said, summary=said)
     nxt = rounds_done + 1 if rounds_done < LAST_ROUND else None
-    return Outcome(False, failing, unfair, nxt, _message(rounds_done, failing, unfair))
+    message = _message(rounds_done, failing, unfair)
+    summary = _message(rounds_done, failing, unfair, short=True)
+    return Outcome(False, failing, unfair, nxt, message, summary)
 
 
 def outcome_from_rules(

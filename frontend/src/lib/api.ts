@@ -81,8 +81,10 @@ export interface FixRoundQuestion extends Question, CardContext {
   options: FixOption[];
   rounds: number;
   round_kind: FixRoundKind;
-  /** One line for the Alert above the cards: what fails, what was tried, what this round may change. */
+  /** One short line for the Alert above the cards: which rules fail, what was tried, what this round may change. */
   escalation: string;
+  /** The same line with the numbers behind each failing rule; missing or empty on an older question. */
+  escalation_details?: string;
   /** Ids of the rules that still fail before this round; 12 is the bots' fairness goal. */
   failing: number[];
   /** Set when the round has no cards: nothing safe to change, or it could not finish. */
@@ -120,6 +122,8 @@ export interface FixProgress {
   options: number | null;
   bot_rounds_done: number | null;
   bot_rounds_total: number | null;
+  /** A new plain-words line of what the agent is doing; null or absent (older runs) when none. */
+  line?: string | null;
 }
 
 export interface RunVersion {

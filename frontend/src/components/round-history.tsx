@@ -2,23 +2,17 @@
 
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/sheet";
-import type { FixRoundKind, RunEvent } from "@/lib/api";
+import type { RunEvent } from "@/lib/api";
+import { ROUND_NAMES } from "@/lib/fix-round";
 import { allFenced, FENCE_ALL, type RoundEntry } from "@/lib/round-history";
 import { useRoundHistory } from "@/lib/use-round-history";
-
-const KIND: Record<FixRoundKind, string> = {
-  spawns: "Spawns",
-  objective: "Objective",
-  obstacles: "Obstacles",
-  structure: "Structure",
-};
 
 const cost = (n: number) => String(Number(n.toFixed(2)));
 
 function Entry({ entry }: { entry: RoundEntry }) {
   const all = entry.openings && entry.outcome === "approved" && entry.option === FENCE_ALL;
   const approved = entry.outcome === "approved";
-  const what = entry.openings ? (all ? `Openings: ${allFenced(entry.label)}` : "Openings") : entry.kind ? KIND[entry.kind] : "";
+  const what = entry.openings ? (all ? `Openings: ${allFenced(entry.label)}` : "Openings") : entry.kind ? ROUND_NAMES[entry.kind] : "";
   return (
     <li
       data-round={entry.round}

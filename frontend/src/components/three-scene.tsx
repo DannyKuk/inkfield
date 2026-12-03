@@ -38,7 +38,7 @@ const BACK = ["KeyS", "ArrowDown"];
 const LEFT = ["KeyA", "ArrowLeft"];
 const RIGHT = ["KeyD", "ArrowRight"];
 
-function OrbitRig({ box, top = false }: { box: Box3; top?: boolean }) {
+export function OrbitRig({ box, top = false }: { box: Box3; top?: boolean }) {
   const camera = useThree((state) => state.camera);
   const invalidate = useThree((state) => state.invalidate);
   const aspect = useThree((state) => state.size.width / Math.max(state.size.height, 1));

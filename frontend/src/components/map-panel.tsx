@@ -186,7 +186,7 @@ export function MapPanel({
   const tools = (inLarge: boolean) => (
     <span className="flex items-center gap-1">
       {playtest && (
-        <Toggle variant="outline" size="sm" pressed={zonesOn} onPressedChange={setZonesOn}>
+        <Toggle variant="outline" size="sm" aria-label="Kill zones on the plan" pressed={zonesOn} onPressedChange={setZonesOn}>
           Kill zones
         </Toggle>
       )}

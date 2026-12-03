@@ -20,7 +20,7 @@ import {
 
 setupMapApi();
 
-const showZones = () => fireEvent.click(screen.getByRole("button", { name: "Kill zones" }));
+const showZones = () => fireEvent.click(screen.getByRole("button", { name: "Kill zones on the plan" }));
 const markerIds = () =>
   [...document.querySelectorAll('[data-kind="rule-marker"]')].map((m) => m.getAttribute("data-rule"));
 
@@ -447,12 +447,12 @@ test("the plan opened large has Kill zones and Edit map in its title row, sharin
   await screen.findByRole("region", { name: "Bots" });
   fireEvent.click(screen.getByRole("button", { name: "Open the plan large" }));
   const large = await screen.findByRole("dialog");
-  fireEvent.click(within(large).getByRole("button", { name: "Kill zones" }));
-  expect(within(large).getByRole("button", { name: "Kill zones" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(within(large).getByRole("button", { name: "Kill zones on the plan" }));
+  expect(within(large).getByRole("button", { name: "Kill zones on the plan" })).toHaveAttribute("aria-pressed", "true");
   expect(within(large).getAllByTestId("map-2d")[0].querySelectorAll('[data-kind="kill-zone"]')).toHaveLength(2);
   fireEvent.keyDown(large, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  expect(screen.getByRole("button", { name: "Kill zones" })).toHaveAttribute("aria-pressed", "true"); // the small sheet too
+  expect(screen.getByRole("button", { name: "Kill zones on the plan" })).toHaveAttribute("aria-pressed", "true"); // the small sheet too
   expect(killCells()).toHaveLength(2);
 
   fireEvent.click(screen.getByRole("button", { name: "Open the plan large" }));

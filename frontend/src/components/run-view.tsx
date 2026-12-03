@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { EditTakeover } from "@/components/edit-takeover";
 import { FixProgress } from "@/components/fix-progress";
@@ -48,6 +48,13 @@ export function RunView({ runId }: { runId: string }) {
   const lockReason = editLock(question);
   const editing = editBase !== null && !!results.layout.data;
 
+  // The editor takes the screen: the stage details close, and stay closed.
+  const startEdit = (version: number) => {
+    setOpenStage(null);
+    setEditBase(version);
+  };
+  const closeStage = useCallback(() => setOpenStage(null), []);
+
   return (
     <>
       <AppShell
@@ -60,20 +67,15 @@ export function RunView({ runId }: { runId: string }) {
               onAnswerQuestion={question && !stop.hideQuestion ? () => setHidden(null) : undefined}
               stopping={stop.hideQuestion}
               openStage={openStage}
-              onOpenStage={setOpenStage}
-            />
-            <StageDetails
-              runId={runId}
-              events={run.events}
-              results={results}
-              open={openStage}
-              onClose={() => setOpenStage(null)}
+              onOpenStage={editing ? undefined : setOpenStage}
             />
             {fixRound && <FixProgress view={fixRound} stopping={stop.requested} onStop={stop.request} onKeep={stop.cancel} />}
+            {/* After Fix progress, so the open panel floats below its Stop button, not over it. */}
+            <StageDetails runId={runId} events={run.events} results={results} open={editing ? null : openStage} onClose={closeStage} />
           </>
         }
         viewer={<ThreePanel runId={runId} events={run.events} />}
-        plan={<MapPanel events={run.events} results={results} lockReason={lockReason} onEdit={setEditBase} />}
+        plan={<MapPanel events={run.events} results={results} lockReason={lockReason} onEdit={startEdit} />}
         bots={<BotsPanel events={run.events} results={results} />}
         history={<RoundHistory runId={runId} events={run.events} />}
         takeover={

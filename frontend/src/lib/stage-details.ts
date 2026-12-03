@@ -13,7 +13,7 @@ import {
 } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import { fairness } from "@/components/fairness-bar";
-import { costText, ROUND_NAMES } from "@/lib/fix-round";
+import { costText, ROUND_NAMES, stillFailing } from "@/lib/fix-round";
 import { plainRuleWords } from "@/lib/map-2d";
 import { allFenced, FENCE_ALL, type RoundEntry } from "@/lib/round-history";
 import { themeLabel } from "@/lib/scene-view";
@@ -51,7 +51,7 @@ export interface ReadFound {
   walls: number;
   fullCovers: number;
   lowCovers: number;
-  /** The marks on the map; the layout always holds exactly these three. */
+  /** The marks the layout holds: A, B and X when each is there. */
   marks: string[];
   /** The map has changed since Read made it (a fix or an edit), so the counts are for the map now. */
   changed: boolean;
@@ -76,7 +76,7 @@ export function readFound(layout: Layout, versions: readonly RunVersion[], event
     walls: layout.walls.length,
     fullCovers: layout.covers.filter((c) => c.height === "full" && !c.fence).length,
     lowCovers: layout.covers.filter((c) => c.height === "low" && !c.fence).length,
-    marks: ["A", "B", "X"],
+    marks: (["A", "B", "X"] as const).filter((_, i) => !!layout.markers[(["spawn_a", "spawn_b", "objective"] as const)[i]]),
     changed: top > 1,
     version: top || 1,
     questions,
@@ -114,6 +114,8 @@ export function checkFound(check: Check, versions: readonly RunVersion[]): Check
     total: check.rules.length,
   };
 }
+
+const list = (items: string[]) => (items.length < 3 ? items.join(" and ") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 
 const MARK_NAMES = { spawn_a: "spawn A", spawn_b: "spawn B", objective: "X" } as const;
 
@@ -166,9 +168,11 @@ export function killWords(
   const leaders = marks.filter((m) => m.kills === most).map((m) => MARK_NAMES[m.key]);
   const share = Math.round((most / total) * 100);
   const where =
-    leaders.length === 1
-      ? `Most kills (${share}%) happen closest to ${leaders[0]}.`
-      : `Kills are split: ${leaders.join(" and ")} are equally close to the most (${share}% each).`;
+    leaders.length > 1
+      ? `Kills are split between ${list(leaders)} (${share}% each).`
+      : most / total > 0.5
+        ? `Most kills (${share}%) happen closest to ${leaders[0]}.`
+        : `Kills are spread out: the biggest share (${share}%) is closest to ${leaders[0]}.`;
   const hotspot =
     hotCells.length === 1
       ? `The deadliest spot is around (${Math.round(hotCells[0][0])}, ${Math.round(hotCells[0][1])}) m: ${count(hottest, "kill")} in one ${zones.cell_m} m square.`
@@ -219,8 +223,10 @@ export interface FixRoundLine {
   choice: string;
   /** Why the option was picked: its reason. */
   why: string | null;
-  /** What the round was about, when there is no reason to give (a skipped round). */
+  /** One short line on what the round was about, when there is no reason to give (a skipped round). */
   about: string | null;
+  /** The rest of it, folded. */
+  detail: string | null;
   cost: string | null;
   fixes: number[];
 }
@@ -230,17 +236,23 @@ interface Asked {
   openings: boolean;
   options: FixOption[];
   escalation: string;
+  failing: number[];
+  /** How many saved edits came before; the rounds start over after each. */
+  pass: number;
 }
 
 function askedRounds(events: readonly RunEvent[]): Asked[] {
   const asked: Asked[] = [];
+  let pass = 0;
   for (const event of events) {
+    if (event.event === "edited") pass += 1;
     if (event.event !== "question") continue;
     const q = event.data;
-    if (isFixRoundQuestion(q)) asked.push({ round: q.round, openings: false, options: q.options, escalation: q.escalation });
-    else if (q.kind === "openings") {
-      const openings = q as OpeningsQuestion;
-      asked.push({ round: null, openings: true, options: openings.options, escalation: openings.escalation });
+    if (isFixRoundQuestion(q)) {
+      asked.push({ round: q.round, openings: false, options: q.options, escalation: q.escalation, failing: q.failing, pass });
+    } else if (q.kind === "openings") {
+      const o = q as OpeningsQuestion;
+      asked.push({ round: null, openings: true, options: o.options, escalation: o.escalation, failing: o.failing, pass });
     }
   }
   return asked;
@@ -249,12 +261,18 @@ function askedRounds(events: readonly RunEvent[]): Asked[] {
 /** Each answered round as a line: what was chosen and why, from the history and the questions the run asked. */
 export function fixRoundLines(entries: readonly RoundEntry[], events: readonly RunEvent[]): FixRoundLine[] {
   const asked = askedRounds(events);
-  return entries.map((entry) => {
-    // A retried round asks again: the newest question of the round is the one that was answered.
-    const question = asked.findLast((q) => (entry.openings ? q.openings : !q.openings && q.round === entry.round));
+  let cursor = 0;
+  return entries.map((entry, i) => {
+    // Entries and questions both run oldest first, and rounds start over after an edit, so each entry takes the
+    // next question of its round. A retried round asks again straight after: the newest of those was answered.
+    const at = asked.findIndex((q, n) => n >= cursor && (entry.openings ? q.openings : !q.openings && q.round === entry.round));
+    let end = at;
+    while (at >= 0 && asked[end + 1] && asked[end + 1].openings === asked[at].openings && asked[end + 1].round === asked[at].round && asked[end + 1].pass === asked[at].pass) end += 1;
+    const question = at >= 0 ? asked[end] : undefined;
+    if (at >= 0) cursor = end + 1;
     const round = entry.openings ? "Openings" : `Round ${entry.round}`;
     const kind = entry.openings || !entry.kind ? null : ROUND_NAMES[entry.kind];
-    const key = `${entry.openings ? "o" : "r"}${entry.round}`;
+    const key = `${entry.round}.${i}`;
     const lead = question?.escalation ? plainRuleWords(question.escalation) : null;
     if (entry.outcome === "approved") {
       const option = entry.option ? question?.options.find((o) => o.id === entry.option) : undefined;
@@ -265,7 +283,8 @@ export function fixRoundLines(entries: readonly RoundEntry[], events: readonly R
         kind,
         choice: all ? allFenced(entry.label) : plainRuleWords(entry.label ?? "A change was approved"),
         why: option?.reason ? plainRuleWords(option.reason) : null,
-        about: option?.reason ? null : lead,
+        about: null,
+        detail: option?.reason ? null : lead,
         cost: entry.cost === null ? null : costText(entry.cost),
         fixes: option?.fixes ?? [],
       };
@@ -275,7 +294,8 @@ export function fixRoundLines(entries: readonly RoundEntry[], events: readonly R
       : entry.outcome === "skipped"
         ? "Skipped, nothing changed"
         : "Stopped fixing here";
-    return { key, round, kind, choice, why: null, about: lead, cost: null, fixes: [] };
+    const about = question?.failing.length ? `${stillFailing(question.failing)}.` : null;
+    return { key, round, kind, choice, why: null, about, detail: lead, cost: null, fixes: [] };
   });
 }
 

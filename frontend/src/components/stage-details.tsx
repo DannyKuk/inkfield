@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FairnessBar, FairnessKey } from "@/components/fairness-bar";
 import { Sheet } from "@/components/sheet";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -86,6 +86,15 @@ function Trouble({ title, text, onRetry }: { title: string; text: string; onRetr
   );
 }
 
+// Results are judged against the map's versions, so they wait for the layout too.
+function LayoutWait({ layout }: { layout: RunResults["layout"] }) {
+  return layout.failed ? (
+    <Trouble title="The map couldn't be loaded" text="Check the connection and try again." onRetry={layout.retry} />
+  ) : (
+    <Wait />
+  );
+}
+
 // The note under a result made for another map version than the newest.
 const Stale = ({ version }: { version: number }) => (
   <p className="text-xs text-muted-foreground">These are for map v{version}; the map has changed since.</p>
@@ -142,14 +151,15 @@ function ReadFound({ events, results }: { events: readonly RunEvent[]; results: 
 
 function CheckFound({ results }: { results: RunResults }) {
   const { check, layout } = results;
-  const found = check.data ? checkFound(check.data, layout.data?.versions ?? []) : null;
-  if (!found) {
+  if (!check.data) {
     return check.failed ? (
       <Trouble title="The rules couldn't be loaded" text="Check the connection and try again." onRetry={check.retry} />
     ) : (
       <Wait />
     );
   }
+  if (!layout.data) return <LayoutWait layout={layout} />;
+  const found = checkFound(check.data, layout.data.versions);
   return (
     <>
       <p className="text-sm font-semibold">{found.headline}</p>
@@ -193,17 +203,17 @@ function CheckFound({ results }: { results: RunResults }) {
 
 function PlaytestFound({ results, watch }: { results: RunResults; watch?: React.ReactNode }) {
   const { playtest, layout } = results;
-  const markers = layout.data?.layout.markers;
-  const found = playtest.data ? playtestFound(playtest.data, layout.data?.versions ?? []) : null;
-  if (!playtest.data || !found) {
+  if (!playtest.data) {
     return playtest.failed ? (
       <Trouble title="The bot results couldn't be loaded" text="Check the connection and try again." onRetry={playtest.retry} />
     ) : (
       <Wait />
     );
   }
+  if (!layout.data) return <LayoutWait layout={layout} />;
   const data = playtest.data;
-  const kills = markers ? killWords(data.kill_zones, markers, data.kills_near_x, data.near_x_m) : null;
+  const found = playtestFound(data, layout.data.versions);
+  const kills = killWords(data.kill_zones, layout.data.layout.markers, data.kills_near_x, data.near_x_m);
   return (
     <>
       <p className="text-sm">
@@ -217,9 +227,9 @@ function PlaytestFound({ results, watch }: { results: RunResults; watch?: React.
       </div>
       <Fold summary="Where the kills happen">
         <ul className="flex flex-col gap-1 text-sm">
-          {kills?.where ? <li>{kills.where}</li> : <li>No kills were recorded.</li>}
-          {kills?.nearX && <li>{kills.nearX}</li>}
-          {kills?.hotspot && <li>{kills.hotspot}</li>}
+          <li>{kills.where ?? "No kills were recorded."}</li>
+          {kills.nearX && <li>{kills.nearX}</li>}
+          {kills.hotspot && <li>{kills.hotspot}</li>}
           <li className="text-xs text-muted-foreground">Turn on Kill zones in the Plan to see them on the map.</li>
         </ul>
       </Fold>
@@ -238,7 +248,8 @@ function PlaytestFound({ results, watch }: { results: RunResults; watch?: React.
 function FixFound({ runId, events, results, note }: { runId: string; events: readonly RunEvent[]; results: RunResults; note: string }) {
   const history = useRoundHistory(runId, events);
   const lines = useMemo(() => fixRoundLines(history.entries, events), [history.entries, events]);
-  const check = currentCheck(results.check.data, results.layout.data?.versions ?? []);
+  const versions = results.layout.data?.versions;
+  const check = versions ? currentCheck(results.check.data, versions) : null;
   const failing = check?.rules.filter((r) => !r.passed) ?? [];
   if (history.failed) {
     return <Trouble title="The rounds couldn't be loaded" text="Check the connection and try again." onRetry={history.retry} />;
@@ -246,6 +257,7 @@ function FixFound({ runId, events, results, note }: { runId: string; events: rea
   return (
     <>
       <p className="text-sm font-semibold">{note}</p>
+      {lines.length === 0 && <Wait>Loading the rounds…</Wait>}
       <ol className="flex flex-col">
         {lines.map((line) => (
           <li key={line.key} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 border-t border-dashed py-2 first:border-t-0 first:pt-0 text-sm">
@@ -258,7 +270,13 @@ function FixFound({ runId, events, results, note }: { runId: string; events: rea
                 {line.choice}
               </span>
               {line.why && <span className="text-muted-foreground">Why: {line.why}</span>}
-              {line.about && <span className="text-muted-foreground">The round: {line.about}</span>}
+              {line.about && <span className="text-muted-foreground">{line.about}</span>}
+              {line.detail && (
+                <details className="text-xs text-muted-foreground">
+                  <summary className="cursor-pointer rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-ring">What the round was about</summary>
+                  <p className="pt-1">{line.detail}</p>
+                </details>
+              )}
               {(line.cost !== null || line.fixes.length > 0) && (
                 <span className="text-xs text-muted-foreground">
                   {line.cost !== null && `Change cost ${line.cost}`}
@@ -272,7 +290,13 @@ function FixFound({ runId, events, results, note }: { runId: string; events: rea
       </ol>
       <Fold summary="Rules still failing at the end">
         {failing.length === 0 ? (
-          <p className="text-sm">{check ? "None. Every rule of the check holds." : "The newest rule results are not in yet."}</p>
+          <p className="text-sm">
+            {check
+              ? "None. Every rule of the check holds."
+              : results.layout.failed
+                ? "The newest rule results couldn't be loaded."
+                : "The newest rule results are not in yet."}
+          </p>
         ) : (
           <ul className="flex flex-col gap-1 text-sm">
             {failing.map((rule) => (
@@ -320,11 +344,14 @@ function useSceneFor(runId: string, versions: readonly RunVersion[]) {
 }
 
 function SceneFound({ runId, results }: { runId: string; results: RunResults }) {
-  const versions = results.layout.data?.versions ?? [];
+  const { layout } = results;
+  const versions = layout.data?.versions ?? [];
   const { scene, failed, retry } = useSceneFor(runId, versions);
   const [saveError, setSaveError] = useState(false);
   if (failed) return <Trouble title="The scene couldn't be loaded" text="Check the connection and try again." onRetry={retry} />;
-  if (scene === undefined) return <Wait>Loading the scene…</Wait>;
+  if (!layout.data && layout.failed) return <LayoutWait layout={layout} />;
+  // Without the layout the scene can't be judged against the newest map yet.
+  if (scene === undefined || !layout.data) return <Wait>Loading the scene…</Wait>;
   if (scene === null) return <p className="text-sm">The 3D map is for an earlier version of the map.</p>;
   const found = sceneFound(scene, versions);
 
@@ -399,9 +426,20 @@ export function StageDetails({
   /** The spot in the Playtest panel for Watch a round. */
   watchRound?: React.ReactNode;
 }) {
-    const timeline = useMemo(() => deriveTimeline(events), [events]);
+  const timeline = useMemo(() => deriveTimeline(events), [events]);
   const stage = timeline.stages.find((s) => s.key === open);
   const key = stage?.key as DetailKey | undefined;
+  const openable = !!stage && canOpen(stage.status);
+  const focusInside = useRef(false);
+
+  // A stage that runs again takes its panel with it for good: clear the choice, and keep focus in the strip.
+  const stale = !!open && !openable;
+  useEffect(() => {
+    if (!stale) return;
+    if (focusInside.current) document.querySelector<HTMLElement>('nav[aria-label="Stages"] button')?.focus();
+    focusInside.current = false;
+    onClose();
+  }, [stale, onClose]);
 
   function close() {
     onClose();
@@ -409,7 +447,7 @@ export function StageDetails({
     if (open) document.getElementById(stageButtonId(open))?.focus();
   }
 
-  if (!stage || !key || !canOpen(stage.status)) return null;
+  if (!stage || !key || !openable) return null;
   const skipped = stage.status === "skipped";
 
   let found: React.ReactNode;
@@ -426,6 +464,10 @@ export function StageDetails({
     <div className="relative z-20 w-full max-w-2xl wide:h-0">
       <div
         id={STAGE_PANEL_ID}
+        onFocus={() => (focusInside.current = true)}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) focusInside.current = false;
+        }}
         onKeyDown={(e) => e.key === "Escape" && close()}
         className="mx-auto w-full max-w-2xl wide:absolute wide:top-0 wide:left-1/2 wide:w-2xl wide:max-w-[calc(100vw-2rem)] wide:max-h-[calc(100dvh-14rem)] wide:-translate-x-1/2 wide:overflow-y-auto"
       >

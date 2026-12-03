@@ -7,6 +7,8 @@ import fixture from "./fix-round.fixture.json";
 import {
   borderlineTip,
   botsShare,
+  withBotsRule,
+  ROUND_NAMES,
   cardLanes,
   costText,
   COST_TIP,
@@ -265,4 +267,26 @@ test("no borderline hover for a clear card or an older question", () => {
   const clear = edge(0.5, [0.485, 0.515]);
   expect(borderlineTip({ normal: clear, swapped: clear, borderline: false })).toBeNull();
   expect(borderlineTip({ normal: clear, swapped: clear })).toBeNull();
+});
+
+test("rule 12 joins the rules as a failing must rule when the bots find the map unfair", () => {
+  const unfair = { fair: false, normal: { a_win_rate: 0.62 }, swapped: { a_win_rate: 0.6 }, spawn_a_win_rate: 0.61 } as never;
+  const fair = { fair: true, normal: { a_win_rate: 0.5 }, swapped: { a_win_rate: 0.5 }, spawn_a_win_rate: 0.5 } as never;
+  const listed = withBotsRule([], unfair);
+  expect(listed).toHaveLength(1);
+  expect(listed[0]).toMatchObject({ id: 12, kind: "must", passed: false });
+  expect(listed[0].explanation).toContain("leans A");
+  expect(withBotsRule([], fair)).toEqual([]);
+  expect(withBotsRule([], null)).toEqual([]);
+});
+
+test("each round has one name, in the loading title too", async () => {
+  const { KIND_NAME } = await import("@/lib/fix-progress");
+  expect(KIND_NAME).toBe(ROUND_NAMES);
+  expect(ROUND_NAMES.obstacles).toBe("Obstacles");
+});
+
+test("the rule 12 explanation says borderline when the failing play is", () => {
+  const near = { fair: false, borderline: true, normal: { a_win_rate: 0.52 }, swapped: { a_win_rate: 0.449 }, spawn_a_win_rate: 0.485 } as never;
+  expect(withBotsRule([], near)[0].explanation).toContain("(borderline)");
 });

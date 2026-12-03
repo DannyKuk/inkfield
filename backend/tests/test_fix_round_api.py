@@ -258,7 +258,9 @@ def test_the_question_and_the_progress_arrive_over_the_api(client: TestClient) -
         4,
         "spawns",
     )
-    assert ask["escalation"].startswith("The map misses the goal: rule 3 still fails")
+    assert ask["escalation"].startswith("The map misses the goal: rules 3 and 12 still fail.")
+    assert "rule 3 still fails (" in ask["escalation_details"]  # the numbers, on demand
+    assert "(" not in ask["escalation"]
     assert ask["failing"] == [3, 12]  # 12 is the bots' fairness goal
     assert ask["problem"] is None
     assert (ask["skip"], ask["stop"], ask["retry"]) == ("skip", "stop", None)
@@ -268,7 +270,7 @@ def test_the_question_and_the_progress_arrive_over_the_api(client: TestClient) -
 def test_later_rounds_say_why_the_cheap_rounds_were_not_enough(client: TestClient) -> None:
     run = answer(client, start(client), "skip")
     assert run["question"]["round_kind"] == "objective"
-    assert run["question"]["escalation"].startswith("Moving spawns wasn't enough: rule 3")
+    assert run["question"]["escalation"].startswith("Moving spawns wasn't enough: rule")
     assert "Round 2 may change the objective" in run["question"]["escalation"]
 
 

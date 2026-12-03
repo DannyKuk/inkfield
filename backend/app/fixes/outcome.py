@@ -49,6 +49,7 @@ class Outcome:
     unfair: list[FairShare] = field(default_factory=list)  # the win shares outside the band
     next_round: int | None = None  # None: goal met, or the rounds are used up
     message: str = ""
+    summary: str = ""  # the same line without the numbers in brackets
     borderline: bool = False  # the play fails the goal, but another playtest could pass it
 
     @property
@@ -109,10 +110,30 @@ def _failing_text(
     return "; ".join(parts)
 
 
-def _message(
-    done: int, rules: list[FailingRule], unfair: list[FairShare], borderline: bool = False
+def _short_failing(
+    rules: list[FailingRule], unfair: list[FairShare], borderline: bool = False
 ) -> str:
-    what = _failing_text(rules, unfair, borderline)
+    ids = [str(r.id) for r in rules] + (
+        [f"{FAIRNESS_RULE_ID} (borderline)" if borderline else str(FAIRNESS_RULE_ID)]
+        if unfair
+        else []
+    )
+    if len(ids) == 1:
+        return f"rule {ids[0]} still fails"
+    return f"rules {', '.join(ids[:-1])} and {ids[-1]} still fail"
+
+
+def _message(
+    done: int,
+    rules: list[FailingRule],
+    unfair: list[FairShare],
+    borderline: bool = False,
+    short: bool = False,
+) -> str:
+    if short:
+        what = _short_failing(rules, unfair, borderline)
+    else:
+        what = _failing_text(rules, unfair, borderline)
     if done >= LAST_ROUND:
         return f"No more rounds: {what}. The scene is built from this map."
     nxt = done + 1
@@ -175,11 +196,13 @@ def round_outcome(
     met = goal_is_met(len(failing), playtest)
     unfair = [] if met or is_fair(playtest) else [s for s in shares if not _in_band(s)]
     if met:
-        return Outcome(True, message="The map is fair and every must rule passes.")
+        said = "The map is fair and every must rule passes."
+        return Outcome(True, message=said, summary=said)
     nxt = rounds_done + 1 if rounds_done < LAST_ROUND else None
     borderline = bool(unfair) and is_borderline(playtest)
     message = _message(rounds_done, failing, unfair, borderline)
-    return Outcome(False, failing, unfair, nxt, message, borderline=borderline)
+    summary = _message(rounds_done, failing, unfair, borderline, short=True)
+    return Outcome(False, failing, unfair, nxt, message, summary, borderline)
 
 
 def outcome_from_rules(

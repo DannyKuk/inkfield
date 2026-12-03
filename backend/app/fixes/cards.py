@@ -159,3 +159,31 @@ def card(
         "borderline": is_borderline(play),
         "reason": reason,
     }
+
+
+_TARGETS = ("action", "index", "spawn", "end")  # what an action changes; the rest is its amount
+
+
+def _shape(actions: list[FixAction]) -> list[dict[str, Any]]:
+    return [{k: v for k, v in a.model_dump().items() if k in _TARGETS} for a in actions]
+
+
+def _same_card(a: Option, b: Option, failing_now: list[int]) -> bool:
+    """The same things changed, by any amount, and the bots played exactly the same rounds."""
+    return (
+        _shape(a.actions) == _shape(b.actions)
+        and a.playtest == b.playtest
+        and a.failing == b.failing
+        and round(a.cost, 2) == round(b.cost, 2)
+        and fixes(a, failing_now) == fixes(b, failing_now)
+    )
+
+
+def distinct(options: list[Option], failing_now: list[int]) -> list[Option]:
+    """The options in order, without one whose card would only differ from an earlier one's in
+    the amount."""
+    kept: list[Option] = []
+    for o in options:
+        if not any(_same_card(k, o, failing_now) for k in kept):
+            kept.append(o)
+    return kept

@@ -8,6 +8,7 @@ import pytest
 from app.agent import playtest_stage
 from app.agent.playtest_stage import is_borderline, is_borderline_bar, is_fair
 from app.bots import PlaytestResult, run
+from app.fixes import fences
 from app.fixes.cards import card
 from app.fixes.outcome import goal_is_met, goal_misses, outcome_from_rules
 from app.fixes.rank import Option
@@ -154,3 +155,31 @@ def test_a_clear_card_is_not_borderline():
 
 def test_a_short_play_card_is_not_borderline():
     assert a_card(play(MID, bar(0.462, 0.447, 0.478), rounds=1000))["borderline"] is False
+
+
+def test_the_short_line_marks_rule_12_borderline_too():
+    near = outcome_from_rules([], play(MID, bar(0.449, 0.434, 0.465)))
+    assert near.summary.startswith("The map misses the goal: rule 12 (borderline) still fails.")
+    far = outcome_from_rules([], play(bar(0.43, 0.415, 0.445), MID))
+    assert far.summary.startswith("The map misses the goal: rule 12 still fails.")
+
+
+# the openings cards
+
+
+def a_fence_card(report: dict[str, Any]) -> dict[str, Any]:
+    layout = Layout.model_validate(mirrored_json())
+    return fences._card("fence_1", "label", 1.0, [], layout, layout, report, [12], "why")
+
+
+def test_an_openings_card_sends_borderline_for_the_card_and_each_side():
+    out = a_fence_card(play(MID, bar(0.462, 0.447, 0.478)))
+    assert out["borderline"] is True
+    assert (out["normal"]["borderline"], out["swapped"]["borderline"]) == (False, True)
+    assert out["fixes"] == [12]
+
+
+def test_an_openings_card_of_a_clear_play_is_not_borderline():
+    out = a_fence_card(play(MID, bar(0.5, 0.485, 0.515)))
+    assert out["borderline"] is False
+    assert out["normal"]["borderline"] is out["swapped"]["borderline"] is False

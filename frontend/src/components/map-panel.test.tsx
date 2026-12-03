@@ -289,6 +289,20 @@ test("an unfair map says so", async () => {
   expect(within(bots).getByText("not fair")).toBeInTheDocument();
 });
 
+test("rule 12 joins the Rules list when the bots find the map unfair, and is left out when fair", async () => {
+  api.playtest = { ...playtestOf(1, false), spawn_a_win_rate: 0.69 };
+  const { unmount } = render(<MapPanel runId="r1" events={played} />);
+  const list = await screen.findByRole("region", { name: "Rule results" });
+  const item = await within(list).findByRole("button", { name: /^Rule 12: Bots say fair \(must\)/ });
+  expect(item).toHaveTextContent("Bots: leans A");
+  unmount();
+  api.playtest = playtestOf(1);
+  render(<MapPanel runId="r1" events={played} />);
+  const fairList = await screen.findByRole("region", { name: "Rule results" });
+  await screen.findByRole("region", { name: "Bots" });
+  expect(within(fairList).queryByText("Bots say fair")).not.toBeInTheDocument();
+});
+
 test("an unfair map that clearly favours one spawn says which", async () => {
   api.playtest = { ...playtestOf(1, false), spawn_a_win_rate: 0.69 };
   render(<MapPanel runId="r1" events={played} />);

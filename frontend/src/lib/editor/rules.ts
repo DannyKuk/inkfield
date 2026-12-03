@@ -4,10 +4,7 @@ import type { Draft, MarkerName, Point } from "./types";
 
 type Seg = { a: Point; b: Point };
 
-const withArticle = (n: MarkerName) => (n === "B" ? "a B" : `an ${n}`);
-
 export const REASON = {
-  second: (n: MarkerName) => `There's already ${withArticle(n)}. Use Select to move it.`,
   outside: (d: Draft) => `That's outside the map (${sizeText(d)}).`,
   zeroWall: "A wall needs two different ends.",
   onLastWall: "That wall would lie on top of the last one.",

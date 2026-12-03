@@ -10,7 +10,14 @@ export type MarkerName = "A" | "B" | "X";
 export const MARKER_NAMES: readonly MarkerName[] = ["A", "B", "X"];
 export const MARKER_KEY: Record<MarkerName, keyof Markers> = { A: "spawn_a", B: "spawn_b", X: "objective" };
 
-export type Tool = "select" | "wall" | "low" | "full" | "A" | "B" | "X" | "erase";
+export type Tool = "select" | "wall" | "cover" | "A" | "B" | "X" | "erase";
+
+/** Full: a wall or a full cover. Low: a fence line or a low cover. */
+export type Height = "full" | "low";
+
+/** The tools that have the Full / Low choice. */
+export type HeightTool = "wall" | "cover";
+export const HEIGHT_TOOLS: readonly HeightTool[] = ["wall", "cover"];
 
 export type WallEnd = { wall: number; end: "a" | "b" };
 

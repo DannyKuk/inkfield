@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { keyAction, shortcutList, TOOL_KEYS } from "./keys";
+import { HEIGHT_KEYS, keyAction, shortcutList, TOOL_KEYS } from "./keys";
 
 const key = (k: string, mods: Partial<Record<"ctrlKey" | "metaKey" | "shiftKey" | "altKey", boolean>> = {}) =>
   keyAction({ key: k, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...mods });
@@ -9,6 +9,15 @@ test("each tool has its letter, upper or lower case", () => {
     expect(key(letter)).toEqual({ tool });
     expect(key(letter.toLowerCase())).toEqual({ tool });
   }
+});
+
+test("L and F pick Low and Full, C picks Cover", () => {
+  expect(key("c")).toEqual({ tool: "cover" });
+  for (const [height, letter] of Object.entries(HEIGHT_KEYS)) {
+    expect(key(letter)).toEqual({ height });
+    expect(key(letter.toLowerCase())).toEqual({ height });
+  }
+  expect(key("l", { shiftKey: true })).toBeNull();
 });
 
 test("Ctrl or Cmd with Z is undo, with Shift redo; with S it is save", () => {

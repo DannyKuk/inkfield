@@ -18,11 +18,11 @@ import {
 import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { canRedo, canUndo, deleteSelected, draftFrom, escape, initEditor, redo, setTool, toLayout, undo } from "@/lib/editor";
-import type { Draft, EditorState, Point, Tool } from "@/lib/editor";
+import { canRedo, canUndo, deleteSelected, draftFrom, escape, initEditor, redo, setHeight, setTool, toLayout, undo } from "@/lib/editor";
+import type { Draft, EditorState, Height, Point, Tool } from "@/lib/editor";
 import { sameDraft, sizeText } from "@/lib/editor/draft";
 import { GRID } from "@/lib/editor/geometry";
-import { TOOL_KEYS, isTyping, keyAction, keysBelongToEditor, modifierName } from "@/lib/editor/keys";
+import { HEIGHT_KEYS, TOOL_KEYS, isTyping, keyAction, keysBelongToEditor, modifierName } from "@/lib/editor/keys";
 import { saveProblem } from "@/lib/editor/save-problem";
 import {
   MAX_ZOOM,
@@ -46,12 +46,16 @@ const DEFAULT_PHOTO_OPACITY = 40; // percent
 const TOOLS: { tool: Tool; label: string; name: string; hint: string }[] = [
   { tool: "select", label: "Select", name: "Select", hint: "Move or resize a wall end, a cover or a marker" },
   { tool: "wall", label: "Wall", name: "Wall", hint: "Click to start, click again for each wall. Click the last point twice to stop" },
-  { tool: "low", label: "Low", name: "Low cover", hint: "Click its corners, then click the first corner to close it" },
-  { tool: "full", label: "Full", name: "Full cover", hint: "Click its corners, then click the first corner to close it" },
-  { tool: "A", label: "A", name: "Spawn A", hint: "Place spawn A" },
-  { tool: "B", label: "B", name: "Spawn B", hint: "Place spawn B" },
-  { tool: "X", label: "X", name: "Objective X", hint: "Place the objective X" },
+  { tool: "cover", label: "Cover", name: "Cover", hint: "Click its corners, then click the first corner to close it" },
+  { tool: "A", label: "A", name: "Spawn A", hint: "Place or move spawn A" },
+  { tool: "B", label: "B", name: "Spawn B", hint: "Place or move spawn B" },
+  { tool: "X", label: "X", name: "Objective X", hint: "Place or move the objective X" },
   { tool: "erase", label: "Erase", name: "Erase", hint: "Click a wall, a cover or a marker to remove it" },
+];
+
+const HEIGHTS: { height: Height; label: string; hint: string }[] = [
+  { height: "full", label: "Full", hint: "a wall, or a cover that blocks sight" },
+  { height: "low", label: "Low", hint: "a fence line, or a cover players see over" },
 ];
 
 /** The editor in place of the 2D map: tools, canvas with pan and zoom, rule results, status line and saving. */
@@ -132,6 +136,7 @@ export function MapEditor({
   }
 
   const mod = modifierName();
+  const heightTool = state.tool === "wall" || state.tool === "cover" ? state.tool : null;
   const undoable = canUndo(state) && !state.drag;
   const redoable = canRedo(state) && !state.drag;
 
@@ -152,7 +157,9 @@ export function MapEditor({
       else if (action === "redo") setState(redo(state));
       else if (action === "delete") setState(deleteSelected(state).state);
       else if (action === "escape") setState(escape(state));
-      else if (!state.drag) setState(setTool(state, action.tool));
+      else if (state.drag) return;
+      else if ("height" in action) setState(setHeight(state, action.height));
+      else setState(setTool(state, action.tool));
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -164,25 +171,47 @@ export function MapEditor({
     <section ref={rootRef} aria-label="Map editor" className="@container flex flex-col gap-3">
       <TooltipProvider>
         <div inert={saving} className="flex flex-wrap items-center justify-between gap-2">
-          <ToggleGroup
-            aria-label="Tools"
-            variant="outline"
-            spacing={1}
-            value={[state.tool]}
-            onValueChange={(value) => {
-              const tool = value[0] as Tool | undefined;
-              if (tool) setState(setTool(state, tool));
-            }}
-          >
-            {TOOLS.map(({ tool, label, name, hint }) => (
-              <Tooltip key={tool}>
-                <TooltipTrigger render={<ToggleGroupItem value={tool} aria-label={name} />}>{label}</TooltipTrigger>
-                <TooltipContent>
-                  {name} ({TOOL_KEYS[tool]}): {hint}
-                </TooltipContent>
-              </Tooltip>
-            ))}
-          </ToggleGroup>
+          <div className="flex flex-wrap items-center gap-2">
+            <ToggleGroup
+              aria-label="Tools"
+              variant="outline"
+              spacing={1}
+              value={[state.tool]}
+              onValueChange={(value) => {
+                const tool = value[0] as Tool | undefined;
+                if (tool) setState(setTool(state, tool));
+              }}
+            >
+              {TOOLS.map(({ tool, label, name, hint }) => (
+                <Tooltip key={tool}>
+                  <TooltipTrigger render={<ToggleGroupItem value={tool} aria-label={name} />}>{label}</TooltipTrigger>
+                  <TooltipContent>
+                    {name} ({TOOL_KEYS[tool]}): {hint}
+                  </TooltipContent>
+                </Tooltip>
+              ))}
+            </ToggleGroup>
+            <ToggleGroup
+              aria-label="Height"
+              variant="outline"
+              spacing={1}
+              disabled={heightTool === null}
+              value={heightTool ? [state.heights[heightTool]] : []}
+              onValueChange={(value) => {
+                const height = value[0] as Height | undefined;
+                if (height) setState(setHeight(state, height));
+              }}
+            >
+              {HEIGHTS.map(({ height, label, hint }) => (
+                <Tooltip key={height}>
+                  <TooltipTrigger render={<ToggleGroupItem value={height} aria-label={label} />}>{label}</TooltipTrigger>
+                  <TooltipContent>
+                    {label} ({HEIGHT_KEYS[height]}): {hint}
+                  </TooltipContent>
+                </Tooltip>
+              ))}
+            </ToggleGroup>
+          </div>
           <div className="flex items-center gap-1" role="group" aria-label="History">
             <Tooltip>
               <TooltipTrigger

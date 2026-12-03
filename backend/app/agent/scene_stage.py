@@ -65,9 +65,9 @@ def dress_scene(
         dressing = dress(run_id, Layout.model_validate(layout), settings=settings)
     except SETUP_FAULTS:
         raise
-    except Exception as error:
+    except Exception:
         log.exception("scene dressing failed")
-        return SceneProps(note=f"The scene has no props: dressing failed ({type(error).__name__}).")
+        return SceneProps(note="The scene has no props: dressing failed.")
     if dressing.stopped:
         log.warning("scene dressing stopped: %s", dressing.stopped)
         note = f"The scene has no props: {dressing.stopped.rstrip('.')}."

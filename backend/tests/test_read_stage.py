@@ -1,10 +1,12 @@
 """The read stage: a photo is read for real; letters, block or room and outside pause the run."""
 
+import base64
 import io
 import json
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx2
@@ -620,3 +622,24 @@ def test_a_block_answer_builds_a_checked_cover() -> None:
     )
     with pytest.raises(ValidationError):
         read_stage._shapes(p)
+
+
+def _boxed(paper: int, ink: int) -> tuple[np.ndarray, np.ndarray]:
+    """The context picture of a 20 px mark in the middle of a flat crop, and the crop itself."""
+    image = np.full((100, 100, 3), paper, np.uint8)
+    image[40:60, 40:60] = ink
+    cutout = SimpleNamespace(box_px=(40, 40, 20, 20))
+    reading = SimpleNamespace(image=image, cutouts=[cutout])
+    url = read_stage._context_image(reading, 0)  # type: ignore[arg-type]
+    assert url
+    shown = Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[1]))).convert("RGB")
+    return np.asarray(shown).astype(int), image.astype(int)
+
+
+@pytest.mark.parametrize(("paper", "ink"), [(235, 30), (25, 225)])
+def test_the_letter_box_rings_the_mark_without_covering_it(paper: int, ink: int) -> None:
+    shown, image = _boxed(paper, ink)
+    assert np.abs(shown[40:60, 40:60] - image[40:60, 40:60]).mean() < 8  # the mark is untouched
+    assert np.abs(shown[36:40, 40:60] - read_stage.OUTLINE).sum(axis=-1).mean() < 40  # magenta
+    assert np.abs(shown[34:36, 40:60] - 255).mean() < 25  # the white edge outside it
+    assert np.abs(shown[40:60, 60:64] - read_stage.OUTLINE).sum(axis=-1).mean() < 40

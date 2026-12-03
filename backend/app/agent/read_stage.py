@@ -9,6 +9,7 @@ import base64
 import io
 import json
 import logging
+import math
 import os
 import pickle
 import signal
@@ -64,6 +65,7 @@ CONTEXT_PAD = 2.0  # that picture reaches this many mark-sizes past the mark on 
 OUTLINE = (214, 20, 120)  # the mark's box in that picture
 OUTLINE_HALO = (255, 255, 255)  # a white edge round the box for dark crops
 OUTLINE_WIDTH = 4
+OUTLINE_EDGE = 2
 MAX_LETTERS_ANSWER = 10_000  # characters; a pick per mark is about 12
 WALL_PICKS = ("letter", "keep")  # per letter mark: just the letter, or keep the wall drawn there
 WALL_QUESTION = "Was a wall drawn under any of these letters?"
@@ -151,13 +153,18 @@ def _context_image(reading: Reading, index: int) -> str | None:
     scale = min(1.0, CONTEXT_PX / max(picture.size))
     size = (max(1, round(picture.width * scale)), max(1, round(picture.height * scale)))
     picture = picture.resize(size, Image.LANCZOS)
-    box = [(x - left) * scale, (y - top) * scale, (x + w - left) * scale, (y + h - top) * scale]
-    draw = ImageDraw.Draw(picture)
-    halo = [box[0] - 2, box[1] - 2, box[2] + 2, box[3] + 2]
-    draw.rectangle(halo, outline=OUTLINE_HALO, width=OUTLINE_WIDTH + 4)
-    draw.rectangle(box, outline=OUTLINE, width=OUTLINE_WIDTH)
+    x0, y0 = math.floor((x - left) * scale), math.floor((y - top) * scale)
+    x1, y1 = math.ceil((x + w - left) * scale), math.ceil((y + h - top) * scale)
+    draw = ImageDraw.Draw(picture)  # PIL draws a border inward: both rings sit outside the mark
+    e, m = OUTLINE_WIDTH, OUTLINE_EDGE
+    draw.rectangle(
+        [x0 - e - m, y0 - e - m, x1 + e + m - 1, y1 + e + m - 1], outline=OUTLINE_HALO, width=m
+    )
+    draw.rectangle([x0 - e, y0 - e, x1 + e - 1, y1 + e - 1], outline=OUTLINE, width=e)
     out = io.BytesIO()
-    picture.save(out, "JPEG", quality=70)  # a photo: a PNG of it is ten times the size
+    picture.save(
+        out, "JPEG", quality=70, subsampling=0
+    )  # a photo: a PNG of it is ten times the size
     return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()
 
 

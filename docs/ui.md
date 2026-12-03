@@ -334,7 +334,7 @@ Purpose: draw or fix walls, cover and the A, B, X markers over the photo, with t
 
 ```
 +--------------------------------------------------------------------+
-|[Select][Wall][Low][Full][A][B][X][Erase] | [Undo][Redo] | Photo:[v]|
+|[Select][Wall][Cover][A][B][X][Erase] [Full|Low]| [Undo][Redo] |Photo|
 |                                           | Zoom [-][100%][+]      |
 +-----------------------------------------------+--------------------+
 | +-------------------------------------------+ | Rules   3 need work|
@@ -351,7 +351,7 @@ Purpose: draw or fix walls, cover and the A, B, X markers over the photo, with t
 ```
 
 - **Components:** ToggleGroup (tools, single choice), Button, Toggle (photo underlay on/off), Tooltip (tool name + key), Dialog (shortcuts, discard changes), Badge, ScrollArea (rule list), Alert. Canvas is SVG from the layout (design §5), same as screen 4.
-- **Tools:** Select (move or resize a wall end, cover or marker), Wall (click, click), Low cover and Full cover (click corners), A / B / X (click to place; only one of each), Erase. Positions snap to 0.5 m and are shown in metres. Snapping, joins, erasing and what gets refused: [decisions/editor.md](decisions/editor.md).
+- **Tools (#529):** Select (move or resize a wall end, cover or marker), Wall (click, click), Cover (click corners), A / B / X (click to place; with one already on the map the click moves it), Erase. Wall and Cover each have a **Full / Low** choice, a segmented toggle beside the tools (greyed for the other tools): Wall Full draws walls, Wall Low draws fences (a low cover with `fence`, so a side can be traced as a fence); Cover Full / Low draws a full or low cover. Positions snap to 0.5 m and are shown in metres. Snapping, joins, erasing and what gets refused: [decisions/editor.md](decisions/editor.md).
 - **Photo underlay:** the stored photo, faded, lined up with the map, with an on/off switch and an opacity slider. Not shown for samples without a photo or a map drawn from scratch.
 - **Live rule results:** same list as screen 4 (rule ids, must / suggest), re-checked a moment after each edit (rules are code and take milliseconds). Bots are not re-run while editing; the bots line says "Not run yet" until [ Save and re-check ].
 - **Busy and too big (#385):** a 503 `busy` from `POST /check` shows "The server is busy checking other maps. Trying again in a moment…" in the rules panel (the last rules stay, dimmed). One request at a time: it asks again after 1, 2, 4 and 8 s, an edit drops the waiting retry and starts over, and after the last wait it says "The server is still busy" with [ Try again ]. A map over a size limit (422 `validation_error` on walls, covers, cover corners, outside points or side length, or 413 over 1 MB) names the limit and the next step ("The map has 151 walls, and a map can have at most 150. Remove some.", "Make the map smaller." for the side limit) in the rules panel and in the failed-save alert; no [ Try again ], since only a smaller map helps. Save gets the same 422 and 413, never a 503.
@@ -360,8 +360,9 @@ Purpose: draw or fix walls, cover and the A, B, X markers over the photo, with t
 
 | Key | Action |
 |---|---|
-| V / W / L / F | Select / Wall / Low cover / Full cover |
-| A / B / X | Place spawn A / spawn B / objective X |
+| V / W / C | Select / Wall / Cover |
+| L / F | Low / Full for Wall or Cover (from another tool: Cover) |
+| A / B / X | Place or move spawn A / spawn B / objective X |
 | E | Erase |
 | Delete (or Backspace) | Delete the selected item |
 | Ctrl or Cmd + Z / Shift + Z | Undo / Redo |
@@ -372,7 +373,7 @@ Purpose: draw or fix walls, cover and the A, B, X markers over the photo, with t
 
 - **Empty:** a map with no walls: "Pick a tool and click on the map to start." A map from a sketch always has a layout from Read. While A, B or X is missing, Save is off with "Place A, B and X first." beside it.
 - **Loading:** Skeleton while the layout and photo load; while saving, the buttons are disabled with a spinner until the re-check starts.
-- **Error:** Alert "Couldn't save the map. Your edits are kept, try again." A shape that breaks the layout (wall outside the map, a second A) is refused with a Tooltip at the cursor and not added. Cancel with unsaved edits asks "Discard your changes?".
+- **Error:** Alert "Couldn't save the map. Your edits are kept, try again." A shape that breaks the layout (wall outside the map, a marker inside a wall) is refused with a Tooltip at the cursor and not added. Cancel with unsaved edits asks "Discard your changes?".
 - Saving creates a new layout version; the original reading of the sketch stays available.
 
 ## Decided (2026-11-25, #98)

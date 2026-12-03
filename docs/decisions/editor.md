@@ -18,7 +18,7 @@
 - **Only the point being placed or dragged snaps.** Opening the editor changes nothing; a point nobody touched keeps the exact value the reader gave it.
 - **An edit is refused only for a problem it creates.** A problem already on the map (a zero-length wall from the reader, a marker on a stroke) is left to the rule checks.
 - **A refused edit changes nothing** and is not an undo step: the click adds nothing, or the dragged item goes back where it started. The reason shows in a tooltip at the cursor.
-- Every finished edit is one undo step: a wall, a closed cover, a marker, a drag, an erase.
+- Every finished edit is one undo step: a wall or fence, a closed cover, a marker placed or moved, a drag, an erase.
 
 ## Snapping
 
@@ -29,7 +29,7 @@
 | Two wall ends within reach | the nearest one wins |
 | Grid point within reach of a wall end (1.0 m away counts) | can't be picked at this zoom (the wall end wins); zoom in and the reach shrinks |
 | Placing a cover corner | snaps to the grid and to wall ends, like a wall end |
-| Placing or dragging A, B or X | grid only (a marker on a wall end would be inside the wall) |
+| Placing, moving or dragging A, B or X | grid only (a marker on a wall end would be inside the wall) |
 | Cover corners and markers near the cursor | don't attract anything; only wall ends do. One exception: the first corner of the cover being drawn, to close it |
 | Dragging a wall end | snaps, but never to the ends being dragged nor to the same wall's other end (so short walls can still be adjusted) |
 | Moving a whole wall or cover by its middle | the *move* snaps, in 0.5 m steps; the points keep their shape. A reader cover corner at (20.3, 15.1) moved by (2.2, -0.1) lands on (22.3, 15.1) |
@@ -39,6 +39,8 @@
 | No key turns snapping off | later, if the user asks for it |
 
 ## Wall chains (Wall tool)
+
+The Wall tool has a **Full / Low** choice (2026-12-03, #529), Full to start. Full draws the walls below. **Low draws a fence line**: each segment is one low cover with `fence: true`, the same shape the fix rounds' fences have, so the rules treat it as today's fence. Everything in the table (chain, closing, fold-back, snapping to wall ends) is the same for both.
 
 | Situation | What happens | Reason shown |
 |---|---|---|
@@ -53,7 +55,21 @@
 | End near the middle of another wall | no snap to wall middles; an end within 0.2 m of another wall's line touches it, so the T-junction is closed | |
 | Wall crossing a wall or a cover | allowed | |
 
-## Cover shapes (Low and Full tools)
+### Fence lines (Wall, Low)
+
+| Situation | What happens | Reason shown |
+|---|---|---|
+| A segment from a to b | a low cover of 4 corners: a to b widened by 0.199 m each side (0.398 m, just under a wall), corners rounded to 1 mm, `fence: true` | |
+| Segment after the first of a chain, and the closing one | its start (and the closing segment's end) runs on 0.199 m past the point, so a corner of a traced room has no notch | |
+| Fence along the map edge | each corner is held inside the map, so the fence is half as thick there | |
+| Segment over a marker | refused | That would put A inside a cover. |
+| Full / Low changed during a chain | the chain ends; the fences already added stay | |
+| Select, Erase | a fence is a cover: picked inside it or by a corner, erased like a cover | |
+| Wall and Cover | each keeps its own Full / Low | |
+
+## Cover shapes (Cover tool, Full or Low)
+
+One Cover tool with a Full / Low choice (Full to start; #529), in place of the two tools Low and Full.
 
 Checked in this order, for placing and for dragging a corner: same spot, fewer than 3, no area, crossing. A line (0, 0), (1, 0), (2, 0) closed gets "no area".
 
@@ -66,7 +82,7 @@ Checked in this order, for placing and for dragging a corner: same spot, fewer t
 | New edge, or the closing edge, crosses or touches an edge that isn't its neighbour, or folds back along its neighbour | refused | Cover edges can't cross each other. |
 | Closing (or dragging a corner so) all corners are on one line | refused | This cover has no area: its corners are in a line. |
 | Esc or another tool | the unfinished shape is dropped | |
-| Low and Full | same rules; only `height` differs | |
+| Full and Low | same rules; only `height` differs | |
 
 ## Dragging (Select tool)
 
@@ -96,13 +112,16 @@ Erase and Delete remove a whole item: a selected wall end removes its wall (not 
 | Click on a joint | only the wall whose line is nearest (on a tie the last drawn); the other walls of the joint stay |
 | Erase A, B or X | allowed; the map goes back to "markers missing" (below) |
 
+## Moving a marker (A, B, X tools)
+
+The A, B or X tool with that marker already on the map **moves it** to the click (#529); it no longer refuses. The click is checked as placing is: outside the map, then inside a wall or a cover (the reasons in the table below). It lands on the grid like a placed marker. A click on the marker's own grid spot changes nothing and is no undo step; a move is one step. Select still drags a marker.
+
 ## Refused, with the words shown
 
 Checked in this order; the first that fails is shown.
 
 | Situation | Example (80 × 60 m map) | Reason shown |
 |---|---|---|
-| A second A (B, X the same) | A tool click when A is placed | There's already an A. Use Select to move it. |
 | Cursor outside the map, or a whole shape moved past the edge unsnapped | click at (80.4, 10); a cover dragged so a corner leaves the map. (79.9, 10) is inside and snaps to (80.0, 10), on the edge: fine | That's outside the map (80 × 60 m). |
 | Zero-length wall | a wall end dragged onto the grid point of its other end | A wall needs two different ends. |
 | Chain wall on the last one | see Wall chains | That wall would lie on top of the last one. |
@@ -169,7 +188,7 @@ Where the table is silent, the code does this. Each is a unit test.
 
 ## Keys and undo buttons (#340)
 
-- **Keys:** the table in ui.md screen 7. Letter keys pick a tool only with no Ctrl, Cmd, Alt or Shift held; Backspace also deletes the selected item (the Delete key on a Mac keyboard). Esc cancels a drag, then the shape in progress, then deselects. Everything is read in `lib/editor/keys.ts`, from one listener in the editor.
+- **Keys:** the table in ui.md screen 7. V, W, C, A, B, X and E pick a tool; L and F pick Low and Full for the Wall or Cover tool (from any other tool they pick Cover with that height). Letter keys act only with no Ctrl, Cmd, Alt or Shift held; Backspace also deletes the selected item (the Delete key on a Mac keyboard). Esc cancels a drag, then the shape in progress, then deselects. Everything is read in `lib/editor/keys.ts`, from one listener in the editor.
 - **Guards:** no key does anything while a text box has the focus, while the discard question or the shortcuts list is open, or while saving. Ctrl or Cmd + S still stops the browser's own save dialog in those cases. The photo slider does not count as a text box. A tool key is ignored while an item is being dragged. The editor also reads nothing while the pointer is locked in the 3D view (WASD walks there), while any other dialog of the page is open (a fix question can open over the editor), or while the focus is in another panel; only focus inside the editor or on the page itself counts.
 - **Buttons:** Undo and Redo sit next to the tools and are off when there is nothing to undo or redo (and during a drag). Tooltips read "Wall (W): ..." and "Undo (Ctrl + Z)"; a Mac shows Cmd. The "Keyboard shortcuts ?" button and the ? key open the same list, which names the platform's key.
 - **Not here:** the approval-strip keys (ui.md decision 6: 1 to 3, Enter, S) belong to the fix-round cards, not the editor.

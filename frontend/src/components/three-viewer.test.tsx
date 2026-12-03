@@ -2,30 +2,34 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import Ajv2020 from "ajv/dist/2020";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { Group, type Object3D } from "three";
-import { beforeEach, expect, test, vi } from "vitest";
+import { Group, type Mesh, type MeshBasicMaterial, type Object3D } from "three";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ThreeViewer from "./three-viewer";
-import type { Scene } from "@/lib/api";
+import type { KillZones, Scene } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 
-// jsdom has no WebGL: the scene is a stand-in that shows which model and mode it was given.
+// jsdom has no WebGL: the scene is a stand-in that shows which model, overlay, sky and mode it was given.
 const lock = vi.hoisted(() => vi.fn());
+const seen = vi.hoisted(() => ({ model: null as Object3D | null }));
 vi.mock("@/components/three-scene", () => ({
   default: ({
     model,
+    overlay,
     sky,
     mode,
     lockRef,
   }: {
     model: Object3D;
-    sky: string;
+    overlay: Object3D | null;
+    sky: string | null;
     mode: string;
     lockRef: { current: (() => void) | null };
   }) => {
     lockRef.current = lock;
+    seen.model = model;
     return (
       <div data-testid="scene">
-        {model.name} {sky} {mode}
+        {model.name} {sky ?? "clear"} {mode} {overlay?.name ?? "no-overlay"}
       </div>
     );
   },
@@ -65,9 +69,25 @@ const SCENE: Scene = {
   ],
 };
 
+const LAYOUT: Layout = JSON.parse(
+  readFileSync(resolve(process.cwd(), "../backend/tests/fixtures/digital-sketch.layout.json"), "utf8"),
+);
+
+const ZONES: KillZones = { cell_m: 2, cols: 2, rows: 1, counts: [[3, 1]] };
+
 beforeEach(() => {
   loads.list = [];
   lock.mockClear();
+  seen.model = null;
+  // jsdom has no 2D canvas: the ink model is drawn without its letter badges.
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  document.documentElement.classList.remove("dark");
+  document.documentElement.removeAttribute("style");
+  Object.defineProperty(document, "fullscreenEnabled", { configurable: true, value: undefined });
 });
 
 async function settle(load: Load, how: "finish" | "fail" = "finish") {
@@ -77,67 +97,98 @@ async function settle(load: Load, how: "finish" | "fail" = "finish") {
   });
 }
 
-test("it loads the scene's first theme and shows download progress, then the model", async () => {
-  render(<ThreeViewer runId="r1" scene={SCENE} />);
+const button = (name: string) => screen.getByRole("button", { name });
+
+test("with a layout it shows the ink model on the clear table, before any scene exists", () => {
+  render(<ThreeViewer runId="r1" layout={LAYOUT} />);
+  expect(screen.getByTestId("scene")).toHaveTextContent("ink clear orbit");
+  expect(button("Ink")).toHaveAttribute("aria-pressed", "true");
+  // The themed looks are there but off until the scene stage has built them.
+  expect(button("Industrial")).toBeDisabled();
+  expect(button("Desert")).toBeDisabled();
+  expect(loads.list).toHaveLength(0);
+  expect(screen.queryByRole("button", { name: "Download .glb" })).not.toBeInTheDocument();
+});
+
+test("picking a themed look downloads it with progress while the ink model stays on screen", async () => {
+  render(<ThreeViewer runId="r1" layout={LAYOUT} scene={SCENE} />);
+  expect(screen.getByTestId("scene")).toHaveTextContent("ink clear");
+  fireEvent.click(button("Industrial"));
   expect(loads.list.map((l) => l.url)).toEqual(["http://localhost:8000/runs/r1/scene/industrial.glb"]);
-  expect(screen.getByText("Loading model…")).toBeInTheDocument();
-  expect(screen.queryByTestId("scene")).not.toBeInTheDocument();
+  expect(screen.getByText("Loading the Industrial model…")).toBeInTheDocument();
+  expect(screen.getByTestId("scene")).toHaveTextContent("ink clear");
 
   act(() => loads.list[0].progress(0.4));
   expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "40");
 
   await settle(loads.list[0]);
-  expect(screen.queryByText("Loading model…")).not.toBeInTheDocument();
+  expect(screen.queryByText(/Loading the/)).not.toBeInTheDocument();
   expect(screen.getByTestId("scene")).toHaveTextContent("industrial.glb #111111 orbit");
+
+  fireEvent.click(button("Ink"));
+  expect(screen.getByTestId("scene")).toHaveTextContent("ink clear");
+  expect(loads.list).toHaveLength(1);
 });
 
-test("the theme buttons come from the scene, in plain English; picking one loads that file", async () => {
+test("without a layout the scene's first theme loads, and switching keeps the old model until the next is in", async () => {
   render(<ThreeViewer runId="r1" scene={SCENE} />);
+  expect(screen.queryByRole("button", { name: "Ink" })).not.toBeInTheDocument();
+  expect(loads.list.map((l) => l.url)).toEqual(["http://localhost:8000/runs/r1/scene/industrial.glb"]);
+  expect(screen.queryByTestId("scene")).not.toBeInTheDocument();
   await settle(loads.list[0]);
-  expect(screen.getByRole("button", { name: "Industrial" })).toHaveAttribute("aria-pressed", "true");
+  expect(button("Industrial")).toHaveAttribute("aria-pressed", "true");
 
-  fireEvent.click(screen.getByRole("button", { name: "Desert" }));
+  fireEvent.click(button("Desert"));
   expect(loads.list[1].url).toMatch(/\/runs\/r1\/scene\/desert\.glb$/);
-  // The old model stays on screen while the new one downloads.
-  expect(screen.getByText("Loading model…")).toBeInTheDocument();
+  expect(screen.getByText("Loading the Desert model…")).toBeInTheDocument();
   expect(screen.getByTestId("scene")).toHaveTextContent("#111111");
 
   await settle(loads.list[1]);
   expect(screen.getByTestId("scene")).toHaveTextContent("desert.glb #222222 orbit");
 
-  // Back to a theme already loaded: no second download.
-  fireEvent.click(screen.getByRole("button", { name: "Industrial" }));
+  // Back to a look already loaded: no second download.
+  fireEvent.click(button("Industrial"));
   expect(loads.list).toHaveLength(2);
   expect(screen.getByTestId("scene")).toHaveTextContent("industrial.glb #111111");
 });
 
-test("a scene with one theme has no theme switch", async () => {
+test("a scene with one theme and no layout has no look switch", async () => {
   render(<ThreeViewer runId="r1" scene={{ layout_version: 1, theme: "industrial", themes: [SCENE.themes[0]] }} />);
   await settle(loads.list[0]);
   expect(screen.queryByRole("button", { name: "Desert" })).not.toBeInTheDocument();
 });
 
-test("Walk shows the hint, Orbit goes back", async () => {
-  render(<ThreeViewer runId="r1" scene={SCENE} />);
-  await settle(loads.list[0]);
-  expect(screen.getByText(/Orbit: drag to turn/)).toBeInTheDocument();
+test("Walk shows the hint, Top and Orbit each have their own", () => {
+  render(<ThreeViewer runId="r1" layout={LAYOUT} />);
+  expect(screen.getByText(/Drag to orbit, scroll to zoom/)).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Walk" }));
+  fireEvent.click(button("Walk"));
   expect(screen.getByText("Walk: click to start. WASD to move, mouse to look, Esc to stop.")).toBeInTheDocument();
   expect(screen.getByTestId("scene")).toHaveTextContent("walk");
 
-  fireEvent.click(screen.getByRole("button", { name: "Orbit" }));
+  fireEvent.click(button("Top"));
+  expect(screen.getByTestId("scene")).toHaveTextContent("top");
+  expect(screen.getByText(/Top view/)).toBeInTheDocument();
+
+  fireEvent.click(button("Orbit"));
   expect(screen.getByTestId("scene")).toHaveTextContent("orbit");
   expect(screen.queryByText(/Walk: click to start/)).not.toBeInTheDocument();
+});
+
+test("the hints sit on paper chips", () => {
+  render(<ThreeViewer runId="r1" layout={LAYOUT} />);
+  const hint = screen.getByText(/Drag to orbit/);
+  expect(hint).toHaveClass("bg-card");
+  expect(hint.className).not.toMatch(/bg-background/);
 });
 
 test("a failed download shows an alert with Try again, which downloads again", async () => {
   render(<ThreeViewer runId="r1" scene={SCENE} />);
   await settle(loads.list[0], "fail");
   expect(screen.getByRole("alert")).toHaveTextContent("The model didn't load");
-  expect(screen.queryByText("Loading model…")).not.toBeInTheDocument();
+  expect(screen.queryByText(/Loading the/)).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  fireEvent.click(button("Try again"));
   expect(loads.list).toHaveLength(2);
   expect(loads.list[1].url).toBe(loads.list[0].url);
   await settle(loads.list[1]);
@@ -154,14 +205,14 @@ test("leaving the page cancels a download that is still running", () => {
 test("coming back to a theme that failed downloads it again, with progress and no alert", async () => {
   render(<ThreeViewer runId="r1" scene={SCENE} />);
   await settle(loads.list[0]); // industrial is on screen
-  fireEvent.click(screen.getByRole("button", { name: "Desert" }));
+  fireEvent.click(button("Desert"));
   await settle(loads.list[1], "fail");
   expect(screen.getByRole("alert")).toHaveTextContent("The model didn't load");
 
-  fireEvent.click(screen.getByRole("button", { name: "Industrial" }));
+  fireEvent.click(button("Industrial"));
   expect(screen.queryByRole("alert")).not.toBeInTheDocument(); // industrial is loaded
 
-  fireEvent.click(screen.getByRole("button", { name: "Desert" }));
+  fireEvent.click(button("Desert"));
   expect(loads.list).toHaveLength(3);
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   act(() => loads.list[2].progress(0.25));
@@ -173,7 +224,7 @@ test("coming back to a theme that failed downloads it again, with progress and n
 
 test("a download left behind that then fails changes nothing", async () => {
   render(<ThreeViewer runId="r1" scene={SCENE} />);
-  fireEvent.click(screen.getByRole("button", { name: "Desert" })); // industrial is still loading
+  fireEvent.click(button("Desert")); // industrial is still loading
   expect(loads.list[0].cancelled).toBe(true);
   act(() => loads.list[0].progress(0.9));
   await settle(loads.list[0], "fail");
@@ -181,24 +232,84 @@ test("a download left behind that then fails changes nothing", async () => {
   expect(screen.getByRole("progressbar")).not.toHaveAttribute("aria-valuenow", "90");
 
   await settle(loads.list[1]);
-  expect(screen.queryByText("Loading model…")).not.toBeInTheDocument();
+  expect(screen.queryByText(/Loading the/)).not.toBeInTheDocument();
   expect(screen.getByTestId("scene")).toHaveTextContent("desert.glb #222222");
 });
 
-test("the mouse is captured only by a click on the walk overlay", async () => {
-  render(<ThreeViewer runId="r1" scene={SCENE} />);
-  await settle(loads.list[0]);
-  fireEvent.click(screen.getByRole("button", { name: "Desert" })); // any other click in Orbit
-  fireEvent.click(screen.getByRole("button", { name: "Walk" }));
+test("the mouse is captured only by a click on the walk overlay", () => {
+  render(<ThreeViewer runId="r1" layout={LAYOUT} scene={SCENE} />);
+  fireEvent.click(button("Desert")); // any other click in Orbit
+  fireEvent.click(button("Walk"));
   expect(lock).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText(/Walk: click to start/));
   expect(lock).toHaveBeenCalledTimes(1);
 });
 
+test("kill zones are on the model by default and the toggle hides them", () => {
+  render(<ThreeViewer runId="r1" layout={LAYOUT} killZones={ZONES} />);
+  expect(button("Kill zones")).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByTestId("scene")).toHaveTextContent("kill_zones");
+  fireEvent.click(button("Kill zones"));
+  expect(button("Kill zones")).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByTestId("scene")).toHaveTextContent("no-overlay");
+});
+
+test("without bot results there is no kill-zone toggle", () => {
+  render(<ThreeViewer runId="r1" layout={LAYOUT} killZones={{ cell_m: 2, cols: 1, rows: 1, counts: [[0]] }} />);
+  expect(screen.queryByRole("button", { name: "Kill zones" })).not.toBeInTheDocument();
+});
+
+test("the ink is redrawn in the blueprint colours when the page turns dark", async () => {
+  render(<ThreeViewer runId="r1" layout={LAYOUT} />);
+  const edges = () => {
+    let found: Mesh | undefined;
+    seen.model!.traverse((node) => node.name === "ink_edges" && (found = node as Mesh));
+    return `#${(found!.material as MeshBasicMaterial).color.getHexString()}`;
+  };
+  expect(edges()).toBe("#1a1d3a");
+  await act(async () => {
+    document.documentElement.style.setProperty("--foreground", "#e7ebf5");
+    document.documentElement.classList.add("dark");
+    await Promise.resolve();
+  });
+  expect(edges()).toBe("#e7ebf5");
+});
+
+test("fullscreen is offered where the browser has it, on the viewer itself, and follows Esc", async () => {
+  Object.defineProperty(document, "fullscreenEnabled", { configurable: true, value: true });
+  const request = vi.fn(async () => {});
+  HTMLElement.prototype.requestFullscreen = request;
+  const exit = vi.fn(async () => {});
+  document.exitFullscreen = exit;
+  const { container } = render(<ThreeViewer runId="r1" layout={LAYOUT} />);
+  const root = container.firstElementChild!;
+
+  fireEvent.click(button("Fullscreen"));
+  expect(request.mock.contexts[0]).toBe(root);
+
+  Object.defineProperty(document, "fullscreenElement", { configurable: true, value: root });
+  fireEvent(document, new Event("fullscreenchange"));
+  fireEvent.click(button("Exit fullscreen"));
+  expect(exit).toHaveBeenCalled();
+
+  // Esc leaves fullscreen without the button.
+  Object.defineProperty(document, "fullscreenElement", { configurable: true, value: null });
+  fireEvent(document, new Event("fullscreenchange"));
+  expect(button("Fullscreen")).toBeInTheDocument();
+});
+
+test("without fullscreen in the browser there is no button", () => {
+  render(<ThreeViewer runId="r1" layout={LAYOUT} />);
+  expect(screen.queryByRole("button", { name: "Fullscreen" })).not.toBeInTheDocument();
+});
+
+test("a notice from the panel sits over the model", () => {
+  render(<ThreeViewer runId="r1" layout={LAYOUT} notice={<p>Building the 3D scene…</p>} />);
+  expect(screen.getByText("Building the 3D scene…")).toBeInTheDocument();
+  expect(screen.getByTestId("scene")).toBeInTheDocument();
+});
+
 test("the downloads stay off until the model and the layout are there, and the layout file follows the schema", async () => {
-  const layout: unknown = JSON.parse(
-    readFileSync(resolve(process.cwd(), "../backend/tests/fixtures/digital-sketch.layout.json"), "utf8"),
-  );
   const validate = new Ajv2020({ strict: false }).compile(
     JSON.parse(readFileSync(resolve(process.cwd(), "../docs/layout.schema.json"), "utf8")),
   );
@@ -207,22 +318,23 @@ test("the downloads stay off until the model and the layout are there, and the l
   URL.revokeObjectURL = () => {};
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 
-  render(<ThreeViewer runId="r1" scene={SCENE} layout={layout as Layout} />);
-  expect(screen.getByRole("button", { name: "Download .glb" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Download layout JSON" })).toBeEnabled();
+  render(<ThreeViewer runId="r1" scene={SCENE} layout={LAYOUT} />);
+  expect(button("Download layout JSON")).toBeEnabled();
+  fireEvent.click(button("Industrial"));
+  expect(button("Download .glb")).toBeDisabled();
 
   await settle(loads.list[0]);
-  expect(screen.getByRole("button", { name: "Download .glb" })).toBeEnabled();
+  expect(button("Download .glb")).toBeEnabled();
 
-  fireEvent.click(screen.getByRole("button", { name: "Download layout JSON" }));
+  fireEvent.click(button("Download layout JSON"));
   const parsed: unknown = JSON.parse(await saved!.text());
   expect(validate(parsed), JSON.stringify(validate.errors)).toBe(true);
-  expect(parsed).toEqual(layout);
+  expect(parsed).toEqual(LAYOUT);
 });
 
 async function clickGlb(fetchMock: ReturnType<typeof vi.fn>) {
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Download .glb" }));
+    fireEvent.click(button("Download .glb"));
     await fetchMock.mock.results.at(-1)?.value;
   });
 }
@@ -244,8 +356,8 @@ test("the .glb is fetched and saved under the run and theme name, for each theme
   expect(fetchMock).toHaveBeenLastCalledWith("http://localhost:8000/runs/r1/scene/industrial.glb");
   expect(names).toEqual(["r1-industrial.glb"]);
 
-  fireEvent.click(screen.getByRole("button", { name: "Desert" }));
-  expect(screen.getByRole("button", { name: "Download .glb" })).toBeDisabled();
+  fireEvent.click(button("Desert"));
+  expect(button("Download .glb")).toBeDisabled();
   await settle(loads.list[1]);
   await clickGlb(fetchMock);
   expect(fetchMock).toHaveBeenLastCalledWith("http://localhost:8000/runs/r1/scene/desert.glb");
@@ -268,5 +380,5 @@ test("a .glb that can't be fetched says so and saves nothing", async () => {
 
 test("without a layout the layout download is off", () => {
   render(<ThreeViewer runId="r1" scene={SCENE} />);
-  expect(screen.getByRole("button", { name: "Download layout JSON" })).toBeDisabled();
+  expect(button("Download layout JSON")).toBeDisabled();
 });

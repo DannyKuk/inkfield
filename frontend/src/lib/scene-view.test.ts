@@ -3,11 +3,13 @@ import { BoxGeometry, Box3, Group, Mesh, PerspectiveCamera, Vector3 } from "thre
 import {
   EYE_HEIGHT_M,
   hideCollisionOnly,
+  keepInside,
   markerPosition,
   moveWalker,
   orbitPose,
   solids,
   themeLabel,
+  topPose,
   walkCamera,
   walkPose,
 } from "./scene-view";
@@ -60,6 +62,27 @@ describe("camera poses", () => {
   test("without a spawn it starts in the middle and still faces somewhere", () => {
     const { position, target } = walkPose(box, null);
     expect(position.distanceTo(target)).toBeGreaterThan(0.5);
+  });
+
+  test("a narrow view steps back until the map's width fits", () => {
+    const wide = orbitPose(box, 16 / 9);
+    const narrow = orbitPose(box, 0.6);
+    expect(narrow.position.distanceTo(narrow.target)).toBeGreaterThan(wide.position.distanceTo(wide.target));
+    expect(narrow.target).toEqual(wide.target);
+  });
+
+  test("top looks straight down on the middle, with the map's top edge up", () => {
+    const { position, target } = topPose(box);
+    expect([position.x, target.x]).toEqual([target.x, 20]);
+    expect(position.y).toBeGreaterThan(60);
+    expect(position.z - target.z).toBeGreaterThan(0);
+    expect(position.z - target.z).toBeLessThan(0.1);
+  });
+
+  test("a walker is kept on the model's ground", () => {
+    const at = new Vector3(-30, EYE_HEIGHT_M, 80);
+    keepInside(at, box);
+    expect([at.x, at.y, at.z]).toEqual([box.min.x, EYE_HEIGHT_M, box.max.z]);
   });
 
   test("a model without the marker gives none", () => {

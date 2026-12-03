@@ -17,12 +17,18 @@ export function themeLabel(name: string): string {
   return THEME_LABELS[name] ?? name.charAt(0).toUpperCase() + name.slice(1).replace(/[-_]+/g, " ");
 }
 
-/** The model is y-up and layout (x, y) is glTF (x, z): the map's bottom edge faces +z. */
-export function orbitPose(box: Box3): Pose {
+export const FOV_DEG = 55;
+
+/**
+ * The model is y-up and layout (x, y) is glTF (x, z): the map's bottom edge faces +z.
+ * A narrow view (`aspect` = width / height) steps back until the map's width fits.
+ */
+export function orbitPose(box: Box3, aspect = 16 / 9): Pose {
   const size = box.getSize(new Vector3());
   const target = box.getCenter(new Vector3());
   target.y = 0;
-  const distance = 0.95 * Math.max(size.x, size.z, 1);
+  const fitWidth = (1.1 * size.x) / 2 / (Math.tan((FOV_DEG * Math.PI) / 360) * Math.max(aspect, 0.1));
+  const distance = Math.max(0.95 * Math.max(size.x, size.z, 1), fitWidth);
   const lift = Math.sin(0.9) * distance;
   const back = Math.cos(0.9) * distance;
   return { position: new Vector3(target.x, lift, target.z + back), target };

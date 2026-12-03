@@ -33,7 +33,7 @@ const FLOOR_MARGIN_M = 2;
 const FLOOR_DEPTH_M = 0.1;
 const MARKER_RADIUS_M = 2;
 const PIN_HEIGHT_M = 5;
-const BADGE_M = 2.6;
+const BADGE_SHARE = 0.045; // of the view's height, at any zoom
 const LINE_PX = 1.4;
 
 /** The colours of the ink look, as CSS colours (sRGB hex). */
@@ -125,7 +125,7 @@ export function wallFootprint(a: Point, b: Point): Point[] | null {
 function fatLines(positions: number[], color: string, name: string): LineSegments2 {
   const geometry = new LineSegmentsGeometry();
   geometry.setPositions(positions);
-  const material = new LineMaterial({ color, linewidth: LINE_PX });
+  const material = new LineMaterial({ color, linewidth: LINE_PX, toneMapped: false });
   const lines = new LineSegments2(geometry, material);
   lines.name = name;
   const size = new Vector2();
@@ -165,8 +165,11 @@ function badge(label: string, fill: string, ring: string, text: string): Sprite 
   context.fillText(label, 64, 68);
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = "srgb";
-  const sprite = new Sprite(new SpriteMaterial({ map: texture, depthTest: false }));
-  sprite.scale.set(BADGE_M, BADGE_M, 1);
+  const sprite = new Sprite(
+    new SpriteMaterial({ map: texture, depthTest: false, sizeAttenuation: false, toneMapped: false }),
+  );
+  sprite.scale.set(BADGE_SHARE, BADGE_SHARE, 1);
+  sprite.center.set(0.5, 0); // sits on top of the pin
   sprite.renderOrder = 2;
   return sprite;
 }
@@ -184,8 +187,9 @@ const MARKER_KINDS = [
 export function buildInkModel(layout: Layout, palette: InkPalette): Group {
   const model = new Group();
   model.name = "ink";
-  const paper = new MeshBasicMaterial({ color: palette.paper, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-  const side = new MeshBasicMaterial({ color: palette.side, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  const fill = (color: string) =>
+    new MeshBasicMaterial({ color, toneMapped: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  const [paper, side] = [fill(palette.paper), fill(palette.side)];
   const edges: number[] = [];
   const add = (mesh: Mesh) => {
     model.add(mesh);
@@ -221,7 +225,7 @@ export function buildInkModel(layout: Layout, palette: InkPalette): Group {
     marker.position.set(x, 0, y);
     const disc = new Mesh(
       new CylinderGeometry(MARKER_RADIUS_M, MARKER_RADIUS_M, 0.04, 48),
-      new MeshBasicMaterial({ color, transparent: true, opacity: 0.3, depthWrite: false }),
+      new MeshBasicMaterial({ color, transparent: true, opacity: 0.3, depthWrite: false, toneMapped: false }),
     );
     disc.position.y = 0.03;
     disc.name = `${kind}_disc`;
@@ -236,7 +240,7 @@ export function buildInkModel(layout: Layout, palette: InkPalette): Group {
     marker.add(fatLines(ring, color, `${kind}_lines`));
     const letter = badge(label, color, palette.paper, palette.onMark);
     if (letter) {
-      letter.position.y = PIN_HEIGHT_M + BADGE_M / 2 - 0.2;
+      letter.position.y = PIN_HEIGHT_M;
       marker.add(letter);
     }
     model.add(marker);
@@ -265,6 +269,7 @@ export function buildKillZones(zones: KillZones, size: readonly [number, number]
   const material = new MeshBasicMaterial({
     vertexColors: true,
     transparent: true,
+    toneMapped: false,
     depthWrite: false,
     side: DoubleSide,
     polygonOffset: true,

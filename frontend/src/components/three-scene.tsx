@@ -5,6 +5,7 @@ import { OrbitControls, PointerLockControls } from "@react-three/drei";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Box3, Vector3, type Object3D } from "three";
 import {
+  FOV_DEG,
   hideCollisionOnly,
   keepInside,
   markerPosition,
@@ -40,7 +41,9 @@ const RIGHT = ["KeyD", "ArrowRight"];
 function OrbitRig({ box, top = false }: { box: Box3; top?: boolean }) {
   const camera = useThree((state) => state.camera);
   const invalidate = useThree((state) => state.invalidate);
-  const [pose] = useState(() => (top ? topPose(box) : orbitPose(box))); // fixed at start, so a look switch keeps the view
+  const aspect = useThree((state) => state.size.width / Math.max(state.size.height, 1));
+  // Fixed at start, so a look switch keeps the view.
+  const [pose] = useState(() => (top ? topPose(box) : orbitPose(box, aspect)));
   const extent = Math.max(...box.getSize(new Vector3()).toArray());
 
   useLayoutEffect(() => {
@@ -147,7 +150,7 @@ export default function ThreeScene({ model, overlay = null, sky, mode, onLockCha
 
   return (
     <Canvas
-      camera={{ fov: 55, near: 0.1, far: 2000 }}
+      camera={{ fov: FOV_DEG, near: 0.1, far: 2000 }}
       gl={{ alpha: true, antialias: true }}
       frameloop={mode === "walk" ? "always" : "demand"}
     >

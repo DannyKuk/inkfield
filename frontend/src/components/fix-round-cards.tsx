@@ -310,7 +310,10 @@ function RuleChip({
   const info = rules.info.get(id);
   const name = rules.names.get(id);
   const shown = look === "kind" ? (info?.kind ?? "must") : look;
-  const tip = [ruleTip(id, rules.names), info?.explanation, note, borderline].filter(Boolean).join(". ");
+  const tip = [ruleTip(id, rules.names), info?.explanation, note, borderline]
+    .filter(Boolean)
+    .map((part) => part!.replace(/\.$/, ""))
+    .join(". ");
   return (
     <Tooltip>
       <TooltipTrigger

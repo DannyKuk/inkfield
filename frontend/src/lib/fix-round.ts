@@ -111,6 +111,7 @@ export function killsText(share: number | null): string {
 
 /** What the change cost means; the numbers are the base costs in config/fix_rounds.toml, which a test pins. */
 export const COST_TIP =
+  // not-a-prompt: hover help shown to the user
   "How big the change is. Each kind of change has a base cost: spawn 1, X 2, cover 3 to 5, wall 5 to 6. Moving a spawn, X or cover adds 1 for every 4 m moved. Lower is a smaller change.";
 
 /** The change cost for display: at most two decimals, none when whole (2, 2.25, 2.39). */

@@ -75,3 +75,25 @@ Decided in #361 (part of #84).
 - **Files:** `frontend/public/logo-light.svg` and `logo-dark.svg` (literal palette colours, for README, showcase and video); `frontend/src/app/icon.svg` is the favicon and switches colours with the browser theme; `favicon.ico` (16, 32 and 48 px, light) is the fallback for browsers that ask for it.
 - **In the app:** `LogoMark` in `frontend/src/components/logo.tsx` is an inline copy that uses the theme tokens (`primary`, `primary-foreground`), so it follows the light/dark switch. The header shows the mark and the word Inkfield in the heading font.
 - **Keep in sync:** the path data is in four places (the two logo files, `icon.svg`, `logo.tsx`); change all of them together.
+
+# Branding: design direction
+
+Decided in #465 (part of #463). Four directions were mocked (start page and run view, light and dark): A Drafting film, C Model studio, and two blends of them. B (a night-ops HUD) was dropped after the first look. The mockups are in [`docs/mockups/465-directions.html`](../mockups/465-directions.html) (open it in a browser).
+
+## Choice
+
+**Ink studio, the C-led blend of A and C** (the user, 2026-12-03). The 3D model fills the screen as a pen drawing on a drafting table; the plan, rules, bots and stages float over it as paper sheets. The model is the app; the ink is the style.
+
+- **Ink on paper goes all the way**, in 3D too: the model is a line drawing with handwritten notes over the problems, the table is graph paper, panels are paper sheets with ink borders, the stages are a ruled line. Dark mode is a lightbox: light ink on deep blue, like a blueprint.
+- **The themed scene** at the end switches from ink to full materials.
+- **Kept:** the palette, the name and logo, and Bricolage Grotesque from the sections above.
+- **shadcn/ui fit:** cards, popovers and toggles with square corners, ink borders and an offset shadow; the canvas-behind layout is custom.
+
+## Cost and risks (L)
+
+- A line-drawing (outline) render in three.js that stays clean while orbiting and walking.
+- Handwritten notes anchored in 3D, and the bot replay on the model (#535).
+- A grey-box model from the start of the run, before the Scene stage; this overlaps the live preview (#531).
+- Panels that never cover what matters, and a phone layout.
+
+The paper-model blend (A-led, cost M) was the lower-cost option; the user picked the bolder one.

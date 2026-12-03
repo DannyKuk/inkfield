@@ -467,5 +467,6 @@ def test_a_raising_node_shows_failed_with_its_error(
     run_id = client.post("/runs", json={"layout": sample_layout()}).json()["id"]
     run = settle(client, run_id)
     assert run["status"] == "failed"
-    assert "RuntimeError" in run["error"]
+    assert "RuntimeError" not in run["error"]
+    assert run["error"]
     assert run["question"] is None

@@ -14,6 +14,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
 from langchain_core.tracers._streaming import _V2StreamingCallbackHandler
 
+from app.agent import plain_errors
 from app.agent.runs import PipelineRunner, RunStatus
 from app.llm import make_llm, structured
 from app.llm.claude_cli import ClaudeCliChat
@@ -588,7 +589,7 @@ def test_a_run_that_overspends_fails_with_the_message_on_its_row(tmp_path):
 
     run_id, run = asyncio.run(go())
     assert run.status is RunStatus.FAILED
-    assert "BudgetExceeded" in run.error and "budget" in run.error
+    assert run.error == plain_errors.BUDGET_SPENT
     assert [c.cost_usd for c in ledger_for(run_id, cfg).store.calls(run_id)] == [COST, COST]
 
 

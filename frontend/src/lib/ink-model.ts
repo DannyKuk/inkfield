@@ -25,6 +25,9 @@ import type { KillZones } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import { killCells } from "@/lib/map-2d";
 
+/** A layout that may lack markers, as the editor's draft does. */
+export type Drawable = Omit<Layout, "markers"> & { markers: Partial<Layout["markers"]> };
+
 // Heights as the scene stage builds them, so the ink model and the themed scenes line up.
 export const WALL_HEIGHT_M = 3.5;
 export const WALL_THICKNESS_M = 0.4;
@@ -185,7 +188,7 @@ const MARKER_KINDS = [
  * The layout as a pen drawing: flat paper fills with ink edges, and a disc, pin and letter per marker.
  * Node names follow the scene stage's files (`floor`, `wall`, `spawn_a`, ...), so the camera and walk code work on both.
  */
-export function buildInkModel(layout: Layout, palette: InkPalette): Group {
+export function buildInkModel(layout: Drawable, palette: InkPalette): Group {
   const model = new Group();
   model.name = "ink";
   const fill = (color: string) =>
@@ -219,7 +222,9 @@ export function buildInkModel(layout: Layout, palette: InkPalette): Group {
   model.add(fatLines(edges, palette.ink, "ink_edges"));
 
   for (const [kind, label, key] of MARKER_KINDS) {
-    const [x, y] = layout.markers[kind];
+    const at = layout.markers[kind];
+    if (!at) continue;
+    const [x, y] = at;
     const color = palette[key];
     const marker = new Group();
     marker.name = kind;

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { EditorPreview } from "@/components/editor-preview";
 import { MapEditor } from "@/components/map-editor";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
@@ -41,6 +42,7 @@ export function DrawPage() {
       <main className="mx-auto flex w-full max-w-screen-2xl flex-1 flex-col gap-4 px-4 pb-4 sm:px-6 wide:min-h-0 wide:overflow-y-auto">
         <MapEditor
           layout={blank}
+          preview={(draft) => <EditorPreview draft={draft} />}
           saveLabel="Save"
           fill
           untouchedHint="The outline is already drawn: four walls, 80 × 60 m. Erase a side to leave it open."

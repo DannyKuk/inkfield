@@ -2,6 +2,14 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { DrawPage } from "./draw-page";
 
+// jsdom has no WebGL: the scene is a stand-in that counts the walls of the model it was given.
+vi.mock("@/components/three-scene", () => ({
+  default: ({ model }: { model: { children: { name: string }[] } }) => (
+    <div data-testid="preview-scene">{model.children.filter((c) => c.name === "wall").length} walls</div>
+  ),
+}));
+vi.mock("@/lib/webgl", () => ({ useWebgl: () => true }));
+
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
@@ -127,4 +135,13 @@ test("Back to start is off while the drawing is being saved", async () => {
   finish(json({ id: "run 1" }, 202));
   await waitFor(() => expect(push).toHaveBeenCalledWith("/runs/run%201"));
   expect(push).toHaveBeenCalledTimes(1);
+});
+
+test("the 3D preview starts with the outline and follows what is drawn", async () => {
+  render(<DrawPage />);
+  expect(await screen.findByTestId("preview-scene")).toHaveTextContent("4 walls");
+  fireEvent.click(screen.getByRole("button", { name: "Wall" }));
+  tap(20, 20);
+  tap(40, 20);
+  await waitFor(() => expect(screen.getByTestId("preview-scene")).toHaveTextContent("5 walls"));
 });

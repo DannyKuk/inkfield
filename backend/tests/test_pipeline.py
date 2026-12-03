@@ -17,6 +17,7 @@ from langgraph.types import Command
 
 from app.agent import stubs
 from app.agent.fix_contract import SKIP
+from app.agent.plain_errors import OTHER
 from app.agent.runs import (
     InvalidAnswer,
     PipelineRunner,
@@ -235,7 +236,7 @@ def test_a_failed_node_is_recorded_and_the_run_continues_from_its_checkpoint(
             await runner.run(run_id, graph_input)
         failed = await runner.view(run_id)
         assert failed.status is RunStatus.FAILED
-        assert "rule engine crashed" in failed.error
+        assert failed.error == OTHER
 
     with_runner(settings, fail_once, boom)
     run_id = ids[0]

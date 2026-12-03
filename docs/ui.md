@@ -66,7 +66,7 @@ The app shell from #36, filled in.
 
 ## 1. Upload and sample picker (#76)
 
-Purpose: start a run from a photo of a sketch or one of the two samples.
+Purpose: start a run from a photo of a sketch or one of the two samples. The sketch below is the first version; the current layout is in "Start and draw pages (#468)".
 
 ```
 +--------------------------------------------------------------------+
@@ -84,7 +84,7 @@ Purpose: start a run from a photo of a sketch or one of the two samples.
 |  Or try a sample                                                   |
 |  +---------------------------+   +---------------------------+     |
 |  | [thumb: whiteboard-sketch]|   | [thumb: tablet-sketch]    |     |
-|  | Whiteboard sketch         |   | Digital sketch            |     |
+|  | Whiteboard sketch         |   | Tablet sketch             |     |
 |  | [ Use this sample ]       |   | [ Use this sample ]       |     |
 |  +---------------------------+   +---------------------------+     |
 |                                                                    |
@@ -410,3 +410,9 @@ The user's answers on the Ink studio mockups. They replace #98 decisions 1 and 2
 4. **Look switch:** Ink / Industrial / Desert. Ink is the model's line-drawing look, separate from the sketch theme (#458).
 5. **Without WebGL:** the 2D plan becomes the run view's background, with a short note that 3D needs WebGL.
 6. **Kept as drawn:** kill zones off by default on the plan (on for the model), the empty graph-paper table before Read, and the plain failure messages per kind (#532).
+
+### Start and draw pages (#468)
+
+- **Start:** a headline and the ink model of the whiteboard sample with the photo it was drawn from (`hero-model.tsx`, the same 80 × 60 m map as the sample), then one row of ways in: drop or choose a photo, the two samples, Draw a map. On a 1440 × 900 laptop all three ways, and Draw a map in the header and the hero, are above the fold. The whole page takes a dropped file and shows a dashed frame while one is dragged over. Upload and samples start a run as before.
+- **Theme button:** a click before the page has loaded its code did nothing (seen as a "first click lost", most often in dev, where the first compile reloads the page). A small listener in the theme script serves the button until it marks itself ready (`data-ready`); the two never both toggle.
+- **Draw:** a new map starts with four outline walls along its edge, so the Openings step offers fences only for the sides the user erases (before, it offered a low fence along the whole edge). The editor canvas is capped to the window height (`100dvh` minus the chrome) so the 80 × 60 m map fits a 1440 × 900 window without scrolling. The header says "new map · not saved" and has Back to start, which asks first when there are edits (the same dialog as Cancel).

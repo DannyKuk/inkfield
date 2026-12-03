@@ -4,7 +4,7 @@ export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 
 export const SAMPLES = [
   { id: "whiteboard-sketch", name: "Whiteboard sketch", src: "/samples/whiteboard-sketch.png" },
-  { id: "tablet-sketch", name: "Digital sketch", src: "/samples/tablet-sketch.png" },
+  { id: "tablet-sketch", name: "Tablet sketch", src: "/samples/tablet-sketch.png" },
 ] as const;
 
 const TYPE_ERROR = "This file type isn't supported (PNG, JPG or HEIC).";

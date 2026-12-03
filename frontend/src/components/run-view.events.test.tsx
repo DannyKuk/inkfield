@@ -545,6 +545,19 @@ const saves = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith(
 const saveButton = () => screen.getByRole("button", { name: "Save and re-check" });
 const finishedRun = { status: "done", cost_usd: 0 };
 
+test("with the editor open the round's cards have no Show on map (the pill is covered), and the strip's Answer question reopens them", async () => {
+  await editWhileAsked();
+  expect(await screen.findAllByTestId("fix-card")).toHaveLength(2);
+  expect(screen.getByRole("button", { name: "Hide to see the map" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Show on map" })).not.toBeInTheDocument();
+  // Hide, then bring it back from the strip: still the plain cards, nothing kept on the map.
+  fireEvent.click(screen.getByRole("button", { name: "Hide to see the map" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole("button", { name: "Answer question" }));
+  expect(await screen.findAllByTestId("fix-card")).toHaveLength(2);
+  expect(shownOnMap()).toBe("");
+});
+
 test("skip with the editor open: Save stays off while the run goes on, then saves on the same version", async () => {
   const { es } = await editWhileAsked();
   fireEvent.click(await screen.findByRole("button", { name: "Skip this round" }));

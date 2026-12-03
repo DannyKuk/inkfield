@@ -85,7 +85,7 @@ export function RunView({ runId }: { runId: string }) {
               state={run.state}
               error={run.error}
               // A hidden round leaves its own pill on the map, so the strip keeps its height; the editor covers the pill.
-              onAnswerQuestion={dialogQuestion && !(roundQuestion && !editing) ? () => setHidden(null) : undefined}
+              onAnswerQuestion={dialogQuestion && !(roundQuestion && !editing) ? showOptions : undefined}
               stopping={stop.hideQuestion}
               openStage={openStage}
               onOpenStage={blocked ? undefined : setOpenStage}
@@ -152,7 +152,7 @@ export function RunView({ runId }: { runId: string }) {
           question={dialogQuestion}
           runId={runId}
           open={dialogShown}
-          onOpenChange={(open) => setHidden(open ? null : dialogQuestion.interrupt_id)}
+          onOpenChange={(open) => (open ? showOptions() : setHidden(dialogQuestion.interrupt_id))}
           sending={sent === dialogQuestion.interrupt_id}
           failed={failed === dialogQuestion.interrupt_id}
           onAnswer={(text) => {
@@ -160,7 +160,9 @@ export function RunView({ runId }: { runId: string }) {
             void answer(dialogQuestion.interrupt_id, text);
           }}
           onPreview={setPreview}
-          onShowOnMap={(shown, index) => setKept({ question: dialogQuestion.interrupt_id, preview: shown, index })}
+          onShowOnMap={
+            editing ? undefined : (shown, index) => setKept({ question: dialogQuestion.interrupt_id, preview: shown, index })
+          }
           returnFocus={pillButton}
         />
       )}

@@ -182,10 +182,11 @@ export function MapPanel({
     )
   );
 
-  const tools = (
+  // The same tools on the small sheet and the large plan; they share one state.
+  const tools = (inLarge: boolean) => (
     <span className="flex items-center gap-1">
       {playtest && (
-        <Toggle variant="outline" size="sm" pressed={zonesOn} onPressedChange={setZonesOn}>
+        <Toggle variant="outline" size="sm" aria-label="Kill zones on the plan" pressed={zonesOn} onPressedChange={setZonesOn}>
           Kill zones
         </Toggle>
       )}
@@ -193,15 +194,20 @@ export function MapPanel({
         variant="ghost"
         size="sm"
         disabled={!!lockReason}
-        aria-describedby={lockReason ? "edit-locked" : undefined}
-        onClick={() => onEdit?.(newest?.version ?? 1)}
+        aria-describedby={lockReason ? (inLarge ? "edit-locked-large" : "edit-locked") : undefined}
+        onClick={() => {
+          setLarge(false);
+          onEdit?.(newest?.version ?? 1);
+        }}
       >
         <PencilLine data-icon="inline-start" />
         Edit map
       </Button>
-      <Button variant="ghost" size="icon-sm" aria-label="Open the plan large" onClick={() => setLarge(true)}>
-        <Maximize2 />
-      </Button>
+      {!inLarge && (
+        <Button variant="ghost" size="icon-sm" aria-label="Open the plan large" onClick={() => setLarge(true)}>
+          <Maximize2 />
+        </Button>
+      )}
     </span>
   );
 
@@ -243,11 +249,19 @@ export function MapPanel({
           </div>
         </div>,
         undefined,
-        tools,
+        tools(false),
       )}
       <Dialog open={large} onOpenChange={setLarge}>
         <DialogContent className="max-h-[92vh] w-[min(72rem,96vw)] max-w-none overflow-y-auto sm:max-w-none">
-          <DialogTitle>Plan</DialogTitle>
+          <div className="flex flex-wrap items-center gap-2 pr-8">
+            <DialogTitle className="mr-auto">Plan</DialogTitle>
+            {lockReason && (
+              <span className="text-xs text-muted-foreground">
+                <span id="edit-locked-large">{lockReason}</span> to edit the map.
+              </span>
+            )}
+            {tools(true)}
+          </div>
           <div className="grid gap-4 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
             {drawing}
             <div className="flex flex-col border">

@@ -52,19 +52,33 @@ export function killCells(zones: KillZones, size: readonly [number, number]): Ki
   return cells;
 }
 
+/** Rule 12: every win share within 45-55% is fair. */
+export const FAIR_BAND: readonly [number, number] = [0.45, 0.55];
+
 const tenth = (n: number) => (n * 100).toFixed(1);
-// The rate gets two decimals where one would read as exactly 45 or 55, so it agrees with the fair band.
-const percent = (n: number) => {
-  const one = tenth(n);
-  return one === "45.0" || one === "55.0" ? (n * 100).toFixed(2) : one;
-};
+
+/**
+ * A win rate in percent, one decimal. A rate outside the fair band gets more decimals until the number
+ * shown is outside it too, so "45.0" never stands next to "Leans B".
+ */
+export function ratePercent(rate: number): string {
+  const [lo, hi] = FAIR_BAND;
+  if (rate >= lo && rate <= hi) return tenth(rate);
+  for (let digits = 1; digits <= 6; digits++) {
+    const text = (rate * 100).toFixed(digits);
+    const shown = Number(text) / 100;
+    if (shown < lo || shown > hi) return text;
+  }
+  // Rounding away from the band, as a last resort.
+  return ((rate < lo ? Math.floor(rate * 1e8) : Math.ceil(rate * 1e8)) / 1e6).toFixed(6);
+}
 
 /** A win rate with its interval, such as "52.0% (48.1-56.0%)"; null when no round was decided. */
 export function rateText(rate: number | null, interval: readonly [number, number] | null): string {
   if (rate === null) return "no decided rounds";
   return interval
-    ? `${percent(rate)}% (${tenth(interval[0])}-${tenth(interval[1])}%)`
-    : `${percent(rate)}%`;
+    ? `${ratePercent(rate)}% (${tenth(interval[0])}-${tenth(interval[1])}%)`
+    : `${ratePercent(rate)}%`;
 }
 
 /** Why a layout cannot be drawn, or null. */

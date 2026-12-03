@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { EditTakeover } from "@/components/edit-takeover";
 import { FixProgress } from "@/components/fix-progress";
+import { FixRoundCards } from "@/components/fix-round-cards";
 import { BotsPanel, MapPanel } from "@/components/map-panel";
 import { QuestionDialog } from "@/components/question-dialog";
 import { RoundHistory } from "@/components/round-history";
@@ -11,10 +12,10 @@ import { StageDetails } from "@/components/stage-details";
 import { StageTimeline } from "@/components/stage-timeline";
 import { ThreePanel } from "@/components/three-panel";
 import { WatchRound } from "@/components/watch-round";
-import { createApi } from "@/lib/api";
+import { createApi, type FixRoundQuestion, type OpeningsQuestion } from "@/lib/api";
 import { editLock } from "@/lib/editor/edit-lock";
 import { deriveFixRound } from "@/lib/fix-progress";
-import { normalizeQuestion } from "@/lib/question";
+import { inTray, normalizeQuestion } from "@/lib/question";
 import { useRunEvents } from "@/lib/use-run-events";
 import { useRunResults } from "@/lib/use-run-results";
 import { useStopFixing } from "@/lib/use-stop-fixing";
@@ -48,6 +49,18 @@ export function RunView({ runId }: { runId: string }) {
   const fixRound = deriveFixRound(run.events);
   const lockReason = editLock(question);
   const editing = editBase !== null && !!results.layout.data;
+  // The editor covers the tray, so a round's question that arrives meanwhile opens as a dialog over it.
+  const trayQuestion = question && inTray(question) && !editing && !stop.hideQuestion ? question : null;
+  const dialogQuestion = question && !trayQuestion && !stop.hideQuestion ? question : null;
+  // The editor and the tray (Stop fixing, the cards) take the screen: the stage details close, and stay closed.
+  const trayShown = !!(trayQuestion || fixRound);
+  if ((editing || trayShown) && openStage !== null) setOpenStage(null);
+  const blocked = editing || trayShown;
+  const startEdit = (version: number) => {
+    setOpenStage(null);
+    setEditBase(version);
+  };
+  const closeStage = useCallback(() => setOpenStage(null), []);
 
   return (
     <>
@@ -58,24 +71,40 @@ export function RunView({ runId }: { runId: string }) {
               events={run.events}
               state={run.state}
               error={run.error}
-              onAnswerQuestion={question && !stop.hideQuestion ? () => setHidden(null) : undefined}
+              onAnswerQuestion={dialogQuestion ? () => setHidden(null) : undefined}
               stopping={stop.hideQuestion}
               openStage={openStage}
-              onOpenStage={setOpenStage}
+              onOpenStage={blocked ? undefined : setOpenStage}
             />
             <StageDetails
               runId={runId}
               events={run.events}
               results={results}
-              open={openStage}
-              onClose={() => setOpenStage(null)}
+              open={blocked ? null : openStage}
+              onClose={closeStage}
               watchRound={<WatchRound runId={runId} results={results} interrupt={question?.interrupt_id} />}
             />
-            {fixRound && <FixProgress view={fixRound} stopping={stop.requested} onStop={stop.request} onKeep={stop.cancel} />}
           </>
         }
+        tray={
+          trayQuestion ? (
+            <FixRoundCards
+              key={trayQuestion.interrupt_id}
+              question={trayQuestion as FixRoundQuestion | OpeningsQuestion}
+              runId={runId}
+              sending={sent === trayQuestion.interrupt_id}
+              failed={failed === trayQuestion.interrupt_id}
+              onAnswer={(text) => {
+                stop.cancel(); // the user's own answer replaces the kept click
+                void answer(trayQuestion.interrupt_id, text);
+              }}
+            />
+          ) : fixRound ? (
+            <FixProgress view={fixRound} stopping={stop.requested} onStop={stop.request} onKeep={stop.cancel} />
+          ) : undefined
+        }
         viewer={<ThreePanel runId={runId} events={run.events} />}
-        plan={<MapPanel events={run.events} results={results} lockReason={lockReason} onEdit={setEditBase} />}
+        plan={<MapPanel events={run.events} results={results} lockReason={lockReason} onEdit={startEdit} />}
         bots={<BotsPanel events={run.events} results={results} />}
         history={<RoundHistory runId={runId} events={run.events} />}
         takeover={
@@ -92,17 +121,17 @@ export function RunView({ runId }: { runId: string }) {
           ) : undefined
         }
       />
-      {question && !stop.hideQuestion && (
+      {dialogQuestion && (
         <QuestionDialog
-          question={question}
+          question={dialogQuestion}
           runId={runId}
-          open={hidden !== question.interrupt_id}
-          onOpenChange={(open) => setHidden(open ? null : question.interrupt_id)}
-          sending={sent === question.interrupt_id}
-          failed={failed === question.interrupt_id}
+          open={hidden !== dialogQuestion.interrupt_id}
+          onOpenChange={(open) => setHidden(open ? null : dialogQuestion.interrupt_id)}
+          sending={sent === dialogQuestion.interrupt_id}
+          failed={failed === dialogQuestion.interrupt_id}
           onAnswer={(text) => {
             stop.cancel(); // the user's own answer replaces the kept click
-            void answer(question.interrupt_id, text);
+            void answer(dialogQuestion.interrupt_id, text);
           }}
         />
       )}

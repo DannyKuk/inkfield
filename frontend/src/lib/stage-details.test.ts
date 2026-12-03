@@ -26,12 +26,31 @@ test.each<[string, KillZones, number | null, Partial<Record<"where" | "nearX" | 
     },
   ],
   ["a clear leader", grid([[2, 2, 3], [27, 20, 9]]), null, { where: "Most kills (75%) happen closest to X.", nearX: null }],
+  // 40 / 35 / 25: a plurality is not "most".
+  [
+    "a plurality, no majority",
+    grid([[2, 2, 35], [2, 37, 25], [27, 20, 40]]),
+    null,
+    { where: "Kills are spread out: the biggest share (40%) is closest to X." },
+  ],
+  [
+    "exactly half is not most",
+    grid([[2, 2, 5], [27, 20, 5]]),
+    null,
+    { where: "Kills are split between spawn A and X (50% each)." },
+  ],
+  [
+    "three-way tie",
+    grid([[2, 2, 4], [2, 37, 4], [27, 20, 4]]),
+    null,
+    { where: "Kills are split between spawn A, spawn B and X (33% each)." },
+  ],
   [
     "two marks tie",
     grid([[2, 2, 5], [2, 37, 5]]),
     null,
     {
-      where: "Kills are split: spawn A and spawn B are equally close to the most (50% each).",
+      where: "Kills are split between spawn A and spawn B (50% each).",
       hotspot: "2 squares tie for the most kills (5 each).",
     },
   ],
@@ -62,11 +81,16 @@ test("read: counts, marks and the questions asked while reading", () => {
     walls: 2,
     fullCovers: 1,
     lowCovers: 1, // the fence is not a cover Read found
-    marks: ["A", "B", "X"],
+    marks: ["A", "B", "X"], // as many as the layout holds
     changed: false,
     version: 1,
     questions: ["Which mark is A?"],
   });
+});
+
+test("read: lists only the marks the layout has", () => {
+  const partial = { ...layout, markers: { spawn_a: [5, 5], objective: [40, 55] } } as unknown as Layout;
+  expect(readFound(partial, [v(1, "read")], []).marks).toEqual(["A", "X"]);
 });
 
 test("read: no question asked, and a map changed since", () => {
@@ -148,20 +172,22 @@ const entry = (over: Partial<RoundEntry>): RoundEntry => ({
   ...over,
 });
 const option = { id: "a", reason: "An enemy from spawn B reaches a spot that sees spawn A in only 0.0 s", fixes: [3, 12] } as FixOption;
-const fixQ = (round: number, options: FixOption[], escalation = "Rule 3 still fails."): RunEvent => ({
+const fixQ = (round: number, options: FixOption[], escalation = "Rule 3 still fails.", failing = [3, 12]): RunEvent => ({
   event: "question",
-  data: { interrupt_id: `q${round}`, round, question: "?", kind: "fix_round", round_kind: "spawns", options, escalation, skip: "skip" } as never,
+  data: { interrupt_id: `q${round}`, round, question: "?", kind: "fix_round", round_kind: "spawns", options, escalation, failing, skip: "skip" } as never,
 });
+const edited: RunEvent = { event: "edited", data: { version: 3 } };
 
 test("fix rounds: the choice, why (from the option) and what it fixed", () => {
   expect(fixRoundLines([entry({})], [fixQ(1, [option])])).toEqual([
     {
-      key: "r1",
+      key: "1.0",
       round: "Round 1",
       kind: "Spawns",
       choice: "Move spawn B 4 m up",
       why: "An enemy sees spawn A right from spawn B", // plain words, never "0.0 s"
       about: null,
+      detail: null,
       cost: "2",
       fixes: [3, 12],
     },
@@ -177,17 +203,36 @@ test("fix rounds: a skip says what the round was about; a stop and kept openings
     ],
     [fixQ(1, [option], "Round 1 may change the spawns.")],
   );
+  // One short line; the escalation text is for the fold.
   expect(lines.map((l) => [l.round, l.kind, l.choice, l.about])).toEqual([
-    ["Round 1", "Spawns", "Skipped, nothing changed", "Round 1 may change the spawns."],
+    ["Round 1", "Spawns", "Skipped, nothing changed", "Rules 3 and 12 still fail."],
     ["Round 2", "Objective", "Stopped fixing here", null],
     ["Openings", null, "Kept the openings open", null],
   ]);
+  expect(lines[0].detail).toBe("Round 1 may change the spawns.");
 });
 
 test("fix rounds: a retried round uses its newest question", () => {
   const first = { ...option, reason: "old" } as FixOption;
   const second = { ...option, reason: "new" } as FixOption;
   expect(fixRoundLines([entry({})], [fixQ(1, [first]), fixQ(1, [second])])[0].why).toBe("new");
+});
+
+test("fix rounds: rounds start over after an edit; each pass keeps its own question and a unique key", () => {
+  const one = { ...option, reason: "first pass" } as FixOption;
+  const two = { ...option, reason: "second pass", fixes: [5] } as FixOption;
+  const lines = fixRoundLines([entry({}), entry({ cost: 3 })], [fixQ(1, [one]), edited, fixQ(1, [two])]);
+  expect(lines.map((l) => [l.key, l.why, l.fixes])).toEqual([
+    ["1.0", "first pass", [3, 12]],
+    ["1.1", "second pass", [5]],
+  ]);
+});
+
+test("fix rounds: a retry in a pass is not taken for the next pass", () => {
+  const one = { ...option, reason: "retried" } as FixOption;
+  const two = { ...option, reason: "later pass" } as FixOption;
+  const lines = fixRoundLines([entry({}), entry({})], [fixQ(1, [{ ...option, reason: "tried" } as FixOption]), fixQ(1, [one]), edited, fixQ(1, [two])]);
+  expect(lines.map((l) => l.why)).toEqual(["retried", "later pass"]);
 });
 
 const scene = (over: Partial<Scene> = {}): Scene => ({

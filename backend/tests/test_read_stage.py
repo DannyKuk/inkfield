@@ -211,6 +211,8 @@ def test_the_letter_wall_question_shows_the_three_marks_and_checks_the_answer(cl
     assert [o["id"] for o in options] == [f"c{labels.index(x)}" for x in "ABX"]
     assert all(o["image"].startswith("data:image/png;base64,") for o in options)
     assert all(len(o["position"]) == 2 and o["radius"] > 0 for o in options)
+    wide = [o["context_image"] for o in options]  # the sketch round each mark, the mark boxed
+    assert all(w.startswith("data:image/jpeg;base64,") and len(w) < 20_000 for w in wide)
     assert [o["skip_keeps"] for o in options] == [False, False, False]  # 0.93, 1.08 and 0.41
     picks = json.loads(just_letters(question))
     a = options[0]["id"]
@@ -295,6 +297,7 @@ def test_letters_pause_the_run_and_the_answer_resumes_it(client, monkeypatch) ->
     assert [o["read"] for o in options] == wrong
     assert all(o["image"].startswith("data:image/png;base64,") for o in options)
     assert all(len(o["image"]) < 6000 for o in options)  # kept small: it is stored per question
+    assert all(o["context_image"].startswith("data:image/jpeg;base64,") for o in options)
     assert all(len(o["position"]) == 2 and o["radius"] > 0 for o in options)
     assert [o["lost"] for o in options] == [x == "X" for x in labels]  # the paper X: 2 m, no shape
     assert run["versions"] == []  # nothing is read until the user answers

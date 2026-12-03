@@ -15,6 +15,8 @@ const api = {
   playtest: playtestOf(1) as unknown,
   scene: null as Scene | null,
   fail: [] as string[],
+  /** Holds the run answers until released, to look at the loading states. */
+  hold: null as Promise<void> | null,
 };
 
 const SCENE: Scene = {
@@ -26,16 +28,18 @@ const SCENE: Scene = {
   ],
 };
 
-const fetchMock = vi.fn(async (input: string | URL | Request) => {
+const answer = async (input: string | URL | Request) => {
   const url = String(input);
   const hit = (name: string) => url.endsWith(`/${name}`) || url.endsWith(`/${name}.glb`);
   if (api.fail.some((name) => hit(name))) return new Response("{}", { status: 500 });
+  if (api.hold && url.endsWith("/runs/r1")) await api.hold;
   if (hit("check")) return new Response(JSON.stringify(api.check));
   if (hit("playtest")) return new Response(JSON.stringify(api.playtest));
   if (hit("scene")) return new Response(JSON.stringify(api.scene));
   if (url.endsWith(".glb")) return new Response("glb");
   return new Response(JSON.stringify({ id: "r1", layout: api.layout, versions: api.versions, stages: api.stages }));
-});
+};
+const fetchMock = vi.fn(answer);
 
 beforeEach(() => {
   api.versions = [{ version: 1, stage: "read", note: "as read" }];
@@ -45,7 +49,9 @@ beforeEach(() => {
   api.playtest = playtestOf(1);
   api.scene = SCENE;
   api.fail = [];
-  fetchMock.mockClear();
+  api.hold = null;
+  fetchMock.mockReset();
+  fetchMock.mockImplementation(answer);
   vi.stubGlobal("fetch", fetchMock);
 });
 
@@ -56,6 +62,8 @@ const ask = (kind: string, question: string, extra: object = {}): RunEvent => ({
   data: { interrupt_id: `q-${question}`, round: 1, question, options: [], skip: "skip", kind, ...extra } as never,
 });
 const done = (...stages: string[]): RunEvent[] => stages.flatMap((s) => [started(s), finished(s)]);
+
+const calls = (end: string) => fetchMock.mock.calls.filter(([u]) => String(u).endsWith(end)).length;
 
 function Harness({ events, first = null }: { events: RunEvent[]; first?: string | null }) {
   const results = useRunResults("r1", events);
@@ -220,11 +228,6 @@ test("scene: a scene of an older map says so", async () => {
   expect(await within(await panel("Scene")).findByText(/earlier version of the map/)).toBeInTheDocument();
 });
 
-test("a stage that runs again closes its panel", () => {
-  render(<Harness events={[...done("read", "check"), started("playtest")]} first="playtest" />);
-  expect(screen.queryByRole("region", { name: "Playtest details" })).not.toBeInTheDocument();
-});
-
 test("the panel closes with its button and with Escape, and focus goes back to the stage", async () => {
   render(<Harness events={done("read", "check")} first="check" />);
   const button = screen.getByRole("button", { name: /^Check/ });
@@ -240,4 +243,127 @@ test("the panel closes with its button and with Escape, and focus goes back to t
   fireEvent.keyDown(within(again).getByRole("button", { name: "Close Check details" }), { key: "Escape" });
   expect(screen.queryByRole("region", { name: "Check details" })).not.toBeInTheDocument();
   expect(button).toHaveFocus();
+});
+
+test("playtest and scene wait for the map instead of judging without it", async () => {
+  let release = () => {};
+  api.hold = new Promise<void>((resolve) => (release = resolve));
+  const events = done("read", "check", "playtest", "scene");
+  const { unmount } = render(<Harness events={events} first="playtest" />);
+  const body = await found("Playtest");
+  expect(await within(body).findByRole("status")).toBeInTheDocument();
+  expect(body).not.toHaveTextContent("No kills were recorded");
+  release();
+  await within(body).findByText("Where the kills happen");
+  unmount();
+
+  api.hold = new Promise<void>((resolve) => (release = resolve));
+  render(<Harness events={events} first="scene" />);
+  const scene = await found("Scene");
+  await waitFor(() => expect(calls("/scene")).toBe(1));
+  expect(scene).toHaveTextContent("Loading the scene");
+  expect(scene).not.toHaveTextContent("earlier version");
+  release();
+  await within(scene).findByText("Built from map v1.");
+});
+
+test("a map that couldn't be loaded is said in the playtest and scene panels, with Try again", async () => {
+  api.fail = ["r1"];
+  const events = done("read", "check", "playtest", "scene");
+  const { unmount } = render(<Harness events={events} first="playtest" />);
+  const alert = await within(await found("Playtest")).findByRole("alert");
+  expect(alert).toHaveTextContent("The map couldn't be loaded");
+  expect(within(alert).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  expect(alert).not.toHaveTextContent("No kills");
+  unmount();
+  render(<Harness events={events} first="scene" />);
+  expect(await within(await found("Scene")).findByRole("alert")).toHaveTextContent("The map couldn't be loaded");
+});
+
+test("a stage that runs again clears its panel for good and keeps focus in the strip", async () => {
+  const before = done("read", "check", "playtest");
+  const { rerender } = render(<Harness events={before} first="playtest" />);
+  const close = within(await panel("Playtest")).getByRole("button", { name: "Close Playtest details" });
+  close.focus();
+  rerender(<Harness events={[...before, started("playtest")]} first="playtest" />);
+  expect(screen.queryByRole("region", { name: "Playtest details" })).not.toBeInTheDocument();
+  expect(screen.getByRole("navigation", { name: "Stages" })).toContainElement(document.activeElement as HTMLElement);
+  // When the stage is done again the panel stays closed: the choice was cleared, not just hidden.
+  rerender(<Harness events={[...before, started("playtest"), finished("playtest")]} first="playtest" />);
+  expect(screen.queryByRole("region", { name: "Playtest details" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /^Playtest/ })).toHaveAttribute("aria-expanded", "false");
+});
+
+test("the scene and the stage log are asked for only once their panels open", async () => {
+  const events = [...done("read", "check", "playtest", "propose_fixes", "approve", "apply", "scene")];
+  render(<Harness events={events} />);
+  await waitFor(() => expect(calls("/check")).toBe(1));
+  const runCalls = calls("/runs/r1");
+  expect(calls("/scene")).toBe(0);
+
+  fireEvent.click(screen.getByRole("button", { name: /^Scene/ }));
+  await waitFor(() => expect(calls("/scene")).toBe(1));
+  expect(calls("/runs/r1")).toBe(runCalls);
+
+  fireEvent.click(screen.getByRole("button", { name: /^Fix rounds/ }));
+  await waitFor(() => expect(calls("/runs/r1")).toBe(runCalls + 1));
+  expect(calls("/scene")).toBe(1);
+});
+
+test("a failed scene request says so and Try again asks again", async () => {
+  api.fail = ["scene"];
+  render(<Harness events={done("read", "check", "playtest", "scene")} first="scene" />);
+  const alert = await within(await found("Scene")).findByRole("alert");
+  expect(alert).toHaveTextContent("The scene couldn't be loaded");
+  api.fail = [];
+  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+  expect(await within(await found("Scene")).findByText("Built from map v1.")).toBeInTheDocument();
+  expect(calls("/scene")).toBe(2);
+});
+
+const fixEvents = [...done("read", "check", "playtest", "propose_fixes", "approve", "apply", "check", "playtest", "scene")];
+
+test("fix rounds: a loading line while the stage log loads", async () => {
+  let release = () => {};
+  api.hold = new Promise<void>((resolve) => (release = resolve));
+  api.stages = [
+    { stage: "approve", round: 1, layout_version: 1, outcome: "done" },
+    { stage: "apply", round: 1, layout_version: 2, outcome: "done" },
+  ];
+  api.versions = [
+    { version: 1, stage: "read", note: "" },
+    { version: 2, stage: "apply", note: "Move spawn B 4 m up", round: 1, option: "a", cost: 2 },
+  ];
+  api.layout = layoutV2;
+  render(<Harness events={fixEvents} first="fix" />);
+  const body = await found("Fix rounds");
+  expect(await within(body).findByText("Loading the rounds…")).toBeInTheDocument();
+  release();
+  expect(await within(body).findByText("Round 1")).toBeInTheDocument();
+  expect(within(body).queryByText("Loading the rounds…")).not.toBeInTheDocument();
+});
+
+test("fix rounds: a failed stage log says so, with Try again", async () => {
+  render(<Harness events={fixEvents} />);
+  // The map loads first; then the stage log, asked for when the panel opens, fails.
+  await waitFor(() => expect(calls("/runs/r1")).toBe(1));
+  await waitFor(() => expect(calls("/playtest")).toBe(1));
+  api.fail = ["r1"];
+  fireEvent.click(screen.getByRole("button", { name: /^Fix rounds/ }));
+  const alert = await within(await found("Fix rounds")).findByRole("alert");
+  expect(alert).toHaveTextContent("The rounds couldn't be loaded");
+  expect(within(alert).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+});
+
+test("fix rounds: once the stage log is in and no round was approved (Stop at round 1), it says so instead of loading", async () => {
+  api.stages = [
+    { stage: "approve", round: 1, layout_version: 1, outcome: "asked" },
+    { stage: "approve", round: 1, layout_version: 1, outcome: "done" },
+  ];
+  // The scene is still building: its row is not in the log yet, so the history has no entry.
+  const events = [...done("read", "check", "playtest", "propose_fixes", "approve"), started("scene")];
+  render(<Harness events={events} first="fix" />);
+  const body = await found("Fix rounds");
+  expect(await within(body).findByText("No round was approved.")).toBeInTheDocument();
+  expect(within(body).queryByText("Loading the rounds…")).not.toBeInTheDocument();
 });

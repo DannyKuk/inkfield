@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { blankDraft, missingMarkers, toLayout } from "./draft";
 import { findJoint } from "./joint";
+import { fencePoints } from "./fence";
+import { pickItem } from "./pick";
 import { snapPoint } from "./snap";
 import { canRedo, click, deleteSelected, endShape, escape, initEditor, moveDrag, press, redo, release, setHeight, setTool, shown, undo } from "./state";
 import type { Edit, EditorState } from "./state";
@@ -1020,5 +1022,31 @@ describe("Undo and redo", () => {
     const mid = dragMoves(ed(d, "select"), [10, 10], [[12, 12]]).state;
     expect(undo(mid)).toBe(mid);
     expect(redo(mid)).toBe(mid);
+  });
+});
+
+describe("Select on a thin fence", () => {
+  const fenceMap = (a: Point, b: Point) => map({ covers: [{ points: fencePoints(a, b, [80, 53.3]) as Draft["covers"][number]["points"], height: "low" }] });
+
+  test("a straight fence is picked from 0.9 m beside its middle, not from 1.5 m", () => {
+    const d = fenceMap([10, 10], [30, 10]);
+    expect(pickItem(d, [20, 10.9], view)).toEqual({ kind: "cover", cover: 0 });
+    expect(pickItem(d, [20, 11.5], view)).toBeNull();
+  });
+
+  test("a slanted fence is picked from beside its middle", () => {
+    const d = fenceMap([10, 10], [30, 30]);
+    expect(pickItem(d, [20.6, 19.4], view)).toEqual({ kind: "cover", cover: 0 });
+    expect(pickItem(d, [22.5, 17.5], view)).toBeNull();
+  });
+
+  test("a thick cover is still picked from inside only", () => {
+    const d = map({ covers: [square(20, 20, 30, 30)] });
+    expect(pickItem(d, [30.5, 25], view)).toBeNull();
+  });
+
+  test("a wall line still wins over a fence edge in reach", () => {
+    const d = { ...fenceMap([10, 10], [30, 10]), walls: [wall([5, 11.5], [40, 11.5])] };
+    expect(pickItem(d, [20, 10.9], view)).toEqual({ kind: "wall", wall: 0 });
   });
 });

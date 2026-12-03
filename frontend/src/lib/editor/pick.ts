@@ -1,5 +1,6 @@
 import { placedMarkers } from "./draft";
 import { dist, inPolygon, outlineDist, segDist, withinIncl } from "./geometry";
+import { FENCE_HALF_M } from "./fence";
 import { wallEnds } from "./snap";
 import type { Draft, Item, Point, View } from "./types";
 
@@ -32,7 +33,13 @@ function pickWall(d: Draft, at: Point, view: View): Item | null {
   return hit === null ? null : { kind: "wall", wall: hit };
 }
 
-/** What a press with the Select tool takes: marker, then wall end or cover corner, then wall line, then inside a cover. */
+/** A cover as thin as a fence, picked from its edge like a wall line; thicker covers only from inside. */
+function isThin(points: Point[]): boolean {
+  const limit = 2 * FENCE_HALF_M + 0.01;
+  return points.some((p, i) => dist(p, points[(i + 1) % points.length]) <= limit);
+}
+
+/** What a press with the Select tool takes: marker, then wall end or cover corner, then wall line, then inside a cover, then a cover edge within reach. */
 export function pickItem(d: Draft, at: Point, view: View): Item | null {
   const marker = pickMarker(d, at, view);
   if (marker) return marker;
@@ -47,7 +54,12 @@ export function pickItem(d: Draft, at: Point, view: View): Item | null {
   const wall = pickWall(d, at, view);
   if (wall) return wall;
   const inside = d.covers.findLastIndex((c) => inPolygon(at, c.points));
-  return inside >= 0 ? { kind: "cover", cover: inside } : null;
+  if (inside >= 0) return { kind: "cover", cover: inside };
+  const edge = nearest(
+    d.covers.flatMap((c, i) => (isThin(c.points) ? [{ item: i, d: outlineDist(at, c.points) }] : [])),
+    view.reach,
+  );
+  return edge === null ? null : { kind: "cover", cover: edge };
 }
 
 /** What an Erase click removes: a marker, then a wall (end or line), then a cover (corner, edge or inside). */

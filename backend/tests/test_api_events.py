@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from app.agent import plain_errors
+from app.agent import plain_errors, stubs
 from app.agent.history import EventLog
 from app.agent.runs import PipelineRunner
 from app.api import events as events_route
@@ -261,6 +261,28 @@ def test_error_event_when_a_node_raises(
     assert events[-1]["data"]["stage"] == "check"
     assert events[-1]["data"]["message"] == plain_errors.OTHER
     assert "rules crashed" not in json.dumps(events)
+
+
+def test_a_replay_miss_in_a_fix_round_shows_the_plain_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def missing(*args: Any, **kwargs: Any) -> None:
+        raise ReplayMiss("ab12", "openai/gpt-6-luna", Path("/Users/someone/recorded"))
+
+    failing = stubs.check_layout({})  # a must rule fails: the fix rounds start
+    monkeypatch.setattr("app.agent.stubs.check_layout", lambda layout: failing)
+    monkeypatch.setattr("app.agent.fix_stage.run_fix_round", missing)
+    settings = Settings(_env_file=None, data_dir=tmp_path / "data", fix_rounds="luna")
+    with TestClient(create_app(settings)) as client:
+        run_id = start_run(client)
+        events = read_events(client, run_id)
+        run = client.get(f"/runs/{run_id}").json()
+
+    assert events[-1]["event"] == "error" and events[-1]["data"]["stage"] == "propose_fixes"
+    assert events[-1]["data"]["message"] == plain_errors.NOT_RECORDED
+    assert run["error"] == plain_errors.NOT_RECORDED
+    for text in (json.dumps(events), json.dumps(run)):
+        assert "/Users" not in text and "ReplayMiss" not in text and "MODEL_MODE" not in text
 
 
 def test_a_replay_miss_shows_no_path_or_class_in_the_event_or_the_run(

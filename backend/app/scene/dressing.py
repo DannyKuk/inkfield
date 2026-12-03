@@ -1,5 +1,6 @@
 """Scene dressing: Luna places props through the prop tools; code keeps only the allowed ones."""
 
+import logging
 import math
 import tomllib
 from collections.abc import Callable, Mapping
@@ -27,6 +28,8 @@ from app.scene.placement import CLEAR_M, OPENING_CLEAR_M, TALL_M, Placement
 from app.scene.props import PROP_REACH_M, PROPS, prop_tool_schemas
 from app.scene.themes import THEMES, Theme
 from app.settings import REPO_ROOT, Settings, get_settings
+
+log = logging.getLogger(__name__)
 
 CONFIG_PATH = REPO_ROOT / "config" / "scene_dressing.toml"
 TAG = "scene dressing"  # the ledger tag of the dressing's model calls
@@ -281,7 +284,8 @@ def dress(
         llm = (llm_for or (lambda lg: make_llm(s, ledger=lg)))(ledger)
         bound = bind_tools(llm, prop_tool_schemas(), max_tokens=MAX_OUTPUT_TOKENS)
     except Exception as err:  # a missing key, a provider not allowed here or without tools
-        return result(stopped=f"the model could not be set up ({type(err).__name__})")
+        log.warning("dressing model setup failed: %s", type(err).__name__, exc_info=True)
+        return result(stopped="the model could not be set up")
     worst = _worst_request(ledger, s.model)
     for turn in range(max_turns):
         spent = ledger.store.total(run_id, TAG) - start
@@ -295,7 +299,8 @@ def dress(
             raise
         except Exception as err:  # its billed cost, if an answer came, is on the ledger
             sent += 1
-            return result(stopped=f"the model call failed ({type(err).__name__})")
+            log.warning("dressing model call failed: %s", type(err).__name__, exc_info=True)
+            return result(stopped="the model call failed")
         sent += 1
         if not isinstance(reply, AIMessage):
             return result()

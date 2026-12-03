@@ -5,6 +5,7 @@ from app.agent.scene_stage import SceneBuildError
 from app.llm.cost import BudgetExceeded, UnknownPrice
 from app.llm.decision import JevError
 from app.llm.recording import RecordingError, RecordingLeak, ReplayMiss
+from app.reader.markers import ReadError
 from app.scene.runner import BlenderError
 
 NOT_RECORDED = "The model's answer for this step isn't recorded, so this demo run can't continue."
@@ -16,13 +17,15 @@ BLENDER_FAILED = (
 BOTS_FAILED = "The bots could not finish the playtest. Try again."
 OTHER = "Something went wrong on our side. The details are in the server log."
 
-_CLIENT_MODULES = ("openai", "litellm", "httpx", "httpcore")
+_CLIENT_MODULES = ("openai", "anthropic", "litellm", "httpx", "httpcore")
 
 
 def plain_message(error: BaseException) -> str:
     """One short sentence for the user: no exception class, path or key."""
     if isinstance(error, ReplayMiss):
         return NOT_RECORDED
+    if isinstance(error, ReadError):  # written for the user, no paths
+        return str(error)
     if isinstance(error, BudgetExceeded):
         return BUDGET_SPENT
     if isinstance(error, SceneBuildError | BlenderError):

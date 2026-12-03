@@ -11,6 +11,7 @@ from app.agent.scene_stage import SceneBuildError
 from app.llm.cost import BudgetExceeded
 from app.llm.decision import JevServerError
 from app.llm.recording import ReplayMiss
+from app.reader.markers import ReadError
 from app.scene.runner import BlenderNotFound
 
 CASES = [
@@ -31,3 +32,16 @@ def test_each_kind_of_failure_has_a_plain_message(error: BaseException, expected
     assert "/" not in message
     assert type(error).__name__ not in message
     assert not re.search(r"\b\w+(Error|Miss|Exceeded|NotFound)\b", message)
+
+
+def test_a_reader_message_is_passed_through() -> None:
+    error = ReadError("Found 0 small marks, so A, B and X can't all be on the sketch.")
+    assert plain_errors.plain_message(error) == str(error)
+
+
+@pytest.mark.parametrize("module", ["openai", "anthropic", "httpx"])
+def test_a_client_library_failure_is_a_model_failure(module: str) -> None:
+    error = type("APIConnectionError", (Exception,), {"__module__": f"{module}._exceptions"})(
+        "https://x/v1 at /Users/x"
+    )
+    assert plain_errors.plain_message(error) == plain_errors.MODEL_FAILED

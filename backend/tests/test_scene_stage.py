@@ -337,7 +337,7 @@ def test_a_dressing_that_crashes_leaves_a_bare_scene(
     assert run.status is RunStatus.DONE
     assert state["scene"]["dressing"] == {
         "props": 0,
-        "note": f"The scene has no props: dressing failed ({type(failure).__name__}).",
+        "note": "The scene has no props: dressing failed.",
     }
     assert len(fake_blender) == 2
     assert prop_shapes(fake_blender[0][0], layout, "industrial") == []

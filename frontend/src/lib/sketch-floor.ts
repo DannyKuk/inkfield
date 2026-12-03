@@ -20,7 +20,7 @@ export function buildSketchFloor(texture: Texture, size: readonly [number, numbe
   const mesh = new Mesh(geometry, material);
   mesh.position.set(width / 2, LIFT_M, depth / 2);
   mesh.name = "sketch_floor";
-  mesh.renderOrder = 0.5;
+  mesh.renderOrder = -1; // transparent like the marker discs and kill zones, but drawn before them
   return mesh;
 }
 

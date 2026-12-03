@@ -66,7 +66,8 @@ export function AppShell({
       >
         <section
           aria-label="Stage timeline"
-          className={cn(float, "flex flex-col items-center gap-3 wide:[grid-area:stages] wide:justify-self-center")}
+          // z-20: the stage details open over the sheets
+          className={cn(float, "z-20 flex flex-col items-center gap-3 wide:[grid-area:stages] wide:justify-self-center")}
         >
           {timeline}
         </section>

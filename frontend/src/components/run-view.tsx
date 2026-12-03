@@ -7,6 +7,7 @@ import { FixProgress } from "@/components/fix-progress";
 import { BotsPanel, MapPanel } from "@/components/map-panel";
 import { QuestionDialog } from "@/components/question-dialog";
 import { RoundHistory } from "@/components/round-history";
+import { StageDetails } from "@/components/stage-details";
 import { StageTimeline } from "@/components/stage-timeline";
 import { ThreePanel } from "@/components/three-panel";
 import { createApi } from "@/lib/api";
@@ -26,6 +27,7 @@ export function RunView({ runId }: { runId: string }) {
   const [hidden, setHidden] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [openStage, setOpenStage] = useState<string | null>(null); // the stage whose details are open
   const [editBase, setEditBase] = useState<number | null>(null); // the layout version the editor opened on
 
   async function answer(interruptId: string, text: string): Promise<boolean> {
@@ -57,6 +59,15 @@ export function RunView({ runId }: { runId: string }) {
               error={run.error}
               onAnswerQuestion={question && !stop.hideQuestion ? () => setHidden(null) : undefined}
               stopping={stop.hideQuestion}
+              openStage={openStage}
+              onOpenStage={setOpenStage}
+            />
+            <StageDetails
+              runId={runId}
+              events={run.events}
+              results={results}
+              open={openStage}
+              onClose={() => setOpenStage(null)}
             />
             {fixRound && <FixProgress view={fixRound} stopping={stop.requested} onStop={stop.request} onKeep={stop.cancel} />}
           </>

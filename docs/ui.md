@@ -1,5 +1,7 @@
 # UI wireframes (low-fi)
 
+> **Redesign target (#466, 2026-12-03):** every screen in the chosen Ink studio look, light and dark, with its states: [`docs/mockups/466-screens.html`](mockups/466-screens.html) (open in a browser). The low-fi wireframes below still describe the behaviour; where they differ on layout, the mockups and [Redesign decisions](#redesign-decisions-2026-12-03-466) win.
+
 Low-fi wireframes of the main flow that the app tickets (#76–#80) build against. shadcn/ui defaults, no branding yet (#84). Fix-round approval cards (#16) and the editor (#17) are screens 6 and 7 below.
 
 ## Flow
@@ -389,3 +391,15 @@ The user's answers to the open questions of screens 6 and 7. They can change whe
 7. **Option count:** 1–3 cards per round (design §4); with only one good option the strip shows one card, not padding.
 8. **Way into the editor:** Edit map button, and Draw a map on the start page. A map drawn from scratch skips the Read stage and starts at the rule checks.
 9. **Capped bot test:** when an option's bot test stopped at the tick cap, its card says "Tested on only N rounds per side: the rounds ran long, so the bot test stopped early" (without N for older runs), so a short test is not read as a full one.
+
+
+## Redesign decisions (2026-12-03, #466)
+
+The user's answers on the Ink studio mockups. They replace #98 decisions 1 and 2 where they differ.
+
+1. **Editor:** takes over the whole run view; the 3D model stays as a live preview in a side panel (#531). Replaces #98 decision 1.
+2. **Fix-round cards:** a tray docked under the 3D model, so the plan and rules stay visible (as #98 decision 2 meant). Each card has one map with a Now/After switch; the click-to-enlarge dialog is dropped. The Openings step leads with "Fence all openings" (#530).
+3. **Watch a round (#535):** plays on the 3D ink model, fullscreen, with play, pause and speeds.
+4. **Look switch:** Ink / Industrial / Desert. Ink is the model's line-drawing look, separate from the sketch theme (#458).
+5. **Without WebGL:** the 2D plan becomes the run view's background, with a short note that 3D needs WebGL.
+6. **Kept as drawn:** kill zones off by default on the plan (on for the model), the empty graph-paper table before Read, and the plain failure messages per kind (#532).

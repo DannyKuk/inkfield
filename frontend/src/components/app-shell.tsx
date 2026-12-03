@@ -83,7 +83,7 @@ export function AppShell({
             // The strip's own height holds still (its running bar grows it), so the model under it keeps its size.
             className={cn(
               float,
-              "z-20 flex flex-col items-center gap-3 wide:min-h-23 wide:[grid-area:stages] wide:justify-self-center",
+              "z-20 flex min-h-23 flex-col items-center gap-3 wide:[grid-area:stages] wide:justify-self-center",
             )}
           >
             {timeline}

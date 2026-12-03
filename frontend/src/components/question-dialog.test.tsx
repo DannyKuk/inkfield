@@ -395,7 +395,7 @@ test("a fix round is a wide dialog with the cards, and Hide to see the map close
   const onAnswer = show(fixture.round1 as unknown as Question, { onOpenChange });
   expect(screen.getByRole("heading", { name: "Fix round 1 of 4: Spawns" })).toBeInTheDocument();
   expect(screen.getAllByTestId("fix-card")).toHaveLength(2);
-  expect(screen.getByRole("dialog")).toHaveClass("sm:max-w-[70rem]", "top-22");
+  expect(screen.getByRole("dialog")).toHaveClass("sm:max-w-[min(70rem,calc(100%-2rem))]", "top-22");
   fireEvent.click(screen.getByRole("button", { name: "Hide to see the map" }));
   expect(onOpenChange).toHaveBeenCalledWith(false);
   expect(onAnswer).not.toHaveBeenCalled();

@@ -49,7 +49,7 @@ test("the tray floats at the bottom centre of the model as a card of its own wid
 
 test("the strip keeps a fixed height, so the model under it does not move when the strip grows", () => {
   render(<AppShell {...slots} />);
-  expect(screen.getByRole("region", { name: "Stage timeline" })).toHaveClass("wide:min-h-23");
+  expect(screen.getByRole("region", { name: "Stage timeline" })).toHaveClass("min-h-23");
 });
 
 function Toolbar({ left, right }: { left: number; right: number }) {

@@ -58,7 +58,7 @@ export function QuestionDialog({ question, open, onOpenChange, runId, onPreview,
         showCloseButton={!cards}
         className={cn(
           "max-h-[90vh] overflow-y-auto sm:max-w-xl",
-          cards && "top-22 max-h-[calc(100dvh-7rem)] -translate-y-0 border-0 bg-transparent p-0 shadow-none sm:max-w-[70rem]",
+          cards && "top-22 max-h-[calc(100dvh-7rem)] -translate-y-0 border-0 bg-transparent p-0 shadow-none sm:max-w-[min(70rem,calc(100%-2rem))]",
         )}
       >
         {/* The key gives each question fresh choices. */}

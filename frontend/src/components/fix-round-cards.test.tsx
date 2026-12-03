@@ -108,6 +108,12 @@ test("one card per option with both win rates, kills near X, cost, fixes and the
   expect(cards()[1].querySelector('[data-rule="12"]')).toHaveTextContent("12 Bots say fair");
 });
 
+test("a card whose reason the server emptied shows no reason line", () => {
+  show({ ...round1, options: [{ ...round1.options[0], reason: "" }, round1.options[1]] });
+  expect(cards()[0].querySelector("p.hand-note")).toBeNull();
+  expect(within(cards()[1]).getByText(round1.options[1].reason)).toBeInTheDocument();
+});
+
 test("win rates use the fairness bar: a word, the share and the likely range", () => {
   show(round1);
   const bars = cards()[0].querySelectorAll("[data-fairness]");

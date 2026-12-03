@@ -54,7 +54,10 @@ def test_paper_moves_both_spawns_and_x_and_meets_the_goal_in_round_3(tmp_path):
     assert [round(s * 100, 1) for s in steps[2].shares] == [53.5, 47.3, 53.1]
     # Round 3: a full cover beside spawn B and cover 1 shrunk fix rules 3 and 9; the goal is met.
     assert steps[3].approved.startswith("Add a full cover 0.8 x 1.9 m at (48, 16.8)")
-    assert steps[3].approved.endswith("shrink cover 1 to 50%") and len(steps[3].cards) == 3
+    assert (
+        steps[3].approved.endswith("shrink the low cover right of spawn B to 50%")
+        and len(steps[3].cards) == 3
+    )
     assert [round(s * 100, 1) for s in steps[3].shares] == [53.3, 46.2, 53.5]
     assert steps[3].goal_met and in_band(steps[3])  # no round 4
     # Fair, so the goal holds, but the 46.2% with sides swapped could flip; round 2's 53.5% too.

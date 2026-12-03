@@ -82,7 +82,7 @@ def test_the_paper_sample_goes_through_the_fix_rounds_to_the_scene(client: TestC
     )
     assert notes[2] == "Move X 10.8 m left"
     assert notes[3].startswith("Add a full cover 0.8 x 1.9 m at (48, 16.8)")
-    assert notes[3].endswith("shrink cover 1 to 50%")
+    assert notes[3].endswith("shrink the low cover right of spawn B to 50%")
     assert notes[4] == "Fence all openings"
     scene = client.get(f"/runs/{run['id']}/scene").json()
     assert scene["layout_version"] == run["versions"][-1]["version"]

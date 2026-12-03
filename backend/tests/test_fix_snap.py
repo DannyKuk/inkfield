@@ -181,7 +181,7 @@ def test_a_valid_proposal_is_played_as_asked_and_a_snapped_one_says_so():
     assert first[1].actions[0].to == pytest.approx((58.0, 22.7))
     assert first[1].snapped == "2.7 m off cover 1, to keep 2 m clear"
     shown = card(1, first[1], PAPER, [1, 2, 3, 5, 9], "Aims at rule 1")
-    assert shown["label"].endswith("(2.7 m off cover 1, to keep 2 m clear)")
+    assert shown["label"].endswith("(2.7 m off the low cover right of spawn B, to keep 2 m clear)")
     assert card(1, first[0], PAPER, [1, 2, 3, 5, 9], "x")["label"] == "Move spawn B 6 m right"
 
 

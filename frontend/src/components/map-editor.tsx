@@ -69,9 +69,18 @@ export function MapEditor({
   baseUrl,
   check,
   photoUrl,
+  untouchedHint,
+  cancelRef,
+  onSavingChange,
 }: {
   /** A blank map has no markers yet, so it is a draft; Save stays off until A, B and X are placed. */
   layout: Draft;
+  /** Called when a save starts and when it ends, for buttons elsewhere that must wait. */
+  onSavingChange?: (saving: boolean) => void;
+  /** Filled with the Cancel action (asks first when there are edits), for a button elsewhere on the page. */
+  cancelRef?: { current: (() => void) | null };
+  /** Shown until the first edit, for a map that starts with something drawn. */
+  untouchedHint?: string;
   /** The sheet picture to trace, as wide as the map; no controls show when it does not load. */
   photoUrl?: string;
   baseUrl?: string;
@@ -114,9 +123,15 @@ export function MapEditor({
   }
 
   function cancel() {
+    if (saving) return;
     if (dirty) setAsking(true);
     else onCancel();
   }
+
+  useEffect(() => {
+    if (cancelRef) cancelRef.current = cancel;
+  });
+  useEffect(() => onSavingChange?.(saving), [saving, onSavingChange]);
 
   const whole = toLayout(draft);
   const saveNote = lockReason ?? (whole ? null : "Place A, B and X first.");
@@ -263,7 +278,11 @@ export function MapEditor({
         </div>
       </TooltipProvider>
 
-      {empty && <p className="text-sm text-muted-foreground">Pick a tool and click on the map to start.</p>}
+      {(empty || (!dirty && untouchedHint)) && (
+        <p className="text-sm text-muted-foreground">
+          Pick a tool and click on the map to start.{!empty && !dirty && untouchedHint ? ` ${untouchedHint}` : ""}
+        </p>
+      )}
 
       <div inert={saving} className="grid gap-3 @3xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex min-w-0 flex-col gap-3">

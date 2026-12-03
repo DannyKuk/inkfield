@@ -32,7 +32,7 @@ Decided in #362 (part of #84); updated in #467 for the Ink studio direction (bel
 - **Two shades off the mockups**, so the checks below still pass: light `should` is `#c97006` (mockup `#d97706`: 2.76 on the new grey table, 2.89 on the map), and `change` is `#c72c82` light, `#e04a92` dark (mockup `#c0267a` / `#f0559c`: 2.97 / 2.71 against the wall ink). Same hues, slightly darker or lighter.
 - **The table is not paper any more.** On the 2D map, the marker halos and the should badge now fill with `card`, not `background`; other `fill-background` uses (editor handles, the ghost marker on change maps) move with their screens.
 - **Should badge:** dashed amber edge with ink text, since amber text is under 4.5 on paper.
-- **3D hints** sit on a `background/90` chip, since the sky follows the scene, not the theme.
+- **3D hints** sit on a paper chip (`card`, ink edge), like every sheet; the ink model itself takes its colours from the tokens (#472).
 
 | Token | Light | Dark |
 |---|---|---|

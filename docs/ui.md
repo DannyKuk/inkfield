@@ -67,7 +67,7 @@ The app shell from #36, filled in.
 
 ## 1. Upload and sample picker (#76)
 
-Purpose: start a run from a photo of a sketch or one of the two samples.
+Purpose: start a run from a photo of a sketch or one of the two samples. The sketch below is the first version; the current layout is in "Start and draw pages (#468)".
 
 ```
 +--------------------------------------------------------------------+
@@ -85,7 +85,7 @@ Purpose: start a run from a photo of a sketch or one of the two samples.
 |  Or try a sample                                                   |
 |  +---------------------------+   +---------------------------+     |
 |  | [thumb: whiteboard-sketch]|   | [thumb: tablet-sketch]    |     |
-|  | Whiteboard sketch         |   | Digital sketch            |     |
+|  | Whiteboard sketch         |   | Tablet sketch             |     |
 |  | [ Use this sample ]       |   | [ Use this sample ]       |     |
 |  +---------------------------+   +---------------------------+     |
 |                                                                    |
@@ -249,11 +249,18 @@ Purpose: look around and walk through the built map.
 
 - **Components:** Card (panel), ToggleGroup (Orbit / Walk; theme), Button, Skeleton, Progress, Alert. Canvas from react-three-fiber + drei (#37).
 - Theme names come from the scene stage (#11); the buttons show them in plain English (Industrial, Desert).
-- **Empty:** before Scene finishes: "The 3D map appears when the scene is built."
-- **Loading:** Skeleton with "Building the 3D scene…" while Scene runs; then "Loading model…" with Progress while the `.glb` downloads.
-- **Error:** Alert: "The 3D scene couldn't be built" (Scene stage failed) or "The model didn't load" with [ Try again ]; the 2D map still works.
-- **Out of date:** "The 3D map is for an earlier version of the map." when the scene was built from an older layout version than the run's newest.
-- **Built (#80):** `ThreePanel` (`three-panel.tsx`) turns the scene stage of the events (`deriveTimeline`) into the empty, building and failed states, fetches `GET /runs/{id}/scene` and `GET /runs/{id}` once the stage is done (on load too, since the stream replays), and loads `ThreeViewer` only when the scene's `layout_version` is the run's newest `versions[].version` (a dynamic import, so three.js stays out of the first bundle). The scene stage builds every theme, so the theme buttons come straight from the answer (`themes`, the layout's own theme first) and switching downloads that theme's `.glb` once; the model on screen stays while the next one loads. The `.glb` downloads with `GLTFLoader` outside the canvas, so the Progress bar is plain DOM; the API exposes `Content-Length` to the browser for the percentage, else the bar is indeterminate. Orbit starts above the map looking in from the bottom edge. Walk starts at spawn A (the node named `spawn_a` in the file) at 1.7 m eye height facing the middle of the map, at 4 m/s, and stops at walls and cover (one ray at 0.5 m, 0.35 m body radius, each axis alone so it slides along walls; the floor and markers are not solid). It moves only while the pointer is locked; Esc unlocks and brings back the "click to start" hint. Orbit renders on demand, Walk every frame. Lights are a hemisphere and one sun, and the background is the theme's `sky` colour from `GET /runs/{id}/scene` (the files carry no lights or sky).
+- **Empty:** before Read finishes, the empty graph-paper table with "The model appears here once the map is read." (#472)
+- **Loading:** from Read on the ink model is there; while Scene runs a sheet over it says "Building the 3D scene…"; picking Industrial or Desert shows "Loading the Industrial model…" with Progress while the `.glb` downloads.
+- **Error:** "The 3D scene couldn't be built" (with the reason) or "The themed scenes didn't load" with [ Try again ], over the ink model, which keeps working, as does the 2D map. "The map couldn't be loaded." (no model yet) or "The map couldn't be refreshed" (an older model on screen), each with [ Try again ].
+- **Out of date:** "The themed scenes are for an earlier version of the map." when the scene was built from an older layout version than the run's newest; the ink model shows the newest.
+- **Built (#80):** `ThreePanel` (`three-panel.tsx`) turns the scene stage of the events (`deriveTimeline`) into the empty, building and failed states, fetches `GET /runs/{id}/scene` and `GET /runs/{id}` once the stage is done (on load too, since the stream replays), and hands the scene to `ThreeViewer` only when its `layout_version` is the run's newest `versions[].version` (the viewer is a dynamic import, so three.js stays out of the first bundle). The scene stage builds every theme, so the themed looks come straight from the answer (`themes`) and switching downloads that theme's `.glb` once per layout version; the model on screen stays while the next one loads. The `.glb` downloads with `GLTFLoader` outside the canvas, so the Progress bar is plain DOM; the API exposes `Content-Length` to the browser for the percentage, else the bar is indeterminate. Orbit starts above the map looking in from the bottom edge. Walk starts at spawn A (the node named `spawn_a` in the file) at 1.7 m eye height facing the middle of the map, at 4 m/s, and stops at walls and cover (one ray at 0.5 m, 0.35 m body radius, each axis alone so it slides along walls; the floor and markers are not solid). It moves only while the pointer is locked; Esc unlocks and brings back the "click to start" hint. Orbit renders on demand, Walk every frame. Lights are a hemisphere and one sun, and the background is the theme's `sky` colour from `GET /runs/{id}/scene` (the files carry no lights or sky).
+- **Scene look (#472, Ink studio):** the look switch is **Ink / Industrial / Desert**; Ink, the default, is drawn in the browser from the layout, so it shows from Read on (decision and shapes: [scene.md](decisions/scene.md#the-ink-model-472)).
+  - **Ink look:** flat fills, tops in paper (`card`) and sides a 20 % mix toward `primary`, with ink (`foreground`) edges as 1.4 px fat lines in one draw call. Each marker is a tinted disc, a pin and a lettered badge (A, B, X) that keeps its size on screen, in the 2D map's marker colours (700 light, 500 dark). Ink materials skip tone mapping so the colours are the tokens'. The canvas is transparent over the `bg-graph` table, so light mode is ink on graph paper and dark mode a blueprint; the palette is read from the CSS tokens and redrawn when the `dark` class changes.
+  - **Kill zones on the model**, on by default with a Kill zones toggle (the 2D plan keeps them off by default, #469): the playtest's cells as tinted floor squares, opacity as on the 2D map, on every look; only when the playtest is for the newest layout.
+  - **Chrome:** the controls float over the model as paper pieces: Orbit / Walk / Top, the look switch (Industrial and Desert shown off until the scene stage has built them), and on the right Kill zones, Download .glb (themed looks only), Download layout JSON and Fullscreen. Fullscreen puts the viewer itself fullscreen; Esc or Exit fullscreen comes back; there is no button where the browser has no fullscreen (iPhone Safari). A new question leaves fullscreen, since its dialog opens outside the viewer. Top looks straight down. Orbit and Top step back on a narrow view until the map's width fits. Hints and notices are paper chips and sheets (`card`, ink edge), bottom centre and top centre.
+  - **Size:** the viewer fills whatever box it gets (`h-full`, with `min-h-64` so it never collapses); the run-view shell (#469) gives it the size.
+  - The scene's note ("No more rounds: rule 9 still fails…") is no longer repeated above the view; the rules sheet shows the failing rules.
+  - **Left for later:** handwritten notes anchored on the model and "My sketch on the floor" in the mockup are not built here.
 
 ## 6. Fix-round approval cards (#16)
 
@@ -412,3 +419,9 @@ The user's answers on the Ink studio mockups. They replace #98 decisions 1 and 2
 4. **Look switch:** Ink / Industrial / Desert. Ink is the model's line-drawing look, separate from the sketch theme (#458).
 5. **Without WebGL:** the 2D plan becomes the run view's background, with a short note that 3D needs WebGL.
 6. **Kept as drawn:** kill zones off by default on the plan (on for the model), the empty graph-paper table before Read, and the plain failure messages per kind (#532).
+
+### Start and draw pages (#468)
+
+- **Start:** a headline and the ink model of the whiteboard sample with the photo it was drawn from (`hero-model.tsx`, the same 80 × 60 m map as the sample), then one row of ways in: drop or choose a photo, the two samples, Draw a map. On a 1440 × 900 laptop all three ways, and Draw a map in the header and the hero, are above the fold. The whole page takes a dropped file and shows a dashed frame while one is dragged over. Upload and samples start a run as before.
+- **Theme button:** a click before the page has loaded its code did nothing (seen as a "first click lost", most often in dev, where the first compile reloads the page). A small listener in the theme script serves the button until it marks itself ready (`data-ready`); the two never both toggle.
+- **Draw:** a new map starts with four outline walls along its edge, so the Openings step offers fences only for the sides the user erases (before, it offered a low fence along the whole edge). The editor canvas is capped to the window height (`100dvh` minus the chrome) so the 80 × 60 m map fits a 1440 × 900 window without scrolling. The header says "new map · not saved" and has Back to start, which asks first when there are edits (the same dialog as Cancel).

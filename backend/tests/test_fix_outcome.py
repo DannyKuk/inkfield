@@ -71,10 +71,8 @@ def test_rule_ids_and_numbers_together():
 
 def test_first_two_rules_give_their_reason_the_rest_only_the_name():
     msg = round_outcome([REAL[3], REAL[5], REAL[9]], play()).message
-    assert (
-        "rule 3 still fails (An enemy from spawn B reaches a spot that sees spawn A in only" in msg
-    )
-    assert "in only 0.0 s (needs 5.0 s)); rule 5 still fails" in msg
+    assert "rule 3 still fails (An enemy sees spawn A right from spawn B (needs 5.0 s)); " in msg
+    assert "rule 5 still fails" in msg
     assert X in msg
     assert "rule 9 still fails (Passages wide enough)" in msg
 

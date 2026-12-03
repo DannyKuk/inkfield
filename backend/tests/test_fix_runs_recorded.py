@@ -25,7 +25,7 @@ def run(name: str, tmp_path: Path, **kw) -> FixRun:
     return fix_run(load_map(name), replay_settings(data_dir=tmp_path / "data"), **kw)
 
 
-PAPER_COST, NO_COVER_COST, X_NEAR_B_COST = 0.014112, 0.021881, 0.009597
+PAPER_COST, NO_COVER_COST, X_NEAR_B_COST = 0.014112, 0.022232, 0.009879
 
 
 def in_band(step: Step) -> bool:
@@ -72,16 +72,16 @@ def test_no_cover_on_a_is_fair_after_adding_covers_and_two_walls(tmp_path):
     assert done.cost_usd == pytest.approx(NO_COVER_COST, abs=1e-6)
 
 
-def test_x_near_b_is_fair_after_moving_spawn_a_and_x(tmp_path):
+def test_x_near_b_is_fair_after_moving_x(tmp_path):
     done = run("x-near-b", tmp_path)
     steps = done.steps
-    assert [round(s.gap, 1) for s in steps] == [33.9, 10.2, 0.4]
-    assert steps[1].approved == "Move spawn A 1.5 m right and 1 m down"
-    assert steps[2].approved == "Move X 10 m left and 4.5 m up"
+    assert [round(s.gap, 1) for s in steps] == [33.9, 33.9, 1.7]
+    assert steps[1].problem == "no_safe_change" and steps[1].approved is None
+    assert steps[2].approved == "Move X 9 m left"
     assert steps[-1].goal_met and in_band(steps[-1])  # no round 3 or 4
     assert load_map("x-near-b")["walls"] == steps[-1].layout["walls"]
     assert (done.status, done.note) == (RunStatus.DONE, None)
-    assert sum(s.requests for s in steps) == 18
+    assert sum(s.requests for s in steps) == 15
     assert done.cost_usd == pytest.approx(X_NEAR_B_COST, abs=1e-6)
 
 
@@ -89,7 +89,7 @@ def test_x_near_b_replays_unchanged_with_memory_on_and_an_empty_store(tmp_path):
     folder = tmp_path / "fix-memory"
     memory = FixMemory(folder, FakeEmbedder)
     done = run("x-near-b", tmp_path, memory=memory)
-    assert sum(s.requests for s in done.steps) == 18  # every request is the recorded one
+    assert sum(s.requests for s in done.steps) == 15  # every request is the recorded one
     assert done.cost_usd == pytest.approx(X_NEAR_B_COST, abs=1e-6)
-    # Round 1's fix is stored mid-run; the lookup before round 2 changes no request.
-    assert FixStore(folder, FakeEmbedder()).count() == 2
+    # Round 2's fix is stored; the lookup before it changes no request.
+    assert FixStore(folder, FakeEmbedder()).count() == 1

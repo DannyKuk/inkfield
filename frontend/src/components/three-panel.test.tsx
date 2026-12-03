@@ -13,12 +13,14 @@ vi.mock("@/components/three-viewer", () => ({
     runId,
     scene,
     layout,
+    barriers,
     killZones,
     notice,
   }: {
     runId: string;
     scene: Scene | null;
     layout: { version: number } | null;
+    barriers: unknown[] | null;
     killZones: KillZones | null;
     notice: ReactNode;
   }) => {
@@ -29,6 +31,7 @@ vi.mock("@/components/three-viewer", () => ({
           {runId} {scene ? `${scene.theme} ${scene.themes.map((t) => t.name).join(",")}` : "no-scene"}
         </div>
         <span data-testid="layout-version">{layout ? layout.version : "none"}</span>
+        <span data-testid="barriers">{barriers ? barriers.length : "none"}</span>
         <span data-testid="kill-zones">{killZones ? killZones.counts.flat().join(",") : "none"}</span>
         {notice}
       </div>
@@ -56,10 +59,11 @@ interface Server {
   layout?: { version: number } | null;
   scenes?: (Scene | "fail")[];
   playtest?: { layout_version: number; kill_zones: KillZones } | null;
+  check?: { layout_version: number; barriers?: unknown[] } | null;
 }
 
 // The run has layout versions 1 and 2 unless a test says otherwise.
-function serve({ versions = [{ version: 1 }, { version: 2 }], layout = { version: 1 }, scenes = [], playtest = null }: Server) {
+function serve({ versions = [{ version: 1 }, { version: 2 }], layout = { version: 1 }, scenes = [], playtest = null, check = null }: Server) {
   const notFound = () => new Response(JSON.stringify({ error: { code: "not_ready", message: "no" } }), { status: 404 });
   const fetchMock = vi.fn<typeof fetch>(async (input) => {
     const url = String(input);
@@ -68,6 +72,7 @@ function serve({ versions = [{ version: 1 }, { version: 2 }], layout = { version
       const next = scenes.shift();
       return next === "fail" || next === undefined ? notFound() : new Response(JSON.stringify(next));
     }
+    if (url.endsWith("/check") && check) return new Response(JSON.stringify(check));
     if (url.endsWith("/playtest") && playtest) return new Response(JSON.stringify(playtest));
     return notFound();
   });
@@ -191,6 +196,22 @@ test("kill zones from an older layout are left out", async () => {
   await screen.findByTestId("viewer");
   await waitFor(() => expect(fetchMock.mock.calls.some((c) => String(c[0]).endsWith("/playtest"))).toBe(true));
   expect(screen.getByTestId("kill-zones")).toHaveTextContent("none");
+});
+
+const FENCE = [[[0, 0], [5, 0]]];
+
+test("the map's barriers reach the viewer when the check was of the newest layout", async () => {
+  serve({ versions: [{ version: 1 }], check: { layout_version: 1, barriers: FENCE } });
+  render(<ThreePanel runId="r1" events={[read, done("check")]} />);
+  await waitFor(() => expect(screen.getByTestId("barriers")).toHaveTextContent("1"));
+});
+
+test("barriers of an older layout, or a check without any, are left out", async () => {
+  const fetchMock = serve({ versions: [{ version: 1 }, { version: 2 }], check: { layout_version: 1, barriers: FENCE } });
+  render(<ThreePanel runId="r1" events={[read, done("check")]} />);
+  await screen.findByTestId("viewer");
+  await waitFor(() => expect(fetchMock.mock.calls.some((c) => String(c[0]).endsWith("/check"))).toBe(true));
+  expect(screen.getByTestId("barriers")).toHaveTextContent("none");
 });
 
 test("after an edit the scene of the older layout is put away until a new one is built", async () => {

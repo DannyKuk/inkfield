@@ -7,7 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { createApi, type RunEvent, type Scene } from "@/lib/api";
-import { currentPlaytest, currentScene } from "@/lib/map-2d";
+import { currentCheck, currentPlaytest, currentScene } from "@/lib/map-2d";
 import { deriveTimeline } from "@/lib/run-stages";
 import { useRunResults } from "@/lib/use-run-results";
 
@@ -92,6 +92,7 @@ export function ThreePanel({ runId, events }: { runId: string; events: readonly 
   const layout = results.layout.data?.layout ?? null;
   const versions = results.layout.data?.versions ?? [];
   const playtest = currentPlaytest(results.playtest.data, versions);
+  const barriers = currentCheck(results.check.data, versions)?.barriers ?? null;
   // The layout can move on (an edit) after the scene was fetched; an older scene is not shown then.
   // Only versions just fetched can say so: a pending or failed refresh may still hold older ones.
   const settled = !results.layout.loading && !results.layout.failed;
@@ -162,6 +163,7 @@ export function ThreePanel({ runId, events }: { runId: string; events: readonly 
           runId={runId}
           scene={scene ?? null}
           layout={layout}
+          barriers={barriers}
           killZones={playtest?.kill_zones ?? null}
           notice={
             <>

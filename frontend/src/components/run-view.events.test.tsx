@@ -202,7 +202,7 @@ test("the strip follows the round and hands over to the question in one step", a
   );
   expect(screen.getByRole("heading", { name: "Fix round 1 of 4: Spawns" })).toBeInTheDocument();
   expect(screen.getByText("option 2 of 3, 400 of 600 bot rounds")).toBeInTheDocument();
-  expect(document.querySelector("main")).toHaveAttribute("data-layout", "tray"); // docked under the model, not in the strip
+  expect(document.querySelector("main")).toHaveAttribute("data-layout", "model"); // the model keeps its place under the floating card
 
   es.emit("stage_finished", { stage: "propose_fixes" }, 3);
   es.emit("stage_started", { stage: "approve" }, 4);
@@ -210,10 +210,51 @@ test("the strip follows the round and hands over to the question in one step", a
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
   es.emit("question", fixQuestion("q1"), 5);
-  expect(await screen.findAllByTestId("fix-card")).toHaveLength(2); // in the tray, not a dialog
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  // The strip is gone: the title is the cards' alone.
+  expect(await screen.findAllByTestId("fix-card")).toHaveLength(2); // in a dialog over the map
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  // The waiting card is gone: the title is the cards' alone.
   expect(screen.getAllByText("Fix round 1 of 4: Spawns")).toHaveLength(1);
+});
+
+const press = (key: string) => fireEvent.keyDown(document.body, { key });
+
+test("Hide to see the map leaves a pill on the map, and Show options brings the same cards back", async () => {
+  render(<RunView runId="r1" />);
+  const es = source();
+  es.emit("stage_started", { stage: "approve" }, 1);
+  es.emit("question", fixQuestion("q1"), 2);
+  expect(await screen.findAllByTestId("fix-card")).toHaveLength(2);
+  expect(screen.getByRole("button", { name: "Hide to see the map" })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Hide to see the map" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.queryAllByTestId("fix-card")).toHaveLength(0);
+  const pill = screen.getByRole("region", { name: "Fix round waiting for you" });
+  expect(pill).toHaveTextContent("Fix round 1 of 4: Spawns · 2 options");
+  // The strip keeps its height: no extra line under it for a round.
+  expect(screen.queryByRole("button", { name: "Answer question" })).not.toBeInTheDocument();
+
+  fireEvent.click(within(pill).getByRole("button", { name: "Show options" }));
+  expect(await screen.findAllByTestId("fix-card")).toHaveLength(2);
+  expect(screen.queryByRole("region", { name: "Fix round waiting for you" })).not.toBeInTheDocument();
+});
+
+test("Esc hides the round's dialog, and the keys 1-3 and S do nothing while the map is shown", async () => {
+  render(<RunView runId="r1" />);
+  const es = source();
+  es.emit("stage_started", { stage: "approve" }, 1);
+  es.emit("question", fixQuestion("q1"), 2);
+  fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  press("s");
+  press("1");
+  expect(answers()).toHaveLength(0);
+
+  fireEvent.click(screen.getByRole("button", { name: "Show options" }));
+  await screen.findAllByTestId("fix-card");
+  press("s");
+  await waitFor(() => expect(answers()).toHaveLength(1));
+  expect(JSON.parse(answers()[0][1].body)).toEqual({ interrupt_id: "q1", answer: "skip" });
 });
 
 test("Stop fixing waits for the round, then answers its question with stop and no dialog", async () => {

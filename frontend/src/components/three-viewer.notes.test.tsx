@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ThreeViewer from "./three-viewer";
 import type { RuleResult } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
+import { ClearanceContext } from "@/lib/model-clearance";
 
 vi.mock("@/lib/use-sketch-floor", async (original) => ({
   ...(await original<typeof import("@/lib/use-sketch-floor")>()),
@@ -64,6 +65,35 @@ test("the list docks top-left under the toolbar, above the dots and clear of the
   expect(Number.parseFloat(dock.style.top)).toBeGreaterThan(32); // under the toolbar's first row
   expect(screen.getByTestId("ink-dots")).toHaveClass("z-10");
   expect(scene()).toHaveAttribute("data-column", "true");
+});
+
+test("it tells the shell where the toolbar and the notes list end, so the sheets start below them", () => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ height: 40 } as DOMRect);
+  const report = vi.fn();
+  const { rerender } = render(
+    <ClearanceContext.Provider value={report}>
+      <ThreeViewer runId="r1" layout={LAYOUT} rules={RULES} />
+    </ClearanceContext.Provider>,
+  );
+  // Toolbar 40 + 16: the right side clears it; the left side also clears the 40 px list and a gap.
+  expect(report).toHaveBeenLastCalledWith({ left: 104, right: 56 });
+
+  // Rules gone for a moment (a card preview): the list's room is kept, so the sheet below it stays put.
+  rerender(
+    <ClearanceContext.Provider value={report}>
+      <ThreeViewer runId="r1" layout={LAYOUT} rules={null} />
+    </ClearanceContext.Provider>,
+  );
+  expect(report).toHaveBeenLastCalledWith({ left: 104, right: 56 });
+
+  // Notes switched off: the room is given back.
+  rerender(
+    <ClearanceContext.Provider value={report}>
+      <ThreeViewer runId="r1" layout={LAYOUT} rules={RULES} />
+    </ClearanceContext.Provider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Notes" }));
+  expect(report).toHaveBeenLastCalledWith({ left: 56, right: 56 });
 });
 
 test("musts come first on the list, whatever order the rules came in", () => {

@@ -39,9 +39,11 @@ interface FixRoundCardsProps {
   onAnswer: (answer: string) => void;
   /** Called with the card the pointer or focus is on (its After layout), or null to show the map as it is. */
   onPreview?: (preview: ModelPreview | null) => void;
+  /** Adds a button that hides the dialog the cards are in, to see the map. */
+  onHide?: () => void;
 }
 
-// Cards stay map-sized: one or two options do not stretch across the tray.
+// Cards stay map-sized: one or two options do not stretch across the sheet.
 const COLUMNS = {
   1: "md:grid-cols-[minmax(0,24rem)]",
   2: "md:grid-cols-[repeat(2,minmax(0,24rem))]",
@@ -112,7 +114,7 @@ function useRoundKeys({
       if (paused || event.defaultPrevented || event.repeat) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if ((event.target as HTMLElement | null)?.closest?.(TYPING)) return;
-      // The tray is not modal: walking the model (S is back) and the editor over it keep their keys.
+      // Walking the model (S is back) and the editor over the dialog keep their keys.
       if (document.pointerLockElement || root.current?.closest("[hidden]")) return;
       if (event.key === "s" || event.key === "S") {
         event.preventDefault();
@@ -139,8 +141,8 @@ function Key({ children }: { children: ReactNode }) {
   );
 }
 
-/** The fix-round question as a tray of cards, one per option; approving sends the option's id. */
-export function FixRoundCards({ question, runId, sending, failed, onAnswer, onPreview }: FixRoundCardsProps) {
+/** The fix-round question as a sheet of cards, one per option; approving sends the option's id. */
+export function FixRoundCards({ question, runId, sending, failed, onAnswer, onPreview, onHide }: FixRoundCardsProps) {
   const rules = useRules(runId);
   const [selected, setSelected] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -189,6 +191,14 @@ export function FixRoundCards({ question, runId, sending, failed, onAnswer, onPr
       <Sheet
         title={title}
         meta={problem ? "the map stays as it was" : `${options.length} ${options.length === 1 ? "option" : "options"}`}
+        actions={
+          onHide && (
+            <Button variant="outline" size="sm" aria-keyshortcuts="Escape" onClick={onHide}>
+              Hide to see the map
+              <Key>Esc</Key>
+            </Button>
+          )
+        }
         className="w-full"
       >
         <div ref={root} className="flex flex-col gap-3 p-3.5">

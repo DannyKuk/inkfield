@@ -12,6 +12,7 @@ import { WallLine } from "@/components/map-shapes";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { FixRoundQuestion, OpeningsQuestion, Question } from "@/lib/api";
+import type { ModelPreview } from "@/lib/card-preview";
 import {
   areaOf,
   candidates,
@@ -43,13 +44,12 @@ interface QuestionDialogProps {
   onAnswer: (answer: string) => void;
   /** The run, for the rule names on the fix-round cards. */
   runId?: string;
+  /** The fix-round card the pointer is on, for the 3D model behind the dialog. */
+  onPreview?: (preview: ModelPreview | null) => void;
 }
 
-/**
- * A question as a modal; it stays open until answered, Esc only hides it.
- * Fix rounds sit in the tray under the model; they come here only while the editor covers the tray.
- */
-export function QuestionDialog({ question, open, onOpenChange, runId, ...rest }: QuestionDialogProps) {
+/** A question as a modal; it stays open until answered, Esc only hides it. The round's cards are wide, under the header. */
+export function QuestionDialog({ question, open, onOpenChange, runId, onPreview, ...rest }: QuestionDialogProps) {
   const kind = questionKind(question);
   const cards = kind === "fix_round" || kind === "openings";
   return (
@@ -58,7 +58,7 @@ export function QuestionDialog({ question, open, onOpenChange, runId, ...rest }:
         showCloseButton={!cards}
         className={cn(
           "max-h-[90vh] overflow-y-auto sm:max-w-xl",
-          cards && "border-0 bg-transparent p-0 shadow-none sm:max-w-5xl",
+          cards && "top-22 max-h-[calc(100dvh-7rem)] -translate-y-0 border-0 bg-transparent p-0 shadow-none sm:max-w-[70rem]",
         )}
       >
         {/* The key gives each question fresh choices. */}
@@ -67,6 +67,8 @@ export function QuestionDialog({ question, open, onOpenChange, runId, ...rest }:
             key={question.interrupt_id}
             question={question as FixRoundQuestion | OpeningsQuestion}
             runId={runId}
+            onHide={() => onOpenChange(false)}
+            onPreview={onPreview}
             {...rest}
           />
         ) : kind === "letters" ? (

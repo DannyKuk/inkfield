@@ -33,10 +33,19 @@ function pickWall(d: Draft, at: Point, view: View): Item | null {
   return hit === null ? null : { kind: "wall", wall: hit };
 }
 
-/** A cover as thin as a fence, picked from its edge like a wall line; thicker covers only from inside. */
+/** A 4-corner cover as narrow as a fence (its narrowest width, not one short edge); wider covers are picked from inside only. */
 function isThin(points: Point[]): boolean {
+  if (points.length !== 4) return false;
   const limit = 2 * FENCE_HALF_M + 0.01;
-  return points.some((p, i) => dist(p, points[(i + 1) % points.length]) <= limit);
+  // mean distance of the opposite side's two corners from this side's line
+  const width = (i: number) => {
+    const [a, b] = [points[i], points[(i + 1) % 4]];
+    const len = dist(a, b);
+    if (len === 0) return Infinity;
+    const off = (c: Point) => Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / len;
+    return (off(points[(i + 2) % 4]) + off(points[(i + 3) % 4])) / 2;
+  };
+  return Math.min(width(0), width(1), width(2), width(3)) <= limit;
 }
 
 /** What a press with the Select tool takes: marker, then wall end or cover corner, then wall line, then inside a cover, then a cover edge within reach. */

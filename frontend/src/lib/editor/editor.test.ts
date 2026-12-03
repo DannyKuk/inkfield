@@ -1045,6 +1045,12 @@ describe("Select on a thin fence", () => {
     expect(pickItem(d, [30.5, 25], view)).toBeNull();
   });
 
+  test("a large cover with one short edge is not picked from outside", () => {
+    const d = map({ covers: [{ points: [[20, 20], [30, 20], [30, 20.3], [20, 28]], height: "full" }] });
+    expect(pickItem(d, [25, 19.5], view)).toBeNull();
+    expect(pickItem(d, [25, 23], view)).toEqual({ kind: "cover", cover: 0 });
+  });
+
   test("a wall line still wins over a fence edge in reach", () => {
     const d = { ...fenceMap([10, 10], [30, 10]), walls: [wall([5, 11.5], [40, 11.5])] };
     expect(pickItem(d, [20, 10.9], view)).toEqual({ kind: "wall", wall: 0 });

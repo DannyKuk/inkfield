@@ -251,7 +251,8 @@ export interface RoundFrames {
   /** `frames[k][i]`: bot `i` in frame `k`. */
   frames: Point2[][];
   shots: { frame: number; shooter: number; target: number; hit: boolean }[];
-  kills: { frame: number; bot: number; pos: Point2 }[];
+  /** `by`: the bot whose hit took its last HP. */
+  kills: { frame: number; bot: number; pos: Point2; by?: number | null }[];
 }
 
 export type SceneFile = "glb" | "preview";

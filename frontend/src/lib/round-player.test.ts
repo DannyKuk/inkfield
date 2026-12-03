@@ -90,6 +90,18 @@ test("in crossfire the kill goes to the shooter whose hit landed in the death fr
   expect(roundLog(crossfire).find((l) => l.kind === "kill")?.text).toBe("A1 takes out B1 (rush)");
 });
 
+test("a kill's own `by` wins over any hit that shares its frame", () => {
+  // Two hits on B1 land in the death frame once frames are sampled; `by` says which was lethal.
+  const sampled = {
+    ...ROUND,
+    shots: [{ frame: 3, shooter: 1, target: 2, hit: true }, ...ROUND.shots],
+    kills: ROUND.kills.map((k) => (k.bot === 2 ? { ...k, by: 0 } : k)),
+  };
+  expect(roundLog(sampled).find((l) => l.kind === "kill")?.text).toBe("A1 takes out B1 (rush)");
+  const other = { ...sampled, kills: sampled.kills.map((k) => (k.bot === 2 ? { ...k, by: 1 } : k)) };
+  expect(roundLog(other).find((l) => l.kind === "kill")?.text).toBe("A2 takes out B1 (rush)");
+});
+
 test("the log up to a time is what has happened by then", () => {
   const log = roundLog(ROUND);
   expect(logUpTo(log, 1.9)).toEqual([]);

@@ -1,5 +1,6 @@
 import { CylinderGeometry, Group, Mesh, MeshBasicMaterial, type Object3D } from "three";
 import type { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import type { RoundFrames } from "@/lib/api";
 import { disposeModel, fatLines, mixHex, type InkPalette } from "@/lib/ink-model";
 import { activeShots, snapshotAt } from "@/lib/round-player";
@@ -79,8 +80,14 @@ export function buildRoundOverlay(round: RoundFrames, palette: InkPalette): Roun
     sight = [];
   };
 
-  /** The last TRAIL_S seconds of each live bot as a line that fades into the paper. */
-  function trailLines(t: number, alive: boolean[]): LineSegments2 | null {
+  // One line object and material for the whole round: a new vertex-colour material every frame would recompile its shader.
+  const trail = width(fatLines([0, 0, 0, 0, 0, 0], "#ffffff", "trail"), TRAIL_PX); // white: the vertex colours are the colour
+  (trail.material as unknown as { vertexColors: boolean }).vertexColors = true;
+  trail.visible = false;
+  group.add(trail);
+
+  /** The last TRAIL_S seconds of each live bot, fading into the paper; only the geometry is replaced. */
+  function moveTrail(t: number, alive: boolean[]) {
     const samples = Array.from({ length: TRAIL_STEPS + 1 }, (_, j) => snapshotAt(round, Math.max(0, t - (TRAIL_S * j) / TRAIL_STEPS)));
     const [positions, colors]: number[][] = [[], []];
     round.bots.forEach((bot, i) => {
@@ -92,12 +99,13 @@ export function buildRoundOverlay(round: RoundFrames, palette: InkPalette): Roun
         colors.push(...trailColour[bot.side][k + 1], ...trailColour[bot.side][k]);
       }
     });
-    if (!positions.length) return null;
-    const lines = width(fatLines(positions, "#ffffff", "trail"), TRAIL_PX); // white: the vertex colours are the colour
-    lines.geometry.setColors(colors);
-    (lines.material as unknown as { vertexColors: boolean }).vertexColors = true;
-    lines.material.needsUpdate = true;
-    return lines;
+    trail.visible = positions.length > 0;
+    if (!trail.visible) return;
+    trail.geometry.dispose();
+    const geometry = new LineSegmentsGeometry();
+    geometry.setPositions(positions);
+    geometry.setColors(colors);
+    trail.geometry = geometry;
   }
 
   return {
@@ -117,8 +125,7 @@ export function buildRoundOverlay(round: RoundFrames, palette: InkPalette): Roun
         const [from, to] = [now.positions[shot.shooter], now.positions[shot.target]];
         (shot.hit ? hits : misses).push(from[0], SIGHT_HEIGHT_M, from[1], to[0], SIGHT_HEIGHT_M, to[1]);
       }
-      const trails = trailLines(t, now.alive);
-      if (trails) sight.push(trails);
+      moveTrail(t, now.alive);
       if (misses.length) sight.push(width(fatLines(misses, miss, "sight_miss"), 1.2));
       if (hits.length) sight.push(width(fatLines(hits, palette.zone, "sight_hit"), 2.4));
       for (const line of sight) group.add(line);

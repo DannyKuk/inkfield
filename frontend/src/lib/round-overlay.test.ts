@@ -1,4 +1,4 @@
-import type { Group, Object3D } from "three";
+import type { Group, Mesh, Object3D } from "three";
 import { expect, test } from "vitest";
 import { LIGHT_INK } from "./ink-model";
 import { buildRoundOverlay } from "./round-overlay";
@@ -45,15 +45,17 @@ test("sight lines are there for a shot's moment, hits apart from misses, then go
   expect(named(group, "sight_hit")).toHaveLength(0);
 });
 
-test("a bot that moves leaves a trail, and old trails are freed", () => {
+test("a bot that moves leaves a trail, drawn by one line and material that are kept", () => {
   const { group, update } = buildRoundOverlay(ROUND, LIGHT_INK);
+  const [trail] = named(group, "trail") as Mesh[];
+  const material = trail.material;
   update(0);
-  expect(named(group, "trail")).toHaveLength(0);
+  expect(trail.visible).toBe(false);
   update(2);
-  expect(named(group, "trail")).toHaveLength(1); // A1 and B1 walked; one line holds them all
+  expect(trail.visible).toBe(true); // A1 and B1 walked; one line holds them all
   const before = group.children.length;
-  for (const t of [2.1, 2.2, 2.3]) update(t);
-  expect(group.children.length).toBe(before); // rebuilt, not piled up
-  update(4);
-  expect(named(group, "trail")).toHaveLength(1); // A1 still walks
+  for (const t of [2.1, 2.2, 2.3, 4]) update(t);
+  expect(named(group, "trail")).toEqual([trail]);
+  expect(trail.material).toBe(material); // a new material would recompile its shader every frame
+  expect(group.children.length).toBeLessThanOrEqual(before);
 });

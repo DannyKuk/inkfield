@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from threading import Lock
 
 from app.bots.playtest import _kept_arenas, round_seeds
-from app.bots.sim import DT, RoundResult, play_round
+from app.bots.sim import DT, HP, RoundResult, play_round
 from app.layout import Layout
 
 MAX_FRAMES = 200  # a round has up to 360 ticks; a long one is sampled at every second tick or so
@@ -46,7 +46,9 @@ class RoundFrames:
     bots: list[BotTrack]
     frames: list[list[Point]]  # frames[k][bot], metres on the drawing
     shots: list[tuple[int, int, int, bool]]  # frame, shooter bot, target bot, hit
-    kills: list[tuple[int, int, Point]]  # frame, bot, where it died
+    kills: list[
+        tuple[int, int, Point, int | None]
+    ]  # frame, bot, where it died, bot that landed the lethal hit
 
 
 def parse_id(round_id: str, rounds: int) -> tuple[bool, int] | None:
@@ -112,6 +114,19 @@ def _rounded(point: Point) -> Point:
     return round(point[0], POINT_DECIMALS), round(point[1], POINT_DECIMALS)
 
 
+def _lethal_hits(shots: list[list[tuple[int, int, bool]]], bots: int) -> dict[int, int]:
+    """Per bot, the shooter of the hit that took its last HP, from the shots of every tick."""
+    hp = [HP] * bots
+    lethal: dict[int, int] = {}
+    for fired in shots:
+        for shooter, target, hit in fired:
+            if hit and hp[target] > 0:
+                hp[target] -= 1
+                if hp[target] == 0:
+                    lethal[target] = shooter
+    return lethal
+
+
 def replay(layout: Layout, seed: int, rounds: int, round_id: str) -> RoundFrames | None:
     """The round's frames, or None if `round_id` is not one of the playtest's rounds."""
     parsed = parse_id(round_id, rounds)
@@ -130,12 +145,13 @@ def replay(layout: Layout, seed: int, rounds: int, round_id: str) -> RoundFrames
 
     first = result.frames[0]
     died: list[int | None] = [None] * len(first)
-    kills: list[tuple[int, int, Point]] = []
+    lethal = _lethal_hits(result.shots, len(first))
+    kills: list[tuple[int, int, Point, int | None]] = []
     for tick, frame in enumerate(result.frames):
         for bot, (_, pos, alive, _) in enumerate(frame):
             if not alive and died[bot] is None:
                 died[bot] = frame_at(tick)
-                kills.append((died[bot], bot, _rounded(pos)))
+                kills.append((died[bot], bot, _rounded(pos), lethal.get(bot)))
     shots: dict[tuple[int, int, int], bool] = {}
     for tick, fired in enumerate(result.shots):
         for shooter, target, hit in fired:

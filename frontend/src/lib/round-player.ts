@@ -110,13 +110,14 @@ export function roundLog(round: RoundFrames): LogLine[] {
   }
   for (const kill of round.kills) {
     const victim = round.bots[kill.bot];
-    const shot = round.shots.find((s) => s.hit && s.target === kill.bot && s.frame === kill.frame);
+    // `by` is exact; without it, a hit of the death frame is the best guess.
+    const by = kill.by ?? round.shots.find((s) => s.hit && s.target === kill.bot && s.frame === kill.frame)?.shooter;
     const t = round.times[kill.frame];
     lines.push({
       t,
       kind: "kill",
       side: other(victim.side),
-      text: shot ? `${names[shot.shooter]} takes out ${names[kill.bot]} (${victim.role})` : `${names[kill.bot]} (${victim.role}) goes down`,
+      text: by !== undefined ? `${names[by]} takes out ${names[kill.bot]} (${victim.role})` : `${names[kill.bot]} (${victim.role}) goes down`,
     });
   }
   lines.push({ t: duration(round), kind: "end", side: round.winner, text: outcomeLine(round) });

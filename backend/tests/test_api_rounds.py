@@ -89,6 +89,9 @@ def test_kills_and_shots_belong_to_bots_and_frames(client: TestClient) -> None:
     for shot in body["shots"]:
         assert shot["shooter"] != shot["target"] and 0 <= shot["shooter"] < count
         assert body["bots"][shot["shooter"]]["side"] != body["bots"][shot["target"]]["side"]
+    for kill in body["kills"]:
+        killer = body["bots"][kill["by"]]
+        assert killer["side"] != body["bots"][kill["bot"]]["side"]
     assert body["winner"] in (None, "spawn_a", "spawn_b")
 
 
@@ -132,3 +135,32 @@ def test_a_round_that_is_not_in_the_playtest_is_a_404(client: TestClient, round_
 def test_an_unknown_run_has_no_rounds(client: TestClient) -> None:
     assert_error(client.get("/runs/nope/rounds"), 404, "run_not_found")
     assert_error(client.get("/runs/nope/rounds/normal-0/frames"), 404, "run_not_found")
+
+
+def test_a_kill_names_the_shooter_of_the_lethal_hit_in_a_sampled_round(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    layout = Layout.model_validate(sample_layout())
+    monkeypatch.setattr(watch, "MAX_FRAMES", 6)  # frames far apart: hits of several ticks share one
+    crossfire = 0
+    for index in range(6):
+        for swapped in (False, True):
+            round_id = f"{'swapped' if swapped else 'normal'}-{index}"
+            body = watch.replay(layout, 4, 250, round_id)
+            normal, swapped_seeds = round_seeds(4, 250)
+            arena = arenas(layout)[index % 4]
+            result = play_round(
+                arena.swapped() if swapped else arena,
+                (swapped_seeds if swapped else normal)[index],
+                record=True,
+            )
+            assert body is not None and result.frames and result.shots
+            for _, bot, _, by in body.kills:
+                tick = next(t for t, f in enumerate(result.frames) if not f[bot][2])
+                lethal = [s for s, t, hit in result.shots[tick] if hit and t == bot]
+                assert by in lethal  # a hit of the death tick, never one of an earlier tick
+                earlier = {
+                    s for fired in result.shots[:tick] for s, t, hit in fired if hit and t == bot
+                }
+                crossfire += bool(earlier - {by})
+    assert crossfire  # the rounds did have others hitting the victim before

@@ -46,6 +46,7 @@ class KillOut(BaseModel):
     frame: int
     bot: int  # the bot that died
     pos: Point  # metres
+    by: int | None  # index into `bots` of the shooter whose hit killed it
 
 
 class FramesOut(BaseModel):
@@ -96,5 +97,5 @@ async def get_round_frames(run_id: str, round_id: str, request: Request) -> dict
         "shots": [
             {"frame": f, "shooter": s, "target": t, "hit": hit} for f, s, t, hit in played.shots
         ],
-        "kills": [{"frame": f, "bot": b, "pos": pos} for f, b, pos in played.kills],
+        "kills": [{"frame": f, "bot": b, "pos": pos, "by": by} for f, b, pos, by in played.kills],
     }

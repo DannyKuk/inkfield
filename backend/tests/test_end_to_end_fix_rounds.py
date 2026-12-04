@@ -19,10 +19,6 @@ pytestmark = [
     pytest.mark.real_stages,
     pytest.mark.real_fixes,
     pytest.mark.usefixtures("recorded_bots"),  # the bots' games come from fixtures/bot_games.json
-    # the bots now play X and the spawns spread, so Luna's map text changed: a paid re-record
-    pytest.mark.xfail(
-        raises=AssertionError, strict=True, reason="Luna's answers need re-recording"
-    ),
 ]
 
 
@@ -62,13 +58,12 @@ def test_the_paper_sample_goes_through_the_fix_rounds_to_the_scene(client: TestC
         assert client.post(f"/runs/{run['id']}/answer", json=body).status_code == 202
         run = settle(client, run["id"])
     assert run["status"] == "done", run["error"]
-    # rounds 1 to 3 each approve their best card (spawn B moved, X moved, a low cover added) and
-    # rule 3 still fails, so round 4 has no safe change and is skipped. Then the Openings step
-    # offers both fences at once (the gap and the open top-left edge); approved, the rules and
-    # bots look at the map again and the scene is built
+    # round 1 moves both spawns and round 3 adds a full cover by X; rounds 2 and 4 find no safe
+    # change and are skipped, and rules 2 and 3 still fail. Then the Openings step offers its
+    # fences at once; approved, the rules and bots look at the map again and the scene is built
     assert asked == [
         (1, None, "option_1"),
-        (2, None, "option_1"),
+        (2, "no_safe_change", "skip"),
         (3, None, "option_1"),
         (4, "no_safe_change", "skip"),
         ("openings", None, "fence_all"),
@@ -76,26 +71,29 @@ def test_the_paper_sample_goes_through_the_fix_rounds_to_the_scene(client: TestC
     approved = [(v["round"], v["option"], v["cost"]) for v in run["versions"]]
     assert approved == [
         (None, None, None),
-        (1, "option_1", 3.12),
-        (2, "option_1", 3.1),
-        (3, "option_1", 3.0),
+        (1, "option_1", 9.06),
+        (3, "option_1", 7.0),
         (None, "fence_all", 6.0),
     ]
     notes = [v["note"] for v in run["versions"]]
-    assert notes[1] == "Move spawn B 7.3 m right and 4.3 m down"
-    assert notes[2] == "Move X 4.4 m down"
-    assert notes[3] == "Add a low cover 2.1 x 0.5 m, 9.3 m from spawn B"
-    assert notes[4] == "Fence all openings"
+    assert notes[1] == (
+        "Move spawn A 5.1 m left and 11.9 m up, move spawn B 10.3 m right and 11.3 m down"
+    )
+    assert notes[2] == (
+        "Add a full cover 0.5 x 2 m, 4.7 m from X, shrink the low cover above spawn B to 50%"
+    )
+    assert notes[3] == "Fence all openings"
     scene = client.get(f"/runs/{run['id']}/scene").json()
     assert scene["layout_version"] == run["versions"][-1]["version"]
     drawn = load_map("paper")
     assert run["layout"]["walls"] == drawn["walls"]  # no round changed a wall
     assert run["layout"]["markers"] == {
-        "spawn_a": [18.1, 25.9],
-        "spawn_b": [54.0, 23.0],
-        "objective": [44.3, 34.0],
+        "spawn_a": [13.0, 14.0],
+        "spawn_b": [57.0, 30.0],
+        "objective": [44.3, 29.6],
     }
-    covers = run["layout"]["covers"]  # round 3 adds 1 low cover; the two fences 3 low ones
-    assert len(covers) == len(drawn["covers"]) + 4 and covers[-1]["height"] == "low"
-    # the goal is not met: the scene says rule 3 still fails
-    assert scene["note"].startswith("No more rounds: rule 3 still fails")
+    covers = run["layout"]["covers"]  # round 3 adds 1 full cover; the fences 4 low ones
+    assert len(covers) == len(drawn["covers"]) + 5 and covers[-1]["height"] == "low"
+    # the goal is not met: the scene says rules 2 and 3 still fail
+    assert scene["note"].startswith("No more rounds: rule 2 still fails")
+    assert "rule 3 still fails" in scene["note"]

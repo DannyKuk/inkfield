@@ -4,6 +4,49 @@ Whole runs through the graph with real Luna answers, recorded once and replayed 
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
+## X and the spawns spread ±0.5 m (#647), paper, no cover on A and X near B re-recorded 2026-12-04
+
+Every bot play now plays 16 versions of the map, X and both spawns nudged up to 0.5 m ([rule](../decisions/fix-rounds.md#x-and-the-spawns-spread-05-m-a-play-on-the-edge-says-borderline-647)). The playtest numbers in Luna's map text changed from the first request (paper as drawn 50.2 / 50.6 / 49.8 → 50.2 / 50.7 / 49.8; no cover on A gap 40.6 → 39.2; X near B 33.9 → 33.1), so all three runs were recorded again from their first request: X near B 10 live requests, no cover on A 15, paper 44. The proposer call reads a fixed playtest file and replays unchanged ($0). The 83 recordings no test asks for any more were deleted, and `bot_games.json` was recorded again from scratch. Each run was recorded once, not asked again for a better answer.
+
+**Paper:** round 1 moves both spawns (fixes rule 1, stays near fair), round 2 finds no safe X move, round 3 adds a full cover by X and shrinks the low cover above spawn B (fixes rules 5 and 9). **Rules 2 and 3 still fail** (the spawns see each other; an enemy sees spawn A right from spawn B), so the goal is not met, as before (only rule 3 failed then). The play is fair, gap 1.0, but borderline from round 3 on. The end-to-end test follows it: rounds 2 and 4 skipped, round 3 and the Openings fences approved.
+
+| Round | Approved (cards shown) | Failing must rules | Shares % | Gap | Requests, spend |
+|---|---|---|---|---|---|
+| start | | 1, 2, 3, 5, 9 | 50.2 / 50.7 / 49.8 | 0.7 | |
+| 1 spawns | Move spawn A 5.1 m left and 11.9 m up, move spawn B 10.3 m right and 11.3 m down (1) | 2, 3, 5, 9 | 52.6 / 48.2 / 52.2 | 2.6 | 12, $0.0078 |
+| 2 objective | skipped: no safe change | 2, 3, 5, 9 | same | 2.6 | 9, $0.0049 |
+| 3 obstacles | Add a full cover 0.5 x 2 m, 4.7 m from X, shrink the low cover above spawn B to 50% (3; borderline) | 2, 3 | 49.0 / 51.0 / 49.0 | 1.0 | 11, $0.0098 |
+| 4 structure | skipped: no safe change | 2, 3 | same | 1.0 | 12, $0.0083 |
+
+**No cover on A:** rounds 1 and 2 find no safe change; round 3 adds 2 low covers 1.6 x 1.6 m near spawn A (2 cards) and the goal is met, a round earlier than before.
+
+| Round | Approved (cards shown) | Failing must rules | Shares % | Gap | Requests, spend |
+|---|---|---|---|---|---|
+| start | | none | 10.8 / 88.9 / 10.9 | 39.2 | |
+| 1, 2 | skipped: no safe change | none | same | 39.2 | 6 and 6, $0.0098 |
+| 3 obstacles | Add 2 low covers 1.6 x 1.6 m, 12.4 and 13.1 m from spawn A (2) | none | 48.0 / 50.4 / 48.8 | 2.0 | 3, $0.0028 |
+
+**X near B:** round 1 moves spawn B 3 m up, a borderline card (unfair, 43.4%, but another bot test could read it fair); round 2 moves X 11 m left and 1 m up and the goal is met.
+
+| Round | Approved (cards shown) | Failing must rules | Shares % | Gap | Requests, spend |
+|---|---|---|---|---|---|
+| start | | none | 17.5 / 83.1 / 17.2 | 33.1 | |
+| 1 spawns | Move spawn B 3 m up (1; borderline) | none | 42.8 / 56.0 / 43.4 | 7.2 | 7, $0.0055 |
+| 2 objective | Move X 11 m left and 1 m up (1) | none | 49.5 / 50.1 / 49.7 | 0.5 | 3, $0.0021 |
+
+**Before → after:**
+
+| Run | Rounds, cards | Failing must rules at the end | Shares % / gap | Requests | Ledger |
+|---|---|---|---|---|---|
+| Paper | 4 rounds, 1 / 1 / 2 / 0 cards → 4 rounds, 1 / 0 / 3 / 0; goal not met either time | rule 3 → rules 2 and 3 | 54.0 / 45.6 / 54.2, gap 4.4 → 49.0 / 51.0 / 49.0, gap 1.0 | 42 → 44 | $0.0297 → $0.0308 |
+| No cover on A | 4 rounds, 0 / 0 / 2 / 1 cards, goal met in round 4 → 3 rounds, 0 / 0 / 2, goal met in round 3 | none → none | gap 1.9 → 2.0 | 26 → 15 | $0.0237 → $0.0126 |
+| X near B | 2 rounds, 0 / 1 cards → 1 / 1; goal met in round 2 both times | none → none | gap 1.7 → 0.5 | 15 → 10 | $0.0099 → $0.0076 |
+| Proposer call (round 1) | unchanged, replayed | | | 2 → 2 | $0.0057 → $0.0057 |
+
+The memory test replays X near B with memory on: both rounds' fixes are now stored (1 before), and the lookup before round 2 changes no request.
+
+**Spend (live 2026-12-04):** X near B 10 live requests **$0.007635**, no cover on A 15 live requests **$0.012640**, paper 44 live requests **$0.030783**; every request was live, so each ledger equals its spend. Total **$0.051058** over 69 requests (approved estimate about 63 requests and $0.05, up to $0.09; cap $0.15).
+
 ## Rule 9 names cover (#627) and the prompt names both wall-piece minimums (#624), paper, no cover on A and the proposer call re-recorded 2026-12-04
 
 Two texts that reach Luna changed. Rule 9's sentence now ends "... or close it with cover or a wall" (it said "with a wall"), in the agent's `rule_check` replies too. Round 4's `shorten_wall` and `open_gap` lines say "pieces left at least 0.5 m where they touch another wall, 2 m standing alone" (it said "at least 0.5 m"). Every request after the first changed one has a new key, so three recordings were made again: the paper run (from its request 2, 41 live requests), the proposer call (2) and no cover on A (round 4 only, 4). X near B never fails rule 9 or reaches round 4 and replays unchanged. 26 recordings no test asks for any more were deleted, and `bot_games.json` was recorded again from scratch.

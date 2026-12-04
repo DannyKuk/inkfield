@@ -5,7 +5,6 @@ import numpy as np
 from app.layout import Cover
 from app.rules.base import RuleContext, RuleResult, rule
 from app.rules.grid import point_in_polygon
-from app.rules.paths import distance_field
 from app.rules.route_guard import route_problem
 
 NAME = "X has cover"
@@ -41,10 +40,9 @@ def objective_cover(ctx: RuleContext) -> RuleResult:
             4, NAME, cfg["type"], False, None, float(wanted), UNIT, problem, [m.objective]
         )
     grid = ctx.map_grid
-    from_x = distance_field(grid, m.objective)  # walking distance, so walls count
-    both = np.isfinite(distance_field(grid, m.spawn_a)) & np.isfinite(
-        distance_field(grid, m.spawn_b)
-    )
+    walk = ctx.walk_from
+    from_x = walk["X"]  # walking distance, so walls count
+    both = np.isfinite(walk["A"]) & np.isfinite(walk["B"])
     reachable_close = grid.walkable & both & (from_x <= near)
     centres = grid.centres
     usable = [

@@ -71,6 +71,13 @@ class RuleContext:
         return main_routes(self.map_grid, self.layout.markers)
 
     @cached_property
+    def walk_from(self) -> dict[str, np.ndarray]:
+        """Walking distance on the map grid from spawn "A", spawn "B" and "X" to every cell."""
+        m = self.layout.markers
+        points = {"A": m.spawn_a, "B": m.spawn_b, "X": m.objective}
+        return {name: distance_field(self.map_grid, p) for name, p in points.items()}
+
+    @cached_property
     def longest_walk_m(self) -> float:
         """Longest walk in spawn A's area: two sweeps, a close lower bound."""
         grid = self.map_grid

@@ -7,7 +7,6 @@ import numpy as np
 
 from app.layout import Point
 from app.rules.base import RuleContext
-from app.rules.paths import distance_field
 
 TEAMS = ("A", "B")
 STEP_M = 1.0  # walk metres are counted in steps of this
@@ -43,23 +42,22 @@ class Duel:
         return float(np.hypot(bx - ax, by - ay))
 
 
-def route_ground(ctx: RuleContext, spawn: Point, from_x: np.ndarray, slack_m: float) -> np.ndarray:
-    """(rows, cols) metres walked from the spawn on cells of a walk to X at most `slack_m` longer
-    than the shortest, inf elsewhere."""
-    grid = ctx.map_grid
-    from_spawn = distance_field(grid, spawn)
-    x_cell = grid.nearest_walkable(ctx.layout.markers.objective)
+def route_ground(ctx: RuleContext, team: str, slack_m: float) -> np.ndarray:
+    """(rows, cols) metres walked from the team's spawn on cells of a walk to X at most `slack_m`
+    longer than the shortest, inf elsewhere."""
+    from_spawn, from_x = ctx.walk_from[team], ctx.walk_from["X"]
+    x_cell = ctx.map_grid.nearest_walkable(ctx.layout.markers.objective)
     if x_cell is None:
-        return np.full(grid.shape, np.inf)
+        return np.full(from_spawn.shape, np.inf)
     on = np.isfinite(from_spawn) & (from_spawn + from_x <= from_spawn[x_cell] + slack_m)
     return np.where(on, from_spawn, np.inf)
 
 
-def approach(ctx: RuleContext, team: str, cfg: dict, from_x: np.ndarray) -> Ground:
+def approach(ctx: RuleContext, team: str, cfg: dict) -> Ground:
     """The team's route ground more than `spawn_zone_m` from its spawn and `x_zone_m` from X."""
     m = ctx.layout.markers
     spawn = m.spawn_a if team == "A" else m.spawn_b
-    walk = route_ground(ctx, spawn, from_x, cfg["slack_m"])
+    walk = route_ground(ctx, team, cfg["slack_m"])
     on = np.isfinite(walk)
     spots = ctx.map_grid.centres[on]
     keep = np.hypot(*(spots - spawn).T) > cfg["spawn_zone_m"]
@@ -88,8 +86,7 @@ def _candidates(a: Ground, b: Ground, x: Point, cfg: dict) -> tuple[np.ndarray, 
 def duel(ctx: RuleContext, cfg: dict) -> Duel:
     """The far duel across X between the two teams' approaches (see `Duel`)."""
     x = ctx.layout.markers.objective
-    from_x = distance_field(ctx.map_grid, x)
-    ground = {t: approach(ctx, t, cfg, from_x) for t in TEAMS}
+    ground = {t: approach(ctx, t, cfg) for t in TEAMS}
     a, b = ground["A"], ground["B"]
     none = Duel({t: 0.0 for t in TEAMS}, {t: [] for t in TEAMS}, None)
     if not len(a.spots) or not len(b.spots):

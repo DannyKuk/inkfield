@@ -6,6 +6,7 @@ import { ChangeMap } from "@/components/change-map";
 import { FairnessBar } from "@/components/fairness-bar";
 import { Sheet } from "@/components/sheet";
 import { StopFixingDialog } from "@/components/stop-fixing-dialog";
+import { TriedIdeas } from "@/components/tried-ideas";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -276,6 +277,7 @@ export function FixRoundCards({
               <AlertDescription>{question.question}</AlertDescription>
             </Alert>
           )}
+          {"tried" in question && <TriedIdeas tried={question.tried} more={question.tried_more} />}
           <SendError failed={failed} />
           {cards && (
             <p className="hidden text-xs text-muted-foreground sm:block">

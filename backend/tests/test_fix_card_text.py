@@ -131,6 +131,8 @@ PLANTED = [
     "Moves X toward A to reduce the large arrival-time gap; rule 11 remains unresolved.",
     "Opens the lane; A's side gets the advantage back.",
     "Shrinking cover 1 opens the passage, though spawns stay one-sided.",
+    "Opens the lane; the sides end up one sided.",
+    "Moves X west, which evened the walks.",
 ]
 
 # The decision read plainly, by word, apart from the code under test.
@@ -141,7 +143,8 @@ _DOUBT = set(
     "trying aim aims aimed aiming hope hopes hoped hoping hopefully should likely probably".split()
 )
 _FAIR = set(
-    "fair fairer fairly fairness unfair unfairly even evens evenly uneven balance balanced "
+    "fair fairer fairly fairness unfair unfairly even evens evenly evened evening uneven balance "
+    "balanced "
     "balances balancing imbalance imbalanced unbalanced advantage advantages disadvantage "
     "disadvantaged".split()
 )

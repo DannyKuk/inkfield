@@ -11,8 +11,8 @@ _RULE = re.compile(r"\brule\w*|#\s*\d", re.IGNORECASE)
 _BRACKET = re.compile(r"\(([^()]*)\)")
 _NUMBERS_ONLY = re.compile(r"(?:[\d.,&/\s\-–—]|\b(?:and|or|to)\b)+", re.IGNORECASE)
 _FAIR = re.compile(
-    r"\b(?:fair\w*|unfair\w*|even(?:s|ly)?|uneven\w*|balanc\w*|imbalanc\w*|unbalanc\w*"
-    r"|one-sided|win[- ](?:rates?|shares?|splits?)|(?:dis)?advantage\w*"
+    r"\b(?:fair\w*|unfair\w*|even(?:s|ly|ed|ing)?|uneven\w*|balanc\w*|imbalanc\w*|unbalanc\w*"
+    r"|one[- ]sided|win[- ](?:rates?|shares?|splits?)|(?:dis)?advantage\w*"
     r"|(?:losing|winning)\s+sides?)\b",
     re.IGNORECASE,
 )

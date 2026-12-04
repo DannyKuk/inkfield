@@ -57,7 +57,7 @@ def passage_width(ctx: RuleContext) -> RuleResult:
             f"{len(passages)} passages are narrower than {min_m:.1f} m; the narrowest, "
             f"near ({where[0][0]}, {where[0][1]}), is only {first:.1f} m wide; "
         )
-    text += f"widen it to at least {min_m:.1f} m or close it with a wall."
+    text += f"widen it to at least {min_m:.1f} m or close it with cover or a wall."
     return RuleResult(9, NAME, cfg["type"], False, float(len(passages)), 0.0, UNIT, text, where)
 
 

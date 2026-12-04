@@ -213,7 +213,7 @@ def test_a_round_that_could_not_finish_offers_retry_and_skip(settings: Settings)
     run = skip_to(settings, 3)
     found = ask(run)
     assert (found["problem"], found["options"], found["retry"]) == ("failed", [], RETRY)
-    assert found["question"] == "This round couldn't finish"
+    assert found["question"] == "Sample: this stub round fails on purpose"
     with pytest.raises(InvalidAnswer):
         reply(settings, run, "move_spawn_b")  # no card to approve
     assert ask(with_runner(settings, lambda r: r.view(run.id)))["round"] == 3  # still waiting

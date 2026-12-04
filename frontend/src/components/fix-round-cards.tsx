@@ -238,7 +238,7 @@ export function FixRoundCards({
           {problem ? (
             <Alert variant={question.problem === "failed" ? "destructive" : "default"}>
               <CircleAlertIcon aria-hidden />
-              <AlertTitle>{problem.title}</AlertTitle>
+              <AlertTitle>{question.question || problem.title}</AlertTitle>
               <AlertDescription>{problem.text}</AlertDescription>
             </Alert>
           ) : cards ? (

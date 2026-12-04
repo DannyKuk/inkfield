@@ -159,7 +159,7 @@ def fix_round_ask(round_no: int, found: dict[str, Any]) -> dict[str, Any]:
         round=round_no,
         rounds=MAX_FIX_ROUNDS,
         round_kind=ROUND_KINDS[round_no - 1],
-        question=_QUESTIONS[found["problem"]],
+        question=found.get("question") or _QUESTIONS[found["problem"]],
         escalation=found["escalation"],
         escalation_details=found.get("escalation_details", ""),
         failing=found["failing"],

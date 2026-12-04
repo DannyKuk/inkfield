@@ -238,8 +238,8 @@ export function FixRoundCards({
           {problem ? (
             <Alert variant={question.problem === "failed" ? "destructive" : "default"}>
               <CircleAlertIcon aria-hidden />
-              <AlertTitle>{problem.title}</AlertTitle>
-              <AlertDescription>{problem.text}</AlertDescription>
+              <AlertTitle>{question.question || problem.title}</AlertTitle>
+              <AlertDescription>{("sample" in question && question.sample) || problem.text}</AlertDescription>
             </Alert>
           ) : cards ? (
             <ul

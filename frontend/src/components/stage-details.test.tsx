@@ -384,18 +384,3 @@ test("playtest: a borderline play says so in the verdict and on the bar", async 
   expect(await within(body).findByText(/It is borderline: another playtest could say the opposite/)).toBeInTheDocument();
   expect(Array.from(body.querySelectorAll("[data-fairness]")).map((b) => b.getAttribute("data-fairness"))).toEqual(["Borderline", "Fair"]);
 });
-
-test("minimise: the body hides, the title stays, and the choice is kept for the run", async () => {
-  sessionStorage.clear();
-  const events = done("read", "check");
-  const first = render(<Harness events={events} first="check" />);
-  expect(await found("Check")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Minimise Check details" }));
-  expect(screen.queryByRole("region", { name: "What it found on this map" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Open Check details" })).toHaveAttribute("aria-expanded", "false");
-  first.unmount();
-  render(<Harness events={events} first="read" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Open Read details" }));
-  expect(await found("Read")).toBeVisible();
-  expect(sessionStorage.getItem("stage-details-minimised:r1")).toBeNull();
-});

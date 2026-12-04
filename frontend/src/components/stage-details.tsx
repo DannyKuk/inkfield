@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Download, X } from "lucide-react";
+import { Download, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FairnessBar, FairnessKey } from "@/components/fairness-bar";
 import { Sheet } from "@/components/sheet";
@@ -24,7 +24,6 @@ import {
   sceneFound,
   type DetailKey,
 } from "@/lib/stage-details";
-import { useDetailsMinimised } from "@/lib/use-details-minimised";
 import { useRoundHistory } from "@/lib/use-round-history";
 import { useReadLayout, type RunResults } from "@/lib/use-run-results";
 import { themeLabel } from "@/lib/scene-view";
@@ -427,7 +426,6 @@ export function StageDetails({
   const key = stage?.key as DetailKey | undefined;
   const openable = !!stage && canOpen(stage.status);
   const focusInside = useRef(false);
-  const [minimised, setMinimised] = useDetailsMinimised(runId);
 
   // A stage that runs again takes its panel with it for good: clear the choice, and keep focus in the strip.
   const stale = !!open && !openable;
@@ -472,23 +470,12 @@ export function StageDetails({
           title={NAME[key]}
           label={`${NAME[key]} details`}
           actions={
-            <>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`${minimised ? "Open" : "Minimise"} ${NAME[key]} details`}
-                aria-expanded={!minimised}
-                onClick={() => setMinimised(!minimised)}
-              >
-                {minimised ? <ChevronDown /> : <ChevronUp />}
-              </Button>
-              <Button variant="ghost" size="icon-sm" aria-label={`Close ${NAME[key]} details`} onClick={close}>
-                <X />
-              </Button>
-            </>
+            <Button variant="ghost" size="icon-sm" aria-label={`Close ${NAME[key]} details`} onClick={close}>
+              <X />
+            </Button>
           }
         >
-          <div className="@container" hidden={minimised}>
+          <div className="@container">
             <div className="grid gap-4 p-3.5 @xl:grid-cols-2">
               <section aria-label="How it works" className="flex flex-col gap-1.5">
                 <Label>How it works</Label>

@@ -113,7 +113,7 @@ export function RunView({ runId }: { runId: string }) {
               buttonRef={pillButton}
             />
           ) : fixRound && !dialogQuestion ? (
-            <FixProgress view={fixRound} stopping={stop.requested} onStop={stop.request} onKeep={stop.cancel} />
+            <FixProgress runId={runId} view={fixRound} stopping={stop.requested} onStop={stop.request} onKeep={stop.cancel} />
           ) : undefined
         }
         viewer={

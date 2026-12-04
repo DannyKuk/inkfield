@@ -225,6 +225,37 @@ def test_row_17_a_gap_running_past_a_wall_end_joins_nothing_beyond_it():
     assert got[1] == ShortenWall(action="shorten_wall", index=1, end="b", by_m=4.0)
 
 
+def strokes(count: int) -> list[Wall]:
+    """A crooked wall traced up from A in 0.6 m strokes."""
+    ys = [A[1] - 0.6 * k for k in range(count + 1)]
+    xs = [A[0] + (0.1 if k % 2 else 0.0) for k in range(count + 1)]
+    return [Wall(a=(xs[k], ys[k]), b=(xs[k + 1], ys[k + 1])) for k in range(count)]
+
+
+def test_a_piece_joined_to_a_crooked_wall_of_short_strokes_stays_as_asked():
+    where = layout(12, *strokes(5))  # 3 m in all, every stroke 0.6 m
+    actions = settled(where, gap(1.5, 2))
+    assert isinstance(actions[0], OpenGap)
+    check_round(where, 4, actions)
+    after = apply_actions(where, 4, actions)
+    assert (length(after.walls[0]), length(after.walls[1])) == pytest.approx((0.5, 9.5))
+
+
+def test_a_piece_joined_to_short_strokes_under_two_metres_in_all_snaps():
+    where = layout(12, *strokes(3))  # 1.8 m in all
+    (act,) = settled(where, gap(1.5, 2))
+    assert act == ShortenWall(action="shorten_wall", index=0, end="a", by_m=2.5)
+
+
+def test_a_short_wall_that_touches_a_long_one_still_joins():
+    short = Wall(a=A, b=(20.0, 28.39))  # 1.61 m, as the paper sample's shortest wall
+    long = Wall(a=(20.0, 28.39), b=(10.0, 28.39))
+    where = layout(12, short, long)
+    assert isinstance(settled(where, gap(1.5, 2))[0], OpenGap)
+    check_round(where, 4, parse_actions(4, [gap(1.5, 2)]))
+    assert isinstance(settled(layout(12, short), gap(1.5, 2))[0], ShortenWall)
+
+
 def test_a_gap_centred_off_the_wall_is_left_for_the_check_to_refuse():
     (act,) = settled(layout(12), gap(13, 2))
     assert isinstance(act, OpenGap)

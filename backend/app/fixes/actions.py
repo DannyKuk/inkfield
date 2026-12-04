@@ -268,9 +268,11 @@ class _Cut:
     def pieces(self) -> list[Segment]:
         return [(self.at(start), self.at(end)) for start, end in self.spans]
 
-    def on_wall(self) -> list[Segment]:
-        """The pieces cut back to the wall's own length, empty ones dropped."""
-        spans = [(max(start, 0.0), min(end, self.total)) for start, end in self.spans]
+    def on_wall(self, but: int | None = None) -> list[Segment]:
+        """The pieces (but piece `but`) cut back to the wall's own length, empty ones dropped."""
+        spans = [
+            (max(s, 0.0), min(e, self.total)) for k, (s, e) in enumerate(self.spans) if k != but
+        ]
         return [(self.at(start), self.at(end)) for start, end in spans if end > start]
 
     def short(self, others: list[Segment]) -> list[tuple[int, float, bool]]:
@@ -279,16 +281,36 @@ class _Cut:
         for k, (start, end) in enumerate(self.spans):
             piece = max(end - start, 0.0)
             here = (self.at(start), self.at(end))
-            joined = piece == 0.0 or any(_apart(here, w) <= WALL_THICKNESS_M for w in others)
+            joined = piece == 0.0 or _held(here, [*others, *self.on_wall(but=k)])
             if piece < (_MIN_PIECE_M if joined else _MIN_ALONE_M) - 1e-9:
                 out.append((k, piece, joined))
         return out
 
 
+def _held(piece: Segment, walls: list[Segment]) -> bool:
+    """Does the piece touch a group of walls, linked where they touch, at least the alone minimum
+    long in all? Two stubs meeting at a corner are such a group too short to hold either."""
+    seen: set[int] = set()
+    for first, wall in enumerate(walls):
+        if first in seen or _apart(piece, wall) > WALL_THICKNESS_M:
+            continue
+        seen.add(first)
+        todo, total = [first], 0.0
+        while todo:
+            i = todo.pop()
+            total += _length(*walls[i])
+            if total >= _MIN_ALONE_M - 1e-9:
+                return True
+            for j, other in enumerate(walls):
+                if j not in seen and _apart(walls[i], other) <= WALL_THICKNESS_M:
+                    seen.add(j)
+                    todo.append(j)
+    return False
+
+
 def _others(layout: Layout, index: int, actions: list[FixAction]) -> list[Segment]:
     """The walls a piece of wall `index` can be joined to, as the proposal's other actions leave
-    them (removed walls gone, cut ones in their pieces, new ones in), each at least the alone
-    minimum: two stubs meeting at a corner still stand alone."""
+    them: removed walls gone, cut ones in their pieces, new ones in."""
     n = len(layout.walls)
     removed = {a.index for a in actions if isinstance(a, RemoveWall)}
     cuts = {
@@ -299,7 +321,7 @@ def _others(layout: Layout, index: int, actions: list[FixAction]) -> list[Segmen
         if j == index or j in removed:
             continue
         out += _Cut(w.a, w.b, cuts[j]).on_wall() if j in cuts else [(w.a, w.b)]
-    return [seg for seg in out if _length(*seg) >= _MIN_ALONE_M - 1e-9]
+    return out
 
 
 def _check_cut(layout: Layout, act: ShortenWall | OpenGap, actions: list[FixAction]) -> None:

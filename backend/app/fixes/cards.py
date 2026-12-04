@@ -1,13 +1,14 @@
 """A tested option as the card the user approves: label, re-test numbers, the rules it fixes."""
 
 import math
+from functools import lru_cache
 from typing import Any
 
 from app.agent.playtest_stage import is_borderline, is_borderline_bar, is_fair
 from app.bots import PlaytestResult
 from app.bots.playtest import SideResult
 from app.fixes.actions import FixAction
-from app.fixes.card_text import shown
+from app.fixes.card_text import breaks, shown
 from app.fixes.outcome import FAIRNESS_RULE_ID
 from app.fixes.places import Places
 from app.fixes.rank import Option
@@ -143,16 +144,26 @@ def fixes(option: Option, failing_now: list[int]) -> list[int]:
     return [i for i in failing_now if i in holds]
 
 
+@lru_cache(maxsize=2)
+def _check_json(layout_json: str) -> list[RuleResult]:
+    return check(Layout.model_validate_json(layout_json))
+
+
 def card(
     number: int,
     option: Option,
     before: Layout,
     failing_now: list[int],
+    before_rules: list[RuleResult] | None = None,
 ) -> dict[str, Any]:
-    """The option in the fix-round question's shape; numbers are the option's (re-test) play."""
+    """The option in the fix-round question's shape; numbers are the option's (re-test) play.
+    `before_rules` are every rule's result on `before`, checked here unless given."""
     play = option.playtest
     snapped = f" ({Places(before).text(option.snapped)})" if option.snapped else ""
     ids = fixes(option, failing_now)
+    if before_rules is None:
+        before_rules = _check_json(before.model_dump_json())
+    lost = breaks(before_rules, rules_of(option), failing_now, is_fair(play))
     return {
         "id": f"option_{number}",
         "label": label(before, option.actions) + snapped,
@@ -166,8 +177,9 @@ def card(
         "capped": play.capped,
         "rounds_played": play.rounds,
         "fixes": ids,
+        "breaks": [i for i, _ in lost],
         "borderline": is_borderline(play),
-        "reason": shown(ids),
+        "reason": shown(ids, lost),
     }
 
 

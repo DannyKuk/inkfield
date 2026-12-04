@@ -21,6 +21,10 @@ Whatever the agent said ("alone is unlikely to correct rule 12", "evens the win 
 
 The fence cards (`fences.py`) keep their own fixed, code-written text.
 
+## A card says what it breaks too (#619)
+
+**Decided (2026-12-04).** Round 2's card said only "Fixes rule 12"; after approving, rule 11 (Similar timing to X, a suggestion) failed, which had passed before. The cause: `fixes()` only looks at the rules failing now, so a rule that passes now and fails after was never looked at (the `broken` list the rule-check tool gives the agent was not used for the card). Now `card()` also checks every rule on the map as it is (must and suggest) and lists each one that passes now and fails after, plus rule 12 when the play is fair now and unfair after. The sentence follows the fixes: "Fixes rule 12 (Bots say fair). Breaks rule 11 (Similar timing to X, suggestion)." Musts come first, then suggestions, each by id; a kind is "must" or "suggestion". A card that fixes nothing and breaks something shows only the "Breaks" sentence. The card also carries `breaks` (ids) and shows them as chips under "Breaks". Fence cards add the same sentence to their fixed text. The agent's prompts and tool results are unchanged.
+
 ## Covers and walls by place
 
 Code: `app/fixes/places.py`. Used for the card's label and the "(moved off ...)" note, which code writes from the snap ("off cover 1", "away from changed cover 1", "off wall 8"). The map is the one the fix was made on (the card's Now), as action indices are.

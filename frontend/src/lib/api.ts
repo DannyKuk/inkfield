@@ -96,6 +96,8 @@ export interface FixRoundQuestion extends Question, CardContext {
   stop: string;
   /** Set only when `problem` is `failed`. */
   retry: string | null;
+  /** Set by stub rounds only: says the problem is made up. */
+  sample?: string | null;
 }
 
 /** The Openings step after the fix rounds: a low fence per open gap; answer a card's id or `skip`. */

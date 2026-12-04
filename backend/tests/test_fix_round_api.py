@@ -333,7 +333,7 @@ def test_a_round_that_could_not_finish_offers_try_again_or_skip(client: TestClie
     ask = run["question"]
     assert (ask["round"], ask["round_kind"]) == (3, "obstacles")
     assert (ask["problem"], ask["options"], ask["retry"]) == ("failed", [], "retry")
-    assert ask["question"] == "This round couldn't finish"
+    assert ask["question"] == "Sample: this stub round fails on purpose"
     assert ask["escalation"] and ask["failing"] == [3, 12]
     assert len(run["versions"]) == 1  # nothing changed
 

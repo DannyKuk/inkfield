@@ -99,6 +99,13 @@ def fix_options(
     return options
 
 
+SAMPLE_FAILED = "Sample: this stub round fails on purpose"
+SAMPLE_NOTE = (
+    "No model call failed. This stub round is made to fail once so the screen can be shown; "
+    "Try again gives the cards."
+)
+
+
 def fix_round(
     round_no: int,
     layout: dict[str, Any],
@@ -119,6 +126,7 @@ def fix_round(
     return {
         "options": options,
         "problem": problem,
+        **({"question": SAMPLE_FAILED, "sample": SAMPLE_NOTE} if problem == "failed" else {}),
         "escalation": outcome.summary,
         "escalation_details": outcome.message,
         "failing": outcome.failing_ids,

@@ -11,6 +11,8 @@ from pathlib import Path
 from playwright.sync_api import Page, sync_playwright
 
 BASE = "http://localhost:3000"
+# Stub rounds 3 and 4 are not real errors: round 3 fails on purpose (titled "Sample: ...") and Try again
+# gives its cards; round 4 is "no safe change".
 TRAY_ANSWERS = ("Try again", "Skip this round", "Keep the openings open")  # when a round has no card to approve
 
 

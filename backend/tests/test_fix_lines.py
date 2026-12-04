@@ -157,6 +157,12 @@ def test_a_question_without_them_still_asks(option):
     assert fences["lanes"] == [] and fences["today"] is None
 
 
+def test_a_real_failed_round_keeps_the_plain_question():
+    found = {"options": [], "problem": "failed", "escalation": "Rule 2 fails.", "failing": [2]}
+    ask = fix_round_ask(3, found)
+    assert ask["question"] == "This round couldn't finish" and ask["sample"] is None
+
+
 def test_the_lines_and_numbers_stay_out_of_the_cards(option):
     found = {"options": [option], "problem": None, "escalation": "", "failing": [2]}
     out = with_lines(found, make(), checked(make()), PLAYTEST)

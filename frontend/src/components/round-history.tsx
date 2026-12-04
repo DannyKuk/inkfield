@@ -35,7 +35,7 @@ function Entry({ entry }: { entry: RoundEntry }) {
         {approved ? (entry.cost === null ? "cost unknown" : `cost ${cost(entry.cost)}`) : "no change"}
       </span>
       {entry.tried && (
-        <div className="col-span-full mt-1 pl-[5.5rem]">
+        <div className="col-span-full mt-1">
           <TriedIdeas tried={entry.tried} more={entry.triedMore} />
         </div>
       )}

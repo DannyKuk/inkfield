@@ -546,7 +546,7 @@ function Fixes({ option, rules }: { option: FixOption; rules: Rules }) {
         <RuleRow label="Breaks" aria="Rules this option breaks">
           {breaks.map((id) => (
             <li key={id}>
-              <RuleChip id={id} rules={rules} look="kind" note={rules.info.get(id)?.kind === "suggest" ? "suggestion" : "must"} />
+              <RuleChip id={id} rules={rules} look="kind" note={rules.info.get(id)?.kind === "suggest" ? "suggestion" : id === BOTS_RULE ? "must" : rules.info.get(id)?.kind} />
             </li>
           ))}
         </RuleRow>

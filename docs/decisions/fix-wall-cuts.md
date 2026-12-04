@@ -1,6 +1,8 @@
 # Fix rounds: a wall cut never leaves a short piece standing alone
 
-**Proposed (2026-12-04, #617), waiting for the user's confirmation.** Found in the second live run of the whiteboard sample: round 4 offered "Open a 2 m gap in the wall 4.3 m below X". The gap is centred 1.5 m from the wall's free end and is 2 m wide, so it left a **0.5 m** piece standing on its own (the ticket says 1.5 m: that is where the gap's centre sits). It was the agent's own proposal, not a variant. Today's check lets it through: a piece left by a cut must be at least 0.5 m, wherever it stands (the wall actions in [fix-rounds.md](fix-rounds.md); that sentence changes with this rule).
+**Decided (2026-12-04, #617), confirmed by the user on 2026-12-04.** Found in the second live run of the whiteboard sample: round 4 offered "Open a 2 m gap in the wall 4.3 m below X". The gap is centred 1.5 m from the wall's free end and is 2 m wide, so it left a **0.5 m** piece standing on its own (the ticket says 1.5 m: that is where the gap's centre sits). It was the agent's own proposal, not a variant. The check let it through: a piece left by a cut had to be at least 0.5 m, wherever it stood.
+
+Code: `settle_cuts` and the round check in `app/fixes/actions.py`; the round settles each proposal first (`rank.py`). Tests: `test_fix_wall_cuts.py`, one per case row.
 
 ## The rule
 
@@ -14,11 +16,11 @@ The shortest piece that may stay: **joined 0.5 m** (unchanged: a door next to a 
 What happens to a cut that leaves a shorter piece:
 
 1. **One piece too short (gap): snap.** The stub goes with the gap: the gap runs on to that end of the wall, so the change becomes "shorten the wall from that end" by stub + gap width. Everything the proposal asked to open stays open; the opening is wider by the stub. The card shows the shortening ("shorten the wall 4.3 m below X by 2.5 m"), its cost is the same (5), and it is validated and played like any proposal. If validation refuses it, the option is dropped with that reason; the asked cut is not played instead.
-2. **Both pieces too short (gap): refuse.** Snapping would remove the whole wall, which is `remove_wall`, a different change at a different cost. Reason: "a 2 m gap in this 5.0 m wall leaves two pieces under 2 m; remove the wall instead".
+2. **Both pieces too short (gap): refuse.** Snapping would remove the whole wall, which is `remove_wall`, a different change at a different cost. Reason: "wall 0 is 5.0 m long: a 2.0 m gap at 2.5 m leaves a piece of 1.50 m standing alone (at least 2 m); remove the wall instead".
 3. **Shortening too far: refuse.** A shortening leaves one piece; snapping it would also remove the wall. Same reason.
 4. **The opening may pass the gap's 6 m maximum** after a snap (at most 6 + 2 m): it is then a shortening, which has no width cap.
 5. **Variants are not snapped.** A version that moves the gap 1 m and leaves a short piece is refused like any other and not played.
-6. **The agent's check tool refuses, the round snaps.** When the agent checks a cut that leaves a short piece, the tool refuses it with the reason ("leaves a 0.5 m piece standing alone, at least 2 m; shorten the wall from that end instead"), so it can propose the shortening itself. An answered proposal that still has one is snapped by code before validation.
+6. **The agent's check tool refuses, the round snaps.** When the agent checks a cut that leaves a short piece, the tool refuses it with the reason ("... leaves a piece of 0.50 m standing alone (at least 2 m); shorten the wall from that end instead"), so it can propose the shortening itself. An answered proposal that still has one is snapped by code before validation. A gap centred off the wall is not snapped: it stays refused.
 
 The prompt still says "pieces left at least 0.5 m": changing it would change every recorded round-4 request. No recording holds a gap or shortening, so the new refusal text changes none of them.
 

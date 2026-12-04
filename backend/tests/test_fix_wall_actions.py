@@ -120,12 +120,17 @@ def test_shorten_wall_pulls_the_named_end_towards_the_other():
     assert length(out.walls[LONG]) == pytest.approx(length(old) - 5)
 
 
-def test_shorten_wall_leaving_a_piece_under_half_a_metre_is_refused():
+def test_shorten_wall_leaving_too_short_a_piece_is_refused():
     total = length(PAPER.walls[SHORT])
-    reason = refusal({"action": "shorten_wall", "index": SHORT, "end": "a", "by_m": total - 0.4})
+    # End a sits on another wall, so the piece kept there may be 0.5 m.
+    reason = refusal({"action": "shorten_wall", "index": SHORT, "end": "b", "by_m": total - 0.4})
     assert reason.startswith(f"action 0: wall {SHORT} is 9.1 m long: shortening by ")
-    assert reason.endswith("leaves a piece of 0.40 m (at least 0.5 m)")
-    applied({"action": "shorten_wall", "index": SHORT, "end": "a", "by_m": total - 0.5})
+    assert reason.endswith("leaves a piece of 0.40 m (at least 0.5 m); remove the wall instead")
+    applied({"action": "shorten_wall", "index": SHORT, "end": "b", "by_m": total - 0.5})
+    # End b is free: the piece kept there stands alone and must be 2 m.
+    reason = refusal({"action": "shorten_wall", "index": SHORT, "end": "a", "by_m": total - 1.9})
+    assert reason.endswith("1.90 m standing alone (at least 2 m); remove the wall instead")
+    applied({"action": "shorten_wall", "index": SHORT, "end": "a", "by_m": total - 2.0})
     assert "leaves a piece" in refusal(
         {"action": "shorten_wall", "index": SHORT, "end": "a", "by_m": total + 3}
     )
@@ -150,18 +155,26 @@ def test_open_gap_splits_a_wall_into_two_pieces_with_the_gap_between():
 
 
 @pytest.mark.parametrize(
-    ("at_m", "width_m", "piece"),
-    [(1.2, 2.0, 0.2), (0.5, 1.0, 0.0), (28.0, 2.0, 0.0)],
+    ("at_m", "width_m", "left"),
+    [
+        (1.2, 2.0, "0.20 m standing alone (at least 2 m)"),
+        (0.5, 1.0, "0.00 m (at least 0.5 m)"),
+        (28.0, 2.0, "0.00 m (at least 0.5 m)"),
+    ],
 )
-def test_a_gap_leaving_a_piece_under_half_a_metre_is_refused(at_m, width_m, piece):
+def test_a_gap_leaving_too_short_a_piece_is_refused(at_m, width_m, left):
     reason = refusal({"action": "open_gap", "index": LONG, "at_m": at_m, "width_m": width_m})
     assert reason.startswith(f"action 0: wall {LONG} is 28.9 m long: a {width_m} m gap")
-    assert f"leaves a piece of {piece:.2f} m (at least 0.5 m)" in reason
+    assert f"leaves a piece of {left}; shorten the wall from that end instead" in reason
 
 
-def test_a_gap_leaving_exactly_half_a_metre_is_allowed():
-    out = applied({"action": "open_gap", "index": LONG, "at_m": 1.5, "width_m": 2})
-    assert length(out.walls[LONG]) == pytest.approx(0.5)
+def test_a_gap_may_leave_two_metres_alone_and_half_a_metre_joined():
+    # Wall 0's end a is free, its end b sits on another wall.
+    total = length(PAPER.walls[LONG])
+    out = applied({"action": "open_gap", "index": LONG, "at_m": 3.0, "width_m": 2})
+    assert length(out.walls[LONG]) == pytest.approx(2.0)
+    out = applied({"action": "open_gap", "index": LONG, "at_m": total - 1.5, "width_m": 2})
+    assert length(out.walls[LONG + 1]) == pytest.approx(0.5)
 
 
 @pytest.mark.parametrize("width_m", [0.9, 6.1, 0, -2, True])
@@ -307,7 +320,7 @@ def test_shorten_keeps_the_other_end_exactly_on_the_border(flipped, end):
 
 
 @pytest.mark.parametrize("flipped", [False, True])
-@pytest.mark.parametrize("at_m", [2, 60])
+@pytest.mark.parametrize("at_m", [3, 60])
 def test_open_gap_keeps_both_wall_ends_exactly(flipped, at_m):
     a, b = BORDER_WALL[::-1] if flipped else BORDER_WALL
     layout = PAPER.model_copy(update={"walls": [Wall(a=a, b=b)]})

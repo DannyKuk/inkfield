@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError, m
 
 from app.fixes.config import load_config
 from app.layout import Height, Layout, Point, PositiveMetres, Size
+from app.rules.grid import WALL_THICKNESS_M
 
 _CONFIG = load_config()
 MAX_ACTIONS: int = _CONFIG["proposal"]["max_actions"]
@@ -15,6 +16,7 @@ _SIDE = _CONFIG["add_cover"]
 MAX_COVER_POINTS: int = _SIDE["max_points"]
 _NEW_WALL = _CONFIG["add_wall"]
 _MIN_PIECE_M: float = _CONFIG["wall_piece"]["min_length_m"]
+_MIN_ALONE_M: float = _CONFIG["wall_piece"]["alone_min_length_m"]
 _GAP = _CONFIG["open_gap"]
 
 
@@ -219,35 +221,167 @@ def parse_actions(round_no: int, raw: object) -> list[FixAction]:
     return actions
 
 
-def _cut(a: Point, b: Point, act: ShortenWall | OpenGap) -> list[tuple[Point, Point]]:
-    """The pieces a wall (a to b) becomes; ValueError with the reason if one is too short."""
-    total = _length(a, b)
-    ux, uy = ((b[0] - a[0]) / total, (b[1] - a[1]) / total) if total else (0.0, 0.0)
+Segment = tuple[Point, Point]
 
-    def at(t: float) -> Point:
+
+def _cross(o: Point, p: Point, q: Point) -> float:
+    return (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0])
+
+
+def _to_segment(p: Point, a: Point, b: Point) -> float:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length2 = dx * dx + dy * dy
+    t = 0.0 if length2 == 0 else min(max(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length2, 0), 1)
+    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
+
+
+def _apart(one: Segment, two: Segment) -> float:
+    """Metres between two segments; 0 when they cross."""
+    (p, q), (r, s) = one, two
+    if _cross(r, s, p) * _cross(r, s, q) < 0 and _cross(p, q, r) * _cross(p, q, s) < 0:
+        return 0.0
+    return min(
+        _to_segment(p, r, s), _to_segment(q, r, s), _to_segment(r, p, q), _to_segment(s, p, q)
+    )
+
+
+class _Cut:
+    """A cut's pieces of the wall a to b, each a stretch (start, end) measured from end a."""
+
+    def __init__(self, a: Point, b: Point, act: ShortenWall | OpenGap) -> None:
+        self.a, self.b = a, b
+        self.total = total = _length(a, b)
+        self.unit = ((b[0] - a[0]) / total, (b[1] - a[1]) / total) if total else (0.0, 0.0)
+        if isinstance(act, ShortenWall):
+            self.spans = [(0.0, total - act.by_m)] if act.end == "b" else [(act.by_m, total)]
+        else:
+            self.spans = [(0.0, act.at_m - act.width_m / 2), (act.at_m + act.width_m / 2, total)]
+
+    def at(self, t: float) -> Point:
         # The kept ends are the wall's own points: recomputing them can drift off the map border.
         if t == 0.0:
-            return a
-        if t == total:
-            return b
-        return (a[0] + ux * t, a[1] + uy * t)
+            return self.a
+        if t == self.total:
+            return self.b
+        return (self.a[0] + self.unit[0] * t, self.a[1] + self.unit[1] * t)
 
-    # A piece is a stretch (start, end) along the wall, measured from its end a.
+    def pieces(self) -> list[Segment]:
+        return [(self.at(start), self.at(end)) for start, end in self.spans]
+
+    def on_wall(self, but: int | None = None) -> list[Segment]:
+        """The pieces (but piece `but`) cut back to the wall's own length, empty ones dropped."""
+        spans = [
+            (max(s, 0.0), min(e, self.total)) for k, (s, e) in enumerate(self.spans) if k != but
+        ]
+        return [(self.at(start), self.at(end)) for start, end in spans if end > start]
+
+    def short(self, others: list[Segment]) -> list[tuple[int, float, bool]]:
+        """Each piece under its minimum: (its place in `spans`, its length, joined)."""
+        out = []
+        for k, (start, end) in enumerate(self.spans):
+            piece = max(end - start, 0.0)
+            here = (self.at(start), self.at(end))
+            joined = piece == 0.0 or _held(here, [*others, *self.on_wall(but=k)])
+            if piece < (_MIN_PIECE_M if joined else _MIN_ALONE_M) - 1e-9:
+                out.append((k, piece, joined))
+        return out
+
+
+def _held(piece: Segment, walls: list[Segment]) -> bool:
+    """Does the piece touch a group of walls, linked where they touch, at least the alone minimum
+    long in all? Two stubs meeting at a corner are such a group too short to hold either."""
+    seen: set[int] = set()
+    for first, wall in enumerate(walls):
+        if first in seen or _apart(piece, wall) > WALL_THICKNESS_M:
+            continue
+        seen.add(first)
+        todo, total = [first], 0.0
+        while todo:
+            i = todo.pop()
+            total += _length(*walls[i])
+            if total >= _MIN_ALONE_M - 1e-9:
+                return True
+            for j, other in enumerate(walls):
+                if j not in seen and _apart(walls[i], other) <= WALL_THICKNESS_M:
+                    seen.add(j)
+                    todo.append(j)
+    return False
+
+
+def _others(layout: Layout, index: int, actions: list[FixAction]) -> list[Segment]:
+    """The walls a piece of wall `index` can be joined to, as the proposal's other actions leave
+    them: removed walls gone, cut ones in their pieces, new ones in."""
+    n = len(layout.walls)
+    removed = {a.index for a in actions if isinstance(a, RemoveWall)}
+    cuts = {
+        a.index: a for a in actions if isinstance(a, ShortenWall | OpenGap) and 0 <= a.index < n
+    }
+    out: list[Segment] = [(a.a, a.b) for a in actions if isinstance(a, AddWall)]
+    for j, w in enumerate(layout.walls):
+        if j == index or j in removed:
+            continue
+        out += _Cut(w.a, w.b, cuts[j]).on_wall() if j in cuts else [(w.a, w.b)]
+    return out
+
+
+def _check_cut(layout: Layout, act: ShortenWall | OpenGap, actions: list[FixAction]) -> None:
+    """ValueError with the reason if a piece the cut leaves is too short."""
+    wall = layout.walls[act.index]
+    cut = _Cut(wall.a, wall.b, act)
+    short = cut.short(_others(layout, act.index, actions))
+    if not short:
+        return
+    _, piece, joined = short[0]
     if isinstance(act, ShortenWall):
-        spans = [(0.0, total - act.by_m)] if act.end == "b" else [(act.by_m, total)]
         what = f"shortening by {act.by_m} m"
     else:
-        lo, hi = act.at_m - act.width_m / 2, act.at_m + act.width_m / 2
-        spans = [(0.0, lo), (hi, total)]
         what = f"a {act.width_m} m gap at {act.at_m} m"
-    for start, end in spans:
-        if end - start < _MIN_PIECE_M - 1e-9:
-            piece = max(end - start, 0.0)
-            raise ValueError(
-                f"wall {act.index} is {total:.1f} m long: {what} leaves a piece of "
-                f"{piece:.2f} m (at least {_MIN_PIECE_M} m)"
-            )
-    return [(at(start), at(end)) for start, end in spans]
+    least = (
+        f"(at least {_MIN_PIECE_M} m)"
+        if joined
+        else f"standing alone (at least {_MIN_ALONE_M:g} m)"
+    )
+    instead = (
+        "shorten the wall from that end instead"
+        if len(short) < len(cut.spans)
+        else "remove the wall instead"
+    )
+    raise ValueError(
+        f"wall {act.index} is {cut.total:.1f} m long: {what} leaves a piece of {piece:.2f} m "
+        f"{least}; {instead}"
+    )
+
+
+def _settled(layout: Layout, act: OpenGap, actions: list[FixAction]) -> FixAction:
+    """A gap leaving one piece too short, widened to that wall end: a shortening."""
+    wall = layout.walls[act.index]
+    cut = _Cut(wall.a, wall.b, act)
+    if not 0 < act.at_m < cut.total:
+        return act
+    short = cut.short(_others(layout, act.index, actions))
+    if len(short) != 1:
+        return act
+    (_, lo), (hi, _) = cut.spans
+    end, by_m = ("a", hi) if short[0][0] == 0 else ("b", cut.total - lo)
+    return ShortenWall(action="shorten_wall", index=act.index, end=end, by_m=by_m)
+
+
+def settle_cuts(layout: Layout, actions: list[FixAction]) -> list[FixAction]:
+    """The proposal with each gap that leaves one piece too short made a shortening from that end:
+    the stub goes with the gap. Other short pieces are the round check's to refuse."""
+    # Each pass judges every gap against the cuts as the last pass settled them; a gap only ever
+    # becomes a shortening, so the passes end within one per action.
+    for _ in range(len(actions)):
+        settled = [
+            _settled(layout, a, actions)
+            if isinstance(a, OpenGap) and 0 <= a.index < len(layout.walls)
+            else a
+            for a in actions
+        ]
+        if settled == actions:
+            break
+        actions = settled
+    return actions
 
 
 def check_round(layout: Layout, round_no: int, actions: list[FixAction]) -> None:
@@ -278,9 +412,8 @@ def check_round(layout: Layout, round_no: int, actions: list[FixAction]) -> None
                 )
             changed[kind, act.index] = i
         if isinstance(act, ShortenWall | OpenGap):
-            wall = layout.walls[act.index]
             try:
-                _cut(wall.a, wall.b, act)
+                _check_cut(layout, act, actions)
             except ValueError as err:
                 raise ActionRefused(f"action {i}: {err}") from err
 
@@ -315,7 +448,7 @@ def _apply_one(data: dict, act: FixAction) -> None:
             data["walls"].append([{"a": act.a, "b": act.b}])
         case ShortenWall() | OpenGap():
             slot = data["walls"][act.index]
-            pieces = _cut(slot[0]["a"], slot[0]["b"], act)
+            pieces = _Cut(slot[0]["a"], slot[0]["b"], act).pieces()
             slot[:] = [{"a": a, "b": b} for a, b in pieces]
         case RemoveWall():
             data["walls"][act.index] = []

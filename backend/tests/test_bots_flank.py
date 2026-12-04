@@ -6,7 +6,7 @@ import random
 import numpy as np
 import pytest
 
-from app.bots import Arena, play_round
+from app.bots import Arena, play_round, run
 from app.bots import flank as fl
 from app.bots.arena import _islands, placed
 from app.bots.playtest import PLACEMENTS
@@ -30,11 +30,11 @@ def _square(cx: float, cy: float, s: float, height: str) -> dict:
             "height": height}  # fmt: skip
 
 
-def open_ground(height: str) -> Layout:
+def open_ground(height: str, size: float = 1.0) -> Layout:
     """Open ground, a 1 m crate or pillar on the straight line from spawn A to X."""
     return Layout.model_validate({
         "version": 1, "size_m": (60.0, 40.0), "walls": _box(60, 40),
-        "covers": [_square(19.0, 26.0, 1.0, height)],
+        "covers": [_square(19.0, 26.0, size, height)],
         "markers": {"spawn_a": (8.0, 32.0), "spawn_b": (52.0, 8.0), "objective": (30.0, 20.0)},
     })  # fmt: skip
 
@@ -151,6 +151,20 @@ def test_a_crate_or_pillar_in_open_ground_gives_no_second_route(height):
 def test_one_door_to_x_gives_no_second_route(height):
     for a in at_placements(one_door(height)):
         assert a.flank_mix == {"A": None, "B": None}
+
+
+def test_a_6_m_low_cover_is_no_island_but_a_6_m_full_cover_is():
+    (low,) = at_placements(open_ground("low", 6.0))[:1]
+    (full,) = at_placements(open_ground("full", 6.0))[:1]
+    assert found(low) == []
+    assert [round(i.size_m, 1) for i in found(full)] == [6.0]
+
+
+@pytest.mark.parametrize(("height", "wins"), [("low", (98, 100)), ("full", (101, 100))])
+def test_a_map_with_no_second_route_plays_main_s_rounds(height, wins):
+    """Pinned from main before the mix: the same wins for both arrangements, round for round."""
+    r = run(one_door(height), rounds=200, seed=0, workers=1)
+    assert (r.normal.a_wins, r.swapped.a_wins) == wins
 
 
 def test_a_parallel_corridor_behind_one_wall_is_not_a_second_route(v3_arenas):

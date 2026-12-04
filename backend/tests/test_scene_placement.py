@@ -3,6 +3,7 @@
 import math
 from functools import cache
 
+import numpy as np
 import pytest
 from pydantic import ValidationError
 
@@ -15,7 +16,7 @@ from app.scene.placement import (
     check_placement,
     prop_top_m,
 )
-from app.scene.props import PROPS
+from app.scene.props import PROPS, reach_m
 from app.scene.themes import THEMES
 from tests.test_scene_props import _points
 
@@ -259,10 +260,83 @@ def test_a_tall_big_prop_is_checked_as_tall():
     assert top == pytest.approx(5.1)
     lamp8 = {"x": 38.0, "y": 20.0, "rotation_deg": 0.0, "height": 8.0, "variant": "post"}
     assert placement("DOC").check("lamp", lamp8).reason == "walk_ground"
-    # a big stack in the slit pocket still blocks the sightline through both slits
+    # walls 2 m off: the big crate is refused for room before sight is looked at
     slit = {**stacked, "x": 32.0, "y": 12.0}
-    assert placement("DOC").check("crate", slit).allowed is False
+    assert placement("DOC").check("crate", slit).reason == "near_wall"
     # an 8 m lamp keeps 3 m from the opening on top of its 1.6 m reach: G3's spot is now too close
     g3 = {"x": 2.86, "y": 35.06, "rotation_deg": 0.0, "height": 8.0, "variant": "post"}
     assert placement("DOC").check("lamp", g3).reason == "tall_near_opening"
     assert placement("DOC").check("lamp", {**g3, "x": 3.0, "y": 38.0}).allowed
+
+
+# A 16 m pocket with a 0.9 m slit in both side walls, in line with spawn A and the objective.
+BIG_POCKET = Layout.model_validate(
+    {
+        "version": 1,
+        "size_m": [50.0, 40.0],
+        "walls": [
+            {"a": list(a), "b": list(b)}
+            for a, b in [
+                ((12.0, 8.0), (28.0, 8.0)),
+                ((12.0, 24.0), (28.0, 24.0)),
+                *[((x, 8.0), (x, 15.55)) for x in (12.0, 28.0)],
+                *[((x, 16.45), (x, 24.0)) for x in (12.0, 28.0)],
+            ]
+        ],
+        "covers": [],
+        "markers": {"spawn_a": [5.0, 16.0], "spawn_b": [45.0, 30.0], "objective": [40.0, 16.0]},
+        "outside": [],
+    }
+)
+
+
+@cache
+def big_pocket() -> Placement:
+    return Placement(BIG_POCKET)
+
+
+@pytest.mark.parametrize("share", [0.0, 0.3, 0.6, 0.9])  # how far off the line, of the reach
+@pytest.mark.parametrize("name", ["crate", "rock", "lamp"])
+def test_a_big_tall_prop_off_the_line_of_sight_still_blocks_it(name, share):
+    tall = {
+        "crate": {"size": 3.0, "variant": "stacked"},
+        "rock": {"radius": 3.0, "variant": "boulder"},
+        "lamp": {"height": 8.0, "variant": "post"},
+    }[name]
+    off = share * reach_m(name, tall)
+    at = {"x": 20.0, "y": 16.0 + off, "rotation_deg": 0.0, **tall}
+    assert big_pocket().check(name, at).reason == "blocks_sight"
+
+
+def test_the_same_prop_clear_of_the_line_and_a_low_one_on_it_are_allowed():
+    stacked = {"size": 3.0, "variant": "stacked", "rotation_deg": 0.0}
+    assert big_pocket().check("crate", {**stacked, "x": 20.0, "y": 19.0}).allowed  # 3 m off
+    low = {
+        "x": 20.0,
+        "y": 16.0,
+        "rotation_deg": 0.0,
+        "length": 6.0,
+        "layers": 3,
+        "variant": "straight",
+    }
+    assert big_pocket().check("sandbag_stack", low).allowed  # under 1 m: sight passes over
+
+
+def test_the_footprint_is_sampled_closely_even_at_the_largest_reach():
+    from app.scene.placement import SAMPLE_GAP_M, _footprint_samples
+
+    for reach in (0.5, 1.0, 2.23, 3.9):
+        pts = np.array(_footprint_samples((0.0, 0.0), reach))
+        # every point of the disc is within the sample gap of a sample
+        probe = np.array(
+            [
+                (x, y)
+                for x in np.linspace(-reach, reach, 41)
+                for y in np.linspace(-reach, reach, 41)
+                if math.hypot(x, y) <= reach
+            ]
+        )
+        gap = np.hypot(
+            probe[:, None, 0] - pts[None, :, 0], probe[:, None, 1] - pts[None, :, 1]
+        ).min(axis=1)
+        assert gap.max() <= SAMPLE_GAP_M

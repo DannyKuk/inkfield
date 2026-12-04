@@ -9,8 +9,8 @@ import pytest
 
 from app.agent import scene_stage
 from app.layout import Layout
-from app.scene.placement import Placement, Verdict
-from app.scene.props import reach_m
+from app.scene.placement import TALL_M, Placement, Verdict, prop_top_m
+from app.scene.props import PROPS, reach_m
 from app.scene.themes import THEMES
 from app.scene.top_up import MIN_PROPS, _next_spot, top_up
 
@@ -97,12 +97,12 @@ def test_the_paper_sample_is_topped_up_in_a_fixed_order_even_with_ties(placement
         ("lamp", 18.0, 62.0),
         ("rock", 50.0, 52.0),
         ("barrel", 0.0, 34.0),
-        ("crate", 32.0, 8.0),
+        ("crate", 32.0, 10.0),
         ("crate", 78.0, 32.0),
         ("sandbag_stack", 0.0, 54.0),
         ("lamp", 82.0, 12.0),
-        ("rock", 70.0, 50.0),
-        ("barrel", 6.0, 18.0),
+        ("rock", 46.0, 0.0),
+        ("barrel", 70.0, 50.0),
     ]
 
 
@@ -131,3 +131,34 @@ def test_the_other_samples_are_topped_up_to_the_wanted_count_too(sample):
     added = top_up(layout, place, [ONE], THEME)
     assert len(added) == MIN_PROPS - 1
     assert all(place.check(a["name"], a["params"]).allowed for a in added)
+
+
+class _Tight:
+    """The paper map's ground where only props with a small reach are allowed."""
+
+    def __init__(self, inner: Placement, max_reach: float):
+        self.inner, self.max_reach = inner, max_reach
+
+    def check(self, name, params):
+        if reach_m(name, params) > self.max_reach:
+            return Verdict("near_wall", "")
+        return self.inner.check(name, params)
+
+
+def test_tight_ground_is_still_filled_with_small_low_props(placement):
+    added = top_up(PAPER, _Tight(placement, 1.0), [ONE], THEME)
+    assert len(added) == MIN_PROPS - 1
+    assert {(a["name"], a["params"]["size"]) for a in added} == {("crate", 1.0)}
+    assert all(a["params"]["variant"] == "plain" for a in added)  # low: top 1.0 m
+
+
+def test_ground_near_openings_is_filled_with_low_props(placement):
+    class NoTall:
+        def check(self, name, params):
+            if prop_top_m(name, PROPS[name].params.model_validate(params), THEME) > TALL_M:
+                return Verdict("tall_near_opening", "")
+            return placement.check(name, params)
+
+    added = top_up(PAPER, NoTall(), [ONE], THEME)
+    assert len(added) == MIN_PROPS - 1
+    assert {a["name"] for a in added} <= {"sandbag_stack", "crate"}

@@ -38,7 +38,7 @@ The checks run in this order; the first that fails is the reason:
 - Numbers come from their source: reach from `reach_m`, the floor margin and bag height from the theme, the built wall box from the theme's wall thickness and rail overhang (0.24 m each side, 0.2 m past each end).
 - **Open gap, read in code:** the closings that border ground off the map, found the way the map area finds the gaps of a cut-off region (`map_area._gaps` over the off-map cells), each gap once. There is no barrier code to reuse, so this is the reading; a slit between two pieces of ground on the map is not an open gap (S4).
 - **Edges:** a prop exactly at a limit (touching the floor's end, 0.3 m from a wall, a walk cell's side) is allowed; "within" means closer. A wall shorter than 5 cm gets no box, as the scene builds nothing for it. The theme is the one passed, else the layout's, else industrial.
-- **Sight sampling:** the footprint is sampled at its centre, 8 points at half the reach and 16 on its edge, with exact sight (no snapping; only the markers are snapped, as the rules stand them). The walk points those samples see are the candidates; a pair is refused only when the line between them passes within the reach of the centre and they see each other. No shapely: plain numpy.
+- **Sight sampling:** the footprint is sampled at its centre and on rings 0.75 m apart out to its edge, each ring with points about 0.75 m apart (130 samples at the largest reach), with exact sight (no snapping; only the markers are snapped, as the rules stand them). The walk points those samples see are the candidates; a pair is refused only when the line between them passes within the reach of the centre and they see each other. No shapely: plain numpy.
 
 ## Luna dresses the scene (#354)
 
@@ -63,9 +63,9 @@ The checks run in this order; the first that fails is the reason:
 
 ## Few props: a top-up in code (#594)
 
-A prop call takes no negative coordinate, so the floor margin left of and above the sheet can't be dressed, and the model sometimes places only a handful (a walkthrough run had two, in one corner). When it placed some but fewer than `top_up.min_props` (12, `config/scene_dressing.toml`), code adds the rest (`scene/top_up.py`): big props (a stacked crate, a 3 m sandbag stack, a 5 m lamp, a boulder, a barrel pair, a crate), one kind after the other, on the allowed ground farthest from every prop so far, each through the same `Placement.check` (the tall-prop rules included, so a tall one only stands where it is allowed) and the same overlap rule as a model's call; a kind that fits nowhere is skipped. No model call, same result every time, and it never runs when the model placed none or dressing is off. Added props are part of the kept answer, so they are the same in every theme and a scene built again.
+A prop call takes no negative coordinate, so the floor margin left of and above the sheet can't be dressed, and the model sometimes places only a handful (a walkthrough run had two, in one corner). When it placed some but fewer than `top_up.min_props` (12, `config/scene_dressing.toml`), code adds the rest (`scene/top_up.py`): the biggest of each tool (a 3 m stacked crate, a 6 m sandbag stack, an 8 m lamp, a 3 m boulder, a barrel pair of 0.8 m radius) and last a 1 m low crate, one kind after the other, on the allowed ground farthest from every prop so far, each through the same `Placement.check` (the tall-prop rules included, so a tall one only stands where it is allowed) and the same overlap rule as a model's call; a kind that fits nowhere is skipped. No model call, same result every time, and it never runs when the model placed none or dressing is off. Added props are part of the kept answer, so they are the same in every theme and a scene built again.
 
-The top-up uses the biggest size of each kind (#606), so a topped-up scene reads the same as a model-dressed one.
+The small crate is there so a tight or near-opening spot, where no big prop is allowed, still gets filled.
 
 ## Bigger props (#606)
 
@@ -97,7 +97,7 @@ Rows are tests for #353. Each prop is a tool call: name, params, centre (x, y) i
 | W1 | DOC | crate 1.0 plain (1.0) at (20, 30) | refused | `walk_ground` | open floor on the map |
 | W2 | DOC | barrel r 0.45, h 0.9 (0.9) at (7.5, 7.5) | refused | `walk_ground` | a corner off every route is still walk ground |
 | W3 | DOC | lamp post h 4 (4.15) at (38, 20) | refused | `walk_ground` | on walk ground, height doesn't matter |
-| F1 | DOC | crate 0.8 plain, turned 45° (0.8) at (46.1, 20) | refused | `near_wall` | behind the outline, 1.1 m from the wall's centre line, 0.86 m from its box; needs 1.11 (reach 0.81 + 0.3) |
+| F1 | DOC | crate 1.0 plain, turned 45° (1.0) at (46.1, 20) | refused | `near_wall` | behind the outline, 1.1 m from the wall's centre line, 0.86 m from its box; needs 1.11 (reach 0.81 + 0.3) |
 | F2 | DOC | lamp post h 3 (3.15) at (46.6, 20) | allowed | | behind the outline, 1.36 m from the wall's box (needs 1.3); no opening or sightline near |
 | F3 | DOC | barrel r 0.45, h 0.9 (0.9) at (4.95, 31.59) | refused | `near_wall` | 1.51 m from the end point of the wall (6, 30.5)–(5, 5), but 1.2 m from its box's corner; needs 1.27 (reach 0.97) |
 | F4 | DOC | crate 1.0 plain (1.0) at (32.8, 21) | refused | `near_cover` | 0.8 m from the low cover; needs 1.11 (checked before walk ground) |

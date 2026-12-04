@@ -1,12 +1,13 @@
 """Prop generators: schemas, limits, shapes and the same output per seed (no Blender needed)."""
 
 import math
+import re
 
 import pytest
 from pydantic import ValidationError
 
 from app.scene.primitives import Box, Disc, Prism
-from app.scene.props import PROP_REACH_M, PROPS, prop_tool_schemas, reach_m
+from app.scene.props import PROP_REACH_M, PROPS, REACH_TEXT, prop_tool_schemas, reach_m
 from app.scene.themes import THEMES
 
 INDUSTRIAL = THEMES["industrial"]
@@ -231,3 +232,34 @@ def test_a_curved_stack_opens_toward_the_top_of_the_map_at_rotation_0(theme):
     layout_y = [-b.center[1] for b in bags]  # layout y grows down the page
     middle = layout_y[len(layout_y) // 2]
     assert layout_y[0] < middle - 0.1 and layout_y[-1] < middle - 0.1  # both ends are higher up
+
+
+def _from_text(text: str, params: dict) -> float:
+    """Evaluate a reach formula written for the model, e.g. "0.71 x size + 0.1 m"."""
+    if "height / 5" in text:  # the lamp: 1 m, or height / 5 m when over 5 m tall
+        assert re.search(r"\b1 m\b", text) and re.search(r"over 5 m|taller than 5 m", text), text
+        return max(1.0, params["height"] / 5)
+    m = re.fullmatch(r"([\d.]+) x (\w+)(?: \+ ([\d.]+))? m?", text.strip())
+    assert m, text
+    factor, field, plus = float(m[1]), m[2], float(m[3] or 0)
+    return factor * params[field] + plus
+
+
+SIZES = {
+    "crate": [{"size": s} for s in (0.4, 1.0, 2.2, 3.0)],
+    "barrel": [{"radius": r} for r in (0.2, 0.45, 0.8)],
+    "sandbag_stack": [{"length": n} for n in (0.8, 2.0, 4.0, 6.0)],
+    "lamp": [{"height": h} for h in (2.0, 5.0, 6.5, 8.0)],
+    "rock": [{"radius": r} for r in (0.3, 1.0, 3.0)],
+}
+
+
+@pytest.mark.parametrize("name", sorted(PROPS))
+def test_the_reach_the_model_is_told_is_the_reach_the_code_uses(name):
+    docstring = next(g for g in prop_tool_schemas() if g["name"] == name)["description"]
+    in_docstring = re.search(r"Reach (.+)\.$", docstring)
+    assert in_docstring, docstring
+    for params in SIZES[name]:
+        want = reach_m(name, params)
+        assert _from_text(REACH_TEXT[name], params) == pytest.approx(want), REACH_TEXT[name]
+        assert _from_text(in_docstring[1], params) == pytest.approx(want), docstring

@@ -27,7 +27,7 @@ with (REPO_ROOT / "config" / "scene_dressing.toml").open("rb") as _f:
 MIN_PROPS: int = _CONFIG["min_props"]
 STEP_M: float = _CONFIG["step_m"]
 
-# The biggest of each prop, so they read from the default camera; tall ones still pass the rules.
+# The biggest of each prop to read from the default camera, then a small low crate to fill gaps.
 KINDS: tuple[tuple[str, dict[str, Any]], ...] = (
     ("crate", {"size": CRATE_SIZE_M[1], "variant": "stacked"}),
     (
@@ -37,7 +37,7 @@ KINDS: tuple[tuple[str, dict[str, Any]], ...] = (
     ("lamp", {"height": LAMP_HEIGHT_M[1], "variant": "post"}),
     ("rock", {"radius": ROCK_RADIUS_M[1], "variant": "boulder"}),
     ("barrel", {"radius": BARREL_RADIUS_M[1], "height": BARREL_HEIGHT_M[1], "variant": "pair"}),
-    ("crate", {"size": 2.0, "variant": "plain"}),
+    ("crate", {"size": 1.0, "variant": "plain"}),  # low and small: fits where the big ones do not
 )
 
 

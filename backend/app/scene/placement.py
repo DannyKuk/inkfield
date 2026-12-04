@@ -21,7 +21,7 @@ from app.scene.themes import THEMES, Theme
 CLEAR_M = 0.3  # a visible gap, so a prop never reads as part of a wall or cover
 OPENING_CLEAR_M = 3.0  # open ground a player sees through an opening
 TALL_M = 1.0  # sight passes over anything up to the low-cover height
-RINGS = ((0.5, 8), (1.0, 16))  # footprint samples for sight: (share of the reach, points)
+SAMPLE_GAP_M = 0.75  # footprint samples for sight: rings this far apart, points this far apart
 
 REASONS = {
     "off_floor": "It would stick out past the floor round the map.",
@@ -145,11 +145,7 @@ class Placement:
         lo, hi = pts.min(axis=0), pts.max(axis=0)
         if (np.asarray(c) < lo - reach).any() or (np.asarray(c) > hi + reach).any():
             return False  # no line between walk points comes near
-        samples = [c] + [
-            (c[0] + share * reach * math.cos(a), c[1] + share * reach * math.sin(a))
-            for share, n in RINGS
-            for a in np.linspace(0, 2 * math.pi, n, endpoint=False)
-        ]
+        samples = _footprint_samples(c, reach)
         seen = np.zeros(len(pts), bool)
         for s in samples:
             seen |= self._sight.visible_from(s, pts)
@@ -160,6 +156,19 @@ class Placement:
             if len(across) and self._sight.visible_from((float(p[0]), float(p[1])), across).any():
                 return True
         return False
+
+
+def _footprint_samples(c: tuple[float, float], reach: float) -> list[tuple[float, float]]:
+    """The centre and rings out to the edge, SAMPLE_GAP_M apart along and across the rings."""
+    radii = [*np.arange(SAMPLE_GAP_M, reach, SAMPLE_GAP_M), reach]
+    out = [c]
+    for r in radii:
+        n = max(6, math.ceil(2 * math.pi * r / SAMPLE_GAP_M))
+        out += [
+            (c[0] + r * math.cos(a), c[1] + r * math.sin(a))
+            for a in np.linspace(0, 2 * math.pi, n, endpoint=False)
+        ]
+    return out
 
 
 def check_placement(

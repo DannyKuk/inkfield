@@ -134,9 +134,24 @@ Digital's two busiest spots are one duel across X at a median of 21 m, so the bo
 4. **Main way only** for now. Second ways need #628's rule first (the spawn B move passes while B's flankers keep the old corridor).
 5. **Suggest.** Passing moves fights to X but neither spreads them nor makes a map fair, and every sample map but paper fails today.
 
+## Built
+
+Code: `app/rules/duel.py` (the measure), called by rule 8 (`rule_sightlines.py`); config `[sightlines.duel]` in `config/rules.toml`; tests `test_rules_duel.py` (every case row above, the five sample maps, #628's three copies and four screen copies built in the test).
+
+**How rule 8 reports two checks (decided while building):**
+
+- **Passes only if both pass.** Still a suggestion.
+- **The explanation names whichever fails, both if both:** the long-line sentence first, then the duel sentence. A map that fails only the long line reads exactly as before. Passing, both passing sentences.
+- **The number stays the longest line** (metres, against 40 m), whichever check fails. Every reader of rule 8's number compares it before and after a fix and calls it the longest sight line (the fix cards, the `rule_check` tool's "was"), so it must not switch meaning between two maps. The duel's metres are in the sentence.
+- **The place:** the long line's two ends, as before, unless only the duel fails; then the longest duel line (A's end first). The map and the fix cards draw two points as a dashed line, so the place stays two points. The two stretches are in the measure (`Duel.stretches`, one spot per metre in view) but not in the result: three or more points would be drawn as a badge each, and the cards' sight-line lane needs exactly two.
+
+**Spots every 0.5 m (every route-ground cell), not 1 m.** At 1 m the values moved by up to 2 m and flipped two screen copies (3 → 2 m and 4 → 2 m). At 0.5 m the built check gives exactly the prototype's numbers on all 28 maps. It is fast enough: only lines that add a metre of walk to a team are tested for sight, all at once with numpy, and blocked lines drop out as soon as one wall blocks them.
+
+**Speed** (CPU time, one map at a time, grids built; the whole check's budget is 200 ms): SPEED_NUMBERS
+
 ## Limits
 
-- **Speed:** the prototype takes 0.1–0.25 s per map with spots every 0.5 m, too slow for the 200 ms budget of the whole check. With spots every 1 m it takes 30–60 ms, and the value moves by at most 1 m on the maps here. The ticket that builds it should time it.
+- **Speed:** see [Built](#built). The prototype took 0.1–0.25 s per map.
 - **One map family:** the bot evidence is whiteboard-round-3 and its copies. Arena and whiteboard-sketch are one-sided (73–75 %), which muddies a comparison across maps.
 - **The bots stop at first sight**, so where they first see each other decides where they die. Players move more, so the bots overstate how much one view decides.
 - Experiment scripts (not in the repo): `duel.py`, `ground.py`, `search.py`, `sim_run.py`, `stats.py` in the session's scratch folder.

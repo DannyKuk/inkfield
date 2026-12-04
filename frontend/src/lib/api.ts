@@ -51,6 +51,8 @@ export interface FixOption extends QuestionOption {
   rounds_played?: number | null;
   /** Ids of the rules that fail now and hold after the change. */
   fixes: number[];
+  /** Ids of the rules that pass now and fail after the change, must and suggestions; absent in older runs. */
+  breaks?: number[];
   /** Another playtest could flip the card's fair verdict; absent in older runs. */
   borderline?: boolean;
   reason: string;

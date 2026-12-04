@@ -68,6 +68,7 @@ class FixOption(_Model):
     capped: bool = False  # the bots stopped at their tick budget
     rounds_played: int | None = None  # bot rounds per arrangement
     fixes: list[int]
+    breaks: list[int] = []  # rules that pass now and fail after, must and suggest
     borderline: bool = False  # another playtest could flip the card's fair verdict
     reason: str
 

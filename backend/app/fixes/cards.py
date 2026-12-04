@@ -8,7 +8,7 @@ from app.agent.playtest_stage import is_borderline, is_borderline_bar, is_fair
 from app.bots import PlaytestResult
 from app.bots.playtest import SideResult
 from app.fixes.actions import FixAction
-from app.fixes.card_text import breaks, shown
+from app.fixes.card_text import Break, breaks, shown
 from app.fixes.outcome import FAIRNESS_RULE_ID
 from app.fixes.places import Places
 from app.fixes.rank import Option
@@ -149,6 +149,11 @@ def _check_json(layout_json: str) -> list[RuleResult]:
     return check(Layout.model_validate_json(layout_json))
 
 
+def lost_by(option: Option, failing_now: list[int], before_rules: list[RuleResult]) -> list[Break]:
+    """The rules that pass now and fail after the option's change, with their kinds."""
+    return breaks(before_rules, rules_of(option), failing_now, is_fair(option.playtest))
+
+
 def card(
     number: int,
     option: Option,
@@ -163,7 +168,7 @@ def card(
     ids = fixes(option, failing_now)
     if before_rules is None:
         before_rules = _check_json(before.model_dump_json())
-    lost = breaks(before_rules, rules_of(option), failing_now, is_fair(play))
+    lost = lost_by(option, failing_now, before_rules)
     return {
         "id": f"option_{number}",
         "label": label(before, option.actions) + snapped,
@@ -201,11 +206,28 @@ def _same_card(a: Option, b: Option, failing_now: list[int]) -> bool:
     )
 
 
-def distinct(options: list[Option], failing_now: list[int]) -> list[Option]:
+def distinct(
+    options: list[Option], failing_now: list[int], before_rules: list[RuleResult] | None = None
+) -> list[Option]:
     """The options in order, without one whose card would only differ from an earlier one's in
-    the amount."""
+    the amount. Of two such cards that break a different number of rules (`before_rules` given)
+    the one that breaks fewer stays, in the place of the first; equal numbers of different rules
+    stay apart."""
     kept: list[Option] = []
+    lost: list[set[int]] = []
     for o in options:
-        if not any(_same_card(k, o, failing_now) for k in kept):
+        mine = (
+            {i for i, _ in lost_by(o, failing_now, before_rules)}
+            if before_rules is not None
+            else set()
+        )
+        for n, k in enumerate(kept):
+            if not _same_card(k, o, failing_now) or (len(lost[n]) == len(mine) and lost[n] != mine):
+                continue
+            if len(mine) < len(lost[n]):
+                kept[n], lost[n] = o, mine
+            break
+        else:
             kept.append(o)
+            lost.append(mine)
     return kept

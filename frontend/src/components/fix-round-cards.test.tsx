@@ -724,3 +724,11 @@ test("a card that breaks nothing has no breaks row", () => {
   show(round1);
   expect(screen.queryByRole("list", { name: "Rules this option breaks" })).not.toBeInTheDocument();
 });
+
+test("a card that fixes no rule but breaks one does not say it only moves the numbers", () => {
+  const [first] = round1.options;
+  show({ ...round1, options: [{ ...first, fixes: [], breaks: [11], reason: "Breaks rule 11 (Similar timing to X, suggestion)." }] });
+  expect(screen.getByText("Fixes no rule.")).toBeInTheDocument();
+  expect(screen.queryByText(/only moves the bots/)).not.toBeInTheDocument();
+  expect(screen.getByRole("list", { name: "Rules this option breaks" })).toBeInTheDocument();
+});

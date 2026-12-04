@@ -12,7 +12,7 @@ from langchain_core.language_models import BaseChatModel
 from app.agent.fix_contract import FixProgress, fix_round_ask
 from app.bots import run
 from app.fixes import rank as rank_module
-from app.fixes.card_text import shown
+from app.fixes.card_text import LATER, shown
 from app.fixes.round import NOTHING_PLAYED, REUSED, FixRound, run_fix_round
 from app.fixes.steps import asking_line
 from app.layout import Layout
@@ -109,10 +109,11 @@ def fix_round(cfg, current, script, **kw) -> tuple[FixRound, FakeLuna, list[dict
     def llm_for(ledger: RunLedger) -> BaseChatModel:
         return fake.model_copy(update={"callbacks": [CostCallback(ledger)]})
 
+    round_no = kw.pop("round_no", 1)
     kw = {"rounds_per_side": ROUNDS, "workers": 1} | kw
     out = run_fix_round(
         "run-1",
-        1,
+        round_no,
         PAPER.model_dump(mode="json"),
         PAPER_CHECK,
         current,
@@ -480,7 +481,34 @@ def test_a_card_shows_the_chip_sentence_never_the_agents_reason(cfg, current, bo
     out, _, _ = fix_round(cfg, current, [said(odd)])
     assert len(out.options) >= 2 and any(o["fixes"] for o in out.options)
     for option in out.options:
-        assert option["reason"] == shown(option["fixes"])
+        assert option["reason"].startswith(shown(option["fixes"]))
+        if option["fixes"]:
+            assert option["reason"] == shown(option["fixes"])
         assert not {"quokkas", "alone", "only"} & set(
             re.findall(r"[a-z]+", option["reason"].lower())
         )
+
+
+REMOVE_COVERS = answer(
+    proposal({"action": "remove_cover", "index": 0}),
+    proposal({"action": "remove_cover", "index": 1}),
+)
+
+
+@pytest.mark.parametrize(
+    ("round_no", "ideas", "later"), [(1, THREE_GOOD, True), (4, REMOVE_COVERS, False)]
+)
+def test_a_card_that_fixes_no_rule_says_what_it_improves_and_whether_rounds_remain(
+    cfg, current, bots, round_no, ideas, later
+):
+    score, _ = bots
+    score[:] = [lambda layout: (5, 0.56), lambda layout: (5, 0.56)]  # fairer, no rule fixed
+    out, _, _ = fix_round(cfg, current, [said(ideas)], round_no=round_no)
+    cards = [o for o in out.options if not o["fixes"]]
+    assert cards
+    for option in cards:
+        assert (
+            "Closer to fair (rule 12): over both arrangements A wins 60.0% → 56.0%"
+            in (option["reason"])
+        )
+        assert option["reason"].endswith(LATER) == later

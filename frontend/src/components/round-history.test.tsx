@@ -66,6 +66,17 @@ test("lists each round: kind, the option with its cost, or skipped", async () =>
   expect(items[1]).toHaveTextContent("no change");
 });
 
+test("a skipped round that found no safe change keeps what the agent tried", async () => {
+  const tried = [{ idea: "Move X 3 m left", code: "keep_out", reason: "Refused: X would sit 1.5 m from a wall, under the 2 m minimum." }];
+  const asked = ask(1, "spawns", []);
+  (asked.data as Record<string, unknown>).tried = tried;
+  stages = [row("approve", 1, 1), row("apply", 1, 1)];
+  render(<RoundHistory runId="r1" events={[asked, finished("approve"), finished("apply")]} />);
+  const item = await screen.findByTestId("tried-ideas");
+  expect(item).toHaveTextContent("What the agent tried");
+  expect(item).toHaveTextContent("X would sit 1.5 m from a wall");
+});
+
 test("after a reload the same events give the same list", async () => {
   const first = render(<RoundHistory runId="r1" events={events} />);
   await screen.findByRole("list", { name: "Rounds so far" });

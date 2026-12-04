@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/sheet";
+import { TriedIdeas } from "@/components/tried-ideas";
 import type { RunEvent } from "@/lib/api";
 import { ROUND_NAMES } from "@/lib/fix-round";
 import { allFenced, FENCE_ALL, type RoundEntry } from "@/lib/round-history";
@@ -33,6 +34,11 @@ function Entry({ entry }: { entry: RoundEntry }) {
       <span className="font-mono text-xs text-muted-foreground">
         {approved ? (entry.cost === null ? "cost unknown" : `cost ${cost(entry.cost)}`) : "no change"}
       </span>
+      {entry.tried && (
+        <div className="col-span-full mt-1 pl-[5.5rem]">
+          <TriedIdeas tried={entry.tried} more={entry.triedMore} />
+        </div>
+      )}
     </li>
   );
 }

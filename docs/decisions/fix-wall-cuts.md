@@ -2,13 +2,13 @@
 
 **Decided (2026-12-04, #617), confirmed by the user on 2026-12-04.** Found in the second live run of the whiteboard sample: round 4 offered "Open a 2 m gap in the wall 4.3 m below X". The gap is centred 1.5 m from the wall's free end and is 2 m wide, so it left a **0.5 m** piece standing on its own (the ticket says 1.5 m: that is where the gap's centre sits). It was the agent's own proposal, not a variant. The check let it through: a piece left by a cut had to be at least 0.5 m, wherever it stood.
 
-Code: `settle_cuts` and the round check in `app/fixes/actions.py`; the round settles each proposal first (`rank.py`). Tests: `test_fix_wall_cuts.py`, one per case row.
+Code: `settle_cuts` and the round check in `app/fixes/actions.py`; the agent's answer is settled before its round check (`answer.py`), so options, cards and the fix memory carry the shortening. Tests: `test_fix_wall_cuts.py`, one per case row.
 
 ## The rule
 
 A cut is `open_gap` or `shorten_wall`. Each piece of wall it leaves is either **joined** or **alone**:
 
-- **Joined:** the piece touches another wall, within a wall's thickness (0.4 m, the map area's join test). Either the piece's kept end sits on another wall (a corner, a T, or the next piece of a wall drawn in pieces), or another wall's end sits on the piece (a T into it), or a wall crosses it. Judged on the map before the proposal, without walls the same proposal removes. Covers don't join: a stub by a crate still stands alone.
+- **Joined:** the piece touches another wall, within a wall's thickness: the two centre lines come within 0.4 m. Either the piece's kept end sits on another wall (a corner, a T, or the next piece of a wall drawn in pieces), or another wall's end sits on the piece (a T into it), or a wall crosses it. Judged on the map before the proposal, without walls the same proposal removes. Covers don't join: a stub by a crate still stands alone.
 - **Alone:** anything else. Its cut end is always free, so a piece is alone exactly when nothing touches it.
 
 The shortest piece that may stay: **joined 0.5 m** (unchanged: a door next to a corner is normal), **alone 2.0 m** (new, config `wall_piece.alone_min_length_m`). A 3.5 m high wall under 2 m long on its own reads as a post, not a wall, and is no wider than the narrowest passage rule 9 allows.
@@ -20,7 +20,7 @@ What happens to a cut that leaves a shorter piece:
 3. **Shortening too far: refuse.** A shortening leaves one piece; snapping it would also remove the wall. Same reason.
 4. **The opening may pass the gap's 6 m maximum** after a snap (at most 6 + 2 m): it is then a shortening, which has no width cap.
 5. **Variants are not snapped.** A version that moves the gap 1 m and leaves a short piece is refused like any other and not played.
-6. **The agent's check tool refuses, the round snaps.** When the agent checks a cut that leaves a short piece, the tool refuses it with the reason ("... leaves a piece of 0.50 m standing alone (at least 2 m); shorten the wall from that end instead"), so it can propose the shortening itself. An answered proposal that still has one is snapped by code before validation. A gap centred off the wall is not snapped: it stays refused.
+6. **The agent's check tool refuses, the round snaps.** When the agent checks a cut that leaves a short piece, the tool refuses it with the reason ("... leaves a piece of 0.50 m standing alone (at least 2 m); shorten the wall from that end instead"), so it can propose the shortening itself. An answered proposal that still has one is snapped by code before validation. A gap that runs past the wall's end with its centre on the wall snaps the same way (it was refused before); a gap centred off the wall stays refused.
 
 The prompt still says "pieces left at least 0.5 m": changing it would change every recorded round-4 request. No recording holds a gap or shortening, so the new refusal text changes none of them.
 

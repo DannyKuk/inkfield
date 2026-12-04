@@ -16,6 +16,8 @@ from app.fixes.actions import (
     parse_actions,
     settle_cuts,
 )
+from app.fixes.answer import check_answer
+from app.fixes.cards import card
 from app.fixes.rank import BotRound
 from app.fixes.variants import candidates
 from app.layout import Layout, Wall
@@ -149,12 +151,21 @@ def test_a_gap_centred_off_the_wall_is_left_for_the_check_to_refuse():
     assert "leaves a piece" in refusal(layout(12), gap(13, 2))
 
 
-def test_the_round_plays_the_snapped_shortening(monkeypatch):
+def test_the_live_answer_plays_and_shows_as_the_shortening(monkeypatch):
     base = run(LIVE, rounds=10, seed=0, workers=1)
     monkeypatch.setattr(rank_module, "_play", lambda *_a, **_k: (3, base))
-    asked = parse_actions(4, [gap(1.5, 2, index=12)])
+    raw = {
+        "diagnosis": "A passage is too narrow.",
+        "proposals": [
+            {"actions": [gap(1.5, 2, index=12)], "rule_ids": [9], "reason": "Widens it (rule 9)."}
+        ],
+    }
+    got = check_answer(4, LIVE, raw)
+    assert got.refusals == [], got.refusals
+    (proposal,) = got.proposals
+    assert proposal.actions == [ShortenWall(action="shorten_wall", index=12, end="a", by_m=2.5)]
     with BotRound(LIVE, 4, base, check(LIVE), rounds_per_side=12, workers=1) as bots:
-        refusals = bots.test([asked])
-    assert refusals == [None], refusals
-    first = bots.options[0]
-    assert first.actions[0] == ShortenWall(action="shorten_wall", index=12, end="a", by_m=2.5)
+        assert bots.test([proposal.actions]) == [None]
+    shown = card(1, bots.options[0], LIVE, [9])
+    assert shown["label"].startswith("Shorten the wall ")
+    assert shown["label"].endswith(" by 2.5 m")

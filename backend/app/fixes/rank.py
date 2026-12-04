@@ -12,7 +12,7 @@ import numpy as np
 from app.bots import PlaytestResult, run
 from app.bots.arena import OpenCounts, count_probes, probe_count
 from app.bots.playtest import DEFAULT_WORKERS, Pairs, capped_prefix, play_pairs, summarise
-from app.fixes.actions import ActionRefused, FixAction, apply_actions, check_round, settle_cuts
+from app.fixes.actions import ActionRefused, FixAction, apply_actions, check_round
 from app.fixes.config import load_config
 from app.fixes.cost import change_cost
 from app.fixes.near import near_duplicate
@@ -299,9 +299,7 @@ class BotRound:
 
         A refused proposal is dropped whole, with its variants, unless `snap` moves its refused
         spots to valid ones: then the snapped proposal plays. Layouts already played in this
-        round (the same change proposed twice) are not played again. A gap that would leave a
-        short stub plays as the shortening that takes the stub with it."""
-        proposals = [settle_cuts(self.before, p) for p in proposals]
+        round (the same change proposed twice) are not played again."""
         refusals: list[str | None] = []
         todo: list[
             tuple[int, int, list[FixAction], Layout, float, list[RuleResult], str | None]

@@ -352,9 +352,11 @@ The cap is 150: the worst case found at or under it is 25.7 s (band on a portrai
 
 **Limit:** a map past either line (for example 100 × 100 m, or a sketch with more than 150 walls and cover edges) still reads with the grid's sensitivity.
 
-## Flankers mix two distinct routes (2026-12-04, #648; Draft, to be confirmed by the user)
+## Flankers mix two distinct routes (2026-12-04, #648)
 
-**Draft rule:** each round, a team's flankers take its cheapest flank route or the cheapest *distinct* alternative. The alternative's share is 1 / (1 + exp(Δ / T)), where Δ is its extra flank cost as a fraction of the cheapest and T = 0.07. Evidence and every number: [spike](../spikes/2026-12-flank-mix/README.md).
+**Confirmed by the user (2026-12-04), as recommended:** the rule below, T = 0.07, one route choice per team per round, no third route; the 3.9-point steps left by the mix alone are accepted because #647's spread on top takes them under 3. Built in a separate ticket after #647.
+
+**Rule:** each round, a team's flankers take its cheapest flank route or the cheapest *distinct* alternative. The alternative's share is 1 / (1 + exp(Δ / T)), where Δ is its extra flank cost as a fraction of the cheapest and T = 0.07. Evidence and every number: [spike](../spikes/2026-12-flank-mix/README.md).
 
 - **Island:** a group of cells a bot can neither walk nor see through (a wall, a full cover or ground off the map), 8-connected, not touching the sheet's edge, at least 4 m long. Low cover doesn't count: bots see over it.
 - **Distinct:** two routes from a spawn to X pass at least one island on different sides, and somewhere lie at least 6 m apart (some point of one is 6 m from every point of the other).

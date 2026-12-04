@@ -24,6 +24,11 @@ _MOVES = [(0, 1, 1.0), (0, -1, 1.0), (1, 0, 1.0), (-1, 0, 1.0)] + [
 ]
 
 
+def grid_shape(size_m: tuple[float, float], cell_m: float) -> tuple[int, int]:
+    """(rows, cols) of a grid of `cell_m` cells over a sheet of `size_m` (width, depth)."""
+    return max(1, ceil(size_m[1] / cell_m)), max(1, ceil(size_m[0] / cell_m))
+
+
 @dataclass(frozen=True, eq=False)
 class Grid:
     """Which cells can be walked on. Build it with `Grid.from_layout`."""
@@ -35,8 +40,7 @@ class Grid:
     @classmethod
     def from_layout(cls, layout: Layout, cell_m: float = CELL_M) -> Grid:
         width, depth = layout.size_m
-        rows, cols = max(1, ceil(depth / cell_m)), max(1, ceil(width / cell_m))
-        blocked = np.zeros((rows, cols), bool)
+        blocked = np.zeros(grid_shape(layout.size_m, cell_m), bool)
         mark_walls(blocked, cell_m, [(w.a, w.b) for w in layout.walls])
         for cover in layout.covers:  # low and full both block movement
             _mark_polygon(blocked, cell_m, cover.points)

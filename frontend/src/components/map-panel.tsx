@@ -2,7 +2,7 @@
 
 import { Maximize2, PencilLine } from "lucide-react";
 import { useMemo, useState } from "react";
-import { FairnessBar, fairness } from "@/components/fairness-bar";
+import { FairnessBar } from "@/components/fairness-bar";
 import { Map2d, MapLegend } from "@/components/map-2d";
 import { RuleList } from "@/components/rule-list";
 import { Sheet } from "@/components/sheet";
@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Toggle } from "@/components/ui/toggle";
 import type { Check, Playtest, RunEvent, RunVersion } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
-import { withBotsRule } from "@/lib/fix-round";
+import { pooledLean, withBotsRule } from "@/lib/fix-round";
 import { currentCheck, currentPlaytest, layoutProblem } from "@/lib/map-2d";
 import { deriveTimeline } from "@/lib/run-stages";
 import type { RunResults } from "@/lib/use-run-results";
@@ -316,8 +316,8 @@ function PlanDrawing({
 // The two fairness bars and what they mean.
 function BotsSummary({ playtest }: { playtest: Playtest }) {
   // Unfair overall: say which spawn's side it leans to, when the pooled share shows it.
-  const lean = fairness(playtest.spawn_a_win_rate);
-  const word = playtest.fair ? "fair" : lean && lean !== "Fair" ? lean.replace("Leans", "leans") : "not fair";
+  const lean = pooledLean(playtest.spawn_a_win_rate);
+  const word = playtest.fair ? "fair" : lean ? `${lean} over both arrangements` : "not fair";
   const verdict = playtest.borderline ? `${word} (borderline)` : word;
   return (
     <section aria-label="Bots" className="flex flex-col gap-2.5 text-sm">

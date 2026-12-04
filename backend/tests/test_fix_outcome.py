@@ -50,10 +50,10 @@ def test_unfair_playtest_misses_goal(rates):
 
 
 @pytest.mark.parametrize(
-    "rate, shown", [(0.553, "55.3%"), (0.447, "44.7%"), (0.5504, "55.1%"), (0.4496, "44.9%")]
+    "rate, shown", [(0.553, "55.3%"), (0.447, "44.7%"), (0.5504, "55.04%"), (0.4496, "44.96%")]
 )
 def test_share_just_outside_band_never_reads_as_inside(rate, shown):
-    out = round_outcome(PASSING, play(rate))
+    out = round_outcome(PASSING, play(rate, 0.5, 0.5))
     assert f"team A wins {shown} as laid out, fair is 45-55%" in out.message
 
 
@@ -124,13 +124,13 @@ def test_after_round_4_ends_with_a_note():
     out = round_outcome([X_SEEN], play(0.7, 0.5, 0.6), rounds_done=4)
     assert out.next_round is None and not out.goal_met
     assert out.message.startswith("No more rounds: " + X)
-    assert "team A wins 70% as laid out" in out.message
+    assert "leans A, 60.0% over both arrangements" in out.message
     assert out.message.endswith("The scene is built from this map.")
 
 
 def test_unfair_message_names_worst_share_and_band():
-    out = round_outcome(PASSING, play(0.5, 0.3, 0.4), rounds_done=1)
-    assert "team A wins 30% with sides swapped, fair is 45-55%" in out.message
+    out = round_outcome(PASSING, play(0.5, 0.3, 0.5), rounds_done=1)
+    assert "team A wins 30.0% with sides swapped, fair is 45-55%" in out.message
 
 
 def test_goal_met_after_a_round_stops_the_rounds():
@@ -172,10 +172,10 @@ def test_the_playtest_report_reads_the_same():
 
 
 def test_the_message_says_far_from_fair_only_for_a_far_worst_share():
-    far = round_outcome(PASSING, play(0.5, 0.3, 0.4), rounds_done=1)
-    near = round_outcome(PASSING, play(0.5, 0.4, 0.45), rounds_done=1)
-    assert "the bots find it far from fair: team A wins 30% with sides swapped" in far.message
-    assert "the bots find it unfair: team A wins 40% with sides swapped" in near.message
+    far = round_outcome(PASSING, play(0.5, 0.3, 0.5), rounds_done=1)
+    near = round_outcome(PASSING, play(0.5, 0.4, 0.5), rounds_done=1)
+    assert "the bots find it far from fair: team A wins 30.0% with sides swapped" in far.message
+    assert "the bots find it unfair: team A wins 40.0% with sides swapped" in near.message
     assert far.failing_ids == [12] and near.failing_ids == [12]  # still one rule 12
 
 
@@ -186,3 +186,17 @@ def test_the_summary_names_the_rules_and_leaves_the_numbers_to_the_message():
         "still fail. Round 2 may change the objective: move X. Cost is from 2 per change."
     )
     assert "(" not in out.summary and "(" in out.message
+
+
+def test_the_rule_12_text_reads_the_pooled_share_like_the_screen():
+    out = round_outcome(PASSING, play(0.648, 0.353, 0.6473), rounds_done=1)
+    assert "leans A, 64.7% over both arrangements" in out.message
+    out = round_outcome(PASSING, play(0.352, 0.647, 0.3527), rounds_done=1)
+    assert "leans B, 64.7% over both arrangements" in out.message
+
+
+@pytest.mark.parametrize("k, shown", [(771, "64.3%"), (675, "56.3%"), (775, "64.6%")])
+def test_exact_ties_round_up_like_the_screen(k, shown):
+    from app.fixes.outcome import _percent
+
+    assert _percent(k / 1200) == shown

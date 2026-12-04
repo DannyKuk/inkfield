@@ -684,3 +684,5 @@ Code: `near_duplicate` in `app/fixes/near.py`, used by `BotRound.best`. The exac
 Cases 1-10 are unit tests in `tests/test_fix_near.py` and `tests/test_fix_rank.py`.
 
 Follow-up: [#620](fix-card-dedupe.md): after the re-test, a card that only adds dearer changes to a cheaper card, and is no better (no more rules fixed, none fewer broken, less than 3 points fairer), is dropped.
+
+- Win rate shown twice (rule 12 card 64.7%, Bots panel 64.8%): the card showed the pooled share, the panel only the "as laid out" bar, and the backend text rounded away from the band (ceil/floor) while the screen rounds to the nearest. Now the pooled share (`spawn_a_win_rate`) is the one number for rule 12 text: `pooledLean` in `frontend/src/lib/fix-round.ts` for the card and the panel verdict, `_bots_text` in `backend/app/fixes/outcome.py` for the escalation text. One rounding in both (`ratePercent`, `_percent`): one decimal, more digits only until the number shown is outside the 45-55% band. The panel says "over both arrangements" so it is not mistaken for the bars.

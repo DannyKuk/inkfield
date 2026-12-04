@@ -3,6 +3,7 @@
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from decimal import ROUND_HALF_UP, Decimal
 from types import SimpleNamespace
 from typing import Any
 
@@ -68,14 +69,21 @@ def _is_far(rate: float | None) -> bool:
     return rate is None or abs(rate - 0.5) * 100 > FAR_POINTS + _EPS
 
 
+def _half_up(value: float, digits: int) -> str:
+    """The exact float rounded half up, as the screen's toFixed does."""
+    return str(Decimal(value).quantize(Decimal(1).scaleb(-digits), rounding=ROUND_HALF_UP))
+
+
 def _percent(rate: float) -> str:
-    """Whole-number-looking percent, rounded away from the band so it never reads as fair."""
-    pct = round(rate * 100, 6)
-    if rate > FAIR_BAND[1]:
-        pct = math.ceil(pct * 10) / 10
-    elif rate < FAIR_BAND[0]:
-        pct = math.floor(pct * 10) / 10
-    return f"{pct:g}%"
+    """One decimal; more digits only until the number shown is outside the fair band too."""
+    lo, hi = FAIR_BAND
+    if lo <= rate <= hi:
+        return f"{_half_up(rate * 100, 1)}%"
+    for digits in range(1, 7):
+        text = _half_up(rate * 100, digits)
+        if not lo <= float(text) / 100 <= hi:
+            return f"{text}%"
+    return f"{(math.floor(rate * 1e8) if rate < lo else math.ceil(rate * 1e8)) / 1e6:.6f}%"
 
 
 def _first_sentence(text: str) -> str:
@@ -88,10 +96,14 @@ def _rule_text(r: FailingRule, with_reason: bool) -> str:
 
 
 def _bots_text(unfair: list[FairShare], borderline: bool = False) -> str:
-    worst = max(unfair, key=lambda s: 1.0 if s.rate is None else abs(s.rate - 0.5))
+    furthest = max(unfair, key=lambda s: 1.0 if s.rate is None else abs(s.rate - 0.5))
+    worst = next((s for s in unfair if s.label == "pooled"), furthest)
     lo, hi = (round(b * 100) for b in FAIR_BAND)
     if worst.rate is None:
         detail = f"no round was decided {worst.label}"
+    elif worst.label == "pooled":
+        side, share = ("A", worst.rate) if worst.rate > 0.5 else ("B", 1 - worst.rate)
+        detail = f"leans {side}, {_percent(share)} over both arrangements, fair is {lo}-{hi}%"
     else:
         detail = f"team A wins {_percent(worst.rate)} {worst.label}, fair is {lo}-{hi}%"
     how = (

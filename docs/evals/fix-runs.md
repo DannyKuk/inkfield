@@ -4,6 +4,41 @@ Whole runs through the graph with real Luna answers, recorded once and replayed 
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
+## Rule 8's duel sentence reaches Luna (#634), paper, no cover on A and X near B re-recorded 2026-12-04
+
+The agent's `rule_check` reply now carries rule 8's second sentence (two teams see each other across X, with the advice) and keeps 300 characters of it (200 before). The map text and the prompts did not change. Raising the clip alone changes no request; the duel sentence changes the first reply on a map that fails it and every request after it, so five replay tests missed and the three runs were recorded again: X near B (13 requests, 7 live), no cover on A (38, all live) and paper (43, 9 live; its answers came out the same as before, so most requests still replay). The proposer call has no changed request and replays unchanged ($0). 27 recordings no test asks for any more were deleted (26 of the 53 first expected to go are still used by the new paper run), and `bot_games.json` was recorded again from scratch. Each run was recorded once, not asked again for a better answer.
+
+**No cover on A went the other way, and worse: it no longer meets the goal.** Round 1 moves spawn B 2 m right and 1 m down (still far from fair, 37.7), round 2 finds no safe change, round 3 adds a low cover by X and two big low covers near spawn A and tips the play to team A, 65.6% (gap 16.0, fair is 45-55%), and round 4 finds no safe change. Before, round 3 added two small low covers and the goal was met. Luna's answers differ from run to run, so one run does not show whether the new sentence caused this.
+
+**X near B** now moves spawn A 1 m right and 1 m down in round 1 (it moved spawn B 3 m up before), which leaves the play unfair (gap 11.1); round 2 moves X 10 m left and 1 m up and the goal is met, gap 3.3 (0.5 before). **Paper** is unchanged in outcome: both spawns move, round 2 finds no safe change, round 3 adds the full cover by X, rules 2 and 3 still fail, gap 1.0.
+
+| Run | Rounds, cards | Failing must rules at the end | Shares % / gap | Requests | Ledger |
+|---|---|---|---|---|---|
+| Paper | 4 rounds, 1 / 0 / 3 / 0 cards, goal not met → same | rules 2 and 3 → rules 2 and 3 | 49.0 / 51.0 / 49.0, gap 1.0 → same | 44 → 43 | $0.0308 → $0.0318 |
+| No cover on A | 3 rounds, 0 / 0 / 2 cards, goal met in round 3 → 4 rounds, 2 / 0 / 3 / 0, goal not met | none → none (rule 12, fair play, fails) | 48.0 / 50.4 / 48.8, gap 2.0 → 65.2 / 34.0 / 65.6, gap 16.0 | 15 → 38 | $0.0126 → $0.0310 |
+| X near B | 2 rounds, 1 / 1 cards, goal met in round 2 → 2 rounds, 2 / 2 cards, goal met in round 2 | none → none | gap 0.5 → 3.3 | 10 → 13 | $0.0076 → $0.0098 |
+| Proposer call (round 1) | unchanged, replayed | | | 2 → 2 | $0.0057 → $0.0057 |
+
+Cards are the number shown per round; the approved one is the first each time.
+
+The memory test replays X near B with memory on: both rounds' fixes are stored, and the lookup before round 2 changes no request.
+
+| Round (no cover on A) | Approved (cards shown) | Shares % | Gap | Requests, spend |
+|---|---|---|---|---|
+| start | | 10.8 / 88.9 / 10.9 | 39.2 | |
+| 1 spawns | Move spawn B 2 m right and 1 m down (2) | 12.3 / 86.5 / 12.9 | 37.7 | 7, $0.0058 |
+| 2 objective | skipped: no safe change | same | 37.7 | 8, $0.0056 |
+| 3 obstacles | Add a low cover 1.6 x 1.6 m, 5 m from X and 2 low covers 6 x 6 m near spawn A (3) | 65.2 / 34.0 / 65.6 | 16.0 | 12, $0.0092 |
+| 4 structure | skipped: no safe change | same | 16.0 | 11, $0.0103 |
+
+| Round (X near B) | Approved (cards shown) | Shares % | Gap | Requests, spend |
+|---|---|---|---|---|
+| start | | 17.5 / 83.1 / 17.2 | 33.1 | |
+| 1 spawns | Move spawn A 1 m right and 1 m down (2) | 38.9 / 60.9 / 39.0 | 11.1 | 7, $0.0062 |
+| 2 objective | Move X 10 m left and 1 m up (2) | 47.7 / 53.3 / 47.2 | 3.3 | 6, $0.0036 |
+
+**Spend (live 2026-12-04):** X near B 7 live requests **$0.005989**, no cover on A 38 live requests **$0.030162**, paper 9 live requests **$0.007153**. Total **$0.043304** over 54 live requests (approved estimate about $0.04, $0.024 to $0.069; cap $0.10). The ledger of a run (table above) also counts its replayed requests at their recorded prices.
+
 ## X and the spawns spread ±0.5 m (#647), paper, no cover on A and X near B re-recorded 2026-12-04
 
 Every bot play now plays 16 versions of the map, X and both spawns nudged up to 0.5 m ([rule](../decisions/fix-rounds.md#x-and-the-spawns-spread-05-m-a-play-on-the-edge-says-borderline-647)). The playtest numbers in Luna's map text changed from the first request (paper as drawn 50.2 / 50.6 / 49.8 → 50.2 / 50.7 / 49.8; no cover on A gap 40.6 → 39.2; X near B 33.9 → 33.1), so all three runs were recorded again from their first request: X near B 10 live requests, no cover on A 15, paper 44. The proposer call reads a fixed playtest file and replays unchanged ($0). The 83 recordings no test asks for any more were deleted, and `bot_games.json` was recorded again from scratch. Each run was recorded once, not asked again for a better answer.

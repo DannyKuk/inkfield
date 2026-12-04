@@ -6,6 +6,10 @@ import { useWalker } from "@/lib/walker";
 export function WalkerMarker({ size }: { size: readonly [number, number] }) {
   const walker = useWalker();
   if (!walker) return null;
+  const [width, height] = size;
+  // The camera may go past the map's edge (the floor margin): pin the dot to the plan.
+  const x = Math.min(Math.max(walker.x, 0), width);
+  const y = Math.min(Math.max(walker.y, 0), height);
   const radius = Math.max(...size) / 75;
   const reach = radius * 3.4;
   const half = Math.PI / 5; // the cone is 72 degrees wide
@@ -15,7 +19,7 @@ export function WalkerMarker({ size }: { size: readonly [number, number] }) {
       data-kind="walker"
       role="img"
       aria-label="You, walking"
-      transform={`translate(${walker.x} ${walker.y}) rotate(${walker.heading})`}
+      transform={`translate(${x} ${y}) rotate(${walker.heading})`}
       pointerEvents="none"
     >
       <path

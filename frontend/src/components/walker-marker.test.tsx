@@ -31,3 +31,13 @@ test("nothing is drawn until a walker is reported, and again after they stop", (
   act(() => screen.getByText("report").click());
   expect(container.querySelector("[data-kind=walker]")).toBeNull();
 });
+
+test("past the map's edge the marker is pinned to the plan edge, so it is never clipped", () => {
+  const { container } = setup();
+  reports.push({ x: -2, y: 75, heading: 45 });
+  act(() => screen.getByText("report").click());
+  expect(container.querySelector("[data-kind=walker]")).toHaveAttribute("transform", "translate(0 60) rotate(45)");
+  reports.push({ x: 95, y: -1, heading: 0 });
+  act(() => screen.getByText("report").click());
+  expect(container.querySelector("[data-kind=walker]")).toHaveAttribute("transform", "translate(80 0) rotate(0)");
+});

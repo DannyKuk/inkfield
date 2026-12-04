@@ -6,9 +6,9 @@
 
 - **The rule:** the two teams' ways to X must not see each other across X from far away. Fails when both teams walk 3 m or more of their way to X in view of the other team's way, on a clear line of at least **22 m** that passes within **8 m of X**. A suggestion.
 - **"Way to X" is all the ground of the shortest walks**, not one line: every spot on a walk at most 1 m longer than the shortest. One line moves when a cover goes down; the ground doesn't. So a cover that only moves the duel by 2 m still fails: the 2 × 2 m cover on whiteboard-round-3 takes the view from 14 m to 10 m, and the duel goes on (69 % of kills).
-- **Every sample map but paper fails.** On whiteboard-round-3, whiteboard-sketch and arena the bots agree: their two busiest kill spots are one duel, shot from 32–37 m. Digital's two busiest spots are only 20 m apart, so it is a borderline fail. Paper's spawns see each other, which is rule 2's case.
-- **What the bots show:** on 17 single-change copies of whiteboard-round-3, the 5 that pass end the far duel (0–1 % of kills shot far across X, against 53–99 % on the copies that fail outright) and move the fight to X (40–77 % of kills within 8 m of X, against 17 % as drawn). **They don't spread the kills:** the top 2 spots hold 60–83 % (64 % as drawn). The duel becomes a close fight at X.
-- **What fixes it:** a full screen of 1 × 4 to 2 × 6 m a few metres east of X (74 of 2138 tried covers), one spawn move of 8.5 m, or closing a corridor. No X move within 6 m does.
+- **Every sample map but paper fails.** On whiteboard-round-3, whiteboard-sketch and arena the bots agree: their two busiest kill spots are one duel, shot from 32–37 m. On digital the two busiest spots (63 % of kills) are also one duel across X, but shot from 21 m, just under the 22 m edge; the rule fails it on its longer lines (up to 30 m). Paper's spawns see each other, which is rule 2's case.
+- **What the bots show:** on 17 changed copies of whiteboard-round-3, 4 of the 5 that pass end the far duel (0–1 % of kills shot far across X, against 53–99 % on the copies that fail outright; the fifth, a spawn move, keeps 35 % on B's second way) and move the fight to X (40–77 % of kills within 8 m of X, against 17 % as drawn). **They don't spread the kills:** the top 2 spots hold 60–83 % (64 % as drawn). The duel becomes a close fight at X.
+- **What fixes it:** a full screen (mostly 1 × 8 or 2 × 6 m) a few metres east of X (74 of 2138 tried covers), one spawn move of 8.5 m, or closing a corridor. No X move within 6 m does.
 
 ## The rule
 
@@ -34,7 +34,7 @@ A first try measured the first pair that sees each other when both teams walk th
 - On the 2 × 2 m cover copy it read 11, 20 or 29 m, depending on how wide a lane it allowed. The bots duel at 29 m there.
 - A cover that hides that one pair "fixes" it, which is exactly the fake fix the issue warns about.
 
-Counting the whole view over the route ground has none of this. A fix has to cut every far line between the two approaches, not one.
+Counting the whole view over the route ground is steadier. A fix has to cut every far line between the two approaches, not one. Across all 28 maps here (cases, samples, copies), slack 0.5 or 2 m, a lower edge of 20 or 25 m, "across" at 6 m, or zones of 8 m (spawn) and 6 m (X) change no verdict of a map at 6 m or more, or of the two screens at 0 m. Only maps within a few metres of the 2 m line flip: slack 2 m fails the spawn move and the closed corridor (5 and 4 m), slack 0.5 m passes three screens that leave 3–5 m, and a 20 m edge fails the screen that leaves 2 m.
 
 ## What a fix may do
 
@@ -69,7 +69,7 @@ Expected was set before running this rule. For the sample maps and #628's copies
 | 8 | whiteboard-round-3 | fail (65 % of kills are this duel) | 14 / 14 m | 39.5 m | fail |
 | 9 | whiteboard-sketch | fail (top spots: a 32.5 m duel) | 11 / 17 m | 38.8 m | fail |
 | 10 | arena | fail (top spots: a 37 m duel) | 12 / 20 m | 43.0 m | fail |
-| 11 | digital-sketch | unsure (top spots 20 m apart) | 11 / 8 m | 30.3 m | fail |
+| 11 | digital-sketch | unsure (top spots 20 m apart) | 11 / 8 m | 30.3 m | fail (the bots' top spots are a 21 m duel across X) |
 | 12 | paper-sketch | pass here, rule 2's case (spawns see each other at 29 m) | 0 / — (B walks 12 m) | — | pass |
 | 13 | one-lane copy | fail | 14 / 14 m | 39.5 m | fail |
 | 14 | two-lanes copy | fail (B's rushers still die at their wall end, shot from 32 m) | 14 / 14 m | 36.8 m | fail |
@@ -79,7 +79,7 @@ Rows 1–7 are 80 × 40 m maps with spawns at (5, 20) and (75, 20) and X at (40,
 
 ## Bot evidence
 
-17 single-change copies of whiteboard-round-3 plus the map as drawn. Each runs 5 seeds (0–4), 1000 rounds a side, at the 4 placements. Numbers are the mean over the 5 seeds, with the range in brackets. The seeds agree within 2 points on most copies and within 4–7 points on three screen copies (top 2), so only differences larger than that count. The 11-point swings in the [jitter spike](../spikes/2026-12-x-jitter/README.md) came from moving X, not from the seed.
+17 copies of whiteboard-round-3 plus the map as drawn: one change each, except #628's one-lane and two-lanes copies, which change two walls. Each runs 5 seeds (0–4), 1000 rounds a side, at the 4 placements. Numbers are the mean over the 5 seeds, with the range in brackets. The seeds agree within 2 points on most copies and within 4–7 points on three screen copies (top 2), so only differences larger than that count. The 11-point swings in the [jitter spike](../spikes/2026-12-x-jitter/README.md) came from moving X, not from the seed.
 
 - **Far across X:** the share of kills shot from 22 m or more, with X within 8 m of the line between killer and victim and both more than 8 m from X.
 - **Near X:** the share of kills within 8 m of X.
@@ -107,12 +107,23 @@ Rows 1–7 are 80 × 40 m maps with spawns at (5, 20) and (75, 20) and X at (40,
 
 The other rules give the same results as on the map as drawn (rules 8 and 9 fail), except: rule 8 passes with the three passing screens; rule 11 (timing) fails on spawn A +6, −6, spawn B −6, +4, X +6, −4 and the closed corridor; rule 7 also fails on X +6, −4. The win rate is not this rule's goal; some passing copies are one-sided (66.7 %, 72.3 %).
 
+**The sample maps** (same runs; not comparable with the table above, as two are one-sided and each is its own map):
+
+| Map | View (m) | Rule | Far across X | Near X | Top 2 | Spawn A side wins |
+|---|---|---|---|---|---|---|
+| whiteboard-sketch | 11 | fail | 54.8 (54.5–55.1) | 15.4 (15.1–15.7) | 66.1 (65.7–66.4) | 75.1 |
+| arena | 12 | fail | 70.7 (70.3–71.1) | 7.7 (7.4–7.9) | 72.2 (72.2–72.3) | 73.3 |
+| digital-sketch | 8 | fail | 20.4 (19.8–20.8) | 1.8 (1.6–1.9) | 62.8 (62.6–63.0) | 48.6 |
+| paper-sketch | 0 | pass (rule 2 fails: the spawns see each other) | 0.0 | 0.0 | 100.0 | 49.8 |
+
+Digital's two busiest spots are one duel across X at a median of 21 m, so the bots only partly agree with the rule there: it is the same pattern, just under the 22 m edge the bots' count uses. Paper passes this rule, yet every kill falls at the two spawn ends: rule 2 owns that map.
+
 **What it says:**
 
 - **The rule finds the duel the bots fight.** Every copy that fails with no screen near X keeps 53–99 % of its kills far across X. Every passing copy but one has 0–1 %. On the 2 × 2 m cover copy the spots the rule still counts are where the bots die (B at (54.0, 28.9), A at (27.4, 31.1)).
 - **Passing moves the fight to X:** 40–77 % of kills near X, against 17 % as drawn and 1–33 % on the copies that fail outright.
 - **Passing does not spread the kills.** Top 2 is 60–83 % against 64 % as drawn. The rushers now meet at close range on either side of X (around (34, 28) and (44, 29)), and those two spots take most kills. Kill spread is not what this rule improves.
-- **Small leftover views (3–7 m) from a screen** keep only 8–9 % far across X: for the bots that is mostly broken already. The rule still fails them, because a player can use the gap the bots miss. That is the cost of the strict 2 m line (question 2).
+- **Small leftover views (3–7 m) from a screen** keep only 8–9 % far across X: for the bots that is mostly broken already. The rule still fails them. Whether a player would use the gap the bots miss is a guess, not measured. That is the cost of the strict 2 m line (question 2).
 - **Spawn B −6, −6 passes but still has 35 % far across X:** B's flank, anchor and support bots keep using the old corridor, which is now B's second way. This rule looks at the main way only (question 4).
 
 ## Open questions (for the user)

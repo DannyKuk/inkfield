@@ -210,24 +210,25 @@ def distinct(
     options: list[Option], failing_now: list[int], before_rules: list[RuleResult] | None = None
 ) -> list[Option]:
     """The options in order, without one whose card would only differ from an earlier one's in
-    the amount. Of two such cards that break a different number of rules (`before_rules` given)
-    the one that breaks fewer stays, in the place of the first; equal numbers of different rules
-    stay apart."""
-    kept: list[Option] = []
-    lost: list[set[int]] = []
+    the amount. Of such twins (`before_rules` given) only those that break the fewest rules stay,
+    one for each set of broken rules, so the result does not depend on the order of the twins; a
+    group stands where its first twin was."""
+    groups: list[list[tuple[Option, frozenset[int]]]] = []
     for o in options:
-        mine = (
-            {i for i, _ in lost_by(o, failing_now, before_rules)}
-            if before_rules is not None
-            else set()
-        )
-        for n, k in enumerate(kept):
-            if not _same_card(k, o, failing_now) or (len(lost[n]) == len(mine) and lost[n] != mine):
-                continue
-            if len(mine) < len(lost[n]):
-                kept[n], lost[n] = o, mine
-            break
+        broken = lost_by(o, failing_now, before_rules) if before_rules is not None else []
+        lost = frozenset(i for i, _ in broken)
+        for group in groups:
+            if _same_card(group[0][0], o, failing_now):
+                group.append((o, lost))
+                break
         else:
-            kept.append(o)
-            lost.append(mine)
+            groups.append([(o, lost)])
+    kept: list[Option] = []
+    for group in groups:
+        fewest = min(len(lost) for _, lost in group)
+        seen: set[frozenset[int]] = set()
+        for o, lost in group:
+            if len(lost) == fewest and lost not in seen:
+                seen.add(lost)
+                kept.append(o)
     return kept

@@ -200,9 +200,31 @@ export function botsShare(today: Pick<TodayPlay, "normal" | "swapped" | "spawn_a
   return null;
 }
 
+type Borderline = Pick<FixOption, "normal" | "swapped" | "borderline" | "spawn_a_win_rate" | "spawn_a_likely">;
+const EDGE_EPS = 1e-9; // a range edge on 45% counts as holding it, as the backend's
+
+/** All three shares of a card in the fair band, as the backend's `is_fair`. */
+export function fairCard(option: Borderline): boolean {
+  const rates = [option.normal?.a_win_rate ?? null, option.swapped?.a_win_rate ?? null, option.spawn_a_win_rate ?? null];
+  return rates.every((rate) => rate !== null && !outOfBand(rate));
+}
+
+/** Hover for a borderline card whose likely range over both arrangements holds 45% or 55%, in the side the card names; else null. */
+export function likelyTip(option: Borderline): string | null {
+  const range = option.spawn_a_likely;
+  const pooled = option.spawn_a_win_rate;
+  if (!option.borderline || !range || typeof pooled !== "number") return null;
+  if (!FAIR_BAND.some((edge) => range[0] - EDGE_EPS <= edge && edge <= range[1] + EDGE_EPS)) return null;
+  const [lo, hi] = pooled >= 0.5 ? range : [1 - range[1], 1 - range[0]];
+  const read = `${(lo * 100).toFixed(1)}–${(hi * 100).toFixed(1)}%`;
+  return `Near the fair line: another bot test could read ${read}, so a small change may make it ${fairCard(option) ? "unfair" : "fair"}`;
+}
+
 /** Hover text for a fair card whose range holds a band edge; null when the card is not borderline. */
-export function borderlineTip(option: Pick<FixOption, "normal" | "swapped" | "borderline">): string | null {
+export function borderlineTip(option: Borderline): string | null {
   if (!option.borderline) return null;
+  const likely = likelyTip(option);
+  if (likely) return likely;
   const bars = [
     ["as laid out", option.normal],
     ["sides swapped", option.swapped],

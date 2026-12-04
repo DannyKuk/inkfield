@@ -6,6 +6,7 @@ import type { Layout } from "@/lib/layout";
 import fixture from "./fix-round.fixture.json";
 import {
   borderlineTip,
+  likelyTip,
   botsShare,
   overBoth,
   withBotsRule,
@@ -279,6 +280,24 @@ test("the rule 12 chip's borderline hover names the share that could flip", () =
   expect(borderlineTip({ normal, swapped: edge(0.5, [0.485, 0.515]), borderline: true })).toBe(
     "Fair on this test, but as laid out could be 55.7%: another playtest may say unfair",
   );
+});
+
+test("a card borderline by its likely range says the range, in the side the card names", () => {
+  const clear = edge(0.53, [0.515, 0.545]);
+  // Fair under it: 54.0% (52.5-55.5), bars clear of the edges.
+  const fair = { normal: clear, swapped: edge(0.5, [0.485, 0.515]), spawn_a_win_rate: 0.54, spawn_a_likely: [0.525, 0.555] as [number, number], borderline: true };
+  expect(likelyTip(fair)).toBe("Near the fair line: another bot test could read 52.5–55.5%, so a small change may make it unfair");
+  expect(borderlineTip(fair)).toBe(likelyTip(fair));
+  // Unfair under it (v3): 55.8% (52.4-59.2).
+  const v3 = { normal: edge(0.57, [0.555, 0.585]), swapped: edge(0.44, [0.425, 0.455]), spawn_a_win_rate: 0.558, spawn_a_likely: [0.524, 0.592] as [number, number], borderline: true };
+  expect(likelyTip(v3)).toBe("Near the fair line: another bot test could read 52.4–59.2%, so a small change may make it fair");
+  // A share leaning B reads as B's.
+  const leansB = { ...v3, spawn_a_win_rate: 0.442, spawn_a_likely: [0.408, 0.476] as [number, number] };
+  expect(likelyTip(leansB)).toBe("Near the fair line: another bot test could read 52.4–59.2%, so a small change may make it fair");
+  // A range clear of the edges, or no range (older runs): the bars decide.
+  expect(likelyTip({ ...fair, spawn_a_likely: [0.515, 0.545] })).toBeNull();
+  expect(likelyTip({ ...fair, spawn_a_likely: undefined })).toBeNull();
+  expect(likelyTip({ ...fair, borderline: false })).toBeNull();
 });
 
 test("no borderline hover for a clear card or an older question", () => {

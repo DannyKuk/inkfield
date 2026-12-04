@@ -15,6 +15,8 @@ import { NO_CARD, pointAt, previewOf, type CardEvent, type ModelPreview } from "
 import { createApi, type FixOption, type FixRoundQuestion, type OpeningsQuestion, type SideResult, type TodayPlay } from "@/lib/api";
 import {
   borderlineTip,
+  fairCard,
+  likelyTip,
   botsShare,
   cardLanes,
   costText,
@@ -612,8 +614,32 @@ function OverBoth({ today, option }: { today: TodayPlay | null; option: FixOptio
           <span className="sr-only">after the change</span>{" "}
         </>
       )}
-      <b className="tabular-nums">{after}</b> <Hint label="About the win rate over both arrangements" text={OVER_BOTH_TIP} />
+      <b className="tabular-nums">{after}</b>
+      {option.borderline && <BorderlineMark tip={likelyTip(option) ?? (fairCard(option) ? borderlineTip(option) : null) ?? BORDERLINE_TIP} />}{" "}
+      <Hint label="About the win rate over both arrangements" text={OVER_BOTH_TIP} />
     </p>
+  );
+}
+
+// not-a-prompt: hover help shown to the user
+const BORDERLINE_TIP = "Near the fair line: another bot test may say the opposite";
+
+function BorderlineMark({ tip }: { tip: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            tabIndex={0}
+            data-testid="over-both-borderline"
+            className="cursor-help font-semibold text-should outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          />
+        }
+      >
+        {" · borderline"}
+      </TooltipTrigger>
+      <TooltipContent>{tip}</TooltipContent>
+    </Tooltip>
   );
 }
 

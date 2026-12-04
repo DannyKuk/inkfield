@@ -787,6 +787,16 @@ test("a borderline card: the bar says Borderline and the rule 12 chip is marked 
   );
 });
 
+test("a card borderline by its likely range: now → after adds · borderline, the hover gives the range", async () => {
+  const near = { ...round1.options[1], normal: side(0.53, [0.515, 0.545], false), swapped: side(0.5, [0.485, 0.515], false), spawn_a_win_rate: 0.54, spawn_a_likely: [0.525, 0.555], borderline: true, fixes: [12] };
+  show({ ...round1, today: { ...today, spawn_a_win_rate: 0.671 }, options: [near, round1.options[0]] } as FixRoundQuestion);
+  expect(within(cards()[0]).getByTestId("over-both")).toHaveTextContent("Over both arrangements A wins 67.1% → after the change A wins 54.0% · borderline");
+  expect(cards()[0].querySelector('[data-rule="12"]')).toHaveTextContent("12 Bots say fair · borderline");
+  fireEvent.focus(within(cards()[0]).getByTestId("over-both-borderline"));
+  await waitFor(() => expect(tip()).toHaveTextContent("Near the fair line: another bot test could read 52.5–55.5%, so a small change may make it unfair"));
+  expect(within(cards()[1]).queryByTestId("over-both-borderline")).not.toBeInTheDocument();
+});
+
 test("a card that is not borderline has no mark", () => {
   show(round1);
   expect(cards()[1].querySelector('[data-rule="12"]')).not.toHaveTextContent("borderline");

@@ -70,7 +70,9 @@ def test_paper_moves_both_spawns_and_x_and_meets_the_goal_in_round_3(tmp_path):
     assert steps[3].goal_met and in_band(steps[3])  # no round 4
     # Fair, so the goal holds, but the 46.2% with sides swapped could flip; round 2's 53.5% too.
     assert [s.borderline for s in steps] == [False, False, True, True]
-    assert steps[3].card_borderline == [False, False, True]  # round 3's three cards
+    # code's filler for the 1.7 m gap is card 2; it fixes rule 9 only
+    assert steps[3].cards[1].startswith("Add a low cover 2.1 x 0.5 m at (61.2, 17.6)")
+    assert steps[3].card_borderline == [False, False, False]  # round 3's three cards
     assert all(s.layout["walls"] == drawn["walls"] for s in steps)
     assert (done.status, done.note) == (RunStatus.DONE, None)
     assert sum(s.requests for s in steps) == 23

@@ -187,6 +187,47 @@ test("the kills hover says today's share when the question carries it", async ()
   await waitFor(() => expect(tip()).toHaveTextContent("Lower means X is less of a death trap. Today: 31%."));
 });
 
+test("a card shows the win rate over both arrangements now → after, counted like the rule 12 chip", () => {
+  // The walkthrough's round 1: today 67.2% over both; the card's re-test pooled to 62.5%.
+  const walk = { ...today, spawn_a_win_rate: 0.6721 };
+  show({ ...round1, today: walk, options: [{ ...round1.options[0], spawn_a_win_rate: 0.6254 }, round1.options[1]] });
+  const failing = screen.getByRole("list", { name: "Rules that still fail" });
+  expect(failing.querySelector('[data-rule="12"]')).toHaveTextContent("Bots: leans A, 67.2%");
+  expect(within(cards()[0]).getByTestId("over-both")).toHaveTextContent(
+    "Over both arrangements A wins 67.2% → after the change A wins 62.5%",
+  );
+  // An older card without the pooled share has no such line.
+  expect(within(cards()[1]).queryByTestId("over-both")).not.toBeInTheDocument();
+});
+
+test("over both arrangements without today's numbers shows the after share alone", () => {
+  show({ ...round1, options: [{ ...round1.options[0], spawn_a_win_rate: 0.4 }] });
+  expect(within(cards()[0]).getByTestId("over-both")).toHaveTextContent(/^Over both arrangements B wins 60\.0%$/);
+});
+
+test("Now shows the bots on the map as it is, After the card's re-test", () => {
+  show({ ...round1, today });
+  const card = within(cards()[0]);
+  const shares = () => Array.from(cards()[0].querySelectorAll("[data-play] .tabular-nums.font-semibold")).map((n) => n.textContent);
+  expect(shares()).toEqual(["52.0%", "49.0%"]);
+  expect(card.getByText("38%")).toBeInTheDocument();
+  fireEvent.click(card.getByRole("button", { name: "Now" }));
+  expect(cards()[0].querySelector("[data-play]")).toHaveAttribute("data-play", "before");
+  expect(shares()).toEqual(["70.0%", "32.0%"]);
+  expect(card.getByText("31%")).toBeInTheDocument();
+  expect(card.queryByText("38%")).not.toBeInTheDocument();
+});
+
+test("Now on a question without today's numbers says so instead of showing After's", () => {
+  show(round1);
+  const card = within(cards()[0]);
+  fireEvent.click(card.getByRole("button", { name: "Now" }));
+  expect(cards()[0].querySelector("[data-play]")).toBeNull();
+  expect(card.getByText("This question has no bot numbers for the map as it is.")).toBeInTheDocument();
+  expect(card.queryByText("52.0%")).not.toBeInTheDocument();
+  expect(card.getByText("not sent")).toBeInTheDocument();
+});
+
 test("hovering or focusing a card previews its After on the model; leaving shows Now again", () => {
   const onPreview = vi.fn();
   const { unmount } = render(<FixRoundCards question={round1} sending={false} failed={false} onAnswer={vi.fn()} onPreview={onPreview} />);

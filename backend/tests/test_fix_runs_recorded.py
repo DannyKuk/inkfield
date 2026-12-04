@@ -4,6 +4,7 @@ would. No model call: the bots are seeded, so every request is the recorded one,
 are read from `fixtures/bot_games.json` (see `tests/bot_games.py`).
 """
 
+import re
 from pathlib import Path
 
 import pytest
@@ -49,6 +50,8 @@ def assert_cards_say_their_chips(done: FixRun) -> None:
     assert cards and all(text.startswith(shown(fixes)) for fixes, _, text in cards)
     assert any(text for *_, text in cards)
     assert all(("Breaks" in text) == bool(lost) for _, lost, text in cards)
+    labels = [label for s in done.steps for label in s.cards]
+    assert labels and not [label for label in labels if re.search(r"\(\d", label)]  # no coordinates
 
 
 def test_paper_moves_both_spawns_and_x_and_meets_the_goal_in_round_3(tmp_path):
@@ -62,7 +65,7 @@ def test_paper_moves_both_spawns_and_x_and_meets_the_goal_in_round_3(tmp_path):
     assert steps[2].approved == "Move X 10.8 m left"
     assert [round(s * 100, 1) for s in steps[2].shares] == [53.5, 47.3, 53.1]
     # Round 3: a full cover beside spawn B and cover 1 shrunk fix rules 3 and 9; the goal is met.
-    assert steps[3].approved.startswith("Add a full cover 0.8 x 1.9 m at (48, 16.8)")
+    assert steps[3].approved.startswith("Add a full cover 0.8 x 1.9 m, ")
     assert (
         steps[3].approved.endswith("shrink the low cover right of spawn B to 50%")
         and len(steps[3].cards) == 3
@@ -72,7 +75,7 @@ def test_paper_moves_both_spawns_and_x_and_meets_the_goal_in_round_3(tmp_path):
     # Fair, so the goal holds, but the 46.2% with sides swapped could flip; round 2's 53.5% too.
     assert [s.borderline for s in steps] == [False, False, True, True]
     # code's filler for the 1.7 m gap is card 2; it fixes rule 9 only
-    assert steps[3].cards[1].startswith("Add a low cover 2.1 x 0.5 m at (61.2, 17.6)")
+    assert steps[3].cards[1].startswith("Add a low cover 2.1 x 0.5 m, ")
     assert steps[3].card_borderline == [False, False, False]  # round 3's three cards
     assert all(s.layout["walls"] == drawn["walls"] for s in steps)
     assert (done.status, done.note) == (RunStatus.DONE, None)
@@ -89,10 +92,10 @@ def test_no_cover_on_a_is_fair_after_adding_covers_and_two_walls(tmp_path):
     assert [round(s.gap, 1) for s in steps] == [40.6, 40.6, 40.6, 20.5, 1.5]
     assert steps[1].problem == steps[2].problem == "no_safe_change"
     assert steps[3].approved == steps[3].cards[0] and steps[3].approved.startswith(
-        "Add 2 low covers 1.6 x 1.6 m: at (14, 11)"
+        "Add 2 low covers 1.6 x 1.6 m: "
     )
     assert steps[4].approved == steps[4].cards[0] and steps[4].approved.startswith(
-        "Add a 9 m wall at (17.8, 23)"
+        "Add a 9 m wall, "
     )
     assert len(steps[4].cards) == 2
     assert steps[-1].goal_met and in_band(steps[-1])

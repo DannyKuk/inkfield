@@ -145,18 +145,18 @@ def test_answer_flow_to_done(client: TestClient) -> None:
     assert cards == [
         [
             "Fence all openings",
-            "Add a low fence across the 2.9 m opening ",
-            "Add a low fence across the 2.2 m opening ",
+            "Add a low fence across the 2.9 m opening,",
+            "Add a low fence across the 2.2 m opening,",
         ],
-        ["Add a low fence across the 2.2 m opening "],
+        ["Add a low fence across the 2.2 m opening,"],
     ]
     assert run["status"] == "done"
     assert run["question"] is None
     # round 3 failed and was skipped, round 4 had nothing
     assert [v["stage"] for v in run["versions"]] == ["read", *["apply"] * 2, *["apply_fence"] * 2]
     assert [v["note"][:41] for v in run["versions"][-2:]] == [
-        "Add a low fence across the 2.9 m opening ",
-        "Add a low fence across the 2.2 m opening ",
+        "Add a low fence across the 2.9 m opening,",
+        "Add a low fence across the 2.2 m opening,",
     ]
 
 

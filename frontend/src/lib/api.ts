@@ -44,6 +44,8 @@ export interface FixOption extends QuestionOption {
   /** Spawns as laid out, then with the sides swapped. */
   normal: SideResult;
   swapped: SideResult;
+  /** Spawn A's side's share over both arrangements, pooled as `TodayPlay`'s; absent in older runs. */
+  spawn_a_win_rate?: number | null;
   kills_near_x: number | null;
   /** The bot test stopped at the tick cap, so it played fewer rounds than asked. */
   capped?: boolean;
@@ -142,6 +144,8 @@ export interface RunVersion {
   round?: number | null;
   option?: string | null;
   cost?: number | null;
+  /** The approved card's win shares from its re-test; the playtest after it is a fresh run. */
+  tested?: { normal: number | null; swapped: number | null; spawn_a_win_rate?: number | null } | null;
 }
 
 /** One time a stage ran; `read` and the stages that ask run more than once. */

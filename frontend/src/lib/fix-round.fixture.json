@@ -6,7 +6,7 @@
   "rounds": 4,
   "round_kind": "spawns",
   "question": "Which fix do you approve?",
-  "escalation": "The map misses the goal: rule 3 still fails (An enemy from spawn B reaches a spot that sees spawn A in only 3.8 s (needs 5.0 s)); rule 12 still fails (the bots find it unfair: team A wins 62% with sides swapped, fair is 45-55%). Round 1 may change the spawns: move a spawn. Cost is from 1 per change.",
+  "escalation": "The map misses the goal: rule 3 still fails (An enemy from spawn B reaches a spot that sees spawn A in only 3.8 s (needs 5.0 s)); rule 12 still fails (the bots find it unfair: team A wins 62% with sides swapped, fair is 45-55%). Round 1 may change the spawns: move a spawn.",
   "failing": [
    3,
    12
@@ -1294,7 +1294,7 @@
   "rounds": 4,
   "round_kind": "obstacles",
   "question": "Which fix do you approve?",
-  "escalation": "Moving spawns and X wasn't enough: rule 3 still fails (An enemy from spawn B reaches a spot that sees spawn A in only 3.8 s (needs 5.0 s)); rule 12 still fails (the bots find it unfair: team A wins 81.5% with sides swapped, fair is 45-55%). Round 3 may change cover: add, shrink or move cover. Cost is 3-4 per change.",
+  "escalation": "Moving spawns and X wasn't enough: rule 3 still fails (An enemy from spawn B reaches a spot that sees spawn A in only 3.8 s (needs 5.0 s)); rule 12 still fails (the bots find it unfair: team A wins 81.5% with sides swapped, fair is 45-55%). Round 3 may change cover: add, shrink or move cover.",
   "failing": [
    3,
    12

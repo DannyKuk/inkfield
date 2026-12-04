@@ -20,10 +20,10 @@ FAIRNESS_RULE_NAME = "Bots say fair"  # its name there
 REASONS_CAP = 2  # failing rules that get their own reason, so the line stays short
 # round -> (what it changes, what it may do, change cost): the one place for the wording
 ROUNDS = {
-    1: ("the spawns", "move a spawn", "from 1"),
-    2: ("the objective", "move X", "from 2"),
-    3: ("cover", "add, shrink or move cover", "3-4"),
-    4: ("the structure", "add, shorten or remove walls, open a gap or remove cover", "5-6"),
+    1: ("the spawns", "move a spawn"),
+    2: ("the objective", "move X"),
+    3: ("cover", "add, shrink or move cover"),
+    4: ("the structure", "add, shorten or remove walls, open a gap or remove cover"),
 }
 WALL_ONLY = "or close it with a wall."
 COVER_TOO = "or close it with cover or a wall."
@@ -152,13 +152,13 @@ def _message(
     if done >= LAST_ROUND:
         return f"No more rounds: {what}. The scene is built from this map."
     nxt = done + 1
-    area, may, cost = ROUNDS[nxt]
+    area, may = ROUNDS[nxt]
     head = (
         f"The map misses the goal: {what}."
         if done == 0
         else f"{TRIED[done]} wasn't enough: {what}."
     )
-    return f"{head} Round {nxt} may change {area}: {may}. Cost is {cost} per change."
+    return f"{head} Round {nxt} may change {area}: {may}."
 
 
 def _shares(playtest: PlaytestResult | Mapping[str, Any]) -> PlaytestResult:

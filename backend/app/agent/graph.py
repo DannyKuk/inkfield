@@ -55,6 +55,15 @@ INTERRUPTED = {
 NodeHook = Callable[[str, str, int], None]
 
 
+def _tested(card: dict[str, Any]) -> dict[str, float | None]:
+    """The approved card's win shares, so the Bots panel can say its fresh run differs."""
+    return {
+        "normal": card["normal"]["a_win_rate"],
+        "swapped": card["swapped"]["a_win_rate"],
+        "spawn_a_win_rate": card.get("spawn_a_win_rate"),
+    }
+
+
 async def _to_the_end[T](
     fn: Callable[..., T], *args: Any, on_cancel: Callable[[], None] | None = None
 ) -> T:
@@ -225,6 +234,7 @@ def build_graph(
                 "round": state["round"],
                 "option": chosen["id"],
                 "cost": chosen["cost"],
+                "tested": _tested(chosen),
             }
             out["layout_versions"] = [*versions, new]
             known = memory.begin(
@@ -276,6 +286,7 @@ def build_graph(
             "layout": fences.applied(current_layout(state), chosen),
             "option": chosen["id"],
             "cost": chosen["cost"],
+            "tested": _tested(chosen),
         }
         return {"layout_versions": [*versions, new]}
 

@@ -145,6 +145,11 @@ def test_one_round_is_proposed_approved_and_applied(settings: Settings, round_pa
         "round": 1,
         "option": "option_1",
         "cost": chosen["cost"],
+        "tested": {
+            "normal": chosen["normal"]["a_win_rate"],
+            "swapped": chosen["swapped"]["a_win_rate"],
+            "spawn_a_win_rate": chosen["spawn_a_win_rate"],
+        },
     }
     redone = apply_actions(PAPER, 1, parse_actions(1, chosen["actions"]))
     assert new["layout"] == redone.model_dump(mode="json") != first["layout"]
@@ -168,9 +173,12 @@ def test_the_api_shows_the_approved_option_on_its_version(settings: Settings, ro
     assert run["status"] == "done"
     assert run["versions"] == [
         {"version": 1, "stage": "drawn", "note": "Drawn", "round": None, "option": None,
-         "cost": None},
+         "cost": None, "tested": None},
         {"version": 2, "stage": "apply", "note": option["label"], "round": 1,
-         "option": "option_2", "cost": option["cost"]},
+         "option": "option_2", "cost": option["cost"],
+         "tested": {"normal": option["normal"]["a_win_rate"],
+                    "swapped": option["swapped"]["a_win_rate"],
+                    "spawn_a_win_rate": option["spawn_a_win_rate"]}},
     ]  # fmt: skip
     assert run["layout"] == option["after"]
 

@@ -314,6 +314,30 @@ test("the rule 12 chip, the Bots panel and the backend text read the same pooled
   expect(within(bots).getByText("leans A, 64.7% over both arrangements")).toBeInTheDocument();
 });
 
+test("after an approved card the Bots panel says it is a fresh run and shows the card's numbers", async () => {
+  api.run = {
+    ...runBody(layoutV2, [1, 2]),
+    versions: [
+      { version: 1, stage: "read", note: "as read" },
+      { version: 2, stage: "apply", note: "Move spawn B 4 m up", tested: { normal: 0.504, swapped: 0.491, spawn_a_win_rate: 0.5065 } },
+    ],
+  };
+  api.playtest = { ...playtestOf(2), normal: { ...playtestOf(2).normal, a_win_rate: 0.509 }, swapped: { ...playtestOf(2).swapped, a_win_rate: 0.487 } };
+  render(<MapPanel runId="r1" events={played} />);
+  const bots = await screen.findByRole("region", { name: "Bots" });
+  expect(within(bots).getByText("50.9%")).toBeInTheDocument();
+  expect(within(bots).getByTestId("fresh-run")).toHaveTextContent(
+    "A fresh bot run on the approved map. The card you approved said 50.4% and, sides swapped, 49.1%; a new run moves the numbers a little.",
+  );
+});
+
+test("a playtest of a map no card made has no fresh-run note", async () => {
+  api.playtest = playtestOf(1);
+  render(<MapPanel runId="r1" events={played} />);
+  const bots = await screen.findByRole("region", { name: "Bots" });
+  expect(within(bots).queryByTestId("fresh-run")).not.toBeInTheDocument();
+});
+
 test("an unfair map that clearly favours one spawn says which", async () => {
   api.playtest = { ...playtestOf(1, false), spawn_a_win_rate: 0.69 };
   render(<MapPanel runId="r1" events={played} />);

@@ -144,10 +144,10 @@ PLACES = [
         [],
     ),
     (
-        "same direction and distance: the centre",
+        "same direction and distance: one of them",
         [square(33.5, 21, r=0.5), square(33.5, 19, r=0.5)],
         [],
-        ["the low cover at (33.5, 21)", "the low cover at (33.5, 19)"],
+        ["one of the low covers 3 m right of X"] * 2,
         [],
     ),
     ("over spawn B", [square(55, 20, "full")], [], ["the full cover at spawn B"], []),
@@ -161,11 +161,11 @@ PLACES = [
     ("0.6 m from X: right of X", [square(31.1, 20)], [], ["the low cover right of X"], []),
     ("a wall above X", [], [((20, 16), (40, 16))], [], ["the wall above X"]),
     (
-        "two walls with one name: their middles",
+        "two walls with one name: one of them",
         [],
         [((26, 16), (34, 16)), ((28, 16), (36, 16))],
         [],
-        ["the wall at (30, 16)", "the wall at (32, 16)"],
+        ["one of the walls 4 m above X"] * 2,
     ),
 ]
 
@@ -202,7 +202,7 @@ def test_the_sample_maps_give_every_cover_and_wall_its_own_name():
             "1 m off the changed wall above X; 2 m away from spawn B",
         ),
         ("cover 9 and wall 3", "cover 9 and wall 3"),
-        ("off the new cover at (3, 4)", "off the new cover at (3, 4)"),
+        ("off the new cover at (3, 4)", "off the new cover"),
     ],
 )
 def test_a_snap_note_names_covers_and_walls_by_place(text, shown):

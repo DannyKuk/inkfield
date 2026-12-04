@@ -47,33 +47,28 @@ def _direction(frm: Point, to: Point) -> str:
     return _SECTORS[round(angle / 45) % 8]
 
 
-def _centre(points: Sequence[Point]) -> Point:
-    xs, ys = zip(*points, strict=True)
-    return ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
-
-
 def _names(layout: Layout, shapes: list[tuple[str, Sequence[Point], bool]]) -> list[str]:
     """Each shape as "the <kind> <direction> <marker>"; shapes that share that name get the
-    distance, and shapes that still share it their centre."""
+    distance, and shapes that still share it are "one of the <kinds> ..."."""
     markers = layout.markers.model_dump()
-    short, long, at = [], [], []
+    short, long, some = [], [], []
     for kind, points, closed in shapes:
         near = [(nearest(markers[key], points, closed), key, word) for key, word in MARKERS]
         point, key, word = min(near, key=lambda n: math.dist(markers[n[1]], n[0]))
         far = math.dist(markers[key], point)
         if far < AT_M:
-            short.append(f"the {kind} at {word}")
+            where = f"at {word}"
+            short.append(f"the {kind} {where}")
             long.append(short[-1])
         else:
-            where = f"{_direction(markers[key], point)} {word}"
-            short.append(f"the {kind} {where}")
-            long.append(f"the {kind} {_m(far)} m {where}")
-        x, y = _centre(points)
-        at.append(f"the {kind} at ({_m(x)}, {_m(y)})")
+            where = f"{_m(far)} m {_direction(markers[key], point)} {word}"
+            short.append(f"the {kind} {_direction(markers[key], point)} {word}")
+            long.append(f"the {kind} {where}")
+        some.append(f"one of the {kind}s {where}")
     shorts, longs = Counter(short), Counter(long)
     return [
         s if shorts[s] == 1 else (lg if longs[lg] == 1 else a)
-        for s, lg, a in zip(short, long, at, strict=True)
+        for s, lg, a in zip(short, long, some, strict=True)
     ]
 
 
@@ -97,7 +92,8 @@ class Places:
         return self.walls[index] if 0 <= index < len(self.walls) else "a wall"
 
     def text(self, text: str) -> str:
-        """A snap note with "cover 1", "wall 8" and "changed cover 1" named by place."""
+        """A snap note with "cover 1", "wall 8" and "changed cover 1" named by place, a new
+        shape without its coordinates."""
 
         def named(m: re.Match[str]) -> str:
             shapes = self.walls if m.group(2) == "wall" else self.covers
@@ -106,7 +102,9 @@ class Places:
                 return m.group(0)
             return shapes[i].replace("the ", "the changed ", 1) if m.group(1) else shapes[i]
 
-        return _SHAPE.sub(named, text)
+        return _NEW_AT.sub("", _SHAPE.sub(named, text))
 
 
 _SHAPE = re.compile(r"\b(changed\s+)?(cover|wall)\s+(\d{1,3})(?!\d)")
+# A new shape's coordinates in a snap note: "the new cover at (3, 4)", "the new wall (1, 2)–(3, 4)".
+_NEW_AT = re.compile(r"(?<=\bthe new cover) at \([^)]*\)|(?<=\bthe new wall) \([^)]*\)–\([^)]*\)")

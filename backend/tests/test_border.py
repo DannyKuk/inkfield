@@ -67,9 +67,7 @@ def test_the_paper_samples_wide_gap_gets_a_card_after_the_gaps():
     found = cards(sample("paper"))
     gap, edge = found["options"]  # the 2.9 m gap first, then the 14.8 m top-left opening
     assert gap["actions"][0]["action"] == "add_fence"
-    assert edge["label"] == (
-        "Add a 15.1 m low fence along the open edge at (15.4, 11.7), 14.4 m from spawn A"
-    )
+    assert edge["label"] == ("Add a 15.1 m low fence along the open edge, 14.4 m from spawn A")
     assert edge["actions"][0] == {
         "action": "add_border",
         "points": [[8.4, 12.2], [8.4, 11.7], [23.0, 11.7]],  # down to wall 7's end, to wall 0
@@ -130,9 +128,9 @@ def test_no_outline_cut_at_the_keep_out_still_gets_its_barriers():
     layout = without(sample("digital"), [4, 5, 6, 7, 8, 9, 10])
     found = cards(layout)
     assert [o["label"] for o in found["options"]] == [
-        "Add 70.5 m of low fence along the 89.5 m open edge at (48.7, 34.7), 22.1 m from X; "
+        "Add 70.5 m of low fence along the 89.5 m open edge, 22.1 m from X; "
         "open within 4 m of spawn A and B",
-        "Add a 51.2 m low fence along the open edge at (18.8, 9.8), 16.9 m from X",
+        "Add a 51.2 m low fence along the open edge, 16.9 m from X",
     ]
     assert found["notes"] == []
     segments = sum(len(e.segments) for e in open_edges(layout))
@@ -145,7 +143,7 @@ def test_a_marker_on_a_fully_open_side_gets_room_for_its_border_fence():
     c = [((30, 10), (40, 10)), ((30, 10), (30, 30)), ((30, 30), (40, 30))]
     layout = make(size=(60.0, 40.0), walls=c, a=(10, 20), b=(35, 20), x=(15, 20))
     labels = [o["label"] for o in borders_of(cards(layout))]
-    assert labels == ["Add a 111.1 m low fence along the open edge at (14.3, 7), 13 m from X"]
+    assert labels == ["Add a 111.1 m low fence along the open edge, 13 m from X"]
 
 
 @pytest.mark.parametrize(
@@ -252,8 +250,8 @@ def test_a_hole_a_gaps_closing_shuts_is_the_gaps_card_and_barrier_only():
     assert open_edges(pen) == []
     labels = [o["label"][:41] for o in cards(pen)["options"]]
     assert labels == [
-        "Add a low fence across the 2.9 m opening ",
-        "Add a low fence across the 2.2 m opening ",
+        "Add a low fence across the 2.9 m opening,",
+        "Add a low fence across the 2.2 m opening,",
     ]
     barriers = [s for s in scene_spec(pen).primitives if s.name == "barrier"]
     assert len(barriers) == 2  # one per gap, none for the corner as an edge

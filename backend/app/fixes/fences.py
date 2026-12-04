@@ -234,11 +234,11 @@ def _own(p: Point, own: list[Point]) -> Point:
 
 
 def label(before: Layout, gap: Gap) -> str:
-    """ "Add a low fence across the 2.9 m opening at (11.2, 44.7), 20 m from spawn A"."""
+    """ "Add a low fence across the 2.9 m opening, 20 m from spawn A"."""
     (ax, ay), (bx, by) = gap
     width = f"{round(math.dist(*gap), 1) + 0.0:g}"
     place = _place((ax + bx) / 2, (ay + by) / 2, before.markers.model_dump())
-    return f"Add a low fence across the {width} m opening {place}"
+    return f"Add a low fence across the {width} m opening, {place}"
 
 
 def borders(layout: Layout) -> list[Edge]:
@@ -348,7 +348,7 @@ def _names(names: list[str]) -> str:
 
 
 def border_label(before: Layout, edge: Edge) -> str:
-    """ "Add a 15.1 m low fence along the open edge at (15.7, 11.7), 14.4 m from spawn A"."""
+    """ "Add a 15.1 m low fence along the open edge, 14.4 m from spawn A"."""
     length = f"{round(edge.length_m, 1) + 0.0:g}"
     if edge.ring:
         return f"Add a {length} m low fence round the whole map"
@@ -360,13 +360,13 @@ def border_label(before: Layout, edge: Edge) -> str:
             break
         half -= d
     place = _place(x, y, before.markers.model_dump())
-    return f"Add a {length} m low fence along the open edge {place}"
+    return f"Add a {length} m low fence along the open edge, {place}"
 
 
 def cut_label(
     before: Layout, edge: Edge, holes: list[tuple[float, float]], names: list[str]
 ) -> str:
-    """ "Add 34.5 m of low fence along the 48.1 m open edge at ...; open within 4 m of spawn A"."""
+    """ "Add 34.5 m of low fence along the 48.1 m open edge, ...; open within 4 m of spawn A"."""
     kept = sum(b - a for a, b in kept_runs(edge.length_m, edge.ring, holes))
     return (
         f"Add {round(kept, 1) + 0.0:g} m of low fence along the {_edge_where(before, edge)}; "
@@ -375,7 +375,7 @@ def cut_label(
 
 
 def _edge_where(before: Layout, edge: Edge) -> str:
-    """ "48.1 m open edge at (25.9, 17.2), 11.7 m from spawn A", or "... round the whole map"."""
+    """ "48.1 m open edge, 11.7 m from spawn A", or "... round the whole map"."""
     return (
         border_label(before, edge)
         .removeprefix("Add a ")
@@ -553,6 +553,7 @@ def _card(
         "after": after.model_dump(mode="json"),
         "normal": _side(result, "normal"),
         "swapped": _side(result, "swapped"),
+        "spawn_a_win_rate": _get(result, "spawn_a_win_rate"),
         "kills_near_x": _get(result, "kills_near_x"),
         "capped": bool(_get(result, "capped", False)),
         "rounds_played": _get(result, "rounds"),

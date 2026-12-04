@@ -2,7 +2,7 @@
 
 import { Maximize2, PencilLine } from "lucide-react";
 import { useMemo, useState } from "react";
-import { FairnessBar } from "@/components/fairness-bar";
+import { FairnessBar, percent } from "@/components/fairness-bar";
 import { Map2d, MapLegend } from "@/components/map-2d";
 import { RuleList } from "@/components/rule-list";
 import { Sheet } from "@/components/sheet";
@@ -321,8 +321,19 @@ function PlanDrawing({
   );
 }
 
+// The card's re-test and this playtest are separate runs of the bots, so their numbers differ a little.
+function FreshRun({ tested }: { tested: NonNullable<RunVersion["tested"]> }) {
+  const shares = [tested.normal, tested.swapped].map((rate) => (rate === null ? "no decided rounds" : `${percent(rate)}%`));
+  return (
+    <p data-testid="fresh-run" className="text-xs text-muted-foreground">
+      A fresh bot run on the approved map. The card you approved said {shares[0]} and, sides swapped, {shares[1]}; a new
+      run moves the numbers a little.
+    </p>
+  );
+}
+
 // The two fairness bars and what they mean.
-function BotsSummary({ playtest }: { playtest: Playtest }) {
+function BotsSummary({ playtest, tested }: { playtest: Playtest; tested?: RunVersion["tested"] }) {
   // Unfair overall: say which spawn's side it leans to, when the pooled share shows it.
   const lean = pooledLean(playtest.spawn_a_win_rate);
   const word = playtest.fair ? "fair" : lean ? `${lean} over both arrangements` : "not fair";
@@ -334,6 +345,7 @@ function BotsSummary({ playtest }: { playtest: Playtest }) {
       </p>
       <FairnessBar label="Team A wins" rate={playtest.normal.a_win_rate} interval={playtest.normal.a_win_ci95} borderline={playtest.normal.borderline} />
       <FairnessBar label="Sides swapped" rate={playtest.swapped.a_win_rate} interval={playtest.swapped.a_win_ci95} borderline={playtest.swapped.borderline} />
+      {tested && <FreshRun tested={tested} />}
       <p className="text-xs text-muted-foreground">
         50% is even; fair is 45-55% from both sides (rule 12). The grey band is where the true share likely sits
         after {playtest.rounds} rounds each way. A relative comparison, not a prediction about real players.
@@ -365,8 +377,9 @@ export function BotsPanel({ events, results }: { events: readonly RunEvent[]; re
       stage("check") !== "not_started" &&
       !stageAfterLastFix(events, "playtest"));
 
+  const tested = playtest ? layout.data.versions.find((v) => v.version === playtest.layout_version)?.tested : null;
   const body = playtest ? (
-    <BotsSummary playtest={playtest} />
+    <BotsSummary playtest={playtest} tested={tested} />
   ) : outOfDate && !layout.failed ? (
     <Problem
       title="Bot results are out of date"

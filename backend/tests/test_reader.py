@@ -1348,3 +1348,23 @@ def test_a_tall_drawing_on_a_portrait_page_keeps_a_part_over_the_cutout_size_as_
     _stroke(page, 400, 600, 515, 603)  # 115 px: 0.102 of the width, no letter
     reading = read_sketch(page)
     assert len(reading.walls) == 5 and not reading.marker_candidates and not reading.cutouts
+
+
+@pytest.mark.parametrize(
+    ("wall", "draw", "size"),
+    [
+        (160, _draw_a, 60),  # a small letter on a short wall: the wall is a wall at the old share
+        (400, _draw_x, 100),  # a big letter's long strokes are no wall at the limit
+    ],
+)
+def test_a_letter_on_a_wall_is_cut_out_in_a_map_that_fills_the_photo(wall, draw, size) -> None:
+    """Walls are the runs at the limit's length, then at the old one if that finds no letter."""
+    x = 400
+    reading = read_sketch(
+        _white(
+            lambda p: _box(p, 100, 200, 1300, 600),
+            lambda p: _stroke(p, x, 500, x + wall, 503),
+            lambda p: draw(p, x + wall // 2 - size // 2, 500, size),
+        )
+    )
+    assert len(reading.marker_candidates) == 1 and len(reading.cutouts) == 1

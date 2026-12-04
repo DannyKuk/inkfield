@@ -132,19 +132,11 @@ def letter(piece, ink, runs, directions, half, width, eps, marker_limit) -> np.n
     return foot if _holes(closed) or len(free) >= LETTER_ENDS[0] else None
 
 
-def split_letters(
-    part: Part, width: int, eps: float, marker_limit: float = MARKER_MAX
-) -> list[tuple[Part, bool]]:
-    """The part, or its walls and each letter that touches them as separate parts (True)."""
-    if max(part.w, part.h) < CUTOUT_MAX * width:  # a smaller part is cut out whole
-        return [(part, False)]
-    m = 2
-    y0, x0 = max(0, part.y - m), max(0, part.x - m)
-    mask = part.mask[y0 : part.y + part.h + m, x0 : part.x + part.w + m]
-    skel = skeletonize(mask)
-    runs, directions = _wall_runs(skel, WALL_MIN * marker_limit * width, eps)
+def _letters_at(mask, skel, run_min, width, eps, marker_limit) -> np.ndarray | None:
+    """The letters among the ink, when walls are the runs of at least `run_min` px, or None."""
+    runs, directions = _wall_runs(skel, run_min, eps)
     if not directions:
-        return [(part, False)]
+        return None
     dist = cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, 3)
     half = max(1, round(float(np.median(dist[skel]))) - 1)  # the wall's stroke either side
     off = (mask & ~_grow(runs > 0, half + CUT_PX)).astype(np.uint8)
@@ -161,7 +153,28 @@ def split_letters(
         got = letter(labels[window] == i, mask[window], *args)
         if got is not None:
             found[window] |= got
-    if not found.any():
+    return found if found.any() else None
+
+
+def split_letters(
+    part: Part, width: int, eps: float, marker_limit: float = MARKER_MAX
+) -> list[tuple[Part, bool]]:
+    """The part, or its walls and each letter that touches them as separate parts (True)."""
+    if max(part.w, part.h) < CUTOUT_MAX * width:  # a smaller part is cut out whole
+        return [(part, False)]
+    m = 2
+    y0, x0 = max(0, part.y - m), max(0, part.x - m)
+    mask = part.mask[y0 : part.y + part.h + m, x0 : part.x + part.w + m]
+    skel = skeletonize(mask)
+    # a short wall under a small letter is a wall at the marker size's old share, a big letter's
+    # long strokes are no wall at the limit's: the second run only looks where the first found none
+    shares = dict.fromkeys((WALL_MIN * marker_limit, WALL_MIN * MARKER_MAX))
+    found = None
+    for share in shares:
+        found = _letters_at(mask, skel, share * width, width, eps, marker_limit)
+        if found is not None:
+            break
+    if found is None:
         return [(part, False)]
     letters = np.zeros(part.mask.shape, bool)
     letters[y0 : y0 + mask.shape[0], x0 : x0 + mask.shape[1]] = found

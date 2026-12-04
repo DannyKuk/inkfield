@@ -121,7 +121,7 @@ class Search:
         c = np.asarray(lane.cells)
         return int(_crosses_up(c[:-1], c[1:], self.arena.cols, isl).sum() % 2)
 
-    def field(self, isl: Island) -> np.ndarray:
+    def field(self, isl: Island, limit: float) -> np.ndarray:
         """(2, cells): the flank field from X split by side of the island, up to `limit`."""
         x = self.crossing(isl)
         n = self.n
@@ -134,12 +134,15 @@ class Search:
             ),
             shape=(2 * n, 2 * n),
         )
-        d = dijkstra(graph, directed=True, indices=self.arena.x_index, limit=self.limit)
+        d = dijkstra(graph, directed=True, indices=self.arena.x_index, limit=limit)
         return d.reshape(2, n)
 
-    def candidate(self, isl: Island) -> Candidate | None:
-        """The cheapest route on the other side of the island, or None past `limit`."""
-        f2 = self.field(isl)
+    def candidate(self, isl: Island, limit: float | None = None) -> Candidate | None:
+        """The cheapest route on the other side of the island, or None past the limit.
+
+        A limit under `today_cost` could lose today's side, so it never goes below."""
+        limit = self.limit if limit is None else max(limit, self.today_cost * _SLACK)
+        f2 = self.field(isl, limit)
         side = self.parity(self.today, isl)
         alt_cost = float(f2[1 - side][self.spawn])
         if not math.isfinite(alt_cost):
@@ -260,7 +263,7 @@ def second_route(search: Search, found: list[Island], prune: bool = True) -> Can
             break
         if best is not None and bound > best.alt_cost * _SLACK:
             break
-        c = search.candidate(isl)
+        c = search.candidate(isl, best.alt_cost * _SLACK if best and prune else None)
         if c is None or c.sep_m < SEPARATION_M:
             continue
         if best is None or (c.alt_cost, c.island) < (best.alt_cost, best.island):

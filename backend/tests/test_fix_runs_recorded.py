@@ -4,6 +4,7 @@ would. No model call: the bots are seeded, so every request is the recorded one,
 are read from `fixtures/bot_games.json` (see `tests/bot_games.py`).
 """
 
+import re
 from pathlib import Path
 
 import pytest
@@ -49,6 +50,8 @@ def assert_cards_say_their_chips(done: FixRun) -> None:
     assert cards and all(text.startswith(shown(fixes)) for fixes, _, text in cards)
     assert any(text for *_, text in cards)
     assert all(("Breaks" in text) == bool(lost) for _, lost, text in cards)
+    labels = [label for s in done.steps for label in s.cards]
+    assert labels and not [label for label in labels if re.search(r"\(\d", label)]  # no coordinates
 
 
 def test_paper_moves_both_spawns_and_x_and_meets_the_goal_in_round_3(tmp_path):

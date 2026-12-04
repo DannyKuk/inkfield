@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the CI checks locally before every push, because CI is paused (docs/decisions/ci.md).
-# Secret scan always; backend or frontend checks only when the pushed commits touch them
+# Secret scan always (the pushed commits only); backend or frontend checks only when the pushed commits touch them
 # (the backend also when they touch a path in .githooks/budget-paths).
 # Checks the pushed commit: in the worktree that has it checked out, else in a temporary worktree.
 # Skip once: git push --no-verify. Run the bots' time-budget tests anyway: MAP_PROTOTYPER_BUDGET=run git push
@@ -55,7 +55,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   fi
 
   echo "pre-push: ${local_ref#refs/heads/}: scripts/check.sh ${parts[*]}" >&2
-  (cd "$dir" && MAP_PROTOTYPER_BUDGET=$budget "$check" "${parts[@]}")
+  (cd "$dir" && MAP_PROTOTYPER_BUDGET=$budget MAP_PROTOTYPER_SECRETS_SINCE=$base "$check" "${parts[@]}")
 
   if [[ -n $tmp ]]; then git -C "$root" worktree remove --force "$tmp"; tmp=""; fi
 done

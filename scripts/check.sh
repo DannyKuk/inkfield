@@ -3,6 +3,8 @@
 # .githooks/pre-push calls this before every push.
 #   scripts/check.sh                      all parts
 #   scripts/check.sh secrets backend      only these parts (secrets, backend, frontend)
+# The secret scan covers the whole history; the pre-push hook sets MAP_PROTOTYPER_SECRETS_SINCE=<commit>
+# to scan only the commits after it.
 # A part whose folder doesn't exist yet is skipped. Secret findings print rule, file and line only.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -13,10 +15,13 @@ secrets() {
     echo "check: gitleaks not installed (brew install gitleaks)" >&2; return 1
   fi
   local report; report=$(mktemp)
-  # Whole history, like CI. --redact=100 and no -v: the match text never reaches the terminal.
+  # Whole history, like CI, unless told where to start. --redact=100 and no -v: the match
+  # text never reaches the terminal.
+  local since=${MAP_PROTOTYPER_SECRETS_SINCE:-} scope=()
+  [[ -n $since ]] && scope=(--log-opts "$since..HEAD")
   if gitleaks git --config .gitleaks.toml --no-banner --redact=100 --log-level error \
-      --report-format json --report-path "$report" >/dev/null 2>&1; then
-    rm -f "$report"; echo "secrets: ok"; return 0
+      --report-format json --report-path "$report" ${scope[@]+"${scope[@]}"} >/dev/null 2>&1; then
+    rm -f "$report"; echo "secrets: ok${since:+ (new commits only)}"; return 0
   fi
   echo "secrets: gitleaks found a possible secret:" >&2
   python3 -c 'import json,sys; [print("  %s: %s:%s" % (f["RuleID"], f["File"], f["StartLine"])) for f in json.load(open(sys.argv[1]))]' \

@@ -10,7 +10,7 @@ from app.layout import Layout
 
 
 def busy_band() -> Layout:
-    """#480's slowest kind at the 150-blocker cap: a portrait page, walls and thin full covers in one band."""
+    """The slowest kind of map found at the 150-blocker cap: a portrait page, walls and thin full covers in one band."""
     w, h = 80.0, 113.0
     corners = [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)]
     walls = [{"a": corners[i - 1], "b": corners[i]} for i in range(4)]

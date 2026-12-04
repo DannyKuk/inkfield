@@ -1,0 +1,5 @@
+# time_routes.py: second-route search, one arena, both teams (machine under load)
+digital-sketch.layout.json: 91x161 cells, 5 islands, 0.09 s, picks [24.2, 13.8]
+round2-before.layout.json: 121x161 cells, 9 islands, 0.19 s, picks [1.6, 1.1]
+slowest (at the size caps, plays as drawn): 500x500 cells, 1 islands, 0.59 s, picks [714.0, 327.4]
+lattice (146 separate 2 m walls, 47 x 47 m, placeable): 95x95 cells, 122 islands, 2.14 s, picks [0.4, 1.2]

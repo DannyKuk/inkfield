@@ -13,6 +13,7 @@ from app.fixes.actions import ActionRefused
 from app.fixes.card_text import breaks, shown
 from app.fixes.cards import _place
 from app.fixes.config import load_config
+from app.fixes.fence_gaps import standing
 from app.fixes.outcome import FAIRNESS_RULE_ID, goal_misses
 from app.fixes.rank import (
     RETEST_FACTOR,
@@ -208,7 +209,7 @@ def _openings(layout: Layout) -> list[tuple[Gap, Gap]]:
     on_map = map_area(layout, grid, config)
     max_gap = config["map_area"]["max_gap_m"]
     read = snapped(layout)  # which gaps there are, as the barrier reads them
-    gaps = open_gaps(read, grid, ~on_map, max_gap)
+    gaps = standing(open_gaps(read, grid, ~on_map, max_gap), read, config)
     kept = one_per_hole([g for g in gaps if not touches_cover(read, *g)])
     drawn = open_gaps(layout, grid, ~on_map, max_gap)
     return [(g, _as_drawn(g, drawn, layout)) for g in kept]

@@ -19,6 +19,7 @@ from app.bots.playtest import (
     PLACED_MAX_BLOCKERS,
     PLACED_MAX_CELLS,
     PLACEMENTS,
+    VERSIONS,
     arenas,
     capped_prefix,
     placeable,
@@ -283,7 +284,7 @@ def test_a_large_map_plays_as_drawn(monkeypatch):
     built = []
 
     class Built:
-        def __init__(self, layout, counts=None, offset=None):
+        def __init__(self, layout, counts=None, offset=None, probes=None):
             built.append((layout.size_m, offset))
 
     monkeypatch.setattr("app.bots.playtest.Arena", Built)
@@ -294,7 +295,7 @@ def test_a_large_map_plays_as_drawn(monkeypatch):
     built.clear()
     small = load("paper").model_copy(update={"size_m": (side - 1, side - 1)})
     arenas(small)
-    assert built == [((side - 0.5, side - 0.5), p) for p in PLACEMENTS]
+    assert built == [((side - 0.5, side - 0.5), PLACEMENTS[k % 4]) for k in range(VERSIONS)]
 
 
 def test_a_map_over_the_blocker_cap_plays_as_drawn(paper, monkeypatch):
@@ -304,11 +305,12 @@ def test_a_map_over_the_blocker_cap_plays_as_drawn(paper, monkeypatch):
 
     built = []
     monkeypatch.setattr(
-        "app.bots.playtest.Arena", lambda layout, counts=None, offset=None: built.append(offset)
+        "app.bots.playtest.Arena",
+        lambda layout, counts=None, offset=None, probes=None: built.append(offset),
     )
     assert placeable(with_blockers(PLACED_MAX_BLOCKERS))
     arenas(with_blockers(PLACED_MAX_BLOCKERS))
-    assert built == list(PLACEMENTS)
+    assert built == [PLACEMENTS[k % 4] for k in range(VERSIONS)]
     built.clear()
     assert not placeable(with_blockers(PLACED_MAX_BLOCKERS + 1))
     arenas(with_blockers(PLACED_MAX_BLOCKERS + 1))
@@ -331,7 +333,7 @@ def test_a_thin_sheet_at_the_side_cap_plays_on_its_placements():
             },
         }
     )
-    assert [a.layout.size_m for a in arenas(layout)] == [(w + 0.5, h + 0.5)] * len(PLACEMENTS)
+    assert [a.layout.size_m for a in arenas(layout)] == [(w + 0.5, h + 0.5)] * VERSIONS
     assert run(layout, rounds=4, seed=0).rounds == 4
 
 

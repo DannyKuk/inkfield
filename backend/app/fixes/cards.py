@@ -196,6 +196,7 @@ def card(
         "fixes": ids,
         "breaks": [i for i, _ in lost],
         "borderline": is_borderline(play),
+        "spawn_a_likely": list(play.spawn_a_likely) if play.spawn_a_likely else None,
         "reason": text,
     }
 

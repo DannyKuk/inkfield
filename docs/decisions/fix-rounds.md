@@ -626,7 +626,7 @@ Rejected: a clear card ranked before a borderline one (changes which card comes 
 
 ## Options that differ only in the amount and play the same make one card (#588)
 
-**Why:** in a live run on the whiteboard sample, round 3 showed "Shrink cover 2 to 50%", "to 75%" and "to 80%" with the same numbers to the last digit. Each shrink is applied: the three After maps differ, and the mini map draws each one's own (cover 2 is 1.3, 1.9 and 2.0 m wide, a few pixels apart on an 80 m map). The bots play them the same because low cover 2 stands behind X, away from every lane: no bot comes within 5 m of its centre, and the map with cover 2 removed plays the same rounds. Every option of a round plays on the same seeds, so the three re-tests (seed 1350, 4000 rounds per side) are identical, and replaying them gives the live run's numbers (52.9% / 46.2%). The shrink has no bug.
+**Why:** in a live run on the whiteboard sample, round 3 showed "Shrink cover 2 to 50%", "to 75%" and "to 80%" with the same numbers to the last digit. Each shrink is applied: the three After maps differ, and the mini map draws each one's own (cover 2 is 1.3, 1.9 and 2.0 m wide, a few pixels apart on an 80 m map). The bots play them the same because low cover 2 stands behind X, away from every lane: then no bot came within 5 m of its centre, and the map with cover 2 removed played the same rounds (since the spread, [#647](#x-and-the-spawns-spread-05-m-a-play-on-the-edge-says-borderline-647), removing it changes the rounds; the three shrinks still play the same). Every option of a round plays on the same seeds, so the three re-tests (seed 1350, 4000 rounds per side) are identical; replaying them gave the live run's numbers (52.9% / 46.2%), with the spread 52.5% / 46.9%. The shrink has no bug.
 
 **Rule (2026-12-03):** before the cards are made, a re-tested option is dropped when an earlier one in rank order changes the same things (the same action kinds on the same cover, wall or spawn, in the same order) by another amount, and has exactly the same bot results (every number of the play), failing must rules count, change cost to 2 decimals, as the card shows it, and fixed rules. The first in rank order stays, so the top card never changes. A new cover or wall has no target, so two of them differ only in where and how big. Code: `distinct` in `app/fixes/cards.py`, called where `run_fix_round` makes the cards.
 
@@ -702,3 +702,65 @@ Follow-up: [#620](fix-card-dedupe.md): after the re-test, a card that only adds 
 
 - **Kept with the question:** `tried` (up to 8 of `[tried] max_listed`, in the order tried, repeats dropped) and `tried_more` (the count past them). Each idea has `idea` (the card's own plain label), `code` (for tests and logs) and `reason`, a plain sentence made by code, never by a model. A question from before this has neither; the screen then shows no fold. The round history shows the same fold for a round that kept any.
 - **What counts:** the agent's proposals, not code's own gap fillers, each listed once (the first reason stands; a change asked again, or one that became a card, is not listed again, and repeats take no place in the 8). Listed: a proposal validation refused (move too far, too close to a spawn or X, on a shape, past the map or the sheet, ground you called outside, a rule it would break or worsen, a spawn that could no longer walk to X); a proposal the answer check dropped after it was read as actions (a wall piece left too short, the same wall or cover changed twice, a shape that doesn't exist, a kind of change another round makes, no rule named); and a played idea that made no card (worse, no better, no longer better on the re-test, not re-tested, or left out for a near copy). A snapped idea is listed as its card would be named, with the move code made, and says how the bots played it. Not listed: a proposal whose actions couldn't be read at all (no change to name). A repeat is listed (code `repeat`) only when the change was played under one of code's own gap fillers that made no card. A refusal reason is set where it is raised (`ActionRefused.code` and `.plain`, shapes named by place, rules by name), never parsed from the text the next model call reads; `refusals` is unchanged.
+
+## X and the spawns spread ±0.5 m; a play on the edge says borderline (#647)
+
+**Decision (user, 2026-12-04; the six open questions answered as recommended, below):** the bots' flankers switch all at once between two near-equal routes, so a 0.25 m move of X can shift the share by 11 points; round 2's card read 50% "fair" where X 0.5 m away reads 47–58.5% ([spike](../spikes/2026-12-x-jitter/README.md)). Measurements for this rule: [spread spike](../spikes/2026-12-spread-rule/README.md).
+
+- Every bot play is played over **16 versions** of the map, X and both spawns nudged up to 0.5 m, at the same round count. The share over all of them is the number, as today.
+- From how much the versions disagree, the share gets a **likely range**. A range that holds 45% or 55% makes the play **borderline**, like a [#587](#a-share-near-the-fair-line-says-borderline-587) bar.
+- Measured: v2 stays unfair, v3 (today 50.5% "fair") reads **borderline** at 55.8%, the paper and digital samples stay fair.
+
+Code: `nudged`, `arenas` and `likely_range` in `app/bots/playtest.py` (a result carries each version's wins as `versions` and the range as `spawn_a_likely`; the playtest stage adds its batches' versions), `is_borderline_range` beside `is_borderline` in `app/agent/playtest_stage.py`; cards send `spawn_a_likely`, and the frontend's `likelyTip` words the hover. The app's `run` gives the spike's numbers exactly (on paper X stays in version 10, not 9, on the placement's grid; every round plays the same). Tests: `test_bots_spread.py` (the table, the nudges, the range, v2 and v3), `test_borderline.py` (the made-up rows), `fix-round.test.ts` and `fix-round-cards.test.tsx`.
+
+### The spread
+
+- **What moves:** X, spawn A and spawn B, each by its own nudge from a fixed table of 16 (every coordinate takes 16 evenly spaced values from −0.5 to +0.5 m, shuffled once with a seed fixed in code). The table is relative to the markers and the same for every map, option and seed, so options still play on the same dice and a result depends only on layout, rounds and seed.
+- **With the placements (#480):** version *k* plays at placement *k* mod 4, pair *i* of the rounds on version *i* mod 16. It lives in `playtest.arenas`, so every play gets it: the playtest stage, a fix round's first plays and re-tests, the fence plays, the round replay. A map past `placeable`'s lines plays as drawn: no spread, no likely range.
+- **Walls and the edge:** a nudged marker stays at its drawn spot in that version when it would leave the map, or when the 7 × 7 cells the bots clear around a marker would open a wall, cover or off-map cell the drawn spot's square doesn't, both on the grid of the placement the version plays at. Paper: 6 of 48 nudges stay; the other maps none.
+- **Time:** a test takes about 1.3 s more on the samples (1.1–1.5 → 1.9–2.9 s on 8 workers). A placement's 4 versions share what each openness probe sees (a probe on free ground sees the same whatever the markers; the arenas come out equal to ones built alone, checked on the samples, v2 and the busy map), so on a busy map at the 150-blocker cap one option's 16 arenas take 5.2 s instead of 11.2 s built alone (2.9 s for today's 4). A whole fix round there ([`round_time.py`](../spikes/2026-12-spread-rule/round_time.py): 2 calls of 3 spawn-B moves with their variants at 1000 per side, 3 re-tests at 4000, 8 workers, load 6–12; 18 and 26 options): bot work 20–24 s → 33–34 s, under the 40 s budget; the whole round 42–51 s → 53–63 s, where 20–30 s is validation's rules checks in the main process, the same before and after (#432).
+
+### Fair, borderline, unfair
+
+- **Likely range:** the share ± 1.96 standard errors of the 16 versions' shares, each version compared only with the 3 others at its placement (the placements are fixed, so their differences don't move the share). It holds the dice and the nudges; with no nudges it is the dice alone. Over 16 nudge tables it is close to the real scatter (v2 1.6 against 1.0 points, v3 2.1 against 1.7, digital 0.6 against 0.8).
+- **Fair:** `is_fair` as today (the three shares in 45–55%, now over the 16 versions) and not borderline. **Borderline:** the likely range holds 45% or 55% (an edge exactly on it counts), or #587's bar rule says so; fair or unfair under it. **Unfair:** neither. Only plays of 4000 rounds per side get the label, as #587.
+- **Not the versions' own range:** even the digital sample's versions run 42–55%, so the issue's first idea, "the whole band inside 45–55%", would call every map borderline.
+- **Rule 12:** a borderline play that is fair under it still fixes rule 12, marked borderline; goal, misses, ranking, "improves" and the far line read the share, as #587 (answer 2).
+
+### On the card
+
+The #639 line and the rule 12 chip stay; a borderline play adds one word and a hover (example numbers):
+
+| Outcome | Card |
+|---|---|
+| Fair | "Over both arrangements A wins 67.1% → B wins 50.4%", chip "Fixes 12" |
+| Borderline, fair under it | "… → A wins 53.9% · borderline", chip "Fixes 12 · borderline"; hover "Near the fair line: another bot test could read 50.1–57.7%, so a small change may make it unfair" |
+| Borderline, unfair under it | "… → A wins 55.8% · borderline", hover "… could read 52.4–59.2%, so a small change may make it fair"; no 12 chip, the text says what it improves (#640) |
+| Unfair | "… → A wins 67.1%" |
+
+### Cases
+
+Re-test settings (seed 1250, 4000 per side), shares of the spawn_a side; runs = 16 nudge tables and 3 seed sets. "Given" rows are made-up numbers.
+
+| # | Play | Today | With the spread: share (likely range; 16 versions) | Outcome |
+|---|---|---|---|---|
+| 1 | v2, round 2's map before | 61.8, unfair (one miss) | 67.1 (64.8–69.5; 52.9–71.0); bars 67.0 / 32.8 | unfair, and now **far** (two misses: swapped 32.8% is over 15 points out); 11 of 18 runs far, 7 unfair |
+| 2 | v3, round 2's card (X 0.6 m) | 50.5, fair, "Fixes 12" | 55.8 (52.4–59.2; 42.9–70.3); bars 55.4 / 43.9 | **borderline**, unfair under it; 17 of 18 runs borderline (6 fair under it, 11 unfair), 1 unfair |
+| 3 | Digital sample | 49.1, fair | 48.4 (47.3–49.5; 42.2–54.5) | fair, 18 of 18 |
+| 4 | Paper sample | 49.4, fair | 49.4 (48.5–50.4; 44.8–53.6) | fair, 3 of 3 |
+| 5 | Whiteboard sample | 75.2, far | 74.9 (73.3–76.5; 62.2–79.6) | far, 3 of 3 |
+| 6 | Given: 54.0 (52.5–55.5), bars in band | | | borderline, fair under it: "Fixes 12 · borderline" |
+| 7 | Given: range 53.0–55.0 | | | borderline: an edge on the range counts |
+| 8 | Given: 53.0 (51.5–54.5), versions 44–62 | | | fair: the versions differ, the share over them doesn't |
+| 9 | Given: a 1000-per-side first play | | | no label, ranked by the share as today |
+
+**Limit:** the label is about the share, not every spot. Of 13 X positions swept through v3's corner, 7 read borderline, 3 unfair, 2 far and 1 fair (49.5%, range 46.0–53.1); X 0.5 m from that one read 55.3% today.
+
+### Answers (user, 2026-12-04, each the recommended one)
+
+1. **v3 is borderline but unfair under it in 11 of 18 runs** (about 55.5%; the spike's 53% moved X alone over a 25-point grid). Accepted: the label is what holds (17 of 18), and the v2/v3 test checks "borderline" and the order v2 worse than v3, not fair or unfair under it.
+2. **Does a borderline fair play fix rule 12?** Yes, marked borderline, as #587: no extra rounds or Luna spend. Not chosen: only a clear fair play fixes 12 and meets the goal; that reverses #587, and a map on a slope like v3's may never get there.
+3. **Busy maps:** 16 arenas cost 11.6 s per option at the cap. The user's rule: build a placement's 4 versions from shared ground and sight, time a whole round on the busiest test map, and if it is still over 40 s turn the spread off above a lower blocker line. Done: the versions share their openness probes, and the round was timed ("Time" above). Read as [bots](bots.md) defines the 40 s budget, the round's bot work, it holds (33–34 s), so there is no lower blocker line. The whole round on that map is over 40 s before and after (42–51 → 53–63 s): validation's rules checks there take 20–30 s, which no blocker line on the spread would bring under 40 s.
+4. **Spawns too, or X only?** Both, as the issue asks: a spawn card sits on the same kind of edge, and X alone reads within 1.5 points on v2 and v3.
+5. **The first plays (1000 per side) spread too?** Yes: they pick the 3 cards to re-test, and a jumpy first play picks them on a cliff. It is also the simplest code (one `arenas`).
+6. **Re-recording:** the playtest numbers are in the map text Luna reads, so every recorded fix run changes (and v2-like maps count far now). Re-record after the code, cost asked first (the last full re-record of the three runs cost about $0.07–0.09); `bot_games.json` is re-recorded with them at no cost. Done 2026-12-04: the three runs for $0.051 live, the proposer call unchanged ([fix runs](../evals/fix-runs.md)).

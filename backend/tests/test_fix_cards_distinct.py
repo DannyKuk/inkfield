@@ -16,7 +16,7 @@ from app.fixes.rank import BotRound, Option
 from app.layout import Layout
 from app.rules.base import RuleResult
 
-# The whiteboard sample before its round 3; low cover 2 sits behind X, where no bot walks.
+# The whiteboard sample before its round 3; low cover 2 sits behind X.
 WHITEBOARD = Layout.model_validate(
     json.loads((Path(__file__).parent / "fixtures" / "whiteboard-round-3.layout.json").read_text())
 )
@@ -50,10 +50,9 @@ def test_each_shrink_amount_gives_its_own_layout(shrinks):
     ]
 
 
-def test_the_bots_never_reach_cover_2_so_every_amount_plays_the_same(shrinks):
-    gone = WHITEBOARD.model_copy(update={"covers": WHITEBOARD.covers[:2] + WHITEBOARD.covers[3:]})
+def test_every_amount_of_shrinking_cover_2_plays_the_same(shrinks):
+    # removing it is not the same: B's anchor then holds elsewhere, which a nudged version plays
     assert shrinks[0].playtest == shrinks[1].playtest == shrinks[2].playtest
-    assert run(gone, ROUNDS, SEED, workers=1) == shrinks[0].playtest
 
 
 def test_d1_shrinks_that_play_the_same_make_one_card_the_first(shrinks):
@@ -71,7 +70,7 @@ def test_d1_the_live_runs_round_3_re_test_makes_one_card(shrinks):
     assert again[0].playtest == again[1].playtest == again[2].playtest
     play = again[0].playtest
     shown = [round(s * 100, 1) for s in (play.normal.a_win_rate, play.swapped.a_win_rate)]
-    assert shown == [52.9, 46.2]  # the three cards of the live run
+    assert shown == [52.5, 46.9]  # the live run's three cards read 52.9 / 46.2 before the spread
     assert [o.actions[0].factor for o in distinct(again, [9])] == [0.5]
 
 

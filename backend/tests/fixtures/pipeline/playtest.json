@@ -1045,7 +1045,9 @@
    }
   ],
   "fair": false,
-  "borderline": false
+  "borderline": false,
+  "versions": null,
+  "spawn_a_likely": null
  },
  {
   "rounds": 1000,
@@ -1787,7 +1789,9 @@
    }
   ],
   "fair": false,
-  "borderline": false
+  "borderline": false,
+  "versions": null,
+  "spawn_a_likely": null
  },
  {
   "rounds": 1000,
@@ -2529,6 +2533,8 @@
    }
   ],
   "fair": true,
-  "borderline": false
+  "borderline": false,
+  "versions": null,
+  "spawn_a_likely": null
  }
 ]

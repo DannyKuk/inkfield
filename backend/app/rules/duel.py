@@ -95,6 +95,9 @@ def duel(ctx: RuleContext, cfg: dict) -> Duel:
     if not len(a.spots) or not len(b.spots):
         return none
     i, j, length = _candidates(a, b, x, cfg)
+    (stand_a, on_a), (stand_b, on_b) = ctx.sight.standing(a.spots), ctx.sight.standing(b.spots)
+    keep = on_a[i] & on_b[j]
+    i, j, length = i[keep], j[keep], length[keep]
     steps = {t: np.floor(ground[t].walk / STEP_M).astype(int) for t in TEAMS}
     si, sj = steps["A"][i], steps["B"][j]
     covered = {t: np.zeros(int(steps[t].max()) + 1, bool) for t in TEAMS}
@@ -102,7 +105,7 @@ def duel(ctx: RuleContext, cfg: dict) -> Duel:
 
     def test(k: np.ndarray) -> np.ndarray:
         tested[k] = True
-        clear[k] = ctx.sight.visible_pairs(a.spots[i[k]], b.spots[j[k]])
+        clear[k] = ctx.sight.clear_pairs(stand_a[i[k]], stand_b[j[k]])
         return k[clear[k]]
 
     batch = FIRST_BATCH

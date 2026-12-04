@@ -1,5 +1,6 @@
 """Exact line of sight against the layout's geometry: walls and full covers block, low cover not."""
 
+from functools import cached_property
 from itertools import combinations
 
 import numpy as np
@@ -208,25 +209,13 @@ class Sight:
 
     def visible_pairs(self, starts: np.ndarray, ends: np.ndarray) -> np.ndarray:
         """(n,) bool: can starts[k] and ends[k] see each other? Same answer as `visible`."""
-        starts, start_ok = self._standing(starts)
-        ends, end_ok = self._standing(ends)
+        starts, start_ok = self.standing(starts)
+        ends, end_ok = self.standing(ends)
         seen = start_ok & end_ok
-        sx, sy, ex, ey = starts[:, 0], starts[:, 1], ends[:, 0], ends[:, 1]
-        for poly in self.full_covers:
-            seen &= ~point_in_polygon(ex, ey, poly) & ~point_in_polygon(sx, sy, poly)
-        lo, hi = np.minimum(starts, ends), np.maximum(starts, ends)
-        for c, d, radius in self._segments:
-            reach = radius + EDGE_TOLERANCE_M
-            near = seen & (hi[:, 0] >= min(c[0], d[0]) - reach)
-            near &= lo[:, 0] <= max(c[0], d[0]) + reach
-            near &= hi[:, 1] >= min(c[1], d[1]) - reach
-            near &= lo[:, 1] <= max(c[1], d[1]) + reach
-            k = np.flatnonzero(near)
-            if k.size:
-                seen[k] = ~_sight_hits((sx[k], sy[k]), ex[k], ey[k], c, d, radius)
+        seen[seen] = self.clear_pairs(starts[seen], ends[seen])
         return seen
 
-    def _standing(self, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def standing(self, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """(points, placed): snapped and stood off as `visible_from` does its targets."""
         points = np.asarray(points, dtype=np.float64).reshape(-1, 2)
         if self.grid is None:
@@ -234,6 +223,45 @@ class Sight:
         points, placed = self.grid.standing_points(points)
         points[placed] = self.stand_off.points(points[placed])
         return points, placed
+
+    def clear_pairs(self, starts: np.ndarray, ends: np.ndarray) -> np.ndarray:
+        """`visible_pairs` for points already `standing`: (n,) bool."""
+        sx, sy, ex, ey = starts[:, 0], starts[:, 1], ends[:, 0], ends[:, 1]
+        seen = np.ones(len(starts), bool)
+        for poly in self.full_covers:
+            seen &= ~point_in_polygon(ex, ey, poly) & ~point_in_polygon(sx, sy, poly)
+        lo, hi = np.minimum(starts, ends), np.maximum(starts, ends)
+        vx, vy = ex - sx, ey - sy
+        span = np.hypot(vx, vy)
+        for c, d, radius in self._longest_first:
+            reach = radius + EDGE_TOLERANCE_M
+            near = seen & (hi[:, 0] >= min(c[0], d[0]) - reach)
+            near &= lo[:, 0] <= max(c[0], d[0]) + reach
+            near &= hi[:, 1] >= min(c[1], d[1]) - reach
+            near &= lo[:, 1] <= max(c[1], d[1]) + reach
+            k = np.flatnonzero(near)
+            if not k.size:
+                continue
+            # lines that neither cross c-d nor pass an end within reach of the other's line can't
+            # hit it; a loose margin keeps this a pre-filter only
+            to_c = vx[k] * (c[1] - sy[k]) - vy[k] * (c[0] - sx[k])
+            to_d = vx[k] * (d[1] - sy[k]) - vy[k] * (d[0] - sx[k])
+            dx, dy = d[0] - c[0], d[1] - c[1]
+            at_s = dx * (sy[k] - c[1]) - dy * (sx[k] - c[0])
+            at_e = dx * (ey[k] - c[1]) - dy * (ex[k] - c[0])
+            loose = reach + 1e-6
+            maybe = (to_c * to_d <= 0) & (at_s * at_e <= 0)
+            maybe |= np.minimum(np.abs(to_c), np.abs(to_d)) <= loose * span[k]
+            maybe |= np.minimum(np.abs(at_s), np.abs(at_e)) <= loose * np.hypot(dx, dy)
+            k = k[maybe]
+            if k.size:
+                seen[k] = ~_sight_hits((sx[k], sy[k]), ex[k], ey[k], c, d, radius)
+        return seen
+
+    @cached_property
+    def _longest_first(self) -> list[tuple[Point, Point, float]]:
+        """The blocking segments, longest first: they block the most lines, so fewer stay."""
+        return sorted(self._segments, key=lambda s: -np.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]))
 
     def _visible_from(self, origin: Point, targets: np.ndarray) -> np.ndarray:
         targets = np.asarray(targets, dtype=np.float64).reshape(-1, 2)

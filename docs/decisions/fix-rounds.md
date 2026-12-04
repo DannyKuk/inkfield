@@ -626,7 +626,7 @@ Rejected: a clear card ranked before a borderline one (changes which card comes 
 
 ## Options that differ only in the amount and play the same make one card (#588)
 
-**Why:** in a live run on the whiteboard sample, round 3 showed "Shrink cover 2 to 50%", "to 75%" and "to 80%" with the same numbers to the last digit. Each shrink is applied: the three After maps differ, and the mini map draws each one's own (cover 2 is 1.3, 1.9 and 2.0 m wide, a few pixels apart on an 80 m map). The bots play them the same because low cover 2 stands behind X, away from every lane: then no bot came within 5 m of its centre, and the map with cover 2 removed played the same rounds (since the spread, [#647](#x-and-the-spawns-spread-05-m-a-play-on-the-edge-says-borderline-647), removing it changes the rounds; the three shrinks still play the same). Every option of a round plays on the same seeds, so the three re-tests (seed 1350, 4000 rounds per side) are identical; replaying them gave the live run's numbers (52.9% / 46.2%), with the spread 52.5% / 46.9%. The shrink has no bug.
+**Why:** in a live run on the whiteboard sample, round 3 showed "Shrink cover 2 to 50%", "to 75%" and "to 80%" with the same numbers to the last digit. Each shrink is applied: the three After maps differ, and the mini map draws each one's own (cover 2 is 1.3, 1.9 and 2.0 m wide, a few pixels apart on an 80 m map). The bots play them the same because low cover 2 stands behind X, away from every lane: then no bot came within 5 m of its centre, and the map with cover 2 removed played the same rounds (since the spread, [#647](#x-and-the-spawns-spread-05-m-a-play-on-the-edge-says-borderline-647), removing it changes the rounds; the three shrinks still play the same). Every option of a round plays on the same seeds, so the three re-tests (seed 1350, 4000 rounds per side) are identical; replaying them gave the live run's numbers (52.9% / 46.2%), with the spread 52.5% / 46.9%. The shrink has no bug. Since the flankers mix two routes ([#654](bots.md#flankers-mix-two-distinct-routes-2026-12-04-648)), A's second route runs past cover 2, so its shrinks no longer play alike; the cases below use low cover 3, whose shrinks to 80%, 82% and 85% still play the same (re-test 56.2% / 42.8%).
 
 **Rule (2026-12-03):** before the cards are made, a re-tested option is dropped when an earlier one in rank order changes the same things (the same action kinds on the same cover, wall or spawn, in the same order) by another amount, and has exactly the same bot results (every number of the play), failing must rules count, change cost to 2 decimals, as the card shows it, and fixed rules. The first in rank order stays, so the top card never changes. A new cover or wall has no target, so two of them differ only in where and how big. Code: `distinct` in `app/fixes/cards.py`, called where `run_fix_round` makes the cards.
 
@@ -634,12 +634,12 @@ Rejected: a clear card ranked before a borderline one (changes which card comes 
 
 | # | Options | Same play, cost, fixes? | Cards |
 |---|---|---|---|
-| D1 | Shrink cover 2 to 50%, 75%, 80% (whiteboard round 3) | yes | one: the first in rank order |
-| D2 | Shrink cover 2 to 50% and 75% | play differs in any number | two |
-| D3 | Shrink cover 2 and move cover 2 | yes | two: different actions |
-| D4 | Shrink cover 2 and shrink cover 3 | yes | two: different covers |
-| D5 | Shrink cover 2 to 50% and 75% | cost or failing count differs | two |
-| D6 | Shrink cover 2 to 50% and 75% | the fixed rules differ | two |
+| D1 | Shrink cover 3 to 80%, 82%, 85% (whiteboard round 3; the live run's cover 2 to 50%, 75%, 80% before #654) | yes | one: the first in rank order |
+| D2 | Shrink cover 3 to 80% and 82% | play differs in any number | two |
+| D3 | Shrink cover 3 and move cover 3 | yes | two: different actions |
+| D4 | Shrink cover 3 and shrink cover 2 | yes | two: different covers |
+| D5 | Shrink cover 3 to 80% and 82% | cost or failing count differs | two |
+| D6 | Shrink cover 3 to 80% and 82% | the fixed rules differ | two |
 | D7 | Spawn B 6 m right, and 5.9 m right and 1 m down | yes (costs 2.5 and 2.496: 2.5 to 2 decimals, as the card shows it) | one: the one ranked first |
 
 Follow-up: [#589](#options-that-make-the-same-change-by-a-close-amount-are-one-card-589): near-duplicates merge before the re-test, so the freed place goes to the next idea. This exact-equal merge stays as the last step, on the re-tested options.

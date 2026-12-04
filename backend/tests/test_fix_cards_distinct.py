@@ -16,19 +16,23 @@ from app.fixes.rank import BotRound, Option
 from app.layout import Layout
 from app.rules.base import RuleResult
 
-# The whiteboard sample before its round 3; low cover 2 sits behind X.
+# The whiteboard sample before its round 3. Low cover 3 sits off the lanes: shrinks of it by close
+# amounts play alike. (Low cover 2, the live run's, behind X: a flanker's second route passes it.)
 WHITEBOARD = Layout.model_validate(
     json.loads((Path(__file__).parent / "fixtures" / "whiteboard-round-3.layout.json").read_text())
 )
 ROUNDS, SEED = 20, 1300
 
 
-def shrink(factor: float, index: int = 2) -> list:
+COVER = 3
+
+
+def shrink(factor: float, index: int = COVER) -> list:
     return parse_actions(3, [{"action": "resize_cover", "index": index, "factor": factor}])
 
 
 def move(by: tuple[float, float]) -> list:
-    return parse_actions(3, [{"action": "move_cover", "index": 2, "by": list(by)}])
+    return parse_actions(3, [{"action": "move_cover", "index": COVER, "by": list(by)}])
 
 
 def option(actions: list, cost: float = 3.0, failing: int = 0, playtest=None) -> Option:
@@ -39,19 +43,18 @@ def option(actions: list, cost: float = 3.0, failing: int = 0, playtest=None) ->
 
 @pytest.fixture(scope="module")
 def shrinks() -> list[Option]:
-    return [option(shrink(f)) for f in (0.5, 0.75, 0.8)]
+    return [option(shrink(f)) for f in (0.8, 0.82, 0.85)]
 
 
 def test_each_shrink_amount_gives_its_own_layout(shrinks):
-    covers = [o.layout.covers[2].points for o in shrinks]
+    covers = [o.layout.covers[COVER].points for o in shrinks]
     assert covers[0] != covers[1] != covers[2] != covers[0]
-    assert [o.layout.covers[i] for o in shrinks for i in (0, 1, 3)] == [
-        WHITEBOARD.covers[i] for _ in shrinks for i in (0, 1, 3)
+    assert [o.layout.covers[i] for o in shrinks for i in (0, 1, 2)] == [
+        WHITEBOARD.covers[i] for _ in shrinks for i in (0, 1, 2)
     ]
 
 
-def test_every_amount_of_shrinking_cover_2_plays_the_same(shrinks):
-    # removing it is not the same: B's anchor then holds elsewhere, which a nudged version plays
+def test_close_amounts_of_shrinking_cover_3_play_the_same(shrinks):
     assert shrinks[0].playtest == shrinks[1].playtest == shrinks[2].playtest
 
 
@@ -59,19 +62,20 @@ def test_d1_shrinks_that_play_the_same_make_one_card_the_first(shrinks):
     assert distinct(shrinks, [9]) == shrinks[:1]
 
 
-def test_d1_the_live_runs_round_3_re_test_makes_one_card(shrinks):
+def test_d1_a_round_3_re_test_of_close_shrinks_makes_one_card(shrinks):
     with BotRound(WHITEBOARD, 3, shrinks[0].playtest) as bots:
         for n, o in enumerate(shrinks):
             cost = change_cost(WHITEBOARD, o.actions)
             bots.options.append(replace(o, proposal=n, cost=cost, rules=None))
         bots.best = lambda: bots.options  # as before the near-duplicate merge
+        bots.current_misses, bots.current_gap = 2, 50.0  # every re-test improves on this map
         again = bots.retest()
     assert [o.playtest.rounds for o in again] == [4000] * 3
     assert again[0].playtest == again[1].playtest == again[2].playtest
     play = again[0].playtest
     shown = [round(s * 100, 1) for s in (play.normal.a_win_rate, play.swapped.a_win_rate)]
-    assert shown == [52.5, 46.9]  # the live run's three cards read 52.9 / 46.2 before the spread
-    assert [o.actions[0].factor for o in distinct(again, [9])] == [0.5]
+    assert shown == [56.2, 42.8]
+    assert [o.actions[0].factor for o in distinct(again, [9])] == [0.8]
 
 
 def test_d2_a_different_play_keeps_its_card(shrinks):
@@ -85,7 +89,7 @@ def test_d3_another_action_on_the_same_cover_keeps_its_card(shrinks):
 
 
 def test_d4_the_same_action_on_another_cover_keeps_its_card(shrinks):
-    other = option(shrink(0.8, index=3), playtest=shrinks[0].playtest)
+    other = option(shrink(0.8, index=2), playtest=shrinks[0].playtest)
     assert distinct([shrinks[0], other], [9]) == [shrinks[0], other]
 
 
@@ -95,7 +99,8 @@ def test_d5_another_cost_or_failing_count_keeps_its_card(shrinks):
 
 
 def test_d6_a_card_that_fixes_other_rules_keeps_its_card(shrinks):
-    checked = replace(shrinks[1], rules=None)  # checked again: rule 9 holds after the shrink
+    rule_9 = RuleResult(9, "rule 9", "must", True, 0.0, 0.0, "", "")
+    checked = replace(shrinks[1], rules=[rule_9])  # rule 9 holds after this one only
     assert distinct([shrinks[0], checked], [9]) == [shrinks[0], checked]
 
 

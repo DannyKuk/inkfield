@@ -4,6 +4,45 @@ Whole runs through the graph with real Luna answers, recorded once and replayed 
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
+## Flankers mix two routes (#654), paper, no cover on A and X near B re-recorded 2026-12-04
+
+The bots' flankers now take today's flank lane or the cheapest distinct second route ([rule](../decisions/bots.md#flankers-mix-two-distinct-routes-2026-12-04-648)). The playtest numbers in Luna's map text changed from the first request (X near B as drawn 17.2% → 15.5%, no cover on A 10.9% → 10.9% with other numbers moved, paper 49.8% → 49.7%), so all three runs were recorded again from their first request: 12, 25 and 14 requests, all live. The proposer call reads a fixed playtest file and replays unchanged ($0). The 94 recordings no test asks for any more were deleted, and `bot_games.json` was recorded again. Each run was recorded once, not asked again for a better answer. Luna's answers differ from run to run, so a changed outcome below is not necessarily caused by the mix.
+
+**All three runs now meet the goal.** Paper moves both spawns in round 1 (rules 1, 2, 3 and 5 pass, the play tips to team B, gap 15.4), moves X in round 2 (fair again, gap 0.5, rule 9 still fails) and in round 3 code's own card, a small low cover in the narrow passage, meets the goal, gap 2.4. Before, rules 2 and 3 still failed after four rounds. No cover on A finds no safe change in rounds 1 and 2, adds a full cover and two low ones in round 3 (still unfair, gap 17.1) and an 11 m wall in round 4: fair, gap 2.9, and borderline (another test could read it the other way). Before, round 3's covers tipped the play to team A and the goal was not met. X near B moves spawn A 2 m right and 1 m down (gap 14.3), then X 10 m left: gap 2.0.
+
+| Run | Rounds, cards | Failing must rules at the end | Shares % / gap | Requests | Ledger |
+|---|---|---|---|---|---|
+| Paper | 4 rounds, 1 / 0 / 3 / 0 cards, goal not met → 3 rounds, 1 / 3 / 1, goal met in round 3 | rules 2 and 3 → none | 49.0 / 51.0 / 49.0, gap 1.0 → 49.3 / 52.4 / 48.4, gap 2.4 | 43 → 14 | $0.0318 → $0.0098 |
+| No cover on A | 4 rounds, 2 / 0 / 3 / 0, goal not met → 4 rounds, 0 / 0 / 3 / 1, goal met in round 4 | none → none (rule 12, fair play, failed → passes) | 65.2 / 34.0 / 65.6, gap 16.0 → 52.9 / 48.4 / 52.3, gap 2.9 | 38 → 25 | $0.0310 → $0.0218 |
+| X near B | 2 rounds, 2 / 2 cards, goal met in round 2 → 2 rounds, 1 / 1, goal met in round 2 | none → none | gap 3.3 → 2.0 | 13 → 12 | $0.0098 → $0.0082 |
+| Proposer call (round 1) | unchanged, replayed | | | 2 → 2 | $0.0057 → $0.0057 |
+
+Cards are the number shown per round; the approved one is the first each time.
+
+| Round (paper) | Approved (cards shown) | Failing must rules | Shares % | Gap | Requests, spend |
+|---|---|---|---|---|---|
+| start | | 1, 2, 3, 5, 9 | 50.2 / 50.7 / 49.7 | 0.7 | |
+| 1 spawns | Move spawn A 5.1 m left and 11.1 m down, move spawn B 8.3 m right and 6.3 m down (1) | 9 | 34.6 / 65.1 / 34.7 | 15.4 | 8, $0.0061 |
+| 2 objective | Move X 5.3 m left and 7.4 m down (3) | 9 | 50.0 / 50.5 / 49.7 | 0.5 | 6, $0.0037 |
+| 3 obstacles | Add a low cover 2.1 x 0.5 m, 10 m from spawn B (1, made by code) | none | 49.3 / 52.4 / 48.4 | 2.4 | 0, $0 |
+
+| Round (no cover on A) | Approved (cards shown) | Shares % | Gap | Requests, spend |
+|---|---|---|---|---|
+| start | | 10.7 / 88.9 / 10.9 | 39.3 | |
+| 1 spawns, 2 objective | skipped: no safe change | same | 39.3 | 7, $0.0054 and 6, $0.0045 |
+| 3 obstacles | Add a full cover 2 x 6 m, 5.1 m from X, add 2 low covers (3) | 34.3 / 67.1 / 33.6 | 17.1 | 9, $0.0083 |
+| 4 structure | Add a 11 m wall, 11.9 m from X (1; borderline) | 52.9 / 48.4 / 52.3 | 2.9 | 3, $0.0036 |
+
+| Round (X near B) | Approved (cards shown) | Shares % | Gap | Requests, spend |
+|---|---|---|---|---|
+| start | | 15.8 / 84.7 / 15.5 | 34.7 | |
+| 1 spawns | Move spawn A 2 m right and 1 m down (1) | 35.7 / 63.4 / 36.2 | 14.3 | 8, $0.0056 |
+| 2 objective | Move X 10 m left (1) | 48.0 / 51.5 / 48.3 | 2.0 | 4, $0.0026 |
+
+The memory test replays X near B with memory on: both rounds' fixes are stored, and the lookup before round 2 changes no request.
+
+**Spend (live 2026-12-04):** X near B 12 requests **$0.008201**, no cover on A 25 requests **$0.021821**, paper 14 requests **$0.009841**; every request was live, so each ledger equals its spend. Total **$0.039863** over 51 requests (approved estimate about $0.073 and 94 requests, cap $0.12: the runs came out shorter).
+
 ## Rule 8's duel sentence reaches Luna (#634), paper, no cover on A and X near B re-recorded 2026-12-04
 
 The agent's `rule_check` reply now carries rule 8's second sentence (two teams see each other across X, with the advice) and keeps 300 characters of it (200 before). The map text and the prompts did not change. Raising the clip alone changes no request; the duel sentence changes the first reply on a map that fails it and every request after it, so five replay tests missed and the three runs were recorded again: X near B (13 requests, 7 live), no cover on A (38, 37 live) and paper (43, 8 live; its answers came out the same as before, so most requests still replay). The proposer call has no changed request and replays unchanged ($0). 27 recordings no test asks for any more were deleted (26 of the 53 first expected to go are still used by the new paper run), and `bot_games.json` was recorded again from scratch. Each run was recorded once, not asked again for a better answer.

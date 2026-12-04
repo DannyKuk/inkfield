@@ -41,8 +41,8 @@ Starting from an image takes png, jpg or heic up to 15 MB; a layout body up to 1
 | `layout` | Layout or null | Newest layout version |
 | `versions` | list of objects with `version`, `stage`, `note`, `round`, `option`, `cost` | One per layout change; the first is what was read, or for a run started from a layout, the drawn map. `stage` is `read`, `drawn` (a run started from a layout: `note` "Drawn"), `apply`, `apply_fence` (a low fence from the Openings step: `option` and `cost` set, `round` null, `note` the card's label) or `edit` (saved from the editor, `note` "Edited"). A version made by `apply` names its fix `round`, the approved `option` id and its change `cost` (`note` is the option's label); the others have them null. An `apply` belongs to the pass that starts at the nearest `edit` before it (or at version 1) |
 | `stages` | list of Stage | Every stage run so far, oldest first |
-| `fix_rounds` | `stub`, `luna` | What the run started with: `stub` fix cards come from a fixture, the rules never run on them and their numbers are made up (the app marks them in red); `luna` is the real agent. A run from before this was kept reads today's setting |
-| `model_mode` | `live`, `record`, `replay` | `replay` answers from recorded model answers, not a live model (the app notes it) |
+| `fix_rounds` | `stub`, `luna`, or null | What the run started with: `stub` fix cards come from a fixture, the rules never run on them and their numbers are made up (the app marks them in red); `luna` is the real agent. A run from before this was kept is worked out from stored data: `luna` if a fix model call is on its ledger, `stub` if it asked a fix round without one, else null (the app shows nothing) |
+| `model_mode` | `live`, `record`, `replay`, or null | `replay` answers from recorded model answers, not a live model (the app notes it); null for a run from before this was kept |
 
 ### Stage
 

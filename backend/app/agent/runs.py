@@ -7,7 +7,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import aclosing, asynccontextmanager, closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -138,7 +138,11 @@ class RunStore:
             have = {row["name"] for row in db.execute("PRAGMA table_info(runs)")}
             for column in ("fix_rounds", "model_mode"):
                 if column not in have:
-                    db.execute(f"ALTER TABLE runs ADD COLUMN {column} TEXT")  # not-a-prompt
+                    try:
+                        db.execute(f"ALTER TABLE runs ADD COLUMN {column} TEXT")  # not-a-prompt
+                    except sqlite3.OperationalError as err:  # another process added it first
+                        if "duplicate column" not in str(err):
+                            raise
 
     def _db(self) -> closing[sqlite3.Connection]:
         return closing(_connect(self.path))
@@ -190,9 +194,12 @@ class RunStore:
     def get(self, run_id: str) -> Run:
         with self._db() as db:
             row = db.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
-        if row is None:
-            raise RunNotFound(run_id)
-        return _run(row)
+            if row is None:
+                raise RunNotFound(run_id)
+            run = _run(row)
+            if run.fix_rounds is None:
+                run = replace(run, fix_rounds=_old_fix_rounds(db, run_id))
+        return run
 
     def list(self) -> list[Run]:
         with self._db() as db:
@@ -204,6 +211,33 @@ def _connect(path: Path) -> sqlite3.Connection:
     db = sqlite3.connect(path)
     db.row_factory = sqlite3.Row
     return db
+
+
+def _old_fix_rounds(db: sqlite3.Connection, run_id: str) -> str | None:
+    """For an older run: luna if a fix call exists, stub if a fix round asked, else None."""
+    tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if (
+        "calls" in tables
+        and db.execute(
+            "SELECT 1 FROM calls WHERE run_id = ? AND tag LIKE 'fix round%'", (run_id,)
+        ).fetchone()
+    ):
+        return "luna"
+    if (
+        "fix_calls" in tables
+        and db.execute("SELECT 1 FROM fix_calls WHERE run_id = ?", (run_id,)).fetchone()
+    ):
+        return "luna"
+    if (
+        "run_events" in tables
+        and db.execute(
+            "SELECT 1 FROM run_events WHERE run_id = ? AND event = 'question'"
+            ' AND data LIKE \'%"kind": "fix_round"%\'',
+            (run_id,),
+        ).fetchone()
+    ):
+        return "stub"
+    return None
 
 
 def _run(row: sqlite3.Row) -> Run:

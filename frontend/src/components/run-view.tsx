@@ -19,7 +19,6 @@ import { createApi, type FixRoundQuestion, type OpeningsQuestion } from "@/lib/a
 import { editLock } from "@/lib/editor/edit-lock";
 import { deriveFixRound } from "@/lib/fix-progress";
 import { hasCards, normalizeQuestion } from "@/lib/question";
-import { useRunData } from "@/lib/use-run-data";
 import { useRunEvents } from "@/lib/use-run-events";
 import { useRunResults } from "@/lib/use-run-results";
 import { useStopFixing } from "@/lib/use-stop-fixing";
@@ -28,7 +27,7 @@ import { useStopFixing } from "@/lib/use-stop-fixing";
 export function RunView({ runId }: { runId: string }) {
   const run = useRunEvents(runId);
   const results = useRunResults(runId, run.events);
-  const data = useRunData(runId);
+  const data = results.layout.data;
   const question = run.question ? normalizeQuestion(run.question) : null;
   // Keyed by question id, so each new question starts open and unsent.
   const [hidden, setHidden] = useState<string | null>(null);

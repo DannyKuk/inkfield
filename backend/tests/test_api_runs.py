@@ -490,17 +490,80 @@ def test_a_run_keeps_the_modes_it_started_with(tmp_path: Path) -> None:
         assert (new["fix_rounds"], new["model_mode"]) == ("luna", "live")
 
 
-def test_a_run_row_from_before_the_modes_reads_todays_settings(settings: Settings) -> None:
-    folder = settings.runs_dir
-    folder.mkdir(parents=True)
-    with sqlite3.connect(folder / "runs.sqlite") as db:
+OLD_RUNS = (
+    "CREATE TABLE runs (id TEXT PRIMARY KEY, created TEXT NOT NULL, updated TEXT NOT NULL,"
+    " status TEXT NOT NULL, stage TEXT, layout_versions INTEGER NOT NULL DEFAULT 0,"
+    " cost_usd REAL NOT NULL DEFAULT 0, error TEXT)"
+)
+
+
+def old_runs_db(path: Path) -> sqlite3.Connection:
+    path.parent.mkdir(parents=True)
+    db = sqlite3.connect(path)
+    db.execute(OLD_RUNS)
+    for run_id in ("real", "stub", "none"):
         db.execute(
-            "CREATE TABLE runs (id TEXT PRIMARY KEY, created TEXT NOT NULL, updated TEXT NOT NULL,"
-            " status TEXT NOT NULL, stage TEXT, layout_versions INTEGER NOT NULL DEFAULT 0,"
-            " cost_usd REAL NOT NULL DEFAULT 0, error TEXT)"
+            "INSERT INTO runs (id, created, updated, status) VALUES (?, 'a', 'a', 'queued')",
+            (run_id,),
         )
-        db.execute(
-            "INSERT INTO runs (id, created, updated, status) VALUES ('old', 'a', 'a', 'queued')"
-        )
+    return db
+
+
+def test_old_rows_get_their_fix_rounds_from_stored_data(settings: Settings) -> None:
+    from app.agent.history import EventLog
+    from app.agent.runs import RunStore
+    from app.fixes.memo import CallMemo
+    from app.llm.cost import Call, CallStore
+
+    path = settings.runs_dir / "runs.sqlite"
+    old_runs_db(path).commit()
+    CallStore(path).add(
+        "real",
+        Call(
+            model="m",
+            prompt_tokens=1,
+            completion_tokens=1,
+            cost_usd=0.01,
+            seconds=1,
+            tag="fix round 1",
+        ),
+    )
+    CallMemo(path, "other", 1, 0)  # creates fix_calls
+    log = EventLog(path)
+    log.append("stub", "question", {"kind": "fix_round", "round": 1})
+    log.append("none", "question", {"kind": "letters"})
+    store = RunStore(path)
+    assert store.get("real").fix_rounds == "luna"
+    assert store.get("stub").fix_rounds == "stub"
+    assert store.get("none").fix_rounds is None
+    assert store.get("none").model_mode is None
     with TestClient(create_app(settings)) as client:
-        assert client.get("/runs/old").json()["fix_rounds"] == "stub"
+        assert client.get("/runs/none").json()["fix_rounds"] is None
+
+
+def test_two_processes_adding_the_columns_do_not_clash(settings: Settings) -> None:
+    from app.agent.runs import RunStore
+
+    path = settings.runs_dir / "runs.sqlite"
+    old_runs_db(path).commit()
+    RunStore(path)  # the first process adds the columns
+
+    class Blind:
+        """A connection that has not seen the columns yet."""
+
+        def __init__(self, db: sqlite3.Connection) -> None:
+            self.db = db
+
+        def execute(self, sql: str, *args: Any) -> Any:
+            return [] if sql.startswith("PRAGMA table_info(runs)") else self.db.execute(sql, *args)
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self.db, name)
+
+    class Second(RunStore):
+        def _db(self) -> Any:
+            real = super()._db()
+            real.thing = Blind(real.thing)
+            return real
+
+    Second(path)  # raises "duplicate column name" without the guard

@@ -13,14 +13,14 @@ const dialog = (question: Question, sampleData: boolean) =>
 
 test("the header marks stub fix rounds in red", () => {
   render(<RunDataNotice data={{ fix_rounds: "stub", model_mode: "live" }} />);
-  expect(screen.getByText("Sample data")).toHaveAttribute("title", SAMPLE_DATA);
+  expect(screen.getByText(SAMPLE_DATA)).toBeInTheDocument();
   expect(screen.queryByText("Replayed model answers")).not.toBeInTheDocument();
 });
 
 test("replayed model answers get a quiet note, also with real fix rounds", () => {
   render(<RunDataNotice data={{ fix_rounds: "luna", model_mode: "replay" }} />);
   expect(screen.getByText("Replayed model answers")).toBeInTheDocument();
-  expect(screen.queryByText("Sample data")).not.toBeInTheDocument();
+  expect(screen.queryByText(SAMPLE_DATA)).not.toBeInTheDocument();
 });
 
 test("a real run shows nothing in the header", () => {

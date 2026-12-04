@@ -3,6 +3,7 @@
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from decimal import ROUND_HALF_UP, Decimal
 from types import SimpleNamespace
 from typing import Any
 
@@ -66,13 +67,18 @@ def _is_far(rate: float | None) -> bool:
     return rate is None or abs(rate - 0.5) * 100 > FAR_POINTS + _EPS
 
 
+def _half_up(value: float, digits: int) -> str:
+    """The exact float rounded half up, as the screen's toFixed does."""
+    return str(Decimal(value).quantize(Decimal(1).scaleb(-digits), rounding=ROUND_HALF_UP))
+
+
 def _percent(rate: float) -> str:
     """One decimal; more digits only until the number shown is outside the fair band too."""
     lo, hi = FAIR_BAND
     if lo <= rate <= hi:
-        return f"{rate * 100:.1f}%"
+        return f"{_half_up(rate * 100, 1)}%"
     for digits in range(1, 7):
-        text = f"{rate * 100:.{digits}f}"
+        text = _half_up(rate * 100, digits)
         if not lo <= float(text) / 100 <= hi:
             return f"{text}%"
     return f"{(math.floor(rate * 1e8) if rate < lo else math.ceil(rate * 1e8)) / 1e6:.6f}%"
@@ -100,7 +106,7 @@ def _bots_text(unfair: list[FairShare], borderline: bool = False) -> str:
         detail = f"team A wins {_percent(worst.rate)} {worst.label}, fair is {lo}-{hi}%"
     how = (
         "far from fair"
-        if _is_far(furthest.rate)
+        if _is_far(worst.rate)
         else "unfair, but borderline"
         if borderline
         else "unfair"

@@ -193,3 +193,10 @@ def test_the_rule_12_text_reads_the_pooled_share_like_the_screen():
     assert "leans A, 64.7% over both arrangements" in out.message
     out = round_outcome(PASSING, play(0.352, 0.647, 0.3527), rounds_done=1)
     assert "leans B, 64.7% over both arrangements" in out.message
+
+
+@pytest.mark.parametrize("k, shown", [(771, "64.3%"), (675, "56.3%"), (775, "64.6%")])
+def test_exact_ties_round_up_like_the_screen(k, shown):
+    from app.fixes.outcome import _percent
+
+    assert _percent(k / 1200) == shown

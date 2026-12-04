@@ -100,7 +100,7 @@ def test_a_clearly_unfair_play_keeps_its_message():
 
 
 def test_a_far_play_is_not_borderline():
-    out = outcome_from_rules([], play(bar(0.34, 0.325, 0.355), MID))
+    out = outcome_from_rules([], play(bar(0.34, 0.325, 0.355), bar(0.3, 0.285, 0.315)))
     assert not out.borderline and "far from fair" in out.message
 
 

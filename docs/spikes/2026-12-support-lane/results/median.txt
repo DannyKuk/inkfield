@@ -1,0 +1,2 @@
+paper-sketch.layout.json | main 22.50 s, mix 22.50 s, with 22.50 s, with-all 22.50 s, other 22.50 s, other-cap 22.50 s, own 22.50 s, split 22.50 s
+digital-sketch.layout.json | main 22.00 s, mix 22.50 s, with 20.50 s, with-all 20.25 s, other 19.25 s, other-cap 20.50 s, own 19.75 s, split 20.00 s

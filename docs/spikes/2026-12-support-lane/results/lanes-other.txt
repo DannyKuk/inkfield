@@ -1,0 +1,14 @@
+one-door A: rush 50.1 m; support 50.6 m (1.01x, median 0.0 m from rush); flank 67.0 m (1.34x, median 4.5 m from rush); no flank alt; no own route
+one-door B: rush 50.1 m; support 50.6 m (1.01x, median 0.0 m from rush); flank 67.0 m (1.34x, median 4.5 m from rush); no flank alt; no own route
+one-door-pillar A: rush 50.1 m; support 50.6 m (1.01x, median 0.0 m from rush); flank 67.0 m (1.34x, median 4.5 m from rush); no flank alt; no own route
+one-door-pillar B: rush 50.1 m; support 50.6 m (1.01x, median 0.0 m from rush); flank 67.0 m (1.34x, median 4.5 m from rush); no flank alt; no own route
+open-crate A: rush 27.0 m; support 27.0 m (1.00x, median 0.0 m from rush); flank 32.3 m (1.20x, median 4.5 m from rush); no flank alt; no own route
+open-crate B: rush 27.0 m; support 27.0 m (1.00x, median 0.0 m from rush); flank 32.3 m (1.20x, median 4.5 m from rush); no flank alt; no own route
+open-pillar A: rush 27.0 m; support 27.0 m (1.00x, median 0.0 m from rush); flank 32.3 m (1.20x, median 4.5 m from rush); no flank alt; no own route
+open-pillar B: rush 27.0 m; support 27.0 m (1.00x, median 0.0 m from rush); flank 32.3 m (1.20x, median 4.5 m from rush); no flank alt; no own route
+planted-no-cover-a A: rush 33.3 m; support 33.3 m (1.00x, median 0.0 m from rush); flank 36.0 m (1.08x, median 4.5 m from rush, distinct); flank alt 47.3 m (1.42x, median 4.7 m from rush) +24.5 % flank cost, share 3 %; own 34.0 m (1.02x, median 1.8 m from rush)
+planted-no-cover-a B: rush 33.0 m; support 33.0 m (1.00x, median 0.0 m from rush); flank 35.7 m (1.08x, median 4.5 m from rush, distinct); flank alt 47.0 m (1.43x, median 5.0 m from rush) +27.4 % flank cost, share 2 %; own 33.7 m (1.02x, median 2.0 m from rush)
+planted-x-near-b A: rush 56.8 m; support 56.8 m (1.00x, median 0.0 m from rush); flank 66.1 m (1.16x, median 5.5 m from rush, distinct); flank alt 76.6 m (1.35x, median 16.4 m from rush, distinct) +4.7 % flank cost, share 34 %; own 65.3 m (1.15x, median 6.0 m from rush)
+planted-x-near-b B: rush 15.2 m; support 15.2 m (1.00x, median 0.0 m from rush); flank 20.2 m (1.32x, median 4.5 m from rush); flank alt 37.5 m (2.46x, median 6.2 m from rush, distinct) +26.4 % flank cost, share 2 %; own 35.4 m (2.32x, median 6.4 m from rush)
+walkthrough-round2 A: rush 31.1 m; support 31.6 m (1.01x, median 0.0 m from rush); flank 35.9 m (1.15x, median 7.0 m from rush, distinct); flank alt 53.1 m (1.70x, median 9.5 m from rush, distinct) +1.6 % flank cost, share 44 %; own 35.9 m (1.15x, median 7.0 m from rush)
+walkthrough-round2 B: rush 29.7 m; support 29.7 m (1.00x, median 0.5 m from rush); flank 53.3 m (1.80x, median 8.5 m from rush, distinct); flank alt 41.7 m (1.41x, median 8.5 m from rush, distinct) +1.1 % flank cost, share 46 %; own 41.7 m (1.41x, median 8.5 m from rush)

@@ -77,6 +77,14 @@ def test_first_two_rules_give_their_reason_the_rest_only_the_name():
     assert "rule 9 still fails (Passages wide enough)" in msg
 
 
+def test_round_3_message_keeps_rule_9s_sentence_when_it_is_the_third_rule():
+    msg = round_outcome([REAL[3], REAL[5], REAL[9]], play(), rounds_done=2).message
+    assert "or close it with cover or a wall" in msg
+    assert REAL[9].explanation.rstrip(".") in msg
+    other = round_outcome([REAL[3], REAL[5], REAL[9]], play(), rounds_done=1).message
+    assert "rule 9 still fails (Passages wide enough)" in other
+
+
 def test_real_failures_read_without_raw_numbers_or_against():
     msg = round_outcome([REAL[2], REAL[5], REAL[9]], play(), rounds_done=1).message
     assert "rule 2 still fails (The two spawns can see each other; put a wall" in msg

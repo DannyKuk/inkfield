@@ -4,15 +4,31 @@ Whole runs through the graph with real Luna answers, recorded once and replayed 
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
-## The prompt names both wall-piece minimums (#624), no cover on A's round 4 re-recorded 2026-12-04
+## Rule 9 names cover (#627) and the prompt names both wall-piece minimums (#624), paper, no cover on A and the proposer call re-recorded 2026-12-04
 
-Round 4's `shorten_wall` and `open_gap` lines say "pieces left at least 0.5 m where they touch another wall, 2 m standing alone" (it said "at least 0.5 m"), so every round-4 request has a new key. Only no cover on A reaches round 4 with those lines in a recorded run: its round 4 was asked again (4 live requests, **$0.005643**), the 3 recordings it replaced were deleted.
+Two texts that reach Luna changed. Rule 9's sentence now ends "... or close it with cover or a wall" (it said "with a wall"), in the agent's `rule_check` replies too. Round 4's `shorten_wall` and `open_gap` lines say "pieces left at least 0.5 m where they touch another wall, 2 m standing alone" (it said "at least 0.5 m"). Every request after the first changed one has a new key, so three recordings were made again: the paper run (from its request 2, 41 live requests), the proposer call (2) and no cover on A (round 4 only, 4). X near B never fails rule 9 or reaches round 4 and replays unchanged. 26 recordings no test asks for any more were deleted, and `bot_games.json` was recorded again from scratch.
 
-| Run | Rounds, cards | Shares / gap | Requests | Ledger |
-|---|---|---|---|---|
-| No cover on A | cards 0 / 0 / 2 / 2 → 0 / 0 / 2 / 1; goal met in round 4 both times | gap 1.5 → 1.9 (round 3: 20.5 both) | 25 → 26 | $0.0222 → $0.0237 |
+Luna answers differ from run to run, so the paper run went another way, and **worse: it no longer meets the goal**. Round 1 moves only spawn B (spawn A stays), round 2 moves X 4.4 m down, round 3 adds one low cover that fixes rule 9, and rule 3 still fails after round 4 (an enemy from spawn B sees spawn A in 1.5 s, needs 5.0 s). The play is fair (gap 4.4). The run was recorded once and not asked again for a better answer. The end-to-end test follows it: round 4 is skipped, and the scene says rule 3 still fails.
 
-Round 4 now adds a 7.2 m wall (before: a 9 m wall and one more card); the run still ends fair.
+| Round | Approved (cards shown) | Failing must rules | Shares % | Gap | Requests, spend |
+|---|---|---|---|---|---|
+| start | | 1, 2, 3, 5, 9 | 50.2 / 50.6 / 49.8 | 0.6 | |
+| 1 spawns | Move spawn B 7.3 m right and 4.3 m down (1) | 3, 9 | 9.4 / 90.0 / 9.7 | 40.6 | 12, $0.0073 |
+| 2 objective | Move X 4.4 m down (1) | 3, 9 | 54.7 / 46.3 / 54.2 | 4.7 | 10, $0.0061 |
+| 3 obstacles | Add a low cover 2.1 x 0.5 m, 9.3 m from spawn B (2) | 3 | 54.0 / 45.6 / 54.2 | 4.4 | 10, $0.0080 |
+| 4 structure | skipped: no safe change | 3 | same | 4.4 | 10, $0.0083 |
+
+**Before → after (the three re-recorded runs):**
+
+| Run | Rounds, cards | Failing must rules at the end | Shares % / gap | Requests | Ledger |
+|---|---|---|---|---|---|
+| Paper | 3 rounds, 2 / 2 / 3 cards, goal met in round 3 → 4 rounds, 1 / 1 / 2 / 0 cards, goal not met | none → rule 3 | 53.3 / 46.2 / 53.5, gap 3.8 → 54.0 / 45.6 / 54.2, gap 4.4 | 23 → 42 | $0.0141 → $0.0297 |
+| No cover on A | 4 rounds, cards 0 / 0 / 2 / 2 → 0 / 0 / 2 / 1; goal met in round 4 both times | none → none | gap 1.5 → 1.9 (round 3: 20.5 both) | 25 → 26 | $0.0222 → $0.0237 |
+| Proposer call (round 1) | 3 proposals, 1 tool call, no refusals → the same | | | 2 → 2 | $0.0033 → $0.0057 |
+
+No cover on A's round 4 now adds a 7.2 m wall and a 1.6 m wall (before: a 9 m wall and one more card); the run still ends fair. X near B: unchanged (15 requests, $0.0099).
+
+**Spend (live 2026-12-04):** paper 41 live requests **$0.028981** (the ledger's $0.029728 includes one replayed request), proposer call 2 requests **$0.005712**, no cover on A 4 live requests **$0.005643**. Total **$0.040336** (approved estimate about $0.02, range $0.02 to $0.05, cap $0.10). The paper run asked for 41 requests where the estimate assumed the old run's 22, so it cost about twice the estimate.
 
 ## Rule 3 at 0 s says "right from spawn B" (#556), X near B and no cover on A re-recorded 2026-12-03
 

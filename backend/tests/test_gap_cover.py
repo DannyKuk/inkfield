@@ -150,13 +150,14 @@ def test_no_filler_when_rule_9_passes():
     assert passage_count(layout) == 0 and fillers(layout, check(layout)) == []
 
 
-def test_round_3_says_cover_can_close_the_gap_and_round_4_says_a_wall(current):  # noqa: F811
+def test_rule_9_names_cover_as_a_fix_in_every_round_and_in_its_own_text(current):  # noqa: F811
     rules = check(LIVE)
-    three = outcome_from_rules(rules, current, 2).message
-    four = outcome_from_rules(rules, current, 3).message
-    assert "or close it with cover or a wall" in three
-    assert "or close it with a wall" in four and "cover or a wall" not in four
-    assert next(r for r in rules if r.id == 9).explanation.endswith("or close it with a wall.")
+    rule_9 = next(r for r in rules if r.id == 9)
+    assert rule_9.explanation.endswith("or close it with cover or a wall.")
+    for done in (0, 2, 3):
+        assert (
+            "or close it with cover or a wall" in outcome_from_rules(rules, current, done).message
+        )
 
 
 RETEST_3 = rank_module.SEED + 3 * rank_module._SEED_STEP + rank_module._RETEST_OFFSET

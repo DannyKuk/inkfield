@@ -15,6 +15,7 @@ import { RunDataNotice } from "@/components/sample-data-marker";
 import { WatchRound } from "@/components/watch-round";
 import type { ModelPreview } from "@/lib/card-preview";
 import { RuleLightProvider } from "@/lib/rule-light";
+import { WalkerProvider } from "@/lib/walker";
 import { createApi, type FixRoundQuestion, type OpeningsQuestion } from "@/lib/api";
 import { editLock } from "@/lib/editor/edit-lock";
 import { deriveFixRound } from "@/lib/fix-progress";
@@ -80,6 +81,7 @@ export function RunView({ runId }: { runId: string }) {
 
   return (
     <RuleLightProvider>
+    <WalkerProvider>
       <AppShell
         notice={<RunDataNotice data={data} />}
         timeline={
@@ -113,7 +115,7 @@ export function RunView({ runId }: { runId: string }) {
               buttonRef={pillButton}
             />
           ) : fixRound && !dialogQuestion ? (
-            <FixProgress view={fixRound} stopping={stop.requested} onStop={stop.request} onKeep={stop.cancel} />
+            <FixProgress runId={runId} view={fixRound} stopping={stop.requested} onStop={stop.request} onKeep={stop.cancel} />
           ) : undefined
         }
         viewer={
@@ -171,6 +173,7 @@ export function RunView({ runId }: { runId: string }) {
           sampleData={data?.fix_rounds === "stub"}
         />
       )}
+    </WalkerProvider>
     </RuleLightProvider>
   );
 }

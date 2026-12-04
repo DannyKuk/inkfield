@@ -26,7 +26,8 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   if [[ $remote_sha != "$zero" ]] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
     base=$remote_sha
   else
-    base=$(git merge-base "$local_sha" origin/main 2>/dev/null || true)
+    # new branch: the base is the target remote's main (a URL or a remote without it: empty, full scan)
+    base=$(git merge-base "$local_sha" "refs/remotes/${1:-}/main" 2>/dev/null || true)
   fi
   budget=run # the bots' time-budget tests: .githooks/budget-paths lists what they time
   if [[ -n $base ]]; then changed=$(git diff --name-only "$base" "$local_sha")

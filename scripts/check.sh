@@ -18,7 +18,13 @@ secrets() {
   # Whole history, like CI, unless told where to start. --redact=100 and no -v: the match
   # text never reaches the terminal.
   local since=${MAP_PROTOTYPER_SECRETS_SINCE:-} scope=()
-  [[ -n $since ]] && scope=(--log-opts "$since..HEAD")
+  if [[ -n $since ]]; then
+    if ! git rev-parse --verify -q "$since^{commit}" >/dev/null; then
+      echo "secrets: MAP_PROTOTYPER_SECRETS_SINCE is not a commit here; refusing to scan nothing" >&2
+      rm -f "$report"; return 1
+    fi
+    scope=(--log-opts "$since..HEAD")
+  fi
   if gitleaks git --config .gitleaks.toml --no-banner --redact=100 --log-level error \
       --report-format json --report-path "$report" ${scope[@]+"${scope[@]}"} >/dev/null 2>&1; then
     rm -f "$report"; echo "secrets: ok${since:+ (new commits only)}"; return 0

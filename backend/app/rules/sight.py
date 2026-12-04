@@ -209,27 +209,29 @@ class Sight:
 
     def visible_pairs(self, starts: np.ndarray, ends: np.ndarray) -> np.ndarray:
         """(n,) bool: can starts[k] and ends[k] see each other? Same answer as `visible`."""
-        starts, start_ok = self.standing(starts)
-        ends, end_ok = self.standing(ends)
+        starts, start_ok = self.lookouts(starts)
+        ends, end_ok = self.lookouts(ends)
         seen = start_ok & end_ok
         seen[seen] = self.clear_pairs(starts[seen], ends[seen])
         return seen
 
-    def standing(self, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """(points, placed): snapped and stood off as `visible_from` does its targets."""
+    def lookouts(self, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """(points, ok): snapped and stood off as `visible_from` does its targets; not ok where a
+        point has no free cell near or sits inside a full cover (it sees nothing)."""
         points = np.asarray(points, dtype=np.float64).reshape(-1, 2)
+        ok = np.ones(len(points), bool)
         if self.grid is None:
-            return self.stand_off.points(points), np.ones(len(points), bool)
-        points, placed = self.grid.standing_points(points)
-        points[placed] = self.stand_off.points(points[placed])
-        return points, placed
+            points = self.stand_off.points(points)
+        else:
+            points, ok = self.grid.standing_points(points)
+            points[ok] = self.stand_off.points(points[ok])
+        for poly in self.full_covers:
+            ok &= ~point_in_polygon(points[:, 0], points[:, 1], poly)
+        return points, ok
 
     def clear_pairs(self, starts: np.ndarray, ends: np.ndarray) -> np.ndarray:
-        """`visible_pairs` for points already `standing`: (n,) bool."""
+        """`visible_pairs` for points that are ok `lookouts`: (n,) bool."""
         seen = np.ones(len(starts), bool)
-        for poly in self.full_covers:
-            seen &= ~point_in_polygon(ends[:, 0], ends[:, 1], poly)
-            seen &= ~point_in_polygon(starts[:, 0], starts[:, 1], poly)
         live = np.flatnonzero(seen)  # the lines still clear, packed so blocked ones cost nothing
         sx, sy, ex, ey = starts[live, 0], starts[live, 1], ends[live, 0], ends[live, 1]
         lo_x, hi_x = np.minimum(sx, ex), np.maximum(sx, ex)

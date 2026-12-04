@@ -11,7 +11,7 @@ from app.rules.base import RuleContext
 TEAMS = ("A", "B")
 STEP_M = 1.0  # walk metres are counted in steps of this
 CHUNK = 250_000  # spot pairs measured at once
-FIRST_BATCH = 8_000  # lines tested for sight at once; four times more each time
+FIRST_BATCH = 2_000  # lines tested for sight at once; doubles each time
 
 
 @dataclass(frozen=True)
@@ -92,7 +92,7 @@ def duel(ctx: RuleContext, cfg: dict) -> Duel:
     if not len(a.spots) or not len(b.spots):
         return none
     i, j, length = _candidates(a, b, x, cfg)
-    (stand_a, on_a), (stand_b, on_b) = ctx.sight.standing(a.spots), ctx.sight.standing(b.spots)
+    (stand_a, on_a), (stand_b, on_b) = ctx.sight.lookouts(a.spots), ctx.sight.lookouts(b.spots)
     keep = on_a[i] & on_b[j]
     i, j, length = i[keep], j[keep], length[keep]
     steps = {t: np.floor(ground[t].walk / STEP_M).astype(int) for t in TEAMS}
@@ -113,7 +113,7 @@ def duel(ctx: RuleContext, cfg: dict) -> Duel:
         seen = test(todo)
         covered["A"][si[seen]] = True
         covered["B"][sj[seen]] = True
-        batch *= 4
+        batch *= 2
     if not clear.any():
         return none
     best = _longest(length, tested, clear, test)
@@ -138,7 +138,7 @@ def _longest(length: np.ndarray, tested: np.ndarray, clear: np.ndarray, test: Ca
             if (-length[first], first) < (-length[best], best):
                 best = first
             break
-        start, batch = start + batch, batch * 4
+        start, batch = start + batch, batch * 2
     return best
 
 

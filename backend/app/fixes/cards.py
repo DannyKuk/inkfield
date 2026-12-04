@@ -2,6 +2,7 @@
 
 import math
 from functools import lru_cache
+from itertools import permutations
 from typing import Any
 
 from app.agent.playtest_stage import is_borderline, is_borderline_bar, is_fair
@@ -9,11 +10,14 @@ from app.bots import PlaytestResult
 from app.bots.playtest import SideResult
 from app.fixes.actions import FixAction
 from app.fixes.card_text import Break, breaks, shown
+from app.fixes.near import same_change
 from app.fixes.outcome import FAIRNESS_RULE_ID
 from app.fixes.places import Places
-from app.fixes.rank import Option
+from app.fixes.rank import IMPROVE_POINTS, Option
 from app.layout import Layout, Point
 from app.rules.base import RuleResult, check
+
+_EPS = 1e-9  # exactly 3 points fairer must not miss by float noise
 
 
 def _m(value: float) -> str:
@@ -232,3 +236,52 @@ def distinct(
                 seen.add(lost)
                 kept.append(o)
     return kept
+
+
+def _contains(big: Option, small: Option) -> bool:
+    """`big` makes more changes, and each of `small`'s pairs with a different one of them."""
+    n = len(small.actions)
+    return len(big.actions) > n and any(
+        all(same_change(a, b) for a, b in zip(small.actions, order, strict=True))
+        for order in permutations(big.actions, n)
+    )
+
+
+def _fixed(option: Option, before_rules: list[RuleResult], failing_now: list[int]) -> set[int]:
+    """Every rule failing now that holds after, suggestions included, and 12 for a fair play."""
+    failing = {r.id for r in before_rules if not r.passed}
+    out = {r.id for r in rules_of(option) if r.passed and r.id in failing}
+    if FAIRNESS_RULE_ID in failing_now and is_fair(option.playtest):
+        out.add(FAIRNESS_RULE_ID)
+    return out
+
+
+def _broken(option: Option, before_rules: list[RuleResult], failing_now: list[int]) -> set[Break]:
+    return set(breaks(before_rules, rules_of(option), failing_now, is_fair(option.playtest)))
+
+
+def _beats(
+    small: Option, big: Option, before_rules: list[RuleResult], failing_now: list[int]
+) -> bool:
+    """`big` only adds dearer changes to `small`: no more rules fixed, none fewer broken, no fewer
+    misses, and less than `IMPROVE_POINTS` fairer."""
+    return (
+        _contains(big, small)
+        and round(big.cost, 2) > round(small.cost, 2)
+        and _fixed(big, before_rules, failing_now) <= _fixed(small, before_rules, failing_now)
+        and _broken(small, before_rules, failing_now) <= _broken(big, before_rules, failing_now)
+        and big.misses >= small.misses
+        and big.gap > small.gap - IMPROVE_POINTS + _EPS
+    )
+
+
+def trimmed(
+    options: list[Option], before_rules: list[RuleResult], failing_now: list[int]
+) -> list[Option]:
+    """The options in order, without one that a kept, cheaper option beats; walked cheapest
+    first, since the cheaper one may rank lower. `before_rules`: every rule's result now."""
+    kept: list[Option] = []
+    for i in sorted(range(len(options)), key=lambda i: (round(options[i].cost, 2), i)):
+        if not any(_beats(k, options[i], before_rules, failing_now) for k in kept):
+            kept.append(options[i])
+    return [o for o in options if any(o is k for k in kept)]

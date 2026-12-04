@@ -7,7 +7,7 @@ from typing import Any
 from app.agent.fix_contract import MAX_OPTIONS, MIN_OPTIONS, Problem, fix_progress
 from app.agent.playtest_stage import is_fair
 from app.fixes.answer import Proposal, RoundLimits
-from app.fixes.cards import card, distinct, rules_of
+from app.fixes.cards import card, distinct, rules_of, trimmed
 from app.fixes.describe import _action as action_text
 from app.fixes.memo import CallMemo
 from app.fixes.outcome import Outcome, outcome_from_rules
@@ -213,7 +213,9 @@ def run_fix_round(
     failing_now = outcome.failing_ids
     cards = [
         card(i, o, before, failing_now, rules)
-        for i, o in enumerate(distinct(best, failing_now, rules)[:MAX_OPTIONS], 1)
+        for i, o in enumerate(
+            trimmed(distinct(best, failing_now, rules), rules, failing_now)[:MAX_OPTIONS], 1
+        )
     ]
     shown = len(cards) >= MIN_OPTIONS
     problem: Problem | None = None

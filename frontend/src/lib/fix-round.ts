@@ -311,3 +311,12 @@ function optionsReady(question: Loose): boolean {
     })
   );
 }
+
+/** The pieces a fix takes away, as footprints to draw: cover outlines and the parts of removed walls no new wall covers. */
+export function removedPieces(before: Layout, after: Layout): { covers: Point[][]; walls: Wall[] } {
+  const diff = diffLayouts(before, after);
+  return {
+    covers: diff.removedCovers.map((c) => c.points as Point[]),
+    walls: diff.removedWalls.flatMap((w) => uncoveredParts(w, diff.addedWalls)),
+  };
+}

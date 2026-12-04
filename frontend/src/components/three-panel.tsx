@@ -2,12 +2,13 @@
 
 import { TriangleAlert } from "lucide-react";
 import dynamic from "next/dynamic";
-import { Component, useEffect, useState, type ReactNode } from "react";
+import { Component, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { createApi, type RunEvent, type Scene } from "@/lib/api";
 import { modelLayout, type ModelPreview } from "@/lib/card-preview";
+import { removedPieces } from "@/lib/fix-round";
 import { currentCheck, currentPlaytest, currentScene } from "@/lib/map-2d";
 import { deriveTimeline } from "@/lib/run-stages";
 import { usePreviewBarriers } from "@/lib/use-preview-barriers";
@@ -115,6 +116,7 @@ export function ThreePanel({
   // Only versions just fetched can say so: a pending or failed refresh may still hold older ones.
   const settled = !results.layout.loading && !results.layout.failed;
   const scene = fetched.scene && settled && versions.length ? currentScene(fetched.scene, versions) : fetched.scene;
+  const removed = useMemo(() => (preview?.before ? removedPieces(preview.before, preview.layout) : null), [preview]);
   const questions = events.filter((e) => e.event === "question").length;
 
   let notice: ReactNode = null;
@@ -187,6 +189,7 @@ export function ThreePanel({
           pickedRule={pickedRule}
           onPickRule={onPickRule}
           killZones={preview ? null : (playtest?.kill_zones ?? null)}
+          removed={removed}
           notice={
             <>
               {preview && (

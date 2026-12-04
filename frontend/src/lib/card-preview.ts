@@ -37,16 +37,18 @@ export interface ModelPreview {
   id: string;
   label: string;
   layout: Layout;
+  /** The map as it is, so the model can mark what the card removes. */
+  before?: Layout;
 }
 
 /** The hovered card wins over the focused one; no card held, no preview (the model shows Now). */
 export function previewOf(
   state: CardPointer,
-  options: readonly { id: string; label: string; after: Layout }[],
+  options: readonly { id: string; label: string; before?: Layout; after: Layout }[],
 ): ModelPreview | null {
   const id = state.hovered ?? state.focused;
   const option = id === null ? undefined : options.find((o) => o.id === id);
-  return option ? { id: option.id, label: option.label, layout: option.after } : null;
+  return option ? { id: option.id, label: option.label, layout: option.after, before: option.before } : null;
 }
 
 /** The layout the ink model draws: the previewed card's After, else the map as it is. */

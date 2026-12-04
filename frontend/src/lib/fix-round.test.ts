@@ -17,6 +17,7 @@ import {
   laneCaptions,
   ruleInfo,
   ruleNames,
+  removedPieces,
   ruleTip,
   sightLines,
   uncoveredParts,
@@ -289,4 +290,13 @@ test("each round has one name, in the loading title too", async () => {
 test("the rule 12 explanation says borderline when the failing play is", () => {
   const near = { fair: false, borderline: true, normal: { a_win_rate: 0.52 }, swapped: { a_win_rate: 0.449 }, spawn_a_win_rate: 0.485 } as never;
   expect(withBotsRule([], near)[0].explanation).toContain("(borderline)");
+});
+
+test("removed pieces: a removed cover and the cut part of a wall, nothing for what stays", () => {
+  const gone = removedPieces(base, with_({ covers: [], walls: [{ a: [0, 0], b: [10, 0] }, { a: [10, 0], b: [10, 3] }] }));
+  expect(gone.covers).toEqual([base.covers[0].points]);
+  expect(gone.walls).toHaveLength(1);
+  expect(gone.walls[0].a[1]).toBeCloseTo(3);
+  expect(gone.walls[0].b[1]).toBeCloseTo(8);
+  expect(removedPieces(base, base)).toEqual({ covers: [], walls: [] });
 });

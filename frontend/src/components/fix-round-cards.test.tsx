@@ -193,7 +193,7 @@ test("hovering or focusing a card previews its After on the model; leaving shows
   const last = () => onPreview.mock.calls.at(-1)?.[0];
   expect(last()).toBeNull();
   fireEvent.mouseEnter(cards()[1]);
-  expect(last()).toEqual({ id: "move_spawn_a", label: round1.options[1].label, layout: round1.options[1].after });
+  expect(last()).toEqual({ id: "move_spawn_a", label: round1.options[1].label, layout: round1.options[1].after, before: round1.options[1].before });
   fireEvent.mouseLeave(cards()[1]);
   expect(last()).toBeNull();
   const approve = within(cards()[0]).getByRole("button", { name: /Approve/ });

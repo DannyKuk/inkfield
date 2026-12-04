@@ -31,6 +31,7 @@ _ON_WALL_M = 0.05  # a wall end this close to an old wall's line is a piece of t
 _GROWS = "the change would take ground off the map beyond what was called outside"
 _BACK = "the change would bring ground called outside back onto the map"
 _CLOSED = "the change would close off ground called outside the map"
+_OUTSIDE = "it would change which ground counts as outside the map, as you answered"
 
 
 class SpotRefused(ActionRefused):
@@ -45,13 +46,19 @@ class SpotRefused(ActionRefused):
         marker: str,
         name: str,  # what the spot keeps away from: "wall 8", "cover 1", "spawn B"
         shape: Wall | Cover | None = None,  # a new shape refused for keep-out; else None
+        plain: str | None = None,
     ):
-        super().__init__(message)
+        super().__init__(message, kind, plain)
         self.kind, self.need, self.marker, self.name, self.shape = kind, need, marker, name, shape
 
     def __reduce__(self):
         # A pool worker sends it back pickled; by default __init__ would get the message only.
-        fields = {"marker": self.marker, "name": self.name, "shape": self.shape}
+        fields = {
+            "marker": self.marker,
+            "name": self.name,
+            "shape": self.shape,
+            "plain": self.plain,
+        }
         return _spot_refused, (str(self), self.kind, self.need, fields)
 
 
@@ -138,7 +145,9 @@ def _check_called_outside(before: Layout, after: Layout, grid: Grid) -> None:
         on_map = map_area(one_moved, grid)
         if any(on_map[cell] for cell in answers):
             raise ActionRefused(
-                f"{MARKER_NAMES[key]} at {to} stands on ground called outside the map"
+                f"{MARKER_NAMES[key]} at {to} stands on ground called outside the map",
+                "off_map",
+                f"{MARKER_NAMES[key]} would stand on ground you called outside the map",
             )
 
 
@@ -153,15 +162,15 @@ def _check_outside_answers(before: Layout, after: Layout, asked: Layout) -> None
     for point in after.outside:
         now = taken(open_after, point)
         if now.any() and not within(now, _union(named.get(tuple(point)), had.get(tuple(point)))):
-            raise ActionRefused(_GROWS)
+            raise ActionRefused(_GROWS, "outside_answer", _OUTSIDE)
     (asked_lost, asked_open), (before_lost, before_open) = (
         _lost(asked.model_dump_json()),
         _lost(before.model_dump_json()),
     )
     if not within(lost(after), _union(asked_lost, before_lost)):
-        raise ActionRefused(_GROWS)
+        raise ActionRefused(_GROWS, "outside_answer", _OUTSIDE)
     if not within(lost(open_after), _union(asked_open, before_open)):
-        raise ActionRefused(_GROWS)
+        raise ActionRefused(_GROWS, "outside_answer", _OUTSIDE)
 
 
 def _union(a: np.ndarray | None, b: np.ndarray | None) -> np.ndarray:
@@ -195,7 +204,7 @@ def _check_answered_ground_stays_off(
             rows, cols = min(then.shape[0], grid.shape[0]), min(then.shape[1], grid.shape[1])
             ground[:rows, :cols] |= then[:rows, :cols]
     if (ground & ~map_area(before, grid) & map_area(after, grid)).any():
-        raise ActionRefused(_BACK)
+        raise ActionRefused(_BACK, "outside_answer", _OUTSIDE)
 
 
 def _check_answers_name_ground(before: Layout, after: Layout, asked: Layout) -> None:
@@ -210,7 +219,7 @@ def _check_answers_name_ground(before: Layout, after: Layout, asked: Layout) -> 
         if then is None or was is None or not (then.any() and was.any()):
             continue
         if not taken(open_after, point).any():
-            raise ActionRefused(_CLOSED)
+            raise ActionRefused(_CLOSED, "outside_answer", _OUTSIDE)
 
 
 @lru_cache(maxsize=8)
@@ -228,7 +237,11 @@ def _check_on_map(before: Layout, after: Layout, grid: Grid) -> None:
     on_map = map_area(before, grid)
     for key, _, to in moved:
         if not on_map[grid.cell_of(to)]:
-            raise ActionRefused(f"{MARKER_NAMES[key]} at {to} is outside the drawn map")
+            raise ActionRefused(
+                f"{MARKER_NAMES[key]} at {to} is outside the drawn map",
+                "off_map",
+                f"{MARKER_NAMES[key]} would stand outside the drawn map",
+            )
 
 
 def _point_segment(p: Point, a: Point, b: Point) -> float:
@@ -325,13 +338,21 @@ def _check_move_cap(before: Layout, after: Layout) -> None:
     why = f"a move is at most {_m(cap)} m ({_m(100 * share)}% of the longest side)"
     for key, frm, to in _moved_markers(before, after):
         if (d := hypot(to[0] - frm[0], to[1] - frm[1])) > cap + _EPS:
-            raise ActionRefused(f"{MARKER_NAMES[key]} moves {_m(d)} m; {why}")
+            raise ActionRefused(
+                f"{MARKER_NAMES[key]} moves {_m(d)} m; {why}",
+                "too_far",
+                f"{MARKER_NAMES[key]} would move {_m(d)} m, over the {_m(cap)} m limit",
+            )
     for s in _cover_shapes(before, after):
         if s.was is None:
             continue
         (x0, y0), (x1, y1) = _box_centre(s.was), _box_centre(s.shape.points)
         if (d := hypot(x1 - x0, y1 - y0)) > cap + _EPS:
-            raise ActionRefused(f"{s.name} moves {_m(d)} m; {why}")
+            raise ActionRefused(
+                f"{s.name} moves {_m(d)} m; {why}",
+                "too_far",
+                f"{s.name} would move {_m(d)} m, over the {_m(cap)} m limit",
+            )
 
 
 def _check_clearance(before: Layout, after: Layout) -> None:
@@ -344,7 +365,12 @@ def _check_clearance(before: Layout, after: Layout) -> None:
         gap, name = min(((s.gap(to), s.name) for s in shapes), default=(float("inf"), ""))
         if gap <= 0:
             raise SpotRefused(
-                f"{MARKER_NAMES[key]} stands on {name}", "on", need, marker=key, name=name
+                f"{MARKER_NAMES[key]} stands on {name}",
+                "on",
+                need,
+                marker=key,
+                name=name,
+                plain=f"{MARKER_NAMES[key]} would stand on {name}",
             )
         if gap < need - _EPS:
             raise SpotRefused(
@@ -354,6 +380,8 @@ def _check_clearance(before: Layout, after: Layout) -> None:
                 need,
                 marker=key,
                 name=name,
+                plain=f"{MARKER_NAMES[key]} would sit {_m(gap)} m from {name}, "
+                f"under the {_m(need)} m minimum",
             )
 
 
@@ -374,6 +402,8 @@ def _check_keep_out(before: Layout, after: Layout) -> None:
                     marker=key,
                     name=MARKER_NAMES[key],
                     shape=s.shape if s.name.startswith("the new ") else None,
+                    plain=f"{s.label} would sit {f'{_m(gap)} m from' if gap > 0 else 'on'} "
+                    f"{MARKER_NAMES[key]}, under the {_m(need)} m minimum",
                 )
 
 
@@ -383,7 +413,11 @@ def _check_no_regression(
     ctx = RuleContext(after)
     for team, route in ctx.main_routes.items():
         if route is None:
-            raise ActionRefused(f"spawn {team} can't walk to X after the change")
+            raise ActionRefused(
+                f"spawn {team} can't walk to X after the change",
+                "no_walk",
+                f"spawn {team} could no longer walk to X",
+            )
     had = {r.id: r for r in (before_results or check(before)) if r.kind == "must"}
     results: list[RuleResult] = []
     for fn in load_rules().values():
@@ -395,7 +429,9 @@ def _check_no_regression(
         explanation = " ".join(result.explanation.split())
         if old.passed:
             raise ActionRefused(
-                f"rule {result.id} ({result.name}) passed before and fails after: {explanation}"
+                f"rule {result.id} ({result.name}) passed before and fails after: {explanation}",
+                "breaks_rule",
+                f"it would break the rule \u201c{result.name}\u201d, which passes now",
             )
         was, now = old.value, result.value
         if result.id == 1 and was is not None:
@@ -405,7 +441,9 @@ def _check_no_regression(
         if (change := _worse(result.id, result.unit, was, now)) is not None:
             raise ActionRefused(
                 f"rule {result.id} ({result.name}) fails before and gets worse after: "
-                f"{change}. {explanation}"
+                f"{change}. {explanation}",
+                "worse_rule",
+                f"it would make the failing rule \u201c{result.name}\u201d worse",
             )
     return results
 

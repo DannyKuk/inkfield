@@ -10,8 +10,8 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from app.fixes.actions import ActionRefused, parse_actions
-from app.fixes.answer import Proposal
+from app.fixes.actions import ActionRefused, parse_actions, read_actions
+from app.fixes.answer import Dropped, Proposal
 from app.fixes.propose import Proposed
 from app.settings import Settings, get_settings
 
@@ -88,6 +88,14 @@ class CallMemo:
             }
             for p in proposed.proposals
         ]
+        data["dropped"] = [
+            {
+                "actions": [a.model_dump(mode="json", exclude_none=True) for a in d.actions],
+                "code": d.code,
+                "plain": d.plain,
+            }
+            for d in proposed.dropped
+        ]
         with self._db() as db, db:
             db.execute(
                 "INSERT OR REPLACE INTO fix_calls (run_id, pass, round, try, call, proposed)"
@@ -101,7 +109,10 @@ def _load(data: dict, round_no: int) -> Proposed:
         Proposal(parse_actions(round_no, p["actions"]), p["rule_ids"], p["reason"])
         for p in data.pop("proposals")
     ]
-    return Proposed(proposals=proposals, **data)
+    dropped = [
+        Dropped(read_actions(d["actions"]), d["code"], d["plain"]) for d in data.pop("dropped", [])
+    ]
+    return Proposed(proposals=proposals, dropped=dropped, **data)
 
 
 def memo_for(

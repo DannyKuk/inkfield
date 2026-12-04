@@ -4,7 +4,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from dataclasses import asdict, replace
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Request
 from fastapi.exceptions import RequestValidationError
@@ -74,6 +74,8 @@ class RunOut(BaseModel):
     layout: dict[str, Any] | None  # the newest layout version (metres, see the layout contract)
     versions: list[VersionOut]  # one per layout change; the first is what was read
     stages: list[StageOut]  # every stage run so far, oldest first, with its time and spend
+    fix_rounds: Literal["stub", "luna"]  # "stub": the fix cards are a fixture, not checked
+    model_mode: Literal["live", "record", "replay"]  # "replay": the model answers are recorded
 
 
 def _runner(request: Request) -> PipelineRunner:
@@ -90,8 +92,12 @@ async def run_out(request: Request, run_id: str) -> RunOut:
         run = replace(run, status=RunStatus.RUNNING, question=None)  # driver not started yet
     state = await _runner(request).state(run_id)
     versions = state.get("layout_versions", [])
+    settings = request.app.state.settings
+    fields = {k: getattr(run, k) for k in RunOut.model_fields if hasattr(run, k)}
+    for mode in ("fix_rounds", "model_mode"):  # a run from before they were kept: today's setting
+        fields[mode] = fields[mode] or getattr(settings, mode)
     return RunOut(
-        **{k: getattr(run, k) for k in RunOut.model_fields if hasattr(run, k)},
+        **fields,
         layout=versions[-1]["layout"] if versions else None,
         versions=[VersionOut(**{k: v.get(k) for k in VersionOut.model_fields}) for v in versions],
         stages=[StageOut(**asdict(s)) for s in _runner(request).stages.list(run_id)],

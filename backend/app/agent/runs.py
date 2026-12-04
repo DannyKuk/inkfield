@@ -43,7 +43,9 @@ CREATE TABLE IF NOT EXISTS runs (
     stage           TEXT,
     layout_versions INTEGER NOT NULL DEFAULT 0,
     cost_usd        REAL NOT NULL DEFAULT 0,
-    error           TEXT
+    error           TEXT,
+    fix_rounds      TEXT,
+    model_mode      TEXT
 )
 """
 
@@ -117,6 +119,8 @@ class Run:
     cost_usd: float  # the run's ledger total, so spend of a stage that failed counts too
     error: str | None
     question: dict[str, Any] | None = None  # set while waiting: {"interrupt_id", "round", ...}
+    fix_rounds: str | None = None  # the settings the run started with; None before they were kept
+    model_mode: str | None = None
 
 
 def now() -> str:
@@ -131,17 +135,27 @@ class RunStore:
         path.parent.mkdir(parents=True, exist_ok=True)
         with self._db() as db:
             db.execute(SCHEMA)
+            have = {row["name"] for row in db.execute("PRAGMA table_info(runs)")}
+            for column in ("fix_rounds", "model_mode"):
+                if column not in have:
+                    db.execute(f"ALTER TABLE runs ADD COLUMN {column} TEXT")  # not-a-prompt
 
     def _db(self) -> closing[sqlite3.Connection]:
         return closing(_connect(self.path))
 
-    def create(self, run_id: str | None = None) -> Run:
+    def create(
+        self,
+        run_id: str | None = None,
+        fix_rounds: str | None = None,
+        model_mode: str | None = None,
+    ) -> Run:
         run_id = run_id or uuid.uuid4().hex[:12]
         stamp = now()
         with self._db() as db, db:
             db.execute(
-                "INSERT INTO runs (id, created, updated, status) VALUES (?, ?, ?, ?)",
-                (run_id, stamp, stamp, RunStatus.QUEUED),
+                "INSERT INTO runs (id, created, updated, status, fix_rounds, model_mode)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (run_id, stamp, stamp, RunStatus.QUEUED, fix_rounds, model_mode),
             )
         return self.get(run_id)
 
@@ -244,9 +258,12 @@ class _Where:
 
 
 class PipelineRunner:
-    def __init__(self, graph: CompiledStateGraph, store: RunStore) -> None:
+    def __init__(
+        self, graph: CompiledStateGraph, store: RunStore, settings: Settings | None = None
+    ) -> None:
         self.graph = graph
         self.store = store
+        self.settings = settings
         self.history = EventLog(store.path)  # every event `events()` yields, for late readers
         self.stages = StageLog(store.path)  # time and spend of every stage the driver ran
         self.calls = CallStore(store.path)  # the model calls of every run (the cost ledger)
@@ -265,7 +282,8 @@ class PipelineRunner:
         folder = settings.runs_dir
         store = RunStore(folder / RUNS_DB)
         async with AsyncSqliteSaver.from_conn_string(str(folder / CHECKPOINTS_DB)) as saver:
-            yield cls(build_graph(saver, settings.run_files_dir, on_run, settings, memory), store)
+            graph = build_graph(saver, settings.run_files_dir, on_run, settings, memory)
+            yield cls(graph, store, settings)
 
     def is_active(self, run_id: str) -> bool:
         """True while a driver in this process runs the graph for this run."""
@@ -342,6 +360,8 @@ class PipelineRunner:
             cost_usd=cost,
             error=error,
             question=question,
+            fix_rounds=row.fix_rounds,
+            model_mode=row.model_mode,
         )
         return run, snap, settled
 
@@ -365,7 +385,11 @@ class PipelineRunner:
             graph_input |= {"layout_versions": [first], "round": 1, "approved": []}
         if upload is not None:
             graph_input["upload"] = upload
-        return self.store.create().id, graph_input
+        kept = self.settings
+        run = self.store.create(
+            fix_rounds=kept and kept.fix_rounds, model_mode=kept and kept.model_mode
+        )
+        return run.id, graph_input
 
     async def events(
         self, run_id: str, graph_input: dict[str, Any] | Command | None

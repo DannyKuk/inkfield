@@ -470,3 +470,37 @@ def test_a_raising_node_shows_failed_with_its_error(
     assert "RuntimeError" not in run["error"]
     assert run["error"]
     assert run["question"] is None
+
+
+def test_run_says_which_data_it_uses(client: TestClient, settings: Settings) -> None:
+    run = client.post("/runs", json={"layout": sample_layout()}).json()
+    assert (run["fix_rounds"], run["model_mode"]) == ("stub", settings.model_mode)
+
+
+def test_a_run_keeps_the_modes_it_started_with(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    stub = Settings(_env_file=None, data_dir=data, fix_rounds="stub", model_mode="replay")
+    with TestClient(create_app(stub)) as client:
+        run_id = client.post("/runs", json={"layout": sample_layout()}).json()["id"]
+    real = Settings(_env_file=None, data_dir=data, fix_rounds="luna", model_mode="live")
+    with TestClient(create_app(real)) as client:
+        old = client.get(f"/runs/{run_id}").json()
+        assert (old["fix_rounds"], old["model_mode"]) == ("stub", "replay")
+        new = client.post("/runs", json={"layout": sample_layout()}).json()
+        assert (new["fix_rounds"], new["model_mode"]) == ("luna", "live")
+
+
+def test_a_run_row_from_before_the_modes_reads_todays_settings(settings: Settings) -> None:
+    folder = settings.runs_dir
+    folder.mkdir(parents=True)
+    with sqlite3.connect(folder / "runs.sqlite") as db:
+        db.execute(
+            "CREATE TABLE runs (id TEXT PRIMARY KEY, created TEXT NOT NULL, updated TEXT NOT NULL,"
+            " status TEXT NOT NULL, stage TEXT, layout_versions INTEGER NOT NULL DEFAULT 0,"
+            " cost_usd REAL NOT NULL DEFAULT 0, error TEXT)"
+        )
+        db.execute(
+            "INSERT INTO runs (id, created, updated, status) VALUES ('old', 'a', 'a', 'queued')"
+        )
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/runs/old").json()["fix_rounds"] == "stub"

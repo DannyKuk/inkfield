@@ -19,6 +19,7 @@ from app.fixes.actions import (
     FixAction,
     check_round,
     parse_actions,
+    settle_cuts,
 )
 from app.fixes.config import load_config
 from app.fixes.describe import _action as action_text
@@ -236,7 +237,7 @@ def _check_proposal(
         actions = [plain_action(a) for a in actions]
     fix = f"proposal {n} ({_summary(actions)})"
     try:
-        typed = parse_actions(round_no, actions)
+        typed = settle_cuts(layout, parse_actions(round_no, actions))
         check_round(layout, round_no, typed)
     except ActionRefused as err:
         log.refusals.append(f"{fix}: {err}")

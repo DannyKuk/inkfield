@@ -51,7 +51,8 @@ min_length_m = 1.0
 max_length_m = 12.0
 
 [wall_piece]  # a wall piece left by a shorten or a gap is at least this long
-min_length_m = 0.5
+min_length_m = 0.5  # joined to another wall
+alone_min_length_m = 2.0  # touching no other wall: shorter reads as a post
 
 [open_gap]  # width of a gap opened in a wall
 min_width_m = 1.0

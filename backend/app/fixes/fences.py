@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.agent.playtest_stage import is_borderline, is_borderline_bar
 from app.fixes.actions import ActionRefused
+from app.fixes.card_text import breaks, shown
 from app.fixes.cards import _place
 from app.fixes.config import load_config
 from app.fixes.outcome import FAIRNESS_RULE_ID, goal_misses
@@ -400,8 +401,8 @@ def _get(play: Any, key: str, default: Any = None) -> Any:
     return play.get(key, default) if isinstance(play, Mapping) else getattr(play, key, default)
 
 
-def _fixes(after: Layout, play: Any, failing_now: list[int]) -> list[int]:
-    holds = {r.id for r in check(after) if r.passed}
+def _fixes(after_rules: list[RuleResult], play: Any, failing_now: list[int]) -> list[int]:
+    holds = {r.id for r in after_rules if r.passed}
     if goal_misses(0, play) == 0:
         holds.add(FAIRNESS_RULE_ID)
     return [i for i in failing_now if i in holds]
@@ -534,7 +535,15 @@ def _card(
     result: Any,
     failing_now: list[int],
     reason: str,
+    before_rules: list[RuleResult] | None = None,
 ) -> dict[str, Any]:
+    after_rules = check(after)
+    lost = breaks(
+        check(before) if before_rules is None else before_rules,
+        after_rules,
+        failing_now,
+        goal_misses(0, result) == 0,
+    )
     return {
         "id": id_,
         "label": label,
@@ -547,9 +556,10 @@ def _card(
         "kills_near_x": _get(result, "kills_near_x"),
         "capped": bool(_get(result, "capped", False)),
         "rounds_played": _get(result, "rounds"),
-        "fixes": _fixes(after, result, failing_now),
+        "fixes": _fixes(after_rules, result, failing_now),
+        "breaks": [i for i, _ in lost],
         "borderline": is_borderline(result),
-        "reason": reason,
+        "reason": f"{reason} {shown([], lost)}" if lost else reason,
     }
 
 
@@ -634,6 +644,7 @@ def fence_cards(
                     result,
                     failing_now,
                     cand.reason,
+                    rules,
                 )
             )
     if every is not None:
@@ -656,6 +667,7 @@ def fence_cards(
                 result,
                 failing_now,
                 ALL_REASON,
+                rules,
             )
             options.insert(0, card)
     if every_note:

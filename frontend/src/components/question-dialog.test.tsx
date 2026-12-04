@@ -156,7 +156,7 @@ test("letters: Other is a choice, so a spare mark can be set aside", () => {
 const letterWall: Question = {
   interrupt_id: "q-letter-wall",
   round: 0,
-  question: "Was a wall drawn under any of these letters?",
+  question: "Does a wall touch any of these letters?",
   skip: "skip",
   ...({ kind: "letter_wall" } as object),
   options: [
@@ -175,7 +175,7 @@ const pickFor = (letter: string, label: string) =>
 
 test("letter wall: two examples first, then each letter's wider picture; the picks start as skip would leave them", () => {
   const onAnswer = show(letterWall);
-  expect(screen.getByRole("heading", { name: "Was a wall drawn under any of these letters?" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Does a wall touch any of these letters?" })).toBeInTheDocument();
   expect(screen.getByRole("img", { name: "A line that is part of the letter" })).toBeInTheDocument();
   expect(screen.getByRole("img", { name: "A wall under the letter" })).toBeInTheDocument();
   const crops = screen.getAllByRole("img", { name: /and the sketch round it/ });
@@ -194,6 +194,12 @@ test("letter wall: says it in plain words, with what the map gets for each pick"
   expect(screen.getAllByRole("img", { name: "The map gets a wall with the marker on it" })).toHaveLength(1);
   pickFor("A", "Keep the wall");
   expect(screen.getAllByRole("img", { name: "The map gets a wall with the marker on it" })).toHaveLength(2);
+});
+
+test("letter wall: the preview shows the map's own marker for each letter", () => {
+  show(letterWall);
+  const kinds = Array.from(document.querySelectorAll("[data-kind]")).map((g) => g.getAttribute("data-kind"));
+  expect(kinds).toEqual(["spawn_a", "spawn_b", "objective"]);
 });
 
 test("letter wall: keep the wall under the A and just the letter for the B", () => {

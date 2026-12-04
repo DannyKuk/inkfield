@@ -2,16 +2,19 @@
 
 import json
 from dataclasses import replace
+from itertools import permutations
 from pathlib import Path
 
 import pytest
 
 from app.bots import run
+from app.fixes import cards
 from app.fixes.actions import apply_actions, parse_actions
 from app.fixes.cards import distinct
 from app.fixes.cost import change_cost
 from app.fixes.rank import BotRound, Option
 from app.layout import Layout
+from app.rules.base import RuleResult
 
 # The whiteboard sample before its round 3; low cover 2 sits behind X, where no bot walks.
 WHITEBOARD = Layout.model_validate(
@@ -95,3 +98,48 @@ def test_d5_another_cost_or_failing_count_keeps_its_card(shrinks):
 def test_d6_a_card_that_fixes_other_rules_keeps_its_card(shrinks):
     checked = replace(shrinks[1], rules=None)  # checked again: rule 9 holds after the shrink
     assert distinct([shrinks[0], checked], [9]) == [shrinks[0], checked]
+
+
+def _rules(*failing_after: int) -> list[RuleResult]:
+    """Rules 7 and 8 (suggestions) pass today; the ones in `failing_after` fail after."""
+    return [
+        RuleResult(i, f"rule {i}", "suggest", i not in failing_after, 0.0, 0.0, "", "")
+        for i in (7, 8)
+    ]
+
+
+TODAY = _rules()
+
+
+def test_d7_a_shrink_that_breaks_a_suggestion_does_not_hide_the_one_that_does_not(shrinks):
+    breaks_7 = replace(shrinks[0], rules=_rules(7))
+    clean = replace(shrinks[1], rules=_rules())
+    kept = distinct([breaks_7, clean], [9], TODAY)
+    assert kept == [clean]
+    assert cards.card(1, kept[0], WHITEBOARD, [9, 12], TODAY)["breaks"] == []
+
+
+def test_d7_the_one_that_breaks_fewer_stays_in_either_order(shrinks):
+    breaks_7, clean = replace(shrinks[0], rules=_rules(7)), replace(shrinks[1], rules=_rules())
+    assert distinct([clean, breaks_7], [9], TODAY) == [clean]
+
+
+def test_d7_equal_breaks_make_one_card_and_different_breaks_of_one_number_stay_apart(shrinks):
+    a, b, c = (replace(shrinks[i], rules=_rules(*r)) for i, r in ((0, (7,)), (1, (7,)), (2, (8,))))
+    assert distinct([a, b, c], [9], TODAY) == [a, c]
+
+
+def broken_ids(option: Option) -> set[int]:
+    return {r.id for r in option.rules if not r.passed}
+
+
+def test_d7_twins_give_one_result_in_every_order(shrinks):
+    a = replace(shrinks[0], rules=_rules(7))
+    c = replace(shrinks[1], rules=_rules(8))
+    o = replace(shrinks[2], rules=_rules())
+    for order in permutations([a, c, o]):
+        assert distinct(list(order), [9], TODAY) == [o], [x.actions[0].factor for x in order]
+    twice_7 = replace(shrinks[2], rules=_rules(7))
+    for order in permutations([a, c, twice_7]):
+        kept = distinct(list(order), [9], TODAY)
+        assert sorted(sorted(i for i in (7, 8) if i in broken_ids(x)) for x in kept) == [[7], [8]]

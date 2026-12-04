@@ -4,7 +4,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from dataclasses import asdict, replace
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Request
 from fastapi.exceptions import RequestValidationError
@@ -74,6 +74,8 @@ class RunOut(BaseModel):
     layout: dict[str, Any] | None  # the newest layout version (metres, see the layout contract)
     versions: list[VersionOut]  # one per layout change; the first is what was read
     stages: list[StageOut]  # every stage run so far, oldest first, with its time and spend
+    fix_rounds: Literal["stub", "luna"] | None  # "stub": the fix cards are a fixture, not checked
+    model_mode: Literal["live", "record", "replay"] | None  # "replay": recorded model answers
 
 
 def _runner(request: Request) -> PipelineRunner:

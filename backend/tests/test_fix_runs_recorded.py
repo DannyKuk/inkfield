@@ -46,8 +46,9 @@ def assert_says_what_it_does(done: FixRun) -> None:
 def assert_cards_say_their_chips(done: FixRun) -> None:
     """Every replayed card shows the chip sentence, not the recorded agent's reason."""
     cards = [c for s in done.steps for c in s.card_texts]
-    assert cards and all(text == shown(fixes) for fixes, text in cards)
-    assert any(text for _, text in cards)
+    assert cards and all(text.startswith(shown(fixes)) for fixes, _, text in cards)
+    assert any(text for *_, text in cards)
+    assert all(("Breaks" in text) == bool(lost) for _, lost, text in cards)
 
 
 def test_paper_moves_both_spawns_and_x_and_meets_the_goal_in_round_3(tmp_path):

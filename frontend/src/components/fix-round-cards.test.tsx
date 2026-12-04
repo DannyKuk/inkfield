@@ -193,7 +193,7 @@ test("hovering or focusing a card previews its After on the model; leaving shows
   const last = () => onPreview.mock.calls.at(-1)?.[0];
   expect(last()).toBeNull();
   fireEvent.mouseEnter(cards()[1]);
-  expect(last()).toEqual({ id: "move_spawn_a", label: round1.options[1].label, layout: round1.options[1].after });
+  expect(last()).toEqual({ id: "move_spawn_a", label: round1.options[1].label, layout: round1.options[1].after, before: round1.options[1].before, actions: round1.options[1].actions });
   fireEvent.mouseLeave(cards()[1]);
   expect(last()).toBeNull();
   const approve = within(cards()[0]).getByRole("button", { name: /Approve/ });
@@ -454,7 +454,7 @@ test("with onShowOnMap each card has a Show on map button that hands over its Af
   expect(buttons).toHaveLength(round1.options.length);
   fireEvent.click(buttons[1]);
   const second = round1.options[1];
-  expect(onShowOnMap).toHaveBeenCalledWith({ id: second.id, label: second.label, layout: second.after }, 2);
+  expect(onShowOnMap).toHaveBeenCalledWith({ id: second.id, label: second.label, layout: second.after, before: second.before, actions: second.actions }, 2);
   unmount();
   show(round1);
   expect(screen.queryByRole("button", { name: "Show on map" })).not.toBeInTheDocument();
@@ -542,7 +542,28 @@ test("a removed wall is outlined before and left as a faded ghost after", () => 
   const [now, later] = Array.from(container.querySelectorAll('[data-testid="change-outline"]'));
   expect(kinds(now, "change-wall")).toHaveLength(1);
   expect(kinds(later, "change-wall")).toHaveLength(0);
-  expect(later.querySelectorAll('[data-kind="ghost-removed"] line')).toHaveLength(1);
+  const gone = later.querySelectorAll('[data-kind="removed-wall"]');
+  expect(gone).toHaveLength(1);
+  expect(gone[0]).toHaveClass("stroke-destructive");
+  expect(gone[0]).toHaveAttribute("stroke-dasharray");
+});
+
+test("a removed cover is a red dashed outline in After, a moved one has none", () => {
+  const { before, after } = round1.options[0];
+  const without = { ...after, covers: after.covers.slice(1) };
+  const removed = [{ action: "remove_cover", index: 0 }];
+  const { container } = render(
+    <>
+      <ChangeMap view="after" before={before} after={without} actions={removed} />
+      <ChangeMap view="after" before={before} after={without} actions={[{ action: "move_cover", index: 0, by: [1, 0] }]} />
+    </>,
+  );
+  const [first, second] = Array.from(container.querySelectorAll('[data-testid="change-outline"]'));
+  const gone = kinds(first, "removed-cover");
+  expect(gone).toHaveLength(1);
+  expect(gone[0]).toHaveClass("stroke-destructive", "fill-destructive/10");
+  expect(gone[0]).toHaveAttribute("stroke-dasharray");
+  expect(kinds(second, "removed-cover")).toHaveLength(0);
 });
 
 test("the cost is rounded for display, not printed raw", () => {
@@ -574,10 +595,11 @@ test("an opened gap reads as a gap: the pieces are outlined at wall width and th
     expect(line).toHaveAttribute("stroke-linecap", "butt");
     expect(Number(line.getAttribute("stroke-width"))).toBeLessThan(2);
   }
-  const ghost = kinds(out, "ghost-wall");
+  const ghost = kinds(out, "removed-wall");
   expect(ghost).toHaveLength(1);
-  expect(Number(ghost[0].getAttribute("y1"))).toBeCloseTo(8);
-  expect(Number(ghost[0].getAttribute("y2"))).toBeCloseTo(11);
+  const ys = ghost[0].getAttribute("points")!.split(" ").map((p) => Number(p.split(",")[1]));
+  expect(Math.min(...ys)).toBeCloseTo(8);
+  expect(Math.max(...ys)).toBeCloseTo(11);
 });
 
 // The Openings step after the rounds: one card per open gap, a low fence across it.
@@ -707,4 +729,28 @@ test("a card that is not borderline has no mark", () => {
   show(round1);
   expect(cards()[1].querySelector('[data-rule="12"]')).not.toHaveTextContent("borderline");
   expect(cards()[1]).not.toHaveTextContent("Borderline");
+});
+
+test("a card lists the rules it breaks, a suggestion marked as one", async () => {
+  const [first] = round1.options;
+  const rule11 = { id: 11, name: "Similar timing to X", kind: "suggest", explanation: "A and B reach X at different times.", location: [] };
+  fetchMock.mockImplementationOnce(async () => new Response(JSON.stringify({ ...check, rules: [...rules, rule11] }), { status: 200 }));
+  show({ ...round1, options: [{ ...first, fixes: [12], breaks: [11], reason: "Fixes rule 12 (Bots say fair). Breaks rule 11 (Similar timing to X, suggestion)." }] }, { runId: "r1" });
+  const broken = within(screen.getByRole("list", { name: "Rules this option breaks" }));
+  await waitFor(() => expect(broken.getByText(/Similar timing to X/)).toBeInTheDocument());
+  expect(broken.getByText(/suggestion/)).toBeInTheDocument();
+  expect(screen.getByText(/Breaks rule 11 \(Similar timing to X, suggestion\)\./)).toBeInTheDocument();
+});
+
+test("a card that breaks nothing has no breaks row", () => {
+  show(round1);
+  expect(screen.queryByRole("list", { name: "Rules this option breaks" })).not.toBeInTheDocument();
+});
+
+test("a card that fixes no rule but breaks one does not say it only moves the numbers", () => {
+  const [first] = round1.options;
+  show({ ...round1, options: [{ ...first, fixes: [], breaks: [11], reason: "Breaks rule 11 (Similar timing to X, suggestion)." }] });
+  expect(screen.getByText("Fixes no rule.")).toBeInTheDocument();
+  expect(screen.queryByText(/only moves the bots/)).not.toBeInTheDocument();
+  expect(screen.getByRole("list", { name: "Rules this option breaks" })).toBeInTheDocument();
 });

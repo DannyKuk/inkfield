@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   buildInkModel,
   buildKillZones,
+  buildRemovedPieces,
   disposeModel,
   FULL_COVER_M,
   LIGHT_INK,
@@ -182,6 +183,37 @@ describe("buildKillZones", () => {
 
   test("no kills, nothing drawn", () => {
     expect(buildKillZones({ cell_m: 2, cols: 1, rows: 1, counts: [[0]] }, [2, 2], "#a3329b")).toBeNull();
+  });
+});
+
+describe("buildRemovedPieces", () => {
+  const square: [number, number][] = [[2, 2], [4, 2], [4, 4], [2, 4]];
+
+  test("a removed cover and a wall span are dashed red outlines with a faint fill, drawn just above the floor", () => {
+    const group = buildRemovedPieces({ covers: [square], walls: [{ a: [10, 0], b: [10, 6] }] }, "#c2181d")!;
+    const lines = group.getObjectByName("removed_lines") as unknown as { material: { dashed: boolean; color: Color } };
+    expect(lines.material.dashed).toBe(true);
+    expect(lines.material.color.getHexString()).toBe("c2181d");
+    const fill = group.getObjectByName("removed_fill") as Mesh;
+    expect((fill.material as MeshBasicMaterial).opacity).toBeLessThan(0.2);
+    // The wall's box is two pieces (triangles) in the fill, the cover two more.
+    expect(fill.geometry.getAttribute("position").count).toBe(12);
+    expect(fill.geometry.getAttribute("position").getY(0)).toBeGreaterThan(0);
+  });
+
+  test("a concave cover is filled without covering its notch", () => {
+    const ell: [number, number][] = [[6, 0], [6, 2], [2, 2], [2, 6], [0, 6], [0, 0]];
+    const fill = buildRemovedPieces({ covers: [ell], walls: [] }, "#c2181d")!.getObjectByName("removed_fill") as Mesh;
+    const p = fill.geometry.getAttribute("position");
+    let area = 0;
+    for (let i = 0; i < p.count; i += 3) {
+      area += Math.abs((p.getX(i + 1) - p.getX(i)) * (p.getZ(i + 2) - p.getZ(i)) - (p.getX(i + 2) - p.getX(i)) * (p.getZ(i + 1) - p.getZ(i))) / 2;
+    }
+    expect(area).toBeCloseTo(20);
+  });
+
+  test("nothing removed, nothing drawn", () => {
+    expect(buildRemovedPieces({ covers: [], walls: [] }, "#c2181d")).toBeNull();
   });
 });
 

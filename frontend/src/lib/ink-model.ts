@@ -12,6 +12,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   Shape,
+  ShapeUtils,
   Sprite,
   SpriteMaterial,
   Vector2,
@@ -50,6 +51,8 @@ export interface InkPalette {
   side: string;
   ink: string;
   zone: string;
+  /** The outline of a piece a fix card removes. */
+  removed: string;
   spawnA: string;
   spawnB: string;
   objective: string;
@@ -68,6 +71,7 @@ export const LIGHT_INK: InkPalette = {
   side: "#d3d5e9",
   ink: "#1a1d3a",
   zone: "#a3329b",
+  removed: "#c2181d",
   onMark: "#ffffff",
   ...MARKS.light,
 };
@@ -95,6 +99,7 @@ export function readInkPalette(root: HTMLElement = document.documentElement): In
     side: mixHex(paper, token("primary", "#33379b"), 0.2),
     ink: token("foreground", LIGHT_INK.ink),
     zone: token("zone", LIGHT_INK.zone),
+    removed: token("destructive", LIGHT_INK.removed),
     onMark: token("on-mark", LIGHT_INK.onMark),
     ...(dark ? MARKS.dark : MARKS.light),
   };
@@ -298,6 +303,46 @@ export function buildKillZones(zones: KillZones, size: readonly [number, number]
   mesh.name = "kill_zones";
   mesh.renderOrder = 1;
   return mesh;
+}
+
+/** Removed pieces as red dashed outlines on the floor with a faint red fill, empty inside. */
+export function buildRemovedPieces(removed: { covers: readonly (readonly Point[])[]; walls: readonly { a: Point; b: Point }[] }, color: string): Group | null {
+  const footprints = [
+    ...removed.covers,
+    ...removed.walls.map((w) => wallFootprint(w.a, w.b, WALL_THICKNESS_M * 2)).filter((f): f is Point[] => f !== null),
+  ].filter((f) => f.length >= 3);
+  if (!footprints.length) return null;
+  const lift = 0.06;
+  const edges: number[] = [];
+  const fill: number[] = [];
+  for (const points of footprints) {
+    points.forEach(([x, z], i) => {
+      const [nx, nz] = points[(i + 1) % points.length];
+      edges.push(x, lift, z, nx, lift, nz);
+    });
+    const contour = points.map(([x, z]) => new Vector2(x, z));
+    for (const triangle of ShapeUtils.triangulateShape(contour, [])) {
+      for (const i of triangle) fill.push(points[i][0], lift, points[i][1]);
+    }
+  }
+  const group = new Group();
+  group.name = "removed_pieces";
+  const lines = fatLines(edges, color, "removed_lines");
+  const material = lines.material as LineMaterial;
+  material.dashed = true;
+  material.dashSize = 0.8;
+  material.gapSize = 0.5;
+  lines.computeLineDistances();
+  group.add(lines);
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new Float32BufferAttribute(fill, 3));
+  const filler = new Mesh(
+    geometry,
+    new MeshBasicMaterial({ color, opacity: 0.12, transparent: true, toneMapped: false, depthWrite: false, side: DoubleSide }),
+  );
+  filler.name = "removed_fill";
+  group.add(filler);
+  return group;
 }
 
 /** Frees the GPU memory of a model, its materials and their textures. */

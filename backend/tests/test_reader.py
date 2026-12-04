@@ -1235,7 +1235,7 @@ def test_crates_curved_walls_and_hatching_read_as_before(name: str, monkeypatch)
     """Box sides, round walls and hatch lines are not letters: nothing is split off."""
     page = _white(SAME_WITHOUT_SPLIT[name])
     reading = read_sketch(page)
-    monkeypatch.setattr(sketch, "split_letters", lambda part, width, eps: [(part, False)])
+    monkeypatch.setattr(sketch, "split_letters", lambda part, *args: [(part, False)])
     plain = read_sketch(page)
     assert reading.walls == plain.walls and reading.covers == plain.covers
     assert reading.marker_candidates == plain.marker_candidates
@@ -1286,7 +1286,17 @@ def _moved(matrix: np.ndarray, box: list[int]) -> tuple[float, float, float, flo
 
 @pytest.mark.parametrize(
     ("degrees", "scale"),
-    [(-4, 1.0), (-2, 0.95), (0, 0.9), (2, 0.9), (3, 0.9), (3, 0.95)],
+    [
+        (-4, 1.0),
+        (-2, 0.95),
+        (0, 0.9),
+        (2, 0.9),
+        (3, 0.9),
+        (3, 0.95),
+        (0, 1.05),
+        (0, 1.08),
+        (-4, 1.08),
+    ],
 )
 def test_a_turned_or_scaled_photo_reads_the_same_covers_and_markers(paper, degrees, scale):
     """Each drawn shape is a cover and A, B and X are the 3 marker blobs, wherever they moved."""
@@ -1307,12 +1317,25 @@ def test_a_turned_or_scaled_photo_reads_the_same_covers_and_markers(paper, degre
         assert any(x0 <= cx <= x1 and y0 <= cy <= y1 for x0, y0, x1, y1 in letters)
 
 
-def test_a_scaled_up_a_is_still_cut_out(paper) -> None:
-    """At 1.08 the A is 93 px, over the marker blob size: it reads as lines but is still cut out."""
-    photo, matrix = _turned(paper, 0, 1.08)
+@pytest.mark.parametrize(("degrees", "scale"), [(0, 1.05), (0, 1.08), (-4, 1.08), (3, 1.08)])
+def test_a_scaled_up_a_is_still_a_marker_blob(paper, degrees, scale) -> None:
+    """At 1.08 the A is 93 px, 0.062 of the photo, 0.085 of the drawing: a letter."""
+    photo, matrix = _turned(paper, degrees, scale)
     x0, y0, x1, y1 = _moved(matrix, [296, 444, 86, 84])
     reading = read_sketch(photo)
     (a,) = [
         c for c in reading.cutouts if x0 - 4 <= c.box_px[0] <= x1 and y0 - 4 <= c.box_px[1] <= y1
     ]
-    assert a.read_as == "walls" and a.walls
+    assert a.read_as == "marker" and a.marker is not None
+    assert len(reading.marker_candidates) == 3
+
+
+@pytest.mark.parametrize(("frame_w", "markers"), [(400, 0), (1300, 1)])
+def test_the_marker_limit_follows_the_drawing_not_the_photo(frame_w: int, markers: int) -> None:
+    """The same 90 px A (0.06 of the photo) is lines in a map under two thirds of the photo's
+    width, and a letter in a map that fills it."""
+    x = 750 - frame_w // 2
+    reading = read_sketch(
+        _white(lambda p: (_box(p, x, 200, frame_w, 600), _draw_a(p, x + 40, 500, 90)))
+    )
+    assert len(reading.marker_candidates) == markers

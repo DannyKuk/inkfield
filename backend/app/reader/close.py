@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 
 from app.reader.join import End
-from app.reader.parts import Part, Shape, classify
+from app.reader.parts import MARKER_MAX, Part, Shape, classify
 
 CLOSE_GAP = 0.0125  # 1 m: the widest gap closed
 CLOSE_GAP_SHARE = 0.4  # ... and at most this share of the box's longest side
@@ -16,7 +16,7 @@ Point = tuple[float, float]
 
 
 def close_open_shape(
-    part: Part, ends: list[End], width: int, eps: float
+    part: Part, ends: list[End], width: int, eps: float, marker_limit: float = MARKER_MAX
 ) -> tuple[Part, Shape, tuple[Point, Point]] | None:
     """The part with its nearest corner gap bridged, the shape that makes, and the bridge."""
     pairs = sorted(
@@ -36,7 +36,7 @@ def close_open_shape(
         cv2.line(canvas, (a.x, a.y), (b.x, b.y), 1, BRIDGE_PX)
         x, y, w, h = cv2.boundingRect(canvas)
         closed = Part(canvas > 0, int(x), int(y), int(w), int(h))
-        found = classify(closed, width, eps)
+        found = classify(closed, width, eps, marker_limit=marker_limit)
         if not isinstance(found, Shape):
             continue
         side = max(cv2.boundingRect(found.outline)[2:])

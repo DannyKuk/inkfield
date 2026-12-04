@@ -11,7 +11,7 @@ from app.reader.join import ANGLE_MAX, DIRECTION_REACH, MIN_DIRECTION_PX, stroke
 from app.reader.parts import CUTOUT_MAX, MARKER_MAX, Marker, Part, classify, connected_parts
 from app.reader.trace import loop_corners, straighten, trace_paths
 
-WALL_MIN = MARKER_MAX * 2**0.5  # a run this long is no stroke of a marker-sized letter
+WALL_MIN = 2**0.5  # times the marker limit: a run this long is no stroke of a marker-sized letter
 JUNCTION_PX = 6  # stroke pieces whose ends are this close meet at a junction
 CUT_PX = 3  # a letter is cut off this far beyond the wall's stroke
 LETTER_MIN = 0.015  # of the width (1.2 m): a smaller bit of ink by a wall is a nick, not a letter
@@ -91,7 +91,7 @@ def _holes(mask: np.ndarray) -> bool:
     return hierarchy is not None and any(h[3] != -1 for h in hierarchy[0])
 
 
-def letter(piece, ink, runs, directions, half, width, eps) -> np.ndarray | None:
+def letter(piece, ink, runs, directions, half, width, eps, marker_limit) -> np.ndarray | None:
     """The letter (with its foot) in a piece of ink cut off the walls, or None."""
     wall = runs > 0
     core = _grow(wall, half) & ink  # the wall's own stroke
@@ -121,7 +121,7 @@ def letter(piece, ink, runs, directions, half, width, eps) -> np.ndarray | None:
     ys, xs = np.nonzero(closed)
     box = np.pad(closed[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1], 2)
     size = Part(box, 2, 2, int(x1 - x0 + 1), int(y1 - y0 + 1))  # the wall closes, it adds no size
-    if not isinstance(classify(size, width, eps), Marker):
+    if not isinstance(classify(size, width, eps, marker_limit=marker_limit), Marker):
         return None
     reach = max(MIN_DIRECTION_PX, round(DIRECTION_REACH * width))
     free = [e for e in stroke_ends(foot, reach) if not near[e.y, e.x]]
@@ -132,7 +132,9 @@ def letter(piece, ink, runs, directions, half, width, eps) -> np.ndarray | None:
     return foot if _holes(closed) or len(free) >= LETTER_ENDS[0] else None
 
 
-def split_letters(part: Part, width: int, eps: float) -> list[tuple[Part, bool]]:
+def split_letters(
+    part: Part, width: int, eps: float, marker_limit: float = MARKER_MAX
+) -> list[tuple[Part, bool]]:
     """The part, or its walls and each letter that touches them as separate parts (True)."""
     if max(part.w, part.h) < CUTOUT_MAX * width:  # a smaller part is cut out whole
         return [(part, False)]
@@ -140,7 +142,7 @@ def split_letters(part: Part, width: int, eps: float) -> list[tuple[Part, bool]]
     y0, x0 = max(0, part.y - m), max(0, part.x - m)
     mask = part.mask[y0 : part.y + part.h + m, x0 : part.x + part.w + m]
     skel = skeletonize(mask)
-    runs, directions = _wall_runs(skel, WALL_MIN * width, eps)
+    runs, directions = _wall_runs(skel, WALL_MIN * marker_limit * width, eps)
     if not directions:
         return [(part, False)]
     dist = cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, 3)
@@ -155,7 +157,7 @@ def split_letters(part: Part, width: int, eps: float) -> list[tuple[Part, bool]]
             continue
         wy0, wx0 = max(0, y - pad), max(0, x - pad)
         window = np.s_[wy0 : y + h + pad, wx0 : x + w + pad]
-        args = (runs[window], directions, half, width, eps)
+        args = (runs[window], directions, half, width, eps, marker_limit)
         got = letter(labels[window] == i, mask[window], *args)
         if got is not None:
             found[window] |= got

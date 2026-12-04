@@ -95,8 +95,8 @@ def _corners(outline: np.ndarray, eps: float) -> np.ndarray | None:
 
 
 def marker_max(parts: list[Part], width: int) -> float:
-    """The marker size limit as a share of the width: `MARKER_MAX`, or more when the drawing spans
-    more than two thirds of the photo, so a photo taken closer reads its letters as letters."""
+    """The marker size limit as a share of the width: `MARKER_MAX`, or more when the drawing is
+    large in the photo, so a photo taken closer reads its letters as letters."""
     boxes = [p for p in parts if max(p.w, p.h) >= SPECK * width]
     if not boxes:
         return MARKER_MAX

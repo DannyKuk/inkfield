@@ -3,7 +3,7 @@
 import { Map2d } from "@/components/map-2d";
 import { WALL_M } from "@/components/map-shapes";
 import { RemovedCover, RemovedWall } from "@/components/removed-shapes";
-import type { Point } from "@/lib/api";
+import type { FixAction, Point } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import { diffLayouts, removedPieces, uncoveredParts, type Lane, type LayoutDiff, type MarkerKey } from "@/lib/fix-round";
 
@@ -17,12 +17,15 @@ export function ChangeMap({
   before,
   after,
   lanes = [],
+  actions = [],
 }: {
   view: "before" | "after";
   before: Layout;
   after: Layout;
   /** The sight lines and walks of the rules the fix clears; drawn on the map as it is now. */
   lanes?: readonly Lane[];
+  /** The fix's changes: which covers it removes. */
+  actions?: readonly FixAction[];
 }) {
   const diff = diffLayouts(before, after);
   const layout = view === "before" ? before : after;
@@ -38,7 +41,7 @@ export function ChangeMap({
           unit={unit}
           lanes={view === "before" ? lanes : []}
           markers={Object.values(before.markers) as Point[]}
-          goneCovers={removedPieces(before, after).covers}
+          goneCovers={removedPieces(before, after, actions).covers}
         />
       }
     />
@@ -59,7 +62,7 @@ function ChangeOutline({
   lanes: readonly Lane[];
   /** Where A, B and X stand now: a line ending there gets no dot over the letter. */
   markers: readonly Point[];
-  /** The cover area nothing on the new map stands on. */
+  /** The covers the fix removes outright. */
   goneCovers: readonly (readonly Point[])[];
 }) {
   const ring = unit / 12;

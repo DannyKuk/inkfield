@@ -116,7 +116,7 @@ export function ThreePanel({
   // Only versions just fetched can say so: a pending or failed refresh may still hold older ones.
   const settled = !results.layout.loading && !results.layout.failed;
   const scene = fetched.scene && settled && versions.length ? currentScene(fetched.scene, versions) : fetched.scene;
-  const removed = useMemo(() => (preview?.before ? removedPieces(preview.before, preview.layout) : null), [preview]);
+  const removed = useMemo(() => (preview?.before ? removedPieces(preview.before, preview.layout, preview.actions) : null), [preview]);
   const questions = events.filter((e) => e.event === "question").length;
 
   let notice: ReactNode = null;

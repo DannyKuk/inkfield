@@ -293,7 +293,7 @@ test("the rule 12 explanation says borderline when the failing play is", () => {
 });
 
 test("removed pieces: a removed cover and the cut part of a wall, nothing for what stays", () => {
-  const gone = removedPieces(base, with_({ covers: [], walls: [{ a: [0, 0], b: [10, 0] }, { a: [10, 0], b: [10, 3] }] }));
+  const gone = removedPieces(base, with_({ covers: [], walls: [{ a: [0, 0], b: [10, 0] }, { a: [10, 0], b: [10, 3] }] }), [{ action: "remove_cover", index: 0 }]);
   expect(gone.covers).toEqual([base.covers[0].points]);
   expect(gone.walls).toHaveLength(1);
   expect(gone.walls[0].a[1]).toBeCloseTo(3);
@@ -301,26 +301,34 @@ test("removed pieces: a removed cover and the cut part of a wall, nothing for wh
   expect(removedPieces(base, base)).toEqual({ covers: [], walls: [] });
 });
 
-describe("removed cover area", () => {
-  const rect = (x0: number, y0: number, x1: number, y1: number): [number, number][] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-  const area = (pieces: [number, number][][]) =>
-    pieces.reduce((sum, p) => sum + Math.abs(p.reduce((a, [x, y], i) => a + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * y, 0)) / 2, 0);
-  const cover = (points: [number, number][], height: "low" | "full" = "low") => ({ points, height }) as unknown as Layout["covers"][number];
+describe("removed pieces by kind of change", () => {
+  const rect = (x0: number, y0: number, x1: number, y1: number) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const cover = (points: number[][], height = "low") => ({ points, height }) as unknown as Layout["covers"][number];
+  const was = with_({ covers: [cover(rect(20, 15, 24, 19))] });
 
-  test("a height change leaves nothing red", () => {
-    const was = with_({ covers: [cover(rect(20, 15, 24, 19))] });
-    expect(removedPieces(was, with_({ covers: [cover(rect(20, 15, 24, 19), "full")] })).covers).toEqual([]);
+  test("remove_cover draws the whole outline, also inside the crook of another cover", () => {
+    const ell = cover([[10, 10], [30, 10], [30, 14], [14, 14], [14, 30], [10, 30]]);
+    const inCrook = cover(rect(18, 18, 22, 22));
+    const before = with_({ covers: [ell, inCrook] });
+    const gone = removedPieces(before, with_({ covers: [ell] }), [{ action: "remove_cover", index: 1 }]);
+    expect(gone.covers).toEqual([inCrook.points]);
   });
 
-  test("a cover that grows leaves nothing red", () => {
-    const was = with_({ covers: [cover(rect(20, 15, 24, 19))] });
-    expect(removedPieces(was, with_({ covers: [cover(rect(19, 14, 26, 21))] })).covers).toEqual([]);
+  test.each([
+    ["shrink", { action: "resize_cover", index: 0, factor: 0.5 }, rect(21, 16, 23, 18), "low"],
+    ["grow", { action: "resize_cover", index: 0, factor: 1.5 }, rect(19, 14, 25, 20), "low"],
+    ["move", { action: "move_cover", index: 0, by: [2, 0] }, rect(22, 15, 26, 19), "low"],
+    ["height", { action: "set_cover_height", index: 0, height: "full" }, rect(20, 15, 24, 19), "full"],
+  ])("%s shows no red", (_name, action, points, height) => {
+    expect(removedPieces(was, with_({ covers: [cover(points, height)] }), [action]).covers).toEqual([]);
   });
 
-  test("a shrink leaves the lost strip red, and a move leaves the old spot minus the overlap", () => {
-    const was = with_({ covers: [cover(rect(20, 15, 24, 19))] });
-    expect(area(removedPieces(was, with_({ covers: [cover(rect(20, 15, 22, 19))] })).covers)).toBeCloseTo(8);
-    expect(area(removedPieces(was, with_({ covers: [cover(rect(22, 15, 26, 19))] })).covers)).toBeCloseTo(8);
-    expect(area(removedPieces(was, with_({ covers: [cover(rect(40, 15, 44, 19))] })).covers)).toBeCloseTo(16);
+  test("walls: a cut leaves the removed span, a gap stays open", () => {
+    const wall = { a: [10, 0], b: [10, 20] } as Layout["walls"][number];
+    const pieces = [{ a: [10, 0], b: [10, 8] }, { a: [10, 11], b: [10, 20] }] as Layout["walls"];
+    const gone = removedPieces(with_({ walls: [wall] }), with_({ walls: pieces }), [{ action: "open_gap", index: 0 }]);
+    expect(gone.walls).toHaveLength(1);
+    expect(gone.walls[0].a[1]).toBeCloseTo(8);
+    expect(gone.walls[0].b[1]).toBeCloseTo(11);
   });
 });

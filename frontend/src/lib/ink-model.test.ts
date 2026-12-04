@@ -202,7 +202,7 @@ describe("buildRemovedPieces", () => {
   });
 
   test("a concave cover is filled without covering its notch", () => {
-    const ell: [number, number][] = [[0, 0], [6, 0], [6, 2], [2, 2], [2, 6], [0, 6]];
+    const ell: [number, number][] = [[6, 0], [6, 2], [2, 2], [2, 6], [0, 6], [0, 0]];
     const fill = buildRemovedPieces({ covers: [ell], walls: [] }, "#c2181d")!.getObjectByName("removed_fill") as Mesh;
     const p = fill.geometry.getAttribute("position");
     let area = 0;

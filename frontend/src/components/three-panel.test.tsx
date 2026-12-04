@@ -351,7 +351,7 @@ test("a previewed card with its Now map hands the removed pieces to the model, a
   const { rerender } = render(<ThreePanel runId="r1" events={events} preview={{ id: "o", label: "Drop cover", layout: after }} />);
   await waitFor(() => expect(screen.getByTestId("removed")).toBeInTheDocument());
   expect(screen.getByTestId("removed")).toHaveTextContent("none");
-  rerender(<ThreePanel runId="r1" events={events} preview={{ id: "o", label: "Drop cover", layout: after, before }} />);
+  rerender(<ThreePanel runId="r1" events={events} preview={{ id: "o", label: "Drop cover", layout: after, before, actions: [{ action: "remove_cover", index: 0 }] }} />);
   expect(screen.getByTestId("removed")).toHaveTextContent("1 covers 0 walls");
   rerender(<ThreePanel runId="r1" events={events} preview={null} />);
   expect(screen.getByTestId("removed")).toHaveTextContent("none");

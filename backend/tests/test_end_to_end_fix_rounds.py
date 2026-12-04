@@ -20,7 +20,9 @@ pytestmark = [
     pytest.mark.real_fixes,
     pytest.mark.usefixtures("recorded_bots"),  # the bots' games come from fixtures/bot_games.json
     # the bots now play X and the spawns spread, so Luna's map text changed: a paid re-record
-    pytest.mark.xfail(strict=True, reason="Luna's answers need re-recording"),
+    pytest.mark.xfail(
+        raises=AssertionError, strict=True, reason="Luna's answers need re-recording"
+    ),
 ]
 
 

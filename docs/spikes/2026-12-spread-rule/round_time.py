@@ -14,9 +14,9 @@ from app.fixes.actions import parse_actions
 from app.fixes.rank import BotRound
 from app.rules.base import check
 
-CALLS = (
-    ([68.0, 108.0], [72.0, 108.0], [70.0, 106.0]),
-    ([66.0, 108.0], [74.0, 107.0], [69.0, 110.0]),
+CALLS = (  # spawn B moved away from A, so rule 1 accepts every move
+    ([72.0, 108.0], [74.0, 108.0], [73.0, 106.0]),
+    ([75.0, 110.0], [76.0, 107.0], [72.0, 110.0]),
 )
 bots_s = 0.0
 
@@ -42,12 +42,12 @@ def main() -> None:
     base = run(layout, rounds=10, seed=0, workers=1)
     start = time.perf_counter()
     with BotRound(layout, 1, base, rules) as bots:
-        for call in CALLS:
-            bots.test([move_b(p) for p in call])
+        refused = [r for call in CALLS for r in bots.test([move_b(p) for p in call]) if r]
         bots.retest()
     total = time.perf_counter() - start
     print(
-        f"busy band, placeable={placeable(layout)}: {len(bots.options)} options, "
+        f"busy band, placeable={placeable(layout)}: {len(bots.options)} options "
+        f"({len(refused)} proposals refused), "
         f"round {total:.1f} s, of it bots {bots_s:.1f} s",
         flush=True,
     )

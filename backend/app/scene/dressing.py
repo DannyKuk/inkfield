@@ -173,7 +173,7 @@ def dressing_prompt(
         clear_m=_g(CLEAR_M),
         tall_m=_g(TALL_M),
         opening_m=_g(OPENING_CLEAR_M),
-        reaches=", ".join(f"{name} {text}" for name, text in REACH_TEXT.items()),
+        reaches="; ".join(f"{name} {text}" for name, text in REACH_TEXT.items()),
         probe=_CONFIG["hint"]["probe"],
         probe_reach=_g(reach_m(_CONFIG["hint"]["probe"], _probe(0.0, 0.0))),
         max_props=max_props,

@@ -41,11 +41,15 @@ KINDS: tuple[tuple[str, dict[str, Any]], ...] = (
 )
 
 
+# The smallest low prop: ground where even this is refused is no use to any kind.
+PREFILTER: tuple[str, dict[str, Any]] = ("crate", {"size": CRATE_SIZE_M[0], "variant": "plain"})
+
+
 def _centres(layout: Layout, placement: Placement, theme: Theme) -> np.ndarray:
-    """Grid points on the floor where the smallest kind is allowed."""
+    """Grid points on the floor where the smallest low prop is allowed."""
     width, depth = layout.size_m
     m = theme.floor_margin_m
-    name, base = KINDS[-1]
+    name, base = PREFILTER
     xs = np.arange(0.0, width + m + 1e-9, STEP_M)  # a prop call takes no negative coordinate
     ys = np.arange(0.0, depth + m + 1e-9, STEP_M)
     pts = [

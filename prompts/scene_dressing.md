@@ -15,7 +15,7 @@ Code checks every call and refuses a prop that would touch gameplay. A refused p
 - it is taller than {tall_m} m and stands within {opening_m} m of an opening in the outline, or would block a line of sight on the map;
 - its reach would overlap the reach of a prop placed earlier.
 
-A prop reaches this far from its centre, whatever its turn: {reaches}. Keep that much room, plus {clear_m} m, between the centre and any wall. Lamps are always taller than {tall_m} m; a stacked crate or a big rock can be too.
+A prop reaches this far from its centre, whatever its turn: {reaches}. Keep that much room, plus {clear_m} m, between the centre and any wall. Every lamp is taller than {tall_m} m, and so are the big crates, barrels and boulders; only sandbags and low rocks stay under it.
 
 So props go outside the outline (behind its walls, beyond the sheet's edge) and inside walled pockets nobody can enter. Dress like a level artist: small groups of two to four props along the outside of the outline walls, lamps at corners well away from openings, props that suit the theme (industrial: crates, barrels and lamps; desert: rocks, sandbags and barrels). Vary variant and turn.
 

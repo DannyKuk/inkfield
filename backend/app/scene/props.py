@@ -35,8 +35,8 @@ REACH_TEXT = {
     "crate": "0.71 x size + 0.1 m",
     "barrel": "2.1 x radius + 0.02 m",
     "sandbag_stack": "0.5 x length + 0.5 m",
-    "lamp": "1 m, or height / 5 m when taller than 5 m",
-    "rock": "1.3 x radius",
+    "lamp": "1 m, or height / 5 m when over 5 m tall",
+    "rock": "1.3 x radius m",
 }
 
 

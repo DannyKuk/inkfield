@@ -15,7 +15,7 @@ from app.rules.map_area import map_area, open_gaps
 from app.rules.paths import components
 from app.rules.sight import Sight
 from app.scene.generators import _Params
-from app.scene.props import PROP_REACH_M, PROPS
+from app.scene.props import PROPS, lamp_detail, reach_m
 from app.scene.themes import THEMES, Theme
 
 CLEAR_M = 0.3  # a visible gap, so a prop never reads as part of a wall or cover
@@ -57,7 +57,7 @@ def prop_top_m(name: str, p: _Params, theme: Theme) -> float:
     if name == "sandbag_stack":
         return p.layers * theme.props.sandbag_size_m[2]
     if name == "lamp":
-        return p.height + (0.15 if p.variant == "post" else 0.03)
+        return p.height + (0.15 if p.variant == "post" else 0.03) * lamp_detail(p.height)
     if name == "rock":
         return {"boulder": 0.88, "slab": 0.35, "cluster": 0.6}[p.variant] * p.radius
     raise ValueError(f"Unknown prop {name!r}")
@@ -106,7 +106,9 @@ class Placement:
             raise ValueError(f"Unknown prop {name!r}; choose one of {sorted(PROPS)}")
         model = PROPS[name].params
         p = params if isinstance(params, model) else model.model_validate(params)
-        reason = self._reason(PROP_REACH_M[name], (p.x, p.y), prop_top_m(name, p, self.theme))
+        reason = self._reason(
+            reach_m(name, p.model_dump()), (p.x, p.y), prop_top_m(name, p, self.theme)
+        )
         return Verdict(reason, REASONS[reason] if reason else ALLOWED)
 
     def _reason(self, reach: float, c: tuple[float, float], top: float) -> str | None:

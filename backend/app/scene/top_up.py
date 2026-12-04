@@ -8,7 +8,17 @@ import numpy as np
 
 from app.layout import Layout
 from app.scene.placement import Placement
-from app.scene.props import PROP_REACH_M, PROPS
+from app.scene.props import (
+    BARREL_HEIGHT_M,
+    BARREL_RADIUS_M,
+    CRATE_SIZE_M,
+    LAMP_HEIGHT_M,
+    PROPS,
+    ROCK_RADIUS_M,
+    SANDBAG_LAYERS,
+    SANDBAG_LENGTH_M,
+    reach_m,
+)
 from app.scene.themes import Theme
 from app.settings import REPO_ROOT
 
@@ -17,14 +27,17 @@ with (REPO_ROOT / "config" / "scene_dressing.toml").open("rb") as _f:
 MIN_PROPS: int = _CONFIG["min_props"]
 STEP_M: float = _CONFIG["step_m"]
 
-# Big enough to read from the default camera; the tall ones still pass the tall-prop rules.
+# The biggest of each prop, so they read from the default camera; tall ones still pass the rules.
 KINDS: tuple[tuple[str, dict[str, Any]], ...] = (
-    ("crate", {"size": 1.6, "variant": "stacked"}),
-    ("sandbag_stack", {"length": 3.0, "layers": 3, "variant": "straight"}),
-    ("lamp", {"height": 5.0, "variant": "post"}),
-    ("rock", {"radius": 1.5, "variant": "boulder"}),
-    ("barrel", {"radius": 0.45, "height": 1.2, "variant": "pair"}),
-    ("crate", {"size": 1.0, "variant": "plain"}),
+    ("crate", {"size": CRATE_SIZE_M[1], "variant": "stacked"}),
+    (
+        "sandbag_stack",
+        {"length": SANDBAG_LENGTH_M[1], "layers": SANDBAG_LAYERS[1], "variant": "straight"},
+    ),
+    ("lamp", {"height": LAMP_HEIGHT_M[1], "variant": "post"}),
+    ("rock", {"radius": ROCK_RADIUS_M[1], "variant": "boulder"}),
+    ("barrel", {"radius": BARREL_RADIUS_M[1], "height": BARREL_HEIGHT_M[1], "variant": "pair"}),
+    ("crate", {"size": 2.0, "variant": "plain"}),
 )
 
 
@@ -63,7 +76,7 @@ def top_up(
     pts = _centres(layout, placement, theme)
     if not len(pts):
         return []
-    placed = [(p["params"]["x"], p["params"]["y"], PROP_REACH_M[p["name"]]) for p in props]
+    placed = [(p["params"]["x"], p["params"]["y"], reach_m(p["name"], p["params"])) for p in props]
     added: list[dict[str, Any]] = []
     for i in range(need):
         for turn in range(len(KINDS)):  # the next kind that fits somewhere
@@ -72,7 +85,7 @@ def top_up(
             spot = _next_spot(placement, pts, placed, name, {**base, "rotation_deg": rotation})
             if spot:
                 added.append({"name": name, "params": spot})
-                placed.append((spot["x"], spot["y"], PROP_REACH_M[name]))
+                placed.append((spot["x"], spot["y"], reach_m(name, spot)))
                 break
         else:
             break
@@ -92,7 +105,7 @@ def _next_spot(
         gap = np.minimum(gap, np.hypot(pts[:, 0] - x, pts[:, 1] - y) - reach)
     # rounded and stable, so a tie (two points at one distance) falls to the first in grid order
     for k in np.argsort(-np.round(gap, 6), kind="stable"):
-        if gap[k] < PROP_REACH_M[name]:
+        if gap[k] < reach_m(name, base):
             return None  # every later point is closer to a prop than this kind allows
         params = {"x": float(pts[k][0]), "y": float(pts[k][1]), **base}
         if placement.check(name, params).allowed:

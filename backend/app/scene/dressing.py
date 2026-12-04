@@ -25,7 +25,7 @@ from app.llm.factory import bind_tools, make_llm
 from app.llm.recording import RecordingError, RecordingLeak, ReplayMiss
 from app.prompts import load_prompt, prompt_sections
 from app.scene.placement import CLEAR_M, OPENING_CLEAR_M, TALL_M, Placement
-from app.scene.props import PROP_REACH_M, PROPS, prop_tool_schemas
+from app.scene.props import PROPS, REACH_TEXT, prop_tool_schemas, reach_m
 from app.scene.themes import THEMES, Theme
 from app.settings import REPO_ROOT, Settings, get_settings
 
@@ -173,9 +173,9 @@ def dressing_prompt(
         clear_m=_g(CLEAR_M),
         tall_m=_g(TALL_M),
         opening_m=_g(OPENING_CLEAR_M),
-        reaches=", ".join(f"{name} {_g(r)} m" for name, r in PROP_REACH_M.items()),
+        reaches=", ".join(f"{name} {text}" for name, text in REACH_TEXT.items()),
         probe=_CONFIG["hint"]["probe"],
-        probe_reach=_g(PROP_REACH_M[_CONFIG["hint"]["probe"]]),
+        probe_reach=_g(reach_m(_CONFIG["hint"]["probe"], _probe(0.0, 0.0))),
         max_props=max_props,
         max_turns=max_turns,
         map=map_text,
@@ -229,7 +229,7 @@ class _Placer:
     def _overlaps(self, name: str, p: Mapping[str, Any]) -> bool:
         return any(
             math.dist((p["x"], p["y"]), (q["params"]["x"], q["params"]["y"]))
-            < PROP_REACH_M[name] + PROP_REACH_M[q["name"]]
+            < reach_m(name, p) + reach_m(q["name"], q["params"])
             for q in self.props
         )
 

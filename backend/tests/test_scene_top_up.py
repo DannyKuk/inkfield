@@ -10,7 +10,7 @@ import pytest
 from app.agent import scene_stage
 from app.layout import Layout
 from app.scene.placement import Placement, Verdict
-from app.scene.props import PROP_REACH_M
+from app.scene.props import reach_m
 from app.scene.themes import THEMES
 from app.scene.top_up import MIN_PROPS, _next_spot, top_up
 
@@ -39,7 +39,7 @@ def test_every_added_prop_passes_the_placement_check_and_none_overlap(placement)
     for i, p in enumerate(props[1:], 1):
         assert placement.check(p["name"], p["params"]).allowed
         for q in props[:i]:
-            reach = PROP_REACH_M[p["name"]] + PROP_REACH_M[q["name"]]
+            reach = reach_m(p["name"], p["params"]) + reach_m(q["name"], q["params"])
             assert (
                 math.dist(
                     (p["params"]["x"], p["params"]["y"]), (q["params"]["x"], q["params"]["y"])
@@ -94,15 +94,15 @@ def test_the_paper_sample_is_topped_up_in_a_fixed_order_even_with_ties(placement
     assert got == [
         ("crate", 0.0, 0.0),
         ("sandbag_stack", 66.0, 0.0),
-        ("lamp", 16.0, 62.0),
-        ("rock", 48.0, 50.0),
-        ("barrel", 32.0, 10.0),
-        ("crate", 0.0, 34.0),
-        ("crate", 80.0, 30.0),
-        ("sandbag_stack", 68.0, 46.0),
-        ("lamp", 40.0, 28.0),
-        ("rock", 0.0, 54.0),
-        ("barrel", 28.0, 48.0),
+        ("lamp", 18.0, 62.0),
+        ("rock", 50.0, 52.0),
+        ("barrel", 0.0, 34.0),
+        ("crate", 32.0, 8.0),
+        ("crate", 78.0, 32.0),
+        ("sandbag_stack", 0.0, 54.0),
+        ("lamp", 82.0, 12.0),
+        ("rock", 70.0, 50.0),
+        ("barrel", 6.0, 18.0),
     ]
 
 

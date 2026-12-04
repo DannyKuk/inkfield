@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.scene.primitives import Box, Disc, Prism
-from app.scene.props import PROP_REACH_M, PROPS, prop_tool_schemas
+from app.scene.props import PROP_REACH_M, PROPS, prop_tool_schemas, reach_m
 from app.scene.themes import THEMES
 
 INDUSTRIAL = THEMES["industrial"]
@@ -59,7 +59,7 @@ def test_every_prop_has_a_strict_self_describing_schema():
         for key, prop in schema["properties"].items():
             assert prop["description"], (s["name"], key)
             assert prop.get("enum") or ("minimum" in prop and "maximum" in prop), (s["name"], key)
-        assert f"{PROP_REACH_M[s['name']]} m" in s["description"]
+        assert "Reach" in s["description"], s["name"]
 
 
 @pytest.mark.parametrize("theme", sorted(THEMES))
@@ -75,7 +75,7 @@ def test_every_prop_builds_in_every_theme_and_is_deterministic(theme, name, para
 def test_props_stand_on_the_floor_around_the_given_point(name, params):
     shapes = PROPS[name].run(INDUSTRIAL, params)
     assert min(_bottom(s) for s in shapes) == pytest.approx(0, abs=1e-9)
-    assert _reach(shapes, params["x"], params["y"]) <= PROP_REACH_M[name]
+    assert _reach(shapes, params["x"], params["y"]) <= reach_m(name, params)
     assert all(p[1] < 0 for s in shapes for p in _points(s))  # layout y 20 is Blender y -20
 
 
@@ -94,22 +94,48 @@ def test_rotation_turns_clockwise_on_the_map():
         assert light.center[1] + 10 == pytest.approx(dy, abs=1e-9)  # down the page is -y in Blender
 
 
+SMALLEST = {
+    "crate": {"size": 0.4},
+    "barrel": {"radius": 0.2, "height": 0.6},
+    "sandbag_stack": {"length": 0.8, "layers": 1},
+    "lamp": {"height": 2.0},
+    "rock": {"radius": 0.3},
+}
+BIGGEST = {
+    "crate": {"size": 3.0},
+    "barrel": {"radius": 0.8, "height": 2.0},
+    "sandbag_stack": {"length": 6.0, "layers": 3},
+    "lamp": {"height": 8.0},
+    "rock": {"radius": 3.0},
+}
+
+
+def _middle(name):
+    return {k: (SMALLEST[name][k] + BIGGEST[name][k]) / 2 for k in SMALLEST[name]}
+
+
 @pytest.mark.parametrize("theme", sorted(THEMES))
-def test_reach_holds_at_the_largest_sizes_and_every_turn(theme):
-    biggest = {
-        "crate": {"size": 1.6},
-        "barrel": {"radius": 0.45, "height": 1.2},
-        "sandbag_stack": {"length": 3.0, "layers": 3},
-        "lamp": {"height": 5.0},
-        "rock": {"radius": 1.5},
-    }
-    for name, size in biggest.items():
+@pytest.mark.parametrize("name", sorted(BIGGEST))
+def test_reach_holds_at_every_size_and_turn(theme, name):
+    for size in (SMALLEST[name], _middle(name), BIGGEST[name]):
         for variant in (p["variant"] for p in EXAMPLES[name]):
             for deg in range(0, 360, 45):
                 for seed in range(5):
                     params = {"x": 100, "y": 100, "rotation_deg": deg, "variant": variant, **size}
+                    if "layers" in params:
+                        params["layers"] = int(params["layers"])
                     shapes = PROPS[name].run(THEMES[theme], params, seed=seed)
-                    assert _reach(shapes, 100, 100) <= PROP_REACH_M[name], (name, variant, deg)
+                    assert _reach(shapes, 100, 100) <= reach_m(name, params), (name, variant, deg)
+
+
+def test_the_listed_reach_is_the_reach_of_the_largest_size():
+    for name, size in BIGGEST.items():
+        assert PROP_REACH_M[name] == pytest.approx(reach_m(name, size), abs=0.005)
+
+
+def test_a_small_prop_reaches_less_than_a_big_one():
+    for name in BIGGEST:
+        assert reach_m(name, SMALLEST[name]) < reach_m(name, BIGGEST[name])
 
 
 def test_seeds_change_the_rock_shape():
@@ -121,7 +147,7 @@ def test_seeds_change_the_rock_shape():
     ("name", "bad"),
     [
         ("crate", {"size": 0.1}),
-        ("crate", {"size": 2.0}),
+        ("crate", {"size": 3.5}),
         ("crate", {"variant": "round"}),
         ("crate", {"x": -1}),
         ("crate", {"x": 501}),
@@ -130,14 +156,14 @@ def test_seeds_change_the_rock_shape():
         ("crate", {"colour": "red"}),
         ("crate", {"size": "1.0"}),
         ("barrel", {"radius": 0.1}),
-        ("barrel", {"height": 2.0}),
+        ("barrel", {"height": 2.5}),
         ("sandbag_stack", {"layers": 4}),
         ("sandbag_stack", {"layers": 0}),
         ("sandbag_stack", {"layers": 1.5}),
-        ("sandbag_stack", {"length": 5.0}),
+        ("sandbag_stack", {"length": 7.0}),
         ("lamp", {"height": 1.0}),
-        ("lamp", {"height": 6.0}),
-        ("rock", {"radius": 3.0}),
+        ("lamp", {"height": 9.0}),
+        ("rock", {"radius": 3.5}),
         ("rock", {"variant": "pebble"}),
     ],
 )

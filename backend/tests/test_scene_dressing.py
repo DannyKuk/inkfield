@@ -150,7 +150,7 @@ def test_every_kept_prop_passes_the_placement_check(cfg, placement):
 
 
 def test_a_prop_overlapping_an_earlier_one_is_refused(cfg, placement):
-    close = ("crate", {**CRATE[1], "x": 71.5})  # 1.5 m from the barrel; reaches 0.97 + 1.23
+    close = ("crate", {**CRATE[1], "x": 71.5})  # 1.5 m from the barrel; closer than their reaches
     out, fake = run(cfg, placement, [asks(BARREL, close), AIMessage("ok")])
     assert [p["name"] for p in out.props] == ["barrel"]
     assert out.refused[0]["reason"] == "overlaps_prop"
@@ -158,7 +158,7 @@ def test_a_prop_overlapping_an_earlier_one_is_refused(cfg, placement):
 
 
 def test_bad_params_and_unknown_tools_answer_an_error_and_place_nothing(cfg, placement):
-    too_big = ("crate", {**CRATE[1], "size": 3.0})
+    too_big = ("crate", {**CRATE[1], "size": 3.5})
     extra = ("barrel", {**BARREL[1], "colour": "red"})
     negative = ("lamp", {**LAMP[1], "x": -1.0})
     script = [asks(too_big, extra, negative, ("wall", {"a": [0, 0], "b": [1, 1]})), AIMessage("")]

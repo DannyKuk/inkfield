@@ -85,7 +85,7 @@ def duel_text(far: Duel, cfg: dict) -> str:
     seen = far.seen_m
     return (
         f"Both teams' ways to X see each other across X from {cfg['min_line_m']:g} m or more "
-        f"(A for {seen['A']:g} m of its walk, B for {seen['B']:g} m, "
+        f"(A for {seen['A']:g} m of its walk, B for {seen['B']:g} m, "  # not-a-prompt: user text
         f"longest line {far.longest_m:.1f} m). Fights start there, far from X. "
         "Hide one way from the other near X, with a full cover or a wall."
     )

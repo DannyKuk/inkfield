@@ -103,6 +103,7 @@ Option (a card; every change is of the round's kind, [actions](decisions/fix-rou
 | `capped` | boolean | The bots stopped at their time budget because the rounds ran long, so the re-test played fewer rounds |
 | `rounds_played` | number or null | Bot rounds per arrangement the re-test played; a capped option has fewer than asked |
 | `fixes` | list of numbers | Ids of the rules that fail now and hold after the change |
+| `breaks` | list of numbers | Ids of the rules that pass now and fail after the change, must and suggestions; absent in older runs |
 | `borderline` | boolean | The re-test is fair or unfair, but another playtest could say the opposite (see [fix rounds](decisions/fix-rounds.md#a-share-near-the-fair-line-says-borderline-587)); a label, it changes no decision. Older questions lack it |
 | `reason` | string | One plain sentence on why this change helps |
 

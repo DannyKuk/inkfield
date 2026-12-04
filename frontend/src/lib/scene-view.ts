@@ -34,22 +34,45 @@ export function noteColumn(width: number): number {
   return width >= 2 * NOTE_COLUMN_PX ? NOTE_COLUMN_PX : 0;
 }
 
-/** Pixels along the panel's edges that the model keeps clear of: the notes column, the toolbar, the hint. */
+/** What the model keeps clear of (px): the toolbar and hint, and the floating sheets at the sides when they are measured. */
+export interface Frame {
+  top: number;
+  bottom: number;
+  left?: number;
+  right?: number;
+}
+
+/** Pixels along the panel's edges that the model keeps clear of: the sheets, the notes column, the toolbar, the hint. */
 export interface Bands {
+  /** The left sheet, or the notes column if that is wider: what the fit keeps free. */
   left: number;
+  /** The left sheet alone: free of the model whether or not the notes list shows. */
+  sheetLeft: number;
+  right: number;
   top: number;
   bottom: number;
 }
 
-/** The bands a panel this size can spare: the column if it is wide enough, the top and bottom if half its height stays free. */
-export function freeBands(width: number, height: number, wanted: { top: number; bottom: number }): Bands {
+// Sheets that leave less than this of the panel's width are ignored: a view that thin is not worth fitting.
+const MIN_FREE_PX = 200;
+
+/** The bands a panel this size can spare: the sheets and the column if they leave room, the top and bottom if half its height stays free. */
+export function freeBands(width: number, height: number, wanted: Frame): Bands {
   const roomy = height - wanted.top - wanted.bottom >= height / 2;
-  return { left: noteColumn(width), top: roomy ? wanted.top : 0, bottom: roomy ? wanted.bottom : 0 };
+  const sheets = width - (wanted.left ?? 0) - (wanted.right ?? 0) >= MIN_FREE_PX;
+  const sheetLeft = sheets ? (wanted.left ?? 0) : 0;
+  return {
+    left: Math.max(noteColumn(width), sheetLeft),
+    sheetLeft,
+    right: sheets ? (wanted.right ?? 0) : 0,
+    top: roomy ? wanted.top : 0,
+    bottom: roomy ? wanted.bottom : 0,
+  };
 }
 
 /** How far the picture moves (px, right and down) so the camera's target is in the middle of the free part. */
 export function pictureShift(bands: Bands, columnShown: boolean): { x: number; y: number } {
-  return { x: columnShown ? bands.left / 2 : 0, y: (bands.top - bands.bottom) / 2 };
+  return { x: ((columnShown ? bands.left : bands.sheetLeft) - bands.right) / 2, y: (bands.top - bands.bottom) / 2 };
 }
 
 const corner = new Vector3();
@@ -68,7 +91,7 @@ export function fitsInside(box: Box3, pose: Pose, width: number, height: number,
         corner.set(x, y, z).project(camera);
         const px = ((corner.x + 1) / 2) * width;
         const py = ((1 - corner.y) / 2) * height;
-        if (px < bands.left || px > width || py < bands.top || py > height - bands.bottom) return false;
+        if (px < bands.left || px > width - bands.right || py < bands.top || py > height - bands.bottom) return false;
       }
   return true;
 }
@@ -78,7 +101,7 @@ export function fitsInside(box: Box3, pose: Pose, width: number, height: number,
  * is inside the panel minus its bands (with the picture shifted as `pictureShift` says).
  */
 export function framedPose(box: Box3, width: number, height: number, bands: Bands, top = false): Pose {
-  const aspect = (width - bands.left) / Math.max(height, 1);
+  const aspect = (width - bands.left - bands.right) / Math.max(height, 1);
   const start = top ? topPose(box, aspect) : orbitPose(box, aspect);
   const away = start.position.clone().sub(start.target);
   let pose = start;

@@ -1,12 +1,12 @@
 # Support takes its own lane: which rule? (2026-12-04, #635)
 
-**Support walking with its flankers, when their route is distinct from the rush lane, spreads the kills the most for the least swing. On the four samples where rounds don't end at the spawns, the top two kill spots fall from 59–66 % to 44–51 %, and kills within 8 m of X rise on three of them. The digital sample stays fair: 49.4 → 47.5 % over 4 seeds, lowest likely range 45.3 %. Paper doesn't move. Whiteboard-round-3 reads 50 % instead of 58.5 %. Maps with one way to X play the same rounds as before.**
+**Proposed: support walks with its flankers when their route is distinct from the rush lane. On the four samples where rounds don't end at the spawns, the top two kill spots fall from 59–66 % to 44–51 %, and kills within 8 m of X rise on three of them. It adds no number and no random draw, maps with one way to X play the same rounds as before, and no length cap flips between versions. The digital sample stays fair (49.4 → 47.5 % over 4 seeds) but reads borderline at 2 of 4 seeds. Paper doesn't move. Whiteboard-round-3 reads 50 % instead of 58.5 %.**
 
 Bots only, no model calls. Prototype (`play.py`, `support.py`), not the app's bots: production code is unchanged and only imported. It builds on the flank-mix prototype (`../2026-12-flank-mix/routes.py`: islands, "distinct", the flankers' two routes, T = 0.07). Every rule plays the same seeds on the same 16 versions as `playtest.run` (placements and #647's nudges), 4000 rounds per side. `main` reproduces `playtest.run` exactly (`check_main.py`).
 
 ## Today
 
-Support walks the "careful" lane (cost 1 + 2 × openness). On all nine maps measured it is the rush lane, cell for cell: a median of 0.0 m apart (`results/lanes*.txt`). So 3 or 4 of 5 bots walk one lane.
+Support walks the "careful" lane (cost 1 + 2 × openness). On all nine maps measured it runs a median of 0.0 m from the rush lane (`results/lanes*.txt`). So in the default and rush plans 3 or 4 of 5 bots walk one lane (2 in the split plan).
 
 ## The rules tried
 
@@ -41,7 +41,7 @@ Spots are 4 m circles taken greedily (a kill counts once). `main` on whiteboard-
 | Planted, X near B | 67 / 66 / 72 % | 52 / 51 / 51 % | 18.1 / 16.1 / 12.7 % (16.3 → 12.5) | 15.5 → 15.0 s |
 | One door, one door + pillar, open + crate, open + pillar | unchanged | unchanged | the same rounds as `mix` | unchanged |
 
-- **Digital, 4 seeds** (`results/digital-seeds.md`): mix 50.0 / 49.3 / 49.2 / 49.2 %, with 47.8 / 46.4 / 48.0 / 47.7 %. The likely range's lowest end is 45.3 %, so no reading turns borderline.
+- **Digital, 4 seeds** (`results/digital-seeds.md`, `results/verdicts.md`): mix 50.0 / 49.3 / 49.2 / 49.2 %, with 47.8 / 46.4 / 48.0 / 47.7 %. The pooled likely range stays above 45 % (lowest end 45.3 %). But team A's bar with the sides swapped reads 53.5 and 54.5 % at seeds 0 and 1, and its 95 % range reaches 55 %, so the app would say fair (borderline) there. Under the mix alone it is never borderline; `own` and `other-cap` are borderline at the same seeds or more (`own` unfair at seed 2).
 - **Paper's rounds end at the spawns' standoff**, so no rule moves it.
 - **Why the others were dropped** (numbers at seed 0 unless said):
   - `other`: support alone on routes 1.6–1.8 × the rush lane swings the share. Whiteboard-round-3 69.0 %, arena 75.1 %.
@@ -56,6 +56,6 @@ Spots are 4 m circles taken greedily (a kill counts once). `main` on whiteboard-
 
 - `support.py`: support's candidate routes, using the flank-mix prototype's islands and "distinct".
 - `play.py`: plays every rule on the same seeds and versions, and writes raw rounds (`.npz`, several MB; kept out of the repo). `summary.py` makes the tables, `versions.py` counts the routes over the 16 versions.
-- `lanes.py`: each lane's length and distance from rush, as drawn. `median.py`: the 20 s test's setting. `check_main.py`: `main` against `playtest.run`. `sanity_maps.py`: writes the sanity tests' mirrored and planted maps.
+- `verdict.py`: the app's fair and borderline verdict per rule. `lanes.py`: each lane's length and distance from rush, as drawn. `median.py`: the 20 s test's setting. `check_main.py`: `main` against `playtest.run`. `sanity_maps.py`: writes the sanity tests' mirrored and planted maps.
 
 Run from anywhere with `./run.sh <script> …` (it changes to `backend/`, so paths are relative to `backend/`). Example: `./run.sh play.py tests/fixtures/arena.layout.json --rounds 4000 --seed 0 --out <scratch dir>`, then `./run.sh summary.py <scratch dir>/*.npz`. All nine maps at 4000 per side take about 35 s on 12 processes.

@@ -521,7 +521,7 @@ Band's arena is now about 2.6 CPU s an option (openness 0.3, hold spots 0.4, gri
 
 **Proposed, waiting for the user's OK.** No production code yet; it comes after #654 (the flank mix) merges.
 
-**Today:** support walks the "careful" lane, which is the rush lane cell for cell on all nine maps measured. So 3 or 4 of a team's 5 bots meet the enemy at one spot.
+**Today:** support walks the "careful" lane, a median of 0.0 m from the rush lane on all nine maps measured. So in the default and rush plans 3 or 4 of a team's 5 bots meet the enemy at one spot (2 in the split plan).
 
 **Rule:** each round, support walks the same route as its team's flankers, if that route is distinct from the rush lane. Otherwise support walks today's lane.
 
@@ -559,7 +559,7 @@ Evidence and every number: [spike](../spikes/2026-12-support-lane/README.md).
 | Planted, X near B | 67 / 66 / 72 % | 52 / 51 / 51 % | 18.1 / 16.1 / 12.7 % (16.3 → 12.5) | 15.5 → 15.0 s |
 
 - **The kills spread** on the four samples whose rounds don't end at the spawns: the top two spots fall by 12 to 15 points, and kills near X rise on three of them. Paper's rounds end at the spawns' standoff, so nothing moves there.
-- **The digital sample stays fair:** 49.4 → 47.5 % over seeds 0–3. The lowest end of a likely range is 45.3 %, so no reading turns borderline.
+- **The digital sample stays fair but turns borderline at 2 of 4 seeds:** 49.4 → 47.5 % over seeds 0–3. The pooled share's likely range stays above 45 % (lowest end 45.3 %), but team A's bar with the sides swapped reads 53.5 and 54.5 % at seeds 0 and 1, and its range reaches 55 % (the app's [borderline](fix-rounds.md#a-share-near-the-fair-line-says-borderline-587)). Under the mix alone it is never borderline. The other rules that move support do the same or worse (its own route: unfair at seed 2).
 - **Tried and dropped** (spike README):
   - Support on the flank route the flankers didn't take: whiteboard-round-3 69 %, arena 75 %.
   - Support on the alternative as often as the flankers, never with them: whiteboard-sketch 77 %.
@@ -568,8 +568,8 @@ Evidence and every number: [spike](../spikes/2026-12-support-lane/README.md).
   - Support always with the flankers, without the distinct test: the open-pillar map's top two spots go from 66 to 79 %.
 
 **Open questions (recommended answers):**
-1. Is the rule above what "support takes its own lane" means? *Yes: it spreads the kills the most for the least swing, adds no number or random draw, and changes nothing where there is only one way to X.*
-2. Keep the test "the flankers' route is distinct from rush"? *Yes. Without it, support leaves the rush lane on one-way maps for a lane that isn't a different route; on the open-pillar map the top two spots go from 66 to 79 %. The test flips between versions on arena's team A (10 of 16) and X near B's team B (12 of 16). That is accepted: the 16 versions pool it, and on the nine maps it moves the shares by at most 0.6 points against no test.*
-3. Accept the verdict changes? *Yes. Whiteboard-round-3 moves from 58.5 % to 50.1 % (unfair to fair; the mix alone moved it from 54.5 to 58.5). Every rule without a long solo detour for support (this one, its own route, the 1.4 × cap) put it at 49.4–50.6 % at both seeds: the rushers' duel across X no longer decides as many rounds. Digital moves to 47.5 % and stays fair; arena (71 %) and whiteboard-sketch (70 %) stay unfair; paper is unchanged.*
-4. In the "split" plan, 3 of 5 bots walk the flank route. Keep that? *Yes for now. Plans were not measured apart, and this is no worse than today's 3 or 4 on the rush lane.*
-5. When and how to build it? *Right after #654 merges, next to the flank mix. Bot games re-record with no model calls. The recorded fix runs change: X near B moves from 16.1 to 12.7 %, no cover on A from 11.2 to 11.3 %, and paper not at all. If #654's re-record hasn't run yet, do one live re-record for both, with the cost stated first. The digital sample's median round in the 20 s test's setting drops from 22.5 to 20.5 s, inside the line by 0.5 s.*
+1. Is the rule above what "support takes its own lane" means? *Yes. It cuts the top two spots by 12 to 15 points. It adds no number and no random draw, and it changes nothing where there is only one way to X. The 20 s test still passes, and no length cap flips between versions. Some other rules spread the kills a little more on some maps (top 2 down to 42–46 %), but they swing the share by 8 to 11 points, put the digital sample nearer the edge, or have a length cap that flips between versions.*
+2. Keep the test "the flankers' route is distinct from rush"? *Yes. Without it, support leaves the rush lane on one-way maps for a lane that isn't a different route; on the open-pillar map the top two spots go from 66 to 79 %. The test flips between versions on arena's team A (10 of 16) and X near B's team B (12 of 16). That is accepted: the 16 versions pool it, and on the nine maps it moves the shares by at most 0.6 points against no test. Not measured on #641's grid of X positions.*
+3. Accept the verdict changes? *Yes. Whiteboard-round-3 moves from 58.5 % to 50.1 % (unfair to fair; the mix alone moved it from 54.5 to 58.5). Every rule without a long solo detour for support (this one, its own route, the 1.4 × cap) put it at 49.4–50.6 % at both seeds: the rushers' duel across X no longer decides as many rounds. Digital moves to 47.5 % and stays fair, but reads borderline at 2 of 4 seeds (the swapped bar near 55 %). Arena (71 %) and whiteboard-sketch (70 %) stay unfair, and paper is unchanged.*
+4. In the "split" plan, 3 of 5 bots walk the flank route (today 2 on rush and 2 on the flank route). Keep that? *Yes for now. Plans were not measured apart. The other two plans go from 3 or 4 bots on the rush lane to 2 or 3.*
+5. When and how to build it? *Right after #654 merges, next to the flank mix. Bot games re-record with no model calls. Assume all three recorded fix runs change. On their starting maps X near B moves from 16.1 to 12.7 % and no cover on A from 11.2 to 11.3 %. Paper doesn't move, but its runs' later maps were not played. If #654's re-record hasn't run yet, do one live re-record for both, with the cost stated first. The digital sample's median round in the 20 s test's setting drops from 22.5 to 20.5 s, inside the line by 0.5 s.*

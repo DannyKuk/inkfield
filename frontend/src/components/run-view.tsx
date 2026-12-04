@@ -13,6 +13,7 @@ import { StageTimeline } from "@/components/stage-timeline";
 import { ThreePanel } from "@/components/three-panel";
 import { WatchRound } from "@/components/watch-round";
 import type { ModelPreview } from "@/lib/card-preview";
+import { RuleLightProvider } from "@/lib/rule-light";
 import { createApi, type FixRoundQuestion, type OpeningsQuestion } from "@/lib/api";
 import { editLock } from "@/lib/editor/edit-lock";
 import { deriveFixRound } from "@/lib/fix-progress";
@@ -76,7 +77,7 @@ export function RunView({ runId }: { runId: string }) {
   const closeStage = useCallback(() => setOpenStage(null), []);
 
   return (
-    <>
+    <RuleLightProvider>
       <AppShell
         timeline={
           <>
@@ -166,6 +167,6 @@ export function RunView({ runId }: { runId: string }) {
           returnFocus={pillButton}
         />
       )}
-    </>
+    </RuleLightProvider>
   );
 }

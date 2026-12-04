@@ -5,14 +5,28 @@ import pytest
 from app.llm.cost import ledger_for
 from app.scene.dressing import TAG
 from app.scene.placement import Placement
-from app.scene.props import PROPS
+from app.scene.props import (
+    BARREL_RADIUS_M,
+    CRATE_SIZE_M,
+    LAMP_HEIGHT_M,
+    PROPS,
+    ROCK_RADIUS_M,
+    SANDBAG_LENGTH_M,
+)
 from app.scene.themes import THEMES
 from tests.record_scene_dressing import dress_sample, sample
 from tests.replay import replay_settings
 
+SIZE_LIMITS = {
+    "crate": ("size", CRATE_SIZE_M),
+    "barrel": ("radius", BARREL_RADIUS_M),
+    "sandbag_stack": ("length", SANDBAG_LENGTH_M),
+    "lamp": ("height", LAMP_HEIGHT_M),
+    "rock": ("radius", ROCK_RADIUS_M),
+}
 RECORDED = {  # sample: (kept by name, cost in USD)
-    "digital": ({"barrel": 12, "crate": 8, "lamp": 4}, 0.00184916),
-    "paper": ({"barrel": 12, "crate": 10, "lamp": 2}, 0.002391965),
+    "digital": ({"barrel": 7, "crate": 12, "lamp": 5}, 0.00177138),
+    "paper": ({"barrel": 8, "crate": 13, "lamp": 3}, 0.001754685),
 }
 
 
@@ -35,3 +49,17 @@ def test_the_recorded_dressing_replays_and_every_kept_prop_is_allowed(name, tmp_
     for prop in out.props:
         assert placement.check(prop["name"], prop["params"]).allowed
         assert PROPS[prop["name"]].run(THEMES[out.theme], prop["params"])
+
+
+@pytest.mark.parametrize("name", list(RECORDED))
+def test_the_recorded_props_are_big_ones(name, tmp_path):
+    out = dress_sample(name, replay_settings(data_dir=tmp_path))
+    big = [p for p in out.props if _is_big(p)]
+    assert len(big) >= 0.75 * len(out.props)
+
+
+def _is_big(prop) -> bool:
+    """In the upper half of its tool's size range."""
+    p, limits = prop["params"], SIZE_LIMITS[prop["name"]]
+    key, (lo, hi) = limits
+    return p[key] >= (lo + hi) / 2

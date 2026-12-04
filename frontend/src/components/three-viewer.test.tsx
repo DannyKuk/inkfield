@@ -16,12 +16,14 @@ vi.mock("@/components/three-scene", () => ({
     model,
     overlay,
     sky,
+    theme,
     mode,
     lockRef,
   }: {
     model: Object3D;
     overlay: Object3D | null;
     sky: string | null;
+    theme?: string | null;
     mode: string;
     lockRef: { current: (() => void) | null };
   }) => {
@@ -29,7 +31,7 @@ vi.mock("@/components/three-scene", () => ({
     seen.model = model;
     return (
       <div data-testid="scene">
-        {model.name} {sky ?? "clear"} {mode} {overlay?.name ?? "no-overlay"}
+        {model.name} {sky ?? "clear"} {mode} {overlay?.name ?? "no-overlay"} look:{theme ?? "none"}
       </div>
     );
   },
@@ -124,9 +126,11 @@ test("picking a themed look downloads it with progress while the ink model stays
   await settle(loads.list[0]);
   expect(screen.queryByText(/Loading the/)).not.toBeInTheDocument();
   expect(screen.getByTestId("scene")).toHaveTextContent("industrial.glb #111111 orbit");
+  expect(screen.getByTestId("scene")).toHaveTextContent("look:industrial");
 
   fireEvent.click(button("Ink"));
   expect(screen.getByTestId("scene")).toHaveTextContent("ink clear");
+  expect(screen.getByTestId("scene")).toHaveTextContent("look:none");
   expect(loads.list).toHaveLength(1);
 });
 

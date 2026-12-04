@@ -23,6 +23,7 @@ from app.scene.build import scene_spec
 from app.scene.dressing import Dressing
 from app.scene.runner import BlenderFailed, BlenderNotFound, find_blender
 from app.scene.themes import THEMES
+from app.scene.top_up import MIN_PROPS
 from app.settings import Settings
 from tests.replay import replay_settings
 
@@ -230,7 +231,7 @@ def test_the_recorded_props_stand_in_every_theme(tmp_path: Path, fake_blender: l
 
     assert run.status is RunStatus.DONE
     assert state["scene"]["dressing"] == {"props": 24, "note": None}
-    assert run.cost_usd == pytest.approx(0.00184916)  # the recorded dressing's spend
+    assert run.cost_usd == pytest.approx(0.00177138)  # the recorded dressing's spend
     shown, other = (
         prop_shapes(spec, layout, t)
         for (spec, _, _), t in zip(fake_blender, ("industrial", "desert"), strict=True)
@@ -297,8 +298,8 @@ def test_a_build_that_fails_or_is_cut_short_does_not_pay_for_the_dressing_again(
     assert run.status is RunStatus.DONE
     calls = CallStore(settings.runs_dir / "runs.sqlite").calls(run.id)
     assert len(calls) == 2  # the recorded dressing's two requests, asked once
-    assert run.cost_usd == pytest.approx(0.00184916)
-    assert state["cost_usd"] == pytest.approx(0.00184916)  # counted once in the state too
+    assert run.cost_usd == pytest.approx(0.00177138)
+    assert state["cost_usd"] == pytest.approx(0.00177138)  # counted once in the state too
     assert state["scene"]["dressing"] == {"props": 24, "note": None}
     assert len(prop_shapes(specs[0], layout, "industrial")) > 24  # the failed try had them too
     assert specs[1].primitives == specs[0].primitives  # the same props, built again
@@ -358,6 +359,27 @@ def test_a_dressing_that_stopped_part_way_is_dropped_whole(
         "note": "The scene has no props: the model call failed (X).",  # one full stop
     }
     assert prop_shapes(fake_blender[0][0], layout, "industrial") == []
+
+
+def test_a_sparse_dressing_is_topped_up_in_every_theme(
+    tmp_path: Path, fake_blender: list, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    crate = {"x": 82.0, "y": 46.0, "rotation_deg": 0.0, "size": 0.5, "variant": "plain"}
+    monkeypatch.setattr(
+        "app.agent.scene_stage.dress",
+        lambda *a, **k: Dressing(
+            "industrial", [{"name": "crate", "params": crate}], [], 0.001, 1, 1
+        ),
+    )
+    layout = layout_with(None)
+    _, _, state = run_to_the_end(dressed_settings(tmp_path), layout)
+
+    assert state["scene"]["dressing"] == {"props": MIN_PROPS, "note": None}
+    shown, other = (
+        prop_shapes(spec, layout, t)
+        for (spec, _, _), t in zip(fake_blender, ("industrial", "desert"), strict=True)
+    )
+    assert shown and {s.name for s in shown} == {s.name for s in other}  # bags differ in size
 
 
 def test_an_answer_with_no_usable_prop_leaves_a_bare_scene(

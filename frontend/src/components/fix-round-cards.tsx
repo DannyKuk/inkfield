@@ -137,7 +137,7 @@ function Key({ children }: { children: ReactNode }) {
   return (
     <kbd
       aria-hidden
-      className="hidden rounded-sm border border-current/40 px-1 font-mono text-[11px] leading-4 opacity-80 sm:inline"
+      className="hidden rounded-sm border border-current/40 px-1 font-mono text-[0.6875rem] leading-4 opacity-80 sm:inline"
     >
       {children}
     </kbd>
@@ -238,8 +238,8 @@ export function FixRoundCards({
           {problem ? (
             <Alert variant={question.problem === "failed" ? "destructive" : "default"}>
               <CircleAlertIcon aria-hidden />
-              <AlertTitle>{problem.title}</AlertTitle>
-              <AlertDescription>{problem.text}</AlertDescription>
+              <AlertTitle>{question.question || problem.title}</AlertTitle>
+              <AlertDescription>{("sample" in question && question.sample) || problem.text}</AlertDescription>
             </Alert>
           ) : cards ? (
             <ul

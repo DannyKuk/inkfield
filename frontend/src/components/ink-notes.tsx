@@ -24,7 +24,7 @@ function lightHandlers(id: number, onLight?: Light) {
 }
 
 /**
- * The handwritten notes as one list on a paper card: a line per failed rule (a coloured bar: red must, amber
+ * The handwritten notes as one list on a paper card, only where the Rules list is not on screen (fullscreen, a narrow window): a line per failed rule (a coloured bar: red must, amber
  * suggest). Each line is a button; pointing at it or focusing it lights its dots, clicking picks the rule.
  */
 export function NoteList({
@@ -86,7 +86,7 @@ export function RuleDot({
 }: {
   dot: InkDot;
   picked: boolean;
-  /** Its line in the list has the pointer or focus. */
+  /** Its rule in the Rules list (or on the notes list) has the pointer or focus. */
   lit?: boolean;
   onPick?: (id: number) => void;
   onLight?: Light;
@@ -96,7 +96,8 @@ export function RuleDot({
     <button
       type="button"
       aria-pressed={picked}
-      aria-label={`Rule ${dot.id} is here (${dot.kind})`}
+      aria-label={`Rule ${dot.id} is here (${dot.kind}): ${dot.name}`}
+      title={`${dot.id}. ${dot.name}`}
       data-dot={dot.id}
       data-must={must}
       data-lit={lit}

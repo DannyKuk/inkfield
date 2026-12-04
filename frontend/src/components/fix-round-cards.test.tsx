@@ -325,6 +325,18 @@ test("a round that could not finish says so, keeps the map, and offers Try again
   expect(onAnswer.mock.calls).toEqual([["retry"], [round1.skip]]);
 });
 
+test("a stub failed round is marked as a sample, a real one keeps its text", () => {
+  const sample = "No model call failed. This stub round is made to fail once so the screen can be shown; Try again gives the cards.";
+  show({ ...failedRound, question: "Sample: this stub round fails on purpose", sample });
+  expect(screen.getByText("Sample: this stub round fails on purpose")).toBeInTheDocument();
+  expect(screen.getByText(sample)).toBeInTheDocument();
+  expect(screen.queryByText(/a model call failed/)).not.toBeInTheDocument();
+  cleanup();
+  show(failedRound);
+  expect(screen.getByText("This round couldn't finish")).toBeInTheDocument();
+  expect(screen.getByText(/for example a model call failed/)).toBeInTheDocument();
+});
+
 test("no safe change offers Skip only", () => {
   const onAnswer = show(noSafe);
   expect(screen.getByText("No safe change found in this round")).toBeInTheDocument();

@@ -31,6 +31,7 @@ export function inkNoteLines(rules: readonly RuleResult[] | undefined): InkNoteL
 export interface InkDot {
   key: string;
   id: number;
+  name: string;
   kind: RuleResult["kind"];
   x: number;
   y: number;
@@ -47,6 +48,7 @@ export function inkDots(rules: readonly RuleResult[] | undefined, size: readonly
   return planRuleMarks(rules ?? [], radiusM, { size }).badges.map(({ rule, at }, i) => ({
     key: `dot-${rule.id}-${i}`,
     id: rule.id,
+    name: rule.name,
     kind: rule.kind,
     x: at[0],
     y: at[1],

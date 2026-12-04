@@ -73,8 +73,8 @@ test("pressing a line or a dot does not start an orbit drag", () => {
   expect(outer).not.toHaveBeenCalled();
 });
 
-const DOT: InkDot = { key: "dot-9-0", id: 9, kind: "must", x: 50, y: 20 };
-const SOFT: InkDot = { key: "dot-4-0", id: 4, kind: "suggest", x: 40, y: 30 };
+const DOT: InkDot = { key: "dot-9-0", id: 9, name: "Passages wide enough", kind: "must", x: 50, y: 20 };
+const SOFT: InkDot = { key: "dot-4-0", id: 4, name: "Cover", kind: "suggest", x: 40, y: 30 };
 
 test("a dot is the rule's number in a badge like the 2D map's: solid red for a must, dashed amber for a suggestion", () => {
   render(
@@ -83,11 +83,11 @@ test("a dot is the rule's number in a badge like the 2D map's: solid red for a m
       <RuleDot dot={SOFT} picked={false} />
     </>,
   );
-  const must = screen.getByRole("button", { name: "Rule 9 is here (must)" });
+  const must = screen.getByRole("button", { name: "Rule 9 is here (must): Passages wide enough" });
   expect(must).toHaveTextContent("9");
   expect(must).toHaveClass("border-destructive", "bg-card", "font-mono");
   expect(must).not.toHaveClass("border-dashed");
-  expect(screen.getByRole("button", { name: "Rule 4 is here (suggest)" })).toHaveClass("border-should", "border-dashed");
+  expect(screen.getByRole("button", { name: "Rule 4 is here (suggest): Cover" })).toHaveClass("border-should", "border-dashed");
 });
 
 test("clicking a dot picks its rule; a picked dot is tinted and says so", () => {
@@ -143,4 +143,9 @@ test("a dot placed by the scene keeps its place when the pick changes; the layer
   expect(boxes.current.get("dot-9-0")!.style.transform).toBe("translate(120px, 80px)");
   expect(screen.getByTestId("ink-dots")).toHaveClass("pointer-events-none");
   expect(screen.getByRole("button")).toHaveClass("pointer-events-auto");
+});
+
+test("a dot names its rule in a tooltip, so a mouse user sees it before clicking", () => {
+  render(<RuleDot dot={DOT} picked={false} />);
+  expect(screen.getByRole("button")).toHaveAttribute("title", "9. Passages wide enough");
 });

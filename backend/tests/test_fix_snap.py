@@ -14,7 +14,7 @@ from app.fixes.cards import card
 from app.fixes.rank import BotRound
 from app.fixes.snap import OUT_OF_BUDGET, RuleRuns, Snapped, snap
 from app.fixes.validate import SpotRefused, validated
-from app.layout import Layout
+from app.layout import Layout, Wall
 from app.rules.base import check
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -262,3 +262,17 @@ def test_on_a_large_map_nothing_snaps_and_refused_variants_come_back_from_the_po
     assert refusals == ["spawn B is 1.45 m from wall 8; a moved spawn or X needs 2 m", None]
     assert played[(1, 0)] == (57.5, 30.1)
     assert (57.5, 29.1) not in played.values()  # the variant 1 m up, refused
+
+
+@pytest.mark.parametrize("b_y", [34.0, 33.0])
+def test_a_snap_never_leaves_a_one_metre_wall_standing_alone(b_y):
+    # A 1 m return on a 2 m wall, too near spawn B.
+    markers = {"spawn_a": (5.0, 55.0), "spawn_b": (35.0, b_y), "objective": (60.0, 50.0)}
+    wall = Wall(a=(34.0, 30.0), b=(36.0, 30.0))
+    where = Layout(version=1, size_m=(80.0, 60.0), walls=[wall], covers=[], markers=markers)
+    got = attempt(where, 4, {"action": "add_wall", "a": [35.0, 30.0], "b": [35.0, 31.0]})
+    if b_y == 34.0:  # moved 1.2 m along itself it still touches the wall
+        (moved,) = snapped(got).actions
+        assert dist(moved.a, moved.b) == pytest.approx(1.0) and moved.b[1] == pytest.approx(29.8)
+    else:  # the only spots clear of B leave it alone, which the round refuses
+        assert isinstance(got, str)

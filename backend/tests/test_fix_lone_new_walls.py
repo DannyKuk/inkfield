@@ -269,7 +269,7 @@ def test_a_refused_short_wall_is_listed_with_its_own_reason():
     )
 
 
-def test_row_7_screens_lone_and_short_are_offered_lengthened_as_tenths():
+def test_the_maps_screen_is_grown_as_a_round_grows_it_and_printed_in_tenths():
     # The map text offers a screen a round would not change.
     where = layout()
     screens = describe._Screens(RuleContext(where))

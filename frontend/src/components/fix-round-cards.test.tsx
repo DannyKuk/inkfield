@@ -417,6 +417,24 @@ test("the numbers behind the short line sit behind a Details fold", () => {
   expect(screen.getByText(/62%/)).toBeInTheDocument();
 });
 
+const tried = [
+  { idea: "Move the cover right of X left by 1.2 m", code: "keep_out", reason: "Refused: the changed cover right of X would sit 3.1 m from X, under the 4 m minimum." },
+  { idea: "Add a low cover 2 x 2 m, 7 m from spawn B", code: "no_better", reason: "Tested with the bots: no better than now (no fewer failing rules, under 3 points fairer)." },
+];
+
+test("a round with no safe change says what the agent tried and why each was refused", () => {
+  show({ ...noSafe, tried, tried_more: 2 });
+  const fold = screen.getByText("What the agent tried").closest("details");
+  expect(fold).not.toHaveAttribute("open");
+  expect(fold).toHaveTextContent("would sit 3.1 m from X, under the 4 m minimum");
+  expect(fold).toHaveTextContent("and 2 more ideas");
+});
+
+test("a question from before the ideas were kept shows no fold", () => {
+  show(noSafe);
+  expect(screen.queryByText("What the agent tried")).not.toBeInTheDocument();
+});
+
 // Keys. jsdom does not turn Enter into a click, so Enter is checked as focus on Approve (the native click).
 const press = (key: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(document.body, { key, ...init });
 

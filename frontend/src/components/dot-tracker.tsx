@@ -4,7 +4,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, type MutableRefObject } from "react";
 import { Vector3, type Camera, type PerspectiveCamera } from "three";
 import type { InkDot } from "@/lib/ink-notes";
-import { freeBands, pictureShift } from "@/lib/scene-view";
+import { freeBands, pictureShift, type Frame } from "@/lib/scene-view";
 
 const point = new Vector3();
 
@@ -44,21 +44,21 @@ export function DotTracker({ dots, boxes }: { dots: readonly InkDot[]; boxes: Mu
 
 /**
  * Shifts the camera's picture without moving the camera (so orbiting still turns about the model): centred in the
- * panel minus the toolbar and hint bands, and minus the notes list's column while `columnShown`.
+ * panel minus the toolbar and hint bands and the floating sheets, and minus the notes list's column while `columnShown`.
  */
-export function ViewOffset({ frame, columnShown }: { frame: { top: number; bottom: number }; columnShown: boolean }) {
+export function ViewOffset({ frame, columnShown }: { frame: Frame; columnShown: boolean }) {
   const camera = useThree((state) => state.camera) as PerspectiveCamera;
   const width = useThree((state) => state.size.width);
   const height = useThree((state) => state.size.height);
   const invalidate = useThree((state) => state.invalidate);
-  const { top, bottom } = frame;
+  const { top, bottom, left, right } = frame;
   useLayoutEffect(() => {
     if (!camera.isPerspectiveCamera) return;
-    const shift = pictureShift(freeBands(width, height, { top, bottom }), columnShown);
+    const shift = pictureShift(freeBands(width, height, { top, bottom, left, right }), columnShown);
     if (shift.x || shift.y) camera.setViewOffset(width, height, -shift.x, -shift.y, width, height);
     else camera.clearViewOffset();
     invalidate();
-  }, [camera, width, height, top, bottom, columnShown, invalidate]);
+  }, [camera, width, height, top, bottom, left, right, columnShown, invalidate]);
   useLayoutEffect(
     () => () => {
       if (camera.isPerspectiveCamera) camera.clearViewOffset();

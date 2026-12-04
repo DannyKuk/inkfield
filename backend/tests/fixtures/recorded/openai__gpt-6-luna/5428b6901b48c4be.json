@@ -2,26 +2,26 @@
   "label": "openai__gpt-6-luna-5428b6901b48c4be",
   "model": "openai/gpt-6-luna",
   "key": "5428b6901b48c4be",
-  "seconds": 14.3,
+  "seconds": 10.5,
   "usage": {
     "prompt_tokens": 3293,
-    "completion_tokens": 1782,
-    "total_tokens": 5075,
-    "cost": 0.00130255,
+    "completion_tokens": 1304,
+    "total_tokens": 4597,
+    "cost": 0.000936705,
     "is_byok": false,
     "prompt_tokens_details": {
-      "cached_tokens": 0,
-      "cache_write_tokens": 3290,
+      "cached_tokens": 1103,
+      "cache_write_tokens": 2187,
       "audio_tokens": 0,
       "video_tokens": 0
     },
     "cost_details": {
-      "upstream_inference_cost": 0.00130255,
-      "upstream_inference_prompt_cost": 0.00041155,
-      "upstream_inference_completions_cost": 0.000891
+      "upstream_inference_cost": 0.000936705,
+      "upstream_inference_prompt_cost": 0.000284705,
+      "upstream_inference_completions_cost": 0.000652
     },
     "completion_tokens_details": {
-      "reasoning_tokens": 1718,
+      "reasoning_tokens": 1242,
       "image_tokens": 0,
       "audio_tokens": 0
     }
@@ -272,7 +272,7 @@
     },
     "response": {
       "object": "chat.completion",
-      "created": 1796233975,
+      "created": 1796394559,
       "model": "openai/gpt-6-luna",
       "provider": "OpenAI",
       "system_fingerprint": null,
@@ -295,7 +295,7 @@
                 "id": "call_1",
                 "function": {
                   "name": "rule_check",
-                  "arguments": "{\"actions\":\"[{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"a\\\",\\\"to\\\":{\\\"x\\\":12.5,\\\"y\\\":18}},{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"b\\\",\\\"to\\\":{\\\"x\\\":58,\\\"y\\\":30}}]\"}"
+                  "arguments": "{\"actions\":\"[{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"a\\\",\\\"to\\\":{\\\"x\\\":13,\\\"y\\\":22}},{\\\"action\\\":\\\"move_spawn\\\",\\\"spawn\\\":\\\"b\\\",\\\"to\\\":{\\\"x\\\":57,\\\"y\\\":34}}]\"}"
                 }
               }
             ],
@@ -306,7 +306,8 @@
                 "index": 0
               },
               {
-                "type": "reasoning.encrypted",
+                "type": "reasoning.summary",
+                "summary": "**Evaluating spawn positions and movement**\n\nI\u2019m working on the spawn locations for A and B at coordinates x47,34. I need to consider visibility based on rules about walls\u2014maybe rule 3? I\u2019m thinking about wall structures that could block views. Moving A to x18,17 seems tricky due to wall screens. I might check the tools for exact rules. For now, I\u2019ll have B move to x57,34 and A to x13,22, calculating distances to ensure they meet the requirements.",
                 "format": "openai-responses-v1",
                 "index": 1
               },
@@ -326,23 +327,23 @@
       ],
       "usage": {
         "prompt_tokens": 3293,
-        "completion_tokens": 1782,
-        "total_tokens": 5075,
-        "cost": 0.00130255,
+        "completion_tokens": 1304,
+        "total_tokens": 4597,
+        "cost": 0.000936705,
         "is_byok": false,
         "prompt_tokens_details": {
-          "cached_tokens": 0,
-          "cache_write_tokens": 3290,
+          "cached_tokens": 1103,
+          "cache_write_tokens": 2187,
           "audio_tokens": 0,
           "video_tokens": 0
         },
         "cost_details": {
-          "upstream_inference_cost": 0.00130255,
-          "upstream_inference_prompt_cost": 0.00041155,
-          "upstream_inference_completions_cost": 0.000891
+          "upstream_inference_cost": 0.000936705,
+          "upstream_inference_prompt_cost": 0.000284705,
+          "upstream_inference_completions_cost": 0.000652
         },
         "completion_tokens_details": {
-          "reasoning_tokens": 1718,
+          "reasoning_tokens": 1242,
           "image_tokens": 0,
           "audio_tokens": 0
         }

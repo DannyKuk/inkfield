@@ -207,3 +207,8 @@ test("without a handler the stages stay plain", () => {
   render(<StageTimeline events={[started("read"), finished("read")]} state="open" />);
   expect(screen.queryByRole("button")).not.toBeInTheDocument();
 });
+
+test("the lines under the stages are small cards, since the strip floats over the model", () => {
+  render(<StageTimeline events={[]} state="reconnecting" />);
+  expect(screen.getByText("Connection lost, reconnecting…").closest("p")).toHaveClass("bg-card", "border");
+});

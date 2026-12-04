@@ -22,6 +22,14 @@
     },
     "4": {
       "problem": "no_safe_change",
+      "tried": [
+        {"idea": "Add a 4 m wall, 3.1 m from X", "code": "keep_out", "reason": "Refused: the new wall would sit 3.1 m from X, under the 4 m minimum."},
+        {"idea": "Shorten the wall above X by 3 m", "code": "keep_out", "reason": "Refused: the changed wall above X would sit 2.3 m from X, under the 4 m minimum."},
+        {"idea": "Open a 2 m gap in the wall above X", "code": "no_better", "reason": "Tested with the bots: no better than now (no fewer failing rules, under 3 points fairer)."},
+        {"idea": "Remove the low cover right of X", "code": "no_better", "reason": "Tested with the bots: no better than now (no fewer failing rules, under 3 points fairer)."},
+        {"idea": "Remove the wall left of spawn B", "code": "breaks_rule", "reason": "Refused: it would break the rule \u201cX has cover\u201d, which passes now."}
+      ],
+      "tried_more": 2,
       "options": []
     }
   }

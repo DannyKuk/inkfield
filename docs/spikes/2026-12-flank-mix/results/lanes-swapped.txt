@@ -1,0 +1,12 @@
+X=[40.307, 33.093] with none    lanes from X=[40.307, 32.843]: spawn_a  52.0 % [50.9-53.1]  normal  51.4  swapped  52.6
+X=[40.307, 33.093] with rush    lanes from X=[40.307, 32.843]: spawn_a  52.0 % [50.9-53.1]  normal  51.4  swapped  52.6
+X=[40.307, 33.093] with support lanes from X=[40.307, 32.843]: spawn_a  52.0 % [50.9-53.1]  normal  51.4  swapped  52.6
+X=[40.307, 33.093] with flank   lanes from X=[40.307, 32.843]: spawn_a  48.3 % [47.2-49.4]  normal  47.8  swapped  48.7
+X=[40.307, 33.093] with hold    lanes from X=[40.307, 32.843]: spawn_a  52.0 % [50.9-53.1]  normal  51.4  swapped  52.6
+X=[40.307, 33.093] with all     lanes from X=[40.307, 32.843]: spawn_a  48.3 % [47.2-49.4]  normal  47.8  swapped  48.7
+X=[39.807, 32.593] with none    lanes from X=[40.057, 32.593]: spawn_a  58.4 % [57.4-59.5]  normal  58.0  swapped  58.9
+X=[39.807, 32.593] with rush    lanes from X=[40.057, 32.593]: spawn_a  58.4 % [57.4-59.5]  normal  58.0  swapped  58.9
+X=[39.807, 32.593] with support lanes from X=[40.057, 32.593]: spawn_a  58.4 % [57.4-59.5]  normal  58.0  swapped  58.9
+X=[39.807, 32.593] with flank   lanes from X=[40.057, 32.593]: spawn_a  47.0 % [45.9-48.1]  normal  46.6  swapped  47.4
+X=[39.807, 32.593] with hold    lanes from X=[40.057, 32.593]: spawn_a  58.4 % [57.4-59.5]  normal  58.0  swapped  58.9
+X=[39.807, 32.593] with all     lanes from X=[40.057, 32.593]: spawn_a  47.0 % [45.9-48.1]  normal  46.6  swapped  47.4

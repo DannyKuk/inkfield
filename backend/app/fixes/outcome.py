@@ -15,6 +15,7 @@ from app.rules.base import RuleResult
 FAR_POINTS: float = load_config()["fairness"]["far_points"]
 _EPS = 1e-9  # a share of 0.65 is 15 points from 0.5, not 15.000000000000002
 LAST_ROUND = 4
+COVER_ROUND = 3  # the round that adds cover
 FAIRNESS_RULE_ID = 12  # the goal's fairness part, named like a rule in the UI
 FAIRNESS_RULE_NAME = "Bots say fair"  # its name there
 REASONS_CAP = 2  # failing rules that get their own reason, so the line stays short
@@ -25,8 +26,6 @@ ROUNDS = {
     3: ("cover", "add, shrink or move cover"),
     4: ("the structure", "add, shorten or remove walls, open a gap or remove cover"),
 }
-WALL_ONLY = "or close it with a wall."
-COVER_TOO = "or close it with cover or a wall."
 TRIED = {1: "Moving spawns", 2: "Moving spawns and X", 3: "Changing spawns, X and cover"}
 
 
@@ -117,9 +116,13 @@ def _bots_text(unfair: list[FairShare], borderline: bool = False) -> str:
 
 
 def _failing_text(
-    rules: list[FailingRule], unfair: list[FairShare], borderline: bool = False
+    rules: list[FailingRule], unfair: list[FairShare], borderline: bool = False, nxt: int = 0
 ) -> str:
-    parts = [_rule_text(r, i < REASONS_CAP) for i, r in enumerate(rules)]
+    # round 3 can fill a narrow passage with cover, so rule 9 keeps its sentence there
+    parts = [
+        _rule_text(r, i < REASONS_CAP or (r.id == 9 and nxt == COVER_ROUND))
+        for i, r in enumerate(rules)
+    ]
     if unfair:
         parts.append(_bots_text(unfair, borderline))
     return "; ".join(parts)
@@ -148,7 +151,7 @@ def _message(
     if short:
         what = _short_failing(rules, unfair, borderline)
     else:
-        what = _failing_text(rules, unfair, borderline)
+        what = _failing_text(rules, unfair, borderline, done + 1)
     if done >= LAST_ROUND:
         return f"No more rounds: {what}. The scene is built from this map."
     nxt = done + 1
@@ -193,13 +196,6 @@ def goal_is_met(failing_musts: int, playtest: PlaytestResult | Mapping[str, Any]
     return goal_misses(failing_musts, playtest) == 0
 
 
-def _for_round(r: RuleResult, round_no: int) -> str:
-    """The rule's explanation as the round shows it: in round 3 a narrow gap can take cover."""
-    if r.id == 9 and round_no == 3:
-        return r.explanation.replace(WALL_ONLY, COVER_TOO)
-    return r.explanation
-
-
 def round_outcome(
     check: list[RuleResult], playtest: PlaytestResult, rounds_done: int = 0
 ) -> Outcome:
@@ -207,7 +203,7 @@ def round_outcome(
 
     `rounds_done` is 0 after the first check and playtest, then the last round that ran."""
     failing = [
-        FailingRule(r.id, r.name, r.value, r.threshold, r.unit, _for_round(r, rounds_done + 1))
+        FailingRule(r.id, r.name, r.value, r.threshold, r.unit, r.explanation)
         for r in check
         if r.kind == "must" and not r.passed
     ]

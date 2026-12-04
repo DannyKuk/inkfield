@@ -184,5 +184,27 @@ def test_a_proposal_that_names_no_known_rule_is_kept_too():
     assert (got.code, got.reason) == ("no_rule", "Refused: it names no rule the change aims at.")
 
 
+@pytest.mark.parametrize(
+    ("round_no", "action", "idea"),
+    [
+        (
+            3,
+            {"action": "move_cover", "index": 9, "by": {"x": 1, "y": 0}},
+            "Move a cover right by 1 m",
+        ),
+        (
+            4,
+            {"action": "shorten_wall", "index": 99, "end": "a", "by_m": 1},
+            "Shorten a wall by 1 m",
+        ),
+        (4, {"action": "remove_cover", "index": 9}, "Remove a cover"),
+        (1, {"action": "remove_wall", "index": 99}, "Remove a wall"),
+    ],
+)
+def test_a_proposal_naming_a_shape_the_map_lacks_is_listed_without_an_index(round_no, action, idea):
+    (got,) = drops(round_no, proposal(action, ids=[9]))
+    assert got.idea == idea and got.reason.startswith("Refused: ")
+
+
 def test_a_proposal_whose_actions_cant_be_read_is_not_kept():
     assert drops(4, proposal({"action": "dance"}), proposal({"nope": 1})) == []

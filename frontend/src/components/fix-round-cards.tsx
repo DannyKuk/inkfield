@@ -548,7 +548,7 @@ function Fixes({ option, rules }: { option: FixOption; rules: Rules }) {
           ))}
         </RuleRow>
       ) : (
-        <p className="text-muted-foreground">Fixes no rule.</p>
+        <p className="text-muted-foreground">Fixes no must rule.</p>
       )}
       {breaks.length > 0 && (
         <RuleRow label="Breaks" aria="Rules this option breaks">

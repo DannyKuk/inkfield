@@ -544,15 +544,15 @@ test("unknown null numbers read as not measured", () => {
   show(blank);
   expect(screen.getByText("not measured")).toBeInTheDocument();
   expect(screen.getByText("no decided rounds")).toBeInTheDocument();
-  expect(screen.getByText("Fixes no rule.")).toBeInTheDocument();
+  expect(screen.getByText("Fixes no must rule.")).toBeInTheDocument();
 });
 
 test("a card that fixes no rule says what it improves, from the server's text", () => {
   const improves =
-    "Closer to fair (rule 12): over both arrangements A wins 67.2% → 62.5%, fair is 45-55%. Later rounds can do the rest.";
+    "Closer to fair (rule 12): over both arrangements A wins 67.2% → 62.5%, fair is 45-55%. Fixes suggestion 11 (Similar timing to X): timing gap 23.5% → 8.2%, limit 10%. Later rounds can do the rest.";
   show({ ...round1, options: [{ ...round1.options[0], fixes: [], reason: improves }] });
   const card = within(cards()[0]);
-  expect(card.getByText("Fixes no rule.")).toBeInTheDocument();
+  expect(card.getByText("Fixes no must rule.")).toBeInTheDocument();
   expect(card.getByText(improves)).toBeInTheDocument();
   expect(card.queryByText(/only moves the bots' numbers/)).not.toBeInTheDocument();
 });
@@ -699,7 +699,7 @@ test("the Openings step shows a fence card with its map and numbers, and no Stop
   const [card] = cards();
   expect(within(card).getByRole("heading", { name: `Option 1: ${openings.options[0].label}` })).toBeInTheDocument();
   expect(within(card).getAllByTestId("map-2d")).toHaveLength(1);
-  expect(within(card).getByText(/Fixes no rule/)).toBeInTheDocument();
+  expect(within(card).getByText(/Fixes no must rule/)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Stop fixing" })).not.toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument(); // every gap has a card
 });
@@ -812,7 +812,7 @@ test("a card that breaks nothing has no breaks row", () => {
 test("a card that fixes no rule but breaks one does not say it only moves the numbers", () => {
   const [first] = round1.options;
   show({ ...round1, options: [{ ...first, fixes: [], breaks: [11], reason: "Breaks rule 11 (Similar timing to X, suggestion)." }] });
-  expect(screen.getByText("Fixes no rule.")).toBeInTheDocument();
+  expect(screen.getByText("Fixes no must rule.")).toBeInTheDocument();
   expect(screen.queryByText(/only moves the bots/)).not.toBeInTheDocument();
   expect(screen.getByRole("list", { name: "Rules this option breaks" })).toBeInTheDocument();
 });

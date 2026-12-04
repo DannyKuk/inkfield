@@ -1,0 +1,24 @@
+placement 0 team A
+  X=(39.307, 33.093): lane 35.9 m, field 94.7, lane walked 99.4; via the other X's route (via (47,43)) 96.2: margin 1.6 %
+  X=(39.9, 32.8): lane 53.4 m, field 96.5, lane walked 101.1; via the other X's route (via (34,36)) 96.5: margin 0.0 %
+placement 0 team B
+  X=(39.307, 33.093): lane 53.3 m, field 102.0, lane walked 106.9; via the other X's route (via (43,30)) 103.1: margin 1.1 %
+  X=(39.9, 32.8): lane 41.0 m, field 99.4, lane walked 104.6; via the other X's route (via (34,25)) 101.5: margin 2.1 %
+placement 1 team A
+  X=(39.307, 33.093): lane 36.0 m, field 94.6, lane walked 99.1; via the other X's route (via (48,42)) 96.1: margin 1.6 %
+  X=(39.9, 32.8): lane 51.7 m, field 98.5, lane walked 102.9; via the other X's route (via (34,36)) 99.8: margin 1.3 %
+placement 1 team B
+  X=(39.307, 33.093): lane 53.0 m, field 102.8, lane walked 107.8; via the other X's route (via (43,30)) 105.7: margin 2.8 %
+  X=(39.9, 32.8): lane 41.0 m, field 100.8, lane walked 105.9; via the other X's route (via (34,25)) 103.1: margin 2.3 %
+placement 2 team A
+  X=(39.307, 33.093): lane 35.9 m, field 94.4, lane walked 98.9; via the other X's route (via (48,43)) 96.8: margin 2.5 %
+  X=(39.9, 32.8): lane 53.5 m, field 96.6, lane walked 100.9; via the other X's route (via (34,36)) 97.0: margin 0.4 %
+placement 2 team B
+  X=(39.307, 33.093): lane 40.5 m, field 99.7, lane walked 104.6; via the other X's route (via (62,19)) 99.7: margin 0.0 %
+  X=(39.9, 32.8): lane 40.0 m, field 97.2, lane walked 102.0; via the other X's route (via (40,33)) 102.1: margin 5.1 %
+placement 3 team A
+  X=(39.307, 33.093): lane 35.9 m, field 96.3, lane walked 99.7; via the other X's route (via (40,33)) 101.8: margin 5.6 %
+  X=(39.9, 32.8): lane 36.6 m, field 98.0, lane walked 101.3; via the other X's route (via (37,33)) 98.0: margin 0.0 %
+placement 3 team B
+  X=(39.307, 33.093): lane 41.2 m, field 100.7, lane walked 105.9; via the other X's route (via (40,33)) 100.7: margin 0.0 %
+  X=(39.9, 32.8): lane 40.5 m, field 97.0, lane walked 102.2; via the other X's route (via (39,33)) 103.0: margin 6.1 %

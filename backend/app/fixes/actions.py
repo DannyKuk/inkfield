@@ -280,20 +280,27 @@ class _Cut:
         return out
 
 
-def _others(layout: Layout, index: int, removed: set[int]) -> list[Segment]:
-    """The walls a piece of wall `index` can be joined to."""
-    return [(w.a, w.b) for j, w in enumerate(layout.walls) if j != index and j not in removed]
+def _others(layout: Layout, index: int, actions: list[FixAction]) -> list[Segment]:
+    """The walls a piece of wall `index` can be joined to, as the proposal's other actions leave
+    them: removed walls gone, cut ones in their pieces, new ones in."""
+    n = len(layout.walls)
+    removed = {a.index for a in actions if isinstance(a, RemoveWall)}
+    cuts = {
+        a.index: a for a in actions if isinstance(a, ShortenWall | OpenGap) and 0 <= a.index < n
+    }
+    out: list[Segment] = [(a.a, a.b) for a in actions if isinstance(a, AddWall)]
+    for j, w in enumerate(layout.walls):
+        if j == index or j in removed:
+            continue
+        out += _Cut(w.a, w.b, cuts[j]).pieces() if j in cuts else [(w.a, w.b)]
+    return out
 
 
-def _removed(actions: list[FixAction]) -> set[int]:
-    return {a.index for a in actions if isinstance(a, RemoveWall)}
-
-
-def _check_cut(layout: Layout, act: ShortenWall | OpenGap, removed: set[int]) -> None:
+def _check_cut(layout: Layout, act: ShortenWall | OpenGap, actions: list[FixAction]) -> None:
     """ValueError with the reason if a piece the cut leaves is too short."""
     wall = layout.walls[act.index]
     cut = _Cut(wall.a, wall.b, act)
-    short = cut.short(_others(layout, act.index, removed))
+    short = cut.short(_others(layout, act.index, actions))
     if not short:
         return
     _, piece, joined = short[0]
@@ -317,13 +324,13 @@ def _check_cut(layout: Layout, act: ShortenWall | OpenGap, removed: set[int]) ->
     )
 
 
-def _settled(layout: Layout, act: OpenGap, removed: set[int]) -> FixAction:
+def _settled(layout: Layout, act: OpenGap, actions: list[FixAction]) -> FixAction:
     """A gap leaving one piece too short, widened to that wall end: a shortening."""
     wall = layout.walls[act.index]
     cut = _Cut(wall.a, wall.b, act)
     if not 0 < act.at_m < cut.total:
         return act
-    short = cut.short(_others(layout, act.index, removed))
+    short = cut.short(_others(layout, act.index, actions))
     if len(short) != 1:
         return act
     (_, lo), (hi, _) = cut.spans
@@ -334,9 +341,8 @@ def _settled(layout: Layout, act: OpenGap, removed: set[int]) -> FixAction:
 def settle_cuts(layout: Layout, actions: list[FixAction]) -> list[FixAction]:
     """The proposal with each gap that leaves one piece too short made a shortening from that end:
     the stub goes with the gap. Other short pieces are the round check's to refuse."""
-    removed = _removed(actions)
     return [
-        _settled(layout, a, removed)
+        _settled(layout, a, actions)
         if isinstance(a, OpenGap) and 0 <= a.index < len(layout.walls)
         else a
         for a in actions
@@ -351,7 +357,6 @@ def check_round(layout: Layout, round_no: int, actions: list[FixAction]) -> None
     if not 1 <= len(actions) <= MAX_ACTIONS:
         raise ActionRefused(f"a proposal is 1 to {MAX_ACTIONS} actions")
     changed: dict[tuple[str, int], int] = {}
-    removed = _removed(actions)
     for i, act in enumerate(actions):
         if reason := _kind_refusal(act.action, round_no):
             raise ActionRefused(f"action {i}: {reason}")
@@ -373,7 +378,7 @@ def check_round(layout: Layout, round_no: int, actions: list[FixAction]) -> None
             changed[kind, act.index] = i
         if isinstance(act, ShortenWall | OpenGap):
             try:
-                _check_cut(layout, act, removed)
+                _check_cut(layout, act, actions)
             except ValueError as err:
                 raise ActionRefused(f"action {i}: {err}") from err
 

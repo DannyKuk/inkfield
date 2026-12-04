@@ -1,6 +1,7 @@
 """A wall cut never leaves a short piece standing alone: the case table of the decision."""
 
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -47,6 +48,10 @@ def shorten(end: str, by_m: float) -> dict:
     return {"action": "shorten_wall", "index": 0, "end": end, "by_m": by_m}
 
 
+def length(wall: Wall) -> float:
+    return math.dist(wall.a, wall.b)
+
+
 def settled(where: Layout, *raw: dict):
     return settle_cuts(where, parse_actions(4, list(raw)))
 
@@ -85,24 +90,25 @@ def test_one_short_piece_snaps_to_a_shortening_from_its_end(row, where, cut, exp
     assert (act.end, act.by_m) == (end, pytest.approx(by_m))
     check_round(where, 4, [act])
     left = apply_actions(where, 4, [act]).walls[0]
-    assert abs(left.b[0] - left.a[0]) == pytest.approx(where.walls[0].b[0] - A[0] - by_m)
+    assert length(left) == pytest.approx(length(where.walls[0]) - by_m)
 
 
 @pytest.mark.parametrize(
-    ("row", "where", "cut"),
+    ("row", "where", "cut", "left"),
     [
-        (3, layout(12), gap(3.0, 2)),
-        (4, layout(12, CORNER), gap(1.5, 2)),
-        (6, layout(12, T_INTO), gap(2.5, 2)),
-        (7, layout(12, ON_FROM_A), gap(1.5, 2)),
+        (3, layout(12), gap(3.0, 2), (2.0, 8.0)),
+        (4, layout(12, CORNER), gap(1.5, 2), (0.5, 9.5)),
+        (6, layout(12, T_INTO), gap(2.5, 2), (1.5, 8.5)),
+        (7, layout(12, ON_FROM_A), gap(1.5, 2), (0.5, 9.5)),
     ],
 )
-def test_pieces_at_their_minimum_stay_as_asked(row, where, cut):
+def test_pieces_at_their_minimum_stay_as_asked(row, where, cut, left):
     actions = settled(where, cut)
     assert isinstance(actions[0], OpenGap), row
     check_round(where, 4, actions)
     after = apply_actions(where, 4, actions)
     assert len(after.walls) == len(where.walls) + 1
+    assert (length(after.walls[0]), length(after.walls[1])) == pytest.approx(left)
 
 
 def test_row_8_two_short_pieces_are_refused():
@@ -143,6 +149,41 @@ def test_a_wall_removed_by_the_same_proposal_joins_nothing():
     assert isinstance(settled(where, gap(1.5, 2))[0], OpenGap)
     (act, _) = settled(where, gap(1.5, 2), remove)
     assert act == ShortenWall(action="shorten_wall", index=0, end="a", by_m=2.5)
+
+
+def test_row_13_a_corner_the_same_proposal_shortens_away_joins_nothing():
+    where = layout(12, CORNER)
+    away = {"action": "shorten_wall", "index": 1, "end": "b", "by_m": 3}
+    assert "0.50 m standing alone (at least 2 m)" in refusal(where, gap(1.5, 2), away)
+    act, _ = settled(where, gap(1.5, 2), away)
+    assert act == ShortenWall(action="shorten_wall", index=0, end="a", by_m=2.5)
+    after = apply_actions(where, 4, [act, parse_actions(4, [away])[0]])
+    assert length(after.walls[0]) == pytest.approx(9.5)
+
+
+def test_a_corner_the_same_proposal_cuts_still_joins_through_its_piece():
+    where = layout(12, CORNER)
+    elsewhere = gap(3.0, 2, index=1)  # wall 1 keeps the 6 m piece that meets wall 0
+    actions = settled(where, gap(1.5, 2), elsewhere)
+    assert isinstance(actions[0], OpenGap)
+    check_round(where, 4, actions)
+
+
+def test_a_wall_the_same_proposal_adds_can_join_a_piece():
+    where = layout(12)
+    corner = {"action": "add_wall", "a": (20.0, 25.0), "b": A}
+    actions = settled(where, gap(1.5, 2), corner)
+    assert isinstance(actions[0], OpenGap)
+    check_round(where, 4, actions)
+
+
+@pytest.mark.parametrize(("at_m", "end"), [(0.5, "a"), (11.5, "b")])
+def test_row_14_a_gap_running_past_the_wall_end_snaps_to_that_end(at_m, end):
+    where = layout(12)
+    assert "leaves a piece of 0.00 m" in refusal(where, gap(at_m, 2))
+    (act,) = settled(where, gap(at_m, 2))
+    assert act == ShortenWall(action="shorten_wall", index=0, end=end, by_m=1.5)
+    assert length(apply_actions(where, 4, [act]).walls[0]) == pytest.approx(10.5)
 
 
 def test_a_gap_centred_off_the_wall_is_left_for_the_check_to_refuse():

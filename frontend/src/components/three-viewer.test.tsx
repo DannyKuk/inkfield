@@ -7,6 +7,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ThreeViewer from "./three-viewer";
 import type { KillZones, Scene } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
+import { ClearanceContext, StripContext } from "@/lib/model-clearance";
+import { applyRealCss } from "@/test/real-css";
 
 // jsdom has no WebGL: the scene is a stand-in that shows which model, overlay, sky and mode it was given.
 const lock = vi.hoisted(() => vi.fn());
@@ -19,6 +21,7 @@ vi.mock("@/components/three-scene", () => ({
     theme,
     mode,
     lockRef,
+    frame,
   }: {
     model: Object3D;
     overlay: Object3D | null;
@@ -26,11 +29,12 @@ vi.mock("@/components/three-scene", () => ({
     theme?: string | null;
     mode: string;
     lockRef: { current: (() => void) | null };
+    frame?: { top: number };
   }) => {
     lockRef.current = lock;
     seen.model = model;
     return (
-      <div data-testid="scene">
+      <div data-testid="scene" data-frame-top={frame?.top}>
         {model.name} {sky ?? "clear"} {mode} {overlay?.name ?? "no-overlay"} look:{theme ?? "none"}
       </div>
     );
@@ -441,4 +445,43 @@ test("a new question takes the viewer out of fullscreen, so its dialog can be se
   rerender(<ThreeViewer runId="r1" layout={LAYOUT} interrupt={1} />);
   expect(exit).toHaveBeenCalledTimes(1);
   Object.defineProperty(document, "fullscreenElement", { configurable: true, value: null });
+});
+
+test("only the controls take clicks: the boxes around them let drags through to the model", async () => {
+  const { container } = render(<ThreeViewer runId="r1" layout={LAYOUT} scene={SCENE} />);
+  // The real stylesheet: a parent's child rule and the child's own rule meet in the cascade.
+  await applyRealCss(container);
+  const clicks = (el: Element) => getComputedStyle(el).pointerEvents;
+  expect(clicks(screen.getByTestId("model-toolbar"))).toBe("none");
+  const camera = screen.getByRole("group", { name: "Camera" });
+  expect(clicks(camera.parentElement!)).toBe("none");
+  expect(clicks(camera)).toBe("auto");
+  expect(clicks(screen.getByRole("group", { name: "Look" }))).toBe("auto");
+  const layoutButton = button("Download layout JSON");
+  expect(clicks(layoutButton.parentElement!)).toBe("none");
+  expect(clicks(layoutButton)).toBe("auto");
+});
+
+test("the camera fit keeps the map out from under the stage strip, and the sheets still start below the toolbar only", () => {
+  const strip = document.createElement("nav");
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const rect = this === strip ? { top: 28, bottom: 120 } : this.hasAttribute("data-look") ? { top: 20, bottom: 600 } : {};
+    return { x: 0, y: 0, left: 0, right: 0, width: 0, height: 0, top: 0, bottom: 0, toJSON() {}, ...rect };
+  });
+  const reported: { left: number; right: number }[] = [];
+  render(
+    <ClearanceContext.Provider value={(c) => reported.push(c)}>
+      <StripContext.Provider value={{ el: strip, set: () => {} }}>
+        <ThreeViewer runId="r1" layout={LAYOUT} />
+      </StripContext.Provider>
+    </ClearanceContext.Provider>,
+  );
+  // The strip ends 100 px below the model's top, plus a gap; the toolbar fallback is 32 px, plus a gap.
+  expect(screen.getByTestId("scene")).toHaveAttribute("data-frame-top", "108");
+  expect(reported.at(-1)).toEqual({ left: 48, right: 48 });
+});
+
+test("without a strip over the model (stacked layout) the fit clears the toolbar only", () => {
+  render(<ThreeViewer runId="r1" layout={LAYOUT} />);
+  expect(screen.getByTestId("scene")).toHaveAttribute("data-frame-top", "48");
 });

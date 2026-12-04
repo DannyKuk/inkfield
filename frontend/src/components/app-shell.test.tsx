@@ -1,7 +1,9 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { AppShell } from "./app-shell";
+import { StageTimeline } from "./stage-timeline";
 import { useReportClearance } from "@/lib/model-clearance";
+import { applyRealCss } from "@/test/real-css";
 
 const gl = vi.hoisted(() => ({ on: true }));
 vi.mock("@/lib/webgl", () => ({ useWebgl: () => gl.on }));
@@ -53,6 +55,26 @@ test("the strip floats at the top centre, in the middle column between the sheet
   expect(strip).toHaveClass("z-20", "wide:[grid-area:stages]", "pointer-events-none");
   expect(strip).not.toHaveClass("min-h-23");
   expect(screen.getByRole("main").style.getPropertyValue("--strip-w")).toBe("30rem");
+});
+
+test("the middle column never gets narrower than the strip, so all five steps show at 1100 px", () => {
+  render(<AppShell {...slots} />);
+  expect(screen.getByRole("main").className).toContain("wide:grid-cols-[minmax(17rem,22rem)_minmax(var(--strip-w),1fr)_minmax(16rem,20rem)]");
+});
+
+test("over the model only the step cards take clicks: the section and the strip around them let drags through", async () => {
+  render(<AppShell {...slots} timeline={<StageTimeline events={[]} state="reconnecting" />} />);
+  // The real stylesheet: the cascade between the section's and the strip's own rules is what this is about.
+  await applyRealCss(document.body);
+  const clicks = (el: Element) => getComputedStyle(el).pointerEvents;
+  const nav = screen.getByRole("navigation", { name: "Stages" });
+  expect(clicks(screen.getByRole("region", { name: "Stage timeline" }))).toBe("none");
+  expect(clicks(nav.parentElement!)).toBe("none");
+  expect(clicks(nav)).toBe("auto");
+  expect(clicks(screen.getByText("Connection lost, reconnecting…").closest("p")!)).toBe("auto");
+  // The sheets still take clicks as a whole child, as before.
+  expect(clicks(screen.getByText("plan").parentElement!)).toBe("none");
+  expect(clicks(screen.getByText("plan"))).toBe("auto");
 });
 
 test("the plan and the bots span down from the strip's row", () => {

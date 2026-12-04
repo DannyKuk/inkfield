@@ -464,7 +464,7 @@ export function StageDetails({
           if (!e.currentTarget.contains(e.relatedTarget)) focusInside.current = false;
         }}
         onKeyDown={(e) => e.key === "Escape" && close()}
-        className="mx-auto w-full max-w-2xl wide:absolute wide:top-0 wide:left-0 wide:max-h-[calc(100dvh-14rem)] wide:overflow-y-auto"
+        className="pointer-events-auto mx-auto w-full max-w-2xl wide:absolute wide:top-0 wide:left-0 wide:max-h-[calc(100dvh-14rem)] wide:overflow-y-auto"
       >
         <Sheet
           title={NAME[key]}

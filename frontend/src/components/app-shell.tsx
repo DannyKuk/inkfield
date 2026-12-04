@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { SiteHeader } from "@/components/site-header";
-import { ClearanceContext, NO_CLEARANCE } from "@/lib/model-clearance";
+import { ClearanceContext, NO_CLEARANCE, StripContext } from "@/lib/model-clearance";
 import { useWebgl } from "@/lib/webgl";
 import { cn } from "@/lib/utils";
 
@@ -44,15 +44,19 @@ export function AppShell({
   const webgl = useWebgl();
   const away = !!takeover;
   const [clearance, setClearance] = useState(NO_CLEARANCE);
+  const [stripEl, setStripEl] = useState<HTMLElement | null>(null);
+  const strip = useMemo(() => ({ el: stripEl, set: setStripEl }), [stripEl]);
   const layout = away
     ? ""
     : webgl
-      ? "wide:grid wide:h-full wide:grid-cols-[minmax(17rem,22rem)_minmax(24rem,1fr)_minmax(16rem,20rem)] wide:grid-rows-[auto_minmax(0,1fr)] wide:overflow-hidden wide:[grid-template-areas:'plan_stages_bots'_'plan_tray_bots']"
+      ? "wide:grid wide:h-full wide:grid-cols-[minmax(17rem,22rem)_minmax(var(--strip-w),1fr)_minmax(16rem,20rem)] wide:grid-rows-[auto_minmax(0,1fr)] wide:overflow-hidden wide:[grid-template-areas:'plan_stages_bots'_'plan_tray_bots']"
       : tray
         ? "wide:grid wide:h-full wide:grid-cols-[minmax(0,1fr)_20rem] wide:grid-rows-[auto_auto_minmax(0,1fr)] wide:[grid-template-areas:'stages_stages'_'tray_tray'_'plan_bots']"
         : "wide:grid wide:h-full wide:grid-cols-[minmax(0,1fr)_20rem] wide:grid-rows-[auto_minmax(0,1fr)] wide:[grid-template-areas:'stages_stages'_'plan_bots']";
   // Over the model a sheet only covers itself, so drags on the free space reach the model.
   const float = "relative z-10 pointer-events-none *:pointer-events-auto *:shrink-0";
+  // The strip's section does not force its children to take clicks: the strip and the details panel choose their own cards.
+  const stripLayer = "relative z-10 pointer-events-none *:shrink-0";
   // Over the model the sheets start below its toolbar, whatever height those have.
   const fill = (side: "left" | "right") =>
     webgl
@@ -77,6 +81,7 @@ export function AppShell({
       </SiteHeader>
 
       <ClearanceContext.Provider value={setClearance}>
+        <StripContext.Provider value={strip}>
         <main
           data-layout={away ? "takeover" : "model"}
           data-webgl={webgl ? "on" : "off"}
@@ -88,7 +93,7 @@ export function AppShell({
             // z-20: the strip floats over the model, and the stage details open over the sheets
             // -mt-2 lines its top up with the model's toolbar
             className={cn(
-              float,
+              stripLayer,
               "z-20 flex flex-col items-center gap-3 wide:[grid-area:stages] wide:w-full",
               webgl && !away && "wide:-mt-2",
             )}
@@ -140,6 +145,7 @@ export function AppShell({
             </div>
           )}
         </main>
+        </StripContext.Provider>
       </ClearanceContext.Provider>
     </div>
   );

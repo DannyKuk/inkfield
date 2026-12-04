@@ -208,9 +208,7 @@ test("without a handler the stages stay plain", () => {
   expect(screen.queryByRole("button")).not.toBeInTheDocument();
 });
 
-test("the strip floats over the model: only its cards take clicks, and the lines under it are cards too", () => {
+test("the lines under the stages are small cards, since the strip floats over the model", () => {
   render(<StageTimeline events={[]} state="reconnecting" />);
-  const nav = screen.getByRole("navigation", { name: "Stages" });
-  expect(nav.parentElement).toHaveClass("pointer-events-none", "*:pointer-events-auto");
   expect(screen.getByText("Connection lost, reconnecting…").closest("p")).toHaveClass("bg-card", "border");
 });

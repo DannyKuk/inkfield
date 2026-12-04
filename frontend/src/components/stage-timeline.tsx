@@ -1,10 +1,12 @@
 import { Check, LoaderCircle, Minus, Square, X } from "lucide-react";
 import Link from "next/link";
+import { useContext } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants, Button } from "@/components/ui/button";
 import { Progress, ProgressLabel } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ApiError, RunEvent } from "@/lib/api";
+import { StripContext } from "@/lib/model-clearance";
 import { deriveTimeline, type StageStatus, type StageView } from "@/lib/run-stages";
 import { canOpen, STAGE_PANEL_ID, stageButtonId } from "@/lib/stage-details";
 import type { StreamState } from "@/lib/use-run-events";
@@ -134,9 +136,10 @@ interface StageTimelineProps {
 
 /** The five stages on a ruled line, with live status drawn from the run's events. */
 export function StageTimeline({ events, state, error, onAnswerQuestion, stopping, openStage, onOpenStage }: StageTimelineProps) {
+  const { set: setStrip } = useContext(StripContext);
   if (state === "failed") {
     return (
-      <Alert variant="destructive" className="max-w-xl">
+      <Alert variant="destructive" className="pointer-events-auto max-w-xl">
         <AlertTitle>{"This run can't be shown"}</AlertTitle>
         <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
           {error?.code === "run_not_found" ? "We can't find this run." : "The server couldn't be reached."}
@@ -158,7 +161,7 @@ export function StageTimeline({ events, state, error, onAnswerQuestion, stopping
   return (
     // Only the cards take clicks: the strip floats over the model, and drags beside it must orbit.
     <div className="pointer-events-none flex w-full max-w-[var(--strip-w,36rem)] flex-col items-center gap-2 *:pointer-events-auto">
-      <nav aria-label="Stages" className="max-w-full border border-foreground bg-card shadow-sheet">
+      <nav ref={setStrip} aria-label="Stages" className="max-w-full border border-foreground bg-card shadow-sheet">
         {/* relative: the sr-only labels are absolute and would otherwise sit outside this scroll box */}
         <ol className="relative flex overflow-x-auto px-2 py-2.5">
           {timeline.stages.map((stage, i) => (

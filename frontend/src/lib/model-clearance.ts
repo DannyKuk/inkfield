@@ -17,3 +17,6 @@ export function useReportClearance(left: number, right: number) {
     return () => report(NO_CLEARANCE);
   }, [report, left, right]);
 }
+
+/** The stage strip's steps card, which floats over the top of the model: the shell holds it, the strip registers it, the model reads it. */
+export const StripContext = createContext<{ el: HTMLElement | null; set: (el: HTMLElement | null) => void }>({ el: null, set: () => {} });

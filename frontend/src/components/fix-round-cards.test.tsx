@@ -229,7 +229,7 @@ test("cards sit side by side from md and stack below it", () => {
 });
 
 test("the grid has one track per option and one or two are capped and centred", () => {
-  for (const [n, track] of [[1, "md:grid-cols-[minmax(0,32rem)]"], [2, "md:grid-cols-[repeat(2,minmax(0,32rem))]"], [3, "md:grid-cols-3"]] as const) {
+  for (const [n, track] of [[1, "md:grid-cols-[minmax(0,24rem)]"], [2, "md:grid-cols-[repeat(2,minmax(0,24rem))]"], [3, "md:grid-cols-3"]] as const) {
     cleanup();
     show({ ...round1, options: Array.from({ length: n }, (_, i) => ({ ...round1.options[i % round1.options.length], id: `o${i}` })) });
     const list = cards()[0].closest("ul")!;

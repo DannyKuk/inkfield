@@ -6,8 +6,11 @@ from pathlib import Path
 
 import pytest
 
+from app.agent import fix_stage
+from app.agent.fix_contract import fix_round_ask
 from app.fixes.actions import ActionRefused, AddCover, MoveCover
 from app.fixes.gap_cover import fillers
+from app.fixes.lines import with_lines
 from app.fixes.outcome import outcome_from_rules
 from app.fixes.round import run_fix_round
 from app.fixes.validate import validated
@@ -200,3 +203,30 @@ def test_the_agent_is_called_when_the_filler_falls_short_and_never_hears_of_it(
     assert "Earlier proposals" not in second  # the agent's own move was refused, not played
     assert all("add_cover" not in r for r in out.refusals)
     assert [c["label"][:24] for c in out.options] == ["Add a low cover 0.5 x 2."]
+
+
+def test_a_large_map_offers_the_first_placement_unchecked():
+    layout = room(WALL, [box(31.7, 16, 33.7, 22)])  # a lane: its plugs leave rule 9 failing
+    ((plug,),) = fillers(layout, check(layout), first_only=True)
+    assert plug.points == [(30.0, 15.9), (31.9, 15.9), (31.9, 16.4), (30.0, 16.4)]
+
+
+def test_the_stage_hands_on_a_round_with_no_agent_call(cfg, current, bots, monkeypatch):  # noqa: F811
+    score, _ = bots
+    score[0] = lambda layout: (0, 0.5) if has_filler(layout) else (1, 0.6)
+
+    def no_agent(ledger):
+        raise AssertionError("the agent is not asked when a filler meets the goal")
+
+    monkeypatch.setattr(fix_stage, "luna", lambda settings: no_agent)
+    monkeypatch.setattr(fix_stage, "BOT_ROUNDS_PER_SIDE", ROUNDS)
+    monkeypatch.setattr(fix_stage, "WORKERS", 1)
+    report = {"passed": False, "rules": [r.to_dict() for r in check(LIVE)]}
+    layout = LIVE.model_dump(mode="json")
+    found, cost = fix_stage.propose_round(
+        "run-1", 3, layout, report, current, 0, lambda event: None, cfg
+    )
+    assert cost == 0 and found["problem"] is None and len(found["options"]) == 1
+    fix_round_ask(3, found)
+    shown = with_lines(found, layout, report, current)
+    assert shown["options"][0]["label"].startswith("Add a low cover 0.5 x 2.2 m")

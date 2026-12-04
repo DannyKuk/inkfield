@@ -233,7 +233,9 @@ def run_fix_round(
         # A spent budget after options were played is a round that did its work: a retry would
         # pay for the same again. A failed request or no readable proposal can be tried again.
         done = (
-            played_any and spent >= budget_usd if stopped else bool(numbered or refusals or filled)
+            played_any and spent >= budget_usd
+            if stopped
+            else bool(numbered or refusals or (filled and not calls))
         )
         problem = "no_safe_change" if done else "failed"
     return FixRound(

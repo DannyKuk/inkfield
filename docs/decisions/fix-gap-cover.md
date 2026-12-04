@@ -7,7 +7,7 @@
 ## The rule
 
 1. **Which gaps.** Every passage rule 9 reports on the current map, narrowest first, at most 3: cover to wall, cover to cover, wall to wall, and a cover or wall to an open edge's barrier line. Rule 9 counts only ways through, so every filler cuts some floor off or makes a walk more than 10 m longer; the checks and the bots judge that.
-2. **Shape.** A low cover, a rectangle along the gap line (square to the axes when the gap is within 5° of one, as hand-drawn lines wobble; then its corners lie on 0.1 m, outward along the gap and to the nearest across it; a turned one's on 0.01 m). Along the gap it reaches 0.2 m into each side (a wall's centre line), so no slit is left beside it. Across the gap, the smallest first:
+2. **Shape.** A low cover, a rectangle along the gap line (square to the axes when the gap is within 5° of one, as hand-drawn lines wobble; then its corners lie on 0.1 m, outward along the gap and to the nearest across it; a turned one's on 0.01 m). Along the gap it reaches 0.2 m into each side (a wall's centre line; up to 0.3 m once rounded out), so no slit is left beside it. Across the gap, the smallest first:
    - a **plug** 0.5 m deep (the smallest cover side) with 0.1 m behind the gap line, on the side away from the nearest spawn or X, then on the other side;
    - the **whole narrow stretch**: all the floor where the two sides are less than 2 m apart, up to 6 m (the largest cover side). A lane (2 m or longer) needs this: a plug leaves a dead-end lane, which rule 9 still counts.
 3. **Accepted** is the first placement that passes round 3 validation (bounds, keep-out, the outside answers, no must rule worse, both spawns still walk to X) **and** after which rule 9 no longer reports that passage. Validation alone would accept a filler that changes nothing.
@@ -32,18 +32,18 @@ Rows 2 to 11 are on a 50 × 30 m room (walls from (5, 5) to (55, 35)), with a wa
 |---|---|---|---|
 | 1 | **Live run, version 3:** cover right of X to the end of wall 12, 1.7 m at (46.0, 36.3); that cover 3.17 m from X | plug on the far side from X (x 45.9–46.4, y 35.2–37.4) | **Low cover 0.5 × 2.2 m at (46.15, 36.3) ("Add a low cover 0.5 x 2.2 m at (46.1, 36.3), 5.3 m from X"): valid, fixes 9**, no must rule fails. The near-side plug is valid too; the whole stretch (x 44.7–46.3) is refused, 3.48 m from X. The hand-made 1.4 × 2.0 m at (46.6, 36.4) is valid too (choice 1) |
 | 2 | Cover to a wall end, 1.5 m, a door | plug 0.5 × 1.9 m | Valid, fixes 9 |
-| 3 | Cover 1.5 m beside a wall, a 6 m lane | plugs at the lane's end or middle; then the whole lane, 1.9 × 6 m | Plugs: valid, but rule 9 still counts the dead-end lane. Whole lane: valid, fixes 9 |
+| 3 | Cover 1.5 m beside a wall, a 6 m lane | plugs at the lane's end or middle; then the whole lane, 2.1 × 6 m | Plugs: valid, but rule 9 still counts the dead-end lane. Whole lane: valid, fixes 9 |
 | 4 | The same, a 9 m lane | the whole lane would be 9 m | No filler: over 6 m. Round 4 |
-| 5 | Two 4 × 2 m covers, a 1.3 m slot 4 m long | plug at the end; then the whole slot, 4 × 1.7 m | Plug: rule 9 still counts the slot. Slot: valid, fixes 9 |
+| 5 | Two 4 × 2 m covers, a 1.3 m slot 4 m long | plug at the end; then the whole slot, 4 × 1.9 m | Plug: rule 9 still counts the slot. Slot: valid, fixes 9 |
 | 6 | A cover turned 30° to a wall end, 1.9 m, gap at 60° | turned plug along the gap | Valid, fixes 9 |
 | 7 | Two walls, a 1.5 m door; the walk round is about 20 m (given) | plug in the door | Valid, fixes 9. The door is closed; the card shows it |
 | 8 | Two walls, a 1.5 m door that is the only way to X | plug in the door | Refused: "spawn A can't walk to X after the change". No filler |
 | 9 | Row 2 with X at (33, 25), 3 m from the gap | far plug, near plug, whole stretch | All refused: 3.07, 2.79 and 2.88 m from X. No filler; round 4 |
 | 10 | Row 2 with spawn A at (25.7, 26.5) | far plug | Valid, fixes 9 (and rule 1). The near plug would be refused, 3.9 m from spawn A |
 | 11 | Row 2's cover ends 1.5 m short of the outer wall: a second gap below it | each alone; both together | Each alone: valid, rule 9 2 → 1, still failing. Both: valid, fixes 9 |
-| 12 | U map open at the top: a 6 m cover 1.7 m from the barrier line | the whole lane up to the barrier line, 6 × 2.1 m | Valid, fixes 9 |
+| 12 | U map open at the top: a 6 m cover 1.7 m from the barrier line | the whole lane up to the barrier line (measured by hand as 6 × 2.1 m; the test checks the code's) | Valid, fixes 9 |
 
-Bots were not played on these rows, so whether a filler's card shows on them (it must improve on the map) is not measured. **Paper sample, recorded run (replayed):** it enters round 3 with rules 3 and 9 failing. The filler is a low cover 2.1 × 0.5 m at (61.2, 17.6); it fixes rule 9 only and becomes card 2, behind the recorded card that fixes both, which is still approved. Luna's 23 requests and $0.014112 are unchanged, as the filler never reaches her. The run's new bot games are recorded in `bot_games.json`.
+**Live map with real bots (2026-12-04; the map 4000 rounds a side on seeds 0 and 1, each filler 1000 then a 4000 re-test on the round's seeds):** the map now plays fair, team A 52.0% as laid out, 47.4% swapped (gap 2.6). Every filler fixes rule 9 but tips the play: the plug 43.2% / 56.2% (gap 6.8), the near-side plug 43.2% / 56.2% (6.8), the hand-made 1.4 × 2.0 m 44.3% / 54.7% (5.7). Each trades rule 9 for an unfair play, one miss for another, so **none gets a card** there and round 3 still finds no safe change; the bots, not the geometry, refuse it. The other rows' bots were not played. **Sweep:** over the 250 rule 9 case layouts that fail it (`tests/rule9_cases.py`), `fillers` never raises; 107 get a filler, each lowers rule 9's count, and 4 all-together proposals are refused because both doors closed cut a spawn off X (the round refuses them like any proposal). At most 2.4 s per map. **Paper sample, recorded run (replayed):** it enters round 3 with rules 3 and 9 failing. The filler is a low cover 2.1 × 0.5 m at (61.2, 17.6); it fixes rule 9 only and becomes card 2, behind the recorded card that fixes both, which is still approved. Luna's 23 requests and $0.014112 are unchanged, as the filler never reaches her. The run's new bot games are recorded in `bot_games.json`.
 
 ## Choices (confirmed by the user, 2026-12-04)
 

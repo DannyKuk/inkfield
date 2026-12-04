@@ -19,6 +19,7 @@ from app.fixes.actions import (
     FixAction,
     check_round,
     parse_actions,
+    read_actions,
     settle_cuts,
 )
 from app.fixes.config import load_config
@@ -131,11 +132,21 @@ class Proposal:
 
 
 @dataclass(frozen=True)
+class Dropped:
+    """A proposal read as actions and then dropped, for the list of ideas tried."""
+
+    actions: list[FixAction]
+    code: str
+    plain: str | None
+
+
+@dataclass(frozen=True)
 class CheckedAnswer:
     diagnosis: str
     proposals: list[Proposal]
     refusals: list[str]  # dropped proposals and rule ids: the next call must not repeat them
     notes: list[str]  # the rest (replaced reasons, proposal count, duplicates), for the logs
+    dropped: list[Dropped] = field(default_factory=list)  # read as actions, then refused
 
 
 def one_line(value: Any, cap: int) -> str:
@@ -220,10 +231,19 @@ def _summary(actions: Any) -> str:
     return "; ".join(action_text(a) for a in items[:MAX_ACTIONS]) or "no actions"
 
 
+def _dropped(raw: Any, typed: list[FixAction] | None, err: ActionRefused) -> list[Dropped]:
+    """The refused proposal for the list of ideas tried; none when its actions can't be read."""
+    try:
+        return [Dropped(typed or read_actions(raw), err.code, err.plain)]
+    except ActionRefused:
+        return []
+
+
 @dataclass
 class _Log:
     refusals: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    dropped: list[Dropped] = field(default_factory=list)
 
 
 def _check_proposal(
@@ -236,11 +256,13 @@ def _check_proposal(
     if isinstance(actions, list):
         actions = [plain_action(a) for a in actions]
     fix = f"proposal {n} ({_summary(actions)})"
+    typed = None
     try:
         typed = settle_cuts(layout, parse_actions(round_no, actions))
         check_round(layout, round_no, typed)
     except ActionRefused as err:
         log.refusals.append(f"{fix}: {err}")
+        log.dropped += _dropped(actions, typed, err)
         return None
     items = raw.get("rule_ids") if isinstance(raw.get("rule_ids"), list) else []
     ids = list(dict.fromkeys(v for v in items if _is_int(v) and v in known))
@@ -249,6 +271,7 @@ def _check_proposal(
         log.refusals.append(f"{fix}: rule ids {_shown(bad)} do not exist, dropped from it")
     if not ids:
         log.refusals.append(f"{fix}: cites no known rule id")
+        log.dropped.append(Dropped(typed, "no_rule", "it names no rule the change aims at"))
         return None
     reason = one_line(raw.get("reason"), REASON_CHARS)
     cited = _cited(reason)
@@ -309,6 +332,7 @@ def check_answer(round_no: int, layout: Layout, answer: Any) -> CheckedAnswer:
         [p for _, p in kept],
         [one_line(r, NOTE_CHARS) for r in log.refusals],
         [one_line(note, NOTE_CHARS) for note in log.notes],
+        log.dropped,
     )
 
 

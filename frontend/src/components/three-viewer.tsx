@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, Maximize, Minimize } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Object3D } from "three";
 import ThreeScene, { type ViewMode } from "@/components/three-scene";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -12,7 +12,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { createApi, type KillZones, type Point, type RuleResult, type Scene } from "@/lib/api";
 import { buildInkModel, buildKillZones, buildRemovedPieces, disposeModel } from "@/lib/ink-model";
 import { DotLayer, NoteList } from "@/components/ink-notes";
-import { useReportClearance } from "@/lib/model-clearance";
+import { SidesContext, sideBands, StripContext, useReportClearance } from "@/lib/model-clearance";
 import { inkDots, inkNoteLines, type InkDot, type InkNoteLine } from "@/lib/ink-notes";
 import { useWide } from "@/lib/use-wide";
 import { useRuleLight } from "@/lib/rule-light";
@@ -69,7 +69,7 @@ function useHeight(fallback: number) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const measure = () => setHeight(el.getBoundingClientRect().height || fallback);
+    const measure = () => setHeight((was) => el.getBoundingClientRect().height || was); // 0 while hidden: keep the last height
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
@@ -77,6 +77,58 @@ function useHeight(fallback: number) {
     return () => observer.disconnect();
   }, [fallback]);
   return { ref, height };
+}
+
+/** How far down the model's top the stage strip's steps card reaches; 0 when it is not over the model (stacked layout, fullscreen). */
+function useStripBottom(rootRef: React.RefObject<HTMLElement | null>, full: boolean) {
+  const strip = useContext(StripContext).el;
+  const [bottom, setBottom] = useState(0);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!strip || !root || full) {
+      setBottom(0);
+      return;
+    }
+    const measure = () => {
+      const top = root.getBoundingClientRect();
+      if (!top.width && !top.height) return; // hidden (the editor is open): its top is the window's, not the model's
+      setBottom(Math.max(0, Math.ceil(strip.getBoundingClientRect().bottom - top.top)));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(strip);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [strip, full, rootRef]);
+  // The tallest it has been while over the model: a stage's progress bar grows the card, and the map must not move with it.
+  const [tallest, setTallest] = useState(0);
+  if (bottom === 0 ? tallest !== 0 : bottom > tallest) setTallest(bottom);
+  return tallest;
+}
+
+/** How far the floating sheets reach into the model from each side; none when they are not over it (stacked layout, fullscreen, the editor open). */
+function useSideBands(rootRef: React.RefObject<HTMLElement | null>, active: boolean) {
+  const { left, right } = useContext(SidesContext);
+  const [bands, setBands] = useState({ left: 0, right: 0 });
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!active || !root || (!left && !right)) {
+      setBands((was) => (was.left || was.right ? { left: 0, right: 0 } : was));
+      return;
+    }
+    const boxes = (el: HTMLElement | null) => Array.from(el?.children ?? [], (child) => child.getBoundingClientRect());
+    const measure = () => {
+      const next = sideBands(root.getBoundingClientRect(), boxes(left), boxes(right));
+      if (next) setBands((was) => (was.left === next.left && was.right === next.right ? was : next));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    for (const el of [root, left, right]) if (el) observer.observe(el);
+    return () => observer.disconnect();
+  }, [left, right, active, rootRef]);
+  return bands;
 }
 
 /** The look switch, camera, kill zones and fullscreen over the model: ink from the layout, or a theme's `.glb`. */
@@ -240,10 +292,15 @@ export default function ThreeViewer({
   // The tallest the toolbar has been: it loses a row while a card preview hides Notes and Kill zones, and the model must not move.
   const [tallestToolbar, setTallestToolbar] = useState(toolbarPx);
   if (toolbarPx > tallestToolbar) setTallestToolbar(toolbarPx);
-  const frameTop = Math.max(toolbarPx, tallestToolbar) + 16;
-  const frame = useMemo(() => ({ top: frameTop, bottom: HINT_BAND_PX }), [frameTop]);
-  // The floating sheets start below the toolbar.
-  useReportClearance(frameTop, frameTop);
+  const toolbarBand = Math.max(toolbarPx, tallestToolbar) + 16;
+  // The map also stays out from under the stage strip, which floats over the top centre of the model.
+  const stripBottom = useStripBottom(fullscreenRef, full);
+  const frameTop = Math.max(toolbarBand, stripBottom + 8);
+  // And out from under the Plan and Bots sheets, so the whole map sits in the free space between them.
+  const sides = useSideBands(fullscreenRef, wide && !full);
+  const frame = useMemo(() => ({ top: frameTop, bottom: HINT_BAND_PX, left: sides.left, right: sides.right }), [frameTop, sides]);
+  // The floating sheets start below the toolbar; they sit beside the strip, so it does not count.
+  useReportClearance(toolbarBand, toolbarBand);
 
   const modelOf = (name: string | null) => (name === INK ? ink : name ? (loaded[fileKey(name)] ?? null) : null);
   const onScreen = modelOf(shown) ? shown : modelOf(before) ? before : themes.find((t) => loaded[fileKey(t.name)])?.name ?? null;
@@ -349,8 +406,17 @@ export default function ThreeViewer({
         </p>
       )}
 
-      {/* The controls float over the model; only the controls themselves take clicks. */}
-      <div ref={toolbarRef} data-testid="model-toolbar" className="pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-wrap items-start gap-2 [&>*]:pointer-events-auto">
+      {/* The controls float over the model; only the controls themselves take clicks, so the boxes around them are none and their children auto. */}
+      {/* Where the stage strip floats over the model (wide, not fullscreen), the groups keep to the sides of it and wrap there. */}
+      <div
+        ref={toolbarRef}
+        data-testid="model-toolbar"
+        className={cn(
+          "pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-wrap items-start gap-2",
+          !full && "wide:grid wide:grid-cols-[minmax(0,1fr)_calc(var(--strip-w,0rem)+2rem)_minmax(0,1fr)]",
+        )}
+      >
+        <div className="pointer-events-none contents wide:flex wide:flex-wrap wide:items-start wide:gap-2 [&>*]:pointer-events-auto">
         <ToggleGroup
           variant="outline"
           size="sm"
@@ -386,7 +452,8 @@ export default function ThreeViewer({
             ))}
           </ToggleGroup>
         )}
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        </div>
+        <div className="pointer-events-none ml-auto flex flex-wrap items-center justify-end gap-2 wide:col-start-3 [&>*]:pointer-events-auto">
           {onScreen === INK && sketchFloor && (
             <Toggle
               variant="outline"
@@ -438,13 +505,13 @@ export default function ThreeViewer({
           )}
         </div>
         {saveError && (
-          <p role="alert" className={cn(CHIP, "w-full px-2 py-1 text-sm text-destructive")}>
+          <p role="alert" className={cn(CHIP, "pointer-events-auto w-full px-2 py-1 text-sm text-destructive wide:col-span-3")}>
             {saveError}
           </p>
         )}
       </div>
 
-      <div className="pointer-events-none absolute inset-x-0 top-14 z-10 flex flex-col items-center gap-2 px-4 [&>*]:pointer-events-auto">
+      <div className="pointer-events-none absolute inset-x-0 top-14 z-10 flex flex-col wide:top-32 items-center gap-2 px-4 [&>*]:pointer-events-auto">
         {loading && (
           <div className={cn(SHEET, "w-full max-w-sm p-3")}>
             <Progress value={progress === null ? null : Math.round(progress * 100)}>

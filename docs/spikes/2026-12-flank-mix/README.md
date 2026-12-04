@@ -99,9 +99,7 @@ At T = 0.07 (columns dx, rows dy, y down):
 | Mix, T = 0.07 | 2.7 | 1.4 | 0 |
 | Spread + mix, T = 0.07 | 2.8 | 1.3 | 0 |
 
-The full grid with the spread (`results/grid-spread.jsonl`):
-
-Seed 1250 / seed 1350 (`results/grid-spread-seed1350.jsonl`):
+The full grid with the spread, seed 1250 / seed 1350 (`results/grid-spread.jsonl`, `results/grid-spread-seed1350.jsonl`):
 
 | T | Largest step | Mean | Steps ≥ 3 points (of 144) | Range | v2 |
 |---|---|---|---|---|---|
@@ -126,6 +124,8 @@ With no mix (T = 0), the spread runs reproduce #647's `row.jsonl`, `column.jsonl
   | The size-cap map | 1 | 0.59 s |
   | A placeable 47 × 47 m lattice of 146 separate 2 m walls | 122 | 2.1 s |
 
+  The lattice was timed before the 4 m line, which now drops its 2 m walls. A map with as many walls of 4 m or more would cost about the same, about 17 ms an island.
+
 - **Per option:** 4 arenas, or 16 with the spread. On v2 that adds about 0.8 s, or 3 s, to building them (#647: 0.85–1.04 s for 16 arenas).
 - **An implementation needs pruning:** skip islands whose other side can't come within a few T of the cheapest, for example by a field from the spawn.
 
@@ -134,8 +134,8 @@ The rounds cost the same as today: one route per team per round. The prototype p
 ## Files
 
 - `routes.py`: the rule (islands, two-layer field, second route, share).
-- `cases.py`: per placement and team, what the rule picks (`--all`: every island).
-- `make_maps.py`: builds `open-crate.layout.json` and `one-door.layout.json`.
+- `cases.py`: per placement and team, what the rule picks (`--all`: every island; `--low`, `--min-island 0`: the comparisons above).
+- `make_maps.py`: builds the four hand-built maps (`open-crate`, `open-pillar`, `one-door`, `one-door-pillar`).
 - `play.py`: the mix on any X points (`--spread` for #647's 16 versions); `steps.py`, `table.py` summarise it.
 - `third.py`, `same_side.py`, `time_routes.py`: the third-route count, the steps that are left, and the timings.
 

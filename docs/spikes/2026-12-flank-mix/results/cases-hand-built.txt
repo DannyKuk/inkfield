@@ -1,0 +1,18 @@
+== open-crate
+placement 0 team A: today 32.3 m, 0 islands: no distinct alternative (0.0 s)
+placement 0 team B: today 32.3 m, 0 islands: no distinct alternative (0.0 s)
+placement 1 team A: today 32.3 m, 0 islands: no distinct alternative (0.0 s)
+placement 1 team B: today 32.3 m, 0 islands: no distinct alternative (0.0 s)
+placement 2 team A: today 32.3 m, 0 islands: no distinct alternative (0.0 s)
+placement 2 team B: today 32.3 m, 0 islands: no distinct alternative (0.0 s)
+placement 3 team A: today 32.3 m, 0 islands: no distinct alternative (0.0 s)
+placement 3 team B: today 32.3 m, 0 islands: no distinct alternative (0.0 s)
+== one-door
+placement 0 team A: today 67.0 m, 0 islands: no distinct alternative (0.0 s)
+placement 0 team B: today 67.0 m, 0 islands: no distinct alternative (0.0 s)
+placement 1 team A: today 67.0 m, 0 islands: no distinct alternative (0.0 s)
+placement 1 team B: today 67.0 m, 0 islands: no distinct alternative (0.0 s)
+placement 2 team A: today 67.0 m, 0 islands: no distinct alternative (0.0 s)
+placement 2 team B: today 67.0 m, 0 islands: no distinct alternative (0.0 s)
+placement 3 team A: today 67.0 m, 0 islands: no distinct alternative (0.0 s)
+placement 3 team B: today 67.0 m, 0 islands: no distinct alternative (0.0 s)

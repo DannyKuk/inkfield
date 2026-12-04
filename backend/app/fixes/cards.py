@@ -143,21 +143,16 @@ def fixes(option: Option, failing_now: list[int]) -> list[int]:
     return [i for i in failing_now if i in holds]
 
 
-def reason_text(reason: str, option: Option, before: Layout, failing_now: list[int]) -> str:
-    """The card's text: the reason's descriptive clauses, shapes named by place, then its chips."""
-    return shown(reason, fixes(option, failing_now), Places(before).text)
-
-
 def card(
     number: int,
     option: Option,
     before: Layout,
     failing_now: list[int],
-    reason: str,
 ) -> dict[str, Any]:
     """The option in the fix-round question's shape; numbers are the option's (re-test) play."""
     play = option.playtest
     snapped = f" ({Places(before).text(option.snapped)})" if option.snapped else ""
+    ids = fixes(option, failing_now)
     return {
         "id": f"option_{number}",
         "label": label(before, option.actions) + snapped,
@@ -170,9 +165,9 @@ def card(
         "kills_near_x": play.kills_near_x,
         "capped": play.capped,
         "rounds_played": play.rounds,
-        "fixes": fixes(option, failing_now),
+        "fixes": ids,
         "borderline": is_borderline(play),
-        "reason": reason_text(reason, option, before, failing_now),
+        "reason": shown(ids),
     }
 
 

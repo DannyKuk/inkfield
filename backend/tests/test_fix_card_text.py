@@ -1,5 +1,5 @@
-"""A card's text says which rules it fixes only from its chips, keeps the agent's descriptive
-clauses, and names covers and walls by place."""
+"""A card's text is written by code from its chips, never from the agent's words; covers and
+walls are named by place."""
 
 import json
 import random
@@ -11,7 +11,7 @@ import pytest
 
 from app.bots.playtest import KillZones, PlaytestResult, SideResult, wilson
 from app.fixes.actions import parse_actions
-from app.fixes.card_text import REASON_CHARS, shown
+from app.fixes.card_text import rule_names, shown
 from app.fixes.cards import card
 from app.fixes.places import Places
 from app.fixes.rank import Option
@@ -21,60 +21,32 @@ from app.rules.base import RuleResult
 FIXTURES = Path(__file__).parent / "fixtures"
 PAPER = Layout.model_validate(json.loads((FIXTURES / "paper-sketch.layout.json").read_text()))
 
-# (reason, chips, what the card shows): the decision's table
+# (chips, what the card shows): the decision's table
 CASES = [
-    ("Targets rule 12. It is unlikely to fully fix it.", [12], "Fixes rule 12."),
-    (  # the walkthrough's card 2, under a "Fixes 12" chip
-        "Moving X closer to B, but objective movement alone is unlikely to correct rule 12.",
-        [12],
-        "Fixes rule 12.",
-    ),
-    ("Fixes rule #7.", [], ""),
-    ("Fixes rules 4-7.", [4], "Fixes rule 4."),
-    ("It barely fixes rule 4.", [4], "Fixes rule 4."),
-    ("It falls short of rule 12.", [], ""),
-    ("It may also help the fairness problem in rule 12.", [12], "Fixes rule 12."),
+    ([12], "Fixes rule 12 (Bots say fair)."),
+    ([4], "Fixes rule 4 (X has cover)."),
     (
-        "Moves X toward A to reduce the large arrival-time gap; rule 11 remains unresolved.",
-        [12],
-        "Fixes rule 12.",
-    ),
-    (
-        "Move B east to increase separation and break the spawn-to-spawn sightline, addressing "
-        "rules 1, 2 and 5.",
         [1, 2, 5],
-        "Move B east to increase separation and break the spawn-to-spawn sightline. "
-        "Fixes rules 1, 2 and 5.",
+        "Fixes rules 1 (Spawns far apart), 2 (Spawns can't see each other) and 5 (X not "
+        "visible from a spawn).",
     ),
-    (
-        "These two screens interrupt the long diagonal sightline; this targets rule 8.",
-        [12],
-        "These two screens interrupt the long diagonal sightline. Fixes rule 12.",
-    ),
-    (
-        "Rule 11: moving B a little north is a small adjustment.",
-        [],
-        "Moving B a little north is a small adjustment.",
-    ),
-    (  # the tail code adds to a reason that cites no rule
-        "Shrinking cover 1 opens the passage. (rules 9, 11)",
-        [9],
-        "Shrinking cover 1 opens the passage. Fixes rule 9.",
-    ),
-    ("Move B slightly toward the middle to reduce A's win advantage.", [12], "Fixes rule 12."),
-    ("Moves B to (10, 8) to shorten the walk to X.", [], ""),
-    ("Adds a wall, which blocks the long lane (8).", [8], "Adds a wall. Fixes rule 8."),
-    (
-        "Adds a wall, which blocks the long lane.",
-        [8],
-        "Adds a wall. This blocks the long lane. Fixes rule 8.",
-    ),
+    ([9, 12], "Fixes rules 9 (Passages wide enough) and 12 (Bots say fair)."),
+    ([], ""),
 ]
 
 
-@pytest.mark.parametrize(("reason", "chips", "text"), CASES)
-def test_each_case_of_the_decision_table(reason, chips, text):
-    assert shown(reason, chips) == text
+@pytest.mark.parametrize(("chips", "text"), CASES)
+def test_the_text_is_the_chip_sentence(chips, text):
+    assert shown(chips) == text
+
+
+def test_every_rule_has_a_short_name():
+    assert all(rule_names().values())
+    assert rule_names()[12] == "Bots say fair"
+
+
+def test_an_unknown_rule_id_shows_without_a_name():
+    assert shown([99]) == "Fixes rule 99."
 
 
 def recorded_reasons() -> list[str]:
@@ -101,106 +73,36 @@ def recorded_reasons() -> list[str]:
     return sorted(found)
 
 
-# Reasons the recordings lack, of the kinds the reviews found kept while false.
+# Words the agent used, recorded and of the kinds the reviews found kept while false
 PLANTED = [
     "This does not break rule 3 and fixes rule 4.",
-    "It doesn't move the spawns and fixes rule 4.",
     "It remains a small change that fixes rule 7.",
-    "It cannot hurt rule 3 and should produce a fair playtest.",
     "Moving B fixes rule 4 and does not touch rule 12.",
     "A wall alone should fix rule 8.",
     "This move produced a fair playtest.",
-    "This evens the win rates; rule 7 remains unresolved.",
-    "Moves B to (10, 8) and fixes rule 7, though it cannot fix rule 12.",
-    "Targets rule 12. It is unlikely to fully fix it.",
-    "Adds cover near X. This will not fix it.",
-    "Fixes rule #7.",
-    "Adds cover near X (#4).",
-    "Fixes rules 4-7.",
-    "Adds cover near X (4-7).",
-    "Fixes rules 4 to 7.",
-    "Adds cover near X (4 to 7).",
-    "Fixes rules 4/7.",
-    "Adds cover near X (4/7).",
-    "Moves X west – 7.",
-    "It barely fixes rule 4.",
-    "It hardly changes the lane for rule 9.",
-    "It falls short of rule 12.",
-    "It worsens the timing of rule 11 a little.",
-    "It may also help the fairness problem in rule 12.",
     "Moves X toward A to reduce the large arrival-time gap; rule 11 remains unresolved.",
-    "Opens the lane; A's side gets the advantage back.",
     "Shrinking cover 1 opens the passage, though spawns stay one-sided.",
-    "Opens the lane; the sides end up one sided.",
     "Moves X west, which evened the walks.",
 ]
 
-# The decision read plainly, by word, apart from the code under test.
-_DOUBT = set(
-    "not no never nor neither cannot unlikely alone remain remains remained remaining still only "
-    "partly partial partially limited insufficient fail fails failed failing failure barely "
-    "hardly worsen worsens worsened worsening may might could perhaps possibly try tries tried "
-    "trying aim aims aimed aiming hope hopes hoped hoping hopefully should likely probably".split()
-)
-_FAIR = set(
-    "fair fairer fairly fairness unfair unfairly even evens evenly evened evening uneven balance "
-    "balanced "
-    "balances balancing imbalance imbalanced unbalanced advantage advantages disadvantage "
-    "disadvantaged".split()
-)
-_FAIR_PAIRS = {"one sided", "win rate", "win rates", "win share", "win split", "losing side"}
-_FAIR_PAIRS |= {"winning side"}
 
-
-def _words(text: str) -> list[str]:
-    return re.findall(r"[a-z]+(?:['’][a-z]+)?", text.lower())
-
-
-def wrong(text: str, chips: set[int]) -> list[str]:
-    """What the shown text gets wrong for a card with these chips."""
-    found = []
-    m = re.search(r"(?:^| )(Fixes rules? [\d, and]+\.)$", text)
-    head = text[: m.start()] if m else text
-    if (m and {int(n) for n in re.findall(r"\d+", m.group(1))}) != (chips or None):
-        found.append(f"the chip sentence does not name exactly {sorted(chips)}")
-    words = _words(text)
-    pairs = {f"{a} {b}" for a, b in zip(words, words[1:], strict=False)}
-    if any(w.startswith("rule") for w in _words(head)) or re.search(r"#\s*\d", head):
-        found.append("names a rule outside the chip sentence")
-    if 12 not in chips and (_FAIR & set(words) or _FAIR_PAIRS & pairs):
-        found.append("speaks of fair play")
-    if _DOUBT & set(words) or "short of" in pairs or any(re.search(r"n['’]t$", w) for w in words):
-        found.append("doubts or hedges")
-    if any(not re.search(r"[a-z]{2}", s, re.I) for s in re.split(r"(?<=\.)\s+", head) if s):
-        found.append("keeps a piece with no word")
-    return found
-
-
-def test_the_oracle_sees_what_the_reviews_found():
-    assert wrong("Fixes rule 4.", {4}) == []
-    assert wrong("", set()) == []
-    assert wrong("Adds cover. Fixes rule 4.", {4, 7})
-    assert wrong("Adds cover for rule 7. Fixes rule 4.", {4})
-    assert wrong("It barely helps. Fixes rule 4.", {4})
-    assert wrong("It falls short of X. Fixes rule 4.", {4})
-    assert wrong("It doesn't move spawns. Fixes rule 4.", {4})
-    assert wrong("It evens the win rates.", set())
-    assert wrong("Adds cover. 7. Fixes rule 4.", {4})
-    assert wrong("Fixes rule #7.", set())
-
-
-def test_no_recorded_or_planted_reason_is_shown_wrong():
+def test_the_shown_text_holds_none_of_the_agents_words():
     reasons = recorded_reasons() + PLANTED
-    assert len(reasons) > 150
+    assert len(reasons) > 100
     rng = random.Random(590)
     failing = [1, 2, 3, 4, 5, 7, 8, 9, 11, 12]
-    name = Places(PAPER).text
+    code_words = {"fixes", "rule", "rules", "and"}
+    for names in rule_names().values():
+        code_words |= set(re.findall(r"[a-z]+(?:'[a-z]+)?", names.lower()))
     for reason in reasons:
-        for _ in range(6):
+        agent = set(re.findall(r"[a-z]+(?:'[a-z]+)?", reason.lower())) - code_words
+        for _ in range(4):
             chips = [i for i in failing if rng.random() < 0.4]
-            text = shown(reason, chips, name)
-            assert not wrong(text, set(chips)), (reason, chips, text)
-            assert len(text) <= REASON_CHARS
+            text = shown(chips)
+            words = set(re.findall(r"[a-z]+(?:'[a-z]+)?", text.lower()))
+            assert not words & agent, (reason, chips, text)
+            numbers = [int(n) for n in re.findall(r"(\d+) \(", text)]
+            assert numbers == chips and (text == "" if not chips else text.endswith(")."))
 
 
 # --- The card ---------------------------------------------------------------------------------
@@ -235,50 +137,29 @@ def result(rule_id: int, passed: bool) -> RuleResult:
     return RuleResult(rule_id, f"rule {rule_id}", "must", passed, 0.0, 0.0, "", "")
 
 
-def a_card(reason: str, after: dict[int, bool], a_wins: int, failing: list[int]) -> dict:
+def a_card(after: dict[int, bool], a_wins: int, failing: list[int]) -> dict:
     """Today's play is unfair, so 12 fails now with the must rules in `failing`."""
     actions = parse_actions(3, [{"action": "resize_cover", "index": 1, "factor": 0.5}])
     rules = [result(i, ok) for i, ok in after.items()]
     option = Option(0, 0, actions, PAPER, 1.0, 0, play(a_wins), rules)
-    return card(1, option, PAPER, [*failing, 12], reason)
+    return card(1, option, PAPER, [*failing, 12])
 
 
 def test_the_walkthrough_card_says_nothing_against_its_fixes_12_chip():
-    reason = (
-        "Moving X evens the walks to X (rule 11), but objective movement alone is unlikely to "
-        "correct rule 12."
-    )
-    shown_card = a_card(reason, {11: False}, 500, [])
+    shown_card = a_card({11: False}, 500, [])
     assert shown_card["fixes"] == [12]
-    assert shown_card["reason"] == "Fixes rule 12."
+    assert shown_card["reason"] == "Fixes rule 12 (Bots say fair)."
 
 
-def test_a_card_that_fixes_nothing_keeps_its_description_and_names_covers_by_place():
-    reason = "Shrinking cover 1 opens the passage; it keeps the spawns apart. (rule 9)"
-    shown_card = a_card(reason, {9: False}, 700, [9])
-    assert shown_card["fixes"] == []
-    assert shown_card["reason"] == (
-        "Shrinking the low cover right of spawn B opens the passage. It keeps the spawns apart."
-    )
+def test_a_card_that_fixes_nothing_shows_no_text():
+    shown_card = a_card({9: False}, 700, [9])
+    assert shown_card["fixes"] == [] and shown_card["reason"] == ""
 
 
-def test_a_card_with_nothing_left_and_no_fix_shows_no_reason():
-    assert a_card("This targets rule 12.", {}, 700, [])["reason"] == ""
-
-
-def test_the_card_label_and_reason_name_no_cover_by_index():
-    shown_card = a_card("Shrinking cover 1 opens the lane. (rule 9)", {9: True}, 700, [9])
+def test_the_card_label_names_no_cover_by_index():
+    shown_card = a_card({9: True}, 700, [9])
     assert shown_card["label"] == "Shrink the low cover right of spawn B to 50%"
-    assert shown_card["reason"] == (
-        "Shrinking the low cover right of spawn B opens the lane. Fixes rule 9."
-    )
-
-
-def test_a_long_reason_is_cut_before_the_chip_sentence():
-    reason = " ".join(["Moves spawn B east past the long wall to open the north lane."] * 6)
-    text = a_card(reason, {1: True, 2: True, 5: True}, 500, [1, 2, 5])["reason"]
-    assert len(text) <= REASON_CHARS
-    assert text.endswith("... Fixes rules 1, 2, 5 and 12.")
+    assert shown_card["reason"] == "Fixes rule 9 (Passages wide enough)."
 
 
 # --- Places ---------------------------------------------------------------------------------

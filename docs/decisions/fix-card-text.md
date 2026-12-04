@@ -1,42 +1,29 @@
-# Fix cards: chips say the fixes, shapes named by place
+# Fix cards: code writes the text, shapes named by place
 
-**Decided (2026-12-03, #590; the text rule changed 2026-12-04).** Found in a live walkthrough: a card said "objective movement alone is unlikely to correct rule 12" under a "Fixes 12" chip; cards cited rule 11, which no card fixed; cards said "cover 2". The card's text now says which rules it fixes only from its chips, and names covers and walls by place. The agent's prompt and map text are unchanged (indices are what its actions name), so recorded answers stay valid.
+**Decided (2026-12-03, #590; the text rule changed 2026-12-04).** Found in a live walkthrough: a card said "objective movement alone is unlikely to correct rule 12" under a "Fixes 12" chip; cards cited rule 11, which no card fixed; cards said "cover 2". The agent's prompt and map text are unchanged (indices are what its actions name), so recorded answers stay valid.
 
-## Chips speak, the agent describes
+## Code writes the text from the chips
 
 Code: `app/fixes/card_text.py`, called from `cards.card()` after the re-test.
 
-**The user chose this rule (2026-12-04) after three failed reviews** of rules that read the agent's citations and claims ("rule 4", "(4, 7)", "#7", "4-7", "falls short of", ...). Every review found a phrasing read wrongly. Now no citation is read:
+**The user's decision (2026-12-04): a card's text is written by code only, from its chips.** Four reviews in a row found that any free text from the agent can imply a claim ("alone is unlikely", "falls short of", a rule cited that no chip shows), and no word list closes that. So the agent's reason no longer shows on a card. It is still recorded where it was (the proposal, the model answer in the trace, the fix memory).
 
-1. The text ends with the chip sentence, made by code from the card's `fixes`: "Fixes rule 12.", "Fixes rules 1, 2 and 5."; nothing when the option fixes nothing.
-2. Before it, the agent's reason gives only descriptive clauses. It is cut into sentences, then at `;`, `:`, `, but`, `, though` / `although` / `while` / `whereas` / `yet`, `, which`, a comma before an -ing word (", addressing ...") and a spaced dash. A clause goes when it has: the word rule (any form), `#` and a digit, a bracket of only numbers, commas, dots, dashes, slashes, and / or / to / & ("(11)", "(3, 9)", "(4-7)"; a point "(10, 8)" goes too, accepted), a fair-play word (fair, unfair, even(s / ed / ing), evenly, uneven, balance, imbalance, unbalanced, one-sided, win rate / share / split, advantage, disadvantage, the losing or winning side), or no word at all (a stray "7.").
-3. **Any doubt or hedge word anywhere in the reason drops all of it**; only the chip sentence shows. The words: not, n't, no, never, nor, neither, cannot, unlikely, alone, remain(s), still, only, partly, partial(ly), limited, insufficient, fail(s/ed/ure), barely, hardly, short of, worsen(s), may, might, could, perhaps, possibly, try / tries / tried / trying, aim(s), hope(s), should, likely, probably.
-4. Kept clauses each start with a capital and end with a full stop (a kept ", which ..." starts "This ..."). The tail code adds to a reason that cites no rule (" (rules 9, 11)") is a sentence of its own and goes. Covers and walls are named by place before the check; the description is cut at a space to fit 240 characters with the chip sentence.
+The text is "Fixes rule 12 (Bots say fair)." / "Fixes rules 1 (Spawns far apart), 2 (Spawns can't see each other) and 5 (X not visible from a spawn)." The names are the short names the Rules list shows. A card whose option fixes nothing has no text (the card shows no reason line).
 
-Fair-play words go even when 12 is a chip: the chip says it. True statements ("rule 8 remains unresolved") go too: the chips and lines say it.
+| Chips | Shown |
+|---|---|
+| 12 | "Fixes rule 12 (Bots say fair)." |
+| 4 | "Fixes rule 4 (X has cover)." |
+| 1, 2, 5 | "Fixes rules 1 (Spawns far apart), 2 (Spawns can't see each other) and 5 (X not visible from a spawn)." |
+| none | "" |
 
-| Reason | Chips | Shown |
-|---|---|---|
-| "Targets rule 12. It is unlikely to fully fix it." | 12 | "Fixes rule 12." ("unlikely") |
-| "Moving X closer to B, but objective movement alone is unlikely to correct rule 12." (the walkthrough) | 12 | "Fixes rule 12." |
-| "Fixes rule #7." | none | "" |
-| "Fixes rules 4-7." | 4 | "Fixes rule 4." |
-| "It barely fixes rule 4." / "It falls short of rule 12." | 4 / none | "Fixes rule 4." / "" |
-| "It may also help the fairness problem in rule 12." | 12 | "Fixes rule 12." ("may") |
-| "Moves X toward A to reduce the large arrival-time gap; rule 11 remains unresolved." | 12 | "Fixes rule 12." ("remains") |
-| "Move B east to increase separation and break the spawn-to-spawn sightline, addressing rules 1, 2 and 5." | 1, 2, 5 | "Move B east to increase separation and break the spawn-to-spawn sightline. Fixes rules 1, 2 and 5." |
-| "These two screens interrupt the long diagonal sightline; this targets rule 8." | 12 | "These two screens interrupt the long diagonal sightline. Fixes rule 12." |
-| "Rule 11: moving B a little north is a small adjustment." | none | "Moving B a little north is a small adjustment." |
-| "Shrinking cover 1 opens the passage. (rules 9, 11)" (the code's tail) | 9 | "Shrinking the low cover right of spawn B opens the passage. Fixes rule 9." |
-| "Move B slightly toward the middle to reduce A's win advantage." | 12 | "Fixes rule 12." (a fair-play word) |
-| "Moves B to (10, 8) to shorten the walk to X." | none | "" (a bracket of numbers) |
-| "Adds a wall, which blocks the long lane (8)." | 8 | "Adds a wall. Fixes rule 8." |
+Whatever the agent said ("alone is unlikely to correct rule 12", "evens the win rates"), the card shows only the row for its chips. A test checks every recorded reason against random chip sets: the shown text holds none of the agent's words.
 
-A test reads every recorded reason plus planted ones from the reviews, with random chips, by its own word lists: the shown text has no rule word outside the chip sentence, that sentence names exactly the chips, no fair-play word unless 12 is a chip, and no doubt or hedge word.
+The fence cards (`fences.py`) keep their own fixed, code-written text.
 
 ## Covers and walls by place
 
-Code: `app/fixes/places.py`. Used for the card's label, its "(moved off ...)" note and the reason. The map is the one the fix was made on (the card's Now), as action indices are.
+Code: `app/fixes/places.py`. Used for the card's label and its "(moved off ...)" note. The map is the one the fix was made on (the card's Now), as action indices are.
 
 A shape's place is seen from the nearest marker (spawn A, spawn B, X; a tie goes to that order): the direction from the marker to the shape's nearest point, in 8 sectors of 45°, as on the map (y down: "above" is a smaller y).
 

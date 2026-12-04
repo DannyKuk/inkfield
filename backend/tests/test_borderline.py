@@ -134,7 +134,7 @@ def a_card(report: dict[str, Any]) -> dict[str, Any]:
     layout = Layout.model_validate(mirrored_json())
     rules = [RuleResult(12, "Bots say fair", "must", True, 0, 0, "", "")]
     option = Option(1, 0, [], layout, 1.0, 0, result_with(report), rules)
-    return card(1, option, layout, [12], "why")
+    return card(1, option, layout, [12])
 
 
 def mirrored_json() -> dict[str, Any]:

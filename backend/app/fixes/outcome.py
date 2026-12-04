@@ -15,6 +15,7 @@ FAR_POINTS: float = load_config()["fairness"]["far_points"]
 _EPS = 1e-9  # a share of 0.65 is 15 points from 0.5, not 15.000000000000002
 LAST_ROUND = 4
 FAIRNESS_RULE_ID = 12  # the goal's fairness part, named like a rule in the UI
+FAIRNESS_RULE_NAME = "Bots say fair"  # its name there
 REASONS_CAP = 2  # failing rules that get their own reason, so the line stays short
 # round -> (what it changes, what it may do, change cost): the one place for the wording
 ROUNDS = {

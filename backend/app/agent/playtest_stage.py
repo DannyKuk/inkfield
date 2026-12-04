@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 
 from app.bots import PlaytestResult
-from app.bots.playtest import KillZones, SideResult, wilson
+from app.bots.playtest import KillZones, SideResult, likely_range, wilson
 from app.layout import Layout
 
 log = logging.getLogger(__name__)
@@ -78,12 +78,16 @@ def merge(parts: list[PlaytestResult]) -> PlaytestResult:
     decided = sum(s.a_wins + s.b_wins for s in sides)
     zones = parts[0].kill_zones
     counts = np.sum([p.kill_zones.counts for p in parts], axis=0).tolist()
+    share = spawn_a_wins / decided if decided else None
+    versions = None
+    if all(p.versions for p in parts) and len({len(p.versions) for p in parts}) == 1:
+        versions = np.sum([p.versions for p in parts], axis=0).tolist()
     return PlaytestResult(
         seed=parts[0].seed,
         rounds=normal.rounds,
         normal=normal,
         swapped=swapped,
-        spawn_a_win_rate=spawn_a_wins / decided if decided else None,
+        spawn_a_win_rate=share,
         spawn_a_win_ci95=wilson(spawn_a_wins, decided),
         kills_near_x=_mean([(s.kills_near_x, s.kills) for s in sides]),
         first_contact_s=_mean([(s.first_contact_s, s.first_contact_rounds) for s in sides]),
@@ -91,6 +95,8 @@ def merge(parts: list[PlaytestResult]) -> PlaytestResult:
         kill_zones=KillZones(zones.cell_m, zones.cols, zones.rows, counts),
         near_x_m=parts[0].near_x_m,
         capped=any(p.capped for p in parts),
+        versions=versions,
+        spawn_a_likely=likely_range(share, versions),
     )
 
 
@@ -122,12 +128,25 @@ def is_borderline_bar(play: Any, arrangement: str) -> bool:
     )
 
 
+def is_borderline_range(play: Any) -> bool:
+    """The likely range of the share over the map's versions holds 45% or 55%, in a play long
+    enough to trust it: a nudge of X or a spawn could flip the verdict."""
+    rounds = _get(play, "rounds")
+    likely = _get(play, "spawn_a_likely")
+    if rounds is None or rounds < BORDERLINE_ROUNDS or not likely:
+        return False
+    return any(likely[0] - _EDGE_EPS <= edge <= likely[1] + _EDGE_EPS for edge in FAIR_BAND)
+
+
 def is_borderline(play: Any) -> bool:
-    """Another playtest could flip the verdict: a fair play with a borderline bar, or an unfair
-    play whose every out-of-band bar is borderline. Pooled lies between the bars, so they decide."""
+    """Another playtest could flip the verdict: the likely range holds a band edge, a fair play
+    has a borderline bar, or an unfair play has every out-of-band bar borderline (pooled lies
+    between the bars, so of the shares' own ranges the bars decide)."""
     rates = {a: _rate(play, a) for a in ("normal", "swapped")}
     if any(rate is None for rate in rates.values()):
         return False
+    if is_borderline_range(play):
+        return True
     flags = {a: is_borderline_bar(play, a) for a in rates}
     if is_fair(play):
         return any(flags.values())

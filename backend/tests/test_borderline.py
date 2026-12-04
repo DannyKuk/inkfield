@@ -6,7 +6,13 @@ from typing import Any
 import pytest
 
 from app.agent import playtest_stage
-from app.agent.playtest_stage import is_borderline, is_borderline_bar, is_fair
+from app.agent.fix_contract import FixOption
+from app.agent.playtest_stage import (
+    is_borderline,
+    is_borderline_bar,
+    is_borderline_range,
+    is_fair,
+)
 from app.bots import PlaytestResult, run
 from app.fixes import fences
 from app.fixes.cards import card
@@ -21,11 +27,12 @@ def bar(rate: float | None, lo: float | None = None, hi: float | None = None) ->
     return {"a_win_rate": rate, "a_win_ci95": None if lo is None else [lo, hi]}
 
 
-def play(normal, swapped, pooled=None, rounds=4000) -> dict[str, Any]:
+def play(normal, swapped, pooled=None, rounds=4000, likely=None) -> dict[str, Any]:
     """A playtest report; the pooled share is the mean of the two bars unless given."""
     if pooled is None and normal["a_win_rate"] is not None and swapped["a_win_rate"] is not None:
         pooled = (normal["a_win_rate"] + swapped["a_win_rate"]) / 2
-    return {"rounds": rounds, "normal": normal, "swapped": swapped, "spawn_a_win_rate": pooled}
+    report = {"rounds": rounds, "normal": normal, "swapped": swapped, "spawn_a_win_rate": pooled}
+    return report | ({"spawn_a_likely": list(likely)} if likely else {})
 
 
 MID = bar(0.52, 0.505, 0.535)  # clear of both edges
@@ -51,6 +58,38 @@ CASES = [
     ("a bar with no range", play(bar(0.46), MID), False),
     ("the upper edge", play(bar(0.56, 0.545, 0.575), MID), True),
 ]
+
+CLEAR = bar(0.53, 0.515, 0.545)  # in band, its own range clear of both edges
+
+# (case, play, fair?, borderline?) the made-up rows of the spread rule's case table, and v3
+SPREAD_CASES = [
+    ("6 54.0 (52.5-55.5)", play(CLEAR, MID, 0.54, likely=(0.525, 0.555)), True, True),
+    ("7 an edge on the range", play(CLEAR, MID, 0.54, likely=(0.53, 0.55)), True, True),
+    ("8 53.0 (51.5-54.5)", play(CLEAR, MID, 0.53, likely=(0.515, 0.545)), True, False),
+    ("9 a first play", play(CLEAR, MID, 0.54, 1000, likely=(0.525, 0.555)), True, False),
+    (
+        "v3 55.8 (52.4-59.2), bars clear",
+        play(bar(0.57, 0.555, 0.585), bar(0.44, 0.425, 0.455), 0.558, likely=(0.524, 0.592)),
+        False,
+        True,
+    ),
+    (
+        "v2 67.1 (64.8-69.5)",
+        play(bar(0.67, 0.655, 0.685), bar(0.328, 0.313, 0.343), 0.671, likely=(0.648, 0.695)),
+        False,
+        False,
+    ),
+    ("an old report with no range", play(CLEAR, MID, 0.54), True, False),
+]
+
+
+@pytest.mark.parametrize(
+    ("name", "report", "fair", "borderline"), SPREAD_CASES, ids=[c[0] for c in SPREAD_CASES]
+)
+def test_a_likely_range_on_a_band_edge_makes_a_play_borderline(name, report, fair, borderline):
+    assert is_fair(report) is fair
+    assert is_borderline(report) is borderline
+    assert is_borderline_range(report) is borderline  # the bars alone say nothing here
 
 
 @pytest.mark.parametrize(("name", "report", "expected"), CASES, ids=[c[0] for c in CASES])
@@ -121,12 +160,14 @@ def result_with(report: dict[str, Any]) -> PlaytestResult:
             old, a_win_rate=new["a_win_rate"], a_win_ci95=None if lo is None else (lo, hi)
         )
 
+    likely = report.get("spawn_a_likely")
     return dataclasses.replace(
         base,
         rounds=report["rounds"],
         normal=side(base.normal, report["normal"]),
         swapped=side(base.swapped, report["swapped"]),
         spawn_a_win_rate=report["spawn_a_win_rate"],
+        spawn_a_likely=tuple(likely) if likely else None,
     )
 
 
@@ -183,3 +224,24 @@ def test_an_openings_card_of_a_clear_play_is_not_borderline():
     out = a_fence_card(play(MID, bar(0.5, 0.485, 0.515)))
     assert out["borderline"] is False
     assert out["normal"]["borderline"] is out["swapped"]["borderline"] is False
+
+
+def test_a_play_unfair_under_a_borderline_range_says_but_borderline():
+    v3 = play(bar(0.57, 0.555, 0.585), bar(0.44, 0.425, 0.455), 0.558, likely=(0.524, 0.592))
+    out = outcome_from_rules([], v3)
+    assert out.borderline and out.failing_ids == [12]
+    assert "the bots find it unfair, but borderline: leans A, 55.8%" in out.message
+
+
+def test_a_borderline_fair_card_still_fixes_12_and_sends_its_range():
+    out = a_card(play(CLEAR, MID, 0.54, likely=(0.525, 0.555)))
+    assert out["fixes"] == [12] and out["borderline"] is True
+    assert out["spawn_a_likely"] == [0.525, 0.555]
+    assert out["normal"]["borderline"] is out["swapped"]["borderline"] is False
+    sent = FixOption.model_validate(out | {"actions": [{"action": "move_objective"}]})
+    assert sent.spawn_a_likely == (0.525, 0.555)
+
+
+def test_an_openings_card_sends_the_range_too():
+    out = a_fence_card(play(CLEAR, MID, 0.54, likely=(0.525, 0.555)))
+    assert out["borderline"] is True and out["spawn_a_likely"] == [0.525, 0.555]

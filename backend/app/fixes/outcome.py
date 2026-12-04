@@ -174,6 +174,7 @@ def _shares(playtest: PlaytestResult | Mapping[str, Any]) -> PlaytestResult:
         normal=side(playtest["normal"]),
         swapped=side(playtest["swapped"]),
         spawn_a_win_rate=playtest["spawn_a_win_rate"],
+        spawn_a_likely=playtest.get("spawn_a_likely"),
     )
 
 

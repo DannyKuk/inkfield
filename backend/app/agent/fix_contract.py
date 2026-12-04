@@ -71,6 +71,7 @@ class FixOption(_Model):
     fixes: list[int]
     breaks: list[int] = []  # rules that pass now and fail after, must and suggest
     borderline: bool = False  # another playtest could flip the card's fair verdict
+    spawn_a_likely: tuple[float, float] | None = None  # likely range of `spawn_a_win_rate`
     reason: str
 
 

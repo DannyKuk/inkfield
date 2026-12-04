@@ -560,6 +560,7 @@ def _card(
         "fixes": _fixes(after_rules, result, failing_now),
         "breaks": [i for i, _ in lost],
         "borderline": is_borderline(result),
+        "spawn_a_likely": list(likely) if (likely := _get(result, "spawn_a_likely")) else None,
         "reason": f"{reason} {shown([], lost)}" if lost else reason,
     }
 

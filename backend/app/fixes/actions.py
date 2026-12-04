@@ -339,15 +339,19 @@ def _held(piece: Segment, walls: list[Segment]) -> bool:
     return False
 
 
-def _others(layout: Layout, index: int, actions: list[FixAction]) -> list[Segment]:
-    """The walls a piece of wall `index` can be joined to, as the proposal's other actions leave
-    them: removed walls gone, cut ones in their pieces, new ones in."""
+def _others(
+    layout: Layout, index: int, actions: list[FixAction], new: int | None = None
+) -> list[Segment]:
+    """The walls a piece of wall `index`, or the new wall of action `new`, can be joined to, as the
+    proposal's other actions leave them: removed walls gone, cut ones in pieces, new ones in."""
     n = len(layout.walls)
     removed = {a.index for a in actions if isinstance(a, RemoveWall)}
     cuts = {
         a.index: a for a in actions if isinstance(a, ShortenWall | OpenGap) and 0 <= a.index < n
     }
-    out: list[Segment] = [(a.a, a.b) for a in actions if isinstance(a, AddWall)]
+    out: list[Segment] = [
+        (a.a, a.b) for i, a in enumerate(actions) if isinstance(a, AddWall) and i != new
+    ]
     for j, w in enumerate(layout.walls):
         if j == index or j in removed:
             continue
@@ -415,10 +419,52 @@ def settle_cuts(layout: Layout, actions: list[FixAction]) -> list[FixAction]:
     return actions
 
 
+def _grown(wall: Segment, to_m: float) -> Segment:
+    """The wall with both ends moved out evenly to `to_m` long, its centre where it was."""
+    (a, b), n = wall, _length(*wall)
+    dx, dy = (b[0] - a[0]) * (to_m - n) / 2 / n, (b[1] - a[1]) * (to_m - n) / 2 / n
+    return (a[0] - dx, a[1] - dy), (b[0] + dx, b[1] + dy)
+
+
+def lengthened(wall: Segment, others: list[Segment], to_m: float = _MIN_ALONE_M) -> Segment:
+    """A wall standing alone under the alone minimum grown to `to_m` (at least that minimum)
+    around its centre; any other wall as it is."""
+    if _length(*wall) >= _MIN_ALONE_M - 1e-9 or _held(wall, others):
+        return wall
+    return _grown(wall, to_m)
+
+
+def settle_new_walls(layout: Layout, actions: list[FixAction]) -> list[FixAction]:
+    """The proposal with each new wall standing alone under 2 m grown to 2 m around its centre.
+
+    Each is judged against the others as drawn, so the order of the actions doesn't matter."""
+    out: list[FixAction] = []
+    for i, act in enumerate(actions):
+        if isinstance(act, AddWall):
+            a, b = lengthened((act.a, act.b), _others(layout, -1, actions, new=i))
+            if (a, b) != (act.a, act.b):
+                act = AddWall(action="add_wall", a=a, b=b)
+        out.append(act)
+    return out
+
+
+def _check_new_wall(layout: Layout, i: int, act: AddWall, actions: list[FixAction]) -> None:
+    """ValueError with the reason if the new wall stands alone under the alone minimum."""
+    length = _length(act.a, act.b)
+    if length >= _MIN_ALONE_M - 1e-9 or _held((act.a, act.b), _others(layout, -1, actions, new=i)):
+        return
+    raise ValueError(
+        f"a new wall {length:.2f} m long touching no other wall reads as a post "
+        f"(at least {_MIN_ALONE_M:g} m standing alone); make it at least {_MIN_ALONE_M:g} m "
+        "or join it to a wall"
+    )
+
+
 def check_round(layout: Layout, round_no: int, actions: list[FixAction]) -> None:
     """Refuse unless 1-3 actions, each of the round's own kind, name existing covers and walls.
 
-    One proposal changes a wall or cover at most once, and no wall piece ends up too short.
+    One proposal changes a wall or cover at most once, and no wall piece or new wall ends up too
+    short.
     """
     if not 1 <= len(actions) <= MAX_ACTIONS:
         raise ActionRefused(f"a proposal is 1 to {MAX_ACTIONS} actions")
@@ -454,6 +500,13 @@ def check_round(layout: Layout, round_no: int, actions: list[FixAction]) -> None
             except ValueError as err:
                 raise ActionRefused(
                     f"action {i}: {err}", "short_piece", "it would leave a piece of wall too short"
+                ) from err
+        if isinstance(act, AddWall):
+            try:
+                _check_new_wall(layout, i, act, actions)
+            except ValueError as err:
+                raise ActionRefused(
+                    f"action {i}: {err}", "short_wall", "it adds a wall too short to stand alone"
                 ) from err
 
 

@@ -46,11 +46,11 @@ min_side_m = 0.5
 max_side_m = 6.0
 max_points = 8  # corners of a new cover given as points; the map description shows all of them
 
-[add_wall]  # length of a new wall
+[add_wall]  # length of a new wall; one touching no other wall is also held to wall_piece.alone_min_length_m
 min_length_m = 1.0
 max_length_m = 12.0
 
-[wall_piece]  # a wall piece left by a shorten or a gap is at least this long
+[wall_piece]  # a wall piece left by a shorten or a gap, or a new wall, is at least this long
 min_length_m = 0.5  # joined to another wall
 alone_min_length_m = 2.0  # touching no other wall: shorter reads as a post
 

@@ -352,6 +352,8 @@ The cap is 150: the worst case found at or under it is 25.7 s (band on a portrai
 
 **Limit:** a map past either line (for example 100 × 100 m, or a sketch with more than 150 walls and cover edges) still reads with the grid's sensitivity.
 
+**Since #647** a map within both lines plays 16 versions, X and both spawns nudged up to 0.5 m, 4 at each placement ([fix rounds](fix-rounds.md#x-and-the-spawns-spread-05-m-a-play-on-the-edge-says-borderline-647)). The versions at a placement share their openness probes, so the busy map above (80 × 113 m band, 150 blockers) builds an option's arenas in 5.2 s and its fix round's bot work takes 33–34 s against 20–24 s before (18 and 26 options): under 40 s, so the spread has no blocker line of its own; maps past these lines play as drawn, with no spread.
+
 ## Flankers mix two distinct routes (2026-12-04, #648)
 
 **Confirmed by the user (2026-12-04), as recommended:** the rule below, T = 0.07, one route choice per team per round, no third route; the 3.9-point steps left by the mix alone are accepted because #647's spread on top takes them under 3. Built in a separate ticket after #647.

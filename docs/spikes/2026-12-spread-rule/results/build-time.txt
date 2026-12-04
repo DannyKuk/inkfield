@@ -1,0 +1,5 @@
+digital-sketch.layout.json placeable=True K=4: 0.26 s K=16: 1.04 s
+paper-sketch.layout.json placeable=True K=4: 0.21 s K=16: 0.85 s
+whiteboard-sketch.layout.json placeable=True K=4: 0.24 s K=16: 0.98 s
+round2-before.layout.json placeable=True K=4: 0.24 s K=16: 0.95 s
+busy band, 150 blockers placeable=True K=4: 2.91 s K=16: 11.64 s

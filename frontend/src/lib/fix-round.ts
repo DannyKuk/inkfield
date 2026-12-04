@@ -1,4 +1,4 @@
-import type { FixOption, FixRoundKind, Point, RuleResult, TodayPlay } from "@/lib/api";
+import type { FixAction, FixOption, FixRoundKind, Point, RuleResult, TodayPlay } from "@/lib/api";
 import type { Cover, Layout, Wall } from "@/lib/layout";
 import { FAIR_BAND, layoutProblem, ratePercent } from "@/lib/map-2d";
 
@@ -310,4 +310,20 @@ function optionsReady(question: Loose): boolean {
       );
     })
   );
+}
+
+/** What a fix removes, as footprints to draw: a removed cover in full, the wall parts nothing new covers; moves, resizes and height changes remove nothing. */
+export function removedPieces(
+  before: Layout,
+  after: Layout,
+  actions: readonly FixAction[] = [],
+): { covers: Point[][]; walls: Wall[] } {
+  const diff = diffLayouts(before, after);
+  return {
+    covers: actions
+      .filter((a) => a.action === "remove_cover" && typeof a.index === "number")
+      .map((a) => before.covers[a.index as number]?.points as Point[] | undefined)
+      .filter((points): points is Point[] => points !== undefined),
+    walls: diff.removedWalls.flatMap((w) => uncoveredParts(w, diff.addedWalls)),
+  };
 }

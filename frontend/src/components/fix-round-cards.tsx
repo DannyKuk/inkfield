@@ -264,7 +264,7 @@ export function FixRoundCards({
                     onPoint={point}
                     onApprove={() => onAnswer(option.id)}
                     onShowOnMap={
-                      onShowOnMap && (() => onShowOnMap({ id: option.id, label: option.label, layout: option.after }, i + 1))
+                      onShowOnMap && (() => onShowOnMap({ id: option.id, label: option.label, layout: option.after, before: option.before, actions: option.actions }, i + 1))
                     }
                   />
                 </li>
@@ -485,7 +485,7 @@ function OptionCard({
           )}
         </div>
         <figure className="flex flex-col gap-1">
-          <ChangeMap view={view} before={option.before} after={option.after} lanes={lines} />
+          <ChangeMap view={view} before={option.before} after={option.after} actions={option.actions} lanes={lines} />
           {view === "before" &&
             laneCaptions(lines).map((caption) => (
               <figcaption key={caption} className="text-xs text-muted-foreground">

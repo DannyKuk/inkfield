@@ -20,6 +20,7 @@ vi.mock("@/components/three-viewer", () => ({
     pickedRule,
     onPickRule,
     killZones,
+    removed,
     notice,
   }: {
     runId: string;
@@ -30,6 +31,7 @@ vi.mock("@/components/three-viewer", () => ({
     pickedRule: number | null;
     onPickRule?: (id: number) => void;
     killZones: KillZones | null;
+    removed: { covers: unknown[]; walls: unknown[] } | null;
     notice: ReactNode;
   }) => {
     if (viewer.fail) throw new Error("WebGL is not available");
@@ -44,6 +46,7 @@ vi.mock("@/components/three-viewer", () => ({
         <span data-testid="picked">{pickedRule ?? "none"}</span>
         <span data-testid="barriers">{barriers ? barriers.length : "none"}</span>
         <span data-testid="kill-zones">{killZones ? killZones.counts.flat().join(",") : "none"}</span>
+        <span data-testid="removed">{removed ? `${removed.covers.length} covers ${removed.walls.length} walls` : "none"}</span>
         {notice}
       </div>
     );
@@ -337,6 +340,21 @@ test("a fix card's preview swaps the layout for its After, without the Now map's
   expect(screen.getByTestId("rules")).toHaveTextContent("2");
   expect(screen.getByTestId("barriers")).toHaveTextContent("1");
   expect(screen.queryByText(/After:/)).not.toBeInTheDocument();
+});
+
+test("a previewed card with its Now map hands the removed pieces to the model, and none once it is gone", async () => {
+  serve({ layout: { version: 2 } });
+  const events = [read];
+  const square = (x: number) => [[x, 0], [x + 4, 0], [x + 4, 4], [x, 4]];
+  const before = { version: 2, size_m: [60, 40], walls: [], covers: [{ points: square(10), height: "low" }], markers: { spawn_a: [1, 1], spawn_b: [50, 30], objective: [30, 20] } } as unknown as Layout;
+  const after = { ...before, version: 9, covers: [] } as unknown as Layout;
+  const { rerender } = render(<ThreePanel runId="r1" events={events} preview={{ id: "o", label: "Drop cover", layout: after }} />);
+  await waitFor(() => expect(screen.getByTestId("removed")).toBeInTheDocument());
+  expect(screen.getByTestId("removed")).toHaveTextContent("none");
+  rerender(<ThreePanel runId="r1" events={events} preview={{ id: "o", label: "Drop cover", layout: after, before, actions: [{ action: "remove_cover", index: 0 }] }} />);
+  expect(screen.getByTestId("removed")).toHaveTextContent("1 covers 0 walls");
+  rerender(<ThreePanel runId="r1" events={events} preview={null} />);
+  expect(screen.getByTestId("removed")).toHaveTextContent("none");
 });
 
 const AFTER_FENCES = [FENCE[0], FENCE[0], FENCE[0]];

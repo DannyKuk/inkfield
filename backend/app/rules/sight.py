@@ -226,36 +226,45 @@ class Sight:
 
     def clear_pairs(self, starts: np.ndarray, ends: np.ndarray) -> np.ndarray:
         """`visible_pairs` for points already `standing`: (n,) bool."""
-        sx, sy, ex, ey = starts[:, 0], starts[:, 1], ends[:, 0], ends[:, 1]
         seen = np.ones(len(starts), bool)
         for poly in self.full_covers:
-            seen &= ~point_in_polygon(ex, ey, poly) & ~point_in_polygon(sx, sy, poly)
-        lo, hi = np.minimum(starts, ends), np.maximum(starts, ends)
-        vx, vy = ex - sx, ey - sy
-        span = np.hypot(vx, vy)
+            seen &= ~point_in_polygon(ends[:, 0], ends[:, 1], poly)
+            seen &= ~point_in_polygon(starts[:, 0], starts[:, 1], poly)
+        live = np.flatnonzero(seen)  # the lines still clear, packed so blocked ones cost nothing
+        sx, sy, ex, ey = starts[live, 0], starts[live, 1], ends[live, 0], ends[live, 1]
+        lo_x, hi_x = np.minimum(sx, ex), np.maximum(sx, ex)
+        lo_y, hi_y = np.minimum(sy, ey), np.maximum(sy, ey)
+        clear = np.ones(len(live), bool)
         for c, d, radius in self._longest_first:
+            if len(live) and (~clear).sum() * 4 > len(live):
+                live, sx, sy, ex, ey = (v[clear] for v in (live, sx, sy, ex, ey))
+                lo_x, hi_x, lo_y, hi_y = (v[clear] for v in (lo_x, hi_x, lo_y, hi_y))
+                clear = clear[clear]
             reach = radius + EDGE_TOLERANCE_M
-            near = seen & (hi[:, 0] >= min(c[0], d[0]) - reach)
-            near &= lo[:, 0] <= max(c[0], d[0]) + reach
-            near &= hi[:, 1] >= min(c[1], d[1]) - reach
-            near &= lo[:, 1] <= max(c[1], d[1]) + reach
+            near = clear & (hi_x >= min(c[0], d[0]) - reach)
+            near &= lo_x <= max(c[0], d[0]) + reach
+            near &= hi_y >= min(c[1], d[1]) - reach
+            near &= lo_y <= max(c[1], d[1]) + reach
             k = np.flatnonzero(near)
             if not k.size:
                 continue
             # lines that neither cross c-d nor pass an end within reach of the other's line can't
             # hit it; a loose margin keeps this a pre-filter only
-            to_c = vx[k] * (c[1] - sy[k]) - vy[k] * (c[0] - sx[k])
-            to_d = vx[k] * (d[1] - sy[k]) - vy[k] * (d[0] - sx[k])
+            vx, vy = ex[k] - sx[k], ey[k] - sy[k]
+            to_c = vx * (c[1] - sy[k]) - vy * (c[0] - sx[k])
+            to_d = vx * (d[1] - sy[k]) - vy * (d[0] - sx[k])
             dx, dy = d[0] - c[0], d[1] - c[1]
             at_s = dx * (sy[k] - c[1]) - dy * (sx[k] - c[0])
             at_e = dx * (ey[k] - c[1]) - dy * (ex[k] - c[0])
             loose = reach + 1e-6
             maybe = (to_c * to_d <= 0) & (at_s * at_e <= 0)
-            maybe |= np.minimum(np.abs(to_c), np.abs(to_d)) <= loose * span[k]
+            maybe |= np.minimum(np.abs(to_c), np.abs(to_d)) <= loose * np.hypot(vx, vy)
             maybe |= np.minimum(np.abs(at_s), np.abs(at_e)) <= loose * np.hypot(dx, dy)
             k = k[maybe]
             if k.size:
-                seen[k] = ~_sight_hits((sx[k], sy[k]), ex[k], ey[k], c, d, radius)
+                clear[k] = ~_sight_hits((sx[k], sy[k]), ex[k], ey[k], c, d, radius)
+        seen[:] = False
+        seen[live[clear]] = True
         return seen
 
     @cached_property

@@ -1,6 +1,6 @@
 # No long duel across X (#634)
 
-**Decided (2026-12-04), confirmed by the user on 2026-12-04:** build it as a second check inside rule 8, pass at 2 m or less, suggest, no upper edge, main way only. Success means the far duel is gone and fights move to X; the top-2 kill-spot share may stay high. No code yet. Measured with bots only, no model calls.
+**Built (2026-12-04), confirmed by the user on 2026-12-04:** a second check inside rule 8, pass at 2 m or less, suggest, no upper edge, main way only. Success means the far duel is gone and fights move to X; the top-2 kill-spot share may stay high. Measured with bots only, no model calls. How rule 8 reports its two checks: [Built](#built).
 
 **Short version:**
 

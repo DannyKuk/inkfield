@@ -12,7 +12,7 @@ from app.rules.paths import distance_field
 TEAMS = ("A", "B")
 STEP_M = 1.0  # walk metres are counted in steps of this
 CHUNK = 250_000  # spot pairs measured at once
-FIRST_BATCH = 2_000  # lines tested for sight at once; doubles each time
+FIRST_BATCH = 8_000  # lines tested for sight at once; four times more each time
 
 
 @dataclass(frozen=True)
@@ -116,7 +116,7 @@ def duel(ctx: RuleContext, cfg: dict) -> Duel:
         seen = test(todo)
         covered["A"][si[seen]] = True
         covered["B"][sj[seen]] = True
-        batch *= 2
+        batch *= 4
     if not clear.any():
         return none
     best = _longest(length, tested, clear, test)
@@ -141,7 +141,7 @@ def _longest(length: np.ndarray, tested: np.ndarray, clear: np.ndarray, test: Ca
             if (-length[first], first) < (-length[best], best):
                 best = first
             break
-        start, batch = start + batch, batch * 2
+        start, batch = start + batch, batch * 4
     return best
 
 

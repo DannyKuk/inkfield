@@ -402,8 +402,8 @@ def _check_keep_out(before: Layout, after: Layout) -> None:
                     marker=key,
                     name=MARKER_NAMES[key],
                     shape=s.shape if s.name.startswith("the new ") else None,
-                    plain=f"{s.label} would sit {_m(gap)} m from {MARKER_NAMES[key]}, "
-                    f"under the {_m(need)} m minimum",
+                    plain=f"{s.label} would sit {f'{_m(gap)} m from' if gap > 0 else 'on'} "
+                    f"{MARKER_NAMES[key]}, under the {_m(need)} m minimum",
                 )
 
 

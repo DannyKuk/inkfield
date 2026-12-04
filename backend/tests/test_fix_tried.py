@@ -40,3 +40,26 @@ def test_a_cover_too_close_to_x_is_refused_in_place_words():
     assert got.code == "keep_out"
     assert got.reason == "Refused: the new cover would sit 3.7 m from X, under the 4 m minimum."
     assert got.idea.startswith("Add a low cover 2 x 2 m")
+
+
+def test_a_moved_cover_too_close_to_a_spawn_is_named_by_its_place():
+    move = [{"action": "move_cover", "index": 1, "by": [-6.0, 0.0]}]
+    actions = parse_actions(3, move)
+    with pytest.raises(SpotRefused) as caught:
+        validate(PAPER, 3, actions)
+    got = refused(PAPER, actions, caught.value)
+    assert got.idea == "Move the low cover right of spawn B left by 6 m"
+    assert got.reason == (
+        "Refused: the changed low cover right of spawn B would sit 2.94 m from spawn B, "
+        "under the 4 m minimum."
+    )
+
+
+def test_a_refusal_with_no_plain_sentence_never_shows_its_internal_message():
+    move = [{"action": "move_cover", "index": 9, "by": [-9.0, 0.0]}]
+    actions = parse_actions(3, move)
+    with pytest.raises(ActionRefused) as caught:
+        validate(PAPER, 3, actions)
+    got = refused(PAPER, actions, caught.value)
+    assert got.reason == "Refused: it isn't a change this round can make."
+    assert "action 0" not in got.reason and "9" not in got.reason

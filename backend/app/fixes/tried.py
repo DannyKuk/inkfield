@@ -1,6 +1,5 @@
 """The ideas a round tried and why none became a card, in plain words made by code."""
 
-import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -12,7 +11,7 @@ from app.fixes.rank import IMPROVE_POINTS, BotRound, improves
 from app.layout import Layout
 
 MAX_LISTED: int = load_config()["tried"]["max_listed"]
-_RULE = re.compile(r"\brules? \d+ \(([^)]*)\)")
+_OTHER = "it isn't a change this round can make"
 
 
 @dataclass(frozen=True)
@@ -32,8 +31,8 @@ class Played:
 
 def refused(before: Layout, actions: list[FixAction], error: ActionRefused) -> Tried:
     """An idea validation refused, with the reason in place words and rule names."""
-    plain = error.plain or f"the change was refused ({_RULE.sub(r'\1', str(error))})"
-    return Tried(label(before, actions), error.code, f"Refused: {Places(before).text(plain)}.")
+    plain = Places(before).text(error.plain or _OTHER)
+    return Tried(label(before, actions), error.code, f"Refused: {plain}.")
 
 
 def reasoned(

@@ -318,3 +318,41 @@ def test_the_stage_hands_on_a_round_with_no_agent_call(cfg, current, bots3, monk
     fix_round_ask(3, found)
     shown = with_lines(found, layout, report, current)
     assert shown["options"][0]["label"].startswith("Add a low cover 0.5 x 2.2 m")
+
+
+CRATE = answer(
+    proposal(
+        {
+            "action": "add_cover",
+            "points": None,
+            "centre": {"x": 20, "y": 30},
+            "size": {"width": 1, "depth": 1},
+            "height": "low",
+            "index": None,
+            "by": None,
+            "factor": None,
+        },
+        ids=[12],
+    )
+)
+
+
+def test_fillers_dropped_by_their_retest_are_not_retested_again(cfg, current, bots3):  # noqa: F811
+    """The agent's crate gets a re-test place and a card; each filler is re-tested only once."""
+    layout = room(WALL, [box(28.5, 27.7, 31.5, 33.3)])
+    n = len(layout.covers)
+
+    def agents(lay: Layout) -> bool:
+        return any(
+            abs(c.points[0][0] - 19.5) < 2 and abs(c.points[0][1] - 29.5) < 2
+            for c in lay.covers[n:]
+        )
+
+    score, plays = bots3
+    score[0] = lambda lay: (1, 0.52) if agents(lay) else (0, 0.5)
+    score[1] = lambda lay: (1, 0.52) if agents(lay) else (5, 0.7)  # worse than the map now
+    out, fake = round3(cfg, current, [said(CRATE), said(CRATE)], layout)
+    assert len(fake.seen) == 2 and not out.goal_met
+    assert len([p for p in plays if len(p.covers) > n and not agents(p)]) == 3 + 3
+    (card,) = out.options
+    assert card["label"].startswith("Add a low cover 1 x 1 m at (20, 30)")

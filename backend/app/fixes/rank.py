@@ -235,6 +235,7 @@ class BotRound:
         self.workers = DEFAULT_WORKERS if workers is None else workers
         self.options: list[Option] = []
         self.proposals = 0
+        self._retested: set[int] = set()  # proposals a re-test already played
         self._failing: dict[str, int] = {}  # by layout JSON, from validation: no second check
         self._pairs: dict[str, float] = {}  # by layout JSON: pairs a play needed per round asked
         self._pool: ProcessPoolExecutor | None = None
@@ -424,10 +425,10 @@ class BotRound:
         return rank(self.options)
 
     def best(self) -> list[Option]:
-        """The best version of each proposal, best first, at most `RETEST_BEST`, skipping a
-        proposal near-identical to a better one: its place goes to the next idea."""
+        """The best version of each proposal not yet re-tested, best first, at most `RETEST_BEST`,
+        skipping a proposal near-identical to a better one: its place goes to the next idea."""
         out: list[Option] = []
-        seen: set[int] = set()
+        seen: set[int] = set(self._retested)
         for option in self.ranked():
             if option.proposal in seen:
                 continue
@@ -444,6 +445,7 @@ class BotRound:
         Each play already runs both arrangements of the sides, so the swapped numbers are fresh
         too. The numbers on the returned options are the re-test's, not the first play's."""
         best = self.best()
+        self._retested |= {o.proposal for o in best}
         seed = self._first_seed + _RETEST_OFFSET
         rounds = self.retest_rounds_per_side
         played = self._play("retest", [o.layout for o in best], seed, rounds, on_progress)

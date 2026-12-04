@@ -683,3 +683,5 @@ Code: `near_duplicate` in `app/fixes/near.py`, used by `BotRound.best`. The exac
 Cases 1-10 are unit tests in `tests/test_fix_near.py` and `tests/test_fix_rank.py`.
 
 Follow-up: [#620](fix-card-dedupe.md): after the re-test, a card that only adds dearer changes to a cheaper card, and is no better (no more rules fixed, none fewer broken, less than 3 points fairer), is dropped.
+
+- The pooled win share (rule 12) is shown by one function, `pooledLean` in `frontend/src/lib/fix-round.ts`, with `ratePercent` (one decimal, more digits only to stay outside the 45-55% band): the rule card and the Bots panel verdict read the same text.

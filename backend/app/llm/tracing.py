@@ -1,7 +1,7 @@
 """LangSmith tracing, opt-in: a client that scrubs what leaves, and the config a run traces with."""
 
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -12,7 +12,7 @@ from langchain_core.tracers.langchain import LangChainTracer
 from langsmith import Client
 from langsmith.run_helpers import get_current_run_tree, tracing_context
 
-from app.llm.cost import Call, Price, load_prices, settled_cost, usage_of
+from app.llm.cost import Call, Price, load_prices, requested_model, settled_cost, usage_of
 from app.settings import Settings
 
 SECRET_KEYS = frozenset(
@@ -69,19 +69,31 @@ def scrubber_for(settings: Settings) -> Scrubber:
     return Scrubber([k.get_secret_value() for k in keys if k])
 
 
-_CLIENTS: dict[tuple[str, str | None], Client] = {}
+class ScrubbingClient(Client):
+    """A client that also scrubs run errors, which the SDK leaves alone without an anonymizer."""
+
+    def __init__(self, *args: Any, scrub_error: Callable[[str], str], **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._scrub_error = scrub_error
+
+    def _hide_run_error(self, error: Any) -> Any:
+        return None if error is None else self._scrub_error(str(error))
+
+
+_CLIENTS: dict[tuple[str, str], Client] = {}
 
 
 def trace_client(settings: Settings) -> Client:
-    """The one client for these settings: it scrubs inputs, outputs and metadata before sending."""
+    """The one client for these settings: it scrubs inputs, outputs, metadata and errors."""
     assert settings.langsmith_api_key is not None
     key = settings.langsmith_api_key.get_secret_value()
     kept = (key, settings.langsmith_endpoint)
     if kept not in _CLIENTS:
         scrub = scrubber_for(settings)
-        _CLIENTS[kept] = Client(
+        _CLIENTS[kept] = ScrubbingClient(
             api_url=settings.langsmith_endpoint,
             api_key=key,
+            scrub_error=scrub.text,
             hide_inputs=scrub,
             hide_outputs=scrub,
             hide_metadata=scrub,
@@ -112,7 +124,7 @@ class LedgerTracer(LangChainTracer):
         run = self.run_map.get(str(run_id))
         if run is not None:  # the same numbers the ledger saves for this call
             used = usage_of(response)
-            asked = (run.extra.get("invocation_params") or {}).get("model") or "unknown"
+            asked = requested_model(run.extra.get("invocation_params"))
             self._costs[run_id] = settled_cost(
                 self.prices,
                 asked,

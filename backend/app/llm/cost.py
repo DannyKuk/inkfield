@@ -104,6 +104,12 @@ def settled_cost(
     return price_of(name, prompt_tokens, completion_tokens, prices) if name in prices else 0.0
 
 
+def requested_model(params: Mapping[str, Any] | None) -> str:
+    """The model a call asked for, from LangChain's invocation params."""
+    params = params or {}
+    return params.get("model") or params.get("model_name") or "unknown"
+
+
 def _no_price(model: str) -> str:
     return f"no price for model {model!r}: add it to {PRICES_FILE.name} before calling it"
 
@@ -365,7 +371,7 @@ class CostCallback(BaseCallbackHandler):
 
     def _start(self, run_id: UUID, kwargs: dict[str, Any]) -> None:
         params = kwargs.get("invocation_params") or {}
-        model = params.get("model") or params.get("model_name") or "unknown"
+        model = requested_model(params)
         limit = params.get("max_tokens") or params.get("max_completion_tokens")
         limit = limit if isinstance(limit, int) and not isinstance(limit, bool) else None
         self._running[run_id] = self.ledger.start(model, free=self.free, max_tokens=limit)

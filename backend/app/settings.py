@@ -79,7 +79,7 @@ class Settings(BaseSettings):
     langsmith_tracing: bool = False  # true (and a key): runs are traced to LangSmith
     langsmith_api_key: SecretStr | None = None
     langsmith_project: str = "inkfield"
-    langsmith_endpoint: str | None = None  # None: LangSmith's default (US) endpoint
+    langsmith_endpoint: str = "https://eu.api.smith.langchain.com"  # the account is EU-region
 
     @property
     def cors_origin_list(self) -> list[str]:

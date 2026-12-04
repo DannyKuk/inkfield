@@ -4,7 +4,7 @@ Opt-in traces of a run, to see what went wrong in a fix round or a sketch readin
 
 ## Turning it on
 
-Off by default. Two settings in `.env` turn it on: `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY=<key>` (a `SecretStr`); `LANGSMITH_PROJECT` (default `inkfield`) and `LANGSMITH_ENDPOINT` (default: LangSmith's US endpoint) are optional. Either of the first two missing leaves tracing off.
+Off by default. Two settings in `.env` turn it on: `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY=<key>` (a `SecretStr`); `LANGSMITH_PROJECT` (default `inkfield`) and `LANGSMITH_ENDPOINT` (default: the EU endpoint, `https://eu.api.smith.langchain.com`) are optional. Either of the first two missing leaves tracing off.
 
 - **Tests never trace.** `tests/conftest.py` sets `LANGSMITH_TRACING=false` in the environment, which beats `.env`; a test checks the real `Settings()` is off, and the tests use a fake HTTP session where they need a client.
 - **Settings decide, not the environment.** The key and switch are read through `Settings` (so from `.env`), not by LangSmith from the process environment. With tracing off the runner also sets the SDK's context to "disabled", so a `LANGCHAIN_TRACING_V2` in the shell cannot send an unscrubbed trace behind our back.
@@ -17,7 +17,7 @@ Off by default. Two settings in `.env` turn it on: `LANGSMITH_TRACING=true` and 
 
 ## What leaves the machine
 
-Everything goes through one scrubber on the client (inputs, outputs, metadata) and on each run's error text.
+Everything goes through one scrubber on the client (inputs, outputs, metadata, and the error text of every run, Jev's included) and on the error text of LangChain runs.
 
 | Leaves | Stays |
 |---|---|
@@ -29,11 +29,13 @@ Everything goes through one scrubber on the client (inputs, outputs, metadata) a
 
 Why prompts and answers leave: seeing them is the point of the tool. Why images do not: the sketch is the user's own drawing and the crops are views of it; a text trace is enough to debug a wrong reading or fix, and an image-free trace stays small. A test runs a replayed run through a fake client and checks no `base64`, key or home path is in what would be sent.
 
-## Open questions (recommended answers)
+## Decisions
 
-1. **Prompts and answers of the model calls leave the machine.** Recommended: yes, to LangSmith only and only when tracing is on; this is what the tool is for.
-2. **Sketch images and crops.** Recommended: never sent (replaced by a placeholder). Say so if you want them for a hard bug; it would be a separate switch, off by default.
-3. **One trace per run?** A run pauses for the user's answers and can span restarts, so one trace cannot stay open. Recommended: one trace per graph pass (the start, then each answer), all with the run id as tag and `thread_id`, shown together as a Thread in LangSmith. An open parent trace per run would break on a restart.
-4. **Replay mode.** Recommended: replayed runs are traced when tracing is on (that is how it is first tried); the test suite never traces because it forces the switch off, not because of replay.
-5. **Which LangSmith region and project.** Recommended: the default US endpoint and project `inkfield`; set `LANGSMITH_ENDPOINT` for the EU one. Prompts and layouts stay in the project for LangSmith's retention period; delete the project to remove them.
-6. **Runtime info.** The LangChain tracer attaches library versions and the OS name to each run. Recommended: accept (no personal data).
+Confirmed by the user (2026-12-04).
+
+1. **Prompts and answers** of the model calls leave the machine, to LangSmith only and only while tracing is on. Sketch images, keys and local paths never do.
+2. **Sketch images and crops** are never sent (replaced by a placeholder). A separate, off-by-default switch can come later if a hard bug needs them.
+3. **One trace per graph pass** (the start, then each answer), grouped by the run id as tag and `thread_id`, shown together as a Thread in LangSmith. A run pauses for answers and can span restarts, so one open trace per run would break; the user accepted this over a single trace.
+4. **Replay mode.** Replayed dev runs are traced when the switch is on (that is how it is first tried); the test suite never traces, because it forces the switch off.
+5. **Region and project.** The default endpoint is EU, `https://eu.api.smith.langchain.com` (the account is EU-region), project `inkfield`. Prompts and layouts stay in the project for LangSmith's retention period; delete the project to remove them.
+6. **Runtime info.** The LangChain tracer attaches library versions and the OS name to each run; accepted (no personal data).

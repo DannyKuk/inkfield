@@ -48,12 +48,12 @@ interface FixRoundCardsProps {
   titleId?: string;
 }
 
-// Cards stay map-sized: one or two options do not stretch across the sheet.
+// Columns follow the option count; one to two cards are capped and centred, three share the width.
 const COLUMNS = {
-  1: "md:grid-cols-[minmax(0,24rem)]",
-  2: "md:grid-cols-[repeat(2,minmax(0,24rem))]",
+  1: "md:grid-cols-[minmax(0,24rem)] md:justify-center",
+  2: "md:grid-cols-[repeat(2,minmax(0,24rem))] md:justify-center",
   3: "md:grid-cols-3",
-  4: "md:grid-cols-[repeat(2,minmax(0,24rem))]",
+  4: "md:grid-cols-[repeat(2,minmax(0,24rem))] md:justify-center",
 } as const;
 
 interface Rules {

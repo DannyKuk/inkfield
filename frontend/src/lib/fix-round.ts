@@ -177,6 +177,12 @@ export function pooledLean(pooled: number | null | undefined): string | null {
   return pooled > 0.5 ? `leans A, ${percent(pooled)}` : `leans B, ${percent(1 - pooled)}`;
 }
 
+/** A pooled share as the side ahead and its share ("A wins 67.2%", "B wins 60.0%"), rounded as the chip; null when not measured. */
+export function overBoth(pooled: number | null | undefined): string | null {
+  if (typeof pooled !== "number") return null;
+  return pooled >= 0.5 ? `A wins ${percent(pooled)}` : `B wins ${percent(1 - pooled)}`;
+}
+
 /** Today's bots for the rule 12 chip: the side the pooled share leans to, else the share furthest from even. */
 export function botsShare(today: Pick<TodayPlay, "normal" | "swapped" | "spawn_a_win_rate"> | null | undefined): string | null {
   if (!today) return null;

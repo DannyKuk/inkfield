@@ -64,6 +64,7 @@ class FixOption(_Model):
     after: Layout
     normal: SideResult
     swapped: SideResult
+    spawn_a_win_rate: float | None = Field(default=None, ge=0, le=1)  # over both, as `Today`'s
     kills_near_x: float | None = Field(ge=0, le=1)
     capped: bool = False  # the bots stopped at their tick budget
     rounds_played: int | None = None  # bot rounds per arrangement

@@ -92,8 +92,7 @@ def test_failing_must_rule_with_fair_bots():
 def test_round_0_message():
     out = round_outcome([X_SEEN], play())
     assert out.message == (
-        f"The map misses the goal: {X}. "
-        "Round 1 may change the spawns: move a spawn. Cost is from 1 per change."
+        f"The map misses the goal: {X}. Round 1 may change the spawns: move a spawn."
     )
 
 
@@ -109,9 +108,7 @@ def test_after_round_2_points_to_cover():
     assert out.next_round == 3
     assert out.message.startswith("Moving spawns and X wasn't enough: rule 5")
     assert "rule 9" in out.message
-    assert out.message.endswith(
-        "Round 3 may change cover: add, shrink or move cover. Cost is 3-4 per change."
-    )
+    assert out.message.endswith("Round 3 may change cover: add, shrink or move cover.")
 
 
 def test_after_round_3_points_to_structure():
@@ -182,9 +179,7 @@ def test_the_message_says_far_from_fair_only_for_a_far_worst_share():
 def test_the_summary_names_the_rules_and_leaves_the_numbers_to_the_message():
     out = round_outcome([X_SEEN], play(0.7), rounds_done=1)
     assert out.summary.startswith("Moving spawns wasn't enough: rules ")
-    assert out.summary.endswith(
-        "still fail. Round 2 may change the objective: move X. Cost is from 2 per change."
-    )
+    assert out.summary.endswith("still fail. Round 2 may change the objective: move X.")
     assert "(" not in out.summary and "(" in out.message
 
 

@@ -58,10 +58,7 @@ def test_a_slanted_gap_gets_one_card_with_the_fence_along_its_closing():
     found = cards(slanted())
     (card,) = found["options"]
     assert card["id"] == "fence_1" and card["cost"] == 3.0
-    assert (
-        card["label"]
-        == "Add a low fence across the 3.2 m opening at (7, 31.8), 12.1 m from spawn A"
-    )
+    assert card["label"] == "Add a low fence across the 3.2 m opening, 12.1 m from spawn A"
     assert card["actions"] == [{"action": "add_fence", "a": [6.0, 30.5], "b": [8.0, 33.0]}]
     fence = card["after"]["covers"][-1]
     points = [list(p) for p in fence_points((6, 30.5), (8, 33))]
@@ -193,7 +190,7 @@ def test_a_fence_that_adds_a_miss_is_hidden():
     found = fence_cards(layout, {**report, "rules": rules}, FAIR, unfair_play)
     assert found["options"] == []
     assert found["notes"] == [
-        "No fence at the 3.2 m opening at (7, 31.8), 12.1 m from spawn A: the map misses the "
+        "No fence at the 3.2 m opening, 12.1 m from spawn A: the map misses the "
         "goal more with it (0 → 1)."
     ]
 

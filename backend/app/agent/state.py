@@ -27,6 +27,7 @@ class LayoutVersion(TypedDict):
     round: NotRequired[int]  # made by "apply": the fix round, the approved option and its cost
     option: NotRequired[str]
     cost: NotRequired[float]
+    tested: NotRequired[dict[str, float | None]]  # the card's shares: normal, swapped, pooled
 
 
 class PipelineState(TypedDict, total=False):

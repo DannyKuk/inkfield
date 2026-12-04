@@ -54,7 +54,7 @@ def test_case_8b_top_left_edge_is_fenced_outside_the_keep_out():
     assert found["notes"] == []
     (_, cut) = borders_of(found)
     assert cut["label"] == (
-        "Add 34.5 m of low fence along the 48.1 m open edge at (25.9, 17.2), "
+        "Add 34.5 m of low fence along the 48.1 m open edge, "
         "11.7 m from spawn A; open within 4 m of spawn A and B"
     )
     (action,) = cut["actions"]

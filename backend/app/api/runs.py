@@ -50,6 +50,7 @@ class VersionOut(BaseModel):
     round: int | None = None  # made by `apply`: its fix round, approved option id, change cost
     option: str | None = None
     cost: float | None = None
+    tested: dict[str, float | None] | None = None  # the approved card's win shares (re-test)
 
 
 class StageOut(BaseModel):

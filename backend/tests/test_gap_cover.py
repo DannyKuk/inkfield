@@ -217,7 +217,7 @@ def test_a_filler_that_meets_the_goal_saves_the_agents_calls(cfg, current, bots3
     assert fake.seen == [] and out.calls == [] and out.goal_met
     assert len(plays) == 2  # one play and its re-test: no variants
     (card,) = out.options
-    assert card["label"] == "Add a low cover 0.5 x 2.2 m at (46.1, 36.3), 5.3 m from X"
+    assert card["label"] == "Add a low cover 0.5 x 2.2 m, 5.3 m from X"
 
 
 def test_a_filler_whose_retest_misses_hands_the_round_to_the_agent(cfg, current, bots3):  # noqa: F811
@@ -355,4 +355,4 @@ def test_fillers_dropped_by_their_retest_are_not_retested_again(cfg, current, bo
     assert len(fake.seen) == 2 and not out.goal_met
     assert len([p for p in plays if len(p.covers) > n and not agents(p)]) == 3 + 3
     (card,) = out.options
-    assert card["label"].startswith("Add a low cover 1 x 1 m at (20, 30)")
+    assert card["label"].startswith("Add a low cover 1 x 1 m, ")

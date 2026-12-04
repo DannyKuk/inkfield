@@ -315,8 +315,7 @@ Purpose: after each fix round, pick one of 1-3 bot-checked options, skip, or sto
 ```
 +--------------------------------------------------------------------+
 | (i) Moving spawns and X wasn't enough: rules 5 and 12 still fail.  |
-|     Round 3 may change cover: add, shrink or move cover. Cost is   |
-|     3-4 per change.                                                |
+|     Round 3 may change cover: add, shrink or move cover.           |
 |     > Details  (the numbers behind each rule, folded)              |
 +--------------------------------------------------------------------+
 ```

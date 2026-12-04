@@ -12,7 +12,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { NO_CARD, pointAt, previewOf, type CardEvent, type ModelPreview } from "@/lib/card-preview";
-import { createApi, type FixOption, type FixRoundQuestion, type OpeningsQuestion, type SideResult } from "@/lib/api";
+import { createApi, type FixOption, type FixRoundQuestion, type OpeningsQuestion, type SideResult, type TodayPlay } from "@/lib/api";
 import {
   borderlineTip,
   botsShare,
@@ -21,6 +21,7 @@ import {
   COST_TIP,
   killsText,
   laneCaptions,
+  overBoth,
   ROUND_NAMES,
   ruleInfo,
   ruleNames,
@@ -253,7 +254,7 @@ export function FixRoundCards({
                     index={i + 1}
                     rules={rules}
                     lanes={question.lanes}
-                    killsToday={question.today ? question.today.kills_near_x : undefined}
+                    today={question.today ?? null}
                     sending={sending}
                     selected={selected === option.id}
                     approveRef={(el) => {
@@ -401,7 +402,7 @@ function OptionCard({
   index,
   rules,
   lanes,
-  killsToday,
+  today,
   sending,
   selected,
   approveRef,
@@ -415,8 +416,8 @@ function OptionCard({
   rules: Rules;
   /** The question's lines; this card draws those of the rules it clears. */
   lanes: unknown;
-  /** Kills near X on the map as it is; undefined when the question does not say. */
-  killsToday: number | null | undefined;
+  /** The bots on the map as it is; null when the question does not say. */
+  today: TodayPlay | null;
   sending: boolean;
   selected: boolean;
   approveRef: (el: HTMLButtonElement | null) => void;
@@ -430,6 +431,8 @@ function OptionCard({
 }) {
   const [view, setView] = useState<"before" | "after">("after");
   const lines = cardLanes(option, lanes, rules.all);
+  // Now shows the bots on the map as it is, After the card's re-test.
+  const play = view === "before" ? today : option;
   return (
     <Card
       variant="plain"
@@ -495,11 +498,16 @@ function OptionCard({
         </figure>
         {option.reason && <p className="hand-note break-words text-base">{option.reason}</p>}
         <Fixes option={option} rules={rules} />
-        <div className="flex flex-col gap-2">
-          <FairnessBar label="Team A wins" {...bar(option.normal)} />
-          <FairnessBar label="Sides swapped" {...bar(option.swapped)} />
-        </div>
-        <Numbers option={option} killsToday={killsToday} />
+        <OverBoth today={today} option={option} />
+        {play ? (
+          <div className="flex flex-col gap-2" data-play={view}>
+            <FairnessBar label="Team A wins" {...bar(play.normal)} />
+            <FairnessBar label="Sides swapped" {...bar(play.swapped)} />
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">This question has no bot numbers for the map as it is.</p>
+        )}
+        <Numbers option={option} view={view} today={today} />
       </CardContent>
       <CardFooter className="mt-auto">
         <Button ref={approveRef} onBlur={onBlur} className="w-full" aria-keyshortcuts={selected ? "Enter" : undefined} disabled={sending} onClick={onApprove}>
@@ -588,15 +596,40 @@ function Hint({ label, text }: { label: string; text: string }) {
 }
 
 const KILLS_TIP = "Share of all kills within 8 m of X. Lower means X is less of a death trap.";
+const OVER_BOTH_TIP =
+  // not-a-prompt: hover help shown to the user
+  "Spawn A's side's share of the decided bot rounds, as laid out and with the sides swapped together, counted as in the rule 12 chip. Fair is 45-55%.";
 
-function Numbers({ option, killsToday }: { option: FixOption; killsToday: number | null | undefined }) {
+/** The one win rate over both arrangements, now and after, as the rule 12 chip counts it; nothing for an older card without it. */
+function OverBoth({ today, option }: { today: TodayPlay | null; option: FixOption }) {
+  if (option.spawn_a_win_rate === undefined) return null;
+  const now = today ? (overBoth(today.spawn_a_win_rate) ?? "not measured") : null;
+  const after = overBoth(option.spawn_a_win_rate) ?? "not measured";
+  return (
+    <p data-testid="over-both" className="text-sm">
+      <span className="text-muted-foreground">Over both arrangements</span>{" "}
+      {now && (
+        <>
+          <b className="tabular-nums">{now}</b> <span aria-hidden>→</span>{" "}
+          <span className="sr-only">after the change</span>{" "}
+        </>
+      )}
+      <b className="tabular-nums">{after}</b> <Hint label="About the win rate over both arrangements" text={OVER_BOTH_TIP} />
+    </p>
+  );
+}
+
+function Numbers({ option, view, today }: { option: FixOption; view: "before" | "after"; today: TodayPlay | null }) {
+  const now = view === "before";
+  const killsToday = today ? today.kills_near_x : undefined;
+  const kills = now ? killsToday : option.kills_near_x;
   const killsTip = killsToday === undefined ? KILLS_TIP : `${KILLS_TIP} Today: ${killsText(killsToday)}.`;
   return (
     <div className="flex flex-col gap-1.5 text-sm">
       <p className="flex flex-wrap gap-x-4 gap-y-1">
         <span className="inline-flex items-center gap-1">
           <span className="text-muted-foreground">Kills near X</span>
-          <b className="tabular-nums">{killsText(option.kills_near_x)}</b>
+          <b className="tabular-nums">{kills === undefined ? "not sent" : killsText(kills)}</b>
           <Hint label="About kills near X" text={killsTip} />
         </span>
         <span className="inline-flex items-center gap-1">
@@ -605,7 +638,7 @@ function Numbers({ option, killsToday }: { option: FixOption; killsToday: number
           <Hint label="About the change cost" text={COST_TIP} />
         </span>
       </p>
-      {option.capped && (
+      {!now && option.capped && (
         <p data-testid="capped-note" className="text-xs text-muted-foreground">
           {option.rounds_played
             ? `Tested on only ${option.rounds_played} rounds per side: the rounds ran long, so the bot test stopped early.`

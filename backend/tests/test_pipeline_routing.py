@@ -288,9 +288,19 @@ def test_an_approved_fence_makes_a_new_version_and_the_rules_and_bots_run_again(
         "layout": card["after"],
         "option": "fence_1",
         "cost": 3.0,
+        "tested": _tested(card),
     }
     assert fenced["layout"]["covers"] == [*first["layout"]["covers"], card["after"]["covers"][-1]]
     assert [state[s]["layout_version"] for s in ("check", "playtest", "scene")] == [2, 2, 2]
+
+
+def _tested(card: dict) -> dict:
+    """The approved card's shares, as its version keeps them."""
+    return {
+        "normal": card["normal"]["a_win_rate"],
+        "swapped": card["swapped"]["a_win_rate"],
+        "spawn_a_win_rate": card["spawn_a_win_rate"],
+    }
 
 
 def test_fencing_all_openings_makes_one_version_and_ends_the_step(
@@ -315,6 +325,7 @@ def test_fencing_all_openings_makes_one_version_and_ends_the_step(
             "layout": every["after"],
             "option": ALL_ID,
             "cost": 6.0,
+            "tested": _tested(every),
         }
     ]
     assert [state[s]["layout_version"] for s in ("check", "playtest", "scene")] == [2, 2, 2]

@@ -245,7 +245,7 @@ def test_row7_a_done_run_runs_again_from_check(client: TestClient) -> None:
     assert kinds(out) == [(1, "drawn"), (2, "edit")]
     assert out["versions"][1] == {
         "version": 2, "stage": "edit", "note": "Edited", "round": None, "option": None,
-        "cost": None,
+        "cost": None, "tested": None,
     }  # fmt: skip
     assert out["layout"] == layout
 

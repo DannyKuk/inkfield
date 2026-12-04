@@ -7,6 +7,7 @@ import fixture from "./fix-round.fixture.json";
 import {
   borderlineTip,
   botsShare,
+  overBoth,
   withBotsRule,
   ROUND_NAMES,
   cardLanes,
@@ -180,6 +181,22 @@ test.each([
   ["one undecided, the other unfair", { normal: side(null), swapped: side(0.62), spawn_a_win_rate: 0.52 }, "Bots: team A wins 62.0%"],
 ])("the rule 12 chip's numbers: %s", (_, today, text) => {
   expect(botsShare(today)).toBe(text);
+});
+
+test.each([
+  ["leans A, as the chip", 0.6721, "A wins 67.2%"],
+  ["still A, fairer", 0.6255, "A wins 62.5%"],
+  ["leans B: B's share, as the chip", 0.4, "B wins 60.0%"],
+  ["fair, on B's side", 0.48, "B wins 52.0%"],
+  ["even", 0.5, "A wins 50.0%"],
+  ["just out of the band keeps the digits that show it", 0.55004, "A wins 55.004%"],
+])("over both arrangements: %s", (_, pooled, text) => {
+  expect(overBoth(pooled)).toBe(text);
+});
+
+test("over both arrangements is null when not measured", () => {
+  expect(overBoth(null)).toBeNull();
+  expect(overBoth(undefined)).toBeNull();
 });
 
 test("no today, no numbers on the rule 12 chip", () => {

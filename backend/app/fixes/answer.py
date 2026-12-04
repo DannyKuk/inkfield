@@ -374,7 +374,7 @@ def fix_round_prompt(
     """(system, request) for one proposer call; `map_text` from `describe_map`, `refused` from
     `CheckedAnswer.refusals` of earlier calls in this round, `past_fixes` the memory's lines (none:
     the request has no section for them)."""
-    area, may, _ = ROUNDS[round_no]
+    area, may = ROUNDS[round_no]
     names = _rule_names()
     notes = [one_line(n, NOTE_CHARS) for n in refused][-MAX_REFUSED:]
     past = ""  # the block has its own line breaks, so no past fixes leave the request as it was

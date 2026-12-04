@@ -38,10 +38,9 @@ MARKER_NAMES = {"spawn_a": "spawn A", "spawn_b": "spawn B", "objective": "X"}
 
 
 def _place(x: float, y: float, markers: dict[str, Point]) -> str:
-    """Where a new shape goes: its centre and the nearest spawn or X."""
+    """Where a new shape goes, by its centre's distance to the nearest spawn or X."""
     key = min(markers, key=lambda k: math.dist(markers[k], (x, y)))
-    away = _m(math.dist(markers[key], (x, y)))
-    return f"at ({_m(x)}, {_m(y)}), {away} m from {MARKER_NAMES[key]}"
+    return f"{_m(math.dist(markers[key], (x, y)))} m from {MARKER_NAMES[key]}"
 
 
 def _by(dx: float, dy: float) -> str:
@@ -103,7 +102,7 @@ def _phrase(act: FixAction, markers: dict[str, Point], places: Places) -> str:
 def _adds(one: str, many: str, *places: str) -> str:
     """One new shape reads in full; several of one kind share the kind and size."""
     if len(places) == 1:
-        return f"add {one} {places[0]}"
+        return f"add {one}, {places[0]}"
     return f"add {len(places)} {many}: " + "; ".join(places)
 
 
@@ -182,6 +181,7 @@ def card(
         "after": option.layout.model_dump(mode="json"),
         "normal": _side(play, "normal"),
         "swapped": _side(play, "swapped"),
+        "spawn_a_win_rate": play.spawn_a_win_rate,
         "kills_near_x": play.kills_near_x,
         "capped": play.capped,
         "rounds_played": play.rounds,

@@ -24,8 +24,8 @@ from app.agent.check_stage import check_layout as rules_check  # the real one, b
 from app.agent.runs import PipelineRunner, RunStatus
 from app.bots import run as play
 from app.fixes import rank as rank_module
-from app.fixes.actions import apply_actions, parse_actions
-from app.fixes.answer import Proposal
+from app.fixes.actions import apply_actions, parse_actions, read_actions
+from app.fixes.answer import Dropped, Proposal
 from app.fixes.memo import memo_for
 from app.fixes.propose import Proposed
 from app.layout import Layout
@@ -346,6 +346,13 @@ def test_a_kept_call_reads_back_as_it_was_made(settings: Settings) -> None:
         cost_usd=0.001,
         model_calls=2,
         tool_calls=1,
+        dropped=[
+            Dropped(
+                read_actions([{"action": "move_objective", "to": [47.3, 29.6]}]),
+                "wrong_kind",
+                "that kind of change is for another round",
+            )
+        ],
     )
     out.put(0, proposed)
     assert out.get(0) == proposed and out.get(1) is None

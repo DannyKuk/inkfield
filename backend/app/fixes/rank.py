@@ -236,6 +236,7 @@ class BotRound:
         self.options: list[Option] = []
         self.proposals = 0
         self.last_refused: list[ActionRefused | None] = []  # per proposal of the latest `test`
+        self.repeat_of: dict[int, int] = {}  # a proposal's layout already played: under which
         self._retested: set[int] = set()  # proposals a re-test already played
         self._failing: dict[str, int] = {}  # by layout JSON, from validation: no second check
         self._pairs: dict[str, float] = {}  # by layout JSON: pairs a play needed per round asked
@@ -327,7 +328,7 @@ class BotRound:
         todo: list[
             tuple[int, int, list[FixAction], Layout, float, list[RuleResult], str | None]
         ] = []
-        seen = {o.layout.model_dump_json() for o in self.options}
+        played_as = {o.layout.model_dump_json(): o.proposal for o in self.options}
         before, round_no, before_results = self.before, self.round_no, self.before_results
         check = self._checked(proposals, exact) if self._large else self._check
         found: list[tuple[list[Version], Snapped | None] | str] = []
@@ -364,8 +365,10 @@ class BotRound:
             versions, moved = entry
             for version, (acts, layout, rules) in enumerate(versions):
                 key = layout.model_dump_json()
-                if key not in seen:
-                    seen.add(key)
+                if key in played_as:
+                    self.repeat_of.setdefault(number, played_as[key])
+                else:
+                    played_as[key] = number
                     self._failing[key] = failing_must(rules)
                     note = moved.note_for(acts) if moved else None
                     todo.append(

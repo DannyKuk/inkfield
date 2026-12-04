@@ -1,7 +1,7 @@
 """One proposer call: Luna with the check tools bound, inside the round's budget, answer checked."""
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
@@ -16,6 +16,7 @@ from langchain_core.tools import BaseTool
 from langchain_core.utils.function_calling import convert_to_openai_function
 
 from app.fixes.answer import (
+    Dropped,
     Proposal,
     RoundLimits,
     answer_schema,
@@ -61,6 +62,7 @@ class Proposed:
     model_calls: int  # requests sent: tool turns and the answer
     tool_calls: int
     stopped: str | None = None  # why no answer came (budget, a failed request); None if answered
+    dropped: list[Dropped] = field(default_factory=list)  # refused after being read as actions
 
 
 def round_spent(ledger: RunLedger) -> float:
@@ -151,6 +153,7 @@ def propose(
             proposals=checked.proposals if checked else [],
             refusals=checked.refusals if checked else [],
             notes=checked.notes if checked else [],
+            dropped=checked.dropped if checked else [],
             cost_usd=round_spent(ledger) - start,
             model_calls=sent,
             tool_calls=tools.calls,

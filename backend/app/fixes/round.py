@@ -15,7 +15,7 @@ from app.fixes.outcome import LAST_ROUND, Outcome, outcome_from_rules
 from app.fixes.propose import ROUND_BUDGET_USD, LlmFor, Proposed, propose, round_spent, round_tag
 from app.fixes.rank import ROUNDS_PER_SIDE, BotProgress, BotRound, Option
 from app.fixes.steps import bots_line, idea_line
-from app.fixes.tried import Played, Tried, listed, reasoned, refused
+from app.fixes.tried import Played, Tried, dropped, listed, reasoned, refused
 from app.layout import Layout
 from app.llm.cost import ledger_for
 from app.rules.base import RuleResult, check
@@ -220,6 +220,7 @@ def run_fix_round(
             refusals += got.refusals
             first = bots.proposals
             numbered += got.proposals
+            slots += [dropped(before, d) for d in got.dropped]
             for p in got.proposals:
                 emit("ideas", _IDEAS[n][1], idea_line(p.actions, before))
             tested = bots.test([p.actions for p in got.proposals], bots_progress(_TESTING[n]))
@@ -247,7 +248,7 @@ def run_fix_round(
     ]
     shown = len(cards) >= MIN_OPTIONS
     tries, more = listed(
-        reasoned(slots, bots, {o.proposal for o in offered}, {o.proposal for o in best})
+        reasoned(before, slots, bots, {o.proposal for o in offered}, {o.proposal for o in best})
     )
     problem: Problem | None = None
     if not shown:

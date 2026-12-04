@@ -209,6 +209,9 @@ def _kind_refusal(kind: str, round_no: int) -> str | None:
     return None
 
 
+_WRONG_KIND = ("wrong_kind", "that kind of change is for another round")
+
+
 def _short_message(msg: str) -> str:
     return msg.removeprefix("Value error, ")
 
@@ -223,6 +226,8 @@ def parse_actions(round_no: int, raw: object) -> list[FixAction]:
         if not isinstance(kind, str):
             raise ActionRefused(f"action {i}: missing 'action'")
         if reason := _kind_refusal(kind, round_no):
+            if kind in _KIND_ROUND and round_no in ROUND_KINDS:
+                raise ActionRefused(f"action {i}: {reason}", *_WRONG_KIND)
             raise ActionRefused(f"action {i}: {reason}")
         try:
             actions.append(_MODELS[kind].model_validate(item))
@@ -234,6 +239,17 @@ def parse_actions(round_no: int, raw: object) -> list[FixAction]:
                 f"action {i}: {where}: {reason}" if where else f"action {i}: {reason}"
             ) from err
     return actions
+
+
+def read_actions(raw: object) -> list[FixAction]:
+    """The actions whatever round each belongs to, or refuse as `parse_actions` does."""
+    if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_ACTIONS:
+        raise ActionRefused(f"a proposal is 1 to {MAX_ACTIONS} actions")
+    out: list[FixAction] = []
+    for item in raw:
+        kind = item.get("action") if isinstance(item, dict) else None
+        out += parse_actions(_KIND_ROUND.get(kind, 0) if isinstance(kind, str) else 0, [item])
+    return out
 
 
 Segment = tuple[Point, Point]
@@ -409,28 +425,36 @@ def check_round(layout: Layout, round_no: int, actions: list[FixAction]) -> None
     changed: dict[tuple[str, int], int] = {}
     for i, act in enumerate(actions):
         if reason := _kind_refusal(act.action, round_no):
-            raise ActionRefused(f"action {i}: {reason}")
+            raise ActionRefused(f"action {i}: {reason}", *_WRONG_KIND)
         if isinstance(act, _COVER_INDEX_ACTIONS) and not 0 <= act.index < len(layout.covers):
             raise ActionRefused(
-                f"action {i}: cover {act.index} does not exist (the map has {len(layout.covers)})"
+                f"action {i}: cover {act.index} does not exist (the map has {len(layout.covers)})",
+                "no_shape",
+                "it names a cover the map doesn't have",
             )
         if isinstance(act, _WALL_INDEX_ACTIONS) and not 0 <= act.index < len(layout.walls):
             raise ActionRefused(
-                f"action {i}: wall {act.index} does not exist (the map has {len(layout.walls)})"
+                f"action {i}: wall {act.index} does not exist (the map has {len(layout.walls)})",
+                "no_shape",
+                "it names a wall the map doesn't have",
             )
         if isinstance(act, _ONCE_ACTIONS):
             kind = "cover" if isinstance(act, RemoveCover) else "wall"
             if (kind, act.index) in changed:
                 raise ActionRefused(
                     f"action {i}: {kind} {act.index} is already changed by action "
-                    f"{changed[kind, act.index]}"
+                    f"{changed[kind, act.index]}",
+                    "changed_twice",
+                    f"it changes the same {kind} twice",
                 )
             changed[kind, act.index] = i
         if isinstance(act, ShortenWall | OpenGap):
             try:
                 _check_cut(layout, act, actions)
             except ValueError as err:
-                raise ActionRefused(f"action {i}: {err}") from err
+                raise ActionRefused(
+                    f"action {i}: {err}", "short_piece", "it would leave a piece of wall too short"
+                ) from err
 
 
 def _centre(points: list[Point]) -> Point:
@@ -475,6 +499,13 @@ def _first_problem(err: ValidationError) -> str:
     return _short_message(err.errors()[0]["msg"]).split("; ")[0]
 
 
+def _invalid(err: ValidationError) -> tuple[str, str]:
+    """The code and plain sentence for a layout the change would make invalid."""
+    if "is outside the map" in _first_problem(err):
+        return "off_sheet", "it would put a point outside the map"
+    return "invalid", "it would make a map that isn't valid"
+
+
 def _start(layout: Layout) -> dict:
     """Layout data in which each wall is a slot of pieces, so indices stay those of the input."""
     data = layout.model_dump()
@@ -511,9 +542,9 @@ def apply_actions(layout: Layout, round_no: int, actions: list[FixAction]) -> La
             Layout.model_validate(_layout_data(data))
         except ValidationError as step_err:
             raise ActionRefused(
-                f"action {i} ({act.action}): {_first_problem(step_err)}"
+                f"action {i} ({act.action}): {_first_problem(step_err)}", *_invalid(step_err)
             ) from step_err
     last = len(actions) - 1
     raise ActionRefused(
-        f"action {last} ({actions[last].action}): {_first_problem(final)}"
+        f"action {last} ({actions[last].action}): {_first_problem(final)}", *_invalid(final)
     ) from final

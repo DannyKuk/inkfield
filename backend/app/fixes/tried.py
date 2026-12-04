@@ -4,6 +4,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from app.fixes.actions import ActionRefused, FixAction
+from app.fixes.answer import Dropped
 from app.fixes.cards import label
 from app.fixes.config import load_config
 from app.fixes.places import Places
@@ -35,19 +36,44 @@ def refused(before: Layout, actions: list[FixAction], error: ActionRefused) -> T
     return Tried(label(before, actions), error.code, f"Refused: {plain}.")
 
 
+def dropped(before: Layout, got: Dropped) -> Tried:
+    """An idea the answer's check dropped, in plain words."""
+    plain = Places(before).text(got.plain or _OTHER)
+    return Tried(label(before, got.actions), got.code, f"Refused: {plain}.")
+
+
 def reasoned(
-    slots: Iterable[Tried | Played], bots: BotRound, cards: set[int], improved: set[int]
+    before: Layout,
+    slots: Iterable[Tried | Played],
+    bots: BotRound,
+    cards: set[int],
+    improved: set[int],
 ) -> list[Tried]:
     """The tries in order, each played proposal given its reason; one on a card is left out.
 
     `cards`: the proposals a card shows; `improved`: those that still improved on the re-test."""
+    slots = list(slots)
+    listed_nos = {s.number for s in slots if isinstance(s, Played)} - cards
     out: list[Tried] = []
     for slot in slots:
         if isinstance(slot, Tried):
             out.append(slot)
         elif slot.number not in cards:
-            out.append(Tried(slot.idea, *_why(slot.number, bots, improved)))
+            if not any(o.proposal == slot.number for o in bots.options):
+                # The same change was played under an earlier proposal, which says why.
+                if bots.repeat_of.get(slot.number) in cards | listed_nos:
+                    continue
+            out.append(Tried(_played(before, slot, bots), *_why(slot.number, bots, improved)))
     return out
+
+
+def _played(before: Layout, slot: Played, bots: BotRound) -> str:
+    """The idea as the bots played it: a snapped proposal as its card would say it."""
+    moved = [o for o in bots.options if o.proposal == slot.number and o.snapped]
+    if not moved:
+        return slot.idea
+    first = min(moved, key=lambda o: o.version)
+    return f"{label(before, first.actions)} ({Places(before).text(first.snapped or '')})"
 
 
 def _why(number: int, bots: BotRound, improved: set[int]) -> tuple[str, str]:
@@ -71,6 +97,9 @@ def _why(number: int, bots: BotRound, improved: set[int]) -> tuple[str, str]:
 
 
 def listed(tries: list[Tried], cap: int = MAX_LISTED) -> tuple[list[dict[str, str]], int]:
-    """The first `cap` different tries as dicts, and how many more there were."""
-    unique = list(dict.fromkeys(tries))
-    return [vars(t).copy() for t in unique[:cap]], max(0, len(unique) - cap)
+    """The first `cap` tries as dicts, one for each idea (the first reason stands), and how many
+    ideas came after."""
+    unique: dict[str, Tried] = {}
+    for t in tries:
+        unique.setdefault(t.idea, t)
+    return [vars(t).copy() for t in list(unique.values())[:cap]], max(0, len(unique) - cap)

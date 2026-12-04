@@ -475,6 +475,40 @@ The draft's measurements behind choices 2 and 3 (2026-11-30, before #419; not te
 | D2 | One 4 m hole at every place on #414 cases 2, 3, 7, 11, 8b, against rule 1 | Never worse than no fence: past the line is off the map, so a hole only gives back what the fence takes. Lowest share with a hole against none: 46.5 vs 46.5% (case 2), 27.5 vs 27.4% (case 7), 42.9 vs 42.9% (case 8b) | Choice 3: a card with holes is never worse than the map now |
 | D3 | A cut that removes a closing to a wall end (#414 case 5's strip behind the slanted wall) | The strip stays on the map, as with no fence: worse than the whole fence (rule 1 45.5% → 31.7%), the same as now | Choice 3: validation compares with the map now, so the card is allowed |
 
+## No gap fence at a closing a border fence made (#451)
+
+**Proposed, waiting for the user's OK.**
+
+**Cause.** `openings()` (`_openings` in `app/fixes/fences.py`) reads the gaps on the walk grid of the layout *with* its approved fences. A border fence's cells can shut off a pocket that only ground nobody else reaches leads into. That pocket then reads as off the map, and a closing beside it becomes an "open gap". `_keeps_the_map` doesn't catch it: it compares the map areas on the grid *before* the fence. On `loose(59)` (`test_border_reference.py`) the 3.7 m fence from wall 3's free end up to the box seals the wedge between walls 3 and 4. Two cells of the slit above it, (33.75, 5.25) and (34.25, 5.25), go off the map. The closing from wall 4's free end (35.13, 5.22) to wall 3 (34.02, 6.42), 1.6 m wide, then gets its own card, a fence nobody needs. The scene also puts a barrier across it (`scene/build.py` and the check report's `barriers` read the layout with fences), while rule 9 reads its lines without fences ([rules.md](rules.md#rule-9-against-an-open-map-edge-419)), so the two disagree there.
+
+**Rule.** The Openings step finds its gaps on the map as it is with every approved fence (`fence: true`) taken out, as rule 9 does. A fence still fills its own gap: a gap with a cover in or on its closing (fences included) gets no card, as today. So a closing that only an approved fence made never gets a card, and every other gap reads as before. On a layout without approved fences nothing changes at all. Covers the user drew are the user's drawing and are read as they are (row 9). The scene's barriers and the check report's `barriers` read the same lines (choice 1), so the scene, the preview and rule 9 agree.
+
+**Alternatives rejected.**
+- *A gap whose end is a border fence's end.* It misses the named case: the closing's ends are 1.38 m and 2.49 m from the fence. It would also drop a real gap that ends at a fence.
+- *Refuse a border fence that changes the map area on its own grid.* On the sweep below it refuses exactly one of 392 border fences, seed 59's 3.7 m fence: a fence the map wants, refused to avoid a card nobody needs.
+- *Only a gap that the markers walk up to (covers count).* It would catch seed 59 too, and also a pocket a user's crate seals. But it reads the map differently from rule 9 and the scene, and it would change cards on maps where the user drew the cover.
+
+**Cases** (computed on main with the prototype, the stub play: no bots, no model calls; "Fence all" is the step's first card):
+
+| # | Drawing | Cards on main | Proposed cards | Why |
+|---|---|---|---|---|
+| 1 | Seed 59 as drawn (3.9 m gap at the right, edges of 29 m and 3.7 m at the top) | Fence all, 3.9 m gap, 29 m edge, 3.7 m edge | the same | No fence yet |
+| 2 | Seed 59, the 3.7 m edge fenced | Fence all (3), 3.9 m gap, **1.6 m gap**, 29 m edge | Fence all (2), 3.9 m gap, 29 m edge | The 1.6 m closing only exists because that fence sealed the wedge |
+| 3 | Seed 59, the 29 m edge fenced | Fence all, 3.9 m gap, 3.7 m edge | the same | That fence makes no closing |
+| 4 | Seed 59, the gap fence approved first, then the 3.7 m edge | Fence all (2), **1.6 m gap**, 29 m edge | 29 m edge | The fenced gap stays without a card; the made closing goes too, and with it the all-card (one fence left) |
+| 5 | Seed 59, the 3.7 m edge, then the 3.9 m gap | Fence all (2), **1.6 m gap**, 29 m edge | 29 m edge | As row 4 |
+| 6 | Paper sample, the top-left edge fenced first | 2.9 m gap | the same | A real gap beside nothing the fence made |
+| 7 | Paper sample, the gap fenced, then the edge | none | none | Both fenced |
+| 8 | `loose(27)`: the 3.7 m gap fenced, then the 14.3 m top edge; a real 2 m gap at (20.3, 6.5), 0.19 m from that fence | 2 m gap | the same | A real gap beside a border fence keeps its card: it is there without the fence too. (The 2.1 m gap the fence's end runs into gets no card on either: the fence touches its closing) |
+| 9 | Seed 59, a crate the user drew where the 3.7 m fence goes (no `fence` flag) | Fence all, 3.9 m gap, 1.6 m gap, 29 m edge | the same | The rule keys on approved fences only; the user's crate is their drawing |
+
+Scene barriers on row 2: main adds one across (35.13, 5.22)–(34.02, 6.42); read without fences they are the 4 lines of the map as drawn, the same as rule 9's.
+
+**What changes.** A sweep of the 4 samples, every layout fixture, #260's slanted outline and the 301 maps of `test_border_reference.py`, each as drawn, after each single card, and after each second card (1631 maps): only seed 59 changes (rows 2, 4, 5 and the two-fence orders of row 2). No layout fixture has an approved fence, and the recorded runs keep the openings open (or end the step with Fence all), so every recorded run and sample is unchanged and nothing needs re-recording. Luna isn't part of the Openings step either way.
+
+**Choices for the user.**
+1. *The scene's barriers and the check report's `barriers` read the lines without fences too.* Recommended: the issue asks the scene and rule 9 to agree on this closing. The alternative is cards only, with the scene's barrier across the sealed slit left as it is.
+
 ## The camping-spot screen is checked before it is suggested (#334)
 
 **Decision (user, 2026-12-01, the recommended option for each open choice):** the map text never suggests a screen that validation refuses. Code: `_Screens` and `_run_ons` in `app/fixes/describe.py`; tests in `test_fix_describe.py`. No prompt change.

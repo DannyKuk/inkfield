@@ -196,6 +196,12 @@ test("letter wall: says it in plain words, with what the map gets for each pick"
   expect(screen.getAllByRole("img", { name: "The map gets a wall with the marker on it" })).toHaveLength(2);
 });
 
+test("letter wall: the preview shows the map's own marker for each letter", () => {
+  show(letterWall);
+  const kinds = Array.from(document.querySelectorAll("[data-kind]")).map((g) => g.getAttribute("data-kind"));
+  expect(kinds).toEqual(["spawn_a", "spawn_b", "objective"]);
+});
+
 test("letter wall: keep the wall under the A and just the letter for the B", () => {
   const onAnswer = show(letterWall);
   pickFor("A", "Keep the wall");

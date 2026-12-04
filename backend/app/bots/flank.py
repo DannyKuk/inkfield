@@ -111,15 +111,15 @@ class Search:
 
     def crossing(self, isl: Island) -> np.ndarray:
         """(edges,) bool: does each step of the walk graph cross the island's cut?"""
-        side = ((self.cu == isl.col) & (self.cv == isl.col + 1)) | (
-            (self.cu == isl.col + 1) & (self.cv == isl.col)
-        )
-        return side & (self.ru + self.rv < 2 * isl.top)
+        return _crosses(self.ru, self.cu, self.rv, self.cv, isl)
 
-    def parity(self, lane: Lane, isl: Island) -> int:
-        """Which side of the island a lane passes: its crossings of the cut, mod 2."""
+    def parity(self, lane: Lane, isl: Island, down: bool = False) -> int:
+        """Which side of the island a lane passes: its crossings of the cut (or the one running
+        down from its bottom), mod 2."""
         c = np.asarray(lane.cells)
-        return int(_crosses_up(c[:-1], c[1:], self.arena.cols, isl).sum() % 2)
+        ru, cu = np.divmod(c[:-1], self.arena.cols)
+        rv, cv = np.divmod(c[1:], self.arena.cols)
+        return int(_crosses(ru, cu, rv, cv, isl, down).sum() % 2)
 
     def field(self, isl: Island, limit: float) -> np.ndarray:
         """(2, cells): the flank field from X split by side of the island, up to `limit`."""
@@ -183,21 +183,11 @@ class Search:
             bound = 0.0
             if self.parity(self.today, isl) == 0:
                 bound = max(bound, float(grid[: isl.top, isl.col].min(initial=np.inf)))
-            if self.parity_down(self.today, isl) == 0:
+            if self.parity(self.today, isl, down=True) == 0:
                 col = grid[isl.bottom + 1 :, isl.bottom_col]
                 bound = max(bound, float(col.min(initial=np.inf)))
             out.append(bound)
         return out
-
-    def parity_down(self, lane: Lane, isl: Island) -> int:
-        """Crossings of the cut running down from the island's bottom, mod 2."""
-        c = np.asarray(lane.cells)
-        cols = self.arena.cols
-        ru, cu = np.divmod(c[:-1], cols)
-        rv, cv = np.divmod(c[1:], cols)
-        k = isl.bottom_col
-        side = ((cu == k) & (cv == k + 1)) | ((cu == k + 1) & (cv == k))
-        return int((side & (ru + rv > 2 * isl.bottom)).sum() % 2)
 
     def to_spawn(self) -> np.ndarray:
         """(cells,) the cheapest cost from each cell on to the spawn, counted as from X."""
@@ -209,11 +199,12 @@ class Search:
         return self._to_spawn
 
 
-def _crosses_up(u: np.ndarray, v: np.ndarray, cols: int, isl: Island) -> np.ndarray:
-    ru, cu = np.divmod(u, cols)
-    rv, cv = np.divmod(v, cols)
-    side = ((cu == isl.col) & (cv == isl.col + 1)) | ((cu == isl.col + 1) & (cv == isl.col))
-    return side & (ru + rv < 2 * isl.top)
+def _crosses(ru, cu, rv, cv, isl: Island, down: bool = False) -> np.ndarray:
+    """Do the steps (ru, cu) -> (rv, cv) cross the cut up from the island's top (or down from its
+    bottom), between its leftmost cell there and the next column?"""
+    k = isl.bottom_col if down else isl.col
+    side = ((cu == k) & (cv == k + 1)) | ((cu == k + 1) & (cv == k))
+    return side & (ru + rv > 2 * isl.bottom if down else ru + rv < 2 * isl.top)
 
 
 def _crosses_one(a: tuple[int, int], b: tuple[int, int], isl: Island) -> int:

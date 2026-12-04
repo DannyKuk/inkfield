@@ -681,3 +681,5 @@ Code: `near_duplicate` in `app/fixes/near.py`, used by `BotRound.best`. The exac
 | 10 | Six proposals that all shrink cover 1 (50% to 95%) | one; the round is not left empty. A shrink and a move of cover 1 are different kinds of change, so they stay two cards |
 
 Cases 1-10 are unit tests in `tests/test_fix_near.py` and `tests/test_fix_rank.py`.
+
+Follow-up: [#620](fix-card-dedupe.md): after the re-test, a card that only adds dearer changes to a cheaper card, and is no better (no more rules fixed, none fewer broken, less than 3 points fairer), is dropped.

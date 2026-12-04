@@ -22,7 +22,7 @@ def _near(a: Point, b: Point) -> bool:
     return math.dist(a, b) <= PLACE_M
 
 
-def _close(a: FixAction, b: FixAction) -> bool:
+def same_change(a: FixAction, b: FixAction) -> bool:
     """Two actions that change the same thing, by a close amount."""
     if a.action != b.action:
         return False
@@ -62,5 +62,5 @@ def _close(a: FixAction, b: FixAction) -> bool:
 def near_duplicate(a: list[FixAction], b: list[FixAction]) -> bool:
     """The same number of actions, paired in some order, every pair close."""
     return len(a) == len(b) and any(
-        all(_close(x, y) for x, y in zip(a, order, strict=True)) for order in permutations(b)
+        all(same_change(x, y) for x, y in zip(a, order, strict=True)) for order in permutations(b)
     )

@@ -4,11 +4,12 @@ import { useId, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { DialogHead } from "@/components/dialog-head";
 import { FixRoundCards } from "@/components/fix-round-cards";
+import { SampleDataAlert } from "@/components/sample-data-marker";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { WallLine } from "@/components/map-shapes";
+import { MARKERS, MarkerGlyph, WallLine } from "@/components/map-shapes";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { FixRoundQuestion, OpeningsQuestion, Question } from "@/lib/api";
@@ -50,6 +51,8 @@ interface QuestionDialogProps {
   onShowOnMap?: (preview: ModelPreview, index: number) => void;
   /** Where focus goes when a round's dialog hides, e.g. the pill's button; null leaves it to the dialog. */
   returnFocus?: React.RefObject<HTMLElement | null>;
+  /** The run's fix rounds are stub ones: a red marker says the cards are not checked. */
+  sampleData?: boolean;
 }
 
 /** A question as a modal; it stays open until answered, Esc only hides it. The round's cards are wide, under the header. */
@@ -60,6 +63,7 @@ export function QuestionDialog({
   onPreview,
   onShowOnMap,
   returnFocus,
+  sampleData,
   ...rest
 }: QuestionDialogProps) {
   const titleId = useId();
@@ -83,6 +87,7 @@ export function QuestionDialog({
             <DialogDescription className="sr-only">
               Approve an option to change your map, skip this round, or hide this to see the map.
             </DialogDescription>
+            {sampleData && kind === "fix_round" && <SampleDataAlert className="mb-2 bg-background" />}
             <FixRoundCards
               key={question.interrupt_id}
               question={question as FixRoundQuestion | OpeningsQuestion}
@@ -407,19 +412,20 @@ function Example({ pick }: { pick: WallPick }) {
 }
 
 // What the map gets for a pick: the marker alone, or the marker on the wall.
-function MapGets({ pick }: { pick: WallPick }) {
+function MapGets({ pick, letter }: { pick: WallPick; letter: string }) {
+  const marker = MARKERS.find((m) => m.label === letter.trim().toUpperCase()) ?? MARKERS[0];
   return (
     <figure className="flex flex-col items-center gap-0.5">
       <svg viewBox="0 0 60 36" role="img" aria-label={pick === "keep" ? "The map gets a wall with the marker on it" : "The map gets the marker alone"} className="w-16 border bg-card xl:w-28">
         {pick === "keep" && <line x1="4" y1="18" x2="56" y2="18" className="stroke-foreground" strokeWidth="2.5" strokeLinecap="round" />}
-        <circle cx="30" cy="18" r="5" className="fill-primary stroke-card" strokeWidth="1.5" />
+        <MarkerGlyph marker={marker} at={[30, 18]} radius={8} />
       </svg>
       <figcaption className="text-[0.6875rem] text-muted-foreground">map gets</figcaption>
     </figure>
   );
 }
 
-// Was a wall drawn under a letter? Keeping it leaves the mark's lines on the map.
+// Does a wall touch a letter? Keeping it leaves the mark's lines on the map.
 function LetterWallForm({ question, sending, failed, onAnswer }: FormProps) {
   const marks = letterMarks(question);
   const [picks, setPicks] = useState<Record<string, WallPick>>(() =>
@@ -430,7 +436,7 @@ function LetterWallForm({ question, sending, failed, onAnswer }: FormProps) {
     <>
       <DialogHead
         eyebrow={READ}
-        title={question.question || "Was a wall drawn under any of these letters?"}
+        title={question.question || "Does a wall touch any of these letters?"}
         description="Some lines touch a letter. Tell us if a line is only part of the letter, or a wall the letter was written on."
       />
       <ul className="grid gap-3 sm:grid-cols-2">
@@ -464,7 +470,7 @@ function LetterWallForm({ question, sending, failed, onAnswer }: FormProps) {
                 ))}
               </ToggleGroup>
             </div>
-            <MapGets pick={picks[m.id]} />
+            <MapGets pick={picks[m.id]} letter={m.letter} />
           </li>
         ))}
       </ul>

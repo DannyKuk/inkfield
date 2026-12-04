@@ -2,9 +2,10 @@
 
 import { Map2d } from "@/components/map-2d";
 import { WALL_M } from "@/components/map-shapes";
-import type { Point } from "@/lib/api";
+import { RemovedCover, RemovedWall } from "@/components/removed-shapes";
+import type { FixAction, Point } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
-import { diffLayouts, uncoveredParts, type Lane, type LayoutDiff, type MarkerKey } from "@/lib/fix-round";
+import { diffLayouts, removedPieces, uncoveredParts, type Lane, type LayoutDiff, type MarkerKey } from "@/lib/fix-round";
 
 const LABELS: Record<MarkerKey, string> = { spawn_a: "A", spawn_b: "B", objective: "X" };
 const pointsAttr = (points: readonly Point[]) => points.map(([x, y]) => `${x},${y}`).join(" ");
@@ -16,12 +17,15 @@ export function ChangeMap({
   before,
   after,
   lanes = [],
+  actions = [],
 }: {
   view: "before" | "after";
   before: Layout;
   after: Layout;
   /** The sight lines and walks of the rules the fix clears; drawn on the map as it is now. */
   lanes?: readonly Lane[];
+  /** The fix's changes: which covers it removes. */
+  actions?: readonly FixAction[];
 }) {
   const diff = diffLayouts(before, after);
   const layout = view === "before" ? before : after;
@@ -37,6 +41,7 @@ export function ChangeMap({
           unit={unit}
           lanes={view === "before" ? lanes : []}
           markers={Object.values(before.markers) as Point[]}
+          goneCovers={removedPieces(before, after, actions).covers}
         />
       }
     />
@@ -49,6 +54,7 @@ function ChangeOutline({
   unit,
   lanes,
   markers,
+  goneCovers,
 }: {
   view: "before" | "after";
   diff: LayoutDiff;
@@ -56,6 +62,8 @@ function ChangeOutline({
   lanes: readonly Lane[];
   /** Where A, B and X stand now: a line ending there gets no dot over the letter. */
   markers: readonly Point[];
+  /** The covers the fix removes outright. */
+  goneCovers: readonly (readonly Point[])[];
 }) {
   const ring = unit / 12;
   const line = unit / 90;
@@ -160,15 +168,15 @@ function ChangeOutline({
       ))}
 
       {ghost && (
-        <g data-kind="ghost-removed" opacity={0.4}>
-          {gone.covers.map((cover, i) => (
-            <polygon key={`c${i}`} points={pointsAttr(cover.points)} strokeWidth={line * 2} strokeDasharray={`${line * 2} ${line * 1.5}`} className="fill-none stroke-foreground" />
+        <g data-kind="removed">
+          {goneCovers.map((points, i) => (
+            <RemovedCover key={`c${i}`} points={points} line={line} />
           ))}
           {/* Only what no new wall covers, so an opened gap stays open. */}
           {gone.walls
             .flatMap((wall) => uncoveredParts(wall, diff.addedWalls))
             .map((wall, i) => (
-              <line key={`w${i}`} data-kind="ghost-wall" x1={wall.a[0]} y1={wall.a[1]} x2={wall.b[0]} y2={wall.b[1]} strokeWidth={0.4} strokeDasharray={`${line * 2} ${line * 1.5}`} className="stroke-foreground" />
+              <RemovedWall key={`w${i}`} a={wall.a} b={wall.b} unit={unit} line={line} />
             ))}
         </g>
       )}

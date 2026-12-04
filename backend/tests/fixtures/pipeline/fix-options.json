@@ -2,22 +2,22 @@
   "rounds": {
     "1": {
       "options": [
-        {"id": "move_spawn_b", "label": "Move spawn B 4 m up", "cost": 2.0, "actions": [{"action": "move_spawn", "spawn": "b", "to": [50.0, 14.0]}], "normal": {"a_win_rate": 0.52, "a_win_ci95": [0.48, 0.56]}, "swapped": {"a_win_rate": 0.49, "a_win_ci95": [0.45, 0.53]}, "kills_near_x": 0.38, "capped": false, "rounds_played": 600, "fixes": [3], "borderline": false, "reason": "B moved up, away from the open lane to A, so A's view of B is shorter."},
-        {"id": "move_spawn_a", "label": "Move spawn A 3 m left", "cost": 1.75, "actions": [{"action": "move_spawn", "spawn": "a", "to": [10.0, 34.7]}], "normal": {"a_win_rate": 0.55, "a_win_ci95": [0.51, 0.59]}, "swapped": {"a_win_rate": 0.51, "a_win_ci95": [0.47, 0.55]}, "kills_near_x": 0.31, "capped": false, "rounds_played": 600, "fixes": [3, 12], "borderline": false, "reason": "A moved back from the middle, so the spawns are further apart."}
+        {"id": "move_spawn_b", "label": "Move spawn B 4 m up", "cost": 2.0, "actions": [{"action": "move_spawn", "spawn": "b", "to": [50.0, 14.0]}], "normal": {"a_win_rate": 0.52, "a_win_ci95": [0.48, 0.56]}, "swapped": {"a_win_rate": 0.49, "a_win_ci95": [0.45, 0.53]}, "kills_near_x": 0.38, "capped": false, "rounds_played": 600, "fixes": [3], "breaks": [], "borderline": false, "reason": "B moved up, away from the open lane to A, so A's view of B is shorter."},
+        {"id": "move_spawn_a", "label": "Move spawn A 3 m left", "cost": 1.75, "actions": [{"action": "move_spawn", "spawn": "a", "to": [10.0, 34.7]}], "normal": {"a_win_rate": 0.55, "a_win_ci95": [0.51, 0.59]}, "swapped": {"a_win_rate": 0.51, "a_win_ci95": [0.47, 0.55]}, "kills_near_x": 0.31, "capped": false, "rounds_played": 600, "fixes": [3, 12], "breaks": [], "borderline": false, "reason": "A moved back from the middle, so the spawns are further apart."}
       ]
     },
     "2": {
       "options": [
-        {"id": "move_x", "label": "Move X 3 m right", "cost": 2.75, "actions": [{"action": "move_objective", "to": [35.3, 19.9]}], "normal": {"a_win_rate": 0.5, "a_win_ci95": [0.46, 0.54]}, "swapped": {"a_win_rate": 0.52, "a_win_ci95": [0.48, 0.56]}, "kills_near_x": 0.35, "capped": false, "rounds_played": 600, "fixes": [3], "borderline": false, "reason": "X moved behind the wall, out of A's line of sight."},
-        {"id": "move_x_back", "label": "Move X 6 m back", "cost": 3.5, "actions": [{"action": "move_objective", "to": [26.0, 24.0]}], "normal": {"a_win_rate": 0.54, "a_win_ci95": [0.5, 0.58]}, "swapped": {"a_win_rate": 0.5, "a_win_ci95": [0.46, 0.54]}, "kills_near_x": 0.29, "capped": false, "rounds_played": 600, "fixes": [3, 12], "borderline": false, "reason": "X moved back, so both teams walk about the same distance."}
+        {"id": "move_x", "label": "Move X 3 m right", "cost": 2.75, "actions": [{"action": "move_objective", "to": [35.3, 19.9]}], "normal": {"a_win_rate": 0.5, "a_win_ci95": [0.46, 0.54]}, "swapped": {"a_win_rate": 0.52, "a_win_ci95": [0.48, 0.56]}, "kills_near_x": 0.35, "capped": false, "rounds_played": 600, "fixes": [3], "breaks": [], "borderline": false, "reason": "X moved behind the wall, out of A's line of sight."},
+        {"id": "move_x_back", "label": "Move X 6 m back", "cost": 3.5, "actions": [{"action": "move_objective", "to": [26.0, 24.0]}], "normal": {"a_win_rate": 0.54, "a_win_ci95": [0.5, 0.58]}, "swapped": {"a_win_rate": 0.5, "a_win_ci95": [0.46, 0.54]}, "kills_near_x": 0.29, "capped": false, "rounds_played": 600, "fixes": [3, 12], "breaks": [], "borderline": false, "reason": "X moved back, so both teams walk about the same distance."}
       ]
     },
     "3": {
       "problem": "failed",
       "problem_tries": 1,
       "options": [
-        {"id": "add_cover_full", "label": "Add a full cover 3 m wide", "cost": 4.0, "actions": [{"action": "add_cover", "points": [[30.0, 32.0], [33.0, 32.0], [33.0, 34.0], [30.0, 34.0]], "height": "full"}], "normal": {"a_win_rate": 0.51, "a_win_ci95": [0.47, 0.55]}, "swapped": {"a_win_rate": 0.5, "a_win_ci95": [0.46, 0.54]}, "kills_near_x": 0.33, "capped": false, "rounds_played": 600, "fixes": [3], "borderline": false, "reason": "A tall block in the open lane breaks the long view."},
-        {"id": "add_cover_low", "label": "Add a low cover 2 m wide", "cost": 3.0, "actions": [{"action": "add_cover", "points": [[30.0, 32.0], [32.0, 32.0], [32.0, 33.0], [30.0, 33.0]], "height": "low"}], "normal": {"a_win_rate": 0.55, "a_win_ci95": [0.51, 0.59]}, "swapped": {"a_win_rate": 0.53, "a_win_ci95": [0.49, 0.57]}, "kills_near_x": 0.4, "capped": false, "rounds_played": 600, "fixes": [12], "borderline": false, "reason": "A low block gives cover on the way to X."}
+        {"id": "add_cover_full", "label": "Add a full cover 3 m wide", "cost": 4.0, "actions": [{"action": "add_cover", "points": [[30.0, 32.0], [33.0, 32.0], [33.0, 34.0], [30.0, 34.0]], "height": "full"}], "normal": {"a_win_rate": 0.51, "a_win_ci95": [0.47, 0.55]}, "swapped": {"a_win_rate": 0.5, "a_win_ci95": [0.46, 0.54]}, "kills_near_x": 0.33, "capped": false, "rounds_played": 600, "fixes": [3], "breaks": [], "borderline": false, "reason": "A tall block in the open lane breaks the long view."},
+        {"id": "add_cover_low", "label": "Add a low cover 2 m wide", "cost": 3.0, "actions": [{"action": "add_cover", "points": [[30.0, 32.0], [32.0, 32.0], [32.0, 33.0], [30.0, 33.0]], "height": "low"}], "normal": {"a_win_rate": 0.55, "a_win_ci95": [0.51, 0.59]}, "swapped": {"a_win_rate": 0.53, "a_win_ci95": [0.49, 0.57]}, "kills_near_x": 0.4, "capped": false, "rounds_played": 600, "fixes": [12], "breaks": [], "borderline": false, "reason": "A low block gives cover on the way to X."}
       ]
     },
     "4": {

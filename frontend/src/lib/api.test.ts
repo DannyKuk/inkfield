@@ -14,6 +14,8 @@ const run: Run = {
   layout: null,
   versions: [],
   stages: [],
+  fix_rounds: "stub",
+  model_mode: "live",
 };
 
 function stubApi(respond: () => Response | Promise<Response>) {

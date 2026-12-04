@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the CI checks locally before every push, because CI is paused (docs/decisions/ci.md).
-# Secret scan always; backend or frontend checks only when the pushed commits touch them
+# Secret scan always (the pushed commits only); backend or frontend checks only when the pushed commits touch them
 # (the backend also when they touch a path in .githooks/budget-paths).
 # Checks the pushed commit: in the worktree that has it checked out, else in a temporary worktree.
 # Skip once: git push --no-verify. Run the bots' time-budget tests anyway: MAP_PROTOTYPER_BUDGET=run git push
@@ -26,7 +26,8 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   if [[ $remote_sha != "$zero" ]] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
     base=$remote_sha
   else
-    base=$(git merge-base "$local_sha" origin/main 2>/dev/null || true)
+    # new branch: the base is the target remote's main (a URL or a remote without it: empty, full scan)
+    base=$(git merge-base "$local_sha" "refs/remotes/${1:-}/main" 2>/dev/null || true)
   fi
   budget=run # the bots' time-budget tests: .githooks/budget-paths lists what they time
   if [[ -n $base ]]; then changed=$(git diff --name-only "$base" "$local_sha")
@@ -55,7 +56,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   fi
 
   echo "pre-push: ${local_ref#refs/heads/}: scripts/check.sh ${parts[*]}" >&2
-  (cd "$dir" && MAP_PROTOTYPER_BUDGET=$budget "$check" "${parts[@]}")
+  (cd "$dir" && MAP_PROTOTYPER_BUDGET=$budget MAP_PROTOTYPER_SECRETS_SINCE=$base "$check" "${parts[@]}")
 
   if [[ -n $tmp ]]; then git -C "$root" worktree remove --force "$tmp"; tmp=""; fi
 done

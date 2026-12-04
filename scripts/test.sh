@@ -40,7 +40,8 @@ mark() { if [[ -n $expr ]]; then echo "($expr) and $1"; else echo "$1"; fi; }
 # Exit code 5 means a pass selected no tests (e.g. a file with no serial tests): fine, unless
 # both passes selected nothing.
 code_parallel=0 code_serial=0
-uv run pytest -q -n "$procs" -m "$(mark 'not serial')" ${args[@]+"${args[@]}"} || code_parallel=$?
+# worksteal: a worker that runs dry takes the tail of a busy one's queue (load left a long tail)
+uv run pytest -q -n "$procs" --dist worksteal -m "$(mark 'not serial')" ${args[@]+"${args[@]}"} || code_parallel=$?
 uv run pytest -q -p no:xdist -m "$(mark serial)" ${args[@]+"${args[@]}"} || code_serial=$?
 for code in "$code_parallel" "$code_serial"; do
   if [[ $code -ne 0 && $code -ne 5 ]]; then exit "$code"; fi

@@ -208,3 +208,33 @@ test("the choice survives a remount for the same run, and open restores the step
   fireEvent.click(screen.getByRole("button", { name: "Open fix round progress" }));
   expect(step("ideas")).toHaveAttribute("data-state", "done");
 });
+
+test("focus stays on the toggle after minimising and after opening", () => {
+  sessionStorage.clear();
+  render(<FixProgress runId="f1" view={view} stopping={false} onStop={() => {}} onKeep={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: "Minimise fix round progress" }));
+  expect(screen.getByRole("button", { name: "Open fix round progress" })).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", { name: "Open fix round progress" }));
+  expect(screen.getByRole("button", { name: "Minimise fix round progress" })).toHaveFocus();
+});
+
+test("from the compact line, Stop fixing asks first and then calls onStop", () => {
+  sessionStorage.clear();
+  const onStop = vi.fn();
+  render(<FixProgress runId="s1" view={view} stopping={false} onStop={onStop} onKeep={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: "Minimise fix round progress" }));
+  fireEvent.click(screen.getByRole("button", { name: "Stop fixing" }));
+  expect(onStop).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Keep the map as it is now?" })).getByRole("button", { name: "Keep map and stop" }));
+  expect(onStop).toHaveBeenCalledTimes(1);
+});
+
+test("minimised while stopping shows the note and Keep fixing calls onKeep", () => {
+  sessionStorage.clear();
+  const onKeep = vi.fn();
+  render(<FixProgress runId="s2" view={view} stopping onStop={() => {}} onKeep={onKeep} />);
+  fireEvent.click(screen.getByRole("button", { name: "Minimise fix round progress" }));
+  expect(screen.getByText(/stopping after this round/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Keep fixing" }));
+  expect(onKeep).toHaveBeenCalledTimes(1);
+});

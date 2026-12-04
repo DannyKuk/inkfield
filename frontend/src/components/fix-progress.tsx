@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon, CircleIcon, LoaderCircleIcon } from "lucide-react";
 import { StopFixingDialog } from "@/components/stop-fixing-dialog";
 import { Button } from "@/components/ui/button";
@@ -66,14 +66,25 @@ export function FixProgress({
   const percent = Math.round(view.progress * 100);
   const [confirming, setConfirming] = useState(false);
   const [minimised, setMinimised] = useMinimised("fix-progress", runId);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  // The two views have different roots, so the toggle is a new element after a switch.
+  useLayoutEffect(() => {
+    if (refocus.current) toggleRef.current?.focus();
+    refocus.current = false;
+  }, [minimised]);
   const compact = `${view.round ? `Round ${view.round}` : "Fix round starting"}${at >= 0 ? ` · ${PHASES[at].name}` : ""}`;
   const toggle = (
     <Button
+      ref={toggleRef}
       variant="ghost"
       size="sm"
       aria-expanded={!minimised}
       aria-label={minimised ? "Open fix round progress" : "Minimise fix round progress"}
-      onClick={() => setMinimised(!minimised)}
+      onClick={() => {
+        refocus.current = true;
+        setMinimised(!minimised);
+      }}
     >
       {minimised ? <ChevronUpIcon aria-hidden /> : <ChevronDownIcon aria-hidden />}
     </Button>

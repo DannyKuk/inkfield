@@ -97,7 +97,10 @@ function useStripBottom(rootRef: React.RefObject<HTMLElement | null>, full: bool
     observer.observe(root);
     return () => observer.disconnect();
   }, [strip, full, rootRef]);
-  return bottom;
+  // The tallest it has been while over the model: a stage's progress bar grows the card, and the map must not move with it.
+  const [tallest, setTallest] = useState(0);
+  if (bottom === 0 ? tallest !== 0 : bottom > tallest) setTallest(bottom);
+  return tallest;
 }
 
 /** The look switch, camera, kill zones and fullscreen over the model: ink from the layout, or a theme's `.glb`. */

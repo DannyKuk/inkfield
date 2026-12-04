@@ -3,7 +3,9 @@
 These tests run a real Blender and are skipped when there is none (CI has no Blender).
 """
 
+import fcntl
 import json
+import os
 import re
 import struct
 import time
@@ -74,18 +76,27 @@ def blender():
 
 @pytest.fixture(scope="module")
 def built(blender, tmp_path_factory):
-    """Build each (sample, theme) once: {(sample, theme): (glb, preview, seconds)}."""
-    out = tmp_path_factory.mktemp("scene")
+    """Build each (sample, theme) once: {(sample, theme): (glb, preview, seconds)}.
+
+    Under xdist the files sit in a folder every worker shares, so a build one worker did is read,
+    not repeated, by the others."""
+    base = tmp_path_factory.getbasetemp()
+    out = base.parent / "scene-shared" if os.environ.get("PYTEST_XDIST_WORKER") else base
+    out.mkdir(exist_ok=True)
     cache: dict = {}
 
     def get(sample: str, theme: str):
         key = (sample, theme)
         if key not in cache:
-            layout = load_layout(sample)
             glb, png = out / f"{sample}-{theme}.glb", out / f"{sample}-{theme}.png"
-            start = time.monotonic()
-            build_in_blender(scene_spec(layout, theme), glb, png)
-            cache[key] = (glb, png, time.monotonic() - start)
+            took = out / f"{sample}-{theme}.seconds"
+            with open(out / f"{sample}-{theme}.lock", "w") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)  # one worker builds, the others wait for it
+                if not took.exists():
+                    start = time.monotonic()
+                    build_in_blender(scene_spec(load_layout(sample), theme), glb, png)
+                    took.write_text(str(time.monotonic() - start))
+            cache[key] = (glb, png, float(took.read_text()))
         return cache[key]
 
     return get

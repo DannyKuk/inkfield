@@ -233,6 +233,7 @@ Sweeps (2026-12-01): 1500 random loose outlines, as drawn and with a 6 m cover n
 | `resume-0.15` moved | row `crate-long-behind-door`, the door wall's upper piece drawn 0.15 m off its line; 601 places | lane at 296, short at 305 | lane at 601 | |
 | `resume` 0.10, 0.14 / 0.16, 0.20 | the same, away from and toward the crate | lane, 2 passages / short, 1 | the same | neighbours stay |
 | s685 | a wall's face exactly 0.05 m into a strip (wall at x 11.05, strip face 10.9) | not cut: the strip runs to y 46.35; 15 | cut: it ends at 45.95; 15 | exactly 0.05 cuts |
+| `cut-wall` moved | a 0.6 m strip between two walls; a third wall drawn on from x 21.8, its face exactly 0.05 m into the strip; 1101 places | cut at 844, not cut at 257 | cut at 1101 | |
 | s111 | a wall end exactly 0.05 m into a strip of no length | kept; 11 | cut away; 11 | exactly 0.05 cuts |
 | i161 | a cover edge exactly 0.05 m into a strip | cut; 14 | cut; 14 | |
 | `cut-13.25` moved | a low cover over a full one, its top edge exactly 0.05 m into a 0.6 m strip under a wall; 1101 places | cut at 1096, through at 5 | cut at 1101 | |
@@ -240,9 +241,9 @@ Sweeps (2026-12-01): 1500 random loose outlines, as drawn and with a 6 m cover n
 
 **Drawn maps that change** (lanes, never a count or a marker): s670, s685 and s111 as above; r612 and i612 move a strip end by under 1e-6 m. Unchanged: the 4 samples, the 292 cases rows, the city, open, dense, walls and band cap maps, 1500 loose outlines, and the other random, snapped and markers-inside maps (750 each). Rule 9 on band: 8.6–8.9 s, as main (two runs each, under the lock). With "4.05 joins" instead, s382 and s723 also go 13 → 12, markers moved.
 
-**Left as they are:** `_past`'s other limits (a side running on 0.05 m past the end, the 1.95 m wall pieces, the thing behind ending exactly where the wall resumes) took the same slack in the probe and changed no drawn map, so they stay out of this rule. A turned drawing rounded to 1e-9 m can land up to about 1.4e-9 m off its limit, past the slack (the near-tie limit of #500). Slots between covers (`cover_slots`, the covers-in-open-ground test) join past an opening up to 4.0 m unrounded, so 4.04 m doesn't join there while it does for lanes; not part of this rule (question 3).
+**Left as they are:** `_past`'s other limits (a side running on 0.05 m past the end, the 1.95 m wall pieces, the thing behind ending exactly where the wall resumes) are not named in the issue and had no position sweep; with the same slack they changed no drawn map (question 4). A turned drawing rounded to 1e-9 m could land up to about 1.4e-9 m off its limit, past the slack (reasoned, not measured; the near-tie limit of #500). Slots between covers (`cover_slots`, the covers-in-open-ground test) join past an opening up to 4.0 m unrounded, so 4.04 m doesn't join there while it does for lanes; not part of this rule (question 3).
 
-**Questions for the user:** (1) 4.05 m splits (recommended) or joins? (2) Exactly 0.15 m off the door wall's line resumes the wall (recommended), or doesn't? (3) Slots' 4 m join: leave it (recommended; a follow-up issue if wanted), or read it half up too in this ticket?
+**Questions for the user:** (1) 4.05 m splits (recommended) or joins? (2) Exactly 0.15 m off the door wall's line resumes the wall (recommended), or doesn't? (3) Slots' 4 m join: leave it (recommended; a follow-up issue if wanted), or read it half up too in this ticket? (4) `_past`'s other limits: leave them (recommended), or give them the same slack here?
 
 ### Rule 9 on the band cap map (#459)
 

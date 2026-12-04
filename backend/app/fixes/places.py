@@ -101,10 +101,13 @@ class Places:
         place; "cover 2 m wide" and "cover 1x4 m" are sizes and stay. A capital stays."""
 
         def named(m: re.Match[str]) -> str:
-            one: Callable[[int], str] = self.wall if m.group(3).lower() == "wall" else self.cover
+            wall = m.group(3).lower() == "wall"
+            one: Callable[[int], str] = self.wall if wall else self.cover
             indices = _indices(m.group(5))
             if indices is None or (m.group(4) and len(indices) < 2):
                 return m.group(0)  # "covers 3 of the spots" is a verb, "walls 5 and 6 m" a size
+            if any(not 0 <= i < len(self.walls if wall else self.covers) for i in indices):
+                return m.group(0)  # "to cover 2 approaches" with no cover 2 is a verb
             names = [one(i) for i in indices]
             if m.group(2):
                 names = [n.replace("the ", "the changed ", 1) for n in names]

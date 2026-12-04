@@ -1,15 +1,13 @@
 """A tested option as the card the user approves: label, re-test numbers, the rules it fixes."""
 
 import math
-from collections.abc import Sequence
 from typing import Any
 
 from app.agent.playtest_stage import is_borderline, is_borderline_bar, is_fair
 from app.bots import PlaytestResult
 from app.bots.playtest import SideResult
 from app.fixes.actions import FixAction
-from app.fixes.answer import known_rule_ids, one_line
-from app.fixes.card_text import checked
+from app.fixes.card_text import shown
 from app.fixes.outcome import FAIRNESS_RULE_ID
 from app.fixes.places import Places
 from app.fixes.rank import Option
@@ -145,37 +143,9 @@ def fixes(option: Option, failing_now: list[int]) -> list[int]:
     return [i for i in failing_now if i in holds]
 
 
-REASON_CHARS = 240  # the checked reason with its shapes named, which can be longer than asked
-
-
-def _fixes_text(ids: list[int]) -> str:
-    if not ids:
-        return ""
-    words = [str(i) for i in ids]
-    listed = words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
-    return f"Fixes {'rule' if len(ids) == 1 else 'rules'} {listed}."
-
-
-def reason_text(
-    reason: str,
-    option: Option,
-    before: Layout,
-    failing_now: list[int],
-    rules_now: Sequence[RuleResult] = (),
-) -> str:
-    """The agent's reason as the card shows it: only clauses about rules the option fixed, with
-    no doubt in them, and clauses about no rule; covers and walls named by place. Nothing left:
-    made from the chips."""
-    after = {r.id: r.passed for r in rules_of(option)}
-    fair = is_fair(option.playtest)
-
-    def passes(rule_id: int) -> bool:
-        return fair if rule_id == FAIRNESS_RULE_ID else after.get(rule_id, False)
-
-    failed = set(failing_now) | {r.id for r in rules_now if not r.passed}
-    text = checked(reason, known_rule_ids(), {i for i in failed if passes(i)})
-    text = text or _fixes_text(fixes(option, failing_now))
-    return one_line(Places(before).text(text), REASON_CHARS)
+def reason_text(reason: str, option: Option, before: Layout, failing_now: list[int]) -> str:
+    """The card's text: the reason's descriptive clauses, shapes named by place, then its chips."""
+    return shown(reason, fixes(option, failing_now), Places(before).text)
 
 
 def card(
@@ -184,10 +154,8 @@ def card(
     before: Layout,
     failing_now: list[int],
     reason: str,
-    rules_now: Sequence[RuleResult] = (),
 ) -> dict[str, Any]:
-    """The option in the fix-round question's shape; numbers are the option's (re-test) play.
-    `rules_now`: the current map's check, so a cleared suggest rule counts as fixed in the text."""
+    """The option in the fix-round question's shape; numbers are the option's (re-test) play."""
     play = option.playtest
     snapped = f" ({Places(before).text(option.snapped)})" if option.snapped else ""
     return {
@@ -204,7 +172,7 @@ def card(
         "rounds_played": play.rounds,
         "fixes": fixes(option, failing_now),
         "borderline": is_borderline(play),
-        "reason": reason_text(reason, option, before, failing_now, rules_now),
+        "reason": reason_text(reason, option, before, failing_now),
     }
 
 

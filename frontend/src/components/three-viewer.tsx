@@ -12,7 +12,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { createApi, type KillZones, type Point, type RuleResult, type Scene } from "@/lib/api";
 import { buildInkModel, buildKillZones, buildRemovedPieces, disposeModel } from "@/lib/ink-model";
 import { DotLayer, NoteList } from "@/components/ink-notes";
-import { StripContext, useReportClearance } from "@/lib/model-clearance";
+import { SidesContext, sideBands, StripContext, useReportClearance } from "@/lib/model-clearance";
 import { inkDots, inkNoteLines, type InkDot, type InkNoteLine } from "@/lib/ink-notes";
 import { useWide } from "@/lib/use-wide";
 import { useRuleLight } from "@/lib/rule-light";
@@ -105,6 +105,30 @@ function useStripBottom(rootRef: React.RefObject<HTMLElement | null>, full: bool
   const [tallest, setTallest] = useState(0);
   if (bottom === 0 ? tallest !== 0 : bottom > tallest) setTallest(bottom);
   return tallest;
+}
+
+/** How far the floating sheets reach into the model from each side; none when they are not over it (stacked layout, fullscreen, the editor open). */
+function useSideBands(rootRef: React.RefObject<HTMLElement | null>, active: boolean) {
+  const { left, right } = useContext(SidesContext);
+  const [bands, setBands] = useState({ left: 0, right: 0 });
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!active || !root || (!left && !right)) {
+      setBands((was) => (was.left || was.right ? { left: 0, right: 0 } : was));
+      return;
+    }
+    const boxes = (el: HTMLElement | null) => Array.from(el?.children ?? [], (child) => child.getBoundingClientRect());
+    const measure = () => {
+      const next = sideBands(root.getBoundingClientRect(), boxes(left), boxes(right));
+      if (next) setBands((was) => (was.left === next.left && was.right === next.right ? was : next));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    for (const el of [root, left, right]) if (el) observer.observe(el);
+    return () => observer.disconnect();
+  }, [left, right, active, rootRef]);
+  return bands;
 }
 
 /** The look switch, camera, kill zones and fullscreen over the model: ink from the layout, or a theme's `.glb`. */
@@ -272,7 +296,9 @@ export default function ThreeViewer({
   // The map also stays out from under the stage strip, which floats over the top centre of the model.
   const stripBottom = useStripBottom(fullscreenRef, full);
   const frameTop = Math.max(toolbarBand, stripBottom + 8);
-  const frame = useMemo(() => ({ top: frameTop, bottom: HINT_BAND_PX }), [frameTop]);
+  // And out from under the Plan and Bots sheets, so the whole map sits in the free space between them.
+  const sides = useSideBands(fullscreenRef, wide && !full);
+  const frame = useMemo(() => ({ top: frameTop, bottom: HINT_BAND_PX, left: sides.left, right: sides.right }), [frameTop, sides]);
   // The floating sheets start below the toolbar; they sit beside the strip, so it does not count.
   useReportClearance(toolbarBand, toolbarBand);
 

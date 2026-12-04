@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { SiteHeader } from "@/components/site-header";
-import { ClearanceContext, NO_CLEARANCE, StripContext } from "@/lib/model-clearance";
+import { ClearanceContext, NO_CLEARANCE, SidesContext, StripContext } from "@/lib/model-clearance";
 import { useWebgl } from "@/lib/webgl";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +46,9 @@ export function AppShell({
   const [clearance, setClearance] = useState(NO_CLEARANCE);
   const [stripEl, setStripEl] = useState<HTMLElement | null>(null);
   const strip = useMemo(() => ({ el: stripEl, set: setStripEl }), [stripEl]);
+  const [leftEl, setLeftEl] = useState<HTMLElement | null>(null);
+  const [rightEl, setRightEl] = useState<HTMLElement | null>(null);
+  const sides = useMemo(() => ({ left: leftEl, right: rightEl, setLeft: setLeftEl, setRight: setRightEl }), [leftEl, rightEl]);
   const layout = away
     ? ""
     : webgl
@@ -82,6 +85,7 @@ export function AppShell({
 
       <ClearanceContext.Provider value={setClearance}>
         <StripContext.Provider value={strip}>
+        <SidesContext.Provider value={sides}>
         <main
           data-layout={away ? "takeover" : "model"}
           data-webgl={webgl ? "on" : "off"}
@@ -129,7 +133,7 @@ export function AppShell({
             </div>
           )}
 
-          <div hidden={away} className={cn(float, "flex flex-col gap-4 wide:[grid-area:plan] wide:self-start", fill("left"))}>
+          <div ref={setLeftEl} hidden={away} className={cn(float, "flex flex-col gap-4 wide:[grid-area:plan] wide:self-start", fill("left"))}>
             {!webgl && (
               <p role="note" className="border border-dashed bg-card px-3 py-2 text-sm text-muted-foreground">
                 The 3D model needs WebGL, which this browser can&apos;t start, so the plan is shown here instead.
@@ -139,12 +143,13 @@ export function AppShell({
           </div>
 
           {(bots || history) && (
-            <div hidden={away} className={cn(float, "flex flex-col gap-4 wide:[grid-area:bots] wide:self-start", fill("right"))}>
+            <div ref={setRightEl} hidden={away} className={cn(float, "flex flex-col gap-4 wide:[grid-area:bots] wide:self-start", fill("right"))}>
               {bots}
               {history}
             </div>
           )}
         </main>
+        </SidesContext.Provider>
         </StripContext.Provider>
       </ClearanceContext.Provider>
     </div>

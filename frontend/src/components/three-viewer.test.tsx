@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ThreeViewer from "./three-viewer";
 import type { KillZones, Scene } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
-import { ClearanceContext, StripContext } from "@/lib/model-clearance";
+import { ClearanceContext, SidesContext, StripContext } from "@/lib/model-clearance";
 import { applyRealCss } from "@/test/real-css";
 
 // jsdom has no WebGL: the scene is a stand-in that shows which model, overlay, sky and mode it was given.
@@ -29,12 +29,12 @@ vi.mock("@/components/three-scene", () => ({
     theme?: string | null;
     mode: string;
     lockRef: { current: (() => void) | null };
-    frame?: { top: number };
+    frame?: { top: number; left?: number; right?: number };
   }) => {
     lockRef.current = lock;
     seen.model = model;
     return (
-      <div data-testid="scene" data-frame-top={frame?.top}>
+      <div data-testid="scene" data-frame-top={frame?.top} data-frame-left={frame?.left} data-frame-right={frame?.right}>
         {model.name} {sky ?? "clear"} {mode} {overlay?.name ?? "no-overlay"} look:{theme ?? "none"}
       </div>
     );
@@ -538,4 +538,48 @@ test("the strip band survives the model being hidden and shown again (the editor
   hidden = false;
   act(() => observers.forEach((cb) => cb()));
   expect(screen.getByTestId("scene")).toHaveAttribute("data-frame-top", "108");
+});
+
+test("the camera fit keeps the map between the Plan and Bots sheets, measured, and ignores sheets while the model is hidden", () => {
+  let hidden = false;
+  const left = document.createElement("div");
+  const right = document.createElement("div");
+  const plan = left.appendChild(document.createElement("section"));
+  const bots = right.appendChild(document.createElement("section"));
+  const rects = new Map<Element, object>([
+    [plan, { left: 20, right: 372, top: 135, bottom: 780 }],
+    [bots, { left: 940, right: 1260, top: 135, bottom: 700 }],
+  ]);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const rect = rects.get(this) ?? (this.hasAttribute("data-look") && !hidden ? { top: 20, bottom: 800, left: 0, right: 1280, width: 1280, height: 780 } : {});
+    return { x: 0, y: 0, left: 0, right: 0, width: 0, height: 0, top: 0, bottom: 0, toJSON() {}, ...rect };
+  });
+  const observers: (() => void)[] = [];
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private readonly callback: () => void) {}
+      observe() {
+        observers.push(this.callback);
+      }
+      disconnect() {}
+    },
+  );
+  const sides = (l: HTMLElement | null, r: HTMLElement | null) => (
+    <SidesContext.Provider value={{ left: l, right: r, setLeft: () => {}, setRight: () => {} }}>
+      <ThreeViewer runId="r1" layout={LAYOUT} />
+    </SidesContext.Provider>
+  );
+  const { rerender } = render(sides(left, right));
+  const scene = screen.getByTestId("scene");
+  expect(scene).toHaveAttribute("data-frame-left", "380");
+  expect(scene).toHaveAttribute("data-frame-right", "348");
+  // the editor hides the model: its box is 0 x 0, so the answer stays
+  hidden = true;
+  act(() => observers.forEach((cb) => cb()));
+  expect(scene).toHaveAttribute("data-frame-left", "380");
+  hidden = false;
+  rerender(sides(null, null));
+  expect(scene).toHaveAttribute("data-frame-left", "0");
+  expect(scene).toHaveAttribute("data-frame-right", "0");
 });

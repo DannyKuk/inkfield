@@ -664,3 +664,40 @@ The last one changed the cases row `bend-walked-corridor-1.0-50cm-into` from 1 t
 | loose outlines, 1500 | 0 / 0 / 0 | not run | 0 / 0 / 0 |
 
 The two cases #496 left untraced are fixed: i402's marker (a lane) and `bend-walked-corridor-1.0-50cm-into` (walls ordered by tied coordinates). As drawn, against main, lanes, counts and markers are identical on all of these. That includes 158 cases rows, the cap maps and the loose outlines, whose coordinates the rounding moves. Tests in `backend/tests/test_rule9_lanes_noise.py`.
+
+### A wall end as far from two sides of the line (#520)
+
+**Proposed, waiting for the user's OK.** Nothing is built yet; the numbers come from a prototype on main.
+
+**Problem.** A free wall end up to 4 m from the fence's line closes to the nearest side (`_Line.project` keeps a side only when it is strictly nearer). An end on a corner's diagonal is as far from two sides, so float rounding picks: r43's end (77.84, 3.89), on a wall from (79.5, 4.94) on the right line, is 1.6600000000000001 m from the top and 1.6599999999999966 m from the right. It closes to the right, which cuts nothing off, so the corner pocket stays open and rule 9 flags the 1.46 m gap into it (15 markers). The same shape snapped (s43) or hand-built (end (36, 4), wall from (38, 5)) is an exact tie, goes to the first side in the loop (top) and seals the pocket. The hand-built shape turned on its diagonal reads open, because the loop meets bottom before left. #496 made each drawing read the same under ulp nudges (on main too); this decides what the drawing itself means.
+
+**Proposed rule.** A wall end as far from two sides (within 1 µm, as the joint ties in #324) closes to each of them. Each closing is then kept or dropped exactly as any closing is: kept only when it cuts off ground at the edge that nobody is asked about. So the side that seals wins, a side that cuts nothing off adds nothing, and when both seal, both close. No order of sides is used, so the shape reads the same turned or mirrored.
+
+**Rejected:**
+- *Fixed order* (top and bottom before left and right, or the reverse): r43 reads 14, but r43 turned on its diagonal reads 15. Every order reads one of the two turnings open, as main already does with the hand-built corner.
+- *The side that seals, one side when both do:* the same as the proposal except where both seal, which then needs an order again (loose299: the left or the bottom triangle).
+- *The larger reached floor* (close nothing when a tied side cuts nothing off): never seals a corner like r43's. s43 goes 12 → 13 markers and the hand-built corner opens (its test pins it sealed today).
+
+**Cases** (prototype on main; "sealed" means the corner pocket is cut off behind a closing, "open" means the fence runs round the corner and rule 9 flags the gap into the pocket; every row reads the same under 3 nudges of 1 to 3 ulps, before and after, from #496's rounding):
+
+| Case | Drawing | Main | Proposed | Why |
+|---|---|---|---|---|
+| r43 | end (77.84, 3.89) of a wall from (79.5, 4.94) on the right line, 1.66 m from the top and the right | right side, open; rule 9 15, marker (77.8, 3.1) | top, sealed; 14 | only the top closing cuts ground off |
+| r43 mirrored, turned on its diagonal, both | the same corner at top left, bottom left, top left turned | sealed, open, open | sealed, sealed, sealed | the same shape every way round |
+| r43 end 1 cm left / right | (77.83, 3.89) top nearer / (77.85, 3.89) right nearer | sealed (14) / open (15) | the same (not ties) | the tie reads as its sealing neighbour |
+| s43 | r43 snapped: end (77.85, 3.9), 1.65 m from both | top (exact tie), sealed; 12 | sealed; 12 | unchanged |
+| corner (test) | 40 x 30 m U open at the top; end (36, 4) of a wall from (38, 5), 2 m from the top and right | top, sealed; 1 (the 0.6 m gap at (38, 5.5)) | the same | unchanged |
+| corner mirrored; turned on its diagonal; both | the tie on top and left; bottom and left; left and top | sealed; open (loop order picks bottom), marker (3.0, 36.0); open, marker (3.0, 4.0) | sealed, sealed (marker (5.5, 38.0)), sealed (marker (5.5, 2.0)) | main reads two of the four turnings open |
+| corner end 1 cm off | (35.99, 4) or (36, 3.99): top nearer; (36.01, 4) or (36, 4.01): right nearer | sealed; open | the same (not ties) | as r43 |
+| just outside the tie width | (36.000002, 4), 2 µm nearer the right; (35.999998, 4), 2 µm nearer the top | open; sealed | the same | a tie is within 1 µm only |
+| s408 | end (6.05, 55.7) of a wall standing on the bottom line, 3.45 m from the bottom and the left | bottom: its foot lies on its own wall, nothing closes, fence round the corner; 8 | left closing seals the 3.45 m corner square; 8; the edge ends at the wall end | the bottom side can't cut anything off |
+| s430 | end (75.75, 6.8) of a wall from the right line, 3.75 m from the top and right | top (exact tie), sealed; 5 | the same | unchanged |
+| loose299 | end (11.9, 45.55) of a stroke from the line's corner (9.56, 47.89), 2.34 m from the bottom and left | left (float), seals the left triangle; 3 | both triangles sealed (two closings); 3 | both sides cut ground off |
+| the other drawn ties | r99, r331, r598, i99, i293, i331, i598, s99, s182, s293, s331, s342, s598, loose321, loose1475 | as drawn | the same | the side main picks is the only one that cuts ground off, or neither does |
+
+**Drawn maps that change** (searched: the 14 committed layouts (samples, sketches, walkthrough and planted maps, spike layouts; the recorded runs hold no other layout), the 292 rule 9 cases rows, the 5 cap maps, 750 random maps in each of three families, 1500 loose outlines; exact ties (within 1 µm, the two feet apart) in 4 random, 9 snapped, 5 markers-inside and 3 loose maps, none in the samples, the cases table or the cap maps; the walls cap map's ends past a corner give one foot, so no choice. Near ties up to 5 cm, which no 1 µm rule touches: 13, 14, 12 and 18 maps):
+- r43 and i43: rule 9 15 → 14 (the marker at (77.8, 3.1) goes); the open edge's fence card 47.8 m → 45.2 m.
+- s408: rule 9 the same (8); the edge ends at the wall end, its card 45 m → 41.7 m.
+- loose299: rule 9 the same (3); a second 2.3 m closing, so a second border card with the same words as the first.
+- Pinned tests (border, map area, fence cards, scene barrier, rule 9 suites: 2292 on main): only `test_border_noise`'s r43 row, which pins the open reading, changes.
+- Under the larger-reached-floor rule instead: s43 12 → 13, s430 and loose299 edges, and the corner test opens.

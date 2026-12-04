@@ -43,6 +43,33 @@ BESIDE_M = (0.15, 0.25, 0.35)  # floor this far off a gap's line is right beside
 def passage_width(ctx: RuleContext) -> RuleResult:
     ctx = _as_drawn(ctx)
     cfg = ctx.section("passage_width")
+    min_m = cfg["min_width_m"]
+    passages, _ = _passages(ctx)
+    where = [(shown(g.where[0]), shown(g.where[1])) for g in passages]
+    if not passages:
+        text = f"Every passage is at least {min_m:.1f} m wide, or closed."
+        return RuleResult(9, NAME, cfg["type"], True, 0.0, 0.0, UNIT, text, where)
+    first = rounded(passages[0].width)
+    if len(passages) == 1:
+        text = f"A passage near ({where[0][0]}, {where[0][1]}) is only {first:.1f} m wide; "
+    else:
+        text = (
+            f"{len(passages)} passages are narrower than {min_m:.1f} m; the narrowest, "
+            f"near ({where[0][0]}, {where[0][1]}), is only {first:.1f} m wide; "
+        )
+    text += f"widen it to at least {min_m:.1f} m or close it with a wall."
+    return RuleResult(9, NAME, cfg["type"], False, float(len(passages)), 0.0, UNIT, text, where)
+
+
+def passage_gaps(ctx: RuleContext) -> list[Gap]:
+    """For each passage rule 9 reports, in its order, the counted narrow gap nearest its marker."""
+    passages, narrow = _passages(_as_drawn(ctx))
+    return [min(narrow, key=lambda g: hypot(*_minus(g.middle, p.where))) for p in passages]
+
+
+def _passages(ctx: RuleContext) -> tuple[list, list[Gap]]:
+    """The passages rule 9 reports, narrowest first, and the narrow gaps it counted."""
+    cfg = ctx.section("passage_width")
     min_m, shut_m = cfg["min_width_m"], cfg["closed_below_m"]
     # Widths are rounded to 0.1 m first so the shown numbers always match the verdict.
     layout, grid, on_map = _held(ctx)
@@ -78,20 +105,7 @@ def passage_width(ctx: RuleContext) -> RuleResult:
     passages = one_per_passage(narrow, index, min_m, shut_m, quiet)
     if narrow:
         passages = _one_per_row(passages, narrow, rows, own)
-    where = [(shown(g.where[0]), shown(g.where[1])) for g in passages]
-    if not passages:
-        text = f"Every passage is at least {min_m:.1f} m wide, or closed."
-        return RuleResult(9, NAME, cfg["type"], True, 0.0, 0.0, UNIT, text, where)
-    first = rounded(passages[0].width)
-    if len(passages) == 1:
-        text = f"A passage near ({where[0][0]}, {where[0][1]}) is only {first:.1f} m wide; "
-    else:
-        text = (
-            f"{len(passages)} passages are narrower than {min_m:.1f} m; the narrowest, "
-            f"near ({where[0][0]}, {where[0][1]}), is only {first:.1f} m wide; "
-        )
-    text += f"widen it to at least {min_m:.1f} m or close it with a wall."
-    return RuleResult(9, NAME, cfg["type"], False, float(len(passages)), 0.0, UNIT, text, where)
+    return passages, narrow
 
 
 def _as_drawn(ctx: RuleContext) -> RuleContext:

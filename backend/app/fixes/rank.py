@@ -235,6 +235,7 @@ class BotRound:
         self.workers = DEFAULT_WORKERS if workers is None else workers
         self.options: list[Option] = []
         self.proposals = 0
+        self._retested: set[int] = set()  # proposals a re-test already played
         self._failing: dict[str, int] = {}  # by layout JSON, from validation: no second check
         self._pairs: dict[str, float] = {}  # by layout JSON: pairs a play needed per round asked
         self._pool: ProcessPoolExecutor | None = None
@@ -288,25 +289,40 @@ class BotRound:
 
     @property
     def goal_met(self) -> bool:
-        return any(meets_goal(o) for o in self.options)
+        return self.goal_met_from(0)
+
+    def goal_met_from(self, proposal: int) -> bool:
+        """Did a proposal numbered `proposal` or later meet the goal on its first play?"""
+        return any(meets_goal(o) for o in self.options if o.proposal >= proposal)
 
     @property
     def _first_seed(self) -> int:
         return SEED + self.round_no * _SEED_STEP
 
-    def test(self, proposals: list[list[FixAction]], on_progress: Progress | None = None):
+    @property
+    def large_map(self) -> bool:
+        """A map where one rules check can take seconds: no snap, validation in the pool."""
+        return self._snaps_off
+
+    def test(
+        self,
+        proposals: list[list[FixAction]],
+        on_progress: Progress | None = None,
+        exact: bool = False,
+    ):
         """Validate, vary and play the proposals; returns each one's refusal, None if it was played.
 
         A refused proposal is dropped whole, with its variants, unless `snap` moves its refused
         spots to valid ones: then the snapped proposal plays. Layouts already played in this
-        round (the same change proposed twice) are not played again."""
+        round (the same change proposed twice) are not played again. `exact`: played as given,
+        with no variants and no snap."""
         refusals: list[str | None] = []
         todo: list[
             tuple[int, int, list[FixAction], Layout, float, list[RuleResult], str | None]
         ] = []
         seen = {o.layout.model_dump_json() for o in self.options}
         before, round_no, before_results = self.before, self.round_no, self.before_results
-        check = self._checked(proposals) if self._large else self._check
+        check = self._checked(proposals, exact) if self._large else self._check
         found: list[tuple[list[Version], Snapped | None] | str] = []
         to_snap: dict[int, tuple[list[FixAction], SpotRefused]] = {}
         for k, actions in enumerate(proposals):
@@ -315,14 +331,14 @@ class BotRound:
                 if first == before:
                     raise ActionRefused("changes nothing")
             except SpotRefused as error:
-                if not self._snaps_off:
+                if not (self._snaps_off or exact):
                     to_snap[k] = (actions, error)
                 found.append(str(error))
                 continue
             except ActionRefused as error:
                 found.append(str(error))
                 continue
-            vary = variants(before, round_no, actions, before_results, check=check)
+            vary = [] if exact else variants(before, round_no, actions, before_results, check=check)
             found.append(([(actions, first, rules), *vary], None))
         for k, (got, vary) in self._snaps(to_snap).items():
             if isinstance(got, Snapped):
@@ -371,7 +387,9 @@ class BotRound:
             out[k] = (got, vary)
         return out
 
-    def _checked(self, proposals: list[list[FixAction]]) -> Callable[..., list[RuleResult]]:
+    def _checked(
+        self, proposals: list[list[FixAction]], exact: bool = False
+    ) -> Callable[..., list[RuleResult]]:
         """Starts the rules check of every version the proposals may play in the pool, and
         returns a `check_change` that reads them; validation then picks the versions as before.
 
@@ -379,7 +397,8 @@ class BotRound:
         pool = self._start()
         futures: dict[str, Future] = {}
         args = (self.before, self.round_no)
-        for actions in [*proposals, *(v for p in proposals for v in candidates(p))]:
+        vary = [] if exact else [v for p in proposals for v in candidates(p)]
+        for actions in [*proposals, *vary]:
             try:
                 check_round(*args, actions)
                 after = apply_actions(*args, actions)
@@ -406,10 +425,10 @@ class BotRound:
         return rank(self.options)
 
     def best(self) -> list[Option]:
-        """The best version of each proposal, best first, at most `RETEST_BEST`, skipping a
-        proposal near-identical to a better one: its place goes to the next idea."""
+        """The best version of each proposal not yet re-tested, best first, at most `RETEST_BEST`,
+        skipping a proposal near-identical to a better one: its place goes to the next idea."""
         out: list[Option] = []
-        seen: set[int] = set()
+        seen: set[int] = set(self._retested)
         for option in self.ranked():
             if option.proposal in seen:
                 continue
@@ -426,6 +445,7 @@ class BotRound:
         Each play already runs both arrangements of the sides, so the swapped numbers are fresh
         too. The numbers on the returned options are the re-test's, not the first play's."""
         best = self.best()
+        self._retested |= {o.proposal for o in best}
         seed = self._first_seed + _RETEST_OFFSET
         rounds = self.retest_rounds_per_side
         played = self._play("retest", [o.layout for o in best], seed, rounds, on_progress)

@@ -25,6 +25,8 @@ ROUNDS = {
     3: ("cover", "add, shrink or move cover", "3-4"),
     4: ("the structure", "add, shorten or remove walls, open a gap or remove cover", "5-6"),
 }
+WALL_ONLY = "or close it with a wall."
+COVER_TOO = "or close it with cover or a wall."
 TRIED = {1: "Moving spawns", 2: "Moving spawns and X", 3: "Changing spawns, X and cover"}
 
 
@@ -190,6 +192,13 @@ def goal_is_met(failing_musts: int, playtest: PlaytestResult | Mapping[str, Any]
     return goal_misses(failing_musts, playtest) == 0
 
 
+def _for_round(r: RuleResult, round_no: int) -> str:
+    """The rule's explanation as the round shows it: in round 3 a narrow gap can take cover."""
+    if r.id == 9 and round_no == 3:
+        return r.explanation.replace(WALL_ONLY, COVER_TOO)
+    return r.explanation
+
+
 def round_outcome(
     check: list[RuleResult], playtest: PlaytestResult, rounds_done: int = 0
 ) -> Outcome:
@@ -197,7 +206,7 @@ def round_outcome(
 
     `rounds_done` is 0 after the first check and playtest, then the last round that ran."""
     failing = [
-        FailingRule(r.id, r.name, r.value, r.threshold, r.unit, r.explanation)
+        FailingRule(r.id, r.name, r.value, r.threshold, r.unit, _for_round(r, rounds_done + 1))
         for r in check
         if r.kind == "must" and not r.passed
     ]

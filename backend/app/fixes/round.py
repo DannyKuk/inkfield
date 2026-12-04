@@ -9,6 +9,7 @@ from app.agent.playtest_stage import is_fair
 from app.fixes.answer import Proposal, RoundLimits
 from app.fixes.cards import card, distinct, rules_of, trimmed
 from app.fixes.describe import _action as action_text
+from app.fixes.gap_cover import FILL_ROUND, fillers
 from app.fixes.memo import CallMemo
 from app.fixes.outcome import Outcome, outcome_from_rules
 from app.fixes.propose import ROUND_BUDGET_USD, LlmFor, Proposed, propose, round_spent, round_tag
@@ -81,6 +82,12 @@ def _as_played(bots: BotRound, number: int) -> Option | None:
     return next((o for o in mine if o.version == 0), mine[0] if mine else None)
 
 
+def fills(round_no: int, bots: BotRound) -> bool:
+    """Does code offer its gap fillers? Round 3 only, and not on a large map, where finding the
+    gaps again takes seconds before the agent is asked."""
+    return round_no == FILL_ROUND and not bots.large_map
+
+
 def run_fix_round(
     run_id: str,
     round_no: int,
@@ -137,7 +144,7 @@ def run_fix_round(
     calls: list[Proposed] = []
     refusals: list[str] = []
     earlier: list[dict[str, Any]] = []
-    numbered: list[Proposal] = []  # by the bots' proposal number, over both calls
+    numbered: list[Proposal] = []  # the agent's, over both calls
     stopped = None
     held: list[Exception] = []  # a stop met inside a model call, raised once the call is kept
 
@@ -162,7 +169,18 @@ def run_fix_round(
         asked=asked,
     ) as bots:
         bots.warm()
+        # code's own fillers play first: one that keeps the goal on its re-test saves the agent
+        filled = fillers(before, rules, asked) if fills(round_no, bots) else []
+        start = _IDEAS[0][0]
+        for acts in filled:
+            emit("ideas", start, idea_line(acts, before))
+        if filled:
+            bots.test(filled, bots_progress((start, start)), exact=True)
+        agent_from = bots.proposals  # the agent's proposals are numbered from here
+        kept = bots.retest(bots_progress((start, start))) if bots.goal_met else []
         for n in range(CALLS):
+            if kept:
+                break
             emit("ideas", _IDEAS[n][0])
             got = memo.get(n) if memo else None
             if got:
@@ -194,7 +212,7 @@ def run_fix_round(
                 stopped = got.stopped
                 break
             refusals += got.refusals
-            first = len(numbered)
+            first = bots.proposals
             numbered += got.proposals
             for p in got.proposals:
                 emit("ideas", _IDEAS[n][1], idea_line(p.actions, before))
@@ -202,12 +220,12 @@ def run_fix_round(
             for p, why in zip(got.proposals, tested, strict=True):
                 if why:
                     refusals.append(f"{_summary(p.actions)}: {why}")
-            if bots.goal_met:
+            if bots.goal_met_from(agent_from):
                 break
             played = (_as_played(bots, first + i) for i in range(len(got.proposals)))
             earlier += [_measured(round_no, o) for o in played if o is not None]
         played_any = bool(bots.options)
-        best = bots.retest(bots_progress(_RETEST)) if played_any else []
+        best = kept or (bots.retest(bots_progress(_RETEST)) if played_any else [])
     if not played_any:
         emit("ideas", 1.0, NOTHING_PLAYED)  # nothing was played: the ideas are all there is
     failing_now = outcome.failing_ids
@@ -225,7 +243,11 @@ def run_fix_round(
         )
         # A spent budget after options were played is a round that did its work: a retry would
         # pay for the same again. A failed request or no readable proposal can be tried again.
-        done = played_any and spent >= budget_usd if stopped else bool(numbered or refusals)
+        done = (
+            played_any and spent >= budget_usd
+            if stopped
+            else bool(numbered or refusals or (filled and not calls))
+        )
         problem = "no_safe_change" if done else "failed"
     return FixRound(
         options=cards if shown else [],
@@ -233,6 +255,6 @@ def run_fix_round(
         outcome=outcome,
         calls=calls,
         refusals=refusals,
-        goal_met=bots.goal_met,
+        goal_met=bool(kept) or bots.goal_met_from(agent_from),
         stopped=stopped,
     )

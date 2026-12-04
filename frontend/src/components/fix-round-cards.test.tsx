@@ -544,7 +544,17 @@ test("unknown null numbers read as not measured", () => {
   show(blank);
   expect(screen.getByText("not measured")).toBeInTheDocument();
   expect(screen.getByText("no decided rounds")).toBeInTheDocument();
-  expect(screen.getByText(/Fixes no rule; it only moves the bots' numbers/)).toBeInTheDocument();
+  expect(screen.getByText("Fixes no rule.")).toBeInTheDocument();
+});
+
+test("a card that fixes no rule says what it improves, from the server's text", () => {
+  const improves =
+    "Closer to fair (rule 12): over both arrangements A wins 67.2% → 62.5%, fair is 45-55%. Later rounds can do the rest.";
+  show({ ...round1, options: [{ ...round1.options[0], fixes: [], reason: improves }] });
+  const card = within(cards()[0]);
+  expect(card.getByText("Fixes no rule.")).toBeInTheDocument();
+  expect(card.getByText(improves)).toBeInTheDocument();
+  expect(card.queryByText(/only moves the bots' numbers/)).not.toBeInTheDocument();
 });
 
 // The change outline on the maps.

@@ -480,7 +480,9 @@ def test_a_card_shows_the_chip_sentence_never_the_agents_reason(cfg, current, bo
     out, _, _ = fix_round(cfg, current, [said(odd)])
     assert len(out.options) >= 2 and any(o["fixes"] for o in out.options)
     for option in out.options:
-        assert option["reason"] == shown(option["fixes"])
+        assert option["reason"].startswith(shown(option["fixes"]))
+        if option["fixes"]:
+            assert option["reason"] == shown(option["fixes"])
         assert not {"quokkas", "alone", "only"} & set(
             re.findall(r"[a-z]+", option["reason"].lower())
         )

@@ -11,7 +11,7 @@ from app.fixes.cards import card, distinct, rules_of, trimmed
 from app.fixes.describe import _action as action_text
 from app.fixes.gap_cover import FILL_ROUND, fillers
 from app.fixes.memo import CallMemo
-from app.fixes.outcome import Outcome, outcome_from_rules
+from app.fixes.outcome import LAST_ROUND, Outcome, outcome_from_rules
 from app.fixes.propose import ROUND_BUDGET_USD, LlmFor, Proposed, propose, round_spent, round_tag
 from app.fixes.rank import ROUNDS_PER_SIDE, BotProgress, BotRound, Option
 from app.fixes.steps import bots_line, idea_line
@@ -230,7 +230,7 @@ def run_fix_round(
         emit("ideas", 1.0, NOTHING_PLAYED)  # nothing was played: the ideas are all there is
     failing_now = outcome.failing_ids
     cards = [
-        card(i, o, before, failing_now, rules)
+        card(i, o, before, failing_now, rules, playtest, round_no < LAST_ROUND)
         for i, o in enumerate(
             trimmed(distinct(best, failing_now, rules), rules, failing_now)[:MAX_OPTIONS], 1
         )

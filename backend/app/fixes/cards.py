@@ -9,7 +9,7 @@ from app.agent.playtest_stage import is_borderline, is_borderline_bar, is_fair
 from app.bots import PlaytestResult
 from app.bots.playtest import SideResult
 from app.fixes.actions import FixAction
-from app.fixes.card_text import Break, breaks, shown
+from app.fixes.card_text import Break, breaks, improves, shown
 from app.fixes.near import same_change
 from app.fixes.outcome import FAIRNESS_RULE_ID
 from app.fixes.places import Places
@@ -163,15 +163,23 @@ def card(
     before: Layout,
     failing_now: list[int],
     before_rules: list[RuleResult] | None = None,
+    today: Any = None,
+    more_rounds: bool = False,
 ) -> dict[str, Any]:
     """The option in the fix-round question's shape; numbers are the option's (re-test) play.
-    `before_rules` are every rule's result on `before`, checked here unless given."""
+    `before_rules` are every rule's result on `before`, checked here unless given; `today` is the
+    playtest of `before` and `more_rounds` says a later round can follow, for a card that fixes
+    no rule to say what it improves."""
     play = option.playtest
     snapped = f" ({Places(before).text(option.snapped)})" if option.snapped else ""
     ids = fixes(option, failing_now)
     if before_rules is None:
         before_rules = _check_json(before.model_dump_json())
     lost = lost_by(option, failing_now, before_rules)
+    text = shown(ids, lost)
+    if not ids:
+        said = improves(before_rules, rules_of(option), today, play, failing_now, more_rounds)
+        text = f"{said} {text}".strip()
     return {
         "id": f"option_{number}",
         "label": label(before, option.actions) + snapped,
@@ -188,7 +196,7 @@ def card(
         "fixes": ids,
         "breaks": [i for i, _ in lost],
         "borderline": is_borderline(play),
-        "reason": shown(ids, lost),
+        "reason": text,
     }
 
 

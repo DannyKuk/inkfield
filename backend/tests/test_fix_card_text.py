@@ -8,7 +8,7 @@ import pytest
 
 from app.bots.playtest import KillZones, PlaytestResult, SideResult, wilson
 from app.fixes.actions import parse_actions
-from app.fixes.card_text import rule_names, shown
+from app.fixes.card_text import NOTHING, rule_names, shown
 from app.fixes.cards import card
 from app.fixes.places import Places
 from app.fixes.rank import Option
@@ -102,9 +102,9 @@ def test_the_walkthrough_card_says_nothing_against_its_fixes_12_chip():
     assert shown_card["reason"] == "Fixes rule 12 (Bots say fair)."
 
 
-def test_a_card_that_fixes_nothing_shows_no_text():
+def test_a_card_that_fixes_nothing_and_improves_nothing_says_so():
     shown_card = a_card({9: False}, 700, [9])
-    assert shown_card["fixes"] == [] and shown_card["reason"] == ""
+    assert shown_card["fixes"] == [] and shown_card["reason"] == NOTHING
 
 
 def test_the_card_label_names_no_cover_by_index():
@@ -244,9 +244,11 @@ def test_unfair_after_a_fair_map_breaks_rule_12():
     )
 
 
-def test_a_card_with_only_breaks_shows_only_the_breaks():
+def test_a_card_with_only_breaks_says_it_improves_nothing_then_the_breaks():
     shown_card = a_card({11: False}, 700, [], before={11: True}, fair_now=True)
-    assert shown_card["reason"].startswith("Breaks rules 12 (Bots say fair, must) and 11")
+    assert shown_card["reason"].startswith(
+        f"{NOTHING} Breaks rules 12 (Bots say fair, must) and 11"
+    )
 
 
 @pytest.mark.parametrize(

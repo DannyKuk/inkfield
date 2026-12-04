@@ -23,7 +23,7 @@ The fence cards (`fences.py`) keep their own fixed, code-written text.
 
 ## A card says what it breaks too (#619)
 
-**Decided (2026-12-04).** Round 2's card said only "Fixes rule 12"; after approving, rule 11 (Similar timing to X, a suggestion) failed, which had passed before. The cause: `fixes()` only looks at the rules failing now, so a rule that passes now and fails after was never looked at (the `broken` list the rule-check tool gives the agent was not used for the card). Now `card()` also checks every rule on the map as it is (must and suggest) and lists each one that passes now and fails after, plus rule 12 when the play is fair now and unfair after. The sentence follows the fixes: "Fixes rule 12 (Bots say fair). Breaks rule 11 (Similar timing to X, suggestion)." Musts come first, then suggestions, each by id; a kind is "must" or "suggestion". A card that fixes nothing and breaks something shows only the "Breaks" sentence. The card also carries `breaks` (ids) and shows them as chips under "Breaks". Fence cards add the same sentence to their fixed text. The agent's prompts and tool results are unchanged. "Today's rules" come from the round's own check report, passed to `card()` and `distinct()`. Two options that differ only in the amount, with the same play, are one card; only the twins that break the fewest rules stay, one for each set of broken rules, whatever the order (ranking ignores suggestions, so the first one could otherwise hide a break-free twin). A card that fixes nothing but breaks something says "Fixes no rule.", not that it only moves the bots' numbers.
+**Decided (2026-12-04).** Round 2's card said only "Fixes rule 12"; after approving, rule 11 (Similar timing to X, a suggestion) failed, which had passed before. The cause: `fixes()` only looks at the rules failing now, so a rule that passes now and fails after was never looked at (the `broken` list the rule-check tool gives the agent was not used for the card). Now `card()` also checks every rule on the map as it is (must and suggest) and lists each one that passes now and fails after, plus rule 12 when the play is fair now and unfair after. The sentence follows the fixes: "Fixes rule 12 (Bots say fair). Breaks rule 11 (Similar timing to X, suggestion)." Musts come first, then suggestions, each by id; a kind is "must" or "suggestion". A card that fixes nothing and breaks something shows the "Breaks" sentence after what it improves (#640). The card also carries `breaks` (ids) and shows them as chips under "Breaks". Fence cards add the same sentence to their fixed text. The agent's prompts and tool results are unchanged. "Today's rules" come from the round's own check report, passed to `card()` and `distinct()`. Two options that differ only in the amount, with the same play, are one card; only the twins that break the fewest rules stay, one for each set of broken rules, whatever the order (ranking ignores suggestions, so the first one could otherwise hide a break-free twin). A card that fixes nothing but breaks something says "Fixes no rule." (since #640 its text starts with what it improves, or that nothing improves, then the "Breaks" sentence).
 
 ## Covers and walls by place
 
@@ -72,7 +72,7 @@ Code: `improves()` in `app/fixes/card_text.py`, called by `cards.card()` when `f
 | 6 At least 2 routes to X | metres the two routes share | lower | "the routes share 20 m → 12 m, limit 10 m" |
 | 7 No long open crossings | longest open crossing, m | lower | "longest open crossing 30 m → 24 m, limit 20 m" |
 | 8 No extreme sightlines | longest sight line, m | lower | "longest sight line 80 m → 65 m, limit 60 m" |
-| 9 Passages wide enough | narrow passages | lower | "3 → 2 narrow passages" |
+| 9 Passages wide enough | narrow gaps | lower | "3 → 2 narrow gaps" |
 | 11 Similar timing to X | timing gap, % | lower | "timing gap 23% → 15%, limit 10%" |
 | 2, 10 | yes or no; a sealed area's size is no progress | — | nothing unless fixed |
 | 12 Bots say fair | the rule 12 chip's number: over both arrangements while that is outside 45-55%, else the arrangement furthest from even | its distance to 45-55% | "over both arrangements A wins 67.2% → 62.5%, fair is 45-55%" |
@@ -81,7 +81,7 @@ Code: `improves()` in `app/fixes/card_text.py`, called by `cards.card()` when `f
 
 **Sentences:** "Fixes suggestion 11 (Similar timing to X): timing gap 23% → 8%, limit 10%." / "Improves rule 3 (No spawn camping): 3.8 s → 4.4 s to a spot that sees a spawn, needs 5 s." / "Closer to fair (rule 12): over both arrangements A wins 67.2% → 62.5%, fair is 45-55%." A card made before round 4 ends with "Later rounds can do the rest."
 
-**Nothing improves:** "No failing rule gets clearly closer to passing." The card's chips row says "Fixes no rule." either way; the old "it only moves the bots' numbers" is gone.
+**Nothing improves:** "No failing rule gets clearly closer to passing." A card that breaks something adds its "Breaks" sentence after either. The card's chips row says "Fixes no rule." either way; the old "it only moves the bots' numbers" is gone. Tests: `tests/test_fix_card_improves.py` (every row below, and round 1 through `card()`).
 
 | Case | Text |
 |---|---|

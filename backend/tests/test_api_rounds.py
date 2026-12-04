@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.bots import play_round, watch
-from app.bots.playtest import arenas, round_seeds
+from app.bots.playtest import VERSIONS, arenas, round_seeds
 from app.layout import Layout
 from app.main import create_app
 from app.settings import Settings
@@ -148,7 +148,7 @@ def test_a_kill_names_the_shooter_of_the_lethal_hit_in_a_sampled_round(
             round_id = f"{'swapped' if swapped else 'normal'}-{index}"
             body = watch.replay(layout, 4, 250, round_id)
             normal, swapped_seeds = round_seeds(4, 250)
-            arena = arenas(layout)[index % 4]
+            arena = arenas(layout)[index % VERSIONS]
             result = play_round(
                 arena.swapped() if swapped else arena,
                 (swapped_seeds if swapped else normal)[index],

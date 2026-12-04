@@ -162,7 +162,7 @@ def test_the_playtest_builds_one_arena_and_one_pool_for_all_its_batches(monkeypa
     built = []
     monkeypatch.setattr(playtest, "Arena", lambda *a, **kw: built.append(1) or Arena(*a, **kw))
     assert len(list(runs(paper, 20, [1, 2, 3, 4], workers=1))) == 4
-    assert len(built) == len(playtest.PLACEMENTS)
+    assert len(built) == playtest.VERSIONS
 
     monkeypatch.setattr(playtest, "ProcessPoolExecutor", CountedPool)
     CountedPool.made = 0

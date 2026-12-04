@@ -260,6 +260,8 @@ export interface Playtest {
   spawn_a_win_ci95: ConfidenceInterval | null;
   /** Likely range of `spawn_a_win_rate` over the map's versions (X and spawns nudged); absent in older runs. */
   spawn_a_likely?: ConfidenceInterval | null;
+  /** Per version of the map: the spawn_a side's wins and decided rounds; absent in older runs. */
+  versions?: [number, number][] | null;
   kills_near_x: number | null;
   first_contact_s: number | null;
   round_s: number;

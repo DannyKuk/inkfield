@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
-import { CheckIcon, CircleIcon, LoaderCircleIcon } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CheckIcon, ChevronDownIcon, ChevronUpIcon, CircleIcon, LoaderCircleIcon } from "lucide-react";
 import { StopFixingDialog } from "@/components/stop-fixing-dialog";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/sheet";
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
+import { useMinimised } from "@/lib/use-minimised";
 import { KIND_NAME, type FixPhase, type FixRoundView } from "@/lib/fix-progress";
 
 const PHASES: { key: FixPhase; name: string }[] = [
@@ -44,11 +45,13 @@ function Waited() {
 
 /** What the working fix round is doing, with Stop fixing. */
 export function FixProgress({
+  runId,
   view,
   stopping,
   onStop,
   onKeep,
 }: {
+  runId: string;
   view: FixRoundView;
   stopping: boolean;
   /** Called once the user has confirmed. */
@@ -62,11 +65,73 @@ export function FixProgress({
     : "Fix round starting";
   const percent = Math.round(view.progress * 100);
   const [confirming, setConfirming] = useState(false);
+  const [minimised, setMinimised] = useMinimised("fix-progress", runId);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  // The two views have different roots, so the toggle is a new element after a switch.
+  useLayoutEffect(() => {
+    if (refocus.current) toggleRef.current?.focus();
+    refocus.current = false;
+  }, [minimised]);
+  const compact = `${view.round ? `Round ${view.round}` : "Fix round starting"}${at >= 0 ? ` · ${PHASES[at].name}` : ""}`;
+  const toggle = (
+    <Button
+      ref={toggleRef}
+      variant="ghost"
+      size="sm"
+      aria-expanded={!minimised}
+      aria-label={minimised ? "Open fix round progress" : "Minimise fix round progress"}
+      onClick={() => {
+        refocus.current = true;
+        setMinimised(!minimised);
+      }}
+    >
+      {minimised ? <ChevronUpIcon aria-hidden /> : <ChevronDownIcon aria-hidden />}
+    </Button>
+  );
+  const stopButton = stopping ? (
+    <Button variant="outline" onClick={onKeep}>
+      Keep fixing
+    </Button>
+  ) : (
+    <Button variant="outline" onClick={() => setConfirming(true)}>
+      Stop fixing
+    </Button>
+  );
+  const dialog = (
+    <StopFixingDialog
+      open={confirming}
+      onOpenChange={setConfirming}
+      onConfirm={() => {
+        setConfirming(false);
+        onStop();
+      }}
+    />
+  );
+
+  if (minimised) {
+    return (
+      <section
+        aria-label="Fix round progress"
+        className="flex min-h-11 w-full items-center gap-2 border border-foreground bg-card px-3.5 py-1.5 text-card-foreground shadow-sheet"
+      >
+        <LoaderCircleIcon className="size-4 shrink-0 animate-spin text-primary" aria-hidden />
+        <p role="status" className="mr-auto truncate text-sm font-medium">
+          {compact}
+          {stopping && <span className="font-normal text-muted-foreground"> · stopping after this round</span>}
+        </p>
+        {stopButton}
+        {toggle}
+        {dialog}
+      </section>
+    );
+  }
 
   return (
     <Sheet
       title={title}
       meta={view.round !== null ? `${view.round - 1} of ${view.rounds} rounds done` : undefined}
+      actions={toggle}
       className="w-full"
     >
       <div className="flex flex-col gap-3 p-3.5">
@@ -132,24 +197,9 @@ export function FixProgress({
             ? "Stopping after this round. It still runs to its end."
             : "The options appear together when the round is done."}
         </p>
-        {stopping ? (
-          <Button variant="outline" onClick={onKeep}>
-            Keep fixing
-          </Button>
-        ) : (
-          <Button variant="outline" onClick={() => setConfirming(true)}>
-            Stop fixing
-          </Button>
-        )}
+        {stopButton}
       </div>
-      <StopFixingDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        onConfirm={() => {
-          setConfirming(false);
-          onStop();
-        }}
-      />
+      {dialog}
     </Sheet>
   );
 }

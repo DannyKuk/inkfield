@@ -532,7 +532,7 @@ Band's arena is now about 2.6 CPU s an option (openness 0.3, hold spots 0.4, gri
 
 ## Support takes its own lane (2026-12-04, #635; confirmed by the user 2026-12-04)
 
-**Confirmed by the user (2026-12-04), all recommended answers** (the four questions at the end), then built in #635 next to the flank mix: `flank.distinct`, `Arena.flank_apart` and `sim.support_lanes`.
+**Confirmed by the user (2026-12-04), all recommended answers** (the answers at the end), then built in #635 next to the flank mix: `flank.distinct`, `Arena.flank_apart` and `sim.support_lanes`.
 
 **Today:** support walks the "careful" lane, a median of 0.0 m from the rush lane on all nine maps measured. So in the default and rush plans 3 or 4 of a team's 5 bots meet the enemy at one spot (2 in the split plan).
 
@@ -557,22 +557,25 @@ Evidence and every number: [spike](../spikes/2026-12-support-lane/README.md).
 | 8 | Plan "split" (2 flankers) or "rush" (3 rushers) | Split: 1 rush, 3 on the flank route, the anchor. Rush: 3 rush, 2 on the flank route | Plans are drawn per round as today |
 | 9 | Sides swapped | Each team by its own routes | |
 
-**Measured** (4000 rounds per side, the 16 versions, seed 0 with seed 1 in brackets; spawn_a side. "Mix" is #654 alone, the baseline once it's in. Top 2: share of kills in the two busiest 4 m circles):
+**Measured with the app's bots** (`real_run.sh real/play.py`, 4000 rounds per side, the 16 versions, seed 0 with seed 1 in brackets; spawn_a side. "Main" is the code before #635, the flank mix alone (#654). Top 2: share of kills in the two busiest 4 m circles). The spike's stand-in numbers equal these:
 
-| Map | Top 2 spots, main / mix / rule | Kills within 8 m of X | Spawn_a side, main / mix / rule | Mean round, mix → rule |
+| Map | Top 2 spots, main → rule | Kills within 8 m of X | Spawn_a side, main → rule | Mean round |
 |---|---|---|---|---|
-| Paper sample | 100 / 100 / 100 % | 0 / 0 / 0 % | 50.0 / 50.0 / 50.0 % (50.3 → 50.3) | 24.1 → 24.1 s |
-| Digital sample | 62 / 61 / 49 % | 2 / 2 / 2 % | 49.6 / 50.0 / 47.8 % (49.3 → 46.4) | 22.5 → 21.1 s |
-| Whiteboard-sketch | 58 / 59 / 44 % | 16 / 22 / 33 % | 75.0 / 68.0 / 70.0 % (68.3 → 69.4) | 23.9 → 21.4 s |
-| Whiteboard-round-3 | 63 / 63 / 51 % | 17 / 15 / 24 % | 54.5 / 58.5 / 50.1 % (58.1 → 49.4) | 23.7 → 19.8 s |
-| Arena | 66 / 66 / 51 % | 12 / 13 / 22 % | 68.5 / 66.2 / 71.2 % (66.6 → 71.6) | 26.3 → 24.4 s |
-| Mirrored (sanity test) | 69 / 70 / 50 % | 58 / 59 / 45 % | 47.2 / 47.7 / 48.2 % (47.6 → 48.4) | 17.9 → 19.7 s |
-| Planted, only B covered (sanity test) | 63 / 61 / 55 % | 42 / 42 / 33 % | 13.6 / 13.4 / 20.9 % (14.0 → 21.3) | 17.8 → 19.8 s |
-| Planted, no cover on A | 72 / 72 / 72 % | 0 / 0 / 0 % | 10.9 / 11.2 / 11.3 % | 23.9 → 24.1 s |
-| Planted, X near B | 67 / 66 / 72 % | 52 / 51 / 51 % | 18.1 / 16.1 / 12.7 % (16.3 → 12.5) | 15.5 → 15.0 s |
+| Paper sample | 100 → 100 % | 0 → 0 % | 50.0 → 50.0 % (50.3 → 50.3) | 24.1 → 24.1 s |
+| Digital sample | 61 → 49 % | 2 → 2 % | 50.0 → 47.8 % (49.3 → 46.4) | 22.5 → 21.1 s |
+| Whiteboard-sketch | 59 → 44 % | 22 → 33 % | 68.0 → 70.0 % (68.3 → 69.4) | 23.9 → 21.4 s |
+| Whiteboard-round-3 | 63 → 51 % | 15 → 24 % | 58.5 → 50.1 % (58.1 → 49.4) | 23.7 → 19.8 s |
+| Arena | 66 → 51 % | 13 → 22 % | 66.2 → 71.2 % (66.6 → 71.6) | 26.3 → 24.4 s |
+| Mirrored (sanity test) | 70 → 50 % | 59 → 45 % | 47.7 → 48.2 % (47.6 → 48.4) | 17.9 → 19.7 s |
+| Planted, only B covered (sanity test) | 61 → 55 % | 42 → 33 % | 13.4 → 20.9 % (14.0 → 21.3) | 17.8 → 19.8 s |
+| Planted, no cover on A | 72 → 72 % | 0 → 0 % | 11.2 → 11.3 % (11.2 → 11.5) | 23.9 → 24.1 s |
+| Planted, X near B | 66 → 72 % | 51 → 51 % | 16.1 → 12.7 % (16.3 → 12.5) | 15.5 → 15.0 s |
+| One door, one door + pillar, open + crate, open + pillar | unchanged | unchanged | the same rounds, round for round (a test) | unchanged |
 
-- **The kills spread** on the four samples whose rounds don't end at the spawns: the top two spots fall by 12 to 15 points, and kills near X rise on three of them. Paper's rounds end at the spawns' standoff, so nothing moves there.
-- **The digital sample stays fair but turns borderline at 2 of 4 seeds:** 49.4 → 47.5 % over seeds 0–3. The pooled share's likely range stays above 45 % (lowest end 45.3 %), but team A's bar with the sides swapped reads 53.5 and 54.5 % at seeds 0 and 1, and its range reaches 55 % (the app's [borderline](fix-rounds.md#a-share-near-the-fair-line-says-borderline-587)). Under the mix alone it is never borderline. The other rules that move support do the same or worse (its own route: unfair at seed 2).
+- **The kills spread** on the four samples whose rounds don't end at the spawns: the top two spots fall by 12 to 15 points, and kills near X rise on three of them. Paper's rounds end at the spawns' standoff, so nothing moves there. Raw tables: `results/real-seed0.md`, `real-seed1.md`.
+- **Verdicts** (the app's fair and borderline, `results/real-verdicts-*.md`): whiteboard-round-3 58.5 → 50.1 % (seed 1: 58.1 → 49.4 %), unfair to fair. Digital is fair at four seeds, 50.0 / 49.3 / 49.2 / 49.2 → 47.8 / 46.4 / 48.0 / 47.7 %, and reads borderline at seeds 0 and 1 (its swapped bar 53.5 and 54.5 %); it never does with the mix alone. Arena (71 %) and whiteboard-sketch (70 %) stay unfair, paper stays fair. Round 2's card (v3, the walkthrough's X moved 0.6 m) goes from 58.1 % unfair to 56.1 % (54.8–57.4), unfair and borderline; v2 62.9 → 60.8 %, clear.
+- **The 20 s test** (`test_a_median_round_lasts_at_least_20_s_on_the_samples`): the digital sample's median round 22.5 → 20.5 s, inside the line by 0.5 s; paper 22.5 → 22.5 s.
+- **A fix round on the busy band** (`round_time.py`, 26 options, 8 workers, load 4–8): bot work 33.8 and 34.0 s (the flank mix alone: 33.9 s), the whole round 66.4 and 66.6 s. The 40 s holds. One option's 16 arenas: busy band 5.1–5.5 s (5.0–5.1 before), 144 separate 5 m walls 5.6–5.9 s (5.5–5.7 before); the extra is the "distinct from rush" test, 2 per team.
 - **Tried and dropped** (spike README):
   - Support on the flank route the flankers didn't take: whiteboard-round-3 69 %, arena 75 %.
   - Support on the alternative as often as the flankers, never with them: whiteboard-sketch 77 %.
@@ -580,9 +583,11 @@ Evidence and every number: [spike](../spikes/2026-12-support-lane/README.md).
   - The flank route the flankers didn't take, only within 1.4 × the rush lane: the cap flips in 9 of 16 arena versions.
   - Support always with the flankers, without the distinct test: the open-pillar map's top two spots go from 66 to 79 %.
 
-**Open questions (recommended answers):**
-1. Is the rule above what "support takes its own lane" means? *Yes. It cuts the top two spots by 12 to 15 points. It adds no number and no random draw, and it changes nothing where there is only one way to X. The 20 s test still passes, and no length cap flips between versions. Some other rules spread the kills a little more on some maps (top 2 down to 42–46 %), but they swing the share by 8 to 11 points, put the digital sample nearer the edge, or have a length cap that flips between versions.*
-2. Keep the test "the flankers' route is distinct from rush"? *Yes. Without it, support leaves the rush lane on one-way maps for a lane that isn't a different route; on the open-pillar map the top two spots go from 66 to 79 %. The test flips between versions on arena's team A (10 of 16) and X near B's team B (12 of 16). That is accepted: the 16 versions pool it, and on the nine maps it moves the shares by at most 0.6 points against no test. Not measured on #641's grid of X positions.*
-3. Accept the verdict changes? *Yes. Whiteboard-round-3 moves from 58.5 % to 50.1 % (unfair to fair; the mix alone moved it from 54.5 to 58.5). Every rule without a long solo detour for support (this one, its own route, the 1.4 × cap) put it at 49.4–50.6 % at both seeds: the rushers' duel across X no longer decides as many rounds. Digital moves to 47.5 % and stays fair, but reads borderline at 2 of 4 seeds (the swapped bar near 55 %). Arena (71 %) and whiteboard-sketch (70 %) stay unfair, and paper is unchanged.*
-4. In the "split" plan, 3 of 5 bots walk the flank route (today 2 on rush and 2 on the flank route). Keep that? *Yes for now. Plans were not measured apart. The other two plans go from 3 or 4 bots on the rush lane to 2 or 3.*
-5. When and how to build it? *Right after #654 merges, next to the flank mix. Bot games re-record with no model calls. Assume all three recorded fix runs change. On their starting maps X near B moves from 16.1 to 12.7 % and no cover on A from 11.2 to 11.3 %. Paper doesn't move, but its runs' later maps were not played. If #654's re-record hasn't run yet, do one live re-record for both, with the cost stated first. The digital sample's median round in the 20 s test's setting drops from 22.5 to 20.5 s, inside the line by 0.5 s.*
+**Built (#635):** `flank.distinct` is the mix's test (an island of 4 m or more passed on different sides, and 6 m apart somewhere); `Arena` works out once per team whether today's flank lane and the second route are distinct from the rush lane (`flank_apart`, swapped with the sides); `sim.support_lanes` gives support the flankers' lane this round if its flag says so, else its own. It adds no draw: the plans and the flank draw are the round's own, so a team with no distinct flank route plays the mix's rounds exactly (`test_bots_support.py`). In the split plan 3 bots walk the flank route (support and two flankers), in the other two plans 2.
+
+**Confirmed answers (2026-12-04, all recommended):**
+1. The rule above is what "support takes its own lane" means. It adds no number and no random draw, and it changes nothing where there is only one way to X.
+2. Keep the test "the flankers' route is distinct from rush". It flips between versions on arena's team A (10 of 16) and X near B's team B (12 of 16); accepted, the 16 versions pool it. Not measured on #641's grid of X positions.
+3. Accept the verdict changes: whiteboard-round-3 unfair to fair, the digital sample fair but borderline at 2 of 4 seeds.
+4. The split plan puts 1 rush, 3 on the flank route and the anchor. Plans were not measured apart.
+5. Built right after #654 next to the flank mix. The bot games' fixture and the recorded fix runs follow a re-record (the user approved up to $0.10; the three Luna runs' first requests all changed, see the eval row).

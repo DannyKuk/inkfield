@@ -1,6 +1,6 @@
 # Support takes its own lane: which rule? (2026-12-04, #635)
 
-**Proposed: support walks with its flankers when their route is distinct from the rush lane. On the four samples where rounds don't end at the spawns, the top two kill spots fall from 59–66 % to 44–51 %, and kills within 8 m of X rise on three of them. It adds no number and no random draw, maps with one way to X play the same rounds as before, and no length cap flips between versions. The digital sample stays fair (49.4 → 47.5 % over 4 seeds) but reads borderline at 2 of 4 seeds. Paper doesn't move. Whiteboard-round-3 reads 50 % instead of 58.5 %.**
+**Chosen by the user and built in #635: support walks with its flankers when their route is distinct from the rush lane. On the four samples where rounds don't end at the spawns, the top two kill spots fall from 59–66 % to 44–51 %, and kills within 8 m of X rise on three of them. It adds no number and no random draw, maps with one way to X play the same rounds as before, and no length cap flips between versions. The digital sample stays fair (49.4 → 47.5 % over 4 seeds) but reads borderline at 2 of 4 seeds. Paper doesn't move. Whiteboard-round-3 reads 50 % instead of 58.5 %.**
 
 Bots only, no model calls. Prototype (`play.py`, `support.py`), not the app's bots: production code is unchanged and only imported. It builds on the flank-mix prototype (`../2026-12-flank-mix/routes.py`: islands, "distinct", the flankers' two routes, T = 0.07). Every rule plays the same seeds on the same 16 versions as `playtest.run` (placements and #647's nudges), 4000 rounds per side. `main` reproduces `playtest.run` exactly (`check_main.py`).
 
@@ -54,6 +54,7 @@ Spots are 4 m circles taken greedily (a kill counts once). `main` on whiteboard-
 
 ## Files
 
+- `real/play.py`, `real_run.sh`: the same plays with the app's bots (main = support on its own lane, branch = as built); `results/real-*.md` are their tables. They equal the prototype's numbers.
 - `support.py`: support's candidate routes, using the flank-mix prototype's islands and "distinct".
 - `play.py`: plays every rule on the same seeds and versions, and writes raw rounds (`.npz`, several MB; kept out of the repo). `summary.py` makes the tables, `versions.py` counts the routes over the 16 versions.
 - `verdict.py`: the app's fair and borderline verdict per rule. `lanes.py`: each lane's length and distance from rush, as drawn. `median.py`: the 20 s test's setting. `check_main.py`: `main` against `playtest.run`. `sanity_maps.py`: writes the sanity tests' mirrored and planted maps.

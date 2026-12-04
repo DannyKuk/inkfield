@@ -18,6 +18,7 @@ from app.rules.grid import (
     _mark_polygon,
     end_cell,
     first_cell,
+    grid_shape,
 )
 from app.rules.map_area import map_area
 from app.rules.passages import across_lanes, at_bends, closed_up, cover_slots, one_per_passage
@@ -176,7 +177,7 @@ class ShutIn:
     about."""
 
     def __init__(self, layout: Layout, grid: Grid, on_map: np.ndarray, seams: list[Gap]):
-        fine = Grid.from_layout(layout, FINE_M).shape
+        fine = grid_shape(layout.size_m, FINE_M)
         off = np.zeros(fine, bool)  # no way round off the map
         step = round(grid.cell_m / FINE_M)
         up = np.repeat(np.repeat(~on_map, step, axis=0), step, axis=1)[: fine[0], : fine[1]]

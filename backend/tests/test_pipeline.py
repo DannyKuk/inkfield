@@ -203,6 +203,8 @@ def test_runs_table_has_the_agreed_columns(settings: Settings) -> None:
         "layout_versions",
         "cost_usd",
         "error",
+        "fix_rounds",
+        "model_mode",
     ]
 
 

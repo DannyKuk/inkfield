@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createApi, type Check, type Playtest, type RunEvent, type RunVersion } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
+import type { RunData } from "@/components/sample-data-marker";
 
 interface Loaded<T> {
   runId: string;
@@ -67,7 +68,7 @@ const finishedCount = (events: readonly RunEvent[], stages: string[]) =>
   events.filter((e) => e.event === "stage_finished" && stages.includes(e.data.stage)).length;
 
 export interface RunResults {
-  layout: Load<{ layout: Layout; versions: RunVersion[] }>;
+  layout: Load<{ layout: Layout; versions: RunVersion[] } & RunData>;
   check: Load<Check>;
   playtest: Load<Playtest>;
 }
@@ -89,7 +90,8 @@ export function useRunResults(
   const checkKey = finishedCount(events, ["check"]);
   const layout = useLoad(runId, layoutKey > 0, layoutKey, async () => {
     const run = await createApi({ baseUrl }).getRun(runId);
-    return run.layout ? { layout: run.layout, versions: run.versions ?? [] } : null;
+    const { fix_rounds, model_mode } = run;
+    return run.layout ? { layout: run.layout, versions: run.versions ?? [], fix_rounds, model_mode } : null;
   });
   const check = useLoad(runId, checkKey > 0, checkKey, () => createApi({ baseUrl }).getCheck(runId));
   const playtestKey = finishedCount(events, ["playtest"]);

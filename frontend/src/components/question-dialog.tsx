@@ -4,6 +4,7 @@ import { useId, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { DialogHead } from "@/components/dialog-head";
 import { FixRoundCards } from "@/components/fix-round-cards";
+import { SampleDataAlert } from "@/components/sample-data-marker";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,8 @@ interface QuestionDialogProps {
   onShowOnMap?: (preview: ModelPreview, index: number) => void;
   /** Where focus goes when a round's dialog hides, e.g. the pill's button; null leaves it to the dialog. */
   returnFocus?: React.RefObject<HTMLElement | null>;
+  /** The run's fix rounds are stub ones: a red marker says the cards are not checked. */
+  sampleData?: boolean;
 }
 
 /** A question as a modal; it stays open until answered, Esc only hides it. The round's cards are wide, under the header. */
@@ -60,6 +63,7 @@ export function QuestionDialog({
   onPreview,
   onShowOnMap,
   returnFocus,
+  sampleData,
   ...rest
 }: QuestionDialogProps) {
   const titleId = useId();
@@ -83,6 +87,7 @@ export function QuestionDialog({
             <DialogDescription className="sr-only">
               Approve an option to change your map, skip this round, or hide this to see the map.
             </DialogDescription>
+            {sampleData && kind === "fix_round" && <SampleDataAlert className="mb-2 bg-background" />}
             <FixRoundCards
               key={question.interrupt_id}
               question={question as FixRoundQuestion | OpeningsQuestion}

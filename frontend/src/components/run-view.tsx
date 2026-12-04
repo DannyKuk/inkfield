@@ -11,6 +11,7 @@ import { RoundHistory } from "@/components/round-history";
 import { StageDetails } from "@/components/stage-details";
 import { StageTimeline } from "@/components/stage-timeline";
 import { ThreePanel } from "@/components/three-panel";
+import { RunDataNotice } from "@/components/sample-data-marker";
 import { WatchRound } from "@/components/watch-round";
 import type { ModelPreview } from "@/lib/card-preview";
 import { RuleLightProvider } from "@/lib/rule-light";
@@ -26,6 +27,7 @@ import { useStopFixing } from "@/lib/use-stop-fixing";
 export function RunView({ runId }: { runId: string }) {
   const run = useRunEvents(runId);
   const results = useRunResults(runId, run.events);
+  const data = results.layout.data;
   const question = run.question ? normalizeQuestion(run.question) : null;
   // Keyed by question id, so each new question starts open and unsent.
   const [hidden, setHidden] = useState<string | null>(null);
@@ -79,6 +81,7 @@ export function RunView({ runId }: { runId: string }) {
   return (
     <RuleLightProvider>
       <AppShell
+        notice={<RunDataNotice data={data} />}
         timeline={
           <>
             <StageTimeline
@@ -165,6 +168,7 @@ export function RunView({ runId }: { runId: string }) {
             editing ? undefined : (shown, index) => setKept({ question: dialogQuestion.interrupt_id, preview: shown, index })
           }
           returnFocus={pillButton}
+          sampleData={data?.fix_rounds === "stub"}
         />
       )}
     </RuleLightProvider>

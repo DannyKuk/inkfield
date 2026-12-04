@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 /**
  * The run view: the model fills the screen and the sheets float over it, in every stage.
  * A tray (the working fix round, or the hidden round's pill) floats at the bottom of the model; a takeover (the editor) replaces it all.
- * The sheets start below the model's toolbar. Without WebGL the plan takes the model's place.
+ * The stage strip floats at the top centre, the sheets at the sides below the model's toolbar. Without WebGL the plan takes the model's place.
  * Below 1100 px everything stacks in reading order.
  */
 export function AppShell({
@@ -26,7 +26,7 @@ export function AppShell({
 }: {
   /** In the header, before New map: the run's sample-data marker. */
   notice?: React.ReactNode;
-  /** The stage strip, top centre. */
+  /** The stage strip, a panel floating at the top centre. */
   timeline: React.ReactNode;
   /** The 3D model; it fills the run view and is never mounted without WebGL. */
   viewer?: React.ReactNode;
@@ -47,7 +47,7 @@ export function AppShell({
   const layout = away
     ? ""
     : webgl
-      ? "wide:grid wide:h-full wide:grid-cols-[minmax(17rem,22rem)_minmax(24rem,1fr)_minmax(16rem,20rem)] wide:grid-rows-[auto_minmax(0,1fr)] wide:overflow-hidden wide:[grid-template-areas:'stages_stages_stages'_'plan_tray_bots']"
+      ? "wide:grid wide:h-full wide:grid-cols-[minmax(17rem,22rem)_minmax(24rem,1fr)_minmax(16rem,20rem)] wide:grid-rows-[auto_minmax(0,1fr)] wide:overflow-hidden wide:[grid-template-areas:'plan_stages_bots'_'plan_tray_bots']"
       : tray
         ? "wide:grid wide:h-full wide:grid-cols-[minmax(0,1fr)_20rem] wide:grid-rows-[auto_auto_minmax(0,1fr)] wide:[grid-template-areas:'stages_stages'_'tray_tray'_'plan_bots']"
         : "wide:grid wide:h-full wide:grid-cols-[minmax(0,1fr)_20rem] wide:grid-rows-[auto_minmax(0,1fr)] wide:[grid-template-areas:'stages_stages'_'plan_bots']";
@@ -60,9 +60,11 @@ export function AppShell({
         ? "wide:mt-(--clear-left) wide:max-h-[calc(100%-var(--clear-left))] wide:overflow-y-auto"
         : "wide:mt-(--clear-right) wide:max-h-[calc(100%-var(--clear-right))] wide:overflow-y-auto"
       : "wide:max-h-full wide:overflow-y-auto";
+  // The model starts at the top of main, one padding above the sheets' row. --strip-w is the stage strip's width, which the model's toolbar leaves free.
   const clear = {
-    "--clear-left": `max(3rem, ${clearance.left}px)`,
-    "--clear-right": `max(3rem, ${clearance.right}px)`,
+    "--clear-left": `max(3rem, ${Math.max(0, clearance.left - 16)}px)`,
+    "--clear-right": `max(3rem, ${Math.max(0, clearance.right - 16)}px)`,
+    "--strip-w": "30rem",
   } as React.CSSProperties;
 
   return (
@@ -83,11 +85,12 @@ export function AppShell({
         >
           <section
             aria-label="Stage timeline"
-            // z-20: the stage details open over the sheets
-            // The strip's own height holds still (its running bar grows it), so the model under it keeps its size.
+            // z-20: the strip floats over the model, and the stage details open over the sheets
+            // -mt-2 lines its top up with the model's toolbar
             className={cn(
               float,
-              "z-20 flex min-h-23 flex-col items-center gap-3 wide:[grid-area:stages] wide:justify-self-center",
+              "z-20 flex flex-col items-center gap-3 wide:[grid-area:stages] wide:w-full",
+              webgl && !away && "wide:-mt-2",
             )}
           >
             {timeline}
@@ -95,13 +98,13 @@ export function AppShell({
 
           {takeover}
 
-          {/* Its own layer, below the stage strip: the model's controls never run under the strip or over the sheets. */}
+          {/* Its own layer behind everything, edge to edge under the header; the strip and the sheets float over it. */}
           {webgl && (
             <div
               role="region"
               aria-label="3D model"
               hidden={away}
-              className="relative isolate flex h-[60vh] min-h-80 flex-col wide:-mx-5 wide:-mb-4 wide:h-auto wide:min-h-0 wide:[grid-area:2/1/3/-1]"
+              className="relative isolate flex h-[60vh] min-h-80 flex-col wide:-mx-5 wide:-my-4 wide:h-auto wide:min-h-0 wide:[grid-area:1/1/-1/-1]"
             >
               {viewer}
             </div>

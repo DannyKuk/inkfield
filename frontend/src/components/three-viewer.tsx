@@ -350,7 +350,16 @@ export default function ThreeViewer({
       )}
 
       {/* The controls float over the model; only the controls themselves take clicks. */}
-      <div ref={toolbarRef} data-testid="model-toolbar" className="pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-wrap items-start gap-2 [&>*]:pointer-events-auto">
+      {/* Where the stage strip floats over the model (wide, not fullscreen), the groups keep to the sides of it and wrap there. */}
+      <div
+        ref={toolbarRef}
+        data-testid="model-toolbar"
+        className={cn(
+          "pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-wrap items-start gap-2 [&>*]:pointer-events-auto",
+          !full && "wide:grid wide:grid-cols-[minmax(0,1fr)_calc(var(--strip-w,0rem)+2rem)_minmax(0,1fr)]",
+        )}
+      >
+        <div className="contents wide:flex wide:flex-wrap wide:items-start wide:gap-2">
         <ToggleGroup
           variant="outline"
           size="sm"
@@ -386,7 +395,8 @@ export default function ThreeViewer({
             ))}
           </ToggleGroup>
         )}
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        </div>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2 wide:col-start-3">
           {onScreen === INK && sketchFloor && (
             <Toggle
               variant="outline"
@@ -438,13 +448,13 @@ export default function ThreeViewer({
           )}
         </div>
         {saveError && (
-          <p role="alert" className={cn(CHIP, "w-full px-2 py-1 text-sm text-destructive")}>
+          <p role="alert" className={cn(CHIP, "w-full px-2 py-1 text-sm text-destructive wide:col-span-3")}>
             {saveError}
           </p>
         )}
       </div>
 
-      <div className="pointer-events-none absolute inset-x-0 top-14 z-10 flex flex-col items-center gap-2 px-4 [&>*]:pointer-events-auto">
+      <div className="pointer-events-none absolute inset-x-0 top-14 z-10 flex flex-col wide:top-32 items-center gap-2 px-4 [&>*]:pointer-events-auto">
         {loading && (
           <div className={cn(SHEET, "w-full max-w-sm p-3")}>
             <Progress value={progress === null ? null : Math.round(progress * 100)}>

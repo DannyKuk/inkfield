@@ -455,8 +455,8 @@ export function StageDetails({
 
   const ruleCount = results.check.data?.rules.length;
   return (
-    // At the wide layout the panel floats under the strip without pushing the sheets down.
-    <div className="relative z-20 w-full max-w-2xl wide:h-0">
+    // At the wide layout the panel floats under the strip, within the middle column between the sheets.
+    <div className="relative z-20 mx-auto w-full max-w-2xl wide:h-0">
       <div
         id={STAGE_PANEL_ID}
         onFocus={() => (focusInside.current = true)}
@@ -464,7 +464,7 @@ export function StageDetails({
           if (!e.currentTarget.contains(e.relatedTarget)) focusInside.current = false;
         }}
         onKeyDown={(e) => e.key === "Escape" && close()}
-        className="mx-auto w-full max-w-2xl wide:absolute wide:top-0 wide:left-1/2 wide:w-2xl wide:max-w-[calc(100vw-2rem)] wide:max-h-[calc(100dvh-14rem)] wide:-translate-x-1/2 wide:overflow-y-auto"
+        className="mx-auto w-full max-w-2xl wide:absolute wide:top-0 wide:left-0 wide:max-h-[calc(100dvh-14rem)] wide:overflow-y-auto"
       >
         <Sheet
           title={NAME[key]}

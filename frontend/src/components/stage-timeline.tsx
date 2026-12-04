@@ -31,6 +31,9 @@ const GRAPH_NAME: Record<string, string> = {
   scene: "Scene",
 };
 
+// A line under the stages: a small card, since the strip floats over the model.
+const NOTE = "border border-foreground bg-card px-2.5 py-1 shadow-sheet-sm";
+
 function NewMapLink() {
   return (
     <Link href="/" className={buttonVariants({ variant: "outline", size: "sm" })}>
@@ -153,7 +156,8 @@ export function StageTimeline({ events, state, error, onAnswerQuestion, stopping
   const drawn = status("read") === "skipped" && ["not_started", "running"].includes(status("playtest") ?? "");
 
   return (
-    <div className="flex w-full max-w-xl flex-col items-center gap-2">
+    // Only the cards take clicks: the strip floats over the model, and drags beside it must orbit.
+    <div className="pointer-events-none flex w-full max-w-[var(--strip-w,36rem)] flex-col items-center gap-2 *:pointer-events-auto">
       <nav aria-label="Stages" className="max-w-full border border-foreground bg-card shadow-sheet">
         {/* relative: the sr-only labels are absolute and would otherwise sit outside this scroll box */}
         <ol className="relative flex overflow-x-auto px-2 py-2.5">
@@ -220,18 +224,18 @@ export function StageTimeline({ events, state, error, onAnswerQuestion, stopping
       </nav>
 
       {connecting && (
-        <p role="status" className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
+        <p role="status" className={cn(NOTE, "flex items-center gap-1.5 font-mono text-xs text-muted-foreground")}>
           <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
           Connecting to the run…
         </p>
       )}
       {!connecting && events.length === 0 && state !== "reconnecting" && (
-        <p className="text-sm text-muted-foreground">The run was just created. Read starts in a moment.</p>
+        <p className={cn(NOTE, "text-sm text-muted-foreground")}>The run was just created. Read starts in a moment.</p>
       )}
-      {drawn && <p className="text-sm text-muted-foreground">You drew this map, so there was nothing to read.</p>}
+      {drawn && <p className={cn(NOTE, "text-sm text-muted-foreground")}>You drew this map, so there was nothing to read.</p>}
 
       {asking && !stopping && (
-        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+        <div className={cn(NOTE, "flex flex-wrap items-center justify-center gap-x-3 gap-y-1")}>
           <span className="hand-note text-base">the run waits for one answer</span>
           <Button size="sm" onClick={onAnswerQuestion}>
             Answer question
@@ -240,7 +244,7 @@ export function StageTimeline({ events, state, error, onAnswerQuestion, stopping
       )}
 
       {state === "reconnecting" && (
-        <p role="status" className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
+        <p role="status" className={cn(NOTE, "flex items-center gap-1.5 font-mono text-xs text-muted-foreground")}>
           <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
           Connection lost, reconnecting…
         </p>

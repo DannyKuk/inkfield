@@ -8,7 +8,7 @@ Code: `settle_cuts` and the round check in `app/fixes/actions.py`; the agent's a
 
 A cut is `open_gap` or `shorten_wall`. Each piece of wall it leaves is either **joined** or **alone**:
 
-- **Joined:** the piece touches another wall, within a wall's thickness: the two centre lines come within 0.4 m. Either the piece's kept end sits on another wall (a corner, a T, or the next piece of a wall drawn in pieces), or another wall's end sits on the piece (a T into it), or a wall crosses it. Judged on the map before the proposal, without walls the same proposal removes. Covers don't join: a stub by a crate still stands alone.
+- **Joined:** the piece touches another wall, within a wall's thickness: the two centre lines come within 0.4 m. Either the piece's kept end sits on another wall (a corner, a T, or the next piece of a wall drawn in pieces), or another wall's end sits on the piece (a T into it), or a wall crosses it. Judged against the other walls as the proposal's other actions leave them: a wall it removes is gone, a wall it shortens or cuts counts by its pieces, a wall it adds counts. Covers don't join: a stub by a crate still stands alone.
 - **Alone:** anything else. Its cut end is always free, so a piece is alone exactly when nothing touches it.
 
 The shortest piece that may stay: **joined 0.5 m** (unchanged: a door next to a corner is normal), **alone 2.0 m** (new, config `wall_piece.alone_min_length_m`). A 3.5 m high wall under 2 m long on its own reads as a post, not a wall, and is no wider than the narrowest passage rule 9 allows.
@@ -32,7 +32,7 @@ Wall lengths in m; the gap's centre is measured from end a (`at_m`). Minimums: j
 |---|---|---|---|---|
 | 1 | 12, both free (the live case) | gap 2 m at 1.5 | 0.5 alone / 9.5 | Snap: shorten from a by 2.5 m; a 9.5 m wall stays |
 | 2 | 12, both free | gap 2 m at 2.5 | 1.5 alone / 8.5 | Snap: shorten from a by 3.5 m |
-| 3 | 12, both free | gap 2 m at 3.0 | 2.0 alone / 9.0 | As asked (2.0 m is allowed) |
+| 3 | 12, both free | gap 2 m at 3.0 | 2.0 alone / 8.0 | As asked (2.0 m is allowed) |
 | 4 | 12, a at a corner | gap 2 m at 1.5 | 0.5 joined / 9.5 | As asked: a door by the corner |
 | 5 | 12, a at a corner | gap 2 m at 1.2 | 0.2 joined / 9.8 | Snap: shorten from a by 2.2 m (today: refused) |
 | 6 | 12, both free; another wall's end meets it 0.8 m from a | gap 2 m at 2.5 | 1.5 joined (the T) / 8.5 | As asked |
@@ -42,3 +42,5 @@ Wall lengths in m; the gap's centre is measured from end a (`at_m`). Minimums: j
 | 10 | 12, both free | gap 6 m at 4.5 | 1.5 alone / 4.5 | Snap: shorten from a by 7.5 m (past 6 m: allowed, point 4 above) |
 | 11 | 6, a free | shorten b by 4.5 | 1.5 alone | Refused: remove the wall instead |
 | 12 | 12, both free; variant of row 3 with the gap 1 m nearer a | gap 2 m at 2.0 | 1.0 alone / 9.0 | That version is refused and not played; row 3 plays |
+| 13 | 12, a at a corner that the same proposal shortens 3 m away | gap 2 m at 1.5 | 0.5 alone (3 m from the corner wall) / 9.5 | Snap: shorten from a by 2.5 m |
+| 14 | 12, both free | gap 2 m at 0.5 (runs 0.5 m past end a); or at 11.5, past end b | 0 / 10.5; or 10.5 / 0 | Snap: shorten from that end by 1.5 m (refused before) |

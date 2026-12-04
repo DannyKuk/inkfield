@@ -1,3 +1,7 @@
+# flank.py round2-before.layout.json [39.307,33.093] [39.9,32.8]  (v2 and v3)
+# Margins mean something only where the two X pick different routes: placements 0-2 for A, 0-1 for B.
+# Where both pick the same route (placement 2 B, placement 3 A and B) the "other route" cell is
+# just a spawn or X cell, so those rows are not a second route.
 placement 0 team A
   X=(39.307, 33.093): lane 35.9 m, field 94.7, lane walked 99.4; via the other X's route (via (47,43)) 96.2: margin 1.6 %
   X=(39.9, 32.8): lane 53.4 m, field 96.5, lane walked 101.1; via the other X's route (via (34,36)) 96.5: margin 0.0 %

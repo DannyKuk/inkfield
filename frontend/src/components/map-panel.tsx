@@ -317,7 +317,7 @@ function PlanDrawing({
 function BotsSummary({ playtest }: { playtest: Playtest }) {
   // Unfair overall: say which spawn's side it leans to, when the pooled share shows it.
   const lean = pooledLean(playtest.spawn_a_win_rate);
-  const word = playtest.fair ? "fair" : (lean ?? "not fair");
+  const word = playtest.fair ? "fair" : lean ? `${lean} over both arrangements` : "not fair";
   const verdict = playtest.borderline ? `${word} (borderline)` : word;
   return (
     <section aria-label="Bots" className="flex flex-col gap-2.5 text-sm">

@@ -303,21 +303,22 @@ test("rule 12 joins the Rules list when the bots find the map unfair, and is lef
   expect(within(fairList).queryByText("Bots say fair")).not.toBeInTheDocument();
 });
 
-test("the rule 12 chip and the Bots panel read the same pooled number", async () => {
-  api.playtest = { ...playtestOf(1, false), spawn_a_win_rate: 0.6473 };
+test("the rule 12 chip, the Bots panel and the backend text read the same pooled number", async () => {
+  const base = playtestOf(1, false);
+  api.playtest = { ...base, normal: { ...base.normal, a_win_rate: 0.648 }, swapped: { ...base.swapped, a_win_rate: 0.353 }, spawn_a_win_rate: 0.6473 };
   render(<MapPanel runId="r1" events={played} />);
   const list = await screen.findByRole("region", { name: "Rule results" });
   const bots = await screen.findByRole("region", { name: "Bots" });
   const item = await within(list).findByRole("button", { name: /^Rule 12: Bots say fair/ });
   expect(item).toHaveTextContent("Bots: leans A, 64.7%");
-  expect(within(bots).getByText("leans A, 64.7%")).toBeInTheDocument();
+  expect(within(bots).getByText("leans A, 64.7% over both arrangements")).toBeInTheDocument();
 });
 
 test("an unfair map that clearly favours one spawn says which", async () => {
   api.playtest = { ...playtestOf(1, false), spawn_a_win_rate: 0.69 };
   render(<MapPanel runId="r1" events={played} />);
   const bots = await screen.findByRole("region", { name: "Bots" });
-  expect(within(bots).getByText("leans A, 69.0%")).toBeInTheDocument();
+  expect(within(bots).getByText("leans A, 69.0% over both arrangements")).toBeInTheDocument();
 });
 
 test("before the playtest finishes: no kill zones, a skeleton for the bots line", async () => {
@@ -526,5 +527,5 @@ test("a failing borderline play says leans (borderline)", async () => {
   api.playtest = { ...playtestOf(1, false), spawn_a_win_rate: 0.44, borderline: true };
   render(<MapPanel runId="r1" events={played} />);
   const bots = await screen.findByRole("region", { name: "Bots" });
-  expect(within(bots).getByText("leans B, 56.0% (borderline)")).toBeInTheDocument();
+  expect(within(bots).getByText("leans B, 56.0% over both arrangements (borderline)")).toBeInTheDocument();
 });

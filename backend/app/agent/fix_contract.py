@@ -71,6 +71,15 @@ class FixOption(_Model):
     fixes: list[int]
     breaks: list[int] = []  # rules that pass now and fail after, must and suggest
     borderline: bool = False  # another playtest could flip the card's fair verdict
+    spawn_a_likely: tuple[float, float] | None = None  # likely range of `spawn_a_win_rate`
+    reason: str
+
+
+class TriedIdea(_Model):
+    """An idea the agent tried that made no card: the change and why, both in plain words."""
+
+    idea: str
+    code: str  # why, for tests and logs; the screen shows `reason`
     reason: str
 
 
@@ -89,6 +98,8 @@ class FixRoundAsk(_Model):
     options: list[FixOption]
     lanes: list[Lane] = []
     today: Today | None = None
+    tried: list[TriedIdea] = []  # the first ideas that made no card; a round before this has none
+    tried_more: int = Field(default=0, ge=0)  # ideas past the listed ones
     skip: Literal["skip"]
     stop: Literal["stop"]
     retry: Literal["retry"] | None
@@ -170,6 +181,8 @@ def fix_round_ask(round_no: int, found: dict[str, Any]) -> dict[str, Any]:
         options=found["options"],
         lanes=found.get("lanes", []),
         today=found.get("today"),
+        tried=found.get("tried", []),
+        tried_more=found.get("tried_more", 0),
         skip=SKIP,
         stop=STOP,
         retry=RETRY if found["problem"] == "failed" else None,

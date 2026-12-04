@@ -1,17 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { SiteHeader } from "@/components/site-header";
-import { ClearanceContext, NO_CLEARANCE } from "@/lib/model-clearance";
+import { ClearanceContext, NO_CLEARANCE, SidesContext, StripContext } from "@/lib/model-clearance";
 import { useWebgl } from "@/lib/webgl";
 import { cn } from "@/lib/utils";
 
 /**
  * The run view: the model fills the screen and the sheets float over it, in every stage.
  * A tray (the working fix round, or the hidden round's pill) floats at the bottom of the model; a takeover (the editor) replaces it all.
- * The sheets start below the model's toolbar. Without WebGL the plan takes the model's place.
+ * The stage strip floats at the top centre, the sheets at the sides below the model's toolbar. Without WebGL the plan takes the model's place.
  * Below 1100 px everything stacks in reading order.
  */
 export function AppShell({
@@ -26,7 +26,7 @@ export function AppShell({
 }: {
   /** In the header, before New map: the run's sample-data marker. */
   notice?: React.ReactNode;
-  /** The stage strip, top centre. */
+  /** The stage strip, a panel floating at the top centre. */
   timeline: React.ReactNode;
   /** The 3D model; it fills the run view and is never mounted without WebGL. */
   viewer?: React.ReactNode;
@@ -44,15 +44,22 @@ export function AppShell({
   const webgl = useWebgl();
   const away = !!takeover;
   const [clearance, setClearance] = useState(NO_CLEARANCE);
+  const [stripEl, setStripEl] = useState<HTMLElement | null>(null);
+  const strip = useMemo(() => ({ el: stripEl, set: setStripEl }), [stripEl]);
+  const [leftEl, setLeftEl] = useState<HTMLElement | null>(null);
+  const [rightEl, setRightEl] = useState<HTMLElement | null>(null);
+  const sides = useMemo(() => ({ left: leftEl, right: rightEl, setLeft: setLeftEl, setRight: setRightEl }), [leftEl, rightEl]);
   const layout = away
     ? ""
     : webgl
-      ? "wide:grid wide:h-full wide:grid-cols-[minmax(17rem,22rem)_minmax(24rem,1fr)_minmax(16rem,20rem)] wide:grid-rows-[auto_minmax(0,1fr)] wide:overflow-hidden wide:[grid-template-areas:'stages_stages_stages'_'plan_tray_bots']"
+      ? "wide:grid wide:h-full wide:grid-cols-[minmax(17rem,22rem)_minmax(var(--strip-w),1fr)_minmax(16rem,20rem)] wide:grid-rows-[auto_minmax(0,1fr)] wide:overflow-hidden wide:[grid-template-areas:'plan_stages_bots'_'plan_tray_bots']"
       : tray
         ? "wide:grid wide:h-full wide:grid-cols-[minmax(0,1fr)_20rem] wide:grid-rows-[auto_auto_minmax(0,1fr)] wide:[grid-template-areas:'stages_stages'_'tray_tray'_'plan_bots']"
         : "wide:grid wide:h-full wide:grid-cols-[minmax(0,1fr)_20rem] wide:grid-rows-[auto_minmax(0,1fr)] wide:[grid-template-areas:'stages_stages'_'plan_bots']";
   // Over the model a sheet only covers itself, so drags on the free space reach the model.
   const float = "relative z-10 pointer-events-none *:pointer-events-auto *:shrink-0";
+  // The strip's section does not force its children to take clicks: the strip and the details panel choose their own cards.
+  const stripLayer = "relative z-10 pointer-events-none *:shrink-0";
   // Over the model the sheets start below its toolbar, whatever height those have.
   const fill = (side: "left" | "right") =>
     webgl
@@ -60,9 +67,11 @@ export function AppShell({
         ? "wide:mt-(--clear-left) wide:max-h-[calc(100%-var(--clear-left))] wide:overflow-y-auto"
         : "wide:mt-(--clear-right) wide:max-h-[calc(100%-var(--clear-right))] wide:overflow-y-auto"
       : "wide:max-h-full wide:overflow-y-auto";
+  // The model starts at the top of main, one padding above the sheets' row. --strip-w is the stage strip's width, which the model's toolbar leaves free.
   const clear = {
-    "--clear-left": `max(3rem, ${clearance.left}px)`,
-    "--clear-right": `max(3rem, ${clearance.right}px)`,
+    "--clear-left": `max(3rem, ${Math.max(0, clearance.left - 16)}px)`,
+    "--clear-right": `max(3rem, ${Math.max(0, clearance.right - 16)}px)`,
+    "--strip-w": "30rem",
   } as React.CSSProperties;
 
   return (
@@ -75,6 +84,8 @@ export function AppShell({
       </SiteHeader>
 
       <ClearanceContext.Provider value={setClearance}>
+        <StripContext.Provider value={strip}>
+        <SidesContext.Provider value={sides}>
         <main
           data-layout={away ? "takeover" : "model"}
           data-webgl={webgl ? "on" : "off"}
@@ -83,11 +94,12 @@ export function AppShell({
         >
           <section
             aria-label="Stage timeline"
-            // z-20: the stage details open over the sheets
-            // The strip's own height holds still (its running bar grows it), so the model under it keeps its size.
+            // z-20: the strip floats over the model, and the stage details open over the sheets
+            // -mt-2 lines its top up with the model's toolbar
             className={cn(
-              float,
-              "z-20 flex min-h-23 flex-col items-center gap-3 wide:[grid-area:stages] wide:justify-self-center",
+              stripLayer,
+              "z-20 flex flex-col items-center gap-3 wide:[grid-area:stages] wide:w-full",
+              webgl && !away && "wide:-mt-2",
             )}
           >
             {timeline}
@@ -95,13 +107,13 @@ export function AppShell({
 
           {takeover}
 
-          {/* Its own layer, below the stage strip: the model's controls never run under the strip or over the sheets. */}
+          {/* Its own layer behind everything, edge to edge under the header; the strip and the sheets float over it. */}
           {webgl && (
             <div
               role="region"
               aria-label="3D model"
               hidden={away}
-              className="relative isolate flex h-[60vh] min-h-80 flex-col wide:-mx-5 wide:-mb-4 wide:h-auto wide:min-h-0 wide:[grid-area:2/1/3/-1]"
+              className="relative isolate flex h-[60vh] min-h-80 flex-col wide:-mx-5 wide:-my-4 wide:h-auto wide:min-h-0 wide:[grid-area:1/1/-1/-1]"
             >
               {viewer}
             </div>
@@ -121,7 +133,7 @@ export function AppShell({
             </div>
           )}
 
-          <div hidden={away} className={cn(float, "flex flex-col gap-4 wide:[grid-area:plan] wide:self-start", fill("left"))}>
+          <div ref={setLeftEl} hidden={away} className={cn(float, "flex flex-col gap-4 wide:[grid-area:plan] wide:self-start", fill("left"))}>
             {!webgl && (
               <p role="note" className="border border-dashed bg-card px-3 py-2 text-sm text-muted-foreground">
                 The 3D model needs WebGL, which this browser can&apos;t start, so the plan is shown here instead.
@@ -131,12 +143,14 @@ export function AppShell({
           </div>
 
           {(bots || history) && (
-            <div hidden={away} className={cn(float, "flex flex-col gap-4 wide:[grid-area:bots] wide:self-start", fill("right"))}>
+            <div ref={setRightEl} hidden={away} className={cn(float, "flex flex-col gap-4 wide:[grid-area:bots] wide:self-start", fill("right"))}>
               {bots}
               {history}
             </div>
           )}
         </main>
+        </SidesContext.Provider>
+        </StripContext.Provider>
       </ClearanceContext.Provider>
     </div>
   );

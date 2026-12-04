@@ -57,6 +57,8 @@ export interface FixOption extends QuestionOption {
   breaks?: number[];
   /** Another playtest could flip the card's fair verdict; absent in older runs. */
   borderline?: boolean;
+  /** Likely range of `spawn_a_win_rate` over the map's versions (X and spawns nudged); absent in older runs. */
+  spawn_a_likely?: [number, number] | null;
   reason: string;
 }
 
@@ -83,6 +85,14 @@ interface CardContext {
   today?: TodayPlay | null;
 }
 
+/** An idea the agent tried that made no card: the change and why, both in plain words. */
+export interface TriedIdea {
+  idea: string;
+  /** Why, as a short code for tests and logs; show `reason`. */
+  code: string;
+  reason: string;
+}
+
 /** What the run waits on at the end of a fix round; answer with an option id, `skip`, `stop` or `retry`. */
 export interface FixRoundQuestion extends Question, CardContext {
   kind: "fix_round";
@@ -102,6 +112,10 @@ export interface FixRoundQuestion extends Question, CardContext {
   retry: string | null;
   /** Set by stub rounds only: says the problem is made up. */
   sample?: string | null;
+  /** The first ideas that made no card; missing on a question from before they were kept. */
+  tried?: TriedIdea[];
+  /** Ideas past the listed ones. */
+  tried_more?: number;
 }
 
 /** The Openings step after the fix rounds: a low fence per open gap; answer a card's id or `skip`. */
@@ -256,6 +270,10 @@ export interface Playtest {
   swapped: PlaytestSide;
   spawn_a_win_rate: number | null;
   spawn_a_win_ci95: ConfidenceInterval | null;
+  /** Likely range of `spawn_a_win_rate` over the map's versions (X and spawns nudged); absent in older runs. */
+  spawn_a_likely?: ConfidenceInterval | null;
+  /** Per version of the map: the spawn_a side's wins and decided rounds; absent in older runs. */
+  versions?: [number, number][] | null;
   kills_near_x: number | null;
   first_contact_s: number | null;
   round_s: number;

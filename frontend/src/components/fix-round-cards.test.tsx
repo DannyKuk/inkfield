@@ -417,6 +417,24 @@ test("the numbers behind the short line sit behind a Details fold", () => {
   expect(screen.getByText(/62%/)).toBeInTheDocument();
 });
 
+const tried = [
+  { idea: "Move the cover right of X left by 1.2 m", code: "keep_out", reason: "Refused: the changed cover right of X would sit 3.1 m from X, under the 4 m minimum." },
+  { idea: "Add a low cover 2 x 2 m, 7 m from spawn B", code: "no_better", reason: "Tested with the bots: no better than now (no fewer failing rules, under 3 points fairer)." },
+];
+
+test("a round with no safe change says what the agent tried and why each was refused", () => {
+  show({ ...noSafe, tried, tried_more: 2 });
+  const fold = screen.getByText("What the agent tried").closest("details");
+  expect(fold).not.toHaveAttribute("open");
+  expect(fold).toHaveTextContent("would sit 3.1 m from X, under the 4 m minimum");
+  expect(fold).toHaveTextContent("and 2 more ideas");
+});
+
+test("a question from before the ideas were kept shows no fold", () => {
+  show(noSafe);
+  expect(screen.queryByText("What the agent tried")).not.toBeInTheDocument();
+});
+
 // Keys. jsdom does not turn Enter into a click, so Enter is checked as focus on Approve (the native click).
 const press = (key: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(document.body, { key, ...init });
 
@@ -785,6 +803,16 @@ test("a borderline card: the bar says Borderline and the rule 12 chip is marked 
   await waitFor(() =>
     expect(tip()).toHaveTextContent("Fair on this test, but sides swapped could be 44.7%: another playtest may say unfair"),
   );
+});
+
+test("a card borderline by its likely range: now → after adds · borderline, the hover gives the range", async () => {
+  const near = { ...round1.options[1], normal: side(0.53, [0.515, 0.545], false), swapped: side(0.5, [0.485, 0.515], false), spawn_a_win_rate: 0.54, spawn_a_likely: [0.525, 0.555], borderline: true, fixes: [12] };
+  show({ ...round1, today: { ...today, spawn_a_win_rate: 0.671 }, options: [near, round1.options[0]] } as FixRoundQuestion);
+  expect(within(cards()[0]).getByTestId("over-both")).toHaveTextContent("Over both arrangements A wins 67.1% → after the change A wins 54.0% · borderline");
+  expect(cards()[0].querySelector('[data-rule="12"]')).toHaveTextContent("12 Bots say fair · borderline");
+  fireEvent.focus(within(cards()[0]).getByTestId("over-both-borderline"));
+  await waitFor(() => expect(tip()).toHaveTextContent("Near the fair line: another bot test could read 52.5–55.5%, so a small change may make it unfair"));
+  expect(within(cards()[1]).queryByTestId("over-both-borderline")).not.toBeInTheDocument();
 });
 
 test("a card that is not borderline has no mark", () => {

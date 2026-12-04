@@ -1,4 +1,4 @@
-import { isFixRoundQuestion, type FixRoundKind, type FixRoundQuestion, type RunEvent, type RunStage, type RunVersion } from "@/lib/api";
+import { isFixRoundQuestion, type FixRoundKind, type FixRoundQuestion, type RunEvent, type RunStage, type RunVersion, type TriedIdea } from "@/lib/api";
 
 export type RoundOutcome = "approved" | "skipped" | "stopped";
 
@@ -26,6 +26,9 @@ export interface RoundEntry {
   version: number | null;
   /** The Openings step after the rounds: a low fence approved, or the openings kept open. */
   openings?: true;
+  /** The ideas the round tried that made no card; only when it kept any. */
+  tried?: TriedIdea[];
+  triedMore?: number;
 }
 
 /**
@@ -53,7 +56,12 @@ export function roundHistory(
     const next = stages.slice(i + 1).find((s) => s.outcome === "done");
     if (!next) return;
     const question = openings ? undefined : asked.get(row.round);
-    const entry = { round: row.round, kind: question?.round_kind ?? null, ...(openings && { openings: true as const }) };
+    const entry = {
+      round: row.round,
+      kind: question?.round_kind ?? null,
+      ...(openings && { openings: true as const }),
+      ...(!!question?.tried?.length && { tried: question.tried, triedMore: question.tried_more ?? 0 }),
+    };
     if (next.stage === "scene") {
       const outcome = openings ? "skipped" : "stopped";
       entries.push({ ...entry, outcome, label: null, option: null, cost: null, version: null });

@@ -76,6 +76,8 @@ class PlaytestOut(BaseModel):
     swapped: SideOut
     spawn_a_win_rate: float | None
     spawn_a_win_ci95: tuple[float, float] | None
+    spawn_a_likely: tuple[float, float] | None = None  # over the versions, X and spawns nudged
+    versions: list[list[int]] | None = None  # per version: the spawn_a side's wins, decided
     kills_near_x: float | None
     first_contact_s: float | None
     round_s: float

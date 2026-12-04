@@ -512,3 +512,108 @@ def test_a_card_that_fixes_no_rule_says_what_it_improves_and_whether_rounds_rema
             in (option["reason"])
         )
         assert option["reason"].endswith(LATER) == later
+
+
+def tried_codes(out: FixRound) -> list[str]:
+    return [t["code"] for t in out.tried]
+
+
+def test_a_round_with_no_card_keeps_what_it_tried_and_why_in_plain_words(cfg, current, bots):
+    out, _, _ = fix_round(cfg, current, [said(CALL_1), said(CALL_2)])  # nothing improves
+    assert out.problem == "no_safe_change"
+    assert {"too_far", "no_better", "wrong_kind"} <= set(tried_codes(out))
+    far = next(t for t in out.tried if t["code"] == "too_far")
+    assert far["reason"] == "Refused: spawn B would move 18 m, over the 16 m limit."
+    assert far["idea"].startswith("Move spawn B")
+    for t in out.tried:  # plain words: no rule ids, no cover or wall indices
+        assert not re.search(r"\brules? \d|\b(cover|wall) \d", t["idea"] + t["reason"])
+    ask = fix_round_ask(1, out.found())
+    assert ask["tried"] == out.tried and ask["tried_more"] == out.tried_more == 0
+
+
+def test_an_idea_that_beat_the_map_once_but_not_the_retest_says_so(cfg, current, bots):
+    score, _ = bots
+    score[:] = [lambda layout: (0, 0.5), lambda layout: (5, 0.6)]  # the re-test: no better
+    out, _, _ = fix_round(cfg, current, [said(THREE_GOOD)])
+    assert out.problem == "no_safe_change"
+    assert set(tried_codes(out)) == {"retest_no_better"}
+
+
+def test_an_idea_tested_with_more_failing_rules_than_now_is_worse(cfg, current, bots):
+    score, _ = bots
+    score[:] = [lambda layout: (9, 0.6), None]
+    out, _, _ = fix_round(cfg, current, [said(THREE_GOOD), said(THREE_GOOD)])
+    # call 2 asked for the same changes again: each idea is listed once, with its first reason
+    assert tried_codes(out) == ["worse"] * 3
+    assert len({t["idea"] for t in out.tried}) == 3 and out.tried_more == 0
+
+
+def test_an_idea_asked_again_that_made_a_card_is_not_listed_as_a_repeat(cfg, current, bots):
+    score, _ = bots
+    score[0] = lambda layout: (3, 0.6)
+    out, _, _ = fix_round(cfg, current, [said(THREE_GOOD), said(THREE_GOOD)])
+    assert len(out.options) == 3 and out.tried == []
+
+
+def test_a_repeat_of_a_change_the_bots_played_in_this_round_by_other_actions_is_listed_once(
+    cfg, current, bots
+):
+    out, _, _ = fix_round(cfg, current, [said(CALL_2), said(CALL_2)])
+    assert tried_codes(out) == ["no_better"] * 3
+
+
+def test_ideas_that_improved_but_were_not_re_tested_say_so(cfg, current, bots):
+    score, _ = bots
+    score[0] = lambda layout: (3, 0.6)  # six ideas improve on the map; the best three are re-tested
+    out, _, _ = fix_round(cfg, current, [said(THREE_GOOD), said(CALL_2)])
+    assert "outranked" in tried_codes(out)
+    outranked = next(t for t in out.tried if t["code"] == "outranked")
+    assert outranked["reason"] == (
+        "Not re-tested: other ideas did better or made nearly the same change."
+    )
+
+
+def test_an_idea_that_improved_but_only_adds_to_a_cheaper_card_is_left_out(cfg, current, bots):
+    score, _ = bots
+    score[0] = lambda layout: (3, 0.6) if layout.markers.spawn_b == (52.7, 18.7) else (5, 0.6)
+    script = answer(
+        proposal(spawn_move("b", 52.7, 18.7)),
+        proposal(spawn_move("b", 52.7, 18.7), spawn_move("a", 18.0, 28.0)),
+    )
+    out, _, _ = fix_round(cfg, current, [said(script)])
+    assert [c["label"] for c in out.options] == ["Move spawn B 6 m right"]
+    left = [t for t in out.tried if t["code"] == "left_out"]
+    assert [t["reason"] for t in left] == ["Left out: another option makes nearly the same change."]
+
+
+def test_a_snapped_idea_is_listed_as_the_bots_played_it_with_the_move_in_its_label(
+    cfg, current, bots
+):
+    _, plays = bots
+    spot = answer(proposal(spawn_move("b", 57.5, 29.5)), proposal(spawn_move("b", 52.7, 18.7)))
+    out, _, _ = fix_round(cfg, current, [said(spot), said(spot)])  # nothing improves
+    snapped = [t for t in out.tried if "away from the wall" in t["idea"]]
+    assert plays and len(snapped) == 1 and snapped[0]["code"] == "no_better"
+    assert snapped[0]["idea"].startswith("Move spawn B 10.8 m right and 11.4 m down (0.6 m away")
+    assert "keep_out" not in tried_codes(out)  # it was refused for keep-out, then moved and played
+    assert snapped[0]["reason"].startswith("Tested with the bots: no better than now")
+
+
+def test_ideas_dropped_by_the_answer_check_are_kept_with_their_reason(cfg, current, bots):
+    wrong = answer(
+        proposal(spawn_move("b", 52.7, 18.7), ids=[99]),
+        proposal(spawn_move("b", 52.7, 22.7), ids=[]),
+        proposal(spawn_move("a", 18.0, 28.0), ids=[7777]),
+    )
+    out, _, _ = fix_round(cfg, current, [said(wrong), said(wrong)])
+    assert out.problem == "no_safe_change"
+    assert tried_codes(out) == ["no_rule"] * 3
+    assert out.tried[0]["reason"] == "Refused: it names no rule the change aims at."
+
+
+def test_a_round_with_cards_lists_only_the_ideas_that_made_none(cfg, current, bots):
+    score, _ = bots
+    score[:] = [by_spawn_b, None]
+    out, _, _ = fix_round(cfg, current, [said(CALL_1), said(CALL_2)])
+    assert out.options and "too_far" in tried_codes(out)
+    assert not {o["label"] for o in out.options} & {t["idea"] for t in out.tried}

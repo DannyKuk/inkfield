@@ -130,6 +130,7 @@ def fix_round(
         "escalation": outcome.summary,
         "escalation_details": outcome.message,
         "failing": outcome.failing_ids,
+        **({k: fixture[k] for k in ("tried", "tried_more") if k in fixture} if problem else {}),
     }
 
 

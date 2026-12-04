@@ -1,0 +1,14 @@
+# 18 options: earlier CALLS, two of the six moves toward A (refused by rule 1); twice
+load { 10.40 11.93 11.28 }
+main:   busy band, placeable=True: 18 options, round 41.6 s, of it bots 21.2 s
+load { 10.05 11.64 11.20 }
+branch: busy band, placeable=True: 18 options, round 53.3 s, of it bots 33.3 s
+load { 8.40 10.90 10.95 }
+main:   busy band, placeable=True: 18 options, round 43.4 s, of it bots 23.5 s
+load { 8.34 10.35 10.73 }
+branch: busy band, placeable=True: 18 options, round 55.1 s, of it bots 34.4 s
+# 26 options: CALLS as in round_time.py, none refused
+load { 5.58 8.07 10.71 }
+main:   busy band, placeable=True: 26 options (0 proposals refused), round 50.9 s, of it bots 20.2 s
+load { 5.62 7.61 10.37 }
+branch: busy band, placeable=True: 26 options (0 proposals refused), round 63.0 s, of it bots 32.7 s

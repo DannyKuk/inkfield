@@ -104,10 +104,12 @@ def play_round(arena: Arena, seed: int, record: bool = False) -> RoundResult:
     rng = random.Random(seed)
     bots: list[Bot] = []
     plans: dict[str, str] = {}
+    flanks = flank_lanes(arena, seed)
     for team in "AB":
         plans[team] = rng.choice(list(ROLES))
         for role in ROLES[plans[team]]:
-            bots.append(Bot(len(bots), team, role, arena.lanes[team][LANE_OF[role]]))
+            lane = flanks[team] if role == "flank" else arena.lanes[team][LANE_OF[role]]
+            bots.append(Bot(len(bots), team, role, lane))
             bots[-1].advance(rng.randint(0, 3) * arena.grid.cell_m)  # small spawn spread
     kills: list[Kill] = []
     frames: list = []
@@ -204,6 +206,20 @@ def play_round(arena: Arena, seed: int, record: bool = False) -> RoundResult:
         frames if record else None,
         shots if record else None,
     )
+
+
+def flank_lanes(arena: Arena, seed: int) -> dict[str, Lane]:
+    """Each team's flank lane this round: one draw per team from its own generator, so a team
+    without a second route plays the round's own dice as before."""
+    lanes = {team: arena.lanes[team][2] for team in "AB"}
+    if arena.flank_mix["A"] is None and arena.flank_mix["B"] is None:
+        return lanes
+    draw = random.Random(seed + 1)
+    for team in "AB":
+        u, mix = draw.random(), arena.flank_mix[team]
+        if mix is not None and u < mix.share:
+            lanes[team] = mix.alt
+    return lanes
 
 
 def _first(seen: tuple[float, Bot]) -> float:

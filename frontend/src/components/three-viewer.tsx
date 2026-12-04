@@ -69,7 +69,7 @@ function useHeight(fallback: number) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const measure = () => setHeight(el.getBoundingClientRect().height || fallback);
+    const measure = () => setHeight((was) => el.getBoundingClientRect().height || was); // 0 while hidden: keep the last height
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
@@ -89,7 +89,11 @@ function useStripBottom(rootRef: React.RefObject<HTMLElement | null>, full: bool
       setBottom(0);
       return;
     }
-    const measure = () => setBottom(Math.max(0, Math.ceil(strip.getBoundingClientRect().bottom - root.getBoundingClientRect().top)));
+    const measure = () => {
+      const top = root.getBoundingClientRect();
+      if (!top.width && !top.height) return; // hidden (the editor is open): its top is the window's, not the model's
+      setBottom(Math.max(0, Math.ceil(strip.getBoundingClientRect().bottom - top.top)));
+    };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);

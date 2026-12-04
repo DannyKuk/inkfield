@@ -465,7 +465,7 @@ test("only the controls take clicks: the boxes around them let drags through to 
 test("the camera fit keeps the map out from under the stage strip, and the sheets still start below the toolbar only", () => {
   const strip = document.createElement("nav");
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    const rect = this === strip ? { top: 28, bottom: 120 } : this.hasAttribute("data-look") ? { top: 20, bottom: 600 } : {};
+    const rect = this === strip ? { top: 28, bottom: 120 } : this.hasAttribute("data-look") ? { top: 20, bottom: 600, width: 800, height: 580 } : {};
     return { x: 0, y: 0, left: 0, right: 0, width: 0, height: 0, top: 0, bottom: 0, toJSON() {}, ...rect };
   });
   const reported: { left: number; right: number }[] = [];
@@ -484,7 +484,7 @@ test("the camera fit keeps the map out from under the stage strip, and the sheet
 test("the fit holds still when the strip card shrinks again (a progress bar goes), and lets go when the strip leaves the model", () => {
   const bottoms = new Map<Element, number>();
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    const rect = bottoms.has(this) ? { top: 28, bottom: bottoms.get(this)! } : this.hasAttribute("data-look") ? { top: 20, bottom: 600 } : {};
+    const rect = bottoms.has(this) ? { top: 28, bottom: bottoms.get(this)! } : this.hasAttribute("data-look") ? { top: 20, bottom: 600, width: 800, height: 580 } : {};
     return { x: 0, y: 0, left: 0, right: 0, width: 0, height: 0, top: 0, bottom: 0, toJSON() {}, ...rect };
   });
   const tall = document.createElement("nav");
@@ -506,4 +506,36 @@ test("the fit holds still when the strip card shrinks again (a progress bar goes
 test("without a strip over the model (stacked layout) the fit clears the toolbar only", () => {
   render(<ThreeViewer runId="r1" layout={LAYOUT} />);
   expect(screen.getByTestId("scene")).toHaveAttribute("data-frame-top", "48");
+});
+
+test("the strip band survives the model being hidden and shown again (the editor opening and closing)", () => {
+  let hidden = false;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const rect = this === strip ? { top: 28, bottom: 120 } : this.hasAttribute("data-look") ? (hidden ? {} : { top: 20, bottom: 600, width: 800, height: 580 }) : {};
+    return { x: 0, y: 0, left: 0, right: 0, width: 0, height: 0, top: 0, bottom: 0, toJSON() {}, ...rect };
+  });
+  const strip = document.createElement("nav");
+  const observers: (() => void)[] = [];
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private readonly callback: () => void) {}
+      observe() {
+        observers.push(this.callback);
+      }
+      disconnect() {}
+    },
+  );
+  render(
+    <StripContext.Provider value={{ el: strip, set: () => {} }}>
+      <ThreeViewer runId="r1" layout={LAYOUT} />
+    </StripContext.Provider>,
+  );
+  expect(screen.getByTestId("scene")).toHaveAttribute("data-frame-top", "108");
+  hidden = true;
+  act(() => observers.forEach((cb) => cb()));
+  expect(screen.getByTestId("scene")).toHaveAttribute("data-frame-top", "108");
+  hidden = false;
+  act(() => observers.forEach((cb) => cb()));
+  expect(screen.getByTestId("scene")).toHaveAttribute("data-frame-top", "108");
 });

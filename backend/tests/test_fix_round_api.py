@@ -354,6 +354,8 @@ def test_no_safe_change_has_no_cards_and_is_skipped(client: TestClient) -> None:
     assert (ask["round"], ask["round_kind"]) == (4, "structure")
     assert (ask["problem"], ask["options"], ask["retry"]) == ("no_safe_change", [], None)
     assert ask["question"] == "No safe change found in this round"
+    assert ask["tried_more"] == 2 and len(ask["tried"]) == 5
+    assert set(ask["tried"][0]) == {"idea", "code", "reason"}
     assert (ask["skip"], ask["stop"]) == ("skip", "stop")
     body = {"interrupt_id": ask["interrupt_id"], "answer": "retry"}
     assert_error(client.post(f"/runs/{run['id']}/answer", json=body), 422, "invalid_answer")

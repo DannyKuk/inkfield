@@ -83,6 +83,14 @@ interface CardContext {
   today?: TodayPlay | null;
 }
 
+/** An idea the agent tried that made no card: the change and why, both in plain words. */
+export interface TriedIdea {
+  idea: string;
+  /** Why, as a short code for tests and logs; show `reason`. */
+  code: string;
+  reason: string;
+}
+
 /** What the run waits on at the end of a fix round; answer with an option id, `skip`, `stop` or `retry`. */
 export interface FixRoundQuestion extends Question, CardContext {
   kind: "fix_round";
@@ -102,6 +110,10 @@ export interface FixRoundQuestion extends Question, CardContext {
   retry: string | null;
   /** Set by stub rounds only: says the problem is made up. */
   sample?: string | null;
+  /** The first ideas that made no card; missing on a question from before they were kept. */
+  tried?: TriedIdea[];
+  /** Ideas past the listed ones. */
+  tried_more?: number;
 }
 
 /** The Openings step after the fix rounds: a low fence per open gap; answer a card's id or `skip`. */

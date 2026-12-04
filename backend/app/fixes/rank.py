@@ -235,6 +235,8 @@ class BotRound:
         self.workers = DEFAULT_WORKERS if workers is None else workers
         self.options: list[Option] = []
         self.proposals = 0
+        self.last_refused: list[ActionRefused | None] = []  # per proposal of the latest `test`
+        self.repeat_of: dict[int, int] = {}  # a proposal's layout already played: under which
         self._retested: set[int] = set()  # proposals a re-test already played
         self._failing: dict[str, int] = {}  # by layout JSON, from validation: no second check
         self._pairs: dict[str, float] = {}  # by layout JSON: pairs a play needed per round asked
@@ -300,6 +302,11 @@ class BotRound:
         return SEED + self.round_no * _SEED_STEP
 
     @property
+    def retested(self) -> frozenset[int]:
+        """The proposals a re-test played."""
+        return frozenset(self._retested)
+
+    @property
     def large_map(self) -> bool:
         """A map where one rules check can take seconds: no snap, validation in the pool."""
         return self._snaps_off
@@ -317,10 +324,11 @@ class BotRound:
         round (the same change proposed twice) are not played again. `exact`: played as given,
         with no variants and no snap."""
         refusals: list[str | None] = []
+        errors: list[ActionRefused | None] = []
         todo: list[
             tuple[int, int, list[FixAction], Layout, float, list[RuleResult], str | None]
         ] = []
-        seen = {o.layout.model_dump_json() for o in self.options}
+        played_as = {o.layout.model_dump_json(): o.proposal for o in self.options}
         before, round_no, before_results = self.before, self.round_no, self.before_results
         check = self._checked(proposals, exact) if self._large else self._check
         found: list[tuple[list[Version], Snapped | None] | str] = []
@@ -329,20 +337,24 @@ class BotRound:
             try:
                 first, rules = validated(before, round_no, actions, before_results, check)
                 if first == before:
-                    raise ActionRefused("changes nothing")
+                    raise ActionRefused("changes nothing", "no_change", "it would change nothing")
             except SpotRefused as error:
                 if not (self._snaps_off or exact):
                     to_snap[k] = (actions, error)
                 found.append(str(error))
+                errors.append(error)
                 continue
             except ActionRefused as error:
                 found.append(str(error))
+                errors.append(error)
                 continue
             vary = [] if exact else variants(before, round_no, actions, before_results, check=check)
             found.append(([(actions, first, rules), *vary], None))
+            errors.append(None)
         for k, (got, vary) in self._snaps(to_snap).items():
             if isinstance(got, Snapped):
                 found[k] = ([(got.actions, got.layout, got.rules), *vary], got)
+                errors[k] = None
         for entry in found:
             number = self.proposals
             self.proposals += 1
@@ -353,13 +365,16 @@ class BotRound:
             versions, moved = entry
             for version, (acts, layout, rules) in enumerate(versions):
                 key = layout.model_dump_json()
-                if key not in seen:
-                    seen.add(key)
+                if key in played_as:
+                    self.repeat_of.setdefault(number, played_as[key])
+                else:
+                    played_as[key] = number
                     self._failing[key] = failing_must(rules)
                     note = moved.note_for(acts) if moved else None
                     todo.append(
                         (number, version, acts, layout, change_cost(before, acts), rules, note)
                     )
+        self.last_refused = errors
         layouts = [t[3] for t in todo]
         played = self._play("testing", layouts, self._first_seed, self.rounds_per_side, on_progress)
         self.options += [

@@ -64,7 +64,7 @@ test("shows the totals, the groupings and the latest calls", async () => {
   expect(within(totals).getByText("$0.0079")).toBeInTheDocument();
   expect(within(totals).getByText("7")).toBeInTheDocument();
   expect(within(totals).getByText("7,000")).toBeInTheDocument();
-  expect(screen.getByText("eval-fix-memory")).toBeInTheDocument();
+  expect(screen.getByTitle("eval-fix-memory")).toHaveTextContent("eval-fix…");
   expect(screen.getByText("fix round 1")).toBeInTheDocument();
   expect(screen.getByText("JevRefused (refused)")).toBeInTheDocument();
   expect(screen.getByText("2026-12-03 08:00:00")).toBeInTheDocument();

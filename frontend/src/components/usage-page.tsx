@@ -13,7 +13,8 @@ import {
 } from "@/lib/usage";
 
 const SHEET = "rounded-sm border border-foreground bg-card shadow-sheet p-4";
-const CELL = "px-2 py-1 text-right tabular-nums first:text-left";
+const CELL = "whitespace-nowrap px-2 py-1 text-right tabular-nums first:text-left";
+const shortId = (id: string) => (id.length > 12 ? `${id.slice(0, 8)}…` : id);
 
 type State = { kind: "loading" } | { kind: "off" } | { kind: "error"; message: string } | { kind: "ok"; report: UsageReport };
 
@@ -96,7 +97,9 @@ function Report({ report }: { report: UsageReport }) {
           <tbody>
             {report.by_run.map((r) => (
               <tr key={`${r.run_id}/${r.tag ?? ""}`} className="border-b border-border/50">
-                <td className={`${CELL} font-mono`}>{r.run_id}</td>
+                <td className={`${CELL} font-mono`} title={r.run_id}>
+                  {shortId(r.run_id)}
+                </td>
                 <td className={`${CELL} text-left`}>{r.tag ?? "-"}</td>
                 <td className={`${CELL} text-left`}>{r.source}</td>
                 <NumberCells row={r} />
@@ -147,7 +150,9 @@ function Report({ report }: { report: UsageReport }) {
             {report.latest.map((c, i) => (
               <tr key={i} className="border-b border-border/50">
                 <td className={CELL}>{c.at.replace("T", " ").replace("Z", "")}</td>
-                <td className={`${CELL} font-mono`}>{c.run_id}</td>
+                <td className={`${CELL} font-mono`} title={c.run_id}>
+                  {shortId(c.run_id)}
+                </td>
                 <td className={`${CELL} text-left`}>{c.tag ?? "-"}</td>
                 <td className={`${CELL} text-left`}>{c.model}</td>
                 <td className={CELL}>{c.prompt_tokens}</td>
@@ -220,7 +225,7 @@ function SpendLine({ days }: { days: Group[] }) {
 
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className={`${SHEET} overflow-x-auto`}>
+    <section className={`${SHEET} max-h-[30rem] overflow-auto`}>
       <h2 className="mb-2 font-heading text-lg">{title}</h2>
       {children}
     </section>

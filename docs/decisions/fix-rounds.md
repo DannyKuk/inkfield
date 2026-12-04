@@ -504,7 +504,7 @@ The draft's measurements behind choices 2 and 3 (2026-11-30, before #419; not te
 
 Scene barriers on row 2: main adds one across (35.13, 5.22)–(34.02, 6.42); read without fences they are the 4 lines of the map as drawn, the same as rule 9's.
 
-**What changes.** A sweep of the 4 samples, every layout fixture, #260's slanted outline and the 301 maps of `test_border_reference.py`, each as drawn, after each single card, and after each second card (1631 maps): only seed 59 changes (rows 2, 4, 5 and the two-fence orders of row 2). No layout fixture has an approved fence, and the recorded runs keep the openings open (or end the step with Fence all), so every recorded run and sample is unchanged and nothing needs re-recording. Luna isn't part of the Openings step either way.
+**What changes.** A sweep of the 4 samples, every layout fixture, #260's slanted outline and the 301 maps of `test_border_reference.py`, each as drawn, after each single card, and after each second card (1631 maps): only seed 59 changes (rows 2, 4, 5 and the two-fence orders of row 2). No layout fixture has an approved fence, and the recorded runs keep the openings open (or end the step with Fence all), so every recorded run and sample is unchanged and nothing needs re-recording. Luna isn't part of the Openings step either way. With the prototype in place, `test_fences.py`, `test_border*.py` and `test_pipeline_routing.py` pass unchanged (155 tests).
 
 **Choices for the user.**
 1. *The scene's barriers and the check report's `barriers` read the lines without fences too.* Recommended: the issue asks the scene and rule 9 to agree on this closing. The alternative is cards only, with the scene's barrier across the sealed slit left as it is.

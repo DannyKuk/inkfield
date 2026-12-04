@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Toggle } from "@/components/ui/toggle";
+import { WalkerMarker } from "@/components/walker-marker";
 import type { Check, Playtest, RunEvent, RunVersion } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import { pooledLean, withBotsRule } from "@/lib/fix-round";
@@ -303,7 +304,14 @@ function PlanDrawing({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <Map2d layout={layout} rules={check?.rules} killZones={killZones} selected={picked} onSelect={onPick} />
+      <Map2d
+        layout={layout}
+        rules={check?.rules}
+        killZones={killZones}
+        selected={picked}
+        onSelect={onPick}
+        overlay={<WalkerMarker size={layout.size_m} />}
+      />
       <MapLegend
         killZones={zonesShown}
         fences={layout.covers.some((cover) => cover.fence)}

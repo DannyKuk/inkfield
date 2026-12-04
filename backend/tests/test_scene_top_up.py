@@ -121,3 +121,13 @@ def test_equal_distance_ground_goes_to_the_first_point_in_grid_order():
     tie = np.array([[0.0, 0.0], [10.0, 0.0]])
     assert _next_spot(_AnyGround(), tie, placed, "crate", CRATE)["x"] == 0.0
     assert _next_spot(_AnyGround(), tie[::-1], placed, "crate", CRATE)["x"] == 10.0
+
+
+@pytest.mark.parametrize("sample", ["dig" + "ital", "whiteboard"])
+def test_the_other_samples_are_topped_up_to_the_wanted_count_too(sample):
+    text = (FIXTURES / f"{sample}-sketch.layout.json").read_text()
+    layout = Layout.model_validate(json.loads(text))
+    place = Placement(layout, THEME)
+    added = top_up(layout, place, [ONE], THEME)
+    assert len(added) == MIN_PROPS - 1
+    assert all(place.check(a["name"], a["params"]).allowed for a in added)

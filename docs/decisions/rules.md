@@ -258,6 +258,50 @@ Sweeps (2026-12-01): 1500 random loose outlines, as drawn and with a 6 m cover n
   - Case 11 with fences moved in (row F4): at 0.84 m the left fence shuts off the strip between it and the wall, so 3 → 2. At 0.85, 0.86 and 0.95 m: 6, 7, 7 → 5, 6, 6.
 - **Speed** (rule 9, one run each under the machine-wide lock, main with #496 and #500 → after): paper 13 → 28 ms, open 0.41 → 0.56 s, dense 0.52 → 0.76 s, walls 0.97 → 1.30 s, band 7.6 → 8.5 s. The three 0.1 m grids are built only when a gap counts.
 
+### Every narrow place between two obstacles is shut (#521)
+
+**Proposed, waiting for the user's OK.** Nothing is built yet; the numbers come from a prototype on main.
+
+**Problem.** Rule 9 shuts a closed seam (under 0.5 m) only where it is a pair's narrowest place, and none where a pair touches (`find_gaps` keeps one gap per pair; `_slits` skips places under 0.5 m). A second place under 0.5 m between the same two obstacles stays open on the 0.1 m walk grid, so floor behind it counts as reached, or as deeper than a nook. Example: a U-shaped cover with one arm on a wall and the other 0.4 m short. The arm on the wall touches, so the pair has no seam at all; the walk grid lets people through the 0.4 m slot, and the extra point on the pocket's floor gives a 1.0 m "passage" inside the sealed pocket.
+
+**Proposed rule.** Between any two obstacles (also two that touch, each part of a fenced wall on its own), every place narrower than 0.5 m is shut, not only the narrowest: every line from a corner or wall end of one to the nearest point of the other that is under 0.5 m (rounded to 0.1 m as widths are), open as any gap is (not through a third wall or cover), and not running along either of the two. The walk test and the floor-nobody-reaches test both read the extra shut lines. Nobody fits through any of them, so this only removes ways that needed squeezing through less than 0.5 m.
+
+**Rejected:**
+- *Shut them only in the floor-nobody-reaches test:* fixes the U rows but not `sealed-slit-into-strip`, where the second end of the 0.25 m strip has to be shut for the walk test to see a nook.
+- *A coarser walk grid, so slots under 0.5 m close by themselves:* the 0.1 m cell is there so a 0.5 m passage at any angle keeps floor on it; cells big enough to close every 0.4 m slot also close some 0.5 to 0.6 m ones, which are open passages.
+
+**Cases** (prototype on main; counts are rule 9's markers; every row also reads the same turned, reversed, shuffled and shifted, and under 3 nudges of 1 to 3 ulps):
+
+| Case | Drawing | Main | Proposed | Why |
+|---|---|---|---|---|
+| `sealed-u-seam-0.4` | U cover (x 16-21) on the top wall, left arm on it, right arm 0.4 m short, extra point on its floor | 1, (18.5, 1.7) | 0 | the touching pair now has its 0.4 m slot shut: the pocket is sealed |
+| right arm 0.3 m, 0.23 m short | the same | 1 | 0 | as above |
+| `sealed-u-arms-off-0.4` | both arms 0.4 m short | 1 | 0 | both slots shut, not only the pair's narrowest |
+| arms 0.3 and 0.4 m short | | 1 | 0 | as above |
+| `sealed-slit-into-strip` | 0.65 m alley between a wall and a 3 m crate, a 0.6 m pocket at its top, closed by a 0.2 m seam and a 0.25 m strip | 1, (10.1, 3.6) | 0 | both ends of the 0.25 m strip shut: the pocket past the pair's one gap (at the alley's top, where the parallel faces' tie puts it) is a nook. But see the control: the alley itself is a dead end |
+| `sealed-slit-into-strip-lane` | the same with a 5 m crate (the alley is a lane) | 1, (10.1, 3.6) | 1, the same | not fixed: across a lane 2 m or longer a gap is never a nook (#190's rule), see the question below |
+| control: the alley's top filled solid | the same alleys with a cover over the pocket, no seams | 1 at the alley's mouth (3 m and 5 m crate) | the same | a narrow dead-end alley counts at its mouth, as a closet does |
+| `touch-tilted-crate` | crate standing tilted on one corner in a U; its 1.6 m slot by the floor | 1, (17.1, 12.6) | **0** | the crate's lower corner is 0.37 m off the U's floor; with that shut, the floor past the slot is a strip 0.37 m tall: a nook. The same with the crate 1 mm or 5 cm up or the U in pieces; 15 cm up (0.52 m) still 1 |
+| `sealed-u-slit-0.45` | right arm 0.45 m short (a 0.5 m slit into the pocket) | 1 | 1 | must stay: a dead end people reach |
+| `sealed-u-arms-off-0.6` | both arms 0.6 m short | 1 | 1 | must stay |
+| `sealed-u-door` | a 1.0 m door in the U's floor | 2 | 2 | must stay |
+| a door in a wall into a U pocket | wall at y 10 with a 1.0 m door, a 7 x 3 m U below it, arms 0.4/0.4 or 0/0.3 m short | 1 at the door | 1 | must stay: the slots are shut, the door still leads into a dead end |
+| a door between reached floor | a wall across the room with a 1.0 m door, a crate 0.3 m off the wall 0.5 m from the jamb; one reaching under the door; crates on both sides of the mouth | 1 at the door | 1 | must stay: the new shut lines run beside the door, not across it |
+
+**Drawn maps that change** (searched as #497: the cases table, 14 committed layouts, the cap maps, 750 random maps in each of three families, 1500 loose outlines):
+- Cases table: the three rows above go 1 → 0 and pass (`MAIN_WRONG` keeps only the lane row), and `touch-tilted-crate` goes 1 → 0 (needs the user's OK).
+- Committed layouts: none. Cap maps: city, open, dense, band unchanged; walls 207 → 206 (a 0.49 m gap from a crate corner into the wedge between two crossing walls, whose other way out is a 0.21 m slot).
+- Random maps: 26 of 750, 35 of 750 snapped, 27 of 750 with markers inside; each loses one marker, except 4 where a marker moves to another gap of the same opening. Loose outlines: 14 of 1500, each one marker fewer. None gains a marker.
+- Hand-checked 11 (r40, r79, r86, r125, r600, s96, s318, loose282, loose883, the walls cap, the cases rows): every one is a strip under 0.5 m between two faces (a crate beside a wall, a stroke beside the outline, a wall drawn twice) that main shut at one end only; with both ends shut the gap beside it leads into a nook or into floor nobody reaches. No door between reached floor was lost.
+- Pinned tests (border, map area, fence cards, rule 9 suites; 2292 pass on main): besides the cases rows above, `test_rule9_open_edge` changes. Case 11 with fences moved in 0.85, 0.86, 0.95 m reads 5, 6, 6 → 3, 4, 4 (fenced and plain covers alike: each fence's end now shuts a 0.25 m seam, so the 0.45 m strip behind it is nobody's floor, as at 0.84 m since #497); the fence-end notch with the first crate 4 → 3; one fence-end cover case reads 1 fenced and 0 as plain covers (they agree on main); two cases crash in the walk test's cluster code (a cluster of one cell gives `ConvexHull` too few points), which the build must guard.
+
+**Speed** (rule 9, under the machine-wide lock, main against the prototype back to back): band 8.7 / 8.6 s → 11.9 / 11.8 s (the prototype measures every pair's corners again: 3.3 s, finding nothing there); the other cap maps the same or faster. The build should reuse the corner distances `find_gaps` already measures instead of measuring them again; with rule 9 at 8.6 s and the whole check's budget 15 s, the build measures band again before merging.
+
+**Questions for the user:**
+1. `touch-tilted-crate` 1 → 0: the slot past the tilted crate leads only into a strip 0.37 m tall, now shut where the crate's corner meets the floor. Accept 0 (recommended: the same as the crate 1 mm or 5 cm up), or keep 1.
+2. The two `sealed-slit-into-strip` rows expect 0, but the same alleys with their top filled solid read 1 at the alley's mouth (a narrow dead end people reach, like a closet). With every seam shut the 3 m crate reads 0 and the 5 m crate (a lane: a gap across a lane is never a nook) still 1. Options: (a, recommended) re-pin both rows to 1, as the solid alleys read, and open a follow-up so the 3 m row's marker sits at the alley's mouth (where the alley's one gap lands is a tie between parallel faces); until then the 3 m row, reading 0 with this rule, is the expected failure; (b) keep both at 0 and open a follow-up for a gap at a lane's dead end; (c) keep the lane row an expected failure and decide later.
+3. The fence rows of case 11 (5, 6, 6 → 3, 4, 4) and the notch row (4 → 3): accept (recommended: the strips behind the fences are under 0.5 m wide at both ends now), or keep them as they are.
+
 ## Running all rules
 
 `app.rules.base.check(layout)` runs every rule in rule-number order on one shared context, so grids and sight fields are built once. It takes about 30 ms on both samples (the first call included), checked by a test that asserts the first call and the best of 3 warm calls under 200 ms.

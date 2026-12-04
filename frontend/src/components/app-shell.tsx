@@ -22,7 +22,10 @@ export function AppShell({
   history,
   tray,
   takeover,
+  notice,
 }: {
+  /** In the header, before New map: the run's sample-data marker. */
+  notice?: React.ReactNode;
   /** The stage strip, top centre. */
   timeline: React.ReactNode;
   /** The 3D model; it fills the run view and is never mounted without WebGL. */
@@ -65,6 +68,7 @@ export function AppShell({
   return (
     <div className="flex h-dvh flex-col">
       <SiteHeader>
+        {notice}
         <Link href="/" className={buttonVariants({ variant: "outline" })}>
           New map
         </Link>

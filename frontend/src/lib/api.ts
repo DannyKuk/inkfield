@@ -172,6 +172,10 @@ export interface Run {
   versions: RunVersion[];
   /** Every stage run so far, oldest first. */
   stages: RunStage[];
+  /** `stub`: the fix cards are a fixture, not checked against the map. */
+  fix_rounds: "stub" | "luna";
+  /** `replay`: the model answers are recorded ones. */
+  model_mode: "live" | "record" | "replay";
 }
 
 /** A point in metres (layout contract: origin top-left, y down). */

@@ -1339,3 +1339,12 @@ def test_the_marker_limit_follows_the_drawing_not_the_photo(frame_w: int, marker
         _white(lambda p: (_box(p, x, 200, frame_w, 600), _draw_a(p, x + 40, 500, 90)))
     )
     assert len(reading.marker_candidates) == markers
+
+
+def test_a_tall_drawing_on_a_portrait_page_keeps_a_part_over_the_cutout_size_as_walls() -> None:
+    """A tall drawing's long side is its height: the limit still stays under the cutout size."""
+    page = np.full((1500, 1125), 255, np.uint8)
+    _box(page, 200, 100, 725, 1300)
+    _stroke(page, 400, 600, 515, 603)  # 115 px: 0.102 of the width, no letter
+    reading = read_sketch(page)
+    assert len(reading.walls) == 5 and not reading.marker_candidates and not reading.cutouts

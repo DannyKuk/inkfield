@@ -13,6 +13,7 @@ ROOMY = 0.3  # the inside must fill this share of the bounding box to count as a
 LETTER_ROOMY = 0.35  # ... and a small part with a roomier inside than this is not a letter
 CUTOUT_MAX = 0.10  # a part smaller than this may be a letter: it is cut out for the letter question
 MARKER_OF_DRAWING = 0.09  # the marker limit as a share of the drawing's long side, if larger
+MARKER_CAP = 0.09  # ... but never over this share of the width: a blob must stay under the cutout
 SPECK = 0.015  # parts under this share of the width (dust, a nick) are not the drawing
 SECOND_LOOP = 0.05  # of the bounding box: a small shape with a second loop this big ...
 LOOPS_FILL = 0.65  # ... whose loops fill less of its box than this is a symbol (a B), not a cover
@@ -103,7 +104,7 @@ def marker_max(parts: list[Part], width: int) -> float:
         max(p.x + p.w for p in boxes) - min(p.x for p in boxes),
         max(p.y + p.h for p in boxes) - min(p.y for p in boxes),
     )
-    return max(MARKER_MAX, MARKER_OF_DRAWING * reach / width)
+    return min(MARKER_CAP, max(MARKER_MAX, MARKER_OF_DRAWING * reach / width))
 
 
 def classify(

@@ -367,7 +367,11 @@ def _range(section: str, lo: str, hi: str, unit: str = " m") -> str:
 
 
 def _limit(kind: str) -> str:
-    piece = f"pieces left at least {_g(_CONFIG['wall_piece']['min_length_m'])} m"
+    wall_piece = _CONFIG["wall_piece"]
+    piece = (
+        f"pieces left at least {_g(wall_piece['min_length_m'])} m where they touch another wall, "
+        f"{_g(wall_piece['alone_min_length_m'])} m standing alone"
+    )
     return {
         "add_cover": "sides "
         + _range("add_cover", "min_side_m", "max_side_m")

@@ -27,7 +27,7 @@ def run(name: str, tmp_path: Path, **kw) -> FixRun:
     return fix_run(load_map(name), replay_settings(data_dir=tmp_path / "data"), **kw)
 
 
-PAPER_COST, NO_COVER_COST, X_NEAR_B_COST = 0.014112, 0.022232, 0.009879
+PAPER_COST, NO_COVER_COST, X_NEAR_B_COST = 0.014112, 0.023658, 0.009879
 
 
 def in_band(step: Step) -> bool:
@@ -89,18 +89,18 @@ def test_no_cover_on_a_is_fair_after_adding_covers_and_two_walls(tmp_path):
     done = run("no-cover-a", tmp_path)
     steps = done.steps
     assert all(s.failing == [] for s in steps)
-    assert [round(s.gap, 1) for s in steps] == [40.6, 40.6, 40.6, 20.5, 1.5]
+    assert [round(s.gap, 1) for s in steps] == [40.6, 40.6, 40.6, 20.5, 1.9]
     assert steps[1].problem == steps[2].problem == "no_safe_change"
     assert steps[3].approved == steps[3].cards[0] and steps[3].approved.startswith(
         "Add 2 low covers 1.6 x 1.6 m: "
     )
     assert steps[4].approved == steps[4].cards[0] and steps[4].approved.startswith(
-        "Add a 9 m wall, "
+        "Add a 7.2 m wall, "
     )
-    assert len(steps[4].cards) == 2
+    assert len(steps[4].cards) == 1
     assert steps[-1].goal_met and in_band(steps[-1])
     assert (done.status, done.note) == (RunStatus.DONE, None)
-    assert sum(s.requests for s in steps) == 25
+    assert sum(s.requests for s in steps) == 26
     assert_cards_say_their_chips(done)
     assert done.cost_usd == pytest.approx(NO_COVER_COST, abs=1e-6)
 

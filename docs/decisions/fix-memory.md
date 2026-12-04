@@ -122,7 +122,7 @@ The code is `backend/app/memory/lookup.py`, `FixMemory.similar` and the `fix_mem
 - **The eval's own maps** are left out with `FixMemory(..., exclude_map_ids=...)`; the app leaves it empty, so the same drawing in another run is shown.
 - **A failing lookup** (store, model, numbers) gives no section and one warning line, and the round goes on.
 - **The "After:" line** names the side that lost before the fix, the band when the play is not fair, and the must rules still failing: "After: the losing side won 81.9% (far); must rules still failing: rule 3, rule 9."
-- **Prompt files:** the section's wording is `prompts/fix_memory.md`; `prompts/fix_round.md` (now version 4) has the `{past_fixes}` slot in its request, after the map. The version is not part of the recording key (the request body is), so no re-record is needed.
+- **Prompt files:** the section's wording is `prompts/fix_memory.md`; `prompts/fix_round.md` (now version 5) has the `{past_fixes}` slot in its request, after the map. The version is not part of the recording key (the request body is), so no re-record is needed.
 
 ## Example cases (confirmed by the user, 2026-12-02)
 

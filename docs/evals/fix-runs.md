@@ -4,6 +4,16 @@ Whole runs through the graph with real Luna answers, recorded once and replayed 
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
+## The prompt names both wall-piece minimums (#624), no cover on A's round 4 re-recorded 2026-12-04
+
+Round 4's `shorten_wall` and `open_gap` lines say "pieces left at least 0.5 m where they touch another wall, 2 m standing alone" (it said "at least 0.5 m"), so every round-4 request has a new key. Only no cover on A reaches round 4 with those lines in a recorded run: its round 4 was asked again (4 live requests, **$0.005643**), the 3 recordings it replaced were deleted.
+
+| Run | Rounds, cards | Shares / gap | Requests | Ledger |
+|---|---|---|---|---|
+| No cover on A | cards 0 / 0 / 2 / 2 → 0 / 0 / 2 / 1; goal met in round 4 both times | gap 1.5 → 1.9 (round 3: 20.5 both) | 25 → 26 | $0.0222 → $0.0237 |
+
+Round 4 now adds a 7.2 m wall (before: a 9 m wall and one more card); the run still ends fair.
+
 ## Rule 3 at 0 s says "right from spawn B" (#556), X near B and no cover on A re-recorded 2026-12-03
 
 The rule's own sentence changed at 0 s ("An enemy sees spawn A right from spawn B (needs 5.0 s)" for "... reaches a spot that sees spawn A in only 0.0 s"), so each request that carried the old sentence got a new key. The paper run never carried it and replays unchanged. Only the missing requests were paid for: 14 for X near B, 2 for no cover on A; 19 recordings no longer asked for were deleted (12 that carried the old sentence, 7 that only the old runs requested).

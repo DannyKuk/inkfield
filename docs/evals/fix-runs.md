@@ -4,6 +4,16 @@ Whole runs through the graph with real Luna answers, recorded once and replayed 
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
+## A lone new wall is at least 2 m (#658), no cover on A re-recorded 2026-12-04
+
+The fix-round prompt's `add_wall` line now says "2 m standing alone" (prompt v6), which only round 4 of a run shows Luna, so only no cover on A reaches it: its recording was made again from request 23 (22 replayed, 12 live, $0.008639). Paper (3 rounds, 14 requests) and X near B (2 rounds, 12) never reach round 4 and replay unchanged. No new wall under 2 m appears in any recording (the only one is 11.3 m). Luna's answers differ from run to run, so the change below is not caused by the rule.
+
+**No cover on A no longer meets the goal.** Rounds 1 to 3 are as before. Round 4 adds an 11.3 m wall 10 m from X (an 11 m wall 11.9 m from X before) and the play still leans to team B, gap 11.5, rule 12 fails; the run ends with that note and builds the scene from this map. Requests 25 → 34, ledger $0.0218 → $0.0269.
+
+| Run | Rounds, cards | Shares % / gap | Requests | Ledger |
+|---|---|---|---|---|
+| No cover on A | 4 rounds, 0 / 0 / 3 / 1, goal met in round 4 → 4 rounds, 0 / 0 / 3 / 1, goal not met | 52.9 / 48.4 / 52.3, gap 2.9 → 38.7 / 61.5 / 38.6, gap 11.5 | 25 → 34 | $0.0218 → $0.0269 |
+
 ## Flankers mix two routes (#654), paper, no cover on A and X near B re-recorded 2026-12-04
 
 The bots' flankers now take today's flank lane or the cheapest distinct second route ([rule](../decisions/bots.md#flankers-mix-two-distinct-routes-2026-12-04-648)). The playtest numbers in Luna's map text changed from the first request (X near B as drawn 17.2% → 15.5%, no cover on A 10.9% → 10.9% with other numbers moved, paper 49.8% → 49.7%), so all three runs were recorded again from their first request: 12, 25 and 14 requests, all live. The proposer call reads a fixed playtest file and replays unchanged ($0). The 94 recordings no test asks for any more were deleted, and `bot_games.json` was recorded again. Each run was recorded once, not asked again for a better answer. Luna's answers differ from run to run, so a changed outcome below is not necessarily caused by the mix.

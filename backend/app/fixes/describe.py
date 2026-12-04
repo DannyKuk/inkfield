@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 from pydantic import ValidationError
 
-from app.fixes.actions import MAX_COVER_POINTS, ActionRefused
+from app.fixes.actions import MAX_COVER_POINTS, ActionRefused, lengthened
 from app.fixes.config import load_config
 from app.fixes.validate import check_change
 from app.layout import Layout, Point, Wall, over_a_cap
@@ -58,6 +58,7 @@ SCREEN_M = load_config()["validation"]["keep_out_m"] + 1.0  # just past a spawn'
 MAX_COVER_SIDE_M = load_config()["add_cover"]["max_side_m"]
 MAX_WALL_M = load_config()["add_wall"]["max_length_m"]
 MIN_WALL_M = load_config()["add_wall"]["min_length_m"]
+MIN_ALONE_M = load_config()["wall_piece"]["alone_min_length_m"]
 REFUSED = "a screen there would leave a narrow passage or be refused by validation"
 
 RuleNames = dict[int, tuple[str, str | None]]
@@ -373,7 +374,9 @@ class _Screens:
 
     def settle(self, line: Line) -> Line | None:
         """The screen as given, else the first run-on that passes; None when every one is refused.
-        When every run-on is longer than a wall may be, the first comes back unchecked."""
+        When every run-on is longer than a wall may be, the first comes back unchecked. A lone
+        one-piece screen under the alone minimum is grown to it first, as a round grows it."""
+        line = self._grown(line)
         if self.passes(line):
             return line
         options = _run_ons(line, self.index, self.ctx.section("passage_width"))
@@ -381,6 +384,18 @@ class _Screens:
         if options and not fits:
             return options[0]
         return next((o for o in fits if self.passes(o)), None)
+
+    def _grown(self, line: Line) -> Line:
+        walls = [(w.a, w.b) for w in self.ctx.layout.walls]
+        wall = (line[0], line[1])
+        if len(line) != 2 or lengthened(wall, walls) == wall:
+            return line
+        to_m = MIN_ALONE_M
+        while True:  # the printed tenths must still reach the minimum
+            ends = [_tenth(p) for p in lengthened(wall, walls, to_m)]
+            if dist(*ends) >= MIN_ALONE_M - 1e-9:
+                return ends
+            to_m += 0.1
 
     def passes(self, line: Line) -> bool:
         layout = self.ctx.layout

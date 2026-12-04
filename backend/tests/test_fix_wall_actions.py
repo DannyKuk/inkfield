@@ -90,7 +90,7 @@ def test_add_wall_appends_one_wall_at_the_end():
 def test_add_wall_length_is_one_to_twelve_metres(b, ok):
     raw = {"action": "add_wall", "a": [30, 20], "b": b}
     if ok:
-        applied(raw)
+        parsed(4, raw)  # a lone wall under 2 m is the round check's to refuse
     else:
         with pytest.raises(ActionRefused, match="action 0: a new wall must be 1.0 to 12.0 m long"):
             parsed(4, raw)

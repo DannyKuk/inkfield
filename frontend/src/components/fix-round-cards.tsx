@@ -264,7 +264,7 @@ export function FixRoundCards({
                     onPoint={point}
                     onApprove={() => onAnswer(option.id)}
                     onShowOnMap={
-                      onShowOnMap && (() => onShowOnMap({ id: option.id, label: option.label, layout: option.after }, i + 1))
+                      onShowOnMap && (() => onShowOnMap({ id: option.id, label: option.label, layout: option.after, before: option.before, actions: option.actions }, i + 1))
                     }
                   />
                 </li>
@@ -485,7 +485,7 @@ function OptionCard({
           )}
         </div>
         <figure className="flex flex-col gap-1">
-          <ChangeMap view={view} before={option.before} after={option.after} lanes={lines} />
+          <ChangeMap view={view} before={option.before} after={option.after} actions={option.actions} lanes={lines} />
           {view === "before" &&
             laneCaptions(lines).map((caption) => (
               <figcaption key={caption} className="text-xs text-muted-foreground">
@@ -528,18 +528,41 @@ const bar = (result: SideResult) => ({
 });
 
 function Fixes({ option, rules }: { option: FixOption; rules: Rules }) {
-  if (!option.fixes.length) {
-    return <p className="text-xs text-muted-foreground">Fixes no rule; it only moves the bots&apos; numbers.</p>;
-  }
+  const breaks = option.breaks ?? [];
   return (
-    <div className="flex flex-wrap items-center gap-2 text-xs">
-      <span className="text-muted-foreground">Fixes</span>
-      <ul aria-label="Rules this option fixes" className="flex flex-wrap gap-1.5">
-        {option.fixes.map((id) => (
-          <li key={id}>
-            <RuleChip id={id} rules={rules} look="ok" borderline={id === BOTS_RULE ? borderlineTip(option) : null} />
-          </li>
-        ))}
+    <div className="flex flex-col gap-1.5 text-xs">
+      {option.fixes.length ? (
+        <RuleRow label="Fixes" aria="Rules this option fixes">
+          {option.fixes.map((id) => (
+            <li key={id}>
+              <RuleChip id={id} rules={rules} look="ok" borderline={id === BOTS_RULE ? borderlineTip(option) : null} />
+            </li>
+          ))}
+        </RuleRow>
+      ) : (
+        <p className="text-muted-foreground">
+          {breaks.length ? "Fixes no rule." : "Fixes no rule; it only moves the bots' numbers."}
+        </p>
+      )}
+      {breaks.length > 0 && (
+        <RuleRow label="Breaks" aria="Rules this option breaks">
+          {breaks.map((id) => (
+            <li key={id}>
+              <RuleChip id={id} rules={rules} look="kind" note={rules.info.get(id)?.kind === "suggest" ? "suggestion" : id === BOTS_RULE ? "must" : rules.info.get(id)?.kind} />
+            </li>
+          ))}
+        </RuleRow>
+      )}
+    </div>
+  );
+}
+
+function RuleRow({ label, aria, children }: { label: string; aria: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-muted-foreground">{label}</span>
+      <ul aria-label={aria} className="flex flex-wrap gap-1.5">
+        {children}
       </ul>
     </div>
   );

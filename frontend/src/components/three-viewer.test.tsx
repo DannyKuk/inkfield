@@ -263,6 +263,17 @@ test("kill zones are on the model by default and the toggle hides them", () => {
   expect(screen.getByTestId("scene")).toHaveTextContent("no-overlay");
 });
 
+test("removed pieces replace the kill zones on the ink model while a card is previewed, and the zones come back", () => {
+  const removed = { covers: [[[2, 2], [4, 2], [4, 4], [2, 4]] as [number, number][]], walls: [] };
+  const { rerender } = render(<ThreeViewer runId="r1" layout={LAYOUT} killZones={ZONES} />);
+  expect(screen.getByTestId("scene")).toHaveTextContent("kill_zones");
+  rerender(<ThreeViewer runId="r1" layout={LAYOUT} killZones={null} removed={removed} />);
+  expect(screen.getByTestId("scene")).toHaveTextContent("removed_pieces");
+  rerender(<ThreeViewer runId="r1" layout={LAYOUT} killZones={ZONES} removed={null} />);
+  expect(screen.getByTestId("scene")).toHaveTextContent("kill_zones");
+  expect(screen.getByTestId("scene")).not.toHaveTextContent("removed_pieces");
+});
+
 test("without bot results there is no kill-zone toggle", () => {
   render(<ThreeViewer runId="r1" layout={LAYOUT} killZones={{ cell_m: 2, cols: 1, rows: 1, counts: [[0]] }} />);
   expect(screen.queryByRole("button", { name: "Kill zones" })).not.toBeInTheDocument();

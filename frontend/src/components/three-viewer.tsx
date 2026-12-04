@@ -10,7 +10,7 @@ import { Progress } from "@/components/ui/progress";
 import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { createApi, type KillZones, type Point, type RuleResult, type Scene } from "@/lib/api";
-import { buildInkModel, buildKillZones, disposeModel } from "@/lib/ink-model";
+import { buildInkModel, buildKillZones, buildRemovedPieces, disposeModel } from "@/lib/ink-model";
 import { DotLayer, NoteList } from "@/components/ink-notes";
 import { useReportClearance } from "@/lib/model-clearance";
 import { inkDots, inkNoteLines, type InkDot, type InkNoteLine } from "@/lib/ink-notes";
@@ -85,6 +85,7 @@ export default function ThreeViewer({
   layout = null,
   barriers = null,
   killZones = null,
+  removed = null,
   rules = null,
   pickedRule = null,
   onPickRule,
@@ -99,6 +100,8 @@ export default function ThreeViewer({
   /** The map's open-edge lines from the rule check (of the same layout version), drawn as fences the walker stops at. */
   barriers?: [Point, Point][] | null;
   killZones?: KillZones | null;
+  /** What a previewed fix card removes, drawn as red dashed outlines on the ink model. */
+  removed?: { covers: readonly (readonly Point[])[]; walls: readonly { a: Point; b: Point }[] } | null;
   /** The rule results of the same layout version: each failed rule with a place gets a dot on the model (and a line on the notes list where the Rules list is not on screen). */
   rules?: RuleResult[] | null;
   /** The rule picked in the rules sheet, and what a click on a dot or line does (the sheet's own pick). */
@@ -152,6 +155,13 @@ export default function ThreeViewer({
         ? buildKillZones(killZones, size ?? [killZones.cols * killZones.cell_m, killZones.rows * killZones.cell_m], palette.zone)
         : null,
     [killZones, size, palette.zone],
+  );
+  const gone = useMemo(() => (removed ? buildRemovedPieces(removed, palette.removed) : null), [removed, palette.removed]);
+  useEffect(
+    () => () => {
+      if (gone) disposeModel(gone);
+    },
+    [gone],
   );
   useEffect(
     () => () => {
@@ -291,7 +301,7 @@ export default function ThreeViewer({
         <div className="absolute inset-0">
           <ThreeScene
             model={model}
-            overlay={showZones ? zones : null}
+            overlay={onScreen === INK && gone ? gone : showZones ? zones : null}
             underlay={onScreen === INK && showSketch ? sketchFloor : null}
             dots={shownDots}
             dotBoxes={dotBoxes}

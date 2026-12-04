@@ -259,6 +259,19 @@ def test_two_spots_for_spawn_b_that_play_the_same_make_one_card(cfg, current, bo
     ]
 
 
+def test_a_card_that_only_adds_a_spawn_a_move_to_a_cheaper_card_is_dropped(cfg, current, bots):
+    score, _ = bots
+    spots = {(52.7, 18.7)}  # as proposed; the variants don't improve
+
+    score[0] = lambda layout: (3, 0.6) if layout.markers.spawn_b in spots else (5, 0.6)
+    script = answer(
+        proposal(spawn_move("b", 52.7, 18.7)),
+        proposal(spawn_move("b", 52.7, 18.7), spawn_move("a", 18.0, 28.0)),
+    )
+    out, _, _ = fix_round(cfg, current, [said(script)])
+    assert [c["label"] for c in out.options] == ["Move spawn B 6 m right"]
+
+
 def test_a_budget_stop_before_call_2_keeps_call_1s_cards(cfg, current, bots):
     score, _ = bots
     score[0] = lambda layout: (3, 0.6)

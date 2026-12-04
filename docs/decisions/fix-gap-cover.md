@@ -49,5 +49,5 @@ Rows 2 to 11 are on a 50 × 30 m room (walls from (5, 5) to (55, 35)), with a wa
 
 1. **Plug depth:** 0.5 m, the smallest change (chosen), not flush with the cover's far edge, as the hand-made 1.4 × 2.0 m filler. Both are valid on the live map.
 2. **Doors between two walls:** offered in round 3 (chosen: the user approves every card, and round 4 can still widen a door that was skipped), not left to round 4 alone. Refused when the door is the only way to X (row 8).
-3. **Rule 9's words:** round 3's message only at first (no re-record). Changed by #627: the rule's own text names cover everywhere (see above); the recordings that hold the old text miss until a paid re-record, which the user decides.
+3. **Rule 9's words:** round 3's message only at first (no re-record). Changed by #627: the rule's own text names cover everywhere (see above); the recordings that held the old text were re-recorded on 2026-12-04 (the paper run no longer meets the goal; see `docs/evals/fix-runs.md`).
 4. **When fillers play:** before call 1, so a filler that meets the goal saves the round's Luna calls (the live round 3 spent $0.0078) and a stopped call keeps their cards (chosen), not alongside call 1's proposals.

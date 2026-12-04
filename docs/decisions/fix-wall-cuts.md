@@ -92,9 +92,9 @@ An existing 30 m wall runs along y = 0. "Joined" is what the cut rule's code (`_
 
 ### Recorded runs
 
-- **On main no card changes.** No recorded answer has a new wall under 2 m: 22 new walls in the replayed recordings (shortest 2.94 m), 15 in the memory eval's (shortest 5.39 m), and none of the 53 the agent tried through `rule_check`. Variants change only a proposal's first action, and no lone new wall under 3 m is a first action (the 2.94 m wall is always second), so no recorded variant drops under 2 m either.
+- **When the rule was written, no card changed.** No recorded answer had a new wall under 2 m: 22 new walls in the replayed recordings then (shortest 2.94 m), 15 in the memory eval's (shortest 5.39 m), and none of the 53 the agent tried through `rule_check`. After #654's and this ticket's re-records the three runs have one new wall (11.3 m) and three 12.005 m walls refused by the 12 m cap; none under 2 m.
 - The 1.6 m card was in the recording made for #624 and #627: one round-4 answer of no cover on A put five lone 1.6 m walls (3.4 to 5 m from the nearest wall) across its three proposals. #634's re-record replaced it.
-- **Re-record:** the prompt's `add_wall` line now reads "length 1-12 m, 2 m standing alone" (built from config like the cut lines; prompt file version 5 to 6), so every round-4 request changes: paper round 4 (12 requests, $0.0083 in the recordings) and no cover on A round 4 (11, $0.0103); X near B ends in round 2. About $0.02 of Luna, with the user's OK. The memory eval's recordings are not replayed by the tests and are not re-recorded.
+- **Re-record:** the prompt's `add_wall` line now reads "length 1-12 m, 2 m standing alone" (built from config like the cut lines; prompt file version 5 to 6), so every round-4 request changes. After #654's re-record only no cover on A reaches round 4 (paper ends in round 3, X near B in round 2): 22 requests replayed, 12 live, $0.008639 of Luna, with the user's OK. The memory eval's recordings are not replayed by the tests and are not re-recorded.
 
 ### The user's answers (2026-12-04)
 

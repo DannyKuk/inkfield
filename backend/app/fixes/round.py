@@ -212,9 +212,9 @@ def run_fix_round(
         emit("ideas", 1.0, NOTHING_PLAYED)  # nothing was played: the ideas are all there is
     failing_now = outcome.failing_ids
     cards = [
-        card(i, o, before, failing_now)
+        card(i, o, before, failing_now, rules)
         for i, o in enumerate(
-            trimmed(distinct(best, failing_now), rules, failing_now)[:MAX_OPTIONS], 1
+            trimmed(distinct(best, failing_now, rules), rules, failing_now)[:MAX_OPTIONS], 1
         )
     ]
     shown = len(cards) >= MIN_OPTIONS

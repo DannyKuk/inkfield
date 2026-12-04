@@ -11,10 +11,10 @@ def box(w, h, m=0.5):
     return [{"a": list(p[i]), "b": list(p[(i + 1) % 4])} for i in range(4)]
 
 
-def crate(cx, cy, s):
+def crate(cx, cy, s, height="low"):
     h = s / 2
     pts = [[cx - h, cy - h], [cx + h, cy - h], [cx + h, cy + h], [cx - h, cy + h]]
-    return {"points": pts, "height": "low"}
+    return {"points": pts, "height": height}
 
 
 BASE = {"version": 1, "size_m": [60.0, 40.0], "theme": None, "outside": []}
@@ -35,6 +35,9 @@ MAPS = {
         "markers": {"spawn_a": [8.0, 10.0], "spawn_b": [8.0, 30.0], "objective": [54.0, 20.0]},
     },
 }
+# the same two maps with a full-height pillar instead of the crate
+MAPS["open-pillar"] = {**MAPS["open-crate"], "covers": [crate(19.0, 26.0, 1.0, "full")]}
+MAPS["one-door-pillar"] = {**MAPS["one-door"], "covers": [crate(50.0, 20.0, 1.5, "full")]}
 
 if __name__ == "__main__":
     for name, layout in MAPS.items():

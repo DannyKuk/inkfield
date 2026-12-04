@@ -5,6 +5,7 @@ import json
 import time
 
 import numpy as np
+import routes
 from routes import SEPARATION_M, candidates, islands, label_islands, second_route, share
 
 from app.bots.playtest import arenas
@@ -30,7 +31,10 @@ def main() -> None:
     p.add_argument("--sep", type=float, default=SEPARATION_M)
     p.add_argument("--t", type=float, default=0.04)
     p.add_argument("--all", action="store_true", help="list every island's route, not only the pick")
+    p.add_argument("--low", action="store_true", help="count low cover as islands too")
+    p.add_argument("--min-island", type=float, default=routes.MIN_ISLAND_M)
     a = p.parse_args()
+    routes.COUNT_LOW = a.low
     layout = Layout.model_validate_json(open(a.layout).read())
     if a.x:
         layout = at(layout, json.loads(a.x))
@@ -38,22 +42,23 @@ def main() -> None:
         for team in "AB":
             t0 = time.time()
             today = ar.lanes[team][2]
-            pick = second_route(ar, team, a.sep)
-            head = f"placement {k} team {team}: today {today.length_m:.1f} m, {len(islands(ar))} islands"
+            pick = second_route(ar, team, a.sep, a.min_island)
+            sizes = sorted(round(i.size_m, 1) for i in islands(ar))
+            head = f"placement {k} team {team}: today {today.length_m:.1f} m, islands {sizes} m"
             if pick is None:
                 print(f"{head}: no distinct alternative ({time.time() - t0:.1f} s)")
             else:
                 print(
                     f"{head}: best {pick.best.length_m:.1f} m (today's lane: {pick.same_as_today}), "
                     f"alt {pick.alt.length_m:.1f} m round island {describe(ar, pick.island)}, "
-                    f"{100 * pick.delta:+.1f} %, apart {pick.sep_m:.1f} m, share {100 * share(pick.delta, a.t):.0f} % "
+                    f"{100 * pick.delta:+.1f} %, apart {pick.sep_m:.1f} m ({pick.at_island_m:.1f} m at the island), share {100 * share(pick.delta, a.t):.0f} % "
                     f"at T={a.t} ({time.time() - t0:.1f} s)"
                 )
             if a.all:
-                for c in sorted(candidates(ar, team), key=lambda c: c.alt_cost):
+                for c in sorted(candidates(ar, team, a.min_island), key=lambda c: c.alt_cost):
                     print(
                         f"    island {describe(ar, c.island)}: alt {c.alt.length_m:.1f} m, "
-                        f"{100 * c.delta:+.1f} %, apart {c.sep_m:.1f} m"
+                        f"{100 * c.delta:+.1f} %, apart {c.sep_m:.1f} m ({c.at_island_m:.1f} m at the island)"
                     )
 
 

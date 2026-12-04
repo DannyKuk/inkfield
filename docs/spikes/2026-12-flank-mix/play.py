@@ -2,8 +2,8 @@
 
 Each round is played under every pair of the two teams' flank choices once; a round's choice for
 each team is a uniform draw from its own generator against the alternative's share, so any T reads
-the same rounds, and neighbouring X points share the draws. With --spread the arenas are #647's
-16 nudged versions (its spread.py on PYTHONPATH)."""
+the same rounds, and neighbouring X points share the draws. With --spread the arenas are the 16
+nudged versions of the spread prototype (its spread.py on PYTHONPATH)."""
 
 import argparse
 import copy

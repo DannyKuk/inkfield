@@ -1,12 +1,12 @@
 # Flankers mix two distinct routes: does the cliff go? (2026-12-04, #648)
 
-**Mostly. Mixing each team's flank route with its distinct alternative (T = 0.07) cuts the largest 0.25 m step on #641's grid from 11.4 to 3.9 points (3.5 at a second seed), with 2 of 144 steps at 3 or more instead of 40. Both steps left come from a crate near X that the rule doesn't count. The samples move by at most 0.4 points. Stacked with #647's spread it meets the criterion: the largest step on the grid is 2.9 points and none reaches 3 (the spread alone: 8.1, with 22 at 3 or more).**
+**Mostly. Mixing each team's flank route with its distinct alternative (T = 0.07) cuts the largest 0.25 m step on #641's grid from 11.4 to 3.9 points, with 2 of 144 steps at 3 or more instead of 40, so the criterion (no step above 3) is not met alone. Both steps left are real (3.1 and 3.5 at a second seed) and trace to A's long route switching sides of a low cover near X, a 4 m switch the rule treats as one route. The samples move by at most 0.4 points. Stacked with #647's spread it meets the criterion: the largest step on the grid is 2.9 points and none reaches 3 (the spread alone: 8.1, with 22 at 3 or more).**
 
 Bots only, no model calls. Prototype (`routes.py`, `play.py`), not the app's bots: production code is unchanged and only imported. Numbers are the spawn_a side's share over both arrangements. Settings are a fix round's re-test (seed 1250, 4000 rounds per side, the 4 placements), as in #641's sweep.
 
 ## The rule
 
-- **Island:** a group of cells a bot can neither walk nor see through: a wall, a full cover or ground off the map. Islands are 8-connected (two cells touching at a corner can't be walked between) and don't touch the sheet's edge. Low cover doesn't count: bots see over it, so passing a crate on either side is the same approach.
+- **Island:** a group of cells a bot can neither walk nor see through: a wall, a full cover or ground off the map. Islands are 8-connected (two cells touching at a corner can't be walked between), don't touch the sheet's edge, and are at least **4 m** long (the longer side of the box round their cells). Low cover doesn't count: bots see over it.
 - **Distinct:** two routes from a spawn to X are distinct when:
   1. they pass at least one island on different sides (the loop they make goes round it), and
   2. somewhere they are at least **6 m** apart (some point of one is 6 m from every point of the other).
@@ -14,7 +14,7 @@ Bots only, no model calls. Prototype (`routes.py`, `play.py`), not the app's bot
 - **How it's found:**
   - Each island gets a cut from its top cell straight up to the sheet's edge. A route's side of the island is whether it crosses the cut an odd number of times.
   - A distance field on two layers (cell, side) gives the cheapest route on each side exactly.
-  - Both routes are walked down the same two-layer field, so a route keeps its lane when the two swap places. In every arena measured, the cheaper side's lane was today's flank lane.
+  - Both routes are walked down the same two-layer field, so a route keeps its lane when the two swap places. Walked this way, today's side gave exactly today's flank lane in all 3992 pairs measured.
 - **Mix:** the alternative's share of rounds is 1 / (1 + exp(Δ / T)).
   - Δ is the alternative's extra cost over the cheapest, as a fraction of it. Both costs come from the field, not the walked lanes, which run about 5 % over.
   - Each round, each team draws once from its own generator (the round's seed + 1), and all its flankers take the drawn route.
@@ -28,17 +28,19 @@ Measured at the 4 placements. T = 0.07 for the shares.
 |---|---|---|
 | v2, A: 36 m west of the wall vs 53 m round its east end | the other side of the wall at y ≈ 37: 53.1–53.9 m, 12.4–12.8 m apart, +1.6 to +3.8 % | distinct, share 37–44 % |
 | v2, B: round the west vs the east end of the full cover | the other side of the full cover: 9.4–9.7 m apart, +0.9 to +2.7 % | distinct, share 40–47 % |
-| Two lines 1–3 m apart in one open area | open ground with a 1 m crate on A's line (`open-crate`): no island | none |
-| … the other side of one wall, a parallel corridor | v3, A, placement 1: the other side of the wall at y ≈ 42, 4.6 m apart, +1.1 % | none (under 6 m) |
-| … the other side of the crate near X (if low cover counted) | v3, A, placement 1: 4.3 m apart, +0.1 %; it would crowd out the 37 m route (+1.2 %) | none (low cover) |
+| Two lines 1–3 m apart in one open area | open ground, a 1 m crate on A's line (`open-crate`): no island | none |
+| … the same with a 1 m full-height pillar (`open-pillar`) | the pillar is under 4 m | none |
+| … a parallel corridor behind one wall | v3, A, placement 1: the other side of the wall at y ≈ 42, 4.6 m apart, +1.1 % | none (under 6 m) |
 | Only one way to X | X in a room with one 4 m door, a crate inside (`one-door`): no island | none: flank as today |
+| … the same with a 1.5 m pillar instead of the crate (`one-door-pillar`) | the pillar is under 4 m | none: flank as today |
 | Alternative 30 % costlier | paper sample, B: the other side of the wall block east of its spawn, 14.0–14.5 m apart, +27 to +37 % | distinct, share 0.5–2 % |
 
-What separates the near-copies from the real alternatives:
+Why these lines:
 
-- **Near-copies:** the wall-corridor and crate routes on v2, v3 and the whiteboard and arena drawings run 3.6 to 5.1 m apart.
-- **Real alternatives:** 9.4 m apart or more.
-- **In between:** the digital sample's B alternative (5.8–7.1 m, +13 %) straddles the 6 m line, but at +13 % it plays in about 13 % of B's rounds.
+- **6 m apart:** the near-copies on v2, v3 and the whiteboard and arena drawings (the other side of one wall in a parallel corridor, or of a crate) run 3.6 to 5.1 m apart; the real alternatives 9.4 m or more. The digital sample's B alternative (5.8–7.1 m, +13 %) straddles the line, but at +13 % it plays in about 13 % of B's rounds.
+- **4 m long:** without it, the pillar maps get a second route 12 m apart at +1.0 to +2.7 %. Their flank routes split before the door, north and south of the rush lane, and the pillar only labels the two (`results/cases-hand-built-no-floor.txt`). The smallest island on the measured maps is 6.5 m, so the line changes no pick there.
+- **No low cover:** counted as islands with no size line, the crate maps get the same kind of 12 m route (`results/cases-hand-built-no-floor.txt`); the walkthrough maps' crates are 3 to 4 m, right at the size line. On v2 and v3 counting them changes no pick (the 6 m line already drops the 4.3 m crate route, `results/cases-low-cover.txt`).
+- **Tried and dropped:** the 6 m measured where the routes pass the island. Near X both routes come close to the island X sits by, so the full cover's real alternative read 1.1 to 3.6 m there (`results/cases-all.txt`).
 
 ## The grid (`results/grid.jsonl`, `steps.py`, `table.py`)
 
@@ -69,7 +71,7 @@ At T = 0.07 (columns dx, rows dy, y down):
 | +1.00 | 66.0 | 65.3 | 64.6 | 63.6 | 63.3 | 63.8 | 63.9 | 63.3 | 63.4 |
 
 - **The steps that are left are real, not dice.** From T = 0.04 up, the steps of 3 points or more are the same 2 pairs (only the second at T = 0.1), and seed 1350 gives 3.1 to 3.5 at them (`results/grid-seed1350.jsonl`). At T = 0.07 they are (+0.50, −0.50) → (+0.75, −0.50): 3.3 / 3.1 at the two seeds, and (+1.00, −0.25) → (+1.00, 0): 3.9 / 3.5.
-- **Both are the crate near X.** With today's bots, swapping in only the flank lanes carries each whole step (`results/lanes-swapped.txt`). Within a side, A's long route switches from one side of the low cover at x 44.8–47.3, y 32.6–35.5 to the other: 3.6 to 4.3 m, a 2 to 4 m change in length, at 2 placements (`same_side.py`, `results/same-side.txt`). The rule leaves low cover out on purpose (see the cases), so this switch is still a small cliff.
+- **Both trace to the crate near X.** With today's bots, swapping in only the flank lanes carries each whole step (`results/lanes-swapped.txt`). Within a side, A's long route switches from one side of the low cover at x 44.8–47.3, y 32.6–35.5 to the other: 3.6 to 4.3 m, a 2 to 4 m change in length, at 2 placements (`same_side.py`, `results/same-side.txt`). The rule leaves this switch alone (3.6 to 4.3 m is under the 6 m line, whatever counts as an island), so it is still a small cliff. Not tested: putting that lane under the mix by hand.
 - **A third route** within 3 % of the second turns up in 28 of 648 arena-team cases on the grid, all with the second already 4.6 to 10.7 % costlier, so it plays in at most about a third of the rounds (`third.py`, `results/third.txt`).
 
 ## Samples and other drawings (`results/samples.jsonl`, `results/v3.jsonl`)

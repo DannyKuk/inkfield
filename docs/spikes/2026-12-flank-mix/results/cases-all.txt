@@ -1,414 +1,414 @@
 == tests/fixtures/digital-sketch.layout.json
-placement 0 team A: today 37.0 m, 5 islands: best 37.0 m (today's lane: True), alt 39.2 m round island x 22-35, y 22-29, +24.2 %, apart 15.6 m, share 0 % at T=0.04 (0.0 s)
-    island x 22-35, y 22-29: alt 39.2 m, +24.2 %, apart 15.6 m
-    island x 14-20, y 13-18: alt 48.3 m, +33.9 %, apart 20.2 m
-    island x 46-52, y 25-29: alt 70.9 m, +48.5 %, apart 17.6 m
-    island x 31-40, y 9-13: alt 71.6 m, +53.7 %, apart 14.0 m
-    island x 44-54, y 10-19: alt 83.2 m, +66.0 %, apart 22.4 m
-placement 0 team B: today 38.1 m, 5 islands: best 38.1 m (today's lane: True), alt 47.3 m round island x 46-52, y 25-29, +13.8 %, apart 7.1 m, share 3 % at T=0.04 (0.0 s)
-    island x 46-52, y 25-29: alt 47.3 m, +13.8 %, apart 7.1 m
-    island x 22-35, y 22-29: alt 66.7 m, +40.0 %, apart 12.3 m
-    island x 44-54, y 10-19: alt 25.5 m, +57.7 %, apart 13.4 m
-    island x 31-40, y 9-13: alt 39.2 m, +60.8 %, apart 14.9 m
-    island x 14-20, y 13-18: alt 82.8 m, +72.5 %, apart 20.2 m
-placement 1 team A: today 37.9 m, 5 islands: best 37.9 m (today's lane: True), alt 38.4 m round island x 22-35, y 22-30, +21.5 %, apart 15.0 m, share 0 % at T=0.04 (0.0 s)
-    island x 22-35, y 22-30: alt 38.4 m, +21.5 %, apart 15.0 m
-    island x 14-20, y 13-18: alt 48.1 m, +33.3 %, apart 20.4 m
-    island x 46-52, y 25-30: alt 71.1 m, +44.2 %, apart 17.1 m
-    island x 31-40, y 8-13: alt 73.5 m, +51.2 %, apart 14.4 m
-    island x 44-54, y 10-19: alt 84.4 m, +62.5 %, apart 22.0 m
-placement 1 team B: today 38.4 m, 5 islands: best 38.4 m (today's lane: True), alt 47.6 m round island x 46-52, y 25-30, +13.4 %, apart 6.0 m, share 3 % at T=0.04 (0.0 s)
-    island x 46-52, y 25-30: alt 47.6 m, +13.4 %, apart 6.0 m
-    island x 22-35, y 22-30: alt 66.3 m, +39.3 %, apart 12.1 m
-    island x 44-54, y 10-19: alt 26.2 m, +67.7 %, apart 14.6 m
-    island x 31-40, y 8-13: alt 43.3 m, +69.4 %, apart 15.3 m
-    island x 14-20, y 13-18: alt 83.5 m, +70.1 %, apart 20.4 m
-placement 2 team A: today 37.5 m, 5 islands: best 37.5 m (today's lane: True), alt 39.4 m round island x 22-35, y 22-29, +23.2 %, apart 15.3 m, share 0 % at T=0.04 (0.0 s)
-    island x 22-35, y 22-29: alt 39.4 m, +23.2 %, apart 15.3 m
-    island x 14-20, y 13-18: alt 49.5 m, +34.3 %, apart 20.9 m
-    island x 46-52, y 25-29: alt 70.4 m, +46.3 %, apart 17.2 m
-    island x 30-40, y 8-13: alt 73.2 m, +54.8 %, apart 14.2 m
-    island x 44-54, y 9-19: alt 85.1 m, +67.0 %, apart 22.4 m
-placement 2 team B: today 38.6 m, 5 islands: best 38.6 m (today's lane: True), alt 47.6 m round island x 46-52, y 25-29, +13.0 %, apart 6.4 m, share 4 % at T=0.04 (0.0 s)
-    island x 46-52, y 25-29: alt 47.6 m, +13.0 %, apart 6.4 m
-    island x 22-35, y 22-29: alt 67.2 m, +40.2 %, apart 12.3 m
-    island x 44-54, y 9-19: alt 25.7 m, +57.7 %, apart 14.1 m
-    island x 30-40, y 8-13: alt 42.6 m, +62.4 %, apart 15.2 m
-    island x 14-20, y 13-18: alt 85.0 m, +74.5 %, apart 20.9 m
-placement 3 team A: today 37.7 m, 5 islands: best 37.7 m (today's lane: True), alt 38.9 m round island x 22-35, y 23-30, +25.7 %, apart 15.1 m, share 0 % at T=0.04 (0.0 s)
-    island x 22-35, y 23-30: alt 38.9 m, +25.7 %, apart 15.1 m
-    island x 13-19, y 13-19: alt 49.0 m, +37.7 %, apart 20.9 m
-    island x 46-52, y 25-30: alt 71.7 m, +46.6 %, apart 17.5 m
-    island x 31-40, y 9-13: alt 73.0 m, +52.0 %, apart 14.2 m
-    island x 44-54, y 10-19: alt 85.3 m, +65.3 %, apart 22.4 m
-placement 3 team B: today 38.6 m, 5 islands: best 38.6 m (today's lane: True), alt 47.8 m round island x 46-52, y 25-30, +13.0 %, apart 5.8 m, share 4 % at T=0.04 (0.0 s)
-    island x 46-52, y 25-30: alt 47.8 m, +13.0 %, apart 5.8 m
-    island x 22-35, y 23-30: alt 66.9 m, +39.7 %, apart 12.1 m
-    island x 44-54, y 10-19: alt 25.7 m, +61.3 %, apart 14.5 m
-    island x 31-40, y 9-13: alt 42.8 m, +63.2 %, apart 15.2 m
-    island x 13-19, y 13-19: alt 84.7 m, +71.4 %, apart 20.9 m
+placement 0 team A: today 37.0 m, islands [6.5, 7.0, 9.5, 10.5, 13.5] m: best 37.0 m (today's lane: True), alt 39.2 m round island x 22-35, y 22-29, +24.2 %, apart 15.6 m (12.2 m at the island), share 0 % at T=0.04 (0.1 s)
+    island x 22-35, y 22-29: alt 39.2 m, +24.2 %, apart 15.6 m (12.2 m at the island)
+    island x 14-20, y 13-18: alt 48.3 m, +33.9 %, apart 20.2 m (19.2 m at the island)
+    island x 46-52, y 25-29: alt 70.9 m, +48.5 %, apart 17.6 m (10.5 m at the island)
+    island x 31-40, y 9-13: alt 71.6 m, +53.7 %, apart 14.0 m (12.4 m at the island)
+    island x 44-54, y 10-19: alt 83.2 m, +66.0 %, apart 22.4 m (13.5 m at the island)
+placement 0 team B: today 38.1 m, islands [6.5, 7.0, 9.5, 10.5, 13.5] m: best 38.1 m (today's lane: True), alt 47.3 m round island x 46-52, y 25-29, +13.8 %, apart 7.1 m (6.1 m at the island), share 3 % at T=0.04 (0.0 s)
+    island x 46-52, y 25-29: alt 47.3 m, +13.8 %, apart 7.1 m (6.1 m at the island)
+    island x 22-35, y 22-29: alt 66.7 m, +40.0 %, apart 12.3 m (5.5 m at the island)
+    island x 44-54, y 10-19: alt 25.5 m, +57.7 %, apart 13.4 m (13.5 m at the island)
+    island x 31-40, y 9-13: alt 39.2 m, +60.8 %, apart 14.9 m (12.2 m at the island)
+    island x 14-20, y 13-18: alt 82.8 m, +72.5 %, apart 20.2 m (17.0 m at the island)
+placement 1 team A: today 37.9 m, islands [6.5, 6.5, 10.0, 10.5, 13.5] m: best 37.9 m (today's lane: True), alt 38.4 m round island x 22-35, y 22-30, +21.5 %, apart 15.0 m (12.0 m at the island), share 0 % at T=0.04 (0.0 s)
+    island x 22-35, y 22-30: alt 38.4 m, +21.5 %, apart 15.0 m (12.0 m at the island)
+    island x 14-20, y 13-18: alt 48.1 m, +33.3 %, apart 20.4 m (19.4 m at the island)
+    island x 46-52, y 25-30: alt 71.1 m, +44.2 %, apart 17.1 m (10.5 m at the island)
+    island x 31-40, y 8-13: alt 73.5 m, +51.2 %, apart 14.4 m (13.1 m at the island)
+    island x 44-54, y 10-19: alt 84.4 m, +62.5 %, apart 22.0 m (17.5 m at the island)
+placement 1 team B: today 38.4 m, islands [6.5, 6.5, 10.0, 10.5, 13.5] m: best 38.4 m (today's lane: True), alt 47.6 m round island x 46-52, y 25-30, +13.4 %, apart 6.0 m (3.9 m at the island), share 3 % at T=0.04 (0.0 s)
+    island x 46-52, y 25-30: alt 47.6 m, +13.4 %, apart 6.0 m (3.9 m at the island)
+    island x 22-35, y 22-30: alt 66.3 m, +39.3 %, apart 12.1 m (5.5 m at the island)
+    island x 44-54, y 10-19: alt 26.2 m, +67.7 %, apart 14.6 m (13.5 m at the island)
+    island x 31-40, y 8-13: alt 43.3 m, +69.4 %, apart 15.3 m (12.6 m at the island)
+    island x 14-20, y 13-18: alt 83.5 m, +70.1 %, apart 20.4 m (17.5 m at the island)
+placement 2 team A: today 37.5 m, islands [6.5, 6.5, 10.0, 10.5, 13.5] m: best 37.5 m (today's lane: True), alt 39.4 m round island x 22-35, y 22-29, +23.2 %, apart 15.3 m (12.1 m at the island), share 0 % at T=0.04 (0.0 s)
+    island x 22-35, y 22-29: alt 39.4 m, +23.2 %, apart 15.3 m (12.1 m at the island)
+    island x 14-20, y 13-18: alt 49.5 m, +34.3 %, apart 20.9 m (20.3 m at the island)
+    island x 46-52, y 25-29: alt 70.4 m, +46.3 %, apart 17.2 m (10.5 m at the island)
+    island x 30-40, y 8-13: alt 73.2 m, +54.8 %, apart 14.2 m (12.4 m at the island)
+    island x 44-54, y 9-19: alt 85.1 m, +67.0 %, apart 22.4 m (14.0 m at the island)
+placement 2 team B: today 38.6 m, islands [6.5, 6.5, 10.0, 10.5, 13.5] m: best 38.6 m (today's lane: True), alt 47.6 m round island x 46-52, y 25-29, +13.0 %, apart 6.4 m (4.5 m at the island), share 4 % at T=0.04 (0.0 s)
+    island x 46-52, y 25-29: alt 47.6 m, +13.0 %, apart 6.4 m (4.5 m at the island)
+    island x 22-35, y 22-29: alt 67.2 m, +40.2 %, apart 12.3 m (5.5 m at the island)
+    island x 44-54, y 9-19: alt 25.7 m, +57.7 %, apart 14.1 m (13.8 m at the island)
+    island x 30-40, y 8-13: alt 42.6 m, +62.4 %, apart 15.2 m (12.6 m at the island)
+    island x 14-20, y 13-18: alt 85.0 m, +74.5 %, apart 20.9 m (17.5 m at the island)
+placement 3 team A: today 37.7 m, islands [6.5, 7.0, 9.5, 10.5, 13.5] m: best 37.7 m (today's lane: True), alt 38.9 m round island x 22-35, y 23-30, +25.7 %, apart 15.1 m (12.8 m at the island), share 0 % at T=0.04 (0.1 s)
+    island x 22-35, y 23-30: alt 38.9 m, +25.7 %, apart 15.1 m (12.8 m at the island)
+    island x 13-19, y 13-19: alt 49.0 m, +37.7 %, apart 20.9 m (20.7 m at the island)
+    island x 46-52, y 25-30: alt 71.7 m, +46.6 %, apart 17.5 m (10.5 m at the island)
+    island x 31-40, y 9-13: alt 73.0 m, +52.0 %, apart 14.2 m (12.8 m at the island)
+    island x 44-54, y 10-19: alt 85.3 m, +65.3 %, apart 22.4 m (14.0 m at the island)
+placement 3 team B: today 38.6 m, islands [6.5, 7.0, 9.5, 10.5, 13.5] m: best 38.6 m (today's lane: True), alt 47.8 m round island x 46-52, y 25-30, +13.0 %, apart 5.8 m (5.0 m at the island), share 4 % at T=0.04 (0.1 s)
+    island x 46-52, y 25-30: alt 47.8 m, +13.0 %, apart 5.8 m (5.0 m at the island)
+    island x 22-35, y 23-30: alt 66.9 m, +39.7 %, apart 12.1 m (5.5 m at the island)
+    island x 44-54, y 10-19: alt 25.7 m, +61.3 %, apart 14.5 m (13.5 m at the island)
+    island x 31-40, y 9-13: alt 42.8 m, +63.2 %, apart 15.2 m (12.6 m at the island)
+    island x 13-19, y 13-19: alt 84.7 m, +71.4 %, apart 20.9 m (17.5 m at the island)
 == tests/fixtures/paper-sketch.layout.json
-placement 0 team A: today 29.7 m, 4 islands: best 29.7 m (today's lane: True), alt 52.3 m round island x 16-25, y 30-43, +23.3 %, apart 12.3 m, share 0 % at T=0.04 (0.0 s)
-    island x 16-25, y 30-43: alt 52.3 m, +23.3 %, apart 12.3 m
-    island x 15-22, y 34-41: alt 53.4 m, +24.8 %, apart 14.6 m
-    island x 35-43, y 26-32: alt 36.5 m, +27.2 %, apart 11.5 m
-    island x 49-58, y 17-28: alt 66.5 m, +50.8 %, apart 15.5 m
-placement 0 team B: today 12.0 m, 4 islands: best 12.0 m (today's lane: True), alt 35.1 m round island x 49-58, y 17-28, +28.6 %, apart 14.5 m, share 0 % at T=0.04 (0.0 s)
-    island x 49-58, y 17-28: alt 35.1 m, +28.6 %, apart 14.5 m
-    island x 35-43, y 26-32: alt 31.6 m, +47.4 %, apart 9.8 m
-    island x 16-25, y 30-43: alt 86.4 m, +150.9 %, apart 29.0 m
-    island x 15-22, y 34-41: alt 87.5 m, +153.0 %, apart 31.5 m
-placement 1 team A: today 29.8 m, 4 islands: best 29.8 m (today's lane: True), alt 54.5 m round island x 16-25, y 30-44, +19.5 %, apart 12.8 m, share 1 % at T=0.04 (0.0 s)
-    island x 16-25, y 30-44: alt 54.5 m, +19.5 %, apart 12.8 m
-    island x 36-43, y 26-32: alt 44.2 m, +19.9 %, apart 11.5 m
-    island x 15-22, y 34-41: alt 55.7 m, +21.1 %, apart 14.6 m
-    island x 49-58, y 17-28: alt 66.7 m, +48.7 %, apart 15.5 m
-placement 1 team B: today 12.0 m, 4 islands: best 12.0 m (today's lane: True), alt 35.1 m round island x 49-58, y 17-28, +28.2 %, apart 14.5 m, share 0 % at T=0.04 (0.0 s)
-    island x 49-58, y 17-28: alt 35.1 m, +28.2 %, apart 14.5 m
-    island x 36-43, y 26-32: alt 30.9 m, +48.7 %, apart 9.3 m
-    island x 16-25, y 30-44: alt 89.2 m, +152.0 %, apart 29.0 m
-    island x 15-22, y 34-41: alt 90.3 m, +154.2 %, apart 31.5 m
-placement 2 team A: today 34.0 m, 4 islands: best 34.0 m (today's lane: True), alt 54.7 m round island x 16-25, y 30-43, +15.4 %, apart 11.4 m, share 2 % at T=0.04 (0.0 s)
-    island x 16-25, y 30-43: alt 54.7 m, +15.4 %, apart 11.4 m
-    island x 36-42, y 26-32: alt 36.5 m, +16.5 %, apart 13.0 m
-    island x 15-22, y 34-41: alt 55.7 m, +17.3 %, apart 14.6 m
-    island x 49-58, y 17-28: alt 66.5 m, +40.4 %, apart 16.4 m
-placement 2 team B: today 11.3 m, 4 islands: best 11.3 m (today's lane: True), alt 35.1 m round island x 49-58, y 17-28, +36.9 %, apart 14.0 m, share 0 % at T=0.04 (0.0 s)
-    island x 49-58, y 17-28: alt 35.1 m, +36.9 %, apart 14.0 m
-    island x 36-42, y 26-32: alt 34.9 m, +55.5 %, apart 10.0 m
-    island x 16-25, y 30-43: alt 85.6 m, +163.7 %, apart 29.5 m
-    island x 15-22, y 34-41: alt 86.6 m, +166.7 %, apart 32.0 m
-placement 3 team A: today 33.3 m, 4 islands: best 33.3 m (today's lane: True), alt 57.0 m round island x 35-42, y 26-32, +40.7 %, apart 18.5 m, share 0 % at T=0.04 (0.0 s)
-    island x 35-42, y 26-32: alt 57.0 m, +40.7 %, apart 18.5 m
-    island x 15-25, y 30-43: alt 57.0 m, +40.7 %, apart 18.5 m
-    island x 15-22, y 34-41: alt 57.0 m, +40.7 %, apart 18.5 m
-    island x 49-58, y 17-28: alt 66.5 m, +49.4 %, apart 14.1 m
-placement 3 team B: today 12.0 m, 4 islands: best 12.0 m (today's lane: True), alt 34.3 m round island x 49-58, y 17-28, +27.0 %, apart 14.0 m, share 0 % at T=0.04 (0.0 s)
-    island x 49-58, y 17-28: alt 34.3 m, +27.0 %, apart 14.0 m
-    island x 35-42, y 26-32: alt 31.3 m, +48.7 %, apart 9.8 m
-    island x 15-25, y 30-43: alt 87.4 m, +153.7 %, apart 29.5 m
-    island x 15-22, y 34-41: alt 87.8 m, +154.9 %, apart 31.5 m
+placement 0 team A: today 29.7 m, islands [7.5, 8.0, 11.5, 14.0] m: best 29.7 m (today's lane: True), alt 52.3 m round island x 16-25, y 30-43, +23.3 %, apart 12.3 m (6.6 m at the island), share 0 % at T=0.04 (0.0 s)
+    island x 16-25, y 30-43: alt 52.3 m, +23.3 %, apart 12.3 m (6.6 m at the island)
+    island x 15-22, y 34-41: alt 53.4 m, +24.8 %, apart 14.6 m (12.0 m at the island)
+    island x 35-43, y 26-32: alt 36.5 m, +27.2 %, apart 11.5 m (10.3 m at the island)
+    island x 49-58, y 17-28: alt 66.5 m, +50.8 %, apart 15.5 m (14.1 m at the island)
+placement 0 team B: today 12.0 m, islands [7.5, 8.0, 11.5, 14.0] m: best 12.0 m (today's lane: True), alt 35.1 m round island x 49-58, y 17-28, +28.6 %, apart 14.5 m (3.6 m at the island), share 0 % at T=0.04 (0.0 s)
+    island x 49-58, y 17-28: alt 35.1 m, +28.6 %, apart 14.5 m (3.6 m at the island)
+    island x 35-43, y 26-32: alt 31.6 m, +47.4 %, apart 9.8 m (4.5 m at the island)
+    island x 16-25, y 30-43: alt 86.4 m, +150.9 %, apart 29.0 m (22.5 m at the island)
+    island x 15-22, y 34-41: alt 87.5 m, +153.0 %, apart 31.5 m (30.8 m at the island)
+placement 1 team A: today 29.8 m, islands [7.5, 7.5, 11.5, 14.0] m: best 29.8 m (today's lane: True), alt 54.5 m round island x 16-25, y 30-44, +19.5 %, apart 12.8 m (6.5 m at the island), share 1 % at T=0.04 (0.0 s)
+    island x 16-25, y 30-44: alt 54.5 m, +19.5 %, apart 12.8 m (6.5 m at the island)
+    island x 36-43, y 26-32: alt 44.2 m, +19.9 %, apart 11.5 m (8.9 m at the island)
+    island x 15-22, y 34-41: alt 55.7 m, +21.1 %, apart 14.6 m (11.8 m at the island)
+    island x 49-58, y 17-28: alt 66.7 m, +48.7 %, apart 15.5 m (14.3 m at the island)
+placement 1 team B: today 12.0 m, islands [7.5, 7.5, 11.5, 14.0] m: best 12.0 m (today's lane: True), alt 35.1 m round island x 49-58, y 17-28, +28.2 %, apart 14.5 m (4.0 m at the island), share 0 % at T=0.04 (0.0 s)
+    island x 49-58, y 17-28: alt 35.1 m, +28.2 %, apart 14.5 m (4.0 m at the island)
+    island x 36-43, y 26-32: alt 30.9 m, +48.7 %, apart 9.3 m (4.7 m at the island)
+    island x 16-25, y 30-44: alt 89.2 m, +152.0 %, apart 29.0 m (21.0 m at the island)
+    island x 15-22, y 34-41: alt 90.3 m, +154.2 %, apart 31.5 m (31.0 m at the island)
+placement 2 team A: today 34.0 m, islands [7.5, 7.5, 11.5, 14.0] m: best 34.0 m (today's lane: True), alt 54.7 m round island x 16-25, y 30-43, +15.4 %, apart 11.4 m (6.6 m at the island), share 2 % at T=0.04 (0.0 s)
+    island x 16-25, y 30-43: alt 54.7 m, +15.4 %, apart 11.4 m (6.6 m at the island)
+    island x 36-42, y 26-32: alt 36.5 m, +16.5 %, apart 13.0 m (11.4 m at the island)
+    island x 15-22, y 34-41: alt 55.7 m, +17.3 %, apart 14.6 m (13.1 m at the island)
+    island x 49-58, y 17-28: alt 66.5 m, +40.4 %, apart 16.4 m (14.1 m at the island)
+placement 2 team B: today 11.3 m, islands [7.5, 7.5, 11.5, 14.0] m: best 11.3 m (today's lane: True), alt 35.1 m round island x 49-58, y 17-28, +36.9 %, apart 14.0 m (4.3 m at the island), share 0 % at T=0.04 (0.0 s)
+    island x 49-58, y 17-28: alt 35.1 m, +36.9 %, apart 14.0 m (4.3 m at the island)
+    island x 36-42, y 26-32: alt 34.9 m, +55.5 %, apart 10.0 m (4.7 m at the island)
+    island x 16-25, y 30-43: alt 85.6 m, +163.7 %, apart 29.5 m (22.0 m at the island)
+    island x 15-22, y 34-41: alt 86.6 m, +166.7 %, apart 32.0 m (31.6 m at the island)
+placement 3 team A: today 33.3 m, islands [7.5, 7.5, 11.5, 13.5] m: best 33.3 m (today's lane: True), alt 57.0 m round island x 35-42, y 26-32, +40.7 %, apart 18.5 m (7.5 m at the island), share 0 % at T=0.04 (0.0 s)
+    island x 35-42, y 26-32: alt 57.0 m, +40.7 %, apart 18.5 m (7.5 m at the island)
+    island x 15-25, y 30-43: alt 57.0 m, +40.7 %, apart 18.5 m (18.5 m at the island)
+    island x 15-22, y 34-41: alt 57.0 m, +40.7 %, apart 18.5 m (12.4 m at the island)
+    island x 49-58, y 17-28: alt 66.5 m, +49.4 %, apart 14.1 m (11.0 m at the island)
+placement 3 team B: today 12.0 m, islands [7.5, 7.5, 11.5, 13.5] m: best 12.0 m (today's lane: True), alt 34.3 m round island x 49-58, y 17-28, +27.0 %, apart 14.0 m (3.6 m at the island), share 0 % at T=0.04 (0.0 s)
+    island x 49-58, y 17-28: alt 34.3 m, +27.0 %, apart 14.0 m (3.6 m at the island)
+    island x 35-42, y 26-32: alt 31.3 m, +48.7 %, apart 9.8 m (4.3 m at the island)
+    island x 15-25, y 30-43: alt 87.4 m, +153.7 %, apart 29.5 m (21.0 m at the island)
+    island x 15-22, y 34-41: alt 87.8 m, +154.9 %, apart 31.5 m (30.7 m at the island)
 == tests/fixtures/whiteboard-sketch.layout.json
-placement 0 team A: today 34.9 m, 9 islands: best 34.9 m (today's lane: True), alt 53.3 m round island x 34-47, y 37-38, +5.5 %, apart 12.4 m, share 20 % at T=0.04 (0.1 s)
-    island x 34-47, y 37-38: alt 53.3 m, +5.5 %, apart 12.4 m
-    island x 30-47, y 42-42: alt 53.3 m, +5.5 %, apart 12.4 m
-    island x 18-29, y 17-28: alt 59.9 m, +26.3 %, apart 25.1 m
-    island x 25-25, y 33-48: alt 59.9 m, +26.3 %, apart 25.1 m
-    island x 34-44, y 25-29: alt 74.3 m, +30.8 %, apart 25.1 m
-    island x 32-45, y 21-22: alt 78.0 m, +35.5 %, apart 25.1 m
-    island x 32-48, y 17-18: alt 86.0 m, +48.4 %, apart 25.1 m
-    island x 50-61, y 31-42: alt 88.1 m, +51.3 %, apart 24.4 m
-    island x 53-54, y 12-26: alt 103.1 m, +68.7 %, apart 26.6 m
-placement 0 team B: today 52.9 m, 9 islands: best 52.9 m (today's lane: True), alt 41.3 m round island x 34-44, y 25-29, +3.6 %, apart 10.1 m, share 29 % at T=0.04 (0.1 s)
-    island x 34-44, y 25-29: alt 41.3 m, +3.6 %, apart 10.1 m
-    island x 32-45, y 21-22: alt 57.5 m, +5.0 %, apart 4.5 m
-    island x 32-48, y 17-18: alt 58.4 m, +8.7 %, apart 8.2 m
-    island x 53-54, y 12-26: alt 72.9 m, +26.8 %, apart 24.4 m
-    island x 50-61, y 31-42: alt 72.9 m, +26.8 %, apart 24.4 m
-    island x 34-47, y 37-38: alt 72.9 m, +26.8 %, apart 24.4 m
-    island x 30-47, y 42-42: alt 80.9 m, +33.5 %, apart 24.4 m
-    island x 18-29, y 17-28: alt 85.8 m, +41.0 %, apart 17.9 m
-    island x 25-25, y 33-48: alt 92.5 m, +43.7 %, apart 18.6 m
-placement 1 team A: today 34.4 m, 9 islands: best 34.4 m (today's lane: True), alt 53.3 m round island x 34-47, y 38-38, +4.4 %, apart 12.8 m, share 25 % at T=0.04 (0.1 s)
-    island x 34-47, y 38-38: alt 53.3 m, +4.4 %, apart 12.8 m
-    island x 30-47, y 42-42: alt 53.3 m, +4.4 %, apart 12.8 m
-    island x 18-29, y 17-28: alt 60.4 m, +36.6 %, apart 25.5 m
-    island x 25-26, y 33-48: alt 60.4 m, +36.6 %, apart 25.5 m
-    island x 34-44, y 25-28: alt 74.8 m, +39.9 %, apart 25.5 m
-    island x 32-45, y 22-22: alt 79.0 m, +45.4 %, apart 25.5 m
-    island x 50-61, y 31-42: alt 87.1 m, +49.3 %, apart 24.6 m
-    island x 32-49, y 17-18: alt 86.5 m, +60.1 %, apart 25.5 m
-    island x 53-54, y 12-26: alt 102.9 m, +68.8 %, apart 26.6 m
-placement 1 team B: today 53.7 m, 9 islands: best 53.7 m (today's lane: True), alt 41.8 m round island x 34-44, y 25-28, -0.0 %, apart 10.1 m, share 50 % at T=0.04 (0.1 s)
-    island x 34-44, y 25-28: alt 41.8 m, -0.0 %, apart 10.1 m
-    island x 32-45, y 22-22: alt 58.3 m, +5.3 %, apart 4.0 m
-    island x 32-49, y 17-18: alt 58.9 m, +10.3 %, apart 8.2 m
-    island x 53-54, y 12-26: alt 73.0 m, +20.1 %, apart 24.6 m
-    island x 50-61, y 31-42: alt 73.0 m, +20.1 %, apart 24.6 m
-    island x 34-47, y 38-38: alt 73.0 m, +20.1 %, apart 24.6 m
-    island x 30-47, y 42-42: alt 80.5 m, +25.1 %, apart 24.6 m
-    island x 25-26, y 33-48: alt 92.3 m, +39.3 %, apart 18.3 m
-    island x 18-29, y 17-28: alt 89.6 m, +42.6 %, apart 17.9 m
-placement 2 team A: today 34.7 m, 9 islands: best 34.7 m (today's lane: True), alt 52.3 m round island x 34-46, y 37-38, +3.0 %, apart 12.1 m, share 32 % at T=0.04 (0.1 s)
-    island x 34-46, y 37-38: alt 52.3 m, +3.0 %, apart 12.1 m
-    island x 30-46, y 42-42: alt 52.3 m, +3.0 %, apart 12.1 m
-    island x 18-29, y 17-28: alt 60.4 m, +32.6 %, apart 25.5 m
-    island x 25-26, y 33-47: alt 60.4 m, +32.6 %, apart 25.5 m
-    island x 34-44, y 25-29: alt 74.8 m, +34.2 %, apart 25.5 m
-    island x 32-45, y 21-22: alt 78.5 m, +38.8 %, apart 25.5 m
-    island x 50-61, y 31-42: alt 87.2 m, +47.4 %, apart 24.0 m
-    island x 32-48, y 17-17: alt 86.5 m, +52.9 %, apart 25.5 m
-    island x 54-54, y 11-26: alt 103.6 m, +67.8 %, apart 26.8 m
-placement 2 team B: today 54.3 m, 9 islands: best 54.3 m (today's lane: True), alt 42.0 m round island x 34-44, y 25-29, +1.8 %, apart 10.4 m, share 39 % at T=0.04 (0.1 s)
-    island x 34-44, y 25-29: alt 42.0 m, +1.8 %, apart 10.4 m
-    island x 32-45, y 21-22: alt 58.9 m, +5.5 %, apart 4.5 m
-    island x 32-48, y 17-17: alt 59.8 m, +10.5 %, apart 8.7 m
-    island x 54-54, y 11-26: alt 72.6 m, +22.2 %, apart 24.0 m
-    island x 50-61, y 31-42: alt 72.6 m, +22.2 %, apart 24.0 m
-    island x 34-46, y 37-38: alt 72.6 m, +22.2 %, apart 24.0 m
-    island x 30-46, y 42-42: alt 80.2 m, +28.1 %, apart 24.0 m
-    island x 25-26, y 33-47: alt 92.5 m, +40.4 %, apart 18.2 m
-    island x 18-29, y 17-28: alt 90.3 m, +41.1 %, apart 17.9 m
-placement 3 team A: today 34.6 m, 9 islands: best 34.6 m (today's lane: True), alt 52.4 m round island x 34-47, y 38-38, +7.8 %, apart 9.4 m, share 12 % at T=0.04 (0.1 s)
-    island x 34-47, y 38-38: alt 52.4 m, +7.8 %, apart 9.4 m
-    island x 30-47, y 42-42: alt 53.3 m, +8.4 %, apart 12.4 m
-    island x 18-29, y 17-28: alt 59.9 m, +29.2 %, apart 25.5 m
-    island x 25-25, y 33-48: alt 59.9 m, +29.2 %, apart 25.5 m
-    island x 34-44, y 25-29: alt 74.3 m, +31.8 %, apart 25.5 m
-    island x 32-45, y 22-22: alt 78.6 m, +38.2 %, apart 25.5 m
-    island x 32-48, y 17-18: alt 85.3 m, +48.6 %, apart 25.5 m
-    island x 50-61, y 31-43: alt 87.4 m, +55.3 %, apart 24.4 m
-    island x 53-54, y 12-26: alt 102.2 m, +72.6 %, apart 26.6 m
-placement 3 team B: today 53.6 m, 9 islands: best 53.6 m (today's lane: True), alt 41.3 m round island x 34-44, y 25-29, +3.8 %, apart 10.4 m, share 28 % at T=0.04 (0.1 s)
-    island x 34-44, y 25-29: alt 41.3 m, +3.8 %, apart 10.4 m
-    island x 32-45, y 22-22: alt 57.9 m, +5.7 %, apart 4.0 m
-    island x 32-48, y 17-18: alt 59.1 m, +7.2 %, apart 8.2 m
-    island x 53-54, y 12-26: alt 58.7 m, +27.3 %, apart 24.4 m
-    island x 50-61, y 31-43: alt 58.7 m, +27.3 %, apart 24.4 m
-    island x 34-47, y 38-38: alt 73.3 m, +27.3 %, apart 24.4 m
-    island x 30-47, y 42-42: alt 80.9 m, +35.2 %, apart 24.4 m
-    island x 18-29, y 17-28: alt 86.5 m, +39.7 %, apart 17.7 m
-    island x 25-25, y 33-48: alt 92.5 m, +43.3 %, apart 18.6 m
+placement 0 team A: today 34.9 m, islands [10.0, 11.5, 12.0, 13.0, 13.5, 15.0, 15.5, 16.5, 17.0] m: best 34.9 m (today's lane: True), alt 53.3 m round island x 34-47, y 37-38, +5.5 %, apart 12.4 m (14.0 m at the island), share 20 % at T=0.04 (0.1 s)
+    island x 34-47, y 37-38: alt 53.3 m, +5.5 %, apart 12.4 m (14.0 m at the island)
+    island x 30-47, y 42-42: alt 53.3 m, +5.5 %, apart 12.4 m (1.6 m at the island)
+    island x 18-29, y 17-28: alt 59.9 m, +26.3 %, apart 25.1 m (18.7 m at the island)
+    island x 25-25, y 33-48: alt 59.9 m, +26.3 %, apart 25.1 m (21.2 m at the island)
+    island x 34-44, y 25-29: alt 74.3 m, +30.8 %, apart 25.1 m (8.9 m at the island)
+    island x 32-45, y 21-22: alt 78.0 m, +35.5 %, apart 25.1 m (13.3 m at the island)
+    island x 32-48, y 17-18: alt 86.0 m, +48.4 %, apart 25.1 m (18.4 m at the island)
+    island x 50-61, y 31-42: alt 88.1 m, +51.3 %, apart 24.4 m (23.5 m at the island)
+    island x 53-54, y 12-26: alt 103.1 m, +68.7 %, apart 26.6 m (15.4 m at the island)
+placement 0 team B: today 52.9 m, islands [10.0, 11.5, 12.0, 13.0, 13.5, 15.0, 15.5, 16.5, 17.0] m: best 52.9 m (today's lane: True), alt 41.3 m round island x 34-44, y 25-29, +3.6 %, apart 10.1 m (1.6 m at the island), share 29 % at T=0.04 (0.1 s)
+    island x 34-44, y 25-29: alt 41.3 m, +3.6 %, apart 10.1 m (1.6 m at the island)
+    island x 32-45, y 21-22: alt 57.5 m, +5.0 %, apart 4.5 m (0.7 m at the island)
+    island x 32-48, y 17-18: alt 58.4 m, +8.7 %, apart 8.2 m (1.1 m at the island)
+    island x 53-54, y 12-26: alt 72.9 m, +26.8 %, apart 24.4 m (21.1 m at the island)
+    island x 50-61, y 31-42: alt 72.9 m, +26.8 %, apart 24.4 m (19.8 m at the island)
+    island x 34-47, y 37-38: alt 72.9 m, +26.8 %, apart 24.4 m (12.5 m at the island)
+    island x 30-47, y 42-42: alt 80.9 m, +33.5 %, apart 24.4 m (14.9 m at the island)
+    island x 18-29, y 17-28: alt 85.8 m, +41.0 %, apart 17.9 m (18.6 m at the island)
+    island x 25-25, y 33-48: alt 92.5 m, +43.7 %, apart 18.6 m (9.0 m at the island)
+placement 1 team A: today 34.4 m, islands [10.0, 11.5, 12.0, 13.5, 13.5, 15.0, 15.0, 17.0, 17.0] m: best 34.4 m (today's lane: True), alt 53.3 m round island x 34-47, y 38-38, +4.4 %, apart 12.8 m (14.0 m at the island), share 25 % at T=0.04 (0.1 s)
+    island x 34-47, y 38-38: alt 53.3 m, +4.4 %, apart 12.8 m (14.0 m at the island)
+    island x 30-47, y 42-42: alt 53.3 m, +4.4 %, apart 12.8 m (1.4 m at the island)
+    island x 18-29, y 17-28: alt 60.4 m, +36.6 %, apart 25.5 m (19.1 m at the island)
+    island x 25-26, y 33-48: alt 60.4 m, +36.6 %, apart 25.5 m (20.7 m at the island)
+    island x 34-44, y 25-28: alt 74.8 m, +39.9 %, apart 25.5 m (8.7 m at the island)
+    island x 32-45, y 22-22: alt 79.0 m, +45.4 %, apart 25.5 m (13.0 m at the island)
+    island x 50-61, y 31-42: alt 87.1 m, +49.3 %, apart 24.6 m (23.7 m at the island)
+    island x 32-49, y 17-18: alt 86.5 m, +60.1 %, apart 25.5 m (17.2 m at the island)
+    island x 53-54, y 12-26: alt 102.9 m, +68.8 %, apart 26.6 m (15.9 m at the island)
+placement 1 team B: today 53.7 m, islands [10.0, 11.5, 12.0, 13.5, 13.5, 15.0, 15.0, 17.0, 17.0] m: best 53.7 m (today's lane: True), alt 41.8 m round island x 34-44, y 25-28, -0.0 %, apart 10.1 m (4.5 m at the island), share 50 % at T=0.04 (0.1 s)
+    island x 34-44, y 25-28: alt 41.8 m, -0.0 %, apart 10.1 m (4.5 m at the island)
+    island x 32-45, y 22-22: alt 58.3 m, +5.3 %, apart 4.0 m (0.7 m at the island)
+    island x 32-49, y 17-18: alt 58.9 m, +10.3 %, apart 8.2 m (2.1 m at the island)
+    island x 53-54, y 12-26: alt 73.0 m, +20.1 %, apart 24.6 m (22.0 m at the island)
+    island x 50-61, y 31-42: alt 73.0 m, +20.1 %, apart 24.6 m (18.8 m at the island)
+    island x 34-47, y 38-38: alt 73.0 m, +20.1 %, apart 24.6 m (12.7 m at the island)
+    island x 30-47, y 42-42: alt 80.5 m, +25.1 %, apart 24.6 m (15.2 m at the island)
+    island x 25-26, y 33-48: alt 92.3 m, +39.3 %, apart 18.3 m (8.7 m at the island)
+    island x 18-29, y 17-28: alt 89.6 m, +42.6 %, apart 17.9 m (18.6 m at the island)
+placement 2 team A: today 34.7 m, islands [10.5, 11.5, 11.5, 13.0, 13.5, 15.0, 15.5, 16.5, 17.0] m: best 34.7 m (today's lane: True), alt 52.3 m round island x 34-46, y 37-38, +3.0 %, apart 12.1 m (13.5 m at the island), share 32 % at T=0.04 (0.1 s)
+    island x 34-46, y 37-38: alt 52.3 m, +3.0 %, apart 12.1 m (13.5 m at the island)
+    island x 30-46, y 42-42: alt 52.3 m, +3.0 %, apart 12.1 m (1.1 m at the island)
+    island x 18-29, y 17-28: alt 60.4 m, +32.6 %, apart 25.5 m (19.3 m at the island)
+    island x 25-26, y 33-47: alt 60.4 m, +32.6 %, apart 25.5 m (20.6 m at the island)
+    island x 34-44, y 25-29: alt 74.8 m, +34.2 %, apart 25.5 m (8.7 m at the island)
+    island x 32-45, y 21-22: alt 78.5 m, +38.8 %, apart 25.5 m (13.5 m at the island)
+    island x 50-61, y 31-42: alt 87.2 m, +47.4 %, apart 24.0 m (23.5 m at the island)
+    island x 32-48, y 17-17: alt 86.5 m, +52.9 %, apart 25.5 m (17.7 m at the island)
+    island x 54-54, y 11-26: alt 103.6 m, +67.8 %, apart 26.8 m (15.4 m at the island)
+placement 2 team B: today 54.3 m, islands [10.5, 11.5, 11.5, 13.0, 13.5, 15.0, 15.5, 16.5, 17.0] m: best 54.3 m (today's lane: True), alt 42.0 m round island x 34-44, y 25-29, +1.8 %, apart 10.4 m (3.5 m at the island), share 39 % at T=0.04 (0.1 s)
+    island x 34-44, y 25-29: alt 42.0 m, +1.8 %, apart 10.4 m (3.5 m at the island)
+    island x 32-45, y 21-22: alt 58.9 m, +5.5 %, apart 4.5 m (0.7 m at the island)
+    island x 32-48, y 17-17: alt 59.8 m, +10.5 %, apart 8.7 m (1.6 m at the island)
+    island x 54-54, y 11-26: alt 72.6 m, +22.2 %, apart 24.0 m (22.0 m at the island)
+    island x 50-61, y 31-42: alt 72.6 m, +22.2 %, apart 24.0 m (18.4 m at the island)
+    island x 34-46, y 37-38: alt 72.6 m, +22.2 %, apart 24.0 m (12.1 m at the island)
+    island x 30-46, y 42-42: alt 80.2 m, +28.1 %, apart 24.0 m (14.5 m at the island)
+    island x 25-26, y 33-47: alt 92.5 m, +40.4 %, apart 18.2 m (8.5 m at the island)
+    island x 18-29, y 17-28: alt 90.3 m, +41.1 %, apart 17.9 m (18.6 m at the island)
+placement 3 team A: today 34.6 m, islands [10.5, 11.5, 12.0, 13.5, 13.5, 15.0, 15.0, 17.0, 17.0] m: best 34.6 m (today's lane: True), alt 52.4 m round island x 34-47, y 38-38, +7.8 %, apart 9.4 m (0.7 m at the island), share 12 % at T=0.04 (0.1 s)
+    island x 34-47, y 38-38: alt 52.4 m, +7.8 %, apart 9.4 m (0.7 m at the island)
+    island x 30-47, y 42-42: alt 53.3 m, +8.4 %, apart 12.4 m (1.6 m at the island)
+    island x 18-29, y 17-28: alt 59.9 m, +29.2 %, apart 25.5 m (19.3 m at the island)
+    island x 25-25, y 33-48: alt 59.9 m, +29.2 %, apart 25.5 m (20.7 m at the island)
+    island x 34-44, y 25-29: alt 74.3 m, +31.8 %, apart 25.5 m (9.2 m at the island)
+    island x 32-45, y 22-22: alt 78.6 m, +38.2 %, apart 25.5 m (13.2 m at the island)
+    island x 32-48, y 17-18: alt 85.3 m, +48.6 %, apart 25.5 m (17.4 m at the island)
+    island x 50-61, y 31-43: alt 87.4 m, +55.3 %, apart 24.4 m (23.7 m at the island)
+    island x 53-54, y 12-26: alt 102.2 m, +72.6 %, apart 26.6 m (15.4 m at the island)
+placement 3 team B: today 53.6 m, islands [10.5, 11.5, 12.0, 13.5, 13.5, 15.0, 15.0, 17.0, 17.0] m: best 53.6 m (today's lane: True), alt 41.3 m round island x 34-44, y 25-29, +3.8 %, apart 10.4 m (1.6 m at the island), share 28 % at T=0.04 (0.1 s)
+    island x 34-44, y 25-29: alt 41.3 m, +3.8 %, apart 10.4 m (1.6 m at the island)
+    island x 32-45, y 22-22: alt 57.9 m, +5.7 %, apart 4.0 m (0.7 m at the island)
+    island x 32-48, y 17-18: alt 59.1 m, +7.2 %, apart 8.2 m (1.6 m at the island)
+    island x 53-54, y 12-26: alt 58.7 m, +27.3 %, apart 24.4 m (21.1 m at the island)
+    island x 50-61, y 31-43: alt 58.7 m, +27.3 %, apart 24.4 m (20.6 m at the island)
+    island x 34-47, y 38-38: alt 73.3 m, +27.3 %, apart 24.4 m (12.5 m at the island)
+    island x 30-47, y 42-42: alt 80.9 m, +35.2 %, apart 24.4 m (14.9 m at the island)
+    island x 18-29, y 17-28: alt 86.5 m, +39.7 %, apart 17.7 m (18.6 m at the island)
+    island x 25-25, y 33-48: alt 92.5 m, +43.3 %, apart 18.6 m (8.7 m at the island)
 == tests/fixtures/arena.layout.json
-placement 0 team A: today 49.3 m, 9 islands: best 49.3 m (today's lane: True), alt 39.5 m round island x 24-24, y 34-50, +8.4 %, apart 17.1 m, share 11 % at T=0.04 (0.1 s)
-    island x 24-24, y 34-50: alt 39.5 m, +8.4 %, apart 17.1 m
-    island x 34-48, y 39-39: alt 57.6 m, +10.8 %, apart 17.3 m
-    island x 30-48, y 44-44: alt 58.8 m, +15.3 %, apart 19.1 m
-    island x 34-45, y 25-29: alt 65.3 m, +18.1 %, apart 7.4 m
-    island x 16-28, y 16-28: alt 70.8 m, +27.3 %, apart 14.1 m
-    island x 32-46, y 21-21: alt 77.3 m, +32.6 %, apart 11.8 m
-    island x 32-50, y 16-16: alt 92.9 m, +53.3 %, apart 18.2 m
-    island x 52-64, y 32-44: alt 96.8 m, +64.6 %, apart 26.7 m
-    island x 56-56, y 10-26: alt 109.0 m, +73.3 %, apart 26.6 m
-placement 0 team B: today 46.3 m, 9 islands: best 46.3 m (today's lane: True), alt 59.9 m round island x 34-45, y 25-29, +1.5 %, apart 11.3 m, share 41 % at T=0.04 (0.1 s)
-    island x 34-45, y 25-29: alt 59.9 m, +1.5 %, apart 11.3 m
-    island x 32-46, y 21-21: alt 65.5 m, +7.7 %, apart 14.3 m
-    island x 32-50, y 16-16: alt 66.6 m, +11.8 %, apart 16.1 m
-    island x 56-56, y 10-26: alt 79.6 m, +23.5 %, apart 24.9 m
-    island x 52-64, y 32-44: alt 79.6 m, +23.5 %, apart 24.9 m
-    island x 34-48, y 39-39: alt 79.6 m, +23.5 %, apart 24.9 m
-    island x 30-48, y 44-44: alt 88.2 m, +35.1 %, apart 24.9 m
-    island x 16-28, y 16-28: alt 98.3 m, +46.5 %, apart 31.0 m
-    island x 24-24, y 34-50: alt 103.6 m, +49.0 %, apart 23.7 m
-placement 1 team A: today 41.1 m, 9 islands: best 41.1 m (today's lane: True), alt 48.6 m round island x 24-24, y 34-50, +8.4 %, apart 17.1 m, share 11 % at T=0.04 (0.1 s)
-    island x 24-24, y 34-50: alt 48.6 m, +8.4 %, apart 17.1 m
-    island x 34-48, y 39-39: alt 56.9 m, +19.5 %, apart 8.6 m
-    island x 30-48, y 44-44: alt 58.4 m, +24.7 %, apart 10.7 m
-    island x 34-45, y 25-29: alt 65.7 m, +31.9 %, apart 17.1 m
-    island x 16-28, y 16-28: alt 70.1 m, +38.6 %, apart 29.2 m
-    island x 32-46, y 21-21: alt 76.0 m, +44.6 %, apart 17.1 m
-    island x 32-50, y 16-16: alt 91.6 m, +67.2 %, apart 21.3 m
-    island x 52-64, y 32-44: alt 95.7 m, +78.0 %, apart 25.3 m
-    island x 56-56, y 10-26: alt 107.7 m, +89.0 %, apart 29.5 m
-placement 1 team B: today 59.2 m, 9 islands: best 59.2 m (today's lane: True), alt 46.2 m round island x 34-45, y 25-29, +1.6 %, apart 11.5 m, share 40 % at T=0.04 (0.1 s)
-    island x 34-45, y 25-29: alt 46.2 m, +1.6 %, apart 11.5 m
-    island x 32-46, y 21-21: alt 64.5 m, +5.1 %, apart 4.7 m
-    island x 56-56, y 10-26: alt 66.5 m, +8.6 %, apart 26.7 m
-    island x 52-64, y 32-44: alt 66.5 m, +8.6 %, apart 26.7 m
-    island x 32-50, y 16-16: alt 65.9 m, +9.3 %, apart 9.3 m
-    island x 34-48, y 39-39: alt 79.6 m, +21.2 %, apart 26.7 m
-    island x 30-48, y 44-44: alt 88.2 m, +32.9 %, apart 26.7 m
-    island x 16-28, y 16-28: alt 97.6 m, +43.0 %, apart 20.6 m
-    island x 24-24, y 34-50: alt 102.6 m, +46.6 %, apart 21.0 m
-placement 2 team A: today 41.5 m, 9 islands: best 41.5 m (today's lane: True), alt 48.3 m round island x 24-24, y 34-50, +7.5 %, apart 17.1 m, share 13 % at T=0.04 (0.1 s)
-    island x 24-24, y 34-50: alt 48.3 m, +7.5 %, apart 17.1 m
-    island x 34-48, y 39-39: alt 57.6 m, +20.3 %, apart 8.7 m
-    island x 30-48, y 44-44: alt 59.1 m, +25.5 %, apart 11.0 m
-    island x 34-45, y 25-29: alt 65.4 m, +30.2 %, apart 17.1 m
-    island x 16-28, y 16-28: alt 69.8 m, +37.7 %, apart 29.2 m
-    island x 32-46, y 21-21: alt 75.7 m, +43.7 %, apart 17.1 m
-    island x 32-50, y 16-16: alt 91.4 m, +66.1 %, apart 21.3 m
-    island x 52-64, y 32-44: alt 96.4 m, +77.3 %, apart 25.5 m
-    island x 56-56, y 10-26: alt 107.7 m, +87.2 %, apart 29.5 m
-placement 2 team B: today 59.6 m, 9 islands: best 59.6 m (today's lane: True), alt 46.3 m round island x 34-45, y 25-29, +1.1 %, apart 11.5 m, share 43 % at T=0.04 (0.1 s)
-    island x 34-45, y 25-29: alt 46.3 m, +1.1 %, apart 11.5 m
-    island x 32-46, y 21-21: alt 64.2 m, +5.2 %, apart 4.5 m
-    island x 32-50, y 16-16: alt 65.6 m, +8.8 %, apart 9.2 m
-    island x 56-56, y 10-26: alt 67.2 m, +9.1 %, apart 26.9 m
-    island x 52-64, y 32-44: alt 67.2 m, +9.1 %, apart 26.9 m
-    island x 34-48, y 39-39: alt 79.9 m, +21.3 %, apart 26.9 m
-    island x 30-48, y 44-44: alt 88.5 m, +32.2 %, apart 26.9 m
-    island x 16-28, y 16-28: alt 97.3 m, +42.6 %, apart 20.1 m
-    island x 24-24, y 34-50: alt 103.0 m, +45.9 %, apart 21.1 m
-placement 3 team A: today 49.0 m, 9 islands: best 49.0 m (today's lane: True), alt 39.5 m round island x 24-24, y 34-50, +6.4 %, apart 17.1 m, share 17 % at T=0.04 (0.1 s)
-    island x 24-24, y 34-50: alt 39.5 m, +6.4 %, apart 17.1 m
-    island x 34-48, y 39-39: alt 58.9 m, +12.4 %, apart 17.3 m
-    island x 30-48, y 44-44: alt 60.1 m, +17.0 %, apart 19.2 m
-    island x 34-45, y 25-29: alt 65.7 m, +19.8 %, apart 7.8 m
-    island x 16-28, y 16-28: alt 70.5 m, +27.5 %, apart 14.1 m
-    island x 32-46, y 21-21: alt 77.7 m, +34.4 %, apart 12.1 m
-    island x 32-50, y 16-16: alt 93.4 m, +55.2 %, apart 18.5 m
-    island x 52-64, y 32-44: alt 97.8 m, +66.0 %, apart 27.1 m
-    island x 56-56, y 10-26: alt 109.7 m, +74.7 %, apart 27.0 m
-placement 3 team B: today 59.9 m, 9 islands: best 59.9 m (today's lane: True), alt 46.6 m round island x 34-45, y 25-29, +1.6 %, apart 11.5 m, share 40 % at T=0.04 (0.1 s)
-    island x 34-45, y 25-29: alt 46.6 m, +1.6 %, apart 11.5 m
-    island x 32-46, y 21-21: alt 64.7 m, +5.3 %, apart 4.9 m
-    island x 32-50, y 16-16: alt 65.9 m, +9.3 %, apart 9.7 m
-    island x 56-56, y 10-26: alt 79.2 m, +20.9 %, apart 27.1 m
-    island x 52-64, y 32-44: alt 79.2 m, +20.9 %, apart 27.1 m
-    island x 34-48, y 39-39: alt 79.2 m, +20.9 %, apart 27.1 m
-    island x 30-48, y 44-44: alt 87.7 m, +32.5 %, apart 27.1 m
-    island x 16-28, y 16-28: alt 97.3 m, +43.0 %, apart 20.4 m
-    island x 24-24, y 34-50: alt 102.9 m, +45.7 %, apart 20.7 m
+placement 0 team A: today 49.3 m, islands [11.0, 13.0, 13.0, 15.0, 15.0, 17.0, 17.0, 19.0, 19.0] m: best 49.3 m (today's lane: True), alt 39.5 m round island x 24-24, y 34-50, +8.4 %, apart 17.1 m (22.0 m at the island), share 11 % at T=0.04 (0.1 s)
+    island x 24-24, y 34-50: alt 39.5 m, +8.4 %, apart 17.1 m (22.0 m at the island)
+    island x 34-48, y 39-39: alt 57.6 m, +10.8 %, apart 17.3 m (8.5 m at the island)
+    island x 30-48, y 44-44: alt 58.8 m, +15.3 %, apart 19.1 m (14.2 m at the island)
+    island x 34-45, y 25-29: alt 65.3 m, +18.1 %, apart 7.4 m (5.0 m at the island)
+    island x 16-28, y 16-28: alt 70.8 m, +27.3 %, apart 14.1 m (4.0 m at the island)
+    island x 32-46, y 21-21: alt 77.3 m, +32.6 %, apart 11.8 m (7.9 m at the island)
+    island x 32-50, y 16-16: alt 92.9 m, +53.3 %, apart 18.2 m (12.7 m at the island)
+    island x 52-64, y 32-44: alt 96.8 m, +64.6 %, apart 26.7 m (26.9 m at the island)
+    island x 56-56, y 10-26: alt 109.0 m, +73.3 %, apart 26.6 m (22.7 m at the island)
+placement 0 team B: today 46.3 m, islands [11.0, 13.0, 13.0, 15.0, 15.0, 17.0, 17.0, 19.0, 19.0] m: best 46.3 m (today's lane: True), alt 59.9 m round island x 34-45, y 25-29, +1.5 %, apart 11.3 m (1.6 m at the island), share 41 % at T=0.04 (0.1 s)
+    island x 34-45, y 25-29: alt 59.9 m, +1.5 %, apart 11.3 m (1.6 m at the island)
+    island x 32-46, y 21-21: alt 65.5 m, +7.7 %, apart 14.3 m (0.7 m at the island)
+    island x 32-50, y 16-16: alt 66.6 m, +11.8 %, apart 16.1 m (1.6 m at the island)
+    island x 56-56, y 10-26: alt 79.6 m, +23.5 %, apart 24.9 m (22.7 m at the island)
+    island x 52-64, y 32-44: alt 79.6 m, +23.5 %, apart 24.9 m (19.7 m at the island)
+    island x 34-48, y 39-39: alt 79.6 m, +23.5 %, apart 24.9 m (9.7 m at the island)
+    island x 30-48, y 44-44: alt 88.2 m, +35.1 %, apart 24.9 m (13.2 m at the island)
+    island x 16-28, y 16-28: alt 98.3 m, +46.5 %, apart 31.0 m (30.6 m at the island)
+    island x 24-24, y 34-50: alt 103.6 m, +49.0 %, apart 23.7 m (16.0 m at the island)
+placement 1 team A: today 41.1 m, islands [11.5, 13.0, 13.0, 15.0, 15.0, 16.5, 16.5, 19.0, 19.0] m: best 41.1 m (today's lane: True), alt 48.6 m round island x 24-24, y 34-50, +8.4 %, apart 17.1 m (21.5 m at the island), share 11 % at T=0.04 (0.1 s)
+    island x 24-24, y 34-50: alt 48.6 m, +8.4 %, apart 17.1 m (21.5 m at the island)
+    island x 34-48, y 39-39: alt 56.9 m, +19.5 %, apart 8.6 m (0.7 m at the island)
+    island x 30-48, y 44-44: alt 58.4 m, +24.7 %, apart 10.7 m (1.6 m at the island)
+    island x 34-45, y 25-29: alt 65.7 m, +31.9 %, apart 17.1 m (11.2 m at the island)
+    island x 16-28, y 16-28: alt 70.1 m, +38.6 %, apart 29.2 m (20.8 m at the island)
+    island x 32-46, y 21-21: alt 76.0 m, +44.6 %, apart 17.1 m (15.8 m at the island)
+    island x 32-50, y 16-16: alt 91.6 m, +67.2 %, apart 21.3 m (20.1 m at the island)
+    island x 52-64, y 32-44: alt 95.7 m, +78.0 %, apart 25.3 m (25.7 m at the island)
+    island x 56-56, y 10-26: alt 107.7 m, +89.0 %, apart 29.5 m (25.8 m at the island)
+placement 1 team B: today 59.2 m, islands [11.5, 13.0, 13.0, 15.0, 15.0, 16.5, 16.5, 19.0, 19.0] m: best 59.2 m (today's lane: True), alt 46.2 m round island x 34-45, y 25-29, +1.6 %, apart 11.5 m (2.1 m at the island), share 40 % at T=0.04 (0.1 s)
+    island x 34-45, y 25-29: alt 46.2 m, +1.6 %, apart 11.5 m (2.1 m at the island)
+    island x 32-46, y 21-21: alt 64.5 m, +5.1 %, apart 4.7 m (0.7 m at the island)
+    island x 56-56, y 10-26: alt 66.5 m, +8.6 %, apart 26.7 m (23.1 m at the island)
+    island x 52-64, y 32-44: alt 66.5 m, +8.6 %, apart 26.7 m (22.0 m at the island)
+    island x 32-50, y 16-16: alt 65.9 m, +9.3 %, apart 9.3 m (1.6 m at the island)
+    island x 34-48, y 39-39: alt 79.6 m, +21.2 %, apart 26.7 m (13.2 m at the island)
+    island x 30-48, y 44-44: alt 88.2 m, +32.9 %, apart 26.7 m (15.9 m at the island)
+    island x 16-28, y 16-28: alt 97.6 m, +43.0 %, apart 20.6 m (21.5 m at the island)
+    island x 24-24, y 34-50: alt 102.6 m, +46.6 %, apart 21.0 m (10.3 m at the island)
+placement 2 team A: today 41.5 m, islands [11.5, 13.0, 13.0, 14.5, 14.5, 17.0, 17.0, 18.5, 18.5] m: best 41.5 m (today's lane: True), alt 48.3 m round island x 24-24, y 34-50, +7.5 %, apart 17.1 m (22.0 m at the island), share 13 % at T=0.04 (0.1 s)
+    island x 24-24, y 34-50: alt 48.3 m, +7.5 %, apart 17.1 m (22.0 m at the island)
+    island x 34-48, y 39-39: alt 57.6 m, +20.3 %, apart 8.7 m (0.7 m at the island)
+    island x 30-48, y 44-44: alt 59.1 m, +25.5 %, apart 11.0 m (1.1 m at the island)
+    island x 34-45, y 25-29: alt 65.4 m, +30.2 %, apart 17.1 m (11.2 m at the island)
+    island x 16-28, y 16-28: alt 69.8 m, +37.7 %, apart 29.2 m (20.6 m at the island)
+    island x 32-46, y 21-21: alt 75.7 m, +43.7 %, apart 17.1 m (15.1 m at the island)
+    island x 32-50, y 16-16: alt 91.4 m, +66.1 %, apart 21.3 m (19.5 m at the island)
+    island x 52-64, y 32-44: alt 96.4 m, +77.3 %, apart 25.5 m (26.4 m at the island)
+    island x 56-56, y 10-26: alt 107.7 m, +87.2 %, apart 29.5 m (26.1 m at the island)
+placement 2 team B: today 59.6 m, islands [11.5, 13.0, 13.0, 14.5, 14.5, 17.0, 17.0, 18.5, 18.5] m: best 59.6 m (today's lane: True), alt 46.3 m round island x 34-45, y 25-29, +1.1 %, apart 11.5 m (1.6 m at the island), share 43 % at T=0.04 (0.1 s)
+    island x 34-45, y 25-29: alt 46.3 m, +1.1 %, apart 11.5 m (1.6 m at the island)
+    island x 32-46, y 21-21: alt 64.2 m, +5.2 %, apart 4.5 m (0.7 m at the island)
+    island x 32-50, y 16-16: alt 65.6 m, +8.8 %, apart 9.2 m (1.1 m at the island)
+    island x 56-56, y 10-26: alt 67.2 m, +9.1 %, apart 26.9 m (23.1 m at the island)
+    island x 52-64, y 32-44: alt 67.2 m, +9.1 %, apart 26.9 m (21.5 m at the island)
+    island x 34-48, y 39-39: alt 79.9 m, +21.3 %, apart 26.9 m (13.4 m at the island)
+    island x 30-48, y 44-44: alt 88.5 m, +32.2 %, apart 26.9 m (16.3 m at the island)
+    island x 16-28, y 16-28: alt 97.3 m, +42.6 %, apart 20.1 m (21.5 m at the island)
+    island x 24-24, y 34-50: alt 103.0 m, +45.9 %, apart 21.1 m (10.3 m at the island)
+placement 3 team A: today 49.0 m, islands [11.5, 13.0, 13.0, 15.0, 15.0, 17.0, 17.0, 19.0, 19.0] m: best 49.0 m (today's lane: True), alt 39.5 m round island x 24-24, y 34-50, +6.4 %, apart 17.1 m (22.0 m at the island), share 17 % at T=0.04 (0.1 s)
+    island x 24-24, y 34-50: alt 39.5 m, +6.4 %, apart 17.1 m (22.0 m at the island)
+    island x 34-48, y 39-39: alt 58.9 m, +12.4 %, apart 17.3 m (8.1 m at the island)
+    island x 30-48, y 44-44: alt 60.1 m, +17.0 %, apart 19.2 m (13.8 m at the island)
+    island x 34-45, y 25-29: alt 65.7 m, +19.8 %, apart 7.8 m (5.0 m at the island)
+    island x 16-28, y 16-28: alt 70.5 m, +27.5 %, apart 14.1 m (4.0 m at the island)
+    island x 32-46, y 21-21: alt 77.7 m, +34.4 %, apart 12.1 m (7.9 m at the island)
+    island x 32-50, y 16-16: alt 93.4 m, +55.2 %, apart 18.5 m (12.7 m at the island)
+    island x 52-64, y 32-44: alt 97.8 m, +66.0 %, apart 27.1 m (27.3 m at the island)
+    island x 56-56, y 10-26: alt 109.7 m, +74.7 %, apart 27.0 m (23.0 m at the island)
+placement 3 team B: today 59.9 m, islands [11.5, 13.0, 13.0, 15.0, 15.0, 17.0, 17.0, 19.0, 19.0] m: best 59.9 m (today's lane: True), alt 46.6 m round island x 34-45, y 25-29, +1.6 %, apart 11.5 m (1.6 m at the island), share 40 % at T=0.04 (0.1 s)
+    island x 34-45, y 25-29: alt 46.6 m, +1.6 %, apart 11.5 m (1.6 m at the island)
+    island x 32-46, y 21-21: alt 64.7 m, +5.3 %, apart 4.9 m (0.7 m at the island)
+    island x 32-50, y 16-16: alt 65.9 m, +9.3 %, apart 9.7 m (1.6 m at the island)
+    island x 56-56, y 10-26: alt 79.2 m, +20.9 %, apart 27.1 m (23.1 m at the island)
+    island x 52-64, y 32-44: alt 79.2 m, +20.9 %, apart 27.1 m (21.8 m at the island)
+    island x 34-48, y 39-39: alt 79.2 m, +20.9 %, apart 27.1 m (13.7 m at the island)
+    island x 30-48, y 44-44: alt 87.7 m, +32.5 %, apart 27.1 m (16.3 m at the island)
+    island x 16-28, y 16-28: alt 97.3 m, +43.0 %, apart 20.4 m (21.1 m at the island)
+    island x 24-24, y 34-50: alt 102.9 m, +45.7 %, apart 20.7 m (9.7 m at the island)
 == v2
-placement 0 team A: today 35.9 m, 9 islands: best 35.9 m (today's lane: True), alt 53.1 m round island x 34-46, y 37-38, +1.6 %, apart 12.4 m, share 40 % at T=0.04 (0.1 s)
-    island x 34-46, y 37-38: alt 53.1 m, +1.6 %, apart 12.4 m
-    island x 31-47, y 42-42: alt 53.1 m, +1.6 %, apart 12.4 m
-    island x 18-28, y 17-28: alt 60.6 m, +28.8 %, apart 25.5 m
-    island x 25-26, y 33-48: alt 60.6 m, +28.8 %, apart 25.5 m
-    island x 34-43, y 25-29: alt 74.3 m, +32.0 %, apart 25.5 m
-    island x 32-45, y 21-22: alt 78.7 m, +36.9 %, apart 25.5 m
-    island x 50-61, y 31-42: alt 87.6 m, +46.6 %, apart 24.4 m
-    island x 32-48, y 17-18: alt 85.3 m, +48.3 %, apart 25.5 m
-    island x 53-54, y 11-26: alt 104.9 m, +68.5 %, apart 27.3 m
-placement 0 team B: today 53.3 m, 9 islands: best 53.3 m (today's lane: True), alt 41.7 m round island x 34-43, y 25-29, +1.1 %, apart 9.7 m, share 43 % at T=0.04 (0.1 s)
-    island x 34-43, y 25-29: alt 41.7 m, +1.1 %, apart 9.7 m
-    island x 32-45, y 21-22: alt 58.9 m, +5.7 %, apart 5.0 m
-    island x 32-48, y 17-18: alt 59.7 m, +9.3 %, apart 8.5 m
-    island x 53-54, y 11-26: alt 68.0 m, +22.8 %, apart 24.0 m
-    island x 50-61, y 31-42: alt 68.0 m, +22.8 %, apart 24.0 m
-    island x 34-46, y 37-38: alt 68.0 m, +22.8 %, apart 24.0 m
-    island x 31-47, y 42-42: alt 74.9 m, +26.6 %, apart 24.0 m
-    island x 18-28, y 17-28: alt 86.5 m, +42.3 %, apart 18.4 m
-    island x 25-26, y 33-48: alt 94.2 m, +45.9 %, apart 18.4 m
-placement 1 team A: today 36.0 m, 9 islands: best 36.0 m (today's lane: True), alt 53.9 m round island x 34-46, y 37-38, +1.6 %, apart 12.7 m, share 40 % at T=0.04 (0.1 s)
-    island x 34-46, y 37-38: alt 53.9 m, +1.6 %, apart 12.7 m
-    island x 31-47, y 42-42: alt 53.9 m, +1.6 %, apart 12.7 m
-    island x 18-29, y 17-28: alt 60.4 m, +32.6 %, apart 25.1 m
-    island x 25-26, y 33-48: alt 60.4 m, +32.6 %, apart 25.1 m
-    island x 34-44, y 26-28: alt 74.2 m, +35.1 %, apart 25.1 m
-    island x 32-45, y 21-22: alt 78.5 m, +40.5 %, apart 25.1 m
-    island x 50-61, y 31-42: alt 87.2 m, +44.9 %, apart 24.6 m
-    island x 32-48, y 18-18: alt 85.5 m, +53.7 %, apart 25.1 m
-    island x 53-54, y 11-26: alt 104.7 m, +66.9 %, apart 27.3 m
-placement 1 team B: today 53.0 m, 9 islands: best 53.0 m (today's lane: True), alt 42.0 m round island x 34-44, y 26-28, +2.7 %, apart 9.4 m, share 34 % at T=0.04 (0.1 s)
-    island x 34-44, y 26-28: alt 42.0 m, +2.7 %, apart 9.4 m
-    island x 32-45, y 21-22: alt 58.5 m, +6.1 %, apart 5.1 m
-    island x 32-48, y 18-18: alt 58.7 m, +10.6 %, apart 8.4 m
-    island x 53-54, y 11-26: alt 67.9 m, +19.4 %, apart 24.0 m
-    island x 50-61, y 31-42: alt 67.9 m, +19.4 %, apart 24.0 m
-    island x 34-46, y 37-38: alt 67.9 m, +19.4 %, apart 24.0 m
-    island x 31-47, y 42-42: alt 74.8 m, +24.0 %, apart 24.0 m
-    island x 25-26, y 33-48: alt 94.2 m, +44.4 %, apart 18.4 m
-    island x 18-29, y 17-28: alt 89.5 m, +44.6 %, apart 18.4 m
-placement 2 team A: today 35.9 m, 9 islands: best 35.9 m (today's lane: True), alt 53.7 m round island x 34-46, y 37-37, +2.5 %, apart 12.8 m, share 35 % at T=0.04 (0.1 s)
-    island x 34-46, y 37-37: alt 53.7 m, +2.5 %, apart 12.8 m
-    island x 30-47, y 42-42: alt 53.7 m, +2.5 %, apart 12.8 m
-    island x 18-28, y 17-28: alt 60.9 m, +38.6 %, apart 25.8 m
-    island x 25-26, y 33-48: alt 60.9 m, +38.6 %, apart 25.8 m
-    island x 34-44, y 25-28: alt 74.3 m, +38.8 %, apart 25.8 m
-    island x 32-45, y 21-21: alt 78.7 m, +43.8 %, apart 25.8 m
-    island x 50-61, y 31-42: alt 86.4 m, +44.8 %, apart 24.2 m
-    island x 32-48, y 17-18: alt 85.3 m, +56.4 %, apart 25.8 m
-    island x 54-54, y 11-26: alt 103.8 m, +67.4 %, apart 26.6 m
-placement 2 team B: today 40.5 m, 9 islands: best 40.5 m (today's lane: True), alt 52.2 m round island x 34-44, y 25-28, +2.3 %, apart 9.7 m, share 36 % at T=0.04 (0.1 s)
-    island x 34-44, y 25-28: alt 52.2 m, +2.3 %, apart 9.7 m
-    island x 32-45, y 21-21: alt 58.1 m, +9.1 %, apart 12.9 m
-    island x 32-48, y 17-18: alt 58.0 m, +13.8 %, apart 14.1 m
-    island x 54-54, y 11-26: alt 68.2 m, +23.8 %, apart 22.4 m
-    island x 50-61, y 31-42: alt 68.2 m, +23.8 %, apart 22.4 m
-    island x 34-46, y 37-37: alt 68.2 m, +23.8 %, apart 22.4 m
-    island x 30-47, y 42-42: alt 76.1 m, +29.4 %, apart 22.4 m
-    island x 25-26, y 33-48: alt 93.0 m, +48.7 %, apart 21.2 m
-    island x 18-28, y 17-28: alt 86.2 m, +48.9 %, apart 27.4 m
-placement 3 team A: today 35.9 m, 9 islands: best 35.9 m (today's lane: True), alt 53.4 m round island x 34-46, y 37-38, +3.8 %, apart 12.4 m, share 28 % at T=0.04 (0.1 s)
-    island x 34-46, y 37-38: alt 53.4 m, +3.8 %, apart 12.4 m
-    island x 30-47, y 42-42: alt 53.4 m, +3.8 %, apart 12.4 m
-    island x 18-28, y 17-28: alt 60.2 m, +26.9 %, apart 25.5 m
-    island x 25-26, y 33-48: alt 60.2 m, +26.9 %, apart 25.5 m
-    island x 34-43, y 25-29: alt 73.9 m, +29.2 %, apart 25.5 m
-    island x 32-45, y 21-22: alt 78.3 m, +33.9 %, apart 25.5 m
-    island x 32-48, y 17-18: alt 84.9 m, +43.9 %, apart 25.5 m
-    island x 50-61, y 31-42: alt 86.8 m, +49.0 %, apart 24.4 m
-    island x 53-54, y 11-26: alt 103.9 m, +67.9 %, apart 27.0 m
-placement 3 team B: today 41.2 m, 9 islands: best 41.2 m (today's lane: True), alt 53.2 m round island x 34-43, y 25-29, +0.9 %, apart 9.7 m, share 45 % at T=0.04 (0.1 s)
-    island x 34-43, y 25-29: alt 53.2 m, +0.9 %, apart 9.7 m
-    island x 32-45, y 21-22: alt 58.4 m, +6.0 %, apart 12.9 m
-    island x 32-48, y 17-18: alt 59.2 m, +8.5 %, apart 14.3 m
-    island x 53-54, y 11-26: alt 67.8 m, +27.6 %, apart 22.5 m
-    island x 50-61, y 31-42: alt 67.8 m, +27.6 %, apart 22.5 m
-    island x 34-46, y 37-38: alt 67.8 m, +27.6 %, apart 22.5 m
-    island x 30-47, y 42-42: alt 75.4 m, +33.2 %, apart 22.5 m
-    island x 18-28, y 17-28: alt 87.0 m, +41.7 %, apart 27.4 m
-    island x 25-26, y 33-48: alt 93.7 m, +47.7 %, apart 21.2 m
+placement 0 team A: today 35.9 m, islands [9.5, 12.0, 12.0, 13.0, 13.5, 15.0, 16.0, 16.5, 16.5] m: best 35.9 m (today's lane: True), alt 53.1 m round island x 34-46, y 37-38, +1.6 %, apart 12.4 m (13.5 m at the island), share 40 % at T=0.04 (0.1 s)
+    island x 34-46, y 37-38: alt 53.1 m, +1.6 %, apart 12.4 m (13.5 m at the island)
+    island x 31-47, y 42-42: alt 53.1 m, +1.6 %, apart 12.4 m (2.1 m at the island)
+    island x 18-28, y 17-28: alt 60.6 m, +28.8 %, apart 25.5 m (18.6 m at the island)
+    island x 25-26, y 33-48: alt 60.6 m, +28.8 %, apart 25.5 m (18.3 m at the island)
+    island x 34-43, y 25-29: alt 74.3 m, +32.0 %, apart 25.5 m (8.7 m at the island)
+    island x 32-45, y 21-22: alt 78.7 m, +36.9 %, apart 25.5 m (13.5 m at the island)
+    island x 50-61, y 31-42: alt 87.6 m, +46.6 %, apart 24.4 m (23.5 m at the island)
+    island x 32-48, y 17-18: alt 85.3 m, +48.3 %, apart 25.5 m (17.2 m at the island)
+    island x 53-54, y 11-26: alt 104.9 m, +68.5 %, apart 27.3 m (15.7 m at the island)
+placement 0 team B: today 53.3 m, islands [9.5, 12.0, 12.0, 13.0, 13.5, 15.0, 16.0, 16.5, 16.5] m: best 53.3 m (today's lane: True), alt 41.7 m round island x 34-43, y 25-29, +1.1 %, apart 9.7 m (1.1 m at the island), share 43 % at T=0.04 (0.1 s)
+    island x 34-43, y 25-29: alt 41.7 m, +1.1 %, apart 9.7 m (1.1 m at the island)
+    island x 32-45, y 21-22: alt 58.9 m, +5.7 %, apart 5.0 m (0.7 m at the island)
+    island x 32-48, y 17-18: alt 59.7 m, +9.3 %, apart 8.5 m (1.1 m at the island)
+    island x 53-54, y 11-26: alt 68.0 m, +22.8 %, apart 24.0 m (10.6 m at the island)
+    island x 50-61, y 31-42: alt 68.0 m, +22.8 %, apart 24.0 m (21.3 m at the island)
+    island x 34-46, y 37-38: alt 68.0 m, +22.8 %, apart 24.0 m (12.1 m at the island)
+    island x 31-47, y 42-42: alt 74.9 m, +26.6 %, apart 24.0 m (14.9 m at the island)
+    island x 18-28, y 17-28: alt 86.5 m, +42.3 %, apart 18.4 m (19.3 m at the island)
+    island x 25-26, y 33-48: alt 94.2 m, +45.9 %, apart 18.4 m (9.0 m at the island)
+placement 1 team A: today 36.0 m, islands [10.0, 11.5, 12.0, 13.0, 13.0, 15.0, 15.5, 16.5, 17.0] m: best 36.0 m (today's lane: True), alt 53.9 m round island x 34-46, y 37-38, +1.6 %, apart 12.7 m (13.5 m at the island), share 40 % at T=0.04 (0.1 s)
+    island x 34-46, y 37-38: alt 53.9 m, +1.6 %, apart 12.7 m (13.5 m at the island)
+    island x 31-47, y 42-42: alt 53.9 m, +1.6 %, apart 12.7 m (2.5 m at the island)
+    island x 18-29, y 17-28: alt 60.4 m, +32.6 %, apart 25.1 m (18.7 m at the island)
+    island x 25-26, y 33-48: alt 60.4 m, +32.6 %, apart 25.1 m (17.9 m at the island)
+    island x 34-44, y 26-28: alt 74.2 m, +35.1 %, apart 25.1 m (8.2 m at the island)
+    island x 32-45, y 21-22: alt 78.5 m, +40.5 %, apart 25.1 m (13.3 m at the island)
+    island x 50-61, y 31-42: alt 87.2 m, +44.9 %, apart 24.6 m (24.2 m at the island)
+    island x 32-48, y 18-18: alt 85.5 m, +53.7 %, apart 25.1 m (16.6 m at the island)
+    island x 53-54, y 11-26: alt 104.7 m, +66.9 %, apart 27.3 m (16.1 m at the island)
+placement 1 team B: today 53.0 m, islands [10.0, 11.5, 12.0, 13.0, 13.0, 15.0, 15.5, 16.5, 17.0] m: best 53.0 m (today's lane: True), alt 42.0 m round island x 34-44, y 26-28, +2.7 %, apart 9.4 m (3.6 m at the island), share 34 % at T=0.04 (0.1 s)
+    island x 34-44, y 26-28: alt 42.0 m, +2.7 %, apart 9.4 m (3.6 m at the island)
+    island x 32-45, y 21-22: alt 58.5 m, +6.1 %, apart 5.1 m (1.1 m at the island)
+    island x 32-48, y 18-18: alt 58.7 m, +10.6 %, apart 8.4 m (2.1 m at the island)
+    island x 53-54, y 11-26: alt 67.9 m, +19.4 %, apart 24.0 m (10.6 m at the island)
+    island x 50-61, y 31-42: alt 67.9 m, +19.4 %, apart 24.0 m (19.8 m at the island)
+    island x 34-46, y 37-38: alt 67.9 m, +19.4 %, apart 24.0 m (12.1 m at the island)
+    island x 31-47, y 42-42: alt 74.8 m, +24.0 %, apart 24.0 m (15.3 m at the island)
+    island x 25-26, y 33-48: alt 94.2 m, +44.4 %, apart 18.4 m (9.2 m at the island)
+    island x 18-29, y 17-28: alt 89.5 m, +44.6 %, apart 18.4 m (18.6 m at the island)
+placement 2 team A: today 35.9 m, islands [10.0, 11.5, 12.0, 12.5, 13.5, 15.0, 15.5, 16.5, 17.0] m: best 35.9 m (today's lane: True), alt 53.7 m round island x 34-46, y 37-37, +2.5 %, apart 12.8 m (13.0 m at the island), share 35 % at T=0.04 (0.1 s)
+    island x 34-46, y 37-37: alt 53.7 m, +2.5 %, apart 12.8 m (13.0 m at the island)
+    island x 30-47, y 42-42: alt 53.7 m, +2.5 %, apart 12.8 m (2.1 m at the island)
+    island x 18-28, y 17-28: alt 60.9 m, +38.6 %, apart 25.8 m (19.3 m at the island)
+    island x 25-26, y 33-48: alt 60.9 m, +38.6 %, apart 25.8 m (21.5 m at the island)
+    island x 34-44, y 25-28: alt 74.3 m, +38.8 %, apart 25.8 m (8.5 m at the island)
+    island x 32-45, y 21-21: alt 78.7 m, +43.8 %, apart 25.8 m (13.7 m at the island)
+    island x 50-61, y 31-42: alt 86.4 m, +44.8 %, apart 24.2 m (23.7 m at the island)
+    island x 32-48, y 17-18: alt 85.3 m, +56.4 %, apart 25.8 m (16.9 m at the island)
+    island x 54-54, y 11-26: alt 103.8 m, +67.4 %, apart 26.6 m (15.4 m at the island)
+placement 2 team B: today 40.5 m, islands [10.0, 11.5, 12.0, 12.5, 13.5, 15.0, 15.5, 16.5, 17.0] m: best 40.5 m (today's lane: True), alt 52.2 m round island x 34-44, y 25-28, +2.3 %, apart 9.7 m (2.5 m at the island), share 36 % at T=0.04 (0.1 s)
+    island x 34-44, y 25-28: alt 52.2 m, +2.3 %, apart 9.7 m (2.5 m at the island)
+    island x 32-45, y 21-21: alt 58.1 m, +9.1 %, apart 12.9 m (9.1 m at the island)
+    island x 32-48, y 17-18: alt 58.0 m, +13.8 %, apart 14.1 m (1.6 m at the island)
+    island x 54-54, y 11-26: alt 68.2 m, +23.8 %, apart 22.4 m (10.6 m at the island)
+    island x 50-61, y 31-42: alt 68.2 m, +23.8 %, apart 22.4 m (17.7 m at the island)
+    island x 34-46, y 37-37: alt 68.2 m, +23.8 %, apart 22.4 m (7.8 m at the island)
+    island x 30-47, y 42-42: alt 76.1 m, +29.4 %, apart 22.4 m (12.2 m at the island)
+    island x 25-26, y 33-48: alt 93.0 m, +48.7 %, apart 21.2 m (14.5 m at the island)
+    island x 18-28, y 17-28: alt 86.2 m, +48.9 %, apart 27.4 m (26.7 m at the island)
+placement 3 team A: today 35.9 m, islands [10.0, 11.5, 12.0, 13.0, 13.5, 15.0, 15.5, 16.5, 17.0] m: best 35.9 m (today's lane: True), alt 53.4 m round island x 34-46, y 37-38, +3.8 %, apart 12.4 m (13.5 m at the island), share 28 % at T=0.04 (0.1 s)
+    island x 34-46, y 37-38: alt 53.4 m, +3.8 %, apart 12.4 m (13.5 m at the island)
+    island x 30-47, y 42-42: alt 53.4 m, +3.8 %, apart 12.4 m (2.5 m at the island)
+    island x 18-28, y 17-28: alt 60.2 m, +26.9 %, apart 25.5 m (18.8 m at the island)
+    island x 25-26, y 33-48: alt 60.2 m, +26.9 %, apart 25.5 m (21.1 m at the island)
+    island x 34-43, y 25-29: alt 73.9 m, +29.2 %, apart 25.5 m (8.7 m at the island)
+    island x 32-45, y 21-22: alt 78.3 m, +33.9 %, apart 25.5 m (13.5 m at the island)
+    island x 32-48, y 17-18: alt 84.9 m, +43.9 %, apart 25.5 m (17.2 m at the island)
+    island x 50-61, y 31-42: alt 86.8 m, +49.0 %, apart 24.4 m (23.5 m at the island)
+    island x 53-54, y 11-26: alt 103.9 m, +67.9 %, apart 27.0 m (16.1 m at the island)
+placement 3 team B: today 41.2 m, islands [10.0, 11.5, 12.0, 13.0, 13.5, 15.0, 15.5, 16.5, 17.0] m: best 41.2 m (today's lane: True), alt 53.2 m round island x 34-43, y 25-29, +0.9 %, apart 9.7 m (1.1 m at the island), share 45 % at T=0.04 (0.1 s)
+    island x 34-43, y 25-29: alt 53.2 m, +0.9 %, apart 9.7 m (1.1 m at the island)
+    island x 32-45, y 21-22: alt 58.4 m, +6.0 %, apart 12.9 m (0.7 m at the island)
+    island x 32-48, y 17-18: alt 59.2 m, +8.5 %, apart 14.3 m (1.1 m at the island)
+    island x 53-54, y 11-26: alt 67.8 m, +27.6 %, apart 22.5 m (10.6 m at the island)
+    island x 50-61, y 31-42: alt 67.8 m, +27.6 %, apart 22.5 m (20.8 m at the island)
+    island x 34-46, y 37-38: alt 67.8 m, +27.6 %, apart 22.5 m (8.2 m at the island)
+    island x 30-47, y 42-42: alt 75.4 m, +33.2 %, apart 22.5 m (11.8 m at the island)
+    island x 18-28, y 17-28: alt 87.0 m, +41.7 %, apart 27.4 m (26.7 m at the island)
+    island x 25-26, y 33-48: alt 93.7 m, +47.7 %, apart 21.2 m (14.0 m at the island)
 == v3
-placement 0 team A: today 53.4 m, 9 islands: best 53.4 m (today's lane: True), alt 36.6 m round island x 34-46, y 37-38, -0.2 %, apart 12.5 m, share 51 % at T=0.04 (0.1 s)
-    island x 34-46, y 37-38: alt 36.6 m, -0.2 %, apart 12.5 m
-    island x 31-47, y 42-42: alt 36.6 m, -0.2 %, apart 12.5 m
-    island x 18-28, y 17-28: alt 74.0 m, +29.3 %, apart 27.5 m
-    island x 34-43, y 25-29: alt 74.0 m, +29.3 %, apart 27.5 m
-    island x 25-26, y 33-48: alt 74.0 m, +29.3 %, apart 27.5 m
-    island x 32-45, y 21-22: alt 78.0 m, +33.6 %, apart 27.5 m
-    island x 50-61, y 31-42: alt 86.9 m, +43.1 %, apart 15.7 m
-    island x 32-48, y 17-18: alt 84.6 m, +44.8 %, apart 27.5 m
-    island x 53-54, y 11-26: alt 104.2 m, +64.6 %, apart 24.6 m
-placement 0 team B: today 41.0 m, 9 islands: best 41.0 m (today's lane: True), alt 53.0 m round island x 34-43, y 25-29, +2.1 %, apart 9.6 m, share 37 % at T=0.04 (0.1 s)
-    island x 34-43, y 25-29: alt 53.0 m, +2.1 %, apart 9.6 m
-    island x 32-45, y 21-22: alt 58.6 m, +7.9 %, apart 12.9 m
-    island x 32-48, y 17-18: alt 59.5 m, +11.7 %, apart 14.3 m
-    island x 53-54, y 11-26: alt 53.6 m, +26.1 %, apart 22.5 m
-    island x 50-61, y 31-42: alt 53.6 m, +26.1 %, apart 22.5 m
-    island x 34-46, y 37-38: alt 68.7 m, +26.7 %, apart 22.5 m
-    island x 31-47, y 42-42: alt 75.6 m, +30.6 %, apart 22.5 m
-    island x 18-28, y 17-28: alt 86.7 m, +46.2 %, apart 27.1 m
-    island x 25-26, y 33-48: alt 94.9 m, +50.4 %, apart 21.6 m
-placement 1 team A: today 51.7 m, 9 islands: best 51.7 m (today's lane: True), alt 49.7 m round island x 31-47, y 42-42, +1.1 %, apart 4.6 m, share 43 % at T=0.04 (0.1 s)
-    island x 31-47, y 42-42: alt 49.7 m, +1.1 %, apart 4.6 m
-    island x 34-46, y 37-38: alt 37.0 m, +1.2 %, apart 12.1 m
-    island x 18-29, y 17-28: alt 74.2 m, +29.8 %, apart 27.7 m
-    island x 34-44, y 26-28: alt 74.2 m, +29.8 %, apart 27.7 m
-    island x 25-26, y 33-48: alt 74.2 m, +29.8 %, apart 27.7 m
-    island x 32-45, y 21-22: alt 78.1 m, +34.5 %, apart 27.7 m
-    island x 50-61, y 31-42: alt 86.5 m, +38.3 %, apart 16.2 m
-    island x 32-48, y 18-18: alt 85.1 m, +47.2 %, apart 27.7 m
-    island x 53-54, y 11-26: alt 104.3 m, +59.8 %, apart 26.2 m
-placement 1 team B: today 41.0 m, 9 islands: best 41.0 m (today's lane: True), alt 53.4 m round island x 34-44, y 26-28, +2.3 %, apart 9.9 m, share 36 % at T=0.04 (0.1 s)
-    island x 34-44, y 26-28: alt 53.4 m, +2.3 %, apart 9.9 m
-    island x 32-45, y 21-22: alt 58.9 m, +8.5 %, apart 12.7 m
-    island x 32-48, y 18-18: alt 59.2 m, +13.1 %, apart 13.9 m
-    island x 53-54, y 11-26: alt 53.5 m, +21.6 %, apart 22.4 m
-    island x 50-61, y 31-42: alt 53.5 m, +21.6 %, apart 22.4 m
-    island x 34-46, y 37-38: alt 68.3 m, +22.3 %, apart 22.4 m
-    island x 31-47, y 42-42: alt 75.2 m, +27.1 %, apart 22.4 m
-    island x 25-26, y 33-48: alt 94.6 m, +47.9 %, apart 21.6 m
-    island x 18-29, y 17-28: alt 90.5 m, +48.6 %, apart 27.3 m
-placement 2 team A: today 53.5 m, 9 islands: best 53.5 m (today's lane: True), alt 36.4 m round island x 34-46, y 37-37, +0.4 %, apart 12.5 m, share 47 % at T=0.04 (0.1 s)
-    island x 34-46, y 37-37: alt 36.4 m, +0.4 %, apart 12.5 m
-    island x 30-47, y 42-42: alt 36.4 m, +0.4 %, apart 12.5 m
-    island x 18-28, y 17-28: alt 74.5 m, +36.0 %, apart 27.7 m
-    island x 34-44, y 25-28: alt 74.5 m, +36.0 %, apart 27.7 m
-    island x 25-26, y 33-48: alt 74.5 m, +36.0 %, apart 27.7 m
-    island x 32-45, y 21-21: alt 78.5 m, +40.3 %, apart 27.7 m
-    island x 50-61, y 31-42: alt 85.9 m, +41.0 %, apart 16.0 m
-    island x 32-48, y 17-18: alt 85.1 m, +52.7 %, apart 27.7 m
-    island x 54-54, y 11-26: alt 103.6 m, +63.4 %, apart 24.4 m
-placement 2 team B: today 40.0 m, 9 islands: best 40.0 m (today's lane: True), alt 52.4 m round island x 34-44, y 25-28, +5.1 %, apart 9.9 m, share 22 % at T=0.04 (0.1 s)
-    island x 34-44, y 25-28: alt 52.4 m, +5.1 %, apart 9.9 m
-    island x 32-45, y 21-21: alt 58.3 m, +12.0 %, apart 12.9 m
-    island x 32-48, y 17-18: alt 58.2 m, +16.8 %, apart 14.1 m
-    island x 54-54, y 11-26: alt 53.9 m, +26.5 %, apart 22.4 m
-    island x 50-61, y 31-42: alt 53.9 m, +26.5 %, apart 22.4 m
-    island x 34-46, y 37-37: alt 68.5 m, +27.2 %, apart 22.4 m
-    island x 30-47, y 42-42: alt 76.3 m, +33.1 %, apart 22.4 m
-    island x 25-26, y 33-48: alt 93.2 m, +52.8 %, apart 21.6 m
-    island x 18-28, y 17-28: alt 86.7 m, +53.3 %, apart 27.4 m
-placement 3 team A: today 36.6 m, 9 islands: best 36.6 m (today's lane: True), alt 53.7 m round island x 34-46, y 37-38, +2.6 %, apart 12.5 m, share 35 % at T=0.04 (0.1 s)
-    island x 34-46, y 37-38: alt 53.7 m, +2.6 %, apart 12.5 m
-    island x 30-47, y 42-42: alt 53.7 m, +2.6 %, apart 12.5 m
-    island x 18-28, y 17-28: alt 73.6 m, +26.6 %, apart 25.5 m
-    island x 34-43, y 25-29: alt 73.6 m, +26.6 %, apart 25.5 m
-    island x 25-26, y 33-48: alt 73.6 m, +26.6 %, apart 25.5 m
-    island x 32-45, y 21-22: alt 77.6 m, +30.8 %, apart 25.5 m
-    island x 32-48, y 17-18: alt 84.2 m, +40.6 %, apart 25.5 m
-    island x 50-61, y 31-42: alt 86.1 m, +45.6 %, apart 24.2 m
-    island x 53-54, y 11-26: alt 103.2 m, +64.2 %, apart 26.3 m
-placement 3 team B: today 40.5 m, 9 islands: best 40.5 m (today's lane: True), alt 52.9 m round island x 34-43, y 25-29, +4.2 %, apart 9.6 m, share 26 % at T=0.04 (0.1 s)
-    island x 34-43, y 25-29: alt 52.9 m, +4.2 %, apart 9.6 m
-    island x 32-45, y 21-22: alt 58.1 m, +9.6 %, apart 12.9 m
-    island x 32-48, y 17-18: alt 59.0 m, +12.2 %, apart 14.3 m
-    island x 53-54, y 11-26: alt 53.4 m, +32.5 %, apart 22.5 m
-    island x 50-61, y 31-42: alt 53.4 m, +32.5 %, apart 22.5 m
-    island x 34-46, y 37-38: alt 68.5 m, +33.2 %, apart 22.5 m
-    island x 30-47, y 42-42: alt 76.1 m, +39.1 %, apart 22.5 m
-    island x 18-28, y 17-28: alt 87.2 m, +47.4 %, apart 27.4 m
-    island x 25-26, y 33-48: alt 94.4 m, +54.0 %, apart 21.9 m
+placement 0 team A: today 53.4 m, islands [9.5, 12.0, 12.0, 13.0, 13.5, 15.0, 16.0, 16.5, 16.5] m: best 53.4 m (today's lane: True), alt 36.6 m round island x 34-46, y 37-38, -0.2 %, apart 12.5 m (13.5 m at the island), share 51 % at T=0.04 (0.1 s)
+    island x 34-46, y 37-38: alt 36.6 m, -0.2 %, apart 12.5 m (13.5 m at the island)
+    island x 31-47, y 42-42: alt 36.6 m, -0.2 %, apart 12.5 m (2.1 m at the island)
+    island x 18-28, y 17-28: alt 74.0 m, +29.3 %, apart 27.5 m (22.6 m at the island)
+    island x 34-43, y 25-29: alt 74.0 m, +29.3 %, apart 27.5 m (11.7 m at the island)
+    island x 25-26, y 33-48: alt 74.0 m, +29.3 %, apart 27.5 m (18.3 m at the island)
+    island x 32-45, y 21-22: alt 78.0 m, +33.6 %, apart 27.5 m (17.0 m at the island)
+    island x 50-61, y 31-42: alt 86.9 m, +43.1 %, apart 15.7 m (19.0 m at the island)
+    island x 32-48, y 17-18: alt 84.6 m, +44.8 %, apart 27.5 m (20.0 m at the island)
+    island x 53-54, y 11-26: alt 104.2 m, +64.6 %, apart 24.6 m (11.4 m at the island)
+placement 0 team B: today 41.0 m, islands [9.5, 12.0, 12.0, 13.0, 13.5, 15.0, 16.0, 16.5, 16.5] m: best 41.0 m (today's lane: True), alt 53.0 m round island x 34-43, y 25-29, +2.1 %, apart 9.6 m (1.1 m at the island), share 37 % at T=0.04 (0.1 s)
+    island x 34-43, y 25-29: alt 53.0 m, +2.1 %, apart 9.6 m (1.1 m at the island)
+    island x 32-45, y 21-22: alt 58.6 m, +7.9 %, apart 12.9 m (0.7 m at the island)
+    island x 32-48, y 17-18: alt 59.5 m, +11.7 %, apart 14.3 m (1.1 m at the island)
+    island x 53-54, y 11-26: alt 53.6 m, +26.1 %, apart 22.5 m (10.6 m at the island)
+    island x 50-61, y 31-42: alt 53.6 m, +26.1 %, apart 22.5 m (18.8 m at the island)
+    island x 34-46, y 37-38: alt 68.7 m, +26.7 %, apart 22.5 m (8.1 m at the island)
+    island x 31-47, y 42-42: alt 75.6 m, +30.6 %, apart 22.5 m (11.9 m at the island)
+    island x 18-28, y 17-28: alt 86.7 m, +46.2 %, apart 27.1 m (27.1 m at the island)
+    island x 25-26, y 33-48: alt 94.9 m, +50.4 %, apart 21.6 m (14.5 m at the island)
+placement 1 team A: today 51.7 m, islands [10.0, 11.5, 12.0, 13.0, 13.0, 15.0, 15.5, 16.5, 17.0] m: best 51.7 m (today's lane: True), alt 49.7 m round island x 31-47, y 42-42, +1.1 %, apart 4.6 m (2.5 m at the island), share 43 % at T=0.04 (0.1 s)
+    island x 31-47, y 42-42: alt 49.7 m, +1.1 %, apart 4.6 m (2.5 m at the island)
+    island x 34-46, y 37-38: alt 37.0 m, +1.2 %, apart 12.1 m (13.5 m at the island)
+    island x 18-29, y 17-28: alt 74.2 m, +29.8 %, apart 27.7 m (23.0 m at the island)
+    island x 34-44, y 26-28: alt 74.2 m, +29.8 %, apart 27.7 m (10.3 m at the island)
+    island x 25-26, y 33-48: alt 74.2 m, +29.8 %, apart 27.7 m (17.9 m at the island)
+    island x 32-45, y 21-22: alt 78.1 m, +34.5 %, apart 27.7 m (15.4 m at the island)
+    island x 50-61, y 31-42: alt 86.5 m, +38.3 %, apart 16.2 m (16.6 m at the island)
+    island x 32-48, y 18-18: alt 85.1 m, +47.2 %, apart 27.7 m (18.4 m at the island)
+    island x 53-54, y 11-26: alt 104.3 m, +59.8 %, apart 26.2 m (12.5 m at the island)
+placement 1 team B: today 41.0 m, islands [10.0, 11.5, 12.0, 13.0, 13.0, 15.0, 15.5, 16.5, 17.0] m: best 41.0 m (today's lane: True), alt 53.4 m round island x 34-44, y 26-28, +2.3 %, apart 9.9 m (3.6 m at the island), share 36 % at T=0.04 (0.1 s)
+    island x 34-44, y 26-28: alt 53.4 m, +2.3 %, apart 9.9 m (3.6 m at the island)
+    island x 32-45, y 21-22: alt 58.9 m, +8.5 %, apart 12.7 m (1.1 m at the island)
+    island x 32-48, y 18-18: alt 59.2 m, +13.1 %, apart 13.9 m (2.1 m at the island)
+    island x 53-54, y 11-26: alt 53.5 m, +21.6 %, apart 22.4 m (10.6 m at the island)
+    island x 50-61, y 31-42: alt 53.5 m, +21.6 %, apart 22.4 m (17.6 m at the island)
+    island x 34-46, y 37-38: alt 68.3 m, +22.3 %, apart 22.4 m (7.8 m at the island)
+    island x 31-47, y 42-42: alt 75.2 m, +27.1 %, apart 22.4 m (11.8 m at the island)
+    island x 25-26, y 33-48: alt 94.6 m, +47.9 %, apart 21.6 m (15.0 m at the island)
+    island x 18-29, y 17-28: alt 90.5 m, +48.6 %, apart 27.3 m (27.1 m at the island)
+placement 2 team A: today 53.5 m, islands [10.0, 11.5, 12.0, 12.5, 13.5, 15.0, 15.5, 16.5, 17.0] m: best 53.5 m (today's lane: True), alt 36.4 m round island x 34-46, y 37-37, +0.4 %, apart 12.5 m (13.0 m at the island), share 47 % at T=0.04 (0.1 s)
+    island x 34-46, y 37-37: alt 36.4 m, +0.4 %, apart 12.5 m (13.0 m at the island)
+    island x 30-47, y 42-42: alt 36.4 m, +0.4 %, apart 12.5 m (2.1 m at the island)
+    island x 18-28, y 17-28: alt 74.5 m, +36.0 %, apart 27.7 m (23.0 m at the island)
+    island x 34-44, y 25-28: alt 74.5 m, +36.0 %, apart 27.7 m (12.0 m at the island)
+    island x 25-26, y 33-48: alt 74.5 m, +36.0 %, apart 27.7 m (17.9 m at the island)
+    island x 32-45, y 21-21: alt 78.5 m, +40.3 %, apart 27.7 m (17.3 m at the island)
+    island x 50-61, y 31-42: alt 85.9 m, +41.0 %, apart 16.0 m (19.0 m at the island)
+    island x 32-48, y 17-18: alt 85.1 m, +52.7 %, apart 27.7 m (20.0 m at the island)
+    island x 54-54, y 11-26: alt 103.6 m, +63.4 %, apart 24.4 m (11.4 m at the island)
+placement 2 team B: today 40.0 m, islands [10.0, 11.5, 12.0, 12.5, 13.5, 15.0, 15.5, 16.5, 17.0] m: best 40.0 m (today's lane: True), alt 52.4 m round island x 34-44, y 25-28, +5.1 %, apart 9.9 m (2.5 m at the island), share 22 % at T=0.04 (0.1 s)
+    island x 34-44, y 25-28: alt 52.4 m, +5.1 %, apart 9.9 m (2.5 m at the island)
+    island x 32-45, y 21-21: alt 58.3 m, +12.0 %, apart 12.9 m (9.1 m at the island)
+    island x 32-48, y 17-18: alt 58.2 m, +16.8 %, apart 14.1 m (1.6 m at the island)
+    island x 54-54, y 11-26: alt 53.9 m, +26.5 %, apart 22.4 m (10.6 m at the island)
+    island x 50-61, y 31-42: alt 53.9 m, +26.5 %, apart 22.4 m (17.7 m at the island)
+    island x 34-46, y 37-37: alt 68.5 m, +27.2 %, apart 22.4 m (7.8 m at the island)
+    island x 30-47, y 42-42: alt 76.3 m, +33.1 %, apart 22.4 m (12.2 m at the island)
+    island x 25-26, y 33-48: alt 93.2 m, +52.8 %, apart 21.6 m (15.0 m at the island)
+    island x 18-28, y 17-28: alt 86.7 m, +53.3 %, apart 27.4 m (27.1 m at the island)
+placement 3 team A: today 36.6 m, islands [10.0, 11.5, 12.0, 13.0, 13.5, 15.0, 15.5, 16.5, 17.0] m: best 36.6 m (today's lane: True), alt 53.7 m round island x 34-46, y 37-38, +2.6 %, apart 12.5 m (13.5 m at the island), share 35 % at T=0.04 (0.1 s)
+    island x 34-46, y 37-38: alt 53.7 m, +2.6 %, apart 12.5 m (13.5 m at the island)
+    island x 30-47, y 42-42: alt 53.7 m, +2.6 %, apart 12.5 m (2.5 m at the island)
+    island x 18-28, y 17-28: alt 73.6 m, +26.6 %, apart 25.5 m (18.8 m at the island)
+    island x 34-43, y 25-29: alt 73.6 m, +26.6 %, apart 25.5 m (8.4 m at the island)
+    island x 25-26, y 33-48: alt 73.6 m, +26.6 %, apart 25.5 m (17.9 m at the island)
+    island x 32-45, y 21-22: alt 77.6 m, +30.8 %, apart 25.5 m (13.2 m at the island)
+    island x 32-48, y 17-18: alt 84.2 m, +40.6 %, apart 25.5 m (16.9 m at the island)
+    island x 50-61, y 31-42: alt 86.1 m, +45.6 %, apart 24.2 m (23.3 m at the island)
+    island x 53-54, y 11-26: alt 103.2 m, +64.2 %, apart 26.3 m (15.4 m at the island)
+placement 3 team B: today 40.5 m, islands [10.0, 11.5, 12.0, 13.0, 13.5, 15.0, 15.5, 16.5, 17.0] m: best 40.5 m (today's lane: True), alt 52.9 m round island x 34-43, y 25-29, +4.2 %, apart 9.6 m (1.1 m at the island), share 26 % at T=0.04 (0.1 s)
+    island x 34-43, y 25-29: alt 52.9 m, +4.2 %, apart 9.6 m (1.1 m at the island)
+    island x 32-45, y 21-22: alt 58.1 m, +9.6 %, apart 12.9 m (0.7 m at the island)
+    island x 32-48, y 17-18: alt 59.0 m, +12.2 %, apart 14.3 m (1.1 m at the island)
+    island x 53-54, y 11-26: alt 53.4 m, +32.5 %, apart 22.5 m (10.6 m at the island)
+    island x 50-61, y 31-42: alt 53.4 m, +32.5 %, apart 22.5 m (20.8 m at the island)
+    island x 34-46, y 37-38: alt 68.5 m, +33.2 %, apart 22.5 m (8.1 m at the island)
+    island x 30-47, y 42-42: alt 76.1 m, +39.1 %, apart 22.5 m (11.9 m at the island)
+    island x 18-28, y 17-28: alt 87.2 m, +47.4 %, apart 27.4 m (26.8 m at the island)
+    island x 25-26, y 33-48: alt 94.4 m, +54.0 %, apart 21.9 m (14.5 m at the island)

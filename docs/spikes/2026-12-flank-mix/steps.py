@@ -1,4 +1,4 @@
-"""Step sizes between 0.25 m neighbours per T, on the grid and on #647's row and column."""
+"""Step sizes between 0.25 m neighbours per T, on the grid and on the spread spike's row and column."""
 
 import json
 import statistics as st

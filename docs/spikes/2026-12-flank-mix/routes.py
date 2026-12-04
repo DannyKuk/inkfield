@@ -1,7 +1,8 @@
 """Prototype, not the app's bots: a team's cheapest flank route and its cheapest distinct alternative.
 
 Distinct: the two routes pass an island (a wall, full cover or hole in the map not joined to the
-map's edge; low cover doesn't count) on different sides, and somewhere lie at least SEPARATION_M apart. Each island gets a cut from its top cell
+map's edge, at least MIN_ISLAND_M long; low cover doesn't count) on different sides, and somewhere lie
+at least SEPARATION_M apart. Each island gets a cut from its top cell
 straight up to the sheet's edge; a route's side of the island is the parity of its crossings of the
 cut. A two-layer field (cell, parity) gives the cheapest route on each side under the flank cost."""
 
@@ -16,6 +17,8 @@ from app.bots.arena import Arena, Lane
 from app.rules.grid import Grid
 
 SEPARATION_M = 6.0
+MIN_ISLAND_M = 4.0  # an island's longest side; a pillar between two routes that split elsewhere doesn't count
+COUNT_LOW = False  # count low cover as islands too (for the comparison only)
 
 
 def flank_cost(a: Arena, team: str) -> np.ndarray:
@@ -33,10 +36,18 @@ class Island:
     cells: int
     top: int  # row of its top cell
     col: int  # column of the leftmost top cell; the cut runs between this column and the next
+    xy: np.ndarray  # (n, 2) its cell centres
+
+    @property
+    def size_m(self) -> float:
+        """The longer side of the box round its cells."""
+        return float(np.max(self.xy.max(axis=0) - self.xy.min(axis=0))) + 0.5
 
 
 def sight_blockers(a: Arena) -> np.ndarray:
     """(rows, cols) bool: blocked cells under a wall or full cover, or off the map."""
+    if COUNT_LOW:
+        return a.blocked
     drawn = Grid.from_layout(a.layout).blocked
     full = [c for c in a.layout.covers if c.height == "full"]
     walls_full = Grid.from_layout(a.layout.model_copy(update={"covers": full})).blocked
@@ -58,7 +69,8 @@ def islands(a: Arena) -> list[Island]:
             continue
         rr, cc = np.nonzero(lab == k)
         top = int(rr.min())
-        out.append(Island(k, len(rr), top, int(cc[rr == top].min())))
+        xy = a.centres[rr * a.cols + cc]
+        out.append(Island(k, len(rr), top, int(cc[rr == top].min()), xy))
     return out
 
 
@@ -113,6 +125,17 @@ def separation(p: Lane, q: Lane) -> float:
     return float(max(d.min(axis=1).max(), d.min(axis=0).max()))
 
 
+def apart_at(p: Lane, q: Lane, isl: Island) -> float:
+    """Distance between the two lanes' points nearest the island: how far apart they pass it."""
+
+    def nearest(lane: Lane) -> np.ndarray:
+        xy = np.array(lane.xy)
+        d = np.hypot(xy[:, None, 0] - isl.xy[None, :, 0], xy[:, None, 1] - isl.xy[None, :, 1])
+        return xy[int(d.min(axis=1).argmin())]
+
+    return float(np.hypot(*(nearest(p) - nearest(q))))
+
+
 @dataclass
 class Pair:
     """A team's two flank routes: the cheapest and its cheapest distinct alternative."""
@@ -124,19 +147,22 @@ class Pair:
     island: int
     sep_m: float
     same_as_today: bool  # the best lane is the bots' own flank lane
+    at_island_m: float = 0.0
 
     @property
     def delta(self) -> float:
         return (self.alt_cost - self.best_cost) / self.best_cost
 
 
-def candidates(a: Arena, team: str) -> list[Pair]:
+def candidates(a: Arena, team: str, min_island_m: float = MIN_ISLAND_M) -> list[Pair]:
     """For every island: the cheapest route on the other side of it from today's lane."""
     cost = flank_cost(a, team)
     today = a.lanes[team][2]
     spawn = a.spawn[team]
     out = []
     for isl in islands(a):
+        if isl.size_m < min_island_m:
+            continue
         f2 = layered_field(a, cost, isl)
         side = parity(today, a.cols, isl)
         if not np.isfinite(f2[1 - side][spawn]):
@@ -153,14 +179,17 @@ def candidates(a: Arena, team: str) -> list[Pair]:
                 isl.id,
                 separation(best, alt),
                 best.cells == today.cells,
+                apart_at(best, alt, isl),
             )
         )
     return out
 
 
-def second_route(a: Arena, team: str, sep_m: float = SEPARATION_M) -> Pair | None:
+def second_route(
+    a: Arena, team: str, sep_m: float = SEPARATION_M, min_island_m: float = MIN_ISLAND_M
+) -> Pair | None:
     """The cheapest distinct alternative, or None (flank as today)."""
-    ok = [p for p in candidates(a, team) if p.sep_m >= sep_m]
+    ok = [p for p in candidates(a, team, min_island_m) if p.sep_m >= sep_m]
     return min(ok, key=lambda p: (p.alt_cost, p.island)) if ok else None
 
 

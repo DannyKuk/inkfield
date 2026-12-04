@@ -1,6 +1,6 @@
 # Fix rounds: a wall cut never leaves a short piece standing alone
 
-**Proposed (2026-12-04, #617), waiting for the user's confirmation.** Found in the second live run of the whiteboard sample: round 4 offered "Open a 2 m gap in the wall 4.3 m below X". The gap is centred 1.5 m from the wall's free end and is 2 m wide, so it left a **0.5 m** piece standing on its own (the ticket says 1.5 m: that is where the gap's centre sits). Today's check lets it through: a piece left by a cut must be at least 0.5 m, wherever it stands.
+**Proposed (2026-12-04, #617), waiting for the user's confirmation.** Found in the second live run of the whiteboard sample: round 4 offered "Open a 2 m gap in the wall 4.3 m below X". The gap is centred 1.5 m from the wall's free end and is 2 m wide, so it left a **0.5 m** piece standing on its own (the ticket says 1.5 m: that is where the gap's centre sits). It was the agent's own proposal, not a variant. Today's check lets it through: a piece left by a cut must be at least 0.5 m, wherever it stands (the wall actions in [fix-rounds.md](fix-rounds.md); that sentence changes with this rule).
 
 ## The rule
 
@@ -37,6 +37,6 @@ Wall lengths in m; the gap's centre is measured from end a (`at_m`). Minimums: j
 | 7 | 12, a meets the next piece of the same drawn wall | gap 2 m at 1.5 | 0.5 joined / 9.5 | As asked: it reads as part of the longer wall |
 | 8 | 5, both free | gap 2 m at 2.5 | 1.5 alone / 1.5 alone | Refused: remove the wall instead |
 | 9 | 5, a at a corner, b free | gap 2 m at 2.5 | 1.5 joined / 1.5 alone | Snap: shorten from b by 3.5 m; a 1.5 m return at the corner stays |
-| 10 | 12, both free | gap 6 m at 4.5 | 1.5 alone / 4.5 | Snap: shorten from a by 7.5 m (past 6 m: allowed, rule 4) |
+| 10 | 12, both free | gap 6 m at 4.5 | 1.5 alone / 4.5 | Snap: shorten from a by 7.5 m (past 6 m: allowed, point 4 above) |
 | 11 | 6, a free | shorten b by 4.5 | 1.5 alone | Refused: remove the wall instead |
 | 12 | 12, both free; variant of row 3 with the gap 1 m nearer a | gap 2 m at 2.0 | 1.0 alone / 9.0 | That version is refused and not played; row 3 plays |

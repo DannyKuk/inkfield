@@ -352,6 +352,44 @@ The cap is 150: the worst case found at or under it is 25.7 s (band on a portrai
 
 **Limit:** a map past either line (for example 100 × 100 m, or a sketch with more than 150 walls and cover edges) still reads with the grid's sensitivity.
 
+## Flankers mix two distinct routes (2026-12-04, #648)
+
+**Confirmed by the user (2026-12-04), as recommended:** the rule below, T = 0.07, one route choice per team per round, no third route; the 3.9-point steps left by the mix alone are accepted because #647's spread on top takes them under 3. Built in a separate ticket after #647.
+
+**Rule:** each round, a team's flankers take its cheapest flank route or the cheapest *distinct* alternative. The alternative's share is 1 / (1 + exp(Δ / T)), where Δ is its extra flank cost as a fraction of the cheapest and T = 0.07. Evidence and every number: [spike](../spikes/2026-12-flank-mix/README.md).
+
+- **Island:** a group of cells a bot can neither walk nor see through (a wall, a full cover or ground off the map), 8-connected, not touching the sheet's edge, at least 4 m long. Low cover doesn't count: bots see over it.
+- **Distinct:** two routes from a spawn to X pass at least one island on different sides, and somewhere lie at least 6 m apart (some point of one is 6 m from every point of the other).
+- **Second route:** for each island, the cheapest route on its other side, found exactly on a two-layer field (cell, side of the island's cut); the cheapest of the distinct ones. If there is none, flank as today.
+- **Why these lines:**
+  - **6 m:** on the measured maps, near-copies (a parallel corridor behind one wall, the other side of a crate) run 3.6 to 5.1 m apart, and real alternatives 9.4 m or more.
+  - **4 m and no low cover:** without them, a pillar or crate in a room with one door gives a second route 12 m apart. The flank routes really split before the door, north and south of the rush lane, and the small island only labels them.
+  - **No pick changes on the measured maps:** the smallest island there is 6.5 m.
+
+| Case | Measured | Second route |
+|---|---|---|
+| v2, A: 36 m west of the wall vs 53 m round its east end | 53.1–53.9 m, 12.4–12.8 m apart, +1.6 to +3.8 % | distinct, share 37–44 % |
+| v2, B: round the west vs the east end of the full cover | 9.4–9.7 m apart, +0.9 to +2.7 % | distinct, share 40–47 % |
+| Two lines 1–3 m apart in one open area (a 1 m crate or pillar between) | no island 4 m long | none |
+| A parallel corridor behind one wall (v3, A) | 4.6 m apart, +1.1 % | none (under 6 m) |
+| Only one way to X (a room with one door, a crate or pillar inside) | no island 4 m long | none: flank as today |
+| Alternative 30 % costlier (paper sample, B) | 14 m apart, +27 to +37 % | distinct, share 0.5–2 % |
+
+**Measured:**
+
+- **#641's grid:** the largest 0.25 m step falls from 11.4 to 3.9 points, and the steps of 3 points or more from 40 to 2. **Criterion 2's "no step above 3" is not met alone.** Both steps left are real (3.1 and 3.5 at a second seed). They trace to A's long route switching sides of the low cover near X, a 4 m switch the rule treats as one route.
+- **Samples:** digital 49.1 → 49.4 %, paper 49.4 → 49.4 %.
+- **Walkthrough drawing:** v2 61.8 → 60.4 % and v3 50.5 → 57.9 %, so round 2's card would no longer read fair. The whiteboard sample goes from 75.2 to 65.5 %.
+- **Stacked with #647's spread:** criterion 2 is met at T = 0.07. On the whole grid the largest step is 2.9 and 2.3 points at two seeds, with none at 3 or more. The spread alone gives 8.1 and 8.3, with 22 and 24 steps at 3 or more.
+
+**Open questions (recommended answers):**
+1. Is the rule above what "distinct" means? *Yes: the other side of a wall, full cover or map hole at least 4 m long, and 6 m apart somewhere.*
+2. T? *0.07: 1–3 % apart plays 39–49 % and 30 % plays under 2 %. Stacked with the spread, 0.07 is the smallest T measured that keeps every step under 3 at both seeds.*
+3. Accept the last 2 steps (about 3.5 points) when the mix runs alone? *Yes: they come from a 4 m switch round a crate, which no 6 m line can separate. #647's spread on top takes them under 3.*
+4. One route for all of a team's flankers each round, or one draw per flanker? *Per team, as measured.*
+5. Mix a third route too? *No: one within 3 % of the second appears in 4 % of arena-teams, and only when the second is already 4.6 % or more costlier.*
+6. Still worth building with #647 in? *Yes, if the share should stop jumping: the spread alone leaves steps of up to 8.1 points on the grid, and the two together keep every step under 3. It costs about 0.2 s an arena on v2, and an implementation needs to prune islands for busy maps (2.1 s on a 122-island lattice). It changes every seeded game on maps with a near tie, so the fix runs need a re-record.*
+
 ## Playtest time at the size caps (2026-11-30, #384)
 
 **Decision:** a time budget. The playtest of a map within the size caps takes at most 90 s wall on this machine with 8 workers (`BUDGET_S` in `playtest_stage.py`), about twice the slowest map found (44 s). The stage's backstop `TIMEOUT_S` drops from 900 s to 270 s (3 times the budget, room for a busy machine): a run that trips it fails with "The bots took too long on this map; a smaller map or fewer long walls plays faster", which the UI shows under "Playtest stopped with an error". No fewer rounds on big maps: measured, the rounds were not what cost time. The arena (an openness map and hold spots over 250,000 cells) and the first sight checks were, and each of the playtest's 4 batches started a new pool, so each of 8 workers built its arena and filled its sight cache 4 times. Two changes that leave every result unchanged brought the five maps at the caps below to 10 to 44 s (the four measured on main took 57 to 293 s; the samples now about 1.5 s): the batches share one pool, and the bots check sight faster with the same answers.

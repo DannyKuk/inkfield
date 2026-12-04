@@ -1,0 +1,6 @@
+# same_side.py round2-before.layout.json [40.307,32.843] [40.307,33.093]
+placement 0 team A best: 55.5 -> 51.2 m, 4.0 m apart, differs at x 42.8-47.8, y 32.2-36.2
+placement 3 team A alt: 55.5 -> 51.2 m, 4.3 m apart, differs at x 42.4-47.9, y 32.1-36.1
+# same_side.py round2-before.layout.json [39.807,32.593] [40.057,32.593]
+placement 0 team A best: 53.4 -> 55.5 m, 3.6 m apart, differs at x 44.2-46.2, y 34.2-36.2
+placement 1 team A alt: 54.2 -> 55.6 m, 3.6 m apart, differs at x 44.1-46.1, y 34.0-36.0

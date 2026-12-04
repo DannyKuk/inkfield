@@ -695,3 +695,61 @@ Follow-up: [#620](fix-card-dedupe.md): after the re-test, a card that only adds 
 - **Now shows now:** the switch moves the two bars and Kills near X with the map: Now shows `today` (the bots on the map as it is), After the card's re-test. A question without `today` says so under Now instead of showing After's numbers. The capped-test note shows under After only.
 - **Banner:** "Cost is from 1 per change" is gone from the escalation line; the card's Change cost and its hover say what a change costs.
 - **Bots panel after an approval:** the playtest after `apply` is a fresh bot run on new seeds (4000 rounds per side, as the re-test), so it differs from the card by about a point (50.9% / 48.7% against 50.4% / 49.1%). Re-using the card's numbers instead would leave the kill zones from another run. So the version an approval makes keeps the card's shares (`tested`), and the panel says "A fresh bot run on the approved map. The card you approved said 50.4% and, sides swapped, 49.1%; a new run moves the numbers a little."
+
+## X and the spawns spread ±0.5 m; a play on the edge says borderline (#647)
+
+**Draft (2026-12-04), for the user to confirm before any code.** The bots' flankers switch all at once between two near-equal routes, so a 0.25 m move of X can shift the share by 11 points; round 2's card read 50% "fair" where X 0.5 m away reads 47–58.5% ([spike](../spikes/2026-12-x-jitter/README.md)). Short form:
+
+- Every bot play is played over **16 versions** of the map with X and both spawns nudged up to 0.5 m, same round count. The share over all of them is the number, as today.
+- From how much the 16 versions disagree, each play gets a **likely range** of that share. A play whose range holds 45% or 55% is **borderline**, like a [#587](#a-share-near-the-fair-line-says-borderline-587) bar.
+- Measured: v2 unfair (67.1%), v3 **borderline** (55.8%, range 52.4–59.2; today 50.5% "fair"), paper and digital samples fair, whiteboard unfair ([measurements](../spikes/2026-12-spread-rule/README.md)).
+
+### The spread
+
+- **What moves:** X, spawn A and spawn B, each by its own nudge in x and y. A fixed table of 16 nudges: each coordinate takes 16 evenly spaced values from −0.5 to +0.5 m, shuffled once with a seed fixed in code, so the nudges average to the drawn spot. Relative to the markers, the same for every map, option and seed: options still play on the same dice, and a result still depends only on layout, rounds and seed.
+- **With the placements (#480):** version *k* plays at placement *k* mod 4 (`PLACEMENTS`), so the 4 placements become 16 arenas built by `playtest.arenas`; pair *i* of the rounds plays on version *i* mod 16 (today *i* mod 4). Every play that goes through `arenas` gets it: the playtest stage, a fix round's first plays and re-tests, the fence plays and the round replay. A map past `placeable`'s lines plays as drawn, no spread and no likely range (#587's dice range still applies).
+- **A wall or the map's edge:** a nudged marker stays at its drawn spot in that version (the other markers still move) when it would leave the map, or when the 7 × 7 cells the bots clear around a marker would open a wall, cover or off-map cell the drawn spot's square doesn't. Paper: 6 of 48 nudges stay; the other maps none.
+- **Time:** round counts unchanged (4000 per side = 250 per arrangement per version). A test on 8 workers goes from 1.1–1.5 s to 1.9–2.9 s on the samples; one option's arenas from 0.25 to 1.0 s. On a busy map at the 150-blocker cap they go from 2.9 to 11.6 s per option, which would push that fix round well past 40 s (open question 3).
+
+### Fair, borderline, unfair
+
+- **Likely range** of the pooled share: share ± 1.96 standard errors of the 16 versions' shares, each version compared only with the 3 others at its placement (the placements are fixed, so their own differences don't move the share). It covers the dice and the nudges: with no nudges it reads the dice only (v3 49.3–51.7). Measured over 16 nudge tables it is at or a little wider than the real scatter.
+- **Fair:** `is_fair` as today (all three shares in 45–55%, now over the 16 versions) and not borderline. **Borderline:** the likely range holds 45% or 55% (an edge exactly on it counts), or #587's rule says so; fair or unfair underneath. **Unfair:** neither.
+- Not the range of the 16 versions themselves: even the digital sample's versions run 42–55%, so "the whole band inside 45–55%" would call every map borderline.
+- Only plays of 4000 rounds per side get the label (`BORDERLINE_ROUNDS`), as #587.
+- **Counts as fixing rule 12** when fair underneath, marked borderline, as #587: the goal, misses, ranking and "improves" read the share (open question 2).
+
+### On the card
+
+The #639 line and rule 12 chip stay; a borderline play adds one word and a hover (example numbers):
+
+| Outcome | Card |
+|---|---|
+| Fair | "Over both arrangements A wins 67.1% → B wins 50.4%", chip "Fixes 12" |
+| Borderline, fair under it | "… → A wins 53.9% · borderline", chip "Fixes 12 · borderline"; hover "With X or a spawn up to 0.5 m away this could be 50.1–57.7%: a small change may make it unfair" |
+| Borderline, unfair under it | "… → A wins 55.8% · borderline"; hover "… could be 52.4–59.2%: a small change may make it fair". No 12 chip; the card text says what it improves (#640) |
+| Unfair | "… → A wins 67.1%" |
+
+### Cases
+
+Re-test settings (seed 1250, 4000 per side); "given" rows are made-up numbers.
+
+| # | Play | Today | Spread: share (likely range; 16 versions) | Outcome |
+|---|---|---|---|---|
+| 1 | v2, round 2's map before | 61.8, unfair | 67.1 (64.8–69.5; 52.9–71.0) | unfair, in 18 of 18 runs (16 nudge tables, 3 seed sets) |
+| 2 | v3, round 2's card (X 0.6 m) | 50.5 (49.3–51.7), fair, "Fixes 12" | 55.8 (52.4–59.2; 42.9–70.3) | **borderline**, unfair under it; 17 of 18 runs borderline (7 fair under it, 10 unfair), 1 unfair |
+| 3 | Digital sample | 49.1, fair | 48.4 (47.3–49.5; 42.2–54.5) | fair, 18 of 18 |
+| 4 | Paper sample | 49.4, fair | 49.4 (48.5–50.4; 44.8–53.6) | fair |
+| 5 | Whiteboard sample | 75.2, unfair | 74.9 (73.3–76.5; 62.2–79.6) | unfair |
+| 6 | Given: 54.0 (52.5–55.5) | | | borderline, fair under it: "Fixes 12 · borderline" |
+| 7 | Given: 54.0, versions 49–61, range 53.0–55.0 | | | borderline: an edge on the range counts |
+| 8 | Given: 53.0 (51.5–54.5), versions 44–62 | | | fair: the versions differ, the share over them doesn't |
+| 9 | Given: a 1000-per-side first play, range 50–60 | | | no label, ranked by the share as today |
+
+### Open questions (recommended answer first)
+
+1. **v3 reads borderline, but unfair under it in 10 of 18 runs:** with the spawns nudged too it reads about 55.5%, not the spike's 53% (X alone: 55.4%). *Recommended:* accept; the label is what holds (17 of 18), and the v2/v3 test asserts "borderline", not fair or unfair underneath.
+2. **Does a borderline fair play fix rule 12?** *Recommended:* yes, marked borderline, as #587 (no extra rounds or Luna spend). Alternative: borderline never fixes 12 and the goal needs a clear fair play; that reverses #587 and a map on a slope like v3's may never get there.
+3. **Busy maps:** 16 arenas cost 11.6 s per option at the cap. *Recommended:* build the 4 versions of a placement from one arena's ground and sight (only the markers differ) and re-measure; if still over 40 s per round, no spread above a lower blocker line, recorded in [bots](bots.md).
+4. **Nudge the spawns too, or X only?** *Recommended:* both, as asked: a spawn card sits on the same kind of edge, and on v2 / v3 X alone reads within 1.5 points.
+5. **Re-recording:** the playtest numbers are in the map text Luna reads, so every recorded fix run changes and needs re-recording (the last full re-record cost about $0.03 for paper, $0.07–0.09 for all three), plus `bot_games.json` (free). *Recommended:* yes, after the code; cost asked again first.

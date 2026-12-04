@@ -228,14 +228,14 @@ test("cards sit side by side from md and stack below it", () => {
   expect(cards()[0].closest("ul")).toHaveClass("grid");
 });
 
-test("the grid has one track per option and no fixed narrow cap for two or three", () => {
-  for (const [n, track] of [[1, "md:grid-cols-[minmax(0,32rem)]"], [2, "md:grid-cols-2"], [3, "md:grid-cols-3"]] as const) {
+test("the grid has one track per option and one or two are capped and centred", () => {
+  for (const [n, track] of [[1, "md:grid-cols-[minmax(0,32rem)]"], [2, "md:grid-cols-[repeat(2,minmax(0,32rem))]"], [3, "md:grid-cols-3"]] as const) {
     cleanup();
     show({ ...round1, options: Array.from({ length: n }, (_, i) => ({ ...round1.options[i % round1.options.length], id: `o${i}` })) });
     const list = cards()[0].closest("ul")!;
     expect(list).toHaveAttribute("data-columns", String(n));
     expect(list.className).toContain(track);
-    expect(list.className).not.toContain("24rem");
+    if (n < 3) expect(list.className).toContain("md:justify-center");
   }
 });
 

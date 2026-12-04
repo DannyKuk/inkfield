@@ -51,19 +51,21 @@ Wall lengths in m; the gap's centre is measured from end a (`at_m`). Minimums: j
 
 ## A new wall standing alone (#658)
 
-**Proposed, not confirmed yet.** `add_wall` allows 1 m and up wherever the wall stands. The rule above says a wall under 2 m on its own reads as a post; the same should hold for a wall the agent adds.
+**Confirmed by the user (2026-12-04), all recommended answers.** `add_wall` allowed 1 m and up wherever the wall stands. The rule above says a wall under 2 m on its own reads as a post; the same holds for a wall the agent adds.
 
-### Proposed rule
+Code: `settle_new_walls` and the round check in `app/fixes/actions.py`, beside the cut code (same `_held` and `_others`); `rule_check` refuses through the round check; the map text's rule 3 screen is lengthened in `_Screens` (`describe.py`). Tests: `test_fix_lone_new_walls.py`, one per case row.
+
+### The rule
 
 - A new wall is **joined** or **alone** exactly as a piece left by a cut (above, same code): it touches, within 0.4 m between centre lines, a group of walls at least 2 m long in all, not counting itself. Judged against the walls as the proposal leaves them: removed walls gone, cut walls in their settled pieces, its other new walls as drawn. Covers don't join.
 - Shortest new wall: **joined 1 m** (unchanged, `add_wall.min_length_m`: a short return off a wall's end is how the agent extends a wall), **alone 2 m** (the cut piece's number, `wall_piece.alone_min_length_m`; no new setting).
-- **What happens (recommended): the tool refuses, the round lengthens**, the split cuts use:
+- **What happens: the tool refuses, the round lengthens**, the split cuts use:
   - The agent's `rule_check` refuses it: "a new wall 1.60 m long touching no other wall reads as a post (at least 2 m standing alone); make it at least 2 m or join it to a wall". Round 4 has no cover actions, so the reason can't suggest cover.
   - An answered proposal that still has one is lengthened by code to 2 m, both ends moved out evenly so the centre stays where the agent put it. Same cost (5); the card shows the 2 m wall; it is validated and played like any proposal: a refused spot is snapped as for any new wall (a snap that leaves it short and alone is not used), otherwise the option is dropped with the reason. The short wall is not played instead.
   - **Order:** cuts settle first, judged against the new walls as drawn; then every new wall is judged against the settled cuts and the other new walls as drawn, in one pass. Lengthening only adds wall, so no cut becomes short again.
   - **The screen the map text offers for rule 3** follows the same rule: a lone one-piece screen under 2 m is offered lengthened to 2 m. The recorded screens are 2.9 and 7.3 m, so no request changes.
   - **Variants are not lengthened:** a version that moves a lone wall's end 1 m in and leaves it under 2 m is refused and not played, as for cuts (point 5).
-- Why lengthen, not refuse: the one short new wall recorded so far was on a card that played fine. Lengthening it by 0.4 m keeps the card and costs no model call; refusing drops it and may spend the round's second call. Refusing is simpler (no order to fix, the agent's geometry never changes) and is the alternative in question 2.
+- Why lengthen, not refuse: the one short new wall recorded so far was on a card that played fine. Lengthening it by 0.4 m keeps the card and costs no model call; refusing drops it and may spend the round's second call. Refusing is simpler (no order to fix, the agent's geometry never changes) and was the alternative the user turned down.
 
 ### Cases
 
@@ -91,14 +93,16 @@ An existing 30 m wall runs along y = 0. "Joined" is what the cut rule's code (`_
 
 - **On main no card changes.** No recorded answer has a new wall under 2 m: 22 new walls in the replayed recordings (shortest 2.94 m), 15 in the memory eval's (shortest 5.39 m), and none of the 53 the agent tried through `rule_check`. Variants change only a proposal's first action, and no lone new wall under 3 m is a first action (the 2.94 m wall is always second), so no recorded variant drops under 2 m either.
 - The 1.6 m card was in the recording made for #624 and #627: one round-4 answer of no cover on A put five lone 1.6 m walls (3.4 to 5 m from the nearest wall) across its three proposals. #634's re-record replaced it.
-- **Re-record:** code alone changes no recorded request. If the prompt's `add_wall` line names the minimum ("length 1-12 m, 2 m standing alone", built from config like the cut lines), every round-4 request changes: paper round 4 (12 requests, $0.0083 in the current recordings) and no cover on A round 4 (11, $0.0103); X near B ends in round 2. About $0.02 of Luna, with the user's OK. The memory eval's recordings are not replayed by the tests.
+- **Re-record:** the prompt's `add_wall` line now reads "length 1-12 m, 2 m standing alone" (built from config like the cut lines; prompt file version 5 to 6), so every round-4 request changes: paper round 4 (12 requests, $0.0083 in the recordings) and no cover on A round 4 (11, $0.0103); X near B ends in round 2. About $0.02 of Luna, with the user's OK. The memory eval's recordings are not replayed by the tests and are not re-recorded.
 
-### Open questions
+### The user's answers (2026-12-04)
 
-1. Must a new wall standing alone be at least 2 m? **Recommended: yes**, the same 2 m and the same meaning of "alone" as a cut piece.
-2. A short lone new wall in an answer: lengthen it or refuse it? **Recommended: lengthen** to 2 m around its centre in the round and refuse it in the agent's check tool, as cuts do. It keeps a card that plays and costs no model call.
-3. Does a joined new wall keep the 1 m minimum? **Recommended: yes**: a 1 m return off a wall's end is a normal way to lengthen a wall.
-4. Three 1 m new walls end to end (row 11): the middle one counts as alone, because a wall is not counted when linking through it. **Recommended: accept it**; the agent can draw one 3 m wall, and changing it would change the cut rule too.
-5. A short new wall on a cut's stub (row 13): settle cuts first, then lengthen? **Recommended: yes**; one fixed order, and lengthening never undoes a settled cut.
-6. Name the minimum in the prompt's `add_wall` line and re-record round 4 of paper and no cover on A (about $0.02)? **Recommended: yes**, once the code is in, cost stated first, so the agent proposes 2 m walls itself instead of learning it from refusals.
-7. The rule 3 screen the map text suggests: lengthen a lone one under 2 m too? **Recommended: yes**, so the map text never suggests a wall the round would change; it changes no recorded request.
+1. A new wall standing alone must be at least 2 m, with the cut piece's meaning of "alone" and the same config key.
+2. A short lone new wall: the agent's check tool refuses it, the round lengthens it to 2 m around its centre (cost stays 5).
+3. A joined new wall keeps the 1 m minimum: a 1 m return off a wall's end is a normal way to lengthen a wall.
+4. Row 11 is accepted: the middle of three 1 m walls counts as alone, because a wall is not counted when linking through it. The agent can draw one 3 m wall; changing it would change the cut rule too.
+5. Row 13: cuts settle first, then lone new walls are judged in one pass, so lengthening never undoes a settled cut.
+6. The prompt's `add_wall` line names the minimum, so the agent proposes 2 m walls itself instead of learning it from refusals.
+7. The rule 3 screen the map text suggests is lengthened too when it is a lone one-piece screen under 2 m, so the map text never suggests a wall the round would change.
+
+Lengthening is by `settle_new_walls`, run after `settle_cuts` in the answer check; each wall is judged against the others as drawn, so the order of the actions does not matter. A bent screen (more than one piece) is left as it is: its pieces join each other. A screen's ends are printed to a tenth of a metre, so the screen is grown until the printed ends are at least 2 m apart.

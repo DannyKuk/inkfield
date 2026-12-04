@@ -219,8 +219,8 @@ def test_variants_of_a_snap_pass_its_guards_and_the_note_is_the_whole_shift(case
         assert notes and all(n.endswith("m off cover 1, to keep 2 m clear") for n in notes)
         for (acts, _, _), note in zip(vary, notes, strict=True):
             assert note.startswith(f"{round(dist((58.0, 20.0), acts[0].to), 1):g} m")
-    if case == "wall near B":  # a longer or shorter wall is the variant's own change
-        assert notes and set(notes) == {"0.2 m away from spawn B, to keep 4 m clear"}
+    if case == "wall near B":  # a shorter wall would stand alone under 2 m, a longer one fails
+        assert vary == []
 
 
 def test_the_search_stops_at_its_counts(monkeypatch):

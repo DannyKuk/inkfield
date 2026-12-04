@@ -77,6 +77,11 @@ class Settings(BaseSettings):
 
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"  # comma-separated
 
+    langsmith_tracing: bool = False  # true (and a key): runs are traced to LangSmith
+    langsmith_api_key: SecretStr | None = None
+    langsmith_project: str = "inkfield"
+    langsmith_endpoint: str = "https://eu.api.smith.langchain.com"  # the account is EU-region
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

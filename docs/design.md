@@ -135,6 +135,7 @@ A full run with 3–4 fix rounds: about **1–2 cents**. Budget rules for develo
 - **The user stays in control:** every change is shown with its change cost and approved or skipped.
 - **Own assets only:** all geometry comes from our generator scripts.
 - **Secrets:** keys only in `.env`; gitleaks in the pre-commit hook and CI.
+- **Traces:** LangSmith tracing is off unless `.env` turns it on; prompts and answers go there, sketch images, keys and the home path never ([`decisions/observability.md`](decisions/observability.md)).
 
 ## 9. Evals (summary; details in the eval issues)
 

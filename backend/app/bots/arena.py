@@ -9,6 +9,7 @@ from functools import cached_property, partial
 import numpy as np
 from scipy.sparse.csgraph import dijkstra
 
+from app.bots import flank
 from app.layout import Layout
 from app.rules.config import Config
 from app.rules.grid import CELL_M, EDGE_TOLERANCE_M, WALL_THICKNESS_M, Grid, point_in_polygon
@@ -81,6 +82,7 @@ class Arena:
             blocked[max(0, r - SPAWN_CLEAR_CELLS) : r + SPAWN_CLEAR_CELLS + 1,
                     max(0, c - SPAWN_CLEAR_CELLS) : c + SPAWN_CLEAR_CELLS + 1] = False  # fmt: skip
         blocked |= outside  # clearing never reopens ground off the map
+        self.outside = outside
         self.grid = Grid(base.size_m, base.cell_m, blocked)
         self.blocked = blocked
         self.sight = PairSight(layout, self.grid)
@@ -97,7 +99,7 @@ class Arena:
         self._spots = np.flatnonzero((_cover_mask(layout, base, SHIELD_M) & ~blocked).ravel())
         self._cover_near: dict[int, np.ndarray] = {}
         self._in_cover: dict[tuple[int, int], bool] = {}
-        self._prepare()
+        self._prepare(_islands(layout, base, blocked, outside))
         self._probes = None  # only the build reads it
 
     def swapped(self) -> Arena:
@@ -106,6 +108,7 @@ class Arena:
         other.spawn = {"A": self.spawn["B"], "B": self.spawn["A"]}
         other.lanes = {"A": self.lanes["B"], "B": self.lanes["A"]}
         other.static_path_m = {"A": self.static_path_m["B"], "B": self.static_path_m["A"]}
+        other.flank_mix = {"A": self.flank_mix["B"], "B": self.flank_mix["A"]}
         return other
 
     # cells and points
@@ -237,13 +240,14 @@ class Arena:
             vis += seen(origin)
         return vis / max(1, len(origins))
 
-    def _prepare(self) -> None:
+    def _prepare(self, islands: list[flank.Island]) -> None:
         base = np.ones((self.rows, self.cols))
         careful = base + 2.0 * self.open
         f0 = self.field(self.x, base)
         f1 = self.field(self.x, careful)
         self.lanes: dict[str, dict] = {}
         self.static_path_m: dict[str, float] = {}
+        flanks = {}
         for team in "AB":
             p0 = self.descend(f0, self.spawn[team])
             p1 = self.descend(f1, self.spawn[team])
@@ -252,12 +256,17 @@ class Arena:
                 y, x = divmod(i, self.cols)
                 near0[max(0, y - 8) : y + 9, max(0, x - 8) : x + 9] = True
             flank_cost = base + 4.0 * near0 + 1.0 * self.open
-            p2 = self.descend(self.field(self.x, flank_cost), self.spawn[team])
+            flanks[team] = flank_cost, self.field(self.x, flank_cost)
+            p2 = self.descend(flanks[team][1], self.spawn[team])
             hold = self._hold_spot(team, p0, f0)
             ph = self.descend(self.field(hold, careful), self.spawn[team])
             ph_to_x = self.descend(f1, hold)
             self.lanes[team] = {0: p0, 1: p1, 2: p2, "hold": ph, "hold_to_x": ph_to_x}
             self.static_path_m[team] = round(float(f0[self.spawn[team]]), 1)
+        # the flankers' second route; a team without one flanks as above
+        self.flank_mix: dict[str, flank.FlankMix | None] = {
+            team: flank.flank_mix(flank.Search(self, team, *flanks[team]), islands) for team in "AB"
+        }
 
     def _hold_spot(self, team: str, own_lane: Lane, f0: np.ndarray) -> tuple[int, int]:
         enemy = "B" if team == "A" else "A"
@@ -285,6 +294,17 @@ class Arena:
             return int(views[k]) + 3 * self.cover[c] - 4 * self.open[c]
 
         return cand[max(range(len(cand)), key=score)]
+
+
+def _islands(
+    layout: Layout, base: Grid, blocked: np.ndarray, outside: np.ndarray
+) -> list[flank.Island]:
+    """The arena's islands; only walls, full covers and ground off the map make them."""
+    full = [c for c in layout.covers if c.height == "full"]
+    walls_full = base.blocked
+    if len(full) < len(layout.covers):
+        walls_full = Grid.from_layout(layout.model_copy(update={"covers": full})).blocked
+    return flank.islands(flank.sight_blockers(blocked, outside, walls_full), base.cell_m)
 
 
 def _seen_once(kept: dict[Point, np.ndarray], see, origin: Point) -> np.ndarray:

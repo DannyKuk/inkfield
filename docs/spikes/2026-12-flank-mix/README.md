@@ -140,3 +140,12 @@ The rounds cost the same as today: one route per team per round. The prototype p
 - `third.py`, `same_side.py`, `time_routes.py`: the third-route count, the steps that are left, and the timings.
 
 Run from `backend/` with `PYTHONPATH=$PWD:$PWD/../docs/spikes/2026-12-flank-mix uv run python ../docs/spikes/2026-12-flank-mix/<script> …`. For `--spread`, also put #647's `spread.py` on the path; it is on branch `issue-647-spread-rule`, so get it with `git show 9bfdc587:docs/spikes/2026-12-spread-rule/spread.py > <dir>/spread.py`.
+
+## Built in the app (#654)
+
+Measured with the app's own code (`app/bots/flank.py`): main's `app` (from `git archive main`) against the branch's, each put on `PYTHONPATH`. Numbers in [bots](../../decisions/bots.md#flankers-mix-two-distinct-routes-2026-12-04-648).
+
+- `app_vs_spike.py`: the app's second route against `routes.py` on 400 arena-teams (samples, v2, v3, the hand-built maps; 4 placements and 16 versions): the same island, lane and Δ on all.
+- `app_grid.py` (`grid` or `samples`) and `app_steps.py`: #641's grid and the samples with the app's `run` at a re-test's settings (`results/app-grid-*.jsonl`, `results/app-samples-*.jsonl`).
+- `same_rounds.py`: the hand-built maps (no second route) play the same 200-round playtest on main and with the mix.
+- `time_arenas.py` and #647's `round_time.py`: one option's arenas and a whole fix round on busy maps (`results/app-round-time.txt`).

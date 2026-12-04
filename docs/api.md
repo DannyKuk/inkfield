@@ -23,6 +23,7 @@ JSON in and out, metres in layouts ([layout contract](design.md), schema in [lay
 | `GET /runs/{id}/scene/{theme}.glb` | none | 200, `model/gltf-binary`, or 404 `not_ready`, `not_found` |
 | `GET /runs/{id}/scene/{theme}.png` | none | 200, `image/png`, or 404 `not_ready`, `not_found` |
 | `GET /runs/{id}/events` | none; header `Last-Event-ID` optional | 200, `text/event-stream` |
+| `GET /usage` | none; query `latest` (rows of the latest calls, default 50, up to 200) | 200 + Usage ([spend](decisions/usage.md)), or 404 `not_found` unless `USAGE_DASHBOARD=on` |
 | `GET /health` | none | 200 `{"status": "ok"}` |
 
 Starting from an image takes png, jpg or heic up to 15 MB; a layout body up to 1 MB. The server strips photo metadata before anything reads it.

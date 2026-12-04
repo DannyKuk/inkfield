@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import { dotPlace } from "./dot-tracker";
 import { buildInkModel, disposeModel, LIGHT_INK } from "@/lib/ink-model";
 import type { Layout } from "@/lib/layout";
-import { fitsInside, FOV_DEG, framedPose, freeBands, NOTE_COLUMN_PX, NOTE_LIST_PX, noteColumn, pictureShift } from "@/lib/scene-view";
+import { fitsInside, FOV_DEG, framedPose, freeBands, NOTE_COLUMN_PX, NOTE_LIST_PX, noteColumn, pictureShift, type Frame } from "@/lib/scene-view";
 
 // Looking straight down at the middle of an 80 x 60 map from 100 m up, in a 1000 x 600 view.
 function camera() {
@@ -43,10 +43,10 @@ test("the column is the list and a gap each side; a panel too narrow or too shor
   expect(noteColumn(1030)).toBe(NOTE_COLUMN_PX);
   expect(noteColumn(2 * NOTE_COLUMN_PX)).toBe(NOTE_COLUMN_PX);
   expect(noteColumn(2 * NOTE_COLUMN_PX - 1)).toBe(0);
-  expect(freeBands(1030, 320, FRAME)).toEqual({ left: NOTE_COLUMN_PX, top: 48, bottom: 44 });
-  expect(freeBands(1030, 2 * (48 + 44), FRAME)).toEqual({ left: NOTE_COLUMN_PX, top: 48, bottom: 44 });
-  expect(freeBands(1030, 2 * (48 + 44) - 1, FRAME)).toEqual({ left: NOTE_COLUMN_PX, top: 0, bottom: 0 });
-  expect(freeBands(300, 320, FRAME)).toEqual({ left: 0, top: 48, bottom: 44 });
+  expect(freeBands(1030, 320, FRAME)).toEqual({ left: NOTE_COLUMN_PX, sheetLeft: 0, right: 0, top: 48, bottom: 44 });
+  expect(freeBands(1030, 2 * (48 + 44), FRAME)).toEqual({ left: NOTE_COLUMN_PX, sheetLeft: 0, right: 0, top: 48, bottom: 44 });
+  expect(freeBands(1030, 2 * (48 + 44) - 1, FRAME)).toEqual({ left: NOTE_COLUMN_PX, sheetLeft: 0, right: 0, top: 0, bottom: 0 });
+  expect(freeBands(300, 320, FRAME)).toEqual({ left: 0, sheetLeft: 0, right: 0, top: 48, bottom: 44 });
 });
 
 test("the picture moves right by half the column while the list may show, and by half the difference of the bands", () => {
@@ -71,8 +71,8 @@ const PAPER: Layout = JSON.parse(
 const FRAME = { top: 48, bottom: 44 };
 
 // Where the model's box lands on screen at the default view the scene sets up for a panel of this size.
-function onScreen(box: Box3, width: number, height: number, columnShown: boolean, top = false) {
-  const bands = freeBands(width, height, FRAME);
+function onScreen(box: Box3, width: number, height: number, columnShown: boolean, top = false, frame: Frame = FRAME) {
+  const bands = freeBands(width, height, frame);
   const pose = framedPose(box, width, height, bands, top);
   const cam = new PerspectiveCamera(FOV_DEG, width / height, 0.1, 5000);
   cam.position.copy(pose.position);
@@ -107,7 +107,7 @@ test("at the default orbit and top views the paper sketch, walls and all, is cle
     for (const [width, height] of PANELS) {
       const name = `${top ? "top" : "orbit"} ${width} x ${height}`;
       const seen = onScreen(box, width, height, true, top);
-      expect(seen.bands, name).toEqual({ left: NOTE_COLUMN_PX, top: FRAME.top, bottom: FRAME.bottom });
+      expect(seen.bands, name).toEqual({ left: NOTE_COLUMN_PX, sheetLeft: 0, right: 0, top: FRAME.top, bottom: FRAME.bottom });
       expect(seen.left, name).toBeGreaterThanOrEqual(NOTE_COLUMN_PX);
       expect(seen.right, name).toBeLessThanOrEqual(width);
       expect(seen.top, name).toBeGreaterThanOrEqual(FRAME.top);
@@ -126,7 +126,7 @@ test("with a two-row toolbar on a mid-width panel the model still sits under the
   const twoRows = { top: 88, bottom: 44 };
   for (const top of [false, true]) {
     const bands = freeBands(760, 320, twoRows);
-    expect(bands).toEqual({ left: NOTE_COLUMN_PX, top: 88, bottom: 44 });
+    expect(bands).toEqual({ left: NOTE_COLUMN_PX, sheetLeft: 0, right: 0, top: 88, bottom: 44 });
     const pose = framedPose(box, 760, 320, bands, top);
     expect(fitsInside(box, pose, 760, 320, bands), top ? "top" : "orbit").toBe(true);
     // the one-row fit does not hold here: the far wall would be under the second row
@@ -144,4 +144,34 @@ test("with the notes hidden the model is centred across the whole panel, still c
   expect(seen.top).toBeGreaterThanOrEqual(FRAME.top);
   expect(seen.bottom).toBeLessThanOrEqual(320 - FRAME.bottom);
   disposeModel(model);
+});
+
+// 1280 x 800 run view: the Plan sheet ends 372 px from the left, the Bots sheet starts 340 px from the right (as measured on a real page).
+const SHEETS = { top: 124, bottom: 44, left: 380, right: 348 };
+
+test("with sheets at both sides the map, walls and all, sits between them, below the strip and above the hint", () => {
+  const model = buildInkModel(PAPER, LIGHT_INK);
+  const box = new Box3().setFromObject(model);
+  for (const top of [false, true]) {
+    for (const columnShown of [false, true]) {
+      const name = `${top ? "top" : "orbit"}, notes ${columnShown ? "shown" : "hidden"}`;
+      const seen = onScreen(box, 1280, 800, columnShown, top, SHEETS);
+      expect(seen.bands, name).toEqual({ left: 380, sheetLeft: 380, right: 348, top: 124, bottom: 44 });
+      expect(seen.left, name).toBeGreaterThanOrEqual(380);
+      expect(seen.right, name).toBeLessThanOrEqual(1280 - 348);
+      expect(seen.top, name).toBeGreaterThanOrEqual(124);
+      expect(seen.bottom, name).toBeLessThanOrEqual(800 - 44);
+      // as large as the free rectangle allows, and centred in it
+      const fill = Math.max((seen.right - seen.left) / (1280 - 380 - 348), (seen.bottom - seen.top) / (800 - 124 - 44));
+      expect(fill, name).toBeGreaterThan(0.85);
+      expect((seen.left + seen.right) / 2, name).toBeCloseTo((380 + 1280 - 348) / 2, -1);
+    }
+  }
+  disposeModel(model);
+});
+
+test("sheets that leave too little of the width are ignored; absent sheets leave the usual bands", () => {
+  expect(freeBands(1000, 800, { top: 48, bottom: 44, left: 500, right: 400 })).toEqual({ left: NOTE_COLUMN_PX, sheetLeft: 0, right: 0, top: 48, bottom: 44 });
+  expect(freeBands(1000, 800, { top: 48, bottom: 44, left: 0, right: 0 })).toEqual(freeBands(1000, 800, FRAME));
+  expect(pictureShift(freeBands(1280, 800, SHEETS), false)).toEqual({ x: (380 - 348) / 2, y: 40 });
 });

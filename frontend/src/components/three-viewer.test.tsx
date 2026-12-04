@@ -7,6 +7,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ThreeViewer from "./three-viewer";
 import type { KillZones, Scene } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
+import { ClearanceContext, SidesContext, StripContext } from "@/lib/model-clearance";
+import { applyRealCss } from "@/test/real-css";
 
 // jsdom has no WebGL: the scene is a stand-in that shows which model, overlay, sky and mode it was given.
 const lock = vi.hoisted(() => vi.fn());
@@ -19,6 +21,7 @@ vi.mock("@/components/three-scene", () => ({
     theme,
     mode,
     lockRef,
+    frame,
   }: {
     model: Object3D;
     overlay: Object3D | null;
@@ -26,11 +29,12 @@ vi.mock("@/components/three-scene", () => ({
     theme?: string | null;
     mode: string;
     lockRef: { current: (() => void) | null };
+    frame?: { top: number; left?: number; right?: number };
   }) => {
     lockRef.current = lock;
     seen.model = model;
     return (
-      <div data-testid="scene">
+      <div data-testid="scene" data-frame-top={frame?.top} data-frame-left={frame?.left} data-frame-right={frame?.right}>
         {model.name} {sky ?? "clear"} {mode} {overlay?.name ?? "no-overlay"} look:{theme ?? "none"}
       </div>
     );
@@ -441,4 +445,141 @@ test("a new question takes the viewer out of fullscreen, so its dialog can be se
   rerender(<ThreeViewer runId="r1" layout={LAYOUT} interrupt={1} />);
   expect(exit).toHaveBeenCalledTimes(1);
   Object.defineProperty(document, "fullscreenElement", { configurable: true, value: null });
+});
+
+test("only the controls take clicks: the boxes around them let drags through to the model", async () => {
+  const { container } = render(<ThreeViewer runId="r1" layout={LAYOUT} scene={SCENE} />);
+  // The real stylesheet: a parent's child rule and the child's own rule meet in the cascade.
+  await applyRealCss(container);
+  const clicks = (el: Element) => getComputedStyle(el).pointerEvents;
+  expect(clicks(screen.getByTestId("model-toolbar"))).toBe("none");
+  const camera = screen.getByRole("group", { name: "Camera" });
+  expect(clicks(camera.parentElement!)).toBe("none");
+  expect(clicks(camera)).toBe("auto");
+  expect(clicks(screen.getByRole("group", { name: "Look" }))).toBe("auto");
+  const layoutButton = button("Download layout JSON");
+  expect(clicks(layoutButton.parentElement!)).toBe("none");
+  expect(clicks(layoutButton)).toBe("auto");
+});
+
+test("the camera fit keeps the map out from under the stage strip, and the sheets still start below the toolbar only", () => {
+  const strip = document.createElement("nav");
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const rect = this === strip ? { top: 28, bottom: 120 } : this.hasAttribute("data-look") ? { top: 20, bottom: 600, width: 800, height: 580 } : {};
+    return { x: 0, y: 0, left: 0, right: 0, width: 0, height: 0, top: 0, bottom: 0, toJSON() {}, ...rect };
+  });
+  const reported: { left: number; right: number }[] = [];
+  render(
+    <ClearanceContext.Provider value={(c) => reported.push(c)}>
+      <StripContext.Provider value={{ el: strip, set: () => {} }}>
+        <ThreeViewer runId="r1" layout={LAYOUT} />
+      </StripContext.Provider>
+    </ClearanceContext.Provider>,
+  );
+  // The strip ends 100 px below the model's top, plus a gap; the toolbar fallback is 32 px, plus a gap.
+  expect(screen.getByTestId("scene")).toHaveAttribute("data-frame-top", "108");
+  expect(reported.at(-1)).toEqual({ left: 48, right: 48 });
+});
+
+test("the fit holds still when the strip card shrinks again (a progress bar goes), and lets go when the strip leaves the model", () => {
+  const bottoms = new Map<Element, number>();
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const rect = bottoms.has(this) ? { top: 28, bottom: bottoms.get(this)! } : this.hasAttribute("data-look") ? { top: 20, bottom: 600, width: 800, height: 580 } : {};
+    return { x: 0, y: 0, left: 0, right: 0, width: 0, height: 0, top: 0, bottom: 0, toJSON() {}, ...rect };
+  });
+  const tall = document.createElement("nav");
+  const short = document.createElement("nav");
+  bottoms.set(tall, 120).set(short, 90);
+  const viewer = (el: HTMLElement | null) => (
+    <StripContext.Provider value={{ el, set: () => {} }}>
+      <ThreeViewer runId="r1" layout={LAYOUT} />
+    </StripContext.Provider>
+  );
+  const { rerender } = render(viewer(tall));
+  expect(screen.getByTestId("scene")).toHaveAttribute("data-frame-top", "108");
+  rerender(viewer(short));
+  expect(screen.getByTestId("scene")).toHaveAttribute("data-frame-top", "108");
+  rerender(viewer(null));
+  expect(screen.getByTestId("scene")).toHaveAttribute("data-frame-top", "48");
+});
+
+test("without a strip over the model (stacked layout) the fit clears the toolbar only", () => {
+  render(<ThreeViewer runId="r1" layout={LAYOUT} />);
+  expect(screen.getByTestId("scene")).toHaveAttribute("data-frame-top", "48");
+});
+
+test("the strip band survives the model being hidden and shown again (the editor opening and closing)", () => {
+  let hidden = false;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const rect = this === strip ? { top: 28, bottom: 120 } : this.hasAttribute("data-look") ? (hidden ? {} : { top: 20, bottom: 600, width: 800, height: 580 }) : {};
+    return { x: 0, y: 0, left: 0, right: 0, width: 0, height: 0, top: 0, bottom: 0, toJSON() {}, ...rect };
+  });
+  const strip = document.createElement("nav");
+  const observers: (() => void)[] = [];
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private readonly callback: () => void) {}
+      observe() {
+        observers.push(this.callback);
+      }
+      disconnect() {}
+    },
+  );
+  render(
+    <StripContext.Provider value={{ el: strip, set: () => {} }}>
+      <ThreeViewer runId="r1" layout={LAYOUT} />
+    </StripContext.Provider>,
+  );
+  expect(screen.getByTestId("scene")).toHaveAttribute("data-frame-top", "108");
+  hidden = true;
+  act(() => observers.forEach((cb) => cb()));
+  expect(screen.getByTestId("scene")).toHaveAttribute("data-frame-top", "108");
+  hidden = false;
+  act(() => observers.forEach((cb) => cb()));
+  expect(screen.getByTestId("scene")).toHaveAttribute("data-frame-top", "108");
+});
+
+test("the camera fit keeps the map between the Plan and Bots sheets, measured, and ignores sheets while the model is hidden", () => {
+  let hidden = false;
+  const left = document.createElement("div");
+  const right = document.createElement("div");
+  const plan = left.appendChild(document.createElement("section"));
+  const bots = right.appendChild(document.createElement("section"));
+  const rects = new Map<Element, object>([
+    [plan, { left: 20, right: 372, top: 135, bottom: 780 }],
+    [bots, { left: 940, right: 1260, top: 135, bottom: 700 }],
+  ]);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const rect = rects.get(this) ?? (this.hasAttribute("data-look") && !hidden ? { top: 20, bottom: 800, left: 0, right: 1280, width: 1280, height: 780 } : {});
+    return { x: 0, y: 0, left: 0, right: 0, width: 0, height: 0, top: 0, bottom: 0, toJSON() {}, ...rect };
+  });
+  const observers: (() => void)[] = [];
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private readonly callback: () => void) {}
+      observe() {
+        observers.push(this.callback);
+      }
+      disconnect() {}
+    },
+  );
+  const sides = (l: HTMLElement | null, r: HTMLElement | null) => (
+    <SidesContext.Provider value={{ left: l, right: r, setLeft: () => {}, setRight: () => {} }}>
+      <ThreeViewer runId="r1" layout={LAYOUT} />
+    </SidesContext.Provider>
+  );
+  const { rerender } = render(sides(left, right));
+  const scene = screen.getByTestId("scene");
+  expect(scene).toHaveAttribute("data-frame-left", "380");
+  expect(scene).toHaveAttribute("data-frame-right", "348");
+  // the editor hides the model: its box is 0 x 0, so the answer stays
+  hidden = true;
+  act(() => observers.forEach((cb) => cb()));
+  expect(scene).toHaveAttribute("data-frame-left", "380");
+  hidden = false;
+  rerender(sides(null, null));
+  expect(scene).toHaveAttribute("data-frame-left", "0");
+  expect(scene).toHaveAttribute("data-frame-right", "0");
 });

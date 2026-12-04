@@ -2,7 +2,8 @@
 
 import math
 import random
-from typing import Annotated, Literal
+from collections.abc import Mapping
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, Strict
 
@@ -17,20 +18,42 @@ def _num(lo: float, hi: float):
     return Annotated[float, Strict(), Field(ge=lo, le=hi, allow_inf_nan=False)]
 
 
-# Limits for model tool calls. REACH_M is how far any shape of that prop can stand from (x, y).
-CRATE_SIZE_M = (0.4, 1.6)
-BARREL_RADIUS_M = (0.2, 0.45)
-BARREL_HEIGHT_M = (0.6, 1.2)
-SANDBAG_LENGTH_M = (0.8, 3.0)
+# Limits for model tool calls.
+CRATE_SIZE_M = (0.4, 3.0)
+BARREL_RADIUS_M = (0.2, 0.8)
+BARREL_HEIGHT_M = (0.6, 2.0)
+SANDBAG_LENGTH_M = (0.8, 6.0)
 SANDBAG_LAYERS = (1, 3)
-LAMP_HEIGHT_M = (2.0, 5.0)
-ROCK_RADIUS_M = (0.3, 1.5)
+LAMP_HEIGHT_M = (2.0, 8.0)
+ROCK_RADIUS_M = (0.3, 3.0)
+LAMP_DETAIL_FROM_M = 5.0  # a lamp taller than this gets a thicker pole and a bigger light
 
-CRATE_REACH_M = round(CRATE_SIZE_M[1] * math.sqrt(2) / 2 + 0.1, 2)
-BARREL_REACH_M = round(BARREL_RADIUS_M[1] * 2.1 + 0.02, 2)  # a pair, side by side
-SANDBAG_REACH_M = 2.0
-LAMP_REACH_M = 1.0
-ROCK_REACH_M = round(ROCK_RADIUS_M[1] * 1.3, 2)  # a cluster
+
+# How far any shape can stand from (x, y) for a prop of that size, any turn or seed, as a text
+# the model reads and as a formula; `reach_m` is the formula, `PROP_REACH_M` its value at the top.
+REACH_TEXT = {
+    "crate": "0.71 x size + 0.1 m",
+    "barrel": "2.1 x radius + 0.02 m",
+    "sandbag_stack": "0.5 x length + 0.5 m",
+    "lamp": "1 m, or height / 5 m when over 5 m tall",
+    "rock": "1.3 x radius m",
+}
+
+
+def reach_m(name: str, params: Mapping[str, Any]) -> float:
+    """The farthest any shape of this prop stands from its centre, for its size."""
+    if name == "crate":
+        return params["size"] * 0.71 + 0.1
+    if name == "barrel":
+        return params["radius"] * 2.1 + 0.02  # a pair, side by side
+    if name == "sandbag_stack":
+        return params["length"] * 0.5 + 0.5
+    if name == "lamp":
+        return lamp_detail(params["height"])
+    if name == "rock":
+        return params["radius"] * 1.3  # a cluster
+    raise ValueError(f"Unknown prop {name!r}")
+
 
 RotationDeg = Annotated[float, Strict(), Field(ge=0, le=360, allow_inf_nan=False)]
 
@@ -114,7 +137,7 @@ class _Frame:
 
 
 def crate(theme: Theme, p: CrateParams, rng: random.Random) -> list[Primitive]:
-    """Crate: plain, strapped or stacked with a smaller one. Stays within 1.23 m of the point."""
+    """Crate: plain, strapped or stacked with a smaller one. Reach 0.71 x size + 0.1 m."""
     pr, f, s = theme.props, _Frame(p), p.size
     material = rng.choice(pr.crates)
     out: list[Primitive] = []
@@ -158,7 +181,7 @@ def crate(theme: Theme, p: CrateParams, rng: random.Random) -> list[Primitive]:
 
 
 def barrel(theme: Theme, p: BarrelParams, rng: random.Random) -> list[Primitive]:
-    """Steel drum: plain, hooped or a pair. Stays within 0.97 m of the point."""
+    """Steel drum: plain, hooped or a pair. Reach 2.1 x radius + 0.02 m."""
     pr, f, r, h = theme.props, _Frame(p), p.radius, p.height
     out: list[Primitive] = []
 
@@ -194,7 +217,7 @@ def barrel(theme: Theme, p: BarrelParams, rng: random.Random) -> list[Primitive]
 
 
 def sandbag_stack(theme: Theme, p: SandbagParams, rng: random.Random) -> list[Primitive]:
-    """Sandbags laid like bricks, straight or curved. Stays within 2.0 m of the point."""
+    """Sandbags laid like bricks, straight or curved. Reach 0.5 x length + 0.5 m."""
     pr, f = theme.props, _Frame(p)
     bl, bw, bh = pr.sandbag_size_m
     n = max(2, round(p.length / bl))
@@ -223,46 +246,52 @@ def sandbag_stack(theme: Theme, p: SandbagParams, rng: random.Random) -> list[Pr
     return out
 
 
+def lamp_detail(height: float) -> float:
+    """How much thicker than a 5 m lamp's the pole, base, arm and light are."""
+    return max(1.0, height / LAMP_DETAIL_FROM_M)
+
+
 def lamp(theme: Theme, p: LampParams, rng: random.Random) -> list[Primitive]:
-    """Lamp post, light on top or on an arm. Stays within 1.0 m of the point."""
+    """Lamp post, light on top or on an arm. Reach 1 m, or height / 5 m over 5 m tall."""
     pr, f, h = theme.props, _Frame(p), p.height
+    k = lamp_detail(h)
     base_x, base_y = f.at(0, 0)
     out: list[Primitive] = [
         Disc(
             name="lamp_base",
             material=pr.lamp_pole,
-            center=(base_x, base_y, 0.06),
-            radius=0.2,
-            depth=0.12,
+            center=(base_x, base_y, 0.06 * k),
+            radius=0.2 * k,
+            depth=0.12 * k,
         ),
         Disc(
             name="lamp_pole",
             material=pr.lamp_pole,
             center=(base_x, base_y, h / 2),
-            radius=0.06,
+            radius=0.06 * k,
             depth=h,
         ),
     ]
-    head_x, head_z = 0.0, h + 0.075
+    head_x, head_z = 0.0, h + 0.075 * k
     if p.variant == "arm":
-        ax, ay = f.at(0.3, 0)
+        ax, ay = f.at(0.3 * k, 0)
         out.append(
             Box(
                 name="lamp_arm",
                 material=pr.lamp_pole,
                 center=(ax, ay, h),
-                size=(0.6, 0.06, 0.06),
+                size=(0.6 * k, 0.06 * k, 0.06 * k),
                 rot_z=f.rot,
             )
         )
-        head_x, head_z = 0.6, h - 0.1
+        head_x, head_z = 0.6 * k, h - 0.1 * k
     hx, hy = f.at(head_x, 0)
     out.append(
         Box(
             name="lamp_light",
             material=pr.lamp_light,
             center=(hx, hy, head_z),
-            size=(0.35, 0.35, 0.15),
+            size=(0.35 * k, 0.35 * k, 0.15 * k),
             rot_z=f.rot,
             bevel=0.02,
         )
@@ -283,7 +312,7 @@ def _rock_outline(f: _Frame, lx: float, ly: float, radius: float, rng: random.Ra
 
 
 def rock(theme: Theme, p: RockParams, rng: random.Random) -> list[Primitive]:
-    """Rock: two-tier boulder, low slab or cluster. Stays within 1.95 m of the point."""
+    """Rock: two-tier boulder, low slab or cluster. Reach 1.3 x radius m."""
     pr, f, r = theme.props, _Frame(p), p.radius
     material = rng.choice(pr.rocks)
 
@@ -319,13 +348,13 @@ PROPS: dict[str, Generator] = {
     )
 }
 
-# Farthest a shape can stand from (x, y) for any params within the limits above.
+# The reach at the largest size of each tool: the most any call of it can need.
 PROP_REACH_M = {
-    "crate": CRATE_REACH_M,
-    "barrel": BARREL_REACH_M,
-    "sandbag_stack": SANDBAG_REACH_M,
-    "lamp": LAMP_REACH_M,
-    "rock": ROCK_REACH_M,
+    "crate": round(reach_m("crate", {"size": CRATE_SIZE_M[1]}), 2),
+    "barrel": round(reach_m("barrel", {"radius": BARREL_RADIUS_M[1]}), 2),
+    "sandbag_stack": round(reach_m("sandbag_stack", {"length": SANDBAG_LENGTH_M[1]}), 2),
+    "lamp": round(reach_m("lamp", {"height": LAMP_HEIGHT_M[1]}), 2),
+    "rock": round(reach_m("rock", {"radius": ROCK_RADIUS_M[1]}), 2),
 }
 
 

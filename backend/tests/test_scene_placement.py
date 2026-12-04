@@ -1,14 +1,24 @@
 """Where props may stand: every example case, by its row id."""
 
+import math
 from functools import cache
 
+import numpy as np
 import pytest
 from pydantic import ValidationError
 
 from app.layout import Layout
-from app.scene.placement import ALLOWED, REASONS, Placement, check_placement, prop_top_m
-from app.scene.props import PROPS
+from app.scene.placement import (
+    ALLOWED,
+    REASONS,
+    Placement,
+    _to_boxes,
+    check_placement,
+    prop_top_m,
+)
+from app.scene.props import PROPS, reach_m
 from app.scene.themes import THEMES
+from tests.test_scene_props import _points
 
 OUTLINE = [
     ((5.0, 5.0), (45.0, 5.0)),
@@ -70,12 +80,12 @@ def placement(name: str) -> Placement:
     return Placement(MAPS[name]())
 
 
-def crate(x, y, size=0.8, variant="plain", turn=0.0):
+def crate(x, y, size=1.0, variant="plain", turn=0.0):
     return "crate", {"x": x, "y": y, "rotation_deg": turn, "size": size, "variant": variant}
 
 
 def barrel(x, y):
-    p = {"x": x, "y": y, "rotation_deg": 0.0, "radius": 0.4, "height": 0.9, "variant": "plain"}
+    p = {"x": x, "y": y, "rotation_deg": 0.0, "radius": 0.45, "height": 0.9, "variant": "plain"}
     return "barrel", p
 
 
@@ -96,16 +106,16 @@ CASES = {
     "F1": ("DOC", crate(46.1, 20.0, turn=45.0), "near_wall"),
     "F2": ("DOC", lamp(46.6, 20.0), None),
     "F3": ("DOC", barrel(4.95, 31.59), "near_wall"),
-    "F4": ("DOC", crate(33.3, 21.0), "near_cover"),
+    "F4": ("DOC", crate(32.8, 21.0), "near_cover"),
     "F5": ("DOC", crate(16.0, 26.0), "near_cover"),
     "O1": ("DOC", lamp(14.0, 37.5), None),
     "O2": ("DOC", sandbags(25.0, 38.5), None),
     "O3": ("DOC", crate(20.0, 41.5), None),
-    "O4": ("DOC", crate(20.0, 43.2), "off_floor"),
+    "O4": ("DOC", crate(20.0, 43.3), "off_floor"),
     "E1": ("WIDE", lamp(12.0, 38.5), "tall_near_opening"),
     "E2": ("WIDE", lamp(12.0, 40.5), None),
     "E3": ("WIDE", crate(12.0, 37.4), None),
-    "E4": ("WIDE", crate(12.0, 37.0), "walk_ground"),
+    "E4": ("WIDE", crate(12.0, 36.7), "walk_ground"),
     "N1": ("NOOUT", lamp(51.5, 20.0), "tall_near_opening"),
     "N2": ("NOOUT", lamp(53.5, 20.0), "off_floor"),
     "N3": ("NOOUT", crate(52.0, 20.0), None),
@@ -182,3 +192,151 @@ def test_a_sightline_off_the_centre_still_counts():
 
 def test_check_placement_checks_one_call():
     assert check_placement(MAPS["NOOUT"](), *crate(52.0, 20.0)).allowed
+
+
+BIGGEST = {  # the largest of each tool, with the variants that reach furthest
+    "crate": [{"size": 3.0, "variant": v} for v in ("plain", "stacked")],
+    "barrel": [{"radius": 0.8, "height": 2.0, "variant": "pair"}],
+    "sandbag_stack": [{"length": 6.0, "layers": 3, "variant": v} for v in ("straight", "curved")],
+    "lamp": [{"height": 8.0, "variant": v} for v in ("post", "arm")],
+    "rock": [{"radius": 3.0, "variant": v} for v in ("boulder", "cluster")],
+}
+BIG_CASES = [(n, p) for n, ps in BIGGEST.items() for p in ps]
+BIG_IDS = [f"{n}-{p['variant']}" for n, p in BIG_CASES]
+
+
+def _dist_to_segment(p, a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)
+    t = max(0.0, min(1.0, t))
+    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
+
+
+def _dist_to_rect(pt, points):
+    xs, ys = [q[0] for q in points], [q[1] for q in points]
+    dx = max(min(xs) - pt[0], pt[0] - max(xs), 0)
+    dy = max(min(ys) - pt[1], pt[1] - max(ys), 0)
+    return math.hypot(dx, dy)
+
+
+@pytest.mark.parametrize(("name", "params"), BIG_CASES, ids=BIG_IDS)
+def test_the_biggest_props_keep_clear_of_walls_cover_spawns_and_walk_ground(name, params):
+    place, lay, theme = placement("DOC"), MAPS["DOC"](), THEMES["industrial"]
+    walls = [(w.a, w.b) for w in lay.walls]
+    markers = [lay.markers.spawn_a, lay.markers.spawn_b, lay.markers.objective]
+    m = int(theme.floor_margin_m)
+    allowed = 0
+    for y in range(0, 40 + m + 1, 2):
+        for x in range(0, 50 + m + 1, 2):
+            for turn in (0.0, 37.0, 90.0):
+                p = {"x": float(x), "y": float(y), "rotation_deg": turn, **params}
+                if not place.check(name, p).allowed:
+                    continue
+                allowed += 1
+                shapes = PROPS[name].run(theme, p, seed=int(turn))
+                for px, py in ((px, -py) for s in shapes for px, py in _points(s)):
+                    pt = (px, py)
+                    assert min(_dist_to_segment(pt, a, b) for a, b in walls) >= 0.5  # box + 0.3
+                    assert all(_dist_to_rect(pt, c.points) >= 0.3 for c in lay.covers)
+                    assert all(math.dist(pt, mk) > 0.5 for mk in markers)
+                    assert _to_boxes(pt, place._walk).min() > 0  # not on a walk cell
+    assert allowed, "a big prop fits nowhere on the map: the test would check nothing"
+
+
+def test_the_clearance_grows_with_the_size_of_the_prop():
+    at = {"x": 46.0, "y": 20.0, "rotation_deg": 0.0, "variant": "plain"}  # 0.76 m from the wall box
+    assert placement("DOC").check("crate", {**at, "size": 0.4}).allowed
+    assert placement("DOC").check("crate", {**at, "size": 1.0}).reason == "near_wall"
+    assert placement("DOC").check("crate", {**at, "size": 3.0}).reason == "near_wall"
+    far = {**at, "x": 47.0}  # 1.76 m: room for a 1.0 crate (needs 1.11), not a 3.0 one (needs 2.53)
+    assert placement("DOC").check("crate", {**far, "size": 1.0}).allowed
+    assert placement("DOC").check("crate", {**far, "size": 3.0}).reason == "near_wall"
+
+
+def test_a_tall_big_prop_is_checked_as_tall():
+    theme = THEMES["industrial"]
+    stacked = {"x": 1.0, "y": 1.0, "rotation_deg": 0.0, "size": 3.0, "variant": "stacked"}
+    top = prop_top_m("crate", PROPS["crate"].params.model_validate(stacked), theme)
+    assert top == pytest.approx(5.1)
+    lamp8 = {"x": 38.0, "y": 20.0, "rotation_deg": 0.0, "height": 8.0, "variant": "post"}
+    assert placement("DOC").check("lamp", lamp8).reason == "walk_ground"
+    # walls 2 m off: the big crate is refused for room before sight is looked at
+    slit = {**stacked, "x": 32.0, "y": 12.0}
+    assert placement("DOC").check("crate", slit).reason == "near_wall"
+    # an 8 m lamp keeps 3 m from the opening on top of its 1.6 m reach: G3's spot is now too close
+    g3 = {"x": 2.86, "y": 35.06, "rotation_deg": 0.0, "height": 8.0, "variant": "post"}
+    assert placement("DOC").check("lamp", g3).reason == "tall_near_opening"
+    assert placement("DOC").check("lamp", {**g3, "x": 3.0, "y": 38.0}).allowed
+
+
+# A 16 m pocket with a 0.9 m slit in both side walls, in line with spawn A and the objective.
+BIG_POCKET = Layout.model_validate(
+    {
+        "version": 1,
+        "size_m": [50.0, 40.0],
+        "walls": [
+            {"a": list(a), "b": list(b)}
+            for a, b in [
+                ((12.0, 8.0), (28.0, 8.0)),
+                ((12.0, 24.0), (28.0, 24.0)),
+                *[((x, 8.0), (x, 15.55)) for x in (12.0, 28.0)],
+                *[((x, 16.45), (x, 24.0)) for x in (12.0, 28.0)],
+            ]
+        ],
+        "covers": [],
+        "markers": {"spawn_a": [5.0, 16.0], "spawn_b": [45.0, 30.0], "objective": [40.0, 16.0]},
+        "outside": [],
+    }
+)
+
+
+@cache
+def big_pocket() -> Placement:
+    return Placement(BIG_POCKET)
+
+
+@pytest.mark.parametrize("share", [0.0, 0.3, 0.6, 0.9])  # how far off the line, of the reach
+@pytest.mark.parametrize("name", ["crate", "rock", "lamp"])
+def test_a_big_tall_prop_off_the_line_of_sight_still_blocks_it(name, share):
+    tall = {
+        "crate": {"size": 3.0, "variant": "stacked"},
+        "rock": {"radius": 3.0, "variant": "boulder"},
+        "lamp": {"height": 8.0, "variant": "post"},
+    }[name]
+    off = share * reach_m(name, tall)
+    at = {"x": 20.0, "y": 16.0 + off, "rotation_deg": 0.0, **tall}
+    assert big_pocket().check(name, at).reason == "blocks_sight"
+
+
+def test_the_same_prop_clear_of_the_line_and_a_low_one_on_it_are_allowed():
+    stacked = {"size": 3.0, "variant": "stacked", "rotation_deg": 0.0}
+    assert big_pocket().check("crate", {**stacked, "x": 20.0, "y": 19.0}).allowed  # 3 m off
+    low = {
+        "x": 20.0,
+        "y": 16.0,
+        "rotation_deg": 0.0,
+        "length": 6.0,
+        "layers": 3,
+        "variant": "straight",
+    }
+    assert big_pocket().check("sandbag_stack", low).allowed  # under 1 m: sight passes over
+
+
+def test_the_footprint_is_sampled_closely_even_at_the_largest_reach():
+    from app.scene.placement import SAMPLE_GAP_M, _footprint_samples
+
+    for reach in (0.5, 1.0, 2.23, 3.9):
+        pts = np.array(_footprint_samples((0.0, 0.0), reach))
+        # every point of the disc is within the sample gap of a sample
+        probe = np.array(
+            [
+                (x, y)
+                for x in np.linspace(-reach, reach, 41)
+                for y in np.linspace(-reach, reach, 41)
+                if math.hypot(x, y) <= reach
+            ]
+        )
+        gap = np.hypot(
+            probe[:, None, 0] - pts[None, :, 0], probe[:, None, 1] - pts[None, :, 1]
+        ).min(axis=1)
+        assert gap.max() <= SAMPLE_GAP_M

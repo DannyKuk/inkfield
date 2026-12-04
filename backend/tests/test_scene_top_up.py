@@ -9,8 +9,8 @@ import pytest
 
 from app.agent import scene_stage
 from app.layout import Layout
-from app.scene.placement import Placement, Verdict
-from app.scene.props import PROP_REACH_M
+from app.scene.placement import TALL_M, Placement, Verdict, prop_top_m
+from app.scene.props import PROPS, reach_m
 from app.scene.themes import THEMES
 from app.scene.top_up import MIN_PROPS, _next_spot, top_up
 
@@ -39,7 +39,7 @@ def test_every_added_prop_passes_the_placement_check_and_none_overlap(placement)
     for i, p in enumerate(props[1:], 1):
         assert placement.check(p["name"], p["params"]).allowed
         for q in props[:i]:
-            reach = PROP_REACH_M[p["name"]] + PROP_REACH_M[q["name"]]
+            reach = reach_m(p["name"], p["params"]) + reach_m(q["name"], q["params"])
             assert (
                 math.dist(
                     (p["params"]["x"], p["params"]["y"]), (q["params"]["x"], q["params"]["y"])
@@ -94,15 +94,15 @@ def test_the_paper_sample_is_topped_up_in_a_fixed_order_even_with_ties(placement
     assert got == [
         ("crate", 0.0, 0.0),
         ("sandbag_stack", 66.0, 0.0),
-        ("lamp", 16.0, 62.0),
-        ("rock", 48.0, 50.0),
-        ("barrel", 32.0, 10.0),
-        ("crate", 0.0, 34.0),
-        ("crate", 80.0, 30.0),
-        ("sandbag_stack", 68.0, 46.0),
-        ("lamp", 40.0, 28.0),
-        ("rock", 0.0, 54.0),
-        ("barrel", 28.0, 48.0),
+        ("lamp", 18.0, 62.0),
+        ("rock", 50.0, 52.0),
+        ("barrel", 0.0, 34.0),
+        ("crate", 32.0, 10.0),
+        ("crate", 78.0, 32.0),
+        ("sandbag_stack", 0.0, 54.0),
+        ("lamp", 82.0, 12.0),
+        ("rock", 46.0, 0.0),
+        ("barrel", 70.0, 50.0),
     ]
 
 
@@ -121,3 +121,44 @@ def test_equal_distance_ground_goes_to_the_first_point_in_grid_order():
     tie = np.array([[0.0, 0.0], [10.0, 0.0]])
     assert _next_spot(_AnyGround(), tie, placed, "crate", CRATE)["x"] == 0.0
     assert _next_spot(_AnyGround(), tie[::-1], placed, "crate", CRATE)["x"] == 10.0
+
+
+@pytest.mark.parametrize("sample", ["dig" + "ital", "whiteboard"])
+def test_the_other_samples_are_topped_up_to_the_wanted_count_too(sample):
+    text = (FIXTURES / f"{sample}-sketch.layout.json").read_text()
+    layout = Layout.model_validate(json.loads(text))
+    place = Placement(layout, THEME)
+    added = top_up(layout, place, [ONE], THEME)
+    assert len(added) == MIN_PROPS - 1
+    assert all(place.check(a["name"], a["params"]).allowed for a in added)
+
+
+class _Tight:
+    """The paper map's ground where only props with a small reach are allowed."""
+
+    def __init__(self, inner: Placement, max_reach: float):
+        self.inner, self.max_reach = inner, max_reach
+
+    def check(self, name, params):
+        if reach_m(name, params) > self.max_reach:
+            return Verdict("near_wall", "")
+        return self.inner.check(name, params)
+
+
+def test_tight_ground_is_still_filled_with_small_low_props(placement):
+    added = top_up(PAPER, _Tight(placement, 1.0), [ONE], THEME)
+    assert len(added) == MIN_PROPS - 1
+    assert {(a["name"], a["params"]["size"]) for a in added} == {("crate", 1.0)}
+    assert all(a["params"]["variant"] == "plain" for a in added)  # low: top 1.0 m
+
+
+def test_ground_near_openings_is_filled_with_low_props(placement):
+    class NoTall:
+        def check(self, name, params):
+            if prop_top_m(name, PROPS[name].params.model_validate(params), THEME) > TALL_M:
+                return Verdict("tall_near_opening", "")
+            return placement.check(name, params)
+
+    added = top_up(PAPER, NoTall(), [ONE], THEME)
+    assert len(added) == MIN_PROPS - 1
+    assert {a["name"] for a in added} <= {"sandbag_stack", "crate"}

@@ -231,7 +231,7 @@ def test_the_recorded_props_stand_in_every_theme(tmp_path: Path, fake_blender: l
 
     assert run.status is RunStatus.DONE
     assert state["scene"]["dressing"] == {"props": 24, "note": None}
-    assert run.cost_usd == pytest.approx(0.00184916)  # the recorded dressing's spend
+    assert run.cost_usd == pytest.approx(0.00177138)  # the recorded dressing's spend
     shown, other = (
         prop_shapes(spec, layout, t)
         for (spec, _, _), t in zip(fake_blender, ("industrial", "desert"), strict=True)
@@ -298,8 +298,8 @@ def test_a_build_that_fails_or_is_cut_short_does_not_pay_for_the_dressing_again(
     assert run.status is RunStatus.DONE
     calls = CallStore(settings.runs_dir / "runs.sqlite").calls(run.id)
     assert len(calls) == 2  # the recorded dressing's two requests, asked once
-    assert run.cost_usd == pytest.approx(0.00184916)
-    assert state["cost_usd"] == pytest.approx(0.00184916)  # counted once in the state too
+    assert run.cost_usd == pytest.approx(0.00177138)
+    assert state["cost_usd"] == pytest.approx(0.00177138)  # counted once in the state too
     assert state["scene"]["dressing"] == {"props": 24, "note": None}
     assert len(prop_shapes(specs[0], layout, "industrial")) > 24  # the failed try had them too
     assert specs[1].primitives == specs[0].primitives  # the same props, built again

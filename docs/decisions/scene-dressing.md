@@ -8,8 +8,8 @@
 
 The check reads the final layout (after fix rounds and answers) and one prop tool call (`scene/props.py`):
 
-- **Footprint:** a disc round the prop's centre (x, y) whose radius is that tool's reach (`PROP_REACH_M`): crate 1.23 m, barrel 0.97 m, sandbag stack 2.0 m, lamp 1.0 m, rock 1.95 m. The reach is the farthest any of the prop's shapes can stand from its centre, for any size, turn or seed, so the check needs no seed and holds for every rotation.
-- **Top:** the prop's highest point, from its params. Crate: size (plain), size + 0.02 (banded), 1.7 × size (stacked). Barrel: height. Sandbag stack: layers × the theme's bag height (0.2 m industrial, 0.22 m desert; never tall). Lamp: height + 0.15 (post), height + 0.03 (arm); always tall. Rock: 0.88 × radius (boulder), 0.35 × radius (slab), 0.6 × radius (cluster).
+- **Footprint:** a disc round the prop's centre (x, y) whose radius is the prop's reach (`reach_m`, #606): crate 0.71 × size + 0.1 m, barrel 2.1 × radius + 0.02 m, sandbag stack 0.5 × length + 0.5 m, lamp 1 m (height / 5 m over 5 m tall), rock 1.3 × radius. The reach is the farthest any of the prop's shapes can stand from its centre, for that size and any turn or seed, so the check needs no seed and holds for every rotation. A tool's largest reach (`PROP_REACH_M`) is crate 2.23 m, barrel 1.7 m, sandbag stack 3.5 m, lamp 1.6 m, rock 3.9 m. Before #606 the reach was one fixed number per tool (the value at the old largest size), whatever the size asked.
+- **Top:** the prop's highest point, from its params. Crate: size (plain), size + 0.02 (banded), 1.7 × size (stacked). Barrel: height. Sandbag stack: layers × the theme's bag height (0.2 m industrial, 0.22 m desert; never tall). Lamp: height + 0.15 × k (post), height + 0.03 × k (arm), k = 1 up to 5 m and height / 5 over it (a taller lamp has a thicker pole and a bigger light); always tall. Rock: 0.88 × radius (boulder), 0.35 × radius (slab), 0.6 × radius (cluster).
 
 The checks run in this order; the first that fails is the reason:
 
@@ -35,10 +35,10 @@ The checks run in this order; the first that fails is the reason:
 ## In code (#353)
 
 - `Placement(layout, theme)` builds the ground once per final layout (about a second, mostly `Arena`); `check(name, params)` returns a `Verdict`: `reason` (one of the seven codes, `None` when allowed) and a plain-English `text`. An unknown prop or out-of-range params raise, as `Generator.run` does; they are not an eighth reason. `check_placement` is the one-call form.
-- Numbers come from their source: reach from `PROP_REACH_M`, the floor margin and bag height from the theme, the built wall box from the theme's wall thickness and rail overhang (0.24 m each side, 0.2 m past each end).
+- Numbers come from their source: reach from `reach_m`, the floor margin and bag height from the theme, the built wall box from the theme's wall thickness and rail overhang (0.24 m each side, 0.2 m past each end).
 - **Open gap, read in code:** the closings that border ground off the map, found the way the map area finds the gaps of a cut-off region (`map_area._gaps` over the off-map cells), each gap once. There is no barrier code to reuse, so this is the reading; a slit between two pieces of ground on the map is not an open gap (S4).
 - **Edges:** a prop exactly at a limit (touching the floor's end, 0.3 m from a wall, a walk cell's side) is allowed; "within" means closer. A wall shorter than 5 cm gets no box, as the scene builds nothing for it. The theme is the one passed, else the layout's, else industrial.
-- **Sight sampling:** the footprint is sampled at its centre, 8 points at half the reach and 16 on its edge, with exact sight (no snapping; only the markers are snapped, as the rules stand them). The walk points those samples see are the candidates; a pair is refused only when the line between them passes within the reach of the centre and they see each other. No shapely: plain numpy.
+- **Sight sampling:** the footprint is sampled at its centre and on rings 0.75 m apart out to its edge, each ring with points about 0.75 m apart (130 samples at the largest reach), with exact sight (no snapping; only the markers are snapped, as the rules stand them). The walk points those samples see are the candidates; a pair is refused only when the line between them passes within the reach of the centre and they see each other. No shapely: plain numpy.
 
 ## Luna dresses the scene (#354)
 
@@ -50,7 +50,7 @@ The checks run in this order; the first that fails is the reason:
 - **Theme:** placements are checked for the shown theme (the layout's, else industrial). Both themes have the same floor margin and wall box and sandbags are never tall in either, so the props hold in both today; the scene stage builds them per theme.
 - **Cost:** every request goes on the run's ledger with the tag `scene dressing`; `Dressing.cost_usd` is that tag's spend during the call.
 - **Output:** `Dressing`: theme, kept `props` (`{name, params}`, params as the tool takes them), `refused` (`{name, params, reason}`; `bad_params`, `unknown_tool`, `too_many`, `bad_json` have no params), cost, requests, tool calls, `stopped` and Luna's closing words.
-- **Recorded (2026-11-30):** both samples, 2 requests each, 24 props kept and none refused; digital $0.0018, paper $0.0024. Script: `tests/record_scene_dressing.py`; the refusal path is tested on fake answers.
+- **Recorded (2026-11-30, again 2026-12-04 for prompt v2, #606):** both samples, 2 requests each, 24 props kept and none refused; digital $0.0018, paper $0.0018 (v1: $0.0018 and $0.0024). Script: `tests/record_scene_dressing.py`; the refusal path is tested on fake answers.
 
 ## Props in the scene (#355)
 
@@ -63,9 +63,19 @@ The checks run in this order; the first that fails is the reason:
 
 ## Few props: a top-up in code (#594)
 
-A prop call takes no negative coordinate, so the floor margin left of and above the sheet can't be dressed, and the model sometimes places only a handful (a walkthrough run had two, in one corner). When it placed some but fewer than `top_up.min_props` (12, `config/scene_dressing.toml`), code adds the rest (`scene/top_up.py`): big props (a stacked crate, a 3 m sandbag stack, a 5 m lamp, a boulder, a barrel pair, a crate), one kind after the other, on the allowed ground farthest from every prop so far, each through the same `Placement.check` (the tall-prop rules included, so a tall one only stands where it is allowed) and the same overlap rule as a model's call; a kind that fits nowhere is skipped. No model call, same result every time, and it never runs when the model placed none or dressing is off. Added props are part of the kept answer, so they are the same in every theme and a scene built again.
+A prop call takes no negative coordinate, so the floor margin left of and above the sheet can't be dressed, and the model sometimes places only a handful (a walkthrough run had two, in one corner). When it placed some but fewer than `top_up.min_props` (12, `config/scene_dressing.toml`), code adds the rest (`scene/top_up.py`): the biggest of each tool (a 3 m stacked crate, a 6 m sandbag stack, an 8 m lamp, a 3 m boulder, a barrel pair of 0.8 m radius) and last a 1 m low crate, one kind after the other, on the allowed ground farthest from every prop so far, each through the same `Placement.check` (the tall-prop rules included, so a tall one only stands where it is allowed) and the same overlap rule as a model's call; a kind that fits nowhere is skipped. No model call, same result every time, and it never runs when the model placed none or dressing is off. Added props are part of the kept answer, so they are the same in every theme and a scene built again.
 
-Props stay their real size, at the biggest the tool allows: the reach discs are the placement guarantee, so making them bigger only in the picture would break the clearances. On an 80 m map they are still small at the default camera; bigger ones would need the prompt to ask for them (a new recording). The viewer makes them readable with shadows and reflections instead ([scene.md](scene.md#viewer-looks-594)).
+The small crate is there so a tight or near-opening spot, where no big prop is allowed, still gets filled.
+
+## Bigger props (#606)
+
+**Decision:** props are scenery for an 80 m map seen from far above, so they are drawn well past real size: a crate up to 3 m, a barrel up to 0.8 m radius and 2 m high, a sandbag stack up to 6 m, a lamp up to 8 m, a rock up to 3 m radius (before: 1.6 m, 0.45 and 1.2 m, 3 m, 5 m, 1.5 m). The lower limits stay, so a small prop is still allowed where a big one does not fit.
+
+- **Reach follows the size** (see Footprint). One fixed reach per tool at the new maxima would have taken a 4 m pocket away from every prop and pushed even a 0.4 m crate 2.5 m from each wall. Clearances hold for every size: `tests/test_scene_props.py` builds each prop at its smallest, middle and largest size, every variant, turn and seed, and checks no shape passes the reach; `tests/test_scene_placement.py` builds the largest prop of each kind everywhere the check allows it and measures its real shapes against walls (0.3 m past the built box), covers, spawns and walk cells.
+- **Lamps scale their details** above 5 m (pole, base, arm and light grow with height / 5), or an 8 m lamp would be a thread.
+- **The prompt asks for it** (`scene_dressing` v2): the upper half of each size range for at least three props in four, and says plainly that the big crates, barrels and boulders are tall, so they keep 3 m from openings. The recorded answers took the top of every range (crates 2.7 to 3 m, lamps 6.5 to 8 m).
+- **No size floor in code.** Raising the lower limits would make every small call an error and cost the model another request; clamping a call up would change what the model said. The prompt does the job and the check stays the guard. The top-up (code) always uses the biggest size.
+- **Sandbags** stay 0.6 m high (three bags, never tall) and only get longer; making them taller would make them tall props.
 
 ## Cases
 
@@ -84,31 +94,31 @@ Rows are tests for #353. Each prop is a tool call: name, params, centre (x, y) i
 
 | # | Map | Prop (top) at centre | Verdict | Reason | Why |
 |---|---|---|---|---|---|
-| W1 | DOC | crate 0.8 plain (0.8) at (20, 30) | refused | `walk_ground` | open floor on the map |
-| W2 | DOC | barrel r 0.4, h 0.9 (0.9) at (7.5, 7.5) | refused | `walk_ground` | a corner off every route is still walk ground |
+| W1 | DOC | crate 1.0 plain (1.0) at (20, 30) | refused | `walk_ground` | open floor on the map |
+| W2 | DOC | barrel r 0.45, h 0.9 (0.9) at (7.5, 7.5) | refused | `walk_ground` | a corner off every route is still walk ground |
 | W3 | DOC | lamp post h 4 (4.15) at (38, 20) | refused | `walk_ground` | on walk ground, height doesn't matter |
-| F1 | DOC | crate 0.8 plain, turned 45° (0.8) at (46.1, 20) | refused | `near_wall` | behind the outline, 1.1 m from the wall's centre line, 0.86 m from its box; needs 1.53 (reach 1.23 + 0.3) |
+| F1 | DOC | crate 1.0 plain, turned 45° (1.0) at (46.1, 20) | refused | `near_wall` | behind the outline, 1.1 m from the wall's centre line, 0.86 m from its box; needs 1.11 (reach 0.81 + 0.3) |
 | F2 | DOC | lamp post h 3 (3.15) at (46.6, 20) | allowed | | behind the outline, 1.36 m from the wall's box (needs 1.3); no opening or sightline near |
-| F3 | DOC | barrel r 0.4, h 0.9 (0.9) at (4.95, 31.59) | refused | `near_wall` | 1.51 m from the end point of the wall (6, 30.5)–(5, 5), but 1.2 m from its box's corner; needs 1.27 |
-| F4 | DOC | crate 0.8 plain (0.8) at (33.3, 21) | refused | `near_cover` | 1.3 m from the low cover; needs 1.53 (checked before walk ground) |
-| F5 | DOC | crate 0.8 plain (0.8) at (16, 26) | refused | `near_cover` | centre on the full cover's roof |
+| F3 | DOC | barrel r 0.45, h 0.9 (0.9) at (4.95, 31.59) | refused | `near_wall` | 1.51 m from the end point of the wall (6, 30.5)–(5, 5), but 1.2 m from its box's corner; needs 1.27 (reach 0.97) |
+| F4 | DOC | crate 1.0 plain (1.0) at (32.8, 21) | refused | `near_cover` | 0.8 m from the low cover; needs 1.11 (checked before walk ground) |
+| F5 | DOC | crate 1.0 plain (1.0) at (16, 26) | refused | `near_cover` | centre on the full cover's roof |
 | O1 | DOC | lamp post h 3 (3.15) at (14, 37.5) | allowed | | ground off the map under the slant, 7.5 m from the gap |
-| O2 | DOC | sandbag stack straight, 2.0 m, 3 layers (0.6) at (25, 38.5) | allowed | | ground off the map, 3.87 m from the slanted wall's box (needs 2.3) |
-| O3 | DOC | crate 0.8 plain (0.8) at (20, 41.5) | allowed | | past the sheet, on the floor margin |
-| O4 | DOC | crate 0.8 plain (0.8) at (20, 43.2) | refused | `off_floor` | reaches y 44.43; the floor ends at y 44 |
+| O2 | DOC | sandbag stack straight, 2.0 m, 3 layers (0.6) at (25, 38.5) | allowed | | ground off the map, 3.87 m from the slanted wall's box (needs 1.8) |
+| O3 | DOC | crate 1.0 plain (1.0) at (20, 41.5) | allowed | | past the sheet, on the floor margin |
+| O4 | DOC | crate 1.0 plain (1.0) at (20, 43.3) | refused | `off_floor` | reaches y 44.11; the floor ends at y 44 |
 | E1 | WIDE | lamp post h 3 (3.15) at (12, 38.5) | refused | `tall_near_opening` | 2.5 m from the bare edge's walk cells; needs 4.0 (reach 1.0 + 3) |
 | E2 | WIDE | lamp post h 3 (3.15) at (12, 40.5) | allowed | | 4.5 m from the bare edge |
-| E3 | WIDE | crate 0.8 plain (0.8) at (12, 37.4) | allowed | | low, beyond the bare edge, 1.4 m from the last walk cells |
-| E4 | WIDE | crate 0.8 plain (0.8) at (12, 37) | refused | `walk_ground` | 1.0 m from the last walk cells, inside its reach of 1.23 |
+| E3 | WIDE | crate 1.0 plain (1.0) at (12, 37.4) | allowed | | low, beyond the bare edge, 1.4 m from the last walk cells |
+| E4 | WIDE | crate 1.0 plain (1.0) at (12, 36.7) | refused | `walk_ground` | 0.7 m from the last walk cells, inside its reach of 0.81 |
 | N1 | NOOUT | lamp post h 3 (3.15) at (51.5, 20) | refused | `tall_near_opening` | 1.5 m past the sheet's edge, whose walk cells are a bare edge; needs 4.0 |
 | N2 | NOOUT | lamp post h 3 (3.15) at (53.5, 20) | refused | `off_floor` | reaches x 54.5; the floor ends at x 54, so 4.0 m out never fits |
-| N3 | NOOUT | crate 0.8 plain (0.8) at (52, 20) | allowed | | low, 2.0 m past the sheet's edge |
-| G1 | DOC | barrel r 0.4, h 0.9 (0.9) at (5.28, 33.12) | allowed | | low, 2.2 m outside the open gap |
+| N3 | NOOUT | crate 1.0 plain (1.0) at (52, 20) | allowed | | low, 2.0 m past the sheet's edge |
+| G1 | DOC | barrel r 0.45, h 0.9 (0.9) at (5.28, 33.12) | allowed | | low, 2.2 m outside the open gap |
 | G2 | DOC | lamp post h 3 (3.15) at (5.28, 33.12) | refused | `tall_near_opening` | the same spot, tall: 2.2 m from the gap |
 | G3 | DOC | lamp post h 3 (3.15) at (2.86, 35.06) | allowed | | tall, 5.3 m from the gap and 4.45 m from its walk cells |
-| G4 | DOC | barrel r 0.4, h 0.9 (0.9) at (6.22, 32.37) | refused | `near_gap` | 1.0 m from the gap line, where the invisible barrier stands; needs 1.27 |
+| G4 | DOC | barrel r 0.45, h 0.9 (0.9) at (6.22, 32.37) | refused | `near_gap` | 1.0 m from the gap line, where the invisible barrier stands; needs 1.27 (reach 0.97) |
 | S1 | DOC | crate 1.0 stacked (1.7) at (22, 12) | allowed | | inside the pocket: nobody walks in, no sightline crosses it |
-| S2 | BESIDE | crate 0.8 plain (0.8) at (22, 12) | refused | `walk_ground` | the bots open the cells within 3 cells of spawn A, through the pocket's wall, so they can walk in |
-| S3 | DOC | crate 0.8 plain (0.8) at (30, 27.5) | refused | `near_cover` | an area answered "solid block" is full cover |
+| S2 | BESIDE | crate 1.0 plain (1.0) at (22, 12) | refused | `walk_ground` | the bots open the cells within 3 cells of spawn A, through the pocket's wall, so they can walk in |
+| S3 | DOC | crate 1.0 plain (1.0) at (30, 27.5) | refused | `near_cover` | an area answered "solid block" is full cover |
 | S4 | DOC | crate 1.0 stacked (1.7) at (32, 12) | refused | `blocks_sight` | in the slit pocket, on the sightline (28.25, 11.75)–(35.75, 12.25) through both slits |
 | S5 | DOC | crate 0.9 plain (0.9) at (32, 12) | allowed | | the same spot, low: sight passes over |

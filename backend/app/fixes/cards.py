@@ -1,13 +1,14 @@
 """A tested option as the card the user approves: label, re-test numbers, the rules it fixes."""
 
 import math
+from functools import lru_cache
 from typing import Any
 
 from app.agent.playtest_stage import is_borderline, is_borderline_bar, is_fair
 from app.bots import PlaytestResult
 from app.bots.playtest import SideResult
 from app.fixes.actions import FixAction
-from app.fixes.card_text import shown
+from app.fixes.card_text import Break, breaks, shown
 from app.fixes.outcome import FAIRNESS_RULE_ID
 from app.fixes.places import Places
 from app.fixes.rank import Option
@@ -143,16 +144,31 @@ def fixes(option: Option, failing_now: list[int]) -> list[int]:
     return [i for i in failing_now if i in holds]
 
 
+@lru_cache(maxsize=2)
+def _check_json(layout_json: str) -> list[RuleResult]:
+    return check(Layout.model_validate_json(layout_json))
+
+
+def lost_by(option: Option, failing_now: list[int], before_rules: list[RuleResult]) -> list[Break]:
+    """The rules that pass now and fail after the option's change, with their kinds."""
+    return breaks(before_rules, rules_of(option), failing_now, is_fair(option.playtest))
+
+
 def card(
     number: int,
     option: Option,
     before: Layout,
     failing_now: list[int],
+    before_rules: list[RuleResult] | None = None,
 ) -> dict[str, Any]:
-    """The option in the fix-round question's shape; numbers are the option's (re-test) play."""
+    """The option in the fix-round question's shape; numbers are the option's (re-test) play.
+    `before_rules` are every rule's result on `before`, checked here unless given."""
     play = option.playtest
     snapped = f" ({Places(before).text(option.snapped)})" if option.snapped else ""
     ids = fixes(option, failing_now)
+    if before_rules is None:
+        before_rules = _check_json(before.model_dump_json())
+    lost = lost_by(option, failing_now, before_rules)
     return {
         "id": f"option_{number}",
         "label": label(before, option.actions) + snapped,
@@ -166,8 +182,9 @@ def card(
         "capped": play.capped,
         "rounds_played": play.rounds,
         "fixes": ids,
+        "breaks": [i for i, _ in lost],
         "borderline": is_borderline(play),
-        "reason": shown(ids),
+        "reason": shown(ids, lost),
     }
 
 
@@ -189,11 +206,29 @@ def _same_card(a: Option, b: Option, failing_now: list[int]) -> bool:
     )
 
 
-def distinct(options: list[Option], failing_now: list[int]) -> list[Option]:
+def distinct(
+    options: list[Option], failing_now: list[int], before_rules: list[RuleResult] | None = None
+) -> list[Option]:
     """The options in order, without one whose card would only differ from an earlier one's in
-    the amount."""
-    kept: list[Option] = []
+    the amount. Of such twins (`before_rules` given) only those that break the fewest rules stay,
+    one for each set of broken rules, so the result does not depend on the order of the twins; a
+    group stands where its first twin was."""
+    groups: list[list[tuple[Option, frozenset[int]]]] = []
     for o in options:
-        if not any(_same_card(k, o, failing_now) for k in kept):
-            kept.append(o)
+        broken = lost_by(o, failing_now, before_rules) if before_rules is not None else []
+        lost = frozenset(i for i, _ in broken)
+        for group in groups:
+            if _same_card(group[0][0], o, failing_now):
+                group.append((o, lost))
+                break
+        else:
+            groups.append([(o, lost)])
+    kept: list[Option] = []
+    for group in groups:
+        fewest = min(len(lost) for _, lost in group)
+        seen: set[frozenset[int]] = set()
+        for o, lost in group:
+            if len(lost) == fewest and lost not in seen:
+                seen.add(lost)
+                kept.append(o)
     return kept

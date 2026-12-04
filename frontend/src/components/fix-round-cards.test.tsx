@@ -708,3 +708,27 @@ test("a card that is not borderline has no mark", () => {
   expect(cards()[1].querySelector('[data-rule="12"]')).not.toHaveTextContent("borderline");
   expect(cards()[1]).not.toHaveTextContent("Borderline");
 });
+
+test("a card lists the rules it breaks, a suggestion marked as one", async () => {
+  const [first] = round1.options;
+  const rule11 = { id: 11, name: "Similar timing to X", kind: "suggest", explanation: "A and B reach X at different times.", location: [] };
+  fetchMock.mockImplementationOnce(async () => new Response(JSON.stringify({ ...check, rules: [...rules, rule11] }), { status: 200 }));
+  show({ ...round1, options: [{ ...first, fixes: [12], breaks: [11], reason: "Fixes rule 12 (Bots say fair). Breaks rule 11 (Similar timing to X, suggestion)." }] }, { runId: "r1" });
+  const broken = within(screen.getByRole("list", { name: "Rules this option breaks" }));
+  await waitFor(() => expect(broken.getByText(/Similar timing to X/)).toBeInTheDocument());
+  expect(broken.getByText(/suggestion/)).toBeInTheDocument();
+  expect(screen.getByText(/Breaks rule 11 \(Similar timing to X, suggestion\)\./)).toBeInTheDocument();
+});
+
+test("a card that breaks nothing has no breaks row", () => {
+  show(round1);
+  expect(screen.queryByRole("list", { name: "Rules this option breaks" })).not.toBeInTheDocument();
+});
+
+test("a card that fixes no rule but breaks one does not say it only moves the numbers", () => {
+  const [first] = round1.options;
+  show({ ...round1, options: [{ ...first, fixes: [], breaks: [11], reason: "Breaks rule 11 (Similar timing to X, suggestion)." }] });
+  expect(screen.getByText("Fixes no rule.")).toBeInTheDocument();
+  expect(screen.queryByText(/only moves the bots/)).not.toBeInTheDocument();
+  expect(screen.getByRole("list", { name: "Rules this option breaks" })).toBeInTheDocument();
+});

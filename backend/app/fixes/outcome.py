@@ -15,6 +15,7 @@ from app.rules.base import RuleResult
 FAR_POINTS: float = load_config()["fairness"]["far_points"]
 _EPS = 1e-9  # a share of 0.65 is 15 points from 0.5, not 15.000000000000002
 LAST_ROUND = 4
+COVER_ROUND = 3  # the round that adds cover
 FAIRNESS_RULE_ID = 12  # the goal's fairness part, named like a rule in the UI
 FAIRNESS_RULE_NAME = "Bots say fair"  # its name there
 REASONS_CAP = 2  # failing rules that get their own reason, so the line stays short
@@ -115,9 +116,13 @@ def _bots_text(unfair: list[FairShare], borderline: bool = False) -> str:
 
 
 def _failing_text(
-    rules: list[FailingRule], unfair: list[FairShare], borderline: bool = False
+    rules: list[FailingRule], unfair: list[FairShare], borderline: bool = False, nxt: int = 0
 ) -> str:
-    parts = [_rule_text(r, i < REASONS_CAP) for i, r in enumerate(rules)]
+    # round 3 can fill a narrow passage with cover, so rule 9 keeps its sentence there
+    parts = [
+        _rule_text(r, i < REASONS_CAP or (r.id == 9 and nxt == COVER_ROUND))
+        for i, r in enumerate(rules)
+    ]
     if unfair:
         parts.append(_bots_text(unfair, borderline))
     return "; ".join(parts)
@@ -146,7 +151,7 @@ def _message(
     if short:
         what = _short_failing(rules, unfair, borderline)
     else:
-        what = _failing_text(rules, unfair, borderline)
+        what = _failing_text(rules, unfair, borderline, done + 1)
     if done >= LAST_ROUND:
         return f"No more rounds: {what}. The scene is built from this map."
     nxt = done + 1

@@ -4,6 +4,42 @@ Whole runs through the graph with real Luna answers, recorded once and replayed 
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
+## Support walks the flankers' route (#635), all three runs re-recorded 2026-12-04
+
+The bots' support now walks the flankers' route when it is distinct from rush's lane ([rule](../decisions/bots.md#support-takes-its-own-lane-2026-12-04-635-confirmed-by-the-user-2026-12-04)). The bots' numbers in Luna's map text changed from the first request (the spawn A side: X near B 16.1% → 12.7%, no cover on A 11.2% → 11.3%, paper 50.0% unchanged but its kill zones moved), so all three runs were recorded again from their first request, every request live: 84 requests, **$0.057873** (expected 60 requests, $0.0449; Luna's answers differ from run to run, so the number of rounds and requests does too).
+
+**Paper no longer meets the goal; no cover on A now does (borderline).** Paper moves spawn B only in round 1 (the play tips to team B, gap 20.1), moves X in round 2 (fair, gap 2.4), shrinks a cover and adds a low one in round 3 (fair, gap 2.4, rule 9 fixed) and finds no safe change in round 4: rule 3 still fails and the scene is built from that map. Before, paper moved both spawns and met the goal in round 3. No cover on A moves spawn B in round 1, finds no safe change in round 2, adds three covers in round 3 (gap 10.9) and in round 4 an 11 m wall plus the removal of two low covers: fair (50.1 / 52.1 / 49.0, gap 2.1), within the borderline band, goal met. Before, round 4 added an 11.3 m wall and the play still leaned to team B. X near B is fair after two rounds as before, with other cards.
+
+| Run | Rounds, cards | Failing must rules at the end | Shares % / gap | Requests | Ledger |
+|---|---|---|---|---|---|
+| Paper | 3 rounds, 1 / 3 / 1, goal met in round 3 → 4 rounds, 3 / 3 / 1 / 0, goal not met | none → rule 3 | 49.3 / 52.4 / 48.4, gap 2.4 → 48.1 / 52.4 / 47.9, gap 2.4 | 14 → 32 | $0.0098 → $0.0234 |
+| No cover on A | 4 rounds, 0 / 0 / 3 / 1, goal not met → 4 rounds, 1 / 0 / 1 / 1, goal met in round 4 | none → none (rule 12 fails → passes, borderline) | 38.7 / 61.5 / 38.6, gap 11.5 → 50.1 / 52.1 / 49.0, gap 2.1 | 34 → 35 | $0.0269 → $0.0243 |
+| X near B | 2 rounds, 1 / 1 cards, goal met in round 2 → 2 rounds, 2 / 3, goal met in round 2 | none → none | gap 2.0 → 1.9 | 12 → 17 | $0.0082 → $0.0102 |
+
+Spend per run, expected → actual: X near B 12 requests $0.0082 → 17, $0.010205; no cover on A 34, $0.0269 → 35, $0.024298; paper 14, $0.0098 → 32, $0.023370. The expected numbers replay the old answers for the same number of requests; the paper run asked more because every round asked more (12, 7, 6 and 7 requests), and code's own gap-cover card no longer made round 3 free.
+
+| Round (paper) | Approved (cards shown) | Failing must rules | Shares % | Gap | Requests |
+|---|---|---|---|---|---|
+| start | | 1, 2, 3, 5, 9 | 50.2 / 50.7 / 49.7 | 0.7 | |
+| 1 spawns | Move spawn B 13.3 m right and 5.3 m down (3) | 3, 9 | 30.7 / 70.1 / 30.3 | 20.1 | 12 |
+| 2 objective | Move X 0.5 m left and 2.8 m down (3) | 3, 9 | 47.6 / 51.9 / 47.8 | 2.4 | 7 |
+| 3 obstacles | Shrink the low cover above spawn B to 50%, add a low cover 4 x 0.5 m, 4.8 m from X (1) | 3 | 48.1 / 52.4 / 47.9 | 2.4 | 6 |
+| 4 walls | skipped: no safe change | 3 | same | 2.4 | 7 |
+
+| Round (no cover on A) | Approved (cards shown) | Shares % | Gap | Requests |
+|---|---|---|---|---|
+| start | | 11.2 / 88.3 / 11.5 | 38.8 | |
+| 1 spawns | Move spawn B 2.8 m right and 1 m down (1) | 17.5 / 81.2 / 18.1 | 32.5 | 9 |
+| 2 objective | skipped: no safe change | same | 32.5 | 10 |
+| 3 obstacles | Add a low cover 2 x 2 m, 6.1 m from X, add a full cover 2 x 2 m, 6 m from X, add a low cover 1.6 x 1.6 m, 12.7 m from spawn A (1) | 40.1 / 60.9 / 39.6 | 10.9 | 12 |
+| 4 walls | Add a 11 m wall, 6.7 m from X, remove the low cover 18.8 m above-left of spawn B, remove the low cover 14.3 m above-left of spawn B (1) | 50.1 / 52.1 / 49.0 | 2.1 | 4 |
+
+| Round (X near B) | Approved (cards shown) | Shares % | Gap | Requests |
+|---|---|---|---|---|
+| start | | 12.9 / 87.1 / 12.9 | 37.1 | |
+| 1 spawns | Move spawn A 1 m right and 3 m down (2) | 29.4 / 71.0 / 29.2 | 21.0 | 7 |
+| 2 objective | Move X 9 m left and 6 m up (3) | 48.6 / 51.9 / 48.4 | 1.9 | 10 |
+
 ## A lone new wall is at least 2 m (#658), no cover on A re-recorded 2026-12-04
 
 The fix-round prompt's `add_wall` line now says "2 m standing alone" (prompt v6), which only round 4 of a run shows Luna, so only no cover on A reaches it: its recording was made again from request 23 (22 replayed, 12 live, $0.008639). Paper (3 rounds, 14 requests) and X near B (2 rounds, 12) never reach round 4 and replay unchanged. No new wall under 2 m appears in any recording (the only one is 11.3 m). Luna's answers differ from run to run, so the change below is not caused by the rule.

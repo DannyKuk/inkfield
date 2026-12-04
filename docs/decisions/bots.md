@@ -326,8 +326,8 @@ How often: of 36 placements of a 2 x 2 m cover around that doorway (x 18–23, y
 |---|---|---|
 | Digital sample | 43.2–53.7 (3.2); as drawn 44.5 | 48.4–51.6 (0.8) |
 | Paper sample | 49.8–49.9 | 49.8–49.9 (its rounds end at the spawns) |
-| X near B after fix round 1 (recorded run) | 22.1–46.4 (8.0): a row of cells along the bottom wall that the wall only touches at y + 0.2 m frees, and B's hold spot moves 1 m | 38.3–43.0 (1.4) |
-| No cover on A after fix round 4 (recorded run) | 48.8–53.6 (1.2) | 49.0–51.3 (0.7) |
+| X near B after fix round 1 (the run recorded on 2026-12-02) | 22.1–46.4 (8.0): a row of cells along the bottom wall that the wall only touches at y + 0.2 m frees, and B's hold spot moves 1 m | 38.3–43.0 (1.4) |
+| No cover on A after fix round 4 (the run recorded on 2026-12-02) | 48.8–53.6 (1.2) | 49.0–51.3 (0.7) |
 
 Tried (as a prototype): 2 placements on the diagonal (46.8–52.7%) and 5 (47.4–50.4%); 4 is the cheapest that keeps digital within about 3 points.
 
@@ -365,7 +365,7 @@ The cap is 150: the worst case found at or under it is 25.7 s (band on a portrai
 - **Ceiling (confirmed by the user, 2026-12-04):** a second route costing more than 1.5 × today's flank lane is not looked for. A speed limit with no visible effect: such a route's Δ is above 0.5, its share under 0.08 %, so it never changes which route is picked. The 30 % costlier case (+27 to +37 %) is inside it. A team whose only distinct route is above it flanks as today.
 - **Cost of the search per arena, both teams:** busy band (#647's busiest test map) 0.005 s, paper 0.005 s, v2 0.009 s, the size-cap map 0.03 s; a placeable 90 × 90 m map of 144 separate 5 m walls 0.23 s (1.7 s trying every island).
 - **A fix round on the busy band** (`round_time.py`, 26 options, 8 workers, load 5–6): bot work 33.2–33.6 s on main → 33.9 s, the whole round 66.4–66.5 → 66.9–67.1 s. The 40 s for the bots' work holds. The band is one island, so it shows no pruning; on the 144-wall map one option's 16 arenas take 2.5–2.7 s on main → 5.5–5.7 s (`time_arenas.py`, load 8–16), about 2 × the build there.
-- **Recorded fix runs:** re-recorded (51 live requests, $0.0399); all three now meet the goal, see [fix runs](../evals/fix-runs.md).
+- **Recorded fix runs:** re-recorded for #654 (51 live requests, $0.0399); all three met the goal then. #635 and #658 changed them again, see [fix runs](../evals/fix-runs.md).
 - **No second route, today's rounds:** the four hand-built maps play the same 200-round playtest on main and with the mix (whole result equal); a test pins main's wins on the one-door maps.
 - **#641's grid with the spread, the app's `run`** (seed 1250, 4000 per side, 16 versions): the largest 0.25 m step 8.1 → 2.9 points, steps of 3 or more 22 → 0 of 144, mean 1.6 → 0.8, range 49.5–72.3 → 56.4–68.6. Both sides equal the spike's numbers for the spread alone and with the mix.
 - **Samples:** digital 48.4 → 49.2 %, paper 49.4 → 49.4 %. Whiteboard 74.9 → 67.8 %, arena fixture 69.1 → 67.8 %, v2 67.1 → 62.9 % (62.1–63.6), v3 55.8 % borderline → 58.1 % (56.4–59.8), unfair and no longer on the edge (v2 and v3 one miss each).
@@ -590,4 +590,4 @@ Evidence and every number: [spike](../spikes/2026-12-support-lane/README.md).
 2. Keep the test "the flankers' route is distinct from rush". It flips between versions on arena's team A (10 of 16) and X near B's team B (12 of 16); accepted, the 16 versions pool it. Not measured on #641's grid of X positions.
 3. Accept the verdict changes: whiteboard-round-3 unfair to fair, the digital sample fair but borderline at 2 of 4 seeds.
 4. The split plan puts 1 rush, 3 on the flank route and the anchor. Plans were not measured apart.
-5. Built right after #654 next to the flank mix. The bot games' fixture and the recorded fix runs follow a re-record (the user approved up to $0.10; the three Luna runs' first requests all changed, see the eval row).
+5. Built right after #654 next to the flank mix. The bot games' fixture and the recorded fix runs follow a re-record (the user approved up to $0.10; the three Luna runs' first requests all changed, see the eval row). Done 2026-12-04: 84 live requests, $0.0579 ([fix runs](../evals/fix-runs.md)); the bot games' fixture was refreshed with it.

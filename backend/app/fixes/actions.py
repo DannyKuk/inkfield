@@ -56,7 +56,7 @@ class AddCover(_Action):
         lo, hi = _SIDE["min_side_m"], _SIDE["max_side_m"]
         xs, ys = zip(*self.outline(), strict=True)
         for side in (max(xs) - min(xs), max(ys) - min(ys)):
-            if not lo <= side <= hi:
+            if not lo - 1e-9 <= side <= hi + 1e-9:  # float noise: 16.4 - 15.9 < 0.5
                 raise ValueError(f"a new cover's sides must be {lo} to {hi} m")
         return self
 

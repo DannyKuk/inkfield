@@ -9,6 +9,7 @@ from app.agent.playtest_stage import is_fair
 from app.fixes.answer import Proposal, RoundLimits
 from app.fixes.cards import card, distinct, rules_of
 from app.fixes.describe import _action as action_text
+from app.fixes.gap_cover import FILL_ROUND, fillers
 from app.fixes.memo import CallMemo
 from app.fixes.outcome import Outcome, outcome_from_rules
 from app.fixes.propose import ROUND_BUDGET_USD, LlmFor, Proposed, propose, round_spent, round_tag
@@ -137,7 +138,7 @@ def run_fix_round(
     calls: list[Proposed] = []
     refusals: list[str] = []
     earlier: list[dict[str, Any]] = []
-    numbered: list[Proposal] = []  # by the bots' proposal number, over both calls
+    numbered: list[Proposal] = []  # the agent's, over both calls
     stopped = None
     held: list[Exception] = []  # a stop met inside a model call, raised once the call is kept
 
@@ -162,7 +163,15 @@ def run_fix_round(
         asked=asked,
     ) as bots:
         bots.warm()
+        # code's own fillers play first: one that meets the goal saves the agent's calls
+        filled = fillers(before, rules, asked, bots.large_map) if round_no == FILL_ROUND else []
+        for acts in filled:
+            emit("ideas", _IDEAS[0][0], idea_line(acts, before))
+        if filled:
+            bots.test(filled, bots_progress((_IDEAS[0][0], _IDEAS[0][0])), exact=True)
         for n in range(CALLS):
+            if bots.goal_met:
+                break
             emit("ideas", _IDEAS[n][0])
             got = memo.get(n) if memo else None
             if got:
@@ -194,7 +203,7 @@ def run_fix_round(
                 stopped = got.stopped
                 break
             refusals += got.refusals
-            first = len(numbered)
+            first = bots.proposals
             numbered += got.proposals
             for p in got.proposals:
                 emit("ideas", _IDEAS[n][1], idea_line(p.actions, before))
@@ -223,7 +232,9 @@ def run_fix_round(
         )
         # A spent budget after options were played is a round that did its work: a retry would
         # pay for the same again. A failed request or no readable proposal can be tried again.
-        done = played_any and spent >= budget_usd if stopped else bool(numbered or refusals)
+        done = (
+            played_any and spent >= budget_usd if stopped else bool(numbered or refusals or filled)
+        )
         problem = "no_safe_change" if done else "failed"
     return FixRound(
         options=cards if shown else [],

@@ -61,7 +61,7 @@ def play(args) -> tuple[str, int, dict]:
                 o["t"][h, j] = res.t
                 o["kills"] += [(h, i, *kl.pos, ROLES.index(kl.role)) for kl in res.kills]
                 flanks = sim.flank_lanes(base, seeds[i])
-                sup = BUILT(base, flanks)
+                sup = {t: base.lanes[t][1] for t in "AB"} if rule == "main" else BUILT(base, flanks)
                 for t in "AB":
                     o["branch"]["with" if sup[t] is flanks[t] else "today"] += 1
     sim.support_lanes = BUILT

@@ -147,6 +147,18 @@ def test_whiteboard_round_2_three_x_moves_leave_one_and_free_two_places():
     assert kept[0] == 0 and sorted(kept) == [0, 3, 4]
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="the merge compares each proposal's best variant: proposal 0's and 2's end 1.7 m apart",
+)
+def test_whiteboard_round_2_three_x_moves_leave_one_card_at_100_rounds():
+    px, py = WHITEBOARD.markers.objective
+    moves = [(1.9, -2.1), (1.9, -2.2), (2.5, -2.1), (-6.0, 4.0), (5.0, 6.0)]
+    proposals = [acts(2, move_x((px + dx, py + dy))) for dx, dy in moves]
+    kept = best_of(2, proposals)
+    assert kept[0] == 0 and sorted(kept) == [0, 3, 4]
+
+
 def test_whiteboard_round_3_three_shrinks_leave_one_and_free_two_places():
     proposals = [acts(3, shrink(f, index=2)) for f in (0.5, 0.75, 0.8)]
     proposals += [acts(3, shrink(0.6, index=3)), acts(3, shrink(1.3, index=3))]

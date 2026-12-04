@@ -206,7 +206,7 @@ def test_the_letter_wall_question_shows_the_three_marks_and_checks_the_answer(cl
     assert (run["status"], run["stage"]) == ("waiting", "read_question")
     question = run["question"]
     assert (question["kind"], question["round"], question["skip"]) == ("letter_wall", 0, "skip")
-    assert question["question"] == "Was a wall drawn under any of these letters?"
+    assert question["question"] == "Does a wall touch any of these letters?"
     options = question["options"]
     assert [(o["label"], o["read"]) for o in options] == [("A", "A"), ("B", "B"), ("X", "X")]
     labels = true_labels(paper())

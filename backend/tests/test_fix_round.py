@@ -1,6 +1,7 @@
 """One fix round end to end on fixed fake model answers and fake bot numbers. No model call."""
 
 import json
+import re
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,7 @@ from langchain_core.language_models import BaseChatModel
 from app.agent.fix_contract import FixProgress, fix_round_ask
 from app.bots import run
 from app.fixes import rank as rank_module
+from app.fixes.card_text import shown
 from app.fixes.round import NOTHING_PLAYED, REUSED, FixRound, run_fix_round
 from app.fixes.steps import asking_line
 from app.layout import Layout
@@ -189,7 +191,7 @@ def test_call_2_sees_call_1s_results_and_refusals_and_both_are_ranked_together(c
     # Call 2's fair option (1 failing) leads; call 1's (3 failing, still fewer than 5) follows;
     # the other two of call 2 do not improve on the map (5 failing, as unfair).
     first, second_card = out.options
-    assert first["reason"] == "Brings B closer to X (rule 12)."
+    assert first["reason"] == "Fixes rule 12 (Bots say fair)."  # code writes it from the chips
     assert first["fixes"] == [12]
     assert first["normal"]["a_win_rate"] == 0.51  # the re-test's share, not the first play's 0.5
     assert second_card["label"] == "Move spawn B 6 m right"
@@ -208,7 +210,9 @@ def test_a_card_carries_the_contracts_fields(cfg, current, bots):
     assert card["before"] == PAPER.model_dump(mode="json")
     assert card["after"]["markers"]["spawn_b"] == [52.7, 18.7]
     assert card["normal"]["a_win_rate"] == card["swapped"]["a_win_rate"] == 0.71  # re-test's
-    assert card["reason"] == "Moves B out of A's sight (rules 2 and 5)."
+    assert card["reason"] == (
+        "Fixes rules 2 (Spawns can't see each other) and 5 (X not visible from a spawn)."
+    )
     assert out.outcome.failing_ids == [1, 2, 3, 5, 9, 12]
     assert out.found()["failing"] == [1, 2, 3, 5, 9, 12]
     assert out.found()["escalation"].startswith(
@@ -449,3 +453,21 @@ def test_a_stop_met_while_the_agent_works_still_keeps_its_answer(cfg, current, b
             workers=1,
         )
     assert len(fake.seen) == 2 and memo.get(0) is not None  # both requests were paid and kept
+
+
+def test_a_card_shows_the_chip_sentence_never_the_agents_reason(cfg, current, bots):
+    score, _ = bots
+    score[0] = by_spawn_b
+    reason = "Quokkas juggle lanterns; this alone cannot fix rule 12, it only helps rule 7."
+    odd = answer(
+        proposal(spawn_move("b", 52.7, 18.7), ids=[2, 5], reason=reason),
+        proposal(spawn_move("b", 45.7, 17.7), ids=[12], reason=reason),
+        proposal(spawn_move("b", 52.7, 22.7), ids=[2], reason=reason),
+    )
+    out, _, _ = fix_round(cfg, current, [said(odd)])
+    assert len(out.options) >= 2 and any(o["fixes"] for o in out.options)
+    for option in out.options:
+        assert option["reason"] == shown(option["fixes"])
+        assert not {"quokkas", "alone", "only"} & set(
+            re.findall(r"[a-z]+", option["reason"].lower())
+        )

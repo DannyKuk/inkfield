@@ -72,7 +72,7 @@ def test_walls_of_one_length_share_one_clause():
 
 def test_a_cover_move_never_puts_two_numbers_side_by_side():
     move = {"action": "move_cover", "index": 1, "by": [-3, 2]}
-    assert labelled(3, move) == "Move cover 1 left by 3 m and down by 2 m"
+    assert labelled(3, move) == "Move the low cover right of spawn B left by 3 m and down by 2 m"
 
 
 def test_other_actions_keep_their_labels():
@@ -80,4 +80,6 @@ def test_other_actions_keep_their_labels():
         {"action": "resize_cover", "index": 1, "factor": 0.5},
         {"action": "set_cover_height", "index": 0, "height": "full"},
     ]
-    assert labelled(3, *actions) == "Shrink cover 1 to 50%, make cover 0 full"
+    assert labelled(3, *actions) == (
+        "Shrink the low cover right of spawn B to 50%, make the low cover above spawn A full"
+    )

@@ -493,7 +493,7 @@ function OptionCard({
               </figcaption>
             ))}
         </figure>
-        <p className="hand-note break-words text-base">{option.reason}</p>
+        {option.reason && <p className="hand-note break-words text-base">{option.reason}</p>}
         <Fixes option={option} rules={rules} />
         <div className="flex flex-col gap-2">
           <FairnessBar label="Team A wins" {...bar(option.normal)} />

@@ -7,7 +7,9 @@ from app.agent.playtest_stage import is_borderline, is_borderline_bar, is_fair
 from app.bots import PlaytestResult
 from app.bots.playtest import SideResult
 from app.fixes.actions import FixAction
+from app.fixes.card_text import shown
 from app.fixes.outcome import FAIRNESS_RULE_ID
+from app.fixes.places import Places
 from app.fixes.rank import Option
 from app.layout import Layout, Point
 from app.rules.base import RuleResult, check
@@ -65,7 +67,7 @@ def _new(act: FixAction, markers: dict[str, Point]) -> tuple[str, str, str] | No
     return None
 
 
-def _phrase(act: FixAction, markers: dict[str, Point]) -> str:
+def _phrase(act: FixAction, markers: dict[str, Point], places: Places) -> str:
     match act.action:
         case "move_spawn" | "move_objective":
             key, name = (
@@ -76,18 +78,20 @@ def _phrase(act: FixAction, markers: dict[str, Point]) -> str:
             (x, y), markers[key] = markers[key], act.to
             return f"move {name} {_shift(act.to[0] - x, act.to[1] - y)}"
         case "move_cover":
-            return f"move cover {act.index} {_by(*act.by)}"
+            return f"move {places.cover(act.index)} {_by(*act.by)}"
         case "resize_cover":
             verb = "shrink" if act.factor < 1 else "grow"
-            return f"{verb} cover {act.index} to {round(act.factor * 100)}%"
+            return f"{verb} {places.cover(act.index)} to {round(act.factor * 100)}%"
         case "set_cover_height":
-            return f"make cover {act.index} {act.height}"
+            return f"make {places.cover(act.index)} {act.height}"
         case "shorten_wall":
-            return f"shorten wall {act.index} by {_m(act.by_m)} m"
+            return f"shorten {places.wall(act.index)} by {_m(act.by_m)} m"
         case "open_gap":
-            return f"open a {_m(act.width_m)} m gap in wall {act.index}"
-        case "remove_cover" | "remove_wall":
-            return f"remove {act.action.removeprefix('remove_')} {act.index}"
+            return f"open a {_m(act.width_m)} m gap in {places.wall(act.index)}"
+        case "remove_cover":
+            return f"remove {places.cover(act.index)}"
+        case "remove_wall":
+            return f"remove {places.wall(act.index)}"
     return act.action
 
 
@@ -99,13 +103,14 @@ def _adds(one: str, many: str, *places: str) -> str:
 
 
 def label(before: Layout, actions: list[FixAction]) -> str:
-    """A one-line name made by code from the actions, e.g. "Move spawn B 6 m right"."""
-    markers = before.markers.model_dump()
+    """A one-line name made by code from the actions, e.g. "Move spawn B 6 m right"; covers and
+    walls are named by their place on `before`."""
+    markers, places = before.markers.model_dump(), Places(before)
     clauses: list[str | list[str]] = []
     groups: dict[str, list[str]] = {}  # one clause per kind and size, at its first add
     for act in actions:  # in order: a moved spawn changes the distances of later adds
         if not (new := _new(act, markers)):
-            clauses.append(_phrase(act, markers))
+            clauses.append(_phrase(act, markers, places))
         elif new[1] in groups:
             groups[new[1]].append(new[2])
         else:
@@ -139,13 +144,18 @@ def fixes(option: Option, failing_now: list[int]) -> list[int]:
 
 
 def card(
-    number: int, option: Option, before: Layout, failing_now: list[int], reason: str
+    number: int,
+    option: Option,
+    before: Layout,
+    failing_now: list[int],
 ) -> dict[str, Any]:
     """The option in the fix-round question's shape; numbers are the option's (re-test) play."""
     play = option.playtest
+    snapped = f" ({Places(before).text(option.snapped)})" if option.snapped else ""
+    ids = fixes(option, failing_now)
     return {
         "id": f"option_{number}",
-        "label": label(before, option.actions) + (f" ({option.snapped})" if option.snapped else ""),
+        "label": label(before, option.actions) + snapped,
         "cost": round(option.cost, 2),
         "actions": [a.model_dump(mode="json", exclude_none=True) for a in option.actions],
         "before": before.model_dump(mode="json"),
@@ -155,9 +165,9 @@ def card(
         "kills_near_x": play.kills_near_x,
         "capped": play.capped,
         "rounds_played": play.rounds,
-        "fixes": fixes(option, failing_now),
+        "fixes": ids,
         "borderline": is_borderline(play),
-        "reason": reason,
+        "reason": shown(ids),
     }
 
 

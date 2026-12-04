@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from app.agent.runs import RunStatus
+from app.fixes.card_text import shown
 from app.memory.service import FixMemory
 from app.memory.store import FixStore
 from tests.fix_runs import FixRun, Step, fix_run, load_map
@@ -42,6 +43,13 @@ def assert_says_what_it_does(done: FixRun) -> None:
     assert any(line.startswith("Re-test") for line in lines)
 
 
+def assert_cards_say_their_chips(done: FixRun) -> None:
+    """Every replayed card shows the chip sentence, not the recorded agent's reason."""
+    cards = [c for s in done.steps for c in s.card_texts]
+    assert cards and all(text == shown(fixes) for fixes, text in cards)
+    assert any(text for _, text in cards)
+
+
 def test_paper_moves_both_spawns_and_x_and_meets_the_goal_in_round_3(tmp_path):
     done = run("paper", tmp_path)
     steps, drawn = done.steps, load_map("paper")
@@ -54,7 +62,10 @@ def test_paper_moves_both_spawns_and_x_and_meets_the_goal_in_round_3(tmp_path):
     assert [round(s * 100, 1) for s in steps[2].shares] == [53.5, 47.3, 53.1]
     # Round 3: a full cover beside spawn B and cover 1 shrunk fix rules 3 and 9; the goal is met.
     assert steps[3].approved.startswith("Add a full cover 0.8 x 1.9 m at (48, 16.8)")
-    assert steps[3].approved.endswith("shrink cover 1 to 50%") and len(steps[3].cards) == 3
+    assert (
+        steps[3].approved.endswith("shrink the low cover right of spawn B to 50%")
+        and len(steps[3].cards) == 3
+    )
     assert [round(s * 100, 1) for s in steps[3].shares] == [53.3, 46.2, 53.5]
     assert steps[3].goal_met and in_band(steps[3])  # no round 4
     # Fair, so the goal holds, but the 46.2% with sides swapped could flip; round 2's 53.5% too.
@@ -64,6 +75,7 @@ def test_paper_moves_both_spawns_and_x_and_meets_the_goal_in_round_3(tmp_path):
     assert (done.status, done.note) == (RunStatus.DONE, None)
     assert sum(s.requests for s in steps) == 23
     assert_says_what_it_does(done)
+    assert_cards_say_their_chips(done)
     assert done.cost_usd == pytest.approx(PAPER_COST, abs=1e-6)
 
 
@@ -83,6 +95,7 @@ def test_no_cover_on_a_is_fair_after_adding_covers_and_two_walls(tmp_path):
     assert steps[-1].goal_met and in_band(steps[-1])
     assert (done.status, done.note) == (RunStatus.DONE, None)
     assert sum(s.requests for s in steps) == 25
+    assert_cards_say_their_chips(done)
     assert done.cost_usd == pytest.approx(NO_COVER_COST, abs=1e-6)
 
 
@@ -96,6 +109,7 @@ def test_x_near_b_is_fair_after_moving_x(tmp_path):
     assert load_map("x-near-b")["walls"] == steps[-1].layout["walls"]
     assert (done.status, done.note) == (RunStatus.DONE, None)
     assert sum(s.requests for s in steps) == 15
+    assert_cards_say_their_chips(done)
     assert done.cost_usd == pytest.approx(X_NEAR_B_COST, abs=1e-6)
 
 

@@ -56,7 +56,7 @@ def at_placements(layout: Layout) -> list[Arena]:
 
 def found(arena: Arena) -> list[fl.Island]:
     g = Grid.from_layout(arena.layout)
-    return _islands(arena.layout, g, arena.blocked)
+    return _islands(arena.layout, g, arena.blocked, arena.outside)
 
 
 def search(arena: Arena, team: str) -> fl.Search:
@@ -103,10 +103,13 @@ def test_an_island_is_8_connected_and_off_the_sheets_edge():
 
 
 def test_low_cover_is_no_island_but_walls_full_cover_and_holes_are():
-    blocked = np.array([[1, 1, 1, 1]], bool)
-    drawn = np.array([[1, 1, 1, 0]], bool)  # the last cell is off the map, not drawn
-    walls_full = np.array([[1, 0, 1, 0]], bool)  # the second is low cover
-    assert fl.sight_blockers(blocked, drawn, walls_full).tolist() == [[True, False, True, True]]
+    blocked = np.array([[1, 1, 1, 1, 1]], bool)
+    off_map = np.array([[0, 0, 0, 1, 1]], bool)
+    walls_full = np.array([[1, 0, 1, 0, 0]], bool)  # the second is low cover
+    # the last cell is low cover and off the map: ground off the map always counts
+    assert fl.sight_blockers(blocked, off_map, walls_full).tolist() == [
+        [True, False, True, True, True]
+    ]
 
 
 def test_the_share_is_half_at_a_tie_and_falls_with_the_extra_cost():

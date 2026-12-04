@@ -82,6 +82,7 @@ class Arena:
             blocked[max(0, r - SPAWN_CLEAR_CELLS) : r + SPAWN_CLEAR_CELLS + 1,
                     max(0, c - SPAWN_CLEAR_CELLS) : c + SPAWN_CLEAR_CELLS + 1] = False  # fmt: skip
         blocked |= outside  # clearing never reopens ground off the map
+        self.outside = outside
         self.grid = Grid(base.size_m, base.cell_m, blocked)
         self.blocked = blocked
         self.sight = PairSight(layout, self.grid)
@@ -98,7 +99,7 @@ class Arena:
         self._spots = np.flatnonzero((_cover_mask(layout, base, SHIELD_M) & ~blocked).ravel())
         self._cover_near: dict[int, np.ndarray] = {}
         self._in_cover: dict[tuple[int, int], bool] = {}
-        self._prepare(_islands(layout, base, blocked))
+        self._prepare(_islands(layout, base, blocked, outside))
         self._probes = None  # only the build reads it
 
     def swapped(self) -> Arena:
@@ -295,13 +296,15 @@ class Arena:
         return cand[max(range(len(cand)), key=score)]
 
 
-def _islands(layout: Layout, base: Grid, blocked: np.ndarray) -> list[flank.Island]:
+def _islands(
+    layout: Layout, base: Grid, blocked: np.ndarray, outside: np.ndarray
+) -> list[flank.Island]:
     """The arena's islands; only walls, full covers and ground off the map make them."""
     full = [c for c in layout.covers if c.height == "full"]
     walls_full = base.blocked
     if len(full) < len(layout.covers):
         walls_full = Grid.from_layout(layout.model_copy(update={"covers": full})).blocked
-    return flank.islands(flank.sight_blockers(blocked, base.blocked, walls_full), base.cell_m)
+    return flank.islands(flank.sight_blockers(blocked, outside, walls_full), base.cell_m)
 
 
 def _seen_once(kept: dict[Point, np.ndarray], see, origin: Point) -> np.ndarray:

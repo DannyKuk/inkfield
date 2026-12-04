@@ -64,9 +64,9 @@ def share(delta: float, t: float = T) -> float:
     return 1.0 / (1.0 + math.exp(min(delta / t, 50.0)))
 
 
-def sight_blockers(blocked: np.ndarray, drawn: np.ndarray, walls_full: np.ndarray) -> np.ndarray:
+def sight_blockers(blocked: np.ndarray, off_map: np.ndarray, walls_full: np.ndarray) -> np.ndarray:
     """Cells the arena blocks that are a wall or full cover, or off the map; low cover isn't."""
-    return blocked & (walls_full | ~drawn)
+    return blocked & (walls_full | off_map)
 
 
 def islands(blockers: np.ndarray, cell_m: float) -> list[Island]:

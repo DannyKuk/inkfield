@@ -38,7 +38,7 @@ const report: UsageReport = {
   by_model: [{ key: "openai/gpt-6-luna", ...sums(5, 0.0075) }],
   by_run: [
     { run_id: "eval-fix-memory", tag: null, source: "script", first: "a", last: "b", ...sums(2, 0.0045) },
-    { run_id: "run-a", tag: "fix round 1", source: "app", first: "a", last: "b", ...sums(1, 0.002) },
+    { run_id: "run-0123456789abcdef", tag: "fix round 1", source: "app", first: "a", last: "b", ...sums(1, 0.002) },
   ],
   by_error: [{ error: "JevRefused", calls: 1, cost_usd: 0, refused: true }],
   latest: [
@@ -64,7 +64,8 @@ test("shows the totals, the groupings and the latest calls", async () => {
   expect(within(totals).getByText("$0.0079")).toBeInTheDocument();
   expect(within(totals).getByText("7")).toBeInTheDocument();
   expect(within(totals).getByText("7,000")).toBeInTheDocument();
-  expect(screen.getByTitle("eval-fix-memory")).toHaveTextContent("eval-fix…");
+  expect(screen.getByTitle("eval-fix-memory")).toHaveTextContent(/^eval-fix-memory$/);
+  expect(screen.getByTitle("run-0123456789abcdef")).toHaveTextContent("run-0123…");
   expect(screen.getByText("fix round 1")).toBeInTheDocument();
   expect(screen.getByText("JevRefused (refused)")).toBeInTheDocument();
   expect(screen.getByText("2026-12-03 08:00:00")).toBeInTheDocument();

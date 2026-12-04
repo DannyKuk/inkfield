@@ -164,9 +164,32 @@ def test_script_ledger_logs_under_its_own_id(settings: Settings) -> None:
     script_ledger("fix-memory", settings=settings).start(LUNA).finish(100, 10)
     script_ledger("try", kind="dev", settings=settings).start(LUNA).finish(10, 1)
     report = usage_report(settings.runs_dir / RUNS_DB)
-    assert {(r.run_id, r.source) for r in report.by_run} == {
-        ("eval-fix-memory", "script"),
-        ("dev-try", "script"),
-    }
+    runs = {r.run_id: r.source for r in report.by_run}
+    assert {k.rsplit("-", 3)[0] for k in runs} == {"eval-fix-memory", "dev-try"}
+    assert set(runs.values()) == {"script"}
     with pytest.raises(ValueError):
         script_ledger("x", kind="run", settings=settings)
+
+
+def test_each_script_run_gets_the_full_cap(settings: Settings) -> None:
+    for _ in range(3):
+        ledger = script_ledger("fix-memory", settings=settings, budget_usd=0.01)
+        ledger.start(LUNA).finish(40000, 4000)  # about 0.006 each: two would break a shared cap
+    assert len(usage_report(settings.runs_dir / RUNS_DB).by_run) == 3
+
+
+def test_a_table_without_a_tag_column_reads(tmp_path: Path) -> None:
+    path = tmp_path / RUNS_DB
+    with sqlite3.connect(path) as db:
+        db.execute(
+            "CREATE TABLE calls (id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL,"
+            " at TEXT NOT NULL, model TEXT NOT NULL, prompt_tokens INTEGER NOT NULL,"
+            " completion_tokens INTEGER NOT NULL, cost_usd REAL NOT NULL, seconds REAL NOT NULL,"
+            " error TEXT)"
+        )
+        db.execute(
+            "INSERT INTO calls VALUES (1, 'run-a', '2026-12-01T10:00:00Z', 'm', 1, 1, 0.1, 1, NULL)"
+        )
+    report = usage_report(path)
+    assert report.totals.calls == 1
+    assert report.by_run[0].tag is None

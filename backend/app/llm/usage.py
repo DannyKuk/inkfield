@@ -1,7 +1,9 @@
 """What the `calls` table says was spent: totals and groupings, plus a ledger for scripts."""
 
 import sqlite3
+import uuid
 from contextlib import closing
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -95,17 +97,19 @@ def usage_report(db_path: Path, latest: int = 50) -> UsageReport:
 
 
 def _read(db: sqlite3.Connection, latest: int) -> UsageReport:
+    columns = {row[1] for row in db.execute("PRAGMA table_info(calls)")}
+    tag = "tag" if "tag" in columns else "NULL"  # a table made before calls had a tag
     totals = db.execute(f"SELECT {_SUMS} FROM calls").fetchone()
     runs = db.execute(
-        f"SELECT run_id, tag, {_SOURCE}, MIN(at), MAX(at), {_SUMS} FROM calls"
-        " GROUP BY run_id, tag ORDER BY MAX(id) DESC LIMIT 200"
+        f"SELECT run_id, {tag}, {_SOURCE}, MIN(at), MAX(at), {_SUMS} FROM calls"
+        f" GROUP BY run_id, {tag} ORDER BY MAX(id) DESC LIMIT 200"
     ).fetchall()
     errors = db.execute(
         f"SELECT error, COUNT(*), COALESCE(SUM(cost_usd), 0), MAX({_REFUSED}) FROM calls"
         " WHERE error IS NOT NULL GROUP BY error ORDER BY COUNT(*) DESC"
     ).fetchall()
     last = db.execute(
-        f"SELECT at, run_id, tag, {_SOURCE}, model, prompt_tokens, completion_tokens, cost_usd,"
+        f"SELECT at, run_id, {tag}, {_SOURCE}, model, prompt_tokens, completion_tokens, cost_usd,"
         " seconds, error FROM calls ORDER BY id DESC LIMIT ?",
         (max(0, min(latest, MAX_LATEST)),),
     ).fetchall()
@@ -154,11 +158,12 @@ def script_ledger(
     settings: Settings | None = None,
     budget_usd: float | None = None,
 ) -> RunLedger:
-    """A ledger for a script outside the app: its calls go to `calls` as `<kind>-<name>`."""
+    """A ledger for one script run, logged as `<kind>-<name>-<stamp>` each run has the full cap."""
     if kind not in SCRIPT_KINDS:
         raise ValueError(f"kind must be one of {SCRIPT_KINDS}")
     from app.agent.runs import RUNS_DB  # not at the top: the agent loads this package too
 
     s = settings or get_settings()
+    stamp = f"{datetime.now(UTC):%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}"
     cap = s.run_budget_usd if budget_usd is None else budget_usd
-    return RunLedger(CallStore(s.runs_dir / RUNS_DB), f"{kind}-{name}", cap)
+    return RunLedger(CallStore(s.runs_dir / RUNS_DB), f"{kind}-{name}-{stamp}", cap)

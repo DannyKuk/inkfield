@@ -14,7 +14,8 @@ import {
 
 const SHEET = "rounded-sm border border-foreground bg-card shadow-sheet p-4";
 const CELL = "whitespace-nowrap px-2 py-1 text-right tabular-nums first:text-left";
-const shortId = (id: string) => (id.length > 12 ? `${id.slice(0, 8)}…` : id);
+const isScript = (id: string) => id.startsWith("eval-") || id.startsWith("dev-");
+const shortId = (id: string) => (id.length > 12 && !isScript(id) ? `${id.slice(0, 8)}…` : id);
 
 type State = { kind: "loading" } | { kind: "off" } | { kind: "error"; message: string } | { kind: "ok"; report: UsageReport };
 

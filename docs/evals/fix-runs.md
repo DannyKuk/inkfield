@@ -22,7 +22,7 @@ Luna answers differ from run to run, so the paper run went another way, and **wo
 
 | Run | Rounds, cards | Failing must rules at the end | Shares % / gap | Requests | Ledger |
 |---|---|---|---|---|---|
-| Paper | 3 rounds, 3 / 3 / 3 cards, goal met in round 3 → 4 rounds, 1 / 1 / 2 / 0 cards, goal not met | none → rule 3 | 53.3 / 46.2 / 53.5, gap 3.8 → 54.0 / 45.6 / 54.2, gap 4.4 | 23 → 42 | $0.0141 → $0.0297 |
+| Paper | 3 rounds, 2 / 2 / 3 cards, goal met in round 3 → 4 rounds, 1 / 1 / 2 / 0 cards, goal not met | none → rule 3 | 53.3 / 46.2 / 53.5, gap 3.8 → 54.0 / 45.6 / 54.2, gap 4.4 | 23 → 42 | $0.0141 → $0.0297 |
 | No cover on A | 4 rounds, cards 0 / 0 / 2 / 2 → 0 / 0 / 2 / 1; goal met in round 4 both times | none → none | gap 1.5 → 1.9 (round 3: 20.5 both) | 25 → 26 | $0.0222 → $0.0237 |
 | Proposer call (round 1) | 3 proposals, 1 tool call, no refusals → the same | | | 2 → 2 | $0.0033 → $0.0057 |
 

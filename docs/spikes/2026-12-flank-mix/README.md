@@ -1,6 +1,6 @@
 # Flankers mix two distinct routes: does the cliff go? (2026-12-04, #648)
 
-**Mostly. Mixing each team's flank route with its distinct alternative (T = 0.07) cuts the largest 0.25 m step on #641's grid from 11.4 to 3.9 points (3.5 at a second seed), with 2 of 144 steps at 3 or more instead of 40. Both steps left come from a crate near X that the rule doesn't count. The samples move by at most 0.4 points. Stacked with #647's spread, the largest step is STACKED_MAX on the grid (spread alone: 6.8 on v3's row and column).**
+**Mostly. Mixing each team's flank route with its distinct alternative (T = 0.07) cuts the largest 0.25 m step on #641's grid from 11.4 to 3.9 points (3.5 at a second seed), with 2 of 144 steps at 3 or more instead of 40. Both steps left come from a crate near X that the rule doesn't count. The samples move by at most 0.4 points. Stacked with #647's spread it meets the criterion: the largest step on the grid is 2.9 points and none reaches 3 (the spread alone: 8.1, with 22 at 3 or more).**
 
 Bots only, no model calls. Prototype (`routes.py`, `play.py`), not the app's bots: production code is unchanged and only imported. Numbers are the spawn_a side's share over both arrangements. Settings are a fix round's re-test (seed 1250, 4000 rounds per side, the 4 placements), as in #641's sweep.
 
@@ -97,7 +97,17 @@ At T = 0.07 (columns dx, rows dy, y down):
 | Mix, T = 0.07 | 2.7 | 1.4 | 0 |
 | Spread + mix, T = 0.07 | 2.8 | 1.3 | 0 |
 
-Full grid, spread + mix: STACKED_GRID.
+The full grid with the spread (`results/grid-spread.jsonl`):
+
+| T | Largest step | Mean | Steps ≥ 3 points (of 144) | Range | v2 |
+|---|---|---|---|---|---|
+| spread alone | 8.1 | 1.6 | 22 | 49.5–72.3 | 67.1 |
+| 0.04 | 3.7 | 1.0 | 3 | 55.3–70.2 | 63.4 |
+| 0.05 | 3.4 | 0.9 | 2 | 55.7–69.4 | 63.1 |
+| **0.07** | **2.9** | 0.8 | 0 | 56.4–68.6 | 62.9 |
+| 0.1 | 2.5 | 0.7 | 0 | 57.0–67.8 | 62.8 |
+
+One seed only: 2.9 is close enough to 3 that a second seed could read just above it.
 
 With no mix (T = 0), the spread runs reproduce #647's `row.jsonl`, `column.jsonl` and `matrix.jsonl` exactly.
 

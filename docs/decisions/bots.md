@@ -375,15 +375,15 @@ The cap is 150: the worst case found at or under it is 25.7 s (band on a portrai
 - **#641's grid:** the largest 0.25 m step falls from 11.4 to 3.9 points (3.5 at a second seed), and the steps of 3 points or more from 40 to 2. Criterion 2's "no step above 3" is not met alone. Both steps left come from A's long route switching sides of the low cover near X, which the rule leaves out.
 - **Samples:** digital 49.1 → 49.4 %, paper 49.4 → 49.4 %.
 - **Walkthrough drawing:** v2 61.8 → 60.4 % and v3 50.5 → 57.9 %, so round 2's card would no longer read fair. The whiteboard sample goes from 75.2 to 65.5 %.
-- **Stacked with #647's spread:** on v3's row and column the largest step is 2.8 points (spread alone 6.8, mix alone 2.7).
+- **Stacked with #647's spread:** criterion 2 is met. On the whole grid the largest step is 2.9 points, with none at 3 or more (one seed). The spread alone gives 8.1, with 22 at 3 or more.
 
 **Open questions (recommended answers):**
 1. Is the rule above what "distinct" means? *Yes: other side of a wall, full cover or map hole, 6 m apart.*
 2. T? *0.07: 1–3 % apart plays 39–49 %, 30 % plays under 2 %. 0.04 to 0.1 smooth the grid about equally.*
-3. Should low cover count, to smooth the last 2 steps? *No: it brings back the near-copy problem. Accept about 4 points, or rely on #647's spread on top.*
+3. Should low cover count, to smooth the last 2 steps? *No: it brings back the near-copy problem. #647's spread on top takes those steps under 3.*
 4. One route for all of a team's flankers each round, or one draw per flanker? *Per team, as measured.*
 5. Mix a third route too? *No: one within 3 % of the second appears in 4 % of arena-teams, and only when the second is already 4.6 % or more costlier.*
-6. Still worth building with #647 in? *Yes, if the share should stop jumping: the spread leaves 6.8-point steps and the mix removes them. It costs about 0.2 s an arena on v2, and an implementation needs to prune islands for busy maps (2.1 s on a 122-island lattice). It changes every seeded game on maps with a near tie, so the fix runs need a re-record.*
+6. Still worth building with #647 in? *Yes, if the share should stop jumping: the spread alone leaves steps of up to 8.1 points on the grid, and the two together keep every step under 3. It costs about 0.2 s an arena on v2, and an implementation needs to prune islands for busy maps (2.1 s on a 122-island lattice). It changes every seeded game on maps with a near tie, so the fix runs need a re-record.*
 
 ## Playtest time at the size caps (2026-11-30, #384)
 

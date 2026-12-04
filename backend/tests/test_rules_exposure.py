@@ -172,7 +172,9 @@ def test_rule8_value_matches_the_exact_sight_code():
 
 def test_rule8_a_screen_across_a_tilted_corridor_breaks_the_line():
     r = run_rule(8, tilted_corridor(12.5, width=5.0, screen=True))
-    assert r.passed and r.value < 40.0
+    assert r.value < 40.0 and "clear line of sight" not in r.explanation
+    # a 27 m line still runs through both doors across X: the duel check fails it
+    assert not r.passed and r.explanation.startswith("Both teams' ways to X see each other")
 
 
 def test_rule7_with_nothing_to_hide_behind_is_open_everywhere():

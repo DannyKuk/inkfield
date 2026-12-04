@@ -27,7 +27,7 @@ def run(name: str, tmp_path: Path, **kw) -> FixRun:
     return fix_run(load_map(name), replay_settings(data_dir=tmp_path / "data"), **kw)
 
 
-PAPER_COST, NO_COVER_COST, X_NEAR_B_COST = 0.030783, 0.012640, 0.007635
+PAPER_COST, NO_COVER_COST, X_NEAR_B_COST = 0.031780, 0.030986, 0.009787
 
 
 def in_band(step: Step) -> bool:
@@ -85,40 +85,48 @@ def test_paper_moves_both_spawns_adds_a_cover_and_still_fails_rules_2_and_3(tmp_
     assert done.status == RunStatus.DONE
     assert done.note and done.note.startswith("No more rounds: rule 2 still fails")
     assert "rule 3 still fails" in done.note
-    assert sum(s.requests for s in steps) == 44
+    assert sum(s.requests for s in steps) == 43
     assert_says_what_it_does(done)
     assert_cards_say_their_chips(done)
     assert done.cost_usd == pytest.approx(PAPER_COST, abs=1e-6)
 
 
-def test_no_cover_on_a_is_fair_after_adding_two_low_covers(tmp_path):
+def test_no_cover_on_a_stays_unfair_after_a_spawn_move_and_three_covers(tmp_path):
     done = run("no-cover-a", tmp_path)
     steps = done.steps
     assert all(s.failing == [] for s in steps)
-    assert [round(s.gap, 1) for s in steps] == [39.2, 39.2, 39.2, 2.0]
-    assert steps[1].problem == steps[2].problem == "no_safe_change"
+    assert [round(s.gap, 1) for s in steps] == [39.2, 37.7, 37.7, 16.0, 16.0]
+    # Round 1 moves spawn B a little: still far from fair. Round 2 finds no safe change.
+    assert steps[1].approved == "Move spawn B 2 m right and 1 m down" and len(steps[1].cards) == 2
+    assert steps[2].problem == "no_safe_change" and steps[2].approved is None
+    # Round 3 adds covers and tips the play the other way: team A now wins 65.6%.
     assert steps[3].approved == steps[3].cards[0] and steps[3].approved.startswith(
-        "Add 2 low covers 1.6 x 1.6 m: "
+        "Add a low cover 1.6 x 1.6 m, 5 m from X, add 2 low covers 6 x 6 m: "
     )
-    assert len(steps[3].cards) == 2
-    assert steps[-1].goal_met and in_band(steps[-1])  # no round 4
-    assert (done.status, done.note) == (RunStatus.DONE, None)
-    assert sum(s.requests for s in steps) == 15
+    assert len(steps[3].cards) == 3
+    assert [round(s * 100, 1) for s in steps[3].shares] == [65.2, 34.0, 65.6]
+    assert steps[4].problem == "no_safe_change" and steps[4].approved is None  # numbers repeat
+    assert not any(s.goal_met for s in steps)
+    assert done.status == RunStatus.DONE
+    assert done.note and done.note.startswith("No more rounds: rule 12 still fails")
+    assert "leans A, 65.6% over both arrangements" in done.note
+    assert sum(s.requests for s in steps) == 38
     assert_cards_say_their_chips(done)
     assert done.cost_usd == pytest.approx(NO_COVER_COST, abs=1e-6)
 
 
-def test_x_near_b_is_fair_after_moving_spawn_b_and_x(tmp_path):
+def test_x_near_b_is_fair_after_moving_spawn_a_and_x(tmp_path):
     done = run("x-near-b", tmp_path)
     steps = done.steps
-    assert [round(s.gap, 1) for s in steps] == [33.1, 7.2, 0.5]
-    # Round 1's card is borderline: unfair, but another bot test could read it fair.
-    assert steps[1].approved == "Move spawn B 3 m up" and steps[1].card_borderline == [True]
-    assert steps[2].approved == "Move X 11 m left and 1 m up"
+    assert [round(s.gap, 1) for s in steps] == [33.1, 11.1, 3.3]
+    # Round 1's card nudges spawn A and leaves the play unfair; round 2 moves X and fixes it.
+    assert steps[1].approved == "Move spawn A 1 m right and 1 m down"
+    assert steps[1].card_borderline == [False, False] and not steps[1].goal_met
+    assert steps[2].approved == "Move X 10 m left and 1 m up"
     assert steps[-1].goal_met and in_band(steps[-1])  # no round 3 or 4
     assert load_map("x-near-b")["walls"] == steps[-1].layout["walls"]
     assert (done.status, done.note) == (RunStatus.DONE, None)
-    assert sum(s.requests for s in steps) == 10
+    assert sum(s.requests for s in steps) == 13
     assert_cards_say_their_chips(done)
     assert done.cost_usd == pytest.approx(X_NEAR_B_COST, abs=1e-6)
 
@@ -127,7 +135,7 @@ def test_x_near_b_replays_unchanged_with_memory_on_and_an_empty_store(tmp_path):
     folder = tmp_path / "fix-memory"
     memory = FixMemory(folder, FakeEmbedder)
     done = run("x-near-b", tmp_path, memory=memory)
-    assert sum(s.requests for s in done.steps) == 10  # every request is the recorded one
+    assert sum(s.requests for s in done.steps) == 13  # every request is the recorded one
     assert done.cost_usd == pytest.approx(X_NEAR_B_COST, abs=1e-6)
     # Both rounds' fixes are stored; the lookup before round 2 changes no request.
     assert FixStore(folder, FakeEmbedder()).count() == 2

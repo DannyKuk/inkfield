@@ -1,5 +1,6 @@
 """Exact line of sight against the layout's geometry: walls and full covers block, low cover not."""
 
+from functools import cached_property
 from itertools import combinations
 
 import numpy as np
@@ -205,6 +206,73 @@ class Sight:
         seen = np.zeros(len(targets), bool)
         seen[placed] = self._visible_from(origin, self.stand_off.points(targets[placed]))
         return seen
+
+    def visible_pairs(self, starts: np.ndarray, ends: np.ndarray) -> np.ndarray:
+        """(n,) bool: can starts[k] and ends[k] see each other? Same answer as `visible`."""
+        starts, start_ok = self.lookouts(starts)
+        ends, end_ok = self.lookouts(ends)
+        seen = start_ok & end_ok
+        seen[seen] = self.clear_pairs(starts[seen], ends[seen])
+        return seen
+
+    def lookouts(self, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """(points, ok): snapped and stood off as `visible_from` does its targets; not ok where a
+        point has no free cell near or sits inside a full cover (it sees nothing)."""
+        points = np.asarray(points, dtype=np.float64).reshape(-1, 2)
+        ok = np.ones(len(points), bool)
+        if self.grid is None:
+            points = self.stand_off.points(points)
+        else:
+            points, ok = self.grid.standing_points(points)
+            points[ok] = self.stand_off.points(points[ok])
+        for poly in self.full_covers:
+            ok &= ~point_in_polygon(points[:, 0], points[:, 1], poly)
+        return points, ok
+
+    def clear_pairs(self, starts: np.ndarray, ends: np.ndarray) -> np.ndarray:
+        """`visible_pairs` for points that are ok `lookouts`: (n,) bool."""
+        seen = np.ones(len(starts), bool)
+        live = np.flatnonzero(seen)  # the lines still clear, packed so blocked ones cost nothing
+        sx, sy, ex, ey = starts[live, 0], starts[live, 1], ends[live, 0], ends[live, 1]
+        lo_x, hi_x = np.minimum(sx, ex), np.maximum(sx, ex)
+        lo_y, hi_y = np.minimum(sy, ey), np.maximum(sy, ey)
+        clear = np.ones(len(live), bool)
+        for c, d, radius in self._longest_first:
+            if len(live) and (~clear).sum() * 4 > len(live):
+                live, sx, sy, ex, ey = (v[clear] for v in (live, sx, sy, ex, ey))
+                lo_x, hi_x, lo_y, hi_y = (v[clear] for v in (lo_x, hi_x, lo_y, hi_y))
+                clear = clear[clear]
+            reach = radius + EDGE_TOLERANCE_M
+            near = clear & (hi_x >= min(c[0], d[0]) - reach)
+            near &= lo_x <= max(c[0], d[0]) + reach
+            near &= hi_y >= min(c[1], d[1]) - reach
+            near &= lo_y <= max(c[1], d[1]) + reach
+            k = np.flatnonzero(near)
+            if not k.size:
+                continue
+            # lines that neither cross c-d nor pass an end within reach of the other's line can't
+            # hit it; a loose margin keeps this a pre-filter only
+            vx, vy = ex[k] - sx[k], ey[k] - sy[k]
+            to_c = vx * (c[1] - sy[k]) - vy * (c[0] - sx[k])
+            to_d = vx * (d[1] - sy[k]) - vy * (d[0] - sx[k])
+            dx, dy = d[0] - c[0], d[1] - c[1]
+            at_s = dx * (sy[k] - c[1]) - dy * (sx[k] - c[0])
+            at_e = dx * (ey[k] - c[1]) - dy * (ex[k] - c[0])
+            loose = reach + 1e-6
+            maybe = (to_c * to_d <= 0) & (at_s * at_e <= 0)
+            maybe |= np.minimum(np.abs(to_c), np.abs(to_d)) <= loose * np.hypot(vx, vy)
+            maybe |= np.minimum(np.abs(at_s), np.abs(at_e)) <= loose * np.hypot(dx, dy)
+            k = k[maybe]
+            if k.size:
+                clear[k] = ~_sight_hits((sx[k], sy[k]), ex[k], ey[k], c, d, radius)
+        seen[:] = False
+        seen[live[clear]] = True
+        return seen
+
+    @cached_property
+    def _longest_first(self) -> list[tuple[Point, Point, float]]:
+        """The blocking segments, longest first: they block the most lines, so fewer stay."""
+        return sorted(self._segments, key=lambda s: -np.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]))
 
     def _visible_from(self, origin: Point, targets: np.ndarray) -> np.ndarray:
         targets = np.asarray(targets, dtype=np.float64).reshape(-1, 2)

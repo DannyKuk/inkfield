@@ -5,10 +5,12 @@ import pytest
 from langchain_core.utils.function_calling import convert_to_openai_tool
 
 from app.fixes.actions import ActionRefused, parse_actions
-from app.fixes.tools import MAX_CALLS, FixTools
+from app.fixes.tools import _MAX_TEXT as MAX_TEXT
+from app.fixes.tools import MAX_CALLS, FixTools, _rule_entry
 from app.fixes.validate import validate
 from app.layout import Layout
 from app.rules.sight import Sight
+from tests.test_rules_duel import DUEL_SAYS, rule8, sample
 
 PAPER = Layout.model_validate(
     json.loads((Path(__file__).parent / "fixtures" / "paper-sketch.layout.json").read_text())
@@ -58,7 +60,26 @@ def test_rule_check_reports_what_a_move_fixes(tools):
     fixed = next(r for r in out["rules"] if r["id"] == 2)
     assert fixed["passed"] is True and "why" not in fixed
     failing = next(r for r in out["rules"] if r["id"] == 1)
-    assert failing["why"] and len(failing["why"]) <= 200
+    assert failing["why"] and len(failing["why"]) <= MAX_TEXT
+
+
+def test_rule_8s_duel_sentence_reaches_the_reply_with_its_advice():
+    assert MAX_TEXT == 300
+    layout = Layout.model_validate(sample("whiteboard-round-3"))
+    nudge = {"action": "move_spawn", "spawn": "a", "to": [layout.markers.spawn_a[0], 21.0]}
+    out = json.loads(FixTools(layout, 1).rule_check(js(nudge)))
+    why = next(r["why"] for r in out["rules"] if r["id"] == 8)
+    assert (
+        "ways to X see each other across X" in why and "Hide one way from the other near X" in why
+    )
+    assert 200 < len(why) <= MAX_TEXT
+
+
+def test_a_duel_only_explanation_is_sent_whole():
+    result = rule8(sample("whiteboard-round-3"), max_line_m=60.0)
+    assert not result.passed and result.explanation.startswith(DUEL_SAYS)
+    assert _rule_entry(result, result)["why"] == result.explanation
+    assert result.explanation.endswith("with a full cover or a wall.")
 
 
 # Limits the recorded paper run's proposals broke (the round may snap some), plus the move cap.
@@ -76,7 +97,7 @@ def test_rule_check_says_which_limit_the_proposal_breaks(round_no, action):
     with pytest.raises(ActionRefused) as why:
         validate(PAPER, round_no, parse_actions(round_no, [action]))
     out = json.loads(FixTools(PAPER, round_no).rule_check(js(action)))
-    assert out["breaks"] == str(why.value) and len(out["breaks"]) <= 200
+    assert out["breaks"] == str(why.value) and len(out["breaks"]) <= MAX_TEXT
     assert {"failing_now", "failing_after", "fixed", "broken", "rules"} <= set(out)
 
 
@@ -114,7 +135,7 @@ def test_rule_check_takes_the_answers_action_shape(tools):
 def test_rule_check_deep_nesting_is_a_short_error(tools):
     deep = "[" * 900 + "]" * 900
     out = tools.rule_check(f'[{{"action": "move_spawn", "spawn": "b", "to": {deep}}}]')
-    assert out.startswith(("error: ", "refused: ")) and len(out) <= 200
+    assert out.startswith(("error: ", "refused: ")) and len(out) <= MAX_TEXT
 
 
 def test_a_marker_on_a_wall_reads_as_broken():
@@ -123,7 +144,7 @@ def test_a_marker_on_a_wall_reads_as_broken():
     assert 5 in out["fixed"] and {6, 7} <= set(out["broken"])  # looks fixed, but X is shut in
     reasons = {r["id"]: r["why"] for r in out["rules"] if not r["passed"]}
     assert "can't walk to X" in reasons[4] and "can't walk to X" in reasons[6]
-    assert all(len(why) <= 200 for why in reasons.values())
+    assert all(len(why) <= MAX_TEXT for why in reasons.values())
 
 
 def test_tools_do_not_change_the_layout(tools):
@@ -151,7 +172,7 @@ def test_tools_do_not_change_the_layout(tools):
 )
 def test_rule_check_bad_input_is_a_short_error(tools, actions, text):
     out = tools.rule_check(actions)
-    assert out.startswith(("refused: ", "error: ")) and text in out and len(out) <= 200
+    assert out.startswith(("refused: ", "error: ")) and text in out and len(out) <= MAX_TEXT
 
 
 def test_long_input_is_not_echoed_in_full(tools):
@@ -162,7 +183,7 @@ def test_long_input_is_not_echoed_in_full(tools):
         {**MOVE_B, "spawn": long_name},
     ):
         out = tools.rule_check(js(bad))
-        assert out.startswith("refused: ") and len(out) <= 200
+        assert out.startswith("refused: ") and len(out) <= MAX_TEXT
 
 
 POINT_CASES = [
@@ -185,7 +206,7 @@ POINT_CASES = [
 def test_bad_points_give_a_short_error(tools, args):
     for call in (tools.line_of_sight, tools.walking_distance):
         out = call(*args)
-        assert out.startswith("error: ") and len(out) <= 200
+        assert out.startswith("error: ") and len(out) <= MAX_TEXT
 
 
 @pytest.mark.parametrize("args", POINT_CASES)
@@ -196,7 +217,7 @@ def test_bad_shapes_through_invoke_are_strings(args):
     payload = dict(zip(names, args, strict=True))
     for tool in (sight, walk):
         out = tool.invoke(payload)
-        assert isinstance(out, str) and len(out) <= 200
+        assert isinstance(out, str) and len(out) <= MAX_TEXT
     assert isinstance(sight.invoke({"from_x": 1}), str)
     assert isinstance(walk.invoke({}), str)
     assert isinstance(walk.invoke({**payload, "extra": 1}), str)

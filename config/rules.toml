@@ -69,6 +69,19 @@ max_line_m = 40.0
 # Look from a spot this often (metres) along each walk; a longer step can miss a line that opens up between two spots.
 sample_every_m = 2.0
 
+[sightlines.duel]  # rule 8's second check: the two ways to X don't duel across X from far away
+# A team's way to X is every spot on a walk from its spawn to X at most this much (metres) longer than the shortest.
+slack_m = 1.0
+# Its approach leaves out the ground this close (straight line, metres) to its own spawn, and to X.
+spawn_zone_m = 10.0
+x_zone_m = 8.0
+# A duel line joins a spot of A's approach and one of B's: clear (low cover doesn't block), at least this long,
+# and passing within across_m of X.
+min_line_m = 22.0
+across_m = 8.0
+# Each team's metres of walk with a spot on a duel line (1 m steps); the smaller of the two may be at most this.
+max_view_m = 2.0
+
 [passage_width]  # rule 9: passages wide enough
 type = "must"
 # A gap between two obstacles must be at least this wide (metres, clear of the 0.4 m wall thickness) ...

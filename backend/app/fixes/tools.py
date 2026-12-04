@@ -19,7 +19,7 @@ from app.rules.paths import walk_distance
 
 MAX_CALLS: int = load_config()["tools"]["max_calls"]
 _OUT_OF_CALLS = "error: no more tool calls for this answer; propose now"
-_MAX_TEXT = 200  # the longest error or rule explanation sent back to the model
+_MAX_TEXT = 300  # the longest error or rule explanation sent back to the model
 _BAD_INPUT = "error: wrong input shape; use the documented arguments"
 
 

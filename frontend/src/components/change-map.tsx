@@ -2,6 +2,7 @@
 
 import { Map2d } from "@/components/map-2d";
 import { WALL_M } from "@/components/map-shapes";
+import { RemovedCover, RemovedWall } from "@/components/removed-shapes";
 import type { Point } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import { diffLayouts, uncoveredParts, type Lane, type LayoutDiff, type MarkerKey } from "@/lib/fix-round";
@@ -160,15 +161,15 @@ function ChangeOutline({
       ))}
 
       {ghost && (
-        <g data-kind="ghost-removed" opacity={0.4}>
+        <g data-kind="removed">
           {gone.covers.map((cover, i) => (
-            <polygon key={`c${i}`} points={pointsAttr(cover.points)} strokeWidth={line * 2} strokeDasharray={`${line * 2} ${line * 1.5}`} className="fill-none stroke-foreground" />
+            <RemovedCover key={`c${i}`} points={cover.points} line={line} />
           ))}
           {/* Only what no new wall covers, so an opened gap stays open. */}
           {gone.walls
             .flatMap((wall) => uncoveredParts(wall, diff.addedWalls))
             .map((wall, i) => (
-              <line key={`w${i}`} data-kind="ghost-wall" x1={wall.a[0]} y1={wall.a[1]} x2={wall.b[0]} y2={wall.b[1]} strokeWidth={0.4} strokeDasharray={`${line * 2} ${line * 1.5}`} className="stroke-foreground" />
+              <RemovedWall key={`w${i}`} a={wall.a} b={wall.b} unit={unit} line={line} />
             ))}
         </g>
       )}

@@ -542,7 +542,21 @@ test("a removed wall is outlined before and left as a faded ghost after", () => 
   const [now, later] = Array.from(container.querySelectorAll('[data-testid="change-outline"]'));
   expect(kinds(now, "change-wall")).toHaveLength(1);
   expect(kinds(later, "change-wall")).toHaveLength(0);
-  expect(later.querySelectorAll('[data-kind="ghost-removed"] line')).toHaveLength(1);
+  const gone = later.querySelectorAll('[data-kind="removed-wall"]');
+  expect(gone).toHaveLength(1);
+  expect(gone[0]).toHaveClass("stroke-destructive");
+  expect(gone[0]).toHaveAttribute("stroke-dasharray");
+});
+
+test("a removed cover is a red dashed outline in After, not a copy of the cover", () => {
+  const { before, after } = round1.options[0];
+  const without = { ...after, covers: after.covers.slice(1) };
+  const { container } = render(<ChangeMap view="after" before={before} after={without} />);
+  const out = container.querySelector('[data-testid="change-outline"]')!;
+  const gone = kinds(out, "removed-cover");
+  expect(gone).toHaveLength(1);
+  expect(gone[0]).toHaveClass("stroke-destructive", "fill-destructive/10");
+  expect(gone[0]).toHaveAttribute("stroke-dasharray");
 });
 
 test("the cost is rounded for display, not printed raw", () => {
@@ -574,10 +588,11 @@ test("an opened gap reads as a gap: the pieces are outlined at wall width and th
     expect(line).toHaveAttribute("stroke-linecap", "butt");
     expect(Number(line.getAttribute("stroke-width"))).toBeLessThan(2);
   }
-  const ghost = kinds(out, "ghost-wall");
+  const ghost = kinds(out, "removed-wall");
   expect(ghost).toHaveLength(1);
-  expect(Number(ghost[0].getAttribute("y1"))).toBeCloseTo(8);
-  expect(Number(ghost[0].getAttribute("y2"))).toBeCloseTo(11);
+  const ys = ghost[0].getAttribute("points")!.split(" ").map((p) => Number(p.split(",")[1]));
+  expect(Math.min(...ys)).toBeCloseTo(8);
+  expect(Math.max(...ys)).toBeCloseTo(11);
 });
 
 // The Openings step after the rounds: one card per open gap, a low fence across it.

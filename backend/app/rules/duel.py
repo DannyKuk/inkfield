@@ -1,6 +1,6 @@
 """Far duels across X: where the two teams' ways to X see each other from far away."""
 
-from collections.abc import Callable
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import numpy as np
@@ -65,10 +65,10 @@ def approach(ctx: RuleContext, team: str, cfg: dict) -> Ground:
     return Ground(spots[keep], walk[on][keep])
 
 
-def _candidates(a: Ground, b: Ground, x: Point, cfg: dict) -> tuple[np.ndarray, ...]:
-    """(i, j, length) of every line from a spot of A to one of B, long enough and across X."""
+def _lines(a: Ground, b: Ground, x: Point, cfg: dict) -> Iterator[tuple[np.ndarray, ...]]:
+    """(i, j, length) of the lines from a spot of A to one of B, long enough and across X, a few
+    rows of A at a time so a big open map never holds them all."""
     rows = max(1, CHUNK // max(1, len(b.spots)))
-    found = [(np.zeros(0, int), np.zeros(0, int), np.zeros(0))]
     for start in range(0, len(a.spots), rows):
         pa = a.spots[start : start + rows]
         dx = b.spots[None, :, 0] - pa[:, None, 0]
@@ -79,8 +79,80 @@ def _candidates(a: Ground, b: Ground, x: Point, cfg: dict) -> tuple[np.ndarray, 
         ok = d >= cfg["min_line_m"]
         ok &= np.hypot(t * dx - wx, t * dy - wy) <= cfg["across_m"]
         i, j = np.nonzero(ok)
-        found.append((start + i, j, d[i, j]))
-    return tuple(np.concatenate(v) for v in zip(*found, strict=True))
+        yield start + i, j, d[i, j]
+
+
+class _Search:
+    """Tests lines for sight: which metres of walk are in view, and the longest clear line."""
+
+    def __init__(self, ctx: RuleContext, a: Ground, b: Ground):
+        self.sight = ctx.sight
+        (self.stand_a, self.ok_a), (self.stand_b, self.ok_b) = (
+            self.sight.lookouts(a.spots),
+            self.sight.lookouts(b.spots),
+        )
+        self.steps = {"A": np.floor(a.walk / STEP_M).astype(int), "B": np.floor(b.walk / STEP_M)}
+        self.steps["B"] = self.steps["B"].astype(int)
+        # per metre of walk, the first spot found on a clear line (-1: none)
+        self.first = {t: np.full(int(self.steps[t].max()) + 1, -1) for t in TEAMS}
+        self.best: tuple[float, int, int] | None = None  # (-length, i, j): smallest wins
+        self.kept: list[tuple[np.ndarray, ...]] = []  # untested lines that might be longer
+
+    def clear(self, i: np.ndarray, j: np.ndarray) -> np.ndarray:
+        return self.sight.clear_pairs(self.stand_a[i], self.stand_b[j])
+
+    def add(self, i: np.ndarray, j: np.ndarray, length: np.ndarray) -> None:
+        """Tests the lines that add a metre of walk to A or B, in order, in growing batches."""
+        keep = self.ok_a[i] & self.ok_b[j]
+        i, j, length = i[keep], j[keep], length[keep]
+        si, sj = self.steps["A"][i], self.steps["B"][j]
+        tested = np.zeros(len(i), bool)
+        batch = FIRST_BATCH
+        while True:
+            new = (self.first["A"][si] < 0) | (self.first["B"][sj] < 0)
+            todo = np.flatnonzero(~tested & new)[:batch]
+            if not todo.size:
+                break
+            tested[todo] = True
+            seen = todo[self.clear(i[todo], j[todo])]
+            for team, step, spot in (("A", si, i), ("B", sj, j)):
+                found, at = np.unique(step[seen], return_index=True)
+                fresh = self.first[team][found] < 0
+                self.first[team][found[fresh]] = spot[seen][at][fresh]
+            if seen.size:
+                k = seen[np.argmax(length[seen])]  # the first of the longest: smallest (i, j)
+                self._better((-float(length[k]), int(i[k]), int(j[k])))
+            batch *= 2
+        if self.best is not None:
+            self.kept = [self._longer(*v) for v in self.kept]
+        self.kept.append((i[~tested], j[~tested], length[~tested]))
+
+    def longest(self) -> tuple[int, int]:
+        """The longest clear line's spots; untested lines that might beat it go longest first."""
+        i, j, length = (np.concatenate(v) for v in zip(*self.kept, strict=True))
+        i, j, length = self._longer(i, j, length)
+        order = np.lexsort((j, i, -length))
+        start, batch = 0, FIRST_BATCH
+        while start < len(order):
+            k = order[start : start + batch]
+            seen = k[self.clear(i[k], j[k])]
+            if seen.size:
+                self._better((-float(length[seen[0]]), int(i[seen[0]]), int(j[seen[0]])))
+                break
+            start, batch = start + batch, batch * 2
+        assert self.best is not None
+        return self.best[1], self.best[2]
+
+    def _better(self, line: tuple[float, int, int]) -> None:
+        if self.best is None or line < self.best:
+            self.best = line
+
+    def _longer(self, i: np.ndarray, j: np.ndarray, length: np.ndarray) -> tuple[np.ndarray, ...]:
+        """The lines that would beat the best clear line if they were clear."""
+        assert self.best is not None
+        top, bi, bj = -self.best[0], self.best[1], self.best[2]
+        keep = (length > top) | ((length == top) & ((i < bi) | ((i == bi) & (j < bj))))
+        return i[keep], j[keep], length[keep]
 
 
 def duel(ctx: RuleContext, cfg: dict) -> Duel:
@@ -91,61 +163,21 @@ def duel(ctx: RuleContext, cfg: dict) -> Duel:
     none = Duel({t: 0.0 for t in TEAMS}, {t: [] for t in TEAMS}, None)
     if not len(a.spots) or not len(b.spots):
         return none
-    i, j, length = _candidates(a, b, x, cfg)
-    (stand_a, on_a), (stand_b, on_b) = ctx.sight.lookouts(a.spots), ctx.sight.lookouts(b.spots)
-    keep = on_a[i] & on_b[j]
-    i, j, length = i[keep], j[keep], length[keep]
-    steps = {t: np.floor(ground[t].walk / STEP_M).astype(int) for t in TEAMS}
-    si, sj = steps["A"][i], steps["B"][j]
-    covered = {t: np.zeros(int(steps[t].max()) + 1, bool) for t in TEAMS}
-    tested, clear = np.zeros(len(i), bool), np.zeros(len(i), bool)
-
-    def test(k: np.ndarray) -> np.ndarray:
-        tested[k] = True
-        clear[k] = ctx.sight.clear_pairs(stand_a[i[k]], stand_b[j[k]])
-        return k[clear[k]]
-
-    batch = FIRST_BATCH
-    while True:  # only a line that adds a metre of walk to A or B is worth testing
-        todo = np.flatnonzero(~tested & (~covered["A"][si] | ~covered["B"][sj]))[:batch]
-        if not todo.size:
-            break
-        seen = test(todo)
-        covered["A"][si[seen]] = True
-        covered["B"][sj[seen]] = True
-        batch *= 2
-    if not clear.any():
+    search = _Search(ctx, a, b)
+    for lines in _lines(a, b, x, cfg):
+        search.add(*lines)
+    if search.best is None:
         return none
-    best = _longest(length, tested, clear, test)
+    best_i, best_j = search.longest()
+    first = search.first
     return Duel(
-        {t: float(covered[t].sum()) * STEP_M for t in TEAMS},
-        {"A": _stretch(a.spots[i[clear]], si[clear]), "B": _stretch(b.spots[j[clear]], sj[clear])},
-        (_pt(a.spots[i[best]]), _pt(b.spots[j[best]])),
+        {t: float((first[t] >= 0).sum()) * STEP_M for t in TEAMS},
+        {
+            "A": [_pt(a.spots[k]) for k in first["A"][first["A"] >= 0]],
+            "B": [_pt(b.spots[k]) for k in first["B"][first["B"] >= 0]],
+        },
+        (_pt(a.spots[best_i]), _pt(b.spots[best_j])),
     )
-
-
-def _longest(length: np.ndarray, tested: np.ndarray, clear: np.ndarray, test: Callable) -> int:
-    """Index of the longest clear line, the first one on a tie. Untested lines at least as long as
-    the longest clear one found so far are tested, longest first, until one is clear."""
-    best = int(np.flatnonzero(clear)[np.argmax(length[clear])])
-    rest = np.flatnonzero(~tested & (length >= length[best]))
-    rest = rest[np.lexsort((rest, -length[rest]))]
-    start, batch = 0, FIRST_BATCH
-    while start < len(rest):
-        seen = test(rest[start : start + batch])
-        if seen.size:
-            first = int(seen[0])
-            if (-length[first], first) < (-length[best], best):
-                best = first
-            break
-        start, batch = start + batch, batch * 2
-    return best
-
-
-def _stretch(spots: np.ndarray, steps: np.ndarray) -> list[Point]:
-    """One spot per metre of walk in view, in walking order."""
-    _, first = np.unique(steps, return_index=True)
-    return [_pt(p) for p in spots[first]]
 
 
 def _pt(p: np.ndarray) -> Point:

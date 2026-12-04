@@ -163,6 +163,10 @@ Code: `app/rules/duel.py` (the measure), called by rule 8 (`rule_sightlines.py`)
 
 CPU time, best of 5, under the machine-wide test lock; the 28 case maps take 2 to 20 ms. The rules now share the walk fields from both spawns and X (rule 4 used to build the same three), and pair sight drops a line as soon as one blocker hides it. The band map is the slow case: 3,206 × 10,676 approach spots, 296,000 lines across X, 163,000 tested. Rule 8's busy-map speed limits went from 4× and 8× to 8× and 14× the reference workload to cover both checks.
 
+**Big open maps:** the route ground in open ground is wide when X is off the line between the spawns (the 8-move grid has many equally short walks). An empty 250 × 250 m field with X off that line has 15,900 spots per team and 17.4 million lines across X; its whole check takes about 3.6 s. The lines are measured and tested a few rows at a time and never held all at once (peak memory 140 MB, was 1.1 GB when they were), with the same values. An 80 × 60 m field like it checks in 70 ms.
+
+**One earlier test changed its expectation:** a 5 m tilted corridor with two half-walls across it (doors on opposite sides) used to pass rule 8. The half-walls still break its long line (33.6 m), but a 27 m line runs through both doors across X, so the duel check fails it (A 6 m, B 7 m in view). That is the rule as confirmed.
+
 ## Limits
 
 - **Speed:** see [Built](#built). The prototype took 0.1–0.25 s per map.

@@ -22,6 +22,7 @@ import {
 } from "@/lib/scene-view";
 import { sceneLook } from "@/lib/scene-look";
 import { useDarkMode } from "@/lib/use-dark-mode";
+import { WALKER_PUBLISH_S, walkerMoved, walkerOnPlan, type Walker } from "@/lib/walker";
 
 export type ViewMode = "orbit" | "walk" | "top";
 
@@ -48,6 +49,8 @@ export interface SceneProps {
   onLockChange: (locked: boolean) => void;
   /** Filled in walk mode with a function that captures the mouse. */
   lockRef: RefObject<(() => void) | null>;
+  /** Told where the walker stands and looks as they walk, and null when walk mode ends. */
+  onWalk?: (walker: Walker | null) => void;
 }
 
 // The mouse is captured only by the overlay's own click; drei locks on a click anywhere without this.
@@ -112,23 +115,47 @@ export function WalkRig({
   spawn,
   onLockChange,
   lockRef,
+  onWalk,
 }: {
   box: Box3;
   blocks: Object3D[];
   spawn: Vector3 | null;
   onLockChange: (locked: boolean) => void;
   lockRef: RefObject<(() => void) | null>;
+  onWalk?: (walker: Walker | null) => void;
 }) {
   const camera = useThree((state) => state.camera);
   const [pose] = useState(() => walkPose(box, spawn));
   const controls = useRef<{ lock: () => void } | null>(null);
   const locked = useRef(false);
   const keys = useRef(new Set<string>());
+  const reported = useRef<Walker | null>(null);
+  const idle = useRef(0); // seconds since the last report
+  const facing = useMemo(() => new Vector3(), []);
+
+  const report = () => {
+    camera.getWorldDirection(facing);
+    const walker = walkerOnPlan(camera.position, facing, reported.current);
+    if (!walkerMoved(reported.current, walker)) return;
+    reported.current = walker;
+    idle.current = 0;
+    onWalk?.(walker);
+  };
 
   useLayoutEffect(() => {
     camera.position.copy(pose.position);
     camera.lookAt(pose.target);
   }, [camera, pose]);
+
+  // The marker goes with the rig: no walker once walk mode ends.
+  useLayoutEffect(() => {
+    report();
+    return () => {
+      reported.current = null;
+      onWalk?.(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onWalk]);
 
   useEffect(() => {
     lockRef.current = () => controls.current?.lock();
@@ -158,6 +185,8 @@ export function WalkRig({
       blocks,
     );
     keepInside(state.camera.position, box);
+    idle.current += delta;
+    if (idle.current >= WALKER_PUBLISH_S) report();
   });
 
   return (
@@ -178,7 +207,7 @@ export function WalkRig({
 }
 
 // The Canvas, the lights and the camera controls; the toolbar and messages live in `ThreeViewer`.
-export default function ThreeScene({ model, overlay = null, underlay = null, dots = [], dotBoxes, frame, notesShown = false, sky, theme = null, mode, redraw, onLockChange, lockRef }: SceneProps) {
+export default function ThreeScene({ model, overlay = null, underlay = null, dots = [], dotBoxes, frame, notesShown = false, sky, theme = null, mode, redraw, onLockChange, lockRef, onWalk }: SceneProps) {
   const dark = useDarkMode();
   const look = useMemo(() => (theme ? sceneLook(theme, dark, sky) : null), [theme, dark, sky]);
   const box = useMemo(() => new Box3().setFromObject(model), [model]);
@@ -213,7 +242,7 @@ export default function ThreeScene({ model, overlay = null, underlay = null, dot
       {mode !== "walk" ? (
         <OrbitRig key={mode} box={box} top={mode === "top"} frame={frame} />
       ) : (
-        <WalkRig box={box} blocks={blocks} spawn={spawn} onLockChange={onLockChange} lockRef={lockRef} />
+        <WalkRig box={box} blocks={blocks} spawn={spawn} onLockChange={onLockChange} lockRef={lockRef} onWalk={onWalk} />
       )}
     </Canvas>
   );

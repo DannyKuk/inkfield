@@ -23,6 +23,7 @@ import { themeLabel } from "@/lib/scene-view";
 import { buildSketchFloor, disposeSketchFloor } from "@/lib/sketch-floor";
 import { useInkPalette } from "@/lib/use-ink-palette";
 import { useSketchPref, useSketchTexture } from "@/lib/use-sketch-floor";
+import { useWalkerReport } from "@/lib/walker";
 import { cn } from "@/lib/utils";
 
 export const INK = "ink";
@@ -127,6 +128,9 @@ export default function ThreeViewer({
   const [saveError, setSaveError] = useState<string | null>(null);
   const cache = useRef<Record<string, Object3D>>({});
   const lockRef = useRef<(() => void) | null>(null);
+  const reportWalker = useWalkerReport();
+  // The canvas may unmount before its rig can say that walking stopped.
+  useEffect(() => () => reportWalker?.(null), [reportWalker]);
   const { ref: fullscreenRef, full, supported: canFullscreen, toggle: toggleFullscreen } = useFullscreen(interrupt);
   const palette = useInkPalette();
   const { ref: toolbarRef, height: toolbarPx } = useHeight(32);
@@ -312,6 +316,7 @@ export default function ThreeViewer({
             mode={mode}
             onLockChange={setLocked}
             lockRef={lockRef}
+            onWalk={reportWalker}
           />
         </div>
       )}

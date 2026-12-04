@@ -57,13 +57,14 @@ const box = new Box3(new Vector3(0, 0, 0), new Vector3(40, 3.5, 30));
 function renderRig() {
   const lockRef = { current: null as (() => void) | null };
   const onLockChange = vi.fn();
+  const onWalk = vi.fn();
   const view = render(
     <>
       <button>Theme</button>
-      <WalkRig box={box} blocks={[]} spawn={new Vector3(8, 0, 15)} onLockChange={onLockChange} lockRef={lockRef} />
+      <WalkRig box={box} blocks={[]} spawn={new Vector3(8, 0, 15)} onLockChange={onLockChange} lockRef={lockRef} onWalk={onWalk} />
     </>,
   );
-  return { ...view, lockRef, onLockChange };
+  return { ...view, lockRef, onLockChange, onWalk };
 }
 
 const camera = () => fake.camera as PerspectiveCamera;
@@ -87,6 +88,37 @@ test("it starts at the spawn at eye height, looking toward the middle of the map
   const { x, y, z } = camera().position;
   expect([x, y, z]).toEqual([8, 1.7, 15]);
   expect(camera().getWorldDirection(new Vector3()).x).toBeGreaterThan(0.9); // the middle is at x = 20
+});
+
+test("it reports the walker on the plan from the start, then as they move, at most every 66 ms, and clears it at the end", () => {
+  const { onWalk, unmount } = renderRig();
+  expect(onWalk).toHaveBeenCalledTimes(1);
+  const [first] = onWalk.mock.calls[0];
+  expect(first.x).toBeCloseTo(8);
+  expect(first.y).toBeCloseTo(15); // the model's z is the plan's y
+  expect(first.heading).toBeCloseTo(0); // facing +x, along the plan
+
+  lockMouse();
+  press("KeyW");
+  frame(0.03);
+  expect(onWalk).toHaveBeenCalledTimes(1); // too soon
+  frame(0.05);
+  expect(onWalk).toHaveBeenCalledTimes(2);
+  expect(onWalk.mock.calls[1][0].x).toBeCloseTo(8.32);
+
+  unmount();
+  expect(onWalk).toHaveBeenLastCalledWith(null);
+});
+
+test("turning on the spot is reported too, and standing still is not", () => {
+  const { onWalk } = renderRig();
+  lockMouse();
+  frame(0.1);
+  expect(onWalk).toHaveBeenCalledTimes(1);
+  camera().lookAt(8, 1.7, 40); // toward +z: down the plan
+  frame(0.1);
+  expect(onWalk).toHaveBeenCalledTimes(2);
+  expect(onWalk.mock.calls[1][0].heading).toBeCloseTo(90);
 });
 
 test("keys move it only while the mouse is captured", () => {

@@ -268,6 +268,11 @@ class _Cut:
     def pieces(self) -> list[Segment]:
         return [(self.at(start), self.at(end)) for start, end in self.spans]
 
+    def on_wall(self) -> list[Segment]:
+        """The pieces cut back to the wall's own length, empty ones dropped."""
+        spans = [(max(start, 0.0), min(end, self.total)) for start, end in self.spans]
+        return [(self.at(start), self.at(end)) for start, end in spans if end > start]
+
     def short(self, others: list[Segment]) -> list[tuple[int, float, bool]]:
         """Each piece under its minimum: (its place in `spans`, its length, joined)."""
         out = []
@@ -282,7 +287,8 @@ class _Cut:
 
 def _others(layout: Layout, index: int, actions: list[FixAction]) -> list[Segment]:
     """The walls a piece of wall `index` can be joined to, as the proposal's other actions leave
-    them: removed walls gone, cut ones in their pieces, new ones in."""
+    them (removed walls gone, cut ones in their pieces, new ones in), each at least the alone
+    minimum: two stubs meeting at a corner still stand alone."""
     n = len(layout.walls)
     removed = {a.index for a in actions if isinstance(a, RemoveWall)}
     cuts = {
@@ -292,8 +298,8 @@ def _others(layout: Layout, index: int, actions: list[FixAction]) -> list[Segmen
     for j, w in enumerate(layout.walls):
         if j == index or j in removed:
             continue
-        out += _Cut(w.a, w.b, cuts[j]).pieces() if j in cuts else [(w.a, w.b)]
-    return out
+        out += _Cut(w.a, w.b, cuts[j]).on_wall() if j in cuts else [(w.a, w.b)]
+    return [seg for seg in out if _length(*seg) >= _MIN_ALONE_M - 1e-9]
 
 
 def _check_cut(layout: Layout, act: ShortenWall | OpenGap, actions: list[FixAction]) -> None:
@@ -341,12 +347,19 @@ def _settled(layout: Layout, act: OpenGap, actions: list[FixAction]) -> FixActio
 def settle_cuts(layout: Layout, actions: list[FixAction]) -> list[FixAction]:
     """The proposal with each gap that leaves one piece too short made a shortening from that end:
     the stub goes with the gap. Other short pieces are the round check's to refuse."""
-    return [
-        _settled(layout, a, actions)
-        if isinstance(a, OpenGap) and 0 <= a.index < len(layout.walls)
-        else a
-        for a in actions
-    ]
+    # Each pass judges every gap against the cuts as the last pass settled them; a gap only ever
+    # becomes a shortening, so the passes end within one per action.
+    for _ in range(len(actions)):
+        settled = [
+            _settled(layout, a, actions)
+            if isinstance(a, OpenGap) and 0 <= a.index < len(layout.walls)
+            else a
+            for a in actions
+        ]
+        if settled == actions:
+            break
+        actions = settled
+    return actions
 
 
 def check_round(layout: Layout, round_no: int, actions: list[FixAction]) -> None:

@@ -186,6 +186,45 @@ def test_row_14_a_gap_running_past_the_wall_end_snaps_to_that_end(at_m, end):
     assert length(apply_actions(where, 4, [act]).walls[0]) == pytest.approx(10.5)
 
 
+def corner_cuts(wall_1_at: float, width_m: float = 2) -> list[dict]:
+    """Gaps in both walls of the corner at A: wall 0 at 1.5 m, 2 m wide; wall 1 as given."""
+    return [gap(1.5, 2), gap(wall_1_at, width_m, index=1)]
+
+
+@pytest.mark.parametrize(
+    ("row", "wall_1_at", "wall_1_by"),
+    [(15, 8.8, 2.2), (16, 8.5, 2.5)],
+)
+@pytest.mark.parametrize("flipped", [False, True])
+def test_two_stubs_at_one_corner_both_snap_in_either_order(row, wall_1_at, wall_1_by, flipped):
+    where = layout(12, CORNER)
+    raw = corner_cuts(wall_1_at)[::-1] if flipped else corner_cuts(wall_1_at)
+    got = {a.index: a for a in settled(where, *raw)}
+    assert got[0] == ShortenWall(action="shorten_wall", index=0, end="a", by_m=2.5), row
+    assert isinstance(got[1], ShortenWall) and got[1].end == "b"
+    assert got[1].by_m == pytest.approx(wall_1_by)
+    actions = list(got.values())
+    check_round(where, 4, actions)
+    after = apply_actions(where, 4, actions)
+    assert (length(after.walls[0]), length(after.walls[1])) == pytest.approx((9.5, 10 - wall_1_by))
+
+
+def test_row_16_two_half_metre_stubs_meeting_do_not_join_each_other():
+    reason = refusal(layout(12, CORNER), *corner_cuts(8.5))
+    assert reason.startswith("action 0: wall 0 is 12.0 m long")
+    assert "0.50 m standing alone (at least 2 m)" in reason
+
+
+def test_row_17_a_gap_running_past_a_wall_end_joins_nothing_beyond_it():
+    # Wall 1's gap reaches 2 m past A, where there is no wall to join.
+    reason = refusal(layout(12, CORNER), *corner_cuts(9.0, 6))
+    assert reason.startswith("action 0: wall 0 is 12.0 m long")
+    assert "0.50 m standing alone (at least 2 m)" in reason
+    got = settled(layout(12, CORNER), *corner_cuts(9.0, 6))
+    assert got[0] == ShortenWall(action="shorten_wall", index=0, end="a", by_m=2.5)
+    assert got[1] == ShortenWall(action="shorten_wall", index=1, end="b", by_m=4.0)
+
+
 def test_a_gap_centred_off_the_wall_is_left_for_the_check_to_refuse():
     (act,) = settled(layout(12), gap(13, 2))
     assert isinstance(act, OpenGap)

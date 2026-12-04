@@ -95,12 +95,12 @@ def test_a_failing_borderline_play_says_but_borderline():
 
 def test_a_clearly_unfair_play_keeps_its_message():
     out = outcome_from_rules([], play(bar(0.43, 0.415, 0.445), MID))
-    assert not out.borderline and "the bots find it unfair: team A wins 43%" in out.message
+    assert not out.borderline and "the bots find it unfair: team A wins 43.0%" in out.message
     assert "borderline" not in out.message
 
 
 def test_a_far_play_is_not_borderline():
-    out = outcome_from_rules([], play(bar(0.34, 0.325, 0.355), MID))
+    out = outcome_from_rules([], play(bar(0.34, 0.325, 0.355), bar(0.3, 0.285, 0.315)))
     assert not out.borderline and "far from fair" in out.message
 
 

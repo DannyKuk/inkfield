@@ -171,11 +171,18 @@ export function laneCaptions(lanes: readonly Lane[]): string[] {
 const percent = (share: number) => `${ratePercent(share)}%`;
 const outOfBand = (rate: number | null): rate is number => rate !== null && (rate < FAIR_BAND[0] || rate > FAIR_BAND[1]);
 
+/** The side a pooled share leans to with its percent, shared by the rule 12 chip and the Bots panel; null in the fair band. */
+export function pooledLean(pooled: number | null | undefined): string | null {
+  if (typeof pooled !== "number" || !outOfBand(pooled)) return null;
+  return pooled > 0.5 ? `leans A, ${percent(pooled)}` : `leans B, ${percent(1 - pooled)}`;
+}
+
 /** Today's bots for the rule 12 chip: the side the pooled share leans to, else the share furthest from even. */
 export function botsShare(today: Pick<TodayPlay, "normal" | "swapped" | "spawn_a_win_rate"> | null | undefined): string | null {
   if (!today) return null;
   const pooled = today.spawn_a_win_rate;
-  if (outOfBand(pooled)) return pooled > 0.5 ? `Bots: leans A, ${percent(pooled)}` : `Bots: leans B, ${percent(1 - pooled)}`;
+  const lean = pooledLean(pooled);
+  if (lean) return `Bots: ${lean}`;
   const normal = today.normal?.a_win_rate ?? null;
   const swapped = today.swapped?.a_win_rate ?? null;
   const worst = [normal, swapped].filter(outOfBand).sort((p, q) => Math.abs(q - 0.5) - Math.abs(p - 0.5))[0];

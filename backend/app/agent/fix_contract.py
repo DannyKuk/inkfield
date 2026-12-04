@@ -90,6 +90,7 @@ class FixRoundAsk(_Model):
     skip: Literal["skip"]
     stop: Literal["stop"]
     retry: Literal["retry"] | None
+    sample: str | None = None  # set by stub rounds only: says the problem is made up
 
     @model_validator(mode="after")
     def _fits_the_round(self) -> Self:
@@ -170,6 +171,7 @@ def fix_round_ask(round_no: int, found: dict[str, Any]) -> dict[str, Any]:
         skip=SKIP,
         stop=STOP,
         retry=RETRY if found["problem"] == "failed" else None,
+        sample=found.get("sample"),
     )
     return ask.model_dump(mode="json")
 

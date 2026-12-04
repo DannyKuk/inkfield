@@ -126,6 +126,8 @@ The two states with no cards are questions too, not errors: the run stays `waiti
 | `no_safe_change` | Nothing in this round improves the map without breaking a rule ("No safe change found in this round") | Skip |
 | `failed` | The round could not finish ("This round couldn't finish"), e.g. a model call failed | Try again (`retry`), Skip |
 
+Stub runs (`FIX_ROUNDS=stub`) send round 3 as a `failed` sample: `question` reads "Sample: this stub round fails on purpose" and `sample` holds a plain line saying no model call failed; Try again gives the cards. Real rounds send `sample: null` and the texts above.
+
 **Progress.** While the round works, `propose_fixes` sends `progress` events with these fields besides `stage` and `progress` (0 to 1 over the whole round, rising). A field that does not fit the phase is null.
 
 | Field | Type | Meaning |

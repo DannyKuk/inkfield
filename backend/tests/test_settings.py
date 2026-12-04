@@ -25,6 +25,7 @@ ENV_NAMES = [
     "FIX_ROUNDS",
     "FIX_MEMORY",
     "SCENE_DRESSING",
+    "USAGE_DASHBOARD",
     "BLENDER_PATH",
     "APP_ENV",
 ]

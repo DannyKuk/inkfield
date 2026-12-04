@@ -22,7 +22,7 @@ Spend per run, expected → actual: X near B 12 requests $0.0082 → 17, $0.0102
 |---|---|---|---|---|---|
 | start | | 1, 2, 3, 5, 9 | 50.2 / 50.7 / 49.7 | 0.7 | |
 | 1 spawns | Move spawn B 13.3 m right and 5.3 m down (3) | 3, 9 | 30.7 / 70.1 / 30.3 | 20.1 | 12 |
-| 2 objective | Move X 0.5 m left and 2.8 m down (3) | 3, 9 | 47.6 / 51.9 / 47.8 | 2.4 | 7 |
+| 2 objective | Move X 0.5 m left and 2.8 m down (1.6 m away from the wall 2.3 m left of X, to keep 2 m clear) (3) | 3, 9 | 47.6 / 51.9 / 47.8 | 2.4 | 7 |
 | 3 obstacles | Shrink the low cover above spawn B to 50%, add a low cover 4 x 0.5 m, 4.8 m from X (1) | 3 | 48.1 / 52.4 / 47.9 | 2.4 | 6 |
 | 4 walls | skipped: no safe change | 3 | same | 2.4 | 7 |
 

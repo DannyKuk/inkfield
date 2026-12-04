@@ -66,7 +66,10 @@ def test_paper_moves_spawn_b_then_x_and_adds_a_cover_but_rule_3_still_fails(tmp_
     assert [round(s * 100, 1) for s in steps[1].shares] == [30.7, 70.1, 30.3]
     # Round 2: three X moves are offered; the first makes the play fair, rules 3 and 9 still fail.
     assert steps[2].approved == steps[2].cards[0]
-    assert steps[2].approved.startswith("Move X 0.5 m left and 2.8 m down")
+    assert (
+        steps[2].approved == "Move X 0.5 m left and 2.8 m down"
+        " (1.6 m away from the wall 2.3 m left of X, to keep 2 m clear)"
+    )
     assert len(steps[2].cards) == 3 and steps[2].fair and not steps[2].goal_met
     assert [round(s * 100, 1) for s in steps[2].shares] == [47.6, 51.9, 47.8]
     # Round 3: a shrunk cover and a new low one fix rule 9; rule 3 still fails and the play is fair.

@@ -78,7 +78,10 @@ def test_the_paper_sample_goes_through_the_fix_rounds_to_the_scene(client: TestC
     ]
     notes = [v["note"] for v in run["versions"]]
     assert notes[1] == "Move spawn B 13.3 m right and 5.3 m down"
-    assert notes[2].startswith("Move X 0.5 m left and 2.8 m down")
+    assert (
+        notes[2] == "Move X 0.5 m left and 2.8 m down"
+        " (1.6 m away from the wall 2.3 m left of X, to keep 2 m clear)"
+    )
     assert (
         notes[3]
         == "Shrink the low cover above spawn B to 50%, add a low cover 4 x 0.5 m, 4.8 m from X"

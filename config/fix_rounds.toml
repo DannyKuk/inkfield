@@ -87,3 +87,6 @@ max_cards = 3  # widest openings first; the step comes back for the rest
 cost = 3.0  # shown on the card, as for a low cover
 short_run_m = 1.0  # a cut border fence drops a shorter run, unless it closes a wall end
 min_cut_m = 4.0  # a cut border fence with less than this left gets no card
+
+[tried]  # the ideas a round shows under "What the agent tried"
+max_listed = 8  # the first ones in the order tried; the rest are a count

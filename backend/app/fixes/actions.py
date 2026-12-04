@@ -21,7 +21,22 @@ _GAP = _CONFIG["open_gap"]
 
 
 class ActionRefused(ValueError):
-    """A proposal that breaks the round rules; the message is the one-line reason."""
+    """A proposal that breaks the round rules; the message is the one-line reason.
+
+    `code` and `plain` (a sentence for the user, shapes named "cover 1") are set where the
+    refusal is raised and only read for the list of tried ideas."""
+
+    def __init__(self, message: str, code: str = "other", plain: str | None = None):
+        super().__init__(message)
+        self.code, self.plain = code, plain
+
+    def __reduce__(self):
+        # A pool worker sends it back pickled; by default __init__ would get the message only.
+        return _action_refused, (str(self), self.code, self.plain)
+
+
+def _action_refused(message: str, code: str, plain: str | None) -> ActionRefused:
+    return ActionRefused(message, code, plain)
 
 
 class _Action(BaseModel):

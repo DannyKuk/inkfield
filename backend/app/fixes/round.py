@@ -7,7 +7,7 @@ from typing import Any
 from app.agent.fix_contract import MAX_OPTIONS, MIN_OPTIONS, Problem, fix_progress
 from app.agent.playtest_stage import is_fair
 from app.fixes.answer import Proposal, RoundLimits
-from app.fixes.cards import card, distinct, rules_of, trimmed
+from app.fixes.cards import card, distinct, label, rules_of, trimmed
 from app.fixes.describe import _action as action_text
 from app.fixes.gap_cover import FILL_ROUND, fillers
 from app.fixes.memo import CallMemo
@@ -15,6 +15,7 @@ from app.fixes.outcome import LAST_ROUND, Outcome, outcome_from_rules
 from app.fixes.propose import ROUND_BUDGET_USD, LlmFor, Proposed, propose, round_spent, round_tag
 from app.fixes.rank import ROUNDS_PER_SIDE, BotProgress, BotRound, Option
 from app.fixes.steps import bots_line, idea_line
+from app.fixes.tried import Played, Tried, listed, reasoned, refused
 from app.layout import Layout
 from app.llm.cost import ledger_for
 from app.rules.base import RuleResult, check
@@ -45,6 +46,8 @@ class FixRound:
     refusals: list[str] = field(default_factory=list)  # the answers' and validation's
     goal_met: bool = False  # an option met the goal on its first play; after call 1: no call 2
     stopped: str | None = None  # why a call ended without an answer
+    tried: list[dict[str, str]] = field(default_factory=list)  # the agent's ideas that made no card
+    tried_more: int = 0  # ideas past the listed ones
 
     @property
     def cost_usd(self) -> float:
@@ -58,6 +61,8 @@ class FixRound:
             "escalation": self.outcome.summary,
             "escalation_details": self.outcome.message,
             "failing": self.outcome.failing_ids,
+            "tried": self.tried,
+            "tried_more": self.tried_more,
         }
 
 
@@ -145,6 +150,7 @@ def run_fix_round(
     refusals: list[str] = []
     earlier: list[dict[str, Any]] = []
     numbered: list[Proposal] = []  # the agent's, over both calls
+    slots: list[Tried | Played] = []  # the agent's ideas in order: refused now, played ranked later
     stopped = None
     held: list[Exception] = []  # a stop met inside a model call, raised once the call is kept
 
@@ -217,9 +223,14 @@ def run_fix_round(
             for p in got.proposals:
                 emit("ideas", _IDEAS[n][1], idea_line(p.actions, before))
             tested = bots.test([p.actions for p in got.proposals], bots_progress(_TESTING[n]))
-            for p, why in zip(got.proposals, tested, strict=True):
+            for i, (p, why) in enumerate(zip(got.proposals, tested, strict=True)):
                 if why:
                     refusals.append(f"{_summary(p.actions)}: {why}")
+                    error = bots.last_refused[i]
+                    if error is not None:
+                        slots.append(refused(before, p.actions, error))
+                else:
+                    slots.append(Played(first + i, label(before, p.actions)))
             if bots.goal_met_from(agent_from):
                 break
             played = (_as_played(bots, first + i) for i in range(len(got.proposals)))
@@ -229,13 +240,15 @@ def run_fix_round(
     if not played_any:
         emit("ideas", 1.0, NOTHING_PLAYED)  # nothing was played: the ideas are all there is
     failing_now = outcome.failing_ids
+    offered = trimmed(distinct(best, failing_now, rules), rules, failing_now)[:MAX_OPTIONS]
     cards = [
         card(i, o, before, failing_now, rules, playtest, round_no < LAST_ROUND)
-        for i, o in enumerate(
-            trimmed(distinct(best, failing_now, rules), rules, failing_now)[:MAX_OPTIONS], 1
-        )
+        for i, o in enumerate(offered, 1)
     ]
     shown = len(cards) >= MIN_OPTIONS
+    tries, more = listed(
+        reasoned(slots, bots, {o.proposal for o in offered}, {o.proposal for o in best})
+    )
     problem: Problem | None = None
     if not shown:
         spent = round_spent(
@@ -257,4 +270,6 @@ def run_fix_round(
         refusals=refusals,
         goal_met=bool(kept) or bots.goal_met_from(agent_from),
         stopped=stopped,
+        tried=tries,
+        tried_more=more,
     )

@@ -512,3 +512,43 @@ def test_a_card_that_fixes_no_rule_says_what_it_improves_and_whether_rounds_rema
             in (option["reason"])
         )
         assert option["reason"].endswith(LATER) == later
+
+
+def tried_codes(out: FixRound) -> list[str]:
+    return [t["code"] for t in out.tried]
+
+
+def test_a_round_with_no_card_keeps_what_it_tried_and_why_in_plain_words(cfg, current, bots):
+    out, _, _ = fix_round(cfg, current, [said(CALL_1), said(CALL_2)])  # nothing improves
+    assert out.problem == "no_safe_change"
+    assert {"too_far", "no_better"} <= set(tried_codes(out))
+    far = next(t for t in out.tried if t["code"] == "too_far")
+    assert far["reason"] == "Refused: spawn B would move 18 m, over the 16 m limit."
+    assert far["idea"].startswith("Move spawn B")
+    for t in out.tried:  # plain words: no rule ids, no cover or wall indices
+        assert not re.search(r"\brules? \d|\b(cover|wall) \d", t["idea"] + t["reason"])
+    ask = fix_round_ask(1, out.found())
+    assert ask["tried"] == out.tried and ask["tried_more"] == out.tried_more == 0
+
+
+def test_an_idea_that_beat_the_map_once_but_not_the_retest_says_so(cfg, current, bots):
+    score, _ = bots
+    score[:] = [lambda layout: (0, 0.5), lambda layout: (5, 0.6)]  # the re-test: no better
+    out, _, _ = fix_round(cfg, current, [said(THREE_GOOD)])
+    assert out.problem == "no_safe_change"
+    assert set(tried_codes(out)) == {"retest_no_better"}
+
+
+def test_an_idea_tested_with_more_failing_rules_than_now_is_worse(cfg, current, bots):
+    score, _ = bots
+    score[:] = [lambda layout: (9, 0.6), None]
+    out, _, _ = fix_round(cfg, current, [said(THREE_GOOD), said(THREE_GOOD)])
+    assert set(tried_codes(out)) == {"worse", "repeat"}  # call 2 asked for the same changes again
+
+
+def test_a_round_with_cards_lists_only_the_ideas_that_made_none(cfg, current, bots):
+    score, _ = bots
+    score[:] = [by_spawn_b, None]
+    out, _, _ = fix_round(cfg, current, [said(CALL_1), said(CALL_2)])
+    assert out.options and "too_far" in tried_codes(out)
+    assert not {o["label"] for o in out.options} & {t["idea"] for t in out.tried}

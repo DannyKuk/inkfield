@@ -130,6 +130,8 @@ The two states with no cards are questions too, not errors: the run stays `waiti
 | `no_safe_change` | Nothing in this round improves the map without breaking a rule ("No safe change found in this round") | Skip |
 | `failed` | The round could not finish ("This round couldn't finish"), e.g. a model call failed | Try again (`retry`), Skip |
 
+Every fix-round question also carries `tried` and `tried_more`: the ideas the agent tried that made no card, so the screen can say why a round found nothing. `tried` is a list of at most 8 objects, in the order tried: `idea` (the change in plain words, as a card would name it), `code` (a short reason code for tests and logs, e.g. `keep_out`, `breaks_rule`, `no_better`; the screen shows `reason`) and `reason` (a plain sentence made by code, e.g. "Refused: the changed cover right of X would sit 3.1 m from X, under the 4 m minimum."). `tried_more` counts the ideas past the 8. Both are empty on a question stored before they existed, and on a round whose first card came from code's own gap fillers.
+
 Stub runs (`FIX_ROUNDS=stub`) send round 3 as a `failed` sample: `question` reads "Sample: this stub round fails on purpose" and `sample` holds a plain line saying no model call failed; Try again gives the cards. Real rounds send `sample: null` and the texts above.
 
 **Progress.** While the round works, `propose_fixes` sends `progress` events with these fields besides `stage` and `progress` (0 to 1 over the whole round, rising). A field that does not fit the phase is null.

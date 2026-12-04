@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import type { FixRoundQuestion } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import fixture from "./fix-round.fixture.json";
@@ -17,6 +17,7 @@ import {
   laneCaptions,
   ruleInfo,
   ruleNames,
+  removedPieces,
   ruleTip,
   sightLines,
   uncoveredParts,
@@ -289,4 +290,45 @@ test("each round has one name, in the loading title too", async () => {
 test("the rule 12 explanation says borderline when the failing play is", () => {
   const near = { fair: false, borderline: true, normal: { a_win_rate: 0.52 }, swapped: { a_win_rate: 0.449 }, spawn_a_win_rate: 0.485 } as never;
   expect(withBotsRule([], near)[0].explanation).toContain("(borderline)");
+});
+
+test("removed pieces: a removed cover and the cut part of a wall, nothing for what stays", () => {
+  const gone = removedPieces(base, with_({ covers: [], walls: [{ a: [0, 0], b: [10, 0] }, { a: [10, 0], b: [10, 3] }] }), [{ action: "remove_cover", index: 0 }]);
+  expect(gone.covers).toEqual([base.covers[0].points]);
+  expect(gone.walls).toHaveLength(1);
+  expect(gone.walls[0].a[1]).toBeCloseTo(3);
+  expect(gone.walls[0].b[1]).toBeCloseTo(8);
+  expect(removedPieces(base, base)).toEqual({ covers: [], walls: [] });
+});
+
+describe("removed pieces by kind of change", () => {
+  const rect = (x0: number, y0: number, x1: number, y1: number) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const cover = (points: number[][], height = "low") => ({ points, height }) as unknown as Layout["covers"][number];
+  const was = with_({ covers: [cover(rect(20, 15, 24, 19))] });
+
+  test("remove_cover draws the whole outline, also inside the crook of another cover", () => {
+    const ell = cover([[10, 10], [30, 10], [30, 14], [14, 14], [14, 30], [10, 30]]);
+    const inCrook = cover(rect(18, 18, 22, 22));
+    const before = with_({ covers: [ell, inCrook] });
+    const gone = removedPieces(before, with_({ covers: [ell] }), [{ action: "remove_cover", index: 1 }]);
+    expect(gone.covers).toEqual([inCrook.points]);
+  });
+
+  test.each([
+    ["shrink", { action: "resize_cover", index: 0, factor: 0.5 }, rect(21, 16, 23, 18), "low"],
+    ["grow", { action: "resize_cover", index: 0, factor: 1.5 }, rect(19, 14, 25, 20), "low"],
+    ["move", { action: "move_cover", index: 0, by: [2, 0] }, rect(22, 15, 26, 19), "low"],
+    ["height", { action: "set_cover_height", index: 0, height: "full" }, rect(20, 15, 24, 19), "full"],
+  ])("%s shows no red", (_name, action, points, height) => {
+    expect(removedPieces(was, with_({ covers: [cover(points, height)] }), [action]).covers).toEqual([]);
+  });
+
+  test("walls: a cut leaves the removed span, a gap stays open", () => {
+    const wall = { a: [10, 0], b: [10, 20] } as Layout["walls"][number];
+    const pieces = [{ a: [10, 0], b: [10, 8] }, { a: [10, 11], b: [10, 20] }] as Layout["walls"];
+    const gone = removedPieces(with_({ walls: [wall] }), with_({ walls: pieces }), [{ action: "open_gap", index: 0 }]);
+    expect(gone.walls).toHaveLength(1);
+    expect(gone.walls[0].a[1]).toBeCloseTo(8);
+    expect(gone.walls[0].b[1]).toBeCloseTo(11);
+  });
 });

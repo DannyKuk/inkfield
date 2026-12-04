@@ -36,12 +36,14 @@ def _pieces(path: list[Pixel], eps: float) -> list[list[Pixel]]:
     return pieces
 
 
-def _wall_runs(skel: np.ndarray, length: float, eps: float) -> tuple[np.ndarray, dict]:
-    """Skeleton pixels on runs at least `length` long (bending under `ANGLE_MAX`), by run."""
+Run = tuple[np.ndarray, float, list[list[Pixel]]]  # direction, length along it, its pieces
+
+
+def _runs(skel: np.ndarray, eps: float) -> list[Run]:
+    """The skeleton's straight pieces joined end to end where they bend under `ANGLE_MAX`."""
     pieces = [p for path in trace_paths(skel) for p in _pieces(path, eps)]
-    runs = np.zeros(skel.shape, np.int32)
     if not pieces:
-        return runs, {}
+        return []
     ends = np.array([[*p[0], *p[-1]] for p in pieces], float).reshape(-1, 2, 2)  # (row, col)
     vec = ends[:, 1] - ends[:, 0]
     norm = np.maximum(np.hypot(vec[:, 0], vec[:, 1]), 1e-9)
@@ -69,14 +71,23 @@ def _wall_runs(skel: np.ndarray, length: float, eps: float) -> tuple[np.ndarray,
     groups: dict[int, list[int]] = {}
     for i in range(len(pieces)):
         groups.setdefault(root(i), []).append(i)
-    directions = {}
+    found = []
     for members in groups.values():
         u = unit[max(members, key=lambda i: norm[i])]
         along = ends[members].reshape(-1, 2) @ u
-        if along.max() - along.min() >= length:
+        found.append((u, float(along.max() - along.min()), [pieces[i] for i in members]))
+    return found
+
+
+def _wall_runs(found: list[Run], shape: tuple[int, ...], length: float) -> tuple[np.ndarray, dict]:
+    """Skeleton pixels on runs at least `length` long, by run."""
+    runs = np.zeros(shape, np.int32)
+    directions = {}
+    for u, span, pieces in found:
+        if span >= length:
             directions[len(directions) + 1] = u
-            for i in members:
-                rows, cols = zip(*pieces[i], strict=True)
+            for piece in pieces:
+                rows, cols = zip(*piece, strict=True)
                 runs[rows, cols] = len(directions)
     return runs, directions
 
@@ -132,16 +143,14 @@ def letter(piece, ink, runs, directions, half, width, eps, marker_limit) -> np.n
     return foot if _holes(closed) or len(free) >= LETTER_ENDS[0] else None
 
 
-def _letters_at(mask, skel, run_min, width, eps, marker_limit) -> np.ndarray | None:
-    """The letters among the ink, when walls are the runs of at least `run_min` px, or None."""
-    runs, directions = _wall_runs(skel, run_min, eps)
+def _letters_at(mask, found_runs, half, run_min, width, eps, marker_limit) -> np.ndarray:
+    """The letters among the ink, when walls are the runs of at least `run_min` px."""
+    runs, directions = _wall_runs(found_runs, mask.shape, run_min)
+    found = np.zeros(mask.shape, bool)
     if not directions:
-        return None
-    dist = cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, 3)
-    half = max(1, round(float(np.median(dist[skel]))) - 1)  # the wall's stroke either side
+        return found
     off = (mask & ~_grow(runs > 0, half + CUT_PX)).astype(np.uint8)
     n, labels, stats, _ = cv2.connectedComponentsWithStats(off, connectivity=8)
-    found = np.zeros(mask.shape, bool)
     pad = 2 * (half + CUT_PX + 4)
     for i in range(1, n):
         x, y, w, h, area = stats[i]
@@ -153,7 +162,7 @@ def _letters_at(mask, skel, run_min, width, eps, marker_limit) -> np.ndarray | N
         got = letter(labels[window] == i, mask[window], *args)
         if got is not None:
             found[window] |= got
-    return found if found.any() else None
+    return found
 
 
 def split_letters(
@@ -166,15 +175,19 @@ def split_letters(
     y0, x0 = max(0, part.y - m), max(0, part.x - m)
     mask = part.mask[y0 : part.y + part.h + m, x0 : part.x + part.w + m]
     skel = skeletonize(mask)
-    # a short wall under a small letter is a wall at the marker size's old share, a big letter's
-    # long strokes are no wall at the limit's: the second run only looks where the first found none
-    shares = dict.fromkeys((WALL_MIN * marker_limit, WALL_MIN * MARKER_MAX))
-    found = None
-    for share in shares:
-        found = _letters_at(mask, skel, share * width, width, eps, marker_limit)
-        if found is not None:
-            break
-    if found is None:
+    found_runs = _runs(skel, eps)
+    # a short wall under a small letter is a wall at the old share, a big letter's long strokes are
+    # no wall at the limit's; the limit's walls are among the old share's, so where both passes find
+    # a letter the one at the limit holds the other, and their union keeps it whole
+    lengths = dict.fromkeys((WALL_MIN * marker_limit * width, WALL_MIN * MARKER_MAX * width))
+    if not any(span >= min(lengths) for _, span, _ in found_runs):
+        return [(part, False)]
+    dist = cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, 3)
+    half = max(1, round(float(np.median(dist[skel]))) - 1)  # the wall's stroke either side
+    found = np.zeros(mask.shape, bool)
+    for length in lengths:
+        found |= _letters_at(mask, found_runs, half, length, width, eps, marker_limit)
+    if not found.any():
         return [(part, False)]
     letters = np.zeros(part.mask.shape, bool)
     letters[y0 : y0 + mask.shape[0], x0 : x0 + mask.shape[1]] = found

@@ -8,7 +8,7 @@ Code: `settle_cuts` and the round check in `app/fixes/actions.py`; the agent's a
 
 A cut is `open_gap` or `shorten_wall`. Each piece of wall it leaves is either **joined** or **alone**:
 
-- **Joined:** the piece touches another wall, within a wall's thickness: the two centre lines come within 0.4 m. Either the piece's kept end sits on another wall (a corner, a T, or the next piece of a wall drawn in pieces), or another wall's end sits on the piece (a T into it), or a wall crosses it. Judged against the other walls as the proposal's other actions leave them: a wall it removes is gone, a wall it shortens or cuts counts by its pieces, a wall it adds counts. Covers don't join: a stub by a crate still stands alone.
+- **Joined:** the piece touches another wall, within a wall's thickness: the two centre lines come within 0.4 m. Either the piece's kept end sits on another wall (a corner, a T, or the next piece of a wall drawn in pieces), or another wall's end sits on the piece (a T into it), or a wall crosses it. Judged against the other walls as the proposal's other actions leave them: a wall it removes is gone, a wall it shortens or cuts counts by its pieces as far as they lie on that wall, a wall it adds counts. A piece joins only a wall or piece at least 2 m long (the alone minimum, user's decision 2026-12-04): two 0.5 m stubs meeting at a corner form a small L that stands alone. Covers don't join: a stub by a crate still stands alone.
 - **Alone:** anything else. Its cut end is always free, so a piece is alone exactly when nothing touches it.
 
 The shortest piece that may stay: **joined 0.5 m** (unchanged: a door next to a corner is normal), **alone 2.0 m** (new, config `wall_piece.alone_min_length_m`). A 3.5 m high wall under 2 m long on its own reads as a post, not a wall, and is no wider than the narrowest passage rule 9 allows.
@@ -21,6 +21,7 @@ What happens to a cut that leaves a shorter piece:
 4. **The opening may pass the gap's 6 m maximum** after a snap (at most 6 + 2 m): it is then a shortening, which has no width cap.
 5. **Variants are not snapped.** A version that moves the gap 1 m and leaves a short piece is refused like any other and not played.
 6. **The agent's check tool refuses, the round snaps.** When the agent checks a cut that leaves a short piece, the tool refuses it with the reason ("... leaves a piece of 0.50 m standing alone (at least 2 m); shorten the wall from that end instead"), so it can propose the shortening itself. An answered proposal that still has one is snapped by code before validation. A gap that runs past the wall's end with its centre on the wall snaps the same way (it was refused before); a gap centred off the wall stays refused.
+7. **Gaps in walls that meet settle together.** Each gap is judged against the other cuts as already settled, and settling repeats until nothing changes (at most once per action: a gap only ever becomes a shortening). The result doesn't depend on the order of the actions. With the 2 m rule for what a piece can join, a stub that settling removes could never have joined anything, so one pass already gives the answer; the repeat is a safeguard.
 
 The prompt still says "pieces left at least 0.5 m": changing it would change every recorded round-4 request. No recording holds a gap or shortening, so the new refusal text changes none of them.
 
@@ -44,3 +45,6 @@ Wall lengths in m; the gap's centre is measured from end a (`at_m`). Minimums: j
 | 12 | 12, both free; variant of row 3 with the gap 1 m nearer a | gap 2 m at 2.0 | 1.0 alone / 9.0 | That version is refused and not played; row 3 plays |
 | 13 | 12, a at a corner that the same proposal shortens 3 m away | gap 2 m at 1.5 | 0.5 alone (3 m from the corner wall) / 9.5 | Snap: shorten from a by 2.5 m |
 | 14 | 12, both free | gap 2 m at 0.5 (runs 0.5 m past end a); or at 11.5, past end b | 0 / 10.5; or 10.5 / 0 | Snap: shorten from that end by 1.5 m (refused before) |
+| 15 | 12, a at the corner with wall 1 (10 m, its end b at the corner) | gap 2 m at 1.5, and wall 1 gap 2 m at 8.8, in either order | 0.5 alone / 9.5; wall 1: 7.8 / 0.2 alone | Snap both: wall 0 shorten from a by 2.5 m, wall 1 from b by 2.2 m (refused before) |
+| 16 | as row 15 | gap 2 m at 1.5, and wall 1 gap 2 m at 8.5, in either order | 0.5 / 9.5; wall 1: 7.5 / 0.5; the two 0.5 m stubs meet at the corner | Snap both: an L of two stubs stands alone. Wall 0 from a by 2.5 m, wall 1 from b by 2.5 m |
+| 17 | as row 15 | gap 2 m at 1.5, and wall 1 gap 6 m at 9.0 (runs 2 m past the corner) | 0.5 alone / 9.5; wall 1: 6.0 / 0 | Snap both: nothing past wall 1's end joins wall 0's stub. Wall 0 from a by 2.5 m, wall 1 from b by 4 m |

@@ -256,6 +256,19 @@ def test_a_short_wall_that_touches_a_long_one_still_joins():
     assert isinstance(settled(layout(12, short), gap(1.5, 2))[0], ShortenWall)
 
 
+@pytest.mark.parametrize("flipped", [False, True])
+def test_a_piece_held_only_through_a_stub_that_goes_is_judged_again(flipped):
+    # Wall 2 holds wall 1's 0.3 m stub at the corner, and through it wall 0's 0.5 m piece.
+    beside = Wall(a=(19.7, 29.6), b=(10.0, 29.6))
+    where = layout(12, CORNER, beside)
+    raw = [gap(1.5, 2), gap(8.7, 2, index=1)]
+    got = {a.index: a for a in settled(where, *(raw[::-1] if flipped else raw))}
+    assert isinstance(got[1], ShortenWall) and got[1].end == "b"
+    assert got[1].by_m == pytest.approx(2.3)
+    assert got[0] == ShortenWall(action="shorten_wall", index=0, end="a", by_m=2.5)
+    check_round(where, 4, list(got.values()))
+
+
 def test_a_gap_centred_off_the_wall_is_left_for_the_check_to_refuse():
     (act,) = settled(layout(12), gap(13, 2))
     assert isinstance(act, OpenGap)

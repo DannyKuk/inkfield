@@ -29,7 +29,7 @@ from app.rules.base import load_rules
 from app.rules.grid import WALL_THICKNESS_M
 
 PROPOSALS = 3
-REASON_CHARS = 160  # model text shown on a card
+REASON_CHARS = 160  # cap on the reason as recorded (never shown on a card)
 DIAGNOSIS_CHARS = 240
 NOTE_CHARS = 240
 MAX_REFUSED = 12  # refusals passed back to the model

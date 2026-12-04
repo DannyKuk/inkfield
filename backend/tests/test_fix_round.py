@@ -1,6 +1,7 @@
 """One fix round end to end on fixed fake model answers and fake bot numbers. No model call."""
 
 import json
+import re
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,7 @@ from langchain_core.language_models import BaseChatModel
 from app.agent.fix_contract import FixProgress, fix_round_ask
 from app.bots import run
 from app.fixes import rank as rank_module
+from app.fixes.card_text import shown
 from app.fixes.round import NOTHING_PLAYED, REUSED, FixRound, run_fix_round
 from app.fixes.steps import asking_line
 from app.layout import Layout
@@ -451,3 +453,21 @@ def test_a_stop_met_while_the_agent_works_still_keeps_its_answer(cfg, current, b
             workers=1,
         )
     assert len(fake.seen) == 2 and memo.get(0) is not None  # both requests were paid and kept
+
+
+def test_a_card_shows_the_chip_sentence_never_the_agents_reason(cfg, current, bots):
+    score, _ = bots
+    score[0] = by_spawn_b
+    reason = "Quokkas juggle lanterns; this alone cannot fix rule 12, it only helps rule 7."
+    odd = answer(
+        proposal(spawn_move("b", 52.7, 18.7), ids=[2, 5], reason=reason),
+        proposal(spawn_move("b", 45.7, 17.7), ids=[12], reason=reason),
+        proposal(spawn_move("b", 52.7, 22.7), ids=[2], reason=reason),
+    )
+    out, _, _ = fix_round(cfg, current, [said(odd)])
+    assert len(out.options) >= 2 and any(o["fixes"] for o in out.options)
+    for option in out.options:
+        assert option["reason"] == shown(option["fixes"])
+        assert not {"quokkas", "alone", "only"} & set(
+            re.findall(r"[a-z]+", option["reason"].lower())
+        )

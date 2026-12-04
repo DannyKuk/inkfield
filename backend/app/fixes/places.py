@@ -3,7 +3,7 @@
 import math
 import re
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 
 from app.layout import Layout, Point
 
@@ -97,44 +97,16 @@ class Places:
         return self.walls[index] if 0 <= index < len(self.walls) else "a wall"
 
     def text(self, text: str) -> str:
-        """`text` with "cover 2", "the covers 1 and 2", "walls 5-7" or "changed wall 9" named by
-        place; "cover 2 m wide" and "cover 1x4 m" are sizes and stay. A capital stays."""
+        """A snap note with "cover 1", "wall 8" and "changed cover 1" named by place."""
 
         def named(m: re.Match[str]) -> str:
-            wall = m.group(3).lower() == "wall"
-            one: Callable[[int], str] = self.wall if wall else self.cover
-            indices = _indices(m.group(5))
-            if indices is None or (m.group(4) and len(indices) < 2):
-                return m.group(0)  # "covers 3 of the spots" is a verb, "walls 5 and 6 m" a size
-            if any(not 0 <= i < len(self.walls if wall else self.covers) for i in indices):
-                return m.group(0)  # "to cover 2 approaches" with no cover 2 is a verb
-            names = [one(i) for i in indices]
-            if m.group(2):
-                names = [n.replace("the ", "the changed ", 1) for n in names]
-            out = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
-            return out[:1].upper() + out[1:] if m.group(0)[:1].isupper() else out
+            shapes = self.walls if m.group(2) == "wall" else self.covers
+            i = int(m.group(3))
+            if i >= len(shapes):
+                return m.group(0)
+            return shapes[i].replace("the ", "the changed ", 1) if m.group(1) else shapes[i]
 
-        return _SHAPES.sub(named, text)
+        return _SHAPE.sub(named, text)
 
 
-_UNIT = r"(?:%|°|x\b|(?:c?m|km|s|metres?|meters?|seconds?|spots?|cells?|of|more|players?|sides?)\b)"
-_SIZE = rf"\s*(?:x\s*\d|[-–]\s*\d+(?:\.\d+)?\s*{_UNIT})"  # "1x4", "0-1 m": a size, no index
-_INDEX = rf"#?\d{{1,3}}(?!\d)(?!\.\d)(?!\s*{_UNIT})(?!{_SIZE})"
-_ITEM = rf"{_INDEX}(?:\s*[-–]\s*{_INDEX})?"
-_SHAPES = re.compile(
-    rf"\b(the\s+)?(changed\s+)?(cover|wall)(s?)\s+"
-    rf"({_ITEM}(?:\s*(?:,\s*(?:and|or)?|and|or|&)\s*{_ITEM})*)",
-    re.IGNORECASE,
-)
-MAX_RANGE = 6  # a longer "covers 1-40" is not expanded
-
-
-def _indices(listed: str) -> list[int] | None:
-    """The indices of "1, 2 and 5-7"; None for a range too long or backwards to spell out."""
-    out: list[int] = []
-    for item in re.split(r"\s*(?:,\s*(?:and|or)?|and|or|&)\s*", listed.strip()):
-        ends = [int(n) for n in re.findall(r"\d+", item)]
-        if len(ends) == 2 and not 0 <= ends[1] - ends[0] < MAX_RANGE:
-            return None
-        out += range(ends[0], ends[-1] + 1)
-    return out
+_SHAPE = re.compile(r"\b(changed\s+)?(cover|wall)\s+(\d{1,3})(?!\d)")

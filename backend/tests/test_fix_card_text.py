@@ -2,10 +2,7 @@
 walls are named by place."""
 
 import json
-import random
-import re
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -47,62 +44,6 @@ def test_every_rule_has_a_short_name():
 
 def test_an_unknown_rule_id_shows_without_a_name():
     assert shown([99]) == "Fixes rule 99."
-
-
-def recorded_reasons() -> list[str]:
-    """Every reason the agent gave in the recorded fixtures."""
-    found: set[str] = set()
-
-    def walk(value: Any) -> None:
-        if isinstance(value, dict):
-            for key, item in value.items():
-                if key == "reason" and isinstance(item, str):
-                    found.add(item)
-                walk(item)
-        elif isinstance(value, list):
-            for item in value:
-                walk(item)
-        elif isinstance(value, str) and value.lstrip().startswith(("{", "[")):
-            try:
-                walk(json.loads(value))
-            except ValueError:
-                pass
-
-    for path in sorted(FIXTURES.rglob("*.json")):
-        walk(json.loads(path.read_text()))
-    return sorted(found)
-
-
-# Words the agent used, recorded and of the kinds the reviews found kept while false
-PLANTED = [
-    "This does not break rule 3 and fixes rule 4.",
-    "It remains a small change that fixes rule 7.",
-    "Moving B fixes rule 4 and does not touch rule 12.",
-    "A wall alone should fix rule 8.",
-    "This move produced a fair playtest.",
-    "Moves X toward A to reduce the large arrival-time gap; rule 11 remains unresolved.",
-    "Shrinking cover 1 opens the passage, though spawns stay one-sided.",
-    "Moves X west, which evened the walks.",
-]
-
-
-def test_the_shown_text_holds_none_of_the_agents_words():
-    reasons = recorded_reasons() + PLANTED
-    assert len(reasons) > 100
-    rng = random.Random(590)
-    failing = [1, 2, 3, 4, 5, 7, 8, 9, 11, 12]
-    code_words = {"fixes", "rule", "rules", "and"}
-    for names in rule_names().values():
-        code_words |= set(re.findall(r"[a-z]+(?:'[a-z]+)?", names.lower()))
-    for reason in reasons:
-        agent = set(re.findall(r"[a-z]+(?:'[a-z]+)?", reason.lower())) - code_words
-        for _ in range(4):
-            chips = [i for i in failing if rng.random() < 0.4]
-            text = shown(chips)
-            words = set(re.findall(r"[a-z]+(?:'[a-z]+)?", text.lower()))
-            assert not words & agent, (reason, chips, text)
-            numbers = [int(n) for n in re.findall(r"(\d+) \(", text)]
-            assert numbers == chips and (text == "" if not chips else text.endswith(")."))
 
 
 # --- The card ---------------------------------------------------------------------------------
@@ -237,31 +178,23 @@ def test_the_sample_maps_give_every_cover_and_wall_its_own_name():
 @pytest.mark.parametrize(
     ("text", "shown"),
     [
-        ("shrinking cover 0 helps", "shrinking the low cover right of X helps"),
-        ("covers 0 and 1", "the low cover right of X and the full cover above spawn A"),
-        ("covers 0-1", "the low cover right of X and the full cover above spawn A"),
-        ("2.7 m off changed cover 1", "2.7 m off the changed full cover above spawn A"),
-        ("a wall 4 m from X, cover 2 m wide", "a wall 4 m from X, cover 2 m wide"),
-        ("a full cover 1 x 4 m", "a full cover 1 x 4 m"),
-        ("cover 9 and wall 3", "cover 9 and wall 3"),
-        ("covers 1 and 9", "covers 1 and 9"),
-        ("a wall to cover 2 approaches", "a wall to cover 2 approaches"),
-        ("wall 0 by 2 m", "the wall above X by 2 m"),
-        ("covers 1-40", "covers 1-40"),
-        ("the screen covers 3 of the spots", "the screen covers 3 of the spots"),
-        ("walls 5 and 6 m long", "walls 5 and 6 m long"),
-        ("a wall to cover 2 spots", "a wall to cover 2 spots"),
-        ("cover #0 and wall #0", "the low cover right of X and the wall above X"),
-        ("Move the cover 0 left.", "Move the low cover right of X left."),
-        ("Cover 0 blocks the lane.", "The low cover right of X blocks the lane."),
         (
-            "The covers 0 and 1 stay.",
-            "The low cover right of X and the full cover above spawn A stay.",
+            "2.7 m off cover 0, to keep 2 m clear",
+            "2.7 m off the low cover right of X, to keep 2 m clear",
         ),
-        ("a cover 1x4 m", "a cover 1x4 m"),
-        ("a cover 0-1 m high", "a cover 0-1 m high"),
+        (
+            "1.5 m away from changed cover 1, to keep 2 m clear",
+            "1.5 m away from the changed full cover above spawn A, to keep 2 m clear",
+        ),
+        ("3 m off wall 0, to keep 2 m clear", "3 m off the wall above X, to keep 2 m clear"),
+        (
+            "1 m off changed wall 0; 2 m away from spawn B",
+            "1 m off the changed wall above X; 2 m away from spawn B",
+        ),
+        ("cover 9 and wall 3", "cover 9 and wall 3"),
+        ("off the new cover at (3, 4)", "off the new cover at (3, 4)"),
     ],
 )
-def test_text_names_covers_and_walls_by_place(text, shown):
+def test_a_snap_note_names_covers_and_walls_by_place(text, shown):
     places = Places(layout([square(33.5, 20), square(5, 16.5, "full")], [((20, 16), (40, 16))]))
     assert places.text(text) == shown

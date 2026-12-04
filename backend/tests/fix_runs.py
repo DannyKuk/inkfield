@@ -42,6 +42,7 @@ class Step:
     cards: list[str] = field(default_factory=list)
     borderline: bool = False  # the playtest after the round could have said the opposite
     card_borderline: list[bool] = field(default_factory=list)  # per card of the round
+    card_texts: list[tuple[list[int], str]] = field(default_factory=list)  # (fixes, reason)
     approved: str | None = None
     problem: str | None = None
     requests: int = 0
@@ -103,6 +104,7 @@ async def _fix_run(layout, settings, may_start, say, memory) -> FixRun:
             calls = [c for c in runner.calls.calls(run_id) if c.tag == round_tag(n)]
             step.cards = [o["label"] for o in ask["options"]]
             step.card_borderline = [o["borderline"] for o in ask["options"]]
+            step.card_texts = [(o["fixes"], o["reason"]) for o in ask["options"]]
             step.approved = best["label"] if best and choice == best["id"] else None
             step.problem = ask["problem"]
             step.requests, step.cost_usd = len(calls), sum(c.cost_usd for c in calls)

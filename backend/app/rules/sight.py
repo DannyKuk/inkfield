@@ -206,6 +206,35 @@ class Sight:
         seen[placed] = self._visible_from(origin, self.stand_off.points(targets[placed]))
         return seen
 
+    def visible_pairs(self, starts: np.ndarray, ends: np.ndarray) -> np.ndarray:
+        """(n,) bool: can starts[k] and ends[k] see each other? Same answer as `visible`."""
+        starts, start_ok = self._standing(starts)
+        ends, end_ok = self._standing(ends)
+        seen = start_ok & end_ok
+        sx, sy, ex, ey = starts[:, 0], starts[:, 1], ends[:, 0], ends[:, 1]
+        for poly in self.full_covers:
+            seen &= ~point_in_polygon(ex, ey, poly) & ~point_in_polygon(sx, sy, poly)
+        lo, hi = np.minimum(starts, ends), np.maximum(starts, ends)
+        for c, d, radius in self._segments:
+            reach = radius + EDGE_TOLERANCE_M
+            near = seen & (hi[:, 0] >= min(c[0], d[0]) - reach)
+            near &= lo[:, 0] <= max(c[0], d[0]) + reach
+            near &= hi[:, 1] >= min(c[1], d[1]) - reach
+            near &= lo[:, 1] <= max(c[1], d[1]) + reach
+            k = np.flatnonzero(near)
+            if k.size:
+                seen[k] = ~_sight_hits((sx[k], sy[k]), ex[k], ey[k], c, d, radius)
+        return seen
+
+    def _standing(self, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """(points, placed): snapped and stood off as `visible_from` does its targets."""
+        points = np.asarray(points, dtype=np.float64).reshape(-1, 2)
+        if self.grid is None:
+            return self.stand_off.points(points), np.ones(len(points), bool)
+        points, placed = self.grid.standing_points(points)
+        points[placed] = self.stand_off.points(points[placed])
+        return points, placed
+
     def _visible_from(self, origin: Point, targets: np.ndarray) -> np.ndarray:
         targets = np.asarray(targets, dtype=np.float64).reshape(-1, 2)
         tx, ty = targets[:, 0], targets[:, 1]

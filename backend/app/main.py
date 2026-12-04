@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.agent.runs import PipelineRunner
-from app.api import events, runs
+from app.api import events, runs, usage
 from app.api.checks import CheckPool
 from app.api.drivers import RunDrivers
 from app.api.errors import UnhandledErrorMiddleware, register_errors
@@ -46,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_errors(app)
     app.include_router(runs.router)
     app.include_router(events.router)
+    app.include_router(usage.router)
 
     @app.get("/health")
     def health() -> dict[str, str]:

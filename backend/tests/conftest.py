@@ -10,6 +10,9 @@ os.environ["MODEL_MODE"] = "replay"
 os.environ.pop("FIX_ROUNDS", None)  # the stub round unless a test asks for the real one
 os.environ["FIX_MEMORY"] = "off"  # no store, no model, unless a test builds its own memory
 os.environ.pop("SCENE_DRESSING", None)  # no props unless a test asks for them
+os.environ["LANGSMITH_TRACING"] = "false"  # no trace leaves a test, whatever .env says
+for _name in ("LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING", "LANGSMITH_TRACING_V2"):
+    os.environ.pop(_name, None)
 
 XDIST_WORKERS = int(os.environ.get("PYTEST_XDIST_WORKER_COUNT", "0"))
 

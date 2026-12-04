@@ -6,7 +6,7 @@ import sqlite3
 import time
 import uuid
 from collections.abc import AsyncIterator, Callable
-from contextlib import aclosing, asynccontextmanager, closing
+from contextlib import ExitStack, aclosing, asynccontextmanager, closing
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -26,6 +26,7 @@ from app.agent.state import LayoutVersion, PipelineState
 from app.agent.trace import Outcome, StageLog, StageRun
 from app.layout import Layout
 from app.llm.cost import CallStore
+from app.llm.tracing import run_tracing
 from app.memory.service import FixMemory
 from app.settings import Settings, get_settings
 
@@ -439,6 +440,7 @@ class PipelineRunner:
         stage: str | None = None
         running: _Running | None = None
         where = _Where()
+        tracing = ExitStack()
         try:
             run, snap = await self._truth(run_id, running=False)
             self._fits(run, snap, graph_input)
@@ -446,9 +448,10 @@ class PipelineRunner:
             where.follow(snap.values)
             if isinstance(graph_input, dict):
                 where.follow(graph_input)
+            traced = tracing.enter_context(run_tracing(self.settings or get_settings(), run_id))
             stream = self.graph.astream(
                 graph_input,
-                _config(run_id),
+                {**_config(run_id), **traced},
                 stream_mode=["updates", "custom", "tasks"],
                 durability="sync",  # checkpoint written before the next step: SIGKILL-safe
                 version="v2",
@@ -496,6 +499,7 @@ class PipelineRunner:
                     log.exception("could not trace the cancelled stage of run %s", run_id)
             raise
         finally:
+            tracing.close()
             self._active.discard(run_id)
             self.history.wake_all()  # a cancel stores no event: followers look again, see no driver
         run = await self.view(run_id)

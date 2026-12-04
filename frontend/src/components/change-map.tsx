@@ -5,7 +5,7 @@ import { WALL_M } from "@/components/map-shapes";
 import { RemovedCover, RemovedWall } from "@/components/removed-shapes";
 import type { Point } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
-import { diffLayouts, uncoveredParts, type Lane, type LayoutDiff, type MarkerKey } from "@/lib/fix-round";
+import { diffLayouts, removedPieces, uncoveredParts, type Lane, type LayoutDiff, type MarkerKey } from "@/lib/fix-round";
 
 const LABELS: Record<MarkerKey, string> = { spawn_a: "A", spawn_b: "B", objective: "X" };
 const pointsAttr = (points: readonly Point[]) => points.map(([x, y]) => `${x},${y}`).join(" ");
@@ -38,6 +38,7 @@ export function ChangeMap({
           unit={unit}
           lanes={view === "before" ? lanes : []}
           markers={Object.values(before.markers) as Point[]}
+          goneCovers={removedPieces(before, after).covers}
         />
       }
     />
@@ -50,6 +51,7 @@ function ChangeOutline({
   unit,
   lanes,
   markers,
+  goneCovers,
 }: {
   view: "before" | "after";
   diff: LayoutDiff;
@@ -57,6 +59,8 @@ function ChangeOutline({
   lanes: readonly Lane[];
   /** Where A, B and X stand now: a line ending there gets no dot over the letter. */
   markers: readonly Point[];
+  /** The cover area nothing on the new map stands on. */
+  goneCovers: readonly (readonly Point[])[];
 }) {
   const ring = unit / 12;
   const line = unit / 90;
@@ -162,8 +166,8 @@ function ChangeOutline({
 
       {ghost && (
         <g data-kind="removed">
-          {gone.covers.map((cover, i) => (
-            <RemovedCover key={`c${i}`} points={cover.points} line={line} />
+          {goneCovers.map((points, i) => (
+            <RemovedCover key={`c${i}`} points={points} line={line} />
           ))}
           {/* Only what no new wall covers, so an opened gap stays open. */}
           {gone.walls

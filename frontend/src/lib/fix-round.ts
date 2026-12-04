@@ -312,11 +312,67 @@ function optionsReady(question: Loose): boolean {
   );
 }
 
-/** The pieces a fix takes away, as footprints to draw: cover outlines and the parts of removed walls no new wall covers. */
+const polygonArea = (points: readonly Point[]) =>
+  Math.abs(points.reduce((sum, [x, y], i) => sum + x * points[(i + 1) % points.length][1] - points[(i + 1) % points.length][0] * y, 0)) / 2;
+
+function convexHull(points: readonly Point[]): Point[] {
+  const sorted = [...points].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const cross = (o: Point, a: Point, b: Point) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list: Point[]) => {
+    const out: Point[] = [];
+    for (const p of list) {
+      while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop();
+      out.push(p);
+    }
+    out.pop();
+    return out;
+  };
+  return [...half(sorted), ...half([...sorted].reverse())];
+}
+
+/** The part of `subject` on one side of the line a to b (inside: left of it). */
+function clipHalf(subject: readonly Point[], a: Point, b: Point, inside: boolean): Point[] {
+  const side = (p: Point) => ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) * (inside ? 1 : -1);
+  const out: Point[] = [];
+  subject.forEach((p, i) => {
+    const q = subject[(i + 1) % subject.length];
+    const [sp, sq] = [side(p), side(q)];
+    if (sp >= 0) out.push(p);
+    if (sp >= 0 !== sq >= 0) {
+      const t = sp / (sp - sq);
+      out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+    }
+  });
+  return out;
+}
+
+const MIN_GONE_M2 = 0.05;
+
+/** What of a removed cover no cover on the new map stands on (convex hulls): nothing for a height change or a growth, the leftover for a shrink or a move. */
+export function uncoveredCover(removed: Cover, kept: readonly Cover[]): Point[][] {
+  let pieces: Point[][] = [removed.points as Point[]];
+  for (const cover of kept) {
+    const hull = convexHull(cover.points as Point[]);
+    if (hull.length < 3) continue;
+    pieces = pieces.flatMap((piece) => {
+      const rest: Point[][] = [];
+      let within = piece;
+      for (let i = 0; i < hull.length && within.length >= 3; i++) {
+        const [a, b] = [hull[i], hull[(i + 1) % hull.length]];
+        rest.push(clipHalf(within, a, b, false));
+        within = clipHalf(within, a, b, true);
+      }
+      return rest.filter((r) => r.length >= 3 && polygonArea(r) > MIN_GONE_M2);
+    });
+  }
+  return pieces;
+}
+
+/** The pieces a fix takes away, as footprints to draw: the cover area and the wall parts nothing on the new map stands on. */
 export function removedPieces(before: Layout, after: Layout): { covers: Point[][]; walls: Wall[] } {
   const diff = diffLayouts(before, after);
   return {
-    covers: diff.removedCovers.map((c) => c.points as Point[]),
+    covers: diff.removedCovers.flatMap((c) => uncoveredCover(c, after.covers)),
     walls: diff.removedWalls.flatMap((w) => uncoveredParts(w, diff.addedWalls)),
   };
 }

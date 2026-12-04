@@ -12,6 +12,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   Shape,
+  ShapeUtils,
   Sprite,
   SpriteMaterial,
   Vector2,
@@ -319,8 +320,9 @@ export function buildRemovedPieces(removed: { covers: readonly (readonly Point[]
       const [nx, nz] = points[(i + 1) % points.length];
       edges.push(x, lift, z, nx, lift, nz);
     });
-    for (let i = 1; i < points.length - 1; i++) {
-      for (const [x, z] of [points[0], points[i], points[i + 1]]) fill.push(x, lift, z);
+    const contour = points.map(([x, z]) => new Vector2(x, z));
+    for (const triangle of ShapeUtils.triangulateShape(contour, [])) {
+      for (const i of triangle) fill.push(points[i][0], lift, points[i][1]);
     }
   }
   const group = new Group();

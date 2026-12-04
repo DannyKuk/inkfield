@@ -454,7 +454,7 @@ test("with onShowOnMap each card has a Show on map button that hands over its Af
   expect(buttons).toHaveLength(round1.options.length);
   fireEvent.click(buttons[1]);
   const second = round1.options[1];
-  expect(onShowOnMap).toHaveBeenCalledWith({ id: second.id, label: second.label, layout: second.after }, 2);
+  expect(onShowOnMap).toHaveBeenCalledWith({ id: second.id, label: second.label, layout: second.after, before: second.before }, 2);
   unmount();
   show(round1);
   expect(screen.queryByRole("button", { name: "Show on map" })).not.toBeInTheDocument();

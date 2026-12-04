@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import type { FixRoundQuestion } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import fixture from "./fix-round.fixture.json";
@@ -299,4 +299,28 @@ test("removed pieces: a removed cover and the cut part of a wall, nothing for wh
   expect(gone.walls[0].a[1]).toBeCloseTo(3);
   expect(gone.walls[0].b[1]).toBeCloseTo(8);
   expect(removedPieces(base, base)).toEqual({ covers: [], walls: [] });
+});
+
+describe("removed cover area", () => {
+  const rect = (x0: number, y0: number, x1: number, y1: number): [number, number][] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const area = (pieces: [number, number][][]) =>
+    pieces.reduce((sum, p) => sum + Math.abs(p.reduce((a, [x, y], i) => a + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * y, 0)) / 2, 0);
+  const cover = (points: [number, number][], height: "low" | "full" = "low") => ({ points, height }) as unknown as Layout["covers"][number];
+
+  test("a height change leaves nothing red", () => {
+    const was = with_({ covers: [cover(rect(20, 15, 24, 19))] });
+    expect(removedPieces(was, with_({ covers: [cover(rect(20, 15, 24, 19), "full")] })).covers).toEqual([]);
+  });
+
+  test("a cover that grows leaves nothing red", () => {
+    const was = with_({ covers: [cover(rect(20, 15, 24, 19))] });
+    expect(removedPieces(was, with_({ covers: [cover(rect(19, 14, 26, 21))] })).covers).toEqual([]);
+  });
+
+  test("a shrink leaves the lost strip red, and a move leaves the old spot minus the overlap", () => {
+    const was = with_({ covers: [cover(rect(20, 15, 24, 19))] });
+    expect(area(removedPieces(was, with_({ covers: [cover(rect(20, 15, 22, 19))] })).covers)).toBeCloseTo(8);
+    expect(area(removedPieces(was, with_({ covers: [cover(rect(22, 15, 26, 19))] })).covers)).toBeCloseTo(8);
+    expect(area(removedPieces(was, with_({ covers: [cover(rect(40, 15, 44, 19))] })).covers)).toBeCloseTo(16);
+  });
 });

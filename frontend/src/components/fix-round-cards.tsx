@@ -264,7 +264,7 @@ export function FixRoundCards({
                     onPoint={point}
                     onApprove={() => onAnswer(option.id)}
                     onShowOnMap={
-                      onShowOnMap && (() => onShowOnMap({ id: option.id, label: option.label, layout: option.after }, i + 1))
+                      onShowOnMap && (() => onShowOnMap({ id: option.id, label: option.label, layout: option.after, before: option.before }, i + 1))
                     }
                   />
                 </li>

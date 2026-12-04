@@ -201,6 +201,17 @@ describe("buildRemovedPieces", () => {
     expect(fill.geometry.getAttribute("position").getY(0)).toBeGreaterThan(0);
   });
 
+  test("a concave cover is filled without covering its notch", () => {
+    const ell: [number, number][] = [[0, 0], [6, 0], [6, 2], [2, 2], [2, 6], [0, 6]];
+    const fill = buildRemovedPieces({ covers: [ell], walls: [] }, "#c2181d")!.getObjectByName("removed_fill") as Mesh;
+    const p = fill.geometry.getAttribute("position");
+    let area = 0;
+    for (let i = 0; i < p.count; i += 3) {
+      area += Math.abs((p.getX(i + 1) - p.getX(i)) * (p.getZ(i + 2) - p.getZ(i)) - (p.getX(i + 2) - p.getX(i)) * (p.getZ(i + 1) - p.getZ(i))) / 2;
+    }
+    expect(area).toBeCloseTo(20);
+  });
+
   test("nothing removed, nothing drawn", () => {
     expect(buildRemovedPieces({ covers: [], walls: [] }, "#c2181d")).toBeNull();
   });

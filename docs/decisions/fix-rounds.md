@@ -704,7 +704,7 @@ Follow-up: [#620](fix-card-dedupe.md): after the re-test, a card that only adds 
 - From how much the versions disagree, the share gets a **likely range**. A range that holds 45% or 55% makes the play **borderline**, like a [#587](#a-share-near-the-fair-line-says-borderline-587) bar.
 - Measured: v2 stays unfair, v3 (today 50.5% "fair") reads **borderline** at 55.8%, the paper and digital samples stay fair.
 
-Code: `nudged`, `arenas` and `likely_range` in `app/bots/playtest.py` (a result carries each version's wins as `versions` and the range as `spawn_a_likely`; the playtest stage adds its batches' versions), `is_borderline_range` beside `is_borderline` in `app/agent/playtest_stage.py`; cards send `spawn_a_likely`, and the frontend's `likelyTip` words the hover. The app's `run` gives the spike's numbers exactly. Tests: `test_bots_spread.py` (the table, the nudges, the range, v2 and v3), `test_borderline.py` (the made-up rows), `fix-round.test.ts` and `fix-round-cards.test.tsx`.
+Code: `nudged`, `arenas` and `likely_range` in `app/bots/playtest.py` (a result carries each version's wins as `versions` and the range as `spawn_a_likely`; the playtest stage adds its batches' versions), `is_borderline_range` beside `is_borderline` in `app/agent/playtest_stage.py`; cards send `spawn_a_likely`, and the frontend's `likelyTip` words the hover. The app's `run` gives the spike's numbers exactly (on paper X stays in version 10, not 9, on the placement's grid; every round plays the same). Tests: `test_bots_spread.py` (the table, the nudges, the range, v2 and v3), `test_borderline.py` (the made-up rows), `fix-round.test.ts` and `fix-round-cards.test.tsx`.
 
 ### The spread
 

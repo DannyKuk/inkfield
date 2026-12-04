@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     fix_rounds: Literal["stub", "luna"] = "stub"  # stub: fixture options, no model call or bots
     fix_memory: Literal["on", "off"] = "on"  # approved fixes kept locally; off without the model
     scene_dressing: Literal["off", "luna"] = "off"  # off: the scene has no props, no model call
+    langsmith_tracing: bool = False  # true (and a key): runs are traced to LangSmith
+    langsmith_api_key: SecretStr | None = None
+    langsmith_project: str = "inkfield"
+    langsmith_endpoint: str | None = None  # None: LangSmith's default (US) endpoint
     blender_path: Path | None = None  # None: use `blender` from PATH
     app_env: Literal["development", "test", "production"] = "development"
     data_dir: Path = Field(default_factory=default_data_dir)  # uploads etc.; never inside the repo

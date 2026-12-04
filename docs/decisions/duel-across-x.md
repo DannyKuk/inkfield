@@ -1,6 +1,6 @@
-# No long duel across X (proposed, #634)
+# No long duel across X (#634)
 
-**Status (2026-12-04): proposed, waiting for the user's OK.** No code yet. Bots only, no model calls.
+**Decided (2026-12-04), confirmed by the user on 2026-12-04:** build it as a second check inside rule 8, pass at 2 m or less, suggest, no upper edge, main way only. Success means the far duel is gone and fights move to X; the top-2 kill-spot share may stay high. No code yet. Measured with bots only, no model calls.
 
 **Short version:**
 
@@ -126,13 +126,13 @@ Digital's two busiest spots are one duel across X at a median of 21 m, so the bo
 - **Small leftover views (3–7 m) from a screen** keep only 8–9 % far across X: for the bots that is mostly broken already. The rule still fails them. Whether a player would use the gap the bots miss is a guess, not measured. That is the cost of the strict 2 m line (question 2).
 - **Spawn B −6, −6 passes but still has 35 % far across X:** B's flank, anchor and support bots keep using the old corridor, which is now B's second way. This rule looks at the main way only (question 4).
 
-## Open questions (for the user)
+## Choices (user's answers, 2026-12-04)
 
-1. **New rule or part of rule 8?** A new rule 13 changes the rule list, so every recorded Luna fix-round request misses once: about 65 requests, ~$0.05 to record again, as #628 measured. #628's draft also asks for number 13. As a second check in rule 8 ("No extreme sightlines"), the list stays the same, but rule 8's text and result change on recorded maps, so some recordings may miss too (not checked here). **Recommended: a second check inside rule 8.** It is about what you can see, and rule 8's fixes (screens) are what fixes it.
-2. **How strict: pass at 2 m or less (recommended), at 0 m, or at 5 m?** 2 m matches the issue: a cover that only moves the duel still fails. 5 m would also pass the screens that left 3–5 m (the bots barely use those views), but the copies with a spawn move or X move at 6–7 m are the real duel.
-3. **Upper edge: none (recommended), or stop at 40 m and leave longer lines to rule 8?** Without an edge the same map can fail both rules on one line. With one, a 45 m duel only gets rule 8's general text.
-4. **Main way only (recommended for now), or also each team's second way (#628)?** The spawn B move passes, yet B's flankers still duel from the old corridor. Checking second ways needs #628's rule first.
-5. **Kind: suggest (recommended) or must?** Passing moves fights to X, but it doesn't spread them and doesn't make a map fair, and every sample map but paper fails today.
+1. **Part of rule 8**, not a new rule 13. It is about what you can see, and rule 8's fixes (screens) fix it. Which recordings miss is measured offline before any paid re-record.
+2. **Pass at 2 m or less.** A cover that only moves the duel still fails.
+3. **No upper edge.** A map can fail rule 8's long-line check and this check on the same line, each with its own text.
+4. **Main way only** for now. Second ways need #628's rule first (the spawn B move passes while B's flankers keep the old corridor).
+5. **Suggest.** Passing moves fights to X but neither spreads them nor makes a map fair, and every sample map but paper fails today.
 
 ## Limits
 

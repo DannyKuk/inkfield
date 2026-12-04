@@ -145,9 +145,23 @@ Code: `app/rules/duel.py` (the measure), called by rule 8 (`rule_sightlines.py`)
 - **The number stays the longest line** (metres, against 40 m), whichever check fails. Every reader of rule 8's number compares it before and after a fix and calls it the longest sight line (the fix cards, the `rule_check` tool's "was"), so it must not switch meaning between two maps. The duel's metres are in the sentence.
 - **The place:** the long line's two ends, as before, unless only the duel fails; then the longest duel line (A's end first). The map and the fix cards draw two points as a dashed line, so the place stays two points. The two stretches are in the measure (`Duel.stretches`, one spot per metre in view) but not in the result: three or more points would be drawn as a badge each, and the cards' sight-line lane needs exactly two.
 
+**What the fix agent sees:** the map text shows rule 8's number and place but no explanation, as for every rule. The `rule_check` tool's reply gives the explanation, cut at 200 characters, so the duel sentence (219 characters alone) loses its advice: "...longest line..." is the last it reads. Not changed here; raising the cut changes recorded requests, so it waits for the re-record decision.
+
 **Spots every 0.5 m (every route-ground cell), not 1 m.** At 1 m the values moved by up to 2 m and flipped two screen copies (3 → 2 m and 4 → 2 m). At 0.5 m the built check gives exactly the prototype's numbers on all 28 maps. It is fast enough: only lines that add a metre of walk to a team are tested for sight, all at once with numpy, and blocked lines drop out as soon as one wall blocks them.
 
-**Speed** (CPU time, one map at a time, grids built; the whole check's budget is 200 ms): SPEED_NUMBERS
+**Speed:** the duel check adds 0 to 6 ms to a whole check, which stays far inside its 200 ms budget.
+
+| Map | Duel check | Whole check, without → with it |
+|---|---|---|
+| whiteboard-round-3 | 6 ms | 50 → 53 ms |
+| whiteboard-sketch | 7 ms | 32 → 38 ms |
+| arena | 9 ms | 35 → 41 ms |
+| digital-sketch | 3 ms | 29 → 31 ms |
+| paper-sketch | 2 ms | 50 → 50 ms |
+| busy random map, 100 / 150 walls (rule 8 alone) | 14 / 26 ms | rule 8 11 → 26 ms / 22 → 49 ms |
+| the band map at the size caps (wall clock) | about 1.1 s | 13.5 → 14.6 s (the cap test allows 15 s) |
+
+CPU time, best of 5, under the machine-wide test lock; the 28 case maps take 2 to 20 ms. The rules now share the walk fields from both spawns and X (rule 4 used to build the same three), and pair sight drops a line as soon as one blocker hides it. The band map is the slow case: 3,206 × 10,676 approach spots, 296,000 lines across X, 163,000 tested. Rule 8's busy-map speed limits went from 4× and 8× to 8× and 14× the reference workload to cover both checks.
 
 ## Limits
 

@@ -251,7 +251,7 @@ def test_identical_walks_are_the_same_answer_and_the_first_route_wins_the_tie():
 # --- speed -----------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("n_walls, limit", [(100, 4), (MAX_WALLS, 8)])
+@pytest.mark.parametrize("n_walls, limit", [(100, 8), (MAX_WALLS, 14)])
 def test_rule8_is_fast_on_a_busy_map(n_walls, limit):
     layout = random_map(n_walls, 1)
     rule = load_rules()[8]
@@ -260,5 +260,6 @@ def test_rule8_is_fast_on_a_busy_map(n_walls, limit):
     seconds, result = best_cpu_seconds(rule, lambda: ctx, runs=5)
     print(f"\nrule 8 on {n_walls} walls: {seconds * 1000:.0f} ms (longest line {result.value} m)")
     assert result.value is not None
-    # idle: about 2x (100 walls) and 3.5x (150 walls) a fixed Python workload run just now
+    # idle, a fixed Python workload run just now: the long line about 2x (100 walls) and 4x
+    # (150 walls), the duel check about 2.5x and 4.5x more
     assert seconds < limit * reference_seconds()

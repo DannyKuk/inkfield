@@ -1,15 +1,17 @@
-"""Rule 8: no extreme sightlines along the main routes."""
+"""Rule 8: no extreme sightlines along the main routes, and no far duel across X."""
 
 import math
 
 import numpy as np
 
 from app.rules.base import RuleContext, RuleResult, rule
+from app.rules.duel import Duel, duel
 from app.rules.rays import Bounds, Scene, longest_line
 from app.rules.route_guard import route_problem
 from app.rules.routes import Route
 
 NAME = "No extreme sightlines"
+DUEL_PASSES = "The two ways to X don't see each other across X from far away."
 
 
 def map_bounds(ctx: RuleContext) -> Bounds:
@@ -55,15 +57,35 @@ def sightlines(ctx: RuleContext) -> RuleResult:
             worst = (found, name)
     (length, start, end), name = worst
     length = round(length, 1)
-    passed = length <= limit
-    if passed:
-        text = (
-            f"No open line along the routes to X is longer than {limit:g} m "
-            f"(longest: {length:.1f} m)."
-        )
-    else:
-        text = (
+    far, duel_cfg = duel(ctx, cfg["duel"]), cfg["duel"]
+    long_ok, duel_ok = length <= limit, far.value <= duel_cfg["max_view_m"]
+    texts = []  # each failing check says why; passing, both say so
+    if not long_ok:
+        texts.append(
             f"The walk from spawn {name} to X has a clear line of sight {length:.1f} m long; "
             f"keep it under {limit:g} m."
         )
-    return RuleResult(8, NAME, cfg["type"], passed, length, float(limit), "m", text, [start, end])
+    if not duel_ok:
+        texts.append(duel_text(far, duel_cfg))
+    if not texts:
+        texts = [
+            f"No open line along the routes to X is longer than {limit:g} m "
+            f"(longest: {length:.1f} m).",
+            DUEL_PASSES,
+        ]
+    # the value stays the longest line; the place is the duel's line when only the duel fails
+    where = list(far.longest) if long_ok and not duel_ok else [start, end]
+    passed = long_ok and duel_ok
+    return RuleResult(
+        8, NAME, cfg["type"], passed, length, float(limit), "m", " ".join(texts), where
+    )
+
+
+def duel_text(far: Duel, cfg: dict) -> str:
+    seen = far.seen_m
+    return (
+        f"Both teams' ways to X see each other across X from {cfg['min_line_m']:g} m or more "
+        f"(A for {seen['A']:g} m of its walk, B for {seen['B']:g} m, "
+        f"longest line {far.longest_m:.1f} m). Fights start there, far from X. "
+        "Hide one way from the other near X, with a full cover or a wall."
+    )

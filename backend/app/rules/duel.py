@@ -77,9 +77,9 @@ def _candidates(a: Ground, b: Ground, x: Point, cfg: dict) -> tuple[np.ndarray, 
         dy = b.spots[None, :, 1] - pa[:, None, 1]
         wx, wy = x[0] - pa[:, None, 0], x[1] - pa[:, None, 1]
         d = np.hypot(dx, dy)
-        along = dx * wx + dy * wy  # X's foot on the line lies between its ends
-        ok = (d >= cfg["min_line_m"]) & (along >= 0) & (along <= d * d)
-        ok &= np.abs(dx * wy - dy * wx) <= cfg["across_m"] * d
+        t = np.clip((dx * wx + dy * wy) / np.maximum(d * d, 1e-12), 0.0, 1.0)  # nearest to X
+        ok = d >= cfg["min_line_m"]
+        ok &= np.hypot(t * dx - wx, t * dy - wy) <= cfg["across_m"]
         i, j = np.nonzero(ok)
         found.append((start + i, j, d[i, j]))
     return tuple(np.concatenate(v) for v in zip(*found, strict=True))

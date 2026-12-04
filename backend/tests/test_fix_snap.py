@@ -32,6 +32,7 @@ X_NEAR_B_2 = X_NEAR_B.model_copy(
 )
 COVER_BY_X = {"action": "add_cover", "centre": [46.0, 26.0], "size": [3.0, 3.0], "height": "full"}
 WALL_BY_B = {"action": "add_wall", "a": [45.4, 22.5], "b": [45.8, 25.1]}
+WALL_3M_BY_B = {"action": "add_wall", "a": [49.6, 20.0], "b": [52.6, 20.0]}
 CURRENT = {"normal": {"a_win_rate": 0.5}, "swapped": {"a_win_rate": 0.5}, "spawn_a_win_rate": 0.5}
 _CHECKS: dict[str, list] = {}
 
@@ -199,12 +200,15 @@ def test_a_spot_refusal_survives_a_pool_worker():
     assert (back.marker, back.name, back.shape) == (err.marker, err.name, err.shape)
 
 
-@pytest.mark.parametrize("case", ["spawn on a cover", "cover near X", "wall near B"])
+@pytest.mark.parametrize(
+    "case", ["spawn on a cover", "cover near X", "wall near B", "3 m wall near B"]
+)
 def test_variants_of_a_snap_pass_its_guards_and_the_note_is_the_whole_shift(case):
     layout, round_no, raw = {
         "spawn on a cover": (PAPER, 1, spawn("b", [58.0, 20.0])),
         "cover near X": (PAPER, 3, COVER_BY_X),
         "wall near B": (PAPER_4, 4, WALL_BY_B),
+        "3 m wall near B": (PAPER_4, 4, WALL_3M_BY_B),
     }[case]
     actions, err = refused_by(layout, round_no, raw)
     with BotRound(layout, round_no, CURRENT, results(layout), workers=1) as bots:
@@ -221,6 +225,18 @@ def test_variants_of_a_snap_pass_its_guards_and_the_note_is_the_whole_shift(case
             assert note.startswith(f"{round(dist((58.0, 20.0), acts[0].to), 1):g} m")
     if case == "wall near B":  # a shorter wall would stand alone under 2 m, a longer one fails
         assert vary == []
+    if case == "3 m wall near B":  # snapped 1.03 m; a wall's length change is no shift
+        assert got.note == "1 m away from spawn B, to keep 4 m clear"
+        shifts = sorted(got.shift(0, acts) for acts, _, _ in vary)
+        assert shifts == pytest.approx([0.5099, 1.0296, 1.0296], abs=1e-3)
+        # The nearer end moved 0.51 m but the middle 0.64 m: the shift is the nearer end's.
+        shorter = next(a for a, _, _ in vary if dist(a[0].a, a[0].b) == pytest.approx(2.0))
+        assert dist(snap_module.spot(got.asked[0]), snap_module.spot(shorter[0])) > 0.6
+        assert (
+            sorted(notes)
+            == ["0.5 m away from spawn B, to keep 4 m clear"]
+            + ["1 m away from spawn B, to keep 4 m clear"] * 2
+        )
 
 
 def test_the_search_stops_at_its_counts(monkeypatch):
@@ -264,15 +280,23 @@ def test_on_a_large_map_nothing_snaps_and_refused_variants_come_back_from_the_po
     assert (57.5, 29.1) not in played.values()  # the variant 1 m up, refused
 
 
-@pytest.mark.parametrize("b_y", [34.0, 33.0])
-def test_a_snap_never_leaves_a_one_metre_wall_standing_alone(b_y):
-    # A 1 m return on a 2 m wall, too near spawn B.
-    markers = {"spawn_a": (5.0, 55.0), "spawn_b": (35.0, b_y), "objective": (60.0, 50.0)}
+def lone_return_beside_b(b_x: float) -> Layout:
+    """A 1 m return off the end of a 2 m wall, with spawn B east of it."""
+    markers = {"spawn_a": (5.0, 55.0), "spawn_b": (b_x, 30.5), "objective": (60.0, 50.0)}
     wall = Wall(a=(34.0, 30.0), b=(36.0, 30.0))
-    where = Layout(version=1, size_m=(80.0, 60.0), walls=[wall], covers=[], markers=markers)
-    got = attempt(where, 4, {"action": "add_wall", "a": [35.0, 30.0], "b": [35.0, 31.0]})
-    if b_y == 34.0:  # moved 1.2 m along itself it still touches the wall
-        (moved,) = snapped(got).actions
-        assert dist(moved.a, moved.b) == pytest.approx(1.0) and moved.b[1] == pytest.approx(29.8)
-    else:  # the only spots clear of B leave it alone, which the round refuses
-        assert isinstance(got, str)
+    return Layout(version=1, size_m=(80.0, 60.0), walls=[wall], covers=[], markers=markers)
+
+
+RETURN_BY_B = {"action": "add_wall", "a": [35.0, 30.0], "b": [35.0, 31.0]}
+
+
+def test_a_snap_keeps_a_one_metre_wall_joined():
+    # Clear of B at x = 34.4, still on the wall's end.
+    (moved,) = snapped(attempt(lone_return_beside_b(38.4), 4, RETURN_BY_B)).actions
+    assert moved.a == pytest.approx((34.2, 30.0)) and moved.b == pytest.approx((34.2, 31.0))
+
+
+def test_a_snap_never_leaves_a_one_metre_wall_standing_alone():
+    # Clear of B needs x <= 33.4, 0.6 m off the wall's end: every such spot leaves the return alone.
+    got = attempt(lone_return_beside_b(37.5), 4, RETURN_BY_B)
+    assert got == OUT_OF_BUDGET, got

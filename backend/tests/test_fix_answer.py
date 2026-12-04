@@ -530,6 +530,8 @@ def test_prompt_names_the_joined_and_alone_wall_piece_minimums():
     piece = "pieces left at least 0.5 m where they touch another wall, 2 m standing alone"
     assert f"- shorten_wall (index, end, by_m): cost 5; {piece}" in request
     assert f"- open_gap (index, at_m, width_m): cost 5; width 1-6 m, {piece}" in request
+    (add_wall,) = (line for line in request.splitlines() if line.startswith("- add_wall"))
+    assert add_wall.endswith("length 1-12 m, 2 m standing alone")
 
 
 def test_prompt_passes_refusals_back_as_single_lines():

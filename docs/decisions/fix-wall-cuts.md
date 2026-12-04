@@ -88,6 +88,7 @@ An existing 30 m wall runs along y = 0. "Joined" is what the cut rule's code (`_
 | 13 | 1.6 m, on the free end of a wall the same proposal opens a gap in, leaving a 1.5 m stub | the stub | alone once the stub goes | The cut settles first: the stub, held only by a 1.6 m wall, goes with the gap. Then the new wall stands alone and is lengthened to 2 m |
 | 14 | as 13, but the new wall is 2.0 m | the stub | the stub is held, the wall is 2 m | As asked: an L of 1.5 + 2 m |
 | 15 | a variant of a lone 2.5 m new wall with one end 1 m in (1.5 m), or of a lengthened 2 m wall (1 m) | nothing | alone | That version is refused and not played; the original plays |
+| 16 | wall 1 (12 m) shortened to a 1.5 m stub at its free end, and a new 1.6 m wall on that end | the stub, held only by a 1.6 m wall | the stub alone | Refused as asked: the cut is judged against the new wall as drawn, so lengthening it to 2 m never rescues the shortening (follows from the order above) |
 
 ### Recorded runs
 

@@ -194,6 +194,23 @@ def test_row_13_the_order_of_the_actions_does_not_change_the_result():
     assert one == [two[1], two[0]]
 
 
+def test_a_shortening_that_leaves_a_stub_is_judged_against_the_new_wall_as_drawn():
+    # The 1.6 m wall would be lengthened to 2 m and hold the stub; lengthening never rescues a cut.
+    where = layout(STUB)
+    short = {"action": "shorten_wall", "index": 1, "end": "a", "by_m": 10.5}
+    new = wall((42.0, 40.0), (42.0, 41.6))
+    assert "leaves a piece of 1.50 m standing alone" in refusal(where, short, new)
+    tools = FixTools(where, 4)
+    assert tools.rule_check(json.dumps([short, new])).startswith("refused")
+    raw = {
+        "diagnosis": "d",
+        "proposals": [{"actions": [short, new], "rule_ids": [9], "reason": "A screen (rule 9)."}],
+    }
+    got = check_answer(4, where, raw)
+    assert got.proposals == []
+    assert "leaves a piece of 1.50 m standing alone" in got.refusals[0]
+
+
 def test_row_14_a_two_metre_wall_holds_the_stub_and_both_stay_as_asked():
     where = layout(STUB)
     new = wall((42.0, 40.0), (42.0, 42.0))

@@ -259,8 +259,9 @@ def _check_proposal(
     fix = f"proposal {n} ({_summary(actions)})"
     typed = None
     try:
-        typed = settle_new_walls(layout, settle_cuts(layout, parse_actions(round_no, actions)))
-        check_round(layout, round_no, typed)
+        cuts = settle_cuts(layout, parse_actions(round_no, actions))
+        typed = settle_new_walls(layout, cuts)
+        check_round(layout, round_no, typed, drawn=cuts)
     except ActionRefused as err:
         log.refusals.append(f"{fix}: {err}")
         log.dropped += _dropped(actions, typed, err)

@@ -460,11 +460,16 @@ def _check_new_wall(layout: Layout, i: int, act: AddWall, actions: list[FixActio
     )
 
 
-def check_round(layout: Layout, round_no: int, actions: list[FixAction]) -> None:
+def check_round(
+    layout: Layout,
+    round_no: int,
+    actions: list[FixAction],
+    drawn: list[FixAction] | None = None,
+) -> None:
     """Refuse unless 1-3 actions, each of the round's own kind, name existing covers and walls.
 
     One proposal changes a wall or cover at most once, and no wall piece or new wall ends up too
-    short.
+    short. Cuts are judged against `drawn` (the same actions with the new walls as drawn).
     """
     if not 1 <= len(actions) <= MAX_ACTIONS:
         raise ActionRefused(f"a proposal is 1 to {MAX_ACTIONS} actions")
@@ -496,7 +501,7 @@ def check_round(layout: Layout, round_no: int, actions: list[FixAction]) -> None
             changed[kind, act.index] = i
         if isinstance(act, ShortenWall | OpenGap):
             try:
-                _check_cut(layout, act, actions)
+                _check_cut(layout, act, drawn or actions)
             except ValueError as err:
                 raise ActionRefused(
                     f"action {i}: {err}", "short_piece", "it would leave a piece of wall too short"

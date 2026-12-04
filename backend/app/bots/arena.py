@@ -4,7 +4,7 @@ import copy
 import math
 from collections import Counter
 from dataclasses import dataclass
-from functools import cached_property
+from functools import cached_property, partial
 
 import numpy as np
 from scipy.sparse.csgraph import dijkstra
@@ -48,7 +48,9 @@ class Arena:
 
     `counts` from a layout with mostly the same walls and covers make the openness map faster,
     with the same answers. `offset`: the layout is the drawing moved by it on a sheet a cell larger
-    (see `placed`); ground and probes then follow the drawing's own sheet."""
+    (see `placed`); ground and probes then follow the drawing's own sheet. `probes`: what each
+    openness probe sees, shared by arenas of the same walls and covers that differ only in the
+    markers; a probe on free ground sees the same there."""
 
     def __init__(
         self,
@@ -56,10 +58,12 @@ class Arena:
         config: Config | None = None,
         counts: OpenCounts | None = None,
         offset: Point | None = None,
+        probes: dict[Point, np.ndarray] | None = None,
     ):
         self.layout = layout
         self.offset = offset or (0.0, 0.0)
         self._counts = counts
+        self._probes = probes
         base = Grid.from_layout(layout)
         self.rows, self.cols = base.shape
         self.drawn_shape = (self.rows - 1, self.cols - 1) if offset is not None else base.shape
@@ -94,6 +98,7 @@ class Arena:
         self._cover_near: dict[int, np.ndarray] = {}
         self._in_cover: dict[tuple[int, int], bool] = {}
         self._prepare()
+        self._probes = None  # only the build reads it
 
     def swapped(self) -> Arena:
         """The same ground with the teams' spawns swapped; shares the sight cache."""
@@ -232,6 +237,8 @@ class Arena:
         seen = self.sight.visible_cells
         if self._counts is not None and (diff := self._counts.diff(self.sight)) is not None:
             seen = lambda origin: self._counts.visible(origin, self.sight, diff)  # noqa: E731
+        elif self._probes is not None:
+            seen = partial(_seen_once, self._probes, seen)
         vis = np.zeros((self.rows, self.cols))
         for origin in origins:
             vis += seen(origin)
@@ -285,6 +292,13 @@ class Arena:
             return int(views[k]) + 3 * self.cover[c] - 4 * self.open[c]
 
         return cand[max(range(len(cand)), key=score)]
+
+
+def _seen_once(kept: dict[Point, np.ndarray], see, origin: Point) -> np.ndarray:
+    seen = kept.get(origin)
+    if seen is None:
+        seen = kept[origin] = see(origin)
+    return seen
 
 
 def placed(layout: Layout, offset: Point) -> Layout:

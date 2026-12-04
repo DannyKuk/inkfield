@@ -178,8 +178,9 @@ def arenas(layout: Layout, counts: OpenCounts | None = None) -> list[Arena]:
     if not placeable(layout):
         return [Arena(layout, counts=counts)]
     n = len(PLACEMENTS)
+    probes: list[dict] = [{} for _ in PLACEMENTS]  # a placement's versions share their probes
     return [
-        Arena(placed(v, PLACEMENTS[k % n]), offset=PLACEMENTS[k % n])
+        Arena(placed(v, PLACEMENTS[k % n]), offset=PLACEMENTS[k % n], probes=probes[k % n])
         for k, v in enumerate(nudged(layout))
     ]
 

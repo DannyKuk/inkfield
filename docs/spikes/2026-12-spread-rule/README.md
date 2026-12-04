@@ -59,5 +59,6 @@ Row today 61.7, 57.9, 55.3, 47.2, 48.3 → spread 65.1, 58.3, 56.6, 53.0, 49.5. 
 
 - `spread.py`: one map, X optionally moved first, any K, spread, seeds and table seeds; one JSON line per run.
 - `summary.py`, `ranges.py`, `outcome.py`: the tables above. `build_time.py`: arena build times.
+- `round_time.py` (`results/round-time.txt`, added with the app's code): a whole fix round's time on the busy map, main's `app` against the branch's (the app shares a placement's openness probes between its 4 versions).
 
 Run from `backend/` with `PYTHONPATH=$PWD uv run python ../docs/spikes/2026-12-spread-rule/<script> …` (add `:$PWD/../docs/spikes/2026-12-spread-rule` to `PYTHONPATH` for `build_time.py`).

@@ -1,0 +1,8 @@
+load { 10.40 11.93 11.28 }
+main:   busy band, placeable=True: 18 options, round 41.6 s, of it bots 21.2 s
+load { 10.05 11.64 11.20 }
+branch: busy band, placeable=True: 18 options, round 53.3 s, of it bots 33.3 s
+load { 8.40 10.90 10.95 }
+main:   busy band, placeable=True: 18 options, round 43.4 s, of it bots 23.5 s
+load { 8.34 10.35 10.73 }
+branch: busy band, placeable=True: 18 options, round 55.1 s, of it bots 34.4 s

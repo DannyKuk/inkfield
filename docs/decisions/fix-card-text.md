@@ -1,46 +1,38 @@
-# Fix cards: the reason agrees with the card, shapes named by place
+# Fix cards: chips say the fixes, shapes named by place
 
-**Decided (2026-12-03, #590).** Found in a live walkthrough: a card said "objective movement alone is unlikely to correct rule 12" under a "Fixes 12" chip; cards cited rule 11, which no card fixed; cards said "cover 2". Code now checks the agent's reason against the option's measured results, and names covers and walls by place. The agent's prompt and map text are unchanged (indices are what its actions name), so recorded answers stay valid.
+**Decided (2026-12-03, #590; the text rule changed 2026-12-04).** Found in a live walkthrough: a card said "objective movement alone is unlikely to correct rule 12" under a "Fixes 12" chip; cards cited rule 11, which no card fixed; cards said "cover 2". The card's text now says which rules it fixes only from its chips, and names covers and walls by place. The agent's prompt and map text are unchanged (indices are what its actions name), so recorded answers stay valid.
 
-## The reason is checked against the card: the blunt rule
+## Chips speak, the agent describes
 
-Code: `app/fixes/card_text.py`, called from `cards.card()` after the re-test, on the card's own numbers.
+Code: `app/fixes/card_text.py`, called from `cards.card()` after the re-test.
 
-**The user chose a blunt rule (2026-12-03), after two failed reviews.** The first version read word order: a claim part and a denial part, result words against keep words, citations taken out of a clause. Every review found phrasings it read wrongly ("This does not break rule 3 and fixes rule 4.", "It cannot hurt rule 3 and should produce a fair playtest."). The card's chips already show what the option fixed and what still fails, so the reason doesn't need to say it: a clause about a rule may stay only when it can't be wrong.
+**The user chose this rule (2026-12-04) after three failed reviews** of rules that read the agent's citations and claims ("rule 4", "(4, 7)", "#7", "4-7", "falls short of", ...). Every review found a phrasing read wrongly. Now no citation is read:
 
-- **Fixed.** A rule fails now and holds on the option (12: the re-test is fair): the card's chips (must rules and 12) and the suggest rules it clears (they have no chip, but their lines show; see [fix-card-lines](fix-card-lines.md)).
-- **Clauses.** The reason is cut into sentences, then clauses at `;`, `, but`, `, though`, `, while`, `, yet`, and a dash. A bare tail ("; rules 11 and 12") stays with the clause before it.
-- **A clause touches rule N** when it cites it: "rule 4", "rules 4, 7 and 12", "Rule 11:", or a bracket of rule ids only ("(4, 7)"). A number followed by a unit is not an id ("rule 2, 16 m further"), "(48, 16.8)" is not a bracket of ids, and a pair after a place word ("to (10, 8)", at, toward, near, from, by, of, between, in, on) is a point. It **touches rule 12** too when it uses fairness words: fair, unfair, even(s), balance(d), imbalance, one-sided, win rate/share/split/skew, advantage, disadvantage, the losing or winning side.
-- **Denial and hedge words:** not and every "n't", no, never, nor, neither, cannot, unlikely, alone, remain(s), still, only, partly, partial(ly), limited, insufficient, fail(s) to.
-- **The rule.** A clause that touches no rule stays, unless it has a doubt word and another clause of its sentence touches a rule ("... reduce A's win advantage, but does not fully fix them": "them" are rules). A clause that touches rules stays only when every rule it touches is fixed and it has no denial or hedge word; otherwise it goes whole. Nothing is cut out of a clause. True denials ("rule 8 remains unresolved") and keeps ("it preserves rule 3") go too: that is accepted, the chips say it.
+1. The text ends with the chip sentence, made by code from the card's `fixes`: "Fixes rule 12.", "Fixes rules 1, 2 and 5."; nothing when the option fixes nothing.
+2. Before it, the agent's reason gives only descriptive clauses. It is cut into sentences, then at `;`, `:`, `, but`, `, though` / `although` / `while` / `whereas` / `yet`, `, which`, a comma before an -ing word (", addressing ...") and a spaced dash. A clause goes when it has: the word rule (any form), `#` and a digit, a bracket of only numbers, commas, dots, dashes, slashes, and / or / to / & ("(11)", "(3, 9)", "(4-7)"; a point "(10, 8)" goes too, accepted), a fair-play word (fair, unfair, even(s), evenly, uneven, balance, imbalance, unbalanced, one-sided, win rate / share / split, advantage, disadvantage, the losing or winning side), or no word at all (a stray "7.").
+3. **Any doubt or hedge word anywhere in the reason drops all of it**; only the chip sentence shows. The words: not, n't, no, never, nor, neither, cannot, unlikely, alone, remain(s), still, only, partly, partial(ly), limited, insufficient, fail(s/ed/ure), barely, hardly, short of, worsen(s), may, might, could, perhaps, possibly, try / tries / tried / trying, aim(s), hope(s), should, likely, probably.
+4. Kept clauses each start with a capital and end with a full stop (a kept ", which ..." starts "This ..."). The tail code adds to a reason that cites no rule (" (rules 9, 11)") is a sentence of its own and goes. Covers and walls are named by place before the check; the description is cut at a space to fit 240 characters with the chip sentence.
 
-| Clause | Fixed | Result |
+Fair-play words go even when 12 is a chip: the chip says it. True statements ("rule 8 remains unresolved") go too: the chips and lines say it.
+
+| Reason | Chips | Shown |
 |---|---|---|
-| "Add low cover near X to address its lack of cover (rule 4)." | 4 | stays |
-| the same | nothing | goes |
-| "Add cover at X and mirror cover on B's side to address rules 4, 7 and 12." | 4 and 12 | goes (7 isn't fixed) |
-| "objective movement alone is unlikely to correct rule 12" (the walkthrough) | 12 | goes |
-| the same | nothing | goes |
-| "should reduce the travel-time gap (rule 11)" (the walkthrough's rule 11) | nothing | goes |
-| "This fixes rule 3." | nothing (3 never failed) | goes |
-| "it preserves rules 3, 5, and 11" | nothing | goes |
-| "This does not break rule 3 and fixes rule 4." | 4 | goes (3 isn't fixed, and "not") |
-| "It doesn't move the spawns and fixes rule 4." | 4 | goes ("doesn't") |
-| "It remains a small change that fixes rule 7." | 7 | goes ("remains") |
-| "It cannot hurt rule 3 and should produce a fair playtest." | 3 and 12 | goes ("cannot") |
-| "This move produced a fair playtest." | nothing | goes (fair touches 12) |
-| the same | 12 | stays |
-| "to reduce A's win advantage" | 12 / nothing | stays / goes |
-| "A wall alone should fix rule 8." | 8 | goes ("alone") |
-| "rule 8 remains unresolved" | 4 and 7 | goes |
-| "A small move toward X helps B; it cannot replace the missing mirrored cover." | any | stays (no clause touches a rule) |
-| "reduces A's win advantage but does not fully fix them" | 12 | the first clause stays; "does not fully fix them" goes (a doubt next to a clause about a rule) |
-| "Moves B to (10, 8) to shorten the walk to X." | nothing | stays: (10, 8) is a point |
-| "Aims at rule 2 (Spawns can't see each other)", code's reason for an answer without one | 2 | goes ("can't" in the rule's name) |
+| "Targets rule 12. It is unlikely to fully fix it." | 12 | "Fixes rule 12." ("unlikely") |
+| "Moving X closer to B, but objective movement alone is unlikely to correct rule 12." (the walkthrough) | 12 | "Fixes rule 12." |
+| "Fixes rule #7." | none | "" |
+| "Fixes rules 4-7." | 4 | "Fixes rule 4." |
+| "It barely fixes rule 4." / "It falls short of rule 12." | 4 / none | "Fixes rule 4." / "" |
+| "It may also help the fairness problem in rule 12." | 12 | "Fixes rule 12." ("may") |
+| "Moves X toward A to reduce the large arrival-time gap; rule 11 remains unresolved." | 12 | "Fixes rule 12." ("remains") |
+| "Move B east to increase separation and break the spawn-to-spawn sightline, addressing rules 1, 2 and 5." | 1, 2, 5 | "Move B east to increase separation and break the spawn-to-spawn sightline. Fixes rules 1, 2 and 5." |
+| "These two screens interrupt the long diagonal sightline; this targets rule 8." | 12 | "These two screens interrupt the long diagonal sightline. Fixes rule 12." |
+| "Rule 11: moving B a little north is a small adjustment." | none | "Moving B a little north is a small adjustment." |
+| "Shrinking cover 1 opens the passage. (rules 9, 11)" (the code's tail) | 9 | "Shrinking the low cover right of spawn B opens the passage. Fixes rule 9." |
+| "Move B slightly toward the middle to reduce A's win advantage." | 12 | "Fixes rule 12." (a fair-play word) |
+| "Moves B to (10, 8) to shorten the walk to X." | none | "" (a bracket of numbers) |
+| "Adds a wall, which blocks the long lane (8)." | 8 | "Adds a wall. Fixes rule 8." |
 
-After the cut, a sentence that lost its first clause starts with a capital ("It " is added before "will", "cannot", "does" and the like), and one that lost its last clause ends with a full stop. When nothing is left, the reason is made from the chips ("Fixes rules 4 and 12."), or is empty when the card fixes nothing; the card then shows no reason line (its "Fixes no rule" line says it).
-
-Over the 188 recorded reasons, three random outcomes each (each failing rule fixed with chance 0.4), 328 of 564 end empty: most of the agent's reasons cite a rule the option did not fix, or hedge. The card then shows its chips, or "Fixes rule N.". A test runs the same sweep over every recorded reason plus the reviews' planted ones, and reads what is shown with its own plain rules, not the code's: a rule number that is not fixed, fairness words while 12 is not fixed, or a doubt word next to a rule is a failure.
+A test reads every recorded reason plus planted ones from the reviews, with random chips, by its own word lists: the shown text has no rule word outside the chip sentence, that sentence names exactly the chips, no fair-play word unless 12 is a chip, and no doubt or hedge word.
 
 ## Covers and walls by place
 
@@ -57,7 +49,7 @@ A shape's place is seen from the nearest marker (spawn A, spawn B, X; a tie goes
 | a cover with `fence` | the low fence left of spawn A |
 | a wall whose nearest point to X is 4 m above it | the wall above X (a wall's tie: its middle, "the wall at (40, 12)") |
 | a diagonal: 5 m right and 5 m up from spawn A | the low cover above-right of spawn A |
-| an index not on the map | a cover / a wall |
+| an index not on the map ("to cover 2 approaches" with no cover 2) | unchanged in text; "a cover" / "a wall" in a label |
 | "cover 2 m wide", "a 2 m wall 4 m from X", "a full cover 1 x 4 m" | unchanged: a size, not an index |
 | "the screen covers 3 of the spots", "walls 5 and 6 m long", "to cover 2 spots" | unchanged: a plural needs a list, and a count of spots or cells is no index |
 | "cover #2" | named like "cover 2" |

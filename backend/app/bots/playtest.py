@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass
 
 import numpy as np
 
-from app.bots.arena import SPAWN_CLEAR_CELLS, Arena, OpenCounts, placed
+from app.bots.arena import SPAWN_CLEAR_CELLS, Arena, OpenCounts, on_drawn_sheet, placed
 from app.bots.sim import RoundResult, play_round
 from app.layout import Layout
 from app.rules.grid import CELL_M, Grid
@@ -148,24 +148,30 @@ def _cleared(grid: Grid, bad: np.ndarray, p) -> set[tuple[int, int]]:
 def nudged(layout: Layout) -> list[Layout]:
     """The map's VERSIONS versions. A marker stays at its drawn spot in a version when its nudge
     would leave the sheet, or its cleared square would open a wall, cover or off-map cell the
-    drawn spot's square doesn't."""
-    grid = Grid.from_layout(layout)
+    drawn spot's square doesn't, both on the grid of the placement the version plays at."""
     w, h = layout.size_m
-    bad = grid.blocked | ~map_area(layout, grid)
     m = layout.markers
     drawn = {name: getattr(m, name) for name in _NUDGED}
-    squares = {name: _cleared(grid, bad, p) for name, p in drawn.items()}
+    sheets = []
+    for off in PLACEMENTS:
+        there = placed(layout, off)
+        grid = Grid.from_layout(there)
+        bad = grid.blocked | ~map_area(there, grid) | ~on_drawn_sheet(grid, off)
+        squares = {name: _cleared(grid, bad, getattr(there.markers, name)) for name in _NUDGED}
+        sheets.append((off, grid, bad, squares))
     out = []
-    for table in NUDGES:
+    for k, table in enumerate(NUDGES):
+        off, grid, bad, squares = sheets[k % len(PLACEMENTS)]
         update = {}
         for name, (dx, dy) in zip(_NUDGED, table, strict=True):
             x, y = drawn[name]
             p = (x + dx, y + dy)
+            q = (p[0] + off[0], p[1] + off[1])
             if (
                 0 <= p[0] < w
                 and 0 <= p[1] < h
-                and not bad[grid.cell_of(p)]
-                and _cleared(grid, bad, p) <= squares[name]
+                and not bad[grid.cell_of(q)]
+                and _cleared(grid, bad, q) <= squares[name]
             ):
                 update[name] = p
         out.append(layout.model_copy(update={"markers": m.model_copy(update=update)}))

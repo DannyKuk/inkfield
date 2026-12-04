@@ -22,6 +22,7 @@ from app.bots.playtest import (
 )
 from app.fixes.outcome import goal_misses
 from app.layout import Layout
+from app.rules.grid import Grid
 from tests.test_bots_objective import box
 from tests.test_bots_sim import load
 
@@ -99,14 +100,30 @@ def test_a_nudge_off_the_sheet_stays_at_the_drawn_spot():
     assert np.allclose(x, np.array([15.25, 10.25]) + NUDGES[:, 0])
 
 
-def test_a_nudge_whose_cleared_square_would_open_a_wall_stays_at_the_drawn_spot():
-    # X's 7 x 7 cleared cells end at x = 17.0 m; the wall's cells start there
-    layout = box((30.5, 20.5), walls=[((17.3, 5.0), (17.3, 15.5))])
-    x = np.array([v.markers.objective for v in nudged(layout)])
-    toward = NUDGES[:, 0, 0] >= 0.25  # into the next cell column: its square reaches the wall
-    assert toward.sum() == 4
-    assert np.allclose(x[toward], layout.markers.objective)
-    assert np.allclose(x[~toward], np.array(layout.markers.objective) + NUDGES[~toward, 0])
+WALLED = {
+    # X's 7 x 7 cleared cells end near a wall, and the spawns near the outline
+    "wall at 17.3": (lambda: box((30.5, 20.5), walls=[((17.3, 5.0), (17.3, 15.5))]), 12),
+    "wall at 13.3": (lambda: box((30.5, 20.5), walls=[((13.3, 5.0), (13.3, 15.5))]), 12),
+    "paper": (lambda: load("paper"), 6),
+}
+
+
+@pytest.mark.parametrize("name", WALLED)
+def test_no_version_opens_a_wall_or_cover_the_drawn_spots_dont(name):
+    make, stays = WALLED[name]
+    layout = make()
+    drawn = {}
+    for k, a in enumerate(arenas(layout)):
+        off = PLACEMENTS[k % 4]
+        if off not in drawn:  # the drawn markers' arena at the same placement
+            there = placed(layout, off)
+            drawn[off] = Grid.from_layout(there).blocked & ~Arena(there, offset=off).blocked
+        opened = Grid.from_layout(a.layout).blocked & ~a.blocked
+        assert not (opened & ~drawn[off]).any(), f"version {k}"
+    kept = sum(
+        getattr(v.markers, m) == getattr(layout.markers, m) for v in nudged(layout) for m in MARKERS
+    )
+    assert kept == stays  # of 48: the others move
 
 
 def test_the_versions_play_at_the_placements_in_turn():

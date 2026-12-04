@@ -69,7 +69,7 @@ class Arena:
         self.drawn_shape = (self.rows - 1, self.cols - 1) if offset is not None else base.shape
         outside = ~map_area(layout, base, config)
         if offset is not None:
-            outside |= ~self._on_drawn_sheet(base)
+            outside |= ~on_drawn_sheet(base, self.offset)
         blocked = base.blocked | outside  # True = cannot stand there
         self.cover = _cover_mask(layout, base)  # True = next to low cover
         self.spawn = {
@@ -107,13 +107,6 @@ class Arena:
         other.lanes = {"A": self.lanes["B"], "B": self.lanes["A"]}
         other.static_path_m = {"A": self.static_path_m["B"], "B": self.static_path_m["A"]}
         return other
-
-    def _on_drawn_sheet(self, grid: Grid) -> np.ndarray:
-        """(rows, cols) bool: cell centres on the drawing's own grid, moved by the offset."""
-        rows, cols = self.drawn_shape
-        x = grid.centres[..., 0] - self.offset[0]
-        y = grid.centres[..., 1] - self.offset[1]
-        return (x >= 0) & (x < cols * grid.cell_m) & (y >= 0) & (y < rows * grid.cell_m)
 
     # cells and points
     def drawn(self, p: Point) -> Point:
@@ -299,6 +292,14 @@ def _seen_once(kept: dict[Point, np.ndarray], see, origin: Point) -> np.ndarray:
     if seen is None:
         seen = kept[origin] = see(origin)
     return seen
+
+
+def on_drawn_sheet(grid: Grid, offset: Point) -> np.ndarray:
+    """(rows, cols) bool: cells of a `placed` grid whose centres lie on the drawing's own sheet."""
+    rows, cols = grid.shape[0] - 1, grid.shape[1] - 1
+    x = grid.centres[..., 0] - offset[0]
+    y = grid.centres[..., 1] - offset[1]
+    return (x >= 0) & (x < cols * grid.cell_m) & (y >= 0) & (y < rows * grid.cell_m)
 
 
 def placed(layout: Layout, offset: Point) -> Layout:

@@ -282,15 +282,17 @@ Sweeps (2026-12-01): 1500 random loose outlines, as drawn and with a 6 m cover n
 | `one-13.74`, `-13.75`, `-13.76` | a low cover reaching up from the full cover to 0.54, 0.55, 0.56 m from the wall's face (0.06, 0.05, 0.04 m into the strip) | one 12 m lane | one 12 m lane | the narrower floor between it and the wall carries the lane on |
 | `short-cut-13.24` | the 2.5 m strip, the cover 0.04 m from the wall's face | a 2.5 m lane; 1 | two short pieces (1.3 and 0.5 m); 1 | |
 | `short-cut-13.26` | 0.06 m in | two short pieces; 1 | the same | |
+| `short-cut-13.24` mirrored left to right | the cover now 0.5 m from the strip's left end | a 2.5 m lane; 1 | two short pieces; 0, as main reads `short-cut-13.26` mirrored | rule 9 measures one gap per pair of obstacles, the leftmost of equally narrow ones: here the strip's 0.5 m end, a nook, where the drawing as given measures the 1.3 m end. Not this rule; a follow-up candidate |
 
 **Drawn maps that change** (main → proposed):
 - Unchanged: the 4 samples, the city, open, dense and band cap maps, 1500 loose outlines.
 - Rule 9 cases table: every row's markers unchanged; 10 rows lose lanes that ran through a cover's body: `corridor-4m-` and `corridor-12m-seam0.0-open`, `-closed`, `-cap`, `corridor-1.5m-pieces`, `container-facing-crates-seam0.0` (a strip from one crate across the next one, in a row of touching crates), `touch-comb-pieces` (a strip through the comb's middle cover), `sealed-u-pieces-vertex` (strips through the U's two arms; its lane is the floor between them).
 - The walls cap map: lanes only, 207 passages as before.
-- Random maps (`random_map`, 750 each): lanes change on 44 random, 42 snapped and 49 markers-inside maps. Count or markers change on 16, each one marker fewer except s307 (a marker moves from (10.0, 4.1) to (13.4, 4.3)): r304, r514, r717, s161, s307, s312, s456, s499, s514, s529, s717, i304, i456, i514, i529, i717. On the two read by hand the lost marker was a lane through a cover: s161 (a low cover fills a 0.5 m strip between a wall and a full cover; the 1.3 m left is a dead end) and s312 (a low cover blocks a 0.85 m corridor; 0.25 m of floor is left above it).
+- Random maps (`random_map`, 750 each): lanes change on 44 random, 42 snapped and 49 markers-inside maps. On all 135 of these maps every strip that goes (144) has its middle under a cover, and no strip is added. Count or markers change on 16, each one marker fewer except s307 (a marker moves from (10.0, 4.1) to (13.4, 4.3)): r304, r514, r717, s161, s307, s312, s456, s499, s514, s529, s717, i304, i456, i514, i529, i717 (9 seeds; the same seed in two families is the same drawing). In each, the lost marker's lane was 2 m or longer only with a piece under a cover; without it the narrow floor left is under 2 m, so it is no lane of its own. Read by hand: s161 (a low cover fills a 0.5 m strip between a wall and a full cover; 1.3 m of strip is left, a dead end) and s312 (a low cover blocks a 0.85 m corridor; 0.25 m of floor is left above it).
 - Rule 9 on band: 8.6–8.9 s → 8.9–9.2 s (two runs each, under the lock).
+- Tests: `test_rule9_cases.py` (turned, reversed, shifted rows), `test_rule9_open_edge.py` (fenced layouts), `test_rule9_lanes_noise.py` and `test_rule9_edge_noise.py` all pass on the probe copy, with #522's proposal too: nothing to re-pin.
 
-**Questions for the user:** (1) A cover standing across a strip cuts it, as proposed (recommended), or only one that fills a set share? (2) The 16 random-map changes above: accept them as "a lane through a cover was wrong" (recommended), or look at each first?
+**Questions for the user:** (1) A cover standing across a strip cuts it, as proposed (recommended), or only one that fills a set share? (2) The 16 random-map changes above: accept them, since each lost lane was 2 m long only through a cover (recommended), or look at each rendered first?
 
 ## Running all rules
 

@@ -695,3 +695,10 @@ Follow-up: [#620](fix-card-dedupe.md): after the re-test, a card that only adds 
 - **Now shows now:** the switch moves the two bars and Kills near X with the map: Now shows `today` (the bots on the map as it is), After the card's re-test. A question without `today` says so under Now instead of showing After's numbers. The capped-test note shows under After only.
 - **Banner:** "Cost is from 1 per change" is gone from the escalation line; the card's Change cost and its hover say what a change costs.
 - **Bots panel after an approval:** the playtest after `apply` is a fresh bot run on new seeds (4000 rounds per side, as the re-test), so it differs from the card by about a point (50.9% / 48.7% against 50.4% / 49.1%). Re-using the card's numbers instead would leave the kill zones from another run. So the version an approval makes keeps the card's shares (`tested`), and the panel says "A fresh bot run on the approved map. The card you approved said 50.4% and, sides swapped, 49.1%; a new run moves the numbers a little."
+
+## The ideas a round tried are kept and shown (#623)
+
+**Decided (2026-12-04).** A round with no card said only "No safe change found"; the refused moves and the tested ideas that fixed nothing were thrown away.
+
+- **Kept with the question:** `tried` (up to 8 of `[tried] max_listed`, in the order tried, repeats dropped) and `tried_more` (the count past them). Each idea has `idea` (the card's own plain label), `code` (for tests and logs) and `reason`, a plain sentence made by code, never by a model. A question from before this has neither; the screen then shows no fold. The round history shows the same fold for a round that kept any.
+- **What counts:** the agent's proposals, not code's own gap fillers. A refusal reason is set where validation raises it (`ActionRefused.code` and `.plain`, shapes named by place, rules by name); a played idea that made no card says whether it was worse, no better, no longer better on the re-test, not re-tested, or left out for a near copy. An agent answer that couldn't be read as actions is not listed (it has no plain change to show).

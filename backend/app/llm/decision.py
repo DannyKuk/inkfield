@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Annotated, Any
 
 import httpx2
+from langsmith import traceable
 from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -21,6 +22,7 @@ from app.llm.recording import (
     record_transport,
     replay_transport,
 )
+from app.llm.tracing import note_call
 from app.settings import Settings, get_settings
 
 URL = "https://openrouter.ai/api/alpha/decisions"
@@ -292,6 +294,18 @@ def _all_ask(questions: Mapping[str, Question], error: JevError) -> dict[str, An
     return {name: reason for name in questions}
 
 
+_TRACED = {"ls_provider": "openrouter"}
+
+
+def _traced_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
+    """What a trace shows of a call: the state (pictures are scrubbed later) and the questions."""
+    questions = inputs.get("questions") or {}
+    return {
+        "state": inputs.get("state"),
+        "questions": {n: q.wire() if hasattr(q, "wire") else repr(q) for n, q in questions.items()},
+    }
+
+
 class DecisionClient:
     """Typed questions to Jev; no usable answer gives `AskUser`, our own mistakes raise."""
 
@@ -315,6 +329,7 @@ class DecisionClient:
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._key}"}
 
+    @traceable(run_type="llm", name="Jev decide", process_inputs=_traced_inputs, metadata=_TRACED)
     def decide(self, state: State, questions: Mapping[str, Question]) -> dict[str, Answer]:
         body = build_request(self.model, state, questions)
         ticket = self.ledger.start(self.model) if self.ledger else None
@@ -330,6 +345,7 @@ class DecisionClient:
             raise
         return self._settled(ticket, questions, response)
 
+    @traceable(run_type="llm", name="Jev decide", process_inputs=_traced_inputs, metadata=_TRACED)
     async def adecide(self, state: State, questions: Mapping[str, Question]) -> dict[str, Answer]:
         body = build_request(self.model, state, questions)
         ticket = self.ledger.start(self.model) if self.ledger else None
@@ -368,7 +384,7 @@ class DecisionClient:
             return _all_ask(questions, error)
         try:
             if ticket is not None:
-                ticket.finish(*_usage(body))
+                note_call(ticket.finish(*_usage(body)))
             return _answers(questions, body)
         except BaseException as error:  # whatever happens, the ticket gets its row
             _settle_failed(ticket, error)
@@ -377,7 +393,7 @@ class DecisionClient:
 
 def _settle_failed(ticket: Ticket | None, error: BaseException) -> None:
     if ticket is not None and not ticket.settled:
-        ticket.fail(error)
+        note_call(ticket.fail(error))
 
 
 def _transports(s: Settings, transport: Any, async_transport: Any) -> tuple[Any, Any]:

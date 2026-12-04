@@ -1,4 +1,5 @@
 import type { Layout } from "@/lib/layout";
+import type { UsageReport } from "@/lib/usage";
 
 export type RunStatus = "queued" | "running" | "waiting" | "done" | "stalled" | "failed";
 
@@ -448,6 +449,8 @@ export function createApi({ baseUrl = apiBaseUrl(), fetch: fetchFn }: ApiOptions
         headers: { "Content-Type": "application/json" },
         signal,
       }),
+    /** The private spend report; an `ApiError` `not_found` while `USAGE_DASHBOARD` is off. */
+    getUsage: (latest = 50) => call<UsageReport>(`/usage?latest=${latest}`),
     eventsUrl: (id: string) => `${root}/runs/${encodeURIComponent(id)}/events`,
     /** Rule results of the last checked layout; an `ApiError` `not_ready` before the check ran. */
     getCheck: (id: string) => call<Check>(`/runs/${encodeURIComponent(id)}/check`),

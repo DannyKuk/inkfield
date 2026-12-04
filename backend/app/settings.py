@@ -70,11 +70,17 @@ class Settings(BaseSettings):
     fix_rounds: Literal["stub", "luna"] = "stub"  # stub: fixture options, no model call or bots
     fix_memory: Literal["on", "off"] = "on"  # approved fixes kept locally; off without the model
     scene_dressing: Literal["off", "luna"] = "off"  # off: the scene has no props, no model call
+    usage_dashboard: Literal["on", "off"] = "off"  # on: GET /usage reads the calls table; private
     blender_path: Path | None = None  # None: use `blender` from PATH
     app_env: Literal["development", "test", "production"] = "development"
     data_dir: Path = Field(default_factory=default_data_dir)  # uploads etc.; never inside the repo
 
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"  # comma-separated
+
+    langsmith_tracing: bool = False  # true (and a key): runs are traced to LangSmith
+    langsmith_api_key: SecretStr | None = None
+    langsmith_project: str = "inkfield"
+    langsmith_endpoint: str = "https://eu.api.smith.langchain.com"  # the account is EU-region
 
     @property
     def cors_origin_list(self) -> list[str]:

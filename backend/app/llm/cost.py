@@ -89,6 +89,27 @@ def price_of(model: str, prompt: int, completion: int, prices: Mapping[str, Pric
     return p.per_call + (prompt * rates[0] + completion * rates[1]) / 1_000_000
 
 
+def settled_cost(
+    prices: Mapping[str, Price],
+    requested: str,
+    prompt_tokens: int,
+    completion_tokens: int,
+    reported: float | None,
+    answered: str | None,
+) -> float:
+    """The cost a finished call is saved with: the reported one, else the price file's, else 0."""
+    if reported is not None:
+        return reported
+    name = answered if answered in prices else requested
+    return price_of(name, prompt_tokens, completion_tokens, prices) if name in prices else 0.0
+
+
+def requested_model(params: Mapping[str, Any] | None) -> str:
+    """The model a call asked for, from LangChain's invocation params."""
+    params = params or {}
+    return params.get("model") or params.get("model_name") or "unknown"
+
+
 def _no_price(model: str) -> str:
     return f"no price for model {model!r}: add it to {PRICES_FILE.name} before calling it"
 
@@ -182,12 +203,9 @@ class Ticket:
         model: str | None = None,
     ) -> Call:
         """Saves the call: the reported cost, else the price file's, else 0 for a free model."""
-        prices = self.ledger.prices
-        name = model if model in prices else self.model
-        if cost_usd is None:
-            cost_usd = (
-                price_of(name, prompt_tokens, completion_tokens, prices) if name in prices else 0.0
-            )
+        cost_usd = settled_cost(
+            self.ledger.prices, self.model, prompt_tokens, completion_tokens, cost_usd, model
+        )
         return self._settle(
             Call(model or self.model, prompt_tokens, completion_tokens, cost_usd, 0)
         )
@@ -353,7 +371,7 @@ class CostCallback(BaseCallbackHandler):
 
     def _start(self, run_id: UUID, kwargs: dict[str, Any]) -> None:
         params = kwargs.get("invocation_params") or {}
-        model = params.get("model") or params.get("model_name") or "unknown"
+        model = requested_model(params)
         limit = params.get("max_tokens") or params.get("max_completion_tokens")
         limit = limit if isinstance(limit, int) and not isinstance(limit, bool) else None
         self._running[run_id] = self.ledger.start(model, free=self.free, max_tokens=limit)
@@ -368,24 +386,29 @@ class CostCallback(BaseCallbackHandler):
         ticket = self._running.pop(run_id, None)
         if ticket is None:
             return
-        output = response.llm_output or {}
-        usage = output.get("token_usage") or {}
-        generations = [g for row in response.generations for g in row]
-        infos = [g.generation_info or {} for g in generations]  # streamed answers carry it here
-        metas = [getattr(g, "message", None) for g in generations]
-        metas = [getattr(m, "usage_metadata", None) or {} for m in metas]
-        cost = usage.get("cost")
-        if cost is None:
-            cost = next((i["cost"] for i in infos if i.get("cost") is not None), None)
-        ticket.finish(
-            prompt_tokens=sum(int(m.get("input_tokens") or 0) for m in metas)
-            or int(usage.get("prompt_tokens") or 0),
-            completion_tokens=sum(int(m.get("output_tokens") or 0) for m in metas)
-            or int(usage.get("completion_tokens") or 0),
-            cost_usd=cost,
-            model=output.get("model_name")
-            or next((i["model_name"] for i in infos if "model_name" in i), None),
-        )
+        ticket.finish(**usage_of(response))
+
+
+def usage_of(response: LLMResult) -> dict[str, Any]:
+    """The `Ticket.finish` arguments an answer carries: tokens, the reported cost, the model."""
+    output = response.llm_output or {}
+    usage = output.get("token_usage") or {}
+    generations = [g for row in response.generations for g in row]
+    infos = [g.generation_info or {} for g in generations]  # streamed answers carry it here
+    metas = [getattr(g, "message", None) for g in generations]
+    metas = [getattr(m, "usage_metadata", None) or {} for m in metas]
+    cost = usage.get("cost")
+    if cost is None:
+        cost = next((i["cost"] for i in infos if i.get("cost") is not None), None)
+    return {
+        "prompt_tokens": sum(int(m.get("input_tokens") or 0) for m in metas)
+        or int(usage.get("prompt_tokens") or 0),
+        "completion_tokens": sum(int(m.get("output_tokens") or 0) for m in metas)
+        or int(usage.get("completion_tokens") or 0),
+        "cost_usd": cost,
+        "model": output.get("model_name")
+        or next((i["model_name"] for i in infos if "model_name" in i), None),
+    }
 
 
 def ledger_for(run_id: str, settings: Settings | None = None, tag: str | None = None) -> RunLedger:

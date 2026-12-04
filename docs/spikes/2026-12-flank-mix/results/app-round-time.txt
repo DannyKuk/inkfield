@@ -1,0 +1,12 @@
+# #647's round_time.py on the busy band, main's app and #654's, back to back (26 options, 8 workers)
+load { 5.64 5.25 5.63 }
+main:   busy band, placeable=True: 26 options (0 proposals refused), round 66.5 s, of it bots 33.6 s
+load { 5.17 5.07 5.52 }
+branch: busy band, placeable=True: 26 options (0 proposals refused), round 66.9 s, of it bots 33.9 s
+load { 5.87 5.51 5.66 }
+main:   busy band, placeable=True: 26 options (0 proposals refused), round 66.4 s, of it bots 33.2 s
+load { 5.54 5.66 5.71 }
+branch: busy band, placeable=True: 26 options (0 proposals refused), round 67.1 s, of it bots 33.9 s
+# time_arenas.py, one option's 16 arenas (load 8-16)
+main:   busy band 4.96-5.44 s; 144 separate 5 m walls 2.49-2.69 s
+branch: busy band 5.00-5.08 s; 144 separate 5 m walls 5.47-5.71 s

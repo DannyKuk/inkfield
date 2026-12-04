@@ -3,11 +3,14 @@
 import json
 from math import cos, radians, sin
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from app.agent import fix_stage
 from app.agent.fix_contract import fix_round_ask
+from app.fixes import rank as rank_module
+from app.fixes import round as round_module
 from app.fixes.actions import ActionRefused, AddCover, MoveCover
 from app.fixes.gap_cover import fillers
 from app.fixes.lines import with_lines
@@ -17,9 +20,10 @@ from app.fixes.validate import validated
 from app.layout import Layout
 from app.llm.cost import CostCallback
 from app.rules.base import check
+from tests.rule9_cases import CASES as RULE9_CASES
 from tests.test_fix_answer import answer, proposal
 from tests.test_fix_propose import FakeLuna, said
-from tests.test_fix_round import ROUNDS, base, bots, cfg, current  # noqa: F401
+from tests.test_fix_round import ROUNDS, base, cfg, current, with_share  # noqa: F401
 
 LIVE = Layout.model_validate(
     json.loads((Path(__file__).parent / "fixtures" / "gap-cover-live.layout.json").read_text())
@@ -155,19 +159,41 @@ def test_round_3_says_cover_can_close_the_gap_and_round_4_says_a_wall(current): 
     assert next(r for r in rules if r.id == 9).explanation.endswith("or close it with a wall.")
 
 
-def live_round(cfg, current, script):  # noqa: F811
+RETEST_3 = rank_module.SEED + 3 * rank_module._SEED_STEP + rank_module._RETEST_OFFSET
+
+
+@pytest.fixture
+def bots3(base, monkeypatch):  # noqa: F811
+    """The bots, faked for round 3: `score[0](layout)` gives (failing must rules, team A's share)
+    on the first play, `score[1]` (if set) on the re-test."""
+    score: list[Any] = [lambda layout: (1, 0.6), None]
+    plays: list[Layout] = []
+
+    def play(layout_json, rounds, seed, failing=None):
+        layout = Layout.model_validate_json(layout_json)
+        plays.append(layout)
+        scored = score[1] if seed == RETEST_3 and score[1] else score[0]
+        failing, share = scored(layout)
+        return failing, with_share(base, share)
+
+    monkeypatch.setattr(rank_module, "_play", play)
+    return score, plays
+
+
+def round3(cfg, current, script, layout=LIVE):  # noqa: F811
     fake = FakeLuna(script=script)
     out = run_fix_round(
         "run-1",
         3,
-        LIVE.model_dump(mode="json"),
-        {"passed": False, "rules": [r.to_dict() for r in check(LIVE)]},
+        layout.model_dump(mode="json"),
+        {"passed": False, "rules": [r.to_dict() for r in check(layout)]},
         current,
         settings=cfg,
         llm_for=lambda ledger: fake.model_copy(update={"callbacks": [CostCallback(ledger)]}),
         rounds_per_side=ROUNDS,
         workers=1,
     )
+    fix_round_ask(3, out.found())
     return out, fake
 
 
@@ -175,14 +201,8 @@ def has_filler(layout: Layout) -> bool:
     return len(layout.covers) == len(LIVE.covers) + 1
 
 
-def test_a_filler_that_meets_the_goal_saves_the_agents_calls(cfg, current, bots):  # noqa: F811
-    score, plays = bots
-    score[0] = lambda layout: (0, 0.5) if has_filler(layout) else (1, 0.6)
-    out, fake = live_round(cfg, current, [])
-    assert fake.seen == [] and out.calls == [] and out.goal_met
-    assert len(plays) == 2  # one play and its re-test: no variants
-    (card,) = out.options
-    assert card["label"] == "Add a low cover 0.5 x 2.2 m at (46.1, 36.3), 5.3 m from X"
+def request(fake: FakeLuna, call: int) -> str:
+    return fake.seen[call][1][1].content
 
 
 MOVE = answer(
@@ -190,29 +210,97 @@ MOVE = answer(
 )
 
 
+def test_a_filler_that_meets_the_goal_saves_the_agents_calls(cfg, current, bots3):  # noqa: F811
+    score, plays = bots3
+    score[0] = lambda layout: (0, 0.5) if has_filler(layout) else (1, 0.6)
+    out, fake = round3(cfg, current, [])
+    assert fake.seen == [] and out.calls == [] and out.goal_met
+    assert len(plays) == 2  # one play and its re-test: no variants
+    (card,) = out.options
+    assert card["label"] == "Add a low cover 0.5 x 2.2 m at (46.1, 36.3), 5.3 m from X"
+
+
+def test_a_filler_whose_retest_misses_hands_the_round_to_the_agent(cfg, current, bots3):  # noqa: F811
+    score, _ = bots3
+    score[0] = lambda layout: (0, 0.5) if has_filler(layout) else (1, 0.6)
+    score[1] = lambda layout: (0, 0.7) if has_filler(layout) else (1, 0.6)  # far off: no card
+    out, fake = round3(cfg, current, [said(MOVE), said(MOVE)])
+    assert len(fake.seen) == 2 and not out.goal_met
+    assert out.options == [] and out.problem == "no_safe_change"
+
+
 def test_the_agent_is_called_when_the_filler_falls_short_and_never_hears_of_it(
     cfg,  # noqa: F811
     current,  # noqa: F811
-    bots,  # noqa: F811
+    bots3,
 ):
-    score, _ = bots
+    score, _ = bots3
     score[0] = lambda layout: (0, 0.62) if has_filler(layout) else (1, 0.6)
-    out, fake = live_round(cfg, current, [said(MOVE), said(MOVE)])
+    out, fake = round3(cfg, current, [said(MOVE), said(MOVE)])
     assert len(fake.seen) == 2
-    second = fake.seen[1][1][1].content
-    assert "Earlier proposals" not in second  # the agent's own move was refused, not played
-    assert all("add_cover" not in r for r in out.refusals)
+    assert "Earlier proposals" not in request(fake, 1)  # the agent's own move was refused
     assert [c["label"][:24] for c in out.options] == ["Add a low cover 0.5 x 2."]
 
 
-def test_a_large_map_offers_the_first_placement_unchecked():
-    layout = room(WALL, [box(31.7, 16, 33.7, 22)])  # a lane: its plugs leave rule 9 failing
-    ((plug,),) = fillers(layout, check(layout), first_only=True)
-    assert plug.points == [(30.0, 15.9), (31.9, 15.9), (31.9, 16.4), (30.0, 16.4)]
+def test_unreadable_answers_after_the_fillers_fell_short_can_be_tried_again(
+    cfg,  # noqa: F811
+    current,  # noqa: F811
+    bots3,
+):
+    score, plays = bots3
+    score[0] = lambda layout: (1, 0.6)  # the filler fixes nothing the bots count
+    out, fake = round3(cfg, current, [said("not json"), said("not json")])
+    assert len(fake.seen) == 2 and len(plays) == 2  # the filler: its play and its re-test
+    assert out.options == [] and out.problem == "failed"
 
 
-def test_the_stage_hands_on_a_round_with_no_agent_call(cfg, current, bots, monkeypatch):  # noqa: F811
-    score, _ = bots
+def test_a_refused_filler_never_reaches_the_agent(cfg, current, bots3, monkeypatch):  # noqa: F811
+    """Both doors filled cut spawn B off X: the round refuses that proposal and plays the two
+    singles, and the agent's requests and the refusals are what they are without fillers."""
+    layout = next(c for c in RULE9_CASES if c.id == "crate-in-door").layout()
+    one, two, both = fillers(layout, check(layout))
+    with pytest.raises(ActionRefused, match="can't walk to X"):
+        validated(layout, 3, both)
+    _, plays = bots3
+    out, fake = round3(cfg, current, [said(MOVE), said(MOVE)], layout)
+    assert len(plays) == 2 + 2  # the singles, each played and re-tested; the pair never
+    monkeypatch.setattr(round_module, "fillers", lambda *a, **k: [])
+    bare, alone = round3(cfg, current, [said(MOVE), said(MOVE)], layout)
+    assert [request(fake, k) for k in (0, 1)] == [request(alone, k) for k in (0, 1)]
+    assert out.refusals == bare.refusals
+
+
+def test_two_gaps_play_three_exact_proposals_and_keep_every_card(cfg, current, bots3):  # noqa: F811
+    layout = room(WALL, [box(28.5, 27.7, 31.5, 33.3)])
+    n = len(layout.covers)
+    score, plays = bots3
+
+    def scored(lay: Layout) -> tuple[int, float]:
+        if len(lay.covers) == n + 2:
+            return 0, 0.5
+        if len(lay.covers) == n + 1:  # the singles play a little apart, so neither merges
+            return 1, 0.5 if lay.covers[-1].points[0][1] > 30 else 0.52
+        return 1, 0.6
+
+    score[0] = scored
+    out, fake = round3(cfg, current, [], layout)
+    assert fake.seen == [] and out.goal_met
+    assert len(plays) == 6  # three proposals, no variants, each re-tested
+    labels = [c["label"] for c in out.options]
+    assert len(labels) == 3 and labels[0].count("low cover") == 2  # both: the one fixing rule 9
+    assert all(label.count("low cover") == 1 for label in labels[1:])
+
+
+def test_a_large_map_gets_no_fillers(cfg, current, bots3, monkeypatch):  # noqa: F811
+    asked = []
+    monkeypatch.setattr(rank_module.BotRound, "large_map", property(lambda self: True))
+    monkeypatch.setattr(round_module, "fillers", lambda *a, **k: asked.append(a) or [])
+    out, fake = round3(cfg, current, [said(MOVE), said(MOVE)])
+    assert asked == [] and len(fake.seen) == 2
+
+
+def test_the_stage_hands_on_a_round_with_no_agent_call(cfg, current, bots3, monkeypatch):  # noqa: F811
+    score, _ = bots3
     score[0] = lambda layout: (0, 0.5) if has_filler(layout) else (1, 0.6)
 
     def no_agent(ledger):

@@ -288,7 +288,11 @@ class BotRound:
 
     @property
     def goal_met(self) -> bool:
-        return any(meets_goal(o) for o in self.options)
+        return self.goal_met_from(0)
+
+    def goal_met_from(self, proposal: int) -> bool:
+        """Did a proposal numbered `proposal` or later meet the goal on its first play?"""
+        return any(meets_goal(o) for o in self.options if o.proposal >= proposal)
 
     @property
     def _first_seed(self) -> int:

@@ -82,6 +82,12 @@ def _as_played(bots: BotRound, number: int) -> Option | None:
     return next((o for o in mine if o.version == 0), mine[0] if mine else None)
 
 
+def fills(round_no: int, bots: BotRound) -> bool:
+    """Does code offer its gap fillers? Round 3 only, and not on a large map, where finding the
+    gaps again takes seconds before the agent is asked."""
+    return round_no == FILL_ROUND and not bots.large_map
+
+
 def run_fix_round(
     run_id: str,
     round_no: int,
@@ -163,14 +169,17 @@ def run_fix_round(
         asked=asked,
     ) as bots:
         bots.warm()
-        # code's own fillers play first: one that meets the goal saves the agent's calls
-        filled = fillers(before, rules, asked, bots.large_map) if round_no == FILL_ROUND else []
+        # code's own fillers play first: one that keeps the goal on its re-test saves the agent
+        filled = fillers(before, rules, asked) if fills(round_no, bots) else []
+        start = _IDEAS[0][0]
         for acts in filled:
-            emit("ideas", _IDEAS[0][0], idea_line(acts, before))
+            emit("ideas", start, idea_line(acts, before))
         if filled:
-            bots.test(filled, bots_progress((_IDEAS[0][0], _IDEAS[0][0])), exact=True)
+            bots.test(filled, bots_progress((start, start)), exact=True)
+        agent_from = bots.proposals  # the agent's proposals are numbered from here
+        kept = bots.retest(bots_progress((start, start))) if bots.goal_met else []
         for n in range(CALLS):
-            if bots.goal_met:
+            if kept:
                 break
             emit("ideas", _IDEAS[n][0])
             got = memo.get(n) if memo else None
@@ -211,12 +220,12 @@ def run_fix_round(
             for p, why in zip(got.proposals, tested, strict=True):
                 if why:
                     refusals.append(f"{_summary(p.actions)}: {why}")
-            if bots.goal_met:
+            if bots.goal_met_from(agent_from):
                 break
             played = (_as_played(bots, first + i) for i in range(len(got.proposals)))
             earlier += [_measured(round_no, o) for o in played if o is not None]
         played_any = bool(bots.options)
-        best = bots.retest(bots_progress(_RETEST)) if played_any else []
+        best = kept or (bots.retest(bots_progress(_RETEST)) if played_any else [])
     if not played_any:
         emit("ideas", 1.0, NOTHING_PLAYED)  # nothing was played: the ideas are all there is
     failing_now = outcome.failing_ids
@@ -246,6 +255,6 @@ def run_fix_round(
         outcome=outcome,
         calls=calls,
         refusals=refusals,
-        goal_met=bots.goal_met,
+        goal_met=bool(kept) or bots.goal_met_from(agent_from),
         stopped=stopped,
     )

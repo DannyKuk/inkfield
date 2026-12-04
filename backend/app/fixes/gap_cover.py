@@ -47,13 +47,11 @@ def fillers(
     before: Layout,
     before_results: list[RuleResult],
     asked: Layout | None = None,
-    first_only: bool = False,
 ) -> list[list[AddCover]]:
     """The proposals: one filler per reported passage, then all of them together when 2 or 3.
 
     Each passage takes the first placement that passes validation and after which rule 9 no
-    longer reports it. `first_only` (a large map): its first placement, checked only by the bots'
-    round like any proposal."""
+    longer reports it."""
     r9 = next((r for r in before_results if r.id == 9), None)
     if r9 is None or r9.passed:
         return []
@@ -63,7 +61,7 @@ def fillers(
     found = []
     for k, gap in enumerate(gaps):
         for cover in _placements(gap, index, before):
-            if first_only or _fills(before, cover, before_results, r9, r9.location[k], asked):
+            if _fills(before, cover, before_results, r9, r9.location[k], asked):
                 found.append([cover])
                 break
     return [*found, [c for (c,) in found]] if len(found) > 1 else found

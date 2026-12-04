@@ -378,11 +378,11 @@ The cap is 150: the worst case found at or under it is 25.7 s (band on a portrai
 - **#641's grid:** the largest 0.25 m step falls from 11.4 to 3.9 points, and the steps of 3 points or more from 40 to 2. **Criterion 2's "no step above 3" is not met alone.** Both steps left are real (3.1 and 3.5 at a second seed). They trace to A's long route switching sides of the low cover near X, a 4 m switch the rule treats as one route.
 - **Samples:** digital 49.1 → 49.4 %, paper 49.4 → 49.4 %.
 - **Walkthrough drawing:** v2 61.8 → 60.4 % and v3 50.5 → 57.9 %, so round 2's card would no longer read fair. The whiteboard sample goes from 75.2 to 65.5 %.
-- **Stacked with #647's spread:** criterion 2 is met. On the whole grid the largest step is 2.9 points, with none at 3 or more (one seed). The spread alone gives 8.1, with 22 at 3 or more.
+- **Stacked with #647's spread:** criterion 2 is met at T = 0.07. On the whole grid the largest step is 2.9 and 2.3 points at two seeds, with none at 3 or more. The spread alone gives 8.1 and 8.3, with 22 and 24 steps at 3 or more.
 
 **Open questions (recommended answers):**
 1. Is the rule above what "distinct" means? *Yes: the other side of a wall, full cover or map hole at least 4 m long, and 6 m apart somewhere.*
-2. T? *0.07: 1–3 % apart plays 39–49 %, 30 % plays under 2 %. 0.04 to 0.1 smooth the grid about equally.*
+2. T? *0.07: 1–3 % apart plays 39–49 % and 30 % plays under 2 %. Stacked with the spread, 0.07 is the smallest T measured that keeps every step under 3 at both seeds.*
 3. Accept the last 2 steps (about 3.5 points) when the mix runs alone? *Yes: they come from a 4 m switch round a crate, which no 6 m line can separate. #647's spread on top takes them under 3.*
 4. One route for all of a team's flankers each round, or one draw per flanker? *Per team, as measured.*
 5. Mix a third route too? *No: one within 3 % of the second appears in 4 % of arena-teams, and only when the second is already 4.6 % or more costlier.*

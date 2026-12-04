@@ -420,7 +420,7 @@ function MapGets({ pick, letter }: { pick: WallPick; letter: string }) {
   );
 }
 
-// Was a wall drawn under a letter? Keeping it leaves the mark's lines on the map.
+// Does a wall touch a letter? Keeping it leaves the mark's lines on the map.
 function LetterWallForm({ question, sending, failed, onAnswer }: FormProps) {
   const marks = letterMarks(question);
   const [picks, setPicks] = useState<Record<string, WallPick>>(() =>

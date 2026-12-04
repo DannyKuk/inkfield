@@ -92,6 +92,10 @@ def _closer(now: float | None, after: float | None) -> bool:
     return _off_band(after) == 0 or _off_band(after) <= _off_band(now) - IMPROVE_POINTS + 1e-9
 
 
+def _unevenness(rate: float | None) -> float:
+    return 0.0 if rate is None else abs(rate - 0.5)
+
+
 def _ahead(rate: float) -> tuple[str, str]:
     return ("A", _percent(rate)) if rate >= 0.5 else ("B", _percent(1 - rate))
 
@@ -109,7 +113,7 @@ def _fairer(today: Any, after: Any) -> str | None:
     rates = {
         k: (_get(_get(today, k), "a_win_rate"), _get(_get(after, k), "a_win_rate")) for k in labels
     }
-    for k in sorted(labels, key=lambda k: -abs((rates[k][0] or 0.5) - 0.5)):
+    for k in sorted(labels, key=lambda k: -_unevenness(rates[k][0])):
         if _closer(*rates[k]):
             a, b = (_percent(r) for r in rates[k])
             return f"{labels[k]}, team A wins {a} → {b}, {fair}"

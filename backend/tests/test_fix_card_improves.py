@@ -1,6 +1,9 @@
 """A card that fixes no rule says what it improves: the decision's case table, and round 1 of the
 whiteboard walkthrough through `card()`."""
 
+import json
+from pathlib import Path
+
 import pytest
 
 from app.bots.playtest import KillZones, PlaytestResult, SideResult, wilson
@@ -8,9 +11,12 @@ from app.fixes.actions import parse_actions
 from app.fixes.card_text import LATER, NOTHING, improves
 from app.fixes.cards import card
 from app.fixes.rank import Option
+from app.layout import Layout
 from app.rules.base import RuleResult
-from tests.test_fix_card_text import PAPER
 
+WALKTHROUGH = Layout.model_validate(
+    json.loads((Path(__file__).parent / "fixtures" / "walkthrough-round1.layout.json").read_text())
+)  # the walkthrough's map before round 1: spawn B at (64.6, 15.4)
 KINDS = {4: "suggest", 6: "suggest", 7: "suggest", 8: "suggest", 11: "suggest"}
 
 
@@ -149,6 +155,11 @@ def test_each_case_of_the_decision_table(case, now, after, today, played, failin
     assert improves(now, after, today, played, failing) == text, case
 
 
+def test_a_share_of_zero_is_the_most_unfair_arrangement_not_an_even_one():
+    text = improves([], [], play(0.0, 0.70, 0.49), play(0.05, 0.60, 0.50), [12])
+    assert text == f"Closer to fair (rule 12): as laid out, team A wins 0.0% → 5.0%, {FAIR}."
+
+
 def test_a_round_before_the_last_says_later_rounds_can_do_the_rest():
     text = improves([rule(3, 3.8, 5)], [rule(3, 4.4, 5)], None, None, [3], more_rounds=True)
     assert text.endswith(f"needs 5 s. {LATER}")
@@ -172,11 +183,12 @@ def test_the_walkthrough_round_1_card_says_what_it_improves():
         1, 4000, normal, swapped, pooled, wilson(5003, 8000), 0.2317, 5.0, 30.0,
         KillZones(4.0, 1, 1, [[0]]),
     )  # fmt: skip
-    actions = parse_actions(1, [{"action": "move_spawn", "spawn": "b", "to": [52.3, 23.3]}])
+    actions = parse_actions(1, [{"action": "move_spawn", "spawn": "b", "to": [62.0, 19.0]}])
     after = [rule(11, 8.2, 10, passed=True)]
-    option = Option(0, 0, actions, PAPER, 2.11, 0, played, after)
-    shown = card(1, option, PAPER, [12], [rule(11, 23.5, 10)], TODAY, more_rounds=True)
+    option = Option(0, 0, actions, WALKTHROUGH, 2.11, 0, played, after)
+    shown = card(1, option, WALKTHROUGH, [12], [rule(11, 23.5, 10)], TODAY, more_rounds=True)
     assert (shown["fixes"], shown["breaks"]) == ([], [])
+    assert shown["label"] == "Move spawn B 2.6 m left and 3.6 m down"
     assert shown["spawn_a_win_rate"] == pooled
     assert shown["reason"] == (
         f"Closer to fair (rule 12): over both arrangements A wins 67.2% → 62.5%, {FAIR}. "

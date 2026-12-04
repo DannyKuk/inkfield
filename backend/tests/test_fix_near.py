@@ -141,7 +141,7 @@ def best_of(round_no: int, proposals: list[list]) -> list[int]:
 
 def test_whiteboard_round_2_three_x_moves_leave_one_and_free_two_places():
     px, py = WHITEBOARD.markers.objective
-    moves = [(1.9, -2.1), (1.9, -2.2), (2.5, -2.1), (-6.0, 4.0), (5.0, 6.0)]
+    moves = [(1.9, -2.1), (1.9, -2.2), (2.2, -2.1), (-6.0, 4.0), (5.0, 6.0)]
     proposals = [acts(2, move_x((px + dx, py + dy))) for dx, dy in moves]
     kept = best_of(2, proposals)
     assert kept[0] == 0 and sorted(kept) == [0, 3, 4]

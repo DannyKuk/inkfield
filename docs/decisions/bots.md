@@ -530,9 +530,9 @@ Band's arena is now about 2.6 CPU s an option (openness 0.3, hold spots 0.4, gri
 
 **Not here:** a real fix round on the band map stopped before the bots: the rules check failed on it (a division by zero in `rules/gaps.py`, `_narrowest_open`), fixed in [#457](https://github.com/DannyKuk/map-prototyper/issues/457).
 
-## Support takes its own lane (2026-12-04, #635; proposed)
+## Support takes its own lane (2026-12-04, #635; confirmed by the user 2026-12-04)
 
-**Proposed, waiting for the user's OK.** No production code yet; it comes after #654 (the flank mix) merges.
+**Confirmed by the user (2026-12-04), all recommended answers** (the four questions at the end), then built in #635 next to the flank mix: `flank.distinct`, `Arena.flank_apart` and `sim.support_lanes`.
 
 **Today:** support walks the "careful" lane, a median of 0.0 m from the rush lane on all nine maps measured. So in the default and rush plans 3 or 4 of a team's 5 bots meet the enemy at one spot (2 in the split plan).
 

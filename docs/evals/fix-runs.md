@@ -8,7 +8,7 @@ Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = th
 
 Every bot play now plays 16 versions of the map, X and both spawns nudged up to 0.5 m ([rule](../decisions/fix-rounds.md#x-and-the-spawns-spread-05-m-a-play-on-the-edge-says-borderline-647)). The playtest numbers in Luna's map text changed from the first request (paper as drawn 50.2 / 50.6 / 49.8 → 50.2 / 50.7 / 49.8; no cover on A gap 40.6 → 39.2; X near B 33.9 → 33.1), so all three runs were recorded again from their first request: X near B 10 live requests, no cover on A 15, paper 44. The proposer call reads a fixed playtest file and replays unchanged ($0). The 83 recordings no test asks for any more were deleted, and `bot_games.json` was recorded again from scratch. Each run was recorded once, not asked again for a better answer.
 
-**Paper:** round 1 moves both spawns (fixes rule 1, stays near fair), round 2 finds no safe X move, round 3 adds a full cover by X and shrinks the low cover above spawn B (fixes rules 5 and 9). **Rules 2 and 3 still fail** (the spawns see each other; an enemy sees spawn A right from spawn B), so the goal is not met, as before (only rule 3 failed then). The play is fair, gap 1.0, but borderline from round 3 on. The end-to-end test follows it: rounds 2 and 4 skipped, round 3 and the Openings fences approved.
+**Paper:** round 1 moves both spawns (fixes rule 1, stays near fair), round 2 finds no safe X move, round 3 adds a full cover by X and shrinks the low cover above spawn B (fixes rules 5 and 9). **Rules 2 and 3 still fail** (the spawns see each other; an enemy sees spawn A right from spawn B), so the goal is not met, as before (only rule 3 failed then). The play is fair, gap 1.0, but borderline from round 3 on: the likely range is 44.7–53.2%, wide because the 16 versions disagree by about ±4 points there. The end-to-end test follows it: rounds 2 and 4 skipped, round 3 and the Openings fences approved.
 
 | Round | Approved (cards shown) | Failing must rules | Shares % | Gap | Requests, spend |
 |---|---|---|---|---|---|
@@ -26,7 +26,7 @@ Every bot play now plays 16 versions of the map, X and both spawns nudged up to 
 | 1, 2 | skipped: no safe change | none | same | 39.2 | 6 and 6, $0.0098 |
 | 3 obstacles | Add 2 low covers 1.6 x 1.6 m, 12.4 and 13.1 m from spawn A (2) | none | 48.0 / 50.4 / 48.8 | 2.0 | 3, $0.0028 |
 
-**X near B:** round 1 moves spawn B 3 m up, a borderline card (unfair, 43.4%, but another bot test could read it fair); round 2 moves X 11 m left and 1 m up and the goal is met.
+**X near B:** round 1 moves spawn B 3 m up, a borderline card (unfair, 43.4%, likely range 41.1–45.7%); round 2 moves X 11 m left and 1 m up and the goal is met.
 
 | Round | Approved (cards shown) | Failing must rules | Shares % | Gap | Requests, spend |
 |---|---|---|---|---|---|
@@ -40,7 +40,7 @@ Every bot play now plays 16 versions of the map, X and both spawns nudged up to 
 |---|---|---|---|---|---|
 | Paper | 4 rounds, 1 / 1 / 2 / 0 cards → 4 rounds, 1 / 0 / 3 / 0; goal not met either time | rule 3 → rules 2 and 3 | 54.0 / 45.6 / 54.2, gap 4.4 → 49.0 / 51.0 / 49.0, gap 1.0 | 42 → 44 | $0.0297 → $0.0308 |
 | No cover on A | 4 rounds, 0 / 0 / 2 / 1 cards, goal met in round 4 → 3 rounds, 0 / 0 / 2, goal met in round 3 | none → none | gap 1.9 → 2.0 | 26 → 15 | $0.0237 → $0.0126 |
-| X near B | 2 rounds, 0 / 1 cards → 1 / 1; goal met in round 2 both times | none → none | gap 1.7 → 0.5 | 15 → 10 | $0.0099 → $0.0076 |
+| X near B | 2 rounds, 0 / 2 cards → 1 / 1; goal met in round 2 both times | none → none | gap 1.7 → 0.5 | 15 → 10 | $0.0099 → $0.0076 |
 | Proposer call (round 1) | unchanged, replayed | | | 2 → 2 | $0.0057 → $0.0057 |
 
 The memory test replays X near B with memory on: both rounds' fixes are now stored (1 before), and the lookup before round 2 changes no request.

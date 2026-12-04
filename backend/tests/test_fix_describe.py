@@ -668,3 +668,26 @@ def test_a_spot_at_the_edge_of_the_view_beyond_the_screen_keeps_the_screen() -> 
     edge = [8 * np.cos(np.radians(45)), 8 * np.sin(np.radians(45))]  # 5.7 m ahead
     text = describe._view((0.0, 0.0), np.array([edge, *far_group(-45)]), "A", 0.5)
     assert text.startswith("    they lie in a ") and "a screen from (5, " in text
+
+
+def test_a_lone_short_screen_is_offered_grown_to_two_metres_and_passes_validation() -> None:
+    layout = boxed([], [5, 10], [35, 10], [20, 36])
+    screens = describe._Screens(RuleContext(layout))
+    got = screens.settle([(20.0, 20.0), (20.5, 20.4)])  # 0.64 m, touching nothing
+    assert got is not None and np.hypot(got[1][0] - got[0][0], got[1][1] - got[0][1]) >= 2.0
+    assert all(round(c, 1) == c for p in got for c in p)  # printed in tenths, still 2 m apart
+    wall = [{"action": "add_wall", "a": got[0], "b": got[1]}]
+    validate(layout, 4, parse_actions(4, wall))
+    spots = np.array([[25.0, 10.0], [25.0, 10.5]])
+    text = describe._view((5.0, 10.0), spots, "A", 0.5, screens.settle)
+    shown = float(text.split("(")[-1].split(" m")[0])
+    assert shown >= 2.0 and "covers that view" in text
+
+
+def test_a_screen_joined_to_a_wall_or_bent_is_offered_as_it_is() -> None:
+    layout = boxed([], [5, 10], [35, 10], [20, 36])
+    screens = describe._Screens(RuleContext(layout))
+    on_the_wall = [(20.0, 39.4), (20.0, 40.0)]  # one end on the box's wall
+    assert screens._grown(on_the_wall) == on_the_wall
+    bent = [(20.0, 20.0), (20.5, 20.4), (21.0, 20.0)]
+    assert screens._grown(bent) == bent

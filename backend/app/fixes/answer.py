@@ -21,6 +21,7 @@ from app.fixes.actions import (
     parse_actions,
     read_actions,
     settle_cuts,
+    settle_new_walls,
 )
 from app.fixes.config import load_config
 from app.fixes.describe import _action as action_text
@@ -258,8 +259,9 @@ def _check_proposal(
     fix = f"proposal {n} ({_summary(actions)})"
     typed = None
     try:
-        typed = settle_cuts(layout, parse_actions(round_no, actions))
-        check_round(layout, round_no, typed)
+        cuts = settle_cuts(layout, parse_actions(round_no, actions))
+        typed = settle_new_walls(layout, cuts)
+        check_round(layout, round_no, typed, drawn=cuts)
     except ActionRefused as err:
         log.refusals.append(f"{fix}: {err}")
         log.dropped += _dropped(actions, typed, err)
@@ -377,7 +379,9 @@ def _limit(kind: str) -> str:
         + _range("add_cover", "min_side_m", "max_side_m")
         + f", at most {_CONFIG['add_cover']['max_points']} points",
         "resize_cover": "factor " + _range("resize_cover", "min_factor", "max_factor", ""),
-        "add_wall": "length " + _range("add_wall", "min_length_m", "max_length_m"),
+        "add_wall": "length "
+        + _range("add_wall", "min_length_m", "max_length_m")
+        + f", {_g(wall_piece['alone_min_length_m'])} m standing alone",
         "shorten_wall": piece,
         "open_gap": "width " + _range("open_gap", "min_width_m", "max_width_m") + f", {piece}",
     }.get(kind, "")

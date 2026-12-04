@@ -2,6 +2,7 @@
 
 import math
 import os
+import statistics
 import threading
 from collections import Counter, OrderedDict
 from collections.abc import Iterable, Iterator
@@ -10,10 +11,11 @@ from dataclasses import asdict, dataclass
 
 import numpy as np
 
-from app.bots.arena import Arena, OpenCounts, placed
+from app.bots.arena import SPAWN_CLEAR_CELLS, Arena, OpenCounts, placed
 from app.bots.sim import RoundResult, play_round
 from app.layout import Layout
-from app.rules.grid import CELL_M
+from app.rules.grid import CELL_M, Grid
+from app.rules.map_area import map_area
 
 NEAR_X_M = 8.0  # a kill this close to the objective counts as "near X"
 KILL_ZONE_CELL_M = 2.0
@@ -26,6 +28,13 @@ PLACEMENTS = tuple((x * CELL_M, y * CELL_M) for x, y in _QUARTERS)
 # A larger map plays as drawn: four arenas per option would cost a fix round too much time.
 PLACED_MAX_CELLS = 40_000
 PLACED_MAX_BLOCKERS = 150  # walls and cover edges
+# A placeable map plays as 16 versions, X and both spawns nudged, each placement 4 times: a share
+# then doesn't hang on which of two near-equal routes the flankers pick.
+VERSIONS = 16
+SPREAD_M = 0.5
+_NUDGED = ("objective", "spawn_a", "spawn_b")
+_NUDGE_SEED = 647  # fixed: every map, option and seed plays the same nudges
+LIKELY_Z = 1.96
 
 Interval = tuple[float, float]
 
@@ -73,6 +82,8 @@ class PlaytestResult:
     kill_zones: KillZones
     near_x_m: float = NEAR_X_M
     capped: bool = False  # stopped at the tick cap: `rounds` is what was played
+    versions: list[list[int]] | None = None  # per version: the spawn_a side's wins, decided rounds
+    spawn_a_likely: Interval | None = None  # `likely_range` of the spawn_a side's share
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -106,12 +117,90 @@ def placeable(layout: Layout) -> bool:
     return cells < PLACED_MAX_CELLS and blockers <= PLACED_MAX_BLOCKERS
 
 
+def _nudge_table() -> np.ndarray:
+    """(VERSIONS, 3, 2): each coordinate of each marker takes VERSIONS evenly spaced values in
+    ±SPREAD_M, shuffled, so the nudges average to the drawn spot."""
+    levels = np.linspace(-SPREAD_M, SPREAD_M, VERSIONS)
+    rng = np.random.default_rng(_NUDGE_SEED)
+    out = np.empty((VERSIONS, len(_NUDGED), 2))
+    for m in range(len(_NUDGED)):
+        for d in range(2):
+            out[:, m, d] = rng.permutation(levels)
+    return out
+
+
+NUDGES = _nudge_table()
+
+
+def _cleared(grid: Grid, bad: np.ndarray, p) -> set[tuple[int, int]]:
+    """The bad cells (and cells off the sheet) of the square the arena clears around a marker."""
+    r, c = grid.cell_of(p)
+    s = SPAWN_CLEAR_CELLS
+    rows, cols = grid.shape
+    return {
+        (i, j)
+        for i in range(r - s, r + s + 1)
+        for j in range(c - s, c + s + 1)
+        if not (0 <= i < rows and 0 <= j < cols) or bad[i, j]
+    }
+
+
+def nudged(layout: Layout) -> list[Layout]:
+    """The map's VERSIONS versions. A marker stays at its drawn spot in a version when its nudge
+    would leave the sheet, or its cleared square would open a wall, cover or off-map cell the
+    drawn spot's square doesn't."""
+    grid = Grid.from_layout(layout)
+    w, h = layout.size_m
+    bad = grid.blocked | ~map_area(layout, grid)
+    m = layout.markers
+    drawn = {name: getattr(m, name) for name in _NUDGED}
+    squares = {name: _cleared(grid, bad, p) for name, p in drawn.items()}
+    out = []
+    for table in NUDGES:
+        update = {}
+        for name, (dx, dy) in zip(_NUDGED, table, strict=True):
+            x, y = drawn[name]
+            p = (x + dx, y + dy)
+            if (
+                0 <= p[0] < w
+                and 0 <= p[1] < h
+                and not bad[grid.cell_of(p)]
+                and _cleared(grid, bad, p) <= squares[name]
+            ):
+                update[name] = p
+        out.append(layout.model_copy(update={"markers": m.model_copy(update=update)}))
+    return out
+
+
 def arenas(layout: Layout, counts: OpenCounts | None = None) -> list[Arena]:
-    """The arenas a playtest plays on, pair `i` of its rounds on `i % len`: the drawing at each of
-    the placements, or as drawn on a map too large for them (`placeable`)."""
+    """The arenas a playtest plays on, pair `i` of its rounds on `i % len`: the map's versions,
+    version `k` at placement `k % 4`, or as drawn on a map too large for them (`placeable`)."""
     if not placeable(layout):
         return [Arena(layout, counts=counts)]
-    return [Arena(placed(layout, p), offset=p) for p in PLACEMENTS]
+    n = len(PLACEMENTS)
+    return [
+        Arena(placed(v, PLACEMENTS[k % n]), offset=PLACEMENTS[k % n])
+        for k, v in enumerate(nudged(layout))
+    ]
+
+
+def version_count(layout: Layout) -> int:
+    """How many arenas `arenas` builds."""
+    return VERSIONS if placeable(layout) else 1
+
+
+def likely_range(share: float | None, versions: list[list[int]] | None) -> Interval | None:
+    """The share ± LIKELY_Z standard errors of the versions' shares, each version compared only
+    with the others at its placement: the placements are fixed, so their differences don't move
+    the share. None without at least two versions at every placement."""
+    n = len(PLACEMENTS)
+    if share is None or not versions or len(versions) % n:
+        return None
+    groups = [[w / d for w, d in versions[g::n] if d] for g in range(n)]
+    if any(len(g) < 2 for g in groups):
+        return None
+    se = math.sqrt(sum(statistics.variance(g) / len(g) for g in groups)) / n
+    return (max(0.0, share - LIKELY_Z * se), min(1.0, share + LIKELY_Z * se))
 
 
 _KEPT = 4  # layouts whose arenas a process keeps for later parts of the same option
@@ -299,18 +388,26 @@ def _summarise(
     contacts = [r.first_contact for r in both if r.first_contact is not None]
     a_side_wins = sides[0].a_wins + sides[1].b_wins  # the spawn_a side, whichever team it was
     decided = sum(s.a_wins + s.b_wins for s in sides)
+    versions = [[0, 0] for _ in range(version_count(layout))]
+    for i, (a, b) in enumerate(zip(normal, swapped, strict=True)):
+        v = versions[i % len(versions)]
+        v[0] += (a.winner == "A") + (b.winner == "B")
+        v[1] += (a.winner is not None) + (b.winner is not None)
+    share = a_side_wins / decided if decided else None
     return PlaytestResult(
         seed=seed,
         rounds=len(normal),
         normal=sides[0],
         swapped=sides[1],
-        spawn_a_win_rate=a_side_wins / decided if decided else None,
+        spawn_a_win_rate=share,
         spawn_a_win_ci95=wilson(a_side_wins, decided),
         kills_near_x=_near_x(kills, x),
         first_contact_s=float(np.mean(contacts)) if contacts else None,
         round_s=float(np.mean([r.t for r in both])),
         kill_zones=KillZones(KILL_ZONE_CELL_M, zones.shape[1], zones.shape[0], zones.tolist()),
         capped=capped,
+        versions=versions,
+        spawn_a_likely=likely_range(share, versions),
     )
 
 

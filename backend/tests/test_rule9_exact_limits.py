@@ -34,6 +34,26 @@ def resume(off: float) -> dict:
     )
 
 
+def wide(opening: float) -> dict:
+    """The row's crate and 1.0 m door wall, but the door wall's upper piece resumes after an
+    opening `opening` m clear."""
+    walls = divider((10.7, 1.0))
+    rest = [w for w in walls if max(w[0][1], w[1][1]) > 10.01]
+    up = ((20.0, 1.0), (20.0, round(11.4 - opening - 0.4, 3)))
+    return make(rest + [up], [(rect(20.9, 10.2, 22.9, 12.2), "full")])
+
+
+def fenced(ahead: float) -> dict:
+    """A 1.6 m hall (outline to outline, y 5-7) with an entrance in its top wall, and a fence along
+    that wall whose own face stands `ahead` m nearer the hall's floor than the wall's centre line
+    (at y 5.0 the float sum falls just under the limit before the slack)."""
+    top = [((1.0, 5.0), (14.0, 5.0)), ((18.4, 5.0), (39.0, 5.0)), ((1.0, 7.0), (39.0, 7.0))]
+    d = make(top)
+    pts = rect(21.0, 5.0, 31.0, round(5.2 + ahead, 3))
+    d["covers"].append({"points": [list(p) for p in pts], "height": "low", "fence": True})
+    return d
+
+
 def strip(top: float) -> dict:
     """A 0.6 m strip between a wall (face y 13.2) and a full cover (top 13.8), 12 m long; a low
     cover at x 15.5-16.5 from y `top` down into the full cover."""
@@ -76,6 +96,14 @@ CASES = {
     **{
         f"resume-{off:+.2f}": (resume(off), (1, [(False, 1, 0.7, 0.8)]))
         for off in (-0.16, -0.2, 0.16, 0.2)
+    },
+    **{
+        f"past-opening-{w:.2f}": (wide(w), (0, [(w < 4.05, 1, 0.7, 0.8)]))
+        for w in (4.0, 4.04, 4.05, 4.06, 4.1)
+    },
+    **{
+        f"fence-ahead-{a:.2f}": (fenced(a), (1, [(True, n, 1.6, 37.6)]))
+        for a, n in ((0.04, 3), (0.05, 4), (0.06, 4), (0.1, 4))
     },
     **{
         f"cut-{top:.2f}": (strip(top), (1, [(True, 1, 0.6, 5.5), (True, 1, 0.6, 5.5)]))

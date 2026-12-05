@@ -1,6 +1,7 @@
 """Options close in every change are one idea: the example cases of the near-duplicate rule."""
 
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -141,10 +142,23 @@ def best_of(round_no: int, proposals: list[list]) -> list[int]:
 
 def test_whiteboard_round_2_three_x_moves_leave_one_and_free_two_places():
     px, py = WHITEBOARD.markers.objective
-    moves = [(1.9, -2.1), (1.9, -2.2), (2.5, -2.1), (-6.0, 4.0), (5.0, 6.0)]
+    moves = [(1.9, -2.1), (1.9, -2.2), (2.2, -2.1), (-6.0, 4.0), (5.0, 6.0)]
     proposals = [acts(2, move_x((px + dx, py + dy))) for dx, dy in moves]
     kept = best_of(2, proposals)
     assert kept[0] == 0 and sorted(kept) == [0, 3, 4]
+
+
+def test_whiteboard_round_2_three_x_moves_keep_two_cards_when_the_best_versions_end_apart():
+    px, py = WHITEBOARD.markers.objective
+    moves = [(1.9, -2.1), (1.9, -2.2), (2.5, -2.1), (-6.0, 4.0), (5.0, 6.0)]
+    proposals = [acts(2, move_x((px + dx, py + dy))) for dx, dy in moves]
+    now = run(WHITEBOARD, 100, 1, workers=1)
+    with BotRound(WHITEBOARD, 2, now, rounds_per_side=100, workers=1) as bots:
+        assert bots.test(proposals) == [None] * len(proposals)
+        best = bots.best()
+    ends = {o.proposal: o.layout.markers.objective for o in best}
+    assert [o.proposal for o in best] == [0, 2, 4]
+    assert math.dist(ends[0], ends[2]) > 1.5
 
 
 def test_whiteboard_round_3_three_shrinks_leave_one_and_free_two_places():

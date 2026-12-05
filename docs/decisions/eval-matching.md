@@ -27,6 +27,7 @@ The rule and its case table are in [evals.md](evals.md#when-a-reading-matches-th
 
 - The key's openings are the gaps rule 9's gap finder (`find_gaps`) reports in the key under 4 m clear: the narrowest open gap between each two obstacles that come that close (a door, an open wall end near another obstacle, a corridor, a slot between covers), each once. Walls that touch at a corner give none. Wider is open floor; drawing it shut shows as an extra wall.
 - The reading's width at a key opening is measured along the key gap's line, out from its middle to the first reading wall or cover on each side, clear of the wall thickness as rule 9 measures it. An obstacle on the middle means shut; nothing within 4 m means open.
+- **Near-openings are ignored** (user, 2026-12-05): where rule 9's gap finder at 5.5 m reports two key obstacles 4 to 5.5 m clear, a reading gap there counts neither as an opening nor as an extra. A 0.5 m slip on each side moves such a pair across the 4 m line, so scoring it would mark an honest drawing down; the keys keep pairs like this (02 at 4.25 m, 03 and 05 at 4.3 to 4.5 m) instead of being redrawn.
 - Only the class is compared, not the width: within a class the rules and bots treat a 3 m and a 4 m door alike, so a width check would only flag drawing noise that plays the same.
 - A reading gap (found the same way in the reading) that is narrow or open and whose middle is not within 0.8 m of a key opening's line is an extra opening.
 
@@ -50,5 +51,6 @@ No tolerance keeps the game the same next to a limit, so the keys stay clear of 
 - narrow gaps of about 1.25 m clear, so one side slipping 0.5 m either way stays narrow. Both sides slipping the same way can still flip it, and at a 0.75 framing a gap slipped to 0.75 m nears the reader's bridge (collinear stroke ends under 1 m apart, about 0.6 m clear): those are expected misses;
 - low covers with a longest side of 5 m or less, full ones of 10 m or more (none between: at that framing 5 to 10 m crosses the reader's 7.2 m);
 - markers at least 2 m from a wall or cover, so a 1.5 m slip never crosses one.
+- obstacle pairs under 4 m clear only where an opening is meant, and none between 3.5 and 4 m; pairs 4 to 5.5 m clear are allowed, the scorer ignores them (above).
 
 The keys' narrow case (03-rooms) is a 2.2 m crate in each room's door, 1.3 m clear of the wall end. A narrow door between two walls fails rule 9 on a fair key: walking round a wall piece of 8 m or more (shorter reads as a letter) is over its 10 m detour. Beside the crate rule 9 passes up to a 2.3 m crate and fails from 2.4 m; a 2 m crate drawn with a 1.5 mm pen reads as a letter, so the guide asks for lines 1 mm or thinner.

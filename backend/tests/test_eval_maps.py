@@ -19,6 +19,8 @@ LOW_MAX_M, FULL_MIN_M = 5.0, 10.0  # longest side; the reader splits at 7.2 m
 LOW_MIN_M = 2.2  # a smaller box drawn with a 1.5 mm pen reads as a letter
 GAP_MIN_M = 6.0  # an open wall end from any wall it is not joined to
 OPENING_M = 4.0  # rule 9's gaps under this, clear of the wall thickness, are openings
+IGNORED_M = 5.5  # the scorer ignores reading gaps where key obstacles stand 4 to 5.5 m clear
+SLIP_M = 0.5
 OPEN_MIN_M = 3.5  # an open one: 3 m so two 0.5 m slips leave 2 m, and room to spare
 NARROW_M = (1.0, 1.5)  # a narrow one: one 0.5 m slip either way keeps it narrow
 NARROW = {"03-rooms": 2}  # the planned narrow openings; none elsewhere
@@ -138,6 +140,10 @@ def test_openings_are_clearly_open_or_planned_narrow(name, build):
     narrow = [w for w in widths if w < OPEN_MIN_M]
     assert all(NARROW_M[0] <= w <= NARROW_M[1] for w in narrow), widths
     assert len(narrow) == NARROW.get(name.removesuffix(" base"), 0), widths
+
+
+def test_a_two_sided_slip_never_turns_a_key_pair_into_an_opening_the_scorer_counts():
+    assert IGNORED_M - 2 * SLIP_M >= OPENING_M
 
 
 @pytest.mark.parametrize("name", NAMES)

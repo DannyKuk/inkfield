@@ -16,6 +16,9 @@ from app.llm.decision import DecisionClient
 from app.main import create_app
 from app.reader import Reading, load_image, read_sketch
 from app.reader.ink import ink_layers
+from app.reader.parts import Part
+from app.reader.sketch import note_boxes
+from app.reader.writing import tall_px
 from app.settings import Settings
 from tests.test_api_runs import settle
 from tests.test_llm_factory import settings as live_settings
@@ -322,3 +325,115 @@ def test_a_letter_high_mark_at_letter_spacing_beside_a_note_goes_with_it(mark) -
     assert line.set_aside and not line.inside
     assert len(written.cutouts) == len(alone.cutouts) - 1
     same_drawing(written, plain("split-tablet"))
+
+
+# --- the picture outlines what a note answer takes out ---
+
+X_BOX = (579, 423, 46, 57)  # split-tablet's X
+NOTE_30 = ("text", 640, 290, 30, "big storage room")
+COVER_30 = ("box", 890, 292, 42, 42)  # 15 px after 30 px words, 1.65 letters tall: it joins
+MERGED = ("text", 300, 400, 30, "big storage room")  # "storage" merges with a cover
+
+
+def removed_by_note(image: np.ndarray, notes: tuple[int, ...], line: int) -> np.ndarray:
+    """The ink one more note answer really takes out: the reading before it less the one after."""
+    before = read_sketch(image, notes=notes).pixels.ink
+    return before & ~read_sketch(image, notes=tuple(sorted({*notes, line}))).pixels.ink
+
+
+def within_one(box, boxes, slack: int = 1) -> bool:
+    """`box` lies in one of `boxes`; a cutout's box can sit 1 px off its ink (the closing step)."""
+    x, y, w, h = box
+    return any(
+        a <= x + slack and b <= y + slack and x + w <= a + c + slack and y + h <= b + d + slack
+        for a, b, c, d in boxes
+    )
+
+
+@pytest.mark.parametrize(
+    ("adds", "drawing"),
+    [
+        ((WORDS_IN_A_ROOM,), None),
+        ((NOTE_30, COVER_30), (891, 293, 42, 42)),
+        ((MERGED,), X_BOX),
+        ((SENTENCE,), None),
+    ],
+    ids=["words", "cover after 30 px words", "X beside a merged word", "sentence over covers"],
+)
+def test_the_ink_outlined_is_exactly_the_ink_a_note_takes_out(adds, drawing) -> None:
+    image = split_tablet(*adds)
+    reading = read_sketch(image)
+    outlined = reading.pixels.note_ink[0]
+    removed = removed_by_note(image, (), 0)
+    assert removed.any() and np.array_equal(outlined, removed)
+    boxes = note_boxes(outlined)
+    inside = np.zeros_like(removed)
+    for x, y, w, h in boxes:
+        assert removed[y : y + h, x : x + w].any()  # no box round nothing
+        inside[y : y + h, x : x + w] = True
+    assert not (removed & ~inside).any()  # no ink taken out without a box
+    if drawing is not None:  # a drawing the note takes: outlined, and really gone on "note"
+        assert within_one(drawing, boxes)
+        noted = read_sketch(image, notes=(0,))
+        assert len(noted.covers) + len(noted.cutouts) < len(reading.covers) + len(reading.cutouts)
+
+
+def test_with_one_line_a_note_the_other_outlines_what_it_would_add() -> None:
+    image = split_tablet(*TWO_LINES)
+    reading = read_sketch(image, notes=(0,))
+    assert set(reading.pixels.note_ink) == {1}
+    assert np.array_equal(reading.pixels.note_ink[1], removed_by_note(image, (0,), 1))
+
+
+def test_a_line_off_the_drawing_has_no_outlines_as_it_is_not_asked() -> None:
+    reading = read_sketch(split_tablet(NOTE_OFF, WORDS_IN_A_ROOM))
+    asked = [i for i, w in enumerate(reading.pixels.writing) if not w.set_aside]
+    assert len(asked) == 1 and list(reading.pixels.note_ink) == asked
+
+
+def test_a_line_half_of_merged_parts_takes_the_x_and_its_picture_outlines_it() -> None:
+    """ "storage" merged with a cover is 68 px among 16 to 27 px words: the letter height rises
+    to 42 and the X (57 px) joins. A note would take both; the picture outlines both."""
+    image = split_tablet(MERGED)
+    reading = read_sketch(image)
+    (line,) = reading.pixels.writing
+    assert line.inside and line.tall_px > 68
+    noted = read_sketch(image, notes=(0,))
+    assert X_BOX in [c.box_px for c in reading.cutouts]
+    assert X_BOX not in [c.box_px for c in noted.cutouts]
+    assert len(noted.covers) == len(reading.covers) - 1
+    boxes = note_boxes(reading.pixels.note_ink[0])
+    assert within_one(X_BOX, boxes) and any(h >= 68 for _, _, _, h in boxes)
+
+
+def test_the_writing_picture_draws_the_outlines_of_what_a_note_takes(monkeypatch) -> None:
+    reading = read_sketch(split_tablet(NOTE_30, COVER_30))
+    drawn = []
+    real = read_stage._boxed_image
+
+    def spy(*args, **kwargs):
+        drawn.append(args[4])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(read_stage, "_boxed_image", spy)
+    result = read_stage.read_upload(reading, {}, {}, NoJev)
+    assert result.question is not None and result.question["ask"]["image"]
+    assert drawn == [note_boxes(reading.pixels.note_ink[0])]
+
+
+def row(*heights: int) -> list[Part]:
+    return [Part(np.zeros((1, 1), bool), 30 * i, 0, 20, h) for i, h in enumerate(heights)]
+
+
+@pytest.mark.parametrize(
+    ("heights", "cut"),
+    [
+        ((20, 20, 22), 44.0),  # 2.2 times the median
+        ((20, 20, 22, 60), 44.0),  # a part over the cut is left out and the median taken again
+        ((20, 20, 22, 60, 57), 44.0),  # two covers in five parts do not raise it
+        ((27, 68, 16, 57), 92.4),  # half the parts drawing: the median is theirs, all join
+        ((30, 30, 43), 66.0),  # a 42 px cover after 30 px words is under 2.2 letters
+    ],
+)
+def test_the_height_cut_is_2_2_letter_heights_taken_without_taller_parts(heights, cut) -> None:
+    assert tall_px(row(*heights)) == pytest.approx(cut)

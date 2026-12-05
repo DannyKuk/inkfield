@@ -1,7 +1,7 @@
 """The sketch reader: image array in, a reading in metres out. No model, no network."""
 
 import time
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field, replace
 
 import cv2
@@ -86,6 +86,8 @@ class PixelReading:
     pen_px: float = 0.0  # stroke width of the ink on the sheet
     writing: list[Writing] = field(default_factory=list)  # lines of writing, in the order found
     writing_ink: np.ndarray | None = None  # the ink set aside on them, for the editor to draw
+    note_ink: dict[int, np.ndarray] = field(default_factory=dict)  # per line asked about: the ink
+    # answering "note" would take out, image-sized
     seconds: float = 0.0
 
     @property
@@ -129,9 +131,9 @@ def read_pixels(image: np.ndarray, notes: Collection[int] = ()) -> PixelReading:
     t0 = time.perf_counter()
     height, width = image.shape[:2]
     sheet = find_sheet(image)
-    ink, faint, writing, writing_ink = _without_writing(image, sheet, notes)
+    ink, faint, writing, writing_ink, note_ink = _without_writing(image, sheet, notes)
     result = PixelReading(size_px=(width, height), ink=ink, outside_ink=np.zeros_like(ink))
-    result.writing, result.writing_ink = writing, writing_ink
+    result.writing, result.writing_ink, result.note_ink = writing, writing_ink, note_ink
     if sheet is not None:  # pixel by pixel: a wall may run to the edge
         result.sheet = sheet.outline
         kept = sheet.keep(ink)
@@ -195,9 +197,10 @@ def read_pixels(image: np.ndarray, notes: Collection[int] = ()) -> PixelReading:
 
 def _without_writing(
     image: np.ndarray, sheet: Sheet | None, notes: Collection[int]
-) -> tuple[np.ndarray, np.ndarray, list[Writing], np.ndarray | None]:
+) -> tuple[np.ndarray, np.ndarray, list[Writing], np.ndarray | None, dict[int, np.ndarray]]:
     """The ink with every line of writing out of the threshold, and off the ink when it lies off
-    the drawing or is a note: a darker pen's words would thin out the drawing's pencil."""
+    the drawing or is a note: a darker pen's words would thin out the drawing's pencil. Also, per
+    line still asked about, the ink a "note" answer would take out."""
     ink, faint = ink_layers(image)
     height, width = ink.shape
     on_sheet = sheet.keep(ink) if sheet is not None else ink
@@ -205,19 +208,38 @@ def _without_writing(
     drawn = [p for p in parts if not touches_edge(p, width, height)]
     found = find_writing(drawn, width, SPECK_PENS * pen_px(on_sheet))
     if not found:
-        return ink, faint, [], None
-    bands, aside = np.zeros_like(ink), np.zeros_like(ink)
-    for i, line in enumerate(found):
-        x, y, w, h = line.box
-        window = slice(max(0, y), y + h), slice(max(0, x), x + w)
-        bands[window] = True
-        if not line.inside or i in notes:
-            aside[window] = True
-            found[i] = replace(line, set_aside=True)
-    aside &= ~_kept_as_drawn(parts, aside, [w for w in found if w.set_aside])
-    writing_ink = ink & aside
-    ink, faint = ink_layers(image, leave_out=bands)
-    return drop_small(ink & ~aside, speck_px(width)), faint & ~aside, found, writing_ink
+        return ink, faint, [], None, {}
+    out = {i for i, line in enumerate(found) if not line.inside or i in notes}
+    found = [replace(line, set_aside=i in out) for i, line in enumerate(found)]
+    bands = _aside_mask(ink.shape, found, range(len(found)))
+    ink2, faint2 = ink_layers(image, leave_out=bands)
+
+    def without(lines: set[int]) -> tuple[np.ndarray, np.ndarray]:
+        aside = _aside_mask(ink.shape, found, lines)
+        aside &= ~_kept_as_drawn(parts, aside, [found[i] for i in lines])
+        return drop_small(ink2 & ~aside, speck_px(width)), aside
+
+    kept, aside = without(out)
+    note_ink = {i: kept & ~without(out | {i})[0] for i in range(len(found)) if i not in out}
+    return kept, faint2 & ~aside, found, ink & aside, note_ink
+
+
+def _aside_mask(shape: tuple[int, ...], found: list[Writing], lines: Iterable[int]) -> np.ndarray:
+    """The bands of the given lines, image-sized."""
+    mask = np.zeros(shape, bool)
+    for i in lines:
+        x, y, w, h = found[i].box
+        mask[max(0, y) : y + h, max(0, x) : x + w] = True
+    return mask
+
+
+def note_boxes(note_ink: np.ndarray) -> list[tuple[int, int, int, int]]:
+    """x, y, w, h of each part of the ink a note answer takes out, a word's letters joined."""
+    boxes = []
+    for p in connected_parts(close_pen_gaps(note_ink) | note_ink):  # closing can shift a px
+        ys, xs = np.nonzero(p.mask & note_ink)
+        boxes.append((int(xs.min()), int(ys.min()), int(np.ptp(xs)) + 1, int(np.ptp(ys)) + 1))
+    return boxes
 
 
 def _kept_as_drawn(parts: list[Part], aside: np.ndarray, lines: list[Writing]) -> np.ndarray:

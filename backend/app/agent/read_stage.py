@@ -15,7 +15,7 @@ import pickle
 import signal
 import sys
 import tempfile
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -52,6 +52,7 @@ from app.reader.outside import (
     settle_clashes,
 )
 from app.reader.shapes import ShapeQuestion, ask_block_or_room
+from app.reader.sketch import note_boxes
 from app.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -66,6 +67,8 @@ OUTLINE = (214, 20, 120)  # the mark's box in that picture
 OUTLINE_HALO = (255, 255, 255)  # a white edge round the box for dark crops
 OUTLINE_WIDTH = 4
 OUTLINE_EDGE = 2
+NOTE_OUTLINE = (0, 90, 230)  # thin boxes round each part a note answer takes out
+NOTE_OUTLINE_WIDTH = 2
 MAX_LETTERS_ANSWER = 10_000  # characters; a pick per mark is about 12
 WALL_PICKS = ("letter", "keep")  # per letter mark: just the letter, or keep the wall drawn there
 WALL_QUESTION = "Does a wall touch any of these letters?"
@@ -149,9 +152,14 @@ def _context_image(reading: Reading, index: int) -> str | None:
 
 
 def _boxed_image(
-    reading: Reading, box: tuple[int, int, int, int], pad: float, size_px: int
+    reading: Reading,
+    box: tuple[int, int, int, int],
+    pad: float,
+    size_px: int,
+    parts: Sequence[tuple[int, int, int, int]] = (),
 ) -> str | None:
-    """The sketch round a box, `pad` px past it on every side, with the box drawn on it."""
+    """The sketch round a box, `pad` px past it on every side, with the box drawn on it, and a
+    thin box round each of `parts`."""
     if reading.image is None:
         return None
     x, y, w, h = box
@@ -172,6 +180,11 @@ def _boxed_image(
         [x0 - e - m, y0 - e - m, x1 + e + m - 1, y1 + e + m - 1], outline=OUTLINE_HALO, width=m
     )
     draw.rectangle([x0 - e, y0 - e, x1 + e - 1, y1 + e - 1], outline=OUTLINE, width=e)
+    t = NOTE_OUTLINE_WIDTH
+    for px, py, pw, ph in parts:
+        a, b = math.floor((px - left) * scale), math.floor((py - top) * scale)
+        c, d = math.ceil((px + pw - left) * scale), math.ceil((py + ph - top) * scale)
+        draw.rectangle([a - t, b - t, c + t - 1, d + t - 1], outline=NOTE_OUTLINE, width=t)
     out = io.BytesIO()
     picture.save(
         out, "JPEG", quality=70, subsampling=0
@@ -241,7 +254,9 @@ def _writing(p: _Pass) -> dict[str, Any] | None:
         if line.inside and f"writing:{i}" not in p.answers:
             _, _, w, h = line.box
             pad = max(WRITING_PAD * h, (WRITING_PX - w) / 2)  # a short line: sketch to full width
-            image = _boxed_image(p.reading, line.box, pad, WRITING_PX)
+            note = p.reading.pixels.note_ink.get(i) if p.reading.pixels is not None else None
+            parts = note_boxes(note) if note is not None else []
+            image = _boxed_image(p.reading, line.box, pad, WRITING_PX, parts)
             options = [{"id": k, "label": label} for k, label in WRITING_OPTIONS.items()]
             extra = {"image": image} if image else {}
             return _ask(f"writing:{i}", WRITING_QUESTION, options, kind="writing", **extra)

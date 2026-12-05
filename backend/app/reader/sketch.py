@@ -44,6 +44,7 @@ class PixelCutout:
     walls: tuple[int, ...] = ()
     fallback: tuple[Shape | None, tuple[Segment, ...]] = (None, ())  # a marker's cover and walls
     size_px: float = 0.0  # long side of the smallest turned rectangle round the part's ink
+    ink_px: int = 0  # pen ink under the part itself, before gaps are closed
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,7 @@ class Cutout:
     fallback_cover: Cover | None = None  # what a marker blob is if it is no letter: put these
     fallback_walls: tuple[Wall, ...] = ()  # in its place, so no drawn line is lost
     size_px: float = 0.0  # long side of the smallest turned rectangle round the part's ink
+    ink_px: int = 0  # pen ink under the part itself, before gaps are closed
 
 
 @dataclass
@@ -165,7 +167,9 @@ def read_pixels(image: np.ndarray) -> PixelReading:
             result.walls += walls
         if max(bounds[2:]) < CUTOUT_MAX * width:
             cutout = _cutout(rgb, bounds, found, before, result, fallback)
-            result.cutouts.append(replace(cutout, size_px=size))
+            window = slice(part.y, part.y + part.h), slice(part.x, part.x + part.w)
+            own = int((ink[window] & part.mask[window]).sum())
+            result.cutouts.append(replace(cutout, size_px=size, ink_px=own))
     order = sorted(
         range(len(result.markers)), key=lambda i: (result.markers[i].x, result.markers[i].y)
     )
@@ -262,7 +266,8 @@ def to_metres(pixels: PixelReading, width_m: float = DEFAULT_WIDTH_M) -> Reading
                 c.walls,
                 cover(c.fallback[0]) if c.fallback[0] else None,
                 tuple(Wall(a=m(*a), b=m(*b)) for a, b in c.fallback[1]),
-                c.size_px,
+                size_px=c.size_px,
+                ink_px=c.ink_px,
             )
             for c in pixels.cutouts
             for x, y, w, h in [c.box]

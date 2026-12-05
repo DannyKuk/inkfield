@@ -330,8 +330,10 @@ def ghost_marks(rng, shape) -> np.ndarray:
     return np.concatenate([ghosts, alpha[..., None], haze[..., None]], axis=2)
 
 
-def board_scene(layout: dict, seed: int) -> np.ndarray:
-    """The flat scene: wall, aluminium frame, board with ghosts and the map in marker (RGB)."""
+def board_scene(layout: dict, seed: int, draw=None) -> np.ndarray:
+    """The flat scene: wall, aluminium frame, board with ghosts and the map in marker (RGB).
+
+    `draw(pen, rng)` replaces the default marker strokes (the pen starts at the board corner)."""
     rng = np.random.default_rng(seed)
     sw, sh = SCENE
     yy, xx = np.mgrid[0:sh, 0:sw].astype(np.float32)
@@ -384,20 +386,23 @@ def board_scene(layout: dict, seed: int) -> np.ndarray:
         scene[..., c] = np.where(board, base * (1 - ga) + g[..., c] * ga, scene[..., c])
     # the map, in dark blue marker
     pen = Pen((sw, sh), BOARD_PX_PER_M, rng)
-    pen_strokes(
-        pen,
-        layout,
-        (x0, y0),
-        width_m=0.56,
-        letter_m=0.42,
-        wobble=0.2,
-        tremor=0.04,
-        dens=(0.82, 0.94),
-        taper=0.0,
-        pool=0.1,
-        jitter_m=0.12,
-        rng=rng,
-    )
+    if draw is not None:
+        draw(pen, rng)
+    else:
+        pen_strokes(
+            pen,
+            layout,
+            (x0, y0),
+            width_m=0.56,
+            letter_m=0.42,
+            wobble=0.2,
+            tremor=0.04,
+            dens=(0.82, 0.94),
+            taper=0.0,
+            pool=0.1,
+            jitter_m=0.12,
+            rng=rng,
+        )
     a = np.clip(pen.coverage() * 1.04, 0, 1)
     a = np.clip(a + 0.3 * blur_noise(rng, (sh, sw), 0.9) * a * (1 - a) * 4, 0, 1)  # ragged edges
     ink = np.array([30, 42, 100], np.float32)

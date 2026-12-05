@@ -20,7 +20,7 @@ Approaches considered: a hand-kept Markdown log (rows drift, a script can't read
 ## Hand-drawn maps (#21, also used in #23)
 
 - Claude designs 8 maps as exact layouts and gives the user printable sheets: grid, walls, covers (small shape = low, large = full), A, B, X, and every gap or open wall end drawn as intended.
-- The user redraws each sheet by hand (paper, whiteboard, tablet), not ruler-straight, and photographs it. The layout is the answer key. Photos are stripped with `scripts/strip_metadata.py`.
+- The user redraws each sheet by hand (paper, whiteboard, tablet), not ruler-straight, and photographs it. The layout is the answer key. Photos are stripped with `scripts/strip_metadata.py`. The paper set (2026-12-05) was traced freehand over the printed sheets, so the key's places and sizes hold and the hand's wobble stays; photos are hand-held and roughly flat (2–4 % tilt), not perfect (user: imperfect input is the point). They live in `docs/evals/photos/<sheet>-<medium>.png`; subfolders are not eval cases (`freehand/` holds one copy by eye, kept for #710).
 - Some of the 8 are #23's planted-imbalance maps, so the same drawings serve as "the user's sketches" there.
 - When a drawn wall, cover or marker matches the key (alignment, tolerance) is a rule, defined with example cases and confirmed by the user before scoring code.
 - At least 30 generated sketches from known layouts (pencil noise, gaps, rotation, uneven light) next to them. Arms: code only vs code + Jev.
@@ -134,7 +134,7 @@ The brief's "cover change" includes removal, but `remove_cover` is a round 4 cha
 ## Pass bars
 
 - **#21:** wall and cover F1 ≥ 0.9, markers 100 % after the count check, on generated and hand-drawn sketches alike, reported separately. Code only vs code + Jev is a comparison with no bar of its own.
-- **#22:** mirrored maps 50 ± 5 % on both sides; a planted imbalance counts as caught when the 95 % interval of its share (bots at the configured counts) lies outside 45–55 %; the rules' existing case tables run as the rule cases.
+- **#22:** mirrored maps 50 ± 5 % on both sides (the eval maps, the planted maps' fair bases and the bots' mirrored test map; the lopsided samples are left out: user, 2026-12-05); a planted imbalance counts as caught when the 95 % interval of its share (bots at the configured counts) lies outside 45–55 %; the rules' existing case tables run as the rule cases.
 - **#23 goal met:** A 45–55 % on all three shares and every must rule passes (as in the app). **Better than random** (user, 2026-12-05): compared per map, the model's goal-met rate is higher than the random proposer's, the 90 % bootstrap interval of the gap stays above 0, and its mean change cost is no worse.
 - A failed bar is a result: it goes in the log and the report, and the cause becomes an issue.
 

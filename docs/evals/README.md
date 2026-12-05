@@ -6,7 +6,10 @@ Every measured result is one line in [`results.jsonl`](results.jsonl), written t
 |---|---|---|
 | Fix runs (Luna, three maps) | [`fix-runs.md`](fix-runs.md) | `scripts/test.sh tests/test_fix_runs_recorded.py` (replays recordings, $0) |
 | Fix memory (with and without past fixes) | [`fix-memory.md`](fix-memory.md) | `cd backend && uv run python -m tests.eval_fix_memory run` (replay; stale since #556) |
+| Safety: photo metadata, keys | [`2026-12-05-safety.md`](2026-12-05-safety.md) | `cd backend && uv run python -m tests.eval_safety run` (no model call, appends to the log) |
+| Safety: nothing changes without approval | [`2026-12-05-safety.md`](2026-12-05-safety.md) | `cd backend && uv run python -m tests.eval_safety approval` (no model call, appends to the log) |
 | Rule cases (pass count per rule) | [`2026-12-05-rules-and-bots.md`](2026-12-05-rules-and-bots.md) | `cd backend && uv run python -m tests.eval_rule_cases` (about 25 s, no model) |
+| Bot sanity (symmetric maps near 50 %, planted imbalances caught) | [`2026-12-05-rules-and-bots.md`](2026-12-05-rules-and-bots.md) | `cd backend && uv run python -m tests.eval_bot_sanity` (14 maps, under a minute on every core; `--maps` picks some) |
 | Sketch reading (40 generated sketches and the 8 hand-drawn maps; code vs code + Jev) | `YYYY-MM-DD-sketch-reading.md`, written by the run | `cd backend && uv run python -m app.evals.sketch_eval` (replay, $0; `--no-log` prints only; `--live` records the Jev answers that have no recording; hand-drawn photos go in `docs/evals/photos/<map>-<medium>.png`, a map without one is skipped) |
 | Fix agent comparison | added by its ticket | added by its ticket |
 

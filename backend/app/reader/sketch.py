@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 
 from app.layout import MAX_COVER_POINTS, Cover, Layout, Markers, Wall
-from app.reader.close import close_open_shape
+from app.reader.close import close_open_shape, nearly_closed
 from app.reader.ink import ink_layers, pen_px
 from app.reader.join import DIRECTION_REACH, MIN_DIRECTION_PX, End, join_dashed_lines, stroke_ends
 from app.reader.letters import split_letters
@@ -20,6 +20,7 @@ from app.reader.parts import (
     close_pen_gaps,
     connected_parts,
     gap_px,
+    join_letter_pieces,
     marker_max,
     tolerance_px,
     touches_edge,
@@ -136,6 +137,9 @@ def read_pixels(image: np.ndarray) -> PixelReading:
     limit = marker_max(drawn, width)
     for part in drawn:
         parts += split_letters(part, width, eps, limit)  # a letter touching a wall is its own part
+    parts = join_letter_pieces(  # a letter drawn in two strokes is one
+        parts, width, eps, limit, lambda p: nearly_closed(p, width, eps, limit)
+    )
     rgb = _rgb(image)
     for part, on_wall in parts:
         before = len(result.walls), len(result.covers), len(result.markers)

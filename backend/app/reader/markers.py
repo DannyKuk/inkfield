@@ -31,6 +31,8 @@ LETTERS = ("A", "B", "X")
 OTHER = "other"
 CUTOUT_PX = 160  # the width a cutout is sent at; Jev reads these as well as full-size crops
 KEEP_SIZE = 1.3  # lone letters on a sheet of same-size letters measure at most 1.19
+SPECK_PENS = 4.0  # long side in pen widths: pen dots measure at most 2.8, the smallest drawing 6.9
+SPECK_INK = 30  # px of the part's own ink: specks hold at most 22, the smallest drawing 37
 
 
 @dataclass(frozen=True)
@@ -129,13 +131,29 @@ def _candidates(reading: Reading, letters: list[Letter]) -> tuple[Candidate, ...
     )
 
 
+def specks(reading: Reading) -> list[int]:
+    """Marker blobs with nothing to give back, under `SPECK_PENS` pens long and `SPECK_INK` px."""
+    floor = SPECK_PENS * reading.pixels.pen_px if reading.pixels is not None else 0.0
+    return [
+        i
+        for i, c in enumerate(reading.cutouts)
+        if c.read_as == "marker"
+        and c.fallback_cover is None
+        and not c.fallback_walls
+        and max(c.box_px[2], c.box_px[3]) < floor
+        and c.ink_px < SPECK_INK
+    ]
+
+
 def lost_drawings(reading: Reading, letters: set[int]) -> list[int]:
-    """Marker blobs that are no letter and have no cover or walls to give back."""
+    """Marker blobs that are no letter, no speck and have no cover or walls to give back."""
+    dust = set(specks(reading))
     return [
         i
         for i, c in enumerate(reading.cutouts)
         if c.read_as == "marker"
         and i not in letters
+        and i not in dust
         and c.fallback_cover is None
         and not c.fallback_walls
     ]

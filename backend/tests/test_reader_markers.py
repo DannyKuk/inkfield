@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+import cv2
 import httpx2
 import numpy as np
 import pytest
@@ -12,11 +13,17 @@ from app.llm.decision import DecisionClient
 from app.prompts import PROMPTS_DIR
 from app.reader import Reading, load_image, read_sketch
 from app.reader.markers import (
+    SPECK_INK,
+    SPECK_PENS,
+    Letter,
     MarkerQuestion,
     ask_letters,
+    check_markers,
+    lost_drawings,
     place_markers,
     read_markers,
     skip_keeps,
+    specks,
 )
 from tests.test_llm_factory import settings
 from tests.test_reader import _draw_a, _draw_b, _draw_x, _stroke
@@ -191,6 +198,114 @@ def test_an_unreachable_jev_asks_the_user_with_the_blobs_as_candidates() -> None
     result = read_markers(reading, client)
     assert isinstance(result, MarkerQuestion)
     assert len(result.candidates) == len(reading.cutouts)  # none answered: all are offered
+
+
+def pen_dot(page: np.ndarray) -> None:
+    page[700:705, 400:405] = 0  # 25 px of ink, over the ink step's 8 px floor
+
+
+def small_cross(page: np.ndarray) -> None:
+    cv2.line(page, (900, 700), (930, 730), 0, 3)  # too short to trace: nothing to give back
+    cv2.line(page, (930, 700), (900, 730), 0, 3)
+
+
+def test_a_pen_dot_does_not_stop_the_letters_check_but_a_small_drawing_does() -> None:
+    reading = sheet(lambda p: _draw_a(p, 600, 500, 80), pen_dot, small_cross)
+    by_x = {c.box_px[0]: i for i, c in enumerate(reading.cutouts)}
+    dot, cross = by_x[400], by_x[898]
+    for i in (dot, cross):
+        c = reading.cutouts[i]
+        assert c.read_as == "marker" and c.fallback_cover is None and not c.fallback_walls
+    pen = reading.pixels.pen_px
+    assert max(reading.cutouts[dot].box_px[2:]) < SPECK_PENS * pen
+    assert max(reading.cutouts[cross].box_px[2:]) > 1.5 * SPECK_PENS * pen
+    assert specks(reading) == [dot]
+    at = {"B": by_x[198], "A": by_x[598], "X": by_x[1198]}
+    assert lost_drawings(reading, set(at.values())) == [cross]
+    labels = {i: name for name, i in at.items()}
+    letters = [Letter(i, labels.get(i, "other"), 1.0, {}) for i in range(len(reading.cutouts))]
+    asked = check_markers(reading, letters)
+    assert isinstance(asked, MarkerQuestion) and "1 small drawn part" in asked.reason
+    alone = sheet(lambda p: _draw_a(p, 600, 500, 80), pen_dot)
+    assert len(alone.cutouts) == 4 and specks(alone)
+    order = sorted(range(4), key=lambda i: alone.cutouts[i].box_px[0])  # B, dot, A, X
+    labels = dict(zip(order, ["B", "other", "A", "X"], strict=True))
+    letters = [Letter(i, labels[i], 1.0, {}) for i in range(4)]
+    assert isinstance(check_markers(alone, letters), Layout)
+
+
+def walled_page(wall: int, draw) -> Reading:
+    """Letters, a frame and walls `wall` px thick (the sheet pen), a small drawing at 900, 400."""
+    page = np.full((1000, 1500), 255, np.uint8)
+    _draw_b(page, 200, 220, 80)
+    _draw_x(page, 1200, 300, 60)
+    _draw_a(page, 600, 500, 80)
+    cv2.rectangle(page, (100, 100), (1400, 900), 0, wall)
+    cv2.line(page, (100, 600), (800, 600), 0, wall)
+    cv2.line(page, (1000, 100), (1000, 450), 0, wall)
+    draw(page)
+    return read_sketch(page)
+
+
+def probe_and_letters(reading: Reading) -> tuple[int, set[int]]:
+    """The small drawing's cutout (nothing to give back) and the three letters' cutouts."""
+    near = [
+        i
+        for i, c in enumerate(reading.cutouts)
+        if 880 <= c.box_px[0] <= 905 and 380 <= c.box_px[1] <= 405
+    ]
+    assert len(near) == 1
+    probe = reading.cutouts[near[0]]
+    assert probe.read_as == "marker" and probe.fallback_cover is None and not probe.fallback_walls
+    by_x = {c.box_px[0]: i for i, c in enumerate(reading.cutouts)}
+    return near[0], {by_x[198], by_x[598], by_x[1198]}
+
+
+def thin_cross(size: int):
+    def draw(page: np.ndarray) -> None:
+        cv2.line(page, (900, 400), (900 + size, 400 + size), 0, 2)
+        cv2.line(page, (900 + size, 400), (900, 400 + size), 0, 2)
+
+    return draw
+
+
+@pytest.mark.parametrize("wall", [3, 6, 9, 12])
+@pytest.mark.parametrize("size", [16, 24, 35])
+def test_a_thin_cross_is_asked_about_however_thick_the_walls(wall: int, size: int) -> None:
+    """Thick walls raise the length floor past a small cross; its own ink keeps it a drawing."""
+    reading = walled_page(wall, thin_cross(size))
+    probe, letters = probe_and_letters(reading)
+    assert reading.cutouts[probe].ink_px >= SPECK_INK
+    assert probe not in specks(reading)
+    assert lost_drawings(reading, letters) == [probe]
+
+
+SMALL_SHAPES = {
+    "8 px box": lambda p: cv2.rectangle(p, (900, 400), (908, 408), 0, 2),
+    "filled 6 px square": lambda p: cv2.rectangle(p, (900, 400), (906, 406), 0, -1),
+}
+
+
+@pytest.mark.parametrize("wall", [3, 9])
+@pytest.mark.parametrize("shape", SMALL_SHAPES)
+def test_a_small_box_or_filled_square_is_asked_about(wall: int, shape: str) -> None:
+    reading = walled_page(wall, SMALL_SHAPES[shape])
+    probe, letters = probe_and_letters(reading)
+    assert probe not in specks(reading)
+    assert lost_drawings(reading, letters) == [probe]
+
+
+def test_a_one_px_plus_under_30_px_of_ink_stays_a_speck() -> None:
+    """The rule's limit: a 12 px + in a 1 px pen holds 25 px of ink, under `SPECK_INK`."""
+    plus = lambda p: (  # noqa: E731
+        cv2.line(p, (906, 400), (906, 412), 0, 1),
+        cv2.line(p, (900, 406), (912, 406), 0, 1),
+    )
+    reading = walled_page(6, plus)
+    probe, letters = probe_and_letters(reading)
+    assert reading.cutouts[probe].ink_px < SPECK_INK
+    assert probe in specks(reading)
+    assert lost_drawings(reading, letters) == []
 
 
 def test_a_marker_blob_that_is_no_letter_gives_back_its_cover() -> None:

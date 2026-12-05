@@ -8,7 +8,7 @@ import numpy as np
 
 from app.layout import MAX_COVER_POINTS, Cover, Layout, Markers, Wall
 from app.reader.close import close_open_shape, nearly_closed
-from app.reader.ink import ink_layers
+from app.reader.ink import ink_layers, pen_px
 from app.reader.join import DIRECTION_REACH, MIN_DIRECTION_PX, End, join_dashed_lines, stroke_ends
 from app.reader.letters import split_letters
 from app.reader.parts import (
@@ -44,6 +44,7 @@ class PixelCutout:
     walls: tuple[int, ...] = ()
     fallback: tuple[Shape | None, tuple[Segment, ...]] = (None, ())  # a marker's cover and walls
     size_px: float = 0.0  # long side of the smallest turned rectangle round the part's ink
+    ink_px: int = 0  # pen ink under the part itself, before gaps are closed
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,7 @@ class Cutout:
     fallback_cover: Cover | None = None  # what a marker blob is if it is no letter: put these
     fallback_walls: tuple[Wall, ...] = ()  # in its place, so no drawn line is lost
     size_px: float = 0.0  # long side of the smallest turned rectangle round the part's ink
+    ink_px: int = 0  # pen ink under the part itself, before gaps are closed
 
 
 @dataclass
@@ -78,6 +80,7 @@ class PixelReading:
     sheet: list[tuple[int, int]] | None = None  # corners of the paper; None if none was found
     outside: list[Box] = field(default_factory=list)  # boxes of ink off the paper or on its edge
     outside_ink: np.ndarray | None = None  # that ink, image-sized, for the editor to draw
+    pen_px: float = 0.0  # stroke width of the ink on the sheet
     seconds: float = 0.0
 
     @property
@@ -164,7 +167,9 @@ def read_pixels(image: np.ndarray) -> PixelReading:
             result.walls += walls
         if max(bounds[2:]) < CUTOUT_MAX * width:
             cutout = _cutout(rgb, bounds, found, before, result, fallback)
-            result.cutouts.append(replace(cutout, size_px=size))
+            window = slice(part.y, part.y + part.h), slice(part.x, part.x + part.w)
+            own = int((ink[window] & part.mask[window]).sum())
+            result.cutouts.append(replace(cutout, size_px=size, ink_px=own))
     order = sorted(
         range(len(result.markers)), key=lambda i: (result.markers[i].x, result.markers[i].y)
     )
@@ -173,6 +178,7 @@ def read_pixels(image: np.ndarray) -> PixelReading:
     result.cutouts = [
         replace(c, marker=rank[c.marker]) if c.marker is not None else c for c in result.cutouts
     ]
+    result.pen_px = pen_px(ink)
     result.seconds = time.perf_counter() - t0
     return result
 
@@ -260,7 +266,8 @@ def to_metres(pixels: PixelReading, width_m: float = DEFAULT_WIDTH_M) -> Reading
                 c.walls,
                 cover(c.fallback[0]) if c.fallback[0] else None,
                 tuple(Wall(a=m(*a), b=m(*b)) for a, b in c.fallback[1]),
-                c.size_px,
+                size_px=c.size_px,
+                ink_px=c.ink_px,
             )
             for c in pixels.cutouts
             for x, y, w, h in [c.box]

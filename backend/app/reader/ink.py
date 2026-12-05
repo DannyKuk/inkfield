@@ -3,6 +3,7 @@
 import numpy as np
 from PIL import Image, ImageOps
 from scipy import ndimage
+from skimage.morphology import skeletonize
 
 MIN_INK_CONTRAST = 25.0  # grey levels a pixel must be darker than the paper around it
 FAINT_RATIO = 0.75  # share of the ink threshold; paper noise stays below it
@@ -64,6 +65,11 @@ def drop_small(mask: np.ndarray, min_px: int) -> np.ndarray:
     keep = sizes >= min_px
     keep[0] = False
     return keep[labels]
+
+
+def pen_px(ink: np.ndarray) -> float:
+    """Typical stroke width: ink area over skeleton length; it follows the photo's zoom."""
+    return float(ink.sum() / max(1, skeletonize(ink).sum()))
 
 
 def ink_layers(image: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

@@ -465,24 +465,22 @@ def _u(gap: float) -> Stroke:
 def _marks(pieces: list[Piece], width: int) -> tuple[int, int, list[Pair]]:
     """Marks after the rule joins pieces, marks made only of specks, and the pairs it judged."""
     big = [p for p in pieces if p.read_as != "walls" and p.size < CUTOUT_MAX * width]
-    parent = list(range(len(big)))
-
-    def root(i: int) -> int:
-        while parent[i] != i:
-            i = parent[i]
-        return i
-
-    judged = []
+    judged, near = [], {}
     for i, a in enumerate(big):
         for j in range(i + 1, len(big)):
             p = pair(a, big[j])
             if p.gap <= SHOW:
                 judged.append(p)
             if p.joins():
-                parent[root(j)] = root(i)
+                near.setdefault(p.small.index, []).append((p.gap * p.big.size, p.big.index))
+    parents = {b for found in near.values() for _, b in found}
+    top = {p.index: p.index for p in big}
+    for small, found in near.items():
+        if small not in parents:  # as the reader: one letter per piece, no chains
+            top[small] = min(found)[1]
     groups: dict[int, list[Piece]] = {}
-    for i, piece in enumerate(big):
-        groups.setdefault(root(i), []).append(piece)
+    for piece in big:
+        groups.setdefault(top[piece.index], []).append(piece)
     specks = sum(all(p.size < SPECK * width for p in g) for g in groups.values())
     return len(groups) - specks, specks, judged
 

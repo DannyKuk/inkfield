@@ -151,7 +151,7 @@ def join_letter_pieces(
     marker_limit: float = MARKER_MAX,
     closes: Callable[[Part], bool] = lambda part: False,
 ) -> list[tuple[Part, bool]]:
-    """Each thin marker stroke nested in a bigger marker's box joined to it, as one blob (True).
+    """Each thin marker stroke nested in a bigger marker's box joined to the nearest, as one blob.
 
     `closes` says a part would be closed into a cover: that is no marker blob. A joined blob is
     not closed afterwards: a letter's stroke may end next to its bowl."""
@@ -168,26 +168,22 @@ def join_letter_pieces(
             shut[i] = not parts[i][1] and closes(parts[i][0])
         return not shut[i]
 
-    parent = {i: i for i in small}
-
-    def root(i: int) -> int:
-        while parent[i] != i:
-            i = parent[i]
-        return i
-
+    near: dict[int, list[tuple[float, int]]] = {}  # piece: (ink gap, bigger part) it could join
     for n, i in enumerate(small):
         for j in small[n + 1 :]:
             a, b = parts[i][0], parts[j][0]
             big, piece = (i, j) if max(a.w, a.h) >= max(b.w, b.h) else (j, i)
-            if _is_piece_of(parts[piece][0], parts[big][0]) and blob(big) and blob(piece):
-                parent[root(piece)] = root(big)
+            gap = _piece_gap(parts[piece][0], parts[big][0])
+            if gap is not None and blob(big) and blob(piece):
+                near.setdefault(piece, []).append((gap, big))
+    parents = {big for found in near.values() for _, big in found}
     groups: dict[int, list[int]] = {}
-    for i in small:
-        groups.setdefault(root(i), []).append(i)
+    for piece, found in near.items():
+        if piece not in parents:  # no chains: a piece joins its nearest letter, a letter nothing
+            groups.setdefault(min(found)[1], []).append(piece)
     out, gone = list(parts), set()
-    for top, members in groups.items():
-        if len(members) < 2:
-            continue
+    for top, pieces in groups.items():
+        members = [top, *pieces]
         mask = np.logical_or.reduce([parts[i][0].mask for i in members])
         x, y, w, h = cv2.boundingRect(mask.astype(np.uint8))
         part = Part(mask, x, y, w, h)
@@ -197,22 +193,24 @@ def join_letter_pieces(
     return [item for i, item in enumerate(out) if i not in gone]
 
 
-def _is_piece_of(piece: Part, big: Part) -> bool:
-    """The piece's box lies mostly in the big one's, it is one thin stroke, and its ink is near."""
+def _piece_gap(piece: Part, big: Part) -> float | None:
+    """The ink gap, px, when the piece's box lies mostly in the big one's, it is one thin stroke
+    and its ink is near; else None."""
     x0, y0 = max(piece.x, big.x), max(piece.y, big.y)
     x1, y1 = min(piece.x + piece.w, big.x + big.w), min(piece.y + piece.h, big.y + big.h)
     if max(0, x1 - x0) * max(0, y1 - y0) < PIECE_INSIDE * piece.w * piece.h:
-        return False
+        return None
     ys, xs = np.nonzero(piece.mask[piece.y : piece.y + piece.h, piece.x : piece.x + piece.w])
     _, sides, _ = cv2.minAreaRect(np.column_stack([xs, ys]).astype(np.float32))
     if (min(sides) + 1) > PIECE_THIN * (max(sides) + 1):
-        return False
+        return None
     size = max(big.w, big.h)
     reach = int(np.ceil(PIECE_GAP * size)) + 1
     wy = slice(max(0, min(piece.y, big.y) - reach), max(piece.y + piece.h, big.y + big.h) + reach)
     wx = slice(max(0, min(piece.x, big.x) - reach), max(piece.x + piece.w, big.x + big.w) + reach)
     away = cv2.distanceTransform((~big.mask[wy, wx]).astype(np.uint8), cv2.DIST_L2, 5)
-    return float(away[piece.mask[wy, wx]].min()) <= PIECE_GAP * size
+    gap = float(away[piece.mask[wy, wx]].min())
+    return gap if gap <= PIECE_GAP * size else None
 
 
 def without_outline(part: Part, shape: Shape, gap: int) -> np.ndarray:

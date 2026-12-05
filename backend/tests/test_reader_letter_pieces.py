@@ -6,6 +6,7 @@ import pytest
 
 from app.evals.sketch_eval import PHOTOS
 from app.reader import load_image, read_sketch
+from app.reader.parts import _piece_gap
 from app.reader.sketch import Cutout
 from scripts.measure_letter_pieces import (
     LIFT,
@@ -17,6 +18,7 @@ from scripts.measure_letter_pieces import (
     _stroke_beside,
     _u,
     _x,
+    read_with_parts,
 )
 
 AT = (700, 500)  # where the drawn letter stands, px
@@ -79,6 +81,32 @@ def test_two_letters_a_fifth_of_a_letter_apart_stay_two(first, second) -> None:
 
 def test_a_short_stroke_beside_an_x_stays_apart() -> None:
     page = _draw(_place(_x(False), *AT), _place(_stroke_beside(0.2), *AT))
+    assert len(_markers(page)) == 2
+
+
+V_DOWN = [(745, 452), (775, 516), (805, 452)]  # a V over the A at AT, the boxes overlapping
+BIG_V = [(700, 450), (750, 550), (800, 450)]
+
+
+@pytest.mark.parametrize(
+    "strokes",
+    [
+        [_place(_a(False), *AT), [V_DOWN], [[(752, 494), (752, 516)]]],
+        [[BIG_V], [[(728, 458), (752, 505)]], [[(747, 458), (751, 470)]]],
+    ],
+    ids=["stroke-between-a-and-v", "stroke-with-its-own-piece-in-a-v"],
+)
+def test_pieces_do_not_chain_two_marks_into_one(strokes) -> None:
+    """A piece joins one letter, and a part with its own piece joins nothing."""
+    assert len(_markers(_draw(*strokes))) == 2
+
+
+def test_a_piece_that_would_make_the_letter_too_big_stays_apart() -> None:
+    x, bar = [[(700, 500), (810, 610)], [(810, 500), (700, 610)]], [[(780, 555), (830, 555)]]
+    page = _draw(x, bar)
+    _, parts = read_with_parts(page)
+    big, piece = sorted((p for p, _ in parts if max(p.w, p.h) < 150), key=lambda p: -p.w)
+    assert _piece_gap(piece, big) is not None  # every other condition holds
     assert len(_markers(page)) == 2
 
 

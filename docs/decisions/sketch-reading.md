@@ -51,11 +51,11 @@
 
 **Generated samples (#543, 2026-12-03):** the start page offers a drawn whiteboard photo and a tablet sketch of one arena (`backend/scripts/make_samples.py`, seed 2026, truth in `backend/tests/fixtures/arena.layout.json`; the whiteboard's expected layout is the truth carried through its camera view). The whiteboard has marker strokes, a glare band, half-wiped ghost writing, an aluminium frame, wall around it and a slight camera angle. The reader, unchanged, finds 14 of 14 walls and 4 of 4 covers with their heights on both, nothing extra (the ghosts stay below the ink threshold; glare adds light to board and ink alike, so the ink stays darker), and Jev (two calls, about $0.0005) finds A, B and X, each within 0.3 m of the truth. The paper photo and the first digital sketch stay as test fixtures.
 
-## Draft, not decided: specks and written text (#720, #722)
+## Specks and written text
 
-**Status: proposed rules for the user to confirm; no reader code is changed yet.** Measured with `backend/scripts/measure_specks.py`, `measure_text_ink.py` and `measure_read_rules.py` (replay only, $0, no model call).
+### Specks are not lost drawings (#720, 2026-12-05, confirmed by the user)
 
-### Specks (#720)
+**Rule:** a marker blob that gives nothing back (no fallback cover, no fallback walls) and whose box's long side is under **4 pen widths** is a speck, not a lost drawing, so it no longer stops the letters check. Pen width is the sheet's ink area over its skeleton length (`pen_px` in `ink.py`, kept on the reading as `PixelReading.pen_px`). The floor sits in `lost_drawings` (`specks()` in `markers.py`), not at the cutout step. The specks stay on the reading (`specks(reading)` lists them) so the editor can draw them later; that display is a UI follow-up. Measured with `backend/scripts/measure_specks.py` and `measure_read_rules.py` (replay only, $0, no model call).
 
 **Cause.** The ink step drops a speck by its ink *area*: fewer than `speck_px` pixels, which is `max(8, width // 150)`, 8 px on a 1200 px sketch, so a 3 x 3 dot. The generator's stray pen dots are 0.2 to 0.34 m pen dots, 4 to 6 px across with 11 to 22 px of ink, so they pass the floor at the ink step. No later step creates them. On `lanes-paper`, all 17 were whole dots before gap closing, dash joining and letter splitting. Each one is under the marker limit and has no hole, so it becomes a marker blob. It is under the cutout size, so it is cut out and sent to Jev. It is too short to trace (under `gap_px * 3`) and has no loop, so it has nothing to give back. Jev answers "other", and `lost_drawings` counts it as a small drawing that would be lost.
 
@@ -74,7 +74,7 @@ The specks include 1 px slivers of the whiteboard's frame (8 to 16 px long, 1 px
 
 A share of the width does not work. The largest speck is 0.0133 of the width and the X half is 0.0150, so there is no margin. The existing `SPECK` constant (0.015) would sit exactly on the X half. Measured in pen widths, the gap is wide: specks reach at most 2.8, and the smallest real drawing is 6.9. The stroke width also follows the photo's zoom, as letters do.
 
-**Proposed rule.** A marker blob with nothing to give back whose long side is under **4 pen widths** is a speck, not a lost drawing. That leaves 1.4 times headroom over the largest speck and 1.7 times under the X half and the smallest letter. The rule only touches blobs that already give nothing back, so it can never take away a wall or a cover the reader would keep. The 3.9-pen writing blob keeps its walls. Specks are recorded (box and ink), like the ink off the sheet, so the editor can still draw them.
+**Why 4.** It leaves 1.4 times headroom over the largest speck and 1.7 times under the X half and the smallest letter. The rule only touches blobs that already give nothing back, so it can never take away a wall or a cover the reader would keep: the 3.9-pen writing blob keeps its walls.
 
 | Case | Size | Today | With the rule |
 |---|---|---|---|
@@ -87,21 +87,13 @@ A share of the width does not work. The largest speck is 0.0133 of the width and
 | Old writing on a whiteboard that gives back walls | 24 px, 3.9 pens | walls | walls (it gives something back) |
 | Short wall stub, 1.2 m, alone (expected, not drawn) | 18 px at 1200 px, 6 pens at a 3 px pen | walls | walls |
 
-**Where the floor goes (the user picks).**
-- *In `lost_drawings` only:* the cutouts stay the same, so Jev still sees the specks and their recorded answers still replay: 0 re-records. Jev names the letters first, so the floor can never hide a real letter. But the letters question still lists the specks as candidates when it asks for another reason, and Jev could one day name a speck A, B or X (it named none of the 193).
-- *At the cutout step (`read_pixels`):* specks are never cut out, so neither Jev nor the question sees them. A real letter under the floor would be removed before anyone sees it (none measured: the smallest is 6.9 pens). The request body changes on the 13 sketches, so they need re-recording.
+**Why in `lost_drawings`, not at the cutout step.** The cutouts stay the same, so Jev still names every cutout first and the floor can never hide a letter, and every recorded Jev answer still replays (0 re-records). At the cutout step a real letter under the floor would be gone before anyone saw it, and the 13 sketches would need re-recording. The cost: the letters question still lists the specks when it asks for another reason (no longer marked as lost), and Jev could one day name a speck A, B or X (it named none of the 193).
 
-**What the 13 sketches do with the rule** (`measure_read_rules.py`, replay, $0):
+**Result** (`app.evals.sketch_eval --no-log`, replay, $0, 0 re-records): the code + Jev arm reaches a map on 38 of 40 generated sketches (25 on main) and 5 of 8 photos (5 on main). The 13 that now reach one are bunker-paper, courtyard-tablet, courtyard-whiteboard, lanes-digital, lanes-paper, lanes-tablet, pillars-digital, pillars-whiteboard, ring-digital, ring-whiteboard, slabs-paper, slabs-whiteboard and zigzag-tablet; every other sketch's line is unchanged. The 2 generated sketches still stopped are `bunker-digital` and `rooms-digital` (#714), the 3 photos the split B (#721). No sample's cutouts change. Placed at the cutout step instead, the 13 would have missed their recordings (13 Jev requests, about $0.005, to re-record).
 
-| Floor placed | Generated sketches that reach a map | Photos | Re-records |
-|---|---|---|---|
-| main (no floor) | 25 of 40 | 5 of 8 | 0 |
-| in `lost_drawings` | 38 of 40 (the 13 added) | 5 of 8 | 0 |
-| at the cutout step | 25 of 40 in replay (the 13 miss); 38 expected once re-recorded | 5 of 8 | 13 Jev requests, about $0.005 |
+## Draft, not decided: written text (#722)
 
-The 2 generated sketches still stopped are `bunker-digital` and `rooms-digital` (#714). The 3 photos are the split B (#721). No sample sketch's cutouts change under either placement, so no sample recording breaks.
-
-**Recommendation:** `lost_drawings`, with specks recorded for the editor. It costs nothing, needs no re-record, and can never hide a letter, because Jev has already named every cutout. The cutout step is cleaner, since dust never reaches Jev or the question (17 fewer small pictures per request on `lanes-paper`), and costs one re-record of 13 requests. Either way the floor is the same 4 pen widths.
+**Status: proposed rule for the user to confirm; no reader code is changed for it yet.** Measured with `backend/scripts/measure_text_ink.py` and `measure_read_rules.py` (replay only, $0, no model call).
 
 ### Written text (#722)
 

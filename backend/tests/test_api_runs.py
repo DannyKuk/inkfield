@@ -477,6 +477,14 @@ def test_run_says_which_data_it_uses(client: TestClient, settings: Settings) -> 
     assert (run["fix_rounds"], run["model_mode"]) == ("stub", settings.model_mode)
 
 
+def test_a_run_in_record_missing_mode_shows_it(tmp_path: Path) -> None:
+    mode = Settings(_env_file=None, data_dir=tmp_path / "data", model_mode="record_missing")
+    with TestClient(create_app(mode)) as client:
+        created = client.post("/runs", json={"layout": sample_layout()})
+        assert created.status_code == 202 and created.json()["model_mode"] == "record_missing"
+        assert client.get(f"/runs/{created.json()['id']}").json()["model_mode"] == "record_missing"
+
+
 def test_a_run_keeps_the_modes_it_started_with(tmp_path: Path) -> None:
     data = tmp_path / "data"
     stub = Settings(_env_file=None, data_dir=data, fix_rounds="stub", model_mode="replay")

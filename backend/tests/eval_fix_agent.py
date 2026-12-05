@@ -1,0 +1,585 @@
+"""The fix agent comparison: every arm's fix rounds on the eval maps, repeated, one log.
+
+    cd backend && uv run python -m tests.eval_fix_agent [--arms A ...] [--maps NAME ...]
+        [--repeats N] [--run-id ID] [--no-log] [--live --cap USD]
+
+Replay is the default: recorded answers only, $0. A missing recording is a logged skip, never a
+call. `--live` (with MODEL_MODE=record and a spend cap) sends the requests that have no
+recording and saves their answers.
+"""
+
+import argparse
+import datetime
+import json
+import os
+import sys
+import tempfile
+import time
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from statistics import mean
+from typing import Any
+
+from app.agent import scene_stage
+from app.agent.runs import RUNS_DB, RunStatus
+from app.evals.fix_stats import SEED, bootstrap_gap, mean_cost
+from app.evals.results import PROVIDERS, append_result, default_run_id
+from app.llm.recording import Cassette, ReplayMiss, requests_sent
+from app.llm.usage import usage_report
+from app.prompts import load_prompt
+from app.settings import Settings
+from tests.eval_rule_cases import commit, machine
+from tests.fix_runs import FIXTURES, FixRun, fix_run
+from tests.record_fix_runs import _no_blender
+from tests.replay import replay_settings
+
+EVAL = "fix-agent"
+COMMAND = "cd backend && uv run python -m tests.eval_fix_agent"
+REPO = Path(__file__).resolve().parents[2]
+PHOTOS = REPO / "docs" / "evals" / "photos"
+REPORTS = REPO / "docs" / "evals"
+EVAL_DIR = FIXTURES / "fix_agent_eval"  # outside fixtures/recorded: the tests never index it
+RECORDINGS = EVAL_DIR / "recorded"  # one folder per repeat: repeats must not replay each other
+GAMES = EVAL_DIR / "bot_games.json"
+REPEATS = 3
+GOAL_BAR = "A 45-55 % on all three shares and every must rule passes"
+BETTER_BAR = "90 % interval of the goal-met gap to random above 0"
+COST_BAR = "mean change cost no worse than random"
+FIX_PROMPTS = ("fix_round", "tool_rule_check", "tool_line_of_sight", "tool_walking_distance")
+SHORT = {
+    "luna": ("openrouter", "openai/gpt-6-luna"),
+    "haiku": ("anthropic", "claude-haiku-5-5"),
+}
+
+
+@dataclass(frozen=True)
+class MapCase:
+    number: int  # fixed and kept when a case is skipped: it seeds the random arm
+    name: str
+    kind: str  # "sample", "planted" or "hand-drawn"
+    path: Path
+
+    @property
+    def photo(self) -> Path | None:
+        """A hand-drawn map's photo, the drawing the user made from the sheet."""
+        return next(iter(sorted(PHOTOS.glob(f"{self.name}-*.png"))), None)
+
+
+def _case(number: int, name: str, kind: str, file: str) -> MapCase:
+    return MapCase(number, name, kind, FIXTURES / file)
+
+
+CASES = (
+    _case(1, "paper", "sample", "paper-sketch.layout.json"),
+    _case(2, "no-cover-a", "planted", "planted-no-cover-a.layout.json"),
+    _case(3, "x-near-b", "planted", "planted-x-near-b.layout.json"),
+    _case(4, "digital", "sample", "digital-sketch.layout.json"),
+    _case(5, "whiteboard", "sample", "whiteboard-sketch.layout.json"),
+    _case(6, "06-no-cover-a", "hand-drawn", "eval_maps/06-no-cover-a.layout.json"),
+    _case(7, "07-x-near-b", "hand-drawn", "eval_maps/07-x-near-b.layout.json"),
+    _case(8, "08-spawn-a-open", "hand-drawn", "eval_maps/08-spawn-a-open.layout.json"),
+)
+
+
+@dataclass(frozen=True)
+class Arm:
+    provider: str | None  # None: the random proposer
+    model: str | None
+
+    @property
+    def label(self) -> str:
+        return self.model or "random"
+
+    @property
+    def random(self) -> bool:
+        return self.provider is None
+
+
+RANDOM = Arm(None, None)
+
+
+def parse_arm(text: str) -> Arm:
+    """`random`, `luna`, `haiku`, or `<provider>:<model>` (e.g. `lmstudio:gpt-oss-20b`)."""
+    if text == "random":
+        return RANDOM
+    if text in SHORT:
+        return Arm(*SHORT[text])
+    provider, _, model = text.partition(":")
+    if provider == "claude-cli":
+        raise ValueError("claude-cli cannot call the check tools: not an arm")
+    if provider not in PROVIDERS or not model:
+        raise ValueError(f"arm {text!r}: use random, luna, haiku or <provider>:<model>")
+    return Arm(provider, model)
+
+
+def proposer_seed(case: MapCase, repeat: int) -> int:
+    """The random arm's base seed; the rounds and calls add 100 and 10 each."""
+    return 10_000 * case.number + 1_000 * repeat
+
+
+def prompt_versions(arm: Arm) -> dict[str, str] | None:
+    return None if arm.random else {n: load_prompt(n).version for n in FIX_PROMPTS}
+
+
+@dataclass
+class Run:
+    case: MapCase
+    arm: Arm
+    repeat: int
+    goal_met: bool
+    change_cost: float  # the approved cards' total change cost
+    rounds: int
+    requests: int
+    spend: float
+    cached: int
+    seconds: float
+    sent: int = 0  # requests that left the machine (any answer)
+    paid: float = 0.0  # the ledger's whole spend of a run that sent one, replayed requests included
+
+    @property
+    def live(self) -> bool:
+        return self.sent > 0
+
+
+@dataclass
+class Skip:
+    case: MapCase
+    arm: Arm
+    repeat: int
+    why: str
+    failed: bool = False  # a run that broke, not one that could not start
+    sent: int = 0  # as for a Run: a run that broke may still have sent requests
+    paid: float = 0.0
+
+
+Outcome = Run | Skip
+
+
+@contextmanager
+def no_blender() -> Iterator[None]:
+    real = scene_stage.build_in_blender_async
+    scene_stage.build_in_blender_async = _no_blender
+    try:
+        yield
+    finally:
+        scene_stage.build_in_blender_async = real
+
+
+@contextmanager
+def noting_misses(misses: list[str]) -> Iterator[None]:
+    """Keeps the key of every request that has no recording: a provider's client may wrap the
+    error, and a round may turn it into a failed call, so the run itself cannot be trusted."""
+    real = Cassette.replay
+
+    def replay(self: Cassette, body: Any) -> dict[str, Any]:
+        try:
+            return real(self, body)
+        except ReplayMiss as error:
+            misses.append(error.key)
+            raise
+
+    Cassette.replay = replay  # type: ignore[method-assign]
+    try:
+        yield
+    finally:
+        Cassette.replay = real  # type: ignore[method-assign]
+
+
+def settings_for(arm: Arm, case: MapCase, repeat: int, recordings: Path, live: bool) -> Settings:
+    update: dict[str, Any] = {
+        "fix_rounds": "random" if arm.random else "luna",
+        "fix_random_seed": proposer_seed(case, repeat),
+        "fix_memory": "off",  # every arm gets the same prompt, with no past fixes
+        "scene_dressing": "off",
+        "langsmith_tracing": False,
+        "recordings_dir": recordings,
+        "data_dir": Path(tempfile.mkdtemp(prefix="fix-agent-")),
+    }
+    if arm.provider:
+        update |= {"llm_provider": arm.provider, "model": arm.model}
+    if live:
+        return Settings(model_mode="record_missing", **update)
+    return replay_settings(**update)
+
+
+def ledger_spend(settings: Settings) -> float:
+    return usage_report(settings.runs_dir / RUNS_DB).totals.cost_usd
+
+
+def one_run(
+    case: MapCase,
+    arm: Arm,
+    repeat: int,
+    *,
+    recordings: Path,
+    games: Path,
+    live: bool,
+    record_games: bool,
+) -> Outcome:
+    layout = json.loads(case.path.read_text())
+    settings = settings_for(arm, case, repeat, recordings, live)
+    misses: list[str] = []
+    before, started = requests_sent(), time.monotonic()
+
+    def spend() -> dict[str, Any]:  # read after the run, so a run that broke still counts
+        sent = requests_sent() - before
+        return {"sent": sent, "paid": ledger_spend(settings) if sent else 0.0}
+
+    try:
+        with no_blender(), noting_misses(misses):
+            done = fix_run(layout, settings, games=games, record_games=record_games)
+    except Exception as error:
+        if misses:
+            return Skip(case, arm, repeat, "not recorded", **spend())
+        why = f"run failed ({type(error).__name__})"
+        return Skip(case, arm, repeat, why, failed=True, **spend())
+    seconds = time.monotonic() - started
+    if misses:  # the graph ended the run on the miss, with no question left
+        return Skip(case, arm, repeat, "not recorded", **spend())
+    if done.status != RunStatus.DONE:
+        return Skip(case, arm, repeat, f"run ended {done.status}", failed=True, **spend())
+    return run_of(case, arm, repeat, done, seconds, **spend())
+
+
+def run_of(
+    case: MapCase,
+    arm: Arm,
+    repeat: int,
+    done: FixRun,
+    seconds: float,
+    *,
+    sent: int = 0,
+    paid: float = 0.0,
+) -> Run:
+    rounds = done.steps[1:]
+    return Run(
+        case,
+        arm,
+        repeat,
+        goal_met=done.steps[-1].goal_met,
+        change_cost=round(sum(s.approved_cost or 0.0 for s in rounds), 2),
+        rounds=len(rounds),
+        requests=sum(s.requests for s in rounds),
+        spend=done.cost_usd,
+        cached=done.cached_tokens,
+        seconds=round(seconds, 1),
+        sent=sent,
+        paid=paid,
+    )
+
+
+def recordings_in(root: Path) -> Callable[[int], Path]:
+    return lambda repeat: root / f"rep{repeat}"
+
+
+def run_all(
+    cases: Sequence[MapCase],
+    arms: Sequence[Arm],
+    repeats: int,
+    *,
+    recordings: Callable[[int], Path],
+    games: Path,
+    live: bool = False,
+    cap: float = 0.0,
+    record_games: bool = False,
+    say: Callable[[str], None] = print,
+) -> list[Outcome]:
+    out: list[Outcome] = []
+    paid = 0.0  # every run that sent a request, at its whole spend, however it ended
+    for case in cases:
+        has_photo = case.kind != "hand-drawn" or case.photo is not None
+        for arm in arms:
+            for repeat in range(1, repeats + 1):
+                if not has_photo:
+                    result: Outcome = Skip(case, arm, repeat, "no photo of the hand-drawn map")
+                elif live and paid >= cap:
+                    result = Skip(case, arm, repeat, f"spend cap ${cap:.2f} reached")
+                else:
+                    result = one_run(
+                        case,
+                        arm,
+                        repeat,
+                        recordings=recordings(repeat),
+                        games=games,
+                        live=live,
+                        record_games=record_games,
+                    )
+                    paid += result.paid
+                out.append(result)
+                say(describe(result))
+    return out
+
+
+def describe(o: Outcome) -> str:
+    head = f"{o.case.name} | {o.arm.label} | repeat {o.repeat}"
+    if isinstance(o, Skip):
+        return f"{head}: skipped, {o.why}"
+    met = "goal met" if o.goal_met else "goal not met"
+    return (
+        f"{head}: {met}, {o.rounds} rounds, {o.requests} requests, cost {o.change_cost}, "
+        f"${o.spend:.4f}, {o.cached} cached tokens, {o.seconds}s"
+    )
+
+
+# --- the log -----------------------------------------------------------------------------
+
+
+def base_row(run_id: str, sha: str, arm: Arm, case: str, flags: str) -> dict[str, Any]:
+    return {
+        "date": datetime.date.today().isoformat(),
+        "commit": sha,
+        "eval": EVAL,
+        "run_id": run_id,
+        "arm": arm.label,
+        "provider": arm.provider,
+        "machine": machine(),
+        "case": case,
+        "prompt_versions": prompt_versions(arm),
+        "command": COMMAND + flags,
+    }
+
+
+def run_rows(o: Outcome, run_id: str, sha: str, flags: str) -> list[dict[str, Any]]:
+    """A run's rows, case `<map>#<repeat>`; its spend, cached tokens and seconds sit on the
+    goal_met row only, so a sum over the columns counts each once."""
+    base = base_row(run_id, sha, o.arm, f"{o.case.name}#{o.repeat}", flags)
+    if isinstance(o, Skip):
+        why = f" ({o.why})"
+        metric = "run_failed" if o.failed else "run_skipped"
+        return [
+            {**base, "metric": metric, "value": 1, "unit": "bool", "command": base["command"] + why}
+        ]
+    rows = [
+        ("goal_met", int(o.goal_met), "bool"),
+        ("change_cost", o.change_cost, "cost"),
+        ("rounds", o.rounds, "rounds"),
+        ("requests", o.requests, "requests"),
+        ("spend_usd", round(o.spend, 6), "usd"),
+        ("cached_tokens", o.cached, "tokens"),
+        ("seconds", o.seconds, "s"),
+    ]
+    out = []
+    for metric, value, unit in rows:
+        row = {**base, "metric": metric, "value": value, "unit": unit}
+        if metric == "goal_met":
+            row |= {
+                "pass_bar": GOAL_BAR,
+                "passed": o.goal_met,
+                "cost_usd": round(o.spend, 6),
+                "cached_tokens": o.cached,
+                "seconds": o.seconds,
+            }
+        out.append(row)
+    return out
+
+
+@dataclass
+class Cell:
+    """One arm on one map: its goal-met flags and the change costs of the runs that met it."""
+
+    met: list[bool]
+    costs: list[float]
+
+
+def cells(outcomes: Sequence[Outcome]) -> dict[tuple[str, str], Cell]:
+    out: dict[tuple[str, str], Cell] = {}
+    for o in outcomes:
+        if isinstance(o, Run):
+            cell = out.setdefault((o.case.name, o.arm.label), Cell([], []))
+            cell.met.append(o.goal_met)
+            if o.goal_met:
+                cell.costs.append(o.change_cost)
+    return out
+
+
+def summary_rows(
+    outcomes: Sequence[Outcome],
+    cases: Sequence[MapCase],
+    arms: Sequence[Arm],
+    run_id: str,
+    sha: str,
+    flags: str,
+) -> list[dict[str, Any]]:
+    """Per arm and map: goal-met rate, the gap to random with its interval, the mean change cost;
+    per arm over all maps: the maps better than random and the pooled cost against random's."""
+    table = cells(outcomes)
+    rows: list[dict[str, Any]] = []
+
+    def add(arm: Arm, case: str, metric: str, value: float, unit: str, **more: Any) -> None:
+        rows.append(
+            {
+                **base_row(run_id, sha, arm, case, flags),
+                "metric": metric,
+                "value": value,
+                "unit": unit,
+                **more,
+            }
+        )
+
+    for arm in arms:
+        better = compared = 0
+        pooled: list[float] = []
+        base_pooled: list[float] = []
+        for case in cases:
+            cell, rnd = table.get((case.name, arm.label)), table.get((case.name, "random"))
+            if cell is None:
+                continue
+            add(arm, case.name, "goal_met_rate", round(sum(cell.met) / len(cell.met), 4), "ratio")
+            if (cost := mean_cost(cell.costs)) is not None:
+                add(arm, case.name, "mean_change_cost", round(cost, 3), "cost")
+            if arm.random or rnd is None:
+                continue
+            gap = bootstrap_gap(cell.met, rnd.met, seed=SEED + case.number)
+            assert gap is not None  # both have runs
+            compared += 1
+            better += gap.better
+            add(
+                arm,
+                case.name,
+                "goal_met_gap",
+                round(gap.gap, 4),
+                "ratio",
+                pass_bar=BETTER_BAR,
+                passed=gap.better,
+            )
+            for end, v in (("low", gap.low), ("high", gap.high)):
+                add(arm, case.name, f"goal_met_gap_ci90_{end}", round(v, 4), "ratio")
+            pooled += cell.costs
+            base_pooled += rnd.costs
+        if compared:
+            add(arm, "all maps", "maps_better_than_random", better, f"of {compared} maps")
+            if pooled and base_pooled:
+                add(
+                    arm,
+                    "all maps",
+                    "mean_change_cost",
+                    round(mean(pooled), 3),
+                    "cost",
+                    pass_bar=COST_BAR,
+                    passed=mean(pooled) <= mean(base_pooled),
+                )
+    return rows
+
+
+def log(rows: Sequence[dict[str, Any]], path: Path | None = None) -> None:
+    for row in rows:
+        append_result(row, path)
+
+
+def table_lines(
+    outcomes: Sequence[Outcome], cases: Sequence[MapCase], arms: Sequence[Arm]
+) -> list[str]:
+    table = cells(outcomes)
+    skipped = {(o.case.name, o.arm.label) for o in outcomes if isinstance(o, Skip)}
+    lines = [
+        "| Map | Arm | Goal met | Gap to random (90 % interval) | Mean change cost |",
+        "|---|---|---|---|---|",
+    ]
+    for case in cases:
+        for arm in arms:
+            cell, rnd = table.get((case.name, arm.label)), table.get((case.name, "random"))
+            if cell is None:
+                why = "skipped" if (case.name, arm.label) in skipped else "-"
+                lines.append(f"| {case.name} | {arm.label} | {why} | | |")
+                continue
+            gap = (
+                bootstrap_gap(cell.met, rnd.met, seed=SEED + case.number)
+                if rnd is not None and not arm.random
+                else None
+            )
+            shown = "-" if gap is None else f"{gap.gap:+.2f} ({gap.low:+.2f} to {gap.high:+.2f})"
+            cost = mean_cost(cell.costs)
+            lines.append(
+                f"| {case.name} | {arm.label} | {sum(cell.met)}/{len(cell.met)} | {shown} | "
+                f"{'-' if cost is None else f'{cost:.1f}'} |"
+            )
+    return lines
+
+
+def write_report(
+    outcomes: Sequence[Outcome],
+    cases: Sequence[MapCase],
+    arms: Sequence[Arm],
+    run_id: str,
+    folder: Path = REPORTS,
+) -> Path:
+    ran = [o for o in outcomes if isinstance(o, Run)]
+    skipped = [o for o in outcomes if isinstance(o, Skip)]
+    spend = sum(o.spend for o in ran)
+    path = folder / f"{datetime.date.today().isoformat()}-fix-agent.md"
+    text = [
+        "# Fix agent comparison",
+        "",
+        f"{len(ran)} runs on {len({o.case.name for o in ran})} maps, {len(skipped)} skipped; "
+        f"which arms beat random is in the table (`{run_id}`).",
+        "",
+        f"Recorded spend of these runs: ${spend:.4f}. Goal met: {GOAL_BAR}. Better than random: "
+        f"{BETTER_BAR}; {COST_BAR}.",
+        "",
+        *table_lines(outcomes, cases, arms),
+    ]
+    if skipped:
+        reasons = sorted({f"{o.why}" for o in skipped})
+        text += ["", "Skipped: " + "; ".join(reasons) + "."]
+    folder.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(text) + "\n")
+    return path
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    ap.add_argument(
+        "--arms",
+        nargs="+",
+        default=["random", "haiku", "luna"],
+        help="random, luna, haiku or <provider>:<model> (e.g. lmstudio:<model>)",
+    )
+    ap.add_argument("--maps", nargs="+", help="map names (default: all)")
+    ap.add_argument("--repeats", type=int, default=REPEATS)
+    ap.add_argument("--run-id")
+    ap.add_argument("--no-log", action="store_true", help="print only: no log lines, no report")
+    ap.add_argument(
+        "--live", action="store_true", help="paid: send the requests that have no recording"
+    )
+    ap.add_argument("--cap", type=float, help="live: stop starting runs once this much is spent")
+    ap.add_argument("--recordings", type=Path, default=RECORDINGS)
+    ap.add_argument("--games", type=Path, default=GAMES, help="the bots' finished games (a cache)")
+    args = ap.parse_args(argv)
+    args.games.parent.mkdir(parents=True, exist_ok=True)
+    if args.live and (os.environ.get("MODEL_MODE") != "record" or not args.cap):
+        raise SystemExit("--live makes paid calls: set MODEL_MODE=record and give --cap USD")
+    try:
+        arms = [parse_arm(a) for a in args.arms]
+    except ValueError as error:
+        raise SystemExit(str(error)) from None
+    cases = [c for c in CASES if not args.maps or c.name in args.maps]
+    unknown = set(args.maps or ()) - {c.name for c in CASES}
+    if unknown:
+        raise SystemExit(f"unknown maps {sorted(unknown)}; choose from {[c.name for c in CASES]}")
+    flags = (" --live" if args.live else "") + f" --repeats {args.repeats}"
+    run_id = args.run_id or default_run_id(EVAL)
+    outcomes = run_all(
+        cases,
+        arms,
+        args.repeats,
+        recordings=recordings_in(args.recordings),
+        games=args.games,
+        live=args.live,
+        cap=args.cap or 0.0,
+        record_games=True,
+    )
+    print("\n".join(table_lines(outcomes, cases, arms)))
+    spent = sum(o.paid for o in outcomes)
+    print(f"live spend (whole spend of the runs that sent a request): ${spent:.4f}")
+    if not args.no_log:
+        sha = commit()
+        log([r for o in outcomes for r in run_rows(o, run_id, sha, flags)])
+        log(summary_rows(outcomes, cases, arms, run_id, sha, flags))
+        print(f"report: {write_report(outcomes, cases, arms, run_id)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

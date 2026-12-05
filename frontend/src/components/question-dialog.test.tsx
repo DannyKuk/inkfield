@@ -254,7 +254,14 @@ test("writing: the boxed words, a card per answer with what it does, and leave i
   expect(screen.getByText("Read · the run waits for you")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Is this writing a note, or part of the map?" })).toBeInTheDocument();
   expect(screen.getByText(/We found a line of words inside the drawing \(boxed\)/)).toBeInTheDocument();
-  expect(screen.getByRole("img", { name: "The line of words, boxed on your sketch" })).toHaveAttribute(
+  expect(
+    screen.getByText(/Everything in a thin blue box is left off the map if you pick note\.$/),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("img", {
+      name: "The line of words, boxed on your sketch, with what a note leaves out in thin blue boxes",
+    }),
+  ).toHaveAttribute(
     "src",
     "data:image/jpeg;base64,LINE",
   );

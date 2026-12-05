@@ -660,12 +660,12 @@ function WritingForm({ question, sending, failed, onAnswer }: FormProps) {
       <DialogHead
         eyebrow={READ}
         title={question.question || "Is this writing a note, or part of the map?"}
-        description="We found a line of words inside the drawing (boxed). Nothing is read from it until you answer."
+        description="We found a line of words inside the drawing (boxed). Nothing is read from it until you answer. Everything in a thin blue box is left off the map if you pick note."
       />
       {image && (
         // In the flow at its own shape: a long strip, and a fixed-ratio box gets no height in a scrolling dialog.
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={imageSrc(image)} alt="The line of words, boxed on your sketch" className="max-h-60 w-full border bg-muted object-contain" />
+        <img src={imageSrc(image)} alt="The line of words, boxed on your sketch, with what a note leaves out in thin blue boxes" className="max-h-60 w-full border bg-muted object-contain" />
       )}
       <ChoiceCards label="Note or part of the map" choices={choices} value={pick} onChange={setPick} disabled={sending} />
       <SendError failed={failed} />

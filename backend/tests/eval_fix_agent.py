@@ -52,7 +52,6 @@ RECORDINGS = EVAL_DIR / "recorded"  # one folder per repeat: repeats must not re
 GAMES = EVAL_DIR / "bot_games.json"
 REPEATS = 3
 GOAL_BAR = "A 45-55 % on all three shares and every must rule passes"
-BETTER_BAR = "90 % interval of the goal-met gap to random above 0"
 POOLED_BAR = "90 % interval of the goal-met gap to random, over all runs on all maps, above 0"
 COST_BAR = "mean change cost no worse than random, over the maps both met the goal on"
 FIX_PROMPTS = ("fix_round", "tool_rule_check", "tool_line_of_sight", "tool_walking_distance")
@@ -460,15 +459,7 @@ def summary_rows(
             assert gap is not None  # both have runs
             compared += 1
             better += gap.better
-            add(
-                arm,
-                case.name,
-                "goal_met_gap",
-                round(gap.gap, 4),
-                "ratio",
-                pass_bar=BETTER_BAR,
-                passed=gap.better,
-            )
+            add(arm, case.name, "goal_met_gap", round(gap.gap, 4), "ratio")
             for end, v in (("low", gap.low), ("high", gap.high)):
                 add(arm, case.name, f"goal_met_gap_ci90_{end}", round(v, 4), "ratio")
         if compared:

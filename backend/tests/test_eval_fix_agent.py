@@ -187,7 +187,7 @@ def test_the_summary_gives_the_gap_with_its_interval_and_the_cost_against_random
         rows[(luna, "x-near-b", f"goal_met_gap_ci90_{e}")]["value"] for e in ("low", "high")
     )
     assert gap["value"] == pytest.approx(0.6667) and low <= gap["value"] <= high
-    assert gap["passed"] is (low > 0)
+    assert gap["passed"] is None and gap["pass_bar"] is None  # per-map gaps are detail
     assert rows[(luna, "all maps", "maps_better_than_random")]["value"] == (1 if low > 0 else 0)
     pooled = rows[(luna, "all maps", "goal_met_gap_pooled")]
     plow, phigh = (

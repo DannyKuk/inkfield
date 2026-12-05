@@ -209,6 +209,21 @@ class Cover(BaseModel):
     note: str
 
 
+def test_claude_cli_record_missing_replays_what_is_recorded_and_sends_the_rest(tmp_path):
+    cassette, sent = Cassette(tmp_path), []
+
+    def runner(argv, stdin):
+        sent.append(stdin)
+        return json.dumps({"result": f"answer to {stdin}"})
+
+    run = recording_runner(cassette, "record_missing", runner)
+    first = ClaudeCliChat(runner=run).invoke([HumanMessage("q")])
+    again = ClaudeCliChat(runner=run).invoke([HumanMessage("q")])
+    assert first.content == again.content and len(sent) == 1
+    ClaudeCliChat(runner=run).invoke([HumanMessage("other")])
+    assert len(sent) == 2
+
+
 def test_claude_cli_structured_answer_with_an_id_field_survives(tmp_path):
     cassette = Cassette(tmp_path)
     answer = {"structured_output": {"id": 3, "note": "x"}, "session_id": "sess-1", "uuid": "u-1"}

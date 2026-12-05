@@ -17,8 +17,10 @@ from app.llm.factory import ProviderRefused
 from app.llm.recording import (
     DROP_KEYS,
     Cassette,
+    async_record_missing_transport,
     async_record_transport,
     async_replay_transport,
+    record_missing_transport,
     record_transport,
     replay_transport,
 )
@@ -404,6 +406,11 @@ def _transports(s: Settings, transport: Any, async_transport: Any) -> tuple[Any,
     cassette = Cassette(s.recordings_dir, [k.get_secret_value() for k in keys if k])
     if s.model_mode == "replay":
         return replay_transport(cassette, httpx2), async_replay_transport(cassette, httpx2)
+    if s.model_mode == "record_missing":
+        return (
+            record_missing_transport(cassette, transport, httpx2),
+            async_record_missing_transport(cassette, async_transport, httpx2),
+        )
     return (
         record_transport(cassette, transport, httpx2),
         async_record_transport(cassette, async_transport, httpx2),

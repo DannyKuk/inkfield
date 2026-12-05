@@ -257,7 +257,7 @@ def recording_runner(cassette: Cassette, mode: str, inner: Callable[[list[str], 
 
     def run(argv: list[str], stdin: str) -> str:
         body = {"model": "claude-cli", "argv": argv, "stdin": stdin}
-        if mode == "replay":
+        if mode == "replay" or (mode == "record_missing" and cassette.get(request_key(body))):
             return json.dumps(cassette.replay(body)["response"]["output"])
         started = time.monotonic()
         stdout = inner(argv, stdin)

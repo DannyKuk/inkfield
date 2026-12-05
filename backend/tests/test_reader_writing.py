@@ -9,7 +9,7 @@ import httpx2
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from app.agent import read_stage
 from app.llm.decision import DecisionClient
@@ -394,17 +394,23 @@ def test_a_note_in_a_room_by_a_light_pencil_wall_keeps_the_wall_whole() -> None:
         same_walls(read_sketch(image, notes=(0,)), drawn)
 
 
-def test_a_note_in_a_wall_gap_does_not_close_it() -> None:
-    """A real 101 px opening with words written in it: their faint edge goes with them."""
-    image = Image.new("RGB", (1200, 900), "white")
-    pen = ImageDraw.Draw(image)
-    for seg in [(100, 100, 492, 100), (593, 100, 1100, 100), (1100, 100, 1100, 800)]:
-        pen.line(seg, fill=INK, width=3)
-    for seg in [(1100, 800, 100, 800), (100, 800, 100, 100), (500, 400, 500, 600)]:
-        pen.line(seg, fill=INK, width=3)
-    drawn = read_sketch(np.asarray(image))
-    pen.text((500, 88), "go on in", fill=INK, font=ImageFont.load_default(size=22))
-    written = np.asarray(image)
+@pytest.mark.parametrize("blur", [0, 1], ids=["sharp", "blurred 1 px"])
+def test_a_note_in_a_wall_gap_does_not_close_it(blur) -> None:
+    """A real 101 px opening with words written in it: their faint edge goes with them (a 1 px
+    blur leaves an edge the words' own pixels alone do not cover)."""
+
+    def sheet(words: bool) -> np.ndarray:
+        image = Image.new("RGB", (1200, 900), "white")
+        pen = ImageDraw.Draw(image)
+        for seg in [(100, 100, 492, 100), (593, 100, 1100, 100), (1100, 100, 1100, 800)]:
+            pen.line(seg, fill=INK, width=3)
+        for seg in [(1100, 800, 100, 800), (100, 800, 100, 100), (500, 400, 500, 600)]:
+            pen.line(seg, fill=INK, width=3)
+        if words:
+            pen.text((500, 88), "go on in", fill=INK, font=ImageFont.load_default(size=22))
+        return np.asarray(image.filter(ImageFilter.GaussianBlur(blur)) if blur else image)
+
+    drawn, written = read_sketch(sheet(False)), sheet(True)
     (line,) = read_sketch(written).pixels.writing
     assert line.inside and not drawn.pixels.bridges
     same_walls(read_sketch(written, notes=(0,)), drawn)

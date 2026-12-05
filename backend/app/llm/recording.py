@@ -138,7 +138,7 @@ def _json_body(raw: bytes, status: int) -> Any:
 
 
 @cache
-def _classes(lib: ModuleType) -> tuple[type, type, type, type]:
+def _classes(lib: ModuleType) -> tuple[type, type, type, type, type, type]:
     """Transport classes for one httpx flavour (`httpx`, or `httpx2` for the decision client)."""
 
     def answer(cassette: Cassette, request: Any) -> Any:
@@ -190,7 +190,40 @@ def _classes(lib: ModuleType) -> tuple[type, type, type, type]:
             save(self.cassette, request, response, time.monotonic() - started)
             return response
 
-    return Replay, AsyncReplay, Record, AsyncRecord
+    def fresh(record: Any) -> bool:
+        return record is not None and 200 <= record["http"]["status"] < 300
+
+    class Missing(lib.BaseTransport):
+        """Replays a recorded 2xx answer; sends the rest and saves their 2xx answers."""
+
+        def __init__(self, cassette: Cassette, inner: Any = None) -> None:
+            self.cassette, self.inner = cassette, inner or lib.HTTPTransport()
+
+        def handle_request(self, request):
+            if fresh(self.cassette.get(request_key(json.loads(request.content)))):
+                return answer(self.cassette, request)
+            started = time.monotonic()
+            response = self.inner.handle_request(request)
+            response.read()
+            if 200 <= response.status_code < 300:
+                save(self.cassette, request, response, time.monotonic() - started)
+            return response
+
+    class AsyncMissing(lib.AsyncBaseTransport):
+        def __init__(self, cassette: Cassette, inner: Any = None) -> None:
+            self.cassette, self.inner = cassette, inner or lib.AsyncHTTPTransport()
+
+        async def handle_async_request(self, request):
+            if fresh(self.cassette.get(request_key(json.loads(request.content)))):
+                return answer(self.cassette, request)
+            started = time.monotonic()
+            response = await self.inner.handle_async_request(request)
+            await response.aread()
+            if 200 <= response.status_code < 300:
+                save(self.cassette, request, response, time.monotonic() - started)
+            return response
+
+    return Replay, AsyncReplay, Record, AsyncRecord, Missing, AsyncMissing
 
 
 def replay_transport(cassette: Cassette, lib: ModuleType = httpx) -> Any:
@@ -207,6 +240,16 @@ def record_transport(cassette: Cassette, inner: Any = None, lib: ModuleType = ht
 
 def async_record_transport(cassette: Cassette, inner: Any = None, lib: ModuleType = httpx) -> Any:
     return _classes(lib)[3](cassette, inner)
+
+
+def record_missing_transport(cassette: Cassette, inner: Any = None, lib: ModuleType = httpx) -> Any:
+    return _classes(lib)[4](cassette, inner)
+
+
+def async_record_missing_transport(
+    cassette: Cassette, inner: Any = None, lib: ModuleType = httpx
+) -> Any:
+    return _classes(lib)[5](cassette, inner)
 
 
 def recording_runner(cassette: Cassette, mode: str, inner: Callable[[list[str], str], str]):

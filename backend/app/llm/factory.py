@@ -174,6 +174,10 @@ def make_llm(
                 kwargs.setdefault(
                     "runner", recording_runner(_cassette(s), s.model_mode, run_claude)
                 )
+            if (
+                model
+            ):  # MODEL belongs to the other providers: only an explicit choice reaches the CLI
+                kwargs["model"] = model
             return ClaudeCliChat(**kwargs)
         case "lmstudio":
             return MeteredChatOpenAI(
@@ -185,6 +189,8 @@ def make_llm(
                     max_retries=0,
                 )
             )
+        case _:
+            raise ProviderRefused(f"unknown provider {s.llm_provider!r}")
 
 
 def structured(llm: BaseChatModel, schema: type[BaseModel], **kwargs: Any) -> Runnable:

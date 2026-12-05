@@ -13,6 +13,7 @@ from typing import Any
 from uuid import UUID
 
 import httpx
+import httpx2
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.outputs import LLMResult
 
@@ -347,7 +348,7 @@ def billed(error: BaseException) -> tuple[int, int, float | None] | None:
     if usage is not None and hasattr(usage, "model_dump"):
         return usage_from_body({"usage": usage.model_dump()})
     response = getattr(error, "response", None)  # LangChain puts the raw answer here
-    if not isinstance(response, httpx.Response) or not response.is_success:
+    if not isinstance(response, (httpx.Response, httpx2.Response)) or not response.is_success:
         return None
     try:
         body = response.json()

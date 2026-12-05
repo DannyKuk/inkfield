@@ -14,7 +14,8 @@ from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
 
 from app.llm import bind_tools, make_llm
-from app.llm.cost import CallStore, RunLedger, load_prices, price_of
+from app.llm.cost import CallStore, RunLedger, billed, load_prices, price_of
+from app.llm.factory import ProviderRefused
 from app.llm.recording import Cassette, record_transport
 from app.settings import Settings
 from tests.test_llm_factory import settings
@@ -242,3 +243,23 @@ def test_a_calls_table_from_before_the_cache_columns_is_upgraded(tmp_path):
     store = CallStore(path)
     (old,) = store.calls("r")
     assert (old.cached_tokens, old.cache_write_tokens) == (0, 0)
+
+
+def test_claude_cli_gets_the_model_chosen_per_call():
+    base = settings(model_mode="live", llm_provider="claude-cli")
+    assert make_llm(base, ledger=None, model="sonnet").model == "sonnet"
+    assert make_llm(base, ledger=None).model is None  # MODEL is another provider's id
+
+
+def test_an_unknown_provider_is_refused_not_returned_as_none():
+    with pytest.raises(ProviderRefused, match="antropic"):
+        make_llm(settings(model_mode="live"), ledger=None, provider="antropic")
+
+
+@pytest.mark.parametrize("lib", [httpx, httpx2], ids=["httpx", "httpx2"])
+def test_a_billed_answer_is_seen_from_either_http_library(lib):
+    error = RuntimeError("cut")
+    error.response = lib.Response(200, json=claude_answer())  # type: ignore[attr-defined]
+    assert billed(error) is not None
+    error.response = lib.Response(500, json={})  # type: ignore[attr-defined]
+    assert billed(error) is None

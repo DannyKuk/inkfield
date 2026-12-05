@@ -172,7 +172,7 @@ class CallStore:
         with self._db() as db, db:
             db.execute(
                 "INSERT INTO calls (run_id, at, model, prompt_tokens, completion_tokens, cost_usd,"
-                " seconds, error, tag, cached_tokens, cache_write_tokens)"
+                " seconds, error, tag, cached_tokens, cache_write_tokens)"  # not-a-prompt: SQL
                 " VALUES (?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (run_id, *_values(call)),
             )

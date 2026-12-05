@@ -85,11 +85,18 @@ def _mark(content: Any) -> Any:
 
 
 def mark_cache_points(payload: dict[str, Any]) -> dict[str, Any]:
-    """Cache marks on the end of the system prompt and of the last message (the repeated part)."""
+    """Cache marks after the system prompt, the first message's first block (the part that stays
+    the same when more blocks follow it) and the last message (a tool loop's earlier turns)."""
     if payload.get("system"):
         payload["system"] = _mark(payload["system"])
     messages = payload.get("messages")
     if messages:
+        first = messages[0].get("content")
+        if isinstance(first, list) and len(first) > 1 and isinstance(first[0], dict):
+            messages[0] = {
+                **messages[0],
+                "content": [{**first[0], "cache_control": CACHE_MARK}, *first[1:]],
+            }
         messages[-1] = {**messages[-1], "content": _mark(messages[-1]["content"])}
     return payload
 

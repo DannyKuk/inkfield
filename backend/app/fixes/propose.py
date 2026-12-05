@@ -163,8 +163,14 @@ def propose(
     if start >= budget_usd:
         return result(stopped=_budget_reason(start, budget_usd))
     map_text = describe_map(layout, check, playtest, earlier)
-    system, request = fix_round_prompt(round_no, layout, map_text, limits, refused, past_fixes)
-    messages: list[BaseMessage] = [SystemMessage(system), HumanMessage(request)]
+    system, request, this_round = fix_round_prompt(
+        round_no, layout, map_text, limits, refused, past_fixes
+    )
+    messages: list[BaseMessage] = [
+        SystemMessage(system),
+        HumanMessage(request),
+        HumanMessage(this_round),
+    ]
     by_name = {t.name: t for t in tools.tools}
     schema = response_format(round_no)
     try:

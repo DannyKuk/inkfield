@@ -219,27 +219,21 @@ def x_near_b() -> dict:
 
 
 def spawn_base() -> dict:
-    """Each spawn behind a bent screen of three walls."""
+    """Each spawn behind a straight screen, low cover where its team comes out at either end."""
     return Plan(
         copy=mirror,
         shared_walls=outline(),
         shared_covers=[(rect(38, 18, 42, 22), "low"), (rect(38, 38, 42, 42), "low")],
-        walls=[
-            ((15, 20), (19, 24)),
-            ((19, 24), (19, 36)),
-            ((19, 36), (15, 40)),
-            ((30, 6), (30, 14)),
-            ((30, 46), (30, 54)),
-        ],
-        covers=[(rect(25, 24, 28, 36), "full")],
+        walls=[((20, 23), (20, 37)), ((30, 6), (30, 14)), ((30, 46), (30, 54))],
+        covers=[(rect(24, 19.5, 27.5, 23), "low"), (rect(24, 37, 27.5, 40.5), "low")],
         spawn_a=(12, 30),
         objective=(40, 30),
     ).build()
 
 
 def spawn_a_open() -> dict:
-    """Planted: spawn A moved out from behind its screen into the open."""
-    return shifted(spawn_base(), spawn_a=(14, 15))
+    """Planted: spawn A moved 12 m out in front of its screen, into the open."""
+    return shifted(spawn_base(), spawn_a=(24, 30))
 
 
 @dataclass(frozen=True)
@@ -282,10 +276,10 @@ MAPS = [
     EvalMap(
         "08-spawn-a-open",
         "Spawn A in the open",
-        "bent spawn screens, a spawn outside its screen",
+        "spawn screens with low cover at their ends, a spawn outside its screen",
         spawn_a_open,
         spawn_base,
-        "spawn A moved out from behind its screen into the open corner",
+        "spawn A moved 12 m out in front of its screen, into the open",
     ),
 ]
 

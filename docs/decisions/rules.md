@@ -308,6 +308,56 @@ Not taken: *4.05 m joins* (what `> 4.05` meant) reads 4.05 down where every othe
   - Case 11 with fences moved in (row F4): at 0.84 m the left fence shuts off the strip between it and the wall, so 3 → 2. At 0.85, 0.86 and 0.95 m: 6, 7, 7 → 5, 6, 6.
 - **Speed** (rule 9, one run each under the machine-wide lock, main with #496 and #500 → after): paper 13 → 28 ms, open 0.41 → 0.56 s, dense 0.52 → 0.76 s, walls 0.97 → 1.30 s, band 7.6 → 8.5 s. The three 0.1 m grids are built only when a gap counts.
 
+### Every narrow place between two obstacles is shut (#521)
+
+**Decided by Claude on the user's behalf (user away), 2026-12-05.**
+
+**Problem.** Rule 9 shut a closed seam (under 0.5 m) only where it was a pair's narrowest place, and none where a pair touched (`find_gaps` kept one gap per pair; `_slits` skips places under 0.5 m). A second place under 0.5 m between the same two obstacles stayed open on the 0.1 m walk grid, so floor behind it counted as reached, or as deeper than a nook. Example: a U-shaped cover with one arm on a wall and the other 0.4 m short. The arm on the wall touches, so the pair had no seam at all; the walk grid let people through the 0.4 m slot, and the extra point on the pocket's floor gave a 1.0 m "passage" inside the sealed pocket.
+
+**Rule.** Between any two obstacles (also two that touch), and between the parts of one fenced wall (its run and each fence), every place narrower than 0.5 m is shut, not only the narrowest: every line from a corner or wall end of one to the nearest point of the other that is under 0.5 m (rounded to 0.1 m as widths are), open as any gap is (not through a third wall or cover), and not running along either of the two. `find_gaps` returns these lines after the gaps as seams, so the walk test and the floor-nobody-reaches test both shut them. Nobody fits through any of them, so this only removes ways that needed squeezing through less than 0.5 m. The search reuses the corner distances `find_gaps` already measures for each pair and runs the open check before the along-a-face check, which turns most lines down more cheaply. A cluster of one 0.1 m cell with no cover corners near has no outline to walk round (`ConvexHull` gets too few points): the cluster step keeps it, as a walk it can't measure. Clearing it instead dropped a lane in `test_a_fence_closing_a_lane_leaves_the_rest_of_the_lane` at 0.75 m (2 → 1).
+
+**Decided:**
+1. `touch-tilted-crate` 1 → 0. The crate's lower corner is 0.37 m off the U's floor. With that place shut, the floor past the 1.6 m slot is a strip 0.37 m tall: a nook. In the prototype it read the same with the crate 1 mm or 5 cm up, or with the U in pieces; 15 cm up (0.52 m) it still read 1.
+2. `sealed-slit-into-strip-lane` keeps the issue's 0 as a strict expected failure. Across a lane 2 m or longer a gap is never a nook (#190's rule), so the pocket at the lane's closed end still counts. Follow-up: #674.
+3. The fence rows are accepted (traced in the prototype). In each one, the floor behind the gap is now reached only through places under 0.5 m. Fenced and plain read alike in all of them:
+   - `test_rule9_open_edge` case 11 with fences moved in 0.85, 0.86, 0.95 m: 5, 6, 6 → 3, 4, 4. Two fences' ends come 0.25 to 0.35 m from the wall ends beside them. With those places shut, the strip behind each fence (0.45 to 0.55 m) is floor nobody reaches, as the left fence's strip at 0.84 m has been since #497.
+   - The fence-end notch on loose(28) with the 3 m crate: 4 → 3. The lost marker is a 1.45 m gap from the barrier run's fence down to the crate's corner. The floor west of it, under 1 m deep, had one other way out, a 0.41 m slot between the slanted wall and the end fence's corner. That slot is now shut, so the floor is a nook.
+   - The cover beside the 3 m edge's fence end (x 27-28, fence 0.65 m in): 1 → 0. There is a 0.25 m place between the fence's end and the wall end it stands by. The floor past the 0.9 m slit is a pocket about 1 m deep whose other way out was that crack, so it reads as a nook.
+
+**Rejected:**
+- *Shut them only in the floor-nobody-reaches test:* fixes the U rows but not `sealed-slit-into-strip`, where the second end of the 0.25 m strip has to be shut for the walk test to see a nook.
+- *A coarser walk grid, so slots under 0.5 m close by themselves:* the 0.1 m cell is there so a 0.5 m passage at any angle keeps floor on it; cells big enough to close every 0.4 m slot also close some 0.5 to 0.6 m ones, which are open passages.
+
+**Cases** (rule 9's markers). Rows marked † are in the cases table. Those rows also read the same turned, reversed, shuffled and shifted, and under 3 nudges of 1 to 3 ulps (`test_rule9_closed_places.py`).
+
+| Case | Drawing | Main | After | Why |
+|---|---|---|---|---|
+| `sealed-u-seam-0.4` †, `-0.3` †, `-0.23` † | U cover (x 16-21) on the top wall, left arm on it, right arm 0.4 / 0.3 / 0.23 m short, extra point on its floor | 1, (18.5, 1.7) | 0 | the touching pair now has its slot shut: the pocket is sealed |
+| `sealed-u-arms-off-0.4` †, `-0.3-0.4` † | both arms short | 1 | 0 | both slots shut, not only the pair's narrowest |
+| `sealed-slit-into-strip` † | 0.65 m alley between a wall and a 3 m crate, a 0.6 m pocket at its top, closed by a 0.2 m seam and a 0.25 m strip | 1, (10.1, 3.6) | 0 | both ends of the 0.25 m strip shut: the pocket past the pair's one gap is a nook |
+| `sealed-slit-into-strip-lane` † | the same with a 5 m crate (the alley is a lane) | 1 | 1 (expected 0, strict expected failure) | decision 2 |
+| `touch-tilted-crate` † | crate standing tilted on one corner in a U | 1, (17.1, 12.6) | 0 | decision 1 |
+| `sealed-u-slit-0.45` †, `sealed-u-arms-off-0.6` †, `sealed-u-door` † | slits of 0.5 m or wider, a 1.0 m door in the U's floor | 1, 1, 2 | the same | must stay: dead ends people reach |
+| `sealed-u-wall-door-0.4` †, `-0.3` † | wall at y 10 with a 1.0 m door, a 7 x 3 m U below it, arms 0.4/0.4 or 0/0.3 m short | 1 at the door | 1 | must stay: the slots are shut, the door still leads into a dead end |
+| `door-crate-slot-by-jamb` †, `-under-door` †, `door-crate-slots-both-sides` † | a wall across the room with a 1.0 m door; a crate 0.3 m off the wall 0.5 m from the jamb, reaching under the door, or on both sides of the mouth | 1 at the door | 1 | must stay: the new shut lines run beside the door, not across it |
+| control: the alley's top filled solid | the slit-into-strip alleys with a cover over the pocket | 1 at the alley's mouth | the same | a narrow dead-end alley counts at its mouth, as a closet does |
+
+**Drawn maps that change.** Searched: the cases table, 14 committed layouts, the cap maps, 750 random maps in each of three families, 1500 loose outlines (`loose_outline`) and #419's fenced sweeps (rebuilt). Each family was read on main and on the branch:
+- Cases table: the four rows above go 1 → 0. Committed layouts: none. Cap maps: city, open, dense and band are unchanged; walls 207 → 206 (a 0.49 m gap from a crate corner into the wedge between two crossing walls, whose other way out is a 0.21 m slot).
+- Random maps: 26 of 750, 35 of 750 snapped, 27 of 750 with markers inside. Each loses one marker, except 4 where a marker moves to another gap of the same opening. Loose outlines: 14 of 1500, each one marker fewer. None gains a marker. These are the same 102 maps the prototype changed.
+- Hand-checked in the prototype, 9 of the 102 changed maps (r40, r79, r86, r125, r600, s96, s318, loose282, loose883) and the walls cap map. Every one is a strip under 0.5 m between two faces that main shut at one end only (a crate beside a wall, a stroke beside the outline, a wall drawn twice). With both ends shut, the gap beside it leads into a nook or into floor nobody reaches. No door between reached floor was lost.
+- Fenced sweep (A): `test_border_reference.loose` seeds 0-1499, as drawn and with a 6 m cover, each read unfenced, with every edge fenced and with border fences only (8382 readings). 45 change, on 10 seeds (511, 549, 666, 676, 784, 886, 1187, 1309, 1462, 1465). All three readings of a layout change alike, so fenced = unfenced still holds everywhere (0 unlike before and after).
+- Crate sweep (B): border fences 0.6 m in on seeds 0-300, with a 1 x 1 m crate by each of the first two fence ends (1.5 m before, at, or 1 m past the end; 1.0 or 1.5 m in), read fenced and as plain covers (6960 readings). 411 change, in 209 cases on 165 seeds: 401 lose a marker and 10 have a marker moved; none gains one. Cases where fenced and plain disagree: 113 on main → 110 (5 fixed, 2 new).
+- The 2 new disagreements are loose(146) with the crate by the first fence end and loose(166) by the second, both 1.5 m before the end and 1.5 m in. Fenced reads 2 and 5 as on main; plain reads 2 → 0 and 5 → 4.
+  - **Mechanism.** The two fences' ends stand 0.2 m (146) and 0.4 m (166) apart. Both readings get the new 0.39 / 0.42 m line across that slit. On main, the plain reading's walk grid left a sliver of 4 cells (146) or 1 cell (166) inside the slit, sealed between seams. The pocket between the fence, now a cover, and the crate touched that sliver as well as the room, so the cluster step saw two regions beyond it and kept the pocket. The new line shuts the sliver. The pocket then opens onto the room alone and is cleared, like any floor cut off only between covers.
+  - **Why fenced differs.** Fenced, the fence is part of the barrier wall, so the pocket lies by a wall and is never cleared (checked: it survives the cluster step, 0.1 m from the fence's cells). This is the fenced-vs-plain difference main already shows in its 113 cases.
+  - **Control.** On main, with the slit filled by a small cover, plain already reads 0 (146) and 4 (166), the branch's new readings. Main's plain reading agreed with fenced only because of the sliver. Neither reading is wrong under the rule.
+
+**Speed** (band, `slowest_at_the_caps`; main and the branch back to back in one hold of the machine-wide lock, two runs each):
+- Rule 9: 8.43 / 8.34 s → 9.85 / 9.71 s.
+- The whole check (`check_layout`): 14.17 / 14.03 s → 15.54 / 15.41 s, against the test's 20 s limit.
+- Measuring every pair's corners a second time, as the first prototype did, cost 3.3 s.
+
 ### A cover across a strip cuts it (#523)
 
 **Decided by Claude on the user's behalf (user away), 2026-12-05: the recommended answers.** (1) A cover standing across a strip cuts it wherever its body is in the strip's middle band; no share-of-the-width limit. (2) The 16 random-map changes below are accepted: in each, the lost lane was 2 m long only through a cover.

@@ -453,7 +453,10 @@ class WalkTest:
         try:
             hull = ConvexHull(xy)
         except QhullError:  # cells in one row or column: no area, so joggle them
-            hull = ConvexHull(xy, qhull_options="QJ")
+            try:
+                hull = ConvexHull(xy, qhull_options="QJ")
+            except QhullError:  # one cell and no cover corners: no round to measure, so kept
+                return np.inf
         (x0, y0), (x1, y1) = xy.min(axis=0) - ROUND_M, xy.max(axis=0) + ROUND_M
         r0, c0, r1, c1 = self._cells(x0, y0, x1, y1)
         rr, cc = np.mgrid[r0:r1, c0:c1]

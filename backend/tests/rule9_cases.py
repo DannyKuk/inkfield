@@ -1862,9 +1862,10 @@ CASES += [
     Case(
         "touch-tilted-crate",
         "touching",
-        "a crate standing tilted on one corner in a U: its 1.6 m slot is narrowest by the floor",
+        "a crate standing tilted on one corner in a U: its 1.6 m slot by the floor leads only into"
+        " the strip under the crate's lower corner, 0.37 m off the floor and shut there: a nook",
         [],
-        [door(17.07, 12.58)],
+        [],
         covers=[TILTED_U, TILTED],
     ),
     Case(
@@ -1945,6 +1946,18 @@ def pocket_u(left: float = 0.0, right: float = 0.0, vertex: bool = True) -> list
         (21, y + 2.0),
         (16, y + 2.0),
     ]
+
+
+def wall_door_pocket(left: float, right: float) -> tuple[list[Wall], list[list[Point]]]:
+    """A wall at y 10 with a 1.0 m door at x 18-19, and below it a U cover whose 7 x 3 m pocket
+    the door leads into; its arms stop `left` and `right` m short of the wall."""
+    y = 10.2  # the wall's face
+    u = [(14, y + left), (15, y + left), (15, y + 3.0), (22, y + 3.0), (22, y + right)]
+    u += [(23, y + right), (23, y + 4.0), (14, y + 4.0)]
+    return [((5.0, 10.0), (17.8, 10.0)), ((19.2, 10.0), (35.0, 10.0))], [u]
+
+
+CROSS_WALL = [((1.0, 15.0), (19.3, 15.0)), ((20.7, 15.0), (39.0, 15.0))]  # a 1.0 m door at x 20
 
 
 def slit_into_strip(crate_long: float) -> tuple[list[Wall], list[list[Point]]]:
@@ -2044,6 +2057,72 @@ CASES += [
         covers=[pocket_u(left=0.4, right=0.4)],
     ),
     Case(
+        "sealed-u-seam-0.3",
+        "floor nobody reaches",
+        "the right arm 0.3 m short of the wall, the left on it: a sealed pocket",
+        [],
+        [],
+        covers=[pocket_u(right=0.3)],
+    ),
+    Case(
+        "sealed-u-seam-0.23",
+        "floor nobody reaches",
+        "the right arm 0.23 m short of the wall, the left on it: a sealed pocket",
+        [],
+        [],
+        covers=[pocket_u(right=0.23)],
+    ),
+    Case(
+        "sealed-u-arms-off-0.3-0.4",
+        "floor nobody reaches",
+        "the arms 0.3 and 0.4 m short of the wall: both seams shut, so a sealed pocket",
+        [],
+        [],
+        covers=[pocket_u(left=0.3, right=0.4)],
+    ),
+    Case(
+        "sealed-u-wall-door-0.4",
+        "floor nobody reaches",
+        "a door in a wall into a U's pocket, the U's arms 0.4 m short of the wall: the slots are"
+        " shut, the door still leads into a dead end",
+        wall_door_pocket(0.4, 0.4)[0],
+        [door(18.5, 10.0)],
+        covers=wall_door_pocket(0.4, 0.4)[1],
+    ),
+    Case(
+        "sealed-u-wall-door-0.3",
+        "floor nobody reaches",
+        "the same with the left arm on the wall and the right 0.3 m short",
+        wall_door_pocket(0.0, 0.3)[0],
+        [door(18.5, 10.0)],
+        covers=wall_door_pocket(0.0, 0.3)[1],
+    ),
+    Case(
+        "door-crate-slot-by-jamb",
+        "things beside or behind a door",
+        "a door across the room, a crate 0.3 m off the wall 0.5 m from the jamb: its slot runs"
+        " beside the door, not across it",
+        CROSS_WALL,
+        [door(20.0, 15.0)],
+        covers=[rect(17.0, 15.5, 19.0, 16.5)],
+    ),
+    Case(
+        "door-crate-slot-under-door",
+        "things beside or behind a door",
+        "the same crate reaching under the door",
+        CROSS_WALL,
+        [door(20.0, 15.0)],
+        covers=[rect(18.0, 15.5, 19.6, 16.5)],
+    ),
+    Case(
+        "door-crate-slots-both-sides",
+        "things beside or behind a door",
+        "crates 0.3 m off the wall on both sides of the door's mouth",
+        CROSS_WALL,
+        [door(20.0, 15.0)],
+        covers=[rect(17.0, 15.5, 19.0, 16.5), rect(21.0, 15.5, 23.0, 16.5)],
+    ),
+    Case(
         "sealed-slit-into-strip",
         "floor nobody reaches",
         "a 0.65 m slit into a 0.6 m pocket under a cover, past which a 0.25 m strip runs on: a"
@@ -2062,17 +2141,10 @@ CASES += [
     ),
 ]
 
-_SEAM_LIMIT = (
-    "a second place under 0.5 m between the same two obstacles is not shut, so the walk grid"
-    " leaves a 0.25 to 0.4 m slot open and the floor behind it counts as reached"
-)
-
 # Rows the rule still gets wrong, run as expected failures.
 MAIN_WRONG: dict[str, str] = {
-    "sealed-u-seam-0.4": _SEAM_LIMIT,
-    "sealed-u-arms-off-0.4": _SEAM_LIMIT,
-    "sealed-slit-into-strip": _SEAM_LIMIT,
-    "sealed-slit-into-strip-lane": _SEAM_LIMIT,
+    "sealed-slit-into-strip-lane": "across a lane 2 m or longer a gap is never a nook, so the"
+    " pocket at the lane's closed end still counts",
 }
 # Rows right as drawn whose turned, reversed, shuffled or shifted drawing fails.
 TURNED_WRONG: dict[str, str] = {}

@@ -111,5 +111,5 @@ def test_tall_props_keep_clear_of_the_real_gap_and_not_of_the_made_one():
     assert len(found) == 1 and not near(found[0], MADE)  # the 3.9 m gap only
 
 
-def test_a_fence_dragged_off_its_gap_leaves_no_card_on_either_reading():
+def test_a_fence_dragged_off_its_gap_leaves_no_card():
     assert openings(covers(FENCED, moved(FENCE, -1, 1))) == []

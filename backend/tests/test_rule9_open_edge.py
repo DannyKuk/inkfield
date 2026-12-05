@@ -419,10 +419,11 @@ def test_a_slightly_turned_fence_ending_at_its_walls_end_reads_its_own_face():
     assert all(abs(y - (10.498 - 0.2)) < 0.005 for y in wall.edges[1][1::2])
 
 
-@pytest.mark.parametrize("d, count", [(0.85, 5), (0.86, 6), (0.95, 6)])
+@pytest.mark.parametrize("d, count", [(0.85, 3), (0.86, 4), (0.95, 4)])
 def test_a_fence_more_than_a_closed_gap_off_its_wall_is_a_cover_of_its_own(d, count):
     # from 0.85 m in, each fence stands 0.451 m or more off the barrier's face: a slit rule 9
-    # doesn't call closed, so it reads as behind any cover
+    # doesn't call closed, so it reads as behind any cover; two fences' ends come under 0.5 m
+    # from the wall ends beside them, so the strips behind those fences are nobody's floor
     layout = nudged(fenced(KEPT), d, (35, 30))
     data = layout.model_dump()
     for cover in data["covers"]:
@@ -620,7 +621,7 @@ def at_gap_top(x0: float, y0: float, x1: float, y1: float, d: float) -> Layout:
         (23, 24, 0.6, 1),
         (27, 28, 0.55, 1),
         (27, 28, 0.6, 1),
-        (27, 28, 0.65, 1),
+        (27, 28, 0.65, 0),  # the fence's end 0.25 m from its wall's end: the pocket is a nook
     ],
 )
 def test_a_cover_beside_a_fences_end_reads_as_beside_a_plain_cover(x0, x1, d, count):
@@ -739,7 +740,7 @@ NOTCH_CRATES = [
 ]
 
 
-@pytest.mark.parametrize("crate, count", [(NOTCH_CRATES[0], 4), (NOTCH_CRATES[1], 2)])
+@pytest.mark.parametrize("crate, count", [(NOTCH_CRATES[0], 3), (NOTCH_CRATES[1], 2)])
 def test_a_gap_along_a_fences_end_face_is_no_passage(crate, count):
     # loose(28), border fences 0.6 m in: the 0.6 m gap from a wall's end to the far corner of the
     # fence ending against the slanted wall runs along the fence's end face; on the fence's side

@@ -92,6 +92,20 @@ def test_the_scan_finds_a_planted_key_and_prints_no_text(tmp_path: Path) -> None
     assert not any(key in str(f) or key[10:20] in str(f) for f in found)  # no match text anywhere
 
 
+def test_the_scan_reads_files_gitleaks_skips_by_name(tmp_path: Path) -> None:
+    key = fake_key("sk-or-v1-")
+    for name in ("shot.svg", "data.bin", "scene.gltf", "uv.lock"):
+        (tmp_path / name).write_text(f"x = {key}\n")
+    found = scan_folder(tmp_path)
+    assert sorted(f.file for f in found) == ["data.bin", "scene.gltf", "shot.svg", "uv.lock"]
+
+
+def test_a_broken_scanner_is_an_error_not_zero_found(tmp_path: Path) -> None:
+    (tmp_path / "a.txt").write_text("nothing here\n")
+    with pytest.raises(RuntimeError):
+        scan_folder(tmp_path, config=tmp_path / "missing.toml")
+
+
 def test_the_scan_reports_nothing_for_clean_files(tmp_path: Path) -> None:
     (tmp_path / "a.txt").write_text("nothing here\n")
     (tmp_path / ".env.example").write_text("OPENROUTER_API_KEY=\n")

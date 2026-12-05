@@ -54,3 +54,17 @@ No tolerance keeps the game the same next to a limit, so the keys stay clear of 
 - obstacle pairs under 4 m clear only where an opening is meant, and none between 3.5 and 4 m; pairs 4 to 5.5 m clear are allowed, the scorer ignores them (above).
 
 The keys' narrow case (03-rooms) is a 2.2 m crate in each room's door, 1.3 m clear of the wall end. A narrow door between two walls fails rule 9 on a fair key: walking round a wall piece of 8 m or more (shorter reads as a letter) is over its 10 m detour. Beside the crate rule 9 passes up to a 2.3 m crate and fails from 2.4 m; a 2 m crate drawn with a 1.5 mm pen reads as a letter, so the guide asks for lines 1 mm or thinner.
+
+## How the scorer fills the gaps the rule leaves (#689)
+
+Code: `backend/app/evals/sketch_match.py` (the rule), `sketch_fit.py` (the fit), `sketch_eval.py` (the command). Nothing here changes a confirmed number.
+
+- **Frame:** everything is scored in the reading's metres (the photo's 80 m width). A generated sketch's key is its `truth_image`; a photo's key is the layout moved by the fit, scale included. The 0.8 m, 1.5 m and class limits act in that frame, as the reader's own limits do.
+- **Extra stretches:** reading wall that no key wall supports (within 0.8 m and under 20°) is walked every 0.05 m; points within 0.5 m of each other are one stretch, and it counts when its far ends are 0.5 m apart or more. A stretch near a missed opening or a missed cover's outline (within 0.8 m) is not an extra.
+- **Extra openings** that lie within 0.8 m of each other count once. A key cover's partial credit uses the exact overlap of the two shapes.
+- **Extra cover:** an unpaired reading cover whose outline lies 90 % within 0.8 m of key walls is the walls' miss, not an extra cover.
+- **Letter mistake:** a cutout whose label differs from the key marker it stands on (within 1.5 m; none: "other"), or that got no answer. The count check **catches** it when it asks the user instead of returning a layout; a swapped A and B passes it.
+- **Count check fails:** the sketch is not scored in the code + Jev arm (walls, covers and markers), and is counted as a count failure.
+- **Code-only arm:** walls and covers are the reading's as they are, so a letter drawn as a closed shape or as strokes is an extra; markers need a blob or cutout within 1.5 m.
+- **Fit:** made once per photo on the code reading, so both arms share it. It lands on a key moved by a plain scale, turn and offset within 0.01 m. On sketches made with perspective it cannot match the known warp to 0.1 m (0.5 to 0.7 m at the corners), so that check runs on the two generated sketches with a plain scale and turn. The fit's mean and 90th percentile distance are logged per photo, which shows a slight keystone.
+- **Cover table:** a 2 x 2 m crate 1.4 m off along both axes' diagonal (about 1 m each) earns 0.38 here (0.40 exact), not 0.35; 1.4 m along one side earns 0.59.

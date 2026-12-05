@@ -35,6 +35,53 @@ Approaches considered: a hand-kept Markdown log (rows drift, a script can't read
 - The Anthropic route gets record/replay (today it is refused) and prompt caching on the part of the prompt that repeats each request. Re-runs replay for $0.
 - Prompts are frozen during the eval; the log carries their versions. No prompt is tuned to the eval maps.
 
+### The random proposer (#693)
+
+**Draft, not yet confirmed by the user.** What each action draws and the reasons: [eval-random-fix](eval-random-fix.md).
+
+- **Replaces `propose()` only.** Same rounds in the same order, the same changes per round (`ROUND_KINDS`), the same limits. Its proposals go through `BotRound.test` like a model's, so gap fillers, variants, bots (1000 per side), ranking, the re-test of the best 3 (4000 per side) and the cards are the same code. The harness approves card 1 and skips a round with none, as in the [recorded runs](../evals/fix-runs.md).
+- **How many:** exactly 3 proposals per call, the count the schema asks of a model. Call 2 runs under the same condition (no option met the goal on call 1's play), with fresh draws. Random sees nothing: no rules, playtest, map text or earlier results.
+- **Valid only:** each draw goes through the round check and all of validation. A refused draw, one that changes nothing or one whose layout the round already played is redrawn, within 50 draws per slot and 16 rules runs per call, counted, never timed. A slot that runs out stays empty and is logged as "no valid draw", like a refused model proposal. The snap never runs: a draw only gets in once valid.
+- **Same size, held by shape, not by cost:** 1–3 actions per proposal (round 1 at most one per spawn, round 2 always one), each within its action's own limits, drawn by a fixed "small first" prior (open question 1). Change cost is not matched; it follows from the draw, is logged per option and is what the bar's "mean change cost no worse" compares.
+- **Seeds:** proposer seed = 10,000 × case + 1,000 × repeat + 100 × round + 10 × call (case = place in the eval's case list, repeat 1–3, call 0–1), logged with the run. Bots keep the app's seeds, the same for every arm and repeat. A re-run draws the same changes, so this arm needs no recording.
+- **Metrics:** 0 requests, $0, 0 cached tokens; time is the draws plus the bots. Also logged: draws refused per reason, and empty slots.
+
+Cases on the paper sample (80 × 60 m, move cap 16 m) and the slanted outline. Validity and cost come from the measured cases cited; "given" rows are not measured.
+
+| # | Round | Random draw | Valid? | Counts toward size | Picker |
+|---|---|---|---|---|---|
+| S1 | 1 | B 6 m right to (52.7, 18.7) ([fix case 1](fix-rounds.md#example-cases)) | Valid, cost 2.5 | 1 action, 6 m; fills a slot | Variants ±1 m, bots, ranked with the call's others. Fixes rules 2 and 5 but A wins 77 %: 3 + 2 = 5 misses, not fewer, so no card ([far from fair](fix-rounds.md#a-play-far-from-fair-counts-as-two-misses-decided-2026-12-01-402)) |
+| S2 | 1 | B 8 m right (case 3) / 4 m up (case 4) | Refused: 0.95 m from cover 1 / 1.9 m from a wall | Not counted: redrawn; 1 of the slot's 50 draws, no rules run | – |
+| S3 | 1 | B 18 m right (case 2) | Can't be drawn: distances stop at the 16 m cap | – | – |
+| S4 | 1 | A to (5.5, 30), ground called outside ([on the map](fix-rounds.md#on-the-map)) | Refused | Redrawn | – |
+| S5 | 1 | A 3 m and B 5 m, one proposal (given) | One proposal: refused whole if either move is | 2 actions, cost the sum | Only the first action is varied, as for a model |
+| S6 | any | The same change as an earlier slot of the round | Played already | Redrawn (a model's duplicate is dropped) | – |
+| X1 | 2 | X 3 m right to (47.3, 29.6) (case 7) | Valid, cost 2.75, fixes nothing | 1 action, 3 m | Played; a card only if 3 points fairer, else none |
+| X2 | 2 | X onto wall 11 at (39.0, 26.1) (case 8) | Refused: on a wall | Redrawn | – |
+| X3 | 2 | One wall, no outline: X 2 m up to (30, 8) (on the map) | Refused: outside the drawn map | Redrawn | – |
+| X4 | 2 | 50 draws all refused (X hemmed in; given) | Slot empty, "no valid draw" | The call plays fewer options | Nothing played in the round: no safe change |
+| C1 | 3 | Move cover 1 by (−0.6, 0) (case 9) | Valid, cost 3.15, fixes rule 9 | 1 action, 0.6 m | Variants ±1 m in x, y |
+| C2 | 3 | Resize cover 1 ×0.8 (case 10) / add full cover 1 × 3 m at (32, 22) (case 11) | Valid, cost 3 / 4; fix rules 9 / 2 | 1 action each | Variants ×0.8, ×1.2 (the new cover also moved ±1 m) |
+| C3 | 3 | Add low cover 2 × 2 m 3 m below X (case 12) | Refused: keep-out | Redrawn, no snap | – |
+| C4 | 3 | Full cover 0.5 × 5.8 m at (22.5, 25.9), paper after round 2 ([W1](fix-rounds.md#a-failing-rule-that-gets-worse)) | Refused by the rules: one more narrow passage | Redrawn; 1 of the call's 16 rules runs | – |
+| C5 | 3 | Move cover 1 by (−0.6, 0) and resize it ×0.8 (given) | Allowed: round 3 actions on one cover combine | 2 actions, cost 6.15 | The move is varied |
+| C6 | 3 | Set cover 1 to the other height (given) | Valid unless validation refuses; the same height is never drawn | 1 action, cost 3 | No variants |
+| C7 | 3 | Code's gap fillers (#618) | Played before the first draw, in every arm | Not random's | One that keeps the goal on its re-test ends the round before any draw |
+| W1 | 4 | After C1 was approved: wall (50.1, 12.8)–(50.1, 15.5) (case 13) | Refused: rule 9 passed, fails after | Redrawn; 1 rules run | – |
+| W2 | 4 | 12 m free wall: gap 2 m at 3.0 / at 1.5 ([cuts](fix-wall-cuts.md) 3 / 1) | As drawn / settled into a 2.5 m shortening, as for a model | 1 action, cost 5 | Variants at_m ±1 m |
+| W3 | 4 | 6 m free wall shortened 4.5 m (cuts 11); a gap and a shortening of one wall | Refused: a 1.5 m piece alone; a wall changed twice | Redrawn | – |
+| W4 | 4 | Slanted outline: the slant removed (A4) / shortened 1 m at the gap (A1) ([#455](fix-rounds.md#outside-answers-stay-as-asked-455)) | Refused: ground called outside back on the map / taken beyond the answer | Redrawn | – |
+| W5 | 4 | A new 1 m wall on open floor ([#658](fix-wall-cuts.md#a-new-wall-standing-alone-658) case 1) | Lengthened to 2 m by code, as for a model | 1 action, cost 5 | Variants end b, then a ±1 m |
+| W6 | 4 | Remove cover 3 / remove the top wall of the slanted outline (A3) | Given / valid | 1 action, cost 5 / 6 | No variants |
+| R1 | any | An option meets the goal on call 1's play | – | – | No call 2, as for a model |
+
+The brief's "cover change" includes removal, but `remove_cover` is a round 4 change in the app, so it is drawn there (W6).
+
+**Open questions** (for the user):
+1. **What "same size" means.** (a) The same limits only: sizes even across each range, 1–3 actions evenly; random's mean cost comes out much higher (a spawn move averages 3 points, not about 2), so the bar's cost clause passes almost by itself. (b) **A fixed "small first" prior** (recommended): 1, 2, 3 actions at 3 : 2 : 1, lengths log-uniform (half of all moves under 2.8 m), the prompt's "prefer the smallest change" and nothing more; the cost clause stays a real test. (c) Cost matched to a model arm's proposals: the purest "same size", but random then depends on one of four arms and needs its run first.
+2. **How many proposals random plays.** (a) **3 valid per call, redrawn** (recommended): what the plan's "draws valid changes, as many as a model proposes" says; a model's own refusals count against it. (b) As many as the model got through validation on the same map and round: random inherits each model's mistakes, one random run per arm. (c) 3 draws, refusals count: most random draws are refused, a baseline no model needs to beat.
+3. **The redraw budget.** (a) **50 draws per slot, 16 rules runs per call** (recommended): about what one model call can spend on the rules. (b) Unlimited until 3 are valid: a stronger random, slower on busy maps (up to 2 s per rules run). (c) No rules runs while drawing: a draw that breaks a rule counts as refused, like a model that never calls `rule_check`.
+
 ## Pass bars
 
 - **#21:** wall and cover F1 ≥ 0.9, markers 100 % after the count check, on generated and hand-drawn sketches alike, reported separately. Code only vs code + Jev is a comparison with no bar of its own.

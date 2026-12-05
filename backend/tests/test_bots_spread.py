@@ -206,12 +206,13 @@ def retests():
     }
 
 
-def test_v3_reads_unfair_and_v2_further_out(retests):
-    """With the flankers' mix, v3 no longer sits on the edge: its likely range clears 55%."""
+def test_v3_reads_unfair_and_borderline_and_v2_further_out(retests):
+    """With support on the flankers' route v3 is back on the edge: 56.1%, its likely range
+    reaches below 55%, and a play on the edge says borderline; v2 stays clear of it."""
     a, b = retests["v2"], retests["v3"]
-    assert not is_borderline(b)
+    assert is_borderline(b)
     lo, _ = b.spawn_a_likely
-    assert lo > 0.55
+    assert lo < 0.55 < b.spawn_a_win_rate
     assert abs(a.spawn_a_win_rate - 0.5) > abs(b.spawn_a_win_rate - 0.5)
     assert goal_misses(0, a) == goal_misses(0, b) == 1
     assert not is_borderline(a)

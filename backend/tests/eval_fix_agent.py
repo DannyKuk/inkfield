@@ -23,10 +23,11 @@ from statistics import mean
 from typing import Any
 
 from app.agent import scene_stage
-from app.agent.runs import RunStatus
+from app.agent.runs import RUNS_DB, RunStatus
 from app.evals.fix_stats import SEED, bootstrap_gap, mean_cost
 from app.evals.results import PROVIDERS, append_result, default_run_id
-from app.llm.recording import Cassette, ReplayMiss
+from app.llm.recording import Cassette, ReplayMiss, requests_sent
+from app.llm.usage import usage_report
 from app.prompts import load_prompt
 from app.settings import Settings
 from tests.eval_rule_cases import commit, machine
@@ -134,7 +135,12 @@ class Run:
     spend: float
     cached: int
     seconds: float
-    live: bool = False  # sent a request that had no recording
+    sent: int = 0  # requests that left the machine (any answer)
+    paid: float = 0.0  # the ledger's whole spend of a run that sent one, replayed requests included
+
+    @property
+    def live(self) -> bool:
+        return self.sent > 0
 
 
 @dataclass
@@ -144,6 +150,8 @@ class Skip:
     repeat: int
     why: str
     failed: bool = False  # a run that broke, not one that could not start
+    sent: int = 0  # as for a Run: a run that broke may still have sent requests
+    paid: float = 0.0
 
 
 Outcome = Run | Skip
@@ -196,8 +204,8 @@ def settings_for(arm: Arm, case: MapCase, repeat: int, recordings: Path, live: b
     return replay_settings(**update)
 
 
-def _recorded(folder: Path) -> int:
-    return sum(1 for _ in folder.rglob("*.json")) if folder.exists() else 0
+def ledger_spend(settings: Settings) -> float:
+    return usage_report(settings.runs_dir / RUNS_DB).totals.cost_usd
 
 
 def one_run(
@@ -213,23 +221,38 @@ def one_run(
     layout = json.loads(case.path.read_text())
     settings = settings_for(arm, case, repeat, recordings, live)
     misses: list[str] = []
-    before, started = _recorded(recordings), time.monotonic()
+    before, started = requests_sent(), time.monotonic()
+
+    def spend() -> dict[str, Any]:  # read after the run, so a run that broke still counts
+        sent = requests_sent() - before
+        return {"sent": sent, "paid": ledger_spend(settings) if sent else 0.0}
+
     try:
         with no_blender(), noting_misses(misses):
             done = fix_run(layout, settings, games=games, record_games=record_games)
     except Exception as error:
         if misses:
-            return Skip(case, arm, repeat, "not recorded")
-        return Skip(case, arm, repeat, f"run failed ({type(error).__name__})", failed=True)
+            return Skip(case, arm, repeat, "not recorded", **spend())
+        why = f"run failed ({type(error).__name__})"
+        return Skip(case, arm, repeat, why, failed=True, **spend())
     seconds = time.monotonic() - started
     if misses:  # the graph ended the run on the miss, with no question left
-        return Skip(case, arm, repeat, "not recorded")
+        return Skip(case, arm, repeat, "not recorded", **spend())
     if done.status != RunStatus.DONE:
-        return Skip(case, arm, repeat, f"run ended {done.status}", failed=True)
-    return run_of(case, arm, repeat, done, seconds, _recorded(recordings) > before)
+        return Skip(case, arm, repeat, f"run ended {done.status}", failed=True, **spend())
+    return run_of(case, arm, repeat, done, seconds, **spend())
 
 
-def run_of(case: MapCase, arm: Arm, repeat: int, done: FixRun, seconds: float, live: bool) -> Run:
+def run_of(
+    case: MapCase,
+    arm: Arm,
+    repeat: int,
+    done: FixRun,
+    seconds: float,
+    *,
+    sent: int = 0,
+    paid: float = 0.0,
+) -> Run:
     rounds = done.steps[1:]
     return Run(
         case,
@@ -242,7 +265,8 @@ def run_of(case: MapCase, arm: Arm, repeat: int, done: FixRun, seconds: float, l
         spend=done.cost_usd,
         cached=done.cached_tokens,
         seconds=round(seconds, 1),
-        live=live,
+        sent=sent,
+        paid=paid,
     )
 
 
@@ -263,7 +287,7 @@ def run_all(
     say: Callable[[str], None] = print,
 ) -> list[Outcome]:
     out: list[Outcome] = []
-    paid = 0.0  # live runs, at the run's whole spend: replayed requests in it count too
+    paid = 0.0  # every run that sent a request, at its whole spend, however it ended
     for case in cases:
         has_photo = case.kind != "hand-drawn" or case.photo is not None
         for arm in arms:
@@ -282,8 +306,7 @@ def run_all(
                         live=live,
                         record_games=record_games,
                     )
-                    if isinstance(result, Run) and result.live:
-                        paid += result.spend
+                    paid += result.paid
                 out.append(result)
                 say(describe(result))
     return out
@@ -548,7 +571,7 @@ def main(argv: list[str] | None = None) -> int:
         record_games=True,
     )
     print("\n".join(table_lines(outcomes, cases, arms)))
-    spent = sum(o.spend for o in outcomes if isinstance(o, Run) and o.live)
+    spent = sum(o.paid for o in outcomes)
     print(f"live spend (whole spend of the runs that sent a request): ${spent:.4f}")
     if not args.no_log:
         sha = commit()

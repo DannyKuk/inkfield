@@ -3,7 +3,7 @@
 import httpx
 import httpx2
 
-from app.llm.recording import Cassette, record_missing_transport, request_key
+from app.llm.recording import Cassette, record_missing_transport, request_key, requests_sent
 from app.settings import Settings
 
 BODY = {"model": "m", "messages": [{"role": "user", "content": "q"}]}
@@ -57,6 +57,14 @@ def test_it_works_on_the_anthropic_client_flavour(tmp_path):
     for _ in range(2):
         assert http.post("https://x/v1/messages", json=BODY).json() == ANSWER
     assert len(sent) == 1
+
+
+def test_the_sent_count_goes_up_for_a_request_that_left_whatever_the_answer(tmp_path):
+    before = requests_sent()
+    ok, bad = Provider(), Provider(status=429)
+    for provider, body in ((ok, BODY), (ok, BODY), (bad, {**BODY, "model": "n"})):
+        client(Cassette(tmp_path), provider).post("https://x/v1/chat", json=body)  # 2nd replays
+    assert requests_sent() - before == 2
 
 
 def test_settings_accept_the_mode():

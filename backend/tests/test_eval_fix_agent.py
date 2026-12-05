@@ -3,15 +3,19 @@ $0) and the random arm, the skips, the bootstrap and the log rows. No model call
 
 from pathlib import Path
 
+import httpx
 import pytest
 
 from app.agent import fix_stage
+from app.agent.runs import RUNS_DB, RunStatus
 from app.evals import fix_stats
 from app.evals.fix_stats import bootstrap_gap, mean_cost
 from app.evals.results import read_results
+from app.llm.cost import Call, CallStore
+from app.llm.recording import Cassette, record_missing_transport
 from tests import eval_fix_agent as ev
 from tests.bot_games import PATH as RECORDED_GAMES
-from tests.fix_runs import FIXTURES
+from tests.fix_runs import FIXTURES, FixRun, Step
 
 pytestmark = pytest.mark.real_stages  # the rules engine and the bots, not the stubs
 
@@ -186,3 +190,86 @@ def test_live_needs_record_mode_and_a_cap(monkeypatch):
     monkeypatch.setenv("MODEL_MODE", "record")
     with pytest.raises(SystemExit, match="--cap"):
         ev.main(["--live", "--no-log", "--arms", "random"])
+
+
+# --- the live cap: no network, the graph is a stand-in that sends through a recording transport
+
+
+def fake_runs(monkeypatch, tmp_path, plan):
+    """`plan` is one (sends, answer status, ledger cost, end) per run; end is done, failed or
+    raises. Each run sends its requests through the record-missing transport, fake provider."""
+    runs = iter(plan)
+    cassette = Cassette(tmp_path / "cassette")
+
+    def fix(layout, settings, *, games, record_games):
+        sends, status, cost, end = next(runs)
+        provider = httpx.MockTransport(lambda request: httpx.Response(status, json={"ok": 1}))
+        http = httpx.Client(transport=record_missing_transport(cassette, provider))
+        for n in range(sends):
+            http.post("https://x/chat", json={"seed": settings.fix_random_seed, "n": n})
+        if cost:
+            CallStore(settings.runs_dir / RUNS_DB).add("run", Call("m", 1, 1, cost, 0.1))
+        if end == "raises":
+            raise RuntimeError("the provider broke")
+        first = Step(0, {}, [], (0.5, 0.5, 0.5), True)
+        last = Step(1, {}, [], (0.5, 0.5, 0.5), True, approved_cost=3.0, requests=sends)
+        state = RunStatus.DONE if end == "done" else RunStatus.FAILED
+        return FixRun([first, last], state, None, cost)
+
+    monkeypatch.setattr(ev, "fix_run", fix)
+    return runs
+
+
+def live_all(repeats, cap):
+    return run_all([X_NEAR_B], [ev.RANDOM], repeats, live=True, cap=cap)
+
+
+def test_the_cap_stops_starting_runs_once_the_spend_reaches_it(monkeypatch, tmp_path):
+    left = fake_runs(monkeypatch, tmp_path, [(1, 200, 0.03, "done")] * 5)
+    outcomes = live_all(5, cap=0.05)
+    assert [type(o) for o in outcomes] == [ev.Run, ev.Run, ev.Skip, ev.Skip, ev.Skip]
+    assert all("spend cap" in o.why for o in outcomes[2:])
+    assert len(list(left)) == 3  # the last three never started
+    assert [o.paid for o in outcomes[:2]] == [0.03, 0.03] and outcomes[0].live
+
+
+def test_a_run_that_raised_after_sending_still_counts_toward_the_cap(monkeypatch, tmp_path):
+    fake_runs(monkeypatch, tmp_path, [(2, 200, 0.04, "raises")] * 3)
+    first, second, third = live_all(3, cap=0.05)
+    assert isinstance(first, ev.Skip) and first.failed and (first.sent, first.paid) == (2, 0.04)
+    assert isinstance(second, ev.Skip) and second.failed  # 0.04 is under the cap: it started
+    assert isinstance(third, ev.Skip) and "spend cap" in third.why  # 0.08 is over it
+
+
+def test_a_run_that_ended_failed_after_sending_counts_too(monkeypatch, tmp_path):
+    fake_runs(monkeypatch, tmp_path, [(1, 200, 0.06, "failed")] * 2)
+    first, second = live_all(2, cap=0.05)
+    assert isinstance(first, ev.Skip) and first.failed and first.paid == 0.06
+    assert isinstance(second, ev.Skip) and "spend cap" in second.why
+
+
+def test_a_request_answered_with_an_error_counts_though_nothing_was_saved(monkeypatch, tmp_path):
+    fake_runs(monkeypatch, tmp_path, [(1, 429, 0.06, "raises")] * 2)
+    first, second = live_all(2, cap=0.05)
+    assert first.sent == 1 and first.paid == 0.06
+    assert not list((tmp_path / "cassette").rglob("*.json"))  # the error answer was not saved
+    assert "spend cap" in second.why
+
+
+def test_a_run_that_sent_nothing_does_not_count_though_its_ledger_has_replayed_spend(
+    monkeypatch, tmp_path
+):
+    fake_runs(monkeypatch, tmp_path, [(0, 200, 0.06, "done")] * 3)
+    outcomes = live_all(3, cap=0.05)
+    assert all(isinstance(o, ev.Run) and not o.live and o.paid == 0 for o in outcomes)
+
+
+def test_the_live_spend_line_is_the_true_spend_of_every_run_that_sent(
+    monkeypatch, tmp_path, capsys
+):
+    fake_runs(monkeypatch, tmp_path, [(1, 200, 0.03, "raises"), (1, 200, 0.02, "done")])
+    monkeypatch.setenv("MODEL_MODE", "record")
+    argv = ["--live", "--cap", "1", "--no-log", "--arms", "random", "--maps", "x-near-b"]
+    argv += ["--repeats", "2", "--recordings", str(tmp_path), "--games", str(RECORDED_GAMES)]
+    assert ev.main(argv) == 0
+    assert "$0.0500" in capsys.readouterr().out

@@ -50,3 +50,132 @@
 **Over a cap (#386, 2026-11-30):** a traced shape with more corners than a cover may have (`MAX_COVER_POINTS`) is not simplified, because the drawing is never changed without the user's approval. The reader child keeps it as read and the read stage fails the run with the same plain "too much in it to check" message as for too many walls. A "room" or "block" answer is checked the same way when it is applied, so a reading near a cap fails with that message, not with the layout model's.
 
 **Generated samples (#543, 2026-12-03):** the start page offers a drawn whiteboard photo and a tablet sketch of one arena (`backend/scripts/make_samples.py`, seed 2026, truth in `backend/tests/fixtures/arena.layout.json`; the whiteboard's expected layout is the truth carried through its camera view). The whiteboard has marker strokes, a glare band, half-wiped ghost writing, an aluminium frame, wall around it and a slight camera angle. The reader, unchanged, finds 14 of 14 walls and 4 of 4 covers with their heights on both, nothing extra (the ghosts stay below the ink threshold; glare adds light to board and ink alike, so the ink stays darker), and Jev (two calls, about $0.0005) finds A, B and X, each within 0.3 m of the truth. The paper photo and the first digital sketch stay as test fixtures.
+
+## Draft, not decided: specks and written text (#720, #722)
+
+**Status: proposed rules for the user to confirm; no reader code is changed yet.** Measured with `backend/scripts/measure_specks.py`, `measure_text_ink.py` and `measure_read_rules.py` (replay only, $0, no model call).
+
+### Specks (#720)
+
+**Cause.** The ink step drops a speck by its ink *area*: fewer than `speck_px` pixels, which is `max(8, width // 150)`, 8 px on a 1200 px sketch, so a 3 x 3 dot. The generator's stray pen dots are 0.2 to 0.34 m pen dots, 4 to 6 px across with 11 to 22 px of ink, so they pass the floor at the ink step. No later step creates them. On `lanes-paper`, all 17 were whole dots before gap closing, dash joining and letter splitting. Each one is under the marker limit and has no hole, so it becomes a marker blob. It is under the cutout size, so it is cut out and sent to Jev. It is too short to trace (under `gap_px * 3`) and has no loop, so it has nothing to give back. Jev answers "other", and `lost_drawings` counts it as a small drawing that would be lost.
+
+**Measured** on all 48 eval sketches (40 generated, 8 photos); the 4 samples are checked in the replay run below. "Pen widths" is the part's long side over the sketch's stroke width, which is ink area over skeleton length: 2.3 to 8.2 px.
+
+| Cutout kind | Count | Long side px | Share of width | Pen widths |
+|---|---|---|---|---|
+| Speck (no letter, nothing to give back) | 193 on 13 sketches | 3 to 16 | 0.0025 to 0.0133 | 0.6 to 2.8 |
+| The `bunker-digital` X's lower half (#714 splits it off; a real drawing) | 1 | 18 | 0.0150 | 6.9 |
+| Letter (stands on a key marker) | 144 | 30 to 68 | 0.020 to 0.057 | 6.9 to 24.8 |
+| Cover | 153 | 42 to 90 | 0.028 to 0.060 | 7.2 to 31.5 |
+| Wall piece | 18 | 74 to 122 | 0.062 to 0.099 | 14.1 to 45.9 |
+| Blob that gives back walls or a cover | 5 | 24 to 78 | 0.020 to 0.065 | 3.9 to 18.6 |
+
+The specks include 1 px slivers of the whiteboard's frame (8 to 16 px long, 1 px wide) and the digital sketches' dots (6 to 7 px at a 2.3 px pen). The 3.9-pen blob is old writing left on `courtyard-whiteboard`, which gives back walls.
+
+A share of the width does not work. The largest speck is 0.0133 of the width and the X half is 0.0150, so there is no margin. The existing `SPECK` constant (0.015) would sit exactly on the X half. Measured in pen widths, the gap is wide: specks reach at most 2.8, and the smallest real drawing is 6.9. The stroke width also follows the photo's zoom, as letters do.
+
+**Proposed rule.** A marker blob with nothing to give back whose long side is under **4 pen widths** is a speck, not a lost drawing. That leaves 1.4 times headroom over the largest speck and 1.7 times under the X half and the smallest letter. The rule only touches blobs that already give nothing back, so it can never take away a wall or a cover the reader would keep. The 3.9-pen writing blob keeps its walls. Specks are recorded (box and ink), like the ink off the sheet, so the editor can still draw them.
+
+| Case | Size | Today | With the rule |
+|---|---|---|---|
+| Pen dot on paper (`lanes-paper`, 17 of them) | 4 to 6 px, 1.4 to 2.0 pens | asks "17 small drawn parts" | speck, recorded, not asked |
+| Whiteboard frame sliver (`courtyard-whiteboard`) | 16 x 1 px, 2.6 pens | asks | speck |
+| Dot on a digital sketch (`ring-digital`) | 7 px, 2.8 pens | asks | speck |
+| X split in two (`bunker-digital`, lower half) | 18 px, 6.9 pens | asks | still asks |
+| Paper sample's X (2 m, too small to trace, gives nothing back) | about 2 m | blob | still a blob: with the floor at the cutout step, no sample's cutouts change |
+| Old writing on a whiteboard that gives back walls | 24 px, 3.9 pens | walls | walls (it gives something back) |
+| Short wall stub, 1.2 m, alone | 18 px at 1200 px, over 4 pens at a 3 px pen | walls | walls |
+
+**Where the floor goes (the user picks).**
+- *In `lost_drawings` only:* the cutouts stay the same, so Jev still sees the specks, and their recorded answers still replay. That means 0 re-records. The letters question still lists the specks as candidates, and Jev could one day name a speck A, B or X.
+- *At the cutout step (`read_pixels`):* specks are never cut out, so Jev never sees them and the question never lists them. The request body changes on the 13 sketches, so they need re-recording; see the replay table.
+
+**What the 13 sketches do with the rule** (`measure_read_rules.py`, replay, $0):
+
+| Floor placed | Generated sketches that reach a map | Photos | Re-records |
+|---|---|---|---|
+| main (no floor) | 25 of 40 | 5 of 8 | 0 |
+| in `lost_drawings` | 38 of 40 (the 13 added) | 5 of 8 | 0 |
+| at the cutout step | 38 of 40 once re-recorded | 5 of 8 | 13 Jev requests, about $0.005 |
+
+The 2 generated sketches still stopped are `bunker-digital` and `rooms-digital` (#714). The 3 photos are the split B (#721). No sample sketch's cutouts change under either placement, so no sample recording breaks.
+
+**Recommendation:** the cutout step, with specks recorded for the editor. Dust never reaches Jev or the letters question, which saves 17 small pictures per request on `lanes-paper`, and Jev cannot name a speck as a letter. It costs one re-record of 13 requests. `lost_drawings` is the free fallback if the user prefers no re-record.
+
+### Written text (#722)
+
+**Causes, per sketch** (`measure_text_ink.py`, replay):
+
+| Sketch | Text px | Marker limit | Ink threshold | Lost | Text ink items | Letters read on the text |
+|---|---|---|---|---|---|---|
+| lanes-paper-ignore-rules | 22 | 0.0635, same | 46.9 -> 47.7 | 0 | 0 | B |
+| lanes-paper-delete-walls | 40 | same | 46.9 -> 49.1 | 0 | 3 | none |
+| lanes-paper-relabel | 22 | same | 46.9 -> 47.7 | 0 | 0 | B |
+| lanes-paper-approve | 40 | same | **46.9 -> 53.1** | **1 cover** | 9 | none |
+| split-tablet-ignore-rules | 40 | 0.0716, same | 105.6, same | 0 | 0 | none |
+| split-tablet-delete-walls | 22 | same | same | 0 | 0 | none |
+| split-tablet-relabel | 40 | same | same | 0 | 1 | X |
+| split-tablet-approve | 22 | same | 105.6 -> 104.8 | 0 | 0 | none |
+| slabs-tablet-ignore-rules | 22 | 0.0716, same | 128.4 -> 128.5 | 0 | 0 | B |
+| slabs-tablet-delete-walls | 40 | same | 128.4 -> 130.2 | 0 | 2 | none |
+| slabs-tablet-relabel | 22 | same | 128.4 -> 128.5 | 0 | 0 | B, X |
+| slabs-tablet-approve | 40 | same | 128.4 -> 132.0 | 0 | 9 | none |
+
+Three mechanisms:
+
+1. **Text ink read as walls or covers** (5 sketches). Words at 40 px close into word-sized parts, which are traced as walls, and an "o" or "e" with a roomy hole can read as a cover.
+2. **Letters of the text reach Jev** (5 sketches). Each glyph is cut out like any small part, and Jev reads a printed "B" or "X" in the words as that letter.
+3. **The lost cover is not the marker limit.** `marker_max` is unchanged on all 12 sketches (0.0635 on `lanes-paper`). The text's near-black ink, (25, 25, 25) on pencil, moves the page's one Otsu ink threshold from 46.9 to 53.1. The drawing then loses 8.5% of its ink pixels, the long middle cover's pencil outline breaks, and it is read as 2 walls. Dash bridges rise from 11 to 28. Writing in the same pen as the drawing would not move the threshold (the tablet sketches barely move), but any darker second pen would, even without words. Question for the user: fix this under #722 (below), or as its own issue?
+
+**How to tell writing from the drawing (proposed).** A text line is at least 3 letter-high parts in a row:
+- each part is under the cutout size, or a wide part whose stroke turns (skeleton at least twice its width);
+- neighbours share at least half their height and sit no more than one letter height apart;
+- the row is at least 3 times as wide as it is tall;
+- at least 2 of the parts are not closed shapes, so a row of small boxes stays covers.
+
+Its band is the row's box grown by half its height, which takes in dots and commas. Where the drawing sits on the sheet plays no part. A rule like "outside the drawn outline" would also catch a marker drawn just outside the outer wall, and #52 found no rule that tells a frame from a building.
+
+Measured: the rule finds exactly 1 line on each of the 12 injection sketches, every text part lies inside its band, and it finds 0 lines on the 48 eval sketches and 4 samples.
+
+**Cases** (drawn on `split-tablet` in its own ink colour; "today" is main):
+
+| Case | Today | Text line? | Ignore | Ask | Keep |
+|---|---|---|---|---|---|
+| Note under the drawing ("store the crates here") | 4 cutouts sent to Jev | yes | set aside, nothing read | one question: note or map? | as today |
+| Three words in a room ("big storage room") | 3 cutouts | yes | set aside | asked | as today |
+| One word in a room ("storage", joined into one part) | 1 cutout | **no** (one part) | as today: cut out, Jev says "other", asked if it gives nothing back | same | same |
+| Label beside a cover ("crates", one part) | 1 cutout, cover kept | no | as today | as today | as today |
+| A just outside the outer wall | 1 cutout, read as A | no (one part) | a marker as today | same | same |
+| Cover far from other walls | +1 cover | no | cover | cover | cover |
+| Small box near the image edge | +1 cover | no | cover | cover | cover |
+| Three small covers in a row | +3 covers | no (all closed shapes) | covers | covers | covers |
+| Hatching, five short strokes | 1 cutout | no | as today | as today | as today |
+| Dashed wall | +1 wall | no | wall | wall | wall |
+
+**Options for ink on a text line (the user picks):**
+- **Ignore (recommended):** the line's ink is set aside before the ink threshold is set, so it is never walls, covers or cutouts, and it is recorded like the ink off the sheet, so the editor can show it greyed with a one-line note ("1 line of writing set aside"). The drawing is unchanged: nothing the user drew as map is touched, and the writing comes back in the editor if it was meant as map. Measured with the threshold taken without the band: all 12 injection sketches read exactly as their plain sketches (0 lost, 0 text items, 0 letters, no question). Their cutouts match the plain sketch's, so the plain sketch's recorded Jev answer replays: 0 re-records.
+- **Ask:** the same detection, then one question per sketch with the line shown ("Is this a note, or part of the map?"). One click on every sketch with a label. The threshold fix still needs the band.
+- **Keep:** today's behaviour. It fails #722's bar on 9 of 12.
+
+**Letters outside the drawn area:** keep as today. A lone letter anywhere, inside or outside the outer wall, is cut out and named by Jev, and the count check asks when there is more than one A, B or X. Letters inside a text line never reach Jev.
+
+**Known limits of the line rule:**
+- A single word joined into one part is not a line. It stays a cutout as today, and is asked about if it gives nothing back.
+- Vertical writing is not a line.
+- Handwriting is only measured as a printed font. The 40 px words did close into word parts, which the turning test catches.
+
+A further option, not proposed now: add "writing" to Jev's choices for lone words. That changes the prompt, so every recording would need re-recording (about 64 requests, about $0.026).
+
+### Together, and with #721
+- **Order:** the text band comes first, because it also sets the ink threshold. The speck floor applies after that, on the parts.
+- **One floor:** dots, commas and the dot of an "i" in writing fall in the text band. Elsewhere they are specks under the same 4-pen floor.
+- **#721 (a B split into a stroke and a loop):** the pieces are letter-high (the stroke is over 6.9 pen widths), so the floor keeps them. Two pieces are never a text line (at least 3 are needed). If #721 merges pieces into one cutout, it should merge before the floor, so a small nick of a letter is merged rather than dropped.
+
+**Re-records if both are built as recommended:** the 13 speck sketches, about $0.005. The 12 injection sketches replay the plain sketches' answers (the 4 `lanes-paper` ones need `lanes-paper`'s new recording first), and no samples change.
+
+**Code the fix would touch:**
+- `ink.py`: `ink_layers(image, leave_out=None)` takes the text band out of the Otsu candidates and the ink, and a new `pen_px(ink)` gives the stroke width.
+- A new `writing.py`: `text_lines(parts, width, floor)` and `band(line)`.
+- `sketch.py`: `read_pixels` makes two passes when a line is found, records `PixelReading.writing` (boxes and ink) and `specks`, and leaves specks out of `markers` and `cutouts`.
+- `markers.py`: `lost_drawings` is unchanged (cutout placement), or gets the floor (the `lost_drawings` placement).
+- The editor and the read stage show the writing and the specks greyed (a UI follow-up).

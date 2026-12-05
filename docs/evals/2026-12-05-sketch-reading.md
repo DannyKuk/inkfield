@@ -1,6 +1,6 @@
 # Sketch reading (2026-12-05)
 
-**Code + Jev reads walls at F1 0.99 on the 40 generated sketches and 0.97 on the 8 hand-drawn photos, covers at 0.996 and 1.00, and every marker it placed is right (90 of 90); all three bars pass, but on 30 of the 48 sketches, because on the other 18 the letters check stops and asks the user (findings below).**
+**Code + Jev reads walls at F1 0.99 on the 25 of 40 generated sketches it scored and 0.96 on 5 of 8 hand-drawn photos (covers 0.996 and 1.00, markers 90 of 90 right); the other 18 stop at the letters check and ask the user (findings below).**
 
 Results are lines in [`results.jsonl`](results.jsonl) (run `sketch-reading-2026-12-05-155501`, `eval: sketch-reading`, code at commit `29be3ad8`); the match rule and bars: [`decisions/evals.md`](../decisions/evals.md), [`decisions/eval-matching.md`](../decisions/eval-matching.md).
 
@@ -17,11 +17,11 @@ The bars are wall and cover F1 at least 0.9 and all markers right after the coun
 | 8 hand-drawn | code + Jev | 0.965 | 1.000 | 15 of 15 | 5 | passed |
 | 8 hand-drawn | code | 0.980 | 0.988 | 24 of 24 | 8 | no bar |
 
-Jev only names the letters, so where both arms get a map they read the same walls and covers. The code arm's lower generated numbers come from `bunker-digital` and `rooms-digital`, which the Jev arm never scores (see #714 below). The Jev arm's numbers cover only the sketches that reached a map, so they are not like for like with the code arm's.
+Jev only names the letters, so where both arms get a map they read the same walls and covers. Part of the code arm's lower generated numbers comes from `bunker-digital` and `rooms-digital` (see #714 below); without those two the code arm is wall 0.989 / cover 0.994 on the other 38, against the Jev arm's 0.994 / 0.996. The rest of the gap is which sketches the Jev arm scores: it never scores the 13 speck-stopped sketches (#720), which include `slabs-whiteboard` (wall 0.82) and `lanes-paper` (cover 0.86). So the Jev arm's numbers are not like for like with the code arm's.
 
 ## What stopped the letters check (18 of 48 sketches)
 
-The count check is meant to stop and ask when the letters do not add up to one A, one B and one X; those sketches are counted, not scored. It stopped on 18, in three groups, and caught the one real Jev mistake (`bunker-digital`: a blob named X that is not the X; 1 of 1 caught).
+The count check is meant to stop and ask when the letters do not add up to one A, one B and one X; those sketches are counted, not scored. It stopped on 18, in three groups. It also stopped on the one real Jev mistake (`bunker-digital`), but only because the A was missing: the key's X is at (40, 30), the reader splits it into pieces at (41.2, 28.9) and (41.2, 31.4), and Jev names the first one X, which counts as wrong only because it is 1.6 m from the key's X (limit 1.5 m). The check stopped on "0 of A, 1 of B, 1 of X"; with the A read (#714) it would have passed. The cause is the reader, and the count check does not catch every Jev mistake.
 
 | Sketches | Why | Issue |
 |---|---|---|
@@ -35,7 +35,7 @@ The app's letters step calls the same check, so these 18 would ask the user ther
 
 It is the drawn frame's right edge, not a label or the paper's edge, and not a reader mistake. In these photos the frame leans (the right edge sits about 1 m further out at the bottom than at the top on the 80 m map). The scorer's fit moves, turns and scales the key but does not tilt it (a choice in the matching rule), so near the top right the drawn line lies about 1.0 m from the key's, past the 0.8 m limit. The reader draws the edge as it is, so its top stretch counts as an extra wall; on `01-lanes-paper` the reading's right edge 14.5 m down is at x 69.6 where the key is 70.6. It costs 0.03 to 0.06 of that photo's wall F1 (0.94 to 0.97) and no cover or marker. No issue filed: the fix would be to fit a tilt, which the user decided against.
 
-Other single sketches under 0.9: `slabs-whiteboard` wall 0.82 (an opening read as open, an extra wall piece), and cover 0.86 on `lanes-paper` and `zigzag-whiteboard` (one cover each not found). They do not move a set below the bar.
+Other single sketches under 0.9: `slabs-whiteboard` wall 0.82 (an opening read as open, an extra wall piece) and cover 0.86 on `lanes-paper` and `zigzag-whiteboard` (one cover each not found). They do not move a set below the bar. The Jev arm does not score `slabs-whiteboard` or `lanes-paper` (speck-stopped, #720); it does score `zigzag-whiteboard`.
 
 ## Cost
 

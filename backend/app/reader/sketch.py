@@ -9,7 +9,7 @@ import numpy as np
 
 from app.layout import MAX_COVER_POINTS, Cover, Layout, Markers, Wall
 from app.reader.close import close_open_shape
-from app.reader.ink import SPECK_PENS, drop_small, ink_layers, pen_px, speck_px
+from app.reader.ink import SPECK_PENS, dilate, drop_small, ink_layers, pen_px, speck_px
 from app.reader.join import DIRECTION_REACH, MIN_DIRECTION_PX, End, join_dashed_lines, stroke_ends
 from app.reader.letters import split_letters
 from app.reader.parts import (
@@ -31,6 +31,7 @@ from app.reader.trace import Segment, trace_segments
 from app.reader.writing import Writing, find_writing
 
 DEFAULT_WIDTH_M = 80.0  # the map is this wide in metres unless the caller says otherwise
+FRINGE_PX = 2  # a stroke's edge that the threshold without the writing adds back
 
 
 @dataclass(frozen=True)
@@ -205,9 +206,28 @@ def _without_writing(
         if not line.inside or i in notes:
             aside[window] = True
             found[i] = replace(line, set_aside=True)
+    aside &= ~_reaching_out(parts, aside, [w.box for w in found if w.set_aside])
     writing_ink = ink & aside
     ink, faint = ink_layers(image, leave_out=bands)
     return drop_small(ink & ~aside, speck_px(width)), faint & ~aside, found, writing_ink
+
+
+def _reaching_out(
+    parts: list[Part], aside: np.ndarray, boxes: list[tuple[int, int, int, int]]
+) -> np.ndarray:
+    """Parts partly in a set-aside band, a wall beside the words: their ink stays as drawn."""
+    keep = np.zeros_like(aside)
+    for p in parts:
+        if not any(_meet((p.x, p.y, p.w, p.h), box) for box in boxes):
+            continue
+        if (p.mask & aside).any() and (p.mask & ~aside).any():
+            keep |= p.mask
+    return dilate(keep, FRINGE_PX) if keep.any() else keep
+
+
+def _meet(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
+    """Two x, y, w, h boxes overlap."""
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
 
 
 def _blob(part: Part) -> Marker:

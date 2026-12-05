@@ -63,6 +63,14 @@ def split_tablet(*adds) -> np.ndarray:
 
 
 WORDS_IN_A_ROOM = ("text", 700, 300, 22, "big storage room")
+CROSSES = tuple(  # four small crosses 30 px apart
+    stroke
+    for i in range(4)
+    for stroke in (
+        ("line", 300 + 30 * i, 560, 318 + 30 * i, 578),
+        ("line", 318 + 30 * i, 560, 300 + 30 * i, 578),
+    )
+)
 
 
 def test_words_on_the_drawing_are_kept_until_the_user_calls_them_a_note() -> None:
@@ -86,13 +94,30 @@ def test_words_on_the_drawing_are_kept_until_the_user_calls_them_a_note() -> Non
         (tuple(("line", 300 + 30 * i, 350, 318 + 30 * i, 350) for i in range(8)), []),  # dashes
         (tuple(("line", 300 + 12 * i, 560, 300 + 12 * i, 580) for i in range(5)), []),
         (tuple(("line", 300 + 20 * i, 560, 300 + 20 * i, 580) for i in range(5)), [True]),
+        (CROSSES, [True]),
     ],
-    ids=["note", "one word", "three covers", "dashed wall", "strokes 12 px", "strokes 20 px"],
+    ids=[
+        "note",
+        "one word",
+        "three covers",
+        "dashed wall",
+        "strokes 12 px",
+        "strokes 20 px",
+        "crosses",
+    ],
 )
 def test_what_counts_as_a_line_and_where(adds, lines) -> None:
     """Five short walls 20 px apart look like a line: on the drawing, so they are asked about."""
     reading = read_sketch(split_tablet(*adds))
     assert [w.inside for w in reading.pixels.writing] == lines
+
+
+def test_a_note_beside_a_wall_leaves_the_wall_as_drawn() -> None:
+    """The band reaches over the left wall (x 125); only the words' own ink is set aside."""
+    image = split_tablet(("text", 131, 300, 22, "big storage room"))
+    (line,) = read_sketch(image).pixels.writing
+    assert line.inside and line.box[0] <= 125
+    same_drawing(read_sketch(image, notes=(0,)), plain("split-tablet"))
 
 
 def test_a_row_of_short_walls_on_the_drawing_stays_as_read_until_answered() -> None:
@@ -151,6 +176,7 @@ def test_a_run_asks_about_the_words_and_a_note_never_reaches_jev(tmp_path, monke
     with TestClient(create_app(Settings(_env_file=None, data_dir=tmp_path / "data"))) as client:
         run = start(client, Image.fromarray(split_tablet(WORDS_IN_A_ROOM)))
         assert (run["status"], run["question"]["kind"]) == ("waiting", "writing")
+        assert run["question"]["image"].startswith("data:image/jpeg;base64,")
         assert jev.requests == []
         assert send(client, run, "note").status_code == 202
         run = settle(client, run["id"])

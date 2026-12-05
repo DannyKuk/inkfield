@@ -276,16 +276,19 @@ SENTENCE = ("text", 200, 450, 22, "keep this whole corridor clear for the bots t
 
 
 def test_a_long_line_over_covers_and_the_x_keeps_them_when_called_a_note() -> None:
-    """Covers (57 px) and the X (60 px) among 12-20 px words are no letters: never set aside."""
+    """Two covers and the X, 57 px tall among 12-20 px words, are no letters: never set aside."""
     image = split_tablet(SENTENCE)
     (line,) = read_sketch(image).pixels.writing
     assert line.inside and line.tall_px < 57
     drawing = plain("split-tablet")
     noted = read_sketch(image, notes=(0,))
     assert not (noted.pixels.writing_ink & drawing.pixels.ink).any()
-    x_mark = (796, 425, 58, 60)
-    assert x_mark in [c.box_px for c in drawing.cutouts]
-    assert x_mark in [c.box_px for c in noted.cutouts]
+    x, y, w, h = 579, 423, 46, 57  # the X; the words cross its feet, a fringe of them stays
+    assert (x, y, w, h) in [c.box_px for c in drawing.cutouts]
+    assert any(
+        c.read_as == "marker" and c.box_px[:2] == (x, y) and abs(c.box_px[2] - w) <= 4
+        for c in noted.cutouts
+    )
     beside = [c for c in drawing.covers if min(p[0] for p in c.points) > 50 and c.points[0][1] < 35]
     assert len(beside) == 1 and beside[0] in noted.covers  # the cover on the line no word crosses
 

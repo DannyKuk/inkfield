@@ -72,6 +72,7 @@ WALL_QUESTION = "Does a wall touch any of these letters?"
 WRITING_QUESTION = "Is this writing a note, or part of the map?"
 WRITING_OPTIONS = {"note": "A note: leave it off the map", "map": "Part of the map: read it"}
 WRITING_PX = 480  # longest side of the picture of a line of writing: big enough to read it
+WRITING_PAD = 2.0  # band heights of sketch round the line in its picture, so nearby walls show
 AREA_LABELS = {"block": "Solid block", "room": "Room with a missing door"}
 BACKEND_DIR = Path(__file__).resolve().parents[2]  # the child imports `app` from here
 WORKER_ARGS = ("-m", "app.agent.read_worker")
@@ -238,7 +239,7 @@ def _writing(p: _Pass) -> dict[str, Any] | None:
     found = p.reading.pixels.writing if p.reading.pixels is not None else []
     for i, line in enumerate(found):
         if line.inside and f"writing:{i}" not in p.answers:
-            image = _boxed_image(p.reading, line.box, line.box[3], WRITING_PX)
+            image = _boxed_image(p.reading, line.box, WRITING_PAD * line.box[3], WRITING_PX)
             options = [{"id": k, "label": label} for k, label in WRITING_OPTIONS.items()]
             extra = {"image": image} if image else {}
             return _ask(f"writing:{i}", WRITING_QUESTION, options, kind="writing", **extra)

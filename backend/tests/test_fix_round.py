@@ -127,8 +127,8 @@ def fix_round(cfg, current, script, **kw) -> tuple[FixRound, FakeLuna, list[dict
 
 
 def request(fake: FakeLuna, call: int) -> str:
-    """The request text of a scripted reply's call (no tool turns in these scripts)."""
-    return fake.seen[call][1][1].content
+    """The map and round text of a scripted reply's call (no tool turns in these scripts)."""
+    return "\n".join(m.content for m in fake.seen[call][1][1:3])
 
 
 def test_goal_met_after_call_1_makes_no_second_call(cfg, current, bots):

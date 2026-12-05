@@ -80,3 +80,31 @@ def pooled_gap(
     low = gaps[int(tail * resamples)]
     high = gaps[min(int((1 - tail) * resamples), resamples - 1)]
     return Gap(total(arm, False) - total(base, False), low, high)
+
+
+@dataclass(frozen=True)
+class SharedCost:
+    """Mean change cost of the arm and of base over the maps where both met the goal."""
+
+    arm: float
+    base: float
+    maps: tuple[str, ...]
+    arm_runs: int
+    base_runs: int
+
+    @property
+    def passed(self) -> bool:
+        return self.arm <= self.base
+
+
+def shared_cost(
+    arm: Mapping[str, Sequence[float]], base: Mapping[str, Sequence[float]]
+) -> SharedCost | None:
+    """Mean cost over goal-met runs, only on maps where both sides met the goal at least once;
+    None when there is no such map."""
+    maps = tuple(sorted(m for m in arm if arm[m] and base.get(m)))
+    if not maps:
+        return None
+    mine = [c for m in maps for c in arm[m]]
+    theirs = [c for m in maps for c in base[m]]
+    return SharedCost(mean(mine), mean(theirs), maps, len(mine), len(theirs))

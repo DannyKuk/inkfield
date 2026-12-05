@@ -25,6 +25,58 @@ Approaches considered: a hand-kept Markdown log (rows drift, a script can't read
 - When a drawn wall, cover or marker matches the key (alignment, tolerance) is a rule, defined with example cases and confirmed by the user before scoring code.
 - At least 30 generated sketches from known layouts (pencil noise, gaps, rotation, uneven light) next to them. Arms: code only vs code + Jev.
 
+### When a reading matches the key
+
+Draft (#687), waiting for the user's confirmation; no scorer before it. Where each number comes from, the fit in detail and what the keys must avoid: [eval-matching.md](eval-matching.md).
+
+- **Alignment:** a generated sketch uses its known camera warp. A hand-drawn photo gets one fitted scale, turn and offset (trimmed least squares on walls and cover outlines, never on markers, since they are scored). A fit that leaves under half the key's wall length within 0.8 m, or turns over 20°, fails: logged, every key item a miss. Scale is logged, not scored.
+- **Walls:** a key wall (key pieces that turn under 20° are one wall) is covered where a reading wall lies within 0.8 m and turns under 20°. Covered ≥ 90 % is a match; less earns the covered share (partial). Reading wall that covers no key wall, 0.5 m or longer, is one extra per stretch.
+- **Openings** count as wall items: every gap rule 9 measures in the key under 4 m clear. The reading's width at the same place must fall in the same rule 9 class: shut under 0.5 m, narrow 0.5–2 m, open from 2 m; else a miss. A reading gap of 0.5 m or more where the key has none is an extra.
+- **Covers:** paired when the middles are within 1.5 m. Same height and outline within 0.8 m: match. Same height, outline further off: partial, earning the smaller area over the larger. Other height: miss. Unpaired: miss or extra.
+- **Markers** (after the count check): the same label within 1.5 m, with no key wall or cover between: match; else a miss.
+- **F1** per set (generated, hand-drawn), walls and covers apart: TP is the sum of credits, FN the rest of each key item, FP the extras; F1 = 2·TP / (2·TP + FN + FP). One mistake counts once (a door drawn shut is the opening's miss, not also an extra wall); a misplaced piece is a miss and an extra.
+
+| Case (key → reading) | Result | Counts |
+|---|---|---|
+| Wall 0.5 m to the side | match | wall TP 1 |
+| Wall bent a little (bulge ≤ 0.8 m) | match | wall TP 1 |
+| 10 m wall bent 1.5 m at its middle | partial + extra | TP 0.56, FN 0.44, FP 1 (the bulge) |
+| Wall split in two, end to end or overlapping | match | TP 1 |
+| Wall drawn with two overlapping strokes | match | TP 1 |
+| Wall 1.5 m to the side | miss + extra | FN 1, FP 1 |
+| Wall missing | miss | FN 1 |
+| Extra wall, letter stroke or paper edge read as a wall | extra | FP 1 |
+| Wall runs on 1.5 m past a corner | match + extra | TP 1, FP 1 (0.7 m beyond the 0.8 m) |
+| Closed wall drawn with a pen gap under 0.5 m clear | match | TP 1 (rule 9 calls it shut) |
+| Closed wall drawn with a 1.5 m gap, or a corner left 0.8 m open | match + extra opening | TP 1, FP 1 |
+| 2.5 m door drawn closed | opening miss | FN 1; the closing stroke is not an extra |
+| 1.2 m narrow gap drawn closed (or bridged by the reader) | opening miss | FN 1 |
+| 2.5 m door drawn 1.8 m (open → narrow) | opening miss | FN 1 |
+| 4 m door drawn 3 m (open both) | match | TP 1 |
+| Door's wall missing, so the gap reads wider | wall miss, opening match | FN 1, TP 1 |
+| 2 m crate 0.5 m off | match | cover TP 1 |
+| 4 x 4 m low cover drawn 3 x 3 m | match | TP 1 (corners 0.7 m off) |
+| 4 x 4 m low cover drawn 2 x 2 m | partial | TP 0.25, FN 0.75 |
+| 9 x 9 m full cover drawn 6 x 6 m (reads low) | miss | FN 1, no extra |
+| Cover drawn as the other height | miss | FN 1, no extra |
+| Cover 2 m off | miss + extra | FN 1, FP 1 |
+| Cover left open, read as walls | cover miss | FN 1; its walls are not extras |
+| Extra cover | extra | FP 1 |
+| Marker 1 m off | match | 1 of 3 |
+| Marker 2 m off, or 1 m off across a wall | miss | 0 of 3 |
+| A and B swapped (count check passes) | 2 misses | 1 of 3 |
+| Count check fails (two A, no X) | not scored | logged as a count failure |
+| Drawing turned 5°, scaled 0.8, shifted | fitted away | scale 0.8 logged |
+| Fit fails | every key item a miss | F1 0 for the case, reason logged |
+
+**Open questions** (the user's call; recommendation first):
+
+1. Hand-drawn alignment: (a) **scale, turn, offset** only, as above, so a slanted photo loses walls near the far edge; (b) also the camera tilt (a plane warp), capped at 10 % length change across the map, like the generated sketches' known warp. Recommend (b): the generated set is already not charged for the camera, so (a) would charge only the hand-drawn one.
+2. Scale: (a) **fit and log only**; (b) fail the case when the fitted scale is off by more than 10 %, since the app plays the map at the photo's scale (a 2 m door plays as 1.8 m). Recommend (a): the scale comes from how the photo is framed, not from reading; a follow-up issue can let the user set the map's width.
+3. Openings: (a) **inside the wall F1** and listed on their own in the report; (b) their own score with its own bar, since one door drawn shut barely moves a wall F1 over 20+ items but changes the game; (c) reported only. Recommend (a), the bars as set; (b) if the user wants a shut door to fail the eval on its own.
+4. F1 over a set: (a) **pooled** (all sketches' counts added up), each sketch's F1 in the report; (b) the mean of each sketch's F1; (c) every sketch ≥ 0.9. Recommend (a): with 4–8 covers a map, one height miss puts a single sketch at about 0.8.
+5. A hand-drawn sheet the user drew wrong (a cover drawn too small, a gap forgotten): (a) **counts as a miss**, and the user may redraw and re-run under a new `run_id` (both stay in the log); (b) the user marks it and the item is left out. Recommend (a): the scorer can't tell a drawing slip from a reading slip, and the overlay shows which it was.
+
 ## Fix agent comparison (#23)
 
 - The question (user, 2026-12-05): what is the smallest model that is good enough? Arms, small to large: a random proposer, one local model (LM Studio on the user's machine, 24 GB VRAM), Claude Haiku 5.5 (Anthropic provider, the user's key), Luna (`openai/gpt-6-luna`). Claude Sonnet 5.5 runs only if no smaller arm beats random (parked ticket). Every model gets the same prompt, tools, rounds and maps. `claude -p` is dropped here: it can't call the check tools.

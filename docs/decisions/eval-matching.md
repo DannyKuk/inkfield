@@ -51,4 +51,4 @@ No tolerance keeps the game the same next to a limit, so the keys stay clear of 
 - low covers with a longest side of 5 m or less, full ones of 10 m or more (none between: at that framing 5 to 10 m crosses the reader's 7.2 m);
 - markers at least 2 m from a wall or cover, so a 1.5 m slip never crosses one.
 
-The keys' narrow case (03-rooms) is a 2 m crate in each room's door, 1.3 m clear of the wall end. A narrow door between two walls fails rule 9 on a fair key: walking round a wall piece of 8 m or more (shorter reads as a letter) is over its 10 m detour. Beside a 2.5 m crate it still fails; beside a 2 m one it passes.
+The keys' narrow case (03-rooms) is a 2.2 m crate in each room's door, 1.3 m clear of the wall end. A narrow door between two walls fails rule 9 on a fair key: walking round a wall piece of 8 m or more (shorter reads as a letter) is over its 10 m detour. Beside the crate rule 9 passes up to a 2.3 m crate and fails from 2.4 m; a 2 m crate drawn with a 1.5 mm pen reads as a letter, so the guide asks for lines 1 mm or thinner.

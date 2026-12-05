@@ -16,6 +16,7 @@ from scripts.make_eval_sheets import gaps, open_ends, seg_point, touching
 NAMES = [m.name for m in MAPS]
 PLANTED = [m for m in MAPS if m.base]
 LOW_MAX_M, FULL_MIN_M = 5.0, 10.0  # longest side; the reader splits at 7.2 m
+LOW_MIN_M = 2.2  # a smaller box drawn with a 1.5 mm pen reads as a letter
 GAP_MIN_M = 6.0  # an open wall end from any wall it is not joined to
 OPENING_M = 4.0  # rule 9's gaps under this, clear of the wall thickness, are openings
 OPEN_MIN_M = 3.5  # an open one: 3 m so two 0.5 m slips leave 2 m, and room to spare
@@ -96,7 +97,7 @@ def test_an_eval_map_is_a_valid_layout_as_written_by_its_script(name):
 def test_covers_are_clearly_small_or_large(name):
     for points, height in parts(load(name))[1]:
         side = longest_side(points)
-        assert side <= LOW_MAX_M if height == "low" else side >= FULL_MIN_M
+        assert LOW_MIN_M - 1e-9 <= side <= LOW_MAX_M if height == "low" else side >= FULL_MIN_M
 
 
 @pytest.mark.parametrize("name", NAMES)

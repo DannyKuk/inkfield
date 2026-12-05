@@ -113,14 +113,12 @@ def rooms() -> dict:
             ((18, 6), (18, 20)),
             ((32, 6), (32, 20)),
             ((18, 20), (22, 20)),
-            ((29.5, 20), (32, 20)),
+            ((29.7, 20), (32, 20)),
             ((20, 26), (20, 40)),
         ],
         covers=[
-            (
-                rect(23.5, 19, 25.5, 21),
-                "low",
-            ),  # 2 m: round a bigger one, rule 9 flags the narrow way
+            # 2.2 m: from 2.4 m rule 9 flags the narrow way; at 2 m a 1.5 mm pen reads as a letter
+            (rect(23.5, 18.9, 25.7, 21.1), "low"),
             (rect(23, 10.5, 27, 14.5), "low"),
             (rect(29, 27, 32, 39), "full"),
             (rect(26, 46, 30, 50), "low"),

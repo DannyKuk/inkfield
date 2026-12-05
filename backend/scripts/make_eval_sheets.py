@@ -193,10 +193,8 @@ def sheet(number: int, title: str, layout: dict) -> Image.Image:
 
 GUIDE = [
     ("What to draw", None),
-    (
-        "Copy each sheet by hand on plain white A4 paper, landscape, with a dark pen or marker.",
-        None,
-    ),
+    ("Copy each sheet by hand on plain white A4 paper, landscape, with a dark pen.", None),
+    ("Lines 1 mm or thinner: a thick marker turns a small box into a blob.", None),
     ("Freehand, not ruler-straight: wobbly lines are part of the test.", None),
     ("Copy only the black. The grey grid, the blue gap widths and the blue rings are help.", None),
     ("Draw at about the sheet's size, and keep 1.5 cm free at every paper edge.", None),

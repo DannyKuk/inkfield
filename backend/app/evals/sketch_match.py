@@ -485,10 +485,13 @@ def _openings(
             for g in gaps:
                 out.notes.append(f"opening at {_at(g.middle)}: an obstacle not drawn, not scored")
             continue
+        across = {r for r in mine if r in theirs} if p != q else set()  # runs across the opening
         found = [
             g
             for g, a, b in read_gaps
-            if a != b and ((a in mine and b in theirs) or (a in theirs and b in mine))
+            if a != b
+            and not {a, b} & across
+            and ((a in mine and b in theirs) or (a in theirs and b in mine))
         ]
         chosen: dict[int, Gap | None] = dict.fromkeys(range(len(gaps)))
         if len(gaps) == 1:
@@ -520,7 +523,12 @@ def _openings(
         if classify(g.width) == "shut":
             continue
         sa, sb = partners[a], partners[b]
-        if any(frozenset((x, y)) in known for x in sa for y in sb if x != y):
+        if any(
+            frozenset((x, y)) in known and not ({x, y} <= sa or {x, y} <= sb)
+            for x in sa
+            for y in sb
+            if x != y
+        ):
             continue  # the key has a gap between these two: it is that opening
         apart_pair = any(x != y for x in sa for y in sb)
         split_wall = a[0] == b[0] == "w" and any(x[0] == "w" for x in sa & sb)

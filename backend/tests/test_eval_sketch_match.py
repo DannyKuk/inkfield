@@ -277,6 +277,13 @@ OPENING_ROWS = [
         {"wall_fp": 0},
     ),
     (
+        "5 door shut by one stroke, a break elsewhere",
+        plan(DOOR_WALLS),
+        plan([((0, 0), (1, 0)), ((3.5, 0), (22.6, 0))]),
+        (0, 1, 1),
+        {"wall_fp": 0},
+    ),
+    (
         "6 stroke across",
         plan(DOOR_WALLS),
         plan([*DOOR_WALLS, ((11.3, -1), (11.3, 1))]),

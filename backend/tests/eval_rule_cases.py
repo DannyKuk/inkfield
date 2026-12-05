@@ -141,6 +141,10 @@ def commit() -> str:
     return done.stdout.strip()
 
 
+def machine() -> str:
+    return f"{platform.system()} {platform.machine()}"
+
+
 def rows(counts: dict[int, Counter], run_id: str, seconds: float, sha: str) -> list[dict]:
     base = {
         "date": datetime.date.today().isoformat(),
@@ -148,7 +152,7 @@ def rows(counts: dict[int, Counter], run_id: str, seconds: float, sha: str) -> l
         "eval": EVAL,
         "run_id": run_id,
         "arm": "rules",
-        "machine": f"{platform.system()} {platform.machine()}",
+        "machine": machine(),
         "unit": "cases",
         "pass_bar": PASS_BAR,
         "seconds": round(seconds, 1),

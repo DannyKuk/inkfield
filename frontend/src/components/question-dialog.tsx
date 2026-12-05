@@ -110,6 +110,8 @@ export function QuestionDialog({
           <AreaForm key={question.interrupt_id} question={question} {...rest} />
         ) : kind === "outside" ? (
           <OutsideForm key={question.interrupt_id} question={question} {...rest} />
+        ) : kind === "writing" ? (
+          <WritingForm key={question.interrupt_id} question={question} {...rest} />
         ) : (
           <ChoiceForm key={question.interrupt_id} question={question} {...rest} />
         )}
@@ -602,6 +604,76 @@ function OutsideForm({ question, sending, failed, onAnswer }: FormProps) {
           stop && (
             <Button variant="ghost" disabled={sending} onClick={() => onAnswer(stop)}>
               Skip
+            </Button>
+          )
+        }
+      />
+    </>
+  );
+}
+
+const WRITING_TEXT: Record<string, string> = {
+  note: "Shown greyed in the editor, never read as walls or letters.",
+  map: "Read as drawn: the ink can become walls, covers or letters.",
+};
+
+// What an answer does to the words: greyed out as a note, or read as strokes like any drawing.
+function WritingOutcome({ pick, label }: { pick: string; label: string }) {
+  return (
+    <svg viewBox="0 0 160 64" role="img" aria-label={label} className="w-full border bg-card">
+      <path d="M8 8h144v48H8zM96 8v20M8 40h28" fill="none" className="stroke-foreground" strokeWidth="2.5" />
+      {pick === "note" ? (
+        <text x="30" y="36" fontSize="20" className="fill-muted-foreground/60 font-hand">
+          crates here
+        </text>
+      ) : (
+        <path
+          d="M34 30h8M38 26v10M48 28l5 8M58 26h8M70 30h6M80 26v10M88 28h8M100 30l4 6M110 26h8M122 28v8"
+          fill="none"
+          className="stroke-foreground"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+        />
+      )}
+    </svg>
+  );
+}
+
+// A line of words on the drawing: a note to leave off the map, or part of the map.
+function WritingForm({ question, sending, failed, onAnswer }: FormProps) {
+  const image = questionImage(question);
+  const stop = skipId(question);
+  const [pick, setPick] = useState<string | null>(null);
+  const choices: Choice[] = question.options.map((option) => ({
+    id: option.id,
+    label: option.label,
+    text: WRITING_TEXT[option.id],
+    preview: WRITING_TEXT[option.id] ? (
+      <WritingOutcome
+        pick={option.id}
+        label={option.id === "note" ? "The words greyed, left off the map" : "The words read as strokes"}
+      />
+    ) : undefined,
+  }));
+  return (
+    <>
+      <DialogHead
+        eyebrow={READ}
+        title={question.question || "Is this writing a note, or part of the map?"}
+        description="We found a line of words inside the drawing (boxed). Nothing is read from it until you answer."
+      />
+      {image && <Crop src={image} alt="The line of words, boxed on your sketch" className="aspect-[5/2]" />}
+      <ChoiceCards label="Note or part of the map" choices={choices} value={pick} onChange={setPick} disabled={sending} />
+      <SendError failed={failed} />
+      <AnswerBar
+        status={pick ? "Ready to send" : PICK_ONE}
+        canSend={pick !== null}
+        sending={sending}
+        onSend={() => pick && onAnswer(pick)}
+        extra={
+          stop && (
+            <Button variant="ghost" disabled={sending} onClick={() => onAnswer(stop)}>
+              Leave it as drawn
             </Button>
           )
         }

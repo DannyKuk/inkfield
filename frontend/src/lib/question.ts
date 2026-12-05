@@ -3,7 +3,7 @@ import { cardsReady, openingsReady } from "@/lib/fix-round";
 
 // What the dialog reads from a question, in one place. Every reader is total: a field that is
 // missing or the wrong type gives a default, never an exception.
-export type QuestionKind = "letters" | "letter_wall" | "area" | "outside" | "fix_round" | "openings" | "choice";
+export type QuestionKind = "letters" | "letter_wall" | "area" | "outside" | "writing" | "fix_round" | "openings" | "choice";
 
 export const LETTERS = ["A", "B", "X"] as const;
 export type Mark = (typeof LETTERS)[number] | "other";
@@ -66,6 +66,7 @@ export function questionKind(question: Question): QuestionKind {
   if (kind === "letter_wall" && options.length > 0) return "letter_wall";
   if (kind === "block_or_room") return "area";
   if (kind === "outside" || kind === "outside_clash") return "outside";
+  if (kind === "writing" && options.length > 0) return "writing";
   // Cards need both maps and the numbers; a question without them still works as plain choices.
   if (kind === "fix_round" && cardsReady(asRecord(question))) return "fix_round";
   if (kind === "openings" && openingsReady(asRecord(question))) return "openings";

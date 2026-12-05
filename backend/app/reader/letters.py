@@ -176,17 +176,18 @@ def split_letters(
     mask = part.mask[y0 : part.y + part.h + m, x0 : part.x + part.w + m]
     skel = skeletonize(mask)
     found_runs = _runs(skel, eps)
-    # a short wall under a small letter is a wall at the old share, a big letter's long strokes are
-    # no wall at the limit's; the limit's walls are among the old share's, so where both passes find
-    # a letter the one at the limit holds the other, and their union keeps it whole
-    lengths = dict.fromkeys((WALL_MIN * marker_limit * width, WALL_MIN * MARKER_MAX * width))
-    if not any(span >= min(lengths) for _, span, _ in found_runs):
+    old, scaled = WALL_MIN * MARKER_MAX * width, WALL_MIN * marker_limit * width
+    if not any(span >= old for _, span, _ in found_runs):
         return [(part, False)]
     dist = cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, 3)
     half = max(1, round(float(np.median(dist[skel]))) - 1)  # the wall's stroke either side
-    found = np.zeros(mask.shape, bool)
-    for length in lengths:
-        found |= _letters_at(mask, found_runs, half, length, width, eps, marker_limit)
+    found = _letters_at(mask, found_runs, half, old, width, eps, marker_limit)
+    if scaled > old:
+        # a big letter's long strokes are walls at the old length; a letter found at the scaled
+        # length counts only where the old found none, else it is a short wall with its letters
+        more = _letters_at(mask, found_runs, half, scaled, width, eps, marker_limit)
+        _, labels = cv2.connectedComponents(more.astype(np.uint8), connectivity=8)
+        found |= more & ~np.isin(labels, np.unique(labels[found & more]))
     if not found.any():
         return [(part, False)]
     letters = np.zeros(part.mask.shape, bool)

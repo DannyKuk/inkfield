@@ -1399,3 +1399,22 @@ def test_letters_on_a_long_and_a_short_wall_of_one_part_are_both_cut_out(draw, s
         bx, by, bw, bh = cutout.box_px
         assert cutout.read_as == "marker" and abs(bw - side) <= 6 and abs(bh - side) <= 6
         assert abs(bx - x) <= 4 and abs(by - y) <= 4
+
+
+def test_letters_on_a_short_wall_stay_apart_in_a_map_as_wide_as_the_photo() -> None:
+    """A 128 px wall is a wall at the old run length but under the marker limit of a 1440 px map:
+    the two X's on it are two letters, not one blob with their wall."""
+    reading = read_sketch(
+        _white(
+            lambda p: _box(p, 30, 200, 1440, 600),
+            lambda p: _stroke(p, 300, 400, 303, 700),
+            lambda p: _stroke(p, 303, 550, 431, 553),
+            lambda p: _draw_x(p, 318, 550),
+            lambda p: _draw_x(p, 373, 550),
+        )
+    )
+    assert len(reading.marker_candidates) == 2
+    assert [c.box_px[:2] for c in sorted(reading.cutouts, key=lambda c: c.box_px)] == [
+        (316, 508),
+        (371, 508),
+    ]

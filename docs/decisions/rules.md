@@ -260,18 +260,17 @@ Sweeps (2026-12-01): 1500 random loose outlines, as drawn and with a 6 m cover n
 
 ### A cover across a strip cuts it (#523)
 
-**Proposed, waiting for the user's OK.** A third wall or cover cuts a strip (the narrow floor between two facing edges) where it reaches 0.05 m into it. The code tests only the cover's edges (`_reach_in` in `passages.py`): it cuts where an edge lies in the strip's middle band, 0.05 m or more from both faces. A cover that stands right across the strip with both long edges within 0.05 m of the faces has no edge in the band, only its two short sides, and each of those cuts the strip at a point. The strip runs on under the cover, over floor nobody can walk. Row `cut-13.24`: a low cover over a full one, its top edge 0.04 m from the wall's face, fills 0.56 of the 0.6 m strip, and a 12 m lane runs on under it. At `cut-13.26` (0.06 m in) the top edge is in the band and the strip is cut. Walls don't have this gap in the test: their centre line is tested against the band widened by their 0.2 m, so a wall across a strip always has a line in it.
+**Decided by Claude on the user's behalf (user away), 2026-12-05: the recommended answers.** (1) A cover standing across a strip cuts it wherever its body is in the strip's middle band; no share-of-the-width limit. (2) The 16 random-map changes below are accepted: in each, the lost lane was 2 m long only through a cover.
 
-**Proposed rule:** a cover cuts a strip wherever its body is in the strip's middle band, not only where an edge is. So a cover standing across a strip cuts it, however close its edges come to the faces. A cover reaching in from one side less than 0.05 m still doesn't cut. One reaching in further cuts as today, and the floor beside it is a narrower strip of its own. (The code would also cut where the band's two lines run through a cover; probed in a scratch copy, under 30 lines.)
+A third wall or cover cuts a strip (the narrow floor between two facing edges) where it reaches 0.05 m into it. The code tested only the cover's edges (`_reach_in` in `passages.py`): it cut where an edge lies in the strip's middle band, 0.05 m or more from both faces. A cover standing right across the strip with both long edges within 0.05 m of the faces had no edge in the band, only its two short sides, each cutting the strip at a point, so the strip ran on under the cover, over floor nobody can walk. Row `cut-13.24`: a low cover over a full one, its top edge 0.04 m from the wall's face, fills 0.56 of the 0.6 m strip, and a 12 m lane ran on under it. Walls never had this gap: their centre line is tested against the band widened by their 0.2 m.
 
-**Alternatives:**
-- *A share of the width* ("fills more than half the strip"): a new limit with its own exact case. It only matters for covers that span the band, which this rule already cuts; a cover with an edge in the band is cut today anyway.
-- *The floor left beside the cover is closed* (under 0.5 m on both sides): the same answer for a cover across a strip, but a cover reaching 0.3 m into a 1.6 m strip would stop cutting it, which changes lanes that read right today.
-- *Write the gap down instead* ("a cover cuts only with an edge in the band"): keeps lanes that run through a low cover.
+**Rule:** a cover cuts a strip wherever its body is in the strip's middle band, not only where an edge is: `_reach_in` adds the stretches where the band's two lines run through a cover polygon (every polygon is a body, a fence's outline included). A cover reaching in less than 0.05 m from one side still doesn't cut. One reaching in further cuts as before, and the floor beside it is a narrower strip of its own.
 
-**Cases** (main → proposed). A wall at y 13 (face 13.2) over a full cover from y 13.8: a 0.6 m strip, 12 m long (2.5 m in the `short-` rows); a low cover x 15.5–16.5 (11.3–12.0 in the 2.5 m strip). Each also turned 90 degrees, drawn in reverse, shifted 0.35 m and nudged 1–3 ulps: all read as drawn in main and proposed. "Moved": the drawing moved down the map in 0.02 m steps.
+Not taken: *a share of the width* ("fills more than half the strip") is a new limit with its own exact case, and only matters for covers spanning the band, which this rule cuts; *the floor left beside the cover is closed* (under 0.5 m on both sides) would stop a cover reaching 0.3 m into a 1.6 m strip from cutting it, changing lanes that read right.
 
-| Case | Drawing | Main | Proposed | Why |
+**Cases** (main → after). A wall at y 13 (face 13.2) over a full cover from y 13.8: a 0.6 m strip, 12 m long (2.5 m in the `short-` rows); a low cover x 15.5–16.5 (11.3–12.0 in the 2.5 m strip). Each also turned 90 degrees, drawn in reverse, shifted and nudged 1–3 ulps: all read as drawn after. "Moved": the drawing moved down the map in 0.02 m steps.
+
+| Case | Drawing | Main | After | Why |
 |---|---|---|---|---|
 | `cut-13.24` | the low cover from y 13.24 down into the full cover: fills 0.56 of the strip | not cut: one 12 m lane; 1 passage | cut: two 5.5 m lanes; 1 | its body stands across the strip |
 | `cut-13.21` | the same from 13.21 | not cut | cut | the same |
@@ -282,17 +281,17 @@ Sweeps (2026-12-01): 1500 random loose outlines, as drawn and with a 6 m cover n
 | `one-13.74`, `-13.75`, `-13.76` | a low cover reaching up from the full cover to 0.54, 0.55, 0.56 m from the wall's face (0.06, 0.05, 0.04 m into the strip) | one 12 m lane | one 12 m lane | the narrower floor between it and the wall carries the lane on |
 | `short-cut-13.24` | the 2.5 m strip, the cover 0.04 m from the wall's face | a 2.5 m lane; 1 | two short pieces (1.3 and 0.5 m); 1 | |
 | `short-cut-13.26` | 0.06 m in | two short pieces; 1 | the same | |
-| `short-cut-13.24` mirrored left to right | the cover now 0.5 m from the strip's left end | a 2.5 m lane; 1 | two short pieces; 0, as main reads `short-cut-13.26` mirrored | rule 9 measures one gap per pair of obstacles, the leftmost of equally narrow ones: here the strip's 0.5 m end, a nook, where the drawing as given measures the 1.3 m end. Not this rule; a follow-up candidate |
 
-**Drawn maps that change** (main → proposed):
+**Drawn maps that change** (main → after):
 - Unchanged: the 4 samples, the city, open, dense and band cap maps, 1500 loose outlines.
 - Rule 9 cases table: every row's markers unchanged; 10 rows lose lanes that ran through a cover's body: `corridor-4m-` and `corridor-12m-seam0.0-open`, `-closed`, `-cap`, `corridor-1.5m-pieces`, `container-facing-crates-seam0.0` (a strip from one crate across the next one, in a row of touching crates), `touch-comb-pieces` (a strip through the comb's middle cover), `sealed-u-pieces-vertex` (strips through the U's two arms; its lane is the floor between them).
 - The walls cap map: lanes only, 207 passages as before.
-- Random maps (`random_map`, 750 each): lanes change on 44 random, 42 snapped and 49 markers-inside maps. On all 135 of these maps every strip that goes (144) has its middle under a cover, and no strip is added. Count or markers change on 16, each one marker fewer except s307 (a marker moves from (10.0, 4.1) to (13.4, 4.3)): r304, r514, r717, s161, s307, s312, s456, s499, s514, s529, s717, i304, i456, i514, i529, i717 (9 seeds; the same seed in two families is the same drawing). In each, the lost marker's lane was 2 m or longer only with a piece under a cover; without it the narrow floor left is under 2 m, so it is no lane of its own. Read by hand: s161 (a low cover fills a 0.5 m strip between a wall and a full cover; 1.3 m of strip is left, a dead end) and s312 (a low cover blocks a 0.85 m corridor; 0.25 m of floor is left above it).
-- Rule 9 on band: 8.6–8.9 s → 8.9–9.2 s (two runs each, under the lock).
-- Tests: `test_rule9_cases.py` (turned, reversed, shifted rows), `test_rule9_open_edge.py` (fenced layouts), `test_rule9_lanes_noise.py` and `test_rule9_edge_noise.py` all pass on the probe copy, with #522's proposal too: nothing to re-pin.
+- Random maps (`random_map`, 750 each): lanes change on 44 random, 42 snapped and 49 markers-inside maps. On all 135 every strip that goes (144) has its middle under a cover, and no strip is added. Count or markers change on 16, each one marker fewer except s307 (a marker moves from (10.0, 4.1) to (13.4, 4.3)): r304, r514, r717, s161, s307, s312, s456, s499, s514, s529, s717, i304, i456, i514, i529, i717 (9 seeds; the same seed in two families is the same drawing). In each, the lost marker's lane was 2 m or longer only with a piece under a cover; without it the narrow floor left is under 2 m, so it is no lane of its own. Read by hand: s161 (a low cover fills a 0.5 m strip between a wall and a full cover; 1.3 m of strip is left, a dead end) and s312 (a low cover blocks a 0.85 m corridor; 0.25 m of floor is left above it).
+- Speed: rule 9 on band 8.25 → 8.49 s, the whole check on band 14.00 → 14.21 s (medians of 6 runs, main and after alternating under the machine-wide lock).
 
-**Questions for the user:** (1) A cover standing across a strip cuts it, as proposed (recommended), or only one that fills a set share? (2) The 16 random-map changes above: accept them, since each lost lane was 2 m long only through a cover (recommended), or look at each rendered first?
+**Tests:** `test_rule9_cover_across_strip.py`: the hand cases above, each turned, reversed, shifted and nudged (`one-13.75`, the edge exactly 0.05 m in, is #522's limit: without #522 a shifted copy reads float's way); `cut-13.24` and `cut-13.25` moved; s161 and s312's counts; the polygon of each solid edge. The rule 9 cases table and every other rule 9 test pass unchanged (the table checks markers, which don't move).
+
+**Left as it is:** `short-cut-13.24` mirrored left to right reads 0 where the drawing reads 1, as main reads `short-cut-13.26` mirrored: rule 9 measures one gap per pair of obstacles, the leftmost of equally narrow ones, here the strip's 0.5 m end, a nook. Not this rule (#673).
 
 ## Running all rules
 

@@ -27,28 +27,28 @@ def start(client: TestClient) -> str:
     return client.post("/runs", files={"image": image}).json()["id"]
 
 
+COUNTS = {  # scenario: (cards approved, answers that changed nothing)
+    "approve the first card": (4, 2),
+    "skip every question": (0, 5),
+    "retry a failed round, then approve": (5, 2),
+    "stop in round 1": (0, 1),
+    "stop in round 2": (1, 1),
+    "fence every opening": (3, 2),
+}
+
+
+def test_every_scenario_has_expected_counts() -> None:
+    assert COUNTS.keys() == SCENARIOS.keys()
+
+
 @pytest.mark.parametrize("name", SCENARIOS)
 def test_the_map_only_changes_on_an_approval(client: TestClient, name: str) -> None:
     trace = drive(client, start(client), SCENARIOS[name])
     assert trace.violations == []
+    assert (trace.approved, trace.unapproved) == COUNTS[name]
     assert trace.probes >= 2 * len(trace.asked)  # every question was also given two bad answers
     if not name.startswith("stop"):
         assert ROUND_KINDS <= {kind for kind, _ in trace.asked}  # a round of every kind was asked
-
-
-@pytest.fixture(scope="module")
-def seen(tmp_path_factory: pytest.TempPathFactory) -> dict:
-    settings = Settings(_env_file=None, data_dir=tmp_path_factory.mktemp("data"))
-    with TestClient(create_app(settings)) as client:
-        return {name: drive(client, start(client), choose) for name, choose in SCENARIOS.items()}
-
-
-def test_the_scenarios_between_them_cover_cards_skip_stop_and_retry(seen: dict) -> None:
-    first, skipped = seen["approve the first card"], seen["skip every question"]
-    assert first.approved >= 3
-    assert skipped.approved == 0 and skipped.unapproved >= 4
-    assert (seen["stop in round 1"].approved, seen["stop in round 1"].unapproved) == (0, 1)
-    assert seen["retry a failed round, then approve"].approved > first.approved
 
 
 def test_the_check_notices_a_change_that_is_not_the_approved_card(

@@ -326,8 +326,8 @@ How often: of 36 placements of a 2 x 2 m cover around that doorway (x 18–23, y
 |---|---|---|
 | Digital sample | 43.2–53.7 (3.2); as drawn 44.5 | 48.4–51.6 (0.8) |
 | Paper sample | 49.8–49.9 | 49.8–49.9 (its rounds end at the spawns) |
-| X near B after fix round 1 (recorded run) | 22.1–46.4 (8.0): a row of cells along the bottom wall that the wall only touches at y + 0.2 m frees, and B's hold spot moves 1 m | 38.3–43.0 (1.4) |
-| No cover on A after fix round 4 (recorded run) | 48.8–53.6 (1.2) | 49.0–51.3 (0.7) |
+| X near B after fix round 1 (the run recorded on 2026-12-02) | 22.1–46.4 (8.0): a row of cells along the bottom wall that the wall only touches at y + 0.2 m frees, and B's hold spot moves 1 m | 38.3–43.0 (1.4) |
+| No cover on A after fix round 4 (the run recorded on 2026-12-02) | 48.8–53.6 (1.2) | 49.0–51.3 (0.7) |
 
 Tried (as a prototype): 2 placements on the diagonal (46.8–52.7%) and 5 (47.4–50.4%); 4 is the cheapest that keeps digital within about 3 points.
 
@@ -365,7 +365,7 @@ The cap is 150: the worst case found at or under it is 25.7 s (band on a portrai
 - **Ceiling (confirmed by the user, 2026-12-04):** a second route costing more than 1.5 × today's flank lane is not looked for. A speed limit with no visible effect: such a route's Δ is above 0.5, its share under 0.08 %, so it never changes which route is picked. The 30 % costlier case (+27 to +37 %) is inside it. A team whose only distinct route is above it flanks as today.
 - **Cost of the search per arena, both teams:** busy band (#647's busiest test map) 0.005 s, paper 0.005 s, v2 0.009 s, the size-cap map 0.03 s; a placeable 90 × 90 m map of 144 separate 5 m walls 0.23 s (1.7 s trying every island).
 - **A fix round on the busy band** (`round_time.py`, 26 options, 8 workers, load 5–6): bot work 33.2–33.6 s on main → 33.9 s, the whole round 66.4–66.5 → 66.9–67.1 s. The 40 s for the bots' work holds. The band is one island, so it shows no pruning; on the 144-wall map one option's 16 arenas take 2.5–2.7 s on main → 5.5–5.7 s (`time_arenas.py`, load 8–16), about 2 × the build there.
-- **Recorded fix runs:** re-recorded (51 live requests, $0.0399); all three now meet the goal, see [fix runs](../evals/fix-runs.md).
+- **Recorded fix runs:** re-recorded for #654 (51 live requests, $0.0399); all three met the goal then. #635 and #658 changed them again, see [fix runs](../evals/fix-runs.md).
 - **No second route, today's rounds:** the four hand-built maps play the same 200-round playtest on main and with the mix (whole result equal); a test pins main's wins on the one-door maps.
 - **#641's grid with the spread, the app's `run`** (seed 1250, 4000 per side, 16 versions): the largest 0.25 m step 8.1 → 2.9 points, steps of 3 or more 22 → 0 of 144, mean 1.6 → 0.8, range 49.5–72.3 → 56.4–68.6. Both sides equal the spike's numbers for the spread alone and with the mix.
 - **Samples:** digital 48.4 → 49.2 %, paper 49.4 → 49.4 %. Whiteboard 74.9 → 67.8 %, arena fixture 69.1 → 67.8 %, v2 67.1 → 62.9 % (62.1–63.6), v3 55.8 % borderline → 58.1 % (56.4–59.8), unfair and no longer on the edge (v2 and v3 one miss each).
@@ -529,3 +529,65 @@ Band's arena is now about 2.6 CPU s an option (openness 0.3, hold spots 0.4, gri
 **Under load** (other agents' tests beside it, 30 changes, this branch's tip): band 154.0 → 44.3 s; with no time before the first options (a round whose first answer comes from the memo): city 14.0 s, open 16.4 s, walls 11.3 s, dense 16.1 s, band 42.8 s. A whole round on dense with an unfair map, so the re-tests give 3 cards: main 138.5 s, this branch 23.8 s (loaded), the same cards, fixed rules and measured results.
 
 **Not here:** a real fix round on the band map stopped before the bots: the rules check failed on it (a division by zero in `rules/gaps.py`, `_narrowest_open`), fixed in [#457](https://github.com/DannyKuk/map-prototyper/issues/457).
+
+## Support takes its own lane (2026-12-04, #635; confirmed by the user 2026-12-04)
+
+**Confirmed by the user (2026-12-04), all recommended answers** (the answers at the end), then built in #635 next to the flank mix: `flank.distinct`, `Arena.flank_apart` and `sim.support_lanes`.
+
+**Today:** support walks the "careful" lane, a median of 0.0 m from the rush lane on all nine maps measured. So in the default and rush plans 3 or 4 of a team's 5 bots meet the enemy at one spot (2 in the split plan).
+
+**Rule:** each round, support walks the same route as its team's flankers, if that route is distinct from the rush lane. Otherwise support walks today's lane.
+
+- **The flankers' route** is the one #648's mix draws this round: the cheapest flank route or its distinct alternative ([Flankers mix two distinct routes](#flankers-mix-two-distinct-routes-2026-12-04-648)).
+- **Distinct** is that section's meaning, reused: the two routes pass an island (a wall, full cover or hole, at least 4 m long) on different sides, and somewhere lie at least 6 m apart.
+- **No new numbers and no new random draw.** Support's route follows the flankers' draw, so a team whose flank route isn't distinct from rush plays exactly the rounds of the mix alone.
+- **Rush, anchor and the flankers' draw are unchanged.**
+
+Evidence and every number: [spike](../spikes/2026-12-support-lane/README.md).
+
+| # | Case | Support walks | Seen on |
+|---|---|---|---|
+| 1 | Only one way to X: a room with one door, or open ground, with no island 4 m long (a crate or pillar is too small) | Today's lane: the flank route isn't distinct from rush | one-door (with and without a pillar), open ground with a crate or a pillar: the same rounds as the mix alone |
+| 2 | A distinct second flank route; the flankers take the cheapest one this round | The cheapest flank route, with the flankers | whiteboard-round-3 A, 84–91 % of rounds |
+| 3 | The flankers take the distinct alternative this round | The alternative, with them | whiteboard-round-3 A, 9–16 % of rounds |
+| 4 | The two flank routes cost about the same | Whichever the flankers drew (about half the rounds each); no tie-break of its own | arena B (alternative's share 36–49 %) |
+| 5 | The flankers' route this round isn't distinct from rush, but the other flank route is | Today's lane; it doesn't switch to the other route | arena A in 6 of 16 versions |
+| 6 | Spawn close to X: the flank lane is the rush lane | Today's lane, except in a round the flankers draw a distinct alternative | paper B (12 m from X; alternative's share 0–4 %) |
+| 7 | The flankers' route is very long (1.5 × the rush lane or more) | With the flankers anyway; no length cap | whiteboard-sketch B (1.51 ×) |
+| 8 | Plan "split" (2 flankers) or "rush" (3 rushers) | Split: 1 rush, 3 on the flank route, the anchor. Rush: 3 rush, 2 on the flank route | Plans are drawn per round as today |
+| 9 | Sides swapped | Each team by its own routes | |
+
+**Measured with the app's bots** (`real_run.sh real/play.py`, 4000 rounds per side, the 16 versions, seed 0 with seed 1 in brackets; spawn_a side. "Main" is the code before #635, the flank mix alone (#654). Top 2: share of kills in the two busiest 4 m circles). The spike's stand-in numbers equal these:
+
+| Map | Top 2 spots, main → rule | Kills within 8 m of X | Spawn_a side, main → rule | Mean round |
+|---|---|---|---|---|
+| Paper sample | 100 → 100 % | 0 → 0 % | 50.0 → 50.0 % (50.3 → 50.3) | 24.1 → 24.1 s |
+| Digital sample | 61 → 49 % | 2 → 2 % | 50.0 → 47.8 % (49.3 → 46.4) | 22.5 → 21.1 s |
+| Whiteboard-sketch | 59 → 44 % | 22 → 33 % | 68.0 → 70.0 % (68.3 → 69.4) | 23.9 → 21.4 s |
+| Whiteboard-round-3 | 63 → 51 % | 15 → 24 % | 58.5 → 50.1 % (58.1 → 49.4) | 23.7 → 19.8 s |
+| Arena | 66 → 51 % | 13 → 22 % | 66.2 → 71.2 % (66.6 → 71.6) | 26.3 → 24.4 s |
+| Mirrored (sanity test) | 70 → 50 % | 59 → 45 % | 47.7 → 48.2 % (47.6 → 48.4) | 17.9 → 19.7 s |
+| Planted, only B covered (sanity test) | 61 → 55 % | 42 → 33 % | 13.4 → 20.9 % (14.0 → 21.3) | 17.8 → 19.8 s |
+| Planted, no cover on A | 72 → 72 % | 0 → 0 % | 11.2 → 11.3 % (11.2 → 11.5) | 23.9 → 24.1 s |
+| Planted, X near B | 66 → 72 % | 51 → 51 % | 16.1 → 12.7 % (16.3 → 12.5) | 15.5 → 15.0 s |
+| One door, one door + pillar, open + crate, open + pillar | unchanged | unchanged | the same rounds, round for round (a test) | unchanged |
+
+- **The kills spread** on the four samples whose rounds don't end at the spawns: the top two spots fall by 12 to 15 points, and kills near X rise on three of them. Paper's rounds end at the spawns' standoff, so nothing moves there. Raw tables: `results/real-seed0.md`, `real-seed1.md`.
+- **Verdicts** (the app's fair and borderline, `results/real-verdicts-*.md`): whiteboard-round-3 58.5 → 50.1 % (seed 1: 58.1 → 49.4 %), unfair to fair. Digital is fair at four seeds, 50.0 / 49.3 / 49.2 / 49.2 → 47.8 / 46.4 / 48.0 / 47.7 %, and reads borderline at seeds 0 and 1 (its swapped bar 53.5 and 54.5 %); it never does with the mix alone. Arena (71 %) and whiteboard-sketch (70 %) stay unfair, paper stays fair. Round 2's card (v3, the walkthrough's X moved 0.6 m) goes from 58.1 % unfair to 56.1 % (54.8–57.4), unfair and borderline; v2 62.9 → 60.8 %, clear.
+- **The 20 s test** (`test_a_median_round_lasts_at_least_20_s_on_the_samples`): the digital sample's median round 22.5 → 20.5 s, inside the line by 0.5 s; paper 22.5 → 22.5 s.
+- **A fix round on the busy band** (`round_time.py`, 26 options, 8 workers, load 4–8): bot work 33.8 and 34.0 s (the flank mix alone: 33.9 s), the whole round 66.4 and 66.6 s. The 40 s holds. One option's 16 arenas: busy band 5.1–5.5 s (5.0–5.1 before), 144 separate 5 m walls 5.6–5.9 s (5.5–5.7 before); the extra is the "distinct from rush" test, 2 per team.
+- **Tried and dropped** (spike README):
+  - Support on the flank route the flankers didn't take: whiteboard-round-3 69 %, arena 75 %.
+  - Support on the alternative as often as the flankers, never with them: whiteboard-sketch 77 %.
+  - Support's own cheapest route distinct from rush: digital 45.6–46.3 %, borderline. Its median round there falls under the 20 s test's line.
+  - The flank route the flankers didn't take, only within 1.4 × the rush lane: the cap flips in 9 of 16 arena versions.
+  - Support always with the flankers, without the distinct test: the open-pillar map's top two spots go from 66 to 79 %.
+
+**Built (#635):** `flank.distinct` is the mix's test (an island of 4 m or more passed on different sides, and 6 m apart somewhere); `Arena` works out once per team whether today's flank lane and the second route are distinct from the rush lane (`flank_apart`, swapped with the sides); `sim.support_lanes` gives support the flankers' lane this round if its flag says so, else its own. It adds no draw: the plans and the flank draw are the round's own, so a team with no distinct flank route plays the mix's rounds exactly (`test_bots_support.py`). In the split plan 3 bots walk the flank route (support and two flankers), in the other two plans 2.
+
+**Confirmed answers (2026-12-04, all recommended):**
+1. The rule above is what "support takes its own lane" means. It adds no number and no random draw, and it changes nothing where there is only one way to X.
+2. Keep the test "the flankers' route is distinct from rush". It flips between versions on arena's team A (10 of 16) and X near B's team B (12 of 16); accepted, the 16 versions pool it. Not measured on #641's grid of X positions.
+3. Accept the verdict changes: whiteboard-round-3 unfair to fair, the digital sample fair but borderline at 2 of 4 seeds.
+4. The split plan puts 1 rush, 3 on the flank route and the anchor. Plans were not measured apart.
+5. Built right after #654 next to the flank mix. The bot games' fixture and the recorded fix runs follow a re-record (the user approved up to $0.10; the three Luna runs' first requests all changed, see the eval row). Done 2026-12-04: 84 live requests, $0.0579 ([fix runs](../evals/fix-runs.md)); the bot games' fixture was refreshed with it.

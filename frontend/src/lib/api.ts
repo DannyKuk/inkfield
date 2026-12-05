@@ -194,7 +194,7 @@ export interface Run {
   /** Every stage run so far, oldest first. */
   stages: RunStage[];
   /** `stub`: the fix cards are a fixture, not checked against the map. */
-  fix_rounds: "stub" | "luna";
+  fix_rounds: "stub" | "luna" | "random";
   /** `replay`: the model answers are recorded ones. */
   model_mode: "live" | "record" | "replay";
 }

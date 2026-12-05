@@ -13,6 +13,7 @@ from app.fixes.gap_cover import FILL_ROUND, fillers
 from app.fixes.memo import CallMemo
 from app.fixes.outcome import LAST_ROUND, Outcome, outcome_from_rules
 from app.fixes.propose import ROUND_BUDGET_USD, LlmFor, Proposed, propose, round_spent, round_tag
+from app.fixes.random_proposer import call_seed, draw_call
 from app.fixes.rank import ROUNDS_PER_SIDE, BotProgress, BotRound, Option
 from app.fixes.steps import bots_line, idea_line
 from app.fixes.tried import Played, Tried, dropped, listed, reasoned, refused
@@ -112,6 +113,7 @@ def run_fix_round(
     pass_no: int = 0,
     asked: Layout | Mapping[str, Any] | None = None,
     past_fixes: Sequence[str] = (),
+    draw_seed: int | None = None,
 ) -> FixRound:
     """Call 1, bots; call 2 with call 1's results unless an option met the goal; re-test the best.
 
@@ -188,9 +190,19 @@ def run_fix_round(
             if kept:
                 break
             emit("ideas", _IDEAS[n][0])
-            got = memo.get(n) if memo else None
+            got = memo.get(n) if memo and draw_seed is None else None
             if got:
                 emit("ideas", _IDEAS[n][0], REUSED)
+            if got is None and draw_seed is not None:
+                got = draw_call(
+                    before,
+                    round_no,
+                    seed=call_seed(draw_seed, round_no, n),
+                    played={o.layout.model_dump_json() for o in bots.options},
+                    before_results=rules,
+                    asked=asked,
+                    limits=limits,
+                )
             got = got or propose(
                 run_id,
                 round_no,
@@ -209,7 +221,7 @@ def run_fix_round(
                 past_fixes=past_fixes,
                 on_step=agent_step(_IDEAS[n]),
             )
-            if memo and got.stopped is None:  # a stopped call is asked again on a rerun
+            if memo and draw_seed is None and got.stopped is None:  # a stopped call is asked again
                 memo.put(n, got)
             if held:
                 raise held[0]

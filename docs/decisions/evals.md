@@ -83,6 +83,7 @@ Confirmed by the user, 2026-12-05. Where each number comes from, the fit in deta
 - At least 8 maps (planted imbalances with a known cause plus the user's drawings), 3 repeats per arm.
 - Metrics: goal met, change cost, rounds, requests, spend, cached tokens, time.
 - The Anthropic route gets record/replay (today it is refused) and prompt caching on the part of the prompt that repeats each request. Re-runs replay for $0.
+- Haiku smoke call (#707): two live fix-round requests, $0.0069 in all; the ledger matched the provider's usage to the token and the cent. First: 5941 tokens written to the cache, cost $0.0044; the identical second read all 5941 from it, $0.0025 (Haiku's output is mostly thinking tokens: 6811 and 4328). It found two Anthropic-only faults, now fixed in `bind_tools`: `tool_choice="none"` was sent as a tool named none, and the answer schema was sent in OpenAI shape.
 - Prompts are frozen during the eval; the log carries their versions. No prompt is tuned to the eval maps.
 
 ### The random proposer (#693)

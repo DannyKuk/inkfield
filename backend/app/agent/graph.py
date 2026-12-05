@@ -174,7 +174,7 @@ def build_graph(
         # The round blocks for minutes (model calls, bots): off the event loop. The cards are in
         # the checkpoint before `approve` asks, and each answered call is kept while the round
         # runs, so neither a resume nor a round cut short pays for a call twice.
-        real = settings.fix_rounds == "luna"
+        real = settings.fix_rounds != "stub"
         pass_no = current_pass(state)
         run_id = config["configurable"]["thread_id"]
         past = (
@@ -186,7 +186,7 @@ def build_graph(
                 check=state["check"],
                 playtest=state["playtest"],
             )
-            if real
+            if settings.fix_rounds == "luna"
             else []
         )
         found, cost = await _to_the_end(
@@ -260,7 +260,7 @@ def build_graph(
             current_layout(state),
             state["check"],
             state["playtest"],
-            settings.fix_rounds == "luna",
+            settings.fix_rounds != "stub",
         )
         found = await asyncio.to_thread(
             lines.with_lines, found, current_layout(state), state["check"], state["playtest"]

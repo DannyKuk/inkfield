@@ -1,5 +1,6 @@
 """One factory for LangChain chat models: `make_llm()` reads the provider from settings."""
 
+from collections.abc import Mapping
 from functools import cached_property
 from types import ModuleType
 from typing import Any
@@ -70,6 +71,42 @@ class MeteredChatOpenAI(CancelSafe, ChatOpenAI):
         if generation is not None and cost is not None:
             generation.generation_info = {**(generation.generation_info or {}), "cost": cost}
         return generation
+
+
+class LocalChatOpenAI(MeteredChatOpenAI):
+    """For LM Studio: chat templates that need user and assistant turns to alternate get one
+    user message in place of several in a row."""
+
+    def _get_request_payload(self, *args: Any, **kwargs: Any) -> dict:
+        payload = super()._get_request_payload(*args, **kwargs)
+        payload["messages"] = join_user_messages(payload.get("messages") or [])
+        return payload
+
+
+def _plain_user_text(message: Mapping[str, Any]) -> str | None:
+    """The text of a user message made of text only, else None."""
+    content = message.get("content")
+    if message.get("role") != "user":
+        return None
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list) and all(
+        isinstance(b, dict) and b.get("type") == "text" for b in content
+    ):
+        return "\n\n".join(b["text"] for b in content)
+    return None
+
+
+def join_user_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """`messages` with each run of text-only user messages joined into one, blank line between."""
+    joined: list[dict[str, Any]] = []
+    for message in messages:
+        text, before = _plain_user_text(message), joined[-1] if joined else None
+        if text is not None and before is not None and _plain_user_text(before) is not None:
+            joined[-1] = {**before, "content": f"{_plain_user_text(before)}\n\n{text}"}
+        else:
+            joined.append(message)
+    return joined
 
 
 CACHE_MARK = {"type": "ephemeral"}
@@ -187,7 +224,7 @@ def make_llm(
                 kwargs["model"] = model
             return ClaudeCliChat(**kwargs)
         case "lmstudio":
-            return MeteredChatOpenAI(
+            return LocalChatOpenAI(
                 **args(
                     model=s.model,
                     base_url=s.lmstudio_base_url,

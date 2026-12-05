@@ -271,15 +271,25 @@ class Ticket:
         got = billed(error)
         if got is None:
             return self._settle(Call(name, 0, 0, 0.0, 0, type(error).__name__))
-        prompt, completion, cost = got
+        prompt, completion, cost, cached, written = got
         if cost is None and name not in prices:
             cost = 0.0  # a free model
         elif cost is None and (prompt or completion):
-            cost = price_of(name, prompt, completion, prices)
+            cost = price_of(name, prompt, completion, prices, cached, written)
         elif cost is None:
             worst = price_of(name, 0, self.max_tokens, prices) if self.max_tokens else 0.0
             cost = max(self.reserve, worst)
-        return self._settle(Call(name, prompt, completion, cost, 0, type(error).__name__))
+        call = Call(
+            name,
+            prompt,
+            completion,
+            cost,
+            0,
+            type(error).__name__,
+            cached_tokens=cached,
+            cache_write_tokens=written,
+        )
+        return self._settle(call)
 
     def _settle(self, call: Call) -> Call:
         call = replace(call, seconds=round(time.monotonic() - self.started, 3), tag=self.ledger.tag)
@@ -341,9 +351,10 @@ class RunLedger:
         )
 
 
-def billed(error: BaseException) -> tuple[int, int, float | None] | None:
-    """(prompt, completion, cost or None) of an answer that came and was billed although the
-    client then raised on it (cut at the length limit, unreadable tool arguments); None if none."""
+def billed(error: BaseException) -> tuple[int, int, float | None, int, int] | None:
+    """(prompt, completion, cost or None, cached, written) of an answer that came and was billed
+    although the client then raised on it (cut at the length limit, unreadable tool arguments);
+    None if none."""
     usage = getattr(getattr(error, "completion", None), "usage", None)  # openai's finish errors
     if usage is not None and hasattr(usage, "model_dump"):
         return usage_from_body({"usage": usage.model_dump()})
@@ -353,18 +364,23 @@ def billed(error: BaseException) -> tuple[int, int, float | None] | None:
     try:
         body = response.json()
     except Exception:  # unread stream or not JSON: billed, cost unknown
-        return (0, 0, None)
-    return usage_from_body(body) if isinstance(body, Mapping) else (0, 0, None)
+        return (0, 0, None, 0, 0)
+    return usage_from_body(body) if isinstance(body, Mapping) else (0, 0, None, 0, 0)
 
 
-def usage_from_body(body: Mapping[str, Any]) -> tuple[int, int, float | None]:
-    """(prompt tokens, completion tokens, reported cost) from a response body's `usage`."""
+def usage_from_body(body: Mapping[str, Any]) -> tuple[int, int, float | None, int, int]:
+    """(prompt tokens, completion tokens, reported cost, cached, written) from a body's `usage`,
+    in OpenAI or Anthropic names; the prompt counts the cached and written tokens."""
     usage = body.get("usage") or {}
-    return (
-        int(usage.get("prompt_tokens") or 0),
-        int(usage.get("completion_tokens") or 0),
-        usage.get("cost"),
+    read = int(usage.get("cache_read_input_tokens") or 0)
+    written = int(usage.get("cache_creation_input_tokens") or 0)
+    details = usage.get("prompt_tokens_details") or {}
+    read = read or int(details.get("cached_tokens") or 0)
+    prompt = int(usage.get("prompt_tokens") or 0) or (
+        int(usage.get("input_tokens") or 0) + read + written
     )
+    completion = int(usage.get("completion_tokens") or usage.get("output_tokens") or 0)
+    return prompt, completion, usage.get("cost"), read, written
 
 
 class CancelSafe:

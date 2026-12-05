@@ -14,8 +14,8 @@ from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
 
 from app.llm import bind_tools, make_llm
-from app.llm.cost import CallStore, RunLedger, billed, load_prices, price_of
-from app.llm.factory import ProviderRefused
+from app.llm.cost import CallStore, RunLedger, billed, load_prices, price_of, usage_from_body
+from app.llm.factory import ProviderRefused, join_user_messages
 from app.llm.recording import Cassette, record_transport
 from app.settings import Settings
 from tests.test_llm_factory import settings
@@ -181,6 +181,76 @@ def test_anthropic_request_marks_the_repeated_part_for_the_cache(tmp_path):
     assert message["content"][-1]["cache_control"] == {"type": "ephemeral"}
 
 
+def test_anthropic_marks_land_on_the_system_the_stable_part_and_the_round(tmp_path):
+    bodies: list[dict] = []
+    messages = [SystemMessage("rules"), HumanMessage("map"), HumanMessage("round")]
+    PROVIDERS[2].recorder(tmp_path, bodies).invoke(messages)
+    (body,) = bodies
+    mark = {"type": "ephemeral"}
+    assert body["system"][-1]["cache_control"] == mark
+    (message,) = body["messages"]  # the two user messages arrive as one with two blocks
+    stable, last = message["content"]
+    assert (stable["text"], stable["cache_control"]) == ("map", mark)
+    assert (last["text"], last["cache_control"]) == ("round", mark)
+    assert json.dumps(body).count("cache_control") == 3 <= 4
+
+
+def test_a_billed_answer_is_priced_from_its_tokens(tmp_path):
+    prices = load_prices()
+    anthropic_body = claude_answer()["usage"]
+    assert usage_from_body({"usage": anthropic_body}) == (120, 8, None, 100, 0)
+    written = {"input_tokens": 5, "output_tokens": 2, "cache_creation_input_tokens": 30}
+    assert usage_from_body({"usage": written}) == (35, 2, None, 0, 30)
+    openai_body = openai_answer(LUNA)["usage"]
+    assert usage_from_body({"usage": {**openai_body, "cost": 0.5}}) == (120, 8, 0.5, 100, 0)
+    cost = price_of(HAIKU, 120, 8, prices, 100, 0)
+    assert cost == pytest.approx((20 * 0.10 + 100 * 0.01 + 8 * 0.50) / 1_000_000)
+    for body, model, expected in [
+        (claude_answer(), HAIKU, cost),
+        (openai_answer(LUNA), LUNA, price_of(LUNA, 120, 8, prices, 100, 0)),
+    ]:
+        error = RuntimeError("cut")
+        error.response = httpx.Response(200, json=body)  # type: ignore[attr-defined]
+        led = ledger(tmp_path / model.replace("/", "_"))
+        led.start(model, max_tokens=128_000).fail(error)
+        (call,) = led.store.calls("r1")
+        assert (call.prompt_tokens, call.completion_tokens) == (120, 8)
+        assert call.cached_tokens == 100
+        assert call.cost_usd == pytest.approx(expected)
+        assert call.cost_usd < 0.001  # not the worst case of the token limit
+
+
+def test_lmstudio_gets_one_user_message_in_place_of_two_in_a_row(tmp_path):
+    messages = [SystemMessage("rules"), HumanMessage("map"), HumanMessage("round")]
+    local, other = [], []
+    PROVIDERS[1].recorder(tmp_path / "lm", local).invoke(messages)
+    PROVIDERS[0].recorder(tmp_path / "or", other).invoke(messages)
+    assert local[0]["messages"] == [
+        {"role": "system", "content": "rules"},
+        {"role": "user", "content": "map\n\nround"},
+    ]
+    assert [m["role"] for m in other[0]["messages"]] == ["system", "user", "user"]  # unchanged
+
+
+def test_joining_leaves_other_turns_alone():
+    image = {"role": "user", "content": [{"type": "image_url", "image_url": {"url": "x"}}]}
+    turns = [
+        {"role": "user", "content": "a"},
+        {"role": "assistant", "content": "b"},
+        {"role": "user", "content": [{"type": "text", "text": "c"}]},
+        {"role": "user", "content": "d"},
+        image,
+        {"role": "user", "content": "e"},
+    ]
+    assert join_user_messages(turns) == [
+        {"role": "user", "content": "a"},
+        {"role": "assistant", "content": "b"},
+        {"role": "user", "content": "c\n\nd"},
+        image,
+        {"role": "user", "content": "e"},
+    ]
+
+
 @tool
 def probe(x: int) -> int:
     """Probe."""
@@ -260,6 +330,6 @@ def test_an_unknown_provider_is_refused_not_returned_as_none():
 def test_a_billed_answer_is_seen_from_either_http_library(lib):
     error = RuntimeError("cut")
     error.response = lib.Response(200, json=claude_answer())  # type: ignore[attr-defined]
-    assert billed(error) is not None
+    assert billed(error) == (120, 8, None, 100, 0)  # input 20 + cache read 100
     error.response = lib.Response(500, json={})  # type: ignore[attr-defined]
     assert billed(error) is None

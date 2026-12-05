@@ -2,9 +2,9 @@
 
 from typing import Any
 
+from app.fixes.fence_gaps import scene_barriers
 from app.layout import Layout
 from app.rules.base import RuleContext, load_rules
-from app.rules.border import barrier_lines
 
 
 def check_layout(layout: dict[str, Any]) -> dict[str, Any]:
@@ -15,7 +15,7 @@ def check_layout(layout: dict[str, Any]) -> dict[str, Any]:
     ctx = RuleContext(parsed)
     results = [fn(ctx) for fn in load_rules().values()]
     passed = all(r.passed for r in results if r.kind == "must")
-    barriers = barrier_lines(parsed, ctx.grid, ctx.on_map, ctx.config)
+    barriers = scene_barriers(parsed, ctx.grid, ctx.on_map, ctx.config)
     return {
         "passed": passed,
         "rules": [r.to_dict() for r in results],

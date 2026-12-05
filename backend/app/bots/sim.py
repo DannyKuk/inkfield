@@ -105,10 +105,16 @@ def play_round(arena: Arena, seed: int, record: bool = False) -> RoundResult:
     bots: list[Bot] = []
     plans: dict[str, str] = {}
     flanks = flank_lanes(arena, seed)
+    supports = support_lanes(arena, flanks)
     for team in "AB":
         plans[team] = rng.choice(list(ROLES))
         for role in ROLES[plans[team]]:
-            lane = flanks[team] if role == "flank" else arena.lanes[team][LANE_OF[role]]
+            if role == "flank":
+                lane = flanks[team]
+            elif role == "support":
+                lane = supports[team]
+            else:
+                lane = arena.lanes[team][LANE_OF[role]]
             bots.append(Bot(len(bots), team, role, lane))
             bots[-1].advance(rng.randint(0, 3) * arena.grid.cell_m)  # small spawn spread
     kills: list[Kill] = []
@@ -220,6 +226,18 @@ def flank_lanes(arena: Arena, seed: int) -> dict[str, Lane]:
         if mix is not None and u < mix.share:
             lanes[team] = mix.alt
     return lanes
+
+
+def support_lanes(arena: Arena, flanks: dict[str, Lane]) -> dict[str, Lane]:
+    """Support walks the flankers' route when it is a different way to X than rush's lane, else
+    its own careful lane."""
+    out = {}
+    for team in "AB":
+        today, alt = arena.flank_apart[team]
+        mix = arena.flank_mix[team]
+        apart = alt if mix is not None and flanks[team] is mix.alt else today
+        out[team] = flanks[team] if apart else arena.lanes[team][LANE_OF["support"]]
+    return out
 
 
 def _first(seen: tuple[float, Bot]) -> float:

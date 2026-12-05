@@ -74,7 +74,7 @@ def test_d1_a_round_3_re_test_of_close_shrinks_makes_one_card(shrinks):
     assert again[0].playtest == again[1].playtest == again[2].playtest
     play = again[0].playtest
     shown = [round(s * 100, 1) for s in (play.normal.a_win_rate, play.swapped.a_win_rate)]
-    assert shown == [56.2, 42.8]
+    assert shown == [48.9, 50.3]
     assert [o.actions[0].factor for o in distinct(again, [9])] == [0.8]
 
 

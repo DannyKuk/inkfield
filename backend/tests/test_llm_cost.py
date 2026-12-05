@@ -531,7 +531,7 @@ def test_the_reserve_comes_from_the_price_file(tmp_path):
 def test_plain_http_client_can_use_a_ticket(tmp_path):
     led = ledger(tmp_path)
     ticket = led.start("typesafe/jev-1.14")
-    prompt, completion_tokens, cost = usage_from_body(
+    prompt, completion_tokens, cost, _, _ = usage_from_body(
         {"id": "x", "usage": {"prompt_tokens": 7, "completion_tokens": 0, "cost": 0.0004}}
     )
     ticket.finish(prompt, completion_tokens, cost_usd=cost)
@@ -539,7 +539,7 @@ def test_plain_http_client_can_use_a_ticket(tmp_path):
         ticket.finish(1, 1)  # settled once only
     (call,) = led.store.calls("r1")
     assert (call.model, call.prompt_tokens, call.cost_usd) == ("typesafe/jev-1.14", 7, 0.0004)
-    assert usage_from_body({}) == (0, 0, None)
+    assert usage_from_body({}) == (0, 0, None, 0, 0)
     led.start("typesafe/jev-1.14").fail(TimeoutError())
     assert led.store.calls("r1")[1].error == "TimeoutError"
 
@@ -633,8 +633,8 @@ def _raised_on(response: httpx.Response) -> Exception:
 
 def test_billed_reads_an_answer_the_client_rejected():
     body = {"usage": {"prompt_tokens": 3, "completion_tokens": 4, "cost": 0.03}}
-    assert billed(_raised_on(httpx.Response(200, json=body))) == (3, 4, 0.03)
-    assert billed(_raised_on(httpx.Response(200, content=b"<html>"))) == (0, 0, None)
+    assert billed(_raised_on(httpx.Response(200, json=body))) == (3, 4, 0.03, 0, 0)
+    assert billed(_raised_on(httpx.Response(200, content=b"<html>"))) == (0, 0, None, 0, 0)
     assert billed(_raised_on(httpx.Response(500, json=body))) is None  # no answer, no bill
     assert billed(TimeoutError()) is None
 

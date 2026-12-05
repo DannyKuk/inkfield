@@ -402,10 +402,11 @@ def fix_round_prompt(
     limits: RoundLimits,
     refused: Iterable[str] = (),
     past_fixes: Sequence[str] = (),
-) -> tuple[str, str]:
-    """(system, request) for one proposer call; `map_text` from `describe_map`, `refused` from
+) -> tuple[str, str, str]:
+    """(system, request, round) for one proposer call: the first two stay the same from round to
+    round, `round` is what changes. `map_text` from `describe_map`, `refused` from
     `CheckedAnswer.refusals` of earlier calls in this round, `past_fixes` the memory's lines (none:
-    the request has no section for them)."""
+    the prompt has no section for them)."""
     area, may = ROUNDS[round_no]
     names = _rule_names()
     notes = [one_line(n, NOTE_CHARS) for n in refused][-MAX_REFUSED:]
@@ -433,4 +434,4 @@ def fix_round_prompt(
         refused="\n".join(f"- {n}" for n in notes if n) or "none",
     )
     sections = prompt_sections(text)
-    return sections["system"], sections["request"]
+    return sections["system"], sections["request"], sections["round"]

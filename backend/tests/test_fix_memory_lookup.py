@@ -297,15 +297,19 @@ LIMITS = RoundLimits()
 
 
 def request(past: Sequence[str] = (), round_no: int = 3) -> tuple[str, str]:
-    return fix_round_prompt(round_no, PAPER, "MAP TEXT", LIMITS, ["a refusal"], past)
+    return joined(round_no, PAPER, "MAP TEXT", LIMITS, ["a refusal"], past)
+
+
+def joined(*args: Any) -> tuple[str, str]:
+    system, stable, this_round = fix_round_prompt(*args)
+    return system, f"{stable}\n\n{this_round}"
 
 
 def test_with_no_past_fixes_the_request_has_no_trace_of_them() -> None:
     system, text = request()
-    assert (system, text) == fix_round_prompt(3, PAPER, "MAP TEXT", LIMITS, ["a refusal"])
+    assert (system, text) == joined(3, PAPER, "MAP TEXT", LIMITS, ["a refusal"])
     assert text.endswith(
-        "Map:\nMAP TEXT\n\nFixes the checks refused earlier in this round (do not repeat them):\n"
-        "- a refusal"
+        "\n\nFixes the checks refused earlier in this round (do not repeat them):\n- a refusal"
     )
     assert "hints" not in text and "Past" not in text and "\n\n\n" not in text
 

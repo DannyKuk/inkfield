@@ -269,9 +269,9 @@ def test_a_past_fix_of_another_run_is_in_the_request_once_the_store_has_one(
     off = first_request(settings, round_parts, FixMemory(None))
     done = old_fix(memory.folder)
     got = first_request(settings, round_parts, memory.memory)
-    assert got[0] == off[0]  # the system text is untouched
-    assert "Fixes that helped other maps in this round" in got[1]
-    assert f"- {lookup.shown_line(done)}" in got[1]
+    assert got[:2] == off[:2]  # system text and the stable request are untouched
+    assert "Fixes that helped other maps in this round" in got[2]
+    assert f"- {lookup.shown_line(done)}" in got[2]
     assert len(round_parts.luna.seen) == 1  # the goal was met: no second call
 
 
@@ -299,7 +299,7 @@ def test_a_run_never_sees_its_own_earlier_fix_for_the_same_round(
         "skip",
         created=lambda run_id: own.append(old_fix(memory.folder, run_id, "a")),
     )
-    request = round_parts.luna.seen[0][1][1].content
+    request = round_parts.luna.seen[0][1][2].content
     assert lookup.shown_line(other) in request
     assert own[0]["fix"]["text"] != other["fix"]["text"]
     assert own[0]["fix"]["text"] not in request

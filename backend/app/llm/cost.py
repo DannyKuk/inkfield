@@ -13,6 +13,7 @@ from typing import Any
 from uuid import UUID
 
 import httpx
+import httpx2
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.outputs import LLMResult
 
@@ -31,9 +32,16 @@ CREATE TABLE IF NOT EXISTS calls (
     cost_usd          REAL NOT NULL,
     seconds           REAL NOT NULL,
     error             TEXT,
-    tag               TEXT
+    tag               TEXT,
+    cached_tokens     INTEGER NOT NULL DEFAULT 0,
+    cache_write_tokens INTEGER NOT NULL DEFAULT 0
 )
 """
+_LATER_COLUMNS = (
+    ("tag", "TEXT"),
+    ("cached_tokens", "INTEGER NOT NULL DEFAULT 0"),
+    ("cache_write_tokens", "INTEGER NOT NULL DEFAULT 0"),
+)
 _LOCK = threading.Lock()  # one per process, so ledgers of the same run share it
 _RUNNING: dict[tuple[str, str], dict[int, float]] = {}  # (db, run) -> running call -> reserve
 _ticket_ids = iter(range(1, 1 << 62))
@@ -56,6 +64,10 @@ class Price:
     long_above: int = 0  # prompts over this many tokens use the `*_long` prices (0: no tier)
     input_long: float = 0.0
     output_long: float = 0.0
+    cache_write: float | None = None  # USD per million tokens written to the cache; None: as input
+    cache_read: float | None = None  # USD per million tokens read from the cache; None: as input
+    cache_write_long: float | None = None
+    cache_read_long: float | None = None
 
 
 @dataclass(frozen=True)
@@ -67,6 +79,8 @@ class Call:
     seconds: float
     error: str | None = None  # exception class of a failed call
     tag: str | None = None  # the part of the run that made it, e.g. a fix round
+    cached_tokens: int = 0  # prompt tokens read from the provider's cache (part of prompt_tokens)
+    cache_write_tokens: int = 0  # prompt tokens written to it (part of prompt_tokens)
 
 
 def load_prices(path: Path = PRICES_FILE) -> dict[str, Price]:
@@ -79,14 +93,27 @@ def load_reserve(path: Path = PRICES_FILE) -> float:
     return float(tomllib.loads(path.read_text())["call_reserve_usd"])
 
 
-def price_of(model: str, prompt: int, completion: int, prices: Mapping[str, Price]) -> float:
+def price_of(
+    model: str,
+    prompt: int,
+    completion: int,
+    prices: Mapping[str, Price],
+    cached: int = 0,
+    cache_write: int = 0,
+) -> float:
+    """Cost of a call; `cached` and `cache_write` are parts of `prompt`."""
     try:
         p = prices[model]
     except KeyError:
         raise UnknownPrice(_no_price(model)) from None
     long = p.long_above and prompt > p.long_above
-    rates = (p.input_long, p.output_long) if long else (p.input, p.output)
-    return p.per_call + (prompt * rates[0] + completion * rates[1]) / 1_000_000
+    rate_in, rate_out = (p.input_long, p.output_long) if long else (p.input, p.output)
+    write, read = (p.cache_write_long, p.cache_read_long) if long else (p.cache_write, p.cache_read)
+    write = rate_in if write is None else write
+    read = rate_in if read is None else read
+    plain = max(prompt - cached - cache_write, 0)
+    total = plain * rate_in + cache_write * write + cached * read + completion * rate_out
+    return p.per_call + total / 1_000_000
 
 
 def settled_cost(
@@ -96,12 +123,18 @@ def settled_cost(
     completion_tokens: int,
     reported: float | None,
     answered: str | None,
+    cached_tokens: int = 0,
+    cache_write_tokens: int = 0,
 ) -> float:
     """The cost a finished call is saved with: the reported one, else the price file's, else 0."""
     if reported is not None:
         return reported
     name = answered if answered in prices else requested
-    return price_of(name, prompt_tokens, completion_tokens, prices) if name in prices else 0.0
+    if name not in prices:
+        return 0.0
+    return price_of(
+        name, prompt_tokens, completion_tokens, prices, cached_tokens, cache_write_tokens
+    )
 
 
 def requested_model(params: Mapping[str, Any] | None) -> str:
@@ -123,9 +156,11 @@ class CallStore:
         with self._db() as db, db:
             db.execute(SCHEMA)
             columns = {row[1] for row in db.execute("PRAGMA table_info(calls)")}
-            if "tag" not in columns:  # a table made before calls had a tag
+            for name, kind in _LATER_COLUMNS:  # a table made before calls had these
+                if name in columns:
+                    continue
                 try:
-                    db.execute("ALTER TABLE calls ADD COLUMN tag TEXT")
+                    db.execute(f"ALTER TABLE calls ADD COLUMN {name} {kind}")
                 except sqlite3.OperationalError as err:  # another process added it first
                     if "duplicate column" not in str(err):
                         raise
@@ -137,16 +172,16 @@ class CallStore:
         with self._db() as db, db:
             db.execute(
                 "INSERT INTO calls (run_id, at, model, prompt_tokens, completion_tokens, cost_usd,"
-                " seconds, error, tag)"
-                " VALUES (?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?, ?, ?, ?, ?, ?, ?)",
+                " seconds, error, tag, cached_tokens, cache_write_tokens)"  # not-a-prompt: SQL
+                " VALUES (?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (run_id, *_values(call)),
             )
 
     def calls(self, run_id: str) -> list[Call]:
         with self._db() as db:
             rows = db.execute(
-                "SELECT model, prompt_tokens, completion_tokens, cost_usd, seconds, error, tag"
-                " FROM calls WHERE run_id = ? ORDER BY id",
+                "SELECT model, prompt_tokens, completion_tokens, cost_usd, seconds, error, tag,"
+                " cached_tokens, cache_write_tokens FROM calls WHERE run_id = ? ORDER BY id",
                 (run_id,),
             ).fetchall()
         return [Call(*row) for row in rows]
@@ -177,6 +212,8 @@ def _values(call: Call) -> tuple[Any, ...]:
         call.seconds,
         call.error,
         call.tag,
+        call.cached_tokens,
+        call.cache_write_tokens,
     )
 
 
@@ -201,13 +238,30 @@ class Ticket:
         completion_tokens: int,
         cost_usd: float | None = None,
         model: str | None = None,
+        cached_tokens: int = 0,
+        cache_write_tokens: int = 0,
     ) -> Call:
         """Saves the call: the reported cost, else the price file's, else 0 for a free model."""
         cost_usd = settled_cost(
-            self.ledger.prices, self.model, prompt_tokens, completion_tokens, cost_usd, model
+            self.ledger.prices,
+            self.model,
+            prompt_tokens,
+            completion_tokens,
+            cost_usd,
+            model,
+            cached_tokens,
+            cache_write_tokens,
         )
         return self._settle(
-            Call(model or self.model, prompt_tokens, completion_tokens, cost_usd, 0)
+            Call(
+                model or self.model,
+                prompt_tokens,
+                completion_tokens,
+                cost_usd,
+                0,
+                cached_tokens=cached_tokens,
+                cache_write_tokens=cache_write_tokens,
+            )
         )
 
     def fail(self, error: BaseException) -> Call:
@@ -217,15 +271,25 @@ class Ticket:
         got = billed(error)
         if got is None:
             return self._settle(Call(name, 0, 0, 0.0, 0, type(error).__name__))
-        prompt, completion, cost = got
+        prompt, completion, cost, cached, written = got
         if cost is None and name not in prices:
             cost = 0.0  # a free model
         elif cost is None and (prompt or completion):
-            cost = price_of(name, prompt, completion, prices)
+            cost = price_of(name, prompt, completion, prices, cached, written)
         elif cost is None:
             worst = price_of(name, 0, self.max_tokens, prices) if self.max_tokens else 0.0
             cost = max(self.reserve, worst)
-        return self._settle(Call(name, prompt, completion, cost, 0, type(error).__name__))
+        call = Call(
+            name,
+            prompt,
+            completion,
+            cost,
+            0,
+            type(error).__name__,
+            cached_tokens=cached,
+            cache_write_tokens=written,
+        )
+        return self._settle(call)
 
     def _settle(self, call: Call) -> Call:
         call = replace(call, seconds=round(time.monotonic() - self.started, 3), tag=self.ledger.tag)
@@ -287,30 +351,36 @@ class RunLedger:
         )
 
 
-def billed(error: BaseException) -> tuple[int, int, float | None] | None:
-    """(prompt, completion, cost or None) of an answer that came and was billed although the
-    client then raised on it (cut at the length limit, unreadable tool arguments); None if none."""
+def billed(error: BaseException) -> tuple[int, int, float | None, int, int] | None:
+    """(prompt, completion, cost or None, cached, written) of an answer that came and was billed
+    although the client then raised on it (cut at the length limit, unreadable tool arguments);
+    None if none."""
     usage = getattr(getattr(error, "completion", None), "usage", None)  # openai's finish errors
     if usage is not None and hasattr(usage, "model_dump"):
         return usage_from_body({"usage": usage.model_dump()})
     response = getattr(error, "response", None)  # LangChain puts the raw answer here
-    if not isinstance(response, httpx.Response) or not response.is_success:
+    if not isinstance(response, (httpx.Response, httpx2.Response)) or not response.is_success:
         return None
     try:
         body = response.json()
     except Exception:  # unread stream or not JSON: billed, cost unknown
-        return (0, 0, None)
-    return usage_from_body(body) if isinstance(body, Mapping) else (0, 0, None)
+        return (0, 0, None, 0, 0)
+    return usage_from_body(body) if isinstance(body, Mapping) else (0, 0, None, 0, 0)
 
 
-def usage_from_body(body: Mapping[str, Any]) -> tuple[int, int, float | None]:
-    """(prompt tokens, completion tokens, reported cost) from a response body's `usage`."""
+def usage_from_body(body: Mapping[str, Any]) -> tuple[int, int, float | None, int, int]:
+    """(prompt tokens, completion tokens, reported cost, cached, written) from a body's `usage`,
+    in OpenAI or Anthropic names; the prompt counts the cached and written tokens."""
     usage = body.get("usage") or {}
-    return (
-        int(usage.get("prompt_tokens") or 0),
-        int(usage.get("completion_tokens") or 0),
-        usage.get("cost"),
+    read = int(usage.get("cache_read_input_tokens") or 0)
+    written = int(usage.get("cache_creation_input_tokens") or 0)
+    details = usage.get("prompt_tokens_details") or {}
+    read = read or int(details.get("cached_tokens") or 0)
+    prompt = int(usage.get("prompt_tokens") or 0) or (
+        int(usage.get("input_tokens") or 0) + read + written
     )
+    completion = int(usage.get("completion_tokens") or usage.get("output_tokens") or 0)
+    return prompt, completion, usage.get("cost"), read, written
 
 
 class CancelSafe:
@@ -400,6 +470,14 @@ def usage_of(response: LLMResult) -> dict[str, Any]:
     cost = usage.get("cost")
     if cost is None:
         cost = next((i["cost"] for i in infos if i.get("cost") is not None), None)
+    details = [m.get("input_token_details") or {} for m in metas]
+    cached = sum(int(d.get("cache_read") or 0) for d in details)
+    written = sum(
+        int(d.get("cache_creation") or 0)
+        + int(d.get("ephemeral_5m_input_tokens") or 0)
+        + int(d.get("ephemeral_1h_input_tokens") or 0)
+        for d in details
+    )
     return {
         "prompt_tokens": sum(int(m.get("input_tokens") or 0) for m in metas)
         or int(usage.get("prompt_tokens") or 0),
@@ -408,6 +486,8 @@ def usage_of(response: LLMResult) -> dict[str, Any]:
         "cost_usd": cost,
         "model": output.get("model_name")
         or next((i["model_name"] for i in infos if "model_name" in i), None),
+        "cached_tokens": cached,
+        "cache_write_tokens": written,
     }
 
 

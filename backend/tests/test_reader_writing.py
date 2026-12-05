@@ -5,17 +5,20 @@ import json
 from functools import cache
 from pathlib import Path
 
+import httpx2
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw, ImageFont
 
 from app.agent import read_stage
+from app.llm.decision import DecisionClient
 from app.main import create_app
 from app.reader import Reading, load_image, read_sketch
 from app.reader.ink import ink_layers
 from app.settings import Settings
 from tests.test_api_runs import settle
+from tests.test_llm_factory import settings as live_settings
 from tests.test_read_stage import FakeJev, send, start, use_jev
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -183,3 +186,87 @@ def test_a_run_asks_about_the_words_and_a_note_never_reaches_jev(tmp_path, monke
     (pictures,) = jev.requests
     assert len(pictures) == len(plain("split-tablet").cutouts)
     assert run["question"]["kind"] == "letters"
+
+
+@pytest.mark.parametrize("answer", ["map", "skip"])
+def test_map_or_skip_keeps_the_words_and_sends_their_cutouts_to_jev(
+    tmp_path, monkeypatch, answer
+) -> None:
+    jev = FakeJev(["other"] * 100)
+    use_jev(monkeypatch, jev)
+    with TestClient(create_app(Settings(_env_file=None, data_dir=tmp_path / "data"))) as client:
+        run = start(client, Image.fromarray(split_tablet(WORDS_IN_A_ROOM)))
+        assert run["question"]["kind"] == "writing"
+        assert send(client, run, answer).status_code == 202
+        run = settle(client, run["id"])
+    (pictures,) = jev.requests
+    assert len(pictures) == len(read_sketch(split_tablet(WORDS_IN_A_ROOM)).cutouts)
+    assert len(pictures) > len(plain("split-tablet").cutouts)
+    assert run["question"]["kind"] == "letters"
+
+
+def test_a_line_across_the_drawings_edge_is_asked_about() -> None:
+    """Walls round x 100-600, y 100-500; the words start inside that box and run out of it."""
+    image = Image.new("RGB", (1200, 900), "white")
+    pen = ImageDraw.Draw(image)
+    pen.line((100, 100, 600, 100), fill=INK, width=3)
+    pen.line((100, 100, 100, 500), fill=INK, width=3)
+    pen.text((500, 470), "store the crates here", fill=INK, font=ImageFont.load_default(size=22))
+    reading = read_sketch(np.asarray(image))
+    (line,) = reading.pixels.writing
+    x, y, w, h = line.box
+    assert x < 600 < x + w and y < 500 < y + h
+    assert line.inside and not line.set_aside
+    result = read_stage.read_upload(reading, {}, {}, NoJev)
+    assert result.question is not None and result.question["key"] == "writing:0"
+
+
+def test_a_sheet_with_only_writing_asks_about_it() -> None:
+    image = Image.new("RGB", (1200, 900), "white")
+    ImageDraw.Draw(image).text(
+        (200, 400), "store the crates here", fill=INK, font=ImageFont.load_default(size=22)
+    )
+    reading = read_sketch(np.asarray(image))
+    (line,) = reading.pixels.writing
+    assert line.inside and not line.set_aside  # no drawing to be off: asked, never dropped
+    result = read_stage.read_upload(reading, {}, {}, NoJev)
+    assert result.question is not None and result.question["key"] == "writing:0"
+
+
+TWO_LINES = (WORDS_IN_A_ROOM, ("text", 300, 620, 22, "store the crates here"))
+
+
+def test_two_lines_on_the_drawing_set_aside_only_the_one_called_a_note() -> None:
+    image = split_tablet(*TWO_LINES)
+    kept = read_sketch(image)
+    assert [(w.inside, w.set_aside) for w in kept.pixels.writing] == [(True, False)] * 2
+    noted = read_sketch(image, notes=(1,))
+    assert [w.set_aside for w in noted.pixels.writing] == [False, True]
+    note, words = noted.pixels.writing[1].box, noted.pixels.writing[0].box
+
+    def within(c, box) -> bool:
+        x, y, w, h = c.box_px
+        return box[0] <= x and box[1] <= y and x + w <= box[0] + box[2] and y + h <= box[1] + box[3]
+
+    assert not any(within(c, note) for c in noted.cutouts)
+    assert any(within(c, words) for c in noted.cutouts)
+    assert len(noted.cutouts) == len(read_sketch(split_tablet(TWO_LINES[0])).cutouts)
+
+
+def test_a_stored_note_answer_is_not_asked_again_and_the_note_stays_aside() -> None:
+    """The pass after an answer reads with the note set aside and goes on to Jev."""
+    jev = FakeJev(["other"] * 100)
+
+    def client() -> DecisionClient:
+        return DecisionClient(live, ledger=None, transport=httpx2.MockTransport(jev))
+
+    live = live_settings(model_mode="live")
+    image = split_tablet(WORDS_IN_A_ROOM)
+    answers = {"writing:0": "note"}
+    reading = read_sketch(image, notes=read_stage.notes(answers))
+    result = read_stage.read_upload(reading, {}, answers, client)
+    assert result.again and result.question is None
+    (pictures,) = jev.requests
+    assert len(pictures) == len(plain("split-tablet").cutouts)
+    result = read_stage.read_upload(reading, result.memo, answers, client)
+    assert result.question is not None and result.question["ask"]["kind"] != "writing"

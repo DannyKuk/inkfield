@@ -276,12 +276,17 @@ SENTENCE = ("text", 200, 450, 22, "keep this whole corridor clear for the bots t
 
 
 def test_a_long_line_over_covers_and_the_x_keeps_them_when_called_a_note() -> None:
-    """Two covers and the X, 57 px tall among 12-20 px words, are no letters: never set aside."""
+    """Two covers and the X, 57 px tall among 12-20 px words, are no letters: never set aside.
+
+    The cover "whole" is written across merges with the word, so it reads as on "map" (walls).
+    """
     image = split_tablet(SENTENCE)
-    (line,) = read_sketch(image).pixels.writing
+    as_drawn = read_sketch(image)
+    (line,) = as_drawn.pixels.writing
     assert line.inside and line.tall_px < 57
     drawing = plain("split-tablet")
     noted = read_sketch(image, notes=(0,))
+    assert noted.covers == as_drawn.covers and len(noted.covers) == len(drawing.covers) - 1
     assert not (noted.pixels.writing_ink & drawing.pixels.ink).any()
     x, y, w, h = 579, 423, 46, 57  # the X; the words cross its feet, a fringe of them stays
     assert (x, y, w, h) in [c.box_px for c in drawing.cutouts]

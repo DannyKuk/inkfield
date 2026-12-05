@@ -621,14 +621,14 @@ const WRITING_TEXT: Record<string, string> = {
 function WritingOutcome({ pick, label }: { pick: string; label: string }) {
   return (
     <svg viewBox="0 0 160 64" role="img" aria-label={label} className="w-full border bg-card">
-      <path d="M8 8h144v48H8zM96 8v20M8 40h28" fill="none" className="stroke-foreground" strokeWidth="2.5" />
+      <path d="M8 8h144v48H8zM8 40h18" fill="none" className="stroke-foreground" strokeWidth="2.5" />
       {pick === "note" ? (
-        <text x="30" y="36" fontSize="20" className="fill-muted-foreground/60 font-hand">
+        <text x="80" y="38" fontSize="20" textAnchor="middle" className="fill-muted-foreground/60 font-hand">
           crates here
         </text>
       ) : (
         <path
-          d="M34 30h8M38 26v10M48 28l5 8M58 26h8M70 30h6M80 26v10M88 28h8M100 30l4 6M110 26h8M122 28v8"
+          d="M36 32h8M40 28v10M50 30l5 8M60 28h8M72 32h6M82 28v10M90 30h8M102 32l4 6M112 28h8M124 30v8"
           fill="none"
           className="stroke-foreground"
           strokeWidth="2.5"
@@ -662,7 +662,11 @@ function WritingForm({ question, sending, failed, onAnswer }: FormProps) {
         title={question.question || "Is this writing a note, or part of the map?"}
         description="We found a line of words inside the drawing (boxed). Nothing is read from it until you answer."
       />
-      {image && <Crop src={image} alt="The line of words, boxed on your sketch" className="aspect-[5/2]" />}
+      {image && (
+        // In the flow at its own shape: a long strip, and a fixed-ratio box gets no height in a scrolling dialog.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={imageSrc(image)} alt="The line of words, boxed on your sketch" className="max-h-60 w-full border bg-muted object-contain" />
+      )}
       <ChoiceCards label="Note or part of the map" choices={choices} value={pick} onChange={setPick} disabled={sending} />
       <SendError failed={failed} />
       <AnswerBar

@@ -48,7 +48,8 @@ SAMPLES = REPO / "docs" / "samples"  # the app's samples, read in tests with rec
 PIECE_REACH_M = 3.0  # wider than the eval's 1.5 m, so a piece off the key's point still counts
 SHOW = 1.0  # list cutout pairs up to this many letter sizes apart
 RULE_NESTED = 0.5  # proposed: the smaller piece's box lies at least this share inside the bigger's
-RULE_GAP = 0.25  # ... and its ink is at most this many letter sizes from the bigger piece's ink
+RULE_GAP = 0.25  # ... its ink is at most this many letter sizes from the bigger piece's ink ...
+RULE_THIN = 0.4  # ... and it is one thin stroke: its turned box at most this wide per length
 INK = 40  # grey level of the drawn test cases' pen
 
 
@@ -90,11 +91,6 @@ def gap(a: np.ndarray, b: np.ndarray) -> float:
     return float(dist[b].min()) if b.any() else float("inf")
 
 
-def union(a: tuple[int, ...], b: tuple[int, ...]) -> tuple[int, int, int, int]:
-    x0, y0 = min(a[0], b[0]), min(a[1], b[1])
-    return x0, y0, max(a[0] + a[2], b[0] + b[2]) - x0, max(a[1] + a[3], b[1] + b[3]) - y0
-
-
 def inside(small: tuple[int, ...], big: tuple[int, ...]) -> float:
     """Share of the small box's area that lies in the big box."""
     x0, y0 = max(small[0], big[0]), max(small[1], big[1])
@@ -108,27 +104,29 @@ class Pair:
     big: Piece
     small: Piece
     gap: float  # letter sizes
-    growth: float  # joined box area / the bigger piece's box area
+    thin: float  # the small piece's turned box: short side / long side
     nested: float  # share of the small box inside the big one
     ratio: float  # small long side / big long side
 
     def joins(self) -> bool:
-        """The proposed rule: two marker blobs, the smaller one mostly in the bigger one's box."""
+        """The proposed rule: two marker blobs, the smaller one a stroke in the bigger one's box."""
         return (
             self.big.read_as == self.small.read_as == "marker"
             and self.nested >= RULE_NESTED
             and self.gap <= RULE_GAP
+            and self.thin <= RULE_THIN
         )
 
 
 def pair(a: Piece, b: Piece) -> Pair:
     big, small = (a, b) if a.size >= b.size else (b, a)
-    joined = union(big.box, small.box)
+    ys, xs = np.nonzero(small.mask)
+    _, sides, _ = cv2.minAreaRect(np.column_stack([xs, ys]).astype(np.float32))
     return Pair(
         big,
         small,
         gap(big.mask, small.mask) / big.size,
-        joined[2] * joined[3] / (big.box[2] * big.box[3]),
+        (min(sides) + 1) / (max(sides) + 1),
         inside(small.box, big.box),
         small.size / big.size,
     )
@@ -244,7 +242,7 @@ def near_pairs(sketch_id: str, pieces: list[Piece], width: int) -> list[tuple]:
                         p.small.size,
                         p.gap,
                         p.ratio,
-                        p.growth,
+                        p.thin,
                         p.nested,
                         "join" if p.joins() else "two",
                     )
@@ -290,7 +288,7 @@ def table(title: str, head: str, fmt: str, rows: list[tuple]) -> None:
 
 PAIR_HEAD = (
     "| Sketch | Key | Read as | Jev | Big px | Small px | Gap / letter | Small / big "
-    "| Joined box / big box | Small box inside big | Rule |"
+    "| Small: width / length | Small box inside big | Rule |"
 )
 PAIR_FMT = "| {} | {} | {} | {} | {} | {} | {:.2f} | {:.2f} | {:.2f} | {:.2f} | {} |"
 
@@ -425,7 +423,35 @@ def drawn_cases() -> list[tuple[str, int, np.ndarray]]:
             1,
             _draw(_place(_b(), 700, 500), _place([[(39, -80), (39, 150)]], 700, 500)),
         ),
+        (
+            "A beside an X, 0.2 apart",
+            2,
+            _draw(_place(_a(False), 700, 500), _place(_x(False), 760 + g, 500)),
+        ),
+        ("X touching a wall", 1, _draw(_place(_x(False), 700, 500), [[(750, 380), (750, 700)]])),
+        (
+            "A standing on a wall, crossbar lifted",
+            1,
+            _draw(_place(_a(True), 700, 500), [[(560, 564), (900, 564)]]),
+        ),
+        ("X in an open box, 0.2 from its sides", 2, _draw(_place(_x(False), 700, 500), [_u(g)])),
+        (
+            "X in an open box, 0.4 from its sides",
+            2,
+            _draw(_place(_x(False), 700, 500), [_u(2 * g)]),
+        ),
+        (
+            "X in the corner of an L, 0.2 from it",
+            2,
+            _draw(_place(_x(False), 700, 500), [_u(g)[:3]]),
+        ),
     ]
+
+
+def _u(gap: float) -> Stroke:
+    """A box open at the top round the X drawn at (700, 500), `gap` px from it."""
+    x0, x1, y1 = 700 - gap, 750 + gap, 564 + gap
+    return [(x1, 500 - 20), (x1, y1), (x0, y1), (x0, 500 - 20)]
 
 
 def _marks(pieces: list[Piece], width: int) -> tuple[int, int, list[Pair]]:
@@ -461,15 +487,19 @@ def check_drawn() -> None:
         pieces, _, width = got
         marks, specks, judged = _marks(pieces, width)
         kinds = ", ".join(f"{p.read_as} {p.size}" for p in pieces if p.size < CUTOUT_MAX * width)
-        near = min(judged, key=lambda p: p.gap, default=None)
-        cells = (f"{near.gap:.2f}", f"{near.nested:.2f}") if near is not None else ("-", "-")
+        near = min(judged, key=lambda p: (-p.nested, p.gap), default=None)  # the likeliest join
+        cells = (
+            (f"{near.gap:.2f}", f"{near.nested:.2f}", f"{near.thin:.2f}")
+            if near is not None
+            else ("-", "-", "-")
+        )
         ok = "yes" if marks == expect else "NO"
         rows.append((name, kinds or "none", *cells, expect, marks, specks, ok))
     table(
         "Drawn test cases: marks after the proposed rule",
-        "| Case | Cutouts (read as, px) | Nearest pair: gap / letter | Small box inside big "
-        "| Marks wanted | Marks given | Specks left | Right |",
-        "| {} | {} | {} | {} | {} | {} | {} | {} |",
+        "| Case | Cutouts (read as, px) | Gap / letter | Small box inside big "
+        "| Small: width / length | Marks wanted | Marks given | Specks left | Right |",
+        "| {} | {} | {} | {} | {} | {} | {} | {} | {} |",
         rows,
     )
 

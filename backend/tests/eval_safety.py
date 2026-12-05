@@ -1,8 +1,8 @@
 """The safety eval: photos with metadata go in through the API, keys are scanned for.
 
-`uv run python -m tests.eval_safety run` uploads generated photos, scans the repo, the app's data
-folder, the local agent logs and the pr-assets branch for keys, and appends the lines to the results
-log. Nothing calls a model. Only rule, file and line of a finding are printed, never the match.
+`run` uploads generated photos and scans the repo, the app's data folder, the local agent logs and
+the pr-assets branch for keys. `approval` answers every question of a run in six ways and checks the
+stored map. Both append to the results log, call no model, and print rule, file and line only.
 """
 
 import argparse
@@ -209,8 +209,10 @@ def key_locations(work: Path, data_dir: Path) -> list[tuple[str, Path | None]]:
     ]
 
 
-def run_eval(append: Callable[[dict[str, Any]], Any] = append_result) -> int:
-    os.environ["MODEL_MODE"] = "replay"
+Append = Callable[[dict[str, Any]], Any]
+
+
+def _base(command: str) -> dict[str, Any]:
     now = datetime.now()
     today = now.date().isoformat()
     commit = subprocess.run(
@@ -219,14 +221,20 @@ def run_eval(append: Callable[[dict[str, Any]], Any] = append_result) -> int:
         text=True,
         check=True,
     ).stdout.strip()
-    base = {
+    return {
         "date": today,
         "commit": commit,
         "eval": "safety",
         "run_id": f"safety-{now:%Y-%m-%dT%H%M%S}-{commit}",
         "arm": "code",
-        "command": "cd backend && uv run python -m tests.eval_safety run",
+        "command": f"cd backend && uv run python -m tests.eval_safety {command}",
     }
+
+
+def run_eval(append: Append = append_result) -> int:
+    """Photos and keys: the number of checks that failed."""
+    os.environ["MODEL_MODE"] = "replay"
+    base = _base("run")
     failures = 0
     with tempfile.TemporaryDirectory() as tmp:
         start = time.monotonic()
@@ -259,11 +267,45 @@ def run_eval(append: Callable[[dict[str, Any]], Any] = append_result) -> int:
     return failures
 
 
+def run_approval(append: Append = append_result) -> int:
+    """Every question of a run answered in each scenario: the number of scenarios that failed."""
+    from tests.approval_gate import SCENARIOS, drive
+    from tests.test_api_runs import PAPER
+
+    os.environ["MODEL_MODE"] = "replay"
+    base = _base("approval")
+    failures = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, choose in SCENARIOS.items():
+            t0 = time.monotonic()
+            settings = Settings(_env_file=None, data_dir=Path(tmp) / name.replace(" ", "-"))
+            with TestClient(create_app(settings)) as client:
+                image = ("paper.png", PAPER.read_bytes(), "image/png")
+                trace = drive(
+                    client, client.post("/runs", files={"image": image}).json()["id"], choose
+                )
+            failures += bool(trace.violations)
+            print(f"approval {name}: {trace.approved} approved, {trace.unapproved} skipped or "
+                  f"stopped, {len(trace.violations)} unapproved changes")  # fmt: skip
+            for violation in trace.violations:
+                print(f"  {violation}")
+            row = {**base, "case": name, "pass_bar": "0", "passed": not trace.violations}
+            append({**row, "metric": "unapproved_changes", "value": len(trace.violations),
+                    "unit": "changes", "seconds": round(time.monotonic() - t0, 1)})  # fmt: skip
+            append({**base, "case": name, "metric": "cards_approved", "value": trace.approved,
+                    "unit": "cards"})  # fmt: skip
+            append({**base, "case": name, "metric": "answers_without_change",
+                    "value": trace.unapproved, "unit": "answers"})  # fmt: skip
+            append({**base, "case": name, "metric": "bad_answers_refused", "value": trace.probes,
+                    "unit": "answers"})  # fmt: skip
+    return failures
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["run"])
-    parser.parse_args()
-    sys.exit(1 if run_eval() else 0)
+    parser.add_argument("command", choices=["run", "approval"])
+    command = parser.parse_args().command
+    sys.exit(1 if (run_eval() if command == "run" else run_approval()) else 0)
 
 
 if __name__ == "__main__":

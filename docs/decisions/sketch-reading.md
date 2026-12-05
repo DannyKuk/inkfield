@@ -120,7 +120,7 @@ The 7 whiteboard slivers (1 px wide, 8 to 16 px long, on `courtyard-`, `pillars-
 | Wall piece | 18 | 74 to 122 | 0.062 to 0.099 | 14.1 to 45.9 | 117 to 1342 |
 | Blob that gives back walls or a cover | 5 | 24 to 78 | 0.020 to 0.065 | 3.9 to 18.6 | 4 to 283 |
 
-The specks include the 7 slivers (own ink 0) and the digital sketches' dots (6 to 7 px at a 2.3 px pen). The 3.9-pen blob is old writing left on `courtyard-whiteboard`, which gives back walls; the ink rule never looks at a blob that gives something back, so its 4 px of own ink do not matter.
+The specks include the 7 slivers (own ink 0) and the digital sketches' dots (6 to 7 px at a 2.3 px pen). The 3.9-pen blob is old writing left on `courtyard-whiteboard`, which gives back walls; the speck rule never looks at a blob that gives something back.
 
 A share of the width does not work. The largest speck is 0.0133 of the width and the X half is 0.0150, so there is no margin. The existing `SPECK` constant (0.015) would sit exactly on the X half.
 

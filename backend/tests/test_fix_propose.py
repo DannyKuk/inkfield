@@ -126,8 +126,8 @@ def test_a_direct_answer_is_checked_and_its_cost_is_on_the_ledger(cfg):
     assert kwargs["tools"] == ["rule_check", "line_of_sight", "walking_distance"]
     assert kwargs["response_format"] == response_format(1)
     assert "tool_choice" not in kwargs
-    assert "Round 1 may change" in messages[1].content
-    assert "Map 80 x 60 m" in messages[1].content
+    assert "Map 80 x 60 m" in messages[1].content  # the same part first, the round's own last
+    assert "Round 1 may change" in messages[2].content
     (call,) = ledger_calls(cfg)
     assert (call.model, call.cost_usd, call.tag) == (LUNA, TURN_COST, round_tag(1))
     assert out.cost_usd == pytest.approx(TURN_COST)
@@ -339,7 +339,13 @@ def test_the_request_has_the_recorded_shape_and_the_cost_reaches_the_ledger(cfg)
         "json_schema": response_format(1),
     }
     assert all(t["function"]["strict"] for t in bodies[0]["tools"])
-    assert [m["role"] for m in bodies[1]["messages"]] == ["system", "user", "assistant", "tool"]
+    assert [m["role"] for m in bodies[1]["messages"]] == [
+        "system",
+        "user",
+        "user",
+        "assistant",
+        "tool",
+    ]
     calls = ledger_calls(cfg)
     assert [(c.cost_usd, c.tag) for c in calls] == [
         (0.0007, "fix round 1"),

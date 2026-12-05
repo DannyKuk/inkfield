@@ -44,7 +44,9 @@ def scrub_ids(obj: Any, tool_ids: dict[str, str]) -> Any:
         return obj
     out = {}
     for k, v in obj.items():
-        tool_call = k == "tool_call_id" or (k == "id" and obj.get("type") == "function")
+        tool_call = k in ("tool_call_id", "tool_use_id") or (
+            k == "id" and obj.get("type") in ("function", "tool_use")
+        )
         if tool_call and isinstance(v, str):
             out[k] = tool_ids.setdefault(v, f"call_{len(tool_ids) + 1}")
         elif k in DROP_KEYS or (k == "data" and obj.get("type") == "reasoning.encrypted"):

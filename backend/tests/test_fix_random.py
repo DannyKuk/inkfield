@@ -1,5 +1,6 @@
 """The random proposer: draws by the rule, same seed same draws, valid, in the fix round at $0."""
 
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -11,7 +12,7 @@ from app.bots import run
 from app.fixes import rank as rank_module
 from app.fixes.actions import MAX_ACTIONS, ROUND_KINDS, ActionRefused
 from app.fixes.answer import PROPOSALS, RoundLimits
-from app.fixes.random_proposer import EMPTY_SLOT, call_seed, draw_call
+from app.fixes.random_proposer import EMPTY_SLOT, _Dice, _Drawer, call_seed, draw_call
 from app.fixes.round import run_fix_round
 from app.fixes.snap import ROUND_RULE_RUNS
 from app.fixes.validate import validate
@@ -79,6 +80,20 @@ def test_round_1_moves_one_spawn_or_both_one_each_and_round_2_always_one_action(
                 if round_no == 1:
                     assert sorted(a.spawn for a in p.actions) in (["a"], ["b"], ["a", "b"])
     assert sizes == {1: {1, 2}, 2: {1}}
+
+
+def test_actions_per_proposal_follow_3_2_1_capped_to_the_rounds_most():
+    counts = {r: Counter() for r in ALL_ROUNDS}
+    for round_no in ALL_ROUNDS:
+        drawer = _Drawer(PAPER, round_no, RoundLimits(), _Dice(round_no))
+        counts[round_no].update(drawer.count() for _ in range(6000))
+    for round_no in (3, 4):
+        c = counts[round_no]
+        assert set(c) == {1, 2, 3}
+        for n, share in ((1, 3 / 6), (2, 2 / 6), (3, 1 / 6)):
+            assert abs(c[n] / 6000 - share) < 0.03, (round_no, dict(c))
+    assert set(counts[1]) == {1, 2} and abs(counts[1][1] / 6000 - 0.5) < 0.03
+    assert set(counts[2]) == {1}
 
 
 def test_moves_stay_within_the_cap_and_above_the_floor():
@@ -150,6 +165,16 @@ def test_a_refusing_check_spends_the_whole_budget_and_leaves_every_slot_empty():
 def test_a_slot_stops_at_its_spot_checks():
     drawn = draw(1, spot_checks=1, rule_runs=100, checker=lambda *a: [])
     assert drawn.draws == PROPOSALS and len(drawn.proposals) <= PROPOSALS
+
+
+def test_a_slot_stops_at_50_draws_by_default(monkeypatch):
+    def refuse(*args):
+        raise ActionRefused("no", "outside")
+
+    monkeypatch.setattr("app.fixes.random_proposer.check_spots", refuse)
+    drawn = draw(1)
+    assert drawn.draws == PROPOSALS * 50 and drawn.rule_runs == 0
+    assert drawn.proposals == [] and drawn.empty_slots == PROPOSALS
 
 
 # --- In the fix round ------------------------------------------------------------------------

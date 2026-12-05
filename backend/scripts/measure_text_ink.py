@@ -218,6 +218,25 @@ CASES = (  # name, what is added: ("text", x, y, size, words), ("box", x, y, w, 
         tuple(("line", 700 + 12 * i, 600, 710 + 12 * i, 585) for i in range(5)),
     ),
     ("dashed wall", tuple(("line", 300 + 30 * i, 350, 318 + 30 * i, 350) for i in range(8))),
+    (
+        "5 upright strokes, 20 px pitch",
+        tuple(("line", 300 + 20 * i, 560, 300 + 20 * i, 580) for i in range(5)),
+    ),
+    (
+        "5 upright strokes, 12 px pitch",
+        tuple(("line", 300 + 12 * i, 560, 300 + 12 * i, 580) for i in range(5)),
+    ),
+    (
+        "4 small crosses, 30 px pitch",
+        tuple(
+            stroke
+            for i in range(4)
+            for stroke in (
+                ("line", 300 + 30 * i, 560, 318 + 30 * i, 578),
+                ("line", 318 + 30 * i, 560, 300 + 30 * i, 578),
+            )
+        ),
+    ),
 )
 
 
@@ -242,17 +261,22 @@ def cases_table(floor_pens: float) -> None:
     """Example cases on one eval sketch: what the reader reads, and whether the line rule fires."""
     base = load_image(TESTS / "eval_sketches" / f"{BASE}.png")
     plain = read_sketch(base)
-    print("| Case | Walls | Covers | Cutouts | Text lines | Glyphs on lines |")
+    print("| Case | Walls | Covers | New cutouts (read as / gives back) | Text lines | Glyphs |")
     print("|---|---|---|---|---|---|")
+    old = {c.box_px for c in plain.cutouts}
     for name, adds in CASES:
         image = draw_case(base, adds)
         reading = read_sketch(image)
         parts, width, pen = parts_of(image)
         lines = text_lines(parts, width, floor_pens * pen)
+        new = [c for c in reading.cutouts if c.box_px not in old]
+        back = ", ".join(
+            f"{c.read_as}/{'cover' if c.fallback_cover else 'walls' if c.fallback_walls else '-'}"
+            for c in new
+        )
         print(
-            f"| {name} | {len(reading.walls)} ({len(reading.walls) - len(plain.walls):+d}) "
-            f"| {len(reading.covers)} ({len(reading.covers) - len(plain.covers):+d}) "
-            f"| {len(reading.cutouts)} ({len(reading.cutouts) - len(plain.cutouts):+d}) "
+            f"| {name} | {len(reading.walls) - len(plain.walls):+d} "
+            f"| {len(reading.covers) - len(plain.covers):+d} | {len(new)}: {back} "
             f"| {len(lines)} | {sum(len(x) for x in lines)} |"
         )
 

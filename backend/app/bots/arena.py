@@ -109,6 +109,7 @@ class Arena:
         other.lanes = {"A": self.lanes["B"], "B": self.lanes["A"]}
         other.static_path_m = {"A": self.static_path_m["B"], "B": self.static_path_m["A"]}
         other.flank_mix = {"A": self.flank_mix["B"], "B": self.flank_mix["A"]}
+        other.flank_apart = {"A": self.flank_apart["B"], "B": self.flank_apart["A"]}
         return other
 
     # cells and points
@@ -264,9 +265,18 @@ class Arena:
             self.lanes[team] = {0: p0, 1: p1, 2: p2, "hold": ph, "hold_to_x": ph_to_x}
             self.static_path_m[team] = round(float(f0[self.spawn[team]]), 1)
         # the flankers' second route; a team without one flanks as above
+        searches = {team: flank.Search(self, team, *flanks[team]) for team in "AB"}
         self.flank_mix: dict[str, flank.FlankMix | None] = {
-            team: flank.flank_mix(flank.Search(self, team, *flanks[team]), islands) for team in "AB"
+            team: flank.flank_mix(searches[team], islands) for team in "AB"
         }
+        # per team: is (today's flank lane, the second route) a different way to X than rush's lane
+        self.flank_apart: dict[str, tuple[bool, bool]] = {}
+        for team in "AB":
+            rush, today, mix = self.lanes[team][0], self.lanes[team][2], self.flank_mix[team]
+            self.flank_apart[team] = (
+                flank.distinct(searches[team], islands, rush, today),
+                mix is not None and flank.distinct(searches[team], islands, rush, mix.alt),
+            )
 
     def _hold_spot(self, team: str, own_lane: Lane, f0: np.ndarray) -> tuple[int, int]:
         enemy = "B" if team == "A" else "A"

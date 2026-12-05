@@ -2,7 +2,7 @@
 
 Rule cases: 1,456 of 1,458 pass; the 2 that fail are one row rule 9 still gets wrong (known, listed below). Bot sanity: every symmetric map is inside 45-55 % and every planted imbalance is caught; the samples are left out (see Bot sanity).
 
-Results are lines in [`results.jsonl`](results.jsonl) (run `rule-cases-2026-12-05-142905`, the latest; an earlier run of the same day, `rule-cases-2026-12-05`, left out the sight tests that check rules 2, 3 and 5); design and bars: [`decisions/evals.md`](../decisions/evals.md).
+Results are lines in [`results.jsonl`](results.jsonl) (run `rule-cases-2026-12-05-145031`, the latest; `rule-cases-2026-12-05` left out the sight tests that check rules 2, 3 and 5, and `rule-cases-2026-12-05-142905` was run from code not yet committed, so its commit doesn't reproduce it); design and bars: [`decisions/evals.md`](../decisions/evals.md).
 
 ## Rule cases
 

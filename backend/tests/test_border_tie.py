@@ -83,7 +83,7 @@ R43 = random_map(40, 43, covers=12).model_dump(mode="json")
 CORNER = u_open_at_the_top(((38.0, 5.0), (36.0, 4.0)))  # end (36, 4), 2 m from the top and right
 
 
-@pytest.mark.parametrize("way", ["", "mirrored", "turned", "turned+mirrored"])
+@pytest.mark.parametrize("way", ["", "mirrored", "turned", "turned+mirrored", "mirrored+turned"])
 def test_r43_seals_its_corner_every_way_round(way) -> None:
     d = drawn(R43, way)
     found = back(points(d), way, R43)
@@ -96,7 +96,7 @@ def test_r43_seals_its_corner_every_way_round(way) -> None:
     same_under_nudges(d, f"r43-{way}")
 
 
-@pytest.mark.parametrize("way", ["", "mirrored", "turned", "turned+mirrored"])
+@pytest.mark.parametrize("way", ["", "mirrored", "turned", "turned+mirrored", "mirrored+turned"])
 def test_the_corner_tie_seals_every_way_round(way) -> None:
     d = drawn(CORNER, way)
     found = back(points(d), way, CORNER)

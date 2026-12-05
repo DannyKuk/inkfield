@@ -1,5 +1,6 @@
 """Append-only machine log of eval results."""
 
+import datetime
 import json
 import math
 import re
@@ -50,6 +51,11 @@ _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 class ResultError(ValueError):
     pass
+
+
+def default_run_id(eval_name: str) -> str:
+    """`<eval>-<date>-<time>`: a re-run on the same day is a new run, not a duplicate."""
+    return f"{eval_name}-{datetime.datetime.now():%Y-%m-%d-%H%M%S}"
 
 
 def _number(x: Any) -> bool:

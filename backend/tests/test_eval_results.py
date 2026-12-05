@@ -42,6 +42,9 @@ def test_append_writes_all_fields_and_never_rewrites(tmp_path: Path) -> None:
         {"stale": False},
         {"prompt_versions": {"a": 1}},
         {"arm": ""},
+        {"value": float("nan")},
+        {"cost_usd": float("inf")},
+        {"provider": "openai"},
     ],
 )
 def test_bad_rows_are_refused_and_nothing_is_written(tmp_path: Path, change: dict) -> None:
@@ -62,7 +65,10 @@ def test_backfill_rows_are_valid_and_flagged() -> None:
     for row in rows:
         validate_result(row)
         assert row["backfilled"] is True
-        assert row.get("stale") is (row["eval"] == "fix-memory") or "stale" not in row
+        if row["eval"] == "fix-memory":
+            assert row["stale"] is True
+        else:
+            assert "stale" not in row
 
 
 def test_backfill_runs_once(tmp_path: Path) -> None:
@@ -71,3 +77,13 @@ def test_backfill_runs_once(tmp_path: Path) -> None:
     assert added == len(backfill_rows()) > 0
     assert backfill(log) == 0
     assert len(read_results(log)) == added
+
+
+def test_committed_log_matches_backfill_without_duplicates() -> None:
+    logged = [r for r in read_results() if r.get("backfilled")]
+    assert logged == [
+        validate_result(r) | {k: r[k] for k in ("backfilled", "stale") if k in r}
+        for r in backfill_rows()
+    ]
+    keys = [(r["run_id"], r["metric"]) for r in read_results()]
+    assert len(keys) == len(set(keys))

@@ -1,6 +1,7 @@
 """Append-only machine log of eval results."""
 
 import json
+import math
 import re
 from pathlib import Path
 from typing import Any
@@ -43,6 +44,7 @@ _STRINGS = (
     "command",
 )
 _NUMBERS = ("value", "cost_usd", "cached_tokens", "seconds")
+PROVIDERS = ("openrouter", "anthropic", "claude-cli", "lmstudio")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
@@ -51,7 +53,7 @@ class ResultError(ValueError):
 
 
 def _number(x: Any) -> bool:
-    return isinstance(x, (int, float)) and not isinstance(x, bool)
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
 def validate_result(row: dict[str, Any]) -> dict[str, Any]:
@@ -68,6 +70,8 @@ def validate_result(row: dict[str, Any]) -> dict[str, Any]:
     for f in _STRINGS:
         if full[f] is not None and (not isinstance(full[f], str) or not full[f]):
             raise ResultError(f"{f} must be a non-empty string")
+    if full["provider"] is not None and full["provider"] not in PROVIDERS:
+        raise ResultError(f"provider must be one of {PROVIDERS}")
     for f in _NUMBERS:
         if full[f] is not None and not _number(full[f]):
             raise ResultError(f"{f} must be a number")
@@ -93,7 +97,7 @@ def append_result(row: dict[str, Any], path: Path | None = None) -> dict[str, An
     target = path or RESULTS_PATH
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(full, ensure_ascii=False, separators=(",", ":")) + "\n")
+        f.write(json.dumps(full, ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\n")
     return full
 
 

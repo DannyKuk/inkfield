@@ -131,11 +131,13 @@ def test_a_cover_row_each() -> None:
     assert crate
 
 
-def test_a_cover_two_metres_square_1_4_m_off_is_partial_by_its_outline() -> None:
-    s = score(
-        plan(covers=[(box(10, 10, 2, 2), "low")]), plan(covers=[(box(11.4, 10, 2, 2), "low")])
-    )
-    assert 0 < s.covers.tp < 1 and s.covers.fp == 0
+@pytest.mark.parametrize(("dx", "dy", "credit"), [(1.0, 1.0, 0.38), (1.4, 0.0, 0.59)])
+def test_a_cover_two_metres_square_1_4_m_off_is_partial_by_its_outline(
+    dx: float, dy: float, credit: float
+) -> None:
+    key = plan(covers=[(box(10, 10, 2, 2), "low")])
+    s = score(key, plan(covers=[(box(10 + dx, 10 + dy, 2, 2), "low")]))
+    assert s.covers.tp == pytest.approx(credit, abs=0.01) and s.covers.fp == 0
 
 
 def test_a_cover_left_open_and_read_as_walls_is_one_miss_and_no_extras() -> None:

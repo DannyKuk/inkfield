@@ -13,8 +13,10 @@ import sys
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
+
+import numpy as np
 
 from app.evals.results import RESULTS_PATH, append_result
 from app.evals.sketch_fit import Fit, fit_key, place
@@ -48,6 +50,7 @@ KINDS = ("generated", "hand-drawn")
 BAR_F1, BAR_MARKERS = 0.9, 1.0
 CASE_BUDGET_USD = 0.02  # per sketch; a Jev request costs about $0.0004
 JEV_REQUEST_USD = 0.0004
+FIT_CHECK_M = 0.1  # a key fitted onto its own plain warp must land this close, or the fit is broken
 BAR_TEXT = {
     "wall_f1": "wall F1 at least 0.9",
     "cover_f1": "cover F1 at least 0.9",
@@ -61,6 +64,7 @@ class Case:
     kind: str  # "generated" or "hand-drawn"
     key: Plan  # generated: in the reading's frame; hand-drawn: the layout, fitted to the photo
     image: Path | None  # None: a hand-drawn map without a photo yet
+    unwarped: Plan | None = None  # generated without perspective: the key before its warp
 
 
 @dataclass
@@ -81,8 +85,13 @@ class CaseResult:
     case: Case
     seconds: float = 0.0
     fit: Fit | None = None
+    fit_check: float | None = None  # metres the fit lands from a generated sketch's known warp
     skipped: str = ""
     arms: list[ArmResult] = field(default_factory=list)
+
+
+class ScorerBug(RuntimeError):
+    """The fit missed a known warp: the scorer itself is wrong, so the run stops."""
 
 
 def generated_cases(folder: Path = GENERATED) -> list[Case]:
@@ -90,7 +99,9 @@ def generated_cases(folder: Path = GENERATED) -> list[Case]:
     for truth in sorted(folder.glob("*.truth.json")):
         data = json.loads(truth.read_text())
         key = Plan.from_layout(Layout.model_validate(data["truth_image"]))
-        out.append(Case(data["id"], "generated", key, folder / data["image"]))
+        flat = list(data["transform"]["map_to_image_px"][2]) == [0, 0, 1]
+        unwarped = Plan.from_layout(Layout.model_validate(data["truth_map"])) if flat else None
+        out.append(Case(data["id"], "generated", key, folder / data["image"], unwarped))
     return out
 
 
@@ -140,11 +151,30 @@ class Jev:
         return letters, len(calls), self.store.total(f"{self.run_id}:{case_id}")
 
 
+def fit_check(unwarped: Plan, warped: Plan) -> float:
+    """How far the fit of `unwarped` onto `warped` lands from it, at the farthest point."""
+    found = fit_key(unwarped, warped)
+    if not found.ok:
+        return float("inf")
+
+    def points(plan: Plan) -> np.ndarray:
+        return np.array([p for w in plan.walls for p in w] + [p for c, _ in plan.covers for p in c])
+
+    return float(np.hypot(*(found.map(points(unwarped)) - points(warped)).T).max())
+
+
 def run_case(case: Case, jev: Jev) -> CaseResult:
     result = CaseResult(case)
     if case.image is None:
         result.skipped = "no photo yet"
         return result
+    if case.unwarped is not None:
+        result.fit_check = fit_check(case.unwarped, case.key)
+        if not result.fit_check < FIT_CHECK_M:
+            raise ScorerBug(
+                f"{case.id}: the fit lands {result.fit_check:.3f} m from the known warp "
+                f"(limit {FIT_CHECK_M} m)"
+            )
     reading = read_sketch(load_image(case.image))
     result.seconds = reading.pixels.seconds
     key = case.key
@@ -280,6 +310,8 @@ def log_case(log: Logger, r: CaseResult) -> None:
         for arm in (CODE, JEV):
             log.add(arm, cid, "skipped", 1, r.skipped)
         return
+    if r.fit_check is not None:
+        log.add(CODE, cid, "fit_check", r.fit_check, "m")
     if r.fit is not None:
         log.add(CODE, cid, "fit_scale", r.fit.scale, "scale")
         log.add(CODE, cid, "fit_turn", r.fit.turn_deg, "degrees")
@@ -406,13 +438,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--only", nargs="*", default=[], help="cases whose name contains one of these")
     ap.add_argument("--kind", choices=KINDS, help="only generated or only hand-drawn")
     ap.add_argument("--no-log", action="store_true", help="print only; no log lines, no report")
-    ap.add_argument("--run-id", help="default: sketch-reading-<date>")
+    ap.add_argument("--run-id", help="default: sketch-reading-<date>-<time>, one per run")
     ap.add_argument("--photos", type=Path, default=PHOTOS)
     args = ap.parse_args(argv)
     cases = [*generated_cases(), *hand_cases(photos=args.photos)]
     cases = [c for c in cases if (not args.kind or c.kind == args.kind)]
     cases = [c for c in cases if not args.only or any(o in c.id for o in args.only)]
-    run_id = args.run_id or f"{EVAL}-{date.today().isoformat()}"
+    run_id = args.run_id or f"{EVAL}-{datetime.now():%Y-%m-%d-%H%M%S}"
+    print(f"run {run_id}: {len(cases)} sketches", flush=True)
     jev = Jev(args.live, run_id)
     results = []
     for case in cases:
@@ -446,7 +479,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 def summary(r: CaseResult) -> str:
     if r.skipped:
         return f"skipped ({r.skipped})"
-    parts = []
+    parts = [] if r.fit_check is None else [f"fit check {r.fit_check:.3f} m"]
     if r.fit is not None:
         parts.append(
             f"fit scale {r.fit.scale:.2f} turn {r.fit.turn_deg:.1f} "

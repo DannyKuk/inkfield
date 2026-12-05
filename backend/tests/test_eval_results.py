@@ -85,5 +85,5 @@ def test_committed_log_matches_backfill_without_duplicates() -> None:
         validate_result(r) | {k: r[k] for k in ("backfilled", "stale") if k in r}
         for r in backfill_rows()
     ]
-    keys = [(r["run_id"], r["metric"]) for r in read_results()]
+    keys = [(r["run_id"], r.get("arm"), r.get("case"), r["metric"]) for r in read_results()]
     assert len(keys) == len(set(keys))

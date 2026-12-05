@@ -31,9 +31,16 @@ CREATE TABLE IF NOT EXISTS calls (
     cost_usd          REAL NOT NULL,
     seconds           REAL NOT NULL,
     error             TEXT,
-    tag               TEXT
+    tag               TEXT,
+    cached_tokens     INTEGER NOT NULL DEFAULT 0,
+    cache_write_tokens INTEGER NOT NULL DEFAULT 0
 )
 """
+_LATER_COLUMNS = (
+    ("tag", "TEXT"),
+    ("cached_tokens", "INTEGER NOT NULL DEFAULT 0"),
+    ("cache_write_tokens", "INTEGER NOT NULL DEFAULT 0"),
+)
 _LOCK = threading.Lock()  # one per process, so ledgers of the same run share it
 _RUNNING: dict[tuple[str, str], dict[int, float]] = {}  # (db, run) -> running call -> reserve
 _ticket_ids = iter(range(1, 1 << 62))
@@ -56,6 +63,10 @@ class Price:
     long_above: int = 0  # prompts over this many tokens use the `*_long` prices (0: no tier)
     input_long: float = 0.0
     output_long: float = 0.0
+    cache_write: float | None = None  # USD per million tokens written to the cache; None: as input
+    cache_read: float | None = None  # USD per million tokens read from the cache; None: as input
+    cache_write_long: float | None = None
+    cache_read_long: float | None = None
 
 
 @dataclass(frozen=True)
@@ -67,6 +78,8 @@ class Call:
     seconds: float
     error: str | None = None  # exception class of a failed call
     tag: str | None = None  # the part of the run that made it, e.g. a fix round
+    cached_tokens: int = 0  # prompt tokens read from the provider's cache (part of prompt_tokens)
+    cache_write_tokens: int = 0  # prompt tokens written to it (part of prompt_tokens)
 
 
 def load_prices(path: Path = PRICES_FILE) -> dict[str, Price]:
@@ -79,14 +92,27 @@ def load_reserve(path: Path = PRICES_FILE) -> float:
     return float(tomllib.loads(path.read_text())["call_reserve_usd"])
 
 
-def price_of(model: str, prompt: int, completion: int, prices: Mapping[str, Price]) -> float:
+def price_of(
+    model: str,
+    prompt: int,
+    completion: int,
+    prices: Mapping[str, Price],
+    cached: int = 0,
+    cache_write: int = 0,
+) -> float:
+    """Cost of a call; `cached` and `cache_write` are parts of `prompt`."""
     try:
         p = prices[model]
     except KeyError:
         raise UnknownPrice(_no_price(model)) from None
     long = p.long_above and prompt > p.long_above
-    rates = (p.input_long, p.output_long) if long else (p.input, p.output)
-    return p.per_call + (prompt * rates[0] + completion * rates[1]) / 1_000_000
+    rate_in, rate_out = (p.input_long, p.output_long) if long else (p.input, p.output)
+    write, read = (p.cache_write_long, p.cache_read_long) if long else (p.cache_write, p.cache_read)
+    write = rate_in if write is None else write
+    read = rate_in if read is None else read
+    plain = max(prompt - cached - cache_write, 0)
+    total = plain * rate_in + cache_write * write + cached * read + completion * rate_out
+    return p.per_call + total / 1_000_000
 
 
 def settled_cost(
@@ -96,12 +122,18 @@ def settled_cost(
     completion_tokens: int,
     reported: float | None,
     answered: str | None,
+    cached_tokens: int = 0,
+    cache_write_tokens: int = 0,
 ) -> float:
     """The cost a finished call is saved with: the reported one, else the price file's, else 0."""
     if reported is not None:
         return reported
     name = answered if answered in prices else requested
-    return price_of(name, prompt_tokens, completion_tokens, prices) if name in prices else 0.0
+    if name not in prices:
+        return 0.0
+    return price_of(
+        name, prompt_tokens, completion_tokens, prices, cached_tokens, cache_write_tokens
+    )
 
 
 def requested_model(params: Mapping[str, Any] | None) -> str:
@@ -123,9 +155,11 @@ class CallStore:
         with self._db() as db, db:
             db.execute(SCHEMA)
             columns = {row[1] for row in db.execute("PRAGMA table_info(calls)")}
-            if "tag" not in columns:  # a table made before calls had a tag
+            for name, kind in _LATER_COLUMNS:  # a table made before calls had these
+                if name in columns:
+                    continue
                 try:
-                    db.execute("ALTER TABLE calls ADD COLUMN tag TEXT")
+                    db.execute(f"ALTER TABLE calls ADD COLUMN {name} {kind}")
                 except sqlite3.OperationalError as err:  # another process added it first
                     if "duplicate column" not in str(err):
                         raise
@@ -137,16 +171,16 @@ class CallStore:
         with self._db() as db, db:
             db.execute(
                 "INSERT INTO calls (run_id, at, model, prompt_tokens, completion_tokens, cost_usd,"
-                " seconds, error, tag)"
-                " VALUES (?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?, ?, ?, ?, ?, ?, ?)",
+                " seconds, error, tag, cached_tokens, cache_write_tokens)"
+                " VALUES (?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (run_id, *_values(call)),
             )
 
     def calls(self, run_id: str) -> list[Call]:
         with self._db() as db:
             rows = db.execute(
-                "SELECT model, prompt_tokens, completion_tokens, cost_usd, seconds, error, tag"
-                " FROM calls WHERE run_id = ? ORDER BY id",
+                "SELECT model, prompt_tokens, completion_tokens, cost_usd, seconds, error, tag,"
+                " cached_tokens, cache_write_tokens FROM calls WHERE run_id = ? ORDER BY id",
                 (run_id,),
             ).fetchall()
         return [Call(*row) for row in rows]
@@ -177,6 +211,8 @@ def _values(call: Call) -> tuple[Any, ...]:
         call.seconds,
         call.error,
         call.tag,
+        call.cached_tokens,
+        call.cache_write_tokens,
     )
 
 
@@ -201,13 +237,30 @@ class Ticket:
         completion_tokens: int,
         cost_usd: float | None = None,
         model: str | None = None,
+        cached_tokens: int = 0,
+        cache_write_tokens: int = 0,
     ) -> Call:
         """Saves the call: the reported cost, else the price file's, else 0 for a free model."""
         cost_usd = settled_cost(
-            self.ledger.prices, self.model, prompt_tokens, completion_tokens, cost_usd, model
+            self.ledger.prices,
+            self.model,
+            prompt_tokens,
+            completion_tokens,
+            cost_usd,
+            model,
+            cached_tokens,
+            cache_write_tokens,
         )
         return self._settle(
-            Call(model or self.model, prompt_tokens, completion_tokens, cost_usd, 0)
+            Call(
+                model or self.model,
+                prompt_tokens,
+                completion_tokens,
+                cost_usd,
+                0,
+                cached_tokens=cached_tokens,
+                cache_write_tokens=cache_write_tokens,
+            )
         )
 
     def fail(self, error: BaseException) -> Call:
@@ -400,6 +453,14 @@ def usage_of(response: LLMResult) -> dict[str, Any]:
     cost = usage.get("cost")
     if cost is None:
         cost = next((i["cost"] for i in infos if i.get("cost") is not None), None)
+    details = [m.get("input_token_details") or {} for m in metas]
+    cached = sum(int(d.get("cache_read") or 0) for d in details)
+    written = sum(
+        int(d.get("cache_creation") or 0)
+        + int(d.get("ephemeral_5m_input_tokens") or 0)
+        + int(d.get("ephemeral_1h_input_tokens") or 0)
+        for d in details
+    )
     return {
         "prompt_tokens": sum(int(m.get("input_tokens") or 0) for m in metas)
         or int(usage.get("prompt_tokens") or 0),
@@ -408,6 +469,8 @@ def usage_of(response: LLMResult) -> dict[str, Any]:
         "cost_usd": cost,
         "model": output.get("model_name")
         or next((i["model_name"] for i in infos if "model_name" in i), None),
+        "cached_tokens": cached,
+        "cache_write_tokens": written,
     }
 
 

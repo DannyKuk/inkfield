@@ -132,6 +132,8 @@ class LedgerTracer(LangChainTracer):
                 used["completion_tokens"],
                 used["cost_usd"],
                 used["model"],
+                used["cached_tokens"],
+                used["cache_write_tokens"],
             )
         return super().on_llm_end(response, run_id=run_id, **kwargs)
 

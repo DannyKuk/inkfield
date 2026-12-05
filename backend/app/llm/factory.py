@@ -1,13 +1,17 @@
 """One factory for LangChain chat models: `make_llm()` reads the provider from settings."""
 
+from functools import cached_property
+from types import ModuleType
 from typing import Any
 
+import anthropic
 import httpx
+import httpx2
 from langchain_anthropic import ChatAnthropic
 from langchain_core.language_models import BaseChatModel
 from langchain_core.runnables import Runnable
 from langchain_openai import ChatOpenAI
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.llm.claude_cli import ClaudeCliChat, run_claude
 from app.llm.cost import CancelSafe, CostCallback, RunLedger
@@ -39,19 +43,19 @@ def _cassette(s: Settings) -> Cassette:
     return Cassette(s.recordings_dir, [k.get_secret_value() for k in keys if k])
 
 
-def _http_clients(s: Settings) -> dict[str, Any]:
+def _http_clients(s: Settings, lib: ModuleType = httpx) -> dict[str, Any]:
     """`http_client` kwargs that record or replay the calls (none in live mode)."""
     if s.model_mode == "live":
         return {}
     cassette = _cassette(s)
     if s.model_mode == "replay":
         return {
-            "http_client": httpx.Client(transport=replay_transport(cassette)),
-            "http_async_client": httpx.AsyncClient(transport=async_replay_transport(cassette)),
+            "http_client": lib.Client(transport=replay_transport(cassette, lib)),
+            "http_async_client": lib.AsyncClient(transport=async_replay_transport(cassette, lib)),
         }
     return {
-        "http_client": httpx.Client(transport=record_transport(cassette)),
-        "http_async_client": httpx.AsyncClient(transport=async_record_transport(cassette)),
+        "http_client": lib.Client(transport=record_transport(cassette, lib=lib)),
+        "http_async_client": lib.AsyncClient(transport=async_record_transport(cassette, lib=lib)),
     }
 
 
@@ -68,24 +72,71 @@ class MeteredChatOpenAI(CancelSafe, ChatOpenAI):
         return generation
 
 
+CACHE_MARK = {"type": "ephemeral"}
+
+
+def _mark(content: Any) -> Any:
+    """`content` with a cache mark on its last block; a string becomes one text block."""
+    if isinstance(content, str):
+        return [{"type": "text", "text": content, "cache_control": CACHE_MARK}]
+    if isinstance(content, list) and content and isinstance(content[-1], dict):
+        return [*content[:-1], {**content[-1], "cache_control": CACHE_MARK}]
+    return content
+
+
+def mark_cache_points(payload: dict[str, Any]) -> dict[str, Any]:
+    """Cache marks on the end of the system prompt and of the last message (the repeated part)."""
+    if payload.get("system"):
+        payload["system"] = _mark(payload["system"])
+    messages = payload.get("messages")
+    if messages:
+        messages[-1] = {**messages[-1], "content": _mark(messages[-1]["content"])}
+    return payload
+
+
 class MeteredChatAnthropic(CancelSafe, ChatAnthropic):
-    """ChatAnthropic whose cancelled calls settle their cost ticket."""
+    """ChatAnthropic that caches the repeated prompt, settles cancelled calls, and can record."""
+
+    http_client: Any = Field(default=None, exclude=True)
+    http_async_client: Any = Field(default=None, exclude=True)
+
+    def _get_request_payload(self, *args: Any, **kwargs: Any) -> dict:
+        return mark_cache_points(super()._get_request_payload(*args, **kwargs))
+
+    @cached_property
+    def _client(self) -> anthropic.Client:  # type: ignore[override]
+        if self.http_client is None:
+            return super()._client
+        return anthropic.Client(**self._client_params, http_client=self.http_client)
+
+    @cached_property
+    def _async_client(self) -> anthropic.AsyncClient:  # type: ignore[override]
+        if self.http_async_client is None:
+            return super()._async_client
+        return anthropic.AsyncClient(**self._client_params, http_client=self.http_async_client)
 
 
 def make_llm(
-    settings: Settings | None = None, *, ledger: RunLedger | None, **kwargs: Any
+    settings: Settings | None = None,
+    *,
+    ledger: RunLedger | None,
+    provider: str | None = None,
+    model: str | None = None,
+    **kwargs: Any,
 ) -> BaseChatModel:
-    """Chat model for the configured provider; `ledger` is `ledger_for(run_id)` or None."""
+    """Chat model for the configured provider and model; `provider` and `model` override them for
+    this call. `ledger` is `ledger_for(run_id)` or None."""
     s = settings or get_settings()
+    overrides = {k: v for k, v in (("llm_provider", provider), ("model", model)) if v}
+    if overrides:
+        s = s.model_copy(update=overrides)
     if ledger is not None:
         free = s.llm_provider in ("lmstudio", "claude-cli")
         kwargs["callbacks"] = [*kwargs.get("callbacks", []), CostCallback(ledger, free=free)]
     replay = s.model_mode == "replay"
-    if s.model_mode != "live" and s.llm_provider == "anthropic":
-        raise ProviderRefused("record and replay cover openrouter, lmstudio and claude-cli")
 
-    def args(**defaults: Any) -> dict[str, Any]:
-        merged = {**defaults, **_http_clients(s), **kwargs}
+    def args(lib: ModuleType = httpx, **defaults: Any) -> dict[str, Any]:
+        merged = {**defaults, **_http_clients(s, lib), **kwargs}
         if "extra_body" in defaults and "extra_body" in kwargs:
             merged["extra_body"] = {**defaults["extra_body"], **kwargs["extra_body"]}
         return merged
@@ -108,8 +159,11 @@ def make_llm(
         case "anthropic":
             return MeteredChatAnthropic(
                 **args(
+                    httpx2,  # the Anthropic SDK runs on httpx2
                     model=s.model,  # `model_name` is an alias that would beat a `model=` override
-                    api_key=_key(s.anthropic_api_key, "ANTHROPIC_API_KEY"),
+                    api_key=(
+                        "replay" if replay else _key(s.anthropic_api_key, "ANTHROPIC_API_KEY")
+                    ),
                     max_retries=0,
                 )
             )  # type: ignore[call-arg]

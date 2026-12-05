@@ -11,7 +11,7 @@ import pytest
 from langchain_core.messages import HumanMessage
 from pydantic import BaseModel
 
-from app.llm import ProviderRefused, make_llm, structured
+from app.llm import make_llm, structured
 from app.llm.claude_cli import ClaudeCliChat
 from app.llm.recording import (
     Cassette,
@@ -258,8 +258,14 @@ def test_record_through_make_llm_keeps_the_configured_key_out_of_the_file(tmp_pa
     assert SECRET not in file.read_text()
 
 
-def test_replay_needs_no_key_and_anthropic_is_refused(tmp_path):
+def test_replay_needs_no_key_for_any_provider(tmp_path):
     assert replaying_llm(tmp_path).openai_api_key.get_secret_value() == "replay"
-    for mode in ("record", "replay"):
-        with pytest.raises(ProviderRefused):
-            make_llm(settings(llm_provider="anthropic", model_mode=mode), ledger=None)
+    for provider in ("anthropic", "lmstudio"):
+        cfg = settings(
+            llm_provider=provider,
+            model_mode="replay",
+            recordings_dir=tmp_path,
+            openrouter_api_key=None,
+            anthropic_api_key=None,
+        )
+        assert make_llm(cfg, ledger=None) is not None

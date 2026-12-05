@@ -388,17 +388,17 @@ def _uncut(
 
 
 def _reach_in(index: Index, near: np.ndarray, u: Point, v: Point, strip: tuple) -> list[tuple]:
-    """The s-ranges where the edges of the `near` obstacles reach more than `CUT_M` into the
-    strip, each widened by its radius (`_clip` on every edge at once, the same sums in order), or
-    a cover's body is in the band `CUT_M` or more from both faces. A fence stands as drawn:
-    nothing of it past its ends."""
+    """The s-ranges where the edges of the `near` obstacles reach `CUT_M` or more into the strip
+    (exactly `CUT_M` within float noise), each widened by its radius (`_clip` on every edge at
+    once, the same sums in order), or a cover's body is in the band `CUT_M` or more from both
+    faces. A fence stands as drawn: nothing of it past its ends."""
     s0, s1, lo, hi = strip
     own, e, r = index.solid_table
     keep = near[own]
     e, r = e[keep], r[keep]
     sa, la = e[:, 0] * u[0] + e[:, 1] * u[1], e[:, 0] * v[0] + e[:, 1] * v[1]
     sb, lb = e[:, 2] * u[0] + e[:, 3] * u[1], e[:, 2] * v[0] + e[:, 3] * v[1]
-    low, high = lo + CUT_M - r, hi - CUT_M + r
+    low, high = lo + CUT_M - r - EDGE_TOLERANCE_M, hi - CUT_M + r + EDGE_TOLERANCE_M
     flat = la == lb
     with np.errstate(divide="ignore", invalid="ignore"):  # a flat edge's t is unused
         ta, tb = (low - la) / (lb - la), (high - la) / (lb - la)
@@ -445,7 +445,7 @@ def _polygon_ids(index: Index) -> np.ndarray:
 
 def _in_front(edges: list[Edge], side: Edge, u: Point, v: Point, floor: float) -> list[tuple]:
     """The s-ranges where another centre line of the side's own wall (a fence along it) stands
-    more than `CUT_M` nearer the strip's floor than the side's line: the face there is its."""
+    `CUT_M` or more nearer the strip's floor than the side's line: the face there is its."""
     sa, la = side[0] * u[0] + side[1] * u[1], side[0] * v[0] + side[1] * v[1]
     sb, lb = side[2] * u[0] + side[3] * u[1], side[2] * v[0] + side[3] * v[1]
     if abs(sb - sa) < 1e-9:
@@ -457,7 +457,7 @@ def _in_front(edges: list[Edge], side: Edge, u: Point, v: Point, floor: float) -
             continue
         ends = [(x * u[0] + y * u[1], x * v[0] + y * v[1]) for x, y in (e[:2], e[2:])]
         ahead = [(s, way * (t - la - (lb - la) * (s - sa) / (sb - sa))) for s, t in ends]
-        part = _clip(*ahead, CUT_M, float("inf"))
+        part = _clip(*ahead, CUT_M - EDGE_TOLERANCE_M, float("inf"))
         if part is None:
             continue
         out.append((min(part), max(part)))
@@ -607,7 +607,7 @@ def _past(chain: Chain, strip: Strip, way: int, index: Index) -> float:
             if abs(fu[0] * u[1] - fu[1] * u[0]) > SAME_WAY:
                 continue
             across = [f[0] * v[0] + f[1] * v[1], f[2] * v[0] + f[3] * v[1]]
-            if min(abs(a - line) for a in across) > 0.15:
+            if min(abs(a - line) for a in across) > 0.15 + EDGE_TOLERANCE_M:
                 continue
             near = min(way * a for a in _along(f, u))
             if near >= start - ROUND and (resume is None or near < resume[0]):
@@ -615,7 +615,7 @@ def _past(chain: Chain, strip: Strip, way: int, index: Index) -> float:
     radius = index.face(n, e).radius
     if resume is None or resume[1] < LANE_M - ROUND:
         return 0.0
-    if resume[0] - start - 2 * radius > SIDE_OPEN_M + ROUND or reach[side] > resume[0]:
+    if rounded(resume[0] - start - 2 * radius) > SIDE_OPEN_M or reach[side] > resume[0]:
         return 0.0  # a wide opening, or the thing behind runs past it (a strip there already)
     run = reach[side] - start
     hi = (lo[0] + way * run * u[0], lo[1] + way * run * u[1])
@@ -661,12 +661,12 @@ def _carries_on(a: Strip, b: Strip, index: Index) -> bool:
         r = index.face(*f_side).radius, index.face(*s_side).radius
         start, stop = f_end + r[0], s_start - r[1]
         if stop > start:
-            if stop - start > SIDE_OPEN_M + ROUND:
+            if rounded(stop - start) > SIDE_OPEN_M:
                 return False  # a wide opening on one side ends the lane
             open_at.append((start, stop))
     if len(open_at) == 2:
         both = min(open_at[0][1], open_at[1][1]) - max(open_at[0][0], open_at[1][0])
-        if both >= CROSS_OPEN_M - ROUND:
+        if rounded(both) >= CROSS_OPEN_M:
             return False  # a cross street: open on both sides for 2 m or more
     return True
 

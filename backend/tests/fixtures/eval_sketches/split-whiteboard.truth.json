@@ -15,96 +15,88 @@
     {
      "kind": "wall",
      "at_m": [
-      12.84,
-      5.72
-     ],
-     "visible_m": 0.26
-    },
-    {
-     "kind": "wall",
-     "at_m": [
-      33.18,
+      33.04,
       5.97
      ],
-     "visible_m": 0.49
+     "visible_m": 0.25
     },
     {
      "kind": "wall",
      "at_m": [
-      62.32,
-      6.08
+      74.09,
+      28.26
      ],
-     "visible_m": 0.36
+     "visible_m": 0.21
     },
     {
      "kind": "wall",
      "at_m": [
-      73.83,
-      41.35
+      73.95,
+      35.1
      ],
-     "visible_m": 0.4
+     "visible_m": 0.3
     },
     {
      "kind": "wall",
      "at_m": [
-      49.03,
-      54.42
+      73.95,
+      39.33
      ],
-     "visible_m": 0.32
+     "visible_m": 0.19
     },
     {
      "kind": "wall",
      "at_m": [
-      24.91,
-      54.37
+      51.13,
+      54.34
      ],
-     "visible_m": 0.53
+     "visible_m": 0.28
     },
     {
      "kind": "wall",
      "at_m": [
-      5.55,
-      39.94
+      24.97,
+      54.31
      ],
-     "visible_m": 0.39
+     "visible_m": 0.33
     },
     {
      "kind": "wall",
      "at_m": [
-      5.98,
-      10.58
+      5.76,
+      41.85
      ],
-     "visible_m": 0.43
-    },
-    {
-     "kind": "wall",
-     "at_m": [
-      39.94,
-      44.7
-     ],
-     "visible_m": 0.49
+     "visible_m": 0.27
     },
     {
      "kind": "cover",
      "at_m": [
-      23.74,
-      27.81
+      22.06,
+      30.32
      ],
-     "visible_m": 0.23
+     "visible_m": 0.15
     },
     {
      "kind": "cover",
      "at_m": [
-      19.68,
-      15.38
+      55.65,
+      32.18
      ],
-     "visible_m": 0.2
+     "visible_m": 0.11
+    },
+    {
+     "kind": "cover",
+     "at_m": [
+      54.53,
+      44.18
+     ],
+     "visible_m": 0.17
     }
    ],
    "rate_per_m_of_wall": 0.03,
    "visible_m_walls": [
     0.15,
-    0.55
+    0.345
    ],
    "visible_m_covers": [
     0.1,
@@ -117,6 +109,15 @@
   "light": null
  },
  "base_tilt_deg": -0.59,
+ "scale": {
+  "min": 0.848,
+  "max": 0.931,
+  "unit": "image m per map m"
+ },
+ "pen": {
+  "max_offset_m": 0.432,
+  "cap_m": 0.5
+ },
  "transform": {
   "map_to_image_px": [
    [

@@ -12,7 +12,7 @@ import io
 import json
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
-from math import cos, hypot, pi, radians, sin
+from math import cos, hypot, pi, radians, sin, sqrt
 from pathlib import Path
 
 import cv2
@@ -26,10 +26,12 @@ from scripts.eval_sketch_layouts import (
     LETTER_BOX_M,
     LETTER_CLEAR_M,
     all_layouts,
+    box_distance,
     cover_clearance,
     letter_clearance,
     narrowest_opening,
     stroke_points,
+    wall_joints,
 )
 
 OUT = ms.FIXTURES / "eval_sketches"
@@ -108,8 +110,13 @@ GAP_RATE_PER_M = 0.03  # skips per metre of wall
 GAP_COVER_SHARE = 0.35  # of covers get one skip
 GAP_VISIBLE_M = (0.15, 0.55)  # the empty stretch between inks, walls
 GAP_COVER_VISIBLE_M = (0.1, 0.25)
-GAP_EDGE_M = 1.2  # no skip this close to a corner or a stroke end
-ROTATION_DEG = (5.0, 15.0)
+GAP_EDGE_M = 1.2  # no skip centre this close to a corner, a joint, a stroke end or a letter
+GAP_BRIDGE_M = 1.0  # a skip with its pen width stays under this in the image, so it reads as closed
+GAP_SCALE_MAX = 1.05  # the most an image metre per map metre can be, for sizing a skip
+DRIFT_CAP_M = 0.3  # hand drift never takes a stroke further than this from its line
+JITTER_CAP_M = 0.2  # nor a corner of it; together under the match rule's 0.8 m with a margin
+ROTATION_DEG = (4.0, 10.0)
+SCALE_MIN = 0.75  # image metres per map metre, the smallest framing the keys are sized for
 # What the reader's size rule needs in the image, with a margin (it cuts at 0.09 of the width).
 LOW_MAX, FULL_MIN, FULL_MAX, LETTER_MAX = 0.08, 0.10, 0.24, 0.055
 
@@ -136,8 +143,14 @@ def specs() -> list[Spec]:
 # ----- the pen with distortions -------------------------------------------------------------------
 
 
-def cuts(xy, vertices, k, rng, visible_m, width_m, count, log, origin, kind) -> list[np.ndarray]:
-    """The path split where the pen skipped: away from corners and ends, and from each other."""
+def gap_visible(kind, style) -> tuple[float, float]:
+    """The empty stretch between inks a skip may leave, kept under the reader's bridge."""
+    lo, hi = GAP_VISIBLE_M if kind == "wall" else GAP_COVER_VISIBLE_M
+    return lo, min(hi, 0.95 * GAP_BRIDGE_M / GAP_SCALE_MAX - style["width_m"])
+
+
+def cuts(xy, vertices, k, rng, visible_m, width_m, count, log, origin, kind, far) -> list:
+    """The path split where the pen skipped: clear of corners, ends, joints, letters, each other."""
     n, edge, taken = len(xy), GAP_EDGE_M * k, []
     for _ in range(count):
         length = (rng.uniform(*visible_m) + width_m) * k
@@ -148,6 +161,7 @@ def cuts(xy, vertices, k, rng, visible_m, width_m, count, log, origin, kind) -> 
                 else -1
             )
             ok = c > 0 and all(abs(c - v) > edge + length / 2 for v in vertices)
+            ok = ok and far((xy[int(c)] - np.array(origin)) / k, GAP_EDGE_M + length / k / 2)
             if ok and all(abs(c - t) > 2 * k + length for t, _ in taken):
                 taken.append((c, length))
                 break
@@ -167,6 +181,16 @@ def cuts(xy, vertices, k, rng, visible_m, width_m, count, log, origin, kind) -> 
     return [p for p in pieces if len(p) > 1]
 
 
+def offset_from(xy, line, origin, k) -> float:
+    """The furthest the drawn path lies from the intended polyline, in map metres."""
+    p = (xy - np.array(origin)) / k
+    a, b = np.asarray(line[:-1], float), np.asarray(line[1:], float)
+    ab = b - a
+    t = ((p[:, None, :] - a) * ab).sum(-1) / np.maximum((ab * ab).sum(-1), 1e-12)
+    foot = a + np.clip(t, 0, 1)[..., None] * ab
+    return float(np.hypot(*(p[:, None, :] - foot).transpose(2, 0, 1)).min(1).max())
+
+
 def ink_strokes(pen, lay, origin, style, noise, gaps, rng, log) -> None:
     """The map's strokes in a medium's pen, pushed around by the noise level, with skips."""
     k = pen.k
@@ -176,27 +200,44 @@ def ink_strokes(pen, lay, origin, style, noise, gaps, rng, log) -> None:
     var = min(style["width_var"] + 0.3 * noise, 0.42)  # beyond this a width can go negative
     lo, hi = style["dens"]
     dens = (max(lo - 0.25 * noise, 0.35), hi)
+    joints = np.array(wall_joints(lay))
+    markers = list(lay["markers"].values())
+
+    def far(p, margin) -> bool:
+        return all(box_distance(p, m) >= margin for m in markers) and (
+            np.hypot(*(joints - p).T).min() >= margin
+        )
+
+    worst = 0.0
     for s in ms.drawn(lay):
         letter = s["kind"] == "letter"
         pts = [np.array(p) + rng.normal(0, jitter * (0.35 if letter else 1), 2) for p in s["pts"]]
+        pts = [
+            np.array(p0) + ms.soft_cap((p - p0)[None], JITTER_CAP_M)[0]
+            for p0, p in zip(s["pts"], pts, strict=True)
+        ]
         if s.get("round"):
             pts = ms.smooth_polyline(pts, 10)
         elif s["closed"]:
-            pts = np.array(list(pts[:-1]) + [pts[0] + (pts[1] - pts[0]) * 0.07])
+            pts = np.array(list(pts[:-1]) + [pts[0], pts[0] + (pts[1] - pts[0]) * 0.07])
         else:
             pts = np.array(pts)
         w = style["letter_m"] if letter else style["width_m"]
-        xy = pen.path(pts, origin, wobble * (0.5 if letter else 1.0), tremor)
+        xy = pen.path(pts, origin, wobble * (0.5 if letter else 1.0), tremor, cap_m=DRIFT_CAP_M)
+        if not letter:
+            worst = max(worst, offset_from(xy, s["pts"], origin, k))
         pieces = [xy]
         if gaps and not letter:
             vertices = np.cumsum(np.r_[0, np.hypot(*np.diff(pts * k, axis=0).T)])
+            vis = gap_visible(s["kind"], style)
             if s["kind"] == "wall":
-                count, vis = int(rng.poisson(GAP_RATE_PER_M * len(xy) / k)), GAP_VISIBLE_M
+                count = int(rng.poisson(GAP_RATE_PER_M * len(xy) / k))
             else:
-                count, vis = int(rng.random() < GAP_COVER_SHARE), GAP_COVER_VISIBLE_M
-            pieces = cuts(xy, vertices, k, rng, vis, w, count, log, origin, s["kind"])
+                count = int(rng.random() < GAP_COVER_SHARE)
+            pieces = cuts(xy, vertices, k, rng, vis, w, count, log, origin, s["kind"], far)
         for piece in pieces:
             pen.stroke(piece, w, dens, style["taper"], style["pool"], var)
+    log.append({"kind": "offset", "max_m": round(worst, 3)})
 
 
 def specks(pen, lay, origin, noise, rng, log) -> None:
@@ -250,14 +291,16 @@ def flat_page(lay, spec, style, noise, gaps, rng, log) -> tuple[np.ndarray, floa
     return paint(pen, bg, (0, 0, 0), hard=True), k, origin
 
 
-def fit_quad(quad, deg, margin=12.0) -> np.ndarray:
-    """Turn a quad about its centre, shrink it to lie inside the image, put it in the middle."""
+def fit_quad(quad, deg, inner=1.0, margin=12.0) -> np.ndarray:
+    """Turn a quad about its centre, shrink it so its middle `inner` share lies inside the image.
+
+    The page edge outside that share may be cropped, as a photo crops a sheet's margin."""
     q = np.array(quad, float)
     c = q.mean(0)
     r = radians(deg)
     rot = np.array([[cos(r), -sin(r)], [sin(r), cos(r)]])
     q = (q - c) @ rot.T
-    size = q.max(0) - q.min(0)
+    size = (q.max(0) - q.min(0)) * inner
     s = min(1.0, (W - 2 * margin) / size[0], (H - 2 * margin) / size[1])
     q = q * s
     return q - (q.max(0) + q.min(0)) / 2 + np.array([W / 2, H / 2])
@@ -340,7 +383,7 @@ def render(spec: Spec) -> tuple[np.ndarray, dict]:
                 )
                 + jit
             )
-            dst = fit_quad(quad, deg + base_tilt)
+            dst = fit_quad(quad, deg + base_tilt, style["fit"])
             sheet, m = warp(page, src, dst, (W, H), cv2.BORDER_CONSTANT)
             mask = cv2.warpPerspective(
                 np.ones((H, W), np.float32), m, (W, H), flags=cv2.INTER_LINEAR
@@ -351,7 +394,7 @@ def render(spec: Spec) -> tuple[np.ndarray, dict]:
             img = table * (1 - mask[..., None]) + sheet * mask[..., None]
             img = lens(img, rng, light, strength=0.5, glare=False)
         else:
-            dst = fit_quad(src, deg)
+            dst = fit_quad(src, deg, style["fit"])
             img, m = warp(page, src, dst, (W, H), cv2.BORDER_CONSTANT)
             if light:
                 img = img * shade_field(rng, light)[..., None]
@@ -421,9 +464,14 @@ def describe(spec, lay, style, to_px, k, d) -> dict:
         "markers": {key: metres(v) for key, v in lay["markers"].items()},
     }
     Layout.model_validate(image)
+    lo, hi = scale_range(px)
+    assert lo >= SCALE_MIN, f"{spec.id} is framed at {lo:.3f} of the map's scale"
     legible(lay, style, to_px, px, sc)
+    pen_offset = next(x["max_m"] for x in d["log"] if x["kind"] == "offset")
+    assert pen_offset * hi <= 0.5, f"{spec.id} drifts {pen_offset} m from its lines"
     names = dict(zip(("noise", "gaps", "rotation", "light"), d["has"], strict=True))
     skips = [x for x in d["log"] if x["kind"] in ("wall", "cover")]
+    walls_vis, covers_vis = gap_visible("wall", style), gap_visible("cover", style)
     distortions = {
         "noise": {
             "level": round(d["noise"], 3),
@@ -434,8 +482,8 @@ def describe(spec, lay, style, to_px, k, d) -> dict:
         "gaps": {
             "skips": skips,
             "rate_per_m_of_wall": GAP_RATE_PER_M,
-            "visible_m_walls": list(GAP_VISIBLE_M),
-            "visible_m_covers": list(GAP_COVER_VISIBLE_M),
+            "visible_m_walls": [round(v, 3) for v in walls_vis],
+            "visible_m_covers": [round(v, 3) for v in covers_vis],
             "edge_clear_m": GAP_EDGE_M,
             "narrowest_real_opening_m": narrowest_opening(lay),
         }
@@ -453,6 +501,8 @@ def describe(spec, lay, style, to_px, k, d) -> dict:
         "size_px": [W, H],
         "distortions": distortions,
         "base_tilt_deg": round(d["base_tilt"], 2),
+        "scale": {"min": round(lo, 3), "max": round(hi, 3), "unit": "image m per map m"},
+        "pen": {"max_offset_m": pen_offset, "cap_m": DRIFT_CAP_M + JITTER_CAP_M},
         "transform": {
             "map_to_image_px": [[round(float(v), 6) for v in row] for row in (to_px)],
             "note": "homogeneous, cv2 pixel centres; image metres = (px + 0.5) * 80 / width",
@@ -460,6 +510,17 @@ def describe(spec, lay, style, to_px, k, d) -> dict:
         "truth_map": lay,
         "truth_image": image,
     }
+
+
+def scale_range(px) -> tuple[float, float]:
+    """The least and most image metres per map metre over the map's frame (the photo's framing)."""
+    xs, ys = np.linspace(0, FRAME_M, 9), np.linspace(0, 60.0, 7)
+    out, e = [], 0.01
+    for x in xs:
+        for y in ys:
+            j = np.stack([(px((x + e, y)) - px((x - e, y))), px((x, y + e)) - px((x, y - e))], 1)
+            out.append(sqrt(abs(np.linalg.det(j / (2 * e)))) * FRAME_M / W)
+    return min(out), max(out)
 
 
 def legible(lay, style, to_px, px, sc) -> None:

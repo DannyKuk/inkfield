@@ -229,3 +229,35 @@ def cover_clearance(lay: dict) -> float:
                 if j != i:
                     worst = min(worst, min(_seg_dist(p, a, b) for a, b in other))
     return worst
+
+
+def _crossing(a, b, c, d) -> tuple[float, float] | None:
+    """Where segments ab and cd cross (not just touch at an end), or None."""
+    r, s = (b[0] - a[0], b[1] - a[1]), (d[0] - c[0], d[1] - c[1])
+    den = r[0] * s[1] - r[1] * s[0]
+    if abs(den) < 1e-9:
+        return None
+    t = ((c[0] - a[0]) * s[1] - (c[1] - a[1]) * s[0]) / den
+    u = ((c[0] - a[0]) * r[1] - (c[1] - a[1]) * r[0]) / den
+    if 0 < t < 1 and 0 < u < 1:
+        return (a[0] + t * r[0], a[1] + t * r[1])
+    return None
+
+
+def wall_joints(lay: dict) -> list[tuple[float, float]]:
+    """Every wall end and corner, and every place two walls cross: where a pen stroke is joined."""
+    walls = [(tuple(w["a"]), tuple(w["b"])) for w in lay["walls"]]
+    pts = [p for w in walls for p in w]
+    for i, (a, b) in enumerate(walls):
+        for c, d in walls[i + 1 :]:
+            x = _crossing(a, b, c, d)
+            if x:
+                pts.append(x)
+    return pts
+
+
+def box_distance(p, centre) -> float:
+    """How far a point is from a letter's box (0 inside it)."""
+    dx = max(abs(p[0] - centre[0]) - LETTER_BOX_M[0] / 2, 0.0)
+    dy = max(abs(p[1] - centre[1]) - LETTER_BOX_M[1] / 2, 0.0)
+    return hypot(dx, dy)

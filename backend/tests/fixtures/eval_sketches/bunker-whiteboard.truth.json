@@ -15,6 +15,15 @@
   "light": null
  },
  "base_tilt_deg": -0.21,
+ "scale": {
+  "min": 0.848,
+  "max": 0.931,
+  "unit": "image m per map m"
+ },
+ "pen": {
+  "max_offset_m": 0.406,
+  "cap_m": 0.5
+ },
  "transform": {
   "map_to_image_px": [
    [

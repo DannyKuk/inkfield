@@ -15,96 +15,72 @@
     {
      "kind": "wall",
      "at_m": [
-      11.39,
-      6.26
+      11.38,
+      6.21
      ],
-     "visible_m": 0.53
+     "visible_m": 0.34
     },
     {
      "kind": "wall",
      "at_m": [
-      73.54,
+      73.64,
       12.19
      ],
-     "visible_m": 0.41
+     "visible_m": 0.28
     },
     {
      "kind": "wall",
      "at_m": [
-      73.68,
-      27.5
+      6.02,
+      26.18
      ],
-     "visible_m": 0.48
+     "visible_m": 0.19
     },
     {
      "kind": "wall",
      "at_m": [
-      64.32,
-      54.02
+      16.34,
+      17.93
      ],
-     "visible_m": 0.25
+     "visible_m": 0.19
     },
     {
      "kind": "wall",
      "at_m": [
-      6.01,
-      26.13
+      16.36,
+      21.36
      ],
-     "visible_m": 0.23
+     "visible_m": 0.32
     },
     {
      "kind": "wall",
      "at_m": [
-      36.54,
-      20.91
+      48.23,
+      16.0
      ],
-     "visible_m": 0.5
+     "visible_m": 0.15
     },
     {
      "kind": "wall",
      "at_m": [
-      41.77,
-      20.95
+      34.24,
+      21.19
      ],
-     "visible_m": 0.21
+     "visible_m": 0.34
     },
     {
      "kind": "wall",
      "at_m": [
-      45.37,
-      39.09
+      37.38,
+      21.12
      ],
-     "visible_m": 0.45
-    },
-    {
-     "kind": "wall",
-     "at_m": [
-      23.93,
-      41.59
-     ],
-     "visible_m": 0.41
-    },
-    {
-     "kind": "cover",
-     "at_m": [
-      43.12,
-      28.81
-     ],
-     "visible_m": 0.18
-    },
-    {
-     "kind": "cover",
-     "at_m": [
-      15.14,
-      36.89
-     ],
-     "visible_m": 0.12
+     "visible_m": 0.24
     }
    ],
    "rate_per_m_of_wall": 0.03,
    "visible_m_walls": [
     0.15,
-    0.55
+    0.345
    ],
    "visible_m_covers": [
     0.1,
@@ -117,6 +93,15 @@
   "light": null
  },
  "base_tilt_deg": 0.84,
+ "scale": {
+  "min": 0.848,
+  "max": 0.931,
+  "unit": "image m per map m"
+ },
+ "pen": {
+  "max_offset_m": 0.405,
+  "cap_m": 0.5
+ },
  "transform": {
   "map_to_image_px": [
    [

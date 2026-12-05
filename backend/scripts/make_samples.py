@@ -80,6 +80,12 @@ GLYPH_M = (3.3, 4.0)  # width, height of a letter in metres
 # ----- the pen -----------------------------------------------------------------------------------
 
 
+def soft_cap(d: np.ndarray, cap: float) -> np.ndarray:
+    """Rows of `d` (vectors) shortened smoothly so none is longer than `cap`."""
+    r = np.hypot(d[:, 0], d[:, 1])
+    return d * (cap * np.tanh(r / cap) / np.maximum(r, 1e-9))[:, None]
+
+
 class Pen:
     """Turns metre paths into a hand-drawn ink coverage image (value = ink density 0..255)."""
 
@@ -92,8 +98,10 @@ class Pen:
         noise = gaussian_filter1d(self.rng.standard_normal(n + 2 * pad), corr_px)
         return (noise / noise.std())[pad : pad + n]
 
-    def path(self, pts, origin, wobble_m, tremor_m=0.0, step=1.0) -> np.ndarray:
-        """The dense pixel path of a polyline: resampled, then pushed around by hand drift."""
+    def path(self, pts, origin, wobble_m, tremor_m=0.0, step=1.0, cap_m=None) -> np.ndarray:
+        """The dense pixel path of a polyline: resampled, then pushed around by hand drift.
+
+        `cap_m` softly limits the total drift from the polyline (never more than that)."""
         p = np.array(pts, float) * self.k + np.array(origin, float)
         seg = np.hypot(*np.diff(p, axis=0).T)
         s = np.concatenate([[0], np.cumsum(seg)])
@@ -101,10 +109,13 @@ class Pen:
         t = np.append(t, s[-1])
         xy = np.stack([np.interp(t, s, p[:, 0]), np.interp(t, s, p[:, 1])], 1)
         n = len(t)
+        base = xy
         for amp, corr in ((wobble_m, 7 * self.k), (tremor_m, 0.8 * self.k)):
             if amp > 0:
                 d = np.stack([self.smooth(n, corr), self.smooth(n, corr)], 1) * amp * self.k
                 xy = xy + d
+        if cap_m is not None:
+            xy = base + soft_cap(xy - base, cap_m * self.k)
         return xy
 
     def stroke(self, xy, width_m, dens=(1.0, 1.0), taper=0.0, pool=0.0, width_var=0.12):

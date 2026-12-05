@@ -4,6 +4,20 @@ Whole runs through the graph with real Luna answers, recorded once and replayed 
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
+## Fix-round prompt reordered (#685), all three runs re-recorded 2026-12-05
+
+The fix-round prompt (v7) now puts what stays the same first (limits, instructions, the map) and what changes per round last (`Round N may change ...`, its actions, memory hints, refused fixes), as a second user message, so a provider's prompt cache can reuse the first part. Every request changed, so all three runs and the proposer call were recorded again from their first request, every request live: 47 requests, **$0.034621** (approved about $0.07, cap $0.10; Luna's answers differ from run to run, so rounds and requests do too). The 86 recordings no test asks for any more were deleted and `bot_games.json` was recorded again.
+
+**All three runs meet the goal.** Paper now meets it (before: rule 3 failed after round 4): both spawns move in round 1 (gap 20.1), X moves in round 2 (fair, gap 1.5, rule 9 still fails) and code's own cover card in round 3 meets the goal, gap 2.0. No cover on A finds no safe change in rounds 1 and 2 and adds three low covers in round 3: fair, gap 2.3, no longer on the borderline. X near B moves spawn A, then X 10 m left: fair, gap 4.4, borderline.
+
+| Run | Rounds, cards | Failing must rules at the end | Shares % / gap | Requests | Ledger |
+|---|---|---|---|---|---|
+| Paper | 4 rounds, 3 / 3 / 1 / 0, goal not met → 3 rounds, 1 / 2 / 1, goal met in round 3 | rule 3 → none | 48.1 / 52.4 / 47.9, gap 2.4 → 48.0 / 50.9 / 48.5, gap 2.0 | 32 → 16 | $0.0234 → $0.0104 |
+| No cover on A | 4 rounds, 1 / 0 / 1 / 1, goal met in round 4 (borderline) → 3 rounds, 0 / 0 / 1, goal met in round 3 | none → none | 50.1 / 52.1 / 49.0, gap 2.1 → 47.7 / 51.7 / 48.0, gap 2.3 | 35 → 17 | $0.0243 → $0.0125 |
+| X near B | 2 rounds, 2 / 3 cards, goal met in round 2 → 2 rounds, 2 / 1, goal met in round 2 (borderline) | none → none | gap 1.9 → 4.4 | 17 → 12 | $0.0102 → $0.0079 |
+
+Spend: proposer call 2 requests $0.003767, X near B 12 $0.007917, no cover on A 17 $0.012488, paper 16 $0.010449. Share of the prompt tokens Luna reported as cached, fix-round requests: 75.2% before (86 requests) → 71.0% now (47): OpenRouter already cached the repeated prefix of a tool loop, so Luna's bill does not show a gain; the order is for Anthropic's explicit cache mark.
+
 ## Support walks the flankers' route (#635), all three runs re-recorded 2026-12-04
 
 The bots' support now walks the flankers' route when it is distinct from rush's lane ([rule](../decisions/bots.md#support-takes-its-own-lane-2026-12-04-635-confirmed-by-the-user-2026-12-04)). The bots' numbers in Luna's map text changed from the first request (the spawn A side: X near B 16.1% → 12.7%, no cover on A 11.2% → 11.3%, paper 50.0% unchanged but its kill zones moved), so all three runs were recorded again from their first request, every request live: 84 requests, **$0.057873** (expected 60 requests, $0.0449; Luna's answers differ from run to run, so the number of rounds and requests does too).

@@ -32,9 +32,9 @@ def test_the_recorded_call_replays_with_two_requests_one_tool_call_and_three_pro
     )
     assert out.stopped is None and out.notes == [] and out.refusals == []
     assert (out.model_calls, out.tool_calls, len(out.proposals)) == (2, 1, 3)
-    assert out.cost_usd == pytest.approx(0.00571151)
+    assert out.cost_usd == pytest.approx(0.003766635)
     calls = ledger_for("record", settings).store.calls("record")
     assert [c.tag for c in calls] == [round_tag(1)] * 2
-    assert sum(c.cost_usd for c in calls) == pytest.approx(0.00571151)
+    assert sum(c.cost_usd for c in calls) == pytest.approx(0.003766635)
     kinds = {a.action for p in out.proposals for a in p.actions}
     assert kinds <= set(ROUND_KINDS[1])

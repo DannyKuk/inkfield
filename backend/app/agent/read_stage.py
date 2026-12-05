@@ -239,7 +239,9 @@ def _writing(p: _Pass) -> dict[str, Any] | None:
     found = p.reading.pixels.writing if p.reading.pixels is not None else []
     for i, line in enumerate(found):
         if line.inside and f"writing:{i}" not in p.answers:
-            image = _boxed_image(p.reading, line.box, WRITING_PAD * line.box[3], WRITING_PX)
+            _, _, w, h = line.box
+            pad = max(WRITING_PAD * h, (WRITING_PX - w) / 2)  # a short line: sketch to full width
+            image = _boxed_image(p.reading, line.box, pad, WRITING_PX)
             options = [{"id": k, "label": label} for k, label in WRITING_OPTIONS.items()]
             extra = {"image": image} if image else {}
             return _ask(f"writing:{i}", WRITING_QUESTION, options, kind="writing", **extra)

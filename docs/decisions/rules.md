@@ -239,14 +239,14 @@ Not taken: *4.05 m joins* (what `> 4.05` meant) reads 4.05 down where every othe
 | `cut-wall` moved | a 0.6 m strip between two walls; a third wall drawn on from x 21.8, its face exactly 0.05 m into the strip; 1101 places | cut at 844, not cut at 257 | cut at 1101 | |
 | s111 | a wall end exactly 0.05 m into a strip of no length | kept; 11 | cut away; 11 | exactly 0.05 cuts |
 | i161 | a cover edge exactly 0.05 m into a strip | cut; 14 | cut; 14 | |
-| `fence-ahead-0.05` | a 1.6 m hall (y 5-7) with a 10 m fence along its top wall, its face exactly 0.05 m nearer the floor than the wall's line (the float sum falls just under 0.05 at y 5.0) | not cut: 3 strips | cut: 4 strips | exactly 0.05 cuts |
+| `fence-ahead-0.05` | a 1.6 m hall (y 5-7) with a 10 m fence along its top wall, its face exactly 0.05 m nearer the floor than the wall's line (the float sum falls just under 0.05 at y 5.0) | not cut: 3 strips, in all 16 variants | cut: 4 strips | exactly 0.05 cuts |
 | `fence-ahead` 0.04 / 0.06, 0.1 | the same, other distances | not cut / cut | the same | neighbours stay |
-| `past-opening-4.05` | the row's crate behind a door wall that resumes after an opening 4.05 m clear | `_past` runs on (a long lane) | does not (a short one) | 4.05 reads 4.1 |
+| `past-opening-4.05` | the row's crate behind a door wall that resumes after an opening 4.05 m clear | `_past` runs on (a long lane), in all 16 variants | does not (a short one) | 4.05 reads 4.1 |
 | `past-opening` 4.0, 4.04 / 4.06, 4.1 | the same, other widths | runs on / does not | the same | neighbours stay |
-| `cut-13.25` moved | a low cover over a full one, its top edge exactly 0.05 m into a 0.6 m strip under a wall; 1101 places | cut at 1096, through at 5 | cut at 1101 | |
+| `cut-13.25` moved | a low cover over a full one, its top edge exactly 0.05 m into a 0.6 m strip under a wall; 1101 places | cut at 1101 (since #523: the body decides it; 1096 before) | cut at 1101 | |
 | `cut-13.24` / `cut-13.26` | the same, 0.04 / 0.06 m in | not cut / cut | the same | 0.04 is #523 |
 
-**Drawn maps that change** (lanes, never a count or a marker): s670, s685 and s111 as above; r612 and i612 move a strip end by under 1e-6 m. Unchanged: the 4 samples, the 292 cases rows, the city, open, dense, walls and band cap maps, 1500 loose outlines, and the other random, snapped and markers-inside maps (750 each). Rule 9 on band 8.38 → 8.41 s, the whole check on band 14.32 → 14.23 s (medians of 6 runs, main and after alternating under the machine-wide lock): no change.
+**Drawn maps that change** (lanes, never a count or a marker): s670, s685 and s111 as above; r612 and i612 move a strip end by under 1e-6 m. Unchanged: the 4 samples, the 292 cases rows, the city, open, dense, walls and band cap maps, 1500 loose outlines, and the other random, snapped and markers-inside maps (750 each). Rule 9 on band 8.58 → 8.60 s, the whole check on band 14.41 → 14.33 s (medians of 6 runs, main with #523 and after alternating under the machine-wide lock; limit 20 s): no change.
 
 **Tests:** `test_rule9_exact_limits.py`: the hand cases above (the `fence-ahead` and `past-opening` rows fail with `_in_front`'s or `_past`'s slack reverted), each turned, reversed, shifted and nudged; the moved drawings at the places main read wrong and one it read right; s670, s685 and s111's lanes, and those maps and i612 nudged. The rule 9 cases table and every other rule 9 test unchanged.
 

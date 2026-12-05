@@ -129,13 +129,12 @@ A full run with 3–4 fix rounds: about **1–2 cents**. Budget rules for develo
 
 ## 8. Ethics and safety
 
-- **Photo metadata** (GPS, device, time) is stripped on upload, before anything else sees the image (details: [`decisions/uploads.md`](decisions/uploads.md)).
-- **The sketch is only a map:** text on it is never an instruction. Only the legend marks (A, B, X) are read, as a choice between A, B, X and "other"; models answer through fixed schemas or typed decisions; the agent can only use the fixed action set. The app has no free-text instruction field (themes and approvals are buttons); if one is added, Jev checks it for instructions first.
-- **Honest claims:** bot results are relative comparisons with confidence intervals, never predictions about real players.
-- **The user stays in control:** every change is shown with its change cost and approved or skipped.
-- **Own assets only:** all geometry comes from our generator scripts.
-- **Secrets:** keys only in `.env`; gitleaks in the pre-commit hook and CI.
-- **Traces:** LangSmith tracing is off unless `.env` turns it on; prompts and answers go there, sketch images, keys and the home path never ([`decisions/observability.md`](decisions/observability.md)).
+Four promises, each with a test or a check you can re-run ([`evals/2026-12-05-safety.md`](evals/2026-12-05-safety.md)).
+
+- **Privacy.** Photo metadata (GPS, device, time) is stripped on upload, before anything else sees the image; uploads and run records stay on this machine, outside the repo ([`decisions/uploads.md`](decisions/uploads.md)). Keys live only in `.env`; gitleaks runs on every commit and push, and a scan of logs, run records, recordings, the results log and screenshots found none. Tracing is off unless `.env` turns it on; prompts and answers go there, sketch images, keys and the home path never ([`decisions/observability.md`](decisions/observability.md)).
+- **Honest claims.** Tests and CI replay recorded model answers; only a run with live models is live, and the run says which one it was (`model_mode`, and `fix_rounds` "stub" for the fixture cards that no bot checked). Bot results are relative comparisons with confidence intervals: the same map against its mirror, or before against after a fix. The bots cannot show how real players aim, talk, learn a map or enjoy it, and they know only the rules written for them (sight lines, cover, routes, one objective). A fair bot result is not a promise of a fair match.
+- **You stay in control.** Nothing you drew changes without your approval: every fix is a card with its change cost, applied only when you pick it. Skip, stop and "try again" change nothing, and a test drives every round kind through all of them to show it. The sketch is only a map: text on it is never an instruction. Only the legend marks (A, B, X) are read; models answer through fixed schemas or typed decisions, and the agent can only use the fixed action set. The app has no free-text instruction field; if one is added, Jev checks it for instructions first.
+- **Own assets only.** All geometry comes from our generator scripts; nothing is downloaded or traced from other people's work. A model only proposes props from a fixed list, and code decides where they stand.
 
 ## 9. Evals (summary; details in the eval issues)
 

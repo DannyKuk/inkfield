@@ -1235,7 +1235,7 @@ def test_crates_curved_walls_and_hatching_read_as_before(name: str, monkeypatch)
     """Box sides, round walls and hatch lines are not letters: nothing is split off."""
     page = _white(SAME_WITHOUT_SPLIT[name])
     reading = read_sketch(page)
-    monkeypatch.setattr(sketch, "split_letters", lambda part, width, eps: [(part, False)])
+    monkeypatch.setattr(sketch, "split_letters", lambda part, *args: [(part, False)])
     plain = read_sketch(page)
     assert reading.walls == plain.walls and reading.covers == plain.covers
     assert reading.marker_candidates == plain.marker_candidates
@@ -1249,13 +1249,13 @@ def test_a_letter_on_a_short_wall_is_cut_out_with_it() -> None:
     assert cutout.box_px[2] == 140 and reading.marker_candidates == []
 
 
-def _grid(page: np.ndarray) -> None:
-    """A frame with an 80 x 50 grid of 1 to 3 px lines: thousands of stroke pieces."""
-    _box(page, 300, 200, 800, 500)
-    for i in range(80):
-        cv2.line(page, (300 + 10 * i, 200), (300 + 10 * i, 700), 0, 1 + i % 3)
+def _grid(page: np.ndarray, x: int = 300, w: int = 800) -> None:
+    """A frame with a grid of 1 to 3 px lines 10 px apart (80 x 50): thousands of stroke pieces."""
+    _box(page, x, 200, w, 500)
+    for i in range(w // 10):
+        cv2.line(page, (x + 10 * i, 200), (x + 10 * i, 700), 0, 1 + i % 3)
     for j in range(50):
-        cv2.line(page, (300, 200 + 10 * j), (1100, 200 + 10 * j), 0, 1 + j % 3)
+        cv2.line(page, (x, 200 + 10 * j), (x + w, 200 + 10 * j), 0, 1 + j % 3)
 
 
 def test_a_dense_grid_is_read_in_time() -> None:
@@ -1263,6 +1263,15 @@ def test_a_dense_grid_is_read_in_time() -> None:
     seconds, _ = best_cpu_seconds(read_sketch, lambda: page, runs=3)
     print(f"dense grid read in {seconds * 1000:.0f} ms CPU")
     assert seconds < 240 * reference_seconds()  # idle: about 100x to 130x, loaded up to 150x
+
+
+@pytest.mark.parametrize("frame_w", [1300, 1400])
+def test_a_dense_grid_that_fills_the_photo_is_read_in_time(frame_w: int) -> None:
+    """In a map that fills the photo both wall run lengths are tried: the runs are traced once."""
+    page = _white(lambda p: _grid(p, 750 - frame_w // 2, frame_w))
+    seconds, _ = best_cpu_seconds(read_sketch, lambda: page, runs=3)
+    print(f"{frame_w} px dense grid read in {seconds * 1000:.0f} ms CPU")
+    assert seconds < 330 * reference_seconds()  # idle: about 180x to 190x, tracing twice 290x
 
 
 # --- a slightly turned or scaled photo ---
@@ -1286,7 +1295,17 @@ def _moved(matrix: np.ndarray, box: list[int]) -> tuple[float, float, float, flo
 
 @pytest.mark.parametrize(
     ("degrees", "scale"),
-    [(-4, 1.0), (-2, 0.95), (0, 0.9), (2, 0.9), (3, 0.9), (3, 0.95)],
+    [
+        (-4, 1.0),
+        (-2, 0.95),
+        (0, 0.9),
+        (2, 0.9),
+        (3, 0.9),
+        (3, 0.95),
+        (0, 1.05),
+        (0, 1.08),
+        (-4, 1.08),
+    ],
 )
 def test_a_turned_or_scaled_photo_reads_the_same_covers_and_markers(paper, degrees, scale):
     """Each drawn shape is a cover and A, B and X are the 3 marker blobs, wherever they moved."""
@@ -1307,12 +1326,95 @@ def test_a_turned_or_scaled_photo_reads_the_same_covers_and_markers(paper, degre
         assert any(x0 <= cx <= x1 and y0 <= cy <= y1 for x0, y0, x1, y1 in letters)
 
 
-def test_a_scaled_up_a_is_still_cut_out(paper) -> None:
-    """At 1.08 the A is 93 px, over the marker blob size: it reads as lines but is still cut out."""
-    photo, matrix = _turned(paper, 0, 1.08)
+@pytest.mark.parametrize(("degrees", "scale"), [(0, 1.05), (0, 1.08), (-4, 1.08), (3, 1.08)])
+def test_a_scaled_up_a_is_still_a_marker_blob(paper, degrees, scale) -> None:
+    """At 1.08 the A is 93 px, 0.062 of the photo, 0.085 of the drawing: a letter."""
+    photo, matrix = _turned(paper, degrees, scale)
     x0, y0, x1, y1 = _moved(matrix, [296, 444, 86, 84])
     reading = read_sketch(photo)
     (a,) = [
         c for c in reading.cutouts if x0 - 4 <= c.box_px[0] <= x1 and y0 - 4 <= c.box_px[1] <= y1
     ]
-    assert a.read_as == "walls" and a.walls
+    assert a.read_as == "marker" and a.marker is not None
+    assert len(reading.marker_candidates) == 3
+
+
+@pytest.mark.parametrize(("frame_w", "markers"), [(400, 0), (1300, 1)])
+def test_the_marker_limit_follows_the_drawing_not_the_photo(frame_w: int, markers: int) -> None:
+    """The same 90 px A (0.06 of the photo) is lines in a map under two thirds of the photo's
+    width, and a letter in a map that fills it."""
+    x = 750 - frame_w // 2
+    reading = read_sketch(
+        _white(lambda p: (_box(p, x, 200, frame_w, 600), _draw_a(p, x + 40, 500, 90)))
+    )
+    assert len(reading.marker_candidates) == markers
+
+
+def test_a_tall_drawing_on_a_portrait_page_keeps_a_part_over_the_cutout_size_as_walls() -> None:
+    """A tall drawing's long side is its height: the limit still stays under the cutout size."""
+    page = np.full((1500, 1125), 255, np.uint8)
+    _box(page, 200, 100, 725, 1300)
+    _stroke(page, 400, 600, 515, 603)  # 115 px: 0.102 of the width, no letter
+    reading = read_sketch(page)
+    assert len(reading.walls) == 5 and not reading.marker_candidates and not reading.cutouts
+
+
+@pytest.mark.parametrize(
+    ("wall", "draw", "size"),
+    [
+        (160, _draw_a, 60),  # a small letter on a short wall: the wall is a wall at the old share
+        (400, _draw_x, 100),  # a big letter's long strokes are no wall at the limit
+    ],
+)
+def test_a_letter_on_a_wall_is_cut_out_in_a_map_that_fills_the_photo(wall, draw, size) -> None:
+    """Walls are the runs at the limit's length, and at the old one: a letter found at either."""
+    x = 400
+    reading = read_sketch(
+        _white(
+            lambda p: _box(p, 100, 200, 1300, 600),
+            lambda p: _stroke(p, x, 500, x + wall, 503),
+            lambda p: draw(p, x + wall // 2 - size // 2, 500, size),
+        )
+    )
+    assert len(reading.marker_candidates) == 1 and len(reading.cutouts) == 1
+
+
+@pytest.mark.parametrize(("draw", "size"), [(_draw_a, 60), (_draw_x, 100)])
+def test_letters_on_a_long_and_a_short_wall_of_one_part_are_both_cut_out(draw, size) -> None:
+    """A letter found at one run length does not hide one found at the other in the same part."""
+    reading = read_sketch(
+        _white(
+            lambda p: _box(p, 100, 200, 1300, 600),
+            lambda p: _stroke(p, 300, 500, 703, 503),  # a 400 px wall ...
+            lambda p: _stroke(p, 700, 500, 703, 653),  # ... joined by a 150 px one ...
+            lambda p: _stroke(p, 700, 650, 860, 653),  # ... to a 160 px wall
+            lambda p: draw(p, 500 - size // 2, 500, size),
+            lambda p: _draw_a(p, 750, 650, 60),
+        )
+    )
+    assert len(reading.marker_candidates) == 2 and len(reading.cutouts) == 2
+    letters = [(500 - size // 2, 500 - size, size), (750, 590, 60)]
+    cutouts = sorted(reading.cutouts, key=lambda c: c.box_px)
+    for cutout, (x, y, side) in zip(cutouts, letters, strict=True):
+        bx, by, bw, bh = cutout.box_px
+        assert cutout.read_as == "marker" and abs(bw - side) <= 6 and abs(bh - side) <= 6
+        assert abs(bx - x) <= 4 and abs(by - y) <= 4
+
+
+def test_letters_on_a_short_wall_stay_apart_in_a_map_as_wide_as_the_photo() -> None:
+    """A 128 px wall is a wall at the old run length but under the marker limit of a 1440 px map:
+    the two X's on it are two letters, not one blob with their wall."""
+    reading = read_sketch(
+        _white(
+            lambda p: _box(p, 30, 200, 1440, 600),
+            lambda p: _stroke(p, 300, 400, 303, 700),
+            lambda p: _stroke(p, 303, 550, 431, 553),
+            lambda p: _draw_x(p, 318, 550),
+            lambda p: _draw_x(p, 373, 550),
+        )
+    )
+    assert len(reading.marker_candidates) == 2
+    assert [c.box_px[:2] for c in sorted(reading.cutouts, key=lambda c: c.box_px)] == [
+        (316, 508),
+        (371, 508),
+    ]

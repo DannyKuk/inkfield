@@ -20,6 +20,7 @@ from app.reader.parts import (
     close_pen_gaps,
     connected_parts,
     gap_px,
+    marker_max,
     tolerance_px,
     touches_edge,
     without_outline,
@@ -128,24 +129,25 @@ def read_pixels(image: np.ndarray) -> PixelReading:
     gap, eps = gap_px(width), tolerance_px(width)
     ends: list[End] | None = None  # stroke ends of `closed`, found when a part first needs them
     parts: list[tuple[Part, bool]] = []
-    for part in connected_parts(closed):
-        if touches_edge(part, width, height):
-            result.dropped_parts += 1
-        else:
-            parts += split_letters(part, width, eps)  # a letter touching a wall is its own part
+    every = connected_parts(closed)
+    drawn = [p for p in every if not touches_edge(p, width, height)]
+    result.dropped_parts = len(every) - len(drawn)
+    limit = marker_max(drawn, width)
+    for part in drawn:
+        parts += split_letters(part, width, eps, limit)  # a letter touching a wall is its own part
     rgb = _rgb(image)
     for part, on_wall in parts:
         before = len(result.walls), len(result.covers), len(result.markers)
         bounds = (part.x, part.y, part.w, part.h)
         size = _ink_size(part) if max(bounds[2:]) < CUTOUT_MAX * width else 0.0
-        found = _blob(part) if on_wall else classify(part, width, eps)
+        found = _blob(part) if on_wall else classify(part, width, eps, marker_limit=limit)
         if not on_wall and not isinstance(
             found, Shape
         ):  # lines or a blob: maybe a box nearly closes
             if ends is None:
                 ends = stroke_ends(closed, max(MIN_DIRECTION_PX, round(DIRECTION_REACH * width)))
             own = [e for e in ends if part.mask[e.y, e.x]]
-            if (box := close_open_shape(part, own, width, eps)) is not None:
+            if (box := close_open_shape(part, own, width, eps, limit)) is not None:
                 part, found, bridge = box
                 result.closures.append(bridge)
         fallback: tuple[Shape | None, list[Segment]] = (None, [])

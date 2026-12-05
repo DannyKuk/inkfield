@@ -1,6 +1,6 @@
 # When a reading matches the key: the reasons
 
-The rule and its case table are in [evals.md](evals.md#when-a-reading-matches-the-key). This page says where each number comes from and how the less obvious cases count. Status: drafted 2026-12-05, waiting for the user's confirmation; no scorer before that.
+The rule and its case table are in [evals.md](evals.md#when-a-reading-matches-the-key). This page says where each number comes from and how the less obvious cases count. Confirmed by the user, 2026-12-05.
 
 ## Where the numbers come from
 
@@ -21,7 +21,7 @@ The rule and its case table are in [evals.md](evals.md#when-a-reading-matches-th
 - **Hand-drawn photos** get one fit by a fixed procedure, never a search for the best score: start from the box round the key's walls and covers placed on the box round the reading's (same middle, scale from the long sides, no turn), then trimmed least squares: sample both sides' walls and cover outlines every 0.25 m, pair each reading point with the nearest key point within 3 m, solve for scale, turn and offset (no mirror, the same scale on both axes), and repeat with the pairing distance halved down to 0.8 m until it moves less than 1 mm. Markers take no part, since they are scored.
 - **Why not markers:** three points barely fix four numbers, and fitting on what is scored hides its errors. On a map that is the same turned 180°, markers would also pick between two equal fits by their labels, so a swapped A and B would look right.
 - **Failure:** the fit fails when less than half of the key's wall length lies within 0.8 m of a reading wall afterwards, or it turned more than 20° (photos are taken upright; a symmetric map could otherwise settle the wrong way round). A failed fit is a logged result with that reason: every key item of the case is a miss. The overlay image shows why.
-- **Scale** is fitted and logged, not scored (open question 2): the reader takes a map's width from the photo (80 m), not from the drawing, so the scale says how the photo was framed. It still shows up where it matters, because the reader's own limits act in its metres: a drawing small in the photo can read a full cover as low or let the reader bridge a narrow gap, and a drawing that fills the photo can read a low cover as full. Those count as misses. The paper sample's drawing spans about 60 of its 80 m (scale 0.75), so photos are framed with the sheet filling the width.
+- **Scale** is fitted and logged, not scored: the reader takes a map's width from the photo (80 m), not from the drawing, so the scale says how the photo was framed. It still shows up where it matters, because the reader's own limits act in its metres: a drawing small in the photo can read a full cover as low or let the reader bridge a narrow gap, and a drawing that fills the photo can read a low cover as full. Those count as misses. The paper sample's drawing spans about 60 of its 80 m (scale 0.75), so photos are framed with the sheet filling the width.
 
 ## Openings
 

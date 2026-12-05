@@ -27,14 +27,14 @@ Approaches considered: a hand-kept Markdown log (rows drift, a script can't read
 
 ### When a reading matches the key
 
-Draft (#687), waiting for the user's confirmation; no scorer before it. Where each number comes from, the fit in detail and what the keys must avoid: [eval-matching.md](eval-matching.md).
+Confirmed by the user, 2026-12-05. Where each number comes from, the fit in detail and what the keys must avoid: [eval-matching.md](eval-matching.md).
 
 - **Alignment:** a generated sketch uses its known camera warp. A hand-drawn photo gets one fitted scale, turn and offset (trimmed least squares on walls and cover outlines, never on markers, since they are scored). A fit that leaves under half the key's wall length within 0.8 m, or turns over 20°, fails: logged, every key item a miss. Scale is logged, not scored.
 - **Walls:** a key wall (key pieces that turn under 20° are one wall) is covered where a reading wall lies within 0.8 m and turns under 20°. Covered ≥ 90 % is a match; less earns the covered share (partial). Reading wall that covers no key wall, 0.5 m or longer, is one extra per stretch.
 - **Openings** count as wall items: every gap rule 9 measures in the key under 4 m clear. The reading's width at the same place must fall in the same rule 9 class: shut under 0.5 m, narrow 0.5–2 m, open from 2 m; else a miss. A reading gap of 0.5 m or more where the key has none is an extra.
 - **Covers:** paired when the middles are within 1.5 m. Same height and ≥ 90 % of the key outline within 0.8 m of the reading's: match. Same height, outline further off: partial, earning the larger of that outline share and the shared area over the larger area. Other height: miss. Unpaired: miss or extra.
 - **Markers** (after the count check): the same label within 1.5 m, with no key wall or cover between: match; else a miss. The code-only arm has no labels, so it needs an unlabelled blob there.
-- **F1** per set (generated, hand-drawn), walls and covers apart, counts added up over the set (open question 4): TP is the sum of credits, FN the rest of each key item, FP the extras; F1 = 2·TP / (2·TP + FN + FP). One mistake counts once (a door drawn shut is the opening's miss, not also an extra wall); a misplaced piece is a miss and an extra.
+- **F1** per set (generated, hand-drawn), walls and covers apart, counts added up over the set: TP is the sum of credits, FN the rest of each key item, FP the extras; F1 = 2·TP / (2·TP + FN + FP). One mistake counts once (a door drawn shut is the opening's miss, not also an extra wall); a misplaced piece is a miss and an extra.
 
 | Case (key → reading) | Result | Counts |
 |---|---|---|
@@ -73,13 +73,7 @@ Draft (#687), waiting for the user's confirmation; no scorer before it. Where ea
 | Drawing turned 5°, scaled 0.8, shifted | fitted away | scale 0.8 logged |
 | Fit fails | every key item a miss | F1 0 for the case, reason logged |
 
-**Open questions** (the user's call; recommendation first):
-
-1. Hand-drawn alignment: (a) **scale, turn, offset** only, as the issue says and above; a slanted photo then loses walls near its far edge, so photos are taken flat over the sheet; (b) also the camera tilt (a plane warp), capped at 10 % length change across the map, like the generated sketches' known warp. Recommend (a): fewer free numbers can't soak up a real reading error; switch to (b) if the overlays show misses from tilt alone.
-2. Scale: (a) **fit and log only**; (b) fail the case when the fitted scale is off by more than 10 %, since the app plays the map at the photo's scale (a 2 m door plays as 1.8 m). Recommend (a): the scale comes from how the photo is framed, not from reading; a follow-up issue can let the user set the map's width. Either way framing still shows in the score: the reader calls a cover full by its size in the photo, so a drawing that fills less than 0.75 of the photo's width can read a full cover as low; photos are framed so the sheet fills the width.
-3. Openings: (a) **inside the wall F1** and listed on their own in the report; (b) their own score with its own bar, since one door drawn shut barely moves a wall F1 over about 20 items (the arena sample: 14 walls, 6 openings; 0.97) but changes the game; (c) reported only. Recommend (a), the bars as set; (b) if the user wants a shut door to fail the eval on its own.
-4. F1 over a set: (a) **pooled** (all sketches' counts added up), each sketch's F1 in the report; (b) the mean of each sketch's F1; (c) every sketch ≥ 0.9. Recommend (a): with 4–8 covers a map, one height miss puts a single sketch at about 0.8.
-5. A hand-drawn sheet the user drew wrong (a cover drawn too small, a gap forgotten): (a) **counts as a miss**, and the user may redraw and re-run under a new `run_id` (both stay in the log); (b) the user marks it and the item is left out. Recommend (a): the scorer can't tell a drawing slip from a reading slip, and the overlay shows which it was.
+**Choices (user, 2026-12-05),** each the recommended option: hand-drawn photos are aligned by scale, turn and offset only (no tilt), taken flat over the sheet; scale is fitted and logged, not scored; openings count inside the wall F1 and are also listed on their own; F1 over a set adds up the counts, each sketch's F1 in the report; a sheet drawn wrong counts as a miss, the user may redraw and re-run under a new `run_id`.
 
 ## Fix agent comparison (#23)
 

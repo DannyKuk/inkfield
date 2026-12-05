@@ -79,7 +79,7 @@ def lanes() -> dict:
     return Plan(
         copy=mirror,
         shared_walls=outline(),
-        walls=[((20, 22), (20, 38)), ((26, 20), (35, 20)), ((26, 40), (35, 40))],
+        walls=[((20, 22), (20, 38)), ((26, 19), (35, 19)), ((26, 41), (35, 41))],
         shared_covers=[(rect(34, 23, 46, 26), "full"), (rect(34, 34, 46, 37), "full")],
         covers=[(rect(28, 11, 32, 15), "low"), (rect(28, 45, 32, 49), "low")],
         spawn_a=(12, 30),
@@ -104,7 +104,8 @@ def diagonals() -> dict:
 
 
 def rooms() -> dict:
-    """A room with a door on each side, built against the outline; a wall from the bottom edge."""
+    """A room on each side, built against the outline, a crate in its door leaving a narrow way
+    beside it; a wall from the bottom edge."""
     return Plan(
         copy=mirror,
         shared_walls=[*outline(), ((40, 42), (40, 54))],
@@ -112,11 +113,15 @@ def rooms() -> dict:
             ((18, 6), (18, 20)),
             ((32, 6), (32, 20)),
             ((18, 20), (22, 20)),
-            ((28, 20), (32, 20)),
+            ((29.5, 20), (32, 20)),
             ((20, 26), (20, 40)),
         ],
         covers=[
-            (rect(23, 11, 27, 15), "low"),
+            (
+                rect(23.5, 19, 25.5, 21),
+                "low",
+            ),  # 2 m: round a bigger one, rule 9 flags the narrow way
+            (rect(23, 10.5, 27, 14.5), "low"),
             (rect(29, 27, 32, 39), "full"),
             (rect(26, 46, 30, 50), "low"),
         ],
@@ -156,7 +161,7 @@ def courtyard() -> dict:
         ],
         covers=[
             (rect(32, 25, 35.5, 27.5), "low"),
-            (rect(12, 20, 15, 32), "full"),
+            (rect(10.5, 20, 13.5, 32), "full"),
             (rect(18, 26, 22, 30), "low"),
         ],
         spawn_a=(12, 47),
@@ -251,7 +256,10 @@ MAPS = [
     EvalMap("01-lanes", "Lanes", "straight walls, open wall ends, low and full cover", lanes),
     EvalMap("02-diagonals", "Diagonals", "slanted walls, spawns in opposite corners", diagonals),
     EvalMap(
-        "03-rooms", "Rooms", "a room with a door on each side, walls joined to the outline", rooms
+        "03-rooms",
+        "Rooms",
+        "a room on each side, walls joined to the outline, a narrow way past a crate",
+        rooms,
     ),
     EvalMap("04-cut-corners", "Cut corners", "an eight-sided outline, a bent wall", cut_corners),
     EvalMap("05-courtyard", "Courtyard", "X in a walled square with four openings", courtyard),

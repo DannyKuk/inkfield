@@ -8,6 +8,8 @@ import pytest
 
 from app.agent.check_stage import check_layout
 from app.layout import Layout
+from app.rules.base import RuleContext
+from app.rules.gaps import find_gaps, rounded
 from scripts.make_eval_maps import MAPS, OUT, SHIFT, H, W, layout_json, mirror, to_layout, turn
 from scripts.make_eval_sheets import gaps, open_ends, seg_point, touching
 
@@ -15,7 +17,11 @@ NAMES = [m.name for m in MAPS]
 PLANTED = [m for m in MAPS if m.base]
 LOW_MAX_M, FULL_MIN_M = 5.0, 10.0  # longest side; the reader splits at 7.2 m
 GAP_MIN_M = 6.0  # an open wall end from any wall it is not joined to
-CLEAR_M = 3.0  # covers from walls and other covers, markers from both
+OPENING_M = 4.0  # rule 9's gaps under this, clear of the wall thickness, are openings
+OPEN_MIN_M = 3.5  # an open one: 3 m so two 0.5 m slips leave 2 m, and room to spare
+NARROW_M = (1.0, 1.5)  # a narrow one: one 0.5 m slip either way keeps it narrow
+NARROW = {"03-rooms": 2}  # the planned narrow openings; none elsewhere
+CLEAR_M = 3.0  # markers from walls and covers
 PIECE_MIN_M = 8.0  # joined walls this long or longer are not read as a letter
 MOVE_CAP_M = 0.2 * (W + 2 * SHIFT)  # a fix may move a marker this far
 
@@ -49,10 +55,6 @@ def apart(s: tuple[Point, Point], t: tuple[Point, Point]) -> float:
         return 0.0
     ends = [(p, t) for p in s] + [(p, s) for p in t]
     return min(math.dist(p, seg_point(p, *seg)) for p, seg in ends)
-
-
-def shape_apart(points: list[Point], segs: list[tuple[Point, Point]]) -> float:
-    return min(apart(e, s) for e in edges(points) for s in segs)
 
 
 def longest_side(points: list[Point]) -> float:
@@ -125,13 +127,21 @@ def test_no_wall_piece_is_letter_sized(name):
         assert longest_side([p for j in piece for p in walls[j]]) >= PIECE_MIN_M
 
 
+KEYS = [(m.name, m.build) for m in MAPS] + [(f"{m.name} base", m.base) for m in PLANTED]
+
+
+@pytest.mark.parametrize(("name", "build"), KEYS, ids=[k for k, _ in KEYS])
+def test_openings_are_clearly_open_or_planned_narrow(name, build):
+    layout = to_layout(build())
+    widths = [rounded(g.width, 2) for g in find_gaps(RuleContext(layout), OPENING_M)]
+    narrow = [w for w in widths if w < OPEN_MIN_M]
+    assert all(NARROW_M[0] <= w <= NARROW_M[1] for w in narrow), widths
+    assert len(narrow) == NARROW.get(name.removesuffix(" base"), 0), widths
+
+
 @pytest.mark.parametrize("name", NAMES)
-def test_covers_and_markers_stand_clear(name):
+def test_markers_stand_clear(name):
     walls, covers, markers = parts(load(name))
-    for k, (points, _) in enumerate(covers):
-        assert shape_apart(points, walls) >= CLEAR_M
-        for other, _ in covers[k + 1 :]:
-            assert shape_apart(points, edges(other)) >= CLEAR_M
     for p in markers.values():
         segs = walls + [e for points, _ in covers for e in edges(points)]
         assert min(math.dist(p, seg_point(p, *s)) for s in segs) >= CLEAR_M

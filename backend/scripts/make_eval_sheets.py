@@ -28,6 +28,8 @@ GRID_10 = (196, 196, 196)
 HELP = (40, 120, 220)  # gap widths and open ends: help, not to copy
 NOTE = (110, 110, 110)
 GAP_SHOWN_M = 10.0  # an open end this close to another wall gets its gap width
+COVER_GAP_SHOWN_M = 4.5  # ... and to a cover, only this close: an opening
+SHORT_GAP_M = 3.0  # a gap this short has its width written beside it
 JOIN_EPS = 1e-6
 
 Point = tuple[float, float]
@@ -83,8 +85,11 @@ def touching(walls: list[tuple[Point, Point]], i: int) -> set[int]:
     return out
 
 
-def gaps(walls: list[tuple[Point, Point]]) -> list[tuple[Point, Point]]:
-    """Each open end's shortest line to a wall not joined to its own, if short; a pair once."""
+def gaps(
+    walls: list[tuple[Point, Point]], covers: list[list[Point]] = ()
+) -> list[tuple[Point, Point]]:
+    """Each open end's shortest line to a wall not joined to its own, if short, or to a cover
+    if that is nearer and an opening; a pair once."""
     found: list[tuple[Point, Point]] = []
     for i, p in open_ends(walls):
         skip = touching(walls, i)
@@ -92,11 +97,19 @@ def gaps(walls: list[tuple[Point, Point]]) -> list[tuple[Point, Point]]:
             (seg_point(p, *w) for j, w in enumerate(walls) if j not in skip),
             key=lambda q: math.dist(p, q),
         )
+        edges = [(c[k], c[(k + 1) % len(c)]) for c in covers for k in range(len(c))]
+        crate = min((seg_point(p, *e) for e in edges), key=lambda q: math.dist(p, q), default=None)
+        if crate and math.dist(p, crate) < min(math.dist(p, near), COVER_GAP_SHOWN_M):
+            near = crate
         if math.dist(p, near) > GAP_SHOWN_M:
             continue
         if not any({p, near} == {a, b} for a, b in found):
             found.append((p, near))
     return found
+
+
+def metres(d: float) -> str:
+    return f"{d:.0f} m" if abs(d - round(d)) < 0.05 else f"{d:.1f} m"
 
 
 def dashed(draw: ImageDraw.ImageDraw, a, b, width: int, dash: float = 9.0) -> None:
@@ -142,11 +155,14 @@ def sheet(number: int, title: str, layout: dict) -> Image.Image:
     walls, covers, markers = drawn(layout)
     im, draw = page()
     draw_grid(draw)
-    for a, b in gaps(walls):
+    for a, b in gaps(walls, [pts for pts, _ in covers]):
         pa, pb = to_px(a), to_px(b)
         dashed(draw, pa, pb, width=3)
         mid = ((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2)
-        label = f"{math.dist(a, b):.0f} m"
+        if math.dist(a, b) < SHORT_GAP_M:  # beside the line, off the end's ring
+            level = abs(pb[0] - pa[0]) >= abs(pb[1] - pa[1])  # below a level gap, else left of it
+            mid = (mid[0], mid[1] + 5 * PX_MM) if level else (mid[0] - 7 * PX_MM, mid[1])
+        label = metres(math.dist(a, b))
         box = draw.textbbox(mid, label, font=font(3.0), anchor="mm")
         draw.rectangle([box[0] - 4, box[1] - 2, box[2] + 4, box[3] + 2], fill="white")
         draw.text(mid, label, fill=HELP, font=font(3.0), anchor="mm")

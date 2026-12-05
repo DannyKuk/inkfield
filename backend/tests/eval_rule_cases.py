@@ -158,6 +158,10 @@ def commit() -> str:
     return done.stdout.strip()
 
 
+def machine() -> str:
+    return f"{platform.system()} {platform.machine()}"
+
+
 def base_row(run_id: str, seconds: float, sha: str) -> dict:
     return {
         "date": datetime.date.today().isoformat(),
@@ -165,7 +169,7 @@ def base_row(run_id: str, seconds: float, sha: str) -> dict:
         "eval": EVAL,
         "run_id": run_id,
         "arm": "rules",
-        "machine": f"{platform.system()} {platform.machine()}",
+        "machine": machine(),
         "unit": "cases",
         "pass_bar": PASS_BAR,
         "seconds": round(seconds, 1),

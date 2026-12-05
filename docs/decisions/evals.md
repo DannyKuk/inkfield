@@ -134,7 +134,7 @@ The brief's "cover change" includes removal, but `remove_cover` is a round 4 cha
 ## Pass bars
 
 - **#21:** wall and cover F1 ≥ 0.9, markers 100 % after the count check, on generated and hand-drawn sketches alike, reported separately. Code only vs code + Jev is a comparison with no bar of its own.
-- **#22:** mirrored maps 50 ± 5 % on both sides; a planted imbalance counts as caught when the 95 % interval of its share (bots at the configured counts) lies outside 45–55 %; the rules' existing case tables run as the rule cases.
+- **#22:** mirrored maps 50 ± 5 % on both sides (the eval maps, the planted maps' fair bases and the bots' mirrored test map; the lopsided samples are left out: user, 2026-12-05); a planted imbalance counts as caught when the 95 % interval of its share (bots at the configured counts) lies outside 45–55 %; the rules' existing case tables run as the rule cases.
 - **#23 goal met:** A 45–55 % on all three shares and every must rule passes (as in the app). **Better than random** (user, 2026-12-05): compared per map, the model's goal-met rate is higher than the random proposer's, the 90 % bootstrap interval of the gap stays above 0, and its mean change cost is no worse.
 - A failed bar is a result: it goes in the log and the report, and the cause becomes an issue.
 

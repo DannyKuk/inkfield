@@ -13,7 +13,7 @@ LINE_MIN = 3  # parts on a line; a letter split in two (a B's stroke and loop) i
 LINE_RATIO = 3.0  # a line is at least this many times as wide as it is tall
 OPEN_MIN = 2  # parts on a line that are not closed shapes: a row of small boxes stays covers
 WIGGLE = 2.0  # skeleton length over width: a written word turns, a wall runs straight
-TALL = 2.2  # times the line's letter height: letters reach 1.81, covers and an X on a line 2.59
+TALL = 2.2  # times the line's letter height: letters reach 1.81, a cover by 30 px words 1.65
 
 Box = tuple[int, int, int, int]  # x, y, w, h in px
 

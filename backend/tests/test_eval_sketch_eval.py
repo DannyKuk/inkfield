@@ -6,6 +6,7 @@ from math import radians
 from pathlib import Path
 
 import pytest
+from PIL import Image, ImageOps
 
 from app.evals import sketch_eval as ev
 from app.evals.results import read_results
@@ -55,10 +56,19 @@ def test_the_paper_sample_is_scored_too(jev: ev.Jev) -> None:
         assert a.score is not None and 0 < a.score.walls.f1 < 1 and a.score.covers.tp > 0
 
 
+def unrecorded_case(tmp_path: Path) -> ev.Case:
+    """A generated sketch turned left to right: the same key and a reading no recording has."""
+    case = next(c for c in ev.generated_cases() if c.id == "arena-digital")
+    assert case.image is not None
+    turned = tmp_path / "arena-turned.png"
+    ImageOps.mirror(Image.open(case.image)).save(turned)
+    return replace(case, image=turned)
+
+
 def test_a_sketch_without_a_recording_is_skipped_for_jev_not_failed(
     tmp_path: Path, jev: ev.Jev
 ) -> None:
-    case = next(c for c in ev.generated_cases() if c.id == "arena-digital")
+    case = unrecorded_case(tmp_path)
     result = ev.run_case(case, jev)
     assert arm(result, ev.CODE).score is not None
     missing = arm(result, ev.JEV)
@@ -155,7 +165,7 @@ def test_a_mistake_the_count_check_stops_is_counted_in_the_set(tmp_path: Path) -
 
 
 def test_live_asks_only_for_what_is_not_recorded_and_counts_the_spend(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     import json
 
@@ -188,7 +198,7 @@ def test_live_asks_only_for_what_is_not_recorded_and_counts_the_spend(
     recorded = read_sketch(load_image(sample_case("digital").image))
     letters, requests, cost = live.letters(recorded, "digital-sketch")
     assert (requests, cost, len(seen)) == (0, 0.0, 0)  # recorded: no request
-    missing = next(c for c in ev.generated_cases() if c.id == "arena-digital")
+    missing = unrecorded_case(tmp_path)
     letters, requests, cost = live.letters(read_sketch(load_image(missing.image)), missing.id)
     assert (requests, len(seen)) == (1, 1) and cost == pytest.approx(0.0004)
     assert len(letters) == len(seen[0]["questions"])

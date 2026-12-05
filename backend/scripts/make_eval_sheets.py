@@ -205,7 +205,7 @@ GUIDE = [
     ("Leave every gap as wide as the sheet shows (the blue number, in metres).", None),
     ("A wall end with a blue ring stays free: it touches nothing.", None),
     ("Covers: closed outlines, never filled in", "covers"),
-    ("Small box (about 1.5 cm, a fingertip) = low cover: blocks walking, not sight.", None),
+    ("Small box (up to about 1.5 cm, a fingertip) = low cover: blocks walking, not sight.", None),
     ("Long box (about 4 cm long) = full cover: blocks both. Nothing in between.", None),
     ("Close each box: the end of the line meets its start.", None),
     ("Letters", "letters"),

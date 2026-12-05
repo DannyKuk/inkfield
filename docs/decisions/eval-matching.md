@@ -50,3 +50,5 @@ No tolerance keeps the game the same next to a limit, so the keys stay clear of 
 - narrow gaps of about 1.25 m clear, so one side slipping 0.5 m either way stays narrow. Both sides slipping the same way can still flip it, and at a 0.75 framing a gap slipped to 0.75 m nears the reader's bridge (collinear stroke ends under 1 m apart, about 0.6 m clear): those are expected misses;
 - low covers with a longest side of 5 m or less, full ones of 10 m or more (none between: at that framing 5 to 10 m crosses the reader's 7.2 m);
 - markers at least 2 m from a wall or cover, so a 1.5 m slip never crosses one.
+
+The keys' narrow case (03-rooms) is a 2 m crate in each room's door, 1.3 m clear of the wall end. A narrow door between two walls fails rule 9 on a fair key: walking round a wall piece of 8 m or more (shorter reads as a letter) is over its 10 m detour. Beside a 2.5 m crate it still fails; beside a 2 m one it passes.

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+import numpy as np
 from skimage.morphology import skeletonize
 
 from app.reader.parts import CUTOUT_MAX, Part, Shape, classify, tolerance_px
@@ -12,6 +13,7 @@ LINE_MIN = 3  # parts on a line; a letter split in two (a B's stroke and loop) i
 LINE_RATIO = 3.0  # a line is at least this many times as wide as it is tall
 OPEN_MIN = 2  # parts on a line that are not closed shapes: a row of small boxes stays covers
 WIGGLE = 2.0  # skeleton length over width: a written word turns, a wall runs straight
+TALL = 2.2  # times the line's letter height: letters reach 1.81, covers and an X on a line 2.59
 
 Box = tuple[int, int, int, int]  # x, y, w, h in px
 
@@ -23,6 +25,7 @@ class Writing:
     box: Box
     inside: bool
     set_aside: bool = False  # off the drawing, or the user called it a note
+    tall_px: float = 0.0  # a part taller than this in the band is drawing: never set aside
 
 
 def _letter_high(p: Part, width: int) -> bool:
@@ -64,7 +67,9 @@ def text_lines(parts: list[Part], width: int, floor: float) -> list[list[Part]]:
         groups.setdefault(root(i), []).append(g)
     eps = tolerance_px(width)
     lines = []
-    for members in groups.values():
+    for row in groups.values():
+        cut = tall_px(row)
+        members = [p for p in row if p.h <= cut]
         if len(members) < LINE_MIN:
             continue
         shut = sum(isinstance(classify(p, width, eps, symbols=False), Shape) for p in members)
@@ -72,6 +77,15 @@ def text_lines(parts: list[Part], width: int, floor: float) -> list[list[Part]]:
         if len(members) - shut >= OPEN_MIN and w >= LINE_RATIO * h:
             lines.append(members)
     return lines
+
+
+def tall_px(row: list[Part]) -> float:
+    """`TALL` times the row's letter height: the median height, taken again without taller parts."""
+    while True:
+        cut = TALL * float(np.median([p.h for p in row]))
+        if all(p.h <= cut for p in row):
+            return cut
+        row = [p for p in row if p.h <= cut]
 
 
 def band(line: list[Part]) -> Box:
@@ -87,7 +101,7 @@ def find_writing(parts: list[Part], width: int, floor: float) -> list[Writing]:
     on_lines = {id(p) for line in lines for p in line}
     large = [p for p in parts if max(p.w, p.h) >= CUTOUT_MAX * width and id(p) not in on_lines]
     drawing = _box(large) if large else None
-    return [Writing(band(line), _meets(_box(line), drawing)) for line in lines]
+    return [Writing(band(ln), _meets(_box(ln), drawing), tall_px=tall_px(ln)) for ln in lines]
 
 
 def _meets(a: Box, b: Box | None) -> bool:

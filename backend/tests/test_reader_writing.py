@@ -270,3 +270,47 @@ def test_a_stored_note_answer_is_not_asked_again_and_the_note_stays_aside() -> N
     assert len(pictures) == len(plain("split-tablet").cutouts)
     result = read_stage.read_upload(reading, result.memo, answers, client)
     assert result.question is not None and result.question["ask"]["kind"] != "writing"
+
+
+SENTENCE = ("text", 200, 450, 22, "keep this whole corridor clear for the bots to run through")
+
+
+def test_a_long_line_over_covers_and_the_x_keeps_them_when_called_a_note() -> None:
+    """Covers (57 px) and the X (60 px) among 12-20 px words are no letters: never set aside."""
+    image = split_tablet(SENTENCE)
+    (line,) = read_sketch(image).pixels.writing
+    assert line.inside and line.tall_px < 57
+    drawing = plain("split-tablet")
+    noted = read_sketch(image, notes=(0,))
+    assert not (noted.pixels.writing_ink & drawing.pixels.ink).any()
+    x_mark = (796, 425, 58, 60)
+    assert x_mark in [c.box_px for c in drawing.cutouts]
+    assert x_mark in [c.box_px for c in noted.cutouts]
+    beside = [c for c in drawing.covers if min(p[0] for p in c.points) > 50 and c.points[0][1] < 35]
+    assert len(beside) == 1 and beside[0] in noted.covers  # the cover on the line no word crosses
+
+
+def test_a_cover_on_the_row_of_a_note_stays_when_the_note_is_set_aside() -> None:
+    cover = ("box", 898, 296, 42, 42)  # the smallest cover on the eval sketches, 12 px on
+    image = split_tablet(WORDS_IN_A_ROOM, cover)
+    (line,) = read_sketch(image).pixels.writing
+    assert line.inside
+    same_drawing(read_sketch(image, notes=(0,)), read_sketch(split_tablet(cover)))
+
+
+NOTE_OFF = ("text", 200, 810, 22, "store the crates here")
+
+
+@pytest.mark.parametrize(
+    "mark",
+    [("box", 411, 813, 16, 16), ("text", 415, 808, 26, "A")],
+    ids=["16 px box", "A"],
+)
+def test_a_letter_high_mark_at_letter_spacing_beside_a_note_goes_with_it(mark) -> None:
+    """The accepted limit: the mark is set aside unseen with an off-drawing note."""
+    alone = read_sketch(split_tablet(mark))
+    written = read_sketch(split_tablet(NOTE_OFF, mark))
+    (line,) = written.pixels.writing
+    assert line.set_aside and not line.inside
+    assert len(written.cutouts) == len(alone.cutouts) - 1
+    same_drawing(written, plain("split-tablet"))

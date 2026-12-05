@@ -214,21 +214,21 @@ def _without_writing(
         if not line.inside or i in notes:
             aside[window] = True
             found[i] = replace(line, set_aside=True)
-    aside &= ~_reaching_out(parts, aside, [w.box for w in found if w.set_aside])
+    aside &= ~_kept_as_drawn(parts, aside, [w for w in found if w.set_aside])
     writing_ink = ink & aside
     ink, faint = ink_layers(image, leave_out=bands)
     return drop_small(ink & ~aside, speck_px(width)), faint & ~aside, found, writing_ink
 
 
-def _reaching_out(
-    parts: list[Part], aside: np.ndarray, boxes: list[tuple[int, int, int, int]]
-) -> np.ndarray:
-    """Parts partly in a set-aside band, a wall beside the words: their ink stays as drawn."""
+def _kept_as_drawn(parts: list[Part], aside: np.ndarray, lines: list[Writing]) -> np.ndarray:
+    """Parts in a set-aside band that stay as drawn: a wall reaching out, or a cover too tall to
+    be a letter on that line."""
     keep = np.zeros_like(aside)
     for p in parts:
-        if not any(_meet((p.x, p.y, p.w, p.h), box) for box in boxes):
+        near = [w for w in lines if _meet((p.x, p.y, p.w, p.h), w.box)]
+        if not near or not (p.mask & aside).any():
             continue
-        if (p.mask & aside).any() and (p.mask & ~aside).any():
+        if (p.mask & ~aside).any() or any(p.h > w.tall_px for w in near):
             keep |= p.mask
     return dilate(keep, FRINGE_PX) if keep.any() else keep
 

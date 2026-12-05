@@ -492,6 +492,15 @@ def score(key: Plan, reading: Plan) -> Score:
     return out
 
 
+def all_missed(key: Plan) -> Score:
+    """Every item of the key a miss (a fit that failed): walls, openings and covers."""
+    out = Score()
+    out.openings.fn = len(gaps_of(key))
+    out.walls.fn = len(key_walls(key.walls)) + out.openings.fn
+    out.covers.fn = len(key.covers)
+    return out
+
+
 def _at(p: Sequence[float]) -> str:
     return f"({p[0]:.1f}, {p[1]:.1f})"
 
@@ -588,6 +597,7 @@ __all__ = [
     "LABELS",
     "OPENING_M",
     "Counts",
+    "all_missed",
     "Plan",
     "Score",
     "area_share",

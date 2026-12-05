@@ -42,6 +42,8 @@ class Fit:
     scale: float
     turn_deg: float
     kept: float  # share of the key's wall length within NEAR_M of a reading wall
+    residual_mean: float = 0.0  # key wall points to the nearest reading wall (those within 3 m), m
+    residual_p90: float = 0.0  # a keystone shows here: the far side lies further off
 
 
 def _box(points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -110,21 +112,23 @@ def judged(key: Plan, reading: Plan, mapping: Similarity) -> Fit:
     walls = _seg_array(reading.walls)
     key_walls = [(a, b) for a, b in key.walls]
     total = near = 0.0
+    gaps: list[np.ndarray] = []
     for a, b in key_walls:
         pts = _wall_points((a, b), STEP_M)
         moved = mapping(pts)
         length = hypot(b[0] - a[0], b[1] - a[1]) * mapping.scale
         total += length
-        near += (
-            length * float((_distances(moved, walls) <= NEAR_M).any(axis=1).mean())
-            if len(walls)
-            else 0.0
-        )
+        if len(walls):
+            nearest = _distances(moved, walls).min(axis=1)
+            near += length * float((nearest <= NEAR_M).mean())
+            gaps.append(nearest[nearest <= PAIR_START_M])
     kept = near / total if total else 0.0
     turn = degrees(mapping.turn)
     turn = (turn + 180.0) % 360.0 - 180.0
     reason = "turned" if abs(turn) > MAX_TURN_DEG else "kept" if kept < MIN_KEPT else ""
-    return Fit(mapping, not reason, reason, mapping.scale, turn, kept)
+    seen = np.concatenate(gaps) if gaps else np.zeros(0)
+    mean, p90 = (float(seen.mean()), float(np.percentile(seen, 90))) if len(seen) else (0.0, 0.0)
+    return Fit(mapping, not reason, reason, mapping.scale, turn, kept, mean, p90)
 
 
 def place(key: Plan, mapping: Similarity) -> Plan:

@@ -33,6 +33,7 @@ from app.reader.writing import Writing, find_writing
 
 DEFAULT_WIDTH_M = 80.0  # the map is this wide in metres unless the caller says otherwise
 FRINGE_PX = 2  # a stroke's edge that the threshold without the writing adds back
+FAINT_EDGE_PX = 1  # a written stroke's faint edge, measured: within 1 px of its ink
 
 
 @dataclass(frozen=True)
@@ -221,7 +222,8 @@ def _without_writing(
 
     kept, aside = without(out)
     note_ink = {i: kept & ~without(out | {i})[0] for i in range(len(found)) if i not in out}
-    return kept, faint2 & ~aside, found, ink & aside, note_ink
+    gone = dilate(ink2 & aside, FAINT_EDGE_PX) & aside  # the words in faint, not pencil beside them
+    return kept, faint2 & ~gone, found, ink & aside, note_ink
 
 
 def _aside_mask(shape: tuple[int, ...], found: list[Writing], lines: Iterable[int]) -> np.ndarray:

@@ -20,7 +20,7 @@ Approaches considered: a hand-kept Markdown log (rows drift, a script can't read
 ## Hand-drawn maps (#21, also used in #23)
 
 - Claude designs 8 maps as exact layouts and gives the user printable sheets: grid, walls, covers (small shape = low, large = full), A, B, X, and every gap or open wall end drawn as intended.
-- The user redraws each sheet by hand (paper, whiteboard, tablet), not ruler-straight, and photographs it. The layout is the answer key. Photos are stripped with `scripts/strip_metadata.py`.
+- The user redraws each sheet by hand (paper, whiteboard, tablet), not ruler-straight, and photographs it. The layout is the answer key. Photos are stripped with `scripts/strip_metadata.py`. The paper set (2026-12-05) was traced freehand over the printed sheets, so the key's places and sizes hold and the hand's wobble stays; photos are hand-held and roughly flat (2–4 % tilt), not perfect (user: imperfect input is the point). They live in `docs/evals/photos/<sheet>-<medium>.png`; subfolders are not eval cases (`freehand/` holds one copy by eye, kept for #710).
 - Some of the 8 are #23's planted-imbalance maps, so the same drawings serve as "the user's sketches" there.
 - When a drawn wall, cover or marker matches the key (alignment, tolerance) is a rule, defined with example cases and confirmed by the user before scoring code.
 - At least 30 generated sketches from known layouts (pencil noise, gaps, rotation, uneven light) next to them. Arms: code only vs code + Jev.

@@ -15,7 +15,7 @@ from scipy.spatial import cKDTree
 from app.layout import Cover, Layout, Markers, Wall
 from app.rules.base import RuleContext
 from app.rules.config import load_config
-from app.rules.gaps import Gap, find_gaps, rounded
+from app.rules.gaps import TOUCH_M, Gap, find_gaps, rounded
 from app.rules.grid import EDGE_TOLERANCE_M, WALL_THICKNESS_M
 
 Point = tuple[float, float]
@@ -32,6 +32,7 @@ MARKER_M = 1.5  # how far a cover's middle or a marker may lie from the key
 STEP_M = 0.05  # spacing of the points walked along walls and outlines
 LINK_M = 0.5  # extra points this close are one stretch
 JOIN_M = 0.05  # key wall ends this close are one joint
+ON_M = TOUCH_M  # a gap end this close to an obstacle (or inside it) lies on it: rule 9's slack
 LABELS = ("A", "B", "X")
 _CONFIG = load_config()
 
@@ -350,20 +351,38 @@ def classify(width: float) -> str:
 Item = tuple[str, int]  # ("w", number) a wall (a key wall chain or a reading piece), ("c", number)
 
 
-def _owners(plan: Plan, chain_of: Sequence[int], points: Sequence[Point]) -> list[Item]:
-    """The obstacle whose face each point lies on; `chain_of` maps a wall piece to its wall."""
+def _owners(plan: Plan, chain_of: Sequence[int], points: Sequence[Point]) -> list[frozenset[Item]]:
+    """Every obstacle each point lies on (within ON_M of its face, or inside), else the nearest;
+    `chain_of` maps a wall piece to its wall."""
     p = np.array(points, float).reshape(-1, 2)
-    best = np.full(len(p), inf)
-    found: list[Item] = [("w", 0)] * len(p)
+    items: list[Item] = [("w", chain_of[n]) for n in range(len(plan.walls))]
+    on, face = [], []  # per obstacle: how far outside it, how far from its face
     if plan.walls:
-        d = np.abs(_distances(p, _seg_array(plan.walls)) - WALL_THICKNESS_M / 2)
-        best = d.min(axis=1)
-        found = [("w", chain_of[int(n)]) for n in d.argmin(axis=1)]
+        d = _distances(p, _seg_array(plan.walls)) - WALL_THICKNESS_M / 2
+        on.append(np.maximum(d, 0.0))
+        face.append(np.abs(d))
     for i, (pts, _) in enumerate(plan.covers):
         d = _distances(p, _poly_segs(pts)).min(axis=1)
-        for k in np.flatnonzero(d < best):
-            best[k], found[k] = d[k], ("c", i)
-    return found
+        inside = np.array([_inside(tuple(q), pts) for q in p])
+        on.append(np.where(inside, 0.0, d)[:, None])
+        face.append(d[:, None])
+        items.append(("c", i))
+    on_all, face_all = np.hstack(on), np.hstack(face)
+    out = []
+    for k in range(len(p)):
+        mine = frozenset(items[j] for j in np.flatnonzero(on_all[k] <= ON_M))
+        out.append(mine or frozenset({items[int(face_all[k].argmin())]}))
+    return out
+
+
+def _sides(a: frozenset[Item], b: frozenset[Item]) -> tuple[frozenset[Item], frozenset[Item]]:
+    """A gap's two ends' obstacles; one that both ends lie on stays only where it is alone."""
+    return (a, b) if a == b else ((a - b) or a, (b - a) or b)
+
+
+def _pairs(a: frozenset[Item], b: frozenset[Item]) -> set[frozenset[Item]]:
+    """Every pair of obstacles a gap with these two sides lies between."""
+    return {frozenset((x, y)) for x in a for y in b if x != y or a == b}
 
 
 def _chain_of(walls: Sequence[Seg]) -> list[int]:
@@ -457,13 +476,19 @@ def _openings(
     """Counts the openings; returns the key gaps missed and the extra reading gaps."""
     chain_of = _chain_of(key.walls)
 
-    def pair(g: Gap) -> frozenset[Item]:
-        return frozenset(_owners(key, chain_of, [g.a, g.b]))
+    def sides(g: Gap) -> tuple[frozenset[Item], frozenset[Item]]:
+        return _sides(*_owners(key, chain_of, [g.a, g.b]))
 
-    by_pair: dict[frozenset[Item], list[Gap]] = {}
-    for g in gaps_of(key):
-        by_pair.setdefault(pair(g), []).append(g)
-    known = set(by_pair) | {pair(g) for g in ignored_gaps(key)}
+    key_gaps: list[tuple[Gap, frozenset[Item], frozenset[Item]]] = []
+    for g in sorted(gaps_of(key), key=lambda g: g.width):
+        p, q = sides(g)
+        if not any(  # measured once from each wall of a corner: one opening
+            _pairs(p, q) & _pairs(a, b) and dist(g.middle, k.middle) <= NEAR_M
+            for k, a, b in key_gaps
+        ):
+            key_gaps.append((g, p, q))
+    known = {pair for _, a, b in key_gaps for pair in _pairs(a, b)}
+    known |= {pair for g in ignored_gaps(key) for pair in _pairs(*sides(g))}
 
     kept = [item for item, s in partners.items() if s]  # unpaired pieces take no part
     walls = [i for kind, i in kept if kind == "w"]
@@ -473,66 +498,88 @@ def _openings(
     back |= {("c", n): ("c", i) for n, i in enumerate(covers)}
     read_gaps = []
     for g in gaps_of(paired):
-        a, b = _owners(paired, range(len(paired.walls)), [g.a, g.b])
-        read_gaps.append((g, back[a], back[b]))
+        ends = _owners(paired, range(len(paired.walls)), [g.a, g.b])
+        a, b = (frozenset(back[x] for x in end) for end in ends)
+        both = [(x, y) for x in a for y in b if x != y]
+        read_gaps.append((g, both or [(x, y) for x in a for y in b]))
 
     missed: list[Gap] = []
-    for items, gaps in by_pair.items():
-        p, q = sorted(items) if len(items) == 2 else (next(iter(items)),) * 2
-        mine = [r for r, s in partners.items() if p in s]
-        theirs = [r for r, s in partners.items() if q in s]
+    scored: list[tuple[Gap, list[Item], list[Item], bool, list[int]]] = []
+    pairs: list[set[frozenset[Item]]] = []
+    for g, p, q in key_gaps:
+        mine = [r for r, s in partners.items() if s & p]
+        theirs = [r for r, s in partners.items() if s & q]
         if not mine or not theirs:
-            for g in gaps:
-                out.notes.append(f"opening at {_at(g.middle)}: an obstacle not drawn, not scored")
+            out.notes.append(f"opening at {_at(g.middle)}: an obstacle not drawn, not scored")
             continue
-        across = {r for r in mine if r in theirs} if p != q else set()  # runs across the opening
+        across = set(mine) & set(theirs) if p != q else set()  # runs across the opening
         found = [
-            g
-            for g, a, b in read_gaps
-            if a != b
-            and not {a, b} & across
-            and ((a in mine and b in theirs) or (a in theirs and b in mine))
-        ]
-        chosen: dict[int, Gap | None] = dict.fromkeys(range(len(gaps)))
-        if len(gaps) == 1:
-            chosen[0] = min(found, key=lambda g: g.width, default=None)
-        else:  # each key gap takes the pair's reading gap nearest it, each once
-            options = sorted(
-                (dist(k.middle, r.middle), n, m)
-                for n, k in enumerate(gaps)
-                for m, r in enumerate(found)
+            m
+            for m, (_, combos) in enumerate(read_gaps)
+            if any(
+                a != b
+                and not {a, b} & across
+                and ((a in mine and b in theirs) or (a in theirs and b in mine))
+                for a, b in combos
             )
-            taken: set[int] = set()
-            for _, n, m in options:
-                if chosen[n] is None and m not in taken:
-                    chosen[n] = found[m]
-                    taken.add(m)
-        for n, g in enumerate(gaps):
-            r = chosen[n]
-            want = classify(g.width)
-            got = classify(r.width) if r else _without_gap(reading, mine, theirs, p == q)
-            if want == got:
-                out.openings.tp += 1
-            else:
-                out.openings.fn += 1
-                missed.append(g)
-                out.notes.append(f"opening at {_at(g.middle)}: key {want}, read {got}")
+        ]
+        scored.append((g, mine, theirs, p == q, found))
+        pairs.append(_pairs(p, q))
+
+    # key gaps sharing a pair of obstacles: each takes the reading gap nearest it, each once
+    group = list(range(len(scored)))
+    for n in range(len(scored)):
+        for k in range(n):
+            if pairs[n] & pairs[k]:
+                old, new = group[n], group[k]
+                group = [new if x == old else x for x in group]
+    chosen: dict[int, Gap | None] = dict.fromkeys(range(len(scored)))
+    for label in set(group):
+        members = [n for n in range(len(scored)) if group[n] == label]
+        if len(members) == 1:
+            n = members[0]
+            chosen[n] = min(
+                (read_gaps[m][0] for m in scored[n][4]), key=lambda r: r.width, default=None
+            )
+            continue
+        options = sorted(
+            (dist(scored[n][0].middle, read_gaps[m][0].middle), n, m)
+            for n in members
+            for m in scored[n][4]
+        )
+        taken: set[int] = set()
+        for _, n, m in options:
+            if chosen[n] is None and m not in taken:
+                chosen[n] = read_gaps[m][0]
+                taken.add(m)
+    for n, (g, mine, theirs, same, _) in enumerate(scored):
+        r = chosen[n]
+        want = classify(g.width)
+        got = classify(r.width) if r else _without_gap(reading, mine, theirs, same)
+        if want == got:
+            out.openings.tp += 1
+        else:
+            out.openings.fn += 1
+            missed.append(g)
+            out.notes.append(f"opening at {_at(g.middle)}: key {want}, read {got}")
 
     extras: list[Gap] = []
-    for g, a, b in read_gaps:
+    for g, combos in read_gaps:
         if classify(g.width) == "shut":
             continue
-        sa, sb = partners[a], partners[b]
         if any(
-            frozenset((x, y)) in known and not ({x, y} <= sa or {x, y} <= sb)
-            for x in sa
-            for y in sb
+            frozenset((x, y)) in known and not ({x, y} <= partners[a] or {x, y} <= partners[b])
+            for a, b in combos
+            for x in partners[a]
+            for y in partners[b]
             if x != y
         ):
             continue  # the key has a gap between these two: it is that opening
-        apart_pair = any(x != y for x in sa for y in sb)
-        split_wall = a[0] == b[0] == "w" and any(x[0] == "w" for x in sa & sb)
-        if not (apart_pair or split_wall):
+        if not any(
+            any(x != y for x in partners[a] for y in partners[b])
+            or (a[0] == b[0] == "w" and any(x[0] == "w" for x in partners[a] & partners[b]))
+            for a, b in combos
+        ):
             continue  # pieces of one missed item: that item's miss
         if any(dist(g.middle, e.middle) <= NEAR_M for e in extras):
             continue  # one mistake, one count

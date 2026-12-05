@@ -244,6 +244,9 @@ SQUARE = box(10, 10, 4, 4)
 TILTED = ((8, 2.6), (12, 2.5), (12, 6.5), (8, 6.6))
 CORNER_OFF = ((1.8, 8.2), (4.6, 8), (4.6, 11), (1.6, 11))
 SIDE = ((0, 0), (0, 20))
+L_COVER = [(box(11, -3, 2, 2), "low")]  # 1.2 m clear of the corner: narrow
+L_KEY = plan(L_WALLS, L_COVER)
+T_WALLS = [((0, 0), (20, 0)), ((10, 0.03), (10, 10)), ((10, -3.9), (10, -20))]  # 3.5 m door
 
 # the case table: name, key, reading, openings (TP, FN, FP), walls and covers without openings
 OPENING_ROWS = [
@@ -369,6 +372,44 @@ OPENING_ROWS = [
         ),
         (0, 0, 0),
         {"cover_fn": 1, "wall_fp": 0},
+    ),
+    ("17 corner gap", L_KEY, L_KEY, (1, 0, 0), {}),
+    ("17 corner gap, wall order flipped", L_KEY, plan(L_WALLS[::-1], L_COVER), (1, 0, 0), {}),
+    (
+        "17 corner gap, key wall order flipped",
+        plan(L_WALLS[::-1], L_COVER),
+        L_KEY,
+        (1, 0, 0),
+        {},
+    ),
+    (
+        "17 corner gap, first wall 0.1 m past the corner",
+        L_KEY,
+        plan([((0, 0), (10.1, 0)), L_WALLS[1]], L_COVER),
+        (1, 0, 0),
+        {},
+    ),
+    (
+        "17 corner gap, second wall 0.1 m past the corner",
+        L_KEY,
+        plan([L_WALLS[0], ((10, -0.1), (10, 10))], L_COVER),
+        (1, 0, 0),
+        {},
+    ),
+    (
+        "17 corner gap missed, key wall order flipped",
+        plan(L_WALLS[::-1], L_COVER),
+        plan(L_WALLS, [(box(12, -4, 2, 2), "low")]),
+        (0, 1, 0),
+        {},
+    ),
+    ("18 T measured twice", plan(T_WALLS), plan(T_WALLS), (1, 0, 0), {}),
+    (
+        "18 T measured twice, drawn narrow",
+        plan(T_WALLS),
+        plan([*T_WALLS[:2], ((10, -1.8), (10, -20))]),
+        (0, 1, 0),
+        {},
     ),
 ]
 

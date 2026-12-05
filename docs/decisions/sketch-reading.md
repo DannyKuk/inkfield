@@ -226,8 +226,8 @@ Three mechanisms:
 | "big storage room" with a 42 px cover 12 px after it, called a note * | (before the height test: the cover removed) | yes, on, without the cover | the cover stays |
 | Note under the drawing with a 16 px box or an "A" at letter spacing after it * | box or A sent to Jev | yes, off, with the mark | set aside with the note (limit, below) |
 | 30 px "big storage room" with a 42 px cover 15 px after it * | 4 cutouts, +1 cover | yes, on, with the cover | asked; the cover is outlined; "note" takes it out, "map" keeps it |
-| 40 px "big room" with a 42 px cover 20 px after it | +1 cover | yes, on, with the cover | as the row above |
-| 30 px "big storage room" in the middle room, "storage" merged with a cover, the X 50 px on * | cutouts, the X | yes, on, with the merged part and the X | asked; both outlined; "note" takes out the X and that cover, "map" keeps them |
+| 40 px "big room" with a 42 px cover 20 px after it | 4 cutouts, +1 cover | yes, on, with the cover | as the row above |
+| 30 px "big storage room" in the middle room, "storage" merged with a cover, the X 50 px on * | 2 cutouts, +4 walls | yes, on, with the merged part and the X | asked; both outlined; "note" takes out the X and that cover (2 cutouts and 1 cover fewer than the plain sketch), "map" keeps them |
 
 **Not chosen:** ignoring every line would silently drop a row of short walls or crosses; asking about every line costs a click on every sketch with a note; keeping today's reading fails #722 on 9 of 12.
 

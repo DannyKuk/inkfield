@@ -483,7 +483,7 @@ The draft's measurements behind choices 2 and 3 (2026-11-30, before #419; not te
 
 **Rule.** A gap gets a card only when it is an open gap both on the map as it is and on the map with every approved fence (`fence: true`) taken out, the way rule 9 reads its lines. It can only take cards away: a layout without approved fences is unchanged. It keys on the fence flag; covers the user drew are their drawing and read as they are (row 9). A gap with a cover in or on its closing still gets none, as before. The scene's barriers, the check report's `barriers` and the scene's tall-prop check (`near_gap`) drop such a closing the same way, so the scene, the preview and rule 9 agree on it.
 
-Code: `standing_gaps` and `scene_barriers` in `app/fixes/fence_gaps.py`, used by `_openings` (the Openings step's cards), `scene_spec`, `check_layout` and `Placement`. Not `app/rules/border.py`: `barrier_lines` keeps reading the layout it is given. Tests: `test_fence_made_closing.py`.
+Code: `standing` and `scene_barriers` in `app/fixes/fence_gaps.py`, used by `_openings` (the Openings step's cards), `scene_spec`, `check_layout` and `Placement`. Not `app/rules/border.py`: `barrier_lines` keeps reading the layout it is given. Tests: `test_fence_made_closing.py`.
 
 **Alternatives rejected.**
 - *The gaps read on the map without fences alone.* It catches seed 59 too, but it also offers a card main doesn't: when an approved gap fence is dragged outward into the ground behind, the map area takes that ground back onto the map ([editor-runs.md](editor-runs.md#approved-fences-and-outside-answers-413) F3b) and the fence-free reading offers a fence across the gap again (row 10). So both readings are required.
@@ -491,7 +491,7 @@ Code: `standing_gaps` and `scene_barriers` in `app/fixes/fence_gaps.py`, used by
 - *Refuse a border fence that changes the map area on its own grid.* On the sweep it refuses exactly one of 392 border fences, seed 59's 3.7 m fence: a fence the map wants, refused to avoid a card nobody needs.
 - *Only a gap that the markers walk up to (covers count).* It reads the map differently from rule 9 and the scene, and would change cards on maps where the user drew the cover.
 
-**Cases** (the stub play: no bots, no model calls; "Fence all" is the step's first card). Rows 1 to 4, 8 and 9 are tests in `test_fence_made_closing.py`.
+**Cases** (the stub play: no bots, no model calls; "Fence all" is the step's first card). Rows 1 to 4, 8, 9 and 10 are tests in `test_fence_made_closing.py`.
 
 | # | Drawing | Cards on main | Proposed cards | Why |
 |---|---|---|---|---|

@@ -12,6 +12,7 @@ from app.rules.snap import snapped
 from app.scene.build import scene_spec
 from app.scene.placement import Placement
 from tests.test_border_reference import MAPS, loose
+from tests.test_edit_outside import FENCE, FENCED, covers, moved
 from tests.test_fences import all_cards
 
 GAP_39 = "Add a low fence across the 3.9"
@@ -108,3 +109,7 @@ def test_tall_props_keep_clear_of_the_real_gap_and_not_of_the_made_one():
     assert ends is not None
     found = [(tuple(a), tuple(b)) for a, b in zip(*ends, strict=True)]
     assert len(found) == 1 and not near(found[0], MADE)  # the 3.9 m gap only
+
+
+def test_a_fence_dragged_off_its_gap_leaves_no_card_on_either_reading():
+    assert openings(covers(FENCED, moved(FENCE, -1, 1))) == []

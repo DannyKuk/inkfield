@@ -41,6 +41,7 @@ Code: `backend/app/fixes/random_proposer.py` (`draw_call`), taken by `run_fix_ro
 Cases the rule left open, chosen:
 
 - **"Cut to the round's most"** means draw 1–3 by 3 : 2 : 1, then cap: round 1 is 1 or 2 actions with odds 1 : 1 (a 3 becomes 2), round 2 always 1.
+- **Accepted proposals lean smaller.** 3 : 2 : 1 is the prior of each draw; a refused draw starts again from the count, and larger draws are refused more often (round 4 on the paper sample: 711 : 361 : 128 of 1200 accepted). Read the eval's sizes with that in mind, not as a broken prior.
 - **A kind with nothing to act on** (no covers, no walls, a wall under 1 m for a cut) is not drawn: the kind is picked evenly among the round's kinds the layout can do. A wall for a cut is picked evenly among the walls long enough.
 - **Out of `size_m`:** an action that lands outside is refused by the layout check and counts as a draw of the slot's 50, like any other refusal; there is no free inner redraw.
 - **Resize amount:** the factor differs from 1 by 0.1 to 0.5 in steps of 0.05, each step as likely as another and either direction evenly (it is not a length, so not log-uniform).

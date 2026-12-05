@@ -13,12 +13,12 @@ import sys
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
 import numpy as np
 
-from app.evals.results import RESULTS_PATH, append_result
+from app.evals.results import RESULTS_PATH, append_result, default_run_id
 from app.evals.sketch_fit import Fit, fit_key, place
 from app.evals.sketch_match import (
     Counts,
@@ -444,7 +444,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     cases = [*generated_cases(), *hand_cases(photos=args.photos)]
     cases = [c for c in cases if (not args.kind or c.kind == args.kind)]
     cases = [c for c in cases if not args.only or any(o in c.id for o in args.only)]
-    run_id = args.run_id or f"{EVAL}-{datetime.now():%Y-%m-%d-%H%M%S}"
+    run_id = args.run_id or default_run_id(EVAL)
     print(f"run {run_id}: {len(cases)} sketches", flush=True)
     jev = Jev(args.live, run_id)
     results = []

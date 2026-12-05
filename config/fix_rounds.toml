@@ -90,3 +90,10 @@ min_cut_m = 4.0  # a cut border fence with less than this left gets no card
 
 [tried]  # the ideas a round shows under "What the agent tried"
 max_listed = 8  # the first ones in the order tried; the rest are a count
+
+[random_proposer]  # the random arm of the fix evals: what one draw is
+grid_m = 0.1  # lengths and distances are drawn on this grid
+floor_m = 0.5  # the least a move, a cover side, a cut or a gap's piece is drawn
+action_weights = [3, 2, 1]  # 1, 2 or 3 actions in a proposal, cut to the round's most
+resize_step = 0.05  # a resize's factor is 1 plus or minus a multiple of this
+resize_by = [0.1, 0.5]  # least and most that factor differs from 1

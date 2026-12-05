@@ -102,7 +102,7 @@ def check_change(
     `asked` is the map the `outside` questions were asked on (`before` by default).
     Returns the rules' results on `after`, as `check` gives them."""
     check_spots(before, after, asked)
-    return _check_no_regression(before, after, before_results)
+    return check_no_regression(before, after, before_results)
 
 
 def check_spots(before: Layout, after: Layout, asked: Layout | None = None) -> None:
@@ -407,7 +407,7 @@ def _check_keep_out(before: Layout, after: Layout) -> None:
                 )
 
 
-def _check_no_regression(
+def check_no_regression(
     before: Layout, after: Layout, before_results: list[RuleResult] | None
 ) -> list[RuleResult]:
     ctx = RuleContext(after)

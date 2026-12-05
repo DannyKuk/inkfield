@@ -10,6 +10,7 @@ from PIL import Image
 from app.layout import Cover, Layout, Markers, over_a_cap
 from app.llm.decision import AskUser, Choice, ChoiceAnswer, DecisionClient, Picture
 from app.prompts import load_prompt, prompt_options, prompt_sections
+from app.reader.ink import SPECK_PENS
 from app.reader.sketch import Cutout, Reading
 
 TOO_MUCH = "The sketch has too much in it to check"
@@ -31,7 +32,6 @@ LETTERS = ("A", "B", "X")
 OTHER = "other"
 CUTOUT_PX = 160  # the width a cutout is sent at; Jev reads these as well as full-size crops
 KEEP_SIZE = 1.3  # lone letters on a sheet of same-size letters measure at most 1.19
-SPECK_PENS = 4.0  # long side in pen widths: pen dots measure at most 2.8, the smallest drawing 6.9
 SPECK_INK = 30  # px of the part's own ink: specks hold at most 22, the smallest drawing 37
 
 

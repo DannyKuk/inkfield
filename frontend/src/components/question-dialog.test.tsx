@@ -236,6 +236,47 @@ test("area: a picture from the server is shown above the options", () => {
   expect(screen.getByRole("img", { name: "The area, cut from your sketch" })).toBeInTheDocument();
 });
 
+const writing = {
+  interrupt_id: "q-writing",
+  round: 0,
+  question: "Is this writing a note, or part of the map?",
+  skip: "skip",
+  kind: "writing",
+  image: "data:image/jpeg;base64,LINE",
+  options: [
+    { id: "note", label: "A note: leave it off the map" },
+    { id: "map", label: "Part of the map: read it" },
+  ],
+} as Question;
+
+test("writing: the boxed words, a card per answer with what it does, and leave it as drawn", () => {
+  const onAnswer = show(writing);
+  expect(screen.getByText("Read · the run waits for you")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Is this writing a note, or part of the map?" })).toBeInTheDocument();
+  expect(screen.getByText(/We found a line of words inside the drawing \(boxed\)/)).toBeInTheDocument();
+  expect(
+    screen.getByText(/Everything in a thin blue box is left off the map if you pick note\.$/),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("img", {
+      name: "The line of words, boxed on your sketch, with what a note leaves out in thin blue boxes",
+    }),
+  ).toHaveAttribute(
+    "src",
+    "data:image/jpeg;base64,LINE",
+  );
+  expect(screen.getByRole("img", { name: "The words greyed, left off the map" })).toBeInTheDocument();
+  expect(screen.getByRole("img", { name: "The words read as strokes" })).toBeInTheDocument();
+  expect(screen.getByText("Left off the map, never read as walls or letters.")).toBeInTheDocument();
+  expect(send()).toBeDisabled();
+  fireEvent.click(radio(/^A note: leave it off the map/));
+  expect(onAnswer).not.toHaveBeenCalled();
+  fireEvent.click(send());
+  expect(onAnswer).toHaveBeenCalledWith("note");
+  fireEvent.click(screen.getByRole("button", { name: "Leave it as drawn" }));
+  expect(onAnswer).toHaveBeenLastCalledWith("skip");
+});
+
 test("any other question gets a card per option and a skip; Send sends the pick", () => {
   const onAnswer = show(fixes);
   fireEvent.click(radio("Move X 3 m right"));

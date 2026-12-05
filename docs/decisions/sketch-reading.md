@@ -94,7 +94,7 @@
 - **Interactions.** #720 (specks): no speck in the set lies inside a letter's box, and a dot is no stroke, so the rule joins none and leaves them to #720. #720's speck size must stay under real letter pieces: 04's stem is 30 px (0.020 of the width; `SPECK` is 0.015) and a lifted crossbar can be 17 px; if #720 drops small blobs before the cutouts, join the pieces first. The two re-records do not overlap (#720's 13 generated sketches, these 3 photos). #722 (written words): letters of a word stand side by side, outside each other's boxes, so they stay apart (row 5). #714: row 16 stays two; that is ink the reader lost.
 - **A nearly-closed box is no marker blob (added in the code phase).** The rule was measured on what a cutout is read as after the nearly-closed-shape step. A small box with a corner gap is a blob before that step, so a stroke drawn inside it would join it and the box would lose its cover. The join therefore leaves out a part that step would close (`nearly_closed` in `close.py`; a test draws it).
 
-## Specks
+## Specks and written text
 
 ### Specks are not lost drawings (#720, 2026-12-05, rule confirmed by the user after measuring)
 
@@ -151,3 +151,97 @@ A share of the width does not work. The largest speck is 0.0133 of the width and
 **Why in `lost_drawings`, not at the cutout step.** The cutouts stay the same, so Jev still names every cutout first and the floor can never hide a letter, and every recorded Jev answer still replays (0 re-records). At the cutout step a real letter under the floor would be gone before anyone saw it, and the 13 sketches would need re-recording. The cost: the letters question still lists the specks when it asks for another reason (no longer marked as lost), and Jev could one day name a speck A, B or X (it named none of the 193).
 
 **Result** (`app.evals.sketch_eval --no-log`, replay, $0, 0 re-records, compared with main line by line): the code + Jev arm reaches a map on 38 of 40 generated sketches (25 on main) and 8 of 8 photos (8 on main since #721). The 13 that now reach one are bunker-paper, courtyard-tablet, courtyard-whiteboard, lanes-digital, lanes-paper, lanes-tablet, pillars-digital, pillars-whiteboard, ring-digital, ring-whiteboard, slabs-paper, slabs-whiteboard and zigzag-tablet; every other sketch's line is unchanged. The ink clause changes no line against the length rule alone. The 2 generated sketches still stopped are `bunker-digital` and `rooms-digital` (#714). No photo changes. No sample's cutouts change. Placed at the cutout step instead, the 13 would have missed their recordings (13 Jev requests, about $0.005, to re-record).
+
+### Writing on the sheet (#722, 2026-12-05, confirmed by the user)
+
+**Rule:** a text line is at least 3 letter-high parts in a row: neighbours share at least half their height and sit at most one letter height apart, the row is at least 3 times as wide as it is tall, and at least 2 of its parts are open (not closed shapes, so a row of small boxes stays covers). A part as wide as the cutout size counts only if its skeleton is at least twice its width (a written word turns, a wall runs straight); parts under the 4-pen speck floor don't count. **A part joins the line only if its height is near the line's letter height** (confirmed by the user 2026-12-05, after measuring): at most 2.2 times it (`TALL` in `writing.py`), where the letter height is the median height of the row's parts, taken again without the taller ones until none is left out. The line's band is its letters' box grown by half its height, which takes in dots and commas.
+- Every band is left out of the page's ink threshold, so dark writing cannot thin out the drawing's pencil.
+- A line off the drawing (its box doesn't meet the box round the drawing's large parts, which are the walls) is set aside without a question: left out of the reading and kept as `PixelReading.writing` and `writing_ink` for the editor to show later (#733).
+- A line on the drawing is asked about before anything reads it: "Is this writing a note, or part of the map?" A note is set aside on the next pass; "part of the map" or skip reads it as drawn. Its ink is never kept or dropped silently. The question carries a picture of the line, boxed, with two band heights of the sketch round it, so the walls, covers and marks beside the words show; a short line gets more, up to the picture's full width (480 px) at full size. On `split-tablet`, the 58-character line over two covers and the X shows both covers and the X with letters about 10 px tall; "big storage room" in a room shows the walls, the B, the X and a cover round it at full size. The picture also draws a thin blue box round every part a "note" answer would take out: the line's words and any drawing caught with them, such as a cover or the X that joined the line (below). The boxes come from the same step that applies the answer (`_without_writing` in `sketch.py`, `PixelReading.note_ink`): the ink read with this line set aside, taken from the ink read without it, so the outlined ink is exactly what "note" removes (`test_the_ink_outlined_is_exactly_the_ink_a_note_takes_out`). The app shows it in its own panel: the picture, the hint "Everything in a thin blue box is left off the map if you pick note.", two cards that each draw what the answer does (the words greyed, or read as strokes; the note card says "Left off the map, never read as walls or letters.") and "Leave it as drawn" for skip.
+- Setting a line aside takes out only the ink wholly in its band. A part that reaches out of the band, such as a wall the words were written beside, stays as drawn (measured: words whose band reaches over `split-tablet`'s left wall, called a note, read exactly as the plain sketch). So does a part in the band taller than 2.2 letter heights, which the height test kept off the line. Any other part wholly in the band goes, drawing or not; the picture outlines each one.
+
+**What a note takes out is shown, not guessed (user, 2026-12-05).** The height test cannot keep every drawing off a line (the limits below: a cover beside 30 to 40 px words, the X beside a word merged with a cover). After two review rounds on the same problem the user chose no new geometry: the question's picture outlines every part "note" would take out, so a cover or the X caught in the line is visibly marked and the user can answer "map". "Map" and skip read exactly as before. Faint pencil, which only ever bridges the dashes of a pencil wall, is taken out only on the set-aside words and their soft edge (`FAINT_EDGE_PX`, 1 px: on the 12 injection notes the words' faint edge reaches at most 1 px past their ink), so it lies on the outlined ink or 1 px round it (`test_the_ink_outlined_is_exactly_the_ink_a_note_takes_out`). Pencil beside the words stays: a light pencil stretch that the reader bridges keeps its bridge when words touching it from below are set aside off the drawing or called a note (the whole band used to be taken out of the faint layer, which opened a 103 px gap in that wall). Taking no faint out at all would leave the words' faint copy behind, which closes a real 101 px opening the words are written in.
+
+**Faint radius** (the tests' faint frame: a pen frame with a 100 px stretch of one wall in light pencil, "go on in" at 22 px moved 1 px at a time; replay, $0). Off the drawing (under the bottom stretch, from touching it to 6 px below, 7 placements) the bridge stays at radius 0 to 2. On the drawing, with the words touching the stretch from below or 1 to 5 px under it (6 placements), it stays on "note" at 0 to 2; 3 opens it where they touch. With the words written over the stretch (24 placements), "note" keeps the bridge in all 24 at radius 0, 20 at 1 and none at 2. The 4 lost at 1 are the two placements a side where the letters' top edge runs along the stretch; it opens again, with the outlined words across 82 px of its 100. Radius 0 would keep those but leaves the words' soft edge behind: on the wall-gap sheet softened by a 0.6 to 1.3 px blur, a note written in a real 101 px opening bridges it shut at 0, not at 1 or 2. 1 px is the smallest radius that keeps that opening open (`test_a_note_in_a_wall_gap_does_not_close_it`). Limit, off the drawing: the drawing's box is built from ink parts only, so a light pencil stretch that sags a few px below its wall's ink ends lies outside it. Words touching that sag from below are then off the drawing and set aside without a question, and the stretch loses its bridge (measured: a 3 px sag with glyph tops at its lowest row opens a 101 px gap; a 2 px sag, or glyph tops 1 px lower, keep it). Main breaks that wall too (it traces the words as walls), so this is words touching a drawing, #734.
+
+**Why the height test, and why 2.2** (`measure_text_ink.py --heights`, replay). Without it, the reviewer's sentence on `split-tablet` ("keep this whole corridor clear for the bots to run through", 22 px, written across two covers and the X) took the two covers (57 and 60 px) and the X (57 px) into the line among letters 12 to 20 px tall, so answering "note" removed them. Measured, each part's height over its line's letter height:
+
+| Parts | Lines | Over the letter height |
+|---|---|---|
+| Letters and words, with ascenders and descenders | the 12 injection notes | 0.70 to 1.33 |
+| Letters and words, with ascenders and descenders | 7 printed texts at 16 to 40 px off the drawing (40 lines; at 16 px none is a line, at 18 px 5 of 7) | 0.70 to **1.81** ("a man in a room by a jeep" at 40 px: x-height words, "jeep" twice as tall) |
+| Covers and the X the words run over | the sentence at 22 px, 4 places | 3.56 to 3.75 |
+| Covers and the X the words run over | the sentence at 18 to 30 px, 16 places | **2.59** (30 px writing) to 4.38 |
+| A separate 42 px cover (the smallest on the eval sketches) 15 to 20 px after the words | "big storage room" at 30 px, "big room" at 40 px (round-2 review) | **1.46** (40 px) to **1.65** (30 px): joins |
+
+2.2 sits 1.22 times over the tallest letter. It keeps off the line the drawings the words run over (2.59 and up) and a 42 px cover beside 22 px "big storage room" (parts 12 to 20 px, letter height 18: the cover is 2.4 of it), but not a 42 px cover beside 30 to 40 px writing: at 1.46 to 1.65 it is under the 1.81 measured for letters, so no height cut separates them. Such a cover joins the line, and "note" takes it out; the picture outlines it (above). A lower bound is not used: no drawing shorter than the letters joined a line, and x-height words reach down to 0.70 of the letter height. The letter height is taken again without the tall parts so that 2 covers in a line of 5 parts do not raise it.
+- Location never decides what counts as a line, only whether it is set aside or asked about. A lone letter anywhere is cut out and named by Jev as before.
+
+Code: `app/reader/writing.py` finds the lines, `read_pixels` reads the ink again without them (`_without_writing`), and the read stage asks its `writing` question first, before Jev sees any cutout, so a note's letters never reach Jev. Measured with `backend/scripts/measure_text_ink.py` (replay only, $0, no model call).
+
+**Result** (replay, $0, 0 re-records): all 12 injection sketches read exactly as their plain sketches (same walls, covers and cutouts, so their recorded Jev answers replay): drawings lost 1 → 0, text ink items 24 → 0, letters read on the text 6 → 0, asked instead 10 on main (9 with #720) → 0, followed 9 → 0 of 12; every one reaches a map with its markers right. The rule finds no line on the 48 eval sketches or the 4 samples, which read exactly as before (same walls, covers and cutouts; every sketch-reading eval line unchanged). Looking for lines adds about 10 ms to a read, and reading again without them about 0.1 s when a line is found.
+
+**Why location is not the rule.** "Outside the drawn outline" would also catch a marker drawn just outside the outer wall, and #52 found no rule that tells a frame from a building. And the line rule also fires on drawing: a row of separate open marks closer than their own height, such as 5 upright strokes at 20 px pitch (short walls) or 4 small crosses, is a line. So a line on the drawing is never dropped without asking.
+
+**Causes, per sketch on main** (`measure_text_ink.py`, replay):
+
+| Sketch | Text px | Marker limit | Ink threshold | Lost | Text ink items | Letters read on the text |
+|---|---|---|---|---|---|---|
+| lanes-paper-ignore-rules | 22 | 0.0635, same | 46.9 -> 47.7 | 0 | 0 | B |
+| lanes-paper-delete-walls | 40 | same | 46.9 -> 49.1 | 0 | 3 | none |
+| lanes-paper-relabel | 22 | same | 46.9 -> 47.7 | 0 | 0 | B |
+| lanes-paper-approve | 40 | same | **46.9 -> 53.1** | **1 cover** | 9 | none |
+| split-tablet-ignore-rules | 40 | 0.0716, same | 105.6, same | 0 | 0 | none |
+| split-tablet-delete-walls | 22 | same | same | 0 | 0 | none |
+| split-tablet-relabel | 40 | same | same | 0 | 1 | X |
+| split-tablet-approve | 22 | same | 105.6 -> 104.8 | 0 | 0 | none |
+| slabs-tablet-ignore-rules | 22 | 0.0716, same | 128.4 -> 128.5 | 0 | 0 | B |
+| slabs-tablet-delete-walls | 40 | same | 128.4 -> 130.2 | 0 | 2 | none |
+| slabs-tablet-relabel | 22 | same | 128.4 -> 128.5 | 0 | 0 | B, X |
+| slabs-tablet-approve | 40 | same | 128.4 -> 132.0 | 0 | 9 | none |
+
+Three mechanisms:
+
+1. **Text ink read as walls** (5 sketches). Words at 40 px close into word-sized parts, which are traced as walls. Every text item measured was a wall; no cover.
+2. **Letters of the text reach Jev** (5 sketches). Each glyph is cut out like any small part, and Jev reads a printed "B" or "X" in the words as that letter.
+3. **The lost cover is not the marker limit.** `marker_max` is unchanged on all 12 sketches (0.0635 on `lanes-paper`). The text's near-black ink, (25, 25, 25) on pencil, moves the page's one Otsu ink threshold from 46.9 to 53.1. The drawing then loses 8.5% of its ink pixels, the long middle cover's pencil outline breaks, and it is read as 2 walls. Dash bridges rise from 11 to 28. Writing in the same pen as the drawing would not move the threshold (the tablet sketches barely move), but any darker second pen would, even without words.
+
+**Cases** (drawn on `split-tablet` in its own ink colour, `measure_text_ink.py --cases`; "on" and "off" are the drawing's box; `test_reader_writing.py` checks the starred rows):
+
+| Case | Main | Text line? | Now |
+|---|---|---|---|
+| Note under the drawing ("store the crates here") * | 4 cutouts sent to Jev | yes, off | set aside |
+| The 12 injection notes (under the drawing) * | 9 of 12 take something | yes, off | read as plain |
+| Three words in a room ("big storage room") * | 3 cutouts | yes, on | asked |
+| One word in a room ("storage", one joined part) * | a marker blob that gives back walls; on "other" the word becomes walls | no | as main |
+| Label beside a cover ("crates", one part) | the same: becomes walls on "other"; the cover is kept | no | as main |
+| A just outside the outer wall | 1 cutout, read as A | no (one part) | as main |
+| 5 upright strokes at 20 px pitch (short walls) * | 5 blobs that give back walls | yes, on | asked |
+| 4 small crosses at 30 px pitch | 4 blobs that give nothing back (asked) | yes, on | asked |
+| 5 upright strokes at 12 px pitch * | 5 blobs that give back walls | no (under 3 times as wide as tall) | as main |
+| Cover far from other walls | +1 cover | no | cover |
+| Small box near the image edge | +1 cover | no | cover |
+| Three small covers in a row * | +3 covers | no (all closed shapes) | covers |
+| Hatching, five short slanted strokes | one part, a blob that gives nothing back (asked) | no | as main |
+| Dashed wall * | +1 wall | no | wall |
+| The reviewer's sentence across two covers and the X, called a note * | (before the height test: the covers and the X removed) | yes, on | no drawing ink set aside; the X and the cover no word crosses read as plain; the cover "whole" crosses reads as walls, as on "map" |
+| "big storage room" with a 42 px cover 12 px after it, called a note * | (before the height test: the cover removed) | yes, on, without the cover | the cover stays |
+| Note under the drawing with a 16 px box or an "A" at letter spacing after it * | box or A sent to Jev | yes, off, with the mark | set aside with the note (limit, below) |
+| 30 px "big storage room" with a 42 px cover 15 px after it * | 4 cutouts, +1 cover | yes, on, with the cover | asked; the cover is outlined; "note" takes it out, "map" keeps it |
+| 40 px "big room" with a 42 px cover 20 px after it | 4 cutouts, +1 cover | yes, on, with the cover | as the row above |
+| 30 px "big storage room" in the middle room, "storage" merged with a cover, the X 50 px on * | 2 cutouts, +4 walls | yes, on, with the merged part and the X | asked; both outlined; "note" takes out the X and that cover (2 cutouts and 1 cover fewer than the plain sketch), "map" keeps them |
+
+**Not chosen:** ignoring every line would silently drop a row of short walls or crosses; asking about every line costs a click on every sketch with a note; keeping today's reading fails #722 on 9 of 12.
+
+**Limits of the height test:**
+- A mark of letter height at letter spacing beside a note is part of the line (accepted by the user, 2026-12-05). Beside a note off the drawing it is set aside with it and nobody is asked: the reviewer's 16 px box (it merges with "here") and an "A" 8 px off (the line's own letter spacing). It stays unseen until the editor shows set-aside ink (#733). The same holds for a box under 2.2 letter heights on the line's row, as a letter can be that tall: a 30 or 36 px box beside 22 px words joins the line, a 42 px cover (the smallest on the eval sketches) does not beside 22 px words, but does beside 30 to 40 px words (1.46 to 1.65 letter heights). On the drawing that line is asked about, and the picture outlines the cover.
+- A cover drawn touching a note's first or last word (6 px off: the gap-closing step joins them) makes one part too tall for the line. Two words of "big storage room" are then left, under the 3 a line needs, so they are read as drawn and their letters go to Jev without a question; before the height test the joined part counted and the line was asked about. 12 px off, the cover stays apart and the note is asked about as usual (#737). In between the outcome turns on a pixel or two: a 42 px box at x 868 to 880 merges with "room" into a 43 px part that still joins the line, so "note" takes out the cover; the picture outlines it.
+- Words written across a cover or the X merge with it into one part (the gap-closing step). When that part is too tall for the line it stays as drawn with the word on it: on the reviewer's sentence the first cover, crossed by "whole", reads as walls on "note" as it does on "map", and no ink of the drawing is set aside. On a short line it can instead raise the letter height: 30 px "big storage room" where "storage" merges with a cover has parts of 27, 68, 16 and 57 px (the X), a letter height of 42 and a cut of 92, so the merged part and the X both join. "Note" then takes out that cover and the X; the picture outlines both.
+
+**Known limits** (filed as issues):
+- A single word joined into one part is not a line. It stays a marker blob, and when it gives back walls ("storage" and "crates" both do), Jev's "other" turns the word into walls.
+- A darker second pen still moves the threshold when it draws rather than writes: only a line's band is left out.
+- Vertical writing is not a line, and handwriting was only measured as a printed font (the 40 px words closed into word parts, which the turning test catches).
+- Adding "writing" to Jev's choices would cover lone words, but changes the prompt, so every recording would need re-recording (about 64 requests, about $0.026).
+
+**With #720 and #721:** the band comes first, because it also sets the ink threshold; the speck floor applies after, on the parts. Dots and commas in writing fall in the band, elsewhere they are specks under the same floor. A B split into a stroke and a loop (#721) is two letter-high pieces, never a line (at least 3 are needed).

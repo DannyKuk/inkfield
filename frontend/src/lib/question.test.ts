@@ -113,6 +113,8 @@ test("the server's kind wins; without one the options decide", () => {
   expect(questionKind(question(options, { kind: "block_or_room" }))).toBe("area");
   expect(questionKind(question(options, { kind: "outside" }))).toBe("outside");
   expect(questionKind(question(options, { kind: "outside_clash" }))).toBe("outside");
+  expect(questionKind(question(options, { kind: "writing" }))).toBe("writing");
+  expect(questionKind(question([], { kind: "writing" }))).toBe("choice");
   expect(questionKind(question([{ id: "c0", label: "A", image: "x" }], { kind: "letter_wall" }))).toBe(
     "letter_wall",
   );

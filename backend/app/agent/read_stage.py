@@ -15,7 +15,7 @@ import pickle
 import signal
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -52,6 +52,7 @@ from app.reader.outside import (
     settle_clashes,
 )
 from app.reader.shapes import ShapeQuestion, ask_block_or_room
+from app.reader.sketch import note_boxes
 from app.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -66,9 +67,15 @@ OUTLINE = (214, 20, 120)  # the mark's box in that picture
 OUTLINE_HALO = (255, 255, 255)  # a white edge round the box for dark crops
 OUTLINE_WIDTH = 4
 OUTLINE_EDGE = 2
+NOTE_OUTLINE = (0, 90, 230)  # thin boxes round each part a note answer takes out
+NOTE_OUTLINE_WIDTH = 2
 MAX_LETTERS_ANSWER = 10_000  # characters; a pick per mark is about 12
 WALL_PICKS = ("letter", "keep")  # per letter mark: just the letter, or keep the wall drawn there
 WALL_QUESTION = "Does a wall touch any of these letters?"
+WRITING_QUESTION = "Is this writing a note, or part of the map?"
+WRITING_OPTIONS = {"note": "A note: leave it off the map", "map": "Part of the map: read it"}
+WRITING_PX = 480  # longest side of the picture of a line of writing: big enough to read it
+WRITING_PAD = 2.0  # band heights of sketch round the line in its picture, so nearby walls show
 AREA_LABELS = {"block": "Solid block", "room": "Room with a missing door"}
 BACKEND_DIR = Path(__file__).resolve().parents[2]  # the child imports `app` from here
 WORKER_ARGS = ("-m", "app.agent.read_worker")
@@ -140,17 +147,29 @@ def _thumbnail(image: np.ndarray) -> str:
 
 def _context_image(reading: Reading, index: int) -> str | None:
     """The sketch round a mark, wide enough to tell a wall near it from one under it, boxed."""
+    x, y, w, h = reading.cutouts[index].box_px
+    return _boxed_image(reading, (x, y, w, h), max(w, h, 12) * CONTEXT_PAD, CONTEXT_PX)
+
+
+def _boxed_image(
+    reading: Reading,
+    box: tuple[int, int, int, int],
+    pad: float,
+    size_px: int,
+    parts: Sequence[tuple[int, int, int, int]] = (),
+) -> str | None:
+    """The sketch round a box, `pad` px past it on every side, with the box drawn on it, and a
+    thin box round each of `parts`."""
     if reading.image is None:
         return None
-    x, y, w, h = reading.cutouts[index].box_px
-    pad = max(w, h, 12) * CONTEXT_PAD
+    x, y, w, h = box
     height, width = reading.image.shape[:2]
     left, top = max(0, int(x - pad)), max(0, int(y - pad))
     right, bottom = min(width, int(x + w + pad)), min(height, int(y + h + pad))
     if right <= left or bottom <= top:
         return None
     picture = Image.fromarray(reading.image[top:bottom, left:right]).convert("RGB")
-    scale = min(1.0, CONTEXT_PX / max(picture.size))
+    scale = min(1.0, size_px / max(picture.size))
     size = (max(1, round(picture.width * scale)), max(1, round(picture.height * scale)))
     picture = picture.resize(size, Image.LANCZOS)
     x0, y0 = math.floor((x - left) * scale), math.floor((y - top) * scale)
@@ -161,6 +180,11 @@ def _context_image(reading: Reading, index: int) -> str | None:
         [x0 - e - m, y0 - e - m, x1 + e + m - 1, y1 + e + m - 1], outline=OUTLINE_HALO, width=m
     )
     draw.rectangle([x0 - e, y0 - e, x1 + e - 1, y1 + e - 1], outline=OUTLINE, width=e)
+    t = NOTE_OUTLINE_WIDTH
+    for px, py, pw, ph in parts:
+        a, b = math.floor((px - left) * scale), math.floor((py - top) * scale)
+        c, d = math.ceil((px + pw - left) * scale), math.ceil((py + ph - top) * scale)
+        draw.rectangle([a - t, b - t, c + t - 1, d + t - 1], outline=NOTE_OUTLINE, width=t)
     out = io.BytesIO()
     picture.save(
         out, "JPEG", quality=70, subsampling=0
@@ -220,6 +244,31 @@ ANSWER_CHECKS = {"letters": letter_picks, "letter_wall": wall_picks}  # more tha
 
 
 # -- phases: each returns the next question, or None when it is done ---------------------------
+def _writing(p: _Pass) -> dict[str, Any] | None:
+    """A line of writing on the drawing: the user says note or map before anything reads it.
+
+    The reader sets a note aside on the next pass (`notes`), so its letters never reach Jev.
+    """
+    found = p.reading.pixels.writing if p.reading.pixels is not None else []
+    for i, line in enumerate(found):
+        if line.inside and f"writing:{i}" not in p.answers:
+            _, _, w, h = line.box
+            pad = max(WRITING_PAD * h, (WRITING_PX - w) / 2)  # a short line: sketch to full width
+            note = p.reading.pixels.note_ink.get(i) if p.reading.pixels is not None else None
+            parts = note_boxes(note) if note is not None else []
+            image = _boxed_image(p.reading, line.box, pad, WRITING_PX, parts)
+            options = [{"id": k, "label": label} for k, label in WRITING_OPTIONS.items()]
+            extra = {"image": image} if image else {}
+            return _ask(f"writing:{i}", WRITING_QUESTION, options, kind="writing", **extra)
+    return None
+
+
+def notes(answers: dict[str, str]) -> tuple[int, ...]:
+    """The lines of writing the user called notes, for the reader to set aside."""
+    found = [k.removeprefix("writing:") for k, v in answers.items() if v == "note"]
+    return tuple(sorted(int(i) for i in found if i.isdigit()))  # other keys keep their prefix
+
+
 def _markers(p: _Pass) -> dict[str, Any] | None:
     """Exactly one A, one B and one X; when the count is off, the user labels the marks."""
     if (found := len(p.reading.cutouts)) < len(LETTERS):  # before paying for an answer
@@ -394,7 +443,8 @@ def _outside_question(memo: dict[str, Any]) -> OutsideQuestion:
     )
 
 
-PHASES = (_markers, _letter_walls, _shapes, _outside)  # in order; a new kind of question: a phase
+# In order; a new kind of question: a phase.
+PHASES = (_writing, _markers, _letter_walls, _shapes, _outside)
 
 
 def _stop(proc: asyncio.subprocess.Process) -> None:
@@ -405,12 +455,16 @@ def _stop(proc: asyncio.subprocess.Process) -> None:
         pass
 
 
-async def read_image(image: Path) -> Reading:
-    """The code reader on the stored image, in a child process a time limit or a cancel ends."""
+async def read_image(image: Path, notes: Collection[int] = ()) -> Reading:
+    """The code reader on the stored image, in a child process a time limit or a cancel ends.
+
+    `notes` are lines of writing the user called notes: the reader sets them aside.
+    """
     proc = await asyncio.create_subprocess_exec(
         sys.executable,
         *WORKER_ARGS,
         str(image),
+        *(str(i) for i in notes),
         cwd=BACKEND_DIR,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,

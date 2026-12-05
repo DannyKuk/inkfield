@@ -1,6 +1,7 @@
 """The sketch reader: image array in, a reading in metres out. No model, no network."""
 
 import time
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field, replace
 
 import cv2
@@ -8,7 +9,7 @@ import numpy as np
 
 from app.layout import MAX_COVER_POINTS, Cover, Layout, Markers, Wall
 from app.reader.close import close_open_shape, nearly_closed
-from app.reader.ink import ink_layers, pen_px
+from app.reader.ink import SPECK_PENS, dilate, drop_small, ink_layers, pen_px, speck_px
 from app.reader.join import DIRECTION_REACH, MIN_DIRECTION_PX, End, join_dashed_lines, stroke_ends
 from app.reader.letters import split_letters
 from app.reader.parts import (
@@ -26,10 +27,13 @@ from app.reader.parts import (
     touches_edge,
     without_outline,
 )
-from app.reader.sheet import Box, find_sheet, ink_boxes
+from app.reader.sheet import Box, Sheet, find_sheet, ink_boxes
 from app.reader.trace import Segment, trace_segments
+from app.reader.writing import Writing, find_writing
 
 DEFAULT_WIDTH_M = 80.0  # the map is this wide in metres unless the caller says otherwise
+FRINGE_PX = 2  # a stroke's edge that the threshold without the writing adds back
+FAINT_EDGE_PX = 1  # a written stroke's faint edge, measured: within 1 px of its ink
 
 
 @dataclass(frozen=True)
@@ -81,6 +85,10 @@ class PixelReading:
     outside: list[Box] = field(default_factory=list)  # boxes of ink off the paper or on its edge
     outside_ink: np.ndarray | None = None  # that ink, image-sized, for the editor to draw
     pen_px: float = 0.0  # stroke width of the ink on the sheet
+    writing: list[Writing] = field(default_factory=list)  # lines of writing, in the order found
+    writing_ink: np.ndarray | None = None  # the ink set aside on them, for the editor to draw
+    note_ink: dict[int, np.ndarray] = field(default_factory=dict)  # per line asked about: the ink
+    # answering "note" would take out, image-sized
     seconds: float = 0.0
 
     @property
@@ -116,13 +124,18 @@ class Reading:
         )
 
 
-def read_pixels(image: np.ndarray) -> PixelReading:
-    """Find walls, closed shapes and marker blobs in an RGB or grey uint8 image, in pixels."""
+def read_pixels(image: np.ndarray, notes: Collection[int] = ()) -> PixelReading:
+    """Find walls, closed shapes and marker blobs in an RGB or grey uint8 image, in pixels.
+
+    `notes` are the lines of writing on the drawing that the user called notes: set aside.
+    """
     t0 = time.perf_counter()
     height, width = image.shape[:2]
-    ink, faint = ink_layers(image)
+    sheet = find_sheet(image)
+    ink, faint, writing, writing_ink, note_ink = _without_writing(image, sheet, notes)
     result = PixelReading(size_px=(width, height), ink=ink, outside_ink=np.zeros_like(ink))
-    if (sheet := find_sheet(image)) is not None:  # pixel by pixel: a wall may run to the edge
+    result.writing, result.writing_ink, result.note_ink = writing, writing_ink, note_ink
+    if sheet is not None:  # pixel by pixel: a wall may run to the edge
         result.sheet = sheet.outline
         kept = sheet.keep(ink)
         result.outside_ink = ink & ~kept
@@ -181,6 +194,72 @@ def read_pixels(image: np.ndarray) -> PixelReading:
     result.pen_px = pen_px(ink)
     result.seconds = time.perf_counter() - t0
     return result
+
+
+def _without_writing(
+    image: np.ndarray, sheet: Sheet | None, notes: Collection[int]
+) -> tuple[np.ndarray, np.ndarray, list[Writing], np.ndarray | None, dict[int, np.ndarray]]:
+    """The ink with every line of writing out of the threshold, and off the ink when it lies off
+    the drawing or is a note: a darker pen's words would thin out the drawing's pencil. Also, per
+    line still asked about, the ink a "note" answer would take out."""
+    ink, faint = ink_layers(image)
+    height, width = ink.shape
+    on_sheet = sheet.keep(ink) if sheet is not None else ink
+    parts = connected_parts(close_pen_gaps(on_sheet))
+    drawn = [p for p in parts if not touches_edge(p, width, height)]
+    found = find_writing(drawn, width, SPECK_PENS * pen_px(on_sheet))
+    if not found:
+        return ink, faint, [], None, {}
+    out = {i for i, line in enumerate(found) if not line.inside or i in notes}
+    found = [replace(line, set_aside=i in out) for i, line in enumerate(found)]
+    bands = _aside_mask(ink.shape, found, range(len(found)))
+    ink2, faint2 = ink_layers(image, leave_out=bands)
+
+    def without(lines: set[int]) -> tuple[np.ndarray, np.ndarray]:
+        aside = _aside_mask(ink.shape, found, lines)
+        aside &= ~_kept_as_drawn(parts, aside, [found[i] for i in lines])
+        return drop_small(ink2 & ~aside, speck_px(width)), aside
+
+    kept, aside = without(out)
+    note_ink = {i: kept & ~without(out | {i})[0] for i in range(len(found)) if i not in out}
+    gone = dilate(ink2 & aside, FAINT_EDGE_PX) & aside  # the words in faint, not pencil beside them
+    return kept, faint2 & ~gone, found, ink & aside, note_ink
+
+
+def _aside_mask(shape: tuple[int, ...], found: list[Writing], lines: Iterable[int]) -> np.ndarray:
+    """The bands of the given lines, image-sized."""
+    mask = np.zeros(shape, bool)
+    for i in lines:
+        x, y, w, h = found[i].box
+        mask[max(0, y) : y + h, max(0, x) : x + w] = True
+    return mask
+
+
+def note_boxes(note_ink: np.ndarray) -> list[tuple[int, int, int, int]]:
+    """x, y, w, h of each part of the ink a note answer takes out, a word's letters joined."""
+    boxes = []
+    for p in connected_parts(close_pen_gaps(note_ink) | note_ink):  # closing can shift a px
+        ys, xs = np.nonzero(p.mask & note_ink)
+        boxes.append((int(xs.min()), int(ys.min()), int(np.ptp(xs)) + 1, int(np.ptp(ys)) + 1))
+    return boxes
+
+
+def _kept_as_drawn(parts: list[Part], aside: np.ndarray, lines: list[Writing]) -> np.ndarray:
+    """Parts in a set-aside band that stay as drawn: a wall reaching out, or a cover too tall to
+    be a letter on that line."""
+    keep = np.zeros_like(aside)
+    for p in parts:
+        near = [w for w in lines if _meet((p.x, p.y, p.w, p.h), w.box)]
+        if not near or not (p.mask & aside).any():
+            continue
+        if (p.mask & ~aside).any() or any(p.h > w.tall_px for w in near):
+            keep |= p.mask
+    return dilate(keep, FRINGE_PX) if keep.any() else keep
+
+
+def _meet(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
+    """Two x, y, w, h boxes overlap."""
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
 
 
 def _blob(part: Part) -> Marker:
@@ -275,8 +354,10 @@ def to_metres(pixels: PixelReading, width_m: float = DEFAULT_WIDTH_M) -> Reading
     )
 
 
-def read_sketch(image: np.ndarray, width_m: float = DEFAULT_WIDTH_M) -> Reading:
+def read_sketch(
+    image: np.ndarray, width_m: float = DEFAULT_WIDTH_M, notes: Collection[int] = ()
+) -> Reading:
     """Read a sketch (RGB, RGBA or grey uint8 array) into walls, covers and marker candidates."""
-    reading = to_metres(read_pixels(image), width_m)
+    reading = to_metres(read_pixels(image, notes), width_m)
     reading.image = _rgb(image)  # its pixels are the layout's frame: x_m = (x_px + 0.5) * scale
     return reading

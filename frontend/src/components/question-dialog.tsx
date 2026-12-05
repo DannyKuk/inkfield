@@ -110,6 +110,8 @@ export function QuestionDialog({
           <AreaForm key={question.interrupt_id} question={question} {...rest} />
         ) : kind === "outside" ? (
           <OutsideForm key={question.interrupt_id} question={question} {...rest} />
+        ) : kind === "writing" ? (
+          <WritingForm key={question.interrupt_id} question={question} {...rest} />
         ) : (
           <ChoiceForm key={question.interrupt_id} question={question} {...rest} />
         )}
@@ -602,6 +604,83 @@ function OutsideForm({ question, sending, failed, onAnswer }: FormProps) {
           stop && (
             <Button variant="ghost" disabled={sending} onClick={() => onAnswer(stop)}>
               Skip
+            </Button>
+          )
+        }
+      />
+    </>
+  );
+}
+
+// not-a-prompt: help text shown to the user
+const WRITING_HELP = "We found a line of words inside the drawing (boxed). Nothing is read from it until you answer. Everything in a thin blue box is left off the map if you pick note.";
+
+const WRITING_TEXT: Record<string, string> = {
+  note: "Left off the map, never read as walls or letters.",
+  map: "Read as drawn: the ink can become walls, covers or letters.",
+};
+
+// What an answer does to the words: greyed out as a note, or read as strokes like any drawing.
+function WritingOutcome({ pick, label }: { pick: string; label: string }) {
+  return (
+    <svg viewBox="0 0 160 64" role="img" aria-label={label} className="w-full border bg-card">
+      <path d="M8 8h144v48H8zM8 40h18" fill="none" className="stroke-foreground" strokeWidth="2.5" />
+      {pick === "note" ? (
+        <text x="80" y="38" fontSize="20" textAnchor="middle" className="fill-muted-foreground/60 font-hand">
+          crates here
+        </text>
+      ) : (
+        <path
+          d="M36 32h8M40 28v10M50 30l5 8M60 28h8M72 32h6M82 28v10M90 30h8M102 32l4 6M112 28h8M124 30v8"
+          fill="none"
+          className="stroke-foreground"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+        />
+      )}
+    </svg>
+  );
+}
+
+// A line of words on the drawing: a note to leave off the map, or part of the map.
+function WritingForm({ question, sending, failed, onAnswer }: FormProps) {
+  const image = questionImage(question);
+  const stop = skipId(question);
+  const [pick, setPick] = useState<string | null>(null);
+  const choices: Choice[] = question.options.map((option) => ({
+    id: option.id,
+    label: option.label,
+    text: WRITING_TEXT[option.id],
+    preview: WRITING_TEXT[option.id] ? (
+      <WritingOutcome
+        pick={option.id}
+        label={option.id === "note" ? "The words greyed, left off the map" : "The words read as strokes"}
+      />
+    ) : undefined,
+  }));
+  return (
+    <>
+      <DialogHead
+        eyebrow={READ}
+        title={question.question || "Is this writing a note, or part of the map?"}
+        description={WRITING_HELP}
+      />
+      {image && (
+        // In the flow at its own shape: a long strip, and a fixed-ratio box gets no height in a scrolling dialog.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={imageSrc(image)} alt="The line of words, boxed on your sketch, with what a note leaves out in thin blue boxes" className="max-h-60 w-full border bg-muted object-contain" />
+      )}
+      <ChoiceCards label="Note or part of the map" choices={choices} value={pick} onChange={setPick} disabled={sending} />
+      <SendError failed={failed} />
+      <AnswerBar
+        status={pick ? "Ready to send" : PICK_ONE}
+        canSend={pick !== null}
+        sending={sending}
+        onSend={() => pick && onAnswer(pick)}
+        extra={
+          stop && (
+            <Button variant="ghost" disabled={sending} onClick={() => onAnswer(stop)}>
+              Leave it as drawn
             </Button>
           )
         }

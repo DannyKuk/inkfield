@@ -7,6 +7,7 @@ import numpy as np
 from scipy.ndimage import binary_dilation
 
 from app.bots import Arena
+from app.fixes.fence_gaps import standing
 from app.layout import Layout
 from app.rules.border import open_edges
 from app.rules.config import Config, load_config
@@ -87,7 +88,7 @@ class Placement:
         self._bare = _boxes(base, walk & beside)
         self._walls = _wall_boxes(layout, theme)
         self._covers = [np.asarray(c.points, float) for c in layout.covers]
-        self._gaps = _open_gaps(layout, base, on_map, config["map_area"]["max_gap_m"])
+        self._gaps = _gap_ends(layout, base, on_map, config)
         edges = [seg for e in open_edges(layout, config) for seg in e.segments]
         self._edges = (
             (np.array([a for a, _ in edges], float), np.array([b for _, b in edges], float))
@@ -227,11 +228,12 @@ def _to_segments(c, a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return np.hypot(*(p - a - t[:, None] * d).T)
 
 
-def _open_gaps(
-    layout: Layout, grid: Grid, on_map: np.ndarray, max_gap_m: float
+def _gap_ends(
+    layout: Layout, grid: Grid, on_map: np.ndarray, config: Config
 ) -> tuple[np.ndarray, np.ndarray] | None:
     """Open gaps in the outline as segment ends; None when there are none."""
-    gaps = open_gaps(layout, grid, ~on_map, max_gap_m)
+    max_gap_m = config["map_area"]["max_gap_m"]
+    gaps = standing(open_gaps(layout, grid, ~on_map, max_gap_m), layout, config)
     if not gaps:
         return None
     return np.array([g[0] for g in gaps], float), np.array([g[1] for g in gaps], float)

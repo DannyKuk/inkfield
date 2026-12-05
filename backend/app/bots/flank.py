@@ -268,3 +268,14 @@ def flank_mix(search: Search, found: list[Island]) -> FlankMix | None:
     if c is None:
         return None
     return FlankMix(c.alt, c.delta, share(c.delta), c.island)
+
+
+def distinct(search: Search, found: list[Island], p: Lane, q: Lane) -> bool:
+    """Two lanes are two ways to X: an island passed on different sides, and 6 m apart somewhere."""
+    if separation(p, q) < SEPARATION_M:
+        return False
+    return any(
+        search.parity(p, isl) != search.parity(q, isl)
+        for isl in found
+        if isl.size_m >= MIN_ISLAND_M
+    )

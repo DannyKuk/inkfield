@@ -612,6 +612,9 @@ function OutsideForm({ question, sending, failed, onAnswer }: FormProps) {
   );
 }
 
+// not-a-prompt: help text shown to the user
+const WRITING_HELP = "We found a line of words inside the drawing (boxed). Nothing is read from it until you answer. Everything in a thin blue box is left off the map if you pick note.";
+
 const WRITING_TEXT: Record<string, string> = {
   note: "Left off the map, never read as walls or letters.",
   map: "Read as drawn: the ink can become walls, covers or letters.",
@@ -660,7 +663,7 @@ function WritingForm({ question, sending, failed, onAnswer }: FormProps) {
       <DialogHead
         eyebrow={READ}
         title={question.question || "Is this writing a note, or part of the map?"}
-        description="We found a line of words inside the drawing (boxed). Nothing is read from it until you answer. Everything in a thin blue box is left off the map if you pick note."
+        description={WRITING_HELP}
       />
       {image && (
         // In the flow at its own shape: a long strip, and a fixed-ratio box gets no height in a scrolling dialog.

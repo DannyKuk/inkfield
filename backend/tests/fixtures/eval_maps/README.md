@@ -33,6 +33,6 @@ The playtest stage's own run (4 x 1000 rounds per side, seeds 0-3) and the check
 | 08 base | none | 7, 8 | 50.5 | 50.4 | 50.0 | 48.9-51.1 | no |
 | **08-spawn-a-open** | **3, 5** | 7, 8, 11 | 53.1 | 44.8 | 54.2 | 53.1-55.3 | no |
 
-- Fair maps and bases: all three shares within 47.5-52.6 %, every must rule passes.
-- 06 and 07: the bots catch the plant (base about 50 % → 17 % and 42 %). In these maps most kills happen where each team comes out from behind its screen, so cover there decides; X moved straight toward B (12-16 m, to (52-56, 30)) moved the share under 3 points in quick 400-500-round runs, so X sits beside B's lower way out.
+- Fair maps and bases: all three shares within 48.6-52.6 %, every must rule passes.
+- 06 and 07: the bots catch the plant (base about 50 % → 17 % and 42 %). In these maps most kills happen where each team comes out from behind its screen, so cover there decides; with X moved straight toward B (12-16 m, to (52-56, 30)) the share stayed inside 45-55 % in quick 400-500-round runs, so X sits beside B's lower way out.
 - 08: the rules catch it (3 spawn camping, 5 X seen from spawn A); the bots only lean (54.2 %, interval up to 55.3 %; A swapped 44.8 %, so the app calls it unfair, but the pooled interval is not outside the band).

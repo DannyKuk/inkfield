@@ -64,7 +64,8 @@ class Settings(BaseSettings):
     decision_model: str = "typesafe/jev-1.14"
     llm_provider: Literal["openrouter", "anthropic", "claude-cli", "lmstudio"] = "openrouter"
     lmstudio_base_url: str = "http://localhost:1234/v1"
-    model_mode: Literal["live", "record", "replay"] = "live"  # replay: no call leaves the machine
+    # replay: no call leaves the machine; record_missing: replay what is recorded, send the rest
+    model_mode: Literal["live", "record", "replay", "record_missing"] = "live"
     recordings_dir: Path = REPO_ROOT / "backend" / "tests" / "fixtures" / "recorded"
     run_budget_usd: float = Field(default=0.25, gt=0)  # a run makes no new call once it spent this
     # stub: fixture options, no model call or bots; random: drawn changes, real bots, no model

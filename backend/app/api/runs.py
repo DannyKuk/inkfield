@@ -77,7 +77,8 @@ class RunOut(BaseModel):
     stages: list[StageOut]  # every stage run so far, oldest first, with its time and spend
     # "stub": the fix cards are a fixture, not checked
     fix_rounds: Literal["stub", "luna", "random"] | None
-    model_mode: Literal["live", "record", "replay"] | None  # "replay": recorded model answers
+    # "replay": recorded model answers; "record_missing": recorded where there is one, else live
+    model_mode: Literal["live", "record", "replay", "record_missing"] | None
 
 
 def _runner(request: Request) -> PipelineRunner:

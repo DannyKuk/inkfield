@@ -1,0 +1,275 @@
+"""The fix agent comparison on a small recorded fixture: x-near-b on Luna's recordings (replay,
+$0) and the random arm, the skips, the bootstrap and the log rows. No model call."""
+
+from pathlib import Path
+
+import httpx
+import pytest
+
+from app.agent import fix_stage
+from app.agent.runs import RUNS_DB, RunStatus
+from app.evals import fix_stats
+from app.evals.fix_stats import bootstrap_gap, mean_cost
+from app.evals.results import read_results
+from app.llm.cost import Call, CallStore
+from app.llm.recording import Cassette, record_missing_transport
+from tests import eval_fix_agent as ev
+from tests.bot_games import PATH as RECORDED_GAMES
+from tests.fix_runs import FIXTURES, FixRun, Step
+
+pytestmark = pytest.mark.real_stages  # the rules engine and the bots, not the stubs
+
+X_NEAR_B = next(c for c in ev.CASES if c.name == "x-near-b")
+LUNA, HAIKU = ev.parse_arm("luna"), ev.parse_arm("haiku")
+RECORDED = FIXTURES / "recorded"  # the three recorded Luna runs
+
+
+def run_all(cases, arms, repeats=1, recordings=lambda _: RECORDED, **kw):
+    return ev.run_all(
+        cases, arms, repeats, recordings=recordings, games=RECORDED_GAMES, say=lambda _: None, **kw
+    )
+
+
+def test_a_recorded_luna_run_replays_at_no_cost_with_the_recorded_numbers():
+    (done,) = run_all([X_NEAR_B], [LUNA])
+    assert isinstance(done, ev.Run) and not done.live
+    assert (done.goal_met, done.rounds, done.requests) == (True, 2, 12)
+    assert done.spend == pytest.approx(0.007917, abs=1e-6)  # the recorded ledger, nothing sent
+    assert done.change_cost == pytest.approx(6.01) and done.cached > 0
+
+
+def test_a_request_without_a_recording_is_a_skip_not_a_failed_goal():
+    outcomes = run_all(
+        [X_NEAR_B], [HAIKU, LUNA], repeats=2, recordings=ev.recordings_in(Path("/none"))
+    )
+    assert all(
+        isinstance(o, ev.Skip) and o.why == "not recorded" and not o.failed for o in outcomes
+    )
+    assert len(outcomes) == 4
+
+
+def test_a_hand_drawn_map_without_a_photo_is_skipped_and_one_with_a_photo_is_not(
+    tmp_path, monkeypatch
+):
+    hand = next(c for c in ev.CASES if c.kind == "hand-drawn")
+    monkeypatch.setattr(ev, "PHOTOS", tmp_path)
+    (skipped,) = run_all([hand], [ev.RANDOM])
+    assert isinstance(skipped, ev.Skip) and skipped.why.startswith("no photo")
+    (tmp_path / f"{hand.name}-paper.png").write_bytes(b"x")
+    assert hand.photo is not None
+
+
+def test_every_hand_drawn_map_has_its_photo_in_the_repo():
+    assert [c.name for c in ev.CASES if c.kind == "hand-drawn" and c.photo is None] == []
+
+
+@pytest.mark.filterwarnings("ignore:bot games played for real")
+def test_the_random_arm_runs_with_no_request_and_no_spend(monkeypatch):
+    monkeypatch.setattr(fix_stage, "BOT_ROUNDS_PER_SIDE", 40)  # the draws are tested, not the bots
+    (done,) = run_all([X_NEAR_B], [ev.RANDOM])
+    assert isinstance(done, ev.Run)
+    assert (done.requests, done.spend, done.cached) == (0, 0, 0) and 1 <= done.rounds <= 4
+
+
+def test_arms_are_chosen_by_provider_and_model():
+    assert ev.parse_arm("random") == ev.RANDOM and ev.RANDOM.label == "random"
+    assert (LUNA.provider, LUNA.model) == ("openrouter", "openai/gpt-6-luna")
+    assert (HAIKU.provider, HAIKU.model) == ("anthropic", "claude-haiku-5-5")
+    local = ev.parse_arm("lmstudio:gemma:4b")  # a model id may hold a colon
+    assert (local.provider, local.model) == ("lmstudio", "gemma:4b")
+    for bad in ("claude-cli:haiku", "local", "openrouter:", "nope:x"):
+        with pytest.raises(ValueError):
+            ev.parse_arm(bad)
+
+
+def test_the_proposer_seed_is_10000_per_case_plus_1000_per_repeat():
+    assert ev.proposer_seed(X_NEAR_B, 2) == 32_000
+    assert [c.number for c in ev.CASES] == list(range(1, len(ev.CASES) + 1))
+
+
+def test_bootstrap_is_seeded_and_reads_the_gap_against_random():
+    sure = bootstrap_gap([True] * 3, [False] * 3, seed=1)
+    assert (sure.gap, sure.low, sure.high, sure.better) == (1.0, 1.0, 1.0, True)
+    same = bootstrap_gap([True, False, True], [True, False, True], seed=1)
+    assert same.gap == 0 and not same.better
+    some = bootstrap_gap([True] * 3, [True, False, False], seed=7)
+    assert some == bootstrap_gap([True] * 3, [True, False, False], seed=7)  # the same every run
+    assert 0 < some.low <= some.gap <= some.high <= 1
+    assert bootstrap_gap([], [True], seed=1) is None and fix_stats.SEED == 696
+
+
+def test_mean_change_cost_is_over_the_runs_that_met_the_goal_only():
+    assert mean_cost([5.0, 7.0]) == 6.0 and mean_cost([]) is None
+    runs = [
+        ev.Run(X_NEAR_B, LUNA, 1, True, 6.0, 2, 12, 0.01, 5, 3.0),
+        ev.Run(X_NEAR_B, LUNA, 2, False, 40.0, 4, 20, 0.02, 5, 3.0),
+        ev.Run(X_NEAR_B, ev.RANDOM, 1, True, 8.0, 4, 0, 0, 0, 9.0),
+    ]
+    assert ev.cells(runs)[("x-near-b", "openai/gpt-6-luna")].costs == [6.0]
+
+
+def log_of(outcomes, tmp_path):
+    path = tmp_path / "results.jsonl"
+    rows = [r for o in outcomes for r in ev.run_rows(o, "r1", "abc1234", "")]
+    arms = list({o.arm for o in outcomes})
+    rows += ev.summary_rows(outcomes, [X_NEAR_B], arms, "r1", "abc1234", "")
+    ev.log(rows, path)
+    return read_results(path)
+
+
+def test_every_run_is_logged_with_its_numbers_machine_and_prompt_versions(tmp_path):
+    runs = [
+        ev.Run(X_NEAR_B, LUNA, 1, True, 6.0, 2, 12, 0.0079, 31820, 3.0),
+        ev.Skip(X_NEAR_B, HAIKU, 1, "not recorded"),
+        ev.Run(X_NEAR_B, ev.RANDOM, 1, False, 5.5, 4, 0, 0, 0, 70.0),
+    ]
+    rows = log_of(runs, tmp_path)
+    mine = [r for r in rows if r["arm"] == "openai/gpt-6-luna" and r["case"] == "x-near-b#1"]
+    assert {r["metric"]: r["value"] for r in mine} == {
+        "goal_met": 1, "change_cost": 6.0, "rounds": 2, "requests": 12, "spend_usd": 0.0079,
+        "cached_tokens": 31820, "seconds": 3.0,
+    }  # fmt: skip
+    goal = next(r for r in mine if r["metric"] == "goal_met")
+    assert (goal["cost_usd"], goal["cached_tokens"], goal["seconds"]) == (0.0079, 31820, 3.0)
+    assert goal["provider"] == "openrouter" and goal["machine"]
+    assert set(goal["prompt_versions"]) == set(ev.FIX_PROMPTS)
+    skip = next(r for r in rows if r["metric"] == "run_skipped")
+    assert skip["arm"] == "claude-haiku-5-5" and "not recorded" in skip["command"]
+    random_row = next(r for r in rows if r["arm"] == "random" and r["metric"] == "goal_met")
+    assert random_row["provider"] is None and random_row["prompt_versions"] is None
+
+
+def test_the_summary_gives_the_gap_with_its_interval_and_the_cost_against_random(tmp_path):
+    runs = [ev.Run(X_NEAR_B, LUNA, i, True, 6.0, 2, 12, 0.01, 0, 1.0) for i in (1, 2, 3)]
+    runs += [ev.Run(X_NEAR_B, ev.RANDOM, i, False, 5.0, 4, 0, 0, 0, 1.0) for i in (1, 2)]
+    runs += [ev.Run(X_NEAR_B, ev.RANDOM, 3, True, 9.0, 3, 0, 0, 0, 1.0)]
+    rows = {(r["arm"], r["case"], r["metric"]): r for r in log_of(runs, tmp_path)}
+    luna = "openai/gpt-6-luna"
+    assert rows[(luna, "x-near-b", "goal_met_rate")]["value"] == 1.0
+    assert rows[("random", "x-near-b", "goal_met_rate")]["value"] == pytest.approx(0.3333)
+    gap = rows[(luna, "x-near-b", "goal_met_gap")]
+    low, high = (
+        rows[(luna, "x-near-b", f"goal_met_gap_ci90_{e}")]["value"] for e in ("low", "high")
+    )
+    assert gap["value"] == pytest.approx(0.6667) and low <= gap["value"] <= high
+    assert gap["passed"] is (low > 0)
+    assert rows[(luna, "all maps", "maps_better_than_random")]["value"] == (1 if low > 0 else 0)
+    cost = rows[(luna, "all maps", "mean_change_cost")]
+    assert cost["value"] == 6.0 and cost["passed"] is True  # 6 against random's 9
+    assert ("random", "x-near-b", "goal_met_gap") not in rows
+
+
+def test_the_log_gets_no_mean_cost_when_no_run_met_the_goal(tmp_path):
+    runs = [ev.Run(X_NEAR_B, LUNA, 1, False, 3.0, 4, 9, 0.01, 0, 1.0)]
+    metrics = {r["metric"] for r in log_of(runs, tmp_path)}
+    assert "mean_change_cost" not in metrics and "goal_met_rate" in metrics
+
+
+def test_the_report_opens_with_one_plain_line_and_lists_the_skips(tmp_path):
+    runs = [ev.Run(X_NEAR_B, LUNA, 1, True, 6.0, 2, 12, 0.0079, 0, 1.0)]
+    runs += [ev.Skip(X_NEAR_B, HAIKU, 1, "not recorded")]
+    path = ev.write_report(runs, [X_NEAR_B], [LUNA, HAIKU], "r1", tmp_path)
+    text = path.read_text()
+    assert text.splitlines()[2].startswith("1 runs on 1 maps, 1 skipped")
+    assert "| x-near-b | openai/gpt-6-luna | 1/1 |" in text and "Skipped: not recorded." in text
+
+
+def test_the_command_prints_a_table_and_logs_nothing_with_no_log(tmp_path, capsys):
+    argv = ["--arms", "haiku", "--maps", "x-near-b", "--repeats", "1", "--no-log"]
+    argv += ["--recordings", str(tmp_path), "--games", str(RECORDED_GAMES)]
+    assert ev.main(argv) == 0
+    out = capsys.readouterr().out
+    assert "| x-near-b | claude-haiku-5-5 | skipped |" in out
+    assert "live spend (whole spend of the runs that sent a request): $0.0000" in out
+
+
+def test_live_needs_record_mode_and_a_cap(monkeypatch):
+    monkeypatch.delenv("MODEL_MODE", raising=False)
+    with pytest.raises(SystemExit, match="MODEL_MODE=record"):
+        ev.main(["--live", "--cap", "1", "--no-log", "--arms", "random"])
+    monkeypatch.setenv("MODEL_MODE", "record")
+    with pytest.raises(SystemExit, match="--cap"):
+        ev.main(["--live", "--no-log", "--arms", "random"])
+
+
+# --- the live cap: no network, the graph is a stand-in that sends through a recording transport
+
+
+def fake_runs(monkeypatch, tmp_path, plan):
+    """`plan` is one (sends, answer status, ledger cost, end) per run; end is done, failed or
+    raises. Each run sends its requests through the record-missing transport, fake provider."""
+    runs = iter(plan)
+    cassette = Cassette(tmp_path / "cassette")
+
+    def fix(layout, settings, *, games, record_games):
+        sends, status, cost, end = next(runs)
+        provider = httpx.MockTransport(lambda request: httpx.Response(status, json={"ok": 1}))
+        http = httpx.Client(transport=record_missing_transport(cassette, provider))
+        for n in range(sends):
+            http.post("https://x/chat", json={"seed": settings.fix_random_seed, "n": n})
+        if cost:
+            CallStore(settings.runs_dir / RUNS_DB).add("run", Call("m", 1, 1, cost, 0.1))
+        if end == "raises":
+            raise RuntimeError("the provider broke")
+        first = Step(0, {}, [], (0.5, 0.5, 0.5), True)
+        last = Step(1, {}, [], (0.5, 0.5, 0.5), True, approved_cost=3.0, requests=sends)
+        state = RunStatus.DONE if end == "done" else RunStatus.FAILED
+        return FixRun([first, last], state, None, cost)
+
+    monkeypatch.setattr(ev, "fix_run", fix)
+    return runs
+
+
+def live_all(repeats, cap):
+    return run_all([X_NEAR_B], [ev.RANDOM], repeats, live=True, cap=cap)
+
+
+def test_the_cap_stops_starting_runs_once_the_spend_reaches_it(monkeypatch, tmp_path):
+    left = fake_runs(monkeypatch, tmp_path, [(1, 200, 0.03, "done")] * 5)
+    outcomes = live_all(5, cap=0.05)
+    assert [type(o) for o in outcomes] == [ev.Run, ev.Run, ev.Skip, ev.Skip, ev.Skip]
+    assert all("spend cap" in o.why for o in outcomes[2:])
+    assert len(list(left)) == 3  # the last three never started
+    assert [o.paid for o in outcomes[:2]] == [0.03, 0.03] and outcomes[0].live
+
+
+def test_a_run_that_raised_after_sending_still_counts_toward_the_cap(monkeypatch, tmp_path):
+    fake_runs(monkeypatch, tmp_path, [(2, 200, 0.04, "raises")] * 3)
+    first, second, third = live_all(3, cap=0.05)
+    assert isinstance(first, ev.Skip) and first.failed and (first.sent, first.paid) == (2, 0.04)
+    assert isinstance(second, ev.Skip) and second.failed  # 0.04 is under the cap: it started
+    assert isinstance(third, ev.Skip) and "spend cap" in third.why  # 0.08 is over it
+
+
+def test_a_run_that_ended_failed_after_sending_counts_too(monkeypatch, tmp_path):
+    fake_runs(monkeypatch, tmp_path, [(1, 200, 0.06, "failed")] * 2)
+    first, second = live_all(2, cap=0.05)
+    assert isinstance(first, ev.Skip) and first.failed and first.paid == 0.06
+    assert isinstance(second, ev.Skip) and "spend cap" in second.why
+
+
+def test_a_request_answered_with_an_error_counts_though_nothing_was_saved(monkeypatch, tmp_path):
+    fake_runs(monkeypatch, tmp_path, [(1, 429, 0.06, "raises")] * 2)
+    first, second = live_all(2, cap=0.05)
+    assert first.sent == 1 and first.paid == 0.06
+    assert not list((tmp_path / "cassette").rglob("*.json"))  # the error answer was not saved
+    assert "spend cap" in second.why
+
+
+def test_a_run_that_sent_nothing_does_not_count_though_its_ledger_has_replayed_spend(
+    monkeypatch, tmp_path
+):
+    fake_runs(monkeypatch, tmp_path, [(0, 200, 0.06, "done")] * 3)
+    outcomes = live_all(3, cap=0.05)
+    assert all(isinstance(o, ev.Run) and not o.live and o.paid == 0 for o in outcomes)
+
+
+def test_the_live_spend_line_is_the_true_spend_of_every_run_that_sent(
+    monkeypatch, tmp_path, capsys
+):
+    fake_runs(monkeypatch, tmp_path, [(1, 200, 0.03, "raises"), (1, 200, 0.02, "done")])
+    monkeypatch.setenv("MODEL_MODE", "record")
+    argv = ["--live", "--cap", "1", "--no-log", "--arms", "random", "--maps", "x-near-b"]
+    argv += ["--repeats", "2", "--recordings", str(tmp_path), "--games", str(RECORDED_GAMES)]
+    assert ev.main(argv) == 0
+    assert "$0.0500" in capsys.readouterr().out

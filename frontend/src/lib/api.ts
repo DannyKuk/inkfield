@@ -196,7 +196,7 @@ export interface Run {
   /** `stub`: the fix cards are a fixture, not checked against the map. */
   fix_rounds: "stub" | "luna" | "random";
   /** `replay`: the model answers are recorded ones. */
-  model_mode: "live" | "record" | "replay";
+  model_mode: "live" | "record" | "replay" | "record_missing";
 }
 
 /** A point in metres (layout contract: origin top-left, y down). */

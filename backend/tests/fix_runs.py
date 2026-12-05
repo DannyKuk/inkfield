@@ -44,6 +44,7 @@ class Step:
     card_borderline: list[bool] = field(default_factory=list)  # per card of the round
     card_texts: list[tuple[list[int], list[int], str]] = field(default_factory=list)  # + breaks
     approved: str | None = None
+    approved_cost: float | None = None  # the approved card's total change cost
     problem: str | None = None
     requests: int = 0
     cost_usd: float = 0.0
@@ -73,6 +74,7 @@ class FixRun:
     note: str | None  # the scene's: null when the goal was met
     cost_usd: float  # the run's ledger
     lines: list[str] = field(default_factory=list)  # the plain-words lines the rounds sent
+    cached_tokens: int = 0  # prompt tokens the provider read from its cache, over the run
 
 
 def _step(round_no: int, state: dict[str, Any]) -> Step:
@@ -106,6 +108,7 @@ async def _fix_run(layout, settings, may_start, say, memory) -> FixRun:
             step.card_borderline = [o["borderline"] for o in ask["options"]]
             step.card_texts = [(o["fixes"], o["breaks"], o["reason"]) for o in ask["options"]]
             step.approved = best["label"] if best and choice == best["id"] else None
+            step.approved_cost = best["cost"] if step.approved else None
             step.problem = ask["problem"]
             step.requests, step.cost_usd = len(calls), sum(c.cost_usd for c in calls)
             steps.append(step)
@@ -114,7 +117,8 @@ async def _fix_run(layout, settings, may_start, say, memory) -> FixRun:
         note = (state.get("scene") or {}).get("note")
         sent = runner.history.after(run_id)
         lines = [e.data["line"] for e in sent if e.event == "progress" and e.data.get("line")]
-        return FixRun(steps, run.status, note, run.cost_usd, lines)
+        cached = sum(c.cached_tokens for c in runner.calls.calls(run_id))
+        return FixRun(steps, run.status, note, run.cost_usd, lines, cached)
 
 
 def fix_run(

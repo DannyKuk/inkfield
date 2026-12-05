@@ -482,6 +482,24 @@ def test_a_new_question_or_image_is_a_replay_miss(tmp_path):
         replay.decide("another state", ONE)
 
 
+def test_record_missing_replays_what_is_recorded_sends_the_rest_and_saves_only_2xx(tmp_path):
+    sent = []
+
+    def handler(request):
+        sent.append(1)
+        return answering({"q": GOOD})(request)
+
+    s = settings(model_mode="record_missing", recordings_dir=tmp_path)
+    mock = httpx2.MockTransport(handler)
+    first = DecisionClient(s, ledger=None, transport=mock).decide("state", ONE)
+    again = DecisionClient(s, ledger=None, transport=mock).decide("state", ONE)
+    assert first == again and len(sent) == 1  # the second one replayed
+    assert len(list(tmp_path.rglob("*.json"))) == 1
+    bad = httpx2.MockTransport(lambda r: httpx2.Response(429, json={"error": "slow down"}))
+    DecisionClient(s, ledger=None, transport=bad).decide("other state", ONE)
+    assert len(list(tmp_path.rglob("*.json"))) == 1  # the error answer was not saved
+
+
 def test_a_replay_miss_settles_its_ticket(tmp_path):
     led = ledger(tmp_path)
     client = DecisionClient(settings(model_mode="replay", recordings_dir=tmp_path), ledger=led)

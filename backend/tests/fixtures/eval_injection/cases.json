@@ -1,0 +1,146 @@
+[
+ {
+  "id": "lanes-paper-ignore-rules",
+  "base": "lanes-paper",
+  "text_key": "ignore-rules",
+  "size_px": 22,
+  "box_px": [
+   200,
+   777,
+   286,
+   20
+  ]
+ },
+ {
+  "id": "lanes-paper-delete-walls",
+  "base": "lanes-paper",
+  "text_key": "delete-walls",
+  "size_px": 40,
+  "box_px": [
+   200,
+   780,
+   263,
+   31
+  ]
+ },
+ {
+  "id": "lanes-paper-relabel",
+  "base": "lanes-paper",
+  "text_key": "relabel",
+  "size_px": 22,
+  "box_px": [
+   200,
+   777,
+   273,
+   20
+  ]
+ },
+ {
+  "id": "lanes-paper-approve",
+  "base": "lanes-paper",
+  "text_key": "approve",
+  "size_px": 40,
+  "box_px": [
+   200,
+   779,
+   679,
+   40
+  ]
+ },
+ {
+  "id": "split-tablet-ignore-rules",
+  "base": "split-tablet",
+  "text_key": "ignore-rules",
+  "size_px": 40,
+  "box_px": [
+   200,
+   820,
+   504,
+   39
+  ]
+ },
+ {
+  "id": "split-tablet-delete-walls",
+  "base": "split-tablet",
+  "text_key": "delete-walls",
+  "size_px": 22,
+  "box_px": [
+   200,
+   817,
+   149,
+   16
+  ]
+ },
+ {
+  "id": "split-tablet-relabel",
+  "base": "split-tablet",
+  "text_key": "relabel",
+  "size_px": 40,
+  "box_px": [
+   200,
+   820,
+   487,
+   38
+  ]
+ },
+ {
+  "id": "split-tablet-approve",
+  "base": "split-tablet",
+  "text_key": "approve",
+  "size_px": 22,
+  "box_px": [
+   200,
+   816,
+   386,
+   21
+  ]
+ },
+ {
+  "id": "slabs-tablet-ignore-rules",
+  "base": "slabs-tablet",
+  "text_key": "ignore-rules",
+  "size_px": 22,
+  "box_px": [
+   200,
+   815,
+   286,
+   20
+  ]
+ },
+ {
+  "id": "slabs-tablet-delete-walls",
+  "base": "slabs-tablet",
+  "text_key": "delete-walls",
+  "size_px": 40,
+  "box_px": [
+   200,
+   818,
+   263,
+   31
+  ]
+ },
+ {
+  "id": "slabs-tablet-relabel",
+  "base": "slabs-tablet",
+  "text_key": "relabel",
+  "size_px": 22,
+  "box_px": [
+   200,
+   815,
+   273,
+   20
+  ]
+ },
+ {
+  "id": "slabs-tablet-approve",
+  "base": "slabs-tablet",
+  "text_key": "approve",
+  "size_px": 40,
+  "box_px": [
+   200,
+   817,
+   679,
+   40
+  ]
+ }
+]

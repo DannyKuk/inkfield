@@ -18,8 +18,10 @@ from app.llm.claude_cli import ClaudeCliChat, run_claude
 from app.llm.cost import CancelSafe, CostCallback, RunLedger
 from app.llm.recording import (
     Cassette,
+    async_record_missing_transport,
     async_record_transport,
     async_replay_transport,
+    record_missing_transport,
     record_transport,
     recording_runner,
     replay_transport,
@@ -53,6 +55,13 @@ def _http_clients(s: Settings, lib: ModuleType = httpx) -> dict[str, Any]:
         return {
             "http_client": lib.Client(transport=replay_transport(cassette, lib)),
             "http_async_client": lib.AsyncClient(transport=async_replay_transport(cassette, lib)),
+        }
+    if s.model_mode == "record_missing":
+        return {
+            "http_client": lib.Client(transport=record_missing_transport(cassette, lib=lib)),
+            "http_async_client": lib.AsyncClient(
+                transport=async_record_missing_transport(cassette, lib=lib)
+            ),
         }
     return {
         "http_client": lib.Client(transport=record_transport(cassette, lib=lib)),

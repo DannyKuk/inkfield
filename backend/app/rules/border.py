@@ -31,6 +31,8 @@ Point = tuple[float, float]
 STEP_M = 0.05  # the walk along the box's line, looking for the wall that ends an edge
 ON_LINE_M = 0.05  # a wall end this close to the line already meets the fence
 RING_GAP_M = 1.0  # an edge whose cells leave no larger gap along the line goes all the way round
+TIE_M = 1e-6  # a wall end this much nearer one side is as far from both: it closes to each
+TIE_FEET_M = 0.01  # two feet nearer than this are one closing (an end past a corner of the line)
 
 
 @dataclass(frozen=True)
@@ -71,15 +73,32 @@ class _Line:
     def project(self, p: Point) -> tuple[float, float]:
         """(s of the nearest point on the line, metres to it)."""
         best = (0.0, math.inf)
+        for s, d in self._sides(p):
+            if d < best[1]:
+                best = (s, d)
+        return best
+
+    def _sides(self, p: Point) -> list[tuple[float, float]]:
+        """(s, metres) of the nearest point on each side, top first."""
+        out = []
         for i in range(4):
             (ax, ay), (bx, by) = self.corners[i], self.corners[(i + 1) % 4]
             side = self.sides[i]
             t = 0.0 if not side else ((p[0] - ax) * (bx - ax) + (p[1] - ay) * (by - ay)) / side**2
             t = min(max(t, 0.0), 1.0)
             d = math.dist(p, (ax + (bx - ax) * t, ay + (by - ay) * t))
-            if d < best[1]:
-                best = (float(self.starts[i] + t * side), d)
-        return best
+            out.append((float(self.starts[i] + t * side), d))
+        return out
+
+    def feet(self, p: Point) -> tuple[float, list[Point]]:
+        """(metres to the line, the foot on each side that near within `TIE_M`)."""
+        s, d = self.project(p)
+        feet = [self.at(s)]
+        for t, e in self._sides(p):
+            foot = self.at(t)
+            if e - d <= TIE_M and all(math.dist(foot, f) > TIE_FEET_M for f in feet):
+                feet.append(foot)
+        return d, feet
 
     def corners_between(self, s0: float, s1: float) -> list[Point]:
         """The corners passed going forward from s0 to s1 (s1 may be past one lap's end)."""
@@ -183,16 +202,17 @@ def _closings(
 ) -> tuple[Grid, np.ndarray, list[tuple[Point, Point]], list[np.ndarray]]:
     """Close each free wall end within `max_gap` of the line to it, nearest first, when ground at
     the edge is then reached no more: a strip behind the outline. Ground the user is asked about
-    stays. A closing over ground nobody reaches can't cut anything off, so it isn't walked."""
+    stays. A closing over ground nobody reaches can't cut anything off, so it isn't walked.
+    An end as far from two sides closes to each, the foot with the smaller coordinates first."""
     if not layout.walls:
         return grid, reached, [], []
     ends = _wall_ends(layout)
     found: list[tuple[float, Point, Point]] = []
     for end in ends.ends[~ends.joined]:
         p = (float(end[0]), float(end[1]))
-        s, d = line.project(p)
+        d, feet = line.feet(p)
         if ON_LINE_M < d <= max_gap:
-            found.append((d, p, line.at(s)))
+            found += [(d, p, foot) for foot in feet]
     asked: np.ndarray | None = None
     closings: list[tuple[Point, Point]] = []
     strips: list[np.ndarray] = []

@@ -97,6 +97,7 @@ A share of the width does not work. The largest speck is 0.0133 of the width and
 - Every band is left out of the page's ink threshold, so dark writing cannot thin out the drawing's pencil.
 - A line off the drawing (its box doesn't meet the box round the drawing's large parts, which are the walls) is set aside without a question: left out of the reading and kept as `PixelReading.writing` and `writing_ink` for the editor to show greyed later (a UI follow-up).
 - A line on the drawing is asked about before anything reads it: "Is this writing a note, or part of the map?" A note is set aside on the next pass; "part of the map" or skip reads it as drawn. Its ink is never kept or dropped silently. The question carries a picture of the line, boxed; until the app has a panel for it, it shows as a plain choice (a UI follow-up).
+- Setting a line aside takes out only the ink wholly in its band. A part that reaches out of the band, such as a wall the words were written beside, stays as drawn (measured: words 6 px from `split-tablet`'s left wall, called a note, read exactly as the plain sketch).
 - Location never decides what counts as a line, only whether it is set aside or asked about. A lone letter anywhere is cut out and named by Jev as before.
 
 Code: `app/reader/writing.py` finds the lines, `read_pixels` reads the ink again without them (`_without_writing`), and the read stage asks its `writing` question first, before Jev sees any cutout, so a note's letters never reach Jev. Measured with `backend/scripts/measure_text_ink.py` (replay only, $0, no model call).

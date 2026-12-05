@@ -20,6 +20,7 @@ from app.reader.parts import (
     close_pen_gaps,
     connected_parts,
     gap_px,
+    join_letter_pieces,
     marker_max,
     tolerance_px,
     touches_edge,
@@ -135,6 +136,7 @@ def read_pixels(image: np.ndarray) -> PixelReading:
     limit = marker_max(drawn, width)
     for part in drawn:
         parts += split_letters(part, width, eps, limit)  # a letter touching a wall is its own part
+    parts = join_letter_pieces(parts, width, eps, limit)  # a letter drawn in two strokes is one
     rgb = _rgb(image)
     for part, on_wall in parts:
         before = len(result.walls), len(result.covers), len(result.markers)

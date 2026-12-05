@@ -2,9 +2,10 @@
 
     cd backend && uv run python -m scripts.measure_letter_pieces [--only NAME ...]
 
-Reads the eval sketches as the sketch-reading eval does and replays the recorded Jev answers (no
-model call, $0). Then reads drawn test cases (letters in pieces, letters close together) and says
-what the proposed rule would join. A cutout of at least speck size belongs to the key marker within
+Reads the eval sketches as the sketch-reading eval does, with the reader's letter-piece join turned
+off, and replays the recorded Jev answers (no model call, $0; a sketch without one shows None).
+Then reads drawn test cases (letters in pieces, letters close together) and says what the rule
+would join. A cutout of at least speck size belongs to the key marker within
 `PIECE_REACH_M` of it (the eval's fitted key). Gaps are between the nearest ink pixels of two parts
 after the pen-gap closing, in letter sizes: the long side of the bigger piece's box.
 """
@@ -35,7 +36,17 @@ from app.reader.join import (
     stroke_ends,
 )
 from app.reader.markers import LETTERS, ask_letters
-from app.reader.parts import CUTOUT_MAX, SPECK, Part, close_pen_gaps, connected_parts, gap_px
+from app.reader.parts import (
+    CUTOUT_MAX,
+    PIECE_GAP,
+    PIECE_INSIDE,
+    PIECE_THIN,
+    SPECK,
+    Part,
+    close_pen_gaps,
+    connected_parts,
+    gap_px,
+)
 from app.reader.sheet import find_sheet
 from app.settings import Settings
 
@@ -47,9 +58,7 @@ SPLIT_B = {  # the B's outer stroke on the three photos where it is two marks
 SAMPLES = REPO / "docs" / "samples"  # the app's samples, read in tests with recorded Jev answers
 PIECE_REACH_M = 3.0  # wider than the eval's 1.5 m, so a piece off the key's point still counts
 SHOW = 1.0  # list cutout pairs up to this many letter sizes apart
-RULE_NESTED = 0.5  # proposed: the smaller piece's box lies at least this share inside the bigger's
-RULE_GAP = 0.25  # ... its ink is at most this many letter sizes from the bigger piece's ink ...
-RULE_THIN = 0.4  # ... and it is one thin stroke: its turned box at most this wide per length
+RULE_NESTED, RULE_GAP, RULE_THIN = PIECE_INSIDE, PIECE_GAP, PIECE_THIN  # the reader's join rule
 INK = 40  # grey level of the drawn test cases' pen
 
 
@@ -68,20 +77,19 @@ class Piece:
 
 
 def read_with_parts(image: np.ndarray):
-    """The reading, and every part the reader classified (after letters are split off walls)."""
+    """The reading without the letter-piece join, and every part the reader classified."""
     parts: list[tuple[Part, bool]] = []
-    split = sketch.split_letters
+    join = sketch.join_letter_pieces
 
-    def keep(*args, **kwargs):
-        out = split(*args, **kwargs)
-        parts.extend(out)
-        return out
+    def keep(found, *args, **kwargs):
+        parts.extend(found)
+        return found
 
-    sketch.split_letters = keep
+    sketch.join_letter_pieces = keep
     try:
         reading = read_sketch(image)
     finally:
-        sketch.split_letters = split
+        sketch.join_letter_pieces = join
     return reading, parts
 
 

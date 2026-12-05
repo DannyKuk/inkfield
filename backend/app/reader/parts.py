@@ -17,6 +17,9 @@ MARKER_CAP = 0.09  # ... but never over this share of the width: a blob must sta
 SPECK = 0.015  # parts under this share of the width (dust, a nick) are not the drawing
 SECOND_LOOP = 0.05  # of the bounding box: a small shape with a second loop this big ...
 LOOPS_FILL = 0.65  # ... whose loops fill less of its box than this is a symbol (a B), not a cover
+PIECE_INSIDE = 0.5  # a marker piece whose box lies at least this share inside a bigger marker's,
+PIECE_GAP = 0.25  # ... whose ink is within this share of the bigger one's long side,
+PIECE_THIN = 0.4  # ... and whose turned box is at most this wide per length joins it (a B's stem)
 
 
 @dataclass(frozen=True)
@@ -138,6 +141,65 @@ def classify(
             outline,
         )
     return None
+
+
+def join_letter_pieces(
+    parts: list[tuple[Part, bool]], width: int, eps: float, marker_limit: float = MARKER_MAX
+) -> list[tuple[Part, bool]]:
+    """Each thin marker stroke nested in a bigger marker's box joined to it, as one blob (True).
+
+    A blob is not closed into a cover afterwards: a letter's stroke may end next to its bowl."""
+    small = [
+        i
+        for i, (p, on_wall) in enumerate(parts)
+        if max(p.w, p.h) < CUTOUT_MAX * width
+        and (on_wall or isinstance(classify(p, width, eps, marker_limit=marker_limit), Marker))
+    ]
+    parent = {i: i for i in small}
+
+    def root(i: int) -> int:
+        while parent[i] != i:
+            i = parent[i]
+        return i
+
+    for n, i in enumerate(small):
+        for j in small[n + 1 :]:
+            a, b = parts[i][0], parts[j][0]
+            big, piece = (i, j) if max(a.w, a.h) >= max(b.w, b.h) else (j, i)
+            if _is_piece_of(parts[piece][0], parts[big][0]):
+                parent[root(piece)] = root(big)
+    groups: dict[int, list[int]] = {}
+    for i in small:
+        groups.setdefault(root(i), []).append(i)
+    out, gone = list(parts), set()
+    for top, members in groups.items():
+        if len(members) < 2:
+            continue
+        mask = np.logical_or.reduce([parts[i][0].mask for i in members])
+        x, y, w, h = cv2.boundingRect(mask.astype(np.uint8))
+        part = Part(mask, x, y, w, h)
+        if isinstance(classify(part, width, eps, marker_limit=marker_limit), Marker):
+            out[top] = (part, True)
+            gone |= set(members) - {top}
+    return [item for i, item in enumerate(out) if i not in gone]
+
+
+def _is_piece_of(piece: Part, big: Part) -> bool:
+    """The piece's box lies mostly in the big one's, it is one thin stroke, and its ink is near."""
+    x0, y0 = max(piece.x, big.x), max(piece.y, big.y)
+    x1, y1 = min(piece.x + piece.w, big.x + big.w), min(piece.y + piece.h, big.y + big.h)
+    if max(0, x1 - x0) * max(0, y1 - y0) < PIECE_INSIDE * piece.w * piece.h:
+        return False
+    ys, xs = np.nonzero(piece.mask[piece.y : piece.y + piece.h, piece.x : piece.x + piece.w])
+    _, sides, _ = cv2.minAreaRect(np.column_stack([xs, ys]).astype(np.float32))
+    if (min(sides) + 1) > PIECE_THIN * (max(sides) + 1):
+        return False
+    size = max(big.w, big.h)
+    reach = int(np.ceil(PIECE_GAP * size)) + 1
+    wy = slice(max(0, min(piece.y, big.y) - reach), max(piece.y + piece.h, big.y + big.h) + reach)
+    wx = slice(max(0, min(piece.x, big.x) - reach), max(piece.x + piece.w, big.x + big.w) + reach)
+    away = cv2.distanceTransform((~big.mask[wy, wx]).astype(np.uint8), cv2.DIST_L2, 5)
+    return float(away[piece.mask[wy, wx]].min()) <= PIECE_GAP * size
 
 
 def without_outline(part: Part, shape: Shape, gap: int) -> np.ndarray:

@@ -1,0 +1,603 @@
+"""Scores a drawn reading against its answer key by the confirmed match rule."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from math import degrees, hypot, inf, sqrt
+
+import cv2
+import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
+
+from app.layout import Cover, Layout, Markers, Wall
+from app.rules.base import RuleContext
+from app.rules.config import load_config
+from app.rules.gaps import Gap, find_gaps, rounded
+from app.rules.grid import WALL_THICKNESS_M
+
+Point = tuple[float, float]
+Seg = tuple[Point, Point]
+
+NEAR_M = 0.8  # how far a wall, a cover's outline or an opening's middle may lie from the key
+WALL_SHARE = 0.9  # covered share that makes a full match
+STRAIGHT_DEG = 20.0  # turns under this are one wall; a drawn wall may turn this much and cover
+EXTRA_MIN_M = 0.5  # shortest extra stretch of wall that counts
+OPENING_M = 4.0  # rule 9's widest gap that is an opening
+IGNORED_M = 5.5  # key gaps from OPENING_M up to here are neither an opening nor an extra
+MARKER_M = 1.5  # how far a cover's middle or a marker may lie from the key
+STEP_M = 0.05  # spacing of the points walked along walls and outlines
+LINK_M = 0.5  # extra points this close are one stretch
+JOIN_M = 0.05  # key wall ends this close are one joint
+LABELS = ("A", "B", "X")
+_CONFIG = load_config()
+
+
+@dataclass(frozen=True)
+class Plan:
+    """Walls, covers (corners, height) and markers in one frame, in metres."""
+
+    walls: tuple[Seg, ...] = ()
+    covers: tuple[tuple[tuple[Point, ...], str], ...] = ()
+    markers: tuple[tuple[str, Point], ...] = ()  # label and point; no label for a blob: ""
+
+    @classmethod
+    def from_layout(cls, layout: Layout) -> Plan:
+        m = layout.markers
+        return cls(
+            tuple((tuple(w.a), tuple(w.b)) for w in layout.walls),
+            tuple((tuple(map(tuple, c.points)), c.height) for c in layout.covers),
+            (("A", tuple(m.spawn_a)), ("B", tuple(m.spawn_b)), ("X", tuple(m.objective))),
+        )
+
+    def moved(self, f: Callable[[np.ndarray], np.ndarray]) -> Plan:
+        """Every point through `f`, which maps an (n, 2) array."""
+
+        def one(p: Point) -> Point:
+            x, y = f(np.array([p], float))[0]
+            return float(x), float(y)
+
+        return Plan(
+            tuple((one(a), one(b)) for a, b in self.walls),
+            tuple((tuple(map(one, pts)), h) for pts, h in self.covers),
+            tuple((name, one(p)) for name, p in self.markers),
+        )
+
+
+@dataclass
+class Counts:
+    tp: float = 0.0
+    fn: float = 0.0
+    fp: float = 0.0
+
+    def add(self, other: Counts) -> None:
+        self.tp, self.fn, self.fp = self.tp + other.tp, self.fn + other.fn, self.fp + other.fp
+
+    @property
+    def f1(self) -> float:
+        total = 2 * self.tp + self.fn + self.fp
+        return 1.0 if total == 0 else 2 * self.tp / total
+
+
+@dataclass
+class Score:
+    """Wall counts include the openings, which are also kept apart."""
+
+    walls: Counts = field(default_factory=Counts)
+    openings: Counts = field(default_factory=Counts)
+    covers: Counts = field(default_factory=Counts)
+    notes: list[str] = field(default_factory=list)
+
+
+# ------------------------------------------------------------------------------ geometry ----
+def _sample(a: Point, b: Point, step: float = STEP_M) -> np.ndarray:
+    length = hypot(b[0] - a[0], b[1] - a[1])
+    n = max(1, int(np.ceil(length / step)))
+    t = np.linspace(0.0, 1.0, n + 1)[:, None]
+    return np.array(a, float) + t * (np.array(b, float) - np.array(a, float))
+
+
+def outline(points: Sequence[Point], step: float = STEP_M) -> np.ndarray:
+    pts = list(points)
+    return np.vstack([_sample(p, q, step) for p, q in zip(pts, pts[1:] + pts[:1], strict=True)])
+
+
+def _seg_array(walls: Sequence[Seg]) -> np.ndarray:
+    return np.array(walls, float).reshape(-1, 2, 2)
+
+
+def _distances(points: np.ndarray, segs: np.ndarray) -> np.ndarray:
+    """(n, m) distance from each point to each segment."""
+    if len(segs) == 0 or len(points) == 0:
+        return np.full((len(points), len(segs)), inf)
+    a, d = segs[:, 0], segs[:, 1] - segs[:, 0]
+    px, py = points[:, 0:1], points[:, 1:2]
+    len2 = np.maximum((d**2).sum(1), 1e-18)
+    t = np.clip(((px - a[:, 0]) * d[:, 0] + (py - a[:, 1]) * d[:, 1]) / len2, 0.0, 1.0)
+    return np.hypot(a[:, 0] + t * d[:, 0] - px, a[:, 1] + t * d[:, 1] - py)
+
+
+def _angles(segs: np.ndarray) -> np.ndarray:
+    d = segs[:, 1] - segs[:, 0]
+    return np.degrees(np.arctan2(d[:, 1], d[:, 0])) % 180.0
+
+
+def _turn(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Smallest turn between two undirected directions in degrees, broadcast."""
+    return np.abs((a - b + 90.0) % 180.0 - 90.0)
+
+
+def _near_and_parallel(points: np.ndarray, dirs: np.ndarray, segs: np.ndarray) -> np.ndarray:
+    """Per point: some segment within NEAR_M that turns under STRAIGHT_DEG from the point's wall."""
+    if len(points) == 0 or len(segs) == 0:
+        return np.zeros(len(points), bool)
+    near = _distances(points, segs) <= NEAR_M
+    parallel = _turn(dirs[:, None], _angles(segs)[None, :]) < STRAIGHT_DEG
+    return (near & parallel).any(axis=1)
+
+
+def _near(points: np.ndarray, segs: np.ndarray, within: float = NEAR_M) -> np.ndarray:
+    if len(points) == 0 or len(segs) == 0:
+        return np.zeros(len(points), bool)
+    return (_distances(points, segs) <= within).any(axis=1)
+
+
+def _poly_segs(points: Sequence[Point]) -> np.ndarray:
+    pts = list(points)
+    return _seg_array(list(zip(pts, pts[1:] + pts[:1], strict=True)))
+
+
+def _inside(p: Point, poly: Sequence[Point]) -> bool:
+    return cv2.pointPolygonTest(np.array(poly, np.float32), (float(p[0]), float(p[1])), False) >= 0
+
+
+def centroid(points: Sequence[Point]) -> Point:
+    pts = np.array(points, float)
+    x, y = pts[:, 0], pts[:, 1]
+    x1, y1 = np.roll(x, -1), np.roll(y, -1)
+    cross = x * y1 - x1 * y
+    area = cross.sum() / 2
+    if abs(area) < 1e-9:
+        return float(x.mean()), float(y.mean())
+    return float(((x + x1) * cross).sum() / (6 * area)), float(
+        ((y + y1) * cross).sum() / (6 * area)
+    )
+
+
+def _area(pts: Sequence[Point]) -> float:
+    a = np.array(pts, float)
+    x, y = a[:, 0], a[:, 1]
+    return float(abs((x * np.roll(y, -1) - np.roll(x, -1) * y).sum()) / 2)
+
+
+def _convex(pts: Sequence[Point]) -> bool:
+    a = np.array(pts, float)
+    d1 = np.roll(a, -1, 0) - a
+    d2 = np.roll(d1, -1, 0)
+    cross = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]
+    return bool((cross >= -1e-9).all() or (cross <= 1e-9).all())
+
+
+def _clip(subject: Sequence[Point], clip: Sequence[Point]) -> list[Point]:
+    """The part of `subject` inside the convex `clip` (Sutherland-Hodgman)."""
+    c = np.array(clip, float)
+    sign = 1.0 if _signed(c) > 0 else -1.0
+    out = [tuple(p) for p in subject]
+    for i in range(len(c)):
+        a, b = c[i], c[(i + 1) % len(c)]
+
+        def inside(p, a=a, b=b):
+            return sign * ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) >= 0
+
+        def cut(p, q, a=a, b=b):
+            d1 = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+            d2 = (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0])
+            t = d1 / (d1 - d2)
+            return (p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1]))
+
+        given, out = out, []
+        for p, q in zip(given, given[1:] + given[:1], strict=True):
+            if inside(q):
+                if not inside(p):
+                    out.append(cut(p, q))
+                out.append(q)
+            elif inside(p):
+                out.append(cut(p, q))
+        if not out:
+            break
+    return out
+
+
+def _signed(a: np.ndarray) -> float:
+    x, y = a[:, 0], a[:, 1]
+    return float((x * np.roll(y, -1) - np.roll(x, -1) * y).sum())
+
+
+def area_share(a: Sequence[Point], b: Sequence[Point]) -> float:
+    """Shared area over the larger area of two polygons; the shape must be convex on one side."""
+    larger = max(_area(a), _area(b))
+    if larger == 0:
+        return 0.0
+    for subject, clip in ((a, b), (b, a)):
+        if _convex(clip):
+            part = _clip(subject, clip)
+            return _area(part) / larger if len(part) >= 3 else 0.0
+    raise ValueError("neither cover is convex")
+
+
+# --------------------------------------------------------------------------------- walls ----
+def key_walls(walls: Sequence[Seg]) -> list[list[int]]:
+    """Pieces meeting end to end that turn under STRAIGHT_DEG are one wall: numbers per wall."""
+    parent = list(range(len(walls)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    ends = [(n, k, np.array(walls[n][k], float)) for n in range(len(walls)) for k in (0, 1)]
+    options = []
+    for i, (n, k, p) in enumerate(ends):
+        for m, j, q in ends[i + 1 :]:
+            if n == m or hypot(*(p - q)) > JOIN_M:
+                continue
+            u = p - np.array(walls[n][1 - k], float)  # along n towards the joint
+            v = np.array(walls[m][1 - j], float) - q  # along m away from it
+            lu, lv = hypot(*u), hypot(*v)
+            if lu == 0 or lv == 0:
+                continue
+            turn = degrees(np.arccos(np.clip((u @ v) / (lu * lv), -1, 1)))
+            if turn < STRAIGHT_DEG:
+                options.append((turn, n, k, m, j))
+    used: set[tuple[int, int]] = set()
+    for _, n, k, m, j in sorted(options):  # each end runs on into at most one piece
+        if (n, k) not in used and (m, j) not in used:
+            used |= {(n, k), (m, j)}
+            parent[find(n)] = find(m)
+    groups: dict[int, list[int]] = {}
+    for n in range(len(walls)):
+        groups.setdefault(find(n), []).append(n)
+    return list(groups.values())
+
+
+def _walk(walls: Sequence[Seg]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Points along every wall piece, each point's piece direction and piece number."""
+    pts, dirs, owner = [], [], []
+    for n, (a, b) in enumerate(walls):
+        p = _sample(a, b)
+        pts.append(p)
+        dirs.append(np.full(len(p), _angles(_seg_array([(a, b)]))[0]))
+        owner.append(np.full(len(p), n))
+    if not pts:
+        return np.zeros((0, 2)), np.zeros(0), np.zeros(0, int)
+    return np.vstack(pts), np.concatenate(dirs), np.concatenate(owner)
+
+
+def _stretches(points: np.ndarray) -> list[np.ndarray]:
+    """Points grouped into stretches (each within LINK_M of the next) that are EXTRA_MIN_M long."""
+    if len(points) == 0:
+        return []
+    pairs = cKDTree(points).query_pairs(LINK_M, output_type="ndarray")
+    graph = coo_matrix(
+        (np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])) if len(pairs) else ([], ([], [])),
+        shape=(len(points), len(points)),
+    )
+    count, label = connected_components(graph, directed=False)
+    out = []
+    for c in range(count):
+        group = points[label == c]
+        if _diameter(group) >= EXTRA_MIN_M - 1e-9:
+            out.append(group)
+    return out
+
+
+def _diameter(points: np.ndarray) -> float:
+    if len(points) < 2:
+        return 0.0
+    if len(points) > 400:  # the far corners of the bounding box and a thinned copy find it
+        lo, hi = points.min(0), points.max(0)
+        corners = points[
+            [
+                int(np.argmin(np.hypot(*(points - c).T)))
+                for c in (lo, hi, [lo[0], hi[1]], [hi[0], lo[1]])
+            ]
+        ]
+        points = np.vstack([points[:: len(points) // 300], corners])
+    diff = points[:, None, :] - points[None, :, :]
+    return float(np.sqrt((diff**2).sum(-1)).max())
+
+
+# ------------------------------------------------------------------------------- openings ----
+def _context(plan: Plan) -> RuleContext:
+    """Rule 9's context over a plan, built without the layout's caps (a reading may pass them)."""
+    walls = [Wall.model_construct(a=a, b=b) for a, b in plan.walls]
+    covers = [Cover.model_construct(points=list(p), height=h, fence=False) for p, h in plan.covers]
+    markers = Markers.model_construct(spawn_a=(0.0, 0.0), spawn_b=(0.0, 0.0), objective=(0.0, 0.0))
+    layout = Layout.model_construct(
+        version=1, size_m=(1.0, 1.0), walls=walls, covers=covers, markers=markers
+    )
+    return RuleContext(layout, _CONFIG)
+
+
+def _gap_key(gap: Gap) -> tuple:
+    return tuple(round(v, 6) for p in (gap.a, gap.b) for v in p)
+
+
+def gaps_of(plan: Plan, within_m: float = OPENING_M) -> list[Gap]:
+    return find_gaps(_context(plan), within_m)
+
+
+def ignored_gaps(plan: Plan) -> list[Gap]:
+    """Gaps the key's two obstacles leave from OPENING_M up to IGNORED_M clear."""
+    context = _context(plan)
+    kept = {_gap_key(g) for g in find_gaps(context, OPENING_M)}
+    return [g for g in find_gaps(context, IGNORED_M) if _gap_key(g) not in kept]
+
+
+def classify(width: float) -> str:
+    """Rule 9's class of a clear width: shut, narrow or open."""
+    section = _CONFIG["passage_width"]
+    w = rounded(width)
+    if w < section["closed_below_m"]:
+        return "shut"
+    return "narrow" if w < section["min_width_m"] else "open"
+
+
+def _ray_circle(p: np.ndarray, d: np.ndarray, c: np.ndarray, r: float) -> list[float]:
+    f = p - c
+    b = f @ d
+    disc = b * b - (f @ f - r * r)
+    if disc < 0:
+        return []
+    root = sqrt(disc)
+    return [t for t in (-b - root, -b + root) if t >= 0]
+
+
+def _ray_wall(p: np.ndarray, d: np.ndarray, wall: Seg, radius: float) -> float:
+    """How far along the ray (unit `d`) to the wall's face, a segment thickened by `radius`."""
+    a, b = np.array(wall[0], float), np.array(wall[1], float)
+    length = hypot(*(b - a))
+    if _distances(p[None, :], _seg_array([wall]))[0, 0] <= radius:
+        return 0.0
+    hits = _ray_circle(p, d, a, radius) + _ray_circle(p, d, b, radius)
+    if length > 0:
+        s = (b - a) / length
+        n = np.array([-s[1], s[0]])
+        denom = d[0] * s[1] - d[1] * s[0]
+        if abs(denom) > 1e-12:
+            for sign in (1.0, -1.0):
+                w = a + sign * radius * n - p
+                t = (w[0] * s[1] - w[1] * s[0]) / denom
+                u = (w[0] * d[1] - w[1] * d[0]) / denom
+                if t >= 0 and 0 <= u <= length:
+                    hits.append(t)
+    return min(hits, default=inf)
+
+
+def _ray_cover(p: np.ndarray, d: np.ndarray, points: Sequence[Point]) -> float:
+    if _inside((p[0], p[1]), points):
+        return 0.0
+    hits = []
+    for a, b in _poly_segs(points):
+        e = b - a
+        denom = d[0] * e[1] - d[1] * e[0]
+        if abs(denom) < 1e-12:
+            continue
+        w = a - p
+        t = (w[0] * e[1] - w[1] * e[0]) / denom
+        u = (w[0] * d[1] - w[1] * d[0]) / denom
+        if t >= 0 and 0 <= u <= 1:
+            hits.append(t)
+    return min(hits, default=inf)
+
+
+def width_at(plan: Plan, gap: Gap) -> float:
+    """The clear width of the reading along the key gap's line: from the gap's middle out to the
+    first wall or cover each way; a side with nothing within OPENING_M counts as OPENING_M."""
+    p = np.array(gap.middle, float)
+    axis = np.array(gap.b, float) - np.array(gap.a, float)
+    norm = hypot(*axis)
+    if norm == 0:
+        return 0.0
+    axis /= norm
+    total = 0.0
+    for sign in (1.0, -1.0):
+        d = axis * sign
+        reach = min(
+            [_ray_wall(p, d, w, WALL_THICKNESS_M / 2) for w in plan.walls]
+            + [_ray_cover(p, d, pts) for pts, _ in plan.covers],
+            default=inf,
+        )
+        total += min(reach, OPENING_M)
+    return total
+
+
+def _segment_distance(p: Point, a: Point, b: Point) -> float:
+    return float(_distances(np.array([p], float), _seg_array([(a, b)]))[0, 0])
+
+
+# ------------------------------------------------------------------------------ the score ----
+def score(key: Plan, reading: Plan) -> Score:
+    """Walls (with openings) and covers of `reading` against `key`, both in one frame."""
+    out = Score()
+    key_gaps = gaps_of(key)
+    read_gaps = gaps_of(reading)
+    band = ignored_gaps(key)
+
+    # openings: the class of the reading at each key gap, and the reading gaps with no key gap
+    missed_gaps: list[Gap] = []
+    for gap in key_gaps:
+        want, got = classify(gap.width), classify(width_at(reading, gap))
+        if want == got:
+            out.openings.tp += 1
+        else:
+            out.openings.fn += 1
+            missed_gaps.append(gap)
+            out.notes.append(f"opening at {_at(gap.middle)}: key {want}, read {got}")
+    known = [(g.a, g.b) for g in [*key_gaps, *band]]
+    extra_gaps: list[Gap] = []
+    for gap in read_gaps:
+        if classify(gap.width) == "shut":
+            continue
+        if any(_segment_distance(gap.middle, a, b) <= NEAR_M for a, b in known):
+            continue
+        if any(
+            hypot(gap.middle[0] - g.middle[0], gap.middle[1] - g.middle[1]) <= NEAR_M
+            for g in extra_gaps
+        ):
+            continue  # one mistake, one count
+        extra_gaps.append(gap)
+        out.openings.fp += 1
+        out.notes.append(f"extra opening at {_at(gap.middle)}, {gap.width:.1f} m")
+
+    cover_outcome = _score_covers(key, reading, out)
+    missed_covers = [key.covers[i][0] for i, credit in cover_outcome.items() if credit == 0.0]
+
+    # wall pieces the reading covers
+    kpts, kdir, kown = _walk(key.walls)
+    rsegs = _seg_array(reading.walls)
+    covered = _near_and_parallel(kpts, kdir, rsegs)
+    inside = np.zeros(len(kpts), bool)  # key wall inside an extra opening is not required
+    for gap in extra_gaps:
+        inside |= _near(kpts, _seg_array([(gap.a, gap.b)])) & ~covered
+    for chain in key_walls(key.walls):
+        mine = np.isin(kown, chain)
+        required = mine & ~inside
+        if not required.any():
+            out.notes.append(f"wall {chain}: inside an extra opening, dropped")
+            continue
+        share = float((covered & required).sum() / required.sum())
+        credit = 1.0 if share >= WALL_SHARE else share
+        out.walls.tp += credit
+        out.walls.fn += 1.0 - credit
+        if credit < 1.0:
+            out.notes.append(f"wall {chain}: covered {share:.2f}")
+
+    # reading wall that supports no key wall
+    pts, dirs, _ = _walk(reading.walls)
+    loose = ~_near_and_parallel(pts, dirs, _seg_array(key.walls))
+    for gap in missed_gaps:  # a gap drawn shut: the stroke across it is not also an extra
+        loose &= ~_near(pts, _seg_array([(gap.a, gap.b)]))
+    for cover in missed_covers:  # a cover read as walls: its walls are not extras
+        loose &= ~_near(pts, _poly_segs(cover))
+    for stretch in _stretches(pts[loose]):
+        out.walls.fp += 1
+        out.notes.append(f"extra wall near {_at(tuple(stretch.mean(0)))}")
+    out.walls.tp += out.openings.tp
+    out.walls.fn += out.openings.fn
+    out.walls.fp += out.openings.fp
+    return out
+
+
+def _at(p: Sequence[float]) -> str:
+    return f"({p[0]:.1f}, {p[1]:.1f})"
+
+
+def _score_covers(key: Plan, reading: Plan, out: Score) -> dict[int, float]:
+    """Pairs covers by their middles, counts them, and returns each key cover's credit."""
+    kc = [centroid(p) for p, _ in key.covers]
+    rc = [centroid(p) for p, _ in reading.covers]
+    pairs = sorted(
+        (hypot(a[0] - b[0], a[1] - b[1]), i, j) for i, a in enumerate(kc) for j, b in enumerate(rc)
+    )
+    taken_k: dict[int, int] = {}
+    taken_r: set[int] = set()
+    for dist, i, j in pairs:
+        if dist <= MARKER_M and i not in taken_k and j not in taken_r:
+            taken_k[i] = j
+            taken_r.add(j)
+    credit: dict[int, float] = {}
+    for i, (kpts, kheight) in enumerate(key.covers):
+        if i not in taken_k:
+            credit[i] = 0.0
+            out.notes.append(f"cover {i}: not found")
+        else:
+            rpts, rheight = reading.covers[taken_k[i]]
+            if rheight != kheight:
+                credit[i] = 0.0
+                out.notes.append(f"cover {i}: read {rheight}, key {kheight}")
+            else:
+                share = float(_near(outline(kpts), _poly_segs(rpts)).mean())
+                credit[i] = 1.0 if share >= WALL_SHARE else max(share, area_share(kpts, rpts))
+                if credit[i] < 1.0:
+                    out.notes.append(f"cover {i}: partial {credit[i]:.2f}")
+        out.covers.tp += credit[i]
+        out.covers.fn += 1.0 - credit[i]
+    key_wall_segs = _seg_array(key.walls)
+    for j, (rpts, _) in enumerate(reading.covers):
+        if j in taken_r:
+            continue
+        if _near(outline(rpts), key_wall_segs).mean() >= WALL_SHARE:
+            out.notes.append(f"cover {j}: key walls read as a cover, not an extra")
+            continue  # the key's walls are the miss
+        out.covers.fp += 1
+        out.notes.append(f"extra cover near {_at(centroid(rpts))}")
+    return credit
+
+
+# ------------------------------------------------------------------------------- markers ----
+def _crosses(p: Point, q: Point, key: Plan) -> bool:
+    """The line from p to q cuts a key wall or cover."""
+    seg = _seg_array([(p, q)])[0]
+
+    def cut(a: np.ndarray, b: np.ndarray) -> bool:
+        def side(u, v, w):
+            return (v[0] - u[0]) * (w[1] - u[1]) - (v[1] - u[1]) * (w[0] - u[0])
+
+        return side(seg[0], seg[1], a) * side(seg[0], seg[1], b) < 0 and (
+            side(a, b, seg[0]) * side(a, b, seg[1]) < 0
+        )
+
+    for a, b in key.walls:
+        if cut(np.array(a), np.array(b)):
+            return True
+    for pts, _ in key.covers:
+        if any(cut(a, b) for a, b in _poly_segs(pts)) or _inside(q, pts) != _inside(p, pts):
+            return True
+    return False
+
+
+def marker_hits(key: Plan, found: Sequence[tuple[str, Point]], labelled: bool) -> dict[str, bool]:
+    """Per key marker: a found one (same label if `labelled`) within MARKER_M, no wall between."""
+    out = {}
+    for label, point in key.markers:
+        out[label] = any(
+            (not labelled or name == label)
+            and hypot(point[0] - p[0], point[1] - p[1]) <= MARKER_M
+            and not _crosses(point, p, key)
+            for name, p in found
+        )
+    return out
+
+
+def letter_truth(key: Plan, position: Point) -> str:
+    """The key marker's label a cutout stands on (within MARKER_M), else "other"."""
+    best, name = MARKER_M, "other"
+    for label, point in key.markers:
+        d = hypot(point[0] - position[0], point[1] - position[1])
+        if d <= best:
+            best, name = d, label
+    return name
+
+
+__all__ = [
+    "IGNORED_M",
+    "LABELS",
+    "OPENING_M",
+    "Counts",
+    "Plan",
+    "Score",
+    "area_share",
+    "centroid",
+    "classify",
+    "gaps_of",
+    "ignored_gaps",
+    "key_walls",
+    "letter_truth",
+    "marker_hits",
+    "score",
+    "width_at",
+]

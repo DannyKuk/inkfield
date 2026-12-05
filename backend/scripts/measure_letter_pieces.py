@@ -117,7 +117,7 @@ class Pair:
     ratio: float  # small long side / big long side
 
     def joins(self) -> bool:
-        """The proposed rule: two marker blobs, the smaller one a stroke in the bigger one's box."""
+        """The rule: two marker blobs, the smaller one a stroke in the bigger one's box."""
         return (
             self.big.read_as == self.small.read_as == "marker"
             and self.nested >= RULE_NESTED
@@ -234,7 +234,7 @@ def pieces_of(
 
 
 def near_pairs(sketch_id: str, pieces: list[Piece], width: int) -> list[tuple]:
-    """Cutout pairs up to `SHOW` letter sizes apart, and whether the proposed rule joins them."""
+    """Cutout pairs up to `SHOW` letter sizes apart, and whether the rule joins them."""
     rows = []
     for i, a in enumerate(pieces):
         for b in pieces[i + 1 :]:
@@ -504,7 +504,7 @@ def check_drawn() -> None:
         ok = "yes" if marks == expect else "NO"
         rows.append((name, kinds or "none", *cells, expect, marks, specks, ok))
     table(
-        "Drawn test cases: marks after the proposed rule",
+        "Drawn test cases: marks after the rule",
         "| Case | Cutouts (read as, px) | Gap / letter | Small box inside big "
         "| Small: width / length | Marks wanted | Marks given | Specks left | Right |",
         "| {} | {} | {} | {} | {} | {} | {} | {} | {} |",

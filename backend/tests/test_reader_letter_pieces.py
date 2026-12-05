@@ -1,5 +1,6 @@
 """A letter drawn in pieces is one mark; marks that are only close stay apart."""
 
+import cv2
 import numpy as np
 import pytest
 
@@ -85,6 +86,17 @@ def test_an_x_in_a_small_closed_box_stays_an_x_and_a_cover() -> None:
     reading = read_sketch(_draw(_place(_x(False), *AT), boxes=[(680, 480, 770, 584)]))
     assert [c.read_as for c in reading.cutouts].count("marker") == 1
     assert len(reading.covers) == 1
+
+
+@pytest.mark.parametrize("stroke_x", [715, 740])
+def test_a_stroke_in_a_nearly_closed_box_leaves_the_box_a_cover(stroke_x: int) -> None:
+    page = _draw()
+    corner = [(710, 500), (780, 500), (780, 580), (700, 580), (700, 510)]  # 10 px open at a corner
+    cv2.polylines(page, [np.array(corner, np.int32)], False, (40,) * 3, 3, cv2.LINE_AA)
+    cv2.line(page, (stroke_x, 520), (stroke_x, 560), (40,) * 3, 3, cv2.LINE_AA)
+    reading = read_sketch(page)
+    assert len(reading.covers) == 1
+    assert sorted(c.read_as for c in reading.cutouts) == ["cover", "marker"]
 
 
 @pytest.mark.parametrize("box", [_u(LIFT), _u(2 * LIFT), _u(LIFT)[:3]], ids=["u", "wide-u", "l"])

@@ -1,5 +1,6 @@
 """Connected parts of the ink, and what each is: a marker blob, a closed shape (cover) or lines."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import cv2
@@ -144,17 +145,29 @@ def classify(
 
 
 def join_letter_pieces(
-    parts: list[tuple[Part, bool]], width: int, eps: float, marker_limit: float = MARKER_MAX
+    parts: list[tuple[Part, bool]],
+    width: int,
+    eps: float,
+    marker_limit: float = MARKER_MAX,
+    closes: Callable[[Part], bool] = lambda part: False,
 ) -> list[tuple[Part, bool]]:
     """Each thin marker stroke nested in a bigger marker's box joined to it, as one blob (True).
 
-    A blob is not closed into a cover afterwards: a letter's stroke may end next to its bowl."""
+    `closes` says a part would be closed into a cover: that is no marker blob. A joined blob is
+    not closed afterwards: a letter's stroke may end next to its bowl."""
     small = [
         i
         for i, (p, on_wall) in enumerate(parts)
         if max(p.w, p.h) < CUTOUT_MAX * width
         and (on_wall or isinstance(classify(p, width, eps, marker_limit=marker_limit), Marker))
     ]
+    shut: dict[int, bool] = {}
+
+    def blob(i: int) -> bool:
+        if i not in shut:
+            shut[i] = not parts[i][1] and closes(parts[i][0])
+        return not shut[i]
+
     parent = {i: i for i in small}
 
     def root(i: int) -> int:
@@ -166,7 +179,7 @@ def join_letter_pieces(
         for j in small[n + 1 :]:
             a, b = parts[i][0], parts[j][0]
             big, piece = (i, j) if max(a.w, a.h) >= max(b.w, b.h) else (j, i)
-            if _is_piece_of(parts[piece][0], parts[big][0]):
+            if _is_piece_of(parts[piece][0], parts[big][0]) and blob(big) and blob(piece):
                 parent[root(piece)] = root(big)
     groups: dict[int, list[int]] = {}
     for i in small:

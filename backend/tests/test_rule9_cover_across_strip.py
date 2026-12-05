@@ -54,9 +54,6 @@ SHORT = (1, [(False, 1, 0.5, 0.6), (False, 1, 0.6, 1.3)])  # the 2.5 m strip in 
 HAND = {
     **{f"cut-{t:.2f}": (strip(t), CUT) for t in (13.21, 13.24, 13.25, 13.26, 13.3)},
     **{f"free-{t:.2f}": (strip(t, round(27.0 - t, 2)), CUT) for t in (13.21, 13.24, 13.26)},
-    # a low cover reaching up 0.06 / 0.04 m into the strip: the floor beside it carries the lane
-    "one-13.74": (strip(13.74), (1, [(True, 3, 0.6, 12.0)])),
-    "one-13.76": (strip(13.76), (1, [(True, 2, 0.6, 12.0)])),
     "short-cut-13.24": (strip(13.24, length=2.5), SHORT),
     "short-cut-13.26": (strip(13.26, length=2.5), SHORT),
     "short-one-13.76": (strip(13.76, length=2.5), (1, [(True, 2, 0.6, 2.5)])),
@@ -82,6 +79,17 @@ def test_a_cover_across_a_strip_reads_as_drawn_turned_reversed_shifted_and_nudge
     d, want = HAND[key]
     for name, v in variants(d, key).items():
         assert shape(v, monkeypatch) == want, name
+
+
+@pytest.mark.parametrize("top", [13.74, 13.75, 13.76])
+def test_a_cover_reaching_in_from_one_side_leaves_one_lane(
+    top: float, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # a low cover reaching up from the full cover 0.06, 0.05 or 0.04 m into the strip: the floor
+    # beside it carries the 12 m lane on, whether or not it is cut into pieces there
+    for name, v in variants(strip(top), f"one-{top}").items():
+        value, ways = shape(v, monkeypatch)
+        assert (value, [(long, w, h) for long, _, w, h in ways]) == (1, [(True, 0.6, 12.0)]), name
 
 
 # the 0.6 m strip and the low cover 0.04 m (c24) and exactly 0.05 m (c25) from the wall's face,

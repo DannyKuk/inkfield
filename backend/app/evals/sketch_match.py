@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from math import degrees, hypot, inf, sqrt
+from math import degrees, dist, hypot, inf
 
 import cv2
 import numpy as np
@@ -16,15 +16,16 @@ from app.layout import Cover, Layout, Markers, Wall
 from app.rules.base import RuleContext
 from app.rules.config import load_config
 from app.rules.gaps import Gap, find_gaps, rounded
-from app.rules.grid import WALL_THICKNESS_M
+from app.rules.grid import EDGE_TOLERANCE_M, WALL_THICKNESS_M
 
 Point = tuple[float, float]
 Seg = tuple[Point, Point]
 
-NEAR_M = 0.8  # how far a wall, a cover's outline or an opening's middle may lie from the key
+NEAR_M = 0.8  # how far a wall or a cover's outline may lie from the key
 WALL_SHARE = 0.9  # covered share that makes a full match
 STRAIGHT_DEG = 20.0  # turns under this are one wall; a drawn wall may turn this much and cover
 EXTRA_MIN_M = 0.5  # shortest extra stretch of wall that counts
+PARTNER_M = EXTRA_MIN_M  # how much of a reading wall runs along a key wall it stands for
 OPENING_M = 4.0  # rule 9's widest gap that is an opening
 IGNORED_M = 5.5  # key gaps from OPENING_M up to here are neither an opening nor an extra
 MARKER_M = 1.5  # how far a cover's middle or a marker may lie from the key
@@ -346,114 +347,201 @@ def classify(width: float) -> str:
     return "narrow" if w < section["min_width_m"] else "open"
 
 
-def _ray_circle(p: np.ndarray, d: np.ndarray, c: np.ndarray, r: float) -> list[float]:
-    f = p - c
-    b = f @ d
-    disc = b * b - (f @ f - r * r)
-    if disc < 0:
-        return []
-    root = sqrt(disc)
-    return [t for t in (-b - root, -b + root) if t >= 0]
+Item = tuple[str, int]  # ("w", number) a wall (a key wall chain or a reading piece), ("c", number)
 
 
-def _ray_wall(p: np.ndarray, d: np.ndarray, wall: Seg, radius: float) -> float:
-    """How far along the ray (unit `d`) to the wall's face, a segment thickened by `radius`."""
-    a, b = np.array(wall[0], float), np.array(wall[1], float)
-    length = hypot(*(b - a))
-    if _distances(p[None, :], _seg_array([wall]))[0, 0] <= radius:
-        return 0.0
-    hits = _ray_circle(p, d, a, radius) + _ray_circle(p, d, b, radius)
-    if length > 0:
-        s = (b - a) / length
-        n = np.array([-s[1], s[0]])
-        denom = d[0] * s[1] - d[1] * s[0]
-        if abs(denom) > 1e-12:
-            for sign in (1.0, -1.0):
-                w = a + sign * radius * n - p
-                t = (w[0] * s[1] - w[1] * s[0]) / denom
-                u = (w[0] * d[1] - w[1] * d[0]) / denom
-                if t >= 0 and 0 <= u <= length:
-                    hits.append(t)
-    return min(hits, default=inf)
+def _owners(plan: Plan, chain_of: Sequence[int], points: Sequence[Point]) -> list[Item]:
+    """The obstacle whose face each point lies on; `chain_of` maps a wall piece to its wall."""
+    p = np.array(points, float).reshape(-1, 2)
+    best = np.full(len(p), inf)
+    found: list[Item] = [("w", 0)] * len(p)
+    if plan.walls:
+        d = np.abs(_distances(p, _seg_array(plan.walls)) - WALL_THICKNESS_M / 2)
+        best = d.min(axis=1)
+        found = [("w", chain_of[int(n)]) for n in d.argmin(axis=1)]
+    for i, (pts, _) in enumerate(plan.covers):
+        d = _distances(p, _poly_segs(pts)).min(axis=1)
+        for k in np.flatnonzero(d < best):
+            best[k], found[k] = d[k], ("c", i)
+    return found
 
 
-def _ray_cover(p: np.ndarray, d: np.ndarray, points: Sequence[Point]) -> float:
-    if _inside((p[0], p[1]), points):
-        return 0.0
-    hits = []
-    for a, b in _poly_segs(points):
-        e = b - a
-        denom = d[0] * e[1] - d[1] * e[0]
-        if abs(denom) < 1e-12:
+def _chain_of(walls: Sequence[Seg]) -> list[int]:
+    out = [0] * len(walls)
+    for n, chain in enumerate(key_walls(walls)):
+        for i in chain:
+            out[i] = n
+    return out
+
+
+def _partners(key: Plan, reading: Plan, cover_pairs: dict[int, int]) -> dict[Item, set[Item]]:
+    """Per reading piece, the key walls and covers it stands for (empty: an extra piece)."""
+    chains = key_walls(key.walls)
+    targets = [(("w", n), _seg_array([key.walls[i] for i in ch])) for n, ch in enumerate(chains)]
+    targets += [  # walls drawn along a missed cover's outline stand for it
+        (("c", i), _poly_segs(key.covers[i][0]))
+        for i in range(len(key.covers))
+        if i not in cover_pairs
+    ]
+    out: dict[Item, set[Item]] = {}
+    for j, (a, b) in enumerate(reading.walls):
+        pts = _sample(a, b)
+        dirs = np.full(len(pts), _angles(_seg_array([(a, b)]))[0])
+        length = hypot(b[0] - a[0], b[1] - a[1])
+        need = min(PARTNER_M, length)
+        mine = set()
+        for item, segs in targets:
+            along = float(_near_and_parallel(pts, dirs, segs).mean()) * length
+            if along > 0 and along >= need - 1e-9:
+                mine.add(item)
+        out[("w", j)] = mine
+    of_reading = {j: i for i, j in cover_pairs.items()}
+    key_segs = _seg_array(key.walls)
+    for j, (pts, _) in enumerate(reading.covers):
+        if j in of_reading:
+            out[("c", j)] = {("c", of_reading[j])}
             continue
-        w = a - p
-        t = (w[0] * e[1] - w[1] * e[0]) / denom
-        u = (w[0] * d[1] - w[1] * d[0]) / denom
-        if t >= 0 and 0 <= u <= 1:
-            hits.append(t)
-    return min(hits, default=inf)
+        ring = outline(pts)
+        mine = set()
+        if len(key.walls) and _near(ring, key_segs).mean() >= WALL_SHARE:  # key walls read as it
+            for n, ch in enumerate(chains):
+                segs = _seg_array([key.walls[i] for i in ch])
+                if _near(ring, segs).sum() * STEP_M >= PARTNER_M:
+                    mine.add(("w", n))
+        out[("c", j)] = mine
+    return out
 
 
-def width_at(plan: Plan, gap: Gap) -> float:
-    """The clear width of the reading along the key gap's line: from the gap's middle out to the
-    first wall or cover each way; a side with nothing within OPENING_M counts as OPENING_M."""
-    p = np.array(gap.middle, float)
-    axis = np.array(gap.b, float) - np.array(gap.a, float)
-    norm = hypot(*axis)
-    if norm == 0:
+def _piece(plan: Plan, item: Item) -> tuple[np.ndarray, float, Sequence[Point] | None]:
+    """A reading piece's segments, the radius they are thickened by, and a cover's outline."""
+    if item[0] == "w":
+        return _seg_array([plan.walls[item[1]]]), WALL_THICKNESS_M / 2, None
+    pts = plan.covers[item[1]][0]
+    return _poly_segs(pts), 0.0, pts
+
+
+def _cut(s: np.ndarray, t: np.ndarray) -> bool:
+    def side(u, v, w):
+        return (v[0] - u[0]) * (w[1] - u[1]) - (v[1] - u[1]) * (w[0] - u[0])
+
+    return side(s[0], s[1], t[0]) * side(s[0], s[1], t[1]) < 0 and (
+        side(t[0], t[1], s[0]) * side(t[0], t[1], s[1]) < 0
+    )
+
+
+def _apart(plan: Plan, a: Item, b: Item) -> float:
+    """The clear distance between two reading pieces (0 where they touch or overlap)."""
+    sa, ra, pa = _piece(plan, a)
+    sb, rb, pb = _piece(plan, b)
+    if (pa is not None and _inside(tuple(sb[0, 0]), pa)) or (
+        pb is not None and _inside(tuple(sa[0, 0]), pb)
+    ):
         return 0.0
-    axis /= norm
-    total = 0.0
-    for sign in (1.0, -1.0):
-        d = axis * sign
-        reach = min(
-            [_ray_wall(p, d, w, WALL_THICKNESS_M / 2) for w in plan.walls]
-            + [_ray_cover(p, d, pts) for pts, _ in plan.covers],
-            default=inf,
-        )
-        total += min(reach, OPENING_M)
-    return total
+    if any(_cut(s, t) for s in sa for t in sb):
+        return 0.0
+    d = min(_distances(sa.reshape(-1, 2), sb).min(), _distances(sb.reshape(-1, 2), sa).min())
+    return max(float(d) - ra - rb, 0.0)
 
 
-def _segment_distance(p: Point, a: Point, b: Point) -> float:
-    return float(_distances(np.array([p], float), _seg_array([(a, b)]))[0, 0])
+def _without_gap(reading: Plan, mine: list[Item], theirs: list[Item], same: bool) -> str:
+    """The class of a key opening whose two obstacles' partners have no gap the finder reports."""
+    if not same and set(mine) & set(theirs):
+        return "shut"  # one piece stands for both: it runs across the opening
+    clear = min((_apart(reading, a, b) for a in mine for b in theirs if a != b), default=inf)
+    return "open" if clear >= OPENING_M - EDGE_TOLERANCE_M else "shut"
+
+
+def _openings(
+    key: Plan, reading: Plan, partners: dict[Item, set[Item]], out: Score
+) -> tuple[list[Gap], list[Gap]]:
+    """Counts the openings; returns the key gaps missed and the extra reading gaps."""
+    chain_of = _chain_of(key.walls)
+
+    def pair(g: Gap) -> frozenset[Item]:
+        return frozenset(_owners(key, chain_of, [g.a, g.b]))
+
+    by_pair: dict[frozenset[Item], list[Gap]] = {}
+    for g in gaps_of(key):
+        by_pair.setdefault(pair(g), []).append(g)
+    known = set(by_pair) | {pair(g) for g in ignored_gaps(key)}
+
+    kept = [item for item, s in partners.items() if s]  # unpaired pieces take no part
+    walls = [i for kind, i in kept if kind == "w"]
+    covers = [i for kind, i in kept if kind == "c"]
+    paired = Plan(tuple(reading.walls[i] for i in walls), tuple(reading.covers[i] for i in covers))
+    back = {("w", n): ("w", i) for n, i in enumerate(walls)}
+    back |= {("c", n): ("c", i) for n, i in enumerate(covers)}
+    read_gaps = []
+    for g in gaps_of(paired):
+        a, b = _owners(paired, range(len(paired.walls)), [g.a, g.b])
+        read_gaps.append((g, back[a], back[b]))
+
+    missed: list[Gap] = []
+    for items, gaps in by_pair.items():
+        p, q = sorted(items) if len(items) == 2 else (next(iter(items)),) * 2
+        mine = [r for r, s in partners.items() if p in s]
+        theirs = [r for r, s in partners.items() if q in s]
+        if not mine or not theirs:
+            for g in gaps:
+                out.notes.append(f"opening at {_at(g.middle)}: an obstacle not drawn, not scored")
+            continue
+        found = [
+            g
+            for g, a, b in read_gaps
+            if a != b and ((a in mine and b in theirs) or (a in theirs and b in mine))
+        ]
+        chosen: dict[int, Gap | None] = dict.fromkeys(range(len(gaps)))
+        if len(gaps) == 1:
+            chosen[0] = min(found, key=lambda g: g.width, default=None)
+        else:  # each key gap takes the pair's reading gap nearest it, each once
+            options = sorted(
+                (dist(k.middle, r.middle), n, m)
+                for n, k in enumerate(gaps)
+                for m, r in enumerate(found)
+            )
+            taken: set[int] = set()
+            for _, n, m in options:
+                if chosen[n] is None and m not in taken:
+                    chosen[n] = found[m]
+                    taken.add(m)
+        for n, g in enumerate(gaps):
+            r = chosen[n]
+            want = classify(g.width)
+            got = classify(r.width) if r else _without_gap(reading, mine, theirs, p == q)
+            if want == got:
+                out.openings.tp += 1
+            else:
+                out.openings.fn += 1
+                missed.append(g)
+                out.notes.append(f"opening at {_at(g.middle)}: key {want}, read {got}")
+
+    extras: list[Gap] = []
+    for g, a, b in read_gaps:
+        if classify(g.width) == "shut":
+            continue
+        sa, sb = partners[a], partners[b]
+        if any(frozenset((x, y)) in known for x in sa for y in sb if x != y):
+            continue  # the key has a gap between these two: it is that opening
+        apart_pair = any(x != y for x in sa for y in sb)
+        split_wall = a[0] == b[0] == "w" and any(x[0] == "w" for x in sa & sb)
+        if not (apart_pair or split_wall):
+            continue  # pieces of one missed item: that item's miss
+        if any(dist(g.middle, e.middle) <= NEAR_M for e in extras):
+            continue  # one mistake, one count
+        extras.append(g)
+        out.openings.fp += 1
+        out.notes.append(f"extra opening at {_at(g.middle)}, {g.width:.1f} m")
+    return missed, extras
 
 
 # ------------------------------------------------------------------------------ the score ----
 def score(key: Plan, reading: Plan) -> Score:
     """Walls (with openings) and covers of `reading` against `key`, both in one frame."""
     out = Score()
-    key_gaps = gaps_of(key)
-    read_gaps = gaps_of(reading)
-    band = ignored_gaps(key)
+    cover_pairs = _pair_covers(key, reading)
+    missed_gaps, extra_gaps = _openings(key, reading, _partners(key, reading, cover_pairs), out)
 
-    # openings: the class of the reading at each key gap, and the reading gaps with no key gap
-    missed_gaps: list[Gap] = []
-    for gap in key_gaps:
-        want, got = classify(gap.width), classify(width_at(reading, gap))
-        if want == got:
-            out.openings.tp += 1
-        else:
-            out.openings.fn += 1
-            missed_gaps.append(gap)
-            out.notes.append(f"opening at {_at(gap.middle)}: key {want}, read {got}")
-    known = [(g.a, g.b) for g in [*key_gaps, *band]]
-    extra_gaps: list[Gap] = []
-    for gap in read_gaps:
-        if classify(gap.width) == "shut":
-            continue
-        if any(_segment_distance(gap.middle, a, b) <= NEAR_M for a, b in known):
-            continue
-        if any(
-            hypot(gap.middle[0] - g.middle[0], gap.middle[1] - g.middle[1]) <= NEAR_M
-            for g in extra_gaps
-        ):
-            continue  # one mistake, one count
-        extra_gaps.append(gap)
-        out.openings.fp += 1
-        out.notes.append(f"extra opening at {_at(gap.middle)}, {gap.width:.1f} m")
-
-    cover_outcome = _score_covers(key, reading, out)
+    cover_outcome = _score_covers(key, reading, cover_pairs, out)
     missed_covers = [key.covers[i][0] for i, credit in cover_outcome.items() if credit == 0.0]
 
     # wall pieces the reading covers
@@ -505,19 +593,25 @@ def _at(p: Sequence[float]) -> str:
     return f"({p[0]:.1f}, {p[1]:.1f})"
 
 
-def _score_covers(key: Plan, reading: Plan, out: Score) -> dict[int, float]:
-    """Pairs covers by their middles, counts them, and returns each key cover's credit."""
+def _pair_covers(key: Plan, reading: Plan) -> dict[int, int]:
+    """Key cover to reading cover, nearest middles first, each within MARKER_M and used once."""
     kc = [centroid(p) for p, _ in key.covers]
     rc = [centroid(p) for p, _ in reading.covers]
-    pairs = sorted(
-        (hypot(a[0] - b[0], a[1] - b[1]), i, j) for i, a in enumerate(kc) for j, b in enumerate(rc)
-    )
+    pairs = sorted((dist(a, b), i, j) for i, a in enumerate(kc) for j, b in enumerate(rc))
     taken_k: dict[int, int] = {}
     taken_r: set[int] = set()
-    for dist, i, j in pairs:
-        if dist <= MARKER_M and i not in taken_k and j not in taken_r:
+    for apart, i, j in pairs:
+        if apart <= MARKER_M and i not in taken_k and j not in taken_r:
             taken_k[i] = j
             taken_r.add(j)
+    return taken_k
+
+
+def _score_covers(
+    key: Plan, reading: Plan, taken_k: dict[int, int], out: Score
+) -> dict[int, float]:
+    """Counts the covers and returns each key cover's credit."""
+    taken_r = set(taken_k.values())
     credit: dict[int, float] = {}
     for i, (kpts, kheight) in enumerate(key.covers):
         if i not in taken_k:
@@ -609,5 +703,4 @@ __all__ = [
     "letter_truth",
     "marker_hits",
     "score",
-    "width_at",
 ]

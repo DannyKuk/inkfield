@@ -55,7 +55,7 @@ Confirmed by the user, 2026-12-05. Where each number comes from, the fit in deta
 | 2.5 m door drawn 1.8 m (open → narrow) | opening miss | FN 1 |
 | 2.5 m door, both sides drawn 0.5 m inward (1.5 m) | walls match, opening miss | TP 2, FN 1 |
 | 4 m door drawn 3 m (open both) | match | TP 1 |
-| Door's wall missing, so the gap reads wider | wall miss, opening match | FN 1, TP 1 |
+| Door's wall missing | wall miss; the door is not scored (user, 2026-12-05) | FN 1 |
 | 2 m crate 0.5 m off | match | cover TP 1 |
 | 4 x 4 m low cover drawn 3 x 3 m | match | TP 1 (corners 0.7 m off) |
 | 4 x 4 m low cover drawn 2 x 2 m | partial | TP 0.25, FN 0.75 |

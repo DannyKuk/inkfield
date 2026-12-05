@@ -233,3 +233,159 @@ def test_a_reading_gap_where_key_obstacles_stand_4_to_5_5_m_clear_is_neither(
         assert score(key, read).openings.fp >= 1, g
         monkeypatch.setattr(sm, "ignored_gaps", kept)
     assert tried >= 2
+
+
+DOOR_WALLS = [((0, 0), (10, 0)), ((12.6, 0), (22.6, 0))]  # 2.2 m clear: open
+NARROW_WALLS = [((0, 0), (10, 0)), ((11.8, 0), (21.8, 0))]  # 1.4 m clear: narrow
+BENT = [((0, 0), (20, 0)), ((0, 2.5), (10, 4)), ((10, 4), (20, 2.5))]  # 2.1 m at each end
+L_WALLS = [((0, 0), (10, 0)), ((10, 0), (10, 10))]
+STEP = [((0, 0), (10, 0)), ((10, 0), (10, 3)), ((10, 3), (20, 3))]
+SQUARE = box(10, 10, 4, 4)
+TILTED = ((8, 2.6), (12, 2.5), (12, 6.5), (8, 6.6))
+CORNER_OFF = ((1.8, 8.2), (4.6, 8), (4.6, 11), (1.6, 11))
+SIDE = ((0, 0), (0, 20))
+
+# the case table: name, key, reading, openings (TP, FN, FP), walls and covers without openings
+OPENING_ROWS = [
+    (
+        "1 side-on tilt",
+        plan([LONG], [(box(8, 2.6, 4, 4), "low")]),
+        plan([LONG], [(TILTED, "low")]),
+        (1, 0, 0),
+        {},
+    ),
+    (
+        "2 corner 0.2 off",
+        plan([SIDE], [(box(1.6, 8, 3, 3), "full")]),
+        plan([SIDE], [(CORNER_OFF, "full")]),
+        (1, 0, 0),
+        {"cover_tp": 1},
+    ),
+    ("3 stroke 2 m", plan([WALL]), plan([WALL, ((5, 2), (5, 3))]), (0, 0, 0), {"wall_fp": 1}),
+    (
+        "4 cover 2 m",
+        plan([WALL]),
+        plan([WALL], [(box(4, 2, 2, 2), "low")]),
+        (0, 0, 0),
+        {"cover_fp": 1, "wall_fp": 0},
+    ),
+    (
+        "5 door shut",
+        plan(DOOR_WALLS),
+        plan([*DOOR_WALLS, ((10, 0), (12.6, 0))]),
+        (0, 1, 0),
+        {"wall_fp": 0},
+    ),
+    (
+        "6 stroke across",
+        plan(DOOR_WALLS),
+        plan([*DOOR_WALLS, ((11.3, -1), (11.3, 1))]),
+        (1, 0, 0),
+        {"wall_fp": 1},
+    ),
+    (
+        "7 crate in door",
+        plan(DOOR_WALLS),
+        plan(DOOR_WALLS, [(box(10.8, -0.5, 1, 1), "low")]),
+        (1, 0, 0),
+        {"cover_fp": 1},
+    ),
+    (
+        "8 gap in a wall",
+        plan([LONG]),
+        plan([((0, 0), (9, 0)), ((12.5, 0), (20, 0))]),
+        (0, 0, 1),
+        {"wall_tp": 1},
+    ),
+    (
+        "9 two pieces",
+        plan(DOOR_WALLS),
+        plan([((0, 0), (5, 0)), ((5, 0), (10, 0)), DOOR_WALLS[1]]),
+        (1, 0, 0),
+        {"wall_tp": 2},
+    ),
+    (
+        "9 overlapping",
+        plan(DOOR_WALLS),
+        plan([((0, 0), (6, 0)), ((4, 0), (10, 0)), DOOR_WALLS[1]]),
+        (1, 0, 0),
+        {"wall_tp": 2},
+    ),
+    (
+        "9 pen gap",
+        plan(DOOR_WALLS),
+        plan([((0, 0), (5, 0)), ((5.7, 0), (10, 0)), DOOR_WALLS[1]]),
+        (1, 0, 0),
+        {"wall_tp": 2},
+    ),
+    (
+        "10 pairs to nothing",
+        plan(DOOR_WALLS),
+        plan([DOOR_WALLS[0], ((12.6, 1.5), (22.6, 1.5))]),
+        (0, 0, 0),
+        {"wall_fn": 1, "wall_fp": 1},
+    ),
+    (
+        "10 narrow",
+        plan(NARROW_WALLS),
+        plan([NARROW_WALLS[0], ((11.8, 1.5), (21.8, 1.5))]),
+        (0, 0, 0),
+        {"wall_fn": 1, "wall_fp": 1},
+    ),
+    ("11 wall missing", plan(DOOR_WALLS), plan([DOOR_WALLS[0]]), (0, 0, 0), {"wall_fn": 1}),
+    (
+        "12 band",
+        plan([((0, 0), (10, 0)), ((14.8, 0), (24.8, 0))]),
+        plan([((0, 0), (10.5, 0)), ((14.3, 0), (24.8, 0))]),
+        (0, 0, 0),
+        {},
+    ),
+    ("13 two gaps", plan(BENT), plan([BENT[0], ((0, 1.6), (10, 4)), BENT[2]]), (1, 1, 0), {}),
+    ("14 corner open", plan(L_WALLS), plan([L_WALLS[0], ((10, 1.2), (10, 10))]), (0, 0, 1), {}),
+    (
+        "15 short wall missing",
+        plan(STEP),
+        plan([STEP[0], STEP[2]]),
+        (0, 0, 1),
+        {"wall_tp": 2, "wall_fn": 0},
+    ),
+    (
+        "16 cover as walls",
+        plan(covers=[(SQUARE, "low")]),
+        plan(
+            [
+                (SQUARE[0], SQUARE[1]),
+                (SQUARE[1], SQUARE[2]),
+                (SQUARE[2], SQUARE[3]),
+                (SQUARE[3], (10, 11.5)),
+            ]
+        ),
+        (0, 0, 0),
+        {"cover_fn": 1, "wall_fp": 0},
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("key", "reading", "want", "more"),
+    [row[1:] for row in OPENING_ROWS],
+    ids=[row[0] for row in OPENING_ROWS],
+)
+def test_opening_table_rows(key: Plan, reading: Plan, want: tuple, more: dict) -> None:
+    s = score(key, reading)
+    assert (s.openings.tp, s.openings.fn, s.openings.fp) == want, s.notes
+    got = {
+        "wall_tp": s.walls.tp - s.openings.tp,
+        "wall_fn": s.walls.fn - s.openings.fn,
+        "wall_fp": s.walls.fp - s.openings.fp,
+        "cover_tp": s.covers.tp,
+        "cover_fn": s.covers.fn,
+        "cover_fp": s.covers.fp,
+    }
+    assert {k: round(got[k], 2) for k in more} == more, s.notes
+
+
+def test_a_door_whose_wall_was_left_out_is_not_scored() -> None:
+    s = score(plan(NARROW_WALLS), plan([NARROW_WALLS[0]]))
+    assert (s.openings.tp, s.openings.fn) == (0, 0)
+    assert any("not scored" in n for n in s.notes)

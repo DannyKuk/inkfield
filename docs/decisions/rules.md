@@ -204,25 +204,24 @@ Sweeps (2026-12-01): 1500 random loose outlines, as drawn and with a 6 m cover n
 
 ### Exact limits in rule 9's lanes (#522)
 
-**Proposed, waiting for the user's OK.** Rule 9 reads the layout rounded to 1e-9 m ([#500](map-area.md#rule-9-reads-the-rounded-layout-500)), so a nudge reads as drawn. A drawing that sits exactly on a lane limit is still decided by float rounding, though: an opening drawn 4.05 m wide computes 4.050000000000001 at one place on the map and 4.049999999999997 at another.
+**Decided by Claude on the user's behalf (user away), 2026-12-05: the recommended answers.** (1) An opening exactly 4.05 m wide splits the lane. (2) A wall exactly 0.15 m off the door wall's line resumes it. (3) Slots between covers past an opening are left as they are (follow-up #672). (4) `_past`'s other limits are left as they are.
 
-**Proposed rule:** each lane limit reads a drawing exactly on it by the written value, with 1e-9 m of slack, as rule 9's widths already do (#449). An opening is a width, so it rounds half up to 0.1 m. A distance compared with a fixed limit is at the limit within 1e-9 m. At exactly the limit:
+Rule 9 reads the layout rounded to 1e-9 m ([#500](map-area.md#rule-9-reads-the-rounded-layout-500)), so a nudge reads as drawn. A drawing that sat exactly on a lane limit was still decided by float rounding, though: an opening drawn 4.05 m wide computed 4.050000000000001 at one place on the map and 4.049999999999997 at another.
 
-| Limit (code in `passages.py`) | Code today | Written today | Proposed at exactly the limit |
-|---|---|---|---|
-| A lane carries on past an opening up to 4.0 m on one side (`_carries_on`; the same opening in `_past`) | splits above 4.05, so 4.05 is meant to join; float decides | "one side open up to 4.0 m"; widths round half up (4.05 reads 4.1) | 4.05 reads 4.1: the lane **splits** |
-| Open on both sides for 2.0 m is a cross street (`_carries_on`) | cross street from 1.95; float decides | "both sides open together for less than 2.0 m" | 1.95 reads 2.0: a cross street, the lane **splits** |
-| The door's wall resumes within 0.15 m of its line (`_past`) | resumes at 0.15 or less; float decides | nothing written | exactly 0.15 m off the line **resumes** |
-| A third wall or cover cuts a strip when it reaches 0.05 m in (`_reach_in`, `_in_front`) | cuts from 0.05 (the docstring says "more than"); float decides | "a third wall or cover reaching into it cuts it" | exactly 0.05 m in **cuts** |
+**Rule:** each lane limit reads a drawing exactly on it by the written value, with 1e-9 m of slack, as rule 9's widths already do (#449). An opening is a width, so it rounds half up to 0.1 m (`rounded`). A distance compared with a fixed limit is at the limit within 1e-9 m. At exactly the limit:
 
-**Alternatives:**
-- *4.05 m joins* (what `> 4.05` meant): it reads 4.05 down where every other width in rule 9 reads it up, and it changes two drawn counts (s382, s723: 13 → 12).
-- *Round the drawing to a coarser grid* (1 mm): sums along a turned wall still aren't exact, and drawings with finer coordinates (loose outlines) would move.
-- *Exact arithmetic* (fractions): a turned strip's frame takes a square root, so it isn't exact either, and it is slow.
+| Limit (code in `passages.py`) | Before | At exactly the limit |
+|---|---|---|
+| A lane carries on past an opening up to 4.0 m on one side (`_carries_on`; the same opening in `_past`) | split above 4.05; float decided | 4.05 reads 4.1: the lane **splits** |
+| Open on both sides for 2.0 m is a cross street (`_carries_on`) | cross street from 1.95; float decided | 1.95 reads 2.0: a cross street, the lane **splits** |
+| The door's wall resumes within 0.15 m of its line (`_past`) | resumed at 0.15 or less; float decided | exactly 0.15 m off the line **resumes** |
+| A third wall or cover cuts a strip when it reaches 0.05 m in (`_reach_in`, `_in_front`) | cut from 0.05; float decided | exactly 0.05 m in **cuts** |
 
-**Cases** (main → proposed). "Moved": the drawing moved across the map in 0.05 m steps (0.02 m for the cut). Each hand case also turned 90 degrees, drawn in reverse, shifted 0.35 m, and each of those nudged 1–3 ulps 3 times: all read as drawn, in main and proposed, except `resume-away-0.15` shifted, which main reads short.
+Not taken: *4.05 m joins* (what `> 4.05` meant) reads 4.05 down where every other width in rule 9 reads it up, and changes two drawn counts (s382, s723: 13 → 12); rounding the drawing to a coarser grid or exact arithmetic doesn't make a turned strip's sums exact.
 
-| Case | Drawing | Main | Proposed | Why |
+**Cases** (main → after). "Moved": the drawing moved across the map in 0.05 m steps (0.02 m for the cuts). Each hand case also turned 90 degrees, drawn in reverse, shifted, and each of those nudged 1–3 ulps 3 times: all read as drawn after; main read `resume-away-0.15` shifted short.
+
+| Case | Drawing | Main | After | Why |
 |---|---|---|---|---|
 | s382, s723 | a hall beside an opening exactly 4.05 m clear (s382: 19.7 to 23.75) | split (4.050000000000001); 13 | split; 13 | 4.05 reads 4.1 |
 | `side_entrance(4.05)` moved | a 1.6 m hall, a 4.05 m room entrance in its top wall; 541 places | split at 467, one lane at 74 | split at 541 | the same drawing reads the same anywhere |
@@ -239,11 +238,11 @@ Sweeps (2026-12-01): 1500 random loose outlines, as drawn and with a 6 m cover n
 | `cut-13.25` moved | a low cover over a full one, its top edge exactly 0.05 m into a 0.6 m strip under a wall; 1101 places | cut at 1096, through at 5 | cut at 1101 | |
 | `cut-13.24` / `cut-13.26` | the same, 0.04 / 0.06 m in | not cut / cut | the same | 0.04 is #523 |
 
-**Drawn maps that change** (lanes, never a count or a marker): s670, s685 and s111 as above; r612 and i612 move a strip end by under 1e-6 m. Unchanged: the 4 samples, the 292 cases rows, the city, open, dense, walls and band cap maps, 1500 loose outlines, and the other random, snapped and markers-inside maps (750 each). Rule 9 on band: 8.6–8.9 s, as main (two runs each, under the lock). With "4.05 joins" instead, s382 and s723 also go 13 → 12, markers moved. The rule 9 tests (`test_rule9_cases.py`, `test_rule9_open_edge.py`, `test_rule9_lanes_noise.py`, `test_rule9_edge_noise.py`) pass on the probe copy: nothing to re-pin.
+**Drawn maps that change** (lanes, never a count or a marker): s670, s685 and s111 as above; r612 and i612 move a strip end by under 1e-6 m. Unchanged: the 4 samples, the 292 cases rows, the city, open, dense, walls and band cap maps, 1500 loose outlines, and the other random, snapped and markers-inside maps (750 each). Rule 9 on band 8.38 → 8.41 s, the whole check on band 14.32 → 14.23 s (medians of 6 runs, main and after alternating under the machine-wide lock): no change.
 
-**Left as they are:** `_past`'s other limits (a side running on 0.05 m past the end, the 1.95 m wall pieces, the thing behind ending exactly where the wall resumes) are not named in the issue and had no position sweep; with the same slack they changed no drawn map (question 4). A turned drawing rounded to 1e-9 m could land up to about 1.4e-9 m off its limit, past the slack (reasoned, not measured; the near-tie limit of #500). Slots between covers (`cover_slots`, the covers-in-open-ground test) join past an opening up to 4.0 m unrounded, so 4.04 m doesn't join there while it does for lanes; not part of this rule (question 3).
+**Tests:** `test_rule9_exact_limits.py`: the hand cases above, each turned, reversed, shifted and nudged; the moved drawings at the places main read wrong and one it read right; s670, s685 and s111's lanes, and those maps and i612 nudged. The rule 9 cases table and every other rule 9 test unchanged.
 
-**Questions for the user:** (1) 4.05 m splits (recommended) or joins? (2) Exactly 0.15 m off the door wall's line resumes the wall (recommended), or doesn't? (3) Slots' 4 m join: leave it (recommended; a follow-up issue if wanted), or read it half up too in this ticket? (4) `_past`'s other limits: leave them (recommended), or give them the same slack here?
+**Left as they are:** `_past`'s other limits (a side running on 0.05 m past the end, the 1.95 m wall pieces, the thing behind ending exactly where the wall resumes): not named in the issue and no position sweep; with the same slack they changed no drawn map. A turned drawing rounded to 1e-9 m could land up to about 1.4e-9 m off its limit, past the slack (reasoned, not measured; the near-tie limit of #500). Slots between covers (`cover_slots`) join past an opening up to 4.0 m unrounded, so 4.04 m doesn't join there while it does for lanes (#672).
 
 ### Rule 9 on the band cap map (#459)
 

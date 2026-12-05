@@ -19,6 +19,7 @@ SKIP_DIRS = {
     ".ruff_cache",
 }
 _ENV_FILE = re.compile(r"\.env(\..*)?$")
+LEAK_EXIT = 2  # gitleaks uses 1 for its own errors
 _PRINTABLE = re.compile(rb"[\x20-\x7e]{8,}")
 
 
@@ -52,16 +53,14 @@ def count_files(root: Path, skip: frozenset[str] = frozenset()) -> int:
 
 
 def _stage(root: Path, out: Path, skip: frozenset[str]) -> dict[str, str]:
-    """Copy text files and the printable runs of binary ones; return staged name -> real name."""
+    """Copy each file under a neutral suffix (gitleaks skips some names); return staged -> real."""
     names: dict[str, str] = {}
     for src in _files(root, skip):
         rel = src.relative_to(root)
         data = src.read_bytes()
+        staged = rel if rel.name == ".env.example" else rel.with_name(rel.name + ".scan")
         if b"\x00" in data[:8192]:  # binary: a database, an image's text chunks
-            staged = rel.with_name(rel.name + ".strings")
             data = b"\n".join(_PRINTABLE.findall(data))
-        else:
-            staged = rel
         dest = out / staged
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(data)
@@ -80,12 +79,12 @@ def scan_folder(
         command = [
             "gitleaks", "dir", ".", "--config", str(config), "--no-banner",
             "--redact=100", "--log-level", "error", "--report-format", "json",
-            "--report-path", str(report),
+            "--report-path", str(report), "--exit-code", str(LEAK_EXIT),
         ]  # fmt: skip
         done = subprocess.run(command, capture_output=True, check=False, cwd=staged_root)
-        if done.returncode not in (0, 1):
+        if done.returncode not in (0, LEAK_EXIT) or not report.exists():
             raise RuntimeError(f"gitleaks failed with exit code {done.returncode}")
-        found = json.loads(report.read_text()) if report.exists() else []
+        found = json.loads(report.read_text())
     findings = []
     for item in found:
         rel = Path(item["File"]).as_posix().removeprefix("./")

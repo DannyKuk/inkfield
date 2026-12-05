@@ -15,7 +15,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import date
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -213,7 +213,8 @@ Append = Callable[[dict[str, Any]], Any]
 
 
 def _base(command: str) -> dict[str, Any]:
-    today = date.today().isoformat()
+    now = datetime.now()
+    today = now.date().isoformat()
     commit = subprocess.run(
         ["git", "-C", str(REPO_ROOT), "rev-parse", "--short=8", "HEAD"],
         capture_output=True,
@@ -224,7 +225,7 @@ def _base(command: str) -> dict[str, Any]:
         "date": today,
         "commit": commit,
         "eval": "safety",
-        "run_id": f"safety-{today}-{commit}",
+        "run_id": f"safety-{now:%Y-%m-%dT%H%M%S}-{commit}",
         "arm": "code",
         "command": f"cd backend && uv run python -m tests.eval_safety {command}",
     }
@@ -244,7 +245,8 @@ def run_eval(append: Append = append_result) -> int:
             print(f"photo {check.photo}: {len(items)} metadata items {'ok' if ok else 'FAIL'}")
             append({**base, "case": check.photo, "metric": "metadata_items", "value": len(items),
                     "unit": "items", "pass_bar": "0", "passed": ok})  # fmt: skip
-        append({**base, "metric": "photos_checked", "value": len(make_photos()), "unit": "photos",
+        append({**base, "case": "all photos", "metric": "photos_checked",
+                "value": len(make_photos()), "unit": "photos",
                 "seconds": round(time.monotonic() - start, 1)})  # fmt: skip
         data_dir = Settings(_env_file=None).data_dir
         for label, folder in key_locations(Path(tmp), data_dir):

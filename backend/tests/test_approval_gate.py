@@ -36,8 +36,14 @@ def test_the_map_only_changes_on_an_approval(client: TestClient, name: str) -> N
         assert ROUND_KINDS <= {kind for kind, _ in trace.asked}  # a round of every kind was asked
 
 
-def test_the_scenarios_between_them_cover_cards_skip_stop_and_retry(client: TestClient) -> None:
-    seen = {name: drive(client, start(client), choose) for name, choose in SCENARIOS.items()}
+@pytest.fixture(scope="module")
+def seen(tmp_path_factory: pytest.TempPathFactory) -> dict:
+    settings = Settings(_env_file=None, data_dir=tmp_path_factory.mktemp("data"))
+    with TestClient(create_app(settings)) as client:
+        return {name: drive(client, start(client), choose) for name, choose in SCENARIOS.items()}
+
+
+def test_the_scenarios_between_them_cover_cards_skip_stop_and_retry(seen: dict) -> None:
     first, skipped = seen["approve the first card"], seen["skip every question"]
     assert first.approved >= 3
     assert skipped.approved == 0 and skipped.unapproved >= 4
@@ -59,9 +65,17 @@ def test_the_check_notices_a_change_that_is_not_the_approved_card(
     assert any("did not store exactly it" in v for v in trace.violations)
 
 
-def test_the_eval_writes_a_row_per_scenario_and_metric() -> None:
+def test_the_eval_writes_a_row_per_scenario_and_metric(monkeypatch: pytest.MonkeyPatch) -> None:
+    one = {"stop in round 1": SCENARIOS["stop in round 1"]}  # one scenario keeps this quick
+    monkeypatch.setattr("tests.approval_gate.SCENARIOS", one)
     rows: list[dict] = []
     assert eval_safety.run_approval(rows.append) == 0
     changes = {r["case"]: r["value"] for r in rows if r["metric"] == "unapproved_changes"}
-    assert changes == dict.fromkeys(SCENARIOS, 0)
+    assert changes == dict.fromkeys(one, 0)
+    assert {r["metric"] for r in rows} == {
+        "unapproved_changes",
+        "cards_approved",
+        "answers_without_change",
+        "bad_answers_refused",
+    }
     assert all(r["eval"] == "safety" for r in rows)

@@ -67,7 +67,9 @@ class Settings(BaseSettings):
     model_mode: Literal["live", "record", "replay"] = "live"  # replay: no call leaves the machine
     recordings_dir: Path = REPO_ROOT / "backend" / "tests" / "fixtures" / "recorded"
     run_budget_usd: float = Field(default=0.25, gt=0)  # a run makes no new call once it spent this
-    fix_rounds: Literal["stub", "luna"] = "stub"  # stub: fixture options, no model call or bots
+    # stub: fixture options, no model call or bots; random: drawn changes, real bots, no model
+    fix_rounds: Literal["stub", "luna", "random"] = "stub"
+    fix_random_seed: int = 0  # random rounds: the base seed of the draws; a retry draws the same
     fix_memory: Literal["on", "off"] = "on"  # approved fixes kept locally; off without the model
     scene_dressing: Literal["off", "luna"] = "off"  # off: the scene has no props, no model call
     usage_dashboard: Literal["on", "off"] = "off"  # on: GET /usage reads the calls table; private

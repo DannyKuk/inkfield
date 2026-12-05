@@ -75,7 +75,8 @@ class RunOut(BaseModel):
     layout: dict[str, Any] | None  # the newest layout version (metres, see the layout contract)
     versions: list[VersionOut]  # one per layout change; the first is what was read
     stages: list[StageOut]  # every stage run so far, oldest first, with its time and spend
-    fix_rounds: Literal["stub", "luna"] | None  # "stub": the fix cards are a fixture, not checked
+    # "stub": the fix cards are a fixture, not checked
+    fix_rounds: Literal["stub", "luna", "random"] | None
     model_mode: Literal["live", "record", "replay"] | None  # "replay": recorded model answers
 
 

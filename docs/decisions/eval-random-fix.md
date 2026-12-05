@@ -33,3 +33,19 @@ The draw stays inside each action's own limits, the ones the prompt states. Ever
 - **One random arm for every model.** The draws never depend on a model's answers, so one run of 3 repeats is the baseline for all arms. Matching the count or cost to a model would need one random run per arm and would hand random that model's judgement.
 - **Small first.** The prompt tells every model to prefer the smallest change; the prior gives random the same instruction and nothing else. Uniform sizes would make random's options dearer (a uniform move up to 16 m averages 8 m, cost 3 per spawn move; log-uniform: median 2.8 m, cost about 1.7), so a cost comparison would mostly measure scale.
 - **Seeds.** The proposer's seed is an explicit number, so a re-run draws the same changes with no recording. The bots keep the app's seeds (`seed + 100 × round`), the same dice for every arm and repeat on the same map, so only the proposer differs.
+
+## How it is built (#694)
+
+Code: `backend/app/fixes/random_proposer.py` (`draw_call`), taken by `run_fix_round(..., draw_seed=...)` in place of `propose`; `FIX_ROUNDS=random` runs it in the app (`FIX_RANDOM_SEED`, default 0, is the base seed). A call returns the same `Proposed` a model call does, plus draws, refusals per reason, empty slots and rules runs. Numbers (grid, floor, weights, resize step) are in `config/fix_rounds.toml` under `[random_proposer]`.
+
+Cases the rule left open, chosen:
+
+- **"Cut to the round's most"** means draw 1–3 by 3 : 2 : 1, then cap: round 1 is 1 or 2 actions with odds 1 : 1 (a 3 becomes 2), round 2 always 1.
+- **Accepted proposals lean smaller.** 3 : 2 : 1 is the prior of each draw; a refused draw starts again from the count, and larger draws are refused more often (round 4 on the paper sample: 711 : 361 : 128 of 1200 accepted). Read the eval's sizes with that in mind, not as a broken prior.
+- **A kind with nothing to act on** (no covers, no walls, a wall under 1 m for a cut) is not drawn: the kind is picked evenly among the round's kinds the layout can do. A wall for a cut is picked evenly among the walls long enough.
+- **Out of `size_m`:** an action that lands outside is refused by the layout check and counts as a draw of the slot's 50, like any other refusal; there is no free inner redraw.
+- **Resize amount:** the factor differs from 1 by 0.1 to 0.5 in steps of 0.05, each step as likely as another and either direction evenly (it is not a length, so not log-uniform).
+- **Which point:** a new cover's centre or a new wall's end a is the centre of the drawn open cell (0.5 m grid); the spot a move reaches and a new wall's end b are rounded to 0.01 m. A gap's centre is even on the 0.1 m grid where the whole gap fits.
+- **After the 16 rules runs are gone**, the draw in hand and every later slot stay empty: nothing could be accepted without a rules run.
+- **Same layout as played:** compared as the layout after the actions, against every layout the round played so far (code's fillers, earlier calls, variants) and the draws already kept in this call.
+- **A retry draws the same changes:** the seed is the same, so a "failed" round is never offered (an empty call is "no safe change").

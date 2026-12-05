@@ -7,7 +7,7 @@ Every measured result is one line in [`results.jsonl`](results.jsonl), written t
 | Fix runs (Luna, three maps) | [`fix-runs.md`](fix-runs.md) | `scripts/test.sh tests/test_fix_runs_recorded.py` (replays recordings, $0) |
 | Fix memory (with and without past fixes) | [`fix-memory.md`](fix-memory.md) | `cd backend && uv run python -m tests.eval_fix_memory run` (replay; stale since #556) |
 | Rule cases (pass count per rule) | [`2026-12-05-rules-and-bots.md`](2026-12-05-rules-and-bots.md) | `cd backend && uv run python -m tests.eval_rule_cases` (about 25 s, no model) |
-| Bot sanity (symmetric maps near 50 %, planted imbalances caught) | [`2026-12-05-rules-and-bots.md`](2026-12-05-rules-and-bots.md) | `cd backend && uv run python -m tests.eval_bot_sanity` (14 maps, about 30 min of every core; `--maps` splits it) |
+| Bot sanity (symmetric maps near 50 %, planted imbalances caught) | [`2026-12-05-rules-and-bots.md`](2026-12-05-rules-and-bots.md) | `cd backend && uv run python -m tests.eval_bot_sanity` (14 maps, under a minute on every core; `--maps` picks some) |
 | Sketch reader, fix agent comparison | added by their tickets | added by their tickets |
 
 Lines marked `backfilled` were added from the tables above, not measured by the helper; `stale` means the numbers no longer reproduce. Fix changes: [`changes.md`](changes.md).

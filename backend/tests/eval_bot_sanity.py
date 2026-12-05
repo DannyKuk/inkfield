@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.agent.playtest_stage import BATCHES, FAIR_BAND, ROUNDS_PER_BATCH, playtest_layout
-from app.evals.results import append_result
+from app.evals.results import append_result, default_run_id
 from app.layout import Layout
 from scripts.make_eval_maps import MAPS, to_layout
 from tests.eval_rule_cases import commit, machine
@@ -154,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--maps", nargs="*", help="case names (default: all)")
     ap.add_argument("--list", action="store_true", help="print the case names and stop")
-    ap.add_argument("--run-id", default=f"{EVAL}-{datetime.date.today().isoformat()}")
+    ap.add_argument("--run-id", default=default_run_id(EVAL), help="default: eval, date, time")
     ap.add_argument("--no-log", action="store_true", help="print the table, write no lines")
     args = ap.parse_args(argv)
     if args.list:

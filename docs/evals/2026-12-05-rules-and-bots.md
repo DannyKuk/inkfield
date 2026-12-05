@@ -1,22 +1,22 @@
 # Rules and bots (2026-12-05)
 
-Rule cases: 1,409 of 1,411 pass; the 2 that fail are one row rule 9 still gets wrong (known, listed below). Bot sanity: every symmetric map is inside 45-55 % and every planted imbalance is caught, except that the samples' mirrored versions are not defined yet.
+Rule cases: 1,456 of 1,458 pass; the 2 that fail are one row rule 9 still gets wrong (known, listed below). Bot sanity: every symmetric map is inside 45-55 % and every planted imbalance is caught; the samples are left out (see Bot sanity).
 
-Results are lines in [`results.jsonl`](results.jsonl) (run `rule-cases-2026-12-05`); design and bars: [`decisions/evals.md`](../decisions/evals.md).
+Results are lines in [`results.jsonl`](results.jsonl) (run `rule-cases-2026-12-05-142905`, the latest; an earlier run of the same day, `rule-cases-2026-12-05`, left out the sight tests that check rules 2, 3 and 5); design and bars: [`decisions/evals.md`](../decisions/evals.md).
 
 ## Rule cases
 
 Re-run: `cd backend && uv run python -m tests.eval_rule_cases` (about 25 s; add `--no-log` to only print). It runs the rules' example-layout tests once and counts passes per rule. No model is called.
 
-A case is one pytest item that builds a small layout and checks a rule's answer. Rule 9's count is large because each of its example layouts is also run turned, reversed, shifted and with float noise, and each run is one item. Tests of the parts under the rules (grid, sight, noise), of the registry and config, and of speed are not cases. Known-wrong rows (strict xfail in the suite) run as ordinary tests here, so they count as failed; the suite itself calls them expected failures.
+A case is one pytest item that builds a small layout and checks a rule's answer. Rule 9's count is large because each of its example layouts is also run turned, reversed, shifted and with float noise, and each run is one item. Tests of the parts under the rules (grid, sight, noise helpers), of the registry and config, and of speed are not cases; the two sight tests that check a rule's real answer (a flush marker read as one a millimetre off, and the float-noise runs) count for each rule they run (2 and 5; 2, 3 and 5). Known-wrong rows (strict xfail in the suite) run as ordinary tests here, so they count as failed; the suite itself calls them expected failures.
 
 | Rule | Cases | Pass |
 |---|---|---|
 | 1 spawns far apart | 5 | 5 |
-| 2 spawns can't see each other | 3 | 3 |
-| 3 no spawn camping | 8 | 8 |
+| 2 spawns can't see each other | 19 | 19 |
+| 3 no spawn camping | 23 | 23 |
 | 4 X has cover | 10 | 10 |
-| 5 X not visible from a spawn | 3 | 3 |
+| 5 X not visible from a spawn | 19 | 19 |
 | 6 two routes to X | 12 | 12 |
 | 7 no long open crossings | 7 | 7 |
 | 8 no extreme sightlines (and the duel across X) | 62 | 62 |
@@ -24,15 +24,15 @@ A case is one pytest item that builds a small layout and checks a rule's answer.
 | 10 no sealed areas | 14 | 14 |
 | 11 similar timing to X | 6 | 6 |
 
-**Failing:** rule 9, row `sealed-slit-into-strip-lane` (`tests/rule9_cases.py`, `MAIN_WRONG`): across a lane 2 m or longer a gap is never a nook, so the pocket at the lane's closed end still counts as a narrow passage. It shows as 2 failed items (the row itself and its float-noise run). The bar "every case passes" is therefore not met for rule 9.
+**Failing:** rule 9, row `sealed-slit-into-strip-lane` (`tests/rule9_cases.py`, `MAIN_WRONG`; follow-up [#674](https://github.com/DannyKuk/map-prototyper/issues/674)): across a lane 2 m or longer a gap is never a nook, so the pocket at the lane's closed end still counts as a narrow passage. It shows as 2 failed items (the row itself and its float-noise run). The bar "every case passes" is therefore not met for rule 9.
 
-Rules 1, 2, 5 and 11 have only 3 to 6 cases each, so a pass count there says little.
+Rules 1 and 11 have only 5 and 6 cases, so a pass count there says little; most of rules 2, 3 and 5 are the float-noise runs of a few layouts.
 
 ## Bot sanity
 
-Bots at the app's own counts (4 x 1000 rounds per side, seeds 0-3), 14 maps: all 9 symmetric maps stay inside 45-55 % on all three shares, and all 5 planted imbalances have a 95 % interval far outside 45-55 %. One part is not done: mirrored versions of the three asymmetric samples (see Open question).
+Bots at the app's own counts (4 x 1000 rounds per side, seeds 0-3), 14 maps: all 9 symmetric maps stay inside 45-55 % on all three shares, and all 5 planted imbalances have a 95 % interval far outside 45-55 %.
 
-Re-run: `cd backend && uv run python -m tests.eval_bot_sanity [--maps NAME ...]` (about 2 min per map, every core; run it alone, or through the heavy-job lock; `--list` names the cases). Every share and its Wilson 95 % interval is one line per metric in [`results.jsonl`](results.jsonl) (run `bot-sanity-2026-12-05`). No model is called.
+Re-run: `cd backend && uv run python -m tests.eval_bot_sanity [--maps NAME ...]` (about 3 s per map, under a minute for all 14, every core; run it alone, or through the heavy-job lock; `--list` names the cases; each run gets its own id with the time, so give a split run the same `--run-id`). Every share and its Wilson 95 % interval is one line per metric in [`results.jsonl`](results.jsonl) (run `bot-sanity-2026-12-05`). No model is called.
 
 Bars: a symmetric map counts as met when the share of team A as laid out, with the sides swapped, and on the spawn A side (both pooled) all lie in 45-55 %. A planted map is caught when the 95 % interval of the spawn A side's share lies wholly outside 45-55 %.
 
@@ -57,12 +57,6 @@ Bars: a symmetric map counts as met when the share of team A as laid out, with t
 - The planted map nearest the band is 07-x-near-b at 42.4 % (interval 41.3-43.5): caught, with 1.5 points to spare.
 - 02, 04 and 05 are symmetric by a half turn, not a mirror; 01 and 03 and the three bases are mirrored.
 
-### Open question: mirrored versions of the samples
+### Samples left out
 
-Not run: the paper, digital and whiteboard samples are not symmetric, so a mirrored version is a new map that has to be defined first (which half is kept, where the axis goes, whether the map is cropped, where X lands). Options, shown on the paper sample (80 x 60 m; A at 18.1, 25.9; B at 46.7, 18.7; X at 44.3, 29.6):
-
-| Option | Result on the paper sample | Cost |
-|---|---|---|
-| 1. Keep A's half, mirror it left to right about the vertical line midway between the spawns | Axis at x = 32.4 (moved onto a grid cell centre), map cropped to 64.8 m wide; B moves to (46.7, 25.9), 7.2 m from where the user drew it; X moves to the axis, (32.4, 29.6), 11.9 m | Walls and covers crossing the axis are cut; X may land in a wall |
-| 2. Same, about the horizontal line between the spawns | Axis at y = 22.3; A's half is the lower 37.7 m, so the map is cropped to 44.6 m high (or grows to 75 m); B moves to (18.1, 18.7), 28.6 m from where it was drawn | Crops 15 m of A's side, or the sheet no longer fits 60 m |
-| 3. No symmetric samples: mirrored = the eight eval maps and the bots' test map only (as run here) | Nothing to define | Samples are only tested through their planted-style maps |
+The paper, digital and whiteboard samples are lopsided, so they are not part of this eval (decision, 2026-12-05). The mirrored maps are the eval maps, the planted maps' fair bases and the bots' mirrored test map.

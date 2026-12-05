@@ -19,7 +19,7 @@ from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
-from app.evals.results import append_result
+from app.evals.results import append_result, default_run_id
 
 BACKEND = Path(__file__).resolve().parents[1]
 TESTS = Path(__file__).parent
@@ -52,6 +52,13 @@ DUEL_CASES = {
 }
 # The geometry layers under the rules (grid, sight, noise): tests of the parts, not of a rule.
 GEOMETRY_FILES = re.compile(r"test_rules_(geometry|grid_\w+|sight_\w+)")
+# The few tests in those files that check the rules' own answers: a case of each rule they run.
+FLUSH = "test_rules_2_and_5_read_a_flush_marker_as_one_a_millimetre_off"
+NOISE = "test_sight_rules_are_the_same_after_float_noise"
+GEOMETRY_CASES = {
+    ("test_rules_sight_flush", FLUSH): (2, 5),
+    ("test_rules_sight_noise", NOISE): (2, 3, 5),
+}
 # Other tests in the rules' files that are not cases: registry, config, plumbing, timing.
 NOT_CASES = {
     "test_check_runs_every_rule_in_order",
@@ -79,21 +86,23 @@ class Unclassified(Exception):
     pass
 
 
-def classify(stem: str, func: str) -> int | None:
-    """The rule a test is a case of, or None; raises for a test in a strict file nobody placed."""
+def classify(stem: str, func: str) -> tuple[int, ...]:
+    """The rules a test is a case of (none for a part test); raises for an unplaced test."""
     named = RULE_NAMED.match(func)
     if SPEED.search(func):
-        return None
+        return ()
     if named and 1 <= int(named[1]) <= 11:
-        return int(named[1])
+        return (int(named[1]),)
     if stem in {Path(n).stem for n in NAME_ONLY}:
-        return None
+        return ()
     if stem.startswith("test_rule9_"):
-        return None if func in RULE9_NOT_CASES else 9
+        return () if func in RULE9_NOT_CASES else (9,)
     if stem == "test_rules_duel" and func in DUEL_CASES:
-        return 8
+        return (8,)
+    if (stem, func) in GEOMETRY_CASES:
+        return GEOMETRY_CASES[stem, func]
     if GEOMETRY_FILES.fullmatch(stem) or func in NOT_CASES:
-        return None
+        return ()
     raise Unclassified(f"{stem}::{func}")
 
 
@@ -106,6 +115,8 @@ def parse(xml_path: Path) -> list[tuple[str, str, str]]:
     """(file stem, test function, outcome) per test; outcome is passed, failed or skipped."""
     out = []
     for case in ET.parse(xml_path).getroot().iter("testcase"):
+        if not case.get("classname"):
+            continue  # a file that failed to import: see collection_errors
         stem = case.get("classname", "").split(".")[-1]
         func = (case.get("name") or "").split("[")[0]
         kinds = {child.tag for child in case}
@@ -118,11 +129,17 @@ def parse(xml_path: Path) -> list[tuple[str, str, str]]:
     return out
 
 
+def collection_errors(xml_path: Path) -> list[str]:
+    """Names of test files pytest could not import (an error entry with no class)."""
+    found = ET.parse(xml_path).getroot().iter("testcase")
+    return [c.get("name") or "?" for c in found if not c.get("classname")
+            and {child.tag for child in c} & {"failure", "error"}]  # fmt: skip
+
+
 def tally(results: Iterable[tuple[str, str, str]]) -> dict[int, Counter]:
     counts: dict[int, Counter] = {n: Counter() for n in RULES}
     for stem, func, outcome in results:
-        rule = classify(stem, func)
-        if rule is not None:
+        for rule in classify(stem, func):
             counts[rule][outcome] += 1
     return counts
 
@@ -145,8 +162,8 @@ def machine() -> str:
     return f"{platform.system()} {platform.machine()}"
 
 
-def rows(counts: dict[int, Counter], run_id: str, seconds: float, sha: str) -> list[dict]:
-    base = {
+def base_row(run_id: str, seconds: float, sha: str) -> dict:
+    return {
         "date": datetime.date.today().isoformat(),
         "commit": sha,
         "eval": EVAL,
@@ -158,6 +175,30 @@ def rows(counts: dict[int, Counter], run_id: str, seconds: float, sha: str) -> l
         "seconds": round(seconds, 1),
         "command": COMMAND,
     }
+
+
+def failure_row(run_id: str, seconds: float, sha: str, why: str) -> dict:
+    base = base_row(run_id, seconds, sha)
+    return {**base, "case": "all", "metric": "run_failed", "value": 1, "unit": "bool",
+            "passed": False, "command": f"{COMMAND} ({why})"}  # fmt: skip
+
+
+def judge(code: int, xml_path: Path) -> tuple[dict[int, Counter] | None, str]:
+    """The counts, or None and why the run is a failed one (no report, bad exit, import error)."""
+    if not xml_path.exists():
+        return None, "pytest wrote no report"
+    if code not in (0, 1):
+        return None, f"pytest exit code {code}"
+    if broken := collection_errors(xml_path):
+        return None, "collection error in " + ", ".join(broken[:3])
+    try:
+        return tally(parse(xml_path)), ""
+    except Unclassified as error:
+        return None, f"unplaced test {error}"
+
+
+def rows(counts: dict[int, Counter], run_id: str, seconds: float, sha: str) -> list[dict]:
+    base = base_row(run_id, seconds, sha)
     out = []
     for n, c in counts.items():
         total = c["passed"] + c["failed"]
@@ -170,21 +211,24 @@ def rows(counts: dict[int, Counter], run_id: str, seconds: float, sha: str) -> l
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--run-id", default=f"{EVAL}-{datetime.date.today().isoformat()}")
+    ap.add_argument("--run-id", default=default_run_id(EVAL), help="default: eval, date and time")
     ap.add_argument("--no-log", action="store_true", help="print the counts, write no lines")
     args = ap.parse_args(argv)
     started = time.monotonic()
     with tempfile.TemporaryDirectory() as tmp:
         xml_path = Path(tmp) / "junit.xml"
-        run_pytest(xml_path)
-        if not xml_path.exists():
-            print("pytest wrote no report", file=sys.stderr)
-            return 2
-        counts = tally(parse(xml_path))
+        code = run_pytest(xml_path)
+        counts, why = judge(code, xml_path)
+    seconds = time.monotonic() - started
+    if counts is None:
+        print(f"run failed: {why}", file=sys.stderr)
+        if not args.no_log:
+            append_result(failure_row(args.run_id, seconds, commit(), why))
+        return 1
     for n, c in counts.items():
         print(f"rule {n:>2}: {c['passed']} of {c['passed'] + c['failed']} pass")
     if not args.no_log:
-        for row in rows(counts, args.run_id, time.monotonic() - started, commit()):
+        for row in rows(counts, args.run_id, seconds, commit()):
             append_result(row)
         print(f"{len(counts) * 2} lines added to the log as {args.run_id}")
     return 0

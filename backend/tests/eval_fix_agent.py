@@ -19,12 +19,19 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from statistics import mean
 from typing import Any
 
 from app.agent import scene_stage
 from app.agent.runs import RUNS_DB, RunStatus
-from app.evals.fix_stats import SEED, bootstrap_gap, mean_cost
+from app.evals.fix_stats import (
+    SEED,
+    Gap,
+    SharedCost,
+    bootstrap_gap,
+    mean_cost,
+    pooled_gap,
+    shared_cost,
+)
 from app.evals.results import PROVIDERS, append_result, default_run_id
 from app.llm.recording import Cassette, ReplayMiss, requests_sent
 from app.llm.usage import usage_report
@@ -45,8 +52,8 @@ RECORDINGS = EVAL_DIR / "recorded"  # one folder per repeat: repeats must not re
 GAMES = EVAL_DIR / "bot_games.json"
 REPEATS = 3
 GOAL_BAR = "A 45-55 % on all three shares and every must rule passes"
-BETTER_BAR = "90 % interval of the goal-met gap to random above 0"
-COST_BAR = "mean change cost no worse than random"
+POOLED_BAR = "90 % interval of the goal-met gap to random, over all runs on all maps, above 0"
+COST_BAR = "mean change cost no worse than random, over the maps both met the goal on"
 FIX_PROMPTS = ("fix_round", "tool_rule_check", "tool_line_of_sight", "tool_walking_distance")
 SHORT = {
     "luna": ("openrouter", "openai/gpt-6-luna"),
@@ -394,6 +401,24 @@ def cells(outcomes: Sequence[Outcome]) -> dict[tuple[str, str], Cell]:
     return out
 
 
+def pooled_arm_gap(
+    table: dict[tuple[str, str], Cell], cases: Sequence[MapCase], arm: Arm
+) -> Gap | None:
+    """The arm's goal-met gap to random over all runs on the maps both ran."""
+    mine = {c.name: table[(c.name, arm.label)].met for c in cases if (c.name, arm.label) in table}
+    base = {c.name: table[(c.name, "random")].met for c in cases if (c.name, "random") in table}
+    return pooled_gap(mine, base)
+
+
+def shared_arm_cost(
+    table: dict[tuple[str, str], Cell], cases: Sequence[MapCase], arm: Arm
+) -> SharedCost | None:
+    """The arm's mean change cost against random's, on the maps where both met the goal."""
+    mine = {c.name: table[(c.name, arm.label)].costs for c in cases if (c.name, arm.label) in table}
+    base = {c.name: table[(c.name, "random")].costs for c in cases if (c.name, "random") in table}
+    return shared_cost(mine, base)
+
+
 def summary_rows(
     outcomes: Sequence[Outcome],
     cases: Sequence[MapCase],
@@ -403,7 +428,8 @@ def summary_rows(
     flags: str,
 ) -> list[dict[str, Any]]:
     """Per arm and map: goal-met rate, the gap to random with its interval, the mean change cost;
-    per arm over all maps: the maps better than random and the pooled cost against random's."""
+    per arm over all maps: the pooled gap, the maps better than random, and the cost on the shared
+    maps against random's."""
     table = cells(outcomes)
     rows: list[dict[str, Any]] = []
 
@@ -420,8 +446,6 @@ def summary_rows(
 
     for arm in arms:
         better = compared = 0
-        pooled: list[float] = []
-        base_pooled: list[float] = []
         for case in cases:
             cell, rnd = table.get((case.name, arm.label)), table.get((case.name, "random"))
             if cell is None:
@@ -435,30 +459,36 @@ def summary_rows(
             assert gap is not None  # both have runs
             compared += 1
             better += gap.better
-            add(
-                arm,
-                case.name,
-                "goal_met_gap",
-                round(gap.gap, 4),
-                "ratio",
-                pass_bar=BETTER_BAR,
-                passed=gap.better,
-            )
+            add(arm, case.name, "goal_met_gap", round(gap.gap, 4), "ratio")
             for end, v in (("low", gap.low), ("high", gap.high)):
                 add(arm, case.name, f"goal_met_gap_ci90_{end}", round(v, 4), "ratio")
-            pooled += cell.costs
-            base_pooled += rnd.costs
         if compared:
             add(arm, "all maps", "maps_better_than_random", better, f"of {compared} maps")
-            if pooled and base_pooled:
+            total = pooled_arm_gap(table, cases, arm)
+            assert total is not None  # a compared map has runs on both sides
+            add(
+                arm,
+                "all maps",
+                "goal_met_gap_pooled",
+                round(total.gap, 4),
+                "ratio",
+                pass_bar=POOLED_BAR,
+                passed=total.better,
+            )
+            for end, v in (("low", total.low), ("high", total.high)):
+                add(arm, "all maps", f"goal_met_gap_pooled_ci90_{end}", round(v, 4), "ratio")
+            if (shared := shared_arm_cost(table, cases, arm)) is not None:
                 add(
                     arm,
                     "all maps",
-                    "mean_change_cost",
-                    round(mean(pooled), 3),
+                    "mean_change_cost_shared",
+                    round(shared.arm, 3),
                     "cost",
                     pass_bar=COST_BAR,
-                    passed=mean(pooled) <= mean(base_pooled),
+                    passed=shared.passed,
+                )
+                add(
+                    arm, "all maps", "mean_change_cost_shared_random", round(shared.base, 3), "cost"
                 )
     return rows
 
@@ -498,6 +528,35 @@ def table_lines(
     return lines
 
 
+def verdict_lines(
+    outcomes: Sequence[Outcome], cases: Sequence[MapCase], arms: Sequence[Arm]
+) -> list[str]:
+    table = cells(outcomes)
+    lines: list[str] = []
+    for arm in arms:
+        if arm.random:
+            continue
+        gap = pooled_arm_gap(table, cases, arm)
+        if gap is None:
+            lines.append(f"- {arm.label}: no map with runs on both sides.")
+            continue
+        verdict = "beats" if gap.better else "does not beat"
+        line = (
+            f"- {arm.label}: pooled goal-met gap to random {gap.gap:+.2f} "
+            f"({gap.low:+.2f} to {gap.high:+.2f}), {verdict} random"
+        )
+        if (shared := shared_arm_cost(table, cases, arm)) is None:
+            lines.append(f"{line}; no map where both met the goal, so no cost comparison.")
+            continue
+        cost = "passes" if shared.passed else "fails"
+        lines.append(
+            f"{line}. Cost over the {len(shared.maps)} shared maps ({', '.join(shared.maps)}): "
+            f"{shared.arm:.2f} ({shared.arm_runs} runs) against random's {shared.base:.2f} "
+            f"({shared.base_runs} runs), {cost}."
+        )
+    return lines
+
+
 def write_report(
     outcomes: Sequence[Outcome],
     cases: Sequence[MapCase],
@@ -513,10 +572,14 @@ def write_report(
         "# Fix agent comparison",
         "",
         f"{len(ran)} runs on {len({o.case.name for o in ran})} maps, {len(skipped)} skipped; "
-        f"which arms beat random is in the table (`{run_id}`).",
+        f"the verdicts are below, the per-map table after them (`{run_id}`).",
         "",
         f"Recorded spend of these runs: ${spend:.4f}. Goal met: {GOAL_BAR}. Better than random: "
-        f"{BETTER_BAR}; {COST_BAR}.",
+        f"{POOLED_BAR}; {COST_BAR}. Per-map gaps are detail.",
+        "",
+        "Verdicts (arm level; the gap pools all runs, the cost only the shared maps):",
+        "",
+        *verdict_lines(outcomes, cases, arms),
         "",
         *table_lines(outcomes, cases, arms),
     ]

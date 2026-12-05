@@ -9,7 +9,7 @@ import pytest
 from app.agent import fix_stage
 from app.agent.runs import RUNS_DB, RunStatus
 from app.evals import fix_stats
-from app.evals.fix_stats import bootstrap_gap, mean_cost
+from app.evals.fix_stats import bootstrap_gap, mean_cost, pooled_gap, shared_cost
 from app.evals.results import read_results
 from app.llm.cost import Call, CallStore
 from app.llm.recording import Cassette, record_missing_transport
@@ -98,6 +98,25 @@ def test_bootstrap_is_seeded_and_reads_the_gap_against_random():
     assert bootstrap_gap([], [True], seed=1) is None and fix_stats.SEED == 696
 
 
+def test_the_pooled_gap_is_over_all_runs_and_resamples_within_each_map():
+    arm = {"a": [True] * 3, "b": [True] * 3, "c": [True, True, False]}
+    base = {"a": [True] * 3, "b": [False] * 3, "c": [False, False, True]}
+    gap = pooled_gap(arm, base, seed=1)
+    assert gap.gap == pytest.approx(8 / 9 - 4 / 9) and gap.better  # 8 of 9 against 4 of 9
+    assert gap == pooled_gap(arm, base, seed=1) and 0 < gap.low <= gap.gap <= gap.high < 1
+    fixed = pooled_gap({"a": [True] * 3, "b": [False] * 3}, {"a": [True] * 3, "b": [False] * 3})
+    assert (fixed.gap, fixed.low, fixed.high, fixed.better) == (0, 0, 0, False)
+    assert pooled_gap({"a": [True]}, {"b": [False]}) is None and pooled_gap({}, {}) is None
+
+
+def test_the_pooled_gap_counts_a_map_where_random_already_wins_against_the_arm():
+    arm = {"a": [True] * 3, "b": [True] * 3, "c": [True] * 3, "d": [True] * 3}
+    base = {"a": [True] * 3, "b": [True] * 3, "c": [True, True, False], "d": [False] * 3}
+    assert pooled_gap(arm, base).better  # only d is better on its own; all together it is
+    worse = pooled_gap({"a": [False] * 3, "b": [True] * 3}, {"a": [True] * 3, "b": [True] * 3})
+    assert worse.gap < 0 and not worse.better
+
+
 def test_mean_change_cost_is_over_the_runs_that_met_the_goal_only():
     assert mean_cost([5.0, 7.0]) == 6.0 and mean_cost([]) is None
     runs = [
@@ -106,6 +125,22 @@ def test_mean_change_cost_is_over_the_runs_that_met_the_goal_only():
         ev.Run(X_NEAR_B, ev.RANDOM, 1, True, 8.0, 4, 0, 0, 0, 9.0),
     ]
     assert ev.cells(runs)[("x-near-b", "openai/gpt-6-luna")].costs == [6.0]
+
+
+def test_the_shared_cost_leaves_out_a_map_where_either_side_never_met_the_goal():
+    arm = {"both": [4.0, 6.0], "random-never": [1.0], "arm-never": [], "arm-only": [2.0]}
+    base = {"both": [8.0, 10.0, 12.0], "random-never": [], "arm-never": [20.0]}
+    got = shared_cost(arm, base)
+    assert (got.arm, got.base, got.maps) == (5.0, 10.0, ("both",))
+    assert (got.arm_runs, got.base_runs, got.passed) == (2, 3, True)
+    assert shared_cost({"a": [1.0]}, {"b": [1.0]}) is None and shared_cost({}, {}) is None
+
+
+def test_the_shared_cost_is_a_mean_of_runs_and_passes_at_a_tie_but_not_above():
+    got = shared_cost({"a": [1.0], "b": [9.0, 9.0]}, {"a": [3.0, 3.0], "b": [5.0]})
+    assert got.arm == pytest.approx(19 / 3) and got.base == pytest.approx(11 / 3)
+    assert not got.passed
+    assert shared_cost({"a": [4.0]}, {"a": [4.0]}).passed
 
 
 def log_of(outcomes, tmp_path):
@@ -152,17 +187,42 @@ def test_the_summary_gives_the_gap_with_its_interval_and_the_cost_against_random
         rows[(luna, "x-near-b", f"goal_met_gap_ci90_{e}")]["value"] for e in ("low", "high")
     )
     assert gap["value"] == pytest.approx(0.6667) and low <= gap["value"] <= high
-    assert gap["passed"] is (low > 0)
+    assert gap["passed"] is None and gap["pass_bar"] is None  # per-map gaps are detail
     assert rows[(luna, "all maps", "maps_better_than_random")]["value"] == (1 if low > 0 else 0)
-    cost = rows[(luna, "all maps", "mean_change_cost")]
+    pooled = rows[(luna, "all maps", "goal_met_gap_pooled")]
+    plow, phigh = (
+        rows[(luna, "all maps", f"goal_met_gap_pooled_ci90_{e}")]["value"] for e in ("low", "high")
+    )
+    assert pooled["value"] == pytest.approx(0.6667) and plow <= pooled["value"] <= phigh
+    assert pooled["passed"] is (plow > 0)
+    assert ("random", "all maps", "goal_met_gap_pooled") not in rows
+    cost = rows[(luna, "all maps", "mean_change_cost_shared")]
     assert cost["value"] == 6.0 and cost["passed"] is True  # 6 against random's 9
+    assert rows[(luna, "all maps", "mean_change_cost_shared_random")]["value"] == 9.0
+    assert (luna, "all maps", "mean_change_cost") not in rows
     assert ("random", "x-near-b", "goal_met_gap") not in rows
+
+
+def test_the_summary_costs_only_the_shared_maps(tmp_path):
+    other = next(c for c in ev.CASES if c.name == "whiteboard")
+    runs = [ev.Run(X_NEAR_B, LUNA, 1, True, 10.0, 2, 12, 0.01, 0, 1.0)]
+    runs += [ev.Run(X_NEAR_B, ev.RANDOM, 1, True, 6.0, 3, 0, 0, 0, 1.0)]
+    runs += [ev.Run(other, LUNA, 1, True, 1.0, 2, 12, 0.01, 0, 1.0)]  # random never met it here
+    runs += [ev.Run(other, ev.RANDOM, 1, False, 3.0, 4, 0, 0, 0, 1.0)]
+    path = tmp_path / "results.jsonl"
+    rows = ev.summary_rows(runs, [X_NEAR_B, other], [LUNA], "r1", "abc1234", "")
+    ev.log(rows, path)
+    by_metric = {r["metric"]: r for r in read_results(path) if r["case"] == "all maps"}
+    cost = by_metric["mean_change_cost_shared"]
+    assert cost["value"] == 10.0 and cost["passed"] is False  # not 5.5, which whiteboard would give
+    assert by_metric["mean_change_cost_shared_random"]["value"] == 6.0
 
 
 def test_the_log_gets_no_mean_cost_when_no_run_met_the_goal(tmp_path):
     runs = [ev.Run(X_NEAR_B, LUNA, 1, False, 3.0, 4, 9, 0.01, 0, 1.0)]
     metrics = {r["metric"] for r in log_of(runs, tmp_path)}
     assert "mean_change_cost" not in metrics and "goal_met_rate" in metrics
+    assert "mean_change_cost_shared" not in metrics
 
 
 def test_the_report_opens_with_one_plain_line_and_lists_the_skips(tmp_path):
@@ -172,6 +232,22 @@ def test_the_report_opens_with_one_plain_line_and_lists_the_skips(tmp_path):
     text = path.read_text()
     assert text.splitlines()[2].startswith("1 runs on 1 maps, 1 skipped")
     assert "| x-near-b | openai/gpt-6-luna | 1/1 |" in text and "Skipped: not recorded." in text
+
+
+def test_the_report_states_each_arms_pooled_verdict_against_random(tmp_path):
+    runs = [ev.Run(X_NEAR_B, LUNA, i, True, 6.0, 2, 12, 0.01, 0, 1.0) for i in (1, 2, 3)]
+    runs += [ev.Run(X_NEAR_B, ev.RANDOM, i, False, 5.0, 4, 0, 0, 0, 1.0) for i in (1, 2, 3)]
+    text = ev.write_report(runs, [X_NEAR_B], [LUNA, ev.RANDOM], "r1", tmp_path).read_text()
+    assert (
+        "- openai/gpt-6-luna: pooled goal-met gap to random +1.00 (+1.00 to +1.00), beats" in text
+    )
+    assert "no map where both met the goal, so no cost comparison" in text
+    runs += [ev.Run(X_NEAR_B, ev.RANDOM, 4, True, 9.0, 3, 0, 0, 0, 1.0)]
+    text = ev.write_report(runs, [X_NEAR_B], [LUNA, ev.RANDOM], "r1", tmp_path).read_text()
+    assert (
+        "Cost over the 1 shared maps (x-near-b): 6.00 (3 runs) against random's 9.00 (1 runs)"
+        in text
+    )
 
 
 def test_the_command_prints_a_table_and_logs_nothing_with_no_log(tmp_path, capsys):

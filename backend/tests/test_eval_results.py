@@ -1,9 +1,17 @@
+import re
+import time
 from pathlib import Path
 
 import pytest
 
 from app.evals.backfill import backfill, backfill_rows
-from app.evals.results import ResultError, append_result, read_results, validate_result
+from app.evals.results import (
+    ResultError,
+    append_result,
+    default_run_id,
+    read_results,
+    validate_result,
+)
 
 ROW = {
     "date": "2026-12-05",
@@ -87,3 +95,10 @@ def test_committed_log_matches_backfill_without_duplicates() -> None:
     ]
     keys = [(r["run_id"], r.get("arm"), r.get("case"), r["metric"]) for r in read_results()]
     assert len(keys) == len(set(keys))
+
+
+def test_default_run_ids_carry_the_time_and_differ_between_runs() -> None:
+    first = default_run_id("demo")
+    assert re.fullmatch(r"demo-\d{4}-\d{2}-\d{2}-\d{6}", first)
+    time.sleep(1.1)
+    assert default_run_id("demo") != first

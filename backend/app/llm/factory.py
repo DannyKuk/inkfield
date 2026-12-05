@@ -250,4 +250,10 @@ def bind_tools(llm: BaseChatModel, tools: list[Any], **kwargs: Any) -> Runnable:
     """Tool binding with strict schemas on OpenAI-compatible providers."""
     if isinstance(llm, ChatOpenAI):
         kwargs.setdefault("strict", True)
+    elif isinstance(llm, ChatAnthropic):
+        if kwargs.get("tool_choice") == "none":
+            kwargs["tool_choice"] = {"type": "none"}  # not a tool named "none"
+        fmt = kwargs.get("response_format")
+        if isinstance(fmt, dict) and "schema" in fmt:  # the SDK wants the bare schema
+            kwargs["response_format"] = {"type": "json_schema", "json_schema": fmt}
     return llm.bind_tools(tools, **kwargs)

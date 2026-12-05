@@ -396,3 +396,19 @@ def test_apply_keeps_the_approved_after_when_the_actions_disagree(
         got = fix_stage.applied(PAPER.model_dump(mode="json"), 1, option(actions, approved))
     assert got == approved
     assert "kept as approved" in caplog.text
+
+
+def test_a_random_round_runs_in_the_graph_with_no_model_and_no_spend(
+    tmp_path: Path, round_parts
+) -> None:
+    round_parts.luna.script = [RuntimeError("the model must not be asked")]
+    random_settings = Settings(_env_file=None, data_dir=tmp_path / "data", fix_rounds="random")
+    run, _ = start(random_settings, Calls())
+    ask = run.question
+    assert (run.status, run.stage) == (RunStatus.WAITING, "approve")
+    assert ask["problem"] is None and 1 <= len(ask["options"]) <= 3
+    assert round_parts.luna.seen == [] and run.cost_usd == 0
+    assert memo_for(run.id, 1, 0, random_settings).get(0) is None  # nothing kept: draws are free
+    chosen = ask["options"][0]
+    redone = apply_actions(PAPER, 1, parse_actions(1, chosen["actions"]))
+    assert chosen["after"] == redone.model_dump(mode="json") != PAPER.model_dump(mode="json")

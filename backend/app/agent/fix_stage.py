@@ -48,6 +48,7 @@ def propose_round(
     its model spend. Answered calls are kept per pass (`pass_no`: edits saved so far) and try
     (`retries` so far), so a rerun reuses them. `asked`: the map as read, where the `outside`
     questions were asked. `past_fixes`: the memory's lines for the prompt."""
+    drawn = settings.fix_rounds == "random"  # no model: the changes are drawn, nothing is kept
     found = run_fix_round(
         run_id,
         round_no,
@@ -59,7 +60,8 @@ def propose_round(
         llm_for=luna(settings),
         rounds_per_side=BOT_ROUNDS_PER_SIDE,
         workers=WORKERS,
-        memo=memo_for(run_id, round_no, retries, settings, pass_no),
+        memo=None if drawn else memo_for(run_id, round_no, retries, settings, pass_no),
+        draw_seed=settings.fix_random_seed if drawn else None,
         try_no=retries,
         pass_no=pass_no,
         asked=asked,

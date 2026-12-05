@@ -114,7 +114,8 @@ def test_a_low_cover_filling_a_narrow_strip_leaves_no_lane_through_it(
 ) -> None:
     # s161: a low cover fills a 0.5 m strip between a wall and a full cover; s312: a low cover
     # blocks a 0.85 m corridor. Each lost the lane that ran on under the cover: a marker fewer
-    assert read(drawn("s161-0"), monkeypatch)[0] == 17
+    # (s161 also loses a nook marker to the shut narrow places)
+    assert read(drawn("s161-0"), monkeypatch)[0] == 16
     assert read(drawn("s312-0"), monkeypatch)[0] == 11
 
 

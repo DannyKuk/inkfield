@@ -260,7 +260,7 @@ test("writing: the boxed words, a card per answer with what it does, and leave i
   );
   expect(screen.getByRole("img", { name: "The words greyed, left off the map" })).toBeInTheDocument();
   expect(screen.getByRole("img", { name: "The words read as strokes" })).toBeInTheDocument();
-  expect(screen.getByText("Shown greyed in the editor, never read as walls or letters.")).toBeInTheDocument();
+  expect(screen.getByText("Left off the map, never read as walls or letters.")).toBeInTheDocument();
   expect(send()).toBeDisabled();
   fireEvent.click(radio(/^A note: leave it off the map/));
   expect(onAnswer).not.toHaveBeenCalled();

@@ -613,7 +613,7 @@ function OutsideForm({ question, sending, failed, onAnswer }: FormProps) {
 }
 
 const WRITING_TEXT: Record<string, string> = {
-  note: "Shown greyed in the editor, never read as walls or letters.",
+  note: "Left off the map, never read as walls or letters.",
   map: "Read as drawn: the ink can become walls, covers or letters.",
 };
 

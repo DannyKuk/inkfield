@@ -11,7 +11,7 @@ Every measured result is one line in [`results.jsonl`](results.jsonl), written t
 | Rule cases (pass count per rule) | [`2026-12-05-rules-and-bots.md`](2026-12-05-rules-and-bots.md) | `cd backend && uv run python -m tests.eval_rule_cases` (about 25 s, no model) |
 | Bot sanity (symmetric maps near 50 %, planted imbalances caught) | [`2026-12-05-rules-and-bots.md`](2026-12-05-rules-and-bots.md) | `cd backend && uv run python -m tests.eval_bot_sanity` (14 maps, under a minute on every core; `--maps` picks some) |
 | Sketch reading (40 generated sketches and the 8 hand-drawn maps; code vs code + Jev) | `YYYY-MM-DD-sketch-reading.md`, written by the run | `cd backend && uv run python -m app.evals.sketch_eval` (replay, $0; `--no-log` prints only; `--live` records the Jev answers that have no recording; hand-drawn photos go in `docs/evals/photos/<map>-<medium>.png`, a map without one is skipped) |
-| Fix agent comparison | added by its ticket | added by its ticket |
+| Fix agent comparison (random, local, Haiku 5.5, Luna on 8 maps, 3 repeats) | `YYYY-MM-DD-fix-agent.md`, written by the run | `cd backend && uv run python -m tests.eval_fix_agent` (replay, $0; `--arms` picks arms, `--no-log` prints only; a request with no recording is a skipped run; `--live --cap USD` with `MODEL_MODE=record` records the missing answers) |
 
 Lines marked `backfilled` were added from the tables above, not measured by the helper; `stale` means the numbers no longer reproduce. Fix changes: [`changes.md`](changes.md).
 

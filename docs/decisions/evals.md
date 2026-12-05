@@ -131,6 +131,16 @@ The brief's "cover change" includes removal, but `remove_cover` is a round 4 cha
 
 **Choices (user, 2026-12-05),** each the recommended option: sizes by the "small first" prior (not uniform, not cost-matched to a model arm); 3 valid proposals per call, redrawn; 50 draws per slot and 16 rules runs per call; the cost bar compares approved cards over goal-met runs (not all runs, not every played option).
 
+### The harness (#696)
+
+`cd backend && uv run python -m tests.eval_fix_agent` runs each arm's fix rounds on each map, 3 repeats, as the recorded runs do (card 1 approved, a round with none skipped, memory off so every arm gets the same prompt). Details of the flags: `--help`; the log's rows: one set per run, case `<map>#<repeat>`, then per-map and all-map summary rows.
+
+- **Maps (8):** the paper, digital and whiteboard samples, the two planted paper maps (no cover on A, X near B) and the hand-drawn 06, 07 and 08. The fair hand-drawn maps 01-05 start with the goal met, so no arm has anything to fix there and they are left out. A hand-drawn map runs from its answer key, not from a reading of its photo, so the fix agent is judged apart from the reader; it is skipped (and logged) when `docs/evals/photos/<map>-*.png` is missing.
+- **Arms:** `random`, `luna`, `haiku`, or `<provider>:<model>` (`lmstudio:<id>` for the local model, named once it is picked). Default `random haiku luna`.
+- **Replay is the default.** Each repeat has its own recordings folder (`tests/fixtures/fix_agent_eval/recorded/rep<N>`), or three repeats would replay one answer. A run with a request that has no recording is logged as skipped ("not recorded"), never as a failed goal and never as a call. `--live` needs `MODEL_MODE=record` and `--cap USD`: it replays what is recorded, sends the rest, saves the answers, and stops starting runs once the cap is spent (counted at the whole spend of each run that sent a request).
+- **Time:** `seconds` is the run's wall clock; on replay it holds the bots and draws, not the model's wait.
+- **Bootstrap:** per map, the gap is the arm's goal-met rate minus random's; each side's runs (3 each) are resampled with replacement 2000 times with seed 696 + the map's number, and the interval is the 5th to 95th percentile of the gap. Example: 3 of 3 against random's 1 of 3 gives a gap of 0.67 and an interval of about 0.33 to 1.0, above 0 (better); 3 of 3 against 3 of 3 gives 0 to 0 (not). Cost is the mean over goal-met runs of the approved cards' total change cost, per map and pooled; the pooled one is compared with random's.
+
 ## Pass bars
 
 - **#21:** wall and cover F1 ≥ 0.9, markers 100 % after the count check, on generated and hand-drawn sketches alike, reported separately. Code only vs code + Jev is a comparison with no bar of its own.

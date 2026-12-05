@@ -31,6 +31,7 @@ class Small:
     pen_widths: float
     drawing_share: float
     box: tuple[int, int, int, int]
+    own_ink: int  # pen ink under the part itself, as the speck rule counts it
 
 
 def drawing_px(ink: np.ndarray, width: int, height: int) -> int:
@@ -83,7 +84,7 @@ def measure(case) -> tuple[list[Small], dict]:
         out.append(
             Small(
                 case.id, kind_of(c, key), long, area, long / width, long / pen, long / reach,
-                (x, y, w, h),
+                (x, y, w, h), c.ink_px,
             )
         )  # fmt: skip
     scale = width / reading.size_m[0]
@@ -122,7 +123,8 @@ def trace(name: str) -> None:
     print(f"pen width {info['pen']:.1f} px, drawing {info['reach']} px")
     for r in rows:
         print(
-            f"  {r.kind:6} box {r.box} long {r.long_px:3d} px, ink {r.area_px:4d} px, "
+            f"  {r.kind:6} box {r.box} long {r.long_px:3d} px, ink {r.area_px:4d} px "
+            f"(own {r.own_ink}), "
             f"{r.width_share:.4f} of width, {r.pen_widths:5.1f} pens, "
             f"{r.drawing_share:.4f} of drawing"
         )
@@ -142,8 +144,11 @@ def summary(show_rows: bool) -> None:
                     f"w {r.width_share:.4f} pens {r.pen_widths:5.1f} drawing {r.drawing_share:.4f}"
                 )
     print(f"{len(cases)} sketches, {len(every)} cutouts")
-    print("| Kind | Count | Long side px | Share of width | Pen widths | Share of drawing |")
-    print("|---|---|---|---|---|---|")
+    print(
+        "| Kind | Count | Long side px | Share of width | Pen widths | Share of drawing "
+        "| Own ink px |"
+    )
+    print("|---|---|---|---|---|---|---|")
     for kind in ("speck", "letter", "cover", "wall", "blob"):
         rs = [r for r in every if r.kind == kind]
         if not rs:
@@ -157,7 +162,8 @@ def summary(show_rows: bool) -> None:
             f"| {kind} | {len(rs)} | {span(lambda r: r.long_px, '{:d}')} "
             f"| {span(lambda r: r.width_share, '{:.4f}')} "
             f"| {span(lambda r: r.pen_widths, '{:.1f}')} "
-            f"| {span(lambda r: r.drawing_share, '{:.4f}')} |"
+            f"| {span(lambda r: r.drawing_share, '{:.4f}')} "
+            f"| {span(lambda r: r.own_ink, '{:d}')} |"
         )
     pens = [i["pen"] for i in infos.values()]
     print(f"pen width {min(pens):.1f} to {max(pens):.1f} px")

@@ -96,40 +96,58 @@
 
 ## Specks
 
-### Specks are not lost drawings (#720, 2026-12-05, confirmed by the user)
+### Specks are not lost drawings (#720, 2026-12-05, rule confirmed by the user after measuring)
 
-**Rule:** a marker blob that gives nothing back (no fallback cover, no fallback walls) and whose box's long side is under **4 pen widths** is a speck, not a lost drawing, so it no longer stops the letters check. Pen width is the sheet's ink area over its skeleton length (`pen_px` in `ink.py`, kept on the reading as `PixelReading.pen_px`). The floor sits in `lost_drawings` (`specks()` in `markers.py`), not at the cutout step. The specks stay on the reading (`specks(reading)` lists them) so the editor can draw them later; that display is #733. Measured with `backend/scripts/measure_specks.py` (replay only, $0, no model call).
+**Rule:** a marker blob that gives nothing back (no fallback cover, no fallback walls) is a speck, not a lost drawing, when **both** hold:
 
-**Cause.** The ink step drops a speck by its ink *area*: fewer than `speck_px` pixels, which is `max(8, width // 150)`, 8 px on a 1200 px sketch, so a 3 x 3 dot. The generator's stray pen dots are 0.2 to 0.34 m pen dots, 4 to 6 px across with 11 to 22 px of ink, so they pass the floor at the ink step. No later step creates them. On `lanes-paper`, all 17 were whole dots before gap closing, dash joining and letter splitting. Each one is under the marker limit and has no hole, so it becomes a marker blob. It is under the cutout size, so it is cut out and sent to Jev. It is too short to trace (under `gap_px * 3`) and has no loop, so it has nothing to give back. Jev answers "other", and `lost_drawings` counts it as a small drawing that would be lost.
+- its box's long side is under **4 sheet pen widths** (`SPECK_PENS`); the sheet's pen width is its ink area over its skeleton length (`pen_px` in `ink.py`, kept as `PixelReading.pen_px`);
+- it has under **30 px of its own ink** (`SPECK_INK`): the pen-ink pixels under the blob's own part (`Cutout.ink_px`).
 
-**Measured** on all 48 eval sketches (40 generated, 8 photos); the 4 samples are checked in the replay run below. "Pen widths" is the part's long side over the sketch's stroke width, which is ink area over skeleton length: 2.3 to 8.2 px.
+A speck no longer stops the letters check. The rule sits in `lost_drawings` (`specks()` in `markers.py`), not at the cutout step. The specks stay on the reading (`specks(reading)` lists them) so the editor can draw them; that display is #733. Measured with `backend/scripts/measure_specks.py` and a replay of every rule variant (replay only, $0, no model call).
 
-| Cutout kind | Count | Long side px | Share of width | Pen widths |
-|---|---|---|---|---|
-| Speck (no letter, nothing to give back) | 193 on 13 sketches | 3 to 16 | 0.0025 to 0.0133 | 0.6 to 2.8 |
-| The `bunker-digital` X's lower half (the reader splits that X in two; a real drawing) | 1 | 18 | 0.0150 | 6.9 |
-| Letter (stands on a key marker) | 144 | 30 to 68 | 0.020 to 0.057 | 6.9 to 24.8 |
-| Cover | 153 | 42 to 90 | 0.028 to 0.060 | 7.2 to 31.5 |
-| Wall piece | 18 | 74 to 122 | 0.062 to 0.099 | 14.1 to 45.9 |
-| Blob that gives back walls or a cover | 5 | 24 to 78 | 0.020 to 0.065 | 3.9 to 18.6 |
+**Cause.** The ink step drops a speck by its ink *area*: fewer than `speck_px` pixels, which is `max(8, width // 150)`, 8 px on a 1200 px sketch, so a 3 x 3 dot. The generator's stray pen dots are 0.2 to 0.34 m, 4 to 6 px across with 11 to 22 px of ink, so they pass the floor at the ink step. On `lanes-paper`, all 17 were whole dots before gap closing, dash joining and letter splitting. Each is under the marker limit and has no hole, so it becomes a marker blob. It is under the cutout size, so it is cut out and sent to Jev. It is too short to trace (under `gap_px * 3`) and has no loop, so it has nothing to give back. Jev answers "other", and `lost_drawings` counts it as a small drawing that would be lost.
 
-The specks include 1 px slivers of the whiteboard's frame (8 to 16 px long, 1 px wide) and the digital sketches' dots (6 to 7 px at a 2.3 px pen). The 3.9-pen blob is old writing left on `courtyard-whiteboard`, which gives back walls.
+The 7 whiteboard slivers (1 px wide, 8 to 16 px long, on `courtyard-`, `pillars-` and `ring-whiteboard`) are made later, by `close_pen_gaps`. Its closing square is 6 x 6, an even size, so closing shifts a 1 px line by 1 px. The part sits beside the ink it came from, and no ink lies under it: its own ink is 0.
 
-A share of the width does not work. The largest speck is 0.0133 of the width and the X half is 0.0150, so there is no margin. The existing `SPECK` constant (0.015) would sit exactly on the X half. Measured in pen widths, the gap is wide: specks reach at most 2.8, and the smallest real drawing is 6.9. The stroke width also follows the photo's zoom, as letters do.
+**Measured** on all 48 eval sketches (40 generated, 8 photos; `measure_specks.py` after #721); the 4 samples are checked in the replay run below. "Pen widths" is the part's long side over the sketch's stroke width: 2.3 to 8.2 px.
 
-**Why 4.** It leaves 1.4 times headroom over the largest speck and 1.7 times under the X half and the smallest letter. The rule only touches blobs that already give nothing back, so it can never take away a wall or a cover the reader would keep: the 3.9-pen writing blob keeps its walls.
+| Cutout kind | Count | Long side px | Share of width | Pen widths | Own ink px |
+|---|---|---|---|---|---|
+| Speck (no letter, nothing to give back) | 193 on 13 sketches | 3 to 16 | 0.0025 to 0.0133 | 0.6 to 2.8 | 0 to 22 |
+| The `bunker-digital` X's lower half (the reader splits that X in two; a real drawing) | 1 | 18 | 0.0150 | 6.9 | 37 |
+| Letter (stands on a key marker) | 141 | 32 to 68 | 0.021 to 0.057 | 6.9 to 24.8 | 112 to 1212 |
+| Cover | 153 | 42 to 90 | 0.028 to 0.060 | 7.2 to 31.5 | 202 to 1608 |
+| Wall piece | 18 | 74 to 122 | 0.062 to 0.099 | 14.1 to 45.9 | 117 to 1342 |
+| Blob that gives back walls or a cover | 5 | 24 to 78 | 0.020 to 0.065 | 3.9 to 18.6 | 4 to 283 |
 
-| Case | Size | Today | With the rule |
+The specks include the 7 slivers (own ink 0) and the digital sketches' dots (6 to 7 px at a 2.3 px pen). The 3.9-pen blob is old writing left on `courtyard-whiteboard`, which gives back walls; the ink rule never looks at a blob that gives something back, so its 4 px of own ink do not matter.
+
+A share of the width does not work. The largest speck is 0.0133 of the width and the X half is 0.0150, so there is no margin. The existing `SPECK` constant (0.015) would sit exactly on the X half.
+
+**Why the length clause, 4 pen widths.** Specks reach at most 2.8 pen widths, the smallest real drawing on the sketches 6.9. The stroke width also follows the photo's zoom, as letters do. 4 leaves 1.4 times headroom over the largest speck and 1.7 times under the X half.
+
+**Why the ink clause, 30 px.** The sheet's pen width follows its thickest strokes. With 9 px walls it is 10.4 px, so the length floor is 41.7 px, and a small drawing in a thin pen fell under it: a 35 px cross in a 2 px pen beside 9 or 12 px walls was a speck, and main asked about it. The ink clause keeps it a drawing: a 16 px thin cross holds 161 px of ink. Specks hold at most 22 px of their own ink (`zigzag-tablet`), the smallest real mark 37 px (the X half), so 30 leaves 1.36 times headroom over the largest speck and 1.23 times under the smallest mark.
+
+**Not chosen.** The blob's own pen width in place of the sheet's (the floor = 4 x the smaller of the two): the slivers have no ink of their own and the tablet dots measure 1.0 to 1.25 px, so 6 of the 13 sketches stop again (32 instead of 38 of 40). The ink clause alone, with no length clause, gives the same replay but turns every small thin-pen mark under 30 px into a speck however long it is.
+
+**Cases** (the thin crosses and small shapes on a page of letters and a frame drawn with walls 3, 6, 9 and 12 px thick; sheet pen 5.0 to 12.2 px):
+
+| Case | Size, own ink | Sheet pen only (the first rule) | Length and ink (this rule) |
 |---|---|---|---|
-| Pen dot on paper (`lanes-paper`, 17 of them) | 4 to 6 px, 1.4 to 2.0 pens | asks "17 small drawn parts" | speck, recorded, not asked |
-| Whiteboard frame sliver (`courtyard-whiteboard`) | 16 x 1 px, 2.6 pens | asks | speck |
-| Dot on a digital sketch (`ring-digital`) | 7 px, 2.8 pens | asks | speck |
-| X split in two (`bunker-digital`, lower half) | 18 px, 6.9 pens | asks | still asks |
-| Paper sample's X (too small to trace, gives nothing back) | 39 px, 19.2 pens | blob | still a blob |
-| Smallest sample letter (whiteboard sample, 9.9 px pen) | 73 px, 7.4 pens | blob | still a blob |
+| Pen dot on paper (`lanes-paper`, 17 of them) | 4 to 6 px, 5 to 15 px | speck | speck |
+| Whiteboard frame sliver (`courtyard-whiteboard`) | 16 x 1 px, 0 px | speck | speck |
+| Dot on a digital sketch (`ring-digital`) | 7 px, 20 px | speck | speck |
+| X split in two (`bunker-digital`, lower half) | 18 px, 37 px | asks | asks |
+| Thin cross, 2 px pen, 16 px | 19 px, 161 px | speck at every wall thickness | asks |
+| Thin cross, 2 px pen, 24 px | 27 px, 241 px | speck beside 6 to 12 px walls | asks |
+| Thin cross, 2 px pen, 35 px | 38 px, 352 px | speck beside 9 and 12 px walls | asks |
+| Outlined 8 px box, 10 and 12 px rings | 11 to 15 px, 90 to 112 px | speck | asks |
+| Filled square, 6 to 12 px | 7 to 13 px, 49 to 169 px | speck | asks |
+| Paper sample's X (too small to trace, gives nothing back) | 39 px, 19.2 pens | blob | blob |
 | Old writing on a whiteboard that gives back walls | 24 px, 3.9 pens | walls | walls (it gives something back) |
-| Short wall stub, 1.2 m, alone (expected, not drawn) | 18 px at 1200 px, 6 pens at a 3 px pen | walls | walls |
+
+**Limit (accepted).** A mark in a 1 px pen up to about 13 px across holds under 30 px of ink (a 12 px + holds 25 px), so beside walls thick enough that it is also under 4 pen widths it stays a speck and nobody is asked. A 16 px + holds 33 px and is asked about. On a sheet drawn in a thin pen (the digital sample, 1.04 px) the length clause already asks about a 12 px cross in a 1 px pen. A test pins the 12 px +.
 
 **Why in `lost_drawings`, not at the cutout step.** The cutouts stay the same, so Jev still names every cutout first and the floor can never hide a letter, and every recorded Jev answer still replays (0 re-records). At the cutout step a real letter under the floor would be gone before anyone saw it, and the 13 sketches would need re-recording. The cost: the letters question still lists the specks when it asks for another reason (no longer marked as lost), and Jev could one day name a speck A, B or X (it named none of the 193).
 
-**Result** (`app.evals.sketch_eval --no-log`, replay, $0, 0 re-records): the code + Jev arm reaches a map on 38 of 40 generated sketches (25 on main) and 8 of 8 photos (8 on main since #721). The 13 that now reach one are bunker-paper, courtyard-tablet, courtyard-whiteboard, lanes-digital, lanes-paper, lanes-tablet, pillars-digital, pillars-whiteboard, ring-digital, ring-whiteboard, slabs-paper, slabs-whiteboard and zigzag-tablet; every other sketch's line is unchanged. The 2 generated sketches still stopped are `bunker-digital` and `rooms-digital` (#714). No photo changes. No sample's cutouts change. Placed at the cutout step instead, the 13 would have missed their recordings (13 Jev requests, about $0.005, to re-record).
+**Result** (`app.evals.sketch_eval --no-log`, replay, $0, 0 re-records, compared with main line by line): the code + Jev arm reaches a map on 38 of 40 generated sketches (25 on main) and 8 of 8 photos (8 on main since #721). The 13 that now reach one are bunker-paper, courtyard-tablet, courtyard-whiteboard, lanes-digital, lanes-paper, lanes-tablet, pillars-digital, pillars-whiteboard, ring-digital, ring-whiteboard, slabs-paper, slabs-whiteboard and zigzag-tablet; every other sketch's line is unchanged. The ink clause changes no line against the length rule alone. The 2 generated sketches still stopped are `bunker-digital` and `rooms-digital` (#714). No photo changes. No sample's cutouts change. Placed at the cutout step instead, the 13 would have missed their recordings (13 Jev requests, about $0.005, to re-record).

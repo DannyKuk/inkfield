@@ -1,7 +1,7 @@
 """Fix agent comparison statistics: goal-met gap against random with a seeded bootstrap."""
 
 import random
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from statistics import mean
 
@@ -54,3 +54,29 @@ def bootstrap_gap(
 def mean_cost(costs: Sequence[float]) -> float | None:
     """The mean of the runs' change costs; None when no run met the goal."""
     return mean(costs) if costs else None
+
+
+def pooled_gap(
+    arm: Mapping[str, Sequence[bool]],
+    base: Mapping[str, Sequence[bool]],
+    *,
+    seed: int = SEED,
+    resamples: int = RESAMPLES,
+    level: float = LEVEL,
+) -> Gap | None:
+    """Goal-met rate over all runs on the maps both sides ran, arm minus base, with a `level`
+    interval from resampling each map's runs on each side; None when no map is shared."""
+    maps = sorted(m for m in arm if arm[m] and base.get(m))
+    if not maps:
+        return None
+    rng = random.Random(seed)
+
+    def total(sides: Mapping[str, Sequence[bool]], draw: bool) -> float:
+        runs = [sides[m] if not draw else rng.choices(sides[m], k=len(sides[m])) for m in maps]
+        return sum(sum(r) for r in runs) / sum(len(r) for r in runs)
+
+    gaps = sorted(total(arm, True) - total(base, True) for _ in range(resamples))
+    tail = (1 - level) / 2
+    low = gaps[int(tail * resamples)]
+    high = gaps[min(int((1 - tail) * resamples), resamples - 1)]
+    return Gap(total(arm, False) - total(base, False), low, high)

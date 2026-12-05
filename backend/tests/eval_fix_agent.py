@@ -24,7 +24,7 @@ from typing import Any
 
 from app.agent import scene_stage
 from app.agent.runs import RUNS_DB, RunStatus
-from app.evals.fix_stats import SEED, bootstrap_gap, mean_cost
+from app.evals.fix_stats import SEED, Gap, bootstrap_gap, mean_cost, pooled_gap
 from app.evals.results import PROVIDERS, append_result, default_run_id
 from app.llm.recording import Cassette, ReplayMiss, requests_sent
 from app.llm.usage import usage_report
@@ -46,6 +46,7 @@ GAMES = EVAL_DIR / "bot_games.json"
 REPEATS = 3
 GOAL_BAR = "A 45-55 % on all three shares and every must rule passes"
 BETTER_BAR = "90 % interval of the goal-met gap to random above 0"
+POOLED_BAR = "90 % interval of the goal-met gap to random, over all runs on all maps, above 0"
 COST_BAR = "mean change cost no worse than random"
 FIX_PROMPTS = ("fix_round", "tool_rule_check", "tool_line_of_sight", "tool_walking_distance")
 SHORT = {
@@ -394,6 +395,15 @@ def cells(outcomes: Sequence[Outcome]) -> dict[tuple[str, str], Cell]:
     return out
 
 
+def pooled_arm_gap(
+    table: dict[tuple[str, str], Cell], cases: Sequence[MapCase], arm: Arm
+) -> Gap | None:
+    """The arm's goal-met gap to random over all runs on the maps both ran."""
+    mine = {c.name: table[(c.name, arm.label)].met for c in cases if (c.name, arm.label) in table}
+    base = {c.name: table[(c.name, "random")].met for c in cases if (c.name, "random") in table}
+    return pooled_gap(mine, base)
+
+
 def summary_rows(
     outcomes: Sequence[Outcome],
     cases: Sequence[MapCase],
@@ -450,6 +460,19 @@ def summary_rows(
             base_pooled += rnd.costs
         if compared:
             add(arm, "all maps", "maps_better_than_random", better, f"of {compared} maps")
+            total = pooled_arm_gap(table, cases, arm)
+            assert total is not None  # a compared map has runs on both sides
+            add(
+                arm,
+                "all maps",
+                "goal_met_gap_pooled",
+                round(total.gap, 4),
+                "ratio",
+                pass_bar=POOLED_BAR,
+                passed=total.better,
+            )
+            for end, v in (("low", total.low), ("high", total.high)):
+                add(arm, "all maps", f"goal_met_gap_pooled_ci90_{end}", round(v, 4), "ratio")
             if pooled and base_pooled:
                 add(
                     arm,
@@ -498,6 +521,26 @@ def table_lines(
     return lines
 
 
+def verdict_lines(
+    outcomes: Sequence[Outcome], cases: Sequence[MapCase], arms: Sequence[Arm]
+) -> list[str]:
+    table = cells(outcomes)
+    lines: list[str] = []
+    for arm in arms:
+        if arm.random:
+            continue
+        gap = pooled_arm_gap(table, cases, arm)
+        if gap is None:
+            lines.append(f"- {arm.label}: no map with runs on both sides.")
+            continue
+        verdict = "beats" if gap.better else "does not beat"
+        lines.append(
+            f"- {arm.label}: pooled goal-met gap to random {gap.gap:+.2f} "
+            f"({gap.low:+.2f} to {gap.high:+.2f}), {verdict} random."
+        )
+    return lines
+
+
 def write_report(
     outcomes: Sequence[Outcome],
     cases: Sequence[MapCase],
@@ -513,10 +556,14 @@ def write_report(
         "# Fix agent comparison",
         "",
         f"{len(ran)} runs on {len({o.case.name for o in ran})} maps, {len(skipped)} skipped; "
-        f"which arms beat random is in the table (`{run_id}`).",
+        f"the verdicts are below, the per-map table after them (`{run_id}`).",
         "",
         f"Recorded spend of these runs: ${spend:.4f}. Goal met: {GOAL_BAR}. Better than random: "
-        f"{BETTER_BAR}; {COST_BAR}.",
+        f"{POOLED_BAR}; {COST_BAR}. Per-map gaps are detail.",
+        "",
+        "Verdicts (arm level, all runs pooled):",
+        "",
+        *verdict_lines(outcomes, cases, arms),
         "",
         *table_lines(outcomes, cases, arms),
     ]

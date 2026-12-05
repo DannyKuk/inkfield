@@ -9,7 +9,7 @@ import pytest
 from app.agent import fix_stage
 from app.agent.runs import RUNS_DB, RunStatus
 from app.evals import fix_stats
-from app.evals.fix_stats import bootstrap_gap, mean_cost
+from app.evals.fix_stats import bootstrap_gap, mean_cost, pooled_gap
 from app.evals.results import read_results
 from app.llm.cost import Call, CallStore
 from app.llm.recording import Cassette, record_missing_transport
@@ -98,6 +98,25 @@ def test_bootstrap_is_seeded_and_reads_the_gap_against_random():
     assert bootstrap_gap([], [True], seed=1) is None and fix_stats.SEED == 696
 
 
+def test_the_pooled_gap_is_over_all_runs_and_resamples_within_each_map():
+    arm = {"a": [True] * 3, "b": [True] * 3, "c": [True, True, False]}
+    base = {"a": [True] * 3, "b": [False] * 3, "c": [False, False, True]}
+    gap = pooled_gap(arm, base, seed=1)
+    assert gap.gap == pytest.approx(8 / 9 - 4 / 9) and gap.better  # 8 of 9 against 4 of 9
+    assert gap == pooled_gap(arm, base, seed=1) and 0 < gap.low <= gap.gap <= gap.high < 1
+    fixed = pooled_gap({"a": [True] * 3, "b": [False] * 3}, {"a": [True] * 3, "b": [False] * 3})
+    assert (fixed.gap, fixed.low, fixed.high, fixed.better) == (0, 0, 0, False)
+    assert pooled_gap({"a": [True]}, {"b": [False]}) is None and pooled_gap({}, {}) is None
+
+
+def test_the_pooled_gap_counts_a_map_where_random_already_wins_against_the_arm():
+    arm = {"a": [True] * 3, "b": [True] * 3, "c": [True] * 3, "d": [True] * 3}
+    base = {"a": [True] * 3, "b": [True] * 3, "c": [True, True, False], "d": [False] * 3}
+    assert pooled_gap(arm, base).better  # only d is better on its own; all together it is
+    worse = pooled_gap({"a": [False] * 3, "b": [True] * 3}, {"a": [True] * 3, "b": [True] * 3})
+    assert worse.gap < 0 and not worse.better
+
+
 def test_mean_change_cost_is_over_the_runs_that_met_the_goal_only():
     assert mean_cost([5.0, 7.0]) == 6.0 and mean_cost([]) is None
     runs = [
@@ -154,6 +173,13 @@ def test_the_summary_gives_the_gap_with_its_interval_and_the_cost_against_random
     assert gap["value"] == pytest.approx(0.6667) and low <= gap["value"] <= high
     assert gap["passed"] is (low > 0)
     assert rows[(luna, "all maps", "maps_better_than_random")]["value"] == (1 if low > 0 else 0)
+    pooled = rows[(luna, "all maps", "goal_met_gap_pooled")]
+    plow, phigh = (
+        rows[(luna, "all maps", f"goal_met_gap_pooled_ci90_{e}")]["value"] for e in ("low", "high")
+    )
+    assert pooled["value"] == pytest.approx(0.6667) and plow <= pooled["value"] <= phigh
+    assert pooled["passed"] is (plow > 0)
+    assert ("random", "all maps", "goal_met_gap_pooled") not in rows
     cost = rows[(luna, "all maps", "mean_change_cost")]
     assert cost["value"] == 6.0 and cost["passed"] is True  # 6 against random's 9
     assert ("random", "x-near-b", "goal_met_gap") not in rows
@@ -172,6 +198,15 @@ def test_the_report_opens_with_one_plain_line_and_lists_the_skips(tmp_path):
     text = path.read_text()
     assert text.splitlines()[2].startswith("1 runs on 1 maps, 1 skipped")
     assert "| x-near-b | openai/gpt-6-luna | 1/1 |" in text and "Skipped: not recorded." in text
+
+
+def test_the_report_states_each_arms_pooled_verdict_against_random(tmp_path):
+    runs = [ev.Run(X_NEAR_B, LUNA, i, True, 6.0, 2, 12, 0.01, 0, 1.0) for i in (1, 2, 3)]
+    runs += [ev.Run(X_NEAR_B, ev.RANDOM, i, False, 5.0, 4, 0, 0, 0, 1.0) for i in (1, 2, 3)]
+    text = ev.write_report(runs, [X_NEAR_B], [LUNA, ev.RANDOM], "r1", tmp_path).read_text()
+    assert (
+        "- openai/gpt-6-luna: pooled goal-met gap to random +1.00 (+1.00 to +1.00), beats" in text
+    )
 
 
 def test_the_command_prints_a_table_and_logs_nothing_with_no_log(tmp_path, capsys):

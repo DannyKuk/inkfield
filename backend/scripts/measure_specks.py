@@ -12,13 +12,12 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy import ndimage
-from skimage.morphology import skeletonize
 
 from app.evals.sketch_eval import drawn, generated_cases, hand_cases
 from app.evals.sketch_fit import fit_key, place
 from app.evals.sketch_match import letter_truth
 from app.reader import load_image, read_sketch
-from app.reader.ink import MIN_INK_CONTRAST, drop_thick, otsu, speck_px, to_gray
+from app.reader.ink import MIN_INK_CONTRAST, drop_thick, otsu, pen_px, speck_px, to_gray
 from app.reader.parts import SPECK, close_pen_gaps, connected_parts, touches_edge
 
 
@@ -32,12 +31,6 @@ class Small:
     pen_widths: float
     drawing_share: float
     box: tuple[int, int, int, int]
-
-
-def pen_px(ink: np.ndarray) -> float:
-    """Typical stroke width: ink area over skeleton length, on the parts longer than a speck."""
-    skel = skeletonize(ink)
-    return float(ink.sum() / max(1, skel.sum()))
 
 
 def drawing_px(ink: np.ndarray, width: int, height: int) -> int:

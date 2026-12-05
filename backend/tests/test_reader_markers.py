@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+import cv2
 import httpx2
 import numpy as np
 import pytest
@@ -12,11 +13,16 @@ from app.llm.decision import DecisionClient
 from app.prompts import PROMPTS_DIR
 from app.reader import Reading, load_image, read_sketch
 from app.reader.markers import (
+    SPECK_PENS,
+    Letter,
     MarkerQuestion,
     ask_letters,
+    check_markers,
+    lost_drawings,
     place_markers,
     read_markers,
     skip_keeps,
+    specks,
 )
 from tests.test_llm_factory import settings
 from tests.test_reader import _draw_a, _draw_b, _draw_x, _stroke
@@ -191,6 +197,40 @@ def test_an_unreachable_jev_asks_the_user_with_the_blobs_as_candidates() -> None
     result = read_markers(reading, client)
     assert isinstance(result, MarkerQuestion)
     assert len(result.candidates) == len(reading.cutouts)  # none answered: all are offered
+
+
+def pen_dot(page: np.ndarray) -> None:
+    page[700:705, 400:405] = 0  # 25 px of ink, over the ink step's 8 px floor
+
+
+def small_cross(page: np.ndarray) -> None:
+    cv2.line(page, (900, 700), (930, 730), 0, 3)  # too short to trace: nothing to give back
+    cv2.line(page, (930, 700), (900, 730), 0, 3)
+
+
+def test_a_pen_dot_does_not_stop_the_letters_check_but_a_small_drawing_does() -> None:
+    reading = sheet(lambda p: _draw_a(p, 600, 500, 80), pen_dot, small_cross)
+    by_x = {c.box_px[0]: i for i, c in enumerate(reading.cutouts)}
+    dot, cross = by_x[400], by_x[898]
+    for i in (dot, cross):
+        c = reading.cutouts[i]
+        assert c.read_as == "marker" and c.fallback_cover is None and not c.fallback_walls
+    pen = reading.pixels.pen_px
+    assert max(reading.cutouts[dot].box_px[2:]) < SPECK_PENS * pen
+    assert max(reading.cutouts[cross].box_px[2:]) > 1.5 * SPECK_PENS * pen
+    assert specks(reading) == [dot]
+    at = {"B": by_x[198], "A": by_x[598], "X": by_x[1198]}
+    assert lost_drawings(reading, set(at.values())) == [cross]
+    labels = {i: name for name, i in at.items()}
+    letters = [Letter(i, labels.get(i, "other"), 1.0, {}) for i in range(len(reading.cutouts))]
+    asked = check_markers(reading, letters)
+    assert isinstance(asked, MarkerQuestion) and "1 small drawn part" in asked.reason
+    alone = sheet(lambda p: _draw_a(p, 600, 500, 80), pen_dot)
+    assert len(alone.cutouts) == 4 and specks(alone)
+    order = sorted(range(4), key=lambda i: alone.cutouts[i].box_px[0])  # B, dot, A, X
+    labels = dict(zip(order, ["B", "other", "A", "X"], strict=True))
+    letters = [Letter(i, labels[i], 1.0, {}) for i in range(4)]
+    assert isinstance(check_markers(alone, letters), Layout)
 
 
 def test_a_marker_blob_that_is_no_letter_gives_back_its_cover() -> None:

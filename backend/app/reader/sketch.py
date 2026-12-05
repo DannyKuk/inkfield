@@ -8,7 +8,7 @@ import numpy as np
 
 from app.layout import MAX_COVER_POINTS, Cover, Layout, Markers, Wall
 from app.reader.close import close_open_shape
-from app.reader.ink import ink_layers
+from app.reader.ink import ink_layers, pen_px
 from app.reader.join import DIRECTION_REACH, MIN_DIRECTION_PX, End, join_dashed_lines, stroke_ends
 from app.reader.letters import split_letters
 from app.reader.parts import (
@@ -77,6 +77,7 @@ class PixelReading:
     sheet: list[tuple[int, int]] | None = None  # corners of the paper; None if none was found
     outside: list[Box] = field(default_factory=list)  # boxes of ink off the paper or on its edge
     outside_ink: np.ndarray | None = None  # that ink, image-sized, for the editor to draw
+    pen_px: float = 0.0  # stroke width of the ink on the sheet
     seconds: float = 0.0
 
     @property
@@ -169,6 +170,7 @@ def read_pixels(image: np.ndarray) -> PixelReading:
     result.cutouts = [
         replace(c, marker=rank[c.marker]) if c.marker is not None else c for c in result.cutouts
     ]
+    result.pen_px = pen_px(ink)
     result.seconds = time.perf_counter() - t0
     return result
 

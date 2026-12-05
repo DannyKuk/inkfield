@@ -12,6 +12,9 @@ LOW_COVER_MAX = 0.09  # smaller closed shapes are low cover, larger are full cov
 ROOMY = 0.3  # the inside must fill this share of the bounding box to count as a closed shape
 LETTER_ROOMY = 0.35  # ... and a small part with a roomier inside than this is not a letter
 CUTOUT_MAX = 0.10  # a part smaller than this may be a letter: it is cut out for the letter question
+MARKER_OF_DRAWING = 0.09  # the marker limit as a share of the drawing's long side, if larger
+MARKER_CAP = 0.09  # ... but never over this share of the width: a blob must stay under the cutout
+SPECK = 0.015  # parts under this share of the width (dust, a nick) are not the drawing
 SECOND_LOOP = 0.05  # of the bounding box: a small shape with a second loop this big ...
 LOOPS_FILL = 0.65  # ... whose loops fill less of its box than this is a symbol (a B), not a cover
 
@@ -91,14 +94,29 @@ def _corners(outline: np.ndarray, eps: float) -> np.ndarray | None:
     return None
 
 
-def classify(part: Part, width: int, eps: float, symbols: bool = True) -> Marker | Shape | None:
+def marker_max(parts: list[Part], width: int) -> float:
+    """The marker size limit as a share of the width: `MARKER_MAX`, or more when the drawing is
+    large in the photo, so a photo taken closer reads its letters as letters."""
+    boxes = [p for p in parts if max(p.w, p.h) >= SPECK * width]
+    if not boxes:
+        return MARKER_MAX
+    reach = max(
+        max(p.x + p.w for p in boxes) - min(p.x for p in boxes),
+        max(p.y + p.h for p in boxes) - min(p.y for p in boxes),
+    )
+    return min(MARKER_CAP, max(MARKER_MAX, MARKER_OF_DRAWING * reach / width))
+
+
+def classify(
+    part: Part, width: int, eps: float, symbols: bool = True, marker_limit: float = MARKER_MAX
+) -> Marker | Shape | None:
     """Marker candidate, closed shape, or None (the part is just lines). Without `symbols`, never
     a marker: what the part is if it is not a letter."""
     size = max(part.w, part.h) / width
     holes = _holes(part)
     biggest_hole = max((cv2.contourArea(c) for c in holes), default=0.0)
     box = part.w * part.h
-    if symbols and size < MARKER_MAX and biggest_hole < LETTER_ROOMY * box:
+    if symbols and size < marker_limit and biggest_hole < LETTER_ROOMY * box:
         return Marker(part.x + part.w / 2, part.y + part.h / 2, max(part.w, part.h) / 2)
     if size < SHAPE_MAX and biggest_hole > ROOMY * box:
         loops = sorted((cv2.contourArea(c) for c in holes), reverse=True)

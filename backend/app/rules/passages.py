@@ -389,8 +389,9 @@ def _uncut(
 
 def _reach_in(index: Index, near: np.ndarray, u: Point, v: Point, strip: tuple) -> list[tuple]:
     """The s-ranges where the edges of the `near` obstacles reach more than `CUT_M` into the
-    strip, each widened by its radius: `_clip` on every edge at once, the same sums in order. A
-    fence stands as drawn: nothing of it past its ends."""
+    strip, each widened by its radius (`_clip` on every edge at once, the same sums in order), or
+    a cover's body is in the band `CUT_M` or more from both faces. A fence stands as drawn:
+    nothing of it past its ends."""
     s0, s1, lo, hi = strip
     own, e, r = index.solid_table
     keep = near[own]
@@ -407,7 +408,39 @@ def _reach_in(index: Index, near: np.ndarray, u: Point, v: Point, strip: tuple) 
     hit = (low <= high) & np.where(flat, (low <= la) & (la <= high), t0 <= t1)
     c0, c1 = np.minimum(p0, p1) - r, np.maximum(p0, p1) + r
     hit &= (c1 > s0) & (c0 < s1)
-    return list(zip(c0[hit].tolist(), c1[hit].tolist(), strict=True))
+    out = list(zip(c0[hit].tolist(), c1[hit].tolist(), strict=True))
+    body = _polygon_ids(index)[keep]
+    on = body >= 0
+    if not on.any():
+        return out
+    # a cover standing across the band with no edge in it: where the band's lines run through it
+    sa, sb, la, lb, body = sa[on], sb[on], la[on], lb[on], body[on]
+    for line in (lo + CUT_M, hi - CUT_M):
+        x = (la > line) != (lb > line)
+        if not x.any():
+            continue
+        t = (line - la[x]) / (lb[x] - la[x])
+        at = sa[x] + (sb[x] - sa[x]) * t
+        at = at[np.lexsort((at, body[x]))]
+        a, b = at[0::2], at[1::2]
+        inside = (b > s0) & (a < s1)
+        out += list(zip(a[inside].tolist(), b[inside].tolist(), strict=True))
+    return out
+
+
+_BODIES: WeakKeyDictionary = WeakKeyDictionary()
+
+
+def _polygon_ids(index: Index) -> np.ndarray:
+    """For each row of `solid_table`, which polygon it is an edge of; -1 for a wall's line."""
+    if index not in _BODIES:
+        ids, k = [], 0
+        for parts in index.solids:
+            for part in parts:
+                ids += [k if part.polygon is not None else -1] * len(part.edges)
+                k += 1
+        _BODIES[index] = np.array(ids, dtype=np.int64)
+    return _BODIES[index]
 
 
 def _in_front(edges: list[Edge], side: Edge, u: Point, v: Point, floor: float) -> list[tuple]:

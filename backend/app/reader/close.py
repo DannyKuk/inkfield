@@ -1,9 +1,11 @@
 """Close nearly-closed boxes into covers: bridge a small corner gap in a small box."""
 
+from dataclasses import replace
+
 import cv2
 import numpy as np
 
-from app.reader.join import End
+from app.reader.join import DIRECTION_REACH, MIN_DIRECTION_PX, End, stroke_ends
 from app.reader.parts import MARKER_MAX, Part, Shape, classify
 
 CLOSE_GAP = 0.0125  # 1 m: the widest gap closed
@@ -43,3 +45,13 @@ def close_open_shape(
         if side <= CLOSE_SHAPE_MAX * width and d <= CLOSE_GAP_SHARE * side:
             return closed, found, ((float(a.x), float(a.y)), (float(b.x), float(b.y)))
     return None
+
+
+def nearly_closed(part: Part, width: int, eps: float, marker_limit: float = MARKER_MAX) -> bool:
+    """Whether `close_open_shape` closes the part, with the stroke ends of the part alone."""
+    pad = 2
+    y0, x0 = max(0, part.y - pad), max(0, part.x - pad)
+    crop = part.mask[y0 : part.y + part.h + pad, x0 : part.x + part.w + pad]
+    reach = max(MIN_DIRECTION_PX, round(DIRECTION_REACH * width))
+    ends = [replace(e, x=e.x + x0, y=e.y + y0) for e in stroke_ends(crop, reach)]
+    return close_open_shape(part, ends, width, eps, marker_limit) is not None

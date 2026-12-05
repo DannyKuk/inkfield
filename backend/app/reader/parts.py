@@ -1,5 +1,6 @@
 """Connected parts of the ink, and what each is: a marker blob, a closed shape (cover) or lines."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import cv2
@@ -17,6 +18,9 @@ MARKER_CAP = 0.09  # ... but never over this share of the width: a blob must sta
 SPECK = 0.015  # parts under this share of the width (dust, a nick) are not the drawing
 SECOND_LOOP = 0.05  # of the bounding box: a small shape with a second loop this big ...
 LOOPS_FILL = 0.65  # ... whose loops fill less of its box than this is a symbol (a B), not a cover
+PIECE_INSIDE = 0.5  # a marker piece whose box lies at least this share inside a bigger marker's,
+PIECE_GAP = 0.25  # ... whose ink is within this share of the bigger one's long side,
+PIECE_THIN = 0.4  # ... and whose turned box is at most this wide per length joins it (a B's stem)
 
 
 @dataclass(frozen=True)
@@ -138,6 +142,75 @@ def classify(
             outline,
         )
     return None
+
+
+def join_letter_pieces(
+    parts: list[tuple[Part, bool]],
+    width: int,
+    eps: float,
+    marker_limit: float = MARKER_MAX,
+    closes: Callable[[Part], bool] = lambda part: False,
+) -> list[tuple[Part, bool]]:
+    """Each thin marker stroke nested in a bigger marker's box joined to the nearest, as one blob.
+
+    `closes` says a part would be closed into a cover: that is no marker blob. A joined blob is
+    not closed afterwards: a letter's stroke may end next to its bowl."""
+    small = [
+        i
+        for i, (p, on_wall) in enumerate(parts)
+        if max(p.w, p.h) < CUTOUT_MAX * width
+        and (on_wall or isinstance(classify(p, width, eps, marker_limit=marker_limit), Marker))
+    ]
+    shut: dict[int, bool] = {}
+
+    def blob(i: int) -> bool:
+        if i not in shut:
+            shut[i] = not parts[i][1] and closes(parts[i][0])
+        return not shut[i]
+
+    near: dict[int, list[tuple[float, int]]] = {}  # piece: (ink gap, bigger part) it could join
+    for n, i in enumerate(small):
+        for j in small[n + 1 :]:
+            a, b = parts[i][0], parts[j][0]
+            big, piece = (i, j) if max(a.w, a.h) >= max(b.w, b.h) else (j, i)
+            gap = _piece_gap(parts[piece][0], parts[big][0])
+            if gap is not None and blob(big) and blob(piece):
+                near.setdefault(piece, []).append((gap, big))
+    parents = {big for found in near.values() for _, big in found}
+    groups: dict[int, list[int]] = {}
+    for piece, found in near.items():
+        if piece not in parents:  # no chains: a piece joins its nearest letter, a letter nothing
+            groups.setdefault(min(found)[1], []).append(piece)
+    out, gone = list(parts), set()
+    for top, pieces in groups.items():
+        members = [top, *pieces]
+        mask = np.logical_or.reduce([parts[i][0].mask for i in members])
+        x, y, w, h = cv2.boundingRect(mask.astype(np.uint8))
+        part = Part(mask, x, y, w, h)
+        if isinstance(classify(part, width, eps, marker_limit=marker_limit), Marker):
+            out[top] = (part, True)
+            gone |= set(members) - {top}
+    return [item for i, item in enumerate(out) if i not in gone]
+
+
+def _piece_gap(piece: Part, big: Part) -> float | None:
+    """The ink gap, px, when the piece's box lies mostly in the big one's, it is one thin stroke
+    and its ink is near; else None."""
+    x0, y0 = max(piece.x, big.x), max(piece.y, big.y)
+    x1, y1 = min(piece.x + piece.w, big.x + big.w), min(piece.y + piece.h, big.y + big.h)
+    if max(0, x1 - x0) * max(0, y1 - y0) < PIECE_INSIDE * piece.w * piece.h:
+        return None
+    ys, xs = np.nonzero(piece.mask[piece.y : piece.y + piece.h, piece.x : piece.x + piece.w])
+    _, sides, _ = cv2.minAreaRect(np.column_stack([xs, ys]).astype(np.float32))
+    if (min(sides) + 1) > PIECE_THIN * (max(sides) + 1):
+        return None
+    size = max(big.w, big.h)
+    reach = int(np.ceil(PIECE_GAP * size)) + 1
+    wy = slice(max(0, min(piece.y, big.y) - reach), max(piece.y + piece.h, big.y + big.h) + reach)
+    wx = slice(max(0, min(piece.x, big.x) - reach), max(piece.x + piece.w, big.x + big.w) + reach)
+    away = cv2.distanceTransform((~big.mask[wy, wx]).astype(np.uint8), cv2.DIST_L2, 5)
+    gap = float(away[piece.mask[wy, wx]].min())
+    return gap if gap <= PIECE_GAP * size else None
 
 
 def without_outline(part: Part, shape: Shape, gap: int) -> np.ndarray:

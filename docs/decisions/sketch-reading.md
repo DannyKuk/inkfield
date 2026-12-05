@@ -63,7 +63,7 @@
 
   Jev names the stem B (0.83 to 1.00) because a cutout has a margin of half its long side, so the stem's crop shows most of the B.
 - **Measured** on the 48 sketches and 4 samples (gaps after the closing, in letter sizes, a letter size being the bigger piece's long side). The three stems: gap 0.05 to 0.11, box wholly inside the bowls' box, width / length 0.10 to 0.13. Every other pair of cutouts within one letter size lies outside the other's box: specks as close as 0.08 (bunker-paper's X), and bunker-digital's X in two pieces 0.70 apart (ink the reader lost, #714). Nearest other ink to a letter: a cover 0.49 (1.8 m, ring-tablet), a wall 0.35 (1.4 m, slabs-whiteboard), another letter 2.5 (11.4 m, slabs-whiteboard). No two different letters in the set are closer than that, so "close letters stay two" rests on the drawn cases.
-- **Case table.** Rows 1, 15 and 16 are from the eval set; the others are drawn by the script on a white page (letters 64 px tall on a 1500 px page, a lifted pen stroke 12 px short, 0.2 letter sizes being the closest two marks get and stay two parts) and read by the reader without the join.
+- **Case table.** Rows 1, 15 and 16 are from the eval set, rows 17 and 18 are drawn only in the tests (the review found them); the others are drawn by the script on a white page (letters 64 px tall on a 1500 px page, a lifted pen stroke 12 px short, 0.2 letter sizes being the closest two marks get and stay two parts) and read by the reader without the join.
 
   | # | Case | Should be | Before | With the join | Gap; inside; width / length |
   |---|---|---|---|---|---|

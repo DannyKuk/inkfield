@@ -112,7 +112,10 @@ def build_graph(
         if state.get("upload"):
             progress("read", progress=0.0)  # only a real read takes long enough to show it
             run_id = config["configurable"]["thread_id"]
-            reading = await read_stage.read_image(Path(state["upload"]))
+            upload, notes = Path(state["upload"]), read_stage.notes(state.get("read_answers", {}))
+            # Lines of writing the user called notes; a stand-in reader takes just the image.
+            read = read_stage.read_image(upload, notes) if notes else read_stage.read_image(upload)
+            reading = await read
             sketch = files_dir / run_id / read_stage.SKETCH_IMAGE
             await asyncio.to_thread(read_stage.keep_image, reading, sketch)
             result = await _to_the_end(  # Jev's calls block: off the event loop

@@ -1,9 +1,9 @@
-"""What written text does to a reading, and where a prototype text-line rule would fire.
+"""What written text does to a reading, and where the text-line rule fires.
 
     cd backend && uv run python -m scripts.measure_text_ink [--lines | --cases] [--floor PENS]
 
 Replay only: a cutout set without a recorded Jev answer shows "-" for the letters, no model call.
-`--lines` runs the prototype text-line rule on every eval sketch, sample and injection sketch;
+`--lines` runs the reader's text-line rule on every eval sketch, sample and injection sketch;
 `--cases` draws example cases on one eval sketch and reads them.
 """
 
@@ -17,25 +17,13 @@ import app.reader.sketch as sketch
 from app.evals.injection import FOLDER, run_sketch, sketch_cases
 from app.evals.sketch_eval import TESTS, Jev, generated_cases, hand_cases
 from app.reader import load_image, read_sketch
-from app.reader.ink import MIN_INK_CONTRAST, otsu, to_gray
-from app.reader.parts import (
-    CUTOUT_MAX,
-    Part,
-    Shape,
-    classify,
-    close_pen_gaps,
-    connected_parts,
-    tolerance_px,
-    touches_edge,
-)
+from app.reader.ink import MIN_INK_CONTRAST, ink_layers, otsu, pen_px, to_gray
+from app.reader.parts import Part, close_pen_gaps, connected_parts, touches_edge
+from app.reader.sheet import find_sheet
+from app.reader.writing import band, text_lines
 
 SAMPLES = Path(__file__).resolve().parents[2] / "docs" / "samples"
 PAD_PX = 12  # round the text's box, as the injection eval counts it
-OVERLAP = 0.5  # share of the smaller glyph's height two neighbours on a line share
-GAP = 1.0  # times the taller glyph's height: the widest gap between neighbours on a line
-LINE_MIN = 3  # glyphs on a line; a letter split in two (a B's stroke and loop) is two
-LINE_RATIO = 3.0  # a line is at least this many times as wide as it is tall
-OPEN_MIN = 2  # glyphs on a line that are not closed shapes
 
 
 def limit_of(image: np.ndarray) -> tuple:
@@ -88,82 +76,17 @@ def injection_table() -> None:
         )
 
 
-WIGGLE = 2.0  # skeleton length over width: a written word turns, a wall runs straight
-
-
-def _glyph(p: Part, width: int) -> bool:
-    """A letter, or a word written joined up: letter-high, and if wide then wiggly."""
-    if p.h >= CUTOUT_MAX * width:
-        return False
-    if p.w < CUTOUT_MAX * width:
-        return True
-    from skimage.morphology import skeletonize
-
-    crop = p.mask[p.y : p.y + p.h, p.x : p.x + p.w]
-    return skeletonize(crop).sum() >= WIGGLE * p.w
-
-
-def text_lines(parts: list[Part], width: int, floor_px: float = 0.0) -> list[list[Part]]:
-    """Rows of at least `LINE_MIN` letter-high parts that sit on one line, close together."""
-    glyphs = [p for p in parts if floor_px <= max(p.w, p.h) and _glyph(p, width)]
-    parent = list(range(len(glyphs)))
-
-    def root(i):
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
-    for i, a in enumerate(glyphs):
-        for j in range(i + 1, len(glyphs)):
-            b = glyphs[j]
-            overlap = min(a.y + a.h, b.y + b.h) - max(a.y, b.y)
-            if overlap < OVERLAP * min(a.h, b.h):
-                continue
-            gap = max(a.x, b.x) - min(a.x + a.w, b.x + b.w)
-            if gap <= GAP * max(a.h, b.h):
-                parent[root(i)] = root(j)
-    groups: dict[int, list[Part]] = {}
-    for i, g in enumerate(glyphs):
-        groups.setdefault(root(i), []).append(g)
-    lines = []
-    eps = tolerance_px(width)
-    for members in groups.values():
-        if len(members) < LINE_MIN:
-            continue
-        open_ = sum(not isinstance(classify(p, width, eps, symbols=False), Shape) for p in members)
-        if open_ < OPEN_MIN:  # a row of small boxes is covers, not words
-            continue
-        x0 = min(p.x for p in members)
-        x1 = max(p.x + p.w for p in members)
-        y0 = min(p.y for p in members)
-        y1 = max(p.y + p.h for p in members)
-        if x1 - x0 >= LINE_RATIO * (y1 - y0):
-            lines.append(members)
-    return lines
-
-
-def band(line: list[Part]) -> tuple[int, int, int, int]:
-    """The line's box, grown by half its height: dots, commas and accents sit in it."""
-    x0, x1 = min(p.x for p in line), max(p.x + p.w for p in line)
-    y0, y1 = min(p.y for p in line), max(p.y + p.h for p in line)
-    m = (y1 - y0) // 2
-    return x0 - m, y0 - m, x1 - x0 + 2 * m, y1 - y0 + 2 * m
-
-
 def _within(p: Part, b) -> bool:
     return b[0] <= p.x and b[1] <= p.y and p.x + p.w <= b[0] + b[2] and p.y + p.h <= b[1] + b[3]
 
 
 def parts_of(image: np.ndarray) -> tuple[list[Part], int, float]:
-    reading = read_sketch(image)
-    px = reading.pixels
-    width, height = px.size_px
-    ink = px.ink & ~px.outside_ink if px.outside_ink is not None else px.ink
-    closed = close_pen_gaps(ink)
-    from scripts.measure_specks import pen_px
-
-    parts = [p for p in connected_parts(closed) if not touches_edge(p, width, height)]
+    """The parts the reader looks for writing in: the first ink pass, on the sheet."""
+    ink = ink_layers(image)[0]
+    height, width = ink.shape
+    if (sheet := find_sheet(image)) is not None:
+        ink = sheet.keep(ink)
+    parts = [p for p in connected_parts(close_pen_gaps(ink)) if not touches_edge(p, width, height)]
     return parts, width, pen_px(ink)
 
 

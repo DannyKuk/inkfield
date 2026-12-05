@@ -7,6 +7,7 @@ from skimage.morphology import skeletonize
 
 MIN_INK_CONTRAST = 25.0  # grey levels a pixel must be darker than the paper around it
 FAINT_RATIO = 0.75  # share of the ink threshold; paper noise stays below it
+SPECK_PENS = 4.0  # long side in pen widths: pen dots measure at most 2.8, the smallest drawing 6.9
 
 
 def to_gray(image: np.ndarray) -> np.ndarray:
@@ -72,12 +73,17 @@ def pen_px(ink: np.ndarray) -> float:
     return float(ink.sum() / max(1, skeletonize(ink).sum()))
 
 
-def ink_layers(image: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """The pen strokes, and the faint pencil (darker than `FAINT_RATIO` of the ink threshold)."""
+def ink_layers(
+    image: np.ndarray, leave_out: np.ndarray | None = None
+) -> tuple[np.ndarray, np.ndarray]:
+    """The pen strokes, and the faint pencil (darker than `FAINT_RATIO` of the ink threshold).
+
+    Pixels in `leave_out` (writing in another pen) take no part in choosing the threshold.
+    """
     gray = to_gray(image)
     background = ndimage.gaussian_filter(ndimage.maximum_filter(gray, size=15), sigma=20)
     diff = background - gray
-    candidates = diff[diff > 5]
+    candidates = diff[diff > 5] if leave_out is None else diff[(diff > 5) & ~leave_out]
     thr = max(MIN_INK_CONTRAST, otsu(candidates) if candidates.size > 100 else MIN_INK_CONTRAST)
     mask = drop_thick(diff > thr)
     return drop_small(mask, speck_px(mask.shape[1])), diff > FAINT_RATIO * thr

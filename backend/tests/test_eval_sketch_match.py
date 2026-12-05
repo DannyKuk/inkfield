@@ -397,6 +397,20 @@ OPENING_ROWS = [
         {},
     ),
     (
+        "17 corner gap, one key wall and the other reading wall 0.1 m past the corner",
+        plan([((0, 0), (10.1, 0)), L_WALLS[1]], L_COVER),
+        plan([L_WALLS[0], ((10, -0.1), (10, 10))], L_COVER),
+        (1, 0, 0),
+        {},
+    ),
+    (
+        "17 band at a corner, orders flipped, a wall 0.1 m past",
+        plan(L_WALLS[::-1], [(box(13.25, -5.25, 2, 2), "low")]),  # 4.4 m clear
+        plan([L_WALLS[0], ((10, -0.1), (10, 10))], [(box(12.55, -4.55, 2, 2), "low")]),
+        (0, 0, 0),
+        {},
+    ),
+    (
         "17 corner gap missed, key wall order flipped",
         plan(L_WALLS[::-1], L_COVER),
         plan(L_WALLS, [(box(12, -4, 2, 2), "low")]),

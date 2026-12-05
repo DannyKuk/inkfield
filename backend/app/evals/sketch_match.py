@@ -482,10 +482,14 @@ def _openings(
     key_gaps: list[tuple[Gap, frozenset[Item], frozenset[Item]]] = []
     for g in sorted(gaps_of(key), key=lambda g: g.width):
         p, q = sides(g)
-        if not any(  # measured once from each wall of a corner: one opening
-            _pairs(p, q) & _pairs(a, b) and dist(g.middle, k.middle) <= NEAR_M
-            for k, a, b in key_gaps
-        ):
+        for n, (k, a, b) in enumerate(key_gaps):
+            if _pairs(p, q) & _pairs(a, b) and dist(g.middle, k.middle) <= NEAR_M:
+                # measured once from each wall of a corner: one opening, between all their sides
+                if not (p & a and q & b):
+                    p, q = q, p
+                key_gaps[n] = (k, *_sides(a | p, b | q))
+                break
+        else:
             key_gaps.append((g, p, q))
     known = {pair for _, a, b in key_gaps for pair in _pairs(a, b)}
     known |= {pair for g in ignored_gaps(key) for pair in _pairs(*sides(g))}

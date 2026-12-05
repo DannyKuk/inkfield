@@ -1,12 +1,12 @@
 # The random proposer: draws and reasons (#693)
 
-**Draft, not yet confirmed by the user.** The rule and its cases are in [evals](evals.md#the-random-proposer-693); this page holds what each action draws and why the rule reads as it does.
+**Confirmed by the user, 2026-12-05.** The rule and its cases are in [evals](evals.md#the-random-proposer-693); this page holds what each action draws and why the rule reads as it does.
 
 ## What each action draws
 
 Per proposal: the number of actions, then for each action its kind (evenly among the round's kinds), then its parameters. Lengths and distances are drawn on a 0.1 m grid with a 0.5 m floor, so no draw is a move too small to change anything. Directions are even over 0–360°. A cover or wall named by index is drawn evenly among the layout's own; new shapes and moved points that land outside `size_m` are redrawn.
 
-The "small first" prior (open question 1, recommended): actions 1, 2 or 3 at weights 3 : 2 : 1, cut to the round's most; every length or distance **log-uniform** between its floor and its limit (half the draws of a 16 m move cap are under 2.8 m). Under "the same limits only" every log-uniform below reads uniform and the count is 1–3 evenly.
+The "small first" prior (chosen by the user): actions 1, 2 or 3 at weights 3 : 2 : 1, cut to the round's most; every length or distance **log-uniform** between its floor and its limit (half the draws of a 16 m move cap are under 2.8 m).
 
 | Action | Round | Drawn | Limit it comes from |
 |---|---|---|---|

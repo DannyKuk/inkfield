@@ -37,12 +37,12 @@ Approaches considered: a hand-kept Markdown log (rows drift, a script can't read
 
 ### The random proposer (#693)
 
-**Draft, not yet confirmed by the user.** What each action draws and the reasons: [eval-random-fix](eval-random-fix.md).
+**Confirmed by the user, 2026-12-05.** What each action draws and the reasons: [eval-random-fix](eval-random-fix.md).
 
 - **Replaces `propose()` only.** Same rounds in the same order, the same changes per round (`ROUND_KINDS`), the same limits. Its proposals go through `BotRound.test` like a model's, so gap fillers, variants, bots (1000 per side), ranking, the re-test of the best 3 (4000 per side) and the cards are the same code. The harness approves card 1 and skips a round with none, as in the [recorded runs](../evals/fix-runs.md).
 - **How many:** exactly 3 proposals per call, the count the schema asks of a model. Call 2 runs under the same condition (no option met the goal on call 1's play), with fresh draws. Random sees nothing: no rules, playtest, map text or earlier results.
 - **Valid only:** each draw goes through the round check and all of validation. A refused draw, one that changes nothing or one whose layout the round already played is redrawn, within 50 draws per slot and 16 rules runs per call, counted, never timed. Every rules run while drawing counts, the accepted draws' too; slots fill in order from the call's shared 16, so a hard first slot can leave the others empty. A slot that runs out stays empty and is recorded as a refusal ("no valid draw"), like a refused model proposal. The snap never runs: a draw only gets in once valid.
-- **Same size, held by shape, not by cost:** 1–3 actions per proposal (round 1 at most one per spawn, round 2 always one), each within its action's own limits, drawn by a fixed "small first" prior (open question 1). Change cost is not matched; it follows from the draw and is logged per option. Which cost the bar's "mean change cost no worse" averages is open question 4.
+- **Same size, held by shape, not by cost:** 1–3 actions per proposal (round 1 at most one per spawn, round 2 always one), each within its action's own limits, drawn by a fixed "small first" prior: 1, 2, 3 actions at 3 : 2 : 1, lengths log-uniform from 0.5 m on a 0.1 m grid. Change cost is not matched; it follows from the draw and is logged per option. The bar's "mean change cost no worse" averages the approved cards' total per run, over the runs that meet the goal.
 - **Seeds:** proposer seed = 10,000 × case + 1,000 × repeat + 100 × round + 10 × call (case = the case's fixed number in the eval's list, from 1, kept when a case is skipped; repeat 1–3; call 0–1), so it never meets the bots' 1000–1450, logged with the run. Bots keep the app's seeds, the same for every arm and repeat. A re-run draws the same changes, so this arm needs no recording.
 - **Metrics:** 0 requests, $0, 0 cached tokens; time is the draws plus the bots. Also logged: draws refused per reason, and empty slots.
 
@@ -78,11 +78,7 @@ Cases on the paper sample (80 × 60 m, move cap 16 m) and the slanted outline. V
 
 The brief's "cover change" includes removal, but `remove_cover` is a round 4 change in the app, so it is drawn there (W6).
 
-**Open questions** (for the user):
-1. **What "same size" means.** (a) The same limits only: sizes even across each range, 1–3 actions evenly; a spawn move averages 8 m, cost 3, so random's options cost more (the picker's cheaper-first tie-break narrows this for the cards). (b) **A fixed "small first" prior** (recommended): 1, 2, 3 actions at 3 : 2 : 1, lengths log-uniform (median move 2.8 m, cost about 1.7), the prompt's "prefer the smallest change" and nothing more; random's sizes are then near a careful model's, so the cost clause compares choices, not scale. (c) Cost matched to a model arm's proposals: the purest "same size", but random then depends on one of four arms and needs its run first.
-2. **How many proposals random plays.** (a) **3 valid per call, redrawn** (recommended): what the plan's "draws valid changes, as many as a model proposes" says; a model's own refusals count against it. (b) As many as the model got through validation on the same map and round: random inherits each model's mistakes, one random run per arm. (c) 3 draws, refusals count: most random draws are refused, a baseline no model needs to beat.
-3. **The redraw budget.** (a) **50 draws per slot, 16 rules runs per call** (recommended): about what one model call can spend on the rules. (b) Unlimited until 3 are valid: a stronger random, slower on busy maps (a rules run takes 2 s at the caps, [rules](rules.md)). (c) No rules runs while drawing: a draw that breaks a rule counts as refused, like a model that never calls `rule_check`.
-4. **Which change cost the bar compares** (not defined yet). (a) **The approved cards' total per run, over the runs that meet the goal** (recommended): cost matters only for a fix that works. (b) Over all runs, a run with no card costing 0: rewards changing nothing, which random does often. (c) Every played option's cost: measures the proposals' size, not what the user would get.
+**Choices (user, 2026-12-05),** each the recommended option: sizes by the "small first" prior (not uniform, not cost-matched to a model arm); 3 valid proposals per call, redrawn; 50 draws per slot and 16 rules runs per call; the cost bar compares approved cards over goal-met runs (not all runs, not every played option).
 
 ## Pass bars
 

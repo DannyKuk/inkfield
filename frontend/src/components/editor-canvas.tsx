@@ -405,7 +405,7 @@ export function EditorCanvas({
           <rect width={size[0]} height={size[1]} fill="url(#editor-grid)" pointerEvents="none" />
           <rect width={size[0]} height={size[1]} className="fill-none stroke-border" strokeWidth={0.2} pointerEvents="none" />
 
-          {leftOut.length > 0 && <LeftOutLayer ink={leftOut} fontSize={unit / 70} size={size} />}
+          {leftOut.length > 0 && <LeftOutLayer ink={leftOut} fontSize={unit / 50} size={size} />}
 
           <g pointerEvents="none">
             {d.covers.map((c, i) => (

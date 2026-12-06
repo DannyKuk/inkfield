@@ -11,6 +11,7 @@ from app.evals.sketch_eval import PHOTOS, drawn
 from app.evals.sketch_match import score
 from app.reader import Reading, ink, load_image, read_sketch
 from app.reader.ink import MIN_INK_CONTRAST, ink_threshold, otsu, to_gray
+from app.reader.sheet import find_sheet
 from scripts.measure_two_inks import SHAPES, add_pen, drawing_box, pen_alpha
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -22,14 +23,14 @@ def diff_of(image: np.ndarray) -> np.ndarray:
     return ndimage.gaussian_filter(ndimage.maximum_filter(gray, size=15), sigma=20) - gray
 
 
-def one_otsu(diff: np.ndarray, keep: np.ndarray) -> float:
+def one_otsu(diff: np.ndarray, keep: np.ndarray, sheet=None) -> float:
     """The threshold before the rule: one Otsu split over every pixel darker than its paper."""
     return max(MIN_INK_CONTRAST, otsu(diff[keep]))
 
 
 def threshold(image: np.ndarray, pick=ink_threshold) -> float:
-    diff = diff_of(image)
-    return pick(diff, diff > 5)
+    diff, sheet = diff_of(image), find_sheet(image)
+    return pick(diff, diff > 5, None if sheet is None else sheet.inside)
 
 
 @cache
@@ -69,7 +70,7 @@ def test_heavy_marker_strokes_keep_the_drawing(monkeypatch) -> None:
     assert threshold(pen, one_otsu) > threshold(image) + 15
     assert abs(threshold(pen) - threshold(image)) < 1.0
     assert lost(before, read_sketch(pen)) == (0, 1)  # the cover a stroke cuts through
-    monkeypatch.setattr(ink, "ink_threshold", lambda diff, keep: threshold(image))
+    monkeypatch.setattr(ink, "ink_threshold", lambda *_: threshold(image))
     assert lost(before, read_sketch(pen)) == (0, 1)  # the same with the plain threshold held
     monkeypatch.setattr(ink, "ink_threshold", one_otsu)
     walls, covers = lost(before, read_sketch(pen))

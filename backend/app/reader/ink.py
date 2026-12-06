@@ -12,6 +12,7 @@ DARK_VALLEY = 0.5  # a darker ink's peak stands at least twice the valley before
 DARK_SHARE = 0.0025  # and holds this share of the values (weakest pen measured: 0.52%)
 DARK_BIN = 10.0  # grey levels per histogram step
 DARK_EDGE_PX = 2  # a pen stroke's soft edge, left out with it
+FAINT_MAJORITY = 0.5  # of the stroke middles on the sheet (pen over pencil: 0.63+, a shade: 0.33)
 
 
 def to_gray(image: np.ndarray) -> np.ndarray:
@@ -46,7 +47,7 @@ def otsu(values: np.ndarray) -> float:
     return float(edges[np.nanargmax(sb)])
 
 
-def ink_threshold(diff: np.ndarray, keep: np.ndarray) -> float:
+def ink_threshold(diff: np.ndarray, keep: np.ndarray, sheet: np.ndarray | None = None) -> float:
     """Otsu over the pixels in `keep`; a darker second ink (a pen over pencil) takes no part, so it
     cannot thin out the faint drawing. It stays ink."""
     values = diff[keep]
@@ -57,10 +58,17 @@ def ink_threshold(diff: np.ndarray, keep: np.ndarray) -> float:
     cut = _dark_cut(diff[middles], thr)  # a thin pen's soft edge fills the valley over all pixels
     if cut is None:
         cut = _dark_cut(values, thr)  # a wide marker's middles are too few to make a peak
-    if cut is None:
+    if cut is None or not _mostly_faint(diff, middles, cut, sheet):
         return max(MIN_INK_CONTRAST, thr)
     rest = diff[keep & ~ndimage.binary_dilation(diff > cut, iterations=DARK_EDGE_PX)]
     return max(MIN_INK_CONTRAST, otsu(rest) if rest.size > 100 else thr)
+
+
+def _mostly_faint(diff: np.ndarray, middles: np.ndarray, cut: float, sheet) -> bool:
+    """Most of the drawing on the sheet is the fainter ink; the paper's edge against a dark desk
+    is a fainter line too, but off the sheet."""
+    on = middles if sheet is None else middles & sheet
+    return bool(on.any()) and float((diff[on] <= cut).mean()) >= FAINT_MAJORITY
 
 
 def _dark_cut(values: np.ndarray, thr: float) -> float | None:
@@ -122,7 +130,10 @@ def ink_layers(
     background = ndimage.gaussian_filter(ndimage.maximum_filter(gray, size=15), sigma=20)
     diff = background - gray
     keep = diff > 5 if leave_out is None else (diff > 5) & ~leave_out
-    thr = ink_threshold(diff, keep)
+    from app.reader.sheet import find_sheet  # the sheet module reads ink with this one
+
+    sheet = find_sheet(image)
+    thr = ink_threshold(diff, keep, None if sheet is None else sheet.inside)
     mask = drop_thick(diff > thr)
     return drop_small(mask, speck_px(mask.shape[1])), diff > FAINT_RATIO * thr
 

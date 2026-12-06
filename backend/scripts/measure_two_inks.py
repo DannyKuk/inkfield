@@ -4,9 +4,10 @@
         | --strokes | --rules [RULE ...] | --margins plain|strokes | --eval RULE sketch|injection
 
 No model call. `--thresholds`: each rule's threshold on every pen-stroke case (or plain sketch);
-`--strokes`: reads each faint drawing with a dark pen stroke added, on main, with the plain
-threshold held, and with each rule in COMPARE; `--rules`: the plain sketches (48 eval, 4 samples,
-12 injection) a rule's reading changes; `--margins`: how near the stroke-middle rule comes to
+`--strokes`: reads each faint drawing with a dark pen stroke added, with one Otsu split (the
+threshold before #726), with the plain threshold held, and with each rule in COMPARE ("shipped" is
+the reader as it is); `--rules`: the plain sketches (48 eval, 4 samples, 12 injection) whose reading
+a rule changes against one Otsu split; `--margins`: how near the stroke-middle rule comes to
 firing; `--eval`: the sketch-reading or injection replay with a rule patched in (the injection
 replay appends rows to docs/evals/results.jsonl: revert them). `--pen-grey` sets the pen's grey.
 """
@@ -37,6 +38,7 @@ from app.reader.ink import (
     speck_px,
     to_gray,
 )
+from app.reader.sheet import find_sheet
 
 SAMPLES = Path(__file__).resolve().parents[2] / "docs" / "samples"
 PEN = np.array((25, 25, 25), np.float32)  # the injection sketches' text colour: near-black
@@ -153,12 +155,14 @@ def stroke_cases(names: set[str] | None = None) -> list[StrokeCase]:
 
 # ---------------------------------------------------------------------------- the rules ----
 LAST_BG: list[np.ndarray] = []  # the paper estimate of the last `_diff`, for the relative rule
+LAST_IMAGE: list[np.ndarray] = []  # the image of the last `_diff`, for the reader's own rule
 
 
 def _diff(image: np.ndarray) -> np.ndarray:
     gray = to_gray(image)
     background = ndimage.gaussian_filter(ndimage.maximum_filter(gray, size=15), sigma=20)
     LAST_BG[:] = [background]
+    LAST_IMAGE[:] = [image]
     return background - gray
 
 
@@ -307,6 +311,12 @@ def rule_core_relative(ratio: float = 0.5, share: float = 0.0025):
     return pick
 
 
+def rule_shipped(diff, keep):
+    """The reader's own rule, as `ink_layers` calls it (on the image `_diff` saw last)."""
+    sheet = find_sheet(LAST_IMAGE[0])
+    return inkmod.ink_threshold(diff, keep, None if sheet is None else sheet.inside)
+
+
 def rule_either(diff, keep):
     """The stroke-middle rule; when it finds no second ink, the all-pixel one."""
     plain = rule_main(diff, keep)
@@ -360,6 +370,7 @@ RULES = {
     "valley core": rule_valley_core(),
     "core relative": rule_core_relative(),
     "either": rule_either,
+    "shipped": rule_shipped,
     "dark cores 2.5x": rule_dark_cores(2.5),
     "dark cores 3x": rule_dark_cores(3.0),
     "multi-otsu": rule_multi,
@@ -445,7 +456,7 @@ def thresholds_plain(rules) -> None:
         print(f"| {name} | " + " | ".join(f"{thr_of(image, RULES[r]):.1f}" for r in rules) + " |")
 
 
-COMPARE = ("valley core", "either")
+COMPARE = ("either", "shipped")
 
 
 def strokes_table(names, rules=COMPARE) -> None:
@@ -461,10 +472,10 @@ def strokes_table(names, rules=COMPARE) -> None:
     plains = {}
     for c in stroke_cases(names):
         if c.sketch not in plains:
-            plains[c.sketch] = (read_sketch(c.plain), thr_of(c.plain, rule_main))
+            plains[c.sketch] = (read_with(c.plain, rule_main), thr_of(c.plain, rule_main))
         plain, t0 = plains[c.sketch]
         t1 = thr_of(c.image, rule_main)
-        now = read_sketch(c.image)
+        now = read_with(c.image, rule_main)  # one Otsu split, as before the rule
         kept = read_with(c.image, fixed=t0)
         diff = _diff(c.image)
         share = (c.alpha > 0.5).sum() / max(1, (diff > 5).sum())
@@ -474,6 +485,7 @@ def strokes_table(names, rules=COMPARE) -> None:
         for rule in rules:
             t = thr_of(c.image, RULES[rule])
             got = now if t == t1 else read_with(c.image, RULES[rule])
+            got = read_sketch(c.image) if rule == "shipped" else got
             rw, rv = lost(plain, got)
             more = score(drawn(kept), drawn(got))
             extra = more.walls.fp + more.covers.fp
@@ -558,7 +570,7 @@ def rules_table(rules) -> None:
             image = load_image(path)
             if thr_of(image, pick) == thr_of(image, rule_main) and name not in injected:
                 continue
-            a, b = read_sketch(image), read_with(image, pick)
+            a, b = read_with(image, rule_main), read_with(image, pick)
             if same(a) != same(b):
                 s = score(drawn(a), drawn(b))
                 changed.append(

@@ -802,6 +802,17 @@ def test_map_ink_in_a_shadow_biting_into_the_sheet_is_kept(radius: int, light: f
     assert _counts(reading) == _counts(read_sketch(_white(_bite_map)))
 
 
+def test_clean_black_ink_under_uneven_light_is_kept_on_the_dark_side() -> None:
+    """Pure black strokes on paper shaded from 65% on the left to full on the right, no noise."""
+
+    def ramp(page: np.ndarray) -> None:
+        page[:] = (page * np.linspace(0.65, 1.0, page.shape[1])).astype(np.uint8)
+
+    reading = read_sketch(_white(_map(True), ramp))
+    assert _counts(reading) == _counts(read_sketch(_white(_map(True))))
+    assert min(p[0] for w in reading.walls for p in (w.a, w.b)) < 19.0  # the frame's left edge
+
+
 def test_a_map_without_a_frame_on_a_white_page_keeps_everything() -> None:
     reading = read_sketch(_white(_warehouse))
     assert reading.pixels.sheet is None and reading.pixels.outside == []

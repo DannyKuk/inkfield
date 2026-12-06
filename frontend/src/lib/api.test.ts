@@ -121,6 +121,13 @@ test("getCheck, getPlaytest and getScene read the run's results", async () => {
   ]);
 });
 
+test("getLeftOut returns the list of left-out ink", async () => {
+  const left_out = [{ kind: "specks", box: [1, 2, 0.5, 0.5] }];
+  const { api, fetchMock } = stubApi(() => json({ left_out }));
+  expect(await api.getLeftOut("abc123")).toEqual(left_out);
+  expect(fetchMock.mock.calls[0][0]).toBe("http://api.test/runs/abc123/left-out");
+});
+
 test("checkLayout posts the layout as JSON to /check", async () => {
   const check = { passed: true, rules: [] };
   const { api, fetchMock } = stubApi(() => json(check));

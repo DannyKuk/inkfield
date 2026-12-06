@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
+import type { LeftOutInk } from "@/lib/api";
 import { CoverShape, MARKERS, MarkerGlyph, WALL_M, WallLine, pointsAttr } from "@/components/map-shapes";
 import {
   click,
@@ -89,6 +90,51 @@ function Highlight({ item, d, radius, tone }: { item: Item; d: Draft; radius: nu
   }
 }
 
+export const LEFT_OUT_LABELS: Record<string, string> = {
+  specks: "left out: pen dots",
+  note: "left out: note",
+};
+const LEFT_OUT_OTHER = "left out";
+const LEFT_OUT_PAD_M = 0.3; // a pen dot is a few pixels: its box is drawn this much larger
+
+/** Greyed boxes round the ink the reader left off the map; the first box of each kind carries its label. */
+function LeftOutLayer({ ink, fontSize, size }: { ink: readonly LeftOutInk[]; fontSize: number; size: [number, number] }) {
+  const labelled = new Set<string>();
+  return (
+    <g data-testid="left-out" pointerEvents="none">
+      {ink.map((item, i) => {
+        const [x, y, w, h] = item.box;
+        const text = LEFT_OUT_LABELS[item.kind] ?? LEFT_OUT_OTHER;
+        const first = !labelled.has(item.kind);
+        labelled.add(item.kind);
+        const top = y - LEFT_OUT_PAD_M;
+        // Above the box; below it when the box is at the top edge of the map.
+        const above = top - fontSize * 0.3 >= fontSize;
+        const labelY = above ? top - fontSize * 0.3 : y + h + LEFT_OUT_PAD_M + fontSize;
+        const labelX = Math.min(Math.max(x - LEFT_OUT_PAD_M, 0.2), Math.max(0.2, size[0] - text.length * fontSize * 0.6));
+        return (
+          <g key={`${item.kind}-${i}`} data-kind={item.kind} aria-label={text}>
+            <rect
+              x={x - LEFT_OUT_PAD_M}
+              y={top}
+              width={w + 2 * LEFT_OUT_PAD_M}
+              height={h + 2 * LEFT_OUT_PAD_M}
+              strokeWidth={0.15}
+              strokeDasharray="0.5 0.4"
+              className="fill-muted-foreground/15 stroke-muted-foreground"
+            />
+            {first && (
+              <text x={labelX} y={labelY} fontSize={fontSize} className="fill-muted-foreground">
+                {text}
+              </text>
+            )}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
 /** The map as an SVG the tools draw on: pointer input goes through the editor state, zoom and pan through the viewport. */
 export function EditorCanvas({
   state,
@@ -97,9 +143,12 @@ export function EditorCanvas({
   onViewport,
   onCursor,
   photo,
+  leftOut = [],
 }: {
   /** A picture drawn under the map, stretched over the whole of it. */
   photo?: { url: string; opacity: number };
+  /** Ink the reader left off the map, drawn greyed; it cannot be picked, moved or erased. */
+  leftOut?: readonly LeftOutInk[];
   state: EditorState;
   onState: (next: EditorState) => void;
   viewport: Viewport;
@@ -355,6 +404,8 @@ export function EditorCanvas({
           )}
           <rect width={size[0]} height={size[1]} fill="url(#editor-grid)" pointerEvents="none" />
           <rect width={size[0]} height={size[1]} className="fill-none stroke-border" strokeWidth={0.2} pointerEvents="none" />
+
+          {leftOut.length > 0 && <LeftOutLayer ink={leftOut} fontSize={unit / 70} size={size} />}
 
           <g pointerEvents="none">
             {d.covers.map((c, i) => (

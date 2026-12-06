@@ -6,6 +6,7 @@ import { MapEditor } from "@/components/map-editor";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { createApi, type RunEvent } from "@/lib/api";
 import { newestVersion } from "@/lib/map-2d";
+import { useLeftOut } from "@/lib/use-left-out";
 import { deriveTimeline } from "@/lib/run-stages";
 import type { RunResults } from "@/lib/use-run-results";
 
@@ -36,6 +37,7 @@ export function EditTakeover({
   onSaved?: () => void;
 }) {
   const timeline = useMemo(() => deriveTimeline(events), [events]);
+  const leftOut = useLeftOut(runId, baseUrl);
   const data = results.layout.data;
   if (!data) return null;
   const api = createApi({ baseUrl });
@@ -59,6 +61,7 @@ export function EditTakeover({
         layout={data.layout}
         baseUrl={baseUrl}
         photoUrl={api.sketchUrl(runId)}
+        leftOut={leftOut}
         onCancel={onClose}
         restart={!!timeline.error || !!timeline.stoppedAs}
         lockReason={saveLock}

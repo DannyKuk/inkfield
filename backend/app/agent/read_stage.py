@@ -95,6 +95,7 @@ class ReadResult:
     memo: dict[str, Any]  # Jev's answers, kept in the state
     cost_usd: float  # spent on this pass
     again: bool = False  # Jev was asked: store its answers and cost, then read again
+    markers: tuple[int, ...] = ()  # cutouts read as A, B and X so far; none before they are picked
 
 
 class _Pass:
@@ -122,6 +123,9 @@ class _Pass:
             self._client = self._make_client()
             self._spent_before = self._client.ledger.spent if self._client.ledger else 0.0
         return self._client
+
+    def marked(self) -> tuple[int, ...]:
+        return tuple(self.at.values()) if self.at else ()
 
     def spent(self) -> float:
         if self._client is None or self._client.ledger is None:
@@ -528,8 +532,9 @@ def read_upload(
     for phase in PHASES:
         question = phase(p)
         if p.called:
-            return ReadResult(None, None, p.memo, p.spent(), again=True)
+            return ReadResult(None, None, p.memo, p.spent(), True, p.marked())
         if question is not None:
-            return ReadResult(question, None, p.memo, p.spent())
+            return ReadResult(question, None, p.memo, p.spent(), False, p.marked())
     assert p.layout is not None
-    return ReadResult(None, p.layout.model_dump(mode="json"), p.memo, p.spent())
+    layout = p.layout.model_dump(mode="json")
+    return ReadResult(None, layout, p.memo, p.spent(), False, p.marked())

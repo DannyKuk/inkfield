@@ -19,7 +19,13 @@ from app.evals.results import RESULTS_PATH, read_results
 
 EVALS_DIR = RESULTS_PATH.parent
 OUT_FILES = ("overview.md", "overview-fix-agent.svg", "overview-sketch-reading.svg")
-ARM_NAMES = {"random": "Random", "claude-haiku-5-5": "Haiku 5.5", "openai/gpt-6-luna": "Luna"}
+ARM_NAMES = {
+    "random": "Random",
+    "claude-haiku-5-5": "Haiku 5.5",
+    "openai/gpt-6-luna": "Luna",
+    "qwen/qwen4-35b-a3b@low": "Qwen 4 low",
+}
+NUMBER_WORDS = {3: "three", 4: "four", 5: "five"}
 INK, MUTED, GRID, BLUE, RED, GREY = "#24292f", "#57606a", "#d0d7de", "#0969da", "#cf222e", "#8c959f"
 FONT = 'font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif"'
 FALLBACK_F1_BAR = 0.9
@@ -38,6 +44,10 @@ Row = dict[str, Any]
 
 def arm_name(arm: str) -> str:
     return ARM_NAMES.get(arm, arm)
+
+
+def _join(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
 
 def _runs(rows: list[Row]) -> dict[str, list[Row]]:
@@ -279,26 +289,36 @@ class FixAgent:
             return ""
         beat = [a for a in self.models if self.gap_ok(a)]
         rnd = self.met.get("random", 0)
-        names = " and ".join(arm_name(a) for a in beat)
         if not beat:
             return f"No model beat random fixes yet ({rnd} of {self.n} for random)."
         mets = {self.met[a] for a in beat}
-        both = (
+        met_txt = (
             f"{mets.pop()} of {self.n}"
             if len(mets) == 1
-            else " and ".join(f"{self.met[a]} of {self.n}" for a in beat)
+            else _join([f"{self.met[a]}" for a in beat]) + f" of {self.n}"
         )
-        both_word = "both " if len(beat) > 1 else ""
-        s = f"{names} {both_word}beat random fixes ({both} against {rnd} of {self.n})"
+        count = len(beat)
+        every = (
+            f"all {NUMBER_WORDS.get(count, count)} " if count > 2 else "both " if count == 2 else ""
+        )
+        names = _join([arm_name(a) for a in beat])
+        s = f"{names} {every}beat random fixes ({met_txt} against {rnd} of {self.n})"
         cheap = [a for a in beat if self.cost_ok(a)]
         dear = [a for a in beat if not self.cost_ok(a)]
         if cheap:
-            req = [self.requests[a] for a in beat]
-            few = min(beat, key=lambda a: self.requests[a])
-            half = len(beat) > 1 and max(req) > 0 and min(req) <= 0.6 * max(req)
-            s += f"; {' and '.join(arm_name(a) for a in cheap)} does it at lower change cost"
-            if half and few in cheap:
-                s += f" and about half the requests ({min(req):,} against {max(req):,})"
+            verb = "does" if len(cheap) == 1 else "do"
+            s += f"; {_join([arm_name(a) for a in cheap])} {verb} it at lower change cost"
+            most = max(beat, key=lambda a: self.requests[a])
+            half = [
+                a for a in cheap if len(beat) > 1 and self.requests[a] <= 0.6 * self.requests[most]
+            ]
+            if half:
+                verb = "does" if len(half) == 1 else "do"
+                counts = _join([f"{self.requests[a]:,}" for a in half])
+                s += (
+                    f"; {_join([arm_name(a) for a in half])} {verb} it with about half the "
+                    f"requests of {arm_name(most)} ({counts} against {self.requests[most]:,})"
+                )
         elif dear:
             s += "; none stays within random's change cost"
         return s

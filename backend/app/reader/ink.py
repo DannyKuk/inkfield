@@ -7,6 +7,7 @@ from skimage.morphology import skeletonize
 
 MIN_INK_CONTRAST = 25.0  # grey levels a pixel must be darker than the paper around it
 FAINT_RATIO = 0.75  # share of the ink threshold; paper noise stays below it
+UNIFORM_INK = 20.0  # grey levels: candidates spread less than this are one ink, nothing to split
 SPECK_PENS = 4.0  # long side in pen widths: pen dots measure at most 2.8, the smallest drawing 6.9
 
 
@@ -31,13 +32,15 @@ def load_image(path, max_side: int = 1500) -> np.ndarray:
         return np.asarray(im)
 
 
-def otsu(values: np.ndarray) -> float:
+def otsu(values: np.ndarray, grey: np.ndarray | None = None) -> float:
+    """Otsu's split of `values`; the contrast floor when they, or their `grey`, are one ink."""
     hist, edges = np.histogram(values, bins=256)
     p = hist / hist.sum()
     omega, mu = np.cumsum(p), np.cumsum(p * edges[:-1])
     with np.errstate(divide="ignore", invalid="ignore"):
         sb = (mu[-1] * omega - mu) ** 2 / (omega * (1 - omega))
-    if np.all(np.isnan(sb)) or np.ptp(values) < 20:  # clean digital drawing: ink is uniform
+    uniform = np.ptp(values) < UNIFORM_INK or (grey is not None and np.ptp(grey) < UNIFORM_INK)
+    if np.all(np.isnan(sb)) or uniform:  # clean digital drawing; uneven light spreads its contrast
         return MIN_INK_CONTRAST
     return float(edges[np.nanargmax(sb)])
 
@@ -83,8 +86,10 @@ def ink_layers(
     gray = to_gray(image)
     background = ndimage.gaussian_filter(ndimage.maximum_filter(gray, size=15), sigma=20)
     diff = background - gray
-    candidates = diff[diff > 5] if leave_out is None else diff[(diff > 5) & ~leave_out]
-    thr = max(MIN_INK_CONTRAST, otsu(candidates) if candidates.size > 100 else MIN_INK_CONTRAST)
+    keep = diff > 5 if leave_out is None else (diff > 5) & ~leave_out
+    candidates = diff[keep]
+    few = candidates.size <= 100
+    thr = MIN_INK_CONTRAST if few else max(MIN_INK_CONTRAST, otsu(candidates, gray[keep]))
     mask = drop_thick(diff > thr)
     return drop_small(mask, speck_px(mask.shape[1])), diff > FAINT_RATIO * thr
 

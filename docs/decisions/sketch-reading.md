@@ -254,6 +254,6 @@ Three mechanisms:
 
 **Fix:** the guard also fires when the candidate pixels' own grey spreads less than the same 20 levels: one ink colour, nothing to split, so the threshold is the contrast floor (25). No new number.
 
-**Result** (replay, $0): over the 48 eval sketches, 4 samples and 12 injection sketches, only these two change (thresholds, ink and faint pixels identical on the other 62). Code arm: `bunker-digital` wall 0.71 → 1.00, cover 0.67 → 1.00, markers 1 → 3 of 3; `rooms-digital` wall 0.55 → 0.95, cover 0.57 → 0.89, markers 2 → 3 of 3 (what is left is its B, read as a cover and a wall without the letter question). Injection replay unchanged.
+**Result** (replay): over the 48 eval sketches, 4 samples and 12 injection sketches, only these two change (thresholds, ink and faint pixels identical on the other 62). Code arm: `bunker-digital` wall 0.71 → 1.00, cover 0.67 → 1.00, markers 1 → 3 of 3; `rooms-digital` wall 0.55 → 0.95, cover 0.57 → 0.89, markers 2 → 3 of 3 (what is left is its B, read as a cover and a wall without the letter question). Code + Jev: count check failed → wall 1.00, cover 1.00, markers 3 of 3 on both; their 2 Jev requests were recorded again ($0.00044). Injection replay unchanged.
 
 **Limit:** only one ink colour is covered. A grey pen, or black ink with soft edges, under strong uneven light still has a contrast spread that Otsu can split, because the contrast is measured against the paper and not as a share of it. Measuring it as a share would move every threshold, so it would need its own rule.

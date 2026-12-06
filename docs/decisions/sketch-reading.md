@@ -270,6 +270,7 @@ The rule:
 
 - Main opened `slabs-paper`'s 10x2 m cover with a threshold only 0.2 levels higher, from a single 3 px pen line. It also broke walls on `arena-paper`, and on `bunker-paper` all five strokes broke 2 walls and both covers.
 - Against the held threshold, the rule adds one short wall in 7 of 134 generated cases, and the cutout count changes in 1.
+- Photo side effect: on `03-rooms-paper` with a marker scribble the rule drops the threshold to 44.5, below the plain sketch's 47.3 (main: 56.4). Against the held threshold that reading has 3 extra walls or covers and 1 extra cutout (main: 1 extra, no extra cutout). No other photo case does worse than main: of the 124 photo cases, 19 have extras with the rule and 20 on main.
 - The written note on `lanes-paper-approve` no longer moves the first pass (53.1 → 46.9). #722's band already gave the right final reading.
 - It costs 15 to 40 ms per ink pass, plus about 5 to 15 ms to find the sheet.
 

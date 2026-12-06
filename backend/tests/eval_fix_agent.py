@@ -207,8 +207,8 @@ class Faults:
 
     @property
     def asked_again(self) -> int:
-        """Requests beyond one per reply: a plain reply asked again with the schema."""
-        return max(len(self.seconds) - self.tool_turns - self.answers, 0)
+        """Requests beyond one per reply or error: a plain reply asked again with the schema."""
+        return max(len(self.seconds) - self.tool_turns - self.answers - self.request_errors, 0)
 
     @property
     def all_failed(self) -> bool:
@@ -239,6 +239,25 @@ class _Counting:
         return reply
 
 
+_RANGE_ERRORS = ("less_than", "less_than_equal", "greater_than", "greater_than_equal")
+
+
+def is_input_shape(err: ActionRefused, raw: Any) -> bool:
+    """True when the action list is the wrong shape; False when a value is outside a limit."""
+    cause = err.__cause__
+    if not isinstance(cause, ValidationError):  # no action key, unknown or wrong-round kind
+        return not (isinstance(raw, list) and str(err).startswith("a proposal is 1 to"))
+    first = cause.errors()[0]
+    kind = first["type"]
+    if kind in _RANGE_ERRORS:
+        return False
+    if kind in ("too_long", "too_short"):  # a list's size is a limit; a point's size is a shape
+        return first.get("ctx", {}).get("field_type") == "Tuple"
+    if kind == "value_error":  # the validators: how a shape is given, or its size
+        return first["msg"].removeprefix("Value error, ").startswith("give ")
+    return True
+
+
 @contextmanager
 def counting_faults(faults: Faults) -> Iterator[None]:
     """Counts, inside the proposer, the faults the ledger does not hold."""
@@ -258,10 +277,8 @@ def counting_faults(faults: Faults) -> Iterator[None]:
     def parse(round_no: int, raw: Any) -> Any:
         try:
             return real_parse(round_no, raw)
-        except ActionRefused as err:  # a schema type check; a limit is a `value_error`
-            cause = err.__cause__
-            if isinstance(cause, ValidationError) and cause.errors()[0]["type"] != "value_error":
-                faults.tool_input_refusals += 1
+        except ActionRefused as err:
+            faults.tool_input_refusals += is_input_shape(err, raw)
             raise
 
     def check(round_no: int, layout: Any, answer: Any) -> Any:
@@ -272,9 +289,10 @@ def counting_faults(faults: Faults) -> Iterator[None]:
         faults.declined_answers += not unreadable and not _as_dict(answer).get("proposals")
         return out
 
-    def test(self: Any, proposals: Any, *args: Any, **kw: Any) -> Any:
-        why = real_test(self, proposals, *args, **kw)
-        faults.dropped_proposals += sum(1 for w in why if w)  # the rules refuse it when played
+    def test(self: Any, proposals: Any, on_progress: Any = None, exact: bool = False) -> Any:
+        why = real_test(self, proposals, on_progress, exact)
+        if not exact:  # exact: code's own fillers, not the model's proposals
+            faults.dropped_proposals += sum(1 for w in why if w)  # refused when played
         return why
 
     propose.bind_tools, propose._run_tool, propose.check_answer = bind, tool, check  # type: ignore[assignment]

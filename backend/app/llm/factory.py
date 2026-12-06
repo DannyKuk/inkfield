@@ -240,6 +240,11 @@ def make_llm(
                     api_key="lm-studio",  # LM Studio ignores the key
                     use_responses_api=False,
                     max_retries=0,
+                    **(
+                        {"extra_body": {"reasoning_effort": s.lmstudio_reasoning_effort}}
+                        if s.lmstudio_reasoning_effort
+                        else {}
+                    ),
                 )
             )
         case _:

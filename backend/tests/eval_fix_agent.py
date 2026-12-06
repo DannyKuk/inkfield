@@ -12,12 +12,13 @@ import argparse
 import datetime
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import time
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
-from dataclasses import dataclass
+from contextlib import closing, contextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +34,7 @@ from app.evals.fix_stats import (
     shared_cost,
 )
 from app.evals.results import PROVIDERS, append_result, default_run_id
+from app.fixes import propose
 from app.llm.recording import Cassette, ReplayMiss, requests_sent
 from app.llm.usage import usage_report
 from app.prompts import load_prompt
@@ -90,14 +92,20 @@ CASES = (
 )
 
 
+EFFORTS = ("low", "high", "none")  # LM Studio's reasoning effort, sent in each request
+
+
 @dataclass(frozen=True)
 class Arm:
     provider: str | None  # None: the random proposer
     model: str | None
+    effort: str | None = None  # a local model's reasoning effort; part of the arm's name
 
     @property
     def label(self) -> str:
-        return self.model or "random"
+        if self.model is None:
+            return "random"
+        return f"{self.model}@{self.effort}" if self.effort else self.model
 
     @property
     def random(self) -> bool:
@@ -108,7 +116,8 @@ RANDOM = Arm(None, None)
 
 
 def parse_arm(text: str) -> Arm:
-    """`random`, `luna`, `haiku`, or `<provider>:<model>` (e.g. `lmstudio:gpt-oss-20b`)."""
+    """`random`, `luna`, `haiku`, or `<provider>:<model>[@low|@high|@none]` (e.g.
+    `lmstudio:gpt-oss-20b@low`; the effort is for lmstudio only)."""
     if text == "random":
         return RANDOM
     if text in SHORT:
@@ -116,9 +125,12 @@ def parse_arm(text: str) -> Arm:
     provider, _, model = text.partition(":")
     if provider == "claude-cli":
         raise ValueError("claude-cli cannot call the check tools: not an arm")
+    model, _, effort = model.partition("@")
     if provider not in PROVIDERS or not model:
         raise ValueError(f"arm {text!r}: use random, luna, haiku or <provider>:<model>")
-    return Arm(provider, model)
+    if effort and (provider != "lmstudio" or effort not in EFFORTS):
+        raise ValueError(f"arm {text!r}: only lmstudio takes @{'|@'.join(EFFORTS)}")
+    return Arm(provider, model, effort or None)
 
 
 def proposer_seed(case: MapCase, repeat: int) -> int:
@@ -144,6 +156,7 @@ class Run:
     seconds: float
     sent: int = 0  # requests that left the machine (any answer)
     paid: float = 0.0  # the ledger's whole spend of a run that sent one, replayed requests included
+    faults: Faults | None = None  # a local model's request statistics
 
     @property
     def live(self) -> bool:
@@ -162,6 +175,82 @@ class Skip:
 
 
 Outcome = Run | Skip
+
+
+@dataclass
+class Faults:
+    """What a local model's requests did: faults counted as the proposer meets them, timings and
+    tokens read from the run's ledger."""
+
+    malformed_tool_calls: int = 0  # a tool call the reply could not carry out (bad JSON, no tool)
+    tool_errors: int = 0  # a tool answered `error:` (wrong input shape, a point inside a wall)
+    unreadable_answers: int = 0  # the final answer is no JSON object with a list of proposals
+    refused_proposals: int = 0  # proposals the rules refused or the checks dropped
+    empty_answers: int = 0  # answers that kept no proposal
+    request_errors: int = 0  # requests that raised
+    seconds: list[float] = field(default_factory=list)  # per request
+    largest_prompt: int = 0
+    largest_request: int = 0  # prompt plus answer tokens of one request
+
+    @property
+    def seconds_mean(self) -> float:
+        return sum(self.seconds) / len(self.seconds) if self.seconds else 0.0
+
+    @property
+    def seconds_max(self) -> float:
+        return max(self.seconds, default=0.0)
+
+
+class _Counting:
+    """Wraps a bound model: counts the tool calls a reply failed to carry."""
+
+    def __init__(self, bound: Any, faults: Faults) -> None:
+        self.bound, self.faults = bound, faults
+
+    def invoke(self, messages: Any) -> Any:
+        reply = self.bound.invoke(messages)
+        self.faults.malformed_tool_calls += len(getattr(reply, "invalid_tool_calls", None) or [])
+        return reply
+
+
+@contextmanager
+def counting_faults(faults: Faults) -> Iterator[None]:
+    """Counts, inside the proposer, the faults the ledger does not hold."""
+    real = (propose.bind_tools, propose._run_tool, propose.check_answer)
+
+    def bind(llm: Any, tools: Any, **kw: Any) -> _Counting:
+        return _Counting(real[0](llm, tools, **kw), faults)
+
+    def tool(tools: Any, call: Any) -> Any:
+        out = real[1](tools, call)
+        faults.tool_errors += str(out.content).startswith("error:")
+        return out
+
+    def check(round_no: int, layout: Any, answer: Any) -> Any:
+        out = real[2](round_no, layout, answer)
+        faults.unreadable_answers += not out.proposals and not out.diagnosis and bool(out.notes)
+        faults.refused_proposals += len(out.refusals) + len(out.dropped)
+        faults.empty_answers += not out.proposals
+        return out
+
+    propose.bind_tools, propose._run_tool, propose.check_answer = bind, tool, check  # type: ignore[assignment]
+    try:
+        yield
+    finally:
+        propose.bind_tools, propose._run_tool, propose.check_answer = real  # type: ignore[assignment]
+
+
+def read_ledger(settings: Settings, faults: Faults) -> None:
+    """Adds the run's requests (seconds, tokens, errors) from its ledger to `faults`."""
+    with closing(sqlite3.connect(settings.runs_dir / RUNS_DB)) as db:
+        rows = db.execute(
+            "SELECT seconds, prompt_tokens, completion_tokens, error FROM calls ORDER BY id"
+        ).fetchall()
+    for seconds, prompt, completion, error in rows:
+        faults.seconds.append(seconds)
+        faults.largest_prompt = max(faults.largest_prompt, prompt)
+        faults.largest_request = max(faults.largest_request, prompt + completion)
+        faults.request_errors += error is not None
 
 
 @contextmanager
@@ -206,6 +295,8 @@ def settings_for(arm: Arm, case: MapCase, repeat: int, recordings: Path, live: b
     }
     if arm.provider:
         update |= {"llm_provider": arm.provider, "model": arm.model}
+    if arm.effort:
+        update["lmstudio_reasoning_effort"] = arm.effort
     if live:
         return Settings(model_mode="record_missing", **update)
     return replay_settings(**update)
@@ -228,6 +319,7 @@ def one_run(
     layout = json.loads(case.path.read_text())
     settings = settings_for(arm, case, repeat, recordings, live)
     misses: list[str] = []
+    faults = Faults()
     before, started = requests_sent(), time.monotonic()
 
     def spend() -> dict[str, Any]:  # read after the run, so a run that broke still counts
@@ -235,7 +327,7 @@ def one_run(
         return {"sent": sent, "paid": ledger_spend(settings) if sent else 0.0}
 
     try:
-        with no_blender(), noting_misses(misses):
+        with no_blender(), noting_misses(misses), counting_faults(faults):
             done = fix_run(layout, settings, games=games, record_games=record_games)
     except Exception as error:
         if misses:
@@ -247,7 +339,11 @@ def one_run(
         return Skip(case, arm, repeat, "not recorded", **spend())
     if done.status != RunStatus.DONE:
         return Skip(case, arm, repeat, f"run ended {done.status}", failed=True, **spend())
-    return run_of(case, arm, repeat, done, seconds, **spend())
+    run = run_of(case, arm, repeat, done, seconds, **spend())
+    if arm.provider == "lmstudio":
+        read_ledger(settings, faults)
+        run.faults = faults
+    return run
 
 
 def run_of(
@@ -324,10 +420,19 @@ def describe(o: Outcome) -> str:
     if isinstance(o, Skip):
         return f"{head}: skipped, {o.why}"
     met = "goal met" if o.goal_met else "goal not met"
-    return (
+    line = (
         f"{head}: {met}, {o.rounds} rounds, {o.requests} requests, cost {o.change_cost}, "
         f"${o.spend:.4f}, {o.cached} cached tokens, {o.seconds}s"
     )
+    if f := o.faults:
+        line += (
+            f"; per request {f.seconds_mean:.1f}s mean, {f.seconds_max:.1f}s max, largest "
+            f"{f.largest_request} tokens; malformed tool calls {f.malformed_tool_calls}, tool "
+            f"errors {f.tool_errors}, unreadable answers {f.unreadable_answers}, refused "
+            f"proposals {f.refused_proposals}, empty answers {f.empty_answers}, request errors "
+            f"{f.request_errors}"
+        )
+    return line
 
 
 # --- the log -----------------------------------------------------------------------------
@@ -367,6 +472,22 @@ def run_rows(o: Outcome, run_id: str, sha: str, flags: str) -> list[dict[str, An
         ("cached_tokens", o.cached, "tokens"),
         ("seconds", o.seconds, "s"),
     ]
+    if f := o.faults:
+        rows += [
+            ("malformed_tool_calls", f.malformed_tool_calls, "calls"),
+            ("tool_errors", f.tool_errors, "calls"),
+            ("unreadable_answers", f.unreadable_answers, "answers"),
+            ("refused_proposals", f.refused_proposals, "proposals"),
+            ("empty_answers", f.empty_answers, "answers"),
+            ("request_errors", f.request_errors, "requests"),
+            ("largest_prompt_tokens", f.largest_prompt, "tokens"),
+            ("largest_request_tokens", f.largest_request, "tokens"),
+        ]
+        if o.live:  # a replay's seconds are not the model's
+            rows += [
+                ("seconds_per_request_mean", round(f.seconds_mean, 1), "s"),
+                ("seconds_per_request_max", round(f.seconds_max, 1), "s"),
+            ]
     out = []
     for metric, value, unit in rows:
         row = {**base, "metric": metric, "value": value, "unit": unit}
@@ -597,7 +718,7 @@ def main(argv: list[str] | None = None) -> int:
         "--arms",
         nargs="+",
         default=["random", "haiku", "luna"],
-        help="random, luna, haiku or <provider>:<model> (e.g. lmstudio:<model>)",
+        help="random, luna, haiku or <provider>:<model>[@low|@high|@none]",
     )
     ap.add_argument("--maps", nargs="+", help="map names (default: all)")
     ap.add_argument("--repeats", type=int, default=REPEATS)

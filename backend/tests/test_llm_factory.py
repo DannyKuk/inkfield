@@ -83,6 +83,16 @@ def _capturing_client(bodies: list[dict], content: str) -> httpx.Client:
     return httpx.Client(transport=httpx.MockTransport(handle))
 
 
+def test_lmstudio_sends_the_reasoning_effort_only_when_set():
+    bodies: list[dict] = []
+    client = _capturing_client(bodies, "ok")
+    for effort in ("low", "high", "none", None):
+        cfg = settings(llm_provider="lmstudio", lmstudio_reasoning_effort=effort)
+        make_llm(cfg, http_client=client, ledger=None, max_tokens=8192).invoke([HumanMessage("q")])
+    assert [b.get("reasoning_effort") for b in bodies] == ["low", "high", "none", None]
+    assert bodies[0]["model"] == "openai/gpt-6-luna" and 8192 in bodies[0].values()
+
+
 def test_openrouter_structured_and_tools_are_strict():
     bodies: list[dict] = []
     llm = make_llm(settings(), http_client=_capturing_client(bodies, '{"note": "ok"}'), ledger=None)

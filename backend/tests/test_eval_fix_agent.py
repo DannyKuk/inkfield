@@ -82,6 +82,63 @@ def test_arms_are_chosen_by_provider_and_model():
             ev.parse_arm(bad)
 
 
+def test_a_local_arm_can_name_its_reasoning_effort_and_sends_it_in_the_settings(tmp_path):
+    low = ev.parse_arm("lmstudio:qwen/qwen4-35b-a3b@low")
+    assert (low.provider, low.model, low.effort) == ("lmstudio", "qwen/qwen4-35b-a3b", "low")
+    assert low.label == "qwen/qwen4-35b-a3b@low"
+    assert ev.parse_arm("lmstudio:qwen/qwen4-35b-a3b").label == "qwen/qwen4-35b-a3b"
+    for bad in ("lmstudio:m@loud", "openrouter:m@low", "luna@low"):
+        with pytest.raises(ValueError):
+            ev.parse_arm(bad)
+    cfg = ev.settings_for(low, X_NEAR_B, 1, tmp_path, live=False)
+    assert (cfg.llm_provider, cfg.model, cfg.lmstudio_reasoning_effort) == (
+        "lmstudio", "qwen/qwen4-35b-a3b", "low"
+    )  # fmt: skip
+    assert (
+        ev.settings_for(LUNA, X_NEAR_B, 1, tmp_path, live=False).lmstudio_reasoning_effort is None
+    )
+
+
+def test_faults_are_counted_from_the_proposers_own_steps_and_logged_for_a_local_run(tmp_path):
+    from app.fixes import propose
+
+    real_bind = propose.bind_tools
+    faults = ev.Faults()
+    with ev.counting_faults(faults):
+        bound = propose.bind_tools(_FakeLlm(), [])
+        bound.invoke([])
+        bound.invoke([])
+        propose._run_tool({}, {"id": "1", "name": "nope"})
+        propose._run_tool({}, {"id": "2", "name": "nope"})
+        out = propose.check_answer(1, {"outline": []}, "not json")
+    assert (faults.malformed_tool_calls, faults.tool_errors) == (2, 2)
+    assert (faults.unreadable_answers, faults.empty_answers) == (1, 1) and out.proposals == []
+    assert propose.bind_tools is real_bind  # put back after the run
+    faults.seconds, faults.largest_request = [10.0, 30.0], 9000
+    local = ev.parse_arm("lmstudio:m@low")
+    run = ev.Run(X_NEAR_B, local, 1, True, 6.0, 2, 12, 0.0, 0, 3.0, sent=2, faults=faults)
+    mine = {r["metric"]: r["value"] for r in ev.run_rows(run, "r1", "abc1234", "")}
+    assert (mine["malformed_tool_calls"], mine["largest_request_tokens"]) == (2, 9000)
+    assert (mine["seconds_per_request_mean"], mine["seconds_per_request_max"]) == (20.0, 30.0)
+    replay = ev.Run(X_NEAR_B, local, 1, True, 6.0, 2, 12, 0.0, 0, 3.0, faults=faults)
+    assert "seconds_per_request_mean" not in {
+        r["metric"] for r in ev.run_rows(replay, "r1", "abc1234", "")
+    }
+
+
+class _FakeLlm:
+    """A bound model that answers with two tool calls it could not read."""
+
+    def bind_tools(self, tools, **kwargs):
+        return self
+
+    def invoke(self, messages):
+        from langchain_core.messages import AIMessage
+
+        bad = {"name": "rule_check", "args": "{", "id": "1", "error": "bad json"}
+        return AIMessage(content="", invalid_tool_calls=[bad, {**bad, "id": "2"}])
+
+
 def test_the_proposer_seed_is_10000_per_case_plus_1000_per_repeat():
     assert ev.proposer_seed(X_NEAR_B, 2) == 32_000
     assert [c.number for c in ev.CASES] == list(range(1, len(ev.CASES) + 1))

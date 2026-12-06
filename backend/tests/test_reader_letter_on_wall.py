@@ -77,3 +77,23 @@ def test_a_b_pressed_on_a_side_wall_by_its_bowls_is_still_only_its_stem() -> Non
     """Known limit: the wall's cut splits the bowls into hooks, so the stem is the only mark."""
     row = measure("B, stem lifted", "right", 1.0, 3, False)
     assert row.marks == 1 and not row.whole
+
+
+@pytest.mark.parametrize("pen", [3, 5])
+@pytest.mark.parametrize("attached", [True, False])
+def test_a_long_stroke_reaching_under_a_corner_is_no_lifted_stroke(pen, attached) -> None:
+    """A 115 px stub ending under a corner's arm is judged on its whole length, not the bit
+    near the corner: the corner stays wall and the stub keeps its length."""
+    d = pen - 1
+    corner = [[(700, 564), (700, 500), (760, 500)]]
+    walls = [[(500, 564 + d), (960, 564 + d)]]
+    if attached:  # coming off a side wall: a piece of the same part
+        walls.append([(830, 350), (830, 564 + d)])
+        stub = [[(830, 518), (720, 518)]]
+    else:
+        stub = [[(835, 518), (720, 518)]]
+    base = _canvas(False)
+    shape = base.shape[:2]
+    reading = read_sketch(_page(base, _ink(corner + stub, pen, shape), _ink(walls, pen, shape)))
+    assert not [c for c in reading.cutouts if c.read_as == "marker"]
+    assert len(reading.walls) == (12 if attached else 9)

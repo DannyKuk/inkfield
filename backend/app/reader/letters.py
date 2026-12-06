@@ -29,6 +29,7 @@ LETTER_ENDS = (3, 6)  # free stroke ends of a letter without a loop (X); more is
 LIFTED_ROOMY = 0.5  # with a lifted stroke inside, a loop up to this share of the box (an A's legs)
 
 Pixel = tuple[int, int]  # (row, col)
+Box = tuple[int, int, int, int]  # x, y, w, h
 
 
 def _pieces(path: list[Pixel], eps: float) -> list[list[Pixel]]:
@@ -119,15 +120,19 @@ def _box_part(mask: np.ndarray) -> Part:
     return Part(mask, x, y, int(xs.max()) - x + 1, int(ys.max()) - y + 1)
 
 
-def _lifted(piece: np.ndarray, strokes: list[np.ndarray]) -> np.ndarray:
+def _meets(a: Box, b: Box) -> bool:
+    """Whether two boxes (x, y, w, h) overlap."""
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+
+
+def _box(p: Part) -> Box:
+    return (p.x, p.y, p.w, p.h)
+
+
+def _lifted(piece: Part, strokes: list[Part]) -> list[Part]:
     """The strokes that would join the piece as a letter's lifted stroke (a B's stem)."""
-    big = _box_part(piece)
-    found = np.zeros(piece.shape, bool)
-    for stroke in strokes:
-        small = _box_part(stroke)
-        if max(small.w, small.h) <= max(big.w, big.h) and piece_gap(small, big) is not None:
-            found |= stroke
-    return found
+    size = max(piece.w, piece.h)
+    return [s for s in strokes if max(s.w, s.h) <= size and piece_gap(s, piece) is not None]
 
 
 def letter(
@@ -183,27 +188,36 @@ def _letters_at(
     mask, others, found_runs, half, run_min, width, eps, marker_limit
 ) -> list[np.ndarray]:
     """The letters among the ink, one mask each, when walls are the runs of at least `run_min`
-    px. `others` is the ink of small parts nearby, which may be a letter's lifted strokes."""
+    px. `others` are the small parts nearby, whole in `mask`'s frame: maybe lifted strokes."""
     runs, directions = _wall_runs(found_runs, mask.shape, run_min)
     found: list[np.ndarray] = []
     if not directions:
         return found
     off = (mask & ~_grow(runs > 0, half + CUT_PX)).astype(np.uint8)
     n, labels, stats, _ = cv2.connectedComponentsWithStats(off, connectivity=8)
-    _, other_labels = cv2.connectedComponents(others.astype(np.uint8), connectivity=8)
+    boxes = [tuple(int(v) for v in s[:4]) for s in stats]
     pad = 2 * (half + CUT_PX + 4)
     for i in range(1, n):
-        x, y, w, h, area = stats[i]
+        x, y, w, h = boxes[i]
         if not LETTER_MIN * width <= max(w, h) < CUTOUT_MAX * width:
             continue
-        wy0, wx0 = max(0, y - pad), max(0, x - pad)
-        window = np.s_[wy0 : y + h + pad, wx0 : x + w + pad]
+        meet = [j for j in range(1, n) if j != i and _meets(boxes[j], boxes[i])]
+        near = [p for p in others if _meets(_box(p), boxes[i])]
+        lifted = []  # judged on whole masks: a long stroke cut to a window would pass as short
+        if meet or near:
+            strokes = [Part(labels == j, *boxes[j]) for j in meet] + near
+            lifted = _lifted(Part(labels == i, *boxes[i]), strokes)
+        x0, y0 = min([x] + [s.x for s in lifted]), min([y] + [s.y for s in lifted])
+        x1 = max([x + w] + [s.x + s.w for s in lifted])
+        y1 = max([y + h] + [s.y + s.h for s in lifted])
+        window = np.s_[max(0, y0 - pad) : y1 + pad, max(0, x0 - pad) : x1 + pad]
         piece = labels[window] == i
-        near, apart = labels[window], other_labels[window]
-        strokes = [near == j for j in np.unique(near) if j not in (0, i)]
-        lifted = _lifted(piece, strokes + [apart == k for k in np.unique(apart) if k != 0])
+        lifted_w = np.zeros_like(piece)
+        for s in lifted:
+            lifted_w |= s.mask[window]
         args = (runs[window], directions, half, width, eps, marker_limit)
-        got = letter(piece | (lifted & mask[window]), mask[window], *args, lifted=lifted)
+        own = piece | (lifted_w & mask[window])
+        got = letter(own, mask[window], *args, lifted=lifted_w)
         if got is not None:
             out = np.zeros(mask.shape, bool)
             out[window] = got & mask[window]
@@ -224,18 +238,25 @@ def split_letters(
         return [(part, False)]
     m = 2
     y0, x0 = max(0, part.y - m), max(0, part.x - m)
-    mask = part.mask[y0 : part.y + part.h + m, x0 : part.x + part.w + m]
+    y1, x1 = part.y + part.h + m, part.x + part.w + m
+    near = [
+        p
+        for p in drawn
+        if p is not part
+        and max(p.w, p.h) < CUTOUT_MAX * width
+        and _meets(_box(p), (x0, y0, x1 - x0, y1 - y0))
+    ]
+    for p in near:  # a lifted stroke is read whole, also where it leaves the part's box
+        y0, x0 = min(y0, p.y), min(x0, p.x)
+        y1, x1 = max(y1, p.y + p.h), max(x1, p.x + p.w)
+    mask = part.mask[y0:y1, x0:x1]
+    y1, x1 = y0 + mask.shape[0], x0 + mask.shape[1]
     skel = skeletonize(mask)
     found_runs = _runs(skel, eps)
     old, scaled = WALL_MIN * MARKER_MAX * width, WALL_MIN * marker_limit * width
     if not any(span >= old for _, span, _ in found_runs):
         return [(part, False)]
-    y1, x1 = y0 + mask.shape[0], x0 + mask.shape[1]
-    others = np.zeros(mask.shape, bool)
-    for p in drawn:
-        if p is not part and max(p.w, p.h) < CUTOUT_MAX * width:
-            if p.x < x1 and p.x + p.w > x0 and p.y < y1 and p.y + p.h > y0:
-                others |= p.mask[y0:y1, x0:x1]
+    others = [Part(p.mask[y0:y1, x0:x1], p.x - x0, p.y - y0, p.w, p.h) for p in near]
     dist = cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, 3)
     half = max(1, round(float(np.median(dist[skel]))) - 1)  # the wall's stroke either side
     args = (half, old, width, eps, marker_limit)

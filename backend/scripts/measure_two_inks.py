@@ -5,11 +5,12 @@
 
 No model call. `--thresholds`: each rule's threshold on every pen-stroke case (or plain sketch);
 `--strokes`: reads each faint drawing with a dark pen stroke added, with one Otsu split (the
-threshold before #726), with the plain threshold held, and with each rule in COMPARE ("shipped" is
-the reader as it is); `--rules`: the plain sketches (48 eval, 4 samples, 12 injection) whose reading
-a rule changes against one Otsu split; `--margins`: how near the stroke-middle rule comes to
-firing; `--eval`: the sketch-reading or injection replay with a rule patched in (the injection
-replay appends rows to docs/evals/results.jsonl: revert them). `--pen-grey` sets the pen's grey.
+threshold before the two-inks rule), with the plain threshold held, and with each rule in COMPARE
+("shipped" is the reader as it is); `--rules`: the plain sketches (48 eval, 4 samples, 12 injection)
+whose reading a rule changes against one Otsu split; `--margins`: how near the stroke-middle rule
+comes to firing; `--eval`: the sketch-reading or injection replay with a rule patched in (the
+injection replay appends rows to docs/evals/results.jsonl: revert them). `--pen-grey` sets the pen's
+grey.
 """
 
 import argparse
@@ -171,7 +172,7 @@ def _floor(t: float) -> float:
 
 
 def rule_main(diff, keep):
-    """One Otsu split, with the clean-drawing guard on the pixels' own grey (as before #726)."""
+    """One Otsu split with the one-ink-colour guard: the threshold before the two-inks rule."""
     c = diff[keep]
     grey = to_gray(LAST_IMAGE[0])[keep] if LAST_IMAGE else None
     return _floor(otsu(c, grey) if c.size > 100 else MIN_INK_CONTRAST)

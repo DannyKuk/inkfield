@@ -290,7 +290,7 @@ The rule:
 - A darker pen whose darkness overlaps the drawing's darkest strokes is not caught. On the grey, unevenly lit paper sample the pen spreads over 80 to 200 levels and the drawing's darkest middles reach 160. A mid-grey pen (grey 90) on pencil still opens the slabs cover in 8 of 14 cases.
 - Both would need a threshold that does not depend on how much ink there is, which changes every plain sketch.
 
-Tests: `test_reader_two_inks.py`.
+Tests: `test_reader_two_inks.py`; step 5 is held by the shadow biting into the sheet in `test_reader.py`.
 
 ## Ink threshold
 

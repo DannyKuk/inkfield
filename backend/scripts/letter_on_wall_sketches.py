@@ -10,6 +10,8 @@ images always come from this checkout. No model call.
 """
 
 import argparse
+import atexit
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -27,8 +29,10 @@ def use_reader_at(ref: str) -> None:
     if base.returncode or not commit:
         raise SystemExit(f"no merge base with {ref}")
     folder = Path(tempfile.mkdtemp(prefix="reader-at-"))
+    atexit.register(shutil.rmtree, folder, True)
     archive = folder / "app.tar"
-    subprocess.run([*git, "archive", "-o", str(archive), commit, "backend/app"], check=True)
+    paths = ["backend/app", "config"]  # `app` reads its settings from config/ on import
+    subprocess.run([*git, "archive", "-o", str(archive), commit, *paths], check=True)
     with tarfile.open(archive) as tar:
         tar.extractall(folder, filter="data")
     sys.path.insert(0, str(folder / "backend"))

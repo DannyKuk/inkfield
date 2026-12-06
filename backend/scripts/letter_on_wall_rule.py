@@ -2,11 +2,13 @@
 
     cd backend && uv run python -m scripts.letter_on_wall_rule RULE grid|eval|injection [args]
 
-RULE is `main` (the reader as it is) or `lifted`: a piece cut off a wall is read together with
-the thin strokes that would join it as a letter's lifted stroke (the letter-piece join's test:
-its box mostly inside the piece's, thin, its ink near), from the same part or from small parts
-nearby; with them, it is a letter when it is a marker blob by size, its loop (with the wall)
-fills at most `LIFTED_ROOMY` of its box, and it has a loop or 3 to 6 free ends. No model call.
+RULE is `main` (the reader as it is, which now holds `lifted`), `lifted` or `grouped`.
+`lifted`: a piece cut off a wall is read together with the thin strokes that would join it as
+a letter's lifted stroke (the letter-piece join's test: its box mostly inside the piece's,
+thin, its ink near), from the same part or from small parts nearby; with them, it is a letter
+when it is a marker blob by size, its loop (with the wall) fills at most `LIFTED_ROOMY` of its
+box, and it has a loop or 3 to 6 free ends. `grouped` also joins pieces the wall's cut split
+apart. No model call.
 """
 
 import os
@@ -25,8 +27,8 @@ from app.reader.parts import (
     MARKER_MAX,
     Part,
     _holes,
-    _piece_gap,
     connected_parts,
+    piece_gap,
 )
 
 LIFTED_ROOMY = float(os.environ.get("LIFTED_ROOMY", "0.5"))
@@ -49,7 +51,7 @@ def lifted_strokes(piece: np.ndarray, pieces: list[np.ndarray]) -> np.ndarray:
         if not m.any() or (m & piece).any():
             continue
         p = _box_part(m)
-        if max(p.w, p.h) <= max(big.w, big.h) and _piece_gap(p, big) is not None:
+        if max(p.w, p.h) <= max(big.w, big.h) and piece_gap(p, big) is not None:
             got |= m
     return got
 
@@ -263,15 +265,7 @@ def install(rule: str) -> None:
     if rule == "main":
         return
     assert rule in ("lifted", "grouped"), rule
-    drawn: list[Part] = []
-    marker_max = sketch.marker_max
-
-    def keep(parts, width):
-        drawn[:] = parts
-        return marker_max(parts, width)
-
-    sketch.marker_max = keep
-    sketch.split_letters = lambda part, width, eps, limit=MARKER_MAX: split_letters(
+    sketch.split_letters = lambda part, width, eps, limit=MARKER_MAX, drawn=(): split_letters(
         part, width, eps, limit, drawn
     )
 

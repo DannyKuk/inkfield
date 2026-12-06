@@ -1,5 +1,6 @@
 """Split a letter off the wall it touches (a long run of strokes), so it is cut out."""
 
+from collections.abc import Sequence
 from itertools import combinations
 
 import cv2
@@ -8,7 +9,16 @@ from scipy.spatial import cKDTree
 from skimage.morphology import skeletonize
 
 from app.reader.join import ANGLE_MAX, DIRECTION_REACH, MIN_DIRECTION_PX, stroke_ends
-from app.reader.parts import CUTOUT_MAX, MARKER_MAX, Marker, Part, classify, connected_parts
+from app.reader.parts import (
+    CUTOUT_MAX,
+    MARKER_MAX,
+    Marker,
+    Part,
+    classify,
+    connected_parts,
+    hole_share,
+    piece_gap,
+)
 from app.reader.trace import loop_corners, straighten, trace_paths
 
 WALL_MIN = 2**0.5  # times the marker limit: a run this long is no stroke of a marker-sized letter
@@ -16,6 +26,7 @@ JUNCTION_PX = 6  # stroke pieces whose ends are this close meet at a junction
 CUT_PX = 3  # a letter is cut off this far beyond the wall's stroke
 LETTER_MIN = 0.015  # of the width (1.2 m): a smaller bit of ink by a wall is a nick, not a letter
 LETTER_ENDS = (3, 6)  # free stroke ends of a letter without a loop (X); more is hatching
+LIFTED_ROOMY = 0.5  # with a lifted stroke inside, a loop up to this share of the box (an A's legs)
 
 Pixel = tuple[int, int]  # (row, col)
 
@@ -102,8 +113,30 @@ def _holes(mask: np.ndarray) -> bool:
     return hierarchy is not None and any(h[3] != -1 for h in hierarchy[0])
 
 
-def letter(piece, ink, runs, directions, half, width, eps, marker_limit) -> np.ndarray | None:
-    """The letter (with its foot) in a piece of ink cut off the walls, or None."""
+def _box_part(mask: np.ndarray) -> Part:
+    ys, xs = np.nonzero(mask)
+    x, y = int(xs.min()), int(ys.min())
+    return Part(mask, x, y, int(xs.max()) - x + 1, int(ys.max()) - y + 1)
+
+
+def _lifted(piece: np.ndarray, strokes: list[np.ndarray]) -> np.ndarray:
+    """The strokes that would join the piece as a letter's lifted stroke (a B's stem)."""
+    big = _box_part(piece)
+    found = np.zeros(piece.shape, bool)
+    for stroke in strokes:
+        small = _box_part(stroke)
+        if max(small.w, small.h) <= max(big.w, big.h) and piece_gap(small, big) is not None:
+            found |= stroke
+    return found
+
+
+def letter(
+    piece, ink, runs, directions, half, width, eps, marker_limit, lifted=None
+) -> np.ndarray | None:
+    """The letter (with its foot) in a piece of ink cut off the walls, or None. `lifted` are its
+    strokes drawn apart from it: they count, but are not returned."""
+    lifted = np.zeros_like(piece) if lifted is None else lifted
+    ink = ink | lifted
     wall = runs > 0
     core = _grow(wall, half) & ink  # the wall's own stroke
     near = _grow(wall, half + CUT_PX + 2)
@@ -119,7 +152,7 @@ def letter(piece, ink, runs, directions, half, width, eps, marker_limit) -> np.n
     grown = piece | (_grow(piece, CUT_PX + 1) & ink & ~core)
     _, labels = cv2.connectedComponents(grown.astype(np.uint8), connectivity=8)
     foot = np.isin(labels, np.unique(labels[piece]))  # up to the wall's stroke
-    ys, xs = np.nonzero(foot)
+    ys, xs = np.nonzero(foot | lifted)
     x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
     m = CUT_PX + half + 1
     level = any(abs(u[1]) > abs(u[0]) for _, u in sides)  # a wall across: reach up or down to it
@@ -128,14 +161,17 @@ def letter(piece, ink, runs, directions, half, width, eps, marker_limit) -> np.n
     under[
         max(0, y0 - m * level) : y1 + m * level + 1, max(0, x0 - m * upright) : x1 + m * upright + 1
     ] = True
-    closed = foot | (ink & near & under)  # with the stretch of wall it stands on
+    closed = foot | lifted | (ink & near & under)  # with the stretch of wall it stands on
     ys, xs = np.nonzero(closed)
     box = np.pad(closed[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1], 2)
     size = Part(box, 2, 2, int(x1 - x0 + 1), int(y1 - y0 + 1))  # the wall closes, it adds no size
-    if not isinstance(classify(size, width, eps, marker_limit=marker_limit), Marker):
+    if lifted.any():  # a stroke inside a loop leaves its area whole: an A's legs on a floor
+        if max(size.w, size.h) >= marker_limit * width or hole_share(size) > LIFTED_ROOMY:
+            return None
+    elif not isinstance(classify(size, width, eps, marker_limit=marker_limit), Marker):
         return None
     reach = max(MIN_DIRECTION_PX, round(DIRECTION_REACH * width))
-    free = [e for e in stroke_ends(foot, reach) if not near[e.y, e.x]]
+    free = [e for e in stroke_ends(foot | lifted, reach) if not near[e.y, e.x]]
     cos_min = np.cos(np.radians(ANGLE_MAX))
     parallel = all(a.dx * b.dx + a.dy * b.dy >= cos_min for a, b in combinations(free, 2))
     if len(free) > LETTER_ENDS[1] or (len(free) >= LETTER_ENDS[0] and parallel):
@@ -143,14 +179,18 @@ def letter(piece, ink, runs, directions, half, width, eps, marker_limit) -> np.n
     return foot if _holes(closed) or len(free) >= LETTER_ENDS[0] else None
 
 
-def _letters_at(mask, found_runs, half, run_min, width, eps, marker_limit) -> np.ndarray:
-    """The letters among the ink, when walls are the runs of at least `run_min` px."""
+def _letters_at(
+    mask, others, found_runs, half, run_min, width, eps, marker_limit
+) -> list[np.ndarray]:
+    """The letters among the ink, one mask each, when walls are the runs of at least `run_min`
+    px. `others` is the ink of small parts nearby, which may be a letter's lifted strokes."""
     runs, directions = _wall_runs(found_runs, mask.shape, run_min)
-    found = np.zeros(mask.shape, bool)
+    found: list[np.ndarray] = []
     if not directions:
         return found
     off = (mask & ~_grow(runs > 0, half + CUT_PX)).astype(np.uint8)
     n, labels, stats, _ = cv2.connectedComponentsWithStats(off, connectivity=8)
+    _, other_labels = cv2.connectedComponents(others.astype(np.uint8), connectivity=8)
     pad = 2 * (half + CUT_PX + 4)
     for i in range(1, n):
         x, y, w, h, area = stats[i]
@@ -158,17 +198,28 @@ def _letters_at(mask, found_runs, half, run_min, width, eps, marker_limit) -> np
             continue
         wy0, wx0 = max(0, y - pad), max(0, x - pad)
         window = np.s_[wy0 : y + h + pad, wx0 : x + w + pad]
+        piece = labels[window] == i
+        near, apart = labels[window], other_labels[window]
+        strokes = [near == j for j in np.unique(near) if j not in (0, i)]
+        lifted = _lifted(piece, strokes + [apart == k for k in np.unique(apart) if k != 0])
         args = (runs[window], directions, half, width, eps, marker_limit)
-        got = letter(labels[window] == i, mask[window], *args)
+        got = letter(piece | (lifted & mask[window]), mask[window], *args, lifted=lifted)
         if got is not None:
-            found[window] |= got
+            out = np.zeros(mask.shape, bool)
+            out[window] = got & mask[window]
+            found.append(out)
     return found
 
 
 def split_letters(
-    part: Part, width: int, eps: float, marker_limit: float = MARKER_MAX
+    part: Part,
+    width: int,
+    eps: float,
+    marker_limit: float = MARKER_MAX,
+    drawn: Sequence[Part] = (),
 ) -> list[tuple[Part, bool]]:
-    """The part, or its walls and each letter that touches them as separate parts (True)."""
+    """The part, or its walls and each letter that touches them as separate parts (True).
+    `drawn` are the other parts: a small one may be a letter's lifted stroke."""
     if max(part.w, part.h) < CUTOUT_MAX * width:  # a smaller part is cut out whole
         return [(part, False)]
     m = 2
@@ -179,18 +230,32 @@ def split_letters(
     old, scaled = WALL_MIN * MARKER_MAX * width, WALL_MIN * marker_limit * width
     if not any(span >= old for _, span, _ in found_runs):
         return [(part, False)]
+    y1, x1 = y0 + mask.shape[0], x0 + mask.shape[1]
+    others = np.zeros(mask.shape, bool)
+    for p in drawn:
+        if p is not part and max(p.w, p.h) < CUTOUT_MAX * width:
+            if p.x < x1 and p.x + p.w > x0 and p.y < y1 and p.y + p.h > y0:
+                others |= p.mask[y0:y1, x0:x1]
     dist = cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, 3)
     half = max(1, round(float(np.median(dist[skel]))) - 1)  # the wall's stroke either side
-    found = _letters_at(mask, found_runs, half, old, width, eps, marker_limit)
+    args = (half, old, width, eps, marker_limit)
+    found = _letters_at(mask, others, found_runs, *args)
     if scaled > old:
         # a big letter's long strokes are walls at the old length; a letter found at the scaled
         # length counts only where the old found none, else it is a short wall with its letters
-        more = _letters_at(mask, found_runs, half, scaled, width, eps, marker_limit)
-        _, labels = cv2.connectedComponents(more.astype(np.uint8), connectivity=8)
-        found |= more & ~np.isin(labels, np.unique(labels[found & more]))
-    if not found.any():
+        more = _letters_at(mask, others, found_runs, half, scaled, width, eps, marker_limit)
+        found += [f for f in more if not any((f & g).any() for g in found)]
+    if not found:
         return [(part, False)]
     letters = np.zeros(part.mask.shape, bool)
-    letters[y0 : y0 + mask.shape[0], x0 : x0 + mask.shape[1]] = found
+    for f in found:
+        letters[y0:y1, x0:x1] |= f
     walls = [(p, False) for p in connected_parts(part.mask & ~letters)]
-    return walls + [(p, True) for p in connected_parts(letters)]
+    return walls + [(_one_part(part.mask.shape, f, y0, x0), True) for f in found]
+
+
+def _one_part(shape: tuple[int, ...], found: np.ndarray, y0: int, x0: int) -> Part:
+    """A letter as one part, in pieces when a stroke was lifted (a B's stem)."""
+    mask = np.zeros(shape, bool)
+    mask[y0 : y0 + found.shape[0], x0 : x0 + found.shape[1]] = found
+    return _box_part(mask)

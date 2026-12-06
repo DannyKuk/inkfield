@@ -1,11 +1,14 @@
 """What a darker second pen does to the ink threshold of a faint drawing, and rules against it.
 
-    cd backend && uv run python -m scripts.measure_two_inks [--thresholds | --strokes | --rules]
+    cd backend && uv run python -m scripts.measure_two_inks --thresholds [RULE ...] [--plain]
+        | --strokes | --rules [RULE ...] | --margins plain|strokes | --eval RULE sketch|injection
 
-No model call. `--thresholds` prints each candidate rule's threshold on every pen-stroke case and
-every plain sketch (fast); `--strokes` reads each pencil sketch with a dark pen stroke added, on
-main and with the plain sketch's threshold kept; `--rules` reads the stroke cases and all plain
-sketches (48 eval, 4 samples, 12 injection) with each candidate rule and lists what changes.
+No model call. `--thresholds`: each rule's threshold on every pen-stroke case (or plain sketch);
+`--strokes`: reads each faint drawing with a dark pen stroke added, on main, with the plain
+threshold held, and with each rule in COMPARE; `--rules`: the plain sketches (48 eval, 4 samples,
+12 injection) a rule's reading changes; `--margins`: how near the stroke-middle rule comes to
+firing; `--eval`: the sketch-reading or injection replay with a rule patched in (the injection
+replay appends rows to docs/evals/results.jsonl: revert them). `--pen-grey` sets the pen's grey.
 """
 
 import argparse
@@ -149,9 +152,13 @@ def stroke_cases(names: set[str] | None = None) -> list[StrokeCase]:
 
 
 # ---------------------------------------------------------------------------- the rules ----
+LAST_BG: list[np.ndarray] = []  # the paper estimate of the last `_diff`, for the relative rule
+
+
 def _diff(image: np.ndarray) -> np.ndarray:
     gray = to_gray(image)
     background = ndimage.gaussian_filter(ndimage.maximum_filter(gray, size=15), sigma=20)
+    LAST_BG[:] = [background]
     return background - gray
 
 
@@ -223,6 +230,8 @@ def dark_cut(c, t: float, ratio: float, share: float, bin_w: float = 10.0) -> fl
     The peak lies past the ink's own peak above `t`, holds at least `share` of the ink pixels in its
     bin, and the valley before it is at most `ratio` of it."""
     ink = c[c > t]
+    if ink.size == 0:
+        return None
     hist, edges = np.histogram(ink, bins=np.arange(t, ink.max() + bin_w, bin_w))
     if hist.size < 3:
         return None
@@ -277,6 +286,34 @@ def rule_dark_cores(k: float = 2.5, reach: int = 5):
     return pick
 
 
+def rule_core_relative(ratio: float = 0.5, share: float = 0.0025):
+    """The stroke-middle rule on darkness as a share of the paper round it (0-255), so uneven light
+    does not smear one pen over many grey levels."""
+
+    def pick(diff, keep):
+        c = diff[keep]
+        if c.size <= 100:
+            return MIN_INK_CONTRAST
+        t = otsu(c)
+        rel = diff / np.maximum(LAST_BG[0], 1.0) * 255.0
+        core = skeletonize((diff > max(t, MIN_INK_CONTRAST)) & keep)
+        cut = dark_cut(rel[core], float(rel[core].min()), ratio, share)
+        if cut is None:
+            return _floor(t)
+        dark = ndimage.binary_dilation(rel > cut, iterations=EDGE_PX)
+        c2 = diff[keep & ~dark]
+        return _floor(otsu(c2) if c2.size > 100 else t)
+
+    return pick
+
+
+def rule_either(diff, keep):
+    """The stroke-middle rule; when it finds no second ink, the all-pixel one."""
+    plain = rule_main(diff, keep)
+    t = RULES["valley core"](diff, keep)
+    return t if t != plain else RULES["valley"](diff, keep)
+
+
 EDGE_PX = 2  # a pen stroke's soft edge, px
 
 
@@ -321,6 +358,8 @@ RULES = {
     "log": rule_log,
     "valley": rule_valley(),
     "valley core": rule_valley_core(),
+    "core relative": rule_core_relative(),
+    "either": rule_either,
     "dark cores 2.5x": rule_dark_cores(2.5),
     "dark cores 3x": rule_dark_cores(3.0),
     "multi-otsu": rule_multi,
@@ -406,7 +445,7 @@ def thresholds_plain(rules) -> None:
         print(f"| {name} | " + " | ".join(f"{thr_of(image, RULES[r]):.1f}" for r in rules) + " |")
 
 
-COMPARE = ("valley", "valley core", "clip 3x")
+COMPARE = ("valley core", "either")
 
 
 def strokes_table(names, rules=COMPARE) -> None:
@@ -415,7 +454,7 @@ def strokes_table(names, rules=COMPARE) -> None:
     print(
         "| Sketch | Stroke | Pen | Dark px share | Threshold | Ink lost | Lost walls, covers "
         "| Threshold kept: lost | "
-        + " | ".join(f"{r}: threshold, lost" for r in rules)
+        + " | ".join(f"{r}: threshold, lost; extra vs kept" for r in rules)
         + " | Broken by the threshold on main |"
     )
     print("|---|---|---|---|---|---|---|---|" + "---|" * (len(rules) + 1))
@@ -436,7 +475,10 @@ def strokes_table(names, rules=COMPARE) -> None:
             t = thr_of(c.image, RULES[rule])
             got = now if t == t1 else read_with(c.image, RULES[rule])
             rw, rv = lost(plain, got)
-            cells.append(f"{t:.1f}: {rw:.0f}, {rv:.0f}")
+            more = score(drawn(kept), drawn(got))
+            extra = more.walls.fp + more.covers.fp
+            cut = len(got.cutouts) - len(kept.cutouts)
+            cells.append(f"{t:.1f}: {rw:.0f}, {rv:.0f}; +{extra:.0f}, cutouts {cut:+d}")
         print(
             f"| {c.sketch} | {c.shape} | {c.pen} | {share:.1%} | {t0:.1f} -> {t1:.1f} "
             f"| {ink_lost(plain.pixels.ink, now.pixels.ink, c.alpha):.1%} "
@@ -537,9 +579,12 @@ def main() -> None:
     ap.add_argument("--rules", nargs="*")
     ap.add_argument("--only", nargs="*", help="sketch names")
     ap.add_argument("--margins", choices=["plain", "strokes"])
+    ap.add_argument("--pen-grey", type=int, help="the added pen's grey (default 25, near-black)")
     ap.add_argument("--eval", nargs=2, metavar=("RULE", "sketch|injection"))
     args = ap.parse_args()
     names = set(args.only) if args.only else None
+    if args.pen_grey is not None:
+        PEN[:] = args.pen_grey
     if args.thresholds is not None:
         rules = args.thresholds or list(RULES)
         thresholds_plain(rules) if args.plain else thresholds_table(names, rules)

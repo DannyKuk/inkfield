@@ -9,6 +9,7 @@ It's for people who aren't level designers: the tool catches the traps they don'
 - **Design (short):** [docs/design.md](docs/design.md)
 - **Build plan and tickets:** [docs/plan.md](docs/plan.md) · [roadmap board](https://github.com/users/DannyKuk/projects/5)
 - **Why it works (spike results):** [docs/spikes/](docs/spikes/README.md)
+- **Evals at a glance:** [docs/evals/overview.md](docs/evals/overview.md) (generated from the results log)
 
 ## Open the exported map in an engine
 

@@ -193,6 +193,10 @@ class Faults:
     largest_request: int = 0  # prompt plus answer tokens of one request
 
     @property
+    def all_failed(self) -> bool:
+        return bool(self.seconds) and self.request_errors == len(self.seconds)
+
+    @property
     def seconds_mean(self) -> float:
         return sum(self.seconds) / len(self.seconds) if self.seconds else 0.0
 
@@ -342,6 +346,8 @@ def one_run(
     run = run_of(case, arm, repeat, done, seconds, **spend())
     if arm.provider == "lmstudio":
         read_ledger(settings, faults)
+        if faults.all_failed:  # a model that is not there is no failed goal
+            return Skip(case, arm, repeat, "every request failed", failed=True, **spend())
         run.faults = faults
     return run
 

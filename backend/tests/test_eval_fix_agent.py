@@ -107,7 +107,6 @@ def test_faults_are_counted_from_the_proposers_own_steps_and_logged_for_a_local_
     with ev.counting_faults(faults):
         bound = propose.bind_tools(_FakeLlm(), [])
         bound.invoke([])
-        bound.invoke([])
         propose._run_tool({}, {"id": "1", "name": "nope"})
         propose._run_tool({}, {"id": "2", "name": "nope"})
         out = propose.check_answer(1, {"outline": []}, "not json")
@@ -124,6 +123,12 @@ def test_faults_are_counted_from_the_proposers_own_steps_and_logged_for_a_local_
     assert "seconds_per_request_mean" not in {
         r["metric"] for r in ev.run_rows(replay, "r1", "abc1234", "")
     }
+
+
+def test_a_run_whose_requests_all_failed_is_not_a_failed_goal():
+    assert ev.Faults(seconds=[0.1] * 4, request_errors=4).all_failed
+    assert not ev.Faults(seconds=[0.1] * 4, request_errors=3).all_failed
+    assert not ev.Faults().all_failed
 
 
 class _FakeLlm:

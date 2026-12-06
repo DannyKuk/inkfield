@@ -18,8 +18,8 @@
 <text x="376.4" y="173.0" font-size="12" text-anchor="start" fill="#24292f" font-weight="normal">23 of 24</text>
 <rect x="470" y="156" width="217.4" height="24" fill="#0969da"/>
 <text x="693.4" y="173.0" font-size="12" text-anchor="start" fill="#24292f" font-weight="normal">7.91</text>
-<line x1="686.2" y1="58" x2="686.2" y2="194" stroke="#24292f" stroke-width="1.5" stroke-dasharray="5 4"/>
+<line x1="686.2" y1="58.0" x2="686.2" y2="194.0" stroke="#24292f" stroke-width="1.5" stroke-dasharray="5 4"/>
 <text x="686.2" y="212.0" font-size="11" text-anchor="middle" fill="#57606a" font-weight="normal">random 7.87</text>
-<line x1="150" y1="58" x2="150" y2="194" stroke="#d0d7de"/>
-<line x1="470" y1="58" x2="470" y2="194" stroke="#d0d7de"/>
+<line x1="150.0" y1="58.0" x2="150.0" y2="194.0" stroke="#d0d7de"/>
+<line x1="470.0" y1="58.0" x2="470.0" y2="194.0" stroke="#d0d7de"/>
 </svg>

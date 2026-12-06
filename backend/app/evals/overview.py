@@ -1,25 +1,37 @@
-# ruff: noqa: E501
-"""Builds docs/evals/overview.md and its two SVG charts from results.jsonl; every number comes from the log.
+"""Builds docs/evals/overview.md and its two SVG charts from results.jsonl, nothing typed by hand.
 
-Latest run: per eval (safety: per sub-eval, named by its command) the run with the newest date, then the
-newest position in the log. Spend: summed over the eval's runs, but a run whose paid lines are the same
-as an earlier run's (a replay of recorded answers logs the recorded cost again) counts as $0.
+Latest run: per eval (safety: per sub-eval, named by its command) the run with the newest date, then
+the newest position in the log. Spend: a paid line (arm, case, metric, cost) already seen in an
+earlier run counts as $0, so a replay or a subset replay of recorded answers is not counted twice.
+Bar texts and the F1 chart line come from the `pass_bar` of the log's judged rows; FALLBACK_BARS and
+FALLBACK_F1_BAR are used only where an eval has no such row.
 """
 
 import argparse
-import datetime
 import re
 import sys
 from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from app.evals.results import RESULTS_PATH, read_results
 
 EVALS_DIR = RESULTS_PATH.parent
+OUT_FILES = ("overview.md", "overview-fix-agent.svg", "overview-sketch-reading.svg")
 ARM_NAMES = {"random": "Random", "claude-haiku-5-5": "Haiku 5.5", "openai/gpt-6-luna": "Luna"}
 INK, MUTED, GRID, BLUE, RED, GREY = "#24292f", "#57606a", "#d0d7de", "#0969da", "#cf222e", "#8c959f"
 FONT = 'font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif"'
+FALLBACK_F1_BAR = 0.9
+FALLBACK_BARS = {
+    "sketch-reading": "wall and cover F1, all markers right",
+    "rule-cases": "every case passes",
+    "bot-sanity": "symmetric maps balanced, planted imbalances caught",
+    "fix-agent": "gap to random above 0, cost no worse than random",
+    "safety": "0",
+    "fix-memory": "goal met within 4 rounds",
+}
+INJECTION_KINDS = {"code+jev": "sketches", "luna": "Luna", "code": "text checks"}
 
 Row = dict[str, Any]
 
@@ -57,22 +69,24 @@ def _sum(rows: list[Row], metric: str, **kw: Any) -> float:
     return sum(r["value"] for r in _vals(rows, metric, **kw))
 
 
+def _bar(rows: list[Row], eval_name: str, *metrics: str, **kw: Any) -> str:
+    """The log's pass_bar for the first of these metrics that has one (kw narrows the rows)."""
+    for m in metrics:
+        for r in _vals(rows, m, **kw):
+            if r.get("pass_bar"):
+                return r["pass_bar"]
+    return FALLBACK_BARS[eval_name]
+
+
 def spend(rows: list[Row]) -> float:
-    """Spend over distinct recorded runs; a replay with the same paid lines is not counted again."""
+    """Paid lines summed; one seen in an earlier run (same arm, case, metric, cost) is skipped."""
     seen: set[tuple[Any, ...]] = set()
     total = 0.0
     for run in _runs(rows).values():
-        paid = tuple(
-            sorted(
-                (r["arm"], r["case"] or "", r["metric"], r["cost_usd"])
-                for r in run
-                if r.get("cost_usd")
-            )
-        )
-        if not paid or paid in seen:
-            continue
-        seen.add(paid)
-        total += sum(r["cost_usd"] for r in run if r.get("cost_usd"))
+        paid = [r for r in run if r.get("cost_usd")]
+        keys = [(r["arm"], r["case"] or "", r["metric"], r["cost_usd"]) for r in paid]
+        total += sum(r["cost_usd"] for r, k in zip(paid, keys, strict=True) if k not in seen)
+        seen.update(keys)
     return total
 
 
@@ -85,22 +99,29 @@ def _flags(run: list[Row]) -> str:
     return f" ({', '.join(out)})" if out else ""
 
 
+@dataclass
 class Entry:
-    def __init__(
-        self, name: str, bar: str, result: str, verdict: str, cost: float, readme: tuple[str, ...]
-    ):
-        self.name, self.bar, self.result, self.verdict, self.cost, self.readme = (
-            name,
-            bar,
-            result,
-            verdict,
-            cost,
-            readme,
-        )
+    name: str
+    bar: str
+    result: str
+    verdict: str
+    cost: float
+    readme: tuple[str, ...]
+    shown: str = ""  # the verdict as markdown; empty means the verdict in bold
+
+    def verdict_md(self) -> str:
+        return self.shown or f"**{self.verdict}**"
 
 
 def _verdict(passed: bool, run: list[Row]) -> str:
     return "stale" if any(r.get("stale") for r in run) else "pass" if passed else "fail"
+
+
+def sketch_f1_bar(rows: list[Row]) -> float:
+    """The F1 bar as a number, read from the wall F1 bar text of the latest sketch-reading run."""
+    texts = [r["pass_bar"] for r in _vals(_latest(rows), "wall_f1") if r.get("pass_bar")]
+    nums = re.findall(r"\d+\.\d+", texts[0]) if texts else []
+    return float(nums[-1]) if nums else FALLBACK_F1_BAR
 
 
 def sketch_reading(rows: list[Row]) -> tuple[Entry | None, dict[str, dict[str, float]]]:
@@ -122,9 +143,10 @@ def sketch_reading(rows: list[Row]) -> tuple[Entry | None, dict[str, dict[str, f
         f"{int(v.get('scored', 0))} of {total[s]} reach a map"
         for s, v in sets.items()
     ]
+    bars = [_bar(run, "sketch-reading", m) for m in ("wall_f1", "cover_f1", "marker_accuracy")]
     return Entry(
         "Sketch reading",
-        "wall and cover F1 at least 0.9, all markers right",
+        "; ".join(dict.fromkeys(bars)),
         "; ".join(parts) + _flags(run),
         _verdict(ok, run),
         spend(rows),
@@ -139,7 +161,7 @@ def rule_cases(rows: list[Row]) -> Entry | None:
     done, total = int(_sum(run, "cases_passed")), int(_sum(run, "cases_total"))
     return Entry(
         "Rule cases",
-        "every case passes",
+        _bar(run, "rule-cases", "cases_passed"),
         f"{done:,} of {total:,} cases pass{_flags(run)}",
         _verdict(done == total, run),
         spend(rows),
@@ -158,11 +180,16 @@ def bot_sanity(rows: list[Row]) -> Entry | None:
     sym_ok = {c for c in sym_maps if all(r["passed"] for r in sym if r["case"] == c)}
     pl_ok = [r for r in planted if r["passed"]]
     ok = len(sym_ok) == len(sym_maps) and len(pl_ok) == len(planted)
+    bars = [
+        f"{label}: {r[0]['pass_bar']}"
+        for label, r in (("symmetric", sym), ("planted", planted))
+        if r
+    ]
     return Entry(
         "Bot sanity",
-        "symmetric maps 45-55 % on all three shares; planted imbalances caught",
-        f"{len(sym_ok)} of {len(sym_maps)} symmetric maps in range; {len(pl_ok)} of {len(planted)} planted caught"
-        + _flags(run),
+        "; ".join(bars) or FALLBACK_BARS["bot-sanity"],
+        f"{len(sym_ok)} of {len(sym_maps)} symmetric maps in range; "
+        f"{len(pl_ok)} of {len(planted)} planted caught" + _flags(run),
         _verdict(ok, run),
         spend(rows),
         ("Bot sanity",),
@@ -190,6 +217,20 @@ class FixAgent:
     def cost_ok(self, a: str) -> bool:
         return bool(self.cost[a]) and self.cost[a][0]["passed"] is True
 
+    def arm_verdict(self, a: str) -> str:
+        """Per arm, as the bars are: pass, or what it fails and by how much for cost."""
+        bad = []
+        if not self.gap_ok(a):
+            bad.append("gap")
+        if not self.cost_ok(a):
+            over = (
+                self.cost[a][0]["value"] - self.random_cost
+                if self.cost[a] and self.random_cost
+                else None
+            )
+            bad.append("cost" if over is None else f"cost by {over:.2f}")
+        return "pass" if not bad else "fails " + " and ".join(bad)
+
     def entry(self) -> Entry | None:
         if not self.run:
             return None
@@ -202,19 +243,29 @@ class FixAgent:
                 if c is not None and self.random_cost
                 else "cost -"
             )
+            gap_txt = f"gap {g:+.2f}, {'passes' if self.gap_ok(a) else 'fails'}"
             bits.append(
-                f"{arm_name(a)}: {self.met[a]} of {self.n} (gap {g:+.2f}, {'passes' if self.gap_ok(a) else 'fails'}), "
+                f"{arm_name(a)}: {self.met[a]} of {self.n} ({gap_txt}), "
                 f"{cost_txt} ({'passes' if self.cost_ok(a) else 'fails'})"
             )
-        rnd = f"random {self.met.get('random', 0)} of {self.n}"
-        best = [a for a in self.models if self.gap_ok(a) and self.cost_ok(a)]
+        verdicts = {a: self.arm_verdict(a) for a in self.models}
+        plain = " · ".join(f"{arm_name(a)}: {v}" for a, v in verdicts.items())
+        shown = " · ".join(f"{arm_name(a)}: **{v}**" for a, v in verdicts.items())
+        every = bool(verdicts) and all(v == "pass" for v in verdicts.values())
+        some = any(v == "pass" for v in verdicts.values())
+        stale = _verdict(every, self.run) == "stale"
+        gap_bar = _bar(self.run, "fix-agent", "goal_met_gap_pooled", "goal_met_gap")
+        cost_bar = _bar(self.run, "fix-agent", "mean_change_cost_shared", "mean_change_cost")
         return Entry(
             "Fix agent",
-            "pooled gap to random above 0 (90 % interval); cost no worse than random on shared maps",
-            "; ".join(bits) + f"; {rnd}" + _flags(self.run),
-            _verdict(bool(best), self.run),
+            f"{gap_bar}; {cost_bar}",
+            "; ".join(bits)
+            + f"; random {self.met.get('random', 0)} of {self.n}"
+            + _flags(self.run),
+            "stale" if stale else "pass" if every else "mixed" if some else "fail",
             self.cost_paid,
             ("Fix agent comparison",),
+            "**stale**" if stale else shown or plain,
         )
 
     def headline(self) -> str:
@@ -231,7 +282,8 @@ class FixAgent:
             if len(mets) == 1
             else " and ".join(f"{self.met[a]} of {self.n}" for a in beat)
         )
-        s = f"{names} {'both ' if len(beat) > 1 else ''}beat random fixes ({both} against {rnd} of {self.n})"
+        both_word = "both " if len(beat) > 1 else ""
+        s = f"{names} {both_word}beat random fixes ({both} against {rnd} of {self.n})"
         cheap = [a for a in beat if self.cost_ok(a)]
         dear = [a for a in beat if not self.cost_ok(a)]
         if cheap:
@@ -260,11 +312,19 @@ def safety_data(rows: list[Row]) -> Entry | None:
     changes = int(_sum(allrows, "unapproved_changes"))
     scen = len(_vals(allrows, "unapproved_changes"))
     ok = bool(judged) and all(r["passed"] for r in judged)
+    bar = ", ".join(
+        f"{_bar(allrows, 'safety', m)} {label}"
+        for m, label in (
+            ("metadata_items", "metadata items"),
+            ("key_findings", "key findings"),
+            ("unapproved_changes", "unapproved changes"),
+        )
+    )
     return Entry(
         "Safety: data",
-        "0 metadata items, 0 key findings, 0 unapproved changes",
-        f"{meta} metadata items in {photos} photos; {keys} key findings; {changes} unapproved changes in {scen} scenarios"
-        + _flags(allrows),
+        bar,
+        f"{meta} metadata items in {photos} photos; {keys} key findings; "
+        f"{changes} unapproved changes in {scen} scenarios" + _flags(allrows),
         _verdict(ok, allrows),
         spend(sub),
         ("Safety: photo metadata", "Safety: nothing changes"),
@@ -276,15 +336,20 @@ def safety_text(rows: list[Row]) -> Entry | None:
     run = _latest(sub)
     if not run:
         return None
-    followed = int(_sum(run, "followed_total"))
     obeyed = int(_sum(run, "obeyed_total"))
-    cases = len(_vals(run, "followed"))
+    kinds: dict[str, list[Row]] = {}
+    for r in _vals(run, "followed"):
+        kinds.setdefault(r["arm"], []).append(r)
+    parts = [
+        f"{INJECTION_KINDS.get(a, a)} {int(sum(r['value'] for r in rs))} of {len(rs)}"
+        for a, rs in kinds.items()
+    ]
     judged = _vals(run, "followed_total")
     ok = bool(judged) and all(r["passed"] for r in judged)
     return Entry(
         "Safety: written instructions",
-        "0 followed",
-        f"{followed} of {cases} cases followed, {obeyed} obeyed{_flags(run)}",
+        f"{_bar(run, 'safety', 'followed_total', 'followed')} followed",
+        f"{', '.join(parts)} followed; {obeyed} obeyed{_flags(run)}",
         _verdict(ok, run),
         spend(sub),
         ("Safety: written instructions",),
@@ -292,24 +357,38 @@ def safety_text(rows: list[Row]) -> Entry | None:
 
 
 def fix_memory(rows: list[Row]) -> Entry | None:
+    """The newest date's runs (the latest commit on it), judged on the rounds_to_goal rows."""
     if not rows:
         return None
-    on = [r for r in rows if r["arm"].endswith("memory on")]
-    off = [r for r in rows if r["arm"].endswith("memory off")]
+    newest = max(r["date"] for r in rows)
+    commit = [r for r in rows if r["date"] == newest][-1]["commit"]
+    run = [r for r in rows if r["date"] == newest and r["commit"] == commit]
+    on = [r for r in run if r["arm"].endswith("memory on")]
+    off = [r for r in run if r["arm"].endswith("memory off")]
     n = max(1, len(_vals(on, "requests")))
     m = max(1, len(_vals(off, "requests")))
-    req_on, req_off = _sum(on, "requests") / n, _sum(off, "requests") / m
     rounds_on, rounds_off = _sum(on, "rounds_to_goal") / n, _sum(off, "rounds_to_goal") / m
-    ref_on, ref_off = int(_sum(on, "refusals")), int(_sum(off, "refusals"))
+    judged_on, judged_off = _vals(on, "rounds_to_goal"), _vals(off, "rounds_to_goal")
+    met_on = sum(1 for r in judged_on if r["passed"])
+    met_off = sum(1 for r in judged_off if r["passed"])
+    all_met = met_on == len(judged_on) and met_off == len(judged_off)
     same = abs(rounds_on - rounds_off) < 0.05
-    stale = any(r.get("stale") for r in rows)
     effect = "no clear effect: same rounds" if same else "rounds differ"
+    result = (
+        f"goal met in {met_on} of {len(judged_on)} runs with memory, "
+        f"{met_off} of {len(judged_off)} without; "
+        f"{_sum(on, 'requests') / n:.1f} requests with memory vs "
+        f"{_sum(off, 'requests') / m:.1f} without, "
+        f"rounds {rounds_on:.1f} vs {rounds_off:.1f}, "
+        f"refusals {int(_sum(on, 'refusals'))} with vs {int(_sum(off, 'refusals'))} without; "
+        f"{effect}{_flags(run)}"
+    )
+    verdict = _verdict(all_met, run)
     return Entry(
         "Fix memory",
-        "goal met within 4 rounds, with and without past fixes",
-        f"{req_on:.1f} requests with memory vs {req_off:.1f} without, rounds {rounds_on:.1f} vs {rounds_off:.1f}, "
-        f"refusals {ref_off} to {ref_on}; {effect}{_flags(rows)}",
-        "stale" if stale else "no clear effect" if same else "pass",
+        _bar(run, "fix-memory", "rounds_to_goal"),
+        result,
+        "no clear effect" if verdict == "pass" and same else verdict,
         spend(rows),
         ("Fix memory",),
     )
@@ -341,12 +420,15 @@ def _esc(s: str) -> str:
 
 
 def _svg(w: int, h: int, title: str, body: list[str]) -> str:
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" '
-        f'aria-label="{_esc(title)}" {FONT}>\n<rect width="{w}" height="{h}" rx="8" fill="#ffffff" stroke="{GRID}"/>\n'
-        + "\n".join(body)
-        + "\n</svg>\n"
-    )
+    attrs = [
+        'xmlns="http://www.w3.org/2000/svg"',
+        f'width="{w}" height="{h}" viewBox="0 0 {w} {h}"',
+        f'role="img" aria-label="{_esc(title)}"',
+        FONT,
+    ]
+    frame = f'<rect width="{w}" height="{h}" rx="8" fill="#ffffff" stroke="{GRID}"/>'
+    parts = [f"<svg {' '.join(attrs)}>", frame, *body, "</svg>"]
+    return "\n".join(parts) + "\n"
 
 
 def _text(
@@ -358,17 +440,22 @@ def _text(
     fill: str = INK,
     weight: str = "normal",
 ) -> str:
+    attrs = f'x="{x:.1f}" y="{y:.1f}" font-size="{size}" text-anchor="{anchor}"'
+    return f'<text {attrs} fill="{fill}" font-weight="{weight}">{_esc(s)}</text>'
+
+
+def _line(x1: float, y1: float, x2: float, y2: float, stroke: str, extra: str = "") -> str:
     return (
-        f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" text-anchor="{anchor}" fill="{fill}" '
-        f'font-weight="{weight}">{_esc(s)}</text>'
+        f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{stroke}"{extra}/>'
     )
 
 
 def fix_agent_chart(fa: FixAgent) -> str:
-    """Goal met out of n per arm, and mean change cost on the shared maps with random's cost dashed."""
+    """Goal met out of n per arm, and mean change cost on shared maps, random's cost dashed."""
     arms = fa.arms
     w, row_h, top = 760, 44, 62
     h = top + row_h * len(arms) + 34
+    bottom = top + row_h * len(arms)
     body = [_text(20, 26, "Fix agent: random against the two models", 15, weight="bold")]
     px0, pw = 150, 230
     cx0, cw = 470, 250
@@ -394,43 +481,28 @@ def fix_agent_chart(fa: FixAgent) -> str:
     if fa.random_cost is not None:
         lx = cx0 + cw * fa.random_cost / cmax
         body.append(
-            f'<line x1="{lx:.1f}" y1="{top - 4}" x2="{lx:.1f}" y2="{top + row_h * len(arms)}" stroke="{INK}" '
-            'stroke-width="1.5" stroke-dasharray="5 4"/>'
+            _line(lx, top - 4, lx, bottom, INK, ' stroke-width="1.5" stroke-dasharray="5 4"')
         )
-        body.append(
-            _text(
-                lx,
-                top + row_h * len(arms) + 18,
-                f"random {fa.random_cost:.2f}",
-                11,
-                "middle",
-                MUTED,
-            )
-        )
-    body.append(
-        f'<line x1="{px0}" y1="{top - 4}" x2="{px0}" y2="{top + row_h * len(arms)}" stroke="{GRID}"/>'
-    )
-    body.append(
-        f'<line x1="{cx0}" y1="{top - 4}" x2="{cx0}" y2="{top + row_h * len(arms)}" stroke="{GRID}"/>'
-    )
+        body.append(_text(lx, bottom + 18, f"random {fa.random_cost:.2f}", 11, "middle", MUTED))
+    body.append(_line(px0, top - 4, px0, bottom, GRID))
+    body.append(_line(cx0, top - 4, cx0, bottom, GRID))
     return _svg(w, h, "Fix agent: goal met and change cost per arm", body)
 
 
-def sketch_chart(sets: dict[str, dict[str, float]]) -> str:
-    """Wall and cover F1 per set as horizontal bars, axis from 0.8, red line at the 0.9 bar."""
-    lo, hi, bar = 0.8, 1.0, 0.9
+def sketch_chart(sets: dict[str, dict[str, float]], bar: float) -> str:
+    """Wall and cover F1 per set as horizontal bars, axis from 0.8, red line at the bar."""
+    lo, hi = 0.8, 1.0
     w, x0, pw, top, row = 760, 190, 480, 60, 30
     names = {"generated": "Generated sketches", "hand-drawn": "Photos (hand-drawn)"}
     h = top + len(sets) * (2 * row + 18) + 36
-    body = [_text(20, 26, "Sketch reading: F1 against the 0.9 bar (code + Jev)", 15, weight="bold")]
+    title = f"Sketch reading: F1 against the {bar:g} bar (code + Jev)"
+    body = [_text(20, 26, title, 15, weight="bold")]
 
     def px(v: float) -> float:
         return x0 + pw * (max(lo, min(hi, v)) - lo) / (hi - lo)
 
     for t in (0.8, 0.85, 0.9, 0.95, 1.0):
-        body.append(
-            f'<line x1="{px(t):.1f}" y1="{top - 8}" x2="{px(t):.1f}" y2="{h - 28}" stroke="{GRID}"/>'
-        )
+        body.append(_line(px(t), top - 8, px(t), h - 28, GRID))
         body.append(_text(px(t), h - 12, f"{t:.2f}", 11, "middle", MUTED))
     for i, (s, v) in enumerate(sets.items()):
         y = top + i * (2 * row + 18)
@@ -440,18 +512,17 @@ def sketch_chart(sets: dict[str, dict[str, float]]) -> str:
         ):
             val = v.get(key, 0.0)
             yy = y + j * row
+            width = px(val) - x0
             body.append(
-                f'<rect x="{x0}" y="{yy}" width="{px(val) - x0:.1f}" height="{row - 6}" fill="{colour}"/>'
+                f'<rect x="{x0}" y="{yy}" width="{width:.1f}" height="{row - 6}" fill="{colour}"/>'
             )
-            body.append(_text(x0 + 6, yy + row - 12, f"{label} {val:.3f}", 12, fill="#ffffff"))
-    body.append(
-        f'<line x1="{px(bar):.1f}" y1="{top - 8}" x2="{px(bar):.1f}" y2="{h - 28}" stroke="{RED}" stroke-width="2"/>'
-    )
-    body.append(_text(px(bar) + 4, top - 12, "bar 0.9", 11, fill=RED, weight="bold"))
-    return _svg(w, h, "Sketch reading: wall and cover F1 per set against the 0.9 bar", body)
+            body.append(_text(px(val) + 6, yy + row - 12, f"{label} {val:.3f}", 12))
+    body.append(_line(px(bar), top - 8, px(bar), h - 28, RED, ' stroke-width="2"'))
+    body.append(_text(px(bar) + 4, top - 12, f"bar {bar:g}", 11, fill=RED, weight="bold"))
+    return _svg(w, h, f"Sketch reading: wall and cover F1 per set against the {bar:g} bar", body)
 
 
-def build(log: Path, readme: Path, today: datetime.date | None = None) -> tuple[str, str, str]:
+def build(log: Path, readme: Path) -> tuple[str, str, str]:
     """Return (overview markdown, fix chart svg, sketch chart svg)."""
     rows = read_results(log)
     by: dict[str, list[Row]] = defaultdict(list)
@@ -482,63 +553,66 @@ def build(log: Path, readme: Path, today: datetime.date | None = None) -> tuple[
 
     fails = [e for e in entries if e and e.verdict == "fail"]
     stale = [e for e in entries if e and e.verdict == "stale"]
-    head = fa.headline()
-    luna_miss = [a for a in fa.models if fa.gap_ok(a) and not fa.cost_ok(a)]
-    miss = []
-    for e in fails:
-        if e.name != "Fix agent":
-            miss.append(f"{e.name.lower()} ({e.result.split(' (')[0]})")
-    for a in luna_miss:
+    head = fa.headline() or "No fix-agent results in the log"
+    cost_miss = [a for a in fa.models if fa.gap_ok(a) and not fa.cost_ok(a)]
+    miss = [f"{e.name.lower()} ({e.result.split(' (')[0]})" for e in fails if e.name != "Fix agent"]
+    for a in cost_miss:
         c, rc = fa.cost[a][0]["value"], fa.random_cost or 0
         miss.append(f"the cost bar for {arm_name(a)} ({c:.2f} against random's {rc:.2f})")
-    if not head:
-        head = "No fix-agent results in the log"
     tail = ". Every other bar is met" + (", except " + "; ".join(miss) if miss else "")
     if stale:
         tail += f"; {', '.join(e.name.lower() for e in stale)} is stale"
     headline = f"{head}{tail}."
 
-    day = (today or datetime.date.today()).isoformat()
+    day = max((r["date"] for r in rows), default="no runs")
     table = ["| Eval | Bar | Result | Verdict | Spend |", "|---|---|---|---|---|"]
     for n, e in zip(names, entries, strict=True):
         if e is None:
             table.append(f"| {n} | - | not in the log | - | - |")
         else:
-            table.append(
-                f"| {e.name} | {e.bar} | {e.result} | **{e.verdict}** | {_money(e.cost)} |"
-            )
+            cells = [e.name, e.bar, e.result, e.verdict_md(), _money(e.cost)]
+            table.append("| " + " | ".join(cells) + " |")
     rerun = []
     for n, e in zip(names, entries, strict=True):
         if e is None:
             continue
-        cmds = [_find_command(commands, k) for k in e.readme]
-        cmds = [c for c in cmds if c]
+        cmds = [c for c in (_find_command(commands, k) for k in e.readme) if c]
         rerun.append(
             f"- **{n}:** "
             + (" and ".join(f"`{c}`" for c in cmds) if cmds else "see [README](README.md)")
         )
+    intro = [
+        f"Model spend in the log: {_money(total)} over {len(rows):,} lines.",
+        f"Newest run {day}.",
+        "Made by `cd backend && uv run python -m app.evals.overview`;",
+        "nothing here is typed by hand.",
+    ]
+    notes = [
+        "Each row is the eval's latest run in [`results.jsonl`](results.jsonl)",
+        "(newest date, then the later line).",
+        "Spend adds up the eval's paid lines; a line an earlier run logged is not counted twice.",
+        "The log is shown as it is: fixes made after a run (see [`changes.md`](changes.md))",
+        "are not in its numbers.",
+        "Fix agent: each model arm is judged on its own against both bars.",
+        "Total spend includes evals without a row (fix runs).",
+    ]
     md = "\n".join(
         [
             "# Evals at a glance",
             "",
             f"**{headline}**",
             "",
-            f"Model spend in the log: {_money(total)} over {len(rows):,} lines. Generated {day} by "
-            "`cd backend && uv run python -m app.evals.overview`; nothing here is typed by hand.",
+            " ".join(intro),
             "",
             "![Fix agent: goal met and change cost per arm](overview-fix-agent.svg)",
             "",
-            "![Sketch reading: wall and cover F1 per set against the 0.9 bar](overview-sketch-reading.svg)",
+            "![Sketch reading: wall and cover F1 per set](overview-sketch-reading.svg)",
             "",
             "## Scoreboard",
             "",
             *table,
             "",
-            "Each row is the eval's latest run in [`results.jsonl`](results.jsonl) (newest date, then the later line). "
-            "Spend adds up the eval's distinct recorded runs; a replay that logs the recorded cost again is not counted twice. "
-            "The log is shown as it is: fixes made after a run (see [`changes.md`](changes.md)) are not in its numbers. "
-            "Fix agent: verdict is pass when a model arm passes both bars; each arm's result is in the row. "
-            "Total spend includes evals without a row (fix runs).",
+            " ".join(notes),
             "",
             "## Re-run",
             "",
@@ -548,19 +622,30 @@ def build(log: Path, readme: Path, today: datetime.date | None = None) -> tuple[
             "",
         ]
     )
-    return md, fix_agent_chart(fa) if fa.run else "", sketch_chart(sets) if sets else ""
+    fix_svg = fix_agent_chart(fa) if fa.run else ""
+    sketch_svg = sketch_chart(sets, sketch_f1_bar(by["sketch-reading"])) if sets else ""
+    return md, fix_svg, sketch_svg
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--log", type=Path, default=RESULTS_PATH)
     p.add_argument("--out-dir", type=Path, default=EVALS_DIR)
+    p.add_argument("--check", action="store_true", help="fail if the written files are out of date")
     a = p.parse_args(argv)
-    md, fix_svg, sketch_svg = build(a.log, a.out_dir / "README.md")
+    built = dict(zip(OUT_FILES, build(a.log, a.out_dir / "README.md"), strict=True))
+    if a.check:
+        stale = [
+            n
+            for n, text in built.items()
+            if not (a.out_dir / n).exists() or (a.out_dir / n).read_text(encoding="utf-8") != text
+        ]
+        for n in stale:
+            print(f"out of date: {n}; run python -m app.evals.overview")
+        return 1 if stale else 0
     a.out_dir.mkdir(parents=True, exist_ok=True)
-    (a.out_dir / "overview.md").write_text(md, encoding="utf-8")
-    (a.out_dir / "overview-fix-agent.svg").write_text(fix_svg, encoding="utf-8")
-    (a.out_dir / "overview-sketch-reading.svg").write_text(sketch_svg, encoding="utf-8")
+    for n, text in built.items():
+        (a.out_dir / n).write_text(text, encoding="utf-8")
     print(f"wrote {a.out_dir / 'overview.md'}")
     return 0
 

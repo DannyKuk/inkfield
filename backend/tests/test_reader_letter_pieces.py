@@ -6,7 +6,7 @@ import pytest
 
 from app.evals.sketch_eval import PHOTOS
 from app.reader import load_image, read_sketch
-from app.reader.parts import _piece_gap
+from app.reader.parts import piece_gap
 from app.reader.sketch import Cutout
 from scripts.measure_letter_pieces import (
     LIFT,
@@ -106,7 +106,7 @@ def test_a_piece_that_would_make_the_letter_too_big_stays_apart() -> None:
     page = _draw(x, bar)
     _, parts = read_with_parts(page)
     big, piece = sorted((p for p, _ in parts if max(p.w, p.h) < 150), key=lambda p: -p.w)
-    assert _piece_gap(piece, big) is not None  # every other condition holds
+    assert piece_gap(piece, big) is not None  # every other condition holds
     assert len(_markers(page)) == 2
 
 

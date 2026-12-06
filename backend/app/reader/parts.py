@@ -88,6 +88,12 @@ def _holes(part: Part) -> list[np.ndarray]:
     return [c for c, hh in zip(contours, hierarchy[0], strict=True) if hh[3] != -1]
 
 
+def hole_share(part: Part) -> float:
+    """The biggest loop's area as a share of the part's box."""
+    biggest = max((cv2.contourArea(c) for c in _holes(part)), default=0.0)
+    return biggest / (part.w * part.h)
+
+
 def _corners(outline: np.ndarray, eps: float) -> np.ndarray | None:
     """Corners of a closed outline. A tiny loop collapses to under 3 corners at the page's
     tolerance, so retry with a finer one; None if even that leaves no polygon."""
@@ -173,7 +179,7 @@ def join_letter_pieces(
         for j in small[n + 1 :]:
             a, b = parts[i][0], parts[j][0]
             big, piece = (i, j) if max(a.w, a.h) >= max(b.w, b.h) else (j, i)
-            gap = _piece_gap(parts[piece][0], parts[big][0])
+            gap = piece_gap(parts[piece][0], parts[big][0])
             if gap is not None and blob(big) and blob(piece):
                 near.setdefault(piece, []).append((gap, big))
     parents = {big for found in near.values() for _, big in found}
@@ -193,7 +199,7 @@ def join_letter_pieces(
     return [item for i, item in enumerate(out) if i not in gone]
 
 
-def _piece_gap(piece: Part, big: Part) -> float | None:
+def piece_gap(piece: Part, big: Part) -> float | None:
     """The ink gap, px, when the piece's box lies mostly in the big one's, it is one thin stroke
     and its ink is near; else None."""
     x0, y0 = max(piece.x, big.x), max(piece.y, big.y)

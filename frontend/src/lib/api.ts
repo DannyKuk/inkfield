@@ -325,6 +325,13 @@ export interface RoundFrames {
 
 export type SceneFile = "glb" | "preview";
 
+/** Ink the reader left out of the map; more kinds may come, so a client shows an unknown one as plain left-out ink. */
+export interface LeftOutInk {
+  kind: "specks" | "note" | (string & {});
+  /** x, y, width, height in metres, origin top-left, y down. */
+  box: readonly [number, number, number, number];
+}
+
 /** The scene in one theme; the paths are on the API (`sceneFileUrl` makes full URLs). */
 export interface SceneTheme {
   name: string;
@@ -463,6 +470,9 @@ export function createApi({ baseUrl = apiBaseUrl(), fetch: fetchFn }: ApiOptions
       call<RoundFrames>(`/runs/${encodeURIComponent(id)}/rounds/${encodeURIComponent(round)}/frames`),
     /** Full URL of the sheet picture the reader read, as wide as the map; a 404 when the run has none. */
     sketchUrl: (id: string) => `${root}/runs/${encodeURIComponent(id)}/sketch.png`,
+    /** Pen specks and set-aside writing the reader left off the map; empty for a run with none. */
+    getLeftOut: async (id: string) =>
+      (await call<{ left_out: LeftOutInk[] }>(`/runs/${encodeURIComponent(id)}/left-out`)).left_out,
     /** The built scene; `not_ready` until the scene stage is done. */
     getScene: (id: string) => call<Scene>(`/runs/${encodeURIComponent(id)}/scene`),
     /** Full URL of a scene file: load the `.glb` in the viewer, show the preview in an `<img>`. */

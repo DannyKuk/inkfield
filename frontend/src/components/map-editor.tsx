@@ -37,7 +37,7 @@ import {
 } from "@/lib/editor/view";
 import type { Viewport } from "@/lib/editor/view";
 import { createApi } from "@/lib/api";
-import type { LayoutCheck } from "@/lib/api";
+import type { LayoutCheck, LeftOutInk } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import { useLiveCheck } from "@/lib/use-live-check";
 import { usePhoto } from "@/lib/use-photo";
@@ -151,6 +151,7 @@ export function MapEditor({
   baseUrl,
   check,
   photoUrl,
+  leftOut,
   statusNote,
   preview,
   fill,
@@ -168,6 +169,8 @@ export function MapEditor({
   untouchedHint?: string;
   /** The sheet picture to trace, as wide as the map; no controls show when it does not load. */
   photoUrl?: string;
+  /** Ink the reader left off the map (pen dots, a note under it), shown greyed on the canvas. */
+  leftOut?: readonly LeftOutInk[];
   baseUrl?: string;
   /** Rule check of a layout; defaults to the server's. Keep it the same function between renders. */
   check?: (layout: Layout, signal: AbortSignal) => Promise<LayoutCheck>;
@@ -412,6 +415,7 @@ export function MapEditor({
                 onViewport={setViewport}
                 onCursor={setCursor}
                 photo={hasPhoto && photoOn && photoUrl ? { url: photoUrl, opacity: photoOpacity / 100 } : undefined}
+                leftOut={leftOut}
               />
             </div>
           </div>

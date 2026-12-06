@@ -56,6 +56,12 @@ def _latest(rows: list[Row]) -> list[Row]:
     return runs[best]
 
 
+def _latest_compared(rows: list[Row]) -> list[Row]:
+    """The newest run that has a random arm: a run of one model alone compares nothing."""
+    runs = _runs(rows).values()
+    return _latest([r for run in runs if any(x["arm"] == "random" for x in run) for r in run])
+
+
 def _sub(row: Row) -> str:
     m = re.search(r"eval_safety\s+(\w+)", row.get("command") or "")
     return m.group(1) if m else ""
@@ -198,7 +204,7 @@ def bot_sanity(rows: list[Row]) -> Entry | None:
 
 class FixAgent:
     def __init__(self, rows: list[Row]):
-        self.run = _latest(rows)
+        self.run = _latest_compared(rows)
         self.cost_paid = spend(rows)
         self.arms = list(dict.fromkeys(r["arm"] for r in self.run))
         cases = [r for r in self.run if r["metric"] == "goal_met"]
@@ -560,7 +566,7 @@ def build(log: Path, readme: Path) -> tuple[str, str, str]:
     tail = ". Every other bar is met" + (", except " + "; ".join(miss) if miss else "")
     if stale:
         tail += f"; {', '.join(e.name.lower() for e in stale)} is stale"
-    headline = f"{head}{tail}."
+    headline = f"{head.rstrip('.')}{tail}."
 
     day = max((r["date"] for r in rows), default="no runs")
     table = ["| Eval | Bar | Result | Verdict | Spend |", "|---|---|---|---|---|"]

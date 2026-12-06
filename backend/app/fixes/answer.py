@@ -300,15 +300,19 @@ def _as_dict(answer: Any) -> Any:
     return answer
 
 
+NOT_AN_OBJECT = "the answer is not a JSON object"
+NO_PROPOSAL_LIST = "the answer has no list of proposals"
+
+
 def check_answer(round_no: int, layout: Layout, answer: Any) -> CheckedAnswer:
     """Keep the proposals that pass; never raises on model output. `answer`: model, dict or JSON."""
     log = _Log()
     data = _as_dict(answer)
     if not isinstance(data, dict):
-        return CheckedAnswer("", [], [], ["the answer is not a JSON object"])
+        return CheckedAnswer("", [], [], [NOT_AN_OBJECT])
     raw = data.get("proposals")
     if not isinstance(raw, list):
-        return CheckedAnswer("", [], [], ["the answer has no list of proposals"])
+        return CheckedAnswer("", [], [], [NO_PROPOSAL_LIST])
     if len(raw) > PROPOSALS:
         log.notes.append(f"proposals {PROPOSALS + 1}-{len(raw)} dropped: {PROPOSALS} were asked")
         raw = raw[:PROPOSALS]

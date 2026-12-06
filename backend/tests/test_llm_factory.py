@@ -83,6 +83,44 @@ def _capturing_client(bodies: list[dict], content: str) -> httpx.Client:
     return httpx.Client(transport=httpx.MockTransport(handle))
 
 
+def _scripted_client(bodies: list[dict], messages: list[dict]) -> httpx.Client:
+    """Answers the n-th request with the n-th message."""
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        message = {"role": "assistant", "content": "", **messages[len(bodies) - 1]}
+        choice = {"index": 0, "finish_reason": "stop", "message": message}
+        body = {"id": "x", "object": "chat.completion", "created": 0, "model": "m"}
+        return httpx.Response(200, json={**body, "choices": [choice]})
+
+    return httpx.Client(transport=httpx.MockTransport(handle))
+
+
+def _call(arguments: str) -> dict:
+    return {"id": "c1", "type": "function", "function": {"name": "probe", "arguments": arguments}}
+
+
+def test_lmstudio_tool_call_reply_goes_back_without_a_second_request():
+    bodies: list[dict] = []
+    client = _scripted_client(bodies, [{"tool_calls": [_call('{"x": 1}')]}])
+    local = make_llm(settings(llm_provider="lmstudio"), http_client=client, ledger=None)
+    schema = {"name": "ans", "schema": Fix.model_json_schema(), "strict": True}
+    reply = bind_tools(local, [probe], response_format=schema).invoke([HumanMessage("q")])
+    assert len(bodies) == 1 and "response_format" not in bodies[0]
+    assert [c["name"] for c in reply.tool_calls] == ["probe"] and not reply.invalid_tool_calls
+
+
+def test_lmstudio_malformed_tool_call_is_kept_on_the_answer_that_was_asked_for():
+    bodies: list[dict] = []
+    client = _scripted_client(bodies, [{"tool_calls": [_call("{")]}, {"content": '{"note": "ok"}'}])
+    local = make_llm(settings(llm_provider="lmstudio"), http_client=client, ledger=None)
+    schema = {"name": "ans", "schema": Fix.model_json_schema(), "strict": True}
+    reply = bind_tools(local, [probe], response_format=schema).invoke([HumanMessage("q")])
+    assert ["response_format" in b for b in bodies] == [False, True]
+    assert reply.text == '{"note": "ok"}' and not reply.tool_calls
+    assert [c["name"] for c in reply.invalid_tool_calls] == ["probe"]
+
+
 def test_lmstudio_sends_the_reasoning_effort_only_when_set():
     bodies: list[dict] = []
     client = _capturing_client(bodies, "ok")

@@ -16,6 +16,7 @@ from app.llm.recording import Cassette, record_missing_transport
 from tests import eval_fix_agent as ev
 from tests.bot_games import PATH as RECORDED_GAMES
 from tests.fix_runs import FIXTURES, FixRun, Step
+from tests.test_fix_answer import PAPER, answer, proposal, spawn_move
 
 pytestmark = pytest.mark.real_stages  # the rules engine and the bots, not the stubs
 
@@ -109,10 +110,8 @@ def test_faults_are_counted_from_the_proposers_own_steps_and_logged_for_a_local_
         bound.invoke([])
         propose._run_tool({}, {"id": "1", "name": "nope"})
         propose._run_tool({}, {"id": "2", "name": "nope"})
-        out = propose.check_answer(1, {"outline": []}, "not json")
-        propose.check_answer(1, {"outline": []}, {"diagnosis": "d", "proposals": []})
     assert (faults.malformed_tool_calls, faults.tool_errors) == (2, 2)
-    assert (faults.unreadable_answers, faults.declined_answers) == (1, 1) and out.proposals == []
+    assert (faults.tool_turns, faults.answers) == (0, 1)  # a reply with no readable call
     assert propose.bind_tools is real_bind  # put back after the run
     faults.seconds, faults.largest_request = [10.0, 30.0], 9000
     local = ev.parse_arm("lmstudio:m@low")
@@ -120,10 +119,75 @@ def test_faults_are_counted_from_the_proposers_own_steps_and_logged_for_a_local_
     mine = {r["metric"]: r["value"] for r in ev.run_rows(run, "r1", "abc1234", "")}
     assert (mine["malformed_tool_calls"], mine["largest_request_tokens"]) == (2, 9000)
     assert (mine["seconds_per_request_mean"], mine["seconds_per_request_max"]) == (20.0, 30.0)
+    assert (mine["tool_turns"], mine["answers"], mine["asked_again"]) == (0, 1, 1)
     replay = ev.Run(X_NEAR_B, local, 1, True, 6.0, 2, 12, 0.0, 0, 3.0, faults=faults)
     assert "seconds_per_request_mean" not in {
         r["metric"] for r in ev.run_rows(replay, "r1", "abc1234", "")
     }
+
+
+def test_an_answer_is_unreadable_declined_or_has_dropped_proposals_never_two_of_them():
+    from app.fixes import propose
+
+    layout = PAPER
+    empty, nothing = {"diagnosis": "", "proposals": []}, {"diagnosis": "d"}
+    faults = ev.Faults()
+    with ev.counting_faults(faults):
+        propose.check_answer(1, layout, "not json")  # no JSON object
+        propose.check_answer(1, layout, nothing)  # no list of proposals
+        propose.check_answer(1, layout, empty)  # readable, no proposal: declined
+        propose.check_answer(1, layout, {**empty, "diagnosis": "d"})
+        propose.check_answer(1, layout, answer(proposal(spawn_move(), ids=[14])))  # dropped
+    assert (faults.unreadable_answers, faults.declined_answers) == (2, 2)
+    assert faults.dropped_proposals == 1
+
+
+def test_proposals_the_rules_refuse_when_played_count_as_dropped(monkeypatch):
+    from app.fixes import rank
+
+    monkeypatch.setattr(rank.BotRound, "test", lambda self, proposals, *a, **k: ["why", None, "no"])
+    faults = ev.Faults()
+    with ev.counting_faults(faults):
+        assert rank.BotRound.test(object(), [[], [], []]) == ["why", None, "no"]
+    assert faults.dropped_proposals == 2
+
+
+def test_a_tool_refusal_is_told_by_its_cause_a_wrong_input_shape_or_a_limit():
+    import json
+
+    from app.fixes import propose
+    from app.fixes.tools import FixTools
+
+    by_name = {t.name: t for t in FixTools(PAPER, 1, max_calls=10).tools}
+
+    def call(*actions):
+        args = {"actions": json.dumps(list(actions))}
+        call = {"id": "1", "name": "rule_check", "args": args, "type": "tool_call"}
+        return propose._run_tool(by_name, call)
+
+    faults = ev.Faults()
+    with ev.counting_faults(faults):
+        shape = call({"action": "move_spawn", "spawn": "A", "to": [5, 5]})
+        limit = call({"action": "move_spawn", "spawn": "a", "to": [10**6, 10**6]})
+        ok = call({"action": "move_spawn", "spawn": "a", "to": [5, 5]})
+    assert shape.content.startswith("refused: action 0: spawn: Input should be")
+    assert limit.content.startswith("refused:") and not ok.content.startswith("refused:")
+    assert (faults.tool_refusals, faults.tool_input_refusals) == (2, 1)
+    assert (faults.tool_limit_refusals, faults.tool_errors) == (1, 0)
+
+
+def test_a_local_arm_logs_the_host_of_the_model_and_the_others_the_harness_machine(monkeypatch):
+    seen = []
+    monkeypatch.setattr(ev, "run_all", lambda cases, arms, *a, **k: seen.append(arms) or [])
+    ev.main(["--arms", "luna", "lmstudio:m@low", "--maps", "x-near-b", "--no-log"])
+    local, hosted = seen.pop()[1], LUNA
+    assert ev.base_row("r", "abc", local, "c", "")["machine"] == ev.machine()
+    ev.main(["--arms", "luna", "lmstudio:m", "--no-log", "--model-host", "user PC, via LM Link"])
+    arms = seen.pop()
+    assert [ev.base_row("r", "abc", a, "c", "")["machine"] for a in arms] == [
+        ev.machine(), "user PC, via LM Link"
+    ]  # fmt: skip
+    assert hosted.host is None
 
 
 def test_a_run_whose_requests_all_failed_is_not_a_failed_goal():

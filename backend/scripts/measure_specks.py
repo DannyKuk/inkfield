@@ -51,8 +51,12 @@ def raw_parts(image: np.ndarray) -> np.ndarray:
     gray = to_gray(image)
     background = ndimage.gaussian_filter(ndimage.maximum_filter(gray, size=15), sigma=20)
     diff = background - gray
-    candidates = diff[diff > 5]
-    thr = max(MIN_INK_CONTRAST, otsu(candidates) if candidates.size > 100 else MIN_INK_CONTRAST)
+    keep = diff > 5
+    candidates = diff[keep]
+    thr = max(
+        MIN_INK_CONTRAST,
+        otsu(candidates, gray[keep]) if candidates.size > 100 else MIN_INK_CONTRAST,
+    )
     labels, _ = ndimage.label(drop_thick(diff > thr), structure=np.ones((3, 3)))
     return np.bincount(labels.ravel())[1:]
 

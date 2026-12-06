@@ -77,6 +77,24 @@ test("the editor traces the run's sheet picture, from <api>/runs/<id>/sketch.png
   expect(photo).toHaveAttribute("href", "http://api.test/runs/r1/sketch.png");
 });
 
+test("the editor shows the ink the reader left out, from <api>/runs/<id>/left-out", async () => {
+  const left_out = [
+    { kind: "specks", box: [5, 40, 0.5, 0.5] },
+    { kind: "note", box: [10, 52, 30, 3] },
+  ];
+  const plain = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (url: string) =>
+    url.endsWith("/left-out") ? new Response(JSON.stringify({ left_out })) : plain(url),
+  );
+  render(<MapPanel runId="r1" events={played} baseUrl="http://api.test/" />);
+  await screen.findByRole("region", { name: "Rule results" });
+  fireEvent.click(screen.getByRole("button", { name: "Edit map" }));
+  await screen.findByText("left out: note");
+  expect(screen.getByText("left out: pen dots")).toBeInTheDocument();
+  expect(fetchMock.mock.calls.map(([url]) => url)).toContain("http://api.test/runs/r1/left-out");
+  fetchMock.mockImplementation(plain);
+});
+
 test("Save and re-check sends the edit on the version it opened, closes the editor and shows the new version", async () => {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
     left: 0, top: 0, width: 840, height: 640, right: 840, bottom: 640, x: 0, y: 0, toJSON: () => ({}),

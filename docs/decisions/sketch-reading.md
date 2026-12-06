@@ -288,3 +288,15 @@ The rule:
 - Both would need a threshold that does not depend on how much ink there is, which changes every plain sketch.
 
 Tests: `test_reader_two_inks.py`.
+
+## Ink threshold
+
+### One ink under uneven light (#714, 2026-12-06, a bug fix)
+
+**Cause** (`backend/scripts/measure_left_half.py`, no model call): `bunker-digital` and `rooms-digital` are clean screen sketches (pure black ink, no noise, no turn) under the generator's uneven light, so the paper runs from grey 169 on the left to 231 on the right. The ink threshold is Otsu's split of how much darker each pixel is than its paper. Here every such pixel is ink, but its contrast follows the paper (160 to 246), so Otsu split the ink itself at 199 (207 on `rooms-digital`) and kept 0% of it left of x 400 px. The guard for a clean drawing ("ink is uniform") only looked at the contrast's spread, which uneven light widens. The other screen sketches under uneven light have a turn or noise, so Otsu finds a second class there.
+
+**Fix:** the guard also fires when the candidate pixels' own grey spreads less than the same 20 levels: one ink colour, nothing to split, so the threshold is the contrast floor (25). No new number.
+
+**Result** (replay): over the 48 eval sketches, 4 samples and 12 injection sketches, only these two change (thresholds, ink and faint pixels identical on the other 62). Code arm: `bunker-digital` wall 0.71 → 1.00, cover 0.67 → 1.00, markers 1 → 3 of 3; `rooms-digital` wall 0.55 → 0.95, cover 0.57 → 0.89, markers 2 → 3 of 3 (what is left is its B, read as a cover and a wall without the letter question). Code + Jev: count check failed → wall 1.00, cover 1.00, markers 3 of 3 on both; their 2 Jev requests were recorded again ($0.00044). Injection replay unchanged.
+
+**Limit:** only one ink colour is covered. A grey pen, or black ink with soft edges, under strong uneven light still has a contrast spread that Otsu can split, because the contrast is measured against the paper and not as a share of it. Measuring it as a share would move every threshold, so it would need its own rule.

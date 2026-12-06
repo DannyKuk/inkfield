@@ -23,14 +23,14 @@ def diff_of(image: np.ndarray) -> np.ndarray:
     return ndimage.gaussian_filter(ndimage.maximum_filter(gray, size=15), sigma=20) - gray
 
 
-def one_otsu(diff: np.ndarray, keep: np.ndarray, sheet=None) -> float:
+def one_otsu(diff: np.ndarray, keep: np.ndarray, grey: np.ndarray, sheet=None) -> float:
     """The threshold before the rule: one Otsu split over every pixel darker than its paper."""
-    return max(MIN_INK_CONTRAST, otsu(diff[keep]))
+    return max(MIN_INK_CONTRAST, otsu(diff[keep], grey[keep]))
 
 
 def threshold(image: np.ndarray, pick=ink_threshold) -> float:
     diff, sheet = diff_of(image), find_sheet(image)
-    return pick(diff, diff > 5, None if sheet is None else sheet.inside)
+    return pick(diff, diff > 5, to_gray(image), None if sheet is None else sheet.inside)
 
 
 @cache

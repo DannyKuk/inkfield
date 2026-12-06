@@ -171,8 +171,10 @@ def _floor(t: float) -> float:
 
 
 def rule_main(diff, keep):
+    """One Otsu split, with the clean-drawing guard on the pixels' own grey (as before #726)."""
     c = diff[keep]
-    return _floor(otsu(c) if c.size > 100 else MIN_INK_CONTRAST)
+    grey = to_gray(LAST_IMAGE[0])[keep] if LAST_IMAGE else None
+    return _floor(otsu(c, grey) if c.size > 100 else MIN_INK_CONTRAST)
 
 
 def rule_clip(k: float):
@@ -314,7 +316,8 @@ def rule_core_relative(ratio: float = 0.5, share: float = 0.0025):
 def rule_shipped(diff, keep):
     """The reader's own rule, as `ink_layers` calls it (on the image `_diff` saw last)."""
     sheet = find_sheet(LAST_IMAGE[0])
-    return inkmod.ink_threshold(diff, keep, None if sheet is None else sheet.inside)
+    grey = to_gray(LAST_IMAGE[0])
+    return inkmod.ink_threshold(diff, keep, grey, None if sheet is None else sheet.inside)
 
 
 def rule_either(diff, keep):

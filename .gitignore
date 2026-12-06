@@ -43,3 +43,6 @@ uploads/
 secrets/
 .parallel-work/
 .claude/settings.local.json
+
+# The bots' game cache of the fix-agent eval (large, rebuilt on demand)
+backend/tests/fixtures/fix_agent_eval/bot_games.json

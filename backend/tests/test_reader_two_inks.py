@@ -99,6 +99,15 @@ def test_one_ink_keeps_its_threshold(path: Path) -> None:
     assert threshold(image) == threshold(image, one_otsu)
 
 
+def test_a_wide_marker_is_found_over_all_pixels() -> None:
+    # its middles are too few to make a peak, so only the all-pixel look finds it
+    path = SKETCHES / "zigzag-paper.png"
+    image, _ = plain(path)
+    pen = with_pen(path, "circled area", 6.0)
+    assert threshold(pen, one_otsu) > threshold(image) + 3
+    assert abs(threshold(pen) - threshold(image)) < 1.0
+
+
 def test_more_ink_of_the_same_darkness_is_not_a_second_ink() -> None:
     pen = with_pen(PHOTOS / "02-diagonals-paper.png", "scribble", 6.0)
     assert threshold(pen) == threshold(pen, one_otsu)

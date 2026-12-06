@@ -29,7 +29,7 @@ from app.reader.parts import (
     connected_parts,
 )
 
-LIFTED_ROOMY = float(os.environ.get("LIFTED_ROOMY", "0.65"))
+LIFTED_ROOMY = float(os.environ.get("LIFTED_ROOMY", "0.5"))
 RULE = "main"
 GROUP_GAP = float(os.environ.get("GROUP_GAP", "0.25"))  # of the group's long side
 LOG: list[str] = []  # one line per piece a lifted stroke joined, for the sweeps

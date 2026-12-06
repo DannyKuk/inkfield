@@ -2,7 +2,9 @@
 
     cd backend && uv run python -m scripts.letter_on_wall_rule RULE grid|eval|injection [args]
 
-RULE is `main` (the reader as it is, which now holds `lifted`), `lifted` or `grouped`.
+RULE is `main` (the reader as it is, which now holds `lifted`), `lifted` or `grouped`. For the
+reader before the rule, see `letter_on_wall_sketches.py --at main`. These prototypes judge a
+stroke cut to the piece's window, as measured; the shipped rule judges it whole.
 `lifted`: a piece cut off a wall is read together with the thin strokes that would join it as
 a letter's lifted stroke (the letter-piece join's test: its box mostly inside the piece's,
 thin, its ink near), from the same part or from small parts nearby; with them, it is a letter

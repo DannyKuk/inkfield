@@ -97,3 +97,15 @@ def test_a_long_stroke_reaching_under_a_corner_is_no_lifted_stroke(pen, attached
     reading = read_sketch(_page(base, _ink(corner + stub, pen, shape), _ink(walls, pen, shape)))
     assert not [c for c in reading.cutouts if c.read_as == "marker"]
     assert len(reading.walls) == (12 if attached else 9)
+
+
+def test_a_stroke_leaving_the_wall_s_box_is_judged_whole() -> None:
+    """The floor ends under the corner's arm, so most of the 115 px stroke lies outside the wall
+    part's box: cut to that box it would pass as a short lifted stroke."""
+    corner = [[(700, 564), (700, 500), (760, 500)], [(835, 518), (720, 518)]]
+    base = _canvas(False)
+    shape = base.shape[:2]
+    floor = _ink([[(500, 566), (750, 566)]], 3, shape)
+    reading = read_sketch(_page(base, _ink(corner, 3, shape), floor))
+    assert not [c for c in reading.cutouts if c.read_as == "marker"]
+    assert len(reading.walls) == 9

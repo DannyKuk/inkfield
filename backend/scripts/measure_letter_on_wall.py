@@ -262,8 +262,10 @@ def measure(shape: str, wall: str, scale: float, pen: int, photo: bool) -> Row:
 
 
 # ------------------------------------------------------------------- why a piece is turned down
-def why(piece, ink, runs, directions, half, width, eps, marker_limit) -> str:
+def why(piece, ink, runs, directions, half, width, eps, marker_limit, lifted=None) -> str:
     """`letters.letter`'s tests in order, with the one that turns the piece down."""
+    lifted = np.zeros_like(piece) if lifted is None else lifted
+    ink = ink | lifted
     wall = runs > 0
     core = letters._grow(wall, half) & ink
     near = letters._grow(wall, half + letters.CUT_PX + 2)
@@ -279,7 +281,7 @@ def why(piece, ink, runs, directions, half, width, eps, marker_limit) -> str:
     grown = piece | (letters._grow(piece, letters.CUT_PX + 1) & ink & ~core)
     _, labels = cv2.connectedComponents(grown.astype(np.uint8), connectivity=8)
     foot = np.isin(labels, np.unique(labels[piece]))
-    ys, xs = np.nonzero(foot)
+    ys, xs = np.nonzero(foot | lifted)
     x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
     m = letters.CUT_PX + half + 1
     level = any(abs(u[1]) > abs(u[0]) for _, u in sides)
@@ -287,15 +289,19 @@ def why(piece, ink, runs, directions, half, width, eps, marker_limit) -> str:
     under = np.zeros_like(ink)
     rows = slice(max(0, y0 - m * level), y1 + m * level + 1)
     under[rows, max(0, x0 - m * upright) : x1 + m * upright + 1] = True
-    closed = foot | (ink & near & under)
+    closed = foot | lifted | (ink & near & under)
     ys, xs = np.nonzero(closed)
     box = np.pad(closed[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1], 2)
     size = Part(box, 2, 2, int(x1 - x0 + 1), int(y1 - y0 + 1))
     hole = max((cv2.contourArea(c) for c in _holes(size)), default=0.0) / (size.w * size.h)
     reach = max(MIN_DIRECTION_PX, round(DIRECTION_REACH * width))
-    free = [e for e in stroke_ends(foot, reach) if not near[e.y, e.x]]
+    free = [e for e in stroke_ends(foot | lifted, reach) if not near[e.y, e.x]]
     info = f"{size.w}x{size.h} px, loop {hole:.2f} of box, {len(free)} free ends"
-    if not isinstance(classify(size, width, eps, marker_limit=marker_limit), Marker):
+    if lifted.any():
+        info += ", with a lifted stroke"
+        if max(size.w, size.h) >= marker_limit * width or hole > letters.LIFTED_ROOMY:
+            return f"no marker blob with its wall ({info})"
+    elif not isinstance(classify(size, width, eps, marker_limit=marker_limit), Marker):
         return f"no marker blob with its wall ({info})"
     cos_min = np.cos(np.radians(ANGLE_MAX))
     parallel = all(e.dx * f.dx + e.dy * f.dy >= cos_min for e, f in combinations(free, 2))
@@ -312,7 +318,7 @@ def explain(shape: str, wall: str, scale: float, pen: int) -> None:
     old_letter, old_at = letters.letter, letters._letters_at
     run = {"min": 0.0}
 
-    def at(mask, found_runs, half, run_min, width, *rest):
+    def at(mask, others, found_runs, half, run_min, width, *rest):
         run["min"] = run_min
         walls = letters._wall_runs(found_runs, mask.shape, run_min)[0] > 0
         off = mask & ~letters._grow(walls, half + letters.CUT_PX)
@@ -321,13 +327,14 @@ def explain(shape: str, wall: str, scale: float, pen: int) -> None:
             w, h = stats[i][2:4]
             if 4 < max(w, h) < letters.LETTER_MIN * width:
                 seen.append(f"  [{run_min:.0f} px walls] piece {w}x{h}: under the nick size")
-        return old_at(mask, found_runs, half, run_min, width, *rest)
+        return old_at(mask, others, found_runs, half, run_min, width, *rest)
 
-    def traced(piece, *args):
+    def traced(piece, *args, **kwargs):
         ys, xs = np.nonzero(piece)
         w, h = xs.max() - xs.min() + 1, ys.max() - ys.min() + 1
-        seen.append(f"  [{run['min']:.0f} px walls] piece {w}x{h}: {why(piece, *args)}")
-        return old_letter(piece, *args)
+        said = why(piece, *args, **kwargs)
+        seen.append(f"  [{run['min']:.0f} px walls] piece {w}x{h}: {said}")
+        return old_letter(piece, *args, **kwargs)
 
     letters.letter, letters._letters_at = traced, at
     try:

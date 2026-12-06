@@ -18,7 +18,7 @@
 <text x="376.4" y="173.0" font-size="12" text-anchor="start" fill="#24292f" font-weight="normal">23 of 24</text>
 <rect x="470" y="156" width="217.4" height="24" fill="#0969da"/>
 <text x="693.4" y="173.0" font-size="12" text-anchor="start" fill="#24292f" font-weight="normal">7.91</text>
-<text x="140.0" y="216.0" font-size="13" text-anchor="end" fill="#24292f" font-weight="normal">qwen/qwen4-35b-a3b@low</text>
+<text x="140.0" y="216.0" font-size="13" text-anchor="end" fill="#24292f" font-weight="normal">Qwen 4 low</text>
 <rect x="150" y="200" width="230.0" height="24" fill="#0969da"/>
 <text x="386.0" y="217.0" font-size="12" text-anchor="start" fill="#24292f" font-weight="normal">24 of 24</text>
 <rect x="470" y="200" width="182.0" height="24" fill="#0969da"/>

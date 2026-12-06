@@ -142,38 +142,86 @@ def test_an_answer_is_unreadable_declined_or_has_dropped_proposals_never_two_of_
     assert faults.dropped_proposals == 1
 
 
-def test_proposals_the_rules_refuse_when_played_count_as_dropped(monkeypatch):
+def test_proposals_the_rules_refuse_when_played_count_as_dropped_but_not_codes_own_fillers(
+    monkeypatch,
+):
     from app.fixes import rank
 
     monkeypatch.setattr(rank.BotRound, "test", lambda self, proposals, *a, **k: ["why", None, "no"])
     faults = ev.Faults()
     with ev.counting_faults(faults):
         assert rank.BotRound.test(object(), [[], [], []]) == ["why", None, "no"]
-    assert faults.dropped_proposals == 2
+        assert rank.BotRound.test(object(), [[], [], []], None) == ["why", None, "no"]
+        assert rank.BotRound.test(object(), [[], [], []], None, True) == ["why", None, "no"]
+        assert rank.BotRound.test(object(), [[], [], []], exact=True) == ["why", None, "no"]
+    assert faults.dropped_proposals == 4  # 2 refusals in each of the 2 calls that are the model's
 
 
-def test_a_tool_refusal_is_told_by_its_cause_a_wrong_input_shape_or_a_limit():
+_ROUND_1 = {"action": "move_spawn", "spawn": "a", "to": [5, 5]}
+_COVER = {"action": "add_cover", "centre": [5, 5], "size": [2, 2], "height": "low"}
+_MANY_POINTS = {"action": "add_cover", "points": [[i, i] for i in range(70)], "height": "low"}
+# (round, actions, True when the refusal is of the input shape, False for a limit)
+_REFUSALS = [
+    (3, [{"action": "resize_cover", "index": 0, "factor": 9}], False),
+    (3, [{"action": "resize_cover", "index": 0, "factor": 0.1}], False),
+    (4, [{"action": "open_gap", "index": 0, "at_m": 1, "width_m": 100}], False),
+    (4, [{"action": "shorten_wall", "index": 0, "end": "a", "by_m": -1}], False),
+    (3, [{**_COVER, "size": [30, 1]}], False),  # a new cover's side
+    (3, [_MANY_POINTS], False),
+    (3, [{"action": "add_cover", "points": [[1, 1], [2, 2]], "height": "low"}], False),
+    (4, [{"action": "add_wall", "a": [1, 1], "b": [1, 1.1]}], False),
+    (1, [_ROUND_1] * 9, False),  # more actions than a proposal may hold
+    (1, [{**_ROUND_1, "to": [10**6, 10**6]}], False),  # outside the map: the rules, not the shape
+    (1, [{**_ROUND_1, "spawn": "A"}], True),
+    (1, [{"spawn": "a"}], True),  # the answer's shape, but no point
+    (1, [{**_ROUND_1, "to": [5]}], True),
+    (1, [{**_ROUND_1, "to": [5, 5, 5]}], True),
+    (1, [{**_ROUND_1, "x": 1}], True),
+    (1, [{"to": [5, 5]}], True),  # no action
+    (1, [{"action": "teleport"}], True),
+    (3, [_ROUND_1], True),  # an action of another round
+    (3, [{"action": "resize_cover", "index": 0, "factor": "2"}], True),
+    (3, [{"action": "resize_cover", "index": 0, "factor": float("nan")}], True),
+    (3, [{"action": "move_cover", "index": 0}], True),
+    (3, [{"action": "set_cover_height", "index": 0, "height": "medium"}], True),
+    (3, [{"action": "add_cover", "height": "low"}], True),  # neither points nor a rectangle
+    (3, [{**_COVER, "points": [[1, 1], [2, 2], [3, 1]]}], True),  # both
+    (1, {"action": "move_spawn"}, True),  # not a list
+]
+
+
+@pytest.mark.parametrize(("round_no", "actions", "input_shape"), _REFUSALS)
+def test_a_tool_refusal_is_a_wrong_input_shape_or_a_limit(round_no, actions, input_shape):
+    import json
+
+    from app.fixes import propose
+    from app.fixes.tools import FixTools
+
+    by_name = {t.name: t for t in FixTools(PAPER, round_no, max_calls=10).tools}
+    call = {"id": "1", "name": "rule_check", "args": {"actions": json.dumps(actions)}}
+    faults = ev.Faults()
+    with ev.counting_faults(faults):
+        out = propose._run_tool(by_name, call | {"type": "tool_call"})
+    assert out.content.startswith("refused:"), out.content
+    assert (faults.tool_input_refusals, faults.tool_limit_refusals) == (
+        (1, 0) if input_shape else (0, 1)
+    )
+
+
+def test_a_valid_action_is_no_refusal_and_a_request_that_raised_is_not_a_re_ask():
     import json
 
     from app.fixes import propose
     from app.fixes.tools import FixTools
 
     by_name = {t.name: t for t in FixTools(PAPER, 1, max_calls=10).tools}
-
-    def call(*actions):
-        args = {"actions": json.dumps(list(actions))}
-        call = {"id": "1", "name": "rule_check", "args": args, "type": "tool_call"}
-        return propose._run_tool(by_name, call)
-
+    call = {"id": "1", "name": "rule_check", "args": {"actions": json.dumps([_ROUND_1])}}
     faults = ev.Faults()
     with ev.counting_faults(faults):
-        shape = call({"action": "move_spawn", "spawn": "A", "to": [5, 5]})
-        limit = call({"action": "move_spawn", "spawn": "a", "to": [10**6, 10**6]})
-        ok = call({"action": "move_spawn", "spawn": "a", "to": [5, 5]})
-    assert shape.content.startswith("refused: action 0: spawn: Input should be")
-    assert limit.content.startswith("refused:") and not ok.content.startswith("refused:")
-    assert (faults.tool_refusals, faults.tool_input_refusals) == (2, 1)
-    assert (faults.tool_limit_refusals, faults.tool_errors) == (1, 0)
+        out = propose._run_tool(by_name, call | {"type": "tool_call"})
+    assert not out.content.startswith("refused:") and faults.tool_refusals == 0
+    faults.seconds, faults.tool_turns, faults.answers, faults.request_errors = [1.0] * 5, 2, 1, 1
+    assert faults.asked_again == 1  # five requests: three replies, one that raised, one re-ask
 
 
 def test_a_local_arm_logs_the_host_of_the_model_and_the_others_the_harness_machine(monkeypatch):

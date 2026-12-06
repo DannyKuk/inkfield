@@ -28,7 +28,15 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 
-from app.agent import check_stage, fix_stage, playtest_stage, read_stage, scene_stage, stubs
+from app.agent import (
+    check_stage,
+    fix_stage,
+    left_out,
+    playtest_stage,
+    read_stage,
+    scene_stage,
+    stubs,
+)
 from app.agent.fix_contract import RETRY, STOP, fix_round_ask, openings_ask
 from app.agent.state import (
     MAX_FIX_ROUNDS,
@@ -125,6 +133,8 @@ def build_graph(
                 state.get("read_answers", {}),
                 lambda: read_stage.decision_client(run_id, settings),
             )
+            kept = files_dir / run_id / left_out.LEFT_OUT_FILE  # after the letters are picked
+            await asyncio.to_thread(left_out.keep_left_out, reading, kept, result.markers)
             out = {"reader": result.memo, "read_question": result.question}
             out |= {"read_again": result.again, "cost_usd": result.cost_usd}
             if result.layout is None:

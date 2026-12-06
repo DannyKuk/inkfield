@@ -110,8 +110,9 @@ def test_faults_are_counted_from_the_proposers_own_steps_and_logged_for_a_local_
         propose._run_tool({}, {"id": "1", "name": "nope"})
         propose._run_tool({}, {"id": "2", "name": "nope"})
         out = propose.check_answer(1, {"outline": []}, "not json")
+        propose.check_answer(1, {"outline": []}, {"diagnosis": "d", "proposals": []})
     assert (faults.malformed_tool_calls, faults.tool_errors) == (2, 2)
-    assert (faults.unreadable_answers, faults.empty_answers) == (1, 1) and out.proposals == []
+    assert (faults.unreadable_answers, faults.declined_answers) == (1, 1) and out.proposals == []
     assert propose.bind_tools is real_bind  # put back after the run
     faults.seconds, faults.largest_request = [10.0, 30.0], 9000
     local = ev.parse_arm("lmstudio:m@low")

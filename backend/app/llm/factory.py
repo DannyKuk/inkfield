@@ -260,10 +260,37 @@ def structured(llm: BaseChatModel, schema: type[BaseModel], **kwargs: Any) -> Ru
     return llm.with_structured_output(schema, include_raw=True, **kwargs)
 
 
+class _AnswerAfterTools(Runnable):
+    """LM Studio refuses a schema together with tools it may call: a tool turn goes out without
+    the schema, and a reply that calls no tool is asked again with the schema and no tool call."""
+
+    def __init__(self, turn: Runnable, answer: Runnable) -> None:
+        self.turn, self.answer = turn, answer
+
+    def invoke(self, input: Any, config: Any = None, **kwargs: Any) -> Any:
+        reply = self.turn.invoke(input, config, **kwargs)
+        if getattr(reply, "tool_calls", None):
+            return reply
+        final = self.answer.invoke(input, config, **kwargs)
+        if invalid := getattr(reply, "invalid_tool_calls", None):  # a fault the caller counts
+            final = final.model_copy(update={"invalid_tool_calls": invalid})
+        return final
+
+
 def bind_tools(llm: BaseChatModel, tools: list[Any], **kwargs: Any) -> Runnable:
     """Tool binding with strict schemas on OpenAI-compatible providers."""
     if isinstance(llm, ChatOpenAI):
         kwargs.setdefault("strict", True)
+        if (
+            isinstance(llm, LocalChatOpenAI)
+            and kwargs.get("response_format")
+            and kwargs.get("tool_choice") != "none"
+        ):
+            free = {k: v for k, v in kwargs.items() if k != "response_format"}
+            return _AnswerAfterTools(
+                llm.bind_tools(tools, **free),
+                llm.bind_tools(tools, **{**kwargs, "tool_choice": "none"}),
+            )
     elif isinstance(llm, ChatAnthropic):
         if kwargs.get("tool_choice") == "none":
             kwargs["tool_choice"] = {"type": "none"}  # not a tool named "none"

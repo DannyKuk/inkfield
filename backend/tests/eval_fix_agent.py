@@ -185,8 +185,8 @@ class Faults:
     malformed_tool_calls: int = 0  # a tool call the reply could not carry out (bad JSON, no tool)
     tool_errors: int = 0  # a tool answered `error:` (wrong input shape, a point inside a wall)
     unreadable_answers: int = 0  # the final answer is no JSON object with a list of proposals
-    refused_proposals: int = 0  # proposals the rules refused or the checks dropped
-    empty_answers: int = 0  # answers that kept no proposal
+    dropped_proposals: int = 0  # proposals the rules or checks dropped from a readable answer
+    declined_answers: int = 0  # a readable answer with no proposal at all: the model gave no fix
     request_errors: int = 0  # requests that raised
     seconds: list[float] = field(default_factory=list)  # per request
     largest_prompt: int = 0
@@ -232,9 +232,10 @@ def counting_faults(faults: Faults) -> Iterator[None]:
 
     def check(round_no: int, layout: Any, answer: Any) -> Any:
         out = real[2](round_no, layout, answer)
-        faults.unreadable_answers += not out.proposals and not out.diagnosis and bool(out.notes)
-        faults.refused_proposals += len(out.refusals) + len(out.dropped)
-        faults.empty_answers += not out.proposals
+        unreadable = not out.proposals and not out.diagnosis and bool(out.notes)
+        faults.unreadable_answers += unreadable
+        faults.dropped_proposals += len(out.dropped)
+        faults.declined_answers += not (unreadable or out.proposals or out.dropped or out.refusals)
         return out
 
     propose.bind_tools, propose._run_tool, propose.check_answer = bind, tool, check  # type: ignore[assignment]
@@ -434,9 +435,9 @@ def describe(o: Outcome) -> str:
         line += (
             f"; per request {f.seconds_mean:.1f}s mean, {f.seconds_max:.1f}s max, largest "
             f"{f.largest_request} tokens; malformed tool calls {f.malformed_tool_calls}, tool "
-            f"errors {f.tool_errors}, unreadable answers {f.unreadable_answers}, refused "
-            f"proposals {f.refused_proposals}, empty answers {f.empty_answers}, request errors "
-            f"{f.request_errors}"
+            f"errors {f.tool_errors}, unreadable answers {f.unreadable_answers}, dropped "
+            f"proposals {f.dropped_proposals}, declined answers {f.declined_answers}, "
+            f"request errors {f.request_errors}"
         )
     return line
 
@@ -483,8 +484,8 @@ def run_rows(o: Outcome, run_id: str, sha: str, flags: str) -> list[dict[str, An
             ("malformed_tool_calls", f.malformed_tool_calls, "calls"),
             ("tool_errors", f.tool_errors, "calls"),
             ("unreadable_answers", f.unreadable_answers, "answers"),
-            ("refused_proposals", f.refused_proposals, "proposals"),
-            ("empty_answers", f.empty_answers, "answers"),
+            ("dropped_proposals", f.dropped_proposals, "proposals"),
+            ("declined_answers", f.declined_answers, "answers"),
             ("request_errors", f.request_errors, "requests"),
             ("largest_prompt_tokens", f.largest_prompt, "tokens"),
             ("largest_request_tokens", f.largest_request, "tokens"),

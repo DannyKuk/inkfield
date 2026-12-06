@@ -103,6 +103,31 @@ def test_openrouter_structured_and_tools_are_strict():
     assert bodies[1]["tools"][0]["function"]["strict"] is True
 
 
+def test_lmstudio_tool_turns_carry_no_schema_and_a_plain_reply_is_asked_again_with_it():
+    bodies: list[dict] = []
+    schema = {"name": "ans", "schema": Fix.model_json_schema(), "strict": True}
+    local = make_llm(
+        settings(llm_provider="lmstudio"), http_client=_capturing_client(bodies, "free text"),
+        ledger=None,
+    )  # fmt: skip
+    reply = bind_tools(local, [probe], response_format=schema, max_tokens=99).invoke(
+        [HumanMessage("q")]
+    )
+    assert ["response_format" in b for b in bodies] == [False, True]
+    assert "tools" in bodies[0] and bodies[1]["tool_choice"] == "none"
+    assert 99 in bodies[0].values() and 99 in bodies[1].values() and reply.text == "free text"
+    bodies.clear()  # the forced last turn is accepted as it is, and so is a turn with no schema
+    bind_tools(local, [probe], response_format=schema, tool_choice="none").invoke(
+        [HumanMessage("q")]
+    )
+    bind_tools(local, [probe]).invoke([HumanMessage("q")])
+    assert ["response_format" in b for b in bodies] == [True, False]
+    bodies.clear()  # other providers keep one request with the schema
+    remote = make_llm(settings(), http_client=_capturing_client(bodies, "free text"), ledger=None)
+    bind_tools(remote, [probe], response_format=schema).invoke([HumanMessage("q")])
+    assert len(bodies) == 1 and "response_format" in bodies[0] and "tools" in bodies[0]
+
+
 def test_claude_cli_structured_with_fake_runner():
     calls = []
 

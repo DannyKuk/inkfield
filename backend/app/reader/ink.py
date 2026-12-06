@@ -8,6 +8,10 @@ from skimage.morphology import skeletonize
 MIN_INK_CONTRAST = 25.0  # grey levels a pixel must be darker than the paper around it
 FAINT_RATIO = 0.75  # share of the ink threshold; paper noise stays below it
 SPECK_PENS = 4.0  # long side in pen widths: pen dots measure at most 2.8, the smallest drawing 6.9
+DARK_VALLEY = 0.5  # a darker ink's peak stands at least twice the valley before it (plain: 0.72)
+DARK_SHARE = 0.0025  # and holds this share of the values (weakest pen measured: 0.52%)
+DARK_BIN = 10.0  # grey levels per histogram step
+DARK_EDGE_PX = 2  # a pen stroke's soft edge, left out with it
 
 
 def to_gray(image: np.ndarray) -> np.ndarray:
@@ -40,6 +44,40 @@ def otsu(values: np.ndarray) -> float:
     if np.all(np.isnan(sb)) or np.ptp(values) < 20:  # clean digital drawing: ink is uniform
         return MIN_INK_CONTRAST
     return float(edges[np.nanargmax(sb)])
+
+
+def ink_threshold(diff: np.ndarray, keep: np.ndarray) -> float:
+    """Otsu over the pixels in `keep`; a darker second ink (a pen over pencil) takes no part, so it
+    cannot thin out the faint drawing. It stays ink."""
+    values = diff[keep]
+    if values.size <= 100:
+        return MIN_INK_CONTRAST
+    thr = otsu(values)
+    middles = skeletonize((diff > max(thr, MIN_INK_CONTRAST)) & keep)
+    cut = _dark_cut(diff[middles], thr)  # a thin pen's soft edge fills the valley over all pixels
+    if cut is None:
+        cut = _dark_cut(values, thr)  # a wide marker's middles are too few to make a peak
+    if cut is None:
+        return max(MIN_INK_CONTRAST, thr)
+    rest = diff[keep & ~ndimage.binary_dilation(diff > cut, iterations=DARK_EDGE_PX)]
+    return max(MIN_INK_CONTRAST, otsu(rest) if rest.size > 100 else thr)
+
+
+def _dark_cut(values: np.ndarray, thr: float) -> float | None:
+    """The valley before a darker ink's peak, past the drawing's own ink peak; None if none."""
+    ink = values[values > thr]
+    if ink.size == 0:
+        return None
+    hist, edges = np.histogram(ink, bins=np.arange(thr, ink.max() + DARK_BIN, DARK_BIN))
+    if hist.size < 3:
+        return None
+    hist = ndimage.uniform_filter1d(hist.astype(float), 3)
+    top = int(hist.argmax())
+    for i in range(top + 1, hist.size):
+        low = top + int(hist[top : i + 1].argmin())
+        if low < i and hist[i] >= DARK_SHARE * ink.size and hist[low] <= DARK_VALLEY * hist[i]:
+            return float(edges[low])
+    return None
 
 
 def dilate(mask: np.ndarray, px: int) -> np.ndarray:
@@ -83,8 +121,8 @@ def ink_layers(
     gray = to_gray(image)
     background = ndimage.gaussian_filter(ndimage.maximum_filter(gray, size=15), sigma=20)
     diff = background - gray
-    candidates = diff[diff > 5] if leave_out is None else diff[(diff > 5) & ~leave_out]
-    thr = max(MIN_INK_CONTRAST, otsu(candidates) if candidates.size > 100 else MIN_INK_CONTRAST)
+    keep = diff > 5 if leave_out is None else (diff > 5) & ~leave_out
+    thr = ink_threshold(diff, keep)
     mask = drop_thick(diff > thr)
     return drop_small(mask, speck_px(mask.shape[1])), diff > FAINT_RATIO * thr
 

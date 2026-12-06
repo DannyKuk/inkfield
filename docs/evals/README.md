@@ -2,7 +2,7 @@
 
 Start with the one-page [overview](overview.md), generated from the log: `cd backend && uv run python -m app.evals.overview`.
 
-Every measured result is one line in [`results.jsonl`](results.jsonl), written through `append_result()` in `backend/app/evals/results.py`. The log is append only: a re-run adds lines and never rewrites old ones. Design and pass bars: [`decisions/evals.md`](../decisions/evals.md).
+Every measured result is one line in [`results.jsonl`](results.jsonl), written through `append_result()` in `backend/app/evals/results.py`. The log is append only: a re-run adds lines and never rewrites old ones. After adding lines to the log (any eval run without `--no-log`), changing the table below, or merging main into a branch whose log changed, regenerate the overview with `cd backend && uv run python -m app.evals.overview`: `test_committed_overview_is_up_to_date` fails until you do. Design and pass bars: [`decisions/evals.md`](../decisions/evals.md).
 
 | Eval | Write-up | Re-run (from the repo root) |
 |---|---|---|

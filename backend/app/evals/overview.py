@@ -638,7 +638,7 @@ def main(argv: list[str] | None = None) -> int:
             if not (a.out_dir / n).exists() or (a.out_dir / n).read_text(encoding="utf-8") != text
         ]
         for n in stale:
-            print(f"out of date: {n}; run python -m app.evals.overview")
+            print(f"out of date: {n}; run: cd backend && uv run python -m app.evals.overview")
         return 1 if stale else 0
     a.out_dir.mkdir(parents=True, exist_ok=True)
     for n, text in built.items():

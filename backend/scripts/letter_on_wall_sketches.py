@@ -66,7 +66,7 @@ def main() -> None:
 
     print(f"letters: {letters.__file__}", file=sys.stderr)
     log: list[str] = []
-    if hasattr(letters, "_lifted"):  # the reader before the lifted rule has none
+    if not args.at:  # an older reader's splitter may have no `_lifted`, or another one
         shipped = letters._lifted
 
         def logged(piece, strokes):

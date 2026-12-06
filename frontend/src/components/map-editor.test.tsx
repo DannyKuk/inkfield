@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { ApiError, type LayoutCheck, type RuleResult } from "@/lib/api";
+import { ApiError, type LayoutCheck, type LeftOutInk, type RuleResult } from "@/lib/api";
 import type { Draft } from "@/lib/editor";
 import type { Layout } from "@/lib/layout";
 import { MapEditor } from "./map-editor";
@@ -982,4 +982,45 @@ test("keys: while another dialog of the page is open (a question) the editor rea
   press("Escape");
   press("Delete");
   expect(pressed("Wall")).toBe("false");
+});
+
+const LEFT_OUT: LeftOutInk[] = [
+  { kind: "specks", box: [5, 40, 0.5, 0.5] },
+  { kind: "specks", box: [8, 41, 0.5, 0.5] },
+  { kind: "note", box: [10, 52, 30, 3] },
+];
+
+test("left-out ink is drawn greyed, one label for the pen dots and one for the note", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} leftOut={LEFT_OUT} />);
+  const boxes = document.querySelectorAll('[data-testid="left-out"] rect');
+  expect(boxes).toHaveLength(3);
+  for (const box of boxes) expect(box).toHaveClass("stroke-muted-foreground");
+  expect(kinds("specks")).toHaveLength(2);
+  expect(kinds("note")).toHaveLength(1);
+  const labels = [...document.querySelectorAll('[data-testid="left-out"] text')].map((t) => t.textContent);
+  expect(labels).toEqual(["left out: pen dots", "left out: note"]);
+  const note = kinds("note")[0].querySelector("rect")!;
+  expect(Number(note.getAttribute("x"))).toBeCloseTo(10 - 0.3);
+  expect(Number(note.getAttribute("width"))).toBeCloseTo(30.6);
+});
+
+test("left-out ink is only shown: it cannot be picked or erased, and the map stays unedited", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} leftOut={LEFT_OUT} />);
+  tap(25, 53); // on the note
+  expect(document.querySelectorAll('[data-testid="left-out"] rect')).toHaveLength(3);
+  fireEvent.click(screen.getByRole("button", { name: "Erase" }));
+  tap(25, 53);
+  expect(kinds("wall")).toHaveLength(1);
+  expect(document.querySelectorAll('[data-testid="left-out"] rect')).toHaveLength(3);
+  expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+});
+
+test("a kind the editor does not know is shown as plain left-out ink", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} leftOut={[{ kind: "smudge", box: [5, 5, 2, 2] }]} />);
+  expect(screen.getByText("left out")).toBeInTheDocument();
+});
+
+test("no left-out ink, no layer", () => {
+  render(<MapEditor layout={layout} onCancel={() => {}} />);
+  expect(screen.queryByTestId("left-out")).not.toBeInTheDocument();
 });

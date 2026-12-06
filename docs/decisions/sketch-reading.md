@@ -94,6 +94,12 @@
 - **Interactions.** #720 (specks): no speck in the set lies inside a letter's box, and a dot is no stroke, so the rule joins none and leaves them to #720. #720's speck size must stay under real letter pieces: 04's stem is 30 px (0.020 of the width; `SPECK` is 0.015) and a lifted crossbar can be 17 px; if #720 drops small blobs before the cutouts, join the pieces first. The two re-records do not overlap (#720's 13 generated sketches, these 3 photos). #722 (written words): letters of a word stand side by side, outside each other's boxes, so they stay apart (row 5). #714: row 16 stays two; that is ink the reader lost.
 - **A nearly-closed box is no marker blob (added in the code phase).** The rule was measured on what a cutout is read as after the nearly-closed-shape step. A small box with a corner gap is a blob before that step, so a stroke drawn inside it would join it and the box would lose its cover. The join therefore leaves out a part that step would close (`nearly_closed` in `close.py`; a test draws it).
 
+**A letter with a lifted stroke, touching a wall (#728, 2026-12-06, rule confirmed by the user 2026-12-06):** `backend/app/reader/letters.py`. The letter splitter judged each piece of ink it cut off a wall on its own. A letter whose second stroke was drawn with the pen lifted (a B's stem, an A's crossbar, half of an X's second stroke) has that stroke as a separate part, so the piece on the wall lost what makes it a letter, and its main stroke was traced as wall. On a 64 px letter with a 3 px pen: a B's bowls on a floor have no loop and 2 free ends; an A's legs close a triangle with the floor that fills 0.37 of its box, over the 0.35 that marks a room; an X's diagonal has 1 free end.
+
+- **Rule.** A piece cut off a wall is read with the thin strokes that #721's join test would add to it (`piece_gap` in `parts.py`, unchanged): pieces of the same part or small parts nearby (`sketch.py` passes the other parts to `split_letters`), each judged on its whole stroke (cut to the piece's surroundings, a 115 px stroke ending under a corner's arm passed as a short lifted stroke and the corner was cut out). With such a stroke, the piece is a letter when, with its stretch of wall, it is under the marker size, its biggest loop fills at most 0.5 of its box (a stroke inside a loop leaves the loop's area whole; an A's legs on a floor reach 0.39 to 0.47), and it has a loop or 3 to 6 free ends counting the stroke's ends. A piece with no such stroke is judged exactly as before. The letter comes back as one part, in pieces when its stroke is part of it; a stroke that is a part of its own joins it through #721's join.
+- **Measured** (`scripts/measure_letter_on_wall.py`, candidates in `scripts/letter_on_wall_rule.py`): every letter at 48, 64 and 96 px with 2, 3 and 5 px pens (9 drawings), against a floor, a ceiling, a left and a right wall and a corner. A with a lifted bar 2 → 8 of 9 on every wall (the 9th, 64 px with a 5 px pen, is two marks standing alone too: #721's limit); X with a lifted stroke 4 → 8 or 9 of 9 on a side, floor or ceiling wall, 4 → 5 in a corner; B with a lifted stem on a floor or ceiling 2 → 9 of 9, stem side on a wall 2 → 4. Letters drawn in one piece are unchanged (they have no lifted stroke). Look-alikes that stay wall, unchanged on all 198 drawings with a wall: a gable (A without its bar), a gable with a dot inside, bowls without a stem, stubs 30 and 60 px, a stub with a dash past its end, three teeth, a small room with a stroke inside (loop 0.66 to 0.82) and a half-round bay with a stroke inside (0.53 to 0.68). The 48 eval sketches, 4 samples and 12 injection sketches read exactly as before (no piece on them has a lifted stroke).
+- **Known limits.** A B pressed against a side wall by its bowl tips (the issue's own B) is unchanged: the wall's cut splits the bowls into 3 or 4 hooks, and the stem stays the only mark, 0.05 to 0.53 m from the letter's centre (2 marks, 0.75 and 0.93 m off, at 96 px with a 2 or 3 px pen), with the bowls as 1 to 5 short walls beside it. Grouping the hooks was right in 3 of 9 drawings and cut out two stubs with a stroke between them, so it was dropped; asking the user is a follow-up issue. A B with its stem side on a wall closes one loop of 0.40 to 0.73 of its box, the same as a bay with a stroke inside, so it is a letter in only 4 of 9. The 0.5 limit is fitted with a thin margin (A up to 0.47, bay from 0.53; an 83 px A in a 1 px pen measures 0.51 and stays wall). A wrong cut: a corner standing on a wall with a short dash under its arm has 3 free ends (the arm's and the dash's two) and is cut out as a letter in 8 of 9 drawings (a leaning stub with a dash beside it in 1 of 9); its fallback is the stub, the arm and the dash as 3 walls, so "other" gives them back, and a letter answer drops the corner unless the user keeps the wall in the wall question. An X on a right wall can keep a bump where its foot was cut (wall tracing 0.83 → 0.75 on one drawing).
+
 ## Specks and written text
 
 ### Specks are not lost drawings (#720, 2026-12-05, rule confirmed by the user after measuring)
@@ -245,3 +251,62 @@ Three mechanisms:
 - Adding "writing" to Jev's choices would cover lone words, but changes the prompt, so every recording would need re-recording (about 64 requests, about $0.026).
 
 **With #720 and #721:** the band comes first, because it also sets the ink threshold; the speck floor applies after, on the parts. Dots and commas in writing fall in the band, elsewhere they are specks under the same floor. A B split into a stroke and a loop (#721) is two letter-high pieces, never a line (at least 3 are needed).
+
+## Two inks: a darker pen over a faint drawing (#726)
+
+**Decision (confirmed by the user, 2026-12-06; step 5 added in the code phase, below):** `ink_threshold` in `backend/app/reader/ink.py`, used by `ink_layers` in both ink passes. The ink threshold is one Otsu split over every pixel darker than its paper, and near-black pen pixels (about 200 grey levels darker than the paper, against 20 to 120 for pencil) pull that split up, so the faintest pencil drops out. Now a darker second ink takes no part in choosing the threshold; it stays ink.
+
+The rule:
+1. Choose the threshold with Otsu, as before.
+2. Make a histogram of how much darker than the paper the stroke middles are (the skeleton of the ink above it), in 10-level steps smoothed over 3.
+3. A darker second ink is a peak past the drawing's own ink peak that holds at least 0.25% of the values, with a valley before it at most half the peak's height.
+4. If the middles show none, run the same test over all pixels above the threshold. The middles find a thin pen line whose soft edge fills the valley over all pixels; all pixels find a wide marker whose middles are too few to make a peak.
+5. It counts only when at least half the stroke middles on the sheet (`find_sheet`; all of them when no sheet is found) are the fainter ink. The rule protects a faint drawing, and a paper edge against a dark desk is a fainter line too, but off the sheet.
+6. If a second ink is found, its pixels (darker than the valley) and 2 px round them leave the choice, and Otsu runs again on the rest, with #714's guard for one ink colour. #722's text bands are still left out as before.
+
+**Why step 5 (added in the code phase, for the user to confirm):** the test photo with a shadow biting into the sheet (`test_reader.py`, black ink, 35% shade) read as two inks. The black drawing was the darker peak, and the paper's edge against the desk the fainter one. Leaving the drawing out dropped the threshold from 82 to 51, and an extra marker blob appeared. Darkness alone can't tell them apart: as a share of the paper, the dark-to-faint ratio is 1.41-1.45 on the shade photos and 1.51 or more on the pen cases. On the sheet the fainter ink is 0 to 33% of the stroke middles on the 4 shade photos, and 63% or more on all 125 pen cases where the rule fires. Looking for the second ink on the sheet only was tried as well: a heavy pen then becomes the tallest peak, so the 'all five' cases stopped firing (2 breaks, 5 parts).
+
+**Measured** (`backend/scripts/measure_two_inks.py`, no model call). A near-black pen stroke (grey 25, 3 or 6 px, soft edge) was added to the 10 generated pencil sketches, the 8 black-pen photos and the paper sample. There were 7 strokes (an X, a short line, a circle, a scribble, a long diagonal, a line under the drawing, all five together), 258 cases in all. "Broken by the threshold" means lost on main but kept with the plain sketch's threshold held.
+
+| Set | Cases | Main: threshold moves | Main: broken | Now: broken | Now: more than 1 level off |
+|---|---|---|---|---|---|
+| Generated pencil | 134 | up to +22.6 (more than 1 level in 98) | 17 cases, 24 parts | 0 | 5 (at most 2.6) |
+| Black-pen photos | 112 | up to +9.2 | 3 covers | 2 | 48, as main |
+| Paper sample photo | 12 | up to +14.9 | 1 case | 1 | 6, as main |
+
+- Main opened `slabs-paper`'s 10x2 m cover with a threshold only 0.2 levels higher, from a single 3 px pen line. It also broke walls on `arena-paper`, and on `bunker-paper` all five strokes broke 2 walls and both covers.
+- Against the held threshold, the rule adds one short wall in 7 of 134 generated cases, and the cutout count changes in 1.
+- Photo side effect: on `03-rooms-paper` with a marker scribble the rule drops the threshold to 44.5, below the plain sketch's 47.3 (main: 56.4). Against the held threshold that reading has 3 extra walls or covers and 1 extra cutout (main: 1 extra, no extra cutout). No other photo case does worse than main: of the 124 photo cases, 19 have extras with the rule and 20 on main.
+- The written note on `lanes-paper-approve` no longer moves the first pass (53.1 → 46.9). #722's band already gave the right final reading.
+- It costs 15 to 40 ms per ink pass, plus about 5 to 15 ms to find the sheet.
+
+**Margins** (the constants were tuned on these cases):
+- No plain sketch (48 eval, 4 samples, 12 injection) has a peak behind a valley at most half its height. The nearest is `slabs-whiteboard`, whose valley is 0.72 of its peak.
+- The weakest case that fires has a valley of 0.50 (`pillars-paper`, short marker line) and a peak of 0.52% (pen X on `lanes-paper`).
+- All 64 plain sketches read exactly as on main (walls, covers, cutout boxes, writing boxes), so no Jev answer was re-recorded.
+
+**Not chosen:**
+- Stroke middles only: 8 cases stay more than 1 level off.
+- All pixels only: the 3 px line on `slabs-paper` still opens the cover.
+- Clipping the dark tail at 3 times the threshold: 14 breaks stay, and 6 plain sketches shift.
+- Darkness as a share of the paper: it catches the paper sample but moves a plain photo (46.2 → 44.8).
+- Otsu on log darkness, 3-class Otsu and 3x3 local thresholds all moved plain sketches.
+
+**Known limits** (one follow-up issue):
+- More ink of the same darkness still moves the threshold: 2 photo cases stay broken, such as a black marker scribble on a black-pen photo.
+- A darker pen whose darkness overlaps the drawing's darkest strokes is not caught. On the grey, unevenly lit paper sample the pen spreads over 80 to 200 levels and the drawing's darkest middles reach 160. A mid-grey pen (grey 90) on pencil still opens the slabs cover in 8 of 14 cases.
+- Both would need a threshold that does not depend on how much ink there is, which changes every plain sketch.
+
+Tests: `test_reader_two_inks.py`; step 5 is held by the shadow biting into the sheet in `test_reader.py`.
+
+## Ink threshold
+
+### One ink under uneven light (#714, 2026-12-06, a bug fix)
+
+**Cause** (`backend/scripts/measure_left_half.py`, no model call): `bunker-digital` and `rooms-digital` are clean screen sketches (pure black ink, no noise, no turn) under the generator's uneven light, so the paper runs from grey 169 on the left to 231 on the right. The ink threshold is Otsu's split of how much darker each pixel is than its paper. Here every such pixel is ink, but its contrast follows the paper (160 to 246), so Otsu split the ink itself at 199 (207 on `rooms-digital`) and kept 0% of it left of x 400 px. The guard for a clean drawing ("ink is uniform") only looked at the contrast's spread, which uneven light widens. The other screen sketches under uneven light have a turn or noise, so Otsu finds a second class there.
+
+**Fix:** the guard also fires when the candidate pixels' own grey spreads less than the same 20 levels: one ink colour, nothing to split, so the threshold is the contrast floor (25). No new number.
+
+**Result** (replay): over the 48 eval sketches, 4 samples and 12 injection sketches, only these two change (thresholds, ink and faint pixels identical on the other 62). Code arm: `bunker-digital` wall 0.71 → 1.00, cover 0.67 → 1.00, markers 1 → 3 of 3; `rooms-digital` wall 0.55 → 0.95, cover 0.57 → 0.89, markers 2 → 3 of 3 (what is left is its B, read as a cover and a wall without the letter question). Code + Jev: count check failed → wall 1.00, cover 1.00, markers 3 of 3 on both; their 2 Jev requests were recorded again ($0.00044). Injection replay unchanged.
+
+**Limit:** only one ink colour is covered. A grey pen, or black ink with soft edges, under strong uneven light still has a contrast spread that Otsu can split, because the contrast is measured against the paper and not as a share of it. Measuring it as a share would move every threshold, so it would need its own rule.

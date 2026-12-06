@@ -14,6 +14,7 @@ JSON in and out, metres in layouts ([layout contract](design.md), schema in [lay
 | `POST /runs/{id}/layout` | `{"layout": Layout, "base_version": number}`, `application/json` (else 415), up to 1 MB | 202 + Run, or 409 `conflict`, 422 `no_change` ([saving an edit](#saving-an-edit-post-runsidlayout)) |
 | `GET /runs/{id}/layout/{version}` | none | 200 + Layout of that map version (1 is what Read found), or 404 `not_found` (unknown version), 404 `run_not_found`, 422 `validation_error` (version is not a number) |
 | `GET /runs/{id}/sketch.png` | none | 200, `image/png`, or 404 `not_ready`, `not_found` |
+| `GET /runs/{id}/left-out` | none | 200 + `{left_out: [...]}` ([left-out ink](#left-out-ink-get-runsidleft-out)); empty for a run with none |
 | `GET /runs/{id}/check` | none | 200 + Check, or 404 `not_ready` |
 | `POST /check` | `application/json` `{"layout": Layout}` (else 415 `unsupported_media_type`), up to 1 MB | 200 + Check without `layout_version`; nothing is saved. At most 2 checks run at once and 4 wait; more get 503 `busy` (try again shortly) |
 | `GET /runs/{id}/playtest` | none | 200 + Playtest, or 404 `not_ready` |
@@ -168,6 +169,10 @@ The layout is in the Run (`layout`, newest version). Rule results, bot numbers a
 ### Sketch picture (`GET /runs/{id}/sketch.png`)
 
 The picture the reader read, for the editor to draw under the map: a PNG of the pixels only (no photo metadata), upright, at most 1500 px on its longer side. It is the whole picture, not cropped to the paper, and it fills the map exactly: its width is `layout.size_m[0]` and its height `layout.size_m[1]`, so a point at `(x, y)` metres is at pixel `(x / size_m[0] * width, y / size_m[1] * height)` (origin top-left, y down). The picture is saved when the reader has read it, before the first question. 404 `not_ready` while there is none yet, 404 `not_found` for a run started from a layout (or one read before pictures were kept).
+
+### Left-out ink (`GET /runs/{id}/left-out`)
+
+Ink the reader did not put on the map, for the editor to show greyed so nothing drawn disappears unseen: `{"left_out": [{"kind", "box"}, ...]}`. `box` is `[x, y, width, height]` in metres (origin top-left, y down, the same frame as the sketch picture). `kind` is `specks` (a pen dot too small to be a mark or a shape; one item each) or `note` (a line of writing set aside: it lies off the drawing, or the user answered "note"; one item each, boxed round its ink). More kinds may be added, so a client shows a kind it does not know as plain left-out ink. It is written each time the sketch is read (an answer such as "note" reads it again), and is `[]` for a run started from a layout, a sketch with nothing left out, or a run read before this was kept. Nothing here changes the layout.
 
 ### Check (`GET /runs/{id}/check`)
 

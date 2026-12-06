@@ -1,5 +1,6 @@
-"""GET /runs/{id}/check, /playtest, /scene, the scene files and sketch.png; 404 until made."""
+"""GET /runs/{id}/check, /playtest, /scene, the scene files, sketch.png and left-out."""
 
+import json
 from collections.abc import Callable
 from typing import Any, Literal
 
@@ -7,6 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from app.agent.left_out import LEFT_OUT_FILE
 from app.agent.read_stage import SKETCH_IMAGE
 from app.agent.scene_stage import glb_name, preview_name
 from app.api.errors import ApiError
@@ -191,3 +193,22 @@ async def get_sketch(run_id: str, request: Request) -> FileResponse:
             raise ApiError(404, "not_found", "this run did not start from a sketch picture")
         raise ApiError(404, "not_ready", "the picture of this run is not there yet")
     return FileResponse(path, media_type="image/png")
+
+
+class LeftOutOut(BaseModel):
+    kind: Literal["specks", "note"]  # more kinds may come
+    box: tuple[float, float, float, float]  # x, y, width, height in metres, y down
+
+
+class LeftOutList(BaseModel):
+    left_out: list[LeftOutOut]
+
+
+@router.get("/runs/{run_id}/left-out", response_model=LeftOutList)
+async def get_left_out(run_id: str, request: Request) -> dict[str, Any]:
+    """The ink the reader left out of the map; empty when there is none or no sketch was read."""
+    await request.app.state.runner.state(run_id)  # also checks the run exists
+    path = request.app.state.settings.run_files_dir / run_id / LEFT_OUT_FILE
+    if not path.is_file():
+        return {"left_out": []}
+    return {"left_out": json.loads(path.read_text())}

@@ -28,7 +28,15 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 
-from app.agent import check_stage, fix_stage, playtest_stage, read_stage, scene_stage, stubs
+from app.agent import (
+    check_stage,
+    fix_stage,
+    left_out,
+    playtest_stage,
+    read_stage,
+    scene_stage,
+    stubs,
+)
 from app.agent.fix_contract import RETRY, STOP, fix_round_ask, openings_ask
 from app.agent.state import (
     MAX_FIX_ROUNDS,
@@ -118,6 +126,8 @@ def build_graph(
             reading = await read
             sketch = files_dir / run_id / read_stage.SKETCH_IMAGE
             await asyncio.to_thread(read_stage.keep_image, reading, sketch)
+            kept = files_dir / run_id / left_out.LEFT_OUT_FILE
+            await asyncio.to_thread(left_out.keep_left_out, reading, kept)
             result = await _to_the_end(  # Jev's calls block: off the event loop
                 read_stage.read_upload,
                 reading,

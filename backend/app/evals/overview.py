@@ -374,15 +374,13 @@ def fix_memory(rows: list[Row]) -> Entry | None:
     all_met = met_on == len(judged_on) and met_off == len(judged_off)
     same = abs(rounds_on - rounds_off) < 0.05
     effect = "no clear effect: same rounds" if same else "rounds differ"
-    result = (
-        f"goal met in {met_on} of {len(judged_on)} runs with memory, "
-        f"{met_off} of {len(judged_off)} without; "
-        f"{_sum(on, 'requests') / n:.1f} requests with memory vs "
-        f"{_sum(off, 'requests') / m:.1f} without, "
-        f"rounds {rounds_on:.1f} vs {rounds_off:.1f}, "
-        f"refusals {int(_sum(on, 'refusals'))} with vs {int(_sum(off, 'refusals'))} without; "
-        f"{effect}{_flags(run)}"
-    )
+    goal = f"goal met in {met_on} of {len(judged_on)} runs with memory, "
+    goal += f"{met_off} of {len(judged_off)} without"
+    reqs = f"{_sum(on, 'requests') / n:.1f} requests with memory vs "
+    reqs += f"{_sum(off, 'requests') / m:.1f} without"
+    rounds = f"rounds {rounds_on:.1f} vs {rounds_off:.1f}"
+    refusals = f"refusals {int(_sum(on, 'refusals'))} with vs {int(_sum(off, 'refusals'))} without"
+    result = "; ".join([goal, f"{reqs}, {rounds}, {refusals}", f"{effect}{_flags(run)}"])
     verdict = _verdict(all_met, run)
     return Entry(
         "Fix memory",
@@ -596,32 +594,31 @@ def build(log: Path, readme: Path) -> tuple[str, str, str]:
         "Fix agent: each model arm is judged on its own against both bars.",
         "Total spend includes evals without a row (fix runs).",
     ]
-    md = "\n".join(
-        [
-            "# Evals at a glance",
-            "",
-            f"**{headline}**",
-            "",
-            " ".join(intro),
-            "",
-            "![Fix agent: goal met and change cost per arm](overview-fix-agent.svg)",
-            "",
-            "![Sketch reading: wall and cover F1 per set](overview-sketch-reading.svg)",
-            "",
-            "## Scoreboard",
-            "",
-            *table,
-            "",
-            " ".join(notes),
-            "",
-            "## Re-run",
-            "",
-            "From the repo root. More in [`README.md`](README.md).",
-            "",
-            *rerun,
-            "",
-        ]
-    )
+    page = [
+        "# Evals at a glance",
+        "",
+        f"**{headline}**",
+        "",
+        " ".join(intro),
+        "",
+        "![Fix agent: goal met and change cost per arm](overview-fix-agent.svg)",
+        "",
+        "![Sketch reading: wall and cover F1 per set](overview-sketch-reading.svg)",
+        "",
+        "## Scoreboard",
+        "",
+        *table,
+        "",
+        " ".join(notes),
+        "",
+        "## Re-run",
+        "",
+        "From the repo root. More in [`README.md`](README.md).",
+        "",
+        *rerun,
+        "",
+    ]
+    md = "\n".join(page)
     fix_svg = fix_agent_chart(fa) if fa.run else ""
     sketch_svg = sketch_chart(sets, sketch_f1_bar(by["sketch-reading"])) if sets else ""
     return md, fix_svg, sketch_svg

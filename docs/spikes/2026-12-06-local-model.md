@@ -2,7 +2,7 @@
 
 **Goal met on the planted map `no-cover-a`, in 3 rounds and 20 requests. A request took 17.6 s on average (73 s at most), and the whole run 418 s (7 minutes), for $0.** One run on one map, so it shows that the model can do the job, not how often.
 
-Run `fix-agent-local-qwen4-low-2026-12-06` in [`results.jsonl`](../evals/results.jsonl) (`eval: fix-agent`), recordings in `backend/tests/fixtures/fix_agent_eval/recorded/rep1/qwen__qwen4-35b-a3b/` (20 requests, 0.5 MB). A replay of them gives the same run and the same counts below, 0 live requests. The rows name the machine `user PC, 24 GB GPU, via LM Link` (`--model-host`): the harness ran on another computer.
+Run `fix-agent-local-qwen4-low-2026-12-06` in [`results.jsonl`](../evals/results.jsonl) (`eval: fix-agent`), recordings in `backend/tests/fixtures/fix_agent_eval/recorded/rep1/qwen__qwen4-35b-a3b/` (20 requests, 0.5 MB). A replay of them gives the same run and the same counts below, 0 live requests. The 24 rows are from a replay at `67b3c1d0`; the live timings (seconds 418.1, seconds per request 17.6 and 73.2) are copied from the live run at `a52f13ce`. The rows name the machine `user PC, 24 GB GPU, via LM Link` (`--model-host`): the harness ran on another computer.
 
 ## Settings (LM Studio on the user's other PC, through LM Link)
 
@@ -28,7 +28,7 @@ Run `fix-agent-local-qwen4-low-2026-12-06` in [`results.jsonl`](../evals/results
 | Tool refused on a limit (move cap, keep-out, a rule) | 0 |
 | Answers not readable (not a JSON object, no list of proposals) | 0 of 5 |
 | Answers with no proposal (declined) | 0 of 5 |
-| Proposals the rules dropped | 2, both in round 1's first answer: the bots' check refused moving spawn A to (17, 20) and to (5, 26), "rule 3 passed before and fails after"; it had seen both break rules 3, 5 and 11 in its own checks and listed them anyway; none was dropped when the answer was read |
+| Proposals the rules dropped | 2, both in round 1's first answer: the bots' check refused moving spawn A to (17, 20) and to (5, 26), "rule 3 passed before and fails after"; it had checked (17, 20) and (5, 30), both of which broke rules 3, 5 and 11, then proposed (17, 20) and (5, 26); it never checked (5, 26); none was dropped when the answer was read |
 | Request errors | 0 |
 | Seconds per request, mean / max | 17.6 / 73.2 |
 | Largest request (prompt + answer tokens) | 10049 (largest prompt 5100) |
@@ -53,8 +53,8 @@ Qwen 4 at low sits with Haiku and Luna on goal met and needs about as many reque
 
 ## What was different from the other arms
 
-- A wrong input shape is the model's to fix: the tool says so in the same turn and the model corrected itself. The two proposals the rules dropped were moves the model had itself checked as breaking rules.
-- LM Studio answers 400 to a request that has a schema and tools the model may call. The first low run failed on that on every request. For the local arm only, a tool turn is sent without the schema, and a reply that calls no tool would be asked again with the schema (see `docs/decisions/evals.md`). In this run no tool turn ended without a tool call, so the extra request never happened; the 4 answers came from the forced last turn of each round, which has the schema, as for Haiku and Luna. The tool turns ran without a server-side schema, unlike Haiku and Luna.
+- A wrong input shape is the model's to fix: the tool says so in the same turn and the model corrected itself. Of the two proposals the rules dropped, (17, 20) was a move the model had itself checked as breaking rules 3, 5 and 11; (5, 26) it never checked (it had checked (5, 30), which broke the same rules).
+- LM Studio answers 400 to a request that has a schema and tools the model may call. The first low run failed on that on every request. For the local arm only, a tool turn is sent without the schema, and a reply that calls no tool would be asked again with the schema (see `docs/decisions/evals.md`). In this run no tool turn ended without a tool call, so the extra request never happened; the 5 answers each ended one of the round's calls (a round makes up to 2 by design), with the schema, as for Haiku and Luna. The tool turns ran without a server-side schema, unlike Haiku and Luna.
 - Output limit: a 2k limit came back empty (all thinking) in the earlier check; 12000 is enough here, the biggest answer was 7.1k tokens.
 
 ## Pick

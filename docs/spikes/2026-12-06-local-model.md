@@ -62,3 +62,5 @@ Qwen 4 at low sits with Haiku and Luna on goal met and needs about as many reque
 Low is good enough on this map: the goal is met, with no malformed tool call, unreadable answer or limit refusal; 2 input-shape refusals and 2 proposals dropped by the rules in the first round-1 answer. A request takes 17.6 s against about 11 s for Haiku and 8 s for Luna, the price of running locally (7 minutes for one map; a full 8-map, 3-repeat eval would take about 3 hours). High is not needed to pass this map; try it only if the user wants to know whether more thinking lowers the change cost, or after low fails on another map. The user decides.
 
 The other three models are not run: the issue says they come only if Qwen 4 fails.
+
+Full result: the same arm on all 8 maps, 3 repeats, met the goal on 24 of 24 runs, see [`2026-12-06-fix-agent.md`](../evals/2026-12-06-fix-agent.md).

@@ -406,7 +406,7 @@ def thresholds_plain(rules) -> None:
         print(f"| {name} | " + " | ".join(f"{thr_of(image, RULES[r]):.1f}" for r in rules) + " |")
 
 
-COMPARE = ("valley", "valley core", "dark cores 2.5x", "dark cores 3x", "clip 3x")
+COMPARE = ("valley", "valley core", "clip 3x")
 
 
 def strokes_table(names, rules=COMPARE) -> None:
@@ -458,6 +458,41 @@ def same(r) -> tuple:
     )
 
 
+def margins(values: np.ndarray, t: float, bin_w: float = 10.0) -> tuple[float, float]:
+    """How near `dark_cut` comes to firing: the deepest valley ratio among peaks holding the share,
+    and the largest share among peaks behind a deep enough valley (fires when both pass)."""
+    ink = values[values > t]
+    hist, _ = np.histogram(ink, bins=np.arange(t, ink.max() + bin_w, bin_w))
+    if hist.size < 3:
+        return float("inf"), 0.0
+    hist = ndimage.uniform_filter1d(hist.astype(float), 3)
+    top = int(hist.argmax())
+    best_ratio, best_share = float("inf"), 0.0
+    for i in range(top + 1, hist.size):
+        low = top + int(hist[top : i + 1].argmin())
+        if low == i or hist[i] == 0:
+            continue
+        ratio, share = hist[low] / hist[i], hist[i] / ink.size
+        if share >= 0.0025:
+            best_ratio = min(best_ratio, ratio)
+        if ratio <= 0.5:
+            best_share = max(best_share, share)
+    return best_ratio, best_share
+
+
+def margins_table(images) -> None:
+    """Per image: the valley-core rule's nearest approach to firing."""
+    print("| Image | Threshold | Deepest valley (share >= 0.25%) | Largest share (valley <= 0.5) |")
+    print("|---|---|---|---|")
+    for name, image in images:
+        diff = _diff(image)
+        keep = diff > 5
+        t = otsu(diff[keep])
+        core = skeletonize((diff > max(t, MIN_INK_CONTRAST)) & keep)
+        r, sh = margins(diff[core], t)
+        print(f"| {name} | {t:.1f} | {r:.2f} | {sh:.2%} |", flush=True)
+
+
 def run_eval(rule: str, which: str) -> None:
     """The sketch-reading or injection replay with `rule` choosing the threshold ($0)."""
     sketch.ink_layers = ink_layers_with(RULES[rule])
@@ -501,6 +536,7 @@ def main() -> None:
     ap.add_argument("--strokes", action="store_true")
     ap.add_argument("--rules", nargs="*")
     ap.add_argument("--only", nargs="*", help="sketch names")
+    ap.add_argument("--margins", choices=["plain", "strokes"])
     ap.add_argument("--eval", nargs=2, metavar=("RULE", "sketch|injection"))
     args = ap.parse_args()
     names = set(args.only) if args.only else None
@@ -509,6 +545,10 @@ def main() -> None:
         thresholds_plain(rules) if args.plain else thresholds_table(names, rules)
     if args.strokes:
         strokes_table(names)
+    if args.margins == "plain":
+        margins_table((n, load_image(p)) for n, p in plain_images())
+    elif args.margins == "strokes":
+        margins_table((f"{c.sketch} / {c.shape} / {c.pen}", c.image) for c in stroke_cases(names))
     if args.eval:
         run_eval(*args.eval)
     if args.rules is not None:

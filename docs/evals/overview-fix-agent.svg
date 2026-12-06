@@ -1,11 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="140" viewBox="0 0 760 140" role="img" aria-label="Fix agent: goal met and change cost per arm" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
-<rect width="760" height="140" rx="8" fill="#ffffff" stroke="#d0d7de"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="228" viewBox="0 0 760 228" role="img" aria-label="Fix agent: goal met and change cost per arm" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
+<rect width="760" height="228" rx="8" fill="#ffffff" stroke="#d0d7de"/>
 <text x="20.0" y="26.0" font-size="15" text-anchor="start" fill="#24292f" font-weight="bold">Fix agent: random against the two models</text>
-<text x="150.0" y="52.0" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal">Goal met, of 1 runs</text>
+<text x="150.0" y="52.0" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal">Goal met, of 24 runs</text>
 <text x="470.0" y="52.0" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal">Mean change cost, shared maps</text>
-<text x="140.0" y="84.0" font-size="13" text-anchor="end" fill="#24292f" font-weight="normal">qwen/qwen4-35b-a3b@low</text>
-<rect x="150" y="68" width="230.0" height="24" fill="#0969da"/>
-<text x="386.0" y="85.0" font-size="12" text-anchor="start" fill="#24292f" font-weight="normal">1 of 1</text>
-<line x1="150.0" y1="58.0" x2="150.0" y2="106.0" stroke="#d0d7de"/>
-<line x1="470.0" y1="58.0" x2="470.0" y2="106.0" stroke="#d0d7de"/>
+<text x="140.0" y="84.0" font-size="13" text-anchor="end" fill="#24292f" font-weight="normal">Random</text>
+<rect x="150" y="68" width="105.4" height="24" fill="#8c959f"/>
+<text x="261.4" y="85.0" font-size="12" text-anchor="start" fill="#24292f" font-weight="normal">11 of 24</text>
+<rect x="470" y="68" width="216.2" height="24" fill="#8c959f"/>
+<text x="692.2" y="85.0" font-size="12" text-anchor="start" fill="#24292f" font-weight="normal">7.87</text>
+<text x="140.0" y="128.0" font-size="13" text-anchor="end" fill="#24292f" font-weight="normal">Haiku 5.5</text>
+<rect x="150" y="112" width="220.4" height="24" fill="#0969da"/>
+<text x="376.4" y="129.0" font-size="12" text-anchor="start" fill="#24292f" font-weight="normal">23 of 24</text>
+<rect x="470" y="112" width="147.3" height="24" fill="#0969da"/>
+<text x="623.3" y="129.0" font-size="12" text-anchor="start" fill="#24292f" font-weight="normal">5.36</text>
+<text x="140.0" y="172.0" font-size="13" text-anchor="end" fill="#24292f" font-weight="normal">Luna</text>
+<rect x="150" y="156" width="220.4" height="24" fill="#0969da"/>
+<text x="376.4" y="173.0" font-size="12" text-anchor="start" fill="#24292f" font-weight="normal">23 of 24</text>
+<rect x="470" y="156" width="217.4" height="24" fill="#0969da"/>
+<text x="693.4" y="173.0" font-size="12" text-anchor="start" fill="#24292f" font-weight="normal">7.91</text>
+<line x1="686.2" y1="58.0" x2="686.2" y2="194.0" stroke="#24292f" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="686.2" y="212.0" font-size="11" text-anchor="middle" fill="#57606a" font-weight="normal">random 7.87</text>
+<line x1="150.0" y1="58.0" x2="150.0" y2="194.0" stroke="#d0d7de"/>
+<line x1="470.0" y1="58.0" x2="470.0" y2="194.0" stroke="#d0d7de"/>
 </svg>

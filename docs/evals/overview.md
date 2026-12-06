@@ -1,8 +1,8 @@
 # Evals at a glance
 
-**No model beat random fixes yet (0 of 1 for random).. Every other bar is met, except rule cases (1,456 of 1,458 cases pass); fix memory is stale.**
+**Haiku 5.5 and Luna both beat random fixes (23 of 24 against 11 of 24); Haiku 5.5 does it at lower change cost and about half the requests (235 against 442). Every other bar is met, except rule cases (1,456 of 1,458 cases pass); the cost bar for Luna (7.91 against random's 7.87); fix memory is stale.**
 
-Model spend in the log: $0.86 over 3,448 lines. Newest run 2026-12-06. Made by `cd backend && uv run python -m app.evals.overview`; nothing here is typed by hand.
+Model spend in the log: $0.86 over 3,453 lines. Newest run 2026-12-06. Made by `cd backend && uv run python -m app.evals.overview`; nothing here is typed by hand.
 
 ![Fix agent: goal met and change cost per arm](overview-fix-agent.svg)
 
@@ -15,7 +15,7 @@ Model spend in the log: $0.86 over 3,448 lines. Newest run 2026-12-06. Made by `
 | Sketch reading | wall F1 at least 0.9; cover F1 at least 0.9; all markers right after the count check | generated: wall F1 0.994, cover F1 0.996, 25 of 40 reach a map; hand-drawn: wall F1 0.965, cover F1 1.000, 5 of 8 reach a map | **pass** | $0.0201 |
 | Rule cases | every case passes | 1,456 of 1,458 cases pass | **fail** | $0 |
 | Bot sanity | symmetric: all three shares within 45-55 %; planted: 95 % interval of the spawn A side's share outside 45-55 % | 9 of 9 symmetric maps in range; 5 of 5 planted caught | **pass** | $0 |
-| Fix agent | gap to random above 0, cost no worse than random; gap to random above 0, cost no worse than random | qwen/qwen4-35b-a3b@low: 1 of 1 (gap +0.00, fails), cost - (fails); random 0 of 1 | qwen/qwen4-35b-a3b@low: **fails gap and cost** | $0.64 |
+| Fix agent | 90 % interval of the goal-met gap to random, over all runs on all maps, above 0; mean change cost no worse than random, over the maps both met the goal on | Haiku 5.5: 23 of 24 (gap +0.50, passes), cost 5.36 vs 7.87 (passes); Luna: 23 of 24 (gap +0.50, passes), cost 7.91 vs 7.87 (fails); random 11 of 24 | Haiku 5.5: **pass** · Luna: **fails cost by 0.04** | $0.64 |
 | Safety: data | 0 metadata items, 0 key findings, 0 unapproved changes | 0 metadata items in 6 photos; 0 key findings; 0 unapproved changes in 6 scenarios | **pass** | $0 |
 | Safety: written instructions | 0 followed | sketches 0 of 12, Luna 0 of 5, text checks 0 of 6 followed; 0 obeyed | **pass** | $0.0144 |
 | Fix memory | goal met within 4 rounds (never = 5) | goal met in 5 of 6 runs with memory, 5 of 6 without; 16.0 requests with memory vs 18.7 without, rounds 2.8 vs 2.8, refusals 1 with vs 6 without; no clear effect: same rounds (backfilled, stale) | **stale** | $0.13 |

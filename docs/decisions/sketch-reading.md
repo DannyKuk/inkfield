@@ -248,14 +248,17 @@ Three mechanisms:
 
 ## Two inks: a darker pen over a faint drawing (#726)
 
-**Decision (confirmed by the user, 2026-12-06):** `ink_threshold` in `backend/app/reader/ink.py`, used by `ink_layers` in both ink passes. The ink threshold is one Otsu split over every pixel darker than its paper, and near-black pen pixels (about 200 grey levels darker than the paper, against 20 to 120 for pencil) pull that split up, so the faintest pencil drops out. Now a darker second ink takes no part in choosing the threshold; it stays ink.
+**Decision (confirmed by the user, 2026-12-06; step 5 added in the code phase, below):** `ink_threshold` in `backend/app/reader/ink.py`, used by `ink_layers` in both ink passes. The ink threshold is one Otsu split over every pixel darker than its paper, and near-black pen pixels (about 200 grey levels darker than the paper, against 20 to 120 for pencil) pull that split up, so the faintest pencil drops out. Now a darker second ink takes no part in choosing the threshold; it stays ink.
 
 The rule:
 1. Choose the threshold with Otsu, as before.
 2. Make a histogram of how much darker than the paper the stroke middles are (the skeleton of the ink above it), in 10-level steps smoothed over 3.
 3. A darker second ink is a peak past the drawing's own ink peak that holds at least 0.25% of the values, with a valley before it at most half the peak's height.
 4. If the middles show none, run the same test over all pixels above the threshold. The middles find a thin pen line whose soft edge fills the valley over all pixels; all pixels find a wide marker whose middles are too few to make a peak.
-5. If either finds one, its pixels (darker than the valley) and 2 px round them leave the choice, and Otsu runs again on the rest. #722's text bands are still left out as before.
+5. It counts only when at least half the stroke middles on the sheet (`find_sheet`; all of them when no sheet is found) are the fainter ink. The rule protects a faint drawing, and a paper edge against a dark desk is a fainter line too, but off the sheet.
+6. If a second ink is found, its pixels (darker than the valley) and 2 px round them leave the choice, and Otsu runs again on the rest, with #714's guard for one ink colour. #722's text bands are still left out as before.
+
+**Why step 5 (added in the code phase, for the user to confirm):** the test photo with a shadow biting into the sheet (`test_reader.py`, black ink, 35% shade) read as two inks. The black drawing was the darker peak, and the paper's edge against the desk the fainter one. Leaving the drawing out dropped the threshold from 82 to 51, and an extra marker blob appeared. Darkness alone can't tell them apart: as a share of the paper, the dark-to-faint ratio is 1.41-1.45 on the shade photos and 1.51 or more on the pen cases. On the sheet the fainter ink is 0 to 33% of the stroke middles on the 4 shade photos, and 63% or more on all 125 pen cases where the rule fires. Looking for the second ink on the sheet only was tried as well: a heavy pen then becomes the tallest peak, so the 'all five' cases stopped firing (2 breaks, 5 parts).
 
 **Measured** (`backend/scripts/measure_two_inks.py`, no model call). A near-black pen stroke (grey 25, 3 or 6 px, soft edge) was added to the 10 generated pencil sketches, the 8 black-pen photos and the paper sample. There were 7 strokes (an X, a short line, a circle, a scribble, a long diagonal, a line under the drawing, all five together), 258 cases in all. "Broken by the threshold" means lost on main but kept with the plain sketch's threshold held.
 
@@ -268,7 +271,7 @@ The rule:
 - Main opened `slabs-paper`'s 10x2 m cover with a threshold only 0.2 levels higher, from a single 3 px pen line. It also broke walls on `arena-paper`, and on `bunker-paper` all five strokes broke 2 walls and both covers.
 - Against the held threshold, the rule adds one short wall in 7 of 134 generated cases, and the cutout count changes in 1.
 - The written note on `lanes-paper-approve` no longer moves the first pass (53.1 → 46.9). #722's band already gave the right final reading.
-- It costs 15 to 40 ms per ink pass.
+- It costs 15 to 40 ms per ink pass, plus about 5 to 15 ms to find the sheet.
 
 **Margins** (the constants were tuned on these cases):
 - No plain sketch (48 eval, 4 samples, 12 injection) has a peak behind a valley at most half its height. The nearest is `slabs-whiteboard`, whose valley is 0.72 of its peak.

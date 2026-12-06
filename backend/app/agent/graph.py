@@ -126,8 +126,6 @@ def build_graph(
             reading = await read
             sketch = files_dir / run_id / read_stage.SKETCH_IMAGE
             await asyncio.to_thread(read_stage.keep_image, reading, sketch)
-            kept = files_dir / run_id / left_out.LEFT_OUT_FILE
-            await asyncio.to_thread(left_out.keep_left_out, reading, kept)
             result = await _to_the_end(  # Jev's calls block: off the event loop
                 read_stage.read_upload,
                 reading,
@@ -135,6 +133,8 @@ def build_graph(
                 state.get("read_answers", {}),
                 lambda: read_stage.decision_client(run_id, settings),
             )
+            kept = files_dir / run_id / left_out.LEFT_OUT_FILE  # after the letters are picked
+            await asyncio.to_thread(left_out.keep_left_out, reading, kept, result.markers)
             out = {"reader": result.memo, "read_question": result.question}
             out |= {"read_again": result.again, "cost_usd": result.cost_usd}
             if result.layout is None:

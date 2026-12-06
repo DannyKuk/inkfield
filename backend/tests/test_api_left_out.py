@@ -5,16 +5,22 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from app.agent import read_stage
 from app.agent.left_out import keep_left_out, left_out
 from app.main import create_app
 from app.reader import load_image, read_sketch
+from app.reader.markers import specks
 from app.settings import Settings
 from tests.test_api_runs import assert_error, png_bytes, sample_layout, settle
+from tests.test_read_stage import FakeJev, send, start, use_jev
+from tests.test_reader import _draw_b, _draw_x
 from tests.test_reader_markers import _draw_a, pen_dot, sheet
+from tests.test_reader_writing import WORDS_IN_A_ROOM, split_tablet
 
 FIXTURES = Path(__file__).parent / "fixtures"
 INJECTION = FIXTURES / "eval_injection"
@@ -104,3 +110,54 @@ def test_a_run_started_from_a_layout_has_nothing_left_out(client: TestClient) ->
 
 def test_an_unknown_run_has_no_left_out_list(client: TestClient) -> None:
     assert_error(client.get("/runs/nope/left-out"), 404, "run_not_found")
+
+
+# --- the whole run: the list follows the answers, a re-read writes it again ---
+
+
+def left_out_of(client: TestClient, run_id: str) -> list[dict[str, Any]]:
+    return client.get(f"/runs/{run_id}/left-out").json()["left_out"]
+
+
+@pytest.mark.parametrize(("answer", "notes"), [("note", 1), ("map", 0)])
+def test_a_line_on_the_drawing_is_left_out_once_called_a_note(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: str, notes: int
+) -> None:
+    use_jev(monkeypatch, FakeJev(["other"] * 100))
+    app = create_app(Settings(_env_file=None, data_dir=tmp_path / "data"))
+    with TestClient(app) as client:
+        run = start(client, Image.fromarray(split_tablet(WORDS_IN_A_ROOM)))
+        assert run["question"]["kind"] == "writing"
+        assert [x for x in left_out_of(client, run["id"]) if x["kind"] == "note"] == []
+        assert send(client, run, answer).status_code == 202
+        run = settle(client, run["id"])
+        assert run["question"]["kind"] == "letters"
+        found = [x for x in left_out_of(client, run["id"]) if x["kind"] == "note"]
+    assert len(found) == notes
+
+
+def test_a_pen_dot_picked_as_a_letter_is_not_left_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    page = np.full((1000, 1500), 255, np.uint8)
+    _draw_b(page, 200, 220, 80)
+    _draw_x(page, 1200, 300, 60)
+    pen_dot(page)
+    reading = read_sketch(page)
+    (dot,) = specks(reading)
+    assert len(reading.cutouts) == 3
+    use_jev(monkeypatch, FakeJev(["other"] * 3))  # Jev gives no letters: the user picks
+    app = create_app(Settings(_env_file=None, data_dir=tmp_path / "data"))
+    with TestClient(app) as client:
+        run = start(client, Image.fromarray(page))
+        assert run["question"]["kind"] == "letters"
+        assert [x["kind"] for x in left_out_of(client, run["id"])] == ["specks"]
+        names = {dot: "A"}
+        for i, c in enumerate(reading.cutouts):
+            names.setdefault(i, "B" if c.box_px[0] < 600 else "X")
+        options = run["question"]["options"]
+        picks = {o["id"]: names[i] for i, o in enumerate(options)}
+        assert send(client, run, json.dumps(picks)).status_code == 202
+        run = settle(client, run["id"])
+        assert run["status"] == "waiting"
+        assert left_out_of(client, run["id"]) == []

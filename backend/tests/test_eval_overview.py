@@ -32,12 +32,13 @@ def add(
     )
 
 
-def fix_agent_run(log: Path, run: str) -> None:
+def fix_agent_run(log: Path, run: str, extra: tuple = ()) -> None:
     gap = "gap to random above 0"
     for arm, met, cost, ok_cost, req in (
         ("random", 1, 0, 0, 0),
         ("claude-haiku-5-5", 3, 5.0, True, 10),
         ("openai/gpt-6-luna", 3, 9.0, False, 20),
+        *extra,
     ):
         for i in range(4):
             add(log, "fix-agent", run, arm, "goal_met", 1 if i < met else 0, f"m#{i}")
@@ -203,6 +204,23 @@ def test_a_later_run_of_one_local_model_does_not_replace_the_comparison(tmp_path
     md, fix_svg, _ = build(log, readme)
     assert "Haiku 5.5 and Luna both beat random fixes (3 of 4 against 1 of 4)" in md
     assert "Qwen" not in fix_svg and "qwen" not in fix_svg
+
+
+def test_a_headline_with_three_arms_names_each_and_compares_requests_per_arm(
+    tmp_path: Path,
+) -> None:
+    readme = tmp_path / "README.md"
+    readme.write_text(README)
+    log = tmp_path / "results.jsonl"
+    fix_agent_run(log, "fix-agent-3", extra=(("qwen/qwen4-35b-a3b@low", 4, 6.0, True, 15),))
+    md, _, _ = build(log, readme)
+    head = md.split("\n")[2]
+    assert head.startswith("**Haiku 5.5, Luna and Qwen 4 low all three beat random fixes")
+    assert "(3, 3 and 4 of 4 against 1 of 4)" in head
+    assert "Haiku 5.5 and Qwen 4 low do it at lower change cost" in head
+    assert "Haiku 5.5 does it with about half the requests of Luna (10 against 20)" in head
+    assert "Qwen 4 low does it" not in head
+    assert "qwen/qwen4" not in head
 
 
 def test_a_headline_with_no_winner_ends_in_one_full_stop(tmp_path: Path) -> None:

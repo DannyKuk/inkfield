@@ -83,6 +83,54 @@ def _capturing_client(bodies: list[dict], content: str) -> httpx.Client:
     return httpx.Client(transport=httpx.MockTransport(handle))
 
 
+def _scripted_client(bodies: list[dict], messages: list[dict]) -> httpx.Client:
+    """Answers the n-th request with the n-th message."""
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        message = {"role": "assistant", "content": "", **messages[len(bodies) - 1]}
+        choice = {"index": 0, "finish_reason": "stop", "message": message}
+        body = {"id": "x", "object": "chat.completion", "created": 0, "model": "m"}
+        return httpx.Response(200, json={**body, "choices": [choice]})
+
+    return httpx.Client(transport=httpx.MockTransport(handle))
+
+
+def _call(arguments: str) -> dict:
+    return {"id": "c1", "type": "function", "function": {"name": "probe", "arguments": arguments}}
+
+
+def test_lmstudio_tool_call_reply_goes_back_without_a_second_request():
+    bodies: list[dict] = []
+    client = _scripted_client(bodies, [{"tool_calls": [_call('{"x": 1}')]}])
+    local = make_llm(settings(llm_provider="lmstudio"), http_client=client, ledger=None)
+    schema = {"name": "ans", "schema": Fix.model_json_schema(), "strict": True}
+    reply = bind_tools(local, [probe], response_format=schema).invoke([HumanMessage("q")])
+    assert len(bodies) == 1 and "response_format" not in bodies[0]
+    assert [c["name"] for c in reply.tool_calls] == ["probe"] and not reply.invalid_tool_calls
+
+
+def test_lmstudio_malformed_tool_call_is_kept_on_the_answer_that_was_asked_for():
+    bodies: list[dict] = []
+    client = _scripted_client(bodies, [{"tool_calls": [_call("{")]}, {"content": '{"note": "ok"}'}])
+    local = make_llm(settings(llm_provider="lmstudio"), http_client=client, ledger=None)
+    schema = {"name": "ans", "schema": Fix.model_json_schema(), "strict": True}
+    reply = bind_tools(local, [probe], response_format=schema).invoke([HumanMessage("q")])
+    assert ["response_format" in b for b in bodies] == [False, True]
+    assert reply.text == '{"note": "ok"}' and not reply.tool_calls
+    assert [c["name"] for c in reply.invalid_tool_calls] == ["probe"]
+
+
+def test_lmstudio_sends_the_reasoning_effort_only_when_set():
+    bodies: list[dict] = []
+    client = _capturing_client(bodies, "ok")
+    for effort in ("low", "high", "none", None):
+        cfg = settings(llm_provider="lmstudio", lmstudio_reasoning_effort=effort)
+        make_llm(cfg, http_client=client, ledger=None, max_tokens=8192).invoke([HumanMessage("q")])
+    assert [b.get("reasoning_effort") for b in bodies] == ["low", "high", "none", None]
+    assert bodies[0]["model"] == "openai/gpt-6-luna" and 8192 in bodies[0].values()
+
+
 def test_openrouter_structured_and_tools_are_strict():
     bodies: list[dict] = []
     llm = make_llm(settings(), http_client=_capturing_client(bodies, '{"note": "ok"}'), ledger=None)
@@ -91,6 +139,31 @@ def test_openrouter_structured_and_tools_are_strict():
     assert bodies[0]["response_format"]["json_schema"]["strict"] is True
     bind_tools(llm, [probe]).invoke([HumanMessage("q")])
     assert bodies[1]["tools"][0]["function"]["strict"] is True
+
+
+def test_lmstudio_tool_turns_carry_no_schema_and_a_plain_reply_is_asked_again_with_it():
+    bodies: list[dict] = []
+    schema = {"name": "ans", "schema": Fix.model_json_schema(), "strict": True}
+    local = make_llm(
+        settings(llm_provider="lmstudio"), http_client=_capturing_client(bodies, "free text"),
+        ledger=None,
+    )  # fmt: skip
+    reply = bind_tools(local, [probe], response_format=schema, max_tokens=99).invoke(
+        [HumanMessage("q")]
+    )
+    assert ["response_format" in b for b in bodies] == [False, True]
+    assert "tools" in bodies[0] and bodies[1]["tool_choice"] == "none"
+    assert 99 in bodies[0].values() and 99 in bodies[1].values() and reply.text == "free text"
+    bodies.clear()  # the forced last turn is accepted as it is, and so is a turn with no schema
+    bind_tools(local, [probe], response_format=schema, tool_choice="none").invoke(
+        [HumanMessage("q")]
+    )
+    bind_tools(local, [probe]).invoke([HumanMessage("q")])
+    assert ["response_format" in b for b in bodies] == [True, False]
+    bodies.clear()  # other providers keep one request with the schema
+    remote = make_llm(settings(), http_client=_capturing_client(bodies, "free text"), ledger=None)
+    bind_tools(remote, [probe], response_format=schema).invoke([HumanMessage("q")])
+    assert len(bodies) == 1 and "response_format" in bodies[0] and "tools" in bodies[0]
 
 
 def test_claude_cli_structured_with_fake_runner():

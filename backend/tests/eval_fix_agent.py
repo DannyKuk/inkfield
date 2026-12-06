@@ -1,7 +1,7 @@
 """The fix agent comparison: every arm's fix rounds on the eval maps, repeated, one log.
 
     cd backend && uv run python -m tests.eval_fix_agent [--arms A ...] [--maps NAME ...]
-        [--repeats N] [--run-id ID] [--no-log] [--live --cap USD]
+        [--repeats N] [--run-id ID] [--model-host NAME] [--no-log] [--live --cap USD]
 
 Replay is the default: recorded answers only, $0. A missing recording is a logged skip, never a
 call. `--live` (with MODEL_MODE=record and a spend cap) sends the requests that have no
@@ -12,14 +12,17 @@ import argparse
 import datetime
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import time
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
-from dataclasses import dataclass
+from contextlib import closing, contextmanager
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
+
+from pydantic import ValidationError
 
 from app.agent import scene_stage
 from app.agent.runs import RUNS_DB, RunStatus
@@ -33,6 +36,9 @@ from app.evals.fix_stats import (
     shared_cost,
 )
 from app.evals.results import PROVIDERS, append_result, default_run_id
+from app.fixes import propose, rank, tools
+from app.fixes.actions import ActionRefused
+from app.fixes.answer import NO_PROPOSAL_LIST, NOT_AN_OBJECT, _as_dict
 from app.llm.recording import Cassette, ReplayMiss, requests_sent
 from app.llm.usage import usage_report
 from app.prompts import load_prompt
@@ -90,14 +96,21 @@ CASES = (
 )
 
 
+EFFORTS = ("low", "high", "none")  # LM Studio's reasoning effort, sent in each request
+
+
 @dataclass(frozen=True)
 class Arm:
     provider: str | None  # None: the random proposer
     model: str | None
+    effort: str | None = None  # a local model's reasoning effort; part of the arm's name
+    host: str | None = None  # where a local model runs: the log's machine, not the harness's
 
     @property
     def label(self) -> str:
-        return self.model or "random"
+        if self.model is None:
+            return "random"
+        return f"{self.model}@{self.effort}" if self.effort else self.model
 
     @property
     def random(self) -> bool:
@@ -108,7 +121,8 @@ RANDOM = Arm(None, None)
 
 
 def parse_arm(text: str) -> Arm:
-    """`random`, `luna`, `haiku`, or `<provider>:<model>` (e.g. `lmstudio:gpt-oss-20b`)."""
+    """`random`, `luna`, `haiku`, or `<provider>:<model>[@low|@high|@none]` (e.g.
+    `lmstudio:gpt-oss-20b@low`; the effort is for lmstudio only)."""
     if text == "random":
         return RANDOM
     if text in SHORT:
@@ -116,9 +130,12 @@ def parse_arm(text: str) -> Arm:
     provider, _, model = text.partition(":")
     if provider == "claude-cli":
         raise ValueError("claude-cli cannot call the check tools: not an arm")
+    model, _, effort = model.partition("@")
     if provider not in PROVIDERS or not model:
         raise ValueError(f"arm {text!r}: use random, luna, haiku or <provider>:<model>")
-    return Arm(provider, model)
+    if effort and (provider != "lmstudio" or effort not in EFFORTS):
+        raise ValueError(f"arm {text!r}: only lmstudio takes @{'|@'.join(EFFORTS)}")
+    return Arm(provider, model, effort or None)
 
 
 def proposer_seed(case: MapCase, repeat: int) -> int:
@@ -144,6 +161,7 @@ class Run:
     seconds: float
     sent: int = 0  # requests that left the machine (any answer)
     paid: float = 0.0  # the ledger's whole spend of a run that sent one, replayed requests included
+    faults: Faults | None = None  # a local model's request statistics
 
     @property
     def live(self) -> bool:
@@ -162,6 +180,141 @@ class Skip:
 
 
 Outcome = Run | Skip
+
+
+@dataclass
+class Faults:
+    """What a local model's requests did: faults counted as the proposer meets them, timings and
+    tokens read from the run's ledger."""
+
+    tool_turns: int = 0  # replies that called a tool
+    answers: int = 0  # replies that called none: the final answer of a call, or an ask again
+    malformed_tool_calls: int = 0  # a tool call the reply could not carry out (bad JSON, no tool)
+    tool_errors: int = 0  # a tool answered `error:` (unreadable actions, a point inside a wall)
+    tool_refusals: int = 0  # rule_check answered `refused:`: all of them, input shape or limit
+    tool_input_refusals: int = 0  # of those, an action the schema rejects ("A" for a spawn)
+    unreadable_answers: int = 0  # the final answer is no JSON object with a list of proposals
+    dropped_proposals: int = 0  # proposals dropped from a readable answer, or refused by the bots
+    declined_answers: int = 0  # a readable answer with no proposal at all: the model gave no fix
+    request_errors: int = 0  # requests that raised
+    seconds: list[float] = field(default_factory=list)  # per request
+    largest_prompt: int = 0
+    largest_request: int = 0  # prompt plus answer tokens of one request
+
+    @property
+    def tool_limit_refusals(self) -> int:
+        return self.tool_refusals - self.tool_input_refusals
+
+    @property
+    def asked_again(self) -> int:
+        """Requests beyond one per reply or error: a plain reply asked again with the schema."""
+        return max(len(self.seconds) - self.tool_turns - self.answers - self.request_errors, 0)
+
+    @property
+    def all_failed(self) -> bool:
+        return bool(self.seconds) and self.request_errors == len(self.seconds)
+
+    @property
+    def seconds_mean(self) -> float:
+        return sum(self.seconds) / len(self.seconds) if self.seconds else 0.0
+
+    @property
+    def seconds_max(self) -> float:
+        return max(self.seconds, default=0.0)
+
+
+class _Counting:
+    """Wraps a bound model: counts the tool calls a reply failed to carry."""
+
+    def __init__(self, bound: Any, faults: Faults) -> None:
+        self.bound, self.faults = bound, faults
+
+    def invoke(self, messages: Any) -> Any:
+        reply = self.bound.invoke(messages)
+        self.faults.malformed_tool_calls += len(getattr(reply, "invalid_tool_calls", None) or [])
+        if getattr(reply, "tool_calls", None):
+            self.faults.tool_turns += 1
+        else:
+            self.faults.answers += 1
+        return reply
+
+
+_RANGE_ERRORS = ("less_than", "less_than_equal", "greater_than", "greater_than_equal")
+
+
+def is_input_shape(err: ActionRefused, raw: Any) -> bool:
+    """True when the action list is the wrong shape; False when a value is outside a limit."""
+    cause = err.__cause__
+    if not isinstance(cause, ValidationError):  # no action key, unknown or wrong-round kind
+        return not (isinstance(raw, list) and str(err).startswith("a proposal is 1 to"))
+    first = cause.errors()[0]
+    kind = first["type"]
+    if kind in _RANGE_ERRORS:
+        return False
+    if kind in ("too_long", "too_short"):  # a list's size is a limit; a point's size is a shape
+        return first.get("ctx", {}).get("field_type") == "Tuple"
+    if kind == "value_error":  # the validators: how a shape is given, or its size
+        return first["msg"].removeprefix("Value error, ").startswith("give ")
+    return True
+
+
+@contextmanager
+def counting_faults(faults: Faults) -> Iterator[None]:
+    """Counts, inside the proposer, the faults the ledger does not hold."""
+    real = (propose.bind_tools, propose._run_tool, propose.check_answer)
+    real_parse, real_test = tools.parse_actions, rank.BotRound.test
+
+    def bind(llm: Any, tool_list: Any, **kw: Any) -> _Counting:
+        return _Counting(real[0](llm, tool_list, **kw), faults)
+
+    def tool(tool_map: Any, call: Any) -> Any:
+        out = real[1](tool_map, call)
+        text = str(out.content)
+        faults.tool_errors += text.startswith("error:")
+        faults.tool_refusals += text.startswith("refused:")
+        return out
+
+    def parse(round_no: int, raw: Any) -> Any:
+        try:
+            return real_parse(round_no, raw)
+        except ActionRefused as err:
+            faults.tool_input_refusals += is_input_shape(err, raw)
+            raise
+
+    def check(round_no: int, layout: Any, answer: Any) -> Any:
+        out = real[2](round_no, layout, answer)
+        unreadable = out.notes in ([NOT_AN_OBJECT], [NO_PROPOSAL_LIST])
+        faults.unreadable_answers += unreadable
+        faults.dropped_proposals += len(out.dropped)
+        faults.declined_answers += not unreadable and not _as_dict(answer).get("proposals")
+        return out
+
+    def test(self: Any, proposals: Any, on_progress: Any = None, exact: bool = False) -> Any:
+        why = real_test(self, proposals, on_progress, exact)
+        if not exact:  # exact: code's own fillers, not the model's proposals
+            faults.dropped_proposals += sum(1 for w in why if w)  # refused when played
+        return why
+
+    propose.bind_tools, propose._run_tool, propose.check_answer = bind, tool, check  # type: ignore[assignment]
+    tools.parse_actions, rank.BotRound.test = parse, test  # type: ignore[assignment]
+    try:
+        yield
+    finally:
+        propose.bind_tools, propose._run_tool, propose.check_answer = real  # type: ignore[assignment]
+        tools.parse_actions, rank.BotRound.test = real_parse, real_test
+
+
+def read_ledger(settings: Settings, faults: Faults) -> None:
+    """Adds the run's requests (seconds, tokens, errors) from its ledger to `faults`."""
+    with closing(sqlite3.connect(settings.runs_dir / RUNS_DB)) as db:
+        rows = db.execute(
+            "SELECT seconds, prompt_tokens, completion_tokens, error FROM calls ORDER BY id"
+        ).fetchall()
+    for seconds, prompt, completion, error in rows:
+        faults.seconds.append(seconds)
+        faults.largest_prompt = max(faults.largest_prompt, prompt)
+        faults.largest_request = max(faults.largest_request, prompt + completion)
+        faults.request_errors += error is not None
 
 
 @contextmanager
@@ -206,6 +359,8 @@ def settings_for(arm: Arm, case: MapCase, repeat: int, recordings: Path, live: b
     }
     if arm.provider:
         update |= {"llm_provider": arm.provider, "model": arm.model}
+    if arm.effort:
+        update["lmstudio_reasoning_effort"] = arm.effort
     if live:
         return Settings(model_mode="record_missing", **update)
     return replay_settings(**update)
@@ -228,6 +383,7 @@ def one_run(
     layout = json.loads(case.path.read_text())
     settings = settings_for(arm, case, repeat, recordings, live)
     misses: list[str] = []
+    faults = Faults()
     before, started = requests_sent(), time.monotonic()
 
     def spend() -> dict[str, Any]:  # read after the run, so a run that broke still counts
@@ -235,7 +391,7 @@ def one_run(
         return {"sent": sent, "paid": ledger_spend(settings) if sent else 0.0}
 
     try:
-        with no_blender(), noting_misses(misses):
+        with no_blender(), noting_misses(misses), counting_faults(faults):
             done = fix_run(layout, settings, games=games, record_games=record_games)
     except Exception as error:
         if misses:
@@ -247,7 +403,13 @@ def one_run(
         return Skip(case, arm, repeat, "not recorded", **spend())
     if done.status != RunStatus.DONE:
         return Skip(case, arm, repeat, f"run ended {done.status}", failed=True, **spend())
-    return run_of(case, arm, repeat, done, seconds, **spend())
+    run = run_of(case, arm, repeat, done, seconds, **spend())
+    if arm.provider == "lmstudio":
+        read_ledger(settings, faults)
+        if faults.all_failed:  # a model that is not there is no failed goal
+            return Skip(case, arm, repeat, "every request failed", failed=True, **spend())
+        run.faults = faults
+    return run
 
 
 def run_of(
@@ -324,10 +486,21 @@ def describe(o: Outcome) -> str:
     if isinstance(o, Skip):
         return f"{head}: skipped, {o.why}"
     met = "goal met" if o.goal_met else "goal not met"
-    return (
+    line = (
         f"{head}: {met}, {o.rounds} rounds, {o.requests} requests, cost {o.change_cost}, "
         f"${o.spend:.4f}, {o.cached} cached tokens, {o.seconds}s"
     )
+    if f := o.faults:
+        line += (
+            f"; per request {f.seconds_mean:.1f}s mean, {f.seconds_max:.1f}s max, largest "
+            f"{f.largest_request} tokens; {f.tool_turns} tool turns, {f.answers} answers; "
+            f"malformed tool calls {f.malformed_tool_calls}, tool errors {f.tool_errors}, tool "
+            f"refusals {f.tool_input_refusals} of input and {f.tool_limit_refusals} of limit, "
+            f"unreadable answers {f.unreadable_answers}, dropped proposals "
+            f"{f.dropped_proposals}, declined answers {f.declined_answers}, "
+            f"request errors {f.request_errors}"
+        )
+    return line
 
 
 # --- the log -----------------------------------------------------------------------------
@@ -341,7 +514,7 @@ def base_row(run_id: str, sha: str, arm: Arm, case: str, flags: str) -> dict[str
         "run_id": run_id,
         "arm": arm.label,
         "provider": arm.provider,
-        "machine": machine(),
+        "machine": arm.host or machine(),
         "case": case,
         "prompt_versions": prompt_versions(arm),
         "command": COMMAND + flags,
@@ -367,6 +540,27 @@ def run_rows(o: Outcome, run_id: str, sha: str, flags: str) -> list[dict[str, An
         ("cached_tokens", o.cached, "tokens"),
         ("seconds", o.seconds, "s"),
     ]
+    if f := o.faults:
+        rows += [
+            ("tool_turns", f.tool_turns, "replies"),
+            ("answers", f.answers, "replies"),
+            ("asked_again", f.asked_again, "requests"),
+            ("malformed_tool_calls", f.malformed_tool_calls, "calls"),
+            ("tool_errors", f.tool_errors, "calls"),
+            ("tool_input_refusals", f.tool_input_refusals, "calls"),
+            ("tool_limit_refusals", f.tool_limit_refusals, "calls"),
+            ("unreadable_answers", f.unreadable_answers, "answers"),
+            ("dropped_proposals", f.dropped_proposals, "proposals"),
+            ("declined_answers", f.declined_answers, "answers"),
+            ("request_errors", f.request_errors, "requests"),
+            ("largest_prompt_tokens", f.largest_prompt, "tokens"),
+            ("largest_request_tokens", f.largest_request, "tokens"),
+        ]
+        if o.live:  # a replay's seconds are not the model's
+            rows += [
+                ("seconds_per_request_mean", round(f.seconds_mean, 1), "s"),
+                ("seconds_per_request_max", round(f.seconds_max, 1), "s"),
+            ]
     out = []
     for metric, value, unit in rows:
         row = {**base, "metric": metric, "value": value, "unit": unit}
@@ -597,7 +791,7 @@ def main(argv: list[str] | None = None) -> int:
         "--arms",
         nargs="+",
         default=["random", "haiku", "luna"],
-        help="random, luna, haiku or <provider>:<model> (e.g. lmstudio:<model>)",
+        help="random, luna, haiku or <provider>:<model>[@low|@high|@none]",
     )
     ap.add_argument("--maps", nargs="+", help="map names (default: all)")
     ap.add_argument("--repeats", type=int, default=REPEATS)
@@ -607,6 +801,10 @@ def main(argv: list[str] | None = None) -> int:
         "--live", action="store_true", help="paid: send the requests that have no recording"
     )
     ap.add_argument("--cap", type=float, help="live: stop starting runs once this much is spent")
+    ap.add_argument(
+        "--model-host",
+        help="where a local model runs: the machine of its rows in the log",
+    )
     ap.add_argument("--recordings", type=Path, default=RECORDINGS)
     ap.add_argument("--games", type=Path, default=GAMES, help="the bots' finished games (a cache)")
     args = ap.parse_args(argv)
@@ -617,11 +815,14 @@ def main(argv: list[str] | None = None) -> int:
         arms = [parse_arm(a) for a in args.arms]
     except ValueError as error:
         raise SystemExit(str(error)) from None
+    arms = [replace(a, host=args.model_host) if a.provider == "lmstudio" else a for a in arms]
     cases = [c for c in CASES if not args.maps or c.name in args.maps]
     unknown = set(args.maps or ()) - {c.name for c in CASES}
     if unknown:
         raise SystemExit(f"unknown maps {sorted(unknown)}; choose from {[c.name for c in CASES]}")
     flags = (" --live" if args.live else "") + f" --repeats {args.repeats}"
+    if args.model_host:
+        flags += f' --model-host "{args.model_host}"'
     run_id = args.run_id or default_run_id(EVAL)
     outcomes = run_all(
         cases,

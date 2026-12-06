@@ -2,7 +2,7 @@
 
 **Haiku 5.5 and Luna both beat random fixes (23 of 24 against 11 of 24); Haiku 5.5 does it at lower change cost and about half the requests (235 against 442). Every other bar is met, except rule cases (1,456 of 1,458 cases pass); the cost bar for Luna (7.91 against random's 7.87); fix memory is stale.**
 
-Model spend in the log: $0.86 over 3,429 lines. Newest run 2026-12-06. Made by `cd backend && uv run python -m app.evals.overview`; nothing here is typed by hand.
+Model spend in the log: $0.86 over 3,453 lines. Newest run 2026-12-06. Made by `cd backend && uv run python -m app.evals.overview`; nothing here is typed by hand.
 
 ![Fix agent: goal met and change cost per arm](overview-fix-agent.svg)
 

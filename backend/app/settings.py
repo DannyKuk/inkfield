@@ -64,6 +64,7 @@ class Settings(BaseSettings):
     decision_model: str = "typesafe/jev-1.14"
     llm_provider: Literal["openrouter", "anthropic", "claude-cli", "lmstudio"] = "openrouter"
     lmstudio_base_url: str = "http://localhost:1234/v1"
+    lmstudio_reasoning_effort: Literal["low", "high", "none"] | None = None  # None: LM Studio's own
     # replay: no call leaves the machine; record_missing: replay what is recorded, send the rest
     model_mode: Literal["live", "record", "replay", "record_missing"] = "live"
     recordings_dir: Path = REPO_ROOT / "backend" / "tests" / "fixtures" / "recorded"

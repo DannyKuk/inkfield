@@ -16,6 +16,7 @@ from app.llm.recording import Cassette, record_missing_transport
 from tests import eval_fix_agent as ev
 from tests.bot_games import PATH as RECORDED_GAMES
 from tests.fix_runs import FIXTURES, FixRun, Step
+from tests.test_fix_answer import PAPER, answer, proposal, spawn_move
 
 pytestmark = pytest.mark.real_stages  # the rules engine and the bots, not the stubs
 
@@ -80,6 +81,180 @@ def test_arms_are_chosen_by_provider_and_model():
     for bad in ("claude-cli:haiku", "local", "openrouter:", "nope:x"):
         with pytest.raises(ValueError):
             ev.parse_arm(bad)
+
+
+def test_a_local_arm_can_name_its_reasoning_effort_and_sends_it_in_the_settings(tmp_path):
+    low = ev.parse_arm("lmstudio:qwen/qwen4-35b-a3b@low")
+    assert (low.provider, low.model, low.effort) == ("lmstudio", "qwen/qwen4-35b-a3b", "low")
+    assert low.label == "qwen/qwen4-35b-a3b@low"
+    assert ev.parse_arm("lmstudio:qwen/qwen4-35b-a3b").label == "qwen/qwen4-35b-a3b"
+    for bad in ("lmstudio:m@loud", "openrouter:m@low", "luna@low"):
+        with pytest.raises(ValueError):
+            ev.parse_arm(bad)
+    cfg = ev.settings_for(low, X_NEAR_B, 1, tmp_path, live=False)
+    assert (cfg.llm_provider, cfg.model, cfg.lmstudio_reasoning_effort) == (
+        "lmstudio", "qwen/qwen4-35b-a3b", "low"
+    )  # fmt: skip
+    assert (
+        ev.settings_for(LUNA, X_NEAR_B, 1, tmp_path, live=False).lmstudio_reasoning_effort is None
+    )
+
+
+def test_faults_are_counted_from_the_proposers_own_steps_and_logged_for_a_local_run(tmp_path):
+    from app.fixes import propose
+
+    real_bind = propose.bind_tools
+    faults = ev.Faults()
+    with ev.counting_faults(faults):
+        bound = propose.bind_tools(_FakeLlm(), [])
+        bound.invoke([])
+        propose._run_tool({}, {"id": "1", "name": "nope"})
+        propose._run_tool({}, {"id": "2", "name": "nope"})
+    assert (faults.malformed_tool_calls, faults.tool_errors) == (2, 2)
+    assert (faults.tool_turns, faults.answers) == (0, 1)  # a reply with no readable call
+    assert propose.bind_tools is real_bind  # put back after the run
+    faults.seconds, faults.largest_request = [10.0, 30.0], 9000
+    local = ev.parse_arm("lmstudio:m@low")
+    run = ev.Run(X_NEAR_B, local, 1, True, 6.0, 2, 12, 0.0, 0, 3.0, sent=2, faults=faults)
+    mine = {r["metric"]: r["value"] for r in ev.run_rows(run, "r1", "abc1234", "")}
+    assert (mine["malformed_tool_calls"], mine["largest_request_tokens"]) == (2, 9000)
+    assert (mine["seconds_per_request_mean"], mine["seconds_per_request_max"]) == (20.0, 30.0)
+    assert (mine["tool_turns"], mine["answers"], mine["asked_again"]) == (0, 1, 1)
+    replay = ev.Run(X_NEAR_B, local, 1, True, 6.0, 2, 12, 0.0, 0, 3.0, faults=faults)
+    assert "seconds_per_request_mean" not in {
+        r["metric"] for r in ev.run_rows(replay, "r1", "abc1234", "")
+    }
+
+
+def test_an_answer_is_unreadable_declined_or_has_dropped_proposals_never_two_of_them():
+    from app.fixes import propose
+
+    layout = PAPER
+    empty, nothing = {"diagnosis": "", "proposals": []}, {"diagnosis": "d"}
+    faults = ev.Faults()
+    with ev.counting_faults(faults):
+        propose.check_answer(1, layout, "not json")  # no JSON object
+        propose.check_answer(1, layout, nothing)  # no list of proposals
+        propose.check_answer(1, layout, empty)  # readable, no proposal: declined
+        propose.check_answer(1, layout, {**empty, "diagnosis": "d"})
+        propose.check_answer(1, layout, answer(proposal(spawn_move(), ids=[14])))  # dropped
+    assert (faults.unreadable_answers, faults.declined_answers) == (2, 2)
+    assert faults.dropped_proposals == 1
+
+
+def test_proposals_the_rules_refuse_when_played_count_as_dropped_but_not_codes_own_fillers(
+    monkeypatch,
+):
+    from app.fixes import rank
+
+    monkeypatch.setattr(rank.BotRound, "test", lambda self, proposals, *a, **k: ["why", None, "no"])
+    faults = ev.Faults()
+    with ev.counting_faults(faults):
+        assert rank.BotRound.test(object(), [[], [], []]) == ["why", None, "no"]
+        assert rank.BotRound.test(object(), [[], [], []], None) == ["why", None, "no"]
+        assert rank.BotRound.test(object(), [[], [], []], None, True) == ["why", None, "no"]
+        assert rank.BotRound.test(object(), [[], [], []], exact=True) == ["why", None, "no"]
+    assert faults.dropped_proposals == 4  # 2 refusals in each of the 2 calls that are the model's
+
+
+_ROUND_1 = {"action": "move_spawn", "spawn": "a", "to": [5, 5]}
+_COVER = {"action": "add_cover", "centre": [5, 5], "size": [2, 2], "height": "low"}
+_MANY_POINTS = {"action": "add_cover", "points": [[i, i] for i in range(70)], "height": "low"}
+# (round, actions, True when the refusal is of the input shape, False for a limit)
+_REFUSALS = [
+    (3, [{"action": "resize_cover", "index": 0, "factor": 9}], False),
+    (3, [{"action": "resize_cover", "index": 0, "factor": 0.1}], False),
+    (4, [{"action": "open_gap", "index": 0, "at_m": 1, "width_m": 100}], False),
+    (4, [{"action": "shorten_wall", "index": 0, "end": "a", "by_m": -1}], False),
+    (3, [{**_COVER, "size": [30, 1]}], False),  # a new cover's side
+    (3, [_MANY_POINTS], False),
+    (3, [{"action": "add_cover", "points": [[1, 1], [2, 2]], "height": "low"}], False),
+    (4, [{"action": "add_wall", "a": [1, 1], "b": [1, 1.1]}], False),
+    (1, [_ROUND_1] * 9, False),  # more actions than a proposal may hold
+    (1, [{**_ROUND_1, "to": [10**6, 10**6]}], False),  # outside the map: the rules, not the shape
+    (1, [{**_ROUND_1, "spawn": "A"}], True),
+    (1, [{"spawn": "a"}], True),  # the answer's shape, but no point
+    (1, [{**_ROUND_1, "to": [5]}], True),
+    (1, [{**_ROUND_1, "to": [5, 5, 5]}], True),
+    (1, [{**_ROUND_1, "x": 1}], True),
+    (1, [{"to": [5, 5]}], True),  # no action
+    (1, [{"action": "teleport"}], True),
+    (3, [_ROUND_1], True),  # an action of another round
+    (3, [{"action": "resize_cover", "index": 0, "factor": "2"}], True),
+    (3, [{"action": "resize_cover", "index": 0, "factor": float("nan")}], True),
+    (3, [{"action": "move_cover", "index": 0}], True),
+    (3, [{"action": "set_cover_height", "index": 0, "height": "medium"}], True),
+    (3, [{"action": "add_cover", "height": "low"}], True),  # neither points nor a rectangle
+    (3, [{**_COVER, "points": [[1, 1], [2, 2], [3, 1]]}], True),  # both
+    (1, {"action": "move_spawn"}, True),  # not a list
+]
+
+
+@pytest.mark.parametrize(("round_no", "actions", "input_shape"), _REFUSALS)
+def test_a_tool_refusal_is_a_wrong_input_shape_or_a_limit(round_no, actions, input_shape):
+    import json
+
+    from app.fixes import propose
+    from app.fixes.tools import FixTools
+
+    by_name = {t.name: t for t in FixTools(PAPER, round_no, max_calls=10).tools}
+    call = {"id": "1", "name": "rule_check", "args": {"actions": json.dumps(actions)}}
+    faults = ev.Faults()
+    with ev.counting_faults(faults):
+        out = propose._run_tool(by_name, call | {"type": "tool_call"})
+    assert out.content.startswith("refused:"), out.content
+    assert (faults.tool_input_refusals, faults.tool_limit_refusals) == (
+        (1, 0) if input_shape else (0, 1)
+    )
+
+
+def test_a_valid_action_is_no_refusal_and_a_request_that_raised_is_not_a_re_ask():
+    import json
+
+    from app.fixes import propose
+    from app.fixes.tools import FixTools
+
+    by_name = {t.name: t for t in FixTools(PAPER, 1, max_calls=10).tools}
+    call = {"id": "1", "name": "rule_check", "args": {"actions": json.dumps([_ROUND_1])}}
+    faults = ev.Faults()
+    with ev.counting_faults(faults):
+        out = propose._run_tool(by_name, call | {"type": "tool_call"})
+    assert not out.content.startswith("refused:") and faults.tool_refusals == 0
+    faults.seconds, faults.tool_turns, faults.answers, faults.request_errors = [1.0] * 5, 2, 1, 1
+    assert faults.asked_again == 1  # five requests: three replies, one that raised, one re-ask
+
+
+def test_a_local_arm_logs_the_host_of_the_model_and_the_others_the_harness_machine(monkeypatch):
+    seen = []
+    monkeypatch.setattr(ev, "run_all", lambda cases, arms, *a, **k: seen.append(arms) or [])
+    ev.main(["--arms", "luna", "lmstudio:m@low", "--maps", "x-near-b", "--no-log"])
+    local, hosted = seen.pop()[1], LUNA
+    assert ev.base_row("r", "abc", local, "c", "")["machine"] == ev.machine()
+    ev.main(["--arms", "luna", "lmstudio:m", "--no-log", "--model-host", "user PC, via LM Link"])
+    arms = seen.pop()
+    assert [ev.base_row("r", "abc", a, "c", "")["machine"] for a in arms] == [
+        ev.machine(), "user PC, via LM Link"
+    ]  # fmt: skip
+    assert hosted.host is None
+
+
+def test_a_run_whose_requests_all_failed_is_not_a_failed_goal():
+    assert ev.Faults(seconds=[0.1] * 4, request_errors=4).all_failed
+    assert not ev.Faults(seconds=[0.1] * 4, request_errors=3).all_failed
+    assert not ev.Faults().all_failed
+
+
+class _FakeLlm:
+    """A bound model that answers with two tool calls it could not read."""
+
+    def bind_tools(self, tools, **kwargs):
+        return self
+
+    def invoke(self, messages):
+        from langchain_core.messages import AIMessage
+
+        bad = {"name": "rule_check", "args": "{", "id": "1", "error": "bad json"}
+        return AIMessage(content="", invalid_tool_calls=[bad, {**bad, "id": "2"}])
 
 
 def test_the_proposer_seed_is_10000_per_case_plus_1000_per_repeat():

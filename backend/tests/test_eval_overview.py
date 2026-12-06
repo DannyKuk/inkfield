@@ -185,6 +185,39 @@ def test_overview_rows_verdicts_and_headline(tmp_path: Path) -> None:
         assert ET.fromstring(svg).tag.endswith("svg")
 
 
+def test_a_later_run_of_one_local_model_does_not_replace_the_comparison(tmp_path: Path) -> None:
+    readme = tmp_path / "README.md"
+    readme.write_text(README)
+    log = make_log(tmp_path)
+    for i in range(2):
+        add(
+            log,
+            "fix-agent",
+            "fix-agent-local",
+            "qwen@low",
+            "goal_met",
+            1,
+            f"m#{i}",
+            date="2026-12-06",
+        )
+    md, fix_svg, _ = build(log, readme)
+    assert "Haiku 5.5 and Luna both beat random fixes (3 of 4 against 1 of 4)" in md
+    assert "Qwen" not in fix_svg and "qwen" not in fix_svg
+
+
+def test_a_headline_with_no_winner_ends_in_one_full_stop(tmp_path: Path) -> None:
+    readme = tmp_path / "README.md"
+    readme.write_text(README)
+    log = tmp_path / "results.jsonl"
+    for i in range(4):
+        add(log, "fix-agent", "r", "random", "goal_met", int(i < 1), f"m#{i}")
+        add(log, "fix-agent", "r", "luna", "goal_met", int(i < 1), f"m#{i}")
+    add(log, "fix-agent", "r", "luna", "goal_met_gap_pooled", 0.0, "all maps", passed=False)
+    md, _, _ = build(log, readme)
+    assert "No model beat random fixes yet (1 of 4 for random). Every other bar" in md
+    assert ".." not in md.split("\n", 3)[2]
+
+
 def test_main_writes_files(tmp_path: Path) -> None:
     log = make_log(tmp_path)
     out = tmp_path / "out"

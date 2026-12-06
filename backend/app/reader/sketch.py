@@ -151,7 +151,7 @@ def read_pixels(image: np.ndarray, notes: Collection[int] = ()) -> PixelReading:
     result.dropped_parts = len(every) - len(drawn)
     limit = marker_max(drawn, width)
     for part in drawn:
-        parts += split_letters(part, width, eps, limit)  # a letter touching a wall is its own part
+        parts += split_letters(part, width, eps, limit, drawn)  # a letter on a wall is its own part
     parts = join_letter_pieces(  # a letter drawn in two strokes is one
         parts, width, eps, limit, lambda p: nearly_closed(p, width, eps, limit)
     )

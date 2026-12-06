@@ -111,6 +111,16 @@ SHAPES: dict[str, tuple[Callable[[], list[Stroke]], bool, tuple[str, ...]]] = {
     "stub 30 px": (lambda: stub(30), False, ("floor",)),
     "stub, dash past its end": (lambda: [*stub(40), [(0, 4), (0, -16)]], False, ("floor",)),
     "teeth (3 stubs)": (teeth, False, ("floor",)),
+    "corner, dash under its arm": (
+        lambda: [[(0, 64), (0, 0), (60, 0)], [(20, 16), (44, 16)]],
+        False,
+        ("floor",),
+    ),
+    "leaning stub, dash beside it": (
+        lambda: [[(0, 64), (40, 0)], [(26, 34), (38, 34)]],
+        False,
+        ("floor",),
+    ),
     "room, stroke inside": (box_with_stroke, False, UPRIGHT),
     "bay, stroke inside": (bay_with_stroke, False, ("floor",)),
 }

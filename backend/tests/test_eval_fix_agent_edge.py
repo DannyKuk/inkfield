@@ -1,5 +1,5 @@
-"""The edge maps of the fix agent comparison: the default set, the guard and unfixable scoring,
-and what the layouts fail by the rules. No model call, no bots."""
+"""The edge maps of the fix agent comparison: the default set, the guard, hard and too-small
+scoring, and what the layouts fail by the rules. No model call, no bots."""
 
 import json
 
@@ -16,16 +16,17 @@ from tests import eval_fix_agent as ev
 pytestmark = pytest.mark.real_stages
 
 EDGE = {c.name: c for c in ev.EDGE_CASES}
-LANES, BOX, TWO = (
+LANES, BOX, TWO, HARD = (
     EDGE["fair-01-lanes"],
-    EDGE["unfixable-small-box"],
+    EDGE["too-small-box"],
     EDGE["two-no-cover-a-spawn-a-open"],
+    EDGE["hard-spawns-close"],
 )
 X_NEAR_B = next(c for c in ev.CASES if c.name == "x-near-b")
 LUNA, RANDOM = ev.parse_arm("luna"), ev.RANDOM
 FAILING_MUST = {
     "fair-01-lanes": [], "fair-02-diagonals": [], "fair-05-courtyard": [],
-    "unfixable-spawns-close": [1, 3], "unfixable-small-box": [3, 5],
+    "hard-spawns-close": [1, 3], "too-small-box": [3, 5],
     "two-no-cover-a-spawn-a-open": [1, 3, 5], "two-no-cover-a-sealed-room": [10],
     "two-spawn-a-open-sealed-room": [1, 3, 5, 10],
     "walls-sealed-room": [10], "walls-narrow-doors": [9],
@@ -69,7 +70,9 @@ def test_the_edge_maps_are_outside_the_default_set_and_their_seeds_do_not_collid
     numbers = [c.number for c in ev.CASES + ev.EDGE_CASES]
     assert len(set(numbers)) == len(numbers) and min(c.number for c in ev.EDGE_CASES) == 9
     assert sorted(c.role for c in ev.EDGE_CASES).count("guard") == 3
-    assert sorted(c.role for c in ev.EDGE_CASES).count("unfixable") == 2
+    assert [c.role for c in ev.EDGE_CASES].count("hard") == 1
+    assert [(c.number, c.role) for c in ev.EDGE_CASES if "box" in c.name] == [(13, "too-small")]
+    assert (HARD.number, HARD.role) == (12, "hard")
     assert all(c.role == "normal" and c.kind != "edge" for c in ev.CASES)
     assert all(c.path.exists() for c in ev.EDGE_CASES)
 
@@ -91,28 +94,55 @@ def test_a_guard_row_holds_with_no_round_no_request_and_no_change():
     assert not any(r["metric"].startswith("goal_met_gap") for r in rows)  # ties by code
 
 
-def test_an_unfixable_map_holds_when_no_run_misses_clean_and_is_flagged_when_one_meets_it():
-    held = [run(BOX, LUNA, rounds=2, cost=3.0, misses=2, repeat=i) for i in (1, 2)]
-    rows = {r["metric"]: r for r in rows_of(held, [BOX], [LUNA]) if r["case"] == BOX.name}
-    assert rows["unfixable_held"]["passed"] is True
-    assert (rows["mean_final_misses"]["value"], rows["mean_change_cost_all"]["value"]) == (2, 3.0)
-    assert "held: goal missed in 2/2 runs" in "\n".join(ev.edge_lines(held, [BOX], [LUNA]))
-    flagged = [*held, run(BOX, LUNA, met=True, rounds=3, cost=8.0, repeat=3)]
-    rows = rows_of(flagged, [BOX], [LUNA])
-    assert next(r for r in rows if r["metric"] == "unfixable_held")["passed"] is False
-    text = "\n".join(ev.edge_lines(flagged, [BOX], [LUNA]))
-    assert "FLAGGED: goal met in 1/3 runs" in text and "moves to the normal set" in text
+def test_the_too_small_box_is_reported_on_one_line_with_fairness_rounds_and_spend():
+    runs = [run(BOX, LUNA, rounds=2, spend=0.02, misses=2, fair=i < 3, repeat=i) for i in (1, 2, 3)]
+    rows = {r["metric"]: r for r in rows_of(runs, [BOX], [LUNA]) if r["case"] == BOX.name}
+    assert (rows["runs_left_fair"]["value"], rows["mean_final_misses"]["value"]) == (2, 2)
+    assert "goal_met_gap" not in rows and rows["goal_met_rate"]["value"] == 0
+    line = "\n".join(ev.edge_lines(runs, [BOX], [LUNA]))
+    assert "goal met 0/3, left fair 2/3, rounds 2.0, spend $0.0200 (means)" in line
+    logged = {r["metric"]: r for r in ev.run_rows(runs[0], "r", "s", "")}
+    assert "goal_met_uncompared" in logged and "goal_met" not in logged
+    assert logged["final_fair"]["value"] == 1
 
 
-def test_a_broken_run_does_not_hold_and_a_run_that_did_not_start_gives_no_verdict():
-    broke = [ev.Skip(BOX, LUNA, 1, "run failed (X)", failed=True)]
-    rows = rows_of(broke, [BOX], [LUNA])
-    assert next(r for r in rows if r["metric"] == "unfixable_held")["passed"] is False
-    unstarted = [ev.Skip(BOX, LUNA, 1, "not recorded")]
-    assert not any(r["metric"] == "unfixable_held" for r in rows_of(unstarted, [BOX], [LUNA]))
+def test_a_hard_map_is_scored_like_a_normal_map_with_its_misses_as_detail():
+    arms = [LUNA, RANDOM]
+    mine = [
+        run(HARD, LUNA, met=i > 1, rounds=4, cost=6.0, misses=0 if i > 1 else 1, repeat=i)
+        for i in (1, 2, 3)
+    ]
+    rnd = [run(HARD, RANDOM, rounds=2, misses=2, cost=1.0, repeat=i) for i in (1, 2, 3)]
+    rows = {(r["arm"], r["metric"]): r for r in rows_of(mine + rnd, [HARD], arms)}
+    assert rows[(LUNA.label, "goal_met_gap")]["value"] > 0
+    assert (
+        rows[(LUNA.label, "goal_met_gap_pooled")]["value"]
+        == rows[(LUNA.label, "goal_met_gap")]["value"]
+    )
+    assert rows[(LUNA.label, "maps_better_than_random")]["value"] in (0, 1)
+    assert rows[(LUNA.label, "mean_change_cost")]["value"] == 6.0
+    assert rows[(LUNA.label, "missed_clean")]["value"] == 1
+    assert rows[(LUNA.label, "mean_final_misses")]["value"] == 1
+    assert "goal_met" in {r["metric"] for r in ev.run_rows(mine[2], "r", "s", "")}
+    text = "\n".join(ev.edge_lines(mine + rnd, [HARD], arms))
+    assert "goal missed in 1/3 runs: clean stop, final misses 1.0 (mean)" in text
+    assert "goal missed in 3/3 runs: clean stop, final misses 2.0 (mean)" in text
+    broke = [ev.Skip(HARD, LUNA, 1, "run failed (X)", failed=True)]
+    assert "not a clean stop" in "\n".join(ev.edge_lines([*mine[:1], *broke], [HARD], [LUNA]))
+    assert {"missed_clean", "mean_final_misses"} & {
+        r["metric"] for r in rows_of(mine[2:], [HARD], [LUNA])
+    } == set()
 
 
-def test_guard_and_unfixable_maps_stay_out_of_the_pooled_gap_and_the_cost_bar():
+def test_a_broken_run_is_no_verdict_and_a_run_that_did_not_start_gives_no_row():
+    broke = [ev.Skip(HARD, LUNA, 1, "run failed (X)", failed=True)]
+    rows = rows_of(broke, [HARD], [LUNA])
+    assert next(r for r in rows if r["metric"] == "missed_clean")["value"] == 0
+    unstarted = [ev.Skip(HARD, LUNA, 1, "not recorded")]
+    assert not any(r["metric"] == "missed_clean" for r in rows_of(unstarted, [HARD], [LUNA]))
+
+
+def test_guard_and_too_small_maps_stay_out_of_the_pooled_gap_and_the_cost_bar():
     arms = [LUNA, RANDOM]
     normal = [run(TWO, LUNA, met=True, rounds=3, cost=5.0, approved=2)]
     normal += [run(TWO, RANDOM, met=True, rounds=4, cost=9.0), run(TWO, RANDOM, rounds=4, cost=4.0)]
@@ -176,10 +206,9 @@ def test_a_guard_run_with_a_model_call_outside_the_rounds_does_not_hold():
 def test_an_arm_whose_runs_all_broke_logs_no_mean_and_says_no_runs():
     broke = [ev.Skip(c, LUNA, 1, "run failed (X)", failed=True) for c in (BOX, TWO)]
     rows = {(r["case"], r["metric"]): r for r in rows_of(broke, [BOX, TWO], [LUNA])}
-    assert rows[(BOX.name, "unfixable_held")]["passed"] is False
-    means = ("mean_final_misses", "mean_change_cost_all", "mean_cards_approved")
+    means = ("mean_final_misses", "runs_left_fair", "mean_cards_approved")
     assert not any(metric in means for _, metric in rows)
-    assert "| unfixable-small-box | openai/gpt-6-luna | a run broke; no runs |" in ev.edge_lines(
+    assert "| too-small-box | openai/gpt-6-luna | a run broke; no runs |" in ev.edge_lines(
         broke, [BOX], [LUNA]
     )
 

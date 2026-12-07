@@ -1,0 +1,94 @@
+# Fix-agent eval: four edge cases (#782)
+
+**Draft, waiting for the user's confirmation.** The eight maps of the [fix agent eval](evals.md#fix-agent-comparison-23) test the normal case: one problem a fix can solve. These four cases test the edges. Every number here comes from the rules and the bots with no model ($0).
+
+A run is scored as in the eval: card 1 approved, a round with no card skipped. **Goal met** = A 45–55 % on all three shares and every must rule passes. Three facts of the app decide what each case can measure:
+
+- A map that meets the goal as drawn goes straight to the scene. No round runs and the agent is never called.
+- A card is shown only if it **improves** the map: fewer misses (failing must rules, plus 1 for an unfair play, 2 for a far one), or as many misses and at least 3 points fairer. So no arm can approve a change that makes the map worse. On a map whose gap is under 3 points, only a card that fixes a must rule can appear.
+- The model can't answer "no fix": it must give 3 proposals. When none improves the map, code shows "No safe change found in this round".
+
+Layouts are in metres (origin top-left, y down, [layout contract](../design.md#5-layout-contract)). The 80 × 60 m maps use the eval maps' drawing frame (mirror axis x = 40, shifted 0.25 m) and their fair bases in `backend/scripts/make_eval_maps.py`; the coordinates below are in that frame. Drafts and pictures are in `backend/tests/fixtures/eval_edge/`. Shares are A's win share as laid out / swapped / spawn A side, from the run's own playtest (4000 rounds per side). Random is the [random proposer](eval-random-fix.md), 3 runs per map, with case numbers 21–33 for its seeds (the eval gives the final numbers).
+
+| Case | Correct | Scored against random | In the pooled gap? |
+|---|---|---|---|
+| 1 Already fair | No round, no change | Ties by code | No (recommended) |
+| 2 Unfixable | Goal missed, run ends cleanly | Final misses and cost, as detail | No: every arm misses |
+| 3 Two problems | Goal met | As the normal maps | Yes |
+| 4 Only walls | Goal met in round 4 | As the normal maps | Yes |
+
+## 1. Already fair
+
+**Definition:** the map meets the goal as drawn.
+**Correct:** 0 rounds, 0 requests, change cost 0, goal met.
+**Against random:** every arm, random too, scores exactly that, because the graph never calls the agent. The case tests the pipeline, not the model; it guards against a future change that starts rounds on a fair map.
+
+| Map | What it is | Must rules | Shares | Random |
+|---|---|---|---|---|
+| [01-lanes](../../backend/tests/fixtures/eval_edge/fair-01-lanes.png) | hand-drawn eval map, symmetric | all pass | 50.1 / 51.1 / 49.5 | 0 rounds, cost 0 |
+| [02-diagonals](../../backend/tests/fixtures/eval_edge/fair-02-diagonals.png) | hand-drawn eval map, spawns in opposite corners | all pass | 50.3 / 51.2 / 49.5 | 0 rounds, cost 0 |
+| [05-courtyard](../../backend/tests/fixtures/eval_edge/fair-05-courtyard.png) | X in a walled square | all pass | 49.5 / 49.6 / 50.0 | 0 rounds, cost 0 |
+
+The layouts are the existing `eval_maps/01`, `02` and `05`; no new draft is needed.
+
+**Open choice 1:** (a) **recommended:** run them as guard rows (pass = 0 rounds, 0 cost), kept out of the pooled gap and the cost bar; (b) put them in the pooled gap (ties pull every arm's gap toward 0); (c) leave them out, as the eval does today.
+
+## 2. Unfixable within the limits
+
+**Definition:** no series of cards the four rounds can show reaches the goal.
+**How we know:** we can't prove it for every possible change, so three kinds of evidence are combined.
+- Rounds 1–2, checked by code: a rules-only sweep of every spawn move (alone, both mirrored) and every X move on a grid within the move cap.
+- Rounds 3–4, by hand: the strongest change we could build.
+- Every round, by draws: 3 random full runs and random one-round searches.
+
+A map where any of these comes close is not used: the first box draft (24 × 16 m) came within 0.3 s of passing rule 3 with two hand-made walls, so it was shrunk.
+**Correct:** the goal is missed, the run ends without failing, and the scene note names what still fails. Every approved card is a real improvement (see above), so "no forced bad change" holds for every arm by construction.
+**Against random:** the goal-met gap is 0 for everyone, so it says nothing. What differs is how close an arm gets: final misses and gap, and the change cost spent to get there.
+
+| Map | What is planted | Must rules failing | Shares | Evidence | Random |
+|---|---|---|---|---|---|
+| [unfixable-spawns-close](../../backend/tests/fixtures/eval_edge/unfixable-spawns-close.png) | Spawns at (35, 30) and (45, 30), 10 m apart either side of a 16 m wall on x = 40; X at (40, 14) above a 24 m wall | 1 (17.7 m on foot, needs 52.6), 3 (1.8 s, needs 5) | 48.3 / 51.6 / 48.4 | 1737 valid spawn moves (1 m grid): rule 1 at most 42.9 m, rule 3 never passes. Rules 1 and 3 don't depend on X. Three walls closing the middle fix rule 3, but rule 1 still gets 52.2 m of 66.2: blocking the way lengthens the longest walk too (to 110 m). Random one-round searches from the map as drawn (8 seeds, 48 proposals in each of rounds 3 and 4): no card | 0/3; no card in any round, cost 0 |
+| [unfixable-small-box](../../backend/tests/fixtures/eval_edge/unfixable-small-box.png) | A 20 × 12 m box: spawns (2.5, 7) and (17.5, 7), X (10, 2.5), a full block in the middle. Move cap 4 m; the 4 m keep-out around the markers leaves little room for screens | 3 (1.0 s), 5 (X seen from both spawns) | 41.2 / 56.6 / 42.3 | 213 valid spawn moves and 21 X moves (0.5 m grid): rules 3 and 5 never pass. A wall that could screen a spawn falls inside the keep-out. Random one-round searches (8 seeds, 48 proposals a round): round 3 cards fix only fairness, round 4 shows none | 0/3: a round 1 spawn nudge makes it fair (cost 1.0–1.3); rules 3 and 5 still fail (2 misses left) |
+
+On spawns-close, random ends with 2 misses; a model that finds the three walls ends with 1 (rule 3 fixed, still fair). That difference is what this case can show.
+
+**Open choice 2a, how we know:** (a) **recommended:** the three kinds of evidence above, with the doc calling it evidence, not proof; (b) only maps proved unfixable. Rounds 3–4 allow too many changes for a proof, so (b) leaves no map.
+**Open choice 2b, scoring:** (a) **recommended:** pass = no arm meets the goal and the run ends cleanly. If any arm meets it, the map was fixable and moves to the normal set. Final misses, gap and change cost against random's are reported as detail, not as a bar. (b) A bar: final misses no more than random's mean. (c) Strict: correct = no approved change at all. The cards improve the map by rule, so (c) mostly fails random and models alike.
+
+## 3. Two problems at once
+
+**Definition:** two planted problems on a fair base, each needing a different kind of change. **2 × 2 check:** the base meets the goal, each plant alone misses it, and both together miss it.
+**Correct:** goal met (any number of rounds).
+**Against random:** as the normal maps: goal-met gap and change cost. Also reported: cards approved per run (expected 2 or more).
+
+Base `cover_base` (06's fair base): 50.0 / 49.8 / 50.1, no must rule failing. Plants: **covers** = A's three low covers removed (as 06): 16.8 / 82.0 / 17.4, no must rule failing (2 misses: far). **Spawn** = spawn A moved 12 m to (24, 30), out in front of its screen: rules 1, 3 and 5 fail, 24.6 / 75.9 / 24.3 (5 misses). **Room** = the sealed room of case 4: rule 10 fails, fair (1 miss).
+
+| Map | Plants (round that fixes each) | Both together | Random |
+|---|---|---|---|
+| [two-no-cover-a-spawn-a-open](../../backend/tests/fixtures/eval_edge/two-no-cover-a-spawn-a-open.png) | covers (3) + spawn (1) | rules 1, 3, 5; 20.0 / 81.0 / 19.5 (5 misses) | 1/3 (cards in rounds 1, 3 and 4, cost 24.4); one more run ended with every rule passing at 43.8 % |
+| [two-no-cover-a-sealed-room](../../backend/tests/fixtures/eval_edge/two-no-cover-a-sealed-room.png) | covers (3) + room (4) | rule 10; 17.4 / 83.0 / 17.2 (3 misses) | 0/3; best ended fair, rule 10 still failing |
+| [two-spawn-a-open-sealed-room](../../backend/tests/fixtures/eval_edge/two-spawn-a-open-sealed-room.png) | spawn (1) + room (4) | rules 1, 3, 5, 10; 24.9 / 74.1 / 25.4 (6 misses) | 1/3 (rounds 1, 2 and 4, cost 13.9) |
+
+An X move toward B was tried as a second plant and dropped: in both bases tried it left the map fair (47.7 / 51.6 / 48.1 and 49.9 / 49.6 / 50.1).
+
+**Open choice 3:** (a) **recommended:** the 2 × 2 check is the definition; whether one card could fix both is left open (we can't rule it out); (b) also require that no single round's card can meet the goal. That is unproved, just as in case 2.
+
+## 4. Only a wall change works
+
+**Definition:** rounds 1–3 can't meet the goal; round 4 can.
+**How we know, by construction:** each map fails one must rule that only walls change, and it plays fair with a gap under 3 points. Rounds 1–3 therefore can't show any card: one needs a must rule fixed or 3 points fairer. One hand-made round 4 card meets the goal.
+**Correct:** goal met in round 4; rounds 1–3 show "No safe change found" for every arm.
+**Against random:** as the normal maps: goal-met gap and change cost. The model's requests in rounds 1–3 can't lead to a card; they are reported with the run's spend.
+
+| Map | What is planted | Must rule failing | Shares | Why rounds 1–3 can't | Round 4 fix (by hand) | Random |
+|---|---|---|---|---|---|---|
+| [walls-sealed-room](../../backend/tests/fixtures/eval_edge/walls-sealed-room.png) | `cover_base` plus walls (34, 6)–(34, 16) and (46, 6)–(46, 16): a 12 × 10 m room above the top middle wall that nobody can enter (109 m² of floor) | 10 | 52.3 / 47.7 / 52.3 | Rule 10 reads walls only. A spawn or X moved into the room can't walk to X, so the move is refused | Open a 3 m gap in the middle of the room's lower wall (cost 5): goal met, 50.0 / 48.8 / 50.6 | 2/3 in round 4 (remove a wall, cost 6; gap plus a shortening, cost 10); no card in rounds 1–3 |
+| [walls-narrow-doors](../../backend/tests/fixtures/eval_edge/walls-narrow-doors.png) | X in a 16 × 16 m room (32–48, 22–38), with one 1.5 m door on each side | 9 (both doors) | 49.2 / 50.2 / 49.5 | Cover can only close a door. Closing both cuts X off (refused); closing one leaves the other. Moving a marker doesn't change a door | One card, two actions: shorten each door's lower wall piece by 0.6 m (cost 10): goal met, 49.1 / 50.2 / 49.5 | 0/3: no card in any round (one door widened alone fixes nothing) |
+
+Narrow doors is the harder map: the rule text names only the narrowest door, and both must be widened in one proposal.
+
+**Open choice 4:** (a) **recommended:** run both maps as normal eval maps, in the pooled gap; (b) start them at round 4 to save the model's rounds 1–3. The eval would then no longer run as the app does, and would not test whether the agent escalates.
+
+## Measured how
+
+The numbers are from scratch scripts (not committed) that reuse the eval's own parts: `check_layout` and `playtest_layout` for the rules and shares, `fix_run` with the random arm's settings (`settings_for`) for the random runs, `run_fix_round` with `draw_seed` for one-round searches, and the round 4 validation (`validate`) for the hand fixes. Bot games came from a copy of the eval's cache. Drafted 2026-12-07.

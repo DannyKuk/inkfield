@@ -36,7 +36,7 @@ class Prompt:
     version: str
     model: str  # the model this prompt was tuned for
     template: str
-    purpose: str = ""  # one line for docs/prompts.md; not in the content hash
+    purpose: str = ""  # not in the content hash
 
     @property
     def placeholders(self) -> set[str]:

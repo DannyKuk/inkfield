@@ -2,6 +2,7 @@
 name: shapes_block_or_room
 version: "1"
 model: typesafe/jev-1.14
+purpose: "Tells a block of cover from a closed room in top-down pictures of the sketch."
 ---
 ## intro
 Top-down pictures of areas on a hand-drawn shooter map. Each picture is labelled before it. Walls are black, low objects grey, and the closed-in area in question is tinted red.

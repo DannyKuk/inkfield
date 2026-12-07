@@ -1,0 +1,33 @@
+map                      cpy first cpy drag pyo first pyo drag ratio
+arena                           69       64       165       97   1.5
+digital-sketch                  51       58        79       82   1.4
+gap-cover-live                 104       88       137      127   1.5
+paper-sketch                    83       84       123      125   1.5
+planted-no-cover-a              41       45        67       71   1.6
+planted-x-near-b                38       34        50       51   1.5
+walkthrough-round1              87       94       129      142   1.5
+walkthrough-round2              79       68       257      188   2.8
+whiteboard-round-3              81       68       123      120   1.8
+whiteboard-sketch               53       54        87       89   1.6
+eval/01-lanes                   74      144       120      114   0.8
+eval/02-diagonals              107       77        88       89   1.2
+eval/03-rooms                   64       86        99      100   1.2
+eval/04-cut-corners             82       73       102      103   1.4
+eval/05-courtyard               69       72       133      142   2.0
+eval/06-no-cover-a              53       59       132       99   1.7
+eval/07-x-near-b                44       44        70       72   1.6
+eval/08-spawn-a-open            45       44        69       71   1.6
+import: cpython 353 ms, pyodide 1345 ms
+all drags: cpython median 67 max 156; pyodide median 100 max 227 ms
+layouts checked: 108 x 11 rules; differences: 11
+('paper-sketch drag0', 8, 'location', [[19.25, 25.75], [61.95823011205817, 48.167615959343706]], [[19.25, 25.75], [61.958230112058175, 48.167615959343706]], 'DIFF')
+('planted-no-cover-a', 8, 'explanation', "The walk from spawn A to X has a clear line of sight 56.6 m long; keep it under 40 m. Both teams' ways to X see each other across X from 22 m or more (A for 16 m of its walk, B for 16 m, longest line 41.4 m). Fights start there, far from X. Hide one way from the other near X, with a full cover or a wall.", "The walk from spawn B to X has a clear line of sight 56.6 m long; keep it under 40 m. Both teams' ways to X see each other across X from 22 m or more (A for 16 m of its walk, B for 16 m, longest line 41.4 m). Fights start there, far from X. Hide one way from the other near X, with a full cover or a wall.", 'DIFF')
+('planted-no-cover-a', 8, 'location', [[10.25, 27.75], [59.8, 0.34567278488853503]], [[49.75, 27.75], [0.20000000000000284, 0.3456727848885066]], 'DIFF')
+('planted-no-cover-a drag0', 8, 'location', [[49.75, 27.75], [0.20000000000000284, 0.3456727848885386]], [[49.75, 27.75], [0.20000000000000284, 0.3456727848885066]], 'DIFF')
+('planted-no-cover-a drag4', 8, 'explanation', "The walk from spawn A to X has a clear line of sight 56.6 m long; keep it under 40 m. Both teams' ways to X see each other across X from 22 m or more (A for 17 m of its walk, B for 13 m, longest line 39.5 m). Fights start there, far from X. Hide one way from the other near X, with a full cover or a wall.", "The walk from spawn B to X has a clear line of sight 56.6 m long; keep it under 40 m. Both teams' ways to X see each other across X from 22 m or more (A for 17 m of its walk, B for 13 m, longest line 39.5 m). Fights start there, far from X. Hide one way from the other near X, with a full cover or a wall.", 'DIFF')
+('planted-no-cover-a drag4', 8, 'location', [[10.25, 27.75], [59.8, 0.34567278488853503]], [[49.75, 27.75], [0.20000000000000284, 0.3456727848885066]], 'DIFF')
+('eval/02-diagonals drag2', 8, 'location', [[54.25, 13.75], [19.863004470786528, 54.05]], [[54.25, 13.75], [19.86300447078652, 54.05]], 'DIFF')
+('eval/04-cut-corners', 8, 'location', [[24.75, 46.75], [63.251179887229526, 6.450000000000003]], [[24.75, 46.75], [63.25117988722952, 6.450000000000003]], 'DIFF')
+('eval/04-cut-corners drag1', 8, 'location', [[55.75, 13.75], [17.248820112770503, 54.05]], [[55.75, 13.75], [17.248820112770495, 54.05]], 'DIFF')
+('eval/04-cut-corners drag3', 8, 'location', [[24.75, 46.75], [63.251179887229526, 6.450000000000003]], [[24.75, 46.75], [63.25117988722952, 6.450000000000003]], 'DIFF')
+('eval/04-cut-corners drag4', 8, 'location', [[24.75, 46.75], [63.251179887229526, 6.450000000000003]], [[24.75, 46.75], [63.25117988722952, 6.450000000000003]], 'DIFF')

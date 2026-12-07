@@ -1,0 +1,1 @@
+{"map": "paper-sketch", "step_m": 1.0, "checks": 4773, "wall_s_8_procs": 47.5, "cpu_s": 374.3, "median_ms": 70, "max_ms": 354, "full_bytes_raw_gzip_brotli": [13747831, 330912, 148723], "compact_bytes_raw_gzip_brotli": [712270, 45448, 28263]}

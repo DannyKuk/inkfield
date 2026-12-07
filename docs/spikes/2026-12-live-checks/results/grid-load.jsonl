@@ -1,0 +1,12 @@
+{"profile":"fast","file":"grid-full.json","run":0,"fetch_ms":71,"parse_ms":15,"total_ms":86,"raw_mb":13.7,"rules":11}
+{"profile":"fast","file":"grid-full.json","run":1,"fetch_ms":66,"parse_ms":15,"total_ms":81,"raw_mb":13.7,"rules":11}
+{"profile":"fast","file":"grid-full.json","run":2,"fetch_ms":71,"parse_ms":14,"total_ms":86,"raw_mb":13.7,"rules":11}
+{"profile":"fast","file":"grid-compact.json","run":0,"fetch_ms":26,"parse_ms":3,"total_ms":29,"raw_mb":0.7,"rules":11}
+{"profile":"fast","file":"grid-compact.json","run":1,"fetch_ms":25,"parse_ms":3,"total_ms":29,"raw_mb":0.7,"rules":11}
+{"profile":"fast","file":"grid-compact.json","run":2,"fetch_ms":27,"parse_ms":3,"total_ms":30,"raw_mb":0.7,"rules":11}
+{"profile":"slow-20mbit-4xcpu","file":"grid-full.json","run":0,"fetch_ms":239,"parse_ms":56,"total_ms":295,"raw_mb":13.7,"rules":11}
+{"profile":"slow-20mbit-4xcpu","file":"grid-full.json","run":1,"fetch_ms":241,"parse_ms":58,"total_ms":299,"raw_mb":13.7,"rules":11}
+{"profile":"slow-20mbit-4xcpu","file":"grid-full.json","run":2,"fetch_ms":240,"parse_ms":58,"total_ms":298,"raw_mb":13.7,"rules":11}
+{"profile":"slow-20mbit-4xcpu","file":"grid-compact.json","run":0,"fetch_ms":67,"parse_ms":11,"total_ms":77,"raw_mb":0.7,"rules":11}
+{"profile":"slow-20mbit-4xcpu","file":"grid-compact.json","run":1,"fetch_ms":65,"parse_ms":11,"total_ms":76,"raw_mb":0.7,"rules":11}
+{"profile":"slow-20mbit-4xcpu","file":"grid-compact.json","run":2,"fetch_ms":65,"parse_ms":10,"total_ms":75,"raw_mb":0.7,"rules":11}

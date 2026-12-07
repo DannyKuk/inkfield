@@ -1,6 +1,6 @@
 # Fix-agent eval: four edge cases (#782)
 
-**Draft, waiting for the user's confirmation.** The eight maps of the [fix agent eval](evals.md#fix-agent-comparison-23) test the normal case: one problem a fix can solve. These four cases test the edges. Every number here comes from the rules and the bots with no model ($0).
+**Confirmed by the user on 2026-12-07, every recommended option:** fair maps are guard rows outside the comparison; unfixable means "unfixable as far as we could test" (sweep, hand fixes, random), scored by a clean end with final misses and cost as detail; two problems = the 2 × 2 check; wall-only maps run rounds 1–4 like the app. The eight maps of the [fix agent eval](evals.md#fix-agent-comparison-23) test the normal case: one problem a fix can solve. These four cases test the edges. Every number here comes from the rules and the bots with no model ($0).
 
 A run is scored as in the eval: card 1 approved, a round with no card skipped. **Goal met** = A 45–55 % on all three shares and every must rule passes. Three facts of the app decide what each case can measure:
 
@@ -12,7 +12,7 @@ Layouts are in metres (origin top-left, y down, [layout contract](../design.md#5
 
 | Case | Correct | Scored against random | In the pooled gap? |
 |---|---|---|---|
-| 1 Already fair | No round, no change | Ties by code | No (recommended) |
+| 1 Already fair | No round, no change | Ties by code | No (guard rows) |
 | 2 Unfixable | Goal missed, run ends cleanly | Final misses and cost, as detail | No: every arm misses |
 | 3 Two problems | Goal met | As the normal maps | Yes |
 | 4 Only walls | Goal met in round 4 | As the normal maps | Yes |

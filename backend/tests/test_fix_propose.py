@@ -505,3 +505,12 @@ def test_a_dear_last_answer_is_bounded_by_the_worst_case_check(cfg):
     _, fake = run(cfg, fake)
     assert [k.get("tool_choice") for k, _ in fake.seen] == ["none"]
     assert fake.seen[0][0]["max_tokens"] == MAX_OUTPUT_TOKENS
+
+
+def test_a_dear_model_needs_a_bigger_round_budget_to_keep_the_tools_on(cfg, monkeypatch):
+    monkeypatch.setattr("app.fixes.propose._worst_request", lambda *_: 0.12)  # a $10/M-output model
+    for budget, first in ((ROUND_BUDGET_USD, "none"), (0.40, None)):
+        script = [said(VALID_ROUND_1)] if first else [asks(RULE_CHECK), said(VALID_ROUND_1)]
+        fake = FakeLuna(script=script)
+        _, fake = run(cfg, fake, budget_usd=budget)
+        assert fake.seen[0][0].get("tool_choice") == first

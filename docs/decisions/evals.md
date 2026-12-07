@@ -166,6 +166,8 @@ The brief's "cover change" includes removal, but `remove_cover` is a round 4 cha
 
 Luna up to about $2 in all, Anthropic about $1 for Haiku ($100 credit; Sonnet, about $10, only if its parked ticket runs). Local models cost $0 but take hours. The key lives in `.env` only.
 
+The fix round's spend cap scales with the model's price (`--round-usd`): at the default $0.02 a $10/M-output model such as Sol (20x Luna) can never afford a tool turn, so its fair run uses $0.40, and the arm's name carries `, round $0.40` so capped and fair runs never mix.
+
 ## Not in M4
 
 Opus 5.5 as a ceiling, a Claude-vs-Jev letter comparison, the #256 edge cases, and building the overview itself.

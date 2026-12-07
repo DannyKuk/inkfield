@@ -39,6 +39,7 @@ from app.evals.results import PROVIDERS, append_result, default_run_id
 from app.fixes import propose, rank, tools
 from app.fixes.actions import ActionRefused
 from app.fixes.answer import NO_PROPOSAL_LIST, NOT_AN_OBJECT, _as_dict
+from app.fixes.propose import ROUND_BUDGET_USD
 from app.llm.cost import Call, CallStore
 from app.llm.recording import Cassette, ReplayMiss, requests_sent
 from app.llm.usage import usage_report
@@ -106,12 +107,14 @@ class Arm:
     model: str | None
     effort: str | None = None  # a local model's reasoning effort; part of the arm's name
     host: str | None = None  # where a local model runs: the log's machine, not the harness's
+    round_usd: float | None = None  # a non-default round budget; part of the arm's name
 
     @property
     def label(self) -> str:
         if self.model is None:
             return "random"
-        return f"{self.model}@{self.effort}" if self.effort else self.model
+        name = f"{self.model}@{self.effort}" if self.effort else self.model
+        return f"{name}, round ${self.round_usd:.2f}" if self.round_usd else name
 
     @property
     def random(self) -> bool:
@@ -119,6 +122,7 @@ class Arm:
 
 
 RANDOM = Arm(None, None)
+RUN_BUDGET_USD: float = Settings.model_fields["run_budget_usd"].default
 
 
 def parse_arm(text: str) -> Arm:
@@ -382,6 +386,11 @@ def settings_for(arm: Arm, case: MapCase, repeat: int, recordings: Path, live: b
     }
     if arm.provider:
         update |= {"llm_provider": arm.provider, "model": arm.model}
+    if arm.round_usd:  # the run's own cap scales with the round's, or it would end the round early
+        update |= {
+            "fix_round_usd": arm.round_usd,
+            "run_budget_usd": RUN_BUDGET_USD * arm.round_usd / ROUND_BUDGET_USD,
+        }
     if arm.effort:
         update["lmstudio_reasoning_effort"] = arm.effort
     if live:
@@ -858,6 +867,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--live", action="store_true", help="paid: send the requests that have no recording"
     )
+    ap.add_argument(
+        "--round-usd",
+        type=float,
+        help="a fix round's spend cap, for a dearer model (default: the configured one)",
+    )
     ap.add_argument("--cap", type=float, help="live: stop starting runs once this much is spent")
     ap.add_argument(
         "--model-host",
@@ -874,11 +888,15 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as error:
         raise SystemExit(str(error)) from None
     arms = [replace(a, host=args.model_host) if a.provider == "lmstudio" else a for a in arms]
+    if args.round_usd and args.round_usd != ROUND_BUDGET_USD:
+        arms = [a if a.random else replace(a, round_usd=args.round_usd) for a in arms]
     cases = [c for c in CASES if not args.maps or c.name in args.maps]
     unknown = set(args.maps or ()) - {c.name for c in CASES}
     if unknown:
         raise SystemExit(f"unknown maps {sorted(unknown)}; choose from {[c.name for c in CASES]}")
     flags = (" --live" if args.live else "") + f" --repeats {args.repeats}"
+    if args.round_usd and args.round_usd != ROUND_BUDGET_USD:
+        flags += f" --round-usd {args.round_usd}"
     if args.model_host:
         flags += f' --model-host "{args.model_host}"'
     run_id = args.run_id or default_run_id(EVAL)

@@ -46,6 +46,8 @@ const ABSOLUTE = /^(\/[A-Za-z0-9._-]|~\/|[A-Za-z]:[\\/]|\\\\)/;
 // Inside a string: a POSIX path with two segments or a well-known root, a drive path, a file link.
 const INLINE_PATH =
   /(?<![\w.:/)\]-])\/([\w.-]+\/[\w.-]|(Users|home|tmp|var|private|opt|Volumes|etc|usr|srv|mnt|root|Applications|Library)\b)|\b[A-Za-z]:[\\/]|file:\/\//i;
+// Home folders name the user, so they fail wherever they appear.
+const HOME = /(\/Users\/|\/home\/|[A-Za-z]:\\Users\\)/i;
 const KEY = /(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{20,}\.)/;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
 const URL = /\bhttps?:\/\//i;
@@ -54,7 +56,7 @@ const SECRET_FIELD = /(api_?key|secret|token|password|e_?mail|user_?name)/i;
 /** Strings in a bundle that look like an absolute path, a key, an email or a link. */
 export function scanStrings(value: unknown, where = "$", found: BundleProblem[] = []): BundleProblem[] {
   if (typeof value === "string") {
-    if (ABSOLUTE.test(value) || INLINE_PATH.test(value)) found.push({ rule: "absolute-path", where });
+    if (ABSOLUTE.test(value) || INLINE_PATH.test(value) || HOME.test(value)) found.push({ rule: "absolute-path", where });
     if (KEY.test(value)) found.push({ rule: "key", where });
     if (EMAIL.test(value)) found.push({ rule: "email", where });
     if (URL.test(value)) found.push({ rule: "link", where });

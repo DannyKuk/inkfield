@@ -16,6 +16,8 @@ describe("scanStrings", () => {
     ["a file link", "file://somewhere/a.png", "absolute-path"],
     ["a temp path inside a sentence", "copied from /tmp/run/a.json", "absolute-path"],
     ["a private path inside a sentence", "saved at /private/var/folders/x", "absolute-path"],
+    ["a home path after a colon", "sketch:/Users/x/a.png", "absolute-path"],
+    ["a home path after dots", "see.../home/x", "absolute-path"],
     ["a root folder alone inside a sentence", "kept in /tmp", "absolute-path"],
     ["a Windows drive path inside a sentence", "saved at D:\\runs\\a.png", "absolute-path"],
     ["an API key", "sk-abcdefghijklmnopqrstuvwx", "key"],

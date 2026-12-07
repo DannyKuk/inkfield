@@ -8,6 +8,9 @@ import pytest
 from app.agent.check_stage import check_layout
 from app.evals.overview import FixAgent, spend
 from app.evals.results import read_results
+from app.fixes.actions import parse_actions, settle_cuts, settle_new_walls
+from app.fixes.validate import validate
+from app.layout import Layout
 from tests import eval_fix_agent as ev
 
 pytestmark = pytest.mark.real_stages
@@ -27,6 +30,28 @@ FAILING_MUST = {
     "two-spawn-a-open-sealed-room": [1, 3, 5, 10],
     "walls-sealed-room": [10], "walls-narrow-doors": [9],
 }  # fmt: skip
+
+
+ROOM_GAPS = [
+    {"action": "open_gap", "index": 4, "at_m": 6, "width_m": 3},
+    {"action": "open_gap", "index": 13, "at_m": 4, "width_m": 3},
+    {"action": "open_gap", "index": 17, "at_m": 4, "width_m": 3},
+]  # one door into each of the three sealed rooms
+COVERS_BACK = [
+    {"action": "add_cover", "centre": c, "size": [3.5, 3.5], "height": "low"}
+    for c in ([26.0, 21.5], [30.0, 30.0], [26.0, 39.0])
+]  # A's three low covers where the fair base has them
+
+
+def fixed(layout: Layout, round_no: int, raw: list[dict]) -> Layout:
+    """A hand-made card through the round's own validation, as a proposal is."""
+    typed = settle_new_walls(layout, settle_cuts(layout, parse_actions(round_no, raw)))
+    return validate(layout, round_no, typed)
+
+
+def failing(layout: Layout) -> list[int]:
+    rules = check_layout(layout.model_dump(mode="json"))["rules"]
+    return [r["id"] for r in rules if r["kind"] == "must" and not r["passed"]]
 
 
 def run(case, arm=RANDOM, met=False, rounds=0, cost=0.0, repeat=1, **kw):
@@ -170,3 +195,26 @@ def test_the_overview_counts_goal_met_on_the_compared_maps_only(tmp_path):
     fa = FixAgent(read_results(log))
     assert (fa.n, fa.met) == (3, {"openai/gpt-6-luna": 3, "random": 1})  # not 6 and 4 of 9
     assert spend(read_results(log)) == pytest.approx(0.003)  # an uncompared run's spend counts
+
+
+def test_the_sealed_rooms_need_all_three_doors_in_one_card():
+    rooms = Layout.model_validate_json(EDGE["walls-sealed-room"].path.read_text())
+    assert failing(fixed(rooms, 4, ROOM_GAPS)) == []
+    for left_shut in range(3):
+        two = [g for i, g in enumerate(ROOM_GAPS) if i != left_shut]
+        assert failing(fixed(rooms, 4, two)) == [10]
+
+
+def test_the_two_problem_map_is_fixed_by_a_spawn_move_then_three_covers_to_a_mirrored_map():
+    drawn = Layout.model_validate_json(TWO.path.read_text())
+    move = [
+        {"action": "move_spawn", "spawn": "a", "to": [16.25, 31.25]},
+        {"action": "move_spawn", "spawn": "b", "to": [64.25, 31.25]},
+    ]  # spawn A's own spot is past the move cap, so both spawns come 4 m in
+    after_1 = fixed(drawn, 1, move)
+    after_3 = fixed(after_1, 3, COVERS_BACK)
+    assert failing(after_1) == [] and failing(after_3) == []
+    w = after_3.size_m[0]
+    assert sorted((round(w - x, 2), y) for c in after_3.covers for x, y in c.points) == sorted(
+        (x, y) for c in after_3.covers for x, y in c.points
+    )

@@ -15,12 +15,14 @@
 
 **Decision:** the showcase is a second build of the frontend, not its own app. `scripts/showcase.sh` builds it to plain static files in `frontend/out/showcase`: no server, no API routes, relative asset paths (`./_next/...`), so the folder works from any static host and any sub-folder.
 
-**How:** `SHOWCASE=1` switches `next.config.ts` to `output: "export"` with `pageExtensions: ["showcase.tsx"]`, so only `src/app/*.showcase.tsx` are routes and the app's pages stay out. Showcase pages import the app's components and libraries directly (`Map2d`, later the 3D viewer, `scene-look`, `walker`, `theme`, `globals.css`, the fonts). Pages read the bundles at build time; nothing calls the backend (`lib/api.ts` is used for types only).
+**How:** `SHOWCASE=1` switches `next.config.ts` to `output: "export"` with `pageExtensions: ["showcase.tsx"]`, so only `src/app/*.showcase.tsx` are routes and the app's pages stay out. Showcase pages import the app's components and libraries directly (`Map2d`, later the 3D viewer, `scene-look`, `walker`, `theme`, `globals.css`, the fonts). Pages read the bundles at build time; nothing calls the backend (`lib/api.ts` is used for types only). The 3D viewer still builds its file URLs with the API client (`sceneFileUrl`, `sketchUrl`), so the 3D ticket makes it take the `.glb` and sketch URLs as props.
 
 **Why not the others**
 - A separate app in `showcase/` importing `frontend/src` gets a second `node_modules` (two copies of React and three) and its own Tailwind, font and lint setup to keep in step.
 - A Vite entry needs a replacement for `next/font` and a second build tool.
 - Checked: the export served from `/a/b/` loads every script, style and font with no 404 and hydrates (a rule marker can be picked). Known gap: Next writes the tab icon's link root-absolute, so only the favicon is missing on a sub-folder host.
+
+**One page:** `assetPrefix: "./"` is relative to the page's folder, so the showcase is a single `index.html`; stages, runs and themes are page state, not routes. The export also ships `public/` (logos, the sample sketches the presets use).
 
 **The command:** `scripts/showcase.sh` writes the sample bundle, then `npm run showcase` checks every bundle, exports the site, copies each bundle's files to `bundles/<id>/` and fails if the output holds a local path.
 

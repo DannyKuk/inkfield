@@ -608,3 +608,26 @@ def test_a_skip_that_sent_nothing_logs_replay_with_no_cost(monkeypatch, tmp_path
     (skip,) = live_all(1, cap=1.0)
     (row,) = ev.run_rows(skip, "r1", "abc", " --live")
     assert row["mode"] == "replay" and "cost_usd" not in row
+
+
+def test_a_round_budget_is_part_of_the_arms_name_and_reaches_the_settings(tmp_path):
+    sol = ev.parse_arm("openrouter:openai/gpt-6.1-sol")
+    big = replace(sol, round_usd=0.40)
+    assert (sol.label, big.label) == ("openai/gpt-6.1-sol", "openai/gpt-6.1-sol, round $0.4")
+    default = ev.settings_for(sol, X_NEAR_B, 1, tmp_path, live=False)
+    assert default.fix_round_usd is None and default.run_budget_usd == ev.RUN_BUDGET_USD
+    cfg = ev.settings_for(big, X_NEAR_B, 1, tmp_path, live=False)
+    assert cfg.fix_round_usd == 0.40 and cfg.run_budget_usd == pytest.approx(5.0)
+    assert ev.base_row("r", "sha", big, "c", "")["arm"] == big.label
+
+
+def test_round_usd_names_every_model_arm_but_not_random_or_the_default():
+    arms = [ev.RANDOM, ev.parse_arm("luna")]
+    assert ev.with_round_budget(arms, None) == arms
+    assert ev.with_round_budget(arms, ev.ROUND_BUDGET_USD) == arms
+    random, luna = ev.with_round_budget(arms, 0.405)
+    assert random is ev.RANDOM and luna.label.endswith(", round $0.405")
+    assert luna.label != ev.with_round_budget(arms, 0.404)[1].label
+    for bad in (0.0, -1.0):
+        with pytest.raises(ValueError):
+            ev.with_round_budget(arms, bad)

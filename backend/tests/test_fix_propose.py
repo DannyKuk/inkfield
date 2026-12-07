@@ -12,6 +12,7 @@ from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import Field
 
+from app.agent import fix_stage
 from app.fixes.answer import RoundLimits
 from app.fixes.config import load_config
 from app.fixes.propose import (
@@ -505,3 +506,39 @@ def test_a_dear_last_answer_is_bounded_by_the_worst_case_check(cfg):
     _, fake = run(cfg, fake)
     assert [k.get("tool_choice") for k, _ in fake.seen] == ["none"]
     assert fake.seen[0][0]["max_tokens"] == MAX_OUTPUT_TOKENS
+
+
+def test_a_dear_model_needs_a_bigger_round_budget_to_keep_the_tools_on(cfg, monkeypatch):
+    monkeypatch.setattr("app.fixes.propose._worst_request", lambda *_: 0.12)  # a $10/M-output model
+    for budget, first in ((ROUND_BUDGET_USD, "none"), (0.40, None)):
+        script = [said(VALID_ROUND_1)] if first else [asks(RULE_CHECK), said(VALID_ROUND_1)]
+        fake = FakeLuna(script=script)
+        _, fake = run(cfg, fake, budget_usd=budget)
+        assert fake.seen[0][0].get("tool_choice") == first
+
+
+@pytest.mark.parametrize(("fix_round_usd", "first"), [(None, "none"), (0.40, None)])
+def test_the_settings_round_budget_reaches_the_proposer(cfg, monkeypatch, fix_round_usd, first):
+    monkeypatch.setattr("app.fixes.propose._worst_request", lambda *_: 0.12)  # a $10/M-output model
+    script = [said(VALID_ROUND_1)] if first else [asks(RULE_CHECK), said(VALID_ROUND_1)]
+    fake = FakeLuna(script=script)
+
+    def through_propose(run_id, round_no, layout, check, playtest, **kw):
+        def llm_for(ledger):
+            return fake.model_copy(update={"callbacks": [CostCallback(ledger)]})
+
+        propose(
+            run_id,
+            round_no,
+            PAPER,
+            settings=kw["settings"],
+            llm_for=llm_for,
+            budget_usd=kw["budget_usd"],
+        )
+        raise StopIteration
+
+    monkeypatch.setattr(fix_stage, "run_fix_round", through_propose)
+    settings = cfg.model_copy(update={"fix_round_usd": fix_round_usd})
+    with pytest.raises(StopIteration):
+        fix_stage.propose_round("run-1", 1, {}, {}, {}, 0, lambda e: None, settings)
+    assert fake.seen[0][0].get("tool_choice") == first

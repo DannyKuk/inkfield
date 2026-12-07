@@ -181,8 +181,7 @@ def base_row(run_id: str, seconds: float, sha: str) -> dict:
 def failure_row(run_id: str, seconds: float, sha: str, why: str) -> dict:
     base = base_row(run_id, seconds, sha)
     return {**base, "case": "all", "metric": "run_failed", "value": 1, "unit": "bool",
-            "passed": False, "command": f"{COMMAND} ({why})",
-            "mode": "replay"}  # fmt: skip
+            "passed": False, "command": f"{COMMAND} ({why})"}  # fmt: skip
 
 
 def judge(code: int, xml_path: Path) -> tuple[dict[int, Counter] | None, str]:

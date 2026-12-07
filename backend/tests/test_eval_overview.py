@@ -29,6 +29,7 @@ def add(
             **kw,
         },
         log,
+        unmoded="mode" not in kw,
     )
 
 

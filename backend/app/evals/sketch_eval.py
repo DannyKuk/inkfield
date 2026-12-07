@@ -281,6 +281,7 @@ class Logger:
     def __init__(self, run_id: str, command: str, path: Path | None, sha: str) -> None:
         self.run_id, self.command, self.path, self.sha = run_id, command, path, sha
         self.rows = 0
+        self.live = False  # set per case or set before its lines: did it send a request
         self.versions = {"marker_cutouts": load_prompt("marker_cutouts").version}
 
     def add(self, arm: str, case: str, metric: str, value: float, unit: str, **more) -> None:
@@ -297,7 +298,7 @@ class Logger:
             "unit": unit,
             "prompt_versions": self.versions if arm == JEV else None,
             "command": self.command,
-            "mode": "live" if more.get("cost_usd") else "replay",
+            "mode": "live" if self.live else "replay",
             **more,
         }
         if self.path is not None:
@@ -307,6 +308,7 @@ class Logger:
 
 def log_case(log: Logger, r: CaseResult) -> None:
     cid = r.case.id
+    log.live = any(a.requests for a in r.arms)
     if r.skipped:
         for arm in (CODE, JEV):
             log.add(arm, cid, "skipped", 1, r.skipped)
@@ -348,6 +350,7 @@ def log_case(log: Logger, r: CaseResult) -> None:
 
 def log_sets(log: Logger, results: Sequence[CaseResult]) -> None:
     for kind in KINDS:
+        log.live = any(a.requests for r in results if r.case.kind == kind for a in r.arms)
         for arm in (CODE, JEV):
             t = totals(results, kind, arm)
             case = f"set:{kind}"

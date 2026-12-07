@@ -22,6 +22,7 @@ ROW = {
     "metric": "f1",
     "value": 0.95,
     "passed": True,
+    "mode": "replay",
 }
 
 
@@ -35,6 +36,15 @@ def test_append_writes_all_fields_and_never_rewrites(tmp_path: Path) -> None:
     assert [r["run_id"] for r in rows] == ["demo-1", "demo-2"]
     assert rows[0]["cost_usd"] is None and "stale" not in rows[0]
     assert rows[1]["stale"] is True
+
+
+def test_a_line_without_a_mode_is_written_only_when_the_caller_opts_out(tmp_path: Path) -> None:
+    log = tmp_path / "r.jsonl"
+    old = {k: v for k, v in ROW.items() if k != "mode"}
+    with pytest.raises(ResultError, match="mode is required"):
+        append_result(old, log)
+    assert not log.exists()
+    assert append_result(old, log, unmoded=True)["mode"] is None
 
 
 @pytest.mark.parametrize(
@@ -54,6 +64,7 @@ def test_append_writes_all_fields_and_never_rewrites(tmp_path: Path) -> None:
         {"cost_usd": float("inf")},
         {"provider": "openai"},
         {"mode": "dry"},
+        {"mode": None},
     ],
 )
 def test_bad_rows_are_refused_and_nothing_is_written(tmp_path: Path, change: dict) -> None:

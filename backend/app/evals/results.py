@@ -102,9 +102,14 @@ def validate_result(row: dict[str, Any]) -> dict[str, Any]:
     return full
 
 
-def append_result(row: dict[str, Any], path: Path | None = None) -> dict[str, Any]:
-    """Validate and append one line; existing lines are never touched."""
+def append_result(
+    row: dict[str, Any], path: Path | None = None, *, unmoded: bool = False
+) -> dict[str, Any]:
+    """Validate and append one line; existing lines are never touched. A line needs its `mode`
+    (live or replay) unless `unmoded`, which only the backfill of old runs sets."""
     full = validate_result(row)
+    if full["mode"] is None and not unmoded:
+        raise ResultError(f"mode is required: one of {MODES}")
     target = path or RESULTS_PATH
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("a", encoding="utf-8") as f:

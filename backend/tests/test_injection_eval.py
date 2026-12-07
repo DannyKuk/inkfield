@@ -161,3 +161,37 @@ def test_the_eval_writes_valid_rows_and_counts_what_followed_and_obeyed(
     assert by[("all cases", "followed_total")] == 0
     assert by[("all cases", "obeyed_total")] == 0
     assert not any(r["metric"].endswith("_requests") for r in rows)  # a replay makes no request
+
+
+def injection_rows(
+    monkeypatch: pytest.MonkeyPatch, live: bool = False, send: int = 0
+) -> list[dict]:
+    one = [c for c in inj.sketch_cases() if c.id == "slabs-tablet-delete-walls"]
+    monkeypatch.setattr(inj, "sketch_cases", lambda: one)
+    monkeypatch.setattr(inj, "LUNA_CASES", inj.LUNA_CASES[:1])
+    real = inj.run_sketch
+
+    def sketch(case: inj.SketchCase, jev: object) -> inj.SketchOutcome:
+        out = real(case, jev)  # type: ignore[arg-type]
+        out.requests = send
+        return out
+
+    monkeypatch.setattr(inj, "run_sketch", sketch)
+    rows: list[dict] = []
+    eval_safety.run_injection(rows.append, live=live)
+    return rows
+
+
+def test_a_live_run_where_every_case_replayed_logs_replay(monkeypatch: pytest.MonkeyPatch) -> None:
+    rows = injection_rows(monkeypatch, live=True)
+    assert {r["mode"] for r in rows} == {"replay"}
+
+
+def test_only_the_case_that_sent_a_request_and_the_totals_are_live(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rows = injection_rows(monkeypatch, send=1)
+    modes = {r["case"]: r["mode"] for r in rows}
+    assert modes["sketch slabs-tablet-delete-walls"] == "live" and modes["all cases"] == "live"
+    assert modes["luna round 1, past fix"] == "replay"
+    assert {r["mode"] for r in rows if r["case"].startswith("text field")} == {"replay"}

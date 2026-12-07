@@ -15,6 +15,11 @@ flowchart LR
 ```bash
 cp .env.example .env                                  # add your OpenRouter key
 cd backend && uv sync && uv run uvicorn app.main:app --reload    # :8000
+```
+
+In a second terminal, from the repo root:
+
+```bash
 cd frontend && npm ci && npm run dev                  # :3000
 ```
 

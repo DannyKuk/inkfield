@@ -667,19 +667,34 @@ def summary_rows(
     per arm over all maps: the pooled gap, the maps better than random, and the cost on the shared
     maps against random's."""
     table = cells(outcomes)
-    any_live = any(o.sent > 0 for o in outcomes)
     rows: list[dict[str, Any]] = []
 
-    def add(arm: Arm, case: str, metric: str, value: float, unit: str, **more: Any) -> None:
+    def add(
+        arm: Arm,
+        case: str,
+        metric: str,
+        value: float,
+        unit: str,
+        vs_random: bool = False,
+        **more: Any,
+    ) -> None:
+        labels = {arm.label, "random"} if vs_random else {arm.label}
+        live = any(
+            o.sent > 0 and o.arm.label in labels and case in ("all maps", o.case.name)
+            for o in outcomes
+        )
         rows.append(
             {
-                **base_row(run_id, sha, arm, case, flags, any_live),
+                **base_row(run_id, sha, arm, case, flags, live),
                 "metric": metric,
                 "value": value,
                 "unit": unit,
                 **more,
             }
         )
+
+    def vs_add(*args: Any, **more: Any) -> None:
+        add(*args, vs_random=True, **more)
 
     for arm in arms:
         better = compared = 0
@@ -696,14 +711,14 @@ def summary_rows(
             assert gap is not None  # both have runs
             compared += 1
             better += gap.better
-            add(arm, case.name, "goal_met_gap", round(gap.gap, 4), "ratio")
+            vs_add(arm, case.name, "goal_met_gap", round(gap.gap, 4), "ratio")
             for end, v in (("low", gap.low), ("high", gap.high)):
-                add(arm, case.name, f"goal_met_gap_ci90_{end}", round(v, 4), "ratio")
+                vs_add(arm, case.name, f"goal_met_gap_ci90_{end}", round(v, 4), "ratio")
         if compared:
-            add(arm, "all maps", "maps_better_than_random", better, f"of {compared} maps")
+            vs_add(arm, "all maps", "maps_better_than_random", better, f"of {compared} maps")
             total = pooled_arm_gap(table, cases, arm)
             assert total is not None  # a compared map has runs on both sides
-            add(
+            vs_add(
                 arm,
                 "all maps",
                 "goal_met_gap_pooled",
@@ -713,9 +728,9 @@ def summary_rows(
                 passed=total.better,
             )
             for end, v in (("low", total.low), ("high", total.high)):
-                add(arm, "all maps", f"goal_met_gap_pooled_ci90_{end}", round(v, 4), "ratio")
+                vs_add(arm, "all maps", f"goal_met_gap_pooled_ci90_{end}", round(v, 4), "ratio")
             if (shared := shared_arm_cost(table, cases, arm)) is not None:
-                add(
+                vs_add(
                     arm,
                     "all maps",
                     "mean_change_cost_shared",
@@ -724,7 +739,7 @@ def summary_rows(
                     pass_bar=COST_BAR,
                     passed=shared.passed,
                 )
-                add(
+                vs_add(
                     arm, "all maps", "mean_change_cost_shared_random", round(shared.base, 3), "cost"
                 )
     return rows

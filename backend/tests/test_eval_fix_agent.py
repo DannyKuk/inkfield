@@ -1,6 +1,7 @@
 """The fix agent comparison on a small recorded fixture: x-near-b on Luna's recordings (replay,
 $0) and the random arm, the skips, the bootstrap and the log rows. No model call."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import httpx
@@ -579,6 +580,27 @@ def test_a_run_that_failed_after_sending_logs_live_with_what_it_sent(monkeypatch
     assert modes(ev.summary_rows([first, replayed], [X_NEAR_B], [ev.RANDOM], "r", "a", "")) == {
         "live"
     }
+
+
+def test_each_summary_line_is_live_only_if_the_runs_it_covers_sent_something():
+    def run(arm, case, sent, repeat):
+        return ev.Run(case, arm, repeat, True, 6.0, 2, 0, 0.0, 0, 1.0, sent=sent)
+
+    other = replace(X_NEAR_B, name="other-map", number=X_NEAR_B.number + 1)
+    runs = []
+    for case in (X_NEAR_B, other):
+        for r in range(2):
+            runs.append(run(ev.RANDOM, case, 1 if case is X_NEAR_B else 0, r))
+            runs.append(run(LUNA, case, 0, r))
+    rows = ev.summary_rows(runs, [X_NEAR_B, other], [ev.RANDOM, LUNA], "r", "a", "")
+    got = {(r["arm"], r["case"], r["metric"]): r["mode"] for r in rows}
+    rnd, luna = ev.RANDOM.label, LUNA.label
+    assert got[(rnd, X_NEAR_B.name, "goal_met_rate")] == "live"
+    assert got[(rnd, "other-map", "goal_met_rate")] == "replay"
+    assert got[(luna, X_NEAR_B.name, "goal_met_rate")] == "replay"
+    assert got[(luna, X_NEAR_B.name, "goal_met_gap")] == "live"  # random sent on this map
+    assert got[(luna, "other-map", "goal_met_gap")] == "replay"
+    assert got[(luna, "all maps", "goal_met_gap_pooled")] == "live"
 
 
 def test_a_skip_that_sent_nothing_logs_replay_with_no_cost(monkeypatch, tmp_path):

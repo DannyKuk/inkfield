@@ -82,4 +82,7 @@ if __name__ == "__main__":
             }
         )
     )
+    if len(sys.argv) > 3:
+        Path(sys.argv[3], "grid-full.json").write_text(json.dumps(full, separators=(",", ":")))
+        Path(sys.argv[3], "grid-compact.json").write_text(json.dumps(compact, separators=(",", ":")))
     Path("grid_counts.json").write_text(json.dumps(counts))

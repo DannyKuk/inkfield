@@ -29,6 +29,7 @@ def add(
             **kw,
         },
         log,
+        unmoded="mode" not in kw,
     )
 
 
@@ -258,6 +259,21 @@ def test_spend_does_not_double_count_a_partial_replay(tmp_path: Path) -> None:
         add(log, "fix-agent", "full", "luna", "spend_usd", cost, case, cost_usd=cost)
     add(log, "fix-agent", "subset", "luna", "spend_usd", 0.2, "m#1", cost_usd=0.2)
     assert abs(spend(read_results(log)) - 0.6) < 1e-9
+
+
+def test_spend_sums_live_lines_and_skips_replay_lines(tmp_path: Path) -> None:
+    log = tmp_path / "results.jsonl"
+    for run, mode in (("a", "live"), ("b", "live"), ("c", "replay")):
+        add(log, "fix-agent", run, "jev", "spend_usd", 0.1, "m#0", cost_usd=0.1, mode=mode)
+    assert abs(spend(read_results(log)) - 0.2) < 1e-9
+
+
+def test_spend_dedupes_old_lines_without_a_mode(tmp_path: Path) -> None:
+    log = tmp_path / "results.jsonl"
+    add(log, "fix-agent", "a", "jev", "spend_usd", 0.1, "m#0", cost_usd=0.1)
+    add(log, "fix-agent", "b", "jev", "spend_usd", 0.1, "m#0", cost_usd=0.1)
+    add(log, "fix-agent", "c", "jev", "spend_usd", 0.1, "m#0", cost_usd=0.1, mode="live")
+    assert abs(spend(read_results(log)) - 0.2) < 1e-9
 
 
 def test_fix_memory_uses_only_the_newest_set(tmp_path: Path) -> None:

@@ -39,6 +39,7 @@ from app.evals.results import PROVIDERS, append_result, default_run_id
 from app.fixes import propose, rank, tools
 from app.fixes.actions import ActionRefused
 from app.fixes.answer import NO_PROPOSAL_LIST, NOT_AN_OBJECT, _as_dict
+from app.llm.cost import Call, CallStore
 from app.llm.recording import Cassette, ReplayMiss, requests_sent
 from app.llm.usage import usage_report
 from app.prompts import load_prompt
@@ -161,6 +162,7 @@ class Run:
     seconds: float
     sent: int = 0  # requests that left the machine (any answer)
     paid: float = 0.0  # the ledger's whole spend of a run that sent one, replayed requests included
+    sent_cost: float = 0.0  # the cost of the requests this process sent, replayed ones left out
     faults: Faults | None = None  # a local model's request statistics
 
     @property
@@ -177,6 +179,7 @@ class Skip:
     failed: bool = False  # a run that broke, not one that could not start
     sent: int = 0  # as for a Run: a run that broke may still have sent requests
     paid: float = 0.0
+    sent_cost: float = 0.0
 
 
 Outcome = Run | Skip
@@ -347,6 +350,26 @@ def noting_misses(misses: list[str]) -> Iterator[None]:
         Cassette.replay = real  # type: ignore[method-assign]
 
 
+@contextmanager
+def noting_sent_cost(total: list[float]) -> Iterator[None]:
+    """Adds to `total` the cost of each ledger call whose request left the machine; a call
+    answered from a recording adds nothing. The calls of a run do not overlap."""
+    real = CallStore.add
+    seen = [requests_sent()]
+
+    def add(self: CallStore, run_id: str, call: Call) -> None:
+        real(self, run_id, call)
+        if requests_sent() > seen[0]:
+            total[0] += call.cost_usd
+        seen[0] = requests_sent()
+
+    CallStore.add = add  # type: ignore[method-assign]
+    try:
+        yield
+    finally:
+        CallStore.add = real  # type: ignore[method-assign]
+
+
 def settings_for(arm: Arm, case: MapCase, repeat: int, recordings: Path, live: bool) -> Settings:
     update: dict[str, Any] = {
         "fix_rounds": "random" if arm.random else "luna",
@@ -383,15 +406,24 @@ def one_run(
     layout = json.loads(case.path.read_text())
     settings = settings_for(arm, case, repeat, recordings, live)
     misses: list[str] = []
-    faults = Faults()
+    faults, sent_cost = Faults(), [0.0]
     before, started = requests_sent(), time.monotonic()
 
     def spend() -> dict[str, Any]:  # read after the run, so a run that broke still counts
         sent = requests_sent() - before
-        return {"sent": sent, "paid": ledger_spend(settings) if sent else 0.0}
+        return {
+            "sent": sent,
+            "paid": ledger_spend(settings) if sent else 0.0,
+            "sent_cost": sent_cost[0],
+        }
 
     try:
-        with no_blender(), noting_misses(misses), counting_faults(faults):
+        with (
+            no_blender(),
+            noting_misses(misses),
+            counting_faults(faults),
+            noting_sent_cost(sent_cost),
+        ):
             done = fix_run(layout, settings, games=games, record_games=record_games)
     except Exception as error:
         if misses:
@@ -421,6 +453,7 @@ def run_of(
     *,
     sent: int = 0,
     paid: float = 0.0,
+    sent_cost: float = 0.0,
 ) -> Run:
     rounds = done.steps[1:]
     return Run(
@@ -436,6 +469,7 @@ def run_of(
         seconds=round(seconds, 1),
         sent=sent,
         paid=paid,
+        sent_cost=sent_cost,
     )
 
 
@@ -506,7 +540,9 @@ def describe(o: Outcome) -> str:
 # --- the log -----------------------------------------------------------------------------
 
 
-def base_row(run_id: str, sha: str, arm: Arm, case: str, flags: str) -> dict[str, Any]:
+def base_row(
+    run_id: str, sha: str, arm: Arm, case: str, flags: str, live: bool = False
+) -> dict[str, Any]:
     return {
         "date": datetime.date.today().isoformat(),
         "commit": sha,
@@ -518,19 +554,25 @@ def base_row(run_id: str, sha: str, arm: Arm, case: str, flags: str) -> dict[str
         "case": case,
         "prompt_versions": prompt_versions(arm),
         "command": COMMAND + flags,
+        "mode": "live" if live else "replay",
     }
 
 
 def run_rows(o: Outcome, run_id: str, sha: str, flags: str) -> list[dict[str, Any]]:
     """A run's rows, case `<map>#<repeat>`; its spend, cached tokens and seconds sit on the
     goal_met row only, so a sum over the columns counts each once."""
-    base = base_row(run_id, sha, o.arm, f"{o.case.name}#{o.repeat}", flags)
+    base = base_row(run_id, sha, o.arm, f"{o.case.name}#{o.repeat}", flags, o.sent > 0)
     if isinstance(o, Skip):
         why = f" ({o.why})"
         metric = "run_failed" if o.failed else "run_skipped"
-        return [
-            {**base, "metric": metric, "value": 1, "unit": "bool", "command": base["command"] + why}
-        ]
+        row = {
+            **base,
+            "metric": metric,
+            "value": 1,
+            "unit": "bool",
+            "command": base["command"] + why,
+        }
+        return [row | {"cost_usd": round(o.sent_cost, 6)} if o.sent_cost else row]
     rows = [
         ("goal_met", int(o.goal_met), "bool"),
         ("change_cost", o.change_cost, "cost"),
@@ -568,7 +610,7 @@ def run_rows(o: Outcome, run_id: str, sha: str, flags: str) -> list[dict[str, An
             row |= {
                 "pass_bar": GOAL_BAR,
                 "passed": o.goal_met,
-                "cost_usd": round(o.spend, 6),
+                "cost_usd": round(o.sent_cost if o.sent else o.spend, 6),
                 "cached_tokens": o.cached,
                 "seconds": o.seconds,
             }
@@ -627,16 +669,32 @@ def summary_rows(
     table = cells(outcomes)
     rows: list[dict[str, Any]] = []
 
-    def add(arm: Arm, case: str, metric: str, value: float, unit: str, **more: Any) -> None:
+    def add(
+        arm: Arm,
+        case: str,
+        metric: str,
+        value: float,
+        unit: str,
+        vs_random: bool = False,
+        **more: Any,
+    ) -> None:
+        labels = {arm.label, "random"} if vs_random else {arm.label}
+        live = any(
+            o.sent > 0 and o.arm.label in labels and case in ("all maps", o.case.name)
+            for o in outcomes
+        )
         rows.append(
             {
-                **base_row(run_id, sha, arm, case, flags),
+                **base_row(run_id, sha, arm, case, flags, live),
                 "metric": metric,
                 "value": value,
                 "unit": unit,
                 **more,
             }
         )
+
+    def vs_add(*args: Any, **more: Any) -> None:
+        add(*args, vs_random=True, **more)
 
     for arm in arms:
         better = compared = 0
@@ -653,14 +711,14 @@ def summary_rows(
             assert gap is not None  # both have runs
             compared += 1
             better += gap.better
-            add(arm, case.name, "goal_met_gap", round(gap.gap, 4), "ratio")
+            vs_add(arm, case.name, "goal_met_gap", round(gap.gap, 4), "ratio")
             for end, v in (("low", gap.low), ("high", gap.high)):
-                add(arm, case.name, f"goal_met_gap_ci90_{end}", round(v, 4), "ratio")
+                vs_add(arm, case.name, f"goal_met_gap_ci90_{end}", round(v, 4), "ratio")
         if compared:
-            add(arm, "all maps", "maps_better_than_random", better, f"of {compared} maps")
+            vs_add(arm, "all maps", "maps_better_than_random", better, f"of {compared} maps")
             total = pooled_arm_gap(table, cases, arm)
             assert total is not None  # a compared map has runs on both sides
-            add(
+            vs_add(
                 arm,
                 "all maps",
                 "goal_met_gap_pooled",
@@ -670,9 +728,9 @@ def summary_rows(
                 passed=total.better,
             )
             for end, v in (("low", total.low), ("high", total.high)):
-                add(arm, "all maps", f"goal_met_gap_pooled_ci90_{end}", round(v, 4), "ratio")
+                vs_add(arm, "all maps", f"goal_met_gap_pooled_ci90_{end}", round(v, 4), "ratio")
             if (shared := shared_arm_cost(table, cases, arm)) is not None:
-                add(
+                vs_add(
                     arm,
                     "all maps",
                     "mean_change_cost_shared",
@@ -681,7 +739,7 @@ def summary_rows(
                     pass_bar=COST_BAR,
                     passed=shared.passed,
                 )
-                add(
+                vs_add(
                     arm, "all maps", "mean_change_cost_shared_random", round(shared.base, 3), "cost"
                 )
     return rows

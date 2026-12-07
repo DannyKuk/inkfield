@@ -91,6 +91,7 @@ def rows(case: Case, result: dict[str, Any], run_id: str, seconds: float, sha: s
         "pass_bar": MIRRORED_BAR if case.kind == "mirrored" else PLANTED_BAR,
         "seconds": round(seconds, 1),
         "command": COMMAND,
+        "mode": "replay",
     }
     out = []
     for metric, share, interval in SHARES:
@@ -125,6 +126,7 @@ def failure_row(case: Case, run_id: str, seconds: float, sha: str, why: str) -> 
         "passed": False,
         "seconds": round(seconds, 1),
         "command": f"{COMMAND} --maps {case.name} ({why})",
+        "mode": "replay",
     }
 
 

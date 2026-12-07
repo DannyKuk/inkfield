@@ -174,6 +174,7 @@ def base_row(run_id: str, seconds: float, sha: str) -> dict:
         "pass_bar": PASS_BAR,
         "seconds": round(seconds, 1),
         "command": COMMAND,
+        "mode": "replay",
     }
 
 

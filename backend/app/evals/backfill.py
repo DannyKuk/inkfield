@@ -84,7 +84,7 @@ def backfill(path: Path | None = None) -> int:
         return 0
     rows = backfill_rows()
     for row in rows:
-        append_result(row, path)
+        append_result(row, path, unmoded=True)
     return len(rows)
 
 

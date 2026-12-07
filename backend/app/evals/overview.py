@@ -95,13 +95,15 @@ def _bar(rows: list[Row], eval_name: str, *metrics: str, **kw: Any) -> str:
 
 
 def spend(rows: list[Row]) -> float:
-    """Paid lines summed; one seen in an earlier run (same arm, case, metric, cost) is skipped."""
+    """Live lines summed, replay lines skipped; a line with no mode is skipped if seen before."""
     seen: set[tuple[Any, ...]] = set()
     total = 0.0
     for run in _runs(rows).values():
-        paid = [r for r in run if r.get("cost_usd")]
+        paid = [r for r in run if r.get("cost_usd") and r.get("mode") != "replay"]
         keys = [(r["arm"], r["case"] or "", r["metric"], r["cost_usd"]) for r in paid]
-        total += sum(r["cost_usd"] for r, k in zip(paid, keys, strict=True) if k not in seen)
+        for r, k in zip(paid, keys, strict=True):
+            if r.get("mode") == "live" or k not in seen:
+                total += r["cost_usd"]
         seen.update(keys)
     return total
 

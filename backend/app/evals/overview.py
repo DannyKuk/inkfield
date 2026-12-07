@@ -27,6 +27,7 @@ ARM_NAMES = {
     "openai/gpt-6.1-sol": "Sol (tools off)",
     "openai/gpt-6.1-sol, round $0.5": "Sol",
 }
+NO_TOOLS = {"openai/gpt-6.1-sol"}
 NUMBER_WORDS = {3: "three", 4: "four", 5: "five"}
 INK, MUTED, GRID, BLUE, RED, GREY = "#24292f", "#57606a", "#d0d7de", "#0969da", "#cf222e", "#8c959f"
 FONT = 'font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif"'
@@ -314,7 +315,11 @@ class FixAgent:
             s += f"; {_join([arm_name(a) for a in cheap])} {verb} it at lower change cost"
             most = max(beat, key=lambda a: self.requests[a])
             half = [
-                a for a in cheap if len(beat) > 1 and self.requests[a] <= 0.6 * self.requests[most]
+                a
+                for a in cheap
+                if a not in NO_TOOLS
+                and len(beat) > 1
+                and 0.4 * self.requests[most] <= self.requests[a] <= 0.6 * self.requests[most]
             ]
             if half:
                 verb = "does" if len(half) == 1 else "do"
@@ -493,6 +498,7 @@ def fix_agent_chart(fa: FixAgent) -> str:
     if fa.random_cost is not None:
         cost["random"] = fa.random_cost
     cmax = max(cost.values(), default=1) * 1.15
+    lx = cx0 + cw * fa.random_cost / cmax if fa.random_cost is not None else 0.0
     for i, a in enumerate(arms):
         y = top + i * row_h
         colour = GREY if a == "random" else BLUE
@@ -505,9 +511,11 @@ def fix_agent_chart(fa: FixAgent) -> str:
             body.append(
                 f'<rect x="{cx0}" y="{y + 6}" width="{cwid:.1f}" height="24" fill="{colour}"/>'
             )
-            body.append(_text(cx0 + cwid + 6, y + 23, f"{cost[a]:.2f}", 12))
+            vx = cx0 + cwid + 6
+            if fa.random_cost is not None and 0 <= lx - vx < 30:
+                vx = max(vx, lx + 4)
+            body.append(_text(vx, y + 23, f"{cost[a]:.2f}", 12))
     if fa.random_cost is not None:
-        lx = cx0 + cw * fa.random_cost / cmax
         body.append(
             _line(lx, top - 4, lx, bottom, INK, ' stroke-width="1.5" stroke-dasharray="5 4"')
         )

@@ -224,6 +224,16 @@ def test_a_headline_with_three_arms_names_each_and_compares_requests_per_arm(
     assert "qwen/qwen4" not in head
 
 
+def test_headline_leaves_tools_off_arm_out_of_the_request_clause(tmp_path: Path) -> None:
+    readme = tmp_path / "README.md"
+    readme.write_text(README)
+    log = tmp_path / "results.jsonl"
+    fix_agent_run(log, "fix-agent-3", extra=(("openai/gpt-6.1-sol", 4, 6.0, True, 10),))
+    md, _, _ = build(log, readme)
+    head = md.split("\n")[2]
+    assert "Haiku 5.5 does it with about half the requests of Luna (10 against 20)" in head
+
+
 def test_a_headline_with_no_winner_ends_in_one_full_stop(tmp_path: Path) -> None:
     readme = tmp_path / "README.md"
     readme.write_text(README)

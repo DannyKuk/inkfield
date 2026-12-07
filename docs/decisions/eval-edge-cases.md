@@ -65,7 +65,7 @@ Base `cover_base` (06's fair base): 51.7 / 48.3 / 51.7, no must rule failing. Pl
 
 | Map | Plants (round that fixes each) | Both together | Random |
 |---|---|---|---|
-| [two-no-cover-a-spawn-a-open](../../backend/tests/fixtures/eval_edge/two-no-cover-a-spawn-a-open.png) | covers (3) + far spawn (1) | rules 1, 3, 5; 97.4 / 3.0 / 97.2 (5 misses) | 0/10 (the eval's seeds, 10 repeats): no run fixed rules 1, 3 and 5 |
+| [two-no-cover-a-spawn-a-open](../../backend/tests/fixtures/eval_edge/two-no-cover-a-spawn-a-open.png) | covers (3) + far spawn (1) | rules 1, 3, 5; 97.4 / 3.0 / 97.2 (5 misses) | 0/10 (the eval's seeds, 10 repeats): its cards evened the play, but no run fixed rules 1 and 3 (one fixed rule 5) |
 | [two-no-cover-a-sealed-room](../../backend/tests/fixtures/eval_edge/two-no-cover-a-sealed-room.png) | covers (3) + room (4) | rule 10; 17.4 / 83.0 / 17.2 (3 misses) | 0/3; best ended fair, rule 10 still failing |
 | [two-spawn-a-open-sealed-room](../../backend/tests/fixtures/eval_edge/two-spawn-a-open-sealed-room.png) | spawn (1) + room (4) | rules 1, 3, 5, 10; 24.9 / 74.1 / 25.4 (6 misses) | 1/3 (rounds 1, 2 and 4, cost 13.9) |
 

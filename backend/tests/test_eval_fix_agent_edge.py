@@ -8,7 +8,7 @@ import pytest
 from app.agent.check_stage import check_layout
 from app.evals.overview import FixAgent, spend
 from app.evals.results import read_results
-from app.fixes.actions import parse_actions, settle_cuts, settle_new_walls
+from app.fixes.actions import check_round, parse_actions, settle_cuts, settle_new_walls
 from app.fixes.validate import validate
 from app.layout import Layout
 from tests import eval_fix_agent as ev
@@ -45,7 +45,9 @@ COVERS_BACK = [
 
 def fixed(layout: Layout, round_no: int, raw: list[dict]) -> Layout:
     """A hand-made card through the round's own validation, as a proposal is."""
-    typed = settle_new_walls(layout, settle_cuts(layout, parse_actions(round_no, raw)))
+    cuts = settle_cuts(layout, parse_actions(round_no, raw))
+    typed = settle_new_walls(layout, cuts)
+    check_round(layout, round_no, typed, drawn=cuts)
     return validate(layout, round_no, typed)
 
 

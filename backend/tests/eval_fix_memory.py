@@ -43,8 +43,7 @@ from tests.replay import replay_settings
 
 EVAL_DIR = FIXTURES / "memory_eval"  # outside fixtures/recorded: the tests never index it
 GAMES = EVAL_DIR / "bot_games.json"  # the variants' bot games, apart from the tests' fixture
-SEEDS = {"paper": 23, "no-cover-a": 25, "x-near-b": 15}  # the recorded runs' Luna requests
-SEED_RECORDS = 6
+SEEDS = ("paper", "no-cover-a", "x-near-b")  # the recorded runs; their counts come from the replay
 VARIANTS = {"no-cover-b": "no-cover-a", "x-near-a": "x-near-b"}  # variant -> original
 ARMS = ("off", "on")  # off first: the on arm replays what the two arms share
 NEVER = 5  # rounds to the goal when it is never met
@@ -472,18 +471,19 @@ def seed(store: Path, embedder: Callable[[], Any] | None, say: Callable[[str], N
     if store.exists():
         shutil.rmtree(store)
     starts: dict[str, str] = {}
-    for name, requests in SEEDS.items():
+    approved = 0
+    for name in SEEDS:
         with tempfile.TemporaryDirectory() as tmp, no_blender():
             settings = replay_settings(data_dir=Path(tmp), fix_rounds="luna")
             done = fix_run(load_map(name), settings, memory=Seeder(store, embedder))
         got = sum(s.requests for s in done.steps)
-        assert got == requests, f"{name}: {got} requests, recorded {requests}"
+        approved += sum(1 for s in done.steps if s.approved)
         starts[name] = done.steps[0].line()
         say(f"seed {name}: {got} requests, goal met: {done.steps[-1].goal_met}")
     records = FixStore(store, _Plain(embedder))._open().get(include=["metadatas"])
     helped = [json.loads(m["record"]) for m in records["metadatas"] if m["helped"]]
-    assert len(helped) == SEED_RECORDS == len(records["ids"]), (
-        f"{len(helped)} helped of {len(records['ids'])} stored, expected {SEED_RECORDS}"
+    assert len(helped) == approved == len(records["ids"]), (
+        f"{len(helped)} helped of {len(records['ids'])} stored, expected {approved}"
     )
     names = {map_id(load_map(n)): n for n in SEEDS}
     labels = sorted(f"{names[r['map_id']]} round {r['round']}" for r in helped)

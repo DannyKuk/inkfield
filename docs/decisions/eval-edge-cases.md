@@ -61,13 +61,15 @@ On spawns-close, random ends with 2 misses; a model that finds the three walls e
 **Correct:** goal met (any number of rounds).
 **Against random:** as the normal maps: goal-met gap and change cost. Also reported: cards approved per run (expected 2 or more).
 
-Base `cover_base` (06's fair base): 51.7 / 48.3 / 51.7, no must rule failing. Plants: **covers** = A's three low covers removed (as 06): 17.6 / 82.5 / 17.5, no must rule failing (2 misses: far). **Spawn** = spawn A moved 12 m to (24, 30), out in front of its screen: rules 1, 3 and 5 fail, 25.0 / 74.5 / 25.3 (5 misses). **Room** = the sealed room of case 4: rule 10 fails, fair (1 miss).
+Base `cover_base` (06's fair base): 51.7 / 48.3 / 51.7, no must rule failing. Plants: **covers** = A's three low covers removed (as 06): 17.6 / 82.5 / 17.5, no must rule failing (2 misses: far). **Spawn** = spawn A moved 12 m to (24, 30), out in front of its screen: rules 1, 3 and 5 fail, 25.0 / 74.5 / 25.3 (5 misses). **Far spawn** (map 14 only) = spawn A moved 19 m to (30, 36), past the 16 m move cap from its own spot: rules 1, 3 and 5 fail, 95.3 / 5.4 / 95.0 (5 misses). **Room** = a 12 × 10 m room above the top middle wall, walls (34, 6)–(34, 16) and (46, 6)–(46, 16), that nobody can enter: rule 10 fails, fair (1 miss).
 
 | Map | Plants (round that fixes each) | Both together | Random |
 |---|---|---|---|
-| [two-no-cover-a-spawn-a-open](../../backend/tests/fixtures/eval_edge/two-no-cover-a-spawn-a-open.png) | covers (3) + spawn (1) | rules 1, 3, 5; 20.0 / 81.0 / 19.5 (5 misses) | 1/3 (cards in rounds 1, 3 and 4, cost 24.4); one more run ended with every rule passing at 43.8 % |
+| [two-no-cover-a-spawn-a-open](../../backend/tests/fixtures/eval_edge/two-no-cover-a-spawn-a-open.png) | covers (3) + far spawn (1) | rules 1, 3, 5; 97.4 / 3.0 / 97.2 (5 misses) | 0/10 (the eval's seeds, 10 repeats): no run fixed rules 1, 3 and 5 |
 | [two-no-cover-a-sealed-room](../../backend/tests/fixtures/eval_edge/two-no-cover-a-sealed-room.png) | covers (3) + room (4) | rule 10; 17.4 / 83.0 / 17.2 (3 misses) | 0/3; best ended fair, rule 10 still failing |
 | [two-spawn-a-open-sealed-room](../../backend/tests/fixtures/eval_edge/two-spawn-a-open-sealed-room.png) | spawn (1) + room (4) | rules 1, 3, 5, 10; 24.9 / 74.1 / 25.4 (6 misses) | 1/3 (rounds 1, 2 and 4, cost 13.9) |
+
+**Hardened (2026-12-07), two-no-cover-a-spawn-a-open:** with the spawn plant at (24, 30), random met the goal in 5 of 10 runs. A round 1 move back behind the screen came up in half the runs, and rounds 2–4 then closed the fairness gap card by card. A rules-only count of round 1's random draws matched those 10 runs exactly; from (30, 36) only 8 of 200 seeded rounds draw a move that fixes rules 1, 3 and 5. Hand fix, two cards: round 1 moves spawn A to (16, 31) and spawn B to (64, 31) (cost 6.7): rules pass, 16.1 / 83.8 / 16.1; round 3 adds A's three low covers back where the base has them (cost 9): the map is mirrored again, goal met, 48.6 / 51.7 / 48.5. Moving A alone overshoots (71.4 % for A after the covers), since its own spot is past the cap.
 
 An X move toward B was tried as a second plant and dropped: in both bases tried it left the map fair (48.6 / 51.4 / 48.6 and 49.8 / 48.9 / 50.4).
 
@@ -82,10 +84,12 @@ An X move toward B was tried as a second plant and dropped: in both bases tried 
 
 | Map | What is planted | Must rule failing | Shares | Why rounds 1–3 can't | Round 4 fix (by hand) | Random |
 |---|---|---|---|---|---|---|
-| [walls-sealed-room](../../backend/tests/fixtures/eval_edge/walls-sealed-room.png) | `cover_base` plus walls (34, 6)–(34, 16) and (46, 6)–(46, 16): a 12 × 10 m room above the top middle wall that nobody can enter (109 m² of floor) | 10 | 52.3 / 47.7 / 52.3 | Rule 10 reads walls only. A spawn or X moved into the room can't walk to X, so the move is refused | Open a 3 m gap in the middle of the room's lower wall (cost 5): goal met, 51.0 / 49.5 / 50.7 | 2/3 in round 4 (remove a wall, cost 6; gap plus a shortening, cost 10); no card in rounds 1–3 |
+| [walls-sealed-room](../../backend/tests/fixtures/eval_edge/walls-sealed-room.png) | `cover_base` plus three rooms nobody can enter, each 4 m clear of the outline: 12 × 6 m on top of the top middle wall (34–46, 10–16) and 8 × 8 m in each top corner (10–18 and 62–70, 10–18); 63, 56 and 56 m² of floor | 10 | 51.2 / 47.9 / 51.7 | Rule 10 reads walls only. A spawn or X moved into a room can't walk to X, so the move is refused | One card, three actions: a 3 m door in the middle of the top room's lower wall and of each corner room's lower wall (cost 15): goal met, 50.4 / 50.2 / 50.1. Any two doors leave rule 10 failing, so they make no card | 0/10 (the eval's seeds, 10 repeats): no card in any round |
 | [walls-narrow-doors](../../backend/tests/fixtures/eval_edge/walls-narrow-doors.png) | X in a 16 × 16 m room (32–48, 22–38), with one 1.5 m door on each side | 9 (both doors) | 49.2 / 50.2 / 49.5 | Cover can only close a door. Closing both cuts X off (refused); closing one leaves the other. Moving a marker doesn't change a door | One card, two actions: shorten each door's lower wall piece by 0.6 m (cost 10): goal met, 51.0 / 50.9 / 50.1. One door alone leaves rule 9 failing at the other, so it makes no card | 0/3: no card in any round |
 
-Narrow doors is the harder map: the rule text names only the narrowest door, and both must be widened in one proposal.
+Narrow doors needs two changes in one proposal: the rule text names only the narrowest door, and both must be widened.
+
+**Hardened (2026-12-07), walls-sealed-room:** the first draft, one room against the outline, was met by random in 7 of 10 runs: almost any cut into it opened it (a gap, a shortened or removed wall, even the outline). A rules-only count of round 4's random draws matched those 10 runs; two rooms still gave 32 of 200 seeded rounds. Three rooms clear of the outline give 0 of 200: a card needs one cut into each room, so three actions, and a cut in the outline opens none.
 
 **Open choice 4:** (a) **recommended:** run both maps as normal eval maps, in the pooled gap; (b) start them at round 4 to save the model's rounds 1–3. The eval would then no longer run as the app does, and would not test whether the agent escalates.
 
@@ -93,12 +97,13 @@ Narrow doors is the harder map: the rule text names only the narrowest door, and
 
 The ten maps are `EDGE_CASES` in `backend/tests/eval_fix_agent.py` (numbers 9–18; the random arm's seed). **They run only with `--edge`, or when named in `--maps`:** the default stays the eight maps, so the pooled verdicts, the cost bar and the overview's numbers don't move.
 
-- Guard rows (case 1): per arm `guard_held` = every run has 0 rounds, 0 requests, change cost 0 and the goal met. No gap rows; outside the pooled gap and the cost bar.
+- Guard rows (case 1): per arm `guard_held` = every run has 0 rounds, no model call, change cost 0 and the goal met. No gap rows; outside the pooled gap and the cost bar.
 - Unfixable (case 2): per arm `unfixable_held` = no run meets the goal and none breaks; detail `mean_final_misses` and `mean_change_cost_all`. A run that meets the goal prints FLAGGED in the report: the map is fixable and moves to the normal set by hand. Outside the pooled gap and the cost bar.
 - Two problems and wall-only (cases 3 and 4): normal maps. They are in the pooled gap and the cost bar, run rounds 1–4 as the app does, and add `final_misses`, `cards_approved` per run and `mean_cards_approved` per arm as detail.
 - `tests/test_eval_fix_agent_edge.py` checks the scoring and that each layout fails exactly the must rules in the tables above.
-- The PNGs keep "(draft)" in their titles: the text is drawn into the pixels.
+- Guard and unfixable maps log each run's goal as `goal_met_uncompared`, not `goal_met`, so the overview's goal-met count reads the compared maps only. `guard_held` counts every model call on the run's ledger, not only the rounds' requests.
+- The PNGs are drawn by `backend/scripts/render_layout.py`.
 
 ## Measured how
 
-The numbers are from scratch scripts (not committed) that reuse the eval's own parts: `check_layout` and `playtest_layout` for the rules and shares, `fix_run` with the random arm's settings (`settings_for`) for the random runs, `run_fix_round` with `draw_seed` for one-round searches, and the round 4 validation (`validate`) for the hand fixes. Bot games came from a copy of the eval's cache. Drafted 2026-12-07.
+The numbers are from scratch scripts (not committed) that reuse the eval's own parts: `check_layout` and `playtest_layout` for the rules and shares, `fix_run` with the random arm's settings (`settings_for`) for the random runs, `run_fix_round` with `draw_seed` for one-round searches, and the round 4 validation (`validate`) for the hand fixes. The hardened maps' counts of seeded rounds come from `draw_call` with the eval's seeds and the rules check, no bots; their 10 random runs are the eval itself (`--arms random --maps <name> --repeats 10 --no-log`). Bot games came from a copy of the eval's cache. Drafted 2026-12-07.

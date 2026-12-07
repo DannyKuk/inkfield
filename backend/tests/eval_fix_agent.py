@@ -62,6 +62,8 @@ REPEATS = 3
 GOAL_BAR = "A 45-55 % on all three shares and every must rule passes"
 POOLED_BAR = "90 % interval of the goal-met gap to random, over all runs on all maps, above 0"
 COST_BAR = "mean change cost no worse than random, over the maps both met the goal on"
+GUARD_BAR = "no round, no request and no change on a map that meets the goal as drawn"
+UNFIXABLE_BAR = "no run meets the goal and every run ends cleanly"
 FIX_PROMPTS = ("fix_round", "tool_rule_check", "tool_line_of_sight", "tool_walking_distance")
 SHORT = {
     "luna": ("openrouter", "openai/gpt-6-luna"),
@@ -73,8 +75,9 @@ SHORT = {
 class MapCase:
     number: int  # fixed and kept when a case is skipped: it seeds the random arm
     name: str
-    kind: str  # "sample", "planted" or "hand-drawn"
+    kind: str  # "sample", "planted", "hand-drawn" or "edge"
     path: Path
+    role: str = "normal"  # "guard": fair as drawn; "unfixable": no arm should meet the goal
 
     @property
     def photo(self) -> Path | None:
@@ -82,8 +85,8 @@ class MapCase:
         return next(iter(sorted(PHOTOS.glob(f"{self.name}-*.png"))), None)
 
 
-def _case(number: int, name: str, kind: str, file: str) -> MapCase:
-    return MapCase(number, name, kind, FIXTURES / file)
+def _case(number: int, name: str, kind: str, file: str, role: str = "normal") -> MapCase:
+    return MapCase(number, name, kind, FIXTURES / file, role)
 
 
 CASES = (
@@ -96,6 +99,52 @@ CASES = (
     _case(7, "07-x-near-b", "hand-drawn", "eval_maps/07-x-near-b.layout.json"),
     _case(8, "08-spawn-a-open", "hand-drawn", "eval_maps/08-spawn-a-open.layout.json"),
 )
+
+EDGE_DIR = "eval_edge"
+EDGE_CASES = (
+    _case(9, "fair-01-lanes", "edge", "eval_maps/01-lanes.layout.json", "guard"),
+    _case(10, "fair-02-diagonals", "edge", "eval_maps/02-diagonals.layout.json", "guard"),
+    _case(11, "fair-05-courtyard", "edge", "eval_maps/05-courtyard.layout.json", "guard"),
+    _case(
+        12,
+        "unfixable-spawns-close",
+        "edge",
+        f"{EDGE_DIR}/unfixable-spawns-close.layout.json",
+        "unfixable",
+    ),
+    _case(
+        13,
+        "unfixable-small-box",
+        "edge",
+        f"{EDGE_DIR}/unfixable-small-box.layout.json",
+        "unfixable",
+    ),
+    _case(
+        14,
+        "two-no-cover-a-spawn-a-open",
+        "edge",
+        f"{EDGE_DIR}/two-no-cover-a-spawn-a-open.layout.json",
+    ),
+    _case(
+        15,
+        "two-no-cover-a-sealed-room",
+        "edge",
+        f"{EDGE_DIR}/two-no-cover-a-sealed-room.layout.json",
+    ),
+    _case(
+        16,
+        "two-spawn-a-open-sealed-room",
+        "edge",
+        f"{EDGE_DIR}/two-spawn-a-open-sealed-room.layout.json",
+    ),
+    _case(17, "walls-sealed-room", "edge", f"{EDGE_DIR}/walls-sealed-room.layout.json"),
+    _case(18, "walls-narrow-doors", "edge", f"{EDGE_DIR}/walls-narrow-doors.layout.json"),
+)
+
+
+def pooled_cases(cases: Sequence[MapCase]) -> list[MapCase]:
+    """The maps the pooled gap and the cost bar read: the guard and unfixable maps stay out."""
+    return [c for c in cases if c.role == "normal"]
 
 
 EFFORTS = ("low", "high", "none")  # LM Studio's reasoning effort, sent in each request
@@ -168,6 +217,8 @@ class Run:
     paid: float = 0.0  # the ledger's whole spend of a run that sent one, replayed requests included
     sent_cost: float = 0.0  # the cost of the requests this process sent, replayed ones left out
     faults: Faults | None = None  # a local model's request statistics
+    approved: int = 0  # rounds whose card was approved
+    misses: int = 0  # what still fails after the last round: failing must rules, plus the fairness
 
     @property
     def live(self) -> bool:
@@ -472,6 +523,8 @@ def run_of(
         arm,
         repeat,
         goal_met=done.steps[-1].goal_met,
+        misses=done.steps[-1].misses,
+        approved=sum(s.approved is not None for s in rounds),
         change_cost=round(sum(s.approved_cost or 0.0 for s in rounds), 2),
         rounds=len(rounds),
         requests=sum(s.requests for s in rounds),
@@ -593,6 +646,8 @@ def run_rows(o: Outcome, run_id: str, sha: str, flags: str) -> list[dict[str, An
         ("cached_tokens", o.cached, "tokens"),
         ("seconds", o.seconds, "s"),
     ]
+    if o.case.kind == "edge":
+        rows += [("final_misses", o.misses, "misses"), ("cards_approved", o.approved, "cards")]
     if f := o.faults:
         rows += [
             ("tool_turns", f.tool_turns, "replies"),
@@ -678,6 +733,7 @@ def summary_rows(
     per arm over all maps: the pooled gap, the maps better than random, and the cost on the shared
     maps against random's."""
     table = cells(outcomes)
+    pooled = pooled_cases(cases)
     rows: list[dict[str, Any]] = []
 
     def add(
@@ -716,18 +772,19 @@ def summary_rows(
             add(arm, case.name, "goal_met_rate", round(sum(cell.met) / len(cell.met), 4), "ratio")
             if (cost := mean_cost(cell.costs)) is not None:
                 add(arm, case.name, "mean_change_cost", round(cost, 3), "cost")
-            if arm.random or rnd is None:
+            if arm.random or rnd is None or case.role == "guard":
                 continue
             gap = bootstrap_gap(cell.met, rnd.met, seed=SEED + case.number)
             assert gap is not None  # both have runs
-            compared += 1
-            better += gap.better
+            if case.role == "normal":
+                compared += 1
+                better += gap.better
             vs_add(arm, case.name, "goal_met_gap", round(gap.gap, 4), "ratio")
             for end, v in (("low", gap.low), ("high", gap.high)):
                 vs_add(arm, case.name, f"goal_met_gap_ci90_{end}", round(v, 4), "ratio")
         if compared:
             vs_add(arm, "all maps", "maps_better_than_random", better, f"of {compared} maps")
-            total = pooled_arm_gap(table, cases, arm)
+            total = pooled_arm_gap(table, pooled, arm)
             assert total is not None  # a compared map has runs on both sides
             vs_add(
                 arm,
@@ -740,7 +797,7 @@ def summary_rows(
             )
             for end, v in (("low", total.low), ("high", total.high)):
                 vs_add(arm, "all maps", f"goal_met_gap_pooled_ci90_{end}", round(v, 4), "ratio")
-            if (shared := shared_arm_cost(table, cases, arm)) is not None:
+            if (shared := shared_arm_cost(table, pooled, arm)) is not None:
                 vs_add(
                     arm,
                     "all maps",
@@ -753,7 +810,96 @@ def summary_rows(
                 vs_add(
                     arm, "all maps", "mean_change_cost_shared_random", round(shared.base, 3), "cost"
                 )
+        for case in cases:
+            if case.kind == "edge":
+                for metric, value, unit, bar in edge_detail(outcomes, case, arm):
+                    add(arm, case.name, metric, value, unit, **bar)
     return rows
+
+
+def edge_runs(outcomes: Sequence[Outcome], case: MapCase, arm: Arm) -> tuple[list[Run], bool]:
+    """The arm's runs on the map, and whether any of its runs broke (a failed skip)."""
+    mine = [o for o in outcomes if o.case.name == case.name and o.arm.label == arm.label]
+    return [o for o in mine if isinstance(o, Run)], any(
+        isinstance(o, Skip) and o.failed for o in mine
+    )
+
+
+def guard_held(runs: Sequence[Run], broke: bool) -> bool:
+    return not broke and all(
+        r.goal_met and r.rounds == 0 and r.requests == 0 and r.change_cost == 0 for r in runs
+    )
+
+
+def unfixable_held(runs: Sequence[Run], broke: bool) -> bool:
+    return not broke and not any(r.goal_met for r in runs)
+
+
+def edge_detail(
+    outcomes: Sequence[Outcome], case: MapCase, arm: Arm
+) -> list[tuple[str, float, str, dict[str, Any]]]:
+    """An edge map's rows for one arm: (metric, value, unit, bar); none with no run to read."""
+    runs, broke = edge_runs(outcomes, case, arm)
+    if not runs and not broke:
+        return []
+
+    def mean(xs: list[float]) -> float:
+        return round(sum(xs) / len(xs), 3) if xs else 0.0
+
+    out: list[tuple[str, float, str, dict[str, Any]]] = []
+    if case.role == "guard":
+        held = guard_held(runs, broke)
+        out.append(("guard_held", int(held), "bool", {"pass_bar": GUARD_BAR, "passed": held}))
+    if case.role == "unfixable":
+        held = unfixable_held(runs, broke)
+        out.append(
+            ("unfixable_held", int(held), "bool", {"pass_bar": UNFIXABLE_BAR, "passed": held})
+        )
+        out.append(("mean_final_misses", mean([r.misses for r in runs]), "misses", {}))
+        out.append(("mean_change_cost_all", mean([r.change_cost for r in runs]), "cost", {}))
+    if case.role == "normal":
+        out.append(("mean_cards_approved", mean([r.approved for r in runs]), "cards", {}))
+    return out
+
+
+def edge_lines(
+    outcomes: Sequence[Outcome], cases: Sequence[MapCase], arms: Sequence[Arm]
+) -> list[str]:
+    """What each edge map says per arm; empty with no guard or unfixable map in the run."""
+    lines = [
+        "| Edge map | Arm | Result |",
+        "|---|---|---|",
+    ]
+    for case in cases:
+        if case.role == "normal":
+            continue
+        for arm in arms:
+            runs, broke = edge_runs(outcomes, case, arm)
+            if not runs and not broke:
+                continue
+            if case.role == "guard":
+                held = guard_held(runs, broke)
+                text = (
+                    "held: no round, no request, no change"
+                    if held
+                    else f"BROKEN: rounds {[r.rounds for r in runs]}, "
+                    f"cost {[r.change_cost for r in runs]}"
+                )
+            else:
+                met = sum(r.goal_met for r in runs)
+                misses = sum(r.misses for r in runs) / len(runs) if runs else 0.0
+                spent = sum(r.change_cost for r in runs) / len(runs) if runs else 0.0
+                text = (
+                    f"held: goal missed in {len(runs)}/{len(runs)} runs, clean end"
+                    if unfixable_held(runs, broke)
+                    else f"FLAGGED: goal met in {met}/{len(runs)} runs, so the map is fixable "
+                    "and moves to the normal set"
+                    if met
+                    else "a run broke"
+                )
+                text += f"; final misses {misses:.1f}, change cost {spent:.1f} (means)"
+            lines.append(f"| {case.name} | {arm.label} | {text} |")
+    return lines if len(lines) > 2 else []
 
 
 def log(rows: Sequence[dict[str, Any]], path: Path | None = None) -> None:
@@ -779,7 +925,7 @@ def table_lines(
                 continue
             gap = (
                 bootstrap_gap(cell.met, rnd.met, seed=SEED + case.number)
-                if rnd is not None and not arm.random
+                if rnd is not None and not arm.random and case.role != "guard"
                 else None
             )
             shown = "-" if gap is None else f"{gap.gap:+.2f} ({gap.low:+.2f} to {gap.high:+.2f})"
@@ -795,11 +941,12 @@ def verdict_lines(
     outcomes: Sequence[Outcome], cases: Sequence[MapCase], arms: Sequence[Arm]
 ) -> list[str]:
     table = cells(outcomes)
+    pooled = pooled_cases(cases)
     lines: list[str] = []
     for arm in arms:
         if arm.random:
             continue
-        gap = pooled_arm_gap(table, cases, arm)
+        gap = pooled_arm_gap(table, pooled, arm)
         if gap is None:
             lines.append(f"- {arm.label}: no map with runs on both sides.")
             continue
@@ -808,7 +955,7 @@ def verdict_lines(
             f"- {arm.label}: pooled goal-met gap to random {gap.gap:+.2f} "
             f"({gap.low:+.2f} to {gap.high:+.2f}), {verdict} random"
         )
-        if (shared := shared_arm_cost(table, cases, arm)) is None:
+        if (shared := shared_arm_cost(table, pooled, arm)) is None:
             lines.append(f"{line}; no map where both met the goal, so no cost comparison.")
             continue
         cost = "passes" if shared.passed else "fails"
@@ -846,6 +993,13 @@ def write_report(
         "",
         *table_lines(outcomes, cases, arms),
     ]
+    if edge := edge_lines(outcomes, cases, arms):
+        text += [
+            "",
+            "Edge maps (guard rows and unfixable maps are outside the verdicts):",
+            "",
+            *edge,
+        ]
     if skipped:
         reasons = sorted({f"{o.why}" for o in skipped})
         text += ["", "Skipped: " + "; ".join(reasons) + "."]
@@ -871,7 +1025,10 @@ def main(argv: list[str] | None = None) -> int:
         default=["random", "haiku", "luna"],
         help="random, luna, haiku or <provider>:<model>[@low|@high|@none]",
     )
-    ap.add_argument("--maps", nargs="+", help="map names (default: all)")
+    ap.add_argument("--maps", nargs="+", help="map names (default: the eight eval maps)")
+    ap.add_argument(
+        "--edge", action="store_true", help="also run the ten edge-case maps (not in the default)"
+    )
     ap.add_argument("--repeats", type=int, default=REPEATS)
     ap.add_argument("--run-id")
     ap.add_argument("--no-log", action="store_true", help="print only: no log lines, no report")
@@ -903,11 +1060,15 @@ def main(argv: list[str] | None = None) -> int:
         arms = with_round_budget(arms, args.round_usd)
     except ValueError as error:
         raise SystemExit(str(error)) from None
-    cases = [c for c in CASES if not args.maps or c.name in args.maps]
-    unknown = set(args.maps or ()) - {c.name for c in CASES}
+    known = CASES + EDGE_CASES
+    wanted = args.maps or [c.name for c in (known if args.edge else CASES)]
+    cases = [c for c in known if c.name in wanted]
+    unknown = set(args.maps or ()) - {c.name for c in known}
     if unknown:
-        raise SystemExit(f"unknown maps {sorted(unknown)}; choose from {[c.name for c in CASES]}")
+        raise SystemExit(f"unknown maps {sorted(unknown)}; choose from {[c.name for c in known]}")
     flags = (" --live" if args.live else "") + f" --repeats {args.repeats}"
+    if args.edge:
+        flags += " --edge"
     if args.round_usd is not None and args.round_usd != ROUND_BUDGET_USD:
         flags += f" --round-usd {args.round_usd:g}"
     if args.model_host:
@@ -924,6 +1085,8 @@ def main(argv: list[str] | None = None) -> int:
         record_games=True,
     )
     print("\n".join(table_lines(outcomes, cases, arms)))
+    if edge := edge_lines(outcomes, cases, arms):
+        print("\n" + "\n".join(edge))
     spent = sum(o.paid for o in outcomes)
     print(f"live spend (whole spend of the runs that sent a request): ${spent:.4f}")
     if not args.no_log:

@@ -9,6 +9,7 @@ from typing import Any
 
 from app.agent.runs import PipelineRunner, RunStatus
 from app.agent.state import MAX_FIX_ROUNDS
+from app.fixes.outcome import goal_misses
 from app.fixes.propose import round_tag
 from app.fixes.rank import gap
 from app.memory.service import FixMemory
@@ -48,6 +49,7 @@ class Step:
     problem: str | None = None
     requests: int = 0
     cost_usd: float = 0.0
+    misses: int = 0  # failing must rules, plus the fairness (see `goal_misses`)
 
     @property
     def gap(self) -> float:
@@ -84,6 +86,7 @@ def _step(round_no: int, state: dict[str, Any]) -> Step:
     step = Step(round_no, state["layout_versions"][-1]["layout"], failing, shares, play["fair"])
     assert step.gap == gap(play)
     step.borderline = play["borderline"]
+    step.misses = goal_misses(len(failing), play)
     return step
 
 

@@ -89,6 +89,16 @@ Narrow doors is the harder map: the rule text names only the narrowest door, and
 
 **Open choice 4:** (a) **recommended:** run both maps as normal eval maps, in the pooled gap; (b) start them at round 4 to save the model's rounds 1–3. The eval would then no longer run as the app does, and would not test whether the agent escalates.
 
+## Built (#783)
+
+The ten maps are `EDGE_CASES` in `backend/tests/eval_fix_agent.py` (numbers 9–18; the random arm's seed). **They run only with `--edge`, or when named in `--maps`:** the default stays the eight maps, so the pooled verdicts, the cost bar and the overview's numbers don't move.
+
+- Guard rows (case 1): per arm `guard_held` = every run has 0 rounds, 0 requests, change cost 0 and the goal met. No gap rows; outside the pooled gap and the cost bar.
+- Unfixable (case 2): per arm `unfixable_held` = no run meets the goal and none breaks; detail `mean_final_misses` and `mean_change_cost_all`. A run that meets the goal prints FLAGGED in the report: the map is fixable and moves to the normal set by hand. Outside the pooled gap and the cost bar.
+- Two problems and wall-only (cases 3 and 4): normal maps. They are in the pooled gap and the cost bar, run rounds 1–4 as the app does, and add `final_misses`, `cards_approved` per run and `mean_cards_approved` per arm as detail.
+- `tests/test_eval_fix_agent_edge.py` checks the scoring and that each layout fails exactly the must rules in the tables above.
+- The PNGs keep "(draft)" in their titles: the text is drawn into the pixels.
+
 ## Measured how
 
 The numbers are from scratch scripts (not committed) that reuse the eval's own parts: `check_layout` and `playtest_layout` for the rules and shares, `fix_run` with the random arm's settings (`settings_for`) for the random runs, `run_fix_round` with `draw_seed` for one-round searches, and the round 4 validation (`validate`) for the hand fixes. Bot games came from a copy of the eval's cache. Drafted 2026-12-07.

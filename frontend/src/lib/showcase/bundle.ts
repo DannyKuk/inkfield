@@ -38,12 +38,14 @@ export interface ShowcaseBundle {
 
 export interface BundleProblem {
   rule: string;
-  /** JSON path or file name; never the matched text. */
+  /** JSON path; never the matched text. */
   where: string;
 }
 
 const ABSOLUTE = /^(\/[A-Za-z0-9._-]|~\/|[A-Za-z]:[\\/]|\\\\)/;
-const HOME = /(\/Users\/|\/home\/|[A-Za-z]:\\Users\\|file:\/\/)/i;
+// Inside a string: a POSIX path with two segments or a well-known root, a drive path, a file link.
+const INLINE_PATH =
+  /(?<![\w.:/)\]-])\/([\w.-]+\/[\w.-]|(Users|home|tmp|var|private|opt|Volumes|etc|usr|srv|mnt|root|Applications|Library)\b)|\b[A-Za-z]:[\\/]|file:\/\//i;
 const KEY = /(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{20,}\.)/;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
 const URL = /\bhttps?:\/\//i;
@@ -52,7 +54,7 @@ const SECRET_FIELD = /(api_?key|secret|token|password|e_?mail|user_?name)/i;
 /** Strings in a bundle that look like an absolute path, a key, an email or a link. */
 export function scanStrings(value: unknown, where = "$", found: BundleProblem[] = []): BundleProblem[] {
   if (typeof value === "string") {
-    if (ABSOLUTE.test(value) || HOME.test(value)) found.push({ rule: "absolute-path", where });
+    if (ABSOLUTE.test(value) || INLINE_PATH.test(value)) found.push({ rule: "absolute-path", where });
     if (KEY.test(value)) found.push({ rule: "key", where });
     if (EMAIL.test(value)) found.push({ rule: "email", where });
     if (URL.test(value)) found.push({ rule: "link", where });
@@ -67,11 +69,18 @@ export function scanStrings(value: unknown, where = "$", found: BundleProblem[] 
   return found;
 }
 
+/** The files a bundle names with the JSON path that names each. */
+function namedFiles(bundle: ShowcaseBundle): { file: string; where: string }[] {
+  const named = bundle.sketch ? [{ file: bundle.sketch, where: "$.sketch" }] : [];
+  (bundle.scene?.themes ?? []).forEach((theme, i) => {
+    named.push({ file: theme.glb, where: `$.scene.themes[${i}].glb` }, { file: theme.preview, where: `$.scene.themes[${i}].preview` });
+  });
+  return named;
+}
+
 /** The files a bundle names, relative to its folder. */
 export function bundleFiles(bundle: ShowcaseBundle): string[] {
-  const files = bundle.sketch ? [bundle.sketch] : [];
-  for (const theme of bundle.scene?.themes ?? []) files.push(theme.glb, theme.preview);
-  return files;
+  return namedFiles(bundle).map(({ file }) => file);
 }
 
 const SAFE_FILE = /^(?!.*\.\.)[A-Za-z0-9_-][A-Za-z0-9_./-]*\.(png|glb|json)$/;
@@ -81,9 +90,9 @@ export function bundleProblems(bundle: ShowcaseBundle, exists: (file: string) =>
   const found: BundleProblem[] = [];
   if (bundle.format !== "inkfield-showcase-run" || bundle.version !== 1) found.push({ rule: "format", where: "$.format" });
   if (!bundle.steps?.length) found.push({ rule: "no-steps", where: "$.steps" });
-  for (const file of bundleFiles(bundle)) {
-    if (!SAFE_FILE.test(file)) found.push({ rule: "file-name", where: file });
-    else if (!exists(file)) found.push({ rule: "missing-file", where: file });
+  for (const { file, where } of namedFiles(bundle)) {
+    if (!SAFE_FILE.test(file)) found.push({ rule: "file-name", where });
+    else if (!exists(file)) found.push({ rule: "missing-file", where });
   }
   return [...found, ...scanStrings(bundle)];
 }

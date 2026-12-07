@@ -1,6 +1,6 @@
-"""Writes the showcase's sample bundle from the digital-sample fixtures (no model, no bots).
+"""Writes the showcase sample bundle from the digital-sample fixtures (rules run, no model).
 
-    python3 backend/scripts/make_showcase_bundle.py
+    cd backend && uv run python -m scripts.make_showcase_bundle
 
 Saved runs from the app replace this once the generator reads them.
 """
@@ -9,6 +9,8 @@ import json
 import shutil
 from pathlib import Path
 
+from app.agent.check_stage import check_layout
+
 REPO = Path(__file__).resolve().parents[2]
 FIXTURES = REPO / "backend" / "tests" / "fixtures"
 OUT = REPO / "frontend" / "showcase" / "bundles" / "digital-sample"
@@ -16,7 +18,7 @@ OUT = REPO / "frontend" / "showcase" / "bundles" / "digital-sample"
 
 def main() -> None:
     layout = json.loads((FIXTURES / "digital-sketch.layout.json").read_text())
-    check = json.loads((FIXTURES / "pipeline" / "check.json").read_text())
+    check = check_layout(layout)
     # Only the first playtest was played on this map; the other two are other maps.
     playtest = json.loads((FIXTURES / "pipeline" / "playtest.json").read_text())[0]
     bundle = {

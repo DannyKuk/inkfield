@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-python3 backend/scripts/make_showcase_bundle.py
+(cd backend && uv run python -m scripts.make_showcase_bundle)
 cd frontend
 [[ -d node_modules ]] || npm ci
 npm run showcase

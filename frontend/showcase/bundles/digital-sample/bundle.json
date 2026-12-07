@@ -278,7 +278,6 @@
    },
    "check": {
     "passed": false,
-    "barriers": [],
     "rules": [
      {
       "id": 1,
@@ -428,7 +427,7 @@
       "value": 47.0,
       "threshold": 40.0,
       "unit": "m",
-      "explanation": "The walk from spawn A to X has a clear line of sight 47.0 m long; keep it under 40 m.",
+      "explanation": "The walk from spawn A to X has a clear line of sight 47.0 m long; keep it under 40 m. Both teams' ways to X see each other across X from 22 m or more (A for 11 m of its walk, B for 8 m, longest line 30.3 m). Fights start there, far from X. Hide one way from the other near X, with a full cover or a wall.",
       "location": [
        [
         13.25,
@@ -487,6 +486,7 @@
       ]
      }
     ],
+    "barriers": [],
     "layout_version": 1
    },
    "playtest": {

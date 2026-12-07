@@ -30,6 +30,15 @@ for (const id of readdirSync(bundles).filter((name) => statSync(path.join(bundle
       if (json === null) problems.push(`not-glb: ${id}/${file}`);
       else for (const { rule, where } of scanStrings(json)) problems.push(`${rule}: ${id}/${file} ${where}`);
     }
+    if (file.endsWith(".json")) {
+      let json = null;
+      try {
+        json = JSON.parse(bytes.toString("utf8"));
+      } catch {
+        problems.push(`not-json: ${id}/${file}`);
+      }
+      for (const { rule, where } of scanStrings(json)) problems.push(`${rule}: ${id}/${file} ${where}`);
+    }
   }
   shipped.push({ id, files: ["bundle.json", ...named] });
 }

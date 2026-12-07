@@ -114,7 +114,7 @@ class Arm:
         if self.model is None:
             return "random"
         name = f"{self.model}@{self.effort}" if self.effort else self.model
-        return f"{name}, round ${self.round_usd:.2f}" if self.round_usd else name
+        return f"{name}, round ${self.round_usd:g}" if self.round_usd is not None else name
 
     @property
     def random(self) -> bool:
@@ -386,7 +386,9 @@ def settings_for(arm: Arm, case: MapCase, repeat: int, recordings: Path, live: b
     }
     if arm.provider:
         update |= {"llm_provider": arm.provider, "model": arm.model}
-    if arm.round_usd:  # the run's own cap scales with the round's, or it would end the round early
+    if (
+        arm.round_usd is not None
+    ):  # the run's own cap scales with the round's, or it would end the round early
         update |= {
             "fix_round_usd": arm.round_usd,
             "run_budget_usd": RUN_BUDGET_USD * arm.round_usd / ROUND_BUDGET_USD,
@@ -852,6 +854,15 @@ def write_report(
     return path
 
 
+def with_round_budget(arms: list[Arm], round_usd: float | None) -> list[Arm]:
+    """The arms with a non-default round budget in their name; the random arm keeps its key."""
+    if round_usd is None or round_usd == ROUND_BUDGET_USD:
+        return arms
+    if round_usd <= 0:
+        raise ValueError("--round-usd must be above 0")
+    return [a if a.random else replace(a, round_usd=round_usd) for a in arms]
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument(
@@ -888,15 +899,17 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as error:
         raise SystemExit(str(error)) from None
     arms = [replace(a, host=args.model_host) if a.provider == "lmstudio" else a for a in arms]
-    if args.round_usd and args.round_usd != ROUND_BUDGET_USD:
-        arms = [a if a.random else replace(a, round_usd=args.round_usd) for a in arms]
+    try:
+        arms = with_round_budget(arms, args.round_usd)
+    except ValueError as error:
+        raise SystemExit(str(error)) from None
     cases = [c for c in CASES if not args.maps or c.name in args.maps]
     unknown = set(args.maps or ()) - {c.name for c in CASES}
     if unknown:
         raise SystemExit(f"unknown maps {sorted(unknown)}; choose from {[c.name for c in CASES]}")
     flags = (" --live" if args.live else "") + f" --repeats {args.repeats}"
-    if args.round_usd and args.round_usd != ROUND_BUDGET_USD:
-        flags += f" --round-usd {args.round_usd}"
+    if args.round_usd is not None and args.round_usd != ROUND_BUDGET_USD:
+        flags += f" --round-usd {args.round_usd:g}"
     if args.model_host:
         flags += f' --model-host "{args.model_host}"'
     run_id = args.run_id or default_run_id(EVAL)

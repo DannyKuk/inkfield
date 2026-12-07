@@ -53,6 +53,7 @@ def test_append_writes_all_fields_and_never_rewrites(tmp_path: Path) -> None:
         {"value": float("nan")},
         {"cost_usd": float("inf")},
         {"provider": "openai"},
+        {"mode": "dry"},
     ],
 )
 def test_bad_rows_are_refused_and_nothing_is_written(tmp_path: Path, change: dict) -> None:
@@ -88,9 +89,12 @@ def test_backfill_runs_once(tmp_path: Path) -> None:
 
 
 def test_committed_log_matches_backfill_without_duplicates() -> None:
-    logged = [r for r in read_results() if r.get("backfilled")]
+    logged = [
+        {k: v for k, v in r.items() if k != "mode"} for r in read_results() if r.get("backfilled")
+    ]
     assert logged == [
-        validate_result(r) | {k: r[k] for k in ("backfilled", "stale") if k in r}
+        {k: v for k, v in validate_result(r).items() if k != "mode"}
+        | {k: r[k] for k in ("backfilled", "stale") if k in r}
         for r in backfill_rows()
     ]
     keys = [(r["run_id"], r.get("arm"), r.get("case"), r["metric"]) for r in read_results()]

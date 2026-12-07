@@ -10,6 +10,7 @@ Each claim in the design needs a number that anyone can re-run. Results so far l
 
 - `docs/evals/results.jsonl`, one line per measured result, append only: a re-run adds lines, it never rewrites old ones. Failed and partial runs are logged too.
 - Fields: `date`, `commit`, `eval`, `run_id`, `arm` (model or method), `provider`, `machine`, `case` (map or sketch), `metric`, `value`, `unit`, `pass_bar`, `passed`, `cost_usd`, `cached_tokens`, `seconds`, `prompt_versions`, `command`, and `backfilled` / `stale` where they apply.
+- `mode` (`live` or `replay`) says whether the line came from a run that sent model requests; the overview sums the cost of live lines only and keeps the older same-line dedupe for lines without it (the backfilled ones). Harnesses that never call a model log `replay`.
 - Each eval command writes its lines through one helper; nobody types rows by hand.
 - The earlier results (fix runs, fix memory) are added once, marked as backfilled.
 - Each eval also writes `docs/evals/YYYY-MM-DD-<eval>.md` for people, opening with one plain line.

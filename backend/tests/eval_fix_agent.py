@@ -506,7 +506,9 @@ def describe(o: Outcome) -> str:
 # --- the log -----------------------------------------------------------------------------
 
 
-def base_row(run_id: str, sha: str, arm: Arm, case: str, flags: str) -> dict[str, Any]:
+def base_row(
+    run_id: str, sha: str, arm: Arm, case: str, flags: str, live: bool = False
+) -> dict[str, Any]:
     return {
         "date": datetime.date.today().isoformat(),
         "commit": sha,
@@ -518,13 +520,16 @@ def base_row(run_id: str, sha: str, arm: Arm, case: str, flags: str) -> dict[str
         "case": case,
         "prompt_versions": prompt_versions(arm),
         "command": COMMAND + flags,
+        "mode": "live" if live else "replay",
     }
 
 
 def run_rows(o: Outcome, run_id: str, sha: str, flags: str) -> list[dict[str, Any]]:
     """A run's rows, case `<map>#<repeat>`; its spend, cached tokens and seconds sit on the
     goal_met row only, so a sum over the columns counts each once."""
-    base = base_row(run_id, sha, o.arm, f"{o.case.name}#{o.repeat}", flags)
+    base = base_row(
+        run_id, sha, o.arm, f"{o.case.name}#{o.repeat}", flags, getattr(o, "live", False)
+    )
     if isinstance(o, Skip):
         why = f" ({o.why})"
         metric = "run_failed" if o.failed else "run_skipped"
@@ -625,12 +630,13 @@ def summary_rows(
     per arm over all maps: the pooled gap, the maps better than random, and the cost on the shared
     maps against random's."""
     table = cells(outcomes)
+    any_live = any(getattr(o, "live", False) for o in outcomes)
     rows: list[dict[str, Any]] = []
 
     def add(arm: Arm, case: str, metric: str, value: float, unit: str, **more: Any) -> None:
         rows.append(
             {
-                **base_row(run_id, sha, arm, case, flags),
+                **base_row(run_id, sha, arm, case, flags, any_live),
                 "metric": metric,
                 "value": value,
                 "unit": unit,

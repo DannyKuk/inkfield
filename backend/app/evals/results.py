@@ -28,6 +28,7 @@ FIELDS = (
     "seconds",
     "prompt_versions",
     "command",
+    "mode",
 )
 REQUIRED = ("date", "commit", "eval", "run_id", "arm", "metric", "value")
 FLAGS = ("backfilled", "stale")
@@ -43,8 +44,10 @@ _STRINGS = (
     "unit",
     "pass_bar",
     "command",
+    "mode",
 )
 _NUMBERS = ("value", "cost_usd", "cached_tokens", "seconds")
+MODES = ("live", "replay")
 PROVIDERS = ("openrouter", "anthropic", "claude-cli", "lmstudio")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -76,6 +79,8 @@ def validate_result(row: dict[str, Any]) -> dict[str, Any]:
     for f in _STRINGS:
         if full[f] is not None and (not isinstance(full[f], str) or not full[f]):
             raise ResultError(f"{f} must be a non-empty string")
+    if full["mode"] is not None and full["mode"] not in MODES:
+        raise ResultError(f"mode must be one of {MODES}")
     if full["provider"] is not None and full["provider"] not in PROVIDERS:
         raise ResultError(f"provider must be one of {PROVIDERS}")
     for f in _NUMBERS:

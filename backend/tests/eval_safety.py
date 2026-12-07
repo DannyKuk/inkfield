@@ -230,6 +230,7 @@ def _base(command: str) -> dict[str, Any]:
         "run_id": f"safety-{now:%Y-%m-%dT%H%M%S}-{commit}",
         "arm": "code",
         "command": f"cd backend && uv run python -m tests.eval_safety {command}",
+        "mode": "live" if "--live" in command else "replay",
     }
 
 

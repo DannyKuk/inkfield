@@ -297,6 +297,7 @@ class Logger:
             "unit": unit,
             "prompt_versions": self.versions if arm == JEV else None,
             "command": self.command,
+            "mode": "live" if more.get("cost_usd") else "replay",
             **more,
         }
         if self.path is not None:

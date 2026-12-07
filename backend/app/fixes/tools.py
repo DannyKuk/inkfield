@@ -6,7 +6,7 @@ from functools import cached_property
 from typing import Any
 
 from langchain_core.tools import StructuredTool
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.fixes.actions import ROUND_KINDS, ActionRefused, apply_actions, parse_actions
 from app.fixes.answer import plain_action
@@ -25,6 +25,12 @@ _BAD_INPUT = "error: wrong input shape; use the documented arguments"
 
 class _RuleCheckArgs(BaseModel):
     actions: str = Field(description="a JSON list of 1 to 3 actions")
+
+    @field_validator("actions", mode="before")
+    @classmethod
+    def _list_as_text(cls, value: Any) -> Any:
+        """A real JSON list is turned into text; the declared schema stays text."""
+        return json.dumps(value) if isinstance(value, list) else value
 
 
 class _PointsArgs(BaseModel):

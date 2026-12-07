@@ -186,6 +186,32 @@ def test_long_input_is_not_echoed_in_full(tools):
         assert out.startswith("refused: ") and len(out) <= MAX_TEXT
 
 
+def test_rule_check_takes_a_json_list_like_the_same_text():
+    as_text = FixTools(PAPER, 1).tools[0].invoke({"actions": js(MOVE_B)})
+    as_list = FixTools(PAPER, 1).tools[0].invoke({"actions": [MOVE_B]})
+    assert as_list == as_text and as_list.startswith("{")
+
+
+def test_rule_check_list_goes_through_a_tool_call():
+    call = {"name": "rule_check", "args": {"actions": [MOVE_B]}, "id": "c1", "type": "tool_call"}
+    text = {**call, "args": {"actions": js(MOVE_B)}}
+    tool = FixTools(PAPER, 1).tools[0]
+    assert tool.invoke(call).content == tool.invoke(text).content
+
+
+def test_rule_check_schema_declares_text_only():
+    spec = convert_to_openai_tool(FixTools(PAPER, 1).tools[0], strict=True)["function"]
+    assert spec["parameters"]["properties"]["actions"] == {
+        "description": "a JSON list of 1 to 3 actions",
+        "type": "string",
+    }
+
+
+def test_rule_check_still_refuses_other_shapes():
+    out = FixTools(PAPER, 1).tools[0].invoke({"actions": 5})
+    assert out == "error: wrong input shape; use the documented arguments"
+
+
 POINT_CASES = [
     (1, 2, 2, 2),
     ("x", 2, 2, 2),
@@ -295,7 +321,7 @@ def test_through_the_langchain_interface():
     rule_check, sight, _ = capped.tools
     assert json.loads(sight.invoke({"from_x": 5, "from_y": 5, "to_x": 6, "to_y": 6}))
     # wrong shapes become a short string, not an exception, and still use a call
-    assert rule_check.invoke({"actions": ["nonsense"]}).startswith("error: ")
+    assert rule_check.invoke({"actions": 5}).startswith("error: ")
     assert "no more tool calls" in sight.invoke({"from_x": 5, "from_y": 5, "to_x": 6, "to_y": 6})
     assert capped.calls == 2
     assert "no more tool calls" in rule_check.invoke({})

@@ -10,6 +10,7 @@ Each claim in the design needs a number that anyone can re-run. Results so far l
 
 - `docs/evals/results.jsonl`, one line per measured result, append only: a re-run adds lines, it never rewrites old ones. Failed and partial runs are logged too.
 - Fields: `date`, `commit`, `eval`, `run_id`, `arm` (model or method), `provider`, `machine`, `case` (map or sketch), `metric`, `value`, `unit`, `pass_bar`, `passed`, `cost_usd`, `cached_tokens`, `seconds`, `prompt_versions`, `command`, and `backfilled` / `stale` where they apply.
+- `mode` (`live` or `replay`) is required on every new line (backfilled lines have none): `live` iff the run (fix agent) or case (sketch eval, safety, injection) the line belongs to sent at least one request to a model, else `replay`; a summary line is `live` if any run or case it covers sent one. A live line's `cost_usd` is the cost of the requests actually sent, never the recorded cost of replayed ones. The overview sums the cost of live lines only and keeps the older same-line dedupe for lines without a mode. Harnesses that never call a model log `replay`.
 - Each eval command writes its lines through one helper; nobody types rows by hand.
 - The earlier results (fix runs, fix memory) are added once, marked as backfilled.
 - Each eval also writes `docs/evals/YYYY-MM-DD-<eval>.md` for people, opening with one plain line.
@@ -143,6 +144,7 @@ The brief's "cover change" includes removal, but `remove_cover` is a round 4 cha
 - **Replay is the default.** Each repeat has its own recordings folder (`tests/fixtures/fix_agent_eval/recorded/rep<N>`), or three repeats would replay one answer. A run with a request that has no recording is logged as skipped ("not recorded"), never as a failed goal and never as a call. `--live` needs `MODEL_MODE=record` and `--cap USD`: it replays what is recorded, sends the rest, saves the answers, and stops starting runs once the cap is spent (counted at the whole spend of each run that sent a request).
 - **Time:** `seconds` is the run's wall clock; on replay it holds the bots and draws, not the model's wait.
 - **Bootstrap:** per map, the gap is the arm's goal-met rate minus random's; each side's runs (3 each) are resampled with replacement 2000 times with seed 696 + the map's number, and the interval is the 5th to 95th percentile of the gap. Example: 3 of 3 against random's 1 of 3 gives a gap of 0.67 and an interval of about 0.33 to 1.0, above 0 (better); 3 of 3 against 3 of 3 gives 0 to 0 (not). Cost is the mean over goal-met runs of the approved cards' total change cost, per map and pooled over the shared maps (below). The pooled gap resamples each map's runs on each side with seed 696, 2000 times (stratified by map), and takes the 5th to 95th percentile of the pooled rate difference. Log rows: `goal_met_gap_pooled` (+ `_ci90_low`/`_high`) per arm on "all maps"; its `passed` is the verdict. Cost rows on "all maps": `mean_change_cost_shared` (the arm's mean over the shared maps, runs pooled; `passed` when at most random's) and `mean_change_cost_shared_random` (random's mean over the same maps).
+- **`rule_check` input (#772):** since this ticket the tool also takes `actions` as a real JSON list, not only as text; no earlier run sent one, and the replay check shows identical results.
 
 ## Pass bars
 
@@ -163,6 +165,8 @@ The brief's "cover change" includes removal, but `remove_cover` is a round 4 cha
 ## Budget
 
 Luna up to about $2 in all, Anthropic about $1 for Haiku ($100 credit; Sonnet, about $10, only if its parked ticket runs). Local models cost $0 but take hours. The key lives in `.env` only.
+
+The fix round's spend cap scales with the model's price (`--round-usd`): at the default $0.02 a $10/M-output model such as Sol (20x Luna) can never afford a tool turn, so its fair run uses $0.40, and the arm's name carries `, round $0.40` so capped and fair runs never mix.
 
 ## Not in M4
 

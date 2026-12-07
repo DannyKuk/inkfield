@@ -52,7 +52,7 @@ flowchart TB
 
 - **Backend:** Python, FastAPI, LangGraph/LangChain, OpenCV, numpy, Blender 5.x headless as a subprocess.
 - **Frontend:** Next.js + TypeScript + Tailwind + shadcn/ui; 3D with three.js through react-three-fiber + drei.
-- **Blender** is installed locally (documented in the README); a Docker image is a "could" (#30).
+- **Blender** is installed locally (documented in [setup](setup.md)); a Docker image is a "could" (#30).
 - **Prompts** are Markdown files in `prompts/`, never strings in code ([decision](decisions/prompts.md)).
 - **Providers** are config, not code: OpenRouter (default), Anthropic API, `claude -p` (local development only, the user's own subscription), LM Studio.
 - **Recorded mode:** every model call can be recorded and replayed. Tests, CI and the showcase use recordings; nothing there calls a model.
@@ -60,6 +60,8 @@ flowchart TB
 ## 4. Agent design
 
 Not one free agent but a **workflow with agentic loops inside**, because every result must be checkable and the user's drawing must stay theirs.
+
+Where each pattern lives in the code: [`architecture.md`](architecture.md).
 
 | Pattern | Where | Why |
 |---|---|---|

@@ -1,6 +1,7 @@
 """The fix agent comparison on a small recorded fixture: x-near-b on Luna's recordings (replay,
 $0) and the random arm, the skips, the bootstrap and the log rows. No model call."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import httpx
@@ -447,13 +448,17 @@ def test_live_needs_record_mode_and_a_cap(monkeypatch):
 
 
 def fake_runs(monkeypatch, tmp_path, plan):
-    """`plan` is one (sends, answer status, ledger cost, end) per run; end is done, failed or
-    raises. Each run sends its requests through the record-missing transport, fake provider."""
+    """`plan` is one (sends, answer status, ledger cost, end[, replayed cost]) per run; end is
+    done, failed or raises. A replayed cost is a ledger row added before any request is sent.
+    Each run sends its requests through the record-missing transport, fake provider."""
     runs = iter(plan)
     cassette = Cassette(tmp_path / "cassette")
 
     def fix(layout, settings, *, games, record_games):
-        sends, status, cost, end = next(runs)
+        sends, status, cost, end, *more = next(runs)
+        replayed = more[0] if more else 0.0
+        if replayed:
+            CallStore(settings.runs_dir / RUNS_DB).add("run", Call("m", 1, 1, replayed, 0.1))
         provider = httpx.MockTransport(lambda request: httpx.Response(status, json={"ok": 1}))
         http = httpx.Client(transport=record_missing_transport(cassette, provider))
         for n in range(sends):
@@ -465,7 +470,7 @@ def fake_runs(monkeypatch, tmp_path, plan):
         first = Step(0, {}, [], (0.5, 0.5, 0.5), True)
         last = Step(1, {}, [], (0.5, 0.5, 0.5), True, approved_cost=3.0, requests=sends)
         state = RunStatus.DONE if end == "done" else RunStatus.FAILED
-        return FixRun([first, last], state, None, cost)
+        return FixRun([first, last], state, None, cost + replayed)
 
     monkeypatch.setattr(ev, "fix_run", fix)
     return runs
@@ -524,3 +529,93 @@ def test_the_live_spend_line_is_the_true_spend_of_every_run_that_sent(
     argv += ["--repeats", "2", "--recordings", str(tmp_path), "--games", str(RECORDED_GAMES)]
     assert ev.main(argv) == 0
     assert "$0.0500" in capsys.readouterr().out
+
+
+# --- the mode of the log lines: live iff the run sent a request, with the cost of what was sent
+
+
+def modes(rows):
+    return {r["mode"] for r in rows}
+
+
+def test_the_rows_of_a_replayed_run_say_replay_with_the_recorded_cost():
+    (done,) = run_all([X_NEAR_B], [LUNA])
+    rows = ev.run_rows(done, "r1", "abc", "")
+    assert modes(rows) == {"replay"}
+    (goal,) = [r for r in rows if r["metric"] == "goal_met"]
+    assert goal["cost_usd"] == round(done.spend, 6)
+    assert modes(ev.summary_rows([done], [X_NEAR_B], [LUNA], "r1", "abc", "")) == {"replay"}
+
+
+def test_a_run_that_sent_a_request_logs_live_with_only_the_cost_of_what_it_sent(
+    monkeypatch, tmp_path
+):
+    fake_runs(monkeypatch, tmp_path, [(1, 200, 0.03, "done", 0.05)])
+    (done,) = live_all(1, cap=1.0)
+    assert (done.sent, done.paid, done.sent_cost) == (1, pytest.approx(0.08), 0.03)
+    rows = ev.run_rows(done, "r1", "abc", " --live")
+    by = {r["metric"]: r for r in rows}
+    assert modes(rows) == {"live"}
+    assert by["goal_met"]["cost_usd"] == 0.03  # the replayed 0.05 is not this run's spend
+    assert by["spend_usd"]["value"] == pytest.approx(0.08)  # the run's own number is unchanged
+    assert modes(ev.summary_rows([done], [X_NEAR_B], [ev.RANDOM], "r1", "abc", "")) == {"live"}
+
+
+def test_a_live_request_that_cost_nothing_still_makes_the_run_live(monkeypatch, tmp_path):
+    fake_runs(monkeypatch, tmp_path, [(1, 200, 0.0, "done", 0.05)])
+    (done,) = live_all(1, cap=1.0)
+    rows = ev.run_rows(done, "r1", "abc", " --live")
+    assert modes(rows) == {"live"}
+    assert [r["cost_usd"] for r in rows if r["metric"] == "goal_met"] == [0.0]
+
+
+def test_a_run_that_failed_after_sending_logs_live_with_what_it_sent(monkeypatch, tmp_path):
+    fake_runs(monkeypatch, tmp_path, [(1, 200, 0.03, "raises", 0.05), (1, 200, 0.02, "failed")])
+    first, second = live_all(2, cap=1.0)
+    for skip, cost in ((first, 0.03), (second, 0.02)):
+        (row,) = ev.run_rows(skip, "r1", "abc", " --live")
+        assert isinstance(skip, ev.Skip) and row["metric"] == "run_failed"
+        assert (row["mode"], row["cost_usd"]) == ("live", cost)
+    replayed = ev.Run(X_NEAR_B, ev.RANDOM, 3, True, 6.0, 2, 0, 0.0, 0, 1.0)  # sent nothing
+    assert modes(ev.summary_rows([first, replayed], [X_NEAR_B], [ev.RANDOM], "r", "a", "")) == {
+        "live"
+    }
+
+
+def test_each_summary_line_is_live_only_if_the_runs_it_covers_sent_something():
+    def run(arm, case, sent, repeat):
+        return ev.Run(case, arm, repeat, True, 6.0, 2, 0, 0.0, 0, 1.0, sent=sent)
+
+    other = replace(X_NEAR_B, name="other-map", number=X_NEAR_B.number + 1)
+    runs = []
+    for case in (X_NEAR_B, other):
+        for r in range(2):
+            runs.append(run(ev.RANDOM, case, 1 if case is X_NEAR_B else 0, r))
+            runs.append(run(LUNA, case, 0, r))
+    rows = ev.summary_rows(runs, [X_NEAR_B, other], [ev.RANDOM, LUNA], "r", "a", "")
+    got = {(r["arm"], r["case"], r["metric"]): r["mode"] for r in rows}
+    rnd, luna = ev.RANDOM.label, LUNA.label
+    assert got[(rnd, X_NEAR_B.name, "goal_met_rate")] == "live"
+    assert got[(rnd, "other-map", "goal_met_rate")] == "replay"
+    assert got[(luna, X_NEAR_B.name, "goal_met_rate")] == "replay"
+    assert got[(luna, X_NEAR_B.name, "goal_met_gap")] == "live"  # random sent on this map
+    assert got[(luna, "other-map", "goal_met_gap")] == "replay"
+    assert got[(luna, "all maps", "goal_met_gap_pooled")] == "live"
+
+
+def test_a_skip_that_sent_nothing_logs_replay_with_no_cost(monkeypatch, tmp_path):
+    fake_runs(monkeypatch, tmp_path, [(0, 200, 0.06, "raises")])
+    (skip,) = live_all(1, cap=1.0)
+    (row,) = ev.run_rows(skip, "r1", "abc", " --live")
+    assert row["mode"] == "replay" and "cost_usd" not in row
+
+
+def test_a_round_budget_is_part_of_the_arms_name_and_reaches_the_settings(tmp_path):
+    sol = ev.parse_arm("openrouter:openai/gpt-6.1-sol")
+    big = replace(sol, round_usd=0.40)
+    assert (sol.label, big.label) == ("openai/gpt-6.1-sol", "openai/gpt-6.1-sol, round $0.40")
+    default = ev.settings_for(sol, X_NEAR_B, 1, tmp_path, live=False)
+    assert default.fix_round_usd is None and default.run_budget_usd == ev.RUN_BUDGET_USD
+    cfg = ev.settings_for(big, X_NEAR_B, 1, tmp_path, live=False)
+    assert cfg.fix_round_usd == 0.40 and cfg.run_budget_usd == pytest.approx(5.0)
+    assert ev.base_row("r", "sha", big, "c", "")["arm"] == big.label

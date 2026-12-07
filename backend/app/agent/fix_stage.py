@@ -8,7 +8,7 @@ from app.agent import check_stage
 from app.fixes import fences
 from app.fixes.actions import ActionRefused, apply_actions, parse_actions
 from app.fixes.memo import memo_for
-from app.fixes.propose import LlmFor
+from app.fixes.propose import ROUND_BUDGET_USD, LlmFor
 from app.fixes.rank import ROUNDS_PER_SIDE
 from app.fixes.round import Events, run_fix_round
 from app.layout import Layout
@@ -57,6 +57,7 @@ def propose_round(
         playtest,
         on_event=on_event,
         settings=settings,
+        budget_usd=settings.fix_round_usd or ROUND_BUDGET_USD,
         llm_for=luna(settings),
         rounds_per_side=BOT_ROUNDS_PER_SIDE,
         workers=WORKERS,

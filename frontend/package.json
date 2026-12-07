@@ -9,7 +9,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "gen:layout-types": "node scripts/layout-types.mjs"
+    "gen:layout-types": "node scripts/layout-types.mjs",
+    "showcase": "node scripts/showcase.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

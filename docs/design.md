@@ -61,6 +61,8 @@ flowchart TB
 
 Not one free agent but a **workflow with agentic loops inside**, because every result must be checkable and the user's drawing must stay theirs.
 
+Where each pattern lives in the code: [`architecture.md`](architecture.md).
+
 | Pattern | Where | Why |
 |---|---|---|
 | Workflow (LangGraph `StateGraph`, fixed stages, checkpoints) | the whole pipeline | predictable, resumable, every stage visible in the UI |

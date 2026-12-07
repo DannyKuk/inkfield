@@ -9,7 +9,7 @@ No model calls. Pyodide 314.0.8 (latest stable): Python 3.14.2, numpy 2.4.6, sci
 | | Pyodide (`app.rules` as is) | Precomputed grid (1 m) | TypeScript port (estimate) |
 |---|---|---|---|
 | Download | 25 MB over the wire (32 MB raw); about 19 MB with a scipy wheel cut to the parts the rules use (estimate) | 0.31–0.63 MB gzip per map with text and lines; 43–87 KB with pass/fail and number only (estimate from paper-sketch) | about 0.1 MB (estimate) |
-| First load (to the first result) | 4.1–4.2 s on this Mac; 25.8 s at 20 Mbit/s with a 4× slower CPU | measured on `paper-sketch`, full table: 0.08 s on this Mac, 0.29 s at 20 Mbit/s with a 4× slower CPU (fetch 0.33 MB, parse 13.7 MB of JSON); 0.03 s / 0.07 s for pass/fail and number only. Other maps are 1–2× larger (not measured) | instant |
+| First load (to the first result) | 4.1–4.2 s on this Mac; 25.8 s at 20 Mbit/s with a 4× slower CPU | measured on `paper-sketch`, full table: 0.09 s on this Mac, 0.30 s at 20 Mbit/s with a 4× slower CPU (fetch 0.33 MB, parse 13.7 MB of JSON); 0.03 s / 0.08 s for pass/fail and number only. Other maps are 1–2× larger (not measured) | instant |
 | Time per check | median 100 ms, max 227 ms (Node); 123–139 ms in Chromium; about 500 ms with a 4× slower CPU | a table lookup | likely tens of ms |
 | Matches the Python rules? | **pass/fail and values identical on all 108 checks.** Rule 8's line differs in 7 places, only in the last digit. In 2 checks of `planted-no-cover-a`, rule 8 names spawn B instead of A and draws the mirror-image line (see below). | yes, by construction: the table *is* the Python result | to be proven, rule by rule |
 | Limits | needs a Web Worker so the page doesn't freeze; the first visit waits for the download | one marker moved at a time from the drawn state; positions snap to the table's step; must be rebuilt when rules or maps change | must be kept in step with every rules change |
@@ -40,13 +40,13 @@ A drag moves one marker while the other two stay where they were drawn. So a map
 
 - **Positions per marker:** 1,494–3,045 at 1 m and 5,959–12,525 at 0.5 m, over the 18 maps. Checks per map are 3× that. The spike used the 0.5 m cell centres; a real table would use the editor's snap points.
 - **Measured on `paper-sketch` at 1 m** (one of the smaller maps, 1,591 positions): 4,773 checks, 374 CPU-seconds (48 s on 8 processes), median 70 ms per check. Full results (text and line points included, which the showcase needs to show why a rule fails): 13.7 MB raw, 331 KB gzip, 149 KB brotli. Pass/fail and value only: 45 KB gzip. The browser still has to parse the raw JSON.
-- **Scaled to all 18 maps (estimate):** at 1 m, 4–21 CPU-minutes and 0.31–0.63 MB gzip per map (full), 2.6 CPU-hours for all 18. At 0.5 m (the editor's snap), 15–87 CPU-minutes and 1.2–2.6 MB gzip per map, about 11 CPU-hours for all 18. The raw JSON grows to 13–26 MB per map at 1 m and 51–108 MB at 0.5 m, which is untested. The 1 m table for one map parses in 14 ms (54 ms on a slow CPU), so 51–108 MB would take about 4–8 times that, plus memory; it was not measured, so a 0.5 m grid may need a leaner format.
+- **Scaled to all 18 maps (estimate):** at 1 m, 4–21 CPU-minutes and 0.31–0.63 MB gzip per map (full), 2.6 CPU-hours for all 18. At 0.5 m (the editor's snap), 15–87 CPU-minutes and 1.2–2.6 MB gzip per map, about 11 CPU-hours for all 18. The raw JSON grows to 13–26 MB per map at 1 m and 51–108 MB at 0.5 m, which is untested. The 1 m table for one map parses in 15 ms (58 ms on a slow CPU), so 51–108 MB would take about 4–8 times that, plus memory; it was not measured, so a 0.5 m grid may need a leaner format.
 - **Load time in the browser** (`grid_load.mjs`, `results/grid-load.jsonl`; headless Chromium, gzip served, no cache, median of 3, `paper-sketch` at 1 m):
 
   | Table | Over the wire | Raw JSON | Fast (this Mac) fetch + parse | 20 Mbit/s, 40 ms, CPU 4× slower |
   |---|---|---|---|---|
-  | Full (text and lines) | 0.33 MB | 13.7 MB | 69 + 14 = 83 ms | 233 + 54 = 287 ms |
-  | Pass/fail and number only | 0.045 MB | 0.71 MB | 24 + 3 = 27 ms | 65 + 10 = 74 ms |
+  | Full (text and lines) | 0.33 MB | 13.7 MB | 71 + 15 = 86 ms | 240 + 58 = 298 ms |
+  | Pass/fail and number only | 0.045 MB | 0.71 MB | 26 + 3 = 29 ms | 65 + 11 = 76 ms |
 
   Parsing the full table is not the problem; the download is, and it is small. Memory after parsing was not measured.
 - **Parity:** exact by construction; the table holds the Python result.
@@ -72,7 +72,7 @@ A drag moves one marker while the other two stay where they were drawn. So a map
 - Mark the markers draggable once the worker is ready.
 - Run a check on drop, or throttled during the drag.
 
-The cost is the download: about 4 s on a fast connection, about 26 s on 20 Mbit/s with a slow laptop. A visitor can look around while it loads. If that wait is not acceptable, take the grid at 1 m with full results, about 0.3–0.6 MB per map (measured on `paper-sketch`: ready in 0.08 s, or 0.29 s on the slow profile). Then only one marker moves at a time, and the others snap back to the drawn spot.
+The cost is the download: about 4 s on a fast connection, about 26 s on 20 Mbit/s with a slow laptop. A visitor can look around while it loads. If that wait is not acceptable, take the grid at 1 m with full results, about 0.3–0.6 MB per map (measured on `paper-sketch`: ready in 0.09 s, or 0.30 s on the slow profile). Then only one marker moves at a time, and the others snap back to the drawn spot.
 
 After the pick: `docs/decisions/showcase.md` says "the real rule checks in JavaScript". That wording needs updating if Pyodide (Python in the browser) is chosen.
 

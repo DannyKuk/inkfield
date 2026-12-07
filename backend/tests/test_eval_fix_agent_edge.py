@@ -98,7 +98,7 @@ def test_the_too_small_box_is_reported_on_one_line_with_fairness_rounds_and_spen
     runs = [run(BOX, LUNA, rounds=2, spend=0.02, misses=2, fair=i < 3, repeat=i) for i in (1, 2, 3)]
     rows = {r["metric"]: r for r in rows_of(runs, [BOX], [LUNA]) if r["case"] == BOX.name}
     assert (rows["runs_left_fair"]["value"], rows["mean_final_misses"]["value"]) == (2, 2)
-    assert "goal_met_gap" not in rows and rows["goal_met_rate"]["value"] == 0
+    assert rows["goal_met_rate"]["value"] == 0
     line = "\n".join(ev.edge_lines(runs, [BOX], [LUNA]))
     assert "goal met 0/3, left fair 2/3, rounds 2.0, spend $0.0200 (means)" in line
     logged = {r["metric"]: r for r in ev.run_rows(runs[0], "r", "s", "")}
@@ -132,6 +132,21 @@ def test_a_hard_map_is_scored_like_a_normal_map_with_its_misses_as_detail():
     assert {"missed_clean", "mean_final_misses"} & {
         r["metric"] for r in rows_of(mine[2:], [HARD], [LUNA])
     } == set()
+
+
+def test_the_too_small_box_has_no_gap_row_no_count_and_a_dash_in_the_table():
+    arms = [LUNA, RANDOM]
+    normal = [run(TWO, LUNA, met=True, rounds=3), run(TWO, RANDOM, rounds=4)]
+    box = [run(BOX, a, met=a is LUNA, rounds=1, misses=2) for a in arms]
+    rows = rows_of(normal + box, [TWO, BOX], arms)
+    gaps = {r["case"] for r in rows if r["metric"].startswith("goal_met_gap")}
+    assert BOX.name not in gaps and TWO.name in gaps
+    unit = next(r for r in rows if r["metric"] == "maps_better_than_random")["unit"]
+    assert unit == "of 1 maps"
+    lines = ev.table_lines(normal + box, [TWO, BOX], arms)
+    box_row = next(ln for ln in lines if ln.startswith(f"| {BOX.name} | {LUNA.label}"))
+    two_row = next(ln for ln in lines if ln.startswith(f"| {TWO.name} | {LUNA.label}"))
+    assert box_row.split("|")[4].strip() == "-" and "(" in two_row
 
 
 def test_a_broken_run_is_no_verdict_and_a_run_that_did_not_start_gives_no_row():

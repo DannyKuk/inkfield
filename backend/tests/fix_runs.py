@@ -77,6 +77,7 @@ class FixRun:
     cost_usd: float  # the run's ledger
     lines: list[str] = field(default_factory=list)  # the plain-words lines the rounds sent
     cached_tokens: int = 0  # prompt tokens the provider read from its cache, over the run
+    calls: int = 0  # every model call on the run's ledger, in a round or not
 
 
 def _step(round_no: int, state: dict[str, Any]) -> Step:
@@ -120,8 +121,9 @@ async def _fix_run(layout, settings, may_start, say, memory) -> FixRun:
         note = (state.get("scene") or {}).get("note")
         sent = runner.history.after(run_id)
         lines = [e.data["line"] for e in sent if e.event == "progress" and e.data.get("line")]
-        cached = sum(c.cached_tokens for c in runner.calls.calls(run_id))
-        return FixRun(steps, run.status, note, run.cost_usd, lines, cached)
+        ledger = runner.calls.calls(run_id)
+        cached = sum(c.cached_tokens for c in ledger)
+        return FixRun(steps, run.status, note, run.cost_usd, lines, cached, len(ledger))
 
 
 def fix_run(

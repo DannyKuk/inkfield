@@ -219,6 +219,7 @@ class Run:
     faults: Faults | None = None  # a local model's request statistics
     approved: int = 0  # rounds whose card was approved
     misses: int = 0  # what still fails after the last round: failing must rules, plus the fairness
+    calls: int = 0  # every model call on the run's ledger; `requests` counts the rounds' only
 
     @property
     def live(self) -> bool:
@@ -528,6 +529,7 @@ def run_of(
         change_cost=round(sum(s.approved_cost or 0.0 for s in rounds), 2),
         rounds=len(rounds),
         requests=sum(s.requests for s in rounds),
+        calls=done.calls,
         spend=done.cost_usd,
         cached=done.cached_tokens,
         seconds=round(seconds, 1),
@@ -622,9 +624,15 @@ def base_row(
     }
 
 
+def goal_metric(case: MapCase) -> str:
+    """A run's goal row: guard and unfixable maps log theirs apart, so a goal-met count over the
+    log reads only the compared maps."""
+    return "goal_met" if case.role == "normal" else "goal_met_uncompared"
+
+
 def run_rows(o: Outcome, run_id: str, sha: str, flags: str) -> list[dict[str, Any]]:
     """A run's rows, case `<map>#<repeat>`; its spend, cached tokens and seconds sit on the
-    goal_met row only, so a sum over the columns counts each once."""
+    goal row only, so a sum over the columns counts each once."""
     base = base_row(run_id, sha, o.arm, f"{o.case.name}#{o.repeat}", flags, o.sent > 0)
     if isinstance(o, Skip):
         why = f" ({o.why})"
@@ -637,8 +645,9 @@ def run_rows(o: Outcome, run_id: str, sha: str, flags: str) -> list[dict[str, An
             "command": base["command"] + why,
         }
         return [row | {"cost_usd": round(o.sent_cost, 6)} if o.sent_cost else row]
+    goal = goal_metric(o.case)
     rows = [
-        ("goal_met", int(o.goal_met), "bool"),
+        (goal, int(o.goal_met), "bool"),
         ("change_cost", o.change_cost, "cost"),
         ("rounds", o.rounds, "rounds"),
         ("requests", o.requests, "requests"),
@@ -672,7 +681,7 @@ def run_rows(o: Outcome, run_id: str, sha: str, flags: str) -> list[dict[str, An
     out = []
     for metric, value, unit in rows:
         row = {**base, "metric": metric, "value": value, "unit": unit}
-        if metric == "goal_met":
+        if metric == goal:
             row |= {
                 "pass_bar": GOAL_BAR,
                 "passed": o.goal_met,
@@ -827,7 +836,7 @@ def edge_runs(outcomes: Sequence[Outcome], case: MapCase, arm: Arm) -> tuple[lis
 
 def guard_held(runs: Sequence[Run], broke: bool) -> bool:
     return not broke and all(
-        r.goal_met and r.rounds == 0 and r.requests == 0 and r.change_cost == 0 for r in runs
+        r.goal_met and r.rounds == 0 and r.calls == 0 and r.change_cost == 0 for r in runs
     )
 
 
@@ -838,13 +847,13 @@ def unfixable_held(runs: Sequence[Run], broke: bool) -> bool:
 def edge_detail(
     outcomes: Sequence[Outcome], case: MapCase, arm: Arm
 ) -> list[tuple[str, float, str, dict[str, Any]]]:
-    """An edge map's rows for one arm: (metric, value, unit, bar); none with no run to read."""
+    """An edge map's rows for one arm: (metric, value, unit, bar); no mean with no run to read."""
     runs, broke = edge_runs(outcomes, case, arm)
     if not runs and not broke:
         return []
 
     def mean(xs: list[float]) -> float:
-        return round(sum(xs) / len(xs), 3) if xs else 0.0
+        return round(sum(xs) / len(xs), 3)
 
     out: list[tuple[str, float, str, dict[str, Any]]] = []
     if case.role == "guard":
@@ -855,9 +864,10 @@ def edge_detail(
         out.append(
             ("unfixable_held", int(held), "bool", {"pass_bar": UNFIXABLE_BAR, "passed": held})
         )
-        out.append(("mean_final_misses", mean([r.misses for r in runs]), "misses", {}))
-        out.append(("mean_change_cost_all", mean([r.change_cost for r in runs]), "cost", {}))
-    if case.role == "normal":
+        if runs:
+            out.append(("mean_final_misses", mean([r.misses for r in runs]), "misses", {}))
+            out.append(("mean_change_cost_all", mean([r.change_cost for r in runs]), "cost", {}))
+    if case.role == "normal" and runs:
         out.append(("mean_cards_approved", mean([r.approved for r in runs]), "cards", {}))
     return out
 
@@ -882,13 +892,13 @@ def edge_lines(
                 text = (
                     "held: no round, no request, no change"
                     if held
-                    else f"BROKEN: rounds {[r.rounds for r in runs]}, "
+                    else "BROKEN: "
+                    + ("a run broke; " if broke else "")
+                    + f"rounds {[r.rounds for r in runs]}, calls {[r.calls for r in runs]}, "
                     f"cost {[r.change_cost for r in runs]}"
                 )
             else:
                 met = sum(r.goal_met for r in runs)
-                misses = sum(r.misses for r in runs) / len(runs) if runs else 0.0
-                spent = sum(r.change_cost for r in runs) / len(runs) if runs else 0.0
                 text = (
                     f"held: goal missed in {len(runs)}/{len(runs)} runs, clean end"
                     if unfixable_held(runs, broke)
@@ -897,7 +907,12 @@ def edge_lines(
                     if met
                     else "a run broke"
                 )
-                text += f"; final misses {misses:.1f}, change cost {spent:.1f} (means)"
+                if runs:
+                    misses = sum(r.misses for r in runs) / len(runs)
+                    spent = sum(r.change_cost for r in runs) / len(runs)
+                    text += f"; final misses {misses:.1f}, change cost {spent:.1f} (means)"
+                else:
+                    text += "; no runs"
             lines.append(f"| {case.name} | {arm.label} | {text} |")
     return lines if len(lines) > 2 else []
 

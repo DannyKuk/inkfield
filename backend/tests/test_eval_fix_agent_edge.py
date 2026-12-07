@@ -6,6 +6,8 @@ import json
 import pytest
 
 from app.agent.check_stage import check_layout
+from app.evals.overview import FixAgent, spend
+from app.evals.results import read_results
 from tests import eval_fix_agent as ev
 
 pytestmark = pytest.mark.real_stages
@@ -27,13 +29,9 @@ FAILING_MUST = {
 }  # fmt: skip
 
 
-def run(
-    case, arm=RANDOM, met=False, rounds=0, cost=0.0, misses=0, approved=0, requests=0, repeat=1
-):
-    return ev.Run(
-        case, arm, repeat, met, cost, rounds, requests, 0.0, 0, 1.0,
-        misses=misses, approved=approved,
-    )  # fmt: skip
+def run(case, arm=RANDOM, met=False, rounds=0, cost=0.0, repeat=1, **kw):
+    kw = {"requests": 0, "spend": 0.0, "cached": 0, "seconds": 1.0} | kw
+    return ev.Run(case, arm, repeat, met, cost, rounds, **kw)
 
 
 def rows_of(outcomes, cases, arms):
@@ -139,3 +137,36 @@ def test_the_command_runs_the_eight_maps_by_default_and_the_edge_maps_with_edge(
     assert [c.name for c in seen[0]] == [c.name for c in ev.CASES]
     assert [c.name for c in seen[1]] == [c.name for c in ev.CASES + ev.EDGE_CASES]
     assert [c.name for c in seen[2]] == ["paper", "walls-sealed-room"]
+
+
+def test_a_guard_run_with_a_model_call_outside_the_rounds_does_not_hold():
+    called = [run(LANES, LUNA, met=True, calls=1)]  # no round, so no round-tagged request
+    rows = rows_of(called, [LANES], [LUNA])
+    assert next(r for r in rows if r["metric"] == "guard_held")["passed"] is False
+    assert "BROKEN: rounds [0], calls [1]" in "\n".join(ev.edge_lines(called, [LANES], [LUNA]))
+
+
+def test_an_arm_whose_runs_all_broke_logs_no_mean_and_says_no_runs():
+    broke = [ev.Skip(c, LUNA, 1, "run failed (X)", failed=True) for c in (BOX, TWO)]
+    rows = {(r["case"], r["metric"]): r for r in rows_of(broke, [BOX, TWO], [LUNA])}
+    assert rows[(BOX.name, "unfixable_held")]["passed"] is False
+    means = ("mean_final_misses", "mean_change_cost_all", "mean_cards_approved")
+    assert not any(metric in means for _, metric in rows)
+    assert "| unfixable-small-box | openai/gpt-6-luna | a run broke; no runs |" in ev.edge_lines(
+        broke, [BOX], [LUNA]
+    )
+
+
+def test_the_overview_counts_goal_met_on_the_compared_maps_only(tmp_path):
+    arms, log = [LUNA, RANDOM], tmp_path / "results.jsonl"
+    outcomes = [run(TWO, LUNA, met=True, rounds=2, cost=5.0, repeat=i) for i in (1, 2, 3)]
+    outcomes += [run(TWO, RANDOM, met=i == 1, rounds=4, cost=9.0, repeat=i) for i in (1, 2, 3)]
+    for a in arms:
+        outcomes += [run(LANES, a, met=True, repeat=i) for i in (1, 2, 3)]
+        outcomes += [run(BOX, a, rounds=4, misses=2, repeat=i) for i in (1, 2, 3)]
+    outcomes[-1] = run(BOX, RANDOM, rounds=4, misses=2, repeat=3, sent=1, sent_cost=0.003)
+    ev.log([r for o in outcomes for r in ev.run_rows(o, "r1", "abc1234", " --edge")], log)
+    ev.log(ev.summary_rows(outcomes, [TWO, LANES, BOX], arms, "r1", "abc1234", " --edge"), log)
+    fa = FixAgent(read_results(log))
+    assert (fa.n, fa.met) == (3, {"openai/gpt-6-luna": 3, "random": 1})  # not 6 and 4 of 9
+    assert spend(read_results(log)) == pytest.approx(0.003)  # an uncompared run's spend counts

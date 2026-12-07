@@ -75,6 +75,10 @@ Stub LangGraph graph with two approval rounds (`interrupt()`) and a SQLite check
 
 Same 28 cutouts through both clients, 9 scored calls each: same accuracy (one off call each; Jev varies from run to run), same speed (0.2–0.5 s), same errors. langchain-typesafe only reaches OpenRouter through a workaround and drops the cost, so we keep our adapter. [Decision](../decisions/decision-model-client.md), [script and results](2026-11-jev-client/README.md). Spend $0.011849 (19 calls).
 
+## 9. Live rule checks in the showcase (#763, 7 Dec)
+
+Pyodide runs `app.rules` unchanged in the browser. On 108 checks of the fixture maps it gave the same pass/fail and values as the server, at 0.1 s per check, after a 25 MB download (4 s to the first check on a fast Mac, 26 s at 20 Mbit/s with a 4× slower CPU). A precomputed grid is 0.3–0.6 MB per map and instant, but only one marker can move from the drawn state. A TypeScript port (about 5,200 lines of numpy/scipy code) is out. Recommendation: Pyodide in a Web Worker; the grid is the fallback. [Note, numbers and scripts](2026-12-live-checks/README.md).
+
 ## Earlier (23–24 Nov)
 
 - Opus vision trace: digital sketch F1 1.0 first try (22 s), Sonnet 0.989; paper photo F1 0.86 → 0.996 after one self-check round.

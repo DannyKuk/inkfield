@@ -9,9 +9,13 @@
 - GLM 4.7 Flash uses the tools in the right format (80 tool turns in 108 requests, 0 malformed calls) but proposes wrong things: actions of another round, and values the rules reject (a spawn named "A", a height of 1, a 20 m wall). 31 of its tool calls were refused for the shape of an action and 9 for a limit.
 - Gemma 4 26B A4B QAT met the goal once (run 1, change cost 6.0, the smallest on this map: Qwen 4 averaged 11.9, Luna 9.0, Haiku 15.1) and missed twice. Read it as unreliable: 1 good fix in 3 runs is too few to tell it from chance, and 3 runs cannot tell 1 of 3 from 0 of 3 or from 2 of 3. It would take many more runs to rule chance out.
 - Why not more runs: time. The 3 runs took 9 minutes (gpt-oss), 28 minutes (GLM) and 34 minutes (Gemma) of the user's GPU; 24 runs would take about 1 h 10 min, 3 h 45 min and 4 h 30 min, where Qwen 4's 24 runs took 2 h 15 min. The hand-in deadline leaves no room to spend that on models that missed the screening bar.
+- Retries (a request asked again after an answer that had no usable proposal, from the `asked_again` rows): gpt-oss 24 (every one of its 24 answers needed a second request), GLM 4, Gemma 15. This explains gpt-oss's 59 requests: 11 tool turns + 24 answers + 24 re-asks.
+- Memory was not measured in these runs. All three ran on the user's 24 GB GPU, so "is a 16 GB GPU enough?" stays open; it is moot, because none of the smaller models passed.
 - All three cost $0 in API fees and need the 24 GB GPU, like Qwen 4.
 
 ## The runs
+
+Arm ids (as in `--arms`): `lmstudio:openai/gpt-oss-20b@low`, `lmstudio:zai-org/glm-4.7-flash@low`, `lmstudio:google/gemma-4-26b-a4b-qat@low`.
 
 | Model (effort low) | Goal met on `no-cover-a` | Requests (3 runs) | Seconds per request (mean / max) | Time for the 3 runs |
 |---|---|---|---|---|

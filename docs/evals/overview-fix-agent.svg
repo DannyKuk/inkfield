@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="272" viewBox="0 0 760 272" role="img" aria-label="Fix agent: goal met and change cost per arm" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
-<rect width="760" height="272" rx="8" fill="#ffffff" stroke="#d0d7de"/>
-<text x="20.0" y="26.0" font-size="15" text-anchor="start" fill="#24292f" font-weight="bold">Fix agent: random against the two models</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="360" viewBox="0 0 760 360" role="img" aria-label="Fix agent: goal met and change cost per arm" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
+<rect width="760" height="360" rx="8" fill="#ffffff" stroke="#d0d7de"/>
+<text x="20.0" y="26.0" font-size="15" text-anchor="start" fill="#24292f" font-weight="bold">Fix agent: random against the models</text>
 <text x="150.0" y="52.0" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal">Goal met, of 24 runs</text>
 <text x="470.0" y="52.0" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal">Mean change cost, shared maps</text>
 <text x="140.0" y="84.0" font-size="13" text-anchor="end" fill="#24292f" font-weight="normal">Random</text>
@@ -23,8 +23,18 @@
 <text x="386.0" y="217.0" font-size="12" text-anchor="start" fill="#24292f" font-weight="normal">24 of 24</text>
 <rect x="470" y="200" width="182.0" height="24" fill="#0969da"/>
 <text x="658.0" y="217.0" font-size="12" text-anchor="start" fill="#24292f" font-weight="normal">6.62</text>
-<line x1="686.2" y1="58.0" x2="686.2" y2="238.0" stroke="#24292f" stroke-width="1.5" stroke-dasharray="5 4"/>
-<text x="686.2" y="256.0" font-size="11" text-anchor="middle" fill="#57606a" font-weight="normal">random 7.87</text>
-<line x1="150.0" y1="58.0" x2="150.0" y2="238.0" stroke="#d0d7de"/>
-<line x1="470.0" y1="58.0" x2="470.0" y2="238.0" stroke="#d0d7de"/>
+<text x="140.0" y="260.0" font-size="13" text-anchor="end" fill="#24292f" font-weight="normal">Sol (tools off)</text>
+<rect x="150" y="244" width="191.7" height="24" fill="#0969da"/>
+<text x="347.7" y="261.0" font-size="12" text-anchor="start" fill="#24292f" font-weight="normal">20 of 24</text>
+<rect x="470" y="244" width="201.4" height="24" fill="#0969da"/>
+<text x="677.4" y="261.0" font-size="12" text-anchor="start" fill="#24292f" font-weight="normal">7.33</text>
+<text x="140.0" y="304.0" font-size="13" text-anchor="end" fill="#24292f" font-weight="normal">Sol</text>
+<rect x="150" y="288" width="230.0" height="24" fill="#0969da"/>
+<text x="386.0" y="305.0" font-size="12" text-anchor="start" fill="#24292f" font-weight="normal">24 of 24</text>
+<rect x="470" y="288" width="209.1" height="24" fill="#0969da"/>
+<text x="685.1" y="305.0" font-size="12" text-anchor="start" fill="#24292f" font-weight="normal">7.61</text>
+<line x1="686.2" y1="58.0" x2="686.2" y2="326.0" stroke="#24292f" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="686.2" y="344.0" font-size="11" text-anchor="middle" fill="#57606a" font-weight="normal">random 7.87</text>
+<line x1="150.0" y1="58.0" x2="150.0" y2="326.0" stroke="#d0d7de"/>
+<line x1="470.0" y1="58.0" x2="470.0" y2="326.0" stroke="#d0d7de"/>
 </svg>

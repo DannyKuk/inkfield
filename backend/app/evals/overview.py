@@ -24,6 +24,8 @@ ARM_NAMES = {
     "claude-haiku-5-5": "Haiku 5.5",
     "openai/gpt-6-luna": "Luna",
     "qwen/qwen4-35b-a3b@low": "Qwen 4 low",
+    "openai/gpt-6.1-sol": "Sol (tools off)",
+    "openai/gpt-6.1-sol, round $0.5": "Sol",
 }
 NUMBER_WORDS = {3: "three", 4: "four", 5: "five"}
 INK, MUTED, GRID, BLUE, RED, GREY = "#24292f", "#57606a", "#d0d7de", "#0969da", "#cf222e", "#8c959f"
@@ -482,7 +484,7 @@ def fix_agent_chart(fa: FixAgent) -> str:
     w, row_h, top = 760, 44, 62
     h = top + row_h * len(arms) + 34
     bottom = top + row_h * len(arms)
-    body = [_text(20, 26, "Fix agent: random against the two models", 15, weight="bold")]
+    body = [_text(20, 26, "Fix agent: random against the models", 15, weight="bold")]
     px0, pw = 150, 230
     cx0, cw = 470, 250
     body.append(_text(px0, 52, f"Goal met, of {fa.n} runs", 12, fill=MUTED))

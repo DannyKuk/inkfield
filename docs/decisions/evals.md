@@ -10,6 +10,7 @@ Each claim in the design needs a number that anyone can re-run. Results so far l
 
 - `docs/evals/results.jsonl`, one line per measured result, append only: a re-run adds lines, it never rewrites old ones. Failed and partial runs are logged too.
 - Fields: `date`, `commit`, `eval`, `run_id`, `arm` (model or method), `provider`, `machine`, `case` (map or sketch), `metric`, `value`, `unit`, `pass_bar`, `passed`, `cost_usd`, `cached_tokens`, `seconds`, `prompt_versions`, `command`, and `backfilled` / `stale` where they apply.
+- `mode` (`live` or `replay`) is required on every new line (backfilled lines have none): `live` iff the run (fix agent) or case (sketch eval, safety, injection) the line belongs to sent at least one request to a model, else `replay`; a summary line is `live` if any run or case it covers sent one. A live line's `cost_usd` is the cost of the requests actually sent, never the recorded cost of replayed ones. The overview sums the cost of live lines only and keeps the older same-line dedupe for lines without a mode. Harnesses that never call a model log `replay`.
 - Each eval command writes its lines through one helper; nobody types rows by hand.
 - The earlier results (fix runs, fix memory) are added once, marked as backfilled.
 - Each eval also writes `docs/evals/YYYY-MM-DD-<eval>.md` for people, opening with one plain line.
@@ -164,6 +165,8 @@ The brief's "cover change" includes removal, but `remove_cover` is a round 4 cha
 ## Budget
 
 Luna up to about $2 in all, Anthropic about $1 for Haiku ($100 credit; Sonnet, about $10, only if its parked ticket runs). Local models cost $0 but take hours. The key lives in `.env` only.
+
+The fix round's spend cap scales with the model's price (`--round-usd`): at the default $0.02 a $10/M-output model such as Sol (20x Luna) can never afford a tool turn. Its fair run is scaled to $0.40 and run at `--round-usd 0.50` for margin (5 tool turns at about $0.05 plus the $0.12 worst-case check = $0.37). The arm's name carries `, round $0.5`, so capped and fair runs never mix.
 
 ## Not in M4
 

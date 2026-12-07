@@ -72,6 +72,7 @@ class Settings(BaseSettings):
     # stub: fixture options, no model call or bots; random: drawn changes, real bots, no model
     fix_rounds: Literal["stub", "luna", "random"] = "stub"
     fix_random_seed: int = 0  # random rounds: the base seed of the draws; a retry draws the same
+    fix_round_usd: float | None = Field(default=None, gt=0)  # None: the fix round's configured cap
     fix_memory: Literal["on", "off"] = "on"  # approved fixes kept locally; off without the model
     scene_dressing: Literal["off", "luna"] = "off"  # off: the scene has no props, no model call
     usage_dashboard: Literal["on", "off"] = "off"  # on: GET /usage reads the calls table; private

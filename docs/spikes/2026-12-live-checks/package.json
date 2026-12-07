@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "dependencies": {
+    "playwright": "1.65.2",
+    "pyodide": "314.0.8"
+  }
+}

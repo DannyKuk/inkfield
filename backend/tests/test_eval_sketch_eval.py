@@ -150,6 +150,25 @@ def test_the_log_gets_valid_lines_with_the_bar_on_the_jev_arm_only(
     assert {r["cost_usd"] for r in jev_rows if r["metric"] == "jev_requests"} == {0.0}
 
 
+def test_every_line_of_a_case_that_sent_a_request_is_live_even_at_no_cost(
+    tmp_path: Path, digital: ev.CaseResult
+) -> None:
+    sent_arms = [replace(a, requests=int(a.arm == ev.JEV), cost_usd=0.0) for a in digital.arms]
+    sent = replace(digital, case=replace(digital.case, id="sent"), arms=sent_arms)
+    path = tmp_path / "log.jsonl"
+    log = ev.Logger("test-run", "cmd", path, "abc1234")
+    ev.log_case(log, digital)
+    ev.log_case(log, sent)
+    rows = read_results(path)
+    modes = {c: {r["mode"] for r in rows if r["case"] == c} for c in ("digital-sketch", "sent")}
+    assert modes == {"digital-sketch": {"replay"}, "sent": {"live"}}
+    assert {r["arm"] for r in rows if r["case"] == "sent"} == {ev.CODE, ev.JEV}  # code lines too
+    ev.log_sets(log, [digital])
+    ev.log_sets(log, [sent])
+    sets = [r["mode"] for r in read_results(path) if r["case"] == "set:generated"]
+    assert set(sets[: len(sets) // 2]) == {"replay"} and set(sets[len(sets) // 2 :]) == {"live"}
+
+
 def test_a_mistake_the_count_check_stops_is_counted_in_the_set(tmp_path: Path) -> None:
     stopped = ev.ArmResult(
         ev.JEV, skipped="count check failed", count_failure=True, letter_mistake=True, caught=True

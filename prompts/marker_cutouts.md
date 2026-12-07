@@ -2,6 +2,7 @@
 name: marker_cutouts
 version: "1"
 model: typesafe/jev-1.14
+purpose: "Reads the spawn and objective markers from small cutouts of the sketch."
 ---
 ## intro
 Small cutouts from a hand-drawn game map. Each cutout is labelled before its image.

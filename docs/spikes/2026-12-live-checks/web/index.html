@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<body>
+<script type="module">
+// First load in a browser: Pyodide + numpy/scipy/pydantic + app source, then one check and a few drags.
+const base = new URLSearchParams(location.search).get("base");
+const t0 = performance.now();
+const marks = {};
+const mark = (k) => (marks[k] = Math.round(performance.now() - t0));
+try {
+  const { loadPyodide } = await import(base + "pyodide.mjs");
+  const py = await loadPyodide({ indexURL: base });
+  mark("pyodide_ready");
+  await py.loadPackage(["numpy", "scipy", "pydantic"], { messageCallback: () => {} });
+  mark("packages_ready");
+  const [zip, layouts, bench] = await Promise.all([
+    fetch("appsrc.zip").then((r) => r.arrayBuffer()),
+    fetch("layouts.json").then((r) => r.text()),
+    fetch("bench.py").then((r) => r.text()),
+  ]);
+  py.unpackArchive(zip, "zip", { extractDir: "/home/pyodide" });
+  py.FS.writeFile("/home/pyodide/bench.py", bench);
+  py.runPython(`import sys; sys.path[:0] = ["/home/pyodide/backend", "/home/pyodide"]
+from app.rules.base import load_rules; load_rules()`);
+  mark("rules_imported");
+  py.globals.set("layouts_json", layouts);
+  const firstCheck = py.runPython(`import bench, json, time
+d = json.loads(layouts_json)
+t = time.perf_counter(); r = bench._rules(d["paper-sketch"]); first = time.perf_counter() - t
+drags = []
+for key, dx, dy in bench.DRAGS:
+    t = time.perf_counter(); bench._rules(bench._moved(d["paper-sketch"], key, dx, dy)); drags.append(time.perf_counter() - t)
+json.dumps({"first_ms": first * 1000, "drag_ms": [x * 1000 for x in drags], "passed": [x["passed"] for x in r]})`);
+  mark("first_check_done");
+  window.result = { marks, check: JSON.parse(firstCheck) };
+} catch (e) {
+  window.result = { error: String(e), marks };
+}
+</script>
+</body>
+</html>

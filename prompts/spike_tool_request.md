@@ -2,6 +2,7 @@
 name: spike_tool_request
 version: "1"
 model: openai/gpt-6-luna
+purpose: "Spike: asks for three fixes after testing them with the rule tool."
 ---
 Round: {round_name}. Allowed changes this round: {allowed}.
 

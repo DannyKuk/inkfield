@@ -36,6 +36,7 @@ class Prompt:
     version: str
     model: str  # the model this prompt was tuned for
     template: str
+    purpose: str = ""  # one line for docs/prompts.md; not in the content hash
 
     @property
     def placeholders(self) -> set[str]:
@@ -89,7 +90,10 @@ def parse_prompt(text: str, source: str = "<string>") -> Prompt:
         raise PromptError(f"{source}: name {meta['name']!r} must match {NAME.pattern}")
     template = parts[2].strip() + "\n"
     _check_template(template, source)
-    return Prompt(meta["name"], meta["version"], meta["model"], template)
+    purpose = meta.get("purpose", "")
+    if not isinstance(purpose, str):
+        raise PromptError(f"{source}: 'purpose' must be a string")
+    return Prompt(meta["name"], meta["version"], meta["model"], template, purpose.strip())
 
 
 def load_prompt(name: str, prompts_dir: Path = PROMPTS_DIR) -> Prompt:

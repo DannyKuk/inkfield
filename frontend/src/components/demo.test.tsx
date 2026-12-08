@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { RunEvent } from "@/lib/api";
-import { DEMO_LOCK, OTHER_CHOICE, type DemoIndex, type DemoPath, type DemoStep } from "@/lib/demo";
+import { DEMO_LOCK, type DemoIndex, type DemoPath, type DemoStep } from "@/lib/demo";
+import { OTHER_CHOICE } from "@/lib/demo-choice";
 import { forgetDemoFiles } from "@/lib/demo-api";
 import fixture from "@/lib/fix-round.fixture.json";
 import { DemoClosedPage } from "./demo-start-page";
@@ -118,7 +119,7 @@ test("the demo start page lists the saved sketches to step through and has no wa
   render(<StartPage />);
   const open = await screen.findByRole("link", { name: "Step through the paper sketch" });
   expect(open).toHaveAttribute("href", "/runs/paper");
-  expect(screen.getByText(/Fix round 1 offers 3 choices/)).toBeInTheDocument();
+  expect(screen.getByText(/Fix round 1: 2 cards or Skip/)).toBeInTheDocument();
   expect(screen.getByText("This is a demo.")).toBeInTheDocument();
   for (const name of [/upload/i, /choose photo/i, /draw a map/i, /sample/i]) {
     expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();

@@ -92,6 +92,7 @@ export function ThreePanel({
   pickedRule = null,
   onPickRule,
   preview = null,
+  sceneFirst = false,
 }: {
   runId: string;
   events: readonly RunEvent[];
@@ -100,6 +101,8 @@ export function ThreePanel({
   onPickRule?: (id: number) => void;
   /** A fix card's After layout to show on the ink model instead of the map as it is. */
   preview?: ModelPreview | null;
+  /** Shows the themed scene, not the ink model, once it is built. */
+  sceneFirst?: boolean;
 }) {
   const timeline = deriveTimeline(events);
   const stage = timeline.stages.find((s) => s.key === "scene")?.status;
@@ -202,6 +205,7 @@ export function ThreePanel({
             </>
           }
           interrupt={questions}
+          sceneFirst={sceneFirst}
         />
       </SceneErrorBoundary>
     ) : (

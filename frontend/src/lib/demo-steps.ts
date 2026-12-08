@@ -1,4 +1,5 @@
-import { branchIndex, stepQuestion, type DemoChoice, type DemoPath, type DemoSketch } from "@/lib/demo";
+import { branchIndex, stepQuestion, type DemoPath, type DemoSketch } from "@/lib/demo";
+import type { DemoChoice } from "@/lib/demo-choice";
 
 /** Where the visitor is: the round-1 choice (null before it) and the step on that choice's path. */
 export interface DemoPlace {

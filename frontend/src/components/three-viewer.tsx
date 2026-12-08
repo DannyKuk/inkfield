@@ -144,6 +144,7 @@ export default function ThreeViewer({
   onPickRule,
   notice = null,
   interrupt,
+  sceneFirst = false,
 }: {
   runId: string;
   /** The themed scenes; null until the scene stage has built them for this layout. */
@@ -164,8 +165,15 @@ export default function ThreeViewer({
   notice?: ReactNode;
   /** Leaves fullscreen whenever it changes, so a question that opens can be seen. */
   interrupt?: unknown;
+  /** Switches to the scene's first theme once it is there, e.g. at the end of a demo path. */
+  sceneFirst?: boolean;
 }) {
   const [look, setLook] = useState(INK);
+  const [themedFor, setThemedFor] = useState<Scene | null>(null);
+  if (sceneFirst && scene && themedFor !== scene) {
+    setThemedFor(scene);
+    setLook(scene.theme);
+  }
   const [before, setBefore] = useState<string | null>(null); // stays on screen while the next look loads
   const [mode, setMode] = useState<ViewMode>("orbit");
   const [locked, setLocked] = useState(false);

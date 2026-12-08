@@ -18,7 +18,8 @@ import type { ModelPreview } from "@/lib/card-preview";
 import { RuleLightProvider } from "@/lib/rule-light";
 import { WalkerProvider } from "@/lib/walker";
 import { createApi, type FixRoundQuestion, type OpeningsQuestion } from "@/lib/api";
-import { DEMO_LOCK, DemoChoiceContext, isDemo, type DemoChoice } from "@/lib/demo";
+import { DEMO_LOCK, isDemo } from "@/lib/demo";
+import { DemoChoiceContext, type DemoChoice } from "@/lib/demo-choice";
 import { editLock } from "@/lib/editor/edit-lock";
 import { deriveFixRound } from "@/lib/fix-progress";
 import { hasCards, normalizeQuestion } from "@/lib/question";
@@ -153,6 +154,7 @@ export function RunView({ runId, demo }: { runId: string; demo?: RunDemo }) {
             pickedRule={pickedRule}
             onPickRule={pickRule}
             preview={keptNow?.preview ?? (roundQuestion && dialogShown ? preview : null)}
+            sceneFirst={!!demo}
           />
           )
         }

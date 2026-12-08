@@ -31,7 +31,7 @@ import {
   ruleTip,
   type RuleInfo,
 } from "@/lib/fix-round";
-import { DemoChoiceContext, OTHER_CHOICE } from "@/lib/demo";
+import { DemoChoiceContext, OTHER_CHOICE } from "@/lib/demo-choice";
 import { FENCE_ALL } from "@/lib/round-history";
 import { cn } from "@/lib/utils";
 

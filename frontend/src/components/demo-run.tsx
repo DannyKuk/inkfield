@@ -7,7 +7,7 @@ import { RunView } from "@/components/run-view";
 import { SiteHeader } from "@/components/site-header";
 import { Sheet } from "@/components/sheet";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { branchIndex, choiceLabel, stepText, type DemoPath, type DemoSketch } from "@/lib/demo";
+import { branchIndex, cardsText, choiceLabel, stepText, type DemoPath, type DemoSketch } from "@/lib/demo";
 import { announceDemoStep, loadDemoIndex, loadDemoPath, showDemoStep } from "@/lib/demo-api";
 import { afterAnswer, backStep, chosenStart, demoChoice, nextStep, shownPlace, type DemoPlace } from "@/lib/demo-steps";
 import { cn } from "@/lib/utils";
@@ -183,7 +183,7 @@ function DemoEnd({
     <Sheet title="The end of this path" meta={choiceLabel(path, path.choice)} className="w-full">
       <div className="flex flex-col gap-3 p-3.5 text-sm">
         <p>
-          Round 1 had {sketch.paths.length} choices. Each one ends in its own scene.
+          Round 1 had {cardsText(sketch.paths.length - 1)} and Skip. Each choice ends in its own scene.
         </p>
         <ul className="flex flex-wrap gap-2">
           {sketch.paths.map((choice) => (

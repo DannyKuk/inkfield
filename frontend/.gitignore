@@ -42,3 +42,6 @@ next-env.d.ts
 
 # written by `next dev`
 AGENTS.md
+
+# the demo seed, linked in for `next dev`; the demo image copies it
+/public/demo

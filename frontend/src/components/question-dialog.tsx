@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { FixRoundQuestion, OpeningsQuestion, Question } from "@/lib/api";
 import type { ModelPreview } from "@/lib/card-preview";
-import { DemoChoiceContext, otherAnswerNote } from "@/lib/demo";
+import { DemoChoiceContext, otherAnswerNote } from "@/lib/demo-choice";
 import {
   areaOf,
   candidates,

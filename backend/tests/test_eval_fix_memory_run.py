@@ -10,6 +10,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.agent.runs import RunStatus
+from app.evals.results import validate_result
 from app.fixes.actions import parse_actions
 from app.fixes.propose import _budget_reason
 from app.llm.recording import RecordingLeak
@@ -201,6 +202,28 @@ def test_the_table_names_each_run_the_means_and_what_was_paid():
     assert "| x-near-a | off | 1 | stopped: no recording |" in table
     assert "| no-cover-b | off | 1 of 1 | 4 | $0.0100 | 1 | 0 |" in table
     assert "| no-cover-b | on | 0 of 1 |" in table
+
+
+def test_the_log_gets_a_row_per_measure_and_run_and_a_stopped_row_for_a_run_cut_short():
+    good = ev.summarise(
+        "no-cover-b", "off", 1, run_of(step(0, SHARES), step(1, FAIR, requests=4, cost_usd=0.01)),
+        tally_with({1: note_of(fake_round())}, "a"), "a",
+    )  # fmt: skip
+    replayed = {**good, "arm": "on", "live_usd": 0.0}
+    paid = {**good, "live_usd": 0.0123}
+    cut = ev.incomplete("x-near-a", "off", 1, "no recording", None)
+    rows = ev.log_rows({"runs": [paid, replayed, cut]}, "fix-memory-x", "abc12345")
+    assert [(r["metric"], r["mode"]) for r in rows] == [
+        ("rounds_to_goal", "live"), ("requests", "live"), ("refusals", "live"),
+        ("rounds_to_goal", "replay"), ("requests", "replay"), ("refusals", "replay"),
+        ("stopped", "replay"),
+    ]  # fmt: skip
+    assert rows[0]["cost_usd"] == 0.0123 and rows[3]["cost_usd"] is None
+    assert rows[0]["arm"] == "openai/gpt-6-luna, memory off" and rows[0]["case"] == "no_cover_on_b"
+    assert rows[0]["run_id"] == "fix-memory-x-no_cover_on_b-off-1" and rows[-1]["passed"] is False
+    assert rows[0]["passed"] is True and rows[0]["value"] == 1
+    for row in rows:
+        validate_result(row)
 
 
 # -- the order of the runs ---------------------------------------------------------------------

@@ -6,10 +6,12 @@ with `MODEL_MODE=record ... run --live`, under a spend cap. Arguments: `--help`.
 """
 
 import argparse
+import datetime
 import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -23,6 +25,7 @@ from typing import Any
 import httpx
 
 from app.agent import fix_stage, scene_stage
+from app.evals.results import append_result, default_run_id
 from app.fixes.outcome import FAR_POINTS
 from app.fixes.propose import BUDGET_STOP, MAX_OUTPUT_TOKENS, ROUND_BUDGET_USD
 from app.fixes.rank import gap as play_gap
@@ -45,6 +48,7 @@ EVAL_DIR = FIXTURES / "memory_eval"  # outside fixtures/recorded: the tests neve
 GAMES = EVAL_DIR / "bot_games.json"  # the variants' bot games, apart from the tests' fixture
 SEEDS = ("paper", "no-cover-a", "x-near-b")  # the recorded runs; their counts come from the replay
 VARIANTS = {"no-cover-b": "no-cover-a", "x-near-a": "x-near-b"}  # variant -> original
+CASES = {"no-cover-b": "no_cover_on_b", "x-near-a": "x_near_a"}  # the log's names
 ARMS = ("off", "on")  # off first: the on arm replays what the two arms share
 NEVER = 5  # rounds to the goal when it is never met
 CAP_USD = 0.25
@@ -655,6 +659,42 @@ def markdown(result: Mapping[str, Any]) -> str:
     return "\n".join(rows) + "\n"
 
 
+def log_rows(result: Mapping[str, Any], run_id: str, sha: str) -> list[dict[str, Any]]:
+    """One row per measure and run; a run that did not finish gets one `stopped` row."""
+    rows: list[dict[str, Any]] = []
+    for r in result["runs"]:
+        live = r.get("live_usd", 0.0) > 0
+        case = CASES[r["map"]]
+        base = {
+            "date": datetime.date.today().isoformat(),
+            "commit": sha,
+            "eval": "fix-memory",
+            "run_id": f"{run_id}-{case}-{r['arm']}-{r['repeat']}",
+            "arm": f"{LUNA}, memory {r['arm']}",
+            "provider": "openrouter",
+            "case": case,
+            "command": "cd backend && uv run python -m tests.eval_fix_memory run",
+            "mode": "live" if live else "replay",
+        }
+        if not r["valid"]:
+            rows.append({**base, "metric": "stopped", "value": 1, "unit": "runs", "passed": False})
+            continue
+        goal = r["rounds_to_goal"]
+        rows += [
+            {**base, "metric": "rounds_to_goal", "value": goal, "unit": "rounds",
+             "pass_bar": "goal met within 4 rounds (never = 5)", "passed": goal < NEVER,
+             "cost_usd": r["live_usd"] if live else None},
+            {**base, "metric": "requests", "value": r["requests"], "unit": "requests"},
+            {**base, "metric": "refusals", "value": r["refusals"], "unit": "refusals"},
+        ]  # fmt: skip
+    return rows
+
+
+def sha_of_head() -> str:
+    cmd = ["git", "rev-parse", "--short=8", "HEAD"]
+    return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout.strip()
+
+
 def write_results(result: Mapping[str, Any], out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     (out / "results.json").write_text(json.dumps(result, indent=2) + "\n")
@@ -707,6 +747,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--out", type=Path, help="results folder (default: the eval folder if live)"
     )
+    parser.add_argument("--no-log", action="store_true", help="do not append to the results log")
     args = parser.parse_args(argv)
     _real_embedder(None)
     work = args.work_dir or Path(tempfile.mkdtemp(prefix="fix-memory-eval-"))
@@ -723,6 +764,10 @@ def main(argv: list[str] | None = None) -> int:
     out = args.out or (EVAL_DIR if args.live else work)
     result = run_eval(store, args.recordings, args.repeats, args.live, args.cap, None, say, out)
     write_results(result, out)
+    if not args.no_log:
+        run_id, sha = default_run_id("fix-memory"), sha_of_head()
+        for row in log_rows(result, run_id, sha):
+            append_result(row)
     print(markdown(result))
     print(
         f"paid ${result['paid_total_usd']:.6f} in all invocations, "

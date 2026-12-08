@@ -31,10 +31,10 @@ More: [fix agent comparison](2026-12-07-fix-agent.md), [Qwen 4 write-up](2026-12
 
 ## fix-agent-edge
 - On the 3 fair maps no model, random included, touched a map that already meets the goal (no round, no request): 9 of 9 runs each (a run is a whole fix session on one map: up to 4 rounds, many requests, and the bots play every proposal; not one API call). That tests the pipeline, not the models.
-- On the two-problem and wall-only maps the models tie: Haiku 7 of 9 and 5 of 6, Luna and Sol 8 of 9 and 6 of 6, against random 1 of 9 and 1 of 6. A tie means 3 runs a map are too few to tell them apart, not proof they are equal. The one gap, `hard-spawns-close` (Sol 3 of 3, the others 0 of 3), is one map and 3 runs.
+- On the two-problem and wall-only maps the models tie: Haiku and Qwen 4 7 of 9 and 5 of 6, Luna and Sol 8 of 9 and 6 of 6, against random 1 of 9 and 1 of 6. A tie means 3 runs a map are too few to tell them apart, not proof they are equal. The one gap, `hard-spawns-close` (Sol 3 of 3, the others 0 of 3), is one map and 3 runs.
 - `too-small-box` is very likely impossible with the allowed changes (evidence, not proof). No model fixed it, and each used all 4 rounds and real money trying.
 - Requests over the 30 runs a model: Haiku 339, Luna 643, Sol 537 (Qwen 4 632). Sol costs 7 to 8 times as much per paid run. 10 repeats per map would be about 3 times the time and spend, so more runs were not done before the deadline.
-- Qwen 4: pending.
+- Qwen 4 (local) matches Haiku on every edge map (7 of 9, 5 of 6, 0 of 3 on `hard-spawns-close`), so it ties with the paid models at 3 runs a map. It costs $0 in fees but is slow on the user's PC: about 10 minutes a run against 4 for Haiku, and 21 paid runs took about 4 hours.
 More: [edge-map write-up](2026-12-07-fix-agent-edge.md)
 
 ## fix-agent-screening

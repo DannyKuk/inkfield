@@ -96,11 +96,27 @@ def test_env_example_matches_settings() -> None:
 
     root = ENV_FILE.parent
     lines = (root / ".env.example").read_text().splitlines()
-    keys = {m[1] for line in lines if (m := re.match(r"#?\s*([A-Z][A-Z0-9_]*)=", line))}
     live = {line.split("=")[0] for line in lines if re.match(r"[A-Z][A-Z0-9_]*=", line)}
-    docker = {k for k in keys if k.startswith("DOCKER_")}
     assert live == {"OPENROUTER_API_KEY"}  # the one required key; the rest is commented out
-    assert keys - docker <= set(ENV_NAMES) | {"DATA_DIR", "CORS_ORIGINS"}
+    shown = {}  # name -> value of each `# KEY=value` line, without its trailing `# note`
+    for line in lines:
+        if m := re.match(r"#\s*([A-Z][A-Z0-9_]*)=(.*?)\s*(#.*)?$", line):
+            shown[m[1]] = m[2]
+    fields = {name.upper(): field for name, field in Settings.model_fields.items()}
+    compose = (root / "docker-compose.yml").read_text()
+    for name, value in shown.items():
+        if name.startswith("DOCKER_"):  # the compose file's own default for the variable
+            assert re.search(rf"\$\{{{name}:-{re.escape(value)}\}}", compose), name
+            continue
+        field = fields[name]  # a name Settings does not have fails here
+        if value == "":
+            assert field.default is None or field.default_factory is not None, name
+        elif field.default is False or field.default is True:
+            assert field.default == (value == "true"), name
+        elif isinstance(field.default, float):
+            assert field.default == float(value), name
+        else:
+            assert str(field.default) == value, name
     s = Settings(_env_file=root / ".env.example")
     assert s == Settings(_env_file=None)
 

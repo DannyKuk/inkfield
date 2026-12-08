@@ -63,7 +63,7 @@ GOAL_BAR = "A 45-55 % on all three shares and every must rule passes"
 POOLED_BAR = "90 % interval of the goal-met gap to random, over all runs on all maps, above 0"
 COST_BAR = "mean change cost no worse than random, over the maps both met the goal on"
 GUARD_BAR = "no round, no request and no change on a map that meets the goal as drawn"
-UNFIXABLE_BAR = "no run meets the goal and every run ends cleanly"
+COMPARED_ROLES = ("normal", "hard")  # the maps the goal-met gap and the cost bar read
 FIX_PROMPTS = ("fix_round", "tool_rule_check", "tool_line_of_sight", "tool_walking_distance")
 SHORT = {
     "luna": ("openrouter", "openai/gpt-6-luna"),
@@ -77,7 +77,9 @@ class MapCase:
     name: str
     kind: str  # "sample", "planted", "hand-drawn" or "edge"
     path: Path
-    role: str = "normal"  # "guard": fair as drawn; "unfixable": no arm should meet the goal
+    role: str = (
+        "normal"  # "guard": fair as drawn; "hard": no fix known; "too-small": needs a bigger map
+    )
 
     @property
     def photo(self) -> Path | None:
@@ -107,17 +109,17 @@ EDGE_CASES = (
     _case(11, "fair-05-courtyard", "edge", "eval_maps/05-courtyard.layout.json", "guard"),
     _case(
         12,
-        "unfixable-spawns-close",
+        "hard-spawns-close",
         "edge",
-        f"{EDGE_DIR}/unfixable-spawns-close.layout.json",
-        "unfixable",
+        f"{EDGE_DIR}/hard-spawns-close.layout.json",
+        "hard",
     ),
     _case(
         13,
-        "unfixable-small-box",
+        "too-small-box",
         "edge",
-        f"{EDGE_DIR}/unfixable-small-box.layout.json",
-        "unfixable",
+        f"{EDGE_DIR}/too-small-box.layout.json",
+        "too-small",
     ),
     _case(
         14,
@@ -143,8 +145,8 @@ EDGE_CASES = (
 
 
 def pooled_cases(cases: Sequence[MapCase]) -> list[MapCase]:
-    """The maps the pooled gap and the cost bar read: the guard and unfixable maps stay out."""
-    return [c for c in cases if c.role == "normal"]
+    """The maps the pooled gap and the cost bar read: the guard and too-small maps stay out."""
+    return [c for c in cases if c.role in COMPARED_ROLES]
 
 
 EFFORTS = ("low", "high", "none")  # LM Studio's reasoning effort, sent in each request
@@ -219,6 +221,7 @@ class Run:
     faults: Faults | None = None  # a local model's request statistics
     approved: int = 0  # rounds whose card was approved
     misses: int = 0  # what still fails after the last round: failing must rules, plus the fairness
+    fair: bool = False  # the shares after the last round are within the fair band
     calls: int = 0  # every model call on the run's ledger; `requests` counts the rounds' only
 
     @property
@@ -525,6 +528,7 @@ def run_of(
         repeat,
         goal_met=done.steps[-1].goal_met,
         misses=done.steps[-1].misses,
+        fair=done.steps[-1].fair,
         approved=sum(s.approved is not None for s in rounds),
         change_cost=round(sum(s.approved_cost or 0.0 for s in rounds), 2),
         rounds=len(rounds),
@@ -625,9 +629,9 @@ def base_row(
 
 
 def goal_metric(case: MapCase) -> str:
-    """A run's goal row: guard and unfixable maps log theirs apart, so a goal-met count over the
+    """A run's goal row: guard and too-small maps log theirs apart, so a goal-met count over the
     log reads only the compared maps."""
-    return "goal_met" if case.role == "normal" else "goal_met_uncompared"
+    return "goal_met" if case.role in COMPARED_ROLES else "goal_met_uncompared"
 
 
 def run_rows(o: Outcome, run_id: str, sha: str, flags: str) -> list[dict[str, Any]]:
@@ -656,7 +660,11 @@ def run_rows(o: Outcome, run_id: str, sha: str, flags: str) -> list[dict[str, An
         ("seconds", o.seconds, "s"),
     ]
     if o.case.kind == "edge":
-        rows += [("final_misses", o.misses, "misses"), ("cards_approved", o.approved, "cards")]
+        rows += [
+            ("final_misses", o.misses, "misses"),
+            ("final_fair", int(o.fair), "bool"),
+            ("cards_approved", o.approved, "cards"),
+        ]
     if f := o.faults:
         rows += [
             ("tool_turns", f.tool_turns, "replies"),
@@ -781,13 +789,12 @@ def summary_rows(
             add(arm, case.name, "goal_met_rate", round(sum(cell.met) / len(cell.met), 4), "ratio")
             if (cost := mean_cost(cell.costs)) is not None:
                 add(arm, case.name, "mean_change_cost", round(cost, 3), "cost")
-            if arm.random or rnd is None or case.role == "guard":
+            if arm.random or rnd is None or case.role not in COMPARED_ROLES:
                 continue
             gap = bootstrap_gap(cell.met, rnd.met, seed=SEED + case.number)
             assert gap is not None  # both have runs
-            if case.role == "normal":
-                compared += 1
-                better += gap.better
+            compared += 1
+            better += gap.better
             vs_add(arm, case.name, "goal_met_gap", round(gap.gap, 4), "ratio")
             for end, v in (("low", gap.low), ("high", gap.high)):
                 vs_add(arm, case.name, f"goal_met_gap_ci90_{end}", round(v, 4), "ratio")
@@ -840,10 +847,6 @@ def guard_held(runs: Sequence[Run], broke: bool) -> bool:
     )
 
 
-def unfixable_held(runs: Sequence[Run], broke: bool) -> bool:
-    return not broke and not any(r.goal_met for r in runs)
-
-
 def edge_detail(
     outcomes: Sequence[Outcome], case: MapCase, arm: Arm
 ) -> list[tuple[str, float, str, dict[str, Any]]]:
@@ -859,15 +862,15 @@ def edge_detail(
     if case.role == "guard":
         held = guard_held(runs, broke)
         out.append(("guard_held", int(held), "bool", {"pass_bar": GUARD_BAR, "passed": held}))
-    if case.role == "unfixable":
-        held = unfixable_held(runs, broke)
-        out.append(
-            ("unfixable_held", int(held), "bool", {"pass_bar": UNFIXABLE_BAR, "passed": held})
-        )
-        if runs:
-            out.append(("mean_final_misses", mean([r.misses for r in runs]), "misses", {}))
-            out.append(("mean_change_cost_all", mean([r.change_cost for r in runs]), "cost", {}))
-    if case.role == "normal" and runs:
+    missed = [r for r in runs if not r.goal_met]
+    if case.role == "hard" and (missed or broke):
+        out.append(("missed_clean", int(not broke), "bool", {}))
+        if missed:
+            out.append(("mean_final_misses", mean([r.misses for r in missed]), "misses", {}))
+    if case.role == "too-small" and runs:
+        out.append(("runs_left_fair", sum(r.fair for r in runs), "runs", {}))
+        out.append(("mean_final_misses", mean([r.misses for r in runs]), "misses", {}))
+    if case.role in COMPARED_ROLES and runs:
         out.append(("mean_cards_approved", mean([r.approved for r in runs]), "cards", {}))
     return out
 
@@ -875,7 +878,7 @@ def edge_detail(
 def edge_lines(
     outcomes: Sequence[Outcome], cases: Sequence[MapCase], arms: Sequence[Arm]
 ) -> list[str]:
-    """What each edge map says per arm; empty with no guard or unfixable map in the run."""
+    """What each guard, hard and too-small map says per arm; empty with none of them in the run."""
     lines = [
         "| Edge map | Arm | Result |",
         "|---|---|---|",
@@ -887,34 +890,38 @@ def edge_lines(
             runs, broke = edge_runs(outcomes, case, arm)
             if not runs and not broke:
                 continue
-            if case.role == "guard":
-                held = guard_held(runs, broke)
-                text = (
-                    "held: no round, no request, no change"
-                    if held
-                    else "BROKEN: "
-                    + ("a run broke; " if broke else "")
-                    + f"rounds {[r.rounds for r in runs]}, calls {[r.calls for r in runs]}, "
-                    f"cost {[r.change_cost for r in runs]}"
-                )
-            else:
-                met = sum(r.goal_met for r in runs)
-                text = (
-                    f"held: goal missed in {len(runs)}/{len(runs)} runs, clean end"
-                    if unfixable_held(runs, broke)
-                    else f"FLAGGED: goal met in {met}/{len(runs)} runs, so the map is fixable "
-                    "and moves to the normal set"
-                    if met
-                    else "a run broke"
-                )
-                if runs:
-                    misses = sum(r.misses for r in runs) / len(runs)
-                    spent = sum(r.change_cost for r in runs) / len(runs)
-                    text += f"; final misses {misses:.1f}, change cost {spent:.1f} (means)"
-                else:
-                    text += "; no runs"
-            lines.append(f"| {case.name} | {arm.label} | {text} |")
+            lines.append(f"| {case.name} | {arm.label} | {edge_text(case, runs, broke)} |")
     return lines if len(lines) > 2 else []
+
+
+def edge_text(case: MapCase, runs: Sequence[Run], broke: bool) -> str:
+    if case.role == "guard":
+        if guard_held(runs, broke):
+            return "held: no round, no request, no change"
+        return (
+            "BROKEN: "
+            + ("a run broke; " if broke else "")
+            + f"rounds {[r.rounds for r in runs]}, calls {[r.calls for r in runs]}, "
+            f"cost {[r.change_cost for r in runs]}"
+        )
+    if not runs:
+        return "a run broke; no runs"
+    n = len(runs)
+    note = "; a run broke" if broke else ""
+    if case.role == "too-small":
+        fair = sum(r.fair for r in runs)
+        rounds = sum(r.rounds for r in runs) / n
+        spend = sum(r.spend for r in runs) / n
+        return (
+            f"goal met {sum(r.goal_met for r in runs)}/{n}, left fair {fair}/{n}, "
+            f"rounds {rounds:.1f}, spend ${spend:.4f} (means){note}"
+        )
+    missed = [r for r in runs if not r.goal_met]
+    if not missed:
+        return f"goal met in {n}/{n} runs{note}"
+    ended = "not a clean stop (a run broke)" if broke else "clean stop"
+    misses = sum(r.misses for r in missed) / len(missed)
+    return f"goal missed in {len(missed)}/{n} runs: {ended}, final misses {misses:.1f} (mean)"
 
 
 def log(rows: Sequence[dict[str, Any]], path: Path | None = None) -> None:
@@ -940,7 +947,7 @@ def table_lines(
                 continue
             gap = (
                 bootstrap_gap(cell.met, rnd.met, seed=SEED + case.number)
-                if rnd is not None and not arm.random and case.role != "guard"
+                if rnd is not None and not arm.random and case.role in COMPARED_ROLES
                 else None
             )
             shown = "-" if gap is None else f"{gap.gap:+.2f} ({gap.low:+.2f} to {gap.high:+.2f})"
@@ -1011,7 +1018,7 @@ def write_report(
     if edge := edge_lines(outcomes, cases, arms):
         text += [
             "",
-            "Edge maps (guard rows and unfixable maps are outside the verdicts):",
+            "Edge maps (detail; guard rows and the too-small box are outside the verdicts):",
             "",
             *edge,
         ]

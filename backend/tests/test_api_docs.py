@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from app.agent.runs import RunStatus
@@ -66,12 +65,18 @@ def doc_cuts() -> list[tuple[int, int]]:
 
 
 def test_every_route_is_in_the_endpoint_table() -> None:
-    routes = [r for r in create_app().routes if isinstance(r, APIRoute)]
-    assert routes
-    for route in routes:
-        path = route.path.replace("{run_id}", "{id}")
-        for method in route.methods:
-            assert f"`{method} {path}`" in DOC, f"{method} {route.path} is not in docs/api.md"
+    def shape(path: str) -> str:  # the doc names path parameters its own way
+        return re.sub(r"\{[^}]*\}", "{}", path)
+
+    # The OpenAPI schema lists routes of included routers too; /usage and /demo are always mounted
+    paths = create_app().openapi()["paths"]
+    routes = {(m.upper(), shape(p)) for p, methods in paths.items() for m in methods}
+    assert len(routes) > 10
+    documented = {
+        (method, shape(path)) for method, path in re.findall(r"^\| `([A-Z]+) (/\S*)`", DOC, re.M)
+    }
+    missing = sorted(routes - documented)
+    assert not missing, f"not in the endpoint table of docs/api.md: {missing}"
 
 
 def test_every_run_field_and_status_is_in_the_doc() -> None:

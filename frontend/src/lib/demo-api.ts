@@ -1,5 +1,5 @@
 import { ApiError, type Api, type LayoutCheck, type RunEvent } from "@/lib/api";
-import { DEMO_ROOT, stepRun, type DemoIndex, type DemoPath } from "@/lib/demo";
+import { DEMO_ROOT, stepRun, type DemoIndex, type DemoPath, type DemoSketch } from "@/lib/demo";
 
 /** What a demo run shows now: one step of one saved path. */
 interface View {
@@ -58,11 +58,13 @@ export function loadDemoIndex(): Promise<DemoIndex> {
   return index;
 }
 
-export function loadDemoPath(sketch: string, choice: string): Promise<DemoPath> {
-  const key = `${sketch}/${choice}`;
+export function loadDemoPath(sketch: DemoSketch, choice: string): Promise<DemoPath> {
+  const key = `${sketch.id}/${choice}`;
   let found = paths.get(key);
   if (!found) {
-    found = json<DemoPath>(`${DEMO_ROOT}/${encodeURIComponent(sketch)}/${encodeURIComponent(choice)}.json`).then(withCardLayouts);
+    found = json<DemoPath>(`${DEMO_ROOT}/${encodeURIComponent(sketch.id)}/${encodeURIComponent(choice)}.json`)
+      .then((path) => ({ ...path, branch_round: sketch.branch_round }))
+      .then(withCardLayouts);
     found.catch(() => paths.delete(key));
     paths.set(key, found);
   }

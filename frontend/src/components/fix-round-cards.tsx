@@ -448,7 +448,7 @@ function OptionCard({
   onPoint: (event: CardEvent) => void;
   /** Hides the dialog and keeps this card's After on the model; absent outside a dialog. */
   onShowOnMap?: () => void;
-  /** In the demo after round 1: the saved path's card, or one only the full app follows. */
+  /** In the demo after the branch round: the saved path's card, or one only the full app follows. */
   demo?: "saved" | "other" | null;
 }) {
   const [view, setView] = useState<"before" | "after">("after");

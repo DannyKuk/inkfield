@@ -47,7 +47,7 @@ export interface DemoStep {
 
 type Barriers = NonNullable<LayoutCheck["barriers"]>;
 
-/** One saved run from the photo to the scene, for one fix-round-1 choice. */
+/** One saved run from the photo to the scene, for one choice in the branch round. */
 export interface DemoPath {
   sketch: string;
   choice: string;
@@ -64,6 +64,8 @@ export interface DemoPath {
   barriers: Record<string, Record<string, Barriers>>;
   scene: Scene;
   left_out: LeftOutInk[];
+  /** The fix round where the visitor chooses; set on load from the sketch's index entry. */
+  branch_round: number;
 }
 
 export interface DemoSketch {
@@ -72,20 +74,22 @@ export interface DemoSketch {
   note: string;
   /** The photo as uploaded, for the start page. */
   photo: string;
-  /** Round 1's choices in card order, skip last. */
+  /** The branch round's choices in card order, skip last. */
   choices: string[];
   /** The choices that have a saved path. */
   paths: string[];
+  /** The fix round where the visitor chooses: the first one with a card. */
+  branch_round: number;
 }
 
 export interface DemoIndex {
   sketches: DemoSketch[];
 }
 
-/** What round 1 offers a sketch's visitor, in a line. */
-export function roundOneText(cards: number): string {
-  if (cards === 0) return "Fix round 1 finds no safe change, so Skip is its only way on.";
-  return `Fix round 1: ${cards} ${cards === 1 ? "card" : "cards"} or Skip, each with its own saved result.`;
+/** What the branch round offers a sketch's visitor, in a line. */
+export function branchText(round: number, cards: number): string {
+  if (cards === 0) return `Fix round ${round} finds no safe change, so Skip is its only way on.`;
+  return `Fix round ${round}: ${cards} ${cards === 1 ? "card" : "cards"} or Skip, each with its own saved result.`;
 }
 
 /** The question a step shows, if it is a question step. */
@@ -96,11 +100,11 @@ export function stepQuestion(path: DemoPath, index: number): Question | null {
   return event?.event === "question" ? event.data : null;
 }
 
-/** The step where the visitor picks the path: fix round 1's question. */
+/** The step where the visitor picks the path: the branch round's question. */
 export function branchIndex(path: DemoPath): number {
   const found = path.steps.findIndex((_, i) => {
     const question = stepQuestion(path, i);
-    return question?.kind === "fix_round" && question.round === 1;
+    return question?.kind === "fix_round" && question.round === path.branch_round;
   });
   return found < 0 ? path.steps.length - 1 : found;
 }
@@ -123,18 +127,18 @@ export function stepRun(path: DemoPath, index: number): Run {
   };
 }
 
-/** The round-1 question of a path. */
-export function roundOne(path: DemoPath): FixRoundQuestion | null {
+/** The branch round's question of a path. */
+export function branchQuestion(path: DemoPath): FixRoundQuestion | null {
   const question = stepQuestion(path, branchIndex(path));
   return question?.kind === "fix_round" ? (question as FixRoundQuestion) : null;
 }
 
-/** A round-1 choice in words, e.g. "Card 1: Move spawn A ..." or "Skip round 1". */
+/** A branch-round choice in words, e.g. "Card 1: Move spawn A ..." or "Skip round 2". */
 export function choiceLabel(path: DemoPath, choice: string): string {
-  const question = roundOne(path);
+  const question = branchQuestion(path);
   const at = question?.options.findIndex((o) => o.id === choice) ?? -1;
   if (question && at >= 0) return `Card ${at + 1}: ${question.options[at].label}`;
-  return "Skip round 1";
+  return `Skip round ${path.branch_round}`;
 }
 
 const pct = (rate: number | null | undefined) => (rate == null ? "not measured" : `${(rate * 100).toFixed(1)}%`);
@@ -203,13 +207,19 @@ export function stepText(path: DemoPath, index: number): { title: string; text: 
     case "question":
       if (question?.kind === "fix_round") {
         const q = question as FixRoundQuestion;
-        if (index === branchIndex(path)) {
-          if (!q.options.length) {
-            return { title: `Fix round 1 of ${q.rounds}: no safe change`, text: "Nothing this round may change makes the map better, so Skip goes on." };
-          }
-          return { title: `Fix round 1 of ${q.rounds}: your choice`, text: "Approve a card or skip. Each choice leads to its own saved result." };
+        const branch = branchIndex(path);
+        const none = !q.options.length;
+        const noSafe = "Nothing this round may change makes the map better, so Skip goes on.";
+        if (index === branch) {
+          if (none) return { title: `Fix round ${q.round} of ${q.rounds}: no safe change`, text: noSafe };
+          return { title: `Fix round ${q.round} of ${q.rounds}: your choice`, text: "Approve a card or skip. Each choice leads to its own saved result." };
         }
         const skip = step.answer === q.skip;
+        if (index < branch) {
+          const later = `You choose in round ${path.branch_round}.`;
+          if (none) return { title: `Fix round ${q.round} of ${q.rounds}: no safe change`, text: `${noSafe} ${later}` };
+          return { title: `Fix round ${q.round} of ${q.rounds}`, text: `The saved run ${skip ? "skips this round" : "approves the marked card"}. ${later}` };
+        }
         return {
           title: `Fix round ${q.round} of ${q.rounds}`,
           text: skip ? "The saved path skips this round." : "From here the demo follows one saved path: approve the marked card.",

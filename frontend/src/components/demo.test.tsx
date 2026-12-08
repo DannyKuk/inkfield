@@ -26,7 +26,7 @@ const layout = {
 };
 const CHOICES = ["move_spawn_b", "move_spawn_a", "skip"];
 const INDEX: DemoIndex = {
-  sketches: [{ id: "paper", title: "Paper sketch", note: "A map drawn in pen on paper.", photo: "/samples/paper-sketch.png", choices: CHOICES, paths: CHOICES }],
+  sketches: [{ id: "paper", title: "Paper sketch", note: "A map drawn in pen on paper.", photo: "/samples/paper-sketch.png", choices: CHOICES, paths: CHOICES, branch_round: 1 }],
 };
 
 const started = (stage: string): RunEvent => ({ event: "stage_started", data: { stage } });
@@ -91,6 +91,7 @@ function savedPath(choice: string): DemoPath {
     checks: {}, playtests: {}, rounds: {}, frames: {}, barriers: {},
     scene: { layout_version: 1, theme: "desert", themes: [{ name: "desert", glb: "", preview: "", sky: "#ffffff" }] },
     left_out: [],
+    branch_round: 1,
   };
 }
 
@@ -207,6 +208,36 @@ test("Back to fix round 1 lets the visitor choose again", async () => {
   const round1 = await screen.findByRole("dialog");
   expect(within(round1).getByText("Fix round 1 of 4: your choice")).toBeInTheDocument();
   expect(screen.getByText("step 6 of 9+")).toBeInTheDocument();
+});
+
+test("a choice whose saved run can't be loaded keeps the visitor at the branch with a message", async () => {
+  window.history.replaceState(null, "", "/runs/paper#i=5");
+  render(<DemoRun sketch="paper" />);
+  const round1 = await screen.findByRole("dialog");
+  fetchMock.mockImplementation(async () => new Response("not found", { status: 404 }));
+  fireEvent.click(within(round1).getAllByRole("button", { name: /^Approve/ })[1]);
+  expect(await within(bar()).findByRole("alert")).toHaveTextContent("That choice's saved run couldn't be loaded. Try again in a moment.");
+  expect(within(screen.getByRole("dialog")).getByText("Fix round 1 of 4: your choice")).toBeInTheDocument();
+  expect(screen.getByText("step 6 of 9+")).toBeInTheDocument();
+  expect(window.location.hash).toBe("#i=5");
+});
+
+test("a link with a choice to a step at or before the branch starts without the choice", async () => {
+  for (const step of [2, 5]) {
+    window.history.replaceState(null, "", `/runs/paper#p=skip&i=${step}`);
+    const { unmount } = render(<DemoRun sketch="paper" />);
+    expect(await screen.findByText(`step ${step + 1} of 9+`)).toBeInTheDocument();
+    expect(window.location.hash).toBe(`#i=${step}`);
+    unmount();
+    forgetDemoFiles();
+  }
+  window.history.replaceState(null, "", "/runs/paper#p=skip&i=5");
+  render(<DemoRun sketch="paper" />);
+  const round1 = await screen.findByRole("dialog");
+  expect(within(round1).getByText("Fix round 1 of 4: your choice")).toBeInTheDocument();
+  expect(within(bar()).getByRole("button", { name: "Next" })).toBeDisabled();
+  const approve = within(round1).getAllByRole("button", { name: /^Approve/ });
+  expect(approve.every((b) => !(b as HTMLButtonElement).disabled)).toBe(true);
 });
 
 test("an unknown sketch is a not-found page", async () => {

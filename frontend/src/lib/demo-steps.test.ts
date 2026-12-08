@@ -1,16 +1,17 @@
 import { expect, test } from "vitest";
-import type { RunEvent } from "@/lib/api";
-import { branchIndex, stepRun, type DemoPath, type DemoSketch, type DemoStep } from "@/lib/demo";
+import type { Question, RunEvent } from "@/lib/api";
+import { branchIndex, branchText, choiceLabel, stepRun, stepText, type DemoPath, type DemoSketch, type DemoStep } from "@/lib/demo";
 import { afterAnswer, backStep, chosenStart, demoChoice, nextStep, shownPlace } from "@/lib/demo-steps";
 
 const question = (id: string, kind: string, round: number, options: string[]): RunEvent => ({
   event: "question",
-  data: { interrupt_id: id, kind, round, question: "?", skip: "skip", options: options.map((o) => ({ id: o, label: o })) },
+  data: { interrupt_id: id, kind, round, rounds: 3, question: "?", skip: "skip", options: options.map((o) => ({ id: o, label: o })) } as Question,
 });
 const started = (stage: string): RunEvent => ({ event: "stage_started", data: { stage } });
 
-// photo, a reader question, read, check, playtest, round 1, its result, round 2, its result, scene
-function path(choice: string): DemoPath {
+// photo, a reader question, read, check, playtest, round 1, its result, round 2, scene.
+// Branching in round 2, round 1 has no card and is skipped, as on the whiteboard photo.
+function path(choice: string, branchRound = 1): DemoPath {
   const events: RunEvent[] = [
     started("read"),
     question("q-read", "outside", 0, ["outside", "map"]),
@@ -18,7 +19,7 @@ function path(choice: string): DemoPath {
     started("check"),
     started("playtest"),
     started("propose_fixes"),
-    question("q1", "fix_round", 1, ["option_1", "option_2"]),
+    question("q1", "fix_round", 1, branchRound === 1 ? ["option_1", "option_2"] : []),
     started("apply"),
     started("propose_fixes"),
     question("q2", "fix_round", 2, ["option_1"]),
@@ -40,20 +41,25 @@ function path(choice: string): DemoPath {
       step("read", 3),
       step("check", 4),
       step("playtest", 5),
-      step("question", 7, choice),
+      step("question", 7, branchRound === 1 ? choice : "skip"),
       step("result", 8),
-      step("question", 10, "option_1"),
+      step("question", 10, branchRound === 2 ? choice : "option_1"),
       step("scene", 12),
     ],
     layouts: {}, checks: {}, playtests: {}, rounds: {}, frames: {}, barriers: {},
     scene: { layout_version: 1, theme: "desert", themes: [] },
     left_out: [],
+    branch_round: branchRound,
   };
 }
 
 const sketch: DemoSketch = {
-  id: "paper", title: "Paper", note: "", photo: "/p.png",
+  id: "paper", title: "Paper", note: "", photo: "/p.png", branch_round: 1,
   choices: ["option_1", "option_2", "skip"], paths: ["option_1", "option_2", "skip"],
+};
+const whiteboard: DemoSketch = {
+  id: "whiteboard", title: "Whiteboard", note: "", photo: "/w.png", branch_round: 2,
+  choices: ["option_1", "skip"], paths: ["option_1", "skip"],
 };
 
 test("the branch is fix round 1's question", () => {
@@ -102,4 +108,36 @@ test("a step's run shows only what had happened by then", () => {
   expect(stepRun(p, 0)).toMatchObject({ status: "queued", question: null, layout: null, versions: [] });
   expect(stepRun(p, 5)).toMatchObject({ status: "waiting", question: { interrupt_id: "q1" } });
   expect(stepRun(p, 8).status).toBe("done");
+});
+
+test("a sketch that branches in round 2 goes through round 1 with Skip, then each choice opens its path", () => {
+  const p = path("option_1", 2);
+  expect(branchIndex(p)).toBe(7);
+  const round1 = { choice: null, step: 5 };
+  expect(demoChoice(whiteboard, p, round1)).toEqual({ prepared: "skip", choices: ["skip"], branch: false });
+  expect(afterAnswer(whiteboard, p, round1, "skip")).toEqual({ go: { choice: null, step: 6 } });
+  expect(nextStep(p, { choice: null, step: 6 })).toEqual({ choice: null, step: 7 });
+  expect(shownPlace(p, { choice: null, step: 8 })).toEqual({ choice: null, step: 7 });
+  const round2 = { choice: null, step: 7 };
+  expect(nextStep(p, round2)).toBeNull();
+  expect(demoChoice(whiteboard, p, round2)).toEqual({ prepared: "option_1", choices: ["option_1", "skip"], branch: true });
+  for (const choice of whiteboard.paths) {
+    expect(afterAnswer(whiteboard, p, round2, choice)).toEqual({ choose: choice });
+    expect(chosenStart(path(choice, 2))).toEqual({ choice, step: 8 });
+  }
+  expect(backStep(path("skip", 2), { choice: "skip", step: 8 })).toEqual({ choice: null, step: 7 });
+});
+
+test("the step texts name the branch round", () => {
+  const p = path("skip", 2);
+  expect(stepText(p, 5)).toEqual({
+    title: "Fix round 1 of 3: no safe change",
+    text: "Nothing this round may change makes the map better, so Skip goes on. You choose in round 2.",
+  });
+  expect(stepText(p, 7).title).toBe("Fix round 2 of 3: your choice");
+  expect(choiceLabel(p, "skip")).toBe("Skip round 2");
+  expect(choiceLabel(p, "option_1")).toBe("Card 1: option_1");
+  expect(stepText(path("skip"), 5).title).toBe("Fix round 1 of 3: your choice");
+  expect(choiceLabel(path("skip"), "skip")).toBe("Skip round 1");
+  expect(branchText(2, 1)).toBe("Fix round 2: 1 card or Skip, each with its own saved result.");
 });

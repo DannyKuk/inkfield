@@ -7,11 +7,11 @@ import { RunView } from "@/components/run-view";
 import { SiteHeader } from "@/components/site-header";
 import { Sheet } from "@/components/sheet";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { branchIndex, choiceLabel, roundOneText, stepText, type DemoPath, type DemoSketch } from "@/lib/demo";
+import { branchIndex, branchText, choiceLabel, stepText, type DemoPath, type DemoSketch } from "@/lib/demo";
 import { announceDemoStep, loadDemoIndex, loadDemoPath, showDemoStep } from "@/lib/demo-api";
 import { afterAnswer, backStep, chosenStart, demoChoice, nextStep, shownPlace, type DemoPlace } from "@/lib/demo-steps";
 
-/** The place in the address: `#p=<round-1 choice>&i=<step>`, so a step can be linked to. */
+/** The place in the address: `#p=<branch choice>&i=<step>`, so a step can be linked to. */
 function readHash(): { choice: string | null; step: number } {
   const query = new URLSearchParams(window.location.hash.slice(1));
   const step = Number(query.get("i"));
@@ -27,10 +27,11 @@ function writeHash({ choice, step }: { choice: string | null; step: number }) {
 
 type Loaded = { sketch: DemoSketch; paths: Record<string, DemoPath> } | "missing" | null;
 
-/** A saved run, step by step: Next moves on, a fix-round-1 choice switches to its own saved path. */
+/** A saved run, step by step: Next moves on, a choice in the branch round switches to its own saved path. */
 export function DemoRun({ sketch: sketchId }: { sketch: string }) {
   const [loaded, setLoaded] = useState<Loaded>(null);
   const [place, setPlace] = useState<DemoPlace & { epoch: number }>({ choice: null, step: 0, epoch: 0 });
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -39,9 +40,11 @@ export function DemoRun({ sketch: sketchId }: { sketch: string }) {
       .then(async (index) => {
         const sketch = index.sketches.find((s) => s.id === sketchId);
         if (!sketch) return current && setLoaded("missing");
-        const choice = wanted.choice && sketch.paths.includes(wanted.choice) ? wanted.choice : null;
-        const first = await loadDemoPath(sketch.id, choice ?? sketch.paths[0]);
+        const known = wanted.choice && sketch.paths.includes(wanted.choice) ? wanted.choice : null;
+        const first = await loadDemoPath(sketch, known ?? sketch.paths[0]);
         if (!current) return;
+        // A choice is only made after the branch; a link to an earlier step starts before it.
+        const choice = known && wanted.step > branchIndex(first) ? known : null;
         setLoaded({ sketch, paths: { [first.choice]: first } });
         setPlace({ choice, step: wanted.step, epoch: 0 });
       })
@@ -72,16 +75,25 @@ export function DemoRun({ sketch: sketchId }: { sketch: string }) {
     );
   }
 
-  // A choice of round 1, or another path from the end: its file first, then the step after the branch.
+  // A choice in the branch round, or another path from the end: its file first, then the step after the branch.
   async function choose(choice: string) {
     if (!ready) return;
-    const chosen = ready.paths[choice] ?? (await loadDemoPath(ready.sketch.id, choice));
+    let chosen: DemoPath;
+    try {
+      chosen = ready.paths[choice] ?? (await loadDemoPath(ready.sketch, choice));
+    } catch {
+      setFailed(true); // the visitor stays on this step and can try again
+      return;
+    }
+    setFailed(false);
     setLoaded({ ...ready, paths: { ...ready.paths, [choice]: chosen } });
     setPlace((now) => ({ ...chosenStart(chosen), epoch: now.epoch + 1 }));
   }
 
-  const go = (to: DemoPlace) =>
+  const go = (to: DemoPlace) => {
+    setFailed(false);
     setPlace((now) => ({ ...to, epoch: to.step < now.step || to.choice !== now.choice ? now.epoch + 1 : now.epoch }));
+  };
   const back = backStep(path, shown);
   const next = nextStep(path, shown);
   const choice = demoChoice(ready.sketch, path, shown);
@@ -97,6 +109,7 @@ export function DemoRun({ sketch: sketchId }: { sketch: string }) {
       onBack={back ? () => go(back) : undefined}
       onNext={next && !atBranch ? () => go(next) : undefined}
       hint={atBranch ? (ready.sketch.paths.length > 1 ? "Pick a card or Skip to go on." : "Skip to go on.") : null}
+      error={failed ? "That choice's saved run couldn't be loaded. Try again in a moment." : null}
     />
   );
 
@@ -134,6 +147,7 @@ function DemoBar({
   onBack,
   onNext,
   hint,
+  error,
 }: {
   title: string;
   text: string;
@@ -141,6 +155,7 @@ function DemoBar({
   onBack?: () => void;
   onNext?: () => void;
   hint: string | null;
+  error: string | null;
 }) {
   return (
     <div
@@ -152,6 +167,11 @@ function DemoBar({
         <b className="font-semibold">{title}</b>
         <span className="text-muted-foreground">{text}</span>
         {hint && <span className="hand-note text-base">{hint}</span>}
+        {error && (
+          <span role="alert" className="text-destructive">
+            {error}
+          </span>
+        )}
       </p>
       <span className="font-mono text-xs text-muted-foreground">{count}</span>
       <div className="flex gap-2">
@@ -166,7 +186,7 @@ function DemoBar({
   );
 }
 
-/** The last step: the other choices of round 1, and the way back. */
+/** The last step: the branch round's other choices, and the way back. */
 function DemoEnd({
   sketch,
   path,
@@ -182,7 +202,7 @@ function DemoEnd({
     <Sheet title="The end of this path" meta={choiceLabel(path, path.choice)} className="w-full">
       <div className="flex flex-col gap-3 p-3.5 text-sm">
         <p>
-          {roundOneText(sketch.paths.length - 1)}
+          {branchText(sketch.branch_round, sketch.paths.length - 1)}
           {sketch.paths.length > 1 && " Each choice ends in its own scene."}
         </p>
         {sketch.paths.length > 1 && (

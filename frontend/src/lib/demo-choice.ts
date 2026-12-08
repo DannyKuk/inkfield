@@ -5,9 +5,9 @@ import { createContext } from "react";
 /** On a demo question: the answer the saved run gave, and whether every choice has its own path. */
 export interface DemoChoice {
   prepared: string;
-  /** The answers the demo can follow: every saved path's choice in fix round 1, else the saved one. */
+  /** The answers the demo can follow: every saved path's choice in the branch round, else the saved one. */
   choices: string[];
-  /** Fix round 1: each choice leads to its own saved path. */
+  /** The branch round: each choice leads to its own saved path. */
   branch: boolean;
 }
 

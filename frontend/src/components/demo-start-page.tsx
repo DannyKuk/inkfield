@@ -6,7 +6,7 @@ import { HeroModel } from "@/components/hero-model";
 import { SiteHeader } from "@/components/site-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
-import { roundOneText, type DemoSketch } from "@/lib/demo";
+import { branchText, type DemoSketch } from "@/lib/demo";
 import { loadDemoIndex } from "@/lib/demo-api";
 
 const SHEET = "rounded-sm border border-foreground bg-card shadow-sheet";
@@ -41,8 +41,8 @@ export function DemoStartPage() {
           <Alert>
             <AlertDescription>
               <b className="block font-semibold text-foreground">This is a demo.</b>
-              Step through a run saved earlier, from the photo to the 3D scene. You send the reader&apos;s answer and pick the
-              first fix yourself; each choice leads to its own saved result. Nothing is uploaded or sent. Run the app yourself
+              Step through a run saved earlier, from the photo to the 3D scene. You send the reader&apos;s answer and pick a
+              fix yourself; each choice leads to its own saved result. Nothing is uploaded or sent. Run the app yourself
               to try your own sketch.
             </AlertDescription>
           </Alert>
@@ -63,7 +63,7 @@ export function DemoStartPage() {
                 <b className="block text-sm leading-tight font-semibold">{run.title}</b>
                 <span className="mt-1 block text-xs text-muted-foreground">{run.note}</span>
                 <span className="mt-1 block text-xs text-muted-foreground">
-                  {roundOneText(run.paths.length - 1)}
+                  {branchText(run.branch_round, run.paths.length - 1)}
                 </span>
               </div>
               <Link

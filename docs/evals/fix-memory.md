@@ -1,22 +1,24 @@
-# Fix memory: rounds and cost with and without past fixes (2026-12-02, #510)
+# Fix memory: rounds and cost with and without past fixes (re-recorded 2026-12-08, #794; first run #510)
 
-**With past fixes in the prompt, a run needed 16.0 Luna requests and $0.0119 instead of 18.7 and $0.0140 (mean of 6 runs per arm), and reached the goal in the same number of rounds (2.8 in both, one run per arm never did). Refusals fell from 6 to 1. That is no clear effect:** the gap is smaller than the spread between runs of the same arm (no cover on B, memory off: 16 to 34 requests), and 3 runs per map and arm cannot show more.
+**With past fixes in the prompt, a run needed 20.8 Luna requests and $0.0141 instead of 19.2 and $0.0136 (mean of 6 runs per arm), reached the goal in 5 of 6 runs either way, in 3.2 rounds against 2.8 (a run that never reaches it counts 5). Refusals: 5 with, 8 without. That is no clear effect:** the gap is smaller than the spread between runs of the same arm (no cover on B, memory off: 20 to 35 requests), and 3 runs per map and arm cannot show a small one.
 
-Design: [fix memory](../decisions/fix-memory.md#eval-design-510-29s-last-criterion). Code: `backend/tests/eval_fix_memory.py`. Recordings, bot games and the raw results: `backend/tests/fixtures/memory_eval/` (`results.json`, `results.md`).
+What it means: with 3 runs per map and arm there are too few runs to separate memory on from memory off in requests, rounds or cost; that is not proof they are equal. Refusals on X near A were 8 without memory and 4 with it, a gap that is also within run-to-run spread (3, 2, 3 against 0, 2, 2 per run). The first run (2026-12-02) also found no clear effect.
 
-**Live spend: $0.127028** (168 requests; approved about $0.18, cap $0.25). Every run was recorded, so `uv run python -m tests.eval_fix_memory run` replayed all 12 for $0 (only the Luna seconds differed, by under 0.5 s a run). **Since #556 that no longer reproduces these numbers:** they come from the old seed store (7 fixes; the seed runs now make 16, 17 and 12 requests and 6 fixes: no cover on A round 4 is gone), and the rep2/rep3 recordings carry rule 3's old sentence, so reproducing them needs a live re-record.
+Design: [fix memory](../decisions/fix-memory.md#eval-design-510-29s-last-criterion). Code: `backend/tests/eval_fix_memory.py`. Recordings, bot games and the raw results: `backend/tests/fixtures/memory_eval/` (`results.json`, `results.md`). Log lines: `results.jsonl`, eval `fix-memory`, run ids `fix-memory-2026-12-08-105352-...`.
+
+**Live spend: $0.135795** (195 requests, every run recorded fresh; approved $0.13 to $0.18, cap $0.25). `uv run python -m tests.eval_fix_memory run --no-log` replays all 12 runs for $0. The 2026-12-02 numbers (16.0 against 18.7 requests) no longer reproduced after #556 (a different seed store and rule 3's new sentence), so they were replaced, not added to: the old recordings are deleted (they stay in git history) and the old log lines stay in the log, marked `stale`.
 
 ## What was run
 
-- **Seed:** the three recorded runs replayed with writes on and lookups off ($0): 7 approved fixes (paper rounds 1 to 3, no cover on A rounds 3 and 4, X near B rounds 1 and 2). The design said 5: after #505 and #511 the paper run reaches the goal, so it adds three fixes. The store is frozen during the eval.
+- **Seed:** the three recorded runs replayed with writes on and lookups off ($0): 6 approved fixes (paper rounds 1 to 3, no cover on A round 3, X near B rounds 1 and 2). The store is frozen during the eval. Since #556 the no cover on A run no longer has a round 4 fix, so the seed is 6 fixes, not the 7 of the first run.
 - **Maps:** the two planted maps mirrored left to right with the spawn letters swapped, so each has a new `map_id`: **no cover on B** and **X near A**. Paper is out.
 - **Arms:** memory off and memory on, 3 repeats each, one recordings folder per repeat, the off arm first. The best card is approved each round; a round with no card is skipped.
 - **Start numbers (bots, as drawn):** spawn A's side wins as laid out / swapped / pooled.
 
 | Map | Shares % | Gap | Original's gap |
 |---|---|---|---|
-| No cover on B | 90.6 / 9.1 / 90.8 | 40.9 | 40.6 (no cover on A) |
-| X near A | 84.9 / 14.6 / 85.2 | 35.4 | 33.9 (X near B) |
+| No cover on B | 90.4 / 9.6 / 90.4 | 40.4 | 38.8 (no cover on A) |
+| X near A | 88.2 / 12.8 / 87.7 | 38.2 | 37.1 (X near B) |
 
 ## Per run
 
@@ -24,18 +26,18 @@ Spend is what the run's requests cost (replays included). Paid is what was bille
 
 | Map | Memory | Repeat | Rounds to goal | Requests | Spend | Paid | Refusals | Past fixes shown in round |
 |---|---|---|---|---|---|---|---|---|
-| No cover on B | off | 1 | 3 | 16 | $0.0138 | $0.0138 | 0 | - |
-| | on | 1 | 3 | 15 | $0.0133 | $0.0035 | 0 | 3 |
-| | off | 2 | 3 | 25 | $0.0181 | $0.0181 | 0 | - |
-| | on | 2 | never (gap 7.8) | 34 | $0.0256 | $0.0160 | 1 | 3, 4 |
-| | off | 3 | never (gap 7.1) | 34 | $0.0273 | $0.0273 | 0 | - |
-| | on | 3 | 3 | 15 | $0.0117 | $0.0023 | 0 | 3 |
-| X near A | off | 1 | 2 | 10 | $0.0076 | $0.0076 | 3 | - |
-| | on | 1 | 2 | 12 | $0.0073 | $0.0073 | 0 | 1, 2 |
-| | off | 2 | 2 | 11 | $0.0082 | $0.0082 | 3 | - |
-| | on | 2 | 2 | 12 | $0.0072 | $0.0072 | 0 | 1, 2 |
-| | off | 3 | 2 | 16 | $0.0093 | $0.0093 | 0 | - |
-| | on | 3 | 2 | 8 | $0.0064 | $0.0064 | 0 | 1, 2 |
+| No cover on B | off | 1 | 3 | 20 | $0.0168 | $0.0168 | 0 | - |
+| | on | 1 | 3 | 18 | $0.0151 | $0.0050 | 0 | 3 |
+| | off | 2 | never (gap 11.1) | 35 | $0.0238 | $0.0238 | 0 | - |
+| | on | 2 | 3 | 23 | $0.0134 | $0.0046 | 0 | 3 |
+| | off | 3 | 3 | 23 | $0.0181 | $0.0181 | 0 | - |
+| | on | 3 | 4 | 28 | $0.0222 | $0.0105 | 1 | 3 |
+| X near A | off | 1 | 2 | 13 | $0.0076 | $0.0076 | 3 | - |
+| | on | 1 | 2 | 15 | $0.0066 | $0.0066 | 0 | 1, 2 |
+| | off | 2 | 2 | 12 | $0.0081 | $0.0081 | 2 | - |
+| | on | 2 | 2 | 10 | $0.0063 | $0.0063 | 2 | 1, 2 |
+| | off | 3 | 2 | 12 | $0.0076 | $0.0076 | 3 | - |
+| | on | 3 | never (gap 8.4) | 31 | $0.0208 | $0.0208 | 2 | 1, 2 |
 
 All 12 runs are comparable (no call failed).
 
@@ -43,22 +45,22 @@ All 12 runs are comparable (no call failed).
 
 | Map | Memory | Requests | Spend | Rounds to goal (never = 5) | Refusals |
 |---|---|---|---|---|---|
-| No cover on B | off | 25.0 | $0.0197 | 3.7 | 0 |
-| | on | 21.3 | $0.0169 | 3.7 | 0.3 |
-| X near A | off | 12.3 | $0.0084 | 2 | 2 |
-| | on | 10.7 | $0.0070 | 2 | 0 |
-| Both | off | 18.7 | $0.0140 | 2.8 | 1 |
-| | on | 16.0 | $0.0119 | 2.8 | 0.2 |
+| No cover on B | off | 26.0 | $0.0196 | 3.7 | 0 |
+| | on | 23.0 | $0.0169 | 3.3 | 0.3 |
+| X near A | off | 12.3 | $0.0077 | 2 | 2.7 |
+| | on | 18.7 | $0.0113 | 3 | 1.3 |
+| Both | off | 19.2 | $0.0136 | 2.8 | 1.3 |
+| | on | 20.8 | $0.0141 | 3.2 | 0.8 |
 
-Per round (16 rounds in each arm): 7.0 → 6.0 requests, $0.0053 → $0.0045. Call 1 alone found a card in 4 of 16 rounds without memory and 5 of 16 with it.
+Per round (16 rounds without memory, 18 with): 7.2 → 6.9 requests, $0.0051 → $0.0047. Call 1 alone found a card in 3 of 16 rounds without memory and 5 of 18 with it.
 
 ## What it shows, and what it does not
 
-- **X near A:** the memory arm was shown one fix in rounds 1 and 2 of every run (a spawn move, then an X move), and call 1 proposed that kind of fix in all 6 rounds. Luna proposed the same kinds without help, so the two arms took the same 2 rounds. The one consistent difference is refusals: 3 in round 1 of two off runs, none in any memory run.
-- **No cover on B:** a fix was shown in round 3 of every memory run (round 4 as well in repeat 2). Call 1 proposed a shown kind of fix in none of those 4 rounds, so the card Luna chose owed nothing visible to the block. The differences (25.0 → 21.3 requests, one run that never reached the goal in each arm) are Luna's run-to-run spread.
+- **X near A:** the memory arm was shown one fix in rounds 1 and 2 of every run, and call 1 proposed that kind of fix in 5 of those 6 rounds. Without memory Luna found a 2-round fix in all 3 runs, and with it in 2 of 3. The third memory run never reached the goal (31 requests, rounds 3 and 4 found no safe change) and this alone lifts the memory mean from 2 to 3 rounds. Refusals: 8 without memory, 4 with it.
+- **No cover on B:** a fix was shown in round 3 of every memory run. Call 1 proposed a shown kind of fix in none of those 3 rounds, so the card Luna chose owed nothing visible to the block. The differences (26.0 → 23.0 requests, one run that never reached the goal, this time in the off arm) are Luna's run-to-run spread.
 
 ## Caveats
 
 - **Easy case, by design:** each variant sees the fixes of its mirrored original. Leaving out the variant's own `map_id` removes nothing, because the store holds only the originals. A redrawn variant is the harder test.
 - **Paired arms:** both arms of a repeat share one recordings folder, and on no cover B the memory arm replays the off arm's rounds 1 and 2 (no memory was shown there). The arms can only differ from round 3 on that map. Report Paid as the real bill.
-- **3 runs per arm** can show a large effect and not a small one. No claim beyond "no clear effect" holds.
+- **3 runs per arm** can show a large effect and not a small one. No claim beyond "no clear effect" holds. The two recordings (2026-12-02 and 2026-12-08) differ in direction on requests (16.0 against 18.7 then, 20.8 against 19.2 now), which is what spread alone looks like.

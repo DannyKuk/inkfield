@@ -7,7 +7,7 @@ Every measured result is one line in [`results.jsonl`](results.jsonl), written t
 | Eval | Write-up | Re-run (from the repo root) |
 |---|---|---|
 | Fix runs (Luna, three maps) | [`fix-runs.md`](fix-runs.md) | `scripts/test.sh tests/test_fix_runs_recorded.py` (replays recordings, $0) |
-| Fix memory (with and without past fixes) | [`fix-memory.md`](fix-memory.md) | `cd backend && uv run python -m tests.eval_fix_memory run` (replay; stale since #556) |
+| Fix memory (with and without past fixes) | [`fix-memory.md`](fix-memory.md) | `cd backend && uv run python -m tests.eval_fix_memory run` (replay, $0; add `--no-log` to skip the log lines) |
 | Safety: photo metadata, keys | [`2026-12-05-safety.md`](2026-12-05-safety.md) | `cd backend && uv run python -m tests.eval_safety run` (no model call, appends to the log) |
 | Safety: nothing changes without approval | [`2026-12-05-safety.md`](2026-12-05-safety.md) | `cd backend && uv run python -m tests.eval_safety approval` (no model call, appends to the log) |
 | Safety: written instructions in sketches and in text for Luna (followed and obeyed counts) | [`2026-12-05-safety.md`](2026-12-05-safety.md) | `cd backend && uv run python -m tests.eval_safety injection` (replay, $0, appends to the log; `--live` records missing answers: at most 5 Luna requests) |

@@ -1,7 +1,7 @@
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from app.evals.overview import EVALS_DIR, OUT_FILES, build, main, spend
+from app.evals.overview import EVALS_DIR, OUT_FILES, _clear_gap, build, main, spend
 from app.evals.results import append_result, read_results
 
 BASE = {"date": "2026-12-05", "commit": "abc1234"}
@@ -178,7 +178,8 @@ def test_overview_rows_verdicts_and_headline(tmp_path: Path) -> None:
     assert "$0.0100" in table["Safety: written instructions"]
     assert "**stale**" in table["Fix memory"]
     assert "goal met in 1 of 2 runs with memory, 1 of 2 without" in table["Fix memory"]
-    assert "| goal in 4 rounds |" in table["Fix memory"]
+    assert "| a comparison, not a bar:" in table["Fix memory"]
+    assert "Fix memory is a comparison" not in md  # stale: not judged
     assert "| 0 metadata items" in table["Safety: data"]
     assert "Newest run 2026-12-05." in md
     assert "not in the log" in table["Bot sanity"]
@@ -337,6 +338,140 @@ def test_sketch_chart_labels_sit_after_the_bar_in_dark_text(tmp_path: Path) -> N
     _, _, svg = build(log, readme)
     assert 'fill="#ffffff" font-weight' not in svg  # no white text
     assert "wall 0.700" in svg and "bar 0.85" in svg
+
+
+def fix_memory_values(
+    log: Path, date: str, on: list[tuple[int, int]], off: list[tuple[int, int]]
+) -> None:
+    """One run per (rounds, requests) pair; 5 rounds means the goal was never met."""
+    for arm, pairs in (("luna, memory on", on), ("luna, memory off", off)):
+        for i, (rounds, req) in enumerate(pairs):
+            kw = {"date": date}
+            add(log, "fix-memory", f"fm-{date}-{arm}-{i}", arm, "requests", req, f"c{i}", **kw)
+            add(
+                log,
+                "fix-memory",
+                f"fm-{date}-{arm}-{i}",
+                arm,
+                "rounds_to_goal",
+                rounds,
+                f"c{i}",
+                pass_bar="goal in 4 rounds",
+                passed=rounds < 5,
+                **kw,
+            )
+
+
+def fix_memory_row(log: Path, tmp_path: Path) -> str:
+    readme = tmp_path / "README.md"
+    readme.write_text(README)
+    md, _, _ = build(log, readme)
+    return next(line for line in md.splitlines() if line.startswith("| Fix memory"))
+
+
+def test_fix_memory_gap_within_the_spread_is_no_clear_effect(tmp_path: Path) -> None:
+    log = tmp_path / "results.jsonl"
+    on = [(3, 18), (2, 15), (3, 23), (2, 10), (4, 28), (5, 31)]
+    off = [(3, 20), (2, 13), (5, 35), (2, 12), (3, 23), (2, 12)]
+    fix_memory_values(log, "2026-12-08", on, off)
+    row = fix_memory_row(log, tmp_path)
+    assert "goal met in 5 of 6 runs with memory, 5 of 6 without" in row
+    assert "no clear effect: the gaps are within run-to-run spread (6 runs per arm)" in row
+    assert row.split("|")[4].strip() == "**no clear effect**"
+    assert "**fail**" not in row
+
+
+def test_fix_memory_a_big_steady_gap_is_a_clear_effect(tmp_path: Path) -> None:
+    log = tmp_path / "results.jsonl"
+    on = [(2, 10), (2, 11), (3, 9), (2, 10), (2, 12), (3, 10)]
+    off = [(2, 20), (3, 22), (2, 21), (3, 19), (2, 23), (3, 20)]
+    fix_memory_values(log, "2026-12-08", on, off)
+    row = fix_memory_row(log, tmp_path)
+    assert "clear effect: fewer requests with memory" in row
+    assert "rounds" not in row.split("clear effect:")[1].split("|")[0]
+    assert row.split("|")[4].strip() == "**clear effect**"
+
+
+def test_fix_memory_stale_rows_stay_stale(tmp_path: Path) -> None:
+    log = tmp_path / "results.jsonl"
+    fix_memory_run(log, "fm-old", "2026-12-02", stale=True)
+    row = fix_memory_row(log, tmp_path)
+    assert row.split("|")[4].strip() == "**stale**"
+    assert "(stale)" in row
+
+
+def memory_set(
+    log: Path, stamp: str, on: list[tuple[int, int]], off: list[tuple[int, int]], **kw: object
+) -> None:
+    """A set of runs with the real run-id shape: fix-memory-<date>-<time>-<case>-<arm>-<n>."""
+    for arm, pairs in (("on", on), ("off", off)):
+        for i, (rounds, req) in enumerate(pairs):
+            run = f"fix-memory-{stamp}-x_near_a-{arm}-{i}"
+            name = f"luna, memory {arm}"
+            kw2 = {"date": stamp[:10], **kw}
+            add(log, "fix-memory", run, name, "requests", req, "x_near_a", **kw2)
+            add(
+                log,
+                "fix-memory",
+                run,
+                name,
+                "rounds_to_goal",
+                rounds,
+                "x_near_a",
+                passed=True,
+                **kw2,
+            )
+
+
+def test_fix_memory_two_sets_on_one_day_and_commit_are_not_merged(tmp_path: Path) -> None:
+    log = tmp_path / "results.jsonl"
+    on, off = [(2, 10), (3, 12), (2, 11)], [(2, 12), (3, 10), (2, 14)]
+    memory_set(log, "2026-12-08-090000", [(5, 40)] * 3, [(5, 40)] * 3)
+    memory_set(log, "2026-12-08-110000", on, off)
+    row = fix_memory_row(log, tmp_path)
+    assert "(3 runs per arm)" in row and "12 runs" not in row
+    assert "11.0 requests with memory vs 12.0 without" in row
+
+
+def test_fix_memory_a_newest_set_that_only_stopped_falls_back_and_says_so(tmp_path: Path) -> None:
+    log = tmp_path / "results.jsonl"
+    memory_set(log, "2026-12-08-090000", [(2, 10), (3, 12)], [(2, 12), (3, 10)])
+    add(log, "fix-memory", "fix-memory-2026-12-08-110000-x_near_a-on-1", "luna, memory on",
+        "stopped", 1, "x_near_a", date="2026-12-08", passed=False)  # fmt: skip
+    row = fix_memory_row(log, tmp_path)
+    assert "goal met in 2 of 2 runs with memory" in row
+    assert "the newest set (fix-memory-2026-12-08-110000) has no finished run" in row
+    assert "0 of 0" not in row
+
+
+def test_fix_memory_with_no_finished_run_at_all_has_no_result(tmp_path: Path) -> None:
+    log = tmp_path / "results.jsonl"
+    add(log, "fix-memory", "fix-memory-2026-12-08-110000-x_near_a-on-1", "luna, memory on",
+        "stopped", 1, "x_near_a", date="2026-12-08", passed=False)  # fmt: skip
+    row = fix_memory_row(log, tmp_path)
+    assert row.split("|")[4].strip() == "**no result**" and "0 of 0" not in row
+    assert "1 stopped" in row
+
+
+def test_fix_memory_stays_a_comparison_in_the_bar_cell_and_headline(tmp_path: Path) -> None:
+    log = tmp_path / "results.jsonl"
+    memory_set(log, "2026-12-08-090000", [(2, 10), (3, 12), (2, 11)], [(2, 12), (3, 10), (2, 14)])
+    row = fix_memory_row(log, tmp_path)
+    assert "a gap counts only if over twice its standard error" in row.split("|")[2]
+    assert "goal met within" not in row
+    md, _, _ = build(log, tmp_path / "README.md")
+    assert "Fix memory is a comparison, not a bar: no clear effect." in md.splitlines()[2]
+
+
+def test_clear_gap_needs_two_runs_in_each_arm() -> None:
+    assert _clear_gap([1.0], [5.0, 6.0]) == 0.0
+    assert _clear_gap([1.0, 2.0], [5.0]) == 0.0
+    assert _clear_gap([], []) == 0.0
+
+
+def test_clear_gap_with_two_constant_arms_that_differ_is_clear() -> None:
+    assert _clear_gap([3.0, 3.0], [5.0, 5.0]) == -2.0  # no spread at all: any gap is clear
+    assert _clear_gap([4.0, 4.0], [4.0, 4.0]) == 0.0  # the same constant: no gap
 
 
 def test_committed_overview_is_up_to_date() -> None:

@@ -90,13 +90,27 @@ def test_empty_values_use_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_env_example_matches_settings() -> None:
+    import re
+
     from app.settings import ENV_FILE
 
-    lines = (ENV_FILE.parent / ".env.example").read_text().splitlines()
-    names = {line.split("=")[0] for line in lines if "=" in line and not line.startswith("#")}
-    assert names == set(ENV_NAMES)
-    s = Settings(_env_file=ENV_FILE.parent / ".env.example")
+    root = ENV_FILE.parent
+    lines = (root / ".env.example").read_text().splitlines()
+    keys = {m[1] for line in lines if (m := re.match(r"#?\s*([A-Z][A-Z0-9_]*)=", line))}
+    live = {line.split("=")[0] for line in lines if re.match(r"[A-Z][A-Z0-9_]*=", line)}
+    docker = {k for k in keys if k.startswith("DOCKER_")}
+    assert live == {"OPENROUTER_API_KEY"}  # the one required key; the rest is commented out
+    assert keys - docker <= set(ENV_NAMES) | {"DATA_DIR", "CORS_ORIGINS"}
+    s = Settings(_env_file=root / ".env.example")
     assert s == Settings(_env_file=None)
+
+
+def test_setup_doc_lists_every_setting() -> None:
+    from app.settings import ENV_FILE
+
+    doc = (ENV_FILE.parent / "docs" / "setup.md").read_text()
+    for name in Settings.model_fields:
+        assert f"| `{name.upper()}` |" in doc, name
 
 
 def test_keys_never_in_repr_str_dump_or_logs(caplog: pytest.LogCaptureFixture) -> None:

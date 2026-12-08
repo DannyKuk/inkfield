@@ -1,0 +1,20 @@
+[
+  {
+    "sketch": "paper",
+    "choice": "option_1",
+    "new_recordings": 33,
+    "cost_usd": 0.025586
+  },
+  {
+    "sketch": "paper",
+    "choice": "skip",
+    "new_recordings": 30,
+    "cost_usd": 0.025512
+  },
+  {
+    "sketch": "whiteboard",
+    "choice": "skip",
+    "new_recordings": 12,
+    "cost_usd": 0.007493
+  }
+]

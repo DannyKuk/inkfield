@@ -38,7 +38,7 @@ def test_both_sketches_have_a_path_for_every_round_one_choice() -> None:
     assert set(sketches) == {"paper", "whiteboard"}
     for sketch in sketches.values():
         assert sketch["paths"] == sketch["choices"], f"{sketch['id']} misses a saved choice"
-        assert sketch["choices"][-1] == "skip" and len(sketch["choices"]) >= 2
+        assert sketch["choices"][-1] == "skip"  # a round with no card leaves Skip alone
         assert (ROOT / "frontend" / "public" / sketch["photo"].lstrip("/")).is_file()
 
 

@@ -82,9 +82,10 @@ export interface DemoIndex {
   sketches: DemoSketch[];
 }
 
-/** "1 card", "3 cards". */
-export function cardsText(count: number): string {
-  return `${count} ${count === 1 ? "card" : "cards"}`;
+/** What round 1 offers a sketch's visitor, in a line. */
+export function roundOneText(cards: number): string {
+  if (cards === 0) return "Fix round 1 finds no safe change, so Skip is its only way on.";
+  return `Fix round 1: ${cards} ${cards === 1 ? "card" : "cards"} or Skip, each with its own saved result.`;
 }
 
 /** The question a step shows, if it is a question step. */
@@ -194,6 +195,9 @@ export function stepText(path: DemoPath, index: number): { title: string; text: 
       if (question?.kind === "fix_round") {
         const q = question as FixRoundQuestion;
         if (index === branchIndex(path)) {
+          if (!q.options.length) {
+            return { title: `Fix round 1 of ${q.rounds}: no safe change`, text: "Nothing this round may change makes the map better, so Skip goes on." };
+          }
           return { title: `Fix round 1 of ${q.rounds}: your choice`, text: "Approve a card or skip. Each choice leads to its own saved result." };
         }
         const skip = step.answer === q.skip;

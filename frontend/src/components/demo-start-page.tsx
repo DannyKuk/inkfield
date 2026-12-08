@@ -6,7 +6,7 @@ import { HeroModel } from "@/components/hero-model";
 import { SiteHeader } from "@/components/site-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
-import { cardsText, type DemoSketch } from "@/lib/demo";
+import { roundOneText, type DemoSketch } from "@/lib/demo";
 import { loadDemoIndex } from "@/lib/demo-api";
 
 const SHEET = "rounded-sm border border-foreground bg-card shadow-sheet";
@@ -63,7 +63,7 @@ export function DemoStartPage() {
                 <b className="block text-sm leading-tight font-semibold">{run.title}</b>
                 <span className="mt-1 block text-xs text-muted-foreground">{run.note}</span>
                 <span className="mt-1 block text-xs text-muted-foreground">
-                  Fix round 1: {cardsText(run.paths.length - 1)} or Skip, each with its own saved result.
+                  {roundOneText(run.paths.length - 1)}
                 </span>
               </div>
               <Link

@@ -1,0 +1,32 @@
+{
+  "sketches": [
+    {
+      "id": "paper",
+      "title": "Paper sketch",
+      "note": "A map drawn in pen on paper.",
+      "paths": [
+        "option_1",
+        "skip"
+      ],
+      "round1": "a1c184fc6dad34e59416ed4c71298b0e9ff6d5d35233db0687539ae0da4435c5",
+      "choices": [
+        "option_1",
+        "skip"
+      ],
+      "photo": "/samples/paper-sketch.png"
+    },
+    {
+      "id": "whiteboard",
+      "title": "Whiteboard photo",
+      "note": "Read from a photo with glare and notes around the drawing.",
+      "paths": [
+        "skip"
+      ],
+      "round1": "5829ff2cc563c7e8b340bb1f283de063983783963306dd1efb2c91439137952c",
+      "photo": "/samples/whiteboard-sketch.png",
+      "choices": [
+        "skip"
+      ]
+    }
+  ]
+}

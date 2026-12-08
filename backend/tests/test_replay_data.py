@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from app.agent.playtest_stage import is_fair
 from app.layout import Layout
 from scripts import make_replay_data as replay
 
@@ -88,6 +89,15 @@ def test_headline_numbers(doc: dict[str, Any]) -> None:
     )
 
 
+def assert_shares(shown: dict[str, float], saved: dict[str, Any]) -> None:
+    """normal and swapped are team A's share in that arrangement, both is spawn A's side pooled."""
+    assert shown == {
+        "normal": pytest.approx(pct(saved["normal"]["a_win_rate"]), abs=0.06),
+        "swapped": pytest.approx(pct(saved["swapped"]["a_win_rate"]), abs=0.06),
+        "both": pytest.approx(pct(saved["spawn_a_win_rate"]), abs=0.06),
+    }
+
+
 def saved_results(path: dict[str, Any]) -> list[tuple[str, int]]:
     """(kind, version) of each check, playtest and re-test the saved path shows, in order."""
     seen, out = 1, []
@@ -115,21 +125,17 @@ def test_every_number_and_rule_is_the_saved_one(
                 ]
             if kind != "check":
                 play = path["playtests"][str(version)]
-                assert step["team_a"] == {
-                    "normal": pytest.approx(pct(play["normal"]["a_win_rate"]), abs=0.06),
-                    "swapped": pytest.approx(pct(play["swapped"]["a_win_rate"]), abs=0.06),
-                    "both": pytest.approx(pct(play["spawn_a_win_rate"]), abs=0.06),
-                }
+                assert_shares(step["team_a"], play)
+                assert play["fair"] == is_fair(play)
+                borderline = " (borderline)" if play["borderline"] else ""
+                assert step["verdict_text"].endswith(borderline)
+                assert step["bots"]["explanation"].split(". ")[0].endswith(borderline)
         for step, question in zip(of_kind(steps, "fix_round"), path["questions"], strict=True):
             assert step["round"] == question["round"]
-            assert step["today"]["both"] == pytest.approx(
-                pct(question["today"]["spawn_a_win_rate"]), abs=0.06
-            )
+            assert_shares(step["today"], question["today"])
             for option in question["options"]:
                 assert step["card"]["label"] == option["label"]
-                assert step["card"]["after"]["both"] == pytest.approx(
-                    pct(option["spawn_a_win_rate"]), abs=0.06
-                )
+                assert_shares(step["card"]["after"], option)
 
 
 def test_both_paths_share_the_start_and_split_at_the_branch_round(
@@ -172,14 +178,30 @@ def test_maps_are_valid_layouts_and_every_step_finds_its_map(doc: dict[str, Any]
     assert used == set(doc["maps"])
 
 
-def test_bot_round_is_a_decided_round_on_the_as_read_map(doc: dict[str, Any]) -> None:
+def test_bot_round_is_won_by_the_side_the_verdict_leans_to(doc: dict[str, Any]) -> None:
     rnd = load(OUT / replay.ROUND_FILE)
-    assert rnd["map"] == "as_read" and rnd["winner_team"] in ("A", "B")
+    assert rnd["map"] == "as_read" and rnd["arrangement"] in ("normal", "swapped")
     assert (
         len(rnd["frames"]) == len(rnd["times"]) and len(rnd["bots"]) == len(rnd["frames"][0]) == 10
     )
+    swapped = rnd["arrangement"] == "swapped"
+    assert (rnd["team_at_spawn_a"], rnd["team_at_spawn_b"]) == (
+        ("B", "A") if swapped else ("A", "B")
+    )
+    winner = rnd["team_at_spawn_a"] if rnd["winner"] == "spawn_a" else rnd["team_at_spawn_b"]
+    assert rnd["winner_team"] == winner
     playtest = of_kind(doc["steps"], "playtest")[0]
     assert playtest["watch"] == replay.ROUND_FILE and playtest["map"] == rnd["map"]
+    assert playtest["verdict"] == "leans_a" and rnd["winner"] == "spawn_a"
+    assert rnd["seconds"] <= 20
+
+
+def test_rule_twelve_words_match_the_apps(doc: dict[str, Any]) -> None:
+    first = of_kind(steps_of(doc, "approve"), "playtest")[0]
+    assert first["bots"]["explanation"].startswith("Bots: leans A, 64.2%. ")
+    retest = of_kind(steps_of(doc, "approve"), "retest")[0]
+    assert retest["verdict_text"] == "Fair (borderline)"
+    assert retest["bots"]["explanation"].startswith("Bots: fair (borderline). ")
 
 
 def test_total_size_is_under_three_megabytes() -> None:

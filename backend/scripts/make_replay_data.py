@@ -33,7 +33,7 @@ BINARIES = {
     SCENES["approve"]: "option_1/industrial.glb",
     SCENES["skip"]: "skip/industrial.glb",
 }
-FRAMES_KEY = "1/normal-1"  # the as-read map's shortest round as the map was drawn
+FRAMES_KEY = "1/swapped-1"  # the shortest saved round on the as-read map that spawn A's side wins
 ROUND_FILE = "bot-round.json"
 ROUND_NAMES = {
     "spawns": "Spawns",
@@ -44,6 +44,9 @@ ROUND_NAMES = {
 ACTION_WORDS = {"move_objective": "move_x", "add_cover": "add_cover"}
 READER_ANSWERS = {"letter": "Just the letter"}
 BOTS_RULE = {"id": 12, "name": "Bots say fair", "kind": "must"}
+BOTS_GOAL = "Each side should win 45-55% of the bots' decided rounds."
+BORDERLINE = " (borderline)"
+TEAM_AT_SPAWN_A = {"normal": "A", "swapped": "B"}
 
 
 def dump(value: Any) -> str:
@@ -63,7 +66,7 @@ def rate_percent(rate: float) -> float:
 
 
 def team_a(play: dict[str, Any]) -> dict[str, float]:
-    """Team A's win share as drawn, with the sides swapped, and over both."""
+    """Shares in percent: team A as drawn, team A sides swapped, spawn A's side over both."""
     return {
         "normal": rate_percent(play["normal"]["a_win_rate"]),
         "swapped": rate_percent(play["swapped"]["a_win_rate"]),
@@ -73,33 +76,37 @@ def team_a(play: dict[str, Any]) -> dict[str, float]:
 
 def verdict(play: dict[str, Any]) -> tuple[str, str]:
     if is_fair(play):
-        return "fair", "Fair"
+        key, word = "fair", "Fair"
+    elif play["spawn_a_win_rate"] > FAIR_BAND[1]:
+        key, word = "leans_a", "Leans A"
+    elif play["spawn_a_win_rate"] < FAIR_BAND[0]:
+        key, word = "leans_b", "Leans B"
+    else:
+        key, word = "uneven", "Uneven"
+    return key, word + (BORDERLINE if play.get("borderline") else "")
+
+
+def bots_share(play: dict[str, Any], key: str) -> str:
+    """The app's rule 12 wording: the pooled lean, else the share furthest from even."""
     pooled = play["spawn_a_win_rate"]
-    if pooled > FAIR_BAND[1]:
-        return "leans_a", "Leans A"
-    if pooled < FAIR_BAND[0]:
-        return "leans_b", "Leans B"
-    return "uneven", "Uneven"
+    if key == "leans_a":
+        return f"leans A, {rate_percent(pooled)}%"
+    if key == "leans_b":
+        return f"leans B, {rate_percent(1 - pooled)}%"
+    rates = [play["normal"]["a_win_rate"], play["swapped"]["a_win_rate"]]
+    worst = max(rates, key=lambda r: abs(r - 0.5))
+    return f"team A wins {rate_percent(worst)}%"
 
 
 def bots_rule(play: dict[str, Any]) -> dict[str, Any]:
     """Rule 12 as a rule row: the check has rules 1-11, the bots' goal comes from the playtest."""
-    key, word = verdict(play)
-    lo, hi = (round(b * 100) for b in FAIR_BAND)
-    share = team_a(play)
-    if key == "fair":
-        text = f"Bots: fair, team A wins {share['both']}% over both arrangements."
-    elif key == "uneven":
-        text = (
-            f"Bots: uneven, team A wins {share['normal']}% as drawn, {share['swapped']}% swapped."
-        )
-    else:
-        ahead = share["both"] if key == "leans_a" else rate_percent(1 - play["spawn_a_win_rate"])
-        text = f"Bots: {word[0].lower()}{word[1:]}, {ahead}% over both arrangements."
+    key, _ = verdict(play)
+    suffix = BORDERLINE if play.get("borderline") else ""
+    text = "fair" if key == "fair" else bots_share(play, key)
     return {
         **BOTS_RULE,
         "passed": key == "fair",
-        "explanation": f"{text} Each side should win {lo}-{hi}% of the decided rounds.",
+        "explanation": f"Bots: {text}{suffix}. {BOTS_GOAL}",
     }
 
 
@@ -122,7 +129,7 @@ def failing_ids(check: dict[str, Any], play: dict[str, Any] | None) -> list[int]
 
 def trim_play(play: dict[str, Any]) -> dict[str, Any]:
     return {
-        **({"rounds": play["rounds"]} if "rounds" in play else {}),
+        **{k: play[k] for k in ("rounds", "fair", "borderline") if k in play},
         "normal": {"a_win_rate": play["normal"]["a_win_rate"]},
         "swapped": {"a_win_rate": play["swapped"]["a_win_rate"]},
         "spawn_a_win_rate": play["spawn_a_win_rate"],
@@ -370,13 +377,15 @@ def bot_round(paths: dict[str, dict[str, Any]], ids: dict[int, str]) -> dict[str
     if first != second:
         raise SystemExit("the paths hold different frames for the shared map")
     arrangement = FRAMES_KEY.split("/")[1].split("-")[0]
-    if arrangement != "normal":
-        raise SystemExit("the round must be in the arrangement as drawn")
+    at_a = TEAM_AT_SPAWN_A[arrangement]
+    at_b = "B" if at_a == "A" else "A"
     frames = {k: v for k, v in first.items() if k != "layout_version"}
     return {
         "map": ids[1],
         "arrangement": arrangement,
-        "winner_team": "A" if frames["winner"] == "spawn_a" else "B",
+        "team_at_spawn_a": at_a,
+        "team_at_spawn_b": at_b,
+        "winner_team": at_a if frames["winner"] == "spawn_a" else at_b,
         **frames,
     }
 

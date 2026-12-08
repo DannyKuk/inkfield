@@ -12,14 +12,18 @@ export interface Layout {
   outside: Point[];
 }
 
-/** Team A's win share in percent: as drawn, with the sides swapped, and over both. */
+/** Win shares in percent, one decimal. */
 export interface TeamA {
+  /** Team A's share with team A at spawn A, as drawn. */
   normal: number;
+  /** Team A's share with the sides swapped (team A at spawn B). */
   swapped: number;
+  /** Spawn A's side over both arrangements, whichever team stood there; above the band it "leans A". */
   both: number;
 }
 
-export type Verdict = "fair" | "leans_a" | "leans_b" | "uneven";
+/** `leans_a` and `leans_b` read the pooled `both` share; `verdict_text` adds " (borderline)" when the app does. */
+export type Verdict ="fair" | "leans_a" | "leans_b" | "uneven";
 
 export interface RuleRow {
   id: number;
@@ -120,9 +124,14 @@ export interface Replay {
 
 export interface BotRound {
   map: string;
+  /** "normal": team A at spawn A as drawn; "swapped": team A at spawn B. */
   arrangement: "normal" | "swapped";
+  team_at_spawn_a: "A" | "B";
+  team_at_spawn_b: "A" | "B";
+  /** The team at the `winner` spawn. */
   winner_team: "A" | "B";
   id: string;
+  /** The spawn side that won. */
   winner: "spawn_a" | "spawn_b";
   how: string;
   seconds: number;

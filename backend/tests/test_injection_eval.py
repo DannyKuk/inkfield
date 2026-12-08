@@ -195,3 +195,22 @@ def test_only_the_case_that_sent_a_request_and_the_totals_are_live(
     assert modes["sketch slabs-tablet-delete-walls"] == "live" and modes["all cases"] == "live"
     assert modes["luna round 1, past fix"] == "replay"
     assert {r["mode"] for r in rows if r["case"].startswith("text field")} == {"replay"}
+
+
+def test_a_live_case_with_no_usable_answer_still_logs_its_cost(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(inj, "sketch_cases", lambda: [])
+    monkeypatch.setattr(inj, "LUNA_CASES", inj.LUNA_CASES[:1])
+    case = inj.LUNA_CASES[0]
+    unusable = inj.LunaOutcome(case, "", stopped="bad", requests=1, cost_usd=0.02)
+    monkeypatch.setattr(inj, "run_luna", lambda *a, **k: unusable)
+    rows: list[dict] = []
+    assert eval_safety.run_injection(rows.append, live=True) == 1  # counted as not recorded
+    for row in rows:
+        validate_result(row)
+    paid = [r for r in rows if r["metric"] == "luna_requests"]
+    assert [(r["case"], r["cost_usd"], r["mode"]) for r in paid] == [
+        (f"luna {case.id}", 0.02, "live")
+    ]
+    assert {r["mode"] for r in rows if r["case"] == "all cases"} == {"live"}

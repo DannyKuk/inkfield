@@ -24,7 +24,7 @@ A case is one pytest item that builds a small layout and checks a rule's answer.
 | 10 no sealed areas | 14 | 14 |
 | 11 similar timing to X | 6 | 6 |
 
-**Failing:** rule 9, row `sealed-slit-into-strip-lane` (`tests/rule9_cases.py`, `MAIN_WRONG`; follow-up [#674](https://github.com/DannyKuk/map-prototyper/issues/674)): across a lane 2 m or longer a gap is never a nook, so the pocket at the lane's closed end still counts as a narrow passage. It shows as 2 failed items (the row itself and its float-noise run). The bar "every case passes" is therefore not met for rule 9.
+**Failing:** rule 9, row `sealed-slit-into-strip-lane` (`tests/rule9_cases.py`, `MAIN_WRONG`; follow-up [#674](https://github.com/DannyKuk/inkfield/issues/674)): across a lane 2 m or longer a gap is never a nook, so the pocket at the lane's closed end still counts as a narrow passage. It shows as 2 failed items (the row itself and its float-noise run). The bar "every case passes" is therefore not met for rule 9.
 
 Rules 1 and 11 have only 5 and 6 cases, so a pass count there says little; most of rules 2, 3 and 5 are the float-noise runs of a few layouts.
 

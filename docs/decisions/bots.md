@@ -499,7 +499,7 @@ The CPU includes each worker counting the whole map once: on walls and dense tha
 | Open | 142.4 s | 29.1 s |
 | Dense | 117.1 s | 28.7 s |
 
-On city an option met the goal on its first play, so there was no second call. Walls has no quiet whole-round number: every cover move there is refused (its spawns are sealed in, so no spawn walks to X), so the script found no valid proposal to start from; with refused proposals allowed it took 0.8 s on main and 0.5 s on this branch (loaded), the same 6 refusals. Band's whole round was not measured (the run covered city, open and dense); its rules check used to stop with an error on that map, fixed in [#457](https://github.com/DannyKuk/map-prototyper/issues/457), which both measured versions contain.
+On city an option met the goal on its first play, so there was no second call. Walls has no quiet whole-round number: every cover move there is refused (its spawns are sealed in, so no spawn walks to X), so the script found no valid proposal to start from; with refused proposals allowed it took 0.8 s on main and 0.5 s on this branch (loaded), the same 6 refusals. Band's whole round was not measured (the run covered city, open and dense); its rules check used to stop with an error on that map, fixed in [#457](https://github.com/DannyKuk/inkfield/issues/457), which both measured versions contain.
 
 **Under load** (other agents' tests beside it): city 62.6 → 16.0 s, open 165.9 → 38.2 s, dense 116.4 → 31.6 s.
 
@@ -528,7 +528,7 @@ Band's arena is now about 2.6 CPU s an option (openness 0.3, hold spots 0.4, gri
 
 **Under load** (other agents' tests beside it, 30 changes, this branch's tip): band 154.0 → 44.3 s; with no time before the first options (a round whose first answer comes from the memo): city 14.0 s, open 16.4 s, walls 11.3 s, dense 16.1 s, band 42.8 s. A whole round on dense with an unfair map, so the re-tests give 3 cards: main 138.5 s, this branch 23.8 s (loaded), the same cards, fixed rules and measured results.
 
-**Not here:** a real fix round on the band map stopped before the bots: the rules check failed on it (a division by zero in `rules/gaps.py`, `_narrowest_open`), fixed in [#457](https://github.com/DannyKuk/map-prototyper/issues/457).
+**Not here:** a real fix round on the band map stopped before the bots: the rules check failed on it (a division by zero in `rules/gaps.py`, `_narrowest_open`), fixed in [#457](https://github.com/DannyKuk/inkfield/issues/457).
 
 ## Support takes its own lane (2026-12-04, #635; confirmed by the user 2026-12-04)
 

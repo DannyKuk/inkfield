@@ -762,7 +762,7 @@ def _edge_notes(
     return notes
 
 
-WRITEUPS = "https://github.com/DannyKuk/map-prototyper/blob/main/docs/evals/"
+WRITEUPS = "https://github.com/DannyKuk/inkfield/blob/main/docs/evals/"
 MORE_LINK = re.compile(r"\[([^\]]+)\]\(([\w.-]+\.md)\)")
 
 

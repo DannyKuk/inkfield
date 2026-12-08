@@ -25,9 +25,9 @@ The count check is meant to stop and ask when the letters do not add up to one A
 
 | Sketches | Why | Issue |
 |---|---|---|
-| 13 generated (bunker-paper, courtyard-tablet and -whiteboard, lanes-digital, -paper and -tablet, pillars-digital and -whiteboard, ring-digital and -whiteboard, slabs-paper and -whiteboard, zigzag-tablet) | Jev named A, B and X correctly, but 2 to 18 specks of 3 to 5 px (0.1 to 0.2 m) are counted as small drawings that cannot be kept | [#720](https://github.com/DannyKuk/map-prototyper/issues/720) |
-| 3 hand-drawn (03, 04, 08) | The handwritten B is read as two marks (a stroke and a loop with the same middle); Jev names both B | [#721](https://github.com/DannyKuk/map-prototyper/issues/721) |
-| 2 generated (`bunker-digital`, `rooms-digital`) | The reader loses the left part of these two clean digital sketches, so there is no A to name; known | [#714](https://github.com/DannyKuk/map-prototyper/issues/714) |
+| 13 generated (bunker-paper, courtyard-tablet and -whiteboard, lanes-digital, -paper and -tablet, pillars-digital and -whiteboard, ring-digital and -whiteboard, slabs-paper and -whiteboard, zigzag-tablet) | Jev named A, B and X correctly, but 2 to 18 specks of 3 to 5 px (0.1 to 0.2 m) are counted as small drawings that cannot be kept | [#720](https://github.com/DannyKuk/inkfield/issues/720) |
+| 3 hand-drawn (03, 04, 08) | The handwritten B is read as two marks (a stroke and a loop with the same middle); Jev names both B | [#721](https://github.com/DannyKuk/inkfield/issues/721) |
+| 2 generated (`bunker-digital`, `rooms-digital`) | The reader loses the left part of these two clean digital sketches, so there is no A to name; known | [#714](https://github.com/DannyKuk/inkfield/issues/714) |
 
 The app's letters step calls the same check, so these 18 would ask the user there too. The bars are not failed, so no bar issue was filed; these three are findings under epic #21.
 

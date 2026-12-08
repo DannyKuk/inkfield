@@ -226,6 +226,41 @@ def test_the_log_gets_a_row_per_measure_and_run_and_a_stopped_row_for_a_run_cut_
         validate_result(row)
 
 
+def stopped_row(run: dict[str, Any]) -> dict[str, Any]:
+    rows = ev.log_rows({"runs": [run]}, "fix-memory-x", "abc12345")
+    assert [r["metric"] for r in rows] == ["stopped"]
+    validate_result(rows[0])
+    return rows[0]
+
+
+def test_a_live_run_cut_short_by_the_cap_logs_live_with_what_it_was_billed():
+    tally = ev.Tally(cap=0.25)
+    tally.label = "x-near-a/on/2"
+    tally.sent[tally.label], tally.live[tally.label, 2] = 3, 0.0123
+    cut = ev.incomplete("x-near-a", "on", 2, "no recording", None, tally)
+    row = stopped_row(cut)
+    assert (row["mode"], row["cost_usd"]) == ("live", 0.0123)
+    never_sent = ev.incomplete("x-near-a", "on", 3, "cap", None, tally)
+    row = stopped_row(never_sent)
+    assert (row["mode"], row["cost_usd"]) == ("replay", None)
+
+
+def test_a_run_with_an_error_stopped_round_logs_its_bill_on_the_stopped_row():
+    tally = tally_with({1: note_of(fake_round(stopped="the model call failed (X)"))}, "a")
+    tally.sent["a"] = 2
+    bad = ev.summarise("no-cover-b", "on", 1, run_of(step(0, SHARES), step(1, FAIR)), tally, "a")
+    assert bad["valid"] is False
+    row = stopped_row(bad)
+    assert (row["mode"], row["cost_usd"]) == ("live", 0.004)
+
+
+def test_a_request_sent_and_not_billed_still_makes_the_run_live():
+    tally = ev.Tally(cap=0.25)
+    tally.sent["no-cover-b/on/1"] = 1
+    row = stopped_row(ev.incomplete("no-cover-b", "on", 1, "no recording", None, tally))
+    assert (row["mode"], row["cost_usd"]) == ("live", 0.0)
+
+
 # -- the order of the runs ---------------------------------------------------------------------
 
 

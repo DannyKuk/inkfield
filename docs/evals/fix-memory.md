@@ -2,7 +2,7 @@
 
 **With past fixes in the prompt, a run needed 20.8 Luna requests and $0.0141 instead of 19.2 and $0.0136 (mean of 6 runs per arm), reached the goal in 5 of 6 runs either way, in 3.2 rounds against 2.8 (a run that never reaches it counts 5). Refusals: 5 with, 8 without. That is no clear effect:** the gap is smaller than the spread between runs of the same arm (no cover on B, memory off: 20 to 35 requests), and 3 runs per map and arm cannot show a small one.
 
-What it means: the fixes the app remembers did not make Luna's rounds cheaper or shorter on these two mirrored maps. The one steady difference is refusals on X near A (8 without memory, 4 with it), and that is 3 runs a side. The first run (2026-12-02) pointed the same way: no clear effect.
+What it means: with 3 runs per map and arm there are too few runs to separate memory on from memory off in requests, rounds or cost; that is not proof they are equal. Refusals on X near A were 8 without memory and 4 with it, a gap that is also within run-to-run spread (3, 2, 3 against 0, 2, 2 per run). The first run (2026-12-02) also found no clear effect.
 
 Design: [fix memory](../decisions/fix-memory.md#eval-design-510-29s-last-criterion). Code: `backend/tests/eval_fix_memory.py`. Recordings, bot games and the raw results: `backend/tests/fixtures/memory_eval/` (`results.json`, `results.md`). Log lines: `results.jsonl`, eval `fix-memory`, run ids `fix-memory-2026-12-08-105352-...`.
 

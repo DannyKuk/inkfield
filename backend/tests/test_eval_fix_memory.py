@@ -131,9 +131,11 @@ def test_a_live_answer_is_saved_counted_and_then_replayed(tmp_path):
 @pytest.mark.parametrize("status", [429, 500, 503])
 def test_an_error_answer_is_not_saved(tmp_path, status):
     tally, inner = ev.Tally(cap=0.25), Inner(status, {"error": "busy"})
+    tally.label = "m/on/1"
     transport = ev.EvalTransport(Cassette(tmp_path), tally, live=True, worst=0.01, inner=inner)
     assert transport.handle_request(request_of(NEW)).status_code == status
     assert list(tmp_path.rglob("*.json")) == [] and tally.spent == 0.0
+    assert tally.sent == {"m/on/1": 1}  # sent, so the run is live
 
 
 @pytest.mark.parametrize(

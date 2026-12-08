@@ -118,6 +118,7 @@ class Tally:
     round_no: int = 0
     requests: dict[tuple[str, int], int] = field(default_factory=dict)
     live: dict[tuple[str, int], float] = field(default_factory=dict)
+    sent: dict[str, int] = field(default_factory=dict)  # per run label: requests sent live
     seconds: dict[tuple[str, int], float] = field(default_factory=dict)
     notes: dict[tuple[str, int], Note] = field(default_factory=dict)
 
@@ -127,6 +128,9 @@ class Tally:
     @property
     def stopped(self) -> bool:
         return bool(self.needed) or self.capped or self.broken is not None
+
+    def paid_in(self, label: str) -> float:
+        return sum(cost for (name, _), cost in self.live.items() if name == label)
 
     def book(self, seconds: float, cost: float = 0.0) -> None:
         k = (self.label, self.round_no)
@@ -193,6 +197,7 @@ class EvalTransport(httpx.BaseTransport):
         if self.tally.spent + self.worst > self.tally.cap:
             self.tally.capped = True
             raise CapReached(f"${self.tally.spent:.4f} spent, cap ${self.tally.cap}")
+        self.tally.sent[self.tally.label] = self.tally.sent.get(self.tally.label, 0) + 1
         started = time.monotonic()
         response = self.inner.handle_request(request)
         response.read()
@@ -394,7 +399,8 @@ def summarise(
         "gap_end": round(last.gap, 1),
         "requests": sum(r["requests"] for r in rounds),
         "spend_usd": round(sum(r["spend_usd"] for r in rounds), 6),
-        "live_usd": round(sum(r["live_usd"] for r in rounds), 6),
+        "live_usd": round(tally.paid_in(start_label), 6),
+        "sent": tally.sent.get(start_label, 0),
         "luna_seconds": round(sum(r["luna_seconds"] for r in rounds), 1),
         "refusals": sum(r.get("refusals", 0) for r in rounds),
         "change_cost": round(sum(r.get("change_cost") or 0 for r in rounds), 2),
@@ -407,7 +413,10 @@ def worst_request(settings: Settings) -> float:
     return max(load_reserve(), price_of(settings.model, 3000, MAX_OUTPUT_TOKENS, load_prices()))
 
 
-def incomplete(name: str, arm: str, repeat: int, why: str, start: Any) -> dict[str, Any]:
+def incomplete(
+    name: str, arm: str, repeat: int, why: str, start: Any, tally: Tally | None = None
+) -> dict[str, Any]:
+    label = f"{name}/{arm}/{repeat}"
     return {
         "map": name,
         "arm": arm,
@@ -415,6 +424,8 @@ def incomplete(name: str, arm: str, repeat: int, why: str, start: Any) -> dict[s
         "valid": False,
         "stopped": why,
         "start": start,
+        "live_usd": round(tally.paid_in(label), 6) if tally else 0.0,
+        "sent": tally.sent.get(label, 0) if tally else 0,
     }
 
 
@@ -443,7 +454,7 @@ def one_run(
         return True
 
     if not may_start(1):
-        return incomplete(name, arm, repeat, "cap" if tally.capped else "no recording", None)
+        return incomplete(name, arm, repeat, "cap" if tally.capped else "no recording", None, tally)
     GAMES.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp, luna_through(transport):
         update = {"data_dir": Path(tmp), "fix_rounds": "luna"}
@@ -459,14 +470,16 @@ def one_run(
             )
         except Exception as error:
             if tally.broken is not None:  # a paid answer could not be saved or counted
-                return incomplete(name, arm, repeat, tally.broken, None)
+                return incomplete(name, arm, repeat, tally.broken, None, tally)
             if not isinstance(error, ReplayMiss):
                 raise
             # A request with no recording: the run ends here
             note = tally.notes.get((label, 1))
-            return incomplete(name, arm, repeat, "no recording", start_of(note) if note else None)
+            return incomplete(
+                name, arm, repeat, "no recording", start_of(note) if note else None, tally
+            )
     if tally.broken is not None:
-        return incomplete(name, arm, repeat, tally.broken, None)
+        return incomplete(name, arm, repeat, tally.broken, None, tally)
     return summarise(name, arm, repeat, done, tally, label)
 
 
@@ -663,7 +676,8 @@ def log_rows(result: Mapping[str, Any], run_id: str, sha: str) -> list[dict[str,
     """One row per measure and run; a run that did not finish gets one `stopped` row."""
     rows: list[dict[str, Any]] = []
     for r in result["runs"]:
-        live = r.get("live_usd", 0.0) > 0
+        paid = r.get("live_usd", 0.0)
+        live = r.get("sent", 0) > 0 or paid > 0
         case = CASES[r["map"]]
         base = {
             "date": datetime.date.today().isoformat(),
@@ -677,13 +691,14 @@ def log_rows(result: Mapping[str, Any], run_id: str, sha: str) -> list[dict[str,
             "mode": "live" if live else "replay",
         }
         if not r["valid"]:
-            rows.append({**base, "metric": "stopped", "value": 1, "unit": "runs", "passed": False})
+            stopped = {"metric": "stopped", "value": 1, "unit": "runs", "passed": False}
+            rows.append({**base, **stopped, "cost_usd": paid if live else None})
             continue
         goal = r["rounds_to_goal"]
         rows += [
             {**base, "metric": "rounds_to_goal", "value": goal, "unit": "rounds",
              "pass_bar": "goal met within 4 rounds (never = 5)", "passed": goal < NEVER,
-             "cost_usd": r["live_usd"] if live else None},
+             "cost_usd": paid if live else None},
             {**base, "metric": "requests", "value": r["requests"], "unit": "requests"},
             {**base, "metric": "refusals", "value": r["refusals"], "unit": "refusals"},
         ]  # fmt: skip

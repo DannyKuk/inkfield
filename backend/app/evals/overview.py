@@ -40,8 +40,8 @@ FALLBACK_BARS = {
     "bot-sanity": "symmetric maps balanced, planted imbalances caught",
     "fix-agent": "gap to random above 0, cost no worse than random",
     "safety": "0",
-    "fix-memory": "goal met within 4 rounds",
 }
+MEMORY_BAR = "a comparison, not a bar: a gap counts only if over twice its standard error"
 INJECTION_KINDS = {"code+jev": "sketches", "luna": "Luna", "code": "text checks"}
 
 Row = dict[str, Any]
@@ -402,13 +402,28 @@ def _clear_gap(on: list[float], off: list[float]) -> float:
     return gap if abs(gap) > 2 * se else 0.0
 
 
+def _memory_family(r: Row) -> str:
+    """The run a fix-memory line belongs to: its run id up to the case, else its date and commit."""
+    m = re.match(r"fix-memory-\d{4}-\d{2}-\d{2}(-\d{6})?(?=-)", r["run_id"])
+    return m.group(0) if m else f"{r['date']}/{r['commit']}"
+
+
 def fix_memory(rows: list[Row]) -> Entry | None:
-    """The newest date's runs (the latest commit on it): memory on against off, a comparison."""
+    """The newest run (all its cases and repeats): memory on against off, a comparison."""
     if not rows:
         return None
-    newest = max(r["date"] for r in rows)
-    commit = [r for r in rows if r["date"] == newest][-1]["commit"]
-    run = [r for r in rows if r["date"] == newest and r["commit"] == commit]
+    families: dict[str, list[Row]] = {}
+    for r in rows:
+        families.setdefault(_memory_family(r), []).append(r)
+    order = sorted(families, key=lambda f: (families[f][0]["date"], f))
+    done = [f for f in order if _vals(families[f], "rounds_to_goal")]
+    chosen = done[-1] if done else order[-1]
+    run = families[chosen]
+    note = ""
+    if not done:
+        note = f"no run finished in the newest set ({len(_vals(run, 'stopped'))} stopped)"
+    elif chosen != order[-1]:
+        note = f"the newest set ({order[-1]}) has no finished run; this is the one before it"
     on = [r for r in run if r["arm"].endswith("memory on")]
     off = [r for r in run if r["arm"].endswith("memory off")]
     n = max(1, len(_vals(on, "requests")))
@@ -437,9 +452,13 @@ def fix_memory(rows: list[Row]) -> Entry | None:
     refusals = f"refusals {int(_sum(on, 'refusals'))} with vs {int(_sum(off, 'refusals'))} without"
     result = "; ".join([goal, f"{reqs}, {rounds}, {refusals}", f"{effect}{_flags(run)}"])
     verdict = "stale" if any(r.get("stale") for r in run) else "no clear effect"
+    if not done:
+        result, verdict = note, "no result"
+    elif note:
+        result = f"{result}; {note}"
     return Entry(
         "Fix memory",
-        _bar(run, "fix-memory", "rounds_to_goal"),
+        MEMORY_BAR,
         result,
         "clear effect" if clear and verdict != "stale" else verdict,
         spend(rows),
@@ -618,6 +637,9 @@ def build(log: Path, readme: Path) -> tuple[str, str, str]:
     tail = ". Every other bar is met" + (", except " + "; ".join(miss) if miss else "")
     if stale:
         tail += f"; {', '.join(e.name.lower() for e in stale)} is stale"
+    memory = entries[-1]
+    if memory and memory.verdict != "stale":
+        tail += f". Fix memory is a comparison, not a bar: {memory.verdict}"
     headline = f"{head.rstrip('.')}{tail}."
 
     day = max((r["date"] for r in rows), default="no runs")
@@ -650,6 +672,8 @@ def build(log: Path, readme: Path) -> tuple[str, str, str]:
         "The log is shown as it is: fixes made after a run (see [`changes.md`](changes.md))",
         "are not in its numbers.",
         "Fix agent: each model arm is judged on its own against both bars.",
+        "Fix memory: memory on against off in the newest set of runs, a comparison with no bar;",
+        "a gap in requests or rounds is clear only if it is over twice its standard error.",
         "Total spend includes evals without a row (fix runs).",
     ]
     page = [

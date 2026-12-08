@@ -689,8 +689,8 @@ def build(log: Path, readme: Path) -> tuple[str, str, str]:
         "are not in its numbers.",
         "Fix agent: each model arm is judged on its own against both bars.",
         "Fix agent edge maps: a separate run of the ten edge maps, 3 runs each, kept out of the",
-        "line above; the verdict is only that fair maps stay untouched, and the goal-met counts",
-        "are too few runs to tell the arms apart (a gap of one or two runs is a tie).",
+        "line above; the verdict is only that fair maps stay untouched. The goal-met counts are",
+        "shown, not judged: a gap of one or two runs is a tie, one hard map moves a count by 3.",
         "Total spend includes evals without a row (fix runs).",
     ]
     page = [

@@ -26,7 +26,12 @@ def keys_of(text: str) -> tuple[list[str], int]:
         if binding.error:
             unreadable += 1
         elif binding.key is not None:
-            if NAME.match(binding.key) and len(binding.key) <= MAX_NAME:
+            # a line without "=" (value None) may be a pasted secret, never a name
+            if (
+                binding.value is not None
+                and NAME.match(binding.key)
+                and len(binding.key) <= MAX_NAME
+            ):
                 names.append(binding.key)
             else:
                 unreadable += 1

@@ -48,6 +48,8 @@ def test_clean_file_passes(tmp_path: Path) -> None:
         f"OPENROUTER_API_KEY=x\nNOTE='never closed {SECRET}\nMODEL=a\n",
         f"OPENROUTER_API_KEY=x\n{SECRET * 5}ABCDEFGHIJ=\n",
         f"OPENROUTER_API_KEY=x\nUNUSED_ONE={SECRET}\n",
+        f"OPENROUTER_API_KEY=\n{SECRET}abc0123\n",
+        f"OPENROUTER_API_KEY=x\nexport {SECRET}\n",
     ],
 )
 def test_never_prints_value_text(tmp_path: Path, text: str) -> None:

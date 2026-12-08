@@ -198,7 +198,8 @@ _MODELS: dict[str, type[_Action]] = {
 _KIND_ROUND = {kind: rnd for rnd in NORMAL_ROUNDS for kind in ROUND_KINDS[rnd]}
 _COVER_INDEX_ACTIONS = (MoveCover, ResizeCover, SetCoverHeight, RemoveCover)
 _WALL_INDEX_ACTIONS = (ShortenWall, OpenGap, RemoveWall)
-# Indices mean the input layout, so naming a wall or cover twice is a clash, not a second change.
+# Indices mean the input layout, so a wall changed twice, or a cover removed and also changed,
+# is a clash, not a second change. Several changes to one cover that stays are fine.
 _ONCE_ACTIONS = (RemoveCover, *_WALL_INDEX_ACTIONS)
 
 
@@ -472,12 +473,14 @@ def check_round(
 ) -> None:
     """Refuse unless 1-3 actions, each of the round's own kind, name existing covers and walls.
 
-    One proposal changes a wall or cover at most once, and no wall piece or new wall ends up too
-    short. Cuts are judged against `drawn` (the same actions with the new walls as drawn).
+    One proposal changes a wall at most once and changes no cover it removes, and no wall piece
+    or new wall ends up too short. Cuts are judged against `drawn` (the same actions with the new
+    walls as drawn).
     """
     if not 1 <= len(actions) <= MAX_ACTIONS:
         raise ActionRefused(f"a proposal is 1 to {MAX_ACTIONS} actions")
     changed: dict[tuple[str, int], int] = {}
+    removed: dict[int, int] = {}
     for i, act in enumerate(actions):
         if reason := _kind_refusal(act.action, round_no):
             raise ActionRefused(f"action {i}: {reason}", *_WRONG_KIND)
@@ -493,16 +496,22 @@ def check_round(
                 "no_shape",
                 "it names a wall the map doesn't have",
             )
-        if isinstance(act, _ONCE_ACTIONS):
-            kind = "cover" if isinstance(act, RemoveCover) else "wall"
-            if (kind, act.index) in changed:
+        if isinstance(act, (*_COVER_INDEX_ACTIONS, *_WALL_INDEX_ACTIONS)):
+            kind = "wall" if isinstance(act, _WALL_INDEX_ACTIONS) else "cover"
+            clash = None
+            if (kind, act.index) in changed and isinstance(act, _ONCE_ACTIONS):
+                clash = f"is already changed by action {changed[kind, act.index]}"
+            elif kind == "cover" and act.index in removed:
+                clash = f"is already removed by action {removed[act.index]}"
+            if clash:
                 raise ActionRefused(
-                    f"action {i}: {kind} {act.index} is already changed by action "
-                    f"{changed[kind, act.index]}",
+                    f"action {i}: {kind} {act.index} {clash}",
                     "changed_twice",
                     f"it changes the same {kind} twice",
                 )
-            changed[kind, act.index] = i
+            changed.setdefault((kind, act.index), i)
+            if isinstance(act, RemoveCover):
+                removed[act.index] = i
         if isinstance(act, ShortenWall | OpenGap):
             try:
                 _check_cut(layout, act, drawn or actions)

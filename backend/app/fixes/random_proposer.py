@@ -16,6 +16,7 @@ from app.fixes.actions import (
     apply_actions,
     check_round,
     parse_actions,
+    removed_covers,
     settle_cuts,
     settle_new_walls,
 )
@@ -288,7 +289,7 @@ def draw_call(
                 key = after.model_dump_json()
                 if key in seen:  # changes nothing, or the round played it already
                     raise ActionRefused("played already", "played")
-                check_spots(layout, after, asked)
+                check_spots(layout, after, asked, removed_covers(typed))
                 if runs >= rule_runs:
                     refused[RULES_USED_UP] += 1
                     out_of_runs = True

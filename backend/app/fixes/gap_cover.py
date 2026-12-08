@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from functools import partial
 from math import ceil, copysign, floor, hypot, radians, sin
 
 from app.fixes.actions import ActionRefused, AddCover
@@ -75,7 +76,7 @@ def _fills(
     where: Point,
     asked: Layout | None,
 ) -> bool:
-    check = lambda b, a, r: check_change(b, a, r, asked)  # noqa: E731
+    check = partial(check_change, asked=asked)
     try:
         _, rules = validated(before, FILL_ROUND, [cover], before_results, check)
     except ActionRefused:

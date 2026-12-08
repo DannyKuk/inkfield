@@ -14,8 +14,9 @@ from app.fixes import cards as cards_module
 from app.fixes import rank as rank_module
 from app.fixes import round as round_module
 from app.fixes import validate as validate_module
-from app.fixes.actions import parse_actions
+from app.fixes.actions import ActionRefused, apply_actions, parse_actions
 from app.fixes.rank import BotProgress, BotRound, failing_must, gap, improves, meets_goal, rank
+from app.fixes.validate import validated
 from app.layout import Layout
 from app.rules.base import check
 
@@ -532,10 +533,10 @@ def test_an_option_split_over_idle_workers_plays_as_one_worker(base, monkeypatch
     assert {r.capped for _, r in played[0]} == {ticks == 10}
 
 
-def checked_in_a_worker(before, after, before_results=None, asked=None):
+def checked_in_a_worker(before, after, before_results=None, asked=None, removed=None):
     """`check_change`, refusing to run in the test's own process (the pool's runs it elsewhere)."""
     assert os.getpid() != int(os.environ["CHECKS_STAY_OUT_OF"]), "a check ran in the main process"
-    return validate_module.check_change(before, after, before_results, asked)
+    return validate_module.check_change(before, after, before_results, asked, removed)
 
 
 def test_on_a_large_map_validation_runs_in_the_pool_with_the_same_outcome(base, monkeypatch):
@@ -564,6 +565,45 @@ def test_on_a_large_map_validation_runs_in_the_pool_with_the_same_outcome(base, 
     assert 0 in {o.proposal for o in bots.options} and len(bots.options) > 3
     for option in bots.options:
         assert option.rules == check(option.layout)
+
+
+# Two covers 20 m apart: each card leaves one cover at (32, 31), so both make the same map.
+TWO_COVERS = Layout.model_validate(
+    {
+        "version": 1,
+        "size_m": [60.0, 40.0],  # move cap 12 m
+        "walls": [],
+        "covers": [
+            {"points": [[x, 30], [x + 2, 30], [x + 2, 32], [x, 32]], "height": "low"}
+            for x in (10, 30)
+        ],
+        "markers": {"spawn_a": [5.0, 20.0], "spawn_b": [55.0, 20.0], "objective": [30.0, 10.0]},
+    }
+)
+
+
+def test_in_the_pool_a_map_two_cards_make_is_checked_for_each_cards_own_move(base, monkeypatch):
+    monkeypatch.setattr(rank_module, "_LARGE_MAP_CELLS", 0)
+    monkeypatch.setenv("CHECKS_STAY_OUT_OF", str(os.getpid()))
+    monkeypatch.setattr(rank_module, "check_change", checked_in_a_worker)
+    near, far = (
+        parse_actions(
+            5,
+            [
+                {"action": "remove_cover", "index": gone},
+                {"action": "move_cover", "index": 1 - gone, "by": by},
+            ],
+        )
+        for gone, by in ((0, [1.0, 0.0]), (1, [21.0, 0.0]))
+    )
+    results = check(TWO_COVERS)
+    with BotRound(TWO_COVERS, 5, base, results, workers=2) as bots:
+        assert bots._large
+        checked = bots._checked([near, far], exact=True)
+        after, _ = validated(TWO_COVERS, 5, near, results, checked)
+        assert after == apply_actions(TWO_COVERS, 5, far)
+        with pytest.raises(ActionRefused, match="cover 0 moves 21 m"):
+            validated(TWO_COVERS, 5, far, results, checked)
 
 
 def test_measured_and_cards_take_the_rules_from_validation(base, monkeypatch):

@@ -60,7 +60,7 @@ Every proposal and variant, in this order; the first failure is the one-line rea
 
 1. **Round:** only the round's actions; every index exists.
 2. **Bounds:** every point inside `size_m` (edges allowed); a moved spawn or X stands on the map: inside the drawn outline and not on ground the user called outside (decided 2026-11-27, below; the outline part is checked right after step 3); and no change makes an `outside` answer name ground its question didn't show ([#455, below](#outside-answers-stay-as-asked-455); checked after step 5).
-3. **Move cap** as above.
+3. **Move cap** as above. A moved or resized cover is measured from its own outline before the change, also when the card removes another cover; a removed or added cover has no move (#844).
 4. **Marker clearance:** a moved spawn or X is at least 2 m from every wall face and cover edge. Only moved markers are checked; the user's own placement stays as drawn.
 5. **Keep-out:** added, moved or resized cover and walls stay at least 4 m from every spawn and X (only the changed shapes are checked).
 6. **No regression,** using the rules engine: both spawns still walk to X, no must rule that passed before fails after, and no must rule that failed before gets worse ([below](#a-failing-rule-that-gets-worse)).

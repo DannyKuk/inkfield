@@ -118,6 +118,13 @@ def test_the_nearest_spot_passes_every_step_not_just_keep_out():
     assert got.note == "2 m away from X, to keep 4 m clear"
 
 
+def test_with_a_cover_removed_a_new_cover_snaps_as_alone():
+    remove_0 = {"action": "remove_cover", "index": 0}
+    got = snapped(attempt(PAPER, 5, remove_0, COVER_BY_X))
+    assert got.actions[0] == parse_actions(5, [remove_0])[0]
+    assert got.note == "2 m away from X, to keep 4 m clear"
+
+
 def test_a_new_wall_moves_whole():
     got = snapped(attempt(PAPER_4, 4, WALL_BY_B))
     assert got.actions[0].a == pytest.approx((45.4, 22.7))

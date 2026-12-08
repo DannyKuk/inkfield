@@ -105,6 +105,14 @@ def test_rule_check_stays_quiet_when_validation_accepts(tools):
     assert "breaks" not in json.loads(tools.rule_check(js(MOVE_B)))
 
 
+@pytest.mark.parametrize(("by", "breaks"), [([1.0, 0.0], ""), ([17.0, 0.0], "cover 1 moves 17 m")])
+def test_rule_check_measures_a_kept_covers_move_from_its_own_outline(by, breaks):
+    remove_0 = {"action": "remove_cover", "index": 0}
+    move_1 = {"action": "move_cover", "index": 1, "by": by}
+    out = json.loads(FixTools(PAPER, 5).rule_check(js(remove_0, move_1)))
+    assert out.get("breaks", "").split(";")[0] == breaks
+
+
 def test_rule_check_asks_validation_on_the_map_the_outside_questions_were_asked(monkeypatch):
     seen = []
     monkeypatch.setattr("app.fixes.tools.check_spots", lambda *args: seen.append(args))

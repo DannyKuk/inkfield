@@ -383,6 +383,7 @@ def move_cover(index, by):
 # | 3 | move 0 by 1 m, resize 1 | valid |
 # | 3 | move 1 by 17 m | cover 1 moves 17 m |
 # | 3 | remove 0, move 1 by 1 m | round (round 3 removes nothing) |
+# | 4 | remove 0; remove 0 and 1 | valid |
 _ADD_FAR = {"action": "add_cover", "centre": [65.0, 45.0], "size": [2, 1], "height": "low"}
 REMOVE_AND_CHANGE_VALID = [
     (n, case)
@@ -393,7 +394,11 @@ REMOVE_AND_CHANGE_VALID = [
         [remove_cover(0), {"action": "resize_cover", "index": 1, "factor": 1.2}],
         [remove_cover(1), move_cover(0, [1.0, 0.0])],
     )
-] + [(3, [move_cover(0, [1.0, 0.0]), {"action": "resize_cover", "index": 1, "factor": 1.2}])]
+] + [
+    (3, [move_cover(0, [1.0, 0.0]), {"action": "resize_cover", "index": 1, "factor": 1.2}]),
+    (4, [remove_cover(0)]),
+    (4, [remove_cover(0), remove_cover(1)]),
+]
 REMOVE_AND_CHANGE_REFUSED = [
     *[
         (n, case, reason)

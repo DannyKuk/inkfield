@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { EditTakeover } from "@/components/edit-takeover";
 import { FixProgress } from "@/components/fix-progress";
@@ -18,7 +18,7 @@ import type { ModelPreview } from "@/lib/card-preview";
 import { RuleLightProvider } from "@/lib/rule-light";
 import { WalkerProvider } from "@/lib/walker";
 import { createApi, type FixRoundQuestion, type OpeningsQuestion } from "@/lib/api";
-import { DEMO_LOCK, isDemo } from "@/lib/demo";
+import { DEMO_LOCK, DemoChoiceContext, isDemo, type DemoChoice } from "@/lib/demo";
 import { editLock } from "@/lib/editor/edit-lock";
 import { deriveFixRound } from "@/lib/fix-progress";
 import { hasCards, normalizeQuestion } from "@/lib/question";
@@ -26,13 +26,26 @@ import { useRunEvents } from "@/lib/use-run-events";
 import { useRunResults } from "@/lib/use-run-results";
 import { useStopFixing } from "@/lib/use-stop-fixing";
 
+/** What the demo adds to a saved run's step: its bar, its photo, its saved answers. */
+export interface RunDemo {
+  /** The step's line with Back and Next; it moves into the question's dialog while one is open. */
+  bar: ReactNode;
+  /** Shown in place of the model before the map is read. */
+  photo?: string | null;
+  choice: DemoChoice | null;
+  /** An answer the demo can follow; nothing is sent. */
+  onAnswer: (answer: string) => void;
+  /** Over the model at the end of a path. */
+  end?: ReactNode;
+}
+
 // One run: the timeline and sheets fill in as its events arrive.
-export function RunView({ runId }: { runId: string }) {
+export function RunView({ runId, demo }: { runId: string; demo?: RunDemo }) {
   const run = useRunEvents(runId);
   const results = useRunResults(runId, run.events);
   const data = results.layout.data;
-  const demo = isDemo(); // a saved run: nothing is asked, nothing is answered or edited
-  const question = !demo && run.question ? normalizeQuestion(run.question) : null;
+  const locked = isDemo(); // a saved run: nothing is sent, nothing is edited
+  const question = run.question ? normalizeQuestion(run.question) : null;
   // Keyed by question id, so each new question starts open and unsent.
   const [hidden, setHidden] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
@@ -46,6 +59,10 @@ export function RunView({ runId }: { runId: string }) {
   const pickRule = useCallback((id: number) => setPickedRule((now) => (now === id ? null : id)), []);
 
   async function answer(interruptId: string, text: string): Promise<boolean> {
+    if (demo) {
+      demo.onAnswer(text);
+      return true;
+    }
     setSent(interruptId);
     setFailed(null);
     try {
@@ -60,7 +77,7 @@ export function RunView({ runId }: { runId: string }) {
 
   const stop = useStopFixing(runId, question, failed, answer);
   const fixRound = deriveFixRound(run.events);
-  const lockReason = demo ? DEMO_LOCK : editLock(question);
+  const lockReason = locked ? DEMO_LOCK : editLock(question);
   const editing = editBase !== null && !!results.layout.data;
   const dialogQuestion = question && !stop.hideQuestion ? question : null;
   const dialogShown = !!dialogQuestion && hidden !== dialogQuestion.interrupt_id;
@@ -101,6 +118,7 @@ export function RunView({ runId }: { runId: string }) {
               openStage={openStage}
               onOpenStage={blocked ? undefined : setOpenStage}
             />
+            {demo && !dialogShown && demo.bar}
             <StageDetails
               runId={runId}
               events={run.events}
@@ -112,7 +130,9 @@ export function RunView({ runId }: { runId: string }) {
           </>
         }
         tray={
-          hiddenRound ? (
+          demo && !hiddenRound ? (
+            demo.end
+          ) : hiddenRound ? (
             <FixRoundPill
               question={hiddenRound as FixRoundQuestion | OpeningsQuestion}
               onShow={showOptions}
@@ -124,6 +144,9 @@ export function RunView({ runId }: { runId: string }) {
           ) : undefined
         }
         viewer={
+          demo?.photo ? (
+            <DemoPhoto src={demo.photo} />
+          ) : (
           <ThreePanel
             runId={runId}
             events={run.events}
@@ -131,6 +154,7 @@ export function RunView({ runId }: { runId: string }) {
             onPickRule={pickRule}
             preview={keptNow?.preview ?? (roundQuestion && dialogShown ? preview : null)}
           />
+          )
         }
         plan={
           <MapPanel
@@ -159,7 +183,9 @@ export function RunView({ runId }: { runId: string }) {
         }
       />
       {dialogQuestion && (
+        <DemoChoiceContext.Provider value={demo?.choice ?? null}>
         <QuestionDialog
+          top={demo?.bar}
           question={dialogQuestion}
           runId={runId}
           open={dialogShown}
@@ -177,8 +203,20 @@ export function RunView({ runId }: { runId: string }) {
           returnFocus={pillButton}
           sampleData={data?.fix_rounds === "stub"}
         />
+        </DemoChoiceContext.Provider>
       )}
     </WalkerProvider>
     </RuleLightProvider>
+  );
+}
+
+// The demo's first step: the photo the run starts from, where the model will be.
+function DemoPhoto({ src }: { src: string }) {
+  return (
+    <div className="flex size-full items-center justify-center bg-muted/40 p-6 pt-28">
+      {/* A plain img: a saved file of the demo, any size. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="The sketch photo the run starts from" className="max-h-full max-w-full border border-foreground bg-card object-contain shadow-sheet" />
+    </div>
   );
 }

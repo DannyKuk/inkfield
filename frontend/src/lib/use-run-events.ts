@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ApiError, createApi, EVENT_NAMES, type Question, type RunEvent } from "@/lib/api";
+import { isDemo } from "@/lib/demo";
+import { demoEvents, subscribeDemo } from "@/lib/demo-api";
 
 export type StreamState = "idle" | "connecting" | "open" | "reconnecting" | "closed" | "failed";
 
@@ -43,9 +45,15 @@ export function useRunEvents(runId: string | null, options: RunEventsOptions = {
   const log = useRef<{ runId: string; events: RunEvent[] }>({ runId: "", events: [] });
   const [reopened, setReopened] = useState(0);
   const reopen = useCallback(() => setReopened((n) => n + 1), []);
+  // The demo shows a saved run up to its step: no stream.
+  const saved = useSyncExternalStore(
+    subscribeDemo,
+    () => (isDemo() && runId ? demoEvents(runId) : null),
+    () => null,
+  );
 
   useEffect(() => {
-    if (!runId) return;
+    if (!runId || isDemo()) return;
     if (log.current.runId !== runId) log.current = { runId, events: [] };
     const api = createApi({ baseUrl });
     let source: EventSource | undefined;
@@ -126,7 +134,11 @@ export function useRunEvents(runId: string | null, options: RunEventsOptions = {
     };
   }, [runId, baseUrl, retryMs, maxRetryMs, reopened]);
 
-  const mine = snapshot && snapshot.runId === runId ? snapshot : null;
+  const shown = useMemo<Snapshot | null>(
+    () => (saved && runId ? { runId, state: isOver(saved) ? "closed" : "open", events: saved, error: null } : null),
+    [saved, runId],
+  );
+  const mine = shown ?? (snapshot && snapshot.runId === runId ? snapshot : null);
   return useMemo(() => {
     const events = mine?.events ?? [];
     const last = events.at(-1);

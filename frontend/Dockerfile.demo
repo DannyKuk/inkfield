@@ -1,14 +1,15 @@
-# The public demo's frontend. Built from the repo root so the eval page can go in.
+# The public demo: the frontend alone, serving the saved paths as static files. No backend, no model.
+# Built from the repo root so the saved paths and the eval page can go in.
 FROM node:26-trixie-slim AS build
 WORKDIR /app
 # A small heap: the build runs next to live sites on a small server.
 ENV NODE_OPTIONS=--max-old-space-size=1024 NEXT_TELEMETRY_DISABLED=1
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
-# The browser calls the backend at this address, so it is baked in at build time.
-ARG NEXT_PUBLIC_API_URL=http://localhost:8000
-ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} NEXT_PUBLIC_DEMO=on
+ENV NEXT_PUBLIC_DEMO=on
 COPY frontend .
+# Next serves only the public files that are there when it builds.
+COPY demo/seed ./public/demo
 # Webpack, not Turbopack: its build peaks near 0.9 GB of RAM instead of 1.5 GB.
 RUN npm run build -- --webpack && npm prune --omit=dev && npm cache clean --force
 

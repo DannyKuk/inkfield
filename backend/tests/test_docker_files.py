@@ -56,44 +56,27 @@ def test_the_default_backend_target_is_the_one_with_blender() -> None:
     assert stages["full"][0] == "blender"
 
 
-def test_the_demo_backend_has_no_blender() -> None:
-    stages = _stages("backend/Dockerfile")
-    stage = "demo"
-    while stage in stages:
-        origin, text = stages[stage]
-        code = "\n".join(ln for ln in text.splitlines() if not ln.startswith("#"))
-        assert "blender" not in code.lower(), f"stage {stage} brings Blender in"
-        stage = origin
-    assert _compose("docker-compose.demo.yml")["services"]["backend"]["build"]["target"] == "demo"
-
-
-def test_demo_compose_replays_and_is_read_only() -> None:
-    env = _compose("docker-compose.demo.yml")["services"]["backend"]["environment"]
-    assert env["DEMO"] == "on"
-    assert _default(env["MODEL_MODE"]) == "replay"
-    assert _default(env["FIX_ROUNDS"]) == "stub"
-    assert env["CORS_ORIGINS"].startswith("${PUBLIC_APP_URL")  # the public address of the app
+def test_the_demo_is_the_frontend_alone() -> None:
+    services = _compose("docker-compose.demo.yml")["services"]
+    assert set(services) == {"frontend"}  # the saved paths are static files: no backend runs
 
 
 def test_demo_compose_publishes_no_port_and_limits_memory() -> None:
-    services = _compose("docker-compose.demo.yml")["services"]
-    assert set(services) == {"backend", "frontend"}
-    for name, service in services.items():
-        assert "ports" not in service, f"{name} publishes a host port"
-        assert service["expose"]
-        assert "env_file" not in service  # no .env is read, none is baked in
-        assert service["mem_limit"].endswith("m"), f"{name} has no memory limit"
-    limits = [int(s["mem_limit"].removesuffix("m")) for s in services.values()]
-    assert sum(limits) <= 500
+    service = _compose("docker-compose.demo.yml")["services"]["frontend"]
+    assert "ports" not in service
+    assert service["expose"]
+    assert "env_file" not in service and "environment" not in service  # no .env, no keys
+    assert int(service["mem_limit"].removesuffix("m")) <= 192
 
 
-def test_demo_frontend_gets_the_public_api_address_as_a_build_arg() -> None:
-    build = _compose("docker-compose.demo.yml")["services"]["frontend"]["build"]
-    assert build["args"]["NEXT_PUBLIC_API_URL"].startswith("${PUBLIC_API_URL")
+def test_demo_frontend_is_built_in_demo_mode_with_the_saved_paths() -> None:
     text = (ROOT / "frontend" / "Dockerfile.demo").read_text()
-    assert "ARG NEXT_PUBLIC_API_URL" in text and "NEXT_PUBLIC_DEMO=on" in text
+    assert "NEXT_PUBLIC_DEMO=on" in text
+    assert "COPY demo/seed ./public/demo" in text.split("npm run build")[0]  # before the build
     assert "--max-old-space-size=1024" in text  # the build's heap is capped
     assert not re.search(r"^COPY .*\.env", text, flags=re.M)
+    ignore = (ROOT / "frontend" / "Dockerfile.demo.dockerignore").read_text().splitlines()
+    assert "!demo/seed" in ignore and "demo/seed/spend.json" in ignore
 
 
 def test_demo_frontend_heap_is_well_under_its_container_limit() -> None:

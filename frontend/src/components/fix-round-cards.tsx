@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { CheckIcon, CircleAlertIcon, CircleHelpIcon, InfoIcon, Loader2 } from "lucide-react";
 import { ChangeMap } from "@/components/change-map";
 import { FairnessBar } from "@/components/fairness-bar";
@@ -31,6 +31,7 @@ import {
   ruleTip,
   type RuleInfo,
 } from "@/lib/fix-round";
+import { DemoChoiceContext, OTHER_CHOICE } from "@/lib/demo";
 import { FENCE_ALL } from "@/lib/round-history";
 import { cn } from "@/lib/utils";
 
@@ -161,6 +162,10 @@ export function FixRoundCards({
   titleId,
 }: FixRoundCardsProps) {
   const rules = useRules(runId);
+  // The demo follows only the answers it has a saved path for.
+  const demo = useContext(DemoChoiceContext);
+  const allowed = (id: string) => !demo || demo.choices.includes(id);
+  const answer = (id: string) => allowed(id) && onAnswer(id);
   const [selected, setSelected] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const approveButtons = useRef(new Map<string, HTMLButtonElement>());
@@ -198,7 +203,7 @@ export function FixRoundCards({
       setSelected(options[index].id);
       approveButtons.current.get(options[index].id)?.focus();
     },
-    onSkip: () => onAnswer(question.skip),
+    onSkip: () => answer(question.skip),
   });
 
   return (
@@ -224,6 +229,9 @@ export function FixRoundCards({
             <p className="text-sm text-muted-foreground">
               An opening stays open unless you approve its fence. Players still see out over it.
             </p>
+          )}
+          {demo?.branch && (
+            <p className="hand-note text-base">Your choice: each card, and Skip, leads to its own saved result.</p>
           )}
           {question.escalation && (
             <Alert>
@@ -266,7 +274,8 @@ export function FixRoundCards({
                     }}
                     onBlur={() => setSelected((now) => (now === option.id ? null : now))}
                     onPoint={point}
-                    onApprove={() => onAnswer(option.id)}
+                    onApprove={() => answer(option.id)}
+                    demo={demo && !demo.branch ? (allowed(option.id) ? "saved" : "other") : null}
                     onShowOnMap={
                       onShowOnMap && (() => onShowOnMap({ id: option.id, label: option.label, layout: option.after, before: option.before, actions: option.actions }, i + 1))
                     }
@@ -293,16 +302,22 @@ export function FixRoundCards({
             {cards ? "Nothing on your map changes until you approve." : "Your map stays as it is."}
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            {question.retry && (
+            {question.retry && !demo && (
               <Button disabled={sending} onClick={() => onAnswer(question.retry as string)}>
                 Try again
               </Button>
             )}
-            <Button variant="outline" aria-keyshortcuts="S" disabled={sending} onClick={() => onAnswer(question.skip)}>
+            {!allowed(question.skip) && <span className="text-xs text-muted-foreground italic">{OTHER_CHOICE}</span>}
+            <Button
+              variant="outline"
+              aria-keyshortcuts="S"
+              disabled={sending || !allowed(question.skip)}
+              onClick={() => answer(question.skip)}
+            >
               {skipText}
               <Key>S</Key>
             </Button>
-            {!problem && question.stop && (
+            {!problem && question.stop && !demo && (
               <Button variant="outline" disabled={sending} onClick={() => setConfirming(true)}>
                 Stop fixing
               </Button>
@@ -414,6 +429,7 @@ function OptionCard({
   onApprove,
   onPoint,
   onShowOnMap,
+  demo = null,
 }: {
   option: FixOption;
   index: number;
@@ -432,6 +448,8 @@ function OptionCard({
   onPoint: (event: CardEvent) => void;
   /** Hides the dialog and keeps this card's After on the model; absent outside a dialog. */
   onShowOnMap?: () => void;
+  /** In the demo after round 1: the saved path's card, or one only the full app follows. */
+  demo?: "saved" | "other" | null;
 }) {
   const [view, setView] = useState<"before" | "after">("after");
   const lines = cardLanes(option, lanes, rules.all);
@@ -513,12 +531,22 @@ function OptionCard({
         )}
         <Numbers option={option} view={view} today={today} />
       </CardContent>
-      <CardFooter className="mt-auto">
-        <Button ref={approveRef} onBlur={onBlur} className="w-full" aria-keyshortcuts={selected ? "Enter" : undefined} disabled={sending} onClick={onApprove}>
+      <CardFooter className="mt-auto flex-col items-stretch gap-1">
+        <Button
+          ref={approveRef}
+          onBlur={onBlur}
+          variant={demo === "other" ? "outline" : "default"}
+          className="w-full"
+          aria-keyshortcuts={selected ? "Enter" : undefined}
+          disabled={sending || demo === "other"}
+          onClick={onApprove}
+        >
           {sending && <Loader2 className="animate-spin" aria-hidden />}
           Approve
           <Key>{selected ? "Enter" : index}</Key>
         </Button>
+        {demo === "saved" && <span className="hand-note text-center text-sm">the saved path</span>}
+        {demo === "other" && <span className="text-center text-xs text-muted-foreground italic">{OTHER_CHOICE}</span>}
       </CardFooter>
     </Card>
   );

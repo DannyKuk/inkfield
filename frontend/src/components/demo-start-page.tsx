@@ -6,21 +6,20 @@ import { HeroModel } from "@/components/hero-model";
 import { SiteHeader } from "@/components/site-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
-import { createApi } from "@/lib/api";
-import type { DemoRun } from "@/lib/demo";
+import type { DemoSketch } from "@/lib/demo";
+import { loadDemoIndex } from "@/lib/demo-api";
 
 const SHEET = "rounded-sm border border-foreground bg-card shadow-sheet";
 
-/** The start page of the public demo: the saved runs to open, and nothing that starts work. */
+/** The start page of the public demo: the saved runs to step through, and nothing that starts work. */
 export function DemoStartPage() {
-  const [runs, setRuns] = useState<DemoRun[] | null>(null);
+  const [runs, setRuns] = useState<DemoSketch[] | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let current = true;
-    createApi()
-      .getDemoRuns()
-      .then((answer) => current && setRuns(answer.runs))
+    loadDemoIndex()
+      .then((index) => current && setRuns(index.sketches))
       .catch(() => current && setFailed(true));
     return () => {
       current = false;
@@ -42,8 +41,9 @@ export function DemoStartPage() {
           <Alert>
             <AlertDescription>
               <b className="block font-semibold text-foreground">This is a demo.</b>
-              It shows runs saved earlier, so nothing can be uploaded, drawn or started here. Open one below and look around: the
-              3D model, the rules, the bots and the fix rounds are all there. Run the app yourself to try your own sketch.
+              Step through a run saved earlier, from the photo to the 3D scene. You send the reader&apos;s answer and pick the
+              first fix yourself; each choice leads to its own saved result. Nothing is uploaded or sent. Run the app yourself
+              to try your own sketch.
             </AlertDescription>
           </Alert>
         </div>
@@ -52,20 +52,26 @@ export function DemoStartPage() {
           <HeroModel className="block h-auto w-full" />
         </div>
 
-        <section aria-label="Saved runs" className="grid min-w-0 gap-3 sm:grid-cols-2 lg:col-span-full lg:grid-cols-3">
+        <section aria-label="Saved runs" className="grid min-w-0 gap-3 sm:grid-cols-2 lg:col-span-full">
           {runs?.map((run) => (
             <div key={run.id} className={`${SHEET} flex items-center gap-3 p-3`}>
+              {/* A plain img: the sample photo, any size. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={run.photo} alt={`The ${run.title.toLowerCase()}`} className="aspect-4/3 w-28 shrink-0 border object-cover" />
               <div className="mr-auto min-w-0">
                 <small className="block font-mono text-[0.6875rem] text-muted-foreground">saved run</small>
                 <b className="block text-sm leading-tight font-semibold">{run.title}</b>
                 <span className="mt-1 block text-xs text-muted-foreground">{run.note}</span>
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  Fix round 1 offers {run.paths.length} choices, each with its own result.
+                </span>
               </div>
               <Link
                 href={`/runs/${encodeURIComponent(run.id)}`}
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-                aria-label={`Open ${run.title}`}
+                className={buttonVariants({ variant: "default", size: "sm" })}
+                aria-label={`Step through the ${run.title.toLowerCase()}`}
               >
-                Open
+                Step through it
               </Link>
             </div>
           ))}
@@ -77,7 +83,7 @@ export function DemoStartPage() {
           <Alert variant="destructive" className="lg:col-span-full">
             <AlertDescription>
               <b className="block font-semibold text-foreground">The saved runs couldn&apos;t be loaded.</b>
-              The server could not be reached. Reload the page in a moment.
+              Reload the page in a moment.
             </AlertDescription>
           </Alert>
         )}

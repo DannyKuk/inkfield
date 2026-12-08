@@ -1,4 +1,4 @@
-# amd64 on purpose: Blender.org ships no Linux arm64 build. The demo target needs no Blender.
+# amd64 on purpose: Blender.org ships no Linux arm64 build.
 ARG PLATFORM=linux/amd64
 FROM --platform=${PLATFORM} python:3.14-slim-trixie AS base
 
@@ -36,14 +36,6 @@ COPY backend/app ./app
 ENV DATA_DIR=/data
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
-
-# The public demo: read-only, the saved runs inside the image, no Blender and no recordings.
-FROM app AS demo
-ENV DEMO=on MODEL_MODE=replay FIX_ROUNDS=stub FIX_MEMORY=off
-# The app reads its sample layouts and stub answers from the fixtures when it starts.
-COPY backend/tests/fixtures/*.layout.json ./tests/fixtures/
-COPY backend/tests/fixtures/pipeline ./tests/fixtures/pipeline
-COPY demo/seed /data
 
 # The default target: the whole app, with Blender and the recorded answers.
 FROM blender AS full

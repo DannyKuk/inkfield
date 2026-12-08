@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { homeLabel } from "@/lib/demo";
 import { buttonVariants } from "@/components/ui/button";
 import { SiteHeader } from "@/components/site-header";
 import { ClearanceContext, NO_CLEARANCE, SidesContext, StripContext } from "@/lib/model-clearance";
@@ -79,7 +80,7 @@ export function AppShell({
       <SiteHeader>
         {notice}
         <Link href="/" className={buttonVariants({ variant: "outline", size: "sm" })}>
-          New map
+          {homeLabel()}
         </Link>
       </SiteHeader>
 

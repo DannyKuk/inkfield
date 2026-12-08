@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { homeLabel } from "@/lib/demo";
 import { SiteHeader } from "@/components/site-header";
 import { buttonVariants } from "@/components/ui/button";
 
@@ -31,7 +32,7 @@ export function NotFoundPage() {
           <h2 className="font-heading text-2xl font-bold tracking-tight">This page doesn&apos;t exist</h2>
           <p className="text-muted-foreground">The address may have a typo, or the run is gone.</p>
           <Link href="/" className={buttonVariants({ variant: "default" })}>
-            New map
+            {homeLabel()}
           </Link>
         </div>
       </main>

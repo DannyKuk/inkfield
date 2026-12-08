@@ -1,4 +1,4 @@
-# The demo frontend builds from the repo root: only the frontend and the eval page go in.
+# The demo frontend builds from the repo root: only the frontend, the saved paths and the eval page go in.
 # Never the keys, never the repo history.
 .env
 .env.*
@@ -15,7 +15,10 @@
 .parallel-work
 .DS_Store
 backend
-demo
+demo/*
+!demo/seed
+demo/seed/spend.json
+demo/seed/keys.txt
 prompts
 config
 scripts

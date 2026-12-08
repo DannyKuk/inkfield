@@ -1,6 +1,7 @@
 import { Check, LoaderCircle, Minus, Square, X } from "lucide-react";
 import Link from "next/link";
 import { useContext } from "react";
+import { homeLabel } from "@/lib/demo";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants, Button } from "@/components/ui/button";
 import { Progress, ProgressLabel } from "@/components/ui/progress";
@@ -39,7 +40,7 @@ const NOTE = "border border-foreground bg-card px-2.5 py-1 shadow-sheet-sm";
 function NewMapLink() {
   return (
     <Link href="/" className={buttonVariants({ variant: "outline", size: "sm" })}>
-      New map
+      {homeLabel()}
     </Link>
   );
 }

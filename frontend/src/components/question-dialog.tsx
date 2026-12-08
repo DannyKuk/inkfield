@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useContext, useId, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { DialogHead } from "@/components/dialog-head";
 import { FixRoundCards } from "@/components/fix-round-cards";
@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { FixRoundQuestion, OpeningsQuestion, Question } from "@/lib/api";
 import type { ModelPreview } from "@/lib/card-preview";
+import { DemoChoiceContext, otherAnswerNote } from "@/lib/demo";
 import {
   areaOf,
   candidates,
@@ -53,6 +54,8 @@ interface QuestionDialogProps {
   returnFocus?: React.RefObject<HTMLElement | null>;
   /** The run's fix rounds are stub ones: a red marker says the cards are not checked. */
   sampleData?: boolean;
+  /** Shown above the question, e.g. the demo's step bar. */
+  top?: ReactNode;
 }
 
 /** A question as a modal; it stays open until answered, Esc only hides it. The round's cards are wide, under the header. */
@@ -64,6 +67,7 @@ export function QuestionDialog({
   onShowOnMap,
   returnFocus,
   sampleData,
+  top,
   ...rest
 }: QuestionDialogProps) {
   const titleId = useId();
@@ -81,6 +85,7 @@ export function QuestionDialog({
           cards ? "top-22 max-h-[calc(100dvh-7rem)] -translate-y-0 border-0 bg-transparent p-0 shadow-none sm:max-w-[min(70rem,calc(100%-2rem))]" : "sm:max-w-xl xl:max-w-2xl",
         )}
       >
+        {top}
         {/* The key gives each question fresh choices. */}
         {cards ? (
           <>
@@ -204,6 +209,18 @@ interface Choice {
   /** What picking it does, in a line. */
   text?: string;
   preview?: ReactNode;
+  /** The demo's line: the saved answer, or what the full app would do. */
+  note?: { saved: boolean; text: string };
+}
+
+// The demo picks the saved run's answer; another one only says what the full app would do.
+function useDemoPick(choices: Choice[]): { initial: string | null; choices: Choice[]; on: boolean } {
+  const demo = useContext(DemoChoiceContext);
+  if (!demo) return { initial: null, choices, on: false };
+  const saved = choices.find((c) => c.id === demo.prepared);
+  const note = (c: Choice) =>
+    c.id === demo.prepared ? { saved: true, text: "the saved run's answer" } : { saved: false, text: otherAnswerNote(saved?.label ?? demo.prepared) };
+  return { initial: saved?.id ?? null, choices: choices.map((c) => ({ ...c, note: note(c) })), on: true };
 }
 
 /** Cards to pick one from: nothing is sent until Send, the same for every question. */
@@ -244,6 +261,12 @@ function ChoiceCards({
           </span>
           {choice.preview}
           {choice.text && <span className="text-sm text-muted-foreground">{choice.text}</span>}
+          {choice.note &&
+            (choice.note.saved ? (
+              <span className="hand-note text-sm">{choice.note.text}</span>
+            ) : (
+              <span className="text-xs text-muted-foreground italic">{choice.note.text}</span>
+            ))}
         </button>
       ))}
     </div>
@@ -427,12 +450,35 @@ function MapGets({ pick, letter }: { pick: WallPick; letter: string }) {
   );
 }
 
+// The demo's saved picks per letter mark; null outside the demo or for an answer that doesn't parse.
+function useSavedPicks(marks: { id: string }[]): Record<string, WallPick> | null {
+  const demo = useContext(DemoChoiceContext);
+  if (!demo) return null;
+  try {
+    const parsed = JSON.parse(demo.prepared) as Record<string, WallPick>;
+    return marks.every((m) => parsed[m.id] === "letter" || parsed[m.id] === "keep") ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+// "Just the letter" when every mark got it, else each letter's pick.
+function wallPicksText(marks: { id: string; letter: string }[], picks: Record<string, WallPick>): string {
+  const label = (pick: WallPick) => WALL_PICKS.find((p) => p.value === pick)?.label ?? pick;
+  const all = new Set(marks.map((m) => picks[m.id]));
+  if (all.size === 1) return label([...all][0]);
+  return marks.map((m) => `${m.letter}: ${label(picks[m.id])}`).join(", ");
+}
+
 // Does a wall touch a letter? Keeping it leaves the mark's lines on the map.
 function LetterWallForm({ question, sending, failed, onAnswer }: FormProps) {
   const marks = letterMarks(question);
-  const [picks, setPicks] = useState<Record<string, WallPick>>(() =>
-    Object.fromEntries(marks.map((m) => [m.id, m.skipKeeps ? "keep" : "letter"])),
+  const saved = useSavedPicks(marks);
+  const demo = { on: saved !== null };
+  const [picks, setPicks] = useState<Record<string, WallPick>>(
+    () => saved ?? Object.fromEntries(marks.map((m) => [m.id, m.skipKeeps ? "keep" : "letter"])),
   );
+  const changed = saved !== null && marks.some((m) => picks[m.id] !== saved[m.id]);
   const stop = skipId(question);
   return (
     <>
@@ -476,6 +522,9 @@ function LetterWallForm({ question, sending, failed, onAnswer }: FormProps) {
           </li>
         ))}
       </ul>
+      {changed && saved && (
+        <p className="text-sm text-muted-foreground italic">{otherAnswerNote(wallPicksText(marks, saved))}</p>
+      )}
       <SendError failed={failed} />
       <AnswerBar
         status="The boxed part is the letter we found."
@@ -483,7 +532,7 @@ function LetterWallForm({ question, sending, failed, onAnswer }: FormProps) {
         sending={sending}
         onSend={() => onAnswer(encodeWallAnswer(picks))}
         extra={
-          stop && (
+          stop && !demo.on && (
             <Button variant="ghost" disabled={sending} onClick={() => onAnswer(stop)}>
               Skip
             </Button>
@@ -506,8 +555,8 @@ function AreaForm({ question, sending, failed, onAnswer }: FormProps) {
   const area = areaOf(question);
   const lean = suggestion(question);
   const stop = skipId(question);
-  const [pick, setPick] = useState<string | null>(null);
-  const choices: Choice[] = question.options.map((option) => ({
+  const demo = useDemoPick(
+    question.options.map((option) => ({
     id: option.id,
     label: option.label,
     text: AREA_TEXT[option.id],
@@ -520,7 +569,10 @@ function AreaForm({ question, sending, failed, onAnswer }: FormProps) {
           className="max-h-36"
         />
       ) : undefined,
-  }));
+    })),
+  );
+  const choices = demo.choices;
+  const [pick, setPick] = useState<string | null>(demo.initial);
   return (
     <>
       <DialogHead
@@ -546,7 +598,7 @@ function AreaForm({ question, sending, failed, onAnswer }: FormProps) {
         sending={sending}
         onSend={() => pick && onAnswer(pick)}
         extra={
-          stop && (
+          stop && !demo.on && (
             <Button variant="ghost" disabled={sending} onClick={() => onAnswer(stop)}>
               Leave it as drawn
             </Button>
@@ -566,13 +618,13 @@ const OUTSIDE_TEXT: Record<string, string> = {
 function OutsideForm({ question, sending, failed, onAnswer }: FormProps) {
   const area = areaOf(question);
   const stop = skipId(question);
-  const [pick, setPick] = useState<string | null>(null);
   // The first sentence asks; what follows it is the detail.
   const [, asked, rest] = /^([^?]*\?)\s*([\s\S]*)$/.exec(question.question) ?? [];
   const title = asked || question.question || "Is the tinted ground outside the map?";
   // Each card draws what its answer does; answers that clash share one picture of the ground.
   const own = question.options.every((option) => option.id === "outside" || option.id === "map");
-  const choices: Choice[] = question.options.map((option) => ({
+  const demo = useDemoPick(
+    question.options.map((option) => ({
     id: option.id,
     label: option.label,
     text: own ? OUTSIDE_TEXT[option.id] : undefined,
@@ -586,7 +638,10 @@ function OutsideForm({ question, sending, failed, onAnswer }: FormProps) {
           className="max-h-40"
         />
       ) : undefined,
-  }));
+    })),
+  );
+  const choices = demo.choices;
+  const [pick, setPick] = useState<string | null>(demo.initial);
   return (
     <>
       <DialogHead eyebrow={READ} title={title} description={questionNote(question) ?? rest ?? undefined} />
@@ -601,7 +656,7 @@ function OutsideForm({ question, sending, failed, onAnswer }: FormProps) {
         sending={sending}
         onSend={() => pick && onAnswer(pick)}
         extra={
-          stop && (
+          stop && !demo.on && (
             <Button variant="ghost" disabled={sending} onClick={() => onAnswer(stop)}>
               Skip
             </Button>
@@ -646,8 +701,8 @@ function WritingOutcome({ pick, label }: { pick: string; label: string }) {
 function WritingForm({ question, sending, failed, onAnswer }: FormProps) {
   const image = questionImage(question);
   const stop = skipId(question);
-  const [pick, setPick] = useState<string | null>(null);
-  const choices: Choice[] = question.options.map((option) => ({
+  const demo = useDemoPick(
+    question.options.map((option) => ({
     id: option.id,
     label: option.label,
     text: WRITING_TEXT[option.id],
@@ -657,7 +712,10 @@ function WritingForm({ question, sending, failed, onAnswer }: FormProps) {
         label={option.id === "note" ? "The words greyed, left off the map" : "The words read as strokes"}
       />
     ) : undefined,
-  }));
+    })),
+  );
+  const choices = demo.choices;
+  const [pick, setPick] = useState<string | null>(demo.initial);
   return (
     <>
       <DialogHead
@@ -678,7 +736,7 @@ function WritingForm({ question, sending, failed, onAnswer }: FormProps) {
         sending={sending}
         onSend={() => pick && onAnswer(pick)}
         extra={
-          stop && (
+          stop && !demo.on && (
             <Button variant="ghost" disabled={sending} onClick={() => onAnswer(stop)}>
               Leave it as drawn
             </Button>
@@ -692,8 +750,9 @@ function WritingForm({ question, sending, failed, onAnswer }: FormProps) {
 // Any other question: one card per option and the "none of these" answer.
 function ChoiceForm({ question, sending, failed, onAnswer }: FormProps) {
   const stop = skipId(question);
-  const [pick, setPick] = useState<string | null>(null);
-  const choices = question.options.map((option) => ({ id: option.id, label: option.label }));
+  const demo = useDemoPick(question.options.map((option) => ({ id: option.id, label: option.label })));
+  const choices = demo.choices;
+  const [pick, setPick] = useState<string | null>(demo.initial);
   return (
     <>
       <DialogHead eyebrow={CHECK} title={question.question || "A question for you"} />
@@ -705,7 +764,7 @@ function ChoiceForm({ question, sending, failed, onAnswer }: FormProps) {
         sending={sending}
         onSend={() => pick && onAnswer(pick)}
         extra={
-          stop && (
+          stop && !demo.on && (
             <Button variant="ghost" disabled={sending} onClick={() => onAnswer(stop)}>
               Skip
             </Button>

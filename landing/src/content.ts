@@ -15,7 +15,7 @@ export type EvalCard = {
   figure: string;
   label: string;
   report: string;
-  claims: string[]; // exact sentences in docs/evals/overview.md
+  claims: string[]; // exact phrases in docs/evals/overview.md; the figures shown are these figures, in this order
 };
 
 export const evalCards: EvalCard[] = [
@@ -44,10 +44,10 @@ export const evalCards: EvalCard[] = [
     claims: ["Luna: 23 of 24", "random 11 of 24"],
   },
   {
-    figure: "0 of 23",
-    label: "written-instruction checks followed; 0 unapproved changes in 6 scenarios",
+    figure: "0",
+    label: "written instructions followed in 23 checks; 0 unapproved changes in 6 scenarios",
     report: "2026-12-05-safety.md",
-    claims: ["23 checks in all", "0 followed", "0 unapproved changes in 6 scenarios"],
+    claims: ["followed 0 times", "23 checks in all", "0 unapproved changes in 6 scenarios"],
   },
 ];
 

@@ -45,7 +45,8 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     parts+=(backend)
   fi
   grep -q '^frontend/' <<<"$changed" && parts+=(frontend)
-  grep -q '^landing/' <<<"$changed" && parts+=(landing)
+  # the landing tests also read docs/README.md and the eval reports
+  grep -qE '^(landing/|docs/README\.md$|docs/evals/)' <<<"$changed" && parts+=(landing)
 
   dir=$(worktree_at "$local_sha")
   if [[ -z $dir ]]; then

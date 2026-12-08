@@ -7,7 +7,7 @@
     <title>Inkfield: your sketch, built and played</title>
     <meta
       name="description"
-      content="Draw a shooter map on paper. Inkfield turns it into 3D, lets bots playtest it, and shows the smallest changes that make it fair. Nothing changes until you approve it."
+      content="Draw a shooter map on paper. Inkfield turns it into 3D, lets bots playtest it, and proposes changes that the bots test and you approve. Nothing changes until you approve it."
     />
     <link rel="icon" type="image/svg+xml" href="/logo-light.svg" />
     <script type="module" src="/src/main.ts"></script>
@@ -35,8 +35,8 @@
           <p class="eyebrow">Shooter map prototyping, from paper</p>
           <h1>Your sketch, <span class="hand">built</span> and played.</h1>
           <p class="lead">
-            Draw a shooter map on paper. Inkfield turns it into 3D, lets bots play it {{roundsTotal}} rounds, and
-            shows the smallest changes that make it fair. Nothing on your map changes until you approve it.
+            Draw a shooter map on paper. Inkfield turns it into 3D and lets bots play it {{roundsTotal}} rounds. It
+            proposes changes, the bots test them, and nothing on your map changes until you approve it.
           </p>
           <p class="actions">
             <a class="btn btn-primary" href="#replay">Watch a saved run</a>
@@ -68,7 +68,7 @@
           <li class="card">
             <span class="mono step-no">01</span>
             <b>Read</b>
-            <span>Code finds walls, cover, spawns A and B and the objective X in your photo. Unsure? It asks you.</span>
+            <span>Code reads the walls and marks in your photo. A small model only checks which letter a mark is. Unsure? It asks you.</span>
           </li>
           <li class="card">
             <span class="mono step-no">02</span>
@@ -99,7 +99,7 @@
           <li><b>Change your drawing without asking.</b> Every change is a card you approve.</li>
           <li><b>Follow text written in a sketch.</b> A note on the paper is ink, not an instruction.</li>
           <li><b>Keep where your photo was taken.</b> Metadata is stripped before anything reads it.</li>
-          <li><b>Let a model guess what code can check.</b> Reading, rules and bots are code.</li>
+          <li><b>Let a model guess what code can check.</b> Code reads the walls, checks the rules and runs the bots; a small model only checks letters.</li>
           <li><b>Call it fair without bots.</b> {{rounds}} rounds each way, every time.</li>
           <li><b>Call a model in tests.</b> Answers are recorded once and replayed.</li>
         </ul>

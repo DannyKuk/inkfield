@@ -18,7 +18,7 @@ Cleanest: Napkin Arena, Sketchground, Greyline. Mapsmith and Blockout are listed
 
 ## Choice
 
-**Inkfield** (the user, 2026-11-29). It is the product's name in the app, README, showcase, video and logo (#361). The repo keeps its name `map-prototyper`: a rename touches the board script and doc links for no gain to users, and GitHub would redirect the old URLs anyway.
+**Inkfield** (the user, 2026-11-29). It is the product's name in the app, README, showcase, video and logo (#361). The repo was renamed from `map-prototyper` to `inkfield` on 2026-12-08 (the user), so the launch film and the README point at a repo with the product's name. GitHub redirects the old URLs. Local names keep `map-prototyper`: the app's data folder (renaming it would hide existing runs), the test lock and the backend package.
 
 # Branding: colour and type
 

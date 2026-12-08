@@ -12,7 +12,7 @@ import { StageDetails } from "@/components/stage-details";
 import { StageTimeline } from "@/components/stage-timeline";
 import { ThreePanel } from "@/components/three-panel";
 import { NotFoundPage } from "@/components/not-found-page";
-import { DemoNotice, RunDataNotice } from "@/components/sample-data-marker";
+import { RunDataNotice } from "@/components/sample-data-marker";
 import { WatchRound } from "@/components/watch-round";
 import type { ModelPreview } from "@/lib/card-preview";
 import { RuleLightProvider } from "@/lib/rule-light";
@@ -88,12 +88,7 @@ export function RunView({ runId }: { runId: string }) {
     <RuleLightProvider>
     <WalkerProvider>
       <AppShell
-        notice={
-          <>
-            {demo && <DemoNotice />}
-            <RunDataNotice data={data} />
-          </>
-        }
+        notice={<RunDataNotice data={data} />}
         timeline={
           <>
             <StageTimeline

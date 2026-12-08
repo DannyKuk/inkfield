@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { isDemo } from "@/lib/demo";
+import { cn } from "@/lib/utils";
 
 export function SiteHeader({ children }: { children?: React.ReactNode }) {
   return (
@@ -15,7 +15,10 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
         </Link>
       </h1>
       <div className="flex items-center gap-2">
-        {isDemo() && <Badge variant="secondary">Demo</Badge>}
+        {isDemo() && (
+          // The one demo mark, the size of the buttons next to it; not a button.
+          <span className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "pointer-events-none")}>Demo</span>
+        )}
         <Link href="/evals" className={buttonVariants({ variant: "outline", size: "sm" })}>
           Evals
         </Link>

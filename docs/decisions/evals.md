@@ -8,7 +8,7 @@ Each claim in the design needs a number that anyone can re-run. Results so far l
 
 ## Results log
 
-- `docs/evals/results.jsonl`, one line per measured result, append only: a re-run adds lines, it never rewrites old ones. Failed and partial runs are logged too.
+- `docs/evals/results.jsonl`, one line per measured result, append only: a re-run adds lines, it never rewrites old ones. Failed and partial runs are logged too. The pre-commit hook lets this log grow to 25 MB; every other file keeps the 5 MB limit (#814, 2026-12-08: the log passed 5 MB with Qwen's edge rows; at about 0.5 MB per eval batch, 25 MB lasts well past the deadline and stays far under GitHub's 50 MB warning). Over 25 MB, split it.
 - Fields: `date`, `commit`, `eval`, `run_id`, `arm` (model or method), `provider`, `machine`, `case` (map or sketch), `metric`, `value`, `unit`, `pass_bar`, `passed`, `cost_usd`, `cached_tokens`, `seconds`, `prompt_versions`, `command`, and `backfilled` / `stale` where they apply.
 - `mode` (`live` or `replay`) is required on every new line (backfilled lines have none): `live` iff the run (fix agent) or case (sketch eval, safety, injection) the line belongs to sent at least one request to a model, else `replay`; a summary line is `live` if any run or case it covers sent one. A live line's `cost_usd` is the cost of the requests actually sent, never the recorded cost of replayed ones. The overview sums the cost of live lines only and keeps the older same-line dedupe for lines without a mode. Harnesses that never call a model log `replay`.
 - Each eval command writes its lines through one helper; nobody types rows by hand.

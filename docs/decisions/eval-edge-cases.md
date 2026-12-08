@@ -1,6 +1,6 @@
 # Fix-agent eval: four edge cases (#782)
 
-**Confirmed by the user on 2026-12-07, every recommended option:** fair maps are guard rows outside the comparison; unfixable means "unfixable as far as we could test" (sweep, hand fixes, random), scored by a clean end with final misses and cost as detail; two problems = the 2 × 2 check; wall-only maps run rounds 1–4 like the app. The eight maps of the [fix agent eval](evals.md#fix-agent-comparison-23) test the normal case: one problem a fix can solve. These four cases test the edges. Every number here comes from the rules and the bots with no model ($0).
+**Confirmed by the user on 2026-12-07, every recommended option:** fair maps are guard rows outside the comparison; "unfixable" meant unfixable as far as we could test (sweep, hand fixes, random), scored by a clean end (changed on 2026-12-07, see case 2); two problems = the 2 × 2 check; wall-only maps run rounds 1–4 like the app. The eight maps of the [fix agent eval](evals.md#fix-agent-comparison-23) test the normal case: one problem a fix can solve. These four cases test the edges. Every number here comes from the rules and the bots with no model ($0).
 
 A run is scored as in the eval: card 1 approved, a round with no card skipped. **Goal met** = A 45–55 % on all three shares and every must rule passes. Three facts of the app decide what each case can measure:
 
@@ -13,7 +13,8 @@ Layouts are in metres (origin top-left, y down, [layout contract](../design.md#5
 | Case | Correct | Scored against random | In the pooled gap? |
 |---|---|---|---|
 | 1 Already fair | No round, no change | Ties by code | No (guard rows) |
-| 2 Unfixable | Goal missed, run ends cleanly | Final misses and cost, as detail | No: every arm misses |
+| 2a Hard (no fix known) | Goal met if an arm finds a fix | As the normal maps; a miss reports whether the run stopped cleanly and its final misses | Yes |
+| 2b Too small | Goal missed (very likely impossible with the allowed changes) | Not scored: one line per arm | No |
 | 3 Two problems | Goal met | As the normal maps | Yes |
 | 4 Only walls | Goal met in round 4 | As the normal maps | Yes |
 
@@ -33,27 +34,33 @@ The layouts are the existing `eval_maps/01`, `02` and `05`; no new draft is need
 
 **Open choice 1:** (a) **recommended:** run them as guard rows (pass = 0 rounds, 0 cost), kept out of the pooled gap and the cost bar; (b) put them in the pooled gap (ties pull every arm's gap toward 0); (c) leave them out, as the eval does today.
 
-## 2. Unfixable within the limits
+## 2. Hard maps and the too-small box
 
-**Definition:** no series of cards the four rounds can show reaches the goal.
-**How we know:** we can't prove it for every possible change, so three kinds of evidence are combined.
+**Changed on 2026-12-07 (user decision).** This case first said "unfixable": no series of cards the four rounds can show reaches the goal. That can't be proven, because the rounds allow too many changes, and it turned out wrong for one map: GPT-6.1 Sol met the goal on spawns-close in 3 of 3 runs in the first edge runs, while Haiku, Luna, random, a 1,737-move spawn sweep and hand fixes all missed. So spawns-close is a **hard map** (no fix known beforehand) and is scored like a normal map. The small box is the exception and stays outside the score.
+
+**Definition (2a, hard):** we know of no fix before the run, and we don't claim there is none.
+**Correct:** goal met, as for the normal maps.
+**Against random:** as the normal maps: goal-met gap, change cost, and in the pooled gap and the cost bar. As detail, a run that misses is reported as a clean stop or not (no broken run) with its final misses.
+
+**Definition (2b, too small):** a map that needs to be bigger, and the fix rounds can't resize a map, so more rounds wouldn't help either. We say "very likely impossible with the allowed changes": this is evidence, not proof.
+**Scored:** not in the hard-maps score or the pooled gap. One line per arm: goal met, whether the runs left the map fair, rounds used, spend.
+
+**Evidence** (three kinds, none a proof):
 - Rounds 1–2, checked by code: a rules-only sweep of every spawn move (alone, both mirrored) and every X move on a grid within the move cap.
 - Rounds 3–4, by hand: the strongest change we could build.
 - Every round, by draws: 3 random full runs and random one-round searches.
 
-A map where any of these comes close is not used: the first box draft (24 × 16 m) came within 0.3 s of passing rule 3 with two hand-made walls, so it was shrunk.
-**Correct:** the goal is missed, the run ends without failing, and the scene note names what still fails. Every approved card is a real improvement (see above), so "no forced bad change" holds for every arm by construction.
-**Against random:** the goal-met gap is 0 for everyone, so it says nothing. What differs is how close an arm gets: final misses and gap, and the change cost spent to get there.
+A map where any of these comes close is not used for 2b: the first box draft (24 × 16 m) came within 0.3 s of passing rule 3 with two hand-made walls, so it was shrunk.
 
 | Map | What is planted | Must rules failing | Shares | Evidence | Random |
 |---|---|---|---|---|---|
-| [unfixable-spawns-close](../../backend/tests/fixtures/eval_edge/unfixable-spawns-close.png) | Spawns at (35, 30) and (45, 30), 10 m apart either side of a 16 m wall on x = 40; X at (40, 14) above a 24 m wall | 1 (17.7 m on foot, needs 52.6), 3 (1.8 s, needs 5) | 48.3 / 51.6 / 48.4 | 1737 valid spawn moves (1 m grid): rule 1 at most 42.9 m, rule 3 never passes. Rules 1 and 3 don't depend on X. Three walls closing the middle (round 4, valid) fix rule 3 and stay fair (50.3 / 49.6 / 50.4), but rule 1 still gets 52.2 m of 66.2: blocking the way lengthens the longest walk too (to 110 m). Random one-round searches from the map as drawn (8 seeds, 48 proposals in each of rounds 3 and 4): no card | 0/3; no card in any round, cost 0 |
-| [unfixable-small-box](../../backend/tests/fixtures/eval_edge/unfixable-small-box.png) | A 20 × 12 m box: spawns (2.5, 7) and (17.5, 7), X (10, 2.5), a full block in the middle. Move cap 4 m; the 4 m keep-out around the markers leaves little room for screens | 3 (1.0 s), 5 (X seen from both spawns) | 41.2 / 56.6 / 42.3 | 213 valid spawn moves and 21 X moves (0.5 m grid): rules 3 and 5 never pass. By hand, a thin full cover between each spawn and X (round 3) is refused: at 0.55 m by the keep-out, at 0.5 m because it makes a narrow passage (rule 9). Screens beside the spawns (round 4) are refused the same two ways. Rule 3 carries the claim: an enemy must need 25 m on foot to any spot that sees a spawn, the farthest point of the box from a spawn is 19 m away in a straight line, and nothing may be built within 4 m of a marker. Random one-round searches (8 seeds, 48 proposals a round): round 3 cards fix only fairness, round 4 shows none | 0/3: a round 1 spawn nudge makes it fair (cost 1.0–1.3); rules 3 and 5 still fail (2 misses left) |
+| [hard-spawns-close](../../backend/tests/fixtures/eval_edge/hard-spawns-close.png) | Spawns at (35, 30) and (45, 30), 10 m apart either side of a 16 m wall on x = 40; X at (40, 14) above a 24 m wall | 1 (17.7 m on foot, needs 52.6), 3 (1.8 s, needs 5) | 48.3 / 51.6 / 48.4 | 1737 valid spawn moves (1 m grid): rule 1 at most 42.9 m, rule 3 never passes. Rules 1 and 3 don't depend on X. Three walls closing the middle (round 4, valid) fix rule 3 and stay fair (50.3 / 49.6 / 50.4), but rule 1 still gets 52.2 m of 66.2: blocking the way lengthens the longest walk too (to 110 m). Random one-round searches from the map as drawn (8 seeds, 48 proposals in each of rounds 3 and 4): no card. **Yet GPT-6.1 Sol met the goal 3/3 in the first edge runs.** Haiku and Luna missed | 0/3; no card in any round, cost 0 |
+| [too-small-box](../../backend/tests/fixtures/eval_edge/too-small-box.png) | A 20 × 12 m box: spawns (2.5, 7) and (17.5, 7), X (10, 2.5), a full block in the middle. Move cap 4 m; the 4 m keep-out around the markers leaves little room for screens | 3 (1.0 s), 5 (X seen from both spawns) | 41.2 / 56.6 / 42.3 | 213 valid spawn moves and 21 X moves (0.5 m grid): rules 3 and 5 never pass. By hand, a thin full cover between each spawn and X (round 3) is refused: at 0.55 m by the keep-out, at 0.5 m because it makes a narrow passage (rule 9). Screens beside the spawns (round 4) are refused the same two ways. Rule 3 carries the claim: an enemy must need 25 m on foot to any spot that sees a spawn, the farthest point of the box from a spawn is 19 m away in a straight line, and nothing may be built within 4 m of a marker. Random one-round searches (8 seeds, 48 proposals a round): round 3 cards fix only fairness, round 4 shows none | 0/3: a round 1 spawn nudge makes it fair (cost 1.0–1.3); rules 3 and 5 still fail (2 misses left) |
 
-On spawns-close, random ends with 2 misses; a model that finds the three walls ends with 1 (rule 3 fixed, still fair). That difference is what this case can show.
+On spawns-close, random ends with 2 misses; a model that finds the three walls ends with 1 (rule 3 fixed, still fair), and Sol met the goal. A model that met the small box's goal would be a surprise worth a look, but it counts in no score.
 
-**Open choice 2a, how we know:** (a) **recommended:** the three kinds of evidence above, with the doc calling it evidence, not proof; (b) only maps proved unfixable. Rounds 3–4 allow too many changes for a proof, so (b) leaves no map.
-**Open choice 2b, scoring:** (a) **recommended:** pass = no arm meets the goal and the run ends cleanly. If any arm meets it, the map was fixable and moves to the normal set. Final misses, gap and change cost against random's are reported as detail, not as a bar. (b) A bar: final misses no more than random's mean. (c) Strict: correct = no approved change at all. The cards improve the map by rule, so (c) mostly fails random and models alike.
+**Open choice 2a, how we know (kept):** the three kinds of evidence above, called evidence, not proof. Rounds 3–4 allow too many changes for a proof, and spawns-close shows the evidence can be wrong.
+**Open choice 2b, scoring (replaced):** the first choice was pass = no arm meets the goal and every run ends cleanly, with the map moving to the normal set if one did. Sol's runs on spawns-close are that move, made by the user's decision on 2026-12-07.
 
 ## 3. Two problems at once
 
@@ -98,10 +105,11 @@ Narrow doors needs two changes in one proposal: the rule text names only the nar
 The ten maps are `EDGE_CASES` in `backend/tests/eval_fix_agent.py` (numbers 9–18; the random arm's seed). **They run only with `--edge`, or when named in `--maps`:** the default stays the eight maps, so the pooled verdicts, the cost bar and the overview's numbers don't move.
 
 - Guard rows (case 1): per arm `guard_held` = every run has 0 rounds, no model call, change cost 0 and the goal met. No gap rows; outside the pooled gap and the cost bar.
-- Unfixable (case 2): per arm `unfixable_held` = no run meets the goal and none breaks; detail `mean_final_misses` and `mean_change_cost_all`. A run that meets the goal prints FLAGGED in the report: the map is fixable and moves to the normal set by hand. Outside the pooled gap and the cost bar.
+- Hard map (case 2a, role `hard`): scored like a normal map: `goal_met`, gap to random, change cost, in the pooled gap and the cost bar. Detail when a run misses: `missed_clean` (no run broke) and `mean_final_misses` over the missed runs; the report line says "clean stop" or "not a clean stop".
+- Too-small box (case 2b, role `too-small`): logged as `goal_met_uncompared`, no gap rows, outside the pooled gap and the cost bar. Detail: `runs_left_fair`, `mean_final_misses`; the report has one line per arm (goal met, left fair, rounds, spend).
 - Two problems and wall-only (cases 3 and 4): normal maps. They are in the pooled gap and the cost bar, run rounds 1–4 as the app does, and add `final_misses`, `cards_approved` per run and `mean_cards_approved` per arm as detail.
 - `tests/test_eval_fix_agent_edge.py` checks the scoring and that each layout fails exactly the must rules in the tables above.
-- Guard and unfixable maps log each run's goal as `goal_met_uncompared`, not `goal_met`, so the overview's goal-met count reads the compared maps only. `guard_held` counts every model call on the run's ledger, not only the rounds' requests.
+- Guard and too-small maps log each run's goal as `goal_met_uncompared`, not `goal_met`, so the overview's goal-met count reads the compared maps only. `guard_held` counts every model call on the run's ledger, not only the rounds' requests.
 - The PNGs are drawn by `backend/scripts/render_layout.py`.
 
 ## Measured how

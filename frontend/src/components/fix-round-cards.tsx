@@ -230,7 +230,7 @@ export function FixRoundCards({
               An opening stays open unless you approve its fence. Players still see out over it.
             </p>
           )}
-          {demo?.branch && (
+          {demo?.branch && cards && (
             <p className="hand-note text-base">Your choice: each card, and Skip, leads to its own saved result.</p>
           )}
           {question.escalation && (

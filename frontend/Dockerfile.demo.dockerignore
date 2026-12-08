@@ -32,3 +32,4 @@ frontend/out
 **/*.tsbuildinfo
 frontend/next-env.d.ts
 frontend/showcase
+frontend/public/demo

@@ -10,7 +10,6 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { branchIndex, choiceLabel, roundOneText, stepText, type DemoPath, type DemoSketch } from "@/lib/demo";
 import { announceDemoStep, loadDemoIndex, loadDemoPath, showDemoStep } from "@/lib/demo-api";
 import { afterAnswer, backStep, chosenStart, demoChoice, nextStep, shownPlace, type DemoPlace } from "@/lib/demo-steps";
-import { cn } from "@/lib/utils";
 
 /** The place in the address: `#p=<round-1 choice>&i=<step>`, so a step can be linked to. */
 function readHash(): { choice: string | null; step: number } {
@@ -97,7 +96,7 @@ export function DemoRun({ sketch: sketchId }: { sketch: string }) {
       count={`step ${step + 1} of ${path.steps.length}${place.choice ? "" : "+"}`}
       onBack={back ? () => go(back) : undefined}
       onNext={next && !atBranch ? () => go(next) : undefined}
-      hint={atBranch ? "Pick a card or Skip to go on." : null}
+      hint={atBranch ? (ready.sketch.paths.length > 1 ? "Pick a card or Skip to go on." : "Skip to go on.") : null}
     />
   );
 
@@ -186,21 +185,23 @@ function DemoEnd({
           {roundOneText(sketch.paths.length - 1)}
           {sketch.paths.length > 1 && " Each choice ends in its own scene."}
         </p>
-        <ul className="flex flex-wrap gap-2">
-          {sketch.paths.map((choice) => (
-            <li key={choice}>
-              <Button
-                variant={choice === path.choice ? "default" : "outline"}
-                size="sm"
-                disabled={choice === path.choice}
-                className={cn("h-auto max-w-full py-1 text-left whitespace-normal")}
-                onClick={() => onChoose(choice)}
-              >
-                {choiceLabel(path, choice)}
-              </Button>
-            </li>
-          ))}
-        </ul>
+        {sketch.paths.length > 1 && (
+          <ul className="flex flex-wrap gap-2">
+            {sketch.paths.map((choice) => (
+              <li key={choice}>
+                <Button
+                  variant={choice === path.choice ? "default" : "outline"}
+                  size="sm"
+                  disabled={choice === path.choice}
+                  className="h-auto max-w-full py-1 text-left whitespace-normal"
+                  onClick={() => onChoose(choice)}
+                >
+                  {choiceLabel(path, choice)}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="flex flex-wrap gap-2">
           {sketch.paths.length > 1 && (
             <Button size="sm" onClick={onAgain}>

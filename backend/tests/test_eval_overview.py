@@ -1,7 +1,19 @@
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from app.evals.overview import EVALS_DIR, OUT_FILES, _clear_gap, build, main, spend
+import pytest
+
+from app.evals.overview import (
+    EVALS_DIR,
+    NOTES,
+    OUT_FILES,
+    FixAgent,
+    _clear_gap,
+    build,
+    main,
+    read_notes,
+    spend,
+)
 from app.evals.results import append_result, read_results
 
 BASE = {"date": "2026-12-05", "commit": "abc1234"}
@@ -331,9 +343,9 @@ def test_a_headline_with_three_arms_names_each_and_compares_requests_per_arm(
     readme.write_text(README)
     log = tmp_path / "results.jsonl"
     fix_agent_run(log, "fix-agent-3", extra=(("qwen/qwen4-35b-a3b@low", 4, 6.0, True, 15),))
-    md, _, _ = build(log, readme)
-    head = md.split("\n")[2]
-    assert head.startswith("**Haiku 5.5, Luna and Qwen 4 low all three beat random fixes")
+    build(log, readme)
+    head = FixAgent([r for r in read_results(log) if r["eval"] == "fix-agent"]).headline()
+    assert head.startswith("Haiku 5.5, Luna and Qwen 4 low all three beat random fixes")
     assert "(3, 3 and 4 of 4 against 1 of 4)" in head
     assert "Haiku 5.5 and Qwen 4 low do it at lower change cost" in head
     assert "Haiku 5.5 does it with about half the requests of Luna (10 against 20)" in head
@@ -346,9 +358,29 @@ def test_headline_leaves_tools_off_arm_out_of_the_request_clause(tmp_path: Path)
     readme.write_text(README)
     log = tmp_path / "results.jsonl"
     fix_agent_run(log, "fix-agent-3", extra=(("openai/gpt-6.1-sol", 4, 6.0, True, 10),))
-    md, _, _ = build(log, readme)
-    head = md.split("\n")[2]
+    build(log, readme)
+    head = FixAgent([r for r in read_results(log) if r["eval"] == "fix-agent"]).headline()
     assert "Haiku 5.5 does it with about half the requests of Luna (10 against 20)" in head
+
+
+def test_the_shown_headline_stops_at_the_first_clause(tmp_path: Path) -> None:
+    readme = tmp_path / "README.md"
+    readme.write_text(README)
+    log = tmp_path / "results.jsonl"
+    fix_agent_run(log, "fix-agent-3", extra=(("qwen/qwen4-35b-a3b@low", 4, 6.0, True, 15),))
+    md, _, _ = build(log, readme)
+    assert "about half the requests" not in md.split("\n")[2]
+
+
+def test_notes_file_shows_per_eval_and_missing_file_is_fine(tmp_path: Path) -> None:
+    readme = tmp_path / "README.md"
+    readme.write_text(README)
+    log = tmp_path / "results.jsonl"
+    fix_agent_run(log, "fix-agent-3")
+    assert "## What it means" not in build(log, readme)[0]
+    (tmp_path / "notes.md").write_text("## fix-agent\n- One.\n- Two.\nMore: [w](w.md)\n")
+    md = build(log, readme)[0]
+    assert "### Fix agent\n\n- One.\n- Two.\n- More: [w](w.md)" in md
 
 
 def test_a_headline_with_no_winner_ends_in_one_full_stop(tmp_path: Path) -> None:
@@ -593,3 +625,21 @@ def test_clear_gap_with_two_constant_arms_that_differ_is_clear() -> None:
 def test_committed_overview_is_up_to_date() -> None:
     assert main(["--check"]) == 0
     assert all((EVALS_DIR / n).exists() for n in OUT_FILES)
+
+
+def test_every_eval_has_a_committed_note_of_three_to_five_bullets() -> None:
+    notes = read_notes(EVALS_DIR / "notes.md")
+    assert set(notes) == {n.id for n in NOTES}
+    for nid, note in notes.items():
+        assert 3 <= len(note["bullets"]) <= 5, nid
+        assert note["more"], nid
+
+
+def test_a_misspelt_or_repeated_note_id_fails_loudly(tmp_path: Path) -> None:
+    bad = tmp_path / "notes.md"
+    bad.write_text("## fix-agnt\n- One.\n")
+    with pytest.raises(ValueError, match="fix-agnt"):
+        read_notes(bad)
+    bad.write_text("## fix-agent\n- One.\n## fix-agent\n- Two.\n")
+    with pytest.raises(ValueError, match="repeated"):
+        read_notes(bad)

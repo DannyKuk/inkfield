@@ -85,7 +85,7 @@ export function QuestionDialog({
           cards ? "top-22 max-h-[calc(100dvh-7rem)] -translate-y-0 border-0 bg-transparent p-0 shadow-none sm:max-w-[min(70rem,calc(100%-2rem))]" : "sm:max-w-xl xl:max-w-2xl",
         )}
       >
-        {top}
+        {top && <div className={cards ? undefined : "pr-7"}>{top}</div>}
         {/* The key gives each question fresh choices. */}
         {cards ? (
           <>

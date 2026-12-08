@@ -58,7 +58,7 @@ export function NoteList({
             data-note={line.id}
             data-lit={line.id === lit}
             className={cn(
-              "hand-note block w-full cursor-pointer truncate border-l-4 px-1.5 py-px text-left text-xs leading-snug outline-none",
+              "ink-text block w-full cursor-pointer truncate border-l-4 px-1.5 py-px text-left text-xs leading-snug outline-none",
               "focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset",
               line.kind === "must" ? "border-destructive" : "border-should",
               (line.id === lit || line.id === picked) && "bg-accent",

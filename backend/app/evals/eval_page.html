@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inkfield evals</title>
+<meta name="description" content="Results of every eval of the map prototyper: sketch reading, rule checks, bot playtests, the fix agent against random fixes, edge maps, safety and fix memory.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* VOICE work: an eval report a reviewer scans in a minute, then digs into
+   IDEA the app's own drafting table: each eval is a paper sheet pinned on graph paper
+   PICTURE fix agent runs drawn one cell per run, model by model, against random
+   COLOUR graph-paper grey ground, ink blue, pass green, amber for a near miss, red for a fail
+   TYPE Bricolage Grotesque headings, Geist text and notes in ink blue, Geist Mono figures (the app's fonts)
+   LAYOUT finding + figures across the top, the run grid full width, then sheets in two columns; one column on a phone */
+:root{color-scheme:light dark;
+--bg:light-dark(#eceff3,#0d111c);--ink:light-dark(#1a1d3a,#e7ebf5);--card:light-dark(#fbfcfd,#131a29);
+--muted:light-dark(#5f6779,#9aa3ba);--soft:light-dark(#e2e8ef,#1a2234);--line:light-dark(#cfd6df,#28324a);
+--grid:light-dark(#e2e8ef,#161d2d);--grid2:light-dark(#c9d3df,#212a40);
+--pri:light-dark(#33379b,#a3b2fe);--ok:light-dark(#047857,#10b981);--warn:light-dark(#c97006,#f59e0b);
+--bad:light-dark(#c2181d,#ff696d);--zone:light-dark(#a3329b,#d55bd0);--tint:light-dark(#e8eafb,#1d2546);
+--shadow:color-mix(in srgb,var(--ink) 13%,transparent)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip;
+background-image:linear-gradient(var(--grid2) 1px,transparent 1px),linear-gradient(90deg,var(--grid2) 1px,transparent 1px),linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+background-size:100px 100px,100px 100px,20px 20px,20px 20px;background-position:-1px -1px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+h1,h2,h3{font-family:"Bricolage Grotesque",Geist,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,4.4vw,50px);font-weight:800;max-width:22ch}
+h2{font-size:clamp(22px,2.4vw,28px);font-weight:800}
+h3{font-size:17px;font-weight:600}
+p{margin:.5em 0}
+.num,.mono{font-family:"Geist Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.sheet{background:var(--card);border:1px solid var(--line);border-radius:2px;box-shadow:4px 4px 0 var(--shadow);padding:clamp(16px,2.2vw,28px)}
+header{padding:clamp(28px,5vw,56px) 0 20px}
+.lede{font-size:18px;max-width:62ch;color:var(--ink);margin-top:14px}
+.meta{color:var(--muted);font-size:14px;margin-top:8px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:14px;margin-top:24px}
+.fig b{display:block;font-family:"Geist Mono",monospace;font-size:clamp(26px,3vw,34px);font-weight:500;color:var(--pri);line-height:1.1;white-space:nowrap}
+.fig span{font-size:14px;color:var(--muted)}
+section{margin:28px 0}
+.head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 16px;margin-bottom:6px}
+.bar{color:var(--muted);font-size:14px;margin:2px 0 14px}
+.chip{display:inline-block;font-size:13px;font-weight:600;padding:2px 9px;border-radius:2px;white-space:nowrap;border:1.5px solid}
+.pass{color:var(--ok);border-color:var(--ok)}
+.near{color:var(--warn);border-color:var(--warn);border-style:dashed}
+.fail{color:var(--bad);border-color:var(--bad)}
+.cmp{color:var(--pri);border-color:var(--pri);border-style:dashed}
+.wait{color:var(--muted);border-color:var(--line);border-style:dashed}
+.note{font-family:Geist,system-ui,sans-serif;font-weight:500;color:var(--pri);font-size:16px;line-height:1.45;margin:16px 0 0;padding:12px 14px;background:var(--tint);border-radius:2px}
+.note ul{margin:4px 0 0;padding-left:1.1em}.note li{margin:3px 0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:22px;align-items:start}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--muted);border-bottom:1.5px solid var(--ink);padding:6px 8px;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:6px 8px;vertical-align:middle}
+td.r,th.r{text-align:right;font-family:"Geist Mono",monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* run grid: one cell per run */
+.runs{display:grid;grid-template-columns:minmax(7em,10em) minmax(0,1fr) auto;gap:10px 14px;align-items:center;margin-top:10px}
+.cells{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;max-width:620px}
+.cells i{aspect-ratio:1;border:1.5px solid var(--pri);border-radius:1px}
+.cells i.y{background:var(--pri)}
+.cells.rnd i{border-color:var(--muted)}.cells.rnd i.y{background:var(--muted)}
+.runs .lab{font-weight:600;font-size:15px}.runs .lab small{display:block;font-weight:400;color:var(--muted);font-size:13px}
+.runs .val{font-family:"Geist Mono",monospace;font-size:15px;white-space:nowrap}
+/* dot strip for change cost and bot shares */
+.strip{position:relative;height:30px;border-bottom:1px solid var(--line)}
+.strip .dot{position:absolute;top:8px;width:13px;height:13px;margin-left:-6.5px;border-radius:50%;background:var(--pri)}
+.strip .dot.rnd{background:var(--muted)}
+.strip .ref{position:absolute;top:0;bottom:0;border-left:2px dashed var(--muted)}
+.strip .band{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--ok) 16%,transparent);border-inline:1px solid color-mix(in srgb,var(--ok) 50%,transparent)}
+.srow{display:grid;grid-template-columns:minmax(8em,12em) minmax(0,1fr) 4.5em;gap:12px;align-items:center;font-size:14px}
+.srow .r{text-align:right;font-family:"Geist Mono",monospace;white-space:nowrap}
+.axis{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);font-family:"Geist Mono",monospace}
+/* meters */
+.meter{height:12px;background:var(--soft);border-radius:1px;position:relative}
+.meter i{position:absolute;inset:0 auto 0 0;background:var(--ok);border-radius:1px}
+.meter .barline{position:absolute;top:-4px;bottom:-4px;border-left:2px dashed var(--ink)}
+/* edge grid */
+.pips{display:inline-flex;gap:3px;vertical-align:middle}
+.pips i{width:12px;height:12px;border-radius:50%;border:1.5px solid var(--pri)}
+.pips i.y{background:var(--pri)}
+.pips.rnd i{border-color:var(--muted)}.pips.rnd i.y{background:var(--muted)}
+td.kind{color:var(--muted);font-size:13px}
+tr.sum td{font-weight:600;border-bottom:1.5px solid var(--ink)}
+.zero{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:12px;margin-top:6px}
+.zero div{border:1px solid var(--line);padding:10px 12px;border-radius:2px}
+.zero b{font-family:"Geist Mono",monospace;font-size:28px;font-weight:500;color:var(--ok);display:block;line-height:1.1}
+.zero span{font-size:13px;color:var(--muted)}
+.mock{font-size:13px;color:var(--muted);margin:30px 0 40px}
+a{color:var(--pri)}
+@media(max-width:600px){
+.runs{grid-template-columns:minmax(0,1fr) auto}.runs .cells{grid-column:1/-1;grid-row:auto}
+.srow{grid-template-columns:7em minmax(0,1fr) 3.8em}
+table{font-size:13px}th,td{padding:6px 4px}
+.cells{gap:2px}}
+@media (prefers-reduced-motion:no-preference){.cells i.y{animation:fill .5s ease-out both}@keyframes fill{from{background:transparent}}}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <h1 id="title"></h1>
+  <p class="lede">Inkfield turns a sketched shooter map into a 3D level, lets bots play it and proposes fixes you approve. These are the measured results of each step, from the append-only results log; every number on this page comes from that log.</p>
+  <p class="meta" id="meta"></p>
+  <div class="figs" id="figs"></div>
+</header>
+
+<main class="wrap">
+
+<section id="scoreboard" class="sheet">
+  <h2>Scoreboard</h2>
+  <p class="bar">Each eval's latest run against the bar set before it ran.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Eval</th><th>Result</th><th>Verdict</th><th class="r">Spend</th></tr></thead>
+    <tbody id="score"></tbody>
+  </table></div>
+</section>
+
+<section id="fix-agent" class="sheet">
+  <div class="head"><h2 id="fix-title"></h2><span id="fix-chip"></span></div>
+  <p class="bar" id="fix-bar"></p>
+  <h3>Goal met, one square per run</h3>
+  <div class="runs" id="runs"></div>
+  <h3 style="margin-top:26px">Change cost on the maps random also fixed (lower is a smaller edit)</h3>
+  <div id="cost" style="margin-top:8px"></div>
+  <div class="note" id="fix-note"></div>
+</section>
+
+<section id="models" class="sheet">
+  <h2>Models side by side</h2>
+  <p class="bar" id="models-bar"></p>
+  <div class="scroll"><table>
+    <thead><tr><th>Model</th><th>Runs on</th><th class="r">Goal met</th><th class="r">Gap to random</th><th class="r">Change cost</th><th class="r">Requests</th><th class="r">$ per run</th></tr></thead>
+    <tbody id="models-t"></tbody>
+  </table></div>
+  <div class="note" id="models-note"></div>
+</section>
+
+<section id="edge" class="sheet">
+  <div class="head"><h2 id="edge-title"></h2><span id="edge-chip"></span></div>
+  <p class="bar" id="edge-bar"></p>
+  <div class="scroll"><table>
+    <thead id="edge-h"></thead>
+    <tbody id="edge-t"></tbody>
+  </table></div>
+  <div class="note" id="edge-note"></div>
+</section>
+
+<section id="local" class="sheet">
+  <div class="head"><h2 id="local-title"></h2><span id="local-chip"></span></div>
+  <p class="bar" id="local-bar"></p>
+  <div id="screen"></div>
+  <div class="note" id="local-note"></div>
+</section>
+
+<div class="two">
+<section id="sketch" class="sheet">
+  <div class="head"><h2>Sketch reading</h2><span id="sketch-chip"></span></div>
+  <p class="bar" id="sketch-bar"></p>
+  <div id="f1"></div>
+  <p style="font-size:14px;margin-top:12px" id="sketch-line"></p>
+  <div class="note" id="sketch-note"></div>
+</section>
+
+<section id="rules" class="sheet">
+  <div class="head"><h2>Rules and bots</h2><span id="rules-chip"></span></div>
+  <p class="bar" id="rules-bar"></p>
+  <h3>Rule cases passing</h3>
+  <div id="rule-t" style="margin-top:8px"></div>
+  <h3 style="margin-top:20px">Bots: spawn A side's win share <span id="bots-chip" style="margin-left:6px"></span></h3>
+  <div id="bots" style="margin-top:8px"></div>
+  <div class="axis" style="margin-left:calc(min(12em,30%) + 12px);margin-right:calc(4.5em + 12px)"><span>0 %</span><span>50 %</span><span>100 %</span></div>
+  <div class="note" id="rules-note"></div>
+</section>
+</div>
+
+<div class="two">
+<section id="safety" class="sheet">
+  <div class="head"><h2>Safety</h2><span id="safety-chip"></span></div>
+  <p class="bar" id="safety-bar"></p>
+  <div class="zero" id="zero"></div>
+  <div class="note" id="safety-note"></div>
+</section>
+
+<section id="memory" class="sheet">
+  <div class="head"><h2>Fix memory</h2><span id="memory-chip"></span></div>
+  <p class="bar" id="memory-bar"></p>
+  <div class="scroll"><table>
+    <thead><tr><th></th><th class="r">Memory on</th><th class="r">Memory off</th></tr></thead>
+    <tbody id="memory-t"></tbody>
+  </table></div>
+  <div class="note" id="memory-note"></div>
+</section>
+</div>
+
+<p class="mock">Generated from <span class="mono">docs/evals/results.jsonl</span> by <span class="mono">cd backend &amp;&amp; uv run python -m app.evals.eval_page</span>.<span id="pending"></span></p>
+</main>
+
+<script>
+{
+const D=/*DATA*/null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const chip=c=>`<span class="chip ${esc(c.cls)}">${esc(c.text)}</span>`;
+const put=(id,html)=>{$(id).innerHTML=html};
+const hide=id=>{const e=$(id);if(e)e.style.display='none'};
+const note=(id,x)=>x&&x.length?put(id,Array.isArray(x)?`<ul>${x.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:esc(x)):hide(id);
+const num=v=>typeof v==='number';
+
+put('title',esc(D.title));
+put('meta',esc(D.meta));
+put('figs',D.figs.map(f=>`<div class="sheet fig"><b>${esc(f.b)}</b><span>${esc(f.t)}</span></div>`).join(''));
+put('score',D.score.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td><span class="chip ${esc(r[2])}">${esc(r[3])}</span></td><td class="r">${esc(r[4])}</td></tr>`).join(''));
+
+const pips=(k,n,r)=>num(k)?`<span class="pips${r?' rnd':''}" aria-label="${k} of ${n}">${Array.from({length:n},(_,i)=>`<i class="${i<k?'y':''}"></i>`).join('')}</span>`:`<span class="mono">${esc(k)}</span>`;
+
+if(D.fix){
+ const f=D.fix;
+ put('fix-title',esc(f.title));put('fix-chip',chip(f.chip));put('fix-bar',esc(f.bar));
+ put('runs',f.arms.map(a=>`<div class="lab">${esc(a.name)}<small>${esc(a.sub)}</small></div><div class="cells${a.random?' rnd':''}" aria-label="${a.met} of ${f.n}">${Array.from({length:f.n},(_,i)=>`<i class="${i<a.met?'y':''}" style="animation-delay:${i*18}ms"></i>`).join('')}</div><div class="val">${a.met} / ${f.n}</div>`).join(''));
+ const lo=f.axis.lo,hi=f.axis.hi,pct=v=>((v-lo)/(hi-lo)*100).toFixed(1),rc=f.random_cost;
+ put('cost',f.arms.filter(a=>!a.random&&a.cost!==null).map(a=>`<div class="srow"><span>${esc(a.name)}</span><div class="strip">${rc===null?'':`<div class="ref" style="left:${pct(rc)}%"></div>`}<div class="dot" style="left:${pct(a.cost)}%"></div></div><span class="r">${esc(a.cost_s)}</span></div>`).join('')
+  +`<div class="srow"><span style="color:var(--muted)">dashed: random</span><div class="axis"><span>${lo}</span><span>${hi}</span></div><span class="r" style="color:var(--muted)">${esc(f.random_cost_s)}</span></div>`);
+ note('fix-note',f.notes);
+ put('models-bar',esc(f.models_bar));
+ put('models-t',f.arms.map(a=>`<tr><td><b>${esc(a.name)}</b></td><td>${esc(a.sub)}</td><td class="r">${a.met} / ${f.n}</td><td class="r">${a.gap?esc(a.gap)+' <span style="color:var(--muted)">('+esc(a.ci)+')</span>':'–'}</td><td class="r">${esc(a.cost_s)}</td><td class="r">${a.req===null?'–':a.req}</td><td class="r">${esc(a.usd)}</td></tr>`).join(''));
+ note('models-note',f.models_note);
+}else{hide('fix-agent');hide('models')}
+
+if(D.edge){
+ const e=D.edge;
+ put('edge-title',esc(e.title));put('edge-chip',chip(e.chip));put('edge-bar',esc(e.bar));
+ put('edge-h',`<tr><th>Map</th><th>Tests</th>${e.arms.map(a=>`<th>${esc(a)}</th>`).join('')}</tr>`);
+ put('edge-t',e.table.map(t=>`<tr><td class="mono" style="font-size:13px">${esc(t.map)}</td><td class="kind">${esc(t.kind)}</td>${t.cells.map((c,i)=>`<td>${pips(c.k,c.of,e.random[i])}</td>`).join('')}</tr>`).join('')
+  +`<tr class="sum"><td colspan="2">${esc(e.sum_label)}</td>${e.sums.map(s=>`<td class="r" style="text-align:left">${esc(s)}</td>`).join('')}</tr>`);
+ note('edge-note',e.notes);
+}else hide('edge');
+
+if(D.local){
+ const l=D.local;
+ put('local-title',esc(l.title));put('local-chip',chip(l.chip));put('local-bar',esc(l.bar));
+ put('screen',l.items.map(s=>`<div class="srow" style="grid-template-columns:minmax(9em,16em) auto minmax(0,1fr);padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(s.name)}</b>${pips(s.k,s.of)}<span style="color:var(--muted)">${esc(s.text)}</span></div>`).join(''));
+ note('local-note',l.note);
+}else hide('local');
+
+if(D.sketch){
+ const s=D.sketch,lo=s.lo,fp=v=>((Math.max(lo,v)-lo)/(1-lo)*100).toFixed(1);
+ put('sketch-chip',chip(s.chip));put('sketch-bar',esc(s.bar));
+ put('f1',s.meters.map(f=>`<div class="srow" style="margin:7px 0"><span>${esc(f.label)}</span><div class="meter"><i style="width:${fp(f.v)}%"></i><span class="barline" style="left:${fp(s.bar_v)}%"></span></div><span class="r">${f.v.toFixed(3)}</span></div>`).join('')
+  +`<div class="srow"><span style="color:var(--muted);font-size:13px">dashed: bar ${s.bar_v}</span><div class="axis"><span>${lo.toFixed(2)}</span><span>1.0</span></div><span></span></div>`);
+ put('sketch-line',esc(s.line));note('sketch-note',s.note);
+}else hide('sketch');
+
+if(D.rules){
+ const r=D.rules;
+ put('rules-chip',chip(r.rules_chip));put('bots-chip',chip(r.bots_chip));put('rules-bar',esc(r.bar));
+ put('rule-t',r.rules.map(x=>`<div class="srow" style="margin:4px 0;grid-template-columns:minmax(8em,12em) minmax(0,1fr) 7em"><span>${esc(x.name)}${x.note?`<small style="display:block;color:var(--muted);font-size:12px">${esc(x.note)}</small>`:''}</span><div class="meter"><i style="width:${(x.ok/x.of*100).toFixed(2)}%;${x.ok<x.of?'background:var(--bad)':''}"></i></div><span class="r">${x.ok.toLocaleString('en')}/${x.of.toLocaleString('en')}</span></div>`).join(''));
+ put('bots',r.bots.map(b=>`<div class="srow"><span style="font-size:13px">${esc(b.name)}${b.planted?' <span style="color:var(--zone)">planted</span>':''}</span><div class="strip" style="height:22px">${r.band?`<div class="band" style="left:${r.band[0]}%;width:${r.band[1]-r.band[0]}%"></div>`:''}<div class="dot" style="top:5px;left:${b.v}%;${b.planted?'background:var(--zone)':''}"></div></div><span class="r">${b.v.toFixed(1)}</span></div>`).join(''));
+ note('rules-note',r.note);
+}else hide('rules');
+
+if(D.safety){
+ const s=D.safety;
+ put('safety-chip',chip(s.chip));put('safety-bar',esc(s.bar));
+ put('zero',s.tiles.map(t=>`<div><b${t.v?' style="color:var(--bad)"':''}>${esc(t.v)}</b><span>${esc(t.t)}</span></div>`).join(''));
+ note('safety-note',s.note);
+}else hide('safety');
+
+if(D.memory){
+ const m=D.memory;
+ put('memory-chip',chip(m.chip));put('memory-bar',esc(m.bar));
+ put('memory-t',m.table.map(r=>`<tr><td>${esc(r[0])}</td><td class="r">${esc(r[1])}</td><td class="r">${esc(r[2])}</td></tr>`).join(''));
+ note('memory-note',m.note);
+}else hide('memory');
+
+if(D.qwen_pending)put('pending'," Qwen 4's edge runs are not all in the log yet.");
+}
+</script>
+</body>
+</html>

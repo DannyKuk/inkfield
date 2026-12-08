@@ -136,6 +136,12 @@
   color: var(--primary);
 }
 
+/* Running text in ink blue: Geist, readable at any size. */
+@utility ink-text {
+  font-weight: 500;
+  color: var(--primary);
+}
+
 /* A small ruled label: mono capitals in pencil. */
 @utility eyebrow {
   font-family: var(--font-geist-mono);

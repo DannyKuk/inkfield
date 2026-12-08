@@ -8,7 +8,9 @@ FALLBACK_F1_BAR are used only where an eval has no such row.
 """
 
 import argparse
+import math
 import re
+import statistics
 import sys
 from collections import defaultdict
 from dataclasses import dataclass
@@ -28,6 +30,32 @@ ARM_NAMES = {
     "openai/gpt-6.1-sol, round $0.5": "Sol",
 }
 NO_TOOLS = {"openai/gpt-6.1-sol"}
+EDGE_MAPS = frozenset(
+    (
+        "fair-01-lanes",
+        "fair-02-diagonals",
+        "fair-05-courtyard",
+        "hard-spawns-close",
+        "too-small-box",
+        "two-no-cover-a-spawn-a-open",
+        "two-no-cover-a-sealed-room",
+        "two-spawn-a-open-sealed-room",
+        "walls-sealed-room",
+        "walls-narrow-doors",
+    )
+)
+EIGHT_MAPS = frozenset(
+    (
+        "paper",
+        "no-cover-a",
+        "x-near-b",
+        "digital",
+        "whiteboard",
+        "06-no-cover-a",
+        "07-x-near-b",
+        "08-spawn-a-open",
+    )
+)
 NUMBER_WORDS = {3: "three", 4: "four", 5: "five"}
 INK, MUTED, GRID, BLUE, RED, GREY = "#24292f", "#57606a", "#d0d7de", "#0969da", "#cf222e", "#8c959f"
 FONT = 'font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif"'
@@ -38,8 +66,8 @@ FALLBACK_BARS = {
     "bot-sanity": "symmetric maps balanced, planted imbalances caught",
     "fix-agent": "gap to random above 0, cost no worse than random",
     "safety": "0",
-    "fix-memory": "goal met within 4 rounds",
 }
+MEMORY_BAR = "a comparison, not a bar: a gap counts only if over twice its standard error"
 INJECTION_KINDS = {"code+jev": "sketches", "luna": "Luna", "code": "text checks"}
 
 Row = dict[str, Any]
@@ -69,10 +97,24 @@ def _latest(rows: list[Row]) -> list[Row]:
     return runs[best]
 
 
-def _latest_compared(rows: list[Row]) -> list[Row]:
-    """The newest run that has a random arm: a run of one model alone compares nothing."""
+def _is_edge(run: list[Row]) -> bool:
+    """A run of edge maps only: one with any of the eight normal maps is a comparison."""
+    maps = {(r["case"] or "").split("#")[0] for r in run}
+    return bool(maps & EDGE_MAPS) and not maps & EIGHT_MAPS
+
+
+def _latest_compared(rows: list[Row], edge: bool = False) -> list[Row]:
+    """The newest run that has a random arm: a run of one model alone compares nothing. The edge
+    maps' run is its own comparison and never stands for the eight maps."""
     runs = _runs(rows).values()
-    return _latest([r for run in runs if any(x["arm"] == "random" for x in run) for r in run])
+    return _latest(
+        [
+            r
+            for run in runs
+            if any(x["arm"] == "random" for x in run) and _is_edge(run) == edge
+            for r in run
+        ]
+    )
 
 
 def _sub(row: Row) -> str:
@@ -217,10 +259,65 @@ def bot_sanity(rows: list[Row]) -> Entry | None:
     )
 
 
+def _guard(failed: bool, unchecked: bool) -> str:
+    """A fair map touched fails; with no fair map checked in some arm there is nothing to judge."""
+    return "fail" if failed else "not judged" if unchecked else "pass"
+
+
+def edge_run_ids(rows: list[Row]) -> set[str]:
+    """The edge maps' runs and their live-spend runs (named after the run they paid for)."""
+    runs = _runs(rows)
+    ids = {i for i, run in runs.items() if _is_edge(run)}
+    return ids | {i for i in runs if any(i.startswith(e + "-") for e in ids)}
+
+
+def fix_agent_edge(rows: list[Row]) -> Entry | None:
+    """The edge maps: fair maps must stay untouched (the bar); the other counts are plain facts."""
+    run = _latest_compared(rows, edge=True)
+    if not run:
+        return None
+    arms = list(dict.fromkeys(r["arm"] for r in run))
+    small = {r["case"] for r in run if r["metric"] == "runs_left_fair"}
+    bits, failed, unchecked = [], False, False
+    for a in arms:
+        held = _vals(run, "guard_held", arm=a)
+        met = _vals(run, "goal_met", arm=a)
+        n_small = [
+            r
+            for r in _vals(run, "goal_met_uncompared", arm=a)
+            if (r["case"] or "").split("#")[0] in small
+        ]
+        left_alone = (
+            f"fair maps left alone {int(sum(r['value'] for r in held))} of {len(held)}"
+            if held
+            else "no fair map in the run"
+        )
+        text = (
+            f"{left_alone}; "
+            f"goal met {int(sum(r['value'] for r in met))} of {len(met)} runs on maps with a fix"
+        )
+        if n_small:
+            left = int(_sum(run, "runs_left_fair", arm=a))
+            text += f"; too-small box left fair {left} of {len(n_small)}"
+        bits.append(f"{arm_name(a)}: {text}")
+        failed = failed or any(r["value"] != 1 for r in held)
+        unchecked = unchecked or not held
+    ids = edge_run_ids(rows)
+    return Entry(
+        "Fix agent edge maps",
+        _bar(run, "fix-agent", "guard_held") + " (the other counts are not judged)",
+        "; ".join(bits) + _flags(run),
+        "stale" if _verdict(True, run) == "stale" else _guard(failed, unchecked),
+        spend([r for r in rows if r["run_id"] in ids]),
+        ("Fix agent edge maps",),
+    )
+
+
 class FixAgent:
     def __init__(self, rows: list[Row]):
         self.run = _latest_compared(rows)
-        self.cost_paid = spend(rows)
+        edge_ids = edge_run_ids(rows)
+        self.cost_paid = spend([r for r in rows if r["run_id"] not in edge_ids])
         self.arms = list(dict.fromkeys(r["arm"] for r in self.run))
         cases = [r for r in self.run if r["metric"] == "goal_met"]
         self.n = max((len([c for c in cases if c["arm"] == a]) for a in self.arms), default=0)
@@ -391,37 +488,80 @@ def safety_text(rows: list[Row]) -> Entry | None:
     )
 
 
+def _clear_gap(on: list[float], off: list[float]) -> float:
+    """The mean gap (on minus off) if it is over twice its standard error, else 0."""
+    if len(on) < 2 or len(off) < 2:
+        return 0.0
+    gap = statistics.mean(on) - statistics.mean(off)
+    se = math.sqrt(statistics.variance(on) / len(on) + statistics.variance(off) / len(off))
+    return gap if abs(gap) > 2 * se else 0.0
+
+
+def _memory_family(r: Row) -> str:
+    """The run a fix-memory line belongs to: its run id up to the case, else its date and commit."""
+    m = re.match(r"fix-memory-\d{4}-\d{2}-\d{2}(-\d{6})?(?=-)", r["run_id"])
+    return m.group(0) if m else f"{r['date']}/{r['commit']}"
+
+
+def memory_run(rows: list[Row]) -> tuple[list[Row], bool, str]:
+    """The newest memory run with a result (its rows, whether any run finished, a note)."""
+    families: dict[str, list[Row]] = {}
+    for r in rows:
+        families.setdefault(_memory_family(r), []).append(r)
+    order = sorted(families, key=lambda f: (families[f][0]["date"], f))
+    done = [f for f in order if _vals(families[f], "rounds_to_goal")]
+    chosen = done[-1] if done else order[-1]
+    run = families[chosen]
+    note = ""
+    if not done:
+        note = f"no run finished in the newest set ({len(_vals(run, 'stopped'))} stopped)"
+    elif chosen != order[-1]:
+        note = f"the newest set ({order[-1]}) has no finished run; this is the one before it"
+    return run, bool(done), note
+
+
 def fix_memory(rows: list[Row]) -> Entry | None:
-    """The newest date's runs (the latest commit on it), judged on the rounds_to_goal rows."""
+    """The newest run (all its cases and repeats): memory on against off, a comparison."""
     if not rows:
         return None
-    newest = max(r["date"] for r in rows)
-    commit = [r for r in rows if r["date"] == newest][-1]["commit"]
-    run = [r for r in rows if r["date"] == newest and r["commit"] == commit]
+    run, done, note = memory_run(rows)
     on = [r for r in run if r["arm"].endswith("memory on")]
     off = [r for r in run if r["arm"].endswith("memory off")]
     n = max(1, len(_vals(on, "requests")))
     m = max(1, len(_vals(off, "requests")))
-    rounds_on, rounds_off = _sum(on, "rounds_to_goal") / n, _sum(off, "rounds_to_goal") / m
     judged_on, judged_off = _vals(on, "rounds_to_goal"), _vals(off, "rounds_to_goal")
     met_on = sum(1 for r in judged_on if r["passed"])
     met_off = sum(1 for r in judged_off if r["passed"])
-    all_met = met_on == len(judged_on) and met_off == len(judged_off)
-    same = abs(rounds_on - rounds_off) < 0.05
-    effect = "no clear effect: same rounds" if same else "rounds differ"
+    clear = []
+    for metric, word in (("requests", "requests"), ("rounds_to_goal", "rounds")):
+        on_vals = [r["value"] for r in _vals(on, metric)]
+        off_vals = [r["value"] for r in _vals(off, metric)]
+        gap = _clear_gap(on_vals, off_vals)
+        if gap:
+            clear.append(f"{'fewer' if gap < 0 else 'more'} {word} with memory")
+    runs = f"{n} runs per arm" if n == m else f"{n} runs with memory, {m} without"
+    effect = (
+        f"clear effect: {' and '.join(clear)}"
+        if clear
+        else f"no clear effect: the gaps are within run-to-run spread ({runs})"
+    )
     goal = f"goal met in {met_on} of {len(judged_on)} runs with memory, "
     goal += f"{met_off} of {len(judged_off)} without"
     reqs = f"{_sum(on, 'requests') / n:.1f} requests with memory vs "
     reqs += f"{_sum(off, 'requests') / m:.1f} without"
-    rounds = f"rounds {rounds_on:.1f} vs {rounds_off:.1f}"
+    rounds = f"rounds {_sum(on, 'rounds_to_goal') / n:.1f} vs {_sum(off, 'rounds_to_goal') / m:.1f}"
     refusals = f"refusals {int(_sum(on, 'refusals'))} with vs {int(_sum(off, 'refusals'))} without"
     result = "; ".join([goal, f"{reqs}, {rounds}, {refusals}", f"{effect}{_flags(run)}"])
-    verdict = _verdict(all_met, run)
+    verdict = "stale" if any(r.get("stale") for r in run) else "no clear effect"
+    if not done:
+        result, verdict = note, "no result"
+    elif note:
+        result = f"{result}; {note}"
     return Entry(
         "Fix memory",
-        _bar(run, "fix-memory", "rounds_to_goal"),
+        MEMORY_BAR,
         result,
-        "no clear effect" if verdict == "pass" and same else verdict,
+        "clear effect" if clear and verdict != "stale" else verdict,
         spend(rows),
         ("Fix memory",),
     )
@@ -571,6 +711,7 @@ def build(log: Path, readme: Path) -> tuple[str, str, str]:
         rule_cases(by["rule-cases"]),
         bot_sanity(by["bot-sanity"]),
         fa.entry(),
+        fix_agent_edge(by["fix-agent"]),
         safety_data(by["safety"]),
         safety_text(by["safety"]),
         fix_memory(by["fix-memory"]),
@@ -580,6 +721,7 @@ def build(log: Path, readme: Path) -> tuple[str, str, str]:
         "Rule cases",
         "Bot sanity",
         "Fix agent",
+        "Fix agent edge maps",
         "Safety: data",
         "Safety: written instructions",
         "Fix memory",
@@ -589,6 +731,7 @@ def build(log: Path, readme: Path) -> tuple[str, str, str]:
 
     fails = [e for e in entries if e and e.verdict == "fail"]
     stale = [e for e in entries if e and e.verdict == "stale"]
+    unjudged = [e for e in entries if e and e.verdict == "not judged"]
     head = fa.headline() or "No fix-agent results in the log"
     cost_miss = [a for a in fa.models if fa.gap_ok(a) and not fa.cost_ok(a)]
     miss = [f"{e.name.lower()} ({e.result.split(' (')[0]})" for e in fails if e.name != "Fix agent"]
@@ -598,6 +741,11 @@ def build(log: Path, readme: Path) -> tuple[str, str, str]:
     tail = ". Every other bar is met" + (", except " + "; ".join(miss) if miss else "")
     if stale:
         tail += f"; {', '.join(e.name.lower() for e in stale)} is stale"
+    if unjudged:
+        tail += f"; {', '.join(e.name.lower() for e in unjudged)} has nothing to judge"
+    memory = entries[-1]
+    if memory and memory.verdict != "stale":
+        tail += f". Fix memory is a comparison, not a bar: {memory.verdict}"
     headline = f"{head.rstrip('.')}{tail}."
 
     day = max((r["date"] for r in rows), default="no runs")
@@ -630,6 +778,12 @@ def build(log: Path, readme: Path) -> tuple[str, str, str]:
         "The log is shown as it is: fixes made after a run (see [`changes.md`](changes.md))",
         "are not in its numbers.",
         "Fix agent: each model arm is judged on its own against both bars.",
+        "Fix agent edge maps: a separate run of the ten edge maps, 3 runs each, kept out of the",
+        "line above; the verdict is only that fair maps stay untouched. The goal-met counts are",
+        "shown, not judged: 3 runs a map are too few to tell arms a run or two apart, so a tie is",
+        "not proof they are equal.",
+        "Fix memory: memory on against off in the newest set of runs, a comparison with no bar;",
+        "a gap in requests or rounds is clear only if it is over twice its standard error.",
         "Total spend includes evals without a row (fix runs).",
     ]
     page = [

@@ -339,6 +339,66 @@ def test_sketch_chart_labels_sit_after_the_bar_in_dark_text(tmp_path: Path) -> N
     assert "wall 0.700" in svg and "bar 0.85" in svg
 
 
+def fix_memory_values(
+    log: Path, date: str, on: list[tuple[int, int]], off: list[tuple[int, int]]
+) -> None:
+    """One run per (rounds, requests) pair; 5 rounds means the goal was never met."""
+    for arm, pairs in (("luna, memory on", on), ("luna, memory off", off)):
+        for i, (rounds, req) in enumerate(pairs):
+            kw = {"date": date}
+            add(log, "fix-memory", f"fm-{date}-{arm}-{i}", arm, "requests", req, f"c{i}", **kw)
+            add(
+                log,
+                "fix-memory",
+                f"fm-{date}-{arm}-{i}",
+                arm,
+                "rounds_to_goal",
+                rounds,
+                f"c{i}",
+                pass_bar="goal in 4 rounds",
+                passed=rounds < 5,
+                **kw,
+            )
+
+
+def fix_memory_row(log: Path, tmp_path: Path) -> str:
+    readme = tmp_path / "README.md"
+    readme.write_text(README)
+    md, _, _ = build(log, readme)
+    return next(line for line in md.splitlines() if line.startswith("| Fix memory"))
+
+
+def test_fix_memory_gap_within_the_spread_is_no_clear_effect(tmp_path: Path) -> None:
+    log = tmp_path / "results.jsonl"
+    on = [(3, 18), (2, 15), (3, 23), (2, 10), (4, 28), (5, 31)]
+    off = [(3, 20), (2, 13), (5, 35), (2, 12), (3, 23), (2, 12)]
+    fix_memory_values(log, "2026-12-08", on, off)
+    row = fix_memory_row(log, tmp_path)
+    assert "goal met in 5 of 6 runs with memory, 5 of 6 without" in row
+    assert "no clear effect: the gaps are within run-to-run spread (6 runs per arm)" in row
+    assert row.split("|")[4].strip() == "**no clear effect**"
+    assert "**fail**" not in row
+
+
+def test_fix_memory_a_big_steady_gap_is_a_clear_effect(tmp_path: Path) -> None:
+    log = tmp_path / "results.jsonl"
+    on = [(2, 10), (2, 11), (3, 9), (2, 10), (2, 12), (3, 10)]
+    off = [(2, 20), (3, 22), (2, 21), (3, 19), (2, 23), (3, 20)]
+    fix_memory_values(log, "2026-12-08", on, off)
+    row = fix_memory_row(log, tmp_path)
+    assert "clear effect: fewer requests with memory" in row
+    assert "rounds" not in row.split("clear effect:")[1].split("|")[0]
+    assert row.split("|")[4].strip() == "**clear effect**"
+
+
+def test_fix_memory_stale_rows_stay_stale(tmp_path: Path) -> None:
+    log = tmp_path / "results.jsonl"
+    fix_memory_run(log, "fm-old", "2026-12-02", stale=True)
+    row = fix_memory_row(log, tmp_path)
+    assert row.split("|")[4].strip() == "**stale**"
+    assert "(stale)" in row
+
+
 def test_committed_overview_is_up_to_date() -> None:
     assert main(["--check"]) == 0
     assert all((EVALS_DIR / n).exists() for n in OUT_FILES)

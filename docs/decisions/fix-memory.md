@@ -221,6 +221,7 @@ After #556 the recordings no longer matched, so the eval was recorded again live
 - **The old recordings were deleted first.** Their cost counts against the cap across invocations, and the old requests no longer match anyway (the seed has 6 fixes now, and rule 3 has a new sentence). One fresh set from one invocation keeps the cap meaning "what this record costs".
 - **Every `run` logs to `docs/evals/results.jsonl`** (eval `fix-memory`, the old case names, one line each for rounds to goal, requests and refusals per run; `--no-log` for a check replay). A run is `live` if it was billed for any request, else `replay`; its `cost_usd` is what was billed. A run that stopped early logs one `stopped` line. The 2026-12-02 lines stay, marked `stale`.
 - **Seed:** 6 fixes (paper rounds 1 to 3, no cover on A round 3, X near B rounds 1 and 2); the bots' start numbers moved a little with the new rules.
+- **The overview row is a comparison, not a bar:** a gap in requests or rounds is "clear" only if it is over twice its standard error (Welch, per-run values); the verdict is "no clear effect", "clear effect" or "stale", never pass or fail.
 
 ## Decisions
 

@@ -37,20 +37,27 @@ class Sight:
     view_m: float | None
 
 
-def _check(before: float | None, after: float | None, limit: float, better: bool) -> Verdict | None:
+Step = Literal["kept", "fixed", "better", "same"]
+
+
+def _check(before: float | None, after: float | None, limit: float, better: bool) -> Step | None:
+    """One check: still passing, fixed, clearly better, failing but no worse, or None."""
     if after is None:
         return None
-    if after <= limit + _EPS:
-        return "fixed"
+    passes = after <= limit + _EPS
     if before is None or before <= limit + _EPS:
-        return None  # a check that passed must still pass
-    return "better" if better else None
+        return "kept" if passes else None  # a check that passed must still pass
+    if passes:
+        return "fixed"
+    if better:
+        return "better"
+    return "same" if after <= before + _EPS else None
 
 
 def verdict(before: Sight, after: Sight) -> Verdict | None:
-    """Fixed: both checks pass. Better: each failing check passes or is clearly better (the line
-    `SHORTER_M` shorter; the view at most `VIEW_SHARE` of before and `VIEW_MAX_M`) and a passing
-    check still passes. None otherwise."""
+    """Fixed: both checks pass. Better: a failing check passes or is clearly better (the line
+    `SHORTER_M` shorter; the view at most `VIEW_SHARE` of before and `VIEW_MAX_M`), the other gets
+    no worse, and a passing check still passes. None otherwise."""
     shorter = (
         before.line_m is not None
         and after.line_m is not None
@@ -66,7 +73,9 @@ def verdict(before: Sight, after: Sight) -> Verdict | None:
     view = _check(before.view_m, after.view_m, VIEW_LIMIT_M, narrower)
     if line is None or view is None:
         return None
-    return "fixed" if line == view == "fixed" else "better"
+    if {line, view} <= {"kept", "fixed"}:
+        return "fixed"
+    return "better" if {line, view} & {"fixed", "better"} else None
 
 
 def keeps(

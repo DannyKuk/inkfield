@@ -6,7 +6,7 @@
 
 - **When:** the goal is met (every must rule passes, bots say fair) and rule 8 still fails, on its long line or its duel across X. The app asks before the Openings step. No builds the scene exactly as today.
 - **What runs:** an extra round, "Suggestions", on top of the 4 normal rounds. It may change **cover and walls together** (round 3's and round 4's actions), even if those rounds already ran. Its prompt names rule 8 as the aim.
-- **A kept card**, on its re-test: every must rule still passes, the bots say **clearly fair** (45-55% on all three shares, not borderline), rule 8 is fixed or clearly better (the line at least 5 m shorter; the duel's view at most half and 7 m or less), and no suggestion that passes now fails.
+- **A kept card**, on its re-test: every must rule still passes, the bots say **clearly fair** (45-55% on all three shares, not borderline), rule 8 is fixed or clearly better (the line at least 5 m shorter, or the duel's view at most half and 7 m or less, while the other failing part gets no worse), and no suggestion that passes now fails.
 - **Twice at most:** when the extra round finds no card, or leaves rule 8 failing, the question comes once more. No always ends it.
 - **Cost:** a round takes about 100 s and usually under $0.01, capped at $0.02 like every round. Only rule 8 starts it, for now.
 
@@ -32,7 +32,7 @@ This is the normal case, not a corner case. Rule 8 fails on every map measured h
    - fewer than two extra rounds have run in this pass (a round has run once its cards or "no safe change" were answered);
    - the user hasn't said No to this question in this pass.
 
-   It comes before the Openings step, because after Openings no fix round starts again. It may come right after the first playtest or after any normal round. A saved edit starts a new pass, so the question (and a No) start over on the edited map: the user's "at most two per run" is read as per pass, built that way, not yet confirmed.
+   It comes before the Openings step, because after Openings no fix round starts again. It may come right after the first playtest or after any normal round. A saved edit starts a new pass, so the question (and a No) start over on the edited map: "at most two per run" means per pass (confirmed by the user 2026-12-08).
 2. **The question** is a new question kind, `suggestions`. Code writes every word; no model is called.
    - **Title:** "Try another fix round?"
    - **Body:** "All must rules are fixed and the bots say fair, but a suggested rule is still open:" ("some suggested rules are" with more than one), then one line per failing suggestion, rule 8 first: its short name and the first sentence of its explanation. Rule 8 gets one line per failing check. A suggestion the round doesn't aim at is marked "this round doesn't aim at it".
@@ -47,7 +47,7 @@ This is the normal case, not a corner case. Rule 8 fails on every map measured h
 5. **A kept card** must, on its re-test (4000 rounds a side):
    - **Keep every must rule passing** (validation already refuses a change that breaks one).
    - **Stay clearly fair:** `is_fair` (all three shares in 45-55%) and not borderline. Stricter than the goal, because the map already meets it and the round must not put that at risk (point 8).
-   - **Fix rule 8 or make it clearly better.** Each failing check is fixed or clearly better, and a passing check still passes:
+   - **Fix rule 8 or make it clearly better.** At least one failing check is fixed or clearly better, the other failing check gets no worse (the line no longer, the view no larger), and a passing check still passes. A card that fixes rule 8 fully still ranks first:
      - **Long line:** fixed at 40 m or less; clearly better at 5 m or more shorter. Rule 8 samples the walk every 2 m, so 5 m is more than two steps of noise; it is also an eighth of the limit.
      - **Duel across X:** fixed at 2 m of view or less; clearly better at no more than half the view before, and 7 m or less. On whiteboard-round-3, screens that left 3-7 m of view cut the kills shot far across X from 74% to 8-9%; a wall change that left 9 m kept 70% ([duel-across-x](duel-across-x.md#bot-evidence)).
    - **Break no suggestion:** a card that makes a suggestion fail that passes now is refused, not shown.
@@ -111,15 +111,15 @@ Numbers are the walkthrough's unless a row says otherwise. Rows marked *given* u
 | 5 | Goal met; rule 8 passes, rules 4 and 11 fail (*given*) | No question: Openings and the scene, as today | Only rule 8 starts the round |
 | 6 | Card: re-test 49.5 / 50.6 / 49.8%, clearly fair; line 47.6 → 39.6 m, duel 13 → 0 m (*given*) | Kept, shown first: "Fixes suggestion 8 (No extreme sightlines): longest sight line 47.6 m → 39.6 m, limit 40 m; far duel across X: 13 m → 0 m of walk in view, limit 2 m." | Fixed, musts pass, clearly fair |
 | 7 | Card: line 47.6 → 42.4 m, duel 13 → 3 m, clearly fair (*given* shares) | Kept, after any card that fixes rule 8: "Improves rule 8 (No extreme sightlines, suggestion): ..." | 5.2 m shorter; the duel view under half and 7 m or less |
-| 8 | Duel only: line 38 m (passes), duel 12 m; card leaves the duel at 6 m and the line at 39 m (*given*) | Kept; its text has only the duel clause | Half of 12 m is 6 m; the line still passes |
-| 9 | Cards: line 47.6 → 44.0 m with the duel unchanged; or the duel 13 → 8 m; or a line that passed (38 m) goes to 41 m | Not kept | Not clearly better (3.6 m shorter; 8 m is over 7 m); a passing check fails |
+| 8 | One part improves (*given*): duel only, line 38 m (passes), duel 12 → 6 m, line 39 m after; or the line 47.6 → 42.0 m with the duel unchanged at 13 m; or the duel 13 → 3 m with the line 46.0 m; or the line fixed at 39 m with the duel 7 m | Kept, as "Improves rule 8 ..."; the duel-only card's text has only the duel clause | One part clearly better (or fixed), the other no worse; a passing check still passes |
+| 9 | Cards: line 47.6 → 44.0 m with the duel unchanged; or the duel 13 → 8 m; or the line 47.6 → 42.0 m but the duel 13 → 14 m; or the duel 13 → 3 m but the line 48.0 m; or a line that passed (38 m) goes to 41 m (*given*) | Not kept | Not clearly better (3.6 m shorter; 8 m is over 7 m); the other part got worse; a passing check fails |
 | 10 | Cards: rule 8 fixed but the re-test reads 74.0% (measured, the east wall); or fair but borderline; or rule 11 fails after (it passed); or a must rule fails | Not kept | Not fair / not clearly fair / a new failing suggestion / a must lost |
 | 11 | Extra round 1 finds no card | "No change fixed rule 8 ..."; Continue brings the question once more | At most two extra rounds |
 | 12 | Extra round 2 finds no card, or its card leaves rule 8 failing | No third question: Openings and the scene | At most two |
 | 13 | The user said No once (*given*) | No more questions in this pass | No always ends it |
 | 14 | Goal met after round 1; extra round 1's card approved; the fresh playtest reads 44.7% swapped (*given*) | The goal is missed: round 2 next, in order, with today's escalation | Forward only; the extra round uses no normal round |
 | 15 | Goal met after round 4; extra round's card approved; the fresh playtest is unfair (*given*) | No normal round is left: the scene, with today's note "rule 12 still fails ..." | The goal comes first, as today; clear fairness in point 5 makes this rarer |
-| 16 | A saved edit after the extra rounds, or after a No (*given*) | A new pass: rounds 1-4 and up to two extra rounds again | Each pass starts over, like the round budget (read so while building; to confirm) |
+| 16 | A saved edit after the extra rounds, or after a No (*given*) | A new pass: rounds 1-4 and up to two extra rounds again | Each pass starts over, like the round budget (confirmed by the user 2026-12-08) |
 
 ## Decided (2026-12-08)
 
@@ -128,8 +128,8 @@ Numbers are the walkthrough's unless a row says otherwise. Rows marked *given* u
 3. **A card that breaks a passing suggestion is refused,** not shown with a "Breaks" chip.
 4. **Clearly fair** (45-55% on all three shares and not borderline) for a kept card, with every must passing and rule 8 fixed or clearly better.
 5. **Ask once more** when the extra round finds no card or leaves rule 8 failing: at most two extra rounds; No always ends it.
-6. **Forward only** when the goal is lost after an extra round; **"clearly better"** as point 5 defines it; **no code-side screen** of candidates before the agent for now (a follow-up if the agent misses).
-7. **On top of the 4 normal rounds,** at most two per run. *Read while building, not decided by the user:* counted per pass, so a saved edit (a new map) starts over, a No included (case 16).
+6. **Forward only** when the goal is lost after an extra round; **"clearly better"** as point 5 defines it: either failing part improves, as long as the other gets no worse (the line no longer, the view no larger); fixing rule 8 fully still ranks first; **no code-side screen** of candidates before the agent for now (a follow-up if the agent misses).
+7. **On top of the 4 normal rounds,** at most two **per pass** (confirmed by the user): a saved edit (a new map) starts over, a No included (case 16).
 
 ## Recording
 

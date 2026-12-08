@@ -25,6 +25,8 @@ Inkfield is for people who are not level designers and want to try a shooter map
 
 https://github.com/user-attachments/assets/53c5cd1f-b5e3-4dc7-ac5e-2353e744d9dc
 
+**New here? [Inkfield in short](docs/README.md): the whole project in about 10 minutes.**
+
 ## How it works
 
 - **Code does everything it can check.** It reads the sketch (OpenCV: ink, contours, straight lines, closed shapes), checks the 12 map rules, and runs the bot games. A small decision model, Jev, only answers typed questions such as "is this letter A, B or X". A count check backs it up, and when it is unsure the app asks you.
@@ -74,6 +76,7 @@ Open http://localhost:3000, pick a sample sketch and follow the stages. [Setup](
 
 | Doc | What's in it |
 |---|---|
+| [Inkfield in short](docs/README.md) | The whole project on one page: the flow, each stage, models and cost, safety, evals, how to run it, and one line per decision |
 | [Design](docs/design.md) | The problem, the flow, the agent patterns, the layout contract, the 12 map rules, models and cost, safety, evals |
 | [Architecture](docs/architecture.md) | The pieces, the data flow, where each agent pattern lives in the code |
 | [Setup](docs/setup.md) | Running from source and with Docker, checks, the public demo on a small server |

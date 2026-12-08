@@ -154,6 +154,12 @@ function botsLine(playtest: Playtest | undefined): string {
   return `the bots find it ${playtest.fair ? "fair" : "unfair"} (${pct(playtest.spawn_a_win_rate)} over both arrangements)`;
 }
 
+// "<lead>3 must rules fail, and the bots find it fair (…)"; empty when neither is known.
+function facts(check: Check | undefined, playtest: Playtest | undefined, lead: string): string {
+  const parts = [checkLine(check), botsLine(playtest)].filter(Boolean);
+  return parts.length ? lead + parts.join(", and ") : "";
+}
+
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** The demo bar's line for a step: what it shows, then what comes next. */
@@ -175,7 +181,10 @@ export function stepText(path: DemoPath, index: number): { title: string; text: 
         text: `${upper(botsLine(playtest))}. Next: the fix rounds.`,
       };
     case "scene":
-      return { title: "Scene: built in 3D", text: "The map as fixed, in two themes. This is the end of this path." };
+      return {
+        title: "Scene: built in 3D",
+        text: `The last map in two themes${facts(check, playtest, ": ")}. This is the end of this path.`,
+      };
     case "result": {
       const asked = stepQuestion(path, index - 1);
       const round = asked && "round" in asked ? asked.round : null;
@@ -188,7 +197,7 @@ export function stepText(path: DemoPath, index: number): { title: string; text: 
       }
       return {
         title: `Round ${round} approved: map v${step.version}`,
-        text: `Check and Playtest ran again: ${checkLine(check)}, and ${botsLine(playtest)}.`,
+        text: `Check and Playtest ran again${facts(check, playtest, ": ")}.`,
       };
     }
     case "question":

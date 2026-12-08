@@ -124,6 +124,7 @@ One line per decision page: what was decided, and why in a few words. The pages 
 | [scene-dressing](decisions/scene-dressing.md) | Props stand only where nobody walks, sees through or takes cover; code decides, the model proposes | scenery must never change what rules and bots measure |
 | [blender-runner](decisions/blender-runner.md) | Blender runs as a headless subprocess with a timeout | no shell, typed errors, and a stuck Blender is killed, not left running |
 | [showcase](decisions/showcase.md) | A product video and a static build that replays saved runs; the live app runs locally | a hosted live app would spend model money on every visitor |
+| [demo](decisions/demo.md) | The public demo steps through saved runs from the photo to the scene; each fix-round-1 choice has its own saved path, read from static files | a visitor sees the app work, and the server only serves files |
 
 ### App and UI
 

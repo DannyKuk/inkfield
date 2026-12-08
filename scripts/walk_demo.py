@@ -1,4 +1,4 @@
-"""Clicks through every saved path of the demo and fails on any write or any request off the demo's origin.
+"""Clicks every saved path of the demo; fails on any write or any request off its origin.
 
 The demo running (e.g. `DEMO_PORT=3300 docker compose -p demo-check -f docker-compose.demo.yml
 -f docker-compose.demo.local.yml up --build`), then:
@@ -39,12 +39,21 @@ def walk(page: Page, base: str, sketch: str, card: int | None, out: Path | None)
             break
         dialog = page.get_by_role("dialog")
         if dialog.count() and dialog.get_by_role("button", name="Send answer").count():
-            if out and sketch == "paper" and card == 0 and dialog.get_by_text("outside the map").count():
+            if (
+                out
+                and sketch == "paper"
+                and card == 0
+                and dialog.get_by_text("outside the map").count()
+            ):
                 shoot(page, out, "reader-question")
             dialog.get_by_role("button", name="Send answer").click()
-        elif dialog.count() and dialog.get_by_test_id("fix-card").count() + dialog.get_by_role(
-            "button", name=re.compile("Skip this round|Keep the openings open")
-        ).count():
+        elif (
+            dialog.count()
+            and dialog.get_by_test_id("fix-card").count()
+            + dialog.get_by_role(
+                "button", name=re.compile("Skip this round|Keep the openings open")
+            ).count()
+        ):
             cards = dialog.get_by_test_id("fix-card")
             for i in range(cards.count()):
                 cards.nth(i).hover()  # the 3D preview asks for the card's barriers
@@ -84,6 +93,29 @@ def walk(page: Page, base: str, sketch: str, card: int | None, out: Path | None)
         shoot(page, out, f"{sketch}-scene")
 
 
+def extras(page: Page, base: str, out: Path | None) -> None:
+    """Watch a round from saved frames, Back from inside a question, the other theme at the end."""
+    page.goto(f"{base}/runs/paper#i=5")
+    expect(bar(page)).to_contain_text("Playtest:", timeout=20000)
+    stages = page.get_by_role("navigation", name="Stages")
+    stages.get_by_role("button", name=re.compile("^Playtest")).click()
+    page.get_by_role("button", name="Watch a round").click()
+    expect(page.get_by_role("region", name="Replay controls")).to_be_visible(timeout=20000)
+    page.wait_for_timeout(1500)
+    if out:
+        shoot(page, out, "watch-a-round")
+    page.keyboard.press("Escape")
+    page.goto(f"{base}/runs/paper#i=2")
+    dialog = page.get_by_role("dialog")
+    expect(dialog.get_by_role("button", name="Send answer")).to_be_visible(timeout=20000)
+    dialog.get_by_role("group", name="Demo steps").get_by_role("button", name="Back").click()
+    expect(bar(page)).to_contain_text("step 2 of")
+    page.goto(f"{base}/runs/paper#p=option_1&i=14")
+    expect(page.get_by_text("The end of this path")).to_be_visible(timeout=20000)
+    page.get_by_role("region", name="3D model").get_by_role("button", name="Desert").click()
+    page.wait_for_timeout(3000)
+
+
 def main() -> None:
     base = sys.argv[1].rstrip("/")
     out = Path(sys.argv[2]) if len(sys.argv) > 2 else None
@@ -118,6 +150,8 @@ def main() -> None:
                 card = None if choice == "skip" else at
                 walk(page, base, sketch["id"], card, out if card in (0, None) else None)
                 print(f"{sketch['id']}/{choice}: ends in its scene", flush=True)
+        extras(page, base, out)
+        print("watch a round, Back in a question, the second theme: ok", flush=True)
         browser.close()
     failed = [g for g in glbs if g[1] >= 400]
     if bad or failed or not glbs:

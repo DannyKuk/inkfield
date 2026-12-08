@@ -21,7 +21,7 @@ The walkthrough of 2026-12-08 on the whiteboard sample (run 976590041466, live):
 The bots then said fair (50.0% as laid out, 51.9% swapped, 49.0% pooled) and every must rule passed, so the run stopped. Round 4 (walls) never ran. Rule 8 kept two problems:
 
 - **The long line:** 47.6 m, from spawn A's walk at (23.2, 33.2) to (69.6, 22.3).
-- **The duel:** both teams' ways see each other across X, for 14 m of A's walk and 13 m of B's. The longest duel line is 39.5 m.
+- **The duel:** both teams' ways see each other across X, for 14 m of A's walk and 13 m of B's. The longest duel line is 39.5 m. The duel's **view** is the smaller of the two (13 m here), the number rule 8 judges (pass at 2 m or less).
 
 This is the normal case, not a corner case. Rule 8 fails on every map measured here, including the final map of all three recorded fix runs (below). Today a suggestion never starts or ranks a round ([F7](fix-rounds.md#fairness-counts-as-one-failing-rule-decided-2026-11-27-309)), so once the goal is met nothing can fix it.
 
@@ -35,17 +35,18 @@ This is the normal case, not a corner case. Rule 8 fails on every map measured h
    The question comes before the Openings step, because after Openings no fix round starts again. If the goal is met and no line-cutting round is left, nothing is asked: Openings and the scene come as today. A saved edit starts a new pass, so the question can come again.
 2. **The question** is a new question kind, like `openings`. Code writes every word; no model is called.
    - **Title:** "Every must rule passes and the bots say fair"
-   - **Body:** "A suggestion is still open. It isn't needed to finish, but one more round may fix it:" Then one line per failing suggestion, rule 8 first, each with its short name from the Rules list and the first sentence of its own explanation. Rule 8 gets one line for each failing check. A failing suggestion the round doesn't aim at ends with "(this round doesn't aim at it)".
+   - **Body:** "A suggestion is still open. It isn't needed to finish, but one more round may fix it:" (with more than one: "Some suggestions are still open. They aren't needed to finish, but one more round may fix rule 8:") Then one line per failing suggestion, rule 8 first, each with its short name from the Rules list and the first sentence of its own explanation. Rule 8 gets one line for each failing check. A failing suggestion the round doesn't aim at ends with "(this round doesn't aim at it)".
    - **The round:** "Round 4, Structure, may add, shorten or remove walls or open a gap to cut the line." For round 3: "Round 3, Obstacles, may add, move, resize or raise cover to cut the line."
    - **Cost and time:** "About 2 minutes, usually under 1 cent (at most 2 cents). A change must keep every must rule and a fair play, so the round may find nothing. Nothing changes until you approve a card."
    - **Buttons:** "Try round 4" (primary) and "No, build the scene". Nothing is answered on the user's behalf; the question waits like any other.
 3. **On No:** Openings, then the scene, exactly as today. The scene has no note, because the goal is met. The round history gets the line "Suggestions left open: rule 8".
 4. **On Yes, which round runs:** the first unused of round 3 (Obstacles) and round 4 (Structure), in that order (the user's choice b). Rounds 1 and 2 never start for rule 8. On whiteboard-round-3, 0 of 112 X moves within 6 m fixed the duel, and only 1 of 83 spawn moves did ([duel-across-x](duel-across-x.md#what-a-fix-may-do)). Moving a spawn or X puts nothing in a line's way. A jumped-over round (round 2, when the goal was met after round 1) never runs in this pass and is left out of the round history.
-5. **How the round works:** like every round: 2 calls, the bots, the re-test, then 1–3 cards. Four things change:
+5. **How the round works:** like every round: 2 calls, the bots, the re-test, then 1–3 cards. Five things change:
    - **The agent is told the aim.** Luna's round section says that every must rule passes, the play is fair, this round aims at suggestion 8, and a fix must keep both. Normal rounds leave that slot empty, so their prompt text stays the same.
    - **First-play ranking:** options that meet point 6 on their first play come first. Within those, the ones that fix rule 8 go before the ones that make it clearly better, and the usual order (fewest misses, then gap and cost) decides the rest. So the 3 re-test places go to options that touch rule 8. Today's ranking would give them to the cheapest fair options, because every option misses nothing.
    - **Keeping a card:** the test in point 6 replaces "improves" (fewer misses, or 3 points fairer). Measured against a map that already meets the goal, "improves" would keep nothing.
    - **The round's goal:** this decides when call 2 is skipped. It becomes point 6 on the first play, instead of `goal_is_met`.
+   - **On the first play** (1000 rounds a side) point 6's fairness is the point estimate only (`is_fair`): the borderline label exists only at 4000 rounds a side ([#587](fix-rounds.md#a-share-near-the-fair-line-says-borderline-587)). "Clearly fair" is checked on the re-test.
    - Code's own gap fillers (round 3) don't apply: rule 9 passes, so there are none.
 6. **A kept card** must, on its re-test (4000 rounds a side, as every card):
    - **Keep every must rule passing.** Validation already refuses a change that breaks one.
@@ -89,18 +90,18 @@ So with this rule, every recorded run would get the question: paper and no cover
 
 **One wall across the lines, on the walkthrough's final map** (round 4, the issue's case):
 
-- **Tried:** walls 4, 6, 8 and 11.9 m long, across rule 8's long line and its duel line every 1 m, square to the line and turned ±35°. About 750 walls; the rules engine checked each one with validation.
+- **Tried:** walls 4, 6, 8 and 11.9 m long, across rule 8's long line and its duel line every 1 m, square to the line and turned ±35°. About 900 walls, run in time-capped parts of 18 s, so a few metres of a line may have been cut short at a cap. The rules engine checked each one with validation.
 - **Refused:** about half, mostly by rule 9, because a wall left a new narrow passage.
-- **Rule 8 fixed:** only 2 walls, both 8 m long at about (49, 27), east of X. Both also break rule 11 (Similar timing to X), which passed before.
+- **Rule 8 fixed:** only 4 walls, all 8 m long at about (48–50, 27), east of X, two found from each line. All four also break rule 11 (Similar timing to X), which passed before.
 - **Clearly better:** about 20 walls of 6–8 m at about (35, 30), west of X. The line goes 47.6 → 42.4 m and the duel view 13 → 3–6 m, and no suggestion breaks.
-- **The bots** (re-test settings: 4000 rounds a side, seed 1450): the map as it is plays 49.7 / 50.8 / 49.5%. The wall that fixes rule 8 plays 73.6 / 25.6 / 74.0%. Two clearly better walls play 9.6 / 90.2 / 9.7% and 16.0 / 83.5 / 16.2%. **None stays fair:** a wall that cuts the line also cuts a team's way to X.
+- **The bots** (re-test settings: 4000 rounds a side, seed 1450): the map as it is plays 49.7 / 50.8 / 49.5%. The wall that fixes rule 8 plays 73.6 / 25.6 / 74.0%. Two clearly better walls, neighbours at about (35, 30), play 9.6 / 90.2 / 9.7% and 16.0 / 83.5 / 16.2%. **None of the three played stays fair:** each wall that cuts the line also cuts into a team's way to X. Only these three were played.
 
 **One full cover** (round 3), from [duel-across-x](duel-across-x.md#what-a-fix-may-do), on whiteboard-round-3 (an earlier whiteboard run's map with the same 47.6 m line):
 
-- 74 of 2138 full covers pass the duel check; almost all are screens of 1 × 8 or 2 × 6 m, 4–14 m east of X.
-- The three screens that were played also pass the long line. They play 52.7%, 53.7% and 66.7% (5 seeds, 1000 rounds a side), so two of them stay fair.
+- 74 of 2138 full covers pass the duel check; almost all are screens of 1 × 8 or 2 × 6 m, 4–14 m east of X. Round 3 can add the 2 × 6 m ones but not the 1 × 8 m ones: a new cover's sides are at most 6 m.
+- The three screens that were played also pass the long line. Spawn A's side wins 52.7%, 53.7% and 66.7% of them (pooled share only, 5 seeds, 1000 rounds a side, on a map that still fails rule 9), so two of them have a pooled share inside 45–55%.
 
-**What it means:** a screen of full cover is where a fair card most likely comes from. In the issue's own case only round 4 is left, and there one wall either breaks rule 11 or swings the play far off, so that round may well show "No change cut the long sight line". That is why the question says the round may find nothing. Nothing here measures what Luna would propose; this sweep only shows that single walls are a hard case.
+**What it means:** a screen of full cover is where a fair card most likely comes from. In the issue's own case only round 4 is left, and there the walls measured either break rule 11 or, in the three played, swing the play far off, so that round may well show "No change cut the long sight line". That is why the question says the round may find nothing. Nothing here measures what Luna would propose; this sweep only shows that single walls are a hard case.
 
 ## Cases
 
@@ -125,11 +126,11 @@ So with this rule, every recorded run would get the question: paper and no cover
 
 1. **After an extra round 3 that leaves rule 8 failing, ask again for round 4?** Recommended: yes. Each ask is the user's choice and costs at most $0.02. Each kind still runs once, so a pass gets at most two asks. *Not chosen:* one extra round only (the issue says "one more round"); then a clearly better round 3 card would end the run with round 4 never tried.
 2. **Default button.** Recommended: "Try round N" is the primary (highlighted) button, but nothing happens until a click. The user asked for this round, and it costs under a cent. *Not chosen:* "No, build the scene" as the primary button, the safer default for a paid step.
-3. **A card that fixes rule 8 but breaks another suggestion: refuse it, or show it with #619's "Breaks" chip?** Recommended: refuse it, because the round exists for the suggestions. On the walkthrough map the only two walls that fix rule 8 break rule 11, so with this answer they get no card. (They play 74%, so the fairness check would drop them anyway.) *Not chosen:* show them with the chip and let the user weigh it.
+3. **A card that fixes rule 8 but breaks another suggestion: refuse it, or show it with #619's "Breaks" chip?** Recommended: refuse it, because the round exists for the suggestions. On the walkthrough map the only four walls that fix rule 8 all break rule 11, so with this answer they get no card. (The one played reads 74%, so the fairness check would drop it anyway.) *Not chosen:* show them with the chip and let the user weigh it.
 4. **The goal is lost after a jump (case 12): forward to the next round in order, or back to the cheapest unused kind (round 2)?** Recommended: forward only. Rounds keep one direction, and the history reads in order. *Not chosen:* back to round 2. That keeps "cheapest first", but the rounds would then run out of order.
-5. **Clear fairness for a kept card (point 6) instead of the goal's test, which lets a borderline fair play through.** Recommended: clear. The map already meets the goal, and a borderline card is the one most likely to read unfair at the next playtest (case 11). The walkthrough map itself is clearly fair (likely range 45.8–53.1%), so this refuses nothing that is as fair as the map. *Not chosen:* the goal's test, which would be the same test everywhere.
-6. **"Clearly better" for rule 8:** recommended as point 6 has it: the long line at least 5 m shorter; the duel view at most half and 7 m or less; every failing check fixed or clearly better. *Not chosen:* fixed only. On the walkthrough map only 2 of about 750 walls fix it, and both break rule 11. Also not chosen: any improvement at all, since a 1 m shorter line is within the grid's noise.
-7. **Should code place its own screen before the agent?** Recommended: not now. Code could search full covers and walls itself, like the rule-9 gap cover; the sweep above checked about 750 walls in about a minute. First see what the agent finds once its prompt names the aim. If it misses, a code screen becomes a follow-up issue.
+5. **Clear fairness for a kept card (point 6) instead of the goal's test, which lets a borderline fair play through.** Recommended: clear. The map already meets the goal, and a borderline card is the one most likely to read unfair at the next playtest (case 11). The walkthrough map itself is clearly fair (its playtest's likely range is 45.1–53.0%; 45.8–53.1% in the replay here), so this refuses nothing that is as fair as the map. *Not chosen:* the goal's test, which would be the same test everywhere.
+6. **"Clearly better" for rule 8:** recommended as point 6 has it: the long line at least 5 m shorter; the duel view at most half and 7 m or less; every failing check fixed or clearly better. *Not chosen:* fixed only. On the walkthrough map only 4 of about 900 walls fix it, and all four break rule 11. Also not chosen: any improvement at all, since a 1 m shorter line is within the grid's noise.
+7. **Should code place its own screen before the agent?** Recommended: not now. Code could search full covers and walls itself, like the rule-9 gap cover; the sweep above checked about 900 walls in about a minute and a half. First see what the agent finds once its prompt names the aim. If it misses, a code screen becomes a follow-up issue.
 
 ## When it is built
 

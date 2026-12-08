@@ -46,6 +46,10 @@
   color-scheme: light;
 }
 
+.logo-dark {
+  display: none;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --table: #0d111c;
@@ -68,9 +72,6 @@
   .logo-dark {
     display: inline;
   }
-}
-.logo-dark {
-  display: none;
 }
 
 * {

@@ -127,7 +127,7 @@ Thresholds live in one config file and are tuned with the bots. **Must** = the m
 | Decision model: letters, block vs room | `typesafe/jev-1.14`, Decisions API | ~$0.0002–0.0009 per call, ~0.3 s |
 | Everything checkable | code | free |
 
-A full run with 3–4 fix rounds: about **1–2 cents**. Budget rules for development are in [`../CLAUDE.md`](../CLAUDE.md). Why the app keeps Luna, from the fix-agent evals: [`decisions/models.md`](decisions/models.md#why-the-app-keeps-luna-user-2026-12-08).
+A full run with 3–4 fix rounds: about **1–2 cents**. Budget rules for development are in [`../CLAUDE.md`](../CLAUDE.md). Why the app keeps Luna, from the fix-agent evals: [`decisions/models.md`](decisions/models.md).
 
 ## 8. Ethics and safety
 

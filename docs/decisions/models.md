@@ -13,7 +13,7 @@
 - **Luna is cheapest to run:** $0.012 per run, Haiku $0.014, Sol $0.107 (about 8×), Qwen 4 $0 but it needs a 24 GB GPU, so not for a hosted app.
 - **The cost-bar miss is not read as a real gap.** Luna's change cost is 7.91 against random's 7.87 on the 5 shared maps (miss by 0.04). Per run the change cost swings by several points (paired with random on the 10 runs both met, the difference has a standard deviation of 4.4, standard error about 1.4), so 0.04 cannot be told from zero. The same noise means Haiku's lower cost (5.36) is not proven either.
 - **The trade-off:** Haiku needed about half the requests (235 against 442) and less model time per run (108 s against 146 s), though each Haiku request is slower (11.1 s against 8.0 s). Haiku's gain is real but small in money (about $0.002 per run), and it runs through the Anthropic provider and its own price entries.
-- **Already in place:** the fix-round recordings and the budget cap are Luna's.
+- **Already in place:** the fix-round recordings (replayed by the tests) are Luna's.
 - **We switch if** the edge-case runs (#784, #785) show a real gap between models, or if a model ties on quality at a clearly lower price per run.
 
 **Consequences**

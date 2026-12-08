@@ -1,0 +1,21 @@
+# Build context of the backend image: never the keys, never the repo history.
+.env
+.env.*
+**/.env
+**/.env.*
+.git
+.github
+.githooks
+.claude
+.parallel-work
+.DS_Store
+docs
+frontend
+scripts
+**/__pycache__
+**/.venv
+**/.pytest_cache
+**/.ruff_cache
+backend/tests/fixtures/fix_agent_eval
+backend/tests/fixtures/memory_eval
+backend/tests/fixtures/eval_*

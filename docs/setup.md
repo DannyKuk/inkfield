@@ -30,7 +30,6 @@ One table for every setting. `.env.example` only shows the required key and the 
 | `FIX_MEMORY` | `on` | `on` or `off`; approved fixes are kept in `DATA_DIR/fix-memory`, off if bge-m3 is not fetched |
 | `SCENE_DRESSING` | `off` | `luna` lets Luna place props outside the map (about $0.002 a scene) |
 | `USAGE_DASHBOARD` | `off` | `on` shows model cost (counts only) at `/usage` |
-| `DEMO` | `off` | `on` makes the backend read-only (set by `docker-compose.demo.yml`) |
 | `BLENDER_PATH` | unset (`blender` from PATH) | Blender binary for the scene stage |
 | `APP_ENV` | `development` | `development`, `test` or `production` |
 | `DATA_DIR` | your app data folder | Uploads, runs and fix memory; must be outside the repo |
@@ -41,11 +40,7 @@ One table for every setting. `.env.example` only shows the required key and the 
 | `LANGSMITH_ENDPOINT` | `https://eu.api.smith.langchain.com` | LangSmith region (US: `https://api.smith.langchain.com`) |
 | `DOCKER_MODEL_MODE` | `replay` | `MODEL_MODE` inside `docker compose up` |
 | `DOCKER_FIX_ROUNDS` | `stub` | `FIX_ROUNDS` inside `docker compose up` |
-| `DEMO_PLATFORM` | `linux/amd64` | Image platform of `docker-compose.demo.yml` |
-| `PUBLIC_APP_URL` | `http://localhost:3000` | Demo: the frontend's public address (backend CORS list) |
-| `PUBLIC_API_URL` | `http://localhost:8000` | Demo: the backend's public address, baked into the frontend at build time |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Frontend: the backend address |
-| `NEXT_PUBLIC_DEMO` | unset | Frontend: `on` shows the read-only demo UI |
 | `EVALS_PAGE_PATH` | unset | Frontend: path of the evals page to serve (set in Docker) |
 | `SHOWCASE` | unset | Frontend: `1` builds the static showcase |
 | `LIFTED_ROOMY` | `0.5` | Tuning of `backend/scripts/letter_on_wall_rule.py` only |
@@ -59,33 +54,6 @@ docker compose up        # app on http://localhost:3000, API on :8000
 ```
 
 Runs the backend (with headless Blender) and the frontend in replay mode: recorded model answers, stub fix cards, no paid call. Blender.org has no Linux arm64 build, so on an Apple Silicon Mac the backend runs under emulation: a theme takes about 25 s to build (native speed on x86). Live mode, data and the choices: [decisions/docker.md](decisions/docker.md).
-
-## A public demo on a small server (Coolify)
-
-A read-only copy with two saved runs, no Blender and no model call: `docker-compose.demo.yml`. It publishes no host port and limits memory, so a proxy such as Coolify's can sit in front.
-
-Try it here first: `DEMO_PLATFORM=linux/arm64 docker compose -f docker-compose.demo.yml -f docker-compose.demo.local.yml up --build` (on an x86 machine leave `DEMO_PLATFORM` out), then open http://localhost:3000.
-
-**What it needs.** An x86-64 server with about 1 GB of free RAM while it builds and about 0.5 GB to run, and 3 GB of disk for the images. Measured on a 2-CPU container capped at 1.7 GB RAM plus 1 GB swap:
-
-| | RAM |
-|---|---|
-| Frontend build, `npm ci` | 0.3 GB peak |
-| Frontend build, `next build --webpack` (Turbopack needs 1.5 GB, so the demo image uses webpack) | 0.86 GB peak |
-| Running, backend | about 210 to 270 MiB, 275 MiB after 24 parallel requests and a watched round (limit 352 MiB) |
-| Running, frontend | about 50 MiB, 121 MiB at most with 24 parallel requests (limit 144 MiB) |
-| Running, both | about 260 to 320 MiB idle; the limits add up to 496 MiB |
-
-The Node heap of the build is capped at 1 GB (`NODE_OPTIONS`). The backend image is 1.3 GB and the frontend image 1.5 GB. The backend number was measured on an Apple Silicon Mac with the native arm64 image; an x86 server should be close. The backend build (Python packages only) was not measured.
-
-**Coolify steps** (steps 3 and 4 follow Coolify's compose docs; confirm them at the first deploy):
-
-1. New resource, Docker Compose, from this repository, compose file `docker-compose.demo.yml`. Build on the server; turn auto deploy off and deploy by hand when the demo should change.
-2. Environment variables: `PUBLIC_API_URL` (the backend's public address, with `https://`, no trailing slash; it is baked into the frontend at build time, so a change needs a new deploy) and `PUBLIC_APP_URL` (the frontend's public address, for the backend's CORS list).
-3. Domains: one for the `frontend` service ending in `:3000`, one for `backend` ending in `:8000` (this is the `PUBLIC_API_URL`). Coolify's proxy gets the HTTPS certificates.
-4. Deploy. Check `https://<api domain>/health`, then open the frontend domain: two saved runs are listed.
-
-Nothing else to set: no key, no `.env`, no volume (the saved runs are inside the image). Writes are refused by the backend itself, so the API is safe to expose. What it is and why: [decisions/docker.md](decisions/docker.md#the-public-demo).
 
 ## Backend
 

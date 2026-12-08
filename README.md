@@ -9,8 +9,7 @@
 
 <p align="center"><b>Sketch a shooter map. Bots playtest it, an agent proposes fixes you approve, and you walk the result in 3D.</b></p>
 
-<p align="center">Live demo: coming soon</p>
-<!-- live demo: replace the line above with <p align="center"><a href="https://URL">URL</a> · read-only, two saved runs</p> -->
+<p align="center">Landing page: coming soon</p>
 
 <p align="center">
   <!-- CI badge left out: CI is paused until #88 -->
@@ -55,7 +54,7 @@ flowchart LR
 - **Fix rounds go from cheap to costly.** Round 1 moves a spawn, round 2 moves the objective, round 3 changes cover, round 4 changes walls. A cheap model, Luna, proposes up to three fixes, code validates them, bots test them, and you see one to three options with numbers and approve one or skip.
 - **Nothing changes without your approval.** Text inside a sketch is never an instruction, photo metadata is stripped on upload, and every change is a card you accept.
 - **A themed 3D scene.** Blender runs headless and builds the map and its props from generator scripts, with two themes (Industrial, Desert). You walk it in the browser and export `.glb`.
-- **Cheap and replayable.** A full run costs about 1 to 2 cents. Every model call can be recorded and replayed, so tests and the Docker demo never call a model.
+- **Cheap and replayable.** A full run costs about 1 to 2 cents. Every model call can be recorded and replayed, so tests and `docker compose up` never call a model.
 
 [Design](docs/design.md) is the short form; [Architecture](docs/architecture.md) says which code does what.
 
@@ -91,7 +90,7 @@ cp .env.example .env     # add your OpenRouter key
 (cd frontend && npm ci && npm run dev)                            # :3000, in a second terminal
 ```
 
-Open http://localhost:3000, pick a sample sketch and follow the stages. [Setup](docs/setup.md) covers Docker on Apple Silicon, live models, checks, tracing, and the read-only demo for a small server (Coolify).
+Open http://localhost:3000, pick a sample sketch and follow the stages. [Setup](docs/setup.md) covers Docker on Apple Silicon, live models, checks, tracing.
 
 ## Docs
 
@@ -100,7 +99,7 @@ Open http://localhost:3000, pick a sample sketch and follow the stages. [Setup](
 | [Inkfield in short](docs/README.md) | The whole project on one page: the flow, each stage, models and cost, safety, evals, how to run it, and one line per decision |
 | [Design](docs/design.md) | The problem, the flow, the agent patterns, the layout contract, the 12 map rules, models and cost, safety, evals |
 | [Architecture](docs/architecture.md) | The pieces, the data flow, where each agent pattern lives in the code |
-| [Setup](docs/setup.md) | Running from source and with Docker, checks, the public demo on a small server |
+| [Setup](docs/setup.md) | Running from source and with Docker, checks |
 | [UI](docs/ui.md) | The screens and wireframes |
 | [API](docs/api.md) | The backend routes |
 | [Prompts](docs/prompts.md) | Every prompt, its version and where it is used |
@@ -125,7 +124,6 @@ backend/    FastAPI app, reader, rules, bots, fix agent, scene, tests, evals
 frontend/   Next.js app: editor, approval cards, 3D viewer
 prompts/    every prompt as a Markdown file
 config/     rule thresholds, fix rounds, model prices
-demo/       saved runs for the read-only demo
 scripts/    test runner, checks, board helpers
 docs/       design, architecture, setup, decisions, spikes, eval results
 ```

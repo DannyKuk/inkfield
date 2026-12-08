@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs locally what CI runs. CI is paused to save Actions minutes (docs/decisions/ci.md);
+# Runs locally what CI runs (docs/decisions/ci.md);
 # .githooks/pre-push calls this before every push.
 #   scripts/check.sh                      all parts
 #   scripts/check.sh secrets backend      only these parts (secrets, backend, frontend)

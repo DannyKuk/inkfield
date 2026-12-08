@@ -42,6 +42,6 @@ AI Engineering capstone, deadline 16 Dec 2026. Sketch a shooter map → 3D → b
 - **Short comments:** comments and docstrings are one line where possible, a few lines at most, and only for a non-obvious why. Module docstrings are one line where possible. No references to docs, spikes or issue/PR numbers in code; the reasoning goes in `docs/decisions/`.
 - Code does everything checkable; models only where code can't (see `docs/decisions/models.md`).
 - The user's drawing is never changed without their approval.
-- **CI is paused** to save Actions minutes (`docs/decisions/ci.md`): checks run locally via the `pre-push` hook and `scripts/check.sh`; never re-enable the workflow before #88. Keep the jobs in `ci.yml` lean anyway: no Blender, no long bot runs.
+- **CI runs on push and PR** (`docs/decisions/ci.md`); the `pre-push` hook still runs the checks locally, and a red CI doesn't block merging.
 - Run the backend tests with `scripts/test.sh [pytest args]` (parallel, then the `serial` tests alone; one run at a time per machine, a second run waits).
 - Plain English in docs and UI; short form first, details linked.

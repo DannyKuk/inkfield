@@ -123,3 +123,10 @@ test("without WebGL the viewer slot is not rendered and a note says why", () => 
   expect(screen.queryByText("model")).not.toBeInTheDocument();
   expect(screen.getByRole("note")).toHaveTextContent("needs WebGL");
 });
+
+test("the header links to the evals page, before New map", () => {
+  render(<AppShell {...slots} />);
+  const evals = screen.getByRole("link", { name: "Evals" });
+  expect(evals.getAttribute("href")).toBe("/evals");
+  expect(evals.compareDocumentPosition(screen.getByRole("link", { name: "New map" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});

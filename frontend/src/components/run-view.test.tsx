@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
+import { ApiError } from "@/lib/api";
 import { RunView } from "./run-view";
 
 // The 3D scene has its own test (needs WebGL, which jsdom lacks).
@@ -41,6 +42,14 @@ test("without WebGL the model is never mounted and the plan takes its place with
   expect(screen.getByRole("note")).toHaveTextContent("The 3D model needs WebGL");
   expect(screen.getByRole("region", { name: "Plan and rules" })).toBeInTheDocument();
   expect(screen.getByRole("main")).toHaveAttribute("data-webgl", "off");
+});
+
+test("a run the server doesn't know shows the not-found page", () => {
+  run.current = { state: "failed", events: [], question: null, ended: null, error: new ApiError(404, "run_not_found", "no such run") };
+  render(<RunView runId="gone" />);
+  expect(screen.getByRole("heading", { name: "This page doesn't exist" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "New map" })).toHaveAttribute("href", "/");
+  expect(screen.queryByRole("navigation", { name: "Stages" })).not.toBeInTheDocument();
 });
 
 test("the theme button toggles the dark class and remembers the choice", () => {

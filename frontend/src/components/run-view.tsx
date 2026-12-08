@@ -11,6 +11,7 @@ import { RoundHistory } from "@/components/round-history";
 import { StageDetails } from "@/components/stage-details";
 import { StageTimeline } from "@/components/stage-timeline";
 import { ThreePanel } from "@/components/three-panel";
+import { NotFoundPage } from "@/components/not-found-page";
 import { RunDataNotice } from "@/components/sample-data-marker";
 import { WatchRound } from "@/components/watch-round";
 import type { ModelPreview } from "@/lib/card-preview";
@@ -78,6 +79,8 @@ export function RunView({ runId }: { runId: string }) {
     setEditBase(version);
   };
   const closeStage = useCallback(() => setOpenStage(null), []);
+
+  if (run.error?.code === "run_not_found") return <NotFoundPage />;
 
   return (
     <RuleLightProvider>

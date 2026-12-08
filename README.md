@@ -61,7 +61,7 @@ flowchart LR
 
 ## How well it does
 
-**Haiku 5.5, Luna, Qwen 4 low and Sol, and Sol with its tools off, all beat random fixes: they met the goal in 20 to 24 of 24 fix sessions, random changes in 11 of 24.** Between the models it is a tie, and a tie means 24 runs on 8 maps are too few to tell them apart, not proof that they are equal. Every number below is a replay of recorded runs ([overview](docs/evals/overview.md), [charts](docs/evals/index.html): one HTML file, open it in a browser). Model spend for all evals: $10.45.
+**Haiku 5.5, Luna, Qwen 4 low and Sol all beat random fixes: they met the goal in 23 to 24 of 24 fix sessions, random changes in 11 of 24.** Between the models it is a tie, and a tie means 24 runs on 8 maps are too few to tell them apart, not proof that they are equal. Every number below is a replay of recorded runs ([overview](docs/evals/overview.md), [charts](docs/evals/index.html): one HTML file, open it in a browser). Model spend for all evals: $10.45.
 
 | Eval | What it asks | Result |
 |---|---|---|

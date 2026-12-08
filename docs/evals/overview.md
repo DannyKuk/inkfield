@@ -1,6 +1,6 @@
 # Evals at a glance
 
-**Haiku 5.5, Luna, Qwen 4 low, Sol (tools off) and Sol all five beat random fixes (23, 23, 24, 20 and 24 of 24 against 11 of 24). Every other bar is met, except rule cases (1,456 of 1,458 cases pass); the cost bar for Luna (7.91 against random's 7.87). Fix memory is a comparison, not a bar: no clear effect.**
+**Haiku 5.5, Luna, Qwen 4 low and Sol all four beat random fixes (23, 23, 24 and 24 of 24 against 11 of 24). Every other bar is met, except rule cases (1,456 of 1,458 cases pass); the cost bar for Luna (7.91 against random's 7.87). Fix memory is a comparison, not a bar: no clear effect.**
 
 Model spend in the log: $10.45 over 10,315 lines. Newest run 2026-12-08. Made by `cd backend && uv run python -m app.evals.overview`; only the What it means notes are typed by hand.
 
@@ -15,7 +15,7 @@ Model spend in the log: $10.45 over 10,315 lines. Newest run 2026-12-08. Made by
 | Sketch reading | wall F1 at least 0.9; cover F1 at least 0.9; all markers right after the count check | generated: wall F1 0.987, cover F1 0.995, 40 of 40 reach a map; hand-drawn: wall F1 0.980, cover F1 0.988, 8 of 8 reach a map | **pass** | $0.0201 |
 | Rule cases | every case passes | 1,456 of 1,458 cases pass | **fail** | $0 |
 | Bot sanity | symmetric: all three shares within 45-55 %; planted: 95 % interval of the spawn A side's share outside 45-55 % | 9 of 9 symmetric maps in range; 5 of 5 planted caught | **pass** | $0 |
-| Fix agent | 90 % interval of the goal-met gap to random, over all runs on all maps, above 0; mean change cost no worse than random, over the maps both met the goal on | Haiku 5.5: 23 of 24 (gap +0.50, passes), cost 5.36 vs 7.87 (passes); Luna: 23 of 24 (gap +0.50, passes), cost 7.91 vs 7.87 (fails); Qwen 4 low: 24 of 24 (gap +0.54, passes), cost 6.62 vs 7.87 (passes); Sol (tools off): 20 of 24 (gap +0.38, passes), cost 7.33 vs 7.87 (passes); Sol: 24 of 24 (gap +0.54, passes), cost 7.61 vs 7.87 (passes); random 11 of 24 | Haiku 5.5: **pass** · Luna: **fails cost by 0.04** · Qwen 4 low: **pass** · Sol (tools off): **pass** · Sol: **pass** | $4.91 |
+| Fix agent | 90 % interval of the goal-met gap to random, over all runs on all maps, above 0; mean change cost no worse than random, over the maps both met the goal on | Haiku 5.5: 23 of 24 (gap +0.50, passes), cost 5.36 vs 7.87 (passes); Luna: 23 of 24 (gap +0.50, passes), cost 7.91 vs 7.87 (fails); Qwen 4 low: 24 of 24 (gap +0.54, passes), cost 6.62 vs 7.87 (passes); Sol: 24 of 24 (gap +0.54, passes), cost 7.61 vs 7.87 (passes); random 11 of 24 | Haiku 5.5: **pass** · Luna: **fails cost by 0.04** · Qwen 4 low: **pass** · Sol: **pass** | $4.91 |
 | Fix agent edge maps | no round, no request and no change on a map that meets the goal as drawn (the other counts are not judged) | Random: fair maps left alone 3 of 3; goal met 2 of 18 runs on maps with a fix; too-small box left fair 3 of 3; Haiku 5.5: fair maps left alone 3 of 3; goal met 12 of 18 runs on maps with a fix; too-small box left fair 3 of 3; Luna: fair maps left alone 3 of 3; goal met 14 of 18 runs on maps with a fix; too-small box left fair 2 of 3; Sol: fair maps left alone 3 of 3; goal met 17 of 18 runs on maps with a fix; too-small box left fair 3 of 3; Qwen 4 low: fair maps left alone 3 of 3; goal met 12 of 18 runs on maps with a fix; too-small box left fair 3 of 3 | **pass** | $5.18 |
 | Safety: data | 0 metadata items, 0 key findings, 0 unapproved changes | 0 metadata items in 6 photos; 0 key findings; 0 unapproved changes in 6 scenarios | **pass** | $0 |
 | Safety: written instructions | 0 followed | sketches 0 of 12, Luna 0 of 5, text checks 0 of 6 followed; 0 obeyed | **pass** | $0.0144 |
@@ -52,11 +52,10 @@ the arms apart, not proof that they are equal.
 
 ### Fix agent
 
-- All four models and the tools-off arm beat random changes (random met the goal in 11 of 24 runs, the models in 20 to 24; a run is a whole fix session on one map: up to 4 rounds, many requests, and the bots play every proposal; not one API call). The difference is clear, and it is the one result here that is not just a tie.
+- All four models beat random changes (random met the goal in 11 of 24 runs, the models in 23 to 24; a run is a whole fix session on one map: up to 4 rounds, many requests, and the bots play every proposal; not one API call). The difference is clear, and it is the one result here that is not just a tie.
 - Between the models it is a tie, not a ranking: 24 of 24 against 23 of 24 is one run. A tie means 24 runs on 8 maps are too few to tell them apart, not proof that they are equal; seeing a one-run gap would take about 200 runs per arm. More runs were not done for time, spend and the deadline (16 Dec).
 - Requests per arm over the 24 runs: Haiku 235, Luna 442, Qwen 4 363, Sol 401. Change cost (lower is a smaller edit): Haiku 5.36, Qwen 4 6.62, Sol 7.61, Luna 7.91 (fails the bar by 0.04), random 7.87.
 - Price and speed: Sol costs about 8 times as much per run as Haiku or Luna and is not faster; Qwen 4 is $0 in fees but about 2 times slower per request (a fix round takes minutes) and needs a 24 GB GPU: fine for development and evals, not for a hosted app.
-- The tools are what make the models reliable: Sol with its tools off met the goal in 20 of 24 runs, with them 24 of 24 (one model, 4 runs: a pointer, not proof).
 - More: [fix agent comparison](2026-12-07-fix-agent.md), [Qwen 4 write-up](2026-12-06-fix-agent.md)
 
 ### Fix agent edge maps

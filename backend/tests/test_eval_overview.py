@@ -363,6 +363,21 @@ def test_headline_leaves_tools_off_arm_out_of_the_request_clause(tmp_path: Path)
     assert "Haiku 5.5 does it with about half the requests of Luna (10 against 20)" in head
 
 
+def test_the_tools_off_arm_is_left_out_of_the_overview_but_its_spend_stays(tmp_path: Path) -> None:
+    readme = tmp_path / "README.md"
+    readme.write_text(README)
+    plain, withsol = tmp_path / "plain.jsonl", tmp_path / "withsol.jsonl"
+    fix_agent_run(plain, "fix-agent-3")
+    fix_agent_run(withsol, "fix-agent-3", extra=(("openai/gpt-6.1-sol", 4, 6.0, True, 10),))
+    md_plain, svg_plain, _ = build(plain, readme)
+    md, svg, _ = build(withsol, readme)
+    assert "Sol" not in md and "gpt-6.1-sol" not in md and "tools off" not in md
+    assert "Sol" not in svg and svg == svg_plain
+    assert "Model spend in the log: $0.20 " in md_plain
+    assert "Model spend in the log: $0.30 " in md
+    assert "| $0.30 |" in md
+
+
 def test_the_shown_headline_stops_at_the_first_clause(tmp_path: Path) -> None:
     readme = tmp_path / "README.md"
     readme.write_text(README)

@@ -66,7 +66,6 @@ def test_every_hand_drawn_map_has_its_photo_in_the_repo():
     assert [c.name for c in ev.CASES if c.kind == "hand-drawn" and c.photo is None] == []
 
 
-@pytest.mark.filterwarnings("ignore:bot games played for real")
 def test_the_random_arm_runs_with_no_request_and_no_spend(monkeypatch):
     monkeypatch.setattr(fix_stage, "BOT_ROUNDS_PER_SIDE", 40)  # the draws are tested, not the bots
     (done,) = run_all([X_NEAR_B], [ev.RANDOM])

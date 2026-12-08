@@ -467,7 +467,7 @@ def one_run(
     recordings: Path,
     games: Path,
     live: bool,
-    record_games: bool,
+    record_games: bool | None,
 ) -> Outcome:
     layout = json.loads(case.path.read_text())
     settings = settings_for(arm, case, repeat, recordings, live)
@@ -556,7 +556,7 @@ def run_all(
     games: Path,
     live: bool = False,
     cap: float = 0.0,
-    record_games: bool = False,
+    record_games: bool | None = None,
     say: Callable[[str], None] = print,
 ) -> list[Outcome]:
     out: list[Outcome] = []

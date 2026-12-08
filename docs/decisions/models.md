@@ -8,6 +8,14 @@
 - Jev answers typed questions (yes/no, choice, scale, image box) with probabilities in ~0.3 s for fractions of a cent. Measured: letters on the sketch 26/28 (both errors confident, so a count check backs it up), solid block vs room 8/8, ranking fixes by their effect **Spearman −0.53** (fails). So Jev does perception and gating, never spatial cause and effect. ([spike](../spikes/README.md#5-jev-as-the-decision-model))
 - `typesafe/jev-router` passed a test request to Claude Sonnet 5.5 at ~10× Luna's cost: not used.
 
+**Why the app keeps Luna (user, 2026-12-08):** the fix-agent evals ([12-06](../evals/2026-12-06-fix-agent.md), [12-07](../evals/2026-12-07-fix-agent.md), [screening](../evals/2026-12-07-fix-agent-screening.md)) found no model worth switching to.
+- **Quality ties.** On 8 maps × 3 runs, Haiku 5.5 and Luna met the goal 23 of 24, Qwen 4 low 24, Sol 24 (random 11). One run apart: too few runs to separate them, not proof they are equal.
+- **Luna is cheapest to run:** $0.012 per run, Haiku $0.014, Sol $0.107 (about 8×), Qwen 4 $0 but it needs a 24 GB GPU, so not for a hosted app.
+- **The cost-bar miss is not read as a real gap.** Luna's change cost is 7.91 against random's 7.87 on the 5 shared maps (miss by 0.04). Per run the change cost swings by several points (paired with random on the 10 runs both met, the difference has a standard deviation of 4.4, standard error about 1.4), so 0.04 cannot be told from zero. The same noise means Haiku's lower cost (5.36) is not proven either.
+- **The trade-off:** Haiku needed about half the requests (235 against 442) and less model time per run (108 s against 146 s), though each Haiku request is slower (11.1 s against 8.0 s). Haiku's gain is real but small in money (about $0.002 per run), and it runs through the Anthropic provider and its own price entries.
+- **Already in place:** the fix-round recordings and the budget cap are Luna's.
+- **We switch if** the edge-case runs (#784, #785) show a real gap between models, or if a model ties on quality at a clearly lower price per run.
+
 **Consequences**
 - Providers are config: OpenRouter (default), Anthropic API, `claude -p` (local development only, the user's own subscription; never in the app or the showcase), LM Studio.
 - Every model call can be recorded and replayed; tests, CI and the showcase never call a model.

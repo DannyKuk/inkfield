@@ -19,30 +19,27 @@ Runs the backend (with headless Blender) and the frontend in replay mode: record
 
 ## A public demo on a small server (Coolify)
 
-A read-only copy with two saved runs, no Blender and no model call: `docker-compose.demo.yml`. It publishes no host port and limits memory, so a proxy such as Coolify's can sit in front.
+The frontend alone, stepping through two saved runs from static files: no backend, no Blender, no model call. `docker-compose.demo.yml` publishes no host port and limits memory, so a proxy such as Coolify's can sit in front. What a visitor sees and how the paths were made: [decisions/demo.md](decisions/demo.md).
 
-Try it here first: `DEMO_PLATFORM=linux/arm64 docker compose -f docker-compose.demo.yml -f docker-compose.demo.local.yml up --build` (on an x86 machine leave `DEMO_PLATFORM` out), then open http://localhost:3000.
+Try it here first: `docker compose -f docker-compose.demo.yml -f docker-compose.demo.local.yml up --build`, then open http://localhost:3000 (`DEMO_PORT=3300` picks another port). `uv run --with playwright python scripts/walk_demo.py http://localhost:3000` clicks every saved path and fails on any write.
 
-**What it needs.** An x86-64 server with about 1 GB of free RAM while it builds and about 0.5 GB to run, and 3 GB of disk for the images. Measured on a 2-CPU container capped at 1.7 GB RAM plus 1 GB swap:
+**What it needs.** About 1 GB of free RAM while it builds, about 50 MiB to run, and 2 GB of disk for the image (1.5 GB). Measured on an Apple Silicon Mac:
 
 | | RAM |
 |---|---|
-| Frontend build, `npm ci` | 0.3 GB peak |
-| Frontend build, `next build --webpack` (Turbopack needs 1.5 GB, so the demo image uses webpack) | 0.86 GB peak |
-| Running, backend | about 210 to 270 MiB, 275 MiB after 24 parallel requests and a watched round (limit 352 MiB) |
-| Running, frontend | about 50 MiB, 121 MiB at most with 24 parallel requests (limit 144 MiB) |
-| Running, both | about 260 to 320 MiB idle; the limits add up to 496 MiB |
+| Build, `npm ci` | 0.3 GB peak |
+| Build, `next build --webpack` (Turbopack needs 1.5 GB, so the demo image uses webpack) | 0.86 GB peak |
+| Running | about 50 MiB idle; 100 MiB of process memory at most with 24 parallel requests, 6000 requests in all (limit 144 MiB, never killed) |
 
-The Node heap of the build is capped at 1 GB (`NODE_OPTIONS`). The backend image is 1.3 GB and the frontend image 1.5 GB. The backend number was measured on an Apple Silicon Mac with the native arm64 image; an x86 server should be close. The backend build (Python packages only) was not measured.
+The Node heap of the build is capped at 1 GB (`NODE_OPTIONS`).
 
-**Coolify steps** (steps 3 and 4 follow Coolify's compose docs; confirm them at the first deploy):
+**Coolify steps** (confirm them at the first deploy):
 
 1. New resource, Docker Compose, from this repository, compose file `docker-compose.demo.yml`. Build on the server; turn auto deploy off and deploy by hand when the demo should change.
-2. Environment variables: `PUBLIC_API_URL` (the backend's public address, with `https://`, no trailing slash; it is baked into the frontend at build time, so a change needs a new deploy) and `PUBLIC_APP_URL` (the frontend's public address, for the backend's CORS list).
-3. Domains: one for the `frontend` service ending in `:3000`, one for `backend` ending in `:8000` (this is the `PUBLIC_API_URL`). Coolify's proxy gets the HTTPS certificates.
-4. Deploy. Check `https://<api domain>/health`, then open the frontend domain: two saved runs are listed.
+2. Domain: one for the `frontend` service ending in `:3000`. Coolify's proxy gets the HTTPS certificate.
+3. Deploy, then open the domain: two saved runs are listed.
 
-Nothing else to set: no key, no `.env`, no volume (the saved runs are inside the image). Writes are refused by the backend itself, so the API is safe to expose. What it is and why: [decisions/docker.md](decisions/docker.md#the-public-demo).
+Nothing else to set: no key, no `.env`, no environment variable, no volume (the saved paths are inside the image). Why: [decisions/docker.md](decisions/docker.md#the-public-demo).
 
 ## Backend
 

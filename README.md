@@ -18,7 +18,7 @@ With Docker (nothing else to install; replay mode, no key and no model cost):
 docker compose up                                     # app on :3000, API on :8000
 ```
 
-On an Apple Silicon Mac the 3D build runs under emulation and is slower (about 25 s per theme). Or run it from source:
+On an Apple Silicon Mac the 3D build runs under emulation and is slower (about 25 s per theme). A read-only demo of saved runs for a small server: [setup](docs/setup.md#a-public-demo-on-a-small-server-coolify). Or run it from source:
 
 ```bash
 cp .env.example .env                                  # add your OpenRouter key

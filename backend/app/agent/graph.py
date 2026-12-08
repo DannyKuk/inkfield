@@ -3,6 +3,8 @@
     read <-> read_question (while the sketch leaves something unclear; read -> read after Jev)
     read -> check -> playtest -> openings (when the goal is met, or the 4 rounds are used up)
     else propose_fixes -> approve -> apply -> check -> playtest ...
+    The goal met while rule 8 fails: ask_suggestions first; Yes runs an extra round (5, then 6)
+    through propose_fixes -> approve -> apply, at most two a pass; No goes on to openings.
     approve: "retry" goes back to propose_fixes, "stop" on to the scene; a skip changes no map, so
     apply goes straight to the next round (or the scene after round 4) without playing again
     openings -> approve_fence -> apply_fence -> check -> playtest -> openings, for the open gaps
@@ -37,7 +39,7 @@ from app.agent import (
     scene_stage,
     stubs,
 )
-from app.agent.fix_contract import RETRY, STOP, fix_round_ask, openings_ask
+from app.agent.fix_contract import RETRY, STOP, fix_round_ask, openings_ask, suggestions_ask
 from app.agent.state import (
     MAX_FIX_ROUNDS,
     LayoutVersion,
@@ -46,7 +48,8 @@ from app.agent.state import (
     current_pass,
     current_version,
 )
-from app.fixes import fences, lines
+from app.fixes import fences, lines, suggestion
+from app.fixes.actions import EXTRA_ROUNDS
 from app.fixes.outcome import LAST_ROUND, outcome_of
 from app.memory.service import FixMemory
 from app.settings import Settings, get_settings
@@ -94,6 +97,24 @@ async def _to_the_end[T](
             task.exception()  # retrieved: no "never retrieved" log
         raise
     return task.result()
+
+
+def _tries(state: PipelineState) -> list[dict[str, Any]]:
+    """The extra rounds the user said Yes to in this pass."""
+    mine = [a for a in state.get("suggestions", []) if a["pass"] == current_pass(state)]
+    return [a for a in mine if a["answer"] == suggestion.TRY]
+
+
+def _asks(state: PipelineState) -> bool:
+    """With the goal met: offer an extra round? Rule 8 fails, fewer than two ran in this pass,
+    and the user hasn't said No in it."""
+    mine = [a for a in state.get("suggestions", []) if a["pass"] == current_pass(state)]
+    said_no = any(a["answer"] != suggestion.TRY for a in mine)
+    return (
+        suggestion.failing(state["check"]["rules"])
+        and len(_tries(state)) < suggestion.MAX_EXTRA
+        and not said_no
+    )
 
 
 def build_graph(
@@ -199,8 +220,8 @@ def build_graph(
                 check=state["check"],
                 playtest=state["playtest"],
             )
-            if settings.fix_rounds == "luna"
-            else []
+            if settings.fix_rounds == "luna" and state["round"] <= MAX_FIX_ROUNDS
+            else []  # an extra round's aim is not a normal round's problem: no memory
         )
         found, cost = await _to_the_end(
             fix_stage.propose_round if real else stubs.propose_round,
@@ -234,7 +255,8 @@ def build_graph(
     def apply(state: PipelineState, config: RunnableConfig) -> PipelineState:
         seen("apply", state, config)
         answer = state["approved"][-1]["answer"]
-        out: PipelineState = {"round": state["round"] + 1}
+        extra = state["round"] in EXTRA_ROUNDS  # the normal rounds go on where they were
+        out: PipelineState = {"round": state["resume_round"] if extra else state["round"] + 1}
         options = (state.get("fix_round") or INTERRUPTED)["options"]
         chosen = next((o for o in options if o["id"] == answer), None)
         if chosen:  # "skip" or an unknown id changes nothing
@@ -250,19 +272,33 @@ def build_graph(
                 "tested": _tested(chosen),
             }
             out["layout_versions"] = [*versions, new]
-            known = memory.begin(
-                run_id=config["configurable"]["thread_id"],
-                pass_no=current_pass(state),
-                round_no=state["round"],
-                first_layout=versions[0]["layout"],
-                layout=current_layout(state),
-                check=state["check"],
-                playtest=state["playtest"],
-                card=chosen,
-                version=new["version"],
+            known = (
+                None
+                if extra
+                else memory.begin(
+                    run_id=config["configurable"]["thread_id"],
+                    pass_no=current_pass(state),
+                    round_no=state["round"],
+                    first_layout=versions[0]["layout"],
+                    layout=current_layout(state),
+                    check=state["check"],
+                    playtest=state["playtest"],
+                    card=chosen,
+                    version=new["version"],
+                )
             )
             if known:
                 out["fix_memory"] = known
+        return out
+
+    def ask_suggestions(state: PipelineState, config: RunnableConfig) -> PipelineState:
+        seen("ask_suggestions", state, config)
+        extra = len(_tries(state)) + 1
+        answer = interrupt(suggestions_ask(state["check"]["rules"], extra))
+        entry = {"pass": current_pass(state), "extra": extra, "answer": answer}
+        out: PipelineState = {"suggestions": [*state.get("suggestions", []), entry]}
+        if answer == suggestion.TRY:
+            out |= {"resume_round": state["round"], "round": EXTRA_ROUNDS[extra - 1]}
         return out
 
     async def openings(state: PipelineState, config: RunnableConfig) -> PipelineState:
@@ -341,8 +377,11 @@ def build_graph(
         return {RETRY: "propose_fixes", STOP: "scene"}.get(answer, "apply")
 
     def after_apply(state: PipelineState) -> str:
-        if state["layout_versions"][-1].get("round") == state["round"] - 1:
+        answered = state["approved"][-1]["round"]
+        if state["layout_versions"][-1].get("round") == answered:
             return "check"  # a fix was applied: rules and bots look at the new map
+        if answered in EXTRA_ROUNDS:  # skipped or no card: the map still meets the goal
+            return "ask_suggestions" if _asks(state) else "openings"
         return "propose_fixes" if state["round"] <= MAX_FIX_ROUNDS else "openings"
 
     def after_playtest(state: PipelineState) -> str:
@@ -351,7 +390,13 @@ def build_graph(
                 return "scene"  # every opening fenced at once: the step is done
             return "openings"  # a fence was applied: no fix round starts again
         left = outcome_of(state["check"], state["playtest"], state["round"] - 1)
-        return "propose_fixes" if left.next_round else "openings"
+        if left.next_round:
+            return "propose_fixes"
+        return "ask_suggestions" if left.goal_met and _asks(state) else "openings"
+
+    def after_ask_suggestions(state: PipelineState) -> str:
+        tried = state["suggestions"][-1]["answer"] == suggestion.TRY
+        return "propose_fixes" if tried else "openings"
 
     def after_openings(state: PipelineState) -> str:
         return "approve_fence" if state["openings"]["options"] else "scene"
@@ -362,16 +407,19 @@ def build_graph(
 
     g = StateGraph(PipelineState)
     nodes = (read, read_question, check, playtest, propose_fixes, approve, apply)
-    for node in (*nodes, openings, approve_fence, apply_fence, scene):
+    for node in (*nodes, ask_suggestions, openings, approve_fence, apply_fence, scene):
         g.add_node(node.__name__, node)
     g.add_conditional_edges(START, at_start, ["read", "check"])
     g.add_conditional_edges("read", after_read, ["read", "read_question", "check"])
     g.add_edge("read_question", "read")
     g.add_edge("check", "playtest")
-    g.add_conditional_edges("playtest", after_playtest, ["openings", "propose_fixes", "scene"])
+    from_playtest = ["openings", "propose_fixes", "ask_suggestions", "scene"]
+    g.add_conditional_edges("playtest", after_playtest, from_playtest)
     g.add_edge("propose_fixes", "approve")
     g.add_conditional_edges("approve", after_approve, ["propose_fixes", "scene", "apply"])
-    g.add_conditional_edges("apply", after_apply, ["check", "propose_fixes", "openings"])
+    from_apply = ["check", "propose_fixes", "ask_suggestions", "openings"]
+    g.add_conditional_edges("apply", after_apply, from_apply)
+    g.add_conditional_edges("ask_suggestions", after_ask_suggestions, ["propose_fixes", "openings"])
     g.add_conditional_edges("openings", after_openings, ["approve_fence", "scene"])
     g.add_conditional_edges("approve_fence", after_approve_fence, ["apply_fence", "scene"])
     g.add_edge("apply_fence", "check")

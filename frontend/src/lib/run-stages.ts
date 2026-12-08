@@ -38,7 +38,7 @@ const STAGES = [
     key: "fix",
     name: "Fix rounds",
     note: "Fixes you approve",
-    graph: ["propose_fixes", "approve", "apply", "openings", "approve_fence", "apply_fence"],
+    graph: ["propose_fixes", "approve", "apply", "ask_suggestions", "openings", "approve_fence", "apply_fence"],
   },
   { key: "scene", name: "Scene", note: "Builds the 3D map", graph: ["scene"] },
 ] as const;
@@ -46,11 +46,11 @@ const STAGES = [
 // Graph stages in run order; a stage that starts again puts the ones after it back to not started.
 const ORDER = [
   ...["read", "check", "playtest", "propose_fixes", "approve", "apply"],
-  ...["openings", "approve_fence", "apply_fence", "scene"],
+  ...["ask_suggestions", "openings", "approve_fence", "apply_fence", "scene"],
 ];
 
 // The fix rounds loop back through check and playtest, so those restarts keep the rounds seen so far.
-const FIX_GRAPH: readonly string[] = ["propose_fixes", "approve", "apply", "openings", "approve_fence", "apply_fence"];
+const FIX_GRAPH: readonly string[] = ["propose_fixes", "approve", "apply", "ask_suggestions", "openings", "approve_fence", "apply_fence"];
 
 // The read stage pauses under its own name while it asks; the timeline shows it as Read.
 const canon = (stage: string) => (stage === "read_question" ? "read" : stage);

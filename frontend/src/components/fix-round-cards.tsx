@@ -25,7 +25,7 @@ import {
   killsText,
   laneCaptions,
   overBoth,
-  ROUND_NAMES,
+  roundTitle,
   ruleInfo,
   ruleNames,
   ruleTip,
@@ -168,10 +168,12 @@ export function FixRoundCards({
   const problem = question.problem ? PROBLEMS[question.problem] : null;
   const cards = !problem && options.length > 0;
   const openings = question.kind === "openings";
-  const skipText = openings ? "Keep the openings open" : "Skip this round";
+  // An extra round with no card leaves the map as it is: going on is all there is to do.
+  const extraDone = question.kind === "fix_round" && question.round_kind === "suggestions" && question.problem === "no_safe_change";
+  const skipText = openings ? "Keep the openings open" : extraDone ? "Continue" : "Skip this round";
   const title = openings
     ? "Openings: close the map's edge with low fences?"
-    : `Fix round ${question.round} of ${question.rounds}: ${ROUND_NAMES[question.round_kind] ?? question.round_kind}`;
+    : roundTitle(question.round, question.rounds, question.round_kind);
 
   const [pointer, point] = useReducer(pointAt, NO_CARD);
   const preview = cards ? previewOf(pointer, options) : null;
@@ -243,7 +245,7 @@ export function FixRoundCards({
             <Alert variant={question.problem === "failed" ? "destructive" : "default"}>
               <CircleAlertIcon aria-hidden />
               <AlertTitle>{question.question || problem.title}</AlertTitle>
-              <AlertDescription>{("sample" in question && question.sample) || problem.text}</AlertDescription>
+              <AlertDescription>{("sample" in question && question.sample) || (extraDone ? "The map stays as it is." : problem.text)}</AlertDescription>
             </Alert>
           ) : cards ? (
             <ul

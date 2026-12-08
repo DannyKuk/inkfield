@@ -20,7 +20,9 @@ flowchart LR
   D --> E{Fair and<br/>rules met?}
   E -- no --> F[Fix rounds<br/>spawns → X → obstacles → structure]
   F -->|user approves| C
-  E -- yes --> G[Scene<br/>Blender generators, theme]
+  E -- yes --> S{Rule 8 open?<br/>user may try<br/>an extra round}
+  S -- try --> F
+  S -- no --> G[Scene<br/>Blender generators, theme]
   G --> H[Themed 3D, walk, export .glb]
   B -.-> I[Ink 3D model<br/>browser, from the layout]
 ```
@@ -79,8 +81,9 @@ Where each pattern lives in the code: [`architecture.md`](architecture.md).
 | 2 Objective | move X | 2 + distance cost |
 | 3 Obstacles | shrink, move, resize, change height or add cover | 3–4 |
 | 4 Structure | add, shorten or remove walls, open a gap | 5–6 |
+| Extra (at most 2, asked) | rounds 3 and 4's changes together, aimed at rule 8 once the goal is met | 3–6 |
 
-Each round: Luna proposes 3 fixes → code validates them (bounds, clearances, reachability) and makes small variants → bots test → the best are re-tested on fresh seeds with sides swapped → the user sees 1–3 options with numbers, change cost and a one-line reason, and approves one or skips. The distance part of the cost is tuned so moves stay small (the spike moved B 18 m on an 80 m map: too cheap).
+Each round: Luna proposes 3 fixes → code validates them (bounds, clearances, reachability) and makes small variants → bots test → the best are re-tested on fresh seeds with sides swapped → the user sees 1–3 options with numbers, change cost and a one-line reason, and approves one or skips. The distance part of the cost is tuned so moves stay small (the spike moved B 18 m on an 80 m map: too cheap). When the goal is met but rule 8 (sight lines) still fails, the user is asked whether to try an extra round for it; No builds the scene as before. An extra round keeps a card only if it keeps the goal, clearly fair, and fixes rule 8 or makes it clearly better ([rule](decisions/suggestion-round.md)).
 
 ## 5. Layout contract
 

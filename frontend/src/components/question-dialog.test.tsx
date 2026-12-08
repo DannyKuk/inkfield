@@ -498,3 +498,48 @@ test("a plain question widens from 1280 px, a fix round keeps its 70 rem width",
   show(area);
   expect(screen.getByRole("dialog")).toHaveClass("sm:max-w-xl", "xl:max-w-2xl");
 });
+
+const suggestions: Question = {
+  interrupt_id: "q-suggestions",
+  round: 5,
+  question: "Try another fix round?",
+  skip: "skip",
+  options: [{ id: "try", label: "Try another round" }],
+  ...({
+    kind: "suggestions",
+    body: "All must rules are fixed and the bots say fair, but some suggested rules are still open:",
+    open: [
+      { rule: 8, name: "No extreme sightlines", text: "The walk from spawn A to X has a clear line of sight 47.6 m long.", aimed: true },
+      { rule: 11, name: "Similar timing to X", text: "Spawn B reaches X 11% sooner.", aimed: false },
+    ],
+    hint: "Another round takes about 100 s and usually costs under $0.01 (at most $0.02).",
+    extra: 1,
+    extras: 2,
+    failing: [],
+    problem: null,
+    stop: null,
+    retry: null,
+  } as object),
+};
+
+test("the extra-round question lists the open suggestions and answers try or skip", () => {
+  const onAnswer = show(suggestions);
+  const dialog = screen.getByRole("dialog");
+  expect(within(dialog).getByRole("heading", { name: "Try another fix round?" })).toBeInTheDocument();
+  const open = within(dialog).getByRole("list", { name: "Suggested rules still open" });
+  const items = within(open).getAllByRole("listitem");
+  expect(items[0]).toHaveTextContent("8 No extreme sightlines: The walk from spawn A");
+  expect(items[0]).not.toHaveTextContent("doesn't aim at it");
+  expect(items[1]).toHaveTextContent("(this round doesn't aim at it)");
+  expect(dialog).toHaveTextContent("about 100 s");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Try another round" }));
+  expect(onAnswer).toHaveBeenLastCalledWith("try");
+  fireEvent.click(within(dialog).getByRole("button", { name: "No, build the scene" }));
+  expect(onAnswer).toHaveBeenLastCalledWith("skip");
+});
+
+test("the extra-round question's buttons wait while the answer is sent", () => {
+  show(suggestions, { sending: true });
+  expect(screen.getByRole("button", { name: "No, build the scene" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Try another round" })).toBeDisabled();
+});

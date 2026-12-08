@@ -11,6 +11,8 @@ import {
   overBoth,
   withBotsRule,
   ROUND_NAMES,
+  roundLabel,
+  roundTitle,
   cardLanes,
   costText,
   COST_TIP,
@@ -321,6 +323,13 @@ test("each round has one name, in the loading title too", async () => {
   const { KIND_NAME } = await import("@/lib/fix-progress");
   expect(KIND_NAME).toBe(ROUND_NAMES);
   expect(ROUND_NAMES.obstacles).toBe("Obstacles");
+});
+
+test("rounds past the normal four read as extra rounds", () => {
+  expect(roundTitle(2, 4, "objective")).toBe("Fix round 2 of 4: Objective");
+  expect(roundTitle(5, 4, "suggestions")).toBe("Extra round 1: Suggestions");
+  expect(roundTitle(6, 4, null)).toBe("Extra round 2");
+  expect([roundLabel(4), roundLabel(6)]).toEqual(["Round 4", "Extra 2"]);
 });
 
 test("the rule 12 explanation says borderline when the failing play is", () => {

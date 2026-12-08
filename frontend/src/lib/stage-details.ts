@@ -13,8 +13,8 @@ import {
 } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
 import { fairness } from "@/components/fairness-bar";
-import { costText, ROUND_NAMES } from "@/lib/fix-round";
-import { allFenced, FENCE_ALL, type RoundEntry } from "@/lib/round-history";
+import { costText, ROUND_NAMES, roundLabel } from "@/lib/fix-round";
+import { allFenced, FENCE_ALL, rulesText, type RoundEntry } from "@/lib/round-history";
 import { themeLabel } from "@/lib/scene-view";
 
 /** The id of a stage's button and of the panel it opens, for aria-controls and for returning focus. */
@@ -266,6 +266,11 @@ export function fixRoundLines(entries: readonly RoundEntry[], events: readonly R
   const asked = askedRounds(events);
   let cursor = 0;
   return entries.map((entry, i) => {
+    if (entry.outcome === "left_open") {
+      const choice = `Suggestions left open: ${rulesText(entry.leftOpen ?? [])}`;
+      const empty = { why: null, about: null, detail: null, cost: null, fixes: [] };
+      return { key: `${entry.round}.${i}`, round: "Suggestions", kind: null, choice, ...empty };
+    }
     // Entries and questions both run oldest first, and rounds start over after an edit, so each entry takes the
     // next question of its round. A retried round asks again straight after: the newest of those was answered.
     const at = asked.findIndex((q, n) => n >= cursor && (entry.openings ? q.openings : !q.openings && q.round === entry.round));
@@ -273,7 +278,7 @@ export function fixRoundLines(entries: readonly RoundEntry[], events: readonly R
     while (at >= 0 && asked[end + 1] && asked[end + 1].openings === asked[at].openings && asked[end + 1].round === asked[at].round && asked[end + 1].pass === asked[at].pass) end += 1;
     const question = at >= 0 ? asked[end] : undefined;
     if (at >= 0) cursor = end + 1;
-    const round = entry.openings ? "Openings" : `Round ${entry.round}`;
+    const round = entry.openings ? "Openings" : roundLabel(entry.round);
     const kind = entry.openings || !entry.kind ? null : ROUND_NAMES[entry.kind];
     const key = `${entry.round}.${i}`;
     const lead = question?.escalation ?? null;

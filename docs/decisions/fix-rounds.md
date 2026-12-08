@@ -15,7 +15,7 @@ A **round** is a kind of change, not a model call. Numbers marked *config* live 
 
 ### Round flow
 
-1. After the playtest: goal met → scene. Otherwise the next round starts: 1 Spawns, 2 Objective, 3 Obstacles, 4 Structure. Each kind runs once; after round 4 the scene is built with a note on what still fails.
+1. After the playtest: goal met → scene. Otherwise the next round starts: 1 Spawns, 2 Objective, 3 Obstacles, 4 Structure. Each kind runs once; after round 4 the scene is built with a note on what still fails. When the goal is met but rule 8 still fails, the user is asked whether to run an extra round for it, at most two ([suggestion round](suggestion-round.md), #839).
 2. In a round, Luna is called **up to 2 times**. Call 1: 3 proposals → validate → variants → bots → rank. If no option meets the goal, call 2 sees call 1's measured results and proposes 3 more. Options of both calls are ranked together.
 3. The best 3 (best variant of each proposal, skipping a near-duplicate of a better one, [#589](#options-that-make-the-same-change-by-a-close-amount-are-one-card-589)) are re-tested on fresh seeds with sides swapped; the cards show the re-test numbers and are ranked again.
 4. A card is shown only if it **improves** on the current map: fewer misses (failing must rules, plus one when the play is unfair and two when it is far from fair, see "Best option"), or as many and at least 3 points fairer. 1–3 cards, even one (decided 2026-11-27, #294); none → "No safe change found in this round" (skip only).

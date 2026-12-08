@@ -9,6 +9,7 @@ from typing import Any
 
 from app.agent.playtest_stage import FAIR_BAND, is_borderline, is_fair
 from app.bots import PlaytestResult
+from app.fixes.actions import EXTRA_ROUNDS
 from app.fixes.config import load_config
 from app.rules.base import RuleResult
 
@@ -26,6 +27,13 @@ ROUNDS = {
     3: ("cover", "add, shrink or move cover"),
     4: ("the structure", "add, shorten or remove walls, open a gap or remove cover"),
 }
+ROUNDS |= dict.fromkeys(
+    EXTRA_ROUNDS,
+    (
+        "cover and the structure",
+        "add, shrink or move cover; add, shorten or remove walls, open a gap or remove cover",
+    ),
+)
 TRIED = {1: "Moving spawns", 2: "Moving spawns and X", 3: "Changing spawns, X and cover"}
 
 

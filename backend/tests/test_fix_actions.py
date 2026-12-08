@@ -335,5 +335,53 @@ def test_unreadable_actions_are_refused_with_a_reason(raw):
 
 
 def test_round_without_actions_is_refused():
-    with pytest.raises(ActionRefused, match="round 5 does not exist"):
-        parse_actions(5, [{"action": "move_spawn", "spawn": "a", "to": [1, 1]}])
+    with pytest.raises(ActionRefused, match="round 7 does not exist"):
+        parse_actions(7, [{"action": "move_spawn", "spawn": "a", "to": [1, 1]}])
+
+
+REMOVE = {"action": "remove_cover", "index": 1}
+COVER_CHANGES = [
+    {"action": "move_cover", "index": 1, "by": [1, 0]},
+    {"action": "resize_cover", "index": 1, "factor": 0.8},
+    {"action": "set_cover_height", "index": 1, "height": "full"},
+]
+
+
+# Extra rounds allow round 3's and round 4's actions together; a removed cover can't be changed.
+@pytest.mark.parametrize("round_no", [5, 6])
+@pytest.mark.parametrize("change", COVER_CHANGES, ids=lambda c: c["action"])
+def test_an_extra_round_refuses_changing_a_cover_it_removes(round_no, change):
+    with pytest.raises(ActionRefused) as err:
+        apply_actions(PAPER, round_no, parsed(round_no, REMOVE, change))
+    assert str(err.value) == "action 1: cover 1 is already removed by action 0"
+    assert err.value.code == "changed_twice"
+    with pytest.raises(ActionRefused) as err:
+        apply_actions(PAPER, round_no, parsed(round_no, change, REMOVE))
+    assert str(err.value) == "action 1: cover 1 is already changed by action 0"
+    with pytest.raises(ActionRefused, match="already removed by action 1"):
+        check_round(PAPER, round_no, parsed(round_no, REMOVE | {"index": 0}, REMOVE, change))
+
+
+@pytest.mark.parametrize("round_no", [5, 6])
+def test_an_extra_round_mixes_cover_and_wall_changes_on_different_shapes(round_no):
+    after = apply_actions(
+        PAPER,
+        round_no,
+        parsed(
+            round_no,
+            REMOVE,
+            {"action": "move_cover", "index": 0, "by": [1, 0]},
+            {"action": "remove_wall", "index": 9},
+        ),
+    )
+    assert len(after.covers) == 1 and len(after.walls) == len(PAPER.walls) - 1
+    assert after.covers[0].points[0][0] == PAPER.covers[0].points[0][0] + 1
+
+
+def test_rounds_3_and_4_refuse_and_allow_as_before():
+    assert applied(3, *COVER_CHANGES).covers[1].height == "full"
+    with pytest.raises(ActionRefused) as err:
+        apply_actions(PAPER, 4, parsed(4, REMOVE, REMOVE))
+    assert str(err.value) == "action 1: cover 1 is already changed by action 0"
+    with pytest.raises(ActionRefused, match="remove_cover is for round 4"):
+        check_round(PAPER, 3, [*parsed(3, COVER_CHANGES[0]), *parsed(4, REMOVE)])

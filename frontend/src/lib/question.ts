@@ -1,9 +1,9 @@
-import { apiBaseUrl, type Question } from "@/lib/api";
+import { apiBaseUrl, isSuggestionsQuestion, type Question } from "@/lib/api";
 import { cardsReady, openingsReady } from "@/lib/fix-round";
 
 // What the dialog reads from a question, in one place. Every reader is total: a field that is
 // missing or the wrong type gives a default, never an exception.
-export type QuestionKind = "letters" | "letter_wall" | "area" | "outside" | "writing" | "fix_round" | "openings" | "choice";
+export type QuestionKind = "letters" | "letter_wall" | "area" | "outside" | "writing" | "fix_round" | "openings" | "suggestions" | "choice";
 
 export const LETTERS = ["A", "B", "X"] as const;
 export type Mark = (typeof LETTERS)[number] | "other";
@@ -70,6 +70,7 @@ export function questionKind(question: Question): QuestionKind {
   // Cards need both maps and the numbers; a question without them still works as plain choices.
   if (kind === "fix_round" && cardsReady(asRecord(question))) return "fix_round";
   if (kind === "openings" && openingsReady(asRecord(question))) return "openings";
+  if (isSuggestionsQuestion(question) && options.length > 0) return "suggestions";
   const ids = options.map((option) => option?.id);
   if (ids.includes("block") && ids.includes("room")) return "area";
   if (options.length > 0 && options.every((o) => typeof o?.image === "string" && o.image !== "")) {

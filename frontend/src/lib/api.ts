@@ -20,7 +20,8 @@ export interface Question {
   kind?: string;
 }
 
-export type FixRoundKind = "spawns" | "objective" | "obstacles" | "structure";
+/** `suggestions`: an extra round (5 or 6) once the goal is met, for an open suggestion. */
+export type FixRoundKind = "spawns" | "objective" | "obstacles" | "structure" | "suggestions";
 
 /** Team A's win share with one side on each spawn; null when no bot round was decided. */
 export interface SideResult {
@@ -134,6 +135,37 @@ export interface OpeningsQuestion extends Question, CardContext {
 
 export function isFixRoundQuestion(question: Question): question is FixRoundQuestion {
   return question.kind === "fix_round";
+}
+
+/** A failing suggested rule the extra-round question lists; rule 8 once per failing check. */
+export interface OpenSuggestion {
+  rule: number;
+  name: string;
+  /** The first sentence of the rule's explanation. */
+  text: string;
+  /** The extra round aims at it. */
+  aimed: boolean;
+}
+
+/** The goal is met but rule 8 fails: try an extra round (the option `try`) or build the scene (`skip`). */
+export interface SuggestionsQuestion extends Question {
+  kind: "suggestions";
+  /** The line above the list. */
+  body: string;
+  open: OpenSuggestion[];
+  /** Time, cost and what may happen. */
+  hint: string;
+  /** The extra round a Yes runs, 1 or 2, of `extras`. */
+  extra: number;
+  extras: number;
+  failing: number[];
+  problem: null;
+  stop: null;
+  retry: null;
+}
+
+export function isSuggestionsQuestion(question: Question): question is SuggestionsQuestion {
+  return question.kind === "suggestions" && Array.isArray((question as Partial<SuggestionsQuestion>).open);
 }
 
 /** A `progress` event of `propose_fixes`; the fields that do not fit the phase are null. */

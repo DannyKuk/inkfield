@@ -399,6 +399,18 @@ test("no safe change offers Skip only", () => {
   expect(onAnswer).toHaveBeenCalledWith(round1.skip);
 });
 
+test("an extra round with no card says the map stays and offers Continue", () => {
+  const question = "No change fixed rule 8 and kept every must rule and a clearly fair play";
+  const extra = { ...noSafe, round: 5, round_kind: "suggestions" as const, failing: [8], question };
+  const onAnswer = show(extra);
+  expect(screen.getByText("Extra round 1: Suggestions")).toBeInTheDocument();
+  expect(screen.getByText(question)).toBeInTheDocument();
+  expect(screen.getByText("The map stays as it is.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Skip this round/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
+  expect(onAnswer).toHaveBeenCalledWith(round1.skip);
+});
+
 test("the escalation line shows above the cards and above the problem", () => {
   show(round1);
   const note = screen.getByText(round1.escalation);

@@ -10,6 +10,7 @@ edit by hand (a test fails when it is out of date). How prompts are loaded:
 | `example` | 1 | tests only: `backend/tests/test_prompts.py` | Loader example: describes a map in one sentence (tests only). |
 | `fix_memory` | 1 | live app: `backend/app/fixes/answer.py` | Hints from fixes that helped other maps, added to the fix round. |
 | `fix_round` | 7 | live app: `backend/app/fixes/answer.py` | Proposes the fixes for one staged round, from the rule results and playtest numbers. |
+| `fix_suggestion` | 1 | live app: `backend/app/fixes/answer.py` | The round section of an extra fix round, once the goal is met, aimed at an open suggestion (sight lines). |
 | `marker_cutouts` | 1 | live app: `backend/app/reader/markers.py` | Reads the spawn and objective markers from small cutouts of the sketch. |
 | `scene_dressing` | 2 | live app: `backend/app/scene/dressing.py` | Places props around a finished map to dress the 3D scene. |
 | `shapes_block_or_room` | 1 | live app: `backend/app/reader/shapes.py` | Tells a block of cover from a closed room in top-down pictures of the sketch. |

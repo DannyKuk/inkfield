@@ -11,6 +11,7 @@ STAGES = (
     "propose_fixes",
     "approve",
     "apply",
+    "ask_suggestions",
     "openings",
     "approve_fence",
     "apply_fence",
@@ -44,6 +45,8 @@ class PipelineState(TypedDict, total=False):
     fix_round: dict[str, Any] | None  # the question's {"options", "problem", "escalation", ...}
     approved: list[dict[str, Any]]  # one entry per answer: {"round", "answer", "pass"}
     fix_memory: dict[str, Any] | None  # the applied card's record so far, till the next playtest
+    suggestions: list[dict[str, Any]]  # the extra-round answers: {"pass", "extra", "answer"}
+    resume_round: int  # the normal round to go on with after an extra round
     openings: dict[str, Any]  # the Openings step's {"options", "notes", "failing"}
     openings_pass: int  # the pass the Openings step started in; no fix round after it
     fence_answer: str  # the Openings question's answer: a fence's id or "skip"

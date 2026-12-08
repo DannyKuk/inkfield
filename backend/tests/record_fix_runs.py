@@ -1,7 +1,8 @@
 """Records a whole fix run through the graph on one map; paid, so it needs record mode.
 
 Run `MODEL_MODE=record uv run python -m tests.record_fix_runs <map> <spent so far> [cap]` in
-`backend/`, with <map> one of `tests.fix_runs.MAPS`. Requests already recorded are replayed, so a
+`backend/`, with <map> one of `tests.fix_runs.MAPS`; `--extra` answers Yes to the extra rounds for
+rule 8 once the goal is met. Requests already recorded are replayed, so a
 rerun pays only for new ones. A round starts only if the spend so far plus its worst case stays
 within the cap (default $0.15); it prints each live request, the running total and, with
 `--keys <file>`, appends the key of every request the run used.
@@ -55,6 +56,8 @@ def main() -> None:
     settings = require_record_mode()
     args = sys.argv[1:]
     keys_file = None
+    extra = "--extra" in args
+    args = [a for a in args if a != "--extra"]
     if "--keys" in args:
         i = args.index("--keys")
         keys_file, args = Path(args[i + 1]), args[:i] + args[i + 2 :]
@@ -88,7 +91,11 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         update = {"data_dir": Path(tmp), "fix_rounds": "luna"}
         done = fix_run(
-            load_map(name), settings.model_copy(update=update), may_start=may_start, say=print
+            load_map(name),
+            settings.model_copy(update=update),
+            may_start=may_start,
+            say=print,
+            extra=extra,
         )
     spent = sum(transport.live)
     print(f"status {done.status} | note: {done.note}")

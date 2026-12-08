@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { isDemo } from "@/lib/demo";
 
 export function SiteHeader({ children }: { children?: React.ReactNode }) {
   return (
@@ -13,6 +15,7 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
         </Link>
       </h1>
       <div className="flex items-center gap-2">
+        {isDemo() && <Badge variant="secondary">Demo</Badge>}
         <Link href="/evals" className={buttonVariants({ variant: "outline", size: "sm" })}>
           Evals
         </Link>

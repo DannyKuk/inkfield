@@ -31,3 +31,8 @@ export function RunDataNotice({ data }: { data: RunData | null }) {
     </>
   );
 }
+
+/** In the run header of the public demo: this run is saved and cannot be changed. */
+export function DemoNotice() {
+  return <Badge variant="secondary">Demo: a saved run, read-only</Badge>;
+}

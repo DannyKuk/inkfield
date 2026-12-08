@@ -157,7 +157,7 @@ test("each stage has a short pencil note under its name", () => {
   ];
   rerender(<StageTimeline events={asked} state="open" onAnswerQuestion={() => {}} />);
   expect(shortNote("Fix rounds")).toBe("needs you");
-  expect(screen.getByText("the run waits for one answer")).toHaveClass("hand-note");
+  expect(screen.getByText("the run waits for one answer")).toHaveClass("ink-text");
   rerender(<StageTimeline events={asked} state="open" stopping />);
   expect(shortNote("Fix rounds")).toBe("stopping");
 });

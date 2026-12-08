@@ -239,7 +239,7 @@ export function StageTimeline({ events, state, error, onAnswerQuestion, stopping
 
       {asking && !stopping && (
         <div className={cn(NOTE, "flex flex-wrap items-center justify-center gap-x-3 gap-y-1")}>
-          <span className="hand-note text-base">the run waits for one answer</span>
+          <span className="ink-text text-base">the run waits for one answer</span>
           <Button size="sm" onClick={onAnswerQuestion}>
             Answer question
           </Button>

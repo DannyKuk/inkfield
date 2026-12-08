@@ -15,7 +15,7 @@ test("the notes are one list with a line per rule, each its own button in handwr
   expect(screen.getAllByRole("listitem")).toHaveLength(2);
   const first = screen.getByRole("button", { name: "Rule 2: Spawns can't see each other (must)" });
   expect(first).toHaveTextContent("2. Spawns can't see each other");
-  expect(first).toHaveClass("hand-note", "border-destructive");
+  expect(first).toHaveClass("ink-text", "border-destructive");
   expect(first).toHaveAttribute("aria-pressed", "false");
   expect(screen.getByRole("button", { name: "Rule 4: X has cover (suggest)" })).toHaveClass("border-should");
 });

@@ -500,7 +500,7 @@ function OptionCard({
               </figcaption>
             ))}
         </figure>
-        {option.reason && <p className="hand-note break-words text-base">{option.reason}</p>}
+        {option.reason && <p className="ink-text break-words text-base">{option.reason}</p>}
         <Fixes option={option} rules={rules} />
         <OverBoth today={today} option={option} />
         {play ? (

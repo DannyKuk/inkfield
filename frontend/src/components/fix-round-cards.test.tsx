@@ -110,7 +110,7 @@ test("one card per option with both win rates, kills near X, cost, fixes and the
 
 test("a card whose reason the server emptied shows no reason line", () => {
   show({ ...round1, options: [{ ...round1.options[0], reason: "" }, round1.options[1]] });
-  expect(cards()[0].querySelector("p.hand-note")).toBeNull();
+  expect(cards()[0].querySelector("p.ink-text")).toBeNull();
   expect(within(cards()[1]).getByText(round1.options[1].reason)).toBeInTheDocument();
 });
 

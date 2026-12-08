@@ -430,6 +430,7 @@ The user's answers on the Ink studio mockups. They replace #98 decisions 1 and 2
 4. **Look switch:** Ink / Industrial / Desert. Ink is the model's line-drawing look, separate from the sketch theme (#458).
 5. **Without WebGL:** the 2D plan becomes the run view's background, with a short note that 3D needs WebGL.
 6. **Kept as drawn:** kill zones off by default on the plan (on for the model), the empty graph-paper table before Read, and the plain failure messages per kind (#532).
+7. **Readable notes (#803):** handwriting (Kalam) only for a label of up to about 4 words at 14 px or larger, and for letters drawn to look like a sketch; running text and anything smaller is Geist in ink blue (`ink-text`).
 
 ## Question dialogs and the fix tray (#470)
 

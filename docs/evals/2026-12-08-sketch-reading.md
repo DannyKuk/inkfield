@@ -2,6 +2,11 @@
 
 **48 of 48 sketches reach a map (up from 30 of 48), because the reader fixes #714, #720 and #721 stopped the letters check from asking about specks, split letters and a lost A; code + Jev walls F1 0.987 and covers 0.995 on the 40 generated, 0.980 and 0.988 on the 8 hand-drawn, markers 144 of 144 right.**
 
+Why code + Jev F1 fell against the earlier run (`sketch-reading-2026-12-05-155501`, [write-up](2026-12-05-sketch-reading.md)): generated walls 0.994 → 0.987, openings 0.983 → 0.973, hand-drawn covers 1.000 → 0.988.
+
+- None of the 30 sketches scored in the earlier run changed score. The fall comes from the 18 sketches scored for the first time: slabs-whiteboard (wall 0.82, opening 0.75), courtyard-whiteboard (wall 0.93), lanes-paper (cover 0.86), 03-rooms and 04-cut-corners (covers 0.96 and 0.95).
+- The code arm always scored all 48 sketches and went up on generated (walls 0.977 → 0.988, covers 0.981 → 0.992) and stayed the same on hand-drawn.
+
 Run `sketch-reading-2026-12-08-092512`: how well the reader finds walls, covers and markers on 40 generated sketches and 8 hand-drawn maps, scored by the rule in [eval-matching](../decisions/eval-matching.md).
 
 ## Generated (40 scored, 0 skipped)
@@ -19,6 +24,8 @@ Run `sketch-reading-2026-12-08-092512`: how well the reader finds walls, covers 
 | code+jev | 0.980 | 0.988 | 1.000 | 24 of 24 | 0 | no mistakes |
 
 ## Per sketch
+
+The arms differ on two sketches. On courtyard-whiteboard code scores wall 0.99 and code + Jev 0.93: cutouts 0 and 1 have fallback walls, Jev names them "other", and the check turns them back into walls (15 walls against the reading's 12), which adds two extra top walls at about (56.6, 3.1) and (31.6, 3.6) that the app would show (follow-up #797). rooms-digital goes the other way (code 0.95 wall / 0.89 cover, code + Jev 1.00 / 1.00): the code arm keeps the B as a cover.
 
 | Sketch | Arm | Wall F1 | Cover F1 | Markers | Note |
 |---|---|---|---|---|---|

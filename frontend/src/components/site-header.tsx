@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -9,6 +11,9 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
         <Logo />
       </h1>
       <div className="flex items-center gap-2">
+        <Link href="/evals" className={buttonVariants({ variant: "outline" })}>
+          Evals
+        </Link>
         {children}
         <ThemeToggle />
       </div>

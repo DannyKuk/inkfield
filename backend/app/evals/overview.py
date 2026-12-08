@@ -69,10 +69,22 @@ def _latest(rows: list[Row]) -> list[Row]:
     return runs[best]
 
 
-def _latest_compared(rows: list[Row]) -> list[Row]:
-    """The newest run that has a random arm: a run of one model alone compares nothing."""
+def _is_edge(run: list[Row]) -> bool:
+    return any(" --edge" in (r.get("command") or "") for r in run)
+
+
+def _latest_compared(rows: list[Row], edge: bool = False) -> list[Row]:
+    """The newest run that has a random arm: a run of one model alone compares nothing. The edge
+    maps' run is its own comparison and never stands for the eight maps."""
     runs = _runs(rows).values()
-    return _latest([r for run in runs if any(x["arm"] == "random" for x in run) for r in run])
+    return _latest(
+        [
+            r
+            for run in runs
+            if any(x["arm"] == "random" for x in run) and _is_edge(run) == edge
+            for r in run
+        ]
+    )
 
 
 def _sub(row: Row) -> str:
@@ -217,10 +229,54 @@ def bot_sanity(rows: list[Row]) -> Entry | None:
     )
 
 
+def edge_run_ids(rows: list[Row]) -> set[str]:
+    """The edge maps' runs and their live-spend runs (named after the run they paid for)."""
+    runs = _runs(rows)
+    ids = {i for i, run in runs.items() if _is_edge(run)}
+    return ids | {i for i in runs if any(i.startswith(e + "-") for e in ids)}
+
+
+def fix_agent_edge(rows: list[Row]) -> Entry | None:
+    """The edge maps: fair maps must stay untouched (the bar); the other counts are plain facts."""
+    run = _latest_compared(rows, edge=True)
+    if not run:
+        return None
+    arms = list(dict.fromkeys(r["arm"] for r in run))
+    small = {r["case"] for r in run if r["metric"] == "runs_left_fair"}
+    bits, held_all = [], True
+    for a in arms:
+        held = _vals(run, "guard_held", arm=a)
+        met = _vals(run, "goal_met", arm=a)
+        n_small = [
+            r
+            for r in _vals(run, "goal_met_uncompared", arm=a)
+            if (r["case"] or "").split("#")[0] in small
+        ]
+        text = (
+            f"fair maps left alone {int(sum(r['value'] for r in held))} of {len(held)}; "
+            f"goal met {int(sum(r['value'] for r in met))} of {len(met)} runs on maps with a fix"
+        )
+        if n_small:
+            left = int(_sum(run, "runs_left_fair", arm=a))
+            text += f"; too-small box left fair {left} of {len(n_small)}"
+        bits.append(f"{arm_name(a)}: {text}")
+        held_all = held_all and all(r["value"] == 1 for r in held)
+    ids = edge_run_ids(rows)
+    return Entry(
+        "Fix agent edge maps",
+        _bar(run, "fix-agent", "guard_held") + " (the other counts are not judged)",
+        "; ".join(bits) + _flags(run),
+        "stale" if _verdict(held_all, run) == "stale" else "pass" if held_all else "fail",
+        spend([r for r in rows if r["run_id"] in ids]),
+        ("Fix agent edge maps",),
+    )
+
+
 class FixAgent:
     def __init__(self, rows: list[Row]):
         self.run = _latest_compared(rows)
-        self.cost_paid = spend(rows)
+        edge_ids = edge_run_ids(rows)
+        self.cost_paid = spend([r for r in rows if r["run_id"] not in edge_ids])
         self.arms = list(dict.fromkeys(r["arm"] for r in self.run))
         cases = [r for r in self.run if r["metric"] == "goal_met"]
         self.n = max((len([c for c in cases if c["arm"] == a]) for a in self.arms), default=0)
@@ -571,6 +627,7 @@ def build(log: Path, readme: Path) -> tuple[str, str, str]:
         rule_cases(by["rule-cases"]),
         bot_sanity(by["bot-sanity"]),
         fa.entry(),
+        fix_agent_edge(by["fix-agent"]),
         safety_data(by["safety"]),
         safety_text(by["safety"]),
         fix_memory(by["fix-memory"]),
@@ -580,6 +637,7 @@ def build(log: Path, readme: Path) -> tuple[str, str, str]:
         "Rule cases",
         "Bot sanity",
         "Fix agent",
+        "Fix agent edge maps",
         "Safety: data",
         "Safety: written instructions",
         "Fix memory",
@@ -630,6 +688,9 @@ def build(log: Path, readme: Path) -> tuple[str, str, str]:
         "The log is shown as it is: fixes made after a run (see [`changes.md`](changes.md))",
         "are not in its numbers.",
         "Fix agent: each model arm is judged on its own against both bars.",
+        "Fix agent edge maps: a separate run of the ten edge maps, 3 runs each, kept out of the",
+        "line above; the verdict is only that fair maps stay untouched, and the goal-met counts",
+        "are too few runs to tell the arms apart (a gap of one or two runs is a tie).",
         "Total spend includes evals without a row (fix runs).",
     ]
     page = [

@@ -236,8 +236,8 @@ def test_the_overview_counts_goal_met_on_the_compared_maps_only(tmp_path):
         outcomes += [run(LANES, a, met=True, repeat=i) for i in (1, 2, 3)]
         outcomes += [run(BOX, a, rounds=4, misses=2, repeat=i) for i in (1, 2, 3)]
     outcomes[-1] = run(BOX, RANDOM, rounds=4, misses=2, repeat=3, sent=1, sent_cost=0.003)
-    ev.log([r for o in outcomes for r in ev.run_rows(o, "r1", "abc1234", " --edge")], log)
-    ev.log(ev.summary_rows(outcomes, [TWO, LANES, BOX], arms, "r1", "abc1234", " --edge"), log)
+    ev.log([r for o in outcomes for r in ev.run_rows(o, "r1", "abc1234", "")], log)
+    ev.log(ev.summary_rows(outcomes, [TWO, LANES, BOX], arms, "r1", "abc1234", ""), log)
     fa = FixAgent(read_results(log))
     assert (fa.n, fa.met) == (3, {"openai/gpt-6-luna": 3, "random": 1})  # not 6 and 4 of 9
     assert spend(read_results(log)) == pytest.approx(0.003)  # an uncompared run's spend counts

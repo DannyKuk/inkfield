@@ -3,6 +3,7 @@
 import asyncio
 import json
 import warnings
+from types import SimpleNamespace
 
 import pytest
 
@@ -10,7 +11,7 @@ from app.agent import playtest_stage
 from app.bots import run
 from app.fixes import rank
 from app.layout import Layout
-from tests import bot_games
+from tests import bot_games, conftest
 from tests.bot_games import BotGames, _result, fingerprint
 from tests.fix_runs import load_map
 
@@ -78,6 +79,47 @@ def test_record_mode_saves_and_a_changed_fingerprint_drops_the_old_games(paper, 
     path.write_text(json.dumps({**saved, "code": "other"}))
     stale = BotGames(path, record=False)
     assert stale.stale and stale.get(text, ROUNDS, 7) is None
+
+
+def test_the_committed_fixture_is_only_written_in_record_mode(paper, monkeypatch, tmp_path):
+    monkeypatch.setattr(bot_games, "PATH", tmp_path / "fixture.json")
+    monkeypatch.delenv(bot_games.RECORD_ENV, raising=False)
+    text = paper.model_dump_json()
+    games = BotGames(bot_games.PATH, record=True)  # a caller that asks to record is not enough
+    games.put(text, ROUNDS, 7, run(paper, ROUNDS, 7, workers=1))
+    games.save()
+    assert not bot_games.PATH.exists()
+    monkeypatch.setenv(bot_games.RECORD_ENV, "record")
+    games.save()
+    assert bot_games.PATH.exists()
+
+
+def test_a_run_that_changed_the_fixture_fails_unless_it_was_recording(monkeypatch, tmp_path):
+    path = tmp_path / "bot_games.json"
+    path.write_text("one")
+    before = conftest.games_digest(path)
+    assert not conftest.games_fixture_changed(before, path)
+    path.write_text("two")
+    monkeypatch.delenv("BOT_GAMES", raising=False)
+    assert conftest.games_fixture_changed(before, path)
+    monkeypatch.setenv("BOT_GAMES", "record")
+    assert not conftest.games_fixture_changed(before, path)
+
+
+def test_the_session_ends_failed_when_the_fixture_changed(monkeypatch, tmp_path):
+    path = tmp_path / "bot_games.json"
+    path.write_text("one")
+    monkeypatch.delenv("BOT_GAMES", raising=False)
+    monkeypatch.setattr(conftest, "GAMES_FIXTURE", path)
+    monkeypatch.setattr(conftest, "GAMES_DIGEST", [])
+    config = SimpleNamespace(pluginmanager=SimpleNamespace(get_plugin=lambda _: None))
+    session = SimpleNamespace(config=config, exitstatus=pytest.ExitCode.OK)
+    conftest.pytest_sessionstart(session)
+    conftest.pytest_sessionfinish(session)
+    assert session.exitstatus == pytest.ExitCode.OK
+    path.write_text("two")
+    conftest.pytest_sessionfinish(session)
+    assert session.exitstatus == pytest.ExitCode.TESTS_FAILED
 
 
 @pytest.fixture

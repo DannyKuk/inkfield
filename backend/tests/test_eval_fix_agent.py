@@ -1,6 +1,7 @@
 """The fix agent comparison on a small recorded fixture: x-near-b on Luna's recordings (replay,
 $0) and the random arm, the skips, the bootstrap and the log rows. No model call."""
 
+import shutil
 from dataclasses import replace
 from pathlib import Path
 
@@ -427,8 +428,10 @@ def test_the_report_states_each_arms_pooled_verdict_against_random(tmp_path):
 
 
 def test_the_command_prints_a_table_and_logs_nothing_with_no_log(tmp_path, capsys):
+    games = tmp_path / "bot_games.json"  # the command records the games it plays: not the fixture
+    shutil.copyfile(RECORDED_GAMES, games)
     argv = ["--arms", "haiku", "--maps", "x-near-b", "--repeats", "1", "--no-log"]
-    argv += ["--recordings", str(tmp_path), "--games", str(RECORDED_GAMES)]
+    argv += ["--recordings", str(tmp_path), "--games", str(games)]
     assert ev.main(argv) == 0
     out = capsys.readouterr().out
     assert "| x-near-b | claude-haiku-5-5 | skipped |" in out

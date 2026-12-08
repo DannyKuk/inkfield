@@ -8,7 +8,13 @@ from typing import Any
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field, field_validator
 
-from app.fixes.actions import ROUND_KINDS, ActionRefused, apply_actions, parse_actions
+from app.fixes.actions import (
+    ROUND_KINDS,
+    ActionRefused,
+    apply_actions,
+    parse_actions,
+    removed_covers,
+)
 from app.fixes.answer import plain_action
 from app.fixes.config import load_config
 from app.fixes.validate import check_spots
@@ -143,9 +149,8 @@ class FixTools:
         try:
             if isinstance(raw, list):
                 raw = [plain_action(a) for a in raw]  # the answer's shape works too
-            after_layout = apply_actions(
-                self.layout, self.round_no, parse_actions(self.round_no, raw)
-            )
+            typed = parse_actions(self.round_no, raw)
+            after_layout = apply_actions(self.layout, self.round_no, typed)
         except ActionRefused as err:
             return _clip(f"refused: {err}")
         except RecursionError, ValueError:  # deep nesting, or an int too long to print
@@ -164,7 +169,7 @@ class FixTools:
             "rules": [_rule_entry(after[i], before[i]) for i in shown],
         }
         try:  # the spot checks validation runs before the rules
-            check_spots(self.layout, after_layout, self.asked)
+            check_spots(self.layout, after_layout, self.asked, removed_covers(typed))
         except ActionRefused as err:
             report["breaks"] = _clip(str(err))
         return json.dumps(report, separators=(",", ":"))

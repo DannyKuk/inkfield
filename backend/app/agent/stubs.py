@@ -7,7 +7,13 @@ from typing import Any
 
 from app.agent.fix_contract import RETRY, Phase, fix_progress
 from app.fixes import suggestion
-from app.fixes.actions import EXTRA_ROUNDS, ActionRefused, apply_actions, parse_actions
+from app.fixes.actions import (
+    EXTRA_ROUNDS,
+    ActionRefused,
+    apply_actions,
+    parse_actions,
+    removed_covers,
+)
 from app.fixes.outcome import outcome_of
 from app.fixes.steps import asking_line, bots_line
 from app.fixes.validate import check_spots
@@ -85,8 +91,9 @@ def _checked(
     """The layout after the actions, or None where a real proposal's spot checks refuse them."""
     before = Layout.model_validate(layout)
     try:
-        after = apply_actions(before, round_no, parse_actions(round_no, actions))
-        check_spots(before, after, asked)
+        typed = parse_actions(round_no, actions)
+        after = apply_actions(before, round_no, typed)
+        check_spots(before, after, asked, removed_covers(typed))
     except ActionRefused:
         return None
     return after.model_dump(mode="json")

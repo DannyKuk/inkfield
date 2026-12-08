@@ -17,6 +17,7 @@ from app.fixes.actions import (
     MoveSpawn,
     apply_actions,
     check_round,
+    removed_covers,
 )
 from app.fixes.config import load_config
 from app.fixes.validate import SpotRefused, check_change, check_spots
@@ -244,7 +245,7 @@ def _nearest(
     i: int,
     err: SpotRefused,
     done: set[int],
-    validate: Callable[[Layout], list[RuleResult]],
+    validate: Callable[[Layout, frozenset[int]], list[RuleResult]],
     asked: Layout | None,
     runs: RuleRuns,
 ) -> tuple[list[FixAction], Layout | None, list[RuleResult] | SpotRefused] | None:
@@ -263,7 +264,8 @@ def _nearest(
         try:
             check_round(before, round_no, trial)
             after = apply_actions(before, round_no, trial)
-            check_spots(before, after, asked)
+            removed = removed_covers(trial)
+            check_spots(before, after, asked, removed)
         except SpotRefused as later:
             if (j := _culprit(trial, later)) is not None and j != i and j not in done:
                 return trial, None, later
@@ -275,7 +277,7 @@ def _nearest(
         rule_runs += 1
         runs.left -= 1
         try:
-            return trial, after, validate(after)
+            return trial, after, validate(after, removed)
         except ActionRefused:
             continue
     return None
@@ -315,7 +317,7 @@ def snap(
                 i,
                 err,
                 set(why),
-                lambda after: check_change(before, after, results, asked),
+                lambda after, removed: check_change(before, after, results, asked, removed),
                 asked,
                 runs,
             )

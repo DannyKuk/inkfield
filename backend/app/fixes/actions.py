@@ -592,10 +592,16 @@ def _layout_data(data: dict) -> dict:
     }
 
 
+def removed_covers(actions: list[FixAction]) -> frozenset[int]:
+    """The indices of the covers the actions remove."""
+    return frozenset(act.index for act in actions if isinstance(act, RemoveCover))
+
+
 def apply_actions(layout: Layout, round_no: int, actions: list[FixAction]) -> Layout:
     """The layout after the actions; the input is unchanged. Indices name its covers and walls.
 
-    A split wall's pieces stay in its place in the list; new walls go at the end.
+    A split wall's pieces stay in its place in the list; new walls go at the end. The covers
+    kept stay in order, new ones go at the end.
     """
     check_round(layout, round_no, actions)
     data = _start(layout)

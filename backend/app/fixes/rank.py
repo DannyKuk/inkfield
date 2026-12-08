@@ -12,7 +12,13 @@ import numpy as np
 from app.bots import PlaytestResult, run
 from app.bots.arena import OpenCounts, count_probes, probe_count
 from app.bots.playtest import DEFAULT_WORKERS, Pairs, capped_prefix, play_pairs, summarise
-from app.fixes.actions import ActionRefused, FixAction, apply_actions, check_round
+from app.fixes.actions import (
+    ActionRefused,
+    FixAction,
+    apply_actions,
+    check_round,
+    removed_covers,
+)
 from app.fixes.config import load_config
 from app.fixes.cost import change_cost
 from app.fixes.near import near_duplicate
@@ -426,7 +432,7 @@ class BotRound:
 
         Some are checked for nothing: variants of a refused proposal, or past the ones kept."""
         pool = self._start()
-        futures: dict[str, Future] = {}
+        futures: dict[tuple[str, frozenset[int]], Future] = {}
         args = (self.before, self.round_no)
         vary = [] if exact else [v for p in proposals for v in candidates(p)]
         for actions in [*proposals, *vary]:
@@ -435,22 +441,24 @@ class BotRound:
                 after = apply_actions(*args, actions)
             except Exception:  # validation raises it again where it matters
                 continue
-            key = after.model_dump_json()
+            # Two proposals can make the same map but remove different covers: checked apart.
+            removed = removed_covers(actions)
+            key = (after.model_dump_json(), removed)
             if key not in futures:
                 futures[key] = pool.submit(
-                    check_change, self.before, after, self.before_results, self.asked
+                    check_change, self.before, after, self.before_results, self.asked, removed
                 )
 
-        def check(before, after, before_results) -> list[RuleResult]:
-            future = futures.get(after.model_dump_json())
+        def check(before, after, before_results, removed=None) -> list[RuleResult]:
+            future = futures.get((after.model_dump_json(), removed))
             if future is None or before is not self.before:
-                return self._check(before, after, before_results)
+                return self._check(before, after, before_results, removed)
             return future.result()
 
         return check
 
-    def _check(self, before, after, before_results) -> list[RuleResult]:
-        return check_change(before, after, before_results, self.asked)
+    def _check(self, before, after, before_results, removed=None) -> list[RuleResult]:
+        return check_change(before, after, before_results, self.asked, removed)
 
     def ranked(self) -> list[Option]:
         return sorted(rank(self.options), key=self.tier)  # stable: rank's order within a tier

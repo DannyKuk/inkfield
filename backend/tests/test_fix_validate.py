@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 import app.fixes.validate as validate_module
-from app.fixes.actions import ActionRefused, apply_actions, parse_actions
+from app.fixes.actions import ActionRefused, apply_actions, parse_actions, removed_covers
 from app.fixes.validate import validate
 from app.layout import Layout
 from app.reader.outside import apply_outside_answers, find_outside_questions
@@ -360,6 +360,73 @@ def test_a_cover_move_is_capped_also_with_a_resize():
         {"action": "resize_cover", "index": 0, "factor": 0.8},
     )
     assert reason.startswith("cover 0 moves 16.5 m")
+
+
+def remove_cover(index):
+    return {"action": "remove_cover", "index": index}
+
+
+def move_cover(index, by):
+    return {"action": "move_cover", "index": index, "by": by}
+
+
+# Removing one cover and changing another (paper sample, move cap 16 m). Cover 0 is at
+# (18.85, 17.1), cover 1 at (57.9, 18.85); a kept cover is checked against its own outline.
+# | Round | Fix | Expected |
+# | 5, 6 | remove 0, move 1 by 1 m | valid (was "cover 0 moves 40.09 m") |
+# | 5, 6 | remove 0, add a cover at (65, 45) | valid (an added cover has no move) |
+# | 5, 6 | remove 0, resize 1 x 1.2 | valid (was "cover 0 moves 39.09 m") |
+# | 5, 6 | remove 1, move 0 by 1 m | valid |
+# | 5, 6 | remove 0, move 1 by 17 m | cover 1 moves 17 m |
+# | 5, 6 | remove 1, move 0 by 17 m | cover 0 moves 17 m |
+# | 5 | remove 0, move 1 by 6 m towards B | keep-out names changed cover 1 |
+# | 3 | move 0 by 1 m, resize 1 | valid |
+# | 3 | move 1 by 17 m | cover 1 moves 17 m |
+# | 3 | remove 0, move 1 by 1 m | round (round 3 removes nothing) |
+_ADD_FAR = {"action": "add_cover", "centre": [65.0, 45.0], "size": [2, 1], "height": "low"}
+REMOVE_AND_CHANGE_VALID = [
+    (n, case)
+    for n in (5, 6)
+    for case in (
+        [remove_cover(0), move_cover(1, [1.0, 0.0])],
+        [remove_cover(0), _ADD_FAR],
+        [remove_cover(0), {"action": "resize_cover", "index": 1, "factor": 1.2}],
+        [remove_cover(1), move_cover(0, [1.0, 0.0])],
+    )
+] + [(3, [move_cover(0, [1.0, 0.0]), {"action": "resize_cover", "index": 1, "factor": 1.2}])]
+REMOVE_AND_CHANGE_REFUSED = [
+    *[
+        (n, case, reason)
+        for n in (5, 6)
+        for case, reason in (
+            ([remove_cover(0), move_cover(1, [17.0, 0.0])], "cover 1 moves 17 m; a move is at"),
+            ([remove_cover(1), move_cover(0, [0.0, 17.0])], "cover 0 moves 17 m; a move is at"),
+        )
+    ],
+    (5, [remove_cover(0), move_cover(1, [-6.0, 0.0])], "changed cover 1 is 2.94 m from spawn B"),
+    (3, [move_cover(1, [17.0, 0.0])], "cover 1 moves 17 m; a move is at"),
+    (3, [remove_cover(0), move_cover(1, [1.0, 0.0])], "remove_cover is for round 4"),
+]
+
+
+@pytest.mark.parametrize(("round_no", "raw"), REMOVE_AND_CHANGE_VALID)
+def test_a_kept_cover_is_checked_against_its_own_outline(round_no, raw):
+    run(PAPER, round_no, *raw)
+
+
+@pytest.mark.parametrize(("round_no", "raw", "reason"), REMOVE_AND_CHANGE_REFUSED)
+def test_a_kept_cover_moved_too_far_or_too_near_is_still_refused(round_no, raw, reason):
+    assert reason in refusal(PAPER, round_no, *raw)
+
+
+def test_with_a_cover_removed_the_covers_after_are_named_as_on_the_map_before():
+    actions = parse_actions(5, [remove_cover(0), move_cover(1, [1.0, 0.0]), _ADD_FAR])
+    after = apply_actions(PAPER, 5, actions)
+    shapes = validate_module._cover_shapes(PAPER, after, removed_covers(actions))
+    assert [(s.name, s.changed, s.was) for s in shapes] == [
+        ("cover 1", True, PAPER.covers[1].points),
+        ("the new cover at (65, 45)", True, None),
+    ]
 
 
 def test_a_shrunk_cover_near_x_is_checked_but_a_new_height_is_not():

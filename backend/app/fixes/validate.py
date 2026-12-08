@@ -1,6 +1,6 @@
 """Validate a fix before any bot plays it; the first broken step is the one-line reason."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from functools import lru_cache
 from math import hypot, isfinite
@@ -8,7 +8,13 @@ from math import hypot, isfinite
 import numpy as np
 
 from app.agent.edit import lost, taken, uncovered, within
-from app.fixes.actions import ActionRefused, FixAction, apply_actions, check_round
+from app.fixes.actions import (
+    ActionRefused,
+    FixAction,
+    apply_actions,
+    check_round,
+    removed_covers,
+)
 from app.fixes.config import load_config
 from app.layout import Cover, Layout, Point, Wall
 from app.rules.base import RuleContext, RuleResult, check, load_rules
@@ -88,7 +94,8 @@ def validated(
     `check` stands in for `check_change`, e.g. one that reads results already worked out."""
     check_round(before, round_no, actions)
     after = apply_actions(before, round_no, actions)  # refuses points outside size_m
-    return after, (check or check_change)(before, after, before_results)
+    removed = removed_covers(actions)
+    return after, (check or check_change)(before, after, before_results, removed=removed)
 
 
 def check_change(
@@ -96,23 +103,34 @@ def check_change(
     after: Layout,
     before_results: list[RuleResult] | None = None,
     asked: Layout | None = None,
+    removed: Collection[int] | None = None,
 ) -> list[RuleResult]:
     """Steps 2-6 on what changed between two layouts; `before_results` saves a rules run.
 
-    `asked` is the map the `outside` questions were asked on (`before` by default).
-    Returns the rules' results on `after`, as `check` gives them."""
-    check_spots(before, after, asked)
+    `asked` is the map the `outside` questions were asked on (`before` by default); `removed` as
+    in `check_spots`. Returns the rules' results on `after`, as `check` gives them."""
+    check_spots(before, after, asked, removed)
     return check_no_regression(before, after, before_results)
 
 
-def check_spots(before: Layout, after: Layout, asked: Layout | None = None) -> None:
-    """Steps 2-5 and the `outside` answers: every check but the rules run."""
+def check_spots(
+    before: Layout,
+    after: Layout,
+    asked: Layout | None = None,
+    removed: Collection[int] | None = None,
+) -> None:
+    """Steps 2-5 and the `outside` answers: every check but the rules run.
+
+    `removed`: the indices of the covers the change removed (`removed_covers`), so each cover
+    kept is checked against its own outline before; None, for a change made another way, pairs
+    covers by outline."""
     grid = Grid.from_layout(before)
+    covers = _cover_shapes(before, after, removed)
     _check_called_outside(before, after, grid)
-    _check_move_cap(before, after)
+    _check_move_cap(before, after, covers)
     _check_on_map(before, after, grid)
-    _check_clearance(before, after)
-    _check_keep_out(before, after)
+    _check_clearance(before, after, covers)
+    _check_keep_out(before, after, covers)
     asked = before if asked is None else asked
     _check_outside_answers(before, after, asked)
     _check_answered_ground_stays_off(before, after, asked, grid)
@@ -310,8 +328,12 @@ def _wall_shapes(before: Layout, after: Layout) -> list[_Shape]:
     return shapes
 
 
-def _cover_shapes(before: Layout, after: Layout) -> list[_Shape]:
+def _cover_shapes(
+    before: Layout, after: Layout, removed: Collection[int] | None = None
+) -> list[_Shape]:
     old = [c.points for c in before.covers]
+    if removed is not None:
+        return _kept_cover_shapes(old, after, removed)
     new = [c.points for c in after.covers]
     # Covers whose outline changed pair up in order with the outlines that went; added ones don't.
     gone = iter([j for j, points in enumerate(old) if points not in new])
@@ -322,9 +344,28 @@ def _cover_shapes(before: Layout, after: Layout) -> list[_Shape]:
         elif (j := next(gone, None)) is not None:
             shapes.append(_Shape(f"cover {j}", cover, changed=True, was=old[j]))
         else:
-            centre = _pt(_box_centre(cover.points))
-            shapes.append(_Shape(f"the new cover at {centre}", cover, changed=True))
+            shapes.append(_new_cover(cover))
     return shapes
+
+
+def _kept_cover_shapes(
+    old: list[list[Point]], after: Layout, removed: Collection[int]
+) -> list[_Shape]:
+    """The covers kept, in order, then the new ones, as `apply_actions` lays them out."""
+    kept = [j for j in range(len(old)) if j not in removed]
+    shapes = []
+    for k, cover in enumerate(after.covers):
+        if k >= len(kept):
+            shapes.append(_new_cover(cover))
+        else:
+            j = kept[k]
+            same = cover.points == old[j]
+            shapes.append(_Shape(f"cover {j}", cover, not same, None if same else old[j]))
+    return shapes
+
+
+def _new_cover(cover: Cover) -> _Shape:
+    return _Shape(f"the new cover at {_pt(_box_centre(cover.points))}", cover, changed=True)
 
 
 def _box_centre(points: list[Point]) -> Point:
@@ -332,7 +373,7 @@ def _box_centre(points: list[Point]) -> Point:
     return ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
 
 
-def _check_move_cap(before: Layout, after: Layout) -> None:
+def _check_move_cap(before: Layout, after: Layout, covers: list[_Shape]) -> None:
     share = _CFG["move_cap_fraction"]
     cap = share * max(before.size_m)
     why = f"a move is at most {_m(cap)} m ({_m(100 * share)}% of the longest side)"
@@ -343,7 +384,7 @@ def _check_move_cap(before: Layout, after: Layout) -> None:
                 "too_far",
                 f"{MARKER_NAMES[key]} would move {_m(d)} m, over the {_m(cap)} m limit",
             )
-    for s in _cover_shapes(before, after):
+    for s in covers:
         if s.was is None:
             continue
         (x0, y0), (x1, y1) = _box_centre(s.was), _box_centre(s.shape.points)
@@ -355,12 +396,12 @@ def _check_move_cap(before: Layout, after: Layout) -> None:
             )
 
 
-def _check_clearance(before: Layout, after: Layout) -> None:
+def _check_clearance(before: Layout, after: Layout, covers: list[_Shape]) -> None:
     need = _CFG["marker_clearance_m"]
     moved = _moved_markers(before, after)
     if not moved:
         return
-    shapes = _wall_shapes(before, after) + _cover_shapes(before, after)
+    shapes = _wall_shapes(before, after) + covers
     for key, _, to in moved:
         gap, name = min(((s.gap(to), s.name) for s in shapes), default=(float("inf"), ""))
         if gap <= 0:
@@ -385,9 +426,9 @@ def _check_clearance(before: Layout, after: Layout) -> None:
             )
 
 
-def _check_keep_out(before: Layout, after: Layout) -> None:
+def _check_keep_out(before: Layout, after: Layout, covers: list[_Shape]) -> None:
     need = _CFG["keep_out_m"]
-    shapes = _cover_shapes(before, after) + _wall_shapes(before, after)
+    shapes = covers + _wall_shapes(before, after)
     for s in shapes:
         if not s.changed:
             continue

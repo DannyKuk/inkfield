@@ -1,7 +1,19 @@
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from app.evals.overview import EVALS_DIR, OUT_FILES, FixAgent, _clear_gap, build, main, spend
+import pytest
+
+from app.evals.overview import (
+    EVALS_DIR,
+    NOTES,
+    OUT_FILES,
+    FixAgent,
+    _clear_gap,
+    build,
+    main,
+    read_notes,
+    spend,
+)
 from app.evals.results import append_result, read_results
 
 BASE = {"date": "2026-12-05", "commit": "abc1234"}
@@ -613,3 +625,21 @@ def test_clear_gap_with_two_constant_arms_that_differ_is_clear() -> None:
 def test_committed_overview_is_up_to_date() -> None:
     assert main(["--check"]) == 0
     assert all((EVALS_DIR / n).exists() for n in OUT_FILES)
+
+
+def test_every_eval_has_a_committed_note_of_three_to_five_bullets() -> None:
+    notes = read_notes(EVALS_DIR / "notes.md")
+    assert set(notes) == {n.id for n in NOTES}
+    for nid, note in notes.items():
+        assert 3 <= len(note["bullets"]) <= 5, nid
+        assert note["more"], nid
+
+
+def test_a_misspelt_or_repeated_note_id_fails_loudly(tmp_path: Path) -> None:
+    bad = tmp_path / "notes.md"
+    bad.write_text("## fix-agnt\n- One.\n")
+    with pytest.raises(ValueError, match="fix-agnt"):
+        read_notes(bad)
+    bad.write_text("## fix-agent\n- One.\n## fix-agent\n- Two.\n")
+    with pytest.raises(ValueError, match="repeated"):
+        read_notes(bad)

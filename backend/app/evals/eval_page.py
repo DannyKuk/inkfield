@@ -762,15 +762,20 @@ def _edge_notes(
     return notes
 
 
-MEANS = {
-    "fix": ("fix-agent",),
-    "edge": ("fix-agent-edge",),
-    "local": ("fix-agent-screening",),
-    "sketch": ("sketch-reading",),
-    "rules": ("rule-cases", "bot-sanity"),
-    "safety": ("safety-data", "safety-text"),
-    "memory": ("fix-memory",),
-}
+WRITEUPS = "https://github.com/DannyKuk/map-prototyper/blob/main/docs/evals/"
+MORE_LINK = re.compile(r"\[([^\]]+)\]\(([\w.-]+\.md)\)")
+
+
+def _means(notes: dict[str, dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    out: dict[str, list[dict[str, Any]]] = {}
+    for n in ov.NOTES:
+        note = notes.get(n.id)
+        if note and note["bullets"]:
+            more = [{"text": t, "href": WRITEUPS + f} for t, f in MORE_LINK.findall(note["more"])]
+            out.setdefault(n.box, []).append(
+                {"label": n.label, "bullets": note["bullets"], "more": more}
+            )
+    return out
 
 
 def build_data(rows: list[Row], notes: dict[str, dict[str, Any]] | None = None) -> Data:
@@ -812,10 +817,7 @@ def build_data(rows: list[Row], notes: dict[str, dict[str, Any]] | None = None) 
         ("memory", memory),
     ):
         data[key] = _plain(part)
-    data["means"] = {
-        k: [b for i in ids for b in (notes or {}).get(i, {}).get("bullets", [])]
-        for k, ids in MEANS.items()
-    }
+    data["means"] = _means(notes or {})
     data["qwen_pending"] = bool(edge and not edge["q_have"])
     return data
 
@@ -947,8 +949,8 @@ def _scoreboard(
     return rows
 
 
-def build(log: Path = RESULTS_PATH) -> str:
-    data = build_data(read_results(log), ov.read_notes(ov.EVALS_DIR / "notes.md"))
+def build(log: Path = RESULTS_PATH, notes: Path | None = None) -> str:
+    data = build_data(read_results(log), ov.read_notes(notes or log.parent / "notes.md"))
     blob = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     return TEMPLATE.read_text(encoding="utf-8").replace("/*DATA*/null", blob)
 
@@ -959,7 +961,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out-dir", type=Path, default=ov.EVALS_DIR)
     p.add_argument("--check", action="store_true", help="fail if the written page is out of date")
     a = p.parse_args(argv)
-    html = build(a.log)
+    html = build(a.log, a.out_dir / "notes.md")
     out = a.out_dir / OUT_FILE
     if a.check:
         if not out.exists() or out.read_text(encoding="utf-8") != html:

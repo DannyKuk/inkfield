@@ -15,7 +15,7 @@ import sys
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from app.evals.results import RESULTS_PATH, read_results
 
@@ -698,16 +698,25 @@ def sketch_chart(sets: dict[str, dict[str, float]], bar: float) -> str:
     return _svg(w, h, f"Sketch reading: wall and cover F1 per set against the {bar:g} bar", body)
 
 
-NOTE_IDS = {
-    "Sketch reading": "sketch-reading",
-    "Rule cases": "rule-cases",
-    "Bot sanity": "bot-sanity",
-    "Fix agent": "fix-agent",
-    "Fix agent edge maps": "fix-agent-edge",
-    "Safety: data": "safety-data",
-    "Safety: written instructions": "safety-text",
-    "Fix memory": "fix-memory",
-}
+class Note(NamedTuple):
+    id: str
+    row: str | None  # the overview row it sits under; None when only the page shows it
+    box: str  # the eval page box it sits in
+    label: str  # its name in a box that holds several notes
+
+
+NOTES = (
+    Note("sketch-reading", "Sketch reading", "sketch", "Sketch reading"),
+    Note("rule-cases", "Rule cases", "rules", "Rule cases"),
+    Note("bot-sanity", "Bot sanity", "rules", "Bot sanity"),
+    Note("fix-agent", "Fix agent", "fix", "Fix agent"),
+    Note("fix-agent-edge", "Fix agent edge maps", "edge", "Edge maps"),
+    Note("fix-agent-screening", None, "local", "Local models"),
+    Note("safety-data", "Safety: data", "safety", "Photo data"),
+    Note("safety-text", "Safety: written instructions", "safety", "Written text"),
+    Note("fix-memory", "Fix memory", "memory", "Fix memory"),
+)
+NOTE_IDS = {n.row: n.id for n in NOTES if n.row}
 
 
 def read_notes(path: Path) -> dict[str, dict[str, Any]]:
@@ -718,7 +727,10 @@ def read_notes(path: Path) -> dict[str, dict[str, Any]]:
     cur: dict[str, Any] | None = None
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.startswith("## "):
-            cur = out[line[3:].strip()] = {"bullets": [], "more": ""}
+            nid = line[3:].strip()
+            if nid not in {n.id for n in NOTES} or nid in out:
+                raise ValueError(f"{path.name}: unknown or repeated note id '{nid}'")
+            cur = out[nid] = {"bullets": [], "more": ""}
         elif cur is not None and line.startswith("- "):
             cur["bullets"].append(line[2:].strip())
         elif cur is not None and line.startswith("More: "):

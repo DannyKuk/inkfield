@@ -205,8 +205,8 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const chip=c=>`<span class="chip ${esc(c.cls)}">${esc(c.text)}</span>`;
 const put=(id,html)=>{$(id).innerHTML=html};
-const note=(id,x)=>put(id,Array.isArray(x)?`<ul>${x.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:esc(x));
 const hide=id=>{const e=$(id);if(e)e.style.display='none'};
+const note=(id,x)=>x&&x.length?put(id,Array.isArray(x)?`<ul>${x.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:esc(x)):hide(id);
 const num=v=>typeof v==='number';
 
 put('title',esc(D.title));
@@ -257,7 +257,7 @@ if(D.rules){
  const r=D.rules;
  put('rules-chip',chip(r.rules_chip));put('bots-chip',chip(r.bots_chip));put('rules-bar',esc(r.bar));
  put('rule-t',r.rules.map(x=>`<div class="srow" style="margin:4px 0;grid-template-columns:minmax(8em,12em) minmax(0,1fr) 7em"><span>${esc(x.name)}${x.note?`<small style="display:block;color:var(--muted);font-size:12px">${esc(x.note)}</small>`:''}</span><div class="meter"><i style="width:${(x.ok/x.of*100).toFixed(2)}%;${x.ok<x.of?'background:var(--bad)':''}"></i></div><span class="r">${x.ok.toLocaleString('en')}/${x.of.toLocaleString('en')}</span></div>`).join(''));
- put('bots',r.bots.map(b=>`<div class="srow"><span style="font-size:13px">${esc(b.name)}${b.planted?' <span style="color:var(--zone)">planted</span>':''}</span><div class="strip" style="height:22px"><div class="band" style="left:45%;width:10%"></div><div class="dot" style="top:5px;left:${b.v}%;${b.planted?'background:var(--zone)':''}"></div></div><span class="r">${b.v.toFixed(1)}</span></div>`).join(''));
+ put('bots',r.bots.map(b=>`<div class="srow"><span style="font-size:13px">${esc(b.name)}${b.planted?' <span style="color:var(--zone)">planted</span>':''}</span><div class="strip" style="height:22px">${r.band?`<div class="band" style="left:${r.band[0]}%;width:${r.band[1]-r.band[0]}%"></div>`:''}<div class="dot" style="top:5px;left:${b.v}%;${b.planted?'background:var(--zone)':''}"></div></div><span class="r">${b.v.toFixed(1)}</span></div>`).join(''));
  note('rules-note',r.note);
 }else hide('rules');
 
@@ -275,7 +275,7 @@ if(D.memory){
  note('memory-note',m.note);
 }else hide('memory');
 
-if(D.qwen_pending)put('pending'," Qwen 4's edge runs are not in the log yet.");
+if(D.qwen_pending)put('pending'," Qwen 4's edge runs are not all in the log yet.");
 }
 </script>
 </body>

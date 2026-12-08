@@ -8,6 +8,7 @@ The tools-off Sol arm (a mistaken run) is left out of the page; its log lines st
 import argparse
 import json
 import math
+import re
 import sys
 from collections import defaultdict
 from datetime import date
@@ -20,7 +21,7 @@ from app.evals.results import RESULTS_PATH, read_results
 OUT_FILE = "index.html"
 TEMPLATE = Path(__file__).with_name("eval_page.html")
 PLACEHOLDER = "QWENX"
-SCREEN_PASS = 2
+SCREEN_PASS = 2  # the user's screening rule; screening rows carry no pass_bar
 QWEN = "qwen/qwen4-35b-a3b@low"
 SHORT = {QWEN: "Qwen 4", **{k: v for k, v in ov.ARM_NAMES.items() if k != QWEN}}
 LOCAL_NAMES = {
@@ -105,6 +106,47 @@ def _of(k: int, n: int) -> str:
     return f"{k} of {n}"
 
 
+def _gpu(rows: list[Row]) -> str:
+    """The GPU named in the machine field of the newest Qwen line, e.g. '24 GB GPU'."""
+    for r in reversed(rows):
+        found = re.search(r"\d+ GB GPU", r.get("machine") or "") if r["arm"] == QWEN else None
+        if found:
+            return found.group(0)
+    return ""
+
+
+def _band(rows: list[Row]) -> tuple[list[int] | None, str]:
+    """The bot share band and the interval confidence, both read from the bot rows' pass_bar."""
+    band, conf = None, ""
+    for r in rows:
+        bar = r["pass_bar"] or ""
+        found = re.search(r"(\d+)\s*-\s*(\d+)\s*%", bar)
+        band = band or ([int(found.group(1)), int(found.group(2))] if found else None)
+        level = re.search(r"(\d+) % interval", bar)
+        conf = conf or (level.group(1) if level else "")
+    return band, conf
+
+
+def _near_cost(fa: ov.FixAgent, a: str) -> bool:
+    """The arm's cost is over random's by under 1 %, the tie threshold."""
+    rc = fa.random_cost
+    return bool(fa.cost[a]) and bool(rc) and (fa.cost[a][0]["value"] - rc) / rc < 0.01
+
+
+def _fix_chip(fa: ov.FixAgent, entry: ov.Entry) -> dict[str, str]:
+    """Pass; amber if every miss is a cost tie with random; else a fail naming each arm."""
+    missing = [a for a in fa.models if fa.arm_verdict(a) != "pass"]
+    if not missing or entry.verdict == "stale":
+        return _chip(entry.verdict)
+    if all(fa.gap_ok(a) and not fa.cost_ok(a) and _near_cost(fa, a) for a in missing):
+        over = [
+            f"{_name(a)}'s cost {fa.cost[a][0]['value'] - (fa.random_cost or 0):.2f}"
+            for a in missing
+        ]
+        return {"cls": "near", "text": f"pass · {ov._join(over)} over"}
+    return {"cls": "fail", "text": "; ".join(f"{_name(a)}: {fa.arm_verdict(a)}" for a in missing)}
+
+
 def _tie_note(mets: list[int], n: int) -> str:
     """A tie of goal-met counts says what it means; arms over a run apart get the spread."""
     ordered = sorted(mets)
@@ -127,6 +169,7 @@ class Page:
                 by[r["eval"]].append(r)
         self.by = by
         self.fix = by["fix-agent"]
+        self.gpu = _gpu(self.fix)
         self.fa = ov.FixAgent(self.fix)
         # the tools-off arm's lines stay in the log, so its spend stays in the totals
         self.fa.cost_paid = ov.FixAgent([r for r in rows if r["eval"] == "fix-agent"]).cost_paid
@@ -149,7 +192,7 @@ class Page:
             sub = (
                 "baseline"
                 if a == "random"
-                else "local, 24 GB GPU"
+                else (f"local, {self.gpu}" if self.gpu else "local")
                 if a.startswith("qwen/")
                 else "cloud, the app's model"
                 if a == "openai/gpt-6-luna"
@@ -189,8 +232,7 @@ class Page:
         for a in bad_cost:
             c, rc = fa.cost[a][0]["value"], fa.random_cost or 0
             line = f"{_name(a)} misses the cost bar by {c - rc:.2f} ({c:.2f} against {rc:.2f})"
-            near = rc and (c - rc) / rc < 0.01
-            notes.append(line + (": a tie with random on cost." if near else "."))
+            notes.append(line + (": a tie with random on cost." if _near_cost(fa, a) else "."))
         costs = [x["cost"] for x in arms if x["cost"] is not None]
         costs += [fa.random_cost] if fa.random_cost is not None else []
         axis = (
@@ -198,11 +240,7 @@ class Page:
             if costs
             else {"lo": 0, "hi": 1}
         )
-        chip = _chip("pass" if every and not bad_cost else entry.verdict)
-        if every and bad_cost:
-            first = bad_cost[0]
-            over = fa.cost[first][0]["value"] - (fa.random_cost or 0)
-            chip = {"cls": "near", "text": f"pass · {_name(first)}'s cost {over:.2f} over"}
+        chip = _fix_chip(fa, entry)
         head = (
             "every model beats random changes"
             if every
@@ -220,7 +258,7 @@ class Page:
             "random_cost_s": f"{fa.random_cost:.2f}" if fa.random_cost is not None else "–",
             "notes": notes,
             "models_bar": f"The same {n} runs per model. Requests are totals over all {n}.",
-            "models_note": _models_note(fa, usd),
+            "models_note": _models_note(fa, usd, self.gpu),
             "every": every,
             "bad_cost": bad_cost,
             "entry": entry,
@@ -234,7 +272,11 @@ class Page:
         arms = [a for a in dict.fromkeys(r["arm"] for r in run) if not a.startswith("qwen/")]
         arms.sort(key=lambda a: a != "random")
         maps = sorted(
-            {_base(r["case"]) for r in run if _base(r["case"]) in ov.EDGE_MAPS},
+            {
+                _base(r["case"])
+                for r in run
+                if _base(r["case"]) in ov.EDGE_MAPS and not r["arm"].startswith("qwen/")
+            },
             key=lambda m: (next(i for i, (p, _) in enumerate(EDGE_KINDS) if m.startswith(p)), m),
         )
         compared = {_base(r["case"]) for r in ov._vals(run, "goal_met")}
@@ -256,33 +298,33 @@ class Page:
             ]
             return int(sum(vs)), len(vs)
 
+        # the runs each map is expected to have: what the other arms have
+        expect = {m: max((count(run, a, m)[1] for a in arms), default=0) for m in maps}
+        qwen = {m: count(qrows, QWEN, m) for m in maps}
+        done = {m: qwen[m][1] > 0 and qwen[m][1] >= expect[m] for m in maps}
+        q_have = bool(maps) and all(done.values())
         table = []
         for m in maps:
             kind = next(label for p, label in EDGE_KINDS if m.startswith(p))
-            cells = []
-            for a in arms:
-                k, of = count(run, a, m)
-                cells.append({"k": k, "of": of})
-            qk, qof = count(qrows, QWEN, m) if qrows else (0, 0)
-            cells.append({"k": qk, "of": qof} if qof else {"k": PLACEHOLDER, "of": 3})
-            table.append({"map": m, "kind": kind, "cells": cells})
+            cells = [{"k": c[0], "of": c[1]} for c in (count(run, a, m) for a in arms)]
+            q = (
+                {"k": qwen[m][0], "of": qwen[m][1]}
+                if done[m]
+                else {"k": PLACEHOLDER, "of": expect[m]}
+            )
+            table.append({"map": m, "kind": kind, "cells": cells + [q]})
         fix_maps = [m for m in maps if m in compared]
-        sums: list[Any] = []
-        for a in arms:
-            sums.append(sum(count(run, a, m)[0] for m in fix_maps))
-        q_have = qrows and all(count(qrows, QWEN, m)[1] for m in fix_maps)
-        sums.append(sum(count(qrows, QWEN, m)[0] for m in fix_maps) if q_have else PLACEHOLDER)
-        n_runs = sum(count(run, arms[0], m)[1] for m in fix_maps)
-        notes = _edge_notes(arms, maps, fix_maps, table, sums, n_runs)
-        hard = [t for t in table if t["map"].startswith("hard-")]
-        lead = ""
-        if hard:
-            cells = [(_name(a), c["k"]) for a, c in zip(arms, hard[0]["cells"], strict=False)]
-            cloud = [x for x in cells if x[0] != "Random"]
-            top = max((k for _, k in cloud), default=0)
-            winners = [nm for nm, k in cloud if k == top]
-            if top and len(winners) == 1:
-                lead = f", only {winners[0]} fixes the hard map"
+        sums: list[Any] = [sum(count(run, a, m)[0] for m in fix_maps) for a in arms]
+        sums.append(sum(qwen[m][0] for m in fix_maps) if q_have else PLACEHOLDER)
+        n_runs = sum(expect[m] for m in fix_maps)
+        q_runs = sum(qwen[m][1] for m in fix_maps) if q_have else n_runs
+        repeats = max(expect.values(), default=0)
+        names = [_name(a) for a in arms] + ["Qwen 4"]
+        rnd = arms.index("random") if "random" in arms else None
+        use = [i for i, a in enumerate(arms) if a != "random"] + ([len(arms)] if q_have else [])
+        qline = f"Qwen 4 (local): {sums[-1]} of {q_runs} runs on the maps that need a fix."
+        notes = _edge_notes(names, use, rnd, fix_maps, table, repeats, qline)
+        lead = _hard_lead(names, use, fix_maps, table)
         verdict = entry.verdict
         state = (
             "fair maps stay untouched"
@@ -291,21 +333,19 @@ class Page:
             if verdict == "fail"
             else "no fair map to judge"
         )
-        repeats = max(
-            (c["of"] for t in table for c in t["cells"] if c["k"] != PLACEHOLDER), default=3
-        )
         bar = ov._bar(run, "fix-agent", "guard_held")
         return {
             "title": f"Edge maps: {state}{lead}",
             "chip": _chip(verdict),
             "bar": f"{len(maps)} maps × {repeats} runs. Bar: {bar}. The other counts are shown, "
             "not judged.",
-            "arms": [_name(a) for a in arms] + ["Qwen 4"],
+            "arms": names,
             "random": [a == "random" for a in arms] + [False],
             "table": table,
             "sum_label": f"Maps that need a fix ({n_runs} runs)",
             "sums": sums,
             "notes": notes,
+            "q_have": q_have,
             "entry": entry,
         }
 
@@ -340,14 +380,16 @@ class Page:
                 text = f"{verb}; {fa.met[QWEN]} of {fa.n} on all {maps} maps"
                 ref = [{"name": "Qwen 4 35B A3B (reference)", "k": k, "of": len(on), "text": text}]
         once = [x["name"] for x in items if x["k"] == 1]
-        note = (
-            "Qwen 4 35B A3B stays the smallest local model good enough."
-            if not passed
-            else f"{ov._join([x['name'] for x in passed])} pass the screening and get all the maps."
-        )
+        sentences = []
+        if passed:
+            names = ov._join([x["name"] for x in passed])
+            sentences.append(f"{names} pass the screening and get all the maps.")
+        elif ref and ref[0]["k"] >= SCREEN_PASS:
+            sentences.append("Qwen 4 35B A3B stays the smallest local model good enough.")
         if once:
             who = ov._join([f"{n}'s" for n in once])
-            note += f" {who} single success is too few to rule out chance."
+            sentences.append(f"{who} single success is too few to rule out chance.")
+        note = " ".join(sentences)
         n_runs = items[0]["of"] if items else 3
         return {
             "title": "Smaller local models fail the screening"
@@ -452,37 +494,34 @@ class Page:
         brun = ov._latest(self.by["bot-sanity"])
         cases = []
         for r in ov._vals(brun, "share_spawn_a"):
+            judged = [x for x in brun if x["case"] == r["case"] and x["passed"] is not None]
             cases.append(
                 {
                     "name": r["case"],
                     "v": r["value"],
-                    "planted": "outside" in (r["pass_bar"] or ""),
-                    "ok": r["passed"] is not False,
+                    "planted": any("outside" in (x["pass_bar"] or "") for x in judged),
+                    "ok": bool(judged) and all(x["passed"] for x in judged),
                 }
             )
+        band, conf = _band(brun)
         fair = [c for c in cases if not c["planted"]]
         planted = [c for c in cases if c["planted"]]
-        if failing and [x["n"] for x in failing] == [9]:
-            first = (
-                f"The {missed} failing case{'s are' if missed != 1 else ' is'} in rule 9 only: "
-                "one known row (a pocket at a lane's closed end), listed in the rules write-up."
-            )
-        elif failing:
-            nums = ov._join([str(x["n"]) for x in failing])
-            first = (
-                f"The {missed} failing cases are in rule{'s' if len(failing) > 1 else ''} {nums}."
-            )
+        if failing:
+            where = ov._join([f"rule {x['n']} ({RULE_NAMES.get(x['n'], '?')})" for x in failing])
+            first = f"{missed} of {total:,} rule cases fail, in {where}."
         else:
             first = "Every rule case passes."
         fair_ok = all(c["ok"] for c in fair)
         pl_ok = all(c["ok"] for c in planted)
+        green = f"{band[0]}–{band[1]} % band" if band else "band"
         second = (
-            "Every fair map lands in the green 45–55 % band"
+            f"Every fair map lands in the green {green}"
             if fair_ok
-            else "Not every fair map lands in the green 45–55 % band"
+            else f"Not every fair map lands in the green {green}"
         )
+        outside = f"its {conf} % interval outside the band" if conf else "outside the band"
         second += (
-            "; every planted map is caught, its 95 % interval outside the band."
+            f"; every planted map is caught, {outside}."
             if pl_ok
             else "; not every planted map is caught."
         )
@@ -498,6 +537,7 @@ class Page:
             f"{len(planted)} planted unfair maps.",
             "rules": rules,
             "bots": cases,
+            "band": band,
             "note": f"{first} {second}",
             "entry": entry,
             "bot_entry": bots,
@@ -587,8 +627,9 @@ class Page:
             note = f"The gap is clear: {found}. It is over twice its spread between runs."
         else:
             note = (
-                "Every gap is inside the spread between runs of the same arm, so memory shows no "
-                "clear effect either way. That is not proof of none."  # not-a-prompt: page text
+                "Requests and rounds: every gap is inside the spread between runs of the same "
+                "arm, so memory shows no clear effect on them. That is not proof of none. "
+                "Goal met and refusals are plain counts, not tested."  # not-a-prompt: page text
             )
         return {
             "chip": _chip(entry.verdict),
@@ -604,7 +645,7 @@ def _join_names(arms: list[str]) -> str:
     return ov._join([_name(a) for a in arms]) if arms else ""
 
 
-def _models_note(fa: ov.FixAgent, usd: dict[str, float | None]) -> str:
+def _models_note(fa: ov.FixAgent, usd: dict[str, float | None], gpu: str) -> str:
     models = fa.models
     if not models:
         return ""
@@ -625,7 +666,8 @@ def _models_note(fa: ov.FixAgent, usd: dict[str, float | None]) -> str:
         bits.append(line)
     for a in models:
         if a.startswith("qwen/"):
-            bits.append(f"{_name(a)} costs nothing in fees but needs a 24 GB GPU.")
+            need = f"needs a {gpu}" if gpu else "runs on a local machine"
+            bits.append(f"{_name(a)} costs nothing in fees but {need}.")
     dear = max(cloud, key=lambda a: usd[a] or 0, default="")
     others = [usd[a] for a in cloud if a != dear and usd[a]]
     if dear and others and usd[dear]:
@@ -640,45 +682,64 @@ def _models_note(fa: ov.FixAgent, usd: dict[str, float | None]) -> str:
     return " ".join(bits)
 
 
+def _hard_split(
+    names: list[str], use: list[int], fix_maps: list[str], table: list[dict]
+) -> tuple[int, int, int, list[str], dict[str, int]] | None:
+    """On the first hard map: top and lowest goal-met count, runs, the top names, the others."""
+    hard = [t for t in table if t["map"] in fix_maps and t["map"].startswith("hard-")]
+    if not hard or not use:
+        return None
+    cells = {names[i]: hard[0]["cells"][i] for i in use}
+    top = max(c["k"] for c in cells.values())
+    low = min(c["k"] for c in cells.values())
+    winners = [n for n, c in cells.items() if c["k"] == top]
+    rest = {n: c["k"] for n, c in cells.items() if c["k"] != top}
+    return top, low, next(iter(cells.values()))["of"], winners, rest
+
+
+def _hard_lead(names: list[str], use: list[int], fix_maps: list[str], table: list[dict]) -> str:
+    """The title's tail when one model alone leads on the hard map."""
+    split = _hard_split(names, use, fix_maps, table)
+    if not split or not split[0] or len(split[3]) != 1:
+        return ""
+    winner, rest = split[3][0], split[4]
+    if any(rest.values()):
+        return f", {winner} fixes the hard map most often"
+    return f", only {winner} fixes the hard map"
+
+
 def _edge_notes(
-    arms: list[str],
-    maps: list[str],
+    names: list[str],
+    use: list[int],
+    rnd: int | None,
     fix_maps: list[str],
     table: list[dict],
-    sums: list,
-    n_runs: int,
+    repeats: int,
+    qwen_line: str,
 ) -> list[str]:
-    cloud = [i for i, a in enumerate(arms) if a != "random"]
-    rnd = arms.index("random") if "random" in arms else None
+    """Notes on the edge table; `use` lists the columns that count (Qwen once it is complete)."""
     by_map = {t["map"]: t["cells"] for t in table}
     notes = []
     mid = [m for m in fix_maps if m.startswith(("two-", "walls-"))]
-    if mid and cloud and rnd is not None:
+    if mid and use and rnd is not None:
         spread = max(
-            max(by_map[m][i]["k"] for i in cloud) - min(by_map[m][i]["k"] for i in cloud)
-            for m in mid
+            max(by_map[m][i]["k"] for i in use) - min(by_map[m][i]["k"] for i in use) for m in mid
         )
         beat = all(
-            sum(by_map[m][i]["k"] for m in mid) > sum(by_map[m][rnd]["k"] for m in mid)
-            for i in cloud
+            sum(by_map[m][i]["k"] for m in mid) > sum(by_map[m][rnd]["k"] for m in mid) for i in use
         )
         notes.append(
             "On two-problem and wall-only maps the models "
             + (
-                "tie, never more than one run apart (3 runs a map can't separate them)"
+                f"tie, never more than one run apart ({repeats} runs a map can't separate them)"
                 if spread <= 1
                 else f"differ by up to {spread} runs a map"
             )
             + (", and all beat random." if beat else ", and not all beat random.")
         )
-    hard = [m for m in fix_maps if m.startswith("hard-")]
-    if hard and cloud:
-        cells = {_name(arms[i]): by_map[hard[0]][i] for i in cloud}
-        top = max(c["k"] for c in cells.values())
-        low = min(c["k"] for c in cells.values())
-        of = next(iter(cells.values()))["of"]
-        winners = [n for n, c in cells.items() if c["k"] == top]
-        rest = {n: c["k"] for n, c in cells.items() if c["k"] != top}
+    split = _hard_split(names, use, fix_maps, table)
+    if split:
+        top, low, of, winners, rest = split
         if top - low >= 2:
             same = len(set(rest.values())) == 1
             tail = (
@@ -692,12 +753,12 @@ def _edge_notes(
             )
         else:
             notes.append(f"The hard map shows no gap between the models ({of} runs, one map).")
-    if any(m.startswith("too-small-box") for m in maps):
+    if any(t["map"].startswith("too-small-box") for t in table):
         notes.append(
             "The too-small box needs a bigger map, which the rounds can't make. It sits outside "
             "the score."
         )
-    notes.append(f"Qwen 4 (local): {sums[-1]} of {n_runs} runs on the maps that need a fix.")
+    notes.append(qwen_line)
     return notes
 
 
@@ -740,7 +801,7 @@ def build_data(rows: list[Row]) -> Data:
         ("memory", memory),
     ):
         data[key] = _plain(part)
-    data["qwen_pending"] = bool(edge and PLACEHOLDER in json.dumps(edge["sums"]))
+    data["qwen_pending"] = bool(edge and not edge["q_have"])
     return data
 
 
@@ -789,7 +850,9 @@ def _figs(fix: Data | None, sketch: Data | None, rules: Data | None, safety: Dat
         figs.append({"b": sketch["reach"], "t": f"sketches reach a map; wall F1 {wall}"})
     if rules:
         ok, total = rules["bots_ok"], rules["bots_total"]
-        tail = ": fair ones near 50 %, planted ones caught" if ok == total else ""
+        band = rules["band"]
+        mid = f"fair ones near {sum(band) / 2:g} %" if band else "fair ones in the band"
+        tail = f": {mid}, planted ones caught" if ok == total else ""
         figs.append({"b": _of(ok, total), "t": f"bot sanity maps right{tail}"})
     if safety:
         figs.append(
@@ -861,7 +924,7 @@ def _scoreboard(
         goal = rows_m[0] if rows_m else ["", "", ""]
         same = goal[1] == goal[2]
         result = (
-            f"{goal[1]} either way; gaps inside run spread"
+            f"{goal[1]} either way; requests and rounds inside run spread"
             if same and fm.verdict != "clear effect"
             else f"{goal[1]} with memory, {goal[2]} without"
         )

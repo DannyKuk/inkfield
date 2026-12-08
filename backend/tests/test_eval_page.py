@@ -46,10 +46,21 @@ def row(
     return {**base, **kw}
 
 
-def edge_rows(run: str = "fix-agent-edge", date: str = "2026-12-07") -> list[dict[str, Any]]:
-    """Random and Haiku on one fair map and the hard map, 3 runs each."""
+SOL = "openai/gpt-6.1-sol, round $0.5"
+HAIKU = "claude-haiku-5-5"
+EDGE_RUN = "fix-agent-2026-12-07-edge"
+GPU_HOST = "user PC, 24 GB GPU, via LM Link"
+
+
+def edge_rows(
+    run: str = "fix-agent-edge",
+    date: str = "2026-12-07",
+    hard: dict[str, int] | None = None,
+    mid: dict[str, int] | None = None,
+) -> list[dict[str, Any]]:
+    """Each arm on one fair map and the hard map (and a two-problem map if `mid`), 3 runs each."""
     out = []
-    for arm, hard in (("random", 0), ("claude-haiku-5-5", 2)):
+    for arm, hits in (hard or {"random": 0, HAIKU: 2}).items():
         for i in (1, 2, 3):
             out.append(
                 row(
@@ -62,11 +73,23 @@ def edge_rows(run: str = "fix-agent-edge", date: str = "2026-12-07") -> list[dic
                     run,
                     arm,
                     "goal_met",
-                    1 if i <= hard else 0,
+                    1 if i <= hits else 0,
                     f"hard-spawns-close#{i}",
                     date=date,
                 )
             )
+            if mid:
+                out.append(
+                    row(
+                        "fix-agent",
+                        run,
+                        arm,
+                        "goal_met",
+                        1 if i <= mid[arm] else 0,
+                        f"two-no-cover-a-sealed-room#{i}",
+                        date=date,
+                    )
+                )
         out.append(
             row(
                 "fix-agent",
@@ -83,13 +106,26 @@ def edge_rows(run: str = "fix-agent-edge", date: str = "2026-12-07") -> list[dic
     return out
 
 
-def qwen_rows(run: str, hits: int = 1) -> list[dict[str, Any]]:
+def qwen_rows(
+    run: str, hits: int = 1, repeats: int = 3, mid: int | None = None, fair: bool = True
+) -> list[dict[str, Any]]:
+    """Qwen's lines for the edge maps, as replayed rows with the model host in `machine`."""
     out = []
-    for i in (1, 2, 3):
-        out.append(row("fix-agent", run, QWEN, "goal_met_uncompared", 1, f"fair-01-lanes#{i}"))
-        out.append(
-            row("fix-agent", run, QWEN, "goal_met", 1 if i <= hits else 0, f"hard-spawns-close#{i}")
-        )
+    kw: dict[str, Any] = {"mode": "replay", "machine": GPU_HOST}
+    for i in range(1, repeats + 1):
+        if fair:
+            out.append(
+                row("fix-agent", run, QWEN, "goal_met_uncompared", 1, f"fair-01-lanes#{i}", **kw)
+            )
+        hit = 1 if i <= hits else 0
+        out.append(row("fix-agent", run, QWEN, "goal_met", hit, f"hard-spawns-close#{i}", **kw))
+        if mid is not None:
+            hit = 1 if i <= mid else 0
+            out.append(
+                row(
+                    "fix-agent", run, QWEN, "goal_met", hit, f"two-no-cover-a-sealed-room#{i}", **kw
+                )
+            )
     return out
 
 
@@ -201,3 +237,205 @@ def test_log_text_cannot_break_out_of_the_page(tmp_path: Path) -> None:
     assert "alert(1)" in html
     assert "<script>alert" not in html and "</script><script" not in html
     assert html.count("<script>") == 1
+
+
+SOL_ALONE = {"random": 0, HAIKU: 0, SOL: 3}
+
+
+def test_qwen_rows_inside_the_edge_run_replace_qwenx() -> None:
+    rows = edge_rows(EDGE_RUN, hard=SOL_ALONE) + qwen_rows(EDGE_RUN, hits=1)
+    edge = Page(rows).edge_data()
+    assert edge
+    assert [(c["k"], c["of"]) for c in [t["cells"][-1] for t in edge["table"]]] == [(3, 3), (1, 3)]
+    assert edge["sums"] == [0, 0, 3, 1] and edge["q_have"]
+    assert PLACEHOLDER not in json.dumps(edge, default=str)
+
+
+def test_title_and_notes_speak_about_the_other_arms_while_qwen_is_qwenx() -> None:
+    edge = Page(edge_rows(EDGE_RUN, hard=SOL_ALONE)).edge_data()
+    assert edge and not edge["q_have"]
+    assert edge["title"].endswith("only Sol fixes the hard map")
+    assert any("Sol 3 of 3, the rest 0 of 3" in n for n in edge["notes"])
+    assert f"Qwen 4 (local): {PLACEHOLDER} of 3 runs" in edge["notes"][-1]
+
+
+def test_qwen_that_misses_the_hard_map_leaves_sol_alone_in_the_title() -> None:
+    rows = edge_rows(EDGE_RUN, hard=SOL_ALONE) + qwen_rows(EDGE_RUN, hits=0)
+    edge = Page(rows).edge_data()
+    assert edge
+    assert edge["title"].endswith("only Sol fixes the hard map")
+    assert any("Sol 3 of 3, the rest 0 of 3" in n for n in edge["notes"])
+
+
+def test_qwen_that_also_fixes_the_hard_map_is_not_left_out_of_the_winners() -> None:
+    rows = edge_rows(EDGE_RUN, hard=SOL_ALONE) + qwen_rows(EDGE_RUN, hits=3)
+    edge = Page(rows).edge_data()
+    assert edge
+    assert "only" not in edge["title"] and "hard map" not in edge["title"]
+    assert any("Sol and Qwen 4 3 of 3, the rest 0 of 3" in n for n in edge["notes"])
+
+
+def test_qwen_that_half_fixes_the_hard_map_is_named_in_the_notes() -> None:
+    rows = edge_rows(EDGE_RUN, hard=SOL_ALONE) + qwen_rows(EDGE_RUN, hits=1)
+    edge = Page(rows).edge_data()
+    assert edge
+    assert edge["title"].endswith("Sol fixes the hard map most often")
+    assert any("Haiku 5.5 0 of 3, Qwen 4 1 of 3" in n for n in edge["notes"])
+
+
+def test_qwen_far_from_the_others_breaks_the_tie_and_the_beat_random_note() -> None:
+    mid = {"random": 0, HAIKU: 2, SOL: 2}
+    base = edge_rows(EDGE_RUN, hard=SOL_ALONE, mid=mid)
+    without = Page(base).edge_data()
+    assert without and "tie, never more than one run apart (3 runs a map" in without["notes"][0]
+    assert without["notes"][0].endswith("and all beat random.")
+    edge = Page(base + qwen_rows(EDGE_RUN, hits=1, mid=0)).edge_data()
+    assert edge
+    assert "differ by up to 2 runs a map" in edge["notes"][0]
+    assert edge["notes"][0].endswith("and not all beat random.")
+
+
+def test_partial_qwen_repeats_do_not_read_as_complete() -> None:
+    rows = edge_rows(EDGE_RUN, hard=SOL_ALONE) + qwen_rows(EDGE_RUN, hits=3, repeats=2)
+    edge = Page(rows).edge_data()
+    assert edge and not edge["q_have"]
+    assert [t["cells"][-1]["k"] for t in edge["table"]] == [PLACEHOLDER, PLACEHOLDER]
+    assert edge["sums"][-1] == PLACEHOLDER
+    assert edge["title"].endswith("only Sol fixes the hard map")
+    assert f"Qwen 4 (local): {PLACEHOLDER} of 3 runs" in edge["notes"][-1]
+    assert build_data(rows)["qwen_pending"] is True
+
+
+def test_qwen_with_one_complete_and_one_partial_map_shows_only_the_complete_one() -> None:
+    rows = edge_rows(EDGE_RUN, hard=SOL_ALONE) + [
+        r for r in qwen_rows(EDGE_RUN, hits=3) if "#3" not in r["case"] or "fair" in r["case"]
+    ]
+    edge = Page(rows).edge_data()
+    assert edge
+    assert [t["cells"][-1]["k"] for t in edge["table"]] == [3, PLACEHOLDER]
+
+
+def test_qwen_run_count_is_its_own_not_the_first_arms() -> None:
+    rows = edge_rows(EDGE_RUN, hard=SOL_ALONE) + qwen_rows(EDGE_RUN, hits=1, repeats=4)
+    edge = Page(rows).edge_data()
+    assert edge and edge["q_have"]
+    assert [c["of"] for c in [t["cells"][-1] for t in edge["table"]]] == [4, 4]
+    assert "Qwen 4 (local): 1 of 4 runs" in edge["notes"][-1]
+    assert edge["sum_label"].endswith("(3 runs)")
+
+
+def fix_rows(costs: dict[str, float], random_cost: float = 7.87, gpu: str = GPU_HOST) -> list[Any]:
+    """A comparison run on the eight maps: random and each model, with the bars' verdicts."""
+    out = []
+    for arm in ("random", *costs):
+        kw: dict[str, Any] = {"machine": gpu} if arm == QWEN else {}
+        for i in (1, 2, 3):
+            hit = 1 if arm != "random" or i == 1 else 0
+            out.append(row("fix-agent", "fix-1", arm, "goal_met", hit, f"paper#{i}", **kw))
+    for arm, cost in costs.items():
+        kw = {"machine": gpu} if arm == QWEN else {}
+        out.append(row("fix-agent", "fix-1", arm, "goal_met_gap_pooled", 0.5, passed=True, **kw))
+        ok = cost <= random_cost
+        out.append(row("fix-agent", "fix-1", arm, "mean_change_cost_shared", cost, passed=ok, **kw))
+    out.append(row("fix-agent", "fix-1", "random", "mean_change_cost_shared_random", random_cost))
+    return [{**r, "command": "cd backend && uv run python -m tests.eval_fix_agent"} for r in out]
+
+
+def test_fix_chip_is_amber_only_when_every_miss_is_a_cost_tie() -> None:
+    fix = Page(fix_rows({"openai/gpt-6-luna": 7.91, HAIKU: 7.0})).fix_data()
+    assert fix
+    assert fix["chip"] == {"cls": "near", "text": "pass · Luna's cost 0.04 over"}
+    both = Page(fix_rows({"openai/gpt-6-luna": 7.91, HAIKU: 7.92})).fix_data()
+    assert both
+    assert both["chip"]["text"] == "pass · Luna's cost 0.04 and Haiku 5.5's cost 0.05 over"
+
+
+def test_fix_chip_fails_and_names_every_arm_over_the_tie_threshold() -> None:
+    fix = Page(fix_rows({"openai/gpt-6-luna": 7.91, HAIKU: 8.5})).fix_data()
+    assert fix
+    assert fix["chip"]["cls"] == "fail"
+    assert "Haiku 5.5: fails cost by 0.63" in fix["chip"]["text"]
+    assert "Luna: fails cost by 0.04" in fix["chip"]["text"]
+    ok = Page(fix_rows({HAIKU: 7.0})).fix_data()
+    assert ok and ok["chip"]["cls"] == "pass"
+
+
+def test_the_local_gpu_comes_from_the_log() -> None:
+    fix = Page(fix_rows({QWEN: 7.0, HAIKU: 7.0}, gpu="user PC, 32 GB GPU, via LM Link")).fix_data()
+    assert fix
+    assert "local, 32 GB GPU" in [a["sub"] for a in fix["arms"]]
+    assert "needs a 32 GB GPU" in fix["models_note"]
+    plain = Page(fix_rows({QWEN: 7.0, HAIKU: 7.0}, gpu="user PC")).fix_data()
+    assert plain
+    assert "local" in [a["sub"] for a in plain["arms"]]
+    assert "GB" not in plain["models_note"]
+
+
+def rules_rows(failed: int = 2, share_ok: bool = True) -> list[Any]:
+    bar = "every case passes"
+    out = [
+        row("rule-cases", "r-1", "rules", "cases_total", 12, "rule-9", pass_bar=bar),
+        row("rule-cases", "r-1", "rules", "cases_passed", 12 - failed, "rule-9", passed=not failed),
+        row("rule-cases", "r-1", "rules", "cases_total", 4, "rule-4", pass_bar=bar),
+        row("rule-cases", "r-1", "rules", "cases_passed", 4, "rule-4", passed=True),
+    ]
+    fair = "all three shares within 40-60 %"
+    planted = "90 % interval of the spawn A side's share outside 40-60 %"
+    for case, pass_bar, laid_out in (("fair-map", fair, share_ok), ("planted-map", planted, True)):
+        for metric, ok in (("share_spawn_a", True), ("share_as_laid_out", laid_out)):
+            out.append(
+                row("bot-sanity", "b-1", "bots", metric, 50, case, pass_bar=pass_bar, passed=ok)
+            )
+    return out
+
+
+def test_rule_note_is_built_from_the_log_and_the_band_from_the_bot_rows() -> None:
+    data = Page(rules_rows()).rules_data()
+    assert data
+    note = data["note"]
+    assert "2 of 16 rule cases fail, in rule 9 (passages wide enough)" in note
+    assert "pocket" not in note and "known row" not in note
+    assert "green 40–60 % band" in note and "its 90 % interval outside the band" in note
+    assert data["band"] == [40, 60]
+    clean = Page(rules_rows(failed=0)).rules_data()
+    assert clean and "Every rule case passes." in clean["note"]
+
+
+def test_a_bot_map_is_right_only_when_every_judged_row_passes() -> None:
+    data = Page(rules_rows(share_ok=False)).rules_data()
+    assert data
+    fair = next(b for b in data["bots"] if b["name"] == "fair-map")
+    assert fair["ok"] is False and data["bots_ok"] == 1 and data["bots_total"] == 2
+    assert "Not every fair map lands" in data["note"]
+
+
+def test_the_page_draws_the_band_from_data() -> None:
+    assert "left:45%;width:10%" not in (EVALS_DIR / OUT_FILE).read_text(encoding="utf-8")
+    data = build_data(read_results())
+    assert data["rules"]["band"] == [45, 55]
+    assert "45–55 % band" in data["rules"]["note"] and "95 % interval" in data["rules"]["note"]
+
+
+def screening_rows(with_qwen: bool) -> list[Any]:
+    out = [
+        row("fix-agent", "fix-screening", "zai-org/glm-4.7-flash@low", "goal_met", 0, f"paper#{i}")
+        for i in (1, 2, 3)
+    ]
+    return out + fix_rows({HAIKU: 7.0, QWEN: 7.0} if with_qwen else {HAIKU: 7.0})
+
+
+def test_the_local_note_names_qwen_only_when_its_reference_row_passes() -> None:
+    with_qwen = Page(screening_rows(True)).local_data()
+    assert with_qwen
+    assert "Qwen 4 35B A3B stays the smallest local model good enough." in with_qwen["note"]
+    without = Page(screening_rows(False)).local_data()
+    assert without
+    assert "Qwen 4 35B A3B" not in without["note"]
+
+
+def test_the_memory_note_claims_spread_only_for_requests_and_rounds() -> None:
+    data = build_data(read_results())
+    note = data["memory"]["note"]
+    assert note.startswith("Requests and rounds:")
+    assert "Goal met and refusals are plain counts, not tested" in note
+    assert "requests and rounds inside run spread" in data["score"][-1][1]

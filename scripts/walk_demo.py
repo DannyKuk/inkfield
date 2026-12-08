@@ -105,13 +105,15 @@ def extras(page: Page, base: str, out: Path | None) -> None:
     if out:
         shoot(page, out, "watch-a-round")
     page.keyboard.press("Escape")
+    page.goto("about:blank")  # a new hash alone does not load the page again
     page.goto(f"{base}/runs/paper#i=2")
     dialog = page.get_by_role("dialog")
     expect(dialog.get_by_role("button", name="Send answer")).to_be_visible(timeout=20000)
     dialog.get_by_role("group", name="Demo steps").get_by_role("button", name="Back").click()
     expect(bar(page)).to_contain_text("step 2 of")
+    page.goto("about:blank")
     page.goto(f"{base}/runs/paper#p=option_1&i=14")
-    expect(page.get_by_text("The end of this path")).to_be_visible(timeout=20000)
+    expect(page.get_by_text("The end of this path", exact=True)).to_be_visible(timeout=20000)
     page.get_by_role("region", name="3D model").get_by_role("button", name="Desert").click()
     page.wait_for_timeout(3000)
 

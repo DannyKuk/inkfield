@@ -84,7 +84,7 @@ def test_demo_compose_publishes_no_port_and_limits_memory() -> None:
         assert "env_file" not in service  # no .env is read, none is baked in
         assert service["mem_limit"].endswith("m"), f"{name} has no memory limit"
     limits = [int(s["mem_limit"].removesuffix("m")) for s in services.values()]
-    assert sum(limits) <= 600
+    assert sum(limits) <= 500
 
 
 def test_demo_frontend_gets_the_public_api_address_as_a_build_arg() -> None:
@@ -94,6 +94,15 @@ def test_demo_frontend_gets_the_public_api_address_as_a_build_arg() -> None:
     assert "ARG NEXT_PUBLIC_API_URL" in text and "NEXT_PUBLIC_DEMO=on" in text
     assert "--max-old-space-size=1024" in text  # the build's heap is capped
     assert not re.search(r"^COPY .*\.env", text, flags=re.M)
+
+
+def test_demo_frontend_heap_is_well_under_its_container_limit() -> None:
+    limit = int(_compose("docker-compose.demo.yml")["services"]["frontend"]["mem_limit"][:-1])
+    text = (ROOT / "frontend" / "Dockerfile.demo").read_text()
+    runtime = text.split("\nFROM ")[-1]
+    heap = int(re.search(r"max-old-space-size=(\d+)", runtime)[1])
+    assert heap <= limit * 0.75  # Node also holds buffers and code outside the heap
+    assert 'CMD ["node_modules/.bin/next"' in runtime  # not through npm, which holds 65 MiB
 
 
 def test_the_local_demo_override_binds_loopback_only() -> None:

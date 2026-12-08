@@ -18,8 +18,8 @@ services:
       CORS_ORIGINS: ${PUBLIC_APP_URL:-http://localhost:3000}
     expose:
       - "8000"
-    mem_limit: 384m
-    memswap_limit: 384m
+    mem_limit: 352m
+    memswap_limit: 352m
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health')"]
       interval: 10s
@@ -36,8 +36,8 @@ services:
     restart: unless-stopped
     expose:
       - "3000"
-    mem_limit: 192m
-    memswap_limit: 192m
+    mem_limit: 144m
+    memswap_limit: 144m
     depends_on:
       backend:
         condition: service_healthy

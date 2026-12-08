@@ -6,7 +6,8 @@ from pathlib import Path
 from typing import Any
 
 from app.agent.fix_contract import RETRY, Phase, fix_progress
-from app.fixes.actions import ActionRefused, apply_actions, parse_actions
+from app.fixes import suggestion
+from app.fixes.actions import EXTRA_ROUNDS, ActionRefused, apply_actions, parse_actions
 from app.fixes.outcome import outcome_of
 from app.fixes.steps import asking_line, bots_line
 from app.fixes.validate import check_spots
@@ -21,6 +22,12 @@ UNFAIR_ROUNDS = 4  # the sample playtest is unfair through the last round, then 
 
 def _fixture(name: str) -> Any:
     return json.loads((FIXTURES / "pipeline" / f"{name}.json").read_text())
+
+
+def _round_fixture(round_no: int) -> dict[str, Any]:
+    """A round's sample cards; an extra round (cover and walls) shows round 3's covers."""
+    rounds = _fixture("fix-options")["rounds"]
+    return rounds.get(str(round_no)) or {"options": rounds["3"]["options"]}
 
 
 def sample_layout(name: str) -> dict[str, Any]:
@@ -92,7 +99,7 @@ def fix_options(
     spot checks refuse. `asked`: the map the `outside` questions were asked on."""
     on = Layout.model_validate(layout if asked is None else asked)
     options = []
-    for option in _fixture("fix-options")["rounds"][str(round_no)]["options"]:
+    for option in _round_fixture(round_no)["options"]:
         actions = [_scaled(a, layout) for a in option["actions"]]
         if (after := _checked(round_no, layout, actions, on)) is not None:
             options.append({**option, "actions": actions, "before": layout, "after": after})
@@ -116,7 +123,11 @@ def fix_round(
 ) -> dict[str, Any]:
     """What `propose_fixes` leaves for `approve`; `retries` is the earlier tries of this round."""
     outcome = outcome_of(check, playtest, round_no - 1)
-    fixture = _fixture("fix-options")["rounds"][str(round_no)]
+    escalation, details, failing = outcome.summary, outcome.message, outcome.failing_ids
+    rule8 = next((r for r in check["rules"] if r["id"] == suggestion.AIM_RULE), None)
+    if round_no in EXTRA_ROUNDS and rule8:
+        (escalation, details), failing = suggestion.escalation(rule8), [suggestion.AIM_RULE]
+    fixture = _round_fixture(round_no)
     problem = fixture.get("problem")
     if retries >= fixture.get("problem_tries", retries + 1):
         problem = None
@@ -127,9 +138,9 @@ def fix_round(
         "options": options,
         "problem": problem,
         **({"question": SAMPLE_FAILED, "sample": SAMPLE_NOTE} if problem == "failed" else {}),
-        "escalation": outcome.summary,
-        "escalation_details": outcome.message,
-        "failing": outcome.failing_ids,
+        "escalation": escalation,
+        "escalation_details": details,
+        "failing": failing,
         **({k: fixture[k] for k in ("tried", "tried_more") if k in fixture} if problem else {}),
     }
 

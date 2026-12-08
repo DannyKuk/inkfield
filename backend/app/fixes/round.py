@@ -1,17 +1,19 @@
 """One fix round: up to two proposer calls, the bots on every option, then the re-tested cards."""
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from app.agent.fix_contract import MAX_OPTIONS, MIN_OPTIONS, Problem, fix_progress
 from app.agent.playtest_stage import is_fair
+from app.fixes import suggestion
+from app.fixes.actions import EXTRA_ROUNDS
 from app.fixes.answer import Proposal, RoundLimits
 from app.fixes.cards import card, distinct, label, rules_of, trimmed
 from app.fixes.describe import _action as action_text
 from app.fixes.gap_cover import FILL_ROUND, fillers
 from app.fixes.memo import CallMemo
-from app.fixes.outcome import LAST_ROUND, Outcome, outcome_from_rules
+from app.fixes.outcome import LAST_ROUND, FailingRule, Outcome, outcome_from_rules
 from app.fixes.propose import ROUND_BUDGET_USD, LlmFor, Proposed, propose, round_spent, round_tag
 from app.fixes.random_proposer import call_seed, draw_call
 from app.fixes.rank import ROUNDS_PER_SIDE, BotProgress, BotRound, Option
@@ -49,6 +51,7 @@ class FixRound:
     stopped: str | None = None  # why a call ended without an answer
     tried: list[dict[str, str]] = field(default_factory=list)  # the agent's ideas that made no card
     tried_more: int = 0  # ideas past the listed ones
+    question: str | None = None  # replaces the question's default words
 
     @property
     def cost_usd(self) -> float:
@@ -64,6 +67,7 @@ class FixRound:
             "failing": self.outcome.failing_ids,
             "tried": self.tried,
             "tried_more": self.tried_more,
+            **({"question": self.question} if self.question else {}),
         }
 
 
@@ -128,6 +132,15 @@ def run_fix_round(
         asked = Layout.model_validate(asked)
     rules = [RuleResult(**r) for r in check_report["rules"]] if check_report else check(before)
     outcome = outcome_from_rules(rules, playtest, round_no - 1)
+    aim, aim_text = None, ""
+    if round_no in EXTRA_ROUNDS:  # the goal is met: the round aims at rule 8 and must keep the goal
+        rule8 = next(r for r in rules if r.id == suggestion.AIM_RULE)
+        line, details = suggestion.escalation(rule8.to_dict())
+        aimed = FailingRule(
+            rule8.id, rule8.name, rule8.value, rule8.threshold, rule8.unit, rule8.explanation
+        )
+        outcome = replace(outcome, failing_rules=[aimed], summary=line, message=details)
+        aim, aim_text = suggestion.Aim(before, rules), suggestion.round_aim(rule8.to_dict())
 
     def emit(phase: str, progress: float, line: str | None = None, **where: int) -> None:
         if on_event:
@@ -175,6 +188,7 @@ def run_fix_round(
         rounds_per_side=rounds_per_side,
         workers=workers,
         asked=asked,
+        aim=aim,
     ) as bots:
         bots.warm()
         # code's own fillers play first: one that keeps the goal on its re-test saves the agent
@@ -219,6 +233,7 @@ def run_fix_round(
                 pass_no=pass_no,
                 asked=asked,
                 past_fixes=past_fixes,
+                aim=aim_text,
                 on_step=agent_step(_IDEAS[n]),
             )
             if memo and draw_seed is None and got.stopped is None:  # a stopped call is asked again
@@ -258,6 +273,9 @@ def run_fix_round(
         card(i, o, before, failing_now, rules, playtest, round_no < LAST_ROUND)
         for i, o in enumerate(offered, 1)
     ]
+    if aim:  # code's sentence with both of rule 8's numbers; a kept card breaks no rule
+        for c, o in zip(cards, offered, strict=True):
+            c["reason"] = aim.sentence(o.layout, rules_of(o))
     shown = len(cards) >= MIN_OPTIONS
     tries, more = listed(
         reasoned(before, slots, bots, {o.proposal for o in offered}, {o.proposal for o in best})
@@ -285,4 +303,5 @@ def run_fix_round(
         stopped=stopped,
         tried=tries,
         tried_more=more,
+        question=suggestion.NO_CARD if aim and problem == "no_safe_change" else None,
     )

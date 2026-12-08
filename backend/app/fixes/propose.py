@@ -129,6 +129,7 @@ def propose(
     pass_no: int = 0,
     asked: Layout | None = None,
     past_fixes: Sequence[str] = (),
+    aim: str = "",
     on_step: OnStep | None = None,
 ) -> Proposed:
     """One proposer call; model output and failed requests come back as notes or `stopped`.
@@ -136,8 +137,9 @@ def propose(
     `check`, `playtest`, `earlier` as `describe_map` takes them; `refused`: the round's refusals;
     `try_no`: the retries of the round so far, whose spend `budget_usd` counts alone (per pass:
     `pass_no` is the edits saved so far); `past_fixes`: the memory's lines for the prompt;
-    `asked`: the map the `outside` questions were asked on; `on_step` gets a plain-words line
-    before each request and each tool call (it must not raise: the call is billed by then).
+    `aim`: an extra round's open suggestion; `asked`: the map the `outside` questions were asked
+    on; `on_step` gets a plain-words line before each request and each tool call (it must not
+    raise: the call is billed by then).
     """
     s = settings or get_settings()
     limits = limits or RoundLimits()
@@ -164,7 +166,7 @@ def propose(
         return result(stopped=_budget_reason(start, budget_usd))
     map_text = describe_map(layout, check, playtest, earlier)
     system, request, this_round = fix_round_prompt(
-        round_no, layout, map_text, limits, refused, past_fixes
+        round_no, layout, map_text, limits, refused, past_fixes, aim
     )
     messages: list[BaseMessage] = [
         SystemMessage(system),

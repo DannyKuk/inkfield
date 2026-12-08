@@ -99,7 +99,8 @@ async def _fix_run(layout, settings, may_start, say, memory) -> FixRun:
         say(steps[0].line())
         while run.question:
             ask = run.question
-            if ask["kind"] == "openings":  # the recorded runs keep the openings open
+            # the recorded runs keep the openings open and try no extra round
+            if ask["kind"] in ("openings", "suggestions"):
                 run = await runner.answer(run_id, ask["interrupt_id"], ask["skip"])
                 continue
             n, best = ask["round"], (ask["options"] or [None])[0]

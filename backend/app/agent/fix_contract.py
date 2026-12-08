@@ -5,15 +5,25 @@ from typing import Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.agent.state import MAX_FIX_ROUNDS
+from app.fixes import suggestion
+from app.fixes.actions import EXTRA_ROUNDS
 from app.layout import Layout
 
 ROUND_KINDS = ("spawns", "objective", "obstacles", "structure")
+EXTRA_KIND = "suggestions"  # an extra round once the goal is met, for an open suggestion
 SKIP = "skip"
 STOP = "stop"
 RETRY = "retry"
 MIN_OPTIONS, MAX_OPTIONS = 1, 3
+LAST_EXTRA = EXTRA_ROUNDS[-1]
 
-RoundKind = Literal["spawns", "objective", "obstacles", "structure"]
+RoundKind = Literal["spawns", "objective", "obstacles", "structure", "suggestions"]
+
+
+def round_kind(round_no: int) -> RoundKind:
+    return ROUND_KINDS[round_no - 1] if round_no <= MAX_FIX_ROUNDS else EXTRA_KIND  # type: ignore[return-value]
+
+
 Problem = Literal["no_safe_change", "failed"]  # the round has no cards: skip, or try again
 Phase = Literal["ideas", "testing", "retest"]
 
@@ -87,7 +97,7 @@ class FixRoundAsk(_Model):
     """What the run waits on at the end of a fix round (the API adds `interrupt_id`)."""
 
     kind: Literal["fix_round"]
-    round: int = Field(ge=1, le=MAX_FIX_ROUNDS)
+    round: int = Field(ge=1, le=LAST_EXTRA)  # 5 and 6: the extra rounds
     rounds: Literal[4]
     round_kind: RoundKind
     question: str
@@ -107,8 +117,8 @@ class FixRoundAsk(_Model):
 
     @model_validator(mode="after")
     def _fits_the_round(self) -> Self:
-        if self.round_kind != ROUND_KINDS[self.round - 1]:
-            raise ValueError(f"round {self.round} is {ROUND_KINDS[self.round - 1]}")
+        if self.round_kind != round_kind(self.round):
+            raise ValueError(f"round {self.round} is {round_kind(self.round)}")
         if self.problem:
             ok = not self.options
         else:
@@ -146,7 +156,7 @@ class FixProgress(_Model):
 
     stage: Literal["propose_fixes"]
     progress: float = Field(ge=0, le=1)
-    round: int = Field(ge=1, le=MAX_FIX_ROUNDS)
+    round: int = Field(ge=1, le=LAST_EXTRA)  # 5 and 6: the extra rounds
     rounds: Literal[4]
     round_kind: RoundKind
     phase: Phase
@@ -172,7 +182,7 @@ def fix_round_ask(round_no: int, found: dict[str, Any]) -> dict[str, Any]:
         kind="fix_round",
         round=round_no,
         rounds=MAX_FIX_ROUNDS,
-        round_kind=ROUND_KINDS[round_no - 1],
+        round_kind=round_kind(round_no),
         question=found.get("question") or _QUESTIONS[found["problem"]],
         escalation=found["escalation"],
         escalation_details=found.get("escalation_details", ""),
@@ -200,7 +210,7 @@ def fix_progress(
         progress=progress,
         round=round_no,
         rounds=MAX_FIX_ROUNDS,
-        round_kind=ROUND_KINDS[round_no - 1],
+        round_kind=round_kind(round_no),
         phase=phase,
         option=where.get("option"),
         options=where.get("options"),
@@ -225,6 +235,59 @@ def openings_ask(found: dict[str, Any]) -> dict[str, Any]:
         options=found["options"],
         lanes=found.get("lanes", []),
         today=found.get("today"),
+        skip=SKIP,
+        stop=None,
+        retry=None,
+    )
+    return ask.model_dump(mode="json")
+
+
+class OpenSuggestion(_Model):
+    """A failing suggested rule the question lists; rule 8 once per failing check."""
+
+    rule: int
+    name: str
+    text: str  # the first sentence of the rule's explanation
+    aimed: bool  # the extra round aims at it
+
+
+class TryOption(_Model):
+    id: Literal["try"]
+    label: str
+
+
+class SuggestionsAsk(_Model):
+    """Once the goal is met while rule 8 fails: try an extra round (`try`), or not (`skip`)."""
+
+    kind: Literal["suggestions"]
+    question: str
+    body: str
+    open: list[OpenSuggestion] = Field(min_length=1)
+    hint: str
+    extra: int = Field(ge=1, le=len(EXTRA_ROUNDS))  # the extra round this would be
+    extras: int  # at most this many per pass
+    failing: list[int]  # empty: the goal is met
+    problem: None
+    options: list[TryOption] = Field(min_length=1, max_length=1)
+    skip: Literal["skip"]
+    stop: None
+    retry: None
+
+
+def suggestions_ask(check_rules: list[dict[str, Any]], extra: int) -> dict[str, Any]:
+    """The question that offers extra round `extra` (1 or 2), from the check's rule results."""
+    listed = suggestion.open_rules(check_rules)
+    ask = SuggestionsAsk(
+        kind="suggestions",
+        question=suggestion.QUESTION,
+        body=suggestion.body(len({r["rule"] for r in listed})),
+        open=listed,
+        hint=suggestion.hint(last=extra == len(EXTRA_ROUNDS)),
+        extra=extra,
+        extras=len(EXTRA_ROUNDS),
+        failing=[],
+        problem=None,
+        options=[{"id": suggestion.TRY, "label": suggestion.TRY_LABEL}],
         skip=SKIP,
         stop=None,
         retry=None,

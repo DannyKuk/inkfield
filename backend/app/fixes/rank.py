@@ -18,6 +18,7 @@ from app.fixes.cost import change_cost
 from app.fixes.near import near_duplicate
 from app.fixes.outcome import goal_is_met, goal_misses
 from app.fixes.snap import RuleRuns, Snapped, Version, snap
+from app.fixes.suggestion import TIERS, Aim
 from app.fixes.validate import SpotRefused, check_change, validated
 from app.fixes.variants import candidates, variants
 from app.layout import Layout
@@ -223,8 +224,10 @@ class BotRound:
         rounds_per_side: int = ROUNDS_PER_SIDE,
         workers: int | None = None,
         asked: Layout | None = None,
+        aim: Aim | None = None,
     ):
         self.before = before
+        self.aim = aim  # an extra round's: its keep rule replaces the goal and "improves"
         self.asked = before if asked is None else asked  # where the `outside` questions were asked
         self.round_no = round_no
         self.before_results = before_results if before_results is not None else check(before)
@@ -294,8 +297,21 @@ class BotRound:
         return self.goal_met_from(0)
 
     def goal_met_from(self, proposal: int) -> bool:
-        """Did a proposal numbered `proposal` or later meet the goal on its first play?"""
-        return any(meets_goal(o) for o in self.options if o.proposal >= proposal)
+        """Did a proposal numbered `proposal` or later meet the goal (an extra round: its keep rule)
+        on its first play?"""
+        mine = [o for o in self.options if o.proposal >= proposal]
+        if self.aim:
+            return any(self._tier(o) < TIERS[None] for o in mine)
+        return any(meets_goal(o) for o in mine)
+
+    def _tier(self, option: Option, retest: bool = False) -> int:
+        """An extra round's order: options its keep rule takes that fix rule 8, then that make it
+        clearly better, then the rest; 0 for every option of a normal round."""
+        if self.aim is None:
+            return 0
+        rules = check(option.layout) if option.rules is None else option.rules
+        judged = self.aim.judge(option.layout, rules, option.failing, option.playtest, retest)
+        return TIERS[judged]
 
     @property
     def _first_seed(self) -> int:
@@ -437,7 +453,7 @@ class BotRound:
         return check_change(before, after, before_results, self.asked)
 
     def ranked(self) -> list[Option]:
-        return rank(self.options)
+        return sorted(rank(self.options), key=self._tier)  # stable: rank's order within a tier
 
     def best(self) -> list[Option]:
         """The best version of each proposal not yet re-tested, best first, at most `RETEST_BEST`,
@@ -468,6 +484,10 @@ class BotRound:
             replace(o, failing=failing, playtest=result)
             for o, (failing, result) in zip(best, played, strict=True)
         ]
+        if self.aim:
+            tiers = {id(o): self._tier(o, retest=True) for o in again}
+            kept = [o for o in again if tiers[id(o)] < TIERS[None]]
+            return sorted(rank(kept), key=lambda o: tiers[id(o)])
         return rank([o for o in again if improves(o, self.current_misses, self.current_gap)])
 
     def _play(

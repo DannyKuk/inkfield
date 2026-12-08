@@ -178,6 +178,10 @@ ROUND_KINDS: dict[int, tuple[str, ...]] = {
     3: ("add_cover", "move_cover", "resize_cover", "set_cover_height"),
     4: ("add_wall", "shorten_wall", "open_gap", "remove_cover", "remove_wall"),
 }
+NORMAL_ROUNDS = tuple(ROUND_KINDS)
+# Up to two extra rounds once the goal is met, for an open suggestion: cover and walls together.
+EXTRA_ROUNDS = (5, 6)
+ROUND_KINDS |= {n: ROUND_KINDS[3] + ROUND_KINDS[4] for n in EXTRA_ROUNDS}
 _MODELS: dict[str, type[_Action]] = {
     "move_spawn": MoveSpawn,
     "move_objective": MoveObjective,
@@ -191,7 +195,7 @@ _MODELS: dict[str, type[_Action]] = {
     "remove_cover": RemoveCover,
     "remove_wall": RemoveWall,
 }
-_KIND_ROUND = {kind: rnd for rnd, kinds in ROUND_KINDS.items() for kind in kinds}
+_KIND_ROUND = {kind: rnd for rnd in NORMAL_ROUNDS for kind in ROUND_KINDS[rnd]}
 _COVER_INDEX_ACTIONS = (MoveCover, ResizeCover, SetCoverHeight, RemoveCover)
 _WALL_INDEX_ACTIONS = (ShortenWall, OpenGap, RemoveWall)
 # Indices mean the input layout, so naming a wall or cover twice is a clash, not a second change.

@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, create_model
 
 from app.agent.playtest_stage import FAIR_BAND
 from app.fixes.actions import (
+    EXTRA_ROUNDS,
     MAX_ACTIONS,
     ROUND_KINDS,
     ActionRefused,
@@ -406,11 +407,13 @@ def fix_round_prompt(
     limits: RoundLimits,
     refused: Iterable[str] = (),
     past_fixes: Sequence[str] = (),
+    aim: str = "",
 ) -> tuple[str, str, str]:
     """(system, request, round) for one proposer call: the first two stay the same from round to
     round, `round` is what changes. `map_text` from `describe_map`, `refused` from
     `CheckedAnswer.refusals` of earlier calls in this round, `past_fixes` the memory's lines (none:
-    the prompt has no section for them)."""
+    the prompt has no section for them). An extra round has its own round section, with `aim`:
+    the open suggestion it aims at."""
     area, may = ROUNDS[round_no]
     names = _rule_names()
     notes = [one_line(n, NOTE_CHARS) for n in refused][-MAX_REFUSED:]
@@ -438,4 +441,20 @@ def fix_round_prompt(
         refused="\n".join(f"- {n}" for n in notes if n) or "none",
     )
     sections = prompt_sections(text)
-    return sections["system"], sections["request"], sections["round"]
+    this_round = sections["round"]
+    if round_no in EXTRA_ROUNDS:
+        better = _CONFIG["suggestions"]
+        this_round = (
+            load_prompt("fix_suggestion")
+            .render(
+                round=round_no,
+                aim=aim,
+                shorter_m=_g(better["shorter_m"]),
+                view_max_m=_g(better["view_max_m"]),
+                round_change=f"{area} ({may})",
+                actions="\n".join(_action_line(k) for k in ROUND_KINDS[round_no]),
+                refused="\n".join(f"- {n}" for n in notes if n) or "none",
+            )
+            .strip()
+        )
+    return sections["system"], sections["request"], this_round

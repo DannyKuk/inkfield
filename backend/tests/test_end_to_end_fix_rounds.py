@@ -53,18 +53,21 @@ def test_the_paper_sample_goes_through_the_fix_rounds_to_the_scene(client: TestC
     while run["status"] == "waiting":
         ask = run["question"]
         best = ask["options"][0]["id"] if ask["options"] else ask["skip"]
+        if ask["kind"] == "suggestions":  # no extra round for rule 8: none was recorded
+            best = ask["skip"]
         asked.append((ask.get("round", ask["kind"]), ask["problem"], best))
         body = {"interrupt_id": ask["interrupt_id"], "answer": best}
         assert client.post(f"/runs/{run['id']}/answer", json=body).status_code == 202
         run = settle(client, run["id"])
     assert run["status"] == "done", run["error"]
     # round 1 moves both spawns, round 2 moves X, round 3 adds a low cover and the goal is met.
-    # Then the Openings step offers its fences at once; approved, the rules and bots look at the
-    # map again and the scene is built
+    # Rule 8 still fails, so an extra round is offered: No. Then the Openings step offers its
+    # fences at once; approved, the rules and bots look at the map again and the scene is built
     assert asked == [
         (1, None, "option_1"),
         (2, None, "option_1"),
         (3, None, "option_1"),
+        ("suggestions", None, "skip"),
         ("openings", None, "fence_all"),
     ]
     approved = [(v["round"], v["option"], v["cost"]) for v in run["versions"]]

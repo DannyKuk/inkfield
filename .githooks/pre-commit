@@ -38,7 +38,6 @@ if grep -qiE '\.(heic|jpe?g)$' <<<"$staged"; then
 fi
 while IFS= read -r f; do
   [[ -f $f ]] || continue
-  [[ $f == docs/evals/results.jsonl ]] && continue # the eval log grows by design
   size=$(wc -c <"$f")
   if (( size > 5000000 )); then
     echo "pre-commit: $f is $((size / 1000000)) MB. Large outputs belong in out/ (ignored) or pr-assets." >&2; exit 1

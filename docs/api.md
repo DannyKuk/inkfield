@@ -37,7 +37,7 @@ Starting from an image takes png, jpg or heic up to 15 MB; a layout body up to 1
 | `id` | string | Run id (use it in URLs) |
 | `created`, `updated` | string | ISO 8601 time |
 | `status` | `queued`, `running`, `waiting`, `done`, `stalled`, `failed` | `waiting` = paused on `question`; `stalled` = a crash stopped it |
-| `stage` | string or null | Last finished stage: `read`, `check`, `playtest`, `propose_fixes`, `approve`, `apply`, `openings`, `approve_fence`, `apply_fence`, `scene`; while waiting, the stage that asks: `read_question` (reading a sketch), `approve` or `approve_fence` |
+| `stage` | string or null | Last finished stage: `read`, `check`, `playtest`, `propose_fixes`, `approve`, `apply`, `ask_suggestions`, `openings`, `approve_fence`, `apply_fence`, `scene`; while waiting, the stage that asks: `read_question` (reading a sketch), `approve`, `ask_suggestions` or `approve_fence` |
 | `cost_usd` | number | Model spend so far: every call on the run's ledger, also those of a stage that failed |
 | `error` | string or null | Set when `status` is `failed` |
 | `question` | Question or null | Set while `status` is `waiting` |
@@ -80,12 +80,12 @@ While reading an uploaded sketch the run can ask first: `round` is 0, the run's 
 
 ### Fix-round question
 
-At the end of each fix round the run waits on a question with `kind` `fix_round` (the run's `stage` is `approve`). Rounds: 1 spawns, 2 objective, 3 obstacles, 4 structure; each kind of change runs once, cheapest first ([rules](decisions/fix-rounds.md)). Nothing changes until the user answers. Besides `interrupt_id`, `round` (1 to 4), `question` and `skip`:
+At the end of each fix round the run waits on a question with `kind` `fix_round` (the run's `stage` is `approve`). Rounds: 1 spawns, 2 objective, 3 obstacles, 4 structure; each kind of change runs once, cheapest first ([rules](decisions/fix-rounds.md)). Nothing changes until the user answers. Besides `interrupt_id`, `round` (1 to 4; 5 and 6 are the [extra rounds](#extra-round-question)), `question` and `skip`:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `rounds` | number | How many rounds there are (4), for "round 2 of 4" |
-| `round_kind` | `spawns`, `objective`, `obstacles`, `structure` | The kind of change this round may make |
+| `rounds` | number | How many normal rounds there are (4), for "round 2 of 4"; a `round` above it is an extra round |
+| `round_kind` | `spawns`, `objective`, `obstacles`, `structure`, `suggestions` | The kind of change this round may make; `suggestions`: an extra round, cover and walls together, aimed at rule 8 (`failing` is `[8]`) |
 | `escalation` | string | One short line for the Alert above the cards, always set: which rules fail ("rules 3 and 12 still fail"), what was tried ("Moving spawns wasn't enough", or "The map misses the goal" before round 1) and what this round may change and cost |
 | `escalation_details` | string | The same line with the numbers behind each failing rule, shown on demand; empty on a question asked before it was added or on Openings |
 | `failing` | list of numbers | Ids of the rules that still fail before this round, for "Rules 2 and 5 still fail" and the tooltips; 12 is the bots' fairness goal |
@@ -116,9 +116,25 @@ Option (a card; every change is of the round's kind, [actions](decisions/fix-rou
 | `spawn_a_likely` | `[low, high]` or null | The likely range of `spawn_a_win_rate` over the map's 16 versions, X and the spawns nudged up to 0.5 m ([fix rounds](decisions/fix-rounds.md#x-and-the-spawns-spread-05-m-a-play-on-the-edge-says-borderline-647)); one that holds 45% or 55% makes a 4000-round re-test `borderline`. Null on a map that plays as drawn; older questions lack it |
 | `reason` | string | One plain sentence on why this change helps |
 
+### Extra-round question
+
+When the goal is met but rule 8 (No extreme sightlines) still fails, the run asks before the Openings step, with `kind` `suggestions` (the run's `stage` is `ask_suggestions`; [rule](decisions/suggestion-round.md)). At most twice a pass, and not again after a `skip`. Code writes every word; no model is called. Besides `interrupt_id`, `question` ("Try another fix round?") and `skip`:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `round` | number | The extra round a Yes runs: 5, then 6 |
+| `extra`, `extras` | numbers | That extra round's number (1 or 2) and the most a pass gets (2) |
+| `body` | string | The line above the list ("All must rules are fixed and the bots say fair, but a suggested rule is still open:") |
+| `open` | list | One `{rule, name, text, aimed}` per failing suggestion, rule 8 first and once per failing check; `text` the first sentence of its explanation, `aimed` false for a rule the round doesn't aim at |
+| `hint` | string | Time, cost and the warning that the round may find nothing; the second ask adds "This is the last extra round." |
+| `options` | list | One: `{id: "try", label: "Try another round"}` |
+| `failing` | list | Empty: the goal is met |
+
+`problem`, `stop` and `retry` are null. Answer `try` (the extra round runs and asks a `fix_round` question with `round` 5 or 6 and `round_kind` `suggestions`; with no card its `question` says no change fixed rule 8, and `skip` goes on) or `skip` (Openings and the scene, as without the question).
+
 ### Openings question
 
-After the fix rounds (the goal met, or round 4 done; not after `stop`) the run waits on a question with `kind` `openings` (the run's `stage` is `approve_fence`) when the outline has an open gap: a closing the map area closes, with ground called outside behind it. Each card is a low fence across one gap, widest first, at most 3: the same fields as a fix-round Option, with `actions` `[{"action": "add_fence", "a", "b"}]` (the closing) and `id` `fence_1`, `fence_2`, ... With two or more fences, a first card `fence_all` ("Fence all openings") has every fence, one action each (it may have more than 3), cost 3 per fence; answering it adds them all in one version, the rules and bots run again and the scene is built. `escalation` says in one line why a gap has no card (empty when each has one); `failing`, `lanes` and `today` as above; `problem`, `stop` and `retry` are null. Answer a card's `id` (the fence is added, the rules and bots run again, and the step comes back for the gaps left) or `skip` (the openings stay open, the scene is built). With no card the step asks nothing ([decision](decisions/fix-rounds.md#a-low-fence-across-an-opening-260)).
+After the fix rounds (the goal met, or round 4 done; not after `stop`) and any extra-round question, the run waits on a question with `kind` `openings` (the run's `stage` is `approve_fence`) when the outline has an open gap: a closing the map area closes, with ground called outside behind it. Each card is a low fence across one gap, widest first, at most 3: the same fields as a fix-round Option, with `actions` `[{"action": "add_fence", "a", "b"}]` (the closing) and `id` `fence_1`, `fence_2`, ... With two or more fences, a first card `fence_all` ("Fence all openings") has every fence, one action each (it may have more than 3), cost 3 per fence; answering it adds them all in one version, the rules and bots run again and the scene is built. `escalation` says in one line why a gap has no card (empty when each has one); `failing`, `lanes` and `today` as above; `problem`, `stop` and `retry` are null. Answer a card's `id` (the fence is added, the rules and bots run again, and the step comes back for the gaps left) or `skip` (the openings stay open, the scene is built). With no card the step asks nothing ([decision](decisions/fix-rounds.md#a-low-fence-across-an-opening-260)).
 
 | `answer` | When | What happens |
 |---|---|---|

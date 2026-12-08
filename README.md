@@ -12,6 +12,14 @@ flowchart LR
 
 ## How to run
 
+With Docker (nothing else to install; replay mode, no key and no model cost):
+
+```bash
+docker compose up                                     # app on :3000, API on :8000
+```
+
+On an Apple Silicon Mac the 3D build runs under emulation and is slower (about 25 s per theme). Or run it from source:
+
 ```bash
 cp .env.example .env                                  # add your OpenRouter key
 cd backend && uv sync && uv run uvicorn app.main:app --reload    # :8000

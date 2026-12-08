@@ -67,7 +67,7 @@ def test_the_paper_sample_goes_through_the_fix_rounds_to_the_scene(client: TestC
         (1, None, "option_1"),
         (2, None, "option_1"),
         (3, None, "option_1"),
-        ("suggestions", None, "skip"),
+        (5, None, "skip"),  # the question that offers extra round 5
         ("openings", None, "fence_all"),
     ]
     approved = [(v["round"], v["option"], v["cost"]) for v in run["versions"]]

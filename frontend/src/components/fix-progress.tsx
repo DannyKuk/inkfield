@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/sheet";
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
 import { useMinimised } from "@/lib/use-minimised";
-import { KIND_NAME, type FixPhase, type FixRoundView } from "@/lib/fix-progress";
+import { type FixPhase, type FixRoundView } from "@/lib/fix-progress";
+import { roundTitle } from "@/lib/fix-round";
 
 const PHASES: { key: FixPhase; name: string }[] = [
   { key: "ideas", name: "Ideas from the agent" },
@@ -60,9 +61,8 @@ export function FixProgress({
   onKeep: () => void;
 }) {
   const at = PHASES.findIndex((p) => p.key === view.phase);
-  const title = view.round
-    ? `Fix round ${view.round} of ${view.rounds}${view.kind ? `: ${KIND_NAME[view.kind]}` : ""}`
-    : "Fix round starting";
+  const title = view.round ? roundTitle(view.round, view.rounds ?? view.round, view.kind) : "Fix round starting";
+  const extra = view.round !== null && view.rounds !== null && view.round > view.rounds;
   const percent = Math.round(view.progress * 100);
   const [confirming, setConfirming] = useState(false);
   const [minimised, setMinimised] = useMinimised("fix-progress", runId);
@@ -130,7 +130,7 @@ export function FixProgress({
   return (
     <Sheet
       title={title}
-      meta={view.round !== null ? `${view.round - 1} of ${view.rounds} rounds done` : undefined}
+      meta={extra ? "the goal is met" : view.round !== null ? `${view.round - 1} of ${view.rounds} rounds done` : undefined}
       actions={toggle}
       className="w-full"
     >

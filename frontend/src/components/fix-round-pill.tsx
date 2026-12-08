@@ -1,7 +1,7 @@
 import type { RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import type { FixRoundQuestion, OpeningsQuestion } from "@/lib/api";
-import { ROUND_NAMES } from "@/lib/fix-round";
+import { roundTitle } from "@/lib/fix-round";
 
 /** What stays on the map while the round's dialog is hidden: the round, and a button to bring the options back. */
 export function FixRoundPill({
@@ -21,7 +21,7 @@ export function FixRoundPill({
   const title =
     question.kind === "openings"
       ? "Openings: fences for the map's edge"
-      : `Fix round ${question.round} of ${question.rounds}: ${ROUND_NAMES[question.round_kind] ?? question.round_kind}`;
+      : roundTitle(question.round, question.rounds, question.round_kind);
   const note = showing !== null ? `Showing option ${showing} on the map` : count > 0 ? `${count} ${count === 1 ? "option" : "options"}` : null;
   return (
     <section

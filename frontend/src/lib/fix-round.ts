@@ -61,7 +61,22 @@ export const ROUND_NAMES: Record<FixRoundKind, string> = {
   objective: "Objective",
   obstacles: "Obstacles",
   structure: "Structure",
+  suggestions: "Suggestions",
 };
+
+/** The normal fix rounds; rounds past them are the extra ones for an open suggestion. */
+export const NORMAL_ROUNDS = 4;
+
+/** "Fix round 2 of 4: Objective", or "Extra round 1: Suggestions" past the normal rounds. */
+export function roundTitle(round: number, rounds: number, kind?: FixRoundKind | null): string {
+  const name = kind ? `: ${ROUND_NAMES[kind] ?? kind}` : "";
+  return round > rounds ? `Extra round ${round - rounds}${name}` : `Fix round ${round} of ${rounds}${name}`;
+}
+
+/** The round's short label in the history: "Round 2", or "Extra 1". */
+export function roundLabel(round: number): string {
+  return round > NORMAL_ROUNDS ? `Extra ${round - NORMAL_ROUNDS}` : `Round ${round}`;
+}
 
 /** The bots' fairness goal is not a rule of the check, so its name lives here. */
 const GOAL_RULE = { id: 12, name: "Bots say fair" };

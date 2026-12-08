@@ -260,6 +260,7 @@ class SuggestionsAsk(_Model):
     """Once the goal is met while rule 8 fails: try an extra round (`try`), or not (`skip`)."""
 
     kind: Literal["suggestions"]
+    round: int  # the extra round a Yes runs: 5, then 6
     question: str
     body: str
     open: list[OpenSuggestion] = Field(min_length=1)
@@ -279,6 +280,7 @@ def suggestions_ask(check_rules: list[dict[str, Any]], extra: int) -> dict[str, 
     listed = suggestion.open_rules(check_rules)
     ask = SuggestionsAsk(
         kind="suggestions",
+        round=EXTRA_ROUNDS[extra - 1],
         question=suggestion.QUESTION,
         body=suggestion.body(len({r["rule"] for r in listed})),
         open=listed,

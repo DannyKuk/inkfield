@@ -143,3 +143,44 @@ test.each([
 ])("the card %s reads %s", (label, text) => {
   expect(allFenced(label)).toBe(text);
 });
+
+const offer = (round: number, open: number[]): RunEvent => ({
+  event: "question",
+  data: {
+    interrupt_id: `s${round}`,
+    round,
+    question: "Try another fix round?",
+    kind: "suggestions",
+    open: open.map((rule) => ({ rule, name: `Rule ${rule}`, text: "Open.", aimed: rule === 8 })),
+    options: [{ id: "try", label: "Try another round" }],
+    skip: "skip",
+  } as never,
+});
+
+test("a No to the extra round reads: suggestions left open", async () => {
+  stages = [row("ask_suggestions", 1, 1), row("openings", 1, 1), row("scene", 1, 1)];
+  versions = [{ version: 1, stage: "read", note: "as read" }];
+  render(<RoundHistory runId="r1" events={[offer(5, [8, 8, 11]), finished("ask_suggestions")]} />);
+  const list = await screen.findByRole("list", { name: "Rounds so far" });
+  const items = within(list).getAllByRole("listitem");
+  expect(items).toHaveLength(1);
+  expect(items[0]).toHaveTextContent("Suggestions left open: rules 8 and 11");
+  expect(items[0]).toHaveTextContent("no change");
+});
+
+test("a Yes adds no line of its own; the extra round's card reads as an extra round", async () => {
+  stages = [row("ask_suggestions", 1, 1), row("propose_fixes", 5, 1), row("approve", 5, 1), row("apply", 5, 2)];
+  const note = "Add a full cover 2 x 6 m, 5 m from X";
+  versions = [
+    { version: 1, stage: "read", note: "as read" },
+    { version: 2, stage: "apply", note, round: 5, option: "option_1", cost: 4 },
+  ];
+  const card = [{ id: "option_1", label: note, cost: 4 }];
+  const seen = [offer(5, [8]), finished("ask_suggestions"), ask(5, "suggestions", card), finished("approve"), finished("apply")];
+  render(<RoundHistory runId="r1" events={seen} />);
+  const list = await screen.findByRole("list", { name: "Rounds so far" });
+  const items = within(list).getAllByRole("listitem");
+  expect(items).toHaveLength(1);
+  expect(items[0]).toHaveTextContent(new RegExp("Extra 1.*Suggestions.*Add a full cover"));
+  expect(items[0]).toHaveTextContent("cost 4");
+});

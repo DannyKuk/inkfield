@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter } from "@/compon
 import { MARKERS, MarkerGlyph, WallLine } from "@/components/map-shapes";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import type { FixRoundQuestion, OpeningsQuestion, Question } from "@/lib/api";
+import type { FixRoundQuestion, OpeningsQuestion, Question, SuggestionsQuestion } from "@/lib/api";
 import type { ModelPreview } from "@/lib/card-preview";
 import {
   areaOf,
@@ -112,6 +112,8 @@ export function QuestionDialog({
           <OutsideForm key={question.interrupt_id} question={question} {...rest} />
         ) : kind === "writing" ? (
           <WritingForm key={question.interrupt_id} question={question} {...rest} />
+        ) : kind === "suggestions" ? (
+          <SuggestionsForm key={question.interrupt_id} question={question} {...rest} />
         ) : (
           <ChoiceForm key={question.interrupt_id} question={question} {...rest} />
         )}
@@ -690,6 +692,38 @@ function WritingForm({ question, sending, failed, onAnswer }: FormProps) {
 }
 
 // Any other question: one card per option and the "none of these" answer.
+const FIX = "Fix rounds · the run waits for you";
+
+/** The goal is met but a suggested rule is open: one more round for it, or the scene. */
+function SuggestionsForm({ question, sending, failed, onAnswer }: FormProps) {
+  const ask = question as SuggestionsQuestion;
+  const yes = ask.options[0];
+  return (
+    <>
+      <DialogHead eyebrow={FIX} title={ask.question} description={ask.body} />
+      <ul aria-label="Suggested rules still open" className="flex flex-col gap-2 text-sm">
+        {ask.open.map((item, i) => (
+          <li key={`${item.rule}.${i}`} data-rule={item.rule} className="border-l-2 border-dashed border-should pl-2.5">
+            <b className="font-mono text-should">{item.rule}</b> <b className="font-semibold">{item.name}</b>: {item.text}
+            {!item.aimed && <span className="text-muted-foreground"> (this round doesn&apos;t aim at it)</span>}
+          </li>
+        ))}
+      </ul>
+      <p className="text-sm text-muted-foreground">{ask.hint}</p>
+      <SendError failed={failed} />
+      <DialogFooter className="items-center">
+        <Button variant="outline" disabled={sending} onClick={() => onAnswer(ask.skip)}>
+          No, build the scene
+        </Button>
+        <Button disabled={sending || !yes} onClick={() => yes && onAnswer(yes.id)}>
+          {sending && <Sending />}
+          {yes?.label || "Try another round"}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
 function ChoiceForm({ question, sending, failed, onAnswer }: FormProps) {
   const stop = skipId(question);
   const [pick, setPick] = useState<string | null>(null);

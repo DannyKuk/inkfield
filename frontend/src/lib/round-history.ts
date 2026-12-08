@@ -1,6 +1,7 @@
-import { isFixRoundQuestion, type FixRoundKind, type FixRoundQuestion, type RunEvent, type RunStage, type RunVersion, type TriedIdea } from "@/lib/api";
+import { isFixRoundQuestion, isSuggestionsQuestion, type FixRoundKind, type FixRoundQuestion, type RunEvent, type RunStage, type RunVersion, type TriedIdea } from "@/lib/api";
 
-export type RoundOutcome = "approved" | "skipped" | "stopped";
+/** `left_open`: the user said No to an extra round for the open suggestions. */
+export type RoundOutcome = "approved" | "skipped" | "stopped" | "left_open";
 
 /** The Openings card that fences every opening at once. */
 export const FENCE_ALL = "fence_all";
@@ -9,6 +10,12 @@ export const FENCE_ALL = "fence_all";
 export function allFenced(label: string | null): string {
   const some = label?.match(/^Fence (\d+) of the (\d+) openings$/);
   return some ? `${some[1]} of ${some[2]} fenced` : "all fenced";
+}
+
+/** "rule 8", "rules 8 and 11". */
+export function rulesText(ids: readonly number[]): string {
+  if (ids.length <= 1) return ids.length ? `rule ${ids[0]}` : "rules";
+  return `rules ${ids.slice(0, -1).join(", ")} and ${ids[ids.length - 1]}`;
 }
 
 export interface RoundEntry {
@@ -26,6 +33,8 @@ export interface RoundEntry {
   version: number | null;
   /** The Openings step after the rounds: a low fence approved, or the openings kept open. */
   openings?: true;
+  /** The suggested rules left open when the user said No to an extra round. */
+  leftOpen?: number[];
   /** The ideas the round tried that made no card; only when it kept any. */
   tried?: TriedIdea[];
   triedMore?: number;
@@ -43,13 +52,28 @@ export function roundHistory(
 ): RoundEntry[] {
   // A retried round asks again: the newest question of a round is the one that was answered.
   const asked = new Map<number, FixRoundQuestion>();
+  const offers: { round: number; open: number[] }[] = []; // the extra-round questions, in order
   for (const event of events) {
     const question = event.event === "question" ? fixQuestion(event.data) : null;
     if (question) asked.set(question.round, question);
+    if (event.event === "question" && isSuggestionsQuestion(event.data)) {
+      offers.push({ round: event.data.round, open: [...new Set(event.data.open.map((o) => o.rule))] });
+    }
   }
+  let offered = 0;
 
   const entries: RoundEntry[] = [];
   stages.forEach((row, i) => {
+    if (row.stage === "ask_suggestions" && row.outcome === "done") {
+      const offer = offers[offered++];
+      const next = stages.slice(i + 1).find((s) => s.outcome === "done");
+      if (next && next.stage !== "propose_fixes") {
+        const round = offer?.round ?? row.round ?? 0;
+        const empty = { label: null, option: null, cost: null, version: null };
+        entries.push({ round, kind: "suggestions", outcome: "left_open", leftOpen: offer?.open ?? [], ...empty });
+      }
+      return;
+    }
     const openings = row.stage === "approve_fence";
     if ((row.stage !== "approve" && !openings) || row.outcome !== "done" || row.round === null) return;
     // A cancelled or failed row repeats the old layout version and its stage runs again.

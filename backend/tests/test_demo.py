@@ -1,6 +1,7 @@
 """Demo mode: every write is refused, the shipped saved runs open, nothing personal is in them."""
 
 import json
+import re
 import shutil
 import sqlite3
 from collections.abc import Iterator
@@ -14,6 +15,11 @@ from app.main import create_app
 from app.settings import Settings
 
 SEED = Path(__file__).resolve().parents[2] / "demo" / "seed"
+# Any absolute path of a machine: temp and home folders, drive letters (a bare "X:\" is in images).
+HOST_PATH = re.compile(
+    rb"/(?:private|var/folders|tmp|Users|home|Volumes)/"
+    rb"|(?<![A-Za-z0-9])[A-Za-z]:\\(?:Users|Documents|Windows|Temp|Program)"
+)
 ORIGIN = "https://demo.example"
 READS = {"GET", "HEAD", "OPTIONS"}
 KNOWN_WRITES = {
@@ -126,6 +132,5 @@ def test_the_shipped_runs_are_clean() -> None:
         rows = db.execute("select id, status from runs").fetchall()
     assert sorted(rows) == sorted((i, "done") for i in ids)  # nothing else, no failed run
     for path in (p for p in SEED.rglob("*") if p.is_file()):
-        data = path.read_bytes()
-        for private in (b"/Users/", b"/home/", b"C:\\Users"):
-            assert private not in data, f"{path.relative_to(SEED)} holds {private!r}"
+        found = HOST_PATH.search(path.read_bytes())
+        assert not found, f"{path.relative_to(SEED)} holds a host path at byte {found.start()}"

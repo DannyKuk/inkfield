@@ -1,16 +1,11 @@
 [
   {
-    "id": "4c6acf9c89c5",
+    "id": "6ac0407ee87c",
     "title": "Paper sketch: three fix rounds",
     "note": "Spawns are far from fair; the bots' fix rounds move both spawns, X, then add a cover."
   },
   {
-    "id": "188da95bf1f1",
-    "title": "X too close to team B: two fix rounds",
-    "note": "A spawn and then X move until the play is even."
-  },
-  {
-    "id": "ca8b6ee44571",
+    "id": "4845e5028996",
     "title": "Whiteboard photo: from picture to scene",
     "note": "Read from a photo. Its fix cards are canned samples, not checked against the map."
   }

@@ -7,8 +7,10 @@ recording stops the script before anything is copied.
 """
 
 import argparse
+import dataclasses
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -17,7 +19,11 @@ import tempfile
 import time
 import urllib.request
 import uuid
+from contextlib import closing
 from pathlib import Path
+from typing import Any
+
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
 BACKEND = Path(__file__).resolve().parents[1]
 REPO = BACKEND.parent
@@ -33,13 +39,6 @@ RUNS = [
         "luna",
         "Paper sketch: three fix rounds",
         "Spawns are far from fair; the bots' fix rounds move both spawns, X, then add a cover.",
-    ),
-    (
-        "planted-x-near-b.layout.json",
-        "layout",
-        "luna",
-        "X too close to team B: two fix rounds",
-        "A spawn and then X move until the play is even.",
     ),
     (
         str(REPO / "frontend" / "public" / "samples" / "whiteboard-sketch.png"),
@@ -110,6 +109,46 @@ def serve(data: Path, fix_rounds: str, blender: str) -> subprocess.Popen:
     raise SystemExit("the server did not start")
 
 
+HOST_PATH = re.compile(r"(?:/private|/var|/tmp|/Users|/home|/opt|/Volumes)/|[A-Za-z]:\\")
+
+
+def scrub(value: Any, data: Path) -> Any:
+    """Rewrites the seed machine's data folder to /data; stops if any other host path is left."""
+    if isinstance(value, str):
+        for prefix in sorted({str(data), str(data.resolve())}, key=len, reverse=True):
+            value = value.replace(prefix, "/data")
+        if HOST_PATH.search(value):
+            raise SystemExit(f"a host path is left in the stored state: {value[:40]!r}...")
+        return value
+    if isinstance(value, dict):
+        return {key: scrub(item, data) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(scrub(item, data) for item in value)
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        changes = {f.name: scrub(getattr(value, f.name), data) for f in dataclasses.fields(value)}
+        return dataclasses.replace(value, **changes)
+    return value
+
+
+def scrub_checkpoints(db: Path, data: Path) -> None:
+    """Rewrites the stored run state so no path of this machine ships."""
+    serde = JsonPlusSerializer()
+    with closing(sqlite3.connect(db)) as conn, conn:
+        for table, column, keys in (
+            ("checkpoints", "checkpoint", "thread_id, checkpoint_ns, checkpoint_id"),
+            ("writes", "value", "thread_id, checkpoint_ns, checkpoint_id, task_id, idx"),
+        ):
+            for *key, kind, blob in conn.execute(
+                f"SELECT {keys}, type, {column} FROM {table}"
+            ).fetchall():
+                if blob is None or kind == "null":
+                    continue
+                new_kind, new_blob = serde.dumps_typed(scrub(serde.loads_typed((kind, blob)), data))
+                where = " AND ".join(f"{name.strip()} = ?" for name in keys.split(","))
+                update = f"UPDATE {table} SET type = ?, {column} = ? WHERE {where}"
+                conn.execute(update, (new_kind, new_blob, *key))
+
+
 def compact(db: Path) -> None:
     """One file, no write-ahead log, no free pages that still hold old text."""
     with sqlite3.connect(db) as conn:
@@ -148,6 +187,7 @@ def main() -> None:
     shutil.rmtree(SEED, ignore_errors=True)
     runs = SEED / "runs"
     runs.mkdir(parents=True)
+    scrub_checkpoints(data / "runs" / "checkpoints.sqlite", data)
     for name in ("runs.sqlite", "checkpoints.sqlite"):
         compact(data / "runs" / name)
         shutil.copy2(data / "runs" / name, runs / name)

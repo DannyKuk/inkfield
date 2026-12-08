@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.agent.runs import PipelineRunner
-from app.api import events, runs, usage
+from app.api import demo, events, runs, usage
 from app.api.checks import CheckPool
 from app.api.drivers import RunDrivers
 from app.api.errors import UnhandledErrorMiddleware, register_errors
@@ -36,6 +36,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="Map prototyper", lifespan=lifespan)
     app.add_middleware(UnhandledErrorMiddleware)
+    if (settings or get_settings()).demo == "on":
+        app.add_middleware(demo.DemoReadOnlyMiddleware)  # inside CORS: a refusal has the header
     app.add_middleware(
         CORSMiddleware,
         allow_origins=(settings or get_settings()).cors_origin_list,
@@ -47,6 +49,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(runs.router)
     app.include_router(events.router)
     app.include_router(usage.router)
+    app.include_router(demo.router)
 
     @app.get("/health")
     def health() -> dict[str, str]:

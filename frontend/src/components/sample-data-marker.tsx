@@ -2,6 +2,7 @@ import { FlaskConicalIcon } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import type { Run } from "@/lib/api";
+import { isDemo } from "@/lib/demo";
 
 export type RunData = Pick<Run, "fix_rounds" | "model_mode">;
 
@@ -17,7 +18,7 @@ export function SampleDataAlert({ className }: { className?: string }) {
   );
 }
 
-/** In the run header: red for stub fix rounds, a quiet note for replayed model answers, nothing for a real run. */
+/** In the run header: red for stub fix rounds, a quiet note for replayed model answers (not in the demo, where every run is one), nothing for a real run. */
 export function RunDataNotice({ data }: { data: RunData | null }) {
   if (!data) return null; // not loaded, or a run from before the modes were kept
   return (
@@ -27,7 +28,7 @@ export function RunDataNotice({ data }: { data: RunData | null }) {
           {SAMPLE_DATA}
         </Badge>
       )}
-      {data.model_mode === "replay" && <Badge variant="outline">Replayed model answers</Badge>}
+      {data.model_mode === "replay" && !isDemo() && <Badge variant="outline">Replayed model answers</Badge>}
     </>
   );
 }

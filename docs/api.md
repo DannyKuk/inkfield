@@ -25,6 +25,7 @@ JSON in and out, metres in layouts ([layout contract](design.md), schema in [lay
 | `GET /runs/{id}/scene/{theme}.png` | none | 200, `image/png`, or 404 `not_ready`, `not_found` |
 | `GET /runs/{id}/events` | none; header `Last-Event-ID` optional | 200, `text/event-stream` |
 | `GET /usage` | none; query `latest` (rows of the latest calls, default 50, up to 200) | 200 + Usage ([spend](decisions/usage.md)), or 404 `not_found` unless `USAGE_DASHBOARD=on` |
+| `GET /demo` | none | 200 `{"runs": [{"id", "title", "note"}]}`: the saved runs of a demo ([demo mode](#demo-mode)), or 404 `not_found` unless `DEMO=on` |
 | `GET /health` | none | 200 `{"status": "ok"}` |
 
 Starting from an image takes png, jpg or heic up to 15 MB; a layout body up to 1 MB. The server strips photo metadata before anything reads it.
@@ -322,6 +323,7 @@ Every error is JSON: `{"error": {"code", "message", "details"?}}`. `details` is 
 | Status | Codes | When |
 |---|---|---|
 | 400 | `bad_form`, `bad_last_event_id` | Broken multipart body; `Last-Event-ID` is not a number |
+| 403 | `demo_read_only` | Demo mode: any request but a read (`DEMO=on`, [demo mode](#demo-mode)) |
 | 404 | `run_not_found`, `not_found`, `not_ready` | No such run or path; the stage has not made that result yet |
 | other | `http_error` | Any other framework error, e.g. 405 for the wrong method |
 | 409 | `conflict` | Not waiting, old `interrupt_id`, or the run is already running; a save the run cannot take ([saving an edit](#saving-an-edit-post-runsidlayout)) |
@@ -330,6 +332,10 @@ Every error is JSON: `{"error": {"code", "message", "details"?}}`. `details` is 
 | 422 | `validation_error`, `invalid_answer`, `missing_image`, `corrupt_image`, `no_change` | Bad body or layout; answer is not one the question offers (an option id, `skip`, and on a fix round `stop`, or `retry` when offered); no `image` field; unreadable image; a saved edit that changes nothing on a `done` run |
 | 500 | `internal_error` | An unhandled server error |
 | 503 | `busy` | `POST /check` only: too many checks running or waiting; try again shortly |
+
+## Demo mode
+
+`DEMO=on` makes the server read-only, for a public demo of saved runs ([how it is deployed](decisions/docker.md#the-public-demo)). Every request that is not a `GET`, `HEAD` or `OPTIONS` answers 403 `demo_read_only` before its body is read (uploads, new runs, answers, saved edits, `POST /check`), `GET /usage` is a 404 even with `USAGE_DASHBOARD=on`, and `GET /demo` lists the saved runs. Reading a saved run works as always.
 
 ## Not there yet
 

@@ -1,3 +1,4 @@
+import type { DemoRun } from "@/lib/demo";
 import type { Layout } from "@/lib/layout";
 import type { UsageReport } from "@/lib/usage";
 
@@ -456,6 +457,8 @@ export function createApi({ baseUrl = apiBaseUrl(), fetch: fetchFn }: ApiOptions
         headers: { "Content-Type": "application/json" },
         signal,
       }),
+    /** The saved runs of the public demo; an `ApiError` `not_found` anywhere else. */
+    getDemoRuns: () => call<{ runs: DemoRun[] }>("/demo"),
     /** The private spend report; an `ApiError` `not_found` while `USAGE_DASHBOARD` is off. */
     getUsage: (latest = 50) => call<UsageReport>(`/usage?latest=${latest}`),
     eventsUrl: (id: string) => `${root}/runs/${encodeURIComponent(id)}/events`,

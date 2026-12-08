@@ -3,11 +3,13 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Pencil, Upload } from "lucide-react";
+import { DemoStartPage } from "@/components/demo-start-page";
 import { HeroModel } from "@/components/hero-model";
 import { SiteHeader } from "@/components/site-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { createApi } from "@/lib/api";
+import { isDemo } from "@/lib/demo";
 import { canRetry, checkImageFile, SAMPLES, startErrorMessage } from "@/lib/start-run";
 import { cn } from "@/lib/utils";
 
@@ -17,6 +19,10 @@ type Source = "upload" | (typeof SAMPLES)[number]["id"];
 const SHEET = "rounded-sm border border-foreground bg-card shadow-sheet";
 
 export function StartPage() {
+  return isDemo() ? <DemoStartPage /> : <FullStartPage />;
+}
+
+function FullStartPage() {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<Source | null>(null);

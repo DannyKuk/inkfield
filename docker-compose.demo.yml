@@ -1,0 +1,43 @@
+# The public demo: read-only, three saved runs, no Blender, no model call. For a proxy such as
+# Coolify's: no host ports, memory limits. Set PUBLIC_API_URL and PUBLIC_APP_URL (see docs/setup.md).
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: demo
+      args:
+        PLATFORM: ${DEMO_PLATFORM:-linux/amd64}
+    restart: unless-stopped
+    environment:
+      DEMO: "on"
+      MODEL_MODE: replay
+      FIX_ROUNDS: stub
+      FIX_MEMORY: "off"
+      DATA_DIR: /data
+      CORS_ORIGINS: ${PUBLIC_APP_URL:-http://localhost:3000}
+    expose:
+      - "8000"
+    mem_limit: 352m
+    memswap_limit: 352m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile.demo
+      args:
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
+    restart: unless-stopped
+    expose:
+      - "3000"
+    mem_limit: 144m
+    memswap_limit: 144m
+    depends_on:
+      backend:
+        condition: service_healthy

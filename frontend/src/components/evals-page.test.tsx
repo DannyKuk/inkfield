@@ -17,3 +17,14 @@ test("shows the page in an iframe and carries the theme into it, also when the a
   });
   expect(frame.contentDocument?.documentElement.dataset.theme).toBe("light");
 });
+
+test("applies the theme again when the iframe loads a new document", () => {
+  document.documentElement.classList.add("dark");
+  render(<EvalsPage html={html} />);
+  const frame = screen.getByTitle("Evals") as HTMLIFrameElement;
+  const next = document.implementation.createHTMLDocument("next");
+  Object.defineProperty(frame, "contentDocument", { configurable: true, value: next });
+  expect(next.documentElement.dataset.theme).toBeUndefined();
+  frame.dispatchEvent(new Event("load"));
+  expect(next.documentElement.dataset.theme).toBe("dark");
+});

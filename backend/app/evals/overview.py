@@ -15,7 +15,7 @@ import sys
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from app.evals.results import RESULTS_PATH, read_results
 
@@ -698,6 +698,46 @@ def sketch_chart(sets: dict[str, dict[str, float]], bar: float) -> str:
     return _svg(w, h, f"Sketch reading: wall and cover F1 per set against the {bar:g} bar", body)
 
 
+class Note(NamedTuple):
+    id: str
+    row: str | None  # the overview row it sits under; None when only the page shows it
+    box: str  # the eval page box it sits in
+    label: str  # its name in a box that holds several notes
+
+
+NOTES = (
+    Note("sketch-reading", "Sketch reading", "sketch", "Sketch reading"),
+    Note("rule-cases", "Rule cases", "rules", "Rule cases"),
+    Note("bot-sanity", "Bot sanity", "rules", "Bot sanity"),
+    Note("fix-agent", "Fix agent", "fix", "Fix agent"),
+    Note("fix-agent-edge", "Fix agent edge maps", "edge", "Edge maps"),
+    Note("fix-agent-screening", None, "local", "Local models"),
+    Note("safety-data", "Safety: data", "safety", "Photo data"),
+    Note("safety-text", "Safety: written instructions", "safety", "Written text"),
+    Note("fix-memory", "Fix memory", "memory", "Fix memory"),
+)
+NOTE_IDS = {n.row: n.id for n in NOTES if n.row}
+
+
+def read_notes(path: Path) -> dict[str, dict[str, Any]]:
+    """The hand-written notes: per eval id its bullets and its write-up link line."""
+    out: dict[str, dict[str, Any]] = {}
+    if not path.exists():
+        return out
+    cur: dict[str, Any] | None = None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            nid = line[3:].strip()
+            if nid not in {n.id for n in NOTES} or nid in out:
+                raise ValueError(f"{path.name}: unknown or repeated note id '{nid}'")
+            cur = out[nid] = {"bullets": [], "more": ""}
+        elif cur is not None and line.startswith("- "):
+            cur["bullets"].append(line[2:].strip())
+        elif cur is not None and line.startswith("More: "):
+            cur["more"] = line[6:].strip()
+    return out
+
+
 def build(log: Path, readme: Path) -> tuple[str, str, str]:
     """Return (overview markdown, fix chart svg, sketch chart svg)."""
     rows = read_results(log)
@@ -732,7 +772,7 @@ def build(log: Path, readme: Path) -> tuple[str, str, str]:
     fails = [e for e in entries if e and e.verdict == "fail"]
     stale = [e for e in entries if e and e.verdict == "stale"]
     unjudged = [e for e in entries if e and e.verdict == "not judged"]
-    head = fa.headline() or "No fix-agent results in the log"
+    head = (fa.headline() or "No fix-agent results in the log").split("; ")[0]
     cost_miss = [a for a in fa.models if fa.gap_ok(a) and not fa.cost_ok(a)]
     miss = [f"{e.name.lower()} ({e.result.split(' (')[0]})" for e in fails if e.name != "Fix agent"]
     for a in cost_miss:
@@ -765,11 +805,29 @@ def build(log: Path, readme: Path) -> tuple[str, str, str]:
             f"- **{n}:** "
             + (" and ".join(f"`{c}`" for c in cmds) if cmds else "see [README](README.md)")
         )
+    notes_by_id = read_notes(readme.parent / "notes.md")
+    means: list[str] = []
+    for n, e in zip(names, entries, strict=True):
+        note = notes_by_id.get(NOTE_IDS[n])
+        if e is None or not note or not note["bullets"]:
+            continue
+        means += [f"### {n}", "", *(f"- {b}" for b in note["bullets"])]
+        means += [f"- More: {note['more']}"] if note["more"] else []
+        means.append("")
+    if means:
+        means = [
+            "## What it means",
+            "",
+            "In plain words, from [`notes.md`](notes.md). A tie means too few runs to tell",
+            "the arms apart, not proof that they are equal.",
+            "",
+            *means,
+        ]
     intro = [
         f"Model spend in the log: {_money(total)} over {len(rows):,} lines.",
         f"Newest run {day}.",
         "Made by `cd backend && uv run python -m app.evals.overview`;",
-        "nothing here is typed by hand.",
+        "only the What it means notes are typed by hand.",
     ]
     notes = [
         "Each row is the eval's latest run in [`results.jsonl`](results.jsonl)",
@@ -803,6 +861,7 @@ def build(log: Path, readme: Path) -> tuple[str, str, str]:
         "",
         " ".join(notes),
         "",
+        *means,
         "## Re-run",
         "",
         "From the repo root. More in [`README.md`](README.md).",

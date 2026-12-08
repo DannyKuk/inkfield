@@ -13,7 +13,7 @@ from app.evals.eval_page import (
     build_data,
     main,
 )
-from app.evals.overview import EVALS_DIR
+from app.evals.overview import EVALS_DIR, read_notes
 from app.evals.results import read_results
 
 EDGE_CMD = "cd backend && uv run python -m tests.eval_fix_agent --edge"
@@ -439,3 +439,71 @@ def test_the_memory_note_claims_spread_only_for_requests_and_rounds() -> None:
     assert note.startswith("Requests and rounds:")
     assert "Goal met and refusals are plain counts, not tested" in note
     assert "requests and rounds inside run spread" in data["score"][-1][1]
+
+
+NOTES_TEXT = """## rule-cases
+- Rules <b>ok</b> and `code`.
+More: [rules write-up](2026-12-05-rules-and-bots.md)
+
+## bot-sanity
+- Bots fine.
+More: [rules write-up](2026-12-05-rules-and-bots.md)
+
+## safety-data
+- Data fine.
+
+## safety-text
+- Text fine.
+"""
+
+
+def means_of(tmp_path: Path) -> dict[str, Any]:
+    (tmp_path / "notes.md").write_text(NOTES_TEXT, encoding="utf-8")
+    return build_data([], read_notes(tmp_path / "notes.md"))["means"]
+
+
+def test_means_merge_rules_and_safety_notes_with_labels_and_links(tmp_path: Path) -> None:
+    means = means_of(tmp_path)
+    assert set(means) == {"rules", "safety"}
+    assert [n["label"] for n in means["rules"]] == ["Rule cases", "Bot sanity"]
+    assert [n["label"] for n in means["safety"]] == ["Photo data", "Written text"]
+    assert means["rules"][0]["more"] == [
+        {
+            "text": "rules write-up",
+            "href": "https://github.com/DannyKuk/map-prototyper/blob/main/docs/evals/2026-12-05-rules-and-bots.md",
+        }
+    ]
+    assert means["safety"][0]["more"] == []
+
+
+def test_every_page_box_gets_its_notes_from_the_committed_file() -> None:
+    means = build_data([], read_notes(EVALS_DIR / "notes.md"))["means"]
+    assert set(means) == {"fix", "edge", "local", "sketch", "rules", "safety", "memory"}
+    assert all(len(n["bullets"]) >= 3 for boxes in means.values() for n in boxes)
+
+
+def test_note_text_is_escaped_by_the_page_and_cannot_close_the_script(tmp_path: Path) -> None:
+    log = tmp_path / "results.jsonl"
+    log.write_text("", encoding="utf-8")
+    (tmp_path / "notes.md").write_text(
+        "## fix-memory\n- </script><script>alert(1)</script> `x`\n", encoding="utf-8"
+    )
+    html = build(log)
+    assert "alert(1)" in html
+    assert "<script>alert" not in html and "</script><script" not in html
+    assert html.count("<script>") == 1
+    template = (Path(__file__).parents[1] / "app/evals/eval_page.html").read_text(encoding="utf-8")
+    assert "esc(t).replace(" in template and "<code>$1</code>" in template
+
+
+def test_the_page_reads_notes_next_to_its_log_not_the_real_ones(tmp_path: Path) -> None:
+    log = tmp_path / "results.jsonl"
+    log.write_text("", encoding="utf-8")
+    assert json.loads(_blob(build(log)))["means"] == {}
+    (tmp_path / "notes.md").write_text("## fix-memory\n- Mine.\n", encoding="utf-8")
+    assert json.loads(_blob(build(log)))["means"]["memory"][0]["bullets"] == ["Mine."]
+
+
+def _blob(html: str) -> str:
+    start = html.index("const D=") + len("const D=")
+    return html[start : html.index(";\n", start)].replace("\\u003c", "<")

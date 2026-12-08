@@ -208,6 +208,122 @@ def test_a_later_run_of_one_local_model_does_not_replace_the_comparison(tmp_path
     assert "Qwen" not in fix_svg and "qwen" not in fix_svg
 
 
+def edge_run(
+    log: Path,
+    run: str,
+    guard_held: int | None = 1,
+    command: str = "uv run python -m tests.eval_fix_agent --edge",
+    fair: str = "fair-01-lanes",
+) -> None:
+    kw = {"command": command, "date": "2026-12-07"}
+    for arm, met in (("random", 0), ("claude-haiku-5-5", 2)):
+        if guard_held is not None:
+            add(log, "fix-agent", run, arm, "guard_held", guard_held, fair, pass_bar="held", **kw)
+        for i in range(3):
+            add(
+                log, "fix-agent", run, arm, "goal_met", int(i < met), f"hard-spawns-close#{i}", **kw
+            )
+            add(log, "fix-agent", run, arm, "goal_met_uncompared", 0, f"too-small-box#{i}", **kw)
+        add(log, "fix-agent", run, arm, "runs_left_fair", 3, "too-small-box", **kw)
+    add(log, "fix-agent", run, "random", "mean_change_cost_shared_random", 9.0, "all maps", **kw)
+
+
+def edge_row(md: str) -> str:
+    return next(line for line in md.split("\n") if line.startswith("| Fix agent edge maps"))
+
+
+def fix_row(md: str) -> str:
+    return next(line for line in md.split("\n") if line.startswith("| Fix agent |"))
+
+
+def test_the_edge_run_has_its_own_row_and_does_not_replace_the_comparison(tmp_path: Path) -> None:
+    readme = tmp_path / "README.md"
+    readme.write_text(README)
+    log = make_log(tmp_path)
+    edge_run(log, "fix-agent-edge")
+    add(
+        log, "fix-agent", "fix-agent-edge-live-spend", "claude-haiku-5-5", "spend_usd", 0.5,
+        "live runs", cost_usd=0.5, mode="live", date="2026-12-07",
+    )  # fmt: skip
+    md, fix_svg, _ = build(log, readme)
+    assert "Haiku 5.5 and Luna both beat random fixes (3 of 4 against 1 of 4)" in md
+    row = edge_row(md)
+    assert "Haiku 5.5: fair maps left alone 1 of 1; goal met 2 of 3 runs on maps with a fix" in row
+    assert "too-small box left fair 3 of 3" in row
+    assert "**pass**" in row and "$0.50" in row
+
+
+def test_the_fix_agent_row_spend_leaves_out_the_edge_runs_live_spend(tmp_path: Path) -> None:
+    readme = tmp_path / "README.md"
+    readme.write_text(README)
+    log = make_log(tmp_path)
+    edge_run(log, "fix-agent-edge")
+    add(
+        log, "fix-agent", "fix-agent-edge-live-spend", "claude-haiku-5-5", "spend_usd", 0.5,
+        "live runs", cost_usd=0.5, mode="live", date="2026-12-07",
+    )  # fmt: skip
+    md, _, _ = build(log, readme)
+    assert "$0.20" in fix_row(md) and "$0.70" not in fix_row(md)
+    assert "$0.50" in edge_row(md)
+
+
+def test_the_edge_row_fails_when_a_fair_map_was_touched(tmp_path: Path) -> None:
+    readme = tmp_path / "README.md"
+    readme.write_text(README)
+    log = make_log(tmp_path)
+    edge_run(log, "fix-agent-edge", guard_held=0)
+    md, _, _ = build(log, readme)
+    assert "**fail**" in edge_row(md)
+
+
+def test_an_edge_run_with_no_fair_map_rows_is_not_judged(tmp_path: Path) -> None:
+    readme = tmp_path / "README.md"
+    readme.write_text(README)
+    log = make_log(tmp_path)
+    edge_run(log, "fix-agent-edge", guard_held=None)
+    md, _, _ = build(log, readme)
+    row = edge_row(md)
+    assert "**not judged**" in row and "**pass**" not in row
+    assert "0 of 0" not in row and "no fair map in the run" in row
+    assert "fix agent edge maps has nothing to judge" in md
+
+
+def test_the_edge_maps_decide_the_row_not_the_command(tmp_path: Path) -> None:
+    readme = tmp_path / "README.md"
+    readme.write_text(README)
+    log = make_log(tmp_path)
+    edge_run(log, "fix-agent-edge", command="uv run python -m tests.eval_fix_agent --maps x")
+    md, _, _ = build(log, readme)
+    assert "Haiku 5.5 and Luna both beat random fixes (3 of 4 against 1 of 4)" in md
+    assert "Haiku 5.5: fair maps left alone" in edge_row(md)
+
+
+def test_a_run_of_the_normal_maps_is_the_comparison_even_with_edge_in_its_command(
+    tmp_path: Path,
+) -> None:
+    readme = tmp_path / "README.md"
+    readme.write_text(README)
+    log = make_log(tmp_path)
+    for arm, met in (("random", 0), ("claude-haiku-5-5", 4)):
+        for i in range(4):
+            kw = {
+                "command": "uv run python -m tests.eval_fix_agent --edge --maps paper",
+                "date": "2026-12-08",
+            }
+            add(log, "fix-agent", "fix-agent-3", arm, "goal_met", int(i < met), f"paper#{i}", **kw)
+    md, _, _ = build(log, readme)
+    assert "Haiku 5.5: 4 of 4" in fix_row(md)
+    assert "| Fix agent edge maps | - | not in the log" in md
+
+
+def test_the_overview_map_lists_match_the_harness() -> None:
+    from app.evals.overview import EDGE_MAPS, EIGHT_MAPS
+    from tests.eval_fix_agent import CASES, EDGE_CASES
+
+    assert EDGE_MAPS == {c.name for c in EDGE_CASES}
+    assert EIGHT_MAPS == {c.name for c in CASES}
+
+
 def test_a_headline_with_three_arms_names_each_and_compares_requests_per_arm(
     tmp_path: Path,
 ) -> None:

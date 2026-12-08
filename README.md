@@ -23,7 +23,7 @@
 
 <p align="center">
   <a href="docs/README.md"><b>Inkfield in short</b></a> ·
-  <a href="docs/design.md">Docs</a> ·
+  <a href="#docs">All docs</a> ·
   <a href="docs/evals/overview.md">Evals</a> ·
   <a href="docs/setup.md">Setup</a>
 </p>

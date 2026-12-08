@@ -215,7 +215,7 @@ export function RunView({ runId, demo }: { runId: string; demo?: RunDemo }) {
 // The demo's first step: the photo the run starts from, where the model will be.
 function DemoPhoto({ src }: { src: string }) {
   return (
-    <div className="flex size-full items-center justify-center bg-muted/40 p-6 pt-28">
+    <div className="flex size-full items-center justify-center bg-muted/40 p-6 pt-28 wide:px-[24rem] wide:pt-72">
       {/* A plain img: a saved file of the demo, any size. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={src} alt="The sketch photo the run starts from" className="max-h-full max-w-full border border-foreground bg-card object-contain shadow-sheet" />

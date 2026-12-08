@@ -39,6 +39,7 @@ def test_both_sketches_have_a_path_for_every_round_one_choice() -> None:
     for sketch in sketches.values():
         assert sketch["paths"] == sketch["choices"], f"{sketch['id']} misses a saved choice"
         assert sketch["choices"][-1] == "skip" and len(sketch["choices"]) >= 2
+        assert (ROOT / "frontend" / "public" / sketch["photo"].lstrip("/")).is_file()
 
 
 @pytest.mark.parametrize(("sketch", "choice"), _paths())

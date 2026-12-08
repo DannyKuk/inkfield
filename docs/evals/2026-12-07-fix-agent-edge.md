@@ -1,6 +1,6 @@
 # Fix agent on the ten edge-case maps
 
-**All three models left the fair maps alone (9 of 9 runs each, no round, no request). On the two-problem and wall-only maps they tie: Haiku 5.5 met the goal in 7 of 9 and 5 of 6 runs, Luna and Sol in 8 of 9 and 6 of 6, random in 1 of 9 and 1 of 6. The one clear gap is `hard-spawns-close`: only Sol met the goal there (3 of 3, against 0 of 3 for Haiku, Luna and random). No model can fix `too-small-box`; each used all 4 rounds trying. Sol costs 7 to 8 times as much per run as Haiku or Luna.** 3 runs per map. Qwen 4 runs on the same maps follow (#785).
+**All three models left the fair maps alone (9 of 9 runs each, no round, no request). On the two-problem and wall-only maps they tie: Haiku 5.5 met the goal in 7 of 9 and 5 of 6 runs, Luna and Sol in 8 of 9 and 6 of 6, random in 1 of 9 and 1 of 6. The one clear gap is `hard-spawns-close`: only Sol met the goal there (3 of 3, against 0 of 3 for Haiku, Luna and random). `too-small-box` is very likely impossible with the allowed changes (evidence, not proof); no model fixed it, and each used all 4 rounds trying. Sol costs 7 to 8 times as much per run as Haiku or Luna.** 3 runs per map. Qwen 4 runs on the same maps follow (#785).
 
 Goal met, runs out of 3 per map. Goal met: A 45-55 % on all three shares and every must rule passes.
 
@@ -19,7 +19,7 @@ Goal met, runs out of 3 per map. Goal met: A 45-55 % on all three shares and eve
 | **Wall-only maps (6 runs)** | | 1 | 5 | 6 | 6 |
 | too-small-box (outside the score) | needs a bigger map | 0/3, left fair 3/3 | 0/3, left fair 3/3 | 0/3, left fair 2/3 | 0/3, left fair 3/3 |
 
-`too-small-box` is on its own line because no change the rounds allow can fix it: it is not in any count or gap. Every arm used all 4 rounds on it.
+`too-small-box` is on its own line because it is very likely impossible to fix with the changes the rounds allow (evidence, not proof): it is not in any count or gap. Every arm used all 4 rounds on it.
 
 ## What it means
 
@@ -27,7 +27,7 @@ Goal met, runs out of 3 per map. Goal met: A 45-55 % on all three shares and eve
 - A tie means 3 runs per map are too few to tell the arms apart; it is not proof that they are equal. On the two-problem maps Haiku has 7 of 9 and Luna and Sol 8 of 9: one run apart. On the wall-only maps 5 of 6 against 6 of 6: one run apart. All three beat random there (1 of 9 and 1 of 6).
 - `hard-spawns-close` is a gap, not a tie, but it is one map and 3 runs: Sol 3 of 3, the others 0 of 3. These are the same three Sol runs that made us rename the map from "unfixable" to "hard", so this is not a second confirmation.
 - Fair maps: the guard held for every arm, random included. A map that already meets the goal goes straight to the scene with no round and no model call, so this tests the pipeline, not the models.
-- `too-small-box` needs a bigger map, and the rounds can't resize one. The models spent $0.16 (Haiku), $0.10 (Luna) and $1.02 (Sol) on its 3 runs with no chance to win. Stopping early and saying why is #791.
+- `too-small-box` needs a bigger map, and the rounds can't resize one. The models spent $0.16 (Haiku), $0.10 (Luna) and $1.02 (Sol) on its 3 runs with very likely no chance to win. Stopping early and saying why is #791.
 - Cost: Sol $0.196 per paid run against $0.027 for Haiku and $0.025 for Luna, about 7 to 8 times. What the extra money bought is the hard map; on the two-problem and wall maps the models tie.
 - Why not more runs: time, spend and the deadline (16 Dec). The 63 paid live runs took about 6.2 hours of run time (the bots' time included: Haiku 91 min, Luna 140, Sol 142); Sol's runs took 3 to 13 minutes each (median 6), and the three arms cost $5.18. 10 repeats per map would be about 3 times that, for the same maps.
 

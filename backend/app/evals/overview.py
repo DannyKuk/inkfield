@@ -28,6 +28,32 @@ ARM_NAMES = {
     "openai/gpt-6.1-sol, round $0.5": "Sol",
 }
 NO_TOOLS = {"openai/gpt-6.1-sol"}
+EDGE_MAPS = frozenset(
+    (
+        "fair-01-lanes",
+        "fair-02-diagonals",
+        "fair-05-courtyard",
+        "hard-spawns-close",
+        "too-small-box",
+        "two-no-cover-a-spawn-a-open",
+        "two-no-cover-a-sealed-room",
+        "two-spawn-a-open-sealed-room",
+        "walls-sealed-room",
+        "walls-narrow-doors",
+    )
+)
+EIGHT_MAPS = frozenset(
+    (
+        "paper",
+        "no-cover-a",
+        "x-near-b",
+        "digital",
+        "whiteboard",
+        "06-no-cover-a",
+        "07-x-near-b",
+        "08-spawn-a-open",
+    )
+)
 NUMBER_WORDS = {3: "three", 4: "four", 5: "five"}
 INK, MUTED, GRID, BLUE, RED, GREY = "#24292f", "#57606a", "#d0d7de", "#0969da", "#cf222e", "#8c959f"
 FONT = 'font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif"'
@@ -70,7 +96,9 @@ def _latest(rows: list[Row]) -> list[Row]:
 
 
 def _is_edge(run: list[Row]) -> bool:
-    return any(" --edge" in (r.get("command") or "") for r in run)
+    """A run of edge maps only: one with any of the eight normal maps is a comparison."""
+    maps = {(r["case"] or "").split("#")[0] for r in run}
+    return bool(maps & EDGE_MAPS) and not maps & EIGHT_MAPS
 
 
 def _latest_compared(rows: list[Row], edge: bool = False) -> list[Row]:
@@ -229,6 +257,11 @@ def bot_sanity(rows: list[Row]) -> Entry | None:
     )
 
 
+def _guard(failed: bool, unchecked: bool) -> str:
+    """A fair map touched fails; with no fair map checked in some arm there is nothing to judge."""
+    return "fail" if failed else "not judged" if unchecked else "pass"
+
+
 def edge_run_ids(rows: list[Row]) -> set[str]:
     """The edge maps' runs and their live-spend runs (named after the run they paid for)."""
     runs = _runs(rows)
@@ -243,7 +276,7 @@ def fix_agent_edge(rows: list[Row]) -> Entry | None:
         return None
     arms = list(dict.fromkeys(r["arm"] for r in run))
     small = {r["case"] for r in run if r["metric"] == "runs_left_fair"}
-    bits, held_all = [], True
+    bits, failed, unchecked = [], False, False
     for a in arms:
         held = _vals(run, "guard_held", arm=a)
         met = _vals(run, "goal_met", arm=a)
@@ -252,21 +285,27 @@ def fix_agent_edge(rows: list[Row]) -> Entry | None:
             for r in _vals(run, "goal_met_uncompared", arm=a)
             if (r["case"] or "").split("#")[0] in small
         ]
+        left_alone = (
+            f"fair maps left alone {int(sum(r['value'] for r in held))} of {len(held)}"
+            if held
+            else "no fair map in the run"
+        )
         text = (
-            f"fair maps left alone {int(sum(r['value'] for r in held))} of {len(held)}; "
+            f"{left_alone}; "
             f"goal met {int(sum(r['value'] for r in met))} of {len(met)} runs on maps with a fix"
         )
         if n_small:
             left = int(_sum(run, "runs_left_fair", arm=a))
             text += f"; too-small box left fair {left} of {len(n_small)}"
         bits.append(f"{arm_name(a)}: {text}")
-        held_all = held_all and all(r["value"] == 1 for r in held)
+        failed = failed or any(r["value"] != 1 for r in held)
+        unchecked = unchecked or not held
     ids = edge_run_ids(rows)
     return Entry(
         "Fix agent edge maps",
         _bar(run, "fix-agent", "guard_held") + " (the other counts are not judged)",
         "; ".join(bits) + _flags(run),
-        "stale" if _verdict(held_all, run) == "stale" else "pass" if held_all else "fail",
+        "stale" if _verdict(True, run) == "stale" else _guard(failed, unchecked),
         spend([r for r in rows if r["run_id"] in ids]),
         ("Fix agent edge maps",),
     )
@@ -647,6 +686,7 @@ def build(log: Path, readme: Path) -> tuple[str, str, str]:
 
     fails = [e for e in entries if e and e.verdict == "fail"]
     stale = [e for e in entries if e and e.verdict == "stale"]
+    unjudged = [e for e in entries if e and e.verdict == "not judged"]
     head = fa.headline() or "No fix-agent results in the log"
     cost_miss = [a for a in fa.models if fa.gap_ok(a) and not fa.cost_ok(a)]
     miss = [f"{e.name.lower()} ({e.result.split(' (')[0]})" for e in fails if e.name != "Fix agent"]
@@ -656,6 +696,8 @@ def build(log: Path, readme: Path) -> tuple[str, str, str]:
     tail = ". Every other bar is met" + (", except " + "; ".join(miss) if miss else "")
     if stale:
         tail += f"; {', '.join(e.name.lower() for e in stale)} is stale"
+    if unjudged:
+        tail += f"; {', '.join(e.name.lower() for e in unjudged)} has nothing to judge"
     headline = f"{head.rstrip('.')}{tail}."
 
     day = max((r["date"] for r in rows), default="no runs")
@@ -690,7 +732,8 @@ def build(log: Path, readme: Path) -> tuple[str, str, str]:
         "Fix agent: each model arm is judged on its own against both bars.",
         "Fix agent edge maps: a separate run of the ten edge maps, 3 runs each, kept out of the",
         "line above; the verdict is only that fair maps stay untouched. The goal-met counts are",
-        "shown, not judged: a gap of one or two runs is a tie, one hard map moves a count by 3.",
+        "shown, not judged: 3 runs a map are too few to tell arms a run or two apart, so a tie is",
+        "not proof they are equal.",
         "Total spend includes evals without a row (fix runs).",
     ]
     page = [

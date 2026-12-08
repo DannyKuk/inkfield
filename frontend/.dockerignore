@@ -1,0 +1,12 @@
+.env
+.env.*
+**/*.pem
+**/*.key
+**/secrets/
+**/certificates/
+node_modules
+.next
+out
+*.tsbuildinfo
+next-env.d.ts
+showcase

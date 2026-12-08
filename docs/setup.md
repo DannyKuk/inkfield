@@ -8,6 +8,15 @@ brew install gitleaks blender uv node   # macOS (Node 26, Python 3.14 via uv)
 
 All checks (what CI would run; CI is paused, see [decisions/ci.md](decisions/ci.md)): `scripts/check.sh`
 
+## Docker (one command)
+
+```bash
+cp .env.example .env     # optional: replay mode needs no key
+docker compose up        # app on http://localhost:3000, API on :8000
+```
+
+Runs the backend (with headless Blender) and the frontend in replay mode: recorded model answers, stub fix cards, no paid call. Blender.org has no Linux arm64 build, so on an Apple Silicon Mac the backend runs under emulation: a theme takes about 25 s to build (native speed on x86). Live mode, data and the choices: [decisions/docker.md](decisions/docker.md).
+
 ## Backend
 
 ```bash

@@ -32,5 +32,5 @@ Full setup, checks and optional extras: [docs/setup.md](docs/setup.md).
 - [Prompts](docs/prompts.md)
 - [Build plan](docs/plan.md) and the [roadmap board](https://github.com/users/DannyKuk/projects/5)
 - [Spike results](docs/spikes/README.md): why it works
-- [Evals at a glance](docs/evals/overview.md)
+- [Evals at a glance](docs/evals/overview.md) and the [evals page](docs/evals/index.html) (charts, one file)
 - [Open the exported map in an engine](docs/export.md) (Godot notes)

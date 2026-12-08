@@ -503,10 +503,8 @@ def _memory_family(r: Row) -> str:
     return m.group(0) if m else f"{r['date']}/{r['commit']}"
 
 
-def fix_memory(rows: list[Row]) -> Entry | None:
-    """The newest run (all its cases and repeats): memory on against off, a comparison."""
-    if not rows:
-        return None
+def memory_run(rows: list[Row]) -> tuple[list[Row], bool, str]:
+    """The newest memory run with a result (its rows, whether any run finished, a note)."""
     families: dict[str, list[Row]] = {}
     for r in rows:
         families.setdefault(_memory_family(r), []).append(r)
@@ -519,6 +517,14 @@ def fix_memory(rows: list[Row]) -> Entry | None:
         note = f"no run finished in the newest set ({len(_vals(run, 'stopped'))} stopped)"
     elif chosen != order[-1]:
         note = f"the newest set ({order[-1]}) has no finished run; this is the one before it"
+    return run, bool(done), note
+
+
+def fix_memory(rows: list[Row]) -> Entry | None:
+    """The newest run (all its cases and repeats): memory on against off, a comparison."""
+    if not rows:
+        return None
+    run, done, note = memory_run(rows)
     on = [r for r in run if r["arm"].endswith("memory on")]
     off = [r for r in run if r["arm"].endswith("memory off")]
     n = max(1, len(_vals(on, "requests")))

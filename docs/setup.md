@@ -1,12 +1,55 @@
 # Setup (development)
 
 ```bash
-cp .env.example .env              # add your OpenRouter key
+cp .env.example .env              # add your OpenRouter key (the only required one)
 git config core.hooksPath .githooks   # checks before every commit, tests before every push
 brew install gitleaks blender uv node   # macOS (Node 26, Python 3.14 via uv)
 ```
 
 All checks (what CI would run; CI is paused, see [decisions/ci.md](decisions/ci.md)): `scripts/check.sh`
+
+## Settings
+
+One table for every setting. `.env.example` only shows the required key and the common optional ones; a line there is commented out when it keeps the default. `scripts/env-check.sh` prints which keys in your `.env` nothing reads any more and which required keys are missing (key names only, never values).
+
+| Name | Default | What it does |
+|---|---|---|
+| `OPENROUTER_API_KEY` | none (required for live calls) | OpenRouter key; the default provider for every model call |
+| `ANTHROPIC_API_KEY` | none | Only for `LLM_PROVIDER=anthropic` |
+| `MODEL` | `openai/gpt-6-luna` | The LLM: diagnosis, fix proposals, explanations |
+| `DECISION_MODEL` | `typesafe/jev-1.14` | The decision model: letters on the sketch, block vs room, input safety |
+| `LLM_PROVIDER` | `openrouter` | `openrouter`, `anthropic`, `claude-cli` (local dev only) or `lmstudio` |
+| `LMSTUDIO_BASE_URL` | `http://localhost:1234/v1` | LM Studio's server address |
+| `LMSTUDIO_REASONING_EFFORT` | unset (LM Studio's own) | `low`, `high` or `none` for local reasoning models |
+| `MODEL_MODE` | `live` | `live`, `record` (save each answer), `replay` (saved answers, no network) or `record_missing` |
+| `RECORDINGS_DIR` | `backend/tests/fixtures/recorded` | Where saved model answers are read and written |
+| `RUN_BUDGET_USD` | `0.25` | What one run may spend on model calls; it stops once spent |
+| `FIX_ROUNDS` | `stub` | `stub` (made-up cards), `luna` (real rounds, up to $0.02 each) or `random` (random valid changes, no model call) |
+| `FIX_RANDOM_SEED` | `0` | Base seed of `FIX_ROUNDS=random` |
+| `FIX_ROUND_USD` | unset (the round's own cap) | Spend cap for one fix round |
+| `FIX_MEMORY` | `on` | `on` or `off`; approved fixes are kept in `DATA_DIR/fix-memory`, off if bge-m3 is not fetched |
+| `SCENE_DRESSING` | `off` | `luna` lets Luna place props outside the map (about $0.002 a scene) |
+| `USAGE_DASHBOARD` | `off` | `on` shows model cost (counts only) at `/usage` |
+| `DEMO` | `off` | `on` makes the backend read-only (set by `docker-compose.demo.yml`) |
+| `BLENDER_PATH` | unset (`blender` from PATH) | Blender binary for the scene stage |
+| `APP_ENV` | `development` | `development`, `test` or `production` |
+| `DATA_DIR` | your app data folder | Uploads, runs and fix memory; must be outside the repo |
+| `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Browser origins allowed to call the API, comma-separated |
+| `LANGSMITH_TRACING` | `false` | `true` (with a key) traces runs to LangSmith |
+| `LANGSMITH_API_KEY` | none | LangSmith key |
+| `LANGSMITH_PROJECT` | `inkfield` | LangSmith project the traces go to |
+| `LANGSMITH_ENDPOINT` | `https://eu.api.smith.langchain.com` | LangSmith region (US: `https://api.smith.langchain.com`) |
+| `DOCKER_MODEL_MODE` | `replay` | `MODEL_MODE` inside `docker compose up` |
+| `DOCKER_FIX_ROUNDS` | `stub` | `FIX_ROUNDS` inside `docker compose up` |
+| `DEMO_PLATFORM` | `linux/amd64` | Image platform of `docker-compose.demo.yml` |
+| `PUBLIC_APP_URL` | `http://localhost:3000` | Demo: the frontend's public address (backend CORS list) |
+| `PUBLIC_API_URL` | `http://localhost:8000` | Demo: the backend's public address, baked into the frontend at build time |
+| `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Frontend: the backend address |
+| `NEXT_PUBLIC_DEMO` | unset | Frontend: `on` shows the read-only demo UI |
+| `EVALS_PAGE_PATH` | unset | Frontend: path of the evals page to serve (set in Docker) |
+| `SHOWCASE` | unset | Frontend: `1` builds the static showcase |
+| `LIFTED_ROOMY` | `0.5` | Tuning of `backend/scripts/letter_on_wall_rule.py` only |
+| `GROUP_GAP` | `0.25` | Same script: gap of a letter group, of its long side |
 
 ## Docker (one command)
 

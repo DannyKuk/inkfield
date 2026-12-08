@@ -12,6 +12,7 @@ from app.agent.state import MAX_FIX_ROUNDS
 from app.fixes.outcome import goal_misses
 from app.fixes.propose import round_tag
 from app.fixes.rank import gap
+from app.fixes.suggestion import TRY
 from app.memory.service import FixMemory
 from app.settings import Settings
 from tests.bot_games import PATH as BOT_GAMES_PATH
@@ -22,6 +23,7 @@ MAPS = {
     "paper": "paper-sketch.layout.json",
     "no-cover-a": "planted-no-cover-a.layout.json",
     "x-near-b": "planted-x-near-b.layout.json",
+    "whiteboard": "whiteboard-sketch.layout.json",
 }
 
 
@@ -91,7 +93,7 @@ def _step(round_no: int, state: dict[str, Any]) -> Step:
     return step
 
 
-async def _fix_run(layout, settings, may_start, say, memory) -> FixRun:
+async def _fix_run(layout, settings, may_start, say, memory, extra=False) -> FixRun:
     async with PipelineRunner.open(settings, memory=memory) as runner:
         run_id, graph_input = runner.create(layout=layout)
         run = await runner.run(run_id, graph_input)
@@ -99,12 +101,14 @@ async def _fix_run(layout, settings, may_start, say, memory) -> FixRun:
         say(steps[0].line())
         while run.question:
             ask = run.question
-            # the recorded runs keep the openings open and try no extra round
+            # the recorded runs keep the openings open; an extra round only when asked for
             if ask["kind"] in ("openings", "suggestions"):
-                run = await runner.answer(run_id, ask["interrupt_id"], ask["skip"])
+                tries = ask["kind"] == "suggestions" and extra and may_start(ask["round"])
+                choice = TRY if tries else ask["skip"]
+                run = await runner.answer(run_id, ask["interrupt_id"], choice)
                 continue
             n, best = ask["round"], (ask["options"] or [None])[0]
-            go_on = n == MAX_FIX_ROUNDS or may_start(n + 1)
+            go_on = n >= MAX_FIX_ROUNDS or may_start(n + 1)  # an extra round was let in when asked
             choice = "stop" if not go_on else best["id"] if best else "skip"
             run = await runner.answer(run_id, ask["interrupt_id"], choice)
             step = _step(n, await runner.state(run_id))
@@ -136,10 +140,11 @@ def fix_run(
     memory: FixMemory | None = None,
     games: Path = BOT_GAMES_PATH,
     record_games: bool | None = None,
+    extra: bool = False,
 ) -> FixRun:
     """The graph from the layout to the scene, with `FIX_ROUNDS=luna` in `settings` and the real
     stages. `may_start(n)` False before round n stops the run there instead. The bots' games are
     read from the recorded fixture (`games`), and played for real on a miss; `record_games` True
-    saves those."""
+    saves those. `extra` answers Yes to the extra rounds for rule 8 (each still `may_start`)."""
     with bot_games(games, record_games):
-        return asyncio.run(_fix_run(layout, settings, may_start, say, memory))
+        return asyncio.run(_fix_run(layout, settings, may_start, say, memory, extra))

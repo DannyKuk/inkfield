@@ -14,6 +14,7 @@
 
 <p align="center">
   <!-- CI badge left out: CI is paused until #88 -->
+  <a href="LICENSE"><img alt="Code: MIT" src="https://img.shields.io/badge/code-MIT-blue"></a>
   <a href="backend/pyproject.toml"><img alt="Python 3.14" src="https://img.shields.io/badge/python-3.14-3776AB?logo=python&logoColor=white"></a>
   <a href="backend/app/main.py"><img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white"></a>
   <a href="backend/app/agent/graph.py"><img alt="LangGraph" src="https://img.shields.io/badge/LangGraph-1C3C3C?logo=langchain&logoColor=white"></a>
@@ -104,3 +105,7 @@ demo/       saved runs for the read-only demo
 scripts/    test runner, checks, board helpers
 docs/       design, architecture, setup, decisions, spikes, eval results
 ```
+
+## License
+
+The code is under the [MIT License](LICENSE).

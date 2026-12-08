@@ -78,6 +78,9 @@ export function AppShell({
     <div className="flex h-dvh flex-col">
       <SiteHeader>
         {notice}
+        <Link href="/evals" className={buttonVariants({ variant: "outline" })}>
+          Evals
+        </Link>
         <Link href="/" className={buttonVariants({ variant: "outline" })}>
           New map
         </Link>

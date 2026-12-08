@@ -90,13 +90,43 @@ def test_empty_values_use_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_env_example_matches_settings() -> None:
+    import re
+
     from app.settings import ENV_FILE
 
-    lines = (ENV_FILE.parent / ".env.example").read_text().splitlines()
-    names = {line.split("=")[0] for line in lines if "=" in line and not line.startswith("#")}
-    assert names == set(ENV_NAMES)
-    s = Settings(_env_file=ENV_FILE.parent / ".env.example")
+    root = ENV_FILE.parent
+    lines = (root / ".env.example").read_text().splitlines()
+    live = {line.split("=")[0] for line in lines if re.match(r"[A-Z][A-Z0-9_]*=", line)}
+    assert live == {"OPENROUTER_API_KEY"}  # the one required key; the rest is commented out
+    shown = {}  # name -> value of each `# KEY=value` line, without its trailing `# note`
+    for line in lines:
+        if m := re.match(r"#\s*([A-Z][A-Z0-9_]*)=(.*?)\s*(#.*)?$", line):
+            shown[m[1]] = m[2]
+    fields = {name.upper(): field for name, field in Settings.model_fields.items()}
+    compose = (root / "docker-compose.yml").read_text()
+    for name, value in shown.items():
+        if name.startswith("DOCKER_"):  # the compose file's own default for the variable
+            assert re.search(rf"\$\{{{name}:-{re.escape(value)}\}}", compose), name
+            continue
+        field = fields[name]  # a name Settings does not have fails here
+        if value == "":
+            assert field.default is None or field.default_factory is not None, name
+        elif field.default is False or field.default is True:
+            assert field.default == (value == "true"), name
+        elif isinstance(field.default, float):
+            assert field.default == float(value), name
+        else:
+            assert str(field.default) == value, name
+    s = Settings(_env_file=root / ".env.example")
     assert s == Settings(_env_file=None)
+
+
+def test_setup_doc_lists_every_setting() -> None:
+    from app.settings import ENV_FILE
+
+    doc = (ENV_FILE.parent / "docs" / "setup.md").read_text()
+    for name in Settings.model_fields:
+        assert f"| `{name.upper()}` |" in doc, name
 
 
 def test_keys_never_in_repr_str_dump_or_logs(caplog: pytest.LogCaptureFixture) -> None:

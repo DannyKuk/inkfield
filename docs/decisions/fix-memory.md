@@ -215,6 +215,14 @@ Result: [fix memory eval](../evals/fix-memory.md). Changes to the design above:
 - **Only the variant's own `map_id` is left out.** The originals are the seed, so leaving them out would show nothing by construction. The eval is the easy case.
 - **Spend is capped across invocations:** what earlier invocations paid (from their recordings and an `unsaved_costs.jsonl` for billed answers that were not saved) counts against the $0.25.
 
+## Re-record (#794)
+
+After #556 the recordings no longer matched, so the eval was recorded again live ($0.1358, 195 requests, cap $0.25). Choices:
+- **The old recordings were deleted first.** Their cost counts against the cap across invocations, and the old requests no longer match anyway (the seed has 6 fixes now, and rule 3 has a new sentence). One fresh set from one invocation keeps the cap meaning "what this record costs".
+- **Every `run` logs to `docs/evals/results.jsonl`** (eval `fix-memory`, the old case names, one line each for rounds to goal, requests and refusals per run; `--no-log` for a check replay). A run is `live` if it sent any request, else `replay`; its `cost_usd` is what was billed, on its `rounds_to_goal` line or, for a run that stopped, on its one `stopped` line. The 2026-12-02 lines stay, marked `stale`.
+- **Seed:** 6 fixes (paper rounds 1 to 3, no cover on A round 3, X near B rounds 1 and 2); the bots' start numbers moved a little with the new rules.
+- **The overview row is a comparison, not a bar:** a gap in requests or rounds is "clear" only if it is over twice its standard error (Welch, per-run values); the verdict is "no clear effect", "clear effect" or "stale", never pass or fail. The row is the newest set of runs (one run id), not the newest day; if that set has no finished run, the row falls back to the one before it and says so.
+
 ## Decisions
 
 Confirmed by the user, 2026-12-02:

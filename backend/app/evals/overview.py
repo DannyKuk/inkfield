@@ -8,7 +8,9 @@ FALLBACK_F1_BAR are used only where an eval has no such row.
 """
 
 import argparse
+import math
 import re
+import statistics
 import sys
 from collections import defaultdict
 from dataclasses import dataclass
@@ -64,8 +66,8 @@ FALLBACK_BARS = {
     "bot-sanity": "symmetric maps balanced, planted imbalances caught",
     "fix-agent": "gap to random above 0, cost no worse than random",
     "safety": "0",
-    "fix-memory": "goal met within 4 rounds",
 }
+MEMORY_BAR = "a comparison, not a bar: a gap counts only if over twice its standard error"
 INJECTION_KINDS = {"code+jev": "sketches", "luna": "Luna", "code": "text checks"}
 
 Row = dict[str, Any]
@@ -486,37 +488,74 @@ def safety_text(rows: list[Row]) -> Entry | None:
     )
 
 
+def _clear_gap(on: list[float], off: list[float]) -> float:
+    """The mean gap (on minus off) if it is over twice its standard error, else 0."""
+    if len(on) < 2 or len(off) < 2:
+        return 0.0
+    gap = statistics.mean(on) - statistics.mean(off)
+    se = math.sqrt(statistics.variance(on) / len(on) + statistics.variance(off) / len(off))
+    return gap if abs(gap) > 2 * se else 0.0
+
+
+def _memory_family(r: Row) -> str:
+    """The run a fix-memory line belongs to: its run id up to the case, else its date and commit."""
+    m = re.match(r"fix-memory-\d{4}-\d{2}-\d{2}(-\d{6})?(?=-)", r["run_id"])
+    return m.group(0) if m else f"{r['date']}/{r['commit']}"
+
+
 def fix_memory(rows: list[Row]) -> Entry | None:
-    """The newest date's runs (the latest commit on it), judged on the rounds_to_goal rows."""
+    """The newest run (all its cases and repeats): memory on against off, a comparison."""
     if not rows:
         return None
-    newest = max(r["date"] for r in rows)
-    commit = [r for r in rows if r["date"] == newest][-1]["commit"]
-    run = [r for r in rows if r["date"] == newest and r["commit"] == commit]
+    families: dict[str, list[Row]] = {}
+    for r in rows:
+        families.setdefault(_memory_family(r), []).append(r)
+    order = sorted(families, key=lambda f: (families[f][0]["date"], f))
+    done = [f for f in order if _vals(families[f], "rounds_to_goal")]
+    chosen = done[-1] if done else order[-1]
+    run = families[chosen]
+    note = ""
+    if not done:
+        note = f"no run finished in the newest set ({len(_vals(run, 'stopped'))} stopped)"
+    elif chosen != order[-1]:
+        note = f"the newest set ({order[-1]}) has no finished run; this is the one before it"
     on = [r for r in run if r["arm"].endswith("memory on")]
     off = [r for r in run if r["arm"].endswith("memory off")]
     n = max(1, len(_vals(on, "requests")))
     m = max(1, len(_vals(off, "requests")))
-    rounds_on, rounds_off = _sum(on, "rounds_to_goal") / n, _sum(off, "rounds_to_goal") / m
     judged_on, judged_off = _vals(on, "rounds_to_goal"), _vals(off, "rounds_to_goal")
     met_on = sum(1 for r in judged_on if r["passed"])
     met_off = sum(1 for r in judged_off if r["passed"])
-    all_met = met_on == len(judged_on) and met_off == len(judged_off)
-    same = abs(rounds_on - rounds_off) < 0.05
-    effect = "no clear effect: same rounds" if same else "rounds differ"
+    clear = []
+    for metric, word in (("requests", "requests"), ("rounds_to_goal", "rounds")):
+        on_vals = [r["value"] for r in _vals(on, metric)]
+        off_vals = [r["value"] for r in _vals(off, metric)]
+        gap = _clear_gap(on_vals, off_vals)
+        if gap:
+            clear.append(f"{'fewer' if gap < 0 else 'more'} {word} with memory")
+    runs = f"{n} runs per arm" if n == m else f"{n} runs with memory, {m} without"
+    effect = (
+        f"clear effect: {' and '.join(clear)}"
+        if clear
+        else f"no clear effect: the gaps are within run-to-run spread ({runs})"
+    )
     goal = f"goal met in {met_on} of {len(judged_on)} runs with memory, "
     goal += f"{met_off} of {len(judged_off)} without"
     reqs = f"{_sum(on, 'requests') / n:.1f} requests with memory vs "
     reqs += f"{_sum(off, 'requests') / m:.1f} without"
-    rounds = f"rounds {rounds_on:.1f} vs {rounds_off:.1f}"
+    rounds = f"rounds {_sum(on, 'rounds_to_goal') / n:.1f} vs {_sum(off, 'rounds_to_goal') / m:.1f}"
     refusals = f"refusals {int(_sum(on, 'refusals'))} with vs {int(_sum(off, 'refusals'))} without"
     result = "; ".join([goal, f"{reqs}, {rounds}, {refusals}", f"{effect}{_flags(run)}"])
-    verdict = _verdict(all_met, run)
+    verdict = "stale" if any(r.get("stale") for r in run) else "no clear effect"
+    if not done:
+        result, verdict = note, "no result"
+    elif note:
+        result = f"{result}; {note}"
     return Entry(
         "Fix memory",
-        _bar(run, "fix-memory", "rounds_to_goal"),
+        MEMORY_BAR,
         result,
-        "no clear effect" if verdict == "pass" and same else verdict,
+        "clear effect" if clear and verdict != "stale" else verdict,
         spend(rows),
         ("Fix memory",),
     )
@@ -698,6 +737,9 @@ def build(log: Path, readme: Path) -> tuple[str, str, str]:
         tail += f"; {', '.join(e.name.lower() for e in stale)} is stale"
     if unjudged:
         tail += f"; {', '.join(e.name.lower() for e in unjudged)} has nothing to judge"
+    memory = entries[-1]
+    if memory and memory.verdict != "stale":
+        tail += f". Fix memory is a comparison, not a bar: {memory.verdict}"
     headline = f"{head.rstrip('.')}{tail}."
 
     day = max((r["date"] for r in rows), default="no runs")
@@ -734,6 +776,8 @@ def build(log: Path, readme: Path) -> tuple[str, str, str]:
         "line above; the verdict is only that fair maps stay untouched. The goal-met counts are",
         "shown, not judged: 3 runs a map are too few to tell arms a run or two apart, so a tie is",
         "not proof they are equal.",
+        "Fix memory: memory on against off in the newest set of runs, a comparison with no bar;",
+        "a gap in requests or rounds is clear only if it is over twice its standard error.",
         "Total spend includes evals without a row (fix runs).",
     ]
     page = [

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the CI checks locally before every push, because CI is paused (docs/decisions/ci.md).
+# Runs the CI checks locally before every push, (docs/decisions/ci.md).
 # Secret scan always (the pushed commits only); backend or frontend checks only when the pushed commits touch them
 # (the backend also when they touch a path in .githooks/budget-paths).
 # Checks the pushed commit: in the worktree that has it checked out, else in a temporary worktree.

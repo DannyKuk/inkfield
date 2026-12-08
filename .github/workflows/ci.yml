@@ -1,13 +1,9 @@
-# Runs on every push to main and every pull request, and by hand. The repo is private, so Actions minutes
-# are metered: CI stays lean (secret scan, lint, unit tests with recorded model answers). No Blender,
-# no long bot runs, no model calls, no secrets.
-# Paused for now (gh workflow disable CI) to save minutes; the same checks run locally in .githooks/pre-push
-# via scripts/check.sh. Re-enabled before the hand-in (#88). See docs/decisions/ci.md.
+# Runs on every push and pull request, and by hand. Lean: secret scan, lint, unit tests with recorded
+# model answers. No Blender, no long bot runs, no model calls, no secrets. See docs/decisions/ci.md.
 name: CI
 
 on:
   push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -41,7 +37,7 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
@@ -49,9 +45,8 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run pytest -n auto --dist worksteal -m "not serial"
-      - run: uv run pytest -m serial
-
-  # backend and frontend jobs are added by the tickets that create backend/ and frontend/.
+      # The bots' time-budget tests need a quiet machine; they run locally at push.
+      - run: uv run pytest -m "serial and not budget"
 
   frontend:
     runs-on: ubuntu-latest

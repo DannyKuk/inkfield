@@ -9,6 +9,7 @@ from app.fixes.cards import label
 from app.fixes.config import load_config
 from app.fixes.places import Places
 from app.fixes.rank import IMPROVE_POINTS, BotRound, improves
+from app.fixes.suggestion import AIM_RULE, TIERS
 from app.layout import Layout
 
 MAX_LISTED: int = load_config()["tried"]["max_listed"]
@@ -82,10 +83,20 @@ def _why(number: int, bots: BotRound, improved: set[int]) -> tuple[str, str]:
         return "repeat", "Not tested again: the same change was already tested."
     if number in improved:
         return "left_out", "Left out: another option makes nearly the same change."
-    if any(improves(o, bots.current_misses, bots.current_gap) for o in mine):
+    passed = (  # an extra round's keep rule stands in for "improves"
+        any(bots.tier(o) < TIERS[None] for o in mine)
+        if bots.aim
+        else any(improves(o, bots.current_misses, bots.current_gap) for o in mine)
+    )
+    if passed:
         if number in bots.retested:
             return "retest_no_better", "Re-tested on fresh games, it was no longer better than now."
         return "outranked", "Not re-tested: other ideas did better or made nearly the same change."
+    if bots.aim:
+        return "misses_aim", (
+            f"Tested with the bots: it didn't fix rule {AIM_RULE} or make it clearly better "
+            "while keeping every must rule and a fair play."
+        )
     if min(o.misses for o in mine) > bots.current_misses:
         return "worse", "Tested with the bots: it left the map further from the goal than now."
     points = f"{IMPROVE_POINTS:g}"

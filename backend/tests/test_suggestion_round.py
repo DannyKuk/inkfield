@@ -245,6 +245,22 @@ def test_an_extra_round_with_no_fair_card_says_the_map_stays(cfg, base, bots):
     found = out.found()
     assert found["options"] == [] and found["problem"] == "no_safe_change"
     assert found["question"] == suggestion.NO_CARD
+    assert found["tried"] and {t["code"] for t in found["tried"]} == {"misses_aim"}
+    assert found["tried"][0]["reason"].startswith("Tested with the bots: it didn't fix rule 8")
+
+
+def test_rule_8_numbers_on_the_whiteboard_map():
+    assert suggestion.sight_of(WHITEBOARD, WB_RULES) == Sight(46.1, 11.0)
+
+
+def test_a_borderline_play_is_refused_on_the_retest_only(monkeypatch):
+    monkeypatch.setattr(suggestion, "sight_of", lambda layout, rules: Sight(39.0, 1.0))
+    aim = Aim(WHITEBOARD, WB_RULES)
+    base = with_share(run(WHITEBOARD, rounds=4, seed=0, workers=1), 0.5)
+    edge = replace(base.normal, a_win_ci95=(0.44, 0.56))  # the likely range holds 45%
+    play = replace(base, rounds=4000, normal=edge, swapped=edge)
+    assert aim.judge(WHITEBOARD, WB_RULES, 0, play, retest=False) == "fixed"
+    assert aim.judge(WHITEBOARD, WB_RULES, 0, play, retest=True) is None
 
 
 def test_aim_refuses_a_card_that_breaks_a_passing_suggestion(monkeypatch):

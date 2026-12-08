@@ -301,10 +301,10 @@ class BotRound:
         on its first play?"""
         mine = [o for o in self.options if o.proposal >= proposal]
         if self.aim:
-            return any(self._tier(o) < TIERS[None] for o in mine)
+            return any(self.tier(o) < TIERS[None] for o in mine)
         return any(meets_goal(o) for o in mine)
 
-    def _tier(self, option: Option, retest: bool = False) -> int:
+    def tier(self, option: Option, retest: bool = False) -> int:
         """An extra round's order: options its keep rule takes that fix rule 8, then that make it
         clearly better, then the rest; 0 for every option of a normal round."""
         if self.aim is None:
@@ -453,7 +453,7 @@ class BotRound:
         return check_change(before, after, before_results, self.asked)
 
     def ranked(self) -> list[Option]:
-        return sorted(rank(self.options), key=self._tier)  # stable: rank's order within a tier
+        return sorted(rank(self.options), key=self.tier)  # stable: rank's order within a tier
 
     def best(self) -> list[Option]:
         """The best version of each proposal not yet re-tested, best first, at most `RETEST_BEST`,
@@ -485,7 +485,7 @@ class BotRound:
             for o, (failing, result) in zip(best, played, strict=True)
         ]
         if self.aim:
-            tiers = {id(o): self._tier(o, retest=True) for o in again}
+            tiers = {id(o): self.tier(o, retest=True) for o in again}
             kept = [o for o in again if tiers[id(o)] < TIERS[None]]
             return sorted(rank(kept), key=lambda o: tiers[id(o)])
         return rank([o for o in again if improves(o, self.current_misses, self.current_gap)])

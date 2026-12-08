@@ -32,7 +32,7 @@ This is the normal case, not a corner case. Rule 8 fails on every map measured h
    - fewer than two extra rounds have run in this pass (a round has run once its cards or "no safe change" were answered);
    - the user hasn't said No to this question in this pass.
 
-   It comes before the Openings step, because after Openings no fix round starts again. It may come right after the first playtest or after any normal round. A saved edit starts a new pass, so the question can come again on the edited map.
+   It comes before the Openings step, because after Openings no fix round starts again. It may come right after the first playtest or after any normal round. A saved edit starts a new pass, so the question (and a No) start over on the edited map: the user's "at most two per run" is read as per pass, built that way, not yet confirmed.
 2. **The question** is a new question kind, `suggestions`. Code writes every word; no model is called.
    - **Title:** "Try another fix round?"
    - **Body:** "All must rules are fixed and the bots say fair, but a suggested rule is still open:" ("some suggested rules are" with more than one), then one line per failing suggestion, rule 8 first: its short name and the first sentence of its explanation. Rule 8 gets one line per failing check. A suggestion the round doesn't aim at is marked "this round doesn't aim at it".
@@ -119,7 +119,7 @@ Numbers are the walkthrough's unless a row says otherwise. Rows marked *given* u
 | 13 | The user said No once (*given*) | No more questions in this pass | No always ends it |
 | 14 | Goal met after round 1; extra round 1's card approved; the fresh playtest reads 44.7% swapped (*given*) | The goal is missed: round 2 next, in order, with today's escalation | Forward only; the extra round uses no normal round |
 | 15 | Goal met after round 4; extra round's card approved; the fresh playtest is unfair (*given*) | No normal round is left: the scene, with today's note "rule 12 still fails ..." | The goal comes first, as today; clear fairness in point 5 makes this rarer |
-| 16 | A saved edit after the extra rounds (*given*) | A new pass: rounds 1-4 and up to two extra rounds again | Each pass starts over, like the round budget |
+| 16 | A saved edit after the extra rounds, or after a No (*given*) | A new pass: rounds 1-4 and up to two extra rounds again | Each pass starts over, like the round budget (read so while building; to confirm) |
 
 ## Decided (2026-12-08)
 
@@ -129,10 +129,10 @@ Numbers are the walkthrough's unless a row says otherwise. Rows marked *given* u
 4. **Clearly fair** (45-55% on all three shares and not borderline) for a kept card, with every must passing and rule 8 fixed or clearly better.
 5. **Ask once more** when the extra round finds no card or leaves rule 8 failing: at most two extra rounds; No always ends it.
 6. **Forward only** when the goal is lost after an extra round; **"clearly better"** as point 5 defines it; **no code-side screen** of candidates before the agent for now (a follow-up if the agent misses).
-7. **On top of the 4 normal rounds,** at most two. Counted per pass: a saved edit is a new map and starts over (case 16).
+7. **On top of the 4 normal rounds,** at most two per run. *Read while building, not decided by the user:* counted per pass, so a saved edit (a new map) starts over, a No included (case 16).
 
 ## Recording
 
 - The recorded-run tests answer the new question No, so the three recorded runs replay unchanged at $0. The Yes path is tested with a stand-in proposer, no model.
-- The whiteboard sample's re-record (a card that cuts or shortens rule 8's line) is a separate step, asked first: about $0.005-0.01 per extra round.
+- The whiteboard sample's re-record (a card that cuts or shortens rule 8's line) is a separate step, asked first. As drawn the sample misses the goal (team A wins 69%), so the normal rounds run first and are paid for too: about $0.01-0.03 for them and $0.005-0.014 for up to two extra rounds, capped at $0.10. In `backend/`: `MODEL_MODE=record BOT_GAMES=record uv run python -m tests.record_fix_runs whiteboard 0 0.10 --extra`. If the goal is not met after round 4, no extra round is asked and the recording shows none.
 - Fix rounds are not the reader, the rules, the map area or the bots, so no row goes in `docs/evals/changes.md`.

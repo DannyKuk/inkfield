@@ -470,7 +470,7 @@ def test_means_merge_rules_and_safety_notes_with_labels_and_links(tmp_path: Path
     assert means["rules"][0]["more"] == [
         {
             "text": "rules write-up",
-            "href": "https://github.com/DannyKuk/map-prototyper/blob/main/docs/evals/2026-12-05-rules-and-bots.md",
+            "href": "https://github.com/DannyKuk/inkfield/blob/main/docs/evals/2026-12-05-rules-and-bots.md",
         }
     ]
     assert means["safety"][0]["more"] == []

@@ -164,9 +164,8 @@ class Page:
     def __init__(self, rows: list[Row]):
         self.rows = rows
         by: dict[str, list[Row]] = defaultdict(list)
-        for r in rows:
-            if r["arm"] not in ov.NO_TOOLS:
-                by[r["eval"]].append(r)
+        for r in ov.without_tools_off(rows):
+            by[r["eval"]].append(r)
         self.by = by
         self.fix = by["fix-agent"]
         self.gpu = _gpu(self.fix)
@@ -762,7 +761,7 @@ def _edge_notes(
     return notes
 
 
-WRITEUPS = "https://github.com/DannyKuk/map-prototyper/blob/main/docs/evals/"
+WRITEUPS = "https://github.com/DannyKuk/inkfield/blob/main/docs/evals/"
 MORE_LINK = re.compile(r"\[([^\]]+)\]\(([\w.-]+\.md)\)")
 
 

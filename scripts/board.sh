@@ -6,7 +6,7 @@
 set -euo pipefail
 
 OWNER=DannyKuk
-REPO=map-prototyper
+REPO=inkfield
 PROJECT_NUMBER=5
 PROJECT_ID=PVT_kwHOBqTJc84BtKd4
 STATUS_FIELD=PVTSSF_lAHOBqTJc84BtKd4zhrVOJY

@@ -1,4 +1,4 @@
-# One command: `docker compose up`. Replay mode by default: no paid model call (see docs/setup.md).
+# Replay by default: no paid model call.
 services:
   backend:
     build:
@@ -17,7 +17,7 @@ services:
       CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
       BLENDER_PATH: /usr/local/bin/blender
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - app-data:/data
     healthcheck:
@@ -32,8 +32,12 @@ services:
       context: frontend
       args:
         NEXT_PUBLIC_API_URL: http://localhost:8000
+    environment:
+      EVALS_PAGE_PATH: /evals/index.html
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./docs/evals:/evals:ro
     depends_on:
       backend:
         condition: service_healthy

@@ -1,5 +1,4 @@
-# Backend with headless Blender. amd64 on purpose: Blender.org ships no Linux arm64 build, so on
-# an Apple Silicon Mac this runs under emulation (see docs/decisions/docker.md).
+# amd64 on purpose: Blender.org ships no Linux arm64 build.
 FROM --platform=linux/amd64 python:3.14-slim-trixie
 
 ARG BLENDER_VERSION=5.3.1
@@ -25,8 +24,7 @@ COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 ENV PATH="/app/backend/.venv/bin:${PATH}"
 
-# The app reads prompts/ and config/ from the repo root and the stub and recorded answers from
-# tests/fixtures.
+# The app reads prompts/ and config/ from the repo root, recorded answers from tests/fixtures.
 COPY prompts /app/prompts
 COPY config /app/config
 COPY backend/app ./app

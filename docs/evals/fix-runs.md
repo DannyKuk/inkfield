@@ -4,6 +4,10 @@ Whole runs through the graph with real Luna answers, recorded once and replayed 
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
+## Whiteboard sketch with the extra rounds for rule 8 (#847), recorded 2026-12-08
+
+The whiteboard map meets the goal in round 2 (X moves 2.1 m right and 1.8 m up: fair, gap 4.4, team A 54.4% as laid out). With the suggestions question answered Yes twice, extra rounds 5 and 6 both find no safe change and the map stays as it is: they only tried covers and walls near X, which broke "Passages wide enough" or did not make rule 8 clearly better. 27 requests, **$0.020741**; replay in `test_fix_runs_recorded.py`.
+
 ## Fix-round prompt reordered (#685), all three runs re-recorded 2026-12-05
 
 The fix-round prompt (v7) now puts what stays the same first (limits, instructions, the map) and what changes per round last (`Round N may change ...`, its actions, memory hints, refused fixes), as a second user message, so a provider's prompt cache can reuse the first part. Every request changed, so all three runs and the proposer call were recorded again from their first request, every request live: 47 requests, **$0.034621** (approved about $0.07, cap $0.10; Luna's answers differ from run to run, so rounds and requests do too). The 86 recordings no test asks for any more were deleted and `bot_games.json` was recorded again.

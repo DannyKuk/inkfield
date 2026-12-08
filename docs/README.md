@@ -6,10 +6,17 @@ The whole picture in about ten minutes. Each part ends with a link to the long d
 
 ## The flow
 
-```
-sketch -> read -> check rules -> bots playtest -> fair and rules met? -- yes -> scene (3D, .glb)
-                                                        | no
-                                      fix round (you approve) -> back to check rules
+```mermaid
+flowchart LR
+  A[Photo or<br/>browser drawing] --> B[Read<br/>code + Jev]
+  B --> C[Check<br/>12 map rules]
+  C --> D[Playtest<br/>bots, 4,000 rounds<br/>each way]
+  D --> E{Fair and<br/>rules met?}
+  E -- no --> F[Fix rounds<br/>spawns → X → obstacles → structure]
+  F -->|you approve| C
+  E -- yes --> G[Scene<br/>Blender, theme]
+  G --> H[Themed 3D,<br/>walk, export .glb]
+  B -.-> I[Ink 3D model<br/>in the browser]
 ```
 
 One fixed workflow, not a free agent. A LangGraph graph runs the stages, saves its state after each step and pauses where you have to answer. A killed server resumes where it stopped. [Architecture](architecture.md)

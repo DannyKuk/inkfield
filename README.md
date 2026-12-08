@@ -21,13 +21,34 @@
   <a href="frontend/package.json"><img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white"></a>
 </p>
 
+<p align="center">
+  <a href="docs/README.md"><b>Inkfield in short</b></a> ·
+  <a href="docs/design.md">Docs</a> ·
+  <a href="docs/evals/overview.md">Evals</a> ·
+  <a href="docs/setup.md">Setup</a>
+</p>
+
 Inkfield is for people who are not level designers and want to try a shooter map idea. You draw the map on paper or in the browser. Code reads the sketch and checks the map rules, then bots playtest it. If the map is unfair, an agent proposes the smallest change that helps, spawns first and walls last, and nothing changes until you approve it. Then you pick a theme, walk through the map in 3D and export it as `.glb`. For example, in a recorded run the paper sample sketch fails five rules at the start; after three approved fix rounds none of the must rules fails and team A wins 48 to 51 % of the bot games, for about one cent of model calls.
 
 https://github.com/user-attachments/assets/53c5cd1f-b5e3-4dc7-ac5e-2353e744d9dc
 
-**New here? [Inkfield in short](docs/README.md): the whole project in about 10 minutes.**
+> [!TIP]
+> New here? Read [Inkfield in short](docs/README.md): the whole project in about 10 minutes.
 
 ## How it works
+
+```mermaid
+flowchart LR
+  A[Photo or<br/>browser drawing] --> B[Read<br/>code + Jev]
+  B --> C[Check<br/>12 map rules]
+  C --> D[Playtest<br/>bots, 4,000 rounds<br/>each way]
+  D --> E{Fair and<br/>rules met?}
+  E -- no --> F[Fix rounds<br/>spawns → X → obstacles → structure]
+  F -->|you approve| C
+  E -- yes --> G[Scene<br/>Blender, theme]
+  G --> H[Themed 3D,<br/>walk, export .glb]
+  B -.-> I[Ink 3D model<br/>in the browser]
+```
 
 - **Code does everything it can check.** It reads the sketch (OpenCV: ink, contours, straight lines, closed shapes), checks the 12 map rules, and runs the bot games. A small decision model, Jev, only answers typed questions such as "is this letter A, B or X". A count check backs it up, and when it is unsure the app asks you.
 - **One fixed workflow, not a free agent.** A LangGraph graph runs read, check, playtest, fix rounds and scene, saves its state after each step, and pauses for you. A killed server resumes where it stopped.

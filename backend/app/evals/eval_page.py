@@ -762,7 +762,18 @@ def _edge_notes(
     return notes
 
 
-def build_data(rows: list[Row]) -> Data:
+MEANS = {
+    "fix": ("fix-agent",),
+    "edge": ("fix-agent-edge",),
+    "local": ("fix-agent-screening",),
+    "sketch": ("sketch-reading",),
+    "rules": ("rule-cases", "bot-sanity"),
+    "safety": ("safety-data", "safety-text"),
+    "memory": ("fix-memory",),
+}
+
+
+def build_data(rows: list[Row], notes: dict[str, dict[str, Any]] | None = None) -> Data:
     pg = Page(rows)
     fix, edge, local = pg.fix_data(), pg.edge_data(), pg.local_data()
     sketch, rules, safety, memory = (
@@ -801,6 +812,10 @@ def build_data(rows: list[Row]) -> Data:
         ("memory", memory),
     ):
         data[key] = _plain(part)
+    data["means"] = {
+        k: [b for i in ids for b in (notes or {}).get(i, {}).get("bullets", [])]
+        for k, ids in MEANS.items()
+    }
     data["qwen_pending"] = bool(edge and not edge["q_have"])
     return data
 
@@ -933,7 +948,7 @@ def _scoreboard(
 
 
 def build(log: Path = RESULTS_PATH) -> str:
-    data = build_data(read_results(log))
+    data = build_data(read_results(log), ov.read_notes(ov.EVALS_DIR / "notes.md"))
     blob = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     return TEMPLATE.read_text(encoding="utf-8").replace("/*DATA*/null", blob)
 

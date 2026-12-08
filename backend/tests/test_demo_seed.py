@@ -25,20 +25,26 @@ def _path(sketch: str, choice: str) -> dict:
     return json.loads((SEED / sketch / f"{choice}.json").read_text())
 
 
-def _round_one(path: dict) -> dict:
-    for step in path["steps"]:
+def _branch(path: dict, round_: int) -> tuple[int, dict]:
+    """The step and question of the fix round where the visitor chooses, found by its number."""
+    for at, step in enumerate(path["steps"]):
         event = path["events"][step["cut"] - 1] if step["cut"] else None
-        if event and event["event"] == "question" and event["data"].get("kind") == "fix_round":
-            return event["data"]
-    raise AssertionError("the path has no fix round")
+        if event and event["event"] == "question":
+            question = event["data"]
+            if question.get("kind") == "fix_round" and question["round"] == round_:
+                return at, question
+    raise AssertionError(f"the path has no fix round {round_}")
 
 
-def test_both_sketches_have_a_path_for_every_round_one_choice() -> None:
+def test_both_sketches_have_a_path_for_every_choice_in_their_branch_round() -> None:
     sketches = {s["id"]: s for s in _index()["sketches"]}
     assert set(sketches) == {"paper", "whiteboard"}
+    # The whiteboard's round 1 finds no safe change, so its visitor chooses in round 2.
+    assert {k: s["branch_round"] for k, s in sketches.items()} == {"paper": 1, "whiteboard": 2}
     for sketch in sketches.values():
         assert sketch["paths"] == sketch["choices"], f"{sketch['id']} misses a saved choice"
-        assert sketch["choices"][-1] == "skip"  # a round with no card leaves Skip alone
+        assert sketch["choices"][-1] == "skip"
+        assert len(sketch["choices"]) > 1, f"{sketch['id']}'s branch round has no card"
         assert (ROOT / "frontend" / "public" / sketch["photo"].lstrip("/")).is_file()
 
 
@@ -70,17 +76,17 @@ def test_every_step_has_what_it_shows(sketch: str, choice: str) -> None:
 
 
 @pytest.mark.parametrize("sketch", [s["id"] for s in _index()["sketches"]])
-def test_every_path_of_a_sketch_shares_its_start_and_round_one(sketch: str) -> None:
-    choices = next(s["paths"] for s in _index()["sketches"] if s["id"] == sketch)
-    paths = [_path(sketch, choice) for choice in choices]
-    firsts = [{k: v for k, v in _round_one(p).items() if k != "interrupt_id"} for p in paths]
-    assert all(first == firsts[0] for first in firsts)
-    assert [o["id"] for o in firsts[0]["options"]] + [firsts[0]["skip"]] == choices
-    for path in paths:
-        branch = next(i for i, s in enumerate(path["steps"]) if s.get("answer") == path["choice"])
-        assert [s["kind"] for s in path["steps"][:branch]] == [
-            s["kind"] for s in paths[0]["steps"][:branch]
-        ]
+def test_every_path_of_a_sketch_shares_its_start_and_branch_round(sketch: str) -> None:
+    entry = next(s for s in _index()["sketches"] if s["id"] == sketch)
+    paths = [_path(sketch, choice) for choice in entry["paths"]]
+    branches = [_branch(p, entry["branch_round"]) for p in paths]
+    asked = [{k: v for k, v in q.items() if k != "interrupt_id"} for _, q in branches]
+    assert all(question == asked[0] for question in asked)
+    assert [o["id"] for o in asked[0]["options"]] + [asked[0]["skip"]] == entry["paths"]
+    start = [(s["kind"], s.get("answer")) for s in paths[0]["steps"][: branches[0][0]]]
+    for path, (at, _) in zip(paths, branches, strict=True):
+        assert path["steps"][at]["answer"] == path["choice"]
+        assert [(s["kind"], s.get("answer")) for s in path["steps"][:at]] == start
 
 
 def test_the_seed_holds_no_host_path_and_no_big_file() -> None:

@@ -30,7 +30,7 @@ def bar(page: Page):
 
 
 def walk(page: Page, base: str, sketch: str, card: int | None, out: Path | None) -> None:
-    """One path: Next through it, card `card` (0-based) or Skip in round 1, to its scene."""
+    """One path: Next to its branch round, card `card` (0-based) or Skip there, on to its scene."""
     page.goto(f"{base}/runs/{sketch}")
     expect(bar(page)).to_contain_text("The photo the run starts from", timeout=20000)
     seen_round, seen_later = False, False
@@ -61,7 +61,7 @@ def walk(page: Page, base: str, sketch: str, card: int | None, out: Path | None)
             branch = "your choice" in bar(page).inner_text()
             if branch:
                 if out and card == 0 and not seen_round:
-                    shoot(page, out, f"{sketch}-round-1")
+                    shoot(page, out, f"{sketch}-branch")
                 seen_round = True
                 if card is None:
                     dialog.get_by_role("button", name=re.compile("Skip this round")).click()

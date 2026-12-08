@@ -8,23 +8,27 @@
         "option_1",
         "skip"
       ],
-      "round1": "a1c184fc6dad34e59416ed4c71298b0e9ff6d5d35233db0687539ae0da4435c5",
+      "branch": "a1c184fc6dad34e59416ed4c71298b0e9ff6d5d35233db0687539ae0da4435c5",
       "choices": [
         "option_1",
         "skip"
       ],
-      "photo": "/samples/paper-sketch.png"
+      "photo": "/samples/paper-sketch.png",
+      "branch_round": 1
     },
     {
       "id": "whiteboard",
       "title": "Whiteboard photo",
       "note": "Read from a photo with glare and notes around the drawing.",
       "paths": [
+        "option_1",
         "skip"
       ],
-      "round1": "5829ff2cc563c7e8b340bb1f283de063983783963306dd1efb2c91439137952c",
+      "branch": "8b7430f8766826f9083563666f624af5365d1d22b92cb8adf502322621f1b8c0",
+      "branch_round": 2,
       "photo": "/samples/whiteboard-sketch.png",
       "choices": [
+        "option_1",
         "skip"
       ]
     }

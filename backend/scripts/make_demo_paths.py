@@ -1,4 +1,4 @@
-"""Records one demo path (a sketch photo and one fix-round-1 choice) into demo/seed as static files.
+"""Records one demo path (a sketch photo and one choice in its branch round) into demo/seed.
 
     cd backend && uv run python -m scripts.make_demo_paths --sketch paper --choice first
     cd backend && uv run python -m scripts.make_demo_paths --sketch paper --choice skip
@@ -37,6 +37,7 @@ PORT = 8077
 MARGIN_USD = 0.02  # a few calls may be in flight when the server is stopped
 
 # The reader's prepared answers per sketch; a question kind not listed stops the script.
+# `branch` is the fix round where the visitor chooses; rounds before it take the first card or Skip.
 SKETCHES: dict[str, dict[str, Any]] = {
     "paper": {
         "photo": REPO / "docs" / "samples" / "paper-sketch.png",
@@ -44,6 +45,7 @@ SKETCHES: dict[str, dict[str, Any]] = {
         "shown": "/samples/paper-sketch.png",
         "note": "A map drawn in pen on paper.",
         "answers": {"letter_wall": "letter", "outside": "outside"},
+        "branch": 1,
     },
     "whiteboard": {
         "photo": REPO / "docs" / "samples" / "whiteboard-sketch.png",
@@ -51,6 +53,7 @@ SKETCHES: dict[str, dict[str, Any]] = {
         "shown": "/samples/whiteboard-sketch.png",
         "note": "Read from a photo with glare and notes around the drawing.",
         "answers": {"letter_wall": "letter"},
+        "branch": 2,  # round 1 finds no safe change
     },
 }
 
@@ -130,7 +133,6 @@ def serve(data: Path, key_log: Path, blender: str, mode: str, budget: float) -> 
         "MODEL": "openai/gpt-6-luna",
         "DECISION_MODEL": "typesafe/jev-1.14",
         "USAGE_DASHBOARD": "off",
-        "DEMO": "off",
         "RUN_BUDGET_USD": f"{budget:.4f}",
         "DATA_DIR": str(data),
         "BLENDER_PATH": blender,
@@ -216,9 +218,29 @@ def reader_answer(question: dict, answers: dict[str, str]) -> str:
     return answers[kind]
 
 
-def without_ids(question: dict) -> str:
-    """The round-1 question as compared across forks: no interrupt id."""
-    return json.dumps({k: v for k, v in question.items() if k != "interrupt_id"}, sort_keys=True)
+def digest_of(question: dict) -> str:
+    """The branch question as compared across forks: no interrupt id."""
+    plain = json.dumps({k: v for k, v in question.items() if k != "interrupt_id"}, sort_keys=True)
+    return hashlib.sha256(plain.encode()).hexdigest()
+
+
+def index_entry(name: str) -> dict | None:
+    index_file = SEED / "index.json"
+    index = json.loads(index_file.read_text()) if index_file.is_file() else {"sketches": []}
+    return next((s for s in index["sketches"] if s["id"] == name), None)
+
+
+def check_fork(name: str, question: dict, guard: Guard) -> None:
+    """Stops a fork before its choice is paid for if its run up to the branch differs."""
+    entry = index_entry(name)
+    if not entry or not entry.get("branch"):
+        return
+    if entry["branch"] != digest_of(question):
+        stop(guard.server)
+        raise SystemExit("this fork's branch question differs from the first path's: stopped")
+    if new := guard.new():
+        stop(guard.server)
+        raise SystemExit(f"this fork recorded {len(new)} new answers before its branch: stopped")
 
 
 def snapshot(run_id: str, kept: dict) -> None:
@@ -248,8 +270,9 @@ def card_barriers(question: dict) -> dict[str, Any]:
     return found
 
 
-def drive(run_id: str, sketch: dict, choice: str, guard: Guard, kept: dict) -> tuple[dict, str]:
+def drive(run_id: str, name: str, choice: str, guard: Guard, kept: dict) -> tuple[dict, str]:
     """Answers each question as the path says; returns the done run and the chosen answer."""
+    sketch = SKETCHES[name]
     chosen, answered = "", None
     while True:
         run = wait_pause(run_id, guard, answered)
@@ -260,13 +283,15 @@ def drive(run_id: str, sketch: dict, choice: str, guard: Guard, kept: dict) -> t
         kind = question.get("kind")
         if kind in ("fix_round", "openings"):
             kept["barriers"][question["interrupt_id"]] = card_barriers(question)
-        if kind == "fix_round" and question["round"] == 1:
-            kept["round1"] = question
+        if kind == "fix_round" and question["round"] == sketch["branch"]:
+            check_fork(name, question, guard)
+            kept["branch"] = question
             ids = [option["id"] for option in question["options"]]
             if choice == "first":
                 choice = ids[0] if ids else question["skip"]
             if choice not in ids and choice != question["skip"]:
-                raise SystemExit(f"round 1 has no choice {choice!r}; it offers {ids} and skip")
+                offered = f"round {question['round']} offers {ids} and skip"
+                raise SystemExit(f"no choice {choice!r}: {offered}")
             answer = chosen = choice
         elif kind == "fix_round":
             if question.get("problem") == "failed":
@@ -384,8 +409,8 @@ def export(run_id: str, data: Path, name: str, choice: str, kept: dict) -> dict:
     return path
 
 
-def write_index(name: str, choice: str, round1: dict) -> None:
-    """Lists the sketch's paths; the round-1 question must be the same in every fork."""
+def write_index(name: str, choice: str, branch: dict) -> None:
+    """Lists the sketch's paths; the branch question must be the same in every fork."""
     index_file = SEED / "index.json"
     index = json.loads(index_file.read_text()) if index_file.is_file() else {"sketches": []}
     sketch = SKETCHES[name]
@@ -394,12 +419,13 @@ def write_index(name: str, choice: str, round1: dict) -> None:
         entry = {"id": name, "title": sketch["title"], "note": sketch["note"], "paths": []}
         index["sketches"].append(entry)
         index["sketches"].sort(key=lambda s: list(SKETCHES).index(s["id"]))
-    digest = hashlib.sha256(without_ids(round1).encode()).hexdigest()
-    if entry.get("round1") and entry["round1"] != digest:
-        raise SystemExit("this fork's round-1 question differs from the first path's: stopped")
-    entry["round1"] = digest
+    digest = digest_of(branch)
+    if entry.get("branch") and entry["branch"] != digest:
+        raise SystemExit("this fork's branch question differs from the first path's: stopped")
+    entry["branch"] = digest
+    entry["branch_round"] = branch["round"]
     entry["photo"] = sketch["shown"]  # the frontend's copy of the same photo
-    entry["choices"] = [o["id"] for o in round1["options"]] + [round1["skip"]]
+    entry["choices"] = [o["id"] for o in branch["options"]] + [branch["skip"]]
     if choice not in entry["paths"]:
         entry["paths"].append(choice)
     entry["paths"].sort(key=entry["choices"].index)
@@ -410,7 +436,9 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--serve", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--sketch", choices=list(SKETCHES))
-    parser.add_argument("--choice", default="first", help="a round-1 option id, skip, or first")
+    parser.add_argument(
+        "--choice", default="first", help="an option id of the branch round, skip or first"
+    )
     parser.add_argument("--mode", default="record_missing", choices=["record_missing", "replay"])
     parser.add_argument("--cap", type=float, default=0.50, help="the most all paths may spend, USD")
     parser.add_argument("--blender", default=shutil.which("blender") or "blender")
@@ -438,11 +466,11 @@ def main() -> None:
         run = post_photo(sketch["photo"])
         if run["model_mode"] != args.mode:
             raise SystemExit(f"the server runs in {run['model_mode']}, not {args.mode}")
-        done, choice = drive(run["id"], sketch, args.choice, guard, kept)
+        done, choice = drive(run["id"], args.sketch, args.choice, guard, kept)
         if done["status"] != "done":
             raise SystemExit(f"{args.sketch}/{args.choice}: {done['status']}: {done['error']}")
         export(run["id"], data, args.sketch, choice, kept)
-        write_index(args.sketch, choice, kept["round1"])
+        write_index(args.sketch, choice, kept["branch"])
     finally:
         new = guard.new()
         cost = cost_of(new)

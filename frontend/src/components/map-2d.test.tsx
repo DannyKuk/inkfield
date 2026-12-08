@@ -80,13 +80,15 @@ test("failed rules get numbered markers; must and suggest differ; passing rules 
   expect(kinds("rule-line")).toHaveLength(0);
   expect(kinds("rule-note")).toHaveLength(0);
 
-  // A picked two-point rule draws the line between its points and a handwritten note.
+  // A picked two-point rule draws the line between its points and a note.
   rerender(<Map2d layout={layout} rules={rules} selected={2} />);
   const line = document.querySelector('[data-kind="rule-line"]');
   expect(line).toHaveAttribute("x1", "10");
   expect(line).toHaveAttribute("x2", "30");
   expect(line).toHaveAttribute("pointer-events", "none");
   expect(kinds("rule-note")[0]).toHaveTextContent("rule 2: 1 m");
+  expect(kinds("rule-note")[0]).toHaveClass("font-medium");
+  expect(kinds("rule-note")[0]).not.toHaveClass("font-hand");
   rerender(<Map2d layout={layout} rules={rules} selected={4} />);
   expect(kinds("rule-line")).toHaveLength(0); // a one-point rule has no line
   expect(kinds("rule-note")[0]).toHaveTextContent("rule 4: 1 m");

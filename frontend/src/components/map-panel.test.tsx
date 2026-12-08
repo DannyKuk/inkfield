@@ -311,7 +311,10 @@ test("the rule 12 chip, the Bots panel and the backend text read the same pooled
   const bots = await screen.findByRole("region", { name: "Bots" });
   const item = await within(list).findByRole("button", { name: /^Rule 12: Bots say fair/ });
   expect(item).toHaveTextContent("Bots: leans A, 64.7%");
-  expect(within(bots).getByText("leans A, 64.7% over both arrangements")).toBeInTheDocument();
+  const lean = within(bots).getByText("leans A, 64.7% over both arrangements");
+  expect(lean).toBeInTheDocument();
+  expect(lean).toHaveClass("ink-text");
+  expect(lean).not.toHaveClass("font-hand");
 });
 
 test("after an approved card the Bots panel says it is a fresh run and shows the card's numbers", async () => {

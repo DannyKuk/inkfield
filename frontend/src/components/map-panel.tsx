@@ -341,7 +341,7 @@ function BotsSummary({ playtest, tested }: { playtest: Playtest; tested?: RunVer
   return (
     <section aria-label="Bots" className="flex flex-col gap-2.5 text-sm">
       <p className="font-semibold">
-        Bots say: <span className={cn("font-hand text-base font-bold", playtest.fair ? "text-ok" : "text-primary")}>{verdict}</span>
+        Bots say: <span className={cn(word.includes(" over ") ? "ink-text" : "font-hand text-base font-bold", playtest.fair ? "text-ok" : "text-primary")}>{verdict}</span>
       </p>
       <FairnessBar label="Team A wins" rate={playtest.normal.a_win_rate} interval={playtest.normal.a_win_ci95} borderline={playtest.normal.borderline} />
       <FairnessBar label="Sides swapped" rate={playtest.swapped.a_win_rate} interval={playtest.swapped.a_win_ci95} borderline={playtest.swapped.borderline} />

@@ -9,7 +9,7 @@ import { killCells, killOpacity, planRuleMarks, ruleNote, ruleText } from "@/lib
 
 /**
  * The layout as an SVG in metres, walls first. Failed rules are small numbered rings; only the picked one
- * draws its line and a handwritten note. Kill zones, when given, sit lightly under the walls.
+ * draws its line and a short note. Kill zones, when given, sit lightly under the walls.
  */
 export function Map2d({
   layout,
@@ -193,7 +193,7 @@ export function Map2d({
               strokeWidth={noteSize * 0.22}
               strokeLinejoin="round"
               paintOrder="stroke"
-              className={`stroke-card font-hand font-bold ${rule.kind === "must" ? "fill-destructive" : "fill-should"}`}
+              className={`stroke-card font-medium ${rule.kind === "must" ? "fill-destructive" : "fill-should"}`}
               pointerEvents="none"
             >
               {ruleNote(rule)}

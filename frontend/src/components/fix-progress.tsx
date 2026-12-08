@@ -192,7 +192,7 @@ export function FixProgress({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3.5 py-2.5">
-        <p role="status" className={stopping ? "hand-note text-sm" : "text-sm text-muted-foreground"}>
+        <p role="status" className={stopping ? "ink-text text-sm" : "text-sm text-muted-foreground"}>
           {stopping
             ? "Stopping after this round. It still runs to its end."
             : "The options appear together when the round is done."}

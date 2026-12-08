@@ -21,7 +21,7 @@
 
 One run per path, each from the photo, in `record_missing` mode with real bots and Blender. The run up to the branch round is deterministic, so it is paid once per sketch and the forks replay it; the script stops a fork before its choice is paid for if its branch question differs or it needed a new recording on the way there. The script sums the new recordings' cost in `demo/seed/spend.json` and stops its server before the total passes $0.50 (the user's cap). The reader's answers: "Just the letter" for every letter, and "Outside the map" on the paper sketch. Rounds other than the branch take the first card, or Skip when a round has none; Openings is skipped.
 
-**What it cost: $0.0744 of live Luna calls, 89 new recordings, no Jev call** (`demo/seed/spend.json`; the estimate was about $0.07):
+**What it cost: $0.0744 of live Luna calls, 89 new recordings, no Jev call** (`demo/seed/spend.json`, cap $0.50). The first three paths were estimated at about $0.06 and cost $0.0586; round-2 Skip was estimated at about $0.01 and cost $0.0158, more than estimated because its rounds 3 and 4 asked Luna afresh.
 
 | Path | Branch round | New recordings | Cost |
 |---|---|---|---|

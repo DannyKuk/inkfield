@@ -1,4 +1,4 @@
-"""The demo's saved paths: every round-1 choice is there, each ends in a scene."""
+"""The demo's saved paths: every choice in a sketch's branch round, each ending in a scene."""
 
 import json
 import re

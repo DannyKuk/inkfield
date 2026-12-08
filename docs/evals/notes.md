@@ -22,11 +22,10 @@ More: [rules and bots write-up](2026-12-05-rules-and-bots.md)
 More: [rules and bots write-up](2026-12-05-rules-and-bots.md)
 
 ## fix-agent
-- All four models and the tools-off arm beat random changes (random met the goal in 11 of 24 runs, the models in 20 to 24; a run is a whole fix session on one map: up to 4 rounds, many requests, and the bots play every proposal; not one API call). The difference is clear, and it is the one result here that is not just a tie.
+- All four models beat random changes (random met the goal in 11 of 24 runs, the models in 23 to 24; a run is a whole fix session on one map: up to 4 rounds, many requests, and the bots play every proposal; not one API call). The difference is clear, and it is the one result here that is not just a tie.
 - Between the models it is a tie, not a ranking: 24 of 24 against 23 of 24 is one run. A tie means 24 runs on 8 maps are too few to tell them apart, not proof that they are equal; seeing a one-run gap would take about 200 runs per arm. More runs were not done for time, spend and the deadline (16 Dec).
 - Requests per arm over the 24 runs: Haiku 235, Luna 442, Qwen 4 363, Sol 401. Change cost (lower is a smaller edit): Haiku 5.36, Qwen 4 6.62, Sol 7.61, Luna 7.91 (fails the bar by 0.04), random 7.87.
 - Price and speed: Sol costs about 8 times as much per run as Haiku or Luna and is not faster; Qwen 4 is $0 in fees but about 2 times slower per request (a fix round takes minutes) and needs a 24 GB GPU: fine for development and evals, not for a hosted app.
-- The tools are what make the models reliable: Sol with its tools off met the goal in 20 of 24 runs, with them 24 of 24 (one model, 4 runs: a pointer, not proof).
 More: [fix agent comparison](2026-12-07-fix-agent.md), [Qwen 4 write-up](2026-12-06-fix-agent.md)
 
 ## fix-agent-edge

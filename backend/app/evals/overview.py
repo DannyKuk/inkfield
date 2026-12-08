@@ -26,9 +26,9 @@ ARM_NAMES = {
     "claude-haiku-5-5": "Haiku 5.5",
     "openai/gpt-6-luna": "Luna",
     "qwen/qwen4-35b-a3b@low": "Qwen 4 low",
-    "openai/gpt-6.1-sol": "Sol (tools off)",
     "openai/gpt-6.1-sol, round $0.5": "Sol",
 }
+# The first Sol run had its tools off by mistake: its lines stay in the log, not in what is shown.
 NO_TOOLS = {"openai/gpt-6.1-sol"}
 EDGE_MAPS = frozenset(
     (
@@ -71,6 +71,10 @@ MEMORY_BAR = "a comparison, not a bar: a gap counts only if over twice its stand
 INJECTION_KINDS = {"code+jev": "sketches", "luna": "Luna", "code": "text checks"}
 
 Row = dict[str, Any]
+
+
+def without_tools_off(rows: list[Row]) -> list[Row]:
+    return [r for r in rows if r["arm"] not in NO_TOOLS]
 
 
 def arm_name(arm: str) -> str:
@@ -315,7 +319,7 @@ def fix_agent_edge(rows: list[Row]) -> Entry | None:
 
 class FixAgent:
     def __init__(self, rows: list[Row]):
-        self.run = _latest_compared(rows)
+        self.run = _latest_compared(without_tools_off(rows))
         edge_ids = edge_run_ids(rows)
         self.cost_paid = spend([r for r in rows if r["run_id"] not in edge_ids])
         self.arms = list(dict.fromkeys(r["arm"] for r in self.run))
@@ -414,8 +418,7 @@ class FixAgent:
             half = [
                 a
                 for a in cheap
-                if a not in NO_TOOLS
-                and len(beat) > 1
+                if len(beat) > 1
                 and 0.4 * self.requests[most] <= self.requests[a] <= 0.6 * self.requests[most]
             ]
             if half:

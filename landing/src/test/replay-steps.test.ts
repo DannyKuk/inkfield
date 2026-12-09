@@ -2,38 +2,13 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Replay, Step } from "../replay/data.ts";
-import { createPlayer, type Clock, type PlayerState } from "../replay/player.ts";
+import { createPlayer, type PlayerState } from "../replay/player.ts";
 import { beatsFor } from "../replay/steps.ts";
+import { fakeClock } from "./clock.ts";
 
 const replay = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../public/replay/whiteboard.json"), "utf8")) as Replay;
 const ids = (choice: "approve" | "skip" | null) => beatsFor(replay, choice).map((b) => b.id);
 const SHARED = ["photo", "read", "check", "playtest", "round-1", "round-2"];
-
-// A clock the test moves by hand.
-function fakeClock() {
-  let now = 0;
-  const due = new Map<number, { at: number; run: () => void }>();
-  let next = 1;
-  const clock: Clock = {
-    set: (run, ms) => {
-      due.set(next, { at: now + ms, run });
-      return next++;
-    },
-    clear: (handle) => void due.delete(handle as number),
-  };
-  const tick = (ms: number) => {
-    const end = now + ms;
-    for (;;) {
-      const [id, first] = [...due.entries()].sort((a, b) => a[1].at - b[1].at)[0] ?? [];
-      if (!first || first.at > end) break;
-      due.delete(id!);
-      now = first.at;
-      first.run();
-    }
-    now = end;
-  };
-  return { clock, tick, pending: () => due.size };
-}
 
 function play() {
   const { clock, tick, pending } = fakeClock();

@@ -51,8 +51,23 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
         session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Under -n, wall-clock tests would see the other workers' load: they run alone instead."""
+def shard_of(index: int, shard: str) -> bool:
+    """Is the test at `index` in shard "i/n" (1-based)? Round robin, so neighbours spread out."""
+    number, count = (int(part) for part in shard.split("/"))
+    if not 1 <= number <= count:
+        raise ValueError(f"TEST_SHARD={shard!r}: want i/n with 1 <= i <= n")
+    return index % count == number - 1
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """TEST_SHARD=i/n keeps every n-th test (CI splits the suite over jobs). Under -n,
+    wall-clock tests would see the other workers' load: they run alone instead."""
+    if shard := os.environ.get("TEST_SHARD"):
+        keep = [shard_of(i, shard) for i in range(len(items))]
+        config.hook.pytest_deselected(
+            items=[it for it, k in zip(items, keep, strict=True) if not k]
+        )
+        items[:] = [it for it, k in zip(items, keep, strict=True) if k]
     if not os.environ.get("PYTEST_XDIST_WORKER"):
         return
     skip = pytest.mark.skip(reason="timing test: run alone with `pytest -m serial` (no -n)")

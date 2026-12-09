@@ -1,9 +1,9 @@
 # CI: on again
 
-**Decided 2026-11-25, reversed 2026-12-08 (#88).** CI was paused while the repo was private and Actions minutes were metered. The repo is public now, so minutes are free and `.github/workflows/ci.yml` runs on every push and pull request (and by hand): `secrets` (gitleaks over the whole history), `backend` (ruff, then pytest in parallel, then the serial tests) and `frontend` (lint, typecheck, vitest, build) and `landing` (typecheck, vitest, build; [landing page](landing.md)). Re-enable with `gh workflow enable CI`.
+**Decided 2026-11-25, reversed 2026-12-08 (#88).** CI was paused while the repo was private and Actions minutes were metered. The repo is public now, so minutes are free and `.github/workflows/ci.yml` runs on every push and pull request (and by hand): `secrets` (gitleaks over the whole history), `backend` (four jobs, each a quarter of the tests in parallel; the first also runs ruff and the serial tests; [below](#the-backend-job-is-split-over-four-runners)) and `frontend` (lint, typecheck, vitest, build) and `landing` (typecheck, vitest, build; [landing page](landing.md)). Re-enable with `gh workflow enable CI`.
 
 - **Lean:** no Blender (those tests skip themselves), no model calls or keys (tests replay recorded answers), no long bot runs. Fix-run tests replay `backend/tests/fixtures/bot_games.json` (committed). The fix-agent eval's own game cache (`fixtures/fix_agent_eval/bot_games.json`, gitignored) is only used by the eval script, not by any test.
-- **Skipped in CI:** the two `budget` tests (the bots' wall-clock budgets, about 38 s together) need a quiet machine, so CI runs `pytest -m "serial and not budget"`. They still run locally: `scripts/test.sh` runs them, and the pre-push hook skips them only when the push changes no bot code (see below).
+- **Skipped in CI:** the two `budget` tests (the bots' wall-clock budgets, about 38 s together) need a quiet machine, so CI runs `pytest -m "serial and not budget"`. So does the band map's 20 s check (`test_a_layout_at_the_caps_checks_in_seconds[band]`: 16 s on the Mac, 35 s on the runner), deselected in `ci.yml`. They still run locally: `scripts/test.sh` and the pre-push hook run all three; the hook skips the two `budget` tests only when the push changes no bot code (see below).
 - **Still local:** `.githooks/pre-push` runs `scripts/check.sh` before every push, and `.githooks/pre-commit` stays on. A red CI doesn't block merging.
 - **Action versions (2026-12-08):** `actions/checkout` v7, `actions/setup-node` v7, `astral-sh/setup-uv` v10.4.2, gitleaks 8.30.1 (all latest). Python 3.14 (`uv.lock`), Node 26.
 - **Scan exception (2026-11-27):** gitleaks' generic key rule took 4 of 80 recorded request hashes (the `"key": "<16 hex>"` line of a file under `backend/tests/fixtures/recorded/`) for keys. `.gitleaks.toml` allows exactly that line there, for that rule only; every other rule and line of the recordings is still scanned (checked with a planted token). The old `[allowlist]` became `[[allowlists]]`, as gitleaks 8.30 doesn't allow both.
@@ -25,6 +25,18 @@
 - **`scripts/test.sh` and `scripts/check.sh` on their own run them** (the variable is unset). Force them at push with `MAP_PROTOTYPER_BUDGET=run git push`, or alone with `scripts/test.sh -m budget`.
 - **Trade-off:** a change outside the list that slows the bots (a new import path) is missed until a push that touches the list.
 - **Measured (#439):** the serial pass (`scripts/test.sh -m serial`, one lock) took 57 s with the two tests (load average 11 to 14, other work running) and 17 s without them (load 6 to 11).
+
+## The backend job is split over four runners
+
+**Decided 2026-12-09, #892.** The backend job never finished after CI came back on: it hit its 10-minute limit at about 64% of the tests. The cause is plain CPU, spread over the whole suite (no fixture or download stands out; the recorded bot games replay on Linux too): a runner has 4 cores where the Mac has 14, and each core is 2 to 4 times slower.
+
+- **Measured:** Mac, full suite 4 min 18 s (2086 s CPU, 14 cores, other work running). One runner, timeout raised: parallel pass 21 min 35 s, serial pass 52 s. Four jobs, two runs: pytest 3:49, 5:10, 7:09, 4:33 and 4:35, 4:06, 3:58, 5:49 (min:s, jobs 1 to 4); each job 4.2 to 7.4 min with setup (runs 48335231513 and 48337154586).
+- **How:** a matrix of four `backend` jobs; `TEST_SHARD=i/4` keeps every 4th collected test (`tests/conftest.py`), so heavy neighbours (parametrized cases, one file's slow tests) land in different jobs. Each job still runs `-n auto` on its 4 cores. `fail-fast: false`, so one red job doesn't cancel the others. Ruff and the serial pass run in job 1 only.
+- **Timeout 15 min:** about twice the slowest job. The measured runs still had failing tests that end early (below), so a green suite takes somewhat longer.
+- **Not chosen:** only a longer timeout (one job would need about 25 min, and pushes to main a few minutes apart cancel each other first); marking the slow tests local-only (the time is spread, the top 100 tests are 44% of it, and it drops coverage).
+- **Also fixed for Linux:** the secret-scan eval's tests need `gitleaks` on `PATH` (the job installs it); two tests assumed the Mac's process start (a pool worker inheriting an environment variable, a child's stderr flushed before it is stopped).
+
+**Still failing on Linux (not this decision), 48 tests:** the sketch reader's Jev requests hold the cutouts as PNG bytes. Pillow on the Mac compresses with zlib-ng, on Linux with plain zlib: the pixels are the same (checked on the runner), the bytes are not. So 45 tests miss their recorded answer (the replay key hashes the request), and 3 compare PNG bytes directly (`test_the_recorded_letter_answers_replay` twice, `test_the_committed_files_are_what_the_generator_writes`). The recordings keep the whole request, so new keys can be computed without model calls. Failing in some runs only, open in #903: a fix-run test missing a Luna recording (2 of 4 runs), and a speed test (`test_check_is_fast_enough_for_live_editing`, 150 ms against 135, once).
 
 ## Test speed
 

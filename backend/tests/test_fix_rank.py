@@ -1,4 +1,5 @@
 import json
+import multiprocessing
 import os
 import time
 from concurrent.futures import Future, wait
@@ -535,14 +536,13 @@ def test_an_option_split_over_idle_workers_plays_as_one_worker(base, monkeypatch
 
 def checked_in_a_worker(before, after, before_results=None, asked=None, removed=None, **kw):
     """`check_change`, refusing to run in the test's own process (the pool's runs it elsewhere)."""
-    assert os.getpid() != int(os.environ["CHECKS_STAY_OUT_OF"]), "a check ran in the main process"
+    assert multiprocessing.parent_process(), "a check ran in the main process"
     return validate_module.check_change(before, after, before_results, asked, removed, **kw)
 
 
 def test_on_a_large_map_validation_runs_in_the_pool_with_the_same_outcome(base, monkeypatch):
     """Refusals, versions and their rules as when validated in place; none checked in place."""
     monkeypatch.setattr(rank_module, "_LARGE_MAP_CELLS", 0)
-    monkeypatch.setenv("CHECKS_STAY_OUT_OF", str(os.getpid()))
     monkeypatch.setattr(rank_module, "check_change", checked_in_a_worker)
 
     def move(by):
@@ -584,7 +584,6 @@ TWO_COVERS = Layout.model_validate(
 
 def test_in_the_pool_a_map_two_cards_make_is_checked_for_each_cards_own_move(base, monkeypatch):
     monkeypatch.setattr(rank_module, "_LARGE_MAP_CELLS", 0)
-    monkeypatch.setenv("CHECKS_STAY_OUT_OF", str(os.getpid()))
     monkeypatch.setattr(rank_module, "check_change", checked_in_a_worker)
     near, far = (
         parse_actions(

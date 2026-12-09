@@ -15,8 +15,9 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import type { BotRound, Layout } from "./data.ts";
-import { buildChange, buildInkModel, disposeModel, readPalette } from "./ink.ts";
+import type { BotRound, Layout, Point } from "./data.ts";
+import { buildChange, buildInkModel, buildMarkLines, disposeModel, readPalette } from "./ink.ts";
+import type { Marks } from "./marks.ts";
 import { buildRoundOverlay, type RoundOverlay } from "./round-overlay.ts";
 import { motionFor } from "./motion.ts";
 import type { View } from "./steps.ts";
@@ -36,6 +37,8 @@ export interface Viewer {
   repaint(): void;
   /** Plays a bot round on the ink model of its map; null takes it off and frees it. Again with the same round: draws it at its time now. */
   watch(feed: RoundFeed | null): void;
+  /** Marks the failing rules' places on the ink model; null takes them off. */
+  marks(marks: Marks | null): void;
   dispose(): void;
 }
 
@@ -114,6 +117,14 @@ export function createViewer(host: HTMLElement, options: ViewerOptions): Viewer 
   let shownKey = "";
   let ink: Group | null = null;
   let feed: RoundFeed | null = null;
+  let marks: Marks | null = null;
+  let markLines: Group | null = null;
+  let dots: { el: HTMLElement; at: Point }[] = [];
+  const spot = new Vector3();
+  const layer = document.createElement("div");
+  layer.className = "replay-marks";
+  layer.setAttribute("aria-hidden", "true");
+  host.appendChild(layer);
   let overlay: RoundOverlay | null = null;
   const scenes = new Map<string, Promise<Object3D>>();
   const loader = new GLTFLoader();
@@ -170,7 +181,18 @@ export function createViewer(host: HTMLElement, options: ViewerOptions): Viewer 
     if (!want || want.kind === "photo") return;
     if (overlay && feed) overlay.update(feed.time());
     renderer.render(scene, camera);
+    placeDots();
   };
+
+  // The numbered dots are page elements over the canvas, as in the app: crisp and readable at any turn.
+  function placeDots() {
+    const [w, h] = [host.clientWidth, host.clientHeight];
+    for (const { el, at } of dots) {
+      spot.set(at[0], 0.05, at[1]).project(camera);
+      el.style.transform = `translate(${((spot.x + 1) / 2) * w}px, ${((1 - spot.y) / 2) * h}px) translate(-50%, -50%)`;
+      el.hidden = spot.z > 1;
+    }
+  }
   // A frame loop only while seen and moving on its own; otherwise a frame per change.
   function loop() {
     cancelAnimationFrame(frame);
@@ -225,6 +247,33 @@ export function createViewer(host: HTMLElement, options: ViewerOptions): Viewer 
     ink = null;
     if (overlay) disposeModel(overlay.group);
     overlay = null;
+    dropMarks();
+  }
+
+  function dropMarks() {
+    if (markLines) {
+      scene.remove(markLines);
+      disposeModel(markLines);
+    }
+    markLines = null;
+    layer.replaceChildren();
+    dots = [];
+  }
+
+  // The failing rules' marks go on the ink model only.
+  function attachMarks() {
+    dropMarks();
+    if (!marks || want?.kind !== "ink" || !ink) return;
+    markLines = buildMarkLines(marks, readPalette(host));
+    scene.add(markLines);
+    dots = marks.dots.map((dot) => {
+      const el = document.createElement("span");
+      el.className = "replay-mark";
+      el.dataset.kind = dot.kind;
+      el.textContent = String(dot.id);
+      layer.append(el);
+      return { el, at: dot.at };
+    });
   }
 
   // The round goes on the ink model of the map it was played on, and nowhere else.
@@ -256,6 +305,7 @@ export function createViewer(host: HTMLElement, options: ViewerOptions): Viewer 
       if (view.before) ink.add(buildChange(maps[view.before], maps[view.map], palette));
       scene.add(ink);
       attachRound();
+      attachMarks();
       draw();
       return;
     }
@@ -302,6 +352,13 @@ export function createViewer(host: HTMLElement, options: ViewerOptions): Viewer 
     repaint() {
       if (want) render(want, true);
     },
+    marks(next) {
+      if (next !== marks) {
+        marks = next;
+        attachMarks();
+      }
+      draw();
+    },
     watch(next) {
       const same = next?.round === feed?.round;
       feed = next;
@@ -313,9 +370,11 @@ export function createViewer(host: HTMLElement, options: ViewerOptions): Viewer 
       resize.disconnect();
       controls.dispose();
       feed = null;
+      marks = null;
       clear();
       renderer.dispose();
       canvas.remove();
+      layer.remove();
       maps = {};
     },
   };

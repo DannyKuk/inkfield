@@ -168,6 +168,13 @@
       font-size: clamp(16px, calc(16px + (100vw - 1280px) * 0.006), 19px);
     }
   }
+  /* Tailwind v4 no longer sets the hand on buttons. */
+  :is(button, [role="button"], [role="radio"], [role="tab"], [role="switch"], [role="checkbox"], [role="menuitem"], [role="option"], summary, select, input[type="checkbox"], input[type="radio"], input[type="range"], input[type="file"]) {
+    cursor: pointer;
+  }
+  :is(button, [role="button"], [role="radio"], [role="tab"], [role="switch"], [role="checkbox"], [role="menuitem"], [role="option"], select, input):is(:disabled, [aria-disabled="true"]) {
+    cursor: default;
+  }
   h1,
   h2,
   h3 {

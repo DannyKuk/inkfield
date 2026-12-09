@@ -84,13 +84,39 @@ def test_rule_8_is_the_long_line_of_the_check():
 def test_rule_11_is_both_walks_to_x_kept_to_their_corners():
     now = make([SHELF], x=(10.0, 25.0))  # A walks round the shelf's left end, B the long way
     after = make([SHELF], x=(20.0, 25.0))
-    walks = [x for x in lanes(now, checked(now), [card("move_x", after)]) if x["rule"] == 11]
+    walks = [
+        x
+        for x in lanes(now, checked(now), [card("move_x", after)])
+        if x["rule"] == 11 and x["phase"] == "now"
+    ]
     assert [w["kind"] for w in walks] == ["walk", "walk"]
-    assert all(w["options"] == ["move_x"] for w in walks)
+    assert all(w["options"] == ["move_x"] and w["rule"] == 11 for w in walks)
     for walk, spawn in zip(walks, (A, B), strict=True):
         start, end = walk["points"][0], walk["points"][-1]
         assert math.dist(start, spawn) < 0.5 and math.dist(end, (10.0, 25.0)) < 0.5
         assert 3 <= len(walk["points"]) < 40  # turns round the shelf, not every grid cell
+
+
+def test_each_walk_says_its_spawn_metres_and_seconds_and_the_card_gets_its_own_walks_after():
+    now = make([SHELF], x=(10.0, 25.0))
+    after = make([SHELF], x=(20.0, 25.0))
+    found = lanes(now, checked(now), [card("move_x", after)])
+    walks = [w for w in found if w["rule"] == 11]
+    here = [w for w in walks if w["phase"] == "now"]
+    later = [w for w in walks if w["phase"] == "after"]
+    assert [w["spawn"] for w in here] == ["A", "B"] and [w["spawn"] for w in later] == ["A", "B"]
+    assert all(w["options"] == ["move_x"] for w in later)
+    rule = next(r for r in checked(now)["rules"] if r["id"] == 11)
+    t_a, t_b = (w["time_s"] for w in here)
+    assert abs(100 * abs(t_a - t_b) / max(t_a, t_b) - rule["value"]) < 1.0  # the rule's own gap
+    assert all(abs(w["time_s"] - w["length_m"] / (here[0]["length_m"] / t_a)) < 0.2 for w in walks)
+    assert math.dist(later[0]["points"][-1], (20.0, 25.0)) < 0.5  # ends at X on the changed map
+    assert abs(later[0]["time_s"] - later[1]["time_s"]) < abs(t_a - t_b)  # the walks even out
+
+
+def test_a_card_that_does_not_clear_rule_11_gets_no_walks():
+    now = make([SHELF], x=(10.0, 25.0))
+    assert not [w for w in lanes(now, checked(now), [card("same", now)]) if w["rule"] == 11]
 
 
 def test_no_line_for_a_rule_that_passes_cannot_be_measured_or_no_card_clears():
@@ -145,7 +171,9 @@ def test_the_fix_round_question_carries_the_lines_and_today(option):
     found = {"options": [option], "problem": None, "escalation": "Rule 2 fails.", "failing": [2]}
     ask = fix_round_ask(1, with_lines(found, make(), checked(make()), PLAYTEST))
     line = [[5.0, 15.0], [35.0, 15.0]]
-    assert {"rule": 2, "kind": "sight", "points": line, "options": ["option_1"]} in ask["lanes"]
+    sight = {"rule": 2, "kind": "sight", "points": line, "options": ["option_1"]}
+    walk_facts = {"spawn": None, "length_m": None, "time_s": None, "phase": None}  # a walk's only
+    assert {**sight, **walk_facts} in ask["lanes"]
     assert ask["today"]["spawn_a_win_rate"] == 0.69 and ask["today"]["kills_near_x"] == 0.31
 
 

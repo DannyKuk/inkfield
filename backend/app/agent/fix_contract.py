@@ -54,6 +54,11 @@ class Lane(_Model):
     kind: Literal["sight", "walk"]
     points: list[tuple[float, float]] = Field(min_length=2)
     options: list[str] = Field(min_length=1)  # the cards whose change clears the rule
+    # A walk only: its spawn, metres and seconds to X, and the map it is on (now, or after a card).
+    spawn: Literal["A", "B"] | None = None
+    length_m: float | None = None
+    time_s: float | None = None
+    phase: Literal["now", "after"] | None = None
 
 
 class Today(_Model):

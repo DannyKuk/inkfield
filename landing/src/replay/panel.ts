@@ -87,7 +87,8 @@ export function createPanel(root: HTMLElement, replay: Replay, options: PanelOpt
   const scheme = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
 
   const stages = h("ol", { class: "replay-stages", "aria-label": "Stages" });
-  const pause = h("button", { type: "button", class: "btn btn-small", "aria-pressed": "false" }, "Pause");
+  // The label says what a press does next; no aria-pressed, or a reader would say "Play, pressed".
+  const pause = h("button", { type: "button", class: "btn btn-small" }, "Pause");
   const next = h("button", { type: "button", class: "btn btn-small" }, "Next step");
   const again = h("button", { type: "button", class: "btn btn-small" }, "Play again");
   const canvasHost = h("div", { class: "replay-canvas" });
@@ -226,7 +227,6 @@ export function createPanel(root: HTMLElement, replay: Replay, options: PanelOpt
     const waiting = !!beat.stop && !state.choice;
     pause.disabled = next.disabled = waiting || state.done;
     pause.textContent = state.paused ? "Play" : "Pause";
-    pause.setAttribute("aria-pressed", String(state.paused));
     live.textContent = `${beat.eyebrow}. ${beat.headline}.`;
     root.dataset.step = beat.id;
     // A control that went away or turned off (Approve, Next at the end) hands focus to the new step.

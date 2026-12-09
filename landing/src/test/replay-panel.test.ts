@@ -101,6 +101,21 @@ describe("replay panel", () => {
     });
   });
 
+  it("names the pause button by what it does next, with no pressed state", () => {
+    const { root, panel } = mount();
+    open = panel;
+    const toggle = root.querySelector<HTMLButtonElement>(".replay-controls button")!;
+    expect(toggle.textContent).toBe("Pause");
+    expect(toggle.hasAttribute("aria-pressed")).toBe(false);
+    toggle.click();
+    expect(panel.player.state().paused).toBe(true);
+    expect(toggle.textContent).toBe("Play");
+    expect(toggle.hasAttribute("aria-pressed")).toBe(false);
+    toggle.click();
+    expect(panel.player.state().paused).toBe(false);
+    expect(toggle.textContent).toBe("Pause");
+  });
+
   it("does not take focus from elsewhere on the page", () => {
     const outside = document.createElement("a");
     outside.href = "#evals";

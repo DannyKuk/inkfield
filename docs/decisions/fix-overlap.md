@@ -86,7 +86,7 @@ Pairs within 0.5 m, sorted by the proposed outcome. Shapes repeated across runs 
 - **Rules:** a cell is blocked by any overlap, and the bots treat overlapping or touching shapes as one obstacle. Neither ever refuses one.
 - **Scene:** each cover is its own prism and each wall its own box, 0.2 m past each end. Nothing is joined or cut, so an overlap shows as one solid inside another.
 - **Map area** reads walls and covers as drawn, overlapping or not, and checks no overlap.
-- **The map text's wall suggestions** are tried with `check_change`, so they skip a wall the rule refuses. No recorded map text changed: every recorded run replays with the same requests.
+- **The map text's wall suggestions** are tried with `check_change`, so they skip a wall the rule refuses. The tests' recorded runs replay with the same requests, but some fix-agent eval runs don't. Their map text or refusals changed, so they replay at `96cb594f` ([evals](evals.md#running-it)).
 - **Openings fences** skip an opening a cover already stands in (`touches_cover`, 0.05 m). That is the Openings step's own rule; fences are not fix actions and are out of scope here.
 - **Wall cuts:** a short piece is judged against walls only. Covers don't join (see [wall cuts](fix-wall-cuts.md)).
 

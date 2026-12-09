@@ -119,6 +119,17 @@ def test_a_card_that_does_not_clear_rule_11_gets_no_walks():
     assert not [w for w in lanes(now, checked(now), [card("same", now)]) if w["rule"] == 11]
 
 
+def test_the_walks_after_go_only_to_the_card_that_clears_rule_11():
+    now = make([SHELF], x=(10.0, 25.0))
+    clears, stays = make([SHELF], x=(20.0, 25.0)), now
+    assert 11 not in failing(clears) and 11 in failing(stays)
+    found = lanes(now, checked(now), [card("clears", clears), card("stays", stays)])
+    later = [w for w in found if w["rule"] == 11 and w["phase"] == "after"]
+    assert [w["spawn"] for w in later] == ["A", "B"]
+    assert all(w["options"] == ["clears"] for w in later)
+    assert not any("stays" in w["options"] for w in found if w["rule"] == 11)
+
+
 def test_no_line_for_a_rule_that_passes_cannot_be_measured_or_no_card_clears():
     open_map = make()
     assert lanes(open_map, checked(open_map), []) == []

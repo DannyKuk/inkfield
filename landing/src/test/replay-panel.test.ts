@@ -75,6 +75,32 @@ describe("replay panel", () => {
     expect(document.activeElement?.tagName).toBe("H3");
   });
 
+  describe("when the card comes on its timer with the panel on screen", () => {
+    // jsdom lays nothing out: put the panel in the middle of the screen.
+    const onScreen = (root: HTMLElement) =>
+      vi.spyOn(root, "getBoundingClientRect").mockReturnValue({ top: 100, bottom: 700, left: 0, right: 800, width: 800, height: 600, x: 0, y: 100 } as DOMRect);
+
+    it("moves focus to Approve when focus is inside the panel", () => {
+      const { root, panel, toCard } = mount();
+      open = panel;
+      onScreen(root);
+      root.querySelector<HTMLElement>(".replay-picture")!.focus();
+      toCard();
+      expect(document.activeElement?.textContent).toBe("Approve");
+    });
+
+    it("leaves focus alone when nothing is focused, so Space or Enter can't choose by accident", () => {
+      const { root, panel, button, toCard } = mount();
+      open = panel;
+      onScreen(root);
+      (document.activeElement as HTMLElement | null)?.blur();
+      expect(document.activeElement === null || document.activeElement === document.body).toBe(true);
+      toCard();
+      expect(button("Approve")).toBeDefined();
+      expect(document.activeElement === null || document.activeElement === document.body).toBe(true);
+    });
+  });
+
   it("does not take focus from elsewhere on the page", () => {
     const outside = document.createElement("a");
     outside.href = "#evals";

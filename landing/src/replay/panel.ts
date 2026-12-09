@@ -206,14 +206,6 @@ export function createPanel(root: HTMLElement, replay: Replay, options: PanelOpt
     const active = document.activeElement;
     return !!active && active !== document.body && root.contains(active);
   };
-  // Focus follows the run only when the visitor is with the panel, so autoplay never pulls the page.
-  const withPanel = (hadFocus: boolean) => {
-    if (hadFocus) return true;
-    const active = document.activeElement;
-    if (active && active !== document.body) return false;
-    const box = root.getBoundingClientRect();
-    return box.bottom > 0 && box.top < (window.innerHeight || 0);
-  };
   let focusHeading = false;
 
   function render(state: PlayerState) {
@@ -239,7 +231,8 @@ export function createPanel(root: HTMLElement, replay: Replay, options: PanelOpt
     root.dataset.step = beat.id;
     // A control that went away or turned off (Approve, Next at the end) hands focus to the new step.
     const lost = hadFocus && (!focusIn() || (document.activeElement as HTMLButtonElement).disabled === true);
-    if (approve && withPanel(hadFocus)) approve.focus({ preventScroll: true });
+    // Only from inside the panel: from nowhere, a stray Space or Enter would make the choice.
+    if (approve && hadFocus) approve.focus({ preventScroll: true });
     else if (focusHeading || lost) heading.focus({ preventScroll: true });
     focusHeading = false;
   }

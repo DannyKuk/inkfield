@@ -41,7 +41,7 @@ One fixed workflow, not a free agent. A LangGraph graph runs the stages, saves i
 | Small decisions | `typesafe/jev-1.14` | about $0.0002 to $0.0009 a call, about 0.3 s |
 | Everything checkable | code | free |
 
-A full run with three or four fix rounds costs about 1 to 2 cents. A run stops calling models at $0.25. Every model call can be recorded and replayed, so tests and the Docker demo never call a model. The app keeps Luna because the evals found no model worth switching to. [Models](decisions/models.md), [prompts](prompts.md)
+A full run with three or four fix rounds costs about 1 to 2 cents. A run stops calling models at $0.25. Every model call can be recorded and replayed, so tests and `docker compose up` never call a model. The app keeps Luna because the evals found no model worth switching to. [Models](decisions/models.md), [prompts](prompts.md)
 
 ## Safety
 
@@ -165,6 +165,6 @@ Uploads (above) is the other safety decision: metadata is stripped before anythi
 
 | Page | Decided | Why |
 |---|---|---|
-| [docker](decisions/docker.md) | `docker compose up` runs the backend with headless Blender and the frontend, in replay mode; a read-only demo for a small server | nothing to install but Docker, and no paid call by accident |
+| [docker](decisions/docker.md) | `docker compose up` runs the backend with headless Blender and the frontend, in replay mode | nothing to install but Docker, and no paid call by accident |
 | [ci](decisions/ci.md) | CI is paused; the same checks run locally on every commit and push | the repo is private and Actions minutes are limited |
 | [tests](decisions/tests.md) | Parallel tests with work stealing, and the pre-push secret scan reads only the pushed commits | the parallel pass is about 1.2 times faster and the scan about 90 times, with no test removed |

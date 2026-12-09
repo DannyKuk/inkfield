@@ -76,7 +76,6 @@ class Settings(BaseSettings):
     fix_memory: Literal["on", "off"] = "on"  # approved fixes kept locally; off without the model
     scene_dressing: Literal["off", "luna"] = "off"  # off: the scene has no props, no model call
     usage_dashboard: Literal["on", "off"] = "off"  # on: GET /usage reads the calls table; private
-    demo: Literal["on", "off"] = "off"  # on: read-only; no write route answers, no usage report
     blender_path: Path | None = None  # None: use `blender` from PATH
     app_env: Literal["development", "test", "production"] = "development"
     data_dir: Path = Field(default_factory=default_data_dir)  # uploads etc.; never inside the repo
@@ -96,11 +95,6 @@ class Settings(BaseSettings):
     def runs_dir(self) -> Path:
         """Pipeline runs: the runs table and the graph checkpoints (two SQLite files)."""
         return self.data_dir / "runs"
-
-    @property
-    def demo_manifest(self) -> Path:
-        """The saved runs a demo shows: a list of `{id, title, note}`."""
-        return self.data_dir / "demo.json"
 
     @property
     def fix_memory_dir(self) -> Path:

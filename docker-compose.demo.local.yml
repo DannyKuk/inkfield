@@ -1,8 +1,0 @@
-# Only to try the demo on this machine: docker compose -f docker-compose.demo.yml -f docker-compose.demo.local.yml up
-services:
-  backend:
-    ports:
-      - "127.0.0.1:8000:8000"
-  frontend:
-    ports:
-      - "127.0.0.1:3000:3000"

@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import type { Question } from "@/lib/api";
 import fixture from "@/lib/fix-round.fixture.json";
 import { QuestionDialog } from "./question-dialog";
@@ -41,11 +41,4 @@ test("a stub round's dialog says the cards are not checked, a real round's does 
 test("a question that is not a fix round has no marker", () => {
   dialog(letters, true);
   expect(screen.queryByText(SAMPLE_DATA)).not.toBeInTheDocument();
-});
-
-test("the demo hides the replay note: every saved run is one", () => {
-  vi.stubEnv("NEXT_PUBLIC_DEMO", "on");
-  const { container } = render(<RunDataNotice data={{ fix_rounds: "luna", model_mode: "replay" }} />);
-  expect(container).toBeEmptyDOMElement();
-  vi.unstubAllEnvs();
 });

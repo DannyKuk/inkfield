@@ -68,7 +68,7 @@ def test_every_route_is_in_the_endpoint_table() -> None:
     def shape(path: str) -> str:  # the doc names path parameters its own way
         return re.sub(r"\{[^}]*\}", "{}", path)
 
-    # The OpenAPI schema lists routes of included routers too; /usage and /demo are always mounted
+    # The OpenAPI schema lists routes of included routers too; /usage is always mounted
     paths = create_app().openapi()["paths"]
     routes = {(m.upper(), shape(p)) for p, methods in paths.items() for m in methods}
     assert len(routes) > 10

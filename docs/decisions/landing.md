@@ -150,3 +150,7 @@ Decided in #862. The model shows where each failing rule's problem is, as the ap
 - *Key:* the Check list puts the same numbered dot before each rule's name. A re-test, which names its rules only in a sentence, gets a line "Marked on the model:" with the dots and names.
 - *Text alternative:* the 3D view's label names each marked rule, its kind and how many places it has. Without WebGL there are no dots, so neither the label nor the text mentions them.
 - *From the data only:* the places are the `location` points on the saved rule rows; nothing is worked out again on the page.
+
+## Deploy
+
+The page ships as one nginx image (`landing/Dockerfile`), built by Coolify from `main`, like Bleep's site. It has no compose file, since there is nothing else to run. nginx keeps no access log and hides its version. Hashed `/assets/` files are cached for a year, and text, JSON and `.glb` are gzipped (the Industrial scene goes from about 600 kB to 63 kB). Steps: `docs/setup.md`, "Landing page (deploy)".

@@ -14,6 +14,10 @@ os.environ.pop("SCENE_DRESSING", None)  # no props unless a test asks for them
 os.environ["LANGSMITH_TRACING"] = "false"  # no trace leaves a test, whatever .env says
 for _name in ("LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING", "LANGSMITH_TRACING_V2"):
     os.environ.pop(_name, None)
+# numpy's AVX-512 sin and cos differ from the Mac's in the last bit, which can flip a tie in the
+# rules and so change a recorded request; set before numpy loads (no-op off x86)
+NUMPY_PIN = "X86_V4 AVX512_ICL AVX512_SPR"
+os.environ["NPY_DISABLE_CPU_FEATURES"] = NUMPY_PIN
 
 XDIST_WORKERS = int(os.environ.get("PYTEST_XDIST_WORKER_COUNT", "0"))
 GAMES_FIXTURE = Path(__file__).parent / "fixtures" / "bot_games.json"

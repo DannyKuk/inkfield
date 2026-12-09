@@ -117,7 +117,8 @@ def test_the_image_frame_truth_lies_on_the_ink(sid: str) -> None:
 
 
 def test_the_committed_files_are_what_the_generator_writes() -> None:
-    for sid in dict.fromkeys(one_per_medium() + one_per_medium(rotated=True)):
+    lit = ["pillars-paper", "slabs-whiteboard"]  # photos with uneven light: the shade and lens path
+    for sid in dict.fromkeys(one_per_medium() + one_per_medium(rotated=True) + lit):
         _, data, truth = gen.make_one(SPECS[sid])
         assert pixel_digest((FIXTURES / f"{sid}.png").read_bytes()) == pixel_digest(data), sid
         assert (FIXTURES / f"{sid}.truth.json").read_text() == truth, sid

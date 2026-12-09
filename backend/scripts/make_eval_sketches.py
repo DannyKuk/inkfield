@@ -12,7 +12,7 @@ import io
 import json
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
-from math import cos, hypot, pi, radians, sin, sqrt
+from math import cos, exp, hypot, pi, radians, sin, sqrt
 from pathlib import Path
 
 import cv2
@@ -119,6 +119,8 @@ ROTATION_DEG = (4.0, 10.0)
 SCALE_MIN = 0.75  # image metres per map metre, the smallest framing the keys are sized for
 # What the reader's size rule needs in the image, with a margin (it cuts at 0.09 of the width).
 LOW_MAX, FULL_MIN, FULL_MAX, LETTER_MAX = 0.08, 0.10, 0.24, 0.055
+QUAD_GRID = 1024  # photo corners snap to 1/1024 px
+CUBIC_A = -0.75  # the bicubic kernel cv2 uses
 
 
 @dataclass(frozen=True)
@@ -303,18 +305,19 @@ def fit_quad(quad, deg, inner=1.0, margin=12.0) -> np.ndarray:
     size = (q.max(0) - q.min(0)) * inner
     s = min(1.0, (W - 2 * margin) / size[0], (H - 2 * margin) / size[1])
     q = q * s
-    return q - (q.max(0) + q.min(0)) / 2 + np.array([W / 2, H / 2])
+    q = q - (q.max(0) + q.min(0)) / 2 + np.array([W / 2, H / 2])
+    return np.round(q * QUAD_GRID) / QUAD_GRID  # drops last-bit noise that differs by CPU
 
 
 def shade_field(rng, level) -> np.ndarray:
     """Uneven light: a ramp across the picture and a soft shadow, as a multiplier."""
-    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float64)  # float32 pow and exp differ by CPU
     phi = rng.uniform(0, 2 * pi)
     u = ((xx - W / 2) * cos(phi) + (yy - H / 2) * sin(phi)) / (0.5 * hypot(W, H))
     out = 1 - level * 0.38 * (0.5 + 0.5 * u) ** 1.2
     cx, cy, sig = rng.uniform(0.2, 0.8) * W, rng.uniform(0.2, 0.8) * H, rng.uniform(0.18, 0.3) * W
     out = out * (1 - level * 0.25 * np.exp(-((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * sig**2)))
-    return np.clip(out, 0.5, 1.0)
+    return np.clip(out, 0.5, 1.0).astype(np.float32)
 
 
 def jpeg(img: np.ndarray, quality=JPEG_QUALITY) -> np.ndarray:
@@ -333,12 +336,83 @@ def desk(rng) -> np.ndarray:
     return out
 
 
+def homography(rect, quad) -> np.ndarray:
+    """The 3x3 map from an axis-aligned rectangle's corners to a quad's, in plain float steps."""
+    (x0, y0), (_, _), (rx, ry), _ = [[float(v) for v in p] for p in rect]
+    (a0, b0), (a1, b1), (a2, b2), (a3, b3) = [[float(v) for v in p] for p in quad]
+    dx1, dx2, dx3 = a1 - a2, a3 - a2, a0 - a1 + a2 - a3
+    dy1, dy2, dy3 = b1 - b2, b3 - b2, b0 - b1 + b2 - b3
+    det = dx1 * dy2 - dx2 * dy1
+    g, h = (dx3 * dy2 - dx2 * dy3) / det, (dx1 * dy3 - dx3 * dy1) / det
+    sq = [
+        [a1 - a0 + g * a1, a3 - a0 + h * a3, a0],
+        [b1 - b0 + g * b1, b3 - b0 + h * b3, b0],
+        [g, h, 1.0],
+    ]  # the unit square to the quad
+    sw, sh = rx - x0, ry - y0
+    return np.array([[r[0] / sw, r[1] / sh, r[2] - r[0] * x0 / sw - r[1] * y0 / sh] for r in sq])
+
+
+def invert(m) -> list[list[float]]:
+    (a, b, c), (d, e, f), (g, h, i) = m.tolist()
+    co = [
+        [e * i - f * h, c * h - b * i, b * f - c * e],
+        [f * g - d * i, a * i - c * g, c * d - a * f],
+    ]
+    co.append([d * h - e * g, b * g - a * h, a * e - b * d])
+    det = a * co[0][0] + b * co[1][0] + c * co[2][0]
+    return [[v / det for v in row] for row in co]
+
+
+def taps(t, cubic) -> list[np.ndarray]:
+    """Interpolation weights for the 4 (cubic) or 2 (linear) source pixels around each point."""
+    if not cubic:
+        return [1 - t, t]
+    a, s = CUBIC_A, t + 1
+    w0 = ((a * s - 5 * a) * s + 8 * a) * s - 4 * a
+    w1 = ((a + 2) * t - (a + 3)) * t * t + 1
+    u = 1 - t
+    w2 = ((a + 2) * u - (a + 3)) * u * u + 1
+    return [w0, w1, w2, 1 - w0 - w1 - w2]
+
+
+def warp_image(img, m, size, cubic=True, reflect=False, fill=255.0) -> np.ndarray:
+    """cv2.warpPerspective in numpy: elementwise float64 steps, so every CPU gives the same bits."""
+    inv, (w, h) = invert(m), size
+    u, v = np.arange(w, dtype=np.float64)[None, :], np.arange(h, dtype=np.float64)[:, None]
+    z = inv[2][0] * u + inv[2][1] * v + inv[2][2]
+    x = (inv[0][0] * u + inv[0][1] * v + inv[0][2]) / z
+    y = (inv[1][0] * u + inv[1][1] * v + inv[1][2]) / z
+    fx, fy = np.floor(x), np.floor(y)
+    first = -1 if cubic else 0
+    src = img if img.ndim == 3 else img[..., None]
+    out = np.zeros((h, w, src.shape[2]))
+
+    def index(base, k, n):
+        i = np.clip(base + k, 1 - n, 2 * n - 2).astype(np.int64)  # far-off points stay off it
+        if reflect:
+            i = np.abs(i)
+            return np.where(i >= n, 2 * n - 2 - i, i), None
+        return np.clip(i, 0, n - 1), (i >= 0) & (i < n)
+
+    n_taps = 4 if cubic else 2
+    cols = [index(fx, first + k, src.shape[1]) for k in range(n_taps)]
+    rows = [index(fy, first + k, src.shape[0]) for k in range(n_taps)]
+    for wy, (iy, oky) in zip(taps(y - fy, cubic), rows, strict=True):
+        row = np.zeros_like(out)
+        for wx, (ix, okx) in zip(taps(x - fx, cubic), cols, strict=True):
+            val = src[iy, ix].astype(np.float64)
+            if not reflect:
+                val = np.where((oky & okx)[..., None], val, fill)
+            row = row + wx[..., None] * val
+        out = out + wy[..., None] * row
+    out = out.astype(np.float32)
+    return out if img.ndim == 3 else out[..., 0]
+
+
 def warp(scene, src, dst, size, border) -> tuple[np.ndarray, np.ndarray]:
-    m = cv2.getPerspectiveTransform(np.float32(src), np.float32(dst))
-    img = cv2.warpPerspective(
-        scene, m, size, flags=cv2.INTER_CUBIC, borderMode=border, borderValue=(255, 255, 255)
-    )
-    return img, m
+    m = homography(src, dst)
+    return warp_image(scene, m, size, reflect=border == cv2.BORDER_REFLECT101), m
 
 
 def render(spec: Spec) -> tuple[np.ndarray, dict]:
@@ -385,9 +459,7 @@ def render(spec: Spec) -> tuple[np.ndarray, dict]:
             )
             dst = fit_quad(quad, deg + base_tilt, style["fit"])
             sheet, m = warp(page, src, dst, (W, H), cv2.BORDER_CONSTANT)
-            mask = cv2.warpPerspective(
-                np.ones((H, W), np.float32), m, (W, H), flags=cv2.INTER_LINEAR
-            )
+            mask = warp_image(np.ones((H, W), np.float32), m, (W, H), cubic=False, fill=0.0)
             table = desk(rng)
             shadow = gaussian_filter(np.roll(mask, (10, 8), (0, 1)), 9)
             table *= (1 - 0.35 * shadow)[..., None]
@@ -414,12 +486,23 @@ def render(spec: Spec) -> tuple[np.ndarray, dict]:
     return img, truth
 
 
+def blur(img, sigma) -> np.ndarray:
+    """cv2.GaussianBlur in float64 steps (mirrored edge): cv2's own result varies by CPU."""
+    r = max(1, round(sigma * 4))
+    k = [exp(-(i * i) / (2 * sigma * sigma)) for i in range(-r, r + 1)]
+    k = [round(v / sum(k) * 2**40) / 2**40 for v in k]  # drops libm's last-bit differences
+    out = np.pad(img.astype(np.float64), ((r, r), (r, r), (0, 0)), mode="reflect")
+    rows = sum(k[i] * out[i : i + img.shape[0]] for i in range(2 * r + 1))
+    cols = sum(k[i] * rows[:, i : i + img.shape[1]] for i in range(2 * r + 1))
+    return cols.astype(np.float32)
+
+
 def lens(img, rng, light, strength, glare) -> np.ndarray:
     """The phone: darker corners, window glare, uneven light, blur, sensor noise, JPEG."""
     f = W / 1500
-    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float64)  # fields in float64, then float32: CPU-proof
     r = np.hypot((xx - W * 0.46) / (W * 0.75), (yy - H * 0.5) / (H * 0.75))
-    img = img * (1 - 0.2 * strength * np.clip(r, 0, 1.2) ** 2)[..., None]
+    img = img * (1 - 0.2 * strength * np.clip(r, 0, 1.2) ** 2).astype(np.float32)[..., None]
     if glare:
         ux, uy = cos(radians(62)), sin(radians(62))
         d = (xx - 1020 * f) * uy - (yy - 330 * f) * ux
@@ -427,10 +510,10 @@ def lens(img, rng, light, strength, glare) -> np.ndarray:
         along = np.exp(-((((xx - 1020 * f) * ux + (yy - 330 * f) * uy) / (700 * f)) ** 2))
         spot = np.exp(-(((xx - 1130 * f) / (140 * f)) ** 2 + ((yy - 250 * f) / (90 * f)) ** 2))
         g = (85 * band * along + 55 * spot) * (1 + 0.7 * light)
-        img = img + g[..., None] * np.array([1.0, 0.99, 0.94], np.float32)
+        img = img + g.astype(np.float32)[..., None] * np.array([1.0, 0.99, 0.94], np.float32)
     if light:
         img = img * shade_field(rng, light)[..., None]
-    img = cv2.GaussianBlur(img, (0, 0), 0.7)
+    img = blur(img, 0.7)
     img = (
         img
         + rng.normal(0, SENSOR_NOISE[0], img.shape[:2])[..., None]

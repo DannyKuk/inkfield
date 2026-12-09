@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 import type { FixRoundQuestion } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
+import type { Lane } from "./fix-round";
 import fixture from "./fix-round.fixture.json";
 import {
   borderlineTip,
@@ -263,6 +264,26 @@ test("a card that narrows the gap without clearing rule 11 says which walk got s
   expect(walkEffect(aLonger)).toBe("A's walk is 1.0 s longer; the walks are still 2.0 s apart.");
   const both = [walk("A", 4), walk("B", 8), partial("A", 5), partial("B", 7.5)];
   expect(walkEffect(both)).toBe("A's walk is 1.0 s longer and B's is 0.5 s shorter; the walks are still 2.5 s apart.");
+});
+
+test("a card that moves rule 11's number says what changed in seconds and gives the number before and after", () => {
+  const pct = (lane: Lane, gapPct: number): Lane => ({ ...lane, gapPct, limitPct: 10 });
+  const lanes = [
+    pct(walk("A", 2.4), 61.3),
+    pct(walk("B", 6.2), 61.3),
+    pct({ ...walk("A", 2.9, "after"), clears: false }, 56.5),
+    pct({ ...walk("B", 6.7, "after"), clears: false }, 56.5),
+  ];
+  expect(walkEffect(lanes)).toBe(
+    "A's walk is 0.5 s longer and B's is 0.5 s longer; the walks now differ by 56.5% of the slower one (was 61.3%, limit 10.0%).",
+  );
+  const narrower = [pct(walk("A", 5.9), 22.4), pct(walk("B", 7.6), 22.4), pct(partial("A", 5.9), 11.8), pct(partial("B", 6.8), 11.8)];
+  expect(walkEffect(narrower)).toBe("B's walk is 0.8 s shorter; the walks now differ by 11.8% of the slower one (was 22.4%, limit 10.0%).");
+});
+
+test("a walk's rule 11 number survives the question", () => {
+  const sent = [{ rule: 11, kind: "walk", points: [[0, 0], [10, 0]], options: ["o"], spawn: "B", length_m: 40, time_s: 8, phase: "now", gap_pct: 61.3, limit_pct: 10 }];
+  expect(cardLanes({ id: "o", fixes: [] }, sent, null)[0]).toMatchObject({ gapPct: 61.3, limitPct: 10 });
 });
 
 test("a card that widens the gap says so with both gaps", () => {

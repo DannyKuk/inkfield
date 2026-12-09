@@ -149,6 +149,9 @@ export interface Lane {
   phase?: "now" | "after";
   /** An after walk only: rule 11 passes on the card's map. Absent counts as yes (older questions drew only clearing cards). */
   clears?: boolean;
+  /** A walk's rule 11 percentage on its map, and the rule's limit; absent in older questions. */
+  gapPct?: number;
+  limitPct?: number;
 }
 
 /**
@@ -182,6 +185,8 @@ export function cardLanes(
       if (typeof lane.time_s === "number") out.timeS = lane.time_s;
       if (lane.phase === "after") out.phase = "after";
       if (typeof lane.clears === "boolean") out.clears = lane.clears;
+      if (typeof lane.gap_pct === "number") out.gapPct = lane.gap_pct;
+      if (typeof lane.limit_pct === "number") out.limitPct = lane.limit_pct;
     }
     return [out];
   });
@@ -287,7 +292,8 @@ export function walkEffect(lanes: readonly Lane[]): string | null {
     const walks = lanes.filter((lane) => lane.kind === "walk" && (lane.phase ?? "now") === phase);
     const a = walks.find((lane) => lane.spawn === "A")?.timeS;
     const b = walks.find((lane) => lane.spawn === "B")?.timeS;
-    return a === undefined || b === undefined ? null : { a, b };
+    const rule = walks.find((lane) => lane.gapPct !== undefined);
+    return a === undefined || b === undefined ? null : { a, b, pct: rule?.gapPct, limit: rule?.limitPct };
   };
   const now = times("now");
   const after = times("after");
@@ -296,13 +302,19 @@ export function walkEffect(lanes: readonly Lane[]): string | null {
   const gapNow = Math.abs(now.a - now.b);
   const gap = Math.abs(after.a - after.b);
   if (lanes.some((lane) => lane.kind === "walk" && lane.phase === "after" && lane.clears === false)) {
-    if (Math.abs(gap - gapNow) <= SAME_S) return null;
     const change = (s: "A" | "B") => timeOf(after, s) - timeOf(now, s);
     const walks =
       moved.length === 1
         ? `${moved[0]}'s walk is ${sooner(change(moved[0]))}`
-        : `A's walk is ${sooner(change("A"))} and B's is ${sooner(change("B"))}`;
-    return gap < gapNow ? `${walks}; the walks are still ${seconds(gap)} apart.` : `${walks}; the walks are now ${seconds(gap)} apart (were ${seconds(gapNow)}).`;
+        : moved.length === 2
+          ? `A's walk is ${sooner(change("A"))} and B's is ${sooner(change("B"))}`
+          : "Both walks are within 0.1 s of before";
+    if (now.pct !== undefined && after.pct !== undefined) {
+      const limit = now.limit === undefined ? "" : `, limit ${now.limit.toFixed(1)}%`;
+      return `${walks}; the walks now differ by ${after.pct.toFixed(1)}% of the slower one (was ${now.pct.toFixed(1)}%${limit}).`;
+    }
+    if (Math.abs(gap - gapNow) <= SAME_S) return null;
+    return gap < gapNow ?`${walks}; the walks are still ${seconds(gap)} apart.` : `${walks}; the walks are now ${seconds(gap)} apart (were ${seconds(gapNow)}).`;
   }
   const who = moved.length === 1 ? moved[0] : now.a > now.b ? "A" : "B";
   const other = who === "A" ? "B" : "A";

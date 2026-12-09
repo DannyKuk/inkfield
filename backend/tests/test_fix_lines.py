@@ -153,10 +153,43 @@ def test_a_clearing_card_says_so_and_a_card_that_leaves_the_gap_alone_gets_no_wa
     assert not walks_of(found, "same", "now") + walks_of(found, "same", "after")
 
 
-def test_a_card_that_moves_the_gap_by_less_than_a_tenth_of_a_second_gets_no_walks():
-    now = make([SHELF], x=(10.0, 25.0))
-    nudged = make([SHELF], x=(10.05, 25.0))
-    assert not [w for w in lanes(now, checked(now), [card("nudged", nudged)]) if w["rule"] == 11]
+def gap(layout: dict[str, Any]) -> float:
+    return next(r["value"] for r in checked(layout)["rules"] if r["id"] == 11)
+
+
+def test_rule_11s_percentage_must_move_half_a_point_for_the_walks_to_show():
+    now = make([SHELF], x=(18.0, 24.0))  # rule 11 reads 17.3%
+    below = make([SHELF], x=(18.0, 23.0))  # both walks 0.1 s shorter, 17.7%: 0.4 points
+    at = make([SHELF], x=(18.0, 22.5))  # 17.8%: 0.5 points
+    assert (gap(now), gap(below), gap(at)) == (17.3, 17.7, 17.8)
+    found = lanes(now, checked(now), [card("below", below), card("at", at)])
+    assert not walks_of(found, "below", "now") + walks_of(found, "below", "after")
+    assert len(walks_of(found, "at", "now")) == len(walks_of(found, "at", "after")) == 2
+
+
+def test_both_walks_changing_while_the_percentage_stays_put_gets_no_walks():
+    now = make([SHELF], x=(18.0, 25.0))
+    other = make([SHELF], x=(18.0, 25.5))  # 3.8, 4.6 s now and 3.9, 4.7 s after: 17.2% to 17.1%
+    assert gap(now) == 17.2 and gap(other) == 17.1
+    assert not [w for w in lanes(now, checked(now), [card("other", other)]) if w["rule"] == 11]
+
+
+def test_a_card_moves_the_timing_by_the_rules_own_percentage_not_by_the_seconds_shown():
+    now = make([SHELF], x=(10.0, 25.0))  # walks 2.4 s and 6.2 s: 61.3%
+    after = make([SHELF], x=(9.0, 28.0))  # walks 2.9 s and 6.7 s: 56.5%
+    found = lanes(now, checked(now), [card("moves", after)])
+    here, later = walks_of(found, "moves", "now"), walks_of(found, "moves", "after")
+    assert [w["gap_pct"] for w in here] == [61.3, 61.3]
+    assert [w["gap_pct"] for w in later] == [56.5, 56.5] and not any(w["clears"] for w in later)
+    assert {w["limit_pct"] for w in here + later} == {10.0}
+
+
+def test_a_card_that_flips_the_nearer_spawn_within_half_a_point_gets_its_walks():
+    now = make([SHELF], x=(10.0, 25.0))  # A is nearer, 61.3%
+    mirrored = make([SHELF], x=(30.6, 25.0))  # B is nearer, 61.6%
+    assert (gap(now), gap(mirrored)) == (61.3, 61.6)
+    found = lanes(now, checked(now), [card("flip", mirrored)])
+    assert len(walks_of(found, "flip", "now")) == len(walks_of(found, "flip", "after")) == 2
 
 
 def test_the_walks_after_go_only_to_the_card_that_clears_rule_11():
@@ -229,6 +262,8 @@ def test_the_fix_round_question_carries_the_lines_and_today(option):
         "time_s": None,
         "phase": None,
         "clears": None,
+        "gap_pct": None,
+        "limit_pct": None,
     }  # a walk's only
     assert {**sight, **walk_facts} in ask["lanes"]
     assert ask["today"]["spawn_a_win_rate"] == 0.69 and ask["today"]["kills_near_x"] == 0.31

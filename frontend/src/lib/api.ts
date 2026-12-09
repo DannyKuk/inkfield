@@ -78,6 +78,9 @@ export interface CardLane {
   phase?: "now" | "after" | null;
   /** An after walk: rule 11 passes on the card's map. */
   clears?: boolean | null;
+  /** A walk's rule 11 percentage on its map, and the rule's limit. */
+  gap_pct?: number | null;
+  limit_pct?: number | null;
 }
 
 /** The bots' numbers on the map as it is now. */

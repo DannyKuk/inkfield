@@ -11,7 +11,7 @@ from app.rules.base import RuleContext, load_rules
 from app.rules.paths import walk_distance
 
 LINE_RULES = (2, 5, 8, 11)  # sight lines (2, 5, 8) and the walks to X (11)
-SAME_S = 0.05  # a timing gap that moved less than this did not move
+MOVED_PCT = 0.5  # rule 11's own percentage must move this many points to count as moved
 
 
 def _point(p: Sequence[float]) -> list[float]:
@@ -33,6 +33,7 @@ def _walks(layout: Layout) -> list[dict[str, Any]]:
     ctx = RuleContext(layout)
     speed = ctx.section("timing_to_x")["speed_m_s"]
     x = layout.markers.objective
+    timing = load_rules()[11](ctx)  # the rule's own number, to the tenth, as its chip shows
     walks = []
     for route in ctx.main_routes.values():
         if route is None or len(route.points) < 2:
@@ -47,6 +48,8 @@ def _walks(layout: Layout) -> list[dict[str, Any]]:
                 "points": _corners(route.points),
                 "length_m": round(metres, 1),
                 "time_s": round(metres / speed, 1),
+                "gap_pct": timing.value,
+                "limit_pct": timing.threshold,
             }
         )
     return walks
@@ -76,7 +79,7 @@ def _lines(
 
 
 def _walk_facts(walk: Mapping[str, Any]) -> dict[str, Any]:
-    return {k: walk[k] for k in ("spawn", "length_m", "time_s")}
+    return {k: walk[k] for k in ("spawn", "length_m", "time_s", "gap_pct", "limit_pct")}
 
 
 def _unseeing(ctx: RuleContext) -> set[str]:
@@ -98,16 +101,20 @@ def _cleared(after: Mapping[str, Any], ids: set[int]) -> set[str]:
     return keys
 
 
-def _gap(walks: Sequence[Mapping[str, Any]]) -> float | None:
-    """The seconds between the two spawns' walks to X; None unless both walks exist."""
-    times = {w["spawn"]: w["time_s"] for w in walks}
-    return abs(times["A"] - times["B"]) if {"A", "B"} <= times.keys() else None
+def _nearer(walks: Sequence[Mapping[str, Any]]) -> str | None:
+    """The spawn with the shorter walk as shown; None when the two are equal."""
+    a, b = sorted(walks, key=lambda w: w["spawn"])
+    return None if a["time_s"] == b["time_s"] else ("A" if a["time_s"] < b["time_s"] else "B")
 
 
-def _moved(gap: float | None, after: Sequence[Mapping[str, Any]]) -> bool:
-    """Whether the card's map has a timing gap that differs from `gap` by more than SAME_S."""
-    later = _gap(after)
-    return gap is not None and later is not None and abs(later - gap) > SAME_S
+def _moved(now: Sequence[Mapping[str, Any]], after: Sequence[Mapping[str, Any]]) -> bool:
+    """Whether a card moves rule 11's percentage by MOVED_PCT points, or swaps the nearer spawn."""
+    if len(now) != 2 or len(after) != 2:
+        return False
+    before, later = now[0]["gap_pct"], after[0]["gap_pct"]
+    if before is not None and later is not None and round(abs(later - before), 1) >= MOVED_PCT:
+        return True
+    return _nearer(now) is not None and _nearer(after) not in (None, _nearer(now))
 
 
 def lanes(
@@ -116,7 +123,7 @@ def lanes(
     """Each line of a measured, failing rule 2, 5, 8 or 11 that a card clears: `{rule, kind
     ("sight" or "walk"), points, options}`, `options` the ids of the cards whose `after` passes
     the rule (rule 5: where that line's spawn no longer sees X). The walks of rule 11 also go to
-    a card that changes the timing gap without clearing it."""
+    a card that moves rule 11's percentage by 0.5 points or more without clearing it."""
     failing = [
         r
         for r in check.get("rules", [])
@@ -130,10 +137,10 @@ def lanes(
     after: dict[str, list[dict[str, Any]]] = {}
     clears = {oid for oid, keys in cleared.items() if "11" in keys}
     if 11 in ids:
-        gap = _gap(_walks(now))
+        before = _walks(now)
         after = {o["id"]: _walks(Layout.model_validate(o["after"])) for o in options}
         for oid, walks in after.items():
-            if _moved(gap, walks):
+            if _moved(before, walks):
                 cleared[oid].add("11")
     out = []
     for rule in failing:

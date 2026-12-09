@@ -59,6 +59,8 @@ class Lane(_Model):
     length_m: float | None = None
     time_s: float | None = None
     phase: Literal["now", "after"] | None = None
+    gap_pct: float | None = None  # a walk only: rule 11's percentage on that map, and its limit
+    limit_pct: float | None = None
     clears: bool | None = None  # an "after" walk only: rule 11 passes on that card's map
 
 

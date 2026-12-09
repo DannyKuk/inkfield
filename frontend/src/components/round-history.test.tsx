@@ -151,7 +151,7 @@ const offer = (round: number, open: number[]): RunEvent => ({
     round,
     question: "Try another fix round?",
     kind: "suggestions",
-    open: open.map((rule) => ({ rule, name: `Rule ${rule}`, text: "Open.", aimed: rule === 8 })),
+    open: open.map((rule) => ({ rule, name: `Rule ${rule}`, checks: ["Open."], aimed: rule === 8 })),
     options: [{ id: "try", label: "Try another round" }],
     skip: "skip",
   } as never,

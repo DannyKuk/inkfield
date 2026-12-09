@@ -162,6 +162,36 @@ export function activeShots(round: RoundFrames, t: number): RoundFrames["shots"]
   });
 }
 
+/** Which way bot `i` faces at `t`, a unit vector on the plan: at its target while it shoots, else along its latest move; null if it never moves. */
+export function facingAt(round: RoundFrames, i: number, t: number): Point | null {
+  const now = snapshotAt(round, t);
+  const unit = (dx: number, dy: number): Point | null => {
+    const length = Math.hypot(dx, dy);
+    return length > 1e-6 ? [dx / length, dy / length] : null;
+  };
+  const shot = activeShots(round, t).filter((s) => s.shooter === i).pop();
+  if (shot) {
+    const [from, to] = [now.positions[i], now.positions[shot.target]];
+    const aim = unit(to[0] - from[0], to[1] - from[1]);
+    if (aim) return aim;
+  }
+  const move = (k: number) => {
+    const [a, b] = [round.frames[k - 1][i], round.frames[k][i]];
+    return unit(b[0] - a[0], b[1] - a[1]);
+  };
+  const last = round.frames.length - 1;
+  // The step it is on now, else the one before; before its first step, the first one it takes.
+  for (let k = Math.min(now.frame + 1, last); k >= 1; k--) {
+    const found = move(k);
+    if (found) return found;
+  }
+  for (let k = now.frame + 2; k <= last; k++) {
+    const found = move(k);
+    if (found) return found;
+  }
+  return null;
+}
+
 /** The chip for a round to pick: its seed number, and the side that won. */
 export function pickLabel(pick: RoundPick): string {
   const who = pick.winner ? `${letter(pick.winner)} won` : "draw";

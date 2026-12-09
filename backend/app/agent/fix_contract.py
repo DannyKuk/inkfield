@@ -54,6 +54,11 @@ class Lane(_Model):
     kind: Literal["sight", "walk"]
     points: list[tuple[float, float]] = Field(min_length=2)
     options: list[str] = Field(min_length=1)  # the cards whose change clears the rule
+    # A walk only: its spawn, metres and seconds to X, and the map it is on (now, or after a card).
+    spawn: Literal["A", "B"] | None = None
+    length_m: float | None = None
+    time_s: float | None = None
+    phase: Literal["now", "after"] | None = None
 
 
 class Today(_Model):
@@ -243,11 +248,11 @@ def openings_ask(found: dict[str, Any]) -> dict[str, Any]:
 
 
 class OpenSuggestion(_Model):
-    """A failing suggested rule the question lists; rule 8 once per failing check."""
+    """A failing suggested rule the question lists, once, with a line per failing check."""
 
     rule: int
     name: str
-    text: str  # the first sentence of the rule's explanation
+    checks: list[str] = Field(min_length=1)  # one sentence per failing check
     aimed: bool  # the extra round aims at it
 
 

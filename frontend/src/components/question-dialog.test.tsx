@@ -509,8 +509,16 @@ const suggestions: Question = {
     kind: "suggestions",
     body: "All must rules are fixed and the bots say fair, but some suggested rules are still open:",
     open: [
-      { rule: 8, name: "No extreme sightlines", text: "The walk from spawn A to X has a clear line of sight 47.6 m long.", aimed: true },
-      { rule: 11, name: "Similar timing to X", text: "Spawn B reaches X 11% sooner.", aimed: false },
+      {
+        rule: 8,
+        name: "No extreme sightlines",
+        checks: [
+          "The walk from spawn A to X has a clear line of sight 47.6 m long; keep it under 40 m.",
+          "Both teams' ways to X see each other across X from 22 m or more (A for 14 m of its walk, B for 10 m, longest line 36.6 m).",
+        ],
+        aimed: true,
+      },
+      { rule: 11, name: "Similar timing to X", checks: ["Spawn B reaches X 11% sooner."], aimed: false },
     ],
     hint: "Another round takes about 100 s and usually costs under $0.01 (at most $0.02).",
     extra: 1,
@@ -527,8 +535,12 @@ test("the extra-round question lists the open suggestions and answers try or ski
   const dialog = screen.getByRole("dialog");
   expect(within(dialog).getByRole("heading", { name: "Try another fix round?" })).toBeInTheDocument();
   const open = within(dialog).getByRole("list", { name: "Suggested rules still open" });
-  const items = within(open).getAllByRole("listitem");
-  expect(items[0]).toHaveTextContent("8 No extreme sightlines: The walk from spawn A");
+  const items = [...open.querySelectorAll(":scope > li")];
+  expect(items).toHaveLength(2); // rule 8 once, although two of its checks fail
+  expect(items[0]).toHaveTextContent("8 No extreme sightlines");
+  expect(within(items[0] as HTMLElement).getAllByRole("listitem")).toHaveLength(2);
+  expect(items[0]).toHaveTextContent("The walk from spawn A to X has a clear line of sight 47.6 m long");
+  expect(items[0]).toHaveTextContent("Both teams' ways to X see each other");
   expect(items[0]).not.toHaveTextContent("doesn't aim at it");
   expect(items[1]).toHaveTextContent("(this round doesn't aim at it)");
   expect(dialog).toHaveTextContent("about 100 s");
@@ -536,6 +548,21 @@ test("the extra-round question lists the open suggestions and answers try or ski
   expect(onAnswer).toHaveBeenLastCalledWith("try");
   fireEvent.click(within(dialog).getByRole("button", { name: "No, build the scene" }));
   expect(onAnswer).toHaveBeenLastCalledWith("skip");
+});
+
+test("a question saved with one entry per check still lists each rule once", () => {
+  const old = {
+    ...suggestions,
+    open: [
+      { rule: 8, name: "No extreme sightlines", text: "A long line.", aimed: true },
+      { rule: 8, name: "No extreme sightlines", text: "A far duel.", aimed: true },
+    ],
+  } as unknown as Question;
+  show(old);
+  const open = within(screen.getByRole("dialog")).getByRole("list", { name: "Suggested rules still open" });
+  expect(open.querySelectorAll(":scope > li")).toHaveLength(1);
+  expect(open).toHaveTextContent("A long line.");
+  expect(open).toHaveTextContent("A far duel.");
 });
 
 test("the extra-round question's buttons wait while the answer is sent", () => {

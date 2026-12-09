@@ -25,14 +25,10 @@ import {
   pickLabel,
   roundLog,
   seedOf,
-  seek,
   snapshotAt,
-  start,
-  step,
-  toggle,
-  type PlayerState,
   type Speed,
 } from "@/lib/round-player";
+import { useRoundClock } from "@/lib/use-round-clock";
 import { useWatchRound } from "@/lib/use-watch-round";
 import { cn } from "@/lib/utils";
 
@@ -40,29 +36,6 @@ const CHIP = "rounded-sm border border-foreground bg-card text-foreground shadow
 const SHEET = "border border-foreground bg-card text-card-foreground shadow-sheet";
 const VIEWS: ViewMode[] = ["orbit", "top"];
 const NO_LOCK = { current: null };
-
-/** The round's clock: it runs while playing, on animation frames. */
-function useClock(round: RoundFrames) {
-  const [state, setState] = useState<PlayerState>(start);
-  const playing = state.playing;
-  useEffect(() => {
-    if (!playing) return;
-    let last = performance.now();
-    let frame = requestAnimationFrame(function tick(now) {
-      const ms = Math.min(Math.max(now - last, 0), 100); // a hidden tab doesn't jump ahead
-      last = now;
-      setState((was) => step(was, round, ms));
-      frame = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [playing, round]);
-  return {
-    state,
-    toggle: () => setState((was) => toggle(was, round)),
-    seek: (t: number) => setState((was) => seek(was, round, t)),
-    speed: (speed: Speed) => setState((was) => ({ ...was, speed })),
-  };
-}
 
 function Name({ side, children, palette }: { side: SpawnSide | null; children: string; palette: InkPalette }) {
   return (
@@ -105,7 +78,7 @@ function Round({
       if (zones) stage.remove(zones);
     };
   }, [stage, overlay, zones]);
-  const clock = useClock(round);
+  const clock = useRoundClock(round);
   const { t, playing, speed } = clock.state;
   // Before the scene's effects: the frame it asks for must see the bots where they are now.
   useLayoutEffect(() => overlay.update(t), [overlay, t]);

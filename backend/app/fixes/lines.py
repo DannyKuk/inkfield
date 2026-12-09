@@ -8,6 +8,7 @@ import numpy as np
 
 from app.layout import Layout
 from app.rules.base import RuleContext, load_rules
+from app.rules.paths import walk_distance
 
 LINE_RULES = (2, 5, 8, 11)  # sight lines (2, 5, 8) and the walks to X (11)
 
@@ -26,10 +27,28 @@ def _corners(points: np.ndarray) -> list[list[float]]:
     return [_point(points[i]) for i in keep]
 
 
-def _walks(layout: Layout) -> list[list[list[float]]]:
-    """The shortest walk from each spawn to X on the map, as rule 11 measures it."""
-    routes = RuleContext(layout).main_routes.values()
-    return [_corners(r.points) for r in routes if r is not None and len(r.points) >= 2]
+def _walks(layout: Layout) -> list[dict[str, Any]]:
+    """Each spawn's shortest walk to X as rule 11 measures it: corners, metres, seconds."""
+    ctx = RuleContext(layout)
+    speed = ctx.section("timing_to_x")["speed_m_s"]
+    x = layout.markers.objective
+    walks = []
+    for route in ctx.main_routes.values():
+        if route is None or len(route.points) < 2:
+            continue
+        start = layout.markers.spawn_a if route.spawn == "A" else layout.markers.spawn_b
+        metres = walk_distance(ctx.map_grid, start, x)
+        if not math.isfinite(metres):
+            continue
+        walks.append(
+            {
+                "spawn": route.spawn,
+                "points": _corners(route.points),
+                "length_m": round(metres, 1),
+                "time_s": round(metres / speed, 1),
+            }
+        )
+    return walks
 
 
 def _spawn(point: list[float], layout: Layout) -> str:
@@ -38,18 +57,25 @@ def _spawn(point: list[float], layout: Layout) -> str:
     return "A" if math.dist(point, m.spawn_a) <= math.dist(point, m.spawn_b) else "B"
 
 
-def _lines(rule: Mapping[str, Any], layout: Layout) -> list[tuple[str, str, list[list[float]]]]:
-    """A failing rule's lines as (key, kind, points); rule 5 has one per seeing spawn ("5A")."""
+def _lines(
+    rule: Mapping[str, Any], layout: Layout
+) -> list[tuple[str, str, list[list[float]], dict[str, Any]]]:
+    """A failing rule's lines as (key, kind, points, extras); rule 5 has one per seeing spawn
+    ("5A"), a rule 11 walk carries its spawn, metres and seconds."""
     where = [_point(p) for p in rule.get("location") or []]
     key = str(rule["id"])
     match rule["id"]:
         case 2 | 8 if len(where) == 2:
-            return [(key, "sight", where)]
+            return [(key, "sight", where, {})]
         case 5 if len(where) >= 2:
-            return [(key + _spawn(s, layout), "sight", [s, where[0]]) for s in where[1:]]
+            return [(key + _spawn(s, layout), "sight", [s, where[0]], {}) for s in where[1:]]
         case 11:
-            return [(key, "walk", walk) for walk in _walks(layout)]
+            return [(key, "walk", w["points"], _walk_facts(w)) for w in _walks(layout)]
     return []
+
+
+def _walk_facts(walk: Mapping[str, Any]) -> dict[str, Any]:
+    return {k: walk[k] for k in ("spawn", "length_m", "time_s")}
 
 
 def _unseeing(ctx: RuleContext) -> set[str]:
@@ -89,9 +115,27 @@ def lanes(
     now = Layout.model_validate(layout)
     out = []
     for rule in failing:
-        for key, kind, points in _lines(rule, now):
+        for key, kind, points, extras in _lines(rule, now):
             if by := [oid for oid, keys in cleared.items() if key in keys]:
-                out.append({"rule": rule["id"], "kind": kind, "points": points, "options": by})
+                lane = {"rule": rule["id"], "kind": kind, "points": points, "options": by}
+                out.append({**lane, **extras, **({"phase": "now"} if kind == "walk" else {})})
+    return out + _after_walks(out, options)
+
+
+def _after_walks(
+    found: Sequence[Mapping[str, Any]], options: Sequence[Mapping[str, Any]]
+) -> list[dict[str, Any]]:
+    """The walks on each clearing card's own map, so After can show what Now shows."""
+    ids = {oid for lane in found if lane["kind"] == "walk" for oid in lane["options"]}
+    out = []
+    for option in options:
+        if option["id"] in ids:
+            for w in _walks(Layout.model_validate(option["after"])):
+                out.append(
+                    {"rule": 11, "kind": "walk", "points": w["points"], "options": [option["id"]]}
+                    | _walk_facts(w)
+                    | {"phase": "after"}
+                )
     return out
 
 

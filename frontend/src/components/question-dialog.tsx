@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter } from "@/compon
 import { MARKERS, MarkerGlyph, WallLine } from "@/components/map-shapes";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import type { FixRoundQuestion, OpeningsQuestion, Question, SuggestionsQuestion } from "@/lib/api";
+import { groupOpen, type FixRoundQuestion, type OpeningsQuestion, type Question, type SuggestionsQuestion } from "@/lib/api";
 import type { ModelPreview } from "@/lib/card-preview";
 import {
   areaOf,
@@ -77,7 +77,7 @@ export function QuestionDialog({
         aria-labelledby={cards ? titleId : undefined}
         finalFocus={cards && returnFocus ? () => returnFocus.current ?? true : undefined}
         className={cn(
-          "max-h-[90vh] overflow-y-auto",
+          "max-h-[calc(100dvh-2rem)] overflow-y-auto",
           cards ? "top-22 max-h-[calc(100dvh-7rem)] -translate-y-0 border-0 bg-transparent p-0 shadow-none sm:max-w-[min(70rem,calc(100%-2rem))]" : "sm:max-w-xl xl:max-w-2xl",
         )}
       >
@@ -155,7 +155,7 @@ function AnswerBar({
   extra?: ReactNode;
 }) {
   return (
-    <DialogFooter className="items-center sm:justify-between">
+    <DialogFooter className="sticky -bottom-[calc(1rem+1px)] items-center bg-popover sm:justify-between">
       <p className={cn("text-sm", canSend ? "text-ok" : "text-muted-foreground")} role="status">
         {status}
       </p>
@@ -315,7 +315,7 @@ function LetterForm({ question, sending, failed, onAnswer }: FormProps) {
       />
       <ul className="flex flex-col gap-3">
         {found.map((c, i) => (
-          <li key={c.id} className={cn("grid items-center gap-3", map ? "grid-cols-[11rem_1fr_7rem] xl:grid-cols-[13rem_1fr_8rem]" : "grid-cols-[11rem_1fr] xl:grid-cols-[13rem_1fr]")}>
+          <li key={c.id} className={cn("grid items-center gap-3", map ? "grid-cols-[9rem_1fr_6.5rem] xl:grid-cols-[10rem_1fr_7rem] [@media(min-height:62rem)]:xl:grid-cols-[13rem_1fr_8rem]" : "grid-cols-[9rem_1fr] xl:grid-cols-[10rem_1fr] [@media(min-height:62rem)]:xl:grid-cols-[13rem_1fr]")}>
             <Crop src={c.contextImage || c.image} alt={`Mark ${i + 1} cut from your sketch`} />
             <div className="flex flex-col items-start gap-2">
               <ToggleGroup
@@ -350,6 +350,11 @@ function LetterForm({ question, sending, failed, onAnswer }: FormProps) {
           </li>
         ))}
       </ul>
+      {stop && (
+        <p className="text-xs text-muted-foreground">
+          If none of these are right, the run stops and you start a new map.
+        </p>
+      )}
       <SendError failed={failed} />
       <AnswerBar
         status={status}
@@ -364,11 +369,6 @@ function LetterForm({ question, sending, failed, onAnswer }: FormProps) {
           )
         }
       />
-      {stop && (
-        <p className="text-xs text-muted-foreground">
-          If none of these are right, the run stops and you start a new map.
-        </p>
-      )}
     </>
   );
 }
@@ -702,10 +702,15 @@ function SuggestionsForm({ question, sending, failed, onAnswer }: FormProps) {
     <>
       <DialogHead eyebrow={FIX} title={ask.question} description={ask.body} />
       <ul aria-label="Suggested rules still open" className="flex flex-col gap-2 text-sm">
-        {ask.open.map((item, i) => (
-          <li key={`${item.rule}.${i}`} data-rule={item.rule} className="border-l-2 border-dashed border-should pl-2.5">
-            <b className="font-mono text-should">{item.rule}</b> <b className="font-semibold">{item.name}</b>: {item.text}
+        {groupOpen(ask.open).map((item) => (
+          <li key={item.rule} data-rule={item.rule} className="border-l-2 border-dashed border-should pl-2.5">
+            <b className="font-mono text-should">{item.rule}</b> <b className="font-semibold">{item.name}</b>
             {!item.aimed && <span className="text-muted-foreground"> (this round doesn&apos;t aim at it)</span>}
+            <ul aria-label={`Open checks of rule ${item.rule}`} className="mt-0.5 flex flex-col gap-0.5">
+              {item.checks.map((line, i) => (
+                <li key={i}>{line}</li>
+              ))}
+            </ul>
           </li>
         ))}
       </ul>

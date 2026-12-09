@@ -4,6 +4,7 @@ import {
   activeShots,
   botNames,
   duration,
+  facingAt,
   formatTime,
   frameAt,
   killTicks,
@@ -136,4 +137,20 @@ test("the outcome is said in a sentence for every way a round ends", () => {
 test("a round to pick is labelled with its seed and who won", () => {
   expect(ROUNDS.rounds.map(pickLabel)).toEqual(["Seed 0 · A won", "Seed 1 · B won"]);
   expect(pickLabel({ id: "swapped-4", winner: null, how: "timeout", seconds: 90, kills: 0 })).toBe("Seed 4 swapped · draw");
+});
+
+test("a bot faces along its move, keeps its last move when it stands, and faces its target while it shoots", () => {
+  expect(facingAt(ROUND, 0, 0.5)).toEqual([1, 0]);
+  // B1 walked left, then stood still from frame 2.
+  expect(facingAt(ROUND, 2, 3.5)).toEqual([-1, 0]);
+  // B2 never moves: it has no facing until it shoots A2, to its left.
+  expect(facingAt(ROUND, 3, 1)).toBeNull();
+  expect(facingAt(ROUND, 3, 3.2)).toEqual([-1, 0]);
+  expect(facingAt(ROUND, 3, 3.2 + SIGHT_LINGER_S)).toBeNull();
+});
+
+test("before its first step a bot already faces the way it will go", () => {
+  // A2 stands until frame 2, then steps down the plan (+y).
+  const late = { ...ROUND, frames: ROUND.frames.map((frame, k) => frame.map((p, i) => (i === 1 ? ([0, k >= 3 ? 13 : 10] as [number, number]) : p))) };
+  expect(facingAt(late, 1, 0.5)).toEqual([0, 1]);
 });

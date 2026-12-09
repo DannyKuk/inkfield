@@ -252,6 +252,37 @@ test("the overlay is drawn next to the model, and only when there is one", () =>
   expect(objects()).toEqual([model]);
 });
 
+test("figures are drawn next to the model, and only when there are some", () => {
+  const model = new Group();
+  const figures = new Group();
+  const { rerender } = render(scene({ model, figures }));
+  const objects = () => tree().filter((n) => n.type === "primitive").map((n) => n.props.object);
+  expect(objects()).toEqual([model, figures]);
+  rerender(scene({ model, figures: null }));
+  expect(objects()).toEqual([model]);
+});
+
+test("a live scene draws every frame; otherwise only when something changes, and always in Walk", () => {
+  const loop = () => (fake.canvas as unknown as { frameloop: string }).frameloop;
+  const { rerender } = render(scene({}));
+  expect(loop()).toBe("demand");
+  rerender(scene({ live: true }));
+  expect(loop()).toBe("always");
+  rerender(scene({ live: false, mode: "walk" }));
+  expect(loop()).toBe("always");
+});
+
+test("the walker's solids come from the model alone, never from the figures", () => {
+  const model = new Group();
+  const wall = new Mesh(new BoxGeometry(), undefined);
+  wall.name = "wall";
+  model.add(wall);
+  const figures = new Group();
+  figures.add(new Mesh(new BoxGeometry(), undefined));
+  render(scene({ model, figures, mode: "walk" }));
+  expect(tree().find((n) => n.type === WalkRig)?.props.blocks).toEqual([wall]);
+});
+
 test("without a sky the canvas stays clear, so the table behind shows; with one it is the background", () => {
   const { rerender } = render(scene({ sky: null }));
   expect(fake.canvas!.gl?.alpha).toBe(true);

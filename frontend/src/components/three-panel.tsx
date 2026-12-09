@@ -118,6 +118,8 @@ export function ThreePanel({
   const scene = fetched.scene && settled && versions.length ? currentScene(fetched.scene, versions) : fetched.scene;
   const removed = useMemo(() => (preview?.before ? removedPieces(preview.before, preview.layout, preview.actions) : null), [preview]);
   const questions = events.filter((e) => e.event === "question").length;
+  // The bots' rounds play on the finished map only: the scene and the playtest both of the newest version.
+  const watchVersion = !preview && scene && playtest?.layout_version === scene.layout_version ? scene.layout_version : null;
 
   let notice: ReactNode = null;
   if (stage === "running") {
@@ -202,6 +204,7 @@ export function ThreePanel({
             </>
           }
           interrupt={questions}
+          watchVersion={watchVersion}
         />
       </SceneErrorBoundary>
     ) : (

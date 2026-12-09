@@ -5,6 +5,7 @@ import { CoverShape, MARKERS, MarkerGlyph, WallLine } from "@/components/map-sha
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { KillZones, RuleResult } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
+import { cn } from "@/lib/utils";
 import { killCells, killOpacity, planRuleMarks, ruleNote, ruleText } from "@/lib/map-2d";
 
 /**
@@ -20,6 +21,7 @@ export function Map2d({
   overlay,
   underlay,
   markerScale = 1,
+  className,
 }: {
   layout: Layout;
   /** Rule results for this very layout; leave out while they are unknown or out of date. */
@@ -34,6 +36,7 @@ export function Map2d({
   underlay?: ReactNode;
   /** Makes the markers bigger so they stay readable on a small map. */
   markerScale?: number;
+  className?: string;
 }) {
   const [width, height] = layout.size_m;
   const unit = Math.max(width, height);
@@ -56,7 +59,7 @@ export function Map2d({
         viewBox={`0 0 ${width} ${height}`}
         role="group"
         aria-label={`Map, ${width} by ${height} metres, ${layout.walls.length} walls, ${layout.covers.length} covers`}
-        className="h-auto w-full border bg-card text-foreground"
+        className={cn("h-auto w-full border bg-card text-foreground", className)}
         data-testid="map-2d"
       >
         <defs>

@@ -930,3 +930,18 @@ test("a card that fixes no rule but breaks one does not say it only moves the nu
   expect(screen.queryByText(/only moves the bots/)).not.toBeInTheDocument();
   expect(screen.getByRole("list", { name: "Rules this option breaks" })).toBeInTheDocument();
 });
+
+test("on a short window a lone card puts the map beside the text; several cards stay in a column", () => {
+  const content = (i: number) => cards()[i].querySelector('[data-slot="card-content"]')!;
+  const { unmount } = render(
+    <FixRoundCards question={{ ...round1, options: [round1.options[0]] }} sending={false} failed={false} onAnswer={vi.fn()} />,
+  );
+  expect(content(0)).toHaveClass("md:short:grid", "md:short:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]");
+  expect(cards()[0].closest(".items-stretch")!).toHaveClass("md:short:grid-cols-[minmax(0,60rem)]");
+  expect(cards()[0].querySelector("svg")).toHaveClass("short:max-h-[calc(50dvh-4rem)]", "short:w-auto", "short:max-w-full");
+  unmount();
+  show(round1);
+  expect(cards()[0].closest(".items-stretch")!).not.toHaveClass("md:short:grid-cols-[minmax(0,60rem)]");
+  expect(content(0)).not.toHaveClass("md:short:grid");
+  expect(content(1)).not.toHaveClass("md:short:grid");
+});

@@ -17,6 +17,7 @@ export function ChangeMap({
   after,
   lanes = [],
   actions = [],
+  className,
 }: {
   view: "before" | "after";
   before: Layout;
@@ -25,6 +26,7 @@ export function ChangeMap({
   lanes?: readonly Lane[];
   /** The fix's changes: which covers it removes. */
   actions?: readonly FixAction[];
+  className?: string;
 }) {
   const diff = diffLayouts(before, after);
   const layout = view === "before" ? before : after;
@@ -35,6 +37,7 @@ export function ChangeMap({
     <Map2d
       layout={layout}
       markerScale={1.8}
+      className={className}
       underlay={<ChangeUnderlay view={view} unit={unit} lanes={shown} markers={markers} />}
       overlay={
         <ChangeOutline

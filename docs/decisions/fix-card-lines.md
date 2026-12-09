@@ -48,3 +48,11 @@ The map-edge fences stay on the model, so the only difference is the change itse
 **Decided (2026-12-04, #616; the user picked option A of three, and set the rule for what counts as removed the same day).** In the After view, and on the 3D model while a card is previewed or kept with Show on map, a removed piece is a red dashed outline (the destructive colour) with a faint red fill, empty inside, where it was. Nothing is drawn in the piece's own style, so it cannot read as new cover; the old grey ghost did, and a faded, crossed-out copy (option B) still looked like something there.
 
 Red is by kind of change, with no shape subtraction: `remove_cover` draws the full outline of the removed cover (found by its index in the card's actions, also when it sits in the crook of another cover); `remove_wall`, `open_gap` and `shorten_wall` draw the removed span, as before. Moving, resizing (grow or shrink) and `set_cover_height` get no red and keep the magenta change outline. Added (solid magenta) and moved (magenta ring) are unchanged, and Now keeps the magenta outline. The 2D shapes are in `removed-shapes.tsx`, the 3D ones in `buildRemovedPieces`; both take their pieces from `removedPieces`.
+
+## Walks on both maps, and what the card says (#886)
+
+A card that clears rule 11 shows the walks to X on both its maps: Now draws the walks as they are, After draws the walks on the changed map (the backend adds them to `lanes` with `phase: "after"`, one per spawn, computed by the same route code as the rule). Each walk is labelled with its spawn, metres and seconds to X (`A 29.5 m, 5.9 s`); the numbers are the rule's own, so they match its explanation.
+
+The walks and the sight lines are drawn under the markers, so no line crosses an A, B or X. A moved marker's old spot stays in After as a thin outline in the marker's shape with a small arrow to the new one, drawn over the marker because a spawn move is often smaller than the marker itself.
+
+The card opens with one plain line from those numbers, no model: "B now reaches X about as fast as A: the walks were 1.9 s apart, now 0.2 s." (the spawn that was slower is named first). Only cards that clear rule 11 have it; the rule numbers stay below ("Fixes").

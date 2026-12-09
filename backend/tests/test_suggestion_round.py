@@ -85,17 +85,18 @@ def rule8(explanation: str, value: float) -> dict[str, Any]:
     return rule(8, False, name=name, value=value, threshold=40.0, explanation=explanation)
 
 
-def test_the_question_lists_each_failing_check_of_rule_8_first_then_the_other_suggestions():
+def test_the_question_lists_each_rule_once_rule_8_first_with_a_line_per_failing_check():
     rules = [rule(3, True, kind="must"), rule(11, False), rule8(f"{LONG} {DUEL}", 47.6)]
     ask = suggestions_ask(rules, extra=1)
     assert ask["kind"] == "suggestions" and ask["question"] == "Try another fix round?"
     assert (ask["round"], ask["extra"], ask["extras"]) == (5, 1, 2)
     assert ask["body"].endswith("but some suggested rules are still open:")
-    assert [(o["rule"], o["aimed"]) for o in ask["open"]] == [(8, True), (8, True), (11, False)]
-    assert ask["open"][0]["text"] == LONG
-    assert ask["open"][1]["text"].startswith("Both teams' ways to X see each other")
-    assert ask["open"][1]["text"].endswith("longest line 39.5 m).")
-    assert ask["open"][2]["text"] == "Rule 11 says so."
+    assert [(o["rule"], o["aimed"]) for o in ask["open"]] == [(8, True), (11, False)]
+    two = ask["open"][0]["checks"]
+    assert len(two) == 2 and two[0] == LONG
+    assert two[1].startswith("Both teams' ways to X see each other")
+    assert two[1].endswith("longest line 39.5 m).")
+    assert ask["open"][1]["checks"] == ["Rule 11 says so."]
     assert (ask["options"], ask["skip"], ask["stop"], ask["retry"]) == (
         [{"id": "try", "label": "Try another round"}],
         "skip",
@@ -109,7 +110,7 @@ def test_the_question_lists_each_failing_check_of_rule_8_first_then_the_other_su
 def test_the_second_question_says_it_is_the_last_and_one_rule_reads_singular():
     ask = suggestions_ask([rule8(DUEL, 38.0)], extra=2)
     assert ask["body"].endswith("but a suggested rule is still open:")
-    assert [o["text"][:14] for o in ask["open"]] == ["Both teams' wa"]  # the duel alone
+    assert [o["checks"][0][:14] for o in ask["open"]] == ["Both teams' wa"]  # the duel alone
     assert ask["hint"].endswith("This is the last extra round.") and ask["round"] == 6
 
 

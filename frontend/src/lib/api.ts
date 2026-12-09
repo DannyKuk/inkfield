@@ -71,6 +71,11 @@ export interface CardLane {
   points: Point[];
   /** Ids of the cards whose change clears the rule. */
   options: string[];
+  /** A walk's spawn, metres and seconds to X, and the map it is on; null on a sight line and in older runs. */
+  spawn?: "A" | "B" | null;
+  length_m?: number | null;
+  time_s?: number | null;
+  phase?: "now" | "after" | null;
 }
 
 /** The bots' numbers on the map as it is now. */
@@ -140,8 +145,8 @@ export function isFixRoundQuestion(question: Question): question is FixRoundQues
 export interface OpenSuggestion {
   rule: number;
   name: string;
-  /** The first sentence of the rule's explanation. */
-  text: string;
+  /** One sentence per failing check of the rule. */
+  checks: string[];
   /** The extra round aims at it. */
   aimed: boolean;
 }
@@ -161,6 +166,18 @@ export interface SuggestionsQuestion extends Question {
   problem: null;
   stop: null;
   retry: null;
+}
+
+/** One entry per rule: runs saved before the grouping have an entry per check (`text`). */
+export function groupOpen(open: readonly OpenSuggestion[]): OpenSuggestion[] {
+  const byRule = new Map<number, OpenSuggestion>();
+  for (const item of open) {
+    const lines = item.checks ?? [(item as { text?: string }).text ?? item.name];
+    const seen = byRule.get(item.rule);
+    if (seen) seen.checks.push(...lines.filter((line) => !seen.checks.includes(line)));
+    else byRule.set(item.rule, { ...item, checks: [...lines] });
+  }
+  return [...byRule.values()];
 }
 
 export function isSuggestionsQuestion(question: Question): question is SuggestionsQuestion {

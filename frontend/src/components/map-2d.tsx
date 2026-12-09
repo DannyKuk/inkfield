@@ -18,6 +18,7 @@ export function Map2d({
   selected,
   onSelect,
   overlay,
+  underlay,
   markerScale = 1,
 }: {
   layout: Layout;
@@ -29,6 +30,8 @@ export function Map2d({
   onSelect?: (ruleId: number) => void;
   /** SVG drawn last, in metres, such as the outline of a change. */
   overlay?: ReactNode;
+  /** SVG drawn above the walls and below the markers, such as a walk. */
+  underlay?: ReactNode;
   /** Makes the markers bigger so they stay readable on a small map. */
   markerScale?: number;
 }) {
@@ -100,6 +103,8 @@ export function Map2d({
             pointerEvents="none"
           />
         )}
+
+        {underlay}
 
         {MARKERS.map((marker) => (
           <MarkerGlyph key={marker.key} marker={marker} at={layout.markers[marker.key]} radius={spawnR} />

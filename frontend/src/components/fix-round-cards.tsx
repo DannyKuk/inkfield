@@ -26,6 +26,7 @@ import {
   laneCaptions,
   overBoth,
   roundTitle,
+  walkEffect,
   ruleInfo,
   ruleNames,
   ruleTip,
@@ -437,6 +438,7 @@ function OptionCard({
 }) {
   const [view, setView] = useState<"before" | "after">("after");
   const lines = cardLanes(option, lanes, rules.all);
+  const effect = walkEffect(lines);
   // Now shows the bots on the map as it is, After the card's re-test.
   const play = view === "before" ? today : option;
   return (
@@ -468,6 +470,11 @@ function OptionCard({
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-3">
+        {effect && (
+          <p data-testid="card-effect" className="text-sm font-semibold">
+            {effect}
+          </p>
+        )}
         <div className="flex items-center justify-between gap-2">
           <ToggleGroup
             aria-label={`Option ${index} map`}
@@ -495,12 +502,11 @@ function OptionCard({
         </div>
         <figure className="flex flex-col gap-1">
           <ChangeMap view={view} before={option.before} after={option.after} actions={option.actions} lanes={lines} />
-          {view === "before" &&
-            laneCaptions(lines).map((caption) => (
-              <figcaption key={caption} className="text-xs text-muted-foreground">
-                {caption}
-              </figcaption>
-            ))}
+          {laneCaptions(lines, view).map((caption) => (
+            <figcaption key={caption} className="text-xs text-muted-foreground">
+              {caption}
+            </figcaption>
+          ))}
         </figure>
         {option.reason && <p className="ink-text break-words text-base">{option.reason}</p>}
         <Fixes option={option} rules={rules} />

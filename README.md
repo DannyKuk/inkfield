@@ -11,6 +11,8 @@
 
 <p align="center"><a href="https://inkfield.dkwebsite.de">inkfield.dkwebsite.de</a>: watch a saved run in 3D</p>
 
+<p align="center"><a href="https://showcase.turingcollege.com/project/d714dffa-bec6-45d4-8563-e1b7c533ea6d">Project page on the showcase</a></p>
+
 <p align="center">
   <a href="LICENSE"><img alt="Code: MIT" src="https://img.shields.io/badge/code-MIT-blue"></a>
   <a href="backend/pyproject.toml"><img alt="Python 3.14" src="https://img.shields.io/badge/python-3.14-3776AB?logo=python&logoColor=white"></a>

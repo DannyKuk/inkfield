@@ -14,6 +14,7 @@ TOUCH_M: float = load_config()["validation"]["touch_m"]
 _HALF = WALL_THICKNESS_M / 2
 _PRECISION_M = 0.0005  # of the circle's radius
 _EPS = 1e-6
+_EDGE_M = 0.01  # an end this close to a cover's edge counts as on it, not inside
 
 
 def _inside(p: Point, pts: list[Point]) -> bool:
@@ -35,6 +36,11 @@ def _depth(p: Point, pts: list[Point]) -> float:
     """Distance to the outline, negative outside."""
     edge = min(_to_segment(p, pts[i - 1], pts[i]) for i in range(len(pts)))
     return edge if _inside(p, pts) else -edge
+
+
+def _within(p: Point, cover: list[Point]) -> bool:
+    """Strictly inside the cover: a point on its edge is not, whichever side the edge is on."""
+    return _inside(p, cover) and _depth(p, cover) > _EDGE_M
 
 
 def strip(a: Point, b: Point) -> list[Point]:
@@ -145,7 +151,7 @@ def _inside_spans(a: Point, b: Point, cover: list[Point]) -> list[tuple[float, f
     return [
         (t0, t1)
         for t0, t1 in zip(ts, ts[1:], strict=False)
-        if _inside(((a[0] + dx * (t0 + t1) / 2), (a[1] + dy * (t0 + t1) / 2)), cover)
+        if _within((a[0] + dx * (t0 + t1) / 2, a[1] + dy * (t0 + t1) / 2), cover)
     ]
 
 
@@ -159,7 +165,7 @@ def _longest_piece(a: Point, b: Point, spans: list[tuple[float, float]]) -> tupl
         start = max(start, t1)
     if start < 1 - _EPS:
         pieces.append((start, 1.0))
-    t0, t1 = max(pieces, key=lambda p: p[1] - p[0], default=(0.0, 1.0))
+    t0, t1 = max(pieces, key=lambda p: round(p[1] - p[0], 9), default=(0.0, 1.0))
 
     def at(t: float) -> Point:
         if t <= 0:
@@ -169,6 +175,22 @@ def _longest_piece(a: Point, b: Point, spans: list[tuple[float, float]]) -> tupl
         return (round(a[0] + t * (b[0] - a[0]), 2), round(a[1] + t * (b[1] - a[1]), 2))
 
     return at(t0), at(t1)
+
+
+def _cut(a: Point, b: Point, covers: list[list[Point]]) -> tuple[Point, Point]:
+    """The wall cut at the covers it runs through, the longest piece kept; the same piece (the one
+    nearer the lower end point on a tie) whichever way the wall is drawn."""
+    flip = b < a
+    p, q = (b, a) if flip else (a, b)
+    spans = [
+        span
+        for cover in covers
+        if not _within(p, cover) and not _within(q, cover) and wall_over_touch(p, q, cover)
+        for span in _inside_spans(p, q, cover)
+    ]
+    if spans:
+        p, q = _longest_piece(p, q, spans)
+    return (q, p) if flip else (p, q)
 
 
 def _trim(i: int, act: AddWall, covers: list[list[Point]]) -> AddWall:
@@ -183,14 +205,7 @@ def _trim(i: int, act: AddWall, covers: list[list[Point]]) -> AddWall:
             moved = True
         if not moved:
             break
-    spans = [
-        span
-        for cover in covers
-        if not _inside(a, cover) and not _inside(b, cover) and wall_over_touch(a, b, cover)
-        for span in _inside_spans(a, b, cover)
-    ]
-    if spans:
-        a, b = _longest_piece(a, b, spans)
+    a, b = _cut(a, b, covers)
     if (a, b) == (act.a, act.b):
         return act
     try:

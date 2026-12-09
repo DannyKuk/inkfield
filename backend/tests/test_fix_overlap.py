@@ -59,6 +59,37 @@ TWO = WALK.model_copy(
         ]
     }
 )
+# A U-shaped low cover (arms x 62-63 and 66-67, bar y 4-5), and a low cover beside the wall tests.
+U = WALK.model_copy(
+    update={
+        "covers": [
+            *WALK.covers,
+            Cover(
+                points=[(62, 4), (67, 4), (67, 9), (66, 9), (66, 5), (63, 5), (63, 9), (62, 9)],
+                height="low",
+            ),
+        ]
+    }
+)
+SLANT = WALK.model_copy(
+    update={
+        "covers": [
+            *WALK.covers,
+            Cover(
+                points=[(62, 4), (67, 4), (67, 9), (66, 9), (66, 5), (63, 5), (63.3, 9), (62, 9)],
+                height="low",
+            ),
+        ]
+    }
+)
+SIDE = WALK.model_copy(
+    update={
+        "covers": [
+            *WALK.covers,
+            Cover(points=[(49, 25), (52, 25), (52, 26.5), (49, 26.5)], height="low"),
+        ]
+    }
+)
 LAYOUTS = {
     "walk": WALK,
     "white": WHITE,
@@ -66,6 +97,9 @@ LAYOUTS = {
     "corner": CORNER,
     "no_filler": NO_FILLER,
     "two": TWO,
+    "u": U,
+    "side": SIDE,
+    "slant": SLANT,
 }
 TOP = (46.5, 27.2)  # the agent's wall starts here and runs down into cover 2
 EDGE = (46.5, 32.68)  # where its centre line meets cover 2's top edge, to the centimetre
@@ -152,7 +186,21 @@ ROWS = [
     ),
     ("row23", "walk", [wall((46.5, 24.0), (46.5, 36.0))], 5, [((46.5, 24.0), EDGE)], None),
     ("row24", "two", [wall((46.5, 24.0), (46.5, 36.0))], 5, [((46.5, 26.5), EDGE)], None),
+    ("row27", "two", [wall((46.5, 25.0), (46.5, 30.0))], 5, [((46.5, 26.5), (46.5, 30.0))], None),
+    ("row28", "two", [wall((46.5, 26.5), (46.5, 22.0))], 5, [((46.5, 25.0), (46.5, 22.0))], None),
+    ("row29", "side", [wall((49.0, 25.7), (56.0, 25.7))], 5, [((52.0, 25.7), (56.0, 25.7))], None),
+    ("row30", "side", [wall((52.0, 25.7), (45.0, 25.7))], 5, [((49.0, 25.7), (45.0, 25.7))], None),
+    ("row31", "u", [wall((62.5, 7.0), (69.0, 7.0))], 5, [((63.0, 7.0), (66.0, 7.0))], None),
+    ("row32", "u", [wall((66.5, 7.0), (60.0, 7.0))], 5, [((66.0, 7.0), (63.0, 7.0))], None),
+    ("row33", "two", [wall((46.5, 20.0), (46.5, 31.5))], 5, [((46.5, 20.0), (46.5, 25.0))], None),
+    ("row34", "slant", [wall((62.5, 6.0), (69.0, 8.3))], 5, [((63.09, 6.21), (66.0, 7.24))], None),
+    ("row35", "slant", [wall((66.6, 8.3), (60.0, 6.1))], 5, [((66.0, 8.1), (63.16, 7.15))], None),
+    ("row36", "two", [wall((45.0, 25.7), (52.0, 25.7))], 5, [((48.0, 25.7), (52.0, 25.7))], None),
 ]
+
+
+# Rows drawn the other way round: the same piece is kept, its ends in the drawn order.
+BOTHWAYS = ["row5", "row10", "row23", "row24", *[f"row{n}" for n in range(27, 37)]]
 
 
 @pytest.mark.parametrize(
@@ -172,6 +220,50 @@ def test_each_case_of_the_rule(layout, raw, round_no, walls, refusal):
         assert err is None
     else:
         assert err is not None and err.code == "overlap" and refusal in str(err)
+
+
+@pytest.mark.parametrize("name", BOTHWAYS)
+def test_a_cut_wall_keeps_the_same_piece_whichever_way_it_is_drawn(name):
+    _, layout, raw, round_no, walls, _ = next(row for row in ROWS if row[0] == name)
+    before = LAYOUTS[layout]
+    asked = [wall(raw[0]["b"], raw[0]["a"])]
+    typed = settled(before, asked)
+    assert [(a.a, a.b) for a in typed] == [(b, a) for a, b in walls]
+    assert step(before, typed, round_no) is None
+
+
+def test_a_wall_from_a_covers_right_edge_is_cut_whichever_way_it_is_drawn():
+    """Cut to (45, 25.7)-(43.34, 25.7), then the round refuses it as a lone wall under 2 m."""
+    for a, b in [((48.0, 25.7), (40.0, 25.7)), ((40.0, 25.7), (48.0, 25.7))]:
+        typed = settled(TWO, [wall(a, b)])
+        assert {tuple(sorted((x.a, x.b))) for x in typed} == {((43.34, 25.7), (45.0, 25.7))}
+    with pytest.raises(ActionRefused) as err:
+        validated(TWO, 5, settled(TWO, [wall((48.0, 25.7), (40.0, 25.7))]))
+    assert err.value.code == "short_wall"
+
+
+def test_a_wall_across_a_u_shaped_cover_is_cut_whichever_arm_it_starts_in():
+    """The end trim moves the end to the arm's edge, and the cut then runs on what is left."""
+    for a, b in [((62.5, 7.0), (69.0, 7.0)), ((66.5, 7.0), (60.0, 7.0))]:
+        typed = settled(U, [wall(a, b)])
+        assert sorted((x.a, x.b) for x in typed)[0] in (
+            ((63.0, 7.0), (66.0, 7.0)),
+            ((66.0, 7.0), (63.0, 7.0)),
+        )
+        assert step(U, typed) is None
+
+
+def test_a_wall_with_both_ends_in_a_u_shaped_cover_is_still_refused():
+    typed = settled(U, [wall((62.5, 7.0), (66.5, 7.0))])
+    assert typed == read_actions([wall((62.5, 7.0), (66.5, 7.0))])
+    err = step(U, typed)
+    assert err is not None and err.code == "overlap"
+
+
+def test_two_equal_pieces_keep_the_one_at_the_lower_end_point_whichever_way_it_is_drawn():
+    for a, b in [((46.5, 20.0), (46.5, 31.5)), ((46.5, 31.5), (46.5, 20.0))]:
+        typed = settled(TWO, [wall(a, b)])
+        assert {tuple(sorted((x.a, x.b))) for x in typed} == {((46.5, 20.0), (46.5, 25.0))}
 
 
 def test_the_measure_near_the_touch():

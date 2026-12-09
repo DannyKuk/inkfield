@@ -36,6 +36,14 @@ Footer, as on the Bleep page: "Built by" Danny Kukic (https://dkwebsite.de), Leg
 
 The replay panel (#852, [below](#replay-panel)) and its recorded files (`landing/public/replay/`, #850), and the old demo mode (#851), came in their own tickets.
 
+## Hero
+
+The hero shows the whiteboard photo small (17% of the app image's width, 100 to 220 px, tilted, overlapping its bottom-left corner) with a "your sketch -> Inkfield" caption, so the sketch-to-app idea reads at a glance. `landing/public/hero-photo.webp` is 480x360, 7.6 kB, made from the metadata-free `replay/whiteboard.png` (the source stays untouched). To redo it:
+
+```
+cwebp -q 75 -resize 480 360 -metadata none -m 6 landing/public/replay/whiteboard.png -o landing/public/hero-photo.webp
+```
+
 ## Replay data
 
 The replay panel plays the whiteboard photo's saved run from static files in `landing/public/replay/` (2.6 MB, limit 3 MB). No backend, no model call. The files come from the two saved paths of the closed demo (#822: Approve and Skip in fix round 2).

@@ -318,6 +318,16 @@ h1 {
   left: auto;
   right: 8px;
 }
+/* Narrow: caption wraps right of the photo, photo stays inside the page padding */
+@media (max-width: 640px) {
+  .hero-figure .hero-photo {
+    left: -14px;
+  }
+  .hero-figure .note {
+    max-width: calc(100% - 112px);
+    text-align: right;
+  }
+}
 
 /* Replay slot */
 .section-head {

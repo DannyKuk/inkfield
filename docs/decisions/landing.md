@@ -38,7 +38,7 @@ The replay panel (#852, [below](#replay-panel)) and its recorded files (`landing
 
 ## Hero
 
-The hero shows the whiteboard photo small (17% of the app image's width, 100 to 220 px, tilted, overlapping its bottom-left corner) with a "your sketch -> Inkfield" caption, so the sketch-to-app idea reads at a glance. `landing/public/hero-photo.webp` is 480x360, 7.6 kB, made from the metadata-free `replay/whiteboard.png` (the source stays untouched). To redo it:
+The hero shows the whiteboard photo small (17% of the app image's width, 100 to 220 px, tilted, overlapping its bottom-left corner) with a "your sketch -> Inkfield" caption (on a phone the caption wraps beside the photo and the photo sits 14 px in, so they never overlap down to 320 px), so the sketch-to-app idea reads at a glance. `landing/public/hero-photo.webp` is 480x360, 7.6 kB, made from the metadata-free `replay/whiteboard.png` (the source stays untouched). To redo it:
 
 ```
 cwebp -q 75 -resize 480 360 -metadata none -m 6 landing/public/replay/whiteboard.png -o landing/public/hero-photo.webp

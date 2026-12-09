@@ -22,10 +22,10 @@ import type { Layout, Point } from "./data.ts";
 import { diffLayouts, type MarkerKey } from "./diff.ts";
 
 // Heights as the scene stage builds them, so the ink model and the themed scene line up.
-const WALL_HEIGHT_M = 3.5;
-const WALL_THICKNESS_M = 0.4;
-const LOW_COVER_M = 1.0;
-const FULL_COVER_M = 2.6;
+export const WALL_HEIGHT_M = 3.5;
+export const WALL_THICKNESS_M = 0.4;
+export const LOW_COVER_M = 1.0;
+export const FULL_COVER_M = 2.6;
 const FLOOR_MARGIN_M = 2;
 const FLOOR_DEPTH_M = 0.1;
 const MARKER_RADIUS_M = 2;
@@ -262,6 +262,7 @@ export function buildChange(before: Layout, after: Layout, palette: InkPalette):
       new MeshBasicMaterial({ color: palette.change, transparent: true, opacity: 0.16, toneMapped: false }),
     );
     disc.position.set(at[0], 0.05, at[1]);
+    disc.name = "spot";
     group.add(disc);
   }
   // Drawn over the walls, so a change behind one still shows.

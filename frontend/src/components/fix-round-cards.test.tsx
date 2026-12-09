@@ -670,6 +670,25 @@ test("a card that evens out the walks leads with one plain line and draws the la
   expect(within(cards()[1]).queryByTestId("card-effect")).not.toBeInTheDocument();
 });
 
+const PARTIAL_WALKS: FixRoundQuestion["lanes"] = [
+  { rule: 11, kind: "walk", points: [[13, 34.7], [20, 25], [32.3, 19.9]], options: ["move_spawn_b"], spawn: "A", length_m: 29.5, time_s: 5.9, phase: "now" },
+  { rule: 11, kind: "walk", points: [[52.9, 10.5], [32.3, 19.9]], options: ["move_spawn_b"], spawn: "B", length_m: 38, time_s: 7.6, phase: "now" },
+  { rule: 11, kind: "walk", points: [[13, 34.7], [20, 25], [32.3, 19.9]], options: ["move_spawn_b"], spawn: "A", length_m: 29.5, time_s: 5.9, phase: "after", clears: false },
+  { rule: 11, kind: "walk", points: [[48, 14], [32.3, 19.9]], options: ["move_spawn_b"], spawn: "B", length_m: 34, time_s: 6.8, phase: "after", clears: false },
+];
+
+test("a card that narrows the gap without clearing rule 11 still shows the walks in Now and After and says what changed", () => {
+  show({ ...round1, lanes: PARTIAL_WALKS });
+  const first = within(cards()[0]);
+  expect(first.getByTestId("card-effect")).toHaveTextContent("B's walk is 0.8 s shorter; the walks are still 0.9 s apart.");
+  expect(kinds(cards()[0], "walk-line")).toHaveLength(2); // After is the default view
+  expect(Array.from(kinds(cards()[0], "walk-label")).map((n) => n.textContent)).toEqual(["A 29.5 m, 5.9 s", "B 34.0 m, 6.8 s"]);
+  fireEvent.click(first.getByRole("button", { name: "Now" }));
+  expect(Array.from(kinds(cards()[0], "walk-label")).map((n) => n.textContent)).toEqual(["A 29.5 m, 5.9 s", "B 38.0 m, 7.6 s"]);
+  expect(first.getByText("The dotted lines are the walks to X this fix changes.")).toBeInTheDocument();
+  expect(first.queryByText(/this fix evens out/)).not.toBeInTheDocument();
+});
+
 test("the walks sit under the markers so no letter is crossed, and the old spot and its arrow over them", () => {
   const { before, after } = round1.options[0];
   const lanes = cardLanes({ id: "move_spawn_b", fixes: [11] }, WALKS, null);

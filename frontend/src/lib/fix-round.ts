@@ -147,6 +147,8 @@ export interface Lane {
   timeS?: number;
   /** The map a walk is on: as it is now (the default) or after the card. */
   phase?: "now" | "after";
+  /** An after walk only: rule 11 passes on the card's map. Absent counts as yes (older questions drew only clearing cards). */
+  clears?: boolean;
 }
 
 /**
@@ -179,12 +181,14 @@ export function cardLanes(
       if (typeof lane.length_m === "number") out.lengthM = lane.length_m;
       if (typeof lane.time_s === "number") out.timeS = lane.time_s;
       if (lane.phase === "after") out.phase = "after";
+      if (typeof lane.clears === "boolean") out.clears = lane.clears;
     }
     return [out];
   });
 }
 
 const AFTER_WALKS = "The dotted lines are the walks to X after this fix.";
+const CHANGED_WALKS = "The dotted lines are the walks to X this fix changes.";
 
 const LANE_CAPTIONS: Record<number, string> = {
   2: "The dashed line is where the spawns see each other.",
@@ -201,7 +205,10 @@ export const lanesOf = (lanes: readonly Lane[], view: "before" | "after"): Lane[
 export function laneCaptions(lanes: readonly Lane[], view: "before" | "after" = "before"): string[] {
   const shown = lanesOf(lanes, view);
   if (view === "after") return shown.length ? [AFTER_WALKS] : [];
-  return [...new Set(shown.map((lane) => lane.rule))].flatMap((rule) => (LANE_CAPTIONS[rule] ? [LANE_CAPTIONS[rule]] : []));
+  // A card that moves the walks without clearing rule 11 does not even them out.
+  const partial = lanes.some((lane) => lane.kind === "walk" && lane.clears === false);
+  const caption = (rule: number) => (rule === 11 && partial ? CHANGED_WALKS : LANE_CAPTIONS[rule]);
+  return [...new Set(shown.map((lane) => lane.rule))].flatMap((rule) => (caption(rule) ? [caption(rule)] : []));
 }
 
 /** The label of a walk on the map: its spawn, metres and seconds to X; empty without the numbers. */
@@ -268,9 +275,12 @@ const timeOf = (t: { a: number; b: number }, spawn: "A" | "B") => (spawn === "A"
 const SAME_S = 0.05; // a walk time that moved less than this did not move
 const CLOSE_S = 0.5; // walks this close read as about as fast
 
+const sooner = (d: number) => `${seconds(Math.abs(d))} ${d < 0 ? "shorter" : "longer"}`;
+
 /**
- * The effect of a card on the walks to X, in one plain line about the spawn whose walk changed (the one
- * slower before, when both did). Null without both spawns' times now and after, or when they were equal now.
+ * The effect of a card on the walks to X, in one plain line. A card that clears rule 11 names the spawn whose
+ * walk changed (the one slower before, when both did); one that only moves the gap says which walks got shorter
+ * or longer. Null without both spawns' times now and after, or when the gap did not move.
  */
 export function walkEffect(lanes: readonly Lane[]): string | null {
   const times = (phase: "now" | "after") => {
@@ -283,10 +293,19 @@ export function walkEffect(lanes: readonly Lane[]): string | null {
   const after = times("after");
   if (!now || !after || now.a === now.b) return null;
   const moved = (["A", "B"] as const).filter((s) => Math.abs(timeOf(after, s) - timeOf(now, s)) > SAME_S);
-  const who = moved.length === 1 ? moved[0] : now.a > now.b ? "A" : "B";
-  const other = who === "A" ? "B" : "A";
   const gapNow = Math.abs(now.a - now.b);
   const gap = Math.abs(after.a - after.b);
+  if (lanes.some((lane) => lane.kind === "walk" && lane.phase === "after" && lane.clears === false)) {
+    if (Math.abs(gap - gapNow) <= SAME_S) return null;
+    const change = (s: "A" | "B") => timeOf(after, s) - timeOf(now, s);
+    const walks =
+      moved.length === 1
+        ? `${moved[0]}'s walk is ${sooner(change(moved[0]))}`
+        : `A's walk is ${sooner(change("A"))} and B's is ${sooner(change("B"))}`;
+    return gap < gapNow ? `${walks}; the walks are still ${seconds(gap)} apart.` : `${walks}; the walks are now ${seconds(gap)} apart (were ${seconds(gapNow)}).`;
+  }
+  const who = moved.length === 1 ? moved[0] : now.a > now.b ? "A" : "B";
+  const other = who === "A" ? "B" : "A";
   const apart = `the walks were ${seconds(gapNow)} apart, now ${seconds(gap)}`;
   if (gap < gapNow && gap <= CLOSE_S) return `${who} now reaches X about as fast as ${other}: ${apart}.`;
   return `${who} now reaches X in ${seconds(timeOf(after, who))} (was ${seconds(timeOf(now, who))}) and ${other} in ${seconds(timeOf(after, other))}: ${apart}.`;

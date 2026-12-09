@@ -42,6 +42,7 @@
   --spawn-b: #c2410c;
   --objective: #047857;
   --change: #c72c82;
+  --zone: #a3329b;
   --must: #c2181d;
   --should: #c97006;
   --on-mark: #ffffff;
@@ -75,6 +76,7 @@
     --spawn-b: #f97316;
     --objective: #10b981;
     --change: #e04a92;
+    --zone: #d55bd0;
     --must: #ff696d;
     --should: #f59e0b;
     --on-mark: #0c0d11;
@@ -553,6 +555,39 @@ h1 {
 }
 .replay-small {
   font-size: 13px;
+}
+.replay-round {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 10px;
+  border-left: 3px solid var(--zone);
+  font-size: 14px;
+}
+.replay-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--ink);
+}
+.replay-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.replay-swatch {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--spawn-a);
+}
+.replay-key[data-side="spawn_b"] .replay-swatch {
+  background: var(--spawn-b);
+}
+.replay-round-line {
+  font-weight: 600;
+  color: var(--ink);
 }
 .replay-card {
   border: 1.5px solid var(--edge);

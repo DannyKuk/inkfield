@@ -15,8 +15,9 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import type { Layout } from "./data.ts";
+import type { BotRound, Layout } from "./data.ts";
 import { buildChange, buildInkModel, disposeModel, readPalette } from "./ink.ts";
+import { buildRoundOverlay, type RoundOverlay } from "./round-overlay.ts";
 import { motionFor } from "./motion.ts";
 import type { View } from "./steps.ts";
 
@@ -33,7 +34,19 @@ export interface Viewer {
   turn(degrees: number): void;
   /** Rebuilds the ink model in the page's current colours. */
   repaint(): void;
+  /** Plays a bot round on the ink model of its map; null takes it off and frees it. */
+  watch(feed: RoundFeed | null): void;
+  /** Draws the round at its time now, and starts or stops drawing every frame. */
+  redraw(): void;
   dispose(): void;
+}
+
+export interface RoundFeed {
+  round: BotRound;
+  /** Seconds into the round to draw now. */
+  time(): number;
+  /** The round's time moves now, so it is drawn every frame. */
+  moving(): boolean;
 }
 
 export interface ViewerOptions {
@@ -102,6 +115,8 @@ export function createViewer(host: HTMLElement, options: ViewerOptions): Viewer 
   let want: View | null = null;
   let shownKey = "";
   let ink: Group | null = null;
+  let feed: RoundFeed | null = null;
+  let overlay: RoundOverlay | null = null;
   const scenes = new Map<string, Promise<Object3D>>();
   const loader = new GLTFLoader();
   const sky = new Color();
@@ -154,13 +169,15 @@ export function createViewer(host: HTMLElement, options: ViewerOptions): Viewer 
   }
 
   const draw = () => {
-    if (want && want.kind !== "photo") renderer.render(scene, camera);
+    if (!want || want.kind === "photo") return;
+    if (overlay && feed) overlay.update(feed.time());
+    renderer.render(scene, camera);
   };
   // A frame loop only while seen and moving on its own; otherwise a frame per change.
   function loop() {
     cancelAnimationFrame(frame);
     frame = 0;
-    if (!visible || !(motion.autoRotate || motion.damping)) return draw();
+    if (!visible || !(motion.autoRotate || motion.damping || feed?.moving())) return draw();
     const tick = () => {
       controls.update();
       draw();
@@ -208,6 +225,20 @@ export function createViewer(host: HTMLElement, options: ViewerOptions): Viewer 
     for (const child of [...scene.children]) if (child !== hemi && child !== sun && child !== sun.target) scene.remove(child);
     if (ink) disposeModel(ink);
     ink = null;
+    if (overlay) disposeModel(overlay.group);
+    overlay = null;
+  }
+
+  // The round goes on the ink model of the map it was played on, and nowhere else.
+  function attachRound() {
+    if (overlay) {
+      scene.remove(overlay.group);
+      disposeModel(overlay.group);
+      overlay = null;
+    }
+    if (!feed || want?.kind !== "ink" || want.map !== feed.round.map || !ink) return;
+    overlay = buildRoundOverlay(feed.round, readPalette(host), maps[want.map].markers.objective);
+    scene.add(overlay.group);
   }
 
   function render(view: View, force = false) {
@@ -226,6 +257,7 @@ export function createViewer(host: HTMLElement, options: ViewerOptions): Viewer 
       ink = buildInkModel(maps[view.map], palette);
       if (view.before) ink.add(buildChange(maps[view.before], maps[view.map], palette));
       scene.add(ink);
+      attachRound();
       draw();
       return;
     }
@@ -272,10 +304,18 @@ export function createViewer(host: HTMLElement, options: ViewerOptions): Viewer 
     repaint() {
       if (want) render(want, true);
     },
+    watch(next) {
+      const same = next?.round === feed?.round;
+      feed = next;
+      if (!same) attachRound();
+      loop();
+    },
+    redraw: loop,
     dispose() {
       cancelAnimationFrame(frame);
       resize.disconnect();
       controls.dispose();
+      feed = null;
       clear();
       renderer.dispose();
       canvas.remove();

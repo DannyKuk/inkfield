@@ -17,6 +17,7 @@ const PALETTE: InkPalette = {
   ink: "#1a1d3a",
   pencil: "#5f6779",
   change: "#c72c82",
+  zone: "#a3329b",
   spawn_a: "#0369a1",
   spawn_b: "#c2410c",
   objective: "#047857",

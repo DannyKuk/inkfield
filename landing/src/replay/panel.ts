@@ -1,10 +1,11 @@
 // The replay panel's page part: steps, text, numbers, the card and its buttons; the 3D view is plugged in.
-import type { Replay, TeamA } from "./data.ts";
+import type { BotRound, Replay, TeamA } from "./data.ts";
 import { diffLayouts } from "./diff.ts";
 import { prefersReducedMotion, REDUCED_MOTION } from "./motion.ts";
 import { createPlayer, realClock, type Clock, type PlayerState } from "./player.ts";
+import { describeRound, duration, keyMomentAt, keyMoments, outcomeLine, progressLine, roundTime, setupLine, sideLabel, stepMsAt, type RoundPlan } from "./round.ts";
 import { STAGES, type Beat, type View } from "./steps.ts";
-import type { SceneStatus, Viewer, ViewerOptions } from "./viewer.ts";
+import type { RoundFeed, SceneStatus, Viewer, ViewerOptions } from "./viewer.ts";
 
 export interface PanelOptions {
   /** Where the replay files are, ending in a slash. */
@@ -12,6 +13,8 @@ export interface PanelOptions {
   /** Null when three.js could not load; the steps still play. */
   createViewer: ((host: HTMLElement, options: ViewerOptions) => Viewer) | null;
   clock?: Clock;
+  /** The recorded bot rounds that loaded, by file; played on the model only when there is one. */
+  rounds?: Record<string, BotRound>;
 }
 
 export interface Panel {
@@ -36,7 +39,12 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const LETTERS = { spawn_a: "spawn A", spawn_b: "spawn B", objective: "X" } as const;
 
 /** The 3D view's text alternative for a step. */
-export function describeView(view: View, maps: Replay["maps"]): string {
+export function describeView(view: View, maps: Replay["maps"], round?: BotRound): string {
+  const text = describeMap(view, maps);
+  return round && view.kind === "ink" ? `${text} ${describeRound(round)}` : text;
+}
+
+function describeMap(view: View, maps: Replay["maps"]): string {
   if (view.kind === "photo") return "The whiteboard photo: a map drawn in blue marker, with glare and half-erased notes.";
   if (view.kind === "scene") return `The final map as a 3D scene in the ${cap(view.theme)} theme. Drag or use the arrow keys to turn it.`;
   let text = "The map as an ink 3D model: walls, cover, spawns A and B and the objective X.";
@@ -169,6 +177,22 @@ export function createPanel(root: HTMLElement, replay: Replay, options: PanelOpt
     if (beat.rules?.length) {
       parts.push(h("ul", { class: "replay-rules" }, ...beat.rules.map((r) => h("li", { "data-kind": r.kind }, h("b", {}, r.name), h("span", {}, r.explanation)))));
     }
+    roundLine = null;
+    const round = beat.round?.round ?? (beat.watch ? rounds[beat.watch] : undefined);
+    if (round) {
+      // Without the model there is nothing to watch: the line tells how it ended at once.
+      roundLine = h("p", { class: "replay-round-line" }, beat.round ? progressLine(round, 0) : outcomeLine(round));
+      const key = (side: BotRound["winner"]) => h("span", { class: "replay-key", "data-side": side }, h("span", { class: "replay-swatch", "aria-hidden": "true" }), sideLabel(round, side));
+      parts.push(
+        h(
+          "div",
+          { class: "replay-round" },
+          h("p", {}, setupLine(round)),
+          beat.round ? h("p", { class: "replay-keys" }, key("spawn_a"), key("spawn_b")) : null,
+          roundLine,
+        ),
+      );
+    }
     if (beat.numbers) parts.push(numbers(beat.numbers.now, beat.numbers.before, replay.fair_band));
     let approve: HTMLButtonElement | null = null;
     if (beat.card) {
@@ -209,8 +233,53 @@ export function createPanel(root: HTMLElement, replay: Replay, options: PanelOpt
   };
   let focusHeading = false;
 
+  const clock = options.clock ?? realClock;
+  const rounds = options.rounds ?? {};
+  let roundLine: HTMLElement | null = null;
+  let roundTimer: unknown = null;
+  let feed: (RoundFeed & { plan: RoundPlan }) | null = null;
+  let told: Beat | null = null;
+  const stillMoments = () => reduced?.matches ?? false;
+  const roundNow = (plan: RoundPlan) => roundTime(plan, player.elapsed());
+
+  // The round's own beat: the line changes at each kill and at the end, and the model draws the round's time.
+  function roundTick() {
+    if (roundTimer !== null) clock.clear(roundTimer);
+    roundTimer = null;
+    const plan = current?.round;
+    if (!plan || !viewer) {
+      feed = null;
+      viewer?.watch(null);
+      delete root.dataset.round;
+      return;
+    }
+    if (feed?.plan !== plan) {
+      const p = plan;
+      // Under reduced motion the bots jump from one key moment to the next instead of gliding.
+      feed = {
+        plan: p,
+        round: p.round,
+        time: () => (stillMoments() ? keyMomentAt(p.round, roundNow(p)) : roundNow(p)),
+        moving: () => !stillMoments() && player.running() && roundNow(p) < duration(p.round),
+      };
+    }
+    viewer.watch(feed);
+    const t = roundNow(plan);
+    const ended = t >= duration(plan.round);
+    if (roundLine) roundLine.textContent = progressLine(plan.round, t);
+    root.dataset.round = ended ? "ended" : player.elapsed() > 0 ? "playing" : "ready";
+    if (ended && told !== current) {
+      told = current;
+      live.textContent = outcomeLine(plan.round);
+    }
+    if (ended || !player.running()) return;
+    const ahead = keyMoments(plan.round).find((k) => k > t) ?? duration(plan.round);
+    roundTimer = clock.set(roundTick, Math.max(1, stepMsAt(plan, ahead) - player.elapsed() + 1));
+  }
+
   function render(state: PlayerState) {
     const beat = state.beat;
+    if (beat !== current) told = null;
     current = beat;
     const hadFocus = focusIn();
     renderStages(beat);
@@ -218,7 +287,7 @@ export function createPanel(root: HTMLElement, replay: Replay, options: PanelOpt
     const showsPhoto = beat.view.kind === "photo";
     photo.hidden = !showsPhoto;
     canvasHost.hidden = showsPhoto;
-    picture.setAttribute("aria-label", describeView(beat.view, replay.maps));
+    picture.setAttribute("aria-label", describeView(beat.view, replay.maps, beat.round?.round));
     const v = beat.view;
     hint.textContent = v.kind === "photo" ? "The photo" : v.kind === "scene" ? `${cap(v.theme)} theme · drag to turn` : "Ink model · drag to turn";
     hint.hidden = !viewer && !showsPhoto;
@@ -235,9 +304,10 @@ export function createPanel(root: HTMLElement, replay: Replay, options: PanelOpt
     if (approve && hadFocus) approve.focus({ preventScroll: true });
     else if (focusHeading || lost) heading.focus({ preventScroll: true });
     focusHeading = false;
+    roundTick();
   }
 
-  const player = createPlayer(replay, render, options.clock ?? realClock);
+  const player = createPlayer(replay, render, clock, viewer ? rounds : {});
   function choose(choice: "approve" | "skip") {
     const path = replay.choices.find((c) => c.id === choice);
     const scene = path?.steps.find((s) => s.kind === "scene");
@@ -255,7 +325,10 @@ export function createPanel(root: HTMLElement, replay: Replay, options: PanelOpt
     viewer.turn(step);
   });
 
-  const onMotion = () => viewer?.setReducedMotion(reduced?.matches ?? false);
+  const onMotion = () => {
+    viewer?.setReducedMotion(reduced?.matches ?? false);
+    roundTick();
+  };
   const onScheme = () => viewer?.repaint();
   reduced?.addEventListener("change", onMotion);
   scheme?.addEventListener("change", onScheme);
@@ -266,6 +339,7 @@ export function createPanel(root: HTMLElement, replay: Replay, options: PanelOpt
     const visible = onScreen && document.visibilityState !== "hidden";
     player.setVisible(visible);
     viewer?.setVisible(visible);
+    roundTick();
   };
   const watcher =
     typeof IntersectionObserver === "undefined"
@@ -287,6 +361,7 @@ export function createPanel(root: HTMLElement, replay: Replay, options: PanelOpt
     player,
     dispose() {
       player.dispose();
+      if (roundTimer !== null) clock.clear(roundTimer);
       watcher?.disconnect();
       document.removeEventListener("visibilitychange", seen);
       reduced?.removeEventListener("change", onMotion);

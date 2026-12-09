@@ -1,5 +1,6 @@
 // The replay's steps as the panel shows them, built from the saved run; no rendering here.
-import type { Card, Replay, RuleRow, Step, TeamA } from "./data.ts";
+import type { BotRound, Card, Replay, RuleRow, Step, TeamA } from "./data.ts";
+import { planRound, type RoundPlan } from "./round.ts";
 
 export type ChoiceId = "approve" | "skip";
 
@@ -41,6 +42,8 @@ export interface Beat {
   stop?: true;
   /** A recorded bot round that can be played on the map at this step. */
   watch?: string;
+  /** The round as this step plays it; the step lasts until it has played and can be read. */
+  round?: RoundPlan;
   /** How long the step stays before the next one, in milliseconds. */
   ms: number;
 }
@@ -64,13 +67,13 @@ function cardView(card: Card, title: string, today: TeamA, ask: boolean): CardVi
   return { title, label: card.label, note: card.note, today: today.both, after: card.after.both, borderline: card.borderline, ask };
 }
 
-/** The steps both choices share, ending at the card, then the chosen path's own; only the shared ones before a choice. */
-export function beatsFor(replay: Replay, choice: ChoiceId | null): Beat[] {
+/** The steps both choices share, ending at the card, then the chosen path's own; only the shared ones before a choice. `rounds`: the rounds to play, by file. */
+export function beatsFor(replay: Replay, choice: ChoiceId | null, rounds: Record<string, BotRound> = {}): Beat[] {
   const chosen = choice ? replay.choices.find((c) => c.id === choice) : undefined;
   if (choice && !chosen) throw new Error(`no saved path for ${choice}`);
   const steps = [...replay.steps, ...(chosen?.steps ?? [])];
   const beats: Beat[] = [];
-  const push = (beat: Omit<Beat, "ms">) => beats.push({ ...beat, ms: dwell(beat) });
+  const push = (beat: Omit<Beat, "ms">) => beats.push({ ...beat, ms: Math.max(dwell(beat), beat.round?.stepMs ?? 0) });
   let map = "";
   let changedFrom: string | undefined;
   let numbers: TeamA | undefined;
@@ -117,9 +120,10 @@ export function beatsFor(replay: Replay, choice: ChoiceId | null): Beat[] {
           rules: step.rules.filter((r) => !r.passed).map((r) => ({ name: r.name, kind: r.kind, explanation: r.explanation })),
         });
         break;
-      case "playtest":
+      case "playtest": {
         map = step.map;
         numbers = step.team_a;
+        const round = step.watch ? rounds[step.watch] : undefined;
         push({
           id: "playtest",
           kind: step.kind,
@@ -130,8 +134,11 @@ export function beatsFor(replay: Replay, choice: ChoiceId | null): Beat[] {
           lines: [`Bots played ${step.rounds_per_arrangement.toLocaleString("en")} rounds each way.`, step.bots.explanation],
           numbers: { now: step.team_a },
           ...(step.watch ? { watch: step.watch } : {}),
+          // A round recorded on another map would walk the bots through its walls.
+          ...(round && round.map === map ? { round: planRound(round) } : {}),
         });
         break;
+      }
       case "fix_round": {
         round = step.round;
         const id = `round-${step.round}`;

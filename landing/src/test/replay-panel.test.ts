@@ -12,7 +12,7 @@ import type { Viewer } from "../replay/viewer.ts";
 const replay = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../public/replay/whiteboard.json"), "utf8")) as Replay;
 
 // Steps move only when the test says so.
-const stillClock: Clock = { set: () => 0, clear: () => undefined };
+const stillClock: Clock = { set: () => 0, clear: () => undefined, now: () => 0 };
 
 function mount(createViewer: PanelOptions["createViewer"] = null) {
   const root = document.createElement("div");
@@ -150,6 +150,8 @@ describe("replay panel", () => {
       setReducedMotion: () => undefined,
       turn: () => undefined,
       repaint: () => undefined,
+      watch: () => undefined,
+      redraw: () => undefined,
       dispose: () => undefined,
     };
     const { root, panel, button, toCard } = mount(() => fake);

@@ -43,6 +43,8 @@ export interface InkPalette {
   pencil: string;
   /** The change highlight. */
   change: string;
+  /** Kill marks and hits in a bot round. */
+  zone: string;
   spawn_a: string;
   spawn_b: string;
   objective: string;
@@ -53,7 +55,7 @@ export interface InkPalette {
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** Mixes two `#rrggbb` colours; `t` is the share of `b`. */
-function mixHex(a: string, b: string, t: number): string {
+export function mixHex(a: string, b: string, t: number): string {
   const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   const [ca, cb] = [channels(a), channels(b)];
   return `#${ca.map((v, i) => Math.round(v + (cb[i] - v) * t).toString(16).padStart(2, "0")).join("")}`;
@@ -73,6 +75,7 @@ export function readPalette(el: HTMLElement): InkPalette {
     ink: token("ink", "#1a1d3a"),
     pencil: token("pencil", "#5f6779"),
     change: token("change", "#c72c82"),
+    zone: token("zone", "#a3329b"),
     spawn_a: token("spawn-a", "#0369a1"),
     spawn_b: token("spawn-b", "#c2410c"),
     objective: token("objective", "#047857"),
@@ -105,7 +108,7 @@ function wallFootprint(a: Point, b: Point, thickness = WALL_THICKNESS_M): Point[
   ];
 }
 
-function fatLines(positions: number[], color: string, px = LINE_PX, dashed = false): LineSegments2 {
+export function fatLines(positions: number[], color: string, px = LINE_PX, dashed = false): LineSegments2 {
   const geometry = new LineSegmentsGeometry();
   geometry.setPositions(positions);
   const material = new LineMaterial({ color, linewidth: px, toneMapped: false, dashed, dashSize: 1, gapSize: 0.7 });

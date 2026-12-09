@@ -1,5 +1,6 @@
 """Tests never call a model: every Settings() here replays recordings."""
 
+import hashlib
 import os
 from collections.abc import Iterator
 from pathlib import Path
@@ -15,6 +16,39 @@ for _name in ("LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING", "LANGSMITH_TRACING_V2
     os.environ.pop(_name, None)
 
 XDIST_WORKERS = int(os.environ.get("PYTEST_XDIST_WORKER_COUNT", "0"))
+GAMES_FIXTURE = Path(__file__).parent / "fixtures" / "bot_games.json"
+GAMES_DIGEST: list[str | None] = []  # the fixture's hash when the run started
+
+
+def games_digest(path: Path | None = None) -> str | None:
+    path = path or GAMES_FIXTURE
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+
+
+def games_fixture_changed(before: str | None, path: Path | None = None) -> bool:
+    """True when the recorded bot games differ from the run's start and it was not recording."""
+    return os.environ.get("BOT_GAMES") != "record" and games_digest(path) != before
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    if not hasattr(session.config, "workerinput"):  # the xdist controller only
+        GAMES_DIGEST[:] = [games_digest()]
+
+
+def pytest_sessionfinish(session: pytest.Session) -> None:
+    """A run that changed the committed bot games fails, so the file cannot slip into a commit."""
+    if hasattr(session.config, "workerinput") or not GAMES_DIGEST:
+        return
+    if games_fixture_changed(GAMES_DIGEST[0]):
+        reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+        if reporter:
+            reporter.write_line(
+                f"FAILED: this run changed {GAMES_FIXTURE.name}; restore it with "
+                "`git checkout -- backend/tests/fixtures/bot_games.json` "
+                "(only BOT_GAMES=record may write it)",
+                red=True,
+            )
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:

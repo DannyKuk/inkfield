@@ -49,6 +49,7 @@ class Step:
     approved: str | None = None
     approved_cost: float | None = None  # the approved card's total change cost
     problem: str | None = None
+    tried: list[tuple[str, str, str]] = field(default_factory=list)  # idea, code, reason
     requests: int = 0
     cost_usd: float = 0.0
     misses: int = 0  # failing must rules, plus the fairness (see `goal_misses`)
@@ -119,6 +120,7 @@ async def _fix_run(layout, settings, may_start, say, memory, extra=False) -> Fix
             step.approved = best["label"] if best and choice == best["id"] else None
             step.approved_cost = best["cost"] if step.approved else None
             step.problem = ask["problem"]
+            step.tried = [(t["idea"], t["code"], t["reason"]) for t in ask.get("tried", [])]
             step.requests, step.cost_usd = len(calls), sum(c.cost_usd for c in calls)
             steps.append(step)
             say(step.line())

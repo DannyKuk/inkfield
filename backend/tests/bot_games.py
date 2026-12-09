@@ -166,6 +166,8 @@ class BotGames:
         """Writes the games played for real (record mode only), next to those already kept."""
         if not (self.record and self._new):
             return
+        if self.path == PATH and os.environ.get(RECORD_ENV) != "record":
+            return  # the committed fixture is only written by BOT_GAMES=record
         disk = self._read()
         kept = disk.get("games", {}) if disk.get("code") == self.code else {}
         games = {**self._games, **kept, **self._new}

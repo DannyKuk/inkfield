@@ -28,6 +28,7 @@ def run(name: str, tmp_path: Path, **kw) -> FixRun:
 
 
 PAPER_COST, NO_COVER_COST, X_NEAR_B_COST = 0.010449, 0.012488, 0.007917
+WHITEBOARD_EXTRA_COST = 0.020741
 
 
 def in_band(step: Step) -> bool:
@@ -143,3 +144,35 @@ def test_x_near_b_replays_unchanged_with_memory_on_and_an_empty_store(tmp_path):
     assert done.cost_usd == pytest.approx(X_NEAR_B_COST, abs=1e-6)
     # Both rounds' fixes are stored; the lookup before round 2 changes no request.
     assert FixStore(folder, FakeEmbedder()).count() == 2
+
+
+def test_whiteboard_meets_the_goal_in_round_2_and_both_extra_rounds_for_rule_8_find_no_card(
+    tmp_path,
+):
+    done = run("whiteboard", tmp_path, extra=True)
+    steps = done.steps
+    assert [s.round for s in steps] == [0, 1, 2, 5, 6]  # 5 and 6: the extra rounds, answered Yes
+    assert all(s.failing == [] for s in steps)
+    assert [s.fair for s in steps] == [False, False, True, True, True]
+    assert [round(s.gap, 1) for s in steps] == [19.0, 19.0, 4.4, 4.4, 4.4]
+    # Round 1 finds nothing; round 2 moves X and meets the goal.
+    assert steps[1].problem == "no_safe_change" and steps[1].approved is None
+    assert steps[2].approved == steps[2].cards[0] == "Move X 2.1 m right and 1.8 m up"
+    assert steps[2].goal_met and steps[2].problem is None and len(steps[2].cards) == 1
+    assert [round(s * 100, 1) for s in steps[2].shares] == [54.4, 46.4, 54.0]
+    # Both extra rounds find no safe change, so the map stays as round 2 left it.
+    for step in steps[3:]:
+        assert step.problem == "no_safe_change" and step.approved is None and not step.cards
+        assert step.shares == steps[2].shares
+        assert step.layout == steps[2].layout
+    assert steps[2].layout != steps[0].layout
+    assert steps[2].layout["walls"] == load_map("whiteboard")["walls"]
+    assert [s.requests for s in steps] == [0, 6, 2, 9, 10]
+    assert (done.status, done.note) == (RunStatus.DONE, None)
+    # What the agent tried: a cover or wall refused, or one that missed rule 8.
+    for step in steps[3:]:
+        assert step.tried and all(reason for *_, reason in step.tried)
+        assert {code for _, code, _ in step.tried} <= {"breaks_rule", "misses_aim"}
+    assert {code for _, code, _ in steps[3].tried} == {"breaks_rule", "misses_aim"}
+    assert {code for _, code, _ in steps[4].tried} == {"breaks_rule"}
+    assert done.cost_usd == pytest.approx(WHITEBOARD_EXTRA_COST, abs=1e-6)

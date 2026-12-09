@@ -18,7 +18,6 @@ import type { ModelPreview } from "@/lib/card-preview";
 import { RuleLightProvider } from "@/lib/rule-light";
 import { WalkerProvider } from "@/lib/walker";
 import { createApi, type FixRoundQuestion, type OpeningsQuestion } from "@/lib/api";
-import { DEMO_LOCK, isDemo } from "@/lib/demo";
 import { editLock } from "@/lib/editor/edit-lock";
 import { deriveFixRound } from "@/lib/fix-progress";
 import { hasCards, normalizeQuestion } from "@/lib/question";
@@ -31,8 +30,7 @@ export function RunView({ runId }: { runId: string }) {
   const run = useRunEvents(runId);
   const results = useRunResults(runId, run.events);
   const data = results.layout.data;
-  const demo = isDemo(); // a saved run: nothing is asked, nothing is answered or edited
-  const question = !demo && run.question ? normalizeQuestion(run.question) : null;
+  const question = run.question ? normalizeQuestion(run.question) : null;
   // Keyed by question id, so each new question starts open and unsent.
   const [hidden, setHidden] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
@@ -60,7 +58,7 @@ export function RunView({ runId }: { runId: string }) {
 
   const stop = useStopFixing(runId, question, failed, answer);
   const fixRound = deriveFixRound(run.events);
-  const lockReason = demo ? DEMO_LOCK : editLock(question);
+  const lockReason = editLock(question);
   const editing = editBase !== null && !!results.layout.data;
   const dialogQuestion = question && !stop.hideQuestion ? question : null;
   const dialogShown = !!dialogQuestion && hidden !== dialogQuestion.interrupt_id;

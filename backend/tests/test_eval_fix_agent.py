@@ -1,6 +1,7 @@
 """The fix agent comparison on a small recorded fixture: x-near-b on Luna's recordings (replay,
 $0) and the random arm, the skips, the bootstrap and the log rows. No model call."""
 
+import shutil
 from dataclasses import replace
 from pathlib import Path
 
@@ -65,7 +66,6 @@ def test_every_hand_drawn_map_has_its_photo_in_the_repo():
     assert [c.name for c in ev.CASES if c.kind == "hand-drawn" and c.photo is None] == []
 
 
-@pytest.mark.filterwarnings("ignore:bot games played for real")
 def test_the_random_arm_runs_with_no_request_and_no_spend(monkeypatch):
     monkeypatch.setattr(fix_stage, "BOT_ROUNDS_PER_SIDE", 40)  # the draws are tested, not the bots
     (done,) = run_all([X_NEAR_B], [ev.RANDOM])
@@ -427,8 +427,10 @@ def test_the_report_states_each_arms_pooled_verdict_against_random(tmp_path):
 
 
 def test_the_command_prints_a_table_and_logs_nothing_with_no_log(tmp_path, capsys):
+    games = tmp_path / "bot_games.json"  # the command records the games it plays: not the fixture
+    shutil.copyfile(RECORDED_GAMES, games)
     argv = ["--arms", "haiku", "--maps", "x-near-b", "--repeats", "1", "--no-log"]
-    argv += ["--recordings", str(tmp_path), "--games", str(RECORDED_GAMES)]
+    argv += ["--recordings", str(tmp_path), "--games", str(games)]
     assert ev.main(argv) == 0
     out = capsys.readouterr().out
     assert "| x-near-b | claude-haiku-5-5 | skipped |" in out

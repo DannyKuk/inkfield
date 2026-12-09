@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Inkfield">
+  <rect width="32" height="32" rx="7" fill="#a3b2fe"/>
+  <g fill="none" stroke="#11131d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6.5 9.5 25.5 8.7 25.2 23.3 6.8 22.7Z"/>
+    <path d="M13.5 22.9V16.2H18.5"/>
+    <path d="M20.2 11.6 23 14.4M23 11.6 20.2 14.4"/>
+  </g>
+</svg>

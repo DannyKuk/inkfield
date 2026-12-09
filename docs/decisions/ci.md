@@ -38,6 +38,15 @@
 
 **Still failing on Linux (not this decision), 48 tests:** the sketch reader's Jev requests hold the cutouts as PNG bytes. Pillow on the Mac compresses with zlib-ng, on Linux with plain zlib: the pixels are the same (checked on the runner), the bytes are not. So 45 tests miss their recorded answer (the replay key hashes the request), and 3 compare PNG bytes directly (`test_the_recorded_letter_answers_replay` twice, `test_the_committed_files_are_what_the_generator_writes`). The recordings keep the whole request, so new keys can be computed without model calls. Failing in some runs only, open in #903: a fix-run test missing a Luna recording (2 of 4 runs), and a speed test (`test_check_is_fast_enough_for_live_editing`, 150 ms against 135, once).
 
+## The eval sketch generator draws the same pixels on every CPU
+
+**Decided 2026-12-09, #905.** On the Linux runner (x86_64) the generator drew 30 of the 40 eval sketches a little differently from the Mac (arm64), so `test_the_committed_files_are_what_the_generator_writes` failed. Each stage was replayed with the Mac's inputs in linux/amd64 and linux/arm64 containers (the amd64 one gives the runner's digest):
+
+- **What differed:** `cv2.warpPerspective` (cubic photo warp and linear sheet mask; up to 0.035 grey level with the same inputs, and the mask even between the Mac and linux/arm64), `cv2.GaussianBlur` (varies with OpenCV's own SIMD level, AVX2 against SSE), the uneven-light field (float32 `pow` and `exp`, one last bit), and the photo's corners and `cv2.getPerspectiveTransform` (last bits). The final round to whole grey levels and the JPEG turn those into whole levels. The pen, `cv2.resize`, scipy's blurs, the random numbers and Pillow's JPEG gave the same bits.
+- **Fix:** the warp, the mask and the blur are numpy code made of `+ − × ÷` on whole arrays, which every CPU rounds the same; the homography and its inverse are plain Python arithmetic; the photo corners snap to 1/1024 px; the light and lens fields are computed in float64 and stored as float32, so a last-bit difference in `exp` or `pow` shows only if it flips the float32 rounding (about 2^-29 per value; not seen on any of the platforms below, and two lit photos are in the exact test). The test still compares the files exactly.
+- **Checked:** all 40 sketches give the same pixels and truth on the Mac, linux/amd64, linux/arm64, and linux/amd64 with numpy's, OpenCV's and libjpeg-turbo's SIMD turned off (`NPY_DISABLE_CPU_FEATURES`, `OPENCV_CPU_DISABLE`, `JSIMD_FORCENONE`).
+- **What changed:** 32 sketches by under 0.013 grey levels on average (paper and whiteboard up to 20 levels on a few JPEG blocks, screen and tablet at most 1); the truth moves under 0.001 px. The reader reads every sketch as before, so the 30 Jev letter recordings were re-keyed to the new pictures without a model call (each request equal apart from its images), and the sketch-reading eval gives the same results. The injection sketches were rebuilt on top; their Jev requests did not change.
+
 ## Test speed
 
 What made the suite faster, what was tried and dropped, and the numbers: [`tests.md`](tests.md).

@@ -90,7 +90,7 @@ At the end of each fix round the run waits on a question with `kind` `fix_round`
 | `failing` | list of numbers | Ids of the rules that still fail before this round, for "Rules 2 and 5 still fail" and the tooltips; 12 is the bots' fairness goal |
 | `problem` | `no_safe_change`, `failed` or null | Null: the round has 1 to 3 `options`. Otherwise it has none; the `question` text says which |
 | `options` | list of Option | The cards, best first |
-| `lanes` | list | The lines the cards draw on their Now map: `{rule, kind, points, options}` per line of a failing rule 2, 5, 8 or 11 that a card clears; `kind` `sight` (a straight line, two points) or `walk` (a walk to X, its corners), `points` in metres, `options` the ids of the cards whose `after` passes the rule, for rule 5 where that line's spawn no longer sees X ([decision](decisions/fix-card-lines.md)); empty when no card clears one |
+| `lanes` | list | The lines the cards draw on their Now map: `{rule, kind, points, options}` per line of a failing rule 2, 5, 8 or 11 that a card clears (a walk also has `spawn`, `length_m`, `time_s` and `phase`: `now`, or `after` for the walks on that card's own map, one per spawn); `kind` `sight` (a straight line, two points) or `walk` (a walk to X, its corners), `points` in metres, `options` the ids of the cards whose `after` passes the rule, for rule 5 where that line's spawn no longer sees X ([decision](decisions/fix-card-lines.md)); empty when no card clears one |
 | `today` | object or null | The bots' numbers on the map as it is: `normal` and `swapped` (as on an Option), the pooled `spawn_a_win_rate` and `kills_near_x`; null on a question asked before it was added |
 | `tried`, `tried_more` | list, integer | The agent's ideas that made no card, so the screen can say why a round found nothing: up to 8 objects in the order tried, one for each idea (a change asked again is listed once, and one that became a card is not listed), each `idea` (the change in plain words, as a card names it), `code` (a short reason code for tests and logs, e.g. `keep_out`, `breaks_rule`, `no_better`; the screen shows `reason`) and `reason` (a plain sentence made by code, e.g. "Refused: the changed cover right of X would sit 3.1 m from X, under the 4 m minimum."); `tried_more` counts the ideas past the 8. Both empty on a question from before they existed, and on a round whose first card came from code's own gap fillers |
 | `stop` | string | The answer id that ends the fix rounds (`stop`) |
@@ -124,7 +124,7 @@ When the goal is met but rule 8 (No extreme sightlines) still fails, the run ask
 | `round` | number | The extra round a Yes runs: 5, then 6 |
 | `extra`, `extras` | numbers | That extra round's number (1 or 2) and the most a pass gets (2) |
 | `body` | string | The line above the list ("All must rules are fixed and the bots say fair, but a suggested rule is still open:") |
-| `open` | list | One `{rule, name, text, aimed}` per failing suggestion, rule 8 first and once per failing check; `text` the first sentence of its explanation, `aimed` false for a rule the round doesn't aim at |
+| `open` | list | One `{rule, name, checks, aimed}` per failing suggestion, rule 8 first; `checks` one sentence per failing check (rule 8 can have two), `aimed` false for a rule the round doesn't aim at |
 | `hint` | string | Time, cost and the warning that the round may find nothing; the second ask adds "This is the last extra round." |
 | `options` | list | One: `{id: "try", label: "Try another round"}` |
 | `failing` | list | Empty: the goal is met |

@@ -13,6 +13,17 @@ Decided in #849 (part of #848). A static page that shows what Inkfield does, in 
 - **Film:** `landing/public/inkfield.mp4` is a web copy of the launch film (1280 wide, H.264, `faststart`, about 3 MB), with `film-poster.webp`. `<video controls preload="none">`: nothing downloads until the visitor presses play, and it plays in the page. The 1920-wide original is not in the repo. It comes right after the hero, before the replay: a minute of film explains the most, fastest.
 - **Hero picture:** `hero.webp`, a screenshot of the app with a map open.
 
+## Evals page
+
+The landing serves the evals page at `/evals/` (#875); the "evals overview" link in "Measured, not promised" opens it in the same tab. The report links on that page still go to GitHub.
+
+- **Where it comes from.** `docs/evals/index.html` is the one generated page (also shown in the app's iframe). Coolify builds the image from `landing/` alone, so `docs/` is not there at build time: the landing keeps a copy, `landing/evals/index.html`, built as a second Vite page (`dist/evals/index.html`, which nginx serves at `/evals/`).
+- **The copy is generated, not edited.** `cd landing && npm run sync-evals` rewrites it from `docs/evals/index.html` (`src/evals-copy.ts`): the two Google Fonts links become `src/fonts.css` (the self-hosted fonts, shared with `style.css`), a small "Inkfield" link back to the landing is added at the top, and the GitHub report links get `target="_blank"` like the landing's. Commit the copy with the change to the source.
+- **A test keeps it in step.** `src/test/evals-copy.test.ts` fails with "run npm run sync-evals" when the copy differs from what the sync would write, so a regenerated page can't ship stale; it also fails when the source page changes shape and the sync no longer finds what it rewrites. The pre-push hook and the CI `landing` job already run it when `docs/evals/` changes.
+- **Privacy.** The page loads nothing from another origin: `build.test.ts` checks the built `evals/index.html` like the rest of the site. The report links are data in that page's script (`"href":"https://github.com/DannyKuk/inkfield/blob/main/..."`) written out as `<a href>`; the test allows exactly those values, as it does for the `href` of any link.
+- **Dark mode.** The page's colours use `light-dark()` with `color-scheme: light dark`, so it follows the system setting; the app's `data-theme` attribute only overrides it and the landing never sets it. The build rewrites these for older browsers and keeps a `prefers-color-scheme` rule; a test checks that rule is in the built page.
+- **nginx** answers `/evals` with a redirect to `/evals/` and `absolute_redirect off`, so the redirect carries no host or scheme and stays on https behind the host's proxy.
+
 ## Numbers
 
 Every figure on the page is in `src/content.ts`, next to the sentence in the docs that backs it: eval cards against `docs/evals/overview.md`, the rule and round counts against `docs/README.md`. `src/test/numbers.test.ts` fails when a sentence is no longer in the docs, or when the figures on a card are not the figures of its sentences, in the same order. `src/test/build.test.ts` reads the built page and fails when it carries a number of its own, in its text or in an `alt`, `aria-label`, `title` or meta description; only the step labels 01 to 05, `3D` and each fact as often as the template places it are allowed. When the overview is regenerated and a number moves, the test says which card to change.

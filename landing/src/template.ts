@@ -1,5 +1,5 @@
 import { AUTHOR_NAME, AUTHOR_URL, LEGAL_URL, PRIVACY_URL, REPO, BLOB } from "./config.ts";
-import { evalCards, facts, misses, overviewUrl, reportUrl } from "./content.ts";
+import { evalCards, facts, misses, reportUrl } from "./content.ts";
 
 const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -19,7 +19,6 @@ const tokens: Record<string, string> = {
   repo: REPO,
   docsShort: `${BLOB}/docs/README.md`,
   setup: `${BLOB}/docs/setup.md`,
-  overview: overviewUrl,
   authorName: AUTHOR_NAME,
   authorUrl: AUTHOR_URL,
   legalUrl: LEGAL_URL,

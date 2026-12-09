@@ -105,7 +105,7 @@ Each step shows the ink model of the map its saved step names (`map`); the card 
 
 **Decisions.**
 
-- *Lazy:* the JSON, the photo and the three.js chunk (about 700 kB, 177 kB gzipped) load when the panel is within 200 px of the screen; a `.glb` loads after the choice, only the chosen one. The first load stays at the page's own script (about 6 kB gzipped). On a tall window the panel sits right under the hero, so it loads at once there.
+- *Lazy:* the JSON, the photo and the three.js chunk (about 700 kB, 177 kB gzipped) load when the panel is within 200 px of the screen; a `.glb` loads after the choice, only the chosen one. The first load stays at the page's own script (about 2 kB gzipped; the panel's code loads with the rest since #853). On a tall window the panel sits right under the hero, so it loads at once there.
 - *When it plays:* the step timer runs only while part of the panel is above the lower third of the screen and the tab is open, so a visitor still reading the hero (the panel peeking in under it) does not miss the start. Drawing stops while the panel is off screen.
 - *Pace:* 5 to 14 s a step, longer for longer text. Pause and Next step for everyone (auto-advancing content needs a pause), both off at the card. Pause's label turns to Play while paused, with no `aria-pressed`, so a screen reader never says "Play, pressed".
 - *Reduced motion:* no auto-rotate and no gliding after a drag; the camera never moves on its own (there are no camera tweens at all). The steps still advance: changing text is not motion, and Pause and Next step are there.
@@ -115,4 +115,19 @@ Each step shows the ink model of the map its saved step names (`map`); the card 
 - *No WebGL:* the steps, text and card still play; the view says the model needs WebGL.
 - *Dark mode:* the scene uses the run's `sky` only in light mode; on the blueprint page it gets a night horizon and the app's dark industrial lights.
 - *Build:* three.js tests URLs with regex literals such as `/^https?:\/\//`; a small build step writes them `\/{2}` (same match) so they don't look like links to the origin test. The test skips the XHTML namespace in three's `createElementNS` call: a name, not a request. A new test checks the first script has no three.js and no replay file.
-- *Seam for the bot round (#853):* the playtest step carries `watch` (`bot-round.json`) from the data; nothing plays it yet.
+- *Bot round:* the playtest step carries `watch` (`bot-round.json`); see below.
+
+### Bot round on the map
+
+Decided in #853. The Playtest step plays one recorded round on the ink model by itself, so "bots playtest it" is seen, not only told. It plays from the saved frames (the app's "Watch a round" data); nothing is simulated.
+
+- *Which round:* round 1 with the sides swapped, on the as-read map (from `make_replay_data.py`, unchanged). Team B starts at spawn A and wins by elimination at 0:15. The round shows only on the map it was played on.
+- *How it looks,* ported from the app's `round-overlay.ts`: a puck per bot in its spawn's colour (the A and B pin colours), a fading trail of the last 2 s, sight lines for 0.5 s after each shot (hits in the kill colour, misses grey), and a cross where a bot fell. The kill colour is the app's `--zone` (purple, lighter in dark mode), not the change magenta, which marks fixes. Pucks are a little larger than the app's (1.4 m across 2.2 m tall, not 1.1 by 1.8) because the panel is a fraction of the app's fullscreen view.
+- *The end:* the winners still standing get a ring in their colour. This round ends by elimination, and the winners stand on X when it ends, so the rings sit at X. A round won by holding X would also get a ring around X. Neither the text nor the model says "took X" for this round, because it didn't.
+- *Words,* the app's but with the team named: "Team B, from spawn A, wins this one at 0:15: the other side is out." A setup line says which team started where ("sides swapped: team B starts at spawn A, team A at spawn B"), and a key gives each colour its spawn and team. While the round plays, the line counts bots left per spawn and changes at each kill. The numbers stay spawn A's side ("A wins N% over both arrangements").
+- *Timing:* the bots stand at their spawns for 1.5 s, the round plays at 1× (15.5 s), and the outcome stays for 6 s, so the step lasts 23 s instead of its usual reading time. A round shorter than 10 s or longer than 20 s would be slowed or sped up to fit.
+- *One clock:* the round's time is the time the step has played. It stops while paused, off screen or in a hidden tab, and goes on from there. This step's timer also picks up where it stopped (a text step still gets its full reading time again after a pause), so the step can't move on mid-round or wait long after the end. Next step and Play again take the round off the model and free it. Coming back starts the round from 0.
+- *Reduced motion:* the bots don't glide. They jump between key moments: the start, first contact, each kill and the end, at the round's own times, with the trails and the shots of that moment. The round is the content, so it still plays, but nothing moves continuously. The camera stays still as before.
+- *No WebGL:* nothing plays. The step keeps its usual reading time, and the line says at once who won and how.
+- *Text alternative:* the 3D view's label adds the round in words: bots per spawn and team, losses per side, and the outcome. The outcome is read out once, in the live line, when the round ends. Kills are not announced.
+- *Loading:* `bot-round.json` (23 kB) loads right after `whiteboard.json` while the three.js chunk downloads. If it fails, the step plays as before. The panel's own code is now a lazy chunk as well, so the first script is only the page and the loader.

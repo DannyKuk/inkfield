@@ -7,12 +7,12 @@ import type { BotRound, Point } from "./data.ts";
 import { disposeModel, fatLines, mixHex, type InkPalette } from "./ink.ts";
 import { activeShots, duration, snapshotAt } from "./round.ts";
 
-// A little larger than the app's pucks: the panel's model is a fraction of its fullscreen view.
-export const PUCK_RADIUS_M = 1.4;
-export const PUCK_HEIGHT_M = 2.2;
-const SIGHT_HEIGHT_M = 1.5;
-const MARK_HALF_M = 1.1;
-const END_RING_M = 2.4;
+// Larger than the app's pucks: the panel's model is a fraction of its fullscreen view, a phone's even less.
+export const PUCK_RADIUS_M = 1.9;
+export const PUCK_HEIGHT_M = 2.6;
+const SIGHT_HEIGHT_M = 1.8;
+const MARK_HALF_M = 1.5;
+const END_RING_M = 3;
 const STEPS = 24;
 const TRAIL_S = 2;
 const TRAIL_STEPS = 8;

@@ -1,6 +1,5 @@
 // The replay panel: its files and three.js load only when the panel comes near the screen.
 import type { BotRound, Replay } from "./data.ts";
-import { createPanel } from "./panel.ts";
 
 const json = <T>(url: string): Promise<T> =>
   fetch(url).then((r) => {
@@ -19,12 +18,14 @@ async function start(root: HTMLElement): Promise<void> {
   root.dataset.replay = "loading";
   const base = new URL("replay/", document.baseURI).href;
   try {
-    const [[replay, rounds], viewer] = await Promise.all([
+    const [[replay, rounds], viewer, { createPanel }] = await Promise.all([
       json<Replay>(`${base}whiteboard.json`).then(async (replay) => [replay, await loadRounds(replay, base)] as const),
       import("./viewer.ts").then(
         (m) => m.createViewer,
         () => null,
       ),
+      // The panel's own code, the round playback included, stays out of the first script too.
+      import("./panel.ts"),
     ]);
     createPanel(root, replay, { base, createViewer: viewer, rounds });
   } catch {

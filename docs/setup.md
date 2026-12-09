@@ -6,7 +6,7 @@ git config core.hooksPath .githooks   # checks before every commit, tests before
 brew install gitleaks blender uv node   # macOS (Node 26, Python 3.14 via uv)
 ```
 
-All checks (what CI would run; CI is paused, see [decisions/ci.md](decisions/ci.md)): `scripts/check.sh`
+All checks (CI runs them on every push and PR, see [decisions/ci.md](decisions/ci.md)): `scripts/check.sh`
 
 ## Settings
 

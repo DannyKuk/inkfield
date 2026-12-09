@@ -248,6 +248,14 @@ def test_identical_walks_are_the_same_answer_and_the_first_route_wins_the_tie():
     assert "spawn B" not in load_rules()[8](RuleContext(layout)).explanation
 
 
+def test_rule8_on_the_mirrored_planted_map_reports_the_line_from_spawn_a():
+    """The two walks' lines tie to the last bit here; the recorded fix run expects spawn A's."""
+    layout = Layout.model_validate_json((FIXTURES / "planted-no-cover-a.layout.json").read_text())
+    result = load_rules()[8](RuleContext(layout))
+    assert result.value == 56.6 and "spawn A" in result.explanation
+    assert np.allclose(result.location, [(10.25, 27.75), (59.8, 0.3457)], atol=1e-4)
+
+
 # --- speed -----------------------------------------------------------------------------------
 
 

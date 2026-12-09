@@ -22,8 +22,10 @@ def test_check_runs_every_rule_in_order(name):
     assert [r.id for r in results] == list(range(1, 12))
 
 
+@pytest.mark.serial  # other workers on the runner's shared cores slowed it past the limit
 @pytest.mark.parametrize("name", SAMPLES)
 def test_check_is_fast_enough_for_live_editing(name):
     seconds, _ = best_cpu_seconds(check, lambda: sample(name))  # a fresh layout each run
-    # about 30 to 40 ms on an idle machine; the unit is a fixed Python workload run just now
+    # in units of a fixed Python workload run just now: idle about 5x and 8x on the Mac,
+    # alone up to 6.7x and 10.3x on the runner
     assert seconds < 12 * reference_seconds(), f"{seconds * 1000:.0f} ms"
